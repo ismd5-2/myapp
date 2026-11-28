@@ -21,6 +21,7 @@ const nodemailer = require("nodemailer");
 const cleanupService = require("../../services/cleanup");
 const userPresence = require("../../services/userPresence");
 const secretCrypto = require("../../services/secretCrypto");
+const { COOKIE_NAME, ANALYTICS_VALUE } = require("../../services/cookieConsent");
 
 const uri = process.env.MONGO_URI || "";
 const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
@@ -65,12 +66,16 @@ test(
         settings: { loginAlerts: false }
       });
 
-      const guestPage = await fetch(base + "/", {
-        headers: {
-          "user-agent": "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36",
-          "accept-language": "vi-VN,vi;q=0.9"
-        }
-      });
+      const analyticsCookie = COOKIE_NAME + "=" + ANALYTICS_VALUE;
+      const guestHeaders = {
+        "user-agent": "Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36",
+        "accept-language": "vi-VN,vi;q=0.9"
+      };
+      const guestWithoutConsent = await fetch(base + "/", { headers: guestHeaders });
+      assert.equal(guestWithoutConsent.status, 200);
+      assert.equal(guestWithoutConsent.headers.get("x-analytics-visit-id"), null);
+      await guestWithoutConsent.text();
+      const guestPage = await fetch(base + "/", { headers: { ...guestHeaders, cookie: analyticsCookie } });
       assert.equal(guestPage.status, 200);
       const visitId = guestPage.headers.get("x-analytics-visit-id");
       assert.ok(visitId, "visit ID is returned without waiting for Mongo writes");
@@ -128,7 +133,7 @@ test(
 
       for (const probePath of ["/.env", "/.env.local", "/@fs/.env"]) {
         const probe = await fetch(base + probePath, {
-          headers: { "user-agent": "Mozilla/5.0 Chrome/140.0 Safari/537.36" }
+          headers: { "user-agent": "Mozilla/5.0 Chrome/140.0 Safari/537.36", cookie: analyticsCookie }
         });
         assert.equal(probe.status, 404, probePath);
         assert.equal(probe.headers.get("x-analytics-visit-id"), null, probePath);
@@ -460,7 +465,9 @@ test(
       });
       assert.equal((await trackingOff.json()).data.enabled, false);
       const visitsBeforePause = await Visit.countDocuments();
-      const pausedPage = await fetch(base + "/", { headers: { "user-agent": "CI tracking paused" } });
+      const pausedPage = await fetch(base + "/", {
+        headers: { "user-agent": "CI tracking paused", cookie: analyticsCookie }
+      });
       assert.equal(pausedPage.status, 200);
       assert.equal(pausedPage.headers.get("x-analytics-visit-id"), null);
       assert.doesNotMatch(pausedPage.headers.get("set-cookie") || "", /visitor_id|session_id/);
@@ -475,7 +482,9 @@ test(
         body: JSON.stringify({ enabled: true })
       });
       assert.equal((await trackingOn.json()).data.enabled, true);
-      const resumedPage = await fetch(base + "/", { headers: { "user-agent": "CI tracking resumed" } });
+      const resumedPage = await fetch(base + "/", {
+        headers: { "user-agent": "CI tracking resumed", cookie: analyticsCookie }
+      });
       assert.ok(resumedPage.headers.get("x-analytics-visit-id"));
 
       const siteSettings = await fetch(base + "/api/admin/site-settings", { headers: authorized });
@@ -1006,16 +1015,17 @@ test(
       assert.match(backupDownload.headers.get("content-disposition") || "", /attachment/i);
       assert.ok((await backupDownload.arrayBuffer()).byteLength > 0);
 
-      const backupDeleted = await fetch(base + "/api/admin/backups/" + encodeURIComponent(backupId), {
-        method: "DELETE",
+      const deleteWithoutVerifiedReplacement = await fetch(
+        base + "/api/admin/backups/" + encodeURIComponent(backupId),
+        { method: "DELETE", headers: authorized }
+      );
+      assert.equal(deleteWithoutVerifiedReplacement.status, 409);
+      assert.equal((await deleteWithoutVerifiedReplacement.json()).messageKey, "admin.backup_not_restorable");
+      const retainedBackup = await fetch(base + "/api/admin/backups/" + encodeURIComponent(backupId) + "/inspect", {
         headers: authorized
       });
-      assert.equal(backupDeleted.status, 200);
-      const deletedBackupInspect = await fetch(
-        base + "/api/admin/backups/" + encodeURIComponent(backupId) + "/inspect",
-        { headers: authorized }
-      );
-      assert.equal(deletedBackupInspect.status, 404);
+      assert.equal(retainedBackup.status, 200);
+      assert.equal((await retainedBackup.json()).data.restorable, true);
 
       const probeAfterRollback = await fetch(base + "/api/admin/configs/ci_restore_probe", { headers: authorized });
       assert.equal(probeAfterRollback.status, 200);

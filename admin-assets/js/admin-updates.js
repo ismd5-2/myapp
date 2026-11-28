@@ -59,6 +59,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   checkButton.type = "button";
   const deployButton = node("button", App.t("frontend.admin_updates.deploy_update"), "btn btn-sm btn-primary");
   deployButton.type = "button";
+  deployButton.dataset.releaseDeploy = "1";
   const deployBlockReason = node("div", "", "w-100 text-muted fs-7 d-none");
   deployBlockReason.setAttribute("aria-live", "polite");
   actions.append(checkButton, deployButton, deployBlockReason);
@@ -361,6 +362,49 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
 
   const productionCard = node("div", "", "card border mb-5");
   const productionBody = node("div", "", "card-body");
+  const filterRow = node("div", "", "d-flex flex-wrap gap-2 my-3");
+  const historyFilter = (tag, field) => {
+    const control = node(
+      tag,
+      "",
+      tag === "select" ? "form-select form-select-sm w-auto" : "form-control form-control-sm w-auto"
+    );
+    control.setAttribute("aria-label", App.t(`update_management.release_scope.${field}`));
+    filterRow.append(control);
+    return control;
+  };
+  const statusFilter = historyFilter("select", "history_status");
+  const sourceFilter = historyFilter("select", "history_source");
+  for (const [select, values] of [
+    [
+      statusFilter,
+      [
+        "deployed",
+        "no_app_changes",
+        "failure",
+        "cancelled",
+        "rolled_back",
+        "post_verification_pending",
+        "scope_blocked"
+      ]
+    ],
+    [sourceFilter, ["auto", "admin", "github"]]
+  ]) {
+    const any = node("option", select.getAttribute("aria-label"));
+    any.value = "";
+    select.append(any);
+    for (const value of values) {
+      const option = node("option", productionLabel(value));
+      option.value = value;
+      select.append(option);
+    }
+  }
+  const shaFilter = historyFilter("input", "commit_filter");
+  shaFilter.type = "search";
+  shaFilter.maxLength = 40;
+  shaFilter.placeholder = shaFilter.getAttribute("aria-label");
+  const dateFilter = historyFilter("input", "history_date");
+  dateFilter.type = "date";
   const productionRuns = node("div");
   const evidenceStatus = node("div", "", "mb-4");
   const productionNotice = node("div", "", "text-danger mb-3");
@@ -369,6 +413,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   productionBody.append(
     node("h3", productionLabel("deploy_production"), "fw-bold"),
     productionNotice,
+    filterRow,
     productionRuns,
     evidenceStatus
   );
@@ -463,6 +508,15 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     history.replaceState(history.state, "", url);
   };
   const renderProductionRuns = runs => {
+    runs = runs.filter(run => {
+      const outcome = run.outcome || run.conclusion;
+      return (
+        (!statusFilter.value || outcome === statusFilter.value) &&
+        (!sourceFilter.value || run.source === sourceFilter.value) &&
+        (!shaFilter.value || String(run.sha || "").startsWith(shaFilter.value.trim().toLowerCase())) &&
+        (!dateFilter.value || String(run.startedAt || "").startsWith(dateFilter.value))
+      );
+    });
     const signature = JSON.stringify(runs);
     if (signature === productionRunSignature) return;
     productionRunSignature = signature;
@@ -537,6 +591,10 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     }
     if (!runs.length) productionRuns.append(node("p", productionLabel("no_deployment"), "text-muted"));
   };
+  filterRow.addEventListener("input", () => {
+    productionRunSignature = undefined;
+    renderProductionRuns(productionSnapshot?.runs || []);
+  });
   const renderProduction = data => {
     if (!active() || !data) return;
     productionSnapshot = data;
@@ -1242,12 +1300,40 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     return col;
   };
 
+  const scopeText = (key, vars) => App.t(`update_management.release_scope.${key}`, vars);
   summary.append(
-    makeSummaryCard("current", App.t("frontend.admin_updates.current_version")),
-    makeSummaryCard("latest", App.t("frontend.admin_updates.latest_version")),
-    makeSummaryCard("behind", App.t("frontend.admin_updates.commits_behind")),
-    makeSummaryCard("checked", App.t("frontend.admin_updates.last_checked"))
+    makeSummaryCard("runtime", scopeText("runtime")),
+    makeSummaryCard("remote", scopeText("remote")),
+    makeSummaryCard("evaluated", scopeText("evaluated")),
+    makeSummaryCard("verified", scopeText("verified"))
   );
+  const scopeState = node("p", "", "fw-semibold mb-1");
+  scopeState.setAttribute("role", "status");
+  scopeState.dataset.releaseScopeStatus = "1";
+  const scopeCounts = node("p", "", "text-muted");
+  const scopeOpen = node("button", scopeText("details"), "btn btn-sm btn-light-primary mb-5");
+  scopeOpen.type = "button";
+  const scopeDialog = node("dialog", "", "rounded border bg-body text-body p-5 overflow-auto");
+  scopeDialog.setAttribute("aria-label", scopeText("details"));
+  scopeDialog.classList.add("w-75", "mw-650px");
+  const scopeDetail = node("div");
+  const closeScope = node("button", scopeText("close"), "btn btn-sm btn-light mt-3");
+  closeScope.type = "button";
+  scopeDialog.append(scopeDetail, closeScope);
+  closeScope.onclick = () => scopeDialog.close();
+  scopeOpen.onclick = () => scopeDialog.showModal();
+  summary.after(scopeState, scopeCounts, scopeOpen, scopeDialog);
+  let scopeExpiry;
+  let scopePage = null;
+  let scopePageBusy = false;
+
+  const displayedScope = release => {
+    if (!["UP_TO_DATE", "NO_APP_CHANGES", "UPDATE_AVAILABLE", "DRIFT", "BLOCKED"].includes(release?.state))
+      return "UNKNOWN";
+    const reference = release.runtime?.verifiedAt || release.remoteObservedAt || release.checkedAt;
+    const age = Date.now() - Date.parse(reference);
+    return Number.isFinite(age) && age >= -5000 && age <= 90000 ? release.state : "UNKNOWN";
+  };
 
   const badge = (text, color) => node("span", text, "badge badge-light-" + color);
 
@@ -1320,15 +1406,16 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       ? ""
       : App.t("frontend.admin_updates.the_internal_updater_is_not_configured_or_cannot_reach_the_host");
     checkButton.disabled = !canWrite || actionBusy || !ok || isRunning(state);
+    const releaseState = displayedScope(state.release);
     const blockedReason = !canWrite
       ? "updates.write"
       : actionBusy
         ? "frontend.admin_updates.waiting"
         : !ok
           ? "frontend.admin_updates.the_internal_updater_is_not_configured_or_cannot_reach_the_host"
-          : !state.updateAvailable
-            ? "frontend.admin_updates.up_to_date"
-            : state.ci?.verified === false
+          : releaseState !== "UPDATE_AVAILABLE"
+            ? "update_management.release_scope." + releaseState
+            : state.ci?.verified !== true || !!productionSnapshot?.transportError || !!productionSnapshot?.error
               ? "frontend.admin_updates.target_ci_not_verified"
               : isRunning(state) || productionSnapshot?.runs?.some(productionActive) === true
                 ? "update_management.labels.already_running"
@@ -1339,8 +1426,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         ? App.t("frontend.admin_updates.deploy_permission_required")
         : App.t(blockedReason)
       : "";
-    deployBlockReason.classList.toggle("d-none", !state.updateAvailable || !blockedReason);
-    deployButton.classList.toggle("d-none", !state.updateAvailable);
+    deployBlockReason.classList.toggle("d-none", releaseState !== "UPDATE_AVAILABLE" || !blockedReason);
     for (const button of versionsRows.querySelectorAll("[data-rollback]")) {
       button.disabled =
         !canWrite || actionBusy || isRunning(state) || productionSnapshot?.runs?.some(productionActive) === true;
@@ -1348,19 +1434,155 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   };
 
   const patchSummary = data => {
-    const current = data.current || {};
-    const latest = data.latest || {};
-    const runtime = panel.closest("[data-admin-root]")?.dataset.release;
-    summaryRefs.current.value.textContent = current.version || data.packageVersion || "—";
-    summaryRefs.current.sub.textContent = short(/^[a-f0-9]{12}$/i.test(runtime || "") ? runtime : current.sha);
-    summaryRefs.latest.value.textContent = latest.version || "—";
-    summaryRefs.latest.sub.textContent = short(latest.sha);
-    summaryRefs.behind.value.textContent = String(data.behind || 0);
-    summaryRefs.behind.sub.textContent = data.updateAvailable
-      ? App.t("frontend.admin_updates.update_available")
-      : App.t("frontend.admin_updates.up_to_date");
-    summaryRefs.checked.value.textContent = date(data.checkedAt);
-    summaryRefs.checked.sub.textContent = "";
+    clearTimeout(scopeExpiry);
+    const release = data.release;
+    const analysis = release?.analysis;
+    const runtime = release?.runtime;
+    const displayed = displayedScope(release);
+    const putSha = (key, value, extra) => {
+      const ref = summaryRefs[key];
+      ref.value.textContent = short(value);
+      ref.value.title = value || "";
+      ref.sub.textContent = extra || "";
+    };
+    putSha("runtime", runtime?.deployedSha, data.current?.sha === runtime?.deployedSha ? data.current?.version : "");
+    putSha("remote", release?.remoteSha, date(release?.remoteObservedAt));
+    putSha("evaluated", release?.evaluatedSha);
+    summaryRefs.verified.value.textContent = date(runtime?.verifiedAt);
+    scopeState.textContent = scopeText(displayed);
+    scopeCounts.textContent = scopeText("counts", {
+      ahead: analysis?.ahead ?? "—",
+      behind: analysis?.behind ?? "—",
+      runtime: analysis?.runtimeFileCount ?? "—"
+    });
+
+    const details = node("dl");
+    const row = (key, value) => {
+      details.append(node("dt", scopeText(key)), node("dd", value || "—", "text-break"));
+    };
+    row("repository", release?.repository ? release.repository + " / main" : "");
+    row("baseline", analysis?.baselineSha);
+    row("remote", release?.remoteSha);
+    row("evaluated", release?.evaluatedSha);
+    row("observed", date(release?.remoteObservedAt));
+    row("policy", analysis?.policyVersion);
+    row("reason", release?.reason);
+    row("actions", analysis?.requiredActions?.map(action => scopeText(action)).join(", "));
+    row("ci", data.ci?.verified === true ? scopeText("ci_verified") : scopeText("ci_pending"));
+    const nodes = Object.entries(runtime?.nodes || {});
+    if (nodes.length)
+      row(
+        "fleet",
+        nodes
+          .map(
+            ([id, item]) =>
+              id + " · " + short(item.observedSha) + " · " + scopeText(item.healthy ? "healthy" : "unhealthy")
+          )
+          .join(", ")
+      );
+    const countLabels = Object.entries(analysis?.counts || []).map(([kind, count]) => scopeText(kind) + " · " + count);
+    row("scope", countLabels.join(", "));
+    if (scopePage?.analysisHash !== analysis?.analysisHash) scopePage = null;
+    const shownFiles = scopePage?.files ?? analysis?.files;
+    const offset = scopePage?.offset ?? 0;
+    const tableWrap = node("div", "", "table-responsive");
+    if (shownFiles?.length) {
+      const table = node("table", "", "table table-row-bordered gy-2");
+      const headings = node("tr");
+      for (const key of ["path", "change", "scope"]) {
+        const th = node("th", scopeText(key));
+        th.scope = "col";
+        headings.append(th);
+      }
+      const head = node("thead");
+      head.append(headings);
+      const body = node("tbody");
+      for (const file of shownFiles) {
+        const tr = node("tr");
+        tr.append(node("td", file.path, "text-break"), node("td", file.change), node("td", scopeText(file.scope)));
+        body.append(tr);
+      }
+      table.append(head, body);
+      tableWrap.append(table);
+      if (analysis.fileCount > shownFiles.length) {
+        const paging = node("div", "", "d-flex flex-wrap align-items-center gap-2 my-3");
+        const description = node(
+          "span",
+          scopeText("file_range", {
+            first: offset + 1,
+            last: offset + shownFiles.length,
+            total: analysis.fileCount
+          }),
+          "text-muted"
+        );
+        description.setAttribute("aria-live", "polite");
+        const controls = [];
+        for (const [key, delta] of [
+          ["previous_files", -40],
+          ["next_files", 40]
+        ]) {
+          const target = offset + delta;
+          const button = node("button", scopeText(key), "btn btn-sm btn-light");
+          button.type = "button";
+          button.dataset.scopePage = key;
+          button.disabled = target < 0 || target >= analysis.fileCount || scopePageBusy;
+          button.onclick = async () => {
+            if (scopePageBusy || !/^[a-f0-9]{64}$/.test(analysis.analysisHash || "")) return;
+            scopePageBusy = true;
+            controls.forEach(control => (control.disabled = true));
+            try {
+              const response = await request(
+                "/scope/files?" +
+                  new URLSearchParams({
+                    analysis: analysis.analysisHash,
+                    offset: String(target)
+                  })
+              );
+              const result = response?.data || response;
+              if (!active() || state.release?.analysis?.analysisHash !== analysis.analysisHash) return;
+              if (result?.analysisHash !== analysis.analysisHash || result?.offset !== target || !result?.files?.length)
+                throw new Error(scopeText("scope_page_unavailable"));
+              scopePage = result;
+            } catch (error) {
+              if (error.name !== "AbortError") toast(scopeText("scope_page_unavailable"), true);
+            } finally {
+              scopePageBusy = false;
+              if (active()) {
+                patchSummary(state);
+                scopeDetail.querySelector('[data-scope-page="' + key + '"]:not(:disabled)')?.focus();
+              }
+            }
+          };
+          controls.push(button);
+        }
+        paging.append(...controls, description);
+        tableWrap.append(paging);
+      }
+    }
+    const repository = release?.repository;
+    const link =
+      /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repository || "") &&
+      /^[a-f0-9]{40}$/.test(analysis?.baselineSha || "") &&
+      /^[a-f0-9]{40}$/.test(analysis?.targetSha || "")
+        ? node("a", scopeText("open_github"))
+        : null;
+    if (link) {
+      link.href = "https://github.com/" + repository + "/compare/" + analysis.baselineSha + "..." + analysis.targetSha;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+    }
+    scopeDetail.replaceChildren(details, tableWrap, ...(link ? [link] : []));
+    if (displayed !== "UNKNOWN") {
+      const observed = Date.parse(runtime?.verifiedAt || release?.remoteObservedAt || release?.checkedAt);
+      scopeExpiry = setTimeout(
+        () => {
+          if (!active()) return;
+          scopeState.textContent = scopeText("UNKNOWN");
+          updateControls();
+        },
+        Math.max(0, observed + 90001 - Date.now())
+      );
+    }
   };
 
   const patchChanges = items => {
@@ -1587,7 +1809,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
 
   deployButton.addEventListener("click", async () => {
     const sha = state.latest?.sha;
-    if (!active() || !canWrite || actionBusy || !/^[a-f0-9]{40}$/.test(sha || "")) return;
+    if (!active() || !canWrite || actionBusy || deployButton.disabled || !/^[a-f0-9]{40}$/.test(sha || "")) return;
     actionBusy = true;
     updateControls();
     try {
@@ -1706,6 +1928,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     setupRead?.abort();
     clearTimeout(setupTimer);
     clearTimeout(setupFreshTimer);
+    clearTimeout(scopeExpiry);
+    scopeDialog.close();
     document.removeEventListener("visibilitychange", onSetupVisibility);
     socket?.emit("system:updates-watch", false);
     socket?.off("connect", onConnect);

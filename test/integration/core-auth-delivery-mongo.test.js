@@ -77,7 +77,7 @@ test(
         expiresAt: new Date(Date.now() + 60_000)
       });
       const resets = await Promise.all(
-        Array.from({ length: 4 }, (_, i) => auth.resetPassword(raw, "new-core-password-" + i))
+        Array.from({ length: 4 }, (_, i) => auth.resetPassword(raw, "R3set!Voyage-Azure-" + i))
       );
       assert.equal(resets.filter(Boolean).length, 1, "one request wins the MongoDB token claim");
       assert.equal(await auth.resetPassword(raw, "cannot-reuse-password"), false);

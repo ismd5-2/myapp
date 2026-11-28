@@ -208,6 +208,7 @@ jobs:
                 scripts/ci/aws-source-release.py \
                 scripts/ci/production-target-compose-guard.py \
                 scripts/ci/production-compose-template.py \
+                scripts/release-scope.php \
                 ops/production/aws-source-compose.json; do
                 install -d -m 0700 "$RECOVERY_INSTALL_DIR/$(dirname "$RECOVERY_FILE")"
                 git show "$QUANGIT_CI_VERIFIED_SHA:$RECOVERY_FILE" > "$RECOVERY_INSTALL_DIR/$RECOVERY_FILE" || {
@@ -220,35 +221,23 @@ jobs:
                 echo "ERROR: Recovery Coordinator failed to sync after deploy"
                 return 1
               fi
-              progress recovery_coordinator_synced
             }
-            "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA" --preflight
-            if [ "$DEPLOYED_SHA" = "$QUANGIT_CI_VERIFIED_SHA" ]; then
-              # A retry must repair an interrupted coordinator sync even if the
-              # application was already activated by the preceding attempt.
-              sync_recovery
-              progress up_to_date
-              echo "Production is already on the exact verified release"
-              exit 0
-            fi
-            git merge-base --is-ancestor "$DEPLOYED_SHA" "$QUANGIT_CI_VERIFIED_SHA" || {
-              progress deployment_failed checkout_diverged_from_main
-              echo "ERROR: Production checkout has diverged from main"; exit 1;
-            }
-            # Compare with *actual production* SHA, not only the latest PR's
-            # parent; prior merged application changes may still be pending.
-            PENDING_FILES="$(git diff --name-only "$DEPLOYED_SHA" "$QUANGIT_CI_VERIFIED_SHA")"
-            APP_FILES="$(printf '%s\n' "$PENDING_FILES" | grep -Ev '^(\.github/|docs/|test/|CHANGELOG\.md$|DEPLOYMENT\.md$|README\.md$|scripts/ci-[^/]*$|scripts/ci/portable-builder-bootstrap\.sh$|scripts/ci/ghcr-lab-deploy-rollback\.sh$|scripts/ci/ghcr-compose-override\.sh$|scripts/ci/ghcr-pull-verified\.sh$|scripts/ci/ghcr-release-gate\.sh$|scripts/ci/ghcr-cross-digest-rollback\.sh$|scripts/ci/ghcr-production-preflight\.sh$|scripts/ci/ghcr-independent-production-gate\.sh$|scripts/ci/ghcr-app-worker-rollback-lab\.sh$|scripts/ci/ghcr-source-to-digest-cutover-lab\.sh$|scripts/ci/ghcr-production-plan\.sh$|scripts/ci/ghcr-production-compose-contract\.cjs$|scripts/ci/ghcr-production-admission-gate\.sh$|scripts/ci/ghcr-production-mode-guard\.sh$|scripts/ci/ghcr-local-rollback-override\.sh$|scripts/ci/ghcr-transition-model\.cjs$|scripts/ci/ghcr-activation-transaction\.cjs$)' || true)"
-            if [ -z "$APP_FILES" ]; then
-              progress no_app_changes
-              echo "Only CI/docs/tests changed since production $DEPLOYED_SHA; no app rebuild needed"
-              exit 0
-            fi
-            echo "Verified production-relevant changes since $DEPLOYED_SHA; continuing deployment"
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"
-            # deploy.sh releases its lock before the installer re-acquires it.
-            sync_recovery
-            progress deployed
+            RECEIPT="/www/backup/app-updates/production/runs/$QUANGIT_PRODUCTION_RUN_ID-$QUANGIT_PRODUCTION_RUN_ATTEMPT.json"
+            phase="$(jq -er --arg sha "$QUANGIT_CI_VERIFIED_SHA" --arg run "$QUANGIT_PRODUCTION_RUN_ID" \
+              --arg attempt "$QUANGIT_PRODUCTION_RUN_ATTEMPT" \
+              'select(.sha == $sha and .version == 1 and .repositoryId == 1414460988 and
+                (.runId | tostring) == $run and (.attempt | tostring) == $attempt) | .phase' "$RECEIPT")"
+            case "$phase" in
+              no_app_changes)
+                echo "No application release required since the verified runtime baseline" ;;
+              up_to_date|deployed|post_verification_pending)
+                # Recover the original terminal result after coordinator sync.
+                # The sync can report its own failure through the same receipt.
+                sync_recovery
+                ;;
+              *) echo "ERROR: Missing verified deployment outcome"; exit 1 ;;
+            esac
             } </dev/null
             DEPLOY_ROOT
 

@@ -40,7 +40,7 @@ def main():
     control = directory / "control"
     files = ["scripts/ci/aws-source-release.py", "scripts/ci/production-target-compose-guard.py",
              "scripts/ci/production-compose-template.py", "scripts/code-editor-baseline-migrate.js",
-             "ops/production/aws-source-compose.json"]
+             "scripts/release-scope.php", "ops/production/aws-source-compose.json"]
     for relative in files:
         dest = control / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -54,6 +54,9 @@ def main():
     release.STATE.mkdir(mode=0o700)
     release.HOST_UPDATE = directory / "helpers"
     release.HOST_UPDATE.mkdir(mode=0o700)
+    # The production helper binds its policy and installed identity to fixed paths.
+    # Keep the real helper check inside the disposable container.
+    release.atomic(release.HOST_UPDATE / "nginx-manager.json", b'{"autoProvision":false}\n')
     release.PROJECT = project
     base_sha = "6a204aa0a300935c694afb286788cbf0982087e5"
     base_image = "sha256:acda4069842eb354050dfa671e65f1befc02ac16db6a2cb3246878a680c9ece9"
@@ -75,6 +78,15 @@ def main():
             "--driver-opt", "memory=3g,cpu-quota=200000,cpu-period=100000")
         class Lab(release.Production):
             def command(self, *cmd, **kwargs):
+                if cmd == ("/usr/bin/python3", str(release.HOST_UPDATE / "nginx-manager-host.py"), "--provision"):
+                    cmd = (
+                        "docker", "run", "--rm", "--pull", "never", "--network", "none",
+                        "--user", "0:0", "--read-only", "--cap-drop", "ALL",
+                        "--security-opt", "no-new-privileges", "--memory", "128m", "--pids-limit", "32",
+                        "--mount", f"type=bind,source={release.HOST_UPDATE},target=/www/server/app-update,readonly",
+                        "--entrypoint", "/usr/bin/python3", base_image,
+                        "/www/server/app-update/nginx-manager-host.py", "--provision",
+                    )
                 if cmd[:2] == ("docker", "build"):
                     cmd = ("docker", "buildx", "build", "--builder", builder, "--load", *cmd[2:])
                 if cmd[0] == "git":

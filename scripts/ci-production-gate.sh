@@ -37,12 +37,6 @@ if [[ "$(git rev-parse HEAD)" != "$sha" ]]; then
   exit 1
 fi
 git rev-parse "$sha^" >/dev/null || { echo "Missing verified first-parent history" >&2; exit 1; }
-changed="$(git diff --name-only "$sha^" "$sha")"
-if [[ -z "$changed" ]]; then
-  echo "No files changed; production deploy unnecessary"
-  exit 0
-fi
-
 # Production-relevant scope is determined on VPS1 by comparing the actual
 # deployed release against the exact target main commit. Comparing only
 # target^..target would miss backlog code merged before CI policy activation.

@@ -2,6 +2,10 @@
 
 Update Management resolves the current GitHub name using the immutable production repository ID and reads candidate evidence independently of deploy history. Candidate phases, verification attempts and activation reconciliation are documented in the [deployment runbook](../DEPLOYMENT.md#update-management-v2-repository-transfer). Issue [#480](https://github.com/issrsa/myapp/issues/480) tracks exact-head and production acceptance.
 
+## Release scope reconciliation — 2026-11-28
+
+Update Management now displays the remote, runtime and evaluated SHA separately. Production scope analysis compares the verified baseline with the pinned target. It records CI-only and other no-op decisions without claiming the target is deployed. GitHub, Quangpro and Production acceptance are recorded against the respective exact release SHA in the release PR.
+
 ## Admin Dashboard — hoàn thiện các mốc còn lại — 2026-11-23
 
 Tạm im email theo nhóm, dữ liệu tái phát và phát hành, báo cáo SEO sau deploy, chỉnh SEO hàng loạt, Search Console chỉ đọc và đối chiếu cấu hình, quyền và Cửa hàng được nối vào các màn hình Admin hiện có. Xem [hướng dẫn Admin](ADMIN_ROADMAP_COMPLETION.md). Kết quả nghiệm thu cuối, production và điều kiện bên ngoài ghi trong PR phát hành.

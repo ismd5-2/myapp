@@ -92,6 +92,14 @@ test(
       assert.equal(loaded.includes("/api/admin/assets/js/admin/website.js"), false);
       assert.equal(new URL(page.url()).searchParams.get("tab"), "users");
 
+      // The desktop shell expands its sidebar on hover, including when a new page starts at (0, 0).
+      await page.mouse.move(1279, 1);
+      await page.waitForFunction(() => {
+        const site = document.querySelector('[data-admin-tab="site"]');
+        if (!site) return false;
+        const { x, y, width, height } = site.getBoundingClientRect();
+        return site.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+      });
       await page.locator('[data-admin-tab="site"]').click();
       await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "site");
       await page.waitForNetworkIdle({ idleTime: 300 });

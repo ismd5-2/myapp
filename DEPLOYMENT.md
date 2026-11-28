@@ -76,6 +76,14 @@ rollback is no longer needed. For a different repository ID, review the
 release gates, VPS origin and OIDC bindings as a production-source change.
 Historical releases retain their recorded source.
 
+### Release scope and verified runtime
+
+The host updater and AWS source release controller use `scripts/release-scope.php` for a direct Git tree comparison. The baseline is the running release verified against the source checkout. Analysis binds the immutable repository ID, baseline, target and policy hash. The Operations CI exception covers reviewed Git blob IDs. Review the artifact and deployment dependencies before extending it. Reviewed GHCR pipeline tooling follows its independent verification and admission workflow without requiring a source application rebuild. The docs and test exclusions require the reviewed Dockerfile and .dockerignore blobs at both ends of the comparison. Review and update the policy when the Docker context changes. Top-level documentation is shipped by Docker, including this assistant runbook. Changes to the shipped assistant runbooks, Compose and Mongo initialization require the corresponding release or data-plane admission.
+
+The updater writes an atomic `release-scope.json` observation under the existing production update state directory. It records remote observation, scope and runtime evidence separately. This addition requires no database migration. It stops granting deployment from incomplete history, runtime or Fleet drift, and expired observations. Existing CI, exact SHA, Compose, backup, provider smoke, Fleet and rollback controls still apply. The AWS rollback journal preserves the previous helpers. An older updater can ignore the new observation file.
+
+In a no-op, the workflow records the analyzed target and the healthy baseline without modifying the application image, container or source checkout. The next run still compares against the running release. The history entry is scoped to its repository, run ID and attempt. If Fleet is still converging after activation, the history remains pending until a newer observation verifies that exact SHA and image. Inspect scopes in Admin → Update Management and check the production workflow receipt and Fleet when the state remains blocked.
+
 ### Update Management V2 repository transfer
 
 Open **Admin → System → Updates → Production repository**. The installed

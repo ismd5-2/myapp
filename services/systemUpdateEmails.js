@@ -19,6 +19,8 @@ let pending;
 function availableNotice(candidate) {
   if (
     candidate?.updateAvailable !== true ||
+    candidate.release?.state !== "UPDATE_AVAILABLE" ||
+    candidate.release.remoteSha !== candidate.latest?.sha ||
     !shaPattern.test(candidate.latest?.sha || "") ||
     !shaPattern.test(candidate.current?.sha || "") ||
     candidate.current.sha === candidate.latest.sha

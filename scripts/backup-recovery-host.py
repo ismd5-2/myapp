@@ -354,7 +354,8 @@ SYSTEMD_UNIT = Path("/etc/systemd/system/quangit-backup-recovery.service")
 CONTROLLER_FILES = (
     "scripts/backup-recovery-host.py", "scripts/backup-source-inventory.js",
     "scripts/ci/aws-source-release.py", "scripts/ci/production-target-compose-guard.py",
-    "scripts/ci/production-compose-template.py", "ops/production/aws-source-compose.json",
+    "scripts/ci/production-compose-template.py", "scripts/release-scope.php",
+    "ops/production/aws-source-compose.json",
 )
 JOB = re.compile(r"^[a-f0-9]{32}$")
 TERMINAL = ("success", "rolled_back", "rejected")

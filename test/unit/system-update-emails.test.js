@@ -27,6 +27,7 @@ function setup(t) {
   const candidate = {
     checkedAt: now,
     updateAvailable: true,
+    release: { state: "UPDATE_AVAILABLE", remoteSha: sha },
     current: { sha: "b".repeat(40) },
     latest: { sha, version: "1.81.1" }
   };
@@ -141,9 +142,16 @@ test("disabled alerts and a current SHA produce no email and a failed queue rema
 
 test("the production workflow records a completed deployment after the recovery coordinator sync", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../../.github/workflows/deploy.yml"), "utf8");
-  assert.match(
-    workflow,
-    /"\$DEPLOY_SCRIPT" --target "\$QUANGIT_CI_VERIFIED_SHA"\s+#[^\n]+\n\s+sync_recovery\s+progress deployed/
-  );
-  assert.match(workflow, /sync_recovery\s+progress up_to_date/);
+  assert.match(workflow, /up_to_date\|deployed\|post_verification_pending\)[\s\S]*?sync_recovery/);
+  assert.match(workflow, /progress deployment_failed recovery_coordinator_sync_failed/);
+});
+
+test("no-op and unknown scope do not queue an Admin update email", async t => {
+  const { candidate, production, queue } = setup(t);
+  production.mock.mockImplementation(async () => ({ repository, runs: [] }));
+  for (const state of ["NO_APP_CHANGES", "UNKNOWN", "DRIFT"]) {
+    candidate.release.state = state;
+    await notices.check();
+  }
+  assert.equal(queue.mock.callCount(), 0);
 });

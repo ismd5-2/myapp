@@ -81,12 +81,20 @@ async function fixture() {
     maxConcurrent: 0,
     pending: 0,
     hold: null,
-    rateLimited: false
+    rateLimited: false,
+    release: null
   };
   const json = (res, data, status = 200) =>
     res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ data }));
   const production = () => ({ version: 2, repository: canonical, runs: [] });
-  const snapshot = () => ({ available: true, current: { sha }, latest: { sha }, production: production() });
+  const snapshot = () => ({
+    available: true,
+    current: { sha },
+    latest: { sha },
+    ci: { verified: true },
+    release: state.release,
+    production: production()
+  });
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/")
@@ -125,6 +133,16 @@ async function fixture() {
       return json(res, state.config);
     }
     if (url.pathname === "/api/admin/system/updates") return json(res, snapshot());
+    if (url.pathname === "/api/admin/system/updates/scope/files") {
+      const analysis = url.searchParams.get("analysis");
+      const offset = Number(url.searchParams.get("offset"));
+      if (analysis !== state.release?.analysis.analysisHash || offset !== 40) return json(res, null, 409);
+      return json(res, {
+        analysisHash: analysis,
+        offset,
+        files: [{ path: "docs/page-41.md", change: "A", scope: "DOCS_ONLY" }]
+      });
+    }
     if (url.pathname === "/api/admin/system/updates/setup" && req.method === "POST") {
       const body = JSON.parse(await Array.fromAsync(req).then(parts => Buffer.concat(parts).toString("utf8")));
       state.posted.push(body);
@@ -282,6 +300,61 @@ test(
             }
           }
         }
+      }
+    });
+
+    await t.test("a verified no-op leaves deployment disabled and safely renders scope details", async () => {
+      const remoteSha = "d".repeat(40);
+      const now = new Date().toISOString();
+      state.release = {
+        state: "NO_APP_CHANGES",
+        repository: canonical,
+        remoteSha,
+        evaluatedSha: remoteSha,
+        remoteObservedAt: now,
+        runtime: { deployedSha: sha, verifiedAt: now },
+        analysis: {
+          baselineSha: sha,
+          targetSha: remoteSha,
+          ahead: 1,
+          behind: 0,
+          runtimeFileCount: 0,
+          fileCount: 41,
+          analysisHash: "a".repeat(64),
+          files: [{ path: "<img src=x onerror=alert(1)>", change: "M", scope: "CI_ONLY" }]
+        }
+      };
+      const page = await browser.newPage();
+      try {
+        await mount(page, base, "vi", "dark", 390);
+        const labels = locales.vi.update_management.release_scope;
+        await page.waitForFunction(
+          text => document.querySelector("[data-release-scope-status]").textContent === text,
+          {},
+          labels.NO_APP_CHANGES
+        );
+        assert.equal(await page.$eval("[data-release-deploy]", button => button.disabled), true);
+        await page.evaluate(
+          text =>
+            [...document.querySelectorAll("#updates button")].find(control => control.textContent === text).click(),
+          labels.details
+        );
+        const result = await page.$eval("dialog[open]", dialog => ({
+          text: dialog.textContent,
+          image: !!dialog.querySelector("img")
+        }));
+        assert.ok(result.text.includes("<img src=x onerror=alert(1)>"));
+        assert.equal(result.image, false);
+        await page.click('[data-scope-page="next_files"]');
+        await page.waitForFunction(() =>
+          document.querySelector("dialog[open] tbody").textContent.includes("docs/page-41.md")
+        );
+        assert.equal(await page.$eval('[data-scope-page="next_files"]', button => button.disabled), true);
+        await page.keyboard.press("Escape");
+        assert.equal(await page.$("dialog[open]"), null);
+      } finally {
+        state.release = null;
+        await page.close();
       }
     });
 

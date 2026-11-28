@@ -831,8 +831,10 @@ class Installer(unittest.TestCase):
         workflow = (Path(__file__).parents[2] / ".github/workflows/deploy.yml").read_text()
         for name in host.CONTROLLER_FILES: self.assertIn(name, workflow)
         self.assertIn('git show "$QUANGIT_CI_VERIFIED_SHA:$RECOVERY_FILE"', workflow)
-        already_current = workflow.split('if [ "$DEPLOYED_SHA" = "$QUANGIT_CI_VERIFIED_SHA" ]; then', 1)[1]
-        self.assertIn("sync_recovery", already_current.split("exit 0", 1)[0])
+        already_current = workflow.split("up_to_date|deployed|post_verification_pending)", 1)[1]
+        self.assertIn("sync_recovery", already_current.split(";;", 1)[0])
+        no_op = workflow.split("no_app_changes)", 1)[1].split(";;", 1)[0]
+        self.assertNotIn("sync_recovery", no_op)
 
 
 class ImageRecovery(unittest.TestCase):

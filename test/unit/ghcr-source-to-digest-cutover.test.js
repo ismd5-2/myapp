@@ -1,4 +1,5 @@
 "use strict";
+const { isSourceExcluded } = require("../helpers/release-scope");
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -111,15 +112,12 @@ test("old image ID and new digest each produce no-build isolated real Compose pl
 test("source-mode transition proof is required BEFORE GHCR release certificate", () => {
   const wf = fs.readFileSync(path.join(root, ".github/workflows/portable-build-ghcr.yml"), "utf8");
   const gate = fs.readFileSync(path.join(root, "scripts/ci/ghcr-release-gate.sh"), "utf8");
-  const deploy = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
   const before = wf.indexOf("Certify App and VPS Manager cross-digest rollback");
   const transition = wf.indexOf("Certify source-style image-ID to GHCR recovery");
   const after = wf.indexOf("Export verified GHCR release manifest");
   assert.ok(before >= 0 && transition > before && after > transition);
   assert.match(wf, /bash scripts\/ci\/ghcr-source-to-digest-cutover-lab\.sh/);
   assert.match(gate, /Certify source-style image-ID to GHCR recovery/);
-  const classifier = deploy.match(/grep -Ev '([^']+)' \|\| true/);
-  assert.ok(classifier);
-  assert.equal(new RegExp(classifier[1]).test("scripts/ci/ghcr-source-to-digest-cutover-lab.sh"), true);
-  assert.equal(new RegExp(classifier[1]).test("server.js"), false);
+  assert.equal(isSourceExcluded("scripts/ci/ghcr-source-to-digest-cutover-lab.sh"), true);
+  assert.equal(isSourceExcluded("server.js"), false);
 });
