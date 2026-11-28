@@ -13,6 +13,12 @@ with signed security metadata and verified package floors are still required.
 Readiness stays closed pending LDR-08/09 acceptance.
 [Policy and evidence](CI_LAB_DR_IMPLEMENTATION.md#noble-base-image-age-policy--2026-11-28-utc)
 
+The signed package manifest and current Ubuntu Security index showed eight
+version gaps for the October base. The observer-to-consumer test passed
+with a durable journal, real MongoDB and Chromium. A missing, expired or
+tampered report leaves the last successful reconciliation timestamp intact.
+[Prerequisite audit and browser evidence](CI_LAB_DR_IMPLEMENTATION.md#lab-prerequisites-and-observer-validation--2026-11-28-utc)
+
 ## Current continuation checkpoint · 2026-11-27 ICT
 
 GitHub resolves repository ID `1414460988` to private `issrsa/myapp`, owner ID `361655344`. The continuation started at `f547aba16a4b22b3dd5e353134ccd631c8b7c8af` on `ci/lab-disaster-recovery`. Main was `e041a9bcd58177173b77551a782db97fd1edf71f`. The CI workstream stays on its own branch. CI-F11 still requires independent LDR-09 evidence before CI cutover can advance.

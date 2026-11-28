@@ -196,7 +196,9 @@ async function summary({ user } = {}) {
           adapters: (reconciliation?.adapters || []).map(item => ({
             id: item.id,
             available: item.available,
-            reason: item.health?.reason || item.checkpoint?.lastErrorCode || ""
+            availability: item.checkpoint?.availability || "unknown",
+            reason: (item.available && item.checkpoint?.lastErrorCode) || item.health?.reason || "",
+            lastSuccessAt: item.checkpoint?.lastSuccessAt || null
           }))
         }
       : { restricted: true }

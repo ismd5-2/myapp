@@ -1055,3 +1055,72 @@ passed 65/65 with Node.js 22 and real `age`. The TAP SHA-256 was
 `596e9c79fab2346a338a804bf19b301b051cef43c87ccf28633c941d352ae341`.
 Project static checks passed. LDR-08/09 and runner readiness remain gated
 on independent recovery evidence.
+
+### Lab prerequisites and observer validation · 2026-11-28 UTC
+
+This checkpoint used the existing VPS3 for public package verification
+and a separate disposable workspace for consumer testing. It did not
+require independent R2 restore access.
+
+#### P0-D · Signed Ubuntu package version comparison on VPS3
+
+VPS3 verified the pinned Ubuntu Archive signer for the
+`noble-security` InRelease dated 2026-11-28T02:50:56Z. Its SHA-256 was
+`a83c54bdbd784a0914b6cc94236c0a0a991cbbf2f3463d204a6d0dd57934cedf`.
+The exact main amd64 index was fetched via its signed SHA-256
+`5c947649225178b587da69bd15724dff4d22d17d911f60abf7213534ea494a90`
+and verified before parsing. The pinned cloud image signer verified the
+`20261017` checksums and the published package manifest matched its
+signed digest. The signed checksum for the image was
+`04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94`.
+
+Comparing the 14 packages covered by patch review found eight version gaps.
+
+| Package | October image | Signed security index |
+| --- | --- | --- |
+| `libc6`, `libc-bin` | `2.39-0ubuntu8.9` | `2.39-0ubuntu8.12` |
+| `libelf1t64` | `0.190-1.1ubuntu0.1` | `0.190-1.1ubuntu0.2` |
+| `libexpat1` | `2.6.1-2ubuntu0.6` | `2.6.1-2ubuntu0.7` |
+| `liblzma5` | `5.6.1+really5.4.5-1ubuntu0.3` | `5.6.1+really5.4.5-1ubuntu0.4` |
+| `libnss3` | `2:3.98-1ubuntu0.2` | `2:3.98-1ubuntu0.3` |
+| `libpcre2-8-0` | `10.42-4ubuntu2.1` | `10.42-4ubuntu2.2` |
+| `zlib1g` | `1:1.3.dfsg-3.1ubuntu2.2` | `1:1.3.dfsg-3.1ubuntu2.3` |
+
+The comparison report SHA-256 was
+`bffc4fe8350282f21b13cb91d025e3e6011c00401f86ba1dd73e11faf3e17faf`.
+The signed public manifest supports a version comparison. A reviewed
+patched base and role bundle still need the actual guest status export,
+verified package closure and owner-pinned approval. The 90-day age policy
+is on the LDR branch and in draft PR #483. The version gaps remain.
+[Ubuntu Noble release](https://cloud-images.ubuntu.com/releases/noble/release-20261017/)
+[Noble security index](https://security.ubuntu.com/ubuntu/dists/noble-security/)
+[PR #483](https://github.com/issrsa/myapp/pull/483)
+
+#### P0-E · Signed report, durable journal and actual Admin browser
+
+A missing report reproduced a false advancement of the Task Center
+adapter's last-success timestamp in the LDR checkout. Reconciliation now
+records the failed attempt without renewing last success. The summary
+exposes the observed checkpoint availability and its error reason.
+
+The actual publisher signed a disposable offline report. The consumer
+verified it, appended to a disposable journal, projected one blocked
+restore observation into an isolated MongoDB replica and rendered it in
+Task Center. Replay after restarting reconciliation left the task and event
+counts stable. Chromium rendered the offline health card and its transition
+to unknown on a stale report. A tampered signature also returned unknown,
+and a user with just Task Center and job-read grants could neither see the
+restore observation nor read System Health. Readiness stayed false.
+
+`test/browser/ci-lab-observer.browser.test.js` returned one pass, zero
+failures and zero skips using Node.js 22, Chromium, an isolated loopback
+MongoDB replica and a disposable journal key. Opt in with
+`LDR_BROWSER_MONGO_URI=mongodb://127.0.0.1:37164/app_ci` and the usual
+isolated browser test environment. TAP SHA-256
+`2b047ff517168f40a22973a47bc7cbdab7a6da9337e899d1e1d0829a619073a0`.
+The related LDR and Task Center unit suites passed 130/130 with Node.js 22
+and real `age`. The TAP SHA-256 was
+`9c7f48dad37c1cda1d44987021f6f4b7e4bb1656b7bddcea31c40af6eae8765e`.
+Static checks and the 768-file Test Registry passed.
+The independent observer delivery, R2 complete marker and LDR-08/09
+acceptance remain pending.

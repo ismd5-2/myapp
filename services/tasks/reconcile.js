@@ -119,16 +119,25 @@ async function reconcileAdapter(adapter) {
     const available = result.active?.available !== false && result.recent?.available !== false;
     const seen = (result.active?.seen || 0) + (result.recent?.seen || 0);
     const applied = (result.active?.applied || 0) + (result.recent?.applied || 0);
-    const value = { adapter: adapter.id, available, seen, applied, lastSuccessAt: new Date().toISOString() };
+    const checkedAt = new Date();
+    const reason = available ? "" : result.active?.reason || result.recent?.reason || "adapter_unavailable";
+    const value = {
+      adapter: adapter.id,
+      available,
+      seen,
+      applied,
+      lastAttemptAt: checkedAt.toISOString(),
+      ...(available ? { lastSuccessAt: checkedAt.toISOString() } : { reason })
+    };
     health.set(adapter.id, value);
     await Checkpoint.findByIdAndUpdate(
       adapter.id,
       {
         $set: {
           availability: available ? "available" : "degraded",
-          lastSuccessAt: new Date(),
-          lastAttemptAt: new Date(),
-          lastErrorCode: available ? "" : result.active?.reason || result.recent?.reason || "adapter_unavailable",
+          ...(available ? { lastSuccessAt: checkedAt } : {}),
+          lastAttemptAt: checkedAt,
+          lastErrorCode: reason,
           consecutiveFailures: 0
         }
       },

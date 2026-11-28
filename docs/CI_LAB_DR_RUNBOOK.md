@@ -494,6 +494,13 @@ All reports retain readinessAuthorized:false. Real cross-host, certificate
 lifecycle, backup restore, full CI and independent disaster drill remain
 pending; do not open gates.
 
+Task Center projects the lab observations through its existing durable
+journal. The consumer needs a reviewed journal path outside the database
+restore scope and a separate journal HMAC key. A missing journal can leave
+System Health able to read the report while Task Center reconciliation is
+degraded. Check the adapter's latest attempt and prior successful timestamp
+before treating its persisted tasks as current.
+
 ## Follow-up: clean-image status and minimal dependency candidates
 
 On the isolated lab only, with the existing Admission lifecycle lock and

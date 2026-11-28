@@ -117,6 +117,7 @@
     "test/browser/api-management.test.js",
     "test/browser/api-monitor.browser.test.js",
     "test/browser/backup-dropzone.browser.test.js",
+    "test/browser/ci-lab-observer.browser.test.js",
     "test/browser/cleanup-cron-upgrade.browser.test.js",
     "test/browser/code-editor-sanitizer.browser.test.js",
     "test/browser/code-editor.browser.test.js",
