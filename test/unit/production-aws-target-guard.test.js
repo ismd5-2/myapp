@@ -121,11 +121,14 @@ test("Ubuntu sudo wrapper preserves validated parameters without evaluating thei
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
   const remote = workflow.match(/          script: \|\n((?: {12}[^\n]*\n|\n)+)/)[1].replace(/^            /gm, "");
   const guardAt = remote.indexOf('[ "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME"');
-  assert(guardAt > 0);
+  const closeAt = remote.lastIndexOf("\n} </dev/null\nDEPLOY_ROOT");
+  assert(guardAt > 0 && closeAt > guardAt);
   assert.match(remote, /sudo -n bash -s --/);
   const probe =
     remote.slice(0, guardAt) +
-    'printf "%s\\n" "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" "$QUANGIT_DEPLOY_WORKFLOW" "$QUANGIT_PRODUCTION_RUN_ID" "$QUANGIT_PRODUCTION_RUN_ATTEMPT" "$UPDATE_GITHUB_REPOSITORY"\nDEPLOY_ROOT\n';
+    "cat >/dev/null\n" +
+    'printf "%s\\n" "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" "$QUANGIT_DEPLOY_WORKFLOW" "$QUANGIT_PRODUCTION_RUN_ID" "$QUANGIT_PRODUCTION_RUN_ATTEMPT" "$UPDATE_GITHUB_REPOSITORY"' +
+    remote.slice(closeAt);
   const marker = path.join(dir, "must-not-exist");
   const appDir = '/tmp/a space $(touch "' + marker + '")';
   const sha = "a".repeat(40),
