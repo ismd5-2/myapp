@@ -128,6 +128,7 @@
         "test/browser/ui6-admin-components.browser.test.js",
         "test/browser/ui6-admin-workflows.browser.test.js",
         "test/browser/ui6-admin-adoption.browser.test.js",
+        "test/browser/ui6-update-management.browser.test.js",
         "test/browser/admin-editor-unlimited.browser.test.js"
       ],
       "labTests": ["test/browser/ui6-admin-components.browser.test.js"]

@@ -1,0 +1,430 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const http = require("node:http");
+const path = require("node:path");
+const test = require("node:test");
+const puppeteer = require("puppeteer-core");
+const { Server } = require("socket.io");
+const { bundle } = require("../../services/i18n");
+const { select } = require("../../services/frontendI18n");
+
+const root = path.resolve(__dirname, "../..");
+const locales = {
+  en: require("../../locales/en.json"),
+  vi: require("../../locales/vi.json")
+};
+const oldRepo = "old-owner/myapp";
+const canonical = "new-owner/myapp";
+const profile = "QUANGIT_PROD_AAAAAAAAAAAAAAAA_";
+const otherProfile = "QUANGIT_PROD_BBBBBBBBBBBBBBBB_";
+const sha = "a".repeat(40);
+const configPath = "/api/admin/system/updates/github/config";
+const activeStep = "verify / Verify candidate production SSH key with host pin";
+
+function projection(revision, status, options = {}) {
+  const observedAt = Date.now();
+  const now = Math.floor(observedAt / 1000);
+  const candidateId = options.candidateId || profile;
+  const active = status === "active";
+  const verified = status === "verified_waiting_activation";
+  const noCandidate = status === "idle";
+  return {
+    version: 2,
+    revision,
+    observedAt,
+    identity: {
+      status: active ? "current" : "repository_moved",
+      configuredName: active ? canonical : oldRepo,
+      canonicalName: canonical
+    },
+    setup: {
+      status,
+      appConfigured: true,
+      candidateId: noCandidate ? null : candidateId,
+      repository: noCandidate ? null : canonical,
+      activeProfile: active ? candidateId : null,
+      requestedAt: now - 10,
+      updatedAt: now,
+      expiresAt: options.expiresAt || now + 3590,
+      sha,
+      canActivate: verified && !options.reason,
+      activationReason: options.reason || null,
+      check: verified
+        ? {
+            repository: canonical,
+            status: "completed",
+            conclusion: "success",
+            verified: true,
+            runId: 11,
+            attempt: 2,
+            url: "https://github.com/" + canonical + "/actions/runs/11",
+            steps: [{ name: activeStep, status: "completed", conclusion: "success" }]
+          }
+        : null,
+      timeline: noCandidate ? [] : [{ phase: "provisioning", step: "write_candidate_secrets", at: now - 4 }]
+    }
+  };
+}
+
+const fixturePage = lang => `<!doctype html>
+<html lang="${lang}" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/metronic.css"><script src="/socket.io/socket.io.js"></script><script src="/updates.js"></script></head>
+<body><main class="container-fluid p-3" id="updates"></main></body></html>`;
+
+async function fixture() {
+  const state = {
+    config: projection(0, "idle"),
+    posted: [],
+    reads: 0,
+    maxConcurrent: 0,
+    pending: 0,
+    hold: null,
+    rateLimited: false
+  };
+  const json = (res, data, status = 200) =>
+    res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ data }));
+  const production = () => ({ version: 2, repository: canonical, runs: [] });
+  const snapshot = () => ({ available: true, current: { sha }, latest: { sha }, production: production() });
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    if (url.pathname === "/")
+      return res
+        .writeHead(200, { "content-type": "text/html" })
+        .end(fixturePage(url.searchParams.get("lang") === "vi" ? "vi" : "en"));
+    if (url.pathname === "/metronic.css")
+      return fs
+        .createReadStream(path.join(root, "public/css/style.bundle.css"))
+        .pipe(res.writeHead(200, { "content-type": "text/css" }));
+    if (url.pathname === "/updates.js")
+      return fs.createReadStream(path.join(root, "admin-assets/js/admin-updates.js")).pipe(
+        res.writeHead(200, {
+          "content-type": "text/javascript"
+        })
+      );
+    if (url.pathname === "/i18n.js")
+      return fs
+        .createReadStream(path.join(root, "public/js/i18n.js"))
+        .pipe(res.writeHead(200, { "content-type": "text/javascript" }));
+    if (url.pathname === configPath) {
+      state.reads++;
+      state.pending++;
+      state.maxConcurrent = Math.max(state.maxConcurrent, state.pending);
+      res.on("close", () => state.pending--);
+      if (state.hold) {
+        state.hold.response = res;
+        res.on("close", () => (state.hold.aborted = !res.writableEnded));
+        return;
+      }
+      if (state.rateLimited) {
+        state.rateLimited = false;
+        res.setHeader("Retry-After", "1");
+        return json(res, null, 429);
+      }
+      return json(res, state.config);
+    }
+    if (url.pathname === "/api/admin/system/updates") return json(res, snapshot());
+    if (url.pathname === "/api/admin/system/updates/setup" && req.method === "POST") {
+      const body = JSON.parse(await Array.fromAsync(req).then(parts => Buffer.concat(parts).toString("utf8")));
+      state.posted.push(body);
+      const phase = { stage: "dispatch_pending", activate: "active", cancel: "idle", retry: "dispatch_pending" }[
+        body.action
+      ];
+      state.config = projection(state.config.revision + 1, phase, {
+        candidateId: body.action === "retry" ? otherProfile : body.candidateId
+      });
+      return json(res, state.config, body.action === "stage" ? 202 : 200);
+    }
+    if (url.pathname.startsWith("/api/admin/system/updates/")) return json(res, { rows: [], files: [] });
+    res.writeHead(404).end();
+  });
+  const realtime = new Server(server);
+  realtime.on("connection", socket => {
+    socket.on("system:updates-watch", (enable, ack) => {
+      if (enable && ack) ack(snapshot());
+    });
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  return { realtime, server, state, base: "http://127.0.0.1:" + server.address().port };
+}
+
+async function mount(page, base, lang, theme, width, writable = true) {
+  await page.setViewport({ width, height: 920, deviceScaleFactor: 1 });
+  await page.goto(base + "/?lang=" + lang);
+  const messages = bundle(lang, select(["/api/admin/assets/js/admin-updates.js"]));
+  await page.evaluate(
+    bootstrap => {
+      window.__appI18nBootstrap = bootstrap;
+    },
+    { lang, messages }
+  );
+  await page.addScriptTag({ url: base + "/i18n.js" });
+  await page.evaluate(
+    (theme, writable, lang) => {
+      document.documentElement.setAttribute("data-bs-theme", theme);
+      const set = window.setTimeout;
+      window.fallbackDelays = [];
+      window.setTimeout = (callback, ms, ...args) => {
+        if (ms >= 15000 && ms <= 32000) {
+          window.fallbackDelays.push(ms);
+          // Exercise the scheduled production callback while also asserting its original delay.
+          return set(callback, 150, ...args);
+        }
+        return set(callback, ms, ...args);
+      };
+      Object.assign(window.App, {
+        socket: window.io({ transports: ["websocket"] }),
+        formatDateTime: (value, locale) =>
+          new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date(value)),
+        toast() {},
+        ensureRecentAuth: async () => true,
+        confirm: async () => true,
+        async request(url, options = {}) {
+          const res = await fetch(url, {
+            ...options,
+            headers: { "Content-Type": "application/json" },
+            body: options.body ? JSON.stringify(options.body) : undefined
+          });
+          if (!res.ok)
+            return Promise.reject(
+              Object.assign(new Error("HTTP " + res.status), {
+                status: res.status,
+                retryAfterMs: Number(res.headers.get("Retry-After")) * 1000
+              })
+            );
+          return res.json();
+        }
+      });
+      window.disposeUpdates = window.renderSystemUpdates(document.querySelector("#updates"), lang === "vi", {
+        canWrite: writable,
+        canManageSecrets: writable
+      });
+    },
+    theme,
+    writable,
+    lang
+  );
+  await page.waitForFunction(() => window.App.socket.connected);
+}
+
+const target = "[data-production-setup]";
+const input = "#production-update-repository";
+const stage = target + ' button[data-setup-action="stage"]';
+const activate = target + ' button[data-setup-action="activate"]';
+const refresh = target + " button.btn-light";
+const buttonState = (page, selector, enabled) =>
+  page.waitForFunction(
+    (selector, enabled) => document.querySelector(selector)?.disabled === !enabled,
+    {},
+    selector,
+    enabled
+  );
+const showing = (page, value) =>
+  page.waitForFunction(
+    (selector, value) => document.querySelector(selector).textContent.includes(value),
+    {},
+    target,
+    value
+  );
+
+test(
+  "Update Management V2 renders and follows the repository setup lifecycle over Socket.IO and HTTP",
+  { timeout: 120000 },
+  async t => {
+    const { realtime, server, state, base } = await fixture();
+    t.after(async () => {
+      await realtime.close();
+      server.close();
+    });
+    const browser = await puppeteer.launch({
+      executablePath: process.env.PASSKEY_BROWSER_BIN || process.env.CHROME_PATH || "/usr/bin/chromium",
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+    t.after(() => browser.close());
+    const en = locales.en.update_management.setup;
+    const screenshots = process.env.UI9_SCREENSHOT_DIR;
+    if (screenshots) fs.mkdirSync(screenshots, { recursive: true });
+
+    await t.test("320/390/1280 support Vietnamese, English and light/dark without layout overflow", async () => {
+      state.config = projection(1, "verified_waiting_activation");
+      for (const lang of ["vi", "en"]) {
+        for (const theme of ["light", "dark"]) {
+          for (const width of [320, 390, 1280]) {
+            const page = await browser.newPage();
+            try {
+              await mount(page, base, lang, theme, width);
+              const labels = locales[lang].update_management.setup;
+              await showing(page, labels.phase_verified_waiting_activation);
+              await buttonState(page, activate, true);
+              const layout = await page.$eval(target, element => ({
+                theme: document.documentElement.dataset.bsTheme,
+                text: element.textContent,
+                width: document.documentElement.clientWidth,
+                scrollWidth: element.scrollWidth,
+                bounds: element.getBoundingClientRect().width
+              }));
+              assert.equal(layout.theme, theme);
+              assert.equal(layout.width, width);
+              assert.ok(layout.scrollWidth <= Math.ceil(layout.bounds) + 1, JSON.stringify(layout));
+              assert.match(layout.text, /old-owner\/myapp/);
+              assert.match(layout.text, /new-owner\/myapp/);
+              assert.doesNotMatch(layout.text, /\{\{|update_management\./);
+              assert.doesNotMatch(layout.text, /BEGIN.*PRIVATE KEY|SERVER_SSH_KEY|github_app\.pem/);
+              if (screenshots)
+                await (
+                  await page.$(target)
+                ).screenshot({
+                  path: path.join(screenshots, "update-management-" + lang + "-" + theme + "-" + width + ".png")
+                });
+            } finally {
+              await page.close();
+            }
+          }
+        }
+      }
+    });
+
+    await t.test(
+      "stage, progress, disconnect, retry-after, reconnect, out-of-order updates and activation",
+      async () => {
+        state.config = projection(2, "idle");
+        const page = await browser.newPage();
+        const requests = [];
+        const errors = [];
+        page.on("request", req => requests.push(req.url()));
+        page.on("pageerror", err => errors.push(err.message));
+        try {
+          await mount(page, base, "en", "light", 390);
+          await showing(page, en.phase_idle);
+          await buttonState(page, stage, true);
+          await buttonState(page, activate, false);
+          await page.click(stage);
+          await showing(page, en.phase_dispatch_pending);
+          assert.equal(state.posted.length, 1);
+          assert.equal(state.posted[0].repository, canonical);
+          assert.match(state.posted[0].requestId, /^[a-f0-9]{32}$/);
+          assert.equal(state.posted[0].confirm, "PRODUCTION_SETUP");
+
+          const publish = (revision, status, options) => {
+            state.config = projection(revision, status, options);
+            realtime.emit("system:updates:setup", state.config);
+          };
+          publish(5, "queued");
+          await showing(page, en.phase_queued);
+          publish(5, "running");
+          await showing(page, en.phase_running);
+          await buttonState(page, activate, false);
+
+          await page.evaluate(() => App.socket.disconnect());
+          state.rateLimited = true;
+          state.config = projection(5, "verified_waiting_activation");
+          await showing(page, en.stale);
+          const limitedAt = Date.now();
+          await showing(page, en.phase_verified_waiting_activation);
+          assert.ok(Date.now() - limitedAt >= 800, "fallback honors Retry-After");
+          assert.ok(await page.evaluate(() => window.fallbackDelays.some(delay => delay >= 15000 && delay <= 17000)));
+
+          const beforeReconnect = state.reads;
+          await page.evaluate(() => App.socket.connect());
+          await page.waitForFunction(() => App.socket.connected);
+          await page.waitForNetworkIdle({ idleTime: 75, timeout: 4000 });
+          assert.ok(state.reads > beforeReconnect, "reconnect requests current setup immediately");
+          assert.equal(state.posted.length, 1, "fallback and reconnect only read");
+
+          await page.focus(input);
+          await page.keyboard.type("-edited");
+          await buttonState(page, activate, false);
+          await page.evaluate(
+            (selector, name) => {
+              const field = document.querySelector(selector);
+              field.value = name;
+              field.dispatchEvent(new Event("input"));
+            },
+            input,
+            canonical
+          );
+          await buttonState(page, activate, true);
+          realtime.emit("system:updates:production", {
+            repository: canonical,
+            runs: [{ runId: 6, attempt: 1, status: "in_progress" }]
+          });
+          await buttonState(page, activate, false);
+          realtime.emit("system:updates:production", { repository: canonical, runs: [] });
+          await buttonState(page, activate, true);
+
+          state.hold = {};
+          await page.click(refresh);
+          await page.waitForNetworkIdle({ idleTime: 25, concurrency: 2, timeout: 3000 });
+          assert.ok(state.hold.response);
+          const hold = state.hold;
+          publish(6, "verified_waiting_activation");
+          hold.response.writeHead(200, { "content-type": "application/json" }).end(
+            JSON.stringify({
+              data: projection(5, "failed", { reason: "connection_check_failed" })
+            })
+          );
+          await page.waitForNetworkIdle({ idleTime: 30, timeout: 3000 });
+          state.hold = null;
+          await buttonState(page, activate, true);
+          await page.click(activate);
+          await showing(page, en.phase_active);
+          assert.equal(state.posted.length, 2);
+          assert.equal(state.posted[1].candidateId, profile);
+          realtime.emit("system:updates:setup", projection(6, "verified_waiting_activation"));
+          await buttonState(page, activate, false);
+          await showing(page, en.phase_active);
+
+          publish(8, "failed", { candidateId: otherProfile, reason: "connection_check_failed" });
+          await showing(page, en.phase_failed);
+          await buttonState(page, activate, false);
+          publish(9, "expired", { candidateId: otherProfile, expiresAt: Math.floor(Date.now() / 1000) - 30 });
+          await showing(page, en.phase_expired);
+          await buttonState(page, activate, false);
+          const beforeIdle = state.reads;
+          await page.waitForNetworkIdle({ idleTime: 320, timeout: 3000 });
+          assert.equal(state.reads, beforeIdle, "terminal setup does not poll");
+
+          publish(10, "running", { candidateId: otherProfile });
+          await showing(page, en.phase_running);
+          await page.evaluate(() => {
+            Object.defineProperty(document, "hidden", { configurable: true, value: true });
+            document.dispatchEvent(new Event("visibilitychange"));
+          });
+          const beforeHidden = state.reads;
+          await page.waitForNetworkIdle({ idleTime: 300, timeout: 3000 });
+          assert.equal(state.reads, beforeHidden, "a hidden page stops setup reads");
+          await page.evaluate(() => {
+            delete document.hidden;
+            document.dispatchEvent(new Event("visibilitychange"));
+          });
+          await page.waitForNetworkIdle({ idleTime: 75, timeout: 3000 });
+          assert.ok(state.reads > beforeHidden, "a visible page reconciles setup immediately");
+          state.hold = {};
+          await page.click(refresh);
+          await page.waitForNetworkIdle({ idleTime: 30, concurrency: 2, timeout: 3000 });
+          assert.ok(state.hold.response);
+          const beforeDispose = state.reads;
+          await page.evaluate(() => {
+            window.disposeUpdates();
+            document.querySelector("#updates").remove();
+          });
+          await page.waitForNetworkIdle({ idleTime: 350, timeout: 3000 });
+          assert.equal(state.hold.aborted, true);
+          assert.equal(state.reads, beforeDispose, "navigation stopped subsequent reads");
+          assert.equal(state.maxConcurrent, 1);
+          assert.deepEqual(errors, []);
+          assert.deepEqual(
+            requests.filter(value => /^https?:/.test(value) && new URL(value).origin !== base),
+            [],
+            "no third-party network requests"
+          );
+        } finally {
+          state.hold?.response?.end();
+          state.hold = null;
+          await page.close();
+        }
+      }
+    );
+  }
+);

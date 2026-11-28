@@ -1437,13 +1437,8 @@ router.get(
   "/system/updates/github/config",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 12, scope: "admin-github-config" }),
   async (req, res) => {
-    const production = await services.systemUpdates.readProduction(true);
-    // Do not expose the deploy history, update metadata or credential material.
-    return res.apiSuccess({
-      repository: production?.repository || null,
-      setup: production?.setup || null,
-      transportError: production?.transportError || null
-    });
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.systemUpdates.readSetup());
   }
 );
 router.get("/system/updates/github/webhooks", async (req, res) =>
@@ -1624,12 +1619,17 @@ router.post(
   recentAuth,
   require("../middleware/rateLimit")({ windowMs: 60000, max: 4, scope: "admin-update-setup" }),
   async (req, res) => {
-    if (!require("../services/adminPermissions").can(req.user, "secrets.write"))
+    const permissions = require("../services/adminPermissions");
+    if (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
       throw new AppError(403, "errors.forbidden");
-    const { repository, action, confirm } = req.body || {};
+    const { repository, action, confirm, candidateId, requestId } = req.body || {};
+    const dispatch = action === "stage" || action === "retry";
     if (
-      !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repository || "") ||
-      !["stage", "activate"].includes(action) ||
+      typeof repository !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repository) ||
+      !["stage", "retry", "activate", "cancel"].includes(action) ||
+      (action !== "stage" && (typeof candidateId !== "string" || !/^QUANGIT_PROD_[A-F0-9]{16}_$/.test(candidateId))) ||
+      (dispatch && (typeof requestId !== "string" || !/^[a-f0-9]{32}$/.test(requestId))) ||
       confirm !== "PRODUCTION_SETUP"
     )
       throw new AppError(400, "errors.validation");
@@ -1637,17 +1637,52 @@ router.post(
       action: "system.production_setup_requested",
       resource: "system",
       target: repository,
-      metadata: { operation: action }
+      metadata: {
+        operation: action,
+        candidateId: action === "stage" ? null : candidateId,
+        requestId: dispatch ? requestId : null
+      }
     });
     if (!recorded) throw new AppError(503, "errors.service_unavailable");
-    const result = await services.systemUpdates.productionAction("production-setup " + action + " " + repository);
+    const command = ["production-setup", action, repository];
+    if (action !== "stage") command.push(candidateId);
+    if (dispatch) command.push(requestId);
+    const started = Date.now();
+    let result;
+    try {
+      result = await services.systemUpdates.productionAction(command.join(" "));
+    } catch (error) {
+      await services.audit.record(req, {
+        action: "system.production_setup_failed",
+        resource: "system",
+        target: repository,
+        metadata: {
+          operation: action,
+          candidateId: action === "stage" ? null : candidateId,
+          requestId: dispatch ? requestId : null,
+          durationMs: Date.now() - started,
+          reason: error.vars?.reason || "update_management.reasons.host_operation_failed"
+        }
+      });
+      throw error;
+    }
     await services.audit.record(req, {
       action: "system.production_setup_completed",
       resource: "system",
       target: repository,
-      metadata: { operation: action, status: result.status, runId: result.runId || null }
+      metadata: {
+        operation: action,
+        status: result.setup.status,
+        candidateId: result.setup.candidateId,
+        runId: result.setup.runId,
+        runUrl: result.setup.runId ? "https://github.com/" + repository + "/actions/runs/" + result.setup.runId : null,
+        attempt: result.setup.attempt,
+        reason: result.setup.setupError?.reason || null,
+        durationMs: Date.now() - started
+      }
     });
-    return res.apiSuccess(result, action === "stage" ? 202 : 200);
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(result, dispatch ? 202 : 200);
   }
 );
 router.post(

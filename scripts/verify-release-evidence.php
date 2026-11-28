@@ -49,6 +49,16 @@ function releaseEvidenceWorkflowApi(string $path, ?array $body = null): array
     return releaseEvidenceApi($path, $body);
 }
 
+function releaseEvidenceReadToken(): string
+{
+    $file = getenv('UPDATE_GITHUB_TOKEN_FILE') ?: '/www/server/app-update/github-token';
+    $token = trim((string) (getenv('QUANGIT_EVIDENCE_GITHUB_TOKEN') ?: (is_file($file) ? file_get_contents($file) : '')));
+    if ($token === '' || preg_match('/[^\x21-\x7e]/', $token)) {
+        throw new RuntimeException('github_evidence_token_missing');
+    }
+    return $token;
+}
+
 /** Host-only GitHub verification. No provider credentials or GitHub token leave the VPS. */
 function releaseEvidenceApi(string $path, ?array $body = null, ?string $method = null): array
 {
@@ -56,11 +66,7 @@ function releaseEvidenceApi(string $path, ?array $body = null, ?string $method =
     if (!preg_match('~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~', $repository)) {
         throw new RuntimeException('invalid_repository');
     }
-    $file = getenv('UPDATE_GITHUB_TOKEN_FILE') ?: '/www/server/app-update/github-token';
-    $token = trim((string) (getenv('QUANGIT_EVIDENCE_GITHUB_TOKEN') ?: (is_file($file) ? file_get_contents($file) : '')));
-    if ($token === '' || preg_match('/[\r\n]/', $token)) {
-        throw new RuntimeException('github_evidence_token_missing');
-    }
+    $token = releaseEvidenceReadToken();
     $context = stream_context_create(['http' => [
         'method' => $method ?? ($body === null ? 'GET' : 'POST'), 'timeout' => 8, 'ignore_errors' => true, 'follow_location' => 0,
         'header' => "Accept: application/vnd.github+json\r\nUser-Agent: QuangIT-Release\r\nAuthorization: Bearer " . $token . "\r\nContent-Type: application/json\r\n",

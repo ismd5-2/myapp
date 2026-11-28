@@ -14,6 +14,30 @@ let productionTimer = null;
 let cachedProduction = null;
 let pendingProduction = null;
 let productionReadAt = 0;
+let cachedSetup = null;
+let pendingSetup = null;
+let setupReadAt = 0;
+const repositoryName = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/;
+const profileName = /^QUANGIT_PROD_[A-F0-9]{16}_$/;
+const setupStatuses = [
+  "idle",
+  "validating",
+  "provisioning",
+  "dispatch_pending",
+  "queued",
+  "running",
+  "verified_waiting_activation",
+  "failed",
+  "expired",
+  "active"
+];
+const setupPinStep = "verify / Verify candidate production SSH key with host pin";
+const setupWorkflowSteps = [
+  "validate / Verify profile and exact workflow source",
+  "verify / Run actions/checkout@v4",
+  "verify / Verify approved production hostname, user and port",
+  setupPinStep
+];
 
 function fingerprint(key) {
   return "SHA256:" + crypto.createHash("sha256").update(key).digest("base64").replace(/=+$/g, "");
@@ -94,13 +118,20 @@ function allowed(command) {
     command === "ci-economy-runs" ||
     /^ci-economy-jobs [1-9][0-9]{0,14} [1-9][0-9]{0,3}$/.test(command) ||
     command === "production-status" ||
+    command === "production-setup-status" ||
     /^github-center (branches|commits|issues|pulls|runs|releases|tags|workflows) [1-9][0-9]{0,2}$/.test(command) ||
     command === "github-center-issue" ||
     command === "github-center-action" ||
     command === "github-center-detail" ||
     /^github-center-run [1-9][0-9]{0,14}$/.test(command) ||
     /^production-deploy [a-f0-9]{40}$/.test(command) ||
-    /^production-setup (stage|activate) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(command) ||
+    /^production-setup stage [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32}$/.test(command) ||
+    /^production-setup retry [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} QUANGIT_PROD_[A-F0-9]{16}_ [a-f0-9]{32}$/.test(
+      command
+    ) ||
+    /^production-setup (activate|cancel) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} QUANGIT_PROD_[A-F0-9]{16}_$/.test(
+      command
+    ) ||
     command === "lb-status" ||
     /^lb-control [A-Za-z0-9_-]{1,2048}$/.test(command) ||
     /^ci-run [0-9a-f]{40}$/.test(command) ||
@@ -116,11 +147,15 @@ function productionError(failure = {}) {
   const known = require("../locales/en.json").update_management;
   const reasonLabel = known.reasons[reasonKey] ? "update_management.reasons." + reasonKey : reasonKey;
   const stepLabel = known.steps[stepKey] ? "update_management.steps." + stepKey : stepKey.replace(/_/g, " ");
-  return new AppError(status >= 400 && status < 500 ? status : 503, "update_management.action_error", {
-    step: stepLabel,
-    reason: reasonLabel,
-    http: status >= 100 && status <= 599 ? " (HTTP " + status + ")" : ""
-  });
+  return new AppError(
+    status >= 400 && status < 500 && status !== 401 ? status : 503,
+    "update_management.action_error",
+    {
+      step: stepLabel,
+      reason: reasonLabel,
+      http: status >= 100 && status <= 599 ? " (HTTP " + status + ")" : ""
+    }
+  );
 }
 
 function productionTransport(error, step = "host_agent") {
@@ -135,6 +170,16 @@ function productionTransport(error, step = "host_agent") {
 }
 
 function hostFailure(command, reason, failure) {
+  if (command === "production-setup-status" || command.startsWith("production-setup ")) {
+    const known = require("../locales/en.json").update_management;
+    if (failure) {
+      return productionError({
+        step: Object.hasOwn(known.steps, failure.step) ? failure.step : "host_agent",
+        reason: Object.hasOwn(known.reasons, failure.reason) ? failure.reason : "host_operation_failed",
+        httpStatus: failure.httpStatus
+      });
+    }
+  }
   if (command.startsWith("github-center") && failure) {
     if (failure.reason === "github_pull_changed") return new AppError(409, "github_center.pull_changed");
     return productionError(failure);
@@ -211,11 +256,8 @@ function hostFailure(command, reason, failure) {
   return Object.assign(new Error(reason), { code: "UPDATE_AGENT_FAILED" });
 }
 
-// production-status is a composite snapshot: its deployment history may fail
-// independently of the candidate connection check. Never swallow an actual
-// host failure or accept this partial-success contract for mutating commands.
 function hostResponseFailed(command, data, code) {
-  if (code !== 0 || data?.failure) return true;
+  if (code !== 0 || !data || typeof data !== "object" || Array.isArray(data) || data.failure) return true;
   if (!data?.error) return false;
   return !(
     command === "production-status" &&
@@ -223,8 +265,129 @@ function hostResponseFailed(command, data, code) {
     typeof data.error.reason === "string" &&
     typeof data.repository === "string" &&
     Array.isArray(data.runs) &&
-    typeof data.setup?.repository === "string"
+    (data.version === 2 || typeof data.setup?.repository === "string")
   );
+}
+
+function setupEnvelope(data) {
+  const { setup, identity, revision, observedAt } = data || {};
+  if (
+    data?.version !== 2 ||
+    !Number.isSafeInteger(revision) ||
+    revision < 0 ||
+    !Number.isSafeInteger(observedAt) ||
+    observedAt <= 0 ||
+    !setupStatuses.includes(setup?.status) ||
+    !["unknown", "current", "repository_moved"].includes(identity?.status)
+  )
+    throw new Error("invalid_update_agent_response");
+
+  const known = require("../locales/en.json").update_management;
+  const match = (value, pattern) => (typeof value === "string" && pattern.test(value) ? value : null);
+  const time = value => (Number.isSafeInteger(value) && value > 0 ? value : null);
+  const reason = value => (typeof value === "string" && Object.hasOwn(known.reasons, value) ? value : null);
+  const step = value => (typeof value === "string" && Object.hasOwn(known.steps, value) ? value : null);
+  const error = value =>
+    value
+      ? {
+          reason: reason(value.reason) || "host_operation_failed",
+          step: step(value.step) || "host_agent",
+          httpStatus:
+            Number.isInteger(value.httpStatus) && value.httpStatus >= 100 && value.httpStatus <= 599
+              ? value.httpStatus
+              : 0
+        }
+      : null;
+  const status = value =>
+    ["queued", "in_progress", "pending", "requested", "waiting", "completed"].includes(value) ? value : null;
+  const conclusion = value =>
+    [
+      "success",
+      "failure",
+      "cancelled",
+      "timed_out",
+      "action_required",
+      "neutral",
+      "skipped",
+      "startup_failure",
+      "stale"
+    ].includes(value)
+      ? value
+      : null;
+  const canonicalName = match(identity.canonicalName, repositoryName);
+  const configuredName = match(identity.configuredName, repositoryName);
+  const repository = match(setup.repository, repositoryName);
+  const candidateId = match(setup.candidateId, profileName);
+  const runId = time(setup.check?.runId);
+  const attempt = time(setup.check?.attempt);
+  const check =
+    runId && attempt && repository && setup.check.repository === repository
+      ? {
+          repository,
+          runId,
+          attempt,
+          status: status(setup.check.status),
+          conclusion: conclusion(setup.check.conclusion),
+          url: "https://github.com/" + repository + "/actions/runs/" + runId,
+          startedAt: time(setup.check.startedAt),
+          updatedAt: time(setup.check.updatedAt),
+          verified: setup.check.verified === true,
+          jobsError: error(setup.check.jobsError),
+          steps: (Array.isArray(setup.check.steps) ? setup.check.steps : [])
+            .filter(item => setupWorkflowSteps.includes(item?.name))
+            .slice(0, 8)
+            .map(item => ({ name: item.name, status: status(item.status), conclusion: conclusion(item.conclusion) }))
+        }
+      : null;
+  const checkError = error(setup.checkError);
+  const verified =
+    check?.verified === true &&
+    !check.jobsError &&
+    check.status === "completed" &&
+    check.conclusion === "success" &&
+    check.steps.some(
+      item => item.name === setupPinStep && item.status === "completed" && item.conclusion === "success"
+    );
+  const invalidProof = setup.status === "verified_waiting_activation" && !verified;
+  return {
+    version: 2,
+    revision,
+    observedAt,
+    identity: { status: identity.status, configuredName, canonicalName, error: error(identity.error) },
+    setup: {
+      status: invalidProof ? "running" : setup.status,
+      repository,
+      candidateId,
+      activeRepository: configuredName,
+      activeProfile: match(setup.activeProfile, profileName),
+      sha: match(setup.sha, /^[a-f0-9]{40}$/),
+      appConfigured: setup.appConfigured === true,
+      step: step(setup.step),
+      requestedAt: time(setup.requestedAt),
+      updatedAt: time(setup.updatedAt),
+      expiresAt: time(setup.expiresAt),
+      runId: runId || time(setup.runId),
+      attempt: attempt || time(setup.attempt),
+      check,
+      setupError: error(setup.setupError),
+      checkError,
+      readBlocked: setup.readBlocked === true,
+      activationPending: setup.activationPending === true,
+      activationReason: invalidProof ? "connection_evidence_missing" : reason(setup.activationReason),
+      canActivate:
+        setup.canActivate === true &&
+        setup.status === "verified_waiting_activation" &&
+        !!candidateId &&
+        !!canonicalName &&
+        canonicalName === repository &&
+        !checkError &&
+        verified,
+      timeline: (Array.isArray(setup.timeline) ? setup.timeline : [])
+        .filter(item => setupStatuses.includes(item?.phase) && time(item.at))
+        .slice(-16)
+        .map(item => ({ phase: item.phase, step: step(item.step), at: item.at }))
+    }
+  };
 }
 
 async function run(command, input = "") {
@@ -276,8 +439,8 @@ async function run(command, input = "") {
     const timeout = setTimeout(
       () => finish(new AppError(504, "errors.timeout")),
       command.startsWith("production-setup ")
-        ? 120000
-        : command === "production-status"
+        ? 180000
+        : command === "production-status" || command === "production-setup-status"
           ? 55000
           : command === "admin-operations nginx-preview"
             ? 65000
@@ -312,13 +475,21 @@ async function run(command, input = "") {
             let data;
             try {
               const lines = output.trim().split("\n").filter(Boolean);
-              data = JSON.parse(lines.at(-1) || "{}");
+              if (output.length > outputLimit) throw new Error("update_agent_response_too_large");
+              data = JSON.parse(lines.at(-1) || "null");
             } catch {
               return finish(new Error("invalid_update_agent_response"));
             }
             if (hostResponseFailed(command, data, code)) {
               const reason = String(data?.error || stderr || "update_agent_failed").slice(0, 500);
               return finish(hostFailure(command, reason, data?.failure));
+            }
+            if (command === "production-setup-status" || command.startsWith("production-setup ")) {
+              try {
+                data = setupEnvelope(data);
+              } catch (error) {
+                return finish(error);
+              }
             }
             finish(null, data);
           });
@@ -403,13 +574,82 @@ async function refreshProduction() {
   return data;
 }
 
+function acceptSetup(data) {
+  if (
+    cachedSetup &&
+    (data.revision < cachedSetup.revision ||
+      (data.revision === cachedSetup.revision && data.observedAt < cachedSetup.observedAt))
+  )
+    return cachedSetup;
+  const known = cachedSetup?.setup;
+  if (data.setup.checkError && !data.setup.check && known?.check && known.candidateId === data.setup.candidateId) {
+    data = { ...data, setup: { ...data.setup, check: known.check, canActivate: false } };
+  }
+  cachedSetup = { ...data, reportedAt: Date.now() };
+  return cachedSetup;
+}
+
+let setupFailure = null;
+async function readSetup(force = false) {
+  if (pendingSetup) return pendingSetup;
+  const result = () => setupFailure || cachedSetup;
+  if (!force && result() && Date.now() - setupReadAt < 6000) return result();
+  const previous = cachedSetup;
+  pendingSetup = (async () => {
+    try {
+      acceptSetup(await run("production-setup-status"));
+      setupFailure = null;
+    } catch (error) {
+      if (previous === cachedSetup) {
+        setupFailure = {
+          ...cachedSetup,
+          version: 2,
+          reportedAt: Date.now(),
+          transportError: productionTransport(error).vars,
+          setup: cachedSetup?.setup ? { ...cachedSetup.setup, canActivate: false } : null
+        };
+      }
+    } finally {
+      setupReadAt = Date.now();
+      pendingSetup = null;
+    }
+    return result();
+  })();
+  return pendingSetup;
+}
+
+async function refreshSetup(force = false) {
+  if (force && pendingSetup) await pendingSetup;
+  const previous = setupFailure || cachedSetup;
+  const data = await readSetup(force);
+  if (data !== previous || force) emitAll("system:updates:setup", data);
+  return data;
+}
+
+function setupInProgress(data) {
+  return (
+    ["validating", "provisioning", "dispatch_pending", "queued", "running", "verified_waiting_activation"].includes(
+      data?.setup?.status
+    ) &&
+    !data.setup.readBlocked &&
+    data.setup.expiresAt * 1000 > Date.now()
+  );
+}
+
 async function productionAction(command) {
+  const setup = command.startsWith("production-setup ");
   try {
     const result = await run(command);
-    void refreshProduction();
+    if (setup) {
+      setupFailure = null;
+      emitAll("system:updates:setup", acceptSetup(result));
+      if (result.setup.status === "active") void refreshProduction();
+    } else void refreshProduction();
     return result;
   } catch (error) {
     throw productionTransport(error);
+  } finally {
+    if (setup) void refreshSetup(true);
   }
 }
 
@@ -609,13 +849,18 @@ async function subscribe(socket) {
     throw new AppError(403, "errors.forbidden");
 
   const hadWatchers = watchers.size > 0;
+  watchers.add(socket);
+  if (!hadWatchers) void refreshSetup(true);
+  else if (setupFailure || cachedSetup) socket.emit("system:updates:setup", setupFailure || cachedSetup);
   const data = await status();
   if (hadWatchers) await publishChanges(data);
   else lastPublished = data;
 
-  watchers.add(socket);
-  if (!productionTimer) {
-    productionTimer = setInterval(() => void refreshProduction().catch(() => {}), 12000);
+  if (watchers.size && !productionTimer) {
+    productionTimer = setInterval(() => {
+      void refreshProduction().catch(() => {});
+      if (setupInProgress(cachedSetup)) void refreshSetup();
+    }, 12000);
     productionTimer.unref?.();
   }
   if (["queued", "running"].includes(data?.state?.status)) startTimer();
@@ -659,6 +904,7 @@ module.exports = {
   hostFailure,
   hostResponseFailed,
   readProduction,
+  readSetup,
   productionAction,
   metaPayload,
   statePayload,

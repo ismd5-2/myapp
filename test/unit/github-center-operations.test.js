@@ -142,7 +142,7 @@ test("GitHub Center renders configuration only and cannot embed update/deploy UI
   assert.match(ui, /config_active/);
   assert.doesNotMatch(ui, /renderSystemUpdates|admin-updates[.]js|production-deploy/);
   assert.ok(router.includes("/system/updates/github/config"));
-  assert.ok(router.includes("readProduction(true)"));
+  assert.match(router, /res\.apiSuccess\(await services\.systemUpdates\.readSetup\(\)\)/);
   assert.ok(host.includes("productionInstallationToken()"));
   assert.ok(host.includes("productionRepoPath(productionRepository())"));
 });
@@ -178,7 +178,10 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
     }
   }
   let configuration = {
-    repository: "issmd5/myapp",
+    version: 2,
+    revision: 1,
+    observedAt: Date.now(),
+    identity: { configuredName: "issmd5/myapp", canonicalName: "issmd5/myapp", status: "current" },
     setup: { repository: "issmd5/myapp", activeRepository: "issmd5/myapp", status: "active", appConfigured: true }
   };
   const calls = [];
@@ -194,16 +197,20 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
         return { data: { repository: "issmd5/myapp", branch: "main", rows: [], next: false } };
       if (url === "/api/admin/system/updates/setup") {
         configuration = {
-          repository: "issmd5/myapp",
+          ...configuration,
+          revision: 2,
+          observedAt: Date.now(),
           setup: {
             repository: options.body.repository,
             activeRepository: "issmd5/myapp",
             appConfigured: true,
-            status: "checking",
-            check: { conclusion: "success" }
+            status: "verified_waiting_activation",
+            candidateId: "QUANGIT_PROD_AAAAAAAAAAAAAAAA_",
+            expiresAt: Math.floor(Date.now() / 1000) + 3600,
+            canActivate: true
           }
         };
-        return { data: configuration.setup };
+        return { data: configuration };
       }
       throw Error("unexpected request: " + url);
     }
@@ -211,6 +218,9 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   const context = {
     AbortController,
     URLSearchParams,
+    crypto: require("node:crypto"),
+    setTimeout,
+    clearTimeout,
     location: { origin: "https://quangit.pro" },
     window: { App },
     App,

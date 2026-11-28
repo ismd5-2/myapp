@@ -104,6 +104,7 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   }
   const requests = [];
   const listeners = new Map();
+  const documentListeners = new Map();
   const socket = {
     connected: false,
     on(name, fn) {
@@ -119,9 +120,16 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     fullCi: { available: true, sha, status: "not_run" },
     production: {
       repository: "issmd5/myapp",
-      setup: { repository: "issmd5/myapp", activeRepository: "issmd5/myapp", appConfigured: true }
+      runs: []
     }
   };
+  const setup = (repository, revision = 1) => ({
+    version: 2,
+    revision,
+    observedAt: Date.now(),
+    identity: { status: "current", configuredName: repository, canonicalName: repository },
+    setup: { repository, activeRepository: repository, status: "active", appConfigured: true }
+  });
   const App = {
     ...require("../helpers/frontend-i18n").frontendApp,
     socket,
@@ -130,6 +138,7 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     ensureRecentAuth: async () => true,
     request: async (url, options) => {
       requests.push({ url, options });
+      if (url.endsWith("/github/config")) return { data: setup("issmd5/myapp") };
       return {
         data:
           options?.method === "POST" ? { started: true, fullCi: { available: true, sha, status: "requested" } } : state
@@ -143,7 +152,13 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     location: { search: "?tab=updates" },
     window: { App },
     App,
-    document: { createElement: tag => new Element(tag) }
+    setTimeout,
+    clearTimeout,
+    document: {
+      createElement: tag => new Element(tag),
+      addEventListener: (name, callback) => documentListeners.set(name, callback),
+      removeEventListener: name => documentListeners.delete(name)
+    }
   };
   vm.runInNewContext(fs.readFileSync(path.join(root, "admin-assets/js/admin-updates.js"), "utf8"), context);
   const cleanup = context.window.renderSystemUpdates(new Element("panel"), true, {
@@ -164,10 +179,7 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   assert.equal(repository.readOnly, false);
   repository.value = "new-owner/renamed";
   repository.events.input();
-  listeners.get("system:updates:production")({
-    repository: "issmd5/myapp",
-    setup: { repository: "issha4/myapp", activeRepository: "issmd5/myapp", appConfigured: true }
-  });
+  listeners.get("system:updates:production")({ repository: "issmd5/myapp", runs: [] });
   assert.equal(repository.value, "new-owner/renamed");
   const run = elements.find(el => el.tag === "button" && el.textContent === "Chạy Full CI");
   assert.ok(run);
@@ -226,19 +238,13 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     }
   });
   assert.equal(errors.children[0].children.length, 1);
-  listeners.get("system:updates:production")({
-    repository: "next-owner/myapp",
-    setup: { repository: "next-owner/myapp", activeRepository: "next-owner/myapp", appConfigured: true }
-  });
+  listeners.get("system:updates:setup")(setup("next-owner/myapp", 2));
   assert.equal(
     githubLink.href,
     "https://github.com/next-owner/myapp/actions/workflows/full-ci.yml",
     "switching the activated repository must update the link without a page reload"
   );
-  listeners.get("system:updates:production")({
-    repository: "issmd5/myapp",
-    setup: { repository: "issmd5/myapp", activeRepository: "issmd5/myapp", appConfigured: true }
-  });
+  listeners.get("system:updates:setup")(setup("issmd5/myapp", 3));
   assert.equal(
     githubLink.href,
     "https://github.com/issmd5/myapp/actions/workflows/full-ci.yml",
@@ -257,4 +263,5 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   assert.equal(errors.children.length, 0);
   cleanup();
   assert.equal(listeners.size, 0);
+  assert.equal(documentListeners.size, 0);
 });
