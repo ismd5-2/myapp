@@ -1256,6 +1256,9 @@ router.get("/system/tasks", async (req, res) => {
 router.get("/system/tasks/summary", async (req, res) =>
   res.apiSuccess(await services.tasks.readModel.summary({ user: req.user }))
 );
+router.post("/system/tasks/restore-review", recentAuth, async (req, res) =>
+  res.apiSuccess(await require("../services/tasks/restoreReview").acknowledge(req))
+);
 router.get("/system/tasks/list", async (req, res) =>
   res.apiSuccess(await services.tasks.readModel.list({ user: req.user, query: req.query }))
 );

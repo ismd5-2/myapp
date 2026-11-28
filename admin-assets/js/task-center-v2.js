@@ -42,6 +42,22 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     connection.setAttribute("aria-label", t("connection_" + state));
   };
   const api = async (url, init = {}) => (await App.request(url, init)).data;
+  const recoveryPhases = new Set([
+    "preflight",
+    "isolation",
+    "checkpoint",
+    "database_and_files",
+    "runtime-files",
+    "database",
+    "code",
+    "readiness",
+    "complete",
+    "rollback",
+    "rollback_runtime_files",
+    "rollback_database",
+    "rollback_complete",
+    "manual_recovery"
+  ]);
   const statusChoices = [
     "scheduled",
     "queued",
@@ -174,6 +190,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   restoreWarning.dataset.taskCenterRestoreWarning = "";
   restoreWarning.setAttribute("role", "status");
   restoreWarning.hidden = true;
+  const reviewDetails = node("div", "", "mt-2");
+  restoreWarning.append(reviewDetails);
   const telemetryStatus = node("div", "", "text-muted fs-7 mb-2");
   telemetryStatus.setAttribute("role", "status");
   const listStatus = node("div", "", "text-muted fs-7 mb-3");
@@ -410,9 +428,53 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       for (const key of ["total", "active", "stale", "failed24h"])
         metricValues[key].textContent = String(Number(data[key]) || 0);
       restoreWarning.hidden = data.restoreReviewRequired !== true;
+      reviewDetails.replaceChildren();
+      const review = data.restoreReview;
+      if (review?.sources?.length) {
+        const list = node("ul", "", "mb-2");
+        for (const source of review.sources) {
+          const state = t(source.checked ? "restore_review_checked" : "restore_review_pending");
+          list.append(
+            node("li", source.source + " · " + state + (source.lastErrorCode ? " · " + source.lastErrorCode : ""))
+          );
+        }
+        reviewDetails.append(list);
+        if (review.canAcknowledge) {
+          const acknowledge = node("button", t("restore_review_acknowledge"), "btn btn-sm btn-light-warning");
+          acknowledge.type = "button";
+          acknowledge.addEventListener("click", async () => {
+            if (!(await App.confirm(t("restore_review_confirm")))) return;
+            if (!(await App.ensureRecentAuth()) || !active()) return;
+            acknowledge.disabled = true;
+            try {
+              await api("/api/admin/system/tasks/restore-review", {
+                method: "POST",
+                body: { boundary: review.boundary, reviewed: true }
+              });
+              await refreshSummary();
+            } catch (error) {
+              if (active()) App.toast(error.message, true);
+            } finally {
+              acknowledge.disabled = false;
+            }
+          });
+          reviewDetails.append(acknowledge);
+        }
+      }
       const journal = data.telemetry?.journal;
-      telemetryStatus.textContent =
-        journal && !journal.ready ? t("journal_unavailable") + ": " + String(journal.reason || "") : "";
+      telemetryStatus.replaceChildren();
+      if (journal && !journal.ready)
+        telemetryStatus.append(node("div", t("journal_unavailable") + ": " + String(journal.reason || "")));
+      const degraded = (data.telemetry?.adapters || []).filter(item => item.availability === "degraded");
+      for (const item of degraded)
+        telemetryStatus.append(
+          node(
+            "div",
+            [item.id, item.reason, t("reconcile_last_success") + " " + date(item.lastSuccessAt)]
+              .filter(Boolean)
+              .join(" · ")
+          )
+        );
     } catch (error) {
       if (active() && !controller.signal.aborted) telemetryStatus.textContent = error.message || t("load_error");
     }
@@ -619,10 +681,13 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         const host = node("div", "", "d-flex flex-column gap-3");
         for (const item of eventItems) {
           const row = node("article", "", "border rounded p-3");
-          row.append(
-            node("div", item.type + " · " + date(item.occurredAt), "fw-semibold fs-7"),
-            node("div", item.message || item.stage || "—", "text-muted text-break mt-1")
-          );
+          const phase =
+            item.type === "task.recovery_phase" && recoveryPhases.has(item.stage)
+              ? t("recovery_phase_" + item.stage.replace("-", "_"))
+              : null;
+          row.append(node("div", (phase || item.type) + " · " + date(item.occurredAt), "fw-semibold fs-7"));
+          if (item.message || !phase)
+            row.append(node("div", item.message || item.stage || "—", "text-muted text-break mt-1"));
           host.append(row);
         }
         if (eventCursor) {

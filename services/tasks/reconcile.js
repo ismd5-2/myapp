@@ -58,47 +58,85 @@ function register(adapter) {
     throw new Error("task_adapter_invalid");
   adapters.set(adapter.id, adapter);
 }
+// Only data/identity errors may be isolated. A database or lease failure must
+// still abort the page so its cursor never skips uncommitted observations.
+const recordErrors = new Set([
+  "task_observation_invalid",
+  "task_observation_identity_invalid",
+  "task_observation_kind_unregistered",
+  "task_observation_time_invalid",
+  "task_observation_actor_id_invalid",
+  "task_observation_parent_task_id_invalid",
+  "task_observation_link_task_id_invalid",
+  "task_observation_host_invalid",
+  "task_link_target_missing",
+  "task_native_identity_conflict",
+  "task_resource_scope_conflict",
+  "task_event_identity_conflict",
+  "task_status_invalid",
+  "task_terminal_immutable",
+  "task_transition_invalid"
+]);
+
 async function runMode(adapter, mode, guard) {
   guard.assert();
-  let checkpoint = await Checkpoint.findById(adapter.id).lean();
-  let cursor = mode === "active" ? checkpoint?.activeCursor || "" : checkpoint?.recentCursor || "";
-  let seen = 0,
-    applied = 0,
-    pages = 0,
-    done = false;
-  while (!done && pages < MAX_PAGES_PER_MODE) {
+  const checkpoint = await Checkpoint.findById(adapter.id).lean();
+  const cursorField = mode + "Cursor";
+  const failureField = mode + "ScanError";
+  const completedField = mode + "CompletedAt";
+  let cursor = checkpoint?.[cursorField] || "";
+  let scanError = cursor ? checkpoint?.[failureField] || "" : "";
+  let seen = 0;
+  let applied = 0;
+  let failures = 0;
+  let done = false;
+  const scanStartedAt = cursor ? checkpoint?.[mode + "StartedAt"] : new Date();
+  for (let pageNumber = 0; !done && pageNumber < MAX_PAGES_PER_MODE; pageNumber++) {
     guard.assert();
     const page = await adapter.scan({ cursor, limit: PAGE_SIZE, mode });
     guard.assert();
     if (page.available === false)
       return { available: false, reason: page.reason || "adapter_unavailable", seen, applied };
+
+    let pageApplied = 0;
+    let pageFailures = page.invalidRecords || 0;
+    if (pageFailures) scanError = "task_observation_host_invalid";
     for (const observation of page.items || []) {
       guard.assert();
-      seen++;
-      const result = await projector.apply(adapter.id, observation, { correction: true });
-      if (result.applied) applied++;
+      try {
+        const result = await projector.apply(adapter.id, observation, { correction: true });
+        if (adapter.afterApply && result.task) await adapter.afterApply(result.task, observation, guard.assert);
+        if (result.applied) pageApplied++;
+      } catch (error) {
+        guard.assert();
+        const code = error?.code || error?.message;
+        if (!recordErrors.has(code)) throw error;
+        scanError = code;
+        pageFailures++;
+      }
     }
-    pages++;
+    const pageSeen = (page.items || []).length + (page.invalidRecords || 0);
+    seen += pageSeen;
+    applied += pageApplied;
+    failures += pageFailures;
     done = page.done === true || !page.nextCursor;
     cursor = done ? "" : String(page.nextCursor);
-    const update = mode === "active" ? { activeCursor: cursor } : { recentCursor: cursor };
     guard.assert();
     await Checkpoint.findByIdAndUpdate(
       adapter.id,
       {
-        $set: { ...update, lastAttemptAt: new Date(), availability: "available" },
-        $inc: { recordsSeen: seen, recordsApplied: applied }
+        $set: {
+          [cursorField]: cursor,
+          [failureField]: scanError,
+          [mode + "StartedAt"]: scanStartedAt || null,
+          ...(done && !scanError && scanStartedAt ? { [completedField]: scanStartedAt } : {})
+        },
+        $inc: { recordsSeen: pageSeen, recordsApplied: pageApplied, recordsRejected: pageFailures }
       },
-      { upsert: true, new: true }
+      { upsert: true }
     );
   }
-  if (!done && pages >= MAX_PAGES_PER_MODE) {
-    const update = mode === "active" ? { activeCursor: cursor } : { recentCursor: cursor };
-    guard.assert();
-    await Checkpoint.findByIdAndUpdate(adapter.id, { $set: update }, { upsert: true });
-  }
-  guard.assert();
-  return { available: true, seen, applied, pages, cursor, done };
+  return { available: true, reason: scanError, seen, applied, failures };
 }
 async function reconcileRegistered(adapter, writer) {
   writer.assertLease();
@@ -114,7 +152,7 @@ async function reconcileRegistered(adapter, writer) {
     return { adapter: adapter.id, available: false, reason };
   }
   try {
-    const result = await operationLock.run(
+    return await operationLock.run(
       "task-reconcile:" + adapter.id,
       async guard => {
         const combined = {
@@ -124,37 +162,50 @@ async function reconcileRegistered(adapter, writer) {
           }
         };
         const active = await runMode(adapter, "active", combined);
-        if (active.available === false) return { active, recent: { available: false, reason: active.reason } };
-        const recent = await runMode(adapter, "recent", combined);
-        return { active, recent };
+        const recent =
+          active.available === false
+            ? { available: false, reason: active.reason }
+            : await runMode(adapter, "recent", combined);
+        const result = { active, recent };
+        combined.assert();
+        const available = result.active?.available !== false && result.recent?.available !== false;
+        const seen = (result.active?.seen || 0) + (result.recent?.seen || 0);
+        const applied = (result.active?.applied || 0) + (result.recent?.applied || 0);
+        const reason = result.active?.reason || result.recent?.reason || "";
+        const healthy = available && !reason;
+        const checkedAt = new Date();
+        const value = { adapter: adapter.id, available, seen, applied, reason, lastAttemptAt: checkedAt.toISOString() };
+        const priorReason = health.get(adapter.id)?.reason;
+        health.set(adapter.id, value);
+        if ((result.active?.failures || result.recent?.failures) && priorReason !== reason)
+          logger.warn("task_center.reconcile_failed", {
+            adapter: adapter.id,
+            code: reason,
+            records: (result.active?.failures || 0) + (result.recent?.failures || 0)
+          });
+        await Checkpoint.findByIdAndUpdate(
+          adapter.id,
+          {
+            $set: {
+              availability: healthy ? "available" : "degraded",
+              ...(healthy ? { lastSuccessAt: checkedAt } : {}),
+              lastAttemptAt: checkedAt,
+              lastErrorCode: reason,
+              consecutiveFailures: 0
+            }
+          },
+          { upsert: true }
+        );
+        return value;
       },
       { key: "task-reconcile:" + adapter.id }
     );
-    writer.assertLease();
-    const available = result.active?.available !== false && result.recent?.available !== false;
-    const seen = (result.active?.seen || 0) + (result.recent?.seen || 0);
-    const applied = (result.active?.applied || 0) + (result.recent?.applied || 0);
-    const value = { adapter: adapter.id, available, seen, applied, lastSuccessAt: new Date().toISOString() };
-    health.set(adapter.id, value);
-    await Checkpoint.findByIdAndUpdate(
-      adapter.id,
-      {
-        $set: {
-          availability: available ? "available" : "degraded",
-          lastSuccessAt: new Date(),
-          lastAttemptAt: new Date(),
-          lastErrorCode: available ? "" : result.active?.reason || result.recent?.reason || "adapter_unavailable",
-          consecutiveFailures: 0
-        }
-      },
-      { upsert: true }
-    );
-    return value;
   } catch (error) {
     // A lost writer lease must not write even the degraded checkpoint outside
     // the backup drain fence.
     writer.assertLease();
-    const code = String(error?.code || error?.message || "reconcile_failed").slice(0, 120);
+    if (error?.code === "operation_lock_busy") return { skipped: true, reason: "adapter_busy" };
+    const code = safeCode(error);
     logger.warn("task_center.reconcile_failed", { adapter: adapter.id, code });
     health.set(adapter.id, {
       adapter: adapter.id,
@@ -173,6 +224,10 @@ async function reconcileRegistered(adapter, writer) {
     return { adapter: adapter.id, available: false, reason: code };
   }
 }
+function safeCode(error) {
+  const code = error?.code || error?.message;
+  return typeof code === "string" && /^[a-z][a-z0-9_]{1,119}$/.test(code) ? code : "reconcile_failed";
+}
 async function reconcileAdapter(adapter) {
   if (stopped) return { skipped: true, reason: "stopped" };
   try {
@@ -182,7 +237,7 @@ async function reconcileAdapter(adapter) {
     return await backgroundWrites.run(writer => reconcileRegistered(adapter, writer));
   } catch (error) {
     if (error?.i18nKey === "admin.backup_busy") return { skipped: true, reason: "backup_in_progress" };
-    const code = String(error?.code || error?.message || "reconcile_failed").slice(0, 120);
+    const code = safeCode(error);
     logger.warn("task_center.reconcile_failed", { adapter: adapter.id, code });
     health.set(adapter.id, {
       adapter: adapter.id,
@@ -236,22 +291,28 @@ async function status() {
     .catch(() => []);
   return {
     lastRunAt: lastRunAt?.toISOString() || null,
-    adapters: [...adapters.values()].map(adapter => ({
-      id: adapter.id,
-      available: adapter.available ? adapter.available() !== false : true,
-      health: adapter.health?.() || null,
-      checkpoint: checkpoints.find(item => item._id === adapter.id)
-        ? {
-            availability: checkpoints.find(item => item._id === adapter.id).availability,
-            lastSuccessAt: checkpoints.find(item => item._id === adapter.id).lastSuccessAt,
-            lastAttemptAt: checkpoints.find(item => item._id === adapter.id).lastAttemptAt,
-            lastErrorCode: checkpoints.find(item => item._id === adapter.id).lastErrorCode,
-            recordsSeen: checkpoints.find(item => item._id === adapter.id).recordsSeen,
-            recordsApplied: checkpoints.find(item => item._id === adapter.id).recordsApplied
-          }
-        : null,
-      process: health.get(adapter.id) || null
-    }))
+    adapters: [...adapters.values()].map(adapter => {
+      const checkpoint = checkpoints.find(item => item._id === adapter.id);
+      return {
+        id: adapter.id,
+        available: adapter.available ? adapter.available() !== false : true,
+        health: adapter.health?.() || null,
+        checkpoint: checkpoint
+          ? {
+              availability: checkpoint.availability,
+              lastSuccessAt: checkpoint.lastSuccessAt,
+              lastAttemptAt: checkpoint.lastAttemptAt,
+              lastErrorCode: checkpoint.lastErrorCode,
+              activeCompletedAt: checkpoint.activeCompletedAt,
+              recentCompletedAt: checkpoint.recentCompletedAt,
+              recordsSeen: checkpoint.recordsSeen,
+              recordsApplied: checkpoint.recordsApplied,
+              recordsRejected: checkpoint.recordsRejected || 0
+            }
+          : null,
+        process: health.get(adapter.id) || null
+      };
+    })
   };
 }
 module.exports = { register, runAll, reconcileAdapter, init, stop, status, adapters, PAGE_SIZE };

@@ -329,6 +329,7 @@ async function transition(taskId, nextStatus, input = {}, options = {}) {
       return result(current, false, true);
     const decision = state.assertTransition(current.status, nextStatus, {
       authoritativeCorrection,
+      observedBackup: input.observedBackup === true && current.sourceNamespace === "backup-host",
       fromTerminal: current.isTerminal === true || state.isTerminal(current.status),
       reason: redaction.safeText(input.correctionReason || "", 300)
     });

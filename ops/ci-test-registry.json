@@ -689,6 +689,7 @@
     "test/unit/quangit-audit-hardening.test.js",
     "test/unit/realtime-cluster.test.js",
     "test/unit/recovery-escrow.test.js",
+    "test/unit/recovery-ops.test.js",
     "test/unit/recovery-phase2-acceptance.test.js",
     "test/unit/recovery-phase3-acceptance.test.js",
     "test/unit/redis-cache-driver.test.js",

@@ -599,6 +599,55 @@ test(
           timeout: 180000,
           maxBuffer: 1024 * 1024
         });
+      const encryptedFixture = path.join(root, "isolated-r2.qit.enc");
+      await require("../../services/backupOffsite").encrypt(freshArchive.path, encryptedFixture);
+      const recoveryDigest = await backup.checksumFile(path.join(root, fresh.id, "recovery.json"));
+      const incidentAt = new Date().toISOString();
+      const r2 = await execFileAsync(
+        process.execPath,
+        [
+          "--require",
+          "./test/helpers/r2-fresh-recovery-fixture.cjs",
+          "scripts/r2-fresh-recovery.cjs",
+          "--backup-id",
+          fresh.id,
+          "--recovery-digest",
+          recoveryDigest,
+          "--source-sha",
+          releaseSha,
+          "--incident-at",
+          incidentAt,
+          "--confirm",
+          "FRESH_DATABASE_" + portableDbName
+        ],
+        {
+          cwd: portableApp,
+          env: {
+            ...portableEnv,
+            NODE_ENV: "test",
+            R2_ENCRYPTED_FIXTURE: encryptedFixture,
+            R2_FIXTURE_BACKUP_ID: fresh.id,
+            BACKUP_S3_ENDPOINT: "https://" + "a".repeat(32) + ".r2.cloudflarestorage.com",
+            BACKUP_S3_ACCESS_KEY: "fixture-access",
+            BACKUP_S3_SECRET_KEY: "fixture-key",
+            BACKUP_S3_BUCKET: "fixture-recovery",
+            BACKUP_S3_PREFIX: "fixture/"
+          },
+          timeout: 180000,
+          maxBuffer: 1024 * 1024
+        }
+      );
+      const r2Line = r2.stdout.split("\n").find(line => line.startsWith("R2_FRESH_RECOVERY "));
+      assert.ok(r2Line, r2.stderr);
+      const receipt = JSON.parse(r2Line.slice("R2_FRESH_RECOVERY ".length));
+      assert.equal(receipt.scope, "r2-fresh-database-and-files");
+      assert.equal(receipt.backupId, fresh.id);
+      assert.equal(receipt.recoveryDigest, recoveryDigest);
+      assert.equal(receipt.backupSha256, freshArchiveSha);
+      assert.equal(receipt.activationAuthorized, false);
+      assert.equal(receipt.fullServiceRtoMs, null);
+      assert.ok(receipt.rpoMs >= 0);
+      assert.ok(receipt.dataFilesRtoMs >= 0);
       const portable = await runPortable();
       const resultLine = portable.stdout.split("\n").find(line => line.startsWith("PORTABLE_RECOVERY_RESULT "));
       assert.ok(resultLine, portable.stderr);
@@ -734,6 +783,91 @@ test(
           0
         );
       });
+
+      // One corrupt observation is isolated while valid rows pass and the
+      // checkpoint records the degraded scan independently of cursor progress.
+      const now = new Date();
+      const poisoned = await reconcile.reconcileAdapter({
+        id: "poison-fixture",
+        map: value => value,
+        scan: async ({ mode }) => ({
+          available: true,
+          done: true,
+          items:
+            mode === "active"
+              ? [
+                  { kind: "invalid", sourceId: "bad" },
+                  { kind: "core.job", sourceId: "good", status: "running", occurredAt: now }
+                ]
+              : []
+        })
+      });
+      assert.equal(poisoned.applied, 1);
+      assert.equal(poisoned.reason, "task_observation_kind_unregistered");
+      const poisonedCheckpoint = await mongoose.connection.db
+        .collection("taskreconcilecheckpoints")
+        .findOne({ _id: "poison-fixture" });
+      assert.equal(poisonedCheckpoint.availability, "degraded");
+      assert.equal(poisonedCheckpoint.recordsRejected, 1);
+      assert.equal(poisonedCheckpoint.activeCursor, "");
+      assert.equal(poisonedCheckpoint.lastSuccessAt, null);
+      assert.ok(
+        await mongoose.connection.db.collection("systemtasks").findOne({
+          sourceNamespace: "poison-fixture",
+          sourceId: "good"
+        })
+      );
+
+      // The coordinator journal projects a single recoverable task and its
+      // phases even when the optional application file journal is disabled.
+      const hostAdapter = require("../../services/tasks/adapters/backupHost");
+      const hostId = "d".repeat(32);
+      const hostFile = path.join(control.root(), "jobs", hostId + ".json");
+      const createdAt = new Date(Date.now() - 10000).toISOString();
+      const job = {
+        id: hostId,
+        backupId: "2026-11-25T12-34-56.000Z",
+        scope: "full",
+        status: "queued",
+        createdAt,
+        updatedAt: createdAt,
+        timeline: [{ seq: 1, phase: "queued", at: createdAt }]
+      };
+      await control.atomic(hostFile, job);
+      const queued = await reconcile.reconcileAdapter(hostAdapter);
+      assert.equal(queued.applied, 1);
+      const query = { sourceNamespace: "backup-host", sourceId: hostId };
+      const db = mongoose.connection.db;
+      const hostTask = await db.collection("systemtasks").findOne(query);
+      assert.equal(hostTask.status, "queued");
+      const finishedAt = new Date().toISOString();
+      await control.atomic(hostFile, {
+        ...job,
+        status: "rolled_back",
+        updatedAt: finishedAt,
+        timeline: [
+          ...job.timeline,
+          { seq: 2, phase: "preflight", at: createdAt },
+          { seq: 3, phase: "rollback", at: finishedAt },
+          { seq: 4, phase: "rollback_complete", at: finishedAt }
+        ]
+      });
+      await reconcile.reconcileAdapter(hostAdapter);
+      await reconcile.reconcileAdapter(hostAdapter);
+      assert.equal(await db.collection("systemtasks").countDocuments(query), 1);
+      const finishedTask = await db.collection("systemtasks").findOne(query);
+      assert.equal(String(hostTask._id), String(finishedTask._id));
+      assert.equal(finishedTask.status, "rolled_back");
+      const phases = await db
+        .collection("taskevents")
+        .find({ taskId: hostTask._id, type: "task.recovery_phase" })
+        .sort({ seq: 1 })
+        .toArray();
+      assert.deepEqual(
+        phases.map(phase => phase.stage),
+        ["queued", "preflight", "rollback", "rollback_complete"]
+      );
+      await fs.rm(hostFile);
 
       // Inject loss of the real writer guard while an adapter scan is in
       // flight. The registration must continue to block drain until that scan

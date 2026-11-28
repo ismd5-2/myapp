@@ -1,3 +1,17 @@
+## Kiểm tra và diễn tập khôi phục — 2026-11-28
+
+Trang Sao lưu hiển thị báo cáo gần nhất của bộ điều phối cho image đích,
+migration và dung lượng host. Nếu thiếu báo cáo cho đúng bản phát hành, trang
+hiển thị dữ liệu chưa xác minh. Bộ điều phối chạy lại các bước kiểm tra khi
+thực thi yêu cầu. Sau khôi phục, Trung tâm tác vụ hiển thị các pha của host và
+checklist. Xác nhận checklist cần quyền quản trị hệ thống, xác thực gần đây và
+lượt quét sạch của cả tác vụ nền lẫn lịch Cron sau mốc khôi phục.
+
+Để diễn tập từ Cloudflare R2, chuẩn bị một bản sao lưu có chữ ký, digest
+manifest lưu độc lập, image khớp bản phát hành và MongoDB trống trong môi
+trường cách ly. Lệnh diễn tập và phạm vi đo thời gian được mô tả trong
+[Backup and recovery](docs/BACKUP_RECOVERY.md#fresh-target-r2-drill).
+
 ## AWS backup recovery coordinator — 2026-11-25
 
 The normal gated source-deploy workflow synchronizes the root-private recovery
