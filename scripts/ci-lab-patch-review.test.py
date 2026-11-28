@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from contextlib import redirect_stdout
 import importlib.util
 import io
@@ -36,12 +36,13 @@ class PatchTests(unittest.TestCase):
         self.status.write_text("".join(f"Package: {name}\nStatus: install ok installed\nVersion: {version}\n\n"
                                        for name, version in sorted(self.active.items())))
 
-    def check(self, **changes):
+    def check(self, *, expected_role="ui", now=NOW, **changes):
         decision = {**self.decision, **changes, "statusSha256": m.bundle.closure.sha(self.status)}
         self.pathname.write_bytes(m.bundle.payload(decision))
         with patch.object(m, "verify_security_metadata"):
             return m.review(self.pathname, m.bundle.closure.sha(self.pathname), self.status, self.metadata, SOURCE,
-                            "ui", decision["imageRelease"], IMAGE, BUNDLE, {"statusSha256": decision["statusSha256"]}, NOW)
+                            expected_role, decision["imageRelease"], IMAGE, BUNDLE,
+                            {"statusSha256": decision["statusSha256"]}, now)
 
     def test_valid_review_and_binding(self):
         self.assertFalse(self.check()["readinessAuthorized"])
@@ -50,11 +51,23 @@ class PatchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "patch_identity"):
                 self.check(**change)
 
-    def test_historical_image_metadata_or_review_expiry(self):
-        for change in ({"imageRelease": "20261017"}, {"expiresAt": "2026-11-26T02:00:00Z"},
+    def test_base_image_age_for_ui_and_full_ci(self):
+        midnight = NOW.replace(hour=0)
+        boundary_release = (midnight - timedelta(days=90)).strftime("%Y%m%d")
+        for role in ("ui", "full-ci"):
+            with self.subTest(role=role):
+                accepted = self.check(expected_role=role, role=role, imageRelease="20261017")
+                self.assertFalse(accepted["readinessAuthorized"])
+                self.check(expected_role=role, role=role, imageRelease=boundary_release, now=midnight)
+                with self.assertRaisesRegex(ValueError, "patch_stale"):
+                    self.check(expected_role=role, role=role, imageRelease=boundary_release,
+                               now=midnight + timedelta(seconds=1))
+
+    def test_stale_security_metadata_or_review_expiry(self):
+        for change in ({"expiresAt": "2026-11-26T02:00:00Z"}, {"expiresAt": "2026-12-11T01:00:00Z"},
                        {"securityPublishedAt": "2026-11-11T01:00:00Z"}, {"reviewedAt": "2026-11-28T01:00:00Z"}):
             with self.assertRaisesRegex(ValueError, "patch_stale"):
-                self.check(**change)
+                self.check(imageRelease="20261017", **change)
 
     def test_lower_version_and_split_family_rejected(self):
         self.active["libc6"] = "1:1.2-1"

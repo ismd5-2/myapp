@@ -4,6 +4,15 @@
 **Audience:** a fresh Codex session with no previous ChatGPT conversation or access to its tools.
 This file is the single entry point for continuation. It supplements, never supersedes, the mandatory acceptance and safety contract in CI_LAB_DISASTER_RECOVERY.md. Later measured evidence supersedes older progress statements, not safety requirements.
 
+## Noble base image age policy · 2026-11-28 UTC
+
+The owner set a 90-day maximum for the signed Noble base image used in
+UI and Full CI offline rehearsals. Release `20261017` meets the date limit
+as of November 28. A current exact bundle and an owner-pinned patch review
+with signed security metadata and verified package floors are still required.
+Readiness stays closed pending LDR-08/09 acceptance.
+[Policy and evidence](CI_LAB_DR_IMPLEMENTATION.md#noble-base-image-age-policy--2026-11-28-utc)
+
 ## Current continuation checkpoint · 2026-11-27 ICT
 
 GitHub resolves repository ID `1414460988` to private `issrsa/myapp`, owner ID `361655344`. The continuation started at `f547aba16a4b22b3dd5e353134ccd631c8b7c8af` on `ci/lab-disaster-recovery`. Main was `e041a9bcd58177173b77551a782db97fd1edf71f`. The CI workstream stays on its own branch. CI-F11 still requires independent LDR-09 evidence before CI cutover can advance.
@@ -19,7 +28,7 @@ GitHub resolves repository ID `1414460988` to private `issrsa/myapp`, owner ID `
 
 See the [implementation checkpoint](CI_LAB_DR_IMPLEMENTATION.md#p0-continuation--2026-11-27-ict) for commands, failures, evidence and coordinated CI dependencies. Keep readiness closed. The `20261017` image and bundle receipts below are historical rehearsal inputs. A current patch review is required for UI or Full CI apply.
 
-The [source and image recheck](CI_LAB_DR_IMPLEMENTATION.md#source-and-image-recheck--2026-11-27-ict) verified the LDR branch at `13265827a9febe4cd265c73951e38b3a49e27f25` and its 767-file Test Registry. The newest dated Noble release available in the checked channel still exceeds the 30-day limit. LDR-08/09 still require independent restore and recovery evidence.
+The [source and image recheck](CI_LAB_DR_IMPLEMENTATION.md#source-and-image-recheck--2026-11-27-ict) verified the LDR branch at `13265827a9febe4cd265c73951e38b3a49e27f25` and its 767-file Test Registry. At that checkpoint the newest dated Noble release exceeded the 30-day limit then in effect. LDR-08/09 still require independent restore and recovery evidence.
 
 VPS3 now meets the UI and Full capacity thresholds for a single guest. Admission passed after re-fetching its historical signed image and pinned tools. Both portable database OCI layout candidates passed byte verification. See the [post-upgrade rehearsal](CI_LAB_DR_IMPLEMENTATION.md#vps3-post-upgrade-admission-and-oci-rehearsal).
 
@@ -33,8 +42,8 @@ recovery host, durable key custody and a signed restore proof. See the
 
 The VPS3 observer rehearsal refused the real staged R2 object without a
 completion marker and preserved the prior signed report. Ubuntu security
-metadata was current, while the newest signed image still exceeded the
-30-day window. [Observer and patch-input evidence](CI_LAB_DR_IMPLEMENTATION.md#staged-only-observer-denial-and-ubuntu-patch-inputs--2026-11-27-utc)
+metadata was current, and the newest signed image exceeded the 30-day window
+then in effect. [Observer and patch-input evidence](CI_LAB_DR_IMPLEMENTATION.md#staged-only-observer-denial-and-ubuntu-patch-inputs--2026-11-27-utc)
 
 A separate workspace also downloaded the synthetic archive directly from R2
 and restored the fixture. VPS3 issued the short-lived object-scoped links, so
