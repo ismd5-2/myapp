@@ -15,6 +15,8 @@ test("system updater exposes only a strict forced-command SSH surface", () => {
   assert.equal(service.allowed("check"), true);
   assert.equal(service.allowed("status"), true);
   assert.equal(service.allowed("history"), true);
+  assert.equal(service.allowed("update-email-status"), true);
+  assert.equal(service.allowed("update-email-status origin"), false);
   assert.equal(service.allowed("deploy"), true);
   assert.equal(service.allowed("production-status"), true);
   assert.equal(service.allowed("production-setup-status"), true);

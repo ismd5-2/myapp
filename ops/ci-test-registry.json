@@ -752,6 +752,7 @@
     "test/unit/system-health.test.js",
     "test/unit/system-logs-ui.test.js",
     "test/unit/system-tasks.test.js",
+    "test/unit/system-update-emails.test.js",
     "test/unit/system-updates.test.js",
     "test/unit/table-infinite-runtime.test.js",
     "test/unit/table-infinite-scroll.test.js",

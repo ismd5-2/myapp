@@ -65,4 +65,4 @@ function render({ subject = "", bodyHtml = "", actionUrl = "", actionLabel = "" 
   });
 }
 
-module.exports = { render, textHtml, escapeHtml, absoluteAsset };
+module.exports = { render, textHtml, escapeHtml, absoluteAsset, baseUrl };
