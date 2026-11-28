@@ -1,3 +1,8 @@
+## Trang lỗi HTTP khi gián đoạn — 2026-11-29
+
+- Fleet dùng trang 502, 503 và 504 đã xuất bản trong Admin cho phản hồi HTML do proxy tạo. API giữ mã HTTP và trả JSON.
+- Khi proxy khởi động, Fleet tạo và kiểm tra cấu hình Nginx từ trạng thái hiện tại. Proxy dùng mẫu có sẵn trong bản phát hành nếu file đã xuất bản chưa có.
+
 ## Phạm vi cập nhật Production — 2026-11-28
 
 - Quản lý cập nhật phân biệt SHA GitHub, SHA runtime đã xác minh và SHA đã đánh giá. Thay đổi chỉ phục vụ kiểm thử hoặc tài liệu được xác nhận có thể giữ nguyên runtime.

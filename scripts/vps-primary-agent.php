@@ -79,6 +79,55 @@ function vpProbes(array $profile): array
   curl_multi_close($multi);
   return $result;
 }
+function vpNginxErrorPageMap(): string
+{
+  return <<<'NGINX'
+map $uri $qvf_error_prefix {
+    ~^/(?:api(?:/|$)|socket[.]io/) /_quangit/api-error-;
+    default /_quangit/http-error-;
+}
+NGINX;
+}
+function vpNginxErrorPages(): string
+{
+  $repository = vpOptions()["repository"];
+  if (!is_string($repository) || !preg_match('~^/[a-zA-Z0-9_/.-]+$~D', $repository)) {
+    vfError("invalid_repository_path");
+  }
+  $config = "";
+  foreach ([
+    502 => "Máy chủ ứng dụng tạm thời không phản hồi",
+    503 => "Dịch vụ tạm thời không khả dụng",
+    504 => "Máy chủ phản hồi quá chậm",
+  ] as $code => $message) {
+    $json = json_encode(
+      ["status" => false, "code" => $code, "message" => $message, "messageKey" => null, "data" => null],
+      JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR,
+    );
+    // Prefer the Admin publication. The packaged default is independent of the app.
+    $config .= strtr(<<<'NGINX'
+error_page @code@ ${qvf_error_prefix}@code@;
+location = /_quangit/http-error-@code@ {
+    internal;
+    root @repository@;
+    default_type text/html;
+    charset utf-8;
+    try_files /error-pages/@code@.html /deploy/error-pages/@code@.html =@code@;
+    add_header Cache-Control "no-store, max-age=0" always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+}
+location = /_quangit/api-error-@code@ {
+    internal;
+    default_type application/json;
+    add_header Cache-Control "no-store" always;
+    return @code@ '@json@';
+}
+NGINX, ["@repository@" => $repository, "@code@" => (string) $code, "@json@" => $json]) . "\n";
+  }
+  return $config;
+}
 function vpNginxConfig(array $nodes): string
 {
   $root = vpRoot();
@@ -101,7 +150,7 @@ function vpNginxConfig(array $nodes): string
   }
   $primary = $nodes["primary"]["port"] ?? 3000;
   $revision = hash("sha256", json_encode($nodes));
-  return "worker_processes 1;\npid $root/nginx.pid;\nerror_log $root/proxy-error.log warn;\nevents { worker_connections 2048; }\nhttp { access_log off;\nmap \$http_upgrade \$qvf_connection { default upgrade; '' ''; }\nmap \$http_x_forwarded_proto \$qvf_scheme { default \$scheme; https https; }\nmap \$cookie_auth_token \$qvf_affinity { '' \$binary_remote_addr; default \$cookie_auth_token; }\nmap \$cookie_qvps_admin \$qvf_socket_pool { default quangit_socket; 1 quangit_control; }\nmap \$cookie_qvps_admin \$qvf_http_pool { default quangit_http; 1 quangit_control; }\nupstream quangit_http { hash \$qvf_affinity consistent;\n$members}\nupstream quangit_socket { hash \$qvf_affinity consistent;\n$members}\nupstream quangit_control { server 127.0.0.1:$primary; }\nserver { listen unix:$root/control.sock; location = /membership { return 200 \"$revision\"; } }\nserver { listen 127.0.0.1:$port; server_name _; client_max_body_size 0;\nset_real_ip_from 127.0.0.1; real_ip_header X-Forwarded-For; real_ip_recursive on;\nproxy_http_version 1.1; proxy_set_header Host \$http_host; proxy_set_header X-Forwarded-For \$remote_addr; proxy_set_header X-Real-IP \$remote_addr; proxy_set_header X-Forwarded-Proto \$qvf_scheme; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$qvf_connection; proxy_read_timeout 75s; proxy_send_timeout 75s; proxy_next_upstream off; proxy_request_buffering off;\nlocation /socket.io/ { proxy_pass http://\$qvf_socket_pool; }\nlocation ^~ /api/admin/ { proxy_pass http://quangit_control; }\nlocation ^~ /api/bff/v1/admin { proxy_pass http://quangit_control; }\nlocation ^~ /admin { proxy_pass http://quangit_control; }\nlocation = /api/fragments/modal { proxy_pass http://quangit_control; }\nlocation / { " .
+  return "worker_processes 1;\npid $root/nginx.pid;\nerror_log $root/proxy-error.log warn;\nevents { worker_connections 2048; }\nhttp { access_log off;\n" . vpNginxErrorPageMap() . "\nmap \$http_upgrade \$qvf_connection { default upgrade; '' ''; }\nmap \$http_x_forwarded_proto \$qvf_scheme { default \$scheme; https https; }\nmap \$cookie_auth_token \$qvf_affinity { '' \$binary_remote_addr; default \$cookie_auth_token; }\nmap \$cookie_qvps_admin \$qvf_socket_pool { default quangit_socket; 1 quangit_control; }\nmap \$cookie_qvps_admin \$qvf_http_pool { default quangit_http; 1 quangit_control; }\nupstream quangit_http { hash \$qvf_affinity consistent;\n$members}\nupstream quangit_socket { hash \$qvf_affinity consistent;\n$members}\nupstream quangit_control { server 127.0.0.1:$primary; }\nserver { listen unix:$root/control.sock; location = /membership { return 200 \"$revision\"; } }\nserver { listen 127.0.0.1:$port; server_name _; client_max_body_size 0;\nset_real_ip_from 127.0.0.1; real_ip_header X-Forwarded-For; real_ip_recursive on;\nproxy_http_version 1.1; proxy_set_header Host \$http_host; proxy_set_header X-Forwarded-For \$remote_addr; proxy_set_header X-Real-IP \$remote_addr; proxy_set_header X-Forwarded-Proto \$qvf_scheme; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$qvf_connection; proxy_read_timeout 75s; proxy_send_timeout 75s; proxy_next_upstream off; proxy_request_buffering off;\n" . vpNginxErrorPages() . "\nlocation /socket.io/ { proxy_pass http://\$qvf_socket_pool; }\nlocation ^~ /api/admin/ { proxy_pass http://quangit_control; }\nlocation ^~ /api/bff/v1/admin { proxy_pass http://quangit_control; }\nlocation ^~ /admin { proxy_pass http://quangit_control; }\nlocation = /api/fragments/modal { proxy_pass http://quangit_control; }\nlocation / { " .
     ($available ? "" : "return 503; ") .
     "proxy_pass http://\$qvf_http_pool; }\n} }\n";
 }
@@ -186,7 +235,6 @@ function vpTickUnlocked(): array
     return ["configured" => false, "state" => $profile["state"] ?? "unconfigured"];
   }
   $nodes = vpProbes($profile);
-  $next = vpNginxConfig($nodes);
   $root = vpRoot();
   $before = is_file($root . "/nginx.conf") ? (string) file_get_contents($root . "/nginx.conf") : "";
   // Measured timestamps are excluded from the membership revision to avoid reloads on every sample.
@@ -221,28 +269,51 @@ function vpTickUnlocked(): array
   vfWrite($root . "/status.json", $result);
   return $result;
 }
+function vpPrepareProxy(): void
+{
+  $root = vpRoot();
+  vfLocked($root . "/proxy.lock", function () use ($root) {
+    $probe = vfTry(fn() => vpProbes(vpProfile()));
+    // Docker may still be starting. Let the watcher admit nodes after a successful readiness probe.
+    $nodes = $probe["data"] ?? [
+      "primary" => ["port" => vfRead($root . "/status.json")["nodes"]["primary"]["port"] ?? 3000, "ready" => false],
+    ];
+    foreach ($nodes as &$node) {
+      unset($node["measuredAt"]);
+    }
+    unset($node);
+    $current = $root . "/nginx.conf";
+    $next = vpNginxConfig($nodes);
+    $candidate = $root . "/nginx.prestart.conf";
+    try {
+      vfFile($candidate, $next);
+      vfExec([vpOptions()["nginx"], "-p", $root . "/", "-c", $candidate, "-t"]);
+      if (@file_get_contents($current) !== $next && !rename($candidate, $current)) {
+        vfError("file_write_failed");
+      }
+    } finally {
+      if (is_file($candidate)) {
+        unlink($candidate);
+      }
+    }
+  }, 10000);
+}
 function vpStartProxy(): void
 {
   $profile = vpProfile();
-  $nodes = vpProbes($profile);
-  foreach ($nodes as &$n) {
-    unset($n["measuredAt"]);
-  }
-  unset($n);
   $root = vpRoot();
-  vfFile($root . "/nginx.conf", vpNginxConfig($nodes));
   $nginx = vpOptions()["nginx"];
-  vfExec([$nginx, "-p", $root . "/", "-c", $root . "/nginx.conf", "-t"]);
-  vfService(
-    "quangit-fleet-proxy",
-    "[Unit]\nAfter=network-online.target docker.service\n[Service]\nType=forking\nPIDFile=$root/nginx.pid\nExecStart=$nginx -p $root/ -c $root/nginx.conf\nExecReload=$nginx -p $root/ -c $root/nginx.conf -s reload\nExecStop=$nginx -p $root/ -c $root/nginx.conf -s quit\nRestart=on-failure\n[Install]\nWantedBy=multi-user.target\n",
-  );
-  $profile["proxyStarted"] = true;
-  vfWrite($root . "/profile.json", $profile);
   $agent = vpOptions()["agent"];
   if (!preg_match('~^/[a-zA-Z0-9_/.-]+$~D', $agent)) {
     vfError("invalid_agent_path");
   }
+  vpPrepareProxy();
+  vfService(
+    "quangit-fleet-proxy",
+    "[Unit]\nAfter=network-online.target docker.service\n[Service]\nType=forking\nPIDFile=$root/nginx.pid\nExecStartPre=/usr/bin/php $agent --prepare-proxy\nExecStart=$nginx -p $root/ -c $root/nginx.conf\nExecReload=$nginx -p $root/ -c $root/nginx.conf -s reload\nExecStop=$nginx -p $root/ -c $root/nginx.conf -s quit\nRestart=on-failure\n[Install]\nWantedBy=multi-user.target\n",
+  );
+  $profile["proxyStarted"] = true;
+  vfWrite($root . "/profile.json", $profile);
   vfService(
     "quangit-fleet-watch",
     "[Unit]\nAfter=quangit-fleet-proxy.service\n[Service]\nExecStart=/usr/bin/php $agent --watch\nRestart=always\nRestartSec=3\n[Install]\nWantedBy=multi-user.target\n",
@@ -986,6 +1057,10 @@ function vpHelperArtifact(array $input): array
 function vpMain(): void
 {
   $arg = $GLOBALS["argv"][1] ?? "";
+  if (!getenv("SSH_ORIGINAL_COMMAND") && $arg === "--prepare-proxy") {
+    vpPrepareProxy();
+    return;
+  }
   if (!getenv("SSH_ORIGINAL_COMMAND") && $arg === "--watch") {
     while (true) {
       try {
