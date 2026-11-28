@@ -365,8 +365,10 @@ test(
       const archived = (await client.request("/api/admin/backups/trash")).payload.data.items;
       assert.equal(archived.length, 1);
       assert.equal(archived[0].id, ids[1]);
+      const openTrash = "[data-local-backup-trash][open]";
+      const restoreButton = openTrash + " [data-local-backup-restore]";
       await page.evaluate(() => document.querySelector("[data-local-backup-trash] summary").click());
-      await page.waitForSelector("[data-local-backup-trash] [data-local-backup-restore]");
+      await page.waitForSelector(restoreButton, { visible: true });
       const restoreResponse = page.waitForResponse(response => {
         const url = new URL(response.url());
         return (
@@ -375,7 +377,7 @@ test(
           url.pathname.endsWith("/restore")
         );
       });
-      await page.locator("[data-local-backup-restore]").click();
+      await page.$eval(restoreButton, el => el.click());
       assert.equal((await restoreResponse).status(), 200, "the trash restore request must succeed");
       try {
         await page.waitForSelector('[data-backup-item="' + ids[1] + '"]');
@@ -430,21 +432,36 @@ test(
       assert.equal(preview.status, 200);
       assert.equal(preview.payload.data.scanned, 1);
       assert.equal(preview.payload.data.deleted, 0);
-      await page.locator("[data-local-backup-retention-preview]").click();
+      const previewButton = openTrash + " [data-local-backup-retention-preview]";
+      const previewReply = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === "/api/admin/backups/trash-retention" && url.searchParams.get("kind") === "local";
+      });
+      await page.$eval(previewButton, el => el.click());
+      assert.equal((await previewReply).status(), 200, "the browser retention preview must succeed");
       await page.waitForFunction(() =>
         document.querySelector("[data-local-backup-retention-result]")?.textContent.includes("90")
       );
       assert.ok(await fs.stat(path.join(backup.BACKUP_ROOT, ".backup-trash-" + aged, "payload.txt")));
       await page.evaluate(() => {
-        App.confirm = async () => false;
+        window.purgePromptSeen = false;
+        App.confirm = async () => {
+          window.purgePromptSeen = true;
+          return false;
+        };
         App.ensureRecentAuth = async () => true;
       });
-      await page.locator("[data-local-backup-purge]").click();
+      await page.$eval(openTrash + " [data-local-backup-purge]", el => el.click());
+      await page.waitForFunction(() => window.purgePromptSeen === true);
       assert.ok(await fs.stat(path.join(backup.BACKUP_ROOT, ".backup-trash-" + aged, "payload.txt")));
       await page.evaluate(() => {
         App.confirm = async () => true;
       });
-      await page.locator("[data-local-backup-purge]").click();
+      const purgeReply = page.waitForResponse(
+        response => new URL(response.url()).pathname === purgePath(aged) && response.request().method() === "POST"
+      );
+      await page.$eval(openTrash + " [data-local-backup-purge]", el => el.click());
+      assert.equal((await purgeReply).status(), 200, "the browser purge must succeed after confirmation");
       await page.waitForFunction(() => !document.querySelector("[data-local-backup-purge]"));
       assert.deepEqual((await client.request("/api/admin/backups/trash")).payload.data.items, []);
       assert.equal(
