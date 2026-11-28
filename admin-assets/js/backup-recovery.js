@@ -542,7 +542,30 @@
         t("estimated_space") + ": " + gib(plan.capacity.requiredBytes) + " / " + gib(plan.capacity.availableBytes)
       );
     }
-    summary.push(t("host_capacity_unverified"));
+    const host = plan.host;
+    if (host) {
+      const known = new Set([
+        "observed",
+        "compatible",
+        "unsupported",
+        "pruned",
+        "measured",
+        "insufficient",
+        "unknown",
+        "migration_schema_newer_than_source",
+        "migration_checksum_drift",
+        "migration_recovery_required",
+        "migration_records_invalid",
+        "migration_pending"
+      ]);
+      const show = value => t("host_" + (known.has(value) ? value : "unknown"));
+      summary.push(
+        t("host_coordinator") + " · " + show(host.coordinator),
+        t("host_target_image") + " · " + show(host.image),
+        t("host_migrations") + " · " + show(host.migration),
+        t("host_snapshot_space") + " · " + show(host.disk)
+      );
+    } else summary.push(t("host_capacity_unverified"));
     if (!plan.allowed) {
       await App.alert(summary.concat(plan.blockers.map(t)).join("\n"));
       return;

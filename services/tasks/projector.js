@@ -218,6 +218,7 @@ async function apply(adapterId, observation, { correction = false } = {}) {
       sourceEventId: normalized.sourceEventId,
       occurredAt: normalized.occurredAt,
       authoritativeCorrection: correction && existingTerminal,
+      observedBackup: correction && adapterId === "backup-host" && normalized.sourceNamespace === "backup-host",
       correctionReason: correction ? "authoritative_native_reconciliation" : ""
     };
     let outcome = await registry.transition(existing._id, normalized.status, transitionInput, {

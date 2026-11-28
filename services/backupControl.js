@@ -227,6 +227,19 @@ async function plan(id, scope = "full", components = null) {
         .catch(() => ({ sufficient: false }))
     : { sufficient: false };
   if (!capacity.sufficient) blockers.push("insufficient_capacity");
+  const host = await require("./backupHostPreview").plan({
+    controlRoot: root(),
+    currentSha: current.releaseSha,
+    targetSha: selected.code ? info.recovery?.application?.release?.releaseSha : current.releaseSha,
+    selected,
+    info,
+    snapshot,
+    snapshotAlreadyFrozen: backup().isRecoverySnapshot(id),
+    capacity
+  });
+  // Host telemetry is advisory. Only a known incompatible migration or
+  // insufficient measured capacity may make the preview more restrictive.
+  blockers.push(...host.blockers);
   const result = {
     backupId: id,
     scope: selected.scope,
@@ -236,6 +249,7 @@ async function plan(id, scope = "full", components = null) {
     allowed: !blockers.length,
     blockers,
     capacity,
+    host,
     verification: verified,
     // The compressed archive checksum is distinct from the verified source
     // inventory hash. The host needs both when safely rebuilding a pruned image.

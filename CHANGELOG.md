@@ -1,3 +1,9 @@
+## Khôi phục và đối soát tác vụ — 2026-11-28
+
+- Hiển thị các pha khôi phục và rollback trong một tác vụ của host. Đối soát tiếp các bản ghi hợp lệ khi một bản ghi nguồn bị lỗi và hiển thị trạng thái của lượt quét.
+- Hiển thị báo cáo của host về image, migration và dung lượng trước khi gửi yêu cầu. Admin xác nhận checklist sau khi các nguồn bắt buộc hoàn tất lượt đối soát sạch. Thao tác xác nhận được ghi audit.
+- Thêm lệnh diễn tập khôi phục từ Cloudflare R2 vào MongoDB trống. Biên nhận ghi RPO và thời gian khôi phục dữ liệu cùng tệp.
+
 ## Khôi phục bản sao lưu — 2026-11-25
 
 - Đồng bộ bộ điều phối từ đúng Git SHA đã qua gate sau deploy và thử lại khi phiên bản đã chạy; tự sửa cấu hình image công cụ trước bước kiểm tra.
