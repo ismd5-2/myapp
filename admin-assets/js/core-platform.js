@@ -2856,6 +2856,11 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     const view = node("a", t(grouped ? "view_records" : "view_groups"), "btn btn-sm btn-light");
     view.href = "/admin?tab=core&coreTab=incidents" + (grouped ? "&view=records" : "");
     controlsHost.append(view);
+    if (has("system.read")) {
+      const emailSettings = node("a", App.t("frontend.system.system_alert_email"), "btn btn-sm btn-light");
+      emailSettings.href = "/admin?tab=logs#system-alert-email";
+      controlsHost.append(emailSettings);
+    }
     host.append(controlsHost, reviewHost);
     const saveFilters = node("button", t("save_filters"), "btn btn-sm btn-light");
     const useFilters = node("button", t("use_filters"), "btn btn-sm btn-light");

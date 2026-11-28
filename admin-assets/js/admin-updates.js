@@ -13,6 +13,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   let disposed = false;
   let state = {};
   let productionSnapshot = null;
+  let setupSnapshot = null;
   let currentJobId = null;
   let selectedRun = new URLSearchParams(location.search).get("deployRun");
   if (!/^(?:\d{1,20}-\d{1,5}|request-[a-f0-9]{24})$/.test(selectedRun || "")) selectedRun = null;
@@ -247,6 +248,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     const validRepository = value =>
       typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(value);
     const ciRepository = [
+      setupSnapshot?.identity?.configuredName,
       productionSnapshot?.setup?.activeRepository,
       productionSnapshot?.repository,
       state.production?.setup?.activeRepository,
@@ -373,27 +375,57 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const setupStatus = node("div", "", "text-muted mb-3");
   setupStatus.setAttribute("role", "status");
   const setupDetails = node("div", "", "mb-3");
+  const setupCard = node("section", "", "card border mb-5");
+  const setupBody = node("div", "", "card-body");
+  const setupText = (key, vars) => App.t(`update_management.setup.${key}`, vars);
+  const setupIdentity = node("div", "", "d-flex flex-column flex-sm-row flex-wrap gap-2 gap-sm-5 mb-3 text-break");
+  const setupMismatch = node("div", "", "alert alert-warning py-3 mb-3 text-break");
+  setupMismatch.hidden = true;
   const setupRepository = node("input", "", "form-control form-control-sm");
   setupRepository.type = "text";
   setupRepository.id = "production-update-repository";
   setupRepository.maxLength = 140;
   setupRepository.value = "";
   let repositoryEdited = false;
-  setupRepository.addEventListener("input", () => {
-    repositoryEdited = true;
-  });
-  const setupLabel = node("label", productionLabel("repository"), "form-label");
+  const setupLabel = node("label", setupText("requested_repository"), "form-label");
   setupLabel.htmlFor = setupRepository.id;
   const setupStage = node("button", productionLabel("setup_repository"), "btn btn-sm btn-light-primary");
   const setupActivate = node("button", productionLabel("activate_profile"), "btn btn-sm btn-primary");
-  setupStage.type = setupActivate.type = "button";
-  const setupButtons = node("div", "", "d-flex flex-wrap gap-2 mt-3");
-  setupButtons.append(setupStage, setupActivate);
-  setupButtons.classList.toggle("d-none", !canSetup);
+  const setupRetry = node("button", setupText("retry"), "btn btn-sm btn-light-primary");
+  const setupCancel = node("button", setupText("cancel"), "btn btn-sm btn-light-danger");
+  const setupRefresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light");
+  const setupUseCanonical = node("button", setupText("use_canonical"), "btn btn-sm btn-light-primary ms-sm-2");
+  const setupReason = node("p", "", "text-muted mb-3 text-break");
+  setupReason.id = "production-setup-activation-reason";
+  setupActivate.setAttribute("aria-describedby", setupReason.id);
+  for (const button of [setupStage, setupActivate, setupRetry, setupCancel, setupRefresh, setupUseCanonical])
+    button.type = "button";
+  const setupButtons = node("div", "", "d-flex flex-wrap gap-2 my-3");
+  if (canSetup) setupButtons.append(setupStage, setupRetry, setupActivate, setupCancel);
+  setupButtons.append(setupRefresh);
   setupRepository.readOnly = !canSetup;
-  productionBody.append(setupLabel, setupRepository, setupButtons, setupStatus, setupDetails);
+  setupBody.append(
+    node("h3", setupText("title"), "fw-bold"),
+    setupIdentity,
+    setupMismatch,
+    setupLabel,
+    setupRepository,
+    setupButtons,
+    setupReason,
+    setupStatus,
+    setupDetails
+  );
+  setupCard.append(setupBody);
+  setupCard.dataset.productionSetup = "1";
   productionCard.append(productionBody);
   let setupBusy = false;
+  let setupRead = null;
+  let setupReadAgain = false;
+  let setupTimer = null;
+  let setupFreshTimer = null;
+  let setupRetryAt = 0;
+  let setupFailures = 0;
+  let setupReadError = false;
 
   const productionActive = run =>
     ["queued", "in_progress", "waiting", "pending", "requested", "requested_unconfirmed"].includes(run?.status);
@@ -536,76 +568,325 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         evidenceStatus.append(node("div", step.name + " · " + productionStatusLabel(step), "text-muted text-break"));
       }
     }
-    const setup = data.setup || {};
-    if (setup.repository && !repositoryEdited && document.activeElement !== setupRepository)
-      setupRepository.value = setup.repository;
-    setupStage.disabled = setupBusy || !canSetup || !setup.appConfigured;
-    setupActivate.disabled = setupBusy || !canSetup || setup.check?.conclusion !== "success";
-    setupStatus.textContent = setup.appConfigured
-      ? [
-          setup.activeProfile || productionLabel("legacy_credentials"),
-          setup.candidate && setup.status === "checking" ? productionLabel("checking_profile") : ""
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : productionLabel("github_app_required");
-    setupDetails.replaceChildren();
-    const setupError = setup.setupError || setup.checkError || setup.check?.jobsError;
-    if (setupError) setupDetails.append(node("div", operationError(setupError), "text-danger"));
-    if (setup.serverKeyFingerprint) {
-      setupDetails.append(node("div", "SERVER_SSH_KEY · " + setup.serverKeyFingerprint, "text-muted text-break"));
+    patchCi(state.fullCi);
+    updateControls();
+    updateSetupControls();
+  };
+
+  const configPath = "/api/admin/system/updates/github/config";
+  const eligibleStatus = [
+    "validating",
+    "provisioning",
+    "dispatch_pending",
+    "queued",
+    "running",
+    "verified_waiting_activation"
+  ];
+  const setupInProgress = () =>
+    eligibleStatus.includes(setupSnapshot?.setup?.status) &&
+    !setupSnapshot.setup.readBlocked &&
+    setupSnapshot.setup.expiresAt * 1000 > Date.now();
+  const expiredSetup = () =>
+    setupSnapshot?.setup?.status !== "active" &&
+    setupSnapshot?.setup?.status !== "idle" &&
+    setupSnapshot?.setup?.expiresAt &&
+    setupSnapshot.setup.expiresAt * 1000 <= Date.now();
+  const staleSetup = () =>
+    setupReadError ||
+    !!setupSnapshot?.transportError ||
+    !!setupSnapshot?.setup?.checkError ||
+    Date.now() - (setupSnapshot?.observedAt || 0) >= 35000;
+  const setupPhase = value => setupText("phase_" + value);
+  const setupReasonText = value => App.t(`update_management.reasons.${value}`);
+  const setupStepText = step => App.t(`update_management.steps.${step}`);
+  const setupDate = seconds => (seconds ? date(new Date(seconds * 1000).toISOString()) : "—");
+  const formatSetupTransport = error =>
+    App.t("update_management.action_error", { ...error, step: App.t(error.step), reason: App.t(error.reason) });
+
+  function updateSetupControls() {
+    const wrapper = setupSnapshot || {};
+    const setup = wrapper.setup || {};
+    const canonical = wrapper.identity?.canonicalName;
+    const repository = setupRepository.value.trim();
+    const expired = expiredSetup();
+    const stale = staleSetup();
+    if (expired) setupStatus.textContent = [setupPhase("expired"), setup.repository, short(setup.sha)].join(" · ");
+    const sameCandidate = setup.candidateId && setup.repository === repository;
+    const interrupted =
+      ["validating", "provisioning"].includes(setup.status) && Date.now() - setup.updatedAt * 1000 > 180000;
+    const knownCandidate = setup.candidateId && !["active", "idle"].includes(setup.status);
+    const releaseBusy =
+      productionSnapshot?.repository === canonical &&
+      (productionSnapshot?.runs?.some(productionActive) || productionActive(productionSnapshot?.evidence));
+    let reason = "";
+    if (!canSetup) reason = setupText("permission");
+    else if (setupBusy) reason = setupText("busy");
+    else if (knownCandidate) {
+      if (expired) reason = setupReasonText("candidate_missing_or_expired");
+      else if (!sameCandidate) reason = setupText("edited_input");
+      else if (stale) reason = setupText("stale");
+      else if (!canonical || canonical !== repository) reason = setupReasonText("repository_name_mismatch");
+      else if (releaseBusy) reason = setupReasonText("operation_in_progress");
+      else if (setup.activationReason) reason = setupReasonText(setup.activationReason);
+      else if (!setup.canActivate) reason = setupReasonText("connection_evidence_unavailable");
     }
-    if (setup.deployKeyFingerprint) {
-      setupDetails.append(
-        node("div", productionLabel("deploy_key") + " · " + setup.deployKeyFingerprint, "text-muted text-break")
+    setupStatus.classList.toggle("text-warning", knownCandidate && stale);
+    setupActivate.disabled =
+      !canSetup ||
+      setupBusy ||
+      !knownCandidate ||
+      !!expired ||
+      stale ||
+      !sameCandidate ||
+      !canonical ||
+      canonical !== repository ||
+      !!releaseBusy ||
+      setup.canActivate !== true;
+    setupReason.textContent = reason;
+    setupStage.disabled =
+      !canSetup ||
+      setupBusy ||
+      stale ||
+      !setup.appConfigured ||
+      !canonical ||
+      canonical !== repository ||
+      !!knownCandidate ||
+      !!setup.activationPending;
+    setupRetry.hidden = !knownCandidate || !(setup.status === "failed" || expired || interrupted);
+    setupRetry.disabled =
+      !canSetup ||
+      setupBusy ||
+      !setup.appConfigured ||
+      !sameCandidate ||
+      canonical !== repository ||
+      stale ||
+      !!setup.activationPending;
+    setupCancel.hidden = !knownCandidate || !!setup.activationPending;
+    setupCancel.disabled = !canSetup || setupBusy;
+    setupRefresh.disabled = !!setupRead || Date.now() < setupRetryAt;
+  }
+
+  function planSetupRead() {
+    clearTimeout(setupTimer);
+    clearTimeout(setupFreshTimer);
+    if (!active() || document.hidden) return;
+    const untilFreshness = (setupSnapshot?.observedAt || 0) + 35000 - Date.now();
+    const untilExpiry = (setupSnapshot?.setup?.expiresAt || 0) * 1000 - Date.now();
+    const deadlines = [
+      untilFreshness,
+      setupSnapshot?.setup?.status === "active" ? 0 : untilExpiry,
+      setupRetryAt - Date.now()
+    ].filter(value => value > 0);
+    if (deadlines.length)
+      setupFreshTimer = setTimeout(
+        () => {
+          updateSetupControls();
+          planSetupRead();
+        },
+        Math.min(...deadlines) + 10
       );
+    if (!setupInProgress() || setupRead) return;
+    const delay = socket?.connected && !setupReadError ? 30000 : Math.min(28000, 15000 * 2 ** setupFailures);
+    setupTimer = setTimeout(() => void readSetup(), Math.max(delay + Math.random() * 2000, setupRetryAt - Date.now()));
+  }
+
+  function renderSetup(data) {
+    if (!active() || data?.version !== 2) return;
+    const old = setupSnapshot;
+    const setup = data.setup || {};
+    if (
+      old &&
+      ((old.revision ?? -1) > (data.revision ?? -1) ||
+        (old.revision === data.revision && old.observedAt > data.observedAt) ||
+        (old.revision === data.revision && old.observedAt === data.observedAt && old.reportedAt > data.reportedAt))
+    ) {
+      if (data.transportError && data.revision === undefined) {
+        setupReadError = true;
+        updateSetupControls();
+      }
+      return;
     }
+    setupSnapshot = data;
+    setupReadError = !!data.transportError;
+    const identity = data.identity || {};
+    const suggested = identity.canonicalName;
+    const configured = identity.configuredName;
+    if (!repositoryEdited && document.activeElement !== setupRepository) {
+      setupRepository.value =
+        setup.repository && !["idle", "active"].includes(setup.status)
+          ? setup.repository
+          : suggested || configured || "";
+    }
+    setupIdentity.replaceChildren(
+      node("span", setupText("active_repository", { repository: configured || "—" })),
+      node(
+        "span",
+        setupText("active_profile", { profile: setup.activeProfile || productionLabel("legacy_credentials") })
+      )
+    );
+    setupMismatch.hidden = identity.status !== "repository_moved";
+    setupMismatch.replaceChildren(node("span", setupText("repository_moved", { repository: suggested || "—" })));
+    if (canSetup && suggested) setupMismatch.append(setupUseCanonical);
+    const phase = expiredSetup() ? "expired" : setup.status;
+    setupStatus.textContent = [
+      phase ? setupPhase(phase) : setupText("unavailable"),
+      setup.repository && phase !== "idle" ? setup.repository : "",
+      setup.sha && phase !== "idle" ? short(setup.sha) : ""
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    setupDetails.replaceChildren();
+    if (setup.updatedAt)
+      setupDetails.append(node("p", setupText("updated_at", { date: setupDate(setup.updatedAt) }), "text-muted mb-2"));
+    if (setup.expiresAt && !["active", "idle"].includes(setup.status))
+      setupDetails.append(node("p", setupText("expires_at", { date: setupDate(setup.expiresAt) }), "text-muted mb-2"));
+    if (data.observedAt)
+      setupDetails.append(
+        node("p", setupText("observed_at", { date: setupDate(data.observedAt / 1000) }), "text-muted mb-2")
+      );
+    const error = setup.checkError || setup.setupError || setup.check?.jobsError || identity.error;
+    if (error) setupDetails.append(node("p", operationError(error), "text-danger text-break"));
+    if (data.transportError)
+      setupDetails.append(node("p", formatSetupTransport(data.transportError), "text-danger text-break"));
+    if (data.setup && !setup.appConfigured)
+      setupDetails.append(node("p", productionLabel("github_app_required"), "text-muted"));
     if (setup.check) {
-      const row = node("div", productionStatusLabel(setup.check), "fw-semibold");
+      const elapsed =
+        setup.check.startedAt && setup.check.updatedAt >= setup.check.startedAt
+          ? App.t("admin_p0.elapsed_seconds", { seconds: setup.check.updatedAt - setup.check.startedAt })
+          : "";
+      const row = node(
+        "div",
+        [setupText("run_attempt", { attempt: setup.check.attempt }), elapsed].filter(Boolean).join(" · "),
+        "fw-semibold"
+      );
       const link = githubRunLink(setup.check);
       if (link) row.append(link);
       setupDetails.append(row);
       for (const step of setup.check.steps || []) {
-        setupDetails.append(node("div", step.name + " · " + productionStatusLabel(step), "text-break"));
+        setupDetails.append(
+          node("div", setupText("workflow_" + step.name) + " · " + productionStatusLabel(step), "text-break")
+        );
       }
     }
-    // Production settings and CI status can arrive in either order.
+    if (setup.timeline?.length) {
+      const details = node("details", "", "mt-3");
+      const events = node("ul", "", "ps-5 mb-0 text-break");
+      for (const item of setup.timeline) {
+        events.append(
+          node(
+            "li",
+            [setupDate(item.at), setupPhase(item.phase), item.step && setupStepText(item.step)]
+              .filter(Boolean)
+              .join(" · ")
+          )
+        );
+      }
+      details.append(node("summary", setupText("timeline")), events);
+      setupDetails.append(details);
+    }
+    updateSetupControls();
     patchCi(state.fullCi);
-    updateControls();
-  };
-  const submitSetup = async action => {
-    if (!canSetup || setupBusy || !active()) return;
-    const repository = setupRepository.value.trim();
-    setupBusy = true;
-    setupStage.disabled = setupActivate.disabled = true;
+    planSetupRead();
+  }
+
+  async function readSetup(reconcile = false) {
+    if (!active() || document.hidden || Date.now() < setupRetryAt) return;
+    if (setupRead) {
+      setupReadAgain ||= reconcile;
+      return;
+    }
+    const controller = new AbortController();
+    setupRead = controller;
+    updateSetupControls();
     try {
+      const response = await App.request(configPath, { signal: controller.signal });
+      if (!active() || controller.signal.aborted) return;
+      setupFailures = response?.data?.transportError ? Math.min(2, setupFailures + 1) : 0;
+      renderSetup(response?.data || response);
+    } catch (error) {
+      if (!active() || controller.signal.aborted) return;
+      setupReadError = true;
+      setupFailures = Math.min(2, setupFailures + 1);
+      if (error.status === 429) setupRetryAt = Date.now() + (error.retryAfterMs || 60000);
+      if (!setupSnapshot) setupStatus.textContent = error.message;
+    } finally {
+      if (setupRead === controller) setupRead = null;
+      if (active()) {
+        updateSetupControls();
+        planSetupRead();
+        if (setupReadAgain) {
+          setupReadAgain = false;
+          void readSetup();
+        }
+      }
+    }
+  }
+
+  const submitSetup = async (action, button) => {
+    updateSetupControls();
+    if (!canSetup || button.disabled || !active()) return;
+    const setup = setupSnapshot?.setup;
+    const repository = action === "cancel" ? setup.repository : setupRepository.value.trim();
+    const candidateId = setup.candidateId;
+    setupBusy = true;
+    updateSetupControls();
+    try {
+      const confirmation =
+        action === "stage"
+          ? productionLabel("confirm_setup")
+          : action === "activate"
+            ? productionLabel("confirm_activate")
+            : setupText("confirm_" + action);
       if (
-        !(await App.confirm(productionLabel(action === "stage" ? "confirm_setup" : "confirm_activate"))) ||
+        !(await App.confirm(repository + "\n" + confirmation)) ||
         !active() ||
         !(await App.ensureRecentAuth()) ||
         !active()
       )
         return;
+      if (action !== "stage" && candidateId !== setupSnapshot?.setup?.candidateId) {
+        toast(setupReasonText("candidate_changed"), true);
+        return;
+      }
+      const requestId = action === "stage" || action === "retry" ? crypto.randomUUID().replaceAll("-", "") : undefined;
       const response = await request("/setup", {
         method: "POST",
-        body: { repository, action, confirm: "PRODUCTION_SETUP" }
+        body: { repository, action, candidateId, requestId, confirm: "PRODUCTION_SETUP" }
       });
-      const setup = response?.data || response;
+      if (!active()) return;
       repositoryEdited = false;
-      renderProduction({ ...productionSnapshot, setup });
-      toast(productionLabel(action === "stage" ? "checking_profile" : "profile_activated"));
+      renderSetup(response?.data || response);
+      toast(action === "activate" ? productionLabel("profile_activated") : setupText("submitted_" + action));
     } catch (error) {
       toast(error.message, true);
-      setupStatus.textContent = error.message;
-      return;
     } finally {
       setupBusy = false;
-      setupStage.disabled = !productionSnapshot?.setup?.appConfigured;
-      setupActivate.disabled = productionSnapshot?.setup?.check?.conclusion !== "success";
+      if (active()) {
+        updateSetupControls();
+        void readSetup(true);
+      }
     }
   };
-  setupStage.addEventListener("click", () => submitSetup("stage"));
-  setupActivate.addEventListener("click", () => submitSetup("activate"));
+  setupRepository.addEventListener("input", () => {
+    repositoryEdited = true;
+    updateSetupControls();
+  });
+  setupUseCanonical.onclick = () => {
+    setupRepository.value = setupSnapshot.identity.canonicalName;
+    repositoryEdited = true;
+    updateSetupControls();
+  };
+  setupRefresh.onclick = () => void readSetup();
+  for (const [action, button] of [
+    ["stage", setupStage],
+    ["activate", setupActivate],
+    ["retry", setupRetry],
+    ["cancel", setupCancel]
+  ]) {
+    button.dataset.setupAction = action;
+    button.onclick = () => void submitSetup(action, button);
+  }
 
   const progressCard = node("div", "", "card border mb-5");
   const progressBody = node("div", "", "card-body");
@@ -936,6 +1217,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     header,
     unavailable,
     summary,
+    setupCard,
     productionCard,
     ciCard,
     economyCard,
@@ -1361,19 +1643,33 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       prependHistory(items);
     }
   };
-  const onConnect = () => subscribe();
+  const onConnect = () => {
+    subscribe();
+    void readSetup(true);
+  };
   const onDisconnect = () => {
     watchGeneration++;
     if (active()) patchCiProgress(state.fullCi);
+    planSetupRead();
+  };
+  const onSetupVisibility = () => {
+    if (document.hidden) {
+      setupReadAgain = false;
+      setupRead?.abort();
+    } else void readSetup(true);
+    updateSetupControls();
+    planSetupRead();
   };
 
   socket?.on("connect", onConnect);
   socket?.on("disconnect", onDisconnect);
   socket?.on("system:updates:meta", onMeta);
   socket?.on("system:updates:production", renderProduction);
+  socket?.on("system:updates:setup", renderSetup);
   socket?.on("system:updates:state", onState);
   socket?.on("system:updates:log", onLog);
   socket?.on("system:updates:history", onHistory);
+  document.addEventListener("visibilitychange", onSetupVisibility);
 
   const status = node("div", "", "mb-4 text-muted");
   status.dataset.updatesStatus = "1";
@@ -1396,8 +1692,10 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     }
   }
   updateControls();
+  updateSetupControls();
   ciRun.disabled = !canWrite;
   void load();
+  void readSetup();
   subscribe();
 
   return () => {
@@ -1405,11 +1703,16 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     watchGeneration++;
     for (const controller of reads) controller.abort();
     reads.clear();
+    setupRead?.abort();
+    clearTimeout(setupTimer);
+    clearTimeout(setupFreshTimer);
+    document.removeEventListener("visibilitychange", onSetupVisibility);
     socket?.emit("system:updates-watch", false);
     socket?.off("connect", onConnect);
     socket?.off("disconnect", onDisconnect);
     socket?.off("system:updates:meta", onMeta);
     socket?.off("system:updates:production", renderProduction);
+    socket?.off("system:updates:setup", renderSetup);
     socket?.off("system:updates:state", onState);
     socket?.off("system:updates:log", onLog);
     socket?.off("system:updates:history", onHistory);

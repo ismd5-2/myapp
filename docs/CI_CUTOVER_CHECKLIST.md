@@ -1085,3 +1085,29 @@ Hosted versus isolated parity still awaits runtime activation approval.
 [Security](https://github.com/issrsa/myapp/actions/runs/46103119182)
 [Operations failure](https://github.com/issrsa/myapp/actions/runs/46103119457)
 [Follow-up PR #479](https://github.com/issrsa/myapp/pull/479)
+
+Operations passed all five suites in a manual hosted run at
+`69143c808bcdfe2f56a965088ffff2bdfe121cdb`. The Q1–Q4 job verified
+the exact checkout and passed its existing aggregate gate, including the
+MongoDB and Redis cases that failed before the fix. The PR Operations suite,
+CI and VPS3 all passed on the same SHA. Auto Merge produced
+`0ca68a6f26e4cd38220c0615407682273376f53e` at 03:58:28 UTC. Its tree
+matched the tested PR tree. Exact-main CI, VPS3 and production passed.
+This completes the three CI-F10 hosted manual dispatches.
+[Manual Operations](https://github.com/issrsa/myapp/actions/runs/46104091926)
+[PR Operations](https://github.com/issrsa/myapp/actions/runs/46104486715)
+[PR CI](https://github.com/issrsa/myapp/actions/runs/46104486866)
+[PR VPS3](https://github.com/issrsa/myapp/actions/runs/46104486670)
+[Main CI](https://github.com/issrsa/myapp/actions/runs/46105345156)
+[Main VPS3](https://github.com/issrsa/myapp/actions/runs/46105522672)
+[Production](https://github.com/issrsa/myapp/actions/runs/46105525126)
+
+The follow-up verification at 08:24 UTC found main and production at
+`899f5d84c765e59d494a8bebb79fb8ffd1dea6e2`, after PRs #481 and #482.
+Both CI/LDR PRs are ancestors, and the Operations workflow still matches
+the tested fix. The latest production workflow passed. Public health
+returned `ok` and application readiness returned `true` on that exact
+SHA. VPS3's read-only report at 08:24:53 UTC again found all five
+repository readiness flags absent and returned
+`readinessAuthorized: false`.
+[Latest production](https://github.com/issrsa/myapp/actions/runs/46124139024)

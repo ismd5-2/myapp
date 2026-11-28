@@ -76,6 +76,63 @@ rollback is no longer needed. For a different repository ID, review the
 release gates, VPS origin and OIDC bindings as a production-source change.
 Historical releases retain their recorded source.
 
+### Update Management V2 repository transfer
+
+Open **Admin → System → Updates → Production repository**. The installed
+GitHub App (or an existing host read token) looks up repository ID
+`1414460988` at `GET https://api.github.com/repositories/1414460988`.
+The Dashboard shows the active name and profile alongside GitHub's
+current name. The lookup requires a private repository with default
+branch `main`. The transport refuses redirects. GitHub Center browses the
+active configuration and may report a moved repository until activation.
+CI and release-evidence endpoints continue to require their configured
+source. Previously issued proofs and their URLs keep their original issuer.
+
+Confirm the exact GitHub name and stage a candidate with `updates.write`,
+`secrets.write` and recent Admin authentication. When the latest matching
+attempt completes, check the pinned SSH step and select **Activate**.
+The VPS checks the repository identity, current `main`, remote Git origin,
+release workflow activity and candidate age before switching the variable.
+Candidates expire after one hour. If `main` advances, verify a new candidate.
+Refresh a cancelled or failed workflow after an explicit GitHub rerun to
+read its latest attempt, or select **Verify again** for a fresh candidate.
+That action starts a new workflow after the prior candidate is confirmed
+failed, expired or interrupted before dispatch. **Cancel candidate**
+closes the local candidate and retains the previous and candidate secrets.
+
+If dispatch is unconfirmed, refresh and inspect the run identified by the
+candidate profile and commit. The updater records its reservation before
+sending the request. Refresh and process restart read that same reservation.
+If credentials or workflows fail to validate, check the GitHub App
+installation and its permissions, the exact workflow name and the
+root-only vault. An HTTP 401, 403, 404 or 422 during setup is shown with the
+failing step. Use the read-only **Refresh** control after correcting access.
+
+The protected `provision.json` remains compatible with existing active and
+`checking` records. The updater reads old candidates without trusting the
+old completed cache. `connection.json` contains disposable observations.
+The provision lock fences competing mutations and an atomic rename commits
+each phase. If a restart interrupts validation or provisioning, wait for the
+lock to clear and explicitly verify a fresh candidate. For a corrupt record,
+retain a protected copy, compare GitHub's active prefix and repository ID
+with the last known-good record, and have the host operator restore the
+verified record. Creating an empty replacement can lose the active binding.
+
+If GitHub changed the variable and the local commit failed, the Dashboard
+shows the pending reconciliation. Confirm **Activate** again for the same
+candidate while its evidence is current. The VPS verifies all gates and reads
+the GitHub variable before committing. If the candidate has expired, its
+SHA has changed, or the variable now holds a different profile, the host
+operator must compare both sides and recover the previous verified prefix
+under the existing production change procedure. Keep the old credential
+group until recovery is verified. The setup timeline and Audit Log correlate
+the operation, candidate and run without including credential values.
+
+For a source rollback, use the normal verified AWS production procedure and
+the prior healthy release SHA. Check runtime SHA, health, readiness and the
+active repository after rollback. Restore a repository profile separately
+only when its change is part of the incident.
+
 ## Optional management automation roles — draft implementation, 2026-11-15
 
 The default `node server.js` retains combined behavior. On matching source/release and existing application keys/MongoDB, `APP_PROCESS_ROLE=web node server.js` keeps HTTP and legacy host-local services, while `node worker.js` runs automation without HTTP. Set `VPS_NODE_ID` to the stable Fleet identity and `APP_WORKER_NODE_ID` on a web process when its designated worker is on another node. Only set `APP_BACKUP_OWNER=true` on a process with the correct source/runtime files and backup storage. This does not move stored data or bypass the single-node backup constraint.

@@ -307,12 +307,16 @@ jobs:
       JWT_SECRET: ci-only-long-random-value-702f4e458cc84b69834c5a04
       TOTP_ENCRYPTION_KEY: '3131313131313131313131313131313131313131313131313131313131313131'
       BACKUP_ENCRYPTION_KEY: '4141414141414141414141414141414141414141414141414141414141414141'
-      RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
+      RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      CI_BASE_SHA: ${{ github.event.pull_request.base.sha || 'origin/main' }}
     steps:
     - uses: actions/checkout@v4
       with:
-        ref: ${{ github.event.pull_request.head.sha }}
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
         fetch-depth: 0
+        persist-credentials: false
+    - name: Verify exact acceptance source
+      run: test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
     - uses: actions/setup-node@v4
       with:
         node-version: '22'
@@ -323,10 +327,7 @@ jobs:
       continue-on-error: true
       run: |
         set -o pipefail
-        node scripts/ci-fast.js 2>&1 | tee management-fast.log
-      env:
-        CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        CI_HEAD_SHA="$RELEASE_SHA" node scripts/ci-fast.js 2>&1 | tee management-fast.log
     - name: Start disposable Mongo replica and Redis
       if: ${{ !cancelled() }}
       run: |
@@ -364,7 +365,8 @@ jobs:
     - name: Collect formatting patch
       if: ${{ !cancelled() }}
       run: |
-        git diff --name-only --diff-filter=ACMR -z '${{ github.event.pull_request.base.sha }}' HEAD -- '*.js' | xargs -0 -r npx prettier --write
+        set -euo pipefail
+        git diff --name-only --diff-filter=ACMR -z "$CI_BASE_SHA" "$RELEASE_SHA" -- '*.js' | xargs -0 -r npx prettier --write
         git diff --binary > management-format.patch
     - name: Acceptance gate
       if: ${{ !cancelled() }}

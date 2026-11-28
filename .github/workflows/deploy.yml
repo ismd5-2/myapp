@@ -120,6 +120,8 @@ jobs:
               printf '{"sha":"%s","phase":"%s","reason":"%s"}\n' "$QUANGIT_CI_VERIFIED_SHA" "$1" "${2:-}" > "$file"
               mv -fT "$file" "$dir/$QUANGIT_PRODUCTION_RUN_ID-$QUANGIT_PRODUCTION_RUN_ATTEMPT.json"
             }
+            # Parse the complete script before running children that can read stdin.
+            {
             [ "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" = "ip-172-31-31-107" ] &&
             [ "$(hostname -s)" = "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" ] || {
               echo "ERROR: Refusing deployment to an unexpected host"; exit 1;
@@ -244,9 +246,10 @@ jobs:
             fi
             echo "Verified production-relevant changes since $DEPLOYED_SHA; continuing deployment"
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"
-            progress deployed
             # deploy.sh releases its lock before the installer re-acquires it.
             sync_recovery
+            progress deployed
+            } </dev/null
             DEPLOY_ROOT
 
       - name: Remove staged host credential

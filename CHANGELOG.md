@@ -1,3 +1,13 @@
+## Email thông báo cập nhật — 2026-11-28
+
+- Dùng cấu hình email ở mục Sự cố để thông báo cho Admin khi phát hiện bản cập nhật mới và khi GitHub cùng máy chủ xác nhận deploy thành công. Thư được đưa vào hàng đợi SMTP và chống trùng qua lần khởi động lại.
+
+## Update Management V2 — 2026-11-28
+
+- Phát hiện repository đổi tên qua ID GitHub và hiển thị riêng cấu hình đang dùng cùng ứng viên đang xác minh.
+- Theo dõi lần chạy hiện tại, thử lại và hủy ứng viên có xác nhận. Lượt đọc thiết lập độc lập với lịch sử triển khai và có thể tiếp tục sau mất kết nối.
+- Đối soát dispatch chưa rõ kết quả và activation chưa lưu trên VPS. Lưu tiến trình thiết lập và thông tin kiểm toán đã lọc.
+
 ## Khôi phục và đối soát tác vụ — 2026-11-28
 
 - Hiển thị các pha khôi phục và rollback trong một tác vụ của host. Đối soát tiếp các bản ghi hợp lệ khi một bản ghi nguồn bị lỗi và hiển thị trạng thái của lượt quét.

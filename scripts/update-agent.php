@@ -178,14 +178,24 @@ function isAncestor(string $ancestor, string $descendant): bool
     return $code === 0;
 }
 
-function snapshot(bool $fetch = false): array
+function updateCandidate(): array
 {
-    if ($fetch) {
-        fetchMain();
-    }
     $current = commitInfo('HEAD');
     $latest = commitInfo('origin/main');
     $canFastForward = isAncestor($current['sha'], $latest['sha']);
+    return [
+        'checkedAt' => gmdate('c'),
+        'current' => $current + ['version' => versionAt($current['sha'])],
+        'latest' => $latest + ['version' => versionAt($latest['sha'])],
+        'updateAvailable' => $current['sha'] !== $latest['sha'] && $canFastForward,
+        'canFastForward' => $canFastForward,
+    ];
+}
+
+function snapshot(): array
+{
+    $candidate = updateCandidate();
+    ['current' => $current, 'latest' => $latest, 'canFastForward' => $canFastForward] = $candidate;
     $behind = 0;
     if ($canFastForward && $current['sha'] !== $latest['sha']) {
         $behind = (int) git(['rev-list', '--count', $current['sha'] . '..' . $latest['sha']]);
@@ -199,11 +209,7 @@ function snapshot(bool $fetch = false): array
         'configured' => true,
         'ci' => releaseCiStatus($latest['sha']),
         'fullCi' => systemCiStatus($current['sha']),
-        'checkedAt' => gmdate('c'),
-        'current' => $current + ['version' => versionAt($current['sha'])],
-        'latest' => $latest + ['version' => versionAt($latest['sha'])],
-        'updateAvailable' => $current['sha'] !== $latest['sha'] && $canFastForward,
-        'canFastForward' => $canFastForward,
+        ...$candidate,
         'behind' => $behind,
         'changes' => $current['sha'] !== $latest['sha'] && $canFastForward
             ? logRange($current['sha'] . '..' . $latest['sha'], 30)
@@ -580,9 +586,13 @@ try {
         outputJson(githubCenterRun((int) $match[1]));
     }
     if ($command === 'production-status') {
-        require_once __DIR__ . '/production-provision.php';
+        require_once __DIR__ . '/production-updates.php';
         $ci = systemCiRead()['result'] ?? [];
-        outputJson(productionStatus($ci) + ['setup' => productionConnectionStatus(productionProvisionStatus())]);
+        outputJson(productionStatus($ci));
+    }
+    if ($command === 'production-setup-status') {
+        require_once __DIR__ . '/production-provision.php';
+        outputJson(productionSetupStatus());
     }
     if (preg_match('/^production-deploy ([a-f0-9]{40})$/D', $command, $match)) {
         require_once __DIR__ . '/production-updates.php';
@@ -595,9 +605,20 @@ try {
         if ($head !== $runtime) throw new ProductionUpdateFailure('check_deploy_sha', 'release_identity_mismatch');
         outputJson(productionDispatch($match[1], $runtime));
     }
-    if (preg_match('~^production-setup (stage|activate) ([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100})$~D', $command, $match)) {
+    $repoPattern = '([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100})';
+    $profilePattern = '(QUANGIT_PROD_[A-F0-9]{16}_)';
+    if (preg_match('~^production-setup stage ' . $repoPattern . ' ([a-f0-9]{32})$~D', $command, $match)) {
         require_once __DIR__ . '/production-provision.php';
-        outputJson($match[1] === 'stage' ? productionProvisionStage($match[2]) : productionProvisionActivate($match[2]));
+        outputJson(productionProvisionStage($match[1], $match[2]));
+    }
+    if (preg_match('~^production-setup retry ' . $repoPattern . ' ' . $profilePattern . ' ([a-f0-9]{32})$~D', $command, $match)) {
+        require_once __DIR__ . '/production-provision.php';
+        outputJson(productionProvisionStage($match[1], $match[3], $match[2]));
+    }
+    if (preg_match('~^production-setup (activate|cancel) ' . $repoPattern . ' ' . $profilePattern . '$~D', $command, $match)) {
+        require_once __DIR__ . '/production-provision.php';
+        outputJson($match[1] === 'activate' ?
+            productionProvisionActivate($match[2], $match[3]) : productionProvisionCancel($match[2], $match[3]));
     }
     if ($command === 'check') {
         require_once __DIR__ . '/production-updates.php';
@@ -609,7 +630,11 @@ try {
         outputJson(snapshot());
     }
     if ($command === 'status') {
-        outputJson(snapshot(false));
+        outputJson(snapshot());
+    }
+    if ($command === 'update-email-status') {
+        fetchMain();
+        outputJson(updateCandidate());
     }
     if ($command === 'history') {
         outputJson(['history' => history(50), 'state' => refreshState()]);
@@ -648,7 +673,7 @@ try {
         $current = git(['rev-parse', 'HEAD']);
         $target = git(['rev-parse', 'origin/main']);
         if ($current === $target) {
-            outputJson(['started' => false, 'reason' => 'up_to_date'] + snapshot(false));
+            outputJson(['started' => false, 'reason' => 'up_to_date'] + snapshot());
         }
         outputJson(['started' => true, 'job' => startJob('deploy', $target)]);
     }
@@ -656,7 +681,7 @@ try {
         $target = ensureTarget($match[1]);
         $current = git(['rev-parse', 'HEAD']);
         if ($current === $target) {
-            outputJson(['started' => false, 'reason' => 'already_on_target'] + snapshot(false));
+            outputJson(['started' => false, 'reason' => 'already_on_target'] + snapshot());
         }
         outputJson(['started' => true, 'job' => startJob('rollback', $target)]);
     }

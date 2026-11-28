@@ -3,6 +3,9 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const { EventEmitter } = require("node:events");
+const { createRequire } = require("node:module");
+const crypto = require("node:crypto");
 
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
@@ -12,11 +15,20 @@ test("system updater exposes only a strict forced-command SSH surface", () => {
   assert.equal(service.allowed("check"), true);
   assert.equal(service.allowed("status"), true);
   assert.equal(service.allowed("history"), true);
+  assert.equal(service.allowed("update-email-status"), true);
+  assert.equal(service.allowed("update-email-status origin"), false);
   assert.equal(service.allowed("deploy"), true);
   assert.equal(service.allowed("production-status"), true);
+  assert.equal(service.allowed("production-setup-status"), true);
   assert.equal(service.allowed("production-deploy " + "a".repeat(40)), true);
-  assert.equal(service.allowed("production-setup stage issha4/myapp"), true);
-  assert.equal(service.allowed("production-setup activate issha4/myapp"), true);
+  assert.equal(service.allowed("production-setup stage issha4/myapp " + "a".repeat(32)), true);
+  assert.equal(service.allowed("production-setup activate issha4/myapp QUANGIT_PROD_AAAAAAAAAAAAAAAA_"), true);
+  assert.equal(
+    service.allowed("production-setup retry issha4/myapp QUANGIT_PROD_AAAAAAAAAAAAAAAA_ " + "a".repeat(32)),
+    true
+  );
+  assert.equal(service.allowed("production-setup cancel issha4/myapp QUANGIT_PROD_AAAAAAAAAAAAAAAA_"), true);
+  assert.equal(service.allowed("production-setup activate issha4/myapp"), false);
   assert.equal(service.allowed("production-setup stage issha4/myapp;id"), false);
   assert.equal(service.allowed("rollback " + "a".repeat(40)), true);
   for (const value of [
@@ -67,7 +79,9 @@ test("update manager uses incremental Socket.IO patches and does not expose Dock
   assert.match(frontend, /socket\.emit\("system:updates-watch"/);
   assert.doesNotMatch(frontend, /socket\?\.on\("system:updates"/);
   assert.doesNotMatch(service, /emit\("system:updates",/);
-  assert.doesNotMatch(frontend, /setInterval|setTimeout\([^)]*request/);
+  assert.doesNotMatch(frontend, /setInterval/);
+  assert.match(frontend, /if \(!setupInProgress\(\) \|\| setupRead\) return/);
+  assert.match(frontend, /App\.request\(configPath, \{ signal: controller.signal \}\)/);
   assert.match(compose, /system_update_key:ro/);
   assert.doesNotMatch(compose, /docker\.sock/);
 });
@@ -182,4 +196,245 @@ test("production status keeps candidate checks when deployment history returns a
   assert.equal(hostResponseFailed("production-status", { error: "fatal" }, 0), true);
   assert.equal(hostResponseFailed("production-setup activate new-owner/myapp", snapshot, 0), true);
   assert.equal(hostResponseFailed("production-status", { repository: "new-owner/myapp" }, 0), false);
+});
+
+const oldRepository = "old-owner/myapp";
+const canonical = "new-owner/myapp";
+const candidateId = "QUANGIT_PROD_AAAAAAAAAAAAAAAA_";
+const knownPinStep = "verify / Verify candidate production SSH key with host pin";
+
+function setupFixture(revision = 1, status = "verified_waiting_activation") {
+  return {
+    version: 2,
+    revision,
+    observedAt: Date.now(),
+    identity: { status: "repository_moved", configuredName: oldRepository, canonicalName: canonical },
+    setup: {
+      status,
+      repository: canonical,
+      candidateId,
+      appConfigured: true,
+      requestedAt: 1000,
+      expiresAt: 4600,
+      canActivate: true,
+      optionalSecret: "private-fixture-value",
+      check: {
+        repository: canonical,
+        verified: true,
+        runId: 23,
+        attempt: 2,
+        status: "completed",
+        conclusion: "success",
+        url: "https://untrusted.invalid/",
+        steps: [
+          { name: knownPinStep, status: "completed", conclusion: "success", log: "private-fixture-value" },
+          { name: "private-fixture-value", conclusion: "success" }
+        ]
+      }
+    }
+  };
+}
+
+function loadWithSsh(replies) {
+  const realRequire = createRequire(path.join(root, "services", "systemUpdates.js"));
+  const hostKey = Buffer.from("fixture-host-key");
+  const pin = "SHA256:" + crypto.createHash("sha256").update(hostKey).digest("base64").replace(/=+$/, "");
+  const commands = [];
+  class Client extends EventEmitter {
+    connect(options) {
+      assert.equal(options.hostVerifier(hostKey), true);
+      queueMicrotask(() => this.emit("ready"));
+    }
+    end() {}
+    exec(command, callback) {
+      commands.push(command);
+      const stream = new EventEmitter();
+      stream.stderr = new EventEmitter();
+      callback(null, stream);
+      const reply = replies.shift();
+      assert.ok(reply, "missing mock response for " + command);
+      void Promise.resolve(typeof reply === "function" ? reply() : reply).then(({ body, code = 0, stderr }) => {
+        if (stderr) stream.stderr.emit("data", stderr);
+        stream.emit("data", typeof body === "string" ? body : JSON.stringify(body));
+        stream.emit("close", code);
+      });
+    }
+  }
+  const mod = { exports: {} };
+  vm.runInNewContext(read("services/systemUpdates.js"), {
+    module: mod,
+    require: id =>
+      id === "ssh2"
+        ? { Client }
+        : id === "node:fs/promises"
+          ? { stat: async () => ({ isFile: () => true, size: 64 }), readFile: async () => "fixture-key" }
+          : realRequire(id),
+    process: { env: { UPDATE_SSH_FINGERPRINT: pin } },
+    Buffer,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval
+  });
+  return { service: mod.exports, commands };
+}
+
+test("real SSH wrapper preserves a partial history error while setup reads and redacts independently", async () => {
+  const history = {
+    version: 2,
+    repository: oldRepository,
+    runs: [],
+    error: { step: "read_deploy", reason: "repository_moved", httpStatus: 301 }
+  };
+  const { service, commands } = loadWithSsh([{ body: history }, { body: setupFixture() }]);
+  const [receivedHistory, setup, sharedSetup] = await Promise.all([
+    service.run("production-status"),
+    service.readSetup(),
+    service.readSetup()
+  ]);
+  assert.equal(receivedHistory.error.httpStatus, 301);
+  assert.strictEqual(setup, sharedSetup);
+  assert.equal(setup.setup.canActivate, true);
+  assert.equal(setup.setup.check.url, "https://github.com/" + canonical + "/actions/runs/23");
+  assert.equal(setup.setup.check.steps.length, 1);
+  assert.equal(setup.setup.check.steps[0].name, knownPinStep);
+  assert.doesNotMatch(JSON.stringify(setup), /private-fixture-value|untrusted/);
+  assert.equal(commands.filter(command => command === "production-setup-status").length, 1);
+  assert.strictEqual(await service.readSetup(), setup);
+});
+
+test("SSH transport rejects nonzero exits, invalid envelopes and errors on mutations", async () => {
+  const failure = { step: "activate_candidate", reason: "github_permission_denied", httpStatus: 403 };
+  const { service } = loadWithSsh([
+    { body: setupFixture() },
+    { body: { ...setupFixture(), failure }, code: 1, stderr: "raw-ssh-fixture-error" },
+    { body: '{ "malformed":' },
+    { body: { version: 2, setup: { status: "verified_waiting_activation" } } },
+    { body: { ...setupFixture(), error: "private-fixture-value", failure } },
+    { body: { ...setupFixture(), error: "partial-error" } }
+  ]);
+  await service.readSetup();
+  const blocked = await service.readSetup(true);
+  assert.equal(blocked.setup.canActivate, false);
+  assert.equal(blocked.transportError.reason, "update_management.reasons.github_permission_denied");
+  assert.doesNotMatch(JSON.stringify(blocked), /raw-ssh-fixture-error/);
+  for (const _ of [1, 2]) await assert.rejects(service.run("production-setup-status"), /invalid_update_agent_response/);
+  const command = "production-setup activate " + canonical + " " + candidateId;
+  await assert.rejects(service.run(command), error => error.statusCode === 403);
+  await assert.rejects(service.run(command), error => error.statusCode === 503);
+});
+
+test("a slow setup read cannot overwrite the response of a newer candidate operation", async () => {
+  let release, entered;
+  const started = new Promise(resolve => (entered = resolve));
+  const old = new Promise(resolve => (release = resolve));
+  const active = setupFixture(3, "active");
+  active.identity = { status: "current", canonicalName: canonical, configuredName: canonical };
+  const { service, commands } = loadWithSsh([
+    () => {
+      entered();
+      return old;
+    },
+    { body: active },
+    { body: { version: 2, repository: canonical, runs: [] } },
+    { body: active }
+  ]);
+  const pending = service.readSetup();
+  await started;
+  await service.productionAction("production-setup activate " + canonical + " " + candidateId);
+  release({ body: setupFixture(2) });
+  const result = await pending;
+  assert.equal(result.revision, 3);
+  assert.equal(result.setup.status, "active");
+  assert.equal((await service.readSetup()).revision, 3);
+  assert.equal(commands.filter(command => command.startsWith("production-setup activate")).length, 1);
+});
+
+test("setup API requires recent authentication, both write grants and a bounded read rate", async t => {
+  const services = require("../../services");
+  const router = require("../../routers/admin");
+  const permissions = require("../../services/adminPermissions");
+  const readPath = "/system/updates/github/config";
+  const writePath = "/system/updates/setup";
+  const route = path => router.stack.find(layer => layer.route?.path === path).route.stack;
+  const response = () => ({
+    headers: {},
+    set(name, value) {
+      this.headers[name] = value;
+    },
+    apiSuccess(value, code) {
+      this.value = value;
+      this.code = code;
+    }
+  });
+  const call = async (stack, request, result) => {
+    for (const { handle } of stack) {
+      let nextCalled = false;
+      let error;
+      await handle(request, result, failure => {
+        error = failure;
+        nextCalled = true;
+      });
+      if (error) throw error;
+      if (!nextCalled) break;
+    }
+  };
+
+  let commands = 0;
+  t.mock.method(permissions, "can", (user, grant) => user.grants.includes(grant));
+  t.mock.method(services.audit, "record", async () => true);
+  t.mock.method(services.systemUpdates, "productionAction", async command => {
+    commands++;
+    assert.equal(command, "production-setup activate " + canonical + " " + candidateId);
+    return setupFixture(2, "active");
+  });
+  t.mock.method(services.systemUpdates, "readSetup", async () => ({ version: 2, setup: null }));
+  t.mock.method(require("../../services/adminDeviceTrust"), "authorize", async () => true);
+
+  const gate = require("../../middleware/admin");
+  const reader = { grants: ["updates.read"] };
+  const denied = { grants: ["system.read"] };
+  const readRequest = { method: "GET", originalUrl: "/api/admin" + readPath, ip: "192.0.2.18", user: reader };
+  const deniedResponse = {
+    apiError(status) {
+      this.code = status;
+    }
+  };
+  await gate({ ...readRequest, user: denied }, deniedResponse, () => assert.fail("read permission bypass"));
+  assert.equal(deniedResponse.code, 403);
+  await gate(readRequest, response(), error => assert.ifError(error));
+  const get = route(readPath);
+  for (let request = 0; request < 12; request++) {
+    const result = response();
+    await call(get, readRequest, result);
+    assert.equal(result.headers["Cache-Control"], "no-store");
+    assert.deepEqual(result.value, { version: 2, setup: null });
+  }
+  const rateLimited = response();
+  await assert.rejects(call(get, readRequest, rateLimited), error => error.statusCode === 429);
+  assert.ok(Number(rateLimited.headers["Retry-After"]) > 0);
+
+  const post = route(writePath);
+  const body = { action: "activate", repository: canonical, candidateId, confirm: "PRODUCTION_SETUP" };
+  const writeRequest = { body, ip: "192.0.2.21", adminAccessVerified: true };
+  for (const grants of [["updates.write"], ["secrets.write"]]) {
+    await assert.rejects(
+      call(post, { ...writeRequest, user: { grants } }, response()),
+      error => error.statusCode === 403 && error.i18nKey === "errors.forbidden"
+    );
+  }
+  const user = { grants: ["updates.write", "secrets.write"] };
+  await assert.rejects(
+    call(post, { ...writeRequest, adminAccessVerified: false, user }, response()),
+    error => error.i18nKey === "auth.reauthentication_required"
+  );
+  await assert.rejects(
+    call(post, { ...writeRequest, user, body: { ...body, candidateId: "changed" } }, response()),
+    error => error.statusCode === 400
+  );
+  assert.equal(commands, 0);
+  const result = response();
+  await call(post, { ...writeRequest, user }, result);
+  assert.equal(result.value.setup.status, "active");
+  assert.equal(commands, 1);
 });

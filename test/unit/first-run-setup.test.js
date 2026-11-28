@@ -6,13 +6,15 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
-// These literals are fixed recovery paths and a versioned coordinator source
-// identifier. Restrict exemptions to actual protocol references.
+// These patterns match fixed recovery paths, coordinator identity and production
+// profile validation in the files that implement those protocols.
 function maskProtocolIdentifiers(file, source) {
   const paths = {
     "services/backup.js": /(["'])\/run\/quangit-recovery\/(?:input|checkpoint)\1/g,
     "services/backupControl.js": /(["'])\/run\/quangit-recovery\/request\.json\1/g,
-    "services/ciCoordinator.js": /^const SNAPSHOT_SOURCE = "quangit-ci-coordinator";$/m
+    "services/ciCoordinator.js": /^const SNAPSHOT_SOURCE = "quangit-ci-coordinator";$/m,
+    "services/systemUpdates.js": /QUANGIT_PROD_\[A-F0-9\]\{16\}_/g,
+    "routers/admin.js": /QUANGIT_PROD_\[A-F0-9\]\{16\}_/g
   };
   return paths[file] ? source.replace(paths[file], '""') : source;
 }
@@ -22,7 +24,9 @@ test("branding scan exempts only fixed protocol identifiers in their owner files
     ["services/backup.js", '"/run/quangit-recovery/input"'],
     ["services/backup.js", "'/run/quangit-recovery/checkpoint'"],
     ["services/backupControl.js", '"/run/quangit-recovery/request.json"'],
-    ["services/ciCoordinator.js", 'const SNAPSHOT_SOURCE = "quangit-ci-coordinator";']
+    ["services/ciCoordinator.js", 'const SNAPSHOT_SOURCE = "quangit-ci-coordinator";'],
+    ["services/systemUpdates.js", "/^QUANGIT_PROD_[A-F0-9]{16}_$/"],
+    ["routers/admin.js", "/^QUANGIT_PROD_[A-F0-9]{16}_$/"]
   ])
     assert.doesNotMatch(maskProtocolIdentifiers(file, value), /quangit/i);
   for (const [file, value] of [
@@ -33,7 +37,10 @@ test("branding scan exempts only fixed protocol identifiers in their owner files
     ["services/backup.js", '"Please use /run/quangit-recovery/input"'],
     ["services/backup.js", '"QuangIT"'],
     ["services/ciCoordinator.js", 'node("span", "quangit-ci-coordinator");'],
-    ["views/themes/default/content.ejs", 'const SNAPSHOT_SOURCE = "quangit-ci-coordinator";']
+    ["views/themes/default/content.ejs", 'const SNAPSHOT_SOURCE = "quangit-ci-coordinator";'],
+    ["services/systemUpdates.js", '"QuangIT production credentials"'],
+    ["services/systemUpdates.js", "/^QUANGIT_PROD_[A-F0-9]{12}_$/"],
+    ["routers/pages.js", "/^QUANGIT_PROD_[A-F0-9]{16}_$/"]
   ])
     assert.match(maskProtocolIdentifiers(file, value), /quangit/i);
 });
