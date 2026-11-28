@@ -597,8 +597,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     !!setupSnapshot?.setup?.checkError ||
     Date.now() - (setupSnapshot?.observedAt || 0) >= 35000;
   const setupPhase = value => setupText("phase_" + value);
-  const setupReasonText = value => App.t("update_management.reasons." + value);
-  const setupStepText = step => App.t("update_management.steps." + step);
+  const setupReasonText = value => App.t(`update_management.reasons.${value}`);
+  const setupStepText = step => App.t(`update_management.steps.${step}`);
   const setupDate = seconds => (seconds ? date(new Date(seconds * 1000).toISOString()) : "—");
   const formatSetupTransport = error =>
     App.t("update_management.action_error", { ...error, step: App.t(error.step), reason: App.t(error.reason) });

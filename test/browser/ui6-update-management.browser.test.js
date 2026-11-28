@@ -7,6 +7,8 @@ const path = require("node:path");
 const test = require("node:test");
 const puppeteer = require("puppeteer-core");
 const { Server } = require("socket.io");
+const { bundle } = require("../../services/i18n");
+const { select } = require("../../services/frontendI18n");
 
 const root = path.resolve(__dirname, "../..");
 const locales = {
@@ -101,6 +103,10 @@ async function fixture() {
           "content-type": "text/javascript"
         })
       );
+    if (url.pathname === "/i18n.js")
+      return fs
+        .createReadStream(path.join(root, "public/js/i18n.js"))
+        .pipe(res.writeHead(200, { "content-type": "text/javascript" }));
     if (url.pathname === configPath) {
       state.reads++;
       state.pending++;
@@ -146,8 +152,16 @@ async function fixture() {
 async function mount(page, base, lang, theme, width, writable = true) {
   await page.setViewport({ width, height: 920, deviceScaleFactor: 1 });
   await page.goto(base + "/?lang=" + lang);
+  const messages = bundle(lang, select(["/api/admin/assets/js/admin-updates.js"]));
   await page.evaluate(
-    (dictionary, theme, writable, lang) => {
+    bootstrap => {
+      window.__appI18nBootstrap = bootstrap;
+    },
+    { lang, messages }
+  );
+  await page.addScriptTag({ url: base + "/i18n.js" });
+  await page.evaluate(
+    (theme, writable, lang) => {
       document.documentElement.setAttribute("data-bs-theme", theme);
       const set = window.setTimeout;
       window.fallbackDelays = [];
@@ -159,12 +173,8 @@ async function mount(page, base, lang, theme, width, writable = true) {
         }
         return set(callback, ms, ...args);
       };
-      window.App = {
+      Object.assign(window.App, {
         socket: window.io({ transports: ["websocket"] }),
-        t(key, vars = {}) {
-          const value = key.split(".").reduce((object, part) => object?.[part], dictionary);
-          return (typeof value === "string" ? value : key).replace(/\{(\w+)\}/g, (match, name) => vars[name] ?? match);
-        },
         formatDateTime: (value, locale) =>
           new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date(value)),
         toast() {},
@@ -185,13 +195,12 @@ async function mount(page, base, lang, theme, width, writable = true) {
             );
           return res.json();
         }
-      };
+      });
       window.disposeUpdates = window.renderSystemUpdates(document.querySelector("#updates"), lang === "vi", {
         canWrite: writable,
         canManageSecrets: writable
       });
     },
-    locales[lang],
     theme,
     writable,
     lang
@@ -260,6 +269,7 @@ test(
               assert.ok(layout.scrollWidth <= Math.ceil(layout.bounds) + 1, JSON.stringify(layout));
               assert.match(layout.text, /old-owner\/myapp/);
               assert.match(layout.text, /new-owner\/myapp/);
+              assert.doesNotMatch(layout.text, /\{\{|update_management\./);
               assert.doesNotMatch(layout.text, /BEGIN.*PRIVATE KEY|SERVER_SSH_KEY|github_app\.pem/);
               if (screenshots)
                 await (

@@ -514,7 +514,8 @@ window.renderGithubCenter = (host, { has }) => {
   };
   const validRepository = value =>
     typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(value);
-  const setupText = (key, vars) => App.t("update_management.setup." + key, vars);
+  const setupText = (key, vars) => App.t(`update_management.setup.${key}`, vars);
+  const setupReasonText = reason => App.t(`update_management.reasons.${reason}`);
   let configFreshnessTimer;
   const updateConfigControls = () => {
     const setup = configData?.setup || {};
@@ -582,10 +583,9 @@ window.renderGithubCenter = (host, { has }) => {
       message.push(setupText("repository_moved", { repository: canonical }));
     if (setup.status) message.push(setupText("phase_" + setup.status));
     if (setup.activationReason && setup.candidateId && !["active", "idle"].includes(setup.status))
-      message.push(App.t("update_management.reasons." + setup.activationReason));
+      message.push(setupReasonText(setup.activationReason));
     const error = setup.setupError || setup.checkError || data.transportError;
-    if (error?.reason)
-      message.push(App.t(data.transportError ? error.reason : "update_management.reasons." + error.reason));
+    if (error?.reason) message.push(data.transportError ? App.t(error.reason) : setupReasonText(error.reason));
     configStatus.textContent = message.join(" · ");
     configStatus.classList.toggle("text-danger", Boolean(error));
     updateConfigControls();
