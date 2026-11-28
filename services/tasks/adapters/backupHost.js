@@ -106,8 +106,8 @@ function map(job) {
     errorCode: errorCode(job.error || timeline.at(-1)?.error),
     resource: { type: "backup", id: job.backupId },
     metadata: { rollbackId: safeBackupId(job.rollbackId) || "", scope: job.scope },
-    timeline,
-    durable: true
+    // The host already journals the job. The read-only Mongo projection can use the normal event store.
+    timeline
   };
 }
 

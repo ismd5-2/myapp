@@ -543,48 +543,31 @@
       );
     }
     const host = plan.host;
-    const notices = {
-      recovery_target_protocol_unsupported: [
-        "Image đích không hỗ trợ giao thức khôi phục",
-        "The target image does not support the recovery protocol"
-      ],
-      recovery_host_space_insufficient: [
-        "Host thiếu chỗ cho bản sao và checkpoint",
-        "The host lacks space for the snapshot and checkpoint"
-      ],
-      migration_schema_newer_than_source: [
-        "Database có migration mới hơn mã nguồn đích",
-        "The database contains migrations newer than the target source"
-      ],
-      migration_checksum_drift: ["Checksum migration không khớp", "Migration checksums differ"],
-      migration_recovery_required: ["Có migration cần xử lý trước", "A migration requires recovery"],
-      migration_records_invalid: ["Bản ghi migration không hợp lệ", "Migration records are invalid"],
-      migration_pending: ["Còn migration chưa áp dụng", "Some migrations are pending"]
-    };
-    const vietnamese = (document.documentElement?.lang || "").startsWith("vi");
-    const label = pair => pair[vietnamese ? 0 : 1];
     if (host) {
-      const states = {
-        observed: ["Đã nhận báo cáo", "Report received"],
-        compatible: ["Tương thích", "Compatible"],
-        unsupported: ["Không tương thích", "Unsupported"],
-        pruned: ["Cần kiểm tra khả năng dựng lại", "Rebuild eligibility must be checked"],
-        measured: ["Đủ tại thời điểm đo", "Available at the time of measurement"],
-        insufficient: ["Thiếu dung lượng", "Insufficient space"],
-        unknown: ["Chưa xác minh", "Unverified"]
-      };
-      const show = value => label(states[value] || notices[value] || states.unknown);
+      const known = new Set([
+        "observed",
+        "compatible",
+        "unsupported",
+        "pruned",
+        "measured",
+        "insufficient",
+        "unknown",
+        "migration_schema_newer_than_source",
+        "migration_checksum_drift",
+        "migration_recovery_required",
+        "migration_records_invalid",
+        "migration_pending"
+      ]);
+      const show = value => t("host_" + (known.has(value) ? value : "unknown"));
       summary.push(
-        label(["Host điều phối", "Host coordinator"]) + " · " + show(host.coordinator),
-        label(["Image đích", "Target image"]) + " · " + show(host.image),
-        label(["Migration", "Migrations"]) + " · " + show(host.migration),
-        label(["Dung lượng vùng snapshot", "Snapshot filesystem space"]) + " · " + show(host.disk)
+        t("host_coordinator") + " · " + show(host.coordinator),
+        t("host_target_image") + " · " + show(host.image),
+        t("host_migrations") + " · " + show(host.migration),
+        t("host_snapshot_space") + " · " + show(host.disk)
       );
     } else summary.push(t("host_capacity_unverified"));
     if (!plan.allowed) {
-      await App.alert(
-        summary.concat(plan.blockers.map(code => (notices[code] ? label(notices[code]) : t(code)))).join("\n")
-      );
+      await App.alert(summary.concat(plan.blockers.map(t)).join("\n"));
       return;
     }
     const confirmation = await App.prompt(summary.join("\n") + "\n" + plan.confirmation);

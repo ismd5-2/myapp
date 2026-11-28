@@ -42,22 +42,22 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     connection.setAttribute("aria-label", t("connection_" + state));
   };
   const api = async (url, init = {}) => (await App.request(url, init)).data;
-  const recoveryPhases = {
-    preflight: ["Kiểm tra trước khôi phục", "Recovery preflight"],
-    isolation: ["Cách ly ứng dụng", "Isolating the application"],
-    checkpoint: ["Tạo điểm rollback", "Creating a rollback checkpoint"],
-    database_and_files: ["Bắt đầu khôi phục dữ liệu", "Starting data recovery"],
-    "runtime-files": ["Khôi phục file", "Restoring runtime files"],
-    database: ["Khôi phục MongoDB", "Restoring MongoDB"],
-    code: ["Kích hoạt bản phát hành", "Activating the release"],
-    readiness: ["Kiểm tra ứng dụng", "Checking readiness"],
-    complete: ["Hoàn tất khôi phục", "Recovery complete"],
-    rollback: ["Bắt đầu rollback", "Starting rollback"],
-    rollback_runtime_files: ["Đã rollback file", "Runtime files rolled back"],
-    rollback_database: ["Đã rollback MongoDB", "MongoDB rolled back"],
-    rollback_complete: ["Hoàn tất rollback", "Rollback complete"],
-    manual_recovery: ["Cần xử lý thủ công", "Manual recovery required"]
-  };
+  const recoveryPhases = new Set([
+    "preflight",
+    "isolation",
+    "checkpoint",
+    "database_and_files",
+    "runtime-files",
+    "database",
+    "code",
+    "readiness",
+    "complete",
+    "rollback",
+    "rollback_runtime_files",
+    "rollback_database",
+    "rollback_complete",
+    "manual_recovery"
+  ]);
   const statusChoices = [
     "scheduled",
     "queued",
@@ -433,28 +433,17 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       if (review?.sources?.length) {
         const list = node("ul", "", "mb-2");
         for (const source of review.sources) {
-          const state = source.checked ? (vi ? "Đã đối soát" : "Checked") : vi ? "Đang chờ đối soát" : "Pending check";
+          const state = t(source.checked ? "restore_review_checked" : "restore_review_pending");
           list.append(
             node("li", source.source + " · " + state + (source.lastErrorCode ? " · " + source.lastErrorCode : ""))
           );
         }
         reviewDetails.append(list);
         if (review.canAcknowledge) {
-          const acknowledge = node(
-            "button",
-            vi ? "Xác nhận đã rà soát" : "Acknowledge review",
-            "btn btn-sm btn-light-warning"
-          );
+          const acknowledge = node("button", t("restore_review_acknowledge"), "btn btn-sm btn-light-warning");
           acknowledge.type = "button";
           acknowledge.addEventListener("click", async () => {
-            if (
-              !(await App.confirm(
-                vi
-                  ? "Xác nhận anh đã đối soát các hàng đợi và tác động bên ngoài của lần khôi phục này."
-                  : "Confirm you reviewed the queues and external effects for this recovery."
-              ))
-            )
-              return;
+            if (!(await App.confirm(t("restore_review_confirm")))) return;
             if (!(await App.ensureRecentAuth()) || !active()) return;
             acknowledge.disabled = true;
             try {
@@ -481,7 +470,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         telemetryStatus.append(
           node(
             "div",
-            [item.id, item.reason, (vi ? "Lần đạt gần nhất" : "Last successful check") + " " + date(item.lastSuccessAt)]
+            [item.id, item.reason, t("reconcile_last_success") + " " + date(item.lastSuccessAt)]
               .filter(Boolean)
               .join(" · ")
           )
@@ -692,10 +681,11 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         const host = node("div", "", "d-flex flex-column gap-3");
         for (const item of eventItems) {
           const row = node("article", "", "border rounded p-3");
-          const phase = item.type === "task.recovery_phase" ? recoveryPhases[item.stage] : null;
-          row.append(
-            node("div", (phase ? phase[vi ? 0 : 1] : item.type) + " · " + date(item.occurredAt), "fw-semibold fs-7")
-          );
+          const phase =
+            item.type === "task.recovery_phase" && recoveryPhases.has(item.stage)
+              ? t("recovery_phase_" + item.stage.replace("-", "_"))
+              : null;
+          row.append(node("div", (phase || item.type) + " · " + date(item.occurredAt), "fw-semibold fs-7"));
           if (item.message || !phase)
             row.append(node("div", item.message || item.stage || "—", "text-muted text-break mt-1"));
           host.append(row);

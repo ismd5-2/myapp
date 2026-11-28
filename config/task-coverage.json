@@ -1043,7 +1043,7 @@
       "baselineSignal": "G",
       "disposition": "partial",
       "telemetryMode": "domain-adapter",
-      "enabled": true,
+      "enabled": false,
       "capabilities": {
         "cancel": false,
         "retry": false,
@@ -1117,7 +1117,7 @@
       "baselineSignal": "G",
       "disposition": "partial",
       "telemetryMode": "domain-adapter",
-      "enabled": true,
+      "enabled": false,
       "capabilities": {
         "cancel": false,
         "retry": false,
@@ -1191,7 +1191,7 @@
       "baselineSignal": "G",
       "disposition": "partial",
       "telemetryMode": "domain-adapter",
-      "enabled": true,
+      "enabled": false,
       "capabilities": {
         "cancel": false,
         "retry": false,
@@ -1265,7 +1265,7 @@
       "baselineSignal": "D",
       "disposition": "partial",
       "telemetryMode": "domain-adapter",
-      "enabled": true,
+      "enabled": false,
       "capabilities": {
         "cancel": false,
         "retry": false,
@@ -1339,7 +1339,7 @@
       "baselineSignal": "D",
       "disposition": "partial",
       "telemetryMode": "domain-adapter",
-      "enabled": true,
+      "enabled": false,
       "capabilities": {
         "cancel": false,
         "retry": false,

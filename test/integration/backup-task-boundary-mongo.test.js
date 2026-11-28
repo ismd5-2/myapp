@@ -818,6 +818,57 @@ test(
         })
       );
 
+      // The coordinator journal projects a single recoverable task and its
+      // phases even when the optional application file journal is disabled.
+      const hostAdapter = require("../../services/tasks/adapters/backupHost");
+      const hostId = "d".repeat(32);
+      const hostFile = path.join(control.root(), "jobs", hostId + ".json");
+      const createdAt = new Date(Date.now() - 10000).toISOString();
+      const job = {
+        id: hostId,
+        backupId: "2026-11-25T12-34-56.000Z",
+        scope: "full",
+        status: "queued",
+        createdAt,
+        updatedAt: createdAt,
+        timeline: [{ seq: 1, phase: "queued", at: createdAt }]
+      };
+      await control.atomic(hostFile, job);
+      const queued = await reconcile.reconcileAdapter(hostAdapter);
+      assert.equal(queued.applied, 1);
+      const query = { sourceNamespace: "backup-host", sourceId: hostId };
+      const db = mongoose.connection.db;
+      const hostTask = await db.collection("systemtasks").findOne(query);
+      assert.equal(hostTask.status, "queued");
+      const finishedAt = new Date().toISOString();
+      await control.atomic(hostFile, {
+        ...job,
+        status: "rolled_back",
+        updatedAt: finishedAt,
+        timeline: [
+          ...job.timeline,
+          { seq: 2, phase: "preflight", at: createdAt },
+          { seq: 3, phase: "rollback", at: finishedAt },
+          { seq: 4, phase: "rollback_complete", at: finishedAt }
+        ]
+      });
+      await reconcile.reconcileAdapter(hostAdapter);
+      await reconcile.reconcileAdapter(hostAdapter);
+      assert.equal(await db.collection("systemtasks").countDocuments(query), 1);
+      const finishedTask = await db.collection("systemtasks").findOne(query);
+      assert.equal(String(hostTask._id), String(finishedTask._id));
+      assert.equal(finishedTask.status, "rolled_back");
+      const phases = await db
+        .collection("taskevents")
+        .find({ taskId: hostTask._id, type: "task.recovery_phase" })
+        .sort({ seq: 1 })
+        .toArray();
+      assert.deepEqual(
+        phases.map(phase => phase.stage),
+        ["queued", "preflight", "rollback", "rollback_complete"]
+      );
+      await fs.rm(hostFile);
+
       // Inject loss of the real writer guard while an adapter scan is in
       // flight. The registration must continue to block drain until that scan
       // unwinds, and no projection or checkpoint may be written afterward.
