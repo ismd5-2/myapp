@@ -70,13 +70,17 @@ test(
       await b.wait("ready");
       assert.equal((await Job.findById(job._id)).workerId, before.workerId);
       assert.equal((await Task.findById(ownedTask.id)).status, "running");
-      // Expired task may be recovered, but the old owner's completion must never resurrect it.
+      // Recovery keeps the unverified outcome unknown and fences the old owner.
       await Task.updateOne({ _id: ownedTask.id }, { $set: { leaseUntil: new Date(0) } });
       b.child.send("recover");
       await b.wait("recovered");
       a.child.send("complete-task");
       assert.equal((await a.wait("task-result")).error, "async_lease_lost");
-      assert.equal((await Task.findById(ownedTask.id)).status, "failed");
+      const recoveredTask = await Task.findById(ownedTask.id).lean();
+      assert.equal(recoveredTask.status, "unknown");
+      assert.equal(recoveredTask.isTerminal, false);
+      assert.equal(recoveredTask.stale, true);
+      assert.equal(recoveredTask.errorCode, "worker_lease_expired");
       a.child.kill("SIGKILL");
       await Job.updateOne({ _id: job._id }, { $set: { leaseUntil: new Date(0) } });
       b.child.send("recover");
