@@ -224,6 +224,54 @@ test("Android auto-merge path gate covers every Agent transport entrypoint", () 
     assert.equal(pattern.test(file), false, file);
 });
 
+test("auto merge scopes Android checks from the complete paginated file catalog", () => {
+  const { spawnSync } = require("node:child_process");
+  const workflow = read(".github/workflows/auto-merge.yml");
+  assert.doesNotMatch(workflow, /gh pr diff/);
+  const scope = workflow.slice(
+    workflow.indexOf("          EXPECTED_FILES="),
+    workflow.indexOf("          # Android source")
+  );
+  assert.match(scope, /\/files\?per_page=100/);
+  const run = (pages, expected) =>
+    spawnSync(
+      "bash",
+      [
+        "-c",
+        `set -euo pipefail
+          gh() {
+            [ "$1 $2 $3" = "api --paginate repos/owner/myapp/pulls/478/files?per_page=100" ]
+            cat
+          }
+          ${scope}
+          printf '%s\\n' "$CHANGED_FILES"`
+      ],
+      {
+        encoding: "utf8",
+        input: pages.map(page => JSON.stringify(page)).join("\n"),
+        env: {
+          ...process.env,
+          REPO: "owner/myapp",
+          PR_NUMBER: "478",
+          PR_REMOTE: JSON.stringify({ changed_files: expected })
+        }
+      }
+    );
+  const first = [{ filename: "docs/README.md" }];
+  const second = [{ filename: "docs/moved.md", previous_filename: "android/agent/build.gradle" }];
+  const complete = run([first, second], 2);
+  assert.equal(complete.status, 0, complete.stderr);
+  assert.equal(complete.stdout, "docs/README.md\ndocs/moved.md\nandroid/agent/build.gradle\n");
+
+  for (const [pages, expected] of [
+    [[first], 2],
+    [[first, first], 2],
+    [[[{ filename: "docs/new\nline.md" }]], 1],
+    [[first], 3000]
+  ])
+    assert.notEqual(run(pages, expected).status, 0);
+});
+
 test("editor publication branches are never merged by the general Fast CI workflow", () => {
   const os = require("node:os");
   const { spawnSync } = require("node:child_process");

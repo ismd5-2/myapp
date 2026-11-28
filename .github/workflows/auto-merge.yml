@@ -140,7 +140,18 @@ jobs:
             fi
           fi
 
-          CHANGED_FILES="$(gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only)"
+          # GitHub can refuse to render large diffs even when the file catalog is complete.
+          EXPECTED_FILES="$(printf '%s' "$PR_REMOTE" | jq -er '.changed_files | select(type == "number" and . == floor and . >= 1 and . < 3000)')"
+          CHANGED_FILES="$(
+            gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" --jq '[.[] | {filename, previous_filename}]' |
+              jq -ser --argjson expected "$EXPECTED_FILES" '
+                def valid_path: type == "string" and length > 0 and (test("[[:cntrl:]]") | not);
+                add |
+                if length == $expected and ([.[].filename] | unique | length) == $expected and
+                   all(.[]; (.filename | valid_path) and (.previous_filename == null or (.previous_filename | valid_path)))
+                then .[] | .filename, (.previous_filename // empty)
+                else error("incomplete or unsafe PR file catalog") end'
+          )"
 
           # Android source must pass both transport and native APK checks on this exact head.
           if printf '%s\n' "$CHANGED_FILES" | grep -Eq '^(android/agent/|services/android.*\.js$|services/realtime\.js$|models/Android.*\.js$|routers/androidDevices\.js$|admin-assets/js/admin/android\.js$|test/acceptance/android.*\.test\.js$|test/unit/android.*\.test\.js$|\.github/workflows/android-agent\.yml$)'; then
