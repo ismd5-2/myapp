@@ -108,19 +108,16 @@ test("deploy requires main CI and exact-main VPS3 attestation, never a pull-requ
 test("production deployment path classifier skips only CI/docs/test changes", () => {
   const workflow = read(".github/workflows/deploy.yml");
 
-  for (const file of [
-    "docs/DATABASE_TRANSFER.md",
-    "test/unit/ci-auto-merge.test.js",
-    "CHANGELOG.md",
-    "DEPLOYMENT.md",
-    "README.md"
-  ]) {
+  for (const file of ["docs/DATABASE_TRANSFER.md", "test/unit/ci-auto-merge.test.js"]) {
     assert.equal(isSourceExcluded(file), true, file + " should not rebuild production");
   }
   for (const file of [
     ".github/workflows/ci.yml",
     ".github/workflows/deploy.yml",
     "scripts/ci-production-gate.sh",
+    "CHANGELOG.md",
+    "DEPLOYMENT.md",
+    "README.md",
     "app.js",
     "services/databaseTransfer.js",
     "scripts/vps-primary-agent.php",

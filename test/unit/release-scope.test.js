@@ -27,6 +27,7 @@ function fixture(t) {
     git("commit", "-qm", message);
     return git("rev-parse", "HEAD");
   };
+  for (const name of ["Dockerfile", ".dockerignore"]) write(name, fs.readFileSync(path.join(repo, name)));
   write("app.js", "baseline");
   const base = commit("baseline");
   const analyze = (target, baseline = base, id = 1414460988, directory = root) =>
@@ -287,3 +288,19 @@ test(
     assert.deepEqual(mixed.requiredActions, ["release", "independent_pipeline"]);
   }
 );
+
+test("the audited Docker contract keeps shipped docs and changed exclusions in release scope", { skip: !php }, t => {
+  const { analyze, commit, write } = fixture(t);
+  write("DEPLOYMENT.md", "shipped assistant runbook");
+  const deploymentDocs = analyze(commit("shipped runbook"));
+  assert.equal(deploymentDocs.state, "UPDATE_AVAILABLE");
+  assert.equal(deploymentDocs.counts.APP_RUNTIME, 1);
+
+  write(".dockerignore", "node_modules\n");
+  const notAudited = commit("new Docker context");
+  write("docs/fixture.md");
+  write("test/fixture.js");
+  const after = analyze(commit("files after the Docker context changed"), notAudited);
+  assert.equal(after.state, "UPDATE_AVAILABLE");
+  assert.equal(after.counts.APP_RUNTIME, 2);
+});

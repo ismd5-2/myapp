@@ -27,6 +27,11 @@ const RELEASE_SCOPE_INDEPENDENT_PIPELINE = [
     // Deploy Production applies the pinned mode guard before invoking the AWS source controller.
     'scripts/ci/ghcr-production-mode-guard.sh',
 ];
+// The Docker build files are part of the reviewed docs/test exclusion contract.
+const RELEASE_SCOPE_DOCKER_CONTRACT = [
+    'Dockerfile' => '8a68445b62d3aed0e5f778b1a73bd4f0547923e7',
+    '.dockerignore' => 'edceca4161d93a94042f0b8da94bc3b76633a184',
+];
 const RELEASE_SCOPE_FILE_LIMIT = 5000;
 const RELEASE_SCOPE_PREVIEW_LIMIT = 40;
 
@@ -71,11 +76,23 @@ function releaseScopePath(string $path, string $oldMode, string $newMode, string
     if (str_starts_with($path, 'config/') || $path === '.env.example') return 'RUNTIME_CONFIG';
     // Docker excludes tests and docs except for the assistant's shipped runbooks.
     if (str_starts_with($path, 'test/')) return 'TEST_ONLY';
-    if (in_array($path, ['CHANGELOG.md', 'DEPLOYMENT.md', 'README.md'], true)) return 'DOCS_ONLY';
     if (preg_match('~^docs/[^/]+\.md$~D', $path) &&
         !in_array(basename($path), RELEASE_SCOPE_RUNTIME_DOCS, true)) return 'DOCS_ONLY';
     // The Dockerfile copies the source tree. Treat all other ordinary files as release inputs.
     return 'APP_RUNTIME';
+}
+
+function releaseScopeDockerContract(string $root, string $baseline, string $target): bool
+{
+    $refs = [];
+    foreach ([$baseline, $target] as $revision) {
+        foreach (array_keys(RELEASE_SCOPE_DOCKER_CONTRACT) as $path) {
+            $refs[] = $revision . ':' . $path;
+        }
+    }
+    [$status, $objects] = releaseScopeGit($root, ['rev-parse', ...$refs]);
+    $expected = array_values(RELEASE_SCOPE_DOCKER_CONTRACT);
+    return $status === 0 && explode("\n", trim($objects)) === [...$expected, ...$expected];
 }
 
 function releaseScopeAnalyze(string $root, string $baseline, string $target, int $repositoryId): array
@@ -115,12 +132,17 @@ function releaseScopeAnalyze(string $root, string $baseline, string $target, int
     $entries = $raw === '' ? [] : explode("\0", substr($raw, 0, -1));
     if (count($entries) % 2 || count($entries) > RELEASE_SCOPE_FILE_LIMIT * 2) return $result;
     $counts = [];
+    $dockerContract = null;
     for ($i = 0; $i < count($entries); $i += 2) {
         if (!preg_match('/^:([0-7]{6}) ([0-7]{6}) ([a-f0-9]{40}) ([a-f0-9]{40}) ([ADMT])$/D',
             $entries[$i], $match) || $entries[$i + 1] === '') return $result;
         [, $oldMode, $newMode, $oldOid, $newOid, $change] = $match;
         $path = $entries[$i + 1];
         $scope = releaseScopePath($path, $oldMode, $newMode, $oldOid, $newOid);
+        if (in_array($scope, ['DOCS_ONLY', 'TEST_ONLY'], true)) {
+            $dockerContract ??= releaseScopeDockerContract($root, $baseline, $target);
+            if (!$dockerContract) $scope = 'APP_RUNTIME';
+        }
         $counts[$scope] = ($counts[$scope] ?? 0) + 1;
         if (count($result['files']) < RELEASE_SCOPE_PREVIEW_LIMIT) {
             $path = preg_replace('/[\x01-\x1f\x7f]/', '?', substr($path, 0, 200));
