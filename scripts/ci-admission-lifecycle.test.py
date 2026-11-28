@@ -136,10 +136,14 @@ class LifecycleTests(unittest.TestCase):
 
     def test_wrong_repository(self):
         g=m.GitHub("fake")
-        for row in [{"id":1,"private":True,"full_name":m.REPO},
-                    {"id":m.REPO_ID,"private":False,"full_name":m.REPO}]:
+        good={"id":m.REPO_ID,"private":True,"full_name":m.REPO,
+              "default_branch":"main","owner":{"id":m.OWNER_ID}}
+        for row in [{**good,"id":1},{**good,"private":False},{**good,"full_name":"issbase64/myapp"},
+                    {**good,"owner":{"id":361655344}},{**good,"default_branch":"other"}]:
             with patch.object(g,"api",return_value=row):
                 with self.assertRaises(m.LifecycleError):g.identity()
+        with patch.object(g,"api",return_value=good):
+            g.identity()
 
     def test_inventory_inconsistent(self):
         g=m.GitHub("fake")

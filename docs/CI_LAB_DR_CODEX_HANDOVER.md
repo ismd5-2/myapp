@@ -4,6 +4,23 @@
 **Audience:** a fresh Codex session with no previous ChatGPT conversation or access to its tools.
 This file is the single entry point for continuation. It supplements, never supersedes, the mandatory acceptance and safety contract in CI_LAB_DISASTER_RECOVERY.md. Later measured evidence supersedes older progress statements, not safety requirements.
 
+## Repository transfer · 2026-11-28 UTC
+
+The current private repository is `ismd5-1/myapp`, ID `1414460988`, owner
+ID `362346202`. GitHub confirmed main at
+`899f5d84c765e59d494a8bebb79fb8ffd1dea6e2` and the existing LDR branch
+at `478c00178cb9651d13eb7faa756549c077467379` before this update. The
+portable lifecycle checks the new identity before registration and
+derives its guest registration URL from the same repository pin.
+
+The existing read-only VPS3 credential returned HTTP 404 for the new
+repository. CI host preflight requires access granted under the current
+owner. Local checks passed 12 Python lifecycle cases and 66 Node LDR and
+lifecycle cases using real age. The 768-file registry matched. The Node
+TAP SHA-256 was
+`0089bd2502a23bab3088a9c58e0c3dfe6282407f82c9b2133b3ba1a1a3c7e9c3`.
+The independent restore and cutover gates still apply.
+
 ## Noble base image age policy · 2026-11-28 UTC
 
 The owner set a 90-day maximum for the signed Noble base image used in

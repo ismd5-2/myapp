@@ -16,8 +16,9 @@ import time
 import urllib.error
 import urllib.request
 
-REPO = "issbase64/myapp"
+REPO = "ismd5-1/myapp"
 REPO_ID = 1414460988
+OWNER_ID = 362346202
 LABEL = "quangit-admission-isolated"
 ROOT = Path("/var/lib/quangit-ci-admission")
 UNIT = "quangit-ci-admission"
@@ -84,7 +85,8 @@ class GitHub:
 
     def identity(self):
         r = self.api()
-        require(r["id"] == REPO_ID and r["private"] is True and r["full_name"] == REPO,
+        require(r.get("id") == REPO_ID and r.get("private") is True and r.get("full_name") == REPO
+                and r.get("default_branch") == "main" and (r.get("owner") or {}).get("id") == OWNER_ID,
                 "canonical private repository required")
 
     def runners(self):
@@ -267,13 +269,13 @@ cd /home/qitrunner/actions-runner
 test ! -e .runner && test ! -e .credentials
 export https_proxy=http://10.0.2.100:3128 http_proxy=http://10.0.2.100:3128
 export HTTPS_PROXY=$https_proxy HTTP_PROXY=$http_proxy
-runuser -u qitrunner -- env HOME=/home/qitrunner PATH=/usr/local/bin:/usr/bin:/bin ./config.sh --url https://github.com/issbase64/myapp --token "$token" --name NAME --labels quangit-admission-isolated --ephemeral --unattended
+runuser -u qitrunner -- env HOME=/home/qitrunner PATH=/usr/local/bin:/usr/bin:/bin ./config.sh --url REPOSITORY_URL --token "$token" --name NAME --labels quangit-admission-isolated --ephemeral --unattended
 unset token
 systemd-run --unit=qit-admission-once --uid=qitrunner --gid=qitrunner --working-directory=/home/qitrunner/actions-runner --property=Restart=no --property=RuntimeMaxSec=1800 --setenv=HOME=/home/qitrunner --setenv=PATH=/usr/local/bin:/usr/bin:/bin --setenv=https_proxy=$https_proxy --setenv=http_proxy=$http_proxy --setenv=HTTPS_PROXY=$HTTPS_PROXY --setenv=HTTP_PROXY=$HTTP_PROXY /home/qitrunner/actions-runner/run.sh
 """
         # Install script through stdin separately; no secret embedded in script or command.
         self.ssh("sudo tee /run/qit-register.sh >/dev/null && sudo chmod 700 /run/qit-register.sh",
-                 script.replace("NAME", name))
+                 script.replace("NAME", name).replace("REPOSITORY_URL", "https://github.com/" + REPO))
         self.ssh("sudo bash /run/qit-register.sh", token + "\n", timeout=120)
 
     def local_finished(self):
