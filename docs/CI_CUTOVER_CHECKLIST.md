@@ -34,9 +34,9 @@ Source được áp dụng vào checkout thử nghiệm tách biệt trên VPS3 
 | CI-F05 | **PASS trên VPS3.** CLI `verify-access` dùng token chuyên dụng và `gh` đúng pin. Metadata, workflow runs, runner, biến Actions và PR đều đọc được. | Exit 0, `readinessAuthorized: false`. |
 | CI-F06 | **Blocked.** Đối chiếu GitHub probe Admission 6/6 và UI 7/7 bước thành công, attempt 1 và runner ID 25/26. [Admission](https://github.com/issrsa/myapp/actions/runs/45876868737) · [UI](https://github.com/issrsa/myapp/actions/runs/45881309312) | F02 và LDR-09. Cần job official trên đúng candidate, theo thứ tự Admission rồi UI, cùng bằng chứng fallback và cleanup. |
 | CI-F07 | **Đã thử receiver/scheduler và sandbox systemd tạm trên VPS3.** Receiver loopback từ chối HMAC sai và nhận diện delivery trùng. Scheduler đọc GitHub thật, ghi heartbeat `ok` và phân loại delivery thử là `stale`. | Cần PR có dữ liệu và phê duyệt giao nhận webhook thật với các unit ứng viên. |
-| CI-F08 | **Chromium và MongoDB tách biệt PASS.** Panel Admin vi/en đọc snapshot Ed25519 qua route thật, hiển thị đúng khi hết hạn hoặc bị sửa và từ chối tài khoản thiếu `updates.read`. | F07 và transport snapshot cross-host đã được duyệt; không có nghiệm thu production. |
+| CI-F08 | **Chromium và MongoDB tách biệt PASS.** Panel Admin vi/en đọc snapshot Ed25519 qua route thật. Một phép thử chuyển snapshot ký từ VPS3 sang workspace đã qua xác minh, kiểm hết hạn và chữ ký bị sửa. | F07 và nghiệm thu kênh chuyển định kỳ đã phê duyệt. [Bằng chứng](#ci-f08f10--cross-host-fixture-and-consumer-audit--2026-11-28-utc) |
 | CI-F09 | **Capacity PASS, runtime blocked.** Sau khi nâng, VPS3 có KVM, 6 vCPU, 75 GiB đĩa khả dụng và 14.323 MiB RAM khả dụng trước khi chạy guest. Hai layout OCI ứng viên đã qua xác minh bytes. | Cần ảnh đã ký còn hạn và Full ISO đã duyệt, fixture chỉ chạy trong guest sau khi xác minh guest, Full runtime và nghiệm thu LDR độc lập. Full vẫn mặc định hosted. |
-| CI-F10 | **Static PASS, runtime blocked.** Giữ đủ 13 workflow tương thích và bổ sung trigger manual còn thiếu cho Operations. Scope manual chọn toàn bộ nhóm kiểm thử. | F06/F09, parity Mongo/Chrome, ba manual dispatch thật và consumer audit có evidence theo exact attempt. |
+| CI-F10 | **Kiểm toán consumer và hosted PASS.** Đã đối chiếu 13 workflow tương thích, 3 manual dispatch và job theo đúng attempt. | F06/F09, parity Mongo/Chrome trên runner cô lập và phê duyệt riêng trước khi retire. [Bằng chứng](#ci-f08f10--cross-host-fixture-and-consumer-audit--2026-11-28-utc) |
 | CI-F11 | **Chờ bằng chứng độc lập.** LDR đã kiểm thử bundle thực tế, xuất snapshot và chạy Admission offline trên VPS3. [Checkpoint LDR](https://github.com/issrsa/myapp/blob/81420aca63eb649bd595efa70f101e0577adaf11/docs/CI_LAB_DR_IMPLEMENTATION.md#p0-continuation--2026-11-27-ict) | LDR-08/09, khôi phục offsite trên host độc lập, RPO/RTO và phê duyệt. CI-F06/F12/F13 vẫn chờ các gate tương ứng. |
 | CI-F12 | **Đã kiểm thử preflight chỉ đọc trên VPS3.** Kiểm hai SHA, tổ tiên của candidate, PR mở và biến readiness cấp repository. [Bằng chứng](#ci-f12-read-only-cutover-preflight--2026-11-27-utc) | Bằng chứng F02–F11, xác minh admission/rollback và phê duyệt cutover vẫn cần hoàn tất. |
 | CI-F13 | **Chờ F12.** | Cutover từng role được phê duyệt, chứng minh hosted fallback và polling trong thực tế. Việc retire cần commit duyệt riêng. |
@@ -1111,3 +1111,42 @@ SHA. VPS3's read-only report at 08:24:53 UTC again found all five
 repository readiness flags absent and returned
 `readinessAuthorized: false`.
 [Latest production](https://github.com/issrsa/myapp/actions/runs/46124139024)
+
+### CI-F08/F10 · Cross-host fixture and consumer audit · 2026-11-28 UTC
+
+The audit verified repository ID `1414460988` and fenced main
+`899f5d84c765e59d494a8bebb79fb8ffd1dea6e2` before and after GitHub reads.
+All 13 compatibility workflow files were present and used only their own
+workflow file as the PR path trigger. Their recorded jobs on PR #478 head
+`e067a6e261ad8ee9824b5d671f36a9d20b667657` included successful checks
+on the verified attempts. All three consolidated manual runs passed their
+required named jobs on exact SHA and attempt. The audit JSON SHA-256 was
+`a19097bf0a7768190bb78152a7bb49ae0e0051ff661960591487b996b5fd9e52`.
+[PR #478 checks](https://github.com/issrsa/myapp/pull/478/checks)
+[UI](https://github.com/issrsa/myapp/actions/runs/46103119150)
+[Security](https://github.com/issrsa/myapp/actions/runs/46103119182)
+[Operations](https://github.com/issrsa/myapp/actions/runs/46104091926)
+
+The trusted admission manifest selects the consolidated workflows and
+retains all 13 legacy filenames as change triggers. The Update Management
+allowlist still recognizes `ui6-admin.yml` and `incident-center.yml`.
+Release hygiene and the Auto Merge contract test still read
+`credentials-browser.yml`. Retirement requires migrating these consumers,
+proving isolated parity and receiving separate approval.
+
+An isolated VPS3 directory ran the exact-main exporter and signer against
+a disposable queue. Only the signed envelopes and an ephemeral public key
+crossed to the separate workspace through the operator tool. A read-only
+snapshot file there verified with SHA-256
+`6e12532d4805430ce212278551eb1f0066f70d56fa3f8aa862e8786e3c718a38`.
+The actual consumer accepted the fresh envelope as `observation_only`.
+It rejected the stale and tampered alternatives. The Task Center adapter
+projected one synthetic reservation without a retry capability and
+rejected both invalid inputs. The transferred sample was observed at
+10:07:45 UTC and checked at 10:08:06 UTC. Recurring authenticated delivery
+and a live coordinator webhook remain separate work.
+
+The related CI scope, required-suite and coordinator tests returned 20
+passes and zero failures in the workspace. The one root-only exporter
+fixture skipped there passed separately on VPS3 with the exact-main
+sources in a disposable directory and real SQLite fixture files.
