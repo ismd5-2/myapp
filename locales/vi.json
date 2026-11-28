@@ -307,6 +307,11 @@
   },
   "update_management": {
     "release_scope": {
+      "file_range": "Tệp {{first}}–{{last}} trên {{total}}",
+      "previous_files": "Trang tệp trước",
+      "next_files": "Trang tệp sau",
+      "observed": "Thời điểm quan sát",
+      "scope_page_unavailable": "Trang tệp không còn khả dụng. Hãy kiểm tra cập nhật lại.",
       "history_status": "Trạng thái",
       "history_source": "Nguồn",
       "commit_filter": "Lọc theo SHA",

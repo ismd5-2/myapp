@@ -133,6 +133,16 @@ async function fixture() {
       return json(res, state.config);
     }
     if (url.pathname === "/api/admin/system/updates") return json(res, snapshot());
+    if (url.pathname === "/api/admin/system/updates/scope/files") {
+      const analysis = url.searchParams.get("analysis");
+      const offset = Number(url.searchParams.get("offset"));
+      if (analysis !== state.release?.analysis.analysisHash || offset !== 40) return json(res, null, 409);
+      return json(res, {
+        analysisHash: analysis,
+        offset,
+        files: [{ path: "docs/page-41.md", change: "A", scope: "DOCS_ONLY" }]
+      });
+    }
     if (url.pathname === "/api/admin/system/updates/setup" && req.method === "POST") {
       const body = JSON.parse(await Array.fromAsync(req).then(parts => Buffer.concat(parts).toString("utf8")));
       state.posted.push(body);
@@ -309,6 +319,8 @@ test(
           ahead: 1,
           behind: 0,
           runtimeFileCount: 0,
+          fileCount: 41,
+          analysisHash: "a".repeat(64),
           files: [{ path: "<img src=x onerror=alert(1)>", change: "M", scope: "CI_ONLY" }]
         }
       };
@@ -333,6 +345,11 @@ test(
         }));
         assert.ok(result.text.includes("<img src=x onerror=alert(1)>"));
         assert.equal(result.image, false);
+        await page.click('[data-scope-page="next_files"]');
+        await page.waitForFunction(() =>
+          document.querySelector("dialog[open] tbody").textContent.includes("docs/page-41.md")
+        );
+        assert.equal(await page.$eval('[data-scope-page="next_files"]', button => button.disabled), true);
         await page.keyboard.press("Escape");
         assert.equal(await page.$("dialog[open]"), null);
       } finally {

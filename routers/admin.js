@@ -1434,6 +1434,26 @@ router.get("/system/updates", async (req, res) => {
   return res.apiSuccess(await services.systemUpdates.status());
 });
 router.get(
+  "/system/updates/scope/files",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 20, scope: "admin-release-scope" }),
+  async (req, res) => {
+    if (!require("../services/adminPermissions").can(req.user, "updates.read"))
+      throw new AppError(403, "errors.forbidden");
+    const { analysis, offset } = req.query;
+    if (
+      typeof analysis !== "string" ||
+      !/^[a-f0-9]{64}$/.test(analysis) ||
+      typeof offset !== "string" ||
+      !/^(0|[1-9][0-9]{0,3})$/.test(offset) ||
+      Number(offset) >= 5000 ||
+      Number(offset) % 40 !== 0
+    )
+      throw new AppError(400, "errors.validation");
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.systemUpdates.run("production-scope-files " + analysis + " " + offset));
+  }
+);
+router.get(
   "/system/updates/github/config",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 12, scope: "admin-github-config" }),
   async (req, res) => {

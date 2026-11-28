@@ -307,6 +307,11 @@
   },
   "update_management": {
     "release_scope": {
+      "file_range": "Files {{first}}–{{last}} of {{total}}",
+      "previous_files": "Previous files",
+      "next_files": "Next files",
+      "observed": "Observed at",
+      "scope_page_unavailable": "File page is unavailable. Check for updates again.",
       "history_status": "Status",
       "history_source": "Source",
       "commit_filter": "Filter by SHA",

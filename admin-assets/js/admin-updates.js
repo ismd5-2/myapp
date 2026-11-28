@@ -1324,6 +1324,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   scopeOpen.onclick = () => scopeDialog.showModal();
   summary.after(scopeState, scopeCounts, scopeOpen, scopeDialog);
   let scopeExpiry;
+  let scopePage = null;
+  let scopePageBusy = false;
 
   const displayedScope = release => {
     if (!["UP_TO_DATE", "NO_APP_CHANGES", "UPDATE_AVAILABLE", "DRIFT", "BLOCKED"].includes(release?.state))
@@ -1461,7 +1463,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     row("repository", release?.repository ? release.repository + " / main" : "");
     row("baseline", analysis?.baselineSha);
     row("remote", release?.remoteSha);
-    row("evaluated", date(release?.remoteObservedAt));
+    row("evaluated", release?.evaluatedSha);
+    row("observed", date(release?.remoteObservedAt));
     row("policy", analysis?.policyVersion);
     row("reason", release?.reason);
     row("actions", analysis?.requiredActions?.map(action => scopeText(action)).join(", "));
@@ -1479,8 +1482,11 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       );
     const countLabels = Object.entries(analysis?.counts || []).map(([kind, count]) => scopeText(kind) + " · " + count);
     row("scope", countLabels.join(", "));
+    if (scopePage?.analysisHash !== analysis?.analysisHash) scopePage = null;
+    const shownFiles = scopePage?.files ?? analysis?.files;
+    const offset = scopePage?.offset ?? 0;
     const tableWrap = node("div", "", "table-responsive");
-    if (analysis?.files?.length) {
+    if (shownFiles?.length) {
       const table = node("table", "", "table table-row-bordered gy-2");
       const headings = node("tr");
       for (const key of ["path", "change", "scope"]) {
@@ -1491,15 +1497,67 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       const head = node("thead");
       head.append(headings);
       const body = node("tbody");
-      for (const file of analysis.files) {
+      for (const file of shownFiles) {
         const tr = node("tr");
         tr.append(node("td", file.path, "text-break"), node("td", file.change), node("td", scopeText(file.scope)));
         body.append(tr);
       }
       table.append(head, body);
       tableWrap.append(table);
-      if (analysis.fileCount > analysis.files.length)
-        tableWrap.append(node("p", scopeText("preview", { count: analysis.files.length, total: analysis.fileCount })));
+      if (analysis.fileCount > shownFiles.length) {
+        const paging = node("div", "", "d-flex flex-wrap align-items-center gap-2 my-3");
+        const description = node(
+          "span",
+          scopeText("file_range", {
+            first: offset + 1,
+            last: offset + shownFiles.length,
+            total: analysis.fileCount
+          }),
+          "text-muted"
+        );
+        description.setAttribute("aria-live", "polite");
+        const controls = [];
+        for (const [key, delta] of [
+          ["previous_files", -40],
+          ["next_files", 40]
+        ]) {
+          const target = offset + delta;
+          const button = node("button", scopeText(key), "btn btn-sm btn-light");
+          button.type = "button";
+          button.dataset.scopePage = key;
+          button.disabled = target < 0 || target >= analysis.fileCount || scopePageBusy;
+          button.onclick = async () => {
+            if (scopePageBusy || !/^[a-f0-9]{64}$/.test(analysis.analysisHash || "")) return;
+            scopePageBusy = true;
+            controls.forEach(control => (control.disabled = true));
+            try {
+              const response = await request(
+                "/scope/files?" +
+                  new URLSearchParams({
+                    analysis: analysis.analysisHash,
+                    offset: String(target)
+                  })
+              );
+              const result = response?.data || response;
+              if (!active() || state.release?.analysis?.analysisHash !== analysis.analysisHash) return;
+              if (result?.analysisHash !== analysis.analysisHash || result?.offset !== target || !result?.files?.length)
+                throw new Error(scopeText("scope_page_unavailable"));
+              scopePage = result;
+            } catch (error) {
+              if (error.name !== "AbortError") toast(scopeText("scope_page_unavailable"), true);
+            } finally {
+              scopePageBusy = false;
+              if (active()) {
+                patchSummary(state);
+                scopeDetail.querySelector('[data-scope-page="' + key + '"]:not(:disabled)')?.focus();
+              }
+            }
+          };
+          controls.push(button);
+        }
+        paging.append(...controls, description);
+        tableWrap.append(paging);
+      }
     }
     const repository = release?.repository;
     const link =

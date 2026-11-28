@@ -304,3 +304,19 @@ test("the audited Docker contract keeps shipped docs and changed exclusions in r
   assert.equal(after.state, "UPDATE_AVAILABLE");
   assert.equal(after.counts.APP_RUNTIME, 2);
 });
+
+test("release file pages retain the same decision and full counts", { skip: !php }, t => {
+  const { analyze, base, commit, root, write } = fixture(t);
+  for (let i = 0; i < 85; i++) write("docs/page-" + String(i).padStart(2, "0") + ".md");
+  const target = commit("paginated change");
+  const first = analyze(target);
+  const last = JSON.parse(
+    execFileSync("php", [helper, "analyze", root, base, target, "1414460988", "80"], { encoding: "utf8" })
+  );
+  assert.equal(first.files.length, 40);
+  assert.equal(last.files.length, 5);
+  assert.equal(last.files[0].path, "docs/page-80.md");
+  assert.equal(last.analysisHash, first.analysisHash);
+  assert.deepEqual(last.counts, first.counts);
+  assert.equal(last.fileCount, 85);
+});

@@ -246,7 +246,8 @@ function updateReleaseState(bool $force = false): array
         // A rotation or concurrent fetch invalidates the observation before it is published.
         $latestProfile = productionRead(PRODUCTION_UPDATE_STATE . '/provision.json');
         if ($repo !== productionRepository() || $profile !== $latestProfile ||
-            ($result['remoteSha'] !== null && $result['remoteSha'] !== git(['rev-parse', 'refs/remotes/origin/main']))) {
+            ($result['remoteSha'] !== null && $result['remoteSha'] !== git(['rev-parse', 'refs/remotes/origin/main'])) ||
+            (isset($baseline) && $baseline !== git(['rev-parse', 'HEAD']))) {
             return array_replace($unknown, ['reason' => 'release_observation_changed']);
         }
         $transition = hash('sha256', implode(':', [$generation, $result['remoteSha'] ?? '',
@@ -267,6 +268,21 @@ function updateReleaseState(bool $force = false): array
     } finally {
         fclose($lock);
     }
+}
+
+function updateReleaseFiles(string $hash, int $offset): array
+{
+    $release = updateReleaseState();
+    $current = $release['analysis'] ?? [];
+    if (empty($current['complete']) || ($current['analysisHash'] ?? '') !== $hash ||
+        $offset >= ($current['fileCount'] ?? 0)) {
+        throw new ProductionUpdateFailure('read_release_scope', 'release_observation_changed', 409);
+    }
+    $page = releaseScopeAnalyze(APP_DIR, $current['baselineSha'], $current['targetSha'], PRODUCTION_REPOSITORY_ID, $offset);
+    if (empty($page['complete']) || ($page['analysisHash'] ?? '') !== $hash) {
+        throw new ProductionUpdateFailure('read_release_scope', 'release_observation_changed', 409);
+    }
+    return ['analysisHash' => $hash, 'offset' => $offset, 'files' => $page['files']];
 }
 
 function updateCandidate(bool $force = false): array
@@ -711,6 +727,9 @@ try {
     }
     if ($command === 'update-email-status') {
         outputJson(updateCandidate());
+    }
+    if (preg_match('/^production-scope-files ([a-f0-9]{64}) (0|[1-9][0-9]{0,3})$/D', $command, $match)) {
+        outputJson(updateReleaseFiles($match[1], (int) $match[2]));
     }
     if ($command === 'history') {
         outputJson(['history' => history(50), 'state' => refreshState()]);

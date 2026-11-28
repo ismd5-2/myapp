@@ -95,15 +95,17 @@ function releaseScopeDockerContract(string $root, string $baseline, string $targ
     return $status === 0 && explode("\n", trim($objects)) === [...$expected, ...$expected];
 }
 
-function releaseScopeAnalyze(string $root, string $baseline, string $target, int $repositoryId): array
+function releaseScopeAnalyze(string $root, string $baseline, string $target, int $repositoryId, int $offset = 0): array
 {
     $result = [
         'version' => 1, 'repositoryId' => $repositoryId, 'environment' => 'production',
         'baselineSha' => $baseline, 'targetSha' => $target, 'policyVersion' => releaseScopePolicy(),
         'state' => 'UNKNOWN', 'reason' => 'invalid_release_identity', 'complete' => false,
-        'ahead' => null, 'behind' => null, 'counts' => null, 'files' => [], 'requiredActions' => [],
+        'ahead' => null, 'behind' => null, 'counts' => null, 'files' => [], 'offset' => $offset,
+        'requiredActions' => [],
     ];
-    if ($repositoryId !== 1414460988 || !releaseScopeSha($baseline) || !releaseScopeSha($target)) return $result;
+    if ($repositoryId !== 1414460988 || !releaseScopeSha($baseline) || !releaseScopeSha($target) ||
+        $offset < 0 || $offset >= RELEASE_SCOPE_FILE_LIMIT || $offset % RELEASE_SCOPE_PREVIEW_LIMIT !== 0) return $result;
     $result['reason'] = 'git_history_unavailable';
     foreach (array_unique([$baseline, $target]) as $sha) {
         if (releaseScopeGit($root, ['cat-file', '-t', $sha]) !== [0, "commit\n"]) return $result;
@@ -144,7 +146,7 @@ function releaseScopeAnalyze(string $root, string $baseline, string $target, int
             if (!$dockerContract) $scope = 'APP_RUNTIME';
         }
         $counts[$scope] = ($counts[$scope] ?? 0) + 1;
-        if (count($result['files']) < RELEASE_SCOPE_PREVIEW_LIMIT) {
+        if (intdiv($i, 2) >= $offset && count($result['files']) < RELEASE_SCOPE_PREVIEW_LIMIT) {
             $path = preg_replace('/[\x01-\x1f\x7f]/', '?', substr($path, 0, 200));
             $path = preg_replace('/[\x{202a}-\x{202e}\x{2066}-\x{2069}]/u', '?', $path) ?? '[invalid path]';
             $result['files'][] = ['path' => $path, 'change' => $change, 'scope' => $scope];
@@ -235,7 +237,7 @@ function releaseScopeRuntime(string $baseline, string $hostHelpers): array
 if (realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) {
     $mode = $argv[1] ?? '';
     $result = match ($mode) {
-        'analyze' => releaseScopeAnalyze($argv[2], $argv[3], $argv[4], (int) $argv[5]),
+        'analyze' => releaseScopeAnalyze($argv[2], $argv[3], $argv[4], (int) $argv[5], (int) ($argv[6] ?? 0)),
         'observe' => releaseScopeRuntime($argv[2], '/www/server/app-update'),
         default => null,
     };

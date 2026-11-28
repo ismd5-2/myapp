@@ -119,6 +119,7 @@ function allowed(command) {
     command === "ci-economy-runs" ||
     /^ci-economy-jobs [1-9][0-9]{0,14} [1-9][0-9]{0,3}$/.test(command) ||
     command === "production-status" ||
+    /^production-scope-files [a-f0-9]{64} (0|[1-9][0-9]{0,3})$/.test(command) ||
     command === "production-setup-status" ||
     /^github-center (branches|commits|issues|pulls|runs|releases|tags|workflows) [1-9][0-9]{0,2}$/.test(command) ||
     command === "github-center-issue" ||
