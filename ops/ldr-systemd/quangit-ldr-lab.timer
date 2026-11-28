@@ -1,0 +1,10 @@
+[Unit]
+Description=QuangIT LDR lab periodic cycle (install only after review)
+ConditionPathExists=/etc/quangit-ldr/enable-lab
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=quangit-ldr-lab.service
+[Install]
+WantedBy=timers.target

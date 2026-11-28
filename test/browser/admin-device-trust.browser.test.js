@@ -368,8 +368,9 @@ test(
 
         const updates = require("../../services/systemUpdates");
         const originalStatus = updates.status;
+        const originalSubscribe = updates.subscribe;
         const sha = "b".repeat(40);
-        updates.status = async () => ({
+        const deploymentFixture = async () => ({
           available: true,
           current: { sha, version: "1.0.0" },
           production: {
@@ -388,6 +389,10 @@ test(
             }))
           }
         });
+        // The page hydrates over HTTP and Socket.IO. Both must return the same
+        // synthetic history, independent of which reply arrives first.
+        updates.status = deploymentFixture;
+        updates.subscribe = deploymentFixture;
         try {
           const older = '[data-production-run="123-1"]';
           await record.goto(base + "/admin?tab=updates", { waitUntil: "domcontentloaded" });
@@ -403,6 +408,7 @@ test(
           );
         } finally {
           updates.status = originalStatus;
+          updates.subscribe = originalSubscribe;
         }
       } finally {
         await readerContext.close();

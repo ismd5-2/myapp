@@ -38,6 +38,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -47,6 +48,9 @@ jobs:
 
       - name: Install dependencies
         run: npm ci --ignore-scripts --prefer-offline --no-audit
+
+      - name: Verify checked-in Test Registry
+        run: node scripts/ci-test-registry.js --check
 
       - name: Run targeted PR checks
         if: github.event_name == 'pull_request'
@@ -60,20 +64,37 @@ jobs:
           APP_NAME: Test Application
           APP_URL: http://localhost:3000
 
-      # Fence legacy default-branch mergers too: Fast is successful only after
-      # every selected feature suite on this exact PR head has actually passed.
+      - name: Standard or Full mode additional unit checks
+        if: github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci-standard') || contains(github.event.pull_request.labels.*.name, 'full-ci-required'))
+        run: npm run test:unit
+        env:
+          NODE_ENV: test
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
+
+      # Hosted fallback fences legacy mergers. Isolated mode preserves the fence
+      # at the entire CI workflow level through the dependent admission job.
       - name: Verify required exact-head feature suites
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && needs.native-contract.outputs.admission_backend != 'isolated'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_FAIL_FAST: "true"
+          CI_STRICT_EVIDENCE: "true"
+          CI_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
           set -Eeuo pipefail
           for attempt in {1..52}; do
-            if node scripts/ci-required-suites.cjs; then exit 0; fi
-            echo "Required feature suites are pending or failed (attempt $attempt/52)."
+            if node scripts/ci-required-suites.cjs; then exit 0; else result=$?; fi
+            if [[ "$result" == "3" ]]; then
+              echo "A required feature suite has failed; stop polling. Fix/rerun it and rerun CI."
+              exit 1
+            fi
+            echo "Required feature suites are pending or unverified (attempt $attempt/52)."
             if [ "$attempt" -lt 52 ]; then sleep 60; fi
           done
           echo "Required exact-head feature evidence did not pass."
@@ -129,6 +150,73 @@ jobs:
 
       # Production deployment remains independent and release-gated.
 
+  feature-admission:
+    name: Exact-head feature admission (isolated)
+    needs: [native-contract, fast]
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.native-contract.outputs.admission_backend == 'isolated'
+    runs-on: [self-hosted, Linux, X64, quangit-admission-isolated]
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - name: Validate dedicated isolated runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          test "$(systemd-detect-virt)" = kvm
+          test -f /etc/quangit-ci-isolated-runner
+          test "$(stat -c %u /etc/quangit-ci-isolated-runner)" = 0
+          test ! -w /etc/quangit-ci-isolated-runner
+          grep -qx admission /etc/quangit-ci-isolated-runner
+          test ! -S /var/run/docker.sock
+          mount_types=$(findmnt -rn -o FSTYPE)
+          if grep -Eq "^(9p|virtiofs)$" <<< "$mount_types"; then exit 1; fi
+          if sudo -n true; then exit 1; fi
+          test ! -e /home/quangit-ci
+          test ! -e /www/server/app-update
+          test "$(node -p 'process.versions.node.split(".")[0]')" = 22
+          command -v gh >/dev/null
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify exact PR head
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Verify reserved runner identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_RUNNER_ID: ${{ needs.native-contract.outputs.admission_runner_id }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          node scripts/ci-admission-job.cjs
+      - name: Wait for required exact-head feature suites
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          CI_FAIL_FAST: "true"
+          CI_STRICT_EVIDENCE: "true"
+        run: |
+          set -Eeuo pipefail
+          for attempt in {1..40}; do
+            if node scripts/ci-required-suites.cjs; then exit 0; else result=$?; fi
+            if [[ "$result" == "3" ]]; then
+              echo "A required feature suite failed."
+              exit 1
+            fi
+            if [ "$attempt" -lt 40 ]; then sleep 30; fi
+          done
+          echo "Required exact-head feature evidence did not pass."
+          exit 1
+
   native-contract:
     name: Native contract tests
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
@@ -136,20 +224,53 @@ jobs:
     timeout-minutes: 8
     permissions:
       contents: read
+    outputs:
+      assistant: ${{ steps.scope.outputs.assistant }}
+      admission_backend: ${{ steps.admission-route.outputs.backend }}
+      admission_runner_id: ${{ steps.admission-route.outputs.runner_id }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Determine conservative PR contract scope
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci-contract-scope.js "$EVENT" "$BASE_SHA" "$HEAD_SHA"
+      # Snapshot the route once; a variable edit cannot cause both gates to skip.
+      - name: Select exact-head admission backend
+        id: admission-route
+        env:
+          ISOLATED: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && steps.scope.outputs.hosted_admission == 'false' && vars.QUANGIT_ADMISSION_RUNNER_READY == 'true' && github.event.repository.private == true && github.event.pull_request.head.repo.private == true && github.repository_id == '1414460988' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner }}
+          DR_READY: ${{ vars.QUANGIT_LAB_DR_READY }}
+          ADMISSION_LEASE: ${{ vars.QUANGIT_ADMISSION_RUNNER_LEASE }}
+          EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/ci-admission-route.cjs
+      - name: Record native contract not applicable
+        if: steps.scope.outputs.native == 'false'
+        run: echo "Native contract not applicable to presentation/docs-only PR"
       - uses: actions/setup-java@v4
+        if: steps.scope.outputs.native != 'false'
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.scope.outputs.native != 'false'
         with:
           gradle-version: "8.13"
       - name: Run native Kotlin contract and TLS tests
+        if: steps.scope.outputs.native != 'false'
         run: gradle -p android/native --no-daemon --max-workers=1 --console=plain :core:test
 
   assistant-contract:
     name: AI Assistant
+    needs: native-contract
+    if: needs.native-contract.outputs.assistant != 'false'
     uses: ./.github/workflows/assistant-ci.yml
     permissions:
       contents: read

@@ -1,0 +1,249 @@
+name: Consolidated Security CI
+on:
+  pull_request:
+    branches:
+    - main
+    types:
+    - opened
+    - synchronize
+    - reopened
+    - ready_for_review
+    paths:
+    - .github/workflows/admin-device-trust.yml
+    - .github/workflows/credentials-browser.yml
+    - .github/workflows/registration-policy.yml
+    - .github/workflows/security-ci.yml
+    - admin-assets/css/admin-navigation.css
+    - admin-assets/js/admin*.js
+    - admin-assets/js/admin-updates.js
+    - admin-assets/js/admin.js
+    - admin-assets/js/admin/system.js
+    - admin-assets/js/admin/website.js
+    - admin-assets/js/core-platform.js
+    - admin-assets/js/credentials.js
+    - locales/en.json
+    - locales/vi.json
+    - middleware/admin.js
+    - middleware/recentAuth.js
+    - middleware/securityHeaders.js
+    - models/AdminTrustedDevice.js
+    - models/AuthSession.js
+    - models/LoadBalancerConfig.js
+    - models/Login*.js
+    - models/LoginApproval.js
+    - models/LoginFlow.js
+    - models/PasskeyChallenge.js
+    - models/SocialIdentity.js
+    - models/User.js
+    - ops/ci-consolidated-suites.json
+    - public/css/ui-feedback.css
+    - public/js/login-methods*.js
+    - public/js/login-methods.js
+    - public/js/scripts.js
+    - public/js/ui-clipboard.js
+    - public/js/ui-feedback.js
+    - public/js/ui-forms.js
+    - routers/admin.js
+    - routers/adminAccess.js
+    - routers/auth.js
+    - routers/coreAdmin.js
+    - routers/loadBalancer.js
+    - routers/storageMedia.js
+    - routers/tracingAdmin.js
+    - scripts/ci-consolidated-scope.js
+    - services/accountControl.js
+    - services/adminDeviceTrust.js
+    - services/adminEditorBodyParser.js
+    - services/auth.js
+    - services/credentialProviders.js
+    - services/loadBalancer.js
+    - services/login*.js
+    - services/loginMethodsSettings.js
+    - services/loginSecurity.js
+    - services/operationLock.js
+    - services/passkeys.js
+    - services/realtime.js
+    - services/registrationPolicy.js
+    - services/siteSettings.js
+    - services/socialLogin.js
+    - services/storage*.js
+    - services/telegramLogin.js
+    - services/traceObservability.js
+    - services/view.js
+    - test/browser/admin-device-trust.browser.test.js
+    - test/browser/admin-full-ci.test.js
+    - test/browser/credentials.test.js
+    - test/browser/database-health.test.js
+    - test/browser/load-balancer.test.js
+    - test/browser/login-methods.test.js
+    - test/browser/object-storage.test.js
+    - test/browser/registration-policy.browser.test.js
+    - test/browser/ui3-admin-tracing.browser.test.js
+    - test/browser/ui4-form-components.browser.test.js
+    - test/browser/ui5-clipboard.browser.test.js
+    - test/helpers/storage-s3-server.js
+    - test/integration/admin-device-trust-mongo.test.js
+    - test/integration/login-methods-mongo.test.js
+    - test/integration/registration-policy-mongo.test.js
+    - test/unit/ci-consolidated-scope.test.js
+    - views/themes/default/account/login-methods.ejs
+    - views/themes/default/auth/*.ejs
+    - views/themes/default/users/content.ejs
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: security-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  scope:
+    name: Select affected security suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    outputs:
+      admin_device_trust: ${{ steps.select.outputs.admin_device_trust }}
+      credentials_browser: ${{ steps.select.outputs.credentials_browser }}
+      registration_policy: ${{ steps.select.outputs.registration_policy }}
+      any: ${{ steps.select.outputs.any }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - id: select
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        EVENT_NAME: ${{ github.event_name }}
+      run: node scripts/ci-consolidated-scope.js security "$EVENT_NAME" "$BASE_SHA" "$HEAD_SHA"
+  admin-device-trust:
+    name: Admin device and tracing checks
+    if: needs.scope.outputs.admin_device_trust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+        - 27017:27017
+        options: --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'" --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: npm
+    - run: npm ci --ignore-scripts --prefer-offline --no-audit
+    - name: Verify device trust, Passkey and trace regressions
+      run: |
+        set -o pipefail
+        if PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/integration/admin-device-trust-mongo.test.js test/browser/admin-device-trust.browser.test.js test/browser/ui3-admin-tracing.browser.test.js 2>&1 | tee admin-device-trust.log; then
+          :
+        else
+          status=$?
+          details=$(awk '/^not ok [0-9]+/ {capture=1; print; next} capture {print; if ($0 ~ /^  \.\.\.$/) capture=0}' admin-device-trust.log)
+          if [ -z "$details" ]; then details=$(grep -E '(^not ok |^# Subtest:|AssertionError|ERR_TEST_FAILURE|TimeoutError|Error: )' admin-device-trust.log | tail -n 40 || true); fi
+          summary=$(grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' admin-device-trust.log | tail -n 10 || true)
+          details=$(printf '%s\n%s\n' "$details" "$summary" | sed -E 's/(Bearer[[:space:]]+)[^[:space:]]+/\1[redacted]/Ig; s/((token|password|secret|cookie|authorization)[A-Za-z0-9_-]*[[:space:]]*[:=][[:space:]]*)[^[:space:],;]+/\1[redacted]/Ig' | tr '\n' ' ' | cut -c1-12000)
+          printf '::error title=Browser failure report::%s\n' "$details"
+          exit "$status"
+        fi
+      env:
+        NODE_ENV: test
+        MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+        JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+        TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        APP_NAME: Test Application
+        APP_URL: http://localhost:3000
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: admin-device-trust-${{ github.run_id }}
+        path: admin-device-trust.log
+        retention-days: 7
+    needs: scope
+  credentials-browser:
+    name: Credential browser checks
+    if: needs.scope.outputs.credentials_browser == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+        - 27017:27017
+        options: --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'" --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: npm
+    - name: Install dependencies
+      run: npm ci --ignore-scripts --prefer-offline --no-audit
+    - name: Check credential browser interactions
+      shell: bash
+      run: |
+        set -o pipefail
+        PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/credentials.test.js test/browser/login-methods.test.js test/browser/object-storage.test.js test/browser/database-health.test.js test/browser/load-balancer.test.js test/browser/admin-full-ci.test.js test/browser/ui4-form-components.browser.test.js test/browser/ui5-clipboard.browser.test.js 2>&1 | tee credential-browser.log
+      env:
+        NODE_ENV: test
+        MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+        JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+        TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        APP_NAME: Test Application
+        APP_URL: http://localhost:3000
+        CREDENTIALS_SCREENSHOT: credential-browser.png
+    - name: Upload browser diagnostics
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: credential-browser-${{ github.run_id }}
+        path: |
+          credential-browser.log
+          credential-browser.png
+        if-no-files-found: ignore
+        retention-days: 7
+    needs: scope
+  registration-policy:
+    name: Registration HTTP Mongo and browser checks
+    if: needs.scope.outputs.registration_policy == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+        - 27017:27017
+        options: --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'" --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: npm
+    - run: npm ci --ignore-scripts --prefer-offline --no-audit
+    - name: Verify registration closure and explicit consent
+      shell: bash
+      run: |
+        set -o pipefail
+        PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/integration/registration-policy-mongo.test.js test/integration/login-methods-mongo.test.js test/browser/registration-policy.browser.test.js 2>&1 | tee registration-policy.log
+      env:
+        NODE_ENV: test
+        MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+        JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+        TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        APP_NAME: Test Application
+        APP_URL: http://localhost:3000
+        REGISTRATION_SCREENSHOT: .tmp/registration-policy-mobile.png
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: registration-policy-${{ github.run_id }}
+        path: |
+          registration-policy.log
+          .tmp/registration-policy-mobile.png
+        include-hidden-files: true
+        retention-days: 7
+    needs: scope

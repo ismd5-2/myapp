@@ -1,0 +1,622 @@
+{
+  "schema": 1,
+  "repositoryId": 1414460988,
+  "sourceSha": "4fbdbc9a11c6b4af094e2bba0bd9f5efeb3bf7f4",
+  "status": "observed-solver-candidates-not-approved-runtime",
+  "baseStatusReceipt": {
+    "schema": 1,
+    "repositoryId": 1414460988,
+    "status": "offline-signed-image-boot-status-exported",
+    "imageSha256": "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94",
+    "release": "20261017",
+    "statusSha256": "451a1e0514c959eb18ee94501a025f7728fea601502274ab6a86a67870305cf6",
+    "statusBytes": 679953,
+    "elapsedSeconds": 63.15,
+    "independentHost": false,
+    "readinessAuthorized": false
+  },
+  "packages": [
+    {
+      "file": "at-spi2-common_2.52.0-1build1_all.deb",
+      "package": "at-spi2-common",
+      "version": "2.52.0-1build1",
+      "arch": "all",
+      "sha256": "7e05959b067031468f21ae46c6653a6813f1dccd994ef12a0b5f75de0ed346b6",
+      "bytes": 8674,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/at-spi2-common_2.52.0-1build1_all.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "containerd.io_2.4.2-3~ubuntu.24.04~noble_amd64.deb",
+      "package": "containerd.io",
+      "version": "2.4.2-3~ubuntu.24.04~noble",
+      "arch": "amd64",
+      "sha256": "f811ab57d1f4bb0cce19df7d526da8c711d8ebea0447cc83da1999188e664122",
+      "bytes": 23271468,
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/containerd.io_2.4.2-3~ubuntu.24.04~noble_amd64.deb",
+      "repository": "docker"
+    },
+    {
+      "file": "docker-buildx-plugin_0.38.1-1~ubuntu.24.04~noble_amd64.deb",
+      "package": "docker-buildx-plugin",
+      "version": "0.38.1-1~ubuntu.24.04~noble",
+      "arch": "amd64",
+      "sha256": "642e9a8a0d115a8a57ad7045a4c7c2561522331197f0c087a762de1b72591672",
+      "bytes": 17800928,
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-buildx-plugin_0.38.1-1~ubuntu.24.04~noble_amd64.deb",
+      "repository": "docker"
+    },
+    {
+      "file": "docker-ce_5%3a29.9.2-1~ubuntu.24.04~noble_amd64.deb",
+      "package": "docker-ce",
+      "version": "5:29.9.2-1~ubuntu.24.04~noble",
+      "arch": "amd64",
+      "sha256": "95ddf7a2d8b8c0eb82d8597d4d604e294dcf741081f2e228524d5ab9bfd7c8ae",
+      "bytes": 24558208,
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-ce_29.9.2-1~ubuntu.24.04~noble_amd64.deb",
+      "repository": "docker"
+    },
+    {
+      "file": "docker-ce-cli_5%3a29.9.2-1~ubuntu.24.04~noble_amd64.deb",
+      "package": "docker-ce-cli",
+      "version": "5:29.9.2-1~ubuntu.24.04~noble",
+      "arch": "amd64",
+      "sha256": "74747b5c99000279b9b2c7eb82543b4121d8436a58aa3be7e78ac6681d74794f",
+      "bytes": 17595236,
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-ce-cli_29.9.2-1~ubuntu.24.04~noble_amd64.deb",
+      "repository": "docker"
+    },
+    {
+      "file": "docker-compose-plugin_5.7.0-1~ubuntu.24.04~noble_amd64.deb",
+      "package": "docker-compose-plugin",
+      "version": "5.7.0-1~ubuntu.24.04~noble",
+      "arch": "amd64",
+      "sha256": "61dd23ec4d0f6e4a99ef841f2ea2c0dc9cbada2c6ad99ffbd4f980ae957cc691",
+      "bytes": 8299316,
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-compose-plugin_5.7.0-1~ubuntu.24.04~noble_amd64.deb",
+      "repository": "docker"
+    },
+    {
+      "file": "fonts-liberation_1%3a2.1.5-3_all.deb",
+      "package": "fonts-liberation",
+      "version": "1:2.1.5-3",
+      "arch": "all",
+      "sha256": "065c2ab1abc9108b17d401016dc594b79750904390f095845c93bb06e1153acc",
+      "bytes": 1603290,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/f/fonts-liberation/fonts-liberation_2.1.5-3_all.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "libasound2-data_1.2.11-1ubuntu0.5_all.deb",
+      "package": "libasound2-data",
+      "version": "1.2.11-1ubuntu0.5",
+      "arch": "all",
+      "sha256": "32956095e69e419dac4ac2c2da81effbdc8e37f8bbc32fafb4459d857324ee20",
+      "bytes": 21634,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/a/alsa-lib/libasound2-data_1.2.11-1ubuntu0.5_all.deb",
+      "repository": "noble-updates",
+      "component": "main"
+    },
+    {
+      "file": "libasound2t64_1.2.11-1ubuntu0.5_amd64.deb",
+      "package": "libasound2t64",
+      "version": "1.2.11-1ubuntu0.5",
+      "arch": "amd64",
+      "sha256": "9aa660d6a24995400f042aad895dfe77781ab58adedec32f4b0ccbba9d58bb8b",
+      "bytes": 399726,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/a/alsa-lib/libasound2t64_1.2.11-1ubuntu0.5_amd64.deb",
+      "repository": "noble-updates",
+      "component": "main"
+    },
+    {
+      "file": "libatk-bridge2.0-0t64_2.52.0-1build1_amd64.deb",
+      "package": "libatk-bridge2.0-0t64",
+      "version": "2.52.0-1build1",
+      "arch": "amd64",
+      "sha256": "22b7d47e3c0f7953a78d3cfd309d1b20771085de9220fbe610c0989b9e808c9b",
+      "bytes": 66020,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/libatk-bridge2.0-0t64_2.52.0-1build1_amd64.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "libatk1.0-0t64_2.52.0-1build1_amd64.deb",
+      "package": "libatk1.0-0t64",
+      "version": "2.52.0-1build1",
+      "arch": "amd64",
+      "sha256": "42c5d4b00954f17c2c3c4b866844f691eb8b6d57bf08b59203e65f12dc84a4f9",
+      "bytes": 55282,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/libatk1.0-0t64_2.52.0-1build1_amd64.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "libatspi2.0-0t64_2.52.0-1build1_amd64.deb",
+      "package": "libatspi2.0-0t64",
+      "version": "2.52.0-1build1",
+      "arch": "amd64",
+      "sha256": "d686ace4080eca9c2d6ce8de69392a5ac56c846701894c0858922d4ce341a1d7",
+      "bytes": 80548,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/a/at-spi2-core/libatspi2.0-0t64_2.52.0-1build1_amd64.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "libdrm-intel1_2.4.125-1ubuntu0.1~24.04.2_amd64.deb",
+      "package": "libdrm-intel1",
+      "version": "2.4.125-1ubuntu0.1~24.04.2",
+      "arch": "amd64",
+      "sha256": "847195765b9ef7e7886677aeae9987aa54e496758b4e6e5a4ed2cb580b252244",
+      "bytes": 63868,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libd/libdrm/libdrm-intel1_2.4.125-1ubuntu0.1~24.04.2_amd64.deb",
+      "repository": "noble-updates",
+      "component": "main"
+    },
+    {
+      "file": "libgbm1_25.2.8-0ubuntu0.24.04.5_amd64.deb",
+      "package": "libgbm1",
+      "version": "25.2.8-0ubuntu0.24.04.5",
+      "arch": "amd64",
+      "sha256": "e841e7d681bec57ffff70df1a9950e5ff42b0f6def7d1a98d7e8671b180bbbe8",
+      "bytes": 34204,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/m/mesa/libgbm1_25.2.8-0ubuntu0.24.04.5_amd64.deb",
+      "repository": "noble-updates",
+      "component": "main"
+    },
+    {
+      "file": "libllvm20_1%3a20.1.2-0ubuntu1~24.04.3_amd64.deb",
+      "package": "libllvm20",
+      "version": "1:20.1.2-0ubuntu1~24.04.3",
+      "arch": "amd64",
+      "sha256": "f018e71c72c7a4742fb1aff9dc98b45586f42e6ea464d4918af7e3772b7f0658",
+      "bytes": 30574382,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/l/llvm-toolchain-20/libllvm20_20.1.2-0ubuntu1~24.04.3_amd64.deb",
+      "repository": "noble-updates",
+      "component": "main"
+    },
+    {
+      "file": "libpciaccess0_0.17-3ubuntu0.24.04.3_amd64.deb",
+      "package": "libpciaccess0",
+      "version": "0.17-3ubuntu0.24.04.3",
+      "arch": "amd64",
+      "sha256": "87a3b1c2a09f54d229e5e1f5424adc806e8f99bbb8aa8c8dea114b727f7a5a96",
+      "bytes": 19220,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libp/libpciaccess/libpciaccess0_0.17-3ubuntu0.24.04.3_amd64.deb",
+      "repository": "noble-updates",
+      "component": "main"
+    },
+    {
+      "file": "libx11-xcb1_2%3a1.8.7-1ubuntu0.1_amd64.deb",
+      "package": "libx11-xcb1",
+      "version": "2:1.8.7-1ubuntu0.1",
+      "arch": "amd64",
+      "sha256": "5ce7093e58aaaf753ed0904351a4e07f209e0c282ee8ef4f5f7988d0b40dccc1",
+      "bytes": 7796,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libx11/libx11-xcb1_1.8.7-1ubuntu0.1_amd64.deb",
+      "repository": "noble-updates",
+      "component": "main"
+    },
+    {
+      "file": "libxcb-dri3-0_1.15-1ubuntu2_amd64.deb",
+      "package": "libxcb-dri3-0",
+      "version": "1.15-1ubuntu2",
+      "arch": "amd64",
+      "sha256": "3d3d0e95e56ae16010a84883196b8153cba62d6831f9aaee2a68c46f20c7c004",
+      "bytes": 7142,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-dri3-0_1.15-1ubuntu2_amd64.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "libxcb-present0_1.15-1ubuntu2_amd64.deb",
+      "package": "libxcb-present0",
+      "version": "1.15-1ubuntu2",
+      "arch": "amd64",
+      "sha256": "2e36e6557e87dbfd64df3143cbf81a4f75c3447501a545b4730511d228b0dd17",
+      "bytes": 5676,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-present0_1.15-1ubuntu2_amd64.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "libxcb-randr0_1.15-1ubuntu2_amd64.deb",
+      "package": "libxcb-randr0",
+      "version": "1.15-1ubuntu2",
+      "arch": "amd64",
+      "sha256": "b5cb519823a05a617b543dc9b6a9289b7648b20048244abe021caa706309835a",
+      "bytes": 17862,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-randr0_1.15-1ubuntu2_amd64.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "libxcb-sync1_1.15-1ubuntu2_amd64.deb",
+      "package": "libxcb-sync1",
+      "version": "1.15-1ubuntu2",
+      "arch": "amd64",
+      "sha256": "14286795a258593259923619073e50c15345673befae2733f7b0577b07359aa8",
+      "bytes": 9312,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-sync1_1.15-1ubuntu2_amd64.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "libxcb-xfixes0_1.15-1ubuntu2_amd64.deb",
+      "package": "libxcb-xfixes0",
+      "version": "1.15-1ubuntu2",
+      "arch": "amd64",
+      "sha256": "0b2ab64af92a71e3d1a35e3c819880ee28d04bfac81360df68ae8d8e9663ebd2",
+      "bytes": 10190,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcb/libxcb-xfixes0_1.15-1ubuntu2_amd64.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "libxcomposite1_1%3a0.4.5-1build3_amd64.deb",
+      "package": "libxcomposite1",
+      "version": "1:0.4.5-1build3",
+      "arch": "amd64",
+      "sha256": "a12d5d9ae70b798cbbf284080eae32b87367561fc9c24492f641b8860ac0f308",
+      "bytes": 6320,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxcomposite/libxcomposite1_0.4.5-1build3_amd64.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "libxdamage1_1%3a1.1.6-1build1_amd64.deb",
+      "package": "libxdamage1",
+      "version": "1:1.1.6-1build1",
+      "arch": "amd64",
+      "sha256": "6891faf325e996ebd28ef53ebb9c043dc96f67327500490affc3e89d366d35ed",
+      "bytes": 6150,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxdamage/libxdamage1_1.1.6-1build1_amd64.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "libxfixes3_1%3a6.0.0-2build1_amd64.deb",
+      "package": "libxfixes3",
+      "version": "1:6.0.0-2build1",
+      "arch": "amd64",
+      "sha256": "0ee1015cccd063249e01c0cd0bf45f513c8ac9a1e5e485070c12e69192455e4a",
+      "bytes": 10764,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxfixes/libxfixes3_6.0.0-2build1_amd64.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "libxi6_2%3a1.8.1-1build1_amd64.deb",
+      "package": "libxi6",
+      "version": "2:1.8.1-1build1",
+      "arch": "amd64",
+      "sha256": "0ea7acb5e8a8ce4d6653b30e03a319bfe136db7bfb5ee7cad34c2aa1272ea8d9",
+      "bytes": 32404,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxi/libxi6_1.8.1-1build1_amd64.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "libxrandr2_2%3a1.5.2-2build1_amd64.deb",
+      "package": "libxrandr2",
+      "version": "2:1.5.2-2build1",
+      "arch": "amd64",
+      "sha256": "f2955a5e594f5724b58ad241d9231ea191cb36574a0d5e5ca6b661cd41d6256d",
+      "bytes": 19670,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxrandr/libxrandr2_1.5.2-2build1_amd64.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "libxrender1_1%3a0.9.10-1.1ubuntu0.1_amd64.deb",
+      "package": "libxrender1",
+      "version": "1:0.9.10-1.1ubuntu0.1",
+      "arch": "amd64",
+      "sha256": "6dfbda7f30bc5c77515622aed7b24e44e38a3c6a317d981894ab1eaafe55bd39",
+      "bytes": 19146,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxrender/libxrender1_0.9.10-1.1ubuntu0.1_amd64.deb",
+      "repository": "noble-updates",
+      "component": "main"
+    },
+    {
+      "file": "libxshmfence1_1.3-1build5_amd64.deb",
+      "package": "libxshmfence1",
+      "version": "1.3-1build5",
+      "arch": "amd64",
+      "sha256": "bc6de4bfaf9050a8ba83d4bcfb114131b081084a7972c03417f8523d52b5c742",
+      "bytes": 4764,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/libx/libxshmfence/libxshmfence1_1.3-1build5_amd64.deb",
+      "repository": "noble",
+      "component": "main"
+    },
+    {
+      "file": "mesa-libgallium_25.2.8-0ubuntu0.24.04.5_amd64.deb",
+      "package": "mesa-libgallium",
+      "version": "25.2.8-0ubuntu0.24.04.5",
+      "arch": "amd64",
+      "sha256": "36a2813f4dc26c713a716a776fab407e49e831706960b19fd7007ef907da38eb",
+      "bytes": 10788850,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/m/mesa/mesa-libgallium_25.2.8-0ubuntu0.24.04.5_amd64.deb",
+      "repository": "noble-updates",
+      "component": "main"
+    },
+    {
+      "file": "mongodb-mongosh_2.14.3_amd64.deb",
+      "package": "mongodb-mongosh",
+      "version": "2.14.3",
+      "arch": "amd64",
+      "sha256": "1fa311e05d6ec342c41d0e600a21aa82e5b45c6fba5546ef279b469a71875953",
+      "bytes": 61800068,
+      "source": "https://repo.mongodb.org/apt/ubuntu/dists/noble/mongodb-org/8.0/multiverse/binary-amd64/mongodb-mongosh_2.14.3_amd64.deb",
+      "repository": "mongo"
+    },
+    {
+      "file": "mongodb-org-server_8.0.38_amd64.deb",
+      "package": "mongodb-org-server",
+      "version": "8.0.38",
+      "arch": "amd64",
+      "sha256": "095bb91b05ae0cf37a85855bd72c0324d7a9cfe7d02989636343f8fd2f4a5f9b",
+      "bytes": 43426830,
+      "source": "https://repo.mongodb.org/apt/ubuntu/dists/noble/mongodb-org/8.0/multiverse/binary-amd64/mongodb-org-server_8.0.38_amd64.deb",
+      "repository": "mongo"
+    },
+    {
+      "file": "redis-server_8.12.0-1rl1~noble1_amd64.deb",
+      "package": "redis-server",
+      "version": "6:8.12.0-1rl1~noble1",
+      "arch": "amd64",
+      "sha256": "4484ec06b282f5f3039ed1de97afc3c11f07babb46674d429b08d5c850f9dc40",
+      "bytes": 8922912,
+      "source": "https://packages.redis.io/deb/pool/noble/r/re/redis-server_8.12.0-1rl1~noble1_amd64.deb",
+      "repository": "redis"
+    },
+    {
+      "file": "redis-tools_8.12.0-1rl1~noble1_amd64.deb",
+      "package": "redis-tools",
+      "version": "6:8.12.0-1rl1~noble1",
+      "arch": "amd64",
+      "sha256": "8973e2c4063d5972a79eb306307cb094bb1e8280781b8be5581cb8973d0d35dd",
+      "bytes": 572834,
+      "source": "https://packages.redis.io/deb/pool/noble/r/re/redis-tools_8.12.0-1rl1~noble1_amd64.deb",
+      "repository": "redis"
+    },
+    {
+      "file": "unzip_6.0-28ubuntu4.1_amd64.deb",
+      "package": "unzip",
+      "version": "6.0-28ubuntu4.1",
+      "arch": "amd64",
+      "sha256": "a505b9d491386167bd8e14e3383315a4a7d6539e4406745901ccf009a7988271",
+      "bytes": 174454,
+      "source": "https://archive.ubuntu.com/ubuntu/pool/main/u/unzip/unzip_6.0-28ubuntu4.1_amd64.deb",
+      "repository": "noble-updates",
+      "component": "main"
+    }
+  ],
+  "profiles": {
+    "ui": {
+      "packages": [
+        "at-spi2-common",
+        "fonts-liberation",
+        "libasound2-data",
+        "libasound2t64",
+        "libatk-bridge2.0-0t64",
+        "libatk1.0-0t64",
+        "libatspi2.0-0t64",
+        "libdrm-intel1",
+        "libgbm1",
+        "libllvm20",
+        "libpciaccess0",
+        "libx11-xcb1",
+        "libxcb-dri3-0",
+        "libxcb-present0",
+        "libxcb-randr0",
+        "libxcb-sync1",
+        "libxcb-xfixes0",
+        "libxcomposite1",
+        "libxdamage1",
+        "libxfixes3",
+        "libxi6",
+        "libxrandr2",
+        "libxrender1",
+        "libxshmfence1",
+        "mesa-libgallium",
+        "unzip"
+      ],
+      "solver": {
+        "status": "solver-closure-pass-on-supplied-snapshot",
+        "packages": 26,
+        "installCount": 26,
+        "baseImageSha256": "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94",
+        "statusSha256": "451a1e0514c959eb18ee94501a025f7728fea601502274ab6a86a67870305cf6",
+        "snapshotProvenanceVerified": false,
+        "runtimeVerified": false,
+        "readinessAuthorized": false
+      }
+    },
+    "full-ci": {
+      "packages": [
+        "at-spi2-common",
+        "containerd.io",
+        "docker-buildx-plugin",
+        "docker-ce",
+        "docker-ce-cli",
+        "docker-compose-plugin",
+        "fonts-liberation",
+        "libasound2-data",
+        "libasound2t64",
+        "libatk-bridge2.0-0t64",
+        "libatk1.0-0t64",
+        "libatspi2.0-0t64",
+        "libdrm-intel1",
+        "libgbm1",
+        "libllvm20",
+        "libpciaccess0",
+        "libx11-xcb1",
+        "libxcb-dri3-0",
+        "libxcb-present0",
+        "libxcb-randr0",
+        "libxcb-sync1",
+        "libxcb-xfixes0",
+        "libxcomposite1",
+        "libxdamage1",
+        "libxfixes3",
+        "libxi6",
+        "libxrandr2",
+        "libxrender1",
+        "libxshmfence1",
+        "mesa-libgallium",
+        "unzip"
+      ],
+      "solver": {
+        "status": "solver-closure-pass-on-supplied-snapshot",
+        "packages": 31,
+        "installCount": 31,
+        "baseImageSha256": "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94",
+        "statusSha256": "451a1e0514c959eb18ee94501a025f7728fea601502274ab6a86a67870305cf6",
+        "snapshotProvenanceVerified": false,
+        "runtimeVerified": false,
+        "readinessAuthorized": false
+      }
+    },
+    "ui-native-package-deps": {
+      "packages": [
+        "at-spi2-common",
+        "fonts-liberation",
+        "libasound2-data",
+        "libasound2t64",
+        "libatk-bridge2.0-0t64",
+        "libatk1.0-0t64",
+        "libatspi2.0-0t64",
+        "libdrm-intel1",
+        "libgbm1",
+        "libllvm20",
+        "libpciaccess0",
+        "libx11-xcb1",
+        "libxcb-dri3-0",
+        "libxcb-present0",
+        "libxcb-randr0",
+        "libxcb-sync1",
+        "libxcb-xfixes0",
+        "libxcomposite1",
+        "libxdamage1",
+        "libxfixes3",
+        "libxi6",
+        "libxrandr2",
+        "libxrender1",
+        "libxshmfence1",
+        "mesa-libgallium",
+        "mongodb-mongosh",
+        "mongodb-org-server",
+        "redis-server",
+        "redis-tools",
+        "unzip"
+      ],
+      "solver": {
+        "status": "solver-closure-pass-on-supplied-snapshot",
+        "packages": 30,
+        "installCount": 30,
+        "baseImageSha256": "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94",
+        "statusSha256": "451a1e0514c959eb18ee94501a025f7728fea601502274ab6a86a67870305cf6",
+        "snapshotProvenanceVerified": false,
+        "runtimeVerified": false,
+        "readinessAuthorized": false
+      }
+    }
+  },
+  "verification": "26 Ubuntu deb pins matched freshly fetched GPG-verified noble and noble-updates indexes; 9 MongoDB Redis Docker deb pins matched previous signed upstream receipt. No install, security patch approval or independent host proof. All 26 Ubuntu debs were also re-fetched using ci-lab-upstream.py and exact signed metadata/package checks on 2026-11-27.",
+  "omittedBasePackages": [
+    {
+      "package": "libc6",
+      "baseVersion": "2.39-0ubuntu8.9",
+      "observedVersion": "2.39-0ubuntu8.12"
+    },
+    {
+      "package": "libelf1t64",
+      "baseVersion": "0.190-1.1ubuntu0.1",
+      "observedVersion": "0.190-1.1ubuntu0.2"
+    },
+    {
+      "package": "libexpat1",
+      "baseVersion": "2.6.1-2ubuntu0.6",
+      "observedVersion": "2.6.1-2ubuntu0.7"
+    },
+    {
+      "package": "libglib2.0-0t64",
+      "baseVersion": "2.80.0-6ubuntu3.9",
+      "observedVersion": "2.80.0-6ubuntu3.10"
+    },
+    {
+      "package": "liblzma5",
+      "baseVersion": "5.6.1+really5.4.5-1ubuntu0.3",
+      "observedVersion": "5.6.1+really5.4.5-1ubuntu0.4"
+    },
+    {
+      "package": "libnss3",
+      "baseVersion": "2:3.98-1ubuntu0.2",
+      "observedVersion": "2:3.98-1ubuntu0.3"
+    },
+    {
+      "package": "libpcre2-8-0",
+      "baseVersion": "10.42-4ubuntu2.1",
+      "observedVersion": "10.42-4ubuntu2.2"
+    },
+    {
+      "package": "libsqlite3-0",
+      "baseVersion": "3.45.1-1ubuntu2.8",
+      "observedVersion": "3.45.1-1ubuntu2.11"
+    },
+    {
+      "package": "libsystemd0",
+      "baseVersion": "255.4-1ubuntu8.18",
+      "observedVersion": "255.4-1ubuntu8.19"
+    },
+    {
+      "package": "zlib1g",
+      "baseVersion": "1:1.3.dfsg-3.1ubuntu2.2",
+      "observedVersion": "1:1.3.dfsg-3.1ubuntu2.3"
+    }
+  ],
+  "toolchainReceipt": {
+    "schema": 1,
+    "repositoryId": 1414460988,
+    "sourceSha": "c8df6f811e74f06a4d62e23cdc2bae674d253a4e",
+    "status": "archive-pins-verified-not-approved-lock",
+    "artifacts": [
+      {
+        "id": "runner",
+        "version": "2.338.2",
+        "sha256": "baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40",
+        "source": "https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-linux-x64-2.338.2.tar.gz",
+        "file": "runner.tar.gz",
+        "bytes": 228071396
+      },
+      {
+        "id": "node",
+        "version": "22.23.5",
+        "sha256": "cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8",
+        "source": "https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.xz",
+        "file": "node.tar.xz",
+        "bytes": 31062912
+      },
+      {
+        "id": "gh",
+        "version": "2.106.0",
+        "sha256": "a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033",
+        "source": "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_linux_amd64.tar.gz",
+        "file": "gh.tar.gz",
+        "bytes": 15101741
+      },
+      {
+        "id": "browser",
+        "version": "154.0.8037.57",
+        "sha256": "5a6979d0ab7cf952ea575d35164e7bdce4872b2ced8f8a215c8f8e8eda00ee09",
+        "source": "https://storage.googleapis.com/chrome-for-testing-public/154.0.8037.57/linux64/chrome-headless-shell-linux64.zip",
+        "file": "chrome.zip",
+        "bytes": 120504312
+      }
+    ],
+    "readinessAuthorized": false
+  },
+  "observedDateUtc": "2026-11-27"
+}

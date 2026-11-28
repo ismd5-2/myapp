@@ -1551,6 +1551,47 @@ router.post(
   }
 );
 router.get(
+  "/system/updates/ci/registry",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 20, scope: "admin-ci-registry" }),
+  async (req, res) => {
+    if (!require("../services/adminPermissions").can(req.user, "updates.read"))
+      throw new AppError(403, "errors.forbidden");
+    const { priority = "", page = "1", query = "" } = req.query;
+    if (
+      typeof priority !== "string" ||
+      !["", "P0", "P1", "P2"].includes(priority) ||
+      typeof page !== "string" ||
+      !/^[1-9][0-9]{0,2}$/.test(page) ||
+      typeof query !== "string" ||
+      query.length > 100
+    )
+      throw new AppError(400, "errors.validation");
+    return res.apiSuccess(require("../services/ciEconomy").registry({ priority, page: Number(page), query }));
+  }
+);
+router.get(
+  "/system/updates/ci/coordinator",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 6, scope: "admin-ci-coordinator" }),
+  async (req, res) => {
+    if (!require("../services/adminPermissions").can(req.user, "updates.read"))
+      throw new AppError(403, "errors.forbidden");
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(require("../services/ciCoordinator").report());
+  }
+);
+router.get(
+  "/system/updates/ci/cost",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 3, scope: "admin-ci-cost" }),
+  async (req, res) => {
+    if (!require("../services/adminPermissions").can(req.user, "updates.read"))
+      throw new AppError(403, "errors.forbidden");
+    const { budget = "0" } = req.query;
+    if (typeof budget !== "string" || !/^(0|[1-9][0-9]{0,5})$/.test(budget))
+      throw new AppError(400, "errors.validation");
+    return res.apiSuccess(await require("../services/ciEconomy").report(Number(budget)));
+  }
+);
+router.get(
   "/system/updates/ci",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 6, scope: "admin-ci-status" }),
   async (req, res) => res.apiSuccess(await services.systemUpdates.ciStatus())

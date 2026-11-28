@@ -100,8 +100,10 @@ test(
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
 
       await page.$eval(rows + " button", button => button.click());
-      await page.waitForSelector("dialog[open]", { timeout: 12000 });
-      await page.$$eval(".task-center-v2-tab", buttons => buttons[1]?.click());
+      const eventsTab = await page.waitForSelector("dialog[open] .task-center-v2-tab:nth-child(2):not(:disabled)", {
+        timeout: 12000
+      });
+      await eventsTab.click();
       await page.waitForFunction(() => document.querySelector("dialog[open]")?.textContent.includes("task.log"), {
         timeout: 12000
       });
@@ -187,10 +189,12 @@ test(
       assert.deepEqual(errors, []);
       await page.evaluate(() => document.querySelector('[data-admin-tab="users"]').click());
       await page.waitForSelector("[data-admin-users-body]", { timeout: 14000 });
+      await page.waitForSelector("[data-task-center-header]", { timeout: 14000 });
       assert.equal(await page.evaluate(() => App.socket.listeners("task-center:changed").length), 1);
       assert.deepEqual(errors, []);
       await page.close();
     } finally {
+      await browser?.close();
       await services.tasks.stop().catch(() => {});
       services.realtime.close();
       await cluster.stop();

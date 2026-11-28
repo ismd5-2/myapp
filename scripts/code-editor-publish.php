@@ -184,21 +184,67 @@ CREDENTIAL;
         editorDir() . '/' . $id . '.push.log', environment: $environment);
 }
 
-function editorChecks(array $data, string $sha): array {
+function editorAppPr(array $pr, string $repository, string $branch, string $sha, string $base): bool {
+    return ($pr['user']['id'] ?? null) === 359040838 && ($pr['user']['type'] ?? '') === 'Bot'
+        && preg_match('~^editor/[a-f0-9]{24}$~D', $branch)
+        && ($pr['head']['ref'] ?? '') === $branch && ($pr['base']['ref'] ?? '') === 'main'
+        && ($pr['head']['sha'] ?? '') === $sha && ($pr['base']['sha'] ?? '') === $base
+        && ($pr['head']['repo']['id'] ?? null) === 1414460988 && ($pr['base']['repo']['id'] ?? null) === 1414460988
+        && ($pr['head']['repo']['private'] ?? false) === true
+        && ($pr['head']['repo']['full_name'] ?? '') === $repository && ($pr['base']['repo']['full_name'] ?? '') === $repository
+        && ($pr['state'] ?? '') === 'open' && ($pr['draft'] ?? true) === false;
+}
+function editorChecks(array $data, string $sha, ?string $verifiedEditorBranch = null): array {
     if (($data['total_count'] ?? 0) !== count($data['workflow_runs'] ?? []) || count($data['workflow_runs'] ?? []) > 100)
         throw new RuntimeException('ci_incomplete');
     $latest = [];
     foreach ($data['workflow_runs'] ?? [] as $run) {
         if (($run['head_sha'] ?? '') !== $sha || ($run['event'] ?? '') !== 'pull_request') continue;
+        if ($verifiedEditorBranch !== null && ($run['head_branch'] ?? '') !== $verifiedEditorBranch) throw new RuntimeException('ci_incomplete');
         $key = $run['path'] ?? '';
         if (!isset($latest[$key]) || $run['id'] > $latest[$key]['id']) $latest[$key] = $run;
     }
     if (!isset($latest['.github/workflows/ci.yml'])) return ['ready' => false];
     foreach ($latest as $run) {
         if (($run['status'] ?? '') !== 'completed') return ['ready' => false];
+        // The shared lab intentionally rejects App-authored PRs. Ignore only
+        // that exact skipped run for an independently verified editor PR.
+        if ($verifiedEditorBranch !== null && ($run['path'] ?? '') === '.github/workflows/quangpro-lab-ci.yml'
+            && ($run['head_branch'] ?? '') === $verifiedEditorBranch && ($run['conclusion'] ?? '') === 'skipped') continue;
         if (($run['conclusion'] ?? '') !== 'success') throw new RuntimeException('ci_failed');
     }
     return ['ready' => true, 'run' => $latest['.github/workflows/ci.yml']];
+}
+// Preserve the editor's hosted admission contract. A successful workflow
+// alone is not evidence of an actual required feature-suite step.
+function editorCiJobEvidence(array $run, array $data, string $sha, string $branch, array $labels): bool {
+    $id = $run['id'] ?? null; $attempt = $run['run_attempt'] ?? null;
+    if (!is_int($id) || $id < 1 || !is_int($attempt) || $attempt < 1
+        || ($run['path'] ?? '') !== '.github/workflows/ci.yml' || ($run['event'] ?? '') !== 'pull_request'
+        || ($run['head_sha'] ?? '') !== $sha || ($run['head_branch'] ?? '') !== $branch
+        || ($run['status'] ?? '') !== 'completed' || ($run['conclusion'] ?? '') !== 'success') return false;
+    $jobs = $data['jobs'] ?? null;
+    if (!is_array($jobs) || ($data['total_count'] ?? null) !== count($jobs) || count($jobs) > 100) return false;
+    foreach ($jobs as $job) {
+        if (($job['run_id'] ?? null) !== $id || ($job['run_attempt'] ?? null) !== $attempt) return false;
+    }
+    $passed = static function (string $name, array $steps) use ($jobs): bool {
+        $matches = array_values(array_filter($jobs, static fn($j) => ($j['name'] ?? '') === $name));
+        if (count($matches) !== 1 || ($matches[0]['status'] ?? '') !== 'completed'
+            || ($matches[0]['conclusion'] ?? '') !== 'success') return false;
+        foreach ($steps as $step) {
+            $matchesStep = array_values(array_filter($matches[0]['steps'] ?? [],
+                static fn($s) => ($s['name'] ?? '') === $step));
+            if (count($matchesStep) !== 1 || ($matchesStep[0]['conclusion'] ?? '') !== 'success') return false;
+        }
+        return true;
+    };
+    // Full CI needs its independent exact-SHA admission flow, not the editor's
+    // implicit merge path. Never silently downgrade a stronger label.
+    if (in_array('full-ci-required', $labels, true)) return false;
+    $steps = ['Run targeted PR checks', 'Verify checked-in Test Registry', 'Verify required exact-head feature suites'];
+    if (in_array('ci-standard', $labels, true)) $steps[] = 'Standard or Full mode additional unit checks';
+    return $passed('Fast checks', $steps) && $passed('Native contract tests', []);
 }
 function editorDeployment(array $data, string $sha): bool {
     if (($data['total_count'] ?? 0) !== count($data['workflow_runs'] ?? []))
@@ -378,24 +424,29 @@ function editorWorker(string $id, string $base): void {
         unset($token);
         $pr = editorGithubApi($repository, 'create_editor_pr', '/pulls', ['title' => 'feat: editor changes ' . $id, 'head' => $branch, 'base' => 'main',
             'body' => "User submitted saved source changes using Push GitHub. Offline source checks passed. Wait for exact-head GitHub CI before automatic merge; production uses the existing main deployment pipeline. No Full CI requested."]);
-        if (!is_int($pr['number'] ?? null)) throw new RuntimeException('github_permission');
+        if (!is_int($pr['number'] ?? null) || !editorAppPr($pr, $repository, $branch, $sha, $base)) throw new RuntimeException('github_permission');
         $set('ci', ['prNumber' => $pr['number'], 'url' => $pr['html_url']]);
         $deadline = time() + 2700;
         $earliestMerge = time() + 60;
         do {
-            $checks = editorChecks(editorGithubApi($repository, 'list_editor_ci', '/actions/runs?event=pull_request&head_sha=' . $sha . '&per_page=100'), $sha);
+            $current = editorGithubApi($repository, 'read_editor_pr', '/pulls/' . $pr['number']);
+            if (!editorAppPr($current, $repository, $branch, $sha, $base)) throw new RuntimeException('publish_stale');
+            $checks = editorChecks(editorGithubApi($repository, 'list_editor_ci', '/actions/runs?event=pull_request&head_sha=' . $sha . '&per_page=100'), $sha, $branch);
             if ($checks['ready'] && time() >= $earliestMerge) {
-                $jobs = editorGithubApi($repository, 'read_editor_ci_jobs', '/actions/runs/' . $checks['run']['id'] . '/jobs?per_page=100');
-                $names = [];
-                foreach ($jobs['jobs'] ?? [] as $job)
-                    if (($job['status'] ?? '') === 'completed' && ($job['conclusion'] ?? '') === 'success') $names[] = $job['name'];
-                if (!in_array('Fast checks', $names, true) || !in_array('Native contract tests', $names, true))
+                $run = $checks['run'];
+                if (!is_int($run['id'] ?? null) || !is_int($run['run_attempt'] ?? null) || $run['run_attempt'] < 1)
                     throw new RuntimeException('ci_incomplete');
-                $set('ci', ['ciUrl' => $checks['run']['html_url']]);
-                // Re-read head and main immediately before a SHA-guarded merge.
+                $jobs = editorGithubApi($repository, 'read_editor_ci_jobs',
+                    '/actions/runs/' . $run['id'] . '/attempts/' . $run['run_attempt'] . '/jobs?per_page=100');
+                $set('ci', ['ciUrl' => $run['html_url']]);
+                // Re-read head, base, labels and eligibility immediately before a SHA-guarded merge.
                 $fresh = editorGithubApi($repository, 'read_editor_pr', '/pulls/' . $pr['number']);
-                if (($fresh['head']['sha'] ?? '') !== $sha || ($fresh['base']['sha'] ?? '') !== $base)
+                if (!editorAppPr($fresh, $repository, $branch, $sha, $base)
+                    || array_column($current['labels'] ?? [], 'name') !== array_column($fresh['labels'] ?? [], 'name'))
                     throw new RuntimeException('publish_stale');
+                $labels = array_column($fresh['labels'] ?? [], 'name');
+                if (!editorCiJobEvidence($run, $jobs, $sha, $branch, $labels))
+                    throw new RuntimeException('ci_incomplete');
                 $set('merging');
                 $merged = editorGithubApi($repository, 'merge_editor_pr', '/pulls/' . $pr['number'] . '/merge',
                     ['sha' => $sha, 'merge_method' => 'squash'], 'PUT');

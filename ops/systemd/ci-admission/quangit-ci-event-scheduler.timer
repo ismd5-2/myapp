@@ -1,0 +1,11 @@
+[Unit]
+Description=QuangIT CI bounded reconciliation timer (candidate)
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+AccuracySec=15s
+Unit=quangit-ci-event-scheduler.service
+
+[Install]
+WantedBy=timers.target

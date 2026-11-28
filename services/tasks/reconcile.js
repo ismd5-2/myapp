@@ -11,6 +11,7 @@ const backupTrash = require("./adapters/backupTrash");
 const backupOffsite = require("./adapters/backupOffsite");
 const updates = require("./adapters/updates");
 const githubActions = require("./adapters/githubActions");
+const ciCoordinator = require("./adapters/ciCoordinator");
 const docker = require("./adapters/docker");
 const vpsFleet = require("./adapters/vpsFleet");
 const database = require("./adapters/database");
@@ -18,6 +19,7 @@ const storage = require("./adapters/storage");
 const repair = require("./adapters/repair");
 const email = require("./adapters/email");
 const application = require("./adapters/application");
+const labDr = require("./adapters/labDr");
 const adapters = new Map(
   [
     coreJob,
@@ -27,13 +29,15 @@ const adapters = new Map(
     backupOffsite,
     updates,
     githubActions,
+    ciCoordinator,
     docker,
     vpsFleet,
     database,
     storage,
     repair,
     email,
-    application
+    application,
+    labDr
   ].map(adapter => [adapter.id, adapter])
 );
 const PAGE_SIZE = 100;

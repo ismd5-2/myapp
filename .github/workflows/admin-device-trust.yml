@@ -4,31 +4,7 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - '.github/workflows/admin-device-trust.yml'
-      - 'middleware/admin.js'
-      - 'middleware/recentAuth.js'
-      - 'models/AdminTrustedDevice.js'
-      - 'models/AuthSession.js'
-      - 'models/PasskeyChallenge.js'
-      - 'models/LoginApproval.js'
-      - 'services/adminDeviceTrust.js'
-      - 'services/adminEditorBodyParser.js'
-      - 'services/auth.js'
-      - 'services/passkeys.js'
-      - 'services/accountControl.js'
-      - 'services/loginSecurity.js'
-      - 'services/realtime.js'
-      - 'services/traceObservability.js'
-      - 'routers/auth.js'
-      - 'routers/adminAccess.js'
-      - 'routers/tracingAdmin.js'
-      - 'admin-assets/js/admin*.js'
-      - 'admin-assets/css/admin-navigation.css'
-      - 'admin-assets/js/core-platform.js'
-      - 'views/themes/default/users/content.ejs'
-      - 'test/integration/admin-device-trust-mongo.test.js'
-      - 'test/browser/admin-device-trust.browser.test.js'
-      - 'test/browser/ui3-admin-tracing.browser.test.js'
+      - ".github/workflows/admin-device-trust.yml"
 permissions:
   contents: read
 concurrency:

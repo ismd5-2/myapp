@@ -5,25 +5,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/cleanup-cron.yml"
-      - "services/cron*.js"
-      - "services/retention*.js"
-      - "services/cleanup.js"
-      - "services/backup.js"
-      - "services/systemTasks.js"
-      - "services/trash.js"
-      - "services/permissionEngine.js"
-      - "models/Cron*.js"
-      - "models/RetentionRun.js"
-      - "routers/admin.js"
-      - "routers/coreAdmin.js"
-      - "migrations/*cleanup_cron.js"
-      - "admin-assets/js/admin*.js"
-      - "admin-assets/js/admin/system.js"
-      - "admin-assets/js/admin/website.js"
-      - "admin-assets/js/core-platform.js"
-      - "admin-assets/js/retention-manager.js"
-      - "locales/*.json"
-      - "test/**/*cron*.test.js"
   workflow_dispatch:
 permissions:
   contents: read

@@ -12,7 +12,28 @@ function load() {
     if (error.code !== "ENOENT") throw error;
     cache = new Map();
   }
+  // Supplemental CI observation kinds, outside the frozen 110-activity baseline.
   for (const legacy of [
+    {
+      id: "CI-RESERVATION-OBSERVATION",
+      kind: "ci.coordinator.reservation",
+      name: "CI runner reservation",
+      category: "update",
+      priority: "P1",
+      riskLevel: "medium",
+      telemetryMode: "domain-adapter",
+      capabilities: { cancel: false, retry: false, resume: false, archive: false }
+    },
+    {
+      id: "CI-RECOVERY-OBSERVATION",
+      kind: "ci.coordinator.recovery",
+      name: "CI recovery recommendation",
+      category: "update",
+      priority: "P1",
+      riskLevel: "medium",
+      telemetryMode: "domain-adapter",
+      capabilities: { cancel: false, retry: false, resume: false, archive: false }
+    },
     {
       id: "LEGACY-BACKUP",
       kind: "backup",
@@ -88,6 +109,35 @@ function load() {
   ])
     if (!cache.has(legacy.kind))
       cache.set(legacy.kind, Object.freeze({ ...legacy, coverage: "partial", enabled: true }));
+  // Supplement the historical 110-activity coverage baseline without relabeling
+  // its static acceptance as runtime verification. LDR is read-only telemetry.
+  for (const [operation, name, category] of [
+    ["backup", "CI Lab: backup", "backup"],
+    ["restore", "CI Lab: restore", "backup"],
+    ["migration", "CI Lab: migration", "backup"],
+    ["preflight", "CI Lab: preflight", "infrastructure"],
+    ["runner", "CI Lab: runner recovery", "infrastructure"],
+    ["drill", "CI Lab: disaster drill", "backup"]
+  ]) {
+    const kind = "lab.dr." + operation;
+    if (!cache.has(kind))
+      cache.set(
+        kind,
+        Object.freeze({
+          id: "LDR-" + operation.toUpperCase(),
+          kind,
+          name,
+          category,
+          priority: "P0",
+          riskLevel: operation === "preflight" ? "low" : "high",
+          telemetryMode: "domain-adapter",
+          coverage: "partial",
+          enabled: true,
+          runtimeVerified: false,
+          capabilities: { cancel: false, retry: false, resume: false, archive: true }
+        })
+      );
+  }
   return cache;
 }
 function get(kind) {

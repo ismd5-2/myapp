@@ -1,0 +1,31 @@
+[Unit]
+Description=QuangIT CI signed event receiver (candidate)
+After=network.target
+ConditionPathExists=/etc/quangit-ci-webhook/secret
+
+[Service]
+Type=simple
+User=qit-ci-webhook
+Group=qit-ci-webhook
+UMask=0077
+ExecStart=/opt/quangit-ci/toolchains/node22/bin/node /opt/quangit-ci/event-candidate/scripts/ci-admission-receiver.cjs --spool /var/lib/quangit-ci-webhook/spool --secret-file /etc/quangit-ci-webhook/secret --port 43183
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+ReadWritePaths=/var/lib/quangit-ci-webhook/spool
+MemoryMax=192M
+TasksMax=24
+
+[Install]
+WantedBy=multi-user.target

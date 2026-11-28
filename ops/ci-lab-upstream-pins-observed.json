@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "repositoryId": 1414460988,
+  "sourceSha": "f974aa78b54114bf77d2b7354011676628bee397",
+  "repositories": [
+    {
+      "id": "mongo",
+      "fingerprint": "4B0752C1BCA238C0B4EE14DC41DE058A4E7DCA05",
+      "pins": [
+        {
+          "package": "mongodb-org-server",
+          "version": "8.0.38",
+          "sha256": "095bb91b05ae0cf37a85855bd72c0324d7a9cfe7d02989636343f8fd2f4a5f9b"
+        },
+        {
+          "package": "mongodb-mongosh",
+          "version": "2.14.3",
+          "sha256": "1fa311e05d6ec342c41d0e600a21aa82e5b45c6fba5546ef279b469a71875953"
+        }
+      ]
+    },
+    {
+      "id": "redis",
+      "fingerprint": "54318FA4052D1E61A6B6F7BB5F4349D6BF53AA0C",
+      "pins": [
+        {
+          "package": "redis-server",
+          "version": "6:8.12.0-1rl1~noble1",
+          "sha256": "4484ec06b282f5f3039ed1de97afc3c11f07babb46674d429b08d5c850f9dc40"
+        },
+        {
+          "package": "redis-tools",
+          "version": "6:8.12.0-1rl1~noble1",
+          "sha256": "8973e2c4063d5972a79eb306307cb094bb1e8280781b8be5581cb8973d0d35dd"
+        }
+      ]
+    },
+    {
+      "id": "docker",
+      "fingerprint": "9DC858229FC7DD38854AE2D88D81803C0EBFCD88",
+      "pins": [
+        {
+          "package": "containerd.io",
+          "version": "2.4.2-3~ubuntu.24.04~noble",
+          "sha256": "f811ab57d1f4bb0cce19df7d526da8c711d8ebea0447cc83da1999188e664122"
+        },
+        {
+          "package": "docker-buildx-plugin",
+          "version": "0.38.1-1~ubuntu.24.04~noble",
+          "sha256": "642e9a8a0d115a8a57ad7045a4c7c2561522331197f0c087a762de1b72591672"
+        },
+        {
+          "package": "docker-ce-cli",
+          "version": "5:29.9.2-1~ubuntu.24.04~noble",
+          "sha256": "74747b5c99000279b9b2c7eb82543b4121d8436a58aa3be7e78ac6681d74794f"
+        },
+        {
+          "package": "docker-ce",
+          "version": "5:29.9.2-1~ubuntu.24.04~noble",
+          "sha256": "95ddf7a2d8b8c0eb82d8597d4d604e294dcf741081f2e228524d5ab9bfd7c8ae"
+        },
+        {
+          "package": "docker-compose-plugin",
+          "version": "5.7.0-1~ubuntu.24.04~noble",
+          "sha256": "61dd23ec4d0f6e4a99ef841f2ea2c0dc9cbada2c6ad99ffbd4f980ae957cc691"
+        }
+      ]
+    },
+    {
+      "id": "ubuntu-security-main",
+      "fingerprint": "F6ECB3762474EDA9D21B7022871920D1991BC93C",
+      "pins": [
+        {
+          "package": "libc6",
+          "version": "2.39-0ubuntu8.12",
+          "sha256": "d821b41fc59cb4978ecd53bc83e5c964ac15d305c8d2ac4c8a35aebe55010fb9"
+        }
+      ]
+    }
+  ],
+  "status": "observed-pins-not-approved-closure",
+  "observedDateUtc": "2026-11-27",
+  "verification": "Real re-fetch with pinned signing fingerprints, signed repository metadata, verified index SHA256 and size, exact package pin and downloaded package metadata; 10 packages. Redis key independent custody review pending. No installation.",
+  "baseManifest": {
+    "source": "https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-amd64.manifest",
+    "sha256": "78d7da6ab1556daa6c0f685bf4e0e3da36395f170e8fad411d7ba032f14d08c2",
+    "lines": 664,
+    "verification": "Matched signed Ubuntu release checksum; not a dpkg status snapshot."
+  }
+}

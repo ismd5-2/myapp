@@ -1,0 +1,368 @@
+name: Consolidated UI CI
+on:
+  pull_request:
+    branches:
+    - main
+    types:
+    - opened
+    - synchronize
+    - reopened
+    - ready_for_review
+    paths:
+    - scripts/ci-ui-tests.js
+    - .github/workflows/ui-ci.yml
+    - .github/workflows/ui5-media.yml
+    - .github/workflows/ui6-admin.yml
+    - .github/workflows/ui7-user-addon.yml
+    - .github/workflows/ui8-polish.yml
+    - .github/workflows/ui9-regression.yml
+    - admin-assets/css/admin-navigation.css
+    - admin-assets/js/addon-manager.js
+    - admin-assets/js/admin-assistant.js
+    - admin-assets/js/admin-docker-build.js
+    - admin-assets/js/admin-docker-detail.js
+    - admin-assets/js/admin-docker-operations.js
+    - admin-assets/js/admin-docker.js
+    - admin-assets/js/admin-navigation.js
+    - admin-assets/js/admin-operations.js
+    - admin-assets/js/admin-ssh.js
+    - admin-assets/js/admin-tracing.js
+    - admin-assets/js/admin-updates.js
+    - admin-assets/js/admin.js
+    - admin-assets/js/admin/addons.js
+    - admin-assets/js/admin/affiliate.js
+    - admin-assets/js/admin/analytics.js
+    - admin-assets/js/admin/android.js
+    - admin-assets/js/admin/automation-batches.js
+    - admin-assets/js/admin/automation-packages.js
+    - admin-assets/js/admin/automation-triggers.js
+    - admin-assets/js/admin/automation.js
+    - admin-assets/js/admin/commerce.js
+    - admin-assets/js/admin/deposits.js
+    - admin-assets/js/admin/mobile-app.js
+    - admin-assets/js/admin/nginx.js
+    - admin-assets/js/admin/osint.js
+    - admin-assets/js/admin/security.js
+    - admin-assets/js/admin/seo.js
+    - admin-assets/js/admin/system.js
+    - admin-assets/js/admin/users.js
+    - admin-assets/js/admin/wallets.js
+    - admin-assets/js/admin/website.js
+    - admin-assets/js/api-management.js
+    - admin-assets/js/audit-log.js
+    - admin-assets/js/core-platform-guide.js
+    - admin-assets/js/core-platform.js
+    - admin-assets/js/credentials.js
+    - admin-assets/js/data-transfer.js
+    - admin-assets/js/database-documents.js
+    - admin-assets/js/database-explorer.js
+    - admin-assets/js/database-governance.js
+    - admin-assets/js/database-workbench.js
+    - admin-assets/js/language-editor.js
+    - admin-assets/js/layout-editor.js
+    - admin-assets/js/log-formatter.js
+    - admin-assets/js/login-methods-admin.js
+    - admin-assets/js/release-smoke.js
+    - admin-assets/js/security-defense.js
+    - admin-assets/js/slo-capacity.js
+    - admin-assets/js/system-guide.js
+    - admin-assets/js/system-health.js
+    - admin-assets/js/system-tasks.js
+    - admin-assets/js/trash.js
+    - admin-assets/js/ui-admin.js
+    - admin-assets/js/webhooks.js
+    - examples/addons/*/addon.json
+    - examples/addons/_shared/assets/**
+    - examples/addons/file-manager/**
+    - locales/*.json
+    - middleware/admin.js
+    - middleware/errorHandler.js
+    - middleware/securityHeaders.js
+    - models/AddonLimitPolicy.js
+    - ops/ci-consolidated-suites.json
+    - public/css/**
+    - public/css/custom.css
+    - public/css/style.bundle.css
+    - public/css/ui-media.css
+    - public/js/**
+    - public/js/affiliate.js
+    - public/js/deposits.js
+    - public/js/profile-info.js
+    - public/js/pwa.js
+    - public/js/scripts.js
+    - public/js/shop.js
+    - public/js/ui-clipboard.js
+    - public/js/ui-components.js
+    - public/js/ui-editors.js
+    - public/js/ui-feedback.js
+    - public/js/ui-forms.js
+    - public/js/ui-media.js
+    - public/js/ui-user.js
+    - public/js/wallet.js
+    - scripts/ci-consolidated-scope.js
+    - scripts/ci-workflow-scope.js
+    - services/addons/bodyParser.js
+    - services/addons/limits.js
+    - services/adminEditorBodyParser.js
+    - services/adminEditorPolicy.js
+    - services/frontendI18n.js
+    - services/httpServerTimeouts.js
+    - services/pageNavigation.js
+    - test/browser/addon-limits-editors.browser.test.js
+    - test/browser/admin-editor-unlimited.browser.test.js
+    - test/browser/http-error-pages.browser.test.js
+    - test/browser/mobile-footer-ajax.browser.test.js
+    - test/browser/navigation-n3.browser.test.js
+    - test/browser/page-loader-modes.browser.test.js
+    - test/browser/release-smoke-matrix.test.js
+    - test/browser/ui3-deposits.browser.test.js
+    - test/browser/ui3-outbox-audit.browser.test.js
+    - test/browser/ui3-shop-*.browser.test.js
+    - test/browser/ui5-media.browser.test.js
+    - test/browser/ui5-real-media.browser.test.js
+    - test/browser/ui6-*.browser.test.js
+    - test/browser/ui6-admin-adoption.browser.test.js
+    - test/browser/ui7-*.browser.test.js
+    - test/browser/ui8-*.browser.test.js
+    - test/browser/ui9-*.browser.test.js
+    - test/helpers/modal-editors.js
+    - test/integration/addon-limits-files-mongo.test.js
+    - test/unit/ci-consolidated-scope.test.js
+    - test/unit/mobile-shell.test.js
+    - test/unit/pwa-worker.test.js
+    - views/themes/default/**
+    - views/themes/default/account/info.ejs
+    - views/themes/default/auth/*.ejs
+    - views/themes/default/container.ejs
+    - views/themes/default/error/http.ejs
+    - views/themes/default/mobile/nav.ejs
+    - views/themes/default/users/**
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: ui-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  scope:
+    name: Select affected ui suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    outputs:
+      ui5_media: ${{ steps.select.outputs.ui5_media }}
+      ui6_admin: ${{ steps.select.outputs.ui6_admin }}
+      ui7_user_addon: ${{ steps.select.outputs.ui7_user_addon }}
+      ui8_polish: ${{ steps.select.outputs.ui8_polish }}
+      ui9_regression: ${{ steps.select.outputs.ui9_regression }}
+      any: ${{ steps.select.outputs.any }}
+      isolated: ${{ steps.route.outputs.backend == 'isolated' }}
+      runner_id: ${{ steps.route.outputs.runner_id }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - id: select
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        EVENT_NAME: ${{ github.event_name }}
+      run: node scripts/ci-consolidated-scope.js ui "$EVENT_NAME" "$BASE_SHA" "$HEAD_SHA"
+    - id: route
+      env:
+        ISOLATED: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.repository.private == true && github.event.pull_request.head.repo.private == true && github.repository_id == '1414460988' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner && vars.QUANGIT_UI_LAB_READY == 'true' }}
+        DR_READY: ${{ vars.QUANGIT_LAB_DR_READY }}
+        ADMISSION_LEASE: ${{ vars.QUANGIT_UI_RUNNER_LEASE }}
+        EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: node scripts/ci-admission-route.cjs ui
+
+  browser:
+    name: UI consolidated checks
+    needs: [scope, lab]
+    if: always() && needs.scope.result == 'success' && needs.scope.outputs.any == 'true' && (needs.lab.result == 'success' || needs.lab.result == 'skipped')
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: npm
+        cache-dependency-path: package-lock.json
+    - run: npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
+    - name: Start isolated standalone Mongo fixture
+      if: needs.scope.outputs.ui5_media == 'true'
+      run: |
+        set -euo pipefail
+        docker run -d --name ui-ci-standalone --ulimit nofile=64000:64000 -p 127.0.0.1:27017:27017 mongo:7
+        for attempt in {1..45}; do
+          if docker exec ui-ci-standalone mongosh --quiet --eval 'if(db.adminCommand({ping:1}).ok !== 1)quit(1)' >/dev/null; then exit 0; fi
+          sleep 1
+        done
+        exit 1
+    - name: UI5 standalone media and file contracts
+      if: needs.scope.outputs.ui5_media == 'true'
+      env:
+        NODE_ENV: test
+        LOG_LEVEL: error
+        CACHE_DRIVER: memory
+        JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+        TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        APP_NAME: Test Application
+        APP_URL: http://localhost:3000
+        UI_LAB_PASSED: ${{ needs.lab.result == 'success' }}
+        UI5_MEDIA: ${{ needs.scope.outputs.ui5_media }}
+        STORAGE_ROOT: /tmp/ui5-media-storage
+        MONGO_URI: mongodb://127.0.0.1:27017/app_ci_ui5_media?directConnection=true
+      run: |-
+        set -o pipefail
+        PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node scripts/ci-ui-tests.js standalone 2>&1 | tee ui5-media-browser.log
+    - name: Remove standalone fixture
+      if: always() && needs.scope.outputs.ui5_media == 'true'
+      run: docker rm -fv ui-ci-standalone || true
+    - name: Start isolated shared replica fixture
+      if: needs.scope.outputs.ui6_admin == 'true' || needs.scope.outputs.ui7_user_addon == 'true' || needs.scope.outputs.ui8_polish == 'true' || needs.scope.outputs.ui9_regression ==
+        'true'
+      run: |
+        docker run -d --ulimit nofile=64000:64000 --name ui-ci-replica -p 127.0.0.1:27017:27017 -p 127.0.0.1:37179:27017 mongo:7 mongod --replSet ui9ci --bind_ip_all
+        for attempt in {1..30}; do
+          if docker exec ui-ci-replica mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' >/dev/null; then break; fi
+          sleep 1
+        done
+        docker exec ui-ci-replica mongosh --quiet --eval 'rs.initiate({_id:"ui9ci",members:[{_id:0,host:"127.0.0.1:27017"}]})'
+        for attempt in {1..30}; do
+          if docker exec ui-ci-replica mongosh --quiet --eval 'if(!db.hello().isWritablePrimary)quit(1)' >/dev/null; then exit 0; fi
+          sleep 1
+        done
+        exit 1
+    - name: Run distinct selected replica UI tests
+      if: needs.scope.outputs.ui6_admin == 'true' || needs.scope.outputs.ui7_user_addon == 'true' || needs.scope.outputs.ui8_polish == 'true' || needs.scope.outputs.ui9_regression ==
+        'true'
+      env:
+        NODE_ENV: test
+        LOG_LEVEL: error
+        CACHE_DRIVER: memory
+        JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+        TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        APP_NAME: Test Application
+        APP_URL: http://localhost:3000
+        STORAGE_ROOT: /tmp/ui-ci-storage
+        MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+        UI3_COMPLETION_MONGO_URI: mongodb://127.0.0.1:37179/app_ci?directConnection=true
+        UI9_SCREENSHOT_DIR: /tmp/ui9-screenshots
+        UI_LAB_PASSED: ${{ needs.lab.result == 'success' }}
+        UI5_MEDIA: ${{ needs.scope.outputs.ui5_media }}
+        UI6_ADMIN: ${{ needs.scope.outputs.ui6_admin }}
+        UI7_USER_ADDON: ${{ needs.scope.outputs.ui7_user_addon }}
+        UI8_POLISH: ${{ needs.scope.outputs.ui8_polish }}
+        UI9_REGRESSION: ${{ needs.scope.outputs.ui9_regression }}
+      run: |-
+        set -o pipefail
+        export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
+        export CHROME_PATH="$PASSKEY_BROWSER_BIN"
+        node scripts/ci-ui-tests.js 2>&1 | tee ui-ci-browser.log
+    - name: Remove replica fixture
+      if: always() && (needs.scope.outputs.ui6_admin == 'true' || needs.scope.outputs.ui7_user_addon == 'true' || needs.scope.outputs.ui8_polish == 'true' || needs.scope.outputs.ui9_regression
+        == 'true')
+      run: docker rm -fv ui-ci-replica || true
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: ui-ci-${{ github.run_id }}
+        path: |-
+          ui5-media-browser.log
+          ui-ci-browser.log
+          /tmp/ui9-screenshots/*.png
+          /tmp/ui8-skeleton-*.png
+          /tmp/ui6-*-390.png
+        if-no-files-found: ignore
+        retention-days: 7
+  lab:
+    name: UI isolated lab checks
+    needs: scope
+    if: >-
+      vars.QUANGIT_UI_LAB_READY == 'true' && vars.QUANGIT_LAB_DR_READY == 'true' &&
+      github.event.repository.private == true &&
+      needs.scope.outputs.any == 'true' &&
+      needs.scope.outputs.isolated == 'true' &&
+      github.repository_id == '1414460988' &&
+      ((github.event_name == 'pull_request' &&
+        !github.event.pull_request.draft &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login == github.repository_owner) ||
+       (github.event_name == 'workflow_dispatch' &&
+        github.actor == github.repository_owner &&
+        github.ref == 'refs/heads/main'))
+    runs-on: [self-hosted, Linux, X64, quangit-ui-isolated]
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Verify isolated lab runner identity
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          test "$(systemd-detect-virt)" = kvm
+          test -f /etc/quangit-ci-isolated-runner
+          test "$(stat -c %u /etc/quangit-ci-isolated-runner)" = 0
+          test ! -w /etc/quangit-ci-isolated-runner
+          grep -qx ui /etc/quangit-ci-isolated-runner
+          test ! -S /var/run/docker.sock
+          mount_types=$(findmnt -rn -o FSTYPE)
+          if grep -Eq "^(9p|virtiofs)$" <<< "$mount_types"; then exit 1; fi
+          if sudo -n true; then exit 1; fi
+          test ! -e /home/quangit-ci
+          test ! -e /www/server/app-update
+          test "$(node -p 'process.versions.node.split(".")[0]')" = 22
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          clean: true
+      - name: Verify exact head and install locked dependencies
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          test "$(sha256sum package-lock.json | cut -d' ' -f1)" = "$(cat /etc/quangit-ci-ui-lock.sha256)"
+          npm ci --offline --ignore-scripts --no-audit --no-fund
+      - name: Verify reserved UI runner identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_RUNNER_ID: ${{ needs.scope.outputs.runner_id }}
+        run: node scripts/ci-admission-job.cjs ui
+      - name: Run isolated selected browser contracts
+        env:
+          UI5_MEDIA: ${{ needs.scope.outputs.ui5_media }}
+          UI6_ADMIN: ${{ needs.scope.outputs.ui6_admin }}
+          UI7_USER_ADDON: ${{ needs.scope.outputs.ui7_user_addon }}
+          UI8_POLISH: ${{ needs.scope.outputs.ui8_polish }}
+          UI9_REGRESSION: ${{ needs.scope.outputs.ui9_regression }}
+          NODE_ENV: test
+          CACHE_DRIVER: memory
+        run: |
+          set -euo pipefail
+          export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
+          test -x "$PASSKEY_BROWSER_BIN"
+          unset MONGO_URI WALLET_MONGO_URI REDIS_URL
+          export NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1
+          export UI9_SCREENSHOT_DIR="$PWD/.tmp/ci-ui-lab"
+          mkdir -p "$UI9_SCREENSHOT_DIR"
+          node scripts/ci-ui-tests.js lab 2>&1 | tee ui-lab-browser.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-lab-${{ github.run_id }}
+          path: |
+            ui-lab-browser.log
+            .tmp/ci-ui-lab/*.png
+          if-no-files-found: ignore
+          retention-days: 7

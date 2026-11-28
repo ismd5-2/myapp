@@ -1,0 +1,461 @@
+name: Consolidated Operations CI
+on:
+  pull_request:
+    branches:
+    - main
+    types:
+    - opened
+    - synchronize
+    - reopened
+    - ready_for_review
+    paths:
+    - .github/workflows/cleanup-cron.yml
+    - .github/workflows/incident-center.yml
+    - .github/workflows/management-automation.yml
+    - .github/workflows/nc-operational-upgrades.yml
+    - .github/workflows/operations-ci.yml
+    - .github/workflows/repair-center.yml
+    - admin-assets/js/admin*.js
+    - admin-assets/js/admin/code-editor.js
+    - admin-assets/js/admin/config-center.js
+    - admin-assets/js/admin/error-pages.js
+    - admin-assets/js/admin/system.js
+    - admin-assets/js/admin/website.js
+    - admin-assets/js/backup-recovery.js
+    - admin-assets/js/core-platform.js
+    - admin-assets/js/incident-center.js
+    - admin-assets/js/management.js
+    - admin-assets/js/operation-inspector.js
+    - admin-assets/js/repair-center.js
+    - admin-assets/js/retention-manager.js
+    - examples/addons/file-manager/**
+    - locales/*.json
+    - migrations/*cleanup_cron.js
+    - migrations/*repair_center.js
+    - migrations/20261112_001_incident_center.js
+    - migrations/20261115_001_management_automation.js
+    - models/Automation*.js
+    - models/Config*.js
+    - models/CoreEvent.js
+    - models/CoreJob.js
+    - models/Cron*.js
+    - models/DocumentTemplate.js
+    - models/Incident*.js
+    - models/KeyRotationRun.js
+    - models/ManagementNode.js
+    - models/ModuleRecoveryState.js
+    - models/RepairDispatch.js
+    - models/RepairRun.js
+    - models/RetentionRun.js
+    - models/Smtp*.js
+    - ops/ci-consolidated-suites.json
+    - public/js/document*.js
+    - public/js/global-search.js
+    - public/js/scripts.js
+    - public/js/ui-media.js
+    - routers/admin.js
+    - routers/configCenter.js
+    - routers/coreAdmin.js
+    - routers/documentTemplates.js
+    - routers/incidentCenter.js
+    - routers/management.js
+    - routers/operationInspector.js
+    - routers/repairDispatch.js
+    - scripts/admin-operations-agent.php
+    - scripts/ci-consolidated-scope.js
+    - scripts/portable-recovery.cjs
+    - scripts/recovery-escrow.cjs
+    - scripts/secret-keyring.cjs
+    - server.js
+    - services/adminHostBridge.js
+    - services/audit.js
+    - services/automationRules.js
+    - services/backup*.js
+    - services/backup.js
+    - services/cleanup.js
+    - services/configCenter.js
+    - services/configRegistry.js
+    - services/cron*.js
+    - services/document*.js
+    - services/email*.js
+    - services/emailOutbox.js
+    - services/errorPages.js
+    - services/eventBus.js
+    - services/eventDeliveries.js
+    - services/featureFlags.js
+    - services/incident*.js
+    - services/incidentCenter.js
+    - services/jobQueue.js
+    - services/keyRotation.js
+    - services/managementNodes.js
+    - services/migrations.js
+    - services/moduleAutoRecovery.js
+    - services/moduleRegistry.js
+    - services/notification.js
+    - services/operationInspector.js
+    - services/permissionEngine.js
+    - services/realtime.js
+    - services/repair*.js
+    - services/repairDispatch.js
+    - services/retention*.js
+    - services/runtimeIdentity.js
+    - services/secret*.js
+    - services/smtpHealth.js
+    - services/systemTasks.js
+    - services/trash.js
+    - test/**/*cron*.test.js
+    - test/**/incident-center*.js
+    - test/**/management*
+    - test/**/repair-center*.js
+    - test/browser/backup-dropzone.browser.test.js
+    - test/browser/document-studio.browser.test.js
+    - test/browser/nc-*.browser.test.js
+    - test/browser/ui3-configs.browser.test.js
+    - test/helpers/backup-import-worker.cjs
+    - test/helpers/key-rotation-worker.cjs
+    - test/helpers/repair-node-worker.cjs
+    - test/integration/*inspector*-mongo.test.js
+    - test/integration/*rotation-mongo.test.js
+    - test/integration/*smtp-mongo.test.js
+    - test/integration/*static-mongo.test.js
+    - test/integration/backup-import-restart-mongo.test.js
+    - test/integration/config-center-mongo.test.js
+    - test/integration/core-backup-mongo.test.js
+    - test/integration/document-studio-mongo.test.js
+    - test/integration/incident-center-mongo.test.js
+    - test/integration/key-rotation-restart-mongo.test.js
+    - test/integration/native-important-inbox-mongo.test.js
+    - test/integration/nc-*.test.js
+    - test/integration/repair-two-node-mongo.test.js
+    - test/unit/backup*.test.js
+    - test/unit/ci-consolidated-scope.test.js
+    - test/unit/recovery-escrow.test.js
+    - test/unit/secret-keyring.test.js
+    - worker.js
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: operations-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  scope:
+    name: Select affected operations suites
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    outputs:
+      incident_center: ${{ steps.select.outputs.incident_center }}
+      repair_center: ${{ steps.select.outputs.repair_center }}
+      cleanup_cron: ${{ steps.select.outputs.cleanup_cron }}
+      management_automation: ${{ steps.select.outputs.management_automation }}
+      nc_operational_upgrades: ${{ steps.select.outputs.nc_operational_upgrades }}
+      any: ${{ steps.select.outputs.any }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+    - id: select
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        EVENT_NAME: ${{ github.event_name }}
+      run: node scripts/ci-consolidated-scope.js operations "$EVENT_NAME" "$BASE_SHA" "$HEAD_SHA"
+  incident-center:
+    name: Incident Center HTTP MongoDB and browser
+    if: needs.scope.outputs.incident_center == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NODE_ENV: test
+      JWT_SECRET: incident-ci-only-not-for-production-secret
+      TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+      APP_URL: http://localhost:3000
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: npm
+    - run: npm ci --ignore-scripts --prefer-offline --no-audit
+    - name: Start disposable replica
+      run: |
+        docker run -d --name incident-mongo --ulimit nofile=65536:65536 -p 127.0.0.1:27017:27017 mongo:7 --replSet incidenttest --bind_ip_all
+        for n in $(seq 1 40); do docker exec incident-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' && break; sleep 1; done
+        docker exec incident-mongo mongosh --quiet --eval 'rs.initiate({_id:"incidenttest",members:[{_id:0,host:"127.0.0.1:27017"}]})'
+    - name: Incident and Nginx guard regressions
+      run: node --test test/unit/incident-center.test.js
+    - name: Actual HTTP and MongoDB recovery
+      run: node --test --test-concurrency=1 test/integration/incident-center-mongo.test.js test/integration/incident-center-startup-mongo.test.js test/integration/module-auto-recovery-mongo.test.js
+    - name: Browser vi en light dark 320 390 1280
+      run: PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test test/browser/incident-center.test.js
+    - name: Remove owned fixture
+      if: always()
+      run: docker rm -f -v incident-mongo || true
+    needs: scope
+  repair-center:
+    name: Repair Center Mongo and browser checks
+    if: needs.scope.outputs.repair_center == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      NODE_ENV: test
+      LOG_LEVEL: error
+      CACHE_DRIVER: memory
+      REPAIR_MONGO_URI: mongodb://127.0.0.1:37089/app_ci
+      RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      JWT_SECRET: repair-ci-fixture-only-not-production-secret
+      TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      APP_NAME: Test Application
+      APP_URL: http://localhost:3000
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
+        persist-credentials: false
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: npm
+    - run: npm ci --ignore-scripts --prefer-offline --no-audit
+    - name: Start disposable Mongo
+      run: |
+        docker run -d --name repair-center-mongo --ulimit nofile=65536:65536 -p 127.0.0.1:37089:27017 mongo:7 mongod --bind_ip_all --setParameter ttlMonitorEnabled=false
+        for attempt in {1..30}; do
+          if docker exec repair-center-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' >/dev/null; then exit 0; fi
+          sleep 1
+        done
+        exit 1
+    - name: Verify repair approval, execution and UI
+      run: |
+        set -o pipefail
+        export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
+        node --test --test-concurrency=1 test/integration/repair-center-mongo.test.js test/browser/repair-center.browser.test.js test/browser/database-health.test.js 2>&1 | tee repair-center.log
+    - name: Preserve evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: repair-center-evidence
+        path: |
+          repair-center.log
+          /tmp/repair-center-*.png
+        retention-days: 7
+    - name: Remove owned fixture
+      if: always()
+      run: docker rm -fv repair-center-mongo || true
+    needs: scope
+  cleanup-cron:
+    name: Cleanup and Cron Mongo/browser checks
+    if: needs.scope.outputs.cleanup_cron == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: npm
+    - run: npm ci --ignore-scripts --prefer-offline --no-audit
+    - name: Start disposable Mongo
+      run: |
+        docker run -d --name cleanup-cron-mongo --ulimit nofile=65536:65536 -p 127.0.0.1:37099:27017 mongo:7 mongod --bind_ip_all
+        for attempt in {1..30}; do
+          if docker exec cleanup-cron-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' >/dev/null; then exit 0; fi
+          sleep 1
+        done
+        exit 1
+    - name: Verify cleanup and Cron on real Mongo and Chromium
+      shell: bash
+      run: |
+        set -o pipefail
+        export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
+        node --test --test-concurrency=1 test/integration/cleanup-cron-upgrade-mongo.test.js test/integration/core-cron-mongo.test.js test/browser/cleanup-cron-upgrade.browser.test.js test/browser/ui3-cron.browser.test.js 2>&1 | tee cleanup-cron.log
+      env:
+        NODE_ENV: test
+        LOG_LEVEL: error
+        CACHE_DRIVER: memory
+        CLEANUP_MONGO_URI: mongodb://127.0.0.1:37099/app_ci
+        UI3_CRON_MONGO_URI: mongodb://127.0.0.1:37099/app_ci
+        CLEANUP_SCREENSHOT_DIR: /tmp/cleanup-cron-browser
+        JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+        TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        APP_NAME: Test Application
+        APP_URL: http://localhost:3000
+    - name: Preserve test evidence
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: cleanup-cron-evidence
+        path: |
+          cleanup-cron.log
+          /tmp/cleanup-cron-browser
+        retention-days: 7
+    - name: Remove disposable fixture
+      if: always()
+      run: docker rm -fv cleanup-cron-mongo || true
+    needs: scope
+  management-automation:
+    name: Q1-Q4 isolated acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      NODE_ENV: test
+      APP_NAME: Test Application
+      APP_URL: http://127.0.0.1:29931
+      JWT_SECRET: ci-only-long-random-value-702f4e458cc84b69834c5a04
+      TOTP_ENCRYPTION_KEY: '3131313131313131313131313131313131313131313131313131313131313131'
+      BACKUP_ENCRYPTION_KEY: '4141414141414141414141414141414141414141414141414141414141414141'
+      RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        ref: ${{ github.event.pull_request.head.sha }}
+        fetch-depth: 0
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: npm
+    - run: npm ci --ignore-scripts --prefer-offline --no-audit
+    - name: Fast CI
+      id: fast
+      continue-on-error: true
+      run: |
+        set -o pipefail
+        node scripts/ci-fast.js 2>&1 | tee management-fast.log
+      env:
+        CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    - name: Start disposable Mongo replica and Redis
+      if: ${{ !cancelled() }}
+      run: |
+        set -euo pipefail
+        docker run -d --name qit-q1q4-mongo-20261115 --ulimit nofile=65536:65536 --memory=1536m --cpus=2 -p 127.0.0.1:27177:27177 mongo:8 mongod --port 27177 --replSet qitq --bind_ip_all --wiredTigerCacheSizeGB 0.25 --oplogSize 64
+        docker run -d --name qit-q1q4-redis-20261115 --memory=128m -p 127.0.0.1:26379:6379 redis:8-alpine redis-server --save '' --appendonly no
+        for i in {1..40}; do if docker exec qit-q1q4-mongo-20261115 mongosh --port 27177 --quiet --eval 'db.runCommand({ping:1}).ok' >/dev/null 2>&1; then break; fi; sleep 1; done
+        docker exec qit-q1q4-mongo-20261115 mongosh --port 27177 --quiet --eval 'rs.initiate({_id:"qitq",members:[{_id:0,host:"127.0.0.1:27177"}]})'
+        for i in {1..40}; do if docker exec qit-q1q4-mongo-20261115 mongosh --port 27177 --quiet --eval 'if(!db.hello().isWritablePrimary)quit(1)' >/dev/null 2>&1; then break; fi; sleep 1; done
+        docker exec qit-q1q4-mongo-20261115 mongosh --port 27177 --quiet --eval 'if(!db.hello().isWritablePrimary)quit(1)'
+    - name: Scoped leases, restart and effect acceptance
+      if: ${{ !cancelled() }}
+      id: integration
+      continue-on-error: true
+      run: |
+        set -o pipefail
+        timeout 480 node --test --test-concurrency=1 test/integration/incident-center-mongo.test.js test/integration/management-automation-mongo.test.js test/integration/management-backup-mongo.test.js test/integration/management-process-mongo.test.js test/integration/management-redis-mongo.test.js 2>&1 | tee management-integration.log
+      env:
+        MONGO_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement
+        QUANGIT_MANAGEMENT_MONGO_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement
+        QUANGIT_MANAGEMENT_BACKUP_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_backup
+        QUANGIT_MANAGEMENT_PROCESS_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_process
+        QUANGIT_MANAGEMENT_REDIS_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_redis
+        QIT_TEST_REDIS_CONTAINER: qit-q1q4-redis-20261115
+    - name: Authenticated Management browser matrix
+      if: ${{ !cancelled() }}
+      id: browser
+      continue-on-error: true
+      run: |
+        set -o pipefail
+        PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" timeout 300 node --test test/browser/management.browser.test.js 2>&1 | tee management-browser.log
+      env:
+        MONGO_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_browser
+        QUANGIT_MANAGEMENT_BROWSER_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_browser
+    - name: Collect formatting patch
+      if: ${{ !cancelled() }}
+      run: |
+        git diff --name-only --diff-filter=ACMR -z '${{ github.event.pull_request.base.sha }}' HEAD -- '*.js' | xargs -0 -r npx prettier --write
+        git diff --binary > management-format.patch
+    - name: Acceptance gate
+      if: ${{ !cancelled() }}
+      env:
+        FAST: ${{ steps.fast.outcome }}
+        INTEGRATION: ${{ steps.integration.outcome }}
+        BROWSER: ${{ steps.browser.outcome }}
+      run: test "$FAST" = success && test "$INTEGRATION" = success && test "$BROWSER" = success && test ! -s management-format.patch
+    - name: Fixture diagnostics and cleanup
+      if: always()
+      run: |
+        docker inspect qit-q1q4-mongo-20261115 > management-mongo-state.json || true
+        docker logs --tail 100 qit-q1q4-mongo-20261115 > management-mongo.log 2>&1 || true
+        docker rm -fv qit-q1q4-mongo-20261115 qit-q1q4-redis-20261115 || true
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: management-automation-${{ github.run_id }}
+        path: |
+          management-*.log
+          management-*.json
+          management-format.patch
+        retention-days: 7
+    needs: scope
+    if: needs.scope.outputs.management_automation == 'true'
+  nc-operational-upgrades:
+    name: NC operational Mongo and browser acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NODE_ENV: test
+      CACHE_DRIVER: memory
+      MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+      BACKUP_ROOT: /tmp/nc-ci-backups
+      JWT_SECRET: isolated-ci-not-production-long-enough
+      TOTP_ENCRYPTION_KEY: '1111111111111111111111111111111111111111111111111111111111111111'
+      BACKUP_ENCRYPTION_KEY: '2222222222222222222222222222222222222222222222222222222222222222'
+      APP_NAME: Test Application
+      APP_URL: http://localhost:3000
+    steps:
+    - uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '22'
+        cache: npm
+    - run: npm ci --ignore-scripts --prefer-offline --no-audit
+    - name: Disposable replica fixture
+      run: |
+        docker run -d --name nc-mongo --publish 127.0.0.1:27017:27017 --ulimit nofile=65535:65535 mongo:8 --replSet app-rs --bind_ip_all
+        for attempt in {1..30}; do
+          if docker exec nc-mongo mongosh --quiet --eval 'db.adminCommand({ping:1})' >/dev/null 2>&1; then break; fi
+          sleep 1
+        done
+        docker exec nc-mongo mongosh --quiet --eval 'rs.initiate({_id:"app-rs",members:[{_id:0,host:"127.0.0.1:27017"}]})'
+        for attempt in {1..30}; do
+          if docker exec nc-mongo mongosh --quiet --eval 'if(!db.hello().isWritablePrimary)quit(1)' >/dev/null 2>&1; then exit 0; fi
+          sleep 1
+        done
+        exit 1
+    - name: Offline key tooling contracts
+      run: node --test test/unit/secret-keyring.test.js test/unit/recovery-escrow.test.js
+    - name: Operational storage and fault contracts
+      shell: bash
+      run: |
+        set -o pipefail
+        node --test --test-concurrency=1 test/integration/nc-audit-smtp-mongo.test.js test/integration/config-center-mongo.test.js test/integration/document-studio-mongo.test.js test/integration/document-template-smtp-mongo.test.js test/integration/error-pages-static-mongo.test.js test/integration/key-rotation-mongo.test.js test/integration/key-rotation-restart-mongo.test.js test/integration/native-important-inbox-mongo.test.js test/integration/operation-inspector-dispatch-mongo.test.js test/integration/repair-two-node-mongo.test.js test/integration/backup-import-restart-mongo.test.js test/integration/email-uncertain-smtp-mongo.test.js test/integration/core-backup-mongo.test.js 2>&1 | tee nc-operational-mongo.log
+    - name: Actual upload owners and Studio
+      shell: bash
+      run: |
+        set -o pipefail
+        export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
+        if node --test --test-concurrency=1 test/browser/nc-*.browser.test.js test/browser/document-studio.browser.test.js test/browser/backup-dropzone.browser.test.js test/browser/ui3-configs.browser.test.js 2>&1 | tee nc-operational-browser.log; then
+          :
+        else
+          status=$?
+          details=$(awk '/^not ok [0-9]+/ {capture=1; print; next} capture {print; if ($0 ~ /^  \.\.\.$/) capture=0}' nc-operational-browser.log)
+          if [ -z "$details" ]; then details=$(grep -E '(^not ok |^# Subtest:|AssertionError|ERR_TEST_FAILURE|TimeoutError|Error: )' nc-operational-browser.log | tail -n 40 || true); fi
+          summary=$(grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' nc-operational-browser.log | tail -n 10 || true)
+          details=$(printf '%s\n%s\n' "$details" "$summary" | sed -E 's/(Bearer[[:space:]]+)[^[:space:]]+/\1[redacted]/Ig; s/((token|password|secret|cookie|authorization)[A-Za-z0-9_-]*[[:space:]]*[:=][[:space:]]*)[^[:space:],;]+/\1[redacted]/Ig' | tr '\n' ' ' | cut -c1-12000)
+          printf '::error title=Browser failure report::%s\n' "$details"
+          exit "$status"
+        fi
+    - uses: actions/upload-artifact@v4
+      if: always()
+      with:
+        name: nc-operational-results-${{ github.run_id }}
+        path: nc-operational-*.log
+        retention-days: 7
+    - if: always()
+      run: docker rm -f nc-mongo
+    needs: scope
+    if: needs.scope.outputs.nc_operational_upgrades == 'true'

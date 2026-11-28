@@ -253,13 +253,14 @@ async function snapshot({ force = false } = {}) {
   if (pending) return pending;
   if (!force && cached && Date.now() - Date.parse(cached.checkedAt) < 5000) return cached;
   pending = (async () => {
-    const [mongodb, disk, cpu, memory, errors, recovery] = await Promise.all([
+    const [mongodb, disk, cpu, memory, errors, recovery, labDr] = await Promise.all([
       mongoCheck(),
       diskCheck(),
       cpuCheck(),
       memoryCheck(),
       recentErrors(),
-      recoveryCheck()
+      recoveryCheck(),
+      require("./labDisasterRecovery").health()
     ]);
     const io = require("./realtime").io;
     const smtp = await smtpInfo();
@@ -271,7 +272,8 @@ async function snapshot({ force = false } = {}) {
       cpu.status !== "up" ||
       memory.status !== "up" ||
       smtp.status !== "up" ||
-      recovery.status === "down";
+      recovery.status === "down" ||
+      (labDr.enabled && labDr.status !== "up");
     cached = {
       checkedAt: new Date().toISOString(),
       intervalSeconds: INTERVAL_MS / 1000,
@@ -283,6 +285,7 @@ async function snapshot({ force = false } = {}) {
       cpu,
       memory,
       recovery,
+      labDr,
       errors,
       runtime: {
         version,

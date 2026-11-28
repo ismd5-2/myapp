@@ -6,32 +6,36 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
-// These exact literals are the fixed host-to-container recovery protocol, not
-// application branding. Do not exempt other paths, files, or visible strings.
-function maskRecoveryProtocolPaths(file, source) {
+// These literals are fixed recovery paths and a versioned coordinator source
+// identifier. Restrict exemptions to actual protocol references.
+function maskProtocolIdentifiers(file, source) {
   const paths = {
     "services/backup.js": /(["'])\/run\/quangit-recovery\/(?:input|checkpoint)\1/g,
-    "services/backupControl.js": /(["'])\/run\/quangit-recovery\/request\.json\1/g
+    "services/backupControl.js": /(["'])\/run\/quangit-recovery\/request\.json\1/g,
+    "services/ciCoordinator.js": /^const SNAPSHOT_SOURCE = "quangit-ci-coordinator";$/m
   };
   return paths[file] ? source.replace(paths[file], '""') : source;
 }
 
-test("branding scan exempts only fixed recovery protocol literals in their owner files", () => {
+test("branding scan exempts only fixed protocol identifiers in their owner files", () => {
   for (const [file, value] of [
     ["services/backup.js", '"/run/quangit-recovery/input"'],
     ["services/backup.js", "'/run/quangit-recovery/checkpoint'"],
-    ["services/backupControl.js", '"/run/quangit-recovery/request.json"']
+    ["services/backupControl.js", '"/run/quangit-recovery/request.json"'],
+    ["services/ciCoordinator.js", 'const SNAPSHOT_SOURCE = "quangit-ci-coordinator";']
   ])
-    assert.doesNotMatch(maskRecoveryProtocolPaths(file, value), /quangit/i);
+    assert.doesNotMatch(maskProtocolIdentifiers(file, value), /quangit/i);
   for (const [file, value] of [
     ["views/themes/default/content.ejs", '"/run/quangit-recovery/input"'],
     ["services/backupControl.js", '"/run/quangit-recovery/input"'],
     ["services/backup.js", '"/run/quangit-recovery/request.json"'],
     ["services/backup.js", '"/run/quangit-recovery/input/extra"'],
     ["services/backup.js", '"Please use /run/quangit-recovery/input"'],
-    ["services/backup.js", '"QuangIT"']
+    ["services/backup.js", '"QuangIT"'],
+    ["services/ciCoordinator.js", 'node("span", "quangit-ci-coordinator");'],
+    ["views/themes/default/content.ejs", 'const SNAPSHOT_SOURCE = "quangit-ci-coordinator";']
   ])
-    assert.match(maskRecoveryProtocolPaths(file, value), /quangit/i);
+    assert.match(maskProtocolIdentifiers(file, value), /quangit/i);
 });
 
 test("runtime branding comes from APP_NAME", () => {
@@ -89,7 +93,7 @@ test("application runtime contains no hard-coded legacy brand", () => {
     )
     .filter(file => {
       // Managed translations, immutable package/project IDs and storage identifiers are not branding fallbacks.
-      const source = maskRecoveryProtocolPaths(path.relative(root, file), fs.readFileSync(file, "utf8"))
+      const source = maskProtocolIdentifiers(path.relative(root, file), fs.readFileSync(file, "utf8"))
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/["'](?:pro\.quangit\.app|quangitpro|quangit_pwa_launch_checked)["']/g, "")
         .replace(/__quangitMobileDashboard/g, "")

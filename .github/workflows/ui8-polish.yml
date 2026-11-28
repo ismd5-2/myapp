@@ -5,19 +5,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/ui8-polish.yml"
-      - "public/css/custom.css"
-      - "public/css/style.bundle.css"
-      - "admin-assets/js/admin/analytics.js"
-      - "admin-assets/js/admin/users.js"
-      - "admin-assets/js/admin/website.js"
-      - "views/themes/default/auth/*.ejs"
-      - "test/browser/ui8-*.browser.test.js"
-      - "test/browser/http-error-pages.browser.test.js"
-      - "views/themes/default/error/http.ejs"
-      - "middleware/errorHandler.js"
-      - "middleware/admin.js"
-      - "locales/*.json"
-      - "scripts/ci-workflow-scope.js"
 permissions:
   contents: read
 concurrency:

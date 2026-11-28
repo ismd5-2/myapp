@@ -76,7 +76,8 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
     ["cpu", "CPU"],
     ["memory", App.t("frontend.system_health.ram_memory")],
     ["disk", App.t("frontend.system_health.disk")],
-    ["recovery", App.t("frontend.system_health.recovery")]
+    ["recovery", App.t("frontend.system_health.recovery")],
+    ["labDr", App.t("frontend.system_health.lab_dr.title")]
   ]) {
     const col = node("div", "", "col-12 col-md-6 col-xl-4");
     const card = node("section", "", "card border h-100 shadow-sm");
@@ -147,7 +148,7 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
     summary.className = "badge badge-light-" + color(value.status);
     updated.textContent = App.t("frontend.system_health.checked") + date(value.checkedAt);
     for (const key of Object.keys(cards)) {
-      const part = value[key],
+      const part = value[key] || { status: "unknown" },
         card = cards[key];
       card.badge.textContent = labels[part.status] || labels.unknown;
       card.badge.className = "badge badge-light-" + color(part.status);
@@ -198,6 +199,23 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
           if (part.reason) line(part.reason);
         }
         if (part.checkedAt) line(App.t("frontend.system_health.last_check") + date(part.checkedAt));
+      }
+      if (key === "labDr") {
+        const reasons = {
+          ldr_observer_disabled: App.t("frontend.system_health.lab_dr.observer_disabled"),
+          ldr_observer_unavailable_or_stale: App.t("frontend.system_health.lab_dr.observer_unavailable"),
+          ldr_lab_offline: App.t("frontend.system_health.lab_dr.lab_offline"),
+          ldr_lab_unknown: App.t("frontend.system_health.lab_dr.lab_unknown"),
+          ldr_backup_unverified_or_stale: App.t("frontend.system_health.lab_dr.backup_unverified"),
+          ldr_observer_attested: App.t("frontend.system_health.lab_dr.observer_attested")
+        };
+        line(reasons[part.reason] || App.t("frontend.system_health.lab_dr.evidence_unavailable"));
+        if (part.checkedAt) line(App.t("frontend.system_health.last_check") + date(part.checkedAt));
+        if (Number.isFinite(part.backupAgeHours))
+          line(App.t("frontend.system_health.lab_dr.backup_age") + part.backupAgeHours.toFixed(1) + " h");
+        if (Number.isInteger(part.verifiedRecordCount))
+          line(App.t("frontend.system_health.lab_dr.verified_records") + part.verifiedRecordCount);
+        line(App.t("frontend.system_health.lab_dr.observation_only"));
       }
       if (key === "cpu") {
         line(

@@ -623,18 +623,329 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const historyBody = node("div", "", "card-body");
   historyCard.append(historyBody);
 
+  const economyCard = node("div", "", "card border mb-5");
+  const economyBody = node("div", "", "card-body");
+  const economyTitle = node("h3", App.t("frontend.admin_updates.ci.economy_title"), "fs-4 fw-bold");
+  const economyHint = node("p", App.t("frontend.admin_updates.ci.economy_hint"), "text-muted");
+  const economyControls = node("div", "", "d-flex flex-wrap gap-2 align-items-center mb-3");
+  const budget = node("input", "", "form-control form-control-sm w-auto");
+  budget.type = "number";
+  budget.min = "0";
+  budget.max = "999999";
+  budget.placeholder = App.t("frontend.admin_updates.ci.reference_budget");
+  budget.setAttribute("aria-label", budget.placeholder);
+  const costRefresh = node("button", App.t("frontend.admin_updates.ci.measure_recent"), "btn btn-sm btn-light-primary");
+  costRefresh.type = "button";
+  const costResult = node("div", "", "mb-4");
+  costResult.setAttribute("aria-live", "polite");
+  const coordinator = node("div", "", "border rounded p-3 mb-4");
+  const coordinatorRefresh = node(
+    "button",
+    App.t("frontend.admin_updates.ci.read_coordinator"),
+    "btn btn-sm btn-light-primary mb-2"
+  );
+  coordinatorRefresh.type = "button";
+  const coordinatorResult = node("div", App.t("frontend.admin_updates.ci.snapshot_not_loaded"));
+  coordinatorResult.setAttribute("aria-live", "polite");
+  coordinatorResult.dataset.ciCoordinatorStatus = "";
+  coordinator.append(
+    node("h4", App.t("frontend.admin_updates.ci.coordinator_title"), "fs-5 fw-bold"),
+    coordinatorRefresh,
+    coordinatorResult
+  );
+  coordinatorRefresh.addEventListener("click", async () => {
+    coordinatorRefresh.disabled = true;
+    coordinatorResult.textContent = App.t("frontend.admin_updates.ci.coordinator_loading");
+    try {
+      const response = await request("/ci/coordinator");
+      if (!active()) return;
+      const d = response?.data || response;
+      if (!d.available) {
+        const messages = {
+          stale: App.t("frontend.admin_updates.ci.snapshot_expired"),
+          disabled: App.t("frontend.admin_updates.ci.coordinator_disabled")
+        };
+        coordinatorResult.textContent = Object.hasOwn(messages, d.reason)
+          ? messages[d.reason]
+          : App.t("frontend.admin_updates.ci.snapshot_untrusted");
+        return;
+      }
+      const unknown = App.t("frontend.admin_updates.ci.unknown");
+      const fmt = n => (n == null ? unknown : String(n));
+      coordinatorResult.replaceChildren(
+        node("div", App.t("frontend.admin_updates.ci.snapshot") + date(new Date(d.observedAt * 1000).toISOString())),
+        node("div", "KVM: " + (d.vm ? d.vm.state + " / " + (d.vm.role || "—") : unknown)),
+        node(
+          "div",
+          "Receiver: " +
+            d.receiver +
+            " · Scheduler: " +
+            d.schedulerHealth +
+            " · Spool: " +
+            fmt(d.scheduler?.remaining) +
+            " · Quarantine: " +
+            fmt(d.scheduler?.quarantined)
+        ),
+        node(
+          "div",
+          "Receipts: " +
+            fmt(d.receipts?.total) +
+            " · Pending: " +
+            fmt(d.receipts?.pending) +
+            " · Running: " +
+            fmt(d.receipts?.running)
+        ),
+        node(
+          "div",
+          App.t("frontend.admin_updates.ci.queue") +
+            d.queue.length +
+            " · " +
+            App.t("frontend.admin_updates.ci.recent_recovery_plans") +
+            fmt(d.recovery?.length)
+        ),
+        node("div", App.t("frontend.admin_updates.ci.observation_only"), "text-muted")
+      );
+      for (const e of d.queue)
+        coordinatorResult.append(
+          node(
+            "div",
+            e.role +
+              " · PR #" +
+              e.pr +
+              " · " +
+              e.run +
+              "/" +
+              e.attempt +
+              " · " +
+              e.phase +
+              (d.observedAt - e.lastObservedAt > 300 ? App.t("frontend.admin_updates.ci.old_observation") : ""),
+            "text-break"
+          )
+        );
+      for (const e of d.recovery || [])
+        coordinatorResult.append(
+          node(
+            "div",
+            e.role +
+              " · PR #" +
+              e.pr +
+              " · " +
+              e.run +
+              "/" +
+              e.attempt +
+              " · " +
+              e.category +
+              " · " +
+              App.t("frontend.admin_updates.ci.recommendation"),
+            "text-break text-muted"
+          )
+        );
+    } catch {
+      if (active()) coordinatorResult.textContent = App.t("frontend.admin_updates.ci.coordinator_unavailable");
+    } finally {
+      if (active()) coordinatorRefresh.disabled = false;
+    }
+  });
+  const modeInfo = node("div", "", "text-muted mb-4");
+  modeInfo.append(
+    node("div", App.t("frontend.admin_updates.ci.mode_economy")),
+    node("div", App.t("frontend.admin_updates.ci.mode_standard")),
+    node("div", App.t("frontend.admin_updates.ci.mode_full"))
+  );
+  const registryHeading = node("h4", App.t("frontend.admin_updates.ci.registry_title"), "fs-5 fw-bold");
+  const registryControls = node("div", "", "d-flex flex-wrap gap-2 mb-3");
+  const priorityFilter = node("select", "", "form-select form-select-sm w-auto");
+  priorityFilter.setAttribute("aria-label", App.t("frontend.admin_updates.ci.priority"));
+  for (const value of ["", "P0", "P1", "P2"]) {
+    const option = node("option", value || App.t("frontend.admin_updates.ci.all"));
+    option.value = value;
+    priorityFilter.append(option);
+  }
+  const registryQuery = node("input", "", "form-control form-control-sm w-auto");
+  registryQuery.maxLength = 100;
+  registryQuery.placeholder = App.t("frontend.admin_updates.ci.find_test_file");
+  registryQuery.setAttribute("aria-label", registryQuery.placeholder);
+  const registrySearch = node("button", App.t("frontend.admin_updates.ci.search"), "btn btn-sm btn-light-primary");
+  const registryPrev = node("button", App.t("frontend.admin_updates.ci.previous"), "btn btn-sm btn-light");
+  const registryNext = node("button", App.t("frontend.admin_updates.ci.next"), "btn btn-sm btn-light");
+  for (const btn of [registrySearch, registryPrev, registryNext]) btn.type = "button";
+  const registryResult = node("div", "", "table-responsive");
+  const registryMeta = node("div", "", "text-muted mb-2");
+  registryMeta.setAttribute("aria-live", "polite");
+  let registryPage = 1,
+    registryGeneration = 0;
+  async function loadRegistry(page = 1) {
+    const generation = ++registryGeneration;
+    registrySearch.disabled = registryPrev.disabled = registryNext.disabled = true;
+    try {
+      const params = new URLSearchParams({
+        priority: priorityFilter.value,
+        query: registryQuery.value,
+        page: String(page)
+      });
+      const response = await request("/ci/registry?" + params);
+      if (!active() || generation !== registryGeneration) return;
+      const data = response?.data || response;
+      registryPage = data.page;
+      registryMeta.textContent =
+        App.t("frontend.admin_updates.ci.files") +
+        data.matched +
+        "/" +
+        data.total +
+        " · P0 " +
+        data.counts.P0 +
+        " · P1 " +
+        data.counts.P1 +
+        " · P2 " +
+        data.counts.P2 +
+        App.t("frontend.admin_updates.ci.advisory_classification");
+      const table = node("table", "", "table table-sm align-middle");
+      const body = node("tbody");
+      for (const entry of data.entries || []) {
+        const tr = node("tr");
+        tr.append(
+          node("td", entry.priority, "fw-bold"),
+          node("td", entry.file, "text-break"),
+          node("td", (entry.suites || []).join(", ") || "—", "text-break text-muted")
+        );
+        body.append(tr);
+      }
+      table.append(body);
+      registryResult.replaceChildren(table);
+      registryPrev.disabled = page <= 1;
+      registryNext.disabled = page * data.pageSize >= data.matched;
+    } catch {
+      if (active() && generation === registryGeneration)
+        registryMeta.textContent = App.t("frontend.admin_updates.ci.registry_unavailable");
+    } finally {
+      if (active() && generation === registryGeneration) registrySearch.disabled = false;
+    }
+  }
+  registrySearch.addEventListener("click", () => loadRegistry(1));
+  priorityFilter.addEventListener("change", () => loadRegistry(1));
+  registryPrev.addEventListener("click", () => loadRegistry(Math.max(1, registryPage - 1)));
+  registryNext.addEventListener("click", () => loadRegistry(registryPage + 1));
+  costRefresh.addEventListener("click", async () => {
+    if (!budget.checkValidity()) return budget.reportValidity();
+    costRefresh.disabled = true;
+    costResult.textContent = App.t("frontend.admin_updates.ci.data_loading");
+    try {
+      const response = await request("/ci/cost?budget=" + encodeURIComponent(budget.value || "0"));
+      if (!active()) return;
+      const data = response?.data || response;
+      const fmt = value => Number(value || 0).toFixed(2);
+      costResult.replaceChildren(
+        node(
+          "div",
+          App.t("frontend.admin_updates.ci.hosted_minutes") + fmt(data.hostedMinutes) + " min",
+          "fs-5 fw-bold"
+        ),
+        node(
+          "div",
+          "Self-hosted: " + fmt(data.selfHostedMinutes) + " min · Unknown: " + fmt(data.unknownMinutes) + " min"
+        ),
+        node(
+          "div",
+          App.t("frontend.admin_updates.ci.sample_counts") +
+            data.sampleRuns +
+            " / " +
+            data.failed +
+            " / " +
+            data.unmeasured
+        ),
+        node("div", App.t("frontend.admin_updates.ci.checked_at") + date(data.checkedAt), "text-muted")
+      );
+      if (data.month?.available) {
+        costResult.append(
+          node(
+            "div",
+            App.t("frontend.admin_updates.ci.monthly_hosted_minutes") +
+              fmt(data.month.hostedMinutes) +
+              " · " +
+              data.month.observedAttempts +
+              App.t("frontend.admin_updates.ci.observed_attempts"),
+            "fw-semibold mt-2"
+          )
+        );
+        if (data.month.nearReferenceBudget)
+          costResult.append(
+            node("div", App.t("frontend.admin_updates.ci.monthly_budget_warning"), "text-warning fw-semibold")
+          );
+      } else
+        costResult.append(node("div", App.t("frontend.admin_updates.ci.monthly_metrics_unavailable"), "text-muted"));
+      costResult.append(
+        node(
+          "div",
+          data.automaticSampling
+            ? App.t("frontend.admin_updates.ci.automatic_sampling_enabled")
+            : App.t("frontend.admin_updates.ci.automatic_sampling_disabled"),
+          "text-muted"
+        )
+      );
+      const messages = {
+        sample_hosted_minutes_near_budget: App.t("frontend.admin_updates.ci.sample_budget_warning"),
+        high_sample_failure_rate: App.t("frontend.admin_updates.ci.sample_failure_warning"),
+        long_hosted_job: App.t("frontend.admin_updates.ci.long_job_warning")
+      };
+      for (const alert of data.alerts || [])
+        costResult.append(node("div", messages[alert] || alert, "text-warning fw-semibold"));
+      for (const row of data.workflows || [])
+        costResult.append(
+          node(
+            "div",
+            row.workflow + " · " + fmt(row.hostedSeconds / 60) + " min · " + row.failed + " failed",
+            "text-break"
+          )
+        );
+      const history = node("div", "", "mt-3");
+      for (const row of (data.history || []).slice(0, 10)) {
+        const line = node("div", "", "d-flex flex-wrap gap-2");
+        const link = node("a", row.path + " #" + row.id + "/" + row.attempt, "text-break");
+        if (/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(data.repository) && /^[1-9]\d{0,14}$/.test(String(row.id))) {
+          link.href = "https://github.com/" + data.repository + "/actions/runs/" + row.id;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+        }
+        line.append(link, node("span", row.conclusion || row.status, "text-muted"));
+        history.append(line);
+      }
+      costResult.append(history);
+    } catch {
+      if (active()) costResult.textContent = App.t("frontend.admin_updates.ci.data_unavailable");
+    } finally {
+      if (active()) costRefresh.disabled = false;
+    }
+  });
+  economyControls.append(budget, costRefresh);
+  registryControls.append(priorityFilter, registryQuery, registrySearch, registryPrev, registryNext);
+  economyBody.append(
+    economyTitle,
+    economyHint,
+    economyControls,
+    costResult,
+    coordinator,
+    modeInfo,
+    registryHeading,
+    registryControls,
+    registryMeta,
+    registryResult
+  );
+  economyCard.append(economyBody);
+
   panel.replaceChildren(
     header,
     unavailable,
     summary,
     productionCard,
     ciCard,
+    economyCard,
     progressCard,
     changesCard,
     versionsCard,
     historyCard
   );
 
+  loadRegistry(1);
   const summaryRefs = {};
   const makeSummaryCard = (key, label) => {
     const col = node("div", "", "col-md-6 col-xl-3");
