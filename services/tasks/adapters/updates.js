@@ -39,10 +39,14 @@ function map(run) {
   const sourceId = REPO_ID + ":" + run.runId + ":" + run.attempt;
   const version = Date.parse(run.updatedAt) * 4 + (status === "success" ? 3 : completed ? 2 : 1);
   const reason = safeReason(run.host?.reason) || safeReason(run.conclusion);
+  const correlationId = /^[a-f0-9]{24}$/.test(run.correlation || "") ? run.correlation : "";
+  const githubActor = /^[a-z0-9][a-z0-9-]{0,38}(?:\[bot\])?$/i.test(run.githubActor || "") ? run.githubActor : "";
+  const evidence = run.host?.version === 1 ? run.host : null;
   return {
     kind: run.source === "auto" ? "update.deploy.auto" : "update.deploy.manual",
     source: "github",
     sourceId,
+    correlationId,
     sourceVersion: version,
     nativeStatus: safeReason(run.outcome || run.status),
     status,
@@ -56,7 +60,17 @@ function map(run) {
     attempt: run.attempt,
     maxAttempts: run.attempt,
     resource: { type: "production-deployment", scope: String(REPO_ID), id: String(run.runId) },
-    metadata: { repositoryId: REPO_ID, runId: run.runId, runAttempt: run.attempt, sha: run.sha }
+    metadata: {
+      repositoryId: REPO_ID,
+      runId: run.runId,
+      runAttempt: run.attempt,
+      sha: run.sha,
+      dispatchSource: ["admin", "auto", "github"].includes(run.source) ? run.source : "github",
+      githubActor,
+      baselineSha: sha.test(evidence?.baselineSha || "") ? evidence.baselineSha : null,
+      observedSha: sha.test(evidence?.runtime?.deployedSha || "") ? evidence.runtime.deployedSha : null,
+      analysisHash: hash.test(evidence?.analysisHash || "") ? evidence.analysisHash : null
+    }
   };
 }
 

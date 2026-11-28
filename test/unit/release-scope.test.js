@@ -194,6 +194,10 @@ test("versioned deployment evidence is bound to the run and verifies delayed Fle
       )
     );
   assert.equal(project().outcome, "no_app_changes");
+  assert.equal(project(run, { sha: target, phase: "deployed" }).outcome, "success_unverified");
+  assert.equal(project(run, { ...event, observedAt: "invalid" }).outcome, undefined);
+  assert.equal(project(run, { ...event, phase: "up_to_date" }).outcome, undefined);
+  assert.equal(project(run, { ...event, runtime: { ...event.runtime, image: "unknown" } }).outcome, undefined);
   assert.equal(project(run, { ...event, attempt: 2 }).outcome, undefined);
   assert.equal(project(run, { ...event, repository: "old-owner/myapp" }).outcome, undefined);
   assert.equal(project(run, { ...event, runtime: { ...event.runtime, state: "DRIFT" } }).outcome, undefined);
@@ -201,6 +205,10 @@ test("versioned deployment evidence is bound to the run and verifies delayed Fle
   const runtime = { ...event.runtime, deployedSha: target, verifiedAt: "2026-11-28T01:00:45Z" };
   assert.equal(project(run, pending).outcome, "post_verification_pending");
   assert.equal(project(run, pending, { repository: run.repository, runtime }).outcome, "deployed");
+  assert.equal(
+    project(run, pending, { repository: run.repository, runtime: { ...runtime, verifiedAt: undefined } }).outcome,
+    "post_verification_pending"
+  );
   assert.equal(project({ ...run, conclusion: "cancelled" }, pending).outcome, null);
   assert.equal(
     project(run, pending, { repository: run.repository, runtime: { ...runtime, verifiedAt: "2026-11-28T00:00:00Z" } })

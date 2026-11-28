@@ -438,6 +438,8 @@ function productionRun(array $run, string $workflow, string $repo): ?array
     $target = '';
     $source = 'github';
     $correlation = '';
+    $actor = $run['triggering_actor']['login'] ?? $run['actor']['login'] ?? '';
+    if (!is_string($actor) || !preg_match('/^[a-z0-9][a-z0-9-]{0,38}(?:\[bot\])?$/iD', $actor)) $actor = '';
     if ($workflow === 'deploy') {
         if (preg_match('/^Deploy ([a-f0-9]{40}) · (auto|admin|github)(?: · ([a-f0-9]{24}))?$/uD', $title, $parts)) {
             [, $target, $source] = $parts;
@@ -455,7 +457,7 @@ function productionRun(array $run, string $workflow, string $repo): ?array
     return [
         'repository' => $repo, 'repositoryId' => PRODUCTION_REPOSITORY_ID,
         'runId' => $id, 'attempt' => $attempt, 'sha' => $target, 'source' => $source,
-        'correlation' => $correlation, 'status' => (string) ($run['status'] ?? ''),
+        'correlation' => $correlation, 'githubActor' => $actor, 'status' => (string) ($run['status'] ?? ''),
         'conclusion' => $run['conclusion'] ?? null,
         'startedAt' => $run['run_started_at'] ?? $run['created_at'] ?? null,
         'updatedAt' => $run['updated_at'] ?? null, 'url' => 'https://github.com/' . $repo . '/actions/runs/' . $id,
@@ -473,30 +475,34 @@ function productionRunResult(array $run, array $event, array $release = []): arr
         ($event['environment'] ?? '') !== 'production' || ($event['targetSha'] ?? '') !== $run['sha'] ||
         !productionSha((string) ($event['baselineSha'] ?? '')))) return $run;
 
-    if (isset($event['version'])) {
-        $phase = $event['phase'];
-        if (in_array($phase, ['deployed', 'up_to_date', 'no_app_changes', 'post_verification_pending'], true) &&
-            (!preg_match('/^[a-f0-9]{64}$/D', $event['analysisHash'] ?? '') ||
-                !preg_match('/^[a-f0-9]{64}$/D', $event['policyVersion'] ?? '') ||
-                ($event['deploymentPerformed'] ?? null) !== in_array($phase, ['deployed', 'post_verification_pending'], true))) return $run;
-        if (in_array($phase, ['deployed', 'up_to_date', 'no_app_changes'], true) &&
+    $phase = $event['phase'];
+    $hasOutcome = in_array($phase, ['deployed', 'up_to_date', 'no_app_changes', 'post_verification_pending'], true);
+    $observedAt = is_string($event['observedAt'] ?? null) ? strtotime($event['observedAt']) : false;
+    $verifiedAt = is_string($release['runtime']['verifiedAt'] ?? null) ? strtotime($release['runtime']['verifiedAt']) : false;
+    if (isset($event['version']) && $hasOutcome) {
+        if ($observedAt === false ||
+            !is_string($event['analysisHash'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $event['analysisHash']) ||
+            !is_string($event['policyVersion'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $event['policyVersion']) ||
+            ($event['deploymentPerformed'] ?? null) !== in_array($phase, ['deployed', 'post_verification_pending'], true) ||
+            (($phase === 'up_to_date' || $phase === 'no_app_changes') &&
+                ($event['baselineSha'] === $run['sha']) !== ($phase === 'up_to_date'))) return $run;
+        $image = $event['runtime']['image'] ?? null;
+        if (!is_string($image) || !preg_match('/^sha256:[a-f0-9]{64}$/D', $image)) return $run;
+        if ($phase !== 'post_verification_pending' &&
             (($event['runtime']['state'] ?? '') !== 'VERIFIED' ||
                 ($event['runtime']['deployedSha'] ?? '') !== ($phase === 'deployed' ? $run['sha'] : $event['baselineSha']))) return $run;
     }
-
-    $phase = $event['phase'];
     $run['host'] = $event;
     $run['outcome'] = match (true) {
         in_array($phase, ['rolled_back', 'recovery_required', 'scope_blocked'], true) => $phase,
         $run['status'] !== 'completed' || $run['conclusion'] !== 'success' => null,
-        $phase === 'post_verification_pending' && ($event['deploymentPerformed'] ?? false) === true &&
+        !isset($event['version']) => 'success_unverified',
+        $phase === 'post_verification_pending' && $observedAt !== false && $verifiedAt !== false &&
             ($release['repository'] ?? '') === $run['repository'] &&
             ($release['runtime']['state'] ?? '') === 'VERIFIED' &&
             ($release['runtime']['deployedSha'] ?? '') === $run['sha'] &&
-            strtotime($release['runtime']['verifiedAt'] ?? '') >= strtotime($event['observedAt'] ?? '') &&
-            ($release['runtime']['image'] ?? '') !== '' &&
-            ($release['runtime']['image'] ?? '') === ($event['runtime']['image'] ?? '') => 'deployed',
-        in_array($phase, ['deployed', 'up_to_date', 'no_app_changes', 'post_verification_pending'], true) => $phase,
+            $verifiedAt >= $observedAt && ($release['runtime']['image'] ?? '') === $event['runtime']['image'] => 'deployed',
+        $hasOutcome => $phase,
         default => 'success_unverified',
     };
     return $run;
@@ -559,11 +565,16 @@ function productionPending(array $reservation, array $runs): ?array
 function productionStatus(?array $fullCi = null): array
 {
     $repo = productionRepository();
+    $profileFile = PRODUCTION_UPDATE_STATE . '/provision.json';
+    $profile = productionRead($profileFile);
+    $generation = hash('sha256', implode(':', [$repo, $profile['activeProfile'] ?? '', $profile['revision'] ?? 0]));
     $cacheFile = PRODUCTION_UPDATE_STATE . '/status.json';
     $cache = productionRead($cacheFile);
-    if (($cache['repository'] ?? null) !== $repo || ($cache['fullCiRun'] ?? null) !== ($fullCi['runId'] ?? null)) $cache = [];
-    if (($cache['fetched'] ?? 0) > time() - 12) return $cache;
-    $base = ['version' => 2, 'repository' => $repo, 'fullCiRun' => $fullCi['runId'] ?? null, 'fetched' => time()];
+    if (($cache['generation'] ?? null) !== $generation || ($cache['fullCiRun'] ?? null) !== ($fullCi['runId'] ?? null)) $cache = [];
+    $now = time();
+    if (($cache['fetched'] ?? 0) > $now - 12 || ($cache['historyNextReadAt'] ?? 0) > $now) return $cache;
+    $base = ['version' => 2, 'repository' => $repo, 'generation' => $generation,
+        'fullCiRun' => $fullCi['runId'] ?? null, 'fetched' => $now];
     try {
         $runs = array_values(array_filter(array_map(
             fn ($run) => productionRun($run, 'deploy', $repo),
@@ -596,6 +607,9 @@ function productionStatus(?array $fullCi = null): array
         $base['runs'] = $cache['runs'] ?? [];
         $base['error'] = $error->result();
         $base['historyObservedAt'] = $cache['historyObservedAt'] ?? null;
+        $failures = min(4, 1 + (int) ($cache['historyFailures'] ?? 0));
+        $base['historyFailures'] = $failures;
+        $base['historyNextReadAt'] = $now + min(240, 15 * (2 ** $failures)) + random_int(0, 5);
     }
     if (!empty($fullCi['runId'])) {
         try {
@@ -612,6 +626,10 @@ function productionStatus(?array $fullCi = null): array
             $base['evidence'] = $cache['evidence'] ?? null;
             $base['evidenceObservedAt'] = $cache['evidenceObservedAt'] ?? null;
         }
+    }
+    if ($profile !== productionRead($profileFile) || $repo !== productionRepository()) {
+        return ['version' => 2, 'repository' => $repo, 'runs' => [],
+            'error' => ['step' => 'read_release_history', 'reason' => 'release_observation_changed']];
     }
     productionWrite($cacheFile, $base);
     return $base;

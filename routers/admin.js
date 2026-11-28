@@ -1735,8 +1735,12 @@ router.post(
     await services.audit.record(req, {
       action: "system.deploy_requested",
       resource: "system",
-      target: result?.job?.target || "origin/main",
-      metadata: { jobId: result?.job?.id || "", started: result?.started === true }
+      target: result?.job?.sha || result?.job?.target || sha,
+      metadata: {
+        jobId: result?.job?.id || result?.job?.runId || "",
+        correlationId: /^[a-f0-9]{24}$/.test(result?.job?.correlation || "") ? result.job.correlation : "",
+        started: result?.started === true
+      }
     });
     return res.apiSuccess(result, result?.started === true ? 202 : 200);
   }
