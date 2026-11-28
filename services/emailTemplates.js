@@ -12,7 +12,16 @@ const ACTION_LABELS = {
   login_alert: "Kiểm tra hoạt động",
   login_approval: "Xem yêu cầu đăng nhập",
   support_verify: "Mở trang hỗ trợ",
+  update_available: "Mở Quản lý cập nhật",
+  update_deployed: "Xem lần triển khai",
   support_update: "Xem ticket"
+};
+
+const ACTION_LABELS_EN = {
+  support_verify: "Open support",
+  support_update: "View ticket",
+  update_available: "Open Update Management",
+  update_deployed: "View deployment"
 };
 
 const DEFAULTS = {
@@ -52,12 +61,31 @@ const DEFAULTS = {
     subject: "Kiểm tra SMTP {{appName}}",
     body: "Email kiểm tra được gửi thành công từ {{appName}} lúc {{time}}.\nCấu hình SMTP đang hoạt động."
   },
+  update_available: {
+    subject: "[{{appName}}] Có bản cập nhật mới",
+    body: "Hệ thống phát hiện bản cập nhật mới lúc {{time}}.\n{{message}}\n\nQuản lý cập nhật: {{link}}",
+    subjects: { en: "[{{appName}}] New update available" },
+    bodies: { en: "A new update was detected at {{time}}.\n{{message}}\n\nUpdate Management: {{link}}" }
+  },
+  update_deployed: {
+    subject: "[{{appName}}] Đã triển khai bản cập nhật",
+    body: "Bản cập nhật đã được triển khai thành công lúc {{time}}.\n{{message}}\n\nChi tiết triển khai: {{link}}",
+    subjects: { en: "[{{appName}}] Update deployed successfully" },
+    bodies: { en: "The update was deployed successfully at {{time}}.\n{{message}}\n\nDeployment details: {{link}}" }
+  },
   critical: {
     subject: "[{{appName}}] Sự cố hệ thống",
     body: "Hệ thống ghi nhận lỗi nghiêm trọng lúc {{time}}:\n{{message}}"
   }
 };
-const LINK_REQUIRED = ["verification", "reset", "support_verify", "support_update"];
+const LINK_REQUIRED = [
+  "verification",
+  "reset",
+  "support_verify",
+  "support_update",
+  "update_available",
+  "update_deployed"
+];
 const ALLOWED = new Set(["name", "appName", "link", "expiry", "time", "message", "ip", "userAgent", "code"]);
 const keyFor = kind => "email_template_" + kind;
 function validate(kind, source) {
@@ -185,11 +213,7 @@ function render(kind, variables = {}, override = null) {
     actionUrl,
     actionLabel: !actionUrl
       ? ""
-      : selectedLanguage === "en" && kind.startsWith("support_")
-        ? kind === "support_verify"
-          ? "Open support"
-          : "View ticket"
-        : ACTION_LABELS[kind] || "Mở liên kết"
+      : (selectedLanguage === "en" && ACTION_LABELS_EN[kind]) || ACTION_LABELS[kind] || "Mở liên kết"
   });
   if (template.mode === "full") {
     const language = variables.language === "en" ? "en" : String(config.get("site_language", "vi"));
@@ -211,14 +235,14 @@ function render(kind, variables = {}, override = null) {
   }
   return { subject, text, html };
 }
-async function send(kind, to, variables, { queued = false, expiresAt } = {}) {
+async function send(kind, to, variables, { queued = false, expiresAt, requestKey } = {}) {
   const message = {
     to,
     ...render(kind, variables),
     preformatted: true,
     sensitive: ["login_approval", "reset", "verification"].includes(kind)
   };
-  if (queued) return require("./emailOutbox").enqueue(message, { kind, expiresAt });
+  if (queued) return require("./emailOutbox").enqueue(message, { kind, expiresAt, requestKey });
   try {
     return await email.send(message);
   } catch (error) {

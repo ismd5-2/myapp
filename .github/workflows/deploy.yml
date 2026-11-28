@@ -244,9 +244,9 @@ jobs:
             fi
             echo "Verified production-relevant changes since $DEPLOYED_SHA; continuing deployment"
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"
-            progress deployed
             # deploy.sh releases its lock before the installer re-acquires it.
             sync_recovery
+            progress deployed
             DEPLOY_ROOT
 
       - name: Remove staged host credential

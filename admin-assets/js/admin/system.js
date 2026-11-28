@@ -1645,7 +1645,8 @@
 
       const card = node("div", "", "card border border-gray-200 shadow-sm mb-6");
       const head = node("div", "", "card-header border-0 pt-5");
-      head.append(node("h3", App.t("frontend.system.critical_error_email"), "card-title fw-bold"));
+      card.id = "system-alert-email";
+      head.append(node("h3", App.t("frontend.system.system_alert_email"), "card-title fw-bold"));
       const body = node("div", "", "card-body pt-2 p-5");
       const form = document.createElement("form");
       const row = node("div", "", "row g-4 align-items-end");
@@ -1661,11 +1662,7 @@
       toggle.append(enabled, node("span", App.t("frontend.system.enable_alerts"), "form-check-label"));
       enabledCol.append(toggle);
       row.append(recipientCol, enabledCol);
-      const hint = node(
-        "p",
-        App.t("frontend.system.sent_for_server_failures_or_process_incidents_similar_errors_are_"),
-        "text-muted fs-7 mt-3"
-      );
+      const hint = node("p", App.t("frontend.system.system_alert_email_help"), "text-muted fs-7 mt-3");
       const alertBox = node("div", "", "alert d-none mt-3");
       const save = node("button", words.save, "btn btn-primary mt-4");
       save.type = "submit";

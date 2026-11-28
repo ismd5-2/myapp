@@ -88,6 +88,7 @@ function allowed(command) {
     ) ||
     command === "check" ||
     command === "status" ||
+    command === "update-email-status" ||
     command === "assistant-status" ||
     editorSubmission.test(command) ||
     /^editor-status [a-f0-9]{24}$/.test(command) ||

@@ -16,6 +16,7 @@ const managementNodes = require("./services/managementNodes");
 const operationalMonitor = require("./services/operationalMonitor");
 const repairDispatch = require("./services/repairDispatch");
 const smtpHealth = require("./services/smtpHealth");
+const systemUpdateEmails = require("./services/systemUpdateEmails");
 const lifecycle = require("./services/nodeLifecycle");
 
 const PORT = Number(process.env.PORT || 3000);
@@ -64,6 +65,7 @@ async function bootstrap() {
   await services.securityDefense.init();
   services.systemAlerts.start();
   emailOutbox.start();
+  systemUpdateEmails.start();
   await supportDelivery.start();
   operationalMonitor.start();
   await services.systemTasks.init();
@@ -107,6 +109,7 @@ function beginDrain() {
   services.jobQueue.stop();
   services.cacheMonitoring.stop();
   adminOperations.stop();
+  systemUpdateEmails.stop();
   databasePerformance.detach();
   require("./services/redisInspector").stop();
   services.cron.pause();
@@ -190,6 +193,7 @@ async function shutdown(signal) {
     await keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
     await services.securityDefense.stop();
     await supportDelivery.stop();
+    await systemUpdateEmails.stop();
     await emailOutbox.stop();
     await services.cron.stop?.();
     await services.androidAutomationBatches.stop();
