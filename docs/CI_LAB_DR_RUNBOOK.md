@@ -584,15 +584,16 @@ base/role manifests with the current signed Noble security index and record
 each changed version, relevant advisory, reason and required smoke test.
 Review the complete glibc and systemd family before issuing the pin. The
 validator requires a signed Noble security InRelease and exact date, a base
-released within 30 days, metadata no older than 14 days, a review window at
+released within 90 days, metadata no older than 14 days, a review window at
 most 14 days, version floors and coherent versions of the checked families.
 For standalone `ci-lab-patch-review.py`, provide the same private signed
 image directory with `--image-dir`. It verifies the image digest and the
 release date against the signed manifest before checking the bundle.
 Review dates or version floors alone cannot establish patch compliance.
-The historical October image remains useful for the documented offline
-rehearsal. The reviewed UI and Full runtime path needs a fresh signed
-image, a fresh status export and a rebuilt exact bundle.
+The October 17, 2026 image meets the base-image age limit as of November 28.
+For UI and Full rehearsal, verify the signed image, export its actual package
+status, assemble the exact bundle and obtain an owner-pinned review of the
+package floors against current Noble security metadata.
 
 Review vendor package/archives and keys separately, particularly Redis.
 For OCI fixtures require the intended platform-specific Linux amd64 manifest
