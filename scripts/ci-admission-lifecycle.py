@@ -17,9 +17,9 @@ import time
 import urllib.error
 import urllib.request
 
-REPO = "issrsa/myapp"
+REPO = "ismd5-1/myapp"
 REPO_ID = 1414460988
-OWNER_ID = 361655344
+OWNER_ID = 362346202
 LABEL = "quangit-admission-isolated"
 ROOT = Path("/var/lib/quangit-ci-admission")
 UNIT = "quangit-ci-admission"

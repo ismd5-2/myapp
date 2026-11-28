@@ -9,9 +9,10 @@ const { createHash } = require("node:crypto");
 const receipts = require("./ci-admission-receipts.cjs");
 const shadow = require("./ci-admission-shadow.cjs");
 const required = require("./ci-required-suites.cjs");
-const REPO = "issrsa/myapp";
+const OWNER = "ismd5-1";
+const REPO = OWNER + "/myapp";
 const REPO_ID = 1414460988;
-const OWNER_ID = 361655344;
+const OWNER_ID = 362346202;
 const GH = "/opt/quangit-ci/toolchains/gh/bin/gh";
 const GH_SHA256 = "8b9e0e460b7373a42296b83d2683b12af7f2c6e0c7007d01252fc066acbf83cb";
 const CUTOVER_BRANCH = "ci/joint-ci-ldr-candidate";
@@ -238,7 +239,7 @@ function cutoverPreflight(api, expectedMain, expectedCandidate) {
     })
   );
 
-  const prs = api("pulls?state=open&base=main&head=" + encodeURIComponent("issrsa:" + CUTOVER_BRANCH) + "&per_page=2");
+  const prs = api("pulls?state=open&base=main&head=" + encodeURIComponent(OWNER + ":" + CUTOVER_BRANCH) + "&per_page=2");
   if (!Array.isArray(prs) || prs.length > 1) throw Error("candidate PR catalog ambiguous");
   const pr = prs[0];
   if (
