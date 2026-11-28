@@ -40,7 +40,7 @@ def main():
     control = directory / "control"
     files = ["scripts/ci/aws-source-release.py", "scripts/ci/production-target-compose-guard.py",
              "scripts/ci/production-compose-template.py", "scripts/code-editor-baseline-migrate.js",
-             "ops/production/aws-source-compose.json"]
+             "scripts/release-scope.php", "ops/production/aws-source-compose.json"]
     for relative in files:
         dest = control / relative
         dest.parent.mkdir(parents=True, exist_ok=True)
