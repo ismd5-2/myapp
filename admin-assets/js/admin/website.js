@@ -106,6 +106,123 @@
       return configsCleanup;
     }
 
+    async function tableSettings(host) {
+      const url = "/api/admin/table-presentation";
+      const t = (key, params) => App.t(["table_presentation", key].join("."), params);
+      const state = await request(url);
+      if (disposed || !ctx.isActive("site") || !host.isConnected) return;
+      const writable = hasGrant("settings.write");
+      const scope = document.createElement("select");
+      scope.className = "form-select";
+      scope.name = "scope";
+      const options = { global: t("global") };
+      for (const name of state.sections) options["sections:" + name] = t("section_" + name);
+      for (const name of Object.keys(state.tables)) options["tables:" + name] = t(name.replace(/[^a-z]/g, "_"));
+      for (const [value, text] of Object.entries(options)) {
+        const option = node("option", text);
+        option.value = value;
+        scope.append(option);
+      }
+      const form = document.createElement("form");
+      form.className = "card card-body gap-4";
+      form.dataset.tablePresentationForm = "1";
+      const fields = node("div", "", "row g-3");
+      const preview = node("p", "", "text-muted mb-0");
+      preview.setAttribute("role", "status");
+      const status = node("p", "", "mb-0");
+      status.setAttribute("role", "status");
+      const save = node("button", t("save"), "btn btn-primary");
+      save.type = "submit";
+      const reset = node("button", t("reset_scope"), "btn btn-light");
+      reset.type = "button";
+      const buttons = node("div", "", "d-flex gap-2 flex-wrap");
+      if (writable) buttons.append(save, reset);
+      form.append(node("h3", t("title"), "fs-4 mb-0"), labelled(t("scope"), scope), fields, preview, status, buttons);
+
+      const selected = () => {
+        const [group, name] = scope.value.split(":");
+        return { group, name, value: name ? (state.value[group][name] ||= {}) : state.value.global };
+      };
+
+      function showPreview() {
+        const { group, name, value } = selected();
+        const section = group === "tables" ? state.value.sections[state.tables[name]] : {};
+        const effective = { ...state.defaults, ...state.value.global, ...section, ...value };
+        preview.textContent = t("preview", {
+          mode: t(effective.mode),
+          count: effective.mode === "page" ? effective.pageSize : effective.batchSize,
+          preset: t(effective.preset)
+        });
+      }
+
+      function renderFields() {
+        const { value } = selected();
+        fields.replaceChildren();
+        for (const [name, choices, label] of [
+          ["mode", state.modes, "mode"],
+          ["pageSize", state.sizes, "page_size"],
+          ["batchSize", state.sizes, "batch_size"],
+          ["preset", state.presets, "preset"],
+          ["userSize", [true, false], "user_size"]
+        ]) {
+          const control = node("select", "", "form-select");
+          control.disabled = !writable;
+          control.name = name;
+          const inherit = node("option", t("inherit"));
+          inherit.value = "";
+          control.append(inherit);
+          for (const choice of choices) {
+            const option = node("option", typeof choice === "number" ? String(choice) : t(String(choice)));
+            option.value = String(choice);
+            control.append(option);
+          }
+          control.value = value[name] === undefined ? "" : String(value[name]);
+          control.onchange = () => {
+            if (control.value) value[name] = choices.find(choice => String(choice) === control.value);
+            else delete value[name];
+            showPreview();
+          };
+          const field = labelled(t(label), control);
+          field.classList.add("col-12", "col-md-4");
+          fields.append(field);
+        }
+        showPreview();
+      }
+
+      scope.onchange = renderFields;
+      reset.onclick = () => {
+        const { group, name } = selected();
+        if (name) delete state.value[group][name];
+        else state.value.global = {};
+        renderFields();
+      };
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (!writable || save.disabled) return;
+        save.disabled = true;
+        status.textContent = "";
+        try {
+          if (!(await App.ensureRecentAuth()) || !host.isConnected || !ctx.isActive("site")) return;
+          const result = await request(url, {
+            method: "PUT",
+            body: { value: state.value, revision: state.revision }
+          });
+          state.value = result.value;
+          state.revision = result.revision;
+          renderFields();
+          status.className = "text-success mb-0";
+          status.textContent = t("saved");
+        } catch (error) {
+          status.className = "text-danger mb-0";
+          status.textContent = error.message;
+        } finally {
+          save.disabled = false;
+        }
+      };
+      host.replaceChildren(form);
+      renderFields();
+    }
+
     async function site() {
       panel.replaceChildren();
 
@@ -174,6 +291,8 @@
       };
 
       const basicPane = addTab("basic", App.t("frontend.website.general"));
+      const tablesPane = addTab("tables", App.t("table_presentation.title"));
+      let tableSettingsLoad;
       const loginPane = addTab("login", App.t("frontend.login_methods_admin.sign_in_and_captcha"));
       window.renderLoginMethodsSettings(loginPane, data.loginMethods, vi, hasGrant("settings.write"));
       const announcementPane = addTab("announcement", App.t("site_announcement.default_title"));
@@ -201,6 +320,12 @@
             item.pane.dataset.uiInactive = "1";
             App.ui.unmount(item.pane);
           }
+        }
+        if (key === "tables" && !tableSettingsLoad) {
+          tableSettingsLoad = tableSettings(tablesPane).catch(error => {
+            tableSettingsLoad = null;
+            if (tablesPane.isConnected) tablesPane.textContent = error.message;
+          });
         }
       }
 

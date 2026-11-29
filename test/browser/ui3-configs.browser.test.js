@@ -8,6 +8,8 @@ const puppeteer = require("puppeteer-core");
 const createApp = require("../../app");
 const User = require("../../models/User");
 const Config = require("../../models/Config");
+const ConfigChange = require("../../models/ConfigChange");
+const AuditLog = require("../../models/AuditLog");
 const services = require("../../services");
 const cluster = require("../../services/realtimeCluster");
 const cache = require("../../services/cache");
@@ -34,6 +36,7 @@ test(
         { key: "single_login_session", value: false, type: "boolean" },
         { key: "site_url", value: base, type: "string" },
         { key: "site_language", value: "vi", type: "string" },
+        { key: "table_presentation", value: { global: { mode: "scroll", batchSize: 10 } }, type: "object" },
         ...Array.from({ length: 27 }, (_, index) => ({
           key: "ui3_config_" + String(index + 1).padStart(2, "0"),
           value: "fixture " + String(index + 1),
@@ -49,6 +52,12 @@ test(
         passwordHash: "unused",
         role: "admin",
         settings: { loginAlerts: false }
+      });
+      await ConfigChange.create({
+        actor: user._id,
+        note: "UI3 configuration history fixture",
+        keys: ["ui3_config_01"],
+        encrypted: "opaque-fixture"
       });
       browser = await puppeteer.launch({
         executablePath: process.env.CHROME_PATH || "/usr/bin/chromium-browser",
@@ -68,7 +77,7 @@ test(
       const session = await services.auth.createSession(user, { get: () => "UI3 isolated browser", ip: "127.0.0.1" });
       await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
       await page.goto(base + "/admin?tab=configs", { waitUntil: "domcontentloaded" });
-      await page.waitForSelector("[data-admin-panel] table tbody tr", { timeout: 20000 });
+      await page.waitForSelector("[data-config-key]", { timeout: 20000 });
       const selector = "[data-admin-panel] table tbody";
       const first = await page.evaluate(
         sel => ({
@@ -87,9 +96,11 @@ test(
         requests.some(url => url.includes("limit=10")),
         "first page must be fetched from cursor API"
       );
-      // Scroll the actual document, not a synthetic call into the pager.
-      await page.$eval(selector, el => el.scrollIntoView({ block: "end" }));
-      await page.mouse.wheel({ deltaY: 800 });
+      // Scroll the table's own viewport.
+      await page.$eval(selector, body => {
+        const viewport = body.closest(".table-responsive");
+        viewport.scrollTop = viewport.scrollHeight;
+      });
       await page.waitForFunction(
         sel => document.querySelector(sel)?.children.length > 10,
         { timeout: 14000 },
@@ -108,6 +119,32 @@ test(
       await page.locator('[data-admin-subtab="site"]').click();
       await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "site");
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 0);
+      await page.locator('[data-site-settings-tab="tables"]').click();
+      const settingsForm = "[data-table-presentation-form]";
+      await page.waitForSelector(settingsForm);
+      await page.select(settingsForm + ' select[name="scope"]', "tables:admin.configs");
+      await page.select(settingsForm + ' select[name="mode"]', "page");
+      await page.select(settingsForm + ' select[name="pageSize"]', "25");
+      const save = page.waitForResponse(
+        response => response.url().endsWith("/api/admin/table-presentation") && response.request().method() === "PUT"
+      );
+      await page.$eval(settingsForm, form => form.requestSubmit());
+      assert.equal((await save).status(), 200);
+      assert.equal(await AuditLog.countDocuments({ action: "table-presentation.update" }), 1);
+      await page.goto(base + "/admin?tab=configs", { waitUntil: "domcontentloaded" });
+      await page.waitForFunction(() => document.querySelectorAll("[data-config-key]").length === 25);
+      assert.ok(
+        requests.some(url => {
+          const params = new URL(url).searchParams;
+          return params.get("page") === "1" && params.get("limit") === "25";
+        })
+      );
+      await page.locator("[data-config-show-history]").click();
+      await page.waitForFunction(() =>
+        document
+          .querySelector(".config-center-history-table tbody")
+          ?.textContent.includes("UI3 configuration history fixture")
+      );
       assert.deepEqual(errors, []);
       await page.close();
     } finally {

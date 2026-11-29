@@ -25,7 +25,7 @@ const lines = [
     files.filter(item => item.infinite).length +
     " file có `App.infiniteTable`; " +
     files.reduce((sum, item) => sum + item.dataTable, 0) +
-    " lời gọi DataTables trực tiếp. Không đếm các bảng embedded trong vendor Metronic.",
+    " dấu hiệu tích hợp DataTables. Phạm vi bao gồm mã Admin trong `admin-assets/js` và loại trừ bundle Metronic.",
   "",
   "| Source file | Nhóm | Bảng / Infinite / DataTables | API candidate trong cùng file | Trạng thái UI3 |",
   "| --- | --- | ---: | --- | --- |"
@@ -33,11 +33,14 @@ const lines = [
 for (const entry of files) {
   const source = fs.readFileSync(path.join(root, entry.file), "utf8");
   const endpoints = [...new Set([...source.matchAll(/\/api\/[a-z0-9_/-]+/gi)].map(match => match[0]))].slice(0, 4);
-  const state = source.includes("App.ui.remoteTable(")
-    ? "Có remoteTable; nghiệm thu riêng từng module, không suy từ helper"
-    : entry.infinite
-      ? "Có helper 80%; chưa chứng minh API/lifecycle trong runtime"
-      : "Chưa chứng minh remote paging; xét ngoại lệ static";
+  const ids = [...source.matchAll(/tableId: "([^"]+)"/g)].map(match => "`" + match[1] + "`");
+  const state = ids.length
+    ? "DataTables pilot " + ids.join(", ")
+    : entry.remote
+      ? "Có remoteTable; đối chiếu API và nghiệm thu từng module"
+      : entry.infinite
+        ? "Có helper 80%; đối chiếu API và vòng đời hiển thị"
+        : "Kiểm tra nguồn dữ liệu và phạm vi cục bộ";
   lines.push(
     "| `" +
       escape(entry.file) +
@@ -56,7 +59,7 @@ lines.push(
   "",
   "## Các nhóm cần nghiệm thu tiếp",
   "",
-  "- **Core**: rà soát Admin Users (page/limit), Website Configs (cursor), Analytics Visitors, Cron/Outbox, Core API/credential/audit, Docker, Wallet và database workbench; xác minh từng request khi cuộn, filter, retry/abort.",
+  "- **Core**: thí điểm Người dùng, Cấu hình và Lịch sử cấu hình. Các đợt tiếp theo rà Analytics, Cron/Outbox, API/credential/audit, Docker, Wallet và Database Workbench.",
   "- **Addons cài thực**: danh sách này chỉ đếm `examples/addons` trong Git; mốc 23/10 có 18 installed Addons với phiên bản độc lập; cần kiểm kê lại runtime tại đợt nghiệm thu; phải đọc active package và test browser từng Addon trước khi tuyên bố đạt.",
   "- **Android**: quét riêng RecyclerView/LazyColumn, không dùng giả định DOM Table và JavaScript cho APK.",
   "- **Ngoại lệ**: email template/summary/static settings, bảng menu phức tạp hoặc chiều cao dòng thay đổi; không tự bật virtualization hoặc DataTables paging khi đã dùng Infinite Scroll.",

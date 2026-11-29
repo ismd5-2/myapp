@@ -10,6 +10,7 @@ const audit = require("./audit");
 const secret = require("./secretCrypto");
 const permissions = require("./adminPermissions");
 const AppError = require("./appError");
+const validation = require("./validation");
 const version = require("../package.json").version;
 const allowedTypes = config.ALLOWED_TYPES;
 const revision = item => Number(item?.revision) || 0;
@@ -35,6 +36,41 @@ function id(value) {
   if (!/^[a-f0-9]{24}$/.test(value || "")) throw new AppError(400, "errors.invalid_id");
   return new mongoose.Types.ObjectId(value);
 }
+
+function pageOffset(query, limit) {
+  if (query.page === undefined) return null;
+  if (query.cursor) throw new AppError(400, "errors.validation");
+  const page = validation.integer(query.page, { min: 1, fallback: 0 });
+  const offset = (page - 1) * limit;
+  if (!Number.isSafeInteger(offset) || offset < 0) throw new AppError(400, "errors.validation");
+  return offset;
+}
+
+const configRow = item => ({ ...safe(item), meta: registry.publicDefinition(item.key), source: "db" });
+const byKey = (a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+
+async function numberedConfigs(filter, defaults, includeStored, offset, limit, defaultCount) {
+  const storedCount = includeStored ? await Config.countDocuments(filter) : 0;
+  const total = storedCount + defaults.length;
+  const recordsTotal = (await Config.countDocuments({})) + defaultCount;
+  if (offset >= total) return { items: [], total, recordsTotal };
+  if (!storedCount) return { items: defaults.sort(byKey).slice(offset, offset + limit), total, recordsTotal };
+
+  // At most one virtual default per registry key can precede the requested row.
+  // The previous stored key lets us count the skipped virtual rows exactly.
+  const skipped = Math.min(storedCount, Math.max(0, offset - defaults.length));
+  const rows = await Config.find(filter)
+    .sort({ key: 1 })
+    .skip(Math.max(0, skipped - 1))
+    .limit(offset - skipped + limit + Number(skipped > 0))
+    .lean();
+  const previous = skipped > 0 ? rows.shift() : null;
+  const remainingDefaults = previous ? defaults.filter(item => item.key > previous.key) : defaults;
+  const start = Math.max(0, offset - skipped - (defaults.length - remainingDefaults.length));
+  const combined = [...rows.map(configRow), ...remainingDefaults].sort(byKey);
+  return { items: combined.slice(start, start + limit), total, recordsTotal };
+}
+
 async function list(req, query = {}) {
   authorize(req);
   const clauses = [];
@@ -75,14 +111,10 @@ async function list(req, query = {}) {
     if (typeof query.cursor !== "string" || query.cursor.length > 200) throw new AppError(400, "errors.validation");
     clauses.push({ key: { $gt: query.cursor } });
   }
-  const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
-  const items =
-    query.overrides === "false"
-      ? []
-      : await Config.find(clauses.length ? { $and: clauses } : {})
-          .sort({ key: 1 })
-          .limit(limit + 1)
-          .lean();
+  const limit = validation.integer(query.limit, { min: 1, max: 100, fallback: 10 });
+  const offset = pageOffset(query, limit);
+  const filter = clauses.length ? { $and: clauses } : {};
+  const includeStored = query.overrides !== "false";
   const stored = new Set(
     (
       await Config.find({ key: { $in: registry.keys } })
@@ -115,10 +147,15 @@ async function list(req, query = {}) {
               (query.sensitive !== "false" || !item.meta.sensitive) &&
               (!q || (item.key + " " + item.description).toLowerCase().includes(q.toLowerCase()))
           );
-  const combined = [
-    ...items.map(item => ({ ...safe(item), meta: registry.publicDefinition(item.key), source: "db" })),
-    ...defaults
-  ].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  if (offset !== null)
+    return numberedConfigs(filter, defaults, includeStored, offset, limit, registry.keys.length - stored.size);
+  const rows = includeStored
+    ? await Config.find(filter)
+        .sort({ key: 1 })
+        .limit(limit + 1)
+        .lean()
+    : [];
+  const combined = [...rows.map(configRow), ...defaults].sort(byKey);
   return { items: combined.slice(0, limit), nextCursor: combined.length > limit ? combined[limit - 1].key : null };
 }
 function catalog(req) {
@@ -333,8 +370,25 @@ async function apply(req, planId, input) {
 }
 async function history(req, query = {}) {
   authorize(req);
-  const size = Math.min(50, Math.max(1, Number(query.limit) || 10));
-  const rows = await Change.find(query.cursor ? { _id: { $lt: id(query.cursor) } } : {})
+  const size = validation.integer(query.limit, { min: 1, max: 100, fallback: 10 });
+  const offset = pageOffset(query, size);
+  const q = validation.text(query.q, { max: 100 }) || "";
+  const filter = {};
+  if (q) {
+    const pattern = { $regex: escapeRegex(q), $options: "i" };
+    filter.$or = [{ keys: pattern }, { note: pattern }];
+    if (/^[a-f0-9]{24}$/i.test(q)) filter.$or.push({ actor: new mongoose.Types.ObjectId(q) });
+  }
+  if (offset !== null) {
+    const [items, recordsTotal, total] = await Promise.all([
+      Change.find(filter).select("-encrypted").sort({ _id: -1 }).skip(offset).limit(size).lean(),
+      Change.countDocuments({}),
+      q ? Change.countDocuments(filter) : null
+    ]);
+    return { items, total: total ?? recordsTotal, recordsTotal };
+  }
+  if (query.cursor) filter._id = { $lt: id(query.cursor) };
+  const rows = await Change.find(filter)
     .select("-encrypted")
     .sort({ _id: -1 })
     .limit(size + 1)

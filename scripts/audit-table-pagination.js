@@ -4,12 +4,13 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const root = path.resolve(__dirname, "..");
-const roots = ["public/js", "views/themes/default", "examples/addons", "android/native"];
+const roots = ["public/js", "admin-assets/js", "views/themes/default", "examples/addons", "android/native"];
 const skip = new Set(["custom", "node_modules", ".gradle", "build", "dist", "generated", "default"]);
 const patterns = {
-  table: /(?:node|createElement)\(["']table["']|<table\b/gi,
+  table: /(?:node|el|createElement|make)\(["']table["']|<table\b/gi,
   infinite: /(?:App|window\.App)\.infiniteTable\s*\(/g,
   dataTable: /\.dataTable\s*\(|\.DataTable\s*\(/g,
+  remote: /\bApp\.ui\.remoteTable\s*\(/g,
   nativeList: /\bLazyColumn\s*\(|\bRecyclerView\b/g
 };
 const items = [];
