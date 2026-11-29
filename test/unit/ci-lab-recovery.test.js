@@ -73,5 +73,5 @@ test("LDR minimal dependency bundle binds review, package bytes and solver outpu
 });
 
 test("LDR patch review rejects stale approvals, wrong inputs and incoherent package families", () => {
-  assert.match(pythonSelftest("ci-lab-patch-review.test.py", []), /Ran 6 tests/);
+  assert.match(pythonSelftest("ci-lab-patch-review.test.py", []), /Ran 7 tests/);
 });
