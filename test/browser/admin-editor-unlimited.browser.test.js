@@ -190,7 +190,13 @@ test(
             );
             await page.waitForSelector("[data-db-documents] tbody tr a");
             await page.click("[data-db-documents] tbody tr a");
-            await page.waitForSelector(".app-editor-modal.show textarea", { visible: true });
+            await page.waitForSelector("[data-db-document-detail] pre", { visible: true });
+            assert.equal(await page.$(".app-editor-modal.show"), null);
+            await page.$eval("[data-db-edit-document]", button => button.click());
+            const modal = ".app-editor-modal.show [data-db-document-dialog]";
+            await page.waitForSelector(modal + " [data-db-editor-mode]", { visible: true });
+            await page.select(modal + " [data-db-editor-mode]", "json");
+            await page.waitForSelector(modal + " [data-db-editor-json]", { visible: true });
             assert.equal(
               await page.$eval(".app-editor-modal.show pre", pre => pre.textContent.includes("a".repeat(160000))),
               true
@@ -199,7 +205,7 @@ test(
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
             if (lang === "vi" && theme === "light" && width === 390) {
               await page.$eval(
-                ".app-editor-modal.show textarea",
+                modal + " [data-db-editor-json]",
                 (field, value) => {
                   field.value = JSON.stringify({ reason: value });
                 },
