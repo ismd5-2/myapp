@@ -63,9 +63,12 @@ done
 [[ "$ci_id" =~ ^[0-9]+$ ]] || { echo "Exact main SHA has no successful CI run" >&2; exit 1; }
 ci_jobs="$(gh api "repos/$repo/actions/runs/$ci_id/jobs?per_page=100")"
 if ! printf '%s' "$ci_jobs" | jq -e \
-  '([.jobs[] | select(.name == "Fast checks" and .status == "completed" and .conclusion == "success")] | length == 1) and
-   ([.jobs[] | select(.name == "Native contract tests" and .status == "completed" and .conclusion == "success" and
-      (.steps | any(.name == "Run native Kotlin contract and TLS tests" and .conclusion == "success")))] | length == 1)' >/dev/null; then
+  'def passed($name): any(.steps[]?; .name == $name and .conclusion == "success");
+   ([.jobs[] | select(.name == "Fast checks" and .status == "completed" and .conclusion == "success")] | length == 1) and
+   ([.jobs[] | select(.name == "Native contract tests" or .name == "CI scope and admission routing")] |
+     length == 1 and all(.[]; .status == "completed" and .conclusion == "success" and
+       (if .name == "Native contract tests" then passed("Run native Kotlin contract and TLS tests")
+        else passed("Determine conservative PR contract scope") and passed("Select exact-head admission backend") end)))' >/dev/null; then
   echo "Main CI has incomplete/failed required jobs" >&2
   exit 1
 fi

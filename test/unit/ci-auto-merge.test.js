@@ -189,45 +189,22 @@ test("CI efficiency preserves mandatory release gates", () => {
   assert.ok(read("scripts/ci-fast.js").includes('add("test/unit/ci-auto-merge.test.js")'));
 });
 
-test("Android changes wait for exact-head native APK and transport success before auto merge", () => {
+test("Android suites do not block repository merges", () => {
   const merge = read(".github/workflows/auto-merge.yml");
-  assert.match(merge, /- CI/);
-  assert.ok(merge.includes("android-agent.yml/runs?event=pull_request&head_sha=$HEAD_SHA"));
-  for (const name of ["Android Agent APK", "Android Agent transport"]) assert.ok(merge.includes(name));
-  assert.ok(merge.includes("length == 2"));
-  assert.ok(merge.indexOf("ANDROID_RUNS=") < merge.indexOf("gh pr merge"));
-  assert.ok(merge.includes('select(.status == "completed" and .conclusion == "success")'));
+  assert.doesNotMatch(merge, /android-agent\.yml|ANDROID_RUNS|ANDROID_JOBS/);
+  const gate = require("../../scripts/ci-required-suites.cjs");
+  const suites = gate.selected(["android/agent/Main.kt", "android/native/build.gradle.kts", "locales/vi.json"]);
+  assert.deepEqual(suites.find(suite => suite.workflow === "android-agent.yml").jobs, ["Android Agent APK"]);
+  assert.ok(suites.every(suite => suite.workflow !== "android-automation.yml"));
 });
 
-test("Android auto-merge path gate covers every Agent transport entrypoint", () => {
-  const merge = read(".github/workflows/auto-merge.yml");
-  const line = merge.split("\n").find(line => line.includes("grep -Eq '^(android/agent/"));
-  const expression = line.slice(line.indexOf("grep -Eq '") + 10, line.lastIndexOf("'"));
-  const pattern = new RegExp(expression);
-  for (const file of [
-    "android/agent/app/build.gradle.kts",
-    "services/androidDevices.js",
-    "services/androidNotifications.js",
-    "services/realtime.js",
-    "models/AndroidCommand.js",
-    "routers/androidDevices.js",
-    "admin-assets/js/admin/android.js",
-    "test/acceptance/android-agent.test.js",
-    "test/unit/android-protocol.test.js",
-    ".github/workflows/android-agent.yml"
-  ])
-    assert.ok(pattern.test(file), file);
-  for (const file of ["services/users.js", "models/User.js", "docs/README.md"])
-    assert.equal(pattern.test(file), false, file);
-});
-
-test("auto merge scopes Android checks from the complete paginated file catalog", () => {
+test("auto merge requires a complete paginated file catalog", () => {
   const { spawnSync } = require("node:child_process");
   const workflow = read(".github/workflows/auto-merge.yml");
   assert.doesNotMatch(workflow, /gh pr diff/);
   const scope = workflow.slice(
     workflow.indexOf("          EXPECTED_FILES="),
-    workflow.indexOf("          # Android source")
+    workflow.indexOf("          # Run only the trusted")
   );
   assert.match(scope, /\/files\?per_page=100/);
   const run = (pages, expected) =>
@@ -240,8 +217,7 @@ test("auto merge scopes Android checks from the complete paginated file catalog"
             [ "$1 $2 $3" = "api --paginate repos/owner/myapp/pulls/478/files?per_page=100" ]
             cat
           }
-          ${scope}
-          printf '%s\\n' "$CHANGED_FILES"`
+          ${scope}`
       ],
       {
         encoding: "utf8",
@@ -258,7 +234,6 @@ test("auto merge scopes Android checks from the complete paginated file catalog"
   const second = [{ filename: "docs/moved.md", previous_filename: "android/agent/build.gradle" }];
   const complete = run([first, second], 2);
   assert.equal(complete.status, 0, complete.stderr);
-  assert.equal(complete.stdout, "docs/README.md\ndocs/moved.md\nandroid/agent/build.gradle\n");
 
   for (const [pages, expected] of [
     [[first], 2],

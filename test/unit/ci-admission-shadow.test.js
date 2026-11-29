@@ -175,3 +175,16 @@ test("exactly one completed admission path is mandatory", () => {
   isolated.steps[isolated.steps.length - 1].conclusion = "skipped";
   assert.ok(evaluate(f).reasons.includes("feature_admission_proof"));
 });
+
+test("routing evidence is required on new CI runs", () => {
+  const f = fixture();
+  const job = f.fastJobs[1];
+  job.name = "CI scope and admission routing";
+  job.steps = ["Determine conservative PR contract scope", "Select exact-head admission backend"].map(name => ({
+    name,
+    conclusion: "success"
+  }));
+  assert.equal(evaluate(f).ready, true);
+  job.steps.pop();
+  assert.ok(evaluate(f).reasons.includes("ci_routing"));
+});

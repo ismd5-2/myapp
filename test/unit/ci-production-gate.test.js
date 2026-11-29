@@ -24,6 +24,7 @@ const fakeGh = [
   'if (call.split("/").length === 3) print({id:Number(process.env.MOCK_REPO_ID || 1414460988),private:process.env.MOCK_PUBLIC!=="true",full_name:repo,owner:{id:process.env.MOCK_OWNER_ID_MISSING==="true"?undefined:JSON.parse(process.env.MOCK_OWNER_ID || "361284320"),login:process.env.MOCK_OWNER_LOGIN || repo.split("/")[0]}});',
   'else if (call.endsWith("/branches/main")) print(sha);',
   'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:failCI?"failure":"success"},...(process.env.MOCK_NEW_CANCELLED==="true"?[{id:45,head_sha:sha,head_branch:"main",event:"workflow_dispatch",status:"completed",conclusion:"cancelled"}]:[])]});',
+  'else if (call.includes("/actions/runs/42/jobs") && process.env.MOCK_ROUTING) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"CI scope and admission routing",status:"completed",conclusion:"success",steps:[{name:"Determine conservative PR contract scope",conclusion:"success"},{name:"Select exact-head admission backend",conclusion:process.env.MOCK_ROUTING}]}]});',
   'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success",steps:[{name:"Run native Kotlin contract and TLS tests",conclusion:process.env.MOCK_SKIP_NATIVE==="true"?"skipped":"success"}]}]});',
   'else if (bot && call.endsWith("/pulls/7")) print(editorPR);',
   'else if (bot && call.includes("/actions/runs?event=pull_request")) print({total_count:1,workflow_runs:[{id:50,run_attempt:2,path:".github/workflows/ci.yml",head_sha:head,head_branch:branch,event:"pull_request",status:"completed",conclusion:"success"}]});',
@@ -304,4 +305,13 @@ test("verified editor App merge still requires hosted PR evidence and exact-main
   const outside = fixture(t, ".github/workflows/evil.yml").run({ MOCK_EDITOR: "true" });
   assert.notEqual(outside.status, 0);
   assert.doesNotMatch(outside.output, /deploy=true/);
+});
+
+test("new main CI requires both routing steps to succeed", t => {
+  const f = fixture(t, "app.js");
+  const good = f.run({ MOCK_ROUTING: "success" });
+  assert.equal(good.status, 0, good.stderr);
+  const skipped = f.run({ MOCK_ROUTING: "skipped" });
+  assert.notEqual(skipped.status, 0);
+  assert.doesNotMatch(skipped.output, /deploy=true/);
 });

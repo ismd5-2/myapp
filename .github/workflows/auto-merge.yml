@@ -142,31 +142,12 @@ jobs:
 
           # GitHub can refuse to render large diffs even when the file catalog is complete.
           EXPECTED_FILES="$(printf '%s' "$PR_REMOTE" | jq -er '.changed_files | select(type == "number" and . == floor and . >= 1 and . < 3000)')"
-          CHANGED_FILES="$(
-            gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" --jq '[.[] | {filename, previous_filename}]' |
-              jq -ser --argjson expected "$EXPECTED_FILES" '
-                def valid_path: type == "string" and length > 0 and (test("[[:cntrl:]]") | not);
-                add |
-                if length == $expected and ([.[].filename] | unique | length) == $expected and
-                   all(.[]; (.filename | valid_path) and (.previous_filename == null or (.previous_filename | valid_path)))
-                then .[] | .filename, (.previous_filename // empty)
-                else error("incomplete or unsafe PR file catalog") end'
-          )"
-
-          # Android source must pass both transport and native APK checks on this exact head.
-          if printf '%s\n' "$CHANGED_FILES" | grep -Eq '^(android/agent/|services/android.*\.js$|services/realtime\.js$|models/Android.*\.js$|routers/androidDevices\.js$|admin-assets/js/admin/android\.js$|test/acceptance/android.*\.test\.js$|test/unit/android.*\.test\.js$|\.github/workflows/android-agent\.yml$)'; then
-            ANDROID_RUNS="$(gh api "repos/$REPO/actions/workflows/android-agent.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100")"
-            ANDROID_ID="$(printf '%s' "$ANDROID_RUNS" | jq -r '[.workflow_runs[]] | sort_by(.id) | last | select(.status == "completed" and .conclusion == "success") | .id')"
-            if [ -z "$ANDROID_ID" ] || [ "$ANDROID_ID" = "null" ]; then
-              echo "Current Android head has not passed its native APK and transport workflow."
-              exit 0
-            fi
-            ANDROID_JOBS="$(gh api "repos/$REPO/actions/runs/$ANDROID_ID/jobs")"
-            # Both named jobs must explicitly succeed; skipped/missing jobs never authorize merge.
-            if ! printf '%s' "$ANDROID_JOBS" | jq -e '[.jobs[] | select((.name == "Android Agent APK" or .name == "Android Agent transport") and .status == "completed" and .conclusion == "success")] | length == 2' >/dev/null; then
-              exit 0
-            fi
-          fi
+          gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files?per_page=100" --jq '[.[] | {filename, previous_filename}]' |
+            jq -se --argjson expected "$EXPECTED_FILES" '
+              def valid_path: type == "string" and length > 0 and (test("[[:cntrl:]]") | not);
+              add |
+              length == $expected and ([.[].filename] | unique | length) == $expected and
+              all(.[]; (.filename | valid_path) and (.previous_filename == null or (.previous_filename | valid_path)))' >/dev/null
 
           # Run only the trusted default-branch gate and its versioned suite manifest.
           export CI_STRICT_EVIDENCE=true
@@ -184,7 +165,7 @@ jobs:
 
           # Workflow/deployment changes are eligible only after all exact-head
           # GitHub CI and trusted VPS3 lab gates above have passed. Never bypass
-          # draft, fork, head-SHA, Android, or explicitly requested Full CI checks.
+          # draft, fork, head-SHA, or explicitly requested Full CI checks.
           # A label or base update can strengthen requirements without changing head SHA.
           # Compare the current PR against the original canonical REST snapshot.
           FRESH_PR="$(gh api "repos/$REPO/pulls/$PR_NUMBER")"

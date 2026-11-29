@@ -244,7 +244,10 @@ function editorCiJobEvidence(array $run, array $data, string $sha, string $branc
     if (in_array('full-ci-required', $labels, true)) return false;
     $steps = ['Run targeted PR checks', 'Verify checked-in Test Registry', 'Verify required exact-head feature suites'];
     if (in_array('ci-standard', $labels, true)) $steps[] = 'Standard or Full mode additional unit checks';
-    return $passed('Fast checks', $steps) && $passed('Native contract tests', []);
+    $routing = in_array('CI scope and admission routing', array_column($jobs, 'name'), true)
+        ? $passed('CI scope and admission routing', ['Determine conservative PR contract scope', 'Select exact-head admission backend'])
+        : $passed('Native contract tests', []);
+    return $passed('Fast checks', $steps) && $routing;
 }
 function editorDeployment(array $data, string $sha): bool {
     if (($data['total_count'] ?? 0) !== count($data['workflow_runs'] ?? []))

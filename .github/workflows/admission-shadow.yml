@@ -6,13 +6,11 @@ on:
       - CI
       - QuangIT lab CI (quangpro)
       - Admin operations and Studio acceptance
-      - Android Agent
-      - Android Automation
       - API and cache acceptance
       - Code Editor Browser
       - Docker D4 Browser Acceptance
       - Nginx Manager integrity
-      - Native Android CI
+      - Android Agent
       - Consolidated UI CI
       - Consolidated Security CI
       - Consolidated Operations CI
