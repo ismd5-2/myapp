@@ -90,7 +90,15 @@ test("deploy requires main CI and exact-main VPS3 attestation, never a pull-requ
   assert.match(deploy, /QUANGIT_CI_VERIFIED_SHA/);
   assert.match(deploy, /needs: release-gate/);
   assert.match(deploy, /ci-production-gate/);
-  assert.match(read(".github/workflows/ci.yml"), /gh workflow run deploy\.yml/);
+  const queue = read(".github/workflows/queue-production.yml");
+  assert.doesNotMatch(read(".github/workflows/ci.yml"), /gh workflow run deploy\.yml/);
+  assert.match(queue, /workflows: \["QuangIT lab CI \(quangpro\)"\]/);
+  assert.match(queue, /types: \[completed\]/);
+  assert.match(queue, /workflow_run\.event == 'workflow_dispatch'/);
+  assert.match(queue, /workflow_run\.conclusion == 'success'/);
+  assert.match(queue, /\/attempts\/\$LAB_ATTEMPT\/jobs/);
+  assert.match(queue, /gh workflow run deploy\.yml/);
+  assert.match(queue, /-f sha="\$TARGET_SHA" -f source=auto/);
   const gate = read("scripts/ci-production-gate.sh");
   assert.match(gate, /quangpro-lab-ci.yml/);
   assert.match(gate, /Exact main SHA has no successful CI run/);

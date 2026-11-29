@@ -37,7 +37,8 @@ const changed = getChangedFiles();
 process.stdout.write(`Fast CI: ${changed.length} changed file(s)\n`);
 for (const file of changed) process.stdout.write(` - ${file}\n`);
 
-if (!changed.length) {
+const allUnit = process.env.CI_ALL_UNIT === "true";
+if (!changed.length && !allUnit) {
   process.stdout.write("No changed files. Nothing to test.\n");
   process.exit(0);
 }
@@ -60,6 +61,11 @@ if (checkableJs.length) {
 
 run(process.execPath, ["scripts/check-project.js"], "Project static checks");
 run(process.execPath, ["scripts/release-hygiene.js"], "Release hygiene");
+
+if (allUnit) {
+  run("npm", ["run", "test:unit"], "Standard or Full mode: all unit tests");
+  process.exit(0);
+}
 
 const broadImpact = [
   "package.json",

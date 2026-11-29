@@ -152,7 +152,11 @@ jobs:
           set -euo pipefail
           export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
           if [[ -f test/unit/database-transfer.test.js && -f test/integration/database-transfer-mongo.test.js ]]; then
-            node --test --test-concurrency=1 test/unit/database-transfer.test.js test/integration/database-transfer-mongo.test.js
+            # PR and release jobs already ran this unit file in Unit and static checks.
+            if [[ "${{ inputs.suite }}" == 'database-transfer' ]]; then
+              node --test --test-concurrency=1 test/unit/database-transfer.test.js
+            fi
+            node --test --test-concurrency=1 test/integration/database-transfer-mongo.test.js
           elif [[ "${{ github.event_name }}" == 'pull_request' ]]; then
             echo 'Database-transfer feature tests not present on this PR head'
           else

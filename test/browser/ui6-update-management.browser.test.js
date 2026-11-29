@@ -83,7 +83,8 @@ async function fixture() {
     hold: null,
     rateLimited: false,
     release: null,
-    runs: []
+    runs: [],
+    registryReads: 0
   };
   const json = (res, data, status = 200) =>
     res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ data }));
@@ -134,6 +135,18 @@ async function fixture() {
       return json(res, state.config);
     }
     if (url.pathname === "/api/admin/system/updates") return json(res, snapshot());
+    if (url.pathname === "/api/admin/system/updates/ci/coordinator")
+      return json(res, {
+        available: true,
+        observedAt: Math.floor(Date.now() / 1000),
+        queue: [],
+        receiver: "active",
+        schedulerHealth: "ok"
+      });
+    if (url.pathname === "/api/admin/system/updates/ci/registry") {
+      state.registryReads++;
+      return json(res, { page: 1, pageSize: 25, matched: 0, total: 0, counts: { P0: 0, P1: 0, P2: 0 }, entries: [] });
+    }
     if (url.pathname === "/api/admin/system/updates/scope/files") {
       const analysis = url.searchParams.get("analysis");
       const offset = Number(url.searchParams.get("offset"));
@@ -276,6 +289,25 @@ test(
               const labels = locales[lang].update_management.setup;
               await showing(page, labels.phase_verified_waiting_activation);
               await buttonState(page, activate, true);
+              const coordinator = "[data-ci-coordinator-status]";
+              const monitoring = locales[lang].frontend.admin_updates.ci.coordinator_healthy;
+              await page.waitForFunction(
+                (selector, text) => document.querySelector(selector)?.textContent.includes(text),
+                {},
+                coordinator,
+                monitoring
+              );
+              const compact = await page.$eval(coordinator, el => {
+                const card = el.closest(".card-body");
+                const details = [...card.querySelectorAll("details")];
+                return {
+                  count: details.length,
+                  expanded: details.some(row => row.open),
+                  fits: card.scrollWidth <= Math.ceil(card.getBoundingClientRect().width) + 1
+                };
+              });
+              assert.deepEqual(compact, { count: 3, expanded: false, fits: true });
+              assert.equal(state.registryReads, 0);
               const layout = await page.$eval(target, element => ({
                 theme: document.documentElement.dataset.bsTheme,
                 text: element.textContent,
