@@ -90,13 +90,12 @@ test("deploy requires main CI and exact-main VPS3 attestation, never a pull-requ
   assert.match(deploy, /QUANGIT_CI_VERIFIED_SHA/);
   assert.match(deploy, /needs: release-gate/);
   assert.match(deploy, /ci-production-gate/);
-  const queue = read(".github/workflows/queue-production.yml");
+  const queue = read(".github/workflows/quangpro-lab-ci.yml").split("  queue-production:")[1];
   assert.doesNotMatch(read(".github/workflows/ci.yml"), /gh workflow run deploy\.yml/);
-  assert.match(queue, /workflows: \["QuangIT lab CI \(quangpro\)"\]/);
-  assert.match(queue, /types: \[completed\]/);
-  assert.match(queue, /workflow_run\.event == 'workflow_dispatch'/);
-  assert.match(queue, /workflow_run\.conclusion == 'success'/);
-  assert.match(queue, /\/attempts\/\$LAB_ATTEMPT\/jobs/);
+  assert.match(queue, /needs: lab/);
+  assert.match(queue, /github\.event_name == 'workflow_dispatch'/);
+  assert.match(queue, /github\.actor == 'github-actions\[bot\]'/);
+  assert.match(queue, /inputs\.auto_deploy && inputs\.suite == 'release' && inputs\.sha == github\.sha/);
   assert.match(queue, /gh workflow run deploy\.yml/);
   assert.match(queue, /-f sha="\$TARGET_SHA" -f source=auto/);
   const gate = read("scripts/ci-production-gate.sh");
@@ -106,7 +105,7 @@ test("deploy requires main CI and exact-main VPS3 attestation, never a pull-requ
   assert.match(gate, /Waiting for mandatory full post-merge VPS3 lab/);
   assert.match(gate, /event=workflow_dispatch/);
   assert.match(read(".github/workflows/ci.yml"), /gh workflow run quangpro-lab-ci\.yml/);
-  assert.match(read(".github/workflows/ci.yml"), /-f suite=release -f sha="\$GITHUB_SHA"/);
+  assert.match(read(".github/workflows/ci.yml"), /-f suite=release -f sha="\$GITHUB_SHA" -f auto_deploy=true/);
   assert.match(read(".github/workflows/quangpro-lab-ci.yml"), /inputs\.sha == github\.sha/);
   assert.match(gate, /passed full post-merge VPS3 lab run/);
   assert.match(deploy, /no_app_changes\)/);

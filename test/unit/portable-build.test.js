@@ -92,7 +92,7 @@ test("main CI dispatches one GHCR publisher, independently of production deploy"
   assert.match(publish, /quangit-builder/);
   assert.doesNotMatch(publish, /gh workflow run deploy\.yml/);
   assert.doesNotMatch(ci, /gh workflow run deploy\.yml/);
-  assert.match(read(".github/workflows/queue-production.yml"), /gh workflow run deploy\.yml/);
+  assert.match(read(".github/workflows/quangpro-lab-ci.yml"), /gh workflow run deploy\.yml/);
 });
 
 test("published image is pulled by immutable digest and its revision verified", () => {
