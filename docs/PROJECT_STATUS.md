@@ -1,3 +1,7 @@
+## Database Query and Index Workbench — 2026-11-29
+
+The Workbench now accepts typed grouped predicates, projection and stable multi-field sorting. Query Builder opens Advisor with the same query, and the compound index builder previews the selected namespace, ordered keys, estimated document count and matching key prefixes. The release PR records MongoDB, Chromium, CI and deployment evidence. [Workbench](DATABASE_EXPLORER_DB3.md)
+
 ## Update Management V2 — 2026-11-28
 
 Update Management resolves the current GitHub name using the immutable production repository ID and reads candidate evidence independently of deploy history. Candidate phases, verification attempts and activation reconciliation are documented in the [deployment runbook](../DEPLOYMENT.md#update-management-v2-repository-transfer). Issue [#480](https://github.com/issrsa/myapp/issues/480) tracks exact-head and production acceptance.

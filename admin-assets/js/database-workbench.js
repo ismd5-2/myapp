@@ -1,6 +1,6 @@
 "use strict";
 window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has) => {
-  const t = key => App.t(["database_workbench", key].join("."));
+  const t = (key, vars) => App.t(["database_workbench", key].join("."), vars);
   const el = (tag, text = "", className = "") => {
     const result = document.createElement(tag);
     result.className = className;
@@ -32,7 +32,8 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
   let disposed = false,
     current = "",
     generation = 0,
-    infinite = null;
+    infinite = null,
+    advisorInput = null;
   const modes = [
     ["query", "database.query.read"],
     ["aggregate", "database.query.read"],
@@ -74,58 +75,156 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
   const notify = error => {
     if (active()) App.toast(error.message, true);
   };
-  const opNames = ["eq", "ne", "gt", "gte", "lt", "lte", "in", "exists", "prefix"];
-  const types = ["string", "number", "boolean", "objectId", "date"];
-  function filters(host) {
-    const list = el("div", "", "d-flex flex-column gap-2");
-    const add = btn(t("add_condition"));
-    const read = () =>
-      [...list.children].map(row => {
-        const [field, op, type, value] = row.querySelectorAll("input, select");
-        let parsed = value.value;
-        if (op.value === "in") {
-          parsed = parsed
-            .split(",")
-            .map(x => x.trim())
-            .filter(Boolean);
-          if (type.value === "number") parsed = parsed.map(Number);
-          else if (type.value === "boolean")
-            parsed = parsed.map(x => (x === "true" ? true : x === "false" ? false : x));
-        } else if (op.value === "exists" || type.value === "boolean") {
-          if (!["true", "false"].includes(parsed)) throw Error(t("invalid_value"));
-          parsed = parsed === "true";
-        } else if (type.value === "number") {
-          if (!parsed.trim() || !Number.isFinite(Number(parsed))) throw Error(t("invalid_value"));
-          parsed = Number(parsed);
-        }
-        return { field: field.value.trim(), op: op.value, type: type.value, value: parsed };
-      });
-    const addRow = () => {
-      if (!App.adminEditorUnlimited && list.children.length >= 4) return;
-      const row = el("div", "", "row g-2 align-items-end");
-      const field = input("", t("field_placeholder"));
-      const op = select(opNames.map(x => [x, x]));
-      const type = select(types.map(x => [x, x]));
-      const value = input("", t("value_placeholder"));
-      const remove = btn(t("remove_condition"), "btn-light-danger");
-      remove.addEventListener("click", () => {
-        row.remove();
-        add.disabled = false;
-      });
-      for (const control of [field, op, type, value]) {
-        const column = el("div", "", "col-6 col-lg-3");
-        column.append(control);
-        row.append(column);
+  const opNames = ["eq", "ne", "gt", "gte", "lt", "lte", "in", "exists", "prefix", "is_null", "is_missing"];
+  const types = ["string", "number", "boolean", "objectId", "date", "long", "decimal128"];
+  function filters(host, initial = []) {
+    const form = el("div");
+    function group(depth, source) {
+      const box = el("div", "", depth ? "border rounded p-3" : "");
+      const list = el("div", "", "d-flex flex-column gap-3 mb-3");
+      const join = select(
+        [
+          ["and", t("join_and")],
+          ["or", t("join_or")]
+        ],
+        source.join || "and"
+      );
+      const items = new Map();
+      const actions = el("div", "", "d-flex flex-wrap gap-2");
+      const add = btn(t("add_condition"));
+      actions.append(add);
+      function mount(node, read) {
+        const remove = btn(t("remove_condition"), "btn-light-danger");
+        remove.addEventListener("click", () => {
+          items.delete(node);
+          node.remove();
+        });
+        node.append(remove);
+        list.append(node);
+        items.set(node, read);
       }
-      const column = el("div", "", "col-12");
-      column.append(remove);
-      row.append(column);
-      list.append(row);
-      add.disabled = !App.adminEditorUnlimited && list.children.length >= 4;
+      function addCondition(item = {}) {
+        const row = el("div", "", "row g-2 align-items-start px-2");
+        row.dataset.queryCondition = "1";
+        const field = input(item.field || "", t("field_placeholder"));
+        const op = select(
+          opNames.map(x => [x, x === "is_null" || x === "is_missing" ? t(x) : x]),
+          item.op
+        );
+        const type = select(
+          types.map(x => [x, x]),
+          item.type
+        );
+        const value = input(
+          Array.isArray(item.value) ? item.value.join(",") : String(item.value ?? ""),
+          t("value_placeholder")
+        );
+        const presence = () => op.value === "is_null" || op.value === "is_missing";
+        function update() {
+          if (op.value === "exists") type.value = "boolean";
+          if (op.value === "prefix") type.value = "string";
+          type.disabled = presence() || op.value === "exists" || op.value === "prefix";
+          value.disabled = presence();
+        }
+        op.addEventListener("change", update);
+        update();
+        for (const [caption, control] of [
+          [t("field"), field],
+          [t("operator"), op],
+          [t("type"), type],
+          [t("value"), value]
+        ]) {
+          const column = el("div", "", "col-6 col-lg-3");
+          column.append(label(caption, control));
+          row.append(column);
+        }
+        mount(row, () => {
+          const rule = { field: field.value.trim(), op: op.value };
+          if (!rule.field) throw Error(t("invalid_value"));
+          if (presence()) return rule;
+          function parse(raw) {
+            if (type.value === "boolean") {
+              if (!["true", "false"].includes(raw)) throw Error(t("invalid_value"));
+              return raw === "true";
+            }
+            if (type.value === "number") {
+              if (!raw.trim() || !Number.isFinite(Number(raw))) throw Error(t("invalid_value"));
+              return Number(raw);
+            }
+            return raw;
+          }
+          const parsed = op.value === "in" ? value.value.split(",").map(x => parse(x.trim())) : parse(value.value);
+          return { ...rule, type: type.value, value: parsed };
+        });
+      }
+      function addGroup(item) {
+        const nested = group(depth + 1, item);
+        nested.box.dataset.queryGroup = "1";
+        mount(nested.box, nested.read);
+      }
+      add.addEventListener("click", () => {
+        if (form.querySelectorAll("[data-query-condition]").length >= 12) notify(Error(t("filter_limit")));
+        else addCondition();
+      });
+      if (depth < 2) {
+        const groupButton = btn(t("add_group"), "btn-light-secondary");
+        groupButton.addEventListener("click", () => {
+          if (form.querySelectorAll("[data-query-group]").length >= 6) notify(Error(t("filter_limit")));
+          else addGroup({ join: "and", conditions: [] });
+        });
+        actions.append(groupButton);
+      }
+      for (const item of source.conditions) {
+        if (item.join) addGroup(item);
+        else addCondition(item);
+      }
+      box.prepend(label(t("match_rules"), join), list, actions);
+      return {
+        box,
+        read() {
+          const conditions = [...items.values()].map(read => read());
+          if (depth && !conditions.length) throw Error(t("empty_group"));
+          return { join: join.value, conditions };
+        }
+      };
+    }
+    const root = group(0, Array.isArray(initial) ? { join: "and", conditions: initial } : initial);
+    form.append(root.box);
+    host.append(form);
+    return () => {
+      const result = root.read();
+      return result.conditions.length ? result : [];
     };
-    add.addEventListener("click", addRow);
-    host.append(el("div", t("conditions"), "fw-semibold fs-7 mb-2"), list, add);
-    return read;
+  }
+  function queryForm(host, initial = {}) {
+    const readConditions = filters(host, initial.conditions);
+    const fields = input(initial.fields?.join(", ") || "", t("fields_example"));
+    const order = input(
+      initial.sort?.map(key => (key.direction === -1 ? "-" : "") + key.field).join(", ") || "",
+      t("order_example")
+    );
+    const row = el("div", "", "row g-3 mt-2");
+    for (const [caption, control] of [
+      [t("result_fields"), fields],
+      [t("result_order"), order]
+    ]) {
+      const column = el("div", "", "col-12 col-md-6");
+      column.append(label(caption, control));
+      row.append(column);
+    }
+    host.append(row);
+    const names = control => (control.value.trim() ? control.value.split(",").map(value => value.trim()) : []);
+    return () => {
+      const result = { conditions: readConditions() };
+      const projection = names(fields);
+      const sort = names(order).map(key => ({
+        field: key.replace(/^[-−]/, ""),
+        direction: /^[-−]/.test(key) ? -1 : 1
+      }));
+      if (projection.length) result.fields = projection;
+      if (sort.length) result.sort = sort;
+      return result;
+    };
   }
   function resultsTable(title) {
     const card = el("div", "", "mt-5");
@@ -144,14 +243,31 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
   }
   function queryView() {
     const parent = el("div");
-    const read = filters(parent);
+    const read = queryForm(parent);
     const run = btn(t("execute"), "btn-primary");
     const table = resultsTable(t("ready"));
+    const actions = el("div", "", "d-flex flex-wrap gap-2");
+    actions.append(run);
+    if (has("database.performance.read")) {
+      const explain = btn(t("explain_query"), "btn-light-secondary");
+      explain.dataset.queryExplain = "1";
+      explain.addEventListener("click", () => {
+        try {
+          const query = read();
+          if (Array.isArray(query.conditions) && !query.conditions.length) throw Error(t("add_condition"));
+          advisorInput = query;
+          activate("advisor");
+        } catch (error) {
+          notify(error);
+        }
+      });
+      actions.append(explain);
+    }
     let epoch = generation;
     run.addEventListener("click", async () => {
-      let conditions;
+      let query;
       try {
-        conditions = read();
+        query = read();
       } catch (error) {
         notify(error);
         return;
@@ -168,7 +284,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         limit: 10,
         isActive: () => active() && epoch === generation,
         fetchPage: ({ cursor, limit, signal }) =>
-          request("query", { conditions, cursor: cursor || "0", limit }, { signal }),
+          request("query", { ...query, cursor: cursor || "0", limit }, { signal }),
         append: items => {
           for (const item of items) {
             const tr = el("tr");
@@ -186,7 +302,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       });
       await infinite.ready.catch(() => {});
     });
-    parent.append(el("p", t("query_note"), "text-muted fs-8 mt-3"), run, table.card);
+    parent.append(el("p", t("query_note"), "text-muted fs-8 mt-3"), actions, table.card);
     area.append(parent);
   }
   function aggregateView() {
@@ -242,54 +358,186 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     const table = el("table", "", "table table-row-dashed gy-4 mb-4");
     const tbody = el("tbody");
     const heading = el("tr", "", "fs-7 text-muted");
-    [t("index_name"), t("index_fields"), t("actions")].forEach(name => heading.append(el("th", name)));
+    [t("index_name"), t("index_fields"), t("index_size"), t("actions")].forEach(name => heading.append(el("th", name)));
     const thead = el("thead");
     thead.append(heading);
     table.append(thead, tbody);
     list.append(table);
-    const field = input("", t("field_placeholder"));
-    const direction = select(
-      [
-        [1, "ASC ↑"],
-        [-1, "DESC ↓"]
-      ],
-      1
-    );
-    const create = btn(t("create_index"), "btn-primary");
-    const builder = el("div", "", "row g-3 align-items-end");
-    for (const control of [field, direction, create]) {
-      const col = el("div", "", "col-12 col-md-4");
-      col.append(control);
-      builder.append(col);
+    const builder = el("div", "", "border rounded p-3");
+    const keyRows = el("div", "", "d-flex flex-column gap-3 mb-3");
+    const actions = el("div", "", "d-flex flex-wrap gap-2");
+    const add = btn(t("index_add_field"), "btn-light-secondary");
+    const previewButton = btn(t("index_preview"), "btn-primary");
+    add.dataset.indexAdd = previewButton.dataset.indexPreviewButton = "1";
+    const create = btn(t("create_index"), "btn-warning");
+    const review = el("div", "", "mt-4");
+    review.dataset.indexPreview = "1";
+    review.setAttribute("aria-live", "polite");
+    create.hidden = true;
+    let revision = 0;
+    let plan = null;
+    let busy = false;
+    const canWrite = has("database.index.write");
+    function invalidate() {
+      revision++;
+      plan = null;
+      create.hidden = true;
+      review.replaceChildren();
     }
+    function updateRows() {
+      const rows = [...keyRows.children];
+      add.disabled = rows.length >= 3;
+      rows.forEach((row, i) => {
+        row.querySelector("[data-index-up]").disabled = i === 0;
+        row.querySelector("[data-index-down]").disabled = i === rows.length - 1;
+        row.querySelector("[data-index-remove]").disabled = rows.length === 1;
+      });
+    }
+    function addKey() {
+      if (keyRows.children.length >= 3) return;
+      const row = el("div", "", "row g-2 align-items-end");
+      row.dataset.indexKey = "1";
+      const field = input("", t("field_placeholder"));
+      const direction = select(
+        [
+          [1, t("ascending")],
+          [-1, t("descending")]
+        ],
+        1
+      );
+      for (const [caption, control] of [
+        [t("field"), field],
+        [t("index_order"), direction]
+      ]) {
+        const column = el("div", "", "col-6 col-lg-4");
+        column.append(label(caption, control));
+        row.append(column);
+      }
+      const commands = el("div", "", "col-12 col-lg-4 d-flex flex-wrap gap-2 pb-3");
+      const up = btn(t("index_move_up"), "btn-light-secondary");
+      const down = btn(t("index_move_down"), "btn-light-secondary");
+      const remove = btn(t("index_remove_field"), "btn-light-danger");
+      up.dataset.indexUp = down.dataset.indexDown = remove.dataset.indexRemove = "1";
+      up.addEventListener("click", () => {
+        if (row.previousElementSibling) keyRows.insertBefore(row, row.previousElementSibling);
+        updateRows();
+        invalidate();
+      });
+      down.addEventListener("click", () => {
+        if (row.nextElementSibling) keyRows.insertBefore(row.nextElementSibling, row);
+        updateRows();
+        invalidate();
+      });
+      remove.addEventListener("click", () => {
+        row.remove();
+        updateRows();
+        invalidate();
+      });
+      commands.append(up, down, remove);
+      row.append(commands);
+      keyRows.append(row);
+      updateRows();
+      invalidate();
+    }
+    function flags(index) {
+      return [
+        index.unique && t("index_unique"),
+        index.sparse && t("index_sparse"),
+        index.hidden && t("index_hidden"),
+        index.partial && t("index_partial"),
+        (index.ttl || (index.expires !== null && index.expires !== undefined)) && t("index_ttl"),
+        index.collation
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    }
+    function showReview(result) {
+      const formatCount = value => (value === null ? t("index_unknown") : new Intl.NumberFormat().format(value));
+      const proposedKeys = result.fields.map(key => key.field + (key.direction === 1 ? " ↑" : " ↓")).join(", ");
+      review.replaceChildren(
+        el("h5", t("index_preview"), "fs-6"),
+        el(
+          "p",
+          t("index_target", { namespace: result.namespace.database + "." + result.namespace.collection }),
+          "text-break mb-2"
+        ),
+        el("code", result.name, "text-break"),
+        el("p", proposedKeys, "text-break my-2"),
+        el(
+          "p",
+          t("index_estimate", {
+            count: formatCount(result.estimatedDocuments),
+            max: formatCount(result.maximumDocuments)
+          }),
+          "fs-7"
+        ),
+        el("p", t("index_preview_" + result.status), result.status === "ready" ? "fs-7" : "fs-7 text-warning")
+      );
+      if (result.matches.length) {
+        const matches = el("ul", "", "fs-7 text-break");
+        for (const existing of result.matches) {
+          const detail = flags(existing);
+          matches.append(
+            el("li", existing.name + " · " + t("index_relation_" + existing.relation) + (detail ? " · " + detail : ""))
+          );
+        }
+        review.append(matches);
+      } else review.append(el("p", t("index_no_matches"), "fs-7"));
+      if (result.truncated) review.append(el("p", t("index_truncated"), "fs-7 text-warning"));
+      review.append(el("p", t("index_prefix_note"), "fs-7 text-muted"));
+    }
+    add.addEventListener("click", addKey);
+    builder.addEventListener("input", invalidate);
+    builder.addEventListener("change", invalidate);
+    actions.append(add, previewButton, create);
+    builder.append(keyRows, actions, review);
+    builder.hidden = !canWrite;
+    if (canWrite) addKey();
     const refresh = async () => {
       const epoch = generation;
       try {
         const data = await listIndexes();
         if (!active() || epoch !== generation) return;
         tbody.replaceChildren();
+        const bytes = new Intl.NumberFormat(undefined, { style: "unit", unit: "byte" });
         for (const index of data.items) {
           const tr = el("tr");
           const key = index.fields.map(x => x.field + ":" + x.direction).join(", ");
-          tr.append(el("td", index.name, "text-break fs-8"), el("td", key, "fs-8 text-break"));
+          const keys = el("td", key, "fs-8 text-break");
+          const properties = flags(index);
+          if (properties) keys.append(el("div", properties, "text-muted"));
+          tr.append(
+            el("td", index.name, "text-break fs-8"),
+            keys,
+            el("td", Number.isSafeInteger(index.sizeBytes) ? bytes.format(index.sizeBytes) : t("index_unknown"), "fs-8")
+          );
           const actions = el("td");
           if (index.managed && has("database.index.write")) {
             const drop = btn(t("drop_index"), "btn-light-danger");
             drop.addEventListener("click", async () => {
-              const typed = await App.prompt(t("type_index_name"));
-              if (
-                typed !== index.name ||
-                !active() ||
-                !(await App.ensureRecentAuth()) ||
-                !(await App.confirm(t("confirm_drop")))
-              )
-                return;
+              const currentIndex = () => active() && epoch === generation && drop.isConnected;
+              if (!currentIndex() || drop.disabled) return;
+              drop.disabled = true;
               try {
+                const typed = await App.prompt(t("type_index_name"));
+                if (
+                  typed !== index.name ||
+                  !currentIndex() ||
+                  !(await App.ensureRecentAuth()) ||
+                  !currentIndex() ||
+                  !(await App.confirm(t("confirm_drop"))) ||
+                  !currentIndex()
+                )
+                  return;
                 await request("index/drop", { name: index.name, confirm: index.name });
-                if (active()) App.toast(t("index_success"));
-                await refresh();
+                if (currentIndex()) {
+                  App.toast(t("index_success"));
+                  await refresh();
+                }
               } catch (error) {
                 notify(error);
+              } finally {
+                drop.disabled = false;
               }
             });
             actions.append(drop);
@@ -302,27 +550,54 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         notify(error);
       }
     };
-    create.hidden = !has("database.index.write");
-    field.disabled = !has("database.index.write");
-    direction.disabled = !has("database.index.write");
-    create.addEventListener("click", async () => {
-      if (!active()) return;
-      const keys = [{ field: field.value.trim(), direction: Number(direction.value) }];
+    previewButton.addEventListener("click", async () => {
+      if (!active() || busy) return;
+      invalidate();
+      const selectedRevision = revision;
+      const selectedGeneration = generation;
+      const keys = [...keyRows.children].map(row => ({
+        field: row.querySelector("input").value.trim(),
+        direction: Number(row.querySelector("select").value)
+      }));
+      busy = previewButton.disabled = true;
       try {
-        const preview = await request("index/preview", { keys });
-        const typed = await App.prompt(t("type_index_name"));
-        if (
-          typed !== preview.name ||
-          !active() ||
-          !(await App.ensureRecentAuth()) ||
-          !(await App.confirm(t("confirm_create")))
-        )
-          return;
-        await request("index/create", { keys, confirm: preview.name });
-        if (active()) App.toast(t("index_success"));
-        await refresh();
+        const result = await request("index/preview", { keys });
+        if (!active() || generation !== selectedGeneration || revision !== selectedRevision) return;
+        showReview(result);
+        plan = { result, keys, generation: selectedGeneration };
+        create.hidden = result.status !== "ready";
       } catch (error) {
         notify(error);
+      } finally {
+        busy = previewButton.disabled = false;
+      }
+    });
+    create.addEventListener("click", async () => {
+      const confirmed = plan;
+      const currentPlan = () => active() && plan === confirmed && generation === confirmed.generation;
+      if (busy || !confirmed || !currentPlan() || confirmed.result.status !== "ready") return;
+      busy = create.disabled = true;
+      try {
+        const typed = await App.prompt(t("type_index_name"));
+        if (
+          typed !== confirmed.result.name ||
+          !currentPlan() ||
+          !(await App.ensureRecentAuth()) ||
+          !currentPlan() ||
+          !(await App.confirm(t("confirm_create"))) ||
+          !currentPlan()
+        )
+          return;
+        await request("index/create", { keys: confirmed.keys, confirm: confirmed.result.name });
+        if (active() && generation === confirmed.generation) {
+          App.toast(t("index_success"));
+          invalidate();
+          await refresh();
+        }
+      } catch (error) {
+        notify(error);
+      } finally {
+        busy = create.disabled = false;
       }
     });
     parent.append(intro, list, builder);
@@ -336,14 +611,16 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     const planner = el("div", "", "col-12");
     const intro = el("p", tr("explain_note"), "text-muted fs-8");
     planner.append(intro);
-    const read = filters(planner);
+    const selectedQuery = advisorInput;
+    advisorInput = null;
+    const read = queryForm(planner, selectedQuery || {});
     const run = btn(tr("analyze"), "btn-primary mt-4");
     const details = el("div", "", "mt-5");
     run.addEventListener("click", async () => {
-      let conditions;
+      let query;
       try {
-        conditions = read();
-        if (!conditions.length) throw Error(tr("conditions_required"));
+        query = read();
+        if (Array.isArray(query.conditions) && !query.conditions.length) throw Error(tr("conditions_required"));
       } catch (error) {
         notify(error);
         return;
@@ -353,7 +630,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       try {
         const response = await App.request(baseAdvisor + "explain", {
           method: "POST",
-          body: { database, collection, conditions }
+          body: { database, collection, ...query }
         });
         const report = response.data;
         if (!active() || epoch !== generation) return;
@@ -446,6 +723,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     };
     refresh.addEventListener("click", reset);
     reset();
+    if (selectedQuery) run.click();
   }
   function activate(id) {
     if (!active() || id === current) return;

@@ -53,3 +53,37 @@ test("DB3 allowlisted DSL rejects injection, secret-field probing and destructiv
     assert.throws(() => workbench.keys(keys));
   assert.match(workbench.generatedName(workbench.keys([{ field: "name", direction: 1 }])), /^db3_[a-f0-9]{18}$/);
 });
+
+test("grouped conditions preserve BSON values and reject invalid types and result paths", () => {
+  const input = {
+    join: "and",
+    conditions: [
+      { field: "serial", op: "eq", type: "long", value: "9223372036854775807" },
+      {
+        join: "or",
+        conditions: [
+          { field: "deletedAt", op: "is_null" },
+          { field: "deletedAt", op: "is_missing" }
+        ]
+      },
+      { field: "amount", op: "gte", type: "decimal128", value: "12.00000000000000001" }
+    ]
+  };
+  const match = workbench.filter(input);
+  assert.equal(match.$and[0].serial.toString(), "9223372036854775807");
+  assert.equal(match.$and[0].serial._bsontype, "Long");
+  assert.equal(match.$and[2].amount.$gte.toString(), "12.00000000000000001");
+  assert.deepEqual(match.$and[1].$or[1], { deletedAt: { $exists: false } });
+  assert.throws(() => workbench.typed("long", "9223372036854775808"));
+  assert.throws(() => workbench.typed("decimal128", "Infinity"));
+  assert.throws(() => workbench.filter({ join: "$where", conditions: input.conditions }));
+  assert.throws(() => workbench.filter({ join: "or", conditions: Array(13).fill(input.conditions[0]) }));
+  assert.throws(() => workbench.filter([{ field: "deletedAt", op: "is_null", value: "not-null" }]));
+  assert.throws(() => workbench.queryOptions({ fields: ["profile", "profile.email"] }));
+  assert.throws(() => workbench.queryOptions({ fields: ["_id.part"] }));
+  assert.throws(() => workbench.queryOptions({ sort: [{ field: "password", direction: -1 }] }));
+  assert.deepEqual(workbench.queryOptions({ sort: [{ field: "name", direction: -1 }], fields: ["name"] }), {
+    sort: { name: -1, _id: -1 },
+    projection: { _id: 1, name: 1 }
+  });
+});

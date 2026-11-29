@@ -1,3 +1,8 @@
+## Truy vấn và chỉ mục Database — 2026-11-29
+
+- Thêm nhóm điều kiện AND/OR, Long, Decimal128 và bộ lọc null hoặc thiếu trường. Có thể chọn trường trả về và sắp xếp nhiều trường. Query Advisor phân tích trực tiếp truy vấn đang soạn.
+- Xem trước chỉ mục 1–3 trường theo đúng thứ tự và chiều, đối chiếu khóa và phần đầu của chỉ mục hiện có. Hiện dung lượng chỉ mục khi MongoDB cung cấp số liệu.
+
 ## Quản lý Database và chỉ mục — 2026-11-29
 
 - Giữ nguyên kiểu BSON khi xuất dữ liệu và tạo collection rỗng đã chọn khi nhập. Bản xem trước ghi rõ số trùng `_id`.

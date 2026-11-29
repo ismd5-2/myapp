@@ -21,13 +21,21 @@ function scope(body) {
     typeof body !== "object" ||
     Array.isArray(body) ||
     Buffer.byteLength(JSON.stringify(body)) > MAX_INPUT_BYTES ||
-    !Object.keys(body).every(key => ["database", "collection", "conditions"].includes(key))
+    !Object.keys(body).every(key =>
+      ["database", "collection", "conditions", "sort", "direction", "fields", "limit"].includes(key)
+    )
   )
     deny();
   const database = explorer.validateDatabase(body.database);
   const collection = documents.safeCollection(body.collection);
-  if (!Array.isArray(body.conditions) || body.conditions.length < 1 || body.conditions.length > 4) deny();
-  return { database, collection, match: workbench.filter(body.conditions) };
+  const limit = body.limit ?? 10;
+  if (!Number.isInteger(limit) || limit < 1 || limit > 20) deny();
+  return {
+    database,
+    collection,
+    match: workbench.filter(body.conditions, { requireConditions: true }),
+    options: { ...workbench.queryOptions(body), limit }
+  };
 }
 function sensitive(path) {
   return String(path)
@@ -84,7 +92,12 @@ function inspectPlan(plan) {
   };
 }
 function suggest(conditions, plan, metadata) {
-  const candidates = conditions
+  function conjuncts(node) {
+    if (Array.isArray(node)) return node;
+    if (node.join === "and") return node.conditions.flatMap(conjuncts);
+    return node.join === "or" ? [] : [node];
+  }
+  const candidates = conjuncts(conditions)
     .filter(
       x => !sensitive(x.field) && x.field !== "_id" && ["eq", "in", "gt", "gte", "lt", "lte", "prefix"].includes(x.op)
     )
@@ -92,7 +105,8 @@ function suggest(conditions, plan, metadata) {
     .map(x => x.field);
   const fields = [...new Set(candidates)].slice(0, 3);
   const alreadyCovered = metadata.some(
-    index => fields.length && fields.every((field, i) => index.fields[i]?.field === field)
+    index =>
+      !index.hidden && !index.partial && fields.length && fields.every((field, i) => index.fields[i]?.field === field)
   );
   const advice = [];
   if (plan.collectionScan) advice.push("collection_scan");
@@ -119,12 +133,22 @@ function safeIndex(index) {
       field: sensitive(field) ? "(redacted)" : field,
       direction: direction === 1 || direction === -1 ? direction : 0
     }));
-  return { name, fields, unique: !!index.unique, sparse: !!index.sparse, ttl: index.expireAfterSeconds !== undefined };
+  return {
+    name,
+    fields,
+    unique: !!index.unique,
+    sparse: !!index.sparse,
+    hidden: !!index.hidden,
+    partial: !!index.partialFilterExpression,
+    ttl: index.expireAfterSeconds !== undefined
+  };
 }
 async function explain(body, connection = mongoose.connection) {
   const request = scope(body);
   const { col } = await documents.target(request, connection);
-  const raw = await workbench.queryCursor(col, request.match, { maxTimeMS: EXPLAIN_MS }).explain("queryPlanner");
+  const raw = await workbench
+    .queryCursor(col, request.match, { ...request.options, maxTimeMS: EXPLAIN_MS })
+    .explain("queryPlanner");
   const plan = inspectPlan(raw?.queryPlanner?.winningPlan?.queryPlan || raw?.queryPlanner?.winningPlan || {});
   const existing = (await col.listIndexes({ maxTimeMS: EXPLAIN_MS }).toArray()).slice(0, MAX_INDEXES).map(safeIndex);
   return {

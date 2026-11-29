@@ -311,9 +311,7 @@ router.get("/database-explorer/workbench/indexes", async (req, res) => {
 });
 router.post("/database-explorer/workbench/index/preview", async (req, res) => {
   res.set("Cache-Control", "no-store");
-  return res.apiSuccess({
-    name: services.databaseWorkbench.generatedName(services.databaseWorkbench.keys(req.body?.keys))
-  });
+  return res.apiSuccess(await services.databaseWorkbench.previewIndex(req.body));
 });
 for (const action of ["create", "drop"]) {
   router.post("/database-explorer/workbench/index/" + action, recentAuth, async (req, res) => {
