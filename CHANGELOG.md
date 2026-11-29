@@ -1,3 +1,8 @@
+## Phân trang truy vấn Database
+
+- Phân trang theo khóa khi sắp xếp theo ID. Con trỏ gắn với truy vấn và tài khoản, bảo toàn khóa BSON. Sắp xếp theo trường khác tiếp tục dùng phân trang theo vị trí.
+- Giới hạn 2 MiB kết quả và hai truy vấn đồng thời mỗi tài khoản trên mỗi tiến trình Web. Dừng truy vấn khi trình duyệt ngắt kết nối.
+
 ## Truy vấn và chỉ mục Database — 2026-11-29
 
 - Thêm nhóm điều kiện AND/OR, Long, Decimal128 và bộ lọc null hoặc thiếu trường. Có thể chọn trường trả về và sắp xếp nhiều trường. Query Advisor phân tích trực tiếp truy vấn đang soạn.

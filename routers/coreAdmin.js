@@ -298,13 +298,28 @@ for (const action of ["create", "update", "delete", "restore"]) {
   });
 }
 
-// DB3 only accepts a restricted query/aggregation DSL; never raw MongoDB commands.
-for (const kind of ["query", "aggregate"]) {
-  router.post("/database-explorer/workbench/" + kind, async (req, res) => {
-    res.set("Cache-Control", "no-store");
-    return res.apiSuccess(await services.databaseWorkbench[kind](req.body));
-  });
-}
+// Workbench query and aggregation accept only the restricted DSL.
+router.post("/database-explorer/workbench/query", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  res.once("close", abort);
+  try {
+    const result = await services.databaseWorkbench.query(req.body, undefined, {
+      actor: req.user._id,
+      signal: controller.signal
+    });
+    if (!controller.signal.aborted) return res.apiSuccess(result);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    res.off("close", abort);
+  }
+});
+router.post("/database-explorer/workbench/aggregate", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseWorkbench.aggregate(req.body));
+});
 router.get("/database-explorer/workbench/indexes", async (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.apiSuccess(await services.databaseWorkbench.indexes(req.query));
