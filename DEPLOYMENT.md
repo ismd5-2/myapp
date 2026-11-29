@@ -2222,3 +2222,25 @@ kiểm tra một commit trên lab, ký và chuyển image Docker, hoặc chẩn 
 Compose qua SSH. Luồng Áp dụng Docker trong Admin dùng cổng xác minh hiện có
 cho primary duy nhất. Gói cục bộ có quy trình xác minh riêng trước khi nhập
 image; Fleet vẫn phát hành theo quy trình đã cấp quyền cho cụm.
+
+## Repository Public và gate phát hành
+
+Workflow Trusted Contributor Policy chạy trên runner GitHub-hosted với mã từ
+nhánh `main`. Workflow dùng metadata GitHub API để đóng PR nhắm vào `main`
+từ nguồn ngoài chính sách và ghi trạng thái `quangit/trusted-contributor`
+cho commit hiện tại của PR do chủ repository mở từ nhánh nội bộ. Ứng dụng
+Code Editor tiếp tục sử dụng quy trình Private hiện hành.
+
+Khi kích hoạt chính sách, bật yêu cầu phê duyệt workflow cho mọi cộng tác viên
+bên ngoài và đặt quyền Actions mặc định chỉ đọc. Bảo vệ `main` bằng yêu cầu PR,
+cấm force push và xóa nhánh, yêu cầu Fast CI, kết quả thực thi Lab VPS3 và
+trạng thái contributor sau khi trạng thái đầu tiên được xác minh. Kiểm tra
+SHA của PR, lần chạy và các bước bắt buộc ở Lab khi xét merge. Một job Lab
+bị bỏ qua có thể được GitHub coi là đạt, nên cần xác minh bằng chứng thực thi.
+
+Đưa self-hosted runner ra khỏi repository Public cần đường chạy đã được
+nghiệm thu cho Lab VPS3 và các gate phát hành liên quan. Không phê duyệt
+workflow từ fork khi runner còn đăng ký. GitHub-hosted Fast CI tiếp tục chạy
+cho PR nội bộ. Gate Production vẫn yêu cầu repository Private và bằng chứng
+CI cùng Lab trên đúng SHA của `main`. Khi repo Public, CI dừng trước bước
+dispatch phát hành, còn lệnh deploy thủ công vẫn qua gate hiện hành.
