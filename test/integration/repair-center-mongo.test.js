@@ -132,6 +132,21 @@ test(
         assert.equal((await Config.findOne({ key: "api_secret" })).public, true);
         await Config.deleteOne({ key: "api_secret" });
       });
+      await t.test("a banned admin cannot execute background repair mutations", async () => {
+        await Config.create({ key: "banned_actor_secret", value: "fixture", type: "string", public: true });
+        const plan = await center.preview(req, "config_repair");
+        await User.updateOne({ _id: actor._id }, { $set: { status: "banned" } });
+        try {
+          await center.execute(req, plan.id, { confirmed: true });
+          const result = await complete(plan.id);
+          assert.equal(result.status, "failed");
+          assert.equal(result.error, "errors.forbidden");
+          assert.equal((await Config.findOne({ key: "banned_actor_secret" })).public, true);
+        } finally {
+          await User.updateOne({ _id: actor._id }, { $set: { status: "active" } });
+          await Config.deleteOne({ key: "banned_actor_secret" });
+        }
+      });
       await t.test("audit failure denies admission and creates no task", async () => {
         const plan = await center.preview(req, "config_repair");
         audit.record = async () => null;

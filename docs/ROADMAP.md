@@ -1,3 +1,7 @@
+## Sửa chữa — xác minh máy chủ đích — 2026-11-30
+
+Đối chiếu luồng đổi máy, duyệt phương án, ngắt Socket.IO và bấm Làm mới trên cụm thử nghiệm nhiều máy. Ghi nhận cùng ID lệnh, máy chạy thực tế, kết quả và lịch sử tác vụ. [Hướng dẫn Sửa chữa](REPAIR_TOOLS.md)
+
 ## Quản lý Database — nâng cấp truy vấn và chỉ mục — 2026-11-29
 
 Đợt này bổ sung xây dựng và phân tích truy vấn BSON theo cùng tùy chọn, cùng xem trước chỉ mục nhiều trường. Các bước tiếp theo gồm cursor theo khóa, thư viện truy vấn, vòng đời index có diễn tập và đối soát, di chuyển dữ liệu theo tác vụ, cùng diễn tập phục hồi giữa máy chủ.
