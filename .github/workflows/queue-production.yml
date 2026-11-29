@@ -1,0 +1,52 @@
+name: Queue Production after Quangpro
+
+on:
+  workflow_run:
+    workflows: ["QuangIT lab CI (quangpro)"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  queue:
+    name: Queue verified production deployment
+    if: >-
+      github.repository_id == '1414460988' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      github.event.workflow_run.event == 'workflow_dispatch' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.display_title == format('Lab CI {0}', github.event.workflow_run.head_sha) &&
+      (github.event.workflow_run.actor.id == github.event.repository.owner.id ||
+       github.event.workflow_run.actor.login == 'github-actions[bot]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
+      LAB_RUN_ID: ${{ github.event.workflow_run.id }}
+      LAB_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    steps:
+      - name: Dispatch gated production release after completed lab evidence
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ && "$LAB_RUN_ID" =~ ^[0-9]+$ && "$LAB_ATTEMPT" =~ ^[0-9]+$ ]]
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
+          if [[ "$main_sha" != "$TARGET_SHA" ]]; then
+            echo "Main advanced before the lab completed."
+            exit 0
+          fi
+          jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$LAB_RUN_ID/attempts/$LAB_ATTEMPT/jobs?per_page=100")"
+          if ! jq -e '.jobs | any(.name == "Quangpro system validation" and .conclusion == "success" and
+            (.steps | any(.name == "Unit and static checks" and .conclusion == "success")) and
+            (.steps | any(.name == "Database-transfer unit and MongoDB integration" and .conclusion == "success")) and
+            (.steps | any(.name == "Database-transfer real Chromium regression" and .conclusion == "success")))' <<< "$jobs" >/dev/null; then
+            echo "Lab run did not cover the release suite."
+            exit 0
+          fi
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f sha="$TARGET_SHA" -f source=auto

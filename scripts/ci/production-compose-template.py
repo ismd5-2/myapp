@@ -29,6 +29,13 @@ BIND_TARGETS = {
     "/run/secrets/system_update_key": ("${QUANGIT_UPDATE_KEY_FILE:?required}", True),
     "/opt/app/mongo-init.js": ("${QUANGIT_MONGO_INIT_FILE:?required}", True),
 }
+OBSERVATION_TARGET = "/run/quangit-ci-observation"
+OBSERVATION_MOUNT = "/var/lib/quangit-ci-observation:" + OBSERVATION_TARGET + ":ro"
+OBSERVATION_ENV = {
+    "CI_COORDINATOR_OBSERVE": "true",
+    "CI_COORDINATOR_SNAPSHOT": OBSERVATION_TARGET + "/snapshot.json",
+    "CI_COORDINATOR_PUBLIC_KEY": OBSERVATION_TARGET + "/coordinator.pub",
+}
 IMAGE_VARS = {
     "app": "${QUANGIT_APP_IMAGE:?required}",
     "vps-manager": "${QUANGIT_APP_IMAGE:?required}",
@@ -42,6 +49,23 @@ class TemplateError(Exception):
     pass
 
 
+def without_ci_observation(app: dict) -> dict:
+    """Recognize the approved app-only overlay before comparing the base contract."""
+    variables = app.get("environment", {})
+    mounts = app.get("volumes", [])
+    if not isinstance(variables, dict) or not isinstance(mounts, list):
+        return app
+    if not OBSERVATION_ENV.keys() & variables.keys() and OBSERVATION_MOUNT not in mounts:
+        return app
+    if mounts.count(OBSERVATION_MOUNT) != 1 or any(variables.get(key) != value for key, value in OBSERVATION_ENV.items()):
+        raise TemplateError("invalid CI observation overlay")
+    return {
+        **app,
+        "environment": {key: value for key, value in variables.items() if key not in OBSERVATION_ENV},
+        "volumes": [mount for mount in mounts if mount != OBSERVATION_MOUNT],
+    }
+
+
 def transform(source: dict) -> dict:
     if not isinstance(source, dict) or set(source) != ALLOWED_TOP_LEVEL:
         raise TemplateError("unexpected Compose top-level keys")
@@ -50,6 +74,8 @@ def transform(source: dict) -> dict:
     services = source.get("services")
     if not isinstance(services, dict) or set(services) != set(SERVICES):
         raise TemplateError("unexpected service inventory")
+    services = {**services, "app": without_ci_observation(services["app"])}
+    source = {**source, "services": services}
     defs = source.get("volumes")
     if not isinstance(defs, dict) or not defs:
         raise TemplateError("missing named volume declarations")

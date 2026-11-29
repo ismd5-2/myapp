@@ -148,7 +148,14 @@ test(
             value: lang,
             url: base
           });
-          await page.goto(base + "/admin?tab=updates", { waitUntil: "domcontentloaded" });
+          const waitForCoordinator = () =>
+            page.waitForResponse(r => new URL(r.url()).pathname.endsWith("/updates/ci/coordinator"));
+          writeSnapshot(0);
+          const [initialObservation] = await Promise.all([
+            waitForCoordinator(),
+            page.goto(base + "/admin?tab=updates", { waitUntil: "domcontentloaded" })
+          ]);
+          assert.equal((await initialObservation.json()).data.available, true);
           await page.waitForFunction(() => App.socket?.connected && document.querySelector("[data-ci-jobs]"));
           assert.equal(
             await page.evaluate(() => typeof window.ensureRecentAdminAuth),
@@ -203,27 +210,46 @@ test(
           });
           await page.waitForFunction(() => document.querySelector("[data-ci-log]")?.textContent.includes("ok 2"));
           assert(await row.evaluate(el => el.isConnected), "job rows persist across updates");
-          const observe = async (age, expected, tampered) => {
+          const coordinatorStatus = "[data-ci-coordinator-status]";
+          assert.equal(
+            await page.evaluate(() => {
+              const details = document
+                .querySelector("[data-ci-coordinator-status]")
+                .closest("section")
+                .querySelector("details");
+              return details.hidden || details.open;
+            }),
+            false
+          );
+          const observe = async (age, expected, tampered, diagnostics = false) => {
             writeSnapshot(age, tampered);
-            const result = page.waitForResponse(r => new URL(r.url()).pathname.endsWith("/updates/ci/coordinator"));
-            await page.evaluate(
-              label => {
-                [...document.querySelectorAll("button")].find(button => button.textContent === label).click();
-              },
-              lang === "vi" ? "Đọc trạng thái điều phối" : "Read coordinator status"
-            );
-            const response = await result;
+            const [response] = await Promise.all([
+              waitForCoordinator(),
+              page.$eval(coordinatorStatus, el => el.closest("section").querySelector("button").click())
+            ]);
             assert.equal(response.request().method(), "GET");
             assert.equal(response.status(), 200);
             assert.equal(response.headers()["cache-control"], "no-store");
             await page.waitForFunction(
-              text => document.querySelector("[data-ci-coordinator-status]")?.textContent.includes(text),
+              (selector, text, diagnostics) => {
+                const status = document.querySelector(selector);
+                return (
+                  diagnostics ? status.closest("section").querySelector("details") : status
+                )?.textContent.includes(text);
+              },
               {},
-              expected
+              coordinatorStatus,
+              expected,
+              diagnostics
             );
             return (await response.json()).data;
           };
-          const fresh = await observe(0, "PR #7");
+          await page.$eval(coordinatorStatus, el => el.closest("section").querySelector("summary").click());
+          assert.equal(
+            await page.$eval(coordinatorStatus, el => el.closest("section").querySelector("details").open),
+            true
+          );
+          const fresh = await observe(0, "PR #7", false, true);
           assert.equal(fresh.authority, "observation_only");
           assert.equal(fresh.runtimeVerified, false);
           assert.equal(fresh.billingVerified, false);
@@ -240,7 +266,13 @@ test(
             true
           );
           assert.equal(untrusted.reason, "unavailable_or_invalid");
-          assert.equal(await page.$eval("[data-ci-coordinator-status]", el => el.textContent.includes("PR #7")), false);
+          assert.equal(
+            await page.$eval(coordinatorStatus, el => {
+              const details = el.closest("section").querySelector("details");
+              return details.hidden && !details.textContent.includes("PR #7");
+            }),
+            true
+          );
           assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
           assert.deepEqual(errors, []);
           await context.close();

@@ -1038,121 +1038,113 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   costRefresh.type = "button";
   const costResult = node("div", "", "mb-4");
   costResult.setAttribute("aria-live", "polite");
-  const coordinator = node("div", "", "border rounded p-3 mb-4");
-  const coordinatorRefresh = node(
-    "button",
-    App.t("frontend.admin_updates.ci.read_coordinator"),
-    "btn btn-sm btn-light-primary mb-2"
-  );
+  const ciText = (key, params) => App.t(`frontend.admin_updates.ci.${key}`, params);
+  const coordinator = node("section", "", "border rounded p-4 mb-4");
+  const coordinatorHeader = node("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3");
+  const coordinatorRefresh = node("button", ciText("read_coordinator"), "btn btn-sm btn-light-primary");
   coordinatorRefresh.type = "button";
-  const coordinatorResult = node("div", App.t("frontend.admin_updates.ci.snapshot_not_loaded"));
+  coordinatorHeader.append(node("h4", ciText("coordinator_title"), "fs-5 fw-bold mb-0"), coordinatorRefresh);
+  const coordinatorResult = node("div", ciText("coordinator_loading"));
   coordinatorResult.setAttribute("aria-live", "polite");
   coordinatorResult.dataset.ciCoordinatorStatus = "";
-  coordinator.append(
-    node("h4", App.t("frontend.admin_updates.ci.coordinator_title"), "fs-5 fw-bold"),
-    coordinatorRefresh,
-    coordinatorResult
-  );
-  coordinatorRefresh.addEventListener("click", async () => {
+  const coordinatorDetails = node("details", "", "mt-3");
+  const coordinatorDiagnostics = node("div", "", "mt-2 small text-muted text-break");
+  coordinatorDetails.hidden = true;
+  coordinatorDetails.append(node("summary", ciText("coordinator_diagnostics"), "fw-semibold"), coordinatorDiagnostics);
+  coordinator.append(coordinatorHeader, coordinatorResult, coordinatorDetails);
+
+  let coordinatorRead = false,
+    coordinatorTimer;
+  function showCoordinatorStatus(key) {
+    coordinatorResult.textContent = ciText(key);
+    coordinatorDetails.hidden = true;
+    coordinatorDiagnostics.replaceChildren();
+  }
+
+  async function loadCoordinator() {
+    if (!active() || coordinatorRead) return;
+    clearTimeout(coordinatorTimer);
+    coordinatorRead = true;
     coordinatorRefresh.disabled = true;
-    coordinatorResult.textContent = App.t("frontend.admin_updates.ci.coordinator_loading");
     try {
       const response = await request("/ci/coordinator");
       if (!active()) return;
       const d = response?.data || response;
       if (!d.available) {
-        const messages = {
-          stale: App.t("frontend.admin_updates.ci.snapshot_expired"),
-          disabled: App.t("frontend.admin_updates.ci.coordinator_disabled")
-        };
-        coordinatorResult.textContent = Object.hasOwn(messages, d.reason)
-          ? messages[d.reason]
-          : App.t("frontend.admin_updates.ci.snapshot_untrusted");
+        const messages = { stale: "snapshot_expired", disabled: "coordinator_disabled" };
+        showCoordinatorStatus(Object.hasOwn(messages, d.reason) ? messages[d.reason] : "snapshot_untrusted");
         return;
       }
-      const unknown = App.t("frontend.admin_updates.ci.unknown");
-      const fmt = n => (n == null ? unknown : String(n));
-      coordinatorResult.replaceChildren(
-        node("div", App.t("frontend.admin_updates.ci.snapshot") + date(new Date(d.observedAt * 1000).toISOString())),
-        node("div", "KVM: " + (d.vm ? d.vm.state + " / " + (d.vm.role || "—") : unknown)),
-        node(
-          "div",
-          "Receiver: " +
-            d.receiver +
-            " · Scheduler: " +
-            d.schedulerHealth +
-            " · Spool: " +
-            fmt(d.scheduler?.remaining) +
-            " · Quarantine: " +
-            fmt(d.scheduler?.quarantined)
-        ),
-        node(
-          "div",
-          "Receipts: " +
-            fmt(d.receipts?.total) +
-            " · Pending: " +
-            fmt(d.receipts?.pending) +
-            " · Running: " +
-            fmt(d.receipts?.running)
-        ),
-        node(
-          "div",
-          App.t("frontend.admin_updates.ci.queue") +
-            d.queue.length +
-            " · " +
-            App.t("frontend.admin_updates.ci.recent_recovery_plans") +
-            fmt(d.recovery?.length)
-        ),
-        node("div", App.t("frontend.admin_updates.ci.observation_only"), "text-muted")
+      const fmt = value => (value == null ? ciText("unknown") : String(value));
+      const state =
+        d.schedulerHealth === "ok" && d.receiver === "active"
+          ? ["coordinator_healthy", "badge-light-success"]
+          : ["coordinator_attention", "badge-light-warning"];
+      const pending = d.queue.filter(entry => !["finished", "expired", "stale"].includes(entry.phase)).length;
+      const indicators = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-2");
+      indicators.append(
+        node("span", ciText(state[0]), "badge " + state[1]),
+        node("span", ciText("coordinator_queue_active", { count: pending })),
+        node("span", ciText("checked_at") + date(new Date(d.observedAt * 1000).toISOString()), "text-muted")
       );
-      for (const e of d.queue)
+      coordinatorResult.replaceChildren(indicators);
+      if (d.scheduler?.quarantined > 0)
         coordinatorResult.append(
+          node("div", ciText("coordinator_quarantine", { count: d.scheduler.quarantined }), "text-warning")
+        );
+      coordinatorDetails.hidden = false;
+      coordinatorDiagnostics.replaceChildren(
+        node(
+          "div",
+          ciText("coordinator_services", {
+            receiver: d.receiver,
+            scheduler: d.schedulerHealth,
+            vm: d.vm ? [d.vm.state, d.vm.role].filter(Boolean).join(" / ") : ciText("unknown")
+          })
+        ),
+        node(
+          "div",
+          ciText("coordinator_records", {
+            spool: fmt(d.scheduler?.remaining),
+            total: fmt(d.receipts?.total),
+            pending: fmt(d.receipts?.pending),
+            running: fmt(d.receipts?.running)
+          })
+        ),
+        node("div", ciText("recent_recovery_plans") + fmt(d.recovery?.length))
+      );
+      const entries = node("ul", "", "mt-2 mb-0 ps-5");
+      for (const e of d.queue)
+        entries.append(
           node(
-            "div",
-            e.role +
-              " · PR #" +
-              e.pr +
-              " · " +
-              e.run +
-              "/" +
-              e.attempt +
-              " · " +
-              e.phase +
-              (d.observedAt - e.lastObservedAt > 300 ? App.t("frontend.admin_updates.ci.old_observation") : ""),
-            "text-break"
+            "li",
+            [e.role, "PR #" + e.pr, e.run + "/" + e.attempt, e.phase].join(" · ") +
+              (d.observedAt - e.lastObservedAt > 300 ? ciText("old_observation") : "")
           )
         );
       for (const e of d.recovery || [])
-        coordinatorResult.append(
-          node(
-            "div",
-            e.role +
-              " · PR #" +
-              e.pr +
-              " · " +
-              e.run +
-              "/" +
-              e.attempt +
-              " · " +
-              e.category +
-              " · " +
-              App.t("frontend.admin_updates.ci.recommendation"),
-            "text-break text-muted"
-          )
+        entries.append(
+          node("li", [ciText("recommendation"), e.role, "PR #" + e.pr, e.run + "/" + e.attempt, e.category].join(" · "))
         );
+      if (entries.childElementCount) coordinatorDiagnostics.append(entries);
     } catch {
-      if (active()) coordinatorResult.textContent = App.t("frontend.admin_updates.ci.coordinator_unavailable");
+      if (active()) showCoordinatorStatus("coordinator_unavailable");
     } finally {
-      if (active()) coordinatorRefresh.disabled = false;
+      coordinatorRead = false;
+      if (active()) {
+        coordinatorRefresh.disabled = false;
+        if (!document.hidden) coordinatorTimer = setTimeout(() => void loadCoordinator(), 60000);
+      }
     }
-  });
+  }
+  coordinatorRefresh.addEventListener("click", () => void loadCoordinator());
   const modeInfo = node("div", "", "text-muted mb-4");
   modeInfo.append(
     node("div", App.t("frontend.admin_updates.ci.mode_economy")),
     node("div", App.t("frontend.admin_updates.ci.mode_standard")),
     node("div", App.t("frontend.admin_updates.ci.mode_full"))
   );
-  const registryHeading = node("h4", App.t("frontend.admin_updates.ci.registry_title"), "fs-5 fw-bold");
+  const registryDetails = node("details", "", "border rounded p-4");
   const registryControls = node("div", "", "d-flex flex-wrap gap-2 mb-3");
   const priorityFilter = node("select", "", "form-select form-select-sm w-auto");
   priorityFilter.setAttribute("aria-label", App.t("frontend.admin_updates.ci.priority"));
@@ -1221,6 +1213,13 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       if (active() && generation === registryGeneration) registrySearch.disabled = false;
     }
   }
+  let registryOpened = false;
+  registryDetails.addEventListener("toggle", () => {
+    if (registryDetails.open && !registryOpened) {
+      registryOpened = true;
+      void loadRegistry(1);
+    }
+  });
   registrySearch.addEventListener("click", () => loadRegistry(1));
   priorityFilter.addEventListener("change", () => loadRegistry(1));
   registryPrev.addEventListener("click", () => loadRegistry(Math.max(1, registryPage - 1)));
@@ -1318,18 +1317,16 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   });
   economyControls.append(budget, costRefresh);
   registryControls.append(priorityFilter, registryQuery, registrySearch, registryPrev, registryNext);
-  economyBody.append(
-    economyTitle,
-    economyHint,
-    economyControls,
-    costResult,
-    coordinator,
+  const costDetails = node("details", "", "border rounded p-4 mb-3");
+  costDetails.append(node("summary", ciText("cost_details"), "fw-semibold"), economyHint, economyControls, costResult);
+  registryDetails.append(
+    node("summary", ciText("registry_title"), "fw-semibold mb-2"),
     modeInfo,
-    registryHeading,
     registryControls,
     registryMeta,
     registryResult
   );
+  economyBody.append(economyTitle, coordinator, costDetails, registryDetails);
   economyCard.append(economyBody);
 
   panel.replaceChildren(
@@ -1346,7 +1343,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     historyCard
   );
 
-  loadRegistry(1);
+  void loadCoordinator();
   const summaryRefs = {};
   const makeSummaryCard = (key, label) => {
     const col = node("div", "", "col-md-6 col-xl-3");
@@ -1939,7 +1936,11 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     if (document.hidden) {
       setupReadAgain = false;
       setupRead?.abort();
-    } else void readSetup(true);
+      clearTimeout(coordinatorTimer);
+    } else {
+      void readSetup(true);
+      void loadCoordinator();
+    }
     updateSetupControls();
     planSetupRead();
   };
@@ -1992,6 +1993,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     clearTimeout(scopeExpiry);
     scopeDialog.close();
     document.removeEventListener("visibilitychange", onSetupVisibility);
+    clearTimeout(coordinatorTimer);
     socket?.emit("system:updates-watch", false);
     socket?.off("connect", onConnect);
     socket?.off("disconnect", onDisconnect);

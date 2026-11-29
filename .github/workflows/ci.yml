@@ -53,7 +53,7 @@ jobs:
         run: node scripts/ci-test-registry.js --check
 
       - name: Run targeted PR checks
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-standard') && !contains(github.event.pull_request.labels.*.name, 'full-ci-required')
         run: node scripts/ci-fast.js
         env:
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -66,8 +66,11 @@ jobs:
 
       - name: Standard or Full mode additional unit checks
         if: github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci-standard') || contains(github.event.pull_request.labels.*.name, 'full-ci-required'))
-        run: npm run test:unit
+        run: node scripts/ci-fast.js
         env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_ALL_UNIT: "true"
           NODE_ENV: test
           JWT_SECRET: ci-only-long-random-secret-value-not-for-production
           TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
@@ -121,19 +124,6 @@ jobs:
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
           gh workflow run quangpro-lab-ci.yml --repo "$GITHUB_REPOSITORY" --ref main \
             -f suite=release -f sha="$GITHUB_SHA"
-
-      # GITHUB_TOKEN workflow_dispatch is guaranteed to create a run, unlike
-      # deep workflow_run chains. The deploy controller waits for this CI to
-      # report success and for the exact-main VPS3 lab run to pass.
-      - name: Dispatch single gated production release
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -Eeuo pipefail
-          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
-          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main \
-            -f sha="$GITHUB_SHA" -f source=auto
 
       # Stage-1 portable image publishing is independent of production deploy.
       # The GHCR build workflow waits for exact-main CI and VPS3 lab evidence;
