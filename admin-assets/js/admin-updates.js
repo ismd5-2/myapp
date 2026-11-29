@@ -1053,7 +1053,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   coordinatorDetails.append(node("summary", ciText("coordinator_diagnostics"), "fw-semibold"), coordinatorDiagnostics);
   coordinator.append(coordinatorHeader, coordinatorResult, coordinatorDetails);
 
-  let coordinatorRead = false;
+  let coordinatorRead = false,
+    coordinatorTimer;
   function showCoordinatorStatus(key) {
     coordinatorResult.textContent = ciText(key);
     coordinatorDetails.hidden = true;
@@ -1062,6 +1063,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
 
   async function loadCoordinator() {
     if (!active() || coordinatorRead) return;
+    clearTimeout(coordinatorTimer);
     coordinatorRead = true;
     coordinatorRefresh.disabled = true;
     try {
@@ -1129,7 +1131,10 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       if (active()) showCoordinatorStatus("coordinator_unavailable");
     } finally {
       coordinatorRead = false;
-      if (active()) coordinatorRefresh.disabled = false;
+      if (active()) {
+        coordinatorRefresh.disabled = false;
+        if (!document.hidden) coordinatorTimer = setTimeout(() => void loadCoordinator(), 60000);
+      }
     }
   }
   coordinatorRefresh.addEventListener("click", () => void loadCoordinator());
@@ -1339,9 +1344,6 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   );
 
   void loadCoordinator();
-  const coordinatorTimer = setInterval(() => {
-    if (!document.hidden) void loadCoordinator();
-  }, 60000);
   const summaryRefs = {};
   const makeSummaryCard = (key, label) => {
     const col = node("div", "", "col-md-6 col-xl-3");
@@ -1934,7 +1936,11 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     if (document.hidden) {
       setupReadAgain = false;
       setupRead?.abort();
-    } else void readSetup(true);
+      clearTimeout(coordinatorTimer);
+    } else {
+      void readSetup(true);
+      void loadCoordinator();
+    }
     updateSetupControls();
     planSetupRead();
   };
@@ -1987,7 +1993,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     clearTimeout(scopeExpiry);
     scopeDialog.close();
     document.removeEventListener("visibilitychange", onSetupVisibility);
-    clearInterval(coordinatorTimer);
+    clearTimeout(coordinatorTimer);
     socket?.emit("system:updates-watch", false);
     socket?.off("connect", onConnect);
     socket?.off("disconnect", onDisconnect);
