@@ -1,3 +1,7 @@
+## Repair Center — 2026-11-30
+
+The target switch clears the previous diagnostics and approval. Refresh reconciles a pending dispatch by command ID, and the API requires confirmation before remote execution. Workers recheck the account status before applying changes. Index diagnostics report unexpected TTL as a conflict for manual review. [Repair Center guide](REPAIR_TOOLS.md)
+
 ## Database Query and Index Workbench — 2026-11-29
 
 The Workbench now accepts typed grouped predicates, projection and stable multi-field sorting. Query Builder opens Advisor with the same query, and the compound index builder previews the selected namespace, ordered keys, estimated document count and matching key prefixes. The release PR records MongoDB, Chromium, CI and deployment evidence. [Workbench](DATABASE_EXPLORER_DB3.md)

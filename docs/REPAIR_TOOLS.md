@@ -10,6 +10,7 @@ never starts a repair. `repair.read` can inspect catalog, history and results;
 1. Open Diagnostics & tools and Rescan. Diagnosis is healthy, attention, manual review,
    incomplete, or Storage manifest required. A successful scan is not a healthy system.
 2. Preview one supported tool. Inspect candidate evidence, risk, execution host and expiry.
+   Changing the target clears the previous scan and plan before the new scan starts.
 3. Confirm once. Execution revalidates the release, host, actor grants and current scope.
 4. Active runs and History preserve task identity after navigation/disconnect.
 5. Inspect step log, before/result/after and final verification. Success requires a
@@ -22,6 +23,8 @@ that TTL but execution approval expires after five minutes. History uses cursor 
 10 and one remote infinite-scroll owner. Shared permission-scoped Socket.IO events
 invalidate state; no client polling loop is installed. Submitted writes survive departure;
 pending reads, table observers and listeners are disposed.
+While waiting for a remote server, the page shows its command status and ID. Refresh
+reads that command and the selected repair result without submitting another command.
 
 ## Supported tools
 
@@ -33,8 +36,9 @@ pending reads, table observers and listeners are disposed.
   Execution rechecks expiry for those IDs. Renewed records and newly expired records
   outside the approved list are preserved. No SecurityQuarantine cleanup is included.
 - `missing_indexes`: create missing schema indexes and repair TTL with `collMod`.
-  Extra indexes and option conflicts are reported only. TTL repair may cause MongoDB
-  to delete expired documents; there is no general undo. No `syncIndexes` or index drops.
+  Extra indexes and option conflicts are reported only, including TTL found on an index
+  the schema defines without TTL. TTL repair may cause MongoDB to delete expired
+  documents; there is no general undo. No `syncIndexes` or index drops.
 - `config_repair`: make sensitive exposed keys private; never coerce invalid values.
   Changed scope invalidates a plan. Values/credentials are not returned in evidence.
 - `orphan_media_cleanup`: link to existing Storage lifecycle. The old delete path stays
@@ -70,6 +74,7 @@ actual state and retained task/audit evidence.
 - `POST /api/admin/core/repair/runs/:run/execute`: `{ confirmed: true }`; returns accepted task identity.
 - `GET /api/admin/core/repair/runs/:run`: details; preview internals/digest/record IDs are not exposed.
 - `GET /api/admin/core/repair/history?cursor=&tool=&status=`: cursor history.
+- Remote execute via `POST /api/admin/repair-dispatch` requires the approved `runId` and `confirmed: true`.
 - Legacy `POST /repair/:tool/run` requires an existing matching `runId` and confirmation;
   bare POST no longer changes data. Database Index Health opens the reviewed repair screen.
 

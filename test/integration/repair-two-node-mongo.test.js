@@ -65,7 +65,8 @@ test(
       const prepared = await dispatch.detail(req, preview.id);
       assert.equal(prepared.status, "completed");
       assert.equal((await Run.findById(prepared.result.id).lean()).plan.nodeTarget, String(a._id));
-      const command = await enqueue("execute", { runId: prepared.result.id });
+      await assert.rejects(enqueue("execute", { runId: prepared.result.id }), { statusCode: 400 });
+      const command = await enqueue("execute", { runId: prepared.result.id, confirmed: true });
       await worker(b._id);
       assert.equal(await mongoose.connection.db.collection("nc_dispatch_effects").countDocuments(), 0);
       await worker(a._id);
@@ -75,7 +76,9 @@ test(
       await Node.updateOne({ _id: a._id }, { $inc: { revision: 1 } });
       await worker(a._id);
       assert.equal((await dispatch.detail(req, changed.id)).status, "failed");
-      await assert.rejects(enqueue("execute", { runId: prepared.result.id }), { statusCode: 409 });
+      await assert.rejects(enqueue("execute", { runId: prepared.result.id, confirmed: true }), {
+        statusCode: 409
+      });
       await Node.updateOne({ _id: a._id }, { $set: { lastSeenAt: new Date(Date.now() - 100000) } });
       await assert.rejects(enqueue("catalog"), { statusCode: 409 });
       await worker(b._id);

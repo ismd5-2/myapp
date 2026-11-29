@@ -42,6 +42,19 @@ test("repair index tool creates missing indexes and repairs TTL drift without dr
   assert.match(source, /skippedConflicts/);
 });
 
+test("a database TTL on a non-TTL schema index is a conflict, including expireAfterSeconds zero", async () => {
+  const keys = { expiresAt: 1 };
+  const plan = await repair.indexPlan({
+    schema: { indexes: () => [[keys, {}]] },
+    collection: {
+      indexes: async () => [{ name: "expiresAt_1", key: keys, expireAfterSeconds: 0 }]
+    }
+  });
+  assert.deepEqual(plan.conflicts, [{ name: "expiresAt_1", keys, option: "expireAfterSeconds" }]);
+  assert.deepEqual(plan.ttlDrift, []);
+  assert.deepEqual(plan.missing, []);
+});
+
 test("expired auth cleanup excludes SecurityQuarantine lifecycle records", () => {
   const source = read("services/repairTools.js");
   assert.match(source, /AuthSession/);
