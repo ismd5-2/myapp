@@ -108,7 +108,7 @@
 
     async function tableSettings(host) {
       const url = "/api/admin/table-presentation";
-      const t = (key, params) => App.t("table_presentation." + key, params);
+      const t = (key, params) => App.t(["table_presentation", key].join("."), params);
       const state = await request(url);
       if (disposed || !ctx.isActive("site") || !host.isConnected) return;
       const writable = hasGrant("settings.write");
