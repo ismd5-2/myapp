@@ -16,10 +16,15 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
   const controllers = new Set();
   const valid = () => !disposed && alive() && host.isConnected;
   let target = null,
-    dispatchBusy = false;
+    dispatchBusy = false,
+    refreshDispatch = null;
   const targetSelect = el("select", "", "form-select form-select-sm mw-300px");
   targetSelect.dataset.control = "select2";
   targetSelect.setAttribute("aria-label", App.t("nc.repair_target"));
+  const dispatchStatus = el("p", "", "text-muted fs-8 text-break");
+  dispatchStatus.hidden = true;
+  dispatchStatus.setAttribute("role", "status");
+  const dispatchMessage = command => App.t(`nc.repair_dispatch_${command.status}`) + " · " + command.id;
   const dispatch = async (action, payload = {}) => {
     if (dispatchBusy) throw new Error(App.t("nc.repair_target_busy"));
     dispatchBusy = true;
@@ -34,6 +39,7 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
           body: { target: selectedTarget.id, sourceSha: selectedTarget.sourceSha, action, ...payload }
         })
       ).data;
+      if (controller.signal.aborted || !valid()) throw new DOMException("View disposed", "AbortError");
       if (["queued", "running"].includes(command.status))
         command = await new Promise((resolve, reject) => {
           let reading = false,
@@ -42,6 +48,8 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
           const cleanup = () => {
             ended = true;
             clearTimeout(deadline);
+            refreshDispatch = null;
+            dispatchStatus.hidden = true;
             App.socket?.off("repair:dispatch", event);
             App.socket?.off("connect", sync);
             controller.signal.removeEventListener("abort", abort);
@@ -68,11 +76,9 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
               if (ended) return;
               command = value;
               if (!["queued", "running"].includes(value.status)) finish(value);
+              else dispatchStatus.textContent = dispatchMessage(value);
             } catch (error) {
-              if (!ended) {
-                cleanup();
-                reject(error);
-              }
+              if (!ended && valid() && error.name !== "AbortError") App.toast(error.message, true);
             } finally {
               reading = false;
               if (dirty && !ended) {
@@ -84,14 +90,21 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
           const event = value => {
             if (value?.id === command.id) void sync();
           };
-          const deadline = setTimeout(() => finish(command), 60000);
+          // A command can spend five minutes queued and up to three minutes in a worker lease.
+          const deadline = setTimeout(() => finish(command), 8 * 60 * 1000);
+          dispatchStatus.textContent = dispatchMessage(command);
+          dispatchStatus.hidden = false;
+          refreshDispatch = sync;
           App.socket?.on("repair:dispatch", event);
           App.socket?.on("connect", sync);
           controller.signal.addEventListener("abort", abort, { once: true });
           void sync();
         });
-      if (command.status !== "completed")
-        throw new Error(App.t(`nc.repair_dispatch_` + command.status) + " · " + command.id);
+      if (command.status !== "completed") {
+        const key = command.error === "dispatch_expired" ? "nc.repair_dispatch_expired" : command.error;
+        const reason = key ? App.t(key) : "";
+        throw new Error(dispatchMessage(command) + (reason && reason !== key ? " · " + reason : ""));
+      }
       return command.result;
     } finally {
       controllers.delete(controller);
@@ -105,7 +118,7 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
       const preview = /^\/([^/]+)\/preview$/.exec(path),
         execute = /^\/runs\/([a-f0-9]{24})\/execute$/.exec(path);
       if (preview) return dispatch("preview", { tool: preview[1] });
-      if (execute) return dispatch("execute", { runId: execute[1] });
+      if (execute) return dispatch("execute", { runId: execute[1], confirmed: options.body?.confirmed });
     }
     const read = !options.method || options.method === "GET";
     const controller = read ? new AbortController() : null;
@@ -185,7 +198,7 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
   const toolbar = el("div", "", "d-flex flex-wrap gap-3 mb-5");
   toolbar.append(
     button(t("rescan"), () => refreshCatalog()),
-    button(t("refresh"), () => refreshState())
+    button(t("refresh"), () => Promise.all([changed(), refreshDispatch?.()]))
   );
   const details = el("section", "", "card card-bordered mt-5");
   details.dataset.repairDetail = "1";
@@ -193,8 +206,10 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
   host.replaceChildren(toolbar, nav, content, details);
   const targetBox = el("label", "", "d-flex flex-wrap align-items-center gap-3 mb-5");
   targetBox.append(el("span", App.t("nc.repair_target"), "form-label mb-0"), targetSelect);
-  toolbar.after(targetBox);
-  App.request("/api/admin/repair-dispatch/targets")
+  toolbar.after(targetBox, dispatchStatus);
+  const targetController = new AbortController();
+  controllers.add(targetController);
+  App.request("/api/admin/repair-dispatch/targets", { signal: targetController.signal })
     .then(({ data }) => {
       if (!valid()) return;
       for (const item of data.items) {
@@ -209,18 +224,31 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
       target = data.items.find(item => item.local) || null;
       targetSelect.value = target?.id || "";
       targetSelect.onchange = () => {
-        target = data.items.find(item => item.id === targetSelect.value);
+        const next = data.items.find(item => item.id === targetSelect.value);
+        if (!next || dispatchBusy) {
+          targetSelect.value = target?.id || "";
+          return;
+        }
+        if (next === target) return;
+        target = next;
         selected = null;
+        catalog = null;
+        details.hidden = true;
         details.replaceChildren();
-        stateEpoch++;
-        catalogEpoch++;
         detailEpoch++;
-        refreshCatalog().catch(error => App.toast(error.message, true));
+        panes.tools.replaceChildren(el("p", t("loading"), "text-muted"));
+        refreshCatalog().catch(error => {
+          if (valid() && target === next && error.name !== "AbortError") {
+            panes.tools.replaceChildren(button(t("retry"), () => refreshCatalog()));
+            App.toast(error.message, true);
+          }
+        });
       };
     })
     .catch(error => {
-      if (valid()) App.toast(error.message, true);
-    });
+      if (valid() && error.name !== "AbortError") App.toast(error.message, true);
+    })
+    .finally(() => controllers.delete(targetController));
 
   panes.overview.append(el("p", t("loading"), "text-muted"));
   panes.tools.append(el("p", t("loading"), "text-muted"));
@@ -237,6 +265,7 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
       button(t("details"), () => open(row.id))
     );
     card.append(heading, el("div", fmt(row.startedAt || row.createdAt), "text-muted fs-8 mt-2"));
+    if (row.host) card.append(el("div", row.host, "text-muted text-break fs-8"));
     if (row.taskId) card.append(el("code", row.taskId, "d-block text-break fs-8"));
     return card;
   }
@@ -260,6 +289,7 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
     }
   }
   async function refreshCatalog() {
+    if (dispatchBusy) return;
     const epoch = ++catalogEpoch;
     const result = await request("");
     if (!valid() || epoch !== catalogEpoch) return;
@@ -286,6 +316,7 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
         if (has("storage.read")) body.append(link(t("storage"), "storage"));
       } else if (has("repair.write") && item.diagnosis !== "unavailable") {
         const preview = button(t("preview"), async () => {
+          selected = null;
           const epoch = ++detailEpoch;
           const plan = await request("/" + item.id + "/preview", { method: "POST", body: {} });
           if (valid() && epoch === detailEpoch) renderPlan(plan);
@@ -304,9 +335,13 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
     details.replaceChildren();
     const body = el("div", "", "card-body p-5");
     body.append(
-      el("h3", t("preview_title"), "fs-4"),
+      el("h3", t("preview_title") + " · " + t("tool_" + plan.tool), "fs-4"),
       el("p", t("expires") + " " + fmt(plan.expiresAt)),
-      el("p", t("host") + " " + plan.host, "text-muted fs-8"),
+      el(
+        "p",
+        t("host") + " " + plan.host + (plan.sourceSha ? " · " + plan.sourceSha : ""),
+        "text-muted text-break fs-8"
+      ),
       evidence(plan.before)
     );
     for (const code of plan.blockers) body.append(el("p", t(code), "text-danger"));
@@ -314,15 +349,18 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
       const confirm = button(
         t("execute"),
         async () => {
+          if (Date.parse(plan.expiresAt) <= Date.now()) throw new Error(t("stale"));
           if (!(await App.confirm(t(plan.destructive ? "confirm_delete" : "confirm")))) return;
           if (!valid() || epoch !== detailEpoch) return;
+          if (Date.parse(plan.expiresAt) <= Date.now()) throw new Error(t("stale"));
           const result = await request("/runs/" + plan.id + "/execute", { method: "POST", body: { confirmed: true } });
           if (!valid()) return;
           App.toast(t("accepted"));
-          showTab("active");
-          await open(result.id);
-          await refreshState();
-          await pager.reload();
+          if (epoch === detailEpoch) {
+            showTab("active");
+            selected = result.id;
+          }
+          await changed();
         },
         plan.destructive ? "btn-danger" : "btn-primary"
       );
@@ -343,6 +381,11 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
     selected = id;
     const row = await request("/runs/" + id);
     if (!valid() || epoch !== detailEpoch || selected !== id) return;
+    const expanded =
+      details.dataset.runId === id
+        ? new Set(Array.from(details.querySelectorAll("details[open]"), section => section.dataset.evidence))
+        : new Set();
+    details.dataset.runId = id;
     details.hidden = false;
     const body = el("div", "", "card-body p-5");
     body.append(el("h3", t("tool_" + row.tool), "fs-4"), badge(row.status));
@@ -369,11 +412,14 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
     body.append(
       el("p", t("identity") + " " + (row.actorName || row.actor) + " · " + (row.sourceSha || "—"), "text-break fs-8")
     );
+    if (row.host) body.append(el("p", t("host") + " " + row.host, "text-muted text-break fs-8"));
     body.append(el("p", fmt(row.startedAt) + " → " + fmt(row.finishedAt), "text-muted fs-8"));
     if (row.error) body.append(el("p", App.t(row.error), "text-danger"));
     if (row.status === "unknown") body.append(el("p", t("unknown_help"), "text-warning"));
     for (const key of ["events", "before", "result", "after"]) {
       const section = el("details", "", "mt-4");
+      section.dataset.evidence = key;
+      section.open = expanded.has(key);
       section.append(el("summary", t(key)), evidence(row[key]));
       body.append(section);
     }
@@ -497,7 +543,7 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
       }
       App.adminUI?.prepare?.(filters);
       const tool = new URLSearchParams(location.search).get("repairTool");
-      if (tool && catalog.items.some(item => item.id === tool)) showTab("tools");
+      if (tool && catalog?.items.some(item => item.id === tool)) showTab("tools");
     } catch (error) {
       if (valid() && error.name !== "AbortError") {
         App.toast(error.message, true);

@@ -1,19 +1,134 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const mongoose = require("mongoose");
+const path = require("node:path");
 const puppeteer = require("puppeteer-core");
-const services = require("../../services");
-const center = require("../../services/repairCenter");
-const User = require("../../models/User");
-const Config = require("../../models/Config");
-const Run = require("../../models/RepairRun");
-const createApp = require("../../app");
-const { sessionCookies } = require("../helpers/core-client");
-const { modalEditorInteractions } = require("../helpers/modal-editors");
+
+test(
+  "Repair Center clears old target actions and refreshes a remote command without replay",
+  { skip: !process.env.PASSKEY_BROWSER_BIN, timeout: 30000 },
+  async () => {
+    const browser = await puppeteer.launch({
+      executablePath: process.env.PASSKEY_BROWSER_BIN,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+    try {
+      const page = await browser.newPage();
+      await page.setContent("<main></main>");
+      await page.addScriptTag({ path: path.resolve(__dirname, "../../admin-assets/js/repair-center.js") });
+      await page.evaluate(() => {
+        const sha = "a".repeat(40);
+        const runId = "b".repeat(24);
+        const catalog = host => ({
+          host,
+          items: [{ id: "config_repair", risk: "low", diagnosis: "attention", before: { host } }]
+        });
+        const commands = [];
+        const toasts = [];
+        window.fixture = { commands, toasts, ready: false };
+        window.bootstrap = { Tab: { getOrCreateInstance: () => ({ show() {} }) } };
+        window.App = {
+          t: key => key,
+          confirm: async () => true,
+          toast: message => toasts.push(message),
+          ui: { remoteTable: () => ({ ready: Promise.resolve(), reload: async () => {}, destroy() {} }) },
+          request: async (url, options) => {
+            if (url === "/api/admin/repair-dispatch/targets")
+              return {
+                data: {
+                  items: [
+                    { id: "local", label: "local", sourceSha: sha, local: true },
+                    { id: "remote", label: "remote", sourceSha: sha }
+                  ]
+                }
+              };
+            if (url === "/api/admin/core/repair") return { data: catalog("local") };
+            if (url.endsWith("/state")) return { data: { active: [], recent: [] } };
+            if (url.endsWith("/runs/" + runId))
+              return { data: { id: runId, tool: "config_repair", host: "remote", status: "queued" } };
+            if (url === "/api/admin/repair-dispatch") {
+              const command = options.body;
+              commands.push(command);
+              if (command.action === "catalog") return { data: { id: "remote-command", status: "queued" } };
+              if (command.action === "preview")
+                return {
+                  data: {
+                    status: "completed",
+                    result: {
+                      id: runId,
+                      tool: command.tool,
+                      host: "remote",
+                      sourceSha: sha,
+                      blockers: [],
+                      expiresAt: new Date(Date.now() + 60000).toISOString()
+                    }
+                  }
+                };
+              if (command.action === "execute") return { data: { status: "completed", result: { id: runId } } };
+            }
+            if (url.endsWith("/remote-command"))
+              return {
+                data: {
+                  id: "remote-command",
+                  status: window.fixture.ready ? "completed" : "running",
+                  result: catalog("remote")
+                }
+              };
+            throw new Error("Unexpected request " + url);
+          }
+        };
+        window.renderRepairCenter(document.querySelector("main"), {
+          has: () => true,
+          fmt: () => "fixture time",
+          alive: () => true
+        });
+      });
+      const preview = '[data-repair-preview="config_repair"]';
+      await page.waitForSelector(preview);
+      await page.waitForSelector('option[value="remote"]');
+      await page.select("select", "remote");
+      assert.equal(await page.$(preview), null, "the old catalog is unavailable while the target scans");
+      await page.waitForFunction(() =>
+        document.querySelector('[role="status"]').textContent.includes("remote-command")
+      );
+      await page.click("main > div button:first-child");
+      await page.evaluate(() => (window.fixture.ready = true));
+      await page.click("main > div button:nth-child(2)");
+      await page.waitForSelector(preview);
+      await page.click(preview);
+      await page.waitForSelector("[data-repair-execute]");
+      assert.match(await page.$eval("[data-repair-detail]", el => el.textContent), /remote/);
+      await page.click("[data-repair-execute]");
+      await page.waitForFunction(() => window.fixture.commands.length === 3);
+      const commands = await page.evaluate(() => window.fixture.commands);
+      assert.deepEqual(
+        commands.map(command => command.action),
+        ["catalog", "preview", "execute"]
+      );
+      assert.ok(commands.every(command => command.target === "remote"));
+      assert.equal(commands[2].confirmed, true);
+      await page.waitForFunction(() =>
+        document.querySelector("[data-repair-detail]").textContent.includes("repair_center.queued")
+      );
+      assert.deepEqual(await page.evaluate(() => window.fixture.toasts), ["repair_center.accepted"]);
+    } finally {
+      await browser.close();
+    }
+  }
+);
+
 test(
   "Repair Center real preview/run/history works in vi/en light/dark 320/390/1280 with safe teardown",
   { skip: !process.env.REPAIR_MONGO_URI, timeout: 360000 },
   async () => {
+    const mongoose = require("mongoose");
+    const services = require("../../services");
+    const center = require("../../services/repairCenter");
+    const User = require("../../models/User");
+    const Config = require("../../models/Config");
+    const Run = require("../../models/RepairRun");
+    const createApp = require("../../app");
+    const { sessionCookies } = require("../helpers/core-client");
+    const { modalEditorInteractions } = require("../helpers/modal-editors");
     assert.match(process.env.REPAIR_MONGO_URI, /^mongodb:\/\/127\.0\.0\.1:37089\/app_ci$/);
     await mongoose.connect(process.env.REPAIR_MONGO_URI, { dbName: "app_ci_repair_browser", autoIndex: false });
     await mongoose.connection.dropDatabase();

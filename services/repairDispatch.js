@@ -81,6 +81,7 @@ async function enqueue(req, input) {
   if (input.sourceSha !== target.sourceSha) throw new AppError(409, "repair_center.stale");
   if (input.action === "preview") require("./repairTools").tool(input.tool);
   if (input.action === "execute") {
+    if (input.confirmed !== true) throw new AppError(400, "errors.validation");
     require("./validation").objectId(input.runId);
     const run = await require("../models/RepairRun").findOne({ _id: input.runId, actor: req.user._id }).lean();
     if (
@@ -163,7 +164,8 @@ async function work() {
         throw new AppError(409, "repair_center.stale");
     }
     const user = await User.findById(row.actor).lean();
-    if (!user || user.status === "disabled" || user.active === false) throw new AppError(403, "errors.forbidden");
+    if (!user || ["disabled", "banned"].includes(user.status) || user.active === false)
+      throw new AppError(403, "errors.forbidden");
     const req = { user, get: () => "", ip: "internal-dispatch", requestId: "repair-dispatch-" + row._id };
     can(req, row.action !== "catalog");
     let result;

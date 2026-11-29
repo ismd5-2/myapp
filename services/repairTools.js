@@ -91,7 +91,7 @@ function valueMatchesType(value, type) {
 }
 
 async function inspectConfig() {
-  const items = await Config.find({}).select("key value type public -_id").lean();
+  const items = await Config.find({}).select("key value type public -_id").sort({ key: 1 }).lean();
   const unsafePublic = items
     .filter(item => item.public === true && config.isSensitiveKey(item.key))
     .map(item => item.key);
@@ -139,6 +139,7 @@ function indexKeySignature(value) {
 }
 
 function indexOptionConflict(current, desired) {
+  if (current.expireAfterSeconds !== undefined && desired.expireAfterSeconds === undefined) return "expireAfterSeconds";
   for (const key of ["unique", "sparse"]) {
     if (Boolean(current?.[key]) !== Boolean(desired?.[key])) return key;
   }

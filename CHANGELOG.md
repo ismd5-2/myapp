@@ -1,3 +1,8 @@
+## Sửa chữa trong Admin Dashboard
+
+- Làm mới trạng thái lệnh trên máy chủ đích bằng ID đã nhận. Khi đổi máy, chờ chẩn đoán mới trước khi xem trước phương án.
+- Yêu cầu xác nhận khi gửi lệnh sửa từ xa và kiểm tra trạng thái tài khoản trước khi chạy. Báo xung đột nếu chỉ mục trong MongoDB có TTL ngoài khai báo schema.
+
 ## Sự cố trong Admin Dashboard
 
 - Danh sách và phần chi tiết hiển thị tên sự cố bằng tiếng Việt hoặc tiếng Anh. Khi nhật ký có dữ liệu, quản trị viên có thể xem lý do từ chối, đường dẫn, nguồn tác vụ lỗi hoặc thời gian phản hồi và ngưỡng cảnh báo API.

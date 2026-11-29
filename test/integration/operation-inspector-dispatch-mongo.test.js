@@ -83,6 +83,15 @@ test(
       await assert.rejects(
         dispatch.enqueue(req, {
           target: target.id,
+          sourceSha: target.sourceSha,
+          action: "execute",
+          runId: String(new mongoose.Types.ObjectId())
+        }),
+        { statusCode: 400 }
+      );
+      await assert.rejects(
+        dispatch.enqueue(req, {
+          target: target.id,
           sourceSha: "a".repeat(40),
           action: "preview",
           tool: "cache_rebuild"
