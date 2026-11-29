@@ -2,6 +2,8 @@ const crypto = require("crypto");
 const Incident = require("../models/Incident");
 const AppError = require("./appError");
 
+const { incidentSummary, sampleProjection } = require("./incidentSummary");
+
 function fingerprint(payload = {}) {
   const error = payload.error || {};
   return crypto
@@ -164,7 +166,7 @@ async function groupedPage(filter, offset, size, order) {
   const groups = await require("../models/IncidentGroup").distinct("_id");
   const [result] = await Incident.aggregate([
     { $match: filter },
-    { $project: { sample: 0 } },
+    { $set: { sample: sampleProjection } },
     { $sort: { lastSeenAt: -1, _id: -1 } },
     {
       $group: {
@@ -222,7 +224,7 @@ async function groupedPage(filter, offset, size, order) {
   };
 }
 
-async function list({ page = 1, limit = 10, view = "", order = "", ...filters } = {}, viewer) {
+async function list({ page = 1, limit = 10, view = "", order = "", ...filters } = {}, viewer, t) {
   const filter = filterFor(filters, viewer);
   if (!["", "recurrence", "oldest"].includes(order)) throw new AppError(400, "errors.validation");
   const sort = {
@@ -251,7 +253,7 @@ async function list({ page = 1, limit = 10, view = "", order = "", ...filters } 
     view === "groups" && !filters.group ? Incident.countDocuments(filter) : Promise.resolve(null)
   ]);
   return {
-    items: items.map(({ sample, ...item }) => item),
+    items: items.map(({ sample, ...item }) => ({ ...item, summaryText: incidentSummary(item.title, sample, t) })),
     total,
     ...(recordTotal === null ? {} : { recordTotal }),
     page: safePage,

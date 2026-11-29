@@ -2743,7 +2743,10 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
 
   async function renderIncidents() {
     const generation = storageGeneration;
-    await loadScript("/api/admin/assets/js/incident-center.js");
+    await Promise.all([
+      loadScript("/api/admin/assets/js/log-formatter.js"),
+      loadScript("/api/admin/assets/js/incident-center.js")
+    ]);
     if (destroyed || current !== "incidents" || generation !== storageGeneration) return;
     let center;
     let searchTimer;
@@ -2983,20 +2986,29 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         if (!result.groups.length) reviewHost.append(node("p", t("group_empty", { count: result.scanned })));
         for (const item of result.groups) {
           const detail = node("details", "", "border rounded p-3 my-2");
-          const label = item.title + " · " + t("group_counts", { records: item.records, count: item.count });
+          const label =
+            center.displayTitle(item.members[0] || item) +
+            " · " +
+            t("group_counts", { records: item.records, count: item.count });
           detail.append(node("summary", label, "fw-semibold text-break"));
           const list = node("ul", "", "list-unstyled mt-2 overflow-auto");
           list.style.maxHeight = "12rem";
           for (const member of item.members) {
             const line = node("li", "", "text-break");
-            const link = node("a", member.title, "link-primary");
+            const link = node("a", center.displayTitle(member), "link-primary");
             link.href = "/admin?tab=core&coreTab=incidents&focus=" + encodeURIComponent(member._id);
             line.append(
               link,
               node(
                 "span",
                 " · " +
-                  [member.host, member.releaseSha?.slice(0, 12), fmt(member.firstSeenAt), fmt(member.lastSeenAt)]
+                  [
+                    member.summaryText,
+                    member.host,
+                    member.releaseSha?.slice(0, 12),
+                    fmt(member.firstSeenAt),
+                    fmt(member.lastSeenAt)
+                  ]
                     .filter(Boolean)
                     .join(" · ")
               )
@@ -3057,13 +3069,14 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       const focusIncident = new URLSearchParams(location.search).get("focus");
       if (focusIncident && item._id === focusIncident) tr.classList.add("table-active");
       const title = node("td");
+      const titleText = center.displayTitle(item);
       if (writable && !item.groupKey) {
         const check = node("input");
         check.type = "checkbox";
         check.className = "form-check-input me-2";
         check.value = item._id;
         check.dataset.incidentSelect = "1";
-        check.setAttribute("aria-label", t("select_incident") + " " + item.title);
+        check.setAttribute("aria-label", t("select_incident") + " " + titleText);
         check.addEventListener("change", () => {
           if (allResults) return syncSelection();
           if (check.checked) selected.add(item._id);
@@ -3072,11 +3085,13 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         });
         title.append(check);
       }
-      const titleButton = node("button", item.title, "btn btn-link p-0 fw-bold text-break text-start");
+      const titleButton = node("button", titleText, "btn btn-link p-0 fw-bold text-break text-start");
       titleButton.addEventListener("click", () =>
         center.open(item._id, titleButton).catch(error => App.toast(error.message, true))
       );
-      title.append(titleButton, node("small", item.fingerprint.slice(0, 12) + "…", "text-muted font-monospace"));
+      title.append(titleButton);
+      if (item.summaryText) title.append(node("small", item.summaryText, "d-block text-break"));
+      title.append(node("small", item.fingerprint.slice(0, 12) + "…", "d-block text-muted font-monospace"));
       title.append(
         node("small", [item.host, item.module, item.code].filter(Boolean).join(" · "), "d-block text-muted text-break")
       );

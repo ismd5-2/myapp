@@ -1,6 +1,22 @@
 "use strict";
 window.incidentCenterUI = ({ has, fmt, reload }) => {
   const t = key => App.t(`incidents_v2.${key}`);
+  const logTitle = (message, level) =>
+    window.QuangLogFormatter.translate({ message, level }, key => {
+      const label = App.t(`log_format.${key}`);
+      return label === "log_format." + key ? message : label;
+    });
+  const displayTitle = item => {
+    const message = item.title || "";
+    const title = logTitle(message, item.severity === "warning" ? "warn" : "error");
+    if (title !== message) return title;
+    if (!message || message === "System incident") return t("system_incident");
+    if (/^[a-z][a-z0-9]*(?:[._][a-z0-9_]+)+$/i.test(message)) {
+      const label = App.t(message);
+      return label !== message && !label.includes("{{") ? label : t("system_incident");
+    }
+    return message;
+  };
   const el = (tag, text = "", cls = "") => {
     const n = document.createElement(tag);
     n.textContent = text;
@@ -162,13 +178,15 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
     container.replaceChildren();
     const header = el("div", "", "d-flex align-items-start gap-3 border-bottom p-5");
     const heading = el("div", "", "flex-grow-1 min-w-0");
-    const title = el("h2", item.title, "fs-4 text-break");
+    const title = el("h2", displayTitle(item), "fs-4 text-break");
     const badges = el("div", "", "d-flex flex-wrap gap-2");
     badges.append(
       el("span", t("status_" + item.status), "badge badge-light-primary text-wrap"),
       el("span", t("severity_" + item.severity), "badge badge-light-warning text-wrap")
     );
-    heading.append(title, badges);
+    heading.append(title);
+    if (item.summaryText) heading.append(el("p", item.summaryText, "mb-2 text-break"));
+    heading.append(badges);
     const close = button(t("close"), () => drawer.hide());
     header.append(heading, close);
     container.append(header);
@@ -212,7 +230,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
     for (const [label, adds, destination] of [
       [
         "timeline_request_logs",
-        (data.related?.logs || []).map(row => [row.time, row.level, row.message]),
+        (data.related?.logs || []).map(row => [row.time, row.level, logTitle(row.message, row.level)]),
         data.links.logs
       ],
       [
@@ -351,6 +369,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
       card.append(details);
       actions.append(card);
     }
+    line(section.technical, t("original_title"), item.title);
     section.technical.append(el("p", t("redacted"), "text-muted"), json(item.sample || {}));
     if (initial) close.focus({ preventScroll: true });
   }
@@ -555,6 +574,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
   App.socket?.on("core:incidents", event);
   return {
     open,
+    displayTitle,
     policyView,
     destroy() {
       disposed = true;

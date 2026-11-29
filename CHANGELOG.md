@@ -1,3 +1,7 @@
+## Sự cố trong Admin Dashboard
+
+- Danh sách và phần chi tiết hiển thị tên sự cố bằng tiếng Việt hoặc tiếng Anh. Khi nhật ký có dữ liệu, quản trị viên có thể xem lý do từ chối, đường dẫn, nguồn tác vụ lỗi hoặc thời gian phản hồi và ngưỡng cảnh báo API.
+
 ## Giao diện Documents trong Quản lý Database
 
 - Chọn bản ghi để cuộn đến nội dung xem trước. Thêm, sửa và xem bản ghi đã xóa gần đây dùng hộp thoại. Form thêm và sửa hỗ trợ trường theo kiểu dữ liệu và chế độ JSON.

@@ -8,6 +8,7 @@ const Policy = require("../models/IncidentPolicy");
 const AppError = require("./appError");
 const permissions = require("./adminPermissions");
 const incidents = require("./incidents");
+const { incidentSummary } = require("./incidentSummary");
 const OBSERVE_MS = 30000;
 const live = new Map();
 const DEFINITIONS = Object.freeze([
@@ -213,7 +214,7 @@ async function detail(req, id, query = {}) {
   ]);
   const component = classify(item);
   return {
-    item: { ...item, sample: safe(item.sample || {}) },
+    item: { ...item, sample: safe(item.sample || {}), summaryText: incidentSummary(item.title, item.sample, req.t) },
     assignee,
     related: { logs, auditEvents, configChanges },
     releaseContext:
