@@ -96,6 +96,54 @@ class FakeRuntime:
 
 
 class SourceReleaseTests(unittest.TestCase):
+    def test_backup_journal_uses_verified_receipt_among_application_logs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            compose = root / "compose.json"
+            compose.write_text("{}")
+            state = root / "journal"
+            state.mkdir()
+            runtime = release.Production(NEW)
+            runtime.old = OLD
+            runtime.lease = "synthetic-lease"
+            runtime.states = {name: {"Image": OLD_IMAGE, "Id": name + "-id"}
+                              for name in (*release.APPLICATION, *release.DATA)}
+            runtime.git = lambda *args: ""
+            receipt = {"id": "fixture-001", "createdAt": "2026-11-29T14:00:00Z",
+                       "checksummed": True, "filesVerified": True}
+            def command(*args, **kwargs):
+                if args[:2] == ("docker", "exec"):
+                    self.assertIn(release.BACKUP_RECEIPT_PREFIX.encode(), kwargs["data"])
+                    return ('{"level":"info","message":"backup_started"}\n'
+                            + release.BACKUP_RECEIPT_PREFIX + json.dumps(receipt) + '\n'
+                            + '{"level":"info","message":"backup_finished"}')
+                return ""
+            runtime.command = command
+            with patch.object(release, "STATE", state), patch.object(release, "COMPOSE", compose), patch.object(release, "HOST_UPDATE", root):
+                journal = runtime.prepare_journal(IMAGE, NEW)
+            self.assertEqual(journal["backup"], receipt)
+            self.assertTrue((Path(journal["directory"]) / "compose.before.json").is_file())
+
+    def test_missing_ambiguous_or_unverified_backup_receipt_blocks_journal(self):
+        prefix = release.BACKUP_RECEIPT_PREFIX
+        verified = prefix + '{"id":"fixture-001","checksummed":true,"filesVerified":true}'
+        for output in (
+            '{"id":"fixture-001","checksummed":true,"filesVerified":true}',
+            verified + "\n" + verified,
+            prefix + '{broken',
+            prefix + '[]',
+            prefix + '{"id":"fixture-001","checksummed":true,"filesVerified":false}',
+            prefix + '{"id":"","checksummed":true,"filesVerified":true}',
+        ):
+            with self.subTest(output=output), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                runtime = release.Production(NEW)
+                runtime.states = {name: {"Image": OLD_IMAGE} for name in release.APPLICATION}
+                runtime.command = lambda *args, **kwargs: output if args[:2] == ("docker", "exec") else ""
+                with patch.object(release, "STATE", root), self.assertRaisesRegex(release.Blocked, "verified_backup_"):
+                    runtime.prepare_journal(IMAGE, NEW)
+                self.assertEqual(list(root.iterdir()), [])
+
     def test_editor_rollout_preserves_canonical_checkout_and_host_helpers(self):
         runtime = FakeRuntime()
         runtime.editor = {"sha": NEW}

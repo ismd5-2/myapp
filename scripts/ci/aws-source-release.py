@@ -62,6 +62,7 @@ HELPERS = ("verify-release-ci.php", "system-ci.php", "production-updates.php", "
            "vps-node-agent.php", "nginx-manager-host.py")
 PROGRESS = Path("/www/backup/app-updates/production/runs")
 HELPER_STATE = ("deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release", "nginx-manager.json")
+BACKUP_RECEIPT_PREFIX = "QUANGIT_VERIFIED_BACKUP "
 
 
 class Blocked(Exception):
@@ -502,12 +503,25 @@ class Production:
             '{pruneAfter:false,reason:"before-aws-source-release"});'
             'if(!b.id)throw Error("backup_missing");const v=await api.inspect(b.id);'
             'if(!v.restorable||!v.filesRestorable||!v.checksummed)throw Error("backup_not_verified");'
-            'console.log(JSON.stringify({id:b.id,createdAt:b.createdAt,checksummed:true,filesVerified:true}));'
-            'await m.disconnect();process.exit(0)})().catch(()=>process.exit(1));'
+            'await m.disconnect();'
+            'const receipt=JSON.stringify({id:b.id,createdAt:b.createdAt,checksummed:true,filesVerified:true});'
+            f'process.stdout.write("\\n"+{json.dumps(BACKUP_RECEIPT_PREFIX)}+receipt+"\\n",()=>process.exit(0));'
+            '})().catch(()=>process.exit(1));'
         )
-        backup = json.loads(self.command("docker", "exec", "-i", PROJECT + "-app-1", "node", "-",
-                                         data=backup_code.encode(), timeout=300))
-        require(bool(backup.get("id")), "verified_backup_required")
+        output = self.command("docker", "exec", "-i", PROJECT + "-app-1", "node", "-",
+                              data=backup_code.encode(), timeout=300)
+        receipts = [
+            line[len(BACKUP_RECEIPT_PREFIX):] for line in output.splitlines()
+            if line.startswith(BACKUP_RECEIPT_PREFIX)
+        ]
+        require(len(receipts) == 1 and len(receipts[0]) <= 4096, "verified_backup_receipt_invalid")
+        try:
+            backup = json.loads(receipts[0])
+        except ValueError as exc:
+            raise Blocked("verified_backup_receipt_invalid") from exc
+        require(isinstance(backup, dict) and isinstance(backup.get("id"), str)
+                and bool(backup["id"].strip()) and backup.get("checksummed") is True
+                and backup.get("filesVerified") is True, "verified_backup_required")
         directory = STATE / (sha + "-" + uuid.uuid4().hex)
         directory.mkdir(mode=0o700)
         atomic(directory / "compose.before.json", COMPOSE.read_bytes())
