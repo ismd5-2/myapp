@@ -1,3 +1,7 @@
+## Database Workbench query pagination
+
+The Admin Workbench uses opaque, scoped cursors for ID order. Other sorts retain offset pagination. Query reads have a 2 MiB result budget and two active requests per account per web process. The Proof of Concept was verified against isolated MongoDB 7.0.45 and both Admin locales.
+
 ## Database Query and Index Workbench — 2026-11-29
 
 The Workbench now accepts typed grouped predicates, projection and stable multi-field sorting. Query Builder opens Advisor with the same query, and the compound index builder previews the selected namespace, ordered keys, estimated document count and matching key prefixes. The release PR records MongoDB, Chromium, CI and deployment evidence. [Workbench](DATABASE_EXPLORER_DB3.md)

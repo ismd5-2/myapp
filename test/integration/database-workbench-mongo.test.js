@@ -59,6 +59,40 @@ test(
       assert.equal(page2.items.length, 1);
       assert.equal(page2.nextCursor, null);
       assert.notEqual(page2.items[0].id, result.items[0].id);
+
+      const actor = new ObjectId();
+      const keyset = { ...scope, pagination: "keyset", limit: 1 };
+      const firstSeek = await wb.query(keyset, db, { actor });
+      assert.match(firstSeek.nextCursor, /^dbq1\./);
+      const secondSeek = await wb.query({ ...keyset, cursor: firstSeek.nextCursor }, db, { actor });
+      const secondOffset = await wb.query({ ...scope, cursor: "1", limit: 1 }, db);
+      assert.equal(secondSeek.items[0].id, secondOffset.items[0].id);
+      await assert.rejects(wb.query({ ...keyset, cursor: firstSeek.nextCursor }, db, { actor: new ObjectId() }), {
+        statusCode: 400
+      });
+      await assert.rejects(wb.query({ ...keyset, cursor: firstSeek.nextCursor, fields: ["name"] }, db, { actor }), {
+        statusCode: 400
+      });
+      const sorted = await wb.query({ ...keyset, sort: [{ field: "price", direction: -1 }] }, db, { actor });
+      assert.equal(sorted.nextCursor, "1");
+
+      const mixed = db.db.collection("keyset_ids");
+      await mixed.insertMany([
+        { _id: Long.fromString("9223372036854775807"), label: "long" },
+        { _id: "keyset", label: "string" },
+        { _id: new ObjectId(), label: "objectId" }
+      ]);
+      for (const direction of [1, -1]) {
+        const request = { ...keyset, collection: mixed.collectionName, direction };
+        const labels = [];
+        let cursor;
+        do {
+          const page = await wb.query({ ...request, cursor }, db, { actor });
+          labels.push(...page.items.map(item => item.document.label));
+          cursor = page.nextCursor;
+        } while (cursor && labels.length < 5);
+        assert.deepEqual(labels, direction === 1 ? ["long", "string", "objectId"] : ["objectId", "string", "long"]);
+      }
       const selected = await wb.query(
         {
           ...scope,
