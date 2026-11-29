@@ -20,6 +20,7 @@ window.renderAuditLog = (panel, vi) => {
   heading.append(statusDot);
   panel.replaceChildren(heading);
   for (const [key, title, type] of [
+    ["q", App.t("table_presentation.search_audit"), "search"],
     ["resource", App.t("admin.resource"), "text"],
     ["action", App.t("admin.action"), "text"],
     ["actor", App.t("frontend.audit_log.actor_id"), "text"],
@@ -33,6 +34,7 @@ window.renderAuditLog = (panel, vi) => {
       input = node("input", "", "form-control form-control-sm");
     input.type = type;
     input.id = "audit-filter-" + key;
+    if (key === "q") input.maxLength = 120;
     label.htmlFor = input.id;
     if (key === "resource") input.placeholder = "config, user, addon, smtp, site-settings";
     col.append(label, input);
@@ -83,7 +85,7 @@ window.renderAuditLog = (panel, vi) => {
   const active = () => !ended && panel.isConnected;
   const value = data =>
     data === null || data === undefined ? "—" : typeof data === "string" ? data : JSON.stringify(data, null, 2);
-  function add(item) {
+  function add(item, rowHost) {
     if (seen.has(item._id)) return;
     seen.add(item._id);
     const row = node("tr");
@@ -178,7 +180,7 @@ window.renderAuditLog = (panel, vi) => {
     target.append(details.cloneNode(true));
     target.lastElementChild.classList.add("d-md-none", "mt-2");
     row.append(cell);
-    body.append(row);
+    rowHost.append(row);
   }
   const refresh = () => {
     if (!active()) return Promise.resolve();
@@ -205,25 +207,25 @@ window.renderAuditLog = (panel, vi) => {
     form.reset();
     filter();
   });
-  infinite = window.App.ui.remoteTable({
+  infinite = window.App.ui.dataTable({
+    tableId: "admin.audit",
     target: body,
     mode: "cursor",
-    limit: 10,
     query: Object.fromEntries(filters),
     isActive: active,
-    fetchPage: ({ cursor, limit, query, signal }) => {
+    fetchPage: ({ page, cursor, limit, query, signal, numbered }) => {
       const params = new URLSearchParams(query);
       params.set("limit", String(limit));
-      if (cursor) params.set("cursor", cursor);
+      if (numbered) params.set("page", String(page));
+      else if (cursor) params.set("cursor", cursor);
       return window.App.request("/api/admin/audit?" + params, { signal }).then(response => response.data);
     },
-    reset: () => {
-      body.replaceChildren();
+    beforeRender: () => {
       seen.clear();
       statusCount.textContent = "0 " + App.t("frontend.audit_log.entries");
     },
-    append: items => {
-      items.forEach(add);
+    append: (items, { target }) => {
+      items.forEach(item => add(item, target));
       statusDot.className = "bullet bullet-dot h-10px w-10px " + (socket?.connected ? "bg-success" : "bg-danger");
       statusDot.setAttribute("aria-label", socket?.connected ? App.t("activity.realtime") : App.t("activity.offline"));
       statusCount.textContent = seen.size + App.t("frontend.audit_log.entries_2");
@@ -231,7 +233,7 @@ window.renderAuditLog = (panel, vi) => {
     onError: error => window.App.toast(error.message, true)
   });
   const sync = () => {
-    void refresh();
+    if (active()) void infinite?.refresh();
   };
   const disconnect = () => {
     if (!active()) return;

@@ -444,7 +444,23 @@ window.renderConfigCenter = async (host, ctx) => {
   historyTable.append(historyHead, historyBody);
   const historySection = node("section", "", "card border"),
     historyCard = node("div", "", "card-body");
-  historyCard.append(node("h3", t("config_history"), "fs-4"), historyWrap);
+  const historyQuery = node("input", "", "form-control mb-3");
+  historyQuery.type = "search";
+  historyQuery.maxLength = 100;
+  historyQuery.placeholder = App.t("table_presentation.search_history");
+  historyQuery.setAttribute("aria-label", historyQuery.placeholder);
+  let historyTimer;
+  historyQuery.oninput = () => {
+    clearTimeout(historyTimer);
+    historyTimer = setTimeout(() => {
+      if (live() && historyModal) void refreshHistory();
+    }, 300);
+  };
+  historyQuery.onsearch = () => {
+    clearTimeout(historyTimer);
+    if (live() && historyModal) void refreshHistory();
+  };
+  historyCard.append(node("h3", t("config_history"), "fs-4"), historyQuery, historyWrap);
   historySection.dataset.configHistory = "1";
   historySection.hidden = true;
   historySection.append(historyCard);
@@ -458,7 +474,9 @@ window.renderConfigCenter = async (host, ctx) => {
       title: t("config_history"),
       onClose() {
         historyGeneration++;
+        clearTimeout(historyTimer);
         historyPager?.destroy();
+        historyPager = null;
         historyBody.replaceChildren();
         historyTable.remove();
         historySection.hidden = true;
@@ -467,7 +485,9 @@ window.renderConfigCenter = async (host, ctx) => {
     });
     await refreshHistory();
   };
-  toolbar.append(button(t("config_show_history"), showHistory));
+  const historyTrigger = button(t("config_show_history"), showHistory);
+  historyTrigger.dataset.configShowHistory = "1";
+  toolbar.append(historyTrigger);
   toolbar.append(add);
   const tableSection = node("section", "", "config-center-table-section card card-bordered");
   const tableBody = node("div", "", "card-body p-3 p-md-4");
@@ -482,27 +502,32 @@ window.renderConfigCenter = async (host, ctx) => {
   renderPending();
   async function refresh() {
     if (!live()) return;
+    const query = {
+      q: search.value,
+      group: group.value,
+      type: typeFilter.value,
+      public: publicFilter.value,
+      sensitive: sensitiveFilter.value,
+      overrides: overrideFilter.value
+    };
+    if (itemPager) return itemPager.reload(query);
     const current = ++generation;
-    itemPager?.destroy();
-    rowMenus.forEach(menu => menu.dispose());
-    rowMenus.clear();
-    body.replaceChildren();
-    itemPager = App.ui.remoteTable({
+    itemPager = App.ui.dataTable({
+      tableId: "admin.configs",
       target: body,
       mode: "cursor",
-      limit: 10,
       isActive: () => live() && current === generation,
-      query: {
-        q: search.value,
-        group: group.value,
-        type: typeFilter.value,
-        public: publicFilter.value,
-        sensitive: sensitiveFilter.value,
-        overrides: overrideFilter.value
+      query,
+      beforeRender() {
+        rowMenus.forEach(menu => menu.dispose());
+        rowMenus.clear();
       },
-      fetchPage: ({ cursor, limit, query, signal }) =>
-        request("/items?" + new URLSearchParams({ ...query, limit, ...(cursor ? { cursor } : {}) }), { signal }),
-      append: items => {
+      fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
+        request(
+          "/items?" + new URLSearchParams({ ...query, limit, ...(numbered ? { page } : cursor ? { cursor } : {}) }),
+          { signal }
+        ),
+      append: (items, { target }) => {
         for (const item of items) {
           const row = node("tr");
           row.dataset.configKey = item.key;
@@ -588,7 +613,7 @@ window.renderConfigCenter = async (host, ctx) => {
               ])
             );
           row.append(actions);
-          body.append(row);
+          target.append(row);
           const toggle = actions.querySelector('[data-bs-toggle="dropdown"]');
           if (toggle)
             rowMenus.add(
@@ -598,30 +623,27 @@ window.renderConfigCenter = async (host, ctx) => {
               })
             );
         }
-      },
-      onEmpty: () => {
-        const row = node("tr"),
-          cell = node("td", t("config_empty"));
-        cell.colSpan = 6;
-        row.append(cell);
-        body.append(row);
       }
     });
     await itemPager.ready;
   }
   async function refreshHistory() {
     if (!live() || !historyModal) return;
+    const query = { q: historyQuery.value.trim() };
+    if (historyPager) return historyPager.reload(query);
     const current = ++historyGeneration;
-    historyPager?.destroy();
-    historyBody.replaceChildren();
-    historyPager = App.ui.remoteTable({
+    historyPager = App.ui.dataTable({
+      tableId: "admin.config-history",
       target: historyBody,
       mode: "cursor",
-      limit: 10,
+      query,
       isActive: () => live() && Boolean(historyModal) && current === historyGeneration,
-      fetchPage: ({ cursor, limit, signal }) =>
-        request("/history?" + new URLSearchParams({ limit, ...(cursor ? { cursor } : {}) }), { signal }),
-      append: items => {
+      fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
+        request(
+          "/history?" + new URLSearchParams({ ...query, limit, ...(numbered ? { page } : cursor ? { cursor } : {}) }),
+          { signal }
+        ),
+      append: (items, { target }) => {
         for (const item of items) {
           const row = node("tr");
           [new Date(item.createdAt).toLocaleString(), item.actor || "—", item.keys.join(", "), item.note].forEach(
@@ -685,15 +707,8 @@ window.renderConfigCenter = async (host, ctx) => {
             );
           actions.append(diff);
           row.append(actions);
-          historyBody.append(row);
+          target.append(row);
         }
-      },
-      onEmpty: () => {
-        const row = node("tr"),
-          cell = node("td", t("history_empty"));
-        cell.colSpan = 5;
-        row.append(cell);
-        historyBody.append(row);
       }
     });
     await historyPager.ready;

@@ -34,7 +34,8 @@ test(
         { key: "analytics_enabled", type: "boolean", value: false },
         { key: "single_login_session", type: "boolean", value: false },
         { key: "site_url", value: base },
-        { key: "site_language", value: "vi" }
+        { key: "site_language", type: "string", value: "vi" },
+        { key: "table_presentation", value: { sections: { operations: { pageSize: 10 } } }, type: "object" }
       ]);
       await services.config.load();
       services.realtime.init(server);
@@ -102,7 +103,7 @@ test(
         jobRows,
         eventRows
       );
-      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 2);
+      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 0);
       assert.equal(requests.filter(url => url.includes("/jobs?")).length, 1);
       assert.equal(requests.filter(url => url.includes("/events?")).length, 1);
       await page.waitForSelector("[data-job-archive]");
@@ -112,20 +113,37 @@ test(
       await page.click(".swal2-cancel");
       await page.waitForFunction(() => !document.querySelector("[data-job-archive]")?.disabled);
       assert.equal((await CoreJob.findById(failed)).archivedAt, null);
-      await page.evaluate(
-        sel => document.querySelector(sel).lastElementChild.scrollIntoView({ block: "end" }),
-        jobRows.replace(" tr", "")
+      const jobsFooter = '[data-table-id="admin.jobs"]';
+      await page.$eval(jobsFooter + ' [data-table-page="next"]', button => button.click());
+      await page.waitForFunction(
+        selector => document.querySelector(selector + " [aria-current=page]")?.textContent === "2",
+        { timeout: 16000 },
+        jobsFooter
       );
-      for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1200 });
-      await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, { timeout: 16000 }, jobRows);
+      assert.equal(await page.$$eval(jobRows, rows => rows.length), 10);
       assert.ok(requests.some(url => /\/jobs\?page=2&limit=10/.test(url)));
-      await page.evaluate(
-        sel => document.querySelector(sel).lastElementChild.scrollIntoView({ block: "end" }),
-        eventRows.replace(" tr", "")
+      const eventsFooter = '[data-table-id="admin.events"]';
+      await page.$eval(eventsFooter + ' [data-table-page="next"]', button => button.click());
+      await page.waitForFunction(
+        selector => document.querySelector(selector + " [aria-current=page]")?.textContent === "2",
+        { timeout: 16000 },
+        eventsFooter
       );
-      for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1200 });
-      await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, { timeout: 16000 }, eventRows);
+      assert.equal(await page.$$eval(eventRows, rows => rows.length), 10);
       assert.ok(requests.some(url => /\/events\?page=2&limit=10/.test(url)));
+      assert.equal(await page.$eval(jobsFooter + " [aria-current=page]", element => element.textContent), "2");
+      const jobSearchLabel = await page.evaluate(() => App.t("table_presentation.search_jobs"));
+      const jobQuery = await page.waitForSelector('input[placeholder="' + jobSearchLabel + '"]');
+      await jobQuery.evaluate(input => {
+        input.value = "failed";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page.waitForFunction(
+        selector => document.querySelectorAll(selector).length === 1 && document.querySelector("[data-job-archive]"),
+        { timeout: 16000 },
+        jobRows
+      );
+      assert.ok(requests.some(url => url.includes("/jobs?page=1&limit=10&q=failed")));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
       // Server filtering resets only the event table, while the Jobs pager retains its own state.
       await page.$eval("[data-ui3-core-events] tbody", element => element.scrollIntoView({ block: "start" }));
@@ -150,14 +168,16 @@ test(
       );
       await page.goto(base + "/admin?tab=core&coreTab=incidents", { waitUntil: "domcontentloaded" });
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, { timeout: 26000 }, incidentRows);
-      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
+      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 0);
       assert.ok(requests.some(url => url.includes("/incidents?page=1")));
-      await page.evaluate(
-        sel => document.querySelector(sel).lastElementChild.scrollIntoView({ block: "end" }),
-        incidentRows.replace(" tr", "")
+      const incidentsFooter = '[data-table-id="admin.incidents"]';
+      await page.$eval(incidentsFooter + ' [data-table-page="next"]', button => button.click());
+      await page.waitForFunction(
+        selector => document.querySelector(selector + " [aria-current=page]")?.textContent === "2",
+        { timeout: 16000 },
+        incidentsFooter
       );
-      for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1200 });
-      await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, { timeout: 16000 }, incidentRows);
+      assert.equal(await page.$$eval(incidentRows, rows => rows.length), 10);
       assert.ok(requests.some(url => url.includes("/incidents?page=2")));
       // Filter to critical and open; it should reset page and display only matching rows.
       await page.evaluate(() => {

@@ -34,7 +34,8 @@ test(
         { key: "analytics_enabled", value: false, type: "boolean" },
         { key: "single_login_session", value: false, type: "boolean" },
         { key: "site_url", value: base, type: "string" },
-        { key: "site_language", value: "vi", type: "string" }
+        { key: "site_language", value: "vi", type: "string" },
+        { key: "table_presentation", value: { tables: { "admin.audit": { pageSize: 10 } } }, type: "object" }
       ]);
       await services.config.load();
       services.realtime.init(server);
@@ -105,15 +106,18 @@ test(
         timeout: 12000
       });
       await page.$eval('[data-admin-subtab="audit"]', link => link.click());
-      await page.waitForSelector('table[data-ui3-audit][data-app-infinite-remote="1"] tbody tr', { timeout: 16000 });
+      await page.waitForSelector("table[data-ui3-audit] tbody tr[data-audit-id]", { timeout: 16000 });
       await page.waitForFunction(() => document.querySelectorAll("table[data-ui3-audit] tbody tr").length === 10);
       assert.equal(await page.evaluate(() => App.socket.listeners("email:outbox").length), 0);
-      await page.$eval("table[data-ui3-audit] tbody tr:last-child", row => row.scrollIntoView({ block: "end" }));
-      for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1100 });
-      await page.waitForFunction(() => document.querySelectorAll("table[data-ui3-audit] tbody tr").length > 10, {
-        timeout: 16000
-      });
-      assert.ok(requests.some(url => /\/api\/admin\/audit\?.*cursor=/.test(url)));
+      const auditFooter = '[data-table-id="admin.audit"]';
+      await page.$eval(auditFooter + ' [data-table-page="next"]', button => button.click());
+      await page.waitForFunction(
+        selector => document.querySelector(selector + ' [aria-current="page"]')?.textContent === "2",
+        { timeout: 16000 },
+        auditFooter
+      );
+      assert.equal(await page.$$eval("table[data-ui3-audit] tbody tr[data-audit-id]", rows => rows.length), 10);
+      assert.ok(requests.some(url => /\/api\/admin\/audit\?.*page=2/.test(url)));
       await page.$eval("#audit-filter-resource", input => {
         input.value = "config";
         input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -127,7 +131,15 @@ test(
         { timeout: 16000 }
       );
       assert.ok(requests.some(url => /\/api\/admin\/audit\?.*resource=config/.test(url)));
-      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
+      await page.$eval("#audit-filter-q", input => {
+        input.value = "ui3-browser-12";
+      });
+      await page.$eval("[data-admin-panel] form", form => form.requestSubmit());
+      await page.waitForFunction(() => {
+        const rows = [...document.querySelectorAll("table[data-ui3-audit] tbody tr[data-audit-id]")];
+        return rows.length === 1 && rows[0].textContent.includes("ui3-browser-12");
+      });
+      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 0);
       await page.waitForSelector('[data-admin-tab="users"]', {
         timeout: 12000
       });

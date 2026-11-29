@@ -31,7 +31,6 @@
     const show = ctx.show;
     const loadScript = ctx.loadScript;
     const loadScripts = ctx.loadScripts;
-    const TABLE_PAGE_SIZE = ctx.TABLE_PAGE_SIZE;
     const canEditUser = user =>
       hasGrant("users.write") && (user.role !== "admin" || root.dataset.adminRole === "admin");
     const remembered = history.state?.adminUsersFilters;
@@ -60,7 +59,7 @@
     let adminPresenceHandler = null;
     let profileGeneration = 0;
     let searchTimer = null;
-    async function users(page = 1, pageResult = null) {
+    async function users(page = 1, pageResult = null, renderTarget = null) {
       if (page === 1 && !panel.querySelector("[data-admin-users-body]")) {
         userInfinite?.destroy();
         userInfinite = null;
@@ -172,10 +171,10 @@
       if (!search || !summaryHost || !editorHost || !body) return;
       const initialMount = !userInfinite;
       if (initialMount) {
-        userInfinite = App.ui.remoteTable({
+        userInfinite = App.ui.dataTable({
+          tableId: "admin.users",
           target: body,
           mode: "page",
-          limit: TABLE_PAGE_SIZE,
           query: filters,
           isActive: () => ctx.isActive("users") && panel.contains(body),
           fetchPage: ({ page: nextPage, limit, query: filters, signal }) => {
@@ -184,8 +183,7 @@
             if (filters.status) params.set("status", filters.status);
             return request("/api/admin/users?" + params, { signal });
           },
-          append: (items, { page: nextPage, result }) => users(nextPage, { ...result, items }),
-          onEmpty: () => empty(body),
+          append: (items, { page: nextPage, result, target }) => users(nextPage, { ...result, items }, target),
           onError: error => {
             if (ctx.isActive("users") && error?.name !== "AbortError") note(error.message, true);
           }
@@ -926,9 +924,9 @@
               "btn btn-sm btn-light ms-2"
             )
           );
-        body.append(row);
+        (renderTarget || body).append(row);
       }
-      empty(body);
+      if (!renderTarget) empty(body);
     }
 
     adminPresenceHandler = event => {

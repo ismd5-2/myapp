@@ -126,6 +126,7 @@ router.get("/jobs", async (req, res) => {
     limit: req.query.limit,
     status: String(req.query.status || ""),
     name: String(req.query.name || ""),
+    q: req.query.q,
     cursor: req.query.cursor,
     mode: req.query.mode,
     archived: req.query.archived === "true"

@@ -162,7 +162,7 @@ async function list(options = {}) {
 
   const retention = require("./retention");
   const cutoff = retention.cutoff("coreEvents");
-  const [items, total, oldest, newest, expiring] = await Promise.all([
+  const [items, total, recordsTotal, oldest, newest, expiring] = await Promise.all([
     CoreEvent.find(filter)
       .select("-jobDeliveries.token")
       .sort({ _id: -1 })
@@ -171,6 +171,7 @@ async function list(options = {}) {
       .populate("actor", "name email username")
       .lean(),
     CoreEvent.countDocuments(filter),
+    Object.keys(filter).length ? CoreEvent.countDocuments({}) : null,
     CoreEvent.findOne({}).sort({ _id: 1 }).select("createdAt").lean(),
     CoreEvent.findOne({}).sort({ _id: -1 }).select("createdAt").lean(),
     CoreEvent.countDocuments({ createdAt: { $lt: cutoff } })
@@ -178,6 +179,7 @@ async function list(options = {}) {
   return {
     items,
     total,
+    recordsTotal: recordsTotal ?? total,
     page: safePage,
     limit: safeLimit,
     retention: {

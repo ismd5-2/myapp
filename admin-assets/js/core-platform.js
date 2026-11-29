@@ -1115,7 +1115,12 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
 
     let jobInfinite = null;
     let eventInfinite = null;
-    const reloadJobs = () => jobInfinite.reload();
+    const jobSearch = input("search");
+    jobSearch.maxLength = 120;
+    jobSearch.placeholder = App.t("table_presentation.search_jobs");
+    jobSearch.setAttribute("aria-label", jobSearch.placeholder);
+    tools.prepend(jobSearch);
+    const reloadJobs = () => jobInfinite.reload({ q: jobSearch.value.trim() });
 
     const statusColor = status =>
       ({
@@ -1127,7 +1132,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         cancelled: "secondary"
       })[status] || "secondary";
 
-    const addJob = job => {
+    const addJob = (job, target) => {
       const tr = node("tr");
       const name = node("td");
       name.append(node("div", job.name, "fw-bold"), node("small", String(job._id), "text-muted"));
@@ -1202,7 +1207,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       }
       if (!actions.children.length) actions.textContent = "—";
       tr.append(actions);
-      jobTable.body.append(tr);
+      target.append(tr);
     };
 
     const failedOnly = !archived && new URLSearchParams(location.search).get("status") === "failed";
@@ -1212,29 +1217,34 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       tools.prepend(allJobs);
       title.append(node("span", App.t("admin_ops.signal_failedJobs"), "badge badge-light-danger ms-2 text-wrap"));
     }
-    jobInfinite = App.ui.remoteTable({
+    jobInfinite = App.ui.dataTable({
+      tableId: "admin.jobs",
       target: jobTable.body,
       mode: "page",
-      limit: 10,
       isActive: () => !destroyed && current === "jobs",
-      fetchPage: ({ page, limit, signal }) =>
-        request(
-          "/api/admin/core/jobs?page=" +
-            page +
-            "&limit=" +
-            limit +
-            (failedOnly ? "&status=failed" : "") +
-            (archived ? "&archived=true" : ""),
-          {
-            signal
-          }
-        ),
-      append: items => items.forEach(addJob),
+      fetchPage: ({ page, limit, query, signal }) => {
+        const params = new URLSearchParams({ page, limit });
+        if (query.q) params.set("q", query.q);
+        if (failedOnly) params.set("status", "failed");
+        if (archived) params.set("archived", "true");
+        return request("/api/admin/core/jobs?" + params, { signal });
+      },
+      append: (items, { target }) => items.forEach(item => addJob(item, target)),
       onError: error => {
         if (!destroyed && current === "jobs" && error?.name !== "AbortError") App.toast(error.message, true);
       }
     });
+    let jobSearchTimer;
+    const scheduleJobSearch = (delay = 300) => {
+      clearTimeout(jobSearchTimer);
+      jobSearchTimer = setTimeout(() => {
+        if (!destroyed && current === "jobs") void reloadJobs();
+      }, delay);
+    };
+    jobSearch.oninput = () => scheduleJobSearch();
+    jobSearch.onsearch = () => scheduleJobSearch(0);
     activeCleanup = () => {
+      clearTimeout(jobSearchTimer);
       jobInfinite?.destroy();
       eventInfinite?.destroy();
     };
@@ -1326,8 +1336,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     eventCard.append(eventHead, eventBody);
     host.append(eventCard);
 
-    const eventQuery = page => {
-      const query = new URLSearchParams({ page: String(page), limit: "10" });
+    const eventQuery = (page, limit) => {
+      const query = new URLSearchParams({ page: String(page), limit: String(limit) });
       for (const [key, control] of Object.entries(eventFilters)) {
         if (!control.value.trim()) continue;
         const value =
@@ -1361,7 +1371,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         ])
       );
     };
-    const appendEvents = items => {
+    const appendEvents = (items, target) => {
       for (const item of items) {
         const tr = node("tr");
         const identity = node("td");
@@ -1433,18 +1443,18 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         const actions = node("td");
         actions.append(links.length ? App.actionMenu(links, { label: App.t("frontend.core_platform.open") }) : "—");
         tr.append(identity, relation, correlation, payload, node("td", fmt(item.createdAt), "text-nowrap"), actions);
-        eventTable.body.append(tr);
+        target.append(tr);
       }
     };
-    eventInfinite = App.ui.remoteTable({
+    eventInfinite = App.ui.dataTable({
+      tableId: "admin.events",
       target: eventTable.body,
       mode: "page",
-      limit: 10,
       isActive: () => !destroyed && current === "jobs",
-      fetchPage: ({ page, signal }) => request("/api/admin/core/events?" + eventQuery(page), { signal }),
-      append: (items, { result }) => {
+      fetchPage: ({ page, limit, signal }) => request("/api/admin/core/events?" + eventQuery(page, limit), { signal }),
+      append: (items, { result, target }) => {
         renderEventSummary(result);
-        appendEvents(items);
+        appendEvents(items, target);
       },
       onError: error => {
         if (!destroyed && current === "jobs" && error?.name !== "AbortError") App.toast(error.message, true);
@@ -3051,7 +3061,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
 
     const color = value => ({ critical: "danger", error: "warning", warning: "info" })[value] || "secondary";
 
-    const add = item => {
+    const add = (item, target) => {
       const tr = node("tr");
       tr.dataset.incidentId = item._id;
       const focusIncident = new URLSearchParams(location.search).get("focus");
@@ -3220,13 +3230,13 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         actions.append(App.actionMenu(menu, { label: App.t("login_security.actions") }));
       } else actions.append("—");
       tr.append(actions);
-      shell.body.append(tr);
+      target.append(tr);
     };
 
-    const pager = App.ui.remoteTable({
+    const pager = App.ui.dataTable({
+      tableId: "admin.incidents",
       target: shell.body,
       mode: "page",
-      limit: 10,
       query: filters(),
       isActive: () => !destroyed && current === "incidents",
       fetchPage: ({ page, limit, query, signal }) => {
@@ -3244,7 +3254,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         });
         return request("/api/admin/core/incidents?" + params, { signal });
       },
-      append: (items, { page, result }) => {
+      append: (items, { page, limit, numbered, result, target }) => {
         visiblePage = items.filter(item => !item.groupKey).map(item => item._id);
         total = result.recordTotal ?? result.total;
         summaryHost.replaceChildren(
@@ -3256,12 +3266,16 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
               result.summary.critical ? "danger" : "success"
             ],
             [App.t("frontend.core_platform.filtered"), result.total, "primary"],
-            [App.t("frontend.core_platform.loaded"), Math.min(page * 10, result.total), "info"]
+            [
+              App.t("frontend.core_platform.loaded"),
+              numbered ? items.length : Math.min(page * limit, result.total),
+              "info"
+            ]
           ])
         );
-        items.forEach(add);
-        syncSelection();
+        items.forEach(item => add(item, target));
       },
+      afterRender: syncSelection,
       onError: error => {
         if (!destroyed && current === "incidents" && error?.name !== "AbortError") App.toast(error.message, true);
       }
