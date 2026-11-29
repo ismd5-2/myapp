@@ -13,6 +13,11 @@ on:
         required: false
         default: ""
         type: string
+      auto_deploy:
+        description: Queue production after a successful release suite
+        required: false
+        default: false
+        type: boolean
       suite:
         description: "Select an isolated lab test suite"
         required: true
@@ -178,3 +183,34 @@ jobs:
           else
             echo 'Missing required database-transfer browser test' >&2; exit 1
           fi
+
+  queue-production:
+    name: Queue verified production deployment
+    needs: lab
+    if: >-
+      github.repository_id == '1414460988' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == 'github-actions[bot]' &&
+      inputs.auto_deploy && inputs.suite == 'release' && inputs.sha == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TARGET_SHA: ${{ inputs.sha }}
+    steps:
+      - name: Dispatch gated production release after Quangpro succeeds
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          main_sha="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')"
+          if [[ "$main_sha" != "$TARGET_SHA" ]]; then
+            echo "Main advanced before the lab completed."
+            exit 0
+          fi
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f sha="$TARGET_SHA" -f source=auto
