@@ -21,7 +21,7 @@ concurrency:
 
 permissions:
   contents: read
-  actions: write
+  actions: read
   pull-requests: read
 
 jobs:
@@ -113,12 +113,23 @@ jobs:
           APP_NAME: Test Application
           APP_URL: http://localhost:3000
 
+  dispatch-release:
+    name: Dispatch private exact-main release verification
+    needs: fast
+    if: >-
+      github.repository_id == '1414460988' && github.event.repository.private == true &&
+      github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
       # GITHUB_TOKEN workflow_dispatch creates a workflow run even when this
       # CI was dispatched by another workflow. Avoid deep workflow_run chains.
       - name: Dispatch mandatory VPS3 exact-main release verification
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -129,9 +140,6 @@ jobs:
       # The GHCR build workflow waits for exact-main CI and VPS3 lab evidence;
       # failure never bypasses the existing production release gate.
       - name: Dispatch portable GHCR build on trusted main
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]

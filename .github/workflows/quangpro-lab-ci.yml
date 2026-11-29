@@ -189,6 +189,7 @@ jobs:
     needs: lab
     if: >-
       github.repository_id == '1414460988' &&
+      github.event.repository.private == true &&
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
       github.actor == 'github-actions[bot]' &&

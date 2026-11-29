@@ -1,3 +1,8 @@
+## Kiểm soát Pull Request trên repository Public
+
+- Kiểm tra định danh chủ và nguồn PR nhắm vào `main` bằng GitHub API. Đóng PR ngoài chính sách và chỉ ghi trạng thái xác nhận cho đúng commit của PR hợp lệ.
+- Tắt Auto Merge và dispatch phát hành tự động khi repository Public. Quyền Actions ghi chỉ cấp cho job được phép điều phối phát hành.
+
 ## Sửa chữa trong Admin Dashboard
 
 - Làm mới trạng thái lệnh trên máy chủ đích bằng ID đã nhận. Khi đổi máy, chờ chẩn đoán mới trước khi xem trước phương án.

@@ -515,6 +515,7 @@
     "test/unit/ci-multirole-queue.test.js",
     "test/unit/ci-production-gate.test.js",
     "test/unit/ci-required-suites.test.js",
+    "test/unit/ci-trusted-contributor.test.js",
     "test/unit/ci-ui-runner.test.js",
     "test/unit/ci-workflow-scope.test.js",
     "test/unit/cleanup-cron.test.js",
