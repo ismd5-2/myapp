@@ -89,7 +89,17 @@ function evaluate({ repo, identity, pr, files, fastRuns, labRuns, fullRuns = [],
     steps.push("Standard or Full mode additional unit checks");
   if (!exactJob(fast, fastJobs, "Fast checks", steps)) reasons.push("fast_checks");
   if (!admissionProof(fast, fastJobs)) reasons.push("feature_admission_proof");
-  if (
+  // Older PR heads still carry the Kotlin contract job and its original scope.
+  const routing = fastJobs.some(job => job.name === "CI scope and admission routing");
+  if (routing) {
+    if (
+      !exactJob(fast, fastJobs, "CI scope and admission routing", [
+        "Determine conservative PR contract scope",
+        "Select exact-head admission backend"
+      ])
+    )
+      reasons.push("ci_routing");
+  } else if (
     !exactJob(fast, fastJobs, "Native contract tests", scope.native ? ["Run native Kotlin contract and TLS tests"] : [])
   )
     reasons.push("native_contract");

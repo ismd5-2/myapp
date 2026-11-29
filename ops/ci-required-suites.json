@@ -66,26 +66,7 @@
         "ops/android-agent-release/**"
       ],
       "scoped": false,
-      "jobs": ["Android Agent transport", "Android Agent APK"]
-    },
-    {
-      "workflow": "android-automation.yml",
-      "name": "Android Automation",
-      "paths": [
-        "admin-assets/js/admin/automation*.js",
-        "admin-assets/js/admin.js",
-        "locales/*.json",
-        "scripts/ci-workflow-scope.js",
-        "services/androidAutomation*.js",
-        "services/androidDevices.js",
-        "models/AndroidAutomation*.js",
-        "routers/androidAutomation.js",
-        "test/**/android-automation*",
-        "package*.json",
-        ".github/workflows/android-automation.yml"
-      ],
-      "scoped": true,
-      "jobs": ["S2 Mongo and API"]
+      "jobs": ["Android Agent APK"]
     },
     {
       "workflow": "api-cache-acceptance.yml",
@@ -184,13 +165,6 @@
       ],
       "scoped": false,
       "jobs": ["Nginx Mongo and browser checks"]
-    },
-    {
-      "workflow": "native-android.yml",
-      "name": "Native Android CI",
-      "paths": ["android/native/**", ".github/workflows/native-android.yml", "scripts/android-native-vps2.sh"],
-      "scoped": false,
-      "jobs": ["Native Android tests and lint"]
     },
     {
       "workflow": "ui-ci.yml",

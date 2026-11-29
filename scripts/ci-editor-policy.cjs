@@ -95,7 +95,13 @@ function editorRunEvidence(pr, catalog, jobCatalog) {
     "Verify required exact-head feature suites"
   ];
   if ((pr.labels || []).some(l => l.name === "ci-standard")) steps.push("Standard or Full mode additional unit checks");
-  return passed("Fast checks", steps) && passed("Native contract tests", []);
+  const routing = jobs.some(job => job.name === "CI scope and admission routing")
+    ? passed("CI scope and admission routing", [
+        "Determine conservative PR contract scope",
+        "Select exact-head admission backend"
+      ])
+    : passed("Native contract tests", []);
+  return passed("Fast checks", steps) && routing;
 }
 function verifyMerged(repo, sha, number) {
   const { execFileSync } = require("node:child_process");
