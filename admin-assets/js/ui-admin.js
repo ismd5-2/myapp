@@ -76,6 +76,7 @@
   });
   App.adminUI = Object.freeze({
     refresh: container => boundaries.get(container.closest("[data-admin-root]"))?.(container),
+    tableText: (key, params) => App.t(["table_presentation", key].join("."), params),
     mount: root => App.ui.mount(root),
     unmount: root => App.ui.unmount(root)
   });

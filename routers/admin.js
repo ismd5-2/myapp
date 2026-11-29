@@ -24,6 +24,8 @@ const cronSchedule = require("../services/cronSchedule");
 const cronHttp = require("../services/cronHttp");
 
 const recentAuth = require("../middleware/recentAuth");
+const tablePresentation = require("../services/tablePresentation");
+const adminPermissions = require("../services/adminPermissions");
 const router = express.Router();
 router.use(auth, admin);
 router.use("/nginx", require("./nginx"));
@@ -73,6 +75,33 @@ router.put("/mobile-app", async (req, res) => {
 
 router.get("/site-settings", (req, res) => {
   return res.apiSuccess(services.siteSettings.get());
+});
+
+router.get("/table-presentation", async (req, res) => {
+  const table = req.query.table;
+  const grant = table === undefined ? "settings.read" : tablePresentation.grant(table);
+  if (!adminPermissions.can(req.user, grant)) throw new AppError(403, "errors.forbidden");
+  const current = await tablePresentation.get();
+  if (table !== undefined) return res.apiSuccess(tablePresentation.resolve(current.value, table));
+  return res.apiSuccess({
+    ...current,
+    defaults: tablePresentation.defaults,
+    modes: tablePresentation.modes,
+    presets: tablePresentation.presets,
+    sizes: tablePresentation.sizes,
+    sections: tablePresentation.sections,
+    tables: tablePresentation.tables
+  });
+});
+
+router.put("/table-presentation", recentAuth, async (req, res) => {
+  if (!adminPermissions.can(req.user, "settings.write")) throw new AppError(403, "errors.forbidden");
+  const { after } = await services.audit.transaction(
+    req,
+    ({ before, after }) => ({ action: "table-presentation.update", resource: "table-presentation", before, after }),
+    options => tablePresentation.update(req.body, options)
+  );
+  return res.apiSuccess(after);
 });
 
 router.put("/site-settings", async (req, res) => {
@@ -222,7 +251,7 @@ router.get("/users", async (req, res) => {
   const now = new Date();
   const [items, total, totalAll, admins, moderators, restricted] = await Promise.all([
     User.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .lean(),
@@ -2037,6 +2066,31 @@ router.get("/audit", async (req, res) => {
     filter.createdAt = { ...filter.createdAt, [operator]: date };
   }
   if (filter.createdAt?.$gte > filter.createdAt?.$lte) throw new AppError(400, "errors.validation");
+  const q = validation.text(req.query.q, { max: 120 });
+  if (q) {
+    const pattern = new RegExp(validation.escapeRegex(q), "i");
+    filter.$or = ["action", "resource", "target", "requestId", "actorSnapshot.name"].map(key => ({ [key]: pattern }));
+  }
+  if (req.query.page !== undefined) {
+    if (req.query.cursor || req.query.after) throw new AppError(400, "errors.validation");
+    const page = validation.integer(req.query.page, { min: 1, max: 100000 });
+    if (page === null) throw new AppError(400, "errors.validation");
+    const [items, total, recordsTotal] = await Promise.all([
+      AuditLog.find(filter)
+        .sort({ _id: -1 })
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .populate("actor", "name email username")
+        .lean(),
+      AuditLog.countDocuments(filter),
+      Object.keys(filter).length ? AuditLog.countDocuments({}) : null
+    ]);
+    return res.apiSuccess({
+      items: items.map(item => services.audit.sanitize(item)),
+      total,
+      recordsTotal: recordsTotal ?? total
+    });
+  }
   if (req.query.cursor && req.query.after) throw new AppError(400, "errors.validation");
   const cursor = req.query.after || req.query.cursor;
   if (cursor) {

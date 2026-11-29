@@ -141,3 +141,79 @@ test(
     }
   }
 );
+
+test(
+  "DataTables configuration persists validated overrides and pages mixed defaults and stored rows",
+  { skip: process.env.MONGO_URI !== "mongodb://127.0.0.1:27017/app_ci" && "requires disposable app_ci replica" },
+  async () => {
+    const presentation = require("../../services/tablePresentation");
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_datatables_config" });
+    const req = { user: { _id: new mongoose.Types.ObjectId(), role: "admin" } };
+    try {
+      await mongoose.connection.dropDatabase();
+      await Promise.all([Config.init(), Change.init()]);
+      const { revision } = await presentation.get();
+      const expected = {
+        global: { pageSize: 25 },
+        sections: { website: { mode: "scroll" } },
+        tables: { "admin.config-history": { mode: "page", pageSize: 100 } }
+      };
+      const { after } = await presentation.update({ revision, value: expected });
+      assert.equal(after.revision, revision + 1);
+      assert.deepEqual((await presentation.get()).value, expected);
+      assert.equal(presentation.resolve(after.value, "admin.configs").mode, "scroll");
+      assert.equal(presentation.resolve(after.value, "admin.config-history").pageSize, 100);
+      assert.equal(presentation.resolve(after.value, "admin.users").pageSize, 25);
+      await assert.rejects(presentation.update({ revision, value: expected }), { statusCode: 409 });
+      await assert.rejects(presentation.update({ revision: after.revision, value: { global: { pageSize: 999 } } }), {
+        statusCode: 400
+      });
+
+      await Config.insertMany(
+        Array.from({ length: 102 }, (_, i) => ({
+          key: ["a_table", "m_table", "z_table"][i % 3] + "_" + String(i).padStart(3, "0"),
+          value: true,
+          type: "boolean"
+        }))
+      );
+      const all = [];
+      let cursor;
+      do {
+        const batch = await center.list(req, { limit: 15, cursor });
+        all.push(...batch.items.map(item => item.key));
+        cursor = batch.nextCursor;
+      } while (cursor);
+      for (let page = 1; page <= Math.ceil(all.length / 7) + 1; page++) {
+        const numbered = await center.list(req, { page, limit: 7 });
+        assert.equal(numbered.total, all.length);
+        assert.equal(numbered.recordsTotal, all.length);
+        assert.deepEqual(
+          numbered.items.map(item => item.key),
+          all.slice((page - 1) * 7, page * 7)
+        );
+      }
+      const lastFiltered = await center.list(req, { q: "z_table", page: 2, limit: 25 });
+      assert.equal(lastFiltered.items.length, 9);
+      assert.equal(lastFiltered.total, 34);
+      assert.equal(lastFiltered.recordsTotal, all.length);
+      await assert.rejects(center.list(req, { page: 1, cursor: "test" }), { statusCode: 400 });
+
+      await Change.insertMany(
+        Array.from({ length: 15 }, (_, i) => ({
+          actor: req.user._id,
+          note: i < 13 ? "table fixture" : "other change",
+          keys: ["sample_key"],
+          encrypted: "fixture-do-not-return"
+        }))
+      );
+      const history = await center.history(req, { page: 2, limit: 10, q: "table fixture" });
+      assert.equal(history.recordsTotal, 15);
+      assert.equal(history.total, 13);
+      assert.equal(history.items.length, 3);
+      assert.ok(history.items.every(item => !Object.hasOwn(item, "encrypted")));
+    } finally {
+      await mongoose.connection.dropDatabase().catch(() => {});
+      await mongoose.disconnect();
+    }
+  }
+);

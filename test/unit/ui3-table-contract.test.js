@@ -17,11 +17,12 @@ test("UI3 one paging owner and no eager global DataTables initialization", () =>
   assert.doesNotMatch(registry, /DOMContentLoaded[^\n]*DataTable\(/);
 });
 
-test("UI3 Website Configs uses remote cursor API, not dual scroll state", () => {
+test("UI3 Website Configs uses a single DataTables owner with numbered and cursor queries", () => {
   const website = source("admin-assets/js/admin/config-center.js");
-  assert.match(website, /itemPager = App\.ui\.remoteTable\(/);
-  assert.match(website, /fetchPage: \(\{ cursor, limit, query, signal \}\)/);
-  assert.match(website, /request\("\/items\?" \+ new URLSearchParams/);
+  assert.match(website, /itemPager = App\.ui\.dataTable\(/);
+  assert.match(website, /tableId: "admin.configs"/);
+  assert.match(website, /tableId: "admin.config-history"/);
+  assert.match(website, /numbered \? \{ page \} : cursor \? \{ cursor \}/);
   assert.match(website, /itemPager\?\.destroy\(\)/);
   assert.doesNotMatch(website, /itemPager = App\.infiniteTable\(/);
 });
@@ -51,9 +52,9 @@ test("UI3 Admin Wallets adopts shared page pager without altering account operat
 test("UI3 Admin Users and Analytics retain server paging and lifecycle cleanup", () => {
   const users = source("admin-assets/js/admin/users.js");
   const analytics = source("admin-assets/js/admin/analytics.js");
-  assert.match(users, /userInfinite = App\.ui\.remoteTable\(/);
+  assert.match(users, /userInfinite = App\.ui\.dataTable\(/);
   assert.match(users, /mode: "page"/);
-  assert.match(users, /limit: TABLE_PAGE_SIZE/);
+  assert.match(users, /tableId: "admin.users"/);
   assert.match(users, /fetchPage: \(\{ page: nextPage, limit, query: filters, signal \}\)/);
   assert.match(users, /await userInfinite\.reload\(filters\)/);
   assert.match(users, /params\.set\("role", filters\.role\)/);
@@ -110,13 +111,16 @@ test("UI3 Outbox and Audit use one remote cursor owner and socket-safe reload", 
     .split("window.renderEmailOutbox")[1]
     .split("window.renderOperations")[0];
   const audit = source("admin-assets/js/audit-log.js");
+  assert.match(outbox, /App\.ui\.remoteTable\(/);
+  assert.match(outbox, /limit: 10/);
+  assert.match(audit, /App\.ui\.dataTable\(/);
+  assert.match(audit, /tableId: "admin.audit"/);
+  assert.match(audit, /infinite\?\.refresh\(/);
   for (const [name, src] of [
     ["outbox", outbox],
     ["audit", audit]
   ]) {
-    assert.match(src, /App\.ui\.remoteTable\(/, name);
     assert.match(src, /mode: "cursor"/, name);
-    assert.match(src, /limit: 10/, name);
     assert.match(src, /\{ signal \}/, name);
     assert.match(src, /infinite\?\.reload\(/, name);
     assert.match(src, /infinite\?\.destroy\(/, name);
@@ -288,20 +292,22 @@ test("UI3 Core Jobs, Events and Incidents use isolated remote page owners", () =
   const src = source("admin-assets/js/core-platform.js");
   const jobs = src.split("async function renderJobs()")[1].split("async function renderModules")[0];
   const incidents = src.split("async function renderIncidents()")[1].split("async function show(id)")[0];
-  assert.match(jobs, /jobInfinite = App\.ui\.remoteTable\(/);
-  assert.match(jobs, /eventInfinite = App\.ui\.remoteTable\(/);
+  assert.match(jobs, /jobInfinite = App\.ui\.dataTable\(/);
+  assert.match(jobs, /eventInfinite = App\.ui\.dataTable\(/);
   assert.match(jobs, /mode: "page"/);
-  assert.match(jobs, /limit: 10/);
+  assert.match(jobs, /tableId: "admin.jobs"/);
+  assert.match(jobs, /tableId: "admin.events"/);
+  assert.match(jobs, /\{ page, limit, query, signal \}/);
   assert.match(jobs, /\{ page, limit, signal \}/);
-  assert.match(jobs, /\{ page, signal \}/);
   assert.match(jobs, /jobInfinite\?\.destroy\(\)/);
   assert.match(jobs, /eventInfinite\?\.destroy\(\)/);
   assert.doesNotMatch(jobs, /App\.infiniteTable\(/);
-  assert.match(incidents, /pager = App\.ui\.remoteTable\(/);
+  assert.match(incidents, /pager = App\.ui\.dataTable\(/);
   assert.match(incidents, /const controls = \{ status, severity, assignment, q: search, \.\.\.extra \}/);
   assert.match(incidents, /assignment: query\.assignment/);
   assert.match(incidents, /Object\.entries\(controls\)\.map\(\(\[key, control\]\) => \[key, control\.value\]\)/);
   assert.match(incidents, /query: filters\(\)/);
+  assert.match(incidents, /afterRender: syncSelection/);
   assert.match(incidents, /query, signal/);
   assert.match(incidents, /\bstatus: query\.status[\s\S]*?severity: query\.severity[\s\S]*?q: query\.q/);
   assert.match(incidents, /Object\.keys\(extra\)\.map\(key => \[key, query\[key\]/);

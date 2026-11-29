@@ -46,9 +46,9 @@ try {
 
 ## Bảng dữ liệu và tải thêm — chuẩn bắt buộc
 
-- Mặc định Infinite Scroll + Lazy Loading + AJAX/server-side pagination: tải thêm khi cuộn tới 80% chiều dài của TỪNG BẢNG, không dùng 80% của toàn trang.
-- UI3: **màn hình mới** ưu tiên `App.ui.remoteTable({ target: tbody, mode: "cursor" | "page", fetchPage, append, owner? })` với API phân trang server, 10 dòng/lô và ngưỡng 80%. Helper này sử dụng duy nhất `App.infiniteTable` để theo dõi cuộn; quản lý page/cursor, generation, AbortController, retry và destroy khi rời trang. `App.infiniteTable({ target, hasMore, loadMore })` trực tiếp vẫn hỗ trợ các module cũ đang ổn định, chuyển đổi dần theo Issue #104.
-- Metronic DataTables chỉ bật **theo nhu cầu** bằng `App.ui.staticDataTable(table, options)` cho bảng tĩnh nhỏ; loader chỉ nạp bundle khi sử dụng. Không gắn DataTables lên bảng có `data-app-infinite-remote` và không dùng hai pagination owners trên cùng bảng. Nếu cần DataTables trên API lớn, trước tiên phải thiết kế một owner server-side thống nhất, không vừa dùng `App.infiniteTable` vừa DataTables paging.
+- Bảng dữ liệu Web/Admin mới dùng **Metronic DataTables**. Mặc định là phân trang từ máy chủ với 50 dòng/trang. Hiển thị số dòng hiện tại, tổng sau khi lọc và số trang bên dưới bảng. Chọn trang sâu bằng truy vấn trực tiếp tới vị trí tương ứng.
+- Đăng ký `tableId` ổn định, quyền, cột được tìm/sắp xếp và khả năng của nguồn. Dùng `App.ui.dataTable` cho bảng được quản lý và `App.ui.staticDataTable` cho danh mục nhỏ có giới hạn. Admin cấu hình mặc định toàn hệ thống, theo khu vực và theo bảng.
+- Chế độ cuộn tải thêm dùng vùng cuộn riêng và một bộ điều khiển vị trí. App.infiniteTable tải tiếp ở ngưỡng 80% của vùng cuộn bảng. Bảng legacy dùng `App.ui.remoteTable` có thể tiếp tục hoạt động trong đợt chuyển đổi. Nguồn cursor tuần tự chỉ bật nhảy trang khi hỗ trợ truy vấn trực tiếp và cung cấp tổng đáng tin cậy.
 - Phải gọi `destroy()` khi đổi trang hoặc đăng ký qua `owner.onCleanup`. Khi đổi search/sort/filter gọi `reload(query)`; request cũ bị abort và bỏ qua qua generation, cursor/page chỉ tăng sau append thành công. Với DataTables tĩnh phải gọi `destroy()` khi rời màn hình.
 - Helper hỗ trợ IntersectionObserver và fallback scroll, cuộn window hoặc vùng cuộn nội bộ, chặn request đồng thời, spinner Metronic và lỗi mạng có nút Thử lại (vi/en), không tự retry vô hạn.
 - Bộ lọc, tìm kiếm, sắp xếp và refresh phải reset trang/cursor và body, loại response đã cũ theo generation/request-id. Chỉ tăng page/cursor KHI request thành công để không bị mất trang khi retry.

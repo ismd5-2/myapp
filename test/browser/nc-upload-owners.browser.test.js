@@ -139,6 +139,14 @@ test(
                 owner.input
               );
               writes.length = 0;
+              const inspectPath = "/api/admin/addons/inspect";
+              const preview =
+                owner.id === "addons"
+                  ? page.waitForResponse(
+                      response =>
+                        response.request().method() === "POST" && new URL(response.url()).pathname === inspectPath
+                    )
+                  : null;
               const selection = await page.evaluate(owner => {
                 const input = document.querySelector(owner.input),
                   zone = input.closest(".dropzone"),
@@ -158,18 +166,24 @@ test(
               assert.equal(selection.names.length, owner.multiple ? 2 : 1, owner.id);
               assert.equal(selection.clear, true, owner.id);
               assert.equal(selection.action, true, owner.id);
-              // Existing addon preview may inspect the selected ZIP; selection never installs it.
-              await page.waitForNetworkIdle({ idleTime: 150 });
-              assert.ok(
-                writes.every(url => /\/addons\/inspect$/.test(url)),
-                owner.id + ": no implicit data writes on selection"
+              // Wait for the ZIP preview itself. The page also runs background requests.
+              if (preview) assert.equal((await preview).status(), 200, owner.id + ": archive preview");
+              const clear = await page.waitForFunction(
+                input => {
+                  const zone = document.querySelector(input)?.closest(".dropzone");
+                  const button = [...(zone?.querySelectorAll("button") || [])].find(
+                    option => option.textContent.trim() === App.t("nc.upload_clear")
+                  );
+                  return button && !button.disabled ? button : false;
+                },
+                {},
+                owner.input
               );
-              await page.evaluate(input => {
-                const zone = document.querySelector(input).closest(".dropzone");
-                [...zone.querySelectorAll("button")]
-                  .find(button => button.textContent.trim() === App.t("nc.upload_clear"))
-                  .click();
-              }, owner.input);
+              try {
+                await clear.evaluate(button => button.click());
+              } finally {
+                await clear.dispose();
+              }
               await page.waitForFunction(input => document.querySelector(input).files.length === 0, {}, owner.input);
               assert.equal(
                 await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
@@ -180,6 +194,10 @@ test(
                 await page.screenshot({ path: `/tmp/nc-upload-${owner.id}-390.jpg`, type: "jpeg", quality: 55 });
               await page.evaluate(() => App.navigate("/admin?tab=users"));
               await page.waitForSelector("[data-admin-users-body]");
+              assert.ok(
+                writes.every(url => owner.id === "addons" && new URL(url).pathname === inspectPath),
+                owner.id + ": no implicit data writes on selection, clear or navigation"
+              );
               assert.equal(
                 await page.$$eval(".dz-hidden-input", elements => elements.length),
                 0,

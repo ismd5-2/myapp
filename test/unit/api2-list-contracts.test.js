@@ -264,6 +264,9 @@ test("API2 CoreJob supports opt-in cursor pages and preserves offset callers", a
     assert.equal(second.items.length, 10);
     assert.equal(new Set([...first.items, ...second.items].map(x => String(x._id))).size, 20);
     assert.equal(calls[0].skipped, 0);
+    const numbered = await queue.list({ page: "2", includeTotal: true });
+    assert.equal(numbered.recordsTotal, 26);
+    assert.equal(numbered.items.length, 10);
     for (const q of [
       { page: "0" },
       { limit: "1e2" },

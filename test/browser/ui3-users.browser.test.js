@@ -42,7 +42,7 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
       settings: { loginAlerts: false }
     });
     await User.insertMany(
-      Array.from({ length: 27 }, (_, i) => ({
+      Array.from({ length: 3100 }, (_, i) => ({
         name: "UI3 User " + String(i + 1).padStart(2, "0"),
         username: "ui3_user_" + String(i + 1).padStart(2, "0"),
         email: "ui3-user-" + (i + 1) + "@example.invalid",
@@ -73,33 +73,39 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
     await page.setCookie(...(await sessionCookies(base, session.token)));
     await page.goto(base + "/admin?tab=users", { waitUntil: "domcontentloaded" });
     const body = "[data-admin-users-body]";
-    await page.waitForSelector(body + " tr", { timeout: 20000 });
+    await page.waitForFunction(sel => document.querySelector(sel)?.children.length === 50, { timeout: 20000 }, body);
     const translationReads = () => requests.filter(url => url.includes("/api/system/translations")).length;
     const initialTranslationReads = translationReads();
     const first = await page.evaluate(
       sel => ({
         rows: document.querySelector(sel)?.children.length,
-        remote: document.querySelector(sel)?.closest("table")?.dataset.appInfiniteRemote,
+        numbered: window.jQuery.fn.DataTable.isDataTable(document.querySelector(sel)?.closest("table")),
         total: document.querySelector("[data-users-count]")?.textContent,
         summary: document.querySelectorAll("[data-user-summary] .card").length,
-        helper: typeof App.ui.remoteTable,
+        helper: typeof App.ui.dataTable,
         overflow: document.documentElement.scrollWidth > innerWidth + 1
       }),
       body
     );
-    assert.equal(first.remote, "1");
+    assert.equal(first.numbered, true);
     assert.equal(first.helper, "function");
-    assert.equal(first.rows, 10);
-    assert.ok(Number(first.total) >= 28);
+    assert.equal(first.rows, 50);
+    assert.equal(Number(first.total), 3101);
     assert.ok(first.summary >= 1);
     assert.equal(first.overflow, false);
-    assert.ok(requests.some(url => url.includes("page=1") && url.includes("limit=10")));
-    await page.$eval(body, el => el.scrollIntoView({ block: "end" }));
-    await page.mouse.wheel({ deltaY: 1100 });
-    await page.waitForFunction(sel => document.querySelector(sel)?.children.length > 10, { timeout: 13000 }, body);
-    assert.ok(requests.some(url => url.includes("page=2")));
+    const readPages = () =>
+      requests.filter(url => url.includes("/api/admin/users?")).map(url => new URL(url).searchParams.get("page"));
+    assert.deepEqual(readPages(), ["1"]);
+    assert.ok(requests.some(url => url.includes("page=1") && url.includes("limit=50")));
+    await page.$eval('form input[type="number"][max="63"]', input => {
+      input.value = "30";
+      input.form.requestSubmit();
+    });
+    await page.waitForFunction(() => document.querySelector("[data-table-page=current]")?.textContent === "30");
+    assert.deepEqual(readPages(), ["1", "30"]);
+    assert.equal(await page.$$eval(body + " tr", rows => rows.length), 50);
     await page.$eval("[data-admin-search]", el => {
-      el.value = "ui3_user_27";
+      el.value = "ui3-user-27@example.invalid";
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await page.waitForFunction(
@@ -110,9 +116,14 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
       { timeout: 14000 },
       body
     );
-    assert.ok(requests.some(url => url.includes("page=1") && url.includes("q=ui3_user_27")));
+    assert.ok(
+      requests.some(url => {
+        const query = new URL(url).searchParams;
+        return query.get("page") === "1" && query.get("q") === "ui3-user-27@example.invalid";
+      })
+    );
     await page.$eval("[data-admin-search]", el => {
-      el.value = "ui3_user_02";
+      el.value = "ui3-user-2@example.invalid";
       el.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await page.waitForFunction(

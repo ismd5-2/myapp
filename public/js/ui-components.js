@@ -22,6 +22,7 @@
   const components = new Map();
   const instances = new Map();
   const remoteOwners = new WeakMap();
+  const dataTableOwners = new WeakSet();
 
   function ensureFile(url, kind) {
     const existing = Array.from(
@@ -246,7 +247,9 @@
     if (
       remoteOwners.has(target) ||
       table?.dataset.appInfiniteRemote === "1" ||
-      (table && window.jQuery?.fn?.DataTable?.isDataTable?.(table))
+      (table &&
+        window.jQuery?.fn?.DataTable?.isDataTable?.(table) &&
+        !(dataTableOwners.has(table) && options.displayOnly === table))
     )
       throw new TypeError("Table already has a pagination owner");
     const mode = options.mode || "cursor";
@@ -285,7 +288,13 @@
         if (mode === "cursor" && nextCursor && nextCursor === oldCursor)
           throw new TypeError("Remote cursor did not advance");
         // Append only for the current generation. No page advance on fetch/render failure.
-        await options.append(result.items, { page: requestedPage, query: { ...query }, result });
+        await options.append(result.items, {
+          page: requestedPage,
+          limit,
+          query: { ...query },
+          result,
+          signal: controller.signal
+        });
         if (!isCurrent(gen) || controller.signal.aborted) return;
         page = requestedPage;
         cursor = nextCursor;
@@ -391,12 +400,326 @@
     return { instance, destroy };
   }
 
+  function dataTable(options) {
+    const target = options?.target;
+    const table = target?.closest("table");
+    if (!table || dataTableOwners.has(table) || remoteOwners.has(target))
+      throw new TypeError("Table already has a pagination owner");
+    dataTableOwners.add(table);
+    const viewport = table.parentElement;
+    const element = (tag, text = "", classes = "") => {
+      const node = document.createElement(tag);
+      node.className = classes;
+      node.textContent = text;
+      return node;
+    };
+    const t = (key, params) => App.adminUI.tableText(key, params);
+    const footer = element("div", "", "d-flex flex-wrap gap-3 align-items-center py-3");
+    footer.dataset.tableId = options.tableId;
+    const status = element("span", "", "text-muted fs-7");
+    status.setAttribute("role", "status");
+    const retry = element("button", t("retry"), "btn btn-sm btn-light");
+    retry.type = "button";
+    retry.hidden = true;
+    const controls = element("div", "", "d-flex flex-wrap gap-2 align-items-center");
+    const more = element("button", t("load_more"), "btn btn-sm btn-light");
+    more.type = "button";
+    more.hidden = true;
+    more.onclick = () => scroller?.check(true);
+    footer.append(status, retry, more, controls);
+    viewport.after(footer);
+
+    const lifetime = new AbortController();
+    let query = { ...options.query };
+    let instance, scroller, request, preferences;
+    let pending = Promise.resolve();
+    let page = 0;
+    let pageCount = 0;
+    let size = 50;
+    let requestedPage = 0;
+    const viewportStyle = { maxHeight: viewport.style.maxHeight, overflowY: viewport.style.overflowY };
+    const previousInfiniteMode = table.dataset.infiniteTable;
+    const addedClasses = [];
+    const live = () => !lifetime.signal.aborted && target.isConnected && (options.isActive?.() ?? true);
+
+    function report(error) {
+      if (!live() || error?.name === "AbortError") return;
+      status.textContent = error?.message || t("load_error");
+      retry.hidden = false;
+      options.onError?.(error);
+    }
+
+    async function renderRows(items, context) {
+      const staging = document.createElement("tbody");
+      await options.append(items, { ...context, target: staging });
+      return Array.from(staging.rows);
+    }
+
+    function choosePage(next) {
+      if (!pageCount) return;
+      instance.page(Math.max(0, Math.min(pageCount - 1, next))).draw("page");
+    }
+
+    function setStatus(first, last, total) {
+      status.textContent =
+        total === undefined
+          ? t("loaded", { count: last })
+          : t("shown", { first, last, total, count: last ? last - first + 1 : 0 });
+      retry.hidden = true;
+    }
+
+    function renderControls() {
+      const focus = document.activeElement?.dataset.tablePage;
+      controls.replaceChildren();
+      if (preferences.userSize) {
+        const label = element("label", "", "d-flex gap-2 align-items-center");
+        label.append(t(preferences.mode === "page" ? "page_size" : "batch_size"));
+        const select = element("select", "", "form-select form-select-sm w-auto");
+        for (const limit of preferences.sizes) {
+          const option = element("option", String(limit));
+          option.value = String(limit);
+          select.append(option);
+        }
+        select.value = String(size);
+        select.onchange = () => {
+          size = Number(select.value);
+          if (preferences.mode === "page") instance.page.len(size).page(0).draw("page");
+          else {
+            scroller.destroy();
+            pending = startScroll();
+          }
+        };
+        label.append(select);
+        controls.append(label);
+      }
+      if (preferences.mode !== "page" || pageCount < 2) return;
+      const nav = element("nav", "", "d-flex flex-wrap gap-1");
+      nav.setAttribute("aria-label", t("pages"));
+      const add = (key, title, next, disabled = false) => {
+        const button = element("button", title, "btn btn-sm " + (key === "current" ? "btn-primary" : "btn-light"));
+        button.type = "button";
+        button.dataset.tablePage = key;
+        button.disabled = disabled;
+        if (key === "current") button.setAttribute("aria-current", "page");
+        button.onclick = () => choosePage(next);
+        nav.append(button);
+      };
+      add("first", t("first"), 0, page === 0);
+      add("previous", t("previous"), page - 1, page === 0);
+      for (let index = Math.max(0, page - 2); index <= Math.min(pageCount - 1, page + 2); index++)
+        add(index === page ? "current" : String(index), String(index + 1), index);
+      add("next", t("next"), page + 1, page + 1 === pageCount);
+      add("last", t("last"), pageCount - 1, page + 1 === pageCount);
+      const form = element("form", "", "d-flex flex-wrap gap-2 align-items-center");
+      const label = element("label", "", "d-flex align-items-center gap-2");
+      const input = element("input", "", "form-control form-control-sm w-80px");
+      input.type = "number";
+      input.min = "1";
+      input.max = String(pageCount);
+      input.value = String(page + 1);
+      input.required = true;
+      label.append(t("go_to"), input);
+      const submit = element("button", t("go"), "btn btn-sm btn-light");
+      submit.type = "submit";
+      form.append(label, submit);
+      form.onsubmit = event => {
+        event.preventDefault();
+        choosePage(Number(input.value) - 1);
+      };
+      controls.append(nav, form);
+      if (focus)
+        Array.from(nav.children)
+          .find(button => button.dataset.tablePage === focus)
+          ?.focus();
+    }
+
+    function startScroll() {
+      more.hidden = false;
+      more.disabled = true;
+      viewport.style.maxHeight = "min(65vh, 36rem)";
+      viewport.style.overflowY = "auto";
+      scroller = remoteTable({
+        ...options,
+        query,
+        limit: size,
+        displayOnly: table,
+        scrollRoot: viewport,
+        fetchPage: input => options.fetchPage({ ...input, numbered: false }),
+        reset() {
+          options.beforeRender?.();
+          instance.clear().draw();
+          viewport.scrollTop = 0;
+          setStatus(0, 0);
+        },
+        async append(items, context) {
+          const rows = await renderRows(items, context);
+          if (!live() || context.signal.aborted) return;
+          instance.rows.add(rows).draw(false);
+          const loaded = instance.rows().count();
+          const { total, nextCursor, hasMore } = context.result;
+          more.disabled =
+            options.mode === "cursor"
+              ? !nextCursor
+              : !(hasMore ?? (total === undefined ? items.length === size : loaded < total));
+          setStatus(0, loaded, total);
+          options.afterRender?.();
+        },
+        onEmpty: undefined,
+        onError: report
+      });
+      retry.onclick = () => scroller.check(true);
+      return scroller.ready;
+    }
+
+    async function draw(params, callback) {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      requestedPage = Math.floor(params.start / params.length);
+      status.textContent = t("loading");
+      retry.hidden = true;
+      const current = () => live() && !controller.signal.aborted;
+      try {
+        const context = {
+          page: requestedPage + 1,
+          limit: params.length,
+          query: { ...query },
+          signal: controller.signal
+        };
+        const result = await options.fetchPage({ ...context, numbered: true });
+        if (!current()) return;
+        if (!Array.isArray(result?.items) || !Number.isSafeInteger(result.total)) throw new TypeError(t("load_error"));
+        const maxPage = Math.max(0, Math.ceil(result.total / params.length) - 1);
+        if (requestedPage > maxPage) {
+          instance.page(maxPage).draw("page");
+          return;
+        }
+        options.beforeRender?.();
+        const rows = await renderRows(result.items, { ...context, result, numbered: true });
+        if (!current()) return;
+        callback({
+          draw: params.draw,
+          recordsTotal: result.recordsTotal ?? result.summary?.total ?? result.total,
+          recordsFiltered: result.total,
+          data: rows.map(source => ({ source }))
+        });
+        page = requestedPage;
+        pageCount = maxPage + 1;
+        setStatus(rows.length ? params.start + 1 : 0, rows.length ? params.start + rows.length : 0, result.total);
+        renderControls();
+        options.afterRender?.();
+      } catch (error) {
+        if (current()) report(error);
+      }
+    }
+
+    function createRow(row, { source }, index, cells) {
+      for (const attr of source.attributes) row.setAttribute(attr.name, attr.value);
+      for (const [position, cell] of Array.from(source.cells).entries()) {
+        const dest = cells[position];
+        if (!dest) continue;
+        for (const attr of cell.attributes) dest.setAttribute(attr.name, attr.value);
+        dest.replaceChildren(...cell.childNodes);
+      }
+    }
+
+    async function start() {
+      status.textContent = t("loading");
+      retry.hidden = true;
+      try {
+        const [response] = await Promise.all([
+          App.request("/api/admin/table-presentation?" + new URLSearchParams({ table: options.tableId }), {
+            signal: lifetime.signal
+          }),
+          ensureAssets("datatables")
+        ]);
+        if (!live()) return;
+        preferences = response.data;
+        const numbered = preferences.mode === "page";
+        size = numbered ? preferences.pageSize : preferences.batchSize;
+        table.dataset.infiniteTable = "off";
+        if (preferences.preset === "advanced") {
+          for (const name of ["table-hover", "table-row-bordered"]) {
+            if (!table.classList.contains(name)) addedClasses.push(name);
+            table.classList.add(name);
+          }
+        }
+        instance = window.jQuery(table).DataTable({
+          dom: "t",
+          autoWidth: false,
+          searching: false,
+          ordering: false,
+          paging: numbered,
+          pageLength: size,
+          language: { emptyTable: t("empty") },
+          ...(numbered
+            ? {
+                serverSide: true,
+                columns: Array.from(table.tHead.rows[0].cells, () => ({ data: null, render: () => "" })),
+                ajax: (params, callback) => {
+                  pending = draw(params, callback);
+                },
+                createdRow: createRow
+              }
+            : {})
+        });
+        if (numbered) {
+          retry.onclick = () => instance.page(requestedPage).draw("page");
+          await pending;
+        } else {
+          renderControls();
+          await startScroll();
+        }
+      } catch (error) {
+        retry.onclick = () => {
+          controller.ready = start();
+        };
+        report(error);
+      }
+    }
+
+    function destroy() {
+      if (lifetime.signal.aborted) return;
+      lifetime.abort();
+      request?.abort();
+      scroller?.destroy();
+      instance?.destroy();
+      if (previousInfiniteMode === undefined) delete table.dataset.infiniteTable;
+      else table.dataset.infiniteTable = previousInfiniteMode;
+      for (const name of addedClasses) table.classList.remove(name);
+      Object.assign(viewport.style, viewportStyle);
+      footer.remove();
+      dataTableOwners.delete(table);
+    }
+
+    const controller = {
+      reload(nextQuery = {}) {
+        query = { ...nextQuery };
+        if (!instance) return controller.ready;
+        if (scroller) return scroller.reload(query);
+        instance.page(0).draw("page");
+        return pending;
+      },
+      refresh() {
+        if (!instance) return controller.ready;
+        if (scroller) return scroller.reload(query);
+        instance.draw("page");
+        return pending;
+      },
+      destroy
+    };
+    controller.ready = start();
+    options.owner?.onCleanup?.(destroy);
+    return controller;
+  }
+
   App.ui = Object.freeze({
     register,
     mount,
     unmount,
     ensureAssets,
     remoteTable,
+    dataTable,
     staticDataTable,
     isAbort: error => error?.name === "AbortError" || error?.name === "CanceledError"
   });

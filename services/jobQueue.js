@@ -276,16 +276,34 @@ async function enqueueDurable(name, payload = {}, options = {}) {
   return job.toObject();
 }
 
-async function list({ page, limit, status = "", name = "", cursor, mode, archived = false } = {}) {
+async function list({
+  page,
+  limit,
+  status = "",
+  name = "",
+  q = "",
+  cursor,
+  mode,
+  archived = false,
+  includeTotal = false
+} = {}) {
   const apiContract = require("./apiContract");
   const apiPagination = require("./apiPagination");
   if (status && !["queued", "running", "retry", "completed", "failed", "cancelled"].includes(status))
     throw new AppError(400, "errors.validation");
   if (typeof name !== "string" || name.length > 120 || (name && !/^[a-zA-Z0-9._:-]+$/.test(name)))
     throw new AppError(400, "errors.validation");
-  const filter = { archivedAt: archived ? { $ne: null } : null };
+  if (typeof q !== "string" || q.length > 120) throw new AppError(400, "errors.validation");
+  const scope = { archivedAt: archived ? { $ne: null } : null };
+  const filter = { ...scope };
   if (status) filter.status = status;
   if (name) filter.name = name;
+  if (q.trim()) {
+    const term = q.trim();
+    const regex = new RegExp(require("./validation").escapeRegex(term), "i");
+    filter.$or = [{ name: regex }, { status: regex }];
+    if (/^[a-f0-9]{24}$/i.test(term)) filter.$or.push({ _id: term });
+  }
   const bounded = apiContract.pageLimit({ page, limit }, { defaultPage: 1, defaultLimit: 10, maxPage: 100000 });
   const cursorMode = mode === "cursor" || cursor !== undefined;
   if (mode !== undefined && mode !== "cursor") throw new AppError(400, "errors.validation");
@@ -304,7 +322,10 @@ async function list({ page, limit, status = "", name = "", cursor, mode, archive
     const nextCursor = items.length > bounded.limit ? String(items[bounded.limit - 1]._id) : null;
     return { items: items.slice(0, bounded.limit), limit: bounded.limit, nextCursor, hasMore: Boolean(nextCursor) };
   }
-  return { items, total: await CoreJob.countDocuments(filter), page: bounded.page, limit: bounded.limit };
+  const total = await CoreJob.countDocuments(filter);
+  const result = { items, total, page: bounded.page, limit: bounded.limit };
+  if (includeTotal) result.recordsTotal = status || name || q.trim() ? await CoreJob.countDocuments(scope) : total;
+  return result;
 }
 
 async function detail(id) {

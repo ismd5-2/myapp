@@ -171,6 +171,7 @@ test("HTTP transport scopes HTML and the public translation endpoint cannot enum
     vm.runInNewContext(await boot.text(), { window });
     const bundle = window.__appI18nBootstrap;
     assert.ok(Object.keys(bundle.messages).length < 100);
+    assert.ok(!Object.keys(bundle.messages).some(key => key.startsWith("table_presentation.")));
     assert.ok(bundle.messages["frontend.scripts.try_again"]);
     assert.ok(!bundle.messages["log_format.cache_initialized"]);
     const crossSite = await fetch(origin + "/api/system/translations.js?scope=" + scope, {
@@ -284,4 +285,12 @@ test("VPS lifecycle lazy renderer includes its complete scoped operation/form/he
     "vps.source_states.pipeline_running"
   ])
     assert.ok(keys.includes(key), key);
+});
+
+test("managed table translations are scoped to Admin assets", () => {
+  const publicKeys = scoped.select(["/js/ui-components.js"]);
+  assert.ok(!publicKeys.some(key => key.startsWith("table_presentation.")));
+  const adminKeys = scoped.select(["/api/admin/assets/js/ui-admin.js"]);
+  for (const key of ["loading", "page_size", "go_to", "load_more"])
+    assert.ok(adminKeys.includes("table_presentation." + key), key);
 });
