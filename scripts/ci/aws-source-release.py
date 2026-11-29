@@ -170,10 +170,12 @@ def scope(base, proposed, image):
 def contract(raw, blueprint):
     require(hashlib.sha256(canonical(blueprint)).hexdigest() == CONTRACT_HASH,
             "unreviewed_compose_blueprint")
-    transformed = module("production-compose-template").transform(raw)
-    require(transformed == blueprint, "active_compose_contract_drift")
-    for service in raw["services"].values():
+    template = module("production-compose-template")
+    require(template.transform(raw) == blueprint, "active_compose_contract_drift")
+    for name, service in raw["services"].items():
         for mount in service.get("volumes", []):
+            if name == "app" and mount == template.OBSERVATION_MOUNT:
+                continue
             parts = mount.split(":")
             if parts[0].startswith("/"):
                 require(BIND_SOURCES.get(parts[1]) == parts[0], "unapproved_host_bind_source")

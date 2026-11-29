@@ -223,6 +223,33 @@ class SourceReleaseTests(unittest.TestCase):
         release.contract(raw, blueprint)
         self.assertNotIn("synthetic-value", json.dumps(blueprint))
 
+    def test_ci_observation_overlay_is_app_only_read_only_and_preserved(self):
+        raw, blueprint = fixture()
+        template = release.module("production-compose-template")
+        app = raw["services"]["app"]
+        app["environment"].update(template.OBSERVATION_ENV)
+        app["volumes"].append(template.OBSERVATION_MOUNT)
+        before = copy.deepcopy(raw)
+        release.contract(raw, blueprint)
+        self.assertEqual(raw, before)
+        proposed = release.candidate(raw, IMAGE)
+        release.scope(raw, proposed, IMAGE)
+        self.assertIn(template.OBSERVATION_MOUNT, proposed["services"]["app"]["volumes"])
+        self.assertEqual(proposed["services"]["app"]["environment"]["CI_COORDINATOR_OBSERVE"], "true")
+        for invalid_mount in (None, template.OBSERVATION_MOUNT.removesuffix(":ro"),
+                              template.OBSERVATION_MOUNT.replace("/var/lib/", "/tmp/")):
+            with self.subTest(mount=invalid_mount):
+                invalid = copy.deepcopy(raw)
+                volumes = invalid["services"]["app"]["volumes"]
+                volumes.pop()
+                if invalid_mount is not None:
+                    volumes.append(invalid_mount)
+                with self.assertRaisesRegex(Exception, "invalid CI observation overlay"):
+                    release.contract(invalid, blueprint)
+        raw["services"]["vps-manager"]["volumes"].append(template.OBSERVATION_MOUNT)
+        with self.assertRaisesRegex(Exception, "unknown or unsafe production bind target"):
+            release.contract(raw, blueprint)
+
     def test_same_contract_does_not_allow_a_different_host_key_bind(self):
         raw, blueprint = fixture()
         raw["services"]["app"]["volumes"][-1] = "/tmp/attacker:/run/secrets/system_update_key:ro"
