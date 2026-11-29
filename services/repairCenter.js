@@ -240,7 +240,13 @@ async function perform(row, task) {
       assert();
       if (row.sourceSha !== sha() || row.expiresAt <= new Date()) throw conflict();
       const actor = await require("../models/User").findById(row.actor).lean();
-      if (!actor || !permissions.can(actor, "repair.write")) throw new AppError(403, "errors.forbidden");
+      if (
+        !actor ||
+        ["disabled", "banned"].includes(actor.status) ||
+        actor.active === false ||
+        !permissions.can(actor, "repair.write")
+      )
+        throw new AppError(403, "errors.forbidden");
       await update(5, "revalidate");
       const before = await inspect(row.tool);
       if (!complete(before)) throw conflict();
