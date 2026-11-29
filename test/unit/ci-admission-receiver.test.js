@@ -23,16 +23,16 @@ function fixture(t) {
   const repo = {
     id: 1414460988,
     private: true,
-    full_name: "issrsa/myapp",
+    full_name: "ismd5-1/myapp",
     default_branch: "main",
-    owner: { id: 361655344 }
+    owner: { id: 362346202 }
   };
   const pr = {
     number: 7,
     state: "open",
     draft: false,
     changed_files: 1,
-    user: { id: 361655344, login: "issrsa" },
+    user: { id: 362346202, login: "ismd5-1" },
     head: { sha: "a".repeat(40), ref: "feature", repo },
     base: { sha: "b".repeat(40), ref: "main", repo },
     labels: []
