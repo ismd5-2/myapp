@@ -74,9 +74,9 @@ Mọi nội dung có cả bản tiếng Việt và tiếng Anh, quản lý thôn
 ### 4.2. Updates / Full CI
 
 1. Đối chiếu SHA đang chạy với SHA trên main. **Deploy Update** xác nhận SHA cụ thể và dùng cùng workflow với CI tự động.
-2. Theo dõi lượt GitHub tự động và lượt từ Admin. Lượt đã qua kiểm tra runtime hiển thị **Đã triển khai và xác minh**. Kết quả bỏ qua, hủy và rollback có trạng thái riêng.
+2. Theo dõi lượt GitHub tự động và lượt từ Admin. Lượt đã qua kiểm tra runtime hiển thị **Triển khai thành công** màu xanh. Lượt chờ xác minh, bỏ qua, hủy và rollback có trạng thái riêng.
 3. Full CI chạy theo yêu cầu rõ ràng của chủ repo. Xem riêng job kiểm thử, production browser smoke và Release Evidence. Kết quả áp dụng cho đúng SHA, run và attempt.
-4. Khi có lỗi, đọc bước bị lỗi, mã HTTP GitHub hoặc mã VPS rồi mở lượt GitHub tương ứng. Nếu gửi yêu cầu hết thời gian chờ, kiểm tra lượt đã nhận trước khi gửi lại.
+4. Khi có lỗi, mở lượt triển khai để xem bước bị lỗi và mô tả tiếng Việt hoặc tiếng Anh. Nếu Dashboard chưa nhận được nguyên nhân cụ thể, mở nhật ký của lượt đó trên GitHub Actions. Nếu gửi yêu cầu hết thời gian chờ, kiểm tra lượt đã nhận trước khi gửi lại.
 5. Cấu hình repository và thay khóa cần quyền `updates.write`, `secrets.write` và xác thực lại. Chọn **Thiết lập repository**, kiểm tra kết quả kết nối từ GitHub rồi **Kích hoạt cấu hình đã kiểm tra**.
 
 ### 4.3. Sao lưu và disaster recovery
