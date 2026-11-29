@@ -17,7 +17,8 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   let disposed = false,
     detailEpoch = 0,
     detailController = null,
-    deletedPager = null,
+    dialog = null,
+    mutationPending = false,
     chosen = null;
   const live = () => !disposed && isAlive() && host.isConnected;
   const root = el("div", "", "card card-flush border border-gray-200 mt-5");
@@ -33,6 +34,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   clearAll.type = "button";
   clearAll.classList.add("d-none");
   const add = el("button", t("create_document"), "btn btn-sm btn-primary");
+  add.dataset.dbAddDocument = "1";
   add.hidden = !has("database.write");
   controls.append(scopeTag, refresh, deletedHistory, clearAll, add);
   head.append(title, controls);
@@ -59,48 +61,349 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   const preview = el("pre", "", "bg-light rounded p-4 text-gray-800 small overflow-auto");
   preview.style.maxHeight = "320px";
   const form = el("div");
+  detail.dataset.dbDocumentDetail = "1";
+  detail.tabIndex = -1;
+  detail.style.scrollMarginTop = "6rem";
   detail.append(detailHeader, previewLabel, preview, form);
   body.append(notice, clearNotice, wrap, count, detail);
   root.append(head, body);
   host.replaceChildren(root);
 
   const clearDetail = () => {
-    App.editors.close(detail);
     detailEpoch++;
     detailController?.abort();
     detailController = null;
-    deletedPager?.destroy();
-    deletedPager = null;
     chosen = null;
     form.replaceChildren();
     preview.textContent = "";
     detail.classList.add("d-none");
   };
+  const button = (label, cls, handler) => {
+    const node = el("button", label, "btn btn-sm " + cls);
+    node.type = "button";
+    if (handler) node.addEventListener("click", handler);
+    return node;
+  };
   const textArea = (value = "", rows = 5) => {
-    const field = el("textarea", "", "form-control form-control-solid font-monospace");
-    field.rows = rows;
-    field.spellcheck = false;
-    field.value = value;
-    return field;
+    const control = el("textarea", "", "form-control form-control-solid font-monospace");
+    control.rows = rows;
+    control.spellcheck = false;
+    control.dataset.uiNative = "";
+    control.value = value;
+    return control;
+  };
+  const input = (type = "text") => {
+    const control = el("input", "", "form-control form-control-solid");
+    control.type = type;
+    return control;
+  };
+  const select = entries => {
+    const control = el("select", "", "form-select form-select-solid");
+    control.dataset.uiNative = "";
+    for (const [value, caption] of entries) control.add(new Option(caption, value));
+    return control;
   };
   const field = (label, control) => {
-    const box = el("div", "", "mb-4");
-    box.append(el("label", label, "form-label fw-semibold"), control);
+    const box = el("div", "", "mb-3");
+    const caption = el("label", label, "form-label fw-semibold");
+    control.id ||= "db-field-" + crypto.randomUUID();
+    caption.htmlFor = control.id;
+    box.append(caption, control);
     return box;
   };
-  const guarded = async (action, payload, confirmText) => {
-    if (!live() || !has(action === "delete" ? "database.delete" : "database.write")) return;
-    if (!(await App.ensureRecentAuth()) || !live()) return;
-    if (!(await App.confirm(confirmText)) || !live()) return;
+  const closeDialog = () => {
+    if (dialog) App.editors.close(dialog.panel);
+  };
+  const openDialog = (title, trigger) => {
+    closeDialog();
+    const panel = el("div");
+    panel.dataset.dbDocumentDialog = "1";
+    root.append(panel);
+    const current = {
+      panel,
+      cleanup: () => {},
+      active: () => live() && dialog === current && panel.isConnected
+    };
+    dialog = current;
+    const record = App.editors.open(panel, {
+      record: true,
+      title,
+      trigger,
+      onClose() {
+        current.cleanup();
+        panel.remove();
+        if (dialog === current) dialog = null;
+      }
+    });
+    if (!record) {
+      panel.remove();
+      dialog = null;
+      return null;
+    }
+    return current;
+  };
+  const guarded = async (action, payload, confirmText, current = live) => {
+    if (!current() || mutationPending || !has(action === "delete" ? "database.delete" : "database.write")) return;
+    mutationPending = true;
     try {
+      if (!(await App.ensureRecentAuth()) || !current()) return;
+      if (!(await App.confirm(confirmText)) || !current()) return;
       await post(action, { ...scope(), ...payload });
       if (!live()) return;
       App.toast(t("saved"));
-      clearDetail();
+      if (current()) {
+        closeDialog();
+        clearDetail();
+      }
       await pager.reload();
     } catch (error) {
       if (live()) App.toast(error.message, true);
+    } finally {
+      mutationPending = false;
     }
+  };
+  const openEditor = (item, trigger) => {
+    if (!live() || !has("database.write") || (item && !item.editable)) return;
+    const context = openDialog(t(item ? "edit_document" : "create_document"), trigger);
+    if (!context) return;
+    const { panel, active } = context;
+    panel.append(el("code", database + "." + collection, "d-block text-break mb-3"));
+    if (item) {
+      panel.append(el("div", t("document_id") + " · " + item.id, "text-muted text-break mb-3"));
+      const current = el("details", "", "mb-3");
+      const snapshot = el("pre", JSON.stringify(item.document, null, 2), "bg-light rounded p-3 mt-2 overflow-auto");
+      snapshot.style.maxHeight = "12rem";
+      current.append(el("summary", t("preview"), "fw-semibold"), snapshot);
+      panel.append(current);
+    }
+    const editor = el("form");
+    const mode = select([
+      ["fields", t("input_fields")],
+      ["json", "JSON"]
+    ]);
+    mode.dataset.dbEditorMode = "1";
+    const typed = el("div");
+    const list = el("div");
+    const json = el("div", "", "d-none");
+    const jsonText = textArea("{}", 8);
+    jsonText.dataset.dbEditorJson = "1";
+    const jsonUnset = input();
+    jsonUnset.placeholder = t("unset_placeholder");
+    json.append(field(t(item ? "patch_json" : "create_json"), jsonText));
+    if (item) json.append(field(t("unset_fields"), jsonUnset));
+    const error = el("div", "", "text-danger mb-3");
+    error.setAttribute("role", "alert");
+    const save = el("button", t(item ? "save_patch" : "create_document"), "btn btn-primary");
+    save.type = "submit";
+    const keys = el("datalist");
+    keys.id = "db-document-fields-" + crypto.randomUUID();
+    if (item) for (const key of Object.keys(item.document)) if (key !== "_id") keys.append(new Option(key));
+    const rows = new Map();
+    const addRow = (name = "", value, unset = false) => {
+      const row = el("div", "", "border rounded p-3 mb-3");
+      row.dataset.dbEditorRow = "1";
+      const grid = el("div", "", "row g-2");
+      const key = input();
+      key.value = name;
+      key.dataset.dbEditorKey = "1";
+      if (item) key.setAttribute("list", keys.id);
+      const operation = select([
+        ["set", t("field_set")],
+        ["unset", t("field_unset")]
+      ]);
+      operation.value = unset ? "unset" : "set";
+      operation.dataset.dbEditorOperation = "1";
+      const type = select(
+        ["text", "multiline", "number", "boolean", "null", "datetime", "objectid", "json"].map(type => [
+          type,
+          t("value_" + type)
+        ])
+      );
+      type.dataset.dbEditorType = "1";
+      if (value === null) type.value = "null";
+      else if (typeof value === "boolean" || typeof value === "number") type.value = typeof value;
+      else if (typeof value === "string" && value.includes("\n")) type.value = "multiline";
+      else if (value && typeof value === "object") type.value = "json";
+      const typeField = field(t("field_type"), type);
+      const valueField = el("div", "", "pt-1");
+      let control;
+      const showValue = initial => {
+        control = null;
+        valueField.replaceChildren();
+        typeField.classList.toggle("d-none", operation.value === "unset");
+        if (operation.value === "unset" || type.value === "null") return;
+        const kind = type.value;
+        control =
+          kind === "multiline" || kind === "json"
+            ? textArea("", 3)
+            : input(
+                kind === "datetime"
+                  ? "datetime-local"
+                  : kind === "boolean"
+                    ? "checkbox"
+                    : kind === "number"
+                      ? "number"
+                      : "text"
+              );
+        control.dataset.dbEditorValue = "1";
+        if (kind === "number") control.step = "any";
+        if (kind === "boolean") {
+          control.className = "form-check-input";
+          control.checked = initial === true;
+        } else if (initial !== undefined) {
+          control.value = kind === "json" ? JSON.stringify(initial, null, 2) : String(initial);
+        }
+        valueField.append(field(t("field_value"), control));
+      };
+      let lastValue;
+      type.addEventListener("change", () => showValue());
+      operation.addEventListener("change", () => {
+        if (operation.value === "unset") {
+          lastValue = control?.type === "checkbox" ? control.checked : control?.value;
+          showValue();
+        } else {
+          showValue();
+          if (control?.type === "checkbox") control.checked = lastValue === true;
+          else if (control && lastValue !== undefined) control.value = lastValue;
+        }
+      });
+      const addColumn = box => {
+        const column = el("div", "", "col-12 col-md");
+        column.append(box);
+        grid.append(column);
+      };
+      addColumn(field(t("field_name"), key));
+      if (item) addColumn(field(t("field_operation"), operation));
+      addColumn(typeField);
+      row.append(
+        grid,
+        valueField,
+        button(t("remove_field_row"), "btn-light-danger", () => {
+          rows.delete(row);
+          row.remove();
+        })
+      );
+      list.append(row);
+      showValue(value);
+      rows.set(row, () => {
+        if (!key.value.trim()) {
+          if (control?.type === "checkbox" ? control.checked : control?.value) throw Error(t("invalid_field"));
+          return null;
+        }
+        if (operation.value === "unset") return [key.value, undefined];
+        if (type.value === "null") return [key.value, null];
+        if (type.value === "boolean") return [key.value, control.checked];
+        const raw = control.value;
+        if (type.value === "number") {
+          const number = Number(raw);
+          if (!raw || !Number.isFinite(number) || (Number.isInteger(number) && !Number.isSafeInteger(number)))
+            throw Error(t("invalid_field_value"));
+          return [key.value, number];
+        }
+        if (type.value === "datetime") {
+          const date = new Date(raw);
+          if (Number.isNaN(date.getTime())) throw Error(t("invalid_field_value"));
+          return [key.value, { $date: date.toISOString() }];
+        }
+        if (type.value === "objectid") {
+          if (!/^[a-f\d]{24}$/i.test(raw)) throw Error(t("invalid_field_value"));
+          return [key.value, { $oid: raw }];
+        }
+        if (type.value === "json") {
+          try {
+            return [key.value, JSON.parse(raw)];
+          } catch {
+            throw Error(t("invalid_json"));
+          }
+        }
+        return [key.value, raw];
+      });
+      return key;
+    };
+    const readFields = () => {
+      const entries = [...rows.values()].map(read => read()).filter(Boolean);
+      if (entries.length !== new Set(entries.map(([key]) => key)).size) throw Error(t("duplicate_field"));
+      return {
+        set: Object.fromEntries(entries.filter(([, value]) => value !== undefined)),
+        unset: entries.filter(([, value]) => value === undefined).map(([key]) => key)
+      };
+    };
+    const readJson = () => {
+      let set;
+      try {
+        set = JSON.parse(jsonText.value);
+        if (!set || typeof set !== "object" || Array.isArray(set)) throw Error();
+      } catch {
+        throw Error(t("invalid_json"));
+      }
+      const unset = item
+        ? jsonUnset.value
+            .split(",")
+            .map(key => key.trim())
+            .filter(Boolean)
+        : [];
+      return { set, unset };
+    };
+    let currentMode = "fields";
+    mode.addEventListener("change", () => {
+      error.textContent = "";
+      try {
+        if (mode.value === "json") {
+          const { set, unset } = readFields();
+          jsonText.value = JSON.stringify(set, null, 2);
+          jsonUnset.value = unset.join(", ");
+        } else {
+          const { set, unset } = readJson();
+          if (Object.keys(set).some(key => !key.trim())) throw Error(t("invalid_field"));
+          rows.clear();
+          list.replaceChildren();
+          for (const [key, value] of Object.entries(set)) addRow(key, value);
+          for (const key of unset) addRow(key, undefined, true);
+          if (!rows.size) addRow();
+        }
+        currentMode = mode.value;
+        typed.classList.toggle("d-none", currentMode !== "fields");
+        json.classList.toggle("d-none", currentMode !== "json");
+      } catch (failure) {
+        mode.value = currentMode;
+        error.textContent = failure.message;
+      }
+    });
+    typed.append(
+      list,
+      button(t("add_field_row"), "btn-light-primary", () => addRow().focus())
+    );
+    addRow();
+    editor.append(
+      el("p", t(item ? "patch_help" : "create_help"), "text-muted fs-7"),
+      keys,
+      field(t("input_mode"), mode),
+      typed,
+      json,
+      error,
+      save
+    );
+    editor.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (save.disabled || !active()) return;
+      error.textContent = "";
+      try {
+        const { set, unset } = currentMode === "fields" ? readFields() : readJson();
+        if (item && !Object.keys(set).length && !unset.length) throw Error(t("no_field_changes"));
+        save.disabled = true;
+        await guarded(
+          item ? "update" : "create",
+          item ? { id: item.id, revision: item.revision, set, unset } : { document: set },
+          t(item ? "confirm_update" : "confirm_create"),
+          active
+        );
+      } catch (failure) {
+        if (active()) error.textContent = failure.message;
+      } finally {
+        save.disabled = false;
+      }
+    });
+    panel.append(editor);
   };
   const showHistory = async () => {
     if (!chosen || !live()) return;
@@ -135,7 +438,12 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
         if (has("database.write") && item.operation !== "create") {
           const restore = el("button", t("restore"), "btn btn-sm btn-light-warning");
           restore.addEventListener("click", () =>
-            guarded("restore", { id: current.id, revision: current.revision, backupId: item._id }, t("confirm_restore"))
+            guarded(
+              "restore",
+              { id: current.id, revision: current.revision, backupId: item._id },
+              t("confirm_restore"),
+              () => live() && detailEpoch === epoch
+            )
           );
           line.append(restore);
         }
@@ -146,65 +454,39 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       if (live() && detailEpoch === epoch && error.name !== "AbortError") App.toast(error.message, true);
     }
   };
-  const openDetail = async item => {
+  const openDetail = item => {
+    if (!live()) return;
     clearDetail();
     chosen = item;
     detail.classList.remove("d-none");
     detailTitle.textContent = t("document_detail") + " · " + item.id;
-    App.editors.open(detail, { record: true, title: detailTitle.textContent, onClose: clearDetail });
     preview.textContent = JSON.stringify(item.document, null, 2);
-    form.replaceChildren();
     if (!item.editable)
       form.append(
         el("p", t(item.readOnlyReason === "protected" ? "protected_collection" : "too_large"), "text-warning")
       );
     if (item.editable && has("database.write")) {
-      const patch = textArea('{"name": "new value"}');
-      const unset = el("input", "", "form-control form-control-solid");
-      unset.type = "text";
-      unset.placeholder = t("unset_placeholder");
-      const save = el("button", t("save_patch"), "btn btn-sm btn-primary");
-      save.addEventListener("click", async () => {
-        let set;
-        try {
-          set = JSON.parse(patch.value);
-          if (!set || typeof set !== "object" || Array.isArray(set)) throw new Error(t("invalid_json"));
-        } catch {
-          App.toast(t("invalid_json"), true);
-          return;
-        }
-        await guarded(
-          "update",
-          {
-            id: item.id,
-            revision: item.revision,
-            set,
-            unset: unset.value
-              .split(",")
-              .map(x => x.trim())
-              .filter(Boolean)
-          },
-          t("confirm_update")
-        );
-      });
-      form.append(
-        el("p", t("patch_help"), "text-muted fs-8"),
-        field(t("patch_json"), patch),
-        field(t("unset_fields"), unset),
-        save
-      );
+      const edit = button(t("edit_document"), "btn-light-primary", event => openEditor(item, event.currentTarget));
+      edit.dataset.dbEditDocument = "1";
+      form.append(edit);
     }
     if (item.editable && has("database.delete")) {
-      const remove = el("button", t("delete_document"), "btn btn-sm btn-light-danger ms-2");
-      remove.addEventListener("click", async () => {
-        if (!live()) return;
-        const typed = await App.prompt(t("type_id_confirm"));
-        if (typed !== item.id || !live()) return;
-        await guarded("delete", { id: item.id, revision: item.revision }, t("confirm_delete"));
-      });
-      form.append(remove);
+      const current = () => live() && chosen === item;
+      form.append(
+        button(t("delete_document"), "btn-light-danger ms-2", async () => {
+          if (!current()) return;
+          const typed = await App.prompt(t("type_id_confirm"));
+          if (typed !== item.id || !current()) return;
+          await guarded("delete", { id: item.id, revision: item.revision }, t("confirm_delete"), current);
+        })
+      );
     }
-    await showHistory();
+    detail.focus({ preventScroll: true });
+    detail.scrollIntoView({
+      block: "start",
+      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
+    });
+    void showHistory();
   };
   table.dataset.dbDocumentsTable = "1";
   const pager = App.ui.remoteTable({
@@ -236,7 +518,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
         const actions = el("td");
         const list = [{ label: t("view_document"), action: () => void openDetail(item) }];
         if (item.editable && has("database.write"))
-          list.push({ label: t("edit_document"), action: () => void openDetail(item) });
+          list.push({ label: t("edit_document"), action: () => openEditor(item) });
         if (item.editable && has("database.delete"))
           list.push(
             { divider: true },
@@ -337,81 +619,79 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     }
   });
 
-  deletedHistory.addEventListener("click", async () => {
-    clearDetail();
-    detailTitle.textContent = t("recently_deleted");
-    preview.textContent = t("deleted_help");
-    detail.classList.remove("d-none");
+  deletedHistory.addEventListener("click", () => {
+    const context = openDialog(t("recently_deleted"), deletedHistory);
+    if (!context) return;
+    const { panel, active } = context;
+    panel.append(el("p", t("deleted_help"), "text-muted fs-7"));
+    const scroll = el("div", "", "overflow-auto");
+    scroll.tabIndex = 0;
+    scroll.style.maxHeight = "55vh";
+    scroll.setAttribute("aria-label", t("recently_deleted"));
     const list = el("div", "", "d-flex flex-column gap-2");
     list.dataset.dbRecoverable = "1";
-    form.append(list);
-    const epoch = detailEpoch;
-    deletedPager = App.ui.remoteTable({
+    scroll.append(list);
+    panel.append(scroll);
+    const deletedPager = App.ui.remoteTable({
       target: list,
+      scrollRoot: scroll,
       mode: "cursor",
       limit: 10,
-      isActive: () => live() && detailEpoch === epoch,
+      isActive: active,
       fetchPage: ({ cursor, limit, signal }) =>
         get("recoverable", { ...scope(), cursor: cursor || "0", limit }, signal),
       append: items => {
         for (const item of items) {
           const line = el("div", "", "d-flex gap-2 flex-wrap justify-content-between border-bottom py-2");
-          line.append(el("code", item.documentId, "text-break"));
+          const label = el("div", "", "text-break");
+          label.append(el("code", item.documentId));
+          if (item.createdAt) label.append(el("div", new Date(item.createdAt).toLocaleString(), "text-muted fs-8"));
+          line.append(label);
           if (has("database.governance.request")) {
-            const requestApproval = el("button", App.t("database_governance.request"), "btn btn-sm btn-light-primary");
-            requestApproval.addEventListener("click", () => {
-              window.dispatchEvent(
-                new CustomEvent("database:restore-request", {
-                  detail: { ...scope(), id: item.documentId, backupId: item._id, revision: null }
-                })
-              );
-            });
-            line.append(requestApproval);
+            line.append(
+              button(App.t("database_governance.request"), "btn-light-primary", () => {
+                closeDialog();
+                window.dispatchEvent(
+                  new CustomEvent("database:restore-request", {
+                    detail: { ...scope(), id: item.documentId, backupId: item._id, revision: null }
+                  })
+                );
+              })
+            );
           }
           if (has("database.write")) {
-            const restore = el("button", t("restore"), "btn btn-sm btn-light-warning");
-            restore.addEventListener("click", () =>
-              guarded("restore", { id: item.documentId, revision: null, backupId: item._id }, t("confirm_restore"))
+            line.append(
+              button(t("restore"), "btn-light-warning", () =>
+                guarded(
+                  "restore",
+                  { id: item.documentId, revision: null, backupId: item._id },
+                  t("confirm_restore"),
+                  active
+                )
+              )
             );
-            line.append(restore);
           }
           list.append(line);
         }
       },
       onEmpty: () => list.append(el("p", t("no_history"), "text-muted")),
       onError: error => {
-        if (live() && detailEpoch === epoch) App.toast(error.message, true);
+        if (active()) App.toast(error.message, true);
       }
     });
+    context.cleanup = () => deletedPager.destroy();
   });
-  add.addEventListener("click", () => {
-    clearDetail();
-    detail.classList.remove("d-none");
-    detailTitle.textContent = t("create_document");
-    preview.textContent = t("create_help");
-    const editor = textArea('{\n  "name": "example"\n}', 8);
-    const create = el("button", t("create_document"), "btn btn-sm btn-primary");
-    create.addEventListener("click", async () => {
-      let document;
-      try {
-        document = JSON.parse(editor.value);
-        if (!document || typeof document !== "object" || Array.isArray(document)) throw new Error();
-      } catch {
-        App.toast(t("invalid_json"), true);
-        return;
-      }
-      await guarded("create", { document }, t("confirm_create"));
-    });
-    form.append(field(t("create_json"), editor), create);
-  });
+  add.addEventListener("click", () => openEditor(null, add));
   close.addEventListener("click", clearDetail);
   refresh.addEventListener("click", () => {
+    closeDialog();
     clearDetail();
     void pager.reload();
     void refreshClearAccess();
   });
   return () => {
     disposed = true;
+    closeDialog();
     clearDetail();
     pager.destroy();
   };

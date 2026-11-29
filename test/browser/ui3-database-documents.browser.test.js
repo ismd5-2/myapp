@@ -131,6 +131,7 @@ test(
                 .find(x => x.textContent === App.t("database_explorer.recently_deleted"))
                 .click()
             );
+            await page.waitForSelector(".app-editor-modal.show [data-db-recoverable]", { visible: true });
             await page.waitForFunction(() => document.querySelectorAll("[data-db-recoverable] > div").length === 10);
             await page.$eval("[data-db-recoverable] > div:last-child", x => x.scrollIntoView({ block: "end" }));
             for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1200 });
@@ -141,6 +142,8 @@ test(
               false,
               lang + "/" + theme + "/" + width
             );
+            await page.$eval(".app-editor-modal.show .modal-header button", button => button.click());
+            await page.waitForSelector(".app-editor-modal.show", { hidden: true });
             if (lang === "en" && theme === "dark" && width === 320) {
               let fail = true;
               await page.setRequestInterception(true);
@@ -210,8 +213,9 @@ test(
                   .find(x => x.textContent === App.t("database_explorer.recently_deleted"))
                   .click();
               });
+              await page.waitForFunction(() => document.querySelector(".app-editor-modal.show [data-db-recoverable]"));
               await page.evaluate(() => {
-                document.querySelector("[data-db-documents] .border.rounded button").click();
+                document.querySelector(".app-editor-modal.show .modal-header button").click();
                 window.ui3Release();
               });
               assert.equal(await page.evaluate(() => window.ui3AbortSeen), true);
@@ -254,7 +258,7 @@ test(
       assert.equal(
         await page.$eval(
           "[data-db-documents]",
-          x => [...x.querySelectorAll(".card-header button")].filter(b => !b.hidden).length
+          x => [...x.querySelectorAll(".card-header button")].filter(b => b.getClientRects().length > 0).length
         ),
         1
       );

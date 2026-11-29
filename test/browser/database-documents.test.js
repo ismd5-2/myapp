@@ -94,16 +94,137 @@ test(
           return {
             visibleText: table.textContent,
             preview: table.querySelector("pre")?.textContent,
-            textarea: !!table.querySelector("textarea"),
+            inlineEditor: !!table.querySelector("textarea"),
             topNav: document.querySelector('[data-core-tab="explorer"]')?.tagName,
             overflow: document.documentElement.scrollWidth > window.innerWidth + 1
           };
         });
         assert.equal(result.topNav, "A");
-        assert.equal(result.textarea, true);
+        assert.equal(result.inlineEditor, false);
         assert.equal(result.overflow, false);
         assert.match(result.preview, /\[REDACTED\]/);
         assert.doesNotMatch(result.visibleText, /DB2_TOP_SECRET/);
+        await page.waitForFunction(() => {
+          const detail = document.querySelector("[data-db-document-detail]");
+          const bounds = detail.getBoundingClientRect();
+          return document.activeElement === detail && bounds.top >= 0 && bounds.top < innerHeight / 2;
+        });
+        const modal = ".app-editor-modal.show [data-db-document-dialog]";
+        const fillField = async (index, key, type, value) => {
+          await page.evaluate(
+            (selector, index, key, type, value) => {
+              const row = document.querySelectorAll(selector + " [data-db-editor-row]")[index];
+              row.querySelector("[data-db-editor-key]").value = key;
+              const mode = row.querySelector("[data-db-editor-type]");
+              mode.value = type;
+              mode.dispatchEvent(new Event("change", { bubbles: true }));
+              const control = row.querySelector("[data-db-editor-value]");
+              if (type === "boolean") control.checked = value;
+              else control.value = value;
+            },
+            modal,
+            index,
+            key,
+            type,
+            value
+          );
+        };
+        const addField = () =>
+          page.$eval(modal, node =>
+            [...node.querySelectorAll("button")]
+              .find(b => b.textContent === App.t("database_explorer.add_field_row"))
+              .click()
+          );
+        const save = async action => {
+          const saved = page.waitForResponse(
+            response =>
+              response.url().endsWith("/database-explorer/document/" + action) && response.request().method() === "POST"
+          );
+          await page.$eval(modal + ' button[type="submit"]', button => button.click());
+          await page.waitForSelector(".swal2-confirm", { visible: true });
+          await page.click(".swal2-confirm");
+          const response = await saved;
+          assert.ok(response.ok(), "document " + action + " HTTP " + response.status());
+          await page.waitForSelector(modal, { hidden: true });
+        };
+
+        await page.$eval("[data-db-add-document]", button => button.click());
+        await page.waitForSelector(modal, { visible: true });
+        assert.equal(await page.$eval(modal + " [data-db-editor-mode]", x => x.value), "fields");
+        const name = "modal-" + lang;
+        await fillField(0, "name", "text", name);
+        await addField();
+        await fillField(1, "description", "multiline", "line one\nline two");
+        await addField();
+        await fillField(2, "count", "number", "7");
+        await addField();
+        await fillField(3, "enabled", "boolean", true);
+        await addField();
+        await fillField(4, "scheduled", "json", '{"$date":"2026-11-29T00:00:00.000Z"}');
+        await page.select(modal + " [data-db-editor-mode]", "json");
+        const json = await page.$eval(modal + " [data-db-editor-json]", input => JSON.parse(input.value));
+        assert.deepEqual(json, {
+          name,
+          description: "line one\nline two",
+          count: 7,
+          enabled: true,
+          scheduled: { $date: "2026-11-29T00:00:00.000Z" }
+        });
+        await page.select(modal + " [data-db-editor-mode]", "fields");
+        assert.equal(await page.$eval(modal + ' input[type="checkbox"]', checkbox => checkbox.checked), true);
+        await save("create");
+        const col = connection.db.collection("db2_records");
+        const added = await col.findOne({ name });
+        assert.ok(added);
+        assert.equal(added.name, name);
+        assert.equal(added.count, 7);
+        assert.equal(added.enabled, true);
+        assert.equal(added.description, "line one\nline two");
+        assert.equal(added.scheduled.toISOString(), "2026-11-29T00:00:00.000Z");
+
+        await page.waitForFunction(
+          id =>
+            [...document.querySelectorAll("[data-db-documents-table] tbody a")].some(a => a.textContent.includes(id)),
+          {},
+          added._id.toString()
+        );
+        await page.evaluate(
+          id =>
+            [...document.querySelectorAll("[data-db-documents-table] tbody a")]
+              .find(a => a.textContent.includes(id))
+              .click(),
+          added._id.toString()
+        );
+        await page.$eval("[data-db-edit-document]", button => button.click());
+        await page.waitForSelector(modal, { visible: true });
+        assert.equal(await page.$eval(modal + " [data-db-editor-key]", x => x.value), "");
+        const scope = await page.$eval(modal, x => ({
+          text: x.textContent,
+          snapshot: x.querySelector("details pre").textContent,
+          overflow: x.scrollWidth > x.clientWidth + 1
+        }));
+        assert.match(scope.text, /db2_ci_browser\.db2_records/);
+        assert.match(scope.snapshot, new RegExp(name));
+        assert.equal(scope.overflow, false);
+
+        await fillField(0, "enabled", "boolean", false);
+        await addField();
+        await page.evaluate(selector => {
+          const row = document.querySelectorAll(selector + " [data-db-editor-row]")[1];
+          row.querySelector("[data-db-editor-key]").value = "count";
+          const operation = row.querySelector("[data-db-editor-operation]");
+          operation.value = "unset";
+          operation.dispatchEvent(new Event("change", { bubbles: true }));
+        }, modal);
+        if (lang === "en") await page.select(modal + " [data-db-editor-mode]", "json");
+        await save("update");
+        const changed = await col.findOne({ _id: added._id });
+        assert.equal(changed.enabled, false);
+        assert.equal(Object.hasOwn(changed, "count"), false);
+        assert.equal(changed.description, added.description);
+        assert.equal(changed.scheduled.toISOString(), added.scheduled.toISOString());
+        assert.ok(await col.findOne({ password: "DB2_TOP_SECRET" }));
+        await col.deleteOne({ _id: added._id });
       }
       assert.deepEqual(errors, []);
     } finally {

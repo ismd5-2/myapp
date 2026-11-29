@@ -1,3 +1,7 @@
+## Giao diện Documents trong Quản lý Database
+
+- Chọn bản ghi để cuộn đến nội dung xem trước. Thêm, sửa và xem bản ghi đã xóa gần đây dùng hộp thoại. Form thêm và sửa hỗ trợ trường theo kiểu dữ liệu và chế độ JSON.
+
 ## Truy vấn và chỉ mục Database — 2026-11-29
 
 - Thêm nhóm điều kiện AND/OR, Long, Decimal128 và bộ lọc null hoặc thiếu trường. Có thể chọn trường trả về và sắp xếp nhiều trường. Query Advisor phân tích trực tiếp truy vấn đang soạn.
