@@ -46,6 +46,14 @@ test(
         level: "error",
         error: { code: "config_not_loaded" }
       });
+      const rejection = await services.incidents.capture({
+        message: "request.rejected",
+        level: "warn",
+        method: "POST",
+        path: "/api/fixture",
+        statusCode: 403,
+        key: "errors.forbidden"
+      });
       const session = await services.auth.createSession(user, { ip: "127.0.0.1", get: () => "browser fixture" });
       browser = await puppeteer.launch({
         executablePath: process.env.PASSKEY_BROWSER_BIN,
@@ -69,6 +77,16 @@ test(
               waitUntil: "domcontentloaded"
             });
             await page.waitForSelector("#incident-detail-drawer h2");
+            const rejectionRow = `[data-incident-id="${rejection._id}"]`;
+            await page.waitForSelector(rejectionRow);
+            const rowText = await page.$eval(rejectionRow, row => row.textContent);
+            const dictionary = require(`../../locales/${lang}.json`);
+            assert.ok(rowText.includes(dictionary.log_format.request_rejected));
+            assert.ok(rowText.includes(dictionary.errors.forbidden));
+            assert.ok(rowText.includes("POST /api/fixture"));
+            assert.ok(rowText.includes("HTTP 403"));
+            assert.doesNotMatch(rowText, /request\.rejected/);
+
             assert.match(await page.$eval("#incident-detail-drawer h2", e => e.textContent), /<img/);
             assert.equal(await page.$eval("#incident-detail-drawer", e => !!e.querySelector('img[src="x"]')), false);
             await page.click('[data-bs-target="#incident-tab-actions"]');

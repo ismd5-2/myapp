@@ -148,3 +148,61 @@ test("mobile Audit UI uses compact single-column table and localized actions, pr
     /loadScripts\(\["\/api\/admin\/assets\/js\/log-formatter\.js", "\/api\/admin\/assets\/js\/audit-log\.js"\]\)/
   );
 });
+
+test("incident titles and recorded causes are readable in both admin languages", () => {
+  const { incidentSummary } = require("../../services/incidentSummary");
+  for (const lang of ["vi", "en"]) {
+    const dictionary = require("../../locales/" + lang + ".json");
+    const t = (key, vars = {}) => {
+      const value = key.split(".").reduce((row, part) => row?.[part], dictionary);
+      return typeof value === "string" ? value.replace(/{{(\w+)}}/g, (match, name) => vars[name] ?? match) : key;
+    };
+    const window = { QuangLogFormatter: log };
+    vm.runInNewContext(fs.readFileSync(path.join(root, "admin-assets/js/incident-center.js"), "utf8"), {
+      window,
+      App: { t }
+    });
+    const center = window.incidentCenterUI({});
+    for (const [title, key] of [
+      ["request.rejected", "request_rejected"],
+      ["security.sensitive_path_probe", "sensitive_path_probe"],
+      ["task_center.reconcile_failed", "task_reconcile_failed"],
+      ["tracing.slow_api", "slow_api"]
+    ])
+      assert.equal(center.displayTitle({ title }), dictionary.log_format[key]);
+    assert.equal(center.displayTitle({ title: "new.event" }), dictionary.incidents_v2.system_incident);
+    assert.equal(center.displayTitle({ title: "Legacy plain title" }), "Legacy plain title");
+    const sample = { method: "GET", path: "/api/test?token=private", statusCode: 403, key: "errors.forbidden" };
+    assert.equal(
+      incidentSummary("request.rejected", sample, t),
+      [t(sample.key), "GET /api/test", "HTTP 403"].join(" · ")
+    );
+    for (const key of ["unknown.reason", "errors.duplicate_data", "errors.constructor"]) {
+      assert.equal(
+        incidentSummary("request.rejected", { ...sample, key }, t),
+        [t("http_error.403.title"), "GET /api/test", "HTTP 403"].join(" · ")
+      );
+    }
+    assert.equal(
+      incidentSummary("security.sensitive_path_probe", { method: "GET", path: "/private#fragment" }, t),
+      "GET /private"
+    );
+    assert.equal(
+      incidentSummary("tracing.slow_api", { durationMs: 1800, thresholdMs: 1500 }, t),
+      [t("incidents_v2.response_time", { ms: 1800 }), t("incidents_v2.alert_threshold", { ms: 1500 })].join(" · ")
+    );
+    assert.equal(
+      incidentSummary(
+        "task_center.reconcile_failed",
+        { adapter: "cron-run", code: "task_observation_host_invalid", records: 3 },
+        t
+      ),
+      [
+        t("incidents_v2.task_reason.task_observation_host_invalid"),
+        t("incidents_v2.adapter_detail", { adapter: "cron-run" }),
+        t("incidents_v2.failed_records", { count: 3 })
+      ].join(" · ")
+    );
+    assert.equal(incidentSummary("request.rejected", null, t), "");
+  }
+});

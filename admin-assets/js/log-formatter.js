@@ -36,7 +36,10 @@
     "incident.capture_failed": "incident_capture_failed",
     "request.completed": "request_completed",
     "request.failed": "request_failed",
-    "request.rejected": "request_rejected"
+    "request.rejected": "request_rejected",
+    "security.sensitive_path_probe": "sensitive_path_probe",
+    "task_center.reconcile_failed": "task_reconcile_failed",
+    "tracing.slow_api": "slow_api"
   };
   const auditEvents = {
     "docker.operation_approval_approved": "audit_docker_approval_approved",
@@ -107,7 +110,7 @@
 
   function translate(log, t) {
     if (log.message === "cache.initialized" && log.level === "error") return t("cache_failed");
-    const event = events[log.message];
+    const event = Object.hasOwn(events, log.message) && events[log.message];
     return event ? t(event) : log.message;
   }
 

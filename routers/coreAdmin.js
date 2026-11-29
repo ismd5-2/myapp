@@ -546,7 +546,8 @@ router.get("/incidents", async (req, res) => {
         group: req.query.group,
         view: req.query.view
       },
-      req.user._id
+      req.user._id,
+      req.t
     )
   );
 });

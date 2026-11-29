@@ -9,6 +9,8 @@ const Attempt = require("../models/IncidentAttempt");
 const AppError = require("./appError");
 const audit = require("./audit");
 
+const { incidentSummary } = require("./incidentSummary");
+
 const MAX_SELECTION = 5000;
 const DATE_TTL = 300_000;
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
@@ -120,7 +122,10 @@ async function propose(req, input = {}) {
         title: members[0].title,
         records: members.length,
         count: members.reduce((sum, row) => sum + (row.count || 0), 0),
-        members: members.map(({ sample, ...rest }) => rest)
+        members: members.map(({ sample, ...rest }) => ({
+          ...rest,
+          summaryText: incidentSummary(rest.title, sample, req.t)
+        }))
       }))
   };
 }
