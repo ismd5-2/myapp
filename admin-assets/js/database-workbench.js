@@ -400,7 +400,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     const scroll = el("div", "", "table-responsive");
     const table = el("table", "", "table table-row-dashed align-middle gy-3 mb-0");
     const heading = el("tr", "", "fw-semibold text-muted fs-8");
-    [tr("index"), tr("fields"), tr("accesses")].forEach(x => heading.append(el("th", x)));
+    [tr("index"), tr("fields"), tr("accesses"), tr("since")].forEach(x => heading.append(el("th", x)));
     const thead = el("thead");
     const tbody = el("tbody");
     thead.append(heading);
@@ -417,7 +417,8 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         row.append(
           el("td", index.name, "text-break fs-8"),
           el("td", index.fields.map(x => x.field + ":" + x.direction).join(", "), "text-break fs-8"),
-          el("td", index.accesses === null ? tr("unavailable") : String(index.accesses), "fs-8")
+          el("td", index.accesses === null ? tr("unavailable") : String(index.accesses), "fs-8"),
+          el("td", index.since ? new Date(index.since).toLocaleString() : tr("unavailable"), "fs-8")
         );
         tbody.append(row);
       }

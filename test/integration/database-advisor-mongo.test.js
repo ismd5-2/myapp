@@ -28,6 +28,8 @@ test(
         }))
       );
       await collection.createIndex({ status: 1 }, { name: "status_1" });
+      await collection.createIndex({ sequence: 1 }, { name: "private_token_metrics" });
+      await collection.find({ sequence: 12 }).hint("private_token_metrics").toArray();
       const scope = { database: db.databaseName, collection: "db5_records" };
       const explain = await advisor.explain(
         { ...scope, conditions: [{ field: "status", op: "eq", type: "string", value: "ready" }] },
@@ -47,10 +49,13 @@ test(
       assert.equal(usage.nextCursor, "1");
       assert.ok(usage.total >= 2);
       assert.ok(["available", "unavailable"].includes(usage.usageStatus));
-      assert.equal(usage.scope, "node_local_since_mongodb_start");
+      assert.equal(usage.scope, "node_local");
       const next = await advisor.usage({ ...scope, cursor: "1", limit: "20" }, connection);
       assert.ok(next.items.length >= 1);
       assert.equal(next.nextCursor, null);
+      const redacted = next.items.find(item => item.name === "(redacted)");
+      assert.ok(redacted.accesses > 0);
+      assert.ok(Number.isFinite(Date.parse(redacted.since)));
       assert.doesNotMatch(JSON.stringify(next), /DB5_PRIVATE_NEVER_RETURN|apiToken/);
       await assert.rejects(
         advisor.explain(

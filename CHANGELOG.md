@@ -1,3 +1,9 @@
+## Quản lý Database và chỉ mục — 2026-11-29
+
+- Giữ nguyên kiểu BSON khi xuất dữ liệu và tạo collection rỗng đã chọn khi nhập. Bản xem trước ghi rõ số trùng `_id`.
+- Dọn collection kiểm lại bản đã sao lưu trước khi xóa. Khôi phục có phê duyệt ghi dữ liệu, nhật ký và kết quả trong cùng transaction.
+- Query Advisor mô phỏng đúng truy vấn trang đầu và hiển thị mốc bắt đầu đo chỉ mục. Các màn hình dùng tên chức năng.
+
 ## Trạng thái triển khai Production — 2026-11-29
 
 - Lịch sử hiển thị nhãn xanh khi bản triển khai đã được xác minh. Lỗi có tên bước, giải thích tiếng Việt hoặc tiếng Anh và liên kết đến lượt chạy GitHub Actions.

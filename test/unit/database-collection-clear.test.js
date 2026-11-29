@@ -145,9 +145,11 @@ test("collection clear backs up exact docs, deletes matching IDs, preserves late
   const col = {
     countDocuments: async () => docs.length,
     stats: async () => ({ size: 250 }),
-    find: () => ({
+    find: filter => ({
       async *[Symbol.asyncIterator]() {
-        for (const doc of docs.slice()) yield doc;
+        for (const doc of docs.slice()) {
+          if (!filter._id?.$in || filter._id.$in.includes(doc._id)) yield doc;
+        }
       },
       close: async () => {}
     }),
@@ -166,10 +168,15 @@ test("collection clear backs up exact docs, deletes matching IDs, preserves late
     insertOne: async row => {
       if (locks.has(row._id)) throw Object.assign(new Error("busy"), { code: 11000 });
       locks.set(row._id, row.token);
-    }
+    },
+    updateOne: async ({ _id, token }) => ({ matchedCount: Number(locks.get(_id) === token) })
   };
   const connection = {
-    getClient: () => ({ db: () => ({ collection: () => lockCollection }) })
+    getClient: () => ({ db: () => ({ collection: () => lockCollection }) }),
+    startSession: async () => ({
+      withTransaction: async task => task(),
+      endSession: async () => {}
+    })
   };
   documents.target = async input => ({ name: input.database, collection: input.collection, col });
   Audit.create = async row => {
@@ -178,6 +185,7 @@ test("collection clear backs up exact docs, deletes matching IDs, preserves late
   };
   Audit.updateOne = async (_, update) => {
     audit.push(update.$set);
+    return { matchedCount: 1 };
   };
   const scope = { database: "testdb", collection: "vpsevents" };
   const req = {
@@ -197,7 +205,7 @@ test("collection clear backs up exact docs, deletes matching IDs, preserves late
       ["new"]
     );
     assert.equal(audit[0].action, "database.collection_clear");
-    assert.equal(audit.at(-1).metadata.status, "completed");
+    assert.equal(audit.at(-1)["metadata.status"], "completed");
     const filename = await clear.backupPath(req, result.backupId, { backupRoot: directory });
     const text = zlib.gunzipSync(await fs.readFile(filename)).toString("utf8");
     const lines = text

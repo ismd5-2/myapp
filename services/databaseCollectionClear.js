@@ -111,19 +111,18 @@ async function backupDirectory(opts) {
   return directory;
 }
 async function archive(col, filename, filter = {}) {
-  const ids = [];
+  const snapshots = [];
   let bytes = 0;
   const hash = crypto.createHash("sha256");
   async function* documentsToArchive() {
-    // Two-pass exact-ID deletion ensures records inserted while backing up are not deleted.
-    const cursor = col.find(filter, { sort: { _id: 1 }, batchSize: 100, maxTimeMS: 30000 });
+    const cursor = col.find(filter, { sort: { _id: 1 }, batchSize: 100, maxTimeMS: 30000, promoteValues: false });
     try {
       for await (const doc of cursor) {
-        if (ids.length >= MAX_DOCUMENTS) fail(413, "errors.validation");
+        if (snapshots.length >= MAX_DOCUMENTS) fail(413, "errors.validation");
         const line = EJSON.stringify(doc, { relaxed: false }) + "\n";
         bytes += Buffer.byteLength(line);
         if (bytes > MAX_UNCOMPRESSED_BYTES) fail(413, "errors.validation");
-        ids.push(doc._id);
+        snapshots.push({ id: doc._id, hash: crypto.createHash("sha256").update(line).digest("hex") });
         yield line;
       }
     } finally {
@@ -136,8 +135,16 @@ async function archive(col, filename, filter = {}) {
     fs.createWriteStream(filename, { flags: "wx", mode: 0o600 })
   );
   await fsp.chmod(filename, 0o600);
+  for (const name of [filename, path.dirname(filename)]) {
+    const handle = await fsp.open(name, "r");
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  }
   for await (const chunk of fs.createReadStream(filename)) hash.update(chunk);
-  return { ids, bytes, sha256: hash.digest("hex"), size: (await fsp.stat(filename)).size };
+  return { snapshots, bytes, sha256: hash.digest("hex"), size: (await fsp.stat(filename)).size };
 }
 async function acquireLock(connection, name, collection, token) {
   const locks = connection.getClient().db(name).collection("database_collection_clear_locks");
@@ -158,7 +165,39 @@ async function acquireLock(connection, name, collection, token) {
     if (error?.code === 11000) fail(409, "errors.conflict");
     throw error;
   }
-  return async () => locks.deleteOne({ _id: id, token });
+  return {
+    release: () => locks.deleteOne({ _id: id, token }),
+    async renew(session) {
+      const now = new Date();
+      const result = await locks.updateOne(
+        { _id: id, token, expiresAt: { $gt: now } },
+        { $set: { expiresAt: new Date(now.getTime() + LOCK_LIFETIME_MS) } },
+        { session }
+      );
+      if (result.matchedCount !== 1) fail(409, "errors.conflict");
+    }
+  };
+}
+
+async function deleteArchived(col, snapshots, session) {
+  const match = { _id: { $in: snapshots.map(item => item.id) } };
+  const key = id => EJSON.stringify(id, { relaxed: false });
+  const expected = new Map(snapshots.map(item => [key(item.id), item.hash]));
+  const cursor = col.find(match, { session, maxTimeMS: 20000, promoteValues: false });
+  try {
+    for await (const doc of cursor) {
+      const id = key(doc._id);
+      const line = EJSON.stringify(doc, { relaxed: false }) + "\n";
+      if (crypto.createHash("sha256").update(line).digest("hex") !== expected.get(id)) fail(409, "errors.conflict");
+      expected.delete(id);
+    }
+  } finally {
+    await cursor.close();
+  }
+  if (expected.size) fail(409, "errors.conflict");
+  const result = await col.deleteMany(match, { session, maxTimeMS: 20000 });
+  if (result.deletedCount !== snapshots.length) fail(409, "errors.conflict");
+  return result.deletedCount;
 }
 async function execute(req, connection = mongoose.connection, options = {}) {
   const body = req.body || {};
@@ -175,13 +214,13 @@ async function execute(req, connection = mongoose.connection, options = {}) {
   const beforeCount = await col.countDocuments(filter, { maxTimeMS: 20000, limit: MAX_DOCUMENTS + 1 });
   if (!beforeCount || beforeCount > MAX_DOCUMENTS || beforeCount !== body.expectedCount) fail(409, "errors.conflict");
   const token = crypto.randomUUID();
-  const release = await acquireLock(connection, name, collection, token);
-  const directory = await backupDirectory(options);
-  const filename = path.join(directory, token + ".jsonl.gz");
+  const lock = await acquireLock(connection, name, collection, token);
+  const filename = path.join(root(options), token + ".jsonl.gz");
   let record = null;
-  let backedUp = false;
+  let result = null;
   let deleted = 0;
   try {
+    await backupDirectory(options);
     // Audit precondition: if the audit cannot be written, not a single document may be deleted.
     record = await Audit.create({
       actor: req.user._id,
@@ -191,11 +230,10 @@ async function execute(req, connection = mongoose.connection, options = {}) {
       target: name + "." + collection,
       metadata: { status: "preparing", expectedCount: beforeCount, backupId: token }
     });
-    const result = await archive(col, filename, filter);
-    backedUp = true;
+    result = await archive(col, filename, filter);
     // Stop on collection drift. New records are never implicitly included in a prior confirmation.
     const latest = await col.countDocuments(filter, { maxTimeMS: 20000, limit: MAX_DOCUMENTS + 1 });
-    if (result.ids.length !== beforeCount || latest !== beforeCount) fail(409, "errors.conflict");
+    if (result.snapshots.length !== beforeCount || latest !== beforeCount) fail(409, "errors.conflict");
     await Audit.updateOne(
       { _id: record._id },
       {
@@ -203,6 +241,7 @@ async function execute(req, connection = mongoose.connection, options = {}) {
           metadata: {
             status: "backup_ready",
             expectedCount: beforeCount,
+            deletedCount: 0,
             backupId: token,
             bytes: result.bytes,
             compressedBytes: result.size,
@@ -211,50 +250,62 @@ async function execute(req, connection = mongoose.connection, options = {}) {
         }
       }
     );
-    // Each deletion matches ONLY the IDs in the completed backup; new events are preserved.
-    for (let i = 0; i < result.ids.length; i += 200) {
-      const batch = result.ids.slice(i, i + 200);
-      const res = await col.deleteMany({ _id: { $in: batch } }, { maxTimeMS: 20000 });
-      deleted += res.deletedCount;
+    // Snapshot reads plus transaction write-conflict detection protect against updates during deletion.
+    const session = await connection.startSession();
+    try {
+      for (let i = 0; i < result.snapshots.length; i += 200) {
+        const batch = result.snapshots.slice(i, i + 200);
+        deleted += await session.withTransaction(
+          async () => {
+            await lock.renew(session);
+            const count = await deleteArchived(col, batch, session);
+            const progress = deleted + count;
+            const updated = await Audit.updateOne(
+              { _id: record._id, "metadata.status": "backup_ready" },
+              {
+                $set: {
+                  "metadata.deletedCount": progress,
+                  "metadata.status": progress === beforeCount ? "completed" : "backup_ready"
+                }
+              },
+              { session }
+            );
+            if (updated.matchedCount !== 1) fail(409, "errors.conflict");
+            return count;
+          },
+          { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" } }
+        );
+      }
+    } finally {
+      await session.endSession();
     }
-    await Audit.updateOne(
-      { _id: record._id },
-      {
-        $set: {
-          metadata: {
-            status: "completed",
-            expectedCount: beforeCount,
-            deletedCount: deleted,
-            backupId: token,
-            bytes: result.bytes,
-            compressedBytes: result.size,
-            sha256: result.sha256
-          }
-        }
-      }
-    );
     return { database: name, collection, deletedCount: deleted, backupId: token, backupSha256: result.sha256 };
   } catch (error) {
     if (record) {
       await Audit.updateOne(
-        { _id: record._id },
+        { _id: record._id, "metadata.status": { $ne: "completed" } },
         {
           $set: {
-            metadata: {
-              status: deleted ? "partial_failure" : "failed",
-              expectedCount: beforeCount,
-              deletedCount: deleted,
-              backupId: backedUp ? token : null
-            }
+            "metadata.status": error.hasErrorLabel?.("UnknownTransactionCommitResult")
+              ? "interrupted"
+              : deleted
+                ? "partial_failure"
+                : "failed",
+            "metadata.backupId": result ? token : null,
+            ...(result && {
+              "metadata.bytes": result.bytes,
+              "metadata.compressedBytes": result.size,
+              "metadata.sha256": result.sha256
+            })
           }
         }
       ).catch(() => {});
     }
-    if (!backedUp) await fsp.rm(filename, { force: true }).catch(() => {});
+    if (!result) await fsp.rm(filename, { force: true }).catch(() => {});
     throw error;
   } finally {
     // The archive remains durable even if a later deletion or audit step fails.
-    await release().catch(() => {});
+    await lock.release().catch(() => {});
   }
 }
 async function backupPath(req, id, options = {}) {

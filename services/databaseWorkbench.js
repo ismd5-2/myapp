@@ -108,13 +108,13 @@ async function query(body, connection = mongoose.connection) {
   const { col } = await documents.target({ database, collection }, connection);
   const { limit, offset } = explorer.page({ cursor: body.cursor, limit: body.limit || 10 });
   valid(limit <= MAX_PAGE && offset <= 100000);
-  const direction = body.direction === -1 ? -1 : 1;
-  valid(body.direction === undefined || body.direction === 1 || body.direction === -1);
-  const docs = await col
-    .find(match, { maxTimeMS: QUERY_MS, sort: { _id: direction }, skip: offset, limit: limit + 1 })
-    .toArray();
+  const docs = await queryCursor(col, match, { direction: body.direction, limit, offset }).toArray();
   const items = docs.slice(0, limit).map(item => documents.row(item));
   return { items, nextCursor: docs.length > limit ? String(offset + limit) : null };
+}
+function queryCursor(col, match, { direction = 1, offset = 0, limit = 10, maxTimeMS = QUERY_MS } = {}) {
+  valid(direction === 1 || direction === -1);
+  return col.find(match, { maxTimeMS, sort: { _id: direction }, skip: offset, limit: limit + 1 });
 }
 async function aggregate(body, connection = mongoose.connection) {
   const { database, collection, match } = settings(body);
@@ -228,4 +228,4 @@ async function modify(req, operation, connection = mongoose.connection) {
   );
   return { name: index, auditRecorded: !!update, status: "completed" };
 }
-module.exports = { filter, field, typed, keys, generatedName, query, aggregate, indexes, modify };
+module.exports = { filter, field, typed, keys, generatedName, query, queryCursor, aggregate, indexes, modify };

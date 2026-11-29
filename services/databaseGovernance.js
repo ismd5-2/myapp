@@ -272,33 +272,17 @@ async function decide(req, operation, connection = mongoose.connection) {
 async function execute(req, connection = mongoose.connection) {
   need(req, "database.write");
   const executor = actor(req),
-    key = id(req.body?.approvalId),
-    now = new Date();
-  const session = await connection.startSession();
-  let row;
-  try {
-    await session.withTransaction(async () => {
-      row = await Approval.findOne({ _id: key }).session(session).lean();
-      if (
-        !row ||
-        row.status !== "approved" ||
-        row.expiresAt <= now ||
-        !row.approvedBy ||
-        String(row.approvedBy) === String(row.requestedBy)
-      )
-        fail(409, "errors.conflict");
-      await documents.target({ database: row.database, collection: row.collectionName }, connection, true);
-      const result = await Approval.updateOne(
-        { _id: key, status: "approved", expiresAt: { $gt: now } },
-        { $set: { status: "executing", executedBy: executor } },
-        { session }
-      );
-      if (result.modifiedCount !== 1) fail(409, "errors.conflict");
-      await audit(session, req, "restore_claimed", row);
-    });
-  } finally {
-    await session.endSession();
-  }
+    key = id(req.body?.approvalId);
+  const row = await Approval.findOne({ _id: key }).lean();
+  if (
+    !row ||
+    row.status !== "approved" ||
+    row.expiresAt <= new Date() ||
+    !row.approvedBy ||
+    String(row.approvedBy) === String(row.requestedBy)
+  )
+    fail(409, "errors.conflict");
+  const currentApproval = { _id: key, status: "approved", approvedBy: row.approvedBy };
   try {
     const outcome = await documents.mutate(
       {
@@ -312,25 +296,30 @@ async function execute(req, connection = mongoose.connection) {
         }
       },
       "restore",
-      connection
-    );
-    await Approval.updateOne(
-      { _id: key, status: "executing" },
-      {
-        $set: {
-          status: "executed",
-          executedAt: new Date(),
-          result: { backupId: outcome.backupId, revision: outcome.revision }
-        }
+      connection,
+      async (session, result) => {
+        const update = await Approval.updateOne(
+          { ...currentApproval, expiresAt: { $gt: new Date() } },
+          {
+            $set: {
+              status: "executed",
+              executedBy: executor,
+              executedAt: new Date(),
+              result: { backupId: result.backupId, revision: result.revision }
+            }
+          },
+          { session }
+        );
+        if (update.modifiedCount !== 1) fail(409, "errors.conflict");
+        await audit(session, req, "restore_claimed", row);
       }
     );
     return { approvalId: String(key), status: "executed", revision: outcome.revision };
   } catch (error) {
-    await Approval.updateOne(
-      { _id: key, status: "executing" },
-      { $set: { status: "failed", executedAt: new Date() } }
-    ).catch(() => {});
-    // Deliberately fail closed: no retry of a potentially partially completed restore.
+    if (error.revisionConflict)
+      await Approval.updateOne(currentApproval, {
+        $set: { status: "failed", executedBy: executor, executedAt: new Date() }
+      }).catch(() => {});
     throw error;
   }
 }
