@@ -1227,6 +1227,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         if (query.q) params.set("q", query.q);
         if (failedOnly) params.set("status", "failed");
         if (archived) params.set("archived", "true");
+        params.set("includeTotal", "1");
         return request("/api/admin/core/jobs?" + params, { signal });
       },
       append: (items, { target }) => items.forEach(item => addJob(item, target)),
@@ -1337,7 +1338,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     host.append(eventCard);
 
     const eventQuery = (page, limit) => {
-      const query = new URLSearchParams({ page: String(page), limit: String(limit) });
+      const query = new URLSearchParams({ page: String(page), limit: String(limit), includeTotal: "1" });
       for (const [key, control] of Object.entries(eventFilters)) {
         if (!control.value.trim()) continue;
         const value =

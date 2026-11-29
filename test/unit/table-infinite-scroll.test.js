@@ -19,7 +19,7 @@ test("shared table helper loads ten rows at eighty percent of each table", () =>
   assert.match(scripts, /infiniteTable,/);
 });
 
-test("admin users and email logs use remote infinite pagination with ten rows", () => {
+test("admin users use managed tables while email logs retain their cursor pagination", () => {
   const admin =
     read("admin-assets/js/admin.js") +
     read("admin-assets/js/admin/analytics.js") +
@@ -29,7 +29,8 @@ test("admin users and email logs use remote infinite pagination with ten rows", 
     read("admin-assets/js/admin/addons.js") +
     read("admin-assets/js/admin/security.js");
   assert.match(admin, /const TABLE_PAGE_SIZE = 10/);
-  assert.match(admin, /userInfinite = App\.ui\.remoteTable/);
+  assert.match(admin, /userInfinite = App\.ui\.dataTable/);
+  assert.match(admin, /tableId: "admin.users"/);
   assert.match(admin, /emailInfinite = App\.ui\.remoteTable/);
   assert.match(admin, /mode: "page"/);
   assert.match(admin, /request\("\/api\/admin\/emails\?" \+ query, \{ signal \}\)/);
@@ -37,11 +38,13 @@ test("admin users and email logs use remote infinite pagination with ten rows", 
   assert.doesNotMatch(admin, /data-email-more/);
 });
 
-test("audit log uses cursor infinite loading instead of a load-more button", () => {
+test("audit log requests numbered pages or cursor batches through one managed table", () => {
   const audit = read("admin-assets/js/audit-log.js");
   assert.match(audit, /params\.set\("limit", String\(limit\)\)/);
-  assert.match(audit, /window\.App\.ui\.remoteTable/);
-  assert.match(audit, /fetchPage: \(\{ cursor, limit, query, signal \}\)/);
+  assert.match(audit, /window\.App\.ui\.dataTable/);
+  assert.match(audit, /fetchPage: \(\{ page, cursor, limit, query, signal, numbered \}\)/);
+  assert.match(audit, /if \(numbered\) params\.set\("page", String\(page\)\)/);
+  assert.match(audit, /else if \(cursor\) params\.set\("cursor", cursor\)/);
   assert.match(audit, /infinite\?\.destroy\(\)/);
   assert.doesNotMatch(audit, /window\.App\.infiniteTable/);
   assert.doesNotMatch(audit, /Load more/);
@@ -50,7 +53,7 @@ test("audit log uses cursor infinite loading instead of a load-more button", () 
 
 test("table infinite-scroll convention is documented", () => {
   const docs = read("docs/UI_CONVENTIONS.md");
-  assert.match(docs, /10 dòng/);
+  assert.match(docs, /50 dòng\/trang/);
   assert.match(docs, /80%/);
   assert.match(docs, /App\.infiniteTable/);
 });
@@ -63,5 +66,7 @@ test("existing remote tables use 80% threshold", () => {
 });
 
 test("table contract is required for future code", () => {
-  assert.match(read("AGENTS.md"), /Table Infinite Scroll/);
+  const agents = read("AGENTS.md");
+  assert.match(agents, /DataTables — chuẩn Web\/Admin/);
+  assert.match(agents, /50 dòng\/trang/);
 });

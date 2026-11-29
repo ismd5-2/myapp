@@ -171,7 +171,7 @@ async function list(options = {}) {
       .populate("actor", "name email username")
       .lean(),
     CoreEvent.countDocuments(filter),
-    Object.keys(filter).length ? CoreEvent.countDocuments({}) : null,
+    options.includeTotal && Object.keys(filter).length ? CoreEvent.countDocuments({}) : null,
     CoreEvent.findOne({}).sort({ _id: 1 }).select("createdAt").lean(),
     CoreEvent.findOne({}).sort({ _id: -1 }).select("createdAt").lean(),
     CoreEvent.countDocuments({ createdAt: { $lt: cutoff } })
@@ -179,7 +179,7 @@ async function list(options = {}) {
   return {
     items,
     total,
-    recordsTotal: recordsTotal ?? total,
+    ...(options.includeTotal ? { recordsTotal: recordsTotal ?? total } : {}),
     page: safePage,
     limit: safeLimit,
     retention: {

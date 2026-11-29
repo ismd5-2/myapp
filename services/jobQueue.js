@@ -276,7 +276,17 @@ async function enqueueDurable(name, payload = {}, options = {}) {
   return job.toObject();
 }
 
-async function list({ page, limit, status = "", name = "", q = "", cursor, mode, archived = false } = {}) {
+async function list({
+  page,
+  limit,
+  status = "",
+  name = "",
+  q = "",
+  cursor,
+  mode,
+  archived = false,
+  includeTotal = false
+} = {}) {
   const apiContract = require("./apiContract");
   const apiPagination = require("./apiPagination");
   if (status && !["queued", "running", "retry", "completed", "failed", "cancelled"].includes(status))
@@ -313,8 +323,9 @@ async function list({ page, limit, status = "", name = "", q = "", cursor, mode,
     return { items: items.slice(0, bounded.limit), limit: bounded.limit, nextCursor, hasMore: Boolean(nextCursor) };
   }
   const total = await CoreJob.countDocuments(filter);
-  const recordsTotal = status || name || q.trim() ? await CoreJob.countDocuments(scope) : total;
-  return { items, total, recordsTotal, page: bounded.page, limit: bounded.limit };
+  const result = { items, total, page: bounded.page, limit: bounded.limit };
+  if (includeTotal) result.recordsTotal = status || name || q.trim() ? await CoreJob.countDocuments(scope) : total;
+  return result;
 }
 
 async function detail(id) {

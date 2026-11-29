@@ -413,7 +413,7 @@
       node.textContent = text;
       return node;
     };
-    const t = (key, params) => App.t(["table_presentation", key].join("."), params);
+    const t = (key, params) => App.adminUI.tableText(key, params);
     const footer = element("div", "", "d-flex flex-wrap gap-3 align-items-center py-3");
     footer.dataset.tableId = options.tableId;
     const status = element("span", "", "text-muted fs-7");

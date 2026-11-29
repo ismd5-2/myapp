@@ -460,7 +460,7 @@ window.renderConfigCenter = async (host, ctx) => {
     clearTimeout(historyTimer);
     if (live() && historyModal) void refreshHistory();
   };
-  historyCard.append(node("h3", t("config_history"), "fs-4"), historyQuery, historyWrap);
+  historyCard.append(node("h3", t("config_history"), "fs-4"), historyWrap);
   historySection.dataset.configHistory = "1";
   historySection.hidden = true;
   historySection.append(historyCard);
@@ -468,6 +468,7 @@ window.renderConfigCenter = async (host, ctx) => {
     if (historyModal) return;
     valueModal?.dispose();
     historyWrap.append(historyTable);
+    historyWrap.before(historyQuery);
     historySection.hidden = false;
     historyModal = App.editors.open(historySection, {
       record: true,
@@ -479,6 +480,7 @@ window.renderConfigCenter = async (host, ctx) => {
         historyPager = null;
         historyBody.replaceChildren();
         historyTable.remove();
+        historyQuery.remove();
         historySection.hidden = true;
         historyModal = null;
       }

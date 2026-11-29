@@ -16,7 +16,9 @@ test("Admin remote lists use one shared 80% infiniteTable pagination with proper
   assert.match(source, /visitorInfinite\?\.destroy\(\)/);
   assert.doesNotMatch(source, /const moreHost =/);
   assert.doesNotMatch(source, /button\(\s*words\.more,/);
-  assert.match(read("admin-assets/js/admin/users.js"), /App\.ui\.remoteTable\(/);
+  const users = read("admin-assets/js/admin/users.js");
+  assert.match(users, /App\.ui\.dataTable\(/);
+  assert.match(users, /tableId: "admin.users"/);
   const system = read("admin-assets/js/admin/system.js");
   assert.match(system, /cronInfinite = App\.ui\.remoteTable\(/);
   assert.match(system, /emailInfinite = App\.ui\.remoteTable\(/);

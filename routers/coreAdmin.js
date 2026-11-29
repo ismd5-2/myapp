@@ -127,6 +127,7 @@ router.get("/jobs", async (req, res) => {
     status: String(req.query.status || ""),
     name: String(req.query.name || ""),
     q: req.query.q,
+    includeTotal: req.query.includeTotal === "1",
     cursor: req.query.cursor,
     mode: req.query.mode,
     archived: req.query.archived === "true"
@@ -197,6 +198,7 @@ router.get("/events", async (req, res) => {
       page: req.query.page,
       limit: req.query.limit,
       q: req.query.q,
+      includeTotal: req.query.includeTotal === "1",
       name: req.query.name,
       source: req.query.source,
       requestId: req.query.requestId,
