@@ -44,6 +44,30 @@ test(
       assert.ok(explain.plan.indexes.length > 0);
       assert.doesNotMatch(JSON.stringify(explain), /DB5_PRIVATE_NEVER_RETURN/);
       assert.doesNotMatch(JSON.stringify(explain), /queryPlanner|parsedQuery|winningPlan|apiToken/);
+      const options = { sort: [{ field: "sequence", direction: -1 }], fields: ["sequence"], limit: 2 };
+      const exact = await advisor.explain(
+        {
+          ...scope,
+          ...options,
+          conditions: { join: "and", conditions: [{ field: "status", op: "eq", type: "string", value: "ready" }] }
+        },
+        connection
+      );
+      const native = await collection
+        .find(
+          { $and: [{ status: "ready" }] },
+          {
+            projection: { _id: 1, sequence: 1 },
+            sort: { sequence: -1, _id: -1 },
+            limit: 3,
+            allowDiskUse: false
+          }
+        )
+        .explain("queryPlanner");
+      assert.deepEqual(
+        exact.plan,
+        advisor.inspectPlan(native.queryPlanner.winningPlan.queryPlan || native.queryPlanner.winningPlan)
+      );
       const usage = await advisor.usage({ ...scope, cursor: "0", limit: "1" }, connection);
       assert.equal(usage.items.length, 1);
       assert.equal(usage.nextCursor, "1");

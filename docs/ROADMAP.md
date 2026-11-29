@@ -1,3 +1,7 @@
+## Quản lý Database — nâng cấp truy vấn và chỉ mục — 2026-11-29
+
+Đợt này bổ sung xây dựng và phân tích truy vấn BSON theo cùng tùy chọn, cùng xem trước chỉ mục nhiều trường. Các bước tiếp theo gồm cursor theo khóa, thư viện truy vấn, vòng đời index có diễn tập và đối soát, di chuyển dữ liệu theo tác vụ, cùng diễn tập phục hồi giữa máy chủ.
+
 ## Admin Dashboard — phạm vi hoàn thiện — 2026-11-23
 
 Các thay đổi về nhóm Sự cố, hồ sơ phát hành, SEO, theo dõi tích hợp, cấu hình, quyền và Cửa hàng dùng cùng bảng mốc và hướng dẫn trong [Admin Dashboard](ADMIN_ROADMAP_COMPLETION.md). Ghi bằng chứng diễn tập, truy cập Google và production theo nguồn và phiên bản thực tế.

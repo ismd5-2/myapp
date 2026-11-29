@@ -2,7 +2,7 @@
 
 const mongoose = require("mongoose");
 const crypto = require("node:crypto");
-const { ObjectId } = require("bson");
+const { Decimal128, Long, ObjectId } = require("bson");
 const AppError = require("./appError");
 const documents = require("./databaseDocuments");
 const explorer = require("./databaseExplorer");
@@ -11,10 +11,13 @@ const Audit = require("../models/AuditLog");
 const QUERY_MS = 2000;
 const editorPolicy = require("./adminEditorPolicy");
 const MAX_MATCH = 4;
+const MAX_GROUP_CONDITIONS = 12;
+const MAX_GROUP_DEPTH = 2;
+const MAX_INDEX_DOCUMENTS = 100000;
 const MAX_PAGE = 20;
 const MAX_BYTES = 8192;
-const OPS = new Set(["eq", "ne", "gt", "gte", "lt", "lte", "in", "exists", "prefix"]);
-const TYPES = new Set(["string", "number", "boolean", "objectId", "date"]);
+const OPS = new Set(["eq", "ne", "gt", "gte", "lt", "lte", "in", "exists", "prefix", "is_null", "is_missing"]);
+const TYPES = new Set(["string", "number", "boolean", "objectId", "date", "long", "decimal128"]);
 const METRICS = new Set(["count", "sum", "avg", "min", "max"]);
 const SECRET =
   /(pass(word)?|token|secret|(?:api|access)[_-]?key|authorization|cookie|session|otp|credential|private[_-]?key)/i;
@@ -62,40 +65,86 @@ function typed(type, value) {
     valid(typeof value === "string" && /^[a-fA-F0-9]{24}$/.test(value));
     return new ObjectId(value);
   }
+  if (type === "long") {
+    valid(typeof value === "string" && /^-?(0|[1-9]\d{0,18})$/.test(value));
+    const integer = BigInt(value);
+    valid(integer >= -(2n ** 63n) && integer <= 2n ** 63n - 1n);
+    return Long.fromString(value);
+  }
+  if (type === "decimal128") {
+    valid(
+      typeof value === "string" && value.length <= 80 && /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(value)
+    );
+    try {
+      return Decimal128.fromString(value);
+    } catch {
+      valid(false);
+    }
+  }
   valid(typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/.test(value));
   const dt = new Date(value);
   valid(!Number.isNaN(dt.getTime()) && dt.toISOString().startsWith(value.slice(0, 19)));
   return dt;
 }
-function filter(input) {
-  if (input === undefined) return {};
-  valid(Array.isArray(input) && input.length <= editorPolicy.cap(MAX_MATCH));
-  const clauses = input.map(row => {
+function condition(row) {
+  valid(
+    row &&
+      typeof row === "object" &&
+      !Array.isArray(row) &&
+      Object.keys(row).every(key => ["field", "op", "type", "value"].includes(key))
+  );
+  const key = field(row.field);
+  valid(OPS.has(row.op));
+  const op = row.op;
+  if (op === "is_null" || op === "is_missing") {
+    valid(row.type === undefined && row.value === undefined);
+    return { [key]: op === "is_null" ? { $type: "null", $not: { $type: "array" } } : { $exists: false } };
+  }
+  valid(TYPES.has(row.type));
+  if (op === "exists") {
+    valid(row.type === "boolean" && typeof row.value === "boolean");
+    return { [key]: { $exists: row.value } };
+  }
+  if (op === "prefix") {
+    valid(row.type === "string" && typeof row.value === "string" && row.value.length > 0 && row.value.length <= 40);
+    return { [key]: { $regex: "^" + row.value.replace(/[.*+?^\$\{\}()|[\]\\]/g, "\\$&") } };
+  }
+  if (op === "in") {
+    valid(Array.isArray(row.value) && row.value.length >= 1 && row.value.length <= editorPolicy.cap(10));
+    return { [key]: { $in: row.value.map(item => typed(row.type, item)) } };
+  }
+  const value = typed(row.type, row.value);
+  return { [key]: op === "eq" ? value : { ["$" + op]: value } };
+}
+function filter(input, { requireConditions = false } = {}) {
+  if (input === undefined || Array.isArray(input)) {
+    const list = input || [];
     valid(
-      row &&
-        typeof row === "object" &&
-        !Array.isArray(row) &&
-        Object.keys(row).every(key => ["field", "op", "type", "value"].includes(key))
+      requireConditions ? list.length >= 1 && list.length <= MAX_MATCH : list.length <= editorPolicy.cap(MAX_MATCH)
     );
-    const key = field(row.field);
-    valid(OPS.has(row.op) && TYPES.has(row.type));
-    const op = row.op;
-    if (op === "exists") {
-      valid(row.type === "boolean" && typeof row.value === "boolean");
-      return { [key]: { $exists: row.value } };
-    }
-    if (op === "prefix") {
-      valid(row.type === "string" && typeof row.value === "string" && row.value.length > 0 && row.value.length <= 40);
-      return { [key]: { $regex: "^" + row.value.replace(/[^a-zA-Z0-9_ -]/g, "\\$&") } };
-    }
-    if (op === "in") {
-      valid(Array.isArray(row.value) && row.value.length >= 1 && row.value.length <= editorPolicy.cap(10));
-      return { [key]: { $in: row.value.map(item => typed(row.type, item)) } };
-    }
-    const value = typed(row.type, row.value);
-    return { [key]: op === "eq" ? value : { ["$" + op]: value } };
-  });
-  return clauses.length ? { $and: clauses } : {};
+    return list.length ? { $and: list.map(condition) } : {};
+  }
+  let remaining = MAX_GROUP_CONDITIONS;
+  function group(node, depth) {
+    valid(
+      remaining > 0 &&
+        depth <= MAX_GROUP_DEPTH &&
+        node &&
+        (node.join === "and" || node.join === "or") &&
+        Array.isArray(node.conditions) &&
+        node.conditions.length > 0 &&
+        node.conditions.length <= MAX_GROUP_CONDITIONS &&
+        Object.keys(node).every(key => key === "join" || key === "conditions")
+    );
+    return {
+      ["$" + node.join]: node.conditions.map(child => {
+        if (child && Object.hasOwn(child, "join")) return group(child, depth + 1);
+        valid(remaining-- > 0);
+        return condition(child);
+      })
+    };
+  }
+  return group(input, 0);
 }
 function settings(body) {
   bounded(body);
@@ -105,16 +154,32 @@ function settings(body) {
 }
 async function query(body, connection = mongoose.connection) {
   const { database, collection, match } = settings(body);
-  const { col } = await documents.target({ database, collection }, connection);
   const { limit, offset } = explorer.page({ cursor: body.cursor, limit: body.limit || 10 });
   valid(limit <= MAX_PAGE && offset <= 100000);
-  const docs = await queryCursor(col, match, { direction: body.direction, limit, offset }).toArray();
-  const items = docs.slice(0, limit).map(item => documents.row(item));
+  const options = queryOptions(body);
+  const { col } = await documents.target({ database, collection }, connection);
+  const docs = await queryCursor(col, match, { ...options, limit, offset }).toArray();
+  const items = docs.slice(0, limit).map(item => {
+    const row = documents.row(item);
+    return options.projection ? { ...row, editable: false, revision: null, readOnlyReason: "projection" } : row;
+  });
   return { items, nextCursor: docs.length > limit ? String(offset + limit) : null };
 }
-function queryCursor(col, match, { direction = 1, offset = 0, limit = 10, maxTimeMS = QUERY_MS } = {}) {
-  valid(direction === 1 || direction === -1);
-  return col.find(match, { maxTimeMS, sort: { _id: direction }, skip: offset, limit: limit + 1 });
+function queryOptions({ direction, sort, fields }) {
+  valid(direction === undefined || (sort === undefined && (direction === 1 || direction === -1)));
+  const order = sort === undefined ? { _id: direction ?? 1 } : keys(sort, { allowId: true });
+  if (!Object.hasOwn(order, "_id")) order._id = Object.values(order).at(-1);
+  if (fields === undefined) return { sort: order };
+  valid(Array.isArray(fields) && fields.length >= 1 && fields.length <= 12);
+  const paths = fields.map(field);
+  valid(paths.every(name => !name.startsWith("_id.")));
+  valid(
+    paths.every((name, i) => !paths.some((other, j) => i !== j && (name === other || name.startsWith(other + "."))))
+  );
+  return { sort: order, projection: Object.fromEntries([...new Set(["_id", ...paths])].map(name => [name, 1])) };
+}
+function queryCursor(col, match, { sort = { _id: 1 }, projection, offset = 0, limit = 10, maxTimeMS = QUERY_MS } = {}) {
+  return col.find(match, { maxTimeMS, allowDiskUse: false, sort, projection, skip: offset, limit: limit + 1 });
 }
 async function aggregate(body, connection = mongoose.connection) {
   const { database, collection, match } = settings(body);
@@ -137,7 +202,7 @@ async function aggregate(body, connection = mongoose.connection) {
     }))
   };
 }
-function keys(value) {
+function keys(value, { allowId = false } = {}) {
   valid(Array.isArray(value) && value.length >= 1 && value.length <= 3);
   const seen = new Set();
   const pairs = value.map(entry => {
@@ -148,7 +213,7 @@ function keys(value) {
         Object.keys(entry).every(key => ["field", "direction"].includes(key))
     );
     const key = field(entry.field);
-    valid(key !== "_id" && (entry.direction === 1 || entry.direction === -1) && !seen.has(key));
+    valid((allowId || key !== "_id") && (entry.direction === 1 || entry.direction === -1) && !seen.has(key));
     seen.add(key);
     return [key, entry.direction];
   });
@@ -157,9 +222,87 @@ function keys(value) {
 function generatedName(key) {
   return "db3_" + crypto.createHash("sha256").update(JSON.stringify(key)).digest("hex").slice(0, 18);
 }
+function managed(index) {
+  return (
+    typeof index?.name === "string" &&
+    /^db3_[a-f0-9]{18}$/.test(index.name) &&
+    index.key &&
+    Object.values(index.key).every(direction => direction === 1 || direction === -1) &&
+    generatedName(index.key) === index.name &&
+    !index.unique &&
+    !index.sparse &&
+    !index.hidden &&
+    !index.partialFilterExpression &&
+    index.expireAfterSeconds === undefined
+  );
+}
+function leadingKeys(prefix, key) {
+  return (
+    prefix.length <= key.length &&
+    prefix.every(([field, direction], i) => field === key[i][0] && direction === key[i][1])
+  );
+}
+async function previewIndex(input, connection = mongoose.connection) {
+  const body = bounded(input);
+  const key = keys(body.keys);
+  const name = generatedName(key);
+  if (body.database === undefined && body.collection === undefined) return { name };
+  const { col, collection, name: database } = await documents.target(body, connection);
+  const [existing, count] = await Promise.all([
+    col.listIndexes({ maxTimeMS: QUERY_MS }).toArray(),
+    col.estimatedDocumentCount({ maxTimeMS: QUERY_MS })
+  ]);
+  const entries = Object.entries(key);
+  const matches = [];
+  for (const index of existing) {
+    const indexed = Object.entries(index.key || {});
+    if (!indexed.length || !indexed.every(([, direction]) => direction === 1 || direction === -1)) continue;
+    const same = entries.length === indexed.length && leadingKeys(entries, indexed);
+    const relation = same
+      ? "same_keys"
+      : leadingKeys(indexed, entries)
+        ? "existing_prefix"
+        : leadingKeys(entries, indexed)
+          ? "candidate_prefix"
+          : null;
+    if (relation)
+      matches.push({
+        name: index.name,
+        relation,
+        unique: !!index.unique,
+        sparse: !!index.sparse,
+        hidden: !!index.hidden,
+        partial: !!index.partialFilterExpression,
+        collation: index.collation?.locale ?? null,
+        ttl: index.expireAfterSeconds !== undefined
+      });
+  }
+  return {
+    name,
+    namespace: { database, collection },
+    fields: body.keys,
+    estimatedDocuments: Number.isSafeInteger(count) && count >= 0 ? count : null,
+    maximumDocuments: MAX_INDEX_DOCUMENTS,
+    status:
+      !editorPolicy.unlimited() && documents.protectedCollection(collection)
+        ? "protected"
+        : existing.some(index => index.name === name)
+          ? "already_exists"
+          : !Number.isSafeInteger(count) || count < 0
+            ? "unavailable"
+            : count > MAX_INDEX_DOCUMENTS
+              ? "size_limit"
+              : "ready",
+    matches: matches.slice(0, 20),
+    truncated: matches.length > 20
+  };
+}
 async function indexes(query, connection = mongoose.connection) {
-  const { col } = await documents.target(query, connection);
-  const result = await col.listIndexes({ maxTimeMS: QUERY_MS }).toArray();
+  const { col, db, collection } = await documents.target(query, connection);
+  const [result, stats] = await Promise.all([
+    col.listIndexes({ maxTimeMS: QUERY_MS }).toArray(),
+    db.command({ collStats: collection, scale: 1, maxTimeMS: QUERY_MS }).catch(() => null)
+  ]);
   return {
     items: result.slice(0, 100).map(index => ({
       name: index.name,
@@ -167,7 +310,11 @@ async function indexes(query, connection = mongoose.connection) {
       unique: !!index.unique,
       sparse: !!index.sparse,
       expires: index.expireAfterSeconds ?? null,
-      managed: typeof index.name === "string" && index.name.startsWith("db3_")
+      partial: !!index.partialFilterExpression,
+      hidden: !!index.hidden,
+      collation: index.collation?.locale ?? null,
+      sizeBytes: Number.isSafeInteger(stats?.indexSizes?.[index.name]) ? stats.indexSizes[index.name] : null,
+      managed: managed(index)
     })),
     truncated: result.length > 100
   };
@@ -196,21 +343,12 @@ async function modify(req, operation, connection = mongoose.connection) {
     valid(!indexesBefore.some(entry => entry.name === index), 409);
     // Never create unique, sparse or TTL indexes from DB3: these can reject writes or erase data.
     const count = await col.estimatedDocumentCount({ maxTimeMS: QUERY_MS });
-    valid(count <= 100000, 403);
+    valid(Number.isSafeInteger(count) && count >= 0 && count <= MAX_INDEX_DOCUMENTS, 403);
   } else {
     index = body.name;
     valid(typeof index === "string" && /^db3_[a-f0-9]{18}$/.test(index));
     const existing = indexesBefore.find(item => item.name === index);
-    valid(
-      existing &&
-        index !== "_id_" &&
-        !existing.unique &&
-        !existing.sparse &&
-        !existing.partialFilterExpression &&
-        existing.expireAfterSeconds === undefined &&
-        generatedName(existing.key) === index,
-      403
-    );
+    valid(managed(existing), 403);
   }
   valid(body.confirm === index);
   const record = await log(req, operation, name, collection, index, "requested");
@@ -228,4 +366,17 @@ async function modify(req, operation, connection = mongoose.connection) {
   );
   return { name: index, auditRecorded: !!update, status: "completed" };
 }
-module.exports = { filter, field, typed, keys, generatedName, query, queryCursor, aggregate, indexes, modify };
+module.exports = {
+  filter,
+  field,
+  typed,
+  keys,
+  generatedName,
+  query,
+  queryOptions,
+  queryCursor,
+  aggregate,
+  indexes,
+  previewIndex,
+  modify
+};

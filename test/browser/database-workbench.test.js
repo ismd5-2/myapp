@@ -140,18 +140,54 @@ test(
           await page.$eval("[data-db-workbench] tbody tr", row => row.textContent.includes("DB3_SECRET_VALUE")),
           false
         );
-        const links = await page.$$(" [data-db-workbench] .nav-tabs a");
-        if (width < 500) await page.$eval('[data-db-workbench] .nav-tabs a[data-mode="aggregate"]', x => x.click());
-        else await links[1].click();
+        await page.evaluate(() => {
+          const wb = document.querySelector("[data-db-workbench]");
+          wb.querySelector(".btn-light-primary").click();
+          const condition = wb.querySelector("[data-query-condition]");
+          condition.querySelector("input").value = "status";
+          condition.querySelectorAll("input")[1].value = "ready";
+          wb.querySelector('input[placeholder="status, -updatedAt"]').value = "−price";
+          wb.querySelector("[data-query-explain]").click();
+        });
+        await page.waitForFunction(() => document.querySelector("[data-db-workbench] .badge")?.textContent);
+        assert.equal(
+          await page.$eval("[data-db-workbench] [data-query-condition] input", input => input.value),
+          "status"
+        );
+        assert.equal(
+          await page.$eval('[data-db-workbench] input[placeholder="status, -updatedAt"]', input => input.value),
+          "-price"
+        );
+        // The document pager can move the tab strip during a pointer click.
+        await page.$eval('[data-db-workbench] .nav-tabs a[data-mode="aggregate"]', x => x.click());
         const agg = await page.$eval("[data-db-workbench]", x => x.textContent);
-        assert.ok(agg.includes("Aggregation"));
-        if (width < 500) await page.$eval('[data-db-workbench] .nav-tabs a[data-mode="indexes"]', x => x.click());
-        else await links[2].click();
+        assert.ok(agg.includes(lang === "vi" ? "Tổng hợp" : "Aggregation"));
+        await page.$eval('[data-db-workbench] .nav-tabs a[data-mode="indexes"]', x => x.click());
         await page.waitForFunction(() => document.querySelectorAll("[data-db-workbench] tbody tr").length > 0, {
           timeout: 30000
         });
         const indexes = await page.$eval("[data-db-workbench]", x => x.textContent);
         assert.match(indexes, /_id_/);
+        await page.evaluate(() => {
+          const wb = document.querySelector("[data-db-workbench]");
+          wb.querySelector("[data-index-add]").click();
+          const keys = wb.querySelectorAll("[data-index-key]");
+          keys[0].querySelector("input").value = "status";
+          keys[1].querySelector("input").value = "price";
+          keys[1].querySelector("select").value = "-1";
+          keys[1].querySelector("[data-index-up]").click();
+          wb.querySelector("[data-index-preview-button]").click();
+        });
+        await page.waitForFunction(() => document.querySelector("[data-db-workbench] [data-index-preview] code"));
+        const preview = await page.$eval("[data-db-workbench] [data-index-preview]", node => node.textContent);
+        assert.match(preview, /price ↓, status ↑/);
+        assert.ok(preview.includes("db3_ci_browser.db3_records"));
+        await page.$eval("[data-db-workbench] [data-index-key] select", select => {
+          select.value = "1";
+          select.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        assert.equal(await page.$eval("[data-db-workbench] [data-index-preview]", node => node.textContent), "");
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
         await page.close();
       }
       assert.deepEqual(errors, []);

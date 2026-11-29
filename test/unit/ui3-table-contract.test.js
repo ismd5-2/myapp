@@ -94,7 +94,7 @@ test("UI3 Database Workbench delegates Query and Advisor cursor pages to shared 
   const chunk = src.slice(src.indexOf("  function queryView()"), src.indexOf("  function aggregateView()"));
   const advisor = src.slice(src.indexOf("  function advisorView()"), src.indexOf("  function activate("));
   assert.match(chunk, /App\.ui\.remoteTable\(/);
-  assert.match(chunk, /request\("query", \{ conditions, cursor: cursor \|\| "0", limit \}, \{ signal \}\)/);
+  assert.match(chunk, /request\("query", \{ \.\.\.query, cursor: cursor \|\| "0", limit \}, \{ signal \}\)/);
   assert.match(chunk, /infinite\?\.destroy\(\)/);
   assert.doesNotMatch(chunk, /App\.infiniteTable\(/);
   assert.match(advisor, /App\.ui\.remoteTable\(/);
