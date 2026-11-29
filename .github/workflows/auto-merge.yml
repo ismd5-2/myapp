@@ -26,6 +26,7 @@ jobs:
     name: Merge after Fast CI and quangpro lab validation
     if: >-
       github.repository_id == '1414460988'
+      && github.event.repository.private == true
       && github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.pull_requests[0].number != null
