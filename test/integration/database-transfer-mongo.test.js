@@ -1,9 +1,13 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
 const mongoose = require("mongoose");
-const { ObjectId, EJSON } = require("bson");
+const { Double, Long, ObjectId, EJSON } = require("bson");
 const transfer = require("../../services/databaseTransfer");
+const clear = require("../../services/databaseCollectionClear");
 const Preview = require("../../models/DatabaseTransferPreview");
 const Audit = require("../../models/AuditLog");
 const policy = require("../../services/adminEditorPolicy");
@@ -36,7 +40,9 @@ test(
         _id: new ObjectId(),
         name: "<img src=x onerror=alert(1)>",
         secret: "omit",
-        at: new Date("2026-01-01")
+        at: new Date("2026-01-01"),
+        amount: new Double(7),
+        sequence: Long.fromNumber(7)
       });
       const exported = await transfer.exportBundle(
         request({ database: db.databaseName, selection: { source: ["name", "at"] } })
@@ -52,6 +58,8 @@ test(
       assert.equal(full.collections[1].documents.length, 0);
       assert.equal(full.collections[0].documents[0].secret, "omit");
       assert.ok(full.collections[0].documents[0]._id.$oid);
+      assert.deepEqual(full.collections[0].documents[0].amount, { $numberDouble: "7.0" });
+      assert.deepEqual(full.collections[0].documents[0].sequence, { $numberLong: "7" });
       const source = await db.collection("source").findOne();
       const data = body("imported", [source], ["name", "at"]);
       const p = await run(() => transfer.preview(request(data)));
@@ -73,6 +81,33 @@ test(
       assert.ok(imported.at instanceof Date);
       assert.equal("secret" in imported, false);
       assert.equal(await Audit.countDocuments({ action: "database.import" }), 1);
+
+      const exact = request({
+        database: db.databaseName,
+        bundle: {
+          ...full,
+          collections: [
+            { ...full.collections[0], name: "typed_destination" },
+            { ...full.collections[1], name: "empty_destination" }
+          ]
+        },
+        selection: { typed_destination: null, empty_destination: null }
+      });
+      const exactPreview = await run(() => transfer.preview(exact));
+      const exactResult = await run(() =>
+        transfer.apply(
+          request({
+            ...exact.body,
+            previewId: exactPreview.id,
+            confirmDatabase: db.databaseName
+          })
+        )
+      );
+      assert.equal(exactResult.collections, 2);
+      const importedTypes = await db.collection("typed_destination").findOne({}, { promoteValues: false });
+      assert.ok(importedTypes.amount instanceof Double);
+      assert.ok(importedTypes.sequence instanceof Long);
+      assert.equal(await db.listCollections({ name: "empty_destination" }).hasNext(), true);
       // An unavailable audit store must not leave an actionable import preview.
       const untracked = body("audit_preview_rejected", [{ code: "untracked" }]);
       const beforePreviews = await Preview.countDocuments();
@@ -129,6 +164,37 @@ test(
         transfer.exportBundle(request({ database: "admin", selection: { source: null } })),
         e => e.statusCode === 403
       );
+
+      const directory = await fs.mkdtemp(path.join(os.tmpdir(), "database-clear-regression-"));
+      const custom = db.collection("mutable_clear_records");
+      const clearRequest = request({
+        database: db.databaseName,
+        collection: custom.collectionName,
+        confirmCollection: custom.collectionName,
+        expectedCount: 1,
+        backup: true
+      });
+      await custom.insertOne({ _id: "mutable", label: "archived", sequence: Long.fromNumber(7) });
+      const originalAuditUpdate = Audit.updateOne;
+      Audit.updateOne = async function (filter, update, options) {
+        const recorded = await originalAuditUpdate.call(this, filter, update, options);
+        if (update.$set?.metadata?.status === "backup_ready") {
+          await custom.updateOne({ _id: "mutable" }, { $set: { label: "newer revision" } });
+        }
+        return recorded;
+      };
+      try {
+        await assert.rejects(clear.execute(clearRequest, c, { backupRoot: directory }), { statusCode: 409 });
+        assert.equal((await custom.findOne()).label, "newer revision");
+        const failed = await Audit.findOne({ action: "database.collection_clear" }).lean();
+        assert.equal(failed.metadata.deletedCount, 0);
+        assert.equal(failed.metadata.status, "failed");
+        assert.match(failed.metadata.sha256, /^[a-f0-9]{64}$/);
+        assert.equal((await fs.readdir(directory)).length, 1);
+      } finally {
+        Audit.updateOne = originalAuditUpdate;
+        await fs.rm(directory, { recursive: true, force: true });
+      }
     } finally {
       await c.dropDatabase();
       await mongoose.disconnect();

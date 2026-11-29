@@ -124,11 +124,7 @@ function safeIndex(index) {
 async function explain(body, connection = mongoose.connection) {
   const request = scope(body);
   const { col } = await documents.target(request, connection);
-  const raw = await col
-    .find(request.match, { projection: { _id: 1 }, maxTimeMS: EXPLAIN_MS })
-    .sort({ _id: 1 })
-    .limit(10)
-    .explain("queryPlanner");
+  const raw = await workbench.queryCursor(col, request.match, { maxTimeMS: EXPLAIN_MS }).explain("queryPlanner");
   const plan = inspectPlan(raw?.queryPlanner?.winningPlan?.queryPlan || raw?.queryPlanner?.winningPlan || {});
   const existing = (await col.listIndexes({ maxTimeMS: EXPLAIN_MS }).toArray()).slice(0, MAX_INDEXES).map(safeIndex);
   return {
@@ -152,7 +148,7 @@ async function usage(input, connection = mongoose.connection) {
   const database = explorer.validateDatabase(input?.database);
   const collection = documents.safeCollection(input?.collection);
   const { col } = await documents.target({ database, collection }, connection);
-  const metadata = (await col.listIndexes({ maxTimeMS: EXPLAIN_MS }).toArray()).slice(0, MAX_INDEXES).map(safeIndex);
+  const metadata = await col.listIndexes({ maxTimeMS: EXPLAIN_MS }).toArray();
   let counters,
     status = "available",
     reason = null;
@@ -176,10 +172,10 @@ async function usage(input, connection = mongoose.connection) {
     checkedAt: new Date().toISOString(),
     usageStatus: status,
     reason,
-    scope: "node_local_since_mongodb_start",
-    total: metadata.length,
-    nextCursor: offset + limit < metadata.length ? String(offset + limit) : null,
-    items: metadata.slice(offset, offset + limit).map(index => {
+    scope: "node_local",
+    total: Math.min(metadata.length, MAX_INDEXES),
+    nextCursor: offset + limit < Math.min(metadata.length, MAX_INDEXES) ? String(offset + limit) : null,
+    items: metadata.slice(offset, Math.min(offset + limit, MAX_INDEXES)).map(index => {
       const entry = byName.get(index.name);
       const rawCount = entry?.accesses?.ops;
       const count =
@@ -187,9 +183,14 @@ async function usage(input, connection = mongoose.connection) {
           ? rawCount
           : rawCount?.toNumber?.();
       const validCount = Number.isSafeInteger(count) && count >= 0;
-      return { ...index, accesses: status === "available" && validCount ? count : null };
+      const since = entry?.accesses?.since;
+      return {
+        ...safeIndex(index),
+        accesses: validCount ? count : null,
+        since: since instanceof Date && Number.isFinite(since.getTime()) ? since.toISOString() : null
+      };
     }),
-    truncated: metadata.length >= MAX_INDEXES
+    truncated: metadata.length > MAX_INDEXES
   };
 }
 module.exports = { scope, sensitive, inspectPlan, suggest, safeIndex, explain, usage };

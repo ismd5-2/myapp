@@ -98,6 +98,22 @@ test(
       const approved = await gov.decide(context(reviewer, { approvalId: requested.id }), "approve", db);
       assert.equal(approved.status, "approved");
       assert.equal(approved.approvedBy, String(reviewer));
+      const originalApprovalUpdate = Approval.updateOne;
+      Approval.updateOne = function (filter, update, options) {
+        if (update.$set?.status === "executed") throw Error("terminal state unavailable");
+        return originalApprovalUpdate.call(this, filter, update, options);
+      };
+      try {
+        await assert.rejects(
+          gov.execute(context(operator, { approvalId: requested.id }), db),
+          /terminal state unavailable/
+        );
+      } finally {
+        Approval.updateOne = originalApprovalUpdate;
+      }
+      assert.equal((await col.findOne({ _id: sample._id })).name, "after");
+      assert.equal((await Approval.findById(requested.id)).status, "approved");
+      assert.equal(await Audit.countDocuments({ action: "database.document_restore" }), 0);
       const attempts = await Promise.allSettled([
         gov.execute(context(operator, { approvalId: requested.id }), db),
         gov.execute(context(author, { approvalId: requested.id }), db)

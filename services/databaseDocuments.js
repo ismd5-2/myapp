@@ -241,7 +241,7 @@ function expectation(revision) {
   if (revision !== null && (typeof revision !== "string" || !/^[a-f0-9]{64}$/.test(revision))) fail();
   return revision;
 }
-async function mutateInternal(req, action, connection = mongoose.connection) {
+async function mutateInternal(req, action, connection, completeTransaction) {
   const body = req.body || {};
   const { name, collection, col } = await target(body, connection, true);
   if (!req.user?._id) fail(403, "errors.forbidden");
@@ -272,7 +272,11 @@ async function mutateInternal(req, action, connection = mongoose.connection) {
     await session.withTransaction(async () => {
       const id = createDoc?._id || requestedId;
       const before = await col.findOne({ _id: id }, { session, maxTimeMS: TIMEOUT_MS });
-      if (action === "create" ? !!before : version(before) !== expected) fail(409, "errors.conflict");
+      if (action === "create" ? !!before : version(before) !== expected) {
+        const error = new AppError(409, "errors.conflict");
+        error.revisionConflict = true;
+        throw error;
+      }
       if (action !== "create" && action !== "restore" && !before) fail(404, "errors.not_found");
       if (before && Buffer.byteLength(EJSON.stringify(before)) > editorPolicy.cap(MAX_BYTES))
         fail(413, "errors.validation");
@@ -335,6 +339,7 @@ async function mutateInternal(req, action, connection = mongoose.connection) {
         { session }
       );
       outcome = { id: idString(id), revision: version(after), backupId: String(backup[0]._id), deleted: !after };
+      if (completeTransaction) await completeTransaction(session, outcome);
     });
   } catch (error) {
     if (error instanceof AppError) throw error;
@@ -366,8 +371,8 @@ async function mutateInternal(req, action, connection = mongoose.connection) {
   }
   return outcome;
 }
-function mutate(req, action, connection = mongoose.connection) {
-  return editorPolicy.run(req.user, () => mutateInternal(req, action, connection));
+function mutate(req, action, connection = mongoose.connection, completeTransaction) {
+  return editorPolicy.run(req.user, () => mutateInternal(req, action, connection, completeTransaction));
 }
 async function history(query, connection = mongoose.connection) {
   const { name, collection } = await target(query, connection);

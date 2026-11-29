@@ -1,7 +1,7 @@
 # DB5 — Read-only MongoDB Query Advisor & Index Usage
 
 ## Scope
-Admin → Advanced System → Database Explorer → select a database and collection → Metronic **Query Advisor (DB5)** tab inside DB3 Query/Index Workbench. Built on `isbase64/myapp` with vi/en keys, AJAX, and 80% automatic pagination.
+Admin → Advanced System → Database Explorer → select a database and collection → Metronic **Query Advisor** tab inside Query/Index Workbench. The tab uses vi/en keys, AJAX, and 80% automatic pagination.
 
 DB5 does **not** overlap DB4's approval / backup workflows. DB4 remains awaiting separate authenticated production-browser acceptance by Work.
 
@@ -15,7 +15,7 @@ DB5 does **not** overlap DB4's approval / backup workflows. DB4 remains awaiting
 ## Interface
 The DB5 tab reuses the Metronic Nav Tabs and typed condition builder from DB3; click **Analyze Query Planner** for reported plan stages, actual chosen indexes and optional review-only candidate fields. Candidate indexes are **not** automatically created; the operator must separately inspect the workload, selectivity, write amplification, disk capacity and independent backup. If still appropriate, use existing DB3 Index Management, including recent auth, preview and confirmation.
 
-Index usage table is server-paginated with automatic load at approximately 80% scroll, and supports Refresh. Its counters are scoped to the current MongoDB node and may reset on restart; 0 uses observed is **not** proof an index can be dropped. The screen never claims a measured query latency or a cluster-wide rate.
+The Query Planner uses the same first-page query shape as Query Builder. Index usage is paginated with automatic load at approximately 80% scroll and supports Refresh. Each counter is local to the MongoDB node, with its own `since` timestamp. Restart and index changes can reset the counters. Zero uses alone does not justify dropping an index.
 
 ## Failure modes
 - HTTP 400 for malformed/empty conditions, unsafe paths, oversize or invalid cursor/limit.

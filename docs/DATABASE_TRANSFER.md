@@ -16,11 +16,16 @@ DB2 protected-collection restrictions. System databases/views are excluded.
 
 Import is insert-only with preview and exact target-name confirmation. A preview
 is bound to owner, selected fields, payload digest and target for ten minutes.
-Duplicate IDs are reported in preview; other unique indexes are enforced on apply.
+The conflict count in preview covers duplicate IDs and IDs already present at
+the destination. Other unique indexes and validators are enforced on apply.
 Any write/unique/audit failure rolls back the entire import transaction. Concurrent
 or lost-response retries on a successful preview return the existing receipt.
 Field/file changes require a new preview. Omitting _id generates new IDs and may
 break references. No automatic overwrite, deletion or full database restore occurs.
+
+Empty selected collections are created at the destination when absent, within the
+same import transaction. Export keeps the original BSON types in canonical
+Extended JSON.
 
 Limits: 16 MiB JSON request, 20,000 records and 500 collections per transfer. Oversize
 exports fail without emitting a partial file. MongoDB replica-set transactions are

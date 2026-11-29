@@ -10,10 +10,9 @@ Admin Dashboard → Hệ thống nâng cao → Quản lý Database → choose da
 - Business-critical and registered Mongoose collections are denied regardless of Admin editing privileges; append-only vpsevents is explicitly eligible alongside unregistered custom collections.
 - At most 100,000 documents and 256 MiB uncompressed backup bytes per operation; large collections require separate maintenance.
 - Gzip Extended JSON Lines pre-deletion archives are written under /app/backups/database-collection-clear on the persistent backups_data Docker volume, with restrictive 0700 directory and 0600 file permissions. Files contain original unmasked secrets. Archive SHA-256, backup ID, and deletion counts are recorded in Audit Log.
-- Deletes only backed-up IDs in 200-document batches; newer records are not included. For vpsevents the preview provides a timestamp cutoff, excluding newly written events.
-- MongoDB per-collection lease blocks concurrent clears. Audit creation and successful durable backup occur before deletion.
-- Backup/audit failure before deletion leaves data intact. Failure mid-delete can leave partial deletion with audit status partial_failure; manual restore from backup is needed.
-- Custom collections being actively modified should be paused during cleanup; concurrent in-place updates cannot be atomically protected by this maintenance operation.
+- Deletes only backed-up records in 200-document transactions. Before deleting, each transaction checks that the documents match the archived revisions. A change or missing record aborts that batch. For vpsevents the preview provides a timestamp cutoff, excluding newer events.
+- MongoDB replica-set transactions are required. A renewable per-collection lease is checked in every deletion transaction. Audit creation and a synced archive precede deletion; audit progress and each deletion commit together.
+- Backup or audit failure before deletion leaves data intact. Earlier batches can be committed if a later batch fails; audit records the committed count and archive checksum. Inspect the audit record and retained archive before retrying or restoring. Pause writes to custom collections to avoid an interrupted cleanup.
 - Download archives for offsite retention, treat backups as secrets, and manage retention manually. The archive is not a full-database point-in-time backup.
 
 Deploying this change never clears any records automatically.

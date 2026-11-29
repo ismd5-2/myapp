@@ -71,6 +71,7 @@ function plan(body) {
   let count = 0;
   const collections = [];
   for (const item of bundle.collections) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) fail();
     const name = documents.safeCollection(item.name);
     if (names.has(name) || name === "databasetransferpreviews") fail();
     names.add(name);
@@ -165,7 +166,9 @@ async function exportBundle(req, connection = mongoose.connection) {
           bytes = 0;
         for (const target of targets) {
           const rows = [];
-          const cursor = target.col.find({}, { session, maxTimeMS: 10000 }).limit(MAX_DOCUMENTS + 1);
+          const cursor = target.col
+            .find({}, { session, maxTimeMS: 10000, promoteValues: false })
+            .limit(MAX_DOCUMENTS + 1);
           try {
             for await (const doc of cursor) {
               const row = EJSON.serialize(project(doc, selection[target.collection]), { relaxed: false });
@@ -204,7 +207,7 @@ async function importTarget(database, name, connection) {
   const db = await databaseTarget(database, connection);
   const rows = await db.listCollections({ name }, { nameOnly: true, maxTimeMS: 2500 }).toArray();
   if (rows.some(row => row.type === "view")) fail(403, "errors.forbidden");
-  return { col: db.collection(name) };
+  return { db, name, col: db.collection(name), exists: rows.length > 0 };
 }
 async function preview(req, connection = mongoose.connection) {
   authorize(req, "import");
@@ -272,7 +275,9 @@ async function apply(req, connection = mongoose.connection) {
         await Preview.updateOne({ _id: record._id, result: null }, { $set: { result } }, { session });
         for (let i = 0; i < targets.length; i++) {
           const rows = selected.collections[i].documents;
-          if (rows.length) await targets[i].col.insertMany(rows, { session, ordered: true });
+          const target = targets[i];
+          if (rows.length) await target.col.insertMany(rows, { session, ordered: true });
+          else if (!target.exists) await target.db.createCollection(target.name, { session });
         }
         await Audit.create(
           [
@@ -287,11 +292,11 @@ async function apply(req, connection = mongoose.connection) {
           { session }
         );
       },
-      { writeConcern: { w: "majority" }, maxCommitTimeMS: 10000 }
+      { readConcern: { level: "local" }, writeConcern: { w: "majority" }, maxCommitTimeMS: 10000 }
     );
     return result;
   } catch (error) {
-    if (error.code === 11000) fail(409, "database_transfer.conflict");
+    if (error.code === 11000 || error.code === 48) fail(409, "database_transfer.conflict");
     throw error;
   } finally {
     await session.endSession();
