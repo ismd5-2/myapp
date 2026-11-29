@@ -1,3 +1,7 @@
+## Trạng thái triển khai Production — 2026-11-29
+
+- Lịch sử hiển thị nhãn xanh khi bản triển khai đã được xác minh. Lỗi có tên bước, giải thích tiếng Việt hoặc tiếng Anh và liên kết đến lượt chạy GitHub Actions.
+
 ## Trang lỗi HTTP khi gián đoạn — 2026-11-29
 
 - Fleet dùng trang 502, 503 và 504 đã xuất bản trong Admin cho phản hồi HTML do proxy tạo. API giữ mã HTTP và trả JSON.

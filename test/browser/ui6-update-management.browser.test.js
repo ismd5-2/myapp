@@ -82,11 +82,12 @@ async function fixture() {
     pending: 0,
     hold: null,
     rateLimited: false,
-    release: null
+    release: null,
+    runs: []
   };
   const json = (res, data, status = 200) =>
     res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ data }));
-  const production = () => ({ version: 2, repository: canonical, runs: [] });
+  const production = () => ({ version: 2, repository: canonical, runs: state.runs });
   const snapshot = () => ({
     available: true,
     current: { sha },
@@ -300,6 +301,101 @@ test(
             }
           }
         }
+      }
+    });
+
+    await t.test("deployment history uses verified success and localized failure details", async () => {
+      const now = new Date().toISOString();
+      const run = (runId, fields) => ({
+        repository: canonical,
+        url: "https://github.com/" + canonical + "/actions/runs/" + runId,
+        runId,
+        attempt: 1,
+        sha,
+        status: "completed",
+        conclusion: "success",
+        source: "auto",
+        startedAt: now,
+        updatedAt: now,
+        ...fields
+      });
+      const failedStep = name => ({ name, status: "completed", conclusion: "failure" });
+      state.runs = [
+        run(811, {
+          outcome: "deployed",
+          host: { phase: "post_verification_pending", reason: "release_inputs_changed" },
+          jobsError: { step: "read_jobs", reason: "github_rate_limited", httpStatus: 429 }
+        }),
+        run(812, {
+          conclusion: "failure",
+          host: { phase: "deployment_failed", reason: "insufficient_docker_storage" },
+          steps: [failedStep("Deploy to production / Deploy verified commit")]
+        }),
+        run(813, {
+          conclusion: "failure",
+          steps: [
+            failedStep("Verify main CI, VPS3 and production release scope / Verify exact commit and tested PR evidence")
+          ]
+        }),
+        run(814, {
+          outcome: "post_verification_pending",
+          host: { phase: "post_verification_pending", reason: "fleet_runtime_drift" }
+        }),
+        run(815, {}),
+        run(816, {
+          conclusion: "failure",
+          outcome: "scope_blocked",
+          host: { phase: "scope_blocked", reason: "unknown_future_host_reason" }
+        }),
+        run(817, { outcome: "no_app_changes", host: { phase: "no_app_changes", reason: "non_runtime_changes" } })
+      ];
+      try {
+        for (const lang of ["vi", "en"]) {
+          const page = await browser.newPage();
+          try {
+            await mount(page, base, lang, lang === "vi" ? "dark" : "light", 390);
+            await page.waitForSelector('[data-production-run="817-1"] summary');
+            const readRun = id =>
+              page.$eval('[data-production-run="' + id + '-1"]', entry => ({
+                success: entry.querySelector("summary .text-success-emphasis")?.textContent,
+                warning: entry.querySelector(".text-warning-emphasis")?.textContent,
+                detail: entry.querySelector("div.text-danger-emphasis")?.textContent,
+                text: entry.textContent,
+                href: entry.querySelector("a")?.getAttribute("href")
+              }));
+            const success = await readRun(811);
+            assert.equal(success.success, lang === "vi" ? "Triển khai thành công" : "Deployment successful");
+            assert.equal(success.detail, undefined);
+            assert.ok(success.warning);
+            assert.doesNotMatch(success.text, /release_inputs_changed|post_verification_pending|VPS error|Lỗi VPS/);
+
+            const storage = await readRun(812);
+            assert.match(storage.detail, /4 GiB/);
+            assert.match(storage.detail, lang === "vi" ? /Triển khai commit đã xác minh/ : /Deploy verified commit/);
+            assert.doesNotMatch(storage.text, /insufficient_docker_storage/);
+            assert.equal(storage.href, "https://github.com/" + canonical + "/actions/runs/812");
+
+            const ci = await readRun(813);
+            assert.match(ci.detail, lang === "vi" ? /kiểm thử PR/ : /tested PR evidence/);
+            assert.match(ci.detail, lang === "vi" ? /nhật ký GitHub/ : /GitHub Actions log/);
+
+            const waiting = await readRun(814);
+            assert.match(waiting.text, lang === "vi" ? /cụm Fleet/ : /Fleet nodes/);
+            for (const id of [814, 815, 817]) {
+              const entry = await readRun(id);
+              assert.equal(entry.success, undefined);
+              assert.equal(entry.detail, undefined);
+            }
+
+            const blocked = await readRun(816);
+            assert.match(blocked.detail, lang === "vi" ? /nhật ký GitHub/ : /GitHub Actions log/);
+            assert.doesNotMatch(blocked.text, /unknown_future_host_reason/);
+          } finally {
+            await page.close();
+          }
+        }
+      } finally {
+        state.runs = [];
       }
     });
 

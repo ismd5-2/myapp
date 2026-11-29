@@ -480,6 +480,46 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     const label = productionLabel(status);
     return label === key ? String(status).replaceAll("_", " ") : label;
   };
+  const deploymentStatus = run =>
+    run.outcome || (run.conclusion === "success" ? "success_unverified" : run.conclusion) || run.status || "pending";
+  const failedStatuses = new Set([
+    "failure",
+    "timed_out",
+    "startup_failure",
+    "action_required",
+    "stale",
+    "rolled_back",
+    "recovery_required",
+    "scope_blocked"
+  ]);
+  const warningStatuses = new Set(["success_unverified", "post_verification_pending", "dispatch_not_found"]);
+  const deploymentStepKeys = new Map([
+    ["Run actions/checkout@v4", "deploy_checkout"],
+    ["Verify exact commit and tested PR evidence", "deploy_verify_ci"],
+    ["Verify approved AWS target before SSH", "deploy_verify_aws_target"],
+    ["Stage optional new-owner CI credential over pinned SSH stdin", "deploy_prepare_runner_credential"],
+    ["Deploy verified commit", "deploy_verified_commit"],
+    ["Remove staged host credential", "deploy_remove_runner_credential"]
+  ]);
+  const deploymentPhaseLabel = phase => {
+    const key = `update_management.steps.${phase}`;
+    const label = App.t(`update_management.steps.${phase}`);
+    return label === key ? "" : label;
+  };
+  const deploymentStepLabel = name => {
+    const key = deploymentStepKeys.get(name?.split(" / ").at(-1));
+    return key ? deploymentPhaseLabel(key) || name : name;
+  };
+  const deploymentReason = value => {
+    if (typeof value !== "string" || !/^[a-z0-9_-]{1,95}(?::[a-z0-9_-]{1,50})?$/.test(value)) return "";
+    const base = value.split(":")[0];
+    for (const code of new Set([value.replace(":", "_"), base])) {
+      const key = `update_management.reasons.${code}`;
+      const label = App.t(`update_management.reasons.${code}`);
+      if (label !== key) return label;
+    }
+    return "";
+  };
   const githubRunLink = run => {
     if (
       !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(run?.repository || "") ||
@@ -509,7 +549,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   };
   const renderProductionRuns = runs => {
     runs = runs.filter(run => {
-      const outcome = run.outcome || run.conclusion;
+      const outcome = deploymentStatus(run);
       return (
         (!statusFilter.value || outcome === statusFilter.value) &&
         (!sourceFilter.value || run.source === sourceFilter.value) &&
@@ -535,19 +575,18 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       entry.dataset.productionRun = key;
       entry.open = key === (selectedRun || (runs[0] && productionRunKey(runs[0])));
       const elapsed = duration(run.startedAt, run.updatedAt);
-      const row = node(
-        "summary",
-        [
-          productionStatusLabel(run),
-          productionLabel(run.source || "github"),
-          short(run.sha),
-          date(run.startedAt),
-          elapsed
-        ]
-          .filter(Boolean)
-          .join(" · "),
-        "fw-semibold text-break cursor-pointer"
-      );
+      const status = deploymentStatus(run);
+      const tone =
+        status === "deployed"
+          ? "text-success-emphasis"
+          : failedStatuses.has(status)
+            ? "text-danger-emphasis"
+            : warningStatuses.has(status)
+              ? "text-warning-emphasis"
+              : "";
+      const row = node("summary", "", "fw-semibold text-break cursor-pointer");
+      const metadata = [productionLabel(run.source || "github"), short(run.sha), date(run.startedAt), elapsed];
+      row.append(node("span", productionStatusLabel({ status }), tone), " · " + metadata.filter(Boolean).join(" · "));
       row.addEventListener("click", event => {
         event.preventDefault();
         const open = !entry.open;
@@ -560,22 +599,44 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       const content = node("div", "", "mt-2 ps-4");
       const link = githubRunLink(run);
       if (link) content.append(link);
-      if (run.error) content.append(node("div", operationError(run.error), "text-danger"));
-      if (run.jobsError) content.append(node("div", operationError(run.jobsError), "text-danger"));
-      if (run.host?.phase) {
-        const label = `update_management.steps.${run.host.phase}`;
-        const phase = App.t(label);
-        content.append(node("div", phase === label ? run.host.phase : phase, "text-muted text-break"));
-      }
-      if (/^[a-zA-Z0-9_.:-]{1,120}$/.test(run.host?.reason || ""))
-        content.append(node("div", productionLabel("host_error") + " · " + run.host.reason, "text-danger text-break"));
-      for (const step of run.steps || []) {
-        const result = step.conclusion || step.status || "pending";
-        const style = ["failure", "timed_out", "startup_failure"].includes(result) ? "text-danger" : "text-muted";
+      if (run.error) content.append(node("div", operationError(run.error), "text-warning-emphasis text-break"));
+      if (run.jobsError) content.append(node("div", operationError(run.jobsError), "text-warning-emphasis text-break"));
+      const phase = status === "deployed" ? "deployed" : run.host?.phase;
+      const phaseLabel = phase && deploymentPhaseLabel(phase);
+      const hostFailed = phase === "deployment_failed" || failedStatuses.has(phase);
+      if (hostFailed || failedStatuses.has(status)) {
+        const failedStep = run.steps?.find(step => failedStatuses.has(step.conclusion));
+        const step = failedStep?.name
+          ? deploymentStepLabel(failedStep.name)
+          : phaseLabel || productionLabel("deploy_production");
+        const reason =
+          (hostFailed && deploymentReason(run.host?.reason)) || productionLabel("deploy_failure_details_unavailable");
         content.append(
           node(
             "div",
-            [step.name, productionStatusLabel(step), duration(step.startedAt, step.finishedAt)]
+            App.t("update_management.deploy_failure_detail", { step, reason }),
+            "text-danger-emphasis text-break"
+          )
+        );
+      } else {
+        if (phaseLabel && (phase !== status || status === "deployed"))
+          content.append(node("div", phaseLabel, "text-muted text-break"));
+        if (status === "post_verification_pending") {
+          const reason = deploymentReason(run.host?.runtime?.reason || run.host?.reason);
+          if (reason) content.append(node("div", reason, "text-warning-emphasis text-break"));
+        }
+      }
+      for (const step of run.steps || []) {
+        const result = step.conclusion || step.status || "pending";
+        const style = failedStatuses.has(result)
+          ? status === "deployed"
+            ? "text-warning-emphasis"
+            : "text-danger-emphasis"
+          : "text-muted";
+        content.append(
+          node(
+            "div",
+            [deploymentStepLabel(step.name), productionStatusLabel(step), duration(step.startedAt, step.finishedAt)]
               .filter(Boolean)
               .join(" · "),
             style + " text-break"
@@ -1466,7 +1527,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     row("evaluated", release?.evaluatedSha);
     row("observed", date(release?.remoteObservedAt));
     row("policy", analysis?.policyVersion);
-    row("reason", release?.reason);
+    row("reason", release?.reason && (deploymentReason(release.reason) || scopeText("reason_unavailable")));
     row("actions", analysis?.requiredActions?.map(action => scopeText(action)).join(", "));
     row("ci", data.ci?.verified === true ? scopeText("ci_verified") : scopeText("ci_pending"));
     const nodes = Object.entries(runtime?.nodes || {});
