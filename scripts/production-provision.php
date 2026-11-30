@@ -609,6 +609,10 @@ function productionSetupStatus(): array
 function productionStageCredentials(string $path, string $candidate, callable $save, bool $public = false): void
 {
     $token = productionInstallationToken();
+    if ($public) {
+        productionAppRequest('read_repository_public_key', $token, 'GET',
+            $path . '/environments/' . PRODUCTION_PUBLIC_ENVIRONMENT . '/secrets/public-key');
+    }
     $values = [];
     foreach (['SERVER_HOST', 'SERVER_USER', 'SERVER_PORT'] as $name) {
         $values[$name] = productionVaultRead($name);
