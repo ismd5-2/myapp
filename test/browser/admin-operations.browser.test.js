@@ -222,14 +222,15 @@ test(
                     };
                   });
                   const prefixInput = inspector + ' input[type="text"]';
+                  const keyType = inspector + ' select:has(option[value="string"])';
                   await page.waitForSelector(prefixInput);
                   await page.$eval(prefixInput, input => (input.value = "fixture:"));
-                  await page.select(inspector + " select", "string");
+                  await page.select(keyType, "string");
                   await clickText(page, inspector + " button", "search");
                   const cursorFooter = '[data-table-id="admin.redis-keys"]';
                   await page.waitForSelector(cursorFooter + " button:not([hidden]):not([disabled])");
                   await page.$eval(prefixInput, input => (input.value = "edited:"));
-                  await page.select(inspector + " select", "hash");
+                  await page.select(keyType, "hash");
                   await page.$eval(cursorFooter + " button:not([hidden]):not([disabled])", button => button.click());
                   await page.waitForFunction(
                     selector => document.querySelector(selector).textContent.includes("fixture:second"),
