@@ -1,3 +1,9 @@
+## Core QuangIT C0–C6 — 2026-11-30
+
+C0 xác định đường gọi trên mã nguồn, nguồn trạng thái và fixture lab. C1 tập trung phiên đăng nhập, quyền hiệu lực và liên kết nhật ký. C2 dùng khôi phục bản sao cách ly để kiểm luồng từ xác nhận đến tác vụ và biên nhận. Xem [điểm tích hợp Core](PROJECT_STATUS.md#core-quangit-c0c2--2026-11-30).
+
+C3 đối chiếu cấu hình theo phiên bản, Feature Flags và việc xác minh deploy/rollback. C4 mở rộng hộp thông báo theo quyền. C5 chuẩn hóa luồng upload, nhập/xuất và thùng rác. C6 dùng lại Studio cho nội dung và Việt–Anh. Ghi bằng chứng Git, lab, CI và runtime riêng cho từng mốc.
+
 ## Metronic DataTables — phần còn lại
 
 Đối chiếu [ma trận nguồn](UI3_TABLE_INVENTORY.md) với danh mục cấu hình và bằng chứng trên quangpro. Kiểm thử hồi quy các danh sách trong kế hoạch. Xác minh luồng nâng cấp Addon với package đã cài và chạy kiểm thử phát hành theo commit của nhánh khi có quyền đồng bộ. Mở một PR sau khi hoàn tất phạm vi chuyển đổi.

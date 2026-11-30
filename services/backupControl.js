@@ -267,9 +267,57 @@ async function plan(id, scope = "full", components = null) {
     digest: info.restorable ? await digest(id) : null
   };
   result.previewToken = result.allowed ? mac(previewPayload(result)) : null;
+  result.requestKey = result.allowed ? crypto.randomBytes(16).toString("hex") : null;
   return result;
 }
 async function enqueue(id, scope, confirmation, actor, preview = null, components = null) {
+  const requestKey = preview?.requestKey;
+  if (requestKey != null && (typeof requestKey !== "string" || !/^[a-f0-9]{32}$/.test(requestKey)))
+    throw new AppError(400, "errors.validation");
+  const previewProofHash = requestKey
+    ? crypto
+        .createHash("sha256")
+        .update(String(preview.token || ""))
+        .digest("hex")
+    : "";
+  const jobId = requestKey
+    ? crypto
+        .createHash("sha256")
+        .update(JSON.stringify(["backup-recovery", String(actor), requestKey]))
+        .digest("hex")
+        .slice(0, 32)
+    : crypto.randomBytes(16).toString("hex");
+  const jobFile = path.join(root(), "jobs", jobId + ".json");
+  let previous;
+  if (requestKey) {
+    previous = await readRequest(jobId, { verifyDigest: false }).catch(error => {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    });
+    if (previous) {
+      const selected = selection(scope, components);
+      if (
+        previous.actor !== String(actor) ||
+        previous.backupId !== id ||
+        previous.scope !== selected.scope ||
+        JSON.stringify(previous.components) !== JSON.stringify(selected.components) ||
+        previous.digest !== preview.digest ||
+        previous.currentSha !== preview.currentSha ||
+        previous.previewProofHash !== previewProofHash ||
+        confirmation !== `RESTORE ${id} ${selected.scope.toUpperCase()}`
+      )
+        throw new AppError(409, "admin.backup_preview_changed");
+      try {
+        const job = JSON.parse(await fs.readFile(jobFile, "utf8"));
+        if (job.backupId !== id || job.scope !== selected.scope || typeof job.status !== "string")
+          throw new AppError(409, "admin.backup_preview_changed");
+        return { id: jobId, status: job.status };
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+        // Only the queue mirror is missing. Recheck the ordinary admission below.
+      }
+    }
+  }
   const result = await plan(id, scope, components);
   if (!result.allowed || confirmation !== result.confirmation) throw new AppError(409, "admin.backup_not_restorable");
   if (
@@ -285,8 +333,7 @@ async function enqueue(id, scope, confirmation, actor, preview = null, component
   const heartbeat = JSON.parse(await fs.readFile(path.join(root(), "host.json"), "utf8").catch(() => "{}"));
   if (!heartbeat.at || Date.now() - new Date(heartbeat.at).getTime() > 60000)
     throw new AppError(409, "admin.backup_host_unavailable");
-  const jobId = crypto.randomBytes(16).toString("hex");
-  const request = {
+  const request = previous || {
     version: 1,
     id: jobId,
     backupId: id,
@@ -297,11 +344,14 @@ async function enqueue(id, scope, confirmation, actor, preview = null, component
     actor: String(actor),
     createdAt: new Date().toISOString(),
     targetSha: result.target?.release?.releaseSha || "",
-    currentSha: result.current.releaseSha
+    currentSha: result.current.releaseSha,
+    ...(requestKey ? { previewProofHash } : {})
   };
-  const envelope = { request, signature: mac(JSON.stringify(request)) };
-  await atomic(path.join(root(), "requests", jobId + ".json"), envelope);
-  await atomic(path.join(root(), "jobs", jobId + ".json"), {
+  if (!previous) {
+    const envelope = { request, signature: mac(JSON.stringify(request)) };
+    await atomic(path.join(root(), "requests", jobId + ".json"), envelope);
+  }
+  await atomic(jobFile, {
     backupId: id,
     scope: result.scope,
     components: result.components,

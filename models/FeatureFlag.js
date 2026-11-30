@@ -17,6 +17,7 @@ const featureFlagSchema = new mongoose.Schema(
     rollout: { type: Number, min: 0, max: 100, default: 100 },
     roles: { type: [String], default: [] },
     users: { type: [mongoose.Schema.Types.ObjectId], default: [] },
+    revision: { type: Number, default: 0, min: 0 },
     _trash: { type: mongoose.Schema.Types.Mixed, select: false },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null }
   },

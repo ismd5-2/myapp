@@ -6,9 +6,10 @@
       root.dataset.bound = "1";
       const labels = {
         password: App.t("login_security.password_confirm"),
-        empty: App.t("login_security.empty"),
+        sessionsEmpty: App.t("login_security.sessions_empty"),
         noPending: App.t("login_security.no_pending"),
         current: App.t("login_security.current"),
+        lastUsed: App.t("login_security.session_last_used"),
         closed: App.t("login_security.closed"),
         active: App.t("login_security.active"),
         approve: App.t("login_security.approve"),
@@ -68,8 +69,11 @@
         ])
           if (Math.abs(seconds) >= size || size === 1) return formatter.format(Math.round(seconds / size), unit);
       };
-      let loading = false;
+      let loading = false,
+        reloadSessions = false;
       const controller = new AbortController();
+      const socket = App.socket;
+      const refreshSessions = () => void load({ sessionsOnly: true });
       const pager = App.ui.snapshotTable({
         tableId: "account.login-history",
         preferencesUrl: "/api/auth/table-presentation?table=account.login-history",
@@ -97,23 +101,33 @@
           }
         }
       });
+      socket?.on("auth:sessions-changed", refreshSessions);
+      socket?.on("connect", refreshSessions);
       App.onPageCleanup?.(() => {
         controller.abort();
         pager.destroy();
+        socket?.off("auth:sessions-changed", refreshSessions);
+        socket?.off("connect", refreshSessions);
         delete root.dataset.bound;
       });
-      async function load() {
-        if (loading || !root.isConnected) return;
+      async function load({ sessionsOnly = false } = {}) {
+        if (!root.isConnected || controller.signal.aborted) return;
+        if (loading) {
+          if (sessionsOnly) reloadSessions = true;
+          return;
+        }
         loading = true;
         refresh.disabled = true;
         try {
           const response = await App.request("/api/auth/login-security", { signal: controller.signal });
-          if (!root.isConnected) return;
+          if (!root.isConnected || controller.signal.aborted) return;
           const data = response.data;
-          form.elements.loginAlerts.checked = data.loginAlerts;
-          form.elements.loginApproval.checked = data.loginApproval;
-          root.querySelector("[data-login-smtp]").classList.toggle("d-none", data.smtpReady);
-          form.querySelector('[type="submit"]').disabled = false;
+          if (!sessionsOnly) {
+            form.elements.loginAlerts.checked = data.loginAlerts;
+            form.elements.loginApproval.checked = data.loginApproval;
+            root.querySelector("[data-login-smtp]").classList.toggle("d-none", data.smtpReady);
+            form.querySelector('[type="submit"]').disabled = false;
+          }
           root.querySelector("[data-session-policy]").textContent = data.singleLoginSession
             ? labels.singleHint
             : labels.multiHint;
@@ -129,9 +143,17 @@
             name.textContent = device(item.userAgent) + (item.current ? " · " + labels.current : "");
             name.title = item.userAgent;
             meta.className = "text-muted fs-7";
-            meta.textContent = "IP: " + item.ip + " · " + relative(item.createdAt);
+            meta.textContent = "IP: " + (item.ip || "—") + " · " + relative(item.createdAt);
             meta.title = new Date(item.createdAt).toLocaleString();
             details.append(name, meta);
+            if (item.lastUsedAt && Number.isFinite(Date.parse(item.lastUsedAt))) {
+              const lastUsed = document.createElement("time");
+              lastUsed.className = "d-block text-muted fs-7";
+              lastUsed.dateTime = item.lastUsedAt;
+              lastUsed.textContent = labels.lastUsed + " · " + relative(item.lastUsedAt);
+              lastUsed.title = new Date(item.lastUsedAt).toLocaleString();
+              details.append(lastUsed);
+            }
             const button = document.createElement("button");
             button.type = "button";
             button.className = "btn btn-sm btn-light-danger";
@@ -148,7 +170,7 @@
                   return;
                 }
                 App.toast(labels.signedOut);
-                await load();
+                await load({ sessionsOnly: true });
               } catch (error) {
                 App.toast(error.message, true);
                 button.disabled = false;
@@ -157,8 +179,9 @@
             row.append(details, button);
             sessions.append(row);
           }
-          if (!data.sessions.length) sessions.textContent = labels.empty;
+          if (!data.sessions.length) sessions.textContent = labels.sessionsEmpty;
           void pager.setItems(data.items);
+          if (sessionsOnly) return;
           pending.replaceChildren();
           if (!data.pending.length) pending.textContent = labels.noPending;
           for (const item of data.pending) {
@@ -214,6 +237,10 @@
         } finally {
           loading = false;
           refresh.disabled = false;
+          if (reloadSessions) {
+            reloadSessions = false;
+            refreshSessions();
+          }
         }
       }
       form.addEventListener("submit", async event => {

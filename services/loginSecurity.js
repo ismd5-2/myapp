@@ -304,14 +304,19 @@ async function revokeDeviceSession(userId, id) {
     { new: true }
   );
   if (!session) throw new AppError(404, "login_security.session_not_found");
-  if (session.adminDevice) {
-    await require("../models/AdminTrustedDevice").updateOne(
-      { _id: session.adminDevice, user: userId },
-      { $set: { revokedAt: new Date() } }
-    );
-    require("./realtime").invalidateAdminAccess(String(userId));
+  const realtime = require("./realtime");
+  try {
+    if (session.adminDevice) {
+      await require("../models/AdminTrustedDevice").updateOne(
+        { _id: session.adminDevice, user: userId },
+        { $set: { revokedAt: session.revokedAt } }
+      );
+      realtime.invalidateAdminAccess(String(userId));
+    }
+  } finally {
+    realtime.invalidateSession(String(userId), String(session._id));
+    realtime.emitLocalUser(String(userId), "auth:sessions-changed", {});
   }
-  require("./realtime").invalidateSession(String(userId), String(id));
   return { id: String(session._id), ip: session.ip, userAgent: session.userAgent };
 }
 function siteLink(path) {
