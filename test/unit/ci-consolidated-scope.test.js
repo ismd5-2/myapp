@@ -8,6 +8,22 @@ const { selectedTests } = require("../../scripts/ci-ui-tests");
 const gate = require("../../scripts/ci-required-suites.cjs");
 const root = path.join(__dirname, "../..");
 
+test("profile account linking and the shared reauth dialog require credential browser evidence", () => {
+  for (const file of [
+    "public/js/profile-login-methods.js",
+    "public/js/recent-auth.js",
+    "test/browser/profile-login-methods.browser.test.js"
+  ]) {
+    assert.equal(select("security", [file]).credentials_browser, true, file);
+    assert.ok(
+      gate
+        .selected([file])
+        .some(suite => suite.workflow === "security-ci.yml" && suite.jobs.includes("Credential browser checks")),
+      file
+    );
+  }
+});
+
 test("consolidated path selection retains every former suite path and named job", () => {
   for (const [group, suites] of Object.entries(registry)) {
     for (const suite of suites) {

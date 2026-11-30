@@ -1,3 +1,11 @@
+## Liên kết tài khoản — xác thực tại chỗ — 2026-12-01
+
+Hồ sơ → Bảo mật dùng hộp xác thực chung cho Google/Facebook/Telegram, liên kết và hủy liên kết. Giao diện khóa thao tác trước xác nhận, hiển thị phương thức theo trạng thái tài khoản, tiếp tục sau mật khẩu và 2FA hợp lệ, dừng khi hủy hoặc rời trang. Chỉ lặp tối đa một lần khi API trả đúng lỗi yêu cầu xác thực lại; mất phản hồi hoặc lỗi quyền khác không tự gửi lại.
+
+API trạng thái xác thực trả thêm khả năng dùng mật khẩu và yêu cầu 2FA, không cache và gắn với phiên còn hiệu lực của tài khoản. API xác thực kiểm phiên một lần nữa sau khi xác minh thông tin đăng nhập. Guard 5 phút, CSRF, giới hạn tần suất và chính sách mật khẩu/2FA giữ nguyên. Tài khoản chưa đặt mật khẩu chọn đăng xuất/đăng nhập lại và chọn lại thao tác sau khi đăng nhập; không tự liên kết qua phiên tài khoản mới.
+
+Nghiệm thu dùng Mongo/Chromium cách ly trên Quangpro, tiếng Việt/Anh, sáng/tối và 320/390/1280. Kết quả thực thi, CI đúng commit và runtime production được ghi riêng tại PR phát hành; không dùng trạng thái của bản trước làm bằng chứng cho thay đổi này. Không chạy Full CI tự động.
+
 ## Core QuangIT C0–C2 — 2026-11-30
 
 Đã đối chiếu `ismd5-2/myapp` với ID kho `1414460988` và mốc khảo sát `main@5b019f3`. Readiness production trả về sẵn sàng với cùng SHA tại thời điểm khảo sát. Phát triển và kiểm thử Core dùng checkout riêng trên Quangpro.

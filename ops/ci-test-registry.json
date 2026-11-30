@@ -169,6 +169,7 @@
     "test/browser/page-i18n.browser.test.js",
     "test/browser/page-loader-modes.browser.test.js",
     "test/browser/passkeys.test.js",
+    "test/browser/profile-login-methods.browser.test.js",
     "test/browser/protected-navigation-n4.browser.test.js",
     "test/browser/quangit-audit.browser.test.js",
     "test/browser/r5-public-share.test.js",
