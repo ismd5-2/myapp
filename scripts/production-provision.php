@@ -189,8 +189,8 @@ function productionServerCredential(bool $isolated = false): array
                 throw new ProductionUpdateFailure('prepare_server_ssh', 'state_unwritable');
             }
         } finally {
-            foreach (['key', 'key.pub'] as $name) {
-                if (is_file($directory . '/' . $name)) unlink($directory . '/' . $name);
+            foreach (['key', 'key.pub'] as $temporaryKey) {
+                if (is_file($directory . '/' . $temporaryKey)) unlink($directory . '/' . $temporaryKey);
             }
             rmdir($directory);
         }
