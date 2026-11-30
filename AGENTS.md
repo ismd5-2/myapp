@@ -1,3 +1,7 @@
+## CI Android — 30/11/2026
+
+Theo yêu cầu của chủ repository, test Android là bước thủ công. Đối với PR và CI chung, thực hiện build APK Agent và lint theo phạm vi đường dẫn hiện có. Các hướng dẫn Android cũ yêu cầu tự chạy test trước mọi lần merge đã được cập nhật bằng chính sách trong `docs/CI_POLICY.md`. Khi phát hành APK, áp dụng quy trình ký và kiểm tra bản phát hành của ứng dụng.
+
 ## Canonical GitHub repository — 2026-11-21
 
 The owner directed ongoing work to **issha4/myapp**. GitHub confirms the same

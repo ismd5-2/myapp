@@ -120,7 +120,7 @@ jobs:
           # Preserve test and tee failures independently; the annotation is only
           # diagnostic for operators who cannot retrieve the archived runner log.
           set +e
-          node --test --test-concurrency=1 test/unit/*.test.js 2>&1 | tee "$RUNNER_TEMP/quangpro-unit.log"
+          node scripts/ci-test-files.js unit --test-concurrency=1 2>&1 | tee "$RUNNER_TEMP/quangpro-unit.log"
           results=("${PIPESTATUS[@]}")
           set -e
           if (( results[1] != 0 )); then

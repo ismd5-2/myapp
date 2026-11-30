@@ -1,3 +1,8 @@
+## Phạm vi kiểm thử GitHub Actions
+
+- Test Android chuyển sang chạy thủ công. Fast CI, Quangpro và Full CI vẫn kiểm tra web, backend và giao diện di động. PR sửa mã APK Agent tiếp tục kiểm tra build và lint.
+- Bỏ chạy Assistant trên PR chỉ sửa các pipeline độc lập. Nginx bỏ qua PR chỉ sửa một số nhóm bản dịch độc lập, như nội dung Trung tâm sự cố. Thay đổi riêng phần sự cố dùng unit test liên quan trong Fast CI.
+
 ## DataTables — 2026-11-30
 
 - Website → Cài đặt bảng dữ liệu hỗ trợ thêm bảng ở các màn vận hành, Database, phân quyền, Android và tài khoản. Người xem có thể tìm trong phạm vi được cấp quyền và chuyển thẳng đến trang cần xem ở bảng hỗ trợ phân trang.
