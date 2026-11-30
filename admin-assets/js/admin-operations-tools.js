@@ -22,12 +22,16 @@
     const active = () => !disposed && alive() && host.isConnected;
     const api = async (path, options = {}) => {
       const controller = new AbortController();
+      const cancel = () => controller.abort(options.signal?.reason);
+      if (options.signal?.aborted) cancel();
+      else options.signal?.addEventListener("abort", cancel, { once: true });
       controllers.add(controller);
       try {
         const result = await request("/api/admin/core/operations" + path, { ...options, signal: controller.signal });
         if (!active()) throw new DOMException("Disposed", "AbortError");
         return result;
       } finally {
+        options.signal?.removeEventListener("abort", cancel);
         controllers.delete(controller);
       }
     };
@@ -83,7 +87,7 @@
       }
       body.append(tr);
     };
-    const table = (parent, labels, fetchPage, draw) => {
+    const table = (parent, labels, mount) => {
       if (!parent.isConnected) host.append(parent);
       const wrap = n("div", "", "table-responsive"),
         table = n("table", "", "table table-row-bordered align-middle"),
@@ -95,44 +99,53 @@
       table.append(head, rows);
       wrap.append(table);
       parent.append(wrap);
-      const pager = App.ui.remoteTable({
-        target: rows,
-        mode: "cursor",
-        limit: 10,
-        isActive: active,
-        fetchPage,
-        append: items => items.forEach(item => draw(rows, item)),
-        reset: () => rows.replaceChildren(),
-        onError: error => {
-          if (active()) App.toast(error.message, true);
-        }
-      });
+      const pager = mount(rows);
       pagers.set(pager, parent);
       return pager;
     };
-    const localTable = (parent, labels, values, draw) =>
-      table(
-        parent,
-        labels,
-        async ({ cursor }) => {
-          const index = Number(cursor || 0);
-          return {
-            items: values.slice(index, index + 10),
-            nextCursor: index + 10 < values.length ? String(index + 10) : null
-          };
-        },
-        draw
+    const reportError = error => {
+      if (active()) App.toast(error.message, true);
+    };
+    const localTable = (parent, tableId, labels, items, searchText, draw) =>
+      table(parent, labels, target =>
+        App.ui.snapshotTable({
+          tableId,
+          target,
+          items,
+          searchText,
+          isActive: active,
+          append: (items, { target }) => items.forEach(item => draw(target, item)),
+          onError: reportError
+        })
       );
-    const historyTable = (parent, path) =>
-      table(
+    const remoteTable = (parent, tableId, labels, fetchPage, draw, searchLabel) =>
+      table(parent, labels, target =>
+        App.ui.dataTable({
+          tableId,
+          target,
+          mode: "cursor",
+          isActive: active,
+          fetchPage,
+          search: Boolean(searchLabel),
+          searchLabel,
+          append: (items, { target }) => items.forEach(item => draw(target, item)),
+          onError: reportError
+        })
+      );
+    const historyTable = (parent, tableId, path) =>
+      remoteTable(
         parent,
+        tableId,
         [t("measured"), t("metrics")],
-        ({ cursor, signal }) =>
+        ({ page, cursor, limit, query, signal, numbered }) =>
           api(
-            path + (path.includes("?") ? "&" : "?") + new URLSearchParams({ limit: 10, ...(cursor ? { cursor } : {}) }),
+            path +
+              (path.includes("?") ? "&" : "?") +
+              new URLSearchParams({ limit, ...query, ...(numbered ? { page } : cursor ? { cursor } : {}) }),
             { signal }
           ),
-        (rows, item) => row(rows, [App.formatDateTime(item.at), pre(item.values || item.rows)])
+        (rows, item) => row(rows, [App.formatDateTime(item.at), pre(item.values || item.rows)]),
+        App.adminUI.tableText("search_utc_date")
       );
     const openRecord = (content, title) => {
       host.append(content);
@@ -216,8 +229,10 @@
       }
       localTable(
         host,
+        "admin.vps-capacity-hosts",
         [t("name"), t("environment"), t("status"), t("disk"), t("memory"), t("actions")],
         result.items,
+        item => [item.host.label, item.host.environment, item.state].join(" "),
         (rows, item) => {
           const mount = item.data?.mounts?.find(row => row.state === "available")?.data;
           const actions = n("div", "", "d-flex flex-wrap gap-2");
@@ -225,7 +240,7 @@
             button(t("detail"), async () => {
               const detail = n("div");
               detail.append(pre(item));
-              historyTable(detail, "/history?stream=" + item.host.slot);
+              historyTable(detail, "admin.vps-capacity-history", "/history?stream=" + item.host.slot);
               openRecord(detail, item.host.label);
             })
           );
@@ -272,11 +287,13 @@
                 );
                 localTable(
                   form,
+                  "admin.vps-capacity-cleanup",
                   [t("select"), t("object"), t("estimated_bytes"), t("status")],
                   preview.items,
+                  object => [object.id, object.reason].join(" "),
                   (rows, object) => {
                     const check = input("", "checkbox");
-                    check.checked = false;
+                    check.checked = selected.has(object.id);
                     check.disabled = object.protected;
                     check.setAttribute("aria-label", object.id);
                     check.onchange = () => (check.checked ? selected.add(object.id) : selected.delete(object.id));
@@ -320,7 +337,7 @@
       if (!active()) return;
       main.append(n("p", t("redis_note"), "text-muted"), pre(server));
       const history = box(t("history"));
-      historyTable(history, "/redis/history");
+      historyTable(history, "admin.redis-metric-history", "/redis/history");
       const prefix = field(main, t("prefix"), input()),
         type = field(main, t("type"), input()),
         result = n("div");
@@ -332,13 +349,15 @@
               pagers.delete(pager);
             }
           result.replaceChildren();
-          table(
+          remoteTable(
             result,
+            "admin.redis-keys",
             [t("key"), t("type"), "TTL ms", t("approx_bytes"), t("classification"), t("actions")],
-            ({ cursor }) =>
+            ({ cursor, signal }) =>
               api(
                 "/redis/keys?" +
-                  new URLSearchParams({ prefix: prefix.value, type: type.value, ...(cursor ? { cursor } : {}) })
+                  new URLSearchParams({ prefix: prefix.value, type: type.value, ...(cursor ? { cursor } : {}) }),
+                { signal }
               ),
             (rows, item) => {
               row(rows, [
@@ -368,11 +387,12 @@
         })
       );
       const values = box(t("value"), form);
-      table(
+      remoteTable(
         values,
+        "admin.redis-value",
         [t("value")],
-        async ({ cursor }) => {
-          const result = await api("/redis/detail", { method: "POST", body: { key: item.key, cursor } });
+        async ({ cursor, signal }) => {
+          const result = await api("/redis/detail", { method: "POST", body: { key: item.key, cursor }, signal });
           return { items: [{ value: result.value }], nextCursor: result.nextCursor };
         },
         (rows, rowData) => row(rows, [pre(rowData.value)])
@@ -446,13 +466,15 @@
       );
       localTable(
         main,
+        "admin.database-query-shapes",
         [t("collection"), t("command"), t("samples"), t("errors"), "p95 ms", t("shape")],
         result.shapes || [],
+        item => [item.collection, item.command].join(" "),
         (rows, item) => row(rows, [item.collection, item.command, item.count, item.errors, item.p95Ms, pre(item.shape)])
       );
       main.append(n("h4", t("running_operations"), "fs-5 mt-5"), pre(result.running));
       const history = box(t("history"));
-      historyTable(history, "/database/history");
+      historyTable(history, "admin.database-performance-history", "/database/history");
     }
     async function source() {
       const result = await api("/source");
@@ -473,16 +495,22 @@
       );
       const branchTarget = input();
       const branches = result.branches.data?.items || [];
-      localTable(main, [t("branch"), "SHA", t("measured"), t("actions")], branches, (rows, item) =>
-        row(rows, [
-          item.branch,
-          item.sha,
-          item.committedAt,
-          button(t("select_branch"), async () => {
-            branchTarget.value = item.sha;
-            branchTarget.scrollIntoView({ block: "center" });
-          })
-        ])
+      localTable(
+        main,
+        "admin.source-branches",
+        [t("branch"), "SHA", t("measured"), t("actions")],
+        branches,
+        item => [item.name, item.branch, item.sha].join(" "),
+        (rows, item) =>
+          row(rows, [
+            item.branch,
+            item.sha,
+            item.committedAt,
+            button(t("select_branch"), async () => {
+              branchTarget.value = item.sha;
+              branchTarget.scrollIntoView({ block: "center" });
+            })
+          ])
       );
       main.append(pre(result.branches.data?.pullRequests || { state: result.branches.state }));
       main.append(
@@ -497,8 +525,13 @@
               cve: result.cve
             })
           );
-          localTable(section, [t("package"), t("version")], result.items || [], (rows, item) =>
-            row(rows, [item.path, item.version])
+          localTable(
+            section,
+            "admin.source-dependencies",
+            [t("package"), t("version")],
+            result.items || [],
+            item => [item.path, item.version].join(" "),
+            (rows, item) => row(rows, [item.path, item.version])
           );
         })
       );

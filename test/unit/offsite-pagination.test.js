@@ -44,6 +44,7 @@ test("Offsite native pages bind provider token to destination and destroy client
   assert.equal(calls[1].ContinuationToken, "opaque+/token=");
   assert.equal(second.nextCursor, null);
   assert.equal(destroyed, 2);
+  await assert.rejects(() => offsite.page({ q: "2026-10-25", cursor: first.nextCursor }), { statusCode: 400 });
   for (const cursor of ["!!", Buffer.from(JSON.stringify({ scope: "wrong", token: "x" })).toString("base64url")])
     await assert.rejects(() => offsite.page({ cursor }), { statusCode: 400 });
   globalThis.configs.backup_s3_prefix = "changed/";

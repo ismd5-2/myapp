@@ -95,13 +95,12 @@ function buildMock() {
       confirm: async () => true,
       prompt: async () => "1",
       ui: {
-        remoteTable: options => {
-          const reload = async () => {
-            options.reset?.();
-            const result = await options.fetchPage({ cursor: null, limit: options.limit });
-            await options.append(result.items, { page: 1, result });
+        dataTable: options => {
+          const refresh = async () => {
+            const result = await options.fetchPage({ page: 1, limit: 10, query: {}, numbered: true });
+            await options.append(result.items, { target: options.target, page: 1, result });
           };
-          return { ready: reload(), reload, destroy() {} };
+          return { ready: refresh(), refresh, destroy() {} };
         }
       }
     },
@@ -170,5 +169,5 @@ test("S3 remains server/dashboard only with no bundled APK behavior", () => {
   assert(!source.includes("Runtime.exec"));
   assert(!source.includes("new Function("));
   assert(source.includes('mode: "cursor"'));
-  assert(source.includes("App.ui.remoteTable"));
+  assert(source.includes("App.ui.dataTable"));
 });

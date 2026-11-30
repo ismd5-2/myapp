@@ -79,28 +79,31 @@ window.renderDatabaseGovernance = async (host, database, collection, isAlive, ha
   function pager(container, endpoint, draw) {
     const tableWrap = el("div", "", "table-responsive");
     const table = el("table", "", "table table-row-dashed align-middle gy-3 mb-0");
+    const head = el("thead");
+    const header = el("tr");
+    const captions = endpoint === "approvals" ? [tr("requests_title"), App.t("admin.actions")] : [tr("tab_audit")];
+    for (const caption of captions) {
+      const th = el("th", caption);
+      th.scope = "col";
+      header.append(th);
+    }
+    head.append(header);
     const body = el("tbody");
-    table.append(body);
+    table.append(head, body);
     tableWrap.append(table);
-    const status = el("p", "", "text-muted fs-8 mt-3");
-    container.append(tableWrap, status);
+    container.append(tableWrap);
     const epoch = generation;
     table.dataset.dbGovernanceTable = endpoint;
-    infinite = App.ui.remoteTable({
+    infinite = App.ui.dataTable({
+      tableId: endpoint === "approvals" ? "admin.database-approvals" : "admin.database-governance-audit",
       target: body,
       mode: "cursor",
-      limit: 10,
+      search: true,
       isActive: () => active() && generation === epoch,
-      fetchPage: ({ cursor, limit, signal }) => get(endpoint, { cursor: cursor || "0", limit }, signal),
-      reset: () => {
-        body.replaceChildren();
-        status.textContent = "";
-      },
-      append: items => {
-        for (const entry of items) body.append(draw(entry));
-      },
-      onEmpty: () => {
-        status.textContent = tr("empty");
+      fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
+        get(endpoint, { limit, q: query.q || "", ...(numbered ? { page } : { cursor: cursor || "0" }) }, signal),
+      append: (items, { target }) => {
+        for (const entry of items) target.append(draw(entry));
       },
       onError: warning
     });
@@ -137,20 +140,44 @@ window.renderDatabaseGovernance = async (host, database, collection, isAlive, ha
           col.append(card);
           status.append(col);
         }
-        const table = el("table", "", "table table-row-dashed align-middle gy-3");
-        const tbody = el("tbody");
-        for (const item of info.backups) {
-          const trNode = el("tr");
-          trNode.append(
-            el("td", String(item.id), "fs-8 text-break"),
-            el("td", item.createdAt ? new Date(item.createdAt).toLocaleString() : "—", "fs-8"),
-            el("td", (item.sizeBytes / 1024 / 1024).toFixed(1) + " MB", "fs-8 text-end")
-          );
-          tbody.append(trNode);
+        if (infinite) {
+          await infinite.setItems(info.backups);
+          return;
         }
-        table.append(tbody);
+        const table = el("table", "", "table table-row-dashed align-middle gy-3");
+        const thead = el("thead");
+        const header = el("tr");
+        for (const caption of [
+          App.adminUI.tableText("backup_id"),
+          App.t("login_security.time"),
+          App.t("frontend.core_platform.size")
+        ]) {
+          const th = el("th", caption);
+          th.scope = "col";
+          header.append(th);
+        }
+        thead.append(header);
+        const tbody = el("tbody");
+        table.append(thead, tbody);
         list.replaceChildren(table);
-        if (!info.backups.length) list.append(el("p", tr("no_backups"), "text-muted fs-8"));
+        infinite = App.ui.snapshotTable({
+          tableId: "admin.database-governance-backups",
+          target: tbody,
+          items: info.backups,
+          isActive: () => active() && epoch === generation,
+          searchText: item => item.id,
+          append: (items, { target }) => {
+            for (const item of items) {
+              const row = el("tr");
+              row.append(
+                el("td", String(item.id), "fs-8 text-break"),
+                el("td", item.createdAt ? new Date(item.createdAt).toLocaleString() : "—", "fs-8"),
+                el("td", (item.sizeBytes / 1024 / 1024).toFixed(1) + " MB", "fs-8 text-end")
+              );
+              target.append(row);
+            }
+          }
+        });
       } catch (error) {
         warning(error);
       }

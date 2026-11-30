@@ -9,15 +9,10 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
   const request = async (path = "", options) => (await App.request("/api/admin/core/webhooks" + path, options)).data;
   const writable = has("webhooks.write");
   let destroyed = false,
-    endpointRefreshGeneration = 0,
     optionGeneration = 0,
     endpointInfinite = null,
     deliveryInfinite = null,
-    endpointStarted = false,
-    deliveryStarted = false,
     editing = null;
-  let endpointSnapshot = null;
-  let endpointSeed = null;
   const state = await request("/events");
   if (!host.isConnected || !isActive()) return () => {};
   host.append(
@@ -270,7 +265,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
         )
       );
     row.append(actionCell);
-    endpointTable.body.append(row);
+    return row;
   }
   function deliveryRow(item) {
     const row = node("tr"),
@@ -348,7 +343,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
       actionCell.append(retry);
     }
     row.append(actionCell);
-    deliveryTable.body.append(row);
+    return row;
   }
   async function loadEndpointOptions() {
     const version = ++optionGeneration;
@@ -373,67 +368,62 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     }
     endpointFilter.value = selected;
   }
-  endpointInfinite = App.ui.remoteTable({
+  const live = () => !destroyed && host.isConnected && isActive();
+  endpointInfinite = App.ui.dataTable({
+    tableId: "admin.webhook-endpoints",
     target: endpointTable.body,
     mode: "cursor",
-    limit: 10,
-    isActive: () => endpointStarted && !destroyed && host.isConnected && isActive(),
-    fetchPage: ({ cursor, limit, signal }) => {
-      const query = new URLSearchParams({ limit: String(limit) });
-      if (cursor) query.set("cursor", cursor);
-      const seeded = cursor === null && endpointSeed;
-      if (seeded) {
-        endpointSeed = null;
-        return Promise.resolve(seeded);
-      }
-      return request("/?" + query.toString(), { signal });
+    search: true,
+    isActive: live,
+    fetchPage: ({ page, cursor, limit, query, signal, numbered }) => {
+      const parameters = new URLSearchParams({
+        limit,
+        q: query.q || "",
+        ...(numbered ? { page } : cursor ? { cursor } : {})
+      });
+      return request("/?" + parameters, { signal });
     },
-    append: items => items.forEach(endpointRow),
+    append: (items, { target }) => {
+      for (const item of items) target.append(endpointRow(item));
+    },
     onError: error => {
-      if (!destroyed && error?.name !== "AbortError") App.toast(error.message, true);
+      if (live() && error?.name !== "AbortError") App.toast(error.message, true);
     }
   });
-  deliveryInfinite = App.ui.remoteTable({
+  const deliveryFilters = () => ({ status: status.value, endpoint: endpointFilter.value });
+  deliveryInfinite = App.ui.dataTable({
+    tableId: "admin.webhook-deliveries",
     target: deliveryTable.body,
     mode: "cursor",
-    limit: 10,
-    isActive: () => deliveryStarted && !destroyed && host.isConnected && isActive(),
-    fetchPage: ({ cursor, limit, query, signal }) => {
+    search: true,
+    query: deliveryFilters(),
+    isActive: live,
+    fetchPage: ({ page, cursor, limit, query, signal, numbered }) => {
       const params = new URLSearchParams({
-        paged: "1",
-        limit: String(limit),
+        limit,
+        q: query.q || "",
         status: query.status || "",
-        endpoint: query.endpoint || ""
+        endpoint: query.endpoint || "",
+        ...(numbered ? { page } : { paged: "1", ...(cursor ? { cursor } : {}) })
       });
-      if (cursor) params.set("cursor", cursor);
-      return request("/deliveries?" + params.toString(), { signal });
+      return request("/deliveries?" + params, { signal });
     },
-    append: items => items.forEach(deliveryRow),
+    append: (items, { target }) => {
+      for (const item of items) target.append(deliveryRow(item));
+    },
     onError: error => {
-      if (!destroyed && error?.name !== "AbortError") App.toast(error.message, true);
+      if (live() && error?.name !== "AbortError") App.toast(error.message, true);
     }
   });
-  async function refreshEndpoints(force = false) {
-    if (destroyed || !host.isConnected || !isActive()) return;
-    const version = ++endpointRefreshGeneration;
-    const first = await request("/?limit=10");
-    if (destroyed || !host.isConnected || !isActive() || version !== endpointRefreshGeneration) return;
-    const snapshot = JSON.stringify(first.items);
-    // Preserve open action menus on unchanged realtime notifications.
-    if (!force && snapshot === endpointSnapshot) return;
-    endpointSnapshot = snapshot;
-    endpointSeed = first;
-    endpointStarted = true;
-    await endpointInfinite.reload();
-  }
-  function refreshDeliveries() {
-    if (destroyed || !isActive()) return Promise.resolve();
-    deliveryStarted = true;
-    return deliveryInfinite.reload({ status: status.value, endpoint: endpointFilter.value });
-  }
-  async function refresh(forceEndpoints = false) {
-    if (destroyed || !isActive()) return;
-    await Promise.all([refreshEndpoints(forceEndpoints), refreshDeliveries(), loadEndpointOptions()]);
+  async function refresh(endpoints = true) {
+    if (!live()) return;
+    const deliveryRefresh = deliveryInfinite.refresh();
+    try {
+      if (endpoints) await Promise.all([endpointInfinite.refresh(), loadEndpointOptions(), deliveryRefresh]);
+      else await deliveryRefresh;
+    } catch (error) {
+      if (live() && error?.name !== "AbortError") App.toast(error.message, true);
+    }
   }
   searchButton.addEventListener("click", () => loadEndpointOptions().catch(error => App.toast(error.message, true)));
   endpointSearch.addEventListener("keydown", event => {
@@ -441,15 +431,14 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     event.preventDefault();
     void loadEndpointOptions().catch(error => App.toast(error.message, true));
   });
-  status.addEventListener("change", () => void refreshDeliveries());
-  endpointFilter.addEventListener("change", () => void refreshDeliveries());
+  status.addEventListener("change", () => void deliveryInfinite.reload(deliveryFilters()));
+  endpointFilter.addEventListener("change", () => void deliveryInfinite.reload(deliveryFilters()));
   refreshButton.addEventListener("click", () => void refresh(true));
-  const onChange = () => void refresh();
+  const onChange = change => void refresh(change?.endpoints !== false);
   App.socket?.on("core:webhooks", onChange);
   App.socket?.on("connect", onChange);
   const cleanup = () => {
     destroyed = true;
-    endpointRefreshGeneration += 1;
     optionGeneration += 1;
     endpointInfinite?.destroy();
     deliveryInfinite?.destroy();
@@ -457,7 +446,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
     App.socket?.off("connect", onChange);
   };
   try {
-    await refresh();
+    await Promise.all([endpointInfinite.ready, deliveryInfinite.ready, loadEndpointOptions()]);
   } catch (error) {
     cleanup();
     throw error;

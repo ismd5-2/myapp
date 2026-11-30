@@ -11,6 +11,7 @@ const analytics = require("../services/analytics");
 const tracking = require("../services/analyticsToggle");
 const audit = require("../services/audit");
 const validation = require("../services/validation");
+const tablePresentation = require("../services/tablePresentation");
 
 const router = express.Router();
 router.use(
@@ -70,7 +71,8 @@ router.get("/ips/:ip/visits", async (req, res, next) => {
       await analytics.visitorVisitsByIp(
         ip,
         limit,
-        req.query.page === undefined ? null : validation.integer(req.query.page, { min: 1, max: 100000, fallback: 1 })
+        req.query.page === undefined ? null : validation.integer(req.query.page, { min: 1, max: 100000, fallback: 1 }),
+        tablePresentation.pattern(req.query.q)
       )
     );
   } catch (error) {
@@ -87,7 +89,8 @@ router.get("/visitors/:visitorId/visits", async (req, res, next) => {
       await analytics.visitorVisits(
         visitorId,
         limit,
-        req.query.page === undefined ? null : validation.integer(req.query.page, { min: 1, max: 100000, fallback: 1 })
+        req.query.page === undefined ? null : validation.integer(req.query.page, { min: 1, max: 100000, fallback: 1 }),
+        tablePresentation.pattern(req.query.q)
       )
     );
   } catch (error) {

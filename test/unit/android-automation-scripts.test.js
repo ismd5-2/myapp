@@ -52,7 +52,16 @@ function mocks() {
   });
   Script.findById = () => ({ lean: async () => created });
   Script.find = () => ({
-    sort: () => ({ limit: () => ({ lean: async () => (created ? [created] : []) }) })
+    sort() {
+      return this;
+    },
+    select() {
+      return this;
+    },
+    limit() {
+      return this;
+    },
+    lean: async () => (created ? [created] : [])
   });
   return {
     get created() {

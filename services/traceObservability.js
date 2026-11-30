@@ -3,6 +3,7 @@
  * Trace lookups only contact the fixed administrator-configured Tempo host;
  * client supplied values never become URLs or raw Tempo payloads.
  */
+const tablePresentation = require("./tablePresentation");
 const config = require("./config");
 const logger = require("./logger");
 const SystemLog = require("../models/SystemLog");
@@ -101,10 +102,17 @@ function overview() {
   };
 }
 
-async function alerts({ cursor, limit = 10 } = {}) {
+async function alerts(input = {}) {
+  const { cursor, limit = 10, q } = input;
   const max = Number(limit);
   if (!Number.isInteger(max) || max < 1 || max > 50) throw new AppError(400, "errors.validation");
   const query = { message: "tracing.slow_api" };
+  const offset = tablePresentation.offset(input, max);
+  const pattern = tablePresentation.pattern(q);
+  if (pattern) {
+    const fields = ["path", "method", "details.path", "details.method", "details.traceId", "details.node"];
+    query.$and = [{ $or: fields.map(field => ({ [field]: pattern })) }];
+  }
   if (cursor) {
     if (typeof cursor !== "string" || cursor.length > 200) throw new AppError(400, "errors.validation");
     if (/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(cursor) && Number.isFinite(Date.parse(cursor)))
@@ -127,10 +135,12 @@ async function alerts({ cursor, limit = 10 } = {}) {
       query.$or = [{ time: { $lt: time } }, { time, _id: { $lt: new ObjectId(value.id) } }];
     }
   }
-  const entries = await SystemLog.find(query)
-    .sort({ time: -1, _id: -1 })
-    .limit(max + 1)
-    .lean();
+  const read = SystemLog.find(query).sort({ time: -1, _id: -1 });
+  if (offset !== null) read.skip(offset);
+  const [entries, total] = await Promise.all([
+    read.limit(offset === null ? max + 1 : max).lean(),
+    offset === null ? null : SystemLog.countDocuments(query)
+  ]);
   const list = entries.slice(0, max).map(row => ({
     id: String(row._id),
     time: row.time,
@@ -142,6 +152,7 @@ async function alerts({ cursor, limit = 10 } = {}) {
     statusCode: row.statusCode || row.details?.statusCode || 0,
     node: row.details?.node || ""
   }));
+  if (total !== null) return { items: list, total };
   const last = list.at(-1);
   return {
     items: list,

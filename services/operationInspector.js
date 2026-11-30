@@ -167,22 +167,25 @@ async function related(req, type, id, query = {}) {
                 ["metadata." + { incident: "incidentId", repair: "runId", job: "jobId", backup: "backupId" }[type]]: id
               }
             : null;
-  if (!where) return { root, items: [], nextCursor: null };
+  const tablePresentation = require("./tablePresentation");
+  const { limit } = require("./apiPagination").parse(query, { defaultLimit: 10 });
+  const start = tablePresentation.offset(query, limit);
+  const match = tablePresentation.pattern(query.q);
+  if (!where) return { root, items: [], ...(start === null ? { nextCursor: null } : { total: 0 }) };
+  if (match) {
+    const fields = target === "audit" ? ["action"] : [types[target].title, "status"];
+    where.$or = fields.map(field => ({ [field]: match }));
+  }
   if (query.cursor) {
     if (!mongoose.isObjectIdOrHexString(query.cursor)) throw new AppError(400, "errors.validation");
     where._id = { $lt: query.cursor };
   }
-  const rows = await Model(target)
-    .find(where)
-    .select(types[target].fields)
-    .sort({ _id: -1 })
-    .limit(11)
-    .maxTimeMS(5000)
-    .lean();
-  return {
-    items: rows.slice(0, 10).map(row => safe(req, target, row)),
-    nextCursor: rows.length > 10 ? String(rows[9]._id) : null
-  };
+  return tablePresentation.mongoPage(Model(target), where, query, {
+    limit,
+    select: types[target].fields,
+    serialize: row => safe(req, target, row),
+    maxTimeMS: 5000
+  });
 }
 async function search(req, query = {}) {
   const q = String(query.q || "").trim();

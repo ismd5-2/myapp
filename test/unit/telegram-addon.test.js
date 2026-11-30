@@ -1158,7 +1158,7 @@ test("Telegram update UI uses 80% server pagination and cleans observers", () =>
   assert.match(ui, /updatesGeneration \+= 1/);
   assert.ok((ui.match(/threshold: 0\.8/g) || []).length >= 2);
   assert.match(ui, /await helper\.check\(true\)/);
-  assert.equal(require("../../examples/addons/telegram-bot/addon.json").version, "1.5.0");
+  assert.equal(require("../../examples/addons/telegram-bot/addon.json").version, "1.5.1");
 });
 
 test("Telegram chat cursor traverses 127 mixed-ID records without duplicates at tied times", async t => {
@@ -1302,5 +1302,5 @@ test("Telegram broadcast selection shares both 80% chat pagers and survives re-r
   assert.match(ui, /if \(!force && signature === chatSignature && chatHelpers\.size\) return;/);
   assert.match(ui, /for \(const helper of chatHelpers\.values\(\)\) helper\.destroy\(\)/);
   assert.equal((view.match(/data-bot-chat-filter/g) || []).length, 2);
-  assert.equal(require("../../examples/addons/telegram-bot/addon.json").version, "1.5.0");
+  assert.equal(require("../../examples/addons/telegram-bot/addon.json").version, "1.5.1");
 });

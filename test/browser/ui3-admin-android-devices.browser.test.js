@@ -32,6 +32,18 @@ test(
       const base = "http://localhost:" + server.address().port;
       process.env.APP_URL = base;
       await Config.create([
+        {
+          key: "table_presentation",
+          type: "object",
+          value: {
+            tables: {
+              "admin.android-devices": { mode: "scroll", batchSize: 20 },
+              "admin.android-command-history": { mode: "scroll", batchSize: 20 },
+              "admin.android-network-history": { mode: "scroll", batchSize: 20 },
+              "admin.android-notification-history": { mode: "scroll", batchSize: 20 }
+            }
+          }
+        },
         { key: "setup_completed", value: true, type: "boolean" },
         { key: "analytics_enabled", value: false, type: "boolean" },
         { key: "single_login_session", value: false, type: "boolean" },
@@ -137,7 +149,7 @@ test(
         { timeout: 26000 },
         deviceRows
       );
-      assert.ok(requests.some(url => url.endsWith("/api/admin/android-devices")));
+      assert.ok(requests.some(url => url.endsWith("/api/admin/android-devices?limit=20")));
       await page.$eval(deviceRows + ":last-child", row => row.scrollIntoView({ block: "end" }));
       for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1200 });
       await page.waitForFunction(
@@ -145,14 +157,14 @@ test(
         { timeout: 16000 },
         deviceRows
       );
-      assert.ok(requests.some(url => url.includes("/android-devices?cursor=")));
+      assert.ok(requests.some(url => url.includes("/android-devices?limit=20&cursor=")));
       await page.$eval(deviceRows + ":first-child button", button => button.click());
       await page.waitForFunction(
         selector => document.querySelectorAll(selector).length === 20,
         { timeout: 18000 },
         historyRows
       );
-      assert.ok(requests.some(url => /\/android-devices\/[a-f0-9]{24}\/history$/.test(url)));
+      assert.ok(requests.some(url => /\/android-devices\/[a-f0-9]{24}\/history\?limit=20$/.test(url)));
       await page.$eval(historyRows + ":last-child", row => row.scrollIntoView({ block: "end" }));
       for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1000 });
       await page.waitForFunction(
@@ -160,7 +172,7 @@ test(
         { timeout: 16000 },
         historyRows
       );
-      assert.ok(requests.some(url => /\/android-devices\/[a-f0-9]{24}\/history\?cursor=/.test(url)));
+      assert.ok(requests.some(url => /\/android-devices\/[a-f0-9]{24}\/history\?limit=20&cursor=/.test(url)));
       await page.waitForFunction(
         (a, b) => document.querySelectorAll(a).length >= 20 && document.querySelectorAll(b).length >= 20,
         { timeout: 18000 },
@@ -174,7 +186,7 @@ test(
         { timeout: 16000 },
         networkRows
       );
-      assert.ok(requests.some(url => /\/network\?q=&transport=&cursor=/.test(url)));
+      assert.ok(requests.some(url => /\/network\?limit=20&q=&transport=&cursor=/.test(url)));
       await page.$eval(notificationRows + ":last-child", row => row.scrollIntoView({ block: "end" }));
       for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1000 });
       await page.waitForFunction(
@@ -182,7 +194,7 @@ test(
         { timeout: 16000 },
         notificationRows
       );
-      assert.ok(requests.some(url => /\/notifications\?q=&cursor=/.test(url)));
+      assert.ok(requests.some(url => /\/notifications\?limit=20&q=&cursor=/.test(url)));
       await page.evaluate(() => {
         const form = document.querySelector("[data-ui3-android-network-filter]");
         const transport = form.querySelector("select");

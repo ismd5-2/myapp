@@ -268,9 +268,25 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       add.textContent = t("add");
       editorBaseline = editorSnapshot();
     }
-    function renderInventory() {
-      const shell = tableShell([t("name"), t("address"), t("instanceId"), t("slot"), t("actions")]);
-      for (const item of draft) {
+    function mountSnapshot(panel, tableId, headers, searchText, renderRow) {
+      const shell = tableShell(headers);
+      panel.append(shell.wrap);
+      return App.ui.snapshotTable({
+        tableId,
+        target: shell.body,
+        isActive: valid,
+        searchText,
+        append: (rows, { target }) => target.append(...rows.map(renderRow))
+      });
+    }
+    const summaryHost = node("div");
+    statusHost.prepend(summaryHost);
+    const inventoryPager = mountSnapshot(
+      inventoryHost,
+      "admin.load-balancer-inventory",
+      [t("name"), t("address"), t("instanceId"), t("slot"), t("actions")],
+      item => [item.name, item.address, item.instanceId, item.slot].join(" "),
+      item => {
         const tr = node("tr");
         for (const value of [item.name, item.address || "—", item.instanceId || "—", item.slot || "—"])
           tr.append(node("td", value));
@@ -305,17 +321,79 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
             )
           );
         tr.append(td);
-        shell.body.append(tr);
+        return tr;
       }
-      if (!draft.length) {
-        const td = node("td", t("empty"));
-        td.colSpan = 5;
-        const tr = node("tr");
-        tr.append(td);
-        shell.body.append(tr);
-      }
-      inventoryHost.replaceChildren(shell.wrap);
+    );
+    function renderInventory() {
+      void inventoryPager.setItems(draft);
     }
+    const slotPager = mountSnapshot(
+      statusHost,
+      "admin.load-balancer-slots",
+      [t("slot"), t("release"), t("readiness"), t("routing"), t("actions")],
+      ({ item }) => [item.id, item.version, item.sha].join(" "),
+      ({ item, fresh, busy }) => {
+        const tr = node("tr"),
+          td = node("td");
+        tr.append(
+          node("td", item.id.toUpperCase() + " · :" + item.port),
+          node("td", item.version + " · " + item.sha.slice(0, 12)),
+          node("td", t(!fresh ? "unknown" : item.ready ? "ready" : "unready")),
+          node("td", t(item.routed ? "routed" : item.excluded ? "excluded" : "standby"))
+        );
+        if (has("loadbalancer.write"))
+          td.append(
+            App.actionMenu(
+              [
+                { label: t("check"), disabled: !fresh || busy, action: () => action("sync") },
+                {
+                  label: t("resume"),
+                  disabled: !fresh || busy || item.routed,
+                  action: () => action("resume", item.id)
+                },
+                {
+                  label: t("drain"),
+                  danger: true,
+                  disabled: !fresh || busy || item.excluded,
+                  action: () => action("drain", item.id)
+                }
+              ],
+              { label: t("actions") }
+            )
+          );
+        tr.append(td);
+        return tr;
+      }
+    );
+    const machinePager = mountSnapshot(
+      observedHost,
+      "admin.load-balancer-machines",
+      [t("name"), t("status"), t("release"), t("cpu"), t("ram"), t("sockets"), t("checked")],
+      values => values.join(" "),
+      values => {
+        const tr = node("tr");
+        for (const value of values) tr.append(node("td", String(value)));
+        return tr;
+      }
+    );
+    const historyPager = mountSnapshot(
+      historyHost,
+      "admin.load-balancer-operations",
+      [t("operation"), t("slot"), t("status"), t("checked"), t("reason")],
+      item => [t(item.action), item.node, t(item.status), item.error].join(" "),
+      item => {
+        const tr = node("tr");
+        for (const value of [
+          t(item.action),
+          item.node || "—",
+          t(item.status),
+          fmt(item.finishedAt || item.createdAt),
+          item.error || "—"
+        ])
+          tr.append(node("td", value));
+        return tr;
+      }
+    );
     function renderStatus() {
       if (!state || !valid()) return;
       const c = state.controller;
@@ -329,60 +407,18 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         node("div", t("checked") + ": " + fmt(c.checkedAt)),
         node("div", t("environment") + ": " + (c.scope || "—"))
       );
-      const shell = tableShell([t("slot"), t("release"), t("readiness"), t("routing"), t("actions")]);
-      for (const item of c.nodes || []) {
-        const tr = node("tr"),
-          td = node("td");
-        tr.append(
-          node("td", item.id.toUpperCase() + " · :" + item.port),
-          node("td", item.version + " · " + item.sha.slice(0, 12)),
-          node("td", t(!c.controllerFresh ? "unknown" : item.ready ? "ready" : "unready")),
-          node("td", t(item.routed ? "routed" : item.excluded ? "excluded" : "standby"))
-        );
-        if (has("loadbalancer.write"))
-          td.append(
-            App.actionMenu(
-              [
-                { label: t("check"), disabled: !c.controllerFresh || busy, action: () => action("sync") },
-                {
-                  label: t("resume"),
-                  disabled: !c.controllerFresh || busy || item.routed,
-                  action: () => action("resume", item.id)
-                },
-                {
-                  label: t("drain"),
-                  danger: true,
-                  disabled: !c.controllerFresh || busy || item.excluded,
-                  action: () => action("drain", item.id)
-                }
-              ],
-              { label: t("actions") }
-            )
-          );
-        tr.append(td);
-        shell.body.append(tr);
-      }
       if (!c.configured) details.append(node("p", t("not_configured_help"), "mt-3"));
       if (c.job) details.append(node("div", t("operation") + ": " + t(c.job.action) + " · " + t(c.job.status)));
-      statusHost.replaceChildren(details, shell.wrap);
-      const machines = tableShell([
-        t("name"),
-        t("status"),
-        t("release"),
-        t("cpu"),
-        t("ram"),
-        t("sockets"),
-        t("checked")
-      ]);
+      summaryHost.replaceChildren(details);
+      void slotPager.setItems((c.nodes || []).map(item => ({ item, fresh: c.controllerFresh, busy })));
       const registered = new Map(
         state.configuration.nodes.filter(item => item.instanceId).map(item => [item.instanceId, item])
       );
-      for (const item of state.observed) {
+      const number = value => (Number.isFinite(value) ? value.toFixed(1) : "—");
+      const machines = state.observed.map(item => {
         const machine = registered.get(item.instanceId);
         registered.delete(item.instanceId);
-        const tr = node("tr");
-        const number = value => (Number.isFinite(value) ? value.toFixed(1) : "—");
-        for (const value of [
+        return [
           machine?.name || item.label || item.instanceId,
           t(item.state),
           (item.release?.coreVersion || "—") + " · " + (item.release?.releaseSha || "").slice(0, 12),
@@ -390,30 +426,13 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
           number(item.capacity?.process?.rssMb) + " MB",
           item.capacity?.socketConnections ?? "—",
           fmt(item.measuredAt)
-        ])
-          tr.append(node("td", String(value)));
-        machines.body.append(tr);
-      }
+        ];
+      });
       for (const item of registered.values()) {
-        const tr = node("tr");
-        for (const value of [item.name, t("unobserved"), "—", "—", "—", "—", "—"]) tr.append(node("td", value));
-        machines.body.append(tr);
+        machines.push([item.name, t("unobserved"), "—", "—", "—", "—", "—"]);
       }
-      observedHost.replaceChildren(machines.wrap);
-      const history = tableShell([t("operation"), t("slot"), t("status"), t("checked"), t("reason")]);
-      for (const item of c.history || []) {
-        const tr = node("tr");
-        for (const value of [
-          t(item.action),
-          item.node || "—",
-          t(item.status),
-          fmt(item.finishedAt || item.createdAt),
-          item.error || "—"
-        ])
-          tr.append(node("td", value));
-        history.body.append(tr);
-      }
-      historyHost.replaceChildren(history.wrap);
+      void machinePager.setItems(machines);
+      void historyPager.setItems(c.history || []);
     }
     async function action(name, id) {
       if (operationBusy || !state?.controller?.controllerFresh) return;
@@ -520,6 +539,10 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     activeCleanup = () => {
       disposed = true;
       disposeFleet();
+      inventoryPager.destroy();
+      slotPager.destroy();
+      machinePager.destroy();
+      historyPager.destroy();
       unregisterDraftGuard?.();
       App.socket?.off("system:loadbalancer", accept);
       App.socket?.off("connect", subscribe);
@@ -555,30 +578,30 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       tableCleanup.forEach(fn => fn());
       tableCleanup = [];
     };
-    const smallTable = (headers, items, cells) => {
+    const smallTable = (tableId, headers, items, cells, options = {}) => {
       const shell = tableShell(headers);
-      let shown = 0;
-      const append = () => {
-        items.slice(shown, shown + 10).forEach(item => {
-          const tr = node("tr");
-          cells(item).forEach(value => {
-            const td = node("td", "", "fs-7 text-break");
-            td.append(value instanceof Node ? value : String(value ?? "—"));
-            tr.append(td);
+      const container = node("div");
+      container.append(shell.wrap);
+      const pager = App.ui.snapshotTable({
+        tableId,
+        target: shell.body,
+        items,
+        isActive: valid,
+        ...options,
+        append: (rows, { target }) => {
+          rows.forEach(item => {
+            const tr = node("tr");
+            cells(item).forEach(value => {
+              const td = node("td", "", "fs-7 text-break");
+              td.append(value instanceof Node ? value : String(value ?? "—"));
+              tr.append(td);
+            });
+            target.append(tr);
           });
-          shell.body.append(tr);
-        });
-        shown = Math.min(shown + 10, items.length);
-      };
-      append();
-      const infinite = App.infiniteTable({ target: shell.body, hasMore: () => shown < items.length, loadMore: append });
-      const disposeTable = () => {
-        infinite.destroy();
-        tableCleanup = tableCleanup.filter(fn => fn !== disposeTable);
-      };
-      shell.wrap._disposeTable = disposeTable;
-      tableCleanup.push(disposeTable);
-      return shell.wrap;
+        }
+      });
+      tableCleanup.push(() => pager.destroy());
+      return { wrap: container, pager };
     };
     const card = (title, content) => {
       const box = node("div", "", "card border border-gray-200 mb-5");
@@ -680,6 +703,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         );
         indexBox.append(
           smallTable(
+            "admin.database-health-indexes",
             [
               App.t("frontend.core_platform.model_collection"),
               App.t("frontend.core_platform.missing"),
@@ -696,65 +720,64 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
               item.conflicts,
               item.extra,
               item.error ? App.t("frontend.core_platform.check_unavailable") : "—"
-            ]
-          )
+            ],
+            { searchText: item => [item.name, item.collection].join(" ") }
+          ).wrap
         );
       } else indexBox.append(node("p", App.t("frontend.core_platform.index_inspection_unavailable")));
       resultHost.append(card(App.t("frontend.core_platform.index_health"), indexBox));
       const filter = input("search");
       filter.className = "form-control form-control-sm mb-4";
       filter.placeholder = App.t("frontend.core_platform.search_collections");
+      filter.dataset.databaseHealthSearch = "1";
       filter.setAttribute("aria-label", filter.placeholder);
       filter.value = searchValue;
       const collectionsBox = node("div");
-      const collectionsTable = node("div");
-      const showCollections = () => {
-        searchValue = filter.value;
-        collectionsTable.firstElementChild?._disposeTable?.();
-        collectionsTable.replaceChildren(
-          smallTable(
-            [
-              "Collection",
-              "Documents",
-              App.t("frontend.core_platform.data"),
-              "Storage",
-              "Index",
-              App.t("frontend.core_platform.index_details")
-            ],
-            state.collections.filter(item => item.name.toLowerCase().includes(filter.value.toLowerCase())),
-            item => {
-              const details = node("details");
-              details.open = expanded.has(item.name);
-              details.addEventListener("toggle", () => {
-                if (details.isConnected) {
-                  if (details.open) expanded.add(item.name);
-                  else expanded.delete(item.name);
-                }
-              });
-              const title = node(
-                "summary",
-                item.available === false ? item.reason : App.t("frontend.core_platform.view"),
-                "text-primary"
-              );
-              details.append(title);
-              (item.indexes || []).forEach(index =>
-                details.append(node("div", index.name + ": " + bytes(index.bytes), "font-monospace fs-8 my-2"))
-              );
-              return [
-                item.name,
-                item.documents ?? "—",
-                item.dataBytes === undefined ? "—" : bytes(item.dataBytes),
-                item.storageBytes === undefined ? "—" : bytes(item.storageBytes),
-                item.indexBytes === undefined ? "—" : bytes(item.indexBytes),
-                details
-              ];
+      const collections = smallTable(
+        "admin.database-health-collections",
+        [
+          "Collection",
+          "Documents",
+          App.t("frontend.core_platform.data"),
+          "Storage",
+          "Index",
+          App.t("frontend.core_platform.index_details")
+        ],
+        state.collections,
+        item => {
+          const details = node("details");
+          details.open = expanded.has(item.name);
+          details.addEventListener("toggle", () => {
+            if (details.isConnected) {
+              if (details.open) expanded.add(item.name);
+              else expanded.delete(item.name);
             }
-          )
-        );
-      };
-      filter.addEventListener("input", showCollections);
-      collectionsBox.append(filter, collectionsTable);
-      showCollections();
+          });
+          const title = node(
+            "summary",
+            item.available === false ? item.reason : App.t("frontend.core_platform.view"),
+            "text-primary"
+          );
+          details.append(title);
+          (item.indexes || []).forEach(index =>
+            details.append(node("div", index.name + ": " + bytes(index.bytes), "font-monospace fs-8 my-2"))
+          );
+          return [
+            item.name,
+            item.documents ?? "—",
+            item.dataBytes === undefined ? "—" : bytes(item.dataBytes),
+            item.storageBytes === undefined ? "—" : bytes(item.storageBytes),
+            item.indexBytes === undefined ? "—" : bytes(item.indexBytes),
+            details
+          ];
+        },
+        { search: false, searchText: item => item.name, query: { q: searchValue } }
+      );
+      filter.addEventListener("input", () => {
+        searchValue = filter.value;
+        void collections.pager.reload({ q: searchValue.trim() });
+      });
+      collectionsBox.append(filter, collections.wrap);
       resultHost.append(card(App.t("frontend.core_platform.collection_index_size"), collectionsBox));
       const trend = node("div");
       trend.append(
@@ -782,6 +805,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       );
       trend.append(
         smallTable(
+          "admin.database-health-trend",
           [App.t("frontend.core_platform.daily_sample"), "Documents", "Storage", "Index"],
           [...daily.values()].reverse(),
           item => [
@@ -789,8 +813,9 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
             item.totals.documents,
             bytes(item.totals.storageBytes),
             bytes(item.totals.indexBytes)
-          ]
-        )
+          ],
+          { searchText: item => [fmt(item.measuredAt), item.measuredAt].join(" ") }
+        ).wrap
       );
       resultHost.append(card(App.t("frontend.core_platform.growth_trend_30_days"), trend));
       if (state.warnings.length)
@@ -956,7 +981,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       App.t("frontend.core_platform.grants"),
       App.t("login_security.actions")
     ]);
-    for (const role of state.roles) {
+    const renderRow = role => {
       const tr = node("tr");
       const identity = node("td");
       identity.append(node("div", role.name, "fw-bold text-gray-900"), node("code", role.key, "fs-8"));
@@ -1005,11 +1030,21 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         );
       } else actions.append("—");
       tr.append(actions);
-      roleTable.body.append(tr);
-    }
+      return tr;
+    };
     rolesBody.append(roleTable.wrap);
     rolesCard.append(rolesHead, rolesBody);
     host.append(rolesCard);
+    const pager = App.ui.snapshotTable({
+      tableId: "admin.core-roles",
+      target: roleTable.body,
+      items: state.roles,
+      searchText: role => [role.name, role.key, role.description].join(" "),
+      isActive: () => !destroyed && current === "permissions",
+      append: (rows, { target }) => target.append(...rows.map(renderRow))
+    });
+    own("permissions", () => pager.destroy());
+    await pager.ready;
 
     if (has("permissions.write") && has("users.read")) {
       const usersResult = await request("/api/admin/users?limit=100");
@@ -1584,6 +1619,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     refresh.addEventListener("click", async () => {
       refresh.disabled = true;
       try {
+        cleanup();
         host.replaceChildren();
         await renderModules(true);
       } catch (error) {
@@ -1660,7 +1696,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       App.t("login_security.details")
     ]);
 
-    for (const item of state.items) {
+    const renderRow = item => {
       const tr = node("tr");
       const identity = node("td");
       const nameLine = node("div", "", "d-flex align-items-center flex-wrap gap-2");
@@ -1741,10 +1777,21 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
 
       const details = node("td", detailText(item.details), "text-muted fs-8");
       tr.append(details);
-      shell.body.append(tr);
-    }
+      return tr;
+    };
 
     host.append(shell.wrap);
+    const pager = App.ui.snapshotTable({
+      tableId: "admin.core-modules",
+      target: shell.body,
+      items: state.items,
+      searchText: item =>
+        [item.name, item.id, item.version, statusLabel(item.status), reasonLabel(item.reason)].join(" "),
+      isActive: () => !destroyed && current === "modules",
+      append: (rows, { target }) => target.append(...rows.map(renderRow))
+    });
+    own("modules", () => pager.destroy());
+    await pager.ready;
   }
 
   async function renderCache() {
@@ -1848,7 +1895,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       App.t("login_security.actions")
     ]);
 
-    for (const item of state.items || []) {
+    const renderRow = item => {
       const tr = node("tr");
       tr.append(
         node("td", item.namespace, "fw-bold font-monospace"),
@@ -1889,25 +1936,36 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         );
       } else actions.append("—");
       tr.append(actions);
-      shell.body.append(tr);
-    }
+      return tr;
+    };
 
     host.append(shell.wrap);
+    const pager = App.ui.snapshotTable({
+      tableId: "admin.core-cache-namespaces",
+      target: shell.body,
+      items: state.items || [],
+      searchText: item => item.namespace,
+      isActive: () => !destroyed && current === "cache",
+      append: (items, { target }) => target.append(...items.map(renderRow))
+    });
+    let stopMonitor, stopInspector;
+    own("cache", () => {
+      pager.destroy();
+      stopMonitor?.();
+      stopInspector?.();
+    });
     await loadScript("/api/admin/assets/js/admin-cache-monitor.js");
     await loadScript("/api/admin/assets/js/admin-operations-tools.js");
     if (!destroyed && current === "cache" && host.isConnected) {
-      const stopMonitor = window.renderAdminCacheMonitor(host, vi, () => !destroyed && current === "cache");
+      stopMonitor = window.renderAdminCacheMonitor(host, vi, () => !destroyed && current === "cache");
       const inspectHost = node("div");
       host.append(inspectHost);
-      const stopInspector = await window.renderAdminOperationsTool(inspectHost, {
+      stopInspector = await window.renderAdminOperationsTool(inspectHost, {
         kind: "redis",
         has,
         alive: () => !destroyed && current === "cache"
       });
-      own("cache", () => {
-        stopMonitor?.();
-        stopInspector?.();
-      });
+      if (destroyed || current !== "cache" || !inspectHost.isConnected) stopInspector?.();
     }
   }
 
@@ -1918,6 +1976,14 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
 
   async function renderStorage() {
     const generation = storageGeneration;
+    const isActive = () => !destroyed && current === "storage" && generation === storageGeneration;
+    const pagers = new Map();
+    function mountStorageTable(tableId, target, options) {
+      pagers.get(tableId)?.destroy();
+      pagers.set(tableId, App.ui.snapshotTable({ tableId, target, isActive, ...options }));
+    }
+    let filePager;
+    let fileScope = 0;
     const settings = await request("/api/admin/core/storage/settings");
     const state = await request("/api/admin/core/storage").catch(e => {
       App.toast(e.message, true);
@@ -2057,6 +2123,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     App.socket?.on("core:storage", refreshStorage);
     App.socket?.on("connect", refreshStorage);
     activeCleanup = () => {
+      filePager?.destroy();
+      for (const pager of pagers.values()) pager.destroy();
       App.socket?.off("core:storage", refreshStorage);
       App.socket?.off("connect", refreshStorage);
     };
@@ -2134,15 +2202,15 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         App.t("frontend.core_platform.storage_driver"),
         App.t("frontend.core_platform.status")
       ]);
-      for (const item of result.classifications) {
+      const classificationRow = item => {
         const tr = node("tr");
         tr.append(
           node("td", lifecycleLabel(item.id)),
           node("td", item.backend),
           node("td", lifecycleLabel(item.state))
         );
-        classes.body.append(tr);
-      }
+        return tr;
+      };
       classes.wrap.dataset.lifecycleClasses = "1";
       const priorClasses = body.querySelector("[data-lifecycle-classes]");
       if (priorClasses) priorClasses.replaceWith(classes.wrap);
@@ -2195,7 +2263,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         App.t("frontend.core_platform.lifecycle_progress"),
         App.t("login_security.actions")
       ]);
-      for (const plan of result.items) {
+      const planRow = plan => {
         const tr = node("tr"),
           info = node("td", "", "text-break");
         info.append(node("div", lifecycleLabel(plan.kind), "fw-bold"), node("div", plan.id, "fs-7 font-monospace"));
@@ -2265,23 +2333,28 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         if (menu.length) actions.append(App.actionMenu(menu, { label: App.t("login_security.actions") }));
         else actions.textContent = "—";
         tr.append(actions);
-        plans.body.append(tr);
-      }
-      if (!result.items.length) {
-        const tr = node("tr"),
-          td = node("td", App.t("frontend.core_platform.lifecycle_empty"), "text-center text-muted");
-        td.colSpan = 5;
-        tr.append(td);
-        plans.body.append(tr);
-      }
+        return tr;
+      };
       plans.wrap.dataset.lifecyclePlans = "1";
       const priorPlans = body.querySelector("[data-lifecycle-plans]");
       if (priorPlans) priorPlans.replaceWith(plans.wrap);
       else body.append(plans.wrap);
       if (!body.parentNode) card.append(body);
       if (!card.parentNode) lifecycleHost.append(card);
+      mountStorageTable("admin.storage-classes", classes.body, {
+        items: result.classifications,
+        searchText: item => [lifecycleLabel(item.id), lifecycleLabel(item.state)].join(" "),
+        append: (items, { target }) => target.append(...items.map(classificationRow))
+      });
+      mountStorageTable("admin.storage-plans", plans.body, {
+        items: result.items,
+        searchText: plan =>
+          [plan.id, lifecycleLabel(plan.kind), lifecycleLabel(plan.status), plan.manifestHash].join(" "),
+        append: (items, { target }) => target.append(...items.map(planRow))
+      });
     }
     await refreshLifecycle();
+    if (!isActive()) return;
 
     const namespaceShell = tableShell([
       App.t("frontend.core_platform.namespace"),
@@ -2296,29 +2369,33 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     host.append(detailsHost);
 
     async function showFiles(namespace) {
+      const scope = ++fileScope;
+      const live = () => isActive() && scope === fileScope;
+      filePager?.destroy();
       detailsHost.replaceChildren();
-      const result = await request(
-        "/api/admin/core/storage/files?namespace=" + encodeURIComponent(namespace) + "&limit=100"
-      );
-      if (destroyed || current !== "storage" || generation !== storageGeneration) return;
-
+      const remote = settings.driver === "s3";
+      const result = remote
+        ? await request("/api/admin/core/storage/files?" + new URLSearchParams({ namespace, limit: 100 }))
+        : null;
+      if (!live()) return;
       const card = node("div", "", "card border border-gray-200");
       const body = node("div", "", "card-body p-5");
-      body.append(
-        node("h3", App.t("frontend.core_platform.files_in") + result.namespace, "fs-4 fw-bold mb-4"),
-        node(
-          "div",
-          App.t("frontend.core_platform.up_to_100_files_are_shown_deletion_remains_in_the_owning_module_t"),
-          "text-muted fs-7 mb-4"
-        )
-      );
+      body.append(node("h3", App.t("frontend.core_platform.files_in") + namespace, "fs-4 fw-bold mb-4"));
+      if (remote)
+        body.append(
+          node(
+            "div",
+            App.t("frontend.core_platform.up_to_100_files_are_shown_deletion_remains_in_the_owning_module_t"),
+            "text-muted fs-7 mb-4"
+          )
+        );
       const shell = tableShell([
         App.t("frontend.core_platform.file"),
         App.t("frontend.core_platform.size"),
         App.t("frontend.core_platform.modified"),
         "URL"
       ]);
-      for (const item of result.items) {
+      const renderRow = item => {
         const tr = node("tr");
         tr.append(
           node("td", item.name, "fw-semibold text-break"),
@@ -2332,25 +2409,45 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         link.rel = "noopener noreferrer";
         urlCell.append(link);
         tr.append(urlCell);
-        shell.body.append(tr);
-      }
-      if (!result.items.length) {
-        const tr = node("tr");
-        const td = node(
-          "td",
-          App.t("frontend.core_platform.this_namespace_has_no_files"),
-          "text-center text-muted py-6"
-        );
-        td.colSpan = 4;
-        tr.append(td);
-        shell.body.append(tr);
-      }
+        return tr;
+      };
       body.append(shell.wrap);
       card.append(body);
       detailsHost.append(card);
+      const options = {
+        target: shell.body,
+        isActive: live,
+        append: (items, { target }) => target.append(...items.map(renderRow)),
+        emptyLabel: App.t("frontend.core_platform.this_namespace_has_no_files")
+      };
+      filePager = remote
+        ? App.ui.snapshotTable({
+            ...options,
+            tableId: "admin.storage-provider-files",
+            items: result.items,
+            searchText: item => item.name
+          })
+        : App.ui.dataTable({
+            ...options,
+            tableId: "admin.storage-local-files",
+            mode: "page",
+            search: true,
+            fetchPage: ({ page, limit, query, signal, numbered }) =>
+              request(
+                "/api/admin/core/storage/files?" +
+                  new URLSearchParams({
+                    namespace,
+                    browse: "1",
+                    limit,
+                    ...query,
+                    ...(numbered ? { page } : { cursor: (page - 1) * limit })
+                  }),
+                { signal }
+              )
+          });
     }
 
-    for (const item of state.namespaces || []) {
+    const namespaceRow = item => {
       const tr = node("tr");
       const share = state.bytes ? Math.round((item.bytes / state.bytes) * 1000) / 10 : 0;
       tr.append(
@@ -2365,16 +2462,13 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       open.addEventListener("click", () => showFiles(item.namespace).catch(error => App.toast(error.message, true)));
       actions.append(open);
       tr.append(actions);
-      namespaceShell.body.append(tr);
-    }
-
-    if (!(state.namespaces || []).length) {
-      const tr = node("tr");
-      const td = node("td", App.t("frontend.core_platform.no_uploaded_data_yet"), "text-center text-muted py-8");
-      td.colSpan = 5;
-      tr.append(td);
-      namespaceShell.body.append(tr);
-    }
+      return tr;
+    };
+    mountStorageTable("admin.storage-namespaces", namespaceShell.body, {
+      items: state.namespaces || [],
+      searchText: item => item.namespace,
+      append: (items, { target }) => target.append(...items.map(namespaceRow))
+    });
   }
 
   async function renderRetention() {
@@ -2454,7 +2548,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       App.t("frontend.core_platform.checksum"),
       App.t("login_security.actions")
     ]);
-    for (const item of items) {
+    const renderRow = item => {
       const tr = node("tr");
       tr.append(node("td", item.id, "fw-bold font-monospace fs-7"), node("td", item.description || "—"));
       const state = node("td");
@@ -2507,9 +2601,19 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         actions.append(button);
       } else actions.append("—");
       tr.append(actions);
-      shell.body.append(tr);
-    }
+      return tr;
+    };
     host.append(shell.wrap);
+    const pager = App.ui.snapshotTable({
+      tableId: "admin.core-migrations",
+      target: shell.body,
+      items: items,
+      searchText: item => [item.id, item.description, item.status, item.compatibility].join(" "),
+      isActive: () => !destroyed && current === "migrations",
+      append: (rows, { target }) => target.append(...rows.map(renderRow))
+    });
+    own("migrations", () => pager.destroy());
+    await pager.ready;
   }
 
   async function renderFeatures() {
@@ -2657,7 +2761,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       App.t("addons.public_share_updated"),
       App.t("login_security.actions")
     ]);
-    for (const item of items) {
+    const renderRow = item => {
       const tr = node("tr");
       const identity = node("td");
       identity.append(
@@ -2747,9 +2851,19 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         );
       } else actions.append("—");
       tr.append(actions);
-      shell.body.append(tr);
-    }
+      return tr;
+    };
     host.append(shell.wrap);
+    const pager = App.ui.snapshotTable({
+      tableId: "admin.core-features",
+      target: shell.body,
+      items: items,
+      searchText: item => [item.name, item.key, item.description, ...(item.roles || [])].join(" "),
+      isActive: () => !destroyed && current === "features",
+      append: (rows, { target }) => target.append(...rows.map(renderRow))
+    });
+    own("features", () => pager.destroy());
+    await pager.ready;
   }
 
   async function renderIncidents() {

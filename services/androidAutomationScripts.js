@@ -11,6 +11,7 @@ const importer = require("./androidAutomationImport");
 const packages = require("./androidAutomationPackages");
 const contract = require("./androidAutomationContract");
 const realtime = require("./realtime");
+const tablePresentation = require("./tablePresentation");
 
 const catalogChanged = () => realtime.emitLocalPermission("android.read", "android:automation-catalog", {});
 const historyChanged = req => realtime.emitLocalUser(String(req.user._id), "android:automation-history", {});
@@ -75,15 +76,17 @@ async function list(req) {
   check(req, "android.read");
   const limit = pageLimit(req);
   const cursor = req.query?.cursor ? safeId(req.query.cursor) : null;
-  const rows = await Script.find({ ...(cursor ? { _id: { $gt: cursor } } : {}) })
-    .sort({ _id: 1 })
-    .limit(limit + 1)
-    .lean();
-  return {
-    items: rows.slice(0, limit).map(summary),
-    hasMore: rows.length > limit,
-    cursor: rows.length > limit ? rows[limit - 1]._id : null
-  };
+  const input = req.query || {};
+  const filter = cursor ? { _id: { $gt: cursor } } : {};
+  const match = tablePresentation.pattern(input.q);
+  if (match) filter.$or = [{ title: match }, { _id: match }];
+  const { nextCursor, ...page } = await tablePresentation.mongoPage(Script, filter, input, {
+    limit,
+    direction: 1,
+    select: "-versions",
+    serialize: summary
+  });
+  return nextCursor === undefined ? page : { ...page, hasMore: Boolean(nextCursor), cursor: nextCursor };
 }
 async function get(req, id, requestedRevision) {
   check(req, "android.read");
@@ -229,22 +232,21 @@ async function runHistory(req) {
       fail();
     }
   }
-  const rows = await Run.find({
-    actor: req.user._id,
-    session: String(req.authSessionId),
-    ...(cursor
-      ? {
-          $or: [
-            { createdAt: { $lt: new Date(cursor.time) } },
-            { createdAt: new Date(cursor.time), _id: { $lt: cursor.id } }
-          ]
-        }
-      : {})
-  })
-    .sort({ createdAt: -1, _id: -1 })
-    .limit(limit + 1)
-    .select("-actor -session -expiresAt")
-    .lean();
+  const input = req.query || {};
+  const start = tablePresentation.offset(input, limit);
+  const filter = { actor: req.user._id, session: String(req.authSessionId) };
+  const match = tablePresentation.pattern(input.q);
+  if (match) filter.$and = [{ $or: ["scriptId", "state", "lastType", "reason"].map(key => ({ [key]: match })) }];
+  if (cursor) {
+    const createdAt = new Date(cursor.time);
+    filter.$or = [{ createdAt: { $lt: createdAt } }, { createdAt, _id: { $lt: cursor.id } }];
+  }
+  const runs = Run.find(filter).sort({ createdAt: -1, _id: -1 }).select("-actor -session -expiresAt");
+  if (start !== null) {
+    const [items, total] = await Promise.all([runs.skip(start).limit(limit).lean(), Run.countDocuments(filter)]);
+    return { items: items.map(safeRun), total };
+  }
+  const rows = await runs.limit(limit + 1).lean();
   const last = rows[limit - 1];
   return {
     items: rows.slice(0, limit).map(safeRun),

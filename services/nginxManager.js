@@ -1,4 +1,5 @@
 "use strict";
+const tablePresentation = require("./tablePresentation");
 const crypto = require("node:crypto");
 const Run = require("../models/NginxOperation");
 const Draft = require("../models/NginxDraft");
@@ -323,11 +324,10 @@ async function history(req, query = {}) {
     if (!hex(query.cursor)) throw invalid();
     filter._id = { $lt: query.cursor };
   }
-  const rows = await Run.find(filter).sort({ _id: -1 }).limit(11).lean();
-  return {
-    items: rows.slice(0, 10).map(row => serialize(row)),
-    nextCursor: rows.length > 10 ? String(rows[9]._id) : null
-  };
+  const search = tablePresentation.pattern(query.q);
+  if (search) filter.$or = ["host", "instance", "action", "status"].map(field => ({ [field]: search }));
+  const limit = require("./validation").integer(query.limit, { min: 1, max: 100, fallback: 10 });
+  return tablePresentation.mongoPage(Run, filter, query, { limit, serialize: row => serialize(row) });
 }
 async function execute(req, id, body) {
   if (body.confirmed !== true || Object.keys(body).some(k => k !== "confirmed")) throw invalid();

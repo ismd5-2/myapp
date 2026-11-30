@@ -61,6 +61,16 @@ test(
           security_defense_enabled: false
         }).map(([key, value]) => ({ key, value, type: "boolean" }))
       );
+      await Config.create({
+        key: "table_presentation",
+        type: "object",
+        value: {
+          tables: {
+            "admin.security-quarantines": { mode: "scroll", batchSize: 10 },
+            "admin.security-events": { mode: "scroll", batchSize: 10 }
+          }
+        }
+      });
       await services.config.load();
       await Quarantine.create(
         Array.from({ length: 107 }, (_, i) => ({

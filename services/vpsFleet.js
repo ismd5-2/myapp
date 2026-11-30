@@ -434,7 +434,7 @@ async function operation(req, id, action) {
   await changed();
   return { accepted: true };
 }
-async function events(id, after = 0, limit = 10) {
+async function events(id, after = 0, limit = 10, query = {}) {
   if (
     !policy.id(id) ||
     !Number.isSafeInteger(after) ||
@@ -444,13 +444,26 @@ async function events(id, after = 0, limit = 10) {
     limit > 100
   )
     throw validate();
-  const rows = await Event.find({ operation: id, sequence: { $gt: after } })
+  const tablePresentation = require("./tablePresentation");
+  const match = tablePresentation.pattern(query.q);
+  const start = tablePresentation.offset(query, limit);
+  const filter = { operation: id };
+  if (match) filter.$or = ["step", "code"].map(field => ({ [field]: match }));
+  if (start !== null) {
+    const [items, total] = await Promise.all([
+      Event.find(filter).sort({ sequence: 1 }).skip(start).limit(limit).lean(),
+      Event.countDocuments(filter)
+    ]);
+    return { items, total };
+  }
+  filter.sequence = { $gt: after };
+  const rows = await Event.find(filter)
     .sort({ sequence: 1 })
-    .limit(Math.min(100, Math.max(1, limit)) + 1)
+    .limit(limit + 1)
     .lean();
   return {
     items: rows.slice(0, limit),
-    gap: Boolean(after && rows[0]?.sequence > after + 1),
+    gap: Boolean(!match && after && rows[0]?.sequence > after + 1),
     nextCursor: rows.length > limit ? rows[limit - 1].sequence : null
   };
 }

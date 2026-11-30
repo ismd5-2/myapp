@@ -7,6 +7,8 @@ const middleware = require("../middleware"),
   ssh = require("../services/vpsSsh"),
   policy = require("../services/vpsPlan"),
   AppError = require("../services/appError");
+const apiPagination = require("../services/apiPagination");
+const tablePresentation = require("../services/tablePresentation");
 const Node = require("../models/VpsNode"),
   Operation = require("../models/VpsOperation");
 const grant = name => (req, res, next) => {
@@ -17,16 +19,18 @@ const grant = name => (req, res, next) => {
 router.use(middleware.auth, middleware.admin);
 router.get("/", grant("loadbalancer.read"), async (req, res) => res.apiSuccess(await fleet.snapshot()));
 router.get("/nodes", grant("loadbalancer.read"), async (req, res) => {
-  const cursor = req.query.cursor;
-  if (cursor && !policy.id(cursor)) throw new AppError(400, "errors.validation");
-  const rows = await Node.find({ activeRegistration: true, ...(cursor ? { _id: { $gt: cursor } } : {}) })
-    .sort({ _id: 1 })
-    .limit(11)
-    .lean();
-  res.apiSuccess({
-    items: rows.slice(0, 10).map(fleet.nodeView),
-    nextCursor: rows.length > 10 ? String(rows[9]._id) : null
-  });
+  const { limit, before } = apiPagination.parse(req.query, { defaultLimit: 10 });
+  const filter = { activeRegistration: true };
+  if (before) filter._id = { $gt: before };
+  const match = tablePresentation.pattern(req.query.q);
+  if (match) filter.$or = ["label", "address", "environment", "state"].map(field => ({ [field]: match }));
+  res.apiSuccess(
+    await tablePresentation.mongoPage(Node, filter, req.query, {
+      limit,
+      direction: 1,
+      serialize: fleet.nodeView
+    })
+  );
 });
 router.get("/nodes/:id", grant("loadbalancer.read"), async (req, res) => {
   if (!policy.id(req.params.id)) throw new AppError(400, "errors.validation");
@@ -35,19 +39,21 @@ router.get("/nodes/:id", grant("loadbalancer.read"), async (req, res) => {
   res.apiSuccess(fleet.nodeView(row));
 });
 router.get("/operations", grant("loadbalancer.read"), async (req, res) => {
-  const cursor = req.query.cursor;
-  if (cursor && !policy.id(cursor)) throw new AppError(400, "errors.validation");
-  const rows = await Operation.find(cursor ? { _id: { $lt: cursor } } : {})
-    .sort({ _id: -1 })
-    .limit(11)
-    .lean();
-  res.apiSuccess({
-    items: rows.slice(0, 10).map(row => fleet.operationView(row)),
-    nextCursor: rows.length > 10 ? String(rows[9]._id) : null
-  });
+  const { limit, before } = apiPagination.parse(req.query, { defaultLimit: 10 });
+  const filter = before ? { _id: { $lt: before } } : {};
+  const match = tablePresentation.pattern(req.query.q);
+  if (match) filter.$or = ["action", "state", "currentStep"].map(field => ({ [field]: match }));
+  res.apiSuccess(
+    await tablePresentation.mongoPage(Operation, filter, req.query, {
+      limit,
+      serialize: row => fleet.operationView(row)
+    })
+  );
 });
 router.get("/operations/:id/events", grant("loadbalancer.read"), async (req, res) =>
-  res.apiSuccess(await fleet.events(req.params.id, Number(req.query.cursor || 0), Number(req.query.limit || 10)))
+  res.apiSuccess(
+    await fleet.events(req.params.id, Number(req.query.cursor || 0), Number(req.query.limit || 10), req.query)
+  )
 );
 router.post(
   "/fingerprint",

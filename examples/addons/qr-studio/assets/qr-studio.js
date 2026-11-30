@@ -150,6 +150,13 @@
       Array.from(host.querySelectorAll("[data-panel]")).map(item => [item.dataset.panel, item])
     );
     let activeTab = "create";
+    let statsGeneration = 0;
+    const statsPagers = [];
+    function stopStats() {
+      statsGeneration++;
+      for (const pager of statsPagers.splice(0)) pager.destroy();
+    }
+    App.onPageCleanup?.(stopStats);
     let selectedType = "link";
     let editing = null;
     let pendingFiles = [];
@@ -173,6 +180,7 @@
       for (const [key, panel] of Object.entries(panels)) panel.classList.toggle("d-none", key !== name);
       for (const tab of host.querySelectorAll("[data-tab]")) tab.classList.toggle("active", tab.dataset.tab === name);
       if (name !== "scan") stopScanner();
+      if (name !== "analytics") stopStats();
       if (name !== "manage") {
         qrListGeneration++;
         qrListInfinite?.destroy();
@@ -1091,10 +1099,15 @@
 
     async function openStats(item) {
       switchTab("analytics");
+      stopStats();
+      const generation = statsGeneration;
+      const live = () => host.isConnected && activeTab === "analytics" && generation === statsGeneration;
       const panel = panels.analytics;
       panel.replaceChildren(node("div", tr("Đang tải thống kê...", "Loading analytics..."), "text-muted"));
       try {
-        const stats = await api("/items/" + encodeURIComponent(item._id) + "/stats?days=30");
+        const endpoint = "/items/" + encodeURIComponent(item._id) + "/stats";
+        const stats = await api(endpoint + "?days=30");
+        if (!live()) return;
         panel.replaceChildren();
         const heading = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
         heading.append(
@@ -1134,16 +1147,30 @@
           tr("Tổng", "Total") +
           "</th><th>Unique</th></tr></thead>";
         const tbody = document.createElement("tbody");
-        for (const row of stats.daily || []) {
+        const dailyRow = row => {
           const trNode = document.createElement("tr");
           for (const value of [row.date, row.total, row.unique]) trNode.append(node("td", String(value)));
-          tbody.append(trNode);
-        }
+          return trNode;
+        };
         htmlTable.append(tbody);
         table.append(htmlTable);
         dailyBody.append(table);
         daily.append(dailyBody);
         panel.append(daily);
+        if (App.ui?.addonTables)
+          statsPagers.push(
+            App.ui.snapshotTable({
+              tableId: "account.qr-scan-daily",
+              target: tbody,
+              preferencesUrl: "/api/auth/table-presentation?table=account.qr-scan-daily",
+              translate: (key, params) => App.t(["table_controls", key].join("."), params),
+              items: stats.daily || [],
+              isActive: live,
+              searchText: row => row.date,
+              append: (items, { target }) => target.append(...items.map(dailyRow))
+            })
+          );
+        else tbody.append(...(stats.daily || []).map(dailyRow));
 
         const breakdown = node("div", "", "row g-4 mb-5");
         for (const card of [
@@ -1174,7 +1201,7 @@
           tr("Nguồn", "Referrer") +
           "</th></tr></thead>";
         const bodyRows = document.createElement("tbody");
-        for (const row of stats.recent || []) {
+        const recentRow = row => {
           const trNode = document.createElement("tr");
           for (const value of [
             new Date(row.createdAt).toLocaleString(),
@@ -1184,15 +1211,40 @@
             row.referer || ""
           ])
             trNode.append(node("td", String(value), value === row.referer ? "text-break mw-250px" : ""));
-          bodyRows.append(trNode);
-        }
+          return trNode;
+        };
         recentTable.append(bodyRows);
         recentTableWrap.append(recentTable);
         recentBody.append(recentTableWrap);
         recentCard.append(recentBody);
         panel.append(recentCard);
+        if (App.ui?.addonTables)
+          statsPagers.push(
+            App.ui.dataTable({
+              tableId: "account.qr-scan-history",
+              target: bodyRows,
+              preferencesUrl: "/api/auth/table-presentation?table=account.qr-scan-history",
+              translate: (key, params) => App.t(["table_controls", key].join("."), params),
+              mode: "page",
+              search: true,
+              isActive: live,
+              fetchPage: ({ page, limit, query, signal, numbered }) =>
+                api(
+                  endpoint +
+                    "/recent?" +
+                    new URLSearchParams({
+                      limit,
+                      q: query.q || "",
+                      ...(numbered ? { page } : { cursor: (page - 1) * limit })
+                    }),
+                  { signal }
+                ),
+              append: (items, { target }) => target.append(...items.map(recentRow))
+            })
+          );
+        else bodyRows.append(...(stats.recent || []).map(recentRow));
       } catch (error) {
-        App.toast(error.message || "Error", true);
+        if (live()) App.toast(error.message || "Error", true);
       }
     }
 
@@ -1312,6 +1364,7 @@
       "pagehide",
       () => {
         stopScanner();
+        stopStats();
         qrListGeneration++;
         qrListInfinite?.destroy();
       },

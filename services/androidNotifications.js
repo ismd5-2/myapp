@@ -3,6 +3,8 @@ const secrets = require("./secretCrypto");
 const AppError = require("./appError");
 const permissions = require("./adminPermissions");
 const protocol = require("./androidProtocol");
+const apiPagination = require("./apiPagination");
+const tablePresentation = require("./tablePresentation");
 const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
 function batch(input) {
   const invalid = () => {
@@ -78,21 +80,23 @@ async function history(req, id) {
   if (!permissions.can(req.user, "android.read")) throw new AppError(403, "errors.forbidden");
   protocol.deviceId(id);
   const query = { device: id, cleared: { $ne: true }, expiresAt: { $gt: new Date() } };
-  if (req.query.cursor) query._id = { $lt: protocol.deviceId(req.query.cursor) };
+  const input = req.query || {};
+  const { limit, before } = apiPagination.parse(input, { maxLimit: 50 });
+  if (before) query._id = { $lt: before };
   const q = String(req.query.q || "").trim();
   if (q.length > 255) throw new AppError(400, "android_agent.invalid");
   if (q) {
     const regex = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
     query.$or = [{ packageName: regex }, { appName: regex }];
   }
-  const rows = await Notification.find(query).sort({ _id: -1 }).limit(21).select("+ciphertext").lean();
-  return {
-    items: rows.slice(0, 20).map(row => {
+  const { nextCursor, ...page } = await tablePresentation.mongoPage(Notification, query, input, {
+    limit,
+    select: "+ciphertext",
+    serialize: row => {
       const { ciphertext, expiresAt, device, ...metadata } = row;
       return { ...metadata, ...JSON.parse(secrets.decrypt(ciphertext)) };
-    }),
-    hasMore: rows.length > 20,
-    cursor: rows.length > 20 ? String(rows[19]._id) : null
-  };
+    }
+  });
+  return nextCursor === undefined ? page : { ...page, hasMore: Boolean(nextCursor), cursor: nextCursor };
 }
 module.exports = { batch, ingest, history };

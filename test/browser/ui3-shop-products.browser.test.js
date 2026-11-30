@@ -84,9 +84,23 @@ test(
         await page.setCookie(...(await sessionCookies(base, session.token)));
         await page.goto(base + path, { waitUntil: "domcontentloaded" });
         const rows = "[data-ui3-shop-products] [data-shop-product]";
-        await page.waitForFunction(sel => document.querySelectorAll(sel).length === 20, { timeout: 26000 }, rows);
-        assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
-        assert.ok(requests.some(url => /\/products\?limit=20/.test(url)));
+        const firstSize = member === owner ? 20 : 50;
+        await page.waitForFunction(
+          (sel, count) => document.querySelectorAll(sel).length === count,
+          { timeout: 26000 },
+          rows,
+          firstSize
+        );
+        assert.equal(
+          await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length),
+          member === owner ? 1 : 0
+        );
+        assert.ok(
+          requests.some(url => {
+            const params = new URL(url).searchParams;
+            return params.get("limit") === String(firstSize) && (member === owner || params.get("page") === "1");
+          })
+        );
         const oldFormat = await page.evaluate(
           url => App.request(url).then(x => x.data),
           member === owner ? "/api/shop/products" : "/api/admin/commerce/products"
@@ -103,10 +117,23 @@ test(
           );
           assert.equal(bad, 400);
         } else assert.ok(oldFormat.some(p => p.delivery.startsWith("PRIVATE SECRET")));
-        await page.$eval(rows + ":last-child", el => el.scrollIntoView({ block: "end" }));
-        for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1550 });
-        await page.waitForFunction(sel => document.querySelectorAll(sel).length > 20, { timeout: 16000 }, rows);
-        assert.ok(requests.some(url => /\/products\?limit=20&before=[a-f0-9]{24}/.test(url)));
+        if (member === admin) {
+          const beforeJump = requests.length;
+          await page.$eval('[data-table-id="admin.shop-products"] input[type="number"]', input => {
+            input.value = "2";
+            input.form.requestSubmit();
+          });
+          await page.waitForFunction(
+            (sel, count) => document.querySelectorAll(sel).length === count,
+            { timeout: 16000 },
+            rows,
+            expected - firstSize
+          );
+          assert.deepEqual(
+            requests.slice(beforeJump).map(url => new URL(url).searchParams.get("page")),
+            ["2"]
+          );
+        }
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
         if (member === owner) {
           await page.locator('[data-bs-toggle="offcanvas"][aria-controls="shop-catalog-filters"]').click();
@@ -128,17 +155,12 @@ test(
           assert.equal(await page.$eval("[data-mobile-bottom-nav]", el => getComputedStyle(el).visibility), "visible");
           await page.evaluate(() => App.navigate("/shop?tab=catalog"));
           await page.waitForFunction(sel => document.querySelectorAll(sel).length === 20, {}, rows);
+          await page.$eval(rows + ":last-child", el => el.scrollIntoView({ block: "end" }));
+          for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1550 });
+          await page.waitForFunction(sel => document.querySelectorAll(sel).length > 20, { timeout: 16000 }, rows);
+          assert.ok(requests.some(url => /\/products\?limit=20&before=[a-f0-9]{24}/.test(url)));
         }
         if (member === admin) {
-          let loaded = await page.$$eval(rows, elements => elements.length);
-          while (loaded < expected) {
-            // The form follows the table. Bring each newly appended page's last row into view.
-            await page.$eval(rows + ":last-child", el => el.scrollIntoView({ block: "end" }));
-            await page.mouse.wheel({ deltaY: 240 });
-            await page.waitForFunction((sel, count) => document.querySelectorAll(sel).length > count, {}, rows, loaded);
-            loaded = await page.$$eval(rows, elements => elements.length);
-          }
-          assert.equal(loaded, expected);
           const product = await page.$eval(rows, el => ({ id: el.dataset.shopProduct, sku: el.cells[1].textContent }));
           const row = '[data-shop-product="' + product.id + '"]';
           await page.locator(row + " .dropdown-toggle").click();
@@ -148,7 +170,7 @@ test(
             {},
             product.sku
           );
-          assert.equal(await page.$$eval(rows, elements => elements.length), expected);
+          assert.equal(await page.$$eval(rows, elements => elements.length), expected - firstSize);
         } else {
           await page.waitForFunction(() => App.socket?.connected, { timeout: 12000 });
           await Product.create({ ...makeProduct(56), active: true });

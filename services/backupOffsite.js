@@ -270,11 +270,14 @@ async function list() {
 }
 
 // Inventory uses provider pages; legacy list/retention keeps newest-first scans.
-async function page({ limit = 10, cursor, signal } = {}) {
+async function page({ limit = 10, cursor, q = "", signal } = {}) {
   const current = settings();
+  const query = q.trim();
+  if (query && !/^[0-9TZ.-]{1,64}$/.test(query)) return { items: [], nextCursor: null };
+  const prefix = current.prefix + query;
   const scope = crypto
     .createHash("sha256")
-    .update(JSON.stringify([current.endpoint, current.region, current.bucket, current.prefix]))
+    .update(JSON.stringify([current.endpoint, current.region, current.bucket, prefix]))
     .digest("hex");
   let token;
   if (cursor !== undefined) {
@@ -298,14 +301,14 @@ async function page({ limit = 10, cursor, signal } = {}) {
       const result = await s3.send(
         new ListObjectsV2Command({
           Bucket: current.bucket,
-          Prefix: current.prefix,
+          Prefix: prefix,
           MaxKeys: limit,
           ContinuationToken: token
         }),
         { abortSignal: readSignal }
       );
       for (const item of result.Contents || []) {
-        if (!item.Key?.startsWith(current.prefix) || !item.Key.endsWith(".qit.enc")) continue;
+        if (!item.Key?.startsWith(prefix) || !item.Key.endsWith(".qit.enc")) continue;
         const id = item.Key.slice(current.prefix.length, -8);
         if (safeBackupId(id) && !quarantined.has(id) && (current.provider !== "cloudflare-r2" || item.Size > 0))
           items.push({

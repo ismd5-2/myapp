@@ -1,3 +1,13 @@
+## DataTables — 2026-11-30
+
+- Website → Cài đặt bảng dữ liệu hỗ trợ thêm bảng ở các màn vận hành, Database, phân quyền, Android và tài khoản. Người xem có thể tìm trong phạm vi được cấp quyền và chuyển thẳng đến trang cần xem ở bảng hỗ trợ phân trang.
+- Các bảng thống kê tìm trong báo cáo hiện tại. Sao lưu offsite dùng tiếp các lô do đích lưu trữ cung cấp.
+- Bảng người nhận email và Thùng rác lưu lựa chọn theo bản ghi khi chuyển trang. Lịch sử đăng nhập và tùy chọn thông báo dùng cấu hình bảng riêng của khu vực tài khoản.
+
+- Thêm phân trang và tìm kiếm cho nhiều bảng Fleet, Load Balancer, Quản lý, Sửa chữa, Phòng thủ, API Monitor, Database Health, Browser Storage, lưu trữ, Android Automation và phạm vi tệp Update Management.
+- Các bảng chi tiết kiểm toán, bản xem trước nhập dữ liệu và báo cáo tương thích Addon dùng cấu hình riêng. Banking, Telegram, Food Order, QR Studio, OSINT và bộ Domain Network có bản package mới hỗ trợ DataTables.
+- Luồng API Monitor trực tiếp giữ tối đa 60 sự kiện trong bộ nhớ của màn hình. Bộ lọc và số trang áp dụng trong phạm vi này.
+
 ## Repository Production Private và Public
 
 - Cập nhật Dashboard để xác minh nguồn Private hoặc nguồn Public đã duyệt theo ID và nhánh main.

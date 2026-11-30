@@ -95,7 +95,7 @@ test(
     const frontend = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin-docker.js"), "utf8");
     assert.match(frontend, /textContent\s*=/);
     assert.doesNotMatch(frontend, /\.innerHTML\s*=/);
-    assert.match(frontend, /App\.ui\.remoteTable/);
+    assert.match(frontend, /App\.ui\.dataTable/);
     assert.doesNotMatch(frontend, /App\.infiniteTable/);
     assert.match(frontend, /"summary"/);
     assert.match(frontend, /system:docker-inventory-watch/);

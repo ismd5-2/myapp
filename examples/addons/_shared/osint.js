@@ -196,7 +196,20 @@ module.exports = (host, selectedTool) => {
   async function scanPage(userId, query = {}) {
     const limit = query.limit === undefined ? 10 : Number(query.limit);
     if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw fail(400, "invalidTarget");
+    const { page, q = "" } = query;
+    if (
+      typeof q !== "string" ||
+      q.length > 100 ||
+      (page !== undefined &&
+        (typeof page !== "string" || !/^[1-9][0-9]{0,4}$/.test(page) || query.cursor !== undefined))
+    )
+      throw fail(400, "invalidTarget");
     const filter = { owner: userId };
+    const text = q.trim();
+    if (text) {
+      const regex = new RegExp(text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"), "i");
+      filter.$and = [{ $or: [{ target: regex }, { status: regex }] }];
+    }
     if (query.cursor !== undefined) {
       let cursor;
       try {
@@ -212,10 +225,18 @@ module.exports = (host, selectedTool) => {
         throw fail(400, "invalidTarget");
       }
     }
-    const rows = await Scan.find(filter)
-      .sort({ createdAt: -1, _id: -1 })
-      .limit(limit + 1)
-      .lean();
+    const ordered = Scan.find(filter).sort({ createdAt: -1, _id: -1 });
+    if (page !== undefined) {
+      const [items, total] = await Promise.all([
+        ordered
+          .skip((Number(page) - 1) * limit)
+          .limit(limit)
+          .lean(),
+        Scan.countDocuments(filter)
+      ]);
+      return { items, total };
+    }
+    const rows = await ordered.limit(limit + 1).lean();
     const items = rows.slice(0, limit);
     const last = items[items.length - 1];
     return {

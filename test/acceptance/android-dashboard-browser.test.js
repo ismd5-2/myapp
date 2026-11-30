@@ -36,6 +36,8 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
         await page.evaluate(messages => {
           window.messages = messages;
           window.calls = [];
+          window.networkRows = [];
+          window.notificationRows = [];
           window.handlers = {};
           window.emits = [];
           window.xss = false;
@@ -87,27 +89,31 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
             alert: async () => {},
             infiniteTable: options => ({ check: () => options.loadMore(), destroy() {} }),
             ui: {
-              remoteTable: options => {
-                let disposed = false;
-                const reload = async (query = {}) => {
-                  if (disposed) return;
-                  options.reset?.();
-                  if (!options.reset) options.target.replaceChildren();
+              dataTable: options => {
+                const lifetime = new AbortController();
+                let query = options.query || {};
+                const refresh = async () => {
+                  if (lifetime.signal.aborted || !options.isActive()) return;
                   const result = await options.fetchPage({
-                    cursor: null,
                     page: 1,
-                    limit: options.limit,
+                    limit: 10,
                     query,
-                    signal: new AbortController().signal
+                    signal: lifetime.signal,
+                    numbered: true
                   });
-                  if (!disposed) await options.append(result.items || [], { page: 1, query, result });
+                  if (lifetime.signal.aborted || !options.isActive()) return;
+                  options.beforeRender?.();
+                  options.target.replaceChildren();
+                  await options.append(result.items || [], { target: options.target, page: 1, query, result });
                 };
                 return {
-                  ready: reload(),
-                  reload,
-                  destroy: () => {
-                    disposed = true;
-                  }
+                  ready: refresh(),
+                  refresh,
+                  reload(nextQuery) {
+                    query = nextQuery;
+                    return refresh();
+                  },
+                  destroy: () => lifetime.abort()
                 };
               }
             }
@@ -147,8 +153,9 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
             },
             request: async (url, options) => {
               window.calls.push({ url, options });
-              if (url.includes("/notifications")) return { items: [], hasMore: false };
-              if (url.includes("/network")) return { items: [], hasMore: false };
+              if (url.includes("/notifications"))
+                return { items: window.notificationRows, total: window.notificationRows.length };
+              if (url.includes("/network")) return { items: window.networkRows, total: window.networkRows.length };
               if (url.includes("/history")) return { items: [], hasMore: false };
               if (url.endsWith("/commands")) {
                 if (typeof options.body !== "object") throw Error("body must be structured");
@@ -317,7 +324,7 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
         );
         assert.equal(await page.evaluate(() => window.calls.some(c => c.options?.method === "DELETE")), false);
         await page.evaluate(() => {
-          window.handlers["android:network"]({
+          const event = {
             id: "a".repeat(24),
             seq: 10,
             state: "running",
@@ -341,10 +348,11 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
                 requestId: ""
               }
             ]
-          });
+          };
+          window.networkRows = event.flows;
+          window.handlers["android:network"](event);
         });
-        assert.equal(await page.$$eval("img", els => els.length), 1);
-        assert.ok(await page.evaluate(() => document.querySelector("#panel").textContent.includes("203.0.113.1:443")));
+        await page.waitForFunction(() => document.querySelector("#panel").textContent.includes("203.0.113.1:443"));
         assert.equal(await page.evaluate(() => window.xss), false);
         assert.equal(await page.$$eval("img", els => els.length), 1);
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
@@ -362,9 +370,13 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
               }
             ]
           };
+          window.notificationRows = payload.items;
           window.handlers["android:notifications"](payload);
           window.handlers["android:notifications"](payload);
         });
+        await page.waitForFunction(() =>
+          document.querySelector("#panel").textContent.includes("Thông báo tiếng Việt 👋")
+        );
         assert.equal(
           await page.evaluate(
             () => document.querySelector("#panel").textContent.split("Thông báo tiếng Việt 👋").length - 1
@@ -378,10 +390,10 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
           () => window.calls.filter(c => c.url.includes("/notifications")).length
         );
         await page.evaluate(() => window.handlers.connect());
-        assert.equal(
-          await page.evaluate(() => window.calls.filter(c => c.url.includes("/notifications")).length),
-          notificationLoads + 1,
-          "reconnect refreshes missed notifications"
+        await page.waitForFunction(
+          previous => window.calls.filter(c => c.url.includes("/notifications")).length === previous + 1,
+          {},
+          notificationLoads
         );
         await page.evaluate(async () => {
           const before = window.calls.filter(c => c.options?.method === "DELETE").length;

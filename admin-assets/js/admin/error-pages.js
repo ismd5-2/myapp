@@ -9,7 +9,8 @@
       canCode = canEdit && ctx.hasGrant("layout.code");
     let disposed = false,
       dirty = false,
-      tools = null;
+      tools = null,
+      pageTable = null;
     const live = () => !disposed && host.isConnected && (!ctx.alive || ctx.alive());
     const el = (tag, text = "", cls = "") => {
       const item = document.createElement(tag);
@@ -301,24 +302,38 @@
       layoutMode.value = formDraft.layout || "common";
     }
     function renderRows() {
-      tbody.replaceChildren();
-      for (const code of codes) {
-        const item = rows.find(x => x.code === code);
-        const tr = el("tr");
-        if (code === selected) tr.classList.add("table-active");
-        const name = btn(
-          names[code],
-          () => choose(code),
-          "btn btn-sm btn-link text-start text-gray-800 fw-semibold text-decoration-none p-0"
-        );
-        const state = item?.published
-          ? App.t("frontend.error_page_manager.published")
-          : App.t("frontend.error_page_manager.default");
-        tr.append(el("td", String(code), "px-3 fw-bold"), el("td", "", "px-3"), el("td", "", "px-3"));
-        tr.children[1].append(name);
-        tr.children[2].append(el("span", state, "badge badge-light-" + (item?.published ? "success" : "secondary")));
-        tbody.append(tr);
+      const items = codes.map(code => ({ code, item: rows.find(value => value.code === code) }));
+      if (pageTable) {
+        void pageTable.setItems(items);
+        return;
       }
+      pageTable = App.ui.snapshotTable({
+        tableId: "admin.error-pages",
+        target: tbody,
+        items,
+        isActive: live,
+        searchText: ({ code }) => code + " " + names[code],
+        append: (values, { target }) => {
+          for (const { code, item } of values) {
+            const tr = el("tr");
+            if (code === selected) tr.classList.add("table-active");
+            const name = btn(
+              names[code],
+              () => choose(code),
+              "btn btn-sm btn-link text-start text-gray-800 fw-semibold text-decoration-none p-0"
+            );
+            const state = item?.published
+              ? App.t("frontend.error_page_manager.published")
+              : App.t("frontend.error_page_manager.default");
+            tr.append(el("td", String(code), "px-3 fw-bold"), el("td", "", "px-3"), el("td", "", "px-3"));
+            tr.children[1].append(name);
+            tr.children[2].append(
+              el("span", state, "badge badge-light-" + (item?.published ? "success" : "secondary"))
+            );
+            target.append(tr);
+          }
+        }
+      });
     }
     function renderHistory() {
       historyList.replaceChildren();
@@ -554,6 +569,7 @@
     await choose(selected);
     const cleanup = () => {
       disposed = true;
+      pageTable?.destroy();
       tools?.cleanup();
       iframe.removeAttribute("src");
       iframe.srcdoc = "";

@@ -74,7 +74,8 @@ test("Addon pages include their catalog namespace without exposing unrelated mod
     const bundle = await bundleFor(html, request);
     assert.equal(bundle.messages["osint.unavailable"], i18n.translate(lang, "osint.unavailable"));
     assert.equal(bundle.messages["osint.usernameHelp"], i18n.translate(lang, "osint.usernameHelp"));
-    assert.ok(Object.keys(bundle.messages).every(key => key.startsWith("osint.")));
+    assert.equal(bundle.messages["table_controls.search"], i18n.translate(lang, "table_controls.search"));
+    assert.ok(Object.keys(bundle.messages).every(key => /^(osint|table_controls)\./.test(key)));
     assert.ok(!bundle.messages["database_governance.title"]);
   }
 });

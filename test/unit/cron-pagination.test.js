@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const validation = require("../../services/validation");
 const AppError = require("../../services/appError");
+const tablePresentation = require("../../services/tablePresentation");
 const read = file => fs.readFileSync(path.join(__dirname, "../..", file), "utf8");
 const source = read("routers/admin.js");
 const start = source.indexOf('router.get("/cron",');
@@ -45,7 +46,7 @@ function fixture(records) {
       };
     }
   };
-  new Function("router", "CronJob", "validation", "AppError", "CRON_TASKS", "Buffer", route)(
+  new Function("router", "CronJob", "validation", "AppError", "CRON_TASKS", "Buffer", "tablePresentation", route)(
     {
       get(_route, fn) {
         handler = fn;
@@ -55,7 +56,8 @@ function fixture(records) {
     validation,
     AppError,
     ["backup_cleanup", "audit_cleanup", "analytics_cleanup", "http"],
-    Buffer
+    Buffer,
+    tablePresentation
   );
   async function request(query) {
     let result;
@@ -130,14 +132,12 @@ test("Invalid Cron task/cursor is rejected, legacy route preserves array", async
   await assert.rejects(() => api.request({ cursor: malicious }), { statusCode: 400 });
 });
 
-test("Cron admin and website use paged routes and destroy infinite scroll", () => {
+test("Cron admin and website use managed pages and destroy history controllers", () => {
   const system = read("admin-assets/js/admin/system.js");
   const website = read("admin-assets/js/admin/website.js");
-  // UI3 owns pagination through remoteTable (which handles the 80% scroll
-  // trigger); the previous App.infiniteTable inline cursor was removed.
-  assert.match(system, /cronInfinite = App\.ui\.remoteTable\(\{/);
-  assert.match(system, /target: body,\s*mode: "cursor",\s*limit: 10/);
-  assert.match(system, /fetchPage: \(\{ cursor, limit, signal \}\) =>/);
+  assert.match(system, /cronInfinite = App\.ui\.dataTable\(\{/);
+  assert.match(system, /tableId: "admin.cron",\s*target: body,\s*mode: "cursor"/);
+  assert.match(system, /fetchPage: \(\{ page, cursor, limit, signal, numbered \}\) =>/);
   assert.match(system, /generation === cronGeneration/);
   assert.match(system, /cronInfinite\?\.destroy\(\)/);
   assert.doesNotMatch(system, /request\("\/api\/admin\/cron"\)/);
@@ -157,7 +157,16 @@ function historyFixture(size = 23) {
   const start = source.indexOf('router.get("/cron/:id/runs",');
   const end = source.indexOf('router.post("/cron/preview",', start);
   assert.ok(start >= 0 && end > start);
-  new Function("router", "CronJob", "CronRun", "validation", "AppError", "Buffer", source.slice(start, end))(
+  new Function(
+    "router",
+    "CronJob",
+    "CronRun",
+    "validation",
+    "AppError",
+    "Buffer",
+    "tablePresentation",
+    source.slice(start, end)
+  )(
     {
       get(_route, fn) {
         handler = fn;
@@ -189,7 +198,8 @@ function historyFixture(size = 23) {
     },
     validation,
     AppError,
-    Buffer
+    Buffer,
+    tablePresentation
   );
   return async function request(query) {
     let data;

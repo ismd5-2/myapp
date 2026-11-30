@@ -103,30 +103,37 @@
             relatedHost?.remove();
             const wrap = el("div", "", "table-responsive"),
               table = el("table", "", "table table-row-dashed"),
+              head = el("thead"),
+              header = el("tr"),
               body = el("tbody");
-            table.append(body);
+            const column = el("th", t("operations_related_" + target));
+            column.scope = "col";
+            header.append(column);
+            head.append(header);
+            table.append(head, body);
             wrap.append(table);
             detail.append(wrap);
             relatedHost = wrap;
-            pager = App.ui.remoteTable({
+            pager = App.ui.dataTable({
+              tableId: "admin.operation-related-" + target,
               target: body,
               mode: "cursor",
-              limit: 10,
+              search: true,
               isActive: () => live(n),
-              fetchPage: async ({ cursor, signal }) =>
-                (
-                  await App.request(
-                    "/api/admin/operation-inspector/" +
-                      type +
-                      "/" +
-                      id +
-                      "/related?type=" +
-                      target +
-                      (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
-                    { signal }
-                  )
-                ).data,
-              append: items => {
+              fetchPage: async ({ page, cursor, limit, query, signal, numbered }) => {
+                const params = new URLSearchParams({
+                  type: target,
+                  limit,
+                  q: query.q || "",
+                  ...(numbered ? { page } : cursor ? { cursor } : {})
+                });
+                return (
+                  await App.request("/api/admin/operation-inspector/" + type + "/" + id + "/related?" + params, {
+                    signal
+                  })
+                ).data;
+              },
+              append: (items, { target }) => {
                 for (const item of items) {
                   const row = el("tr"),
                     cell = el("td"),
@@ -135,7 +142,7 @@
                   action.onclick = () => showDetail(item.type, item.id);
                   cell.append(action);
                   row.append(cell);
-                  body.append(row);
+                  target.append(row);
                 }
               }
             });

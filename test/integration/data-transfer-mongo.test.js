@@ -197,6 +197,11 @@ test(
         false
       );
       assert.equal((await outsider.request(path + "/history")).payload.data.total, 0);
+      const filtered = await admin.request(path + "/history?q=success&page=1&limit=1");
+      assert.ok(filtered.payload.data.total >= 1);
+      assert.equal(filtered.payload.data.items[0].state, "success");
+      assert.equal((await admin.request(path + "/history?q=not-a-transfer-state")).payload.data.total, 0);
+      assert.equal((await outsider.request(path + "/history?q=success")).payload.data.total, 0);
       assert.equal((await Plan.findById(preview.id).select("+entries").lean()).entries, undefined);
       assert.equal(services.siteSettings.get().appName, "Imported Website");
       assert.equal(services.siteSettings.get().announcement.title, "Imported news");

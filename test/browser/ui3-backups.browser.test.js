@@ -140,7 +140,8 @@ test(
       await Config.create([
         { key: "setup_completed", value: true, type: "boolean" },
         { key: "analytics_enabled", value: false, type: "boolean" },
-        { key: "single_login_session", value: false, type: "boolean" }
+        { key: "single_login_session", value: false, type: "boolean" },
+        { key: "table_presentation", value: { global: { mode: "scroll", batchSize: 10 } }, type: "object" }
       ]);
       await services.config.load();
       server = createApp().listen(0, "127.0.0.1");
@@ -309,6 +310,40 @@ test(
             t.diagnostic(lang + "/" + theme + "/" + width + " PASS");
           }
       require("../../middleware/rateLimit").reset();
+      await Config.updateOne(
+        { key: "table_presentation" },
+        { $set: { value: { tables: { "admin.local-backups": { mode: "page", pageSize: 10, exportPage: true } } } } }
+      );
+      const exportPage = await browser.newPage();
+      try {
+        const pages = [];
+        exportPage.on("request", req => {
+          const url = new URL(req.url());
+          if (url.pathname === "/api/admin/backups") pages.push(url.searchParams.get("page"));
+        });
+        await exportPage.setCookie(...(await sessionCookies(base, session.token)));
+        await exportPage.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
+        const footer = '[data-table-id="admin.local-backups"]';
+        await exportPage.click(footer + ' [data-table-page="last"]');
+        await exportPage.waitForFunction(() => document.querySelectorAll("[data-backup-item]").length === 7);
+        assert.deepEqual(pages, ["1", "3"]);
+        await exportPage.evaluate(() => {
+          const original = URL.createObjectURL.bind(URL);
+          URL.createObjectURL = blob => {
+            if (blob.type.includes("csv")) void blob.text().then(text => (window.dtBackupCsv = text));
+            return original(blob);
+          };
+        });
+        await exportPage.click(footer + " .buttons-csv");
+        await exportPage.waitForFunction(() => typeof window.dtBackupCsv === "string");
+        const csv = await exportPage.evaluate(() => window.dtBackupCsv);
+        assert.ok(csv.includes(ids[20]));
+        assert.ok(!csv.includes(ids[0]));
+        assert.equal(csv.trim().split("\n").length, 8);
+      } finally {
+        await exportPage.close();
+      }
+
       const page = await browser.newPage();
       await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });

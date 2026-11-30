@@ -21,6 +21,7 @@ const wallet = require("./wallet"),
   AppError = require("./appError"),
   logger = require("./logger"),
   apiPagination = require("./apiPagination");
+const tablePresentation = require("./tablePresentation");
 const id = value => {
   if (typeof value !== "string" || !/^[a-f0-9]{24}$/i.test(value)) throw new AppError(400, "errors.validation");
   return value;
@@ -169,7 +170,9 @@ async function visibleAddonIds(user, products, session) {
 async function catalog(req, admin = false) {
   const filter = { _trash: { $exists: false }, ...(admin ? {} : { active: true }) };
   const query = req.query || {};
-  const remote = ["limit", "cursor", "kind", "sort", "q", "category"].some(key => query[key] !== undefined);
+  const remote =
+    ["limit", "cursor", "kind", "sort", "q", "category"].some(key => query[key] !== undefined) ||
+    (admin && query.page !== undefined);
   const paging = remote ? apiPagination.parse(query) : null;
   const pageLimit = paging?.limit || 200;
   const direction = apiPagination.order(query);
@@ -194,6 +197,14 @@ async function catalog(req, admin = false) {
 
   const before = paging?.before || (query.before === undefined ? null : id(query.before));
   if (before) filter._id = { [direction === 1 ? "$gt" : "$lt"]: before };
+  const start = admin ? tablePresentation.offset(query, pageLimit) : null;
+  if (start !== null) {
+    const [rows, total] = await Promise.all([
+      Product.find(filter).select("+delivery").sort({ _id: direction }).skip(start).limit(pageLimit).lean(),
+      Product.countDocuments(filter)
+    ]);
+    return { items: rows.map(product => productView(product, true)), total };
+  }
   const rows = await Product.find(filter)
     .select(admin ? "+delivery" : "")
     .sort({ _id: direction })

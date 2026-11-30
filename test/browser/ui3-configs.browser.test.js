@@ -119,7 +119,18 @@ test(
       await page.locator('[data-admin-subtab="site"]').click();
       await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "site");
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 0);
-      await page.locator('[data-site-settings-tab="tables"]').click();
+      const tablesTab = '[data-site-settings-tab="tables"]';
+      await page.waitForFunction(
+        tab => document.querySelector(tab) && !document.querySelector(".page-loader.show"),
+        {},
+        tablesTab
+      );
+      await page.locator(tablesTab).click();
+      await page.waitForFunction(
+        tab => document.querySelector(tab)?.getAttribute("aria-selected") === "true",
+        {},
+        tablesTab
+      );
       const settingsForm = "[data-table-presentation-form]";
       await page.waitForSelector(settingsForm);
       await page.select(settingsForm + ' select[name="scope"]', "tables:admin.configs");

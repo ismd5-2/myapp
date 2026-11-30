@@ -16,7 +16,7 @@ test("Internet tools Part 2 addon packages are installable examples", async () =
     assert.equal(example.has(id), true);
     const parsed = await pkg.inspect(await example(id));
     assert.equal(parsed.manifest.id, id);
-    assert.equal(parsed.manifest.version, id === "uptime-monitor" ? "1.3.0" : "1.2.0");
+    assert.equal(parsed.manifest.version, id === "uptime-monitor" ? "1.3.0" : "1.2.1");
     assert.deepEqual(parsed.manifest.permissions, []);
     assert.ok(parsed.files.has(parsed.manifest.display.assets[0]));
   }

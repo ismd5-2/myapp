@@ -322,17 +322,27 @@ async function snapshot({ force = false } = {}) {
 async function history(query = {}) {
   const limit = Math.min(50, Math.max(1, Number(query.limit) || 10)),
     filter = { expiresAt: { $gt: new Date() } };
+  const tablePresentation = require("./tablePresentation");
+  const range = tablePresentation.dateRange(query.q);
+  if (range) filter.at = range;
   if (query.cursor) {
     const at = new Date(query.cursor);
     if (!Number.isFinite(at.getTime())) throw new (require("./appError"))(400, "errors.validation");
-    filter.at = { $lt: at };
+    filter.at = { ...filter.at, $lt: range && range.$lt < at ? range.$lt : at };
   }
-  const rows = await mongoose.connection.db
-    .collection("admin_database_performance_history")
+  const start = tablePresentation.offset(query, limit);
+  const collection = mongoose.connection.db.collection("admin_database_performance_history");
+  const queryRows = collection
     .find(filter, { projection: { _id: 0, expiresAt: 0 }, maxTimeMS: 1500 })
-    .sort({ at: -1 })
-    .limit(limit + 1)
-    .toArray();
+    .sort({ at: -1, _id: -1 });
+  if (start !== null) {
+    const [items, total] = await Promise.all([
+      queryRows.skip(start).limit(limit).toArray(),
+      collection.countDocuments(filter, { maxTimeMS: 1500 })
+    ]);
+    return { items, total };
+  }
+  const rows = await queryRows.limit(limit + 1).toArray();
   return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? rows[limit - 1].at.toISOString() : null };
 }
 module.exports = {

@@ -1,3 +1,7 @@
+## Metronic DataTables — phần còn lại
+
+Đối chiếu [ma trận nguồn](UI3_TABLE_INVENTORY.md) với danh mục cấu hình và bằng chứng trên quangpro. Kiểm thử hồi quy các danh sách trong kế hoạch. Xác minh luồng nâng cấp Addon với package đã cài và chạy kiểm thử phát hành theo commit của nhánh khi có quyền đồng bộ. Mở một PR sau khi hoàn tất phạm vi chuyển đổi.
+
 ## Sửa chữa — xác minh máy chủ đích — 2026-11-30
 
 Đối chiếu luồng đổi máy, duyệt phương án, ngắt Socket.IO và bấm Làm mới trên cụm thử nghiệm nhiều máy. Ghi nhận cùng ID lệnh, máy chạy thực tế, kết quả và lịch sử tác vụ. [Hướng dẫn Sửa chữa](REPAIR_TOOLS.md)

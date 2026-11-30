@@ -22,6 +22,7 @@ test(
     assert.match(process.env.UI3_CAPACITY_MONGO_URI, /^mongodb:\/\/127\.0\.0\.1:37139\/app_ci$/);
     await mongoose.connect(process.env.UI3_CAPACITY_MONGO_URI, { dbName: "app_ci_ui3_capacity36" });
     let server, browser;
+    const previousUrl = process.env.APP_URL;
     const sockets = [],
       errors = [];
     try {
@@ -48,6 +49,7 @@ test(
       server = createApp().listen(0, "127.0.0.1");
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://127.0.0.1:" + server.address().port;
+      process.env.APP_URL = base;
       services.realtime.init(server);
       await capacity.init();
       const value = await capacity.snapshot({ force: true });
@@ -90,9 +92,32 @@ test(
               if (req.url().includes("/api/admin/system/capacity?")) reads.push(req.url());
             });
             await page.goto(base + "/admin?tab=capacity", { waitUntil: "networkidle0" });
-            await page.waitForFunction(() => document.querySelectorAll("[data-cluster-nodes] tr").length === 64);
+            try {
+              await page.waitForFunction(() => document.querySelectorAll("[data-cluster-nodes] tr").length === 50, {
+                timeout: 15000
+              });
+            } catch (error) {
+              t.diagnostic(
+                JSON.stringify(
+                  await page.evaluate(() => ({
+                    rows: document.querySelectorAll("[data-cluster-nodes] tr").length,
+                    status: document.querySelector('[data-table-id="admin.slo-nodes"] [role="status"]')?.textContent,
+                    capacity: document.querySelector("[data-capacity-status]")?.textContent
+                  }))
+                )
+              );
+              throw error;
+            }
+            if (lang === "vi" && theme === "light" && width === 1280) {
+              const jump = '[data-table-id="admin.slo-nodes"] input[type="number"]';
+              await page.$eval(jump, input => {
+                input.value = "2";
+                input.form.requestSubmit();
+              });
+              await page.waitForFunction(() => document.querySelectorAll("[data-cluster-nodes] tr").length === 14);
+            }
             await page.waitForFunction(() => App.socket?.connected);
-            assert.equal(await page.$$eval("[data-slo-groups] tr", rows => rows.length), 5);
+            assert.equal(await page.$$eval("[data-slo-groups] tr", rows => rows.length), 8);
             assert.equal(await page.$$eval("[data-cluster-nodes] img", rows => rows.length), 0);
             assert.equal(await page.$eval("[data-cluster-nodes]", el => el.textContent.includes("<img")), true);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
@@ -235,6 +260,8 @@ test(
       }
       assert.deepEqual(errors, []);
     } finally {
+      if (previousUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previousUrl;
       for (const client of sockets) client.ws.close();
       await browser?.close();
       capacity.stop();

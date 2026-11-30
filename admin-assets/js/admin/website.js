@@ -148,22 +148,27 @@
         const { group, name, value } = selected();
         const section = group === "tables" ? state.value.sections[state.tables[name]] : {};
         const effective = { ...state.defaults, ...state.value.global, ...section, ...value };
+        const variant = group === "tables" ? state.variants?.[name] : null;
+        const sizes = variant?.sizes || state.sizes;
+        const mode = variant?.modes?.includes(effective.mode) === false ? variant.modes[0] : effective.mode;
         preview.textContent = t("preview", {
-          mode: t(effective.mode),
-          count: effective.mode === "page" ? effective.pageSize : effective.batchSize,
+          mode: t(mode),
+          count: Math.min(mode === "page" ? effective.pageSize : effective.batchSize, sizes.at(-1)),
           preset: t(effective.preset)
         });
       }
 
       function renderFields() {
-        const { value } = selected();
+        const { group, name, value } = selected();
+        const variant = group === "tables" ? state.variants?.[name] : null;
         fields.replaceChildren();
         for (const [name, choices, label] of [
-          ["mode", state.modes, "mode"],
-          ["pageSize", state.sizes, "page_size"],
-          ["batchSize", state.sizes, "batch_size"],
-          ["preset", state.presets, "preset"],
-          ["userSize", [true, false], "user_size"]
+          ["mode", variant?.modes || state.modes, "mode"],
+          ["pageSize", variant?.sizes || state.sizes, "page_size"],
+          ["batchSize", variant?.sizes || state.sizes, "batch_size"],
+          ["preset", variant?.presets || state.presets, "preset"],
+          ["userSize", [true, false], "user_size"],
+          ...(variant?.exportPage ? [["exportPage", [true, false], "export_enabled"]] : [])
         ]) {
           const control = node("select", "", "form-select");
           control.disabled = !writable;

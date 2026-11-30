@@ -1,3 +1,11 @@
+## Metronic DataTables — đợt mở rộng 30/11/2026
+
+Mã trên nhánh rollout đăng ký 132 ID cấu hình, gồm các bảng Admin, tài khoản và bảng trong Addon. Đợt mở rộng thêm Fleet/Load Balancer, Giám sát API, Trình kiểm tra thao tác, Quản lý, Sửa chữa, Phòng thủ, Android Automation, lịch sử mạng/thông báo, Browser Storage, Database Health, Workbench, Storage/Cache và phạm vi tệp Update Management. Các bảng thuộc cùng màn hình hoặc hộp thoại có cấu hình riêng. [Ma trận nguồn](UI3_TABLE_INVENTORY.md)
+
+Kiểm kê danh mục Addon đang bật qua truy vấn chỉ đọc ngày 30/11 gồm 18 package. Sáu package có bảng dữ liệu thuộc đợt chuyển đổi gồm Banking, Domain Network, Food Order, Media Studio, OSINT và Telegram Bot. Bảng từ nội dung Markdown thuộc phạm vi trình xem tài liệu. File Manager và Quick Share dùng danh sách. Các phiên bản upgrade được tạo từ mã Git và kiểm tra trên lab.
+
+Offsite và các thao tác dựa trên Redis SCAN dùng continuation của nguồn. Báo cáo snapshot, luồng realtime và danh mục giới hạn bởi dữ liệu nguồn hiện tại. Bản rollout được lưu trên nhánh làm việc ở quangpro trước khi đưa lên GitHub.
+
 ## Repair Center — 2026-11-30
 
 The target switch clears the previous diagnostics and approval. Refresh reconciles a pending dispatch by command ID, and the API requires confirmation before remote execution. Workers recheck the account status before applying changes. Index diagnostics report unexpected TTL as a conflict for manual review. [Repair Center guide](REPAIR_TOOLS.md)

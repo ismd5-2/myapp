@@ -39,16 +39,16 @@
       wrap.append(table);
       listHost.append(wrap);
       ctx.panel.append(listHost);
-      infinite = App.ui.remoteTable({
+      infinite = App.ui.dataTable({
+        tableId: "admin.wallets",
         target: body,
         mode: "page",
-        limit: 10,
         isActive: () => !disposed && version === generation && listHost.isConnected && ctx.isActive("wallets"),
         fetchPage: ({ page, limit, signal }) =>
-          ctx.request("/api/admin/wallets?page=" + page + "&limit=" + limit + "&search=" + encodeURIComponent(query), {
+          ctx.request("/api/admin/wallets?" + new URLSearchParams({ page, limit, search: query, count: "1" }), {
             signal
           }),
-        append: (items, { page: loadedPage }) => {
+        append: (items, { target }) => {
           for (const item of items) {
             const row = ctx.node("tr");
             row.dataset.walletUser = item.id;
@@ -70,9 +70,8 @@
               await detail.refresh().catch(error => ctx.note(error.message, true));
             });
             ctx.cell(row, open);
-            body.append(row);
+            target.append(row);
           }
-          if (loadedPage === 1 && !body.children.length) ctx.empty(body);
         },
         onError: error => {
           if (!disposed && version === generation && ctx.isActive("wallets")) ctx.note(error.message, true);

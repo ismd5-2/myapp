@@ -8,6 +8,7 @@ const secret = require("./secretCrypto");
 const layout = require("./emailLayout");
 const logger = require("./logger");
 const validation = require("./validation");
+const tablePresentation = require("./tablePresentation");
 const AppError = require("./appError");
 const DAY = 86400000;
 const changed = () => require("./realtime").emitLocalPermission?.("email.read", "email:outbox", {});
@@ -85,9 +86,7 @@ async function recipients(input) {
     .slice(0, 100);
   const where = { email: { $regex: address } };
   if (q) where.$or = ["name", "email", "username"].map(key => ({ [key]: new RegExp(validation.escapeRegex(q), "i") }));
-  if (input.cursor) where._id = { $lt: validation.objectId(input.cursor) };
-  const rows = await User.find(where).sort({ _id: -1 }).limit(11).select("name email username").lean();
-  return { items: rows.slice(0, 10), nextCursor: rows.length > 10 ? String(rows[9]._id) : null };
+  return listPage(User, where, input, row => row, "name email username");
 }
 async function preview(input) {
   const draft = normalize(input),
@@ -269,18 +268,24 @@ async function message(item) {
   if (!parent || parent.batch?.cancelled || parent.expiresAt <= new Date()) return null;
   return { ...JSON.parse(secret.decrypt(parent.payload)), to: item.to };
 }
-async function listRecipients(id, { cursor, status } = {}) {
+async function listPage(model, where, input, serialize, select) {
+  const limit = validation.integer(input.limit, { min: 1, max: 100, fallback: 10 });
+  if (input.cursor) where._id = { $lt: validation.objectId(input.cursor) };
+  return tablePresentation.mongoPage(model, where, input, { limit, serialize, select });
+}
+async function listRecipients(id, input = {}) {
+  const { status } = input;
   const parent = await Outbox.findById(id).lean();
   if (!parent?.batch) throw new AppError(404, "errors.not_found");
   const where = { batchParent: parent._id };
-  if (cursor) where._id = { $lt: validation.objectId(cursor) };
+  const search = tablePresentation.pattern(input.q);
+  if (search) where.to = search;
   if (status) {
     if (!["pending", "running", "sent", "failed", "unknown", "expired", "cancelled"].includes(status))
       throw new AppError(400, "errors.validation");
     where.status = ["pending", "running", "failed", "unknown"].includes(status) ? "batch_" + status : status;
   }
-  const rows = await Outbox.find(where).sort({ _id: -1 }).limit(11).lean();
-  return { items: rows.slice(0, 10).map(displayItem), nextCursor: rows.length > 10 ? String(rows[9]._id) : null };
+  return listPage(Outbox, where, input, displayItem);
 }
 async function act(id, action) {
   const parent = await Outbox.findOne({ _id: id, batch: { $exists: true } }).lean();

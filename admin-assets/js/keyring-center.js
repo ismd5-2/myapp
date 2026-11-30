@@ -94,16 +94,27 @@ window.renderKeyringCenter = async (host, { has, alive }) => {
       allowedPreview = writable && status.secrets.versioned;
       preview.disabled = !allowedPreview || busy;
       if (!status.secrets.versioned) state.append(node("p", t("keyring_setup_required"), "text-muted"));
-      pager?.destroy();
-      rows.replaceChildren();
-      pager = App.ui.remoteTable({
+      if (pager) {
+        await pager.refresh();
+        return;
+      }
+      pager = App.ui.dataTable({
+        tableId: "admin.keyring-history",
+        search: true,
         target: rows,
         mode: "cursor",
-        limit: 10,
         isActive: live,
-        fetchPage: ({ cursor, signal }) =>
-          request("/runs" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), { signal }),
-        append: items => {
+        fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
+          request(
+            "/runs?" +
+              new URLSearchParams({
+                limit,
+                q: query.q || "",
+                ...(numbered ? { page } : cursor ? { cursor } : {})
+              }),
+            { signal }
+          ),
+        append: (items, { target }) => {
           for (const item of items) {
             const row = node("tr");
             row.dataset.rotationId = item.id;
@@ -132,15 +143,8 @@ window.renderKeyringCenter = async (host, { has, alive }) => {
               commands.append(cancel);
             }
             row.append(commands);
-            rows.append(row);
+            target.append(row);
           }
-        },
-        onEmpty: () => {
-          const row = node("tr"),
-            cell = node("td", t("history_empty"));
-          cell.colSpan = 5;
-          row.append(cell);
-          rows.append(row);
         }
       });
       await pager.ready;

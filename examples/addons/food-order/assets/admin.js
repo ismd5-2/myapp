@@ -91,6 +91,7 @@ window.FoodOrderAdmin = async root => {
     generation = 0,
     ordersInfinite = null,
     feedbackInfinite = null,
+    reportPager = null,
     reportPeriod = "1";
   const voiceStorageKey = "food-order-voice";
   let voiceSettings = {};
@@ -500,6 +501,8 @@ window.FoodOrderAdmin = async root => {
     await ordersInfinite.check();
   }
   async function statistics() {
+    reportPager?.destroy();
+    reportPager = null;
     const current = ++generation;
     content.textContent = "Đang tải thống kê…";
     const data = await request("/statistics?period=" + reportPeriod);
@@ -564,7 +567,7 @@ window.FoodOrderAdmin = async root => {
     head.append(tr);
     table.append(head);
     const rows = node("tbody");
-    data.topProducts.forEach(product => {
+    const productRow = product => {
       const row = node("tr");
       row.append(
         node("td", product.name),
@@ -572,12 +575,26 @@ window.FoodOrderAdmin = async root => {
         node("td", String(product.orders)),
         node("td", money(product.revenue))
       );
-      rows.append(row);
-    });
+      return row;
+    };
     table.append(rows);
     wrapper.append(table);
     content.append(wrapper);
-    if (!data.topProducts.length) content.append(node("p", "Chưa có món đã bán trong kỳ.", "text-muted"));
+    if (App.ui?.addonTables)
+      reportPager = App.ui.snapshotTable({
+        tableId: "account.food-order-top-products",
+        preferencesUrl: "/api/auth/table-presentation?table=account.food-order-top-products",
+        translate: (key, params) => App.t(["table_controls", key].join("."), params),
+        target: rows,
+        items: data.topProducts,
+        isActive: () => host.isConnected && tab === "statistics" && current === generation,
+        searchText: product => product.name,
+        append: (items, { target }) => target.append(...items.map(productRow))
+      });
+    else {
+      rows.append(...data.topProducts.map(productRow));
+      if (!data.topProducts.length) content.append(node("p", "Chưa có món đã bán trong kỳ.", "text-muted"));
+    }
     content.append(node("h3", "Doanh thu theo ngày", "fs-5 mt-5"));
     const max = Math.max(1, ...data.daily.map(day => day.revenue));
     for (const day of data.daily) {
@@ -1486,6 +1503,8 @@ window.FoodOrderAdmin = async root => {
         feedbackGeneration++;
         ordersInfinite?.destroy();
         feedbackInfinite?.destroy();
+        reportPager?.destroy();
+        reportPager = null;
         if (voiceEnabled) window.speechSynthesis?.cancel();
         tab = b.dataset.tab;
         for (const item of host.querySelectorAll("[data-tab]"))
@@ -1521,6 +1540,7 @@ window.FoodOrderAdmin = async root => {
       feedbackGeneration++;
       ordersInfinite?.destroy();
       feedbackInfinite?.destroy();
+      reportPager?.destroy();
       socket?.off("food-order:changed", onOrdersChanged);
       socket?.off("connect", onOrdersChanged);
       window.speechSynthesis?.removeEventListener("voiceschanged", updateVoiceControls);

@@ -499,8 +499,8 @@ async function history(req, query = {}) {
     filter._id = { $lt: query.cursor };
   }
   if (query.targetNode) filter.targetNode = String(query.targetNode).slice(0, 160);
-  const rows = await Run.find(filter).sort({ _id: -1 }).limit(21).lean();
-  return { items: rows.slice(0, 20), nextCursor: rows.length > 20 ? rows[19]._id : null };
+  const { limit } = require("./apiPagination").parse(query, { defaultLimit: 20 });
+  return require("./tablePresentation").mongoPage(Run, filter, query, { limit });
 }
 function register() {
   require("./jobQueue").register("management.run", execute);

@@ -6,6 +6,8 @@ const AppError = require("../appError");
 const routing = require("./settings");
 const audit = require("../audit");
 const richContent = require("./richContent");
+const tablePresentation = require("../tablePresentation");
+const validation = require("../validation");
 
 const day = 86400000;
 const hour = day / 24;
@@ -229,6 +231,11 @@ async function counts(actor) {
 }
 
 async function list(actor, params) {
+  const limit =
+    params.table === "1" || params.page !== undefined
+      ? validation.integer(params.limit, { min: 1, max: 100, fallback: 20 })
+      : 20;
+  const offset = tablePresentation.offset(params, limit);
   const filter = actor.staff ? {} : { owner: actorId(actor) };
   if (params.status) {
     if (!statuses.includes(params.status)) bad();
@@ -261,12 +268,21 @@ async function list(actor, params) {
       filter.assignee = params.assignee;
     }
     if (params.code) {
-      if (!routing.isId(params.code)) return { items: [], nextCursor: null };
+      if (!routing.isId(params.code))
+        return offset === null ? { items: [], nextCursor: null } : { items: [], total: 0 };
       filter._id = params.code;
     }
   }
-  const items = await Ticket.find(filter).select("-messages -history").sort({ _id: -1 }).limit(21).lean();
-  return { items: items.slice(0, 20).map(summary), nextCursor: items.length > 20 ? String(items[19]._id) : null };
+  const query = Ticket.find(filter).select("-messages -history").sort({ _id: -1 });
+  if (offset !== null) {
+    const [items, total] = await Promise.all([query.skip(offset).limit(limit).lean(), Ticket.countDocuments(filter)]);
+    return { items: items.map(summary), total };
+  }
+  const items = await query.limit(limit + 1).lean();
+  return {
+    items: items.slice(0, limit).map(summary),
+    nextCursor: items.length > limit ? String(items[limit - 1]._id) : null
+  };
 }
 
 function setStatus(ticket, status, settings, now) {

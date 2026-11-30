@@ -52,7 +52,8 @@ async function heartbeat() {
   return row;
 }
 async function list(query = {}) {
-  const limit = 30;
+  const limit = require("./validation").integer(query.limit, { min: 1, max: 100, fallback: 30 });
+  if (limit === null) throw new (require("./appError"))(400, "errors.validation");
   const filter = {};
   if (query.q) {
     const q = String(query.q)
@@ -65,11 +66,7 @@ async function list(query = {}) {
     filter._id = { $gt: query.cursor };
   }
   if (query.nodeId) filter.nodeId = String(query.nodeId).slice(0, 160);
-  const rows = await Model.find(filter)
-    .sort({ _id: 1 })
-    .limit(limit + 1)
-    .lean();
-  return { items: rows.slice(0, limit).map(view), nextCursor: rows.length > limit ? rows[limit - 1]._id : null };
+  return require("./tablePresentation").mongoPage(Model, filter, query, { limit, direction: 1, serialize: view });
 }
 async function detail(id) {
   const row = await Model.findById(String(id).slice(0, 120)).lean();

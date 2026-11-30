@@ -164,6 +164,7 @@
     actions.append(submit);
 
     const results = node("div", "", "mt-6 d-none");
+    let resultPager;
     form.append(fields, actions);
     body.append(form, results);
     card.append(header, body);
@@ -359,34 +360,51 @@
       results.append(panel(text("Kết quả kết nối", "Connection result"), summary));
     }
 
-    function renderHttpStatus(data) {
+    function resultTable(tableId, labels, rows) {
       const wrap = node("div", "", "table-responsive");
-      const table = document.createElement("table");
-      table.className = "table table-row-bordered align-middle";
-      table.innerHTML =
-        "<thead><tr><th>URL</th><th>HTTP</th><th>" +
-        text("URL cuối", "Final URL") +
-        "</th><th>" +
-        text("Thời gian", "Time") +
-        "</th></tr></thead>";
-      const tbody = document.createElement("tbody");
-      for (const item of data || []) {
-        const row = document.createElement("tr");
-        const status = item.statusCode
-          ? item.statusCode + (item.statusMessage ? " " + item.statusMessage : "")
-          : item.error || "—";
-        for (const value of [
+      const table = node("table", "", "table table-row-bordered align-middle");
+      const head = node("thead");
+      const headings = node("tr");
+      headings.append(...labels.map(label => node("th", label)));
+      head.append(headings);
+      const body = node("tbody");
+      table.append(head, body);
+      wrap.append(table);
+      results.append(wrap);
+      const append = (items, { target }) => {
+        for (const item of items) {
+          const row = node("tr");
+          row.append(...item.map(value => node("td", String(value ?? "—"), "text-break")));
+          target.append(row);
+        }
+      };
+      if (!App.ui?.addonTables) {
+        append(rows, { target: body });
+        return;
+      }
+      resultPager = App.ui.snapshotTable({
+        tableId,
+        preferencesUrl: "/api/auth/table-presentation?" + new URLSearchParams({ table: tableId }),
+        translate: (key, params) => App.t(["table_controls", key].join("."), params),
+        target: body,
+        items: rows,
+        isActive: () => results.isConnected,
+        searchText: item => item.join(" "),
+        append
+      });
+    }
+
+    function renderHttpStatus(data) {
+      resultTable(
+        "account.internet-http-status-results",
+        ["URL", "HTTP", text("URL cuối", "Final URL"), text("Thời gian", "Time")],
+        (data || []).map(item => [
           item.input,
-          status,
+          item.statusCode ? item.statusCode + (item.statusMessage ? " " + item.statusMessage : "") : item.error || "—",
           item.finalUrl || "—",
           item.durationMs == null ? "—" : item.durationMs + " ms"
         ])
-          row.append(node("td", String(value), "text-break"));
-        tbody.append(row);
-      }
-      table.append(tbody);
-      wrap.append(table);
-      results.append(wrap);
+      );
     }
 
     function renderHeaders(data) {
@@ -418,33 +436,17 @@
     }
 
     function renderPorts(data) {
-      const wrap = node("div", "", "table-responsive");
-      const table = document.createElement("table");
-      table.className = "table table-row-bordered align-middle";
-      table.innerHTML =
-        "<thead><tr><th>" +
-        text("Cổng", "Port") +
-        "</th><th>" +
-        text("Trạng thái", "Status") +
-        "</th><th>IP</th><th>" +
-        text("DNS", "DNS") +
-        "</th><th>TCP</th></tr></thead>";
-      const tbody = document.createElement("tbody");
-      for (const item of data || []) {
-        const row = document.createElement("tr");
-        for (const value of [
+      resultTable(
+        "account.internet-port-checker-results",
+        [text("Cổng", "Port"), text("Trạng thái", "Status"), "IP", "DNS", "TCP"],
+        (data || []).map(item => [
           item.port,
           item.open ? text("Mở", "Open") : text("Đóng / timeout", "Closed / timeout"),
           item.resolvedAddress,
           item.dnsMs + " ms",
           item.tcpMs + " ms"
         ])
-          row.append(node("td", String(value)));
-        tbody.append(row);
-      }
-      table.append(tbody);
-      wrap.append(table);
-      results.append(wrap);
+      );
     }
 
     function renderRedirects(data) {
@@ -476,6 +478,9 @@
     }
 
     function render(data) {
+      if (!results.isConnected) return;
+      resultPager?.destroy();
+      resultPager = null;
       results.replaceChildren();
       results.classList.remove("d-none");
       if (tool === "domain-dns") renderDomain(data);

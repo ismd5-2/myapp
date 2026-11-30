@@ -40,7 +40,7 @@ window.renderDockerOperations = (host, changed) => {
     void loadHistory();
   };
   const active = () => !disposed && host.isConnected;
-  function appendItems(items) {
+  function appendItems(items, { target: destination }) {
     if (!active()) return;
     for (const item of items) {
       const row = el("tr");
@@ -72,11 +72,11 @@ window.renderDockerOperations = (host, changed) => {
         actions.append(check);
       }
       row.append(actions);
-      rows.append(row);
+      destination.append(row);
     }
   }
   function loadHistory() {
-    return active() ? pager?.reload() : Promise.resolve();
+    return active() ? pager?.refresh() : Promise.resolve();
   }
   async function run(item, action) {
     if (!active() || pending) return;
@@ -155,24 +155,21 @@ window.renderDockerOperations = (host, changed) => {
       pending = false;
     }
   }
-  pager = App.ui.remoteTable({
+  pager = App.ui.dataTable({
+    tableId: "admin.docker-operations",
     target: rows,
     mode: "cursor",
-    limit: 10,
+    search: true,
     isActive: active,
-    fetchPage: ({ cursor, limit, signal }) => {
-      const query = new URLSearchParams({ limit: String(limit) });
-      if (cursor) query.set("cursor", cursor);
+    fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) => {
+      const query = new URLSearchParams({
+        limit,
+        q: filters.q || "",
+        ...(numbered ? { page } : cursor ? { cursor } : {})
+      });
       return App.request("/api/admin/core/docker/operations?" + query, { signal }).then(response => response.data);
     },
     append: appendItems,
-    onEmpty: () => {
-      const row = el("tr");
-      const cell = el("td", t("empty"), "text-muted");
-      cell.colSpan = 6;
-      row.append(cell);
-      rows.append(row);
-    },
     onError: () => {
       if (active()) status.textContent = t("history_unavailable");
     }

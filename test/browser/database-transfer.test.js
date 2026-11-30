@@ -13,7 +13,7 @@ test(
   "database transfer browser: vi/en 320/390/1280, selected columns, upload preview/apply, cancel, XSS, API grants and CSRF",
   { skip: !uri && "requires disposable DATABASE_TRANSFER_TEST_MONGO_URI", timeout: 180000 },
   async () => {
-    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:37186\/database_transfer_ci\?/);
+    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:[1-9]\d{0,4}\/database_transfer_ci\?/);
     await mongoose.connect(uri, { dbName: "database_transfer_ci_browser" });
     const c = mongoose.connection,
       database = c.db.databaseName;

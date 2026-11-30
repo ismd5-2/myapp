@@ -117,6 +117,24 @@ async function fixture() {
       return fs
         .createReadStream(path.join(root, "public/js/i18n.js"))
         .pipe(res.writeHead(200, { "content-type": "text/javascript" }));
+    const files = {
+      "/ui-components.js": ["public/js/ui-components.js", "application/javascript"],
+      "/plugins.bundle.js": ["public/plugins/global/plugins.bundle.js", "application/javascript"],
+      "/plugins/custom/datatables/datatables.bundle.js": [
+        "public/plugins/custom/datatables/datatables.bundle.js",
+        "application/javascript"
+      ],
+      "/plugins/custom/datatables/datatables.bundle.css": [
+        "public/plugins/custom/datatables/datatables.bundle.css",
+        "text/css"
+      ]
+    };
+    if (Object.hasOwn(files, url.pathname)) {
+      const [source, type] = files[url.pathname];
+      return fs.createReadStream(path.join(root, source)).pipe(res.writeHead(200, { "content-type": type }));
+    }
+    if (url.pathname === "/api/admin/table-presentation")
+      return json(res, { mode: "page", pageSize: 25, batchSize: 25, preset: "basic", sizes: [10, 25, 50, 100] });
     if (url.pathname === configPath) {
       state.reads++;
       state.pending++;
@@ -149,12 +167,20 @@ async function fixture() {
     }
     if (url.pathname === "/api/admin/system/updates/scope/files") {
       const analysis = url.searchParams.get("analysis");
-      const offset = Number(url.searchParams.get("offset"));
-      if (analysis !== state.release?.analysis.analysisHash || offset !== 40) return json(res, null, 409);
+      if (analysis !== state.release?.analysis.analysisHash) return json(res, null, 409);
+      const limit = Number(url.searchParams.get("limit"));
+      const offset = (Number(url.searchParams.get("page")) - 1) * limit;
+      const q = url.searchParams.get("q") || "";
+      const files = Array.from({ length: 41 }, (_, i) =>
+        i === 0
+          ? state.release.analysis.files[0]
+          : { path: "docs/page-" + (i + 1) + ".md", change: "A", scope: "DOCS_ONLY" }
+      ).filter(file => file.path.includes(q));
       return json(res, {
         analysisHash: analysis,
         offset,
-        files: [{ path: "docs/page-41.md", change: "A", scope: "DOCS_ONLY" }]
+        files: files.slice(offset, offset + limit),
+        total: files.length
       });
     }
     if (url.pathname === "/api/admin/system/updates/setup" && req.method === "POST") {
@@ -184,7 +210,7 @@ async function fixture() {
 async function mount(page, base, lang, theme, width, writable = true) {
   await page.setViewport({ width, height: 920, deviceScaleFactor: 1 });
   await page.goto(base + "/?lang=" + lang);
-  const messages = bundle(lang, select(["/api/admin/assets/js/admin-updates.js"]));
+  const messages = bundle(lang, select(["/api/admin/assets/js/admin-updates.js", "/js/ui-components.js"]));
   await page.evaluate(
     bootstrap => {
       window.__appI18nBootstrap = bootstrap;
@@ -192,6 +218,8 @@ async function mount(page, base, lang, theme, width, writable = true) {
     { lang, messages }
   );
   await page.addScriptTag({ url: base + "/i18n.js" });
+  await page.addScriptTag({ url: base + "/plugins.bundle.js" });
+  await page.addScriptTag({ url: base + "/ui-components.js" });
   await page.evaluate(
     (theme, writable, lang) => {
       document.documentElement.setAttribute("data-bs-theme", theme);
@@ -207,6 +235,7 @@ async function mount(page, base, lang, theme, width, writable = true) {
       };
       Object.assign(window.App, {
         socket: window.io({ transports: ["websocket"] }),
+        adminUI: { tableText: (key, params) => App.t("table_presentation." + key, params) },
         formatDateTime: (value, locale) =>
           new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" }).format(new Date(value)),
         toast() {},
@@ -467,17 +496,26 @@ test(
             [...document.querySelectorAll("#updates button")].find(control => control.textContent === text).click(),
           labels.details
         );
+        await page.waitForSelector('dialog[open] [data-table-id="admin.update-scope-files"] input[type="number"]');
         const result = await page.$eval("dialog[open]", dialog => ({
           text: dialog.textContent,
           image: !!dialog.querySelector("img")
         }));
         assert.ok(result.text.includes("<img src=x onerror=alert(1)>"));
         assert.equal(result.image, false);
-        await page.click('[data-scope-page="next_files"]');
+        await page.$eval('dialog[open] input[type="number"]', input => {
+          input.value = "2";
+          input.form.requestSubmit();
+        });
         await page.waitForFunction(() =>
-          document.querySelector("dialog[open] tbody").textContent.includes("docs/page-41.md")
+          document.querySelector("dialog[open] tbody")?.textContent.includes("docs/page-41.md")
         );
-        assert.equal(await page.$eval('[data-scope-page="next_files"]', button => button.disabled), true);
+        assert.equal(await page.$$eval("dialog[open] tbody tr", rows => rows.length), 16);
+        await page.$eval('dialog[open] input[type="search"]', input => {
+          input.value = "page-41";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        await page.waitForFunction(() => document.querySelectorAll("dialog[open] tbody tr").length === 1);
         await page.keyboard.press("Escape");
         assert.equal(await page.$("dialog[open]"), null);
       } finally {

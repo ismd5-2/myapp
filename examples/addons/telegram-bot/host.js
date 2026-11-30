@@ -424,14 +424,33 @@ module.exports = host => {
       if (!controller.signal.aborted) res.apiSuccess({ sent, failed: results.length - sent, results });
     })
   );
+  function tableOffset(query, limit) {
+    if (query.page === undefined) return null;
+    if (typeof query.page !== "string" || !/^[1-9][0-9]{0,4}$/.test(query.page) || query.cursor !== undefined)
+      throw fail("invalid");
+    return (Number(query.page) - 1) * limit;
+  }
+  function historySearch(query) {
+    if (query.q === undefined) return null;
+    if (typeof query.q !== "string" || query.q.length > 100) throw fail("invalid");
+    const text = query.q.trim();
+    if (!text) return null;
+    const regex = new RegExp(text.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"), "i");
+    return { $or: ["chatId", "type", "status"].map(field => ({ [field]: regex })) };
+  }
   api.get(
     "/chats",
     route(async (req, res) => {
       const settings = await read();
       // Legacy callers keep the original 100-chat array.
-      const paging = req.query.limit !== undefined || req.query.cursor !== undefined || req.query.search !== undefined;
+      const paging =
+        req.query.page !== undefined ||
+        req.query.limit !== undefined ||
+        req.query.cursor !== undefined ||
+        req.query.search !== undefined;
       const limit = paging ? Number(req.query.limit === undefined ? 10 : req.query.limit) : 100;
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw fail("invalid");
+      const offset = tableOffset(req.query, limit);
       const search = req.query.search === undefined ? "" : req.query.search;
       if (typeof search !== "string" || search.length > 100) throw fail("invalid");
       const filters = [recordsFor(settings)];
@@ -463,10 +482,11 @@ module.exports = host => {
         }
       }
       const filter = filters.length === 1 ? filters[0] : { $and: filters };
-      const chats = await Chat.find(filter)
-        .sort(paging ? { lastSeenAt: -1, _id: -1 } : { lastSeenAt: -1 })
-        .limit(paging ? limit + 1 : limit)
-        .lean();
+      const ordered = Chat.find(filter).sort(paging ? { lastSeenAt: -1, _id: -1 } : { lastSeenAt: -1 });
+      const [chats, total] =
+        offset === null
+          ? [await ordered.limit(paging ? limit + 1 : limit).lean(), undefined]
+          : await Promise.all([ordered.skip(offset).limit(limit).lean(), Chat.countDocuments(filter)]);
       const items = chats.slice(0, limit).map(chat => ({
         chatId: chat.chatId || String(chat._id),
         type: chat.type || "",
@@ -475,6 +495,7 @@ module.exports = host => {
         lastSeenAt: chat.lastSeenAt,
         botStatus: chat.botStatus || ""
       }));
+      if (offset !== null) return res.apiSuccess({ items, total });
       if (!paging) return res.apiSuccess(items);
       const last = chats[limit - 1];
       return res.apiSuccess({
@@ -744,10 +765,13 @@ module.exports = host => {
     route(async (req, res) => {
       const settings = await read();
       // Preserve the legacy 100-item array when callers do not opt into paging.
-      const paging = req.query.limit !== undefined || req.query.cursor !== undefined;
+      const paging = req.query.page !== undefined || req.query.limit !== undefined || req.query.cursor !== undefined;
       const limit = paging ? Number(req.query.limit === undefined ? 10 : req.query.limit) : 100;
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw fail("invalid");
-      let filter = recordsFor(settings);
+      const offset = tableOffset(req.query, limit);
+      const scoped = recordsFor(settings);
+      const search = historySearch(req.query);
+      let filter = search ? { $and: [scoped, search] } : scoped;
       if (req.query.cursor !== undefined) {
         let after;
         try {
@@ -774,10 +798,11 @@ module.exports = host => {
           throw fail("invalid");
         }
       }
-      const updates = await Update.find(filter)
-        .sort(paging ? { createdAt: -1, _id: -1 } : { createdAt: -1 })
-        .limit(paging ? limit + 1 : limit)
-        .lean();
+      const ordered = Update.find(filter).sort(paging ? { createdAt: -1, _id: -1 } : { createdAt: -1 });
+      const [updates, total] =
+        offset === null
+          ? [await ordered.limit(paging ? limit + 1 : limit).lean(), undefined]
+          : await Promise.all([ordered.skip(offset).limit(limit).lean(), Update.countDocuments(filter)]);
       const items = updates.slice(0, limit).map(update => ({
         _id: update.updateId ?? update._id,
         chatId: update.chatId || "",
@@ -788,6 +813,7 @@ module.exports = host => {
         error: update.error || null,
         createdAt: update.createdAt
       }));
+      if (offset !== null) return res.apiSuccess({ items, total });
       if (!paging) return res.apiSuccess(items);
       const last = updates[limit - 1];
       return res.apiSuccess({
@@ -805,18 +831,22 @@ module.exports = host => {
     "/deliveries",
     route(async (req, res) => {
       const settings = await read();
-      const paging = req.query.limit !== undefined || req.query.cursor !== undefined;
+      const paging = req.query.page !== undefined || req.query.limit !== undefined || req.query.cursor !== undefined;
       const limit = paging ? Number(req.query.limit === undefined ? 10 : req.query.limit) : 100;
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw fail("invalid");
-      const filter = recordsFor(settings);
+      const offset = tableOffset(req.query, limit);
+      const scoped = recordsFor(settings);
+      const search = historySearch(req.query);
+      const filter = search ? { $and: [scoped, search] } : scoped;
       if (req.query.cursor !== undefined) {
         if (typeof req.query.cursor !== "string" || !/^[0-9a-fA-F]{24}$/.test(req.query.cursor)) throw fail("invalid");
         filter._id = { $lt: req.query.cursor };
       }
-      const deliveries = await Delivery.find(filter)
-        .sort(paging ? { _id: -1 } : { createdAt: -1 })
-        .limit(paging ? limit + 1 : limit)
-        .lean();
+      const ordered = Delivery.find(filter).sort(paging ? { _id: -1 } : { createdAt: -1 });
+      const [deliveries, total] =
+        offset === null
+          ? [await ordered.limit(paging ? limit + 1 : limit).lean(), undefined]
+          : await Promise.all([ordered.skip(offset).limit(limit).lean(), Delivery.countDocuments(filter)]);
       const items = deliveries.slice(0, limit).map(delivery => ({
         _id: delivery._id,
         chatId: delivery.chatId,
@@ -826,6 +856,7 @@ module.exports = host => {
         error: delivery.error || null,
         createdAt: delivery.createdAt
       }));
+      if (offset !== null) return res.apiSuccess({ items, total });
       if (!paging) return res.apiSuccess(items);
       return res.apiSuccess({
         items,

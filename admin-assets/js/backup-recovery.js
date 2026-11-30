@@ -44,23 +44,33 @@
       }
       reading = true;
       try {
-        pager?.destroy();
-        rows.replaceChildren();
-        pager = App.ui.remoteTable({
+        if (pager) {
+          await pager.refresh();
+          return;
+        }
+        pager = App.ui.dataTable({
+          tableId: "admin.backup-recovery",
+          search: true,
           target: rows,
           mode: "cursor",
-          limit: 10,
           isActive: alive,
-          fetchPage: ({ cursor, limit, signal }) => {
-            const query = new URLSearchParams({ limit: String(limit) });
-            if (cursor) query.set("cursor", cursor);
+          fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) => {
+            const query = new URLSearchParams({ limit, q: filters.q || "" });
+            if (numbered) query.set("page", page);
+            else if (cursor) query.set("cursor", cursor);
             return request("/api/admin/backups/recovery?" + query, { signal });
           },
-          append: items => {
+          append: (items, { target }) => {
             for (const item of items) {
               const tr = node("tr");
+              const link = node("button", item.createdAt + " · " + item.id, "btn btn-link text-start text-break p-0");
+              link.type = "button";
+              link.title = t("view_logs");
+              link.addEventListener("click", () => openJobLogs(item));
+              const identifier = node("td");
+              identifier.append(link);
+              tr.append(identifier);
               [
-                item.createdAt + " · " + item.id,
                 item.backupId,
                 item.scope === "custom" && Array.isArray(item.components)
                   ? item.components
@@ -85,19 +95,8 @@
               ].forEach(text => {
                 tr.append(node("td", text, "text-break"));
               });
-              // BK6: click a row to open the log-detail modal with timeline.
-              tr.style.cursor = "pointer";
-              tr.title = t("view_logs");
-              tr.addEventListener("click", () => openJobLogs(item));
-              rows.append(tr);
+              target.append(tr);
             }
-          },
-          onEmpty: () => {
-            const tr = node("tr"),
-              cell = node("td", t("empty"), "text-muted");
-            cell.colSpan = 5;
-            tr.append(cell);
-            rows.append(tr);
           }
         });
         await pager.ready;

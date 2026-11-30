@@ -1,5 +1,6 @@
 "use strict";
 
+const tablePresentation = require("./tablePresentation");
 const mongoose = require("mongoose");
 const { ObjectId, EJSON } = require("bson");
 const AppError = require("./appError");
@@ -118,14 +119,27 @@ async function list(input, connection = mongoose.connection) {
     collection: documents.safeCollection(input.collection)
   };
   await documents.target(scope, connection);
+  const filter = { database: scope.database, collectionName: scope.collection };
+  const search = tablePresentation.pattern(input.q);
+  if (search) filter.$or = ["documentId", "backupId", "status"].map(field => ({ [field]: search }));
+  return governancePage(Approval, filter, input, publicApproval);
+}
+
+async function governancePage(model, filter, input, serialize, projection) {
   const { limit, cursor } = page(input);
-  const rows = await Approval.find({ database: scope.database, collectionName: scope.collection })
+  const start = tablePresentation.offset(input, limit);
+  const query = model
+    .find(filter)
     .sort({ createdAt: -1, _id: -1 })
-    .skip(cursor)
-    .limit(limit + 1)
-    .lean();
+    .skip(start ?? cursor);
+  if (projection) query.select(projection);
+  if (start !== null) {
+    const [items, total] = await Promise.all([query.limit(limit).lean(), model.countDocuments(filter)]);
+    return { items: items.map(serialize), total };
+  }
+  const rows = await query.limit(limit + 1).lean();
   return {
-    items: rows.slice(0, limit).map(publicApproval),
+    items: rows.slice(0, limit).map(serialize),
     nextCursor: rows.length > limit ? String(cursor + limit) : null
   };
 }
@@ -168,18 +182,14 @@ async function auditTrail(input, connection = mongoose.connection) {
     collection: documents.safeCollection(input.collection)
   };
   await documents.target(scope, connection);
-  const { limit, cursor } = page(input);
-  const rows = await Audit.find({
-    resource: "database",
-    target: scope.database + "." + scope.collection
-  })
-    .select("actor action target metadata requestId createdAt")
-    .sort({ createdAt: -1, _id: -1 })
-    .skip(cursor)
-    .limit(limit + 1)
-    .lean();
-  return {
-    items: rows.slice(0, limit).map(item => ({
+  const filter = { resource: "database", target: scope.database + "." + scope.collection };
+  const search = tablePresentation.pattern(input.q);
+  if (search) filter.$or = ["action", "requestId"].map(field => ({ [field]: search }));
+  return governancePage(
+    Audit,
+    filter,
+    input,
+    item => ({
       id: String(item._id),
       actor: item.actor ? String(item.actor) : null,
       action: item.action,
@@ -187,9 +197,9 @@ async function auditTrail(input, connection = mongoose.connection) {
       createdAt: item.createdAt,
       requestId: item.requestId,
       metadata: sanitize(item.metadata)
-    })),
-    nextCursor: rows.length > limit ? String(cursor + limit) : null
-  };
+    }),
+    "actor action target metadata requestId createdAt"
+  );
 }
 async function requestRestore(req, connection = mongoose.connection) {
   const body = req.body || {};

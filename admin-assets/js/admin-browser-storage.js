@@ -1,7 +1,6 @@
 "use strict";
 (() => {
   const SCHEMA_VERSION = 1,
-    MAX_PAGE = 10,
     SENSITIVE = /token|secret|pass(word)?|authorization|cookie|jwt|otp|credential|private.?key/i;
   const RESERVED = /(?:theme|draft|editor|pending|idempoten|checkout|wallet|payment)/i;
   const t = key => App.t(["admin_ops", key].join("."));
@@ -107,35 +106,86 @@
       };
     });
   }
-  async function idbPage(database, storeName, after) {
+  const encodeCursor = key => btoa(unescape(encodeURIComponent(JSON.stringify(key))));
+  function idbPage(database, storeName, after = null) {
+    return queryIdbPage(database, storeName, {
+      cursor: after ? encodeCursor(after) : null,
+      limit: 10,
+      query: {},
+      signal: new AbortController().signal
+    });
+  }
+  async function queryIdbPage(database, storeName, { cursor, page, limit, query, numbered, signal }) {
+    signal.throwIfAborted();
     const db = await openDatabase(database);
     try {
+      signal.throwIfAborted();
       return await new Promise((resolve, reject) => {
-        const tx = db.transaction(storeName, "readonly"),
-          store = tx.objectStore(storeName),
-          rows = [];
-        const req = store.openCursor(after ? IDBKeyRange.lowerBound(decodeKey(after), true) : null);
-        req.onerror = () => reject(req.error);
-        tx.onabort = () => reject(tx.error || new Error(t("idb_blocked")));
-        req.onsuccess = () => {
-          const cursor = req.result;
-          if (!cursor || rows.length >= MAX_PAGE + 1) return;
-          let raw = null,
-            editable = true;
-          try {
-            raw = serial(cursor.value);
-          } catch {
-            editable = false;
-          }
-          rows.push({ key: encodeKey(cursor.primaryKey), value: cursor.value, raw, editable, keyPath: store.keyPath });
-          if (rows.length < MAX_PAGE + 1) cursor.continue();
+        const tx = db.transaction(storeName, "readonly");
+        const store = tx.objectStore(storeName);
+        const rows = [];
+        const text = String(query.q || "").toLocaleLowerCase();
+        const start = numbered ? (page - 1) * limit : 0;
+        const after = cursor ? JSON.parse(decodeURIComponent(escape(atob(cursor)))) : null;
+        const keyRange = after ? IDBKeyRange.lowerBound(decodeKey(after), true) : null;
+        let matches = 0;
+        let total = 0;
+        let hasMore = false;
+        let advanced = false;
+        const abort = () => tx.abort();
+        signal.addEventListener("abort", abort, { once: true });
+        const cleanup = () => signal.removeEventListener("abort", abort);
+        tx.onabort = () => {
+          cleanup();
+          reject(signal.reason || tx.error || new Error(t("idb_blocked")));
         };
-        tx.oncomplete = () =>
-          resolve({
-            items: rows.slice(0, MAX_PAGE),
-            nextCursor:
-              rows.length > MAX_PAGE ? btoa(unescape(encodeURIComponent(JSON.stringify(rows[MAX_PAGE - 1].key)))) : null
-          });
+
+        if (numbered && !text) {
+          const count = store.count();
+          count.onsuccess = () => (total = count.result);
+        }
+        const request = store.openKeyCursor(keyRange);
+        request.onsuccess = () => {
+          const entry = request.result;
+          if (!entry) return;
+          if (!text && start && !advanced) {
+            advanced = true;
+            matches = start;
+            entry.advance(start);
+            return;
+          }
+          const key = encodeKey(entry.primaryKey);
+          if (!text || JSON.stringify(key).toLocaleLowerCase().includes(text)) {
+            const position = matches++;
+            if (position >= start && position < start + limit) {
+              const valueRequest = store.get(entry.primaryKey);
+              valueRequest.onsuccess = () => {
+                const value = valueRequest.result;
+                let raw = null,
+                  editable = true;
+                try {
+                  raw = serial(value);
+                } catch {
+                  editable = false;
+                }
+                rows.push({ key, value, raw, editable, keyPath: store.keyPath });
+              };
+            } else if (!numbered) {
+              hasMore = true;
+              return;
+            }
+          }
+          if (!numbered || text || matches < start + limit) entry.continue();
+        };
+        tx.oncomplete = () => {
+          cleanup();
+          if (numbered) resolve({ items: rows, total: text ? matches : total });
+          else
+            resolve({
+              items: rows,
+              nextCursor: hasMore ? encodeCursor(rows.at(-1).key) : null
+            });
+        };
       });
     } finally {
       db.close();
@@ -193,7 +243,6 @@
     host.dataset.browserStorageInspector = "1";
     let disposed = false,
       pager = null,
-      search = "",
       generation = 0,
       current = "local",
       selectedDb = "",
@@ -363,20 +412,8 @@
           body.append(n("p", t("permission_denied")));
           return;
         }
-        const searchInput = n("input", "", "form-control");
-        searchInput.value = search;
-        searchInput.placeholder = t("search_keys");
-        controls.append(
-          searchInput,
-          btn(t("search"), () => {
-            search = searchInput.value;
-            return show(kind);
-          })
-        );
-        const keys = Object.keys(source)
-            .filter(key => key.includes(search))
-            .sort(),
-          rows = table([t("select"), t("key"), t("approx_bytes"), t("classification"), t("actions")]);
+        const keys = Object.keys(source).sort();
+        const rows = table([t("select"), t("key"), t("approx_bytes"), t("classification"), t("actions")]);
         if (has("storage.write"))
           controls.append(
             btn(t("create_record"), () => {
@@ -445,28 +482,24 @@
             setTimeout(() => URL.revokeObjectURL(url), 1000);
           })
         );
-        pager = App.ui.remoteTable({
+        pager = App.ui.snapshotTable({
+          tableId: kind === "local" ? "admin.browser-local-storage" : "admin.browser-session-storage",
           target: rows,
-          mode: "cursor",
-          limit: 10,
+          items: keys,
+          searchText: key => key,
+          searchLabel: t("search_keys"),
           isActive: active,
-          fetchPage: async ({ cursor }) => {
-            const index = Number(cursor || 0);
-            return {
-              items: keys.slice(index, index + 10),
-              nextCursor: index + 10 < keys.length ? String(index + 10) : null
-            };
-          },
-          append: items => {
+          append: (items, { target }) => {
             for (const key of items) {
               const raw = source.getItem(key);
               if (raw === null) continue;
               const checkbox = n("input");
               checkbox.type = "checkbox";
               checkbox.className = "form-check-input";
+              checkbox.checked = selections.has(key);
               checkbox.setAttribute("aria-label", key);
               checkbox.onchange = () => (checkbox.checked ? selections.set(key, true) : selections.delete(key));
-              row(rows, [
+              row(target, [
                 checkbox,
                 key,
                 valueBytes(key, raw),
@@ -487,7 +520,6 @@
               ]);
             }
           },
-          reset: () => rows.replaceChildren(),
           onError: error => App.toast(error.message, true)
         });
         await pager.ready;
@@ -530,22 +562,24 @@
         const load = () => {
           selectedStore = storeSelect.value;
           pager?.destroy();
-          pager = App.ui.remoteTable({
+          rows.replaceChildren();
+          const database = selectedDb;
+          const store = selectedStore;
+          pager = App.ui.dataTable({
+            tableId: "admin.browser-indexed-db",
             target: rows,
             mode: "cursor",
-            limit: 10,
+            search: true,
+            searchLabel: t("search_keys"),
             isActive: active,
-            fetchPage: ({ cursor }) =>
-              idbPage(selectedDb, selectedStore, cursor ? JSON.parse(decodeURIComponent(escape(atob(cursor)))) : null),
-            append: items =>
+            fetchPage: context => queryIdbPage(database, store, context),
+            append: (items, { target }) =>
               items.forEach(item =>
-                row(rows, [
+                row(target, [
                   JSON.stringify(item.key),
                   item.editable ? "JSON" : t("unsupported_value"),
                   item.editable
                     ? btn(t("detail"), () => {
-                        const database = selectedDb,
-                          store = selectedStore;
                         return edit(
                           { ...item, label: database + " / " + store + " / " + JSON.stringify(item.key), kind: "idb" },
                           value => idbWrite(database, store, item, value, false),
@@ -555,7 +589,6 @@
                     : "—"
                 ])
               ),
-            reset: () => rows.replaceChildren(),
             onError: error => App.toast(error.message, true)
           });
         };
@@ -656,23 +689,20 @@
           body.replaceChildren(entries);
           const rows = table([t("request"), t("actions")]);
           pager?.destroy();
-          pager = App.ui.remoteTable({
+          pager = App.ui.snapshotTable({
+            tableId: "admin.browser-cache-storage",
             target: rows,
-            mode: "cursor",
-            limit: 10,
-            isActive: active,
-            fetchPage: async ({ cursor }) => {
-              const index = Number(cursor || 0);
-              return {
-                items: requests.slice(index, index + 10),
-                nextCursor: index + 10 < requests.length ? String(index + 10) : null
-              };
+            items: requests,
+            searchText: request => {
+              const url = new URL(request.url);
+              return url.origin + url.pathname;
             },
-            append: items =>
+            isActive: active,
+            append: (items, { target }) =>
               items.forEach(request => {
                 const url = new URL(request.url),
                   shown = url.origin + url.pathname;
-                row(rows, [
+                row(target, [
                   shown,
                   has("storage.write")
                     ? btn(t("delete_selected"), async () => {
@@ -683,7 +713,6 @@
                     : "—"
                 ]);
               }),
-            reset: () => rows.replaceChildren(),
             onError: error => App.toast(error.message, true)
           });
           await pager.ready;
@@ -701,18 +730,28 @@
           n("p", t("controller") + ": " + (navigator.serviceWorker.controller?.scriptURL || "—"), "text-break")
         );
         const rows = table([t("scope"), t("version"), t("actions")]);
-        for (const reg of registrations)
-          row(rows, [
-            reg.scope,
-            reg.active?.scriptURL || reg.waiting?.scriptURL || "—",
-            has("storage.write")
-              ? btn(t("unregister"), async () => {
-                  if (!(await App.confirm(t("unregister_warning") + "\n" + reg.scope))) return;
-                  await reg.unregister();
-                  await show("sw");
-                })
-              : "—"
-          ]);
+        pager = App.ui.snapshotTable({
+          tableId: "admin.browser-service-workers",
+          target: rows,
+          items: registrations,
+          searchText: reg => [reg.scope, reg.active?.scriptURL || reg.waiting?.scriptURL].join(" "),
+          isActive: active,
+          append: (registrations, { target }) => {
+            for (const reg of registrations)
+              row(target, [
+                reg.scope,
+                reg.active?.scriptURL || reg.waiting?.scriptURL || "—",
+                has("storage.write")
+                  ? btn(t("unregister"), async () => {
+                      if (!(await App.confirm(t("unregister_warning") + "\n" + reg.scope))) return;
+                      await reg.unregister();
+                      await show("sw");
+                    })
+                  : "—"
+              ]);
+          }
+        });
+        await pager.ready;
       } else if (kind === "diagnostic") {
         const purpose = n("input", "", "form-control"),
           label = n("input", "", "form-control"),
@@ -743,20 +782,36 @@
           })
         );
         body.append(n("p", t("metadata_only"), "text-muted"));
-        const result = (await App.request("/api/admin/core/operations/browser/diagnostics")).data;
-        if (!active() || expected !== generation) return;
         const rows = table([t("device_label"), t("purpose"), t("expires"), t("actions")]);
-        for (const item of result.items)
-          row(rows, [
-            item.label || item.origin,
-            item.purpose,
-            App.formatDateTime(item.expiresAt),
-            btn(t("revoke"), async () => {
-              if (!(await App.confirm(t("confirm_selected")))) return;
-              await App.request("/api/admin/core/operations/browser/diagnostics/" + item._id, { method: "DELETE" });
-              await show("diagnostic");
-            })
-          ]);
+        pager = App.ui.dataTable({
+          tableId: "admin.browser-diagnostics",
+          target: rows,
+          mode: "cursor",
+          search: true,
+          isActive: active,
+          fetchPage: async ({ page, cursor, limit, query, signal, numbered }) => {
+            const params = new URLSearchParams({
+              limit,
+              ...query,
+              ...(numbered ? { page } : cursor ? { cursor } : {})
+            });
+            return (await App.request("/api/admin/core/operations/browser/diagnostics?" + params, { signal })).data;
+          },
+          append: (items, { target }) => {
+            for (const item of items)
+              row(target, [
+                item.label || item.origin,
+                item.purpose,
+                App.formatDateTime(item.expiresAt),
+                btn(t("revoke"), async () => {
+                  if (!(await App.confirm(t("confirm_selected")))) return;
+                  await App.request("/api/admin/core/operations/browser/diagnostics/" + item._id, { method: "DELETE" });
+                  await show("diagnostic");
+                })
+              ]);
+          }
+        });
+        await pager.ready;
       }
       App.ui?.mount?.(controls);
     }

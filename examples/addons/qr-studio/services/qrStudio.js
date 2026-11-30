@@ -775,6 +775,39 @@ module.exports = host => {
     return result;
   }
 
+  async function recentScans(owner, id, input = {}) {
+    const item = await get(owner, id);
+    const { q = "", page, cursor, limit = "50" } = input;
+    if (
+      typeof q !== "string" ||
+      q.length > 100 ||
+      typeof limit !== "string" ||
+      !/^[1-9][0-9]{0,2}$/.test(limit) ||
+      Number(limit) > 100 ||
+      (page !== undefined && (typeof page !== "string" || !/^[1-9][0-9]{0,4}$/.test(page) || cursor !== undefined)) ||
+      (cursor !== undefined && (typeof cursor !== "string" || !/^\d{1,7}$/.test(cursor)))
+    )
+      fail("errors.validation");
+    const size = Number(limit);
+    const offset = page === undefined ? Number(cursor || 0) : (Number(page) - 1) * size;
+    const filter = { qr: item._id };
+    const term = q.trim();
+    if (term) {
+      const regex = new RegExp(term.replace(/[.*+?^\[\]{}()|\\$]/g, "\\$&"), "i");
+      filter.$or = ["browser", "os", "device", "referer"].map(key => ({ [key]: regex }));
+    }
+    const [items, total] = await Promise.all([
+      AddonQrScan.find(filter)
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(offset)
+        .limit(size)
+        .select("createdAt browser os device referer -_id")
+        .lean(),
+      AddonQrScan.countDocuments(filter)
+    ]);
+    return { items, total, hasMore: offset + size < total };
+  }
+
   async function stats(owner, id, days = 30) {
     const item = await get(owner, id);
     const countDays = Math.max(1, Math.min(365, Number.parseInt(days, 10) || 30));
@@ -877,6 +910,7 @@ module.exports = host => {
     publicPayload,
     publicFile,
     stats,
+    recentScans,
     removeAddon,
     state
   };

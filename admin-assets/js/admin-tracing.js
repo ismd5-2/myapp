@@ -223,7 +223,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
     }
   }
 
-  function appendAlert(entry) {
+  function appendAlert(entry, target) {
     const row = el("tr");
     row.append(el("td", date(entry.time), "text-nowrap fs-8"));
     row.append(el("td", (entry.method || "") + " " + (entry.path || ""), "fs-8 text-break"));
@@ -239,31 +239,32 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
       traceCell.append(link);
     } else traceCell.textContent = "—";
     row.append(traceCell, el("td", entry.statusCode || "—", "fs-8"));
-    body.append(row);
+    target.append(row);
   }
-  alertPager = App.ui.remoteTable({
+  alertPager = App.ui.dataTable({
+    tableId: "admin.tracing-alerts",
+    search: true,
     target: body,
     mode: "cursor",
-    limit: 10,
     isActive: () => !disposed && host.isConnected,
-    fetchPage: async ({ cursor, limit, signal }) => {
-      const params = new URLSearchParams({ limit: String(limit) });
-      if (cursor) params.set("cursor", cursor);
+    fetchPage: async ({ page, cursor, limit, query, signal, numbered }) => {
+      const params = new URLSearchParams({
+        limit,
+        q: query.q || "",
+        ...(numbered ? { page } : cursor ? { cursor } : {})
+      });
       const result = await api("/alerts?" + params.toString(), { signal });
-      return { items: result.items, nextCursor: result.cursor };
+      return numbered ? result : { items: result.items, nextCursor: result.cursor };
     },
-    append: (items, { result }) => {
-      items.forEach(appendAlert);
-      historyStatus.textContent = result.nextCursor ? t("auto_load") : t("end");
-    },
-    onEmpty: () => {
-      historyStatus.textContent = t("empty");
+    append: (items, { result, target, numbered }) => {
+      for (const item of items) appendAlert(item, target);
+      historyStatus.textContent = numbered ? "" : result.nextCursor ? t("auto_load") : t("end");
     },
     onError: error => {
       if (!disposed && error?.name !== "AbortError") App.toast(error.message, true);
     }
   });
-  const loadAlerts = () => alertPager.reload();
+  const loadAlerts = () => alertPager.refresh();
   async function searchTrace(id) {
     if (!/^[0-9a-f]{16,32}$/i.test(id)) {
       lookupStatus.className = "alert alert-light-warning";

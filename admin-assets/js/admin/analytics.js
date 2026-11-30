@@ -292,20 +292,6 @@
       ph.append(phr);
       pagesTable.append(ph);
       const pb = node("tbody");
-      function renderTopPages(items) {
-        pb.replaceChildren();
-        for (const [index, item] of (items || []).entries()) {
-          const tr = node("tr");
-          cell(tr, node("span", index + 1, "badge badge-light-secondary"));
-          cell(tr, node("span", item.path || "/", "fw-semibold text-gray-900 text-break"));
-          cell(tr, item.pageViews);
-          cell(tr, item.uniqueVisitors);
-          cell(tr, durationText(item.averageDurationMs));
-          pb.append(tr);
-        }
-        empty(pb);
-      }
-      renderTopPages(data.topPages);
       pagesTable.append(pb);
       pagesWrap.append(pagesTable);
       pagesBody.append(pagesWrap);
@@ -349,6 +335,26 @@
       breakdownCol.append(breakdownCard);
       row.append(breakdownCol);
       panel.append(row);
+      const ranked = items => (items || []).map((item, index) => ({ ...item, rank: index + 1 }));
+      const onlineOnView = () => ctx.isActive("analytics");
+      const pagesPager = App.ui.snapshotTable({
+        tableId: "admin.analytics-top-pages",
+        target: pb,
+        items: ranked(data.topPages),
+        isActive: onlineOnView,
+        searchText: item => item.path || "/",
+        append: (items, { target }) => {
+          for (const item of items) {
+            const tr = node("tr");
+            cell(tr, node("span", item.rank, "badge badge-light-secondary"));
+            cell(tr, node("span", item.path || "/", "fw-semibold text-gray-900 text-break"));
+            cell(tr, item.pageViews);
+            cell(tr, item.uniqueVisitors);
+            cell(tr, durationText(item.averageDurationMs));
+            target.append(tr);
+          }
+        }
+      });
 
       const sourceCard = node("div", "", "card card-body mb-6");
       sourceCard.dataset.analyticsSources = "1";
@@ -397,37 +403,45 @@
       onlineCard.append(onlineHead, onlineBodyWrap);
       panel.append(onlineCard);
 
+      const onlinePager = App.ui.snapshotTable({
+        tableId: "admin.analytics-online",
+        target: onlineBody,
+        isActive: onlineOnView,
+        searchText: item =>
+          [accountName(item.user), item.visitorId, item.ip, item.path, sourceText(item.source)].join(" "),
+        append: (items, { target }) => {
+          for (const item of items) {
+            const tr = node("tr");
+            const who = node("div");
+            who.append(
+              node("div", accountName(item.user), "fw-semibold fs-7 text-gray-900"),
+              node("div", item.visitorId || "—", "text-muted fs-8 text-break"),
+              node("div", item.ip || "—", "text-muted fs-8")
+            );
+            cell(tr, who);
+            cell(tr, item.path || "/");
+            cell(tr, sourceText(item.source));
+            const device = node("div");
+            device.append(
+              node("div", item.client?.platform || "—", "fw-semibold"),
+              node(
+                "div",
+                [item.client?.viewportWidth, item.client?.viewportHeight].every(Boolean)
+                  ? item.client.viewportWidth + "×" + item.client.viewportHeight
+                  : "",
+                "text-muted fs-8"
+              )
+            );
+            cell(tr, device);
+            cell(tr, formatted(item.lastActivity));
+            target.append(tr);
+          }
+        }
+      });
       const renderOnline = snapshot => {
-        onlineBody.replaceChildren();
         onlineCount.textContent = String(snapshot?.visitors || 0);
         if (statValues[0]) statValues[0].textContent = String(snapshot?.visitors || 0);
-        for (const item of snapshot?.items || []) {
-          const tr = node("tr");
-          const who = node("div");
-          who.append(
-            node("div", accountName(item.user), "fw-semibold fs-7 text-gray-900"),
-            node("div", item.visitorId || "—", "text-muted fs-8 text-break"),
-            node("div", item.ip || "—", "text-muted fs-8")
-          );
-          cell(tr, who);
-          cell(tr, item.path || "/");
-          cell(tr, sourceText(item.source));
-          const device = node("div");
-          device.append(
-            node("div", item.client?.platform || "—", "fw-semibold"),
-            node(
-              "div",
-              [item.client?.viewportWidth, item.client?.viewportHeight].every(Boolean)
-                ? item.client.viewportWidth + "×" + item.client.viewportHeight
-                : "",
-              "text-muted fs-8"
-            )
-          );
-          cell(tr, device);
-          cell(tr, formatted(item.lastActivity));
-          onlineBody.append(tr);
-        }
-        empty(onlineBody);
+        void onlinePager.setItems(snapshot?.items || []);
       };
       renderOnline(data.online);
       const setAnalyticsConnection = connected => {
@@ -614,7 +628,7 @@
         vt.append(vth);
         const vtb = node("tbody");
 
-        const appendVisits = visits => {
+        const appendVisits = (visits, { target }) => {
           for (const visit of visits) {
             const tr = node("tr");
             cell(tr, formatted(visit.createdAt));
@@ -630,7 +644,8 @@
               tr,
               button(
                 App.t("frontend.core_platform.view"),
-                () => {
+                event => {
+                  const tr = event.currentTarget.closest("tr");
                   const existing = tr.nextElementSibling?.dataset?.visitDetail === String(visit._id);
                   if (existing) {
                     tr.nextElementSibling.remove();
@@ -676,7 +691,7 @@
                 "btn btn-sm btn-light-info"
               )
             );
-            vtb.append(tr);
+            target.append(tr);
           }
         };
         vt.dataset.analyticsVisits = "1";
@@ -685,21 +700,23 @@
         db.append(vw);
         detail.append(dh, db);
         detailHost.append(detail);
-        detailInfinite = App.ui.remoteTable({
+        detailInfinite = App.ui.dataTable({
+          tableId: "admin.analytics-visits",
+          search: true,
           target: vtb,
           mode: "page",
-          limit: 10,
           isActive: () => ctx.isActive("analytics") && current === detailGeneration && detail.isConnected,
-          fetchPage: ({ page, limit, signal }) => request(historyUrl + "?page=" + page + "&limit=" + limit, { signal }),
-          append: appendVisits,
-          onEmpty: () => empty(vtb)
+          fetchPage: ({ page, limit, query, signal }) =>
+            request(historyUrl + "?" + new URLSearchParams({ page, limit, q: query.q || "" }), { signal }),
+          beforeRender: () => vtb.querySelectorAll("[data-visit-detail]").forEach(row => row.remove()),
+          append: appendVisits
         });
         await detailInfinite.ready;
         if (current !== detailGeneration || !detail.isConnected) return;
         detail.scrollIntoView({ behavior: "smooth", block: "start" });
       }
 
-      function renderVisitors(items) {
+      function renderVisitors(items, { target }) {
         for (const visitor of items || []) {
           const tr = node("tr");
           const identity = node("div", "", "d-flex flex-column gap-1");
@@ -734,16 +751,14 @@
               "btn btn-sm btn-light-primary"
             )
           );
-          visitorBody.append(tr);
+          target.append(tr);
         }
-
-        empty(visitorBody);
       }
 
-      visitorInfinite = App.ui.remoteTable({
+      visitorInfinite = App.ui.dataTable({
+        tableId: "admin.analytics-visitors",
         target: visitorBody,
         mode: "page",
-        limit: 25,
         isActive: () => ctx.isActive("analytics") && visitorCard.isConnected,
         fetchPage: ({ page, limit, query, signal }) =>
           request(
@@ -758,7 +773,6 @@
             { signal }
           ),
         append: renderVisitors,
-        onEmpty: () => empty(visitorBody),
         onError: error => {
           if (ctx.isActive("analytics") && error?.name !== "AbortError") note(error.message, true);
         }
@@ -799,7 +813,7 @@
               if (statValues[i]) statValues[i].textContent = String(v);
             });
             renderOnline(fresh.online);
-            renderTopPages(fresh.topPages);
+            await pagesPager.setItems(ranked(fresh.topPages));
             breakdownBody.replaceChildren(node("h3", App.t("frontend.analytics.devices_browsers"), "fw-bold mb-5"));
             addBreakdown(App.t("frontend.analytics.browsers"), fresh.browsers);
             addBreakdown(App.t("frontend.analytics.devices"), fresh.devices);
@@ -824,6 +838,8 @@
       window.App?.socket?.on("connect", changed);
       analyticsDataCleanup = () => {
         disposed = true;
+        onlinePager.destroy();
+        pagesPager.destroy();
         visitorInfinite?.destroy();
         visitorInfinite = null;
         clearTimeout(liveTimer);

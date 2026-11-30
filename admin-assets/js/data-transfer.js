@@ -262,44 +262,43 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       detailTable.append(head, body);
       wrap.append(detailTable);
       preview.append(wrap);
-      let offset = 0;
-      const append = () => {
-        for (const item of result.items.slice(offset, offset + 10)) {
-          const tr = node("tr"),
-            first = node("td"),
-            last = node("td");
-          first.append(node("div", labels[item.resource]), node("div", item.key, "text-muted text-break"));
-          const details = node("details"),
-            content = node(
-              "pre",
-              JSON.stringify({ before: item.before, after: item.after }, null, 2),
-              "bg-light p-3 rounded text-break fs-7"
+      previewInfinite = App.ui.snapshotTable({
+        tableId: "admin.data-transfer-preview",
+        target: body,
+        items: result.items,
+        isActive: () => live() && plan === result,
+        searchText: item => [labels[item.resource] || item.resource, item.key, item.action].join(" "),
+        append: (items, { target }) => {
+          for (const item of items) {
+            const tr = node("tr"),
+              first = node("td"),
+              last = node("td");
+            first.append(node("div", labels[item.resource]), node("div", item.key, "text-muted text-break"));
+            const details = node("details"),
+              content = node(
+                "pre",
+                JSON.stringify({ before: item.before, after: item.after }, null, 2),
+                "bg-light p-3 rounded text-break fs-7"
+              );
+            content.style.whiteSpace = "pre-wrap";
+            content.style.maxWidth = "40rem";
+            details.append(node("summary", App.t("frontend.data_transfer.details")), content);
+            last.append(details);
+            tr.append(
+              first,
+              node(
+                "td",
+                {
+                  create: App.t("admin.create"),
+                  update: App.t("frontend.addon_examples.update"),
+                  unchanged: App.t("frontend.data_transfer.unchanged_2")
+                }[item.action]
+              ),
+              last
             );
-          content.style.whiteSpace = "pre-wrap";
-          content.style.maxWidth = "40rem";
-          details.append(node("summary", App.t("frontend.data_transfer.details")), content);
-          last.append(details);
-          tr.append(
-            first,
-            node(
-              "td",
-              {
-                create: App.t("admin.create"),
-                update: App.t("frontend.addon_examples.update"),
-                unchanged: App.t("frontend.data_transfer.unchanged_2")
-              }[item.action]
-            ),
-            last
-          );
-          body.append(tr);
+            target.append(tr);
+          }
         }
-        offset += 10;
-      };
-      append();
-      previewInfinite = App.infiniteTable({
-        target: detailTable,
-        hasMore: () => offset < result.items.length,
-        loadMore: append
       });
       applyButton.hidden = false;
       App.toast(App.t("frontend.data_transfer.validated_no_data_changed"));
@@ -332,7 +331,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       await loadHistory();
     })
   );
-  const appendHistory = items => {
+  const appendHistory = (items, { target }) => {
     for (const item of items) {
       const tr = node("tr");
       tr.append(
@@ -343,21 +342,23 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       );
       const task = node("td", item.taskId || "—", "text-break fs-7");
       tr.append(task);
-      tbody.append(tr);
+      target.append(tr);
     }
   };
-  const historyInfinite = App.ui.remoteTable({
+  const historyInfinite = App.ui.dataTable({
+    tableId: "admin.data-transfer-history",
+    search: true,
     target: tbody,
     mode: "page",
-    limit: 10,
     isActive: live,
-    fetchPage: ({ page, limit, signal }) => request("/history?page=" + page + "&limit=" + limit, { signal }),
-    append: items => appendHistory(items),
+    fetchPage: ({ page, limit, query, signal }) =>
+      request("/history?" + new URLSearchParams({ page, limit, q: query.q || "" }), { signal }),
+    append: appendHistory,
     onError: error => {
       if (live() && error?.name !== "AbortError") App.toast(error.message, true);
     }
   });
-  const loadHistory = () => historyInfinite.reload();
+  const loadHistory = () => historyInfinite.refresh();
   refreshButton.addEventListener("click", () => void loadHistory());
   const changed = () => void loadHistory();
   App.socket?.on("account:data-transfer", changed);

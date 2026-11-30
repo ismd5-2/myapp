@@ -240,6 +240,24 @@ test(
       assert.equal((await search(owner, userPath, { search: ".*" })).items.length, 0);
       assert.equal((await search(owner, userPath, { search: "screenshot", status: "closed" })).items.length, 0);
       assert.equal((await search(outsider, userPath, { search: "#" + ticket.code })).items.length, 0);
+      const ownPage = await search(owner, userPath, { page: "1", limit: "10", search: "screenshot" });
+      assert.equal(ownPage.total, 1);
+      assert.deepEqual(
+        ownPage.items.map(item => item.id),
+        [ticket.id]
+      );
+      assert.deepEqual(await search(outsider, userPath, { page: "1", limit: "10" }), { items: [], total: 0 });
+      assert.equal((await search(mod, staffPath, { page: "1", limit: "10" })).total, 1);
+      await call(otherMod, staffPath + "/table-presentation", "GET", undefined, 403);
+      for (const [client, path] of [
+        [owner, userPath],
+        [mod, staffPath]
+      ]) {
+        const preferences = await call(client, path + "/table-presentation", "GET");
+        assert.ok(["page", "scroll"].includes(preferences.mode));
+        assert.ok(preferences.sizes.includes(preferences.pageSize));
+        assert.equal(preferences.tables, undefined);
+      }
 
       const legacy = await raw(guest, "/support?ticket=" + ticket.code, "GET", "text/html", undefined, {});
       assert.equal(new URL(legacy.url).pathname, "/auth/login");

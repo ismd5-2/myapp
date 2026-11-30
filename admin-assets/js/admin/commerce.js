@@ -376,7 +376,7 @@
       firstField?.scrollIntoView({ block: "center" });
       firstField?.focus({ preventScroll: true });
     }
-    function renderProduct(p) {
+    function renderProduct(p, target) {
       const row = node("tr");
       row.dataset.shopProduct = p.id;
       const status = node("td");
@@ -424,7 +424,7 @@
         actions.append(App.actionMenu(menu));
         row.append(actions);
       }
-      list.append(row);
+      target.append(row);
     }
     function renderOrder(order) {
       const card = node("article", "", "card card-body mb-4");
@@ -498,7 +498,7 @@
           }
           if (disposed) return;
           render();
-          if (pager) await pager.reload();
+          if (pager) await (view === "products" ? pager.refresh() : pager.reload());
           else {
             pager = createPager();
             await pager.ready;
@@ -591,32 +591,44 @@
       list.append(card);
     }
     function createPager() {
+      if (view === "products")
+        return App.ui.dataTable({
+          tableId: "admin.shop-products",
+          target: list,
+          mode: "cursor",
+          search: true,
+          isActive: () => !disposed && list.isConnected,
+          fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
+            request(
+              base +
+                "/products?" +
+                new URLSearchParams({
+                  limit,
+                  q: query.q || "",
+                  ...(numbered ? { page } : cursor ? { cursor } : {})
+                }),
+              { signal }
+            ),
+          append: (items, { target }) => {
+            for (const item of items) renderProduct(item, target);
+          },
+          onError: fail
+        });
       return App.ui.remoteTable({
         target: list,
         mode: "cursor",
         limit: 20,
         isActive: () => !disposed && list.isConnected,
-        fetchPage: async ({ cursor, limit, signal }) => {
+        fetchPage: async ({ cursor, signal }) => {
           const query = new URLSearchParams();
-          if (view === "products") query.set("limit", String(limit));
           if (cursor) query.set("before", cursor);
           const order = params.get("focusOrder");
           if (view === "orders" && order) query.set("order", order);
           const result = await request(base + "/" + view + (query.size ? "?" + query : ""), { signal });
           return view === "orders" ? { items: result.items, nextCursor: result.next } : result;
         },
-        append: items =>
-          items.forEach(view === "products" ? renderProduct : view === "orders" ? renderOrder : renderReconciliation),
-        onEmpty: () => {
-          if (view !== "products") list.append(node("p", t("empty_orders"), "text-muted"));
-          else {
-            const row = node("tr");
-            const cell = node("td", t("empty_products"), "text-muted text-center");
-            cell.colSpan = write ? 6 : 5;
-            row.append(cell);
-            list.append(row);
-          }
-        },
+        append: items => items.forEach(view === "orders" ? renderOrder : renderReconciliation),
+        onEmpty: () => list.append(node("p", t("empty_orders"), "text-muted")),
         onError: fail
       });
     }

@@ -23,9 +23,9 @@
   function create(host, { userId, admin = false, write = false }) {
     let disposed = false,
       dirty = false,
+      forceHistory = false,
       refreshing = null,
       revision = -1,
-      historyStarted = false,
       historyInfinite = null;
     const reads = new Set();
     const toast = (...args) => {
@@ -84,15 +84,7 @@
     const fail = error => {
       if (!disposed) toast(error.message || t("failed"), true);
     };
-    function rows(items, reset) {
-      if (reset) body.replaceChildren();
-      if (!items.length && reset) {
-        const tr = node("tr");
-        const td = node("td", t("empty"));
-        td.colSpan = admin ? 8 : 7;
-        tr.append(td);
-        body.append(tr);
-      }
+    function rows(items, { target }) {
       for (const item of items) {
         const tr = node("tr");
         tr.dataset.transactionId = item.id;
@@ -112,33 +104,40 @@
         tr.children[6].className = "text-break";
         tr.children[6].style.minWidth = "200px";
         if (admin) tr.lastElementChild.className = "text-break fs-8";
-        body.append(tr);
+        target.append(tr);
       }
     }
-    historyInfinite = App.ui.remoteTable({
-      target: body,
-      mode: "cursor",
-      limit: 10,
-      isActive: () => historyStarted && !disposed && host.isConnected,
-      fetchPage: async ({ cursor, limit, signal }) => {
-        const query = new URLSearchParams({ limit: String(limit) });
-        if (cursor) query.set("before", cursor);
-        const history = await request(base + "/transactions?" + query, { signal });
-        return {
-          items: history.items,
-          nextCursor: history.next == null ? null : String(history.next)
-        };
-      },
-      append: items => rows(items, false),
-      onEmpty: () => rows([], true),
-      onError: fail
-    });
-    async function refresh() {
+    function startHistory() {
+      return App.ui.dataTable({
+        tableId: admin ? "admin.wallet-history" : "account.wallet-history",
+        preferencesUrl: admin ? undefined : base + "/table-presentation",
+        translate: (key, params) => App.t(["table_controls", key].join("."), params),
+        target: body,
+        mode: "cursor",
+        search: true,
+        isActive: () => !disposed && host.isConnected,
+        fetchPage: async ({ page, cursor, limit, query, signal, numbered }) => {
+          const params = new URLSearchParams({ limit, q: query.q || "" });
+          if (numbered) params.set("page", page);
+          else if (cursor) params.set("before", cursor);
+          const history = await request(base + "/transactions?" + params, { signal });
+          return numbered
+            ? history
+            : { items: history.items, nextCursor: history.next == null ? null : String(history.next) };
+        },
+        append: rows,
+        onError: fail
+      });
+    }
+    async function refresh({ force = true } = {}) {
       dirty = true;
+      forceHistory ||= force;
       if (refreshing) return refreshing;
       refreshing = (async () => {
         do {
           dirty = false;
+          const force = forceHistory;
+          forceHistory = false;
           const account = await request(base).catch(error => {
             if (!disposed) balanceState.textContent = t(revision < 0 ? "balance_unavailable" : "balance_stale");
             throw error;
@@ -146,13 +145,17 @@
           if (disposed) return;
           if (account.revision < revision) {
             dirty = true;
+            forceHistory ||= force;
             continue;
           }
+          const changed = account.revision > revision;
           revision = account.revision;
           balance.textContent = money(account.balance);
           balanceState.textContent = t("balance_current");
-          historyStarted = true;
-          await historyInfinite.reload();
+          if (!historyInfinite) {
+            historyInfinite = startHistory();
+            await historyInfinite.ready;
+          } else if (force || changed) await historyInfinite.refresh();
         } while (dirty && !disposed);
       })();
       try {
@@ -273,7 +276,7 @@
     const changed = event => {
       if (String(event.userId) === userId) refresh().catch(fail);
     };
-    const reconnected = () => refresh().catch(fail);
+    const reconnected = () => refresh({ force: false }).catch(fail);
     App.socket?.on(admin ? "admin:wallet-changed" : "wallet:changed", changed);
     App.socket?.on("connect", reconnected);
     return {

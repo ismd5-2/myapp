@@ -10,6 +10,7 @@ const root = path.resolve(__dirname, "..");
 const files = JSON.parse(
   execFileSync(process.execPath, ["scripts/audit-table-pagination.js", "--json"], { cwd: root, encoding: "utf8" })
 );
+const registry = new Set(Object.keys(require("../services/tablePresentation").tables));
 const escape = text => String(text).replaceAll("|", "\\|").replaceAll("\n", " ");
 const groups = file => (file.startsWith("examples/addons/") ? "Addon source (not installed)" : "Core Admin/User");
 const lines = [
@@ -33,9 +34,14 @@ const lines = [
 for (const entry of files) {
   const source = fs.readFileSync(path.join(root, entry.file), "utf8");
   const endpoints = [...new Set([...source.matchAll(/\/api\/[a-z0-9_/-]+/gi)].map(match => match[0]))].slice(0, 4);
-  const ids = [...source.matchAll(/tableId: "([^"]+)"/g)].map(match => "`" + match[1] + "`");
+  const ids = [...source.matchAll(/"((?:admin|account)\.[a-z0-9.-]+)"/g)]
+    .map(([, id]) => id)
+    .filter(id => registry.has(id))
+    .map(id => "`" + id + "`");
   const state = ids.length
-    ? "DataTables pilot " + ids.join(", ")
+    ? "DataTables đã đăng ký " +
+      [...new Set(ids)].join(", ") +
+      (entry.remote || entry.infinite ? "; còn bộ tải cũ trong cùng file" : "")
     : entry.remote
       ? "Có remoteTable; đối chiếu API và nghiệm thu từng module"
       : entry.infinite
@@ -59,7 +65,7 @@ lines.push(
   "",
   "## Các nhóm cần nghiệm thu tiếp",
   "",
-  "- **Core**: thí điểm Người dùng, Cấu hình và Lịch sử cấu hình. Các đợt tiếp theo rà Analytics, Cron/Outbox, API/credential/audit, Docker, Wallet và Database Workbench.",
+  "- **Core**: đối chiếu từng bảng, tab và hộp thoại với danh mục triển khai. File có ID đã đăng ký vẫn có thể chứa bảng hoặc danh sách dùng bộ tải cũ. Trung tâm tác vụ, Outbox và đơn hàng dùng bố cục thẻ trong phạm vi kiểm thử hồi quy.",
   "- **Addons cài thực**: danh sách này chỉ đếm `examples/addons` trong Git; mốc 23/10 có 18 installed Addons với phiên bản độc lập; cần kiểm kê lại runtime tại đợt nghiệm thu; phải đọc active package và test browser từng Addon trước khi tuyên bố đạt.",
   "- **Android**: quét riêng RecyclerView/LazyColumn, không dùng giả định DOM Table và JavaScript cho APK.",
   "- **Ngoại lệ**: email template/summary/static settings, bảng menu phức tạp hoặc chiều cao dòng thay đổi; không tự bật virtualization hoặc DataTables paging khi đã dùng Infinite Scroll.",

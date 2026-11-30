@@ -595,7 +595,11 @@
         await cronInfinite?.reload();
       };
       for (const el of [kindFilter, stateFilter, enabledFilter, archived]) el.addEventListener("change", reload);
-      search.addEventListener("change", reload);
+      let searchTimer;
+      search.addEventListener("input", () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(reload, 300);
+      });
       listCard.append(listHead);
       const listBody = node("div", "", "card-body pt-0");
       listCard.append(listBody);
@@ -615,15 +619,21 @@
       t.append(body);
       wrap.append(t);
       listBody.append(wrap);
-      async function showHistory(job, row) {
+      const rowFor = job => body.querySelector('[data-cron-job="' + CSS.escape(String(job._id)) + '"]');
+      async function showHistory(job) {
+        const row = rowFor(job);
+        if (!row) return;
+        const expand = row.querySelector("[data-cron-expand]");
         const existing =
           row.nextElementSibling?.dataset?.cronHistory === String(job._id) ? row.nextElementSibling : null;
         if (existing) {
           cronHistoryInfinite.get(String(job._id))?.destroy();
           cronHistoryInfinite.delete(String(job._id));
           existing.remove();
+          expand?.setAttribute("aria-expanded", "false");
           return;
         }
+        expand?.setAttribute("aria-expanded", "true");
         const historyRow = document.createElement("tr");
         historyRow.dataset.cronHistory = String(job._id);
         const historyCell = document.createElement("td");
@@ -650,7 +660,7 @@
         historyTable.append(historyBody);
         wrap.append(historyTable);
         cardBody.append(wrap);
-        const appendRuns = runs => {
+        const appendRuns = (runs, { target }) => {
           for (const run of runs) {
             const item = node("tr");
             item.dataset.cronRun = String(run._id);
@@ -687,26 +697,27 @@
               details.append(pre);
             }
             cell(item, details);
-            historyBody.append(item);
+            target.append(item);
           }
         };
-        const handle = App.ui.remoteTable({
+        const handle = App.ui.dataTable({
+          tableId: "admin.cron-runs",
+          search: true,
           target: historyBody,
           mode: "cursor",
-          limit: 10,
           isActive: () => ctx.isActive("cron") && generation === cronGeneration && historyRow.isConnected,
-          fetchPage: ({ cursor, limit, signal }) => {
-            const query = new URLSearchParams({ limit: String(limit), paged: "1" });
-            if (cursor) query.set("cursor", cursor);
+          fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) => {
+            const query = new URLSearchParams({ limit, paged: "1", q: filters.q || "" });
+            if (numbered) query.set("page", page);
+            else if (cursor) query.set("cursor", cursor);
             return request("/api/admin/cron/" + encodeURIComponent(job._id) + "/runs?" + query, { signal });
           },
-          append: appendRuns,
-          onEmpty: () => cardBody.append(node("div", words.empty, "text-muted"))
+          append: appendRuns
         });
         cronHistoryInfinite.set(String(job._id), handle);
         await handle.ready;
       }
-      const appendJobs = items => {
+      const appendJobs = (items, { target, preset }) => {
         for (const job of items) {
           const row = node("tr");
           row.dataset.cronJob = String(job._id);
@@ -736,6 +747,12 @@
             node("div", job.name, "fw-bold text-gray-900 text-break"),
             node("span", taskLabel, "badge badge-light-primary mt-1")
           );
+          if (preset === "subtable") {
+            const expand = button(words.history, () => showHistory(job), "btn btn-sm btn-light-primary mt-2");
+            expand.dataset.cronExpand = String(job._id);
+            expand.setAttribute("aria-expanded", "false");
+            info.append(expand);
+          }
           cell(row, info);
           const scheduleName =
             {
@@ -847,7 +864,7 @@
                     }
                   ]
                 : []),
-              { label: words.history, action: () => showHistory(job, row) },
+              { label: words.history, action: () => showHistory(job) },
               { divider: true },
               {
                 label: App.t("cron_upgrade.archive"),
@@ -860,8 +877,8 @@
                       if (!isCurrent()) return;
                       cronHistoryInfinite.get(String(job._id))?.destroy();
                       cronHistoryInfinite.delete(String(job._id));
-                      if (row.nextElementSibling?.dataset.cronHistory === String(job._id))
-                        row.nextElementSibling.remove();
+                      const details = rowFor(job)?.nextElementSibling;
+                      if (details?.dataset.cronHistory === String(job._id)) details.remove();
                       await backups();
                     },
                     App.t("frontend.trash.moved_to_trash"),
@@ -880,15 +897,15 @@
             { label: words.actions }
           );
           cell(row, actions);
-          body.append(row);
+          target.append(row);
         }
       };
-      cronInfinite = App.ui.remoteTable({
+      cronInfinite = App.ui.dataTable({
+        tableId: "admin.cron",
         target: body,
         mode: "cursor",
-        limit: 10,
         isActive: () => ctx.isActive("cron") && generation === cronGeneration && listCard.isConnected,
-        fetchPage: ({ cursor, limit, signal }) => {
+        fetchPage: ({ page, cursor, limit, signal, numbered }) => {
           const query = new URLSearchParams({
             limit: String(limit),
             q: search.value.trim(),
@@ -897,11 +914,25 @@
             enabled: enabledFilter.value,
             archived: archived.value
           });
-          if (cursor) query.set("cursor", cursor);
+          if (numbered) query.set("page", page);
+          else if (cursor) query.set("cursor", cursor);
           return request("/api/admin/cron?" + query, { signal });
         },
-        append: appendJobs,
-        onEmpty: () => empty(body)
+        beforeRender() {
+          for (const handle of cronHistoryInfinite.values()) handle.destroy();
+          cronHistoryInfinite.clear();
+          body.querySelectorAll("[data-cron-history]").forEach(row => row.remove());
+          body.querySelectorAll("[data-cron-expand]").forEach(button => button.setAttribute("aria-expanded", "false"));
+        },
+        afterRender() {
+          for (const [id, handle] of cronHistoryInfinite) {
+            if (body.querySelector('[data-cron-history="' + CSS.escape(id) + '"]')) continue;
+            handle.destroy();
+            cronHistoryInfinite.delete(id);
+            body.querySelector('[data-cron-expand="' + CSS.escape(id) + '"]')?.setAttribute("aria-expanded", "false");
+          }
+        },
+        append: appendJobs
       });
       await cronInfinite.ready;
       let pending = null;
@@ -914,6 +945,7 @@
       App.socket?.on("cron:changed", update);
       App.socket?.on("connect", update);
       cronLiveCleanup = () => {
+        clearTimeout(searchTimer);
         clearTimeout(pending);
         App.socket?.off("cron:changed", update);
         App.socket?.off("connect", update);
@@ -1317,7 +1349,7 @@
         .catch(error => {
           if (active()) note(error.message, true);
         });
-      const appendItems = items => {
+      const appendItems = (items, { target }) => {
         for (const item of items) {
           const row = document.createElement("tr");
           row.dataset.backupItem = item.id;
@@ -1330,9 +1362,9 @@
             ),
             node("div", item.reason || item.id, "text-muted fs-8 text-break")
           );
-          cell(row, identity);
-          cell(row, formatted(item.createdAt));
-          cell(row, formatBytes(item.sizeBytes));
+          cell(row, identity).dataset.tableExport = item.id;
+          cell(row, formatted(item.createdAt)).dataset.tableExport = item.createdAt || "";
+          cell(row, formatBytes(item.sizeBytes)).dataset.tableExport = String(item.sizeBytes ?? "");
           let actions;
           actions = App.actionMenu(
             [
@@ -1455,8 +1487,7 @@
                     async () => {
                       await request("/api/admin/backups/" + encodeURIComponent(item.id), { method: "DELETE" });
                       if (!active()) return;
-                      row.remove();
-                      empty(body);
+                      await backupInfinite.refresh();
                     },
                     words.removed,
                     actions
@@ -1477,21 +1508,23 @@
           download.setAttribute("download", "");
           actionCell.append(download, actions);
           cell(row, actionCell);
-          body.append(row);
+          target.append(row);
         }
       };
-      backupInfinite = App.ui.remoteTable({
+      backupInfinite = App.ui.dataTable({
+        tableId: "admin.local-backups",
+        exportColumns: [0, 1, 2],
+        search: true,
         target: body,
         mode: "cursor",
-        limit: 10,
         isActive: active,
-        fetchPage: ({ cursor, limit, signal }) => {
-          const query = new URLSearchParams({ limit: String(limit) });
-          if (cursor) query.set("cursor", cursor);
+        fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) => {
+          const query = new URLSearchParams({ limit, q: filters.q || "" });
+          if (numbered) query.set("page", page);
+          else if (cursor) query.set("cursor", cursor);
           return read("/api/admin/backups?" + query, { signal });
         },
-        append: appendItems,
-        onEmpty: () => empty(body)
+        append: appendItems
       });
       panel.append(node("p", App.t("backup_recovery.maintenance_help"), "text-muted mt-3"));
       await backupInfinite.ready;
@@ -1538,7 +1571,7 @@
       responsive.append(table);
       wrap.append(responsive);
       panel.append(wrap);
-      const appendEmails = items => {
+      const appendEmails = (items, { target }) => {
         for (const item of items) {
           const row = node("tr");
           cell(row, formatted(item.createdAt));
@@ -1605,21 +1638,22 @@
               "btn btn-sm btn-light-primary"
             )
           );
-          body.append(row);
+          target.append(row);
         }
       };
-      emailInfinite = App.ui.remoteTable({
+      emailInfinite = App.ui.dataTable({
+        tableId: "admin.email-logs",
+        search: true,
         target: body,
         mode: "cursor",
-        limit: TABLE_PAGE_SIZE,
         isActive: () => ctx.isActive("emails") && body.isConnected,
-        fetchPage: ({ cursor, limit, signal }) => {
-          const query = new URLSearchParams({ limit: String(limit) });
-          if (cursor) query.set("before", cursor);
+        fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) => {
+          const query = new URLSearchParams({ limit, q: filters.q || "" });
+          if (numbered) query.set("page", page);
+          else if (cursor) query.set("before", cursor);
           return request("/api/admin/emails?" + query, { signal });
         },
-        append: appendEmails,
-        onEmpty: () => empty(body)
+        append: appendEmails
       });
       await emailInfinite.ready;
     }

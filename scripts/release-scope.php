@@ -95,7 +95,7 @@ function releaseScopeDockerContract(string $root, string $baseline, string $targ
     return $status === 0 && explode("\n", trim($objects)) === [...$expected, ...$expected];
 }
 
-function releaseScopeAnalyze(string $root, string $baseline, string $target, int $repositoryId, int $offset = 0): array
+function releaseScopeAnalyze(string $root, string $baseline, string $target, int $repositoryId, int $offset = 0, ?array $table = null): array
 {
     $result = [
         'version' => 1, 'repositoryId' => $repositoryId, 'environment' => 'production',
@@ -104,8 +104,11 @@ function releaseScopeAnalyze(string $root, string $baseline, string $target, int
         'ahead' => null, 'behind' => null, 'counts' => null, 'files' => [], 'offset' => $offset,
         'requiredActions' => [],
     ];
+    $size = $table['limit'] ?? RELEASE_SCOPE_PREVIEW_LIMIT;
+    $search = $table['q'] ?? '';
     if ($repositoryId !== 1414460988 || !releaseScopeSha($baseline) || !releaseScopeSha($target) ||
-        $offset < 0 || $offset >= RELEASE_SCOPE_FILE_LIMIT || $offset % RELEASE_SCOPE_PREVIEW_LIMIT !== 0) return $result;
+        $offset < 0 || ($table === null && ($offset >= RELEASE_SCOPE_FILE_LIMIT || $offset % RELEASE_SCOPE_PREVIEW_LIMIT !== 0)) ||
+        !is_int($size) || $size < 1 || $size > 100 || !is_string($search) || strlen($search) > 400) return $result;
     $result['reason'] = 'git_history_unavailable';
     foreach (array_unique([$baseline, $target]) as $sha) {
         if (releaseScopeGit($root, ['cat-file', '-t', $sha]) !== [0, "commit\n"]) return $result;
@@ -134,6 +137,7 @@ function releaseScopeAnalyze(string $root, string $baseline, string $target, int
     $entries = $raw === '' ? [] : explode("\0", substr($raw, 0, -1));
     if (count($entries) % 2 || count($entries) > RELEASE_SCOPE_FILE_LIMIT * 2) return $result;
     $counts = [];
+    $matched = 0;
     $dockerContract = null;
     for ($i = 0; $i < count($entries); $i += 2) {
         if (!preg_match('/^:([0-7]{6}) ([0-7]{6}) ([a-f0-9]{40}) ([a-f0-9]{40}) ([ADMT])$/D',
@@ -146,14 +150,15 @@ function releaseScopeAnalyze(string $root, string $baseline, string $target, int
             if (!$dockerContract) $scope = 'APP_RUNTIME';
         }
         $counts[$scope] = ($counts[$scope] ?? 0) + 1;
-        if (intdiv($i, 2) >= $offset && count($result['files']) < RELEASE_SCOPE_PREVIEW_LIMIT) {
-            $path = preg_replace('/[\x01-\x1f\x7f]/', '?', substr($path, 0, 200));
-            $path = preg_replace('/[\x{202a}-\x{202e}\x{2066}-\x{2069}]/u', '?', $path) ?? '[invalid path]';
+        $path = preg_replace('/[\x01-\x1f\x7f]/', '?', substr($path, 0, 200));
+        $path = preg_replace('/[\x{202a}-\x{202e}\x{2066}-\x{2069}]/u', '?', $path) ?? '[invalid path]';
+        if ($search !== '' && stripos($path . ' ' . $change . ' ' . $scope, $search) === false) continue;
+        if ($matched++ >= $offset && count($result['files']) < $size)
             $result['files'][] = ['path' => $path, 'change' => $change, 'scope' => $scope];
-        }
     }
     $result['counts'] = (object) $counts;
     $result['fileCount'] = intdiv(count($entries), 2);
+    if ($table !== null) $result['matched'] = $matched;
     $result['runtimeFileCount'] = array_sum(array_intersect_key($counts,
         array_flip(['APP_RUNTIME', 'DB_MIGRATION', 'RUNTIME_CONFIG', 'INFRA_DEPLOY', 'DATA_PLANE'])));
     $result['complete'] = true;

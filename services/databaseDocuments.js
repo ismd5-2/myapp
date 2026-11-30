@@ -1,5 +1,6 @@
 "use strict";
 
+const tablePresentation = require("./tablePresentation");
 const mongoose = require("mongoose");
 const crypto = require("node:crypto");
 const { EJSON, ObjectId } = require("bson");
@@ -219,13 +220,39 @@ function row(doc, collection) {
           : null
   };
 }
+function idFilter(text = "") {
+  if (typeof text !== "string" || text.length > 100) fail();
+  const value = text.trim();
+  if (!value) return {};
+  const ids = [value];
+  if (/^[a-f0-9]{24}$/i.test(value)) ids.push(new ObjectId(value));
+  else {
+    try {
+      const id = decodeId(value);
+      if (id !== value) ids.push(id);
+    } catch {
+      // Bare strings are valid document IDs, even without EJSON quotation.
+    }
+  }
+  return { _id: { $in: ids } };
+}
 async function list(query, connection) {
   const { col, collection } = await target(query, connection);
   const { limit, offset } = explorer.page({ limit: query.limit || "10", cursor: query.cursor });
   if (limit > MAX_LIMIT) fail();
-  const docs = await col
-    .find({}, { maxTimeMS: TIMEOUT_MS, sort: { _id: 1 }, skip: offset, limit: limit + 1 })
-    .toArray();
+  const start = tablePresentation.offset(query, limit);
+  const filter = idFilter(query.q);
+  const read = col.find(filter, {
+    maxTimeMS: TIMEOUT_MS,
+    sort: { _id: 1 },
+    skip: start ?? offset,
+    limit: start === null ? limit + 1 : limit
+  });
+  if (start !== null) {
+    const [docs, total] = await Promise.all([read.toArray(), col.countDocuments(filter, { maxTimeMS: TIMEOUT_MS })]);
+    return { items: docs.map(doc => row(doc, collection)), total };
+  }
+  const docs = await read.toArray();
   return {
     items: docs.slice(0, limit).map(doc => row(doc, collection)),
     nextCursor: docs.length > limit ? String(offset + limit) : null
@@ -410,6 +437,7 @@ module.exports = {
   safeCollection,
   protectedCollection,
   decodeId,
+  idFilter,
   patchBody,
   version,
   target,

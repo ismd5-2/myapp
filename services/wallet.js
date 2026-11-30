@@ -11,6 +11,7 @@ const preferences = require("./notificationPreferences");
 const notifications = require("./notification");
 const realtime = require("./realtime");
 const logger = require("./logger");
+const tablePresentation = require("./tablePresentation");
 const MAX_BALANCE = 1_000_000_000_000;
 
 function objectId(value) {
@@ -100,6 +101,22 @@ async function history(userId, query = {}, admin = false) {
   )
     throw new AppError(400, "errors.validation");
   const filter = { user: userId, ...(before === undefined ? {} : { sequence: { $lt: before } }) };
+  const offset = tablePresentation.offset(query, limit);
+  const search = tablePresentation.pattern(query.q);
+  if (search) {
+    filter.$or = [{ reason: search }, { type: search }, { source: search }];
+    const input = query.q.trim();
+    const sequence = Number(input.replace(/^#/, ""));
+    if (Number.isSafeInteger(sequence) && sequence > 0) filter.$or.push({ sequence });
+    if (/^[a-f0-9]{24}$/i.test(input)) filter.$or.push({ _id: input });
+  }
+  if (offset !== null) {
+    const [items, total] = await Promise.all([
+      Transaction.find(filter).sort({ sequence: -1 }).skip(offset).limit(limit).lean(),
+      Transaction.countDocuments(filter)
+    ]);
+    return { items: items.map(item => serialize(item, admin)), total };
+  }
   const rows = await Transaction.find(filter)
     .sort({ sequence: -1 })
     .limit(limit + 1)
@@ -140,7 +157,10 @@ async function list(query = {}) {
   }
   const resultQuery = User.find(filter).select("name email username").sort({ _id: 1 });
   if (!cursorMode) resultQuery.skip((page - 1) * limit);
-  const rows = await resultQuery.limit(limit + 1).lean();
+  const [rows, total] = await Promise.all([
+    resultQuery.limit(limit + 1).lean(),
+    !cursorMode && query.count === "1" ? User.countDocuments(filter) : null
+  ]);
   const users = rows.slice(0, limit);
   const wallets = await Wallet.find({ user: { $in: users.map(user => user._id) } }).lean();
   const byUser = new Map(wallets.map(value => [String(value.user), value]));
@@ -153,6 +173,7 @@ async function list(query = {}) {
       wallet: snapshot(byUser.get(String(user._id)), user._id)
     })),
     page,
+    ...(total === null ? {} : { total }),
     hasMore: rows.length > limit,
     ...(cursorMode ? { nextCursor: rows.length > limit ? String(users[users.length - 1]._id) : null } : {})
   };

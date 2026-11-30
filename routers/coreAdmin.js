@@ -27,6 +27,9 @@ router.use("/api-monitor", require("./apiMonitor"));
 require("../services/apiMonitor").addMount("/api/admin/core/api-monitor", [require("./apiMonitor")]);
 
 router.get("/api-management", async (req, res) => res.apiSuccess(await services.apiManagement.list(req.query)));
+router.get("/api-management/scopes", (_req, res) =>
+  res.apiSuccess({ scopes: require("../services/apiScopes").SCOPES })
+);
 router.post("/api-management", async (req, res) =>
   res.apiSuccess(await services.apiManagement.create(req, req.body || {}), 201)
 );
@@ -461,6 +464,8 @@ router.get("/storage", async (req, res) => {
 
 router.get("/storage/files", async (req, res) => {
   const namespace = services.storage.namespace(req.query.namespace);
+  if (req.query.browse === "1")
+    return res.apiSuccess({ namespace, ...(await services.storage.browse(namespace, req.query)) });
   return res.apiSuccess({
     namespace,
     items: await services.storage.list(namespace, { limit: req.query.limit })

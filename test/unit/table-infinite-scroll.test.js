@@ -31,7 +31,7 @@ test("admin users use managed tables while email logs retain their cursor pagina
   assert.match(admin, /const TABLE_PAGE_SIZE = 10/);
   assert.match(admin, /userInfinite = App\.ui\.dataTable/);
   assert.match(admin, /tableId: "admin.users"/);
-  assert.match(admin, /emailInfinite = App\.ui\.remoteTable/);
+  assert.match(admin, /emailInfinite = App\.ui\.dataTable/);
   assert.match(admin, /mode: "page"/);
   assert.match(admin, /request\("\/api\/admin\/emails\?" \+ query, \{ signal \}\)/);
   assert.doesNotMatch(admin, /data-admin-more/);

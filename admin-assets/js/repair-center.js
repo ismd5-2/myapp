@@ -468,15 +468,19 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
   table.append(head, tbody);
   wrap.append(table);
   panes.history.append(filters, wrap);
-  pager = App.ui.remoteTable({
+  const historyFilters = () => ({ tool: toolFilter.value, status: statusFilter.value });
+  pager = App.ui.dataTable({
+    tableId: "admin.repair-history",
     target: tbody,
+    mode: "cursor",
+    search: true,
+    query: historyFilters(),
     isActive: valid,
-    fetchPage: async ({ cursor, signal }) => {
-      const params = new URLSearchParams({ tool: toolFilter.value, status: statusFilter.value });
-      if (cursor) params.set("cursor", cursor);
+    fetchPage: async ({ page, cursor, limit, query, signal, numbered }) => {
+      const params = new URLSearchParams({ limit, ...query, ...(numbered ? { page } : cursor ? { cursor } : {}) });
       return (await App.request("/api/admin/core/repair/history?" + params, { signal })).data;
     },
-    append: items =>
+    append: (items, { target }) =>
       items.forEach(row => {
         const tr = el("tr");
         tr.append(el("td", t("tool_" + row.tool)));
@@ -485,21 +489,14 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
         const actions = el("td");
         actions.append(button(t("details"), () => open(row.id)));
         tr.append(status, el("td", fmt(row.createdAt)), actions);
-        tbody.append(tr);
+        target.append(tr);
       }),
-    onEmpty: () => {
-      const row = el("tr"),
-        cell = el("td", t("empty"), "text-muted");
-      cell.colSpan = 4;
-      row.append(cell);
-      tbody.append(row);
-    },
     onError: error => {
       if (valid() && error.name !== "AbortError") App.toast(error.message, true);
     }
   });
-  toolFilter.addEventListener("change", () => pager.reload());
-  statusFilter.addEventListener("change", () => pager.reload());
+  toolFilter.addEventListener("change", () => pager.reload(historyFilters()));
+  statusFilter.addEventListener("change", () => pager.reload(historyFilters()));
   toolFilter.setAttribute("aria-label", t("tool"));
   statusFilter.setAttribute("aria-label", t("status"));
   let refreshing = false,
@@ -513,7 +510,7 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
         dirty = false;
         await refreshState();
         if (selected) await open(selected);
-        await pager.reload();
+        await pager.refresh();
       } while (dirty && valid());
     } catch (error) {
       if (valid() && error.name !== "AbortError") App.toast(error.message, true);

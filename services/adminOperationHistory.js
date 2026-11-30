@@ -70,21 +70,33 @@ async function write(stream, input, { at = Date.now(), identity = "" } = {}) {
     }
   }
 }
-async function page({ stream = 8, resolution = "5m", cursor, limit = 10 } = {}) {
+async function page(input = {}) {
+  const { stream = 8, resolution = "5m", cursor, limit = 10 } = input;
   if (!Number.isInteger(Number(stream)) || stream < 0 || stream >= LIMITS.streams || !["5m", "1h"].includes(resolution))
     throw new (require("./appError"))(400, "errors.validation");
   const query = { stream: Number(stream), resolution, expiresAt: { $gt: new Date() } };
+  const tablePresentation = require("./tablePresentation");
+  const range = tablePresentation.dateRange(input.q);
+  if (range) query.at = range;
   if (cursor) {
     const at = new Date(cursor);
     if (!Number.isFinite(at.getTime())) throw new (require("./appError"))(400, "errors.validation");
-    query.at = { $lt: at };
+    query.at = { ...query.at, $lt: range && range.$lt < at ? range.$lt : at };
   }
   const size = Math.max(1, Math.min(50, Number(limit) || 10));
-  const rows = await collection()
+  const start = tablePresentation.offset(input, size);
+  const records = collection();
+  const queryRows = records
     .find(query, { projection: { _id: 0, expiresAt: 0 }, maxTimeMS: 2000 })
-    .sort({ at: -1 })
-    .limit(size + 1)
-    .toArray();
+    .sort({ at: -1, _id: -1 });
+  if (start !== null) {
+    const [items, total] = await Promise.all([
+      queryRows.skip(start).limit(size).toArray(),
+      records.countDocuments(query, { maxTimeMS: 2000 })
+    ]);
+    return { items, total, state, budget: budget() };
+  }
+  const rows = await queryRows.limit(size + 1).toArray();
   return {
     items: rows.slice(0, size),
     nextCursor: rows.length > size ? rows[size - 1].at.toISOString() : null,

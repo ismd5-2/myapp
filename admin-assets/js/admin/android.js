@@ -33,7 +33,8 @@
       networkStatus = null,
       networkQuery = "",
       networkTransport = "";
-    const networkRows = new Map();
+    let networkUpdates = null;
+    let notificationUpdates = null;
     let notificationInfinite = null,
       notificationBody = null,
       notificationQuery = "";
@@ -89,7 +90,6 @@
         managing = false;
       }
     }
-    const notificationRows = new Set();
     const request = (path, options) => ctx.request(base + path, options);
     const post = (path, body = {}) => request(path, { method: "POST", body });
     const fail = error => ctx.note(error.message || t("unavailable"), true);
@@ -132,12 +132,14 @@
       notificationInfinite = null;
       notificationBody = null;
       notificationReload = null;
-      notificationRows.clear();
+      notificationUpdates?.destroy();
+      notificationUpdates = null;
       networkInfinite?.destroy();
       networkInfinite = null;
       networkBody = null;
       networkStatus = null;
-      networkRows.clear();
+      networkUpdates?.destroy();
+      networkUpdates = null;
       cancelRefresh();
       issued.clear();
       inFlight = null;
@@ -300,34 +302,50 @@
       elements.append(more);
       append();
     }
+    function tableHead(...labels) {
+      const head = ctx.node("thead");
+      const row = ctx.node("tr");
+      for (const label of labels) {
+        const cell = ctx.node("th", label);
+        cell.scope = "col";
+        row.append(cell);
+      }
+      head.append(row);
+      return head;
+    }
+    async function deviceTablePage(path, { page, cursor, limit, query, signal, numbered }) {
+      const params = new URLSearchParams({
+        limit,
+        ...query,
+        ...(numbered ? { page } : cursor ? { cursor } : {})
+      });
+      const result = await request(path + "?" + params, { signal });
+      return numbered ? result : { items: result.items || [], nextCursor: result.cursor };
+    }
     function loadHistory(host, id, version) {
       historyInfinite?.destroy();
       const body = ctx.node("tbody"),
         table = ctx.node("table", "", "table table-row-dashed fs-7");
       body.dataset.ui3AndroidHistory = "1";
-      table.append(body);
+      table.append(tableHead(t("network_time"), App.t("login_security.actions"), App.t("login_security.state")), body);
       const wrap = ctx.node("div", "", "table-responsive");
       wrap.append(table);
       host.replaceChildren(wrap);
-      historyInfinite = App.ui.remoteTable({
+      historyInfinite = App.ui.dataTable({
+        tableId: "admin.android-command-history",
         target: body,
         mode: "cursor",
-        limit: 20,
+        search: true,
+        searchLabel: t("history_search"),
         isActive: () => active() && selected === id && generation === version,
-        fetchPage: async ({ cursor, signal }) => {
-          const result = await request(
-            "/" + id + "/history" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
-            { signal }
-          );
-          return { items: result.items || [], nextCursor: result.cursor };
-        },
-        append: items => {
+        fetchPage: context => deviceTablePage("/" + id + "/history", context),
+        append: (items, { target }) => {
           for (const item of items) {
             const tr = ctx.node("tr");
             ctx.cell(tr, new Date(item.createdAt).toLocaleString());
             ctx.cell(tr, t(item.action));
             ctx.cell(tr, t(item.state));
-            body.append(tr);
+            target.append(tr);
           }
         },
         onError: fail
@@ -343,17 +361,36 @@
           ))
       );
     }
-    function putNetwork(flow, prepend = false) {
-      if (!networkBody) return;
-      const old = networkRows.get(flow.flowId);
-      if (old && old.seq >= flow.seq) return;
-      if (!networkMatches(flow)) {
-        old?.row.remove();
-        networkRows.delete(flow.flowId);
-        return;
-      }
-      const tr = old?.row || ctx.node("tr");
-      tr.replaceChildren();
+    function watchHistory(pager, viewport, isActive) {
+      let timer;
+      const update = async () => {
+        clearTimeout(timer);
+        timer = null;
+        if (!isActive()) return;
+        refresh.hidden = true;
+        await pager.refresh();
+      };
+      const refresh = button(t("history_refresh_new"), update);
+      refresh.hidden = true;
+      viewport.before(refresh);
+      return {
+        changed() {
+          if (timer || !isActive()) return;
+          timer = setTimeout(() => {
+            timer = null;
+            if (!isActive()) return;
+            if (viewport.scrollTop > 32) refresh.hidden = false;
+            else void update().catch(fail);
+          }, 350);
+        },
+        destroy() {
+          clearTimeout(timer);
+          refresh.remove();
+        }
+      };
+    }
+    function renderNetworkRow(target, flow) {
+      const tr = ctx.node("tr");
       ctx.cell(tr, new Date(flow.startedAt).toLocaleString());
       ctx.cell(tr, flow.packageName || t("network_group") + " (" + (flow.packageNames || []).length + ")");
       ctx.cell(tr, flow.transport + " " + flow.ip + ":" + flow.port);
@@ -369,11 +406,7 @@
       ctx.cell(tr, Number(flow.sentBytes).toLocaleString() + " / " + Number(flow.receivedBytes).toLocaleString());
       ctx.cell(tr, t("network_" + flow.state));
       ctx.cell(tr, flow.requestId || "—");
-      if (!old) {
-        if (prepend) networkBody.prepend(tr);
-        else networkBody.append(tr);
-      }
-      networkRows.set(flow.flowId, { row: tr, seq: flow.seq });
+      target.append(tr);
     }
     function renderNetwork(host, id, version) {
       networkQuery = "";
@@ -414,29 +447,11 @@
       table.append(head, networkBody);
       wrap.append(table);
       networkBody.dataset.ui3AndroidNetwork = "1";
+      const currentDevice = () => active() && selected === id && generation === version;
       const reload = () => {
         networkQuery = query.value.trim();
         networkTransport = transport.value;
-        if (networkInfinite) return networkInfinite.reload({ q: networkQuery, transport: networkTransport });
-        networkInfinite = App.ui.remoteTable({
-          target: networkBody,
-          mode: "cursor",
-          limit: 20,
-          isActive: () => active() && selected === id && generation === version,
-          reset: () => {
-            networkRows.clear();
-            networkBody.replaceChildren();
-          },
-          fetchPage: async ({ cursor, query: filters, signal }) => {
-            const params = new URLSearchParams({ q: filters.q || "", transport: filters.transport || "" });
-            if (cursor) params.set("cursor", cursor);
-            const result = await request("/" + id + "/network?" + params, { signal });
-            return { items: result.items || [], nextCursor: result.cursor };
-          },
-          append: items => items.forEach(flow => putNetwork(flow)),
-          onError: fail
-        });
-        return networkInfinite.ready;
+        return networkInfinite?.reload({ q: networkQuery, transport: networkTransport });
       };
       networkReload = reload;
       const apply = button(t("network_filter"), reload);
@@ -465,15 +480,20 @@
       );
       if (ctx.hasGrant("android.write")) form.append(button(t("network_stop"), () => command("network_stop")));
       host.append(form, wrap);
-      reload();
+      networkInfinite = App.ui.dataTable({
+        tableId: "admin.android-network-history",
+        target: networkBody,
+        mode: "cursor",
+        query: { q: networkQuery, transport: networkTransport },
+        isActive: currentDevice,
+        fetchPage: context => deviceTablePage("/" + id + "/network", context),
+        append: (items, { target }) => items.forEach(flow => renderNetworkRow(target, flow)),
+        onError: fail
+      });
+      networkUpdates = watchHistory(networkInfinite, wrap, currentDevice);
     }
-    function putNotification(item, prepend = false) {
-      if (!notificationBody || notificationRows.has(item.eventId)) return;
-      if (
-        notificationQuery &&
-        ![item.appName, item.packageName].some(v => String(v).toLowerCase().includes(notificationQuery.toLowerCase()))
-      )
-        return;
+
+    function renderNotificationRow(target, item) {
       const row = ctx.node("tr");
       ctx.cell(row, new Date(item.postedAt).toLocaleString());
       ctx.cell(row, item.appName + "\n" + item.packageName);
@@ -483,9 +503,7 @@
         row,
         button(t("notification_details"), () => App.alert(item.appName + "\n" + item.title + "\n\n" + item.text))
       );
-      notificationRows.add(item.eventId);
-      if (prepend) notificationBody.prepend(row);
-      else notificationBody.append(row);
+      target.append(row);
     }
     function renderNotifications(host, id, version) {
       host.append(
@@ -515,28 +533,10 @@
       table.append(head, notificationBody);
       wrap.append(table);
       notificationBody.dataset.ui3AndroidNotifications = "1";
+      const currentDevice = () => active() && selected === id && generation === version;
       const reload = () => {
         notificationQuery = input.value.trim();
-        if (notificationInfinite) return notificationInfinite.reload({ q: notificationQuery });
-        notificationInfinite = App.ui.remoteTable({
-          target: notificationBody,
-          mode: "cursor",
-          limit: 20,
-          isActive: () => active() && selected === id && generation === version,
-          reset: () => {
-            notificationRows.clear();
-            notificationBody.replaceChildren();
-          },
-          fetchPage: async ({ cursor, query: filters, signal }) => {
-            const params = new URLSearchParams({ q: filters.q || "" });
-            if (cursor) params.set("cursor", cursor);
-            const result = await request("/" + id + "/notifications?" + params, { signal });
-            return { items: result.items || [], nextCursor: result.cursor };
-          },
-          append: items => items.forEach(item => putNotification(item)),
-          onError: fail
-        });
-        return notificationInfinite.ready;
+        return notificationInfinite?.reload({ q: notificationQuery });
       };
       notificationReload = reload;
       filters.addEventListener("submit", event => {
@@ -545,7 +545,17 @@
       });
       filters.append(input, button(t("network_filter"), reload));
       host.append(filters, wrap);
-      reload();
+      notificationInfinite = App.ui.dataTable({
+        tableId: "admin.android-notification-history",
+        target: notificationBody,
+        mode: "cursor",
+        query: { q: notificationQuery },
+        isActive: currentDevice,
+        fetchPage: context => deviceTablePage("/" + id + "/notifications", context),
+        append: (items, { target }) => items.forEach(item => renderNotificationRow(target, item)),
+        onError: fail
+      });
+      notificationUpdates = watchHistory(notificationInfinite, wrap, currentDevice);
     }
     async function open(item) {
       stopView();
@@ -762,7 +772,7 @@
     async function android() {
       stopView();
       ++generation;
-      const version = generation;
+
       infinite?.destroy();
       ctx.panel.replaceChildren();
       ctx.heading(t("title"));
@@ -793,20 +803,21 @@
       const table = ctx.node("table", "", "table table-row-dashed align-middle"),
         body = ctx.node("tbody"),
         wrap = ctx.node("div", "", "table-responsive");
-      table.append(body);
+      table.append(
+        tableHead(App.t("admin.name"), App.t("login_security.state"), App.t("login_security.actions")),
+        body
+      );
       wrap.append(table);
       listHost.append(wrap);
       body.dataset.ui3AndroidDevices = "1";
-      infinite = App.ui.remoteTable({
+      infinite = App.ui.dataTable({
+        tableId: "admin.android-devices",
         target: body,
         mode: "cursor",
-        limit: 20,
-        isActive: () => active() && generation === version,
-        fetchPage: async ({ cursor, signal }) => {
-          const result = await request(cursor ? "?cursor=" + encodeURIComponent(cursor) : "", { signal });
-          return { items: result.items || [], nextCursor: result.cursor };
-        },
-        append: items => {
+        search: true,
+        isActive: active,
+        fetchPage: context => deviceTablePage("", context),
+        append: (items, { target }) => {
           for (const item of items) {
             const row = ctx.node("tr");
             ctx.cell(row, item.name);
@@ -822,7 +833,7 @@
             if (ctx.hasGrant("android.write"))
               actions.append(button(t("delete_device"), () => removeDevice(item.id), "btn btn-sm btn-light-danger"));
             ctx.cell(row, actions);
-            body.append(row);
+            target.append(row);
           }
         },
         onError: fail
@@ -867,7 +878,8 @@
     const onConnect = () => {
       if (active() && selected) {
         App.socket?.emit("android:watch", selected);
-        notificationReload?.();
+        networkUpdates?.changed();
+        notificationUpdates?.changed();
       }
     };
     const onChanged = data => {
@@ -887,7 +899,7 @@
         (data.packageName || t("network_group") + " (" + (data.packageNames || []).length + ")") +
         (data.pcapFull ? " • " + t("network_pcap_full") : "") +
         (data.flowLimit ? " • " + t("network_flow_limit") : "");
-      for (const flow of data.flows || []) putNetwork({ ...flow, seq: data.seq }, true);
+      if (data.flows?.some(networkMatches)) networkUpdates?.changed();
     };
     const onOcr = data => {
       if (!active() || !ocrOutput || !ocrStatus || data.id !== selected) return;
@@ -915,7 +927,18 @@
     App.socket?.on("android:ocr", onOcr);
     App.socket?.on("android:network", onNetwork);
     const onNotifications = data => {
-      if (active() && data.id === selected) for (const item of data.items || []) putNotification(item, true);
+      if (
+        active() &&
+        data.id === selected &&
+        data.items?.some(
+          item =>
+            !notificationQuery ||
+            [item.appName, item.packageName].some(value =>
+              String(value).toLowerCase().includes(notificationQuery.toLowerCase())
+            )
+        )
+      )
+        notificationUpdates?.changed();
     };
     App.socket?.on("android:notifications", onNotifications);
     App.socket?.on("android:frame", onFrame);

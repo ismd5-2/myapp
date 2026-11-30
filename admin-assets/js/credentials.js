@@ -129,7 +129,7 @@ window.renderCredentials = async (host, vi, has, alive) => {
       if (live()) App.toast(error.message, true);
     }
   };
-  const append = items => {
+  const append = (items, target) => {
     for (const item of items) {
       const row = node("tr");
       row.dataset.credentialId = item.id;
@@ -172,23 +172,24 @@ window.renderCredentials = async (host, vi, has, alive) => {
         actions.append(App.actionMenu(options, { label: App.t("login_security.actions") }));
       } else actions.append(node("span", App.t("frontend.credentials.read_only"), "text-muted fs-7"));
       row.append(group, credential, storage, node("td", fmt(item.updatedAt), "fs-7"), validation, actions);
-      body.append(row);
+      target.append(row);
     }
   };
-  pager = App.ui.remoteTable({
+  pager = App.ui.dataTable({
+    tableId: "admin.credentials",
     target: body,
     mode: "page",
-    limit: 10,
     isActive: live,
-    fetchPage: async ({ page, query, signal }) => {
+    fetchPage: async ({ page, limit, query, signal }) => {
       const params = new URLSearchParams({
         page: String(page),
+        limit: String(limit),
         search: query.search || "",
         provider: query.provider || ""
       });
       return request("?" + params, { signal });
     },
-    append: (items, { result }) => {
+    append: (items, { result, target }) => {
       const prior = provider.value;
       provider.replaceChildren(node("option", App.t("frontend.credentials.all_providers")));
       provider.firstChild.value = "";
@@ -201,7 +202,7 @@ window.renderCredentials = async (host, vi, has, alive) => {
       keyStatus.textContent = result.encryptionReady
         ? App.t("frontend.credentials.aes_256_gcm_encryption_ready_environment_key_update_times_are_not")
         : App.t("frontend.credentials.a_valid_encryption_key_is_required_to_update_credentials_check_se");
-      append(items);
+      append(items, target);
     },
     onError: error => {
       if (live() && error?.name !== "AbortError") App.toast(error.message, true);

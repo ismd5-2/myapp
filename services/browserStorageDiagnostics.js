@@ -68,15 +68,21 @@ async function share(req, input) {
   };
 }
 async function list(req) {
+  const input = req.query || {};
+  const filter = { owner: req.user._id, expiresAt: { $gt: new Date() } };
+  const meta = { metadataOnly: true, remoteControl: false };
+  if (!["limit", "page", "cursor", "q"].some(key => input[key] !== undefined)) {
+    const items = await Model.find(filter).select("-owner -__v").sort({ _id: -1 }).limit(20).lean().maxTimeMS(1500);
+    return { items, ...meta };
+  }
+  const { limit, before } = require("./apiPagination").parse(input);
+  const tablePresentation = require("./tablePresentation");
+  const match = tablePresentation.pattern(input.q);
+  if (match) filter.$or = ["label", "purpose", "origin"].map(field => ({ [field]: match }));
+  if (before) filter._id = { $lt: before };
   return {
-    items: await Model.find({ owner: req.user._id, expiresAt: { $gt: new Date() } })
-      .select("-owner -__v")
-      .sort({ _id: -1 })
-      .limit(20)
-      .lean()
-      .maxTimeMS(1500),
-    metadataOnly: true,
-    remoteControl: false
+    ...(await tablePresentation.mongoPage(Model, filter, input, { limit, select: "-owner -__v", maxTimeMS: 1500 })),
+    ...meta
   };
 }
 async function revoke(req, id) {

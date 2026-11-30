@@ -162,7 +162,7 @@ window.renderManagement = async host => {
       if (!stopped) App.toast(e.message, true);
     }
   };
-  const table = (title, headers, path, render) => {
+  const table = (tableId, title, headers, path, render) => {
     host.append(make("h3", title, "mt-6 mb-4"));
     const wrap = make("div", "", "table-responsive"),
       element = make("table", "", "table table-row-dashed align-middle"),
@@ -174,21 +174,27 @@ window.renderManagement = async host => {
     element.append(head, body);
     wrap.append(element);
     host.append(wrap);
-    const pager = App.ui.remoteTable({
+    const pager = App.ui.dataTable({
+      tableId,
       target: body,
       mode: "cursor",
-      limit: 20,
       isActive: () => !stopped,
-      fetchPage: ({ cursor, signal }) =>
+      fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
         request(
-          path + "?q=" + encodeURIComponent(search.value) + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
+          path +
+            "?" +
+            new URLSearchParams({
+              limit,
+              q: query.q || "",
+              ...(numbered ? { page } : cursor ? { cursor } : {})
+            }),
           { signal }
         ),
-      append: rows =>
+      append: (rows, { target }) =>
         rows.forEach(row => {
           const item = make("tr");
           render(item, row);
-          body.append(item);
+          target.append(item);
         }),
       onError: e => {
         if (!stopped && e.name !== "AbortError") App.toast(e.message, true);
@@ -199,6 +205,7 @@ window.renderManagement = async host => {
   };
   const cells = (tr, values) => values.forEach(value => tr.append(make("td", String(value ?? "—"), "text-break")));
   await table(
+    "admin.management-nodes",
     t("title"),
     ["node", "environment", "role", "state", "release", "last_seen", "actions"],
     "/nodes",
@@ -225,7 +232,7 @@ window.renderManagement = async host => {
     }
   );
   if (!stopped)
-    await table(t("runs"), ["rule", "node", "state", "details"], "/runs", (tr, row) => {
+    await table("admin.management-runs", t("runs"), ["rule", "node", "state", "details"], "/runs", (tr, row) => {
       cells(tr, [t(row.ruleId), row.targetNode, t(row.status)]);
       const cell = make("td"),
         button = make("button", t("details"), "btn btn-sm btn-light");
@@ -240,7 +247,7 @@ window.renderManagement = async host => {
     if (stopped || reloadPending) return;
     reloadPending = true;
     try {
-      await Promise.all(tables.map(x => x.reload()));
+      await Promise.all(tables.map(x => x.refresh()));
     } catch (e) {
       if (!stopped) App.toast(e.message, true);
     } finally {
@@ -249,7 +256,9 @@ window.renderManagement = async host => {
   };
   search.addEventListener("input", () => {
     clearTimeout(debounce);
-    debounce = setTimeout(changed, 250);
+    debounce = setTimeout(() => {
+      void Promise.all(tables.map(pager => pager.reload({ q: search.value.trim() })));
+    }, 250);
   });
   refresh.addEventListener("click", changed);
   const socket = App.socket;

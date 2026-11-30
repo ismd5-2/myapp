@@ -75,8 +75,8 @@ function mockDb() {
     calls.historyQuery = filter;
     return {
       sort: () => ({
-        limit: () => ({
-          select: () => ({
+        select: () => ({
+          limit: () => ({
             lean: async () => [
               {
                 _id: "25b87dd5-e5e3-408b-9ee0-42e58a6d934d",

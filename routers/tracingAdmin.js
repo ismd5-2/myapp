@@ -16,9 +16,7 @@ router.use((_req, res, next) => {
   next();
 });
 router.get("/overview", (req, res) => res.apiSuccess(monitor.overview()));
-router.get("/alerts", async (req, res) =>
-  res.apiSuccess(await monitor.alerts({ cursor: req.query.cursor, limit: req.query.limit }))
-);
+router.get("/alerts", async (req, res) => res.apiSuccess(await monitor.alerts(req.query)));
 router.get("/trace/:traceId", async (req, res) => res.apiSuccess(await monitor.lookupTrace(req.params.traceId)));
 router.put("/policy", async (req, res) => {
   if (!permissions.can(req.user, "system.write")) throw new AppError(403, "errors.forbidden");

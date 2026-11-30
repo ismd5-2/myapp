@@ -32,6 +32,11 @@ test(
         site_url: base,
         site_language: "vi"
       });
+      await require("../../models/Config").create({
+        key: "table_presentation",
+        type: "object",
+        value: { tables: { "admin.core-trash": { mode: "page", pageSize: 10 } } }
+      });
       const [owner, reader] = await User.create(
         ["owner", "reader"].map(name => ({
           name,
@@ -69,8 +74,21 @@ test(
       await page.waitForSelector("[data-trash-center] tbody tr");
       await page.waitForNetworkIdle({ idleTime: 300 });
       assert.equal(await page.$$eval("[data-trash-center] tbody tr", rows => rows.length), 10);
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await page.waitForFunction(() => document.querySelectorAll("[data-trash-center] tbody tr").length === 12);
+      const tableFooter = '[data-table-id="admin.core-trash"]';
+      const goTo = async number => {
+        await page.$eval(
+          tableFooter + ' input[type="number"]',
+          (input, value) => {
+            input.value = String(value);
+            input.form.requestSubmit();
+          },
+          number
+        );
+      };
+      await goTo(2);
+      await page.waitForFunction(() => document.querySelectorAll("[data-trash-center] tbody tr").length === 2);
+      await goTo(1);
+      await page.waitForFunction(() => document.querySelectorAll("[data-trash-center] tbody tr").length === 10);
       const menu = async label => {
         await page.waitForFunction(() => !document.querySelector("[data-trash-refresh]").disabled);
         await page.evaluate(() => document.querySelector("[data-trash-center] tbody .dropdown-toggle").click());
@@ -153,7 +171,7 @@ test(
       await page.locator(".swal2-confirm").click();
       await page.waitForFunction(
         () =>
-          document.querySelectorAll("[data-trash-center] tbody tr").length === 0 &&
+          !document.querySelector("[data-trash-center] tbody tr td:nth-child(2)") &&
           !document.querySelector("[data-trash-refresh]").disabled
       );
       assert.equal((await categoryService.list(categoryReq, true)).items.length, 2);
@@ -164,7 +182,7 @@ test(
       });
       await page.waitForFunction(
         () =>
-          document.querySelectorAll("[data-trash-center] tbody tr").length === 1 &&
+          document.querySelectorAll("[data-trash-center] tbody tr td:nth-child(2)").length === 1 &&
           !document.querySelector("[data-trash-refresh]").disabled
       );
       await batchButton("Dọn bộ lọc (tối đa 100/lượt)");
@@ -172,7 +190,7 @@ test(
       await page.locator(".swal2-confirm").click();
       await page.waitForFunction(
         () =>
-          document.querySelectorAll("[data-trash-center] tbody tr").length === 0 &&
+          !document.querySelector("[data-trash-center] tbody tr td:nth-child(2)") &&
           !document.querySelector("[data-trash-refresh]").disabled
       );
       assert.equal(await require("../../models/CommerceCategory").countDocuments(), 2);

@@ -7,6 +7,7 @@ const puppeteer = require("puppeteer-core");
 const createApp = require("../../app");
 const User = require("../../models/User");
 const Plan = require("../../models/DataTransferPlan");
+const Config = require("../../models/Config");
 const services = require("../../services");
 const cache = require("../../services/cache");
 const cluster = require("../../services/realtimeCluster");
@@ -31,6 +32,11 @@ test(
         single_login_session: false,
         site_url: base,
         site_language: "vi"
+      });
+      await Config.create({
+        key: "table_presentation",
+        value: { tables: { "admin.data-transfer-history": { pageSize: 10 } } },
+        type: "object"
       });
       services.realtime.init(server);
       const owner = await User.create({
@@ -68,12 +74,25 @@ test(
       await page.goto(base + "/admin?tab=core&coreTab=transfer", { waitUntil: "domcontentloaded" });
       const rows = "[data-data-transfer] .table-responsive tbody tr";
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, { timeout: 28000 }, rows);
-      assert.ok(requests.some(url => url.includes("page=1&limit=10")));
-      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await page.mouse.wheel({ deltaY: 1750 });
-      await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, { timeout: 20000 }, rows);
-      assert.ok(requests.some(url => url.includes("page=2&limit=10")));
+      const footer = '[data-table-id="admin.data-transfer-history"]';
+      assert.ok(
+        requests.some(url => {
+          const params = new URL(url).searchParams;
+          return params.get("page") === "1" && params.get("limit") === "10";
+        })
+      );
+      const beforeJump = requests.length;
+      await page.$eval(footer + ' input[type="number"]', input => {
+        input.value = "3";
+        input.form.requestSubmit();
+      });
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length === 7, { timeout: 20000 }, rows);
+      assert.deepEqual(
+        requests.slice(beforeJump).map(url => new URL(url).searchParams.get("page")),
+        ["3"]
+      );
+      await page.$eval(footer + ' [data-table-page="first"]', button => button.click());
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, { timeout: 20000 }, rows);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
       await page.waitForFunction(() => App.socket?.connected, { timeout: 14000 });
       await Plan.create({

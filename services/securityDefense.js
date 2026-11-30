@@ -827,17 +827,19 @@ async function dashboard({ limit = 20, summary = false } = {}) {
   return { ...snapshot(), quarantines, events };
 }
 
-async function page(kind, { limit = 10, cursor } = {}) {
-  const model = kind === "quarantines" ? Quarantine : DefenseEvent;
-  const filter = kind === "quarantines" ? { expiresAt: { $gt: new Date() } } : {};
+async function page(kind, query = {}) {
+  const { limit = 10, cursor } = query;
+  const quarantines = kind === "quarantines";
+  const model = quarantines ? Quarantine : DefenseEvent;
+  const filter = quarantines ? { expiresAt: { $gt: new Date() } } : {};
   if (cursor) filter._id = { $lt: cursor };
-  const rows = await model
-    .find(filter)
-    .sort({ _id: -1 })
-    .limit(limit + 1)
-    .lean();
-  const items = rows.slice(0, limit);
-  return { items, nextCursor: rows.length > limit ? String(items.at(-1)._id) : null };
+  const tablePresentation = require("./tablePresentation");
+  const match = tablePresentation.pattern(query.q);
+  if (match) {
+    const fields = quarantines ? ["ip", "reason", "mode"] : ["ip", "type", "level", "message"];
+    filter.$or = fields.map(field => ({ [field]: match }));
+  }
+  return tablePresentation.mongoPage(model, filter, query, { limit });
 }
 
 async function resetBaseline() {

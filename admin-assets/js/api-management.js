@@ -10,12 +10,11 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
     (await App.request("/api/admin/core/api-management" + path, options)).data;
   const writable = has("api.write");
   let disposed = false,
-    rows = 0,
     editing = null,
     keyPager = null,
     historyInfinite = null;
   const live = () => !disposed && host.isConnected && isActive();
-  const state = await request();
+  const state = await request("/scopes");
   if (!live()) return () => {};
   const root = node("div");
   root.dataset.apiManagement = "";
@@ -146,7 +145,6 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
   refresh.dataset.apiManagementRefresh = "";
   toolbar.append(status, owner, scopeFilter, refresh);
   root.append(toolbar);
-  const summary = node("p", "", "text-muted");
   const wrap = node("div", "", "table-responsive");
   const table = node("table", "", "table table-row-dashed align-middle gy-4");
   const head = node("thead"),
@@ -164,7 +162,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
   const body = node("tbody");
   table.append(head, body);
   wrap.append(table);
-  root.append(summary, wrap);
+  root.append(wrap);
   const history = node("div", "", "mt-5");
   root.append(history);
   const fmt = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
@@ -175,7 +173,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
       if (live()) App.toast(error.message, true);
     }
   };
-  const add = item => {
+  const add = (item, target) => {
     const tr = node("tr");
     const identity = node("td");
     identity.append(
@@ -241,32 +239,30 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
               App.t("frontend.api_management.average_ms")
             ].forEach(label => hr.append(node("th", label)));
             hh.append(hr);
-            let shown = 0;
-            const appendHours = () => {
-              for (const hour of hours.slice(shown, shown + 10)) {
-                const row = node("tr");
-                [
-                  fmt(hour.bucket),
-                  hour.requests,
-                  hour.errors,
-                  hour.limited,
-                  Math.round(hour.durationMs / hour.requests)
-                ].forEach(value => row.append(node("td", String(value))));
-                hb.append(row);
-                shown++;
-              }
-            };
-            appendHours();
             ht.append(hh, hb);
             historyWrap.append(ht);
             history.append(historyWrap);
-            historyInfinite = App.infiniteTable({
+            historyInfinite = App.ui.snapshotTable({
+              tableId: "admin.api-key-usage",
               target: hb,
-              threshold: 0.8,
-              hasMore: () => shown < hours.length,
-              loadMore: async () => appendHours()
+              items: hours,
+              isActive: live,
+              searchText: hour => fmt(hour.bucket),
+              append: (values, { target }) => {
+                for (const hour of values) {
+                  const row = node("tr");
+                  for (const value of [
+                    fmt(hour.bucket),
+                    hour.requests,
+                    hour.errors,
+                    hour.limited,
+                    hour.requests ? Math.round(hour.durationMs / hour.requests) : 0
+                  ])
+                    row.append(node("td", String(value)));
+                  target.append(row);
+                }
+              }
             });
-            if (!hours.length) history.append(node("p", App.t("frontend.api_management.no_usage_yet"), "text-muted"));
             App.toast(App.t("frontend.api_management.usage_history_loaded"));
           })
       }
@@ -329,14 +325,13 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
       );
     cell.append(App.actionMenu(menu, { label: App.t("login_security.actions") }));
     tr.append(cell);
-    body.append(tr);
-    rows++;
+    target.append(tr);
   };
-  let firstPage = state;
-  keyPager = App.ui.remoteTable({
+  keyPager = App.ui.dataTable({
+    tableId: "admin.api-keys",
     target: body,
     mode: "page",
-    limit: 10,
+    search: true,
     isActive: live,
     fetchPage: ({ page, limit, query, signal }) => {
       const queryString = new URLSearchParams({
@@ -344,20 +339,13 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
         limit: String(limit),
         status: query.status || "",
         user: query.user || "",
-        scope: query.scope || ""
+        scope: query.scope || "",
+        q: query.q || ""
       });
-      const seed = firstPage;
-      firstPage = null;
-      if (page === 1 && seed && !query.status && !query.user && !query.scope) return Promise.resolve(seed);
       return request("?" + queryString, { signal });
     },
-    append: (items, { result }) => {
-      items.forEach(add);
-      summary.textContent = App.t("frontend.api_management.loaded") + rows + " / " + result.total;
-    },
-    reset: () => {
-      rows = 0;
-      body.replaceChildren();
+    append: (items, { target }) => {
+      for (const item of items) add(item, target);
     },
     onError: error => {
       if (live() && error?.name !== "AbortError") App.toast(error.message, true);

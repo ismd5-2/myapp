@@ -83,6 +83,40 @@ window.renderAuditLog = (panel, vi) => {
   wrap.append(table);
   panel.append(wrap);
   const active = () => !ended && panel.isConnected;
+  const changeTables = new Map();
+  const clearChangeTables = () => {
+    for (const pager of changeTables.values()) pager.destroy();
+    changeTables.clear();
+  };
+  function mountChanges(details, items) {
+    if (!items?.length) return;
+    details.addEventListener("toggle", () => {
+      if (!active() || !details.isConnected || !details.open || changeTables.has(details)) return;
+      const target = details.querySelector("tbody");
+      const pager = App.ui.snapshotTable({
+        tableId: "admin.audit-changes",
+        target,
+        items,
+        isActive: () => active() && details.isConnected,
+        searchText: item => item.field,
+        append: (rows, { target }) => {
+          for (const change of rows) {
+            const line = node("tr");
+            line.append(node("td", change.field));
+            for (const data of [change.before, change.after]) {
+              const td = node("td");
+              const pre = node("pre", value(data), "mb-0 text-break");
+              pre.style.whiteSpace = "pre-wrap";
+              td.append(pre);
+              line.append(td);
+            }
+            target.append(line);
+          }
+        }
+      });
+      changeTables.set(details, pager);
+    });
+  }
   const value = data =>
     data === null || data === undefined ? "—" : typeof data === "string" ? data : JSON.stringify(data, null, 2);
   function add(item, rowHost) {
@@ -141,20 +175,7 @@ window.renderAuditLog = (panel, vi) => {
       const changeHead = node("thead");
       changeHead.append(titleRow);
       changes.append(changeHead);
-      const changeBody = node("tbody");
-      for (const change of item.changes) {
-        const line = node("tr");
-        line.append(node("td", change.field));
-        for (const data of [change.before, change.after]) {
-          const td = node("td"),
-            pre = node("pre", value(data), "mb-0 text-break");
-          pre.style.whiteSpace = "pre-wrap";
-          td.append(pre);
-          line.append(td);
-        }
-        changeBody.append(line);
-      }
-      changes.append(changeBody);
+      changes.append(node("tbody"));
       changeWrap.append(changes);
       content.append(changeWrap);
     } else
@@ -177,8 +198,11 @@ window.renderAuditLog = (panel, vi) => {
     if (item.userAgent) content.append(node("small", item.userAgent, "text-muted d-block"));
     details.append(content);
     cell.append(details);
-    target.append(details.cloneNode(true));
-    target.lastElementChild.classList.add("d-md-none", "mt-2");
+    const mobileDetails = details.cloneNode(true);
+    mobileDetails.classList.add("d-md-none", "mt-2");
+    target.append(mobileDetails);
+    mountChanges(details, item.changes);
+    mountChanges(mobileDetails, item.changes);
     row.append(cell);
     rowHost.append(row);
   }
@@ -221,6 +245,7 @@ window.renderAuditLog = (panel, vi) => {
       return window.App.request("/api/admin/audit?" + params, { signal }).then(response => response.data);
     },
     beforeRender: () => {
+      clearChangeTables();
       seen.clear();
       statusCount.textContent = "0 " + App.t("frontend.audit_log.entries");
     },
@@ -249,6 +274,7 @@ window.renderAuditLog = (panel, vi) => {
   document.addEventListener("visibilitychange", visible);
   return () => {
     ended = true;
+    clearChangeTables();
     infinite?.destroy();
     socket?.off("admin:audit", sync);
     socket?.off("connect", sync);

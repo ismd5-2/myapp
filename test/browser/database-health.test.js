@@ -84,8 +84,12 @@ test(
             document.querySelector("[data-database-refresh]")?.disabled === false &&
             !document.querySelector(".page-loader.show")
         );
-        await page.locator('[data-database-health] input[type="search"]').fill("browser_fixture");
-        assert.ok((await page.$eval("[data-database-health]", el => el.textContent)).includes("browser_fixture"));
+        await page.locator("[data-database-health-search]").fill("browser_fixture");
+        await page.waitForFunction(() =>
+          [...document.querySelectorAll("[data-database-health] tbody tr")].some(row =>
+            row.textContent.includes("browser_fixture")
+          )
+        );
         if (user === owner) {
           await page.locator("[data-database-repair]").click();
           await page.waitForSelector('[data-repair-preview="missing_indexes"]');
@@ -108,10 +112,10 @@ test(
       if (process.env.DATABASE_HEALTH_SCREENSHOT) {
         await page.screenshot({ path: process.env.DATABASE_HEALTH_SCREENSHOT, fullPage: true });
       }
-      await page.locator('[data-database-health] input[type="search"]').fill("browser_fixture");
+      await page.locator("[data-database-health-search]").fill("browser_fixture");
       await page.waitForFunction(
         () =>
-          document.querySelector('[data-database-health] input[type="search"]')?.value === "browser_fixture" &&
+          document.querySelector("[data-database-health-search]")?.value === "browser_fixture" &&
           document.querySelectorAll("[data-database-health] details").length === 1
       );
       assert.equal(await page.$$eval("[data-database-health] details", items => items.length), 1);

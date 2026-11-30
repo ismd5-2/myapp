@@ -33,6 +33,16 @@ test(
         site_url: base,
         site_language: "vi"
       });
+      await require("../../models/Config").create({
+        key: "table_presentation",
+        type: "object",
+        value: {
+          tables: {
+            "admin.webhook-endpoints": { mode: "scroll", batchSize: 10 },
+            "admin.webhook-deliveries": { mode: "scroll", batchSize: 10 }
+          }
+        }
+      });
       await services.webhooks.init();
       services.realtime.init(server);
       const admin = await User.create({
@@ -105,7 +115,7 @@ test(
       );
       for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1450 });
       await page.waitForFunction(sel => document.querySelector(sel)?.rows.length > 10, { timeout: 16000 }, tables);
-      assert.ok(requests.some(url => /\/webhooks\/\?limit=10&cursor=[a-f0-9]{24}/.test(url)));
+      assert.ok(requests.some(url => /\/webhooks\/\?limit=10&q=&cursor=[a-f0-9]{24}/.test(url)));
       await page.evaluate(
         sel => [...document.querySelectorAll(sel)][1].lastElementChild.scrollIntoView({ block: "end" }),
         tables
@@ -116,7 +126,7 @@ test(
         { timeout: 16000 },
         tables
       );
-      assert.ok(requests.some(url => /\/deliveries\?paged=1&limit=10.*&cursor=/.test(url)));
+      assert.ok(requests.some(url => /\/deliveries\?limit=10.*[&]paged=1.*[&]cursor=/.test(url)));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
       const statusSelectors = await page.evaluate(() =>
         [...document.querySelectorAll("[data-admin-panel] select")].map(x => [

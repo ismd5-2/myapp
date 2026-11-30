@@ -78,9 +78,9 @@ test(
         await inputs[1].type("orders");
         await page.waitForFunction(
           () =>
-            document.querySelector('[data-db-explorer] input[type="search"]:nth-of-type(1)') === null ||
-            [...document.querySelectorAll("[data-db-explorer] tbody tr")].some(row =>
-              row.textContent.includes("orders")
+            document.querySelector('[data-db-collection="orders"]') &&
+            Array.from(document.querySelectorAll("[data-db-explorer] [data-db-collection]")).every(row =>
+              row.dataset.dbCollection.includes("orders")
             ),
           { timeout: 30000 }
         );
@@ -89,7 +89,7 @@ test(
           return {
             tabTag: document.querySelector('[data-core-tab="explorer"]').tagName,
             collections: [...explorer.querySelectorAll("tbody tr")].map(row => row.cells[0]?.textContent),
-            db2Available: document.body.textContent.includes("DB2"),
+            documentLinkAvailable: !!explorer.querySelector('[data-db-collection="orders"] a'),
             privateDataExposed: document.body.textContent.includes("DB1_PRIVATE_TEST_DOCUMENT"),
             overflow: document.documentElement.scrollWidth > window.innerWidth + 1,
             dbNavigationTag: explorer.querySelector('nav a[href*="db="]')?.tagName
@@ -98,17 +98,17 @@ test(
         assert.equal(state.tabTag, "A", "Metronic top-level tabs use links, not buttons");
         assert.equal(state.dbNavigationTag, "A");
         assert.ok(state.collections.includes("orders"));
-        assert.equal(state.db2Available, true);
+        assert.equal(state.documentLinkAvailable, true);
         assert.equal(state.privateDataExposed, false);
         assert.equal(state.overflow, false, "responsive viewport does not overflow horizontally");
         await inputs[1].click({ clickCount: 3 });
         await inputs[1].type("no_such_collection_db1");
         await page.waitForFunction(
           () =>
-            document.querySelectorAll("[data-db-explorer] tbody tr").length === 0 &&
-            [...document.querySelectorAll("[data-db-explorer] .text-center")].some(
-              item => !item.classList.contains("d-none")
-            ),
+            !document.querySelector("[data-db-explorer] [data-db-collection]") &&
+            document
+              .querySelector('[data-table-id="admin.database-collections"] [role="status"]')
+              ?.textContent.includes("0"),
           { timeout: 30000 }
         );
       }

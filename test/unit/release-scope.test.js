@@ -91,6 +91,35 @@ test(
   }
 );
 
+test("scope file search and direct paging preserve the verification hash and full counts", { skip: !php }, t => {
+  const { analyze, base, commit, root, write } = fixture(t);
+  for (let i = 1; i <= 35; i++) write("docs/readme-" + String(i).padStart(2, "0") + ".md");
+  write("app.js", "changed");
+  const target = commit("scope table");
+  const full = analyze(target);
+  const selected = JSON.parse(
+    execFileSync(
+      "php",
+      [
+        "-r",
+        'require $argv[1]; echo json_encode(releaseScopeAnalyze($argv[2], $argv[3], $argv[4], 1414460988, 20, ["limit" => 10, "q" => "README"]));',
+        helper,
+        root,
+        base,
+        target
+      ],
+      { encoding: "utf8" }
+    )
+  );
+  assert.equal(selected.complete, true);
+  assert.equal(selected.analysisHash, full.analysisHash);
+  assert.equal(selected.state, full.state);
+  assert.deepEqual(selected.counts, full.counts);
+  assert.equal(selected.matched, 35);
+  assert.equal(selected.files.length, 10);
+  assert.equal(selected.files[0].path, "docs/readme-21.md");
+});
+
 test("release scope handles reverts, old rename paths, mode changes and untrusted Git entries", { skip: !php }, t => {
   const { analyze, base, commit, git, root, write } = fixture(t);
   write("app.js", "edited");

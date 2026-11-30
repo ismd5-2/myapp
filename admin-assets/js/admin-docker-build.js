@@ -71,7 +71,7 @@ window.renderDockerBuild = (host, changed) => {
       if (live()) App.toast(t("unavailable"), true);
     }
   }
-  function appendItems(items) {
+  function appendItems(items, { target: destination }) {
     if (!live()) return;
     for (const job of items) {
       const row = el("tr");
@@ -93,11 +93,11 @@ window.renderDockerBuild = (host, changed) => {
         cell.append(btn);
       }
       row.append(cell);
-      rows.append(row);
+      destination.append(row);
     }
   }
   function history() {
-    return live() ? pager?.reload() : Promise.resolve();
+    return live() ? pager?.refresh() : Promise.resolve();
   }
   function stopWatch() {
     watching = null;
@@ -241,24 +241,21 @@ window.renderDockerBuild = (host, changed) => {
     document.removeEventListener("visibilitychange", onVisibility);
     host.replaceChildren();
   }
-  pager = App.ui.remoteTable({
+  pager = App.ui.dataTable({
+    tableId: "admin.docker-builds",
     target: rows,
     mode: "cursor",
-    limit: 10,
+    search: true,
     isActive: live,
-    fetchPage: ({ cursor, limit, signal }) => {
-      const query = new URLSearchParams({ limit: String(limit) });
-      if (cursor) query.set("cursor", cursor);
+    fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) => {
+      const query = new URLSearchParams({
+        limit,
+        q: filters.q || "",
+        ...(numbered ? { page } : cursor ? { cursor } : {})
+      });
       return App.request("/api/admin/core/docker/build/jobs?" + query, { signal }).then(response => response.data);
     },
     append: appendItems,
-    onEmpty: () => {
-      const row = el("tr");
-      const cell = el("td", t("empty"), "text-muted");
-      cell.colSpan = 5;
-      row.append(cell);
-      rows.append(row);
-    },
     onError: () => {
       if (live()) hint.textContent = t("unavailable");
     }

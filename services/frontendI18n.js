@@ -136,7 +136,8 @@ function finalize(html, req, { partial = false } = {}) {
   const addon = String(req.originalUrl || "").match(/^\/addons\/([a-z0-9-]+)(?:[/?]|$)/i);
   if (addon) {
     const prefix = addon[1].toLowerCase().replace(/-/g, "_") + ".";
-    for (const key of known) if (key.startsWith(prefix)) inline.add(key);
+    for (const key of known)
+      if (key.startsWith(prefix) || (req.user && key.startsWith("table_controls."))) inline.add(key);
   }
   const scopeData = {
     lang: req.lang || "vi",

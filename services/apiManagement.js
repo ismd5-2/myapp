@@ -9,6 +9,7 @@ const validation = require("./validation");
 const permissions = require("./adminPermissions");
 const accountControl = require("./accountControl");
 const AppError = require("./appError");
+const tablePresentation = require("./tablePresentation");
 const audit = require("./audit");
 const realtime = require("./realtime");
 const logger = require("./logger");
@@ -75,6 +76,8 @@ async function list(query = {}) {
   else if (query.status === "revoked") filter.active = false;
   else if (query.status === "expired") Object.assign(filter, { active: true, expiresAt: { $lte: now, $ne: null } });
   else if (query.status) throw new AppError(400, "errors.validation");
+  const match = tablePresentation.pattern(query.q);
+  if (match) filter.$and = [{ $or: [{ name: match }, { prefix: match }] }];
   const [total, items] = await Promise.all([
     ApiKey.countDocuments(filter),
     ApiKey.find(filter)

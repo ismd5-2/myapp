@@ -86,7 +86,18 @@ test(
       server = createApp().listen(0, "127.0.0.1");
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://127.0.0.1:" + server.address().port;
+      process.env.APP_URL = base;
       await Config.create([
+        {
+          key: "table_presentation",
+          type: "object",
+          value: {
+            tables: {
+              "admin.android-automation-scripts": { mode: "scroll", batchSize: 10 },
+              "admin.android-automation-runs": { mode: "scroll", batchSize: 10 }
+            }
+          }
+        },
         { key: "setup_completed", value: true, type: "boolean" },
         { key: "analytics_enabled", value: false, type: "boolean" },
         { key: "single_login_session", value: false, type: "boolean" },
@@ -150,7 +161,12 @@ test(
       });
       const errors = [];
       const open = async (lang, width, credential = session.token, theme = "light") => {
-        const page = modalEditorInteractions(await browser.newPage());
+        require("../../middleware/rateLimit").reset();
+        const context = await browser.createBrowserContext();
+        const page = modalEditorInteractions(await context.newPage());
+        page.once("close", () => {
+          void context.close().catch(() => {});
+        });
         page.on("pageerror", e => errors.push(e.message));
         await page.setViewport({ width, height: 844 });
         await page.evaluateOnNewDocument(mode => localStorage.setItem("data-bs-theme", mode), theme);
@@ -210,7 +226,7 @@ test(
         await page.locator("[data-package-publish]").click();
         await page.waitForSelector(".swal2-confirm");
         await page.click(".swal2-confirm");
-        await page.waitForFunction(() => document.querySelector("[data-package-rows] tr"));
+        await page.waitForFunction(() => document.querySelector("[data-package-rows] tr[data-package-id]"));
         assert.equal(await Package.countDocuments(), 1);
         const row = await Package.findOne().lean();
         assert.equal(row.versions[0].number, 1);
@@ -433,7 +449,7 @@ test(
         for (const selector of ["[data-automation-list]", "[data-automation-history]"]) {
           await page.$eval(selector, el => {
             el.scrollIntoView({ block: "end" });
-            const scroller = el.parentElement.parentElement;
+            const scroller = el.closest(".table-responsive");
             scroller.scrollTop = scroller.scrollHeight;
             scroller.dispatchEvent(new Event("scroll"));
             window.dispatchEvent(new Event("scroll"));
@@ -514,7 +530,8 @@ test(
       const readPage = await open("en", 390, readerToken);
       for (const key of ["save", "enable_disable", "run", "validate"])
         assert.equal(await readPage.$eval('[data-automation-action="' + key + '"]', el => el.disabled), true);
-      assert.equal((await readPage.$$("[data-automation-history] tr")).length, 0);
+      await readPage.waitForSelector('[data-table-id="admin.android-automation-runs"] [role="status"]');
+      assert.equal((await readPage.$$("[data-automation-history] tr td:nth-child(2)")).length, 0);
       assert.equal(await readPage.$eval("[data-trigger-create]", el => el.disabled), true);
       assert.equal(await readPage.$eval("[data-batch-start]", el => el.disabled), true);
       await readPage.close();
