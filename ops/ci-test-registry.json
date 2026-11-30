@@ -795,6 +795,7 @@
     "test/unit/ui1-lifecycle.test.js",
     "test/unit/ui2-metronic-nav.test.js",
     "test/unit/ui3-table-contract.test.js",
+    "test/unit/update-notes.test.js",
     "test/unit/url-shortener.test.js",
     "test/unit/user-activity.test.js",
     "test/unit/validation.test.js",

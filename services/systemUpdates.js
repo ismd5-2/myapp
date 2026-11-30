@@ -113,6 +113,7 @@ function allowed(command) {
     /^assistant-patch [a-f0-9]{24} [a-f0-9]{40}$/.test(command) ||
     /^assistant-patch-status [a-f0-9]{24}$/.test(command) ||
     /^assistant-restart-tts [a-f0-9]{24} [a-f0-9]{40} [a-f0-9]{12}$/.test(command) ||
+    /^update-notes [a-f0-9]{40} [a-f0-9]{40}$/.test(command) ||
     command === "history" ||
     command === "deploy" ||
     command === "ci-status" ||
@@ -671,6 +672,7 @@ function metaPayload(data) {
     canFastForward: data?.canFastForward === true,
     behind: Number.isSafeInteger(data?.behind) ? data.behind : null,
     release: data?.release || null,
+    changeSummary: data?.changeSummary || null,
     changes: Array.isArray(data?.changes) ? data.changes : [],
     versions: Array.isArray(data?.versions) ? data.versions : [],
     ci: data?.ci || null,

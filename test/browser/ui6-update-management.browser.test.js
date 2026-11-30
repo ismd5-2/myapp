@@ -83,8 +83,32 @@ async function fixture() {
     hold: null,
     rateLimited: false,
     release: null,
+    changeSummary: {
+      baselineSha: "b".repeat(40),
+      targetSha: sha,
+      fromVersion: "1.81.1",
+      toVersion: "1.82.0",
+      source: "changelog",
+      items: ["Mobile layout changes", "<img src=x onerror=window.notesInjected=1>"],
+      truncated: true
+    },
     runs: [],
-    versions: [{ version: "1.80.0", sha: "b".repeat(40), subject: "Long".repeat(45), date: "2026-11-28T10:00:00Z" }],
+    versions: [
+      {
+        version: "1.81.1",
+        sha: "b".repeat(40),
+        subject: "Long".repeat(45),
+        date: "2026-11-28T10:00:00Z",
+        changeSummary: {
+          baselineSha: "c".repeat(40),
+          targetSha: "b".repeat(40),
+          fromVersion: "1.81.1",
+          toVersion: "1.81.1",
+          source: "commits",
+          items: ["Earlier version changes"]
+        }
+      }
+    ],
     registryReads: 0
   };
   const json = (res, data, status = 200) =>
@@ -96,6 +120,7 @@ async function fixture() {
     latest: { sha },
     ci: { verified: true },
     versions: state.versions,
+    changeSummary: state.changeSummary,
     release: state.release,
     production: production()
   });
@@ -321,6 +346,20 @@ test(
               await showing(page, labels.phase_verified_waiting_activation);
               await buttonState(page, activate, true);
               await page.waitForSelector("[data-rollback]");
+              assert.match(
+                await page.$eval("[data-update-change-summary]", el => el.textContent),
+                /Mobile layout changes/
+              );
+              await page.click("[data-version-changes] summary");
+              assert.match(await page.$eval("[data-version-changes]", el => el.textContent), /Earlier version changes/);
+              assert.equal(await page.$eval("[data-update-change-summary]", el => el.querySelector("img")), null);
+              assert.equal(await page.evaluate(() => window.notesInjected), undefined);
+              assert.equal(
+                await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+                true,
+                "expanded changes fit the viewport"
+              );
+              await page.click("[data-version-changes] summary");
               assert.equal(
                 await page.$eval("[data-rollback]", action => {
                   const viewport = action.closest(".table-responsive").getBoundingClientRect();

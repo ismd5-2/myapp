@@ -571,6 +571,7 @@ if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/admin-assistant-actions.php" /www/server/app-update/admin-assistant-actions.php
     install -m 0600 "$APP_DIR/scripts/admin-assistant-status.php" /www/server/app-update/admin-assistant-status.php
     install -m 0600 "$APP_DIR/scripts/release-scope.php" /www/server/app-update/release-scope.php
+    install -m 0600 "$APP_DIR/scripts/update-notes.php" /www/server/app-update/update-notes.php
     install -m 0600 "$APP_DIR/scripts/update-agent.php" /www/server/app-update/update-agent.php
     for fleet_helper in vps-host-common.php vps-primary-state.php vps-primary-agent.php vps-node-agent.php; do
         install -m 0600 "$APP_DIR/scripts/$fleet_helper" "/www/server/app-update/$fleet_helper"

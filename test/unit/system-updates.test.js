@@ -17,6 +17,9 @@ test("system updater exposes only a strict forced-command SSH surface", () => {
   assert.equal(service.allowed("history"), true);
   assert.equal(service.allowed("update-email-status"), true);
   assert.equal(service.allowed("update-email-status origin"), false);
+  assert.equal(service.allowed("update-notes " + "a".repeat(40) + " " + "b".repeat(40)), true);
+  assert.equal(service.allowed("update-notes HEAD main"), false);
+  assert.equal(service.allowed("update-notes " + "a".repeat(40) + " " + "b".repeat(40) + ";id"), false);
   assert.equal(service.allowed("deploy"), true);
   assert.equal(service.allowed("production-status"), true);
   assert.equal(service.allowed("production-setup-status"), true);
@@ -111,9 +114,11 @@ test("update delta helpers append only new log/history content", () => {
     available: true,
     current: { sha: "a" },
     latest: { sha: "b" },
+    changeSummary: { baselineSha: "a", targetSha: "b", items: ["Changed"] },
     state: { id: "job", log: "secret deploy log" },
     history: [{ id: "history" }]
   });
+  assert.deepEqual(meta.changeSummary.items, ["Changed"]);
   assert.equal(meta.state, undefined);
   assert.equal(meta.history, undefined);
   assert.doesNotMatch(JSON.stringify(meta), /secret deploy log/);

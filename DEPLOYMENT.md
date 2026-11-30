@@ -1,3 +1,9 @@
+## Ghi chú cập nhật — 01/12/2026 / core 1.82.0
+
+Dashboard và email lấy tóm tắt từ phần thêm của `CHANGELOG.md` giữa baseline runtime và target main. Nếu không có ghi chú mới, hệ thống dùng tiêu đề commit; thiếu Git object hoặc hai SHA không cùng lịch sử thì hiện chưa có thông tin. Mỗi tóm tắt tối đa 12 mục, mỗi mục tối đa 600 ký tự. Lịch sử chứa 12 commit main theo first-parent, mỗi mục so với cha thứ nhất; đây không phải danh sách semantic tag. Số core nằm ở `package.json`; cập nhật bằng `npm version <version> --no-git-tag-version --ignore-scripts` để đồng bộ lockfile khi phát hành thay đổi người dùng. Git SHA phân biệt những build cùng số phiên bản.
+
+Updater host cần đồng bộ `scripts/update-notes.php` cùng `update-agent.php`. `deploy.sh`, bộ đồng bộ runtime và AWS source pipeline cài helper này vào `/www/server/app-update/`. Không thêm dependency, biến môi trường hay migration. Email vẫn dùng cấu hình Sự cố/SMTP, hàng đợi và receipt hiện hành; bản đã có receipt không tự gửi lại. Thư deploy so sánh `host.baselineSha` đã xác minh với SHA triển khai; nếu không đọc được ghi chú thì vẫn gửi kết quả và ghi rõ thiếu thông tin.
+
 ## Nguồn phát hành AWS từ GitHub Public — 2026-11-30
 
 Luồng AWS source qua **Deploy Production** hỗ trợ `ismd5-2/myapp` ở chế độ
@@ -1505,6 +1511,7 @@ apt-get install -y php-cli openssh-server
 systemctl enable --now ssh
 install -d -m 0755 /www/server/app-update
 install -d -m 0700 /www/backup/app-updates
+install -m 0600 scripts/update-notes.php /www/server/app-update/update-notes.php
 install -m 0600 scripts/update-agent.php /www/server/app-update/update-agent.php
 install -m 0600 scripts/verify-release-ci.php /www/server/app-update/verify-release-ci.php
 for helper in vps-host-common.php vps-primary-state.php vps-primary-agent.php; do
@@ -1582,6 +1589,7 @@ Sau triển khai, kiểm tra phần 9 rồi tắt bảo trì. `.env`, volume và
 Nếu bật updater nội bộ và cập nhật qua SSH/GitHub, bảo đảm ba tệp runtime đã được đồng bộ; `deploy.sh` hiện tự thực hiện bước này khi thư mục updater tồn tại:
 
 ```bash
+install -m 0600 scripts/update-notes.php /www/server/app-update/update-notes.php
 install -m 0600 scripts/update-agent.php /www/server/app-update/update-agent.php
 install -m 0600 scripts/verify-release-ci.php /www/server/app-update/verify-release-ci.php
 for helper in vps-host-common.php vps-primary-state.php vps-primary-agent.php; do

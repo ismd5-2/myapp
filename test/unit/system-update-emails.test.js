@@ -29,7 +29,15 @@ function setup(t) {
     updateAvailable: true,
     release: { state: "UPDATE_AVAILABLE", remoteSha: sha },
     current: { sha: "b".repeat(40) },
-    latest: { sha, version: "1.81.1" }
+    latest: { sha, version: "1.82.0" },
+    changeSummary: {
+      baselineSha: "b".repeat(40),
+      targetSha: sha,
+      fromVersion: "1.81.1",
+      toVersion: "1.82.0",
+      source: "changelog",
+      items: ["Fix mobile layout", "<img src=x onerror=alert(1)>"]
+    }
   };
   const run = {
     repository,
@@ -87,8 +95,12 @@ test("incident email queues one notice for a new SHA and one for a verified succ
   const [[available, availableOptions], [deployed, deployedOptions]] = queue.mock.calls.map(call => call.arguments);
   assert.equal(available.to, "admin@example.com");
   assert.match(available.subject, /New update available/);
-  assert.match(available.text, /Version: 1\.81\.1/);
+  assert.match(available.text, /Version: 1\.82\.0/);
   assert.ok(available.text.includes(sha));
+  assert.match(available.text, /Changes since the previous version/);
+  assert.match(available.text, /Fix mobile layout/);
+  assert.match(available.html, /&lt;img/);
+  assert.doesNotMatch(available.html, /<img src=x/);
   assert.ok(available.html.includes("https://app.example.com/admin?tab=updates"));
   assert.equal(availableOptions.requestKey, "system-update:" + REPO_ID + ":update_available:" + sha);
   assert.equal(deployed.to, available.to);
@@ -154,4 +166,74 @@ test("no-op and unknown scope do not queue an Admin update email", async t => {
     await notices.check();
   }
   assert.equal(queue.mock.callCount(), 0);
+});
+
+test("deployed emails fetch their verified baseline range and reject notes for a different SHA", async t => {
+  const { candidate, run, read, production, queue } = setup(t);
+  candidate.updateAvailable = false;
+  const baseline = "c".repeat(40);
+  run.host = { baselineSha: baseline };
+  production.mock.mockImplementation(async () => ({ repository, runs: [run] }));
+  read.mock.mockImplementation(async command => {
+    if (command === "update-email-status") return candidate;
+    assert.equal(command, "update-notes " + baseline + " " + sha);
+    return {
+      baselineSha: baseline,
+      targetSha: sha,
+      fromVersion: "1.80.0",
+      toVersion: "1.82.0",
+      items: ["Deployed changes"]
+    };
+  });
+  await notices.check();
+  assert.match(queue.mock.calls[0].arguments[0].text, /Deployed changes/);
+  assert.doesNotMatch(queue.mock.calls[0].arguments[0].text, /Fix mobile layout/);
+});
+
+test("a mismatched candidate summary is reported unavailable and still queues the notification", async t => {
+  const { candidate, production, queue } = setup(t);
+  production.mock.mockImplementation(async () => ({ repository, runs: [] }));
+  candidate.changeSummary.targetSha = "d".repeat(40);
+  await notices.check();
+  assert.equal(queue.mock.callCount(), 1);
+  assert.match(queue.mock.calls[0].arguments[0].text, /Change details are unavailable/);
+  assert.doesNotMatch(queue.mock.calls[0].arguments[0].text, /Fix mobile layout/);
+});
+
+test("Vietnamese update email includes the same change summary", async t => {
+  const { production, queue } = setup(t);
+  production.mock.mockImplementation(async () => ({ repository, runs: [] }));
+  const get = config.get;
+  t.mock.method(config, "get", (key, fallback) => (key === "site_language" ? "vi" : get(key, fallback)));
+  await notices.check();
+  assert.match(queue.mock.calls[0].arguments[0].text, /Thay đổi so với bản trước/);
+  assert.match(queue.mock.calls[0].arguments[0].text, /Fix mobile layout/);
+  assert.match(queue.mock.calls[0].arguments[0].text, /1\.81\.1 → 1\.82\.0/);
+});
+
+test("available email compares against the deployed runtime when the host checkout has moved", async t => {
+  const { candidate, production, queue } = setup(t);
+  production.mock.mockImplementation(async () => ({ repository, runs: [] }));
+  candidate.release.runtime = { deployedSha: candidate.current.sha };
+  candidate.current.sha = sha;
+  await notices.check();
+  assert.equal(queue.mock.callCount(), 1);
+  assert.match(queue.mock.calls[0].arguments[0].text, /Fix mobile layout/);
+  assert.match(queue.mock.calls[0].arguments[0].text, /Previous Git SHA: b{40}/);
+});
+
+test("failed deployment-note reads still send a truthful deployment email", async t => {
+  const { candidate, run, read, production, queue } = setup(t);
+  candidate.updateAvailable = false;
+  run.host = { baselineSha: "c".repeat(40) };
+  production.mock.mockImplementation(async () => ({ repository, runs: [run] }));
+  read.mock.mockImplementation(async command => {
+    if (command === "update-email-status") return candidate;
+    throw Error("notes unavailable");
+  });
+  await notices.check();
+  assert.equal(queue.mock.callCount(), 1);
+  assert.match(queue.mock.calls[0].arguments[0].subject, /Update deployed successfully/);
+  assert.match(queue.mock.calls[0].arguments[0].text, /Change details are unavailable/);
+  assert.doesNotMatch(queue.mock.calls[0].arguments[0].text, /Fix mobile layout/);
 });

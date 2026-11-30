@@ -17,13 +17,14 @@ let timer;
 let pending;
 
 function availableNotice(candidate) {
+  const baselineSha = candidate?.release?.runtime?.deployedSha || candidate?.current?.sha;
   if (
     candidate?.updateAvailable !== true ||
     candidate.release?.state !== "UPDATE_AVAILABLE" ||
     candidate.release.remoteSha !== candidate.latest?.sha ||
     !shaPattern.test(candidate.latest?.sha || "") ||
-    !shaPattern.test(candidate.current?.sha || "") ||
-    candidate.current.sha === candidate.latest.sha
+    !shaPattern.test(baselineSha || "") ||
+    baselineSha === candidate.latest.sha
   )
     return null;
 
@@ -33,6 +34,8 @@ function availableNotice(candidate) {
     key: sha,
     sha,
     version,
+    baselineSha,
+    changeSummary: candidate.changeSummary,
     time: candidate.checkedAt,
     link: require("./emailLayout").baseUrl() + "/admin?tab=updates"
   };
@@ -71,6 +74,7 @@ function deployedNotices(production, release, now) {
       key: run.runId + ":" + run.attempt,
       sha: run.sha,
       version: run.sha === release.releaseSha ? release.coreVersion : "",
+      baselineSha: run.host?.baselineSha,
       time: run.updatedAt,
       link: "https://github.com/" + run.repository + "/actions/runs/" + run.runId + "/attempts/" + run.attempt
     }));
@@ -90,14 +94,51 @@ async function queue(notice, assert) {
   if (!recipient) return;
   const version =
     typeof notice.version === "string" && /^[0-9A-Za-z.+-]{1,64}$/.test(notice.version) ? notice.version : "";
-  const label = config.get("site_language", "vi") === "en" ? "Version" : "Phiên bản";
+  const english = config.get("site_language", "vi") === "en";
+  const label = english ? "Version" : "Phiên bản";
+  let summary = notice.changeSummary;
+  if (!summary && notice.kind === "update_deployed" && shaPattern.test(notice.baselineSha || "")) {
+    try {
+      summary = await updates.run("update-notes " + notice.baselineSha + " " + notice.sha);
+    } catch (error) {
+      logger.debug("system_updates.email_notes_unavailable", { error, sha: notice.sha });
+    }
+  }
+  const matched = summary?.baselineSha === notice.baselineSha && summary?.targetSha === notice.sha;
+  const items =
+    matched && Array.isArray(summary.items)
+      ? summary.items.filter(item => typeof item === "string" && item.trim()).slice(0, 12)
+      : [];
+  const summaryLabel = english ? "Changes since the previous version" : "Thay đổi so với bản trước";
+  const range =
+    matched && summary.fromVersion && summary.toVersion ? summary.fromVersion + " → " + summary.toVersion : "";
+  const notes = items.length
+    ? items.map(item => "• " + item.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 601)).join("\n")
+    : english
+      ? "Change details are unavailable. Open Update Management for more information."
+      : "Chưa có thông tin thay đổi. Mở Quản lý cập nhật để xem thêm.";
   const time = Date.parse(notice.time);
   assert();
   await templates.send(
     notice.kind,
     recipient,
     {
-      message: [version && label + ": " + version, "Git SHA: " + notice.sha].filter(Boolean).join("\n"),
+      message: [
+        version && label + ": " + version,
+        "Git SHA: " + notice.sha,
+        shaPattern.test(notice.baselineSha || "") &&
+          (english ? "Previous Git SHA: " : "Git SHA bản trước: ") + notice.baselineSha,
+        "",
+        summaryLabel + (range ? " (" + range + ")" : "") + ":",
+        notes,
+        matched && summary.truncated
+          ? english
+            ? "Open Update Management to review more changes."
+            : "Mở Quản lý cập nhật để xem thêm thay đổi."
+          : ""
+      ]
+        .filter(value => value !== false && value !== undefined)
+        .join("\n"),
       time: new Date(Number.isFinite(time) ? time : Date.now()).toISOString(),
       link: notice.link
     },

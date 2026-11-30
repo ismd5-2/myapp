@@ -1,3 +1,7 @@
+## Tóm tắt thay đổi bản cập nhật — 2026-12-01
+
+Bổ sung tóm tắt theo khoảng SHA, xem thay đổi cho 12 commit main gần đây và nội dung tương ứng trong email. Đối chiếu kiểm thử Git thật, SMTP outbox và Chromium trước khi merge; xác minh CI/Lab/Production trên đúng commit phát hành.
+
 ## Tài khoản và Open API — 2026-12-01
 
 Triển khai đăng xuất tất cả phiên, mở rộng lịch sử cá nhân, sửa/xem thống kê API key, đổi email trực tiếp dành riêng cho admin và trang `/open-api`. Dùng MongoDB giao dịch cho email/token/phiên/audit; giữ phiên hiện tại khi admin tự đổi email. [Hướng dẫn Việt/Anh](ACCOUNT_SECURITY_OPEN_API.md) mô tả quyền, xác nhận, trạng thái và cách xử lý lỗi. Bằng chứng kiểm thử lab, CI đúng commit và production được ghi riêng trong PR phát hành.

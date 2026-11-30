@@ -9,6 +9,7 @@ const STATE_FILE = STATE_DIR . '/current.json';
 const HISTORY_FILE = STATE_DIR . '/history.jsonl';
 require_once __DIR__ . '/system-ci.php';
 require_once __DIR__ . '/release-scope.php';
+require_once __DIR__ . '/update-notes.php';
 putenv('UPDATE_GITHUB_REPOSITORY=' . releaseEvidenceRepository(true));
 
 if (!is_dir(STATE_DIR)) {
@@ -94,10 +95,10 @@ function commitInfo(string $ref): array
     ];
 }
 
-function logRange(string $range, int $limit = 20): array
+function logRange(string $range, int $limit = 20, bool $firstParent = false): array
 {
     try {
-        $raw = git(['log', '--format=%H%x1f%h%x1f%s%x1f%cI', '-n', (string) $limit, $range]);
+        $raw = git(['log', ...($firstParent ? ['--first-parent'] : []), '--format=%H%x1f%h%x1f%s%x1f%cI', '-n', (string) $limit, $range]);
     } catch (Throwable $error) {
         return [];
     }
@@ -298,6 +299,7 @@ function updateCandidate(bool $force = false): array
         'updateAvailable' => $release['state'] === 'UPDATE_AVAILABLE',
         'canFastForward' => in_array($release['state'], ['UP_TO_DATE', 'NO_APP_CHANGES', 'UPDATE_AVAILABLE'], true),
         'release' => $release,
+        'changeSummary' => updateChangeSummary((string) ($release['runtime']['deployedSha'] ?? ''), $latest['sha'], 'git'),
     ];
 }
 
@@ -308,8 +310,14 @@ function snapshot(bool $force = false): array
     $behind = $candidate['release']['analysis']['ahead'] ?? null;
     $versions = array_map(static function (array $item): array {
         $item['version'] = versionAt($item['sha']);
+        try {
+            $parent = git(['rev-parse', $item['sha'] . '^1']);
+        } catch (Throwable) {
+            $parent = '';
+        }
+        $item['changeSummary'] = updateChangeSummary($parent, $item['sha'], 'git');
         return $item;
-    }, logRange('origin/main', 12));
+    }, logRange('origin/main', 12, true));
 
     return [
         'configured' => true,
@@ -435,6 +443,7 @@ function syncRuntime(): void
         APP_DIR . '/scripts/code-editor-publish.php' => RUNTIME_DIR . '/code-editor-publish.php',
         APP_DIR . '/scripts/admin-assistant-patch.php' => RUNTIME_DIR . '/admin-assistant-patch.php',
         APP_DIR . '/scripts/release-scope.php' => RUNTIME_DIR . '/release-scope.php',
+        APP_DIR . '/scripts/update-notes.php' => RUNTIME_DIR . '/update-notes.php',
         APP_DIR . '/scripts/update-agent.php' => RUNTIME_DIR . '/update-agent.php',
         APP_DIR . '/scripts/verify-release-ci.php' => RUNTIME_DIR . '/verify-release-ci.php',
         APP_DIR . '/scripts/system-ci.php' => RUNTIME_DIR . '/system-ci.php',
@@ -725,6 +734,10 @@ try {
     }
     if ($command === 'status') {
         outputJson(snapshot());
+    }
+    if (preg_match('/^update-notes ([a-f0-9]{40}) ([a-f0-9]{40})$/D', $command, $match)) {
+        if (!isAncestor($match[2], 'origin/main')) throw new RuntimeException('target_not_in_main_history');
+        outputJson(updateChangeSummary($match[1], $match[2], 'git'));
     }
     if ($command === 'update-email-status') {
         outputJson(updateCandidate());
