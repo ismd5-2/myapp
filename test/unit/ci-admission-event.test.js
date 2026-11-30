@@ -89,6 +89,7 @@ test("only a unique canonical PR completion wakes the shadow", () => {
   const f = fixture();
   const e = classify(f.payload);
   assert.equal(e.key, "1414460988:10:2:7");
+  assert.equal(Object.hasOwn(e, "public_source"), false);
   assert.equal(current(e, f.fast, f.pr), true);
   for (const patch of [
     p => (p.action = "requested"),
@@ -116,10 +117,21 @@ test("lab synthetic merge SHA uses exact run title and PR head", () => {
 });
 test("public wake-up and replay verify the pinned repository, the live owner PR and the hosted attempt", () => {
   const f = fixture(true);
-  const event = classify(f.payload);
+  assert.equal(classify(f.payload), null);
+  const { id, full_name, private: isPrivate, owner } = f.identity;
+  const event = classify(
+    { ...f.payload, repository: { id, full_name, private: isPrivate, owner } },
+    { allowPublic: true }
+  );
   assert.equal(event.public_source, true);
   assert.equal(replay(f).result.ready, true);
-  assert.equal(classify({ ...f.payload, repository: { ...f.identity, owner: { ...f.identity.owner, id: 42 } } }), null);
+  assert.equal(
+    classify(
+      { ...f.payload, repository: { ...f.identity, owner: { ...f.identity.owner, id: 42 } } },
+      { allowPublic: true }
+    ),
+    null
+  );
   assert.equal(current(event, f.fast, { ...f.pr, user: { ...f.pr.user, id: 42 } }), false);
   assert.equal(
     current(event, f.fast, { ...f.pr, base: { ...f.pr.base, repo: { ...f.identity, private: true } } }),

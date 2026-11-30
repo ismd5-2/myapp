@@ -159,7 +159,7 @@ function run({ env = process.env, apiOverride, requiredCheck, payload } = {}) {
   const repo = env.REPO;
   const eventMode = env.CI_SHADOW_EVENT === "true" && env.GITHUB_EVENT_NAME === "workflow_run";
   const event = eventMode
-    ? events.classify(payload ?? JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, "utf8")))
+    ? events.classify(payload ?? JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, "utf8")), { allowPublic: true })
     : null;
   if (eventMode && !event) return { ready: false, reasons: ["invalid_or_ambiguous_event"] };
   const number = eventMode ? String(event.pr) : env.PR_NUMBER;

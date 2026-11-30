@@ -9,17 +9,23 @@ function publicSourceRepository(value) {
   return value?.id === repositoryId && value.full_name === repository && value.private === false;
 }
 
-function approvedPublicSource(identity, repo) {
+function publicSourceIdentity(identity) {
   return (
-    repo === repository &&
     publicSourceRepository(identity) &&
-    identity.visibility === "public" &&
-    identity.default_branch === "main" &&
-    identity.fork === false &&
-    identity.archived === false &&
     identity.owner?.id === ownerId &&
     identity.owner?.login === owner &&
     identity.owner?.type === "User"
+  );
+}
+
+function approvedPublicSource(identity, repo) {
+  return (
+    repo === repository &&
+    publicSourceIdentity(identity) &&
+    identity.visibility === "public" &&
+    identity.default_branch === "main" &&
+    identity.fork === false &&
+    identity.archived === false
   );
 }
 
@@ -33,4 +39,4 @@ function ownedPublicSourcePr(pr) {
   );
 }
 
-module.exports = { approvedPublicSource, ownedPublicSourcePr };
+module.exports = { approvedPublicSource, ownedPublicSourcePr, publicSourceIdentity };
