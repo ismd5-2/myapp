@@ -5,6 +5,7 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const events = require("./ci-admission-event.cjs");
 const required = require("./ci-required-suites.cjs");
+const { approvedPublicSource, ownedPublicSourcePr } = require("./ci-public-source.cjs");
 const { select } = require("./ci-contract-scope");
 const REPO_ID = 1414460988;
 const shaPattern = /^[a-f0-9]{40}$/;
@@ -35,7 +36,7 @@ function exactJob(run, jobs, name, steps = []) {
 }
 // Exactly one real feature-admission path must have succeeded. Workflow-level
 // success and skipped jobs are not substitutes for named step evidence.
-function admissionProof(run, jobs) {
+function admissionProof(run, jobs, publicSource = false) {
   const hosted = exactJob(run, jobs, "Fast checks", ["Verify required exact-head feature suites"]);
   const isolated = exactJob(run, jobs, "Exact-head feature admission (isolated)", [
     "Validate dedicated isolated runner",
@@ -43,12 +44,13 @@ function admissionProof(run, jobs) {
     "Verify exact PR head",
     "Wait for required exact-head feature suites"
   ]);
-  return hosted !== isolated;
+  return publicSource ? hosted && !isolated : hosted !== isolated;
 }
 function eligible(repo, identity, pr) {
+  const publicSource = approvedPublicSource(identity, repo);
   return (
     identity.id === REPO_ID &&
-    identity.private === true &&
+    (publicSource || identity.private === true) &&
     identity.full_name === repo &&
     identity.default_branch === "main" &&
     pr.state === "open" &&
@@ -56,7 +58,7 @@ function eligible(repo, identity, pr) {
     pr.base?.ref === "main" &&
     pr.head?.repo?.full_name === repo &&
     pr.head?.repo?.id === REPO_ID &&
-    pr.head?.repo?.private === true &&
+    (publicSource ? ownedPublicSourcePr(pr) : pr.head?.repo?.private === true) &&
     pr.base?.repo?.id === REPO_ID &&
     pr.user?.id === identity.owner?.id &&
     Number.isSafeInteger(pr.user?.id) &&
@@ -88,7 +90,7 @@ function evaluate({ repo, identity, pr, files, fastRuns, labRuns, fullRuns = [],
   if (labels.includes("ci-standard") || labels.includes("full-ci-required"))
     steps.push("Standard or Full mode additional unit checks");
   if (!exactJob(fast, fastJobs, "Fast checks", steps)) reasons.push("fast_checks");
-  if (!admissionProof(fast, fastJobs)) reasons.push("feature_admission_proof");
+  if (!admissionProof(fast, fastJobs, identity.private === false)) reasons.push("feature_admission_proof");
   // Older PR heads still carry the Kotlin contract job and its original scope.
   const routing = fastJobs.some(job => job.name === "CI scope and admission routing");
   if (routing) {

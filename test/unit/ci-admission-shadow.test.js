@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { evaluate } = require("../../scripts/ci-admission-shadow.cjs");
+const { evaluate, admissionProof } = require("../../scripts/ci-admission-shadow.cjs");
 const sha = "a".repeat(40),
   base = "b".repeat(40),
   repo = "issbase64/myapp";
@@ -169,11 +169,14 @@ test("exactly one completed admission path is mandatory", () => {
   assert.ok(evaluate(f).reasons.includes("feature_admission_proof"));
   f.fastJobs.push(isolated);
   assert.equal(evaluate(f).ready, true);
+  assert.equal(admissionProof(f.fastRuns[0], f.fastJobs, true), false);
   hosted.conclusion = "success";
   assert.ok(evaluate(f).reasons.includes("feature_admission_proof"));
   hosted.conclusion = "skipped";
   isolated.steps[isolated.steps.length - 1].conclusion = "skipped";
   assert.ok(evaluate(f).reasons.includes("feature_admission_proof"));
+  hosted.conclusion = "success";
+  assert.equal(admissionProof(f.fastRuns[0], f.fastJobs, true), true);
 });
 
 test("routing evidence is required on new CI runs", () => {

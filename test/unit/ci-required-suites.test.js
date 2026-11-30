@@ -116,7 +116,7 @@ if (route === root) response = {id: mode === "wrong_repository" ? 42 : 141446098
 else if (route === root+"/pulls/399") {
   const changed = mode === "head_moved" && history.includes(route);
   const wrongAuthor = mode === "approved_public_wrong_author" || (mode === "approved_public_author_changed" && history.includes(route));
-  response = {state:"open",draft:false,changed_files:changedFiles.length,base:{ref:"main",sha:"c".repeat(40),repo:{full_name:repo,id:1414460988}},user:{login:mode.startsWith("owner_")?mode.slice(6):repo.split("/")[0],id:wrongAuthor?1:362780920,type:"User"},head:{sha:(changed?"b":"a").repeat(40),ref:"feature",repo:{full_name:mode==="fork"?"other/fork":repo,id:mode==="approved_public_fork"?42:1414460988}}};
+  response = {state:"open",draft:false,changed_files:changedFiles.length,base:{ref:"main",sha:"c".repeat(40),repo:{full_name:repo,id:1414460988,private:!publicSource}},user:{login:mode.startsWith("owner_")?mode.slice(6):repo.split("/")[0],id:wrongAuthor?1:362780920,type:"User"},head:{sha:(changed?"b":"a").repeat(40),ref:"feature",repo:{full_name:mode==="fork"?"other/fork":repo,id:mode==="approved_public_fork"?42:1414460988,private:!publicSource}}};
 } else if (route === root+"/pulls/399/files?per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
   response = [changedFiles.slice(0,1),changedFiles.slice(1)];
 } else if (route === root+"/actions/runs?event=pull_request&head_sha="+"a".repeat(40)+"&per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {

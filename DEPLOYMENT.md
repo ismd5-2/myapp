@@ -12,10 +12,12 @@ bản đang dùng dưới khóa triển khai. Khi quá trình dừng trước kh
 tất, quy trình khôi phục verifier trước đó. Luồng lưu bằng chứng GHCR, cấp mới
 credential trên host và phát hành qua Trình chỉnh sửa giữ yêu cầu Private.
 
-Lần đầu đưa chính sách Public vào `main` cần chủ repository xét duyệt PR theo
-quy trình bảo vệ nhánh. Bộ tự động merge dùng chính sách đã được duyệt trên
-`main`. Sau khi chính sách được chấp thuận, triển khai SHA mới nhất đã qua toàn
-bộ CI và đối chiếu health, readiness và runtime SHA.
+Luồng merge tự động chỉ nhận bằng chứng kiểm tra Public từ runner GitHub-hosted
+và dùng chính sách đã được xét duyệt trên `main`. Chủ repository cần xét duyệt
+PR chính sách đầu tiên cùng CI và lab trên đúng head vì quy tắc đang có trên
+`main` chỉ chấp nhận Private. Sau khi chính sách được chấp thuận, triển khai
+SHA mới nhất đã qua các kiểm tra bắt buộc và đối chiếu health, readiness và
+runtime SHA.
 
 ## Kiểm tra và diễn tập khôi phục — 2026-11-28
 

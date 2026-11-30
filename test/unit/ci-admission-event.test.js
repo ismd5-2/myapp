@@ -6,14 +6,26 @@ const { run } = require("../../scripts/ci-admission-shadow.cjs");
 const sha = "a".repeat(40),
   base = "b".repeat(40),
   repo = "issbase64/myapp";
-const identity = { id: 1414460988, private: true, full_name: repo, default_branch: "main", owner: { id: 361284320 } };
-function fixture() {
+function fixture(publicSource = false) {
+  const owner = publicSource
+    ? { id: 362780920, login: "ismd5-2", type: "User" }
+    : { id: 361284320, login: "issbase64" };
+  const identity = {
+    id: 1414460988,
+    private: !publicSource,
+    full_name: publicSource ? "ismd5-2/myapp" : repo,
+    default_branch: "main",
+    visibility: publicSource ? "public" : "private",
+    archived: false,
+    fork: false,
+    owner
+  };
   const pr = {
     number: 7,
     state: "open",
     draft: false,
     changed_files: 1,
-    user: { id: 361284320, login: "issbase64" },
+    user: owner,
     head: { sha, ref: "feature", repo: identity },
     base: { sha: base, ref: "main", repo: identity },
     labels: []
@@ -71,7 +83,7 @@ function fixture() {
     )
   ];
   const payload = { action: "completed", repository: identity, workflow_run: fast };
-  return { pr, fast, lab, fastJobs, labJobs, payload };
+  return { identity, pr, fast, lab, fastJobs, labJobs, payload };
 }
 test("only a unique canonical PR completion wakes the shadow", () => {
   const f = fixture();
@@ -80,7 +92,7 @@ test("only a unique canonical PR completion wakes the shadow", () => {
   assert.equal(current(e, f.fast, f.pr), true);
   for (const patch of [
     p => (p.action = "requested"),
-    p => (p.repository = { ...identity, private: false }),
+    p => (p.repository.private = false),
     p => (p.workflow_run.event = "push"),
     p => (p.workflow_run.path = ".github/workflows/unknown.yml"),
     p => (p.workflow_run.pull_requests = []),
@@ -101,6 +113,19 @@ test("lab synthetic merge SHA uses exact run title and PR head", () => {
   assert.equal(event.sha, sha);
   assert.equal(current(event, f.lab, f.pr), true);
   assert.equal(classify({ ...f.payload, workflow_run: { ...f.lab, display_title: "Lab CI " + base } }), null);
+});
+test("public wake-up and replay verify the pinned repository, the live owner PR and the hosted attempt", () => {
+  const f = fixture(true);
+  const event = classify(f.payload);
+  assert.equal(event.public_source, true);
+  assert.equal(replay(f).result.ready, true);
+  assert.equal(classify({ ...f.payload, repository: { ...f.identity, owner: { ...f.identity.owner, id: 42 } } }), null);
+  assert.equal(current(event, f.fast, { ...f.pr, user: { ...f.pr.user, id: 42 } }), false);
+  assert.equal(
+    current(event, f.fast, { ...f.pr, base: { ...f.pr.base, repo: { ...f.identity, private: true } } }),
+    false
+  );
+  assert.equal(replay(f, { stale: true }).result.ready, false);
 });
 test("failed and cancelled events can wake the evaluator; stale attempts cannot", () => {
   const f = fixture();
@@ -127,7 +152,7 @@ function replay(f, { stale = false, change = false, latePR = false, duplicateJob
     prReads = 0,
     checks = 0;
   const api = route => {
-    if (route === "") return identity;
+    if (route === "") return f.identity;
     if (route === "pulls/7")
       return ++prReads >= 3 && latePR ? { ...f.pr, labels: [{ name: "full-ci-required" }] } : f.pr;
     if (route === "actions/runs/10") return stale ? { ...f.fast, run_attempt: 3 } : f.fast;
@@ -148,7 +173,7 @@ function replay(f, { stale = false, change = false, latePR = false, duplicateJob
     throw Error("unexpected fixture route " + route);
   };
   const result = run({
-    env: { REPO: repo, GITHUB_EVENT_NAME: "workflow_run", CI_SHADOW_EVENT: "true" },
+    env: { REPO: f.identity.full_name, GITHUB_EVENT_NAME: "workflow_run", CI_SHADOW_EVENT: "true" },
     payload: f.payload,
     apiOverride: api,
     requiredCheck: () => {
