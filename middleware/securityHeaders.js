@@ -25,7 +25,12 @@ function buildPolicy({
   const custom = appearance ? globalThis.configs?.appearance_csp || {} : {};
   const sources = key => (Array.isArray(custom[key]) ? custom[key] : []);
   const captchaScript = captcha
-    ? ["https://www.google.com/recaptcha/", "https://www.gstatic.com/recaptcha/", "https://challenges.cloudflare.com"]
+    ? [
+        "https://www.google.com/recaptcha/",
+        "https://www.recaptcha.net/recaptcha/",
+        "https://www.gstatic.com/recaptcha/",
+        "https://challenges.cloudflare.com"
+      ]
     : [];
   const scriptSources = [
     "'self'",
@@ -52,6 +57,7 @@ function buildPolicy({
       ...(captcha
         ? [
             "https://www.google.com/recaptcha/",
+            "https://www.recaptcha.net/recaptcha/",
             "https://www.gstatic.com/recaptcha/",
             "https://challenges.cloudflare.com"
           ]
@@ -67,6 +73,7 @@ function buildPolicy({
       ...(captcha
         ? [
             "https://www.google.com/recaptcha/",
+            "https://www.recaptcha.net/recaptcha/",
             "https://recaptcha.google.com/recaptcha/",
             "https://challenges.cloudflare.com"
           ]
@@ -118,6 +125,7 @@ module.exports = (req, res, next) => {
       req.path
     );
   const strictScript = isStrictScriptPath(req.path);
+  const supportCaptchaPage = /^\/support\/access\/?$/i.test(req.path);
   const nonce = crypto.randomBytes(18).toString("base64");
 
   req.cspNonce = nonce;
@@ -126,7 +134,7 @@ module.exports = (req, res, next) => {
   const policy = buildPolicy({
     appearance: !protectedPage,
     captcha:
-      /^\/auth\/(?:login|register|native-captcha)\/?$/.test(req.path) &&
+      (supportCaptchaPage || /^\/auth\/(?:login|register|forgot-password|native-captcha)\/?$/i.test(req.path)) &&
       globalThis.configs?.login_captcha_enabled === true,
     nonce,
     strictScript
@@ -141,13 +149,15 @@ module.exports = (req, res, next) => {
       ? "camera=(self), microphone=(self), geolocation=()"
       : "camera=(), microphone=(), geolocation=()",
     "Cross-Origin-Opener-Policy": "same-origin",
-    "X-App-CSP-Scope": strictScript
-      ? isMobileShellPath(req.path)
-        ? "protected"
-        : req.path.startsWith("/profile/")
-          ? "profile"
-          : "protected"
-      : "appearance"
+    "X-App-CSP-Scope": supportCaptchaPage
+      ? "support-access"
+      : strictScript
+        ? isMobileShellPath(req.path)
+          ? "protected"
+          : req.path.startsWith("/profile/")
+            ? "profile"
+            : "protected"
+        : "appearance"
   });
 
   if (MODE === "report-only") {

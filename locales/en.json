@@ -1131,6 +1131,7 @@
     "configuration_required": "Configure the required application keys before enabling this feature.",
     "webhook_secret_invalid": "Webhook secret must contain 16–256 letters, digits, _ or -.",
     "captcha_required": "Please complete CAPTCHA.",
+    "captcha_recovery_required": "Please complete CAPTCHA on the website’s Forgot password page.",
     "captcha_invalid": "CAPTCHA is invalid or expired. Please verify again.",
     "disabled": "This sign-in method is disabled or not configured.",
     "identity_invalid": "The provider identity could not be verified.",
@@ -3133,6 +3134,12 @@
       "turnstile_secret_key": "Turnstile Secret Key"
     },
     "login_methods": {
+      "captcha_refresh": "Refresh CAPTCHA",
+      "captcha_loading": "Loading CAPTCHA…",
+      "captcha_checking": "Verifying CAPTCHA…",
+      "captcha_ready_on_submit": "CAPTCHA runs automatically when you submit.",
+      "captcha_ready": "CAPTCHA verified.",
+      "captcha_refresh_needed": "Please refresh CAPTCHA or submit again.",
       "captcha_could_not_load_please_retry": "CAPTCHA could not load. Please retry.",
       "invalid_captcha_action": "Invalid CAPTCHA action.",
       "captcha_verification_failed_please_retry": "CAPTCHA verification failed. Please retry.",

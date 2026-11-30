@@ -144,7 +144,7 @@
     form.addEventListener("focusin", update, { signal });
   }
 
-  function mount(host, { mode, admin = false, requester, release = "dev", ticket, start }) {
+  function mount(host, { mode, admin = false, requester, release = "dev", ticket, start, captchaSettings }) {
     if (!document.querySelector("link[data-support-styles]")) {
       const style = node("link");
       style.rel = "stylesheet";
@@ -245,6 +245,7 @@
       if (!response.ok || value?.status === false) {
         const error = new Error(value?.message || (response.status === 413 ? t("image_limit") : t("failed")));
         error.status = response.status;
+        error.data = value;
         throw error;
       }
       if (!value) throw new Error(t("failed"));
@@ -1141,18 +1142,32 @@
       existing.pattern = "[a-fA-F0-9]{24}";
       const existingField = field(t("existing_code"), existing);
       form.append(purpose, field(t("email"), address), existingField);
+      const captchaBox = node("div", undefined, "mb-4 d-none border rounded p-3");
+      captchaBox.setAttribute("data-auth-captcha", "");
+      form.append(captchaBox);
+      const captcha = window.AuthCaptcha.mount(captchaBox, "support_access");
+      signal.addEventListener("abort", captcha.dispose, { once: true });
       const send = submit(
         form,
         t("send_link"),
         async () => {
           await api("/links", {
             method: "POST",
-            data: { email: address.value, ...(reopen.checked ? { ticket: existing.value } : {}) }
+            data: {
+              email: address.value,
+              ...(reopen.checked ? { ticket: existing.value } : {}),
+              captchaToken: await captcha.token()
+            },
+            signal
           });
           alert.classList.add("d-none");
+          captcha.dispose();
           form.replaceChildren(node("p", t("guest_sent"), "alert alert-success mb-0"));
         },
-        failed
+        error => {
+          captcha.reset(error);
+          failed(error);
+        }
       );
       const updatePurpose = () => {
         existingField.classList.toggle("d-none", !reopen.checked);
@@ -1164,6 +1179,7 @@
       purpose.addEventListener("change", updatePurpose);
       updatePurpose();
       view.append(form);
+      captcha.configure(captchaSettings || {});
     }
 
     const knowledgePath = kind => "/knowledge/" + kind;
@@ -1519,7 +1535,8 @@
       requester: { name: root.dataset.requesterName, email: root.dataset.requesterEmail },
       release: root.dataset.release,
       ticket: root.dataset.supportTicket,
-      start: root.dataset.supportStart
+      start: root.dataset.supportStart,
+      captchaSettings: root.dataset.supportMode === "guest" ? window.AuthCaptcha.settingsFrom(root) : undefined
     });
     App.onPageCleanup?.(cleanup);
   }

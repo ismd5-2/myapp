@@ -1,156 +1,47 @@
 "use strict";
 (() => {
   const form = document.querySelector("#kt_sign_in_form, #kt_sign_up_form");
-  if (!form || !["/auth/login", "/auth/register"].includes(location.pathname)) return;
-
-  const vi = document.documentElement.lang !== "en";
+  if (!form) return;
+  if (form.dataset.passwordMode === "forgot") {
+    const box = form.querySelector("[data-auth-captcha]");
+    const captcha = window.AuthCaptcha.mount(box, "forgot_password");
+    captcha.configure(window.AuthCaptcha.settingsFrom(box));
+    window.AuthMethods = { captchaToken: () => captcha.token(), resetCaptcha: captcha.reset };
+    return;
+  }
+  if (!["/auth/login", "/auth/register"].includes(location.pathname)) return;
 
   const methods = form.querySelector("[data-login-methods]");
-  const captchaBox = form.querySelector("[data-auth-captcha]");
+  const defaultAction = form.id === "kt_sign_up_form" ? "register" : "login";
+  const captcha = window.AuthCaptcha.mount(form.querySelector("[data-auth-captcha]"), defaultAction);
   let settings = {};
   let stage = null;
-  let widgetId = null;
-  let widgetProvider = "";
-  let widgetAction = "";
-  const captchaLoads = new Map();
+  let settingsRequest;
+  let latestRequest = 0;
 
   const extraMode = () =>
     ["2fa", "approval", "social"].some(key => new URLSearchParams(location.search).get(key) === "1");
 
-  const defaultAction = () => (form.id === "kt_sign_up_form" ? "register" : "login");
   const needsCaptcha = force =>
-    settings.captcha && !extraMode() && (force || form.id === "kt_sign_up_form" || settings.captchaRequired);
+    settings.captcha && !extraMode() && (force || defaultAction === "register" || settings.captchaRequired);
 
-  function captchaError() {
-    return new Error(App.t("frontend.login_methods.captcha_could_not_load_please_retry"));
-  }
-
-  function providerReady(provider) {
-    if (provider === "turnstile") return Boolean(window.turnstile?.render && window.turnstile?.getResponse);
-    if (provider === "recaptcha_v2") return Boolean(window.grecaptcha?.render && window.grecaptcha?.getResponse);
-    return Boolean(window.grecaptcha?.execute);
-  }
-
-  function captchaScript(provider) {
-    if (provider === "turnstile") return "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
-    if (provider === "recaptcha_v2")
-      return "https://www.google.com/recaptcha/api.js?render=explicit&hl=" + (vi ? "vi" : "en");
-    return (
-      "https://www.google.com/recaptcha/api.js?render=" +
-      encodeURIComponent(settings.captchaSiteKey) +
-      "&hl=" +
-      (vi ? "vi" : "en")
-    );
-  }
-
-  function loadCaptcha(provider) {
-    if (!settings.captcha || !settings.captchaSiteKey) return Promise.resolve();
-    if (providerReady(provider)) {
-      if (provider === "recaptcha_v3") return new Promise(resolve => window.grecaptcha.ready(resolve));
-      return Promise.resolve();
-    }
-    if (captchaLoads.has(provider)) return captchaLoads.get(provider);
-
-    const promise = new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = captchaScript(provider);
-      script.async = true;
-      script.defer = true;
-      script.dataset.authCaptchaProvider = provider;
-      script.addEventListener(
-        "load",
-        () => {
-          try {
-            if (!providerReady(provider)) return reject(captchaError());
-            if (provider === "recaptcha_v3") window.grecaptcha.ready(resolve);
-            else resolve();
-          } catch {
-            reject(captchaError());
-          }
-        },
-        { once: true }
-      );
-      script.addEventListener(
-        "error",
-        () => {
-          script.remove();
-          reject(captchaError());
-        },
-        { once: true }
-      );
-      document.head.append(script);
-    }).catch(error => {
-      captchaLoads.delete(provider);
-      throw error;
-    });
-    captchaLoads.set(provider, promise);
-    return promise;
-  }
-
-  function currentTheme() {
-    return document.documentElement.getAttribute("data-bs-theme") === "dark" ? "dark" : "light";
-  }
-
-  function clearWidget() {
-    if (widgetId !== null) {
-      try {
-        if (widgetProvider === "turnstile") window.turnstile?.remove?.(widgetId);
-        else if (widgetProvider === "recaptcha_v2") window.grecaptcha?.reset?.(widgetId);
-      } catch (_) {}
-    }
-    widgetId = null;
-    widgetProvider = "";
-    widgetAction = "";
-    if (captchaBox) {
-      captchaBox.replaceChildren();
-      captchaBox.classList.add("d-none");
-    }
-  }
-
-  async function ensureWidget(action) {
-    const provider = settings.captchaProvider;
-    if (!["recaptcha_v2", "turnstile"].includes(provider) || !captchaBox) return;
-
-    const reusable =
-      widgetId !== null && widgetProvider === provider && (provider === "recaptcha_v2" || widgetAction === action);
-    if (reusable) {
-      captchaBox.classList.remove("d-none");
-      return;
-    }
-
-    clearWidget();
-    await loadCaptcha(provider);
-    captchaBox.classList.remove("d-none");
-
-    if (provider === "turnstile") {
-      widgetId = window.turnstile.render(captchaBox, {
-        sitekey: settings.captchaSiteKey,
-        action,
-        theme: "auto",
-        size: "flexible"
+  function refresh(identifier) {
+    const request = ++latestRequest;
+    settingsRequest = App.request("/api/auth/login/methods?identifier=" + encodeURIComponent(identifier || ""))
+      .then(({ data }) => {
+        if (request !== latestRequest) return settingsRequest;
+        applySettings(data);
+        return data;
+      })
+      .catch(error => {
+        if (request === latestRequest) settingsRequest = null;
+        throw error;
       });
-    } else {
-      widgetId = window.grecaptcha.render(captchaBox, {
-        sitekey: settings.captchaSiteKey,
-        theme: currentTheme(),
-        size: innerWidth < 380 ? "compact" : "normal"
-      });
-    }
-    widgetProvider = provider;
-    widgetAction = action;
+    return settingsRequest;
   }
 
-  async function syncCaptchaUi() {
-    if (!captchaBox) return;
-    if (!needsCaptcha(false) || settings.captchaProvider === "recaptcha_v3") {
-      clearWidget();
-      return;
-    }
-    await ensureWidget(defaultAction());
-  }
-
-  async function refresh(identifier) {
-    settings = (await App.request("/api/auth/login/methods?identifier=" + encodeURIComponent(identifier || ""))).data;
+  function applySettings(data) {
+    settings = data;
     const registrationClosed = form.id === "kt_sign_up_form" && settings.registrationEnabled === false;
     form.dataset.registrationClosed = registrationClosed ? "1" : "0";
     if (form.id === "kt_sign_up_form") {
@@ -162,46 +53,25 @@
     });
     const telegram = methods?.querySelector("[data-telegram-start]");
     if (telegram) telegram.hidden = !settings.telegram;
-    await syncCaptchaUi();
-    return settings;
+    captcha.configure(settings, needsCaptcha(false));
   }
 
-  const ready = refresh(form.querySelector('[name="username"]')?.value).catch(error => {
-    App.toast(error.message, true);
-    throw error;
-  });
-  ready.catch(() => {});
+  const identifier = () => form.querySelector('[name="username"]')?.value;
+  const currentSettings = () => settingsRequest || refresh(identifier());
+  const ready = currentSettings();
+  ready.catch(error => App.toast(error.message, true));
 
-  async function captchaToken(force = false, action = defaultAction()) {
-    await ready;
+  async function captchaToken(force = false, action = defaultAction) {
+    await currentSettings();
     if (!needsCaptcha(force)) return "";
     if (!/^(?:login|register|telegram_login)$/.test(action))
       throw new Error(App.t("frontend.login_methods.invalid_captcha_action"));
 
-    const provider = settings.captchaProvider || "recaptcha_v3";
-    if (provider === "recaptcha_v3") {
-      await loadCaptcha(provider);
-      const token = await window.grecaptcha.execute(settings.captchaSiteKey, { action });
-      if (typeof token !== "string" || !token)
-        throw new Error(App.t("frontend.login_methods.captcha_verification_failed_please_retry"));
-      return token;
-    }
-
-    await ensureWidget(action);
-    const token =
-      provider === "turnstile" ? window.turnstile.getResponse(widgetId) : window.grecaptcha.getResponse(widgetId);
-    if (typeof token !== "string" || !token)
-      throw new Error(App.t("frontend.login_methods.please_complete_the_captcha_first"));
-    return token;
+    captcha.configure(settings, true);
+    return captcha.token(action);
   }
 
-  function resetCaptcha() {
-    if (widgetId === null) return;
-    try {
-      if (widgetProvider === "turnstile") window.turnstile.reset(widgetId);
-      else if (widgetProvider === "recaptcha_v2") window.grecaptcha.reset(widgetId);
-    } catch (_) {}
-  }
+  const resetCaptcha = error => captcha.reset(error);
 
   form.querySelector('[name="username"]')?.addEventListener("change", () => {
     if (!extraMode())
@@ -212,7 +82,7 @@
     button.addEventListener("click", async () => {
       button.disabled = true;
       try {
-        await ready;
+        await currentSettings();
         const consent = form.querySelector('[name="privacyConsent"]');
         const registering = form.id === "kt_sign_up_form";
         if (registering && consent?.checked !== true) {
@@ -241,20 +111,21 @@
     const button = event.currentTarget;
     button.disabled = true;
     try {
-      await ready;
+      await currentSettings();
       const identifier = form.querySelector('[name="username"]').value.trim();
       if (!identifier) throw new Error(App.t("frontend.login_methods.enter_your_email_or_username_first"));
       const result = await App.request("/api/auth/login/telegram/request", {
         method: "POST",
         body: { identifier, captchaToken: await captchaToken(false, "telegram_login") }
       });
+      resetCaptcha();
       stage = result.data;
       otpBox.hidden = false;
       form.querySelector('[name="password"]').closest(".fv-row").hidden = true;
       form.querySelector('[name="telegramCode"]').focus();
       App.toast(result.message);
     } catch (error) {
-      resetCaptcha();
+      resetCaptcha(error);
       App.toast(error.message, true);
     } finally {
       button.disabled = false;

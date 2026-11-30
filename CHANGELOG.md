@@ -1,3 +1,8 @@
+## CAPTCHA khi đăng nhập và khôi phục tài khoản
+
+- Khôi phục CAPTCHA sau lỗi tải hoặc xác minh ngay trong biểu mẫu. reCAPTCHA v3 hiện trạng thái xác minh và tạo token mới mỗi lần gửi. Trình duyệt thử tên miền reCAPTCHA dự phòng khi không tải được từ Google.
+- Xác minh CAPTCHA khi gửi liên kết đặt lại mật khẩu hoặc liên kết hỗ trợ Không thể đăng nhập, theo nhà cung cấp đang bật trong cấu hình. Android native dùng luồng xác minh qua trình duyệt hiện có cho yêu cầu quên mật khẩu.
+
 ## Core QuangIT — phiên đăng nhập và phục hồi
 
 - Hồ sơ → Bảo mật hiển thị lần hoạt động gần nhất của mỗi phiên. Danh sách cập nhật khi đăng nhập hoặc thu hồi phiên trên thiết bị khác.

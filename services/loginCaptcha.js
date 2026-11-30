@@ -5,7 +5,7 @@ const http = require("./authHttp");
 const AppError = require("./appError");
 
 const key = value => crypto.createHmac("sha256", process.env.JWT_SECRET).update(value).digest("hex");
-const ACTIONS = new Set(["login", "register", "telegram_login"]);
+const ACTIONS = new Set(["login", "register", "telegram_login", "forgot_password", "support_access"]);
 
 function keys(identifier, req) {
   return [
@@ -119,6 +119,7 @@ async function verify(token, req, action) {
   const s = settings.read("captcha");
   if (!s.captchaEnabled) return;
   if (!ACTIONS.has(action)) throw new AppError(400, "login_methods.captcha_invalid");
+  if (!token && action === "forgot_password") throw new AppError(400, "login_methods.captcha_recovery_required");
   if (typeof token !== "string" || !token || token.length > 4096)
     throw new AppError(400, "login_methods.captcha_required");
 

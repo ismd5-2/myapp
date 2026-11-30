@@ -1,8 +1,10 @@
 <% const release = String(process.env.RELEASE_SHA || "dev").slice(0, 12);
+   const captcha = typeof captchaSettings === "undefined" ? {} : captchaSettings;
    const requester = supportMode === "user" && typeof user !== "undefined" ? user : null; %>
 <link data-support-styles rel="stylesheet" href="/css/support.css?v=<%=release%>">
 <%-include("nav", { helpActive: supportMode === "guest" ? "contact" : "tickets" })%>
 <section class="ticket-route w-100" data-support-root data-support-mode="<%=supportMode%>" data-release="<%=release%>"
+  <% if (captcha.captcha) { %>data-captcha-provider="<%=captcha.captchaProvider%>" data-captcha-site-key="<%=captcha.captchaSiteKey%>"<% } %>
   <% if (typeof supportStart !== "undefined") { %>data-support-start="<%=supportStart%>"<% } %>
   <% if (typeof supportTicket !== "undefined") { %>data-support-ticket="<%=supportTicket%>"<% } %>
   <% if (requester) { %>data-requester-name="<%=requester.name || ""%>" data-requester-email="<%=requester.email || ""%>" data-support-role="<%=requester.role%>"<% } %>>
@@ -11,4 +13,5 @@
     <p class="text-muted"><%=t("common.loading")%></p>
   </div>
 </section>
+<% if (supportMode === "guest") { %><script src="/js/auth-captcha.js?v=<%=release%>"></script><% } %>
 <script src="/js/support.js?v=<%=release%>"></script>

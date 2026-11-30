@@ -1131,6 +1131,7 @@
     "configuration_required": "Cần nhập đầy đủ khóa ứng dụng trước khi bật chức năng.",
     "webhook_secret_invalid": "Webhook secret cần 16–256 ký tự chữ, số, _ hoặc -.",
     "captcha_required": "Vui lòng hoàn thành CAPTCHA.",
+    "captcha_recovery_required": "Vui lòng xác minh CAPTCHA trên trang Quên mật khẩu của website.",
     "captcha_invalid": "CAPTCHA không hợp lệ hoặc đã hết hạn. Vui lòng xác minh lại.",
     "disabled": "Phương thức đăng nhập này đang tắt hoặc chưa được cấu hình.",
     "identity_invalid": "Không xác minh được danh tính nhà cung cấp.",
@@ -3133,6 +3134,12 @@
       "turnstile_secret_key": "Turnstile Secret Key"
     },
     "login_methods": {
+      "captcha_refresh": "Làm mới CAPTCHA",
+      "captcha_loading": "Đang tải CAPTCHA…",
+      "captcha_checking": "Đang xác minh CAPTCHA…",
+      "captcha_ready_on_submit": "CAPTCHA sẽ tự xác minh khi gửi.",
+      "captcha_ready": "Đã xác minh CAPTCHA.",
+      "captcha_refresh_needed": "Vui lòng làm mới CAPTCHA hoặc thử gửi lại.",
       "captcha_could_not_load_please_retry": "Không tải được CAPTCHA. Vui lòng thử lại.",
       "invalid_captcha_action": "Hành động CAPTCHA không hợp lệ.",
       "captcha_verification_failed_please_retry": "Không thể xác minh CAPTCHA. Vui lòng thử lại.",

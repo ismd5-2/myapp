@@ -5,6 +5,7 @@ const middleware = require("../middleware");
 const AppError = require("../services/appError");
 const { page } = require("../services/view");
 const knowledge = require("../services/support/knowledge");
+const { publicCaptchaSettings } = require("../services/loginMethodsSettings");
 
 const router = express.Router();
 const ticketId = /^[a-f0-9]{24}$/i;
@@ -87,7 +88,10 @@ router.get(
     res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
     next();
   },
-  page("support/content", req => req.t("support.guest_title"), { supportMode: "guest" })
+  page("support/content", req => req.t("support.guest_title"), {
+    supportMode: "guest",
+    captchaSettings: publicCaptchaSettings
+  })
 );
 
 module.exports = router;
