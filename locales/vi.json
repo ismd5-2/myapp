@@ -228,6 +228,7 @@
     "workspace_users": "Người dùng",
     "workspace_updates": "Cập nhật",
     "workspace_backups": "Sao lưu",
+    "backup_verification_missing": "Bản sao {{id}} chưa có biên nhận xác minh hợp lệ",
     "workspace_incidents": "Sự cố",
     "save_filters": "Lưu bộ lọc cá nhân",
     "use_filters": "Dùng bộ lọc đã lưu",

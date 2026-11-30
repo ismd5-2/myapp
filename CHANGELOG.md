@@ -9,6 +9,10 @@
 - Xem phạm vi triển khai trước khi lưu. Phiên bản đã cũ hoặc khóa đã tồn tại báo xung đột để anh mở bản mới và đối chiếu lại.
 - Nhật ký thao tác lưu cấu hình trước và sau khi áp dụng.
 
+## Core QuangIT — việc cần xử lý
+
+- Tổng quan dẫn tới bản sao cục bộ mới nhất cần biên nhận xác minh và hiển thị đúng trạng thái lượt triển khai cần xử lý.
+
 ## Phạm vi kiểm thử GitHub Actions
 
 - Test Android chuyển sang chạy thủ công. Fast CI, Quangpro và Full CI vẫn kiểm tra web, backend và giao diện di động. PR sửa mã APK Agent tiếp tục kiểm tra build và lint.

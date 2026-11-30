@@ -53,6 +53,23 @@ test("serving release stays known when a newer deployment fails or history is un
   assert.equal(unavailable.deploymentHistoryAvailable, false);
 });
 
+test("backup attention is scoped to the latest local backup's signed receipt", async t => {
+  const id = "2026-11-30T22-30-00-000Z-123456";
+  const backup = { id, createdAt: "2026-11-30", sizeBytes: 4096 };
+  const older = { id: "2026-11-29T22-30-00-000Z-123456", success: true, source: "local" };
+  const control = require("../../services/backupControl");
+  t.mock.method(require("../../services/backup"), "page", async () => ({ items: [backup] }));
+  t.mock.method(require("../../services/config"), "get", key => (key === "backup_last_verification" ? older : null));
+  const readReceipt = t.mock.method(control, "verificationReceipt", async () => null);
+  const missing = await ops.definitions.backup.read();
+  assert.equal(missing.checksum.id, older.id);
+  assert.deepEqual(missing.latest, { ...backup, hasVerificationReceipt: false });
+  assert.deepEqual(readReceipt.mock.calls[0].arguments, [id]);
+  readReceipt.mock.mockImplementation(async () => ({ id, result: { success: true } }));
+  assert.equal((await ops.definitions.backup.read()).latest.hasVerificationReceipt, true);
+  assert.equal(ops.definitions.backup.grant, "backups.read");
+});
+
 test("Redis rates use deltas from one server boot and reset instead of producing negative deltas", () => {
   const window = require("../../services/redisInspector").serverWindow;
   const before = { at: 1000, runId: "one", keyspace_hits: 100, keyspace_misses: 10, evicted_keys: 4 };

@@ -228,6 +228,7 @@
     "workspace_users": "Users",
     "workspace_updates": "Updates",
     "workspace_backups": "Backups",
+    "backup_verification_missing": "Backup {{id}} has no valid verification receipt",
     "workspace_incidents": "Incidents",
     "save_filters": "Save my filters",
     "use_filters": "Use saved filters",

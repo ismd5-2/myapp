@@ -437,16 +437,23 @@
         if (!attentionVisible) return;
         const section = snapshot.sections.incidents;
         const incidentItems = incidentUrl ? section?.data?.items?.slice(0, 4) || [] : [];
+        const lastBackup = snapshot.sections.backup?.data?.latest;
+        const missingReceipt = lastBackup?.hasVerificationReceipt === false && /^[0-9T.Z-]{10,64}$/.test(lastBackup.id);
         const alerts = [
           ["jobs", snapshot.sections.failedJobs?.data?.count > 0, t("signal_failedJobs"), "status=failed"],
           [
             "updates",
             failedDeployment(snapshot.sections.release?.data?.latestDeployment) &&
               /^[1-9]\d*-[1-9]\d*$/.test(snapshot.sections.release.data.latestDeployment.runKey || ""),
-            t("deploy_failed"),
+            deploymentOutcome(snapshot.sections.release?.data?.latestDeployment),
             "deployRun=" + encodeURIComponent(snapshot.sections.release?.data?.latestDeployment?.runKey || "")
           ],
-          ["backups", snapshot.sections.backup?.data?.checksum?.success === false, t("signal_backup")],
+          [
+            "backups",
+            missingReceipt || snapshot.sections.backup?.data?.checksum?.success === false,
+            missingReceipt ? reviewText("backup_verification_missing", { id: lastBackup.id }) : t("signal_backup"),
+            missingReceipt ? "backupId=" + encodeURIComponent(lastBackup.id) : ""
+          ],
           [
             "support",
             snapshot.sections.attentionTickets?.data?.count > 0,
