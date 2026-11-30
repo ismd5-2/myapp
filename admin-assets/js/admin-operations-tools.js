@@ -9,7 +9,13 @@
   };
   window.renderAdminOperationsTool = async (
     host,
-    { kind, has, alive = () => true, request = async (url, options) => (await App.request(url, options)).data } = {}
+    {
+      kind,
+      has,
+      isAdmin = false,
+      alive = () => true,
+      request = async (url, options) => (await App.request(url, options)).data
+    } = {}
   ) => {
     host.dataset.operationsTool = kind;
     let disposed = false,
@@ -21,6 +27,7 @@
       menus = new Set();
     const active = () => !disposed && alive() && host.isConnected;
     const api = async (path, options = {}) => {
+      if (!active()) throw new DOMException("Disposed", "AbortError");
       const controller = new AbortController();
       const cancel = () => controller.abort(options.signal?.reason);
       if (options.signal?.aborted) cancel();
@@ -132,7 +139,7 @@
           onError: reportError
         })
       );
-    const historyTable = (parent, tableId, path) =>
+    const historyTable = (parent, tableId, path, render = pre) =>
       remoteTable(
         parent,
         tableId,
@@ -144,7 +151,7 @@
               new URLSearchParams({ limit, ...query, ...(numbered ? { page } : cursor ? { cursor } : {}) }),
             { signal }
           ),
-        (rows, item) => row(rows, [App.formatDateTime(item.at), pre(item.values || item.rows)]),
+        (rows, item) => row(rows, [App.formatDateTime(item.at), render(item.values || item.rows)]),
         App.adminUI.tableText("search_utc_date")
       );
     const openRecord = (content, title) => {
@@ -332,17 +339,100 @@
       );
     }
     async function redis() {
-      const main = box(t("redis_title")),
-        server = await api("/redis/server");
-      if (!active()) return;
-      main.append(n("p", t("redis_note"), "text-muted"), pre(server));
+      const overview = box(t("section_redis"));
+      const metrics = n("div", t("loading"), "my-3");
+      const number = (value, unit = "") =>
+        value == null || value === "" || !Number.isFinite(Number(value))
+          ? "—"
+          : new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 1 }).format(Number(value)) +
+            unit;
+      const memory = value => number(value == null ? null : Number(value) / 1048576, " MiB");
+      const readings = values => {
+        const list = n("dl", "", "row mb-0");
+        for (const [label, value] of values)
+          list.append(n("dt", t(label), "col-6 text-break"), n("dd", value ?? "—", "col-6 text-break"));
+        return list;
+      };
+      const refreshStatus = async () => {
+        const sample = await api("/redis/server");
+        const data = sample.data || {};
+        const info = data.info || {};
+        const state = sample.state === "available" ? data.state : sample.state;
+        metrics.replaceChildren(
+          n("p", t(state || "unavailable"), "fw-semibold mb-2"),
+          readings([
+            ["measured", App.formatDateTime(data.measuredAt || sample.measuredAt) || "—"],
+            ["redis_memory", memory(info.used_memory)],
+            ["redis_memory_limit", Number(info.maxmemory) === 0 ? t("redis_unlimited") : memory(info.maxmemory)],
+            ["redis_server_hit_rate", number(data.window?.hitRatePct, "%")],
+            ["redis_evictions", number(data.window?.evictions)],
+            ["redis_clients", number(info.connected_clients)],
+            ["redis_blocked_clients", number(info.blocked_clients)]
+          ])
+        );
+        if (data.info) {
+          const details = n("details", "", "mt-3");
+          details.append(
+            n("summary", t("redis_diagnostics"), "fw-semibold"),
+            readings([
+              ["version", info.redis_version],
+              ["redis_uptime", number(info.uptime_in_seconds, " s")],
+              ["redis_eviction_policy", info.maxmemory_policy],
+              ["redis_replication_role", info.role],
+              ["redis_replica_count", number(info.connected_slaves)],
+              ["redis_rdb_status", info.rdb_last_bgsave_status],
+              ["redis_aof_status", info.aof_enabled === "0" ? App.t("activity.disabled") : info.aof_last_write_status]
+            ])
+          );
+          metrics.append(details);
+        }
+        if (!data.slowlog) return;
+        const slowlog = n("details", "", "mt-3");
+        slowlog.append(n("summary", t("redis_slowlog"), "fw-semibold"));
+        if (data.slowlog.items?.length) {
+          const list = n("ul", "", "mt-2 mb-0");
+          for (const entry of data.slowlog.items)
+            list.append(
+              n(
+                "li",
+                [
+                  App.formatDateTime(entry.timestamp * 1000),
+                  entry.command,
+                  number(entry.durationUs / 1000, " ms")
+                ].join(" · ")
+              )
+            );
+          slowlog.append(list);
+        } else
+          slowlog.append(n("p", t(data.slowlog.state === "available" ? "redis_slowlog_empty" : data.slowlog.state)));
+        metrics.append(slowlog);
+      };
+      overview.append(button(t("redis_refresh_status"), refreshStatus), metrics);
       const history = box(t("history"));
-      historyTable(history, "admin.redis-metric-history", "/redis/history");
+      historyTable(history, "admin.redis-metric-history", "/redis/history", values =>
+        readings([
+          ["redis_memory", memory(values.redisMemoryBytes)],
+          ["redis_server_hit_rate", number(values.redisServerHitRatePct, "%")],
+          ["redis_total_evictions", number(values.redisEvictions)],
+          ["redis_uptime", number(values.redisUptimeSeconds, " s")],
+          ["redis_latency", number(values.redisLatencyMs, " ms")],
+          ["l1", number(values.l1HitRate, "%")]
+        ])
+      );
+      const main = box(t("redis_title"));
+      main.append(n("p", t("redis_note"), "text-muted"));
+      const types = n("select", "", "form-select form-select-sm");
+      for (const kind of ["", "string", "hash", "list", "set", "zset", "stream"]) {
+        const option = n("option", kind || t("redis_any_type"));
+        option.value = kind;
+        types.append(option);
+      }
       const prefix = field(main, t("prefix"), input()),
-        type = field(main, t("type"), input()),
+        type = field(main, t("type"), types),
         result = n("div");
       main.append(
         button(t("search"), async () => {
+          const filters = { prefix: prefix.value, type: type.value };
           for (const [pager, parent] of pagers)
             if (parent === result) {
               pager.destroy();
@@ -354,49 +444,48 @@
             "admin.redis-keys",
             [t("key"), t("type"), "TTL ms", t("approx_bytes"), t("classification"), t("actions")],
             ({ cursor, signal }) =>
-              api(
-                "/redis/keys?" +
-                  new URLSearchParams({ prefix: prefix.value, type: type.value, ...(cursor ? { cursor } : {}) }),
-                { signal }
-              ),
+              api("/redis/keys?" + new URLSearchParams({ ...filters, ...(cursor ? { cursor } : {}) }), { signal }),
             (rows, item) => {
               row(rows, [
                 item.key,
                 item.type,
-                item.ttlMs,
+                item.ttlMs === -1 ? t("redis_no_expiry") : item.ttlMs === -2 ? t("redis_key_missing") : item.ttlMs,
                 item.memoryBytes,
-                item.category,
-                has("cache.inspect") ? button(t("detail"), () => redisDetail(item)) : "—"
+                t("redis_category_" + item.category),
+                has("cache.inspect") && (!item.sensitive || isAdmin)
+                  ? button(t("detail"), () => redisDetail(item))
+                  : "—"
               ]);
             }
           );
         })
       );
       main.append(result);
+      try {
+        await refreshStatus();
+      } catch (error) {
+        if (active() && error.name !== "AbortError") metrics.textContent = error.message;
+      }
     }
     async function redisDetail(item) {
       const form = n("div"),
         detail = await api("/redis/detail", { method: "POST", body: { key: item.key } });
       form.append(
-        pre({
-          key: detail.key,
-          type: detail.type,
-          ttlMs: detail.ttlMs,
-          state: detail.state,
-          classification: detail.category
-        })
+        n("p", detail.key, "fw-semibold font-monospace text-break"),
+        n(
+          "p",
+          [detail.type, t("redis_category_" + detail.category), detail.ttlMs >= 0 ? detail.ttlMs + " ms" : null]
+            .filter(Boolean)
+            .join(" · "),
+          "text-muted"
+        )
       );
+      if (detail.state === "missing") {
+        form.append(n("p", t("redis_key_missing")));
+        openRecord(form, t("redis_record"));
+        return;
+      }
       const values = box(t("value"), form);
-      remoteTable(
-        values,
-        "admin.redis-value",
-        [t("value")],
-        async ({ cursor, signal }) => {
-          const result = await api("/redis/detail", { method: "POST", body: { key: item.key, cursor }, signal });
-          return { items: [{ value: result.value }], nextCursor: result.nextCursor };
-        },
-        (rows, rowData) => row(rows, [pre(rowData.value)])
-      );
       if (has("cache.write") && detail.state === "available") {
         const area = n("textarea", "", "form-control font-monospace mb-3");
         area.rows = 10;
@@ -414,16 +503,18 @@
               );
         if (detail.type === "string" && detail.nextCursor) {
           area.disabled = true;
-          form.append(
-            button(t("load_full_editor"), async () => {
-              const full = await api("/redis/detail", { method: "POST", body: { key: item.key, full: true } });
-              if (full.nextCursor) throw new Error(t("permission_denied"));
-              area.value = JSON.stringify(full.value);
-              area.disabled = false;
-              detail.revision = full.revision;
-              detail.expiresAt = full.expiresAt;
-            })
-          );
+          if (isAdmin)
+            form.append(
+              button(t("load_full_editor"), async () => {
+                const full = await api("/redis/detail", { method: "POST", body: { key: item.key, full: true } });
+                if (full.nextCursor || full.state !== "available" || full.type !== "string")
+                  throw new Error(t("conflict"));
+                area.value = JSON.stringify(full.value);
+                area.disabled = false;
+                detail.revision = full.revision;
+                detail.expiresAt = full.expiresAt;
+              })
+            );
         }
         const ttl = field(form, t("ttl_policy"), input("preserve"));
         form.append(n("p", t("redis_edit_shape"), "text-muted"), area);
@@ -445,10 +536,28 @@
           App.editors.close(form);
           App.toast(t("saved"));
         };
-        if (detail.type !== "stream") form.append(button(t("preview_save"), () => apply("edit")));
+        if (["string", "hash", "list", "set", "zset"].includes(detail.type) && (!area.disabled || isAdmin))
+          form.append(button(t("preview_save"), () => apply("edit")));
         form.append(button(t("delete_selected"), () => apply("delete")));
       }
       openRecord(form, t("redis_record"));
+      let first = true;
+      remoteTable(
+        values,
+        "admin.redis-value",
+        [t("value")],
+        async ({ cursor, signal }) => {
+          const result = first
+            ? detail
+            : await api("/redis/detail", { method: "POST", body: { key: item.key, cursor }, signal });
+          first = false;
+          return {
+            items: result.state === "available" ? [{ value: result.value }] : [],
+            nextCursor: result.nextCursor
+          };
+        },
+        (rows, rowData) => row(rows, [pre(rowData.value)])
+      );
     }
     async function database() {
       const result = await api("/database/performance");

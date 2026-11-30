@@ -1,6 +1,6 @@
 "use strict";
 
-// CC4 read-only monitor. Uses existing Metronic 8.2.1 card/progress/badge
+// Read-only cache monitor. Uses existing Metronic 8.2.1 card/progress/badge
 // primitives, updates only its own nodes and never redraws the cache table.
 window.renderAdminCacheMonitor = (host, vi, active) => {
   const dict = {
@@ -17,7 +17,7 @@ window.renderAdminCacheMonitor = (host, vi, active) => {
     history: App.t("frontend.core_platform.cc4_history"),
     alerts: App.t("frontend.core_platform.cc4_alerts"),
     none: App.t("frontend.core_platform.cc4_none"),
-    degraded: App.t("frontend.core_platform.cc4_degraded"),
+    redis_degraded: App.t("frontend.core_platform.cc4_degraded"),
     lock_lost: App.t("frontend.core_platform.cc4_lock_lost"),
     lock_contention: App.t("frontend.core_platform.cc4_lock_contention"),
     refresh_timeout: App.t("frontend.core_platform.cc4_refresh_timeout"),
@@ -27,6 +27,8 @@ window.renderAdminCacheMonitor = (host, vi, active) => {
     failure: App.t("frontend.core_platform.cc4_failure"),
     live: App.t("frontend.core_platform.cc4_live"),
     waiting: App.t("frontend.core_platform.cc4_waiting"),
+    snapshot: App.t("frontend.core_platform.cache_snapshot"),
+    realtimeDisconnected: App.t("frontend.core_platform.cache_realtime_disconnected"),
     offline: App.t("frontend.core_platform.cc4_offline"),
     memory: App.t("frontend.core_platform.cc4_memory"),
     online: App.t("frontend.core_platform.cc4_online"),
@@ -107,11 +109,8 @@ window.renderAdminCacheMonitor = (host, vi, active) => {
     const recent = result.latest || {};
     const deltas = recent.changes || {};
     const trend = result.history || [];
-    status.textContent =
-      result.status === "degraded" ? dict.offline : result.status === "memory" ? dict.memory : dict.live;
-    status.className =
-      "badge badge-light-" +
-      (result.status === "degraded" ? "danger" : result.status === "memory" ? "secondary" : "success");
+    status.textContent = fromSocket ? dict.live : dict.snapshot;
+    status.className = "badge badge-light-" + (fromSocket ? "success" : "secondary");
     values.connected.textContent = !recent.redisConfigured
       ? dict.memory
       : recent.redisConnected
@@ -123,7 +122,8 @@ window.renderAdminCacheMonitor = (host, vi, active) => {
     values.refreshes.textContent = number(deltas.refreshes);
     values.errors.textContent = number(deltas.refreshErrors);
     values.lost.textContent = number(deltas.locksLost);
-    values.latency.textContent = recent.redisLatencyMs == null ? "—" : recent.redisLatencyMs + " ms";
+    values.latency.textContent =
+      !recent.redisConnected || recent.redisLatencyMs == null ? "—" : recent.redisLatencyMs + " ms";
 
     // Fixed-size trend; create only miniature display bars, not the main
     // namespace table. No external chart dependency or live listeners.
@@ -135,7 +135,7 @@ window.renderAdminCacheMonitor = (host, vi, active) => {
         "bg-" + (!point.redisConfigured ? "secondary" : point.redisConnected ? "primary" : "danger")
       );
       bar.style.cssText = "min-width:5px;max-width:14px;flex:1;height:" + percent + "%;border-radius:3px 3px 0 0";
-      bar.title = point.at + " · " + (point.l1HitRate ?? "—") + "%";
+      bar.title = App.formatDateTime(point.at) + " · " + (point.l1HitRate == null ? "—" : point.l1HitRate + "%");
       bars.append(bar);
     }
     alerts.replaceChildren();
@@ -156,8 +156,8 @@ window.renderAdminCacheMonitor = (host, vi, active) => {
     }
     updated.textContent =
       dict.time +
-      ": " +
-      (recent.at || "—") +
+      " · " +
+      (App.formatDateTime(recent.at) || "—") +
       " · " +
       (result.node?.label || result.node?.id || "—") +
       " · " +
@@ -172,7 +172,7 @@ window.renderAdminCacheMonitor = (host, vi, active) => {
   function subscribe(token) {
     if (!visible() || !App.socket?.connected) return;
     App.socket.emit("cache:watch", true, result => {
-      if (!visible() || token !== generation || result?.error) return;
+      if (!visible() || token !== generation || !App.socket?.connected || !result?.latest) return;
       socketReady = true;
       render(result, true);
     });
@@ -200,12 +200,12 @@ window.renderAdminCacheMonitor = (host, vi, active) => {
   const visibility = () => (document.hidden ? suspend() : refresh());
   const disconnected = () => {
     socketReady = false;
-    if (visible()) status.textContent = dict.offline;
+    if (visible()) {
+      status.textContent = dict.realtimeDisconnected;
+      status.className = "badge badge-light-warning";
+    }
   };
-  const connected = () => {
-    socketReady = false;
-    subscribe(++generation);
-  };
+  const connected = () => subscribe(++generation);
   App.socket?.on("cache:monitor", onData);
   App.socket?.on("connect", connected);
   App.socket?.on("disconnect", disconnected);

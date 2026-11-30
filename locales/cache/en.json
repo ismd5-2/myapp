@@ -1,0 +1,72 @@
+{
+  "frontend": {
+    "core_platform": {
+      "redis_memory_fallback": "Local memory fallback",
+      "l1_memory_preserves_the_synchronous_api_redis_l2_shares_cache_and": "Redis shares cached data across application servers.",
+      "clear_and_rebuild_all_core_caches": "Rebuild all cache groups? Subsequent requests may increase database load.",
+      "memory_fallback": "Using local fallback",
+      "l1_entries": "Local cache entries",
+      "l1_hit_rate": "Local cache hit rate",
+      "redis_l2_hit_miss_writes_invalidations_latency_ms_there_are_l1_na": "Shared Redis · {{value}} hits, {{value2}} misses · {{value3}} writes · {{value4}} invalidations · {{value5}} ms. Local memory has {{namespaces}} cache groups.",
+      "using_memory_only_with_namespaces_enable_cache_driver_redis_to_sh": "Using local memory with {{namespaces}} cache groups.",
+      "rebuild_namespace": "Rebuild this group",
+      "cache_cleared_and_reloaded": "Rebuilt the group on the current process.",
+      "cache_cleared_it_will_refill_on_demand": "Cleared the group on the current process. It will refill on demand.",
+      "redis_shared_cache": "Local memory and shared Redis",
+      "cache_groups": "Cache groups",
+      "cache_group": "Group",
+      "cache_groups_reloaded": "Rebuilt {{count}} groups on the current process.",
+      "cache_snapshot": "Latest snapshot",
+      "cache_realtime_disconnected": "Live updates disconnected",
+      "cc4_title": "Cache monitoring",
+      "cc4_subtitle": "Sampled every five seconds. History covers the observed application process and resets when it restarts.",
+      "cc4_l1": "Local cache hit rate",
+      "cc4_lock_contention": "Multiple processes are waiting for the same Redis lock.",
+      "cc4_low_l1_hit_rate": "Local cache hit rate is low in this sample.",
+      "cc4_memory": "Local memory only"
+    }
+  },
+  "core_help": {
+    "cache": {
+      "summary": "Monitor in-process local memory and shared Redis caches, hits/misses, and rebuild cached data when required.",
+      "prepare": "Requires cache.read to view and cache.write to rebuild. Understand namespace scope and post-eviction database load.",
+      "steps": "Current navigation: Advanced System → Modules & maintenance → Cache. Open Feature menu on mobile; use the grouped sidebar on desktop.\nOpen Cache and inspect driver, Redis, fallback, capacity, and hit rate.\nReview namespace entries, TTL, and hit/miss metrics.\nIf data or configuration is stale, select the appropriate rebuild action.\nRead the confirmation before rebuilding all core caches.\nReview the rebuild result and worker/cache status.\nRecord hit/miss counters and Redis status before the change.\nPrefer namespace-specific rebuilding to avoid a global cache stampede.\nTest the affected feature and its initial warmup latency after rebuilding.\nFor multi-VPS setups, verify all instances use compatible Redis and invalidation.",
+      "check": "Verify namespaces were refreshed, Redis is connected, and the service returns current data.",
+      "fix": "For memory fallback, inspect Redis, driver configuration, and networking; memory caches are not shared across VPS hosts.\nStill stale: check Mongo/source config, local memory caches, and namespace selection.\nHit rate drops after global rebuild: observe warmup and database pressure.\nRedis timeout: investigate networking/driver health rather than only lengthening TTL.",
+      "warning": "Rebuilds can increase database load; avoid frequent global eviction under peak traffic.",
+      "controls": "Current navigation: Advanced System → Modules & maintenance → Cache. Open Feature menu on mobile; use the grouped sidebar on desktop.\nDriver: local local memory in-process memory and optionally Redis shared shared Redis.\nNamespaces: Entries, Limit, TTL, Hits/Misses, Hit Rate, Evict/Expire.\nRealtime/Disabled: display whether monitoring or cache driver is active.\nRebuild Namespace: invalidate/refill an individual cache group.\nRebuild All: confirm invalidation and rebuild of all supported core caches.\nRedis Metrics: shared Redis hit/miss/write/invalidation/latency where available.\nCache monitoring: receives Socket.IO samples while visible, without HTTP polling. The update line identifies the observed node.\nRedis Inspector: Search uses an exact prefix with incremental SCAN and ten-row metadata pages. Details reads the selected key; full Admin can explicitly load a full string. Edit accepts a JSON string, {field,value}, {index,value}, set member or {member,score}; streams support read/delete. TTL accepts preserve, persist or positive milliseconds. Preview binds the current value, type, expiry and owner; concurrent changes reject apply. Sensitive session/lock/lease keys require full Admin confirmation. Managed cache mutations fence revisions and invalidate local memory. Slowlog omits arguments; no FLUSH or wildcard deletion is provided.\nRedis values require cache.inspect; changes additionally require cache.write. Streams support read/delete; string/hash/list/set/zset support their documented typed writes. Redis history has a central budget and cursor. Server hit rate uses deltas within one run ID; restart/reset waits for a new sample. INFO/slowlog permission denial and disconnection have distinct states; slowlog arguments are never stored.\nRefresh status reads the latest collected Redis sample. Review memory, connections and the Redis server hit rate. Expand Slow commands to see command names and durations. Choose a data type to narrow the search. Each search retains its submitted filters until you search again.",
+      "states": "Redis Up: reachable at the current check, not proof of Redis high availability.\nMemory Fallback: per-process cache only, not shared between servers.\nHigh Hit Rate: many reads served from cache; stale results remain possible.\nEvictions/Expirations: entries removed by capacity or TTL.\nRebuild result: verify real cache/feature state; a status toast is not a data-consistency guarantee.\nHistory holds at most 120 samples per node, including while the screen is closed, and resets on restart. Switching nodes replaces history rather than merging it. A lost socket displays Disconnected; reopening or reconnecting synchronizes once.",
+      "scenario": "Example: navigation settings changed but users still see an old menu. Identify the related namespace, rebuild it, then test from separate sessions/instances. If memory fallback is active, investigate Redis consistency before declaring cross-host cache fixed.",
+      "checklist": "Smallest relevant namespace chosen instead of global eviction.\nCurrent Redis/fallback and multi-instance impact understood.\nDatabase read spike after invalidation considered.\nActual user-facing data verified after the rebuild."
+    }
+  },
+  "admin_ops": {
+    "l1": "Local cache hit rate",
+    "redis_refresh_status": "Refresh status",
+    "redis_memory": "Memory used",
+    "redis_memory_limit": "Memory limit",
+    "redis_unlimited": "Unlimited",
+    "redis_server_hit_rate": "Redis server hit rate",
+    "redis_evictions": "Evictions in sample",
+    "redis_total_evictions": "Total evictions",
+    "redis_uptime": "Uptime",
+    "redis_latency": "Redis connection latency",
+    "redis_clients": "Open connections",
+    "redis_blocked_clients": "Blocked connections",
+    "redis_slowlog": "Slow commands",
+    "redis_slowlog_empty": "No slow commands recorded.",
+    "redis_any_type": "All types",
+    "redis_no_expiry": "No expiry",
+    "redis_key_missing": "The key expired or was deleted.",
+    "redis_category_sensitive": "Sensitive",
+    "redis_category_application_cache": "Application cache",
+    "redis_category_data": "Redis data",
+    "redis_diagnostics": "Connection and persistence details",
+    "redis_eviction_policy": "Eviction policy",
+    "redis_replication_role": "Replication role",
+    "redis_replica_count": "Replica count",
+    "redis_rdb_status": "Last snapshot status",
+    "redis_aof_status": "Append-only log status",
+    "redis_note": "Search by exact prefix. Continue to the next page if the scan returns an empty batch with more results. Keys can expire while browsing."
+  }
+}

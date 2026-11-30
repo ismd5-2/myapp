@@ -227,8 +227,10 @@ router.get("/cache/monitor", (req, res) => {
 });
 
 router.post("/cache/rebuild", async (req, res) => {
-  const namespace = String(req.body?.namespace || "").trim();
-  if (namespace) {
+  const requestedGroup = req.body?.namespace;
+  const namespace = typeof requestedGroup === "string" ? requestedGroup.trim() : "";
+  if (requestedGroup !== undefined) {
+    if (!namespace) throw new AppError(400, "errors.validation");
     const known = new Set(services.cache.stats().items.map(item => item.namespace));
     if (!known.has(namespace)) throw new AppError(400, "errors.validation");
   }

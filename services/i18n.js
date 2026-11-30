@@ -1,8 +1,7 @@
 /**
  * Đa ngôn ngữ: nạp file locale, chuẩn hoá mã ngôn ngữ và dịch chuỗi có tham số.
  */
-const fs = require("fs");
-const path = require("path");
+const loadDictionary = require("../locales");
 const logger = require("./logger");
 const localeStore = require("./localeStore");
 
@@ -23,10 +22,7 @@ function flattenKeys(value, prefix = "", output = new Set()) {
 }
 
 function loadDictionaries() {
-  for (const lang of SUPPORTED) {
-    const file = path.join(__dirname, "..", "locales", `${lang}.json`);
-    dictionaries[lang] = JSON.parse(fs.readFileSync(file, "utf8"));
-  }
+  for (const lang of SUPPORTED) dictionaries[lang] = loadDictionary(lang);
   validateDictionaries();
 }
 

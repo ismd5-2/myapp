@@ -74,6 +74,8 @@ test(
         .token;
       const admin = await httpClient(base, adminToken),
         reader = await httpClient(base, readerToken);
+      for (const namespace of [null, false, "", " "])
+        assert.equal((await admin.request("/api/admin/core/cache/rebuild", "POST", { namespace })).status, 400);
       assert.equal((await admin.request("/api/bff/v1/admin/dashboard")).status, 200);
       const readerSnapshot = await reader.request("/api/bff/v1/admin/dashboard");
       assert.equal(readerSnapshot.status, 200);
@@ -145,6 +147,8 @@ test(
         expectedRevision: loaded.revision,
         expectedExpiry: loaded.expiresAt
       };
+      await assert.rejects(inspector.preview(req, { ...plan, ttl: "1e3" }), { statusCode: 400 });
+      await assert.rejects(inspector.preview(req, { ...plan, value: { invalid: true } }), { statusCode: 400 });
       const preview = await inspector.preview(req, plan);
       const outcomes = await Promise.allSettled([
         inspector.apply(req, preview.id, plan),

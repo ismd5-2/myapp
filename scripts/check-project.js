@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const loadDictionary = require("../locales");
 
 const root = path.resolve(__dirname, "..");
 function flatten(obj, prefix = "") {
@@ -18,8 +19,8 @@ function ok(message) {
   process.stdout.write(`OK: ${message}\n`);
 }
 
-const vi = JSON.parse(fs.readFileSync(path.join(root, "locales/vi.json"), "utf8"));
-const en = JSON.parse(fs.readFileSync(path.join(root, "locales/en.json"), "utf8"));
+const vi = loadDictionary("vi");
+const en = loadDictionary("en");
 const viKeys = flatten(vi),
   enKeys = flatten(en);
 if (JSON.stringify(viKeys) !== JSON.stringify(enKeys)) fail("Locale keys differ between vi and en");

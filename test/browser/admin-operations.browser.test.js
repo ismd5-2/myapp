@@ -177,6 +177,75 @@ test(
                 true,
                 tab + " must fit viewport"
               );
+              if (tab === "cache") {
+                const cacheText = await page.$eval("[data-cache-monitor]", el => el.textContent);
+                assert.doesNotMatch(cacheText, /\b(?:L1|L2|CC4)\b/);
+                if (first) {
+                  const inspector = "[data-operations-tool=redis]";
+                  await page.evaluate(() => {
+                    const request = App.request;
+                    App.request = (url, options) => {
+                      const path = new URL(url, location.origin);
+                      if (path.pathname.endsWith("/redis/keys")) {
+                        const next = path.searchParams.has("cursor");
+                        if (
+                          path.searchParams.get("prefix") !== "fixture:" ||
+                          path.searchParams.get("type") !== "string"
+                        )
+                          throw new Error("Redis cursor reused with different filters");
+                        return Promise.resolve({
+                          data: {
+                            items: [
+                              {
+                                key: next ? "fixture:second" : "fixture:first",
+                                type: "string",
+                                ttlMs: -1,
+                                category: "data"
+                              }
+                            ],
+                            nextCursor: next ? null : "fixture-cursor"
+                          }
+                        });
+                      }
+                      if (path.pathname.endsWith("/redis/detail"))
+                        return Promise.resolve({
+                          data: {
+                            key: options.body.key,
+                            state: "available",
+                            type: "string",
+                            ttlMs: -1,
+                            category: "data",
+                            value: "redis fixture value"
+                          }
+                        });
+                      return request(url, options);
+                    };
+                  });
+                  const prefixInput = inspector + ' input[type="text"]';
+                  await page.waitForSelector(prefixInput);
+                  await page.$eval(prefixInput, input => (input.value = "fixture:"));
+                  await page.select(inspector + " select", "string");
+                  await clickText(page, inspector + " button", "search");
+                  const cursorFooter = '[data-table-id="admin.redis-keys"]';
+                  await page.waitForSelector(cursorFooter + " button:not([hidden]):not([disabled])");
+                  await page.$eval(prefixInput, input => (input.value = "edited:"));
+                  await page.select(inspector + " select", "hash");
+                  await page.$eval(cursorFooter + " button:not([hidden]):not([disabled])", button => button.click());
+                  await page.waitForFunction(
+                    selector => document.querySelector(selector).textContent.includes("fixture:second"),
+                    {},
+                    inspector
+                  );
+                  await clickText(page, inspector + " button", "detail");
+                  const valueTable = '[data-table-id="admin.redis-value"]';
+                  await page.waitForSelector(".app-editor-modal " + valueTable);
+                  await page.waitForFunction(() =>
+                    document.querySelector(".app-editor-modal tbody")?.textContent.includes("redis fixture value")
+                  );
+                  await page.keyboard.press("Escape");
+                  await page.waitForFunction(selector => !document.querySelector(selector), {}, valueTable);
+                }
+              }
             }
             await page.evaluate(marker => {
               localStorage.setItem(marker + "_draft", "keep-draft");

@@ -270,7 +270,7 @@ test("cache management is permission-gated, audited and exposed in Core Platform
   assert.match(services, /const cache = require\("\.\/cache"\)/);
   assert.match(ui, /\["cache", App\.t\("frontend.core_platform.cache"\), "cache\.read"\]/);
   assert.match(ui, /async function renderCache/);
-  assert.match(ui, /Rebuild tất cả/);
+  assert.match(ui, /App\.t\("frontend\.core_platform\.rebuild_all"\)/);
   assert.match(ui, /\/api\/admin\/core\/cache\/rebuild/);
 });
 

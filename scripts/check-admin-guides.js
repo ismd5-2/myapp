@@ -6,6 +6,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
+const loadDictionary = require("../locales");
 
 const root = path.resolve(__dirname, "..");
 const systemFields = ["purpose", "prerequisites", "controls", "steps", "scenario", "verification", "errors", "safety"];
@@ -31,8 +32,8 @@ function readProject() {
     system: read("admin-assets/js/admin/system.js"),
     systemGuide: read("admin-assets/js/system-guide.js"),
     coreGuide: read("admin-assets/js/core-platform-guide.js"),
-    vi: JSON.parse(read("locales/vi.json")),
-    en: JSON.parse(read("locales/en.json"))
+    vi: loadDictionary("vi"),
+    en: loadDictionary("en")
   };
 }
 
