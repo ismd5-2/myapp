@@ -97,6 +97,35 @@ class FakeRuntime:
 
 
 class SourceReleaseTests(unittest.TestCase):
+    def test_public_fleet_recovery_uses_journal_context_and_restores_baseline_verifier(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            helper = directory / "host" / "verify-release-ci.php"
+            candidate = directory / "scripts" / "verify-release-ci.php"
+            helper.parent.mkdir()
+            candidate.parent.mkdir()
+            helper.write_bytes(b"baseline verifier")
+            helper.chmod(0o600)
+            candidate.write_bytes(b"tested recovery verifier")
+            runtime = release.Production(OLD)
+            runtime.public_recovery_source = NEW
+            journal = {"sha": OLD}
+            expected_env = {"QUANGIT_PUBLIC_RECOVERY_TARGET": OLD, "QUANGIT_PUBLIC_RECOVERY_SOURCE": NEW}
+            def fleet_end(*args, **kwargs):
+                self.assertEqual(args, ("php", str(release.FLEET), "--release", "end"))
+                self.assertEqual(kwargs["extra_env"], expected_env)
+                self.assertEqual(helper.read_bytes(), b"tested recovery verifier")
+                raise release.Blocked("fleet_release_end_blocked")
+            with patch.object(release, "HOST_UPDATE", helper.parent), patch.object(release, "ROOT", directory), \
+                    patch.object(runtime, "command", side_effect=fleet_end):
+                with self.assertRaisesRegex(release.Blocked, "fleet_release_end_blocked"):
+                    runtime.finish_recovery_fleet(journal)
+                self.assertEqual(helper.read_bytes(), b"baseline verifier")
+                self.assertEqual(helper.stat().st_mode & 0o777, 0o600)
+                with patch.object(runtime, "fleet") as legacy:
+                    runtime.finish_recovery_fleet({**journal, "previous_editor": {"base": OLD}})
+                    legacy.assert_called_once_with("end")
+
     def test_public_source_stages_verified_ci_helper_under_release_cleanup(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)

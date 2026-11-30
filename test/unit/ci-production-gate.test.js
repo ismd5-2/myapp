@@ -376,6 +376,62 @@ test("the AWS PHP verifier requires the pinned public identity and exact success
     verified: false,
     reason: "public_source_context_rejected"
   });
+
+  const target = "b".repeat(40);
+  const completed = { ...run, status: "completed", conclusion: "success" };
+  const deploy = {
+    ...gate,
+    name: "Deploy to production",
+    steps: [{ name: "Deploy verified commit", conclusion: "success" }]
+  };
+  const journal = {
+    sha: target,
+    old_sha: sha,
+    old_runtime_sha: sha,
+    state: "recovery_required",
+    backup: { checksummed: true, filesVerified: true }
+  };
+  const approved = { run: completed, jobs: [gate, deploy], journal };
+  const history = [
+    approved,
+    { ...approved, run: { ...completed, conclusion: "cancelled" } },
+    { ...approved, run: { ...completed, repository: { ...repository, id: 42 } } },
+    { ...approved, jobs: [gate, { ...deploy, run_attempt: 1 }] },
+    { ...approved, jobs: [gate, { ...deploy, steps: [{ ...deploy.steps[0], conclusion: "skipped" }] }] },
+    { ...approved, journal: { ...journal, old_sha: target } },
+    { ...approved, journal: { ...journal, state: "rolled_back" } },
+    { ...approved, journal: { ...journal, backup: { ...journal.backup, filesVerified: false } } },
+    { ...approved, journal: { ...journal, previous_editor: { base: sha } } }
+  ];
+  const recovery = spawnSync(
+    "php",
+    [
+      "-r",
+      `require $argv[1];
+       $fixtures = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+       $out = [];
+       foreach ($fixtures as $item) {
+           $out[] = releaseCiRecoveryJournalMatches($item['journal'], $argv[2], $argv[3]) &&
+               releaseCiVerifiedPublicRecovery($item['run'], $item['jobs'], $argv[2], '51', '2');
+       }
+       echo json_encode($out, JSON_THROW_ON_ERROR);`,
+      path.join(root, "scripts/verify-release-ci.php"),
+      sha,
+      target
+    ],
+    { input: JSON.stringify(history), encoding: "utf8" }
+  );
+  assert.equal(recovery.status, 0, recovery.stderr || recovery.error?.message);
+  assert.deepEqual(JSON.parse(recovery.stdout), [true, false, false, false, false, false, false, false, false]);
+  const recoveryOutsideHost = spawnSync("php", [path.join(root, "scripts/verify-release-ci.php"), sha], {
+    env: { ...process.env, QUANGIT_PUBLIC_RECOVERY_TARGET: target, QUANGIT_PUBLIC_RECOVERY_SOURCE: "invalid" },
+    encoding: "utf8"
+  });
+  assert.equal(recoveryOutsideHost.status, 1, recoveryOutsideHost.stderr);
+  assert.deepEqual(JSON.parse(recoveryOutsideHost.stdout), {
+    verified: false,
+    reason: "public_recovery_context_rejected"
+  });
 });
 
 test("a cancelled duplicate cannot hide a successful release, but a genuine newer failure still blocks", t => {
