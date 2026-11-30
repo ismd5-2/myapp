@@ -10,6 +10,7 @@ const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf
 test("auth CAPTCHA supports reCAPTCHA v2/v3 and Cloudflare Turnstile while social OAuth stays CAPTCHA-free", () => {
   const backend = read("services/loginCaptcha.js");
   const frontend = read("public/js/login-methods.js");
+  const widget = read("public/js/auth-captcha.js");
   const settings = read("services/loginMethodsSettings.js");
   const admin = read("admin-assets/js/login-methods-admin.js");
   const router = read("routers/auth.js");
@@ -32,13 +33,15 @@ test("auth CAPTCHA supports reCAPTCHA v2/v3 and Cloudflare Turnstile while socia
   assert.match(backend, /score < minScore/);
   assert.match(backend, /selected\.provider === "recaptcha_v2"/);
   assert.match(backend, /selected\.provider === "turnstile"/);
-  assert.deepEqual(require("../../services/loginCaptcha").ACTIONS, new Set(["login", "register", "telegram_login"]));
+  assert.deepEqual(
+    require("../../services/loginCaptcha").ACTIONS,
+    new Set(["login", "register", "telegram_login", "forgot_password", "support_access"])
+  );
 
-  assert.match(frontend, /grecaptcha\.execute\(settings\.captchaSiteKey, \{ action \}\)/);
-  assert.match(frontend, /window\.grecaptcha\.render/);
-  assert.match(frontend, /window\.turnstile\.render/);
-  assert.match(frontend, /window\.turnstile\.getResponse/);
-  assert.match(frontend, /window\.grecaptcha\.getResponse/);
+  assert.match(widget, /grecaptcha\.execute\(siteKey, \{ action \}\)/);
+  assert.match(widget, /window\.grecaptcha\.render/);
+  assert.match(widget, /window\.turnstile\.render/);
+  assert.match(widget, /sdk\(\)\.getResponse/);
   assert.match(frontend, /data-social-provider/);
   const socialHandler = frontend.slice(
     frontend.lastIndexOf(

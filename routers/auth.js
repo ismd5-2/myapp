@@ -622,6 +622,9 @@ router.post("/password/forgot", sensitiveLimiter, accountLimiter, async (req, re
   try {
     const identifier = loginIdentifier(req);
     if (!identifier) return res.apiError(400, "auth.identifier_required");
+    if (req.body?.nativeCaptcha && services.loginMethodsSettings.publicCaptchaSettings().captcha)
+      await services.nativeCaptcha.consume(req, "forgot_password");
+    else await services.loginCaptcha.verify(req.body?.captchaToken, req, "forgot_password");
     await authService.requestPasswordReset(identifier, {
       adminAccess: maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req)
     });

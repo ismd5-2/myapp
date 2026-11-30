@@ -22,6 +22,7 @@ const middleware = require("../middleware");
 const maintenancePolicy = require("../services/maintenancePolicy");
 const i18n = require("../services/i18n");
 const loginSecurity = require("../services/loginSecurity");
+const { publicCaptchaSettings } = require("../services/loginMethodsSettings");
 const { page } = require("../services/view");
 
 const router = express.Router();
@@ -190,7 +191,10 @@ router.get(
 router.get(
   "/auth/forgot-password",
   redirectAuthenticated,
-  page("forgot-password", req => title(req, "pages.forgot_title"), { mode: "forgot" })
+  page("forgot-password", req => title(req, "pages.forgot_title"), {
+    mode: "forgot",
+    captchaSettings: publicCaptchaSettings
+  })
 );
 
 router.get(

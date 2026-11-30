@@ -28,6 +28,9 @@ test(
       interaction = "setup";
     const errors = [];
     const captchaActions = [];
+    const captchaTokens = [];
+    const blockedCaptchaHosts = new Set(["www.google.com", "www.recaptcha.net"]);
+    let rejectNextCaptcha = false;
     global.fetch = async (url, options) => {
       if (String(url).startsWith("https://api.telegram.org/")) {
         const payload = JSON.parse(options.body);
@@ -39,15 +42,18 @@ test(
       }
       if (String(url) === "https://www.google.com/recaptcha/api/siteverify") {
         const token = new URLSearchParams(options.body).get("response");
-        const action = token?.replace("browser-captcha-", "") || "";
+        const action = token?.match(/^browser-captcha-([a-z_0-9]+):\d+$/)?.[1] || "";
         captchaActions.push(action);
+        captchaTokens.push(token);
+        const score = rejectNextCaptcha ? 0.1 : 0.9;
+        rejectNextCaptcha = false;
         return new Response(
           JSON.stringify({
             success: action.length > 0,
             hostname: "localhost",
             challenge_ts: new Date().toISOString(),
             action,
-            score: 0.9
+            score
           }),
           { headers: { "content-type": "application/json" } }
         );
@@ -109,15 +115,42 @@ test(
         current.on("pageerror", error => errors.push(error.message));
         await current.setRequestInterception(true);
         current.on("request", request => {
-          if (request.url().startsWith("https://www.google.com/recaptcha/api.js"))
+          const url = new URL(request.url());
+          if (url.pathname === "/recaptcha/api.js" && ["www.google.com", "www.recaptcha.net"].includes(url.hostname)) {
+            if (blockedCaptchaHosts.has(url.hostname)) return request.abort("failed");
             return request.respond({
               status: 200,
               contentType: "application/javascript",
-              body: `window.grecaptcha={
+              body:
+                url.searchParams.get("render") === "explicit"
+                  ? `let token = "";
+                     window.grecaptcha = {
+                       ready: callback => callback(),
+                       render: (container, options) => {
+                         const button = document.createElement("button");
+                         button.type = "button";
+                         button.textContent = "CAPTCHA fixture";
+                         button.setAttribute("data-fixture-captcha-v2", "");
+                         button.addEventListener("click", () => {
+                           token = "browser-captcha-v2:1";
+                           options.callback(token);
+                         });
+                         container.append(button);
+                         return 0;
+                       },
+                       getResponse: () => token,
+                       reset: () => { token = ""; }
+                     };`
+                  : `window.grecaptcha={
             ready:function(callback){callback();},
-            execute:function(siteKey, options){window.__fixtureCaptchaAction=options.action;return Promise.resolve("browser-captcha-"+options.action);}
+            execute:function(siteKey, options){
+              window.__fixtureCaptchaAction=options.action;
+              window.__fixtureCaptchaAttempts=(window.__fixtureCaptchaAttempts || 0) + 1;
+              return Promise.resolve("browser-captcha-"+options.action+":"+window.__fixtureCaptchaAttempts);
+            }
           };`
             });
+          }
           return request.continue();
         });
       };
@@ -150,6 +183,13 @@ test(
         );
       };
       await go("/auth/register");
+      await page.waitForFunction(() =>
+        /làm mới|refresh/i.test(document.querySelector("[data-auth-captcha] [role=status]").textContent)
+      );
+      blockedCaptchaHosts.delete("www.recaptcha.net");
+      await click("[data-auth-captcha-refresh]");
+      await page.waitForFunction(() => Boolean(window.grecaptcha?.execute));
+      blockedCaptchaHosts.clear();
       let registrations = 0;
       page.on("request", r => {
         if (r.url().endsWith("/api/auth/register") && r.method() === "POST") registrations++;
@@ -159,14 +199,23 @@ test(
       await page.type('[name="password"]', password);
       await page.type('[name="confirm-password"]', password);
       await page.locator('[name="privacyConsent"]').click();
+      rejectNextCaptcha = true;
+      await click("#kt_sign_up_submit");
+      await page.waitForFunction(() =>
+        /làm mới|refresh/i.test(document.querySelector("[data-auth-captcha] [role=status]").textContent)
+      );
+      assert.equal(await page.$eval('[name="email"]', input => input.value), "browser-new@example.invalid");
+      assert.equal(await page.$eval('[name="password"]', input => input.value.length > 0), true);
+      await click("[data-auth-captcha-refresh]");
       await click("#kt_sign_up_submit");
       await page.waitForFunction(() => location.pathname === "/auth/login");
-      assert.equal(registrations, 1);
-      assert.equal(captchaActions.at(-1), "register");
+      assert.equal(registrations, 2);
+      assert.deepEqual(captchaActions.slice(-2), ["register", "register"]);
+      assert.notEqual(captchaTokens.at(-1), captchaTokens.at(-2));
       assert.equal(
         await page.$eval("[data-auth-captcha]", el => el.classList.contains("d-none")),
         true,
-        "v3 must keep the visible CAPTCHA container hidden"
+        "login below the CAPTCHA threshold leaves the panel hidden"
       );
       await page.waitForSelector('[data-social-provider="google"]:not([hidden])');
       await page.waitForSelector('[data-social-provider="facebook"]:not([hidden])');
@@ -193,7 +242,7 @@ test(
       assert.equal(captchaActions.filter(action => action === "login").length, 0);
       await page.setViewport({ width: 390, height: 844 });
       await go("/auth/login");
-      assert.equal(await page.$eval("[data-auth-captcha]", el => el.classList.contains("d-none")), true);
+      await page.waitForSelector("[data-auth-captcha-refresh]", { visible: true });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
       await page.type('[name="username"]', user.email);
       await page.type('[name="password"]', password);
@@ -202,6 +251,74 @@ test(
       await page.waitForSelector("[data-resend-verification]");
       assert.equal(captchaActions.at(-1), "login");
       await context.close();
+
+      context = await browser.createBrowserContext();
+      page = modalEditorInteractions(await context.newPage());
+      await attach(page);
+      await page.setViewport({ width: 320, height: 760 });
+      for (const flow of [
+        {
+          page: "/auth/forgot-password",
+          api: "/api/auth/password/forgot",
+          action: "forgot_password",
+          status: 200,
+          input: "#reset-identifier",
+          body: { identifier: "unknown-captcha-recovery@example.invalid" }
+        },
+        {
+          page: "/support/access",
+          api: "/api/support/guest/links",
+          action: "support_access",
+          status: 202,
+          input: ".ticket-guest-form input[type=email]",
+          body: { email: "unknown-captcha-support@example.invalid" }
+        }
+      ]) {
+        interaction = flow.page;
+        await go(flow.page);
+        await page.waitForSelector("[data-auth-captcha-refresh]", { visible: true });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+        const rejected = await page.evaluate(async ({ api, body }) => {
+          try {
+            await App.request(api, { method: "POST", body });
+          } catch (error) {
+            return error.data?.messageKey;
+          }
+        }, flow);
+        assert.match(rejected, /^login_methods\.captcha_(required|recovery_required)$/);
+        await page.type(flow.input, Object.values(flow.body)[0]);
+        const response = page.waitForResponse(
+          res => new URL(res.url()).pathname === flow.api && res.request().method() === "POST"
+        );
+        await click("form:has([data-auth-captcha]) button[type=submit]");
+        assert.equal((await response).status(), flow.status);
+        assert.equal(captchaActions.at(-1), flow.action);
+      }
+      await context.close();
+
+      await services.loginMethodsSettings.update({
+        captchaProvider: "recaptcha_v2",
+        captchaV2SiteKey: "browser-v2-site-key",
+        captchaV2Secret: "browser-v2-secret"
+      });
+      context = await browser.createBrowserContext();
+      page = modalEditorInteractions(await context.newPage());
+      await attach(page);
+      await go("/auth/forgot-password");
+      await page.type("#reset-identifier", "captcha-v2@example.invalid");
+      await click("[data-fixture-captcha-v2]");
+      await click("[data-auth-captcha-refresh]");
+      assert.equal(await page.evaluate(() => window.grecaptcha.getResponse(0)), "");
+      await click("[data-fixture-captcha-v2]");
+      const v2Result = page.waitForResponse(
+        res => res.url().endsWith("/api/auth/password/forgot") && res.request().method() === "POST"
+      );
+      await click("form:has([data-auth-captcha]) button[type=submit]");
+      assert.equal((await v2Result).status(), 200);
+      assert.equal(captchaActions.at(-1), "v2");
+      await context.close();
+      await services.loginMethodsSettings.update({ captchaProvider: "recaptcha_v3" });
+
       context = await browser.createBrowserContext();
       rateLimit.reset();
       page = modalEditorInteractions(await context.newPage());

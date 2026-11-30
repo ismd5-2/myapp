@@ -147,7 +147,7 @@
                   <input id="login-two-factor" type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" required class="form-control bg-transparent" />
                   <div class="form-text"><%=i18n.t('auth.two_factor_or_recovery')%></div>
                 </div>
-                <div class="mb-8 d-none" data-auth-captcha></div>
+                <%-include("captcha-box")%>
 								<!--begin::Submit button-->
 								<div class="d-grid mb-10">
 									<button type="submit" id="kt_sign_in_submit" class="btn btn-primary">
@@ -207,6 +207,7 @@
 		<script src="/js/ui-components.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 		<script src="/js/ui-forms.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 		<script src="/js/passkeys.js"></script>
+		<script src="/js/auth-captcha.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 		<script src="/js/login-methods.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 <!--end::Global Javascript Bundle-->
 		<!--begin::Page Custom Javascript(used by this page)-->

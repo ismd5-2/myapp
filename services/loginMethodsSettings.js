@@ -110,12 +110,19 @@ function captchaSelection(source = read("captcha")) {
   };
 }
 
-function publicSettings() {
+function publicCaptchaSettings() {
   const captcha = read("captcha");
   const activeCaptcha = captchaSelection(captcha);
   const captchaReady =
     captcha.captchaEnabled === true && !!activeCaptcha.siteKey && configured(activeCaptcha.secretKey);
+  return {
+    captcha: captchaReady,
+    captchaProvider: captchaReady ? activeCaptcha.provider : "",
+    captchaSiteKey: captchaReady ? activeCaptcha.siteKey : ""
+  };
+}
 
+function publicSettings() {
   return {
     registrationEnabled: registration.enabled(),
     google:
@@ -130,9 +137,7 @@ function publicSettings() {
       config.get("login_telegram_enabled", false) === true &&
       configured("telegram_bot_token") &&
       configured("telegram_webhook_secret"),
-    captcha: captchaReady,
-    captchaProvider: captchaReady ? activeCaptcha.provider : "",
-    captchaSiteKey: captchaReady ? activeCaptcha.siteKey : ""
+    ...publicCaptchaSettings()
   };
 }
 
@@ -239,6 +244,7 @@ module.exports = {
   read,
   origin,
   publicSettings,
+  publicCaptchaSettings,
   adminSettings,
   update,
   fingerprint

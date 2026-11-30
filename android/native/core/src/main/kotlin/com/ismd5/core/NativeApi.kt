@@ -370,9 +370,9 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         return request("/api/auth/register", ticket(fields("name" to name.trim(), "email" to email.trim(),
             "password" to password, "confirmPassword" to confirm), captcha)).flag("requiresEmailVerification")
     }
-    @Synchronized fun forgot(identifier: String) {
+    @Synchronized fun forgot(identifier: String, captcha: CaptchaHandoff? = null) {
         require(identifier.trim().length in 1..320)
-        request("/api/auth/password/forgot", fields("identifier" to identifier.trim()))
+        request("/api/auth/password/forgot", ticket(fields("identifier" to identifier.trim()), captcha))
     }
     @Synchronized fun reset(token: String, password: String, confirm: String) {
         require(token.length in 1..200 && password.length in 8..128 && password == confirm)
@@ -404,7 +404,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         request("/api/auth/native/admin-entry", fields())
     }
     @Synchronized fun beginCaptcha(action: String, identifier: String): CaptchaHandoff {
-        require(action in setOf("login", "register"))
+        require(action in setOf("login", "register", "forgot_password"))
         val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
         val proof = bytes.toByteString().base64Url().trimEnd('=')
         bytes.fill(0)

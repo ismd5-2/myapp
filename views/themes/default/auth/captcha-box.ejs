@@ -1,0 +1,4 @@
+<div class="mb-8 d-none border rounded p-3" data-auth-captcha
+  <% if (typeof captcha !== "undefined" && captcha.captcha) { %>
+    data-captcha-provider="<%=captcha.captchaProvider%>" data-captcha-site-key="<%=captcha.captchaSiteKey%>"
+  <% } %>></div>

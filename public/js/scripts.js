@@ -547,6 +547,7 @@
     "/login",
     "/register",
     "/forgot-password",
+    "/support/access",
     "/reset-password",
     "/verify-email"
   ]);
@@ -585,7 +586,7 @@
     if (!url || !["http:", "https:"].includes(url.protocol) || url.origin !== location.origin) return false;
     const path = url.pathname.toLowerCase();
     if (
-      NATIVE_PAGE_PATHS.has(path) ||
+      NATIVE_PAGE_PATHS.has(path.replace(/\/$/, "")) ||
       NATIVE_PAGE_PREFIXES.some(prefix => path === prefix.slice(0, -1) || path.startsWith(prefix))
     )
       return false;
@@ -1766,8 +1767,8 @@ document.addEventListener("submit", async event => {
     form.id === "kt_sign_in_form" && (path === "/auth/forgot-password" || path === "/auth/reset-password");
   if (!isLogin && !isRegister && !isPassword) return;
   event.preventDefault();
-  if ((isLogin || isRegister) && form.dataset.authBusy === "1") return;
-  if (isLogin || isRegister) form.dataset.authBusy = "1";
+  if (form.dataset.authBusy === "1") return;
+  form.dataset.authBusy = "1";
   const data = Object.fromEntries(new FormData(form).entries());
   const twoFactorMode = isLogin && new URLSearchParams(location.search).get("2fa") === "1";
   if (twoFactorMode) {
@@ -1847,7 +1848,12 @@ document.addEventListener("submit", async event => {
       });
       location.href = result?.data?.requiresEmailVerification ? "/auth/verify-email?sent=1" : "/auth/login";
     } else if (path === "/auth/forgot-password") {
-      await App.request("/api/auth/password/forgot", { method: "POST", body: { identifier: data.username } });
+      const captchaToken = await window.AuthMethods.captchaToken();
+      await App.request("/api/auth/password/forgot", {
+        method: "POST",
+        body: { identifier: data.username, captchaToken }
+      });
+      window.AuthMethods.resetCaptcha();
       App.toast(form.dataset.successMessage);
     } else {
       await App.request("/api/auth/password/reset", {
@@ -1862,11 +1868,11 @@ document.addEventListener("submit", async event => {
     }
   } catch (error) {
     App.toast(error.message, true);
-    window.AuthMethods?.resetCaptcha();
+    window.AuthMethods?.resetCaptcha(error);
     if ((isLogin && !twoFactorMode && !new URLSearchParams(location.search).has("approval")) || isRegister)
       await window.AuthMethods?.refresh(data.username).catch(() => {});
   } finally {
-    if (isLogin || isRegister) delete form.dataset.authBusy;
+    delete form.dataset.authBusy;
     if (button) button.disabled = isRegister && form.dataset.registrationClosed === "1";
     if (passkeyButton) passkeyButton.disabled = !window.App?.passkeys?.supported();
   }

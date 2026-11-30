@@ -291,7 +291,10 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             noticeId = if (verification) R.string.verification_required else R.string.registered)
     }
     fun forgot(identifier: String) = operation {
-        withContext(Dispatchers.IO) { api.forgot(identifier) }
+        val ticket = handoff?.takeIf { handoffAction == "forgot_password" && handoffIdentifier == identifier.trim().lowercase() }
+        try {
+            withContext(Dispatchers.IO) { api.forgot(identifier, ticket) }
+        } finally { handoff = null }
         mutable.value = mutable.value.copy(noticeId = R.string.forgot_accepted)
     }
     fun reset(raw: String, password: String, confirm: String) = operation {
@@ -556,8 +559,12 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun captchaReturned() {
         if (mutable.value.busy) return
-        mutable.value = mutable.value.copy(screen = if (handoffAction == "register") Screen.REGISTER else Screen.LOGIN,
-            browserUrl = null, noticeId = R.string.captcha_returned)
+        val screen = when (handoffAction) {
+            "register" -> Screen.REGISTER
+            "forgot_password" -> Screen.FORGOT
+            else -> Screen.LOGIN
+        }
+        mutable.value = mutable.value.copy(screen = screen, browserUrl = null, noticeId = R.string.captcha_returned)
     }
 }
 
@@ -724,6 +731,9 @@ class MainActivity : ComponentActivity() {
                     Screen.FORGOT -> {
                         field(R.string.identifier, identifier, email = true) { identifier = it }
                         action(R.string.send, identifier.isNotBlank()) { vm.forgot(identifier) }
+                        if (ui.captchaAvailable) action(R.string.captcha, identifier.isNotBlank()) {
+                            vm.captcha("forgot_password", identifier)
+                        }
                         action(R.string.have_reset_link) { vm.navigate(Screen.RESET) }
                     }
                     Screen.RESET -> {

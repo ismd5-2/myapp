@@ -1,3 +1,8 @@
+## CAPTCHA khi đăng nhập và khôi phục tài khoản
+
+- Khôi phục CAPTCHA sau lỗi tải hoặc xác minh ngay trong biểu mẫu. reCAPTCHA v3 hiện trạng thái xác minh và tạo token mới mỗi lần gửi. Trình duyệt thử tên miền reCAPTCHA dự phòng khi không tải được từ Google.
+- Xác minh CAPTCHA khi gửi liên kết đặt lại mật khẩu hoặc liên kết hỗ trợ Không thể đăng nhập, theo nhà cung cấp đang bật trong cấu hình. Android native dùng luồng xác minh qua trình duyệt hiện có cho yêu cầu quên mật khẩu.
+
 ## Phạm vi kiểm thử GitHub Actions
 
 - Test Android chuyển sang chạy thủ công. Fast CI, Quangpro và Full CI vẫn kiểm tra web, backend và giao diện di động. PR sửa mã APK Agent tiếp tục kiểm tra build và lint.

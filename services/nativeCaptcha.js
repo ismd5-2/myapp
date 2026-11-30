@@ -27,7 +27,7 @@ function live(id) {
 async function start(req) {
   const { action, proofChallenge } = req.body || {};
   if (
-    !["login", "register"].includes(action) ||
+    !["login", "register", "forgot_password"].includes(action) ||
     typeof proofChallenge !== "string" ||
     !/^[A-Za-z0-9_-]{43}$/.test(proofChallenge)
   )

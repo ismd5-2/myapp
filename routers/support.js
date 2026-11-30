@@ -10,6 +10,7 @@ const files = require("../services/support/attachments");
 const knowledge = require("../services/support/knowledge");
 const config = require("../services/config");
 const tablePresentation = require("../services/tablePresentation");
+const loginCaptcha = require("../services/loginCaptcha");
 
 const user = express.Router();
 const guest = express.Router();
@@ -138,6 +139,7 @@ guest.post(
   }),
   api(async req => {
     const input = body(req);
+    await loginCaptcha.verify(input.captchaToken, req, "support_access");
     await access.request(access.normalizeEmail(input), input.ticket, req.lang === "en" ? "en" : "vi");
     return { requested: true };
   }, 202)

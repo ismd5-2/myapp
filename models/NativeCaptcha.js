@@ -8,7 +8,7 @@ const schema = new mongoose.Schema(
     proofHash: { type: String, required: true },
     ownerHash: { type: String, required: true },
     identifierHash: { type: String, required: true },
-    action: { type: String, enum: ["login", "register"], required: true },
+    action: { type: String, enum: ["login", "register", "forgot_password"], required: true },
     expiresAt: { type: Date, required: true },
     verifiedAt: { type: Date, default: null },
     usedAt: { type: Date, default: null }

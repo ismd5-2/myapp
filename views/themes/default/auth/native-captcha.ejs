@@ -24,7 +24,7 @@
     <%-include("../auth/appearance-content")%>
 <h2><%=t("native_auth.captcha_title")%></h2>
     <p class="text-center"><%=t("native_auth.captcha_help")%></p>
-    <div id="native-captcha-widget"></div>
+    <div id="native-captcha-widget" class="d-none border rounded p-3"></div>
     <button type="button" id="native-captcha-submit" class="btn btn-primary" disabled><%=t("native_auth.verify")%></button>
     <p id="native-captcha-state" role="status"></p>
   </main>
@@ -33,6 +33,7 @@
   <script src="/js/scripts.bundle.js"></script>
   <script src="/js/ui-feedback.js"></script>
   <script src="/js/scripts.js"></script>
-  <script src="/js/native-captcha.js"></script>
+  <script src="/js/auth-captcha.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
+  <script src="/js/native-captcha.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 </body>
 </html>
