@@ -17,9 +17,14 @@ fi
 
 echo "deploy=false" >> "$GITHUB_OUTPUT"
 identity="$(gh api "repos/$repo")"
-printf '%s' "$identity" | jq -e --arg repo "$repo" \
-  '.id == 1414460988 and .private == true and .full_name == $repo' >/dev/null || {
-  echo "Canonical private repository identity rejected" >&2; exit 1;
+public_source="$(printf '%s' "$identity" | jq -er --arg repo "$repo" '
+  select(.id == 1414460988 and .full_name == $repo) |
+  if .private == true then "false"
+  elif .private == false and .visibility == "public" and $repo == "ismd5-2/myapp"
+    and .owner.id == 362780920 and .owner.login == "ismd5-2" and .owner.type == "User"
+    and .default_branch == "main" and .fork == false and .archived == false then "true"
+  else empty end')" || {
+  echo "Canonical release repository identity rejected" >&2; exit 1;
 }
 # Use the current owner ID from the verified repository, never a mutable login.
 # Missing or malformed identity is not evidence of an authorized owner.
@@ -77,11 +82,14 @@ fi
 # the verified current owner, accept the former release owners issha4
 # (359439210) and issmd5 (360131300), even after their logins change.
 approved_merge() {
-  jq -c --arg sha "$sha" --argjson owner_id "$owner_id" '
+  jq -c --arg sha "$sha" --arg repo "$repo" --argjson owner_id "$owner_id" --argjson public "$public_source" '
     [.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and
       .base.repo.id == 1414460988 and .head.repo.id == 1414460988 and
-      (.user.id == 359439210 or .user.id == 360131300 or .user.id == $owner_id or
-       (.user.id == 359040838 and .user.type == "Bot" and (.head.ref | test("^editor/[a-f0-9]{24}$")))))] |
+      (if $public then .user.id == $owner_id and .user.type == "User" and
+         .base.repo.full_name == $repo and .head.repo.full_name == $repo
+       else .user.id == 359439210 or .user.id == 360131300 or .user.id == $owner_id or
+         (.user.id == 359040838 and .user.type == "Bot" and (.head.ref | test("^editor/[a-f0-9]{24}$")))
+       end))] |
     if length == 1 then .[0] elif length > 1 then error("Ambiguous approved PR provenance") else empty end'
 }
 
@@ -159,4 +167,5 @@ done
 
 echo "deploy=true" >> "$GITHUB_OUTPUT"
 echo "sha=$sha" >> "$GITHUB_OUTPUT"
+echo "public_source=$public_source" >> "$GITHUB_OUTPUT"
 echo "Production release gate passed for exact main SHA $sha after CI and VPS3 lab"

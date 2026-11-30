@@ -5,6 +5,7 @@ const fs = require("node:fs"),
   { execFileSync } = require("node:child_process");
 const scope = require("./ci-workflow-scope");
 const { editorAuthor, editorPath } = require("./ci-editor-policy.cjs");
+const { approvedPublicSource, ownedPublicSourcePr } = require("./ci-public-source.cjs");
 const manifest = require("../ops/ci-required-suites.json");
 function selected(
   files,
@@ -47,7 +48,12 @@ function main({ strict = false, apiOverride } = {}) {
         })
       ));
   const identity = api("");
-  if (String(identity.id) !== "1414460988" || identity.private !== true || identity.full_name !== repo)
+  const publicSource = approvedPublicSource(identity, repo);
+  if (
+    String(identity.id) !== "1414460988" ||
+    identity.full_name !== repo ||
+    (identity.private !== true && !publicSource)
+  )
     throw Error("repository identity mismatch");
   const pr = api("pulls/" + number);
   const editor = editorAuthor(pr);
@@ -55,6 +61,7 @@ function main({ strict = false, apiOverride } = {}) {
     pr.state !== "open" ||
     pr.draft ||
     pr.base.ref !== "main" ||
+    (publicSource && !ownedPublicSourcePr(pr)) ||
     (!editor && pr.user.login !== repo.split("/")[0]) ||
     pr.head.repo?.full_name !== repo ||
     (process.env.CI_EXPECTED_HEAD && pr.head.sha !== process.env.CI_EXPECTED_HEAD)
@@ -155,6 +162,7 @@ function main({ strict = false, apiOverride } = {}) {
     now.head.sha !== pr.head.sha ||
     now.draft ||
     now.state !== "open" ||
+    (publicSource && !ownedPublicSourcePr(now)) ||
     (strict &&
       (now.base.sha !== pr.base.sha ||
         now.base.ref !== "main" ||

@@ -105,16 +105,18 @@ const args = process.argv.slice(2), route = args.at(-1), mode = process.env.ADMI
 const recovery = mode.startsWith("recovery_"), strict = mode.startsWith("recovery_strict_");
 const changedFiles = [{filename:"docs/ONLY.md"},{filename:".github/workflows/nc-operational-upgrades.yml"}];
 if (recovery) changedFiles.push({filename:".github/workflows/backup-rebuild-lab.yml"}, {filename:".github/workflows/backup-recovery-acceptance.yml"});
-const root = "repos/issha4/myapp";
-const repo = "issha4/myapp";
+const publicSource = mode.startsWith("approved_public");
+const repo = publicSource ? "ismd5-2/myapp" : "issha4/myapp";
+const root = "repos/" + repo;
 const history = fs.existsSync(process.env.ADMISSION_FIXTURE_CALLS) ? fs.readFileSync(process.env.ADMISSION_FIXTURE_CALLS,"utf8").trim().split("\\n").filter(Boolean).map(JSON.parse) : [];
 fs.appendFileSync(process.env.ADMISSION_FIXTURE_CALLS, JSON.stringify(route)+"\\n");
 let response;
 if (args[0] !== "api") throw Error("Unexpected CLI command");
-if (route === root) response = {id: mode === "wrong_repository" ? 42 : 1414460988, private: mode !== "public_repository", full_name: "issha4/myapp"};
+if (route === root) response = {id: mode === "wrong_repository" ? 42 : 1414460988, private: !publicSource && mode !== "public_repository", full_name: repo, visibility: publicSource ? "public" : undefined, default_branch:"main",fork:false,archived:false,owner:{id:mode==="approved_public_wrong_owner"?362780921:362780920,login:repo.split("/")[0],type:"User"}};
 else if (route === root+"/pulls/399") {
   const changed = mode === "head_moved" && history.includes(route);
-  response = {state:"open",draft:false,changed_files:changedFiles.length,base:{ref:"main",sha:"c".repeat(40)},user:{login:mode.startsWith("owner_")?mode.slice(6):repo.split("/")[0]},head:{sha:(changed?"b":"a").repeat(40),ref:"feature",repo:{full_name:mode==="fork"?"other/fork":"issha4/myapp"}}};
+  const wrongAuthor = mode === "approved_public_wrong_author" || (mode === "approved_public_author_changed" && history.includes(route));
+  response = {state:"open",draft:false,changed_files:changedFiles.length,base:{ref:"main",sha:"c".repeat(40),repo:{full_name:repo,id:1414460988,private:!publicSource}},user:{login:mode.startsWith("owner_")?mode.slice(6):repo.split("/")[0],id:wrongAuthor?1:362780920,type:"User"},head:{sha:(changed?"b":"a").repeat(40),ref:"feature",repo:{full_name:mode==="fork"?"other/fork":repo,id:mode==="approved_public_fork"?42:1414460988,private:!publicSource}}};
 } else if (route === root+"/pulls/399/files?per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
   response = [changedFiles.slice(0,1),changedFiles.slice(1)];
 } else if (route === root+"/actions/runs?event=pull_request&head_sha="+"a".repeat(40)+"&per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
@@ -169,14 +171,20 @@ process.stdout.write(JSON.stringify(response));
       ["wrong_expected_head", 2],
       ["wrong_repository", 2],
       ["public_repository", 2],
+      ["approved_public", 0],
+      ["approved_public_wrong_owner", 2],
+      ["approved_public_wrong_author", 2],
+      ["approved_public_author_changed", 2],
+      ["approved_public_fork", 2],
       ["fork", 2]
     ]) {
+      const repository = mode.startsWith("approved_public") ? "ismd5-2/myapp" : "issha4/myapp";
       fs.writeFileSync(calls, "");
       const result = spawnSync(process.execPath, [path.resolve(__dirname, "../../scripts/ci-required-suites.cjs")], {
         env: {
           ...process.env,
           PATH: temporary + path.delimiter + process.env.PATH,
-          REPO: "issha4/myapp",
+          REPO: repository,
           PR_NUMBER: "399",
           CI_EXPECTED_HEAD: mode === "wrong_expected_head" ? "b".repeat(40) : "a".repeat(40),
           CI_STRICT_EVIDENCE: String(mode.startsWith("recovery_strict_")),
@@ -208,12 +216,12 @@ process.stdout.write(JSON.stringify(response));
       }
       assert.doesNotMatch(result.stderr, /Unexpected or noncanonical API route/);
       const requested = fs.readFileSync(calls, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse);
-      assert.equal(requested[0], "repos/issha4/myapp", "repository identity request must not have a trailing slash");
+      assert.equal(requested[0], `repos/${repository}`, "repository identity request must not have a trailing slash");
       assert.ok(
         requested.every(route => !route.includes("/actions/workflows/")),
         "new PR workflows use the paginated run catalog"
       );
-      if (["success", "owner_issha4", "recovery_pass", "recovery_strict_pass"].includes(mode)) {
+      if (["success", "owner_issha4", "recovery_pass", "recovery_strict_pass", "approved_public"].includes(mode)) {
         assert.match(result.stdout, /PASS operations-ci.yml 123/);
         assert.equal(requested.filter(route => route.includes("/actions/runs?")).length, 1);
       }
@@ -236,11 +244,13 @@ process.stdout.write(JSON.stringify(response));
           "recovery_pending",
           "recovery_failure",
           "recovery_pass",
-          "recovery_strict_pass"
+          "recovery_strict_pass",
+          "approved_public",
+          "approved_public_author_changed"
         ].includes(mode)
       )
         assert.equal(
-          requested.filter(route => route === "repos/issha4/myapp/pulls/399").length,
+          requested.filter(route => route === `repos/${repository}/pulls/399`).length,
           2,
           "final head fence must execute"
         );

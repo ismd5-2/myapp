@@ -11,6 +11,7 @@ import argparse
 import datetime
 import ast
 import copy
+from contextlib import ExitStack
 import fcntl
 import hashlib
 import importlib.util
@@ -20,6 +21,7 @@ from pathlib import Path
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -88,10 +90,13 @@ def command_error(args, error):
             "fleet_policy_unavailable", "healthy_peer_required", "host_operation_busy", "routing_reload_not_verified",
             "editor_local_primary_not_routed", "node_not_ready", "php_curl_required",
         )))
-    if len(args) == 3 and tuple(args[:2]) == ("php", str(HOST_UPDATE / "verify-release-ci.php")):
+    if len(args) == 3 and args[0] == "php" and args[1] in (
+        str(HOST_UPDATE / "verify-release-ci.php"), str(ROOT / "scripts/verify-release-ci.php"),
+    ):
         context = ("release_ci", "reason", frozenset((
             "invalid_target", "github_ci_token_missing", "invalid_repository",
-            "github_ci_unavailable", "ci_not_passed",
+            "github_ci_unavailable", "ci_not_passed", "main_sha_changed",
+            "public_source_context_rejected", "public_source_repository_rejected", "public_source_run_unverified",
         )))
     if (len(args) == 4 and tuple(args[:3]) == ("php", str(ADMIN_OPERATIONS), "admin-operations")
             and args[3] in ("capacity-reserve", "capacity-release")):
@@ -663,6 +668,22 @@ class Production:
                      timeout=300)
         print("PASS: runtime and required live provider smoke")
 
+    def stage_public_ci_verifier(self, cleanup):
+        require(self.repository == "ismd5-2/myapp" and os.environ.get("QUANGIT_DEPLOY_WORKFLOW") == "1"
+                and os.environ.get("QUANGIT_CI_VERIFIED_SHA") == self.sha,
+                "public_source_context_rejected")
+        target = HOST_UPDATE / "verify-release-ci.php"
+        source = ROOT / "scripts/verify-release-ci.php"
+        metadata = target.lstat()
+        require(stat.S_ISREG(metadata.st_mode) and metadata.st_uid == os.geteuid()
+                and not (metadata.st_mode & 0o022) and source.is_file() and not source.is_symlink(),
+                "public_source_verifier_untrusted")
+        # Verify with the checked-out code before changing the installed copy.
+        # Fleet calls the installed helper while the release lock is held.
+        self.command("php", str(source), self.sha)
+        cleanup.callback(atomic, target, target.read_bytes(), stat.S_IMODE(metadata.st_mode))
+        atomic(target, source.read_bytes())
+
     def install_helpers(self):
         require(bool(SHA.fullmatch(self.sha)) and self.git("rev-parse", "HEAD") == self.sha,
                 "helper_source_release_mismatch")
@@ -739,7 +760,7 @@ def main():
     os.umask(0o077)
     require(bool(SHA.fullmatch(args.target)), "target_sha_invalid")
     lock_fd = os.open("/tmp/quangit-deploy.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(lock_fd, "r+") as lock:
+    with os.fdopen(lock_fd, "r+") as lock, ExitStack() as cleanup:
         require(os.fstat(lock.fileno()).st_uid == 0, "deployment_lock_owner")
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -804,6 +825,8 @@ def main():
         runtime.preflight()
         if args.preflight:
             return
+        if os.environ.get("QUANGIT_CI_PUBLIC_SOURCE") == "true":
+            runtime.stage_public_ci_verifier(cleanup)
         runtime.command("php", str(HOST_UPDATE / "verify-release-ci.php"), args.target)
         analysis = runtime.release_scope()
         decision = analysis["state"]
@@ -829,6 +852,8 @@ def main():
             runtime.reserve()
             image = runtime.image()
             rollout(runtime, image, args.target)
+            # Rollout verified readiness and installed the target's helpers.
+            cleanup.pop_all()
         finally:
             runtime.release_capacity()
         # Fleet may still be converging after primary activation. Keep the

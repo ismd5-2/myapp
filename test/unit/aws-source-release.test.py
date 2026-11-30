@@ -1,4 +1,5 @@
 import copy
+from contextlib import ExitStack
 import importlib.util
 import io
 import json
@@ -96,6 +97,39 @@ class FakeRuntime:
 
 
 class SourceReleaseTests(unittest.TestCase):
+    def test_public_source_stages_verified_ci_helper_under_release_cleanup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            helper = directory / "host" / "verify-release-ci.php"
+            candidate = directory / "scripts" / "verify-release-ci.php"
+            helper.parent.mkdir()
+            candidate.parent.mkdir()
+            helper.write_bytes(b"previous verifier")
+            helper.chmod(0o600)
+            candidate.write_bytes(b"verified candidate")
+            env = {"UPDATE_GITHUB_REPOSITORY": "ismd5-2/myapp",
+                   "QUANGIT_DEPLOY_WORKFLOW": "1", "QUANGIT_CI_VERIFIED_SHA": NEW}
+            with patch.dict(os.environ, env), patch.object(release, "HOST_UPDATE", helper.parent), \
+                    patch.object(release, "ROOT", directory):
+                runtime = release.Production(NEW)
+                with patch.object(runtime, "command", side_effect=release.Blocked("ci_not_passed")), ExitStack() as stack:
+                    with self.assertRaisesRegex(release.Blocked, "ci_not_passed"):
+                        runtime.stage_public_ci_verifier(stack)
+                self.assertEqual(helper.read_bytes(), b"previous verifier")
+                with patch.object(runtime, "command", return_value="verified") as verify:
+                    with ExitStack() as stack:
+                        runtime.stage_public_ci_verifier(stack)
+                        self.assertEqual(helper.read_bytes(), b"verified candidate")
+                    self.assertEqual(helper.read_bytes(), b"previous verifier")
+                    verify.assert_called_once_with("php", str(candidate), NEW)
+                    with ExitStack() as stack:
+                        runtime.stage_public_ci_verifier(stack)
+                        stack.pop_all()
+                    self.assertEqual(helper.read_bytes(), b"verified candidate")
+                with patch.dict(os.environ, {"QUANGIT_CI_VERIFIED_SHA": OLD}), ExitStack() as stack:
+                    with self.assertRaisesRegex(release.Blocked, "public_source_context_rejected"):
+                        runtime.stage_public_ci_verifier(stack)
+
     def test_backup_journal_uses_verified_receipt_among_application_logs(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

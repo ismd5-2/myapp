@@ -141,7 +141,12 @@ test("GitHub and direct deploy select CI-verified AWS source controller before m
   assert.ok(workflow.indexOf("MODE_GUARD=") < workflow.indexOf("DEPLOY_SCRIPT="));
   assert.match(deploy, /git archive "\$AWS_TARGET"/);
   assert.match(deploy, /scripts\/ci\/production-target-compose-guard\.py ops\/production\/aws-source-compose\.json/);
-  assert.ok(deploy.indexOf('verify-release-ci.php "$AWS_TARGET"') < deploy.indexOf('git archive "$AWS_TARGET"'));
+  assert.match(deploy, /git archive "\$AWS_TARGET" scripts\/verify-release-ci\.php/);
+  const privateVerification = deploy.indexOf('php /www/server/app-update/verify-release-ci.php "$AWS_TARGET"');
+  const controllerArchive = deploy.search(/git archive "\$AWS_TARGET" \\\n\s+scripts\/ci\/aws-source-release\.py/);
+  assert.ok(privateVerification >= 0 && privateVerification < controllerArchive);
+  const publicVerification = controller.indexOf("runtime.stage_public_ci_verifier(cleanup)");
+  assert.ok(publicVerification >= 0 && publicVerification < controller.indexOf("analysis = runtime.release_scope()"));
   assert.ok(deploy.indexOf("AWS_ARGS=(--target") < deploy.indexOf("exec 9>"));
   assert.ok(controller.lastIndexOf("runtime.preflight()") < controller.indexOf("analysis = runtime.release_scope()"));
   assert.ok(controller.indexOf("runtime.preflight()") < controller.indexOf("image = runtime.image()"));

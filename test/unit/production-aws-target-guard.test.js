@@ -127,28 +127,41 @@ test("Ubuntu sudo wrapper preserves validated parameters without evaluating thei
   const probe =
     remote.slice(0, guardAt) +
     "cat >/dev/null\n" +
-    'printf "%s\\n" "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" "$QUANGIT_DEPLOY_WORKFLOW" "$QUANGIT_PRODUCTION_RUN_ID" "$QUANGIT_PRODUCTION_RUN_ATTEMPT" "$UPDATE_GITHUB_REPOSITORY"' +
+    'printf "%s\\n" "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" "$QUANGIT_DEPLOY_WORKFLOW" "$QUANGIT_PRODUCTION_RUN_ID" "$QUANGIT_PRODUCTION_RUN_ATTEMPT" "$UPDATE_GITHUB_REPOSITORY" "$QUANGIT_CI_PUBLIC_SOURCE"' +
     remote.slice(closeAt);
   const marker = path.join(dir, "must-not-exist");
   const appDir = '/tmp/a space $(touch "' + marker + '")';
   const sha = "a".repeat(40),
     host = "ip-172-31-31-107";
-  const result = spawnSync("bash", ["-s"], {
-    input: probe,
-    encoding: "utf8",
-    timeout: 5000,
-    env: {
-      ...process.env,
-      PATH: dir + path.delimiter + process.env.PATH,
-      QUANGIT_CI_VERIFIED_SHA: sha,
-      QUANGIT_EXPECTED_DEPLOY_HOSTNAME: host,
-      QUANGIT_PRODUCTION_APP_DIR: appDir,
-      QUANGIT_PRODUCTION_RUN_ID: "12345",
-      QUANGIT_PRODUCTION_RUN_ATTEMPT: "2",
-      QUANGIT_PRODUCTION_REPOSITORY: "issha4/myapp"
-    }
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(result.stdout.trim().split("\n"), [sha, host, appDir, "1", "12345", "2", "issha4/myapp"]);
+  for (const [repo, publicSource, credential, allowed] of [
+    ["issha4/myapp", "false", "", true],
+    ["ismd5-2/myapp", "true", "", true],
+    ["issha4/myapp", "true", "", false],
+    ["ismd5-2/myapp", "true", "/tmp/staged-credential", false],
+    ["ismd5-2/myapp", "yes", "", false]
+  ]) {
+    const result = spawnSync("bash", ["-s"], {
+      input: probe,
+      encoding: "utf8",
+      timeout: 5000,
+      env: {
+        ...process.env,
+        PATH: dir + path.delimiter + process.env.PATH,
+        QUANGIT_CI_VERIFIED_SHA: sha,
+        QUANGIT_EXPECTED_DEPLOY_HOSTNAME: host,
+        QUANGIT_PRODUCTION_APP_DIR: appDir,
+        QUANGIT_PRODUCTION_RUN_ID: "12345",
+        QUANGIT_PRODUCTION_RUN_ATTEMPT: "2",
+        QUANGIT_PRODUCTION_REPOSITORY: repo,
+        QUANGIT_CI_PUBLIC_SOURCE: publicSource,
+        QUANGIT_CI_CREDENTIAL_PATH: credential
+      }
+    });
+    assert.equal(result.status, allowed ? 0 : 1, result.stderr);
+    assert.deepEqual(
+      result.stdout.trim().split("\n"),
+      allowed ? [sha, host, appDir, "1", "12345", "2", repo, publicSource] : [""]
+    );
+  }
   assert.equal(fs.existsSync(marker), false);
 });

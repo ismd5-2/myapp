@@ -2,6 +2,7 @@
 // Treat workflow_run as a wake-up hint, never as evidence of success.
 const { createHash } = require("node:crypto");
 const manifest = require("../ops/ci-required-suites.json");
+const { publicSourceIdentity, ownedPublicSourcePr } = require("./ci-public-source.cjs");
 const REPO_ID = 1414460988;
 const SHA = /^[a-f0-9]{40}$/;
 const isSha = value => typeof value === "string" && SHA.test(value);
@@ -22,12 +23,16 @@ const terminal = new Set([
   "neutral",
   "stale"
 ]);
-function classify(payload) {
+function classify(payload, { allowPublic = false } = {}) {
   const r = payload?.workflow_run;
+  const source = payload?.repository;
+  // Only the read-only evaluator accepts a public wake-up. Its live repository
+  // and PR queries verify the complete identity before evaluating evidence.
+  const publicSource = allowPublic && publicSourceIdentity(source);
   if (
     payload?.action !== "completed" ||
-    payload.repository?.id !== REPO_ID ||
-    payload.repository?.private !== true ||
+    source?.id !== REPO_ID ||
+    (source.private !== true && !publicSource) ||
     !r ||
     !paths.has(r.path) ||
     r.event !== "pull_request" ||
@@ -60,6 +65,7 @@ function classify(payload) {
   if (lab ? r.display_title !== "Lab CI " + p.head.sha : r.head_sha !== p.head.sha) return null;
   return {
     repo_id: REPO_ID,
+    ...(publicSource ? { public_source: true } : {}),
     pr: p.number,
     sha: p.head.sha,
     base: p.base.sha,
@@ -92,7 +98,7 @@ function current(event, run, pr) {
     pr.state === "open" &&
     pr.draft === false &&
     pr.head?.repo?.id === REPO_ID &&
-    pr.head?.repo?.private === true &&
+    (event.public_source ? ownedPublicSourcePr(pr) : pr.head?.repo?.private === true) &&
     pr.base?.repo?.id === REPO_ID &&
     pr.base?.ref === "main" &&
     pr.head?.ref === event.branch &&
