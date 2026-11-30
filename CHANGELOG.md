@@ -5,6 +5,12 @@
 - Admin đổi email của bản thân hoặc người dùng khác mà không gửi thư xác minh; đánh dấu đã xác minh ngay, thu hồi token cũ và các phiên khác, ghi audit cùng giao dịch.
 - Thêm `/open-api` với ví dụ cURL/Node.js, endpoint, tham số, schema, lỗi và giới hạn từ đặc tả dùng chung. Giữ `/api/core/openapi.json` cho công cụ nhập OpenAPI.
 
+## Xác thực lại khi liên kết tài khoản — 01/12/2026
+
+- Mở hộp xác thực ngay tại Hồ sơ → Bảo mật trước khi liên kết hoặc hủy liên kết Google, Facebook và Telegram nếu lần xác thực gần nhất đã quá 5 phút. Xác thực thành công tiếp tục đúng thao tác đã chọn.
+- Nhập mật khẩu hiện tại và mã 2FA/mã khôi phục khi tài khoản yêu cầu; hỗ trợ hiện/ẩn mật khẩu và sửa lỗi ngay trong hộp thoại. Tài khoản chưa đặt mật khẩu có lựa chọn rõ ràng để đăng xuất rồi đăng nhập lại.
+- Hủy, Escape hoặc rời trang dừng thao tác chờ xác thực. Khóa nút trong lúc xử lý và chặn phản hồi muộn điều hướng sang nhà cung cấp. Phiên bị thu hồi/hết hạn giữa lúc kiểm mật khẩu không được báo xác thực thành công.
+
 ## CAPTCHA khi đăng nhập và khôi phục tài khoản
 
 - Khôi phục CAPTCHA sau lỗi tải hoặc xác minh ngay trong biểu mẫu. reCAPTCHA v3 hiện trạng thái xác minh và tạo token mới mỗi lần gửi. Trình duyệt thử tên miền reCAPTCHA dự phòng khi không tải được từ Google.

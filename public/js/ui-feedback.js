@@ -111,19 +111,22 @@
   }
 
   function dialog(options) {
+    const { signal, ...dialogOptions } = options;
     const task = dialogQueue.then(async () => {
+      if (signal?.aborted) return { isConfirmed: false };
       try {
         await ensureDialogAssets();
       } catch (_) {
-        toast(App.t("frontend.ui_feedback.unable_to_open_dialog_please_reload"), true);
+        if (!signal?.aborted) toast(App.t("frontend.ui_feedback.unable_to_open_dialog_please_reload"), true);
         return { isConfirmed: false };
       }
+      if (signal?.aborted) return { isConfirmed: false };
       if (!window.Swal?.fire) {
         toast(App.t("frontend.ui_feedback.unable_to_open_dialog_please_reload"), true);
         return { isConfirmed: false };
       }
       const target = document.querySelector("dialog[open]") || document.querySelector(".modal.show") || document.body;
-      return window.Swal.fire({
+      const result = window.Swal.fire({
         target,
         text: "",
         heightAuto: false,
@@ -135,8 +138,19 @@
           cancelButton: "btn btn-light",
           input: "form-control"
         },
-        ...options
+        ...dialogOptions
       });
+      const popup = signal ? window.Swal.getPopup() : null;
+      const cancel = () => {
+        if (popup && window.Swal.getPopup() === popup) window.Swal.close();
+      };
+      signal?.addEventListener("abort", cancel, { once: true });
+      try {
+        const response = await result;
+        return signal?.aborted ? { isConfirmed: false } : response;
+      } finally {
+        signal?.removeEventListener("abort", cancel);
+      }
     });
     dialogQueue = task.catch(() => {});
     return task;
@@ -145,9 +159,16 @@
   window.App = Object.assign(window.App || {}, {
     toast,
     alert: message => dialog({ text: String(message ?? ""), icon: "info" }),
-    confirm: async message =>
-      (await dialog({ text: String(message ?? ""), icon: "warning", showCancelButton: true, focusCancel: true }))
-        .isConfirmed === true,
+    confirm: async (message, { signal } = {}) =>
+      (
+        await dialog({
+          text: String(message ?? ""),
+          icon: "warning",
+          showCancelButton: true,
+          focusCancel: true,
+          signal
+        })
+      ).isConfirmed === true,
     prompt: async (message, initialValue = "", options = {}) => {
       const result = await dialog({
         text: String(message ?? ""),

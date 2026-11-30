@@ -25,6 +25,8 @@ const emailTemplates = services.emailTemplates;
 const logger = services.logger;
 const validation = require("../services/validation");
 const csrf = require("../middleware/csrf");
+const AuthSession = require("../models/AuthSession");
+const User = require("../models/User");
 
 // Giới hạn theo IP: chống một máy spam nhiều tài khoản.
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, scope: "auth" });
@@ -499,21 +501,35 @@ router.get("/api-keys", middleware.auth, async (req, res, next) => {
 router.use("/admin-access", middleware.auth, require("./adminAccess"));
 
 router.get("/reauth-status", middleware.auth, async (req, res) => {
-  const session = await require("../models/AuthSession")
-    .findById(req.authSessionId)
-    .select("createdAt reauthenticatedAt")
-    .lean();
+  res.set("Cache-Control", "no-store");
+  const [session, user] = await Promise.all([
+    AuthSession.findOne({
+      _id: req.authSessionId,
+      user: req.user._id,
+      revokedAt: null,
+      expiresAt: { $gt: new Date() }
+    })
+      .select("createdAt reauthenticatedAt")
+      .lean(),
+    User.findById(req.user._id).select("passwordSet settings.f2a.active").lean()
+  ]);
+  if (!session || !user) return res.apiError(401, "errors.invalid_token");
   res.apiSuccess({
-    recent: !!session && Date.now() - new Date(session.reauthenticatedAt || session.createdAt).getTime() < 5 * 60000
+    recent: Date.now() - new Date(session.reauthenticatedAt || session.createdAt).getTime() < 5 * 60000,
+    passwordAvailable: user.passwordSet !== false,
+    twoFactorRequired: user.settings?.f2a?.active === true
   });
 });
 router.post("/reauthenticate", middleware.auth, sensitiveLimiter, async (req, res) => {
+  res.set("Cache-Control", "no-store");
   await authService.reauthenticate(req.user._id, req.body);
-  await require("../models/AuthSession").updateOne(
-    { _id: req.authSessionId, user: req.user._id, revokedAt: null },
-    { $set: { reauthenticatedAt: new Date() } }
+  const verifiedAt = new Date();
+  const updated = await AuthSession.updateOne(
+    { _id: req.authSessionId, user: req.user._id, revokedAt: null, expiresAt: { $gt: verifiedAt } },
+    { $set: { reauthenticatedAt: verifiedAt } }
   );
-  res.apiSuccess({ expiresAt: new Date(Date.now() + 5 * 60000) });
+  if (updated.matchedCount !== 1) return res.apiError(401, "errors.invalid_token");
+  res.apiSuccess({ expiresAt: new Date(verifiedAt.getTime() + 5 * 60000) });
 });
 
 router.patch("/api-keys/:id", middleware.auth, sensitiveLimiter, async (req, res) => {

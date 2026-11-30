@@ -11,13 +11,21 @@ const Config = require("../../models/Config");
 const LoginFlow = require("../../models/LoginFlow");
 const LoginAttempt = require("../../models/LoginAttempt");
 const SocialIdentity = require("../../models/SocialIdentity");
+const AuthSession = require("../../models/AuthSession");
 const rateLimit = require("../../middleware/rateLimit");
 
 test("social login, Telegram passwordless OTP and server-side CAPTCHA policies", { timeout: 120000 }, async t => {
   assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
   await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_login_methods" });
   await mongoose.connection.dropDatabase();
-  await Promise.all([User.init(), Config.init(), LoginFlow.init(), LoginAttempt.init(), SocialIdentity.init()]);
+  await Promise.all([
+    User.init(),
+    Config.init(),
+    LoginFlow.init(),
+    LoginAttempt.init(),
+    SocialIdentity.init(),
+    AuthSession.init()
+  ]);
   const priorUrl = process.env.APP_URL;
   const originalFetch = global.fetch;
   const server = createApp().listen(0, "127.0.0.1");
@@ -342,6 +350,151 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
 
       await configure({ captchaProvider: "recaptcha_v3" });
       assert.equal(services.loginMethodsSettings.publicSettings().captchaProvider, "recaptcha_v3");
+    });
+    await t.test("account linking requires fresh authentication and exposes usable credential metadata", async () => {
+      rateLimit.reset();
+      const account = await User.create({
+        name: "Reauthentication",
+        email: "reauth@example.invalid",
+        passwordHash: await bcrypt.hash(password, 8),
+        settings: { loginAlerts: false }
+      });
+      const c = await client(account);
+      const session = await AuthSession.findOne({ tokenHash: services.socialLogin.hash(c.jar.auth_token) });
+      let status = await c.request("/api/auth/reauth-status");
+      assert.equal(status.status, 200);
+      assert.equal(status.headers.get("cache-control"), "no-store");
+      assert.deepEqual(status.payload.data, { recent: true, passwordAvailable: true, twoFactorRequired: false });
+      const staleAt = new Date(Date.now() - 6 * 60000);
+      await AuthSession.updateOne({ _id: session._id }, { $set: { reauthenticatedAt: staleAt } });
+      status = await c.request("/api/auth/reauth-status");
+      assert.equal(status.payload.data.recent, false);
+      for (const provider of ["google", "facebook", "telegram"]) {
+        const path = provider === "telegram" ? "/api/auth/telegram" : "/api/auth/social/" + provider;
+        for (const [url, method] of [
+          [path + "/link", "POST"],
+          [path, "DELETE"]
+        ]) {
+          const rejected = await c.request(url, method === "POST" ? {} : undefined, method);
+          assert.equal(rejected.status, 403, url);
+          assert.equal(rejected.payload.messageKey, "auth.reauthentication_required");
+        }
+      }
+      assert.equal(await LoginFlow.countDocuments({ user: account._id }), 0);
+      const invalid = await c.request("/api/auth/reauthenticate", { currentPassword: "incorrect-password" });
+      assert.equal(invalid.status, 400);
+      assert.equal(invalid.payload.messageKey, "auth.current_password_invalid");
+      assert.equal((await AuthSession.findById(session._id)).reauthenticatedAt.getTime(), staleAt.getTime());
+      const verified = await c.request("/api/auth/reauthenticate", { currentPassword: password });
+      assert.equal(verified.status, 200);
+      assert.equal(verified.headers.get("cache-control"), "no-store");
+      const refreshed = await AuthSession.findById(session._id);
+      assert.equal(
+        new Date(verified.payload.data.expiresAt).getTime(),
+        refreshed.reauthenticatedAt.getTime() + 5 * 60000
+      );
+      assert.equal((await c.request("/api/auth/reauth-status")).payload.data.recent, true);
+      for (const provider of ["google", "facebook", "telegram"]) {
+        const path = provider === "telegram" ? "/api/auth/telegram/link" : "/api/auth/social/" + provider + "/link";
+        assert.equal((await c.request(path, {})).status, 200, path);
+      }
+      assert.equal(await LoginFlow.countDocuments({ user: account._id }), 3);
+      await User.updateOne({ _id: account._id }, { $set: { passwordSet: false } });
+      assert.equal((await c.request("/api/auth/reauth-status")).payload.data.passwordAvailable, false);
+      await User.updateOne({ _id: account._id }, { $set: { passwordSet: true } });
+      assert.equal((await c.request("/api/auth/reauth-status")).payload.data.passwordAvailable, true);
+    });
+    await t.test("reauthentication preserves TOTP and single-use recovery codes", async () => {
+      rateLimit.reset();
+      const secret = services.totp.generateSecret();
+      const recovery = "A1B2-C3D4-E5F6";
+      const account = await User.create({
+        name: "Reauthentication two factor",
+        email: "reauth-2fa@example.invalid",
+        passwordHash: await bcrypt.hash(password, 8),
+        settings: {
+          loginAlerts: false,
+          f2a: {
+            active: true,
+            secret: require("../../services/secretCrypto").encrypt(secret),
+            recoveryCodeHashes: [services.socialLogin.hash(recovery.replaceAll("-", ""))]
+          }
+        }
+      });
+      const c = await client(account);
+      const session = await AuthSession.findOne({ tokenHash: services.socialLogin.hash(c.jar.auth_token) });
+      const staleAt = new Date(Date.now() - 6 * 60000);
+      const expireRecentAuth = () =>
+        AuthSession.updateOne({ _id: session._id }, { $set: { reauthenticatedAt: staleAt } });
+      await expireRecentAuth();
+      assert.deepEqual((await c.request("/api/auth/reauth-status")).payload.data, {
+        recent: false,
+        passwordAvailable: true,
+        twoFactorRequired: true
+      });
+      for (const code of [undefined, "invalid-code"]) {
+        const rejected = await c.request("/api/auth/reauthenticate", { currentPassword: password, code });
+        assert.equal(rejected.status, 400);
+        assert.equal(rejected.payload.messageKey, "auth.two_factor_invalid");
+        assert.equal((await AuthSession.findById(session._id)).reauthenticatedAt.getTime(), staleAt.getTime());
+      }
+      const code = services.totp.totpAt(secret, Date.now());
+      assert.equal((await c.request("/api/auth/reauthenticate", { currentPassword: password, code })).status, 200);
+      await expireRecentAuth();
+      assert.equal((await c.request("/api/auth/reauthenticate", { currentPassword: password, code })).status, 400);
+      assert.equal(
+        (await c.request("/api/auth/reauthenticate", { currentPassword: password, code: recovery })).status,
+        200
+      );
+      await expireRecentAuth();
+      assert.equal(
+        (await c.request("/api/auth/reauthenticate", { currentPassword: password, code: recovery })).status,
+        400
+      );
+      assert.equal((await c.request("/api/auth/reauth-status")).payload.data.recent, false);
+    });
+    await t.test("reauthentication cannot revive an invalidated session during password verification", async () => {
+      rateLimit.reset();
+      const account = await User.create({
+        name: "Reauthentication race",
+        email: "reauth-race@example.invalid",
+        passwordHash: await bcrypt.hash(password, 8),
+        settings: { loginAlerts: false }
+      });
+      const originalReauthenticate = services.auth.reauthenticate;
+      try {
+        for (const kind of ["revoked", "expired", "removed", "other-owner"]) {
+          const c = await client(account);
+          const session = await AuthSession.findOne({ tokenHash: services.socialLogin.hash(c.jar.auth_token) });
+          const staleAt = new Date(Date.now() - 6 * 60000);
+          await AuthSession.updateOne({ _id: session._id }, { $set: { reauthenticatedAt: staleAt } });
+          services.auth.reauthenticate = async (...args) => {
+            const verified = await originalReauthenticate(...args);
+            if (kind === "removed") await AuthSession.deleteOne({ _id: session._id });
+            else
+              await AuthSession.updateOne(
+                { _id: session._id },
+                {
+                  $set:
+                    kind === "revoked"
+                      ? { revokedAt: new Date() }
+                      : kind === "expired"
+                        ? { expiresAt: new Date(0) }
+                        : { user: other._id }
+                }
+              );
+            return verified;
+          };
+          const result = await c.request("/api/auth/reauthenticate", { currentPassword: password });
+          assert.equal(result.status, 401, kind);
+          assert.equal(result.payload.messageKey, "errors.invalid_token", kind);
+          const unchanged = await AuthSession.findById(session._id);
+          if (unchanged) assert.equal(unchanged.reauthenticatedAt.getTime(), staleAt.getTime(), kind);
+          assert.equal((await c.request("/api/auth/reauth-status")).status, 401, kind);
+        }
+      } finally {
+        services.auth.reauthenticate = originalReauthenticate;
+      }
     });
     await t.test("Google signature/nonce validation, browser state, safe redirect and single use", async () => {
       rateLimit.reset();

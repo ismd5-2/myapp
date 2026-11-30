@@ -39,6 +39,8 @@ on:
     - public/css/ui-feedback.css
     - public/js/login-methods*.js
     - public/js/login-methods.js
+    - public/js/profile-login-methods.js
+    - public/js/recent-auth.js
     - public/js/scripts.js
     - public/js/ui-clipboard.js
     - public/js/ui-feedback.js
@@ -76,6 +78,7 @@ on:
     - test/browser/database-health.test.js
     - test/browser/load-balancer.test.js
     - test/browser/login-methods.test.js
+    - test/browser/profile-login-methods.browser.test.js
     - test/browser/object-storage.test.js
     - test/browser/registration-policy.browser.test.js
     - test/browser/ui3-admin-tracing.browser.test.js
@@ -167,7 +170,7 @@ jobs:
     name: Credential browser checks
     if: needs.scope.outputs.credentials_browser == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     services:
       mongodb:
         image: mongo:7
@@ -186,7 +189,7 @@ jobs:
       shell: bash
       run: |
         set -o pipefail
-        PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/credentials.test.js test/browser/login-methods.test.js test/browser/object-storage.test.js test/browser/database-health.test.js test/browser/load-balancer.test.js test/browser/admin-full-ci.test.js test/browser/ui4-form-components.browser.test.js test/browser/ui5-clipboard.browser.test.js 2>&1 | tee credential-browser.log
+        PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/credentials.test.js test/browser/login-methods.test.js test/browser/profile-login-methods.browser.test.js test/browser/object-storage.test.js test/browser/database-health.test.js test/browser/load-balancer.test.js test/browser/admin-full-ci.test.js test/browser/ui4-form-components.browser.test.js test/browser/ui5-clipboard.browser.test.js 2>&1 | tee credential-browser.log
       env:
         NODE_ENV: test
         MONGO_URI: mongodb://127.0.0.1:27017/app_ci
@@ -203,6 +206,7 @@ jobs:
         path: |
           credential-browser.log
           credential-browser.png
+          .tmp/profile-reauth/
         if-no-files-found: ignore
         retention-days: 7
     needs: scope
