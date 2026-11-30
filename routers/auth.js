@@ -702,6 +702,7 @@ router.get("/table-presentation", middleware.auth, async (req, res) => {
 
 router.get("/login-security", middleware.auth, async (req, res, next) => {
   try {
+    res.set("Cache-Control", "private, no-store");
     return res.apiSuccess(await services.loginSecurity.overview(req.user._id, req.authSessionId));
   } catch (error) {
     return next(error);
@@ -745,9 +746,9 @@ router.delete("/sessions/:id", middleware.auth, sensitiveLimiter, async (req, re
     if (!req.authSessionId) return res.apiError(403, "errors.forbidden");
     validation.objectId(req.params.id);
     const revoked = await services.loginSecurity.revokeDeviceSession(req.user._id, req.params.id);
-    const current = String(req.authSessionId) === req.params.id;
+    const current = String(req.authSessionId) === revoked.id;
     await services.userActivity.recordRequest(req.user._id, "session_revoked", req, {
-      sessionId: req.params.id,
+      sessionId: revoked.id,
       targetIp: revoked.ip || "",
       targetUserAgent: revoked.userAgent || "",
       currentSession: current

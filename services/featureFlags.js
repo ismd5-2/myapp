@@ -87,14 +87,37 @@ async function list() {
 
 async function save(input, actor = null, options = {}) {
   const value = normalize(input);
-  const item = await FeatureFlag.findOneAndUpdate(
-    { key: value.key, _trash: { $exists: false } },
-    { $set: { ...value, updatedBy: actor || null } },
-    { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true, session: options.session }
-  ).catch(error => {
-    if (error.code === 11000) throw new AppError(409, "errors.validation");
+  const expected = options.expectedRevision;
+  if (expected != null && (!Number.isSafeInteger(expected) || expected < 0))
+    throw new AppError(400, "errors.validation");
+
+  const changes = { ...value, updatedBy: actor || null };
+  let item;
+  try {
+    if (expected === null) {
+      [item] = await FeatureFlag.create([{ ...changes, revision: 1 }], { session: options.session });
+    } else {
+      const filter = { key: value.key, _trash: { $exists: false } };
+      if (expected === 0) filter.$or = [{ revision: 0 }, { revision: { $exists: false } }];
+      else if (expected !== undefined) filter.revision = expected;
+      item = await FeatureFlag.findOneAndUpdate(
+        filter,
+        { $set: changes, $inc: { revision: 1 } },
+        {
+          new: true,
+          upsert: expected === undefined,
+          runValidators: true,
+          setDefaultsOnInsert: true,
+          session: options.session
+        }
+      );
+    }
+  } catch (error) {
+    if (error.code === 11000)
+      throw new AppError(409, expected === undefined ? "errors.validation" : "admin_roadmap.flag_conflict");
     throw error;
-  });
+  }
+  if (!item) throw new AppError(409, "admin_roadmap.flag_conflict");
   const publish = async () => {
     await reload();
     require("./eventBus")

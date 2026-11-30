@@ -224,10 +224,21 @@ test(
         () => document.querySelector('[data-ui-tags="csv"]').__tagify.value.length === 3
       );
       await coreView.page.$eval('[data-ui-tags="csv"]', input => input.form.requestSubmit());
+      await coreView.page.waitForSelector(".swal2-confirm", { visible: true });
+      const preview = await coreView.page.$eval(".swal2-html-container", dialog => dialog.textContent);
+      assert.match(preview, /Review changes to ui6_flag/);
+      assert.match(preview, /Roles from admin, beta-tester to admin, beta-tester, ops-user/);
+      await coreView.page.click(".swal2-cancel");
+      await coreView.page.waitForSelector(".swal2-container", { hidden: true });
+      assert.equal(flagWrites.length, 0);
+      await coreView.page.$eval('[data-ui-tags="csv"]', input => input.form.requestSubmit());
+      await coreView.page.waitForSelector(".swal2-confirm", { visible: true });
+      await coreView.page.click(".swal2-confirm");
       await coreView.page.waitForFunction(() => document.querySelector(".app-toast-error"));
       assert.equal(flagWrites.length, 1);
       assert.ok(flagWrites[0].csrf);
       assert.deepEqual(flagWrites[0].body.roles, ["admin", "beta-tester", "ops-user"]);
+      assert.equal(flagWrites[0].body.expectedRevision, 0);
       await coreView.page.$eval('[data-ui-tags="csv"]', input => {
         input.disabled = true;
       });

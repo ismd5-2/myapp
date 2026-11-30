@@ -1,3 +1,16 @@
+## Core QuangIT C0–C2 — 2026-11-30
+
+Đã đối chiếu `ismd5-2/myapp` với ID kho `1414460988` và mốc khảo sát `main@5b019f3`. Readiness production trả về sẵn sàng với cùng SHA tại thời điểm khảo sát. Phát triển và kiểm thử Core dùng checkout riêng trên Quangpro.
+
+| Mốc | Nguồn hiện hành và điểm tích hợp | Phạm vi của đợt này |
+| --- | --- | --- |
+| C1 | `AuthSession`, API `/api/auth/login-security` và `/sessions/:id`, `permissionEngine`, `adminPermissions`, `recentAuth`, `AuditLog` | Hiện lần hoạt động, đồng bộ Socket.IO theo tài khoản, liên kết yêu cầu thu hồi với lịch sử, kiểm tra quyền sở hữu và hiệu lực thu hồi |
+| C2 | `backupControl`, bộ điều phối backup host, adapter `backupHost` và Task Center hiện hành | Giữ cùng mã cho lần gửi lại, ghi liên kết audit–tác vụ, kiểm quyền, kiểm xem trước và diễn tập trên MongoDB/Redis cách ly |
+| C3 | Configuration Center, Feature Flags, Update Management và release-scope reconciliation | Đối chiếu lại test phiên bản cấu hình, xác minh runtime và tình huống rollback trước khi mở rộng |
+| C4–C6 | Hộp thông báo người dùng, Tổng quan Admin, upload/nhập và thùng rác, Studio và bản dịch | Rà từng điểm tích hợp theo các phụ thuộc trong kế hoạch Core |
+
+Sự kiện phiên chỉ yêu cầu các thiết bị cùng tài khoản đọc lại danh sách. Lượt cập nhật nền giữ nội dung người dùng đang chỉnh trong biểu mẫu. Yêu cầu khôi phục vẫn đi qua xác thực gần đây, kiểm quyền, xác minh bản sao và khóa tiếp nhận. Lượt thử lại đối chiếu người khởi tạo, bản sao, thành phần và bằng chứng xem trước với yêu cầu đã ghi.
+
 ## Metronic DataTables — đợt mở rộng 30/11/2026
 
 Mã trên nhánh rollout đăng ký 132 ID cấu hình, gồm các bảng Admin, tài khoản và bảng trong Addon. Đợt mở rộng thêm Fleet/Load Balancer, Giám sát API, Trình kiểm tra thao tác, Quản lý, Sửa chữa, Phòng thủ, Android Automation, lịch sử mạng/thông báo, Browser Storage, Database Health, Workbench, Storage/Cache và phạm vi tệp Update Management. Các bảng thuộc cùng màn hình hoặc hộp thoại có cấu hình riêng. [Ma trận nguồn](UI3_TABLE_INVENTORY.md)
