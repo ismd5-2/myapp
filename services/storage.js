@@ -187,6 +187,39 @@ async function list(ns, options = {}) {
   return files.sort((a, b) => new Date(b.modifiedAt) - new Date(a.modifiedAt));
 }
 
+async function browse(ns, input = {}) {
+  assertLocal();
+  const table = require("./tablePresentation");
+  const limit = require("./validation").integer(input.limit, { min: 1, max: 100, fallback: 50 });
+  if (limit === null) throw new AppError(400, "errors.validation");
+  const pageOffset = table.offset(input, limit);
+  const cursor = input.cursor;
+  if (cursor !== undefined && (typeof cursor !== "string" || !/^\d{1,8}$/.test(cursor)))
+    throw new AppError(400, "errors.validation");
+  const start = pageOffset ?? Number(cursor || 0);
+  const match = table.pattern(input.q);
+  const dir = directory(ns);
+  const entries = await fs.readdir(dir, { withFileTypes: true }).catch(error => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  const names = entries
+    .filter(entry => entry.isFile() && (!match || match.test(entry.name)))
+    .map(entry => entry.name)
+    .sort();
+  const items = (
+    await Promise.all(
+      names.slice(start, start + limit).map(async name => {
+        const stat = await fs.lstat(path.join(dir, name)).catch(error => {
+          if (error.code !== "ENOENT") throw error;
+        });
+        return stat?.isFile() ? { name, url: url(ns, name), bytes: stat.size, modifiedAt: stat.mtime } : null;
+      })
+    )
+  ).filter(Boolean);
+  return { items, total: names.length, ...(pageOffset === null ? { hasMore: start + limit < names.length } : {}) };
+}
+
 async function walk(dir, relative = "", result = { files: 0, bytes: 0, namespaces: new Map() }) {
   let entries;
   try {
@@ -321,6 +354,7 @@ module.exports = {
   save,
   remove,
   list,
+  browse,
   stats,
   imageExtension
 };

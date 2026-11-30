@@ -69,12 +69,45 @@
           if (Math.abs(seconds) >= size || size === 1) return formatter.format(Math.round(seconds / size), unit);
       };
       let loading = false;
+      const controller = new AbortController();
+      const pager = App.ui.snapshotTable({
+        tableId: "account.login-history",
+        preferencesUrl: "/api/auth/table-presentation?table=account.login-history",
+        translate: (key, params) => App.t(["table_controls", key].join("."), params),
+        target: body,
+        isActive: () => root.isConnected && !controller.signal.aborted,
+        searchText: item =>
+          [
+            device(item.userAgent),
+            item.ip,
+            new Date(item.createdAt).toLocaleString(),
+            item.current ? labels.current : item.active ? labels.active : labels.closed
+          ].join(" "),
+        append: (items, { target }) => {
+          for (const item of items) {
+            const row = document.createElement("tr");
+            const name = cell(row, device(item.userAgent), "text-gray-800 fw-semibold");
+            name.title = item.userAgent;
+            cell(row, item.ip || "—", "text-nowrap");
+            const time = cell(row, relative(item.createdAt), "text-nowrap");
+            time.title = new Date(item.createdAt).toLocaleString();
+            const state = cell(row, item.current ? labels.current : item.active ? labels.active : labels.closed);
+            state.className = "text-nowrap " + (item.current ? "text-success" : "text-muted");
+            target.append(row);
+          }
+        }
+      });
+      App.onPageCleanup?.(() => {
+        controller.abort();
+        pager.destroy();
+        delete root.dataset.bound;
+      });
       async function load() {
         if (loading || !root.isConnected) return;
         loading = true;
         refresh.disabled = true;
         try {
-          const response = await App.request("/api/auth/login-security");
+          const response = await App.request("/api/auth/login-security", { signal: controller.signal });
           if (!root.isConnected) return;
           const data = response.data;
           form.elements.loginAlerts.checked = data.loginAlerts;
@@ -125,23 +158,7 @@
             sessions.append(row);
           }
           if (!data.sessions.length) sessions.textContent = labels.empty;
-          body.replaceChildren();
-          for (const item of data.items) {
-            const row = document.createElement("tr");
-            const name = cell(row, device(item.userAgent), "text-gray-800 fw-semibold");
-            name.title = item.userAgent;
-            cell(row, item.ip || "—", "text-nowrap");
-            const time = cell(row, relative(item.createdAt), "text-nowrap");
-            time.title = new Date(item.createdAt).toLocaleString();
-            const state = cell(row, item.current ? labels.current : item.active ? labels.active : labels.closed);
-            state.className = "text-nowrap " + (item.current ? "text-success" : "text-muted");
-            body.append(row);
-          }
-          if (!data.items.length) {
-            const row = document.createElement("tr");
-            cell(row, labels.empty).colSpan = 4;
-            body.append(row);
-          }
+          void pager.setItems(data.items);
           pending.replaceChildren();
           if (!data.pending.length) pending.textContent = labels.noPending;
           for (const item of data.pending) {
@@ -193,7 +210,7 @@
             pending.append(row);
           }
         } catch (error) {
-          App.toast(error.message, true);
+          if (error.name !== "AbortError" && root.isConnected) App.toast(error.message, true);
         } finally {
           loading = false;
           refresh.disabled = false;

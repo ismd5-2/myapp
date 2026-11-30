@@ -86,7 +86,7 @@ Tài liệu chi tiết: [docs/ANDROID_AGENT_POSTMAN_RECORDER.md](docs/ANDROID_AG
 - Đăng ký `tableId` ổn định, quyền, phạm vi dữ liệu, cột tìm/lọc/sắp xếp và chế độ tương thích cho mỗi bảng dữ liệu mới. Dùng bundle Metronic hiện có và thành phần chung trong `public/js/ui-components.js`.
 - Mặc định phân trang phía máy chủ, 50 dòng/trang. Hiển thị số dòng của trang hiện tại, tổng kết quả lọc và bộ điều hướng có số trang ở dưới bảng. Nhảy tới trang đích bằng một truy vấn đọc trực tiếp. Tìm kiếm trên dữ liệu người xem được phép truy cập và dùng thứ tự ổn định.
 - Cho Admin đặt chế độ phân trang/cuộn tải thêm, kích thước trang/lô và mẫu Metronic tương thích ở Website → Cài đặt bảng dữ liệu. Bảng dùng cursor tuần tự cần có truy vấn vị trí và tổng chính xác trước khi bật nhảy trang.
-- Khi cuộn tải thêm, giới hạn vùng cuộn trong bảng và dùng một bộ điều khiển tải. Bảng nhỏ, danh mục cố định hoặc báo cáo snapshot có thể dùng `App.ui.staticDataTable`. Module cũ chuyển dần theo danh mục UI3, giữ tương thích các API và thao tác hiện có.
+- Khi cuộn tải thêm, giới hạn vùng cuộn trong bảng và dùng một bộ điều khiển tải. Danh mục và báo cáo có snapshot hữu hạn có thể dùng `App.ui.snapshotTable` để áp dụng cấu hình và tìm trong phạm vi snapshot. Bảng nội dung tĩnh dùng `App.ui.staticDataTable` khi cần lọc cục bộ. Module cũ chuyển dần theo danh mục UI3, giữ tương thích các API và thao tác hiện có.
 - Kiểm thử mobile/desktop, tiếng Việt/Anh, trang sâu, tìm kiếm toàn bộ tập dữ liệu, retry, hủy request cũ, cleanup khi rời tab/modal và quyền đọc/thao tác. Android native dùng UI native theo quy ước hiện có.
 
 ## Quy tắc mới bắt buộc — Hướng dẫn Hệ Thống / Hệ Thống Nâng Cao (2026-10-15)

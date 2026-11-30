@@ -763,14 +763,25 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     table.append(head, body);
     wrap.append(table);
     box.append(wrap);
-    historyHandle = App.ui.remoteTable({
+    historyHandle = App.ui.dataTable({
+      tableId: "admin.nginx-history",
+      mode: "cursor",
+      search: true,
       target: body,
       isActive: () => !disposed && current === "history",
-      fetchPage: ({ cursor: next }) =>
+      fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
         request(
-          base + "/history?host=" + encodeURIComponent(host) + (next ? "&cursor=" + encodeURIComponent(next) : "")
+          base +
+            "/history?" +
+            new URLSearchParams({
+              host,
+              limit,
+              q: query.q || "",
+              ...(numbered ? { page } : cursor ? { cursor } : {})
+            }),
+          { signal }
         ),
-      append: rows =>
+      append: (rows, { target }) =>
         rows.forEach(row => {
           const tr = node("tr");
           for (const value of [App.formatDateTime(row.createdAt), row.host, row.instance, t(row.action), t(row.status)])
@@ -791,18 +802,11 @@ window.AdminModuleRegistry.define("nginx", ctx => {
             )
           );
           tr.append(td);
-          body.append(tr);
+          target.append(tr);
         }),
-      onEmpty: () => {
-        const row = node("tr"),
-          cell = node("td", t("empty"));
-        cell.colSpan = 6;
-        row.append(cell);
-        body.append(row);
-      },
       onError: error => App.toast(error.message, true)
     });
-    await historyHandle.reload();
+    await historyHandle.ready;
   }
   async function render(next = current) {
     current = next;

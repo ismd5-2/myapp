@@ -157,7 +157,7 @@ test("Bank user UI applies Metronic 80% infinite scroll and cleanup to two histo
 test("Banking package version advances for explicit addon upgrade", async () => {
   const examples = require("../../services/addons/example");
   const pkg = require("../../services/addons/package");
-  assert.equal((await examples.manifest("banking")).version, "1.4.0");
+  assert.equal((await examples.manifest("banking")).version, "1.4.1");
   const archive = await examples("banking");
-  assert.equal((await pkg.inspect(archive)).manifest.version, "1.4.0");
+  assert.equal((await pkg.inspect(archive)).manifest.version, "1.4.1");
 });

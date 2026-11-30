@@ -539,17 +539,36 @@ module.exports = (host, models, api) => {
     async transactions(owner, input = {}) {
       const limit = input.limit === undefined ? 50 : Number(input.limit);
       if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new BankingError();
+      const page = input.page;
+      if (
+        page !== undefined &&
+        (typeof page !== "string" || !/^[1-9][0-9]{0,4}$/.test(page) || input.before !== undefined)
+      )
+        throw new BankingError();
+      const search = input.q ?? "";
+      if (typeof search !== "string" || search.length > 100) throw new BankingError();
       const query = { owner };
+      if (search.trim()) {
+        const match = new RegExp(search.trim().replace(/[\\^$.*+?()[\]{}|]/g, "\\$&"), "i");
+        query.$or = ["bank", "transactionId", "description"].map(field => ({ [field]: match }));
+      }
       if (input.account) query.account = id(input.account);
       if (input.before) query._id = { $lt: id(input.before) };
       if (input.from || input.to) {
         const period = v.range(input);
         query.occurredAt = { $gte: new Date(period.from), $lt: new Date(new Date(period.to).getTime() + 86400000) };
       }
-      const rows = await Transaction.find(query)
-        .sort({ _id: -1 })
-        .limit(limit + 1)
-        .lean();
+      const ordered = Transaction.find(query).sort({ _id: -1 });
+      const [rows, total] =
+        page === undefined
+          ? [await ordered.limit(limit + 1).lean(), undefined]
+          : await Promise.all([
+              ordered
+                .skip((Number(page) - 1) * limit)
+                .limit(limit)
+                .lean(),
+              Transaction.countDocuments(query)
+            ]);
       return {
         items: rows.slice(0, limit).map(row => ({
           id: String(row._id),
@@ -562,7 +581,7 @@ module.exports = (host, models, api) => {
           currency: row.currency,
           occurredAt: row.occurredAt
         })),
-        nextCursor: rows.length > limit ? String(rows[limit - 1]._id) : null
+        ...(total === undefined ? { nextCursor: rows.length > limit ? String(rows[limit - 1]._id) : null } : { total })
       };
     },
     async jobs(owner) {

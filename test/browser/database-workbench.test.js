@@ -54,6 +54,16 @@ test(
         site_url: base,
         site_language: "vi"
       });
+      await require("../../models/Config").create({
+        key: "table_presentation",
+        type: "object",
+        value: {
+          tables: {
+            "admin.database-collections": { mode: "scroll", batchSize: 25 },
+            "admin.database-query": { mode: "scroll", batchSize: 10 }
+          }
+        }
+      });
       services.realtime.init(server);
       const session = await services.auth.createSession(admin, { get: () => "DB3 Browser", ip: "127.0.0.1" });
       browser = await puppeteer.launch({
@@ -72,7 +82,7 @@ test(
         await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: lang, url: base });
         await page.goto(base + "/admin?tab=core&coreTab=explorer", { waitUntil: "domcontentloaded" });
         await page.waitForSelector("[data-db-explorer] tbody tr", { timeout: 60000 });
-        await page.waitForFunction(() => document.querySelectorAll("[data-db-explorer] tbody tr").length === 20, {
+        await page.waitForFunction(() => document.querySelectorAll("[data-db-explorer] tbody tr").length === 25, {
           timeout: 30000
         });
         assert.equal(
@@ -81,7 +91,7 @@ test(
         );
         await page.$eval("[data-db-explorer] tbody tr:last-child", row => row.scrollIntoView({ block: "end" }));
         for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1100 });
-        await page.waitForFunction(() => document.querySelectorAll("[data-db-explorer] tbody tr").length > 20, {
+        await page.waitForFunction(() => document.querySelectorAll("[data-db-explorer] tbody tr").length > 25, {
           timeout: 18000
         });
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
@@ -122,7 +132,9 @@ test(
         // Scrolling can append Documents above this panel and move the button between pointer events.
         // Exercise the real handler directly; physical-device touch acceptance remains separate.
         await page.$eval("[data-db-workbench] .btn-primary", x => x.click());
-        await page.waitForFunction(() => document.querySelector("[data-db-workbench] tbody tr"), { timeout: 30000 });
+        await page.waitForFunction(() => document.querySelector("[data-db-workbench] tbody tr td:nth-child(2)"), {
+          timeout: 30000
+        });
         const masked = await page.$eval("[data-db-workbench]", x => x.textContent);
         assert.match(masked, /Visible DB3/);
         assert.doesNotMatch(masked, /DB3_SECRET_VALUE/);

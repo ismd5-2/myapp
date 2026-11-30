@@ -252,7 +252,7 @@ window.mountVpsFleet = (host, { has, alive = () => true } = {}) => {
       addForm.clearSecrets();
       addForm.markClean();
       enrollment.open = false;
-      await nodePager.reload();
+      await nodePager.refresh();
       openOperation(operation);
       App.toast(t("accepted"));
     },
@@ -268,7 +268,7 @@ window.mountVpsFleet = (host, { has, alive = () => true } = {}) => {
     detailHost = card(t("operation_detail"));
   detailHost.hidden = true;
   detailHost.dataset.vpsDetail = "1";
-  function table(parent, headers, fetchPage, draw) {
+  function table(parent, tableId, headers, path, draw) {
     const wrap = el("div", "", "table-responsive"),
       table = el("table", "", "table table-row-bordered align-middle gy-4 mb-0"),
       head = el("thead"),
@@ -279,14 +279,25 @@ window.mountVpsFleet = (host, { has, alive = () => true } = {}) => {
     table.append(head, body);
     wrap.append(table);
     parent.append(wrap);
-    const pager = App.ui.remoteTable({
+    const pager = App.ui.dataTable({
+      tableId,
       target: body,
       mode: "cursor",
-      limit: 10,
+      search: true,
       isActive: active,
-      fetchPage,
-      append: items => items.forEach(item => draw(body, item)),
-      reset: () => {
+      fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
+        api(
+          path +
+            "?" +
+            new URLSearchParams({
+              limit,
+              q: query.q || "",
+              ...(numbered ? { page } : cursor ? { cursor } : {})
+            }),
+          { signal }
+        ),
+      append: (items, { target }) => items.forEach(item => draw(target, item)),
+      beforeRender: () => {
         for (const tr of body.children) {
           if (tr.dataset.vpsNode) {
             const row = rows.get(tr.dataset.vpsNode);
@@ -296,7 +307,9 @@ window.mountVpsFleet = (host, { has, alive = () => true } = {}) => {
           }
           if (tr.dataset.vpsOperation) jobs.delete(tr.dataset.vpsOperation);
         }
-        body.replaceChildren();
+      },
+      afterRender: () => {
+        for (const tr of body.querySelectorAll("[data-vps-node]")) rows.get(tr.dataset.vpsNode).tr = tr;
       },
       onError: error => active() && App.toast(error.message, true)
     });
@@ -349,8 +362,9 @@ window.mountVpsFleet = (host, { has, alive = () => true } = {}) => {
   }
   const nodePager = table(
     nodesHost,
+    "admin.vps-nodes",
     ["name", "connection", "state", "release", "actions"],
-    ({ cursor, signal }) => api("/nodes" + (cursor ? "?cursor=" + cursor : ""), { signal }),
+    "/nodes",
     (body, node) => {
       const connection = el("div", node.address + ":" + node.port),
         release = el("code", node.observed?.release?.sha?.slice(0, 12) || "—"),
@@ -384,8 +398,9 @@ window.mountVpsFleet = (host, { has, alive = () => true } = {}) => {
   }
   const operationsPager = table(
     operationsHost,
+    "admin.vps-operations",
     ["action", "state", "progress", "started", "actions"],
-    ({ cursor, signal }) => api("/operations" + (cursor ? "?cursor=" + cursor : ""), { signal }),
+    "/operations",
     (body, operation) => {
       const status = el("span"),
         progress = el("span", operation.progress + "%"),
@@ -424,8 +439,9 @@ window.mountVpsFleet = (host, { has, alive = () => true } = {}) => {
     detailHost.append(logs);
     eventsPager = table(
       logs,
+      "admin.vps-events",
       ["time", "step", "message"],
-      ({ cursor, signal }) => api("/operations/" + operation.id + "/events?cursor=" + (cursor || 0), { signal }),
+      "/operations/" + operation.id + "/events",
       (body, item) =>
         appendRow(body, [
           App.formatDateTime(item.at),
@@ -535,7 +551,7 @@ window.mountVpsFleet = (host, { has, alive = () => true } = {}) => {
         })
       );
     controls.append(
-      button(t("refresh_logs"), () => Promise.all([eventsPager?.reload(), resumeLive()])),
+      button(t("refresh_logs"), () => Promise.all([eventsPager?.refresh(), resumeLive()])),
       button(t("copy_diagnostics"), async () => {
         await App.copyText(JSON.stringify(operation, null, 2), { isActive: active });
       })
@@ -592,7 +608,7 @@ window.mountVpsFleet = (host, { has, alive = () => true } = {}) => {
       ui.clearSecrets();
       ui.markClean();
       App.editors.close(body);
-      await nodePager.reload();
+      await nodePager.refresh();
       if (result.id) openOperation(result);
       App.toast(t("accepted"));
     }
@@ -615,8 +631,8 @@ window.mountVpsFleet = (host, { has, alive = () => true } = {}) => {
       .map(n => n.id)
       .sort()
       .join(",");
-    if (nodeIds !== null && nodeIds !== nextNodeIds) nodePager.reload().catch(() => {});
-    if (operationIds !== null && operationIds !== nextOperationIds) operationsPager.reload().catch(() => {});
+    if (nodeIds !== null && nodeIds !== nextNodeIds) nodePager.refresh().catch(() => {});
+    if (operationIds !== null && operationIds !== nextOperationIds) operationsPager.refresh().catch(() => {});
     nodeIds = nextNodeIds;
     operationIds = nextOperationIds;
     state = data;
@@ -666,7 +682,7 @@ window.mountVpsFleet = (host, { has, alive = () => true } = {}) => {
     const data = await api();
     accept(data);
     await Promise.all(
-      initial ? [nodePager.ready, operationsPager.ready] : [nodePager.reload(), operationsPager.reload()]
+      initial ? [nodePager.ready, operationsPager.ready] : [nodePager.refresh(), operationsPager.refresh()]
     );
   }
   const watch = () => {

@@ -56,7 +56,7 @@ window.AndroidAutomationPackagePanel = (ctx, selection, opened) => {
   panel.append(section);
   function lock() {
     section.querySelectorAll("button").forEach(el => {
-      el.disabled = busy;
+      if (!el.closest("[data-table-id]")) el.disabled = busy;
     });
     publish.disabled = busy || !writer;
   }
@@ -155,17 +155,23 @@ window.AndroidAutomationPackagePanel = (ctx, selection, opened) => {
     }, kind !== "download");
   }
   async function refresh() {
-    if (pager) return pager.reload();
-    pager = App.ui.remoteTable({
+    if (pager) return pager.refresh();
+    pager = App.ui.dataTable({
+      tableId: "admin.android-automation-packages",
       target: body,
       mode: "cursor",
-      limit: 10,
+      search: true,
       isActive: live,
-      fetchPage: async ({ cursor, signal }) => {
-        const result = await request(base + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), { signal });
-        return { items: result.items || [], nextCursor: result.cursor };
+      fetchPage: async ({ page, cursor, limit, query, signal, numbered }) => {
+        const params = new URLSearchParams({
+          limit,
+          q: query.q || "",
+          ...(numbered ? { page } : cursor ? { cursor } : {})
+        });
+        const result = await request(base + "?" + params, { signal });
+        return numbered ? result : { items: result.items || [], nextCursor: result.cursor };
       },
-      append: items => {
+      append: (items, { target }) => {
         for (const row of items) {
           const tr = node("tr");
           tr.dataset.packageId = row.id;
@@ -191,10 +197,10 @@ window.AndroidAutomationPackagePanel = (ctx, selection, opened) => {
             ])
           );
           tr.append(cell);
-          body.append(tr);
+          target.append(tr);
         }
-        lock();
       },
+      afterRender: lock,
       onError: fail
     });
     return pager.ready;

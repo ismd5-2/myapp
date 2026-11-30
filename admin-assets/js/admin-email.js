@@ -261,6 +261,7 @@
       if (!(await App.confirm(App.t("email_batches.confirm", { count: validated.total }))) || !ctx.active()) return;
       payload ||= { ...draft(), expectedTotal: validated.total, requestKey: crypto.randomUUID() };
       for (const control of controls) control.disabled = true;
+      picker.inert = true;
       send.disabled = true;
       try {
         const item = await ctx.request("/api/admin/email-batches", { method: "POST", body: payload });
@@ -275,6 +276,7 @@
           ) {
             payload = null;
             for (const control of controls) control.disabled = false;
+            picker.inert = false;
             invalidate();
           } else {
             send.disabled = false;
@@ -284,25 +286,24 @@
         throw error;
       }
     }
-    const infinite = App.ui.remoteTable({
+    const infinite = App.ui.dataTable({
+      tableId: "admin.email-batch-picker",
       target: tbody,
       mode: "cursor",
-      limit: 10,
       isActive: ctx.active,
-      fetchPage: ({ cursor, query, signal }) =>
+      fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
         request(
           "/api/admin/email-batches/users?" +
-            new URLSearchParams({ q: query.search || "", ...(cursor ? { cursor } : {}) }),
+            new URLSearchParams({ limit, q: query.search || "", ...(numbered ? { page } : cursor ? { cursor } : {}) }),
           { signal }
         ),
-      append: items => {
+      append: (items, { target }) => {
         for (const user of items) {
           const row = n("tr"),
             check = n("input", "", "form-check-input");
           check.type = "checkbox";
           check.checked = selected.has(String(user._id));
           check.setAttribute("aria-label", App.t("email_batches.choose_user", { name: user.name || user.email }));
-          controls.push(check);
           check.addEventListener("change", () => {
             if (check.checked) selected.set(String(user._id), user);
             else selected.delete(String(user._id));
@@ -311,10 +312,9 @@
           const cell = n("td");
           cell.append(check);
           row.append(cell, n("td", user.name || user.username || "", "text-break"), n("td", user.email, "text-break"));
-          tbody.append(row);
+          target.append(row);
         }
       },
-      onEmpty: () => tbody.append(n("tr", App.t("email_batches.empty"))),
       onError: e => App.toast(e.message, true)
     });
     search.addEventListener("input", () => {
@@ -403,20 +403,26 @@
       if (retry) retry.disabled = !item.batch.counts.failed && (item.batch.prepared || item.status !== "failed");
     };
     renderSummary(detail);
-    const infinite = App.ui.remoteTable({
+    const infinite = App.ui.dataTable({
+      tableId: "admin.email-batch-recipients",
+      search: true,
       target: tbody,
       mode: "cursor",
-      limit: 10,
       isActive: ctx.active,
-      fetchPage: ({ cursor, query, signal }) =>
+      fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
         request(
           "/api/admin/email-batches/" +
             detail._id +
             "/recipients?" +
-            new URLSearchParams({ ...(cursor ? { cursor } : {}), ...(query.status ? { status: query.status } : {}) }),
+            new URLSearchParams({
+              limit,
+              q: query.q || "",
+              ...(numbered ? { page } : cursor ? { cursor } : {}),
+              ...(query.status ? { status: query.status } : {})
+            }),
           { signal }
         ),
-      append: items => {
+      append: (items, { target }) => {
         for (const item of items) {
           const row = n("tr");
           row.dataset.emailRecipient = item._id;
@@ -470,10 +476,9 @@
               )
             );
           row.append(actions);
-          tbody.append(row);
+          target.append(row);
         }
       },
-      onEmpty: () => tbody.append(n("tr", App.t("email_batches.empty"))),
       onError: e => App.toast(e.message, true)
     });
     let refreshTimer;

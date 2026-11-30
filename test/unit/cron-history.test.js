@@ -33,8 +33,8 @@ test("cron execution, admin API and Metronic UI wire run history", () => {
   assert.match(router, /archivedAt: new Date/);
   assert.doesNotMatch(router, /CronRun\.deleteMany/);
   assert.match(frontend, /saveResponse/);
-  assert.match(frontend, /URLSearchParams\(\{ limit: String\(limit\), paged: "1" \}\)/);
-  assert.match(frontend, /App\.ui\.remoteTable\(\{/);
+  assert.match(frontend, /URLSearchParams\(\{ limit, paged: "1", q: filters\.q \|\| "" \}\)/);
+  assert.match(frontend, /App\.ui\.dataTable\(\{/);
   assert.match(frontend, /data\.cronHistory|cronHistory/);
 });
 

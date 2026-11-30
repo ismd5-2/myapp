@@ -151,11 +151,12 @@ async function list(req, query = {}) {
   );
   const total = items.length;
   const page = Math.max(1, Math.min(10000, Math.floor(Number(query.page) || 1)));
+  const limit = require("./validation").integer(query.limit, { min: 1, max: 100, fallback: 10 });
   return {
-    items: items.slice((page - 1) * 10, page * 10),
+    items: items.slice((page - 1) * limit, page * limit),
     total,
     page,
-    limit: 10,
+    limit,
     providers: availableProviders,
     encryptionReady: providers.encryptionReady()
   };

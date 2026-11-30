@@ -413,7 +413,7 @@
       node.textContent = text;
       return node;
     };
-    const t = (key, params) => App.adminUI.tableText(key, params);
+    const t = options.translate || ((key, params) => App.adminUI.tableText(key, params));
     const footer = element("div", "", "d-flex flex-wrap gap-3 align-items-center py-3");
     footer.dataset.tableId = options.tableId;
     const status = element("span", "", "text-muted fs-7");
@@ -428,10 +428,34 @@
     more.onclick = () => scroller?.check(true);
     footer.append(status, retry, more, controls);
     viewport.after(footer);
+    const search = options.search ? element("input", "", "form-control form-control-sm mb-3 mw-350px") : null;
+    let searchTimer;
+    if (search) {
+      search.type = "search";
+      search.maxLength = 100;
+      search.placeholder = options.searchLabel || t("search");
+      search.setAttribute("aria-label", search.placeholder);
+      search.value = options.query?.q || "";
+      viewport.before(search);
+      const apply = () => {
+        clearTimeout(searchTimer);
+        if ((query.q || "") !== search.value.trim()) void controller.reload({ ...query, q: search.value.trim() });
+      };
+      search.addEventListener("input", () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(apply, 300);
+      });
+      search.addEventListener("keydown", event => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          apply();
+        }
+      });
+    }
 
     const lifetime = new AbortController();
     let query = { ...options.query };
-    let instance, scroller, request, preferences;
+    let instance, scroller, request, preferences, buttons, exportControl;
     let pending = Promise.resolve();
     let page = 0;
     let pageCount = 0;
@@ -451,7 +475,7 @@
 
     async function renderRows(items, context) {
       const staging = document.createElement("tbody");
-      await options.append(items, { ...context, target: staging });
+      await options.append(items, { ...context, target: staging, preset: preferences.preset });
       return Array.from(staging.rows);
     }
 
@@ -466,6 +490,7 @@
           ? t("loaded", { count: last })
           : t("shown", { first, last, total, count: last ? last - first + 1 : 0 });
       retry.hidden = true;
+      if (exportControl) exportControl.hidden = last === 0;
     }
 
     function renderControls() {
@@ -510,7 +535,8 @@
         add(index === page ? "current" : String(index), String(index + 1), index);
       add("next", t("next"), page + 1, page + 1 === pageCount);
       add("last", t("last"), pageCount - 1, page + 1 === pageCount);
-      const form = element("form", "", "d-flex flex-wrap gap-2 align-items-center");
+      const nested = Boolean(viewport.closest("form"));
+      const form = element(nested ? "div" : "form", "", "d-flex flex-wrap gap-2 align-items-center");
       const label = element("label", "", "d-flex align-items-center gap-2");
       const input = element("input", "", "form-control form-control-sm w-80px");
       input.type = "number";
@@ -520,12 +546,18 @@
       input.required = true;
       label.append(t("go_to"), input);
       const submit = element("button", t("go"), "btn btn-sm btn-light");
-      submit.type = "submit";
+      submit.type = nested ? "button" : "submit";
       form.append(label, submit);
-      form.onsubmit = event => {
+      const jump = event => {
         event.preventDefault();
-        choosePage(Number(input.value) - 1);
+        if (input.reportValidity()) choosePage(Number(input.value) - 1);
       };
+      if (nested) {
+        submit.onclick = jump;
+        input.onkeydown = event => {
+          if (event.key === "Enter") jump(event);
+        };
+      } else form.onsubmit = jump;
       controls.append(nav, form);
       if (focus)
         Array.from(nav.children)
@@ -561,7 +593,7 @@
             options.mode === "cursor"
               ? !nextCursor
               : !(hasMore ?? (total === undefined ? items.length === size : loaded < total));
-          setStatus(0, loaded, total);
+          setStatus(loaded ? 1 : 0, loaded, total);
           options.afterRender?.();
         },
         onEmpty: undefined,
@@ -576,6 +608,7 @@
       const controller = new AbortController();
       request = controller;
       requestedPage = Math.floor(params.start / params.length);
+      if (!live()) return;
       status.textContent = t("loading");
       retry.hidden = true;
       const current = () => live() && !controller.signal.aborted;
@@ -623,14 +656,43 @@
       }
     }
 
+    function startExport(numbered) {
+      const Buttons = window.jQuery?.fn?.dataTable?.Buttons;
+      if (!preferences.exportPage || !options.exportColumns || typeof Buttons !== "function") return;
+      buttons = new Buttons(instance, {
+        buttons: [
+          {
+            extend: "csvHtml5",
+            text: t(numbered ? "export_page" : "export_loaded"),
+            filename: options.tableId,
+            exportOptions: {
+              columns: options.exportColumns,
+              modifier: { page: "current" },
+              format: {
+                body: (_data, _row, _column, cell) => {
+                  const text = (cell?.dataset.tableExport ?? cell?.textContent ?? "").trim();
+                  return /^[=+\-@]/.test(text) ? "'" + text : text;
+                }
+              }
+            }
+          }
+        ]
+      });
+      exportControl = buttons.container()[0];
+      exportControl.hidden = true;
+      footer.append(exportControl);
+    }
+
     async function start() {
       status.textContent = t("loading");
       retry.hidden = true;
       try {
         const [response] = await Promise.all([
-          App.request("/api/admin/table-presentation?" + new URLSearchParams({ table: options.tableId }), {
-            signal: lifetime.signal
-          }),
+          App.request(
+            options.preferencesUrl ||
+              "/api/admin/table-presentation?" + new URLSearchParams({ table: options.tableId }),
+            { signal: lifetime.signal }
+          ),
           ensureAssets("datatables")
         ]);
         if (!live()) return;
@@ -651,7 +713,7 @@
           ordering: false,
           paging: numbered,
           pageLength: size,
-          language: { emptyTable: t("empty") },
+          language: { emptyTable: options.emptyLabel || t("empty") },
           ...(numbered
             ? {
                 serverSide: true,
@@ -663,6 +725,7 @@
               }
             : {})
         });
+        startExport(numbered);
         if (numbered) {
           retry.onclick = () => instance.page(requestedPage).draw("page");
           await pending;
@@ -681,8 +744,11 @@
     function destroy() {
       if (lifetime.signal.aborted) return;
       lifetime.abort();
+      clearTimeout(searchTimer);
+      search?.remove();
       request?.abort();
       scroller?.destroy();
+      buttons?.destroy();
       instance?.destroy();
       if (previousInfiniteMode === undefined) delete table.dataset.infiniteTable;
       else table.dataset.infiniteTable = previousInfiniteMode;
@@ -694,7 +760,8 @@
 
     const controller = {
       reload(nextQuery = {}) {
-        query = { ...nextQuery };
+        query = search ? { q: search.value.trim(), ...nextQuery } : { ...nextQuery };
+        if (search) search.value = query.q || "";
         if (!instance) return controller.ready;
         if (scroller) return scroller.reload(query);
         instance.page(0).draw("page");
@@ -713,6 +780,31 @@
     return controller;
   }
 
+  function snapshotTable({ items = [], searchText, ...options }) {
+    let snapshot = items;
+    const fold = value =>
+      String(value ?? "")
+        .normalize("NFC")
+        .toLocaleLowerCase();
+    const controller = dataTable({
+      ...options,
+      search: options.search ?? Boolean(searchText),
+      mode: "page",
+      fetchPage: ({ page, limit, query }) => {
+        const term = fold(query.q);
+        const matches = term && searchText ? snapshot.filter(item => fold(searchText(item)).includes(term)) : snapshot;
+        const start = (page - 1) * limit;
+        return { items: matches.slice(start, start + limit), total: matches.length };
+      }
+    });
+    return Object.assign(controller, {
+      setItems(items, nextQuery) {
+        snapshot = items;
+        return nextQuery === undefined ? controller.refresh() : controller.reload(nextQuery);
+      }
+    });
+  }
+
   App.ui = Object.freeze({
     register,
     mount,
@@ -720,6 +812,8 @@
     ensureAssets,
     remoteTable,
     dataTable,
+    snapshotTable,
+    addonTables: true,
     staticDataTable,
     isAbort: error => error?.name === "AbortError" || error?.name === "CanceledError"
   });

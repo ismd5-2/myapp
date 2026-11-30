@@ -701,7 +701,7 @@
         col.append(value);
         return col;
       }
-      function append(items, { page, query }) {
+      function append(items, { page, query, target = rows }) {
         if (!staff && page === 1 && !Object.keys(query).length) recent = items.slice(0, 3);
         const categories = new Map(categoryOptions());
         for (const item of items) {
@@ -723,19 +723,37 @@
           );
           if (staff) row.append(cell("priority", priorityText(item.priority)));
           row.append(cell("updated_at", updated));
-          rows.append(row);
+          target.append(row);
         }
       }
-      const fetchPage = ({ cursor, query, signal }) => {
+      const fetchPage = ({ page, cursor, limit, query, signal, numbered }) => {
         const params = new URLSearchParams(query);
-        if (cursor) params.set("cursor", cursor);
+        if (limit !== undefined) {
+          params.set("limit", limit);
+          params.set("table", "1");
+        }
+        if (numbered) params.set("page", page);
+        else if (cursor) params.set("cursor", cursor);
         return api("/tickets?" + params, { signal });
       };
       const onEmpty = () => {
         empty.textContent = t(Object.keys(filters).length ? "empty" : staff ? "empty_queue" : "empty_mine");
         empty.hidden = false;
       };
-      if (App.ui?.remoteTable) {
+      if (!guest && App.ui?.dataTable) {
+        table = App.ui.dataTable({
+          tableId: staff ? "admin.support-tickets" : "account.support-tickets",
+          preferencesUrl: endpoint + "/table-presentation",
+          translate: (key, params) => App.t(["table_controls", key].join("."), params),
+          target: rows,
+          mode: "cursor",
+          query: filters,
+          fetchPage,
+          append,
+          onError: failed,
+          isActive: () => !signal.aborted && rows.isConnected
+        });
+      } else if (App.ui?.remoteTable) {
         table = App.ui.remoteTable({
           target: rows,
           scrollRoot: wrap,

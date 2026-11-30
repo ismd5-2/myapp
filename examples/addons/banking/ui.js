@@ -249,6 +249,43 @@
       table.append(head, body);
       txList.append(table);
       const filter = new URLSearchParams(readForm(txFilters));
+      const txRow = item => {
+        const row = node("tr");
+        const account = accounts.find(a => a.id === item.account);
+        row.append(
+          node("td", new Date(item.occurredAt).toLocaleString(vi ? "vi-VN" : "en-US")),
+          node("td", (account?.name || banks[item.bank]) + " · " + item.transactionId, "text-break"),
+          node(
+            "td",
+            (item.direction === "credit" ? "+" : "−") + money(Math.abs(Number(item.amount))),
+            item.direction === "credit" ? "text-success fw-semibold text-nowrap" : "text-danger fw-semibold text-nowrap"
+          ),
+          node("td", item.description, "text-break")
+        );
+        return row;
+      };
+      if (App.ui?.addonTables) {
+        txInfinite = App.ui.dataTable({
+          tableId: "account.banking-transactions",
+          target: body,
+          mode: "cursor",
+          search: true,
+          preferencesUrl: "/api/auth/table-presentation?table=account.banking-transactions",
+          translate: (key, params) => App.t(["table_controls", key].join("."), params),
+          isActive: () => !disposed && root.isConnected && generation === txGeneration,
+          fetchPage: ({ page, cursor, limit, query, signal, numbered }) => {
+            const params = new URLSearchParams(filter);
+            params.set("limit", String(limit));
+            if (query.q) params.set("q", query.q);
+            if (numbered) params.set("page", String(page));
+            else if (cursor) params.set("before", cursor);
+            return request("/transactions?" + params, { signal });
+          },
+          append: (items, { target }) => target.append(...items.map(txRow))
+        });
+        await txInfinite.ready;
+        return;
+      }
       let hasMore = true,
         first = true;
       const loadNext = async () => {
@@ -258,23 +295,7 @@
         if (txCursor) query.set("before", txCursor);
         const result = await request("/transactions?" + query);
         if (disposed || !root.isConnected || generation !== txGeneration) return;
-        for (const item of result.items) {
-          const row = node("tr");
-          const account = accounts.find(a => a.id === item.account);
-          row.append(
-            node("td", new Date(item.occurredAt).toLocaleString(vi ? "vi-VN" : "en-US")),
-            node("td", (account?.name || banks[item.bank]) + " · " + item.transactionId, "text-break"),
-            node(
-              "td",
-              (item.direction === "credit" ? "+" : "−") + money(Math.abs(Number(item.amount))),
-              item.direction === "credit"
-                ? "text-success fw-semibold text-nowrap"
-                : "text-danger fw-semibold text-nowrap"
-            ),
-            node("td", item.description, "text-break")
-          );
-          body.append(row);
-        }
+        body.append(...result.items.map(txRow));
         if (first && !result.items.length) {
           const row = node("tr");
           const empty = node(

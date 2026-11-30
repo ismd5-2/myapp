@@ -30,7 +30,14 @@ test(
           t: key => key,
           confirm: async () => true,
           toast: message => toasts.push(message),
-          ui: { remoteTable: () => ({ ready: Promise.resolve(), reload: async () => {}, destroy() {} }) },
+          ui: {
+            dataTable: () => ({
+              ready: Promise.resolve(),
+              reload: async () => {},
+              refresh: async () => {},
+              destroy() {}
+            })
+          },
           request: async (url, options) => {
             if (url === "/api/admin/repair-dispatch/targets")
               return {
@@ -134,6 +141,8 @@ test(
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
     let browser;
+    const releaseSha = process.env.RELEASE_SHA;
+    process.env.RELEASE_SHA ||= "a".repeat(40);
     try {
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://localhost:" + server.address().port;
@@ -196,7 +205,16 @@ test(
               waitUntil: "domcontentloaded"
             });
             await page.waitForSelector('[data-repair-preview="config_repair"]', { timeout: 45000 });
-            await page.click('[data-repair-preview="config_repair"]');
+            const preview = page.waitForResponse(
+              response =>
+                response.url().endsWith("/api/admin/core/repair/config_repair/preview") &&
+                response.request().method() === "POST"
+            );
+            await page.$eval('[data-repair-preview="config_repair"]', button => button.click());
+            const response = await preview;
+            const result = await response.json();
+            assert.equal(response.status(), 201, result.message);
+            assert.deepEqual(result.data.blockers, []);
             await page.waitForSelector("[data-repair-execute]");
             const runId = await page.$eval("[data-repair-execute]", el => el.dataset.repairExecute);
             await page.click("[data-repair-execute]");
@@ -242,6 +260,8 @@ test(
             await context.close();
           }
     } finally {
+      if (releaseSha === undefined) delete process.env.RELEASE_SHA;
+      else process.env.RELEASE_SHA = releaseSha;
       await browser?.close();
       await center.close();
       await services.systemTasks.stop();

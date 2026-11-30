@@ -119,14 +119,15 @@ test("core administration API is centralized and audited", () => {
   assert.match(router, /services\.audit\.record/);
 });
 
-test("Metronic core platform UI exposes managed core tabs with infinite tables", async () => {
+test("Metronic core platform UI exposes managed core tabs with DataTables", async () => {
   const ui = read("admin-assets/js/core-platform.js");
   new vm.Script(ui);
   for (const id of ["permissions", "jobs", "modules", "cache", "storage", "migrations", "features", "incidents"])
     assert.ok(ui.includes(`["${id}"`), id);
   assert.ok(read("admin-assets/js/admin.js").includes('["retention"'));
   assert.match(ui, /App\.actionMenu/);
-  assert.match(ui, /App\.infiniteTable/);
+  assert.match(ui, /App\.ui\.dataTable/);
+  assert.match(ui, /App\.ui\.snapshotTable/);
   assert.match(ui, /btn btn-sm btn-primary/);
   const admin =
     read("admin-assets/js/admin.js") +

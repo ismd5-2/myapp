@@ -29,7 +29,12 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
       { key: "analytics_enabled", value: false, type: "boolean" },
       { key: "single_login_session", value: false, type: "boolean" },
       { key: "site_url", value: base, type: "string" },
-      { key: "site_language", value: "vi", type: "string" }
+      { key: "site_language", value: "vi", type: "string" },
+      {
+        key: "table_presentation",
+        value: { tables: { "admin.analytics-visitors": { mode: "scroll", batchSize: 25 } } },
+        type: "object"
+      }
     ]);
     await services.config.load();
     services.realtime.init(server);

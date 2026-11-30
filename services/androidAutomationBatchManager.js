@@ -135,16 +135,21 @@ async function recover(owner) {
 async function list(req) {
   check(req);
   await recover(req.user._id);
-  const cursor = req.query?.cursor ? id(req.query.cursor) : null;
-  const rows = await Batch.find({ createdBy: req.user._id, ...(cursor ? { _id: { $gt: cursor } } : {}) })
-    .sort({ _id: 1 })
-    .limit(11)
-    .lean();
-  return {
-    items: rows.slice(0, 10).map(safe),
-    hasMore: rows.length > 10,
-    cursor: rows.length > 10 ? rows[9]._id : null
-  };
+  const input = req.query || {};
+  const limit = require("./validation").integer(input.limit, { min: 1, max: 100, fallback: 10 });
+  if (limit === null) fail();
+  const before = input.cursor ? id(input.cursor) : null;
+  const tablePresentation = require("./tablePresentation");
+  const filter = { createdBy: req.user._id };
+  if (before) filter._id = { $gt: before };
+  const match = tablePresentation.pattern(input.q);
+  if (match) filter.$or = ["_id", "scriptId", "status"].map(key => ({ [key]: match }));
+  const { nextCursor, ...page } = await tablePresentation.mongoPage(Batch, filter, input, {
+    limit,
+    direction: 1,
+    serialize: safe
+  });
+  return nextCursor === undefined ? page : { ...page, hasMore: Boolean(nextCursor), cursor: nextCursor };
 }
 async function get(req, batchId) {
   check(req);
@@ -152,25 +157,32 @@ async function get(req, batchId) {
   await recover(req.user._id);
   const row = await Batch.findOne({ _id: batchId, createdBy: req.user._id }).lean();
   if (!row) fail(404);
-  const cursor = req.query?.cursor;
-  if (cursor !== undefined && (typeof cursor !== "string" || !/^[a-f0-9]{24}$/i.test(cursor))) fail();
+  const input = req.query || {};
+  const { limit, before } = require("./apiPagination").parse(input, { defaultLimit: 10 });
+  const tablePresentation = require("./tablePresentation");
+  const start = tablePresentation.offset(input, limit);
+  const match = tablePresentation.pattern(input.q);
   const jobs = row.jobs
-    .filter(job => !cursor || String(job.deviceId) > cursor)
+    .filter(job => !before || String(job.deviceId) > before)
+    .filter(
+      job =>
+        !match || [job.deviceId, job.state, job.lastType, job.reason].some(value => value && match.test(String(value)))
+    )
     .sort((a, b) => String(a.deviceId).localeCompare(String(b.deviceId)));
-  return {
-    ...safe(row),
-    items: jobs.slice(0, 10).map(job => ({
-      deviceId: String(job.deviceId),
-      state: job.state,
-      runId: job.runId,
-      completed: job.completed,
-      lastStep: job.lastStep,
-      lastType: job.lastType,
-      reason: job.reason
-    })),
-    hasMore: jobs.length > 10,
-    cursor: jobs.length > 10 ? String(jobs[9].deviceId) : null
-  };
+  const items = jobs.slice(start ?? 0, (start ?? 0) + limit).map(job => ({
+    deviceId: String(job.deviceId),
+    state: job.state,
+    runId: job.runId,
+    completed: job.completed,
+    lastStep: job.lastStep,
+    lastType: job.lastType,
+    reason: job.reason
+  }));
+  const page =
+    start !== null
+      ? { total: jobs.length }
+      : { hasMore: jobs.length > limit, cursor: jobs.length > limit ? String(jobs[limit - 1].deviceId) : null };
+  return { ...safe(row), items, ...page };
 }
 async function preview(req, raw) {
   check(req, true);

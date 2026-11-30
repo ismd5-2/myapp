@@ -23,6 +23,11 @@
     const clone = x => JSON.parse(JSON.stringify(x));
     const writer = hasGrant("seo.write");
     let workspaceContent;
+    const pagers = new Set();
+    const clearTables = () => {
+      for (const pager of pagers) pager.destroy();
+      pagers.clear();
+    };
     let state,
       draft,
       dirty = false,
@@ -241,6 +246,7 @@
     }
     function render() {
       if (disposed) return;
+      clearTables();
       workspaceContent = node("div");
       panel.replaceChildren(workspaceContent);
       const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
@@ -437,10 +443,6 @@
           )
         );
       pages.append(addBar);
-      const search = input("");
-      search.placeholder = t("search_pages");
-      search.dataset.seoSearch = "1";
-      pages.append(search);
       const listing = node("div", "", "table-responsive mt-4"),
         table = node("table", "", "table table-row-dashed align-middle");
       const th = node("thead"),
@@ -453,9 +455,6 @@
       table.append(tbody);
       listing.append(table);
       pages.append(listing);
-      const more = node("div", "", "d-flex gap-2 justify-content-end mb-4");
-      pages.append(more);
-      let pageNumber = 1;
       const pageEditor = node("div", "", "border rounded p-5 mt-5");
       pages.append(pageEditor);
       function editPage(p, record = false) {
@@ -517,81 +516,58 @@
         if (record) App.editors.open(pageEditor, { record: true, title: p.path });
         pageEditor.querySelector("input")?.focus();
       }
-      function renderPages() {
-        tbody.replaceChildren();
-        more.replaceChildren();
-        const q = search.value.toLowerCase(),
-          items = draft.pages.filter(p => (p.path + " " + p.title).toLowerCase().includes(q));
-        const count = Math.max(1, Math.ceil(items.length / 10));
-        pageNumber = Math.min(pageNumber, count);
-        for (const p of items.slice((pageNumber - 1) * 10, pageNumber * 10)) {
-          const row = node("tr");
-          for (const value of [
-            p.path,
-            p.title,
-            p.index !== false ? t("yes") : t("no"),
-            p.sitemap !== false ? t("yes") : t("no")
-          ])
-            row.append(node("td", value, "text-break"));
-          const cell = node("td");
-          const entries = [
-            { label: t("edit"), action: () => editPage(p, true) },
-            {
-              label: t("preview"),
-              action: () => {
-                selected = p.path;
-                activate("preview");
-                preview(p.path);
-              }
-            }
-          ];
-          if (writer)
-            entries.push(
-              { divider: true },
-              {
-                label: t("remove"),
-                danger: true,
-                action: async () => {
-                  if (await App.confirm(t("confirm_remove"))) {
-                    draft.pages = draft.pages.filter(x => x !== p);
-                    mark();
-                    render();
+      pagers.add(
+        App.ui.snapshotTable({
+          tableId: "admin.seo-pages",
+          target: tbody,
+          items: draft.pages,
+          isActive: () => !disposed && ctx.isActive("seo"),
+          searchLabel: t("search_pages"),
+          searchText: page => page.path + " " + (page.title || ""),
+          append: (items, { target }) => {
+            for (const p of items) {
+              const row = node("tr");
+              for (const value of [
+                p.path,
+                p.title,
+                p.index !== false ? t("yes") : t("no"),
+                p.sitemap !== false ? t("yes") : t("no")
+              ])
+                row.append(node("td", value, "text-break"));
+              const cell = node("td");
+              const entries = [
+                { label: t("edit"), action: () => editPage(p, true) },
+                {
+                  label: t("preview"),
+                  action: () => {
+                    selected = p.path;
+                    activate("preview");
+                    preview(p.path);
                   }
                 }
-              }
-            );
-          cell.append(App.actionMenu(entries, { label: t("actions") }));
-          row.append(cell);
-          tbody.append(row);
-        }
-        if (!items.length) {
-          const row = node("tr"),
-            cell = node("td", t("empty"), "text-muted");
-          cell.colSpan = 5;
-          row.append(cell);
-          tbody.append(row);
-        }
-        if (pageNumber > 1)
-          more.append(
-            button(t("previous"), () => {
-              pageNumber--;
-              renderPages();
-            })
-          );
-        more.append(node("span", pageNumber + " / " + count, "align-self-center text-muted"));
-        if (pageNumber < count)
-          more.append(
-            button(t("next"), () => {
-              pageNumber++;
-              renderPages();
-            })
-          );
-      }
-      search.addEventListener("input", () => {
-        pageNumber = 1;
-        renderPages();
-      });
-      renderPages();
+              ];
+              if (writer)
+                entries.push(
+                  { divider: true },
+                  {
+                    label: t("remove"),
+                    danger: true,
+                    action: async () => {
+                      if (await App.confirm(t("confirm_remove"))) {
+                        draft.pages = draft.pages.filter(x => x !== p);
+                        mark();
+                        render();
+                      }
+                    }
+                  }
+                );
+              cell.append(App.actionMenu(entries, { label: t("actions") }));
+              row.append(cell);
+              target.append(row);
+            }
+          }
+        })
+      );
       const chosen = draft.pages.find(p => p.path === selected) || draft.pages[0];
       if (chosen) editPage(chosen);
       const robots = tab("robots");
@@ -1133,8 +1109,10 @@
       const report = node("div"),
         inspected = node("div");
       const stateLabel = value => t("gsc_" + value);
-      function table(title, items) {
-        const block = node("div", "", "my-3 table-responsive");
+      const reportPagers = [];
+      function table(tableId, title, items) {
+        const block = node("div", "", "my-3");
+        const wrap = node("div", "", "table-responsive");
         const table = node("table", "", "table align-middle table-row-dashed");
         const head = node("thead"),
           body = node("tbody"),
@@ -1145,27 +1123,43 @@
           header.append(cell);
         }
         head.append(header);
-        for (const row of items) {
-          const tr = node("tr");
-          for (const value of [
-            row.key || "—",
-            row.clicks,
-            row.impressions,
-            (100 * row.ctr).toFixed(2) + "%",
-            row.position.toFixed(2)
-          ])
-            tr.append(node("td", String(value), "text-break"));
-          body.append(tr);
-        }
         table.append(head, body);
-        block.append(node("h4", title, "fs-5"), table);
-        return block;
+        wrap.append(table);
+        block.append(node("h4", title, "fs-5"), wrap);
+        report.append(block);
+        const pager = App.ui.snapshotTable({
+          tableId,
+          target: body,
+          items,
+          isActive: () => !disposed && report.isConnected,
+          searchText: row => row.key,
+          append: (items, { target }) => {
+            for (const row of items) {
+              const tr = node("tr");
+              for (const value of [
+                row.key || "—",
+                row.clicks,
+                row.impressions,
+                (100 * row.ctr).toFixed(2) + "%",
+                row.position.toFixed(2)
+              ])
+                tr.append(node("td", String(value), "text-break"));
+              target.append(tr);
+            }
+          }
+        });
+        pagers.add(pager);
+        reportPagers.push(pager);
       }
       const refresh = button(t("gsc_refresh"), async () => {
         refresh.disabled = true;
         try {
           const data = await request("/api/admin/seo/search-console?days=" + encodeURIComponent(days.value));
           if (disposed || !report.isConnected) return;
+          for (const pager of reportPagers.splice(0)) {
+            pager.destroy();
+            pagers.delete(pager);
+          }
           report.replaceChildren(node("p", stateLabel(data.state), "fw-semibold"));
           if (data.checkedAt)
             report.append(
@@ -1176,12 +1170,11 @@
               )
             );
           if (data.failure) report.append(node("p", stateLabel(data.failure), "text-warning"));
-          if (data.totals)
-            report.append(
-              table(t("gsc_totals"), [data.totals]),
-              table(t("gsc_pages"), data.pages),
-              table(t("gsc_queries"), data.queries)
-            );
+          if (data.totals) {
+            table("admin.seo-gsc-summary", t("gsc_totals"), [data.totals]);
+            table("admin.seo-gsc-pages", t("gsc_pages"), data.pages || []);
+            table("admin.seo-gsc-queries", t("gsc_queries"), data.queries || []);
+          }
         } catch (error) {
           if (!disposed) note(error.message, true);
         } finally {
@@ -1231,6 +1224,7 @@
       },
       cleanup() {
         disposed = true;
+        clearTables();
         readController.abort();
         loadController?.abort();
         unregisterGuard?.();

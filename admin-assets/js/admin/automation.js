@@ -597,27 +597,20 @@
     function pager(target, kind) {
       const isList = kind === "list";
       const existing = isList ? listPager : historyPager;
-      if (existing) return existing.reload();
-      const ids = new Set();
-      const control = App.ui.remoteTable({
+      if (existing) return existing.refresh();
+      const control = App.ui.dataTable({
+        tableId: isList ? "admin.android-automation-scripts" : "admin.android-automation-runs",
         target,
         mode: "cursor",
-        limit: 10,
+        search: true,
         isActive: live,
-        reset: () => {
-          ids.clear();
-          target.replaceChildren();
-        },
-        fetchPage: async ({ cursor, limit, signal }) => {
-          const params = new URLSearchParams({ limit: String(limit) });
-          if (cursor) params.set("cursor", cursor);
+        fetchPage: async ({ page, cursor, limit, query, signal, numbered }) => {
+          const params = new URLSearchParams({ limit, ...query, ...(numbered ? { page } : cursor ? { cursor } : {}) });
           const result = await api((isList ? "/" : "/runs") + "?" + params, { signal });
-          return { items: result.items || [], nextCursor: result.cursor };
+          return numbered ? result : { items: result.items || [], nextCursor: result.cursor };
         },
-        append: items => {
+        append: (items, { target }) => {
           for (const item of items) {
-            if (ids.has(item.id)) continue;
-            ids.add(item.id);
             const row = node("tr");
             if (isList) {
               row.append(

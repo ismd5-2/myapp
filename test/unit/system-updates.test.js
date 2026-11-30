@@ -133,7 +133,8 @@ test("frontend patches progress/log and keeps a sorted bounded history", () => {
   assert.match(frontend, /progressLog\.textContent \+= String\(patch\.text/);
   assert.match(frontend, /historyList\.replaceChildren\(\.\.\.retained\.map\(makeHistoryRow\)\)/);
   assert.match(frontend, /\.slice\(0, 30\)/);
-  assert.match(frontend, /versionsRows\.replaceChildren\(\)/);
+  assert.match(frontend, /versionsPager = App\.ui\.snapshotTable\(/);
+  assert.match(frontend, /versionsPager\?\.destroy\(\)/);
   assert.doesNotMatch(frontend, /progressBody\.replaceChildren/);
   assert.doesNotMatch(frontend, /render\(data\)/);
 });

@@ -625,11 +625,15 @@ async function visitHistory(match, limit, page) {
   if (page === null) return items;
   return { items, page, limit, total: await Visit.countDocuments(match) };
 }
-async function visitorVisits(visitorId, limit = 100, page = null) {
-  return visitHistory({ visitorId: cleanText(visitorId, 100) }, limit, page);
+function visitSearch(pattern) {
+  if (!pattern) return {};
+  return { $or: ["path", "pageTitle", "browser", "os", "visitorId"].map(field => ({ [field]: pattern })) };
 }
-async function visitorVisitsByIp(ip, limit = 200, page = null) {
-  return visitHistory({ ip: cleanText(ip, 160) }, limit, page);
+async function visitorVisits(visitorId, limit = 100, page = null, pattern = null) {
+  return visitHistory({ visitorId: cleanText(visitorId, 100), ...visitSearch(pattern) }, limit, page);
+}
+async function visitorVisitsByIp(ip, limit = 200, page = null, pattern = null) {
+  return visitHistory({ ip: cleanText(ip, 160), ...visitSearch(pattern) }, limit, page);
 }
 
 async function sources(days = 30) {

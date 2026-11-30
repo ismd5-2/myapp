@@ -119,7 +119,7 @@ async function jobs() {
   }
   return result.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
 }
-async function history({ limit = 10, cursor = null } = {}) {
+async function history({ limit = 10, cursor = null, offset = null, pattern = null } = {}) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new AppError(400, "errors.validation");
   let after = null;
   if (cursor) {
@@ -138,8 +138,13 @@ async function history({ limit = 10, cursor = null } = {}) {
   }
   const values = (await jobs())
     .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || b.id.localeCompare(a.id))
-    .filter(item => !after || String(item.createdAt) < after[0] || (item.createdAt === after[0] && item.id < after[1]));
-  const items = values.slice(0, limit);
+    .filter(item => !after || String(item.createdAt) < after[0] || (item.createdAt === after[0] && item.id < after[1]))
+    .filter(
+      item => !pattern || [item.id, item.backupId, item.status, item.scope].some(value => pattern.test(value || ""))
+    );
+  const start = offset ?? 0;
+  const items = values.slice(start, start + limit);
+  if (offset !== null) return { items, total: values.length };
   return {
     items,
     nextCursor:

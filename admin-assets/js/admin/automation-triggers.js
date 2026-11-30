@@ -95,7 +95,7 @@ window.AndroidAutomationTriggerPanel = (ctx, selection) => {
   section.append(content);
   panel.append(section);
   function lock() {
-    for (const control of section.querySelectorAll("button,input,select"))
+    for (const control of [...toolbar.querySelectorAll("button,input,select"), ...body.querySelectorAll("button")])
       control.disabled = busy || (!writer && control !== reload);
     create.disabled = busy || !writer;
   }
@@ -158,17 +158,23 @@ window.AndroidAutomationTriggerPanel = (ctx, selection) => {
     });
   }
   async function refresh() {
-    if (pager) return pager.reload();
-    pager = App.ui.remoteTable({
+    if (pager) return pager.refresh();
+    pager = App.ui.dataTable({
+      tableId: "admin.android-automation-triggers",
       target: body,
       mode: "cursor",
-      limit: 10,
+      search: true,
       isActive: live,
-      fetchPage: async ({ cursor, signal }) => {
-        const result = await request(base + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), { signal });
-        return { items: result.items || [], nextCursor: result.cursor };
+      fetchPage: async ({ page, cursor, limit, query, signal, numbered }) => {
+        const params = new URLSearchParams({
+          limit,
+          q: query.q || "",
+          ...(numbered ? { page } : cursor ? { cursor } : {})
+        });
+        const result = await request(base + "?" + params, { signal });
+        return numbered ? result : { items: result.items || [], nextCursor: result.cursor };
       },
-      append: items => {
+      append: (items, { target }) => {
         for (const row of items) {
           const tr = node("tr");
           tr.dataset.triggerId = row.id;
@@ -204,10 +210,10 @@ window.AndroidAutomationTriggerPanel = (ctx, selection) => {
             cell.append(path);
           }
           tr.append(cell);
-          body.append(tr);
+          target.append(tr);
         }
-        lock();
       },
+      afterRender: lock,
       onError: fail
     });
     return pager.ready;

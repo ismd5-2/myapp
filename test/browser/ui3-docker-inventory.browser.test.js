@@ -60,6 +60,17 @@ test(
         site_url: base,
         site_language: "vi"
       });
+      await require("../../models/Config").create({
+        key: "table_presentation",
+        type: "object",
+        value: {
+          tables: {
+            "admin.docker-inventory": { mode: "scroll", batchSize: 10 },
+            "admin.docker-operations": { mode: "scroll", batchSize: 10 },
+            "admin.docker-builds": { mode: "scroll", batchSize: 10 }
+          }
+        }
+      });
       services.realtime.init(server);
       const makeUser = (name, role, permissions = {}) =>
         User.create({

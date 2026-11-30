@@ -7,6 +7,7 @@ process.env.BACKUP_ROOT = fixtureRoot;
 test.after(() => fs.rmSync(fixtureRoot, { recursive: true, force: true }));
 const validation = require("../../services/validation");
 const AppError = require("../../services/appError");
+const tablePresentation = require("../../services/tablePresentation");
 const source = fs.readFileSync(require("node:path").join(__dirname, "../../routers/admin.js"), "utf8");
 const start = source.indexOf('router.get("/backups",');
 const end = source.indexOf('router.get("/backups/:id/download",', start);
@@ -14,7 +15,7 @@ assert.ok(start > 0 && end > start);
 test("Backup inventory preserves legacy arrays, bounds pages and rejects malformed cursors", async () => {
   let handler;
   const calls = [];
-  new Function("router", "services", "validation", "AppError", source.slice(start, end))(
+  new Function("router", "services", "validation", "AppError", "tablePresentation", source.slice(start, end))(
     {
       get(_path, fn) {
         handler = fn;
@@ -30,7 +31,8 @@ test("Backup inventory preserves legacy arrays, bounds pages and rejects malform
       }
     },
     validation,
-    AppError
+    AppError,
+    tablePresentation
   );
   const request = async query => {
     let data;
@@ -46,7 +48,10 @@ test("Backup inventory preserves legacy arrays, bounds pages and rejects malform
   };
   assert.deepEqual(await request({}), ["legacy"]);
   assert.deepEqual(await request({ limit: "10" }), { items: [], nextCursor: null });
-  assert.deepEqual(calls.at(-1), { limit: 10, cursor: undefined });
+  assert.deepEqual(calls.at(-1), { limit: 10, cursor: undefined, offset: null, pattern: null });
+  await request({ page: "30", limit: "50", q: "2026." });
+  assert.deepEqual(calls.at(-1), { limit: 50, cursor: undefined, offset: 1450, pattern: /2026\./i });
+  await assert.rejects(() => request({ page: "2", cursor: "2026-10-25T00-00-00-000Z" }), { statusCode: 400 });
   await request({ limit: "100000" });
   assert.equal(calls.at(-1).limit, 10);
   await request({ limit: "1", cursor: "2026-10-25T00-00-00-000Z" });

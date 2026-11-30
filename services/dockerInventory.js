@@ -2,6 +2,7 @@
 const updater = require("./systemUpdates");
 const permissions = require("./permissionEngine");
 const AppError = require("./appError");
+const presentation = require("./tablePresentation");
 
 const watchers = new Set();
 const summaryWatchers = new WeakSet();
@@ -102,6 +103,7 @@ async function page(query = {}) {
   const q = filterText(query.q).toLocaleLowerCase();
   const cursor = filterText(query.cursor, 128);
   if (cursor && !/^[a-zA-Z0-9_.:-]+$/.test(cursor)) throw new AppError(400, "errors.validation");
+  const offset = presentation.offset(query, limit);
   const data = await snapshot();
   const sorted =
     data.status === "online"
@@ -118,18 +120,20 @@ async function page(query = {}) {
           .sort((a, b) => String(a.containerId).localeCompare(String(b.containerId)))
       : [];
   const remaining = cursor ? sorted.filter(item => String(item.containerId).localeCompare(cursor) > 0) : sorted;
-  const items = remaining.slice(0, limit);
+  const start = offset ?? 0;
+  const items = remaining.slice(start, start + limit);
   return {
     ...summarize(data),
+    ...(offset === null ? {} : { catalogTotal: data.containers.length }),
     items,
     filteredTotal: sorted.length,
-    nextCursor: remaining.length > limit && items.length ? String(items.at(-1).containerId) : null
+    nextCursor: offset === null && remaining.length > limit && items.length ? String(items.at(-1).containerId) : null
   };
 }
 async function list(req) {
   if (!permissions.can(req.user, "docker.read")) throw new AppError(403, "errors.forbidden");
   const query = req.query || {};
-  if (["limit", "cursor", "q", "state", "project"].some(key => query[key] !== undefined)) return page(query);
+  if (["limit", "cursor", "page", "q", "state", "project"].some(key => query[key] !== undefined)) return page(query);
   return snapshot(true);
 }
 

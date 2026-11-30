@@ -9,8 +9,8 @@ const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
 test("Admin remote lists use one shared 80% infiniteTable pagination with proper cleanup", () => {
   const source = read("admin-assets/js/admin/analytics.js");
-  assert.match(source, /visitorInfinite = App\.ui\.remoteTable\(/);
-  assert.match(source, /target: visitorBody,\s*mode: "page",\s*limit: 25/);
+  assert.match(source, /visitorInfinite = App\.ui\.dataTable\(/);
+  assert.match(source, /tableId: "admin.analytics-visitors",\s*target: visitorBody,\s*mode: "page"/);
   assert.match(source, /fetchPage: \(\{ page, limit, query, signal \}\)/);
   assert.match(source, /visitorInfinite\?\.reload\(\{ search:/);
   assert.match(source, /visitorInfinite\?\.destroy\(\)/);
@@ -20,8 +20,8 @@ test("Admin remote lists use one shared 80% infiniteTable pagination with proper
   assert.match(users, /App\.ui\.dataTable\(/);
   assert.match(users, /tableId: "admin.users"/);
   const system = read("admin-assets/js/admin/system.js");
-  assert.match(system, /cronInfinite = App\.ui\.remoteTable\(/);
-  assert.match(system, /emailInfinite = App\.ui\.remoteTable\(/);
+  assert.match(system, /cronInfinite = App\.ui\.dataTable\(/);
+  assert.match(system, /emailInfinite = App\.ui\.dataTable\(/);
   assert.match(system, /cronInfinite\?\.destroy\(\)/);
   assert.match(system, /emailInfinite\?\.destroy\(\)/);
   assert.match(read("public/js/ui-components.js"), /threshold: 0\.8,/);

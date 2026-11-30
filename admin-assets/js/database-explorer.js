@@ -101,9 +101,7 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
   const rows = el("tbody");
   table.append(thead, rows);
   tableWrap.append(table);
-  const empty = el("div", t("empty"), "text-center text-muted py-6 d-none");
-  const notice = el("div", "", "text-muted fs-8 mt-3");
-  body.append(tableWrap, empty, notice);
+  body.append(tableWrap);
   tableCard.append(tableHead, body);
   const transferHost = el("div");
   transfer.addEventListener("click", async () => {
@@ -208,8 +206,9 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
     );
   };
 
-  const drawRow = item => {
+  const drawRow = (item, target) => {
     const row = el("tr");
+    row.dataset.dbCollection = item.name;
     [item.name, fmt(item.documents), bytes(item.dataBytes), bytes(item.storageBytes), fmt(item.indexes)].forEach(
       (value, index) => {
         const cell = el("td", value, index === 0 ? "fw-semibold text-gray-800 text-break" : "text-muted fs-7");
@@ -224,40 +223,35 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
       void showDocuments(item.name);
     });
     nameCell.replaceChildren(link);
-    rows.append(row);
+    target.append(row);
   };
 
   const active = () => !disposed && alive() && host.isConnected;
-  collectionInfinite = App.ui.remoteTable({
-    target: rows,
-    mode: "cursor",
-    limit: 20,
-    isActive: () => active() && metadataReady && Boolean(selected),
-    fetchPage: ({ cursor, limit, query, signal }) =>
-      api(
-        "collections",
-        {
-          database: query.database,
-          cursor: cursor || "0",
-          limit: String(limit),
-          q: query.search || ""
-        },
-        { signal }
-      ),
-    append: (items, { page, result }) => {
-      items.forEach(drawRow);
-      if (page === 1) drawStats(result);
-      empty.classList.toggle("d-none", result.total !== 0);
-      notice.textContent = t("showing") + " " + fmt(rows.children.length) + " / " + fmt(result.total);
-    },
-    reset: () => {
-      rows.replaceChildren();
-      empty.classList.add("d-none");
-      notice.textContent = "";
-    },
-    onEmpty: () => empty.classList.remove("d-none"),
-    onError: error => App.toast(error.message, true)
-  });
+  function startCollections() {
+    return App.ui.dataTable({
+      tableId: "admin.database-collections",
+      target: rows,
+      mode: "cursor",
+      query: { database: selected, search: collectionSearch.value.trim() },
+      isActive: active,
+      fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
+        api(
+          "collections",
+          {
+            database: query.database,
+            cursor: numbered ? String((page - 1) * limit) : cursor || "0",
+            limit: String(limit),
+            q: query.search || ""
+          },
+          { signal }
+        ),
+      append: (items, { page, result, target }) => {
+        for (const item of items) drawRow(item, target);
+        if (page === 1) drawStats(result);
+      },
+      onError: error => App.toast(error.message, true)
+    });
+  }
   databaseInfinite = App.ui.remoteTable({
     target: databaseList,
     mode: "cursor",
@@ -269,7 +263,7 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
       if (!selected) selected = result.current;
       if (!metadataReady) {
         metadataReady = true;
-        if (selected) void collectionInfinite.reload({ database: selected, search: collectionSearch.value.trim() });
+        if (selected) collectionInfinite = startCollections();
       }
       for (const item of items) {
         const link = el("a", "", "nav-link d-flex align-items-center gap-2 text-break py-3");
@@ -299,7 +293,7 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
   collectionSearch.addEventListener("input", () => {
     clearTimeout(debounceCollections);
     debounceCollections = setTimeout(
-      () => void collectionInfinite.reload({ database: selected, search: collectionSearch.value.trim() }),
+      () => void collectionInfinite?.reload({ database: selected, search: collectionSearch.value.trim() }),
       250
     );
   });
@@ -309,7 +303,7 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
     try {
       await databaseInfinite.reload({ search: dbSearch.value.trim() });
       if (wasReady && selected)
-        await collectionInfinite.reload({ database: selected, search: collectionSearch.value.trim() });
+        await collectionInfinite?.reload({ database: selected, search: collectionSearch.value.trim() });
     } catch (_) {
       // The remote pager displays an error and retry action.
     } finally {

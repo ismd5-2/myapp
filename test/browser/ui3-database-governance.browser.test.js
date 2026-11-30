@@ -77,6 +77,16 @@ test(
         site_url: origin,
         site_language: "vi"
       });
+      await require("../../models/Config").create({
+        key: "table_presentation",
+        type: "object",
+        value: {
+          tables: {
+            "admin.database-approvals": { mode: "scroll", batchSize: 10 },
+            "admin.database-governance-audit": { mode: "scroll", batchSize: 10 }
+          }
+        }
+      });
       services.realtime.init(server);
       const session = await services.auth.createSession(user, { get: () => "UI3 DB", ip: "127.0.0.1" });
       const ordinarySession = await services.auth.createSession(ordinary, { get: () => "UI3 user", ip: "127.0.0.1" });

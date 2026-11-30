@@ -492,7 +492,7 @@ window.renderSecurityDefense = (panel, vi) => {
     updateProvider(cf);
   }
 
-  function renderQuarantines(items) {
+  function renderQuarantines(items, { target }) {
     for (const item of items) {
       const tr = node("tr");
       tr.dataset.defenseQuarantine = String(item._id);
@@ -538,18 +538,11 @@ window.renderSecurityDefense = (panel, vi) => {
         );
       } else actions.append("—");
       tr.append(actions);
-      quarantineTable.body.append(tr);
-    }
-    if (!items.length) {
-      const tr = node("tr");
-      const td = node("td", App.t("frontend.security_defense.no_quarantined_ips"), "text-center text-muted py-8");
-      td.colSpan = 6;
-      tr.append(td);
-      quarantineTable.body.append(tr);
+      target.append(tr);
     }
   }
 
-  function renderEvents(items) {
+  function renderEvents(items, { target }) {
     for (const item of items) {
       const tr = node("tr");
       tr.dataset.defenseEvent = String(item._id);
@@ -561,14 +554,7 @@ window.renderSecurityDefense = (panel, vi) => {
         node("td", messageText(item.message) || "—", "text-muted text-break mw-300px"),
         node("td", fmt(item.createdAt), "text-nowrap")
       );
-      eventTable.body.append(tr);
-    }
-    if (!items.length) {
-      const tr = node("tr");
-      const td = node("td", App.t("frontend.security_defense.no_defense_events_yet"), "text-center text-muted py-8");
-      td.colSpan = 6;
-      tr.append(td);
-      eventTable.body.append(tr);
+      target.append(tr);
     }
   }
 
@@ -611,7 +597,7 @@ window.renderSecurityDefense = (panel, vi) => {
 
   async function refreshAll(fill = false) {
     if (destroyed) return;
-    await Promise.all([load(fill), quarantinePager?.reload(), eventPager?.reload()]);
+    await Promise.all([load(fill), quarantinePager?.refresh(), eventPager?.refresh()]);
   }
 
   settingsForm.addEventListener("submit", async event => {
@@ -756,31 +742,31 @@ window.renderSecurityDefense = (panel, vi) => {
 
   // Disable writes until a valid snapshot, preserving read-only grants.
   for (const el of panel.querySelectorAll("form input,form textarea,form select,form button")) el.disabled = true;
-  quarantinePager = App.ui.remoteTable({
+  quarantinePager = App.ui.dataTable({
+    tableId: "admin.security-quarantines",
+    emptyLabel: App.t("frontend.security_defense.no_quarantined_ips"),
     target: quarantineTable.body,
     mode: "cursor",
-    limit: 10,
+    search: true,
     isActive: () => !destroyed && quarantineCard.isConnected,
-    fetchPage: ({ cursor, limit, signal }) => {
-      const query = new URLSearchParams({ limit: String(limit) });
-      if (cursor) query.set("cursor", cursor);
+    fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) => {
+      const query = new URLSearchParams({ limit, ...filters, ...(numbered ? { page } : cursor ? { cursor } : {}) });
       return request("/api/admin/security-defense/quarantines?" + query, { signal });
     },
-    append: renderQuarantines,
-    onEmpty: () => renderQuarantines([])
+    append: renderQuarantines
   });
-  eventPager = App.ui.remoteTable({
+  eventPager = App.ui.dataTable({
+    tableId: "admin.security-events",
+    emptyLabel: App.t("frontend.security_defense.no_defense_events_yet"),
     target: eventTable.body,
     mode: "cursor",
-    limit: 10,
+    search: true,
     isActive: () => !destroyed && eventCard.isConnected,
-    fetchPage: ({ cursor, limit, signal }) => {
-      const query = new URLSearchParams({ limit: String(limit) });
-      if (cursor) query.set("cursor", cursor);
+    fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) => {
+      const query = new URLSearchParams({ limit, ...filters, ...(numbered ? { page } : cursor ? { cursor } : {}) });
       return request("/api/admin/security-defense/events?" + query, { signal });
     },
-    append: renderEvents,
-    onEmpty: () => renderEvents([])
+    append: renderEvents
   });
   const socket = App.socket;
   const onMetrics = data => {

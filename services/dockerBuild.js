@@ -48,7 +48,13 @@ async function owned(req, id) {
 }
 async function history(req) {
   grant(req);
-  return require("./dockerHistoryPaging")(Job, req);
+  return require("./dockerHistoryPaging")(Job, req, [
+    "mode",
+    "status",
+    "preview.project",
+    "preview.service",
+    "preview.sourceSha"
+  ]);
 }
 async function approval(req, body = {}) {
   grant(req);

@@ -344,16 +344,17 @@ async function list({ readOnly = false } = {}) {
 
 // The legacy list remains for recovery/retention consumers. Inventory only
 // measures the selected page, rather than recursively sizing every archive.
-async function page({ limit = 10, cursor = null } = {}) {
+async function page({ limit = 10, cursor = null, offset = null, pattern = null } = {}) {
   await ensureDir(BACKUP_ROOT);
   const entries = await fs.readdir(BACKUP_ROOT, { withFileTypes: true });
   const ids = entries
     .filter(entry => entry.isDirectory() && safeBackupId(entry.name))
     .map(entry => entry.name)
     .sort((a, b) => b.localeCompare(a))
-    .filter(id => !cursor || id.localeCompare(cursor) < 0);
+    .filter(id => (!cursor || id.localeCompare(cursor) < 0) && (!pattern || pattern.test(id)));
   const items = [];
-  for (const id of ids.slice(0, limit)) {
+  const start = offset ?? 0;
+  for (const id of ids.slice(start, start + limit)) {
     const dir = path.join(BACKUP_ROOT, id);
     let item;
     try {
@@ -363,6 +364,7 @@ async function page({ limit = 10, cursor = null } = {}) {
     }
     items.push({ ...item, id, sizeBytes: await directoryBytes(dir).catch(() => 0) });
   }
+  if (offset !== null) return { items, total: ids.length };
   return { items, nextCursor: ids.length > limit ? items.at(-1).id : null };
 }
 

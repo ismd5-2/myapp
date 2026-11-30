@@ -70,7 +70,8 @@ test(
       await Config.create([
         { key: "setup_completed", value: true, type: "boolean" },
         { key: "analytics_enabled", value: false, type: "boolean" },
-        { key: "single_login_session", value: false, type: "boolean" }
+        { key: "single_login_session", value: false, type: "boolean" },
+        { key: "table_presentation", value: { global: { mode: "scroll", batchSize: 10 } }, type: "object" }
       ]);
       await services.config.load();
       server = createApp().listen(0, "127.0.0.1");
@@ -295,6 +296,59 @@ test(
             await context.close();
             t.diagnostic(lang + "/" + theme + "/" + width + " PASS");
           }
+
+      // Numbered mode jumps directly while nested history retains independent table state.
+      await Config.updateOne(
+        { key: "table_presentation" },
+        {
+          $set: {
+            value: {
+              global: { mode: "page", pageSize: 10 },
+              tables: { "admin.cron": { preset: "subtable" } }
+            }
+          }
+        }
+      );
+      require("../../middleware/rateLimit").reset();
+      const numberedPage = await browser.newPage();
+      try {
+        await numberedPage.setCookie(...(await sessionCookies(base, session.token)));
+        const reads = [];
+        numberedPage.on("request", req => {
+          if (req.method() === "GET" && /\/api\/admin\/cron(?:\/[^/]+\/runs)?\?/.test(req.url()))
+            reads.push(new URL(req.url()).searchParams);
+        });
+        await numberedPage.goto(base + "/admin?tab=cron", { waitUntil: "networkidle0" });
+        await numberedPage.waitForFunction(() => document.querySelectorAll("[data-cron-job]").length === 10);
+        assert.deepEqual(
+          reads.map(query => query.get("page")),
+          ["1"]
+        );
+        await numberedPage.click('[data-table-id="admin.cron"] [data-table-page="last"]');
+        await numberedPage.waitForFunction(() => document.querySelectorAll("[data-cron-job]").length === 7);
+        assert.deepEqual(
+          reads.map(query => query.get("page")),
+          ["1", "3"]
+        );
+        await numberedPage.click('[data-table-id="admin.cron"] [data-table-page="first"]');
+        await numberedPage.waitForFunction(() => document.querySelectorAll("[data-cron-job]").length === 10);
+        const expand = '[data-cron-expand="' + jobs[0]._id + '"]';
+        await numberedPage.click(expand);
+        assert.equal(await numberedPage.$eval(expand, el => el.getAttribute("aria-expanded")), "true");
+        await numberedPage.waitForFunction(() => document.querySelectorAll("[data-cron-run]").length === 10);
+        await numberedPage.click('[data-table-id="admin.cron-runs"] [data-table-page="last"]');
+        await numberedPage.waitForFunction(() => document.querySelectorAll("[data-cron-run]").length === 7);
+        assert.deepEqual(
+          reads.map(query => query.get("page")),
+          ["1", "3", "1", "1", "3"]
+        );
+        await numberedPage.click(expand);
+        assert.equal(await numberedPage.$eval(expand, el => el.getAttribute("aria-expanded")), "false");
+        assert.equal(await numberedPage.$$eval("[data-cron-history]", rows => rows.length), 0);
+      } finally {
+        await numberedPage.close();
+      }
+
       // Real mutations use existing handlers; no scheduler or external HTTP network.
       require("../../middleware/rateLimit").reset();
       const page = await browser.newPage();
@@ -337,6 +391,8 @@ test(
         const auth = await services.auth.createSession(user, { get: () => "UI3 Cron ACL", ip: "127.0.0.1" });
         const client = await httpClient(base, auth.token);
         const paths = [
+          ["/api/admin/table-presentation?table=admin.cron", "GET"],
+          ["/api/admin/table-presentation?table=admin.credentials", "GET"],
           ["/api/admin/cron?limit=10", "GET"],
           ["/api/admin/cron/" + jobs[1]._id + "/runs?paged=1&limit=10", "GET"],
           ["/api/admin/cron/preview", "POST"],
@@ -362,7 +418,7 @@ test(
           );
         assert.deepEqual(
           statuses,
-          user === reader ? [200, 200, 200, 403, 403, 403, 403] : [403, 403, 403, 403, 403, 403, 403]
+          user === reader ? [200, 403, 200, 200, 200, 403, 403, 403, 403] : Array(paths.length).fill(403)
         );
         if (user === reader) {
           const page = await browser.newPage();

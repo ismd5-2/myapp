@@ -9,7 +9,7 @@ const skip = new Set(["custom", "node_modules", ".gradle", "build", "dist", "gen
 const patterns = {
   table: /(?:node|el|createElement|make)\(["']table["']|<table\b/gi,
   infinite: /(?:App|window\.App)\.infiniteTable\s*\(/g,
-  dataTable: /\.dataTable\s*\(|\.DataTable\s*\(/g,
+  dataTable: /\.(?:dataTable|DataTable|snapshotTable|staticDataTable)\s*\(/g,
   remote: /\bApp\.ui\.remoteTable\s*\(/g,
   nativeList: /\bLazyColumn\s*\(|\bRecyclerView\b/g
 };

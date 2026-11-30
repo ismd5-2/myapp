@@ -3,6 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer-core");
 const path = require("node:path");
+const fs = require("node:fs");
 
 test(
   "Admin API monitor Metronic view: realtime, responsive layout and endpoint controls",
@@ -17,7 +18,25 @@ test(
     });
     try {
       const page = await browser.newPage();
-      await page.goto("about:blank");
+      const root = path.resolve(__dirname, "../..");
+      await page.setRequestInterception(true);
+      page.on("request", request => {
+        const pathname = new URL(request.url()).pathname;
+        if (pathname === "/")
+          return void request.respond({ status: 200, contentType: "text/html", body: "<html></html>" });
+        if (
+          pathname === "/plugins/custom/datatables/datatables.bundle.js" ||
+          pathname === "/plugins/custom/datatables/datatables.bundle.css"
+        ) {
+          return void request.respond({
+            status: 200,
+            contentType: pathname.endsWith(".js") ? "application/javascript" : "text/css",
+            body: fs.readFileSync(path.join(root, "public", pathname))
+          });
+        }
+        return void request.abort();
+      });
+      await page.goto("http://127.0.0.1:49359/");
       const translations = require("../../locales/vi.json").api_monitor_ui;
       await page.evaluate(translations => {
         document.body.innerHTML = '<main id="panel"></main>';
@@ -39,6 +58,7 @@ test(
         }));
         window.App = {
           t: key => translations[key.replace(/^api_monitor_ui\./, "")] || key,
+          adminUI: { tableText: key => key },
           formatDateTime: value => String(value),
           toast: () => {},
           async copyText(value, options) {
@@ -74,6 +94,8 @@ test(
             }
           },
           async request(url, options) {
+            if (url.includes("/table-presentation?"))
+              return { data: { mode: "page", pageSize: 10, batchSize: 10, preset: "basic", sizes: [10, 25, 50, 100] } };
             if (url.endsWith("/overview")) {
               window.__overviewFetches++;
               return {
@@ -92,12 +114,16 @@ test(
             throw new Error("unexpected request " + url);
           }
         };
+      }, translations);
+      await page.addScriptTag({ path: path.join(root, "public/plugins/global/plugins.bundle.js") });
+      await page.evaluate(() => {
         window.Swal = {
           async fire() {
             return { isConfirmed: true };
           }
         };
-      }, translations);
+      });
+      await page.addScriptTag({ path: path.join(root, "public/js/ui-components.js") });
       await page.addScriptTag({ path: path.resolve(__dirname, "../../admin-assets/js/api-monitor.js") });
       for (const width of [320, 390, 1280]) {
         await page.setViewport({ width, height: 760 });
@@ -137,6 +163,7 @@ test(
           response: { data: { token: "visible-token" } }
         });
       });
+      await page.waitForSelector('#panel tr[data-api-monitor-event="abc"]');
       assert.match(await page.$eval("#panel", el => el.textContent), /192\.0\.2\.1/);
       await page.evaluate(() => {
         const opened = document.querySelector('#panel tr[data-api-monitor-event="abc"] details');
@@ -152,7 +179,7 @@ test(
         { data: { token: "visible-token" } },
         "copy actual authorized JSON values"
       );
-      // Do not rebuild existing rows when a new request arrives.
+      // A live update moves the open record to page 3 and retains its expanded details.
       await page.evaluate(() => {
         for (let i = 0; i < 25; i++)
           window.__events["api-monitor:finish"]({
@@ -165,33 +192,37 @@ test(
             response: { data: {} }
           });
       });
-      assert.deepEqual(
-        await page.evaluate(() => ({
-          sameNode:
-            window.__expandedDetails === document.querySelector('#panel tr[data-api-monitor-event="abc"] details'),
-          open: window.__expandedDetails.open,
-          first: document.querySelector("#panel tbody tr")?.dataset.apiMonitorEvent,
-          rows: document.querySelectorAll("#panel tbody tr").length
-        })),
-        { sameNode: true, open: true, first: "new-24", rows: 26 }
+      const liveFooter = '[data-table-id="admin.api-live"]';
+      await page.waitForFunction(() => document.querySelector("#panel tbody tr")?.dataset.apiMonitorEvent === "new-24");
+      assert.equal(await page.$$eval("#panel tbody tr", rows => rows.length), 10);
+      await page.$eval(liveFooter + ' input[type="number"]', input => {
+        input.value = "3";
+        input.form.requestSubmit();
+      });
+      await page.waitForSelector('#panel tr[data-api-monitor-event="abc"]');
+      assert.equal(
+        await page.$eval('#panel tr[data-api-monitor-event="abc"] details', details => {
+          return details === window.__expandedDetails && details.open;
+        }),
+        true
       );
 
       await page.evaluate(() => {
         const tabs = [...document.querySelectorAll("#panel .nav-link")];
         tabs.find(el => el.textContent.includes("Danh mục API")).click();
       });
-      assert.equal(await page.$$eval("#panel tbody tr", rows => rows.length), 10, "first batch: 10");
-      assert.equal(await page.evaluate(() => window.__pagers.at(-1).threshold), 0.8);
-      await page.evaluate(() => {
-        window.__scrollProgress = 0.79;
-        window.__pagers.at(-1).check();
+      const routeRows = "#panel [data-api-route-id]";
+      const footer = '[data-table-id="admin.api-catalog"]';
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, {}, routeRows);
+      await page.$eval(footer + ' input[type="number"]', input => {
+        input.value = "2";
+        input.form.requestSubmit();
       });
-      assert.equal(await page.$$eval("#panel tbody tr", rows => rows.length), 10, "before 80%: no load");
-      await page.evaluate(() => {
-        window.__scrollProgress = 0.8;
-        window.__pagers.at(-1).check();
-      });
-      assert.equal(await page.$$eval("#panel tbody tr", rows => rows.length), 20, "at 80%: append 10");
+      await page.waitForFunction(
+        sel => document.querySelector(sel)?.dataset.apiRouteId === "GET /api/example/10",
+        {},
+        routeRows
+      );
       await page.evaluate(() => {
         const inputs = [...document.querySelectorAll("#panel tbody input[type=checkbox]")];
         inputs[1].click();
@@ -200,11 +231,15 @@ test(
       const writes = await page.evaluate(() => window.__writes);
       assert.equal(writes[0].body.enabled, false);
       assert.match(writes[0].body.id, /^GET \/api\/example\//);
-      assert.equal(await page.$$eval("#panel tbody tr", rows => rows.length), 20, "toggle must not rebuild list");
-      // Socket.IO updates from newly installed Addons must append without a table reset.
-      await page.evaluate(() => {
-        window.__firstRow = document.querySelector("#panel tbody tr");
-        window.__searchBefore = document.querySelector('#panel input[aria-label="Tìm theo method hoặc URL"]');
+      assert.equal(
+        await page.$$eval("#panel tbody tr", rows => rows.length),
+        10,
+        "toggle must keep the current page size"
+      );
+      // A new addon updates the catalogue while the search and numbered page remain mounted.
+      const search = '#panel input[aria-label="Tìm theo method hoặc URL"]';
+      await page.evaluate(selector => {
+        window.__searchBefore = document.querySelector(selector);
         window.__routes.push({
           id: "POST /api/addons/new-addon/run",
           method: "POST",
@@ -215,27 +250,18 @@ test(
           protected: false
         });
         window.__events["api-monitor:catalog"]({ reason: "addons" });
-      });
-      await page.waitForFunction(() => document.querySelectorAll("#panel tbody tr").length === 21);
-      assert.deepEqual(
-        await page.evaluate(() => ({
-          rowKept: window.__firstRow === document.querySelector("#panel tbody tr"),
-          searchKept:
-            window.__searchBefore === document.querySelector('#panel input[aria-label="Tìm theo method hoặc URL"]'),
-          addon: [...document.querySelectorAll("#panel tbody tr")]
-            .find(el => el.dataset.apiRouteId === "POST /api/addons/new-addon/run")
-            ?.textContent.includes("v1.2.3")
-        })),
-        { rowKept: true, searchKept: true, addon: true }
-      );
+      }, search);
+      await page.waitForFunction(sel => document.querySelector(sel + ' input[type="number"]').max === "8", {}, footer);
+      assert.equal(await page.$eval(search, el => window.__searchBefore === el), true);
+      await page.evaluate(() => (window.__firstRow = document.querySelector("#panel tbody tr")));
       // Changes to a switch on another Admin client update the existing DOM state.
       await page.evaluate(() => {
-        window.__routes[1].enabled = false;
-        window.__events["api-monitor:config"]({ disabled: [window.__routes[1].id] });
+        window.__routes[11].enabled = false;
+        window.__events["api-monitor:config"]({ disabled: [window.__routes[11].id] });
       });
       await page.waitForFunction(() => {
         const row = [...document.querySelectorAll("#panel tbody tr")].find(
-          el => el.dataset.apiRouteId === "GET /api/example/1"
+          el => el.dataset.apiRouteId === "GET /api/example/11"
         );
         return row && row.querySelector("input").checked === false;
       });
@@ -247,8 +273,8 @@ test(
         search.value = "EXAMPLE/69";
         search.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      assert.equal(await page.$$eval("#panel tbody tr", rows => rows.length), 1);
-      assert.match(await page.$eval("#panel tbody tr", el => el.textContent), /example\/69/);
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length === 1, {}, routeRows);
+      assert.match(await page.$eval(routeRows, el => el.textContent), /example\/69/);
       await page.evaluate(() => {
         window.__routes.push({
           id: "GET /api/example/690",
@@ -289,15 +315,15 @@ test(
         search.value = "no-matching-endpoint";
         search.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      assert.equal(await page.$$eval("#panel tbody tr", rows => rows.length), 0);
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length === 0, {}, routeRows);
       await page.evaluate(() => {
         const search = document.querySelector('#panel input[aria-label="Tìm theo method hoặc URL"]');
         search.value = "";
         search.dispatchEvent(new Event("input", { bubbles: true }));
       });
-      assert.equal(await page.$$eval("#panel tbody tr", rows => rows.length), 10, "reset after filter");
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, {}, routeRows);
       await page.evaluate(() => window.__cleanup());
-      assert.equal(await page.evaluate(() => window.__pagers.every(p => p.destroyed)), true);
+      assert.equal(await page.$(footer), null);
     } finally {
       await browser.close();
     }

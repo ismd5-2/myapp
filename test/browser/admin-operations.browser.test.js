@@ -25,7 +25,12 @@ test(
     try {
       await services.config.setMany([
         { key: "setup_completed", value: true, type: "boolean" },
-        { key: "analytics_enabled", value: false, type: "boolean" }
+        { key: "analytics_enabled", value: false, type: "boolean" },
+        {
+          key: "table_presentation",
+          type: "object",
+          value: { tables: { "admin.browser-indexed-db": { mode: "page", pageSize: 10 } } }
+        }
       ]);
       const admin = await require("../../models/User").create({
         name: "Operations Browser",
@@ -184,8 +189,8 @@ test(
             await page.evaluate(marker => {
               const input = document.querySelector("[data-browser-storage-inspector] input[placeholder]");
               input.value = marker;
+              input.dispatchEvent(new Event("input", { bubbles: true }));
             }, marker);
-            await clickText(page, "[data-browser-storage-inspector] button", "search");
             await page.waitForFunction(
               marker =>
                 [...document.querySelectorAll("[data-browser-storage-inspector] tbody tr")].some(el =>
@@ -236,6 +241,8 @@ test(
                     const db = request.result,
                       tx = db.transaction("records", "readwrite");
                     tx.objectStore("records").put({ id: "one", count: 1 });
+                    for (let i = 1; i <= 12; i++)
+                      tx.objectStore("records").put({ id: "record-" + String(i).padStart(2, "0"), count: i });
                     tx.oncomplete = () => {
                       db.close();
                       resolve();
@@ -288,6 +295,16 @@ test(
                 {},
                 marker
               );
+              const idbFooter = '[data-table-id="admin.browser-indexed-db"]';
+              await page.waitForSelector(idbFooter + ' input[type="number"]');
+              await page.$eval(idbFooter + ' input[type="number"]', input => {
+                input.value = "2";
+                input.form.requestSubmit();
+              });
+              await page.waitForFunction(() =>
+                document.querySelector("[data-browser-storage-inspector] tbody").textContent.includes("record-12")
+              );
+              assert.equal(await page.$$eval("[data-browser-storage-inspector] tbody tr", rows => rows.length), 3);
               await page.$eval('[data-browser-storage-inspector] [data-kind="cache"]', el => el.click());
               await page.waitForFunction(
                 marker =>

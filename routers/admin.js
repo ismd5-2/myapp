@@ -80,7 +80,8 @@ router.get("/site-settings", (req, res) => {
 router.get("/table-presentation", async (req, res) => {
   const table = req.query.table;
   const grant = table === undefined ? "settings.read" : tablePresentation.grant(table);
-  if (!adminPermissions.can(req.user, grant)) throw new AppError(403, "errors.forbidden");
+  if (!grant || ![grant].flat().every(value => adminPermissions.can(req.user, value)))
+    throw new AppError(403, "errors.forbidden");
   const current = await tablePresentation.get();
   if (table !== undefined) return res.apiSuccess(tablePresentation.resolve(current.value, table));
   return res.apiSuccess({
@@ -90,7 +91,8 @@ router.get("/table-presentation", async (req, res) => {
     presets: tablePresentation.presets,
     sizes: tablePresentation.sizes,
     sections: tablePresentation.sections,
-    tables: tablePresentation.tables
+    tables: tablePresentation.tables,
+    variants: tablePresentation.variants
   });
 });
 
@@ -548,7 +550,9 @@ router.get("/backups/recovery", async (req, res) => {
   const cursor = req.query.cursor;
   if (cursor !== undefined && (typeof cursor !== "string" || cursor.length > 256))
     throw new AppError(400, "errors.validation");
-  return res.apiSuccess(await control.history({ limit, cursor }));
+  const offset = tablePresentation.offset(req.query, limit);
+  const pattern = tablePresentation.pattern(req.query.q);
+  return res.apiSuccess(await control.history({ limit, cursor, offset, pattern }));
 });
 // BK6: sanitized diagnostics for a recovery job (failure code + step).
 router.get("/backups/recovery/:jobId/diagnostics", async (req, res) => {
@@ -768,7 +772,7 @@ router.put("/backups/offsite/settings", async (req, res) => {
 });
 router.post("/backups/offsite/test", async (req, res) => res.apiSuccess(await services.backupOffsite.test()));
 router.get("/backups/offsite/list", async (req, res) => {
-  if (req.query.limit === undefined && req.query.cursor === undefined)
+  if (req.query.limit === undefined && req.query.cursor === undefined && req.query.q === undefined)
     return res.apiSuccess(await services.backupOffsite.list());
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
   const cursor = req.query.cursor;
@@ -778,7 +782,10 @@ router.get("/backups/offsite/list", async (req, res) => {
   const onClose = () => controller.abort();
   res.once("close", onClose);
   try {
-    return res.apiSuccess(await services.backupOffsite.page({ limit, cursor, signal: controller.signal }));
+    const query = req.query.q;
+    if (query !== undefined && (typeof query !== "string" || query.length > 64))
+      throw new AppError(400, "errors.validation");
+    return res.apiSuccess(await services.backupOffsite.page({ limit, cursor, q: query, signal: controller.signal }));
   } finally {
     res.off("close", onClose);
   }
@@ -859,13 +866,15 @@ router.post("/backups/trash/:handle/purge", recentAuth, async (req, res) =>
   res.apiSuccess(await require("../services/backupTrash").purge(req, req.params.handle, req.body?.confirm))
 );
 router.get("/backups", async (req, res) => {
-  if (req.query.limit === undefined && req.query.cursor === undefined)
+  if (req.query.limit === undefined && req.query.cursor === undefined && req.query.page === undefined)
     return res.apiSuccess(await services.backup.list());
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
   const cursor = req.query.cursor;
   if (cursor !== undefined && (typeof cursor !== "string" || !/^[0-9T.Z-]{10,64}$/.test(cursor)))
     throw new AppError(400, "errors.validation");
-  return res.apiSuccess(await services.backup.page({ limit, cursor }));
+  const offset = tablePresentation.offset(req.query, limit);
+  const pattern = tablePresentation.pattern(req.query.q);
+  return res.apiSuccess(await services.backup.page({ limit, cursor, offset, pattern }));
 });
 router.get("/backups/:id/download", async (req, res) => {
   const archive = await services.backup.archive(req.params.id);
@@ -949,7 +958,12 @@ function auditCron(job) {
 }
 router.get("/cron", async (req, res) => {
   // Unpaged legacy contract is kept for older integrations; current UI uses cursor paging.
-  if (req.query.limit === undefined && req.query.cursor === undefined && req.query.task === undefined)
+  if (
+    req.query.limit === undefined &&
+    req.query.cursor === undefined &&
+    req.query.task === undefined &&
+    req.query.page === undefined
+  )
     return res.apiSuccess(await CronJob.find({ archivedAt: null }).sort({ name: 1 }).lean());
 
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
@@ -985,6 +999,14 @@ router.get("/cron", async (req, res) => {
   if (["true", "false"].includes(req.query.enabled)) filter.enabled = req.query.enabled === "true";
   if (["idle", "running", "success", "failed"].includes(req.query.status)) filter.lastStatus = req.query.status;
   if (task) filter.task = task;
+  const offset = tablePresentation.offset(req.query, limit);
+  if (offset !== null) {
+    const [items, total] = await Promise.all([
+      CronJob.find(filter).sort({ name: 1, _id: 1 }).skip(offset).limit(limit).lean(),
+      CronJob.countDocuments(filter)
+    ]);
+    return res.apiSuccess({ items, total });
+  }
   if (after) filter.$or = [{ name: { $gt: after.name } }, { name: after.name, _id: { $gt: after.id } }];
   const records = await CronJob.find(filter)
     .sort({ name: 1, _id: 1 })
@@ -1005,7 +1027,7 @@ router.get("/cron/:id/runs", async (req, res) => {
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 25 });
   if (!(await CronJob.exists({ _id: req.params.id }))) throw new AppError(404, "admin.cron_not_found");
   // Preserve legacy history arrays while newer views request a paged cursor.
-  if (req.query.paged !== "1" && req.query.cursor === undefined)
+  if (req.query.paged !== "1" && req.query.cursor === undefined && req.query.page === undefined)
     return res.apiSuccess(await CronRun.find({ job: req.params.id }).sort({ createdAt: -1 }).limit(limit).lean());
   let after = null;
   if (req.query.cursor !== undefined) {
@@ -1023,6 +1045,16 @@ router.get("/cron/:id/runs", async (req, res) => {
     }
   }
   const filter = { job: req.params.id };
+  const pattern = tablePresentation.pattern(req.query.q);
+  if (pattern) filter.$and = [{ $or: [{ status: pattern }, { message: pattern }] }];
+  const offset = tablePresentation.offset(req.query, limit);
+  if (offset !== null) {
+    const [items, total] = await Promise.all([
+      CronRun.find(filter).sort({ createdAt: -1, _id: -1 }).skip(offset).limit(limit).lean(),
+      CronRun.countDocuments(filter)
+    ]);
+    return res.apiSuccess({ items, total });
+  }
   if (after) filter.$or = [{ createdAt: { $lt: after.at } }, { createdAt: after.at, _id: { $lt: after.id } }];
   const records = await CronRun.find(filter)
     .sort({ createdAt: -1, _id: -1 })
@@ -1468,17 +1500,28 @@ router.get(
   async (req, res) => {
     if (!require("../services/adminPermissions").can(req.user, "updates.read"))
       throw new AppError(403, "errors.forbidden");
-    const { analysis, offset } = req.query;
+    const { analysis, offset, page, q } = req.query;
+    if (typeof analysis !== "string" || !/^[a-f0-9]{64}$/.test(analysis)) throw new AppError(400, "errors.validation");
+    res.set("Cache-Control", "no-store");
+    if (page !== undefined) {
+      const { limit } = require("../services/apiPagination").parse(req.query, { defaultLimit: 50 });
+      const start = require("../services/tablePresentation").offset(req.query, limit);
+      if (offset !== undefined || (q !== undefined && (typeof q !== "string" || q.length > 100)))
+        throw new AppError(400, "errors.validation");
+      const encoded = Buffer.from(q?.trim() || "").toString("base64url") || "-";
+      return res.apiSuccess(
+        await services.systemUpdates.run(
+          "production-scope-table " + analysis + " " + start + " " + limit + " " + encoded
+        )
+      );
+    }
     if (
-      typeof analysis !== "string" ||
-      !/^[a-f0-9]{64}$/.test(analysis) ||
       typeof offset !== "string" ||
       !/^(0|[1-9][0-9]{0,3})$/.test(offset) ||
       Number(offset) >= 5000 ||
       Number(offset) % 40 !== 0
     )
       throw new AppError(400, "errors.validation");
-    res.set("Cache-Control", "no-store");
     return res.apiSuccess(await services.systemUpdates.run("production-scope-files " + analysis + " " + offset));
   }
 );
@@ -1610,17 +1653,21 @@ router.get(
   async (req, res) => {
     if (!require("../services/adminPermissions").can(req.user, "updates.read"))
       throw new AppError(403, "errors.forbidden");
-    const { priority = "", page = "1", query = "" } = req.query;
+    const { priority = "", page = "1", query = "", limit = "50" } = req.query;
+    const pageSize = validation.integer(limit, { min: 1, max: 100 });
     if (
       typeof priority !== "string" ||
       !["", "P0", "P1", "P2"].includes(priority) ||
       typeof page !== "string" ||
       !/^[1-9][0-9]{0,2}$/.test(page) ||
       typeof query !== "string" ||
-      query.length > 100
+      query.length > 100 ||
+      typeof limit !== "string" ||
+      !/^[1-9][0-9]{0,2}$/.test(limit) ||
+      pageSize === null
     )
       throw new AppError(400, "errors.validation");
-    return res.apiSuccess(require("../services/ciEconomy").registry({ priority, page: Number(page), query }));
+    return res.apiSuccess(require("../services/ciEconomy").registry({ priority, page: Number(page), query, pageSize }));
   }
 );
 router.get(
@@ -2013,6 +2060,16 @@ router.get("/emails", async (req, res) => {
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 50 });
   const before = req.query.before ? validation.objectId(req.query.before) : null;
   const filter = before ? { _id: { $lt: before } } : {};
+  const pattern = tablePresentation.pattern(req.query.q);
+  if (pattern) filter.$or = ["to", "from", "subject", "messageId"].map(field => ({ [field]: pattern }));
+  const offset = tablePresentation.offset(req.query, limit);
+  if (offset !== null) {
+    const [items, total] = await Promise.all([
+      EmailLog.find(filter).sort({ _id: -1 }).skip(offset).limit(limit).select("-text -html").lean(),
+      EmailLog.countDocuments(filter)
+    ]);
+    return res.apiSuccess({ items, total });
+  }
   const items = await EmailLog.find(filter)
     .sort({ _id: -1 })
     .limit(limit + 1)

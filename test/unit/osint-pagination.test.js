@@ -198,10 +198,10 @@ test("OSINT UI uses shared 80% loader, only first refresh checks provider health
 test("OSINT example bundle version increases to allow an explicit safe upgrade", async () => {
   const examples = require("../../services/addons/example");
   const pkg = require("../../services/addons/package");
-  assert.equal((await examples.manifest("osint")).version, "1.1.0");
-  assert.equal((await pkg.inspect(await examples("osint"))).manifest.version, "1.1.0");
+  assert.equal((await examples.manifest("osint")).version, "1.1.1");
+  assert.equal((await pkg.inspect(await examples("osint"))).manifest.version, "1.1.1");
   const catalog = await examples.list();
-  assert.equal(catalog.find(item => item.id === "osint").version, "1.1.0");
+  assert.equal(catalog.find(item => item.id === "osint").version, "1.1.1");
   for (const name of ["osint-sherlock", "osint-spiderfoot", "osint-theharvester", "osint-amass", "osint-epieos"])
-    assert.equal(require("../../examples/addons/" + name + "/addon.json").version, "1.1.0");
+    assert.equal(require("../../examples/addons/" + name + "/addon.json").version, "1.1.1");
 });

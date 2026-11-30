@@ -101,7 +101,7 @@ window.renderDockerInventory = (panel, options = {}) => {
     if (options.some(([value]) => value === old)) control.value = old;
   }
 
-  function appendPage(items) {
+  function appendPage(items, target) {
     if (!active()) return;
     for (const item of items) {
       const tr = el("tr");
@@ -206,7 +206,7 @@ window.renderDockerInventory = (panel, options = {}) => {
         td.append(content);
         tr.append(td);
       });
-      rows.append(tr);
+      target.append(tr);
     }
   }
 
@@ -252,35 +252,33 @@ window.renderDockerInventory = (panel, options = {}) => {
     }
   }
 
-  infinite = App.ui.remoteTable({
+  infinite = App.ui.dataTable({
+    tableId: "admin.docker-inventory",
     target: rows,
     mode: "cursor",
-    limit: 10,
     isActive: active,
-    fetchPage: async ({ cursor, limit, query, signal }) => {
+    fetchPage: async ({ page, cursor, limit, query, signal, numbered }) => {
       const params = new URLSearchParams({
         limit: String(limit),
         q: query.search || "",
         state: query.state || "all",
         project: query.project || "all"
       });
-      if (cursor) params.set("cursor", cursor);
-      return (await App.request("/api/admin/core/docker/inventory?" + params, { signal })).data;
+      if (numbered) params.set("page", page);
+      else if (cursor) params.set("cursor", cursor);
+      const data = (await App.request("/api/admin/core/docker/inventory?" + params, { signal })).data;
+      return numbered
+        ? { ...data, hostTotal: data.total, total: data.filteredTotal, recordsTotal: data.catalogTotal }
+        : data;
     },
-    append: (items, { result }) => {
-      updateMetadata(result);
-      appendPage(items);
+    append: (items, { result, target }) => {
+      const metadata = result.hostTotal === undefined ? result : { ...result, total: result.hostTotal };
+      updateMetadata(metadata);
+      appendPage(items, target);
       count.textContent =
         result.status === "online"
-          ? t("showing") + " " + result.filteredTotal + " / " + result.total
+          ? t("showing") + " " + result.filteredTotal + " / " + metadata.total
           : t("offline_detail");
-    },
-    onEmpty: () => {
-      const tr = el("tr");
-      const td = el("td", t("empty"), "text-muted");
-      td.colSpan = 8;
-      tr.append(td);
-      rows.append(tr);
     },
     onError: error => App.toast(error.message, true)
   });

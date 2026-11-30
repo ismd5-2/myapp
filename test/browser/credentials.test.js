@@ -33,7 +33,12 @@ test(
         { key: "single_login_session", value: false, type: "boolean" },
         { key: "site_url", value: base },
         { key: "site_language", value: "vi" },
-        { key: "smtp_password", value: "browser-legacy-fixture" }
+        { key: "smtp_password", value: "browser-legacy-fixture" },
+        {
+          key: "table_presentation",
+          value: { tables: { "admin.credentials": { pageSize: 10 } } },
+          type: "object"
+        }
       ]);
       await services.config.load();
       const [owner, reader] = await User.create(
@@ -209,15 +214,21 @@ test(
       assert.equal(await page.$eval("[data-credentials]", el => el.textContent.includes("browser-new-fixture")), false);
       await filterCredentials("");
       await page.waitForNetworkIdle({ idleTime: 300 });
-      await page.waitForFunction(
-        expected => {
-          const count = document.querySelectorAll("[data-credentials-table] tbody tr").length;
-          if (count < expected) window.scrollTo(0, document.documentElement.scrollHeight);
-          return count === expected;
-        },
-        { polling: 100 },
-        credentialTotal
-      );
+      if (credentialTotal > 10) {
+        const last = '[data-table-id="admin.credentials"] [data-table-page="last"]';
+        await page.locator(last).click();
+        await page.waitForFunction(
+          expected => {
+            const table = document.querySelector("[data-credentials-table]");
+            const footer = document.querySelector('[data-table-id="admin.credentials"]');
+            return (
+              table.tBodies[0].rows.length === expected && footer.querySelector('[data-table-page="last"]').disabled
+            );
+          },
+          {},
+          credentialTotal % 10 || 10
+        );
+      }
       await page.setViewport({ width: 390, height: 844 });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
       if (process.env.CREDENTIALS_SCREENSHOT)

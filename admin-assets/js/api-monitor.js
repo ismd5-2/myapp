@@ -21,8 +21,10 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
   let overview = { settings: { record: false }, stats: {}, routes: [] };
   let live = [],
     filter = "";
-  let liveBody = null;
-  let routeInfinite = null;
+  let liveTable = null;
+  let liveTimer;
+  const liveDetails = new Map();
+  let routePager = null;
   let routeView = null;
   let lastOverviewRequest = 0;
   let historyNote = null,
@@ -159,7 +161,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     d.append(summary, pre);
     return d;
   };
-  const eventRow = e => {
+  const eventRow = (e, cache = null) => {
     const tr = el("tr");
     tr.dataset.apiMonitorEvent = String(e.requestId || "");
     const path = el("div", (e.method || "") + " " + (e.url || e.route || ""), "fw-semibold text-break");
@@ -183,8 +185,9 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     const d = el("td");
     d.append(source, origin);
     const more = el("td");
-    more.append(
-      details({
+    let detail = cache?.get(e.requestId);
+    if (!detail) {
+      detail = details({
         at: e.at,
         method: e.method,
         url: e.url,
@@ -199,25 +202,62 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
         user: e.actor,
         source: e.source,
         response: e.response
-      })
-    );
+      });
+      cache?.set(e.requestId, detail);
+    }
+    more.append(detail);
     tr.append(a, b, c, d, more);
     return tr;
   };
   const eventTable = () => table([t("time_api"), t("result"), t("duration"), t("source_user"), t("details2")]);
+  function clearLive() {
+    clearTimeout(liveTimer);
+    liveTimer = undefined;
+    liveTable?.pager.destroy();
+    liveTable = null;
+    liveDetails.clear();
+  }
+  function refreshLive() {
+    if (!own() || current !== "live" || !liveTable) return;
+    clearTimeout(liveTimer);
+    liveTimer = undefined;
+    liveTable.update.hidden = true;
+    void liveTable.pager.setItems(live.slice());
+  }
+  function scheduleLive() {
+    if (liveTimer || !liveTable) return;
+    liveTimer = setTimeout(() => {
+      liveTimer = undefined;
+      if (!liveTable) return;
+      if (liveTable.shell.scrollTop > 32) liveTable.update.hidden = false;
+      else refreshLive();
+    }, 250);
+  }
   function renderLive() {
     const { shell, body } = eventTable();
-    liveBody = body;
-    for (const e of live) body.append(eventRow(e));
-    if (!live.length) {
-      const placeholder = el("tr");
-      placeholder.dataset.apiMonitorEmpty = "1";
-      const message = el("td", t("no_new_requests_monitoring_starts_when_you_open_this_view"), "text-muted py-5");
-      message.colSpan = 5;
-      placeholder.append(message);
-      body.append(placeholder);
-    }
-    content.replaceChildren(shell);
+    const update = btn(t("update_live_results"));
+    update.hidden = true;
+    update.classList.add("mb-3");
+    update.addEventListener("click", refreshLive);
+    content.replaceChildren(update, shell);
+    liveTable = {
+      shell,
+      update,
+      pager: App.ui.snapshotTable({
+        tableId: "admin.api-live",
+        target: body,
+        items: live.slice(),
+        isActive: () => own() && current === "live",
+        emptyLabel: t("no_new_requests_monitoring_starts_when_you_open_this_view"),
+        searchText: event =>
+          [event.requestId, event.method, event.url, event.route, event.statusCode, event.actor?.name, event.ip].join(
+            " "
+          ),
+        append: (items, { target }) => {
+          target.append(...items.map(event => eventRow(event, liveDetails)));
+        }
+      })
+    };
   }
   async function renderHistory() {
     content.replaceChildren();
@@ -281,49 +321,40 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     historyNote = note;
     const { shell, body } = eventTable();
     shell.dataset.apiMonitorHistory = "1";
-    const progress = el("div", "", "text-muted fs-7 py-2");
-    content.append(top, note, shell, progress);
+    content.append(top, note, shell);
     const identities = new Set();
-    let count = 0;
-    historyPager = App.ui.remoteTable({
+    historyPager = App.ui.dataTable({
+      tableId: "admin.api-history",
       target: body,
       mode: "cursor",
-      limit: 10,
+      query: historyFilters,
       isActive: () => own() && current === "history",
-      fetchPage: ({ limit, cursor, query, signal }) => {
-        const parameters = new URLSearchParams({ limit: String(limit), ...query });
-        if (cursor) parameters.set("cursor", cursor);
+      fetchPage: ({ page, limit, cursor, query, signal, numbered }) => {
+        const parameters = new URLSearchParams({ limit, ...query });
+        if (numbered) parameters.set("page", page);
+        else if (cursor) parameters.set("cursor", cursor);
         return request("/history?" + parameters, { signal });
       },
-      append: (items, { result }) => {
+      append: (items, { result, target }) => {
         for (const item of items) {
           const key = String(item._id || item.requestId);
           if (identities.has(key)) continue;
           identities.add(key);
-          body.append(eventRow(item));
-          count++;
+          target.append(eventRow(item));
         }
-        progress.textContent = t("history_loaded") + " " + count;
         note.textContent = result.recording ? t("recording_7_days") : t("history_paused_readable");
       },
-      reset: () => {
-        identities.clear();
-        count = 0;
-        progress.textContent = "";
-        body.replaceChildren();
-      },
-      onEmpty: () => {
-        progress.textContent = t("history_empty");
-      },
+      beforeRender: () => identities.clear(),
       onError: error => {
         if (own() && current === "history" && error.name !== "AbortError") App.toast(error.message, true);
       }
     });
-    await historyPager.reload(historyFilters);
+    await historyPager.ready;
   }
   function renderRoutes() {
-    routeInfinite?.destroy();
-    routeInfinite = null;
+    routePager?.destroy();
+    routePager = null;
+    routeView?.cleanup();
     routeView = null;
     content.replaceChildren();
     const top = el("div", "", "d-flex flex-wrap gap-3 align-items-center mb-4");
@@ -331,7 +362,6 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     search.placeholder = t("search_method_or_url");
     search.setAttribute("aria-label", t("search_method_or_url"));
     search.value = filter;
-    const count = el("span", "", "text-muted fs-7");
     const group = el("select", "", "form-select form-select-sm w-auto mw-100");
     group.setAttribute("aria-label", t("category"));
     for (const value of ["", ...categories]) {
@@ -341,14 +371,12 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     }
     group.value = catalogCategory;
     group.dataset.apiCatalogCategory = "1";
-    top.append(search, group, count);
+    top.append(search, group);
     const { shell, body } = table([t("method"), "URL", t("category"), t("source"), t("status"), t("details2")]);
-    const progress = el("div", "", "text-muted fs-7 py-2");
-    content.append(top, shell, progress);
-    let matches = [];
+    content.append(top, shell);
     const rendered = new Map();
-    let known = new Set(overview.routes.map(r => r.id));
-
+    const expanded = new Set();
+    let searchTimer;
     const routeRow = original => {
       let r = original;
       const tr = el("tr");
@@ -389,22 +417,28 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
         check.disabled = true;
         try {
           await request("/routes", { method: "PATCH", body: { id: r.id, enabled } });
-          if (!own() || !tr.isConnected) return;
+          if (!own() || !check.isConnected) return;
           r.enabled = enabled;
           const stored = overview.routes.find(x => x.id === r.id);
           if (stored) stored.enabled = enabled;
           renderStats();
-          sync(); // No table rebuild and no scroll/filter reset.
+          sync();
           App.toast(t("api_status_updated"));
         } catch (error) {
           if (own()) App.toast(error.message, true);
         } finally {
-          if (own() && tr.isConnected) check.disabled = r.protected || !canWrite;
+          if (own() && check.isConnected) check.disabled = r.protected || !canWrite;
         }
       });
       cell.append(label);
       const info = el("td");
-      info.append(details(r));
+      const openDetails = details(r);
+      openDetails.open = expanded.has(r.id);
+      openDetails.addEventListener("toggle", () => {
+        if (openDetails.open) expanded.add(r.id);
+        else expanded.delete(r.id);
+      });
+      info.append(openDetails);
       tr.append(method, path, category, source, cell, info);
       sync();
       return { tr, sync };
@@ -412,81 +446,57 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     const matchesFilter = r =>
       (!catalogCategory || (r.category || "other") === catalogCategory) &&
       (r.method + " " + r.path + " " + r.source).toLowerCase().includes(filter);
-    const updateProgress = () => {
-      count.textContent = matches.length + " " + t("apis");
-      progress.textContent = rendered.size + " / " + matches.length + " " + t("apis");
-    };
-    const appendRoute = r => {
-      if (rendered.has(r.id)) return;
-      const entry = routeRow(r);
-      body.append(entry.tr);
-      rendered.set(r.id, entry);
-    };
-    const append = () => {
-      if (!own() || current !== "routes") return;
-      let added = 0;
-      for (const item of matches) {
-        if (added >= 10) break;
-        if (rendered.has(item.id)) continue;
-        appendRoute(item);
-        added++;
+    let matches = overview.routes.filter(matchesFilter);
+    routePager = App.ui.snapshotTable({
+      tableId: "admin.api-catalog",
+      target: body,
+      items: matches,
+      isActive: () => own() && current === "routes",
+      beforeRender() {
+        rendered.clear();
+      },
+      append(items, { target }) {
+        for (const item of items) {
+          const entry = routeRow(item);
+          rendered.set(item.id, entry);
+          target.append(entry.tr);
+        }
       }
-      updateProgress();
-    };
-    const ensureObserver = () => {
-      if (routeInfinite || rendered.size >= matches.length) return;
-      routeInfinite = App.infiniteTable({
-        target: body,
-        threshold: 0.8,
-        hasMore: () => own() && current === "routes" && rendered.size < matches.length,
-        loadMore: append
-      });
-      requestAnimationFrame(() => routeInfinite?.check());
-    };
-    const reset = () => {
-      routeInfinite?.destroy();
-      routeInfinite = null;
-      rendered.clear();
-      body.replaceChildren();
+    });
+    const refreshMatches = () => {
+      if (!own() || current !== "routes") return;
       matches = overview.routes.filter(matchesFilter);
-      known = new Set(overview.routes.map(r => r.id));
-      append();
-      ensureObserver();
-      updateProgress();
+      void routePager.setItems(matches, {});
     };
     group.addEventListener("change", () => {
       catalogCategory = group.value;
-      reset();
+      refreshMatches();
     });
     search.addEventListener("input", () => {
+      clearTimeout(searchTimer);
       filter = search.value.toLowerCase().trim();
-      reset(); // Filter ALL registered routes, not just rows already rendered.
+      searchTimer = setTimeout(refreshMatches, 300);
     });
     routeView = {
+      cleanup() {
+        clearTimeout(searchTimer);
+      },
       sync() {
         if (!own() || current !== "routes") return;
-        const before = known;
-        matches = overview.routes.filter(matchesFilter);
-        const byId = new Map(matches.map(r => [r.id, r]));
-        for (const [id, entry] of rendered) {
-          const latest = byId.get(id);
-          if (latest) entry.sync(latest);
-          else {
-            entry.tr.remove();
-            rendered.delete(id);
-          }
+        const latest = overview.routes.filter(matchesFilter);
+        if (latest.length === matches.length && latest.every((item, index) => item.id === matches[index].id)) {
+          latest.forEach((item, index) => {
+            Object.assign(matches[index], item);
+            rendered.get(item.id)?.sync(matches[index]);
+          });
+          return;
         }
-        // New API routes matching the search become visible immediately.
-        // Keep existing row nodes/scroll position and preserve 80% pagination.
-        for (const route of matches) {
-          if (!before.has(route.id)) appendRoute(route);
-        }
-        known = new Set(overview.routes.map(r => r.id));
-        updateProgress();
-        ensureObserver();
+        matches = latest;
+        const activeIds = new Set(overview.routes.map(item => item.id));
+        for (const id of expanded) if (!activeIds.has(id)) expanded.delete(id);
+        void routePager.setItems(matches);
       }
     };
-    reset();
   }
   async function show(tab) {
     const sequence = ++viewGeneration;
@@ -495,10 +505,11 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     historyPager?.destroy();
     historyPager = null;
     clearTimeout(historyTimer);
-    routeInfinite?.destroy();
-    routeInfinite = null;
+    routePager?.destroy();
+    routePager = null;
+    routeView?.cleanup();
     routeView = null;
-    if (tab !== "live") liveBody = null;
+    clearLive();
     current = tab;
     if (App.socket?.connected) App.socket.emit("api-monitor:watch", tab !== "management" && !document.hidden);
     for (const [b, key] of [
@@ -561,13 +572,9 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
       if (e.success) success++;
       else fail++;
       live.unshift(e);
-      if (live.length > 60) live.length = 60;
+      if (live.length > 60) liveDetails.delete(live.pop().requestId);
     }
-    if (current === "live" && liveBody?.isConnected && added) {
-      liveBody.querySelector("[data-api-monitor-empty]")?.remove();
-      liveBody.prepend(eventRow(e)); // Do not replace existing rows or collapse an open <details>.
-      if (liveBody.rows.length > 60) liveBody.lastElementChild?.remove();
-    }
+    if (current === "live" && added) scheduleLive();
     renderStats();
   };
   const changed = () => {
@@ -662,10 +669,11 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     managementCleanup?.();
     historyPager?.destroy();
     clearTimeout(historyTimer);
-    routeInfinite?.destroy();
-    routeInfinite = null;
+    routePager?.destroy();
+    routePager = null;
+    routeView?.cleanup();
     routeView = null;
-    liveBody = null;
+    clearLive();
     document.removeEventListener("visibilitychange", visibility);
     App.socket?.off("connect", watch);
     if (App.socket?.connected) App.socket.emit("api-monitor:watch", false);

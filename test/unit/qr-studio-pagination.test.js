@@ -27,5 +27,5 @@ test("QR Studio backend retains validated pagination, per-owner filtering and de
   assert.match(service, /\.limit\(limit\)/);
   assert.match(model, /owner: 1, updatedAt: -1, _id: -1/);
   const addon = require("../../examples/addons/qr-studio/addon.json");
-  assert.equal(addon.version, "1.6.0");
+  assert.equal(addon.version, "1.6.1");
 });

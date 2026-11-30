@@ -70,7 +70,7 @@ function inventory() {
   return out.sort((a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0));
 }
 let catalog;
-function registry({ priority = "", page = 1, query = "" } = {}) {
+function registry({ priority = "", page = 1, query = "", pageSize = 50 } = {}) {
   catalog ||= require("../ops/ci-test-registry.json").files.map(describe);
   const filtered = catalog.filter(
     x => (!priority || x.priority === priority) && (!query || x.file.toLowerCase().includes(query.toLowerCase()))
@@ -80,9 +80,9 @@ function registry({ priority = "", page = 1, query = "" } = {}) {
     total: catalog.length,
     matched: filtered.length,
     page,
-    pageSize: 50,
+    pageSize,
     counts: Object.fromEntries(["P0", "P1", "P2"].map(p => [p, catalog.filter(x => x.priority === p).length])),
-    entries: filtered.slice((page - 1) * 50, page * 50),
+    entries: filtered.slice((page - 1) * pageSize, page * pageSize),
     requiredSuites: manifest.suites.length,
     classification: "advisory; unknown defaults to P0; never modifies gates"
   };

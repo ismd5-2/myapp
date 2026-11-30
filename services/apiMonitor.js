@@ -2,6 +2,7 @@
  * Request telemetry and route catalogue. Stream is intentionally stateless:
  * with recording disabled it never keeps a per-request array or writes Mongo.
  */
+const tablePresentation = require("./tablePresentation");
 const { match } = require("path-to-regexp");
 const Config = require("../models/Config");
 const Event = require("../models/ApiMonitorEvent");
@@ -376,17 +377,16 @@ async function history(query = {}) {
   if (filter.at?.$gte && filter.at?.$lte && filter.at.$gte > filter.at.$lte)
     throw new AppError(400, "errors.validation");
   if (conditions.length) filter.$and = conditions;
-  const rows = await Event.find(filter)
-    .sort({ _id: -1 })
-    .limit(limit + 1)
-    .maxTimeMS(2500)
-    .lean();
+  const result = await tablePresentation.mongoPage(Event, filter, query, {
+    limit,
+    maxTimeMS: 2500,
+    serialize: row => ({ ...row, category: row.category || categoryFor(row.route || "") })
+  });
   return {
-    items: rows.slice(0, limit).map(row => ({ ...row, category: row.category || categoryFor(row.route || "") })),
-    nextCursor: rows.length > limit ? String(rows[limit - 1]._id) : null,
+    ...result,
     recording: policy.record,
     limit,
-    hasMore: rows.length > limit
+    hasMore: Boolean(result.nextCursor)
   };
 }
 module.exports = {

@@ -171,32 +171,19 @@
                 table.append(head, body);
                 wrap.append(table);
                 list.append(node("p", App.t("frontend.admin_operations.remote_page_order"), "text-muted fs-7"), wrap);
-                const empty = () => {
-                  if (!body.children.length) {
-                    const row = node("tr"),
-                      cell = node("td", App.t("frontend.admin.no_data"), "text-muted");
-                    cell.colSpan = 4;
-                    row.append(cell);
-                    body.append(row);
-                  }
-                };
-                let nextCursor = null;
-                remotePager = App.ui.remoteTable({
+                remotePager = App.ui.dataTable({
+                  tableId: "admin.offsite-backups",
+                  search: true,
+                  searchLabel: App.adminUI.tableText("offsite_id_prefix"),
                   target: body,
                   mode: "cursor",
-                  limit: 10,
                   isActive: current,
-                  fetchPage: async ({ cursor, limit, signal }) => {
-                    const query = new URLSearchParams({ limit: String(limit) });
+                  fetchPage: async ({ cursor, limit, query: filters, signal }) => {
+                    const query = new URLSearchParams({ limit, q: filters.q || "" });
                     if (cursor) query.set("cursor", cursor);
-                    const result = (await request("/api/admin/backups/offsite/list?" + query, { signal })).data;
-                    nextCursor = result.nextCursor;
-                    return result;
+                    return (await request("/api/admin/backups/offsite/list?" + query, { signal })).data;
                   },
-                  onEmpty: () => {
-                    if (!nextCursor) empty();
-                  },
-                  append: items => {
+                  append: (items, { target }) => {
                     for (const item of items) {
                       const row = node("tr");
                       row.dataset.offsiteItem = item.id;
@@ -288,10 +275,7 @@
                                         ...(item.trashScope ? { body: { scope: item.trashScope } } : {})
                                       }
                                     );
-                                    if (current()) {
-                                      row.remove();
-                                      empty();
-                                    }
+                                    if (current()) await remotePager.refresh();
                                     notify(
                                       App.t(
                                         item.trashScope
@@ -306,7 +290,7 @@
                           )
                         );
                       row.append(cell);
-                      body.append(row);
+                      target.append(row);
                     }
                   }
                 });

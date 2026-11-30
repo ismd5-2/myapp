@@ -17,8 +17,49 @@
         saveFailed: App.t("notifications.preferences_save_failed")
       };
 
-      const row = category => root.querySelector('[data-preference-category="' + category + '"]');
-      const input = (category, channel) => row(category)?.querySelector('[data-preference-channel="' + channel + '"]');
+      const body = form.querySelector("tbody");
+      const items = Array.from(body.rows).map(row => ({
+        category: row.dataset.preferenceCategory,
+        template: row.cloneNode(true)
+      }));
+      let draft = {};
+      let ready = false;
+      const controller = new AbortController();
+      const applyRow = row => {
+        for (const input of row.querySelectorAll("[data-preference-channel]")) {
+          input.checked = draft[row.dataset.preferenceCategory]?.[input.dataset.preferenceChannel] === true;
+          input.disabled = !ready;
+        }
+      };
+      body.replaceChildren();
+      const pager = App.ui.snapshotTable({
+        tableId: "account.notification-preferences",
+        preferencesUrl: "/api/auth/table-presentation?table=account.notification-preferences",
+        translate: (key, params) => App.t(["table_controls", key].join("."), params),
+        target: body,
+        items,
+        isActive: () => root.isConnected && !controller.signal.aborted,
+        searchText: item => item.template.cells[0].textContent,
+        append: (rows, { target }) => {
+          for (const item of rows) {
+            const row = item.template.cloneNode(true);
+            applyRow(row);
+            target.append(row);
+          }
+        }
+      });
+      form.addEventListener("change", event => {
+        const control = event.target;
+        const channel = control.dataset.preferenceChannel;
+        const category = control.closest("[data-preference-category]")?.dataset.preferenceCategory;
+        if (ready && channels.includes(channel) && editableCategories.includes(category))
+          draft[category][channel] = control.checked;
+      });
+      App.onPageCleanup?.(() => {
+        controller.abort();
+        pager.destroy();
+        delete root.dataset.bound;
+      });
 
       function show(message, error = false) {
         result.classList.remove("d-none", "alert-success", "alert-danger");
@@ -27,33 +68,31 @@
       }
 
       function render(data) {
-        const preferences = data?.preferences || {};
-        for (const category of editableCategories) {
-          for (const channel of channels) {
-            const control = input(category, channel);
-            if (control) control.checked = preferences?.[category]?.[channel] === true;
-          }
-        }
+        draft = Object.fromEntries(
+          editableCategories.map(category => [
+            category,
+            Object.fromEntries(channels.map(channel => [channel, data?.preferences?.[category]?.[channel] === true]))
+          ])
+        );
+        ready = true;
+        for (const row of body.querySelectorAll("[data-preference-category]")) applyRow(row);
         save.disabled = false;
       }
 
       async function load() {
         save.disabled = true;
         try {
-          const response = await App.request("/api/notifications/preferences");
-          render(response?.data || response);
+          const response = await App.request("/api/notifications/preferences", { signal: controller.signal });
+          if (!controller.signal.aborted) render(response?.data || response);
         } catch (error) {
-          show(error.message || labels.loadFailed, true);
+          if (!controller.signal.aborted) show(error.message || labels.loadFailed, true);
         }
       }
 
       form.addEventListener("submit", async event => {
         event.preventDefault();
-        const preferences = {};
-        for (const category of editableCategories) {
-          preferences[category] = {};
-          for (const channel of channels) preferences[category][channel] = Boolean(input(category, channel)?.checked);
-        }
+        if (!ready || save.disabled) return;
+        const preferences = structuredClone(draft);
 
         save.disabled = true;
         save.setAttribute("data-kt-indicator", "on");

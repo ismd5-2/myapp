@@ -9,6 +9,7 @@ const access = require("../services/support/access");
 const files = require("../services/support/attachments");
 const knowledge = require("../services/support/knowledge");
 const config = require("../services/config");
+const tablePresentation = require("../services/tablePresentation");
 
 const user = express.Router();
 const guest = express.Router();
@@ -51,6 +52,10 @@ const body = req => {
 const listCategories = async () => settings.publicCategories(await settings.get());
 const list = req => tickets.list(req.supportActor, req.query);
 const counts = req => tickets.counts(req.supportActor);
+const presentation = api(async req => {
+  const { value } = await tablePresentation.get();
+  return tablePresentation.resolve(value, req.supportActor.staff ? "admin.support-tickets" : "account.support-tickets");
+});
 const details = req => tickets.read(req.supportActor, req.params.ticket);
 const create = req => tickets.create(req.supportActor, body(req), req.lang === "en" ? "en" : "vi");
 const respond = req => tickets.reply(req.supportActor, req.params.ticket, body(req));
@@ -115,6 +120,7 @@ function requester(router) {
 
 user.use(noCache, middleware.auth, setActor);
 user.get("/tickets", api(list));
+user.get("/table-presentation", presentation);
 user.get("/counts", api(counts));
 requester(user);
 uploads(user, "user");
@@ -208,6 +214,7 @@ staff.get(
   api(req => tickets.report(req.query))
 );
 staff.get("/tickets", api(list));
+staff.get("/table-presentation", presentation);
 staff.get("/counts", api(counts));
 staff.patch(
   "/tickets/:ticket",

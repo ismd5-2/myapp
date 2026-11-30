@@ -140,7 +140,7 @@
           historyInfinite?.destroy();
           historyInfinite = null;
           history.replaceChildren();
-          if (!data.items.length) {
+          if (!data.items.length && !App.ui?.addonTables) {
             history.append(node("p", tr("empty"), "text-muted"));
             continue;
           }
@@ -185,11 +185,37 @@
               });
             cell.append(App.actionMenu(actions));
             row.append(cell);
-            body.append(row);
+            return row;
           };
-          data.items.forEach(addScan);
           table.append(body);
-          history.append(table);
+          const responsive = node("div", "", "table-responsive");
+          responsive.append(table);
+          history.append(responsive);
+          if (App.ui?.addonTables) {
+            historyInfinite = App.ui.dataTable({
+              tableId: "account.osint-scan-history",
+              target: body,
+              mode: "cursor",
+              search: true,
+              preferencesUrl: "/api/auth/table-presentation?table=account.osint-scan-history",
+              translate: (key, params) => App.t(["table_controls", key].join("."), params),
+              isActive: () => !disposed && version === historyGeneration && history.isConnected,
+              fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
+                request(
+                  "/scans?" +
+                    new URLSearchParams({
+                      limit,
+                      q: query.q || "",
+                      ...(numbered ? { page } : cursor ? { cursor } : {})
+                    }),
+                  { signal }
+                ),
+              append: (items, { target }) => target.append(...items.map(addScan))
+            });
+            await historyInfinite.ready;
+            continue;
+          }
+          body.append(...data.items.map(addScan));
           let cursor = data.nextCursor;
           historyInfinite = App.infiniteTable({
             target: body,
@@ -199,7 +225,7 @@
               if (disposed || version !== historyGeneration || !history.isConnected || !cursor) return;
               const page = await request("/scans?limit=10&cursor=" + encodeURIComponent(cursor));
               if (disposed || version !== historyGeneration || !history.isConnected) return;
-              page.items.forEach(addScan);
+              body.append(...page.items.map(addScan));
               cursor = page.nextCursor;
             }
           });

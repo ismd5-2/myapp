@@ -1158,72 +1158,81 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   registryQuery.placeholder = App.t("frontend.admin_updates.ci.find_test_file");
   registryQuery.setAttribute("aria-label", registryQuery.placeholder);
   const registrySearch = node("button", App.t("frontend.admin_updates.ci.search"), "btn btn-sm btn-light-primary");
-  const registryPrev = node("button", App.t("frontend.admin_updates.ci.previous"), "btn btn-sm btn-light");
-  const registryNext = node("button", App.t("frontend.admin_updates.ci.next"), "btn btn-sm btn-light");
-  for (const btn of [registrySearch, registryPrev, registryNext]) btn.type = "button";
+  registrySearch.type = "button";
   const registryResult = node("div", "", "table-responsive");
   const registryMeta = node("div", "", "text-muted mb-2");
   registryMeta.setAttribute("aria-live", "polite");
-  let registryPage = 1,
-    registryGeneration = 0;
-  async function loadRegistry(page = 1) {
-    const generation = ++registryGeneration;
-    registrySearch.disabled = registryPrev.disabled = registryNext.disabled = true;
-    try {
-      const params = new URLSearchParams({
-        priority: priorityFilter.value,
-        query: registryQuery.value,
-        page: String(page)
-      });
-      const response = await request("/ci/registry?" + params);
-      if (!active() || generation !== registryGeneration) return;
-      const data = response?.data || response;
-      registryPage = data.page;
-      registryMeta.textContent =
-        App.t("frontend.admin_updates.ci.files") +
-        data.matched +
-        "/" +
-        data.total +
-        " · P0 " +
-        data.counts.P0 +
-        " · P1 " +
-        data.counts.P1 +
-        " · P2 " +
-        data.counts.P2 +
-        App.t("frontend.admin_updates.ci.advisory_classification");
-      const table = node("table", "", "table table-sm align-middle");
-      const body = node("tbody");
-      for (const entry of data.entries || []) {
-        const tr = node("tr");
-        tr.append(
-          node("td", entry.priority, "fw-bold"),
-          node("td", entry.file, "text-break"),
-          node("td", (entry.suites || []).join(", ") || "—", "text-break text-muted")
-        );
-        body.append(tr);
-      }
-      table.append(body);
-      registryResult.replaceChildren(table);
-      registryPrev.disabled = page <= 1;
-      registryNext.disabled = page * data.pageSize >= data.matched;
-    } catch {
-      if (active() && generation === registryGeneration)
-        registryMeta.textContent = App.t("frontend.admin_updates.ci.registry_unavailable");
-    } finally {
-      if (active() && generation === registryGeneration) registrySearch.disabled = false;
-    }
+  const registryTable = node("table", "", "table table-sm align-middle");
+  const registryHead = node("thead");
+  const registryHeader = node("tr");
+  for (const key of ["priority", "registry_file", "registry_suites"]) {
+    const th = node(
+      "th",
+      key === "priority" ? App.t("frontend.admin_updates.ci.priority") : App.t(["table_presentation", key].join("."))
+    );
+    th.scope = "col";
+    registryHeader.append(th);
   }
-  let registryOpened = false;
+  registryHead.append(registryHeader);
+  const registryRows = node("tbody");
+  registryTable.append(registryHead, registryRows);
+  registryResult.append(registryTable);
+  let registryPager, registrySearchTimer;
+  const registryFilters = () => ({ priority: priorityFilter.value, query: registryQuery.value.trim() });
+  function loadRegistry() {
+    if (registryPager) return registryPager.reload(registryFilters());
+    registryPager = App.ui.dataTable({
+      tableId: "admin.update-test-registry",
+      target: registryRows,
+      mode: "page",
+      query: registryFilters(),
+      isActive: active,
+      fetchPage: async ({ page, limit, query, signal }) => {
+        const response = await request("/ci/registry?" + new URLSearchParams({ ...query, page, limit }), { signal });
+        const data = response?.data || response;
+        return { items: data.entries, total: data.matched, recordsTotal: data.total, data };
+      },
+      append: (items, { target, result: { data } }) => {
+        registryMeta.textContent =
+          App.t("frontend.admin_updates.ci.files") +
+          data.matched +
+          "/" +
+          data.total +
+          " · P0 " +
+          data.counts.P0 +
+          " · P1 " +
+          data.counts.P1 +
+          " · P2 " +
+          data.counts.P2 +
+          App.t("frontend.admin_updates.ci.advisory_classification");
+        for (const entry of items) {
+          const row = node("tr");
+          row.append(
+            node("td", entry.priority, "fw-bold"),
+            node("td", entry.file, "text-break"),
+            node("td", (entry.suites || []).join(", ") || "—", "text-break text-muted")
+          );
+          target.append(row);
+        }
+      },
+      onError: () => {
+        if (active()) registryMeta.textContent = App.t("frontend.admin_updates.ci.registry_unavailable");
+      }
+    });
+    return registryPager.ready;
+  }
   registryDetails.addEventListener("toggle", () => {
-    if (registryDetails.open && !registryOpened) {
-      registryOpened = true;
-      void loadRegistry(1);
-    }
+    if (registryDetails.open && !registryPager) void loadRegistry();
   });
-  registrySearch.addEventListener("click", () => loadRegistry(1));
-  priorityFilter.addEventListener("change", () => loadRegistry(1));
-  registryPrev.addEventListener("click", () => loadRegistry(Math.max(1, registryPage - 1)));
-  registryNext.addEventListener("click", () => loadRegistry(registryPage + 1));
+  registrySearch.addEventListener("click", () => {
+    clearTimeout(registrySearchTimer);
+    void loadRegistry();
+  });
+  registryQuery.addEventListener("input", () => {
+    clearTimeout(registrySearchTimer);
+    registrySearchTimer = setTimeout(loadRegistry, 300);
+  });
+  priorityFilter.addEventListener("change", () => void loadRegistry());
   costRefresh.addEventListener("click", async () => {
     if (!budget.checkValidity()) return budget.reportValidity();
     costRefresh.disabled = true;
@@ -1316,7 +1325,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     }
   });
   economyControls.append(budget, costRefresh);
-  registryControls.append(priorityFilter, registryQuery, registrySearch, registryPrev, registryNext);
+  registryControls.append(priorityFilter, registryQuery, registrySearch);
   const costDetails = node("details", "", "border rounded p-4 mb-3");
   costDetails.append(node("summary", ciText("cost_details"), "fw-semibold"), economyHint, economyControls, costResult);
   registryDetails.append(
@@ -1375,15 +1384,73 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   scopeDialog.setAttribute("aria-label", scopeText("details"));
   scopeDialog.classList.add("w-75", "mw-650px");
   const scopeDetail = node("div");
+  const scopeFiles = node("div");
   const closeScope = node("button", scopeText("close"), "btn btn-sm btn-light mt-3");
   closeScope.type = "button";
-  scopeDialog.append(scopeDetail, closeScope);
+  scopeDialog.append(scopeDetail, scopeFiles, closeScope);
   closeScope.onclick = () => scopeDialog.close();
-  scopeOpen.onclick = () => scopeDialog.showModal();
+  scopeOpen.onclick = () => {
+    scopeDialog.showModal();
+    updateScopeFiles(state.release?.analysis);
+  };
+  scopeDialog.addEventListener("close", () => updateScopeFiles(null));
   summary.after(scopeState, scopeCounts, scopeOpen, scopeDialog);
   let scopeExpiry;
-  let scopePage = null;
-  let scopePageBusy = false;
+  let scopePager = null;
+  let scopeHash = "";
+  function updateScopeFiles(analysis) {
+    const hash = scopeDialog.open && /^[a-f0-9]{64}$/.test(analysis?.analysisHash || "") ? analysis.analysisHash : "";
+    if (hash === scopeHash) return;
+    scopeHash = hash;
+    scopePager?.destroy();
+    scopePager = null;
+    scopeFiles.replaceChildren();
+    if (!hash || analysis.fileCount === 0) return;
+    const wrap = node("div", "", "table-responsive");
+    const table = node("table", "", "table table-row-bordered gy-2");
+    const head = node("thead");
+    const headings = node("tr");
+    for (const key of ["path", "change", "scope"]) {
+      const th = node("th", scopeText(key));
+      th.scope = "col";
+      headings.append(th);
+    }
+    head.append(headings);
+    const body = node("tbody");
+    table.append(head, body);
+    wrap.append(table);
+    scopeFiles.append(wrap);
+    scopePager = App.ui.dataTable({
+      tableId: "admin.update-scope-files",
+      target: body,
+      mode: "page",
+      search: true,
+      isActive: () => active() && scopeDialog.open && scopeHash === hash,
+      fetchPage: async ({ page, limit, query, signal }) => {
+        const response = await request(
+          "/scope/files?" +
+            new URLSearchParams({
+              analysis: hash,
+              page,
+              limit,
+              q: query.q || ""
+            }),
+          { signal }
+        );
+        const result = response?.data || response;
+        if (result?.analysisHash !== hash || result.offset !== (page - 1) * limit)
+          throw new Error(scopeText("scope_page_unavailable"));
+        return { items: result.files, total: result.total };
+      },
+      append: (items, { target }) => {
+        for (const file of items) {
+          const row = node("tr");
+          row.append(node("td", file.path, "text-break"), node("td", file.change), node("td", scopeText(file.scope)));
+          target.append(row);
+        }
+      }
+    });
+  }
 
   const displayedScope = release => {
     if (!["UP_TO_DATE", "NO_APP_CHANGES", "UPDATE_AVAILABLE", "DRIFT", "BLOCKED"].includes(release?.state))
@@ -1431,7 +1498,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       "text-muted fs-7 mb-4"
     )
   );
-  const versionsEmpty = node("div", App.t("frontend.admin_updates.no_version_data"), "text-muted d-none");
+  let versionsPager;
   const versionsWrap = node("div", "", "table-responsive");
   const versionsTable = document.createElement("table");
   versionsTable.className = "table table-row-bordered align-middle gy-3";
@@ -1449,7 +1516,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const versionsRows = document.createElement("tbody");
   versionsTable.append(versionsHead, versionsRows);
   versionsWrap.append(versionsTable);
-  versionsBody.append(versionsEmpty, versionsWrap);
+  versionsBody.append(versionsWrap);
 
   const historyTitle = node("h3", App.t("frontend.admin_updates.deployment_history"), "fw-bold mb-4");
   const historyEmpty = node("div", App.t("frontend.admin_updates.no_managed_deployment_history_yet"), "text-muted");
@@ -1540,83 +1607,6 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       );
     const countLabels = Object.entries(analysis?.counts || []).map(([kind, count]) => scopeText(kind) + " · " + count);
     row("scope", countLabels.join(", "));
-    if (scopePage?.analysisHash !== analysis?.analysisHash) scopePage = null;
-    const shownFiles = scopePage?.files ?? analysis?.files;
-    const offset = scopePage?.offset ?? 0;
-    const tableWrap = node("div", "", "table-responsive");
-    if (shownFiles?.length) {
-      const table = node("table", "", "table table-row-bordered gy-2");
-      const headings = node("tr");
-      for (const key of ["path", "change", "scope"]) {
-        const th = node("th", scopeText(key));
-        th.scope = "col";
-        headings.append(th);
-      }
-      const head = node("thead");
-      head.append(headings);
-      const body = node("tbody");
-      for (const file of shownFiles) {
-        const tr = node("tr");
-        tr.append(node("td", file.path, "text-break"), node("td", file.change), node("td", scopeText(file.scope)));
-        body.append(tr);
-      }
-      table.append(head, body);
-      tableWrap.append(table);
-      if (analysis.fileCount > shownFiles.length) {
-        const paging = node("div", "", "d-flex flex-wrap align-items-center gap-2 my-3");
-        const description = node(
-          "span",
-          scopeText("file_range", {
-            first: offset + 1,
-            last: offset + shownFiles.length,
-            total: analysis.fileCount
-          }),
-          "text-muted"
-        );
-        description.setAttribute("aria-live", "polite");
-        const controls = [];
-        for (const [key, delta] of [
-          ["previous_files", -40],
-          ["next_files", 40]
-        ]) {
-          const target = offset + delta;
-          const button = node("button", scopeText(key), "btn btn-sm btn-light");
-          button.type = "button";
-          button.dataset.scopePage = key;
-          button.disabled = target < 0 || target >= analysis.fileCount || scopePageBusy;
-          button.onclick = async () => {
-            if (scopePageBusy || !/^[a-f0-9]{64}$/.test(analysis.analysisHash || "")) return;
-            scopePageBusy = true;
-            controls.forEach(control => (control.disabled = true));
-            try {
-              const response = await request(
-                "/scope/files?" +
-                  new URLSearchParams({
-                    analysis: analysis.analysisHash,
-                    offset: String(target)
-                  })
-              );
-              const result = response?.data || response;
-              if (!active() || state.release?.analysis?.analysisHash !== analysis.analysisHash) return;
-              if (result?.analysisHash !== analysis.analysisHash || result?.offset !== target || !result?.files?.length)
-                throw new Error(scopeText("scope_page_unavailable"));
-              scopePage = result;
-            } catch (error) {
-              if (error.name !== "AbortError") toast(scopeText("scope_page_unavailable"), true);
-            } finally {
-              scopePageBusy = false;
-              if (active()) {
-                patchSummary(state);
-                scopeDetail.querySelector('[data-scope-page="' + key + '"]:not(:disabled)')?.focus();
-              }
-            }
-          };
-          controls.push(button);
-        }
-        paging.append(...controls, description);
-        tableWrap.append(paging);
-      }
-    }
     const repository = release?.repository;
     const link =
       /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repository || "") &&
@@ -1629,7 +1619,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       link.target = "_blank";
       link.rel = "noopener noreferrer";
     }
-    scopeDetail.replaceChildren(details, tableWrap, ...(link ? [link] : []));
+    scopeDetail.replaceChildren(details, ...(link ? [link] : []));
+    updateScopeFiles(analysis);
     if (displayed !== "UNKNOWN") {
       const observed = Date.parse(runtime?.verifiedAt || release?.remoteObservedAt || release?.checkedAt);
       scopeExpiry = setTimeout(
@@ -1684,34 +1675,43 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   };
 
   const patchVersions = (items, currentSha) => {
-    versionsRows.replaceChildren();
-    const values = Array.isArray(items) ? items : [];
-    versionsEmpty.classList.toggle("d-none", values.length > 0);
-    versionsWrap.classList.toggle("d-none", values.length === 0);
-
-    for (const item of values) {
-      const tr = document.createElement("tr");
-      tr.append(
-        node("td", item.version || "—", "fw-semibold"),
-        node("td", short(item.sha), "font-monospace fs-8"),
-        node("td", item.subject || "—"),
-        node("td", date(item.date), "text-muted fs-8")
-      );
-      const action = document.createElement("td");
-      if (item.sha === currentSha) {
-        action.append(badge(App.t("frontend.admin_updates.current"), "success"));
-      } else {
-        const button = node("button", App.t("frontend.admin_updates.rollback"), "btn btn-sm btn-light-warning");
-        button.type = "button";
-        button.dataset.rollback = item.sha;
-        button.disabled =
-          !canWrite || actionBusy || isRunning(state) || productionSnapshot?.runs?.some(productionActive) === true;
-        button.addEventListener("click", () => rollback(item));
-        action.append(button);
-      }
-      tr.append(action);
-      versionsRows.append(tr);
+    const values = (Array.isArray(items) ? items : []).map(item => ({ ...item, current: item.sha === currentSha }));
+    if (versionsPager) {
+      void versionsPager.setItems(values);
+      return;
     }
+    versionsPager = App.ui.snapshotTable({
+      tableId: "admin.update-versions",
+      target: versionsRows,
+      items: values,
+      isActive: active,
+      searchText: item => [item.version, item.sha, item.subject, date(item.date)].join(" "),
+      append: (items, { target }) => {
+        for (const item of items) {
+          const tr = document.createElement("tr");
+          tr.append(
+            node("td", item.version || "—", "fw-semibold"),
+            node("td", short(item.sha), "font-monospace fs-8"),
+            node("td", item.subject || "—"),
+            node("td", date(item.date), "text-muted fs-8")
+          );
+          const action = document.createElement("td");
+          if (item.current) {
+            action.append(badge(App.t("frontend.admin_updates.current"), "success"));
+          } else {
+            const button = node("button", App.t("frontend.admin_updates.rollback"), "btn btn-sm btn-light-warning");
+            button.type = "button";
+            button.dataset.rollback = item.sha;
+            button.disabled =
+              !canWrite || actionBusy || isRunning(state) || productionSnapshot?.runs?.some(productionActive) === true;
+            button.addEventListener("click", () => rollback(item));
+            action.append(button);
+          }
+          tr.append(action);
+          target.append(tr);
+        }
+      }
+    });
   };
 
   const patchProgress = job => {
@@ -1984,6 +1984,9 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
 
   return () => {
     disposed = true;
+    versionsPager?.destroy();
+    registryPager?.destroy();
+    clearTimeout(registrySearchTimer);
     watchGeneration++;
     for (const controller of reads) controller.abort();
     reads.clear();
@@ -1991,6 +1994,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     clearTimeout(setupTimer);
     clearTimeout(setupFreshTimer);
     clearTimeout(scopeExpiry);
+    scopePager?.destroy();
     scopeDialog.close();
     document.removeEventListener("visibilitychange", onSetupVisibility);
     clearTimeout(coordinatorTimer);

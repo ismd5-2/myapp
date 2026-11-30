@@ -1,5 +1,6 @@
 "use strict";
 
+const tablePresentation = require("./tablePresentation");
 const mongoose = require("mongoose");
 const crypto = require("node:crypto");
 const { Decimal128, Long, ObjectId } = require("bson");
@@ -155,15 +156,24 @@ function settings(body) {
 async function query(body, connection = mongoose.connection) {
   const { database, collection, match } = settings(body);
   const { limit, offset } = explorer.page({ cursor: body.cursor, limit: body.limit || 10 });
-  valid(limit <= MAX_PAGE && offset <= 100000);
+  const start = tablePresentation.offset(body, limit);
+  const skip = start ?? offset;
+  valid(limit <= MAX_PAGE && skip <= 100000);
   const options = queryOptions(body);
   const { col } = await documents.target({ database, collection }, connection);
-  const docs = await queryCursor(col, match, { ...options, limit, offset }).toArray();
+  const id = documents.idFilter(body.q);
+  const filter = Object.keys(id).length ? { $and: [match, id] } : match;
+  const [docs, total] = await Promise.all([
+    queryCursor(col, filter, { ...options, limit, offset: skip }).toArray(),
+    start === null ? null : col.countDocuments(filter, { maxTimeMS: QUERY_MS, limit: 100000 })
+  ]);
   const items = docs.slice(0, limit).map(item => {
     const row = documents.row(item);
     return options.projection ? { ...row, editable: false, revision: null, readOnlyReason: "projection" } : row;
   });
-  return { items, nextCursor: docs.length > limit ? String(offset + limit) : null };
+  return start === null
+    ? { items, nextCursor: docs.length > limit ? String(offset + limit) : null }
+    : { items, total, capped: total >= 100000 };
 }
 function queryOptions({ direction, sort, fields }) {
   valid(direction === undefined || (sort === undefined && (direction === 1 || direction === -1)));

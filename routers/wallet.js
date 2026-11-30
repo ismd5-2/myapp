@@ -1,6 +1,7 @@
 const express = require("express");
 const middleware = require("../middleware");
 const wallet = require("../services/wallet");
+const tablePresentation = require("../services/tablePresentation");
 const recentAuth = require("../middleware/recentAuth");
 const rateLimit = require("../middleware/rateLimit");
 const idempotency = require("../services/apiIdempotency");
@@ -8,6 +9,11 @@ const api = express.Router();
 api.use(middleware.auth);
 api.get("/", async (req, res) => res.apiSuccess(await wallet.get(req.user._id)));
 api.get("/transactions", async (req, res) => res.apiSuccess(await wallet.history(req.user._id, req.query)));
+api.get("/table-presentation", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const { value } = await tablePresentation.get();
+  return res.apiSuccess(tablePresentation.resolve(value, "account.wallet-history"));
+});
 const admin = express.Router();
 admin.use(middleware.auth, middleware.admin);
 admin.get("/", async (req, res) => res.apiSuccess(await wallet.list(req.query)));

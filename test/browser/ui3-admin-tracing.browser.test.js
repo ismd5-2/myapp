@@ -32,7 +32,12 @@ test(
         { key: "analytics_enabled", type: "boolean", value: false },
         { key: "single_login_session", type: "boolean", value: false },
         { key: "site_url", value: base },
-        { key: "site_language", value: "vi" }
+        { key: "site_language", value: "vi" },
+        {
+          key: "table_presentation",
+          type: "object",
+          value: { tables: { "admin.tracing-alerts": { mode: "scroll", batchSize: 10 } } }
+        }
       ]);
       await services.config.load();
       services.realtime.init(server);
@@ -78,11 +83,11 @@ test(
       const rows = "[data-ui3-tracing-alerts] tbody tr";
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, { timeout: 25000 }, rows);
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
-      assert.ok(requests.some(url => /\/tracing\/alerts\?limit=10$/.test(url)));
+      assert.ok(requests.some(url => /\/tracing\/alerts\?limit=10&q=$/.test(url)));
       await page.$eval(rows + ":last-child", el => el.scrollIntoView({ block: "end" }));
       for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1300 });
       await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, { timeout: 15000 }, rows);
-      assert.ok(requests.some(url => /\/tracing\/alerts\?limit=10&cursor=/.test(url)));
+      assert.ok(requests.some(url => /\/tracing\/alerts\?limit=10&q=&cursor=/.test(url)));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
       await page.waitForFunction(() => App.socket?.connected, { timeout: 15000 });
       await page.type('[data-trace-policy="thresholdMs"]', "");

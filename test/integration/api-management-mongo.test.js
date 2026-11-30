@@ -79,6 +79,17 @@ test(
       const list = await read.request(path);
       assert.equal(list.payload.data.total, 1);
       assert.doesNotMatch(JSON.stringify(list.payload), /keyHash|qit_/);
+      const directory = await read.request(path + "/scopes");
+      assert.equal(directory.status, 200);
+      assert.ok(directory.payload.data.scopes.includes("profile.read"));
+      assert.equal((await other.request(path + "/scopes")).status, 403);
+      const filtered = await read.request(path + "?q=external&status=active&page=1&limit=1");
+      assert.equal(filtered.payload.data.total, 1);
+      assert.equal(filtered.payload.data.items[0].name, "External app");
+      const later = await read.request(path + "?q=external&status=active&page=2&limit=1");
+      assert.equal(later.payload.data.total, 1);
+      assert.deepEqual(later.payload.data.items, []);
+      assert.equal((await read.request(path + "?q=.*")).payload.data.total, 0);
       assert.equal((await other.request("/api/auth/api-keys/" + credential.id + "/rotate", "POST", {})).status, 404);
       assert.equal((await other.request("/api/auth/api-keys/" + credential.id, "DELETE")).status, 404);
       assert.equal((await admin.request(path + "/" + credential.id, "PATCH", { scopes: ["users.read"] })).status, 403);

@@ -47,7 +47,15 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
   const deviceTable = node("table", "", "table table-row-dashed align-middle"),
     deviceBody = node("tbody");
   deviceBody.dataset.batchDevices = "1";
-  deviceTable.append(deviceBody);
+  const deviceHead = node("thead");
+  const deviceHeader = node("tr");
+  for (const label of [t("batch_select"), t("device"), t("status")]) {
+    const cell = node("th", label);
+    cell.scope = "col";
+    deviceHeader.append(cell);
+  }
+  deviceHead.append(deviceHeader);
+  deviceTable.append(deviceHead, deviceBody);
   deviceWrap.append(deviceTable);
   const clear = button(
     t("batch_clear"),
@@ -126,7 +134,9 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
   section.append(content);
   panel.append(section);
   function lock() {
-    section.querySelectorAll("button,input,select").forEach(el => (el.disabled = busy));
+    section.querySelectorAll("button,input,select").forEach(el => {
+      if (!el.closest("[data-table-id]") && el.type !== "search") el.disabled = busy;
+    });
     for (const el of [mode, parallel, offline, when, clear]) el.disabled = busy || !writer || !!pending;
     deviceBody.querySelectorAll("input").forEach(el => (el.disabled = busy || !writer || !!pending));
     start.disabled = busy || !writer;
@@ -150,27 +160,23 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
       }
     }
   }
+  async function tablePage(path, { page, cursor, limit, query, signal, numbered }) {
+    const params = new URLSearchParams({ limit, ...query, ...(numbered ? { page } : cursor ? { cursor } : {}) });
+    const result = await request(path + "?" + params, { signal });
+    return numbered ? result : { items: result.items || [], nextCursor: result.cursor };
+  }
   async function devices() {
-    if (devicePager) return devicePager.reload();
-    devicePager = App.ui.remoteTable({
+    if (devicePager) return devicePager.refresh();
+    devicePager = App.ui.dataTable({
+      tableId: "admin.android-automation-batch-devices",
       target: deviceBody,
-      scrollRoot: deviceWrap,
       mode: "cursor",
-      limit: 20,
+      search: true,
+      query: { available: "1" },
       isActive: live,
-      fetchPage: async ({ cursor, signal }) => {
-        const result = await request(
-          "/api/admin/android-devices" + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""),
-          { signal }
-        );
-        return { items: result.items || [], nextCursor: result.cursor };
-      },
-      append: items => {
+      fetchPage: context => tablePage("/api/admin/android-devices", context),
+      append: (items, { target }) => {
         for (const row of items) {
-          if (row.revoked) {
-            selected.delete(row.id);
-            continue;
-          }
           const tr = node("tr"),
             cell = node("td"),
             input = node("input", "", "form-check-input");
@@ -185,10 +191,10 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
           });
           cell.append(input);
           tr.append(cell, node("td", row.name), node("td", t(row.online ? "online" : "offline")));
-          deviceBody.append(tr);
+          target.append(tr);
         }
-        lock();
       },
+      afterRender: lock,
       onError: fail
     });
     return devicePager.ready;
@@ -197,20 +203,17 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
     detailId = id;
     detailPager?.destroy();
     detailPager = null;
+    details.replaceChildren();
     detailTitle.hidden = false;
     details.parentElement.parentElement.hidden = false;
-    detailPager = App.ui.remoteTable({
+    detailPager = App.ui.dataTable({
+      tableId: "admin.android-automation-batch-details",
       target: details,
       mode: "cursor",
-      limit: 10,
+      search: true,
       isActive: () => live() && detailId === id,
-      fetchPage: async ({ cursor, signal }) => {
-        const result = await request(base + "/" + id + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), {
-          signal
-        });
-        return { items: result.items || [], nextCursor: result.cursor };
-      },
-      append: items => {
+      fetchPage: context => tablePage(base + "/" + id, context),
+      append: (items, { target }) => {
         for (const job of items) {
           const tr = node("tr");
           for (const value of [
@@ -224,7 +227,7 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
             td.className = "text-break";
             tr.append(td);
           }
-          details.append(tr);
+          target.append(tr);
         }
       },
       onError: fail
@@ -253,16 +256,14 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
     }
     if (!live() || index !== generation) return;
     if (!listPager) {
-      listPager = App.ui.remoteTable({
+      listPager = App.ui.dataTable({
+        tableId: "admin.android-automation-batches",
         target: body,
         mode: "cursor",
-        limit: 10,
+        search: true,
         isActive: live,
-        fetchPage: async ({ cursor, signal }) => {
-          const result = await request(base + (cursor ? "?cursor=" + encodeURIComponent(cursor) : ""), { signal });
-          return { items: result.items || [], nextCursor: result.cursor };
-        },
-        append: items => {
+        fetchPage: context => tablePage(base, context),
+        append: (items, { target }) => {
           for (const row of items) {
             const tr = node("tr");
             tr.dataset.batchId = row.id;
@@ -282,16 +283,16 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
               ])
             );
             tr.append(cell);
-            body.append(tr);
+            target.append(tr);
           }
-          lock();
         },
+        afterRender: lock,
         onError: fail
       });
       await listPager.ready;
-    } else await listPager.reload();
+    } else await listPager.refresh();
     if (!live() || index !== generation) return;
-    if (detailId) await showDetails(detailId);
+    if (detailPager) await detailPager.refresh();
     lock();
   }
   const changed = () => {
@@ -302,8 +303,10 @@ window.AndroidAutomationBatchPanel = (ctx, selection) => {
     }
     refresh().catch(fail);
   };
-  const deviceChanged = () => {
-    if (live() && !busy) devices().catch(fail);
+  const deviceChanged = change => {
+    if (!live()) return;
+    if ((change?.revoked || change?.deleted) && selected.delete(change.id)) lock();
+    if (!busy) devices().catch(fail);
   };
   App.socket?.on("android:automation-batches", changed);
   App.socket?.on("android:changed", deviceChanged);

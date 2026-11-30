@@ -270,19 +270,20 @@ function updateReleaseState(bool $force = false): array
     }
 }
 
-function updateReleaseFiles(string $hash, int $offset): array
+function updateReleaseFiles(string $hash, int $offset, ?array $table = null): array
 {
     $release = updateReleaseState();
     $current = $release['analysis'] ?? [];
     if (empty($current['complete']) || ($current['analysisHash'] ?? '') !== $hash ||
-        $offset >= ($current['fileCount'] ?? 0)) {
+        ($table === null && $offset >= ($current['fileCount'] ?? 0))) {
         throw new ProductionUpdateFailure('read_release_scope', 'release_observation_changed', 409);
     }
-    $page = releaseScopeAnalyze(APP_DIR, $current['baselineSha'], $current['targetSha'], PRODUCTION_REPOSITORY_ID, $offset);
+    $page = releaseScopeAnalyze(APP_DIR, $current['baselineSha'], $current['targetSha'], PRODUCTION_REPOSITORY_ID, $offset, $table);
     if (empty($page['complete']) || ($page['analysisHash'] ?? '') !== $hash) {
         throw new ProductionUpdateFailure('read_release_scope', 'release_observation_changed', 409);
     }
-    return ['analysisHash' => $hash, 'offset' => $offset, 'files' => $page['files']];
+    $result = ['analysisHash' => $hash, 'offset' => $offset, 'files' => $page['files']];
+    return $table === null ? $result : $result + ['total' => $page['matched']];
 }
 
 function updateCandidate(bool $force = false): array
@@ -730,6 +731,12 @@ try {
     }
     if (preg_match('/^production-scope-files ([a-f0-9]{64}) (0|[1-9][0-9]{0,3})$/D', $command, $match)) {
         outputJson(updateReleaseFiles($match[1], (int) $match[2]));
+    }
+    if (preg_match('/^production-scope-table ([a-f0-9]{64}) (0|[1-9][0-9]{0,6}) ([1-9][0-9]{0,2}) ([A-Za-z0-9_-]{1,534})$/D', $command, $match)) {
+        $search = $match[4] === '-' ? '' : base64_decode(strtr($match[4], '-_', '+/'), true);
+        if (!is_string($search) || strlen($search) > 400 || !preg_match('//u', $search) || (int) $match[3] > 100)
+            throw new ProductionUpdateFailure('read_release_scope', 'invalid_release_scope_query', 400);
+        outputJson(updateReleaseFiles($match[1], (int) $match[2], ['limit' => (int) $match[3], 'q' => $search]));
     }
     if ($command === 'history') {
         outputJson(['history' => history(50), 'state' => refreshState()]);

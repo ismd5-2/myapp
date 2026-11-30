@@ -29,6 +29,7 @@ test(
       imports = 0,
       verifies = 0,
       releaseVerify;
+    const originalAppUrl = process.env.APP_URL;
     const records = Array.from({ length: 27 }, (_, i) => ({
       id: "2034-01-" + String(i + 1).padStart(2, "0") + "T00-00-00-000Z",
       at: new Date(Date.UTC(2034, 0, i + 1))
@@ -133,10 +134,17 @@ test(
           backup_s3_secret_key: "fixture-secret"
         }).map(([key, value]) => ({ key, value, type: typeof value }))
       );
+      await Config.create({
+        key: "table_presentation",
+        value: { tables: { "admin.offsite-backups": { batchSize: 10 } } },
+        type: "object"
+      });
       await services.config.load();
       server = createApp().listen(0, "127.0.0.1");
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://127.0.0.1:" + server.address().port;
+      process.env.APP_URL = base;
+      globalThis.configs = Object.freeze({ ...globalThis.configs, site_url: base });
       services.realtime.init(server);
       const auth = await services.auth.createSession(admin, { get: () => "UI3 offsite", ip: "127.0.0.1" });
       browser = await puppeteer.launch({
@@ -361,9 +369,13 @@ test(
       await emptyPage.setCookie(...(await sessionCookies(base, auth.token)));
       await emptyPage.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
       await open(emptyPage);
-      await emptyPage.waitForFunction(
-        () => document.querySelector("[data-offsite-items] td")?.textContent === App.t("frontend.admin.no_data")
-      );
+      await emptyPage.waitForFunction(() => {
+        const footer = document.querySelector('[data-table-id="admin.offsite-backups"]');
+        return (
+          footer?.querySelector("[role=status]")?.textContent.includes("0") &&
+          !document.querySelector("[data-offsite-item]")
+        );
+      });
       assert.equal(await emptyPage.$$eval("[data-offsite-item]", els => els.length), 0);
       await emptyPage.close();
       assert.deepEqual(errors, []);
@@ -377,6 +389,8 @@ test(
       if (s3?.listening) await new Promise(resolve => s3.close(resolve));
       await mongoose.connection.dropDatabase().catch(() => {});
       await mongoose.disconnect();
+      if (originalAppUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = originalAppUrl;
     }
   }
 );

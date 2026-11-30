@@ -33,7 +33,8 @@ test(
         { key: "analytics_enabled", value: false, type: "boolean" },
         { key: "single_login_session", value: false, type: "boolean" },
         { key: "site_url", value: base, type: "string" },
-        { key: "site_language", value: "vi", type: "string" }
+        { key: "site_language", value: "vi", type: "string" },
+        { key: "table_presentation", value: { global: { mode: "scroll", batchSize: 10 } }, type: "object" }
       ]);
       await services.config.load();
       services.realtime.init(server);
@@ -117,6 +118,43 @@ test(
       assert.equal(await page.evaluate(() => App.socket?.listeners("wallet:changed").length || 0), 0);
       assert.deepEqual(errors, []);
       await page.close();
+      await Config.updateOne(
+        { key: "table_presentation" },
+        { $set: { value: { sections: { account: { mode: "page", pageSize: 10 } } } } }
+      );
+      const numbered = await browser.newPage();
+      try {
+        const reads = [];
+        numbered.on("request", req => {
+          if (req.url().includes("/api/wallet/transactions?")) reads.push(new URL(req.url()).searchParams);
+        });
+        await numbered.setCookie(...(await sessionCookies(base, session.token)));
+        await numbered.goto(base + "/wallet", { waitUntil: "networkidle0" });
+        await numbered.waitForFunction(selector => document.querySelectorAll(selector).length === 10, {}, rows);
+        const footer = '[data-table-id="account.wallet-history"]';
+        assert.equal(await numbered.$eval(footer + ' [data-table-page="last"]', el => el.textContent), "Cuối");
+        await numbered.click(footer + ' [data-table-page="last"]');
+        await numbered.waitForFunction(selector => document.querySelectorAll(selector).length === 8, {}, rows);
+        assert.deepEqual(
+          reads.map(query => query.get("page")),
+          ["1", "3"]
+        );
+        const search = await numbered.$("input[type=search][maxlength='100']");
+        await search.type("UI3 fixture 1");
+        await search.press("Enter");
+        await numbered.waitForFunction(
+          selector => document.querySelector(selector)?.cells[6]?.textContent === "UI3 fixture 19",
+          {},
+          rows
+        );
+        assert.deepEqual(
+          reads.map(query => query.get("page")),
+          ["1", "3", "1"]
+        );
+        assert.equal(reads.at(-1).get("q"), "UI3 fixture 1");
+      } finally {
+        await numbered.close();
+      }
     } finally {
       await browser?.close();
       services.realtime.close();

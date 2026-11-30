@@ -7,6 +7,8 @@ const permissions = require("./adminPermissions");
 const audit = require("./audit");
 const realtime = require("./realtime");
 const AppError = require("./appError");
+const apiPagination = require("./apiPagination");
+const tablePresentation = require("./tablePresentation");
 function fail(status = 400) {
   throw new AppError(status, "android_automation.package_invalid");
 }
@@ -52,17 +54,19 @@ async function record(req, action, target) {
 }
 async function list(req) {
   check(req);
-  const cursor = req.query?.cursor ? id(req.query.cursor) : null;
-  const rows = await Package.find({ ...access(req), ...(cursor ? { _id: { $gt: cursor } } : {}) })
-    .select("-versions")
-    .sort({ _id: 1 })
-    .limit(11)
-    .lean();
-  return {
-    items: rows.slice(0, 10).map(row => summary(row, req)),
-    hasMore: rows.length > 10,
-    cursor: rows.length > 10 ? String(rows[9]._id) : null
-  };
+  const input = req.query || {};
+  const { limit, before } = apiPagination.parse(input, { defaultLimit: 10 });
+  const filter = access(req);
+  if (before) filter._id = { $gt: before };
+  const match = tablePresentation.pattern(input.q);
+  if (match) filter.title = match;
+  const { nextCursor, ...page } = await tablePresentation.mongoPage(Package, filter, input, {
+    limit,
+    direction: 1,
+    select: "-versions",
+    serialize: row => summary(row, req)
+  });
+  return nextCursor === undefined ? page : { ...page, hasMore: Boolean(nextCursor), cursor: nextCursor };
 }
 async function get(req, packageId, revision) {
   check(req);

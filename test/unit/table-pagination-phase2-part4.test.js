@@ -155,10 +155,10 @@ test("Website DataTables and the addon and webhook pagers clean up their owners"
   assert.doesNotMatch(addon, /listInfinite = App\.infiniteTable/);
   assert.match(addon, /listInfinite\?\.destroy\(\)/);
   assert.match(addonModule, /addonCleanup\?\.\(\)/);
-  assert.match(webhooks, /deliveryInfinite = App\.ui\.remoteTable/);
-  assert.match(webhooks, /paged:\s*"1",\s*limit:\s*String\(limit\)/);
-  assert.match(webhooks, /return request\("\/deliveries\?" \+ params\.toString\(\), \{ signal \}\)/);
-  assert.match(webhooks, /endpointRefreshGeneration \+= 1/);
+  assert.match(webhooks, /deliveryInfinite = App\.ui\.dataTable/);
+  assert.match(webhooks, /numbered \? \{ page \} : \{ paged: "1"/);
+  assert.match(webhooks, /return request\("\/deliveries\?" \+ params, \{ signal \}\)/);
+  assert.match(webhooks, /optionGeneration \+= 1/);
   assert.match(webhooks, /deliveryInfinite\?\.destroy\(\)/);
   assert.doesNotMatch(webhooks, /pagination\.append\(prev/);
 });
@@ -209,12 +209,14 @@ function webhookLogs(records) {
       return records.filter(item => !filter.status || item.status === filter.status).length;
     }
   };
-  const logs = new Function("Delivery", "validation", "AppError", "Buffer", source.slice(start, end) + "return logs;")(
-    Delivery,
-    validation,
-    AppError,
-    Buffer
-  );
+  const logs = new Function(
+    "Delivery",
+    "validation",
+    "AppError",
+    "Buffer",
+    "tablePresentation",
+    source.slice(start, end) + "return logs;"
+  )(Delivery, validation, AppError, Buffer, require("../../services/tablePresentation"));
   return { logs, records, calls };
 }
 

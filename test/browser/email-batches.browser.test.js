@@ -30,7 +30,12 @@ test(
         { key: "setup_completed", value: true, type: "boolean" },
         { key: "single_login_session", value: false, type: "boolean" },
         { key: "site_url", value: base, type: "string" },
-        { key: "site_language", value: "vi", type: "string" }
+        { key: "site_language", value: "vi", type: "string" },
+        {
+          key: "table_presentation",
+          value: { tables: { "admin.email-batch-picker": { pageSize: 10 } } },
+          type: "object"
+        }
       ]);
       await services.config.load();
       await Promise.all([Outbox.init(), User.init()]);
@@ -86,6 +91,34 @@ test(
                 .click()
             );
             await page.waitForSelector("[data-email-composer] tbody input[type=checkbox]");
+            if (lang === "vi" && theme === "light" && width === 390) {
+              const selector = "[data-email-composer] tbody input[type=checkbox]";
+              const firstLabel = await page.$eval(selector, check => check.getAttribute("aria-label"));
+              await page.$eval(selector, check => check.click());
+              const footer = '[data-table-id="admin.email-batch-picker"]';
+              assert.equal(await page.$$eval(footer + " form", forms => forms.length), 0);
+              await page.$eval(footer + ' [data-table-page="next"]', button => button.click());
+              await page.waitForFunction(
+                (selector, label) => {
+                  const check = document.querySelector(selector);
+                  return check && check.getAttribute("aria-label") !== label;
+                },
+                {},
+                selector,
+                firstLabel
+              );
+              await page.$eval(footer + ' [data-table-page="first"]', button => button.click());
+              await page.waitForFunction(
+                (selector, label) => {
+                  const check = document.querySelector(selector);
+                  return check?.getAttribute("aria-label") === label && check.checked;
+                },
+                {},
+                selector,
+                firstLabel
+              );
+              await page.$eval(selector, check => check.click());
+            }
             await page.$$eval("[data-email-composer] tbody input[type=checkbox]", nodes => {
               nodes[0].click();
               nodes[1].click();

@@ -691,6 +691,15 @@ router.post("/2fa/disable", middleware.auth, sensitiveLimiter, async (req, res, 
 });
 
 // Bảo mật đăng nhập: chỉ chính chủ xem lịch sử và phê duyệt yêu cầu.
+router.get("/table-presentation", middleware.auth, async (req, res) => {
+  const tablePresentation = require("../services/tablePresentation");
+  const table = req.query.table;
+  if (tablePresentation.grant(table) !== null) throw new (require("../services/appError"))(403, "errors.forbidden");
+  res.set("Cache-Control", "private, no-store");
+  const { value } = await tablePresentation.get();
+  return res.apiSuccess(tablePresentation.resolve(value, table));
+});
+
 router.get("/login-security", middleware.auth, async (req, res, next) => {
   try {
     return res.apiSuccess(await services.loginSecurity.overview(req.user._id, req.authSessionId));

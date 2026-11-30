@@ -7,13 +7,10 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
     return node;
   };
   const request = async (path = "", options) => (await App.request("/api/admin/core/trash" + path, options)).data;
-  let disposed = false,
-    loading = false,
-    pending = false,
-    page = 1,
-    rows = 0,
-    total = 0,
-    snapshot = "";
+  let disposed = false;
+  let loading = false;
+  let total = 0;
+  let pager;
   const live = () => !disposed && host.isConnected && isActive();
   const root = el("div");
   root.dataset.trashCenter = "";
@@ -106,14 +103,8 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
   host.append(root);
   let resources = [];
   const keyOf = item => item.resource + "/" + item.id;
-  const query = (p = page, limit = 10) =>
-    "?" +
-    new URLSearchParams({
-      page: String(p),
-      limit: String(limit),
-      resource: filter.value,
-      q: appliedSearch
-    });
+  const scope = () => ({ resource: filter.value, q: appliedSearch });
+  const query = (page, limit, current = scope()) => "?" + new URLSearchParams({ ...current, page, limit });
   function syncPolicy() {
     const resource = resources.find(r => r.resource === filter.value);
     policy.classList.toggle("d-none", !resource || resource.purgeAllowed === false);
@@ -133,7 +124,7 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
       policySave.disabled = true;
       try {
         await request("/policy/" + encodeURIComponent(resource.resource), { method: "PUT", body: { days: value } });
-        await load(true);
+        await pager.refresh();
       } finally {
         syncPolicy();
       }
@@ -143,21 +134,19 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
     const boxes = Array.from(body.querySelectorAll("input[data-trash-select]:not(:disabled)"));
     selectAll.checked = !!boxes.length && boxes.every(box => box.checked);
     selectAll.indeterminate = !selectAll.checked && boxes.some(box => box.checked);
-    selectAll.disabled = !boxes.length || mutating || loading || pending;
+    selectAll.disabled = !boxes.length || mutating || loading;
     selectionCount.textContent = App.t("frontend.trash.selected") + ": " + selected.size;
     purgeSelected.disabled =
       mutating ||
       loading ||
-      pending ||
       !selected.size ||
       [...selected.values()].some(item => resources.find(r => r.resource === item.resource)?.purgeAllowed === false);
     restoreSelected.disabled =
       mutating ||
       loading ||
-      pending ||
       !selected.size ||
       [...selected.values()].some(item => !resources.find(r => r.resource === item.resource)?.available);
-    emptyTrash.disabled = mutating || loading || pending || !total;
+    emptyTrash.disabled = mutating || loading || !total;
     filter.disabled = mutating;
     search.disabled = mutating;
     searchButton.disabled = mutating;
@@ -177,7 +166,7 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
       if (live()) App.toast(error.message, true);
     }
   };
-  const append = item => {
+  const renderRow = item => {
     const row = el("tr"),
       identity = el("td"),
       details = el("details"),
@@ -206,7 +195,7 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
       box.disabled = !definition?.writable;
       box.checked = selected.has(keyOf(item));
       box.addEventListener("change", () => {
-        if (loading || pending || mutating) {
+        if (loading || mutating) {
           box.checked = selected.has(keyOf(item));
           return;
         }
@@ -248,7 +237,8 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
                 return;
               await request(base + "/restore", { method: "POST", body: {} });
               App.toast(App.t("frontend.trash.record_restored"));
-              await load(true);
+              selected.delete(keyOf(item));
+              await pager.refresh();
             })
         });
       else
@@ -264,82 +254,38 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
               if (!(await App.confirm(App.t("frontend.trash.delete_forever_this_cannot_be_undone"))) || !live()) return;
               await request(base, { method: "DELETE" });
               App.toast(App.t("frontend.trash.record_permanently_deleted"));
-              await load(true);
+              selected.delete(keyOf(item));
+              await pager.refresh();
             })
         });
       actions.append(App.actionMenu(menu, { label: App.t("login_security.actions") }));
     } else actions.append("—");
     row.append(actions);
-    body.append(row);
-    rows++;
+    return row;
   };
-  async function load(reset) {
-    if (!live()) return;
-    if (loading) {
-      pending = true;
-      return;
-    }
-    const scope = scopeRevision;
-    loading = true;
-    refresh.disabled = true;
-    if (reset) page = 1;
-    syncSelection();
-    try {
-      const result = await request(query());
-      if (!live() || scope !== scopeRevision) return;
-      const next = JSON.stringify(result);
-      if (reset && snapshot === next && rows === result.items.length) return;
-      resources = result.resources;
-      const value = filter.value;
-      filter.replaceChildren(el("option", App.t("frontend.trash.all_resources")));
-      filter.firstChild.value = "";
-      for (const resource of resources) {
-        const option = el("option", resource.label);
-        option.value = resource.resource;
-        filter.append(option);
-      }
-      filter.value = value;
-      syncPolicy();
-      if (reset) {
-        selected.clear();
-        body.replaceChildren();
-        rows = 0;
-        snapshot = next;
-      }
-      total = result.total;
-      result.items.forEach(append);
-      count.textContent = total
-        ? App.t("frontend.api_management.loaded") +
-          rows +
-          " / " +
-          total +
-          " · " +
-          App.t("frontend.trash.logical_size") +
-          ": " +
-          ((result.logicalBytes || 0) / 1024).toFixed(1) +
-          " KiB"
-        : App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access");
-    } finally {
-      loading = false;
-      refresh.disabled = false;
-      syncSelection();
-      if (pending && live()) {
-        pending = false;
-        queueMicrotask(() => run(() => load(true)));
-      }
-    }
-  }
-  const reload = () => run(() => load(true));
+  const reload = () => run(() => pager.refresh());
   function changeScope() {
     scopeRevision++;
     selected.clear();
-    body.replaceChildren();
-    snapshot = "";
-    rows = total = 0;
-    page = 1;
-    count.textContent = App.t("frontend.trash.all_resources");
+    total = 0;
     syncSelection();
-    void reload();
+    void pager.reload(scope());
+  }
+  function updateResources(result) {
+    resources = result.resources;
+    const value = filter.value;
+    filter.replaceChildren(el("option", App.t("frontend.trash.all_resources")));
+    filter.firstChild.value = "";
+    for (const resource of resources) {
+      const option = el("option", resource.label);
+      option.value = resource.resource;
+      filter.append(option);
+    }
+    filter.value = value;
+    total = result.total;
+    count.textContent = total
+      ? App.t("frontend.trash.logical_size") + ": " + ((result.logicalBytes || 0) / 1024).toFixed(1) + " KiB"
+      : App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access");
   }
   const applySearch = () => {
     if (mutating) return;
@@ -354,7 +300,7 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
     }
   });
   async function mutate(action, items) {
-    if (!canWrite || mutating || loading || pending || !items.length) return;
+    if (!canWrite || mutating || loading || !items.length) return;
     const handles = items.map(({ resource, id }) => ({ resource, id }));
     mutating = true;
     syncSelection();
@@ -373,7 +319,7 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
           !!result.failed
         );
         selected.clear();
-        await load(true);
+        await pager.refresh();
       }
     } finally {
       mutating = false;
@@ -387,7 +333,7 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
       if (mutating || loading) return;
       const scope = scopeRevision;
       const preview = await request(query(1, 100));
-      if (!live() || scope !== scopeRevision || loading || pending || mutating) return;
+      if (!live() || scope !== scopeRevision || loading || mutating) return;
       const writable = new Set(
         preview.resources.filter(r => r.writable && r.purgeAllowed !== false).map(r => r.resource)
       );
@@ -405,35 +351,37 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
     syncPolicy();
     changeScope();
   });
-  const infinite = App.infiniteTable({
+  pager = App.ui.dataTable({
+    tableId: "admin.core-trash",
     target: body,
-    threshold: 0.8,
-    hasMore: () => rows < total,
-    loadMore: async () => {
-      if (loading) return;
-      const previousPage = page;
-      page += 1;
+    mode: "page",
+    query: scope(),
+    isActive: live,
+    async fetchPage({ page, limit, query: current, signal }) {
+      loading = true;
+      refresh.disabled = true;
+      syncSelection();
       try {
-        await load(false);
-      } catch (error) {
-        page = previousPage;
-        throw error;
+        return await request(query(page, limit, current), { signal });
+      } finally {
+        if (live() && !signal.aborted) {
+          loading = false;
+          refresh.disabled = false;
+          syncSelection();
+        }
       }
-    }
+    },
+    append(items, { target, result }) {
+      updateResources(result);
+      target.append(...items.map(renderRow));
+    },
+    afterRender: syncSelection,
+    onError: error => App.toast(error.message, true)
   });
-  try {
-    await load(true);
-  } catch (error) {
-    disposed = true;
-    infinite.destroy();
-    App.socket?.off("core:trash", reload);
-    App.socket?.off("account:trash", reload);
-    App.socket?.off("connect", reload);
-    throw error;
-  }
+  await pager.ready;
   return () => {
     disposed = true;
-    infinite.destroy();
+    pager.destroy();
     App.socket?.off("core:trash", reload);
     App.socket?.off("account:trash", reload);
     App.socket?.off("connect", reload);

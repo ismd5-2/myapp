@@ -189,6 +189,7 @@
     }
     const compatibility = node("section", "", "card border mb-5 d-none");
     compatibility.id = "addon-compatibility-report";
+    let compatibilityPager;
     const reportButton = button(App.t("frontend.r6.report"), async () => {
       const report = await request("/compatibility");
       if (!host.isConnected) return;
@@ -220,7 +221,7 @@
       thead.append(head);
       table.append(thead);
       const tbody = node("tbody");
-      for (const item of report.installed) {
+      const reportRow = item => {
         const row = node("tr");
         const packageCell = node("td");
         packageCell.append(
@@ -245,14 +246,33 @@
           states.append(line);
         }
         row.append(packageCell, compatible, containment, states);
-        tbody.append(row);
-      }
+        return row;
+      };
       table.append(tbody);
       wrap.append(table);
       body.append(wrap);
       body.append(node("p", App.t("frontend.r6.sample_count", { value: report.examples.length }), "text-muted fs-7"));
       body.append(node("p", App.t("frontend.r6.limits"), "text-muted fs-7 mb-0"));
+      compatibilityPager?.destroy();
       compatibility.replaceChildren(body);
+      compatibilityPager = App.ui.snapshotTable({
+        tableId: "admin.addon-compatibility",
+        target: tbody,
+        items: report.installed,
+        isActive: () => compatibility.isConnected,
+        searchText: item =>
+          [
+            item.id,
+            item.version,
+            item.digest,
+            item.core,
+            App.t(item.compatible ? "frontend.r6.compatible" : "frontend.r6.incompatible"),
+            App.t(modeKeys[item.mode]),
+            App.t(storageKeys[item.storage]),
+            ...item.nodes.map(replica => App.t(replicaKeys[replica.state]))
+          ].join(" "),
+        append: (items, { target }) => target.append(...items.map(reportRow))
+      });
     });
     links.append(reportButton);
     host.append(links, policyHost, compatibility);
@@ -836,6 +856,7 @@
       generation += 1;
       listGeneration += 1;
       listInfinite?.destroy();
+      compatibilityPager?.destroy();
     };
   };
 })();

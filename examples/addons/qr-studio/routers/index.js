@@ -51,6 +51,9 @@ module.exports = host => {
   api.get("/items/:id/stats", async (req, res) =>
     res.apiSuccess(await qr.stats(req.user._id, req.params.id, req.query.days))
   );
+  api.get("/items/:id/stats/recent", async (req, res) =>
+    res.apiSuccess(await qr.recentScans(req.user._id, req.params.id, req.query))
+  );
 
   api.post(
     "/files",

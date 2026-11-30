@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "food-order",
   "name": "Menu & Đặt món",
-  "version": "1.12.1",
+  "version": "1.12.2",
   "core": ">=1.64.0 <2.0.0",
   "description": "Menu, đặt món, topping theo đơn vị, mã giảm giá, QR bàn, thống kê và góp ý món.",
   "entry": "server.js",
@@ -33,17 +33,8 @@
   },
   "display": {
     "template": "views/admin.ejs",
-    "assets": [
-      "assets/admin.js",
-      "assets/checkout.js",
-      "assets/menu.js",
-      "assets/menu.css"
-    ],
-    "publicAssets": [
-      "assets/checkout.js",
-      "assets/menu.js",
-      "assets/menu.css"
-    ],
+    "assets": ["assets/admin.js", "assets/checkout.js", "assets/menu.js", "assets/menu.css"],
+    "publicAssets": ["assets/checkout.js", "assets/menu.js", "assets/menu.css"],
     "styles": []
   },
   "limits": [

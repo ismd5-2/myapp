@@ -2,17 +2,13 @@
   "apiVersion": 1,
   "id": "osint",
   "name": "OSINT",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "core": ">=1.50.1 <2.0.0",
   "description": "Năm công cụ OSINT trong một tiện ích: Sherlock, SpiderFoot, Epieos, theHarvester và OWASP Amass.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "admin",
-  "permissions": [
-    "jobs:enqueue",
-    "cron:manage",
-    "network:outbound"
-  ],
+  "permissions": ["jobs:enqueue", "cron:manage", "network:outbound"],
   "settings": [],
   "dataVersion": 1,
   "native": {

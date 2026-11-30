@@ -424,10 +424,29 @@
     settings.elements.ownerIds.addEventListener("input", () => settings.elements.ownerIds.setCustomValidity(""));
     settings.elements.chatId.addEventListener("input", () => settings.elements.chatId.setCustomValidity(""));
 
+    const tablePreferences = id => ({
+      tableId: id,
+      preferencesUrl: "/api/auth/table-presentation?table=" + encodeURIComponent(id),
+      translate: (key, params) => App.t(["table_controls", key].join("."), params)
+    });
     const renderTable = (selector, items, build, columns) => {
       const target = $(selector);
       tables.get(selector)?.destroy();
       target.replaceChildren();
+      if (App.ui?.addonTables) {
+        tables.set(
+          selector,
+          App.ui.snapshotTable({
+            ...tablePreferences("account.telegram-broadcast-results"),
+            target,
+            items,
+            isActive: () => !disposed && root.isConnected,
+            searchText: item => [item.chatId, item.ok ? statusText("sent") : statusText("failed")].join(" "),
+            append: (items, { target }) => target.append(...items.map(build))
+          })
+        );
+        return;
+      }
       let shown = 0;
       if (!items.length) {
         const row = node("tr");
@@ -550,7 +569,40 @@
       $(chatTargets[0]).append(targetRow(item));
       $(chatTargets[1]).append(chatRow(item));
     };
+    const managedChats = async (reset = false) => {
+      const ids = ["account.telegram-broadcast-chats", "account.telegram-known-chats"];
+      await Promise.all(
+        chatTargets.map((selector, index) => {
+          const current = chatHelpers.get(selector);
+          if (current) return reset ? current.reload({ search: chatQuery }) : current.refresh();
+          const target = $(selector);
+          target.replaceChildren();
+          const pager = App.ui.dataTable({
+            ...tablePreferences(ids[index]),
+            target,
+            mode: "cursor",
+            query: { search: chatQuery },
+            isActive: () => !disposed && root.isConnected,
+            fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
+              request(
+                "/chats?" +
+                  new URLSearchParams({
+                    limit,
+                    search: query.search || "",
+                    ...(numbered ? { page } : cursor ? { cursor } : {})
+                  }),
+                { signal }
+              ),
+            append: (items, { target }) => target.append(...items.map(index === 0 ? targetRow : chatRow)),
+            afterRender: syncChatChecks
+          });
+          chatHelpers.set(selector, pager);
+          return pager.ready;
+        })
+      );
+    };
     const refreshChats = async (force = false) => {
+      if (App.ui?.addonTables) return managedChats(force);
       const refreshVersion = ++chatRefreshVersion;
       const query = new URLSearchParams({ limit: "10", search: chatQuery });
       const first = await request("/chats?" + query.toString());
@@ -632,7 +684,36 @@
         content
       ]);
     };
+    const refreshHistoryTable = (selector, id, path, render) => {
+      const existing = tables.get(selector);
+      if (existing) return existing.refresh();
+      const target = $(selector);
+      target.replaceChildren();
+      const pager = App.ui.dataTable({
+        ...tablePreferences(id),
+        target,
+        mode: "cursor",
+        search: true,
+        isActive: () => !disposed && root.isConnected,
+        fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
+          request(
+            path +
+              "?" +
+              new URLSearchParams({
+                limit,
+                q: query.q || "",
+                ...(numbered ? { page } : cursor ? { cursor } : {})
+              }),
+            { signal }
+          ),
+        append: (items, { target }) => target.append(...items.map(render))
+      });
+      tables.set(selector, pager);
+      return pager.ready;
+    };
     const refreshUpdates = async () => {
+      if (App.ui?.addonTables)
+        return refreshHistoryTable("[data-bot-updates]", "account.telegram-updates", "/updates", updateRow);
       const target = $("[data-bot-updates]");
       const version = ++updatesGeneration;
       tables.get("[data-bot-updates]")?.destroy();
@@ -679,6 +760,8 @@
       ]);
     };
     const refreshDeliveries = async () => {
+      if (App.ui?.addonTables)
+        return refreshHistoryTable("[data-bot-deliveries]", "account.telegram-deliveries", "/deliveries", deliveryRow);
       const target = $("[data-bot-deliveries]");
       const version = ++deliveryGeneration;
       tables.get("[data-bot-deliveries]")?.destroy();

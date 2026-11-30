@@ -9,6 +9,7 @@ const logger = require("./logger");
 const realtime = require("./realtime");
 const AppError = require("./appError");
 const validation = require("./validation");
+const tablePresentation = require("./tablePresentation");
 const active = { _trash: { $exists: false } };
 let timer = null;
 let recovering = false;
@@ -39,8 +40,8 @@ function normalize(source = {}) {
     throw new AppError(400, "errors.validation");
   return { name, url, events, timeoutSeconds, maxAttempts, enabled: source.enabled !== false };
 }
-function publish() {
-  realtime.emitLocalPermission?.("webhooks.read", "core:webhooks", {});
+function publish(endpoints = false) {
+  realtime.emitLocalPermission?.("webhooks.read", "core:webhooks", { endpoints });
 }
 function headers(secret, id, timestamp, body) {
   return {
@@ -74,22 +75,17 @@ async function eventNames() {
 }
 async function list(query = {}) {
   // Preserve the old combined response for integrations not using pagination.
-  if (query.limit === undefined && query.cursor === undefined) {
+  if (["limit", "cursor", "page", "q"].every(field => query[field] === undefined)) {
     const [items, meta] = await Promise.all([Endpoint.find(active).sort({ createdAt: -1 }).lean(), eventNames()]);
     return { items: items.map(publicEndpoint), events: meta.events };
   }
   const limit = query.limit === undefined ? 10 : validation.integer(query.limit, { min: 1, max: 100 });
   if (limit === null) throw new AppError(400, "errors.validation");
   const cursor = query.cursor === undefined ? null : validation.objectId(query.cursor);
-  const records = await Endpoint.find({ ...active, ...(cursor ? { _id: { $lt: cursor } } : {}) })
-    .sort({ _id: -1 })
-    .limit(limit + 1)
-    .lean();
-  const items = records.slice(0, limit);
-  return {
-    items: items.map(publicEndpoint),
-    nextCursor: records.length > limit ? String(items[items.length - 1]._id) : null
-  };
+  const filter = { ...active, ...(cursor ? { _id: { $lt: cursor } } : {}) };
+  const search = tablePresentation.pattern(query.q);
+  if (search) filter.$or = [{ name: search }, { url: search }];
+  return tablePresentation.mongoPage(Endpoint, filter, query, { limit, serialize: publicEndpoint });
 }
 async function options(query = {}) {
   const search = query.search === undefined ? "" : validation.text(query.search, { max: 100 });
@@ -108,7 +104,7 @@ async function create(source, actor) {
   const data = normalize(source);
   const secret = crypto.randomBytes(32).toString("hex");
   const item = await Endpoint.create({ ...data, createdBy: actor, secretEncrypted: secrets.encrypt(secret) });
-  publish();
+  publish(true);
   return { endpoint: publicEndpoint(item), secret };
 }
 async function update(id, source) {
@@ -121,7 +117,7 @@ async function update(id, source) {
     { new: true, runValidators: true }
   );
   if (!changed) throw new AppError(409, "errors.validation");
-  publish();
+  publish(true);
   return publicEndpoint(changed);
 }
 async function rotate(id) {
@@ -132,7 +128,7 @@ async function rotate(id) {
     { new: true }
   );
   if (!item) throw new AppError(404, "errors.not_found");
-  publish();
+  publish(true);
   return { secret };
 }
 async function remove(id, req) {
@@ -292,7 +288,10 @@ async function logs(query = {}) {
   }
   const limit = query.limit === undefined ? 20 : Number(query.limit);
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new AppError(400, "errors.validation");
-  const paged = query.paged === "1" || query.cursor !== undefined;
+  const pattern = tablePresentation.pattern(query.q);
+  if (pattern) filter.$and = [{ $or: ["event", "endpointName"].map(field => ({ [field]: pattern })) }];
+  if (query.page !== undefined && query.cursor !== undefined) throw new AppError(400, "errors.validation");
+  const paged = query.page === undefined && (query.paged === "1" || query.cursor !== undefined);
   if (paged) {
     let after = null;
     if (query.cursor !== undefined) {
@@ -333,7 +332,7 @@ async function logs(query = {}) {
   if (!Number.isSafeInteger(page) || page < 1 || page > 100000) throw new AppError(400, "errors.validation");
   const [items, total] = await Promise.all([
     Delivery.find(filter)
-      .sort({ createdAt: -1 })
+      .sort({ createdAt: -1, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit)
       .select("-body -history -dedupeKey")

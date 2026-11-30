@@ -164,7 +164,7 @@ async function usage(input, connection = mongoose.connection) {
   if (
     !input ||
     typeof input !== "object" ||
-    !Object.keys(input).every(k => ["database", "collection", "cursor", "limit"].includes(k))
+    !Object.keys(input).every(k => ["database", "collection", "cursor", "limit", "q"].includes(k))
   )
     deny();
   const { limit, offset } = explorer.page({ cursor: input.cursor, limit: input.limit || "10" });
@@ -172,7 +172,12 @@ async function usage(input, connection = mongoose.connection) {
   const database = explorer.validateDatabase(input?.database);
   const collection = documents.safeCollection(input?.collection);
   const { col } = await documents.target({ database, collection }, connection);
-  const metadata = await col.listIndexes({ maxTimeMS: EXPLAIN_MS }).toArray();
+  const term = input.q ?? "";
+  if (typeof term !== "string" || term.length > 100) deny();
+  const available = await col.listIndexes({ maxTimeMS: EXPLAIN_MS }).toArray();
+  const metadata = available
+    .slice(0, MAX_INDEXES)
+    .filter(index => index.name.toLocaleLowerCase().includes(term.trim().toLocaleLowerCase()));
   let counters,
     status = "available",
     reason = null;
@@ -214,7 +219,7 @@ async function usage(input, connection = mongoose.connection) {
         since: since instanceof Date && Number.isFinite(since.getTime()) ? since.toISOString() : null
       };
     }),
-    truncated: metadata.length > MAX_INDEXES
+    truncated: available.length > MAX_INDEXES
   };
 }
 module.exports = { scope, sensitive, inspectPlan, suggest, safeIndex, explain, usage };

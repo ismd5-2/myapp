@@ -277,15 +277,20 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       infinite?.destroy();
       infinite = null;
       table.tbody.replaceChildren();
-      let rows = 0;
-      infinite = App.ui.remoteTable({
+      infinite = App.ui.dataTable({
+        tableId: "admin.database-query",
         target: table.tbody,
         mode: "cursor",
-        limit: 10,
+        search: true,
+        searchLabel: App.adminUI.tableText("search_document_id"),
         isActive: () => active() && epoch === generation,
-        fetchPage: ({ cursor, limit, signal }) =>
-          request("query", { ...query, cursor: cursor || "0", limit }, { signal }),
-        append: items => {
+        fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) =>
+          request(
+            "query",
+            { ...query, limit, q: filters.q || "", ...(numbered ? { page } : { cursor: cursor || "0" }) },
+            { signal }
+          ),
+        append: (items, { target, result }) => {
           for (const item of items) {
             const tr = el("tr");
             const text = JSON.stringify(item.document);
@@ -293,10 +298,9 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
               el("td", item.id, "fs-8 text-break"),
               el("td", text.length > 500 ? text.slice(0, 500) + "…" : text, "fs-8 text-break")
             );
-            table.tbody.append(tr);
-            rows++;
+            target.append(tr);
           }
-          table.count.textContent = t("showing") + ": " + rows;
+          table.count.textContent = result.capped ? App.adminUI.tableText("query_result_cap") : "";
         },
         onError: notify
       });
@@ -493,59 +497,63 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     builder.append(keyRows, actions, review);
     builder.hidden = !canWrite;
     if (canWrite) addKey();
+    const truncated = el("p", t("index_truncated"), "text-warning fs-8");
+    truncated.hidden = true;
+    const epoch = generation;
+    const drawIndexes = (items, { target }) => {
+      const bytes = new Intl.NumberFormat(undefined, { style: "unit", unit: "byte" });
+      for (const index of items) {
+        const tr = el("tr");
+        const key = index.fields.map(x => x.field + ":" + x.direction).join(", ");
+        const keys = el("td", key, "fs-8 text-break");
+        const properties = flags(index);
+        if (properties) keys.append(el("div", properties, "text-muted"));
+        tr.append(
+          el("td", index.name, "text-break fs-8"),
+          keys,
+          el("td", Number.isSafeInteger(index.sizeBytes) ? bytes.format(index.sizeBytes) : t("index_unknown"), "fs-8")
+        );
+        const actions = el("td");
+        if (index.managed && has("database.index.write")) {
+          const drop = btn(t("drop_index"), "btn-light-danger");
+          drop.addEventListener("click", async () => {
+            const currentIndex = () => active() && epoch === generation && drop.isConnected;
+            if (!currentIndex() || drop.disabled) return;
+            drop.disabled = true;
+            try {
+              const typed = await App.prompt(t("type_index_name"));
+              if (
+                typed !== index.name ||
+                !currentIndex() ||
+                !(await App.ensureRecentAuth()) ||
+                !currentIndex() ||
+                !(await App.confirm(t("confirm_drop"))) ||
+                !currentIndex()
+              )
+                return;
+              await request("index/drop", { name: index.name, confirm: index.name });
+              if (currentIndex()) {
+                App.toast(t("index_success"));
+                await refresh();
+              }
+            } catch (error) {
+              notify(error);
+            } finally {
+              drop.disabled = false;
+            }
+          });
+          actions.append(drop);
+        } else actions.append(el("span", t("protected_index"), "text-muted fs-8"));
+        tr.append(actions);
+        target.append(tr);
+      }
+    };
     const refresh = async () => {
-      const epoch = generation;
       try {
         const data = await listIndexes();
         if (!active() || epoch !== generation) return;
-        tbody.replaceChildren();
-        const bytes = new Intl.NumberFormat(undefined, { style: "unit", unit: "byte" });
-        for (const index of data.items) {
-          const tr = el("tr");
-          const key = index.fields.map(x => x.field + ":" + x.direction).join(", ");
-          const keys = el("td", key, "fs-8 text-break");
-          const properties = flags(index);
-          if (properties) keys.append(el("div", properties, "text-muted"));
-          tr.append(
-            el("td", index.name, "text-break fs-8"),
-            keys,
-            el("td", Number.isSafeInteger(index.sizeBytes) ? bytes.format(index.sizeBytes) : t("index_unknown"), "fs-8")
-          );
-          const actions = el("td");
-          if (index.managed && has("database.index.write")) {
-            const drop = btn(t("drop_index"), "btn-light-danger");
-            drop.addEventListener("click", async () => {
-              const currentIndex = () => active() && epoch === generation && drop.isConnected;
-              if (!currentIndex() || drop.disabled) return;
-              drop.disabled = true;
-              try {
-                const typed = await App.prompt(t("type_index_name"));
-                if (
-                  typed !== index.name ||
-                  !currentIndex() ||
-                  !(await App.ensureRecentAuth()) ||
-                  !currentIndex() ||
-                  !(await App.confirm(t("confirm_drop"))) ||
-                  !currentIndex()
-                )
-                  return;
-                await request("index/drop", { name: index.name, confirm: index.name });
-                if (currentIndex()) {
-                  App.toast(t("index_success"));
-                  await refresh();
-                }
-              } catch (error) {
-                notify(error);
-              } finally {
-                drop.disabled = false;
-              }
-            });
-            actions.append(drop);
-          } else actions.append(el("span", t("protected_index"), "text-muted fs-8"));
-          tr.append(actions);
-          tbody.append(tr);
-        }
-        if (data.truncated) parent.append(el("p", t("index_truncated"), "text-warning fs-8"));
+        truncated.hidden = !data.truncated;
+        await infinite.setItems(data.items);
       } catch (error) {
         notify(error);
       }
@@ -600,8 +608,16 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         busy = create.disabled = false;
       }
     });
-    parent.append(intro, list, builder);
+    parent.append(intro, list, truncated, builder);
     area.append(parent);
+    infinite = App.ui.snapshotTable({
+      tableId: "admin.database-indexes",
+      target: tbody,
+      isActive: () => active() && epoch === generation,
+      searchText: index => [index.name, ...index.fields.map(key => key.field)].join(" "),
+      append: drawIndexes,
+      onError: notify
+    });
     void refresh();
   }
   function advisorView() {
@@ -688,7 +704,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     usageSection.append(refresh, scroll, loading);
     box.append(usageSection);
     area.append(box);
-    const appendUsage = (items, { result }) => {
+    const appendUsage = (items, { result, target }) => {
       for (const index of items) {
         const row = el("tr");
         row.append(
@@ -697,23 +713,33 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
           el("td", index.accesses === null ? tr("unavailable") : String(index.accesses), "fs-8"),
           el("td", index.since ? new Date(index.since).toLocaleString() : tr("unavailable"), "fs-8")
         );
-        tbody.append(row);
+        target.append(row);
       }
       loading.textContent = result.usageStatus === "available" ? tr("usage_scope") : tr("usage_unavailable");
       if (result.truncated) loading.textContent += " · " + tr("truncated");
     };
     const reset = () => {
-      infinite?.destroy();
-      infinite = App.ui.remoteTable({
+      if (infinite) {
+        void infinite.refresh();
+        return;
+      }
+      infinite = App.ui.dataTable({
+        tableId: "admin.database-index-usage",
         target: tbody,
         mode: "cursor",
-        limit: 10,
+        search: true,
         isActive: active,
-        fetchPage: ({ cursor, limit, signal }) =>
+        fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
           App.request(
             baseAdvisor +
               "usage?" +
-              new URLSearchParams({ database, collection, limit: String(limit), cursor: cursor || "0" }),
+              new URLSearchParams({
+                database,
+                collection,
+                limit,
+                cursor: numbered ? String((page - 1) * limit) : cursor || "0",
+                q: query.q || ""
+              }),
             { signal }
           ).then(response => response.data),
         append: appendUsage,

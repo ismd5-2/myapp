@@ -71,6 +71,11 @@ test(
         site_url: origin,
         site_language: "vi"
       });
+      await require("../../models/Config").create({
+        key: "table_presentation",
+        type: "object",
+        value: { tables: { "admin.database-documents": { mode: "scroll", batchSize: 10 } } }
+      });
       services.realtime.init(server);
       const session = await services.auth.createSession(admin, { get: () => "UI3 docs", ip: "127.0.0.1" });
       const readerSession = await services.auth.createSession(reader, {

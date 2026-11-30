@@ -38,7 +38,7 @@ async function owned(req, id) {
 }
 async function history(req) {
   grant(req);
-  return require("./dockerHistoryPaging")(Operation, req);
+  return require("./dockerHistoryPaging")(Operation, req, ["action", "status", "preview.name", "preview.host"]);
 }
 async function prepare(req, input = {}) {
   grant(req);

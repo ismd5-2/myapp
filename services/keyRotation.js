@@ -1,4 +1,5 @@
 "use strict";
+const tablePresentation = require("./tablePresentation");
 const mongoose = require("mongoose");
 const os = require("node:os");
 const { EJSON } = require("bson");
@@ -287,14 +288,14 @@ async function pump() {
 async function list(req, query = {}) {
   authorize(req);
   if (query.cursor && !/^[a-f0-9]{24}$/.test(query.cursor)) throw new AppError(400, "errors.invalid_id");
-  const rows = await Run.find({
+  const filter = {
     actor: req.user._id,
     ...(query.cursor ? { _id: { $lt: new mongoose.Types.ObjectId(query.cursor) } } : {})
-  })
-    .sort({ _id: -1 })
-    .limit(11)
-    .lean();
-  return { items: rows.slice(0, 10).map(summary), nextCursor: rows.length > 10 ? String(rows[9]._id) : null };
+  };
+  const search = tablePresentation.pattern(query.q);
+  if (search) filter.$or = ["activeId", "host", "status"].map(field => ({ [field]: search }));
+  const limit = require("./validation").integer(query.limit, { min: 1, max: 100, fallback: 10 });
+  return tablePresentation.mongoPage(Run, filter, query, { limit, serialize: summary });
 }
 async function cancel(req, value) {
   authorize(req, true);

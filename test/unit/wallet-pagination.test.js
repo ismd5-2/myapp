@@ -162,20 +162,20 @@ test("wallet history retains old limit, admin-only actor and input validation", 
   });
 });
 
-test("wallet lists use shared infinite-scroll, search resets and destroy handles", () => {
+test("Admin and personal wallet tables use managed pages, cursor fallback and cleanup", () => {
   const admin = read("admin-assets/js/admin/wallets.js");
   const user = read("public/js/wallet.js");
-  assert.match(admin, /infinite = App\.ui\.remoteTable\(\{/);
-  assert.match(admin, /target: body,\s*mode: "page",\s*limit: 10/);
+  assert.match(admin, /infinite = App\.ui\.dataTable\(\{/);
+  assert.match(admin, /tableId: "admin.wallets",\s*target: body,\s*mode: "page"/);
   assert.match(admin, /fetchPage: \(\{ page, limit, signal \}\) =>/);
-  assert.match(admin, /"\&limit=" \+ limit \+ "\&search="/);
+  assert.match(admin, /new URLSearchParams\(\{ page, limit, search: query, count: "1" \}\)/);
   assert.match(admin, /version !== generation/);
   assert.match(admin, /infinite\?\.destroy\(\)/);
   assert.doesNotMatch(admin, /t\("previous"\)|t\("next"\)/);
-  assert.match(user, /historyInfinite = App\.ui\.remoteTable\(\{/);
+  assert.match(user, /return App\.ui\.dataTable\(\{/);
   assert.match(user, /mode: "cursor"/);
-  assert.match(user, /limit: 10/);
-  assert.match(user, /historyInfinite\.reload\(\)/);
+  assert.match(user, /if \(numbered\) params\.set\("page", page\)/);
+  assert.match(user, /historyInfinite\.refresh\(\)/);
   assert.match(user, /historyInfinite\?\.destroy\(\)/);
   assert.doesNotMatch(user, /App\.infiniteTable\(\{/);
   assert.doesNotMatch(user, /const more = button\(t\("more"\)/);

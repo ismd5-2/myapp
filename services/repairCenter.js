@@ -164,8 +164,11 @@ async function history(req, query = {}) {
       throw new AppError(400, "errors.validation");
     filter.status = query.status;
   }
-  const rows = await Run.find(filter).sort({ _id: -1 }).limit(11).lean();
-  return { items: rows.slice(0, 10).map(summary), nextCursor: rows.length > 10 ? String(rows[9]._id) : null };
+  const tablePresentation = require("./tablePresentation");
+  const match = tablePresentation.pattern(query.q);
+  if (match) filter.$or = ["tool", "status", "actorName"].map(field => ({ [field]: match }));
+  const { limit } = require("./apiPagination").parse(query, { defaultLimit: 10 });
+  return tablePresentation.mongoPage(Run, filter, query, { limit, serialize: summary });
 }
 async function execute(req, id, body) {
   const row = await find(req, id, true);

@@ -489,17 +489,20 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     void showHistory();
   };
   table.dataset.dbDocumentsTable = "1";
-  const pager = App.ui.remoteTable({
+  const pager = App.ui.dataTable({
+    tableId: "admin.database-documents",
+    search: true,
+    searchLabel: App.adminUI.tableText("search_document_id"),
     target: rows,
     mode: "cursor",
-    limit: 10,
     isActive: live,
-    fetchPage: ({ cursor, limit, signal }) => get("documents", { ...scope(), cursor: cursor || "0", limit }, signal),
-    reset: () => {
-      rows.replaceChildren();
-      count.textContent = "";
-    },
-    append: (items, { result }) => {
+    fetchPage: ({ page, cursor, limit, query, signal, numbered }) =>
+      get(
+        "documents",
+        { ...scope(), limit, q: query.q || "", ...(numbered ? { page } : { cursor: cursor || "0" }) },
+        signal
+      ),
+    append: (items, { target }) => {
       for (const item of items) {
         const tr = el("tr");
         const id = el("td", "", "fw-semibold text-break");
@@ -530,12 +533,8 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
           );
         actions.append(App.actionMenu(list, { label: t("actions") }));
         tr.append(actions);
-        rows.append(tr);
+        target.append(tr);
       }
-      count.textContent = t("showing") + " " + rows.children.length + (result.nextCursor === null ? "" : " +");
-    },
-    onEmpty: () => {
-      count.textContent = t("empty");
     },
     onError: error => {
       if (live()) App.toast(error.message, true);

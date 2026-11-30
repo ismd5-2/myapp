@@ -141,6 +141,9 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   const App = {
     ...require("../helpers/frontend-i18n").frontendApp,
     socket,
+    ui: {
+      snapshotTable: () => ({ setItems: async () => {}, destroy() {} })
+    },
     formatDateTime: value => value,
     toast() {},
     ensureRecentAuth: async () => true,

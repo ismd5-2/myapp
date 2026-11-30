@@ -9,6 +9,8 @@ const protocol = require("./androidProtocol");
 const leaseGuard = require("./androidAutomationLeaseGuard");
 const permissions = require("./adminPermissions");
 const audit = require("./audit");
+const apiPagination = require("./apiPagination");
+const tablePresentation = require("./tablePresentation");
 const agents = new Map();
 let automationListener = null;
 function setAutomationListener(listener) {
@@ -124,14 +126,16 @@ function unwatch(socket) {
 }
 async function list(req) {
   assert(req, "android.read");
-  const limit = 20,
-    cursor = req.query.cursor ? protocol.deviceId(req.query.cursor) : null;
-  const rows = await Device.find({ ...(cursor ? { _id: { $lt: cursor } } : {}) })
-    .sort({ _id: -1 })
-    .limit(limit + 1)
-    .lean();
-  return {
-    items: rows.slice(0, limit).map(d => ({
+  const input = req.query || {};
+  const { limit, before } = apiPagination.parse(input);
+  const filter = input.available === "1" ? { revokedAt: null } : {};
+  if (before) filter._id = { $lt: before };
+  const match = tablePresentation.pattern(input.q);
+  if (match) filter.name = match;
+  const { nextCursor, ...page } = await tablePresentation.mongoPage(Device, filter, input, {
+    limit,
+    select: "name model androidSdk lastSeen busy revokedAt",
+    serialize: d => ({
       id: String(d._id),
       name: d.name,
       model: d.model,
@@ -140,10 +144,9 @@ async function list(req) {
       online: agents.get(String(d._id))?.ready === true,
       busy: d.busy,
       revoked: !!d.revokedAt
-    })),
-    hasMore: rows.length > limit,
-    cursor: rows.length > limit ? String(rows[limit - 1]._id) : null
-  };
+    })
+  });
+  return nextCursor === undefined ? page : { ...page, hasMore: Boolean(nextCursor), cursor: nextCursor };
 }
 async function enroll(req) {
   assert(req, "android.write");
@@ -201,21 +204,17 @@ async function release(req, id) {
 async function history(req, id) {
   assert(req, "android.read");
   protocol.deviceId(id);
-  const cursor = req.query.cursor ? protocol.deviceId(req.query.cursor) : null;
-  const rows = await Command.find({
-    device: id,
-    historyCleared: { $ne: true },
-    ...(cursor ? { _id: { $lt: cursor } } : {})
-  })
-    .sort({ _id: -1 })
-    .limit(21)
-    .select("requestId action state createdAt finishedAt errorCode")
-    .lean();
-  return {
-    items: rows.slice(0, 20),
-    hasMore: rows.length > 20,
-    cursor: rows.length > 20 ? String(rows[19]._id) : null
-  };
+  const input = req.query || {};
+  const { limit, before } = apiPagination.parse(input);
+  const match = tablePresentation.pattern(input.q);
+  const filter = { device: id, historyCleared: { $ne: true } };
+  if (before) filter._id = { $lt: before };
+  if (match) filter.$or = ["action", "state"].map(field => ({ [field]: match }));
+  const { nextCursor, ...page } = await tablePresentation.mongoPage(Command, filter, input, {
+    limit,
+    select: "requestId action state createdAt finishedAt errorCode"
+  });
+  return nextCursor === undefined ? page : { ...page, hasMore: Boolean(nextCursor), cursor: nextCursor };
 }
 async function dispatchInternal(req, id) {
   assert(req, "android.write");
@@ -563,13 +562,14 @@ function networkFilter(req, id) {
 }
 async function networkHistory(req, id) {
   const filter = networkFilter(req, id);
-  if (req.query.cursor) filter._id = { $lt: protocol.deviceId(req.query.cursor) };
-  const rows = await NetworkFlow.find(filter).sort({ _id: -1 }).limit(21).select("-device -expiresAt").lean();
-  return {
-    items: rows.slice(0, 20),
-    hasMore: rows.length > 20,
-    cursor: rows.length > 20 ? String(rows[19]._id) : null
-  };
+  const input = req.query || {};
+  const { limit, before } = apiPagination.parse(input);
+  if (before) filter._id = { $lt: before };
+  const { nextCursor, ...page } = await tablePresentation.mongoPage(NetworkFlow, filter, input, {
+    limit,
+    select: "-device -expiresAt"
+  });
+  return nextCursor === undefined ? page : { ...page, hasMore: Boolean(nextCursor), cursor: nextCursor };
 }
 async function networkExport(req, id) {
   const rows = await NetworkFlow.find(networkFilter(req, id))

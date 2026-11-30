@@ -490,6 +490,8 @@ async function history(req, query = {}) {
   const limit = Math.min(100, Math.max(1, Math.floor(Number(query.limit) || 10)));
   const page = Math.min(10000, Math.max(1, Math.floor(Number(query.page) || 1)));
   const filter = { actor: req.user._id, expiresAt: { $gt: new Date() } };
+  const search = require("./tablePresentation").pattern(query.q);
+  if (search) filter.$or = [{ state: search }, { taskId: search }];
   const [items, total] = await Promise.all([
     Plan.find(filter)
       .sort({ createdAt: -1, _id: -1 })

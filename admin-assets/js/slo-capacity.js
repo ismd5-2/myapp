@@ -293,27 +293,45 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     webhooks: "Webhooks",
     jobs: App.t("frontend.slo_capacity.job_queue")
   };
-  function render(value) {
-    if (!active() || !value?.capacity) return;
-    loadStatus.replaceChildren();
-    clusterRows.replaceChildren();
-    if (value.cluster) {
-      clusterStatus.textContent =
-        App.t("frontend.slo_capacity.cluster_summary", {
-          active: value.cluster.activeNodes,
-          expected: value.cluster.expectedNodes,
-          missing: value.cluster.missingNodes
-        }) +
-        " · " +
-        App.t("frontend.slo_capacity.histogram_note");
-      clusterStatus.append(node("div", App.t("frontend.slo_capacity.node_limit", { limit: 64 }), "mt-2"));
-      if (value.cluster.limited)
-        clusterStatus.append(node("div", App.t("frontend.slo_capacity.node_limit_reached"), "text-warning"));
-      for (const item of value.cluster.nodes || []) {
+  const groupPager = App.ui.snapshotTable({
+    tableId: "admin.slo-groups",
+    target: tbody,
+    isActive: active,
+    searchText: ({ name, item }) => [groupLabels[name], statusLabel(item.status)].join(" "),
+    append: (items, { target }) => {
+      for (const { name, item } of items) {
+        const row = node("tr");
+        const values = [
+          groupLabels[name],
+          pct(item.policy?.targetPct),
+          ms(item.latency?.p50Ms),
+          ms(item.latency?.p95Ms) + " / " + ms(item.policy?.p95Ms),
+          ms(item.latency?.p99Ms),
+          pct(item.errorRatePct) + " / " + pct(item.policy?.errorRatePct),
+          number(item.samples, 0)
+        ];
+        for (const text of values) row.append(node("td", text, "fs-7"));
+        const state = node("td");
+        state.append(node("span", statusLabel(item.status), "badge badge-light-" + statusClass(item.status)));
+        row.append(state);
+        target.append(row);
+      }
+    }
+  });
+  const nodeStatus = item =>
+    App.t(item.state === "active" ? "frontend.slo_capacity.node_active" : "frontend.slo_capacity.node_stale");
+  const clusterPager = App.ui.snapshotTable({
+    tableId: "admin.slo-nodes",
+    target: clusterRows,
+    isActive: active,
+    searchText: item =>
+      [item.label, item.instanceId, nodeStatus(item), item.release?.coreVersion, item.release?.releaseSha].join(" "),
+    append: (items, { target }) => {
+      for (const item of items) {
         const row = node("tr");
         for (const text of [
           item.label || item.instanceId,
-          App.t(item.state === "active" ? "frontend.slo_capacity.node_active" : "frontend.slo_capacity.node_stale"),
+          nodeStatus(item),
           (item.release?.coreVersion || "—") + " / " + (item.release?.releaseSha?.slice(0, 7) || "—"),
           number(item.capacity?.requestRatePerSecond, 2),
           number(item.capacity?.socketConnections, 0),
@@ -329,15 +347,27 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
           new Date(item.measuredAt).toLocaleString(vi ? "vi-VN" : "en-US")
         ])
           row.append(node("td", text, "text-break"));
-        clusterRows.append(row);
+        target.append(row);
       }
     }
-    if (!clusterRows.children.length) {
-      const row = node("tr"),
-        cell = node("td", App.t("frontend.slo_capacity.no_nodes"), "text-muted text-center py-5");
-      cell.colSpan = 9;
-      row.append(cell);
-      clusterRows.append(row);
+  });
+
+  function render(value) {
+    if (!active() || !value?.capacity) return;
+    loadStatus.replaceChildren();
+    void clusterPager.setItems(value.cluster?.nodes || []);
+    if (value.cluster) {
+      clusterStatus.textContent =
+        App.t("frontend.slo_capacity.cluster_summary", {
+          active: value.cluster.activeNodes,
+          expected: value.cluster.expectedNodes,
+          missing: value.cluster.missingNodes
+        }) +
+        " · " +
+        App.t("frontend.slo_capacity.histogram_note");
+      clusterStatus.append(node("div", App.t("frontend.slo_capacity.node_limit", { limit: 64 }), "mt-2"));
+      if (value.cluster.limited)
+        clusterStatus.append(node("div", App.t("frontend.slo_capacity.node_limit_reached"), "text-warning"));
     }
     alertHost.replaceChildren();
     if (value.status !== "healthy") {
@@ -354,26 +384,11 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     kpiRefs.sockets.textContent = number(value.capacity.socketConnections, 0);
     kpiRefs.eventLoop.textContent = ms(value.capacity.eventLoop?.p95Ms);
 
-    tbody.replaceChildren();
-    for (const name of ["auth", "adminApi", "publicPages", "bffWeb", "bffMobile", "bffAdmin", "webhooks", "jobs"]) {
-      const item = value.slo?.[name];
-      if (!item) continue;
-      const row = document.createElement("tr");
-      const values = [
-        groupLabels[name],
-        pct(item.policy?.targetPct),
-        ms(item.latency?.p50Ms),
-        ms(item.latency?.p95Ms) + " / " + ms(item.policy?.p95Ms),
-        ms(item.latency?.p99Ms),
-        pct(item.errorRatePct) + " / " + pct(item.policy?.errorRatePct),
-        number(item.samples, 0)
-      ];
-      for (const text of values) row.append(node("td", text, "fs-7"));
-      const state = document.createElement("td");
-      state.append(node("span", statusLabel(item.status), "badge badge-light-" + statusClass(item.status)));
-      row.append(state);
-      tbody.append(row);
-    }
+    void groupPager.setItems(
+      Object.keys(groupLabels)
+        .filter(name => value.slo?.[name])
+        .map(name => ({ name, item: value.slo[name] }))
+    );
 
     capacityRefs.mongodb.value.textContent = ms(value.capacity.mongodb?.latencyMs);
     capacityRefs.mongodb.detail.textContent =
@@ -497,6 +512,8 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
 
   return () => {
     ended = true;
+    groupPager.destroy();
+    clusterPager.destroy();
     readGeneration += 1;
     watchGeneration += 1;
     readController?.abort();
