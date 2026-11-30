@@ -312,7 +312,7 @@ function snapshot(bool $force = false): array
 
     return [
         'configured' => true,
-        'ci' => releaseCiStatus($latest['sha']),
+        'ci' => releaseCiStatus($latest['sha'], forDispatch: true),
         'fullCi' => systemCiStatus($current['sha']),
         ...$candidate,
         'behind' => $behind,

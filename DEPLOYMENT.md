@@ -61,7 +61,9 @@ with immutable ID `1414460988`. Enter its current GitHub name in Update
 management after a transfer. The GitHub App installation must cover that
 repository. Setup checks the candidate and activation records the verified name.
 Deploy Update dispatches the approved workflow for the confirmed main SHA.
-Automatic dispatch uses the same workflow. Dashboard
+For an approved Public source, the Dashboard reads CI readiness for the
+exact main SHA before dispatch. The workflow and AWS host verify the
+deployment attempt independently. Automatic dispatch uses the same workflow. Dashboard
 results show the Actions run/attempt, provider-readiness result and VPS failure
 code. Full CI remains explicit and Release Evidence follows its Full CI run.
 The AWS source workflow migrates the approved previous SSH origin through the

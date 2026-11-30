@@ -659,7 +659,7 @@ function productionDispatch(string $target, callable $releaseState): array
         if ($release['state'] !== 'UPDATE_AVAILABLE' || empty($release['analysis']['analysisHash'])) {
             throw new ProductionUpdateFailure('check_deploy_sha', $release['reason'] ?? 'release_analysis_unavailable', 409);
         }
-        if (!releaseCiStatus($target)['verified']) {
+        if (!releaseCiStatus($target, forDispatch: true)['verified']) {
             throw new ProductionUpdateFailure('check_deploy_sha', 'target_ci_not_passed', 409);
         }
         $runs = array_values(array_filter(array_map(fn ($run) => productionRun($run, 'deploy', $repo), productionWorkflowRuns('deploy'))));
