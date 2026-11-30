@@ -32,36 +32,43 @@ test("recovery component dialogs bind the visible preview to the submitted selec
   await new Promise(resolve => server.once("listening", resolve));
   let browser;
   const errors = [];
-  const start = async (page, allowed = true) => {
-    await page.evaluate(allowed => {
-      window.fixtureCalls = [];
-      window.fixtureDone = false;
-      window.fixtureError = null;
-      const request = async (url, options) => {
-        fixtureCalls.push({ url, body: JSON.parse(JSON.stringify(options.body)) });
-        if (url.endsWith("/plan"))
-          return {
-            allowed,
-            blockers: allowed ? [] : ["insufficient_capacity"],
-            components: options.body.components || null,
-            databaseRestorePolicy:
-              ["full", "database"].includes(options.body.scope) || options.body.components?.includes("database")
-                ? "preserve-live-task-center-v1"
-                : null,
-            current: { releaseSha: "a".repeat(40) },
-            target: { release: { releaseSha: "b".repeat(40) } },
-            capacity: { requiredBytes: 2 * 1024 ** 3, availableBytes: 4 * 1024 ** 3 },
-            digest: "d".repeat(64),
-            previewToken: "e".repeat(64),
-            confirmation: "RESTORE fixture CUSTOM"
-          };
-        if (url.endsWith("/recover")) return { status: "queued" };
-        throw Error("unexpected fixture request");
-      };
-      void openBackupRestore("fixture", { request, active: () => true })
-        .catch(error => (fixtureError = error.message))
-        .finally(() => (fixtureDone = true));
-    }, allowed);
+  const start = async (page, allowed = true, loseFirstReply = false) => {
+    await page.evaluate(
+      ({ allowed, loseFirstReply }) => {
+        window.fixtureCalls = [];
+        window.fixtureDone = false;
+        window.fixtureError = null;
+        const request = async (url, options) => {
+          fixtureCalls.push({ url, body: JSON.parse(JSON.stringify(options.body)) });
+          if (url.endsWith("/plan"))
+            return {
+              allowed,
+              blockers: allowed ? [] : ["insufficient_capacity"],
+              components: options.body.components || null,
+              databaseRestorePolicy:
+                ["full", "database"].includes(options.body.scope) || options.body.components?.includes("database")
+                  ? "preserve-live-task-center-v1"
+                  : null,
+              current: { releaseSha: "a".repeat(40) },
+              target: { release: { releaseSha: "b".repeat(40) } },
+              capacity: { requiredBytes: 2 * 1024 ** 3, availableBytes: 4 * 1024 ** 3 },
+              digest: "d".repeat(64),
+              previewToken: "e".repeat(64),
+              requestKey: "f".repeat(32),
+              confirmation: "RESTORE fixture CUSTOM"
+            };
+          if (url.endsWith("/recover")) {
+            if (loseFirstReply && fixtureCalls.length === 2) throw new TypeError("Network response lost");
+            return { status: loseFirstReply ? "applying" : "queued" };
+          }
+          throw Error("unexpected fixture request");
+        };
+        void openBackupRestore("fixture", { request, active: () => true })
+          .catch(error => (fixtureError = error.message))
+          .finally(() => (fixtureDone = true));
+      },
+      { allowed, loseFirstReply }
+    );
     await page.waitForSelector(".swal2-select");
   };
   try {
@@ -79,7 +86,8 @@ test("recovery component dialogs bind the visible preview to the submitted selec
           await page.goto(`http://127.0.0.1:${server.address().port}/?lang=${lang}&theme=${theme}`, {
             waitUntil: "networkidle0"
           });
-          await start(page);
+          const loseFirstReply = lang === "en" && theme === "dark" && width === 390;
+          await start(page, true, loseFirstReply);
           await page.select(".swal2-select", "custom");
           await page.click(".swal2-confirm");
           await page.waitForSelector('.recovery-components input[value="database"]');
@@ -111,11 +119,20 @@ test("recovery component dialogs bind the visible preview to the submitted selec
           await page.waitForFunction(() => fixtureDone);
           const result = await page.evaluate(() => ({ calls: fixtureCalls, error: fixtureError }));
           assert.equal(result.error, null);
-          assert.equal(result.calls.length, 2);
+          assert.equal(result.calls.length, loseFirstReply ? 3 : 2);
           assert.deepEqual(result.calls[0].body, { scope: "custom", components: ["database", "runtime-files"] });
           assert.deepEqual(result.calls[1].body.components, result.calls[0].body.components);
           assert.equal(result.calls[1].body.previewToken, "e".repeat(64));
+          assert.equal(result.calls[1].body.requestKey, "f".repeat(32));
           assert.equal(result.calls[1].body.confirmation, "RESTORE fixture CUSTOM");
+          if (loseFirstReply) {
+            assert.deepEqual(result.calls[2], result.calls[1]);
+            await page.waitForFunction(
+              label => document.body.textContent.includes(label),
+              {},
+              labels[lang].backup_recovery.request_already_received
+            );
+          }
           await page.close();
           t.diagnostic(`${lang}/${theme}/${width} PASS`);
         }

@@ -192,6 +192,7 @@ async function createSession(user, req, { passkeyId = null, credentialVerified =
     await revokeSession(token);
     throw new AppError(401, "passkey.invalid");
   }
+  require("./realtime").emitLocalUser(String(user._id), "auth:sessions-changed", {});
   loginSecurity.loginAlert(user, req).catch(error => require("./logger").warn("auth.login_alert_failed", { error }));
   return { token, expiresAt, sessionId: String(session._id) };
 }
@@ -258,7 +259,11 @@ async function revokeSession(token) {
     { tokenHash: hash(token), revokedAt: null },
     { $set: { revokedAt: new Date() } }
   );
-  if (session) require("./realtime").invalidateSession(String(session.user), String(session._id));
+  if (session) {
+    const realtime = require("./realtime");
+    realtime.invalidateSession(String(session.user), String(session._id));
+    realtime.emitLocalUser(String(session.user), "auth:sessions-changed", {});
+  }
 }
 
 /** Số API key tối đa mỗi người dùng được giữ đồng thời (chống tạo key vô hạn). */

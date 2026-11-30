@@ -73,6 +73,26 @@ test(
       );
       assert.equal(role.key, "nc-review");
       assert.equal(await Audit.countDocuments({ action: "nc.role" }), 1);
+      await Flag.collection.insertOne({ key: "nc-legacy-flag", name: "Legacy", enabled: false, rollout: 100 });
+      const change = { key: "nc-legacy-flag", name: "Reviewed", enabled: true, rollout: 20 };
+      const [firstEdit, secondEdit] = await Promise.allSettled([
+        flags.save(change, req.user._id, { expectedRevision: 0 }),
+        flags.save({ ...change, rollout: 50 }, req.user._id, { expectedRevision: 0 })
+      ]);
+      const outcome = [firstEdit, secondEdit];
+      const saved = outcome.find(result => result.status === "fulfilled").value;
+      const stale = outcome.find(result => result.status === "rejected").reason;
+      assert.equal(saved.revision, 1);
+      assert.equal(stale.statusCode, 409);
+      assert.equal(stale.i18nKey, "admin_roadmap.flag_conflict");
+      assert.equal((await Flag.findOne({ key: change.key }).lean()).rollout, saved.rollout);
+      await assert.rejects(flags.save(change, req.user._id, { expectedRevision: null }), { statusCode: 409 });
+      const created = await flags.save({ ...change, key: "nc-reviewed-create" }, req.user._id, {
+        expectedRevision: null
+      });
+      assert.equal(created.revision, 1);
+      assert.equal((await flags.save(change, req.user._id)).revision, 2);
+      await assert.rejects(flags.save(change, req.user._id, { expectedRevision: 1 }), { statusCode: 409 });
       await require("../../services/trash").init();
       await flags.save({ key: "nc-delete", name: "Delete fixture", enabled: true }, req.user._id);
       const User = require("../../models/User"),

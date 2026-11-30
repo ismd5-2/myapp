@@ -609,16 +609,25 @@
     const confirmation = await App.prompt(summary.join("\n") + "\n" + plan.confirmation);
     if (confirmation !== plan.confirmation || !active()) return;
     if (!(await App.ensureRecentAuth()) || !active()) return;
-    await request("/api/admin/backups/" + encodeURIComponent(id) + "/recover", {
+    const endpoint = "/api/admin/backups/" + encodeURIComponent(id) + "/recover";
+    const submission = {
       method: "POST",
       body: {
         ...selection,
         confirmation,
         digest: plan.digest,
         currentSha: plan.current.releaseSha,
-        previewToken: plan.previewToken
+        previewToken: plan.previewToken,
+        requestKey: plan.requestKey
       }
-    });
-    if (active()) App.toast(t("queued"));
+    };
+    let job;
+    try {
+      job = await request(endpoint, submission);
+    } catch (error) {
+      if (!plan.requestKey || !(error instanceof TypeError) || !active()) throw error;
+      job = await request(endpoint, submission);
+    }
+    if (active()) App.toast(t(job?.status && job.status !== "queued" ? "request_already_received" : "queued"));
   };
 })();

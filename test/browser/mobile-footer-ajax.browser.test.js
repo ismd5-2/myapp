@@ -97,7 +97,19 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
       true
     );
     const contact = '#kt_app_content_container a[href="/support/contact"]';
-    await page.$eval(contact, link => link.scrollIntoView({ block: "end" }));
+    // The preferences panel changes size before the cookie ResizeObserver
+    // publishes the matching document scroll offset.
+    await page.waitForFunction(
+      bannerSelector => {
+        const banner = document.querySelector(bannerSelector);
+        const viewport = document.documentElement;
+        const padding = parseFloat(getComputedStyle(viewport).scrollPaddingBottom);
+        return padding >= innerHeight - banner.getBoundingClientRect().top;
+      },
+      {},
+      consent
+    );
+    await page.$eval(contact, link => link.scrollIntoView({ block: "end", behavior: "instant" }));
     await page.waitForFunction(
       (contact, consent) => {
         const link = document.querySelector(contact);

@@ -5,6 +5,7 @@ const bcrypt = require("bcrypt");
 const createApp = require("../../app");
 const User = require("../../models/User");
 const AuthSession = require("../../models/AuthSession");
+const UserActivity = require("../../models/UserActivity");
 const auth = require("../../services/auth");
 const controls = require("../../services/accountControl");
 const realtime = require("../../services/realtime");
@@ -65,6 +66,30 @@ test(
       const admin = await device(actor);
       const outsider = await device(other);
       let current = await device();
+      const profile = "/api/auth/login-security";
+      const isSessionChange = ([event]) => event === "auth:sessions-changed";
+      const secondary = await device();
+      await until(() => current.live.events.some(isSessionChange));
+      const beforeRevoke = (await current.request(profile)).payload.data.sessions;
+      assert.equal(beforeRevoke.length, 2);
+      assert.equal(beforeRevoke.find(entry => entry.current).id, String(current.sessionId));
+      assert.ok(beforeRevoke.every(entry => Number.isFinite(Date.parse(entry.lastUsedAt))));
+      const sessionPath = "/api/auth/sessions/" + secondary.sessionId;
+      assert.equal((await outsider.request(sessionPath, "DELETE")).status, 404);
+      assert.equal((await secondary.request("/api/auth/me")).status, 200);
+      assert.equal((await current.request(sessionPath, "DELETE")).status, 200);
+      await until(() => current.live.events.filter(isSessionChange).length === 2);
+      assert.equal(outsider.live.events.some(isSessionChange), false);
+      assert.equal(secondary.live.socket.data.sessionInvalid, true);
+      assert.equal((await secondary.request("/api/auth/me")).status, 401);
+      const remaining = (await current.request(profile)).payload.data.sessions;
+      assert.deepEqual(
+        remaining.map(entry => entry.id),
+        [String(current.sessionId)]
+      );
+      const activity = await UserActivity.findOne({ user: target._id, type: "session_revoked" }).lean();
+      assert.equal(activity.metadata.sessionId, String(secondary.sessionId));
+      assert.match(activity.requestId, /^[a-z0-9-]+$/i);
       const patch = body => admin.request("/api/admin/users/" + target._id, "PATCH", body);
       const removed = live => {
         assert.equal(live.socket.data.sessionInvalid, true);

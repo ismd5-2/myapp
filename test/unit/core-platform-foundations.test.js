@@ -70,6 +70,27 @@ test("feature flags use deterministic rollout and role/user targeting", () => {
   assert.match(source, /mongoose\.Types\.ObjectId\.isValid/);
 });
 
+test("feature flag review substitutes the actual values in both browser languages", () => {
+  const i18n = fs.readFileSync(path.join(root, "public/js/i18n.js"), "utf8");
+  const cases = {
+    flag_review: { key: "beta-dashboard" },
+    flag_review_rollout: { before: "15%", after: "45%" },
+    flag_review_roles: { before: "operator", after: "admin" },
+    flag_review_users: { before: 2, after: 4 }
+  };
+  for (const lang of ["vi", "en"]) {
+    const labels = require("../../locales/" + lang + ".json").admin_roadmap;
+    const messages = Object.fromEntries(Object.keys(cases).map(key => ["admin_roadmap." + key, labels[key]]));
+    const window = { __appI18nBootstrap: { lang, messages } };
+    vm.runInNewContext(i18n, { window, document: { title: "QuangIT", documentElement: { lang } } });
+    for (const [key, vars] of Object.entries(cases)) {
+      const label = window.App.t("admin_roadmap." + key, vars);
+      assert.doesNotMatch(label, /[{}]/);
+      for (const value of Object.values(vars)) assert.ok(label.includes(String(value)));
+    }
+  }
+});
+
 test("incident center groups logger errors by stable fingerprint instead of duplicating alerts", () => {
   const incidents = require("../../services/incidents");
   const a = incidents.fingerprint({

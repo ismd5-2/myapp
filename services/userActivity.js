@@ -51,6 +51,7 @@ async function record(userId, type, options = {}) {
       user: userId,
       type,
       source: options.source || "self",
+      requestId: String(options.requestId || "").slice(0, 100),
       ip: String(options.ip || "").slice(0, 160),
       userAgent: String(options.userAgent || "").slice(0, 1000),
       metadata: safeMetadata(options.metadata)
@@ -65,7 +66,7 @@ async function record(userId, type, options = {}) {
 }
 
 async function recordRequest(userId, type, req, metadata = {}, source = "self") {
-  return record(userId, type, { ...requestMetadata(req), metadata, source });
+  return record(userId, type, { ...requestMetadata(req), requestId: req?.id, metadata, source });
 }
 
 async function list(userId, { limit = 25, before = null } = {}) {

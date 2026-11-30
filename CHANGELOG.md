@@ -3,6 +3,17 @@
 - Khôi phục CAPTCHA sau lỗi tải hoặc xác minh ngay trong biểu mẫu. reCAPTCHA v3 hiện trạng thái xác minh và tạo token mới mỗi lần gửi. Trình duyệt thử tên miền reCAPTCHA dự phòng khi không tải được từ Google.
 - Xác minh CAPTCHA khi gửi liên kết đặt lại mật khẩu hoặc liên kết hỗ trợ Không thể đăng nhập, theo nhà cung cấp đang bật trong cấu hình. Android native dùng luồng xác minh qua trình duyệt hiện có cho yêu cầu quên mật khẩu.
 
+## Core QuangIT — phiên đăng nhập và phục hồi
+
+- Hồ sơ → Bảo mật hiển thị lần hoạt động gần nhất của mỗi phiên. Danh sách cập nhật khi đăng nhập hoặc thu hồi phiên trên thiết bị khác.
+- Lịch sử bảo mật lưu mã yêu cầu để đối chiếu với nhật ký vận hành.
+- Khi mất phản hồi lúc gửi yêu cầu khôi phục, gửi lại cùng lượt đã xem trước sẽ trả về tác vụ hiện có. Nhật ký quản trị liên kết yêu cầu với mã tác vụ.
+
+## Core QuangIT — xem trước Cờ tính năng
+
+- Xem phạm vi triển khai trước khi lưu. Phiên bản đã cũ hoặc khóa đã tồn tại báo xung đột để anh mở bản mới và đối chiếu lại.
+- Nhật ký thao tác lưu cấu hình trước và sau khi áp dụng.
+
 ## Phạm vi kiểm thử GitHub Actions
 
 - Test Android chuyển sang chạy thủ công. Fast CI, Quangpro và Full CI vẫn kiểm tra web, backend và giao diện di động. PR sửa mã APK Agent tiếp tục kiểm tra build và lint.

@@ -2679,7 +2679,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         save.textContent = App.t("frontend.core_platform.save_flag");
       };
       editFn = item => {
-        editing = item.key;
+        editing = item;
         key.value = item.key;
         key.disabled = true;
         name.value = item.name || "";
@@ -2698,23 +2698,42 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         event.preventDefault();
         save.disabled = true;
         try {
-          const flagKey = editing || key.value.trim();
+          const previous = editing;
+          const flagKey = previous?.key || key.value.trim();
+          const draft = {
+            name: name.value.trim(),
+            description: description.value.trim(),
+            enabled: enabled.checked,
+            rollout: Number(rollout.value),
+            roles: roles.value
+              .split(",")
+              .map(value => value.trim())
+              .filter(Boolean),
+            users: users.value
+              .split(/[\n,]+/)
+              .map(value => value.trim())
+              .filter(Boolean),
+            expectedRevision: previous ? (previous.revision ?? 0) : null
+          };
+          const state = flag => (flag ? App.t(flag.enabled ? "activity.enabled" : "activity.disabled") : "—");
+          const fraction = flag => (flag ? flag.rollout + "%" : "—");
+          const targets = flag => (flag ? (flag.roles || []).join(", ") || App.t("admin.all") : "—");
+          const review = [
+            App.t("admin_roadmap.flag_review", { key: flagKey }),
+            App.t("admin_roadmap.flag_review_rollout", {
+              before: state(previous) + " · " + fraction(previous),
+              after: state(draft) + " · " + fraction(draft)
+            }),
+            App.t("admin_roadmap.flag_review_roles", { before: targets(previous), after: targets(draft) }),
+            App.t("admin_roadmap.flag_review_users", {
+              before: previous?.users?.length ?? 0,
+              after: new Set(draft.users).size
+            })
+          ].join("\n");
+          if (!(await App.confirm(review)) || destroyed || current !== "features") return;
           await request("/api/admin/core/features/" + encodeURIComponent(flagKey), {
             method: "PUT",
-            body: {
-              name: name.value.trim(),
-              description: description.value.trim(),
-              enabled: enabled.checked,
-              rollout: Number(rollout.value),
-              roles: roles.value
-                .split(",")
-                .map(value => value.trim())
-                .filter(Boolean),
-              users: users.value
-                .split(/[\n,]+/)
-                .map(value => value.trim())
-                .filter(Boolean)
-            }
+            body: draft
           });
           App.toast(App.t("frontend.core_platform.feature_flag_saved"));
           await show("features");
