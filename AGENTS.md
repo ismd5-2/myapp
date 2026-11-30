@@ -279,6 +279,7 @@ GitHub là nơi lưu mã nguồn/lịch sử và kiểm tra cuối; VPS là nơi
 ## Phát hành
 
 - Git là nguồn chuẩn; tham khảo `RELEASE.md`.
+- Khi phát hành thay đổi tính năng hoặc hành vi core, tăng phiên bản semantic bằng `npm version <version> --no-git-tag-version --ignore-scripts` để đồng bộ package.json và lockfile; ghi CHANGELOG trong cùng thay đổi. Các build cùng phiên bản vẫn phải phân biệt bằng Git SHA.
 - Không sửa lockfile thủ công; dùng công cụ quản lý dependency để tạo hoặc cập nhật.
 - Không commit bí mật, kể cả trong môi trường dev.
 - Chạy `npm run release:check` trước khi đóng ZIP. Deploy thường dùng test liên quan + Fast CI; Full CI theo docs/CI_POLICY.md.

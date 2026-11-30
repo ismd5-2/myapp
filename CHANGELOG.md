@@ -1,3 +1,10 @@
+## 1.82.0 — Tóm tắt thay đổi bản cập nhật — 01/12/2026
+
+- Quản lý cập nhật hiển thị tóm tắt thay đổi giữa SHA đang chạy và SHA bản mới. Ưu tiên ghi chú được thêm trong CHANGELOG.md, dùng tiêu đề commit khi chưa có ghi chú riêng.
+- Mỗi bản trong Phiên bản gần đây có Xem thay đổi so với commit cha trên main. Hiển thị mã commit bên cạnh số phiên bản để phân biệt các bản cùng số.
+- Email phát hiện cập nhật và triển khai thành công có tóm tắt theo đúng bản trước/bản mới. Khi không đọc được ghi chú, email báo rõ và vẫn thông báo kết quả triển khai.
+- Tăng phiên bản core từ 1.81.1 lên 1.82.0 cho đợt nâng cấp này; các lần merge trước đã giữ nguyên số phiên bản trong package.json.
+
 ## Tài khoản, API key và Hướng dẫn Open API — 2026-12-01
 
 - Thêm Đăng xuất tất cả phiên, bao gồm phiên đang dùng; ghi đăng nhập/đăng xuất, cập nhật hồ sơ/ảnh và vòng đời API key vào lịch sử cá nhân theo quyền chủ tài khoản.

@@ -367,7 +367,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     const control = node(
       tag,
       "",
-      tag === "select" ? "form-select form-select-sm w-auto" : "form-control form-control-sm w-auto"
+      tag === "select" ? "form-select form-select-sm w-auto mw-100" : "form-control form-control-sm w-auto mw-100"
     );
     control.setAttribute("aria-label", App.t(`update_management.release_scope.${field}`));
     filterRow.append(control);
@@ -1486,9 +1486,15 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   progressBody.append(progressTitle, progressEmpty, progressJob);
 
   const changesTitle = node("h3", App.t("frontend.admin_updates.what_s_new"), "fw-bold mb-4");
+  const changeSummary = node("div", "", "mb-4 text-break");
+  changeSummary.dataset.updateChangeSummary = "1";
+  const commitDetails = document.createElement("details");
+  commitDetails.append(
+    node("summary", App.t("frontend.admin_updates.commit_details"), "fw-semibold cursor-pointer mb-3")
+  );
   const changesList = node("div", "", "d-flex flex-column gap-3");
-  const changesEmpty = node("div", App.t("frontend.admin_updates.no_new_commits"), "text-muted d-none");
-  changesBody.append(changesTitle, changesEmpty, changesList);
+  commitDetails.append(changesList);
+  changesBody.append(changesTitle, changeSummary, commitDetails);
 
   versionsBody.append(
     node("h3", App.t("frontend.admin_updates.recent_versions"), "fw-bold mb-1"),
@@ -1502,6 +1508,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const versionsWrap = node("div", "", "table-responsive");
   const versionsTable = document.createElement("table");
   versionsTable.className = "table table-row-bordered align-middle gy-3";
+  versionsTable.style.tableLayout = "fixed";
   const versionsHead = document.createElement("thead");
   const versionsHeadRow = document.createElement("tr");
   for (const [index, label] of [
@@ -1512,7 +1519,9 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     ""
   ].entries()) {
     const compact = [1, 3].includes(index) ? " d-none d-sm-table-cell" : "";
-    versionsHeadRow.append(node("th", label, "fw-bold text-muted" + compact));
+    const heading = node("th", label, "fw-bold text-muted" + compact);
+    heading.style.width = index === 2 ? "40%" : [0, 4].includes(index) ? "20%" : "10%";
+    versionsHeadRow.append(heading);
   }
   versionsHead.append(versionsHeadRow);
   const versionsRows = document.createElement("tbody");
@@ -1636,10 +1645,56 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     }
   };
 
+  const renderChangeSummary = (target, summary, sha) => {
+    target.replaceChildren();
+    if (!summary || summary.targetSha !== sha || summary.source === "unavailable") {
+      target.append(node("p", App.t("frontend.admin_updates.change_summary_unavailable"), "text-muted mb-0"));
+      return;
+    }
+    const range = [
+      summary.fromVersion || short(summary.baselineSha),
+      summary.toVersion || short(summary.targetSha)
+    ].join(" → ");
+    target.append(node("div", range, "fw-semibold mb-2 text-break"));
+    target.append(
+      node("div", short(summary.baselineSha) + " → " + short(summary.targetSha), "font-monospace text-muted fs-8 mb-3")
+    );
+    const values = Array.isArray(summary.items)
+      ? summary.items.filter(item => typeof item === "string").slice(0, 12)
+      : [];
+    if (!values.length) {
+      target.append(
+        node(
+          "p",
+          summary.source === "none"
+            ? App.t("frontend.admin_updates.no_new_commits")
+            : App.t("frontend.admin_updates.change_summary_unavailable"),
+          "text-muted mb-0"
+        )
+      );
+      return;
+    }
+    const list = node("ul", "", "ps-5 mb-2");
+    for (const text of values) list.append(node("li", text, "mb-2 text-break"));
+    target.append(list);
+    target.append(
+      node(
+        "div",
+        summary.source === "changelog"
+          ? App.t("frontend.admin_updates.change_summary_source_changelog")
+          : App.t("frontend.admin_updates.change_summary_source_commits"),
+        "text-muted fs-8"
+      )
+    );
+    if (summary.truncated)
+      target.append(node("div", App.t("frontend.admin_updates.change_summary_truncated"), "text-muted fs-8"));
+  };
+
   const patchChanges = items => {
+    renderChangeSummary(changeSummary, state.changeSummary, state.latest?.sha);
+    commitDetails.classList.toggle("d-none", !items?.length);
     changesList.replaceChildren();
     const values = Array.isArray(items) ? items : [];
-    changesEmpty.classList.toggle("d-none", values.length > 0);
     for (const item of values) {
       const row = node("div", "", "d-flex justify-content-between gap-3 border-bottom pb-3");
       const left = node("div");
@@ -1693,7 +1748,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
           const tr = document.createElement("tr");
           const version = node("td", item.version || "—", "fw-semibold text-break");
           version.append(
-            node("span", short(item.sha), "d-block d-sm-none font-monospace fs-8 text-muted text-break"),
+            node("span", short(item.sha), "d-block font-monospace fs-8 text-muted text-break"),
             node("span", date(item.date), "d-block d-sm-none fs-8 text-muted")
           );
           tr.append(
@@ -1702,11 +1757,27 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
             node("td", item.subject || "—", "text-break"),
             node("td", date(item.date), "d-none d-sm-table-cell text-muted fs-8")
           );
+          const details = document.createElement("details");
+          details.className = "mt-2";
+          details.dataset.versionChanges = item.sha;
+          const open = node(
+            "summary",
+            App.t("frontend.admin_updates.view_changes"),
+            "text-primary cursor-pointer fs-7"
+          );
+          const content = node("div", "", "mt-3 fs-7");
+          renderChangeSummary(content, item.changeSummary, item.sha);
+          details.append(open, content);
+          tr.children[2].append(details);
           const action = document.createElement("td");
           if (item.current) {
             action.append(badge(App.t("frontend.admin_updates.current"), "success"));
           } else {
-            const button = node("button", App.t("frontend.admin_updates.rollback"), "btn btn-sm btn-light-warning");
+            const button = node(
+              "button",
+              App.t("frontend.admin_updates.rollback"),
+              "btn btn-sm btn-light-warning text-wrap text-break mw-100 px-2"
+            );
             button.type = "button";
             button.dataset.rollback = item.sha;
             button.disabled =

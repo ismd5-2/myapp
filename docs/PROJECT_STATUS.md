@@ -1,3 +1,7 @@
+## Tóm tắt thay đổi bản cập nhật — 2026-12-01
+
+Quản lý cập nhật dùng khoảng Git SHA runtime → main để hiển thị tóm tắt từ phần thêm trong CHANGELOG.md, dự phòng bằng tiêu đề commit. Mỗi dòng lịch sử main đối chiếu với cha thứ nhất, luôn hiện SHA khi số phiên bản trùng. Email cập nhật mới và deploy dùng đúng khoảng SHA, giữ hàng đợi/chống trùng và không lấy ghi chú từ bản khác. Core chuyển sang 1.82.0; 1.81.1 là số cố định chưa được tăng qua các merge trước. Bằng chứng kiểm thử/CI và runtime được ghi riêng tại PR của thay đổi.
+
 ## Tài khoản và Open API — 2026-12-01
 
 Triển khai đăng xuất tất cả phiên, mở rộng lịch sử cá nhân, sửa/xem thống kê API key, đổi email trực tiếp dành riêng cho admin và trang `/open-api`. Dùng MongoDB giao dịch cho email/token/phiên/audit; giữ phiên hiện tại khi admin tự đổi email. [Hướng dẫn Việt/Anh](ACCOUNT_SECURITY_OPEN_API.md) mô tả quyền, xác nhận, trạng thái và cách xử lý lỗi. Bằng chứng kiểm thử lab, CI đúng commit và production được ghi riêng trong PR phát hành.

@@ -60,7 +60,7 @@ HELPERS = ("verify-release-ci.php", "system-ci.php", "production-updates.php", "
            "verify-release-evidence.php", "admin-staging-runtime.cjs", "admin-operations-agent.php",
            "admin-operations-source.php", "code-editor-tools.php", "code-editor-publish.php",
            "admin-assistant-patch.php", "admin-assistant-actions.php", "admin-assistant-status.php",
-           "release-scope.php", "update-agent.php", "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
+           "release-scope.php", "update-notes.php", "update-agent.php", "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
            "vps-node-agent.php", "nginx-manager-host.py")
 PROGRESS = Path("/www/backup/app-updates/production/runs")
 HELPER_STATE = ("deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release", "nginx-manager.json")
