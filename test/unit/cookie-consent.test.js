@@ -56,17 +56,12 @@ test("revocation clears only analytics identifiers, never authentication cookies
 });
 
 for (const lang of ["vi", "en"]) {
-  test("cookie panel and JavaScript-disabled screen render accessibly in " + lang, async () => {
+  test("JavaScript-disabled screen renders accessibly and stays out of snippets in " + lang, async () => {
     const locals = { lang, i18n: { language: lang } };
-    const panel = await ejs.renderFile(path.join(root, theme, "shared/cookie-consent.ejs"), locals);
     const nojs = await ejs.renderFile(path.join(root, theme, "shared/javascript-required.ejs"), locals);
-    assert.match(panel, /id="app-cookie-consent"[^>]+role="dialog"/);
-    assert.match(panel, /data-cookie-action="necessary"/);
-    assert.match(panel, /data-cookie-action="accept"/);
-    assert.match(panel, /data-cookie-action="save"/);
-    assert.match(panel, /data-cookie-analytics/);
     assert.match(nojs, /<noscript>/);
     assert.match(nojs, /<main class="app-nojs-screen" role="main">/);
+    assert.match(nojs, /<section class="app-nojs-card"[^>]* data-nosnippet>/);
     assert.match(nojs, /href=""/);
     assert.match(nojs, lang === "vi" ? /Vui lòng bật JavaScript/ : /Please enable JavaScript/);
   });
@@ -77,7 +72,7 @@ test("all interactive site entrypoints mount the same cookie and no-JavaScript U
     const source = read(theme + "/" + template);
     assert.match(source, /javascript-required/);
     assert.match(source, /shared\/consent-assets.*placement: "head"/);
-    assert.match(source, /shared\/cookie-consent/);
+    assert.doesNotMatch(source, /shared\/cookie-consent/);
     assert.match(source, /shared\/consent-assets.*placement: "footer"/);
   }
   const assets = read(theme + "/shared/consent-assets.ejs");

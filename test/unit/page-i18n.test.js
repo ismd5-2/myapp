@@ -50,6 +50,7 @@ test("login/register/reset/verify/setup/error HTML use only page scripts, never 
       const raw = await view.renderPageFull(page, data);
       const html = scoped.finalize(raw, request);
       assert.doesNotMatch(html, /data-core-i18n|data-addon-i18n-json|"messages":/);
+      assert.doesNotMatch(raw, /id="app-cookie-consent"|data-cookie-action/);
       if (!scopeFrom(html)) continue;
       const bundle = await bundleFor(html, request);
       assert.ok(Object.keys(bundle.messages).length < 200, page);
@@ -58,11 +59,15 @@ test("login/register/reset/verify/setup/error HTML use only page scripts, never 
           !/^(log_format|database_explorer|database_governance|core_help|admin_ai|frontend\.admin_updates)\./.test(key),
           page + ": " + key
         );
-      if (page === "login")
+      if (page === "login") {
         assert.equal(
           bundle.messages["frontend.scripts.your_login_session_has_ended_please_sign_in_again"],
           i18n.translate(lang, "frontend.scripts.your_login_session_has_ended_please_sign_in_again")
         );
+        const key = "frontend.cookie_consent.title";
+        assert.equal(bundle.messages[key], i18n.translate(lang, key));
+        assert.ok(!raw.includes(bundle.messages[key]));
+      }
     }
   }
 });
@@ -108,6 +113,7 @@ test("AJAX fragments include current page and retained shell translations withou
   const bundle = await bundleFor(html, request);
   assert.ok(bundle.messages["wallet.my_wallet"]);
   assert.ok(bundle.messages["frontend.scripts.try_again"]);
+  assert.ok(bundle.messages["frontend.cookie_consent.title"]);
   assert.ok(
     !Object.keys(bundle.messages).some(key => /^(log_format|database_governance|android_automation)\./.test(key))
   );

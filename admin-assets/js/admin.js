@@ -369,7 +369,7 @@
           ["seo", App.t("seo_manager.title")],
           ["languages", App.t("admin.languages")],
           ["configs", App.t("admin.configs")],
-          ["notifications", App.t("notifications.center")],
+          ["notifications", App.t("frontend.website.user_notifications_tab")],
           ["layout", App.t("admin.layout")],
           ["errorPages", App.t("frontend.admin.http_error_pages")]
         ]

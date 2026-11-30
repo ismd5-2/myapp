@@ -120,9 +120,9 @@
   <% if (helpSection === "contact") { %>
     <div class="help-card-grid">
       <% for (const [id, href, description, icon] of [
-        ["new_ticket", "/support/tickets/new", "contact_ticket", "ki-message-text-2"],
+        ["new_ticket", signedIn ? "/support/tickets/new" : "/support/access?mode=new", "contact_ticket", "ki-message-text-2"],
         ["account_help", "/support/access", "contact_account", "ki-lock-2"],
-        ["tickets", "/support/tickets", "contact_existing", "ki-folder-open"]
+        [signedIn ? "tickets" : "reopen_ticket", signedIn ? "/support/tickets" : "/support/access?mode=existing", "contact_existing", "ki-folder-open"]
       ]) { %>
         <a class="ticket-surface help-link-card" href="<%=href%>">
           <span class="help-icon" aria-hidden="true"><i class="ki-outline <%=icon%>"></i></span>

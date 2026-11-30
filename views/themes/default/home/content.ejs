@@ -2,7 +2,23 @@
   <%- include('../mobile/quick-access', { onHomepage: true }) %>
 <% } %>
 <% if (typeof siteLayout !== "undefined" && siteLayout.homepage !== null && siteLayout.homepage !== undefined) { %>
-<div data-custom-homepage><%-siteLayout.homepage%></div>
+<%
+  const savedHomepage = siteLayout.homepage.replace(
+    /(<a\b[^>]*\shref=["'])\/share\/personal-profile\/[a-z0-9_-]+\/?(["'][^>]*>\s*(?:Liên hệ|Contact)\s*<\/a>)/gi,
+    "$1/support/contact$2"
+  );
+  const oldIntro = /<span\b[^>]*>Hệ Thống đang trong quá trình phát triển vui lòng quay lại sau\. Xin cảm ơn<\/span>/i;
+  const legacyIntro = oldIntro.test(savedHomepage);
+  const homeParts = savedHomepage.split(oldIntro);
+%>
+<link rel="stylesheet" href="/css/home.css?v=<%=String(process.env.RELEASE_SHA || 'dev').slice(0, 12)%>" data-page-style="portfolio-home">
+<div data-custom-homepage><% for (const [index, part] of homeParts.entries()) { %><% if (index) { %><span class="homepage-description fs-5"><%=t("public_home.description")%></span><% } %><%-part%><% } %></div>
+<% if (legacyIntro) { %>
+  <nav class="d-flex flex-wrap gap-2 mb-5" aria-label="<%=t('public_home.actions')%>">
+    <% if (!systemData.loggedin) { %><a class="btn btn-primary" href="/auth/login"><%=t("pages.login_title")%></a><% } %>
+    <a class="btn btn-light-primary" href="/support"><%=t("help_center.overview")%></a>
+  </nav>
+<% } %>
 <% if (siteLayout.footer == null) { %>
 <footer class="portfolio-footer app-legal-footer text-center py-5">
   <div class="d-flex flex-wrap align-items-center justify-content-center gap-4">
@@ -63,8 +79,16 @@
               </div>
 
               <% if (portfolio.bio) { %>
-                <p class="portfolio-bio text-muted fs-5 mb-6"><%=portfolio.bio%></p>
+                    <p class="portfolio-bio homepage-description fs-5 mb-6"><%=portfolio.bio%></p>
               <% } %>
+                  <% if (!systemData.loggedin) { %>
+                    <p class="homepage-description fs-5 mb-4"><%=t("public_home.description")%></p>
+                    <nav class="d-flex flex-wrap gap-2 justify-content-center justify-content-lg-start mb-5" aria-label="<%=t('public_home.actions')%>">
+                      <a class="btn btn-primary" href="/auth/login"><%=t("pages.login_title")%></a>
+                      <a class="btn btn-light-primary" href="/support"><%=t("help_center.overview")%></a>
+                      <a class="btn btn-light-primary" href="/support/contact"><%=t("help_center.contact")%></a>
+                    </nav>
+                  <% } %>
 
               <div class="portfolio-socials d-flex flex-wrap justify-content-center justify-content-lg-start gap-3">
                 <% for (const social of portfolio.socials) { %>

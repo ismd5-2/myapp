@@ -150,7 +150,7 @@ test("Metronic core platform UI exposes managed core tabs with DataTables", asyn
     assert.doesNotMatch(adminView, new RegExp('data-admin-tab="' + id + '"'));
   assert.match(admin, /\["audit", App\.t\("frontend.admin.audit_logs"\)/);
   assert.match(admin, /\["emails", App\.t\("admin.emails"\)/);
-  assert.match(admin, /\["notifications", App\.t\("notifications.center"\)/);
+  assert.match(admin, /\["notifications", App\.t\("frontend.website.user_notifications_tab"\)/);
   assert.match(admin, /\["layout", App\.t\("admin.layout"\)/);
   assert.doesNotMatch(adminView, /\/js\/core-platform\.js/);
   assert.match(admin, /loadScript\("\/api\/admin\/assets\/js\/core-platform\.js"\)/);

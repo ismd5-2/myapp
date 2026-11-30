@@ -148,7 +148,7 @@ function createJournal({
       return {
         enabled: false,
         ready: false,
-        reason: "journal_not_configured",
+        reason: hmacKey || externalVolumeAsserted ? "journal_path_required" : "journal_not_configured",
         externalVolume: "unverified",
         integrity: "unavailable"
       };

@@ -4,6 +4,8 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { decorate } = require("../../services/standaloneCookieUi");
+const frontendI18n = require("../../services/frontendI18n");
+const i18n = require("../../services/i18n");
 
 const root = path.resolve(__dirname, "../..");
 const read = filename => fs.readFileSync(path.join(root, filename), "utf8");
@@ -22,21 +24,33 @@ for (const lang of ["vi", "en"]) {
     const output = await decorate(example, { lang });
     assert.match(output, /<link href="\/css\/cookie-consent\.css\?v=[\w-]+" rel="stylesheet"/);
     assert.match(output, /<script src="\/js\/cookie-consent\.js\?v=[\w-]+" defer><\/script>/);
+    assert.match(output, /<script src="\/js\/i18n\.js\?v=3"><\/script>/);
     assert.match(output, /<noscript>/);
     assert.match(output, /id="app-nojs-title"/);
-    assert.match(output, /id="app-cookie-consent"/);
-    assert.match(output, /data-cookie-action="necessary"/);
-    assert.match(output, /data-cookie-action="accept"/);
-    assert.match(output, /data-cookie-settings/);
+    assert.doesNotMatch(output, /id="app-cookie-consent"|data-cookie-action/);
+    assert.match(output, /<span data-nosnippet><a [^>]+data-cookie-settings/);
     assert.match(output, /id="profile-content">Existing installed profile content/);
     assert.match(output, /src="\/js\/home.js"/);
     assert.match(output, /<meta name="app-layout" content="standalone">/);
     assert.match(output, lang === "vi" ? /Cài đặt cookie/ : /Cookie settings/);
-    assert.equal((output.match(/id="app-cookie-consent"/g) || []).length, 1);
     assert.equal((output.match(/data-cookie-settings/g) || []).length, 1);
     assert.equal(await decorate(output, { lang }), output, "decoration is idempotent");
+
+    const html = frontendI18n.finalize(output, { lang, originalUrl: "/" });
+    const scope = html.match(/translations\.js\?scope=([\w.-]+)/)[1];
+    assert.ok(html.indexOf("translations.js") < html.indexOf("/js/i18n.js"));
+    const bundle = await frontendI18n.refresh({ lang, query: { scope } });
+    const key = "frontend.cookie_consent.title";
+    assert.equal(bundle.messages[key], i18n.translate(lang, key));
+    assert.ok(!output.includes(bundle.messages[key]));
   });
 }
+
+test("native documents with the i18n runtime keep a single copy", async () => {
+  const input = example.replace("</head>", '<script src="/js/i18n.js"></script></head>');
+  const output = await decorate(input);
+  assert.equal((output.match(/\/js\/i18n\.js/g) || []).length, 1);
+});
 
 test("fragment and partial native output remain unchanged", async () => {
   for (const input of [

@@ -2,5 +2,5 @@
   <a href="/about" class="text-gray-600 text-hover-primary disable-smooth"><%=t("legal.about")%></a>
   <a href="/terms" class="text-gray-600 text-hover-primary disable-smooth"><%=t("legal.terms")%></a>
   <a href="/privacy" class="text-gray-600 text-hover-primary disable-smooth"><%=t("legal.privacy")%></a>
-  <a href="/privacy#cookie-settings" class="text-gray-600 text-hover-primary disable-smooth" data-cookie-settings><%=(typeof lang === "string" ? lang : i18n.language) !== "en" ? "Cài đặt cookie" : "Cookie settings"%></a>
+  <span data-nosnippet><a href="/privacy#cookie-settings" class="text-gray-600 text-hover-primary disable-smooth" data-cookie-settings><%=t("frontend.cookie_consent.settings")%></a></span>
 </nav>

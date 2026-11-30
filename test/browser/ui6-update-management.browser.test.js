@@ -84,6 +84,7 @@ async function fixture() {
     rateLimited: false,
     release: null,
     runs: [],
+    versions: [{ version: "1.80.0", sha: "b".repeat(40), subject: "Long".repeat(45), date: "2026-11-28T10:00:00Z" }],
     registryReads: 0
   };
   const json = (res, data, status = 200) =>
@@ -94,6 +95,7 @@ async function fixture() {
     current: { sha },
     latest: { sha },
     ci: { verified: true },
+    versions: state.versions,
     release: state.release,
     production: production()
   });
@@ -307,17 +309,27 @@ test(
     const screenshots = process.env.UI9_SCREENSHOT_DIR;
     if (screenshots) fs.mkdirSync(screenshots, { recursive: true });
 
-    await t.test("320/390/1280 support Vietnamese, English and light/dark without layout overflow", async () => {
+    await t.test("320/390/449/1280 support Vietnamese, English and light/dark without layout overflow", async () => {
       state.config = projection(1, "verified_waiting_activation");
       for (const lang of ["vi", "en"]) {
         for (const theme of ["light", "dark"]) {
-          for (const width of [320, 390, 1280]) {
+          for (const width of [320, 390, 449, 1280]) {
             const page = await browser.newPage();
             try {
               await mount(page, base, lang, theme, width);
               const labels = locales[lang].update_management.setup;
               await showing(page, labels.phase_verified_waiting_activation);
               await buttonState(page, activate, true);
+              await page.waitForSelector("[data-rollback]");
+              assert.equal(
+                await page.$eval("[data-rollback]", action => {
+                  const viewport = action.closest(".table-responsive").getBoundingClientRect();
+                  const button = action.getBoundingClientRect();
+                  return button.right <= viewport.right + 1 && document.documentElement.scrollWidth <= innerWidth + 1;
+                }),
+                true,
+                "the version action stays in view without widening the page"
+              );
               const coordinator = "[data-ci-coordinator-status]";
               const monitoring = locales[lang].frontend.admin_updates.ci.coordinator_healthy;
               await page.waitForFunction(

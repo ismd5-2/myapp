@@ -160,18 +160,40 @@ async function list({ user, query = {} } = {}) {
   const limit = pagination.pageLimit(query.limit, 50, PAGE_MAX);
   const cursor = pagination.decodeCursor(query.cursor, { filterHash: fingerprint });
   const cursorFilter = pagination.cursorQuery(cursor, "createdAt");
-  const rows = await SystemTask.find(combine(scope, filter, cursorFilter))
-    .select("+_trash")
-    .sort({ createdAt: -1, _id: -1 })
-    .limit(limit + 1)
-    .populate("actor", "name email")
-    .lean();
+  const selected = query.selected == null ? null : String(query.selected).split(",");
+  if (selected && (selected.length > 50 || selected.some(id => !/^[a-f0-9]{24}$/i.test(id))))
+    throw new AppError(400, "errors.validation");
+  const [rows, selectedRows] = await Promise.all([
+    SystemTask.find(combine(scope, filter, cursorFilter))
+      .select("+_trash")
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit + 1)
+      .populate("actor", "name email")
+      .lean(),
+    selected
+      ? SystemTask.find(combine(scope, filter, { _id: { $in: selected } }))
+          .select("+_trash")
+          .lean()
+      : []
+  ]);
   const items = rows
     .slice(0, limit)
     .filter(row => access.canReadTask(user, row))
     .map(row => serialized(row, user));
   const nextCursor = rows.length > limit ? pagination.makeCursor(rows[limit - 1], fingerprint, "createdAt") : null;
-  return { items, nextCursor, limit, filterHash: fingerprint };
+  return {
+    items,
+    nextCursor,
+    limit,
+    filterHash: fingerprint,
+    ...(selected
+      ? {
+          archiveEligible: selectedRows
+            .filter(row => access.canReadTask(user, row) && serialized(row, user).capabilities.archive)
+            .map(row => String(row._id))
+        }
+      : {})
+  };
 }
 async function summary({ user } = {}) {
   if (!access.canRead(user)) throw new AppError(403, "errors.forbidden");
@@ -216,8 +238,8 @@ async function summary({ user } = {}) {
           adapters: (reconciliation?.adapters || []).map(item => ({
             id: item.id,
             available: item.available,
-            availability: item.checkpoint?.availability || "unknown",
-            reason: item.health?.reason || item.checkpoint?.lastErrorCode || "",
+            availability: item.process?.availability || item.checkpoint?.availability || "unknown",
+            reason: item.process?.reason || item.checkpoint?.lastErrorCode || item.health?.reason || "",
             lastSuccessAt: item.checkpoint?.lastSuccessAt || null,
             recordsRejected: item.checkpoint?.recordsRejected || 0
           }))

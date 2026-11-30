@@ -306,6 +306,7 @@
     "seo_issue_duplicate_description": "Trùng description trong nhóm vừa kiểm"
   },
   "help_center": {
+    "reopen_ticket": "Mở yêu cầu đã gửi",
     "navigation": "Điều hướng hỗ trợ",
     "overview": "Trung tâm hỗ trợ",
     "tickets": "Ticket của tôi",
@@ -333,9 +334,9 @@
     "shop": "Mở cửa hàng",
     "new_ticket": "Tạo ticket",
     "account_help": "Không đăng nhập được?",
-    "contact_ticket": "Đăng nhập để gửi yêu cầu mới kèm nội dung mô tả và ảnh nếu cần.",
+    "contact_ticket": "Gửi yêu cầu mới kèm mô tả và hình ảnh nếu cần. Khách có thể xác minh qua email.",
     "contact_account": "Xác minh email để gửi yêu cầu hoặc tiếp tục ticket khi không vào được tài khoản.",
-    "contact_existing": "Mở yêu cầu đã gửi để đọc phản hồi hoặc bổ sung thông tin.",
+    "contact_existing": "Xem phản hồi hoặc bổ sung thông tin. Khách dùng email và mã yêu cầu để mở lại.",
     "manage_intro": "Quản lý nội dung hiển thị trong Trung tâm hỗ trợ.",
     "add_entry": "Thêm nội dung",
     "edit_entry": "Chỉnh sửa",
@@ -354,6 +355,11 @@
     "publish_entry": "Lưu và xuất bản"
   },
   "support": {
+    "guest_purpose": "Bạn cần hỗ trợ gì?",
+    "guest_new_request": "Tạo yêu cầu hỗ trợ mới",
+    "guest_open_existing": "Mở yêu cầu đã gửi",
+    "guest_send_existing": "Gửi liên kết mở yêu cầu",
+    "guest_send_new": "Gửi liên kết tạo yêu cầu",
     "message_required": "Hãy nhập nội dung ticket.",
     "message_too_long": "Nội dung vượt giới hạn 10.000 ký tự hoặc có quá nhiều định dạng.",
     "retry": "Thử lại",
@@ -467,9 +473,9 @@
     "open_related": "Mở ticket liên kết",
     "history": "Lịch sử xử lý",
     "reopen": "Mở lại ticket",
-    "guest_description": "Nhập email để nhận liên kết xác minh. Nếu đã có ticket, nhập mã để mở lại hội thoại.",
+    "guest_description": "Xác minh email để gửi yêu cầu mới hoặc mở yêu cầu đã gửi.",
     "email": "Địa chỉ email",
-    "existing_code": "Mã ticket đã có (nếu có)",
+    "existing_code": "Mã yêu cầu đã gửi",
     "send_link": "Gửi liên kết xác minh",
     "guest_sent": "Nếu thông tin khớp, liên kết hỗ trợ sẽ được gửi đến email của bạn.",
     "from": "Từ ngày",
@@ -1315,7 +1321,7 @@
     "password_too_simple": "Mật khẩu phải có ít nhất 2 loại ký tự: chữ thường, chữ hoa, số hoặc ký tự đặc biệt.",
     "password_contains_identity": "Mật khẩu không được chứa tên đăng nhập, email hoặc họ tên của bạn.",
     "registration_disabled_title": "Đăng ký thành viên đang tắt",
-    "registration_disabled": "Website hiện không nhận đăng ký thành viên mới. Vui lòng quay lại sau.",
+    "registration_disabled": "Website đang tạm đóng đăng ký mới. Nếu đã có tài khoản, bạn có thể đăng nhập. Nếu cần trợ giúp, mở Trung tâm hỗ trợ.",
     "registration_consent": "Tôi đồng ý cho website thu thập và xử lý dữ liệu cá nhân để tạo, quản lý và bảo vệ tài khoản.",
     "registration_consent_required": "Vui lòng đồng ý với Điều khoản sử dụng và Chính sách quyền riêng tư trước khi đăng ký.",
     "registration_sign_in": "Đăng nhập tài khoản đã có"
@@ -1936,7 +1942,26 @@
     "migration_failed": "Thao tác lưu trữ lỗi; đã giữ file nguồn.",
     "credentials_managed": "Quản lý key của kho đang hoạt động tại Core Platform > Storage."
   },
+  "public_home": {
+    "description": "{{appName}} cung cấp các tiện ích trực tuyến và hỗ trợ sử dụng dịch vụ. Đăng nhập để truy cập tài khoản hoặc vào Trung tâm hỗ trợ để xem hướng dẫn.",
+    "actions": "Truy cập {{appName}}"
+  },
   "frontend": {
+    "cookie_consent": {
+      "title": "Quyền riêng tư và cookie",
+      "description": "Chúng tôi dùng cookie cần thiết để website hoạt động. Cookie thống kê chỉ được sử dụng nếu bạn đồng ý.",
+      "necessary": "Cookie cần thiết",
+      "necessary_help": "Đăng nhập, bảo mật, ngôn ngữ và lưu lựa chọn cookie. Luôn bật.",
+      "required": "Bắt buộc",
+      "analytics": "Cookie thống kê",
+      "analytics_help": "Giúp hiểu lượt truy cập và cải thiện website; có thể từ chối.",
+      "allow_analytics": "Cho phép cookie thống kê",
+      "customize": "Tùy chỉnh",
+      "reject": "Chỉ cần thiết",
+      "accept": "Chấp nhận tất cả",
+      "save": "Lưu lựa chọn",
+      "settings": "Cài đặt cookie"
+    },
     "addon_catalog": {
       "shown_in_quick_menu": "Hiện ở menu nhanh",
       "hidden_from_quick_menu": "Ẩn khỏi menu nhanh",
@@ -3397,11 +3422,20 @@
       "retry_summary": "Thử lại tổng quan"
     },
     "task_center_v2": {
+      "journal_optional": "Nhật ký bổ sung đang tắt. Đây là tùy chọn.",
+      "journal_invalid": "Cấu hình nhật ký bổ sung chưa hợp lệ.",
+      "github_sync_incomplete": "Không đọc được dữ liệu GitHub. Danh sách CI có thể thiếu.",
+      "reconcile_incomplete": "Một nguồn tác vụ chưa đồng bộ đầy đủ.",
+      "sync_not_recorded": "Chưa ghi nhận",
+      "telemetry_details": "Chi tiết kỹ thuật",
+      "archive_selection_changed": "Một số tác vụ đã đổi trạng thái. Kiểm tra lại danh sách đã chọn trước khi lưu trữ.",
+      "archive_selection_unverified": "Chưa kiểm tra được danh sách đã chọn. Vui lòng thử lại.",
+      "retry_loading": "Thử lại",
       "restore_review_checked": "Đã đối soát",
       "restore_review_pending": "Đang chờ đối soát",
       "restore_review_acknowledge": "Xác nhận đã rà soát",
       "restore_review_confirm": "Xác nhận anh đã đối soát các hàng đợi và tác động bên ngoài của lần khôi phục này.",
-      "reconcile_last_success": "Lần đạt gần nhất",
+      "reconcile_last_success": "Lần đồng bộ thành công gần nhất",
       "recovery_phase_preflight": "Kiểm tra trước khôi phục",
       "recovery_phase_isolation": "Cách ly ứng dụng",
       "recovery_phase_checkpoint": "Tạo điểm rollback",
@@ -3720,6 +3754,7 @@
       "all_endpoints": "Tất cả endpoint"
     },
     "analytics": {
+      "date_range": "Kỳ thống kê",
       "traffic_analytics": "Thống kê truy cập",
       "today": "Hôm nay",
       "enable_traffic_analytics": "Bật thống kê truy cập",
@@ -3889,6 +3924,9 @@
       "backup_refresh": "Làm mới sao lưu"
     },
     "users": {
+      "clear_filters": "Xóa bộ lọc",
+      "search_no_match": "Không tìm thấy người dùng phù hợp",
+      "search_load_error": "Không tải được danh sách người dùng. Hãy thử lại.",
       "user_list": "Danh sách người dùng",
       "online": "Trực tuyến",
       "current_last_url": "URL hiện tại / cuối cùng",
@@ -3930,6 +3968,8 @@
       "banned": "Đã cấm"
     },
     "website": {
+      "user_notifications_tab": "Gửi thông báo đến người dùng",
+      "save_visitor_announcement": "Lưu thông báo khách truy cập",
       "each_tab_has_its_own_save_action_and_result_alert": "Mỗi tab có nút lưu và thông báo kết quả riêng.",
       "general": "Cơ bản",
       "email_templates": "Mẫu email",
@@ -5886,11 +5926,11 @@
     "tasks": {
       "purpose": "Trung tâm tác vụ hợp nhất v2 là lớp quan sát và chiếu dữ liệu có giới hạn từ các engine gốc. Nó chuẩn hóa trạng thái, sự kiện, bước và quan hệ; có một số phân tích chỉ đọc nhưng không chạy, thử lại, hủy, tiếp tục, rollback hay deploy tác vụ gốc. Hiện chỉ adapter CoreJob và CronRun đang hoạt động; adapter unavailable nghĩa là chưa có feed được xác minh, không chứng minh không có tác vụ gốc.",
       "prerequisites": "Đọc Trung tâm tác vụ cần system.read hoặc tasks.read cùng quyền của danh mục tương ứng (ví dụ backups.read, updates.read, database.read, cron.read hoặc jobs.read); tài khoản được ủy quyền chỉ thấy danh mục được cấp.\nXem log sự kiện/bước cần system.read hoặc tasks.logs.read. Chẩn đoán cần system.read hoặc tasks.diagnostics. Cài đặt cần system.write hoặc tasks.settings. Lưu trữ bản ghi cần system.write và trash.write.\nGhi lại task ID, ID nguồn/gốc, thời điểm bắt đầu và thao tác khởi tạo. Xác minh kết quả có thay đổi dữ liệu tại màn hình gốc trước khi xử lý tiếp.",
-      "controls": "Điều hướng: Admin → Hệ Thống → Tác vụ & lịch chạy → Trung tâm tác vụ. Widget trên thanh Admin chỉ hiện số liệu và liên kết theo quyền; không điều khiển task.\nVisible tasks / Active / Stale / Failed in 24h: số liệu tổng hợp trong phạm vi tài khoản. Làm mới tải lại tổng quan và trang đầu. Chấm realtime cho biết kết nối luồng Task Center, không chứng minh worker khỏe; vẫn có tải HTTP dự phòng.\nTìm kiếm theo task ID, source ID, correlation ID hoặc kind; nhập ít nhất 2 và tối đa 80 ký tự. Lọc status, category và bản ghi hiện hành/đã lưu trữ. Phân trang cursor tải 20 dòng/lần.\nDetails mở Overview, Events, Steps và Relations. Events/Steps bị khóa nếu thiếu quyền log; quan hệ được lọc theo quyền và có thể bị giới hạn. Chỉ hiện phần trăm khi engine gốc cung cấp số đo; nếu không sẽ là tiến độ không xác định.\nCác thông tin chỉ đọc: Coverage là kiểm kê tĩnh (runtime chưa xác minh); Stuck liệt kê ứng viên cũ có giới hạn và không tự hành động; Analytics dùng mẫu tác vụ có giới hạn; Locks xem lease OperationLock/CoreJob hiện có và công khai không có số liệu waiter.\nSettings chỉ lưu mặc định retention/cooldown trong allowlist. Tự động purge luôn bị tắt; thông báo vẫn tắt nếu chưa có provider được duyệt. Preview dùng dữ liệu mẫu cố định, không gửi và không ghi receipt.\nArchive chỉ có với bản ghi failed đã kết thúc, đủ điều kiện; cần system.write và trash.write. Thao tác lưu trữ bản ghi lịch sử qua Trash, không thử lại/hủy task và không xóa tài nguyên nguồn. ZIP chẩn đoán được kiểm toán, lọc dữ liệu, giới hạn JSON 512 KiB/ZIP 768 KiB, tạo trong bộ nhớ và trả no-store; máy chủ không lưu archive.",
+      "controls": "Điều hướng: Admin → Hệ Thống → Tác vụ & lịch chạy → Trung tâm tác vụ. Widget trên thanh Admin chỉ hiện số liệu và liên kết theo quyền; không điều khiển task.\nVisible tasks / Active / Stale / Failed in 24h: số liệu tổng hợp trong phạm vi tài khoản. Làm mới tải lại tổng quan và trang đầu. Chấm realtime cho biết kết nối luồng Task Center, không chứng minh worker khỏe; vẫn có tải HTTP dự phòng.\nTìm kiếm theo task ID, source ID, correlation ID hoặc kind; nhập ít nhất 2 và tối đa 80 ký tự. Lọc status, category và bản ghi hiện hành/đã lưu trữ. Phân trang cursor tải 20 dòng/lần.\nDetails mở Overview, Events, Steps và Relations. Events/Steps bị khóa nếu thiếu quyền log; quan hệ được lọc theo quyền và có thể bị giới hạn. Chỉ hiện phần trăm khi engine gốc cung cấp số đo; nếu không sẽ là tiến độ không xác định.\nCác thông tin chỉ đọc: Coverage là kiểm kê tĩnh (runtime chưa xác minh); Stuck liệt kê ứng viên cũ có giới hạn và không tự hành động; Analytics dùng mẫu tác vụ có giới hạn; Locks xem lease OperationLock/CoreJob hiện có và công khai không có số liệu waiter.\nSettings chỉ lưu mặc định retention/cooldown trong allowlist. Tự động purge luôn bị tắt; thông báo vẫn tắt nếu chưa có provider được duyệt. Preview dùng dữ liệu mẫu cố định, không gửi và không ghi receipt.\nArchive chỉ có với bản ghi failed đã kết thúc, đủ điều kiện; cần system.write và trash.write. Thao tác lưu trữ bản ghi lịch sử qua Trash, không thử lại/hủy task và không xóa tài nguyên nguồn. ZIP chẩn đoán được kiểm toán, lọc dữ liệu, giới hạn JSON 512 KiB/ZIP 768 KiB, tạo trong bộ nhớ và trả no-store; máy chủ không lưu archive.\nLàm mới tự động giữ các bản ghi đã chọn còn đủ điều kiện, kể cả ngoài trang đầu. Đổi tìm kiếm hoặc bộ lọc xóa lựa chọn. Trước khi lưu trữ hàng loạt, Trung tâm tác vụ kiểm tra lại từng bản ghi. Hộp chi tiết có Đóng và có Thử lại khi tải lỗi.",
       "steps": "Mở Admin → Hệ Thống → Tác vụ & lịch chạy → Trung tâm tác vụ; desktop dùng menu nhóm, mobile mở Danh mục chức năng.\nXác nhận tài khoản có quyền của danh mục cần tra; nếu không thấy dòng, nhờ quản trị viên kiểm tra scope trước khi kết luận không có task.\nĐọc Visible tasks, Active, Stale và Failed in 24h; xem tình trạng realtime, bấm Làm mới nếu snapshot cũ.\nTìm bằng ít nhất hai ký tự hoặc lọc status, category, hiện hành/đã lưu trữ. Cuộn để tải 20 dòng cursor tiếp theo.\nMở Details theo task ID phù hợp, đối chiếu status, native status/ID, engine, timestamp, heartbeat, attempt, mã lỗi và lý do blocked.\nChỉ mở Events/Steps khi tab được bật theo quyền; dùng Relations để xem parent, child và dependency đang hiển thị.\nDùng Coverage, Stuck, Analytics hoặc Locks như quan sát giới hạn. Coverage không phải bằng chứng runtime; Stuck chỉ là ứng viên cần kiểm tra và Locks không có waiter count.\nNếu đủ quyền, mở Settings và chỉ lưu mặc định retention/cooldown cần thiết. Kiểm lại giá trị đã lưu; không mong cleanup hoặc gửi thông báo bắt đầu. Preview chỉ là dữ liệu mẫu.\nVới bản ghi failed đã kết thúc đủ điều kiện, đọc xác nhận rồi chỉ archive bản ghi lịch sử nếu được phép. Kiểm tra bộ lọc archived/Trash; không hiểu đây là chạy lại hay xóa tài nguyên nguồn.\nNếu cần hỗ trợ, tải ZIP chẩn đoán đã lọc và chia sẻ bằng kênh được duyệt; xác minh kết quả thật ở màn hình nghiệp vụ gốc, không chỉ nhìn badge Task Center.",
       "scenario": "Ví dụ: sau một lượt backup theo lịch, tìm dòng theo thời điểm và native ID. Xác nhận trạng thái cuối cùng, xem event/step nếu được cấp quyền, rồi mở Backups để kiểm snapshot và integrity check. Trạng thái success được chiếu không chứng minh có thể restore; Task Center không khởi chạy restore.",
       "verification": "Đối chiếu task ID, source/native ID và timestamp với màn hình gốc; xác nhận trạng thái cuối tại engine nghiệp vụ đó.\nKiểm heartbeat, tiến độ đo được, Events/Steps và audit khi đủ quyền. Socket kết nối hoặc badge xanh không tự chứng minh worker hay artifact khỏe.\nSau archive, xác nhận chỉ bản ghi lịch sử chuyển sang archived/Trash và thao tác/tài nguyên native vẫn nguyên trạng.\nVới Settings, mở lại để kiểm mặc định allowlist đã lưu; auto-purge và gửi qua provider vẫn tắt.",
-      "errors": "Không thấy task hoặc thiếu danh mục: kiểm task ID, thời gian, bộ lọc, retention và quyền category; một số adapter được khai báo unavailable. Nhờ quản trị viên kiểm engine gốc.\nRealtime mất kết nối hoặc số liệu cũ: dùng Làm mới/snapshot HTTP, kiểm phiên Admin và Socket.IO, sau đó đối chiếu hàng đợi native; socket kết nối không đồng nghĩa worker khỏe.\nEvents/Steps không xem được: tài khoản có thể thiếu tasks.logs.read/system.read hoặc engine không cung cấp dữ liệu đó. Không suy luận rằng màn hình trống nghĩa là chưa có hoạt động.\nStuck candidate hoặc lease hết hạn: chỉ là quan sát; xác minh worker, Redis/Mongo và lock native với nhóm sở hữu. Không có force-unlock hay retry tại đây.\nArchive bị từ chối: kiểm task failed, terminal, đã finished, chưa archive và đủ system.write cùng trash.write.\nTải ZIP lỗi: kiểm system.read/tasks.diagnostics, scope task và khả năng ghi audit; ZIP chỉ gồm dữ liệu projection, không có log/artifact native.",
+      "errors": "Không thấy task hoặc thiếu danh mục: kiểm task ID, thời gian, bộ lọc, retention và quyền category; một số adapter được khai báo unavailable. Nhờ quản trị viên kiểm engine gốc.\nRealtime mất kết nối hoặc số liệu cũ: dùng Làm mới/snapshot HTTP, kiểm phiên Admin và Socket.IO, sau đó đối chiếu hàng đợi native; socket kết nối không đồng nghĩa worker khỏe.\nEvents/Steps không xem được: tài khoản có thể thiếu tasks.logs.read/system.read hoặc engine không cung cấp dữ liệu đó. Không suy luận rằng màn hình trống nghĩa là chưa có hoạt động.\nStuck candidate hoặc lease hết hạn: chỉ là quan sát; xác minh worker, Redis/Mongo và lock native với nhóm sở hữu. Không có force-unlock hay retry tại đây.\nArchive bị từ chối: kiểm task failed, terminal, đã finished, chưa archive và đủ system.write cùng trash.write.\nTải ZIP lỗi: kiểm system.read/tasks.diagnostics, scope task và khả năng ghi audit; ZIP chỉ gồm dữ liệu projection, không có log/artifact native.\nNhật ký bổ sung chưa bật là trạng thái thông tin. Với cấu hình không hợp lệ hoặc GitHub không đọc được, mở Chi tiết kỹ thuật. Danh sách CI có thể thiếu khi chưa đồng bộ; dùng thời điểm lần thành công gần nhất để đối chiếu.",
       "safety": "Coi engine native là nguồn sự thật. Không chạy lại thao tác không idempotent chỉ vì projection cũ; tuyệt đối không restart restore/migration/deploy từ màn hình này.\nArchive chỉ tác động bản ghi lịch sử failed đủ điều kiện; không nhầm với retry, cancel, rollback, purge hoặc xóa tài nguyên nguồn.\nGiá trị retention chỉ là mặc định chính sách: không có auto-purge, thông báo vẫn tắt, preview không phải sự kiện thật.\nChẩn đoán có thể chứa metadata vận hành: rà soát trước khi chia sẻ, dùng kênh được duyệt và nhớ rằng bản tải về do người nhận quản lý. Không có bảo đảm về waiter, mở khóa hay hội tụ đa node tại đây."
     },
     "docker": {
@@ -5956,7 +5996,7 @@
     "operations": {
       "purpose": "Chẩn đoán và cảnh báo vận hành tổng hợp: trạng thái monitor, các phép kiểm tra định kỳ, preflight và báo cáo diagnostics. Mục này giúp đánh giá mức sẵn sàng trước khi deploy hoặc khi nhận cảnh báo hệ thống.",
       "prerequisites": "Cần system.read để đọc tình trạng; system.write khi cấu hình monitor hoặc chạy thao tác yêu cầu quyền ghi.\nBiết thời gian lỗi, release SHA, hostname và dịch vụ liên quan.\nChuẩn bị phương thức nhận cảnh báo đáng tin cậy trước khi bật giám sát tự động.\nĐọc giới hạn của từng bài test: preflight không phải khôi phục hoặc deploy.",
-      "controls": "Điều hướng hiện tại: Hệ thống → Giám sát & sự cố → Chẩn đoán / cảnh báo. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nMonitor: trạng thái giám sát CPU/RAM/disk, backup/offsite, SSL, mail và cảnh báo theo cấu hình.\nCheck Now: chạy kiểm tra theo phạm vi được phép, không phải restart dịch vụ.\nPreflight: đánh giá các điều kiện phát hành/cấu hình trước triển khai.\nDiagnostics: thu thập thông tin hệ thống đã lọc bí mật, lỗi và các phụ thuộc.\nAlerts: trạng thái và thời gian cảnh báo để kết nối với Health, Logs, Audit.\nNgưỡng và Kiểm tra ngay cần system.write; system.read chỉ xem, chạy Preflight và tải báo cáo. Tải đầu lỗi có Thử lại; kết nối lại đồng bộ kết quả, không ghi đè ngưỡng đang chỉnh. Kết quả giám sát mới từ socket được ưu tiên trước HTTP cũ. Rời tab hủy request; hủy HTTP không hoàn tác kiểm tra/lưu đã chạy trên server. Preflight là tập kiểm tra cố định, không phải lịch sử phân trang.",
+      "controls": "Điều hướng hiện tại: Hệ thống → Giám sát & sự cố → Chẩn đoán / cảnh báo. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nMonitor: trạng thái giám sát CPU/RAM/disk, backup/offsite, SSL, mail và cảnh báo theo cấu hình.\nCheck Now: chạy kiểm tra theo phạm vi được phép, không phải restart dịch vụ.\nPreflight: đánh giá các điều kiện phát hành/cấu hình trước triển khai.\nDiagnostics: thu thập thông tin hệ thống đã lọc bí mật, lỗi và các phụ thuộc.\nAlerts: trạng thái và thời gian cảnh báo để kết nối với Health, Logs, Audit.\nNgưỡng và Kiểm tra ngay cần system.write; system.read chỉ xem, chạy Preflight và tải báo cáo. Tải đầu lỗi có Thử lại; kết nối lại đồng bộ kết quả, không ghi đè ngưỡng đang chỉnh. Kết quả giám sát mới từ socket được ưu tiên trước HTTP cũ. Rời tab hủy request; hủy HTTP không hoàn tác kiểm tra/lưu đã chạy trên server. Preflight là tập kiểm tra cố định, không phải lịch sử phân trang.\nTổng quan hiển thị riêng Bản đang phục vụ và Triển khai gần nhất. Kiểm SHA, nguồn và thời điểm quan sát của bản đang phục vụ. Chỉ mở chi tiết lần triển khai khi đã xác minh ID run và số lần thử.",
       "steps": "Điều hướng hiện tại: Hệ thống → Giám sát & sự cố → Chẩn đoán / cảnh báo. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nMở Hệ Thống → Chẩn đoán & cảnh báo, xác nhận kết nối monitor và thời gian kiểm tra cuối.\nĐọc từng cảnh báo theo mức độ; phân loại lỗi tài nguyên, phiên bản, SSL, sao lưu và email.\nBấm Refresh hoặc Check Now nếu quyền và chức năng cho phép để thu mẫu mới.\nMở Preflight trước deploy lớn; ghi lại kết quả từng gate để so sánh với bản sau deploy.\nMở Diagnostics khi sự cố tái diễn; so request ID, thời điểm và module phụ thuộc.\nChuyển qua Health/SLO/Logs để đối chiếu tín hiệu liên quan trước khi quyết định sửa.\nSau khắc phục, chạy lại check và xác nhận trạng thái thực đã bình thường.\nĐối với cảnh báo kéo dài, thiết lập quy trình nhận thông báo và người chịu trách nhiệm.",
       "scenario": "Ví dụ: cảnh báo bản backup gần nhất quá cũ. Xác định lần backup cuối và tình trạng cron, dung lượng đĩa, destination offsite; tạo lại backup và kiểm chứng restore drill nếu cần, thay vì chỉ tắt thông báo.",
       "verification": "Các check mới có timestamp sau thay đổi và trạng thái phù hợp.\nKhông còn lỗi gốc trên Health/Logs; preflight chỉ là bằng chứng ở thời điểm chạy.\nĐối chiếu backup/offsite/SSL thực tế khi monitor báo tương ứng.",
@@ -6016,7 +6056,7 @@
     "backups": {
       "purpose": "Quản lý bản sao lưu và khôi phục MongoDB/source/runtime, offsite S3/R2/MinIO, kiểm chứng snapshot và diễn tập khôi phục (DR drill). Phân biệt bản backup tồn tại với điểm khôi phục đã xác minh.",
       "prerequisites": "Cần backups.read để xem, backups.write và xác thực lại gần đây để tạo/khôi phục/xóa hoặc thay offsite.\nKiểm đủ dung lượng ổ đĩa, khóa giải mã độc lập và lưu trữ ngoài VPS nếu muốn chịu được mất máy.\nXác định RPO/RTO mong muốn và phạm vi restore (DB/file/app) trước khi thao tác.\nBackup/restore trực tiếp chỉ hỗ trợ một node ứng dụng. Worker và timer đang chạy phải hoàn tất; quá 30 giây trả trạng thái bận để thử lại.\nSL1–SL5: backups.create/upload/verify/restore/delete là quyền riêng; backups.write giữ quyền tổng hợp tương thích. Người đọc vẫn được xem và tải bản sao. Tải lên và khôi phục cần xác thực lại. Bộ điều phối systemd trên AWS phải online; code chỉ dùng image có bằng chứng đã triển khai hoặc được dựng lại từ Git chính thống khi backup có chữ ký và vượt gate CI/Fleet/migration.",
-      "controls": "Điều hướng hiện tại: Hệ thống → Sao lưu & khôi phục → Sao lưu. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nBackup Now: tạo snapshot mới và theo dõi task hoàn tất.\nBackup list: xem thời điểm, kích thước, checksum, verified/unverified, actions.\nRestore/Verify: khôi phục hoặc kiểm tra bản vào môi trường cách ly nếu công cụ hỗ trợ; restore production cần xác nhận mạnh.\nDisaster Recovery: trạng thái latest local/offsite point, RPO/RTO và local/offsite drill.\nOffsite: cấu hình bucket, access key, thử kết nối, liệt kê/import/download/verify/prune snapshot từ xa.\nDanh sách local dùng cursor 10 dòng, tải ở 80% vùng cuộn và Thử lại khi lỗi. Làm mới sao lưu tải lại trạng thái DR, cấu hình offsite và danh sách local. Rời trang hủy các request đọc; thao tác ghi đã gửi không bị hoàn tác bởi việc đóng giao diện. Người chỉ có backups.read được xem/tải bản sao, không tạo/khôi phục/xóa/diễn tập hoặc sửa cấu hình offsite. Danh sách offsite vẫn cần nghiệm thu phân trang riêng; cập nhật backup/nhập gói/lịch sử qua Socket.IO; kết nối lại hoặc Làm mới để đồng bộ.\nLiệt kê backup offsite mở bảng cursor của S3, tối đa 10 object mỗi trang, tải ở 80%, có Thử lại. Thứ tự theo nhà cung cấp, không phải mới nhất trước; retention vẫn dùng danh sách đầy đủ sắp mới nhất. Bấm Liệt kê lần nữa để tải lại từ đầu; lưu cấu hình đích sẽ đóng bảng cũ. Xóa/cắt retention thành công cập nhật bảng; thao tác từng hàng chặn gửi trùng. Rời trang hủy lượt đọc; không tự hủy/hoàn tác lượt nhập/xác minh/xóa đã gửi.\nTải lên / Tiếp tục: chọn lại cùng tệp .tar.gz, trong giới hạn tải lên hiện tại. Chunk 512 KiB; phiên riêng theo người dùng, hết hạn theo chính sách không hoạt động/thời gian tồn tại. Gói tải lên nằm ở vùng cách ly, chỉ tiếp nhận sau kiểm tra đường dẫn/loại tệp, ngân sách giải nén, cấu trúc và checksum. Trùng ID giống nội dung dùng lại bản có sẵn; khác nội dung bị chặn.\nChi tiết hiển thị phiên bản, chữ ký, kết quả kiểm tra và collections. Kiểm tra cách ly import vào Database tạm, tạo indexes rồi xóa Database tạm; không khởi động code tải lên hoặc gửi email/webhook. Kết quả gắn checksum; thay nội dung phải kiểm lại.\nKhôi phục mở bộ chọn Toàn bộ/Database/Code, xem trước commit và cảnh báo, nhập đúng chuỗi xác nhận rồi xác thực lại. Chưa kiểm tra hoặc thiếu bằng chứng phát hành, khóa hay tài nguyên thì bị chặn; image bị dọn chỉ được dựng lại theo Git chính thống khi đủ điều kiện. Bảng phục hồi cập nhật bằng socket; mất kết nối thì đồng bộ khi kết nối lại hoặc bấm Làm mới. Lịch sử dùng cursor 10 lượt mỗi trang, tự tải tiếp khi cuộn và có nút Thử lại.\nKéo thả hoặc chọn gói .tar.gz, trong giới hạn tải lên hiện tại. Hiển thị % và MiB thực tế đã nhận. Có thể Tạm dừng / Tiếp tục; chọn lại cùng tệp sau khi mở lại trang trước khi phiên hết hạn. Đã tạm dừng. Bấm Tải lên / Tiếp tục để tải từ vị trí đã nhận.\n\nThẻ tải lên lấy chính sách và dung lượng khả dụng hiện tại từ máy chủ, không còn trần cố định 4 GiB. Giá trị cấu hình bằng 0 bỏ trần ở cấp ứng dụng; vẫn phải đủ dung lượng và vùng dự phòng. Mặc định phiên hết hạn khi không hoạt động 24 giờ, thời gian tồn tại tối đa bảy ngày; cả hai đều chỉnh được. Nhận đủ byte sẽ xếp hàng nhập nền. Đang chờ/đang nhập/đã nhập/lỗi khác với kiểm chứng cách ly và khôi phục thật. Quay lại trang vẫn thấy tác vụ nhập của mình mà không cần chọn lại tệp; tiếp tục truyền byte cần đúng tệp cũ. Bấm hoàn tất nhiều lần không tạo bản nhập trùng. Khóa có phiên bản giữ khả năng đọc backup cũ; không xóa khóa cũ chỉ vì chuyển mã đã xong.\nMở Chi tiết từ menu từng bản sao để xem thời gian, kích thước, release, nguồn gốc chữ ký, xác minh và bộ sưu tập dữ liệu. Khôi phục và xác minh dùng mục riêng trong menu.\nThùng rác Local và Cloudflare R2: cách ly backup cũ đủ điều kiện, khôi phục về danh sách hoặc xóa vĩnh viễn sau 30 ngày. Khôi phục từ thùng rác không phải phục hồi database. Nút Xem trước lưu giữ tự động chỉ thống kê mục đủ tuổi và gián đoạn, không xóa.\nTìm bản sao lưu cục bộ theo mã. Chân bảng hiển thị số dòng và nút chọn trang. Khi bật xuất CSV, tệp chỉ gồm các dòng đang hiển thị và các cột mã, thời gian, dung lượng. Trong Lịch sử khôi phục, tìm theo mã rồi chọn mã tác vụ để mở chẩn đoán.",
+      "controls": "Điều hướng hiện tại: Hệ thống → Sao lưu & khôi phục → Sao lưu. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nBackup Now: tạo snapshot mới và theo dõi task hoàn tất.\nBackup list: xem thời điểm, kích thước, checksum, verified/unverified, actions.\nRestore/Verify: khôi phục hoặc kiểm tra bản vào môi trường cách ly nếu công cụ hỗ trợ; restore production cần xác nhận mạnh.\nDisaster Recovery: trạng thái latest local/offsite point, RPO/RTO và local/offsite drill.\nOffsite: cấu hình bucket, access key, thử kết nối, liệt kê/import/download/verify/prune snapshot từ xa.\nDanh sách local dùng cursor 10 dòng, tải ở 80% vùng cuộn và Thử lại khi lỗi. Làm mới sao lưu tải lại trạng thái DR, cấu hình offsite và danh sách local. Rời trang hủy các request đọc; thao tác ghi đã gửi không bị hoàn tác bởi việc đóng giao diện. Người chỉ có backups.read được xem/tải bản sao, không tạo/khôi phục/xóa/diễn tập hoặc sửa cấu hình offsite. Danh sách offsite vẫn cần nghiệm thu phân trang riêng; cập nhật backup/nhập gói/lịch sử qua Socket.IO; kết nối lại hoặc Làm mới để đồng bộ.\nLiệt kê backup offsite mở bảng cursor của S3, tối đa 10 object mỗi trang, tải ở 80%, có Thử lại. Thứ tự theo nhà cung cấp, không phải mới nhất trước; retention vẫn dùng danh sách đầy đủ sắp mới nhất. Bấm Liệt kê lần nữa để tải lại từ đầu; lưu cấu hình đích sẽ đóng bảng cũ. Xóa/cắt retention thành công cập nhật bảng; thao tác từng hàng chặn gửi trùng. Rời trang hủy lượt đọc; không tự hủy/hoàn tác lượt nhập/xác minh/xóa đã gửi.\nTải lên / Tiếp tục: chọn lại cùng tệp .tar.gz, trong giới hạn tải lên hiện tại. Chunk 512 KiB; phiên riêng theo người dùng, hết hạn theo chính sách không hoạt động/thời gian tồn tại. Gói tải lên nằm ở vùng cách ly, chỉ tiếp nhận sau kiểm tra đường dẫn/loại tệp, ngân sách giải nén, cấu trúc và checksum. Trùng ID giống nội dung dùng lại bản có sẵn; khác nội dung bị chặn.\nChi tiết hiển thị phiên bản, chữ ký, kết quả kiểm tra và collections. Kiểm tra cách ly import vào Database tạm, tạo indexes rồi xóa Database tạm; không khởi động code tải lên hoặc gửi email/webhook. Kết quả gắn checksum; thay nội dung phải kiểm lại.\nKhôi phục mở bộ chọn Toàn bộ/Database/Code, xem trước commit và cảnh báo, nhập đúng chuỗi xác nhận rồi xác thực lại. Chưa kiểm tra hoặc thiếu bằng chứng phát hành, khóa hay tài nguyên thì bị chặn; image bị dọn chỉ được dựng lại theo Git chính thống khi đủ điều kiện. Bảng phục hồi cập nhật bằng socket; mất kết nối thì đồng bộ khi kết nối lại hoặc bấm Làm mới. Lịch sử dùng cursor 10 lượt mỗi trang, tự tải tiếp khi cuộn và có nút Thử lại.\nKéo thả hoặc chọn gói .tar.gz, trong giới hạn tải lên hiện tại. Hiển thị % và MiB thực tế đã nhận. Có thể Tạm dừng / Tiếp tục; chọn lại cùng tệp sau khi mở lại trang trước khi phiên hết hạn. Đã tạm dừng. Bấm Tải lên / Tiếp tục để tải từ vị trí đã nhận.\n\nThẻ tải lên lấy chính sách và dung lượng khả dụng hiện tại từ máy chủ, không còn trần cố định 4 GiB. Giá trị cấu hình bằng 0 bỏ trần ở cấp ứng dụng; vẫn phải đủ dung lượng và vùng dự phòng. Mặc định phiên hết hạn khi không hoạt động 24 giờ, thời gian tồn tại tối đa bảy ngày; cả hai đều chỉnh được. Nhận đủ byte sẽ xếp hàng nhập nền. Đang chờ/đang nhập/đã nhập/lỗi khác với kiểm chứng cách ly và khôi phục thật. Quay lại trang vẫn thấy tác vụ nhập của mình mà không cần chọn lại tệp; tiếp tục truyền byte cần đúng tệp cũ. Bấm hoàn tất nhiều lần không tạo bản nhập trùng. Khóa có phiên bản giữ khả năng đọc backup cũ; không xóa khóa cũ chỉ vì chuyển mã đã xong.\nMở Chi tiết từ menu từng bản sao để xem thời gian, kích thước, release, nguồn gốc chữ ký, xác minh và bộ sưu tập dữ liệu. Khôi phục và xác minh dùng mục riêng trong menu.\nThùng rác Local và Cloudflare R2: cách ly backup cũ đủ điều kiện, khôi phục về danh sách hoặc xóa vĩnh viễn sau 30 ngày. Khôi phục từ thùng rác không phải phục hồi database. Nút Xem trước lưu giữ tự động chỉ thống kê mục đủ tuổi và gián đoạn, không xóa.\nTìm bản sao lưu cục bộ theo mã. Chân bảng hiển thị số dòng và nút chọn trang. Khi bật xuất CSV, tệp chỉ gồm các dòng đang hiển thị và các cột mã, thời gian, dung lượng. Trong Lịch sử khôi phục, tìm theo mã rồi bấm Xem nhật ký. Hộp thoại mở ngay và bổ sung bước dừng, lý do và mã lỗi rollback nếu có. Phần trăm chỉ xuất hiện khi tác vụ đang chạy.",
       "steps": "Điều hướng hiện tại: Hệ thống → Sao lưu & khôi phục → Sao lưu. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nMở Hệ Thống → Sao lưu và xem bản gần nhất, thời gian, trạng thái verify và dung lượng.\nNếu backup sắp quá hạn, bấm Backup Now theo quyền; theo dõi task và xác minh file/manifest tạo đủ.\nKiểm backup checksum và cấu phần: Mongo, source và thư mục runtime có trong manifest.\nVào Disaster Recovery, xem local/offsite RPO, bản được drill và khoảng cách với lần backup mới nhất.\nChạy Local Restore Drill trong môi trường cách ly khi cần chứng minh khả năng giải mã/khôi phục dữ liệu.\nNếu đã cấu hình offsite, dùng Test Connection rồi liệt kê bản từ xa; chỉ dùng Offsite Drill trên bản có thể truy xuất và khóa hợp lệ.\nTrước restore thực lên production, xuất backup hiện trạng, xác định phạm vi, cắt worker/ghi nếu quy trình yêu cầu và chuẩn bị rollback.\nSau restore, kiểm phiên đăng nhập, quyền, dữ liệu nghiệp vụ, file upload, chỉ mục, health/readiness và log.\nGhi bằng chứng RPO/RTO; nhớ rằng local drill không đo thời gian cài lại toàn bộ VPS.\nVòng tải về/tải lên: Tạo sao lưu → Tải xuống → Tải bản sao lưu lên → Kiểm tra phục hồi cách ly → Khôi phục → chọn phạm vi → xem trước và xác nhận.\nBộ điều phối khóa chung với deploy, tạo bản sao đầu vào chỉ đọc và kiểm lại migration của đúng Database sẽ chạy; migration lỗi, lạ, sai checksum hoặc còn pending sẽ chặn. Sau khi dừng app/manager, hệ thống kiểm lại và tạo checkpoint trước khi thay dữ liệu. Lỗi sau chuyển đổi sẽ thử rollback code và dữ liệu; nếu không thành công phải cứu hộ.\nKhôi phục xong vẫn bảo trì: đăng nhập lại, kiểm tài khoản, quyền, nghiệp vụ và upload trước khi chủ động tắt bảo trì. Đóng trình duyệt không dừng tác vụ khôi phục; không gửi lại khi chưa biết kết quả.\nTrước khi purge, xác minh backup mới hơn có khả năng phục hồi tại đúng đích. Với R2, chạy lại xác minh cũ để gắn scope và định danh object. Xác nhận đúng mục; purge gián đoạn chỉ có thể thử lại, không thể khôi phục.",
       "scenario": "Ví dụ: VPS bị hỏng disk. Local backup trên cùng VPS không đủ. Muốn bảo đảm DR phải có offsite snapshot đã kiểm, khóa giải mã ở nơi độc lập, bản build phù hợp và quy trình khởi động ở VPS sạch. Drill chỉ phục hồi DB tạm không chứng nhận đăng nhập ở host mới.",
       "verification": "Snapshot có manifest/checksum hợp lệ, đủ artifact và trạng thái verify/drilled gắn đúng backup ID.\nOffsite snapshot thực có thể tải, giải mã và kiểm checksum; tuổi RPO được đo theo snapshot time.\nSau restore thật: nghiệp vụ, tập tin và auth hoạt động; RTO đo đủ từ lúc bắt đầu khắc phục tới khi đăng nhập thành công.\nĐạt kiểm tra dữ liệu cách ly không chứng nhận toàn bộ dịch vụ. Chỉ trạng thái khôi phục success sau khi host kiểm migration, code thực chạy, health/readiness và provider smoke mới chứng nhận lượt phục hồi đó; đăng nhập và dữ liệu nghiệp vụ cần quản trị viên đối chiếu trước mở lại.\n\nKiểm tra dữ liệu/tệp/giải mã cách ly vẫn khác với khôi phục cả dịch vụ. Lượt diễn tập trên OS sạch đã dùng image phát hành tin cậy, khóa từ bên giữ độc lập, đăng nhập thật, tệp riêng của addon và core worker sau khi ngắt nguồn cũ. Bằng chứng lab không chứng nhận sự cố nhà cung cấp production; trạng thái escrow/readiness production vẫn chưa xác minh nếu chưa có bằng chứng production tương ứng.",
@@ -7026,6 +7066,13 @@
     "description": "Chọn nhóm chức năng từ danh mục. Các liên kết cũ tiếp tục mở đúng công cụ và quyền được cấp."
   },
   "admin_ops": {
+    "signal_runtime": "Bản đang phục vụ",
+    "runtime_source_process": "Nguồn: tiến trình ứng dụng đang phục vụ",
+    "runtime_source_editor": "Nguồn: bản từ trình chỉnh sửa mã nguồn",
+    "runtime_unverified": "Chưa xác minh được bản đang phục vụ",
+    "deployment_unverified": "Chưa xác minh được lịch sử triển khai",
+    "deployment_empty": "Chưa ghi nhận lượt triển khai",
+    "deployment_run_unverified": "Chưa xác minh được lượt chạy và lần thử",
     "attention": "Việc cần xử lý",
     "technical": "Chỉ số và chẩn đoán hệ thống",
     "latest_sample": "Mẫu gần nhất",
@@ -7811,6 +7858,11 @@
     "link_fleet": "Quản lý VPS"
   },
   "backup_recovery": {
+    "blocked_before_apply": "Bị chặn trước khi áp dụng",
+    "stopped_at": "Bước dừng",
+    "rollback_error": "Mã lỗi rollback",
+    "diagnostics_missing": "Chưa có chẩn đoán cho lượt khôi phục này.",
+    "diagnostics_unreadable": "Chưa tải được chẩn đoán. Nhật ký bên trên lấy từ lịch sử tác vụ.",
     "host_coordinator": "Host điều phối",
     "host_target_image": "Image đích",
     "host_migrations": "Migration",
@@ -7870,9 +7922,9 @@
     "applying": "Đang thay dữ liệu",
     "rolling_back": "Đang rollback",
     "success": "Đã khôi phục",
-    "rolled_back": "Đã quay lại bản dự phòng",
+    "rolled_back": "Đã quay về bản trước",
     "rejected": "Bị chặn",
-    "recovery_required": "Cần cứu hộ qua SSH",
+    "recovery_required": "Cần khôi phục thủ công",
     "isolation": "Cách ly ứng dụng",
     "checkpoint": "Tạo bản dự phòng",
     "database_and_files": "Khôi phục dữ liệu và tệp",

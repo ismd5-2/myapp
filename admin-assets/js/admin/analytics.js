@@ -122,32 +122,55 @@
       }
       destroyAnalyticsChart();
 
-      panel.replaceChildren();
+      let header = panel.querySelector("[data-analytics-header]");
+      if (!header) panel.replaceChildren();
+      panel.setAttribute("aria-busy", "true");
+      const current = generation;
       const [data, tracking] = await Promise.all([
         request("/api/admin/analytics/dashboard?days=" + days),
         request("/api/admin/analytics/tracking")
-      ]);
-      if (!ctx.isActive("analytics")) return;
+      ]).finally(() => {
+        if (current === generation) panel.removeAttribute("aria-busy");
+      });
+      if (!ctx.isActive("analytics") || current !== generation) return;
 
-      const header = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
-      const title = node("div");
-      title.append(node("h2", App.t("frontend.analytics.traffic_analytics"), "fs-2 fw-bold mb-0"));
-      const ranges = node("div", "", "d-flex flex-wrap gap-1 bg-light rounded p-1");
-      for (const item of [
-        [1, App.t("frontend.analytics.today")],
-        [7, "7 " + App.t("frontend.core_platform.days")],
-        [15, "15 " + App.t("frontend.core_platform.days")],
-        [30, "30 " + App.t("frontend.core_platform.days")]
-      ]) {
-        ranges.append(
-          button(
-            item[1],
-            () => analyticsDashboard(item[0]).catch(error => note(error.message, true)),
-            "btn btn-sm px-4 " + (days === item[0] ? "btn-primary" : "btn-light")
-          )
-        );
+      if (!header) {
+        header = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
+        header.dataset.analyticsHeader = "1";
+        const title = node("h2", App.t("frontend.analytics.traffic_analytics"), "fs-2 fw-bold mb-0");
+        const ranges = node("div", "", "d-flex flex-wrap gap-1 bg-light rounded p-1");
+        ranges.setAttribute("role", "group");
+        ranges.setAttribute("aria-label", App.t("frontend.analytics.date_range"));
+        for (const [period, label] of [
+          [1, App.t("frontend.analytics.today")],
+          [7, "7 " + App.t("frontend.core_platform.days")],
+          [15, "15 " + App.t("frontend.core_platform.days")],
+          [30, "30 " + App.t("frontend.core_platform.days")]
+        ]) {
+          const range = button(
+            label,
+            () => {
+              analyticsDashboard(period).catch(error => {
+                if (error.name !== "AbortError") note(error.message, true);
+              });
+            },
+            "btn btn-sm px-4"
+          );
+          range.dataset.analyticsPeriod = period;
+          ranges.append(range);
+        }
+        header.append(title, ranges);
+        panel.append(header);
+      }
+      for (const child of [...panel.children]) if (child !== header) child.remove();
+      for (const range of header.querySelectorAll("[data-analytics-period]")) {
+        const selected = Number(range.dataset.analyticsPeriod) === days;
+        range.classList.toggle("btn-primary", selected);
+        range.classList.toggle("btn-light", !selected);
+        range.setAttribute("aria-pressed", String(selected));
       }
       const controls = node("div", "", "d-flex flex-wrap align-items-center gap-3");
+      controls.dataset.analyticsTracking = "1";
       const analyticsConnection = node(
         "span",
         "",
@@ -182,9 +205,9 @@
           trackingSwitch.disabled = false;
         }
       });
-      controls.append(analyticsConnection, switchWrap, ranges);
-      header.append(title, controls);
-      panel.append(header);
+      controls.append(analyticsConnection, switchWrap);
+      header.querySelector("[data-analytics-tracking]")?.remove();
+      header.append(controls);
 
       const statValues = [];
       const stats = node("div", "", "row g-4 mb-6");
@@ -376,6 +399,7 @@
           sourceBody.append(node("p", sourceText(item.source) + " · " + item.count, "text-break fs-7 mb-0"));
       }
       await refreshSources();
+      if (!ctx.isActive("analytics") || current !== generation) return;
       const onlineCard = node("div", "", "card card-flush border border-gray-200 shadow-sm mb-6");
       const onlineHead = node("div", "", "card-header border-0 pt-5");
       const onlineTitle = node("h3", "", "card-title fw-bold");
@@ -854,6 +878,7 @@
       views: { analytics: analyticsDashboard },
       cleanup() {
         cancelReads();
+        panel.removeAttribute("aria-busy");
         analyticsDataCleanup?.();
         analyticsDataCleanup = null;
         if (analyticsOnlineHandler) window.removeEventListener("analytics:online", analyticsOnlineHandler);

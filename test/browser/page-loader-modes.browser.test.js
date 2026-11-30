@@ -17,10 +17,15 @@ test(
     const puppeteer = require("puppeteer-core");
     const layout = fs.readFileSync(path.join(root, "views/themes/default/container.ejs"), "utf8");
     const start = layout.indexOf("<body id=");
-    const end = layout.indexOf("<!--end::Page loader-->");
-    assert.ok(start > 0 && end > start);
+    const bodyEnd = layout.indexOf("<!--begin::Main-->", start);
+    const loaderStart = layout.indexOf("<!--begin::Page loader-->");
+    const loaderEnd = layout.indexOf("<!--end::Page loader-->");
+    assert.ok(start > 0 && bodyEnd > start && loaderStart > bodyEnd && loaderEnd > loaderStart);
     // Render the real shared scope setup before the body-only loader fragment.
-    const loader = layout.slice(0, layout.indexOf("<!DOCTYPE html>")) + layout.slice(start, end);
+    const loader =
+      layout.slice(0, layout.indexOf("<!DOCTYPE html>")) +
+      layout.slice(start, bodyEnd) +
+      layout.slice(loaderStart, loaderEnd);
     const script = fs.readFileSync(path.join(root, "public/js/page-loader.js"), "utf8").replace("12_000", "180");
     const server = http.createServer((req, res) => {
       if (req.url?.startsWith("/js/page-loader.js")) {
@@ -117,6 +122,10 @@ test(
           assert.equal(shown.skeleton !== "none", mode === "skeleton");
           assert.ok(shown.scrollWidth <= shown.width + 1, JSON.stringify(shown));
           await page.waitForSelector("[data-page-loader-error]", { visible: true, timeout: 3500 });
+          assert.equal(
+            await page.$eval("[data-page-loader-error]", warning => Boolean(warning.closest("[data-nosnippet]"))),
+            true
+          );
           const buttons = await page.$$eval("[data-page-loader-error] button", els => els.map(e => e.textContent));
           assert.equal(buttons.length, 2);
           assert.ok(

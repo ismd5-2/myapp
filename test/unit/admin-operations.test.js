@@ -13,6 +13,46 @@ const diagnostics = require("../../services/browserStorageDiagnostics");
 const bridge = require("../../services/adminHostBridge");
 const permission = require("../../services/adminPermissions");
 
+test("serving release stays known when a newer deployment fails or history is unavailable", async t => {
+  const updates = require("../../services/systemUpdates");
+  const previousSha = process.env.RELEASE_SHA;
+  const servingSha = "a".repeat(40);
+  const candidateSha = "b".repeat(40);
+  process.env.RELEASE_SHA = servingSha;
+  t.after(() => {
+    if (previousSha === undefined) delete process.env.RELEASE_SHA;
+    else process.env.RELEASE_SHA = previousSha;
+  });
+  t.mock.method(require("../../services/releaseSmoke"), "snapshot", async () => ({ providers: [] }));
+  t.mock.method(updates, "run", async () => {
+    throw new Error("Host history unavailable");
+  });
+  const production = {
+    historyObservedAt: 1,
+    runs: [
+      { repositoryId: 1414460988, runId: 7, attempt: 1, sha: servingSha, outcome: "deployed", startedAt: "2026-11-28" },
+      { repositoryId: 1414460988, runId: 9, attempt: 2, sha: candidateSha, outcome: "failure", startedAt: "2026-11-29" }
+    ]
+  };
+  t.mock.method(updates, "readProduction", async () => production);
+  const data = await ops.definitions.release.read();
+  assert.equal(data.runtime.releaseSha, servingSha);
+  assert.ok(Number.isFinite(Date.parse(data.runtimeObservedAt)));
+  assert.deepEqual(data.latestDeployment, {
+    sha: candidateSha,
+    runKey: "9-2",
+    status: "failure",
+    startedAt: "2026-11-29"
+  });
+  production.runs[1].attempt = null;
+  assert.equal((await ops.definitions.release.read()).latestDeployment.runKey, null);
+  production.transportError = { code: "unavailable" };
+  const unavailable = await ops.definitions.release.read();
+  assert.equal(unavailable.runtime.releaseSha, servingSha);
+  assert.equal(unavailable.latestDeployment, null);
+  assert.equal(unavailable.deploymentHistoryAvailable, false);
+});
+
 test("Redis rates use deltas from one server boot and reset instead of producing negative deltas", () => {
   const window = require("../../services/redisInspector").serverWindow;
   const before = { at: 1000, runId: "one", keyspace_hits: 100, keyspace_misses: 10, evicted_keys: 4 };

@@ -45,6 +45,7 @@
       if (!status.dataset?.slowTitle || status.querySelector("[data-page-loader-error]")) return;
       const card = document.createElement("div");
       card.dataset.pageLoaderError = "1";
+      card.setAttribute("data-nosnippet", "");
       card.setAttribute("role", "alert");
       card.className = "app-page-loader-warning card shadow-sm border border-warning";
       const body = document.createElement("div");

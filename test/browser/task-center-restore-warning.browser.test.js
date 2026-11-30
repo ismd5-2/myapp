@@ -23,36 +23,70 @@ test(
         await page.setContent('<!doctype html><html><body><main id="fixture"></main></body></html>');
         await page.evaluate(dictionary => {
           window.restoreReview = false;
+          window.eligibleForArchive = true;
+          window.detailError = true;
+          const id = "a".repeat(24);
+          const item = {
+            id,
+            title: "Retained task",
+            kind: "core.job",
+            category: "application",
+            status: "failed",
+            stale: true
+          };
           window.App = {
             t: key => key.split(".").reduce((item, part) => item?.[part], dictionary) || key,
             formatDateTime: () => "now",
-            request: async () => ({
-              data: { total: 1, active: 1, stale: 1, failed24h: 0, restoreReviewRequired: window.restoreReview }
-            }),
+            request: async url => {
+              if (url.includes("/summary"))
+                return {
+                  data: {
+                    total: 1,
+                    active: 1,
+                    stale: 1,
+                    failed24h: 0,
+                    restoreReviewRequired: window.restoreReview,
+                    telemetry: {
+                      journal: { ready: false, reason: "journal_not_configured" },
+                      adapters: [
+                        { id: "github-actions", availability: "degraded", reason: "github_ci_metadata_unavailable" }
+                      ]
+                    }
+                  }
+                };
+              if (url.includes("/list?"))
+                return {
+                  data: {
+                    items: [{ ...item, capabilities: { archive: window.eligibleForArchive } }],
+                    archiveEligible: window.eligibleForArchive ? [id] : []
+                  }
+                };
+              if (window.detailError) throw new Error("Fixture detail error");
+              return { data: { task: item } };
+            },
             ui: {
               remoteTable: options => ({
                 reload: async () => {
                   options.target.replaceChildren();
-                  options.append([
-                    {
-                      id: "task-1",
-                      title: "Retained task",
-                      kind: "core.job",
-                      category: "application",
-                      status: "running",
-                      stale: true
-                    }
-                  ]);
+                  const result = await options.fetchPage({ limit: 20, signal: new AbortController().signal });
+                  options.append(result.items);
                 },
                 destroy: () => {}
               })
             }
           };
-          window.TaskCenterLive = { acquire: () => () => {} };
+          window.TaskCenterLive = {
+            acquire: ({ onChanged }) => {
+              window.taskChange = onChanged;
+              return () => {};
+            }
+          };
         }, labels[language]);
         await page.addScriptTag({ path: path.resolve("admin-assets/js/task-center-v2.js") });
         await page.evaluate(() => {
-          window.unmountFixture = window.renderUnifiedTaskCenterV2(document.querySelector("#fixture"), false);
+          window.unmountFixture = window.renderUnifiedTaskCenterV2(document.querySelector("#fixture"), false, {
+            canDiscard: true
+          });
         });
         await page.waitForSelector("[data-task-center-row]");
         assert.equal(await page.$eval("[data-task-center-restore-warning]", node => node.hidden), true);
@@ -70,6 +104,46 @@ test(
             labels[language].frontend.task_center_v2.stale_badge
           )
         );
+        const taskLabels = labels[language].frontend.task_center_v2;
+        const selector = "[data-task-center-row] input[type=checkbox]";
+        await page.waitForFunction(
+          value => document.body.textContent.includes(value),
+          {},
+          taskLabels.github_sync_incomplete
+        );
+        assert.equal(
+          await page.$eval("details code", el => el.textContent.includes("github_ci_metadata_unavailable")),
+          true
+        );
+        await page.click(selector);
+        await page.evaluate(() => {
+          window.originalTaskCheckbox = document.querySelector("[data-task-center-row] input");
+          taskChange();
+        });
+        await page.waitForFunction(() => !window.originalTaskCheckbox.isConnected);
+        assert.equal(await page.$eval(selector, el => el.checked), true);
+        await page.evaluate(() => {
+          window.eligibleForArchive = false;
+          taskChange();
+        });
+        await page.waitForFunction(
+          sel => !document.querySelector(sel) && Boolean(document.querySelector("[data-task-center-row]")),
+          {},
+          selector
+        );
+        const details = "[data-task-center-row] button.btn-light-primary";
+        await page.click(details);
+        await page.waitForFunction(() =>
+          document.querySelector("dialog[open]")?.textContent.includes("Fixture detail error")
+        );
+        assert.ok((await page.$eval("dialog[open]", el => el.textContent)).includes(taskLabels.close));
+        await page.evaluate(() => {
+          window.detailError = false;
+        });
+        await page.$eval("dialog[open] .text-danger + button", el => el.click());
+        await page.waitForFunction(() => document.querySelector("dialog[open] h3")?.textContent === "Retained task");
+        await page.keyboard.press("Escape");
+        await page.waitForSelector("dialog[open]", { hidden: true });
         await page.evaluate(() => {
           document.querySelector("#fixture button").click();
         });

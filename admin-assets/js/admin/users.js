@@ -130,6 +130,22 @@
         const countBadge = cardTitle.lastElementChild;
         countBadge.dataset.usersCount = "1";
         cardHead.append(cardTitle);
+        const searchStatus = node("div", "", "d-flex flex-wrap align-items-center gap-2 px-4");
+        const searchMessage = node("p", "", "mb-0 text-break");
+        searchMessage.dataset.usersSearchMessage = "1";
+        searchMessage.setAttribute("role", "status");
+        const clearFilters = button(
+          App.t("frontend.users.clear_filters"),
+          () => {
+            search.value = roleFilter.value = statusFilter.value = "";
+            search.focus();
+            reload();
+          },
+          "btn btn-sm btn-light-primary"
+        );
+        clearFilters.dataset.usersClearFilters = "1";
+        clearFilters.classList.add("d-none");
+        searchStatus.append(searchMessage, clearFilters);
         const bodyWrap = node("div", "", "card-body pt-0 p-0");
         const responsive = node("div", "", "table-responsive");
         const t = node("table", "", "table table-row-dashed align-middle gy-5 mb-0");
@@ -145,12 +161,14 @@
         t.append(tbody);
         responsive.append(t);
         bodyWrap.append(responsive);
-        card.append(cardHead, bodyWrap);
+        card.append(cardHead, searchStatus, bodyWrap);
         panel.append(card);
 
         const reload = () => {
           clearTimeout(searchTimer);
           if (!ctx.isActive("users") || !search.isConnected) return;
+          searchMessage.textContent = "";
+          clearFilters.classList.add("d-none");
           Object.assign(filters, { search: search.value.trim(), role: roleFilter.value, status: statusFilter.value });
           history.replaceState({ ...history.state, adminUsersFilters: { ...filters } }, "");
           users().catch(error => note(error.message, true));
@@ -184,8 +202,9 @@
             return request("/api/admin/users?" + params, { signal });
           },
           append: (items, { page: nextPage, result, target }) => users(nextPage, { ...result, items }, target),
-          onError: error => {
-            if (ctx.isActive("users") && error?.name !== "AbortError") note(error.message, true);
+          onError: () => {
+            panel.querySelector("[data-users-search-message]").textContent = App.t("frontend.users.search_load_error");
+            panel.querySelector("[data-users-clear-filters]").classList.add("d-none");
           }
         });
       }
@@ -819,6 +838,11 @@
         }
         const countBadge = panel.querySelector("[data-users-count]");
         if (countBadge) countBadge.textContent = String(result.total || 0);
+        const noMatch = result.total === 0 && Boolean(filters.search || filters.role || filters.status);
+        panel.querySelector("[data-users-search-message]").textContent = noMatch
+          ? App.t("frontend.users.search_no_match")
+          : "";
+        panel.querySelector("[data-users-clear-filters]").classList.toggle("d-none", !noMatch);
       }
       for (const user of result.items) {
         const row = node("tr");

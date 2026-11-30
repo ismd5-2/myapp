@@ -1504,14 +1504,16 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   versionsTable.className = "table table-row-bordered align-middle gy-3";
   const versionsHead = document.createElement("thead");
   const versionsHeadRow = document.createElement("tr");
-  for (const label of [
+  for (const [index, label] of [
     App.t("frontend.admin_updates.version"),
     "Commit",
     App.t("frontend.admin_updates.subject"),
     App.t("login_security.time"),
     ""
-  ])
-    versionsHeadRow.append(node("th", label, "fw-bold text-muted"));
+  ].entries()) {
+    const compact = [1, 3].includes(index) ? " d-none d-sm-table-cell" : "";
+    versionsHeadRow.append(node("th", label, "fw-bold text-muted" + compact));
+  }
   versionsHead.append(versionsHeadRow);
   const versionsRows = document.createElement("tbody");
   versionsTable.append(versionsHead, versionsRows);
@@ -1689,11 +1691,16 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       append: (items, { target }) => {
         for (const item of items) {
           const tr = document.createElement("tr");
+          const version = node("td", item.version || "—", "fw-semibold text-break");
+          version.append(
+            node("span", short(item.sha), "d-block d-sm-none font-monospace fs-8 text-muted text-break"),
+            node("span", date(item.date), "d-block d-sm-none fs-8 text-muted")
+          );
           tr.append(
-            node("td", item.version || "—", "fw-semibold"),
-            node("td", short(item.sha), "font-monospace fs-8"),
-            node("td", item.subject || "—"),
-            node("td", date(item.date), "text-muted fs-8")
+            version,
+            node("td", short(item.sha), "d-none d-sm-table-cell font-monospace fs-8"),
+            node("td", item.subject || "—", "text-break"),
+            node("td", date(item.date), "d-none d-sm-table-cell text-muted fs-8")
           );
           const action = document.createElement("td");
           if (item.current) {

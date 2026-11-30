@@ -1086,6 +1086,7 @@
     }
 
     async function guestEntry(signal) {
+      const requestedMode = new URLSearchParams(location.search).get("mode");
       const token = new URLSearchParams(location.hash.slice(1)).get("token");
       if (token) history.replaceState(history.state, "", location.pathname + location.search);
       if (token) {
@@ -1111,9 +1112,8 @@
       try {
         const result = await api("/session");
         if (signal.aborted) return;
-        if (result.ticket) open(result.ticket);
-        else show(newTicket);
-        return;
+        if (result.ticket && requestedMode !== "new") return open(result.ticket);
+        if (!result.ticket && requestedMode !== "existing") return show(newTicket);
       } catch (error) {
         if (signal.aborted) return;
         if (error.status !== 401) failed(error);
@@ -1121,25 +1121,48 @@
       view.replaceChildren();
       heading(t("guest_title"), t("guest_description"));
       const form = node("form", undefined, "ticket-compose ticket-guest-form ticket-surface");
+      const purpose = node("fieldset", undefined, "d-flex flex-wrap gap-4 mb-4");
+      purpose.append(node("legend", t("guest_purpose"), "fs-6 mb-2"));
+      const choice = (value, key) => {
+        const label = node("label", undefined, "d-inline-flex gap-2 align-items-center");
+        const radio = input("radio", value);
+        radio.className = "form-check-input";
+        radio.name = "supportPurpose";
+        label.append(radio, node("span", t(key)));
+        purpose.append(label);
+        return radio;
+      };
+      const newRequest = choice("new", "guest_new_request");
+      const reopen = choice("existing", "guest_open_existing");
       const address = input("email", "", 200);
       address.required = true;
       address.autocomplete = "email";
       const existing = input("text", "", 24);
       existing.pattern = "[a-fA-F0-9]{24}";
-      form.append(field(t("email"), address), field(t("existing_code"), existing));
-      submit(
+      const existingField = field(t("existing_code"), existing);
+      form.append(purpose, field(t("email"), address), existingField);
+      const send = submit(
         form,
         t("send_link"),
         async () => {
           await api("/links", {
             method: "POST",
-            data: { email: address.value, ...(existing.value ? { ticket: existing.value } : {}) }
+            data: { email: address.value, ...(reopen.checked ? { ticket: existing.value } : {}) }
           });
           alert.classList.add("d-none");
           form.replaceChildren(node("p", t("guest_sent"), "alert alert-success mb-0"));
         },
         failed
       );
+      const updatePurpose = () => {
+        existingField.classList.toggle("d-none", !reopen.checked);
+        existing.required = reopen.checked;
+        existing.disabled = !reopen.checked;
+        send.textContent = reopen.checked ? t("guest_send_existing") : t("guest_send_new");
+      };
+      (requestedMode === "existing" ? reopen : newRequest).checked = true;
+      purpose.addEventListener("change", updatePurpose);
+      updatePurpose();
       view.append(form);
     }
 

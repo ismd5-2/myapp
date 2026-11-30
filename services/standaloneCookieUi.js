@@ -2,8 +2,11 @@
 
 const path = require("node:path");
 const ejs = require("ejs");
+const i18n = require("./i18n");
 
 const shared = path.join(__dirname, "../views/themes/default/shared");
+const i18nScript = /<script\b[^>]*\bsrc=["']\/js\/i18n\.js(?:\?[^"']*)?["']/i;
+const consentScript = /<script\b[^>]*\bsrc=["']\/js\/cookie-consent\.js(?:\?[^"']*)?["']/i;
 
 /**
  * Native add-ons can own the homepage and return a complete standalone HTML
@@ -15,29 +18,31 @@ async function decorate(html, data = {}) {
   if (typeof html !== "string" || !/<html(?:\s|>)/i.test(html)) return html;
   if (!/<head(?:\s|>)|<body(?:\s|>)/i.test(html)) return html;
   if (!/<\/head\s*>/i.test(html) || !/<\/body\s*>/i.test(html)) return html;
-  if (/id=["']app-cookie-consent["']/i.test(html)) return html;
+  if (consentScript.test(html) || /id=["']app-cookie-consent["']/i.test(html)) return html;
 
-  const lang = data.lang === "en" ? "en" : "vi";
+  const lang = data.lang || "vi";
   const locals = { ...data, lang, i18n: data.i18n || { language: lang } };
-  const [noJavaScript, preferences, headAssets, footerAssets] = await Promise.all([
+  const [noJavaScript, headAssets, footerAssets] = await Promise.all([
     ejs.renderFile(path.join(shared, "javascript-required.ejs"), locals),
-    ejs.renderFile(path.join(shared, "cookie-consent.ejs"), locals),
     ejs.renderFile(path.join(shared, "consent-assets.ejs"), { placement: "head" }),
-    ejs.renderFile(path.join(shared, "consent-assets.ejs"), { placement: "footer" })
+    ejs.renderFile(path.join(shared, "consent-assets.ejs"), {
+      placement: "footer",
+      includeI18n: !i18nScript.test(html)
+    })
   ]);
 
   let output = html.replace(/<\/head\s*>/i, headAssets + "\n</head>");
   output = output.replace(/<body\b[^>]*>/i, match => match + "\n" + noJavaScript);
-  output = output.replace(/<\/body\s*>/i, preferences + "\n" + footerAssets + "\n</body>");
+  output = output.replace(/<\/body\s*>/i, footerAssets + "\n</body>");
 
   // Personal Profile and other independently rendered pages own their footers.
   // Make withdrawing consent possible on subsequent visits without repackaging
   // a versioned add-on already installed in production.
   if (!/data-cookie-settings/i.test(output)) {
     const link =
-      '<a href="/privacy#cookie-settings" data-cookie-settings class="link-primary disable-smooth">' +
-      (lang === "en" ? "Cookie settings" : "Cài đặt cookie") +
-      "</a>";
+      '<span data-nosnippet><a href="/privacy#cookie-settings" data-cookie-settings class="link-primary disable-smooth">' +
+      ejs.escapeXML(i18n.translate(lang, "frontend.cookie_consent.settings")) +
+      "</a></span>";
     const footer = /(<nav\b[^>]*class=["'][^"']*\bfooter-legal-links\b[^"']*["'][^>]*>)([\s\S]*?)(<\/nav\s*>)/i;
     output = output.replace(
       footer,
