@@ -58,6 +58,14 @@
               </button>
             </div>
           </form>
+          <% if (systemData.dataUser.role === "admin") { %>
+          <form data-profile-email-form class="border-top mt-6 pt-6">
+            <label for="profile-admin-email" class="form-label fw-semibold"><%=t("profile.change_email")%></label>
+            <input id="profile-admin-email" name="email" type="email" maxlength="254" required autocomplete="email" class="form-control" value="<%=systemData.dataUser.email || ''%>">
+            <p class="text-muted fs-7 mt-3"><%=t("profile.admin_email_hint")%></p>
+            <div class="d-flex justify-content-end"><button class="btn btn-primary" type="submit"><%=t("profile.change_email")%></button></div>
+          </form>
+          <% } %>
         </div>
       </div>
     </div>

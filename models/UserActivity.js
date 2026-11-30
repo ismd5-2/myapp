@@ -1,6 +1,16 @@
 const mongoose = require("mongoose");
 
 const TYPES = [
+  "login",
+  "logout",
+  "profile_updated",
+  "avatar_updated",
+  "email_changed",
+  "sessions_revoked",
+  "api_key_created",
+  "api_key_updated",
+  "api_key_rotated",
+  "api_key_revoked",
   "password_changed",
   "security_settings_changed",
   "two_factor_enabled",

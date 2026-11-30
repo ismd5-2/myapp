@@ -519,6 +519,42 @@
         });
         const security = node("div", "", "border-top pt-6 mt-6");
         security.append(node("h4", App.t("frontend.users.account_security"), "fw-bold mb-4"));
+        if (root.dataset.adminRole === "admin") {
+          const emailForm = node("form", "", "mb-6");
+          const email = input(user.email || "", "email");
+          email.className = "form-control";
+          email.required = true;
+          email.maxLength = 254;
+          email.setAttribute("aria-label", App.t("profile.email"));
+          const submit = node("button", App.t("profile.change_email"), "btn btn-sm btn-light-primary mt-3");
+          submit.type = "submit";
+          emailForm.append(
+            node("label", App.t("profile.email"), "form-label"),
+            email,
+            node("p", App.t("profile.admin_email_hint"), "text-muted fs-7 mt-2"),
+            submit
+          );
+          emailForm.addEventListener("submit", async event => {
+            event.preventDefault();
+            if (submit.disabled) return;
+            submit.disabled = true;
+            try {
+              if (!(await App.confirm(App.t("profile.admin_email_confirm")))) return;
+              await credentialRequest("/api/admin/users/" + encodeURIComponent(user._id) + "/email", {
+                method: "PATCH",
+                body: { email: email.value }
+              });
+              App.toast(App.t("profile.email_updated"));
+              App.editors.close(card);
+              await users();
+            } catch (error) {
+              if (error.name !== "AbortError") App.toast(error.message, true);
+            } finally {
+              submit.disabled = false;
+            }
+          });
+          security.append(emailForm);
+        }
         const passwordForm = document.createElement("form");
         passwordForm.className = "d-flex flex-wrap gap-3 align-items-end mb-5";
         const passwordField = node("div", "", "flex-grow-1");

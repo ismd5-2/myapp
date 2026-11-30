@@ -27,6 +27,13 @@ const { page } = require("../services/view");
 
 const router = express.Router();
 
+router.get(
+  "/open-api",
+  page("docs/open-api", req => req.t("open_api.title"), {
+    specification: require("../services/coreApiSpec")
+  })
+);
+
 // Authenticated mobile home is separate from the public website homepage.
 router.get(
   "/app",

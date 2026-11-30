@@ -18,6 +18,16 @@
       const seen = new Set();
 
       const labels = {
+        login: App.t("activity.login"),
+        logout: App.t("activity.logout"),
+        profile_updated: App.t("activity.profile_updated"),
+        avatar_updated: App.t("activity.avatar_updated"),
+        email_changed: App.t("activity.email_changed"),
+        sessions_revoked: App.t("activity.sessions_revoked"),
+        api_key_created: App.t("activity.api_key_created"),
+        api_key_updated: App.t("activity.api_key_updated"),
+        api_key_rotated: App.t("activity.api_key_rotated"),
+        api_key_revoked: App.t("activity.api_key_revoked"),
         password_changed: App.t("activity.password_changed"),
         security_settings_changed: App.t("activity.security_settings_changed"),
         two_factor_enabled: App.t("activity.two_factor_enabled"),
@@ -94,6 +104,9 @@
         content.append(top);
 
         const metadata = item.metadata || {};
+        if (metadata.keyName) content.append(node("div", metadata.keyName, "text-gray-700 fs-7 text-break"));
+        if (item.source === "admin")
+          content.append(node("span", App.t("activity.by_admin"), "badge badge-light-info align-self-start"));
         const origin = detailRow(detailLabels.ip, item.ip);
         if (origin) content.append(origin);
         const ua = detailRow(detailLabels.device, item.userAgent);

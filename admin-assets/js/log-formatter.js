@@ -42,6 +42,7 @@
     "tracing.slow_api": "slow_api"
   };
   const auditEvents = {
+    "user.email_change": "audit_user_email_changed",
     "docker.operation_approval_approved": "audit_docker_approval_approved",
     "docker.operation_approval_requested": "audit_docker_approval_requested",
     "docker.operation_approval_revoked": "audit_docker_approval_revoked",

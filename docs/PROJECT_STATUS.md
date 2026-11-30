@@ -1,3 +1,7 @@
+## Tài khoản và Open API — 2026-12-01
+
+Triển khai đăng xuất tất cả phiên, mở rộng lịch sử cá nhân, sửa/xem thống kê API key, đổi email trực tiếp dành riêng cho admin và trang `/open-api`. Dùng MongoDB giao dịch cho email/token/phiên/audit; giữ phiên hiện tại khi admin tự đổi email. [Hướng dẫn Việt/Anh](ACCOUNT_SECURITY_OPEN_API.md) mô tả quyền, xác nhận, trạng thái và cách xử lý lỗi. Bằng chứng kiểm thử lab, CI đúng commit và production được ghi riêng trong PR phát hành.
+
 ## Liên kết tài khoản — xác thực tại chỗ — 2026-12-01
 
 Hồ sơ → Bảo mật dùng hộp xác thực chung cho Google/Facebook/Telegram, liên kết và hủy liên kết. Giao diện khóa thao tác trước xác nhận, hiển thị phương thức theo trạng thái tài khoản, tiếp tục sau mật khẩu và 2FA hợp lệ, dừng khi hủy hoặc rời trang. Chỉ lặp tối đa một lần khi API trả đúng lỗi yêu cầu xác thực lại; mất phản hồi hoặc lỗi quyền khác không tự gửi lại.

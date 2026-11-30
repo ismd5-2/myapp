@@ -416,6 +416,11 @@ router.patch("/users/:id/2fa", recentAuth, async (req, res) => {
   return res.apiSuccess(result);
 });
 
+router.patch("/users/:id/email", recentAuth, async (req, res) => {
+  const user = await require("../services/adminEmail").change(req, req.params.id, req.body?.email);
+  return res.apiSuccess({ user }, 200, "profile.email_updated");
+});
+
 router.patch("/users/:id", async (req, res) => {
   validation.objectId(req.params.id);
   const user = await User.findById(req.params.id);

@@ -1,3 +1,7 @@
+## Tài khoản và Open API — 2026-12-01
+
+Triển khai đăng xuất tất cả phiên, mở rộng lịch sử cá nhân, sửa/xem thống kê API key, đổi email trực tiếp dành riêng cho admin và trang `/open-api`. Dùng MongoDB giao dịch cho email/token/phiên/audit; giữ phiên hiện tại khi admin tự đổi email. [Hướng dẫn Việt/Anh](ACCOUNT_SECURITY_OPEN_API.md) mô tả quyền, xác nhận, trạng thái và cách xử lý lỗi. Bằng chứng kiểm thử lab, CI đúng commit và production được ghi riêng trong PR phát hành.
+
 ## Core QuangIT C0–C6 — 2026-11-30
 
 C0 xác định đường gọi trên mã nguồn, nguồn trạng thái và fixture lab. C1 tập trung phiên đăng nhập, quyền hiệu lực và liên kết nhật ký. C2 dùng khôi phục bản sao cách ly để kiểm luồng từ xác nhận đến tác vụ và biên nhận. Xem [điểm tích hợp Core](PROJECT_STATUS.md#core-quangit-c0c2--2026-11-30).

@@ -29,7 +29,22 @@ async function changed(req, action, item) {
     target: item.id || item._id,
     metadata: { owner: String(item.user || req.user._id), scopes: item.scopes, rateLimit: item.rateLimit }
   });
-  invalidate(item.user || req.user._id);
+  const owner = item.user || req.user._id;
+  const types = {
+    create: "api_key_created",
+    update: "api_key_updated",
+    rotate: "api_key_rotated",
+    revoke: "api_key_revoked"
+  };
+  if (types[action])
+    await require("./userActivity").recordRequest(
+      owner,
+      types[action],
+      req,
+      { keyId: String(item.id || item._id || ""), keyName: item.name || "" },
+      String(owner) === String(req.user._id) ? "self" : "admin"
+    );
+  invalidate(owner);
 }
 function quota(value) {
   const number = Number(value);
@@ -134,9 +149,9 @@ async function create(req, input) {
   await changed(req, "create", { ...item, user: userId, rateLimit: values.rateLimit });
   return { ...item, rateLimit: values.rateLimit };
 }
-async function update(req, id, input) {
+async function update(req, id, input, own = false) {
   validation.objectId(id);
-  const old = await ApiKey.findOne({ _id: id, active: true }).lean();
+  const old = await ApiKey.findOne({ _id: id, active: true, ...(own ? { user: req.user._id } : {}) }).lean();
   if (!old) throw new AppError(404, "errors.not_found");
   const values = fields(input, {
     name: old.name,
@@ -188,9 +203,10 @@ async function revoke(req, id) {
   if (!item || !(await auth.revokeApiKey(item.user, id))) throw new AppError(404, "errors.not_found");
   await changed(req, "revoke", item);
 }
-async function history(id) {
+async function history(id, userId = null) {
   validation.objectId(id);
-  if (!(await ApiKey.exists({ _id: id }))) throw new AppError(404, "errors.not_found");
+  if (!(await ApiKey.exists({ _id: id, ...(userId ? { user: userId } : {}) })))
+    throw new AppError(404, "errors.not_found");
   const items = await Usage.find({ key: id, expiresAt: { $gt: new Date() } })
     .select("-_id -key -__v")
     .sort({ bucket: -1 })
