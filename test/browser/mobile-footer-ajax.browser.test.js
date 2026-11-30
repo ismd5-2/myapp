@@ -61,7 +61,8 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
     await page.goto(base + "/", { waitUntil: "domcontentloaded" });
     assert.equal(await page.$("[data-user-quick-access]"), null);
     assert.equal(await page.$("[data-mobile-bottom-nav]"), null);
-    await page.setCookie(...(await sessionCookies(base, session.token)));
+    const cookies = await sessionCookies(base, session.token);
+    await page.setCookie(...cookies.filter(cookie => cookie.name !== "qit_cookie_consent"));
     await page.evaluateOnNewDocument(() => {
       window.bootMarker = Math.random();
     });
@@ -71,6 +72,8 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
     });
     await page.goto(base + "/admin", { waitUntil: "networkidle0" });
     await page.waitForFunction(() => window.App?.navigate && !document.body.classList.contains("page-loading"));
+    const consent = "#app-cookie-consent[data-nosnippet]";
+    await page.waitForSelector(consent, { visible: true });
     const spacing = await page.evaluate(() => ({
       barHeight: document.querySelector("[data-mobile-bottom-nav]").getBoundingClientRect().height,
       scrollPadding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom),
@@ -78,6 +81,8 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
     }));
     assert.equal(spacing.scrollPadding, spacing.barHeight + 30);
     assert.equal(spacing.cookieOffset, spacing.barHeight + 10);
+    await page.click(consent + ' [data-cookie-action="necessary"]');
+    await page.waitForSelector(consent, { hidden: true });
     const unreadText = await page.evaluate(
       count => App.t("frontend.notifications.unread_notifications", { count }),
       unread
