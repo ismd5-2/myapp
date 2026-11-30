@@ -71,7 +71,8 @@ function releaseCiVerifiedPublicRecovery(array $run, array $jobs, string $sha, s
         ($run['status'] ?? '') === 'completed' && ($run['conclusion'] ?? '') === 'success' &&
         releaseCiPublicJobPassed($jobs, $id, $attempt, 'Verify main CI, VPS3 and production release scope',
             'Verify exact commit and tested PR evidence') &&
-        releaseCiPublicJobPassed($jobs, $id, $attempt, 'Deploy to production', 'Deploy verified commit');
+        (releaseCiPublicJobPassed($jobs, $id, $attempt, 'Deploy to production', 'Deploy verified commit') ||
+         releaseCiPublicJobPassed($jobs, $id, $attempt, 'Deploy to production (isolated)', 'Deploy verified commit'));
 }
 
 function releaseCiRecoveryJournalMatches(array $journal, string $sha, string $target): bool
@@ -204,7 +205,7 @@ function releaseCiStatus(string $sha): array
                     }
                 }
             } else {
-                productionRequireRepository($identity, $repository);
+                productionRequireRepository($identity, $repository, false);
             }
             $data = productionAppRequest('read_ci', $token, 'GET', $runPath);
         } catch (RuntimeException|TypeError) {

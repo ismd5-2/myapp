@@ -32,17 +32,18 @@ concurrency:
 jobs:
   release-gate:
     name: Verify main CI, VPS3 and production release scope
-    if: github.event_name == 'workflow_dispatch' && github.repository_id == '1414460988' && github.ref == 'refs/heads/main' && inputs.sha != ''
+    if: github.event_name == 'workflow_dispatch' && github.repository_id == '1414460988' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
       deploy: ${{ steps.verify.outputs.deploy }}
       sha: ${{ steps.verify.outputs.sha }}
       public_source: ${{ steps.verify.outputs.public_source }}
+      profile: ${{ steps.verify.outputs.profile }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          ref: ${{ inputs.sha }}
+          ref: ${{ github.sha }}
           fetch-depth: 2
           persist-credentials: false
       - name: Verify exact commit and tested PR evidence
@@ -50,40 +51,62 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TARGET_SHA: ${{ inputs.sha }}
-        run: bash scripts/ci-production-gate.sh
+          PROFILE: ${{ vars.PRODUCTION_CREDENTIAL_PREFIX }}
+          PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" == "$GITHUB_SHA" ]]
+          if [[ "${PROFILE^^}" == QUANGIT_PROD_PUBLIC_* ]]; then
+            [[ "$PRIVATE_REPOSITORY" == false && "$PROFILE" =~ ^QUANGIT_PROD_PUBLIC_[A-F0-9]{16}_$ ]]
+            repo="repos/$GITHUB_REPOSITORY"
+            environment="$repo/environments/quangit-production-public"
+            gh api "$repo/branches/main" | jq -e '.protected == true' >/dev/null
+            gh api "$environment" | jq -e '
+              .name == "quangit-production-public" and
+              .deployment_branch_policy == {protected_branches:false,custom_branch_policies:true}
+            ' >/dev/null
+            gh api "$environment/deployment-branch-policies?per_page=2" | jq -e '
+              .total_count == 1 and (.branch_policies | length) == 1 and
+              .branch_policies[0].name == "main" and .branch_policies[0].type == "branch"
+            ' >/dev/null
+          fi
+          [[ "$PROFILE" =~ ^[A-Z0-9_]*$ ]]
+          printf 'profile=%s\n' "$PROFILE" >> "$GITHUB_OUTPUT"
+          bash scripts/ci-production-gate.sh
 
   deploy:
     name: Deploy to production
     needs: release-gate
-    if: needs.release-gate.outputs.deploy == 'true'
+    if: needs.release-gate.outputs.deploy == 'true' && !startsWith(needs.release-gate.outputs.profile, 'QUANGIT_PROD_PUBLIC_')
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    env:
+    env: &deploy_env
       QUANGIT_DEPLOY_WORKFLOW: "1"
       QUANGIT_CI_VERIFIED_SHA: ${{ needs.release-gate.outputs.sha }}
       QUANGIT_EXPECTED_DEPLOY_HOSTNAME: ip-172-31-31-107
       QUANGIT_PRODUCTION_APP_DIR: /www/wwwroot/quangit.pro
       QUANGIT_AWS_SSH_FINGERPRINT: SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo
-    steps:
-      - uses: actions/checkout@v4
+    steps: &deploy_steps
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ needs.release-gate.outputs.sha }}
           persist-credentials: false
       - name: Verify approved AWS target before SSH
         env:
-          SERVER_HOST: ${{ secrets[format('{0}SERVER_HOST', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
-          SERVER_USER: ${{ secrets[format('{0}SERVER_USER', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
-          SERVER_PORT: ${{ secrets[format('{0}SERVER_PORT', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          SERVER_HOST: ${{ secrets[format('{0}SERVER_HOST', needs.release-gate.outputs.profile)] }}
+          SERVER_USER: ${{ secrets[format('{0}SERVER_USER', needs.release-gate.outputs.profile)] }}
+          SERVER_PORT: ${{ secrets[format('{0}SERVER_PORT', needs.release-gate.outputs.profile)] }}
         run: python3 scripts/ci/production-aws-target-guard.py --from-env
       - name: Stage optional new-owner CI credential over pinned SSH stdin
         id: ci_credential
         if: needs.release-gate.outputs.public_source != 'true'
         env:
-          QUANGIT_UPDATE_GITHUB_TOKEN: ${{ secrets[format('{0}QUANGIT_UPDATE_GITHUB_TOKEN', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
-          SERVER_HOST: ${{ secrets[format('{0}SERVER_HOST', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
-          SERVER_USER: ${{ secrets[format('{0}SERVER_USER', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
-          SERVER_PORT: ${{ secrets[format('{0}SERVER_PORT', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
-          SERVER_SSH_KEY: ${{ secrets[format('{0}SERVER_SSH_KEY', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          QUANGIT_UPDATE_GITHUB_TOKEN: ${{ secrets[format('{0}QUANGIT_UPDATE_GITHUB_TOKEN', needs.release-gate.outputs.profile)] }}
+          SERVER_HOST: ${{ secrets[format('{0}SERVER_HOST', needs.release-gate.outputs.profile)] }}
+          SERVER_USER: ${{ secrets[format('{0}SERVER_USER', needs.release-gate.outputs.profile)] }}
+          SERVER_PORT: ${{ secrets[format('{0}SERVER_PORT', needs.release-gate.outputs.profile)] }}
+          SERVER_SSH_KEY: ${{ secrets[format('{0}SERVER_SSH_KEY', needs.release-gate.outputs.profile)] }}
         run: python3 scripts/ci/stage-github-read-token.py
 
       - name: Deploy verified commit
@@ -93,12 +116,12 @@ jobs:
           QUANGIT_PRODUCTION_RUN_ATTEMPT: ${{ github.run_attempt }}
           QUANGIT_PRODUCTION_REPOSITORY: ${{ github.repository }}
           QUANGIT_CI_PUBLIC_SOURCE: ${{ needs.release-gate.outputs.public_source }}
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
-          host: ${{ secrets[format('{0}SERVER_HOST', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
-          username: ${{ secrets[format('{0}SERVER_USER', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
-          key: ${{ secrets[format('{0}SERVER_SSH_KEY', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
-          port: ${{ secrets[format('{0}SERVER_PORT', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          host: ${{ secrets[format('{0}SERVER_HOST', needs.release-gate.outputs.profile)] }}
+          username: ${{ secrets[format('{0}SERVER_USER', needs.release-gate.outputs.profile)] }}
+          key: ${{ secrets[format('{0}SERVER_SSH_KEY', needs.release-gate.outputs.profile)] }}
+          port: ${{ secrets[format('{0}SERVER_PORT', needs.release-gate.outputs.profile)] }}
           fingerprint: ${{ env.QUANGIT_AWS_SSH_FINGERPRINT }}
           envs: QUANGIT_CI_VERIFIED_SHA,QUANGIT_DEPLOY_WORKFLOW,QUANGIT_EXPECTED_DEPLOY_HOSTNAME,QUANGIT_PRODUCTION_APP_DIR,QUANGIT_CI_CREDENTIAL_PATH,QUANGIT_PRODUCTION_RUN_ID,QUANGIT_PRODUCTION_RUN_ATTEMPT,QUANGIT_PRODUCTION_REPOSITORY,QUANGIT_CI_PUBLIC_SOURCE
           command_timeout: 15m
@@ -250,8 +273,20 @@ jobs:
         if: always()
         env:
           QUANGIT_CI_CREDENTIAL_PATH: ${{ steps.ci_credential.outputs.path }}
-          SERVER_HOST: ${{ secrets[format('{0}SERVER_HOST', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
-          SERVER_USER: ${{ secrets[format('{0}SERVER_USER', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
-          SERVER_PORT: ${{ secrets[format('{0}SERVER_PORT', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
-          SERVER_SSH_KEY: ${{ secrets[format('{0}SERVER_SSH_KEY', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          SERVER_HOST: ${{ secrets[format('{0}SERVER_HOST', needs.release-gate.outputs.profile)] }}
+          SERVER_USER: ${{ secrets[format('{0}SERVER_USER', needs.release-gate.outputs.profile)] }}
+          SERVER_PORT: ${{ secrets[format('{0}SERVER_PORT', needs.release-gate.outputs.profile)] }}
+          SERVER_SSH_KEY: ${{ secrets[format('{0}SERVER_SSH_KEY', needs.release-gate.outputs.profile)] }}
         run: python3 scripts/ci/stage-github-read-token.py --cleanup
+
+  deploy-isolated:
+    name: Deploy to production (isolated)
+    needs: release-gate
+    if: >-
+      needs.release-gate.outputs.deploy == 'true' && needs.release-gate.outputs.public_source == 'true' &&
+      startsWith(needs.release-gate.outputs.profile, 'QUANGIT_PROD_PUBLIC_')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: quangit-production-public
+    env: *deploy_env
+    steps: *deploy_steps

@@ -24,16 +24,21 @@ function productionRepository(): string
     return releaseEvidenceRepository();
 }
 
-function productionRequireRepository(array $info, string $requested): void
+function productionRequireRepository(array $info, string $requested, bool $allowPublic = true): bool
 {
+    $public = ($info['private'] ?? null) === false;
+    if ($public && $allowPublic) require_once __DIR__ . '/verify-release-ci.php';
     $reason = match (true) {
         ($info['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID => 'repository_id_mismatch',
-        ($info['private'] ?? false) !== true => 'repository_not_private',
         ($info['full_name'] ?? '') !== $requested => 'repository_name_mismatch',
         ($info['default_branch'] ?? '') !== 'main' => 'repository_default_branch_mismatch',
+        !$allowPublic && ($info['private'] ?? null) !== true => 'repository_not_private',
+        ($info['private'] ?? null) !== true && (!$public || !releaseCiApprovedPublicRepository($info))
+            => 'repository_not_approved',
         default => null,
     };
     if ($reason !== null) throw new ProductionUpdateFailure('verify_repository', $reason);
+    return $public;
 }
 
 function productionSha(string $value): bool

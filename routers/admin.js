@@ -1687,7 +1687,8 @@ router.post(
       typeof repository !== "string" ||
       !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repository) ||
       !["stage", "retry", "activate", "cancel"].includes(action) ||
-      (action !== "stage" && (typeof candidateId !== "string" || !/^QUANGIT_PROD_[A-F0-9]{16}_$/.test(candidateId))) ||
+      (action !== "stage" &&
+        (typeof candidateId !== "string" || !/^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/.test(candidateId))) ||
       (dispatch && (typeof requestId !== "string" || !/^[a-f0-9]{32}$/.test(requestId))) ||
       confirm !== "PRODUCTION_SETUP"
     )

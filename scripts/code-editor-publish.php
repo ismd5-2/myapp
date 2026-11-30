@@ -362,7 +362,7 @@ function editorWorker(string $id, string $base): void {
                 $set('checking', ['step' => 'github_app']);
                 require_once __DIR__ . '/production-provision.php';
                 $repository = productionRepository();
-                productionRequireRepository(editorGithubApi($repository, 'verify_repository', ''), $repository);
+                productionRequireRepository(editorGithubApi($repository, 'verify_repository', ''), $repository, false);
                 editorGithubCheckMain($repository, $base);
                 editorGit(['worktree', 'add', '-b', $branch, $tree, $base]);
             }
