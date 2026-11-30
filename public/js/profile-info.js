@@ -37,6 +37,29 @@
             if (ctx.isActive()) button.disabled = false;
           }
         });
+        const emailForm = root.querySelector("[data-profile-email-form]");
+        if (emailForm)
+          ctx.listen(emailForm, "submit", async event => {
+            event.preventDefault();
+            const button = emailForm.querySelector('[type="submit"]');
+            if (button.disabled) return;
+            button.disabled = true;
+            try {
+              if (!(await App.confirm(App.t("profile.admin_email_confirm")))) return;
+              if (!(await App.ensureRecentAuth()) || !ctx.isActive()) return;
+              await App.request("/api/auth/email", {
+                method: "PATCH",
+                body: { email: emailForm.elements.email.value }
+              });
+              if (!ctx.isActive()) return;
+              App.toast(App.t("profile.email_updated"));
+              reload();
+            } catch (error) {
+              if (ctx.isActive()) App.toast(error.message, true);
+            } finally {
+              if (ctx.isActive()) button.disabled = false;
+            }
+          });
         const image = root.querySelector("[data-ui-image]");
         const choose = root.querySelector("[data-profile-avatar-button]");
         const input = root.querySelector("[data-profile-avatar-input]");

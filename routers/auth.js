@@ -398,7 +398,8 @@ router.delete("/passkeys/:id", middleware.auth, sensitiveLimiter, async (req, re
 router.post("/logout", async (req, res, next) => {
   try {
     const token = getAuthToken(req);
-    await authService.revokeSession(token);
+    const session = await authService.revokeSession(token);
+    if (session) await services.userActivity.recordRequest(session.user, "logout", req);
 
     clearSessionCookies(res);
 
@@ -417,6 +418,7 @@ router.get("/me", middleware.auth, (req, res) => {
 
 router.get("/activity", middleware.auth, async (req, res, next) => {
   try {
+    res.set("Cache-Control", "private, no-store");
     const limit = validation.integer(req.query.limit, { min: 1, max: 50, fallback: 25 });
     const before = req.query.before ? validation.objectId(req.query.before) : null;
     return res.apiSuccess(await services.userActivity.list(req.user._id, { limit, before }));
@@ -429,6 +431,7 @@ router.get("/activity", middleware.auth, async (req, res, next) => {
 router.patch("/profile", middleware.auth, async (req, res, next) => {
   try {
     const user = await authService.updateProfile(req.user._id, { name: req.body.name });
+    await services.userActivity.recordRequest(req.user._id, "profile_updated", req);
     return res.apiSuccess({ user }, 200, "profile.updated");
   } catch (error) {
     return next(error);
@@ -439,6 +442,7 @@ router.patch("/profile", middleware.auth, async (req, res, next) => {
 router.post("/avatar", middleware.auth, async (req, res, next) => {
   try {
     const user = await authService.updateAvatar(req.user._id, req.body.data);
+    await services.userActivity.recordRequest(req.user._id, "avatar_updated", req);
     return res.apiSuccess({ user }, 200, "profile.avatar_updated");
   } catch (error) {
     return next(error);
@@ -478,6 +482,11 @@ router.delete("/trash/:resource/:id", middleware.auth, async (req, res) => {
   res.apiSuccess(null);
 });
 
+router.use("/api-keys", (_req, res, next) => {
+  res.set("Cache-Control", "private, no-store");
+  next();
+});
+
 // GET /api/auth/api-keys — danh sách key của chính mình (chỉ prefix, không có giá trị thật).
 router.get("/api-keys", middleware.auth, async (req, res, next) => {
   try {
@@ -505,6 +514,16 @@ router.post("/reauthenticate", middleware.auth, sensitiveLimiter, async (req, re
     { $set: { reauthenticatedAt: new Date() } }
   );
   res.apiSuccess({ expiresAt: new Date(Date.now() + 5 * 60000) });
+});
+
+router.patch("/api-keys/:id", middleware.auth, sensitiveLimiter, async (req, res) => {
+  const { name, scopes, expiresAt } = req.body || {};
+  const item = await services.apiManagement.update(req, req.params.id, { name, scopes, expiresAt }, true);
+  res.apiSuccess(item);
+});
+router.get("/api-keys/:id/usage", middleware.auth, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  res.apiSuccess(await services.apiManagement.history(req.params.id, req.user._id));
 });
 
 // POST /api/auth/api-keys — phát hành API key mới (giá trị thô chỉ hiển thị đúng một lần).
@@ -744,6 +763,20 @@ router.post("/login-approvals/:id/decision", middleware.auth, sensitiveLimiter, 
     return next(error);
   }
 });
+router.delete("/sessions", middleware.auth, sensitiveLimiter, async (req, res) => {
+  if (!req.authSessionId) return res.apiError(403, "errors.forbidden");
+  const result = await services.accountControl.revokeSessions(req.user._id);
+  await services.userActivity.recordRequest(req.user._id, "sessions_revoked", req, result);
+  clearSessionCookies(res);
+  csrf.rotateToken(req, res);
+  return res.apiSuccess({ ...result, current: true }, 200, "login_security.all_signed_out");
+});
+
+router.patch("/email", middleware.auth, sensitiveLimiter, require("../middleware/recentAuth"), async (req, res) => {
+  const user = await require("../services/adminEmail").change(req, req.user._id, req.body?.email);
+  return res.apiSuccess({ user }, 200, "profile.email_updated");
+});
+
 router.delete("/sessions/:id", middleware.auth, sensitiveLimiter, async (req, res, next) => {
   try {
     if (!req.authSessionId) return res.apiError(403, "errors.forbidden");

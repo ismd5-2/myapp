@@ -28,6 +28,20 @@
       const body = root.querySelector("[data-login-history]");
       const pending = root.querySelector("[data-login-pending]");
       const refresh = root.querySelector("[data-login-refresh]");
+      const signOutAll = root.querySelector("[data-sessions-revoke-all]");
+      signOutAll.addEventListener("click", async () => {
+        if (signOutAll.disabled) return;
+        signOutAll.disabled = true;
+        try {
+          if (!(await App.confirm(App.t("login_security.sign_out_all_confirm"))) || !root.isConnected) return;
+          await App.request("/api/auth/sessions", { method: "DELETE" });
+          location.href = "/auth/login";
+        } catch (error) {
+          if (root.isConnected) App.toast(error.message, true);
+        } finally {
+          if (root.isConnected) signOutAll.disabled = false;
+        }
+      });
       const cell = (row, text, className = "") => {
         const element = document.createElement("td");
         element.textContent = text;

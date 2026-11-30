@@ -1,3 +1,10 @@
+## Tài khoản, API key và Hướng dẫn Open API — 2026-12-01
+
+- Thêm Đăng xuất tất cả phiên, bao gồm phiên đang dùng; ghi đăng nhập/đăng xuất, cập nhật hồ sơ/ảnh và vòng đời API key vào lịch sử cá nhân theo quyền chủ tài khoản.
+- Nâng cấp API key và tích hợp: sửa tên/quyền/hạn dùng, thống kê, trạng thái hết hạn, ẩn giá trị bí mật và liên kết hướng dẫn Việt/Anh.
+- Admin đổi email của bản thân hoặc người dùng khác mà không gửi thư xác minh; đánh dấu đã xác minh ngay, thu hồi token cũ và các phiên khác, ghi audit cùng giao dịch.
+- Thêm `/open-api` với ví dụ cURL/Node.js, endpoint, tham số, schema, lỗi và giới hạn từ đặc tả dùng chung. Giữ `/api/core/openapi.json` cho công cụ nhập OpenAPI.
+
 ## CAPTCHA khi đăng nhập và khôi phục tài khoản
 
 - Khôi phục CAPTCHA sau lỗi tải hoặc xác minh ngay trong biểu mẫu. reCAPTCHA v3 hiện trạng thái xác minh và tạo token mới mỗi lần gửi. Trình duyệt thử tên miền reCAPTCHA dự phòng khi không tải được từ Google.

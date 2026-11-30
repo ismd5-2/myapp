@@ -3,6 +3,9 @@ const UserActivity = require("../models/UserActivity");
 const logger = require("./logger");
 
 const ALLOWED_METADATA = new Set([
+  "keyId",
+  "keyName",
+  "revoked",
   "loginAlerts",
   "loginApproval",
   "approvalId",

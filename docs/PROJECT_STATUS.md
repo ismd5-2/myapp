@@ -1,3 +1,7 @@
+## Tài khoản và Open API — 2026-12-01
+
+Triển khai đăng xuất tất cả phiên, mở rộng lịch sử cá nhân, sửa/xem thống kê API key, đổi email trực tiếp dành riêng cho admin và trang `/open-api`. Dùng MongoDB giao dịch cho email/token/phiên/audit; giữ phiên hiện tại khi admin tự đổi email. [Hướng dẫn Việt/Anh](ACCOUNT_SECURITY_OPEN_API.md) mô tả quyền, xác nhận, trạng thái và cách xử lý lỗi. Bằng chứng kiểm thử lab, CI đúng commit và production được ghi riêng trong PR phát hành.
+
 ## Core QuangIT C0–C2 — 2026-11-30
 
 Đã đối chiếu `ismd5-2/myapp` với ID kho `1414460988` và mốc khảo sát `main@5b019f3`. Readiness production trả về sẵn sàng với cùng SHA tại thời điểm khảo sát. Phát triển và kiểm thử Core dùng checkout riêng trên Quangpro.

@@ -2,22 +2,71 @@ function initApiKeys() {
   window.__apiKeysCleanup?.();
   const root = document.querySelector("[data-api-keys]");
   if (!root) return;
-  const vi = root.dataset.lang === "vi",
-    t = (a, b) => (vi ? a : b);
+  const form = root.querySelector("[data-api-key-form]");
+  const list = root.querySelector("[data-api-key-list]");
+  const submit = form.querySelector("[type=submit]");
+  const cancel = root.querySelector("[data-api-key-cancel]");
+  const refreshButton = root.querySelector("[data-api-key-refresh]");
+  const secret = root.querySelector("[data-api-key-secret]");
+  const controller = new AbortController();
+  let disposed = false,
+    loading = false,
+    refreshAgain = false,
+    editing = null,
+    scopesReady = false;
   const el = (tag, text = "", cls = "") => {
     const node = document.createElement(tag);
     node.textContent = text;
     node.className = cls;
     return node;
   };
-  let disposed = false,
-    loading = false,
-    refreshAgain = false;
+  const request = (path, options = {}) =>
+    App.request("/api/auth/api-keys" + path, { ...options, signal: controller.signal });
   const showKey = key => {
-    root.querySelector("[data-api-key-secret]").hidden = false;
+    if (disposed) return;
+    secret.hidden = false;
     root.querySelector("#api-key-secret").value = key;
+    secret.scrollIntoView({ block: "nearest" });
   };
-  const request = (path, options) => App.request("/api/auth/api-keys" + path, options);
+  const clearSecret = () => {
+    root.querySelector("#api-key-secret").value = "";
+    secret.hidden = true;
+  };
+  root.querySelector("[data-api-key-hide]").addEventListener("click", clearSecret);
+  const reset = () => {
+    editing = null;
+    form.reset();
+    for (const input of form.querySelectorAll('[name="scope"]')) input.checked = input.value === "profile.read";
+    submit.textContent = App.t("api_keys.create");
+    cancel.hidden = true;
+  };
+  cancel.addEventListener("click", reset);
+  const edit = item => {
+    if (!scopesReady) return;
+    editing = item.id;
+    form.elements.name.value = item.name;
+    const date = item.expiresAt ? new Date(item.expiresAt) : null;
+    form.elements.expiry.value = date
+      ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+      : "";
+    for (const input of form.querySelectorAll('[name="scope"]')) input.checked = item.scopes.includes(input.value);
+    submit.textContent = App.t("common.save");
+    cancel.hidden = false;
+    form.elements.name.focus();
+  };
+  const usage = async item => {
+    const response = await request("/" + item.id + "/usage");
+    if (disposed) return;
+    const total = response.data.reduce(
+      (sum, entry) => ({
+        requests: sum.requests + entry.requests,
+        errors: sum.errors + entry.errors,
+        limited: sum.limited + entry.limited
+      }),
+      { requests: 0, errors: 0, limited: 0 }
+    );
+    await App.alert(App.t("api_keys.usage_summary", total));
+  };
   async function refresh() {
     if (disposed || !root.isConnected) return;
     if (loading) {
@@ -25,139 +74,187 @@ function initApiKeys() {
       return;
     }
     loading = true;
+    refreshButton.disabled = true;
+    list.setAttribute("aria-busy", "true");
     try {
       const result = await request("");
-      if (disposed || !root.isConnected) return;
-      const list = root.querySelector("[data-api-key-list]");
+      if (disposed) return;
       list.replaceChildren();
+      if (!result.data.items.length) list.append(el("p", App.t("api_keys.empty"), "text-muted py-6 text-center"));
       for (const item of result.data.items) {
-        const row = el("div", "", "d-flex justify-content-between align-items-center border-bottom py-4 gap-3");
-        row.append(
+        const expired = item.active && item.expiresAt && new Date(item.expiresAt) <= new Date();
+        const state = !item.active ? "revoked" : expired ? "expired" : "active";
+        const row = el("div", "", "border rounded p-5 mb-4");
+        row.dataset.apiKeyId = item.id;
+        const header = el("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3");
+        const info = el("div", "", "flex-grow-1 min-w-0");
+        info.append(
+          el("h4", item.name, "fs-5 fw-bold text-break mb-2"),
+          el("code", item.prefix + "…", "d-block mb-3"),
           el(
             "span",
-            item.name +
-              " · " +
-              item.prefix +
-              " · " +
-              (item.scopes || []).join(", ") +
-              " · " +
-              (item.active
-                ? item.expiresAt
-                  ? new Date(item.expiresAt).toLocaleString()
-                  : App.t("frontend.api_keys.no_expiry")
-                : App.t("frontend.api_keys.revoked"))
+            App.t(`api_keys.${state}`),
+            "badge " + (state === "active" ? "badge-light-success" : "badge-light-warning")
           )
         );
-        row.append(
-          el(
-            "small",
-            (item.rateLimit || 120) +
-              " " +
-              App.t("frontend.api_keys.requests_minute") +
-              " · " +
-              App.t("frontend.api_keys.last_used") +
-              (item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleString() : "—"),
-            "text-muted fs-8"
-          )
-        );
-        if (item.active)
-          row.append(
-            App.actionMenu(
-              [
-                {
-                  label: App.t("frontend.api_keys.rotate_key"),
-                  action: async () => {
-                    if (!(await App.confirm(App.t("frontend.api_keys.rotate_and_invalidate_this_key")))) return;
-                    try {
-                      const result = await request("/" + item.id + "/rotate", { method: "POST", body: {} });
-                      showKey(result.data.key);
-                      await refresh();
-                      App.toast(App.t("frontend.api_keys.key_rotated"));
-                    } catch (error) {
-                      App.toast(error.message, true);
-                    }
-                  }
-                },
-                { divider: true },
-                {
-                  label: App.t("frontend.api_keys.revoke"),
-                  danger: true,
-                  action: async () => {
-                    if (!(await App.confirm(App.t("frontend.api_keys.revoke_this_key")))) return;
-                    try {
-                      await request("/" + item.id, { method: "DELETE" });
-                      await refresh();
-                      App.toast(App.t("frontend.api_keys.key_revoked"));
-                    } catch (error) {
-                      App.toast(error.message, true);
-                    }
-                  }
+        const actions = [
+          { label: App.t("api_keys.usage"), action: () => usage(item).catch(error => App.toast(error.message, true)) }
+        ];
+        if (item.active) {
+          actions.unshift({ label: App.t("api_keys.edit"), action: () => edit(item) });
+          if (!expired)
+            actions.push({
+              label: App.t("frontend.api_keys.rotate_key"),
+              action: async () => {
+                if (!(await App.confirm(App.t("frontend.api_keys.rotate_and_invalidate_this_key")))) return;
+                try {
+                  const result = await request("/" + item.id + "/rotate", { method: "POST", body: {} });
+                  showKey(result.data.key);
+                  await refresh();
+                  App.toast(App.t("frontend.api_keys.key_rotated"));
+                } catch (error) {
+                  if (!disposed) App.toast(error.message, true);
                 }
-              ],
-              { label: App.t("login_security.actions") }
-            )
+              }
+            });
+          actions.push(
+            { divider: true },
+            {
+              label: App.t("frontend.api_keys.revoke"),
+              danger: true,
+              action: async () => {
+                if (!(await App.confirm(App.t("frontend.api_keys.revoke_this_key")))) return;
+                try {
+                  await request("/" + item.id, { method: "DELETE" });
+                  if (editing === item.id) reset();
+                  clearSecret();
+                  await refresh();
+                  App.toast(App.t("frontend.api_keys.key_revoked"));
+                } catch (error) {
+                  if (!disposed) App.toast(error.message, true);
+                }
+              }
+            }
           );
+        }
+        header.append(info, App.actionMenu(actions, { label: App.t("login_security.actions") }));
+        const scopes = el("div", "", "d-flex flex-wrap gap-2 my-4");
+        for (const scope of item.scopes)
+          scopes.append(el("span", App.t(`api_keys.scopes.${scope.replace(".", "_")}`), "badge badge-light text-wrap"));
+        const detail = el("div", "", "text-muted fs-7 text-break");
+        detail.append(
+          el(
+            "div",
+            App.t("api_keys.expires") +
+              ": " +
+              (item.expiresAt ? new Date(item.expiresAt).toLocaleString() : App.t("frontend.api_keys.no_expiry"))
+          ),
+          el(
+            "div",
+            App.t("frontend.api_keys.last_used") +
+              ": " +
+              (item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleString() : App.t("api_keys.never"))
+          ),
+          el("div", item.rateLimit + " " + App.t("frontend.api_keys.requests_minute"))
+        );
+        row.append(header, scopes, detail);
         list.append(row);
       }
     } catch (error) {
-      App.toast(error.message, true);
+      if (!disposed) {
+        if (!list.querySelector("[data-api-key-id]")) list.textContent = App.t("api_keys.load_failed");
+        App.toast(error.message, true);
+      }
     } finally {
       loading = false;
+      if (!disposed) {
+        refreshButton.disabled = false;
+        list.removeAttribute("aria-busy");
+      }
       if (refreshAgain) {
         refreshAgain = false;
-        refresh();
+        void refresh();
       }
     }
   }
-  App.request("/api/auth/api-key-scopes")
-    .then(result => {
-      if (disposed) return;
-      const host = root.querySelector("[data-api-key-scopes]");
-      for (const scope of result.data) {
-        const label = el("label", "", "form-check form-check-inline mb-3"),
-          input = el("input", "", "form-check-input");
-        input.type = "checkbox";
-        input.value = scope;
-        input.name = "scope";
-        input.checked = scope === "profile.read";
-        label.append(
-          input,
-          el("span", scope === "addons.invoke" ? App.t("frontend.api_keys.addons_scope") : scope, "form-check-label")
-        );
-        host.append(label);
-      }
-    })
-    .catch(error => App.toast(error.message, true));
-  root.querySelector("form").onsubmit = async event => {
+  let scopeRequest = null;
+  const loadScopes = () => {
+    if (scopeRequest || scopesReady || disposed) return;
+    scopeRequest = App.request("/api/auth/api-key-scopes", { signal: controller.signal })
+      .then(result => {
+        if (disposed) return;
+        const host = root.querySelector("[data-api-key-scopes]");
+        host.replaceChildren();
+        for (const scope of result.data) {
+          const label = el("label", "", "form-check d-flex align-items-start gap-3 mb-4");
+          const input = el("input", "", "form-check-input flex-shrink-0");
+          input.type = "checkbox";
+          input.value = scope;
+          input.name = "scope";
+          input.checked = scope === "profile.read";
+          const text = el("span", "", "form-check-label");
+          text.append(
+            el("span", App.t(`api_keys.scopes.${scope.replace(".", "_")}`), "d-block fw-semibold"),
+            el("code", scope, "fs-8")
+          );
+          label.append(input, text);
+          host.append(label);
+        }
+        scopesReady = true;
+        submit.disabled = false;
+      })
+      .catch(error => {
+        if (!disposed) App.toast(error.message, true);
+      })
+      .finally(() => {
+        scopeRequest = null;
+      });
+  };
+  loadScopes();
+  form.addEventListener("submit", async event => {
     event.preventDefault();
-    const form = event.currentTarget,
-      submit = form.querySelector("button[type=submit]");
+    if (submit.disabled || !scopesReady) return;
     submit.disabled = true;
     try {
-      const result = await request("", {
-        method: "POST",
+      const scopes = [...form.querySelectorAll('[name="scope"]:checked')].map(input => input.value);
+      if (!scopes.length) {
+        App.toast(App.t("api_keys.select_scope"), true);
+        return;
+      }
+      const result = await request(editing ? "/" + editing : "", {
+        method: editing ? "PATCH" : "POST",
         body: {
           name: form.elements.name.value,
-          scopes: [...form.querySelectorAll("input[name=scope]:checked")].map(n => n.value),
+          scopes,
           expiresAt: form.elements.expiry.value ? new Date(form.elements.expiry.value).toISOString() : null
         }
       });
-      showKey(result.data.key);
+      if (disposed) return;
+      if (result.data.key) showKey(result.data.key);
+      App.toast(App.t(editing ? "api_keys.updated" : "frontend.api_keys.key_created"));
+      reset();
       await refresh();
-      App.toast(App.t("frontend.api_keys.key_created"));
     } catch (error) {
-      App.toast(error.message, true);
+      if (!disposed) App.toast(error.message, true);
     } finally {
-      submit.disabled = false;
+      if (!disposed) submit.disabled = false;
     }
-  };
+  });
+  refreshButton.addEventListener("click", () => {
+    loadScopes();
+    void refresh();
+  });
   const onPage = () => {
     if (!root.isConnected) cleanup();
   };
+  let unregister = () => {};
   const cleanup = () => {
+    if (disposed) return;
     disposed = true;
+    unregister();
+    controller.abort();
+    clearSecret();
     App.ui?.unmount(root);
-    root.querySelector("#api-key-secret").value = "";
     App.socket?.off("account:api-keys", refresh);
     App.socket?.off("connect", refresh);
     window.removeEventListener("app:section-loaded", onPage);
@@ -165,11 +262,12 @@ function initApiKeys() {
     if (window.__apiKeysCleanup === cleanup) window.__apiKeysCleanup = null;
   };
   window.__apiKeysCleanup = cleanup;
+  unregister = App.onPageCleanup?.(cleanup) || (() => {});
   App.socket?.on("account:api-keys", refresh);
   App.socket?.on("connect", refresh);
   window.addEventListener("app:section-loaded", onPage);
   window.addEventListener("app:page-loaded", onPage);
-  refresh();
+  void refresh();
 }
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", initApiKeys, { once: true });
 else initApiKeys();

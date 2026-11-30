@@ -1,0 +1,86 @@
+<%
+  const apiBase = (systemData.dynamicConfig.site_url || 'https://your-domain.example').replace(/\/$/, '') + '/api/core/v1';
+  const curlExample = 'curl "' + apiBase + '/me" \\\n  -H "X-API-Key: $CORE_API_KEY" \\\n  -H "Accept: application/json"';
+  const jsExample = 'const response = await fetch(process.env.CORE_API_BASE + "/me", {\n  headers: { "X-API-Key": process.env.CORE_API_KEY }\n});\nconst result = await response.json();\nif (!response.ok || !result.status) throw new Error(result.message);\nconsole.log(result.data);';
+  const responseExample = JSON.stringify({ status: true, code: 200, message: 'OK', data: { _id: 'user-id', name: 'Example' } }, null, 2);
+%>
+<main class="py-6 py-lg-10" data-open-api data-ui-copy-scope>
+  <header class="card border-0 shadow-sm mb-7">
+    <div class="card-body p-6 p-lg-9">
+      <div class="d-flex flex-wrap align-items-center gap-3 mb-4"><span class="badge badge-light-primary">REST API v1</span><span class="text-muted fs-7"><%=specification.info.version%></span></div>
+      <h1 class="fw-bold text-gray-900 mb-4"><%=t("open_api.title")%></h1>
+      <p class="text-muted fs-5 mb-6"><%=t("open_api.intro")%></p>
+      <div class="d-flex flex-wrap gap-3">
+        <a href="/profile?tab=security#api-keys" class="btn btn-primary"><%=t("open_api.manage_keys")%></a>
+        <a href="/api/core/openapi.json" target="_blank" rel="noopener" class="btn btn-light-primary"><%=t("open_api.schema")%></a>
+      </div>
+    </div>
+  </header>
+  <nav class="d-flex flex-wrap gap-4 mb-7" aria-label="<%=t('open_api.contents')%>">
+    <% for (const section of ['quickstart', 'authentication', 'endpoints', 'responses', 'limits']) { %>
+      <a href="#<%=section%>" class="fw-semibold"><%=t('open_api.' + section)%></a>
+    <% } %>
+  </nav>
+  <div class="row g-7">
+    <div class="col-xl-6">
+      <section id="quickstart" class="card h-100"><div class="card-body p-6">
+        <h2 class="fs-3 fw-bold mb-5"><%=t("open_api.quickstart")%></h2>
+        <ol class="text-gray-700 ps-5"><li class="mb-3"><%=t("open_api.step_one")%></li><li class="mb-3"><%=t("open_api.step_two")%></li><li class="mb-3"><%=t("open_api.step_three")%></li></ol>
+        <label class="form-label" for="open-api-base"><%=t("open_api.base_url")%></label>
+        <div class="d-flex gap-2 mb-5"><input id="open-api-base" class="form-control font-monospace" readonly value="<%=apiBase%>"><button class="btn btn-sm btn-light" type="button" data-ui-copy="#open-api-base"><%=t("ui_clipboard.copy")%></button></div>
+        <div class="d-flex align-items-center justify-content-between mb-2"><h3 class="fs-5 mb-0">cURL</h3><button class="btn btn-sm btn-light" type="button" data-ui-copy="#open-api-curl"><%=t("ui_clipboard.copy")%></button></div>
+        <pre class="bg-light rounded p-4 overflow-auto" id="open-api-curl"><code><%=curlExample%></code></pre>
+        <p class="text-muted fs-7"><%=t("open_api.env_hint")%></p>
+      </div></section>
+    </div>
+    <div class="col-xl-6">
+      <section id="authentication" class="card h-100"><div class="card-body p-6">
+        <h2 class="fs-3 fw-bold mb-5"><%=t("open_api.authentication")%></h2>
+        <p class="text-gray-700"><%=t("open_api.auth_description")%></p>
+        <p class="text-gray-700"><%=t("open_api.scope_description")%></p>
+        <div class="d-flex align-items-center justify-content-between mb-2"><h3 class="fs-5 mb-0">JavaScript · Node.js</h3><button class="btn btn-sm btn-light" type="button" data-ui-copy="#open-api-js"><%=t("ui_clipboard.copy")%></button></div>
+        <pre class="bg-light rounded p-4 overflow-auto" id="open-api-js"><code><%=jsExample%></code></pre>
+        <p class="text-muted fs-7"><%=t("open_api.server_only")%></p>
+        <p class="text-muted fs-7 mb-0"><%=t("open_api.rotation")%></p>
+      </div></section>
+    </div>
+  </div>
+  <section id="endpoints" class="card mt-7"><div class="card-body p-6 p-lg-8">
+    <h2 class="fs-3 fw-bold mb-3"><%=t("open_api.endpoints")%></h2>
+    <p class="text-muted mb-6"><%=t("open_api.endpoint_hint")%></p>
+    <div class="accordion" id="open-api-endpoint-list">
+    <% let index = 0; for (const [route, methods] of Object.entries(specification.paths)) { for (const [method, operation] of Object.entries(methods)) { const id = 'open-api-op-' + index++; const label = route.slice(1).replace(/[^a-z0-9]+/gi, '_').replace(/_$/, '') + '_' + method; %>
+      <article class="accordion-item">
+        <h3 class="accordion-header"><button class="accordion-button collapsed d-flex flex-wrap gap-3" type="button" data-bs-toggle="collapse" data-bs-target="#<%=id%>" aria-expanded="false" aria-controls="<%=id%>"><span class="badge <%=method === 'get' ? 'badge-light-success' : 'badge-light-warning'%>"><%=method.toUpperCase()%></span><code class="text-break"><%=route%></code></button></h3>
+        <div id="<%=id%>" class="accordion-collapse collapse" data-bs-parent="#open-api-endpoint-list"><div class="accordion-body">
+          <p class="fw-semibold"><%=t('open_api.operations.' + label)%></p>
+          <p><%=t("api_keys.permissions")%>: <code><%=operation['x-required-scope']%></code><% if (operation['x-required-grant']) { %> · <%=t('open_api.admin_grant')%>: <code><%=operation['x-required-grant']%></code><% } %></p>
+          <% if (operation.parameters?.length) { %><div class="table-responsive"><table class="table table-row-dashed align-middle fs-7"><thead><tr><th><%=t('open_api.parameter')%></th><th><%=t('open_api.location')%></th><th><%=t('open_api.type')%></th><th><%=t('open_api.constraints')%></th></tr></thead><tbody>
+          <% for (const param of operation.parameters) { const schema = param.schema || {}; %><tr><td><code><%=param.name%></code><%=param.required ? ' *' : ''%></td><td><%=param.in%></td><td><%=schema.type%></td><td class="text-break"><% if (schema.enum) { %><%=schema.enum.join(', ')%><% } %><% if (schema.minimum !== undefined) { %> min: <%=schema.minimum%><% } %><% if (schema.maximum !== undefined) { %> max: <%=schema.maximum%><% } %><% if (schema.default !== undefined) { %> · <%=t('open_api.default')%>: <%=schema.default%><% } %><% if (schema.maxLength) { %> maxLength: <%=schema.maxLength%><% } %></td></tr><% } %>
+          </tbody></table></div><% } %>
+          <% if (operation.requestBody) { %><h4 class="fs-6"><%=t('open_api.request_body')%> · application/json</h4><pre class="bg-light rounded p-4 overflow-auto"><code><%=JSON.stringify(operation.requestBody.content['application/json'].schema, null, 2)%></code></pre><% } %>
+          <% if (route.startsWith('/addons')) { %><p class="text-muted fs-7"><%=t('open_api.addon_hint')%></p><% } %>
+        </div></div>
+      </article>
+    <% } } %>
+    </div>
+    <p class="text-muted fs-7 mt-5 mb-0"><%=t('open_api.pagination')%></p>
+  </div></section>
+  <div class="row g-7 mt-0">
+    <div class="col-xl-6"><section id="responses" class="card h-100"><div class="card-body p-6">
+      <h2 class="fs-3 fw-bold mb-5"><%=t('open_api.responses')%></h2>
+      <p class="text-gray-700"><%=t('open_api.response_hint')%></p>
+      <pre class="bg-light rounded p-4 overflow-auto"><code><%=responseExample%></code></pre>
+      <div class="table-responsive"><table class="table table-row-dashed fs-7"><thead><tr><th>HTTP</th><th><%=t('open_api.meaning')%></th></tr></thead><tbody>
+      <% for (const code of [200, 202, 400, 401, 403, 404, 429, 503]) { %><tr><td><code><%=code%></code></td><td><%=t('open_api.status_' + code)%></td></tr><% } %>
+      </tbody></table></div>
+    </div></section></div>
+    <div class="col-xl-6"><section id="limits" class="card h-100"><div class="card-body p-6">
+      <h2 class="fs-3 fw-bold mb-5"><%=t('open_api.limits')%></h2>
+      <p class="text-gray-700"><%=t('open_api.quota')%></p>
+      <p class="text-gray-700"><%=t('open_api.retry')%></p>
+      <p class="text-gray-700"><%=t('open_api.compatibility')%></p>
+      <a href="/api/core/openapi.json" target="_blank" rel="noopener" class="btn btn-light-primary"><%=t('open_api.schema')%></a>
+    </div></section></div>
+  </div>
+</main>

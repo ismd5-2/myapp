@@ -1,18 +1,35 @@
-<div class="card mt-6" data-ui-copy-scope data-api-keys data-lang="<%=lang%>">
-  <div class="card-header"><h3 class="card-title"><%=lang === 'vi' ? 'API key và tích hợp' : 'API keys and integrations'%></h3></div>
+<div class="card mt-6" id="api-keys" data-ui-copy-scope data-api-keys>
+  <div class="card-header flex-wrap gap-3">
+    <h3 class="card-title"><%=t("api_keys.title")%></h3>
+    <div class="card-toolbar"><a href="/open-api" class="btn btn-sm btn-light-primary"><%=t("open_api.title")%></a></div>
+  </div>
   <div class="card-body">
-    <p class="text-muted"><%=lang === 'vi' ? 'Chọn quyền và hạn dùng cho mỗi key. Key mới chỉ hiển thị một lần.' : 'Select scopes and expiry for each key. New keys are shown only once.'%></p>
-    <a href="/api/core/openapi.json" target="_blank" rel="noopener" class="btn btn-sm btn-light-primary mb-4">OpenAPI</a>
-    <form data-api-key-form class="mb-5">
-      <label class="form-label" for="api-key-name"><%=lang === 'vi' ? 'Tên key' : 'Key name'%></label>
-      <input id="api-key-name" name="name" class="form-control mb-4" required maxlength="100" autocomplete="off">
-      <label class="form-label" for="api-key-expiry"><%=lang === 'vi' ? 'Hết hạn (để trống nếu không đặt hạn)' : 'Expiry (optional)'%></label>
-      <input id="api-key-expiry" name="expiry" type="datetime-local" class="form-control mb-4">
-      <div data-api-key-scopes class="mb-4"></div>
-      <button type="submit" class="btn btn-sm btn-primary"><%=lang === 'vi' ? 'Tạo key' : 'Create key'%></button>
-    </form>
-    <div data-api-key-secret hidden class="mb-5"><label for="api-key-secret" class="form-label"><%=lang === 'vi' ? 'Sao chép key này để sử dụng' : 'Copy this key to use it'%></label><input id="api-key-secret" class="form-control font-monospace" readonly autocomplete="off"><button type="button" class="btn btn-sm btn-light-primary mt-3" data-ui-copy="#api-key-secret" data-ui-copy-sensitive="true"><%=t("ui_clipboard.copy")%></button></div>
-    <div data-api-key-list></div>
+    <p class="text-muted"><%=t("api_keys.description")%></p>
+    <div class="row g-7">
+      <div class="col-xl-5">
+        <form data-api-key-form>
+          <label class="form-label" for="api-key-name"><%=t("api_keys.name")%></label>
+          <input id="api-key-name" name="name" class="form-control mb-4" required maxlength="100" autocomplete="off">
+          <label class="form-label" for="api-key-expiry"><%=t("api_keys.expires_optional")%></label>
+          <input id="api-key-expiry" name="expiry" type="datetime-local" class="form-control mb-4">
+          <fieldset><legend class="form-label"><%=t("api_keys.permissions")%></legend><div data-api-key-scopes class="mb-4"></div></fieldset>
+          <div class="d-flex flex-wrap gap-3"><button type="submit" class="btn btn-sm btn-primary" disabled><%=t("api_keys.create")%></button><button type="button" class="btn btn-sm btn-light" data-api-key-cancel hidden><%=t("common.cancel")%></button></div>
+        </form>
+      </div>
+      <div class="col-xl-7">
+        <div data-api-key-secret hidden class="border border-primary rounded p-5 mb-5">
+          <label for="api-key-secret" class="form-label"><%=t("api_keys.copy_once")%></label>
+          <input id="api-key-secret" class="form-control font-monospace" readonly autocomplete="off" spellcheck="false">
+          <div class="d-flex flex-wrap gap-3 mt-3"><button type="button" class="btn btn-sm btn-light-primary" data-ui-copy="#api-key-secret" data-ui-copy-sensitive="true"><%=t("ui_clipboard.copy")%></button><button type="button" class="btn btn-sm btn-light" data-api-key-hide><%=t("api_keys.hide")%></button></div>
+        </div>
+        <div class="d-flex justify-content-between align-items-center gap-3 mb-4"><h4 class="mb-0"><%=t("api_keys.your_keys")%></h4><button type="button" class="btn btn-sm btn-light" data-api-key-refresh><%=t("login_security.refresh")%></button></div>
+        <div data-api-key-list aria-live="polite"><%=t("login_security.loading")%></div>
+      </div>
+    </div>
+    <div class="separator my-7"></div>
+    <h4><%=t("api_keys.integration")%></h4>
+    <p class="text-muted"><%=t("api_keys.integration_hint")%></p>
+    <div class="d-flex flex-wrap gap-3 align-items-center"><code>/api/core/v1</code><a href="/open-api#quickstart" class="btn btn-sm btn-light-primary"><%=t("api_keys.examples")%></a></div>
   </div>
 </div>
 <script src="/js/api-keys.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
