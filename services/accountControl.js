@@ -73,7 +73,9 @@ async function revokeSessions(userId, keepSessionId = null) {
   }
 
   userService.remove(String(userId));
-  require("./realtime").invalidateUserSessions(String(userId), keepSessionId ? String(keepSessionId) : null);
+  const realtime = require("./realtime");
+  realtime.invalidateUserSessions(String(userId), keepSessionId ? String(keepSessionId) : null);
+  if (result.modifiedCount) realtime.emitLocalUser(String(userId), "auth:sessions-changed", {});
   return { revoked: result.modifiedCount || 0 };
 }
 

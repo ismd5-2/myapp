@@ -23,6 +23,7 @@ const transfer = require("../../services/backupTransfer");
 const uploadJobs = require("../../services/backupUploadJobs");
 const User = require("../../models/User");
 const Config = require("../../models/Config");
+const AuditLog = require("../../models/AuditLog");
 const { httpClient } = require("../helpers/core-client");
 
 function tarEntry(name, value = "", type = "0") {
@@ -271,12 +272,14 @@ test(
       assert.deepEqual(plan.components, selection.components);
       assert.equal(plan.databaseRestorePolicy, "preserve-live-task-center-v1");
       assert.equal(plan.capacity.hostCapacity, "unverified");
+      assert.match(plan.requestKey, /^[a-f0-9]{32}$/);
       const recovery = {
         ...selection,
         confirmation: plan.confirmation,
         digest: plan.digest,
         currentSha: plan.current.releaseSha,
-        previewToken: plan.previewToken
+        previewToken: plan.previewToken,
+        requestKey: plan.requestKey
       };
       const altered = await actors.restorer.client.request(endpoint + "/recover", "POST", {
         ...recovery,
@@ -293,8 +296,29 @@ test(
       assert.deepEqual(request.components, selection.components);
       assert.equal(request.databaseRestorePolicy, plan.databaseRestorePolicy);
       assert.equal(request.actor, String(actors.restorer.user._id));
+      assert.equal(request.previewToken, undefined);
       assert.equal(await backup.remove(backupId), false, "a queued recovery protects its backup");
-      assert.equal((await actors.restorer.client.request(endpoint + "/recover", "POST", recovery)).status, 409);
+      const replay = await actors.restorer.client.request(endpoint + "/recover", "POST", recovery);
+      assert.equal(replay.status, 202);
+      assert.deepEqual(replay.payload.data, { id: jobId, status: "queued" });
+      const oldClient = { ...recovery, requestKey: undefined };
+      assert.equal((await actors.restorer.client.request(endpoint + "/recover", "POST", oldClient)).status, 409);
+      const mismatched = { ...recovery, components: ["database"] };
+      assert.equal((await actors.restorer.client.request(endpoint + "/recover", "POST", mismatched)).status, 409);
+      const job = (await control.jobs())[0];
+      await control.atomic(path.join(control.root(), "jobs", jobId + ".json"), { ...job, status: "success" });
+      const completedReplay = await actors.restorer.client.request(endpoint + "/recover", "POST", recovery);
+      assert.deepEqual(completedReplay.payload.data, { id: jobId, status: "success" });
+      assert.equal((await control.jobs()).length, 1);
+      const audit = await AuditLog.findOne({
+        action: "backup.recovery_requested.result",
+        target: backupId,
+        "metadata.jobId": jobId,
+        "metadata.status": "success"
+      }).lean();
+      assert.equal(String(audit.actor), String(actors.restorer.user._id));
+      const admission = await AuditLog.findById(audit.metadata.admissionId).lean();
+      assert.equal(admission.requestId, audit.requestId);
     } finally {
       await uploadJobs.stop();
       if (jobId) {

@@ -609,28 +609,39 @@ router.post("/backups/:id/diff", async (req, res) => {
 });
 router.post("/backups/:id/recover", recentAuth, async (req, res) => {
   const control = require("../services/backupControl");
+  if (
+    !/^[a-f0-9]{64}$/.test(req.body.digest || "") ||
+    !/^[a-f0-9]{40}$/.test(req.body.currentSha || "") ||
+    !/^[a-f0-9]{64}$/.test(req.body.previewToken || "")
+  )
+    throw new AppError(400, "errors.validation");
   // Serialize enqueues across processes; never replay an unknown destructive request.
   const result = await require("../services/operationLock").run("recovery-enqueue", async () => {
-    await services.audit.record(req, {
-      action: "backup.recovery_requested",
-      resource: "backup",
-      target: req.params.id,
-      metadata: { scope: req.body.scope }
-    });
-    if (
-      !/^[a-f0-9]{64}$/.test(req.body.digest || "") ||
-      !/^[a-f0-9]{40}$/.test(req.body.currentSha || "") ||
-      !/^[a-f0-9]{64}$/.test(req.body.previewToken || "")
-    )
-      throw new AppError(400, "errors.validation");
-    return control.enqueue(
+    const record = { resource: "backup", target: req.params.id };
+    const admission = await services.audit.record(
+      req,
+      { ...record, action: "backup.recovery_requested", metadata: { scope: req.body.scope } },
+      { strict: true }
+    );
+    const job = await control.enqueue(
       req.params.id,
       req.body.scope || "full",
       req.body.confirmation,
       req.user._id,
-      { digest: req.body.digest, currentSha: req.body.currentSha, token: req.body.previewToken },
+      {
+        digest: req.body.digest,
+        currentSha: req.body.currentSha,
+        token: req.body.previewToken,
+        requestKey: req.body.requestKey
+      },
       req.body.components ?? null
     );
+    await services.audit.record(req, {
+      ...record,
+      action: "backup.recovery_requested.result",
+      metadata: { admissionId: String(admission._id), jobId: job.id, status: job.status }
+    });
+    return job;
   });
   return res.apiSuccess(result, 202);
 });

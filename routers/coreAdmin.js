@@ -9,6 +9,7 @@ const recentAuth = require("../middleware/recentAuth");
 const AppError = require("../services/appError");
 const idempotency = require("../services/apiIdempotency");
 const cacheRebuild = require("../services/cacheRebuild");
+const FeatureFlag = require("../models/FeatureFlag");
 
 const router = express.Router();
 router.use(auth, admin);
@@ -533,10 +534,23 @@ router.get("/features/:key/preview", async (req, res) =>
 );
 
 router.put("/features/:key", async (req, res) => {
+  const expectedRevision = req.body?.expectedRevision;
+  let before;
   const item = await services.audit.transaction(
     req,
-    value => ({ action: "feature_flag.save", resource: "feature", target: value.key, after: value }),
-    options => services.featureFlags.save({ ...(req.body || {}), key: req.params.key }, req.user._id, options)
+    value => ({ action: "feature_flag.save", resource: "feature", target: value.key, before, after: value }),
+    async options => {
+      before = await FeatureFlag.findOne({
+        key: req.params.key.trim().toLowerCase(),
+        _trash: { $exists: false }
+      })
+        .session(options.session)
+        .lean();
+      return services.featureFlags.save({ ...(req.body || {}), key: req.params.key }, req.user._id, {
+        ...options,
+        expectedRevision
+      });
+    }
   );
   return res.apiSuccess(item);
 });
