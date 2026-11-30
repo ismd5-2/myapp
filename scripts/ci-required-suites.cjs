@@ -6,6 +6,31 @@ const fs = require("node:fs"),
 const scope = require("./ci-workflow-scope");
 const { editorAuthor, editorPath } = require("./ci-editor-policy.cjs");
 const manifest = require("../ops/ci-required-suites.json");
+const publicSourceRepository = "ismd5-2/myapp";
+const publicSourceOwnerId = 362780920;
+
+function approvedPublicSource(identity, repo) {
+  return (
+    repo === publicSourceRepository &&
+    identity.private === false &&
+    identity.visibility === "public" &&
+    identity.default_branch === "main" &&
+    identity.fork === false &&
+    identity.archived === false &&
+    identity.owner?.id === publicSourceOwnerId &&
+    identity.owner?.login === "ismd5-2" &&
+    identity.owner?.type === "User"
+  );
+}
+
+function ownedPublicSourcePr(pr, repo) {
+  return (
+    pr.user?.id === publicSourceOwnerId &&
+    pr.user?.login === "ismd5-2" &&
+    pr.user?.type === "User" &&
+    [pr.base.repo, pr.head.repo].every(value => value?.id === 1414460988 && value.full_name === repo)
+  );
+}
 function selected(
   files,
   read = () => {
@@ -47,7 +72,12 @@ function main({ strict = false, apiOverride } = {}) {
         })
       ));
   const identity = api("");
-  if (String(identity.id) !== "1414460988" || identity.private !== true || identity.full_name !== repo)
+  const publicSource = approvedPublicSource(identity, repo);
+  if (
+    String(identity.id) !== "1414460988" ||
+    identity.full_name !== repo ||
+    (identity.private !== true && !publicSource)
+  )
     throw Error("repository identity mismatch");
   const pr = api("pulls/" + number);
   const editor = editorAuthor(pr);
@@ -55,6 +85,7 @@ function main({ strict = false, apiOverride } = {}) {
     pr.state !== "open" ||
     pr.draft ||
     pr.base.ref !== "main" ||
+    (publicSource && !ownedPublicSourcePr(pr, repo)) ||
     (!editor && pr.user.login !== repo.split("/")[0]) ||
     pr.head.repo?.full_name !== repo ||
     (process.env.CI_EXPECTED_HEAD && pr.head.sha !== process.env.CI_EXPECTED_HEAD)
@@ -155,6 +186,7 @@ function main({ strict = false, apiOverride } = {}) {
     now.head.sha !== pr.head.sha ||
     now.draft ||
     now.state !== "open" ||
+    (publicSource && !ownedPublicSourcePr(now, repo)) ||
     (strict &&
       (now.base.sha !== pr.base.sha ||
         now.base.ref !== "main" ||

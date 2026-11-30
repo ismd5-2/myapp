@@ -1,3 +1,7 @@
+## Phát hành từ repository GitHub Public
+
+- Luồng AWS source chỉ chấp nhận Public cho `ismd5-2/myapp` với ID repository và ID chủ sở hữu đã duyệt. Bước trên máy chủ đối chiếu đúng SHA của main, CI và lần chạy Deploy đã qua cổng xác minh.
+
 ## Sửa chữa trong Admin Dashboard
 
 - Làm mới trạng thái lệnh trên máy chủ đích bằng ID đã nhận. Khi đổi máy, chờ chẩn đoán mới trước khi xem trước phương án.

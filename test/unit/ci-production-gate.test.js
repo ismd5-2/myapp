@@ -21,7 +21,7 @@ const fakeGh = [
   'const failLab = process.env.MOCK_FAIL_LAB === "true";',
   'const print = value => process.stdout.write(typeof value === "string" ? value + "\\n" : JSON.stringify(value) + "\\n");',
   'const steps = ["Verify exact PR head and normalize tracked file modes", "Unit and static checks", "Verify dedicated disposable MongoDB replica set", "Database-transfer unit and MongoDB integration", "Database-transfer real Chromium regression"].map(name=>({name,conclusion:"success"}));',
-  'if (call.split("/").length === 3) print({id:Number(process.env.MOCK_REPO_ID || 1414460988),private:process.env.MOCK_PUBLIC!=="true",full_name:repo,owner:{id:process.env.MOCK_OWNER_ID_MISSING==="true"?undefined:JSON.parse(process.env.MOCK_OWNER_ID || "361284320"),login:process.env.MOCK_OWNER_LOGIN || repo.split("/")[0]}});',
+  'if (call.split("/").length === 3) print({id:Number(process.env.MOCK_REPO_ID || 1414460988),private:process.env.MOCK_PUBLIC!=="true",visibility:process.env.MOCK_PUBLIC==="true"?"public":"private",full_name:repo,default_branch:process.env.MOCK_DEFAULT_BRANCH || "main",fork:process.env.MOCK_REPO_FORK==="true",archived:false,owner:{id:process.env.MOCK_OWNER_ID_MISSING==="true"?undefined:JSON.parse(process.env.MOCK_OWNER_ID || "361284320"),login:process.env.MOCK_OWNER_LOGIN || repo.split("/")[0],type:"User"}});',
   'else if (call.endsWith("/branches/main")) print(sha);',
   'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:failCI?"failure":"success"},...(process.env.MOCK_NEW_CANCELLED==="true"?[{id:45,head_sha:sha,head_branch:"main",event:"workflow_dispatch",status:"completed",conclusion:"cancelled"}]:[])]});',
   'else if (call.includes("/actions/runs/42/jobs") && process.env.MOCK_ROUTING) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"CI scope and admission routing",status:"completed",conclusion:"success",steps:[{name:"Determine conservative PR contract scope",conclusion:"success"},{name:"Select exact-head admission backend",conclusion:process.env.MOCK_ROUTING}]}]});',
@@ -32,7 +32,7 @@ const fakeGh = [
   'else if (call.includes("/pulls?")) {',
   "  const baseRepo={id:Number(process.env.MOCK_PR_BASE_REPO_ID || 1414460988),full_name:repo};",
   "  const headRepo={id:Number(process.env.MOCK_PR_HEAD_REPO_ID || 1414460988),full_name:process.env.MOCK_HISTORY_REPO || repo};",
-  '  const user={login:process.env.MOCK_PR_OWNER || repo.split("/")[0],id:Number(process.env.MOCK_PR_AUTHOR_ID || 361284320)};',
+  '  const user={login:process.env.MOCK_PR_OWNER || repo.split("/")[0],id:Number(process.env.MOCK_PR_AUTHOR_ID || 361284320),type:"User"};',
   '  const item={merged_at:"2026-11-06",merge_commit_sha:process.env.MOCK_PR_MERGE_SHA || sha,base:{ref:"main",repo:baseRepo},user,head:{repo:headRepo,sha:head,ref:"feat/test"}};',
   '  if(bot) print([editorPR]); else if (call.includes("/commits/")) print(process.env.MOCK_EMPTY_ASSOCIATION==="true"?[]:process.env.MOCK_AMBIGUOUS_ASSOCIATION==="true"?[item,item]:[item]);',
   '  else if (process.env.MOCK_FALLBACK_NONE==="true") print([]);',
@@ -151,7 +151,7 @@ test("current main CI plus eligible post-merge lab passes, missing proofs block"
   }
   const formerSlug = f.run({ GITHUB_REPOSITORY: "issha3/myapp" });
   assert.notEqual(formerSlug.status, 0);
-  assert.match(formerSlug.stderr, /Canonical private repository identity rejected/);
+  assert.match(formerSlug.stderr, /Canonical release repository identity rejected/);
   assert.doesNotMatch(formerSlug.output, /deploy=true/);
 
   const badCI = f.run({ MOCK_FAIL_CI: "true" });
@@ -275,6 +275,107 @@ test("transferred repository admission rejects wrong IDs, public visibility and 
     assert.notEqual(result.status, 0);
     assert.doesNotMatch(result.output, /deploy=true/);
   }
+});
+
+test("only the approved public repository and owner-authored exact main may reach AWS", t => {
+  const f = fixture(t, "app.js");
+  const publicSource = {
+    GITHUB_REPOSITORY: "ismd5-2/myapp",
+    MOCK_CANONICAL_REPO: "ismd5-2/myapp",
+    MOCK_OWNER_ID: "362780920",
+    MOCK_PR_AUTHOR_ID: "362780920",
+    MOCK_PUBLIC: "true"
+  };
+  const good = f.run(publicSource);
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.output, /deploy=true\nsha=[a-f0-9]{40}\npublic_source=true/);
+  for (const invalid of [
+    { MOCK_REPO_ID: "1414460989" },
+    { MOCK_OWNER_ID: "362780921" },
+    { MOCK_OWNER_LOGIN: "another-owner" },
+    { MOCK_REPO_FORK: "true" },
+    { MOCK_DEFAULT_BRANCH: "other" },
+    { MOCK_PR_AUTHOR_ID: "360131300" },
+    { MOCK_HISTORY_REPO: "another-owner/myapp" },
+    { MOCK_EDITOR: "true" },
+    { MOCK_MAIN_SHA: "f".repeat(40) },
+    { MOCK_FAIL_CI: "true" },
+    { MOCK_LAB_MODE: "postmerge-fail" }
+  ]) {
+    const denied = f.run({ ...publicSource, ...invalid });
+    assert.notEqual(denied.status, 0, JSON.stringify(invalid));
+    assert.doesNotMatch(denied.output, /deploy=true|public_source=true/);
+  }
+});
+
+test("the AWS PHP verifier requires the pinned public identity and exact successful deploy gate attempt", () => {
+  const sha = "a".repeat(40);
+  const repository = {
+    id: 1414460988,
+    full_name: "ismd5-2/myapp",
+    private: false,
+    visibility: "public",
+    default_branch: "main",
+    fork: false,
+    archived: false,
+    owner: { id: 362780920, login: "ismd5-2", type: "User" }
+  };
+  const run = {
+    id: 51,
+    run_attempt: 2,
+    repository,
+    path: ".github/workflows/deploy.yml",
+    event: "workflow_dispatch",
+    head_branch: "main",
+    head_sha: sha,
+    status: "in_progress"
+  };
+  const gate = {
+    name: "Verify main CI, VPS3 and production release scope",
+    run_id: 51,
+    run_attempt: 2,
+    status: "completed",
+    conclusion: "success",
+    steps: [{ name: "Verify exact commit and tested PR evidence", conclusion: "success" }]
+  };
+  const fixtures = [
+    { repository, run, jobs: [gate] },
+    { repository: { ...repository, owner: { ...repository.owner, id: 1 } }, run, jobs: [gate] },
+    { repository: { ...repository, archived: true }, run, jobs: [gate] },
+    { repository, run: { ...run, head_sha: "b".repeat(40) }, jobs: [gate] },
+    { repository, run, jobs: [{ ...gate, run_attempt: 1 }] },
+    { repository, run, jobs: [{ ...gate, conclusion: "skipped" }] },
+    { repository, run, jobs: [{ ...gate, steps: [{ ...gate.steps[0], conclusion: "skipped" }] }] },
+    { repository, run, jobs: [gate, gate] }
+  ];
+  const php = spawnSync(
+    "php",
+    [
+      "-r",
+      `require $argv[1];
+       $fixtures = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+       $out = [];
+       foreach ($fixtures as $item) {
+           $out[] = releaseCiApprovedPublicRepository($item['repository']) &&
+               releaseCiVerifiedPublicRun($item['run'], $item['jobs'], $argv[2], '51', '2');
+       }
+       echo json_encode($out, JSON_THROW_ON_ERROR);`,
+      path.join(root, "scripts/verify-release-ci.php"),
+      sha
+    ],
+    { input: JSON.stringify(fixtures), encoding: "utf8" }
+  );
+  assert.equal(php.status, 0, php.stderr || php.error?.message);
+  assert.deepEqual(JSON.parse(php.stdout), [true, false, false, false, false, false, false, false]);
+  const unverifiedContext = spawnSync("php", [path.join(root, "scripts/verify-release-ci.php"), sha], {
+    env: { ...process.env, QUANGIT_CI_PUBLIC_SOURCE: "true", QUANGIT_DEPLOY_WORKFLOW: "0" },
+    encoding: "utf8"
+  });
+  assert.equal(unverifiedContext.status, 1, unverifiedContext.stderr);
+  assert.deepEqual(JSON.parse(unverifiedContext.stdout), {
+    verified: false,
+    reason: "public_source_context_rejected"
+  });
 });
 
 test("a cancelled duplicate cannot hide a successful release, but a genuine newer failure still blocks", t => {

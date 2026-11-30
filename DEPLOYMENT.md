@@ -1,3 +1,22 @@
+## Nguồn phát hành AWS từ GitHub Public — 2026-11-30
+
+Luồng AWS source qua **Deploy Production** hỗ trợ `ismd5-2/myapp` ở chế độ
+Public với ID repository `1414460988` và ID chủ sở hữu `362780920`. PR do chủ sở
+hữu mở trong cùng repository phải qua CI và lab trên đúng SHA. Sau merge,
+quy trình đối chiếu commit hiện tại của `main`, Main CI và lab sau merge trước
+khi gọi máy chủ. Máy chủ kiểm tra thêm ID và attempt của lượt Deploy, kết quả
+gate và SHA trước khi dùng verifier từ Git object đã duyệt.
+
+Máy chủ dùng quyền đọc GitHub đã cài và xác minh verifier mới trước khi thay
+bản đang dùng dưới khóa triển khai. Khi quá trình dừng trước khi rollout hoàn
+tất, quy trình khôi phục verifier trước đó. Luồng lưu bằng chứng GHCR, cấp mới
+credential trên host và phát hành qua Trình chỉnh sửa giữ yêu cầu Private.
+
+Lần đầu đưa chính sách Public vào `main` cần chủ repository xét duyệt PR theo
+quy trình bảo vệ nhánh. Bộ tự động merge dùng chính sách đã được duyệt trên
+`main`. Sau khi chính sách được chấp thuận, triển khai SHA mới nhất đã qua toàn
+bộ CI và đối chiếu health, readiness và runtime SHA.
+
 ## Kiểm tra và diễn tập khôi phục — 2026-11-28
 
 Trang Sao lưu hiển thị báo cáo gần nhất của bộ điều phối cho image đích,

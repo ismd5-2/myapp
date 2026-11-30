@@ -68,7 +68,15 @@ if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
     # During the first rollout the installed verifier still requires a token
     # file. Use the configured App until the release installs its verifier.
     vault=/www/server/app-update/production-vault
-    if { [ -e "$vault/github-app.json" ] || [ -L "$vault/github-app.json" ] ||
+    if [ "${QUANGIT_CI_PUBLIC_SOURCE:-false}" = true ]; then
+        [ "${QUANGIT_DEPLOY_WORKFLOW:-}" = 1 ] &&
+        [ "$UPDATE_GITHUB_REPOSITORY" = "ismd5-2/myapp" ] &&
+        [ "${QUANGIT_CI_VERIFIED_SHA:-}" = "$AWS_TARGET" ] || {
+            echo "ERROR: Public source requires the verified AWS workflow and exact main SHA." >&2
+            exit 1
+        }
+        git archive "$AWS_TARGET" scripts/verify-release-ci.php | tar -xf - -C "$AWS_BUNDLE"
+    elif { [ -e "$vault/github-app.json" ] || [ -L "$vault/github-app.json" ] ||
          [ -e "$vault/github-app.pem" ] || [ -L "$vault/github-app.pem" ]; } &&
        ! grep -Fq 'function releaseCiUsesGithubApp()' /www/server/app-update/verify-release-ci.php; then
         export UPDATE_GITHUB_TOKEN_FILE="$AWS_BUNDLE/github-ci-token"
@@ -88,7 +96,9 @@ if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
             exit 1
         }
     fi
-    php /www/server/app-update/verify-release-ci.php "$AWS_TARGET" || exit 1
+    if [ "${QUANGIT_CI_PUBLIC_SOURCE:-false}" != true ]; then
+        php /www/server/app-update/verify-release-ci.php "$AWS_TARGET" || exit 1
+    fi
     git archive "$AWS_TARGET" \
         scripts/ci/aws-source-release.py scripts/ci/production-compose-template.py \
         scripts/ci/production-target-compose-guard.py ops/production/aws-source-compose.json \
