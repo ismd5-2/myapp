@@ -117,12 +117,7 @@ test(
           );
           assert.equal(bad, 400);
         } else assert.ok(oldFormat.some(p => p.delivery.startsWith("PRIVATE SECRET")));
-        if (member === owner) {
-          await page.$eval(rows + ":last-child", el => el.scrollIntoView({ block: "end" }));
-          for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1550 });
-          await page.waitForFunction(sel => document.querySelectorAll(sel).length > 20, { timeout: 16000 }, rows);
-          assert.ok(requests.some(url => /\/products\?limit=20&before=[a-f0-9]{24}/.test(url)));
-        } else {
+        if (member === admin) {
           const beforeJump = requests.length;
           await page.$eval('[data-table-id="admin.shop-products"] input[type="number"]', input => {
             input.value = "2";
@@ -160,6 +155,10 @@ test(
           assert.equal(await page.$eval("[data-mobile-bottom-nav]", el => getComputedStyle(el).visibility), "visible");
           await page.evaluate(() => App.navigate("/shop?tab=catalog"));
           await page.waitForFunction(sel => document.querySelectorAll(sel).length === 20, {}, rows);
+          await page.$eval(rows + ":last-child", el => el.scrollIntoView({ block: "end" }));
+          for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1550 });
+          await page.waitForFunction(sel => document.querySelectorAll(sel).length > 20, { timeout: 16000 }, rows);
+          assert.ok(requests.some(url => /\/products\?limit=20&before=[a-f0-9]{24}/.test(url)));
         }
         if (member === admin) {
           const product = await page.$eval(rows, el => ({ id: el.dataset.shopProduct, sku: el.cells[1].textContent }));
