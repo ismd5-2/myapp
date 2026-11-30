@@ -69,6 +69,12 @@
     const analyticsCheckbox = dialog.querySelector("[data-cookie-analytics]");
     const customize = dialog.querySelector('[data-cookie-action="customize"]');
     const save = dialog.querySelector('[data-cookie-action="save"]');
+    const resizeObserver =
+      document.body.dataset.appAuthenticated === "false" && typeof ResizeObserver === "function"
+        ? new ResizeObserver(() => {
+            document.documentElement.style.setProperty("--app-cookie-consent-height", dialog.offsetHeight + "px");
+          })
+        : null;
 
     function show(preferCustomize = false) {
       const existing = readPreference();
@@ -76,7 +82,10 @@
       preferences.hidden = !preferCustomize;
       customize.hidden = preferCustomize;
       save.hidden = !preferCustomize;
-      if (!dialog.isConnected) (document.querySelector("[data-cookie-mount]") || document.body).append(dialog);
+      if (!dialog.isConnected) {
+        document.body.append(dialog);
+        resizeObserver?.observe(dialog);
+      }
       dialog.hidden = false;
       if (preferCustomize) analyticsCheckbox.focus();
     }

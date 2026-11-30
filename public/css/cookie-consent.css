@@ -40,7 +40,17 @@
 }
 @media (max-width: 480px) {
   .app-cookie-consent { inset-inline: 10px; width: calc(100% - 20px); padding: 12px; }
-  [data-cookie-mount] .app-cookie-consent { position: static; width: 100%; margin-block: 0 12px; }
+  body[data-app-authenticated="false"] > .app-cookie-consent {
+    max-height: 56vh;
+    max-height: 56dvh;
+  }
+  html:has(body[data-app-authenticated="false"] > .app-cookie-consent:not([hidden])) {
+    --app-cookie-consent-space: calc(var(--app-cookie-consent-height, 0px) + max(16px, env(safe-area-inset-bottom, 0px)) + 8px);
+    scroll-padding-bottom: var(--app-cookie-consent-space);
+  }
+  body[data-app-authenticated="false"]:has(> .app-cookie-consent:not([hidden])) {
+    padding-bottom: var(--app-cookie-consent-space);
+  }
   .app-cookie-consent__heading { gap: 8px; }
   .app-cookie-consent__icon { display: none; }
   .app-cookie-consent h2 { font-size: 1rem; margin-bottom: 4px; }

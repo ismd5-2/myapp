@@ -61,6 +61,57 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
     await page.goto(base + "/", { waitUntil: "domcontentloaded" });
     assert.equal(await page.$("[data-user-quick-access]"), null);
     assert.equal(await page.$("[data-mobile-bottom-nav]"), null);
+    const consent = "#app-cookie-consent[data-nosnippet]";
+    await page.waitForFunction(() => !document.body.classList.contains("page-loading"));
+    await page.waitForSelector(consent, { visible: true });
+    for (const [width, height] of [
+      [320, 844],
+      [337, 337],
+      [390, 844],
+      [1280, 844]
+    ]) {
+      await page.setViewport({ width, height });
+      const geometry = await page.$eval(consent, banner => {
+        const { bottom, right, height } = banner.getBoundingClientRect();
+        return {
+          position: getComputedStyle(banner).position,
+          bottomGap: Math.round(innerHeight - bottom),
+          rightGap: Math.round(innerWidth - right),
+          height
+        };
+      });
+      assert.equal(geometry.position, "fixed");
+      assert.equal(geometry.bottomGap, 16);
+      assert.equal(geometry.rightGap, width <= 480 ? 10 : 16);
+      if (width <= 480) assert.ok(geometry.height <= height * 0.56 + 1);
+    }
+    await page.setViewport({ width: 337, height: 337 });
+    await page.click(consent + ' [data-cookie-action="customize"]');
+    const save = consent + ' [data-cookie-action="save"]';
+    await page.waitForSelector(save, { visible: true });
+    assert.equal(
+      await page.$eval(save, button => {
+        const rect = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2));
+      }),
+      true
+    );
+    const contact = '#kt_app_content_container a[href="/support/contact"]';
+    await page.$eval(contact, link => link.scrollIntoView({ block: "end" }));
+    await page.waitForFunction(
+      (contact, consent) => {
+        const link = document.querySelector(contact);
+        const rect = link.getBoundingClientRect();
+        return (
+          rect.bottom < document.querySelector(consent).getBoundingClientRect().top &&
+          link.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))
+        );
+      },
+      {},
+      contact,
+      consent
+    );
+    await page.setViewport({ width: 320, height: 844 });
     const cookies = await sessionCookies(base, session.token);
     await page.setCookie(...cookies.filter(cookie => cookie.name !== "qit_cookie_consent"));
     await page.evaluateOnNewDocument(() => {
@@ -72,7 +123,6 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
     });
     await page.goto(base + "/admin", { waitUntil: "networkidle0" });
     await page.waitForFunction(() => window.App?.navigate && !document.body.classList.contains("page-loading"));
-    const consent = "#app-cookie-consent[data-nosnippet]";
     await page.waitForSelector(consent, { visible: true });
     const spacing = await page.evaluate(() => ({
       barHeight: document.querySelector("[data-mobile-bottom-nav]").getBoundingClientRect().height,
