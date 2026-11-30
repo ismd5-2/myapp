@@ -48,17 +48,28 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
+      - name: Check Nginx test scope
+        id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci-workflow-scope.js .github/workflows/nginx-manager.yml "$BASE_SHA" "$HEAD_SHA"
       - uses: actions/setup-node@v4
+        if: steps.scope.outputs.run != 'false'
         with:
           node-version: '22'
           cache: npm
       - run: npm ci --ignore-scripts --prefer-offline --no-audit
+        if: steps.scope.outputs.run != 'false'
       - name: Verify real Fleet request body transport
+        if: steps.scope.outputs.run != 'false'
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends nginx php-cli
           sudo env NODE_BIN="$(command -v node)" python3 test/integration/nginx-request-body.test.py
       - name: Start disposable Mongo
+        if: steps.scope.outputs.run != 'false'
         run: |
           docker run -d --name nginx-manager-mongo --ulimit nofile=65536:65536 -p 127.0.0.1:37111:27017 mongo:7 mongod --bind_ip_all --setParameter ttlMonitorEnabled=false
           for attempt in {1..30}; do
@@ -67,13 +78,14 @@ jobs:
           done
           exit 1
       - name: Verify Nginx host, HTTP, Mongo and UI
+        if: steps.scope.outputs.run != 'false'
         run: |
           set -o pipefail
           export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
           python3 test/unit/nginx-host.test.py
           node --test --test-concurrency=1 test/integration/nginx-manager-mongo.test.js test/browser/nginx-manager.browser.test.js  2>&1 | tee nginx-manager.log
       - name: Preserve evidence
-        if: always()
+        if: always() && steps.scope.outputs.run != 'false'
         uses: actions/upload-artifact@v4
         with:
           name: nginx-manager-evidence
@@ -82,5 +94,5 @@ jobs:
             /tmp/nginx-manager-*.png
           retention-days: 7
       - name: Remove owned fixture
-        if: always()
+        if: always() && steps.scope.outputs.run != 'false'
         run: docker rm -fv nginx-manager-mongo || true

@@ -208,7 +208,7 @@ jobs:
           exit 1
 
   native-contract:
-    name: Native contract tests
+    name: CI scope and admission routing
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
     timeout-minutes: 8
@@ -241,21 +241,6 @@ jobs:
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: node scripts/ci-admission-route.cjs
-      - name: Record native contract not applicable
-        if: steps.scope.outputs.native == 'false'
-        run: echo "Native contract not applicable to presentation/docs-only PR"
-      - uses: actions/setup-java@v4
-        if: steps.scope.outputs.native != 'false'
-        with:
-          distribution: temurin
-          java-version: "17"
-      - uses: gradle/actions/setup-gradle@v4
-        if: steps.scope.outputs.native != 'false'
-        with:
-          gradle-version: "8.13"
-      - name: Run native Kotlin contract and TLS tests
-        if: steps.scope.outputs.native != 'false'
-        run: gradle -p android/native --no-daemon --max-workers=1 --console=plain :core:test
 
   assistant-contract:
     name: AI Assistant

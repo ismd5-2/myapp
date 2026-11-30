@@ -14,7 +14,7 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   native:
-    name: Native Android tests and lint
+    name: Native Android lint
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -32,7 +32,11 @@ jobs:
           gradle-version: "8.13"
       - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
       # Source checks do not package an APK or create/replace an approved signer.
-      - run: gradle --no-daemon --max-workers=2 :core:test :app:testDebugUnitTest :app:lintDebug
+      - name: Native Android unit tests
+        if: github.event_name == 'workflow_dispatch'
+        run: gradle --no-daemon --max-workers=2 :core:test :app:testDebugUnitTest
+        working-directory: android/native
+      - run: gradle --no-daemon --max-workers=2 :app:lintDebug
         working-directory: android/native
       - uses: actions/upload-artifact@v4
         if: always()

@@ -74,6 +74,7 @@
     "scripts/ci-lab-ui-inputs.test.py",
     "scripts/ci-lab-upstream.test.py",
     "scripts/ci-multirole-queue.test.py",
+    "scripts/ci-test-files.js",
     "scripts/load-test.js",
     "scripts/navigation-smoke.js",
     "scripts/public-browser-smoke.js",

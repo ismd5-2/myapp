@@ -11,6 +11,7 @@ on:
       - Docker D4 Browser Acceptance
       - Nginx Manager integrity
       - Android Agent
+      - Native Android CI
       - Consolidated UI CI
       - Consolidated Security CI
       - Consolidated Operations CI
