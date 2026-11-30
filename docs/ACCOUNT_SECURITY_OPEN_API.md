@@ -16,10 +16,10 @@
 - **Email changes** are restricted to administrators, from their own Profile or Admin → Users. Confirmation and recent session authentication remain required; email verification messages are unnecessary. The new email is marked verified. Invalid/duplicate addresses are rejected, old tokens and other sessions are revoked, and the administrator's current session is retained when changing their own email. Email, token/session revocation and audit commit in one MongoDB transaction; an audit failure rolls everything back. To correct a mistaken address, an administrator submits the correct address using the same form. Old links remain invalid.
 - **/open-api** provides the localized guide, base URL, authentication, cURL/Node.js examples, endpoint parameters/schemas, errors and limits. Endpoint details share the `/api/core/openapi.json` specification. `/api/core` and `/api/core/docs` redirect to the guide. The contract covers `/api/core/v1`, rather than all internal APIs.
 
-## Bằng chứng kiểm thử cục bộ — 2026-12-01
+## Nghiệm thu trên Quangpro — 2026-12-01
 
-- Static checks, đối chiếu 8.404 khóa Việt/Anh, hướng dẫn Admin, định dạng JavaScript và release hygiene: đạt.
-- 23 unit tests liên quan và 4 nhóm tích hợp MongoDB: đạt, không bỏ qua. Bao gồm quyền chủ key, thu hồi phiên HTTP/Socket.IO, email trùng, giới hạn vai trò và hoàn tác email/token/phiên khi audit lỗi.
-- Chromium: Việt/Anh × sáng/tối × 320/390/1280px; mở endpoint, không tràn ngang, tạo/sửa/ẩn key, lịch sử, hủy/xác nhận đăng xuất toàn bộ, admin tự đổi email và giữ phiên: đạt.
-- Fast CI đã chạy. Các fixture PHP thiếu ở môi trường tối giản được bổ sung và 26 kiểm thử Docker/Update cùng 45 kiểm thử gate/khởi tạo liên quan đã chạy lại đạt. Bộ Fast CI còn có hai hạn chế môi trường: Node inspector/Unix socket bị sandbox chặn và bộ kiểm tra RPM từ chối thư viện zstd có chủ sở hữu khác root. Chưa có kết quả Fast CI đạt toàn bộ trên môi trường chuẩn.
-- CI GitHub, merge và production chưa thực hiện; kết quả cục bộ chưa được dùng làm chứng nhận phát hành.
+- Đồng bộ với `main@825ef912b0c35649d72bebf49f8af3b709e33c11`, giữ thay đổi xác thực lại khi liên kết tài khoản.
+- Node.js 22: Fast CI đạt 2.039/2.039, không lỗi, không bỏ qua. Static checks, 8.413 khóa Việt/Anh, hướng dẫn Admin, định dạng và release hygiene đạt; Test Registry đồng bộ 809 tệp.
+- Bảy nhóm MongoDB/Chromium đạt 17/17 kiểm thử, không bỏ qua: phiên đăng nhập, phê duyệt, API key, hoạt động cá nhân, hoàn tác email/token/phiên khi audit lỗi, xác thực lại khi liên kết và cuộn lịch sử/realtime.
+- Giao diện Việt/Anh × sáng/tối × 320/390/1280px đạt; kiểm thao tác tạo/sửa/ẩn key, hủy/xác nhận đăng xuất toàn bộ và admin tự đổi email rồi giữ phiên. MongoDB dùng replica set cách ly, giới hạn tài nguyên và `nofile=65535`, không dùng dữ liệu production.
+- Bằng chứng CI GitHub đúng commit, merge và runtime production được ghi tại PR phát hành. Không dispatch Full CI cho đợt này.
