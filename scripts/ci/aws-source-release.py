@@ -97,6 +97,8 @@ def command_error(args, error):
             "invalid_target", "github_ci_token_missing", "invalid_repository",
             "github_ci_unavailable", "ci_not_passed", "main_sha_changed",
             "public_source_context_rejected", "public_source_repository_rejected", "public_source_run_unverified",
+            "public_recovery_context_rejected", "public_recovery_deploy_unverified",
+            "public_recovery_source_ci_unverified",
         )))
     if (len(args) == 4 and tuple(args[:3]) == ("php", str(ADMIN_OPERATIONS), "admin-operations")
             and args[3] in ("capacity-reserve", "capacity-release")):
@@ -294,13 +296,16 @@ class Production:
         self.editor = None
         self.previous_editor = None
         self.running_sha = None
+        self.public_recovery_source = None
 
-    def command(self, *args, data=None, timeout=60, visible=False, raw=False):
+    def command(self, *args, data=None, timeout=60, visible=False, raw=False, extra_env=None):
         # Never include stderr/arguments in an error: Compose/env/backup may be private.
         # The editor launches this coordinator from a forced SSH command. Its
         # local helpers must parse their own arguments, not the SSH request.
         env = os.environ.copy()
         env.pop("SSH_ORIGINAL_COMMAND", None)
+        if extra_env:
+            env.update(extra_env)
         try:
             result = subprocess.run(args, input=data, stdout=None if visible else subprocess.PIPE,
                                     stderr=None if visible else subprocess.PIPE, timeout=timeout,
@@ -672,17 +677,55 @@ class Production:
         require(self.repository == "ismd5-2/myapp" and os.environ.get("QUANGIT_DEPLOY_WORKFLOW") == "1"
                 and os.environ.get("QUANGIT_CI_VERIFIED_SHA") == self.sha,
                 "public_source_context_rejected")
+        self.switch_ci_verifier(cleanup, verify_sha=self.sha)
+        self.public_recovery_source = self.sha
+
+    def switch_ci_verifier(self, cleanup, verify_sha=None):
         target = HOST_UPDATE / "verify-release-ci.php"
         source = ROOT / "scripts/verify-release-ci.php"
         metadata = target.lstat()
         require(stat.S_ISREG(metadata.st_mode) and metadata.st_uid == os.geteuid()
                 and not (metadata.st_mode & 0o022) and source.is_file() and not source.is_symlink(),
                 "public_source_verifier_untrusted")
-        # Verify with the checked-out code before changing the installed copy.
+        if verify_sha:
+            self.command("php", str(source), verify_sha)
         # Fleet calls the installed helper while the release lock is held.
-        self.command("php", str(source), self.sha)
         cleanup.callback(atomic, target, target.read_bytes(), stat.S_IMODE(metadata.st_mode))
         atomic(target, source.read_bytes())
+
+    def public_recovery_env(self, journal):
+        return {
+            "QUANGIT_PUBLIC_RECOVERY_TARGET": journal["sha"],
+            "QUANGIT_PUBLIC_RECOVERY_SOURCE": self.public_recovery_source,
+        }
+
+    def prepare_public_recovery(self, source_sha, journal):
+        require(self.repository == "ismd5-2/myapp" and bool(SHA.fullmatch(source_sha))
+                and self.git("rev-parse", "origin/main") == source_sha,
+                "public_recovery_context_rejected")
+        for relative in ("scripts/ci/aws-source-release.py", "scripts/ci/production-target-compose-guard.py",
+                         "scripts/ci/production-compose-template.py", "scripts/verify-release-ci.php",
+                         "ops/production/aws-source-compose.json"):
+            path = ROOT / relative
+            require(path.is_file() and not path.is_symlink() and
+                    path.read_bytes() == self.command("git", "-C", str(APP), "show",
+                                                      source_sha + ":" + relative, raw=True),
+                    "public_recovery_source_mismatch")
+        self.public_recovery_source = source_sha
+        # Recheck historical evidence before stopping services during manual recovery.
+        self.command("php", str(ROOT / "scripts/verify-release-ci.php"), journal["old_sha"],
+                     extra_env=self.public_recovery_env(journal))
+
+    def finish_recovery_fleet(self, journal):
+        if not self.public_recovery_source or journal.get("previous_editor"):
+            self.fleet("end")
+            return
+        # The baseline helper was restored with the other helpers. Give only
+        # the Fleet recovery call the new verifier, then restore the old copy.
+        with ExitStack() as cleanup:
+            self.switch_ci_verifier(cleanup)
+            self.command("php", str(FLEET), "--release", "end", timeout=120,
+                         extra_env=self.public_recovery_env(journal))
 
     def install_helpers(self):
         require(bool(SHA.fullmatch(self.sha)) and self.git("rev-parse", "HEAD") == self.sha,
@@ -744,7 +787,7 @@ class Production:
             c = json.loads(self.command("docker", "inspect", PROJECT + "-" + name + "-1"))[0]
             require(c["Id"] == journal["data_ids"][name], "recovery_data_identity_mismatch")
         self.restart_watch()
-        self.fleet("end")
+        self.finish_recovery_fleet(journal)
         self.mark(journal, "rolled_back")
         print("PASS: old source, exact images and Compose restored without database recreation or rebuild")
 
@@ -756,7 +799,10 @@ def main():
     modes.add_argument("--preflight", action="store_true")
     modes.add_argument("--editor-local", metavar="RECEIPT")
     modes.add_argument("--recover", action="store_true", help="Restore only the root-owned interrupted release")
+    parser.add_argument("--public-recovery-source", metavar="MAIN_SHA",
+                        help="Verified current main SHA supplying this Public recovery controller")
     args = parser.parse_args()
+    require(args.public_recovery_source is None or args.recover, "public_recovery_context_rejected")
     os.umask(0o077)
     require(bool(SHA.fullmatch(args.target)), "target_sha_invalid")
     lock_fd = os.open("/tmp/quangit-deploy.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
@@ -785,6 +831,8 @@ def main():
             for service in DATA:
                 c = json.loads(runtime.command("docker", "inspect", PROJECT + "-" + service + "-1"))[0]
                 require(c["Id"] == journal["data_ids"][service], "recovery_data_changed")
+            if args.public_recovery_source:
+                runtime.prepare_public_recovery(args.public_recovery_source, journal)
             runtime.restore(journal)
             runtime.lease = journal.get("lease")
             runtime.release_capacity()
