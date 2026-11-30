@@ -104,8 +104,22 @@ async function page(input = {}) {
     budget: budget()
   };
 }
+async function series(stream) {
+  const rows = await collection()
+    .find(
+      { stream, resolution: "5m", expiresAt: { $gt: new Date() } },
+      {
+        projection: { _id: 0, at: 1, values: 1, identity: 1 },
+        maxTimeMS: 2000
+      }
+    )
+    .sort({ at: 1 })
+    .limit(LIMITS.recentSlots)
+    .toArray();
+  return rows;
+}
 function budget() {
   const maxRecords = LIMITS.streams * (LIMITS.recentSlots + LIMITS.hourlySlots);
   return { ...LIMITS, maxRecords, maxRawPayloadBytes: maxRecords * LIMITS.maxPayloadBytes, state };
 }
-module.exports = { init, write, page, budget, point, LIMITS };
+module.exports = { init, write, page, series, budget, point, LIMITS };

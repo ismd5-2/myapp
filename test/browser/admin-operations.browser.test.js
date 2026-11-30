@@ -186,6 +186,23 @@ test(
                     const request = App.request;
                     App.request = (url, options) => {
                       const path = new URL(url, location.origin);
+                      if (path.pathname.endsWith("/redis/trends"))
+                        return Promise.resolve({
+                          data: {
+                            items: [
+                              {
+                                at: "2026-11-01T10:00:00Z",
+                                identity: "fixture:boot",
+                                values: { redisMemoryBytes: 1048576 }
+                              },
+                              {
+                                at: "2026-11-01T10:05:00Z",
+                                identity: "fixture:boot",
+                                values: { redisMemoryBytes: 2097152 }
+                              }
+                            ]
+                          }
+                        });
                       if (path.pathname.endsWith("/redis/keys")) {
                         const next = path.searchParams.has("cursor");
                         if (
@@ -221,6 +238,12 @@ test(
                       return request(url, options);
                     };
                   });
+                  await page.$eval("[data-redis-trend-chart]", chart => (chart.closest("details").open = true));
+                  await page.waitForSelector("[data-redis-trend-chart] .apexcharts-canvas");
+                  await page.$eval("[data-redis-trend-chart]", chart => (chart.closest("details").open = false));
+                  await page.waitForFunction(
+                    () => !document.querySelector("[data-redis-trend-chart] .apexcharts-canvas")
+                  );
                   const prefixInput = inspector + ' input[type="text"]';
                   const keyType = inspector + ' select:has(option[value="string"])';
                   await page.waitForSelector(prefixInput);

@@ -188,6 +188,8 @@ async function init() {
   await CoreJob.init();
   await recoverExpired();
   register("core.echo", async payload => ({ message: String(payload?.message || "").slice(0, 500) }));
+  const cacheRebuild = require("./cacheRebuild");
+  register(cacheRebuild.kind, cacheRebuild.runJob);
   stopped = false;
   schedule(0);
 }

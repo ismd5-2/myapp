@@ -21,7 +21,8 @@
     let disposed = false,
       generation = 0,
       data = null,
-      modal = null;
+      modal = null,
+      disposeTrends;
     const pagers = new Map(),
       controllers = new Set(),
       menus = new Set();
@@ -171,6 +172,8 @@
     };
     const cleanupView = () => {
       generation++;
+      disposeTrends?.();
+      disposeTrends = null;
       modal?.dispose();
       modal = null;
       for (const pager of pagers.keys()) pager.destroy();
@@ -338,6 +341,107 @@
         }
       );
     }
+    function redisTrends(parent) {
+      const details = n("details", "", "mt-4");
+      details.append(n("summary", t("redis_trends"), "fw-semibold"));
+      const chartHost = n("div", "", "mt-3");
+      chartHost.dataset.redisTrendChart = "1";
+      const source = n("select", "", "form-select form-select-sm");
+      const metric = n("select", "", "form-select form-select-sm");
+      const metrics = {
+        redisMemoryBytes: ["redis_memory", "MiB", 1048576],
+        redisEvictionsInSample: ["redis_evictions", "", 1],
+        redisErrorsInSample: ["redis_errors_in_sample", "", 1],
+        redisLatencyMs: ["redis_latency", "ms", 1]
+      };
+      const option = (control, value, label) => {
+        const item = n("option", label);
+        item.value = value;
+        control.append(item);
+      };
+      for (const [key, [label]] of Object.entries(metrics)) option(metric, key, t(label));
+      details.append(n("p", t("redis_trends_note"), "text-muted mt-3 mb-2"));
+      field(details, t("redis_trends_source"), source);
+      field(details, t("metrics"), metric);
+      const expected = generation;
+      let samples = [],
+        chart = null,
+        loaded = false,
+        loading = false;
+      const live = () => active() && expected === generation;
+      const destroyChart = () => {
+        chart?.destroy();
+        chart = null;
+      };
+      async function draw() {
+        if (!loaded || !details.open || !live()) return;
+        destroyChart();
+        chartHost.replaceChildren();
+        const [label, unit, divisor] = metrics[metric.value];
+        const data = [];
+        for (const point of samples) {
+          if (point.identity !== source.value) continue;
+          const previous = data.at(-1)?.[0];
+          if (previous && point.at - previous > 600000) data.push([previous + 300000, null]);
+          const value = point.values?.[metric.value];
+          data.push([point.at, Number.isFinite(value) ? value / divisor : null]);
+        }
+        if (!data.some(([, value]) => value !== null)) {
+          chartHost.textContent = t("insufficient_data");
+          return;
+        }
+        if (!window.ApexCharts) throw new Error(t("unavailable"));
+        chart = new window.ApexCharts(chartHost, {
+          chart: {
+            type: "line",
+            height: 240,
+            animations: { enabled: false },
+            toolbar: { show: false },
+            foreColor: "var(--bs-gray-600)"
+          },
+          stroke: { width: 2 },
+          markers: { size: 3 },
+          xaxis: { type: "datetime" },
+          yaxis: { min: 0, labels: { formatter: value => Number(value.toFixed(2)) + (unit ? " " + unit : "") } },
+          tooltip: { x: { formatter: value => App.formatDateTime(value) } },
+          series: [{ name: t(label), data }]
+        });
+        await chart.render();
+      }
+      async function load() {
+        if (loading || !live()) return;
+        loading = true;
+        try {
+          const result = await api("/redis/trends");
+          if (!live()) return;
+          samples = result.items.map(point => ({ ...point, at: Date.parse(point.at) }));
+          const last = source.value;
+          const newest = new Map(samples.map(point => [point.identity, point.at]));
+          source.replaceChildren();
+          for (const [id, at] of [...newest].sort((a, b) => b[1] - a[1]))
+            option(source, id, (id?.split(":")[0].slice(0, 8) || "—") + " · " + App.formatDateTime(at));
+          if (newest.has(last)) source.value = last;
+          loaded = true;
+          await draw();
+        } finally {
+          loading = false;
+        }
+      }
+      const report = error => {
+        if (live() && error.name !== "AbortError") {
+          chartHost.textContent = error.message;
+          App.toast(error.message, true);
+        }
+      };
+      details.ontoggle = () => {
+        if (details.open) void (loaded ? draw() : load()).catch(report);
+        else destroyChart();
+      };
+      source.onchange = metric.onchange = () => void draw().catch(report);
+      details.append(button(t("redis_refresh_status"), load), chartHost);
+      parent.append(details);
+      disposeTrends = destroyChart;
+    }
     async function redis() {
       const overview = box(t("section_redis"));
       const metrics = n("div", t("loading"), "my-3");
@@ -362,6 +466,7 @@
           n("p", t(state || "unavailable"), "fw-semibold mb-2"),
           readings([
             ["measured", App.formatDateTime(data.measuredAt || sample.measuredAt) || "—"],
+            ["redis_trends_source", t("redis_source_server")],
             ["redis_memory", memory(info.used_memory)],
             ["redis_memory_limit", Number(info.maxmemory) === 0 ? t("redis_unlimited") : memory(info.maxmemory)],
             ["redis_server_hit_rate", number(data.window?.hitRatePct, "%")],
@@ -370,6 +475,8 @@
             ["redis_blocked_clients", number(info.blocked_clients)]
           ])
         );
+        if (data.state === "available" && data.window?.hitRatePct == null)
+          metrics.append(n("p", t("redis_hit_rate_waiting"), "text-muted mt-2 mb-0"));
         if (data.info) {
           const details = n("details", "", "mt-3");
           details.append(
@@ -408,12 +515,14 @@
         metrics.append(slowlog);
       };
       overview.append(button(t("redis_refresh_status"), refreshStatus), metrics);
+      redisTrends(overview);
       const history = box(t("history"));
       historyTable(history, "admin.redis-metric-history", "/redis/history", values =>
         readings([
           ["redis_memory", memory(values.redisMemoryBytes)],
           ["redis_server_hit_rate", number(values.redisServerHitRatePct, "%")],
           ["redis_total_evictions", number(values.redisEvictions)],
+          ["redis_errors_in_sample", number(values.redisErrorsInSample)],
           ["redis_uptime", number(values.redisUptimeSeconds, " s")],
           ["redis_latency", number(values.redisLatencyMs, " ms")],
           ["l1", number(values.l1HitRate, "%")]

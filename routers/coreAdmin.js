@@ -8,6 +8,7 @@ const validation = require("../services/validation");
 const recentAuth = require("../middleware/recentAuth");
 const AppError = require("../services/appError");
 const idempotency = require("../services/apiIdempotency");
+const cacheRebuild = require("../services/cacheRebuild");
 
 const router = express.Router();
 router.use(auth, admin);
@@ -226,7 +227,22 @@ router.get("/cache/monitor", (req, res) => {
   return res.apiSuccess(services.cacheMonitoring.snapshot());
 });
 
+router.post("/cache/rebuild/preview", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await cacheRebuild.preview(req.user, req.body?.namespace));
+});
+
+router.get("/cache/rebuild/receipts/:id", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await cacheRebuild.receipt(req.user, req.params.id));
+});
+
 router.post("/cache/rebuild", async (req, res) => {
+  if (req.body?.planId !== undefined) {
+    const result = await cacheRebuild.apply(req, req.body);
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(result, result.job ? 202 : 200);
+  }
   const requestedGroup = req.body?.namespace;
   const namespace = typeof requestedGroup === "string" ? requestedGroup.trim() : "";
   if (requestedGroup !== undefined) {

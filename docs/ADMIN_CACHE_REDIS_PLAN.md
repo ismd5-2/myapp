@@ -22,6 +22,13 @@ Màn hình dùng ba nguồn đo. Bảng nhóm và đồ thị lấy số liệu 
 
 ## Kiểm thử và điều kiện phát hành
 
+### Theo dõi và nạp lại bộ nhớ đệm
+
+- Xu hướng Redis lấy mẫu 5 phút đã lưu, tối đa 24 giờ. Chọn từng tiến trình thu thập để xem bộ nhớ, số mục bị loại, lỗi hoặc độ trễ. Độ trễ và lỗi là số đo của ứng dụng. Bộ nhớ và số mục bị loại lấy từ Redis.
+- Xem trước liệt kê nhóm và số mục tại thời điểm đọc. Lệnh áp dụng đúng danh sách nhóm đã xác nhận trong vòng hai phút. Nạp tất cả chạy nền khi Redis kết nối. Trung tâm tác vụ và kết quả nạp lại hiển thị tiến trình đã thực thi.
+- Kết quả từng nhóm gồm số mục đã xóa tại tiến trình thực thi, kết quả nạp lại và kết quả gửi qua Redis. Tiến trình có hỗ trợ xác nhận phản hồi sau khi xử lý hoặc báo lỗi. Trạng thái từng phần xuất hiện khi Redis không khả dụng, thiếu xác nhận hoặc có lỗi. Các tiến trình đang mất kết nối và các bản cũ có thể vắng mặt trong dữ liệu xác nhận.
+- Nếu có kết quả từng phần, đối chiếu trạng thái Redis và thử luồng dùng bộ nhớ đệm trên các máy chủ liên quan. Khi nạp lại sau lỗi, mở bản xem trước mới để kiểm tra phạm vi.
+
 - Kiểm tra vi/en, giao diện sáng/tối và kích thước 320, 390 và 1280 px. Thử đổi nhóm nhanh, mất Socket.IO, giữ bộ lọc khi tải tiếp, khóa hết hạn giữa lúc duyệt và các quyền đọc, xem giá trị, sửa.
 - Dùng MongoDB và Redis thử nghiệm để kiểm tra xung đột bản xem trước, bảo toàn TTL, yêu cầu sửa không hợp lệ, mất kết nối và phục hồi. Đối chiếu nhật ký thao tác cùng kết quả thực tế.
 - Trước khi merge, đối chiếu `main` hiện tại và kiểm tra các workflow bắt buộc cho đúng commit. Sau triển khai, đối chiếu SHA, health/readiness, mở trang Bộ nhớ đệm và xác minh luồng đọc Redis bằng tài khoản được cấp quyền. Kiểm thử ghi và diễn tập lỗi dùng môi trường thử nghiệm.

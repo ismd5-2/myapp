@@ -57,6 +57,17 @@ for (const action of ["capacity-reserve", "capacity-release", "cleanup-preview",
 router.get("/redis/server", check("cache.read"), async (req, res) =>
   res.apiSuccess(require("../services/adminOperations").snapshot(req.user).sections.redis)
 );
+router.get("/redis/trends", check("cache.read"), async (req, res) => {
+  const metrics = ["redisMemoryBytes", "redisEvictionsInSample", "redisErrorsInSample", "redisLatencyMs"];
+  const rows = await require("../services/adminOperationHistory").series(8);
+  return res.apiSuccess({
+    items: rows.map(({ at, identity, values }) => ({
+      at,
+      identity,
+      values: Object.fromEntries(metrics.map(metric => [metric, values?.[metric] ?? null]))
+    }))
+  });
+});
 router.get("/redis/history", check("cache.read"), async (req, res) => {
   const result = await require("../services/adminOperationHistory").page({ ...req.query, stream: 8 });
   res.apiSuccess({
