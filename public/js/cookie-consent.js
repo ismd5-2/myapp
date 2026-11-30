@@ -20,10 +20,51 @@
     document.cookie = COOKIE_NAME + "=" + value + "; Path=/; Max-Age=" + MAX_AGE_SECONDS + "; SameSite=Lax" + secure;
   }
 
+  function renderDialog() {
+    const text = key => App.escapeHtml(App.t(key));
+    const template = document.createElement("template");
+    template.innerHTML = `
+      <section id="app-cookie-consent" class="app-cookie-consent" role="dialog" aria-modal="false"
+        aria-labelledby="app-cookie-consent-title" aria-describedby="app-cookie-consent-description" data-nosnippet hidden>
+        <div class="app-cookie-consent__body">
+          <div class="app-cookie-consent__heading">
+            <span class="app-cookie-consent__icon" aria-hidden="true">🍪</span>
+            <div>
+              <h2 id="app-cookie-consent-title">${text("frontend.cookie_consent.title")}</h2>
+              <p id="app-cookie-consent-description">${text("frontend.cookie_consent.description")}
+                <a href="/privacy" class="disable-smooth">${text("legal.privacy")}</a>.
+              </p>
+            </div>
+          </div>
+          <div class="app-cookie-consent__preferences" data-cookie-preferences hidden>
+            <div class="app-cookie-consent__category">
+              <div>
+                <strong>${text("frontend.cookie_consent.necessary")}</strong>
+                <p>${text("frontend.cookie_consent.necessary_help")}</p>
+              </div>
+              <span class="app-cookie-consent__required">${text("frontend.cookie_consent.required")}</span>
+            </div>
+            <label class="app-cookie-consent__category app-cookie-consent__category--choice">
+              <span>
+                <strong>${text("frontend.cookie_consent.analytics")}</strong>
+                <span class="app-cookie-consent__help">${text("frontend.cookie_consent.analytics_help")}</span>
+              </span>
+              <input type="checkbox" data-cookie-analytics aria-label="${text("frontend.cookie_consent.allow_analytics")}" />
+            </label>
+          </div>
+        </div>
+        <div class="app-cookie-consent__actions">
+          <button type="button" class="btn btn-sm btn-light-primary" data-cookie-action="customize">${text("frontend.cookie_consent.customize")}</button>
+          <button type="button" class="btn btn-sm btn-light" data-cookie-action="necessary">${text("frontend.cookie_consent.reject")}</button>
+          <button type="button" class="btn btn-sm btn-primary" data-cookie-action="accept">${text("frontend.cookie_consent.accept")}</button>
+          <button type="button" class="btn btn-sm btn-primary" data-cookie-action="save" hidden>${text("frontend.cookie_consent.save")}</button>
+        </div>
+      </section>`;
+    return template.content.firstElementChild;
+  }
+
   function init() {
-    const dialog = document.getElementById("app-cookie-consent");
-    if (!dialog || dialog.dataset.initialized === "true") return;
-    dialog.dataset.initialized = "true";
+    const dialog = renderDialog();
     const preferences = dialog.querySelector("[data-cookie-preferences]");
     const analyticsCheckbox = dialog.querySelector("[data-cookie-analytics]");
     const customize = dialog.querySelector('[data-cookie-action="customize"]');
@@ -35,6 +76,7 @@
       preferences.hidden = !preferCustomize;
       customize.hidden = preferCustomize;
       save.hidden = !preferCustomize;
+      if (!dialog.isConnected) (document.querySelector("[data-cookie-mount]") || document.body).append(dialog);
       dialog.hidden = false;
       if (preferCustomize) analyticsCheckbox.focus();
     }

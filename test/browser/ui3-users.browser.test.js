@@ -140,6 +140,18 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
       body
     );
     assert.equal(translationReads(), initialTranslationReads);
+    await page.$eval("[data-admin-search]", el => {
+      el.value = "no-user-expected@example.invalid";
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.waitForFunction(
+      () =>
+        document.querySelector("[data-users-search-message]")?.textContent === App.t("frontend.users.search_no_match")
+    );
+    await page.focus("[data-users-clear-filters]");
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(sel => document.querySelector(sel)?.children.length === 50, {}, body);
+    assert.equal(await page.$eval("[data-admin-search]", el => el.value), "");
     await page.locator("[data-admin-mobile-toggle]").click();
     await page.waitForSelector("[data-admin-mobile-drawer].show");
     await page.locator('[data-admin-mobile-view="analytics"]').click();
@@ -148,6 +160,15 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
       () => document.querySelector("[data-analytics-visitors]")?.closest("table")?.dataset.appInfiniteRemote === "1"
     );
     const analyticsTranslationReads = translationReads();
+    const today = '[data-analytics-period="1"]';
+    const fifteenDays = '[data-analytics-period="15"]';
+    await page.locator(today).click();
+    await page.waitForSelector(today + '[aria-pressed="true"]');
+    await page.focus(fifteenDays);
+    await page.keyboard.press("Enter");
+    await page.waitForSelector(fifteenDays + '[aria-pressed="true"]');
+    assert.equal(await page.$eval(fifteenDays, el => document.activeElement === el), true);
+    assert.equal(await page.$eval(today, el => el.getAttribute("aria-pressed")), "false");
     assert.ok(requests.some(url => url.includes("/api/admin/analytics/visitors?") && url.includes("limit=25")));
     await page.$eval("[data-analytics-search]", element => {
       element.value = "ui3-visitor-query";

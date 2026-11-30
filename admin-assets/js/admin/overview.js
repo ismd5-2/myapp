@@ -109,6 +109,23 @@
       const error = node("div", "", "alert alert-warning d-none");
       error.setAttribute("role", "status");
       const priority = node("div", "", "admin-operation-signals mt-4 mb-5");
+      const deploymentOutcome = run => {
+        if (!run?.status) return t("deployment_unverified");
+        const key = `update_management.labels.${run.status}`;
+        const label = App.t(`update_management.labels.${run.status}`);
+        return label === key ? t("deployment_unverified") : label;
+      };
+      const failedDeployment = run =>
+        [
+          "failure",
+          "timed_out",
+          "startup_failure",
+          "action_required",
+          "stale",
+          "rolled_back",
+          "recovery_required",
+          "scope_blocked"
+        ].includes(run?.status);
       const loading = node("p", App.t("common.loading"), "text-muted");
       loading.setAttribute("role", "status");
       const kpis = node("div", "", "row g-4 mb-5"),
@@ -306,16 +323,11 @@
           "status=active"
         ],
         ["failedJobs", "jobs", section => section?.data?.count, "status=failed"],
+        ["runtime", "updates", section => section?.data?.runtime?.releaseSha],
         [
           "release",
           "updates",
-          section => {
-            const status = section?.data?.deployments?.items?.[0]?.status;
-            if (status === "queued") return t("deploy_pending");
-            return ["success", "running", "failed", "pending", "interrupted"].includes(status)
-              ? t("deploy_" + status)
-              : null;
-          }
+          section => (section?.data?.latestDeployment ? deploymentOutcome(section.data.latestDeployment) : null)
         ],
         [
           "backup",
@@ -331,26 +343,56 @@
         const href = destinations.get(destination);
         if (!href) continue;
         const card = node("div", "", "admin-operation-card card card-bordered h-100");
-        const link = node("a", "", "card-body d-block px-4 py-3 text-body");
-        link.href = href + (query ? "&" + query : "");
+        const link = node(source === "release" ? "div" : "a", "", "card-body d-block px-4 py-3 text-body");
+        if (link.tagName === "A") link.href = href + (query ? "&" + query : "");
         link.dataset.operationSignal = source;
-        const value = node("strong", App.t("common.loading"), "d-block fs-3 my-1 text-break");
+        const value = node(
+          source === "release" ? "a" : "strong",
+          App.t("common.loading"),
+          "d-block fs-3 my-1 fw-bold text-break"
+        );
         const freshness = node("span", "", "d-block fs-8 text-muted text-break");
         link.append(node("span", t("signal_" + source), "fw-semibold text-break"), value, freshness);
         card.append(link);
         priority.append(card);
-        signals.set(source, { value, freshness, getValue });
+        signals.set(source, { value, freshness, getValue, href });
       }
       function renderPriority(snapshot) {
         for (const [source, signal] of signals) {
-          const section = snapshot.sections[source];
+          const section = snapshot.sections[source === "runtime" ? "release" : source];
           const value = signal.getValue(section);
+          const data = section?.data;
+          if (source === "runtime") {
+            signal.value.textContent = value || t("runtime_unverified");
+            signal.freshness.textContent = value
+              ? [
+                  t(data.runtime.source === "editor" ? "runtime_source_editor" : "runtime_source_process"),
+                  data.runtimeObservedAt ? App.formatDateTime(data.runtimeObservedAt) : t("runtime_unverified")
+                ].join(" · ")
+              : "";
+            continue;
+          }
+          if (source === "release") {
+            const run = data?.latestDeployment;
+            const exactRun = /^[1-9]\d*-[1-9]\d*$/.test(run?.runKey || "");
+            if (exactRun) signal.value.href = signal.href + "&deployRun=" + encodeURIComponent(run.runKey);
+            else signal.value.removeAttribute("href");
+            signal.value.textContent =
+              value ?? (data?.deploymentHistoryAvailable ? t("deployment_empty") : t("deployment_unverified"));
+            signal.value.classList.toggle("text-danger", failedDeployment(run));
+            signal.freshness.textContent = [
+              run?.sha?.slice(0, 12),
+              run?.startedAt ? App.formatDateTime(run.startedAt) : "",
+              run && !exactRun ? t("deployment_run_unverified") : ""
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            continue;
+          }
           signal.value.textContent = value ?? t("unavailable");
           signal.value.classList.toggle(
             "text-danger",
-            (typeof value === "number" && value > 0) ||
-              (source === "health" && section?.data?.status === "down") ||
-              (source === "release" && section?.data?.deployments?.items?.[0]?.status === "failed")
+            (typeof value === "number" && value > 0) || (source === "health" && section?.data?.status === "down")
           );
           signal.freshness.textContent = [
             value == null ? "" : t(section.state),
@@ -372,7 +414,10 @@
         if (smtp && !providerRows.some(row => row[0] === "smtp"))
           providerRows.push(["SMTP", smtp.status, smtp.measuredAt ? App.formatDateTime(smtp.measuredAt) : ""]);
         const deploy = snapshot.sections.release?.data?.deployments;
-        if (deploy) providerRows.push([reviewText("dossier_pipeline"), deploy.state, deploy.items?.[0]?.status]);
+        if (deploy) {
+          const data = snapshot.sections.release.data;
+          providerRows.push([reviewText("dossier_pipeline"), deploymentOutcome(data.latestDeployment)]);
+        }
         const backupStatus = snapshot.sections.backup?.data?.offsite;
         if (backupStatus)
           providerRows.push([
@@ -396,8 +441,10 @@
           ["jobs", snapshot.sections.failedJobs?.data?.count > 0, t("signal_failedJobs"), "status=failed"],
           [
             "updates",
-            snapshot.sections.release?.data?.deployments?.items?.[0]?.status === "failed",
-            t("deploy_failed")
+            failedDeployment(snapshot.sections.release?.data?.latestDeployment) &&
+              /^[1-9]\d*-[1-9]\d*$/.test(snapshot.sections.release.data.latestDeployment.runKey || ""),
+            t("deploy_failed"),
+            "deployRun=" + encodeURIComponent(snapshot.sections.release?.data?.latestDeployment?.runKey || "")
           ],
           ["backups", snapshot.sections.backup?.data?.checksum?.success === false, t("signal_backup")],
           [

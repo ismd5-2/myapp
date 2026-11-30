@@ -306,6 +306,7 @@
     "seo_issue_duplicate_description": "Duplicate description in this batch"
   },
   "help_center": {
+    "reopen_ticket": "Open an existing request",
     "navigation": "Support navigation",
     "overview": "Support center",
     "tickets": "My tickets",
@@ -333,9 +334,9 @@
     "shop": "Open shop",
     "new_ticket": "New ticket",
     "account_help": "Can't sign in?",
-    "contact_ticket": "Sign in to send a new request with details and images if needed.",
+    "contact_ticket": "Send a new request with a description and optional images. Guests can verify by email.",
     "contact_account": "Verify by email to create or continue a ticket when you cannot access your account.",
-    "contact_existing": "Open an existing request to read replies or add details.",
+    "contact_existing": "Read replies or add information. Guests can use their email and request code to reopen it.",
     "manage_intro": "Manage the content published in the support center.",
     "add_entry": "Add content",
     "edit_entry": "Edit",
@@ -354,6 +355,11 @@
     "publish_entry": "Save and publish"
   },
   "support": {
+    "guest_purpose": "What do you need help with?",
+    "guest_new_request": "Create a new support request",
+    "guest_open_existing": "Open an existing request",
+    "guest_send_existing": "Send link to open the request",
+    "guest_send_new": "Send link to create a request",
     "message_required": "Enter a ticket message.",
     "message_too_long": "The message exceeds 10,000 characters or contains too much formatting.",
     "retry": "Try again",
@@ -467,9 +473,9 @@
     "open_related": "Open linked ticket",
     "history": "Ticket history",
     "reopen": "Reopen ticket",
-    "guest_description": "Enter your email to receive a verification link. If you already have a ticket, enter its code to reopen the conversation.",
+    "guest_description": "Verify your email to send a new request or open an existing one.",
     "email": "Email address",
-    "existing_code": "Existing ticket code (optional)",
+    "existing_code": "Existing request code",
     "send_link": "Send verification link",
     "guest_sent": "If the details match, a support link will be sent to your email.",
     "from": "From",
@@ -1315,7 +1321,7 @@
     "password_too_simple": "Password must contain at least 2 of: lowercase, uppercase, digits or symbols.",
     "password_contains_identity": "Password must not contain your username, email or name.",
     "registration_disabled_title": "Member registration is closed",
-    "registration_disabled": "This website is not accepting new member registrations. Please check back later.",
+    "registration_disabled": "Registration is currently closed. Sign in if you have an account, or visit the Help Center for assistance.",
     "registration_consent": "I agree to the collection and processing of my personal data to create, manage and protect my account.",
     "registration_consent_required": "Please accept the Terms of Service and Privacy Policy before registering.",
     "registration_sign_in": "Sign in to an existing account"
@@ -1936,7 +1942,26 @@
     "migration_failed": "Storage operation failed; source files are retained.",
     "credentials_managed": "Manage active storage credentials in Core Platform > Storage."
   },
+  "public_home": {
+    "description": "{{appName}} provides online tools and help with its services. Sign in to access your account or visit the Help Center for guides.",
+    "actions": "Access {{appName}}"
+  },
   "frontend": {
+    "cookie_consent": {
+      "title": "Your privacy and cookies",
+      "description": "Essential cookies keep this website working. Analytics cookies are only used if you opt in.",
+      "necessary": "Essential cookies",
+      "necessary_help": "Sign-in, security, language and consent preferences. Always on.",
+      "required": "Required",
+      "analytics": "Analytics cookies",
+      "analytics_help": "Help us understand visits and improve the website; entirely optional.",
+      "allow_analytics": "Allow analytics cookies",
+      "customize": "Customize",
+      "reject": "Essential only",
+      "accept": "Accept all",
+      "save": "Save choices",
+      "settings": "Cookie settings"
+    },
     "addon_catalog": {
       "shown_in_quick_menu": "Shown in quick menu",
       "hidden_from_quick_menu": "Hidden from quick menu",
@@ -3397,11 +3422,20 @@
       "retry_summary": "Retry summary"
     },
     "task_center_v2": {
+      "journal_optional": "The optional journal is off.",
+      "journal_invalid": "The optional journal configuration is invalid.",
+      "github_sync_incomplete": "GitHub data could not be read. The CI list may be incomplete.",
+      "reconcile_incomplete": "A task source did not fully sync.",
+      "sync_not_recorded": "Not recorded",
+      "telemetry_details": "Technical details",
+      "archive_selection_changed": "Some tasks changed status. Review the selection before archiving.",
+      "archive_selection_unverified": "The selection could not be verified. Try again.",
+      "retry_loading": "Retry",
       "restore_review_checked": "Checked",
       "restore_review_pending": "Pending check",
       "restore_review_acknowledge": "Acknowledge review",
       "restore_review_confirm": "Confirm you reviewed the queues and external effects for this recovery.",
-      "reconcile_last_success": "Last successful check",
+      "reconcile_last_success": "Last successful sync",
       "recovery_phase_preflight": "Recovery preflight",
       "recovery_phase_isolation": "Isolating the application",
       "recovery_phase_checkpoint": "Creating a rollback checkpoint",
@@ -3720,6 +3754,7 @@
       "all_endpoints": "All endpoints"
     },
     "analytics": {
+      "date_range": "Analytics period",
       "traffic_analytics": "Traffic analytics",
       "today": "Today",
       "enable_traffic_analytics": "Enable traffic analytics",
@@ -3889,6 +3924,9 @@
       "backup_refresh": "Refresh backups"
     },
     "users": {
+      "clear_filters": "Clear filters",
+      "search_no_match": "No matching users found",
+      "search_load_error": "Could not load the users list. Try again.",
       "user_list": "User list",
       "online": "Online",
       "current_last_url": "Current / last URL",
@@ -3930,6 +3968,8 @@
       "banned": "Banned"
     },
     "website": {
+      "user_notifications_tab": "Send user notifications",
+      "save_visitor_announcement": "Save visitor announcement",
       "each_tab_has_its_own_save_action_and_result_alert": "Each tab has its own save action and result alert.",
       "general": "General",
       "email_templates": "Email templates",
@@ -5886,11 +5926,11 @@
     "tasks": {
       "purpose": "Unified Task Center v2 is a scoped observation and projection layer over native task engines. It normalizes task status, events, steps and relations and offers bounded read-only insights; it does not execute, retry, cancel, resume, rollback or deploy native work. Only CoreJob and CronRun adapters are active here; an unavailable adapter means no verified feed, not that no native work exists.",
       "prerequisites": "Read the Task Center with system.read or tasks.read plus the relevant category permission (for example backups.read, updates.read, database.read, cron.read or jobs.read); delegated accounts see only their permitted categories.\nEvent/step logs require system.read or tasks.logs.read. Diagnostics require system.read or tasks.diagnostics. Settings require system.write or tasks.settings. Archiving a failed record requires system.write and trash.write.\nRecord the task ID, native/source ID, start time and originating operation. Verify any data-changing outcome in its original module before taking follow-up action.",
-      "controls": "Navigation: Admin → System → Tasks & schedules → Task center. The Admin header widget shows scoped counts and links only; it is not a task control surface.\nVisible tasks / Active / Stale / Failed in 24h: scoped summary counts. Refresh reloads the summary and first list page. The live indicator reports the Task Center stream connection, not worker health; HTTP refresh/fallback remains available.\nSearch matches task ID, source ID, correlation ID or kind; enter at least 2 and at most 80 characters. Status, category and active/archived filters narrow the list. Cursor pagination loads 20 rows at a time.\nDetails opens Overview, Events, Steps and Relations. Events and Steps are disabled without log permission; relations are permission-filtered and may be truncated. Progress is shown only when the native source supplied a measured value; otherwise it is indeterminate.\nRead-only insights: Coverage is a static inventory (runtime is unverified); Stuck lists bounded stale candidates and never acts on them; Analytics uses bounded task samples; Locks shows available OperationLock/CoreJob leases and explicitly has no waiter telemetry.\nSettings offers allow-listed retention/cooldown defaults only. Automatic purge is forced off; notifications stay disabled without an approved provider. Preview uses fixed sample data and never sends or creates a receipt.\nArchive is available only for eligible failed terminal records and needs system.write plus trash.write. It archives the Task Center history record through Trash; it does not retry/cancel work or delete the source resource. Diagnostics ZIP is audited, sanitized and bounded (512 KiB JSON / 768 KiB ZIP), generated in memory and returned no-store; server does not retain it.",
+      "controls": "Navigation: Admin → System → Tasks & schedules → Task center. The Admin header widget shows scoped counts and links only; it is not a task control surface.\nVisible tasks / Active / Stale / Failed in 24h: scoped summary counts. Refresh reloads the summary and first list page. The live indicator reports the Task Center stream connection, not worker health; HTTP refresh/fallback remains available.\nSearch matches task ID, source ID, correlation ID or kind; enter at least 2 and at most 80 characters. Status, category and active/archived filters narrow the list. Cursor pagination loads 20 rows at a time.\nDetails opens Overview, Events, Steps and Relations. Events and Steps are disabled without log permission; relations are permission-filtered and may be truncated. Progress is shown only when the native source supplied a measured value; otherwise it is indeterminate.\nRead-only insights: Coverage is a static inventory (runtime is unverified); Stuck lists bounded stale candidates and never acts on them; Analytics uses bounded task samples; Locks shows available OperationLock/CoreJob leases and explicitly has no waiter telemetry.\nSettings offers allow-listed retention/cooldown defaults only. Automatic purge is forced off; notifications stay disabled without an approved provider. Preview uses fixed sample data and never sends or creates a receipt.\nArchive is available only for eligible failed terminal records and needs system.write plus trash.write. It archives the Task Center history record through Trash; it does not retry/cancel work or delete the source resource. Diagnostics ZIP is audited, sanitized and bounded (512 KiB JSON / 768 KiB ZIP), generated in memory and returned no-store; server does not retain it.\nAutomatic refresh keeps eligible selections, including items outside the first page. Changing search or filters clears the selection. Task Center rechecks each item before bulk archive. Task details have Close and offer Retry after a loading error.",
       "steps": "Open Admin → System → Tasks & schedules → Task center; use the grouped sidebar on desktop or Feature menu on mobile.\nConfirm the account has the category grant for the work you need; if a row is absent, ask an administrator to check scope before concluding no task exists.\nRead Visible tasks, Active, Stale and Failed in 24h; note the live connection status and press Refresh if the snapshot is old.\nSearch with at least two characters or select status, category and active/archived filters. Scroll to load the next 20-row cursor page.\nOpen Details for the matching task ID and compare status, native status/ID, engine, timestamps, heartbeat, attempt and any error or blocked reason.\nReview Events and Steps only when the tabs are enabled for your permissions; use Relations to inspect visible parent, child and dependency records.\nUse Coverage, Stuck, Analytics or Locks only as bounded observations. A coverage entry is not runtime proof; a stuck result is a review candidate, and lock waiter counts are unavailable.\nIf permitted, open Settings and save only the required retention/cooldown defaults. Verify the saved values; do not expect cleanup or delivery to start. The notification preview is sample-only.\nFor an eligible failed terminal record, review the confirmation and archive only the history record if authorized. Check the archived filter/Trash; do not interpret this as retrying or removing the underlying resource.\nIf support needs a snapshot, download the sanitized diagnostics ZIP and transfer it using the approved channel; verify the actual result in the originating feature, not only the Task Center badge.",
       "scenario": "Example: after a scheduled backup, find the row by time and native ID. Confirm its final status and event/step history when authorized, then open Backups to verify the snapshot and integrity check. A projected success does not establish restore readiness; no Task Center action starts a restore.",
       "verification": "Match task ID, source/native ID and timestamps against the originating module; confirm the final native state there.\nCheck heartbeat and measured progress where supplied, plus Events/Steps and audit evidence when authorized. A connected socket or green status alone does not prove worker or artifact health.\nAfter archiving, confirm only the history record moved to the archived/Trash view and that the native operation/resource remains unchanged.\nFor settings, re-open the panel and verify the saved allow-listed values while auto-purge and provider delivery remain off.",
-      "errors": "No task or missing category: check task ID, time, filters, retention and category grants; some adapters are explicitly unavailable. Ask an administrator to inspect the originating native engine.\nRealtime offline or stale counts: use Refresh/HTTP snapshot, check the Admin session and Socket.IO, then compare the native queue; a stream connection is not worker health.\nEvents/Steps unavailable: the account may lack tasks.logs.read/system.read, or the native source may not provide that data. Do not infer an empty record means no work occurred.\nStuck candidate or expired lease: treat it as an observation only; verify worker, Redis/Mongo and native lock state with the owning team. There is no force-unlock or retry here.\nArchive rejected: confirm the task is failed, terminal, finished, not already archived, and that system.write plus trash.write are present.\nDiagnostics download fails: verify system.read/tasks.diagnostics, task scope and audit availability; the ZIP contains projection data only, not native logs or artifacts.",
+      "errors": "No task or missing category: check task ID, time, filters, retention and category grants; some adapters are explicitly unavailable. Ask an administrator to inspect the originating native engine.\nRealtime offline or stale counts: use Refresh/HTTP snapshot, check the Admin session and Socket.IO, then compare the native queue; a stream connection is not worker health.\nEvents/Steps unavailable: the account may lack tasks.logs.read/system.read, or the native source may not provide that data. Do not infer an empty record means no work occurred.\nStuck candidate or expired lease: treat it as an observation only; verify worker, Redis/Mongo and native lock state with the owning team. There is no force-unlock or retry here.\nArchive rejected: confirm the task is failed, terminal, finished, not already archived, and that system.write plus trash.write are present.\nDiagnostics download fails: verify system.read/tasks.diagnostics, task scope and audit availability; the ZIP contains projection data only, not native logs or artifacts.\nAn optional journal that is off is informational. Open Technical details for invalid configuration or a GitHub read failure. The CI list may be incomplete when sync fails, so check the last successful sync time.",
       "safety": "Treat native engines as the source of truth. Do not rerun non-idempotent work based solely on a stale projection, and never restart restore/migration/deploy tasks from this screen.\nArchive affects only an eligible failed history record; never confuse it with retry, cancel, rollback, purge or deletion of the source resource.\nRetention values are policy defaults only: there is no automatic purge, notifications are disabled, and the sample preview is not a real event.\nDiagnostics can contain operational metadata: review before sharing, use an approved channel and remember downloaded copies are recipient-managed. No waiter counts, lock releases or multi-node convergence are guaranteed here."
     },
     "docker": {
@@ -5956,7 +5996,7 @@
     "operations": {
       "purpose": "System Operations consolidates diagnostic reports, scheduled monitoring, preflight validation, and alerts for resources, backups, offsite availability, TLS/SSL, and email. It informs release and incident decisions; it does not itself deploy or restore a service.",
       "prerequisites": "system.read for observation; applicable write permissions for configuration or controlled checks.\nKnow the failure time, host, release SHA, and dependent services.\nSet up a reliable alert channel before relying on unattended checks.\nUnderstand that a preflight pass only describes the configuration at the time measured.",
-      "controls": "Current navigation: System → Monitoring & incidents → Diagnostics / alerts. Open Feature menu on mobile; use the grouped sidebar on desktop.\nMonitor: inspect configured health/resource/backup/SSL/email checks and alert status.\nCheck Now: request a fresh supported check, not a service restart.\nPreflight: assess release/environment prerequisites.\nDiagnostics: gather sanitized dependency and runtime information for troubleshooting.\nAlerts: show severity, timestamps, and related subsystem information.\nThreshold changes and Check now require system.write; system.read can view, run Preflight and download diagnostics. Retry a failed initial load. Reconnect refreshes the snapshot without overwriting edited thresholds. New socket results take precedence over old HTTP snapshots. Leaving the tab aborts requests; abort does not undo a server check/save already executed. Preflight is a fixed check set, not paginated history.",
+      "controls": "Current navigation: System → Monitoring & incidents → Diagnostics / alerts. Open Feature menu on mobile; use the grouped sidebar on desktop.\nMonitor: inspect configured health/resource/backup/SSL/email checks and alert status.\nCheck Now: request a fresh supported check, not a service restart.\nPreflight: assess release/environment prerequisites.\nDiagnostics: gather sanitized dependency and runtime information for troubleshooting.\nAlerts: show severity, timestamps, and related subsystem information.\nThreshold changes and Check now require system.write; system.read can view, run Preflight and download diagnostics. Retry a failed initial load. Reconnect refreshes the snapshot without overwriting edited thresholds. New socket results take precedence over old HTTP snapshots. Leaving the tab aborts requests; abort does not undo a server check/save already executed. Preflight is a fixed check set, not paginated history.\nOverview shows Serving release and Latest deployment separately. Check the serving SHA, source and observation time. The deployment links to a specific attempt when its run ID and attempt are verified.",
       "steps": "Current navigation: System → Monitoring & incidents → Diagnostics / alerts. Open Feature menu on mobile; use the grouped sidebar on desktop.\nOpen System → Operations and inspect monitoring status and last-check time.\nCategorize each alert by resource pressure, TLS, email, backup, or release readiness.\nUse Refresh/Check Now when supported and permitted to obtain a current reading.\nReview Preflight before a significant release and retain its per-gate outcomes.\nRead Diagnostics for repeated problems, noting request ID, service, and timestamps.\nCorrelate Health, SLO, and Logs before choosing a remediation action.\nAfter applying a specific fix, rerun the relevant check and verify real-world behavior.\nConfigure operational responsibility for persistent warnings.",
       "scenario": "Example: an alert reports an overdue backup. Review the last snapshot, cron status, available disk, and offsite connection. Create and verify a fresh backup instead of silencing the warning.",
       "verification": "Fresh checks are timestamped after remediation and indicate the actual state.\nThe original Health/Logs problem is resolved, not merely hidden by a threshold change.\nIndependently confirm remote backup, certificate, or SMTP health for related alerts.",
@@ -6016,7 +6056,7 @@
     "backups": {
       "purpose": "Backup Management handles MongoDB/source/runtime snapshots, object-storage offsite destinations, snapshot verification, restore operations, and disaster recovery drills. Backup existence is distinct from a verified recoverable restoration point.",
       "prerequisites": "backups.read to view, backups.write and recent reauthentication for sensitive create/restore/delete/offsite actions.\nEnsure enough disk space and secure independent key escrow plus external backup storage for host-loss recovery.\nChoose a recovery point, intended restore scope, and RPO/RTO goals before proceeding.\nLive backup/restore supports one application node only. Running workers and timers must finish; after 30 seconds the operation returns busy and can be retried.\nSL1–SL5 introduce separate backups.create/upload/verify/restore/delete grants; backups.write remains the compatible aggregate grant. Readers retain view/download. Upload and recovery require recent authentication. The AWS systemd coordinator must be online. Code recovery requires evidence of a previously deployed image or a signed backup permitting a canonical Git rebuild, plus CI/Fleet/migration checks.",
-      "controls": "Current navigation: System → Backup & recovery → Backups. Open Feature menu on mobile; use the grouped sidebar on desktop.\nBackup Now: create a new snapshot and follow its task status.\nBackup list: creation time, manifest/checksum, sizes, verify state, and permitted actions.\nRestore/Verify: restore or validate snapshots; production restore requires stronger approval.\nDisaster Recovery: latest local/offsite recovery point, evidence, RPO/RTO, and local/offsite drills.\nOffsite: bucket/endpoint configuration, connection test, remote list, import/download/verify, and retention pruning.\nLocal inventory uses 10-row cursors, 80% scroll loading and Retry on page errors. Refresh backups reloads DR status, offsite settings and local inventory. Departure aborts reads; closing the UI does not roll back a submitted mutation. backups.read-only users can view/download backups without create/restore/delete/drill/offsite configuration controls. Offsite inventory pagination remains a separate acceptance stage. Backup/import/history changes use Socket.IO; Refresh and reconnect reconcile state.\nList remote backups opens native S3 cursor pages, at most 10 objects per page, with 80% loading and Retry. Ordering follows the provider, not newest-first; retention still uses the full newest-first list. List again reloads from page one; saving destination settings closes the old list. Successful delete/prune updates the table; row actions prevent duplicate submission. Departure cancels reads, not submitted import/verify/delete operations.\nUpload / Resume accepts a downloaded .tar.gz within the current upload policy, in 512 KiB chunks. Sessions are owner-scoped and expire under the configured idle/lifetime limits. Bundles remain staged until bounded extraction, safe-path/type, manifest and checksum checks pass. Identical duplicate IDs reuse the existing backup; conflicting content is refused.\nDetails show release, signature, verification and collections. Isolated verification imports into a temporary Database and builds indexes, then deletes it; uploaded code is never started and no email/webhooks are sent. Evidence binds to content hashes.\nRecover opens Full/Database/Code scope selection, commit preview, exact confirmation and recent authentication. Missing verification, deployment evidence, keys or resources blocks recovery. A pruned image can be rebuilt only from canonical Git when the signed backup and other gates qualify. History updates via Socket.IO; reconnect or Refresh reconciles state. History uses ten-entry cursor pages with infinite scrolling and Retry; full journals remain on the host.\nDrop or select a .tar.gz package, within the current upload policy. Progress shows actual received % and MiB. Pause / Resume is supported; reselect the same file before the configured session expiry after reopening the page. Paused. Press Upload / Resume to continue from the received offset.\n\nThe upload card uses the current server policy and available disk, rather than a fixed 4 GiB ceiling. A configured value of zero removes that application ceiling; real free space and reserve budgets still apply. The default idle limit is 24 hours and maximum lifetime is seven days, both configurable. After all bytes arrive, Finish queues a durable import. Queued/running/imported/failed are distinct from isolated verification and actual restoration. Owned imports remain visible after navigation without reselecting a file; interrupted byte transfer requires the same file. Repeated Finish does not create duplicate imports. New versioned encryption keeps legacy keys for old backups; never remove an old key solely because a conversion job finished.\nOpen the backup row's Inspect action to see its timestamp, size, release, signature provenance, verification and collections. Restore and verification have their own menu items.\nLocal and Cloudflare R2 Trash: archive eligible older backups, restore to inventory, or permanently purge after 30 days. Restore from Trash is not database recovery. The Preview automatic retention button reports age-eligible and pending items; it does not purge.\nSearch local backups by ID. The table footer shows results and page controls. When CSV export is enabled, it includes only the displayed rows and the ID, date and size columns. In Recovery history, use search and select the job ID to open diagnostics.",
+      "controls": "Current navigation: System → Backup & recovery → Backups. Open Feature menu on mobile; use the grouped sidebar on desktop.\nBackup Now: create a new snapshot and follow its task status.\nBackup list: creation time, manifest/checksum, sizes, verify state, and permitted actions.\nRestore/Verify: restore or validate snapshots; production restore requires stronger approval.\nDisaster Recovery: latest local/offsite recovery point, evidence, RPO/RTO, and local/offsite drills.\nOffsite: bucket/endpoint configuration, connection test, remote list, import/download/verify, and retention pruning.\nLocal inventory uses 10-row cursors, 80% scroll loading and Retry on page errors. Refresh backups reloads DR status, offsite settings and local inventory. Departure aborts reads; closing the UI does not roll back a submitted mutation. backups.read-only users can view/download backups without create/restore/delete/drill/offsite configuration controls. Offsite inventory pagination remains a separate acceptance stage. Backup/import/history changes use Socket.IO; Refresh and reconnect reconcile state.\nList remote backups opens native S3 cursor pages, at most 10 objects per page, with 80% loading and Retry. Ordering follows the provider, not newest-first; retention still uses the full newest-first list. List again reloads from page one; saving destination settings closes the old list. Successful delete/prune updates the table; row actions prevent duplicate submission. Departure cancels reads, not submitted import/verify/delete operations.\nUpload / Resume accepts a downloaded .tar.gz within the current upload policy, in 512 KiB chunks. Sessions are owner-scoped and expire under the configured idle/lifetime limits. Bundles remain staged until bounded extraction, safe-path/type, manifest and checksum checks pass. Identical duplicate IDs reuse the existing backup; conflicting content is refused.\nDetails show release, signature, verification and collections. Isolated verification imports into a temporary Database and builds indexes, then deletes it; uploaded code is never started and no email/webhooks are sent. Evidence binds to content hashes.\nRecover opens Full/Database/Code scope selection, commit preview, exact confirmation and recent authentication. Missing verification, deployment evidence, keys or resources blocks recovery. A pruned image can be rebuilt only from canonical Git when the signed backup and other gates qualify. History updates via Socket.IO; reconnect or Refresh reconciles state. History uses ten-entry cursor pages with infinite scrolling and Retry; full journals remain on the host.\nDrop or select a .tar.gz package, within the current upload policy. Progress shows actual received % and MiB. Pause / Resume is supported; reselect the same file before the configured session expiry after reopening the page. Paused. Press Upload / Resume to continue from the received offset.\n\nThe upload card uses the current server policy and available disk, rather than a fixed 4 GiB ceiling. A configured value of zero removes that application ceiling; real free space and reserve budgets still apply. The default idle limit is 24 hours and maximum lifetime is seven days, both configurable. After all bytes arrive, Finish queues a durable import. Queued/running/imported/failed are distinct from isolated verification and actual restoration. Owned imports remain visible after navigation without reselecting a file; interrupted byte transfer requires the same file. Repeated Finish does not create duplicate imports. New versioned encryption keeps legacy keys for old backups; never remove an old key solely because a conversion job finished.\nOpen the backup row's Inspect action to see its timestamp, size, release, signature provenance, verification and collections. Restore and verification have their own menu items.\nLocal and Cloudflare R2 Trash: archive eligible older backups, restore to inventory, or permanently purge after 30 days. Restore from Trash is not database recovery. The Preview automatic retention button reports age-eligible and pending items; it does not purge.\nSearch local backups by ID. The table footer shows results and page controls. When CSV export is enabled, it includes only the displayed rows and the ID, date and size columns. In Recovery history, search by ID and select View logs. The dialog opens immediately and adds the stopping step, reason and rollback error code when available. Percentages appear while a task is running.",
       "steps": "Current navigation: System → Backup & recovery → Backups. Open Feature menu on mobile; use the grouped sidebar on desktop.\nOpen System → Backups; examine the newest snapshot, creation time, verification result, and storage footprint.\nWhen the recovery point is stale, run Backup Now and follow the task until the manifest/artifacts are available.\nVerify checksum and expected components: MongoDB data, source, uploads, and runtime files declared in the manifest.\nInspect Disaster Recovery to compare the latest usable point, local/offsite RPO, and drill evidence.\nUse an isolated Local Restore Drill to validate restoration and decryption without overwriting live databases.\nIf offsite is configured, test connectivity, inspect remote inventory, and run an appropriate offsite drill only with accessible keys and snapshots.\nBefore a real production restore, back up current state, plan DB/file scope, coordinate writes/workers, and prepare rollback.\nAfter restoration, test user sessions, database integrity, uploads, indexes, auth, health/readiness, and logs.\nRecord actual RPO/RTO; an isolated database drill does not measure VPS provisioning through successful login.\nRound trip: Create backup → Download → Upload backup → Isolated restore verification → Recover → choose scope → preview and confirm.\nThe coordinator shares the deploy lock, freezes a read-only input and checks migrations against the Database that will actually run. Failed, unknown, changed or pending migrations block recovery. After stopping app/manager it rechecks and checkpoints before data mutation. A transition failure attempts code and data rollback; incomplete rollback requires rescue.\nMaintenance stays enabled: sign in again and validate permissions, business data and uploads before reopening. Closing the browser does not cancel submitted recovery. Do not replay an unknown result.\nBefore purge, run verification on a newer recovery-ready backup in the same destination. For R2, rerun older verification evidence to bind scope and object identity. Confirm the exact trash item; interrupted purge can only be retried, not restored.",
       "scenario": "Example: total VPS disk loss. Snapshots stored only on the same host are insufficient. True recovery requires a verified offsite point, independently recoverable decryption keys, compatible application image, and a clean-host restoration procedure.",
       "verification": "Manifest and checksums are valid, required artifacts exist, and drill evidence matches the exact backup ID.\nThe offsite snapshot can be retrieved, decrypted, and verified; RPO age is based on snapshot creation time.\nA real restore is complete only after application services, files, auth, and business workflows work; full RTO includes host provisioning.\nIsolated data verification does not certify full service recovery. Recovery success requires host migration, actual code identity, readiness and provider smoke checks; an administrator must validate login and business data before reopening.\n\nThe isolated data/files/credential drill remains separate from full-service recovery. The recorded clean-OS lab exercise restored a trusted released image, independent escrowed keys, real login, a private addon file and a core worker after the source was withdrawn. Lab evidence is not a production-provider outage certificate; production escrow/readiness stays unverified without matching production evidence.",
@@ -7026,6 +7066,13 @@
     "description": "Choose a feature group from the menu. Existing links continue to open the correct tool with its original permissions."
   },
   "admin_ops": {
+    "signal_runtime": "Serving release",
+    "runtime_source_process": "Source: serving application process",
+    "runtime_source_editor": "Source: source editor release",
+    "runtime_unverified": "Serving release unverified",
+    "deployment_unverified": "Deployment history unverified",
+    "deployment_empty": "No deployment recorded",
+    "deployment_run_unverified": "Run and attempt unverified",
     "attention": "Needs attention",
     "technical": "System metrics and diagnostics",
     "latest_sample": "Latest sample",
@@ -7811,6 +7858,11 @@
     "link_fleet": "VPS management"
   },
   "backup_recovery": {
+    "blocked_before_apply": "Blocked before applying",
+    "stopped_at": "Step where recovery stopped",
+    "rollback_error": "Rollback error code",
+    "diagnostics_missing": "No diagnostics are available for this recovery.",
+    "diagnostics_unreadable": "Diagnostics could not be loaded. The timeline above comes from task history.",
     "host_coordinator": "Host coordinator",
     "host_target_image": "Target image",
     "host_migrations": "Migrations",
@@ -7870,9 +7922,9 @@
     "applying": "Applying data",
     "rolling_back": "Rolling back",
     "success": "Recovered",
-    "rolled_back": "Rolled back",
+    "rolled_back": "Rolled back to the previous release",
     "rejected": "Blocked",
-    "recovery_required": "SSH recovery required",
+    "recovery_required": "Manual recovery required",
     "isolation": "Isolating application",
     "checkpoint": "Creating safety checkpoint",
     "database_and_files": "Restoring data and files",

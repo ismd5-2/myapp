@@ -24,6 +24,7 @@ const runtime = /<script\b[^>]*\bsrc=["']\/js\/i18n\.js(?:\?[^"']*)?["'][^>]*>/i
 // Fragments retain these shell scripts from the original document.
 const shell = [
   "/js/scripts.js",
+  "/js/cookie-consent.js",
   "/js/ui-feedback.js",
   "/js/ui-components.js",
   "/js/ui-forms.js",

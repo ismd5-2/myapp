@@ -167,27 +167,68 @@ const definitions = {
     source: "releaseIdentity/releaseSmoke",
     unit: "mixed",
     read: async () => {
-      const [result, deployments] = await Promise.all([
-        require("./releaseSmoke").snapshot(),
-        require("./systemUpdates")
-          .run("history")
-          .then(
-            data => ({
-              state: "available",
-              items: (data.history || []).slice(0, 10).map(item => ({
-                id: item.id,
-                action: item.action,
-                target: item.target,
-                fromCommit: item.fromCommit,
-                status: item.status,
-                startedAt: item.startedAt,
-                completedAt: item.completedAt || item.finishedAt
-              }))
-            }),
-            () => ({ state: "unavailable", items: [] })
-          )
+      const updates = require("./systemUpdates");
+      const runtime = release();
+      const runtimeObservedAt = runtime.releaseSha ? new Date().toISOString() : null;
+      const [result, deployments, production] = await Promise.all([
+        require("./releaseSmoke")
+          .snapshot()
+          .catch(() => ({ providers: [] })),
+        updates.run("history").then(
+          data => ({
+            state: "available",
+            items: (data.history || []).slice(0, 10).map(item => ({
+              id: item.id,
+              action: item.action,
+              target: item.target,
+              fromCommit: item.fromCommit,
+              status: item.status,
+              startedAt: item.startedAt,
+              completedAt: item.completedAt || item.finishedAt
+            }))
+          }),
+          () => ({ state: "unavailable", items: [] })
+        ),
+        updates.readProduction().catch(() => null)
       ]);
-      return { runtime: release(), providers: result.providers, deployments };
+      const historyAvailable = Boolean(
+        Array.isArray(production?.runs) &&
+        production.historyObservedAt &&
+        !production.error &&
+        !production.transportError
+      );
+      const latest = historyAvailable
+        ? production.runs
+            .filter(run => Number.isSafeInteger(run?.runId) && run.runId > 0)
+            .sort(
+              (left, right) =>
+                (Date.parse(right.startedAt) || 0) - (Date.parse(left.startedAt) || 0) || right.runId - left.runId
+            )[0]
+        : null;
+      const latestDeployment = latest
+        ? {
+            sha: typeof latest.sha === "string" && /^[a-f0-9]{40}$/.test(latest.sha) ? latest.sha : null,
+            status:
+              latest.outcome ||
+              (latest.conclusion === "success" ? "success_unverified" : latest.conclusion) ||
+              latest.status,
+            startedAt: latest.startedAt,
+            runKey:
+              latest.repositoryId === require("./ciEconomy").REPO_ID &&
+              Number.isSafeInteger(latest.attempt) &&
+              latest.attempt > 0
+                ? latest.runId + "-" + latest.attempt
+                : null
+          }
+        : null;
+      return {
+        runtime,
+        runtimeObservedAt,
+        providers: result.providers,
+        deployments,
+        deploymentHistoryAvailable: historyAvailable,
+        latestDeployment
+      };
     }
   },
   attentionTickets: {
@@ -459,7 +500,10 @@ function sectionData(name, value) {
   if (name === "release")
     return {
       runtime: value.runtime,
+      runtimeObservedAt: value.runtimeObservedAt,
       deployments: value.deployments,
+      deploymentHistoryAvailable: value.deploymentHistoryAvailable,
+      latestDeployment: value.latestDeployment,
       providers: value.providers?.map(({ id, enabled, configured, status, fresh, evidence }) => ({
         id,
         enabled,

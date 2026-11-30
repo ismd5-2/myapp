@@ -54,10 +54,16 @@ test("Admin website Basic tab stores selected loader; render model reads live co
 test("loader template builds valid bilingual first-paint fallback for both modes and shell scopes", () => {
   const layout = read("views/themes/default/container.ejs");
   const start = layout.indexOf("<body id=");
-  const end = layout.indexOf("<!--end::Page loader-->");
-  assert.ok(start > 0 && end > start);
+  const bodyEnd = layout.indexOf("<!--begin::Main-->", start);
+  const loaderStart = layout.indexOf("<!--begin::Page loader-->");
+  const loaderEnd = layout.indexOf("<!--end::Page loader-->");
+  assert.ok(start > 0 && bodyEnd > start && loaderEnd > loaderStart);
+  assert.ok(loaderStart > layout.indexOf("<!--end::Main-->", layout.indexOf("<!--end::Root-->")));
   // Keep the real shared scope setup when rendering this body-only loader fragment.
-  const fragment = layout.slice(0, layout.indexOf("<!DOCTYPE html>")) + layout.slice(start, end);
+  const fragment =
+    layout.slice(0, layout.indexOf("<!DOCTYPE html>")) +
+    layout.slice(start, bodyEnd) +
+    layout.slice(loaderStart, loaderEnd);
   for (const lang of ["vi", "en"]) {
     const dict = require("../../locales/" + lang + ".json");
     const get = key => key.split(".").reduce((v, k) => v?.[k], dict) || key;
@@ -87,6 +93,7 @@ test("loader template builds valid bilingual first-paint fallback for both modes
         assert.match(html, /class="app-skeleton-page"/);
         assert.match(html, /spinner-border/);
         assert.match(html, /data-page-loader-error/);
+        assert.match(html, /<div class="page-loader show"[^>]* data-nosnippet>/);
         assert.match(html, /src="\/js\/page-loader\.js\?v=[^"]+" async/);
         assert.match(html, /data-page-loader-action="reload"/);
         assert.match(html, /data-page-loader-action="wait"/);

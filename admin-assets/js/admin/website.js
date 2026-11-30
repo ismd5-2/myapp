@@ -300,7 +300,7 @@
       let tableSettingsLoad;
       const loginPane = addTab("login", App.t("frontend.login_methods_admin.sign_in_and_captcha"));
       window.renderLoginMethodsSettings(loginPane, data.loginMethods, vi, hasGrant("settings.write"));
-      const announcementPane = addTab("announcement", App.t("site_announcement.default_title"));
+      const announcementPane = addTab("announcement", App.t("frontend.website.visitor_announcement"));
       const smtpPane = addTab("smtp", "SMTP");
       const emailPane = addTab("email", App.t("frontend.website.email_templates"));
       const cssPane = addTab("css", "CSS");
@@ -905,7 +905,11 @@
         },
         "btn btn-light-primary btn-sm"
       );
-      const saveAnnouncement = node("button", words.save, "btn btn-primary btn-sm");
+      const saveAnnouncement = node(
+        "button",
+        App.t("frontend.website.save_visitor_announcement"),
+        "btn btn-primary btn-sm"
+      );
       saveAnnouncement.type = "submit";
       saveAnnouncement.dataset.siteSettingsSave = "announcement";
       announcementActions.append(insertExample, previewAnnouncement, saveAnnouncement);

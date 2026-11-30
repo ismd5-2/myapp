@@ -18,6 +18,10 @@
       if (text !== undefined) el.textContent = text;
       return el;
     };
+    const hasProgress = item =>
+      ["preflight", "running", "applying", "rolling_back"].includes(item.status) && Number.isFinite(item.progress);
+    const progressText = item => (hasProgress(item) ? item.progress + "%" : "");
+    const statusText = status => (status === "rejected" ? t("blocked_before_apply") : t(status));
     const card = node("section", undefined, "card border border-gray-200 mb-6");
     const body = node("div", undefined, "card-body");
     body.append(node("h3", t("title"), "card-title"), node("p", t("description"), "text-muted"));
@@ -25,7 +29,7 @@
     const table = node("table", undefined, "table table-row-bordered align-middle");
     const head = node("thead"),
       row = node("tr");
-    ["time", "backup", "scope", "status", "step"].forEach(key => row.append(node("th", t(key))));
+    ["time", "backup", "scope", "status", "step", "view_logs"].forEach(key => row.append(node("th", t(key))));
     head.append(row);
     const rows = node("tbody");
     rows.dataset.backupRecoveryItems = "1";
@@ -34,6 +38,7 @@
     const retry = node("button", t("refresh"), "btn btn-sm btn-light-primary mb-3");
     retry.type = "button";
     let pager = null,
+      jobDialog = null,
       uploadCleanup,
       refreshImports = async () => {};
     async function refresh() {
@@ -63,13 +68,11 @@
           append: (items, { target }) => {
             for (const item of items) {
               const tr = node("tr");
-              const link = node("button", item.createdAt + " · " + item.id, "btn btn-link text-start text-break p-0");
+              const link = node("button", t("view_logs"), "btn btn-sm btn-light-primary");
               link.type = "button";
-              link.title = t("view_logs");
-              link.addEventListener("click", () => openJobLogs(item));
-              const identifier = node("td");
-              identifier.append(link);
-              tr.append(identifier);
+              link.setAttribute("aria-label", t("view_logs") + " · " + item.id);
+              link.addEventListener("click", () => void openJobLogs(item, link));
+              tr.append(node("td", item.createdAt + " · " + item.id, "text-break"));
               [
                 item.backupId,
                 item.scope === "custom" && Array.isArray(item.components)
@@ -85,16 +88,21 @@
                       )
                       .join(", ")
                   : t(item.scope === "runtime-files" ? "runtime_files" : item.scope),
-                t(item.status),
-                t(item.step || "queued") +
-                  (item.error ? " · " + t(item.error) : "") +
-                  " · " +
-                  (item.progress || 0) +
-                  "%" +
-                  (item.rollbackId ? " · " + t("checkpoint") + ": " + item.rollbackId : "")
+                statusText(item.status),
+                [
+                  t(item.step || "queued"),
+                  item.error ? t(item.error) : "",
+                  progressText(item),
+                  item.rollbackId ? t("checkpoint") + ": " + item.rollbackId : ""
+                ]
+                  .filter(Boolean)
+                  .join(" · ")
               ].forEach(text => {
                 tr.append(node("td", text, "text-break"));
               });
+              const actions = node("td");
+              actions.append(link);
+              tr.append(actions);
               target.append(tr);
             }
           }
@@ -115,17 +123,38 @@
 
     // BK6: log-detail modal & timeline for a recovery job. Fetches the job
     // diagnostics and renders a chronological timeline with the failure code.
-    async function openJobLogs(item) {
-      const App = window.App;
-      const modal = App.ui.modal({ title: t("log_detail") + " · " + item.id });
-      const body = modal.body;
+    async function openJobLogs(item, trigger) {
+      if (!alive()) return;
+      jobDialog?.close();
+      const dialog = node("dialog", undefined, "border rounded bg-body text-body p-4");
+      dialog.style.width = "min(40rem, calc(100% - 2rem))";
+      const title = node("h4", t("log_detail") + " · " + item.id, "fs-5 text-break mb-0");
+      title.id = "recovery-log-title";
+      dialog.setAttribute("aria-labelledby", title.id);
+      const close = node("button", App.t("common.close"), "btn btn-sm btn-light");
+      close.type = "button";
+      close.addEventListener("click", () => dialog.close());
+      const header = node("div", undefined, "d-flex align-items-start justify-content-between gap-3 mb-4");
+      header.append(title, close);
+      const controller = new AbortController();
+      dialog.addEventListener(
+        "close",
+        () => {
+          controller.abort();
+          dialog.remove();
+          if (jobDialog === dialog) {
+            jobDialog = null;
+            if (trigger.isConnected) trigger.focus({ preventScroll: true });
+          }
+        },
+        { once: true }
+      );
       const timeline = node("div", undefined, "timeline timeline-left mb-0");
       const entries = [{ at: item.createdAt, label: t("queued"), detail: t(item.scope) }];
       if (item.step)
-        entries.push({ at: item.updatedAt || item.createdAt, label: t(item.step), detail: (item.progress || 0) + "%" });
+        entries.push({ at: item.updatedAt || item.createdAt, label: t(item.step), detail: progressText(item) });
       if (item.error) entries.push({ at: item.updatedAt || item.createdAt, label: t("error"), detail: t(item.error) });
-      if (item.status === "success")
-        entries.push({ at: item.updatedAt || item.createdAt, label: t("success"), detail: "100%" });
+      entries.push({ at: item.updatedAt || item.createdAt, label: statusText(item.status) });
       if (item.rollbackId)
         entries.push({ at: item.updatedAt || item.createdAt, label: t("checkpoint"), detail: item.rollbackId });
       for (const entry of entries) {
@@ -134,27 +163,34 @@
         const content = node("div", undefined, "timeline-content");
         content.append(
           node("div", entry.label, "fw-bold"),
-          node("div", (entry.at || "") + " · " + (entry.detail || ""), "text-muted small")
+          node("div", [entry.at, entry.detail].filter(Boolean).join(" · "), "text-muted small")
         );
         item_el.append(dot, content);
         timeline.append(item_el);
       }
-      body.append(timeline);
+      const diagnostics = node("div", App.t("common.loading"), "mt-3 text-break");
+      diagnostics.setAttribute("role", "status");
+      dialog.append(header, timeline, diagnostics);
+      jobDialog = dialog;
+      card.append(dialog);
+      dialog.showModal();
+      close.focus();
       // Fetch sanitized diagnostics if available (BK5).
       try {
-        const data = await request("/api/admin/backups/recovery/" + item.id + "/diagnostics");
-        if (data?.code || data?.step) {
-          const diag = node("div", undefined, "alert alert-warning mt-3");
-          diag.append(
-            node("strong", t("diagnostics") + ": "),
-            node("span", (data.code || "") + " · " + (data.step || ""))
-          );
-          body.append(diag);
-        }
-      } catch (error) {
-        // Diagnostics are best-effort; the timeline above is always shown.
+        const data = await request("/api/admin/backups/recovery/" + item.id + "/diagnostics", {
+          signal: controller.signal
+        });
+        if (!dialog.open || !alive()) return;
+        const fields = [
+          data?.step ? t("stopped_at") + ": " + t(data.step) : "",
+          data?.code ? t("error") + ": " + t(data.code) : "",
+          data?.rollback ? t("rollback_error") + ": " + data.rollback : ""
+        ].filter(Boolean);
+        if (fields.length) diagnostics.replaceChildren(...fields.map(value => node("p", value, "mb-1")));
+        else diagnostics.textContent = t("diagnostics_missing");
+      } catch {
+        if (dialog.open && alive()) diagnostics.textContent = t("diagnostics_unreadable");
       }
-      modal.show();
     }
     if (canUpload) {
       // Literal keys are included in the page-scoped translation bundle even
@@ -449,6 +485,7 @@
     void refreshImports();
     return () => {
       disposed = true;
+      jobDialog?.close();
       uploadCleanup?.();
       pager?.destroy();
       App.socket?.off("backup:changed", changed);

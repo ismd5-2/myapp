@@ -138,6 +138,62 @@ test("recovery component dialogs bind the visible preview to the submitted selec
       blocked.calls.map(item => item.body),
       [{ scope: "runtime-files" }]
     );
+    await page.evaluate(() => {
+      const states = ["rejected", "rolled_back", "recovery_required", "applying"];
+      const records = states.map(status => ({
+        id: status,
+        scope: "database",
+        backupId: "fixture",
+        status,
+        step: "preflight",
+        progress: status === "applying" ? 35 : 100
+      }));
+      window.App.ui = {
+        dataTable(options) {
+          options.append(records, { target: options.target });
+          return { ready: Promise.resolve(), destroy() {} };
+        }
+      };
+      window.renderBackupRecovery(document.querySelector("#fixture"), {
+        active: () => true,
+        request: path =>
+          new Promise(resolve => {
+            window.finishDiagnostics = () =>
+              resolve(
+                path.includes("recovery_required")
+                  ? { step: "isolation", code: "insufficient_capacity", rollback: "checkpoint_invalid" }
+                  : null
+              );
+          })
+      });
+    });
+    const list = "[data-backup-recovery-items]";
+    await page.waitForSelector(list + " button");
+    const rowText = await page.$$eval(list + " tr", rows => rows.map(row => row.textContent));
+    for (const [index, key] of ["blocked_before_apply", "rolled_back", "recovery_required"].entries()) {
+      assert.ok(rowText[index].includes(labels.en.backup_recovery[key]));
+      assert.doesNotMatch(rowText[index], /100%/);
+    }
+    assert.match(rowText[3], /35%/);
+    await page.focus(list + " tr:nth-child(3) button");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("dialog[open]");
+    assert.ok((await page.$eval("dialog[open]", el => el.textContent)).includes(labels.en.common.loading));
+    await page.evaluate(() => finishDiagnostics());
+    await page.waitForFunction(() =>
+      document.querySelector("dialog[open]")?.textContent.includes("checkpoint_invalid")
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("dialog[open]", { hidden: true });
+    await page.focus(list + " tr:first-child button");
+    await page.keyboard.press("Enter");
+    await page.waitForSelector("dialog[open]");
+    await page.evaluate(() => finishDiagnostics());
+    await page.waitForFunction(
+      text => document.querySelector("dialog[open]")?.textContent.includes(text),
+      {},
+      labels.en.backup_recovery.diagnostics_missing
+    );
     assert.deepEqual(errors, []);
   } finally {
     await browser?.close();

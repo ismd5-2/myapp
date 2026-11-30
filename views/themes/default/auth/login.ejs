@@ -152,7 +152,7 @@
 								<div class="d-grid mb-10">
 									<button type="submit" id="kt_sign_in_submit" class="btn btn-primary">
 										<!--begin::Indicator label-->
-										<span class="indicator-label"><%=i18n.t('continue')%></span>
+										<span class="indicator-label"><%=i18n.t('pages.login_title')%></span>
 										<!--end::Indicator label-->
 										<!--begin::Indicator progress-->
 										<span class="indicator-progress"><%=i18n.t('please_wait')%> 
@@ -194,9 +194,8 @@
 		<!--end::Root-->
 		<!--end::Main-->
 		<!--begin::Javascript-->
-    <%-include("../shared/cookie-consent")%>
-    <%-include("../shared/consent-assets", { placement: "footer" })%>
 		<%-include('../footer/config')%>
+		<%-include("../shared/consent-assets", { placement: "footer" })%>
 		<!--begin::Global Javascript Bundle(used by all pages)-->
 		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.bundle.js"></script>
 		<script src="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.js"></script>

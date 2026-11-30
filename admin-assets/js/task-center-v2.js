@@ -21,6 +21,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   let eventLoading = false;
   let eventItems = [];
   let currentDetail = null;
+  let bulkBusy = false;
   const selected = new Set();
   const focusTask = new URLSearchParams(location.search).get("task") || "";
   const active = () => !ended && panel.isConnected;
@@ -269,7 +270,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
 
   function updateSelection() {
     selectedCount.textContent = selected.size + " " + t("selected");
-    bulkButton.disabled = selected.size === 0 || selected.size > 50;
+    bulkButton.disabled = bulkBusy || selected.size === 0 || selected.size > 50;
     bulkButton.title = selected.size > 50 ? t("selection_limit") : "";
   }
   function updateTaskUrl(id) {
@@ -387,7 +388,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       }[status] || "secondary"
     );
   }
-  function queryString(cursor, limit) {
+  function queryString(cursor, limit, selection = []) {
     const params = new URLSearchParams({ limit: String(limit) });
     if (cursor) params.set("cursor", cursor);
     if (statusFilter.value) params.set("status", statusFilter.value);
@@ -395,6 +396,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     params.set("archived", archiveFilter.value);
     const query = search.value.trim();
     if (query.length >= 2) params.set("q", query);
+    if (selection.length) params.set("selected", selection.join(","));
     return params.toString();
   }
   function validateSearch() {
@@ -410,9 +412,11 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     listStatus.textContent = "";
     return true;
   }
-  function reloadList() {
-    selected.clear();
-    updateSelection();
+  function reloadList(resetSelection = false) {
+    if (resetSelection) {
+      selected.clear();
+      updateSelection();
+    }
     if (!validateSearch()) return Promise.resolve();
     return pager?.reload().catch(error => {
       if (active()) listStatus.textContent = error.message || t("load_error");
@@ -463,18 +467,39 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       }
       const journal = data.telemetry?.journal;
       telemetryStatus.replaceChildren();
-      if (journal && !journal.ready)
-        telemetryStatus.append(node("div", t("journal_unavailable") + ": " + String(journal.reason || "")));
-      const degraded = (data.telemetry?.adapters || []).filter(item => item.availability === "degraded");
-      for (const item of degraded)
+      const technical = node("details", "", "mt-1");
+      technical.append(node("summary", t("telemetry_details")));
+      if (journal && !journal.ready) {
+        const unconfigured = journal.reason === "journal_not_configured";
         telemetryStatus.append(
           node(
             "div",
-            [item.id, item.reason, t("reconcile_last_success") + " " + date(item.lastSuccessAt)]
-              .filter(Boolean)
-              .join(" · ")
+            t(unconfigured ? "journal_optional" : "journal_invalid"),
+            unconfigured ? "text-muted" : "text-warning-emphasis"
           )
         );
+        if (!unconfigured && journal.reason) technical.append(node("code", journal.reason, "d-block text-break"));
+      }
+      for (const item of data.telemetry?.adapters || []) {
+        const github = item.id === "github-actions";
+        if (
+          item.availability !== "degraded" &&
+          !(
+            github &&
+            (item.available === false ||
+              item.availability === "unavailable" ||
+              item.reason === "github_ci_metadata_unavailable")
+          )
+        )
+          continue;
+        const message = t(github ? "github_sync_incomplete" : "reconcile_incomplete");
+        const lastSuccess = item.lastSuccessAt ? date(item.lastSuccessAt) : t("sync_not_recorded");
+        telemetryStatus.append(
+          node("div", message + " · " + t("reconcile_last_success") + " " + lastSuccess, "text-warning-emphasis")
+        );
+        technical.append(node("code", [item.id, item.reason].filter(Boolean).join(" · "), "d-block text-break"));
+      }
+      if (technical.childElementCount > 1) telemetryStatus.append(technical);
     } catch (error) {
       if (active() && !controller.signal.aborted) telemetryStatus.textContent = error.message || t("load_error");
     }
@@ -514,6 +539,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     }
   }
   bulkButton.addEventListener("click", async () => {
+    if (bulkBusy) return;
     const ids = [...selected].slice(0, 50);
     if (
       !ids.length ||
@@ -521,8 +547,22 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       !active()
     )
       return;
-    bulkButton.disabled = true;
+    if (bulkBusy) return;
+    bulkBusy = true;
+    updateSelection();
     try {
+      const review = await api("/api/admin/system/tasks/list?" + queryString(null, 1, ids));
+      if (!active()) return;
+      if (!Array.isArray(review.archiveEligible)) {
+        App.toast(t("archive_selection_unverified"), true);
+        return;
+      }
+      retainEligible(ids, review.archiveEligible);
+      if (ids.some(id => !selected.has(id))) {
+        App.toast(t("archive_selection_changed"), true);
+        await reloadList();
+        return;
+      }
       const result = await api("/api/admin/system/tasks/bulk-actions", {
         method: "POST",
         body: { action: "archive", ids }
@@ -538,9 +578,16 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     } catch (error) {
       if (active()) App.toast(error.message || t("action_error"), true);
     } finally {
+      bulkBusy = false;
       updateSelection();
     }
   });
+  function retainEligible(checked, eligible) {
+    if (!Array.isArray(eligible)) return;
+    const allowed = new Set(eligible);
+    for (const id of checked) if (!allowed.has(id)) selected.delete(id);
+    updateSelection();
+  }
 
   function resetDialog() {
     detailSectionGeneration++;
@@ -560,7 +607,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     );
     listElement.append(term, detail);
   }
-  function createDialogFrame(task) {
+  function createDialogFrame(task, loading = false) {
     resetDialog();
     const frame = node("div", "", "bg-body");
     const header = node("div", "", "d-flex justify-content-between align-items-start gap-3 p-4 border-bottom");
@@ -580,6 +627,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     frame.append(header, controls, content);
     dialog.append(frame);
     close.focus({ preventScroll: true });
+    if (loading) return { content };
     const sections = ["overview", "events", "steps", "relations"];
     const tabs = {};
     for (const name of sections) {
@@ -741,11 +789,16 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       if (relations.truncated) host.append(node("div", t("relations_truncated"), "text-warning fs-7"));
       content.replaceChildren(host);
     } catch (error) {
-      if (isCurrent())
-        content.replaceChildren(node("div", error.message || t("detail_error"), "text-danger text-break"));
+      if (isCurrent()) detailError(content, error, () => renderDetailSection(name, content, task));
     } finally {
       if (name === "events" && generation === detailSectionGeneration) eventLoading = false;
     }
+  }
+  function detailError(content, error, retry) {
+    const again = node("button", t("retry_loading"), "btn btn-sm btn-light-primary mt-2");
+    again.type = "button";
+    again.addEventListener("click", () => void retry());
+    content.replaceChildren(node("div", error.message || t("detail_error"), "text-danger text-break"), again);
   }
   async function downloadDiagnostics(id, button) {
     button.disabled = true;
@@ -797,8 +850,9 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     detailController = controller;
     const generation = ++detailGeneration;
     updateTaskUrl(id);
+    const { content } = createDialogFrame({ id }, true);
+    content.append(node("div", t("loading"), "text-muted"));
     if (!dialog.open) dialog.showModal();
-    dialog.replaceChildren(node("div", t("loading"), "p-5 text-muted"));
     try {
       const result = await api("/api/admin/system/tasks/" + encodeURIComponent(id), { signal: controller.signal });
       if (!active() || generation !== detailGeneration || controller.signal.aborted) return;
@@ -808,7 +862,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       await renderDetailSection("overview", frame.content, result.task);
     } catch (error) {
       if (active() && generation === detailGeneration && !controller.signal.aborted)
-        dialog.replaceChildren(node("div", error.message || t("detail_error"), "p-5 text-danger text-break"));
+        detailError(content, error, () => openTask(id));
     }
   }
   async function loadInsight(name) {
@@ -1108,20 +1162,24 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     fallbackDelay = 5000;
     void Promise.all([refreshSummary(), reloadList()]);
   }
-  statusFilter.addEventListener("change", () => void reloadList());
-  categoryFilter.addEventListener("change", () => void reloadList());
-  archiveFilter.addEventListener("change", () => void reloadList());
+  statusFilter.addEventListener("change", () => void reloadList(true));
+  categoryFilter.addEventListener("change", () => void reloadList(true));
+  archiveFilter.addEventListener("change", () => void reloadList(true));
   search.addEventListener("input", () => {
     clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => void reloadList(), 300);
+    searchTimer = setTimeout(() => void reloadList(true), 300);
   });
   pager = App.ui.remoteTable({
     target: list,
     mode: "cursor",
     limit: 20,
     isActive: active,
-    fetchPage: async ({ cursor, limit, signal }) =>
-      await api("/api/admin/system/tasks/list?" + queryString(cursor, limit), { signal }),
+    fetchPage: async ({ cursor, limit, signal }) => {
+      const selection = cursor ? [] : [...selected];
+      const result = await api("/api/admin/system/tasks/list?" + queryString(cursor, limit, selection), { signal });
+      if (!signal.aborted && active()) retainEligible(selection, result.archiveEligible);
+      return result;
+    },
     append: items => {
       for (const item of items) list.append(renderTask(item));
       if (focusTask && items.some(item => item.id === focusTask)) {

@@ -99,6 +99,14 @@
     max-width: 720px;
 }
 
+.homepage-description {
+    color: #26344b;
+}
+
+[data-bs-theme="dark"] .homepage-description {
+    color: #e5edf9;
+}
+
 .portfolio-social-btn {
     min-width: 118px;
     justify-content: center;

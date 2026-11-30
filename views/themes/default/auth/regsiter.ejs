@@ -195,6 +195,7 @@
                               <h1 class="text-gray-900 fw-bolder mb-5"><%=i18n.t('auth.registration_disabled_title')%></h1>
                               <p class="text-gray-600 mb-8"><%=i18n.t('auth.registration_disabled')%></p>
                               <a href="/auth/login" class="btn btn-primary disable-smooth"><%=i18n.t('auth.registration_sign_in')%></a>
+                              <a href="/support" class="btn btn-light-primary disable-smooth"><%=i18n.t('help_center.overview')%></a>
                             </div>
                             <% } %>
 							<!--end::Form-->
@@ -216,9 +217,8 @@
 		</div>
 		<!--end::Root-->
 		<!--begin::Javascript-->
-    <%-include("../shared/cookie-consent")%>
-    <%-include("../shared/consent-assets", { placement: "footer" })%>
 		<%-include('../footer/config')%>
+		<%-include("../shared/consent-assets", { placement: "footer" })%>
 		<!--begin::Global Javascript Bundle(used by all pages)-->
 		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.bundle.js"></script>
 		<script src="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.js"></script>
