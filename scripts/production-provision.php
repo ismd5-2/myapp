@@ -4,6 +4,8 @@ declare(strict_types=1);
 require_once __DIR__ . '/production-updates.php';
 
 const PRODUCTION_PROFILE_VARIABLE = 'PRODUCTION_CREDENTIAL_PREFIX';
+const PRODUCTION_PUBLIC_PROFILE_PREFIX = 'QUANGIT_PROD_PUBLIC_';
+const PRODUCTION_PUBLIC_ENVIRONMENT = 'quangit-production-public';
 const PRODUCTION_CANDIDATE_TTL = 3600;
 const PRODUCTION_SETUP_CACHE_TTL = 12;
 
@@ -111,22 +113,42 @@ function productionCanonicalRepository(callable $api): string
     return $canonical;
 }
 
-function productionVerifySetupRepository(callable $api, string $requested): string
+function productionVerifySetupRepository(callable $api, string $requested): array
 {
     $path = productionRepoPath($requested);
     if (productionCanonicalRepository($api) !== $requested) {
         throw new ProductionUpdateFailure('verify_repository', 'repository_name_mismatch', 409);
     }
-    productionRequireRepository($api('verify_repository', 'GET', $path), $requested);
-    return $path;
+    return [$path, productionRequireRepository($api('verify_repository', 'GET', $path), $requested)];
 }
 
-function productionProvisionSecrets(string $token, string $path, string $profile, array $values): void
+function productionCheckPublicEnvironment(callable $api, string $path): void
+{
+    $environmentPath = $path . '/environments/' . PRODUCTION_PUBLIC_ENVIRONMENT;
+    $environment = $api('verify_public_environment', 'GET', $environmentPath);
+    $policy = $environment['deployment_branch_policy'] ?? null;
+    $branches = $api('verify_public_environment', 'GET', $environmentPath . '/deployment-branch-policies?per_page=2');
+    $entries = $branches['branch_policies'] ?? null;
+    $main = $api('verify_public_environment', 'GET', $path . '/branches/main');
+    if (($environment['name'] ?? null) !== PRODUCTION_PUBLIC_ENVIRONMENT ||
+        ($policy['protected_branches'] ?? null) !== false || ($policy['custom_branch_policies'] ?? null) !== true ||
+        ($branches['total_count'] ?? null) !== 1 || !is_array($entries) || count($entries) !== 1 ||
+        ($entries[0]['name'] ?? null) !== 'main' || ($entries[0]['type'] ?? null) !== 'branch' ||
+        ($main['protected'] ?? null) !== true) {
+        throw new ProductionUpdateFailure('verify_public_environment', 'public_environment_policy_required');
+    }
+}
+
+function productionProvisionSecrets(string $token, string $path, string $profile, array $values, bool $public): void
 {
     if (!function_exists('sodium_crypto_box_seal')) {
         throw new ProductionUpdateFailure('encrypt_secrets', 'sodium_missing');
     }
-    $key = productionAppRequest('read_repository_public_key', $token, 'GET', $path . '/actions/secrets/public-key');
+    if (!$public) {
+        productionRequireRepository(productionAppRequest('verify_repository', $token, 'GET', $path), substr($path, 7), false);
+    }
+    $secrets = $path . ($public ? '/environments/' . PRODUCTION_PUBLIC_ENVIRONMENT . '/secrets' : '/actions/secrets');
+    $key = productionAppRequest('read_repository_public_key', $token, 'GET', $secrets . '/public-key');
     $public = base64_decode((string) ($key['key'] ?? ''), true);
     if ($public === false || strlen($public) !== SODIUM_CRYPTO_BOX_PUBLICKEYBYTES ||
         !is_string($key['key_id'] ?? null) || $key['key_id'] === '') {
@@ -134,7 +156,7 @@ function productionProvisionSecrets(string $token, string $path, string $profile
     }
     foreach ($values as $name => $value) {
         if ($value === '') continue;
-        productionAppRequest('write_' . strtolower($name), $token, 'PUT', $path . '/actions/secrets/' . $profile . $name, [
+        productionAppRequest('write_' . strtolower($name), $token, 'PUT', $secrets . '/' . $profile . $name, [
             'key_id' => $key['key_id'], 'encrypted_value' => base64_encode(sodium_crypto_box_seal($value, $public)),
         ]);
     }
@@ -151,16 +173,18 @@ function productionSshKeygen(array $arguments): string
     return $value;
 }
 
-function productionServerCredential(): array
+function productionServerCredential(bool $isolated = false): array
 {
     $managed = productionVaultRead('managed-ssh', false) === 'true';
-    $file = PRODUCTION_UPDATE_VAULT . '/SERVER_SSH_KEY';
-    $secret = productionVaultRead('SERVER_SSH_KEY', !$managed);
+    $name = $isolated ? 'PUBLIC_SERVER_SSH_KEY' : 'SERVER_SSH_KEY';
+    $label = $isolated ? 'quangit-actions-production-public' : 'quangit-actions-production';
+    $file = PRODUCTION_UPDATE_VAULT . '/' . $name;
+    $secret = productionVaultRead($name, !$managed);
     if ($managed && $secret === '') {
         $directory = PRODUCTION_UPDATE_VAULT . '/candidate-' . bin2hex(random_bytes(8));
         if (!mkdir($directory, 0700)) throw new ProductionUpdateFailure('prepare_server_ssh', 'state_unwritable');
         try {
-            productionSshKeygen(['-q', '-t', 'ed25519', '-N', '', '-C', 'quangit-actions-production', '-f', $directory . '/key']);
+            productionSshKeygen(['-q', '-t', 'ed25519', '-N', '', '-C', $label, '-f', $directory . '/key']);
             if (!rename($directory . '/key', $file)) {
                 throw new ProductionUpdateFailure('prepare_server_ssh', 'state_unwritable');
             }
@@ -170,9 +194,15 @@ function productionServerCredential(): array
             }
             rmdir($directory);
         }
-        $secret = productionVaultRead('SERVER_SSH_KEY');
+        $secret = productionVaultRead($name);
     }
     $public = productionSshKeygen(['-y', '-P', '', '-f', $file]);
+    if ($isolated && productionVaultRead('SERVER_SSH_KEY', false) !== '') {
+        $legacy = productionSshKeygen(['-y', '-P', '', '-f', PRODUCTION_UPDATE_VAULT . '/SERVER_SSH_KEY']);
+        if (explode(' ', $legacy, 3)[1] === explode(' ', $public, 3)[1]) {
+            throw new ProductionUpdateFailure('prepare_server_ssh', 'public_environment_key_reused');
+        }
+    }
     if (!preg_match('~^(ssh-[a-z0-9-]+|ecdsa-sha2-nistp[0-9]+) ([A-Za-z0-9+/]+={0,2})(?: [^
 ]+)?$~D', $public, $parts)) {
         throw new ProductionUpdateFailure('prepare_server_ssh', 'server_key_invalid');
@@ -206,7 +236,7 @@ function productionServerCredential(): array
                 $entry = (str_ends_with($content, "
 ") ? '' : "
 ") . 'restrict ' .
-                    $parts[1] . ' ' . $parts[2] . " quangit-actions-production
+                    $parts[1] . ' ' . $parts[2] . " " . $label . "
 ";
                 if (fseek($handle, 0, SEEK_END) !== 0 || fwrite($handle, $entry) !== strlen($entry) || !fflush($handle)) {
                     throw new ProductionUpdateFailure('authorize_server_ssh', 'state_unwritable');
@@ -290,7 +320,7 @@ function productionReadProvision(string $directory = PRODUCTION_UPDATE_STATE): a
 
 function productionProfile(string $value): bool
 {
-    return preg_match('/^QUANGIT_PROD_[A-F0-9]{16}_$/D', $value) === 1;
+    return preg_match('/^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/D', $value) === 1;
 }
 
 function productionSavePhase(array &$state, string $phase, string $step, ?array $error = null,
@@ -381,7 +411,7 @@ function productionSetupMainSha(callable $api, string $path): string
     return $sha;
 }
 
-function productionConnectionEvidence(array $run, string $repository, callable $api, string $path): array
+function productionConnectionEvidence(array $run, string $repository, callable $api, string $path, bool $public = false): array
 {
     $check = [
         'repository' => $repository, 'runId' => $run['id'], 'attempt' => $run['run_attempt'],
@@ -404,7 +434,7 @@ function productionConnectionEvidence(array $run, string $repository, callable $
                 ($job['run_attempt'] ?? $run['run_attempt']) !== $run['run_attempt']) {
                 throw new ProductionUpdateFailure('read_connection_check', 'connection_attempt_mismatch');
             }
-            if (($job['name'] ?? '') !== 'verify' || ($job['status'] ?? '') !== 'completed' ||
+            if (($job['name'] ?? '') !== ($public ? 'verify-isolated' : 'verify') || ($job['status'] ?? '') !== 'completed' ||
                 ($job['conclusion'] ?? '') !== 'success') continue;
             foreach ($job['steps'] ?? [] as $step) {
                 if (($step['name'] ?? '') === 'Verify candidate production SSH key with host pin' &&
@@ -459,7 +489,8 @@ function productionSetupObservation(array $state, int $now, callable $api, strin
     $run = productionLatestConnection($state, $api, $path);
     $result = [];
     if ($run !== null) {
-        $check = productionConnectionEvidence($run, $canonical, $api, $path);
+        $check = productionConnectionEvidence($run, $canonical, $api, $path,
+            str_starts_with($state['candidate'], PRODUCTION_PUBLIC_PROFILE_PREFIX));
         $result = ['check' => $check, 'runId' => $run['id'], 'attempt' => $run['run_attempt']];
     }
     if (productionSetupMainSha($api, $path) !== $state['sha']) {
@@ -575,20 +606,27 @@ function productionSetupStatus(): array
     }
 }
 
-function productionStageCredentials(string $path, string $candidate, callable $save): void
+function productionStageCredentials(string $path, string $candidate, callable $save, bool $public = false): void
 {
     $token = productionInstallationToken();
-    $values = [];
-    foreach (['SERVER_HOST', 'SERVER_USER', 'SERVER_PORT', 'QUANGIT_UPDATE_GITHUB_TOKEN'] as $name) {
-        $values[$name] = productionVaultRead($name, $name !== 'QUANGIT_UPDATE_GITHUB_TOKEN');
+    if ($public) {
+        productionAppRequest('read_repository_public_key', $token, 'GET',
+            $path . '/environments/' . PRODUCTION_PUBLIC_ENVIRONMENT . '/secrets/public-key');
     }
+    $values = [];
+    foreach (['SERVER_HOST', 'SERVER_USER', 'SERVER_PORT'] as $name) {
+        $values[$name] = productionVaultRead($name);
+    }
+    if (!$public) $values['QUANGIT_UPDATE_GITHUB_TOKEN'] = productionVaultRead('QUANGIT_UPDATE_GITHUB_TOKEN', false);
     $save('prepare_server_ssh');
-    [$values['SERVER_SSH_KEY']] = productionServerCredential();
-    $save('register_deploy_key');
-    $deployKey = productionVaultRead('github-deploy.pub', false);
-    if ($deployKey !== '') productionRegisterDeployKey($token, $path, $deployKey);
+    [$values['SERVER_SSH_KEY']] = productionServerCredential($public);
+    if (!$public) {
+        $save('register_deploy_key');
+        $deployKey = productionVaultRead('github-deploy.pub', false);
+        if ($deployKey !== '') productionRegisterDeployKey($token, $path, $deployKey);
+    }
     $save('write_candidate_secrets');
-    productionProvisionSecrets($token, $path, $candidate, $values);
+    productionProvisionSecrets($token, $path, $candidate, $values, $public);
 }
 
 function productionProvisionStage(string $requested, string $requestId, string $retry = '', ?callable $api = null,
@@ -617,7 +655,7 @@ function productionProvisionStage(string $requested, string $requestId, string $
             throw new ProductionUpdateFailure('verify_repository', 'candidate_changed', 409);
         }
         $api ??= productionSetupApi(true);
-        $path = productionVerifySetupRepository($api, $requested);
+        [$path, $public] = productionVerifySetupRepository($api, $requested);
         if ($retry !== '' && $live && !in_array($previous['phase'] ?? '', ['validating', 'provisioning'], true)) {
             $observation = productionSetupObservation($previous, time(), $api, $requested);
             if ($observation['status'] !== 'failed') {
@@ -625,7 +663,7 @@ function productionProvisionStage(string $requested, string $requestId, string $
             }
         }
         $sha = productionSetupMainSha($api, $path);
-        $profile = 'QUANGIT_PROD_' . strtoupper(bin2hex(random_bytes(8))) . '_';
+        $profile = ($public ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'QUANGIT_PROD_') . strtoupper(bin2hex(random_bytes(8))) . '_';
         $state = array_intersect_key($previous, array_flip([
             'revision', 'activeProfile', 'activeRepository', 'activeRepositoryId', 'previousRepository', 'previousProfile',
         ])) + [
@@ -641,10 +679,12 @@ function productionProvisionStage(string $requested, string $requestId, string $
                 }
             }
             ($verifyOrigin ?? 'productionVerifyOrigin')($sha, $requested);
+            if ($public) productionCheckPublicEnvironment($api, $path);
             ($prepare ?? 'productionStageCredentials')($path, $profile, static function (string $step) use (&$state, $directory): void {
                 productionSavePhase($state, 'provisioning', $step, directory: $directory);
-            });
-            productionVerifySetupRepository($api, $requested);
+            }, $public);
+            [, $confirmedPublic] = productionVerifySetupRepository($api, $requested);
+            if ($confirmedPublic !== $public) throw new ProductionUpdateFailure('verify_repository', 'repository_visibility_changed', 409);
         } catch (ProductionUpdateFailure $error) {
             productionSavePhase($state, 'failed', $error->step, $error->result(), $directory);
             throw $error;
@@ -718,7 +758,10 @@ function productionProvisionActivate(string $requested, string $candidate, ?call
             throw new ProductionUpdateFailure('activate_candidate', 'candidate_missing_or_expired', 409);
         }
         $api ??= productionSetupApi(true);
-        $path = productionVerifySetupRepository($api, $requested);
+        [$path, $public] = productionVerifySetupRepository($api, $requested);
+        if ($public !== str_starts_with($candidate, PRODUCTION_PUBLIC_PROFILE_PREFIX)) {
+            throw new ProductionUpdateFailure('verify_repository', 'repository_visibility_changed', 409);
+        }
         $deployLock = productionLock('dispatch_deploy', $directory);
         $observation = productionSetupObservation($state, time(), $api, $requested, true);
         if (($observation['canActivate'] ?? false) !== true ||
@@ -735,7 +778,9 @@ function productionProvisionActivate(string $requested, string $candidate, ?call
             throw new ProductionUpdateFailure('activate_candidate', 'activation_variable_changed', 409);
         }
         // Recheck the name before mutating. GitHub redirects are refused by the transport.
-        productionVerifySetupRepository($api, $requested);
+        [, $confirmedPublic] = productionVerifySetupRepository($api, $requested);
+        if ($confirmedPublic !== $public) throw new ProductionUpdateFailure('verify_repository', 'repository_visibility_changed', 409);
+        if ($public) productionCheckPublicEnvironment($api, $path);
         $latest = productionLatestConnection($state, $api, $path);
         if (($latest['id'] ?? null) !== $observation['runId'] || ($latest['run_attempt'] ?? null) !== $observation['attempt'] ||
             ($latest['status'] ?? '') !== 'completed' || ($latest['conclusion'] ?? '') !== 'success') {

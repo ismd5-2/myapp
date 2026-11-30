@@ -26,21 +26,27 @@ jobs:
         env:
           CANDIDATE: ${{ inputs.profile }}
           TARGET_SHA: ${{ inputs.sha }}
+          PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
         run: |
           set -Eeuo pipefail
-          [[ "$CANDIDATE" =~ ^QUANGIT_PROD_[A-F0-9]{16}_$ ]]
+          if [[ "$PRIVATE_REPOSITORY" == true ]]; then
+            [[ "$CANDIDATE" =~ ^QUANGIT_PROD_[A-F0-9]{16}_$ ]]
+          else
+            [[ "$PRIVATE_REPOSITORY" == false && "$CANDIDATE" =~ ^QUANGIT_PROD_PUBLIC_[A-F0-9]{16}_$ ]]
+          fi
           [[ "$TARGET_SHA" =~ ^[a-f0-9]{40}$ && "$TARGET_SHA" == "$GITHUB_SHA" ]]
 
   verify:
     needs: validate
+    if: github.event.repository.private == true
     runs-on: ubuntu-24.04
     timeout-minutes: 4
-    env:
+    env: &connection_env
       QUANGIT_EXPECTED_DEPLOY_HOSTNAME: ip-172-31-31-107
       QUANGIT_PRODUCTION_APP_DIR: /www/wwwroot/quangit.pro
       QUANGIT_AWS_SSH_FINGERPRINT: SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo
-    steps:
-      - uses: actions/checkout@v4
+    steps: &connection_steps
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Verify approved production hostname, user and port
@@ -50,7 +56,7 @@ jobs:
           SERVER_PORT: ${{ secrets[format('{0}SERVER_PORT', inputs.profile)] }}
         run: python3 scripts/ci/production-aws-target-guard.py --from-env
       - name: Verify candidate production SSH key with host pin
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           host: ${{ secrets[format('{0}SERVER_HOST', inputs.profile)] }}
           username: ${{ secrets[format('{0}SERVER_USER', inputs.profile)] }}
@@ -62,3 +68,12 @@ jobs:
             set -eu
             [ "$(hostname -s)" = ip-172-31-31-107 ]
             sudo -n true
+
+  verify-isolated:
+    needs: validate
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    environment: quangit-production-public
+    env: *connection_env
+    steps: *connection_steps

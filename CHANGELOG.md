@@ -1,3 +1,8 @@
+## Repository Production Private và Public
+
+- Cập nhật Dashboard để xác minh nguồn Private hoặc nguồn Public đã duyệt theo ID và nhánh main.
+- Hồ sơ Public mới dùng khóa SSH riêng trong GitHub environment giới hạn cho main đã bảo vệ. Luồng AWS tiếp tục yêu cầu CI, Lab, Fleet và xác minh SHA.
+
 ## Phát hành từ repository GitHub Public
 
 - Luồng AWS source chỉ chấp nhận Public cho `ismd5-2/myapp` với ID repository và ID chủ sở hữu đã duyệt. Bước trên máy chủ đối chiếu đúng SHA của main, CI và lần chạy Deploy đã qua cổng xác minh.

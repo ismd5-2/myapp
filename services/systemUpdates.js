@@ -18,7 +18,7 @@ let cachedSetup = null;
 let pendingSetup = null;
 let setupReadAt = 0;
 const repositoryName = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/;
-const profileName = /^QUANGIT_PROD_[A-F0-9]{16}_$/;
+const profileName = /^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/;
 const setupStatuses = [
   "idle",
   "validating",
@@ -128,10 +128,10 @@ function allowed(command) {
     /^github-center-run [1-9][0-9]{0,14}$/.test(command) ||
     /^production-deploy [a-f0-9]{40}$/.test(command) ||
     /^production-setup stage [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32}$/.test(command) ||
-    /^production-setup retry [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} QUANGIT_PROD_[A-F0-9]{16}_ [a-f0-9]{32}$/.test(
+    /^production-setup retry [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_ [a-f0-9]{32}$/.test(
       command
     ) ||
-    /^production-setup (activate|cancel) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} QUANGIT_PROD_[A-F0-9]{16}_$/.test(
+    /^production-setup (activate|cancel) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/.test(
       command
     ) ||
     command === "lb-status" ||

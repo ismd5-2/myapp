@@ -23,6 +23,7 @@ jobs:
     name: Verify exact main commit and VPS3 system tests
     if: >-
       github.repository_id == '1414460988' &&
+      github.event.repository.private == true &&
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha &&
       (github.actor == github.repository_owner || github.actor == 'github-actions[bot]')

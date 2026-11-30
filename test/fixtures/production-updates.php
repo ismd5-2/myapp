@@ -67,9 +67,43 @@ productionRequireRepository($candidate, 'issmd5/myapp');
 $renamed = array_replace($candidate, ['full_name' => 'new-owner/renamed']);
 must(productionRepoPath('new-owner/renamed') === '/repos/new-owner/renamed');
 productionRequireRepository($renamed, 'new-owner/renamed');
+$public = [
+    'id' => PRODUCTION_REPOSITORY_ID, 'private' => false, 'visibility' => 'public',
+    'default_branch' => 'main', 'full_name' => 'ismd5-2/myapp', 'fork' => false, 'archived' => false,
+    'owner' => ['id' => 362780920, 'login' => 'ismd5-2', 'type' => 'User'],
+];
+must(productionRequireRepository($public, 'ismd5-2/myapp'));
+mustFail('repository_not_private', fn () => productionRequireRepository($public, 'ismd5-2/myapp', false));
+foreach ([['fork' => true], ['archived' => true], ['visibility' => 'internal'], ['owner' => ['id' => 42]]] as $change) {
+    mustFail('repository_not_approved', fn () => productionRequireRepository(array_replace($public, $change), 'ismd5-2/myapp'));
+}
+must(productionCanonicalRepository(fn () => $public) === 'ismd5-2/myapp');
+must(productionProfile('QUANGIT_PROD_PUBLIC_0123456789ABCDEF_'));
+must(!productionProfile('QUANGIT_PROD_PUBLIC_0123456789abcdef_'));
+$mainProtected = true;
+$branchPolicy = ['name' => 'main', 'type' => 'branch'];
+$environmentApi = static function (string $step, string $method, string $path) use (&$mainProtected, &$branchPolicy): array {
+    must($step === 'verify_public_environment' && $method === 'GET');
+    return match ($path) {
+        '/repos/ismd5-2/myapp/environments/quangit-production-public' => [
+            'name' => PRODUCTION_PUBLIC_ENVIRONMENT,
+            'deployment_branch_policy' => ['protected_branches' => false, 'custom_branch_policies' => true],
+        ],
+        '/repos/ismd5-2/myapp/environments/quangit-production-public/deployment-branch-policies?per_page=2' =>
+            ['total_count' => 1, 'branch_policies' => [$branchPolicy]],
+        '/repos/ismd5-2/myapp/branches/main' => ['protected' => $mainProtected],
+        default => throw new LogicException('Unexpected environment request'),
+    };
+};
+productionCheckPublicEnvironment($environmentApi, '/repos/ismd5-2/myapp');
+$mainProtected = false;
+mustFail('public_environment_policy_required', fn () => productionCheckPublicEnvironment($environmentApi, '/repos/ismd5-2/myapp'));
+$mainProtected = true;
+$branchPolicy['type'] = 'tag';
+mustFail('public_environment_policy_required', fn () => productionCheckPublicEnvironment($environmentApi, '/repos/ismd5-2/myapp'));
 foreach ([
     [['id' => 9], 'repository_id_mismatch'],
-    [['private' => false], 'repository_not_private'],
+    [['private' => false], 'repository_not_approved'],
     [['full_name' => 'old-owner/myapp'], 'repository_name_mismatch'],
     [['default_branch' => 'develop'], 'repository_default_branch_mismatch'],
 ] as [$change, $reason]) {
@@ -117,7 +151,7 @@ $expectedRepo = $canonical;
 $info = ['id' => PRODUCTION_REPOSITORY_ID, 'private' => true, 'default_branch' => 'main', 'full_name' => $canonical];
 foreach ([
     ['id' => 5, 'reason' => 'repository_id_mismatch'],
-    ['private' => false, 'reason' => 'repository_not_private'],
+    ['private' => false, 'reason' => 'repository_not_approved'],
     ['default_branch' => 'work', 'reason' => 'repository_default_branch_mismatch'],
     ['full_name' => 'https://external.example/path', 'reason' => 'invalid_repository'],
 ] as $change) {
@@ -147,16 +181,18 @@ $activeRelease = false;
 $jobsError = false;
 $mismatchAttempt = false;
 $jobsEmpty = false;
+$isolatedJob = false;
 $runState = null;
 $mainSha = $sha;
 $remoteProfile = 'QUANGIT_PROD_AAAAAAAAAAAAAAAA_';
 $previousProfile = $remoteProfile;
 $requested = 'old-owner/myapp';
 $api = static function (string $step, string $method, string $path, ?array $body = null) use (
-    &$canonical, $info, &$mainSha, &$runState, &$lostDispatchResponse, &$activeRelease, &$jobsError,
-    &$mismatchAttempt, &$jobsEmpty, &$remoteProfile, &$dispatchCount, &$variableWrites
+    &$canonical, &$info, &$mainSha, &$runState, &$lostDispatchResponse, &$activeRelease, &$jobsError,
+    &$mismatchAttempt, &$jobsEmpty, &$isolatedJob, &$remoteProfile, &$dispatchCount, &$variableWrites, $environmentApi
 ): array {
     $prefix = '/repos/' . $canonical;
+    if ($step === 'verify_public_environment') return $environmentApi($step, $method, $path);
     if ($path === '/repositories/' . PRODUCTION_REPOSITORY_ID && $method === 'GET') {
         return array_replace($info, ['full_name' => $canonical]);
     }
@@ -181,7 +217,7 @@ $api = static function (string $step, string $method, string $path, ?array $body
     if ($method === 'GET' && preg_match('~/actions/runs/([0-9]+)/attempts/([0-9]+)/jobs~', $path, $match)) {
         if ($jobsError) throw new ProductionUpdateFailure($step, 'github_server_error', 502);
         $jobs = $jobsEmpty ? [] : [['run_id' => (int) $match[1],
-            'run_attempt' => (int) $match[2] + (int) $mismatchAttempt, 'name' => 'verify',
+            'run_attempt' => (int) $match[2] + (int) $mismatchAttempt, 'name' => $isolatedJob ? 'verify-isolated' : 'verify',
             'status' => 'completed', 'conclusion' => 'success',
             'steps' => [['name' => 'Verify candidate production SSH key with host pin',
                 'status' => 'completed', 'conclusion' => 'success']]]];
@@ -341,6 +377,37 @@ try {
     mustFail('setup_state_invalid', static fn () => productionProvisionStage($canonical, str_repeat('e', 32),
         api: $api, prepare: $prepare, verifyOrigin: $origin, directory: $directory));
     must($prepareCount === 2 && $dispatchCount === 2);
+
+    productionWrite(productionProvisionRecord($directory), ['status' => 'active', 'activeProfile' => $previousProfile]);
+    $canonical = $public['full_name'];
+    $info = $public;
+    $branchPolicy['type'] = 'branch';
+    $runState = null;
+    $publicPrepare = static function (string $path, string $candidate, callable $save, bool $isolated) use ($prepare): void {
+        must($isolated && str_starts_with($candidate, PRODUCTION_PUBLIC_PROFILE_PREFIX));
+        $prepare($path, $candidate, $save);
+    };
+    $mainProtected = false;
+    mustFail('public_environment_policy_required', static fn () => productionProvisionStage($canonical, str_repeat('f', 32),
+        api: $api, prepare: $publicPrepare, verifyOrigin: $origin, directory: $directory));
+    must($prepareCount === 2 && $dispatchCount === 2);
+    $mainProtected = true;
+    $stage = productionProvisionStage($canonical, str_repeat('1', 32), api: $api, prepare: $publicPrepare,
+        verifyOrigin: $origin, directory: $directory);
+    $publicProfile = $stage['setup']['candidateId'];
+    $runState = [array_replace($connection, [
+        'display_title' => 'Connection check ' . $publicProfile . ' ' . $mainSha,
+        'head_sha' => $mainSha, 'status' => 'completed', 'conclusion' => 'success', 'created_at' => gmdate('c'),
+    ])];
+    mustFail('connection_evidence_missing', static fn () => productionProvisionActivate(
+        $canonical, $publicProfile, $api, $origin, directory: $directory));
+    $isolatedJob = true;
+    $info['private'] = true;
+    mustFail('repository_visibility_changed', static fn () => productionProvisionActivate(
+        $canonical, $publicProfile, $api, $origin, directory: $directory));
+    $info = $public;
+    $activated = productionProvisionActivate($canonical, $publicProfile, $api, $origin, directory: $directory);
+    must($activated['setup']['status'] === 'active' && $activated['setup']['activeProfile'] === $publicProfile);
 } finally {
     foreach (glob($directory . '/*') as $file) unlink($file);
     rmdir($directory);

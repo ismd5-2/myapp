@@ -61,7 +61,9 @@ with immutable ID `1414460988`. Enter its current GitHub name in Update
 management after a transfer. The GitHub App installation must cover that
 repository. Setup checks the candidate and activation records the verified name.
 Deploy Update dispatches the approved workflow for the confirmed main SHA.
-Automatic dispatch uses the same workflow. Dashboard
+For an approved Public source, the Dashboard reads CI readiness for the
+exact main SHA before dispatch. The workflow and AWS host verify the
+deployment attempt independently. Automatic dispatch uses the same workflow. Dashboard
 results show the Actions run/attempt, provider-readiness result and VPS failure
 code. Full CI remains explicit and Release Evidence follows its Full CI run.
 The AWS source workflow migrates the approved previous SSH origin through the
@@ -111,8 +113,9 @@ Open **Admin → System → Updates → Production repository**. The installed
 GitHub App (or an existing host read token) looks up repository ID
 `1414460988` at `GET https://api.github.com/repositories/1414460988`.
 The Dashboard shows the active name and profile alongside GitHub's
-current name. The lookup requires a private repository with default
-branch `main`. The transport refuses redirects. GitHub Center browses the
+current name. The lookup accepts the canonical Private repository or the
+approved Public source `ismd5-2/myapp` owned by GitHub user ID `362780920`.
+Both require default branch `main`. The transport refuses redirects. GitHub Center browses the
 active configuration and may report a moved repository until activation.
 CI and release-evidence endpoints continue to require their configured
 source. Previously issued proofs and their URLs keep their original issuer.
@@ -136,6 +139,19 @@ If credentials or workflows fail to validate, check the GitHub App
 installation and its permissions, the exact workflow name and the
 root-only vault. An HTTP 401, 403, 404 or 422 during setup is shown with the
 failing step. Use the read-only **Refresh** control after correcting access.
+
+For a Public repository, configure the GitHub environment
+`quangit-production-public` with one branch-type deployment policy for
+`main`, and protect `main` with the required CI and VPS3 Lab checks. The
+updater provisions an isolated profile with its own managed SSH key and
+writes secrets only to this environment. The GitHub App needs environment
+secret permissions. The hosted connection check verifies the pinned
+Production host using that profile. Activation rechecks the policy and
+reads the exact successful connection attempt. The deploy workflow checks
+out its own trusted `main` SHA, applies the existing release gate and runs
+the AWS step in the protected environment. After confirming isolated
+deployment, retire legacy repository-level credential copies under the
+normal credential rotation procedure.
 
 The protected `provision.json` remains compatible with existing active and
 `checking` records. The updater reads old candidates without trusting the

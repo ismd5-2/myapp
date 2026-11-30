@@ -129,7 +129,7 @@ jobs:
       # The GHCR build workflow waits for exact-main CI and VPS3 lab evidence;
       # failure never bypasses the existing production release gate.
       - name: Dispatch portable GHCR build on trusted main
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.event.repository.private == true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

@@ -71,7 +71,8 @@ function releaseCiVerifiedPublicRecovery(array $run, array $jobs, string $sha, s
         ($run['status'] ?? '') === 'completed' && ($run['conclusion'] ?? '') === 'success' &&
         releaseCiPublicJobPassed($jobs, $id, $attempt, 'Verify main CI, VPS3 and production release scope',
             'Verify exact commit and tested PR evidence') &&
-        releaseCiPublicJobPassed($jobs, $id, $attempt, 'Deploy to production', 'Deploy verified commit');
+        (releaseCiPublicJobPassed($jobs, $id, $attempt, 'Deploy to production', 'Deploy verified commit') ||
+         releaseCiPublicJobPassed($jobs, $id, $attempt, 'Deploy to production (isolated)', 'Deploy verified commit'));
 }
 
 function releaseCiRecoveryJournalMatches(array $journal, string $sha, string $target): bool
@@ -128,7 +129,7 @@ function releaseCiLatestMainRun(?array $data, string $sha): ?array
     return $runs[0] ?? null;
 }
 
-function releaseCiStatus(string $sha): array
+function releaseCiStatus(string $sha, bool $forDispatch = false): array
 {
     if (!preg_match('/^[0-9a-f]{40}$/iD', $sha)) {
         return ['verified' => false, 'reason' => 'invalid_target'];
@@ -177,7 +178,9 @@ function releaseCiStatus(string $sha): array
         try {
             if ($app) $token = productionInstallationToken(['actions' => 'read']);
             $identity = productionAppRequest('verify_repository', $token, 'GET', $repoPath);
-            if ($public) {
+            // Dashboard dispatch only reads CI readiness. The AWS execution
+            // path still verifies the exact running Deploy workflow attempt.
+            if ($public || ($forDispatch && ($identity['private'] ?? null) === false)) {
                 if (!releaseCiApprovedPublicRepository($identity)) {
                     return ['verified' => false, 'reason' => 'public_source_repository_rejected'];
                 }
@@ -195,7 +198,7 @@ function releaseCiStatus(string $sha): array
                     if (!releaseCiHistoricalDeploy($token, $repoPath, $sha)) {
                         return ['verified' => false, 'reason' => 'public_recovery_deploy_unverified'];
                     }
-                } else {
+                } elseif ($publicSource) {
                     $attemptPath = $repoPath . '/actions/runs/' . $runId . '/attempts/' . $attempt;
                     $run = productionAppRequest('verify_deploy_run', $token, 'GET', $attemptPath);
                     $jobs = productionAppRequest('verify_deploy_gate', $token, 'GET', $attemptPath . '/jobs?per_page=100');
@@ -204,7 +207,7 @@ function releaseCiStatus(string $sha): array
                     }
                 }
             } else {
-                productionRequireRepository($identity, $repository);
+                productionRequireRepository($identity, $repository, false);
             }
             $data = productionAppRequest('read_ci', $token, 'GET', $runPath);
         } catch (RuntimeException|TypeError) {

@@ -312,7 +312,7 @@ function snapshot(bool $force = false): array
 
     return [
         'configured' => true,
-        'ci' => releaseCiStatus($latest['sha']),
+        'ci' => releaseCiStatus($latest['sha'], forDispatch: true),
         'fullCi' => systemCiStatus($current['sha']),
         ...$candidate,
         'behind' => $behind,
@@ -705,7 +705,7 @@ try {
         outputJson(productionDispatch($match[1], static fn () => updateReleaseState(true)));
     }
     $repoPattern = '([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100})';
-    $profilePattern = '(QUANGIT_PROD_[A-F0-9]{16}_)';
+    $profilePattern = '(QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_)';
     if (preg_match('~^production-setup stage ' . $repoPattern . ' ([a-f0-9]{32})$~D', $command, $match)) {
         require_once __DIR__ . '/production-provision.php';
         outputJson(productionProvisionStage($match[1], $match[2]));

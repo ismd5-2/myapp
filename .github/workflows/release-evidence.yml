@@ -19,12 +19,12 @@ concurrency:
 
 jobs:
   evidence:
-    if: github.repository_id == '1414460988' && github.ref == 'refs/heads/main'
+    if: github.repository_id == '1414460988' && github.ref == 'refs/heads/main' && !startsWith(vars.PRODUCTION_CREDENTIAL_PREFIX, 'QUANGIT_PROD_PUBLIC_')
     runs-on: ubuntu-latest
     timeout-minutes: 4
-    steps:
+    steps: &evidence_steps
       - name: Verify completed Full CI on VPS and record release evidence
-        uses: appleboy/ssh-action@v1.2.0
+        uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         env:
           QUANGIT_EVIDENCE_GITHUB_TOKEN: ${{ github.token }}
           QUANGIT_FULL_CI_RUN: ${{ inputs.run_id }}
@@ -41,3 +41,12 @@ jobs:
             set -Eeuo pipefail
             cd /www/wwwroot/quangit.pro
             php scripts/verify-release-evidence.php record "$QUANGIT_FULL_CI_RUN"
+
+  evidence-isolated:
+    if: >-
+      github.repository_id == '1414460988' && github.ref == 'refs/heads/main' &&
+      github.event.repository.private == false && startsWith(vars.PRODUCTION_CREDENTIAL_PREFIX, 'QUANGIT_PROD_PUBLIC_')
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    environment: quangit-production-public
+    steps: *evidence_steps
