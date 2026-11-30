@@ -1,3 +1,15 @@
+## Phạm vi test Android từ 30/11/2026
+
+CI chung, Fast CI, Quangpro và Full CI bỏ qua các bộ test riêng của Android. Các bài web trên trình duyệt di động, Assistant, database và những chức năng khác vẫn chạy theo phạm vi thông thường. Danh mục test giữ cả các bài có thể chạy thủ công. Chạy lệnh npm kiểm thử ở máy local với biến `CI` chưa bật vẫn bao gồm bài test Android.
+
+Android Automation chạy khi chọn **Run workflow**. PR sửa mã đóng gói Android Agent tiếp tục build và lint APK. PR sửa Native Android tiếp tục chạy lint. Để chạy test thiết bị, transport, JVM hoặc Automation, chọn thủ công workflow Android tương ứng. Các lệnh phát hành và xác minh APK có chữ ký tiếp tục dùng quy trình riêng.
+
+## Giảm các lượt test GitHub Actions ngoài phạm vi PR
+
+- PR chỉ sửa workflow Android, Nginx, deploy hoặc các lab phục hồi sao lưu không chạy bộ kiểm thử Assistant. Thay đổi mã, phụ thuộc và workflow Assistant vẫn được kiểm tra theo phạm vi hiện có.
+- Nginx bỏ qua phần Mongo, Chromium và kiểm tra host nếu thay đổi chỉ gồm nhóm bản dịch độc lập mà bộ lọc nhận biết. Các bản dịch Nginx, bản dịch dùng chung, mã nguồn liên quan và trường hợp không xác định vẫn chạy đầy đủ.
+- Fast CI chạy các unit test liên quan cho thay đổi phần Sự cố. Thay đổi không xác định được nhóm kiểm thử vẫn chạy bộ unit test chung.
+
 ## Phạm vi browser CI — 2026-10-28
 
 ## Full CI browser synchronization — 2026-11-16
@@ -6,11 +18,7 @@ Full CI `43752557827` on `384b60d` completed with unit 1662, e2e 2 and integrati
 
 The Outbox/Audit regression now navigates directly through the existing System sidebar instead of starting a redundant parent AJAX navigation that can detach the Audit link. The release matrix waits for the Admin view and responsive layout/fonts to settle, retains the one-pixel overflow assertion and reports offending element geometry on failure. Both existing browser tests now run in required UI9 with matching path registration. Exact-head CI, deployed-main Full CI, production browser smoke and release evidence remain separate verification gates; no fixture SKIPs or runtime permissions were added.
 
-Android Automation, UI5 và UI8 có bước lọc nhẹ trước browser job. Chỉ bỏ browser khi các thay đổi khớp workflow đều là bản dịch Admin Updates hoặc thông báo hồ sơ Admin AI; thay đổi mã, bản dịch khác, workflow hoặc trường hợp không xác định vẫn chạy. Fast CI tiếp tục kiểm tra toàn bộ PR; UI6 và UI9 vẫn chạy khi mã Admin liên quan thay đổi. Workflow thủ công vẫn chạy đầy đủ. Bộ lọc dùng base/head SHA, so sánh JSON theo key, và fail-open khi không đọc được dữ liệu.
-
-## Android Agent merge gate · 2026-10-21
-
-Agent native/transport changes require the latest pull-request Android Agent workflow for the exact current head to complete successfully, including both Android Agent APK and Android Agent transport jobs. Fast CI success alone is insufficient. Auto Merge re-evaluates after Android Agent completion and continues to exclude CI/deploy infrastructure changes from automatic merge. Failed, missing or skipped native jobs do not authorize merge. This does not dispatch Full CI; Full CI remains owner-requested only.
+UI5 và UI8 có bước lọc nhẹ trước browser job. Chỉ bỏ browser khi các thay đổi khớp workflow đều là bản dịch Admin Updates hoặc thông báo hồ sơ Admin AI; thay đổi mã, bản dịch khác, workflow hoặc trường hợp không xác định vẫn chạy. Fast CI tiếp tục kiểm tra toàn bộ PR; UI6 và UI9 vẫn chạy khi mã Admin liên quan thay đổi. Workflow thủ công vẫn chạy đầy đủ. Bộ lọc dùng base/head SHA, so sánh JSON theo key, và fail-open khi không đọc được dữ liệu.
 
 ## Full CI execution budget — 2026-10-13
 

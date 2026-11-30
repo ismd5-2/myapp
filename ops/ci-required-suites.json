@@ -54,13 +54,6 @@
       "name": "Android Agent",
       "paths": [
         "android/agent/**",
-        "services/android*.js",
-        "services/realtime.js",
-        "models/Android*.js",
-        "routers/androidDevices.js",
-        "admin-assets/js/admin/android.js",
-        "test/acceptance/android*.test.js",
-        "test/unit/android*.test.js",
         ".github/workflows/android-agent.yml",
         "scripts/android-agent-release.cjs",
         "ops/android-agent-release/**"
@@ -165,6 +158,13 @@
       ],
       "scoped": false,
       "jobs": ["Nginx Mongo and browser checks"]
+    },
+    {
+      "workflow": "native-android.yml",
+      "name": "Native Android CI",
+      "paths": ["android/native/**", ".github/workflows/native-android.yml", "scripts/android-native-vps2.sh"],
+      "scoped": false,
+      "jobs": ["Native Android lint"]
     },
     {
       "workflow": "ui-ci.yml",

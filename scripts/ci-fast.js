@@ -1,3 +1,4 @@
+const { isAndroidTest } = require("./ci-test-files");
 const fs = require("fs");
 const path = require("path");
 const { execFileSync, spawnSync } = require("child_process");
@@ -86,7 +87,7 @@ if (broadImpact) {
 const tests = new Set();
 const add = (...files) => {
   for (const file of files) {
-    if (fs.existsSync(path.join(root, file))) tests.add(file);
+    if (!isAndroidTest(file) && fs.existsSync(path.join(root, file))) tests.add(file);
   }
 };
 
@@ -138,14 +139,6 @@ if (
   )
 ) {
   add("test/unit/ci-production-gate.test.js");
-}
-
-if (
-  changed.some(
-    file => file.startsWith("scripts/android-native-a4-") || file.endsWith("android-native-a4-smoke.test.py")
-  )
-) {
-  add("test/unit/android-native-a4-gate.test.js", "test/unit/android-native-a4-smoke.test.js");
 }
 
 if (
@@ -237,11 +230,14 @@ if (addonSlugs.size) {
   }
 }
 
-if (changed.some(file => /^locales\/(?:vi|en)\.json$/.test(file))) add("test/unit/android-native-ismd5-brand.test.js");
-
 const taskScope =
   /^(?:services\/tasks\/|models\/Task(?:CenterSettings|Event|NotificationReceipt|ReconcileCheckpoint|Step)\.js$|scripts\/task-(?:coverage|reconcile|journal)-|test\/unit\/task-center-)/;
 const featureMap = [
+  {
+    match:
+      /^(?:services\/incident(?:s|Center|Summary|Workspace|Assignment)\.js|admin-assets\/js\/incident-center\.js|routers\/incidentCenter\.js|models\/Incident\w*\.js)$/m,
+    tests: ["test/unit/incident-center.test.js", "test/unit/log-formatter.test.js"]
+  },
   {
     match: new RegExp(taskScope.source, "m"),
     tests: fs

@@ -4,19 +4,20 @@ const fs = require("node:fs");
 const { execFileSync } = require("node:child_process");
 const { selected } = require("./ci-required-suites.cjs");
 
-// Unknown, shared, dependency and CI changes deliberately run both contracts.
-// Only independent presentation/docs or native-only sources can opt out.
+// Admission still verifies the Kotlin step on historical runs that used the native job.
 const docs = /^(?:docs\/[^\n]+\.md|(?:README|CHANGELOG|DEPLOYMENT)\.md)$/;
 const style = /^(?:public\/css\/|admin-assets\/css\/)[^\n]+\.css$/;
 const webPresentation = /^(?:public\/js\/|admin-assets\/js\/)[^\n]+\.js$|^views\/[^\n]+\.ejs$/;
 const nativeOnly = /^android\/(?:native|agent|notifyvn)\//;
+// PRs changing only these independent pipelines do not touch Assistant code or fixtures.
+const independentWorkflow =
+  /^\.github\/workflows\/(?:android-agent|android-automation|android-twa|native-android|backup-rebuild-lab|backup-recovery-acceptance|deploy|nginx-manager)\.yml$/;
 const extendedLabs = new Set(["backup-recovery-acceptance.yml", "backup-rebuild-lab.yml"]);
 function select(files, event = "pull_request") {
   if (event !== "pull_request" || !Array.isArray(files) || !files.length) return { native: true, assistant: true };
   const native = files.some(file => !(docs.test(file) || style.test(file) || webPresentation.test(file)));
   // Assistant browser tests exercise admin assets, templates, shared web JS and locales.
-  // Never skip for presentation changes other than narrowly scoped documentation.
-  const assistant = files.some(file => !(docs.test(file) || nativeOnly.test(file)));
+  const assistant = files.some(file => !(docs.test(file) || nativeOnly.test(file) || independentWorkflow.test(file)));
   return { native, assistant };
 }
 
@@ -41,7 +42,7 @@ if (require.main === module) {
       result = { ...select(files, event), hosted_admission: requiresHostedAdmission(files, event) };
     }
   } catch (error) {
-    console.error("Contract scope uncertain; run both: " + error.message);
+    console.error("Contract scope uncertain; using conservative defaults: " + error.message);
   }
   const output =
     Object.entries(result)

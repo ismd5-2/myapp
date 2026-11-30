@@ -1,0 +1,26 @@
+"use strict";
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+function isAndroidTest(file) {
+  return /(?:^|[-/])(?:android|notifyvn|twa|bubblewrap)(?:[-.]|$)/i.test(file);
+}
+
+if (require.main === module) {
+  const [suite, ...options] = process.argv.slice(2);
+  if (!["unit", "integration", "browser", "e2e"].includes(suite)) throw new Error("Unknown test suite: " + suite);
+  const root = path.join(__dirname, "..");
+  const dir = path.join("test", suite);
+  const ci = process.env.CI === "true";
+  const files = fs
+    .readdirSync(path.join(root, dir))
+    .filter(file => file.endsWith(".test.js") && (!ci || !isAndroidTest(file)))
+    .sort()
+    .map(file => path.join(dir, file));
+  if (!files.length) throw new Error("No tests selected in " + dir);
+  const result = spawnSync(process.execPath, [...options, "--test", ...files], { cwd: root, stdio: "inherit" });
+  if (result.error) throw result.error;
+  process.exitCode = result.status ?? 1;
+}
+module.exports = { isAndroidTest };

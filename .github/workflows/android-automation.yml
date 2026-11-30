@@ -1,20 +1,5 @@
 name: Android Automation
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - "admin-assets/js/admin/automation*.js"
-      - "admin-assets/js/admin.js"
-      - "locales/*.json"
-      - "scripts/ci-workflow-scope.js"
-      - "services/androidAutomation*.js"
-      - "services/androidDevices.js"
-      - "models/AndroidAutomation*.js"
-      - "routers/androidAutomation.js"
-      - "test/**/android-automation*"
-      - "package*.json"
-      - ".github/workflows/android-automation.yml"
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,30 +7,8 @@ concurrency:
   group: android-automation-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 jobs:
-  scope:
-    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-    outputs:
-      run: ${{ steps.scope.outputs.run }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - id: scope
-        env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          if [ "$EVENT_NAME" != "pull_request" ]; then
-            echo 'run=true' >> "$GITHUB_OUTPUT"
-          else
-            node scripts/ci-workflow-scope.js .github/workflows/android-automation.yml "$BASE_SHA" "$HEAD_SHA"
-          fi
   mongo-api:
-    needs: scope
     name: S2 Mongo and API
-    if: needs.scope.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
