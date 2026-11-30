@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Skip expensive browser suites only for known unrelated Admin update messages.
+// Skip expensive browser suites only for known unrelated translation changes.
 // Unknown files, locale changes, workflow formats and Git errors fail open.
 const fs = require("node:fs");
 const { execFileSync } = require("node:child_process");
@@ -35,21 +35,29 @@ function keys(value, prefix = "", result = {}) {
   } else result[prefix] = JSON.stringify(value);
   return result;
 }
-function unrelatedLocale(oldText, newText) {
+function unrelatedLocale(oldText, newText, workflow) {
   const before = keys(JSON.parse(oldText));
   const after = keys(JSON.parse(newText));
   const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter(
     key => before[key] !== after[key]
   );
-  return changed.every(key => key.startsWith("frontend.admin_updates.") || key === "admin_ai.invalid_brief");
+  return changed.every(
+    key =>
+      key.startsWith("frontend.admin_updates.") ||
+      key === "admin_ai.invalid_brief" ||
+      (workflow === ".github/workflows/nginx-manager.yml" &&
+        /^(?:incidents_v2\.|core_help\.incidents\.|log_format\.(?:request_rejected|sensitive_path_probe|task_reconcile_failed|slow_api)$)/.test(
+          key
+        ))
+  );
 }
-function shouldRun(paths, changed, read) {
+function shouldRun(paths, changed, read, workflow) {
   const matched = changed.filter(file => paths.some(pattern => matches(pattern, file)));
   if (!matched.length) return true;
   return matched.some(file => {
     if (!/^locales\/[^/]+\.json$/.test(file)) return true;
     try {
-      return !unrelatedLocale(read("base", file), read("head", file));
+      return !unrelatedLocale(read("base", file), read("head", file), workflow);
     } catch {
       return true;
     }
@@ -68,7 +76,7 @@ if (require.main === module) {
     const git = (...args) => execFileSync("git", args, { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
     const files = git("diff", "--name-only", "--no-renames", "-z", base, head).split("\0").filter(Boolean);
     const paths = patterns(fs.readFileSync(workflow, "utf8"));
-    run = shouldRun(paths, files, (side, file) => git("show", `${side === "base" ? base : head}:${file}`));
+    run = shouldRun(paths, files, (side, file) => git("show", `${side === "base" ? base : head}:${file}`), workflow);
   } catch (error) {
     console.error(`Scope check could not decide; running checks: ${error.message}`);
   }

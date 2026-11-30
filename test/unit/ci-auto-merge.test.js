@@ -182,7 +182,7 @@ test("CI efficiency preserves mandatory release gates", () => {
   const runner = read("scripts/ci-live-reporter.js");
   for (const command of ["npm run release:check", "npm run test:integration", "npm run test:passkey-browser"])
     assert.ok(runner.includes(command), command);
-  assert.ok(read("package.json").includes("node --test --test-concurrency=1 test/browser/*.test.js"));
+  assert.ok(read("package.json").includes("node scripts/ci-test-files.js browser --test-concurrency=1"));
   for (const file of ["credentials", "login-methods", "object-storage", "database-health"]) {
     assert.ok(fs.existsSync(path.join(root, `test/browser/${file}.test.js`)));
   }
@@ -196,6 +196,7 @@ test("Android suites do not block repository merges", () => {
   const suites = gate.selected(["android/agent/Main.kt", "android/native/build.gradle.kts", "locales/vi.json"]);
   assert.deepEqual(suites.find(suite => suite.workflow === "android-agent.yml").jobs, ["Android Agent APK"]);
   assert.ok(suites.every(suite => suite.workflow !== "android-automation.yml"));
+  assert.ok(gate.selected(["services/realtime.js"]).every(suite => suite.workflow !== "android-agent.yml"));
 });
 
 test("auto merge requires a complete paginated file catalog", () => {

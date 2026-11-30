@@ -49,17 +49,19 @@ test("invalid isolated Full CI request fails without starting hosted full regres
   assert.match(source, /if: github\.event_name == 'workflow_dispatch' && \(inputs\.runner != 'isolated-lab' \|\| \(/);
   assert.match(source, /name: Full regression checks/);
 });
-test("Android Gradle caching keeps wrapper and all prior tests; PR cache is read only", () => {
+test("Android Agent builds on PRs and runs tests on manual dispatch", () => {
   const source = read(".github/workflows/android-agent.yml");
   assert.match(source, /uses: gradle\/actions\/setup-gradle@v4/);
   assert.match(
     source,
     /cache-read-only: \$\{\{ github\.ref != 'refs\/heads\/main' \|\| github\.event_name != 'workflow_dispatch' \}\}/
   );
+  assert.match(source, /transport:\n    if: github.event_name == 'workflow_dispatch'/);
   assert.match(
     source,
-    /\.\/gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:lintDebug/
+    /if: github.event_name == 'workflow_dispatch'\n        run: bash gradlew[^\n]+:app:testDebugUnitTest/
   );
+  assert.match(source, /run: bash gradlew[^\n]+:app:assembleDebug :app:lintDebug/);
 });
 
 test("strict admission consumes exact run attempts and fails closed on truncated, renamed, cancelled or stale evidence", t => {
