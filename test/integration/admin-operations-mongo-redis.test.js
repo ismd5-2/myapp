@@ -16,7 +16,7 @@ const { httpClient, socketClient, until } = require("../helpers/core-client");
 test(
   "AD1–AD6 real HTTP/socket ACL, Redis CAS/TTL/fencing, bounded history and Mongo shapes",
   { timeout: 120000 },
-  async () => {
+  async t => {
     assert.equal(process.env.MONGO_URI, "mongodb://127.0.0.1:27017/app_ci");
     assert.match(process.env.REDIS_URL || "", /^redis:\/\/127\.0\.0\.1:6379(?:\/\d+)?$/);
     const dbName = "app_ci_admin_operations_20261101",
@@ -76,6 +76,47 @@ test(
         reader = await httpClient(base, readerToken);
       for (const namespace of [null, false, "", " "])
         assert.equal((await admin.request("/api/admin/core/cache/rebuild", "POST", { namespace })).status, 400);
+      const namespace = "fixture-rebuild";
+      services.cache.set(namespace, "old", true);
+      let started, resume;
+      const entered = new Promise(resolve => (started = resolve));
+      const resumeReload = new Promise(resolve => (resume = resolve));
+      services.cache.registerRebuilder(namespace, async () => {
+        started();
+        await resumeReload;
+        services.cache.set(namespace, "new", true);
+      });
+      const previewPath = "/api/admin/core/cache/rebuild/preview";
+      const rebuildPath = "/api/admin/core/cache/rebuild";
+      assert.equal((await reader.request(previewPath, "POST", { namespace })).status, 403);
+      const planResponse = await admin.request(previewPath, "POST", { namespace });
+      assert.equal(planResponse.status, 200);
+      const rebuildPlan = planResponse.payload.data;
+      assert.deepEqual(rebuildPlan.groups, [{ name: namespace, entries: 1, reload: true }]);
+      const input = { namespace, planId: rebuildPlan.id, revision: rebuildPlan.revision, background: false };
+      assert.equal((await admin.request(rebuildPath, "POST", { ...input, revision: "stale" })).status, 409);
+      assert.equal(services.cache.peek(namespace, "old"), true);
+      const running = admin.request(rebuildPath, "POST", input);
+      await Promise.race([
+        entered,
+        running.then(response => {
+          throw new Error("Rebuild did not start: " + response.status);
+        })
+      ]);
+      try {
+        assert.equal((await admin.request(rebuildPath, "POST", input)).status, 409);
+      } finally {
+        resume();
+      }
+      const receipt = await running;
+      assert.equal(receipt.status, 200);
+      assert.equal(receipt.payload.data.result.status, "complete");
+      assert.equal(receipt.payload.data.result.groups[0].local, "reloaded");
+      assert.equal(services.cache.peek(namespace, "new"), true);
+      assert.equal((await admin.request(rebuildPath, "POST", input)).status, 409);
+      const trends = await reader.request("/api/admin/core/operations/redis/trends");
+      assert.equal(trends.status, 200);
+      assert.ok(Array.isArray(trends.payload.data.items));
       assert.equal((await admin.request("/api/bff/v1/admin/dashboard")).status, 200);
       const readerSnapshot = await reader.request("/api/bff/v1/admin/dashboard");
       assert.equal(readerSnapshot.status, 200);
@@ -308,7 +349,38 @@ test(
       const serverInfo = await inspector.server();
       assert.equal(serverInfo.state, "available");
       assert.ok(serverInfo.slowlog.items.every(item => !("arguments" in item) && !("client" in item)));
+
+      await services.jobQueue.init();
+      const cacheStats = services.cache.stats;
+      const previewConnection = t.mock.method(services.cache, "stats", () => {
+        const value = cacheStats();
+        return { ...value, distributed: { ...value.distributed, configured: true, connected: true } };
+      });
+      const all = (await admin.request(previewPath, "POST", {})).payload.data;
+      previewConnection.mock.restore();
+      assert.equal(all.background, true);
+      services.cache.set("fixture-new-group", "entry", true);
+      const queuedInput = { planId: all.id, revision: all.revision, background: true };
+      const submitted = await admin.request(rebuildPath, "POST", queuedInput);
+      assert.equal(submitted.status, 202);
+      const id = submitted.payload.data.job.id;
+      const replay = await admin.request(rebuildPath, "POST", queuedInput);
+      assert.equal(replay.payload.data.job.id, id);
+      const receiptPath = rebuildPath + "/receipts/" + id;
+      assert.equal((await reader.request(receiptPath)).status, 404);
+      await until(async () => (await services.jobQueue.detail(id)).status === "completed");
+      const completed = (await admin.request(receiptPath)).payload.data.result;
+      assert.ok(completed.node);
+      assert.ok(completed.groups.some(group => group.namespace === namespace && group.local === "reloaded"));
+      assert.equal(
+        completed.groups.some(group => group.namespace === "fixture-new-group"),
+        false
+      );
+      assert.equal(services.cache.peek("fixture-new-group", "entry"), true);
+      const mapped = await require("../../services/tasks/adapters/coreJob").get(id);
+      assert.equal(mapped.nodeId, completed.node);
     } finally {
+      await services.jobQueue.drain();
       for (const [name, value] of Object.entries(originalDefinitions)) Object.assign(ops.definitions[name], value);
       for (const socket of sockets) socket.ws.close();
       ops.stop();

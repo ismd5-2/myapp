@@ -24,6 +24,40 @@ function isolatedCache(driver) {
   }
 }
 
+test(
+  "real Redis: rebuild receipts separate processed peers from subscribers without a reply",
+  { skip: !url },
+  async () => {
+    require("../../services/realtime");
+    const env = settings();
+    const origin = isolatedCache(createRedisDriver({ env, instanceId: "origin" }));
+    const peer = isolatedCache(createRedisDriver({ env, instanceId: "peer" }));
+    const legacy = createRedisDriver({ env, instanceId: "legacy" });
+    await Promise.all([origin.init(), peer.init(), legacy.init()]);
+    try {
+      peer.set("rebuild-fixture", "key", "old");
+      const result = await origin.rebuildGroupWithReport("rebuild-fixture", () => {});
+      assert.equal(result.shared.state, "published");
+      assert.equal(result.shared.recipients, 3);
+      assert.equal(result.shared.expectedPeers, 2);
+      assert.deepEqual(
+        result.shared.peers.map(({ instanceId, outcome }) => [instanceId, outcome]),
+        [["peer", "applied"]]
+      );
+      assert.equal(peer.peek("rebuild-fixture", "key"), undefined);
+      peer.registerRebuilder("rebuild-fixture", async () => {
+        throw new Error("fixture reload failed");
+      });
+      await legacy.stop();
+      const failed = await origin.rebuildGroupWithReport("rebuild-fixture", () => {});
+      assert.equal(failed.shared.expectedPeers, 1);
+      assert.equal(failed.shared.peers[0].outcome, "failed");
+    } finally {
+      await Promise.all([origin.stop(), peer.stop(), legacy.stop()]);
+    }
+  }
+);
+
 test("real Redis: ownership, key revision, namespace epoch and expired-token fencing", { skip: !url }, async () => {
   const env = settings();
   const a = createRedisDriver({ env, instanceId: "a" });

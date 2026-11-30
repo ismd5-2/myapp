@@ -271,7 +271,9 @@ test("cache management is permission-gated, audited and exposed in Core Platform
   assert.match(ui, /\["cache", App\.t\("frontend.core_platform.cache"\), "cache\.read"\]/);
   assert.match(ui, /async function renderCache/);
   assert.match(ui, /App\.t\("frontend\.core_platform\.rebuild_all"\)/);
-  assert.match(ui, /\/api\/admin\/core\/cache\/rebuild/);
+  const rebuild = read("admin-assets/js/admin-cache-rebuild.js");
+  assert.match(ui, /mountCacheRebuild/);
+  assert.match(rebuild, /\/api\/admin\/core\/cache\/rebuild\/preview/);
 });
 
 test("Module Registry tracks Core Cache as a critical dependency", () => {

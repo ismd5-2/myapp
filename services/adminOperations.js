@@ -698,13 +698,16 @@ async function sample() {
       p95Ms: api.p95Ms,
       errorRatePct: api.errorRatePct
     };
-    const redis = sources.get("redis")?.value;
+    const redis = meta("redis").state === "available" ? sources.get("redis")?.value : null;
+    const cacheSample = meta("cache").state === "available" ? sources.get("cache")?.value?.latest : null;
     values.redisMemoryBytes = redis?.state === "available" ? Number(redis.info?.used_memory) : null;
     values.redisServerHitRatePct = redis?.window?.hitRatePct ?? null;
     values.redisUptimeSeconds = redis?.state === "available" ? Number(redis.info?.uptime_in_seconds) : null;
     values.redisEvictions = redis?.state === "available" ? Number(redis.info?.evicted_keys) : null;
-    values.l1HitRate = sources.get("cache")?.value?.latest?.l1HitRate ?? null;
-    values.redisLatencyMs = sources.get("cache")?.value?.latest?.redisLatencyMs ?? null;
+    values.redisEvictionsInSample = redis?.window?.evictions ?? null;
+    values.redisErrorsInSample = cacheSample?.redisConfigured ? (cacheSample.changes?.redisErrors ?? null) : null;
+    values.l1HitRate = cacheSample?.l1HitRate ?? null;
+    values.redisLatencyMs = cacheSample?.redisConnected ? (cacheSample.redisLatencyMs ?? null) : null;
     ring.push({ at: Date.now(), ...values, version: release().coreVersion, sha: release().releaseSha });
     if (ring.length > 720) ring.shift();
     const bucket = Math.floor(Date.now() / 300000);

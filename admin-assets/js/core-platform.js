@@ -1797,7 +1797,10 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
   async function renderCache() {
     const generation = storageGeneration;
     const isActive = () => !destroyed && current === "cache" && generation === storageGeneration && host.isConnected;
-    const state = await request("/api/admin/core/cache");
+    const [state] = await Promise.all([
+      request("/api/admin/core/cache"),
+      loadScript("/api/admin/assets/js/admin-cache-rebuild.js")
+    ]);
     if (!isActive()) return;
 
     const ttl = value => {
@@ -1821,29 +1824,14 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     info.append(node("h3", App.t("frontend.core_platform.cache_groups"), "fs-4 fw-bold mb-0"));
     toolbar.append(info);
 
+    host.append(toolbar);
+    const rebuild = window.mountCacheRebuild(host, { request, isActive });
     if (has("cache.write")) {
       const rebuildAll = node("button", App.t("frontend.core_platform.rebuild_all"), "btn btn-sm btn-primary");
       rebuildAll.type = "button";
-      rebuildAll.addEventListener("click", async () => {
-        if (rebuildAll.disabled || !isActive()) return;
-        rebuildAll.disabled = true;
-        try {
-          if (!(await App.confirm(App.t("frontend.core_platform.clear_and_rebuild_all_core_caches"))) || !isActive())
-            return;
-          const result = await request("/api/admin/core/cache/rebuild", { method: "POST", body: {} });
-          App.toast(
-            App.t("frontend.core_platform.cache_groups_reloaded", { count: result.result?.reloaded?.length || 0 })
-          );
-          if (isActive()) await show("cache");
-        } catch (error) {
-          App.toast(error.message, true);
-        } finally {
-          rebuildAll.disabled = false;
-        }
-      });
+      rebuildAll.onclick = () => rebuild.run();
       toolbar.append(rebuildAll);
     }
-    host.append(toolbar);
 
     host.append(
       summary([
@@ -1909,26 +1897,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
             [
               {
                 label: App.t("frontend.core_platform.rebuild_namespace"),
-                action: async () => {
-                  if (rebuildingGroups.has(item.namespace) || !isActive()) return;
-                  rebuildingGroups.add(item.namespace);
-                  try {
-                    const result = await request("/api/admin/core/cache/rebuild", {
-                      method: "POST",
-                      body: { namespace: item.namespace }
-                    });
-                    App.toast(
-                      result.result?.reloaded
-                        ? App.t("frontend.core_platform.cache_cleared_and_reloaded")
-                        : App.t("frontend.core_platform.cache_cleared_it_will_refill_on_demand")
-                    );
-                    if (isActive()) await show("cache");
-                  } catch (error) {
-                    App.toast(error.message, true);
-                  } finally {
-                    rebuildingGroups.delete(item.namespace);
-                  }
-                }
+                action: () => rebuild.run(item.namespace)
               }
             ],
             { label: App.t("login_security.actions") }
@@ -1939,7 +1908,6 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       return tr;
     };
 
-    const rebuildingGroups = new Set();
     host.append(shell.wrap);
     const pager = App.ui.snapshotTable({
       tableId: "admin.core-cache-namespaces",
@@ -1952,6 +1920,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     let stopMonitor, stopInspector;
     own("cache", () => {
       pager.destroy();
+      rebuild.destroy();
       stopMonitor?.();
       stopInspector?.();
     });

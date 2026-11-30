@@ -168,7 +168,7 @@ function enforce(namespaceValue, maxEntriesValue) {
 }
 
 function distributedWrite(work, namespace, key) {
-  if (syncContext.getStore()?.remote === true) return;
+  if (syncContext.getStore()?.remote === true) return Promise.resolve();
   const task = Promise.resolve()
     .then(work)
     .catch(() => {});
@@ -180,6 +180,7 @@ function distributedWrite(work, namespace, key) {
       if (bucket.get(id) === task) bucket.delete(id);
     });
   }
+  return task;
 }
 
 async function awaitRemoteWrites(namespace, key) {
@@ -308,12 +309,16 @@ function clearLocal(namespace) {
   return count;
 }
 
-function clear(namespaceValue) {
+function clearWithPropagation(namespaceValue, report = false) {
   const namespace = normalizeNamespace(namespaceValue);
   const count = clearLocal(namespace);
   metric(namespace).clears += 1;
-  distributedWrite(() => redis.clear(namespace), namespace);
-  return count;
+  const propagation = distributedWrite(() => redis.clear(namespace, report), namespace);
+  return { count, propagation };
+}
+
+function clear(namespaceValue) {
+  return clearWithPropagation(namespaceValue).count;
 }
 
 function clearAll() {
@@ -666,6 +671,37 @@ async function rebuildAll() {
   return { cleared, reloaded };
 }
 
+function rebuildGroups(namespace) {
+  const groups = new Set([...stores.keys(), ...policies.keys(), ...rebuilders.keys()]);
+  for (const key of pending.keys()) groups.add(key.slice(0, key.indexOf(":")));
+  if (namespace && !groups.has(namespace) && !metrics.has(namespace)) throw new AppError(400, "errors.validation");
+  return (namespace ? [namespace] : [...groups])
+    .sort(
+      (a, b) =>
+        (rebuilders.get(a)?.priority ?? Infinity) - (rebuilders.get(b)?.priority ?? Infinity) || a.localeCompare(b)
+    )
+    .map(name => ({ name, entries: stores.get(name)?.size || 0, reload: rebuilders.has(name) }));
+}
+
+async function rebuildGroupWithReport(namespace, assertLease) {
+  assertLease();
+  const { count, propagation } = clearWithPropagation(namespace, true);
+  let local = "cleared";
+  const registered = rebuilders.get(namespace);
+  if (registered) {
+    try {
+      await registered.handler();
+      local = "reloaded";
+    } catch (error) {
+      local = "failed";
+      require("./logger").warn("cache.rebuild_failed", { namespace, error });
+    }
+  }
+  const shared = (await propagation) || { state: "unconfirmed" };
+  assertLease();
+  return { namespace, cleared: count, local, shared };
+}
+
 function scheduleRemoteRebuild(namespace) {
   if (remoteRebuilds.has(namespace)) return remoteRebuilds.get(namespace);
   const task = new Promise(resolve => setTimeout(resolve, 25))
@@ -674,12 +710,14 @@ function scheduleRemoteRebuild(namespace) {
         const registered = rebuilders.get(namespace);
         if (registered) await registered.handler();
         else clearLocal(namespace);
+        return "applied";
       })
     )
     .catch(error => {
       try {
         require("./logger").warn("cache.redis_rebuild_failed", { namespace, error });
       } catch {}
+      return "failed";
     })
     .finally(() => remoteRebuilds.delete(namespace));
   remoteRebuilds.set(namespace, task);
@@ -705,12 +743,13 @@ async function onRemoteInvalidation(message) {
   }
   if (rebuilders.has(namespace)) {
     invalidateNamespace(namespace);
-    await scheduleRemoteRebuild(namespace);
-    return;
+    const coalesced = remoteRebuilds.has(namespace);
+    const outcome = await scheduleRemoteRebuild(namespace);
+    return coalesced && outcome === "applied" ? "unconfirmed" : outcome;
   }
   if (message.op === "namespace") {
     clearLocal(namespace);
-    return;
+    return "applied";
   }
   if (message.op === "key") {
     let key;
@@ -801,6 +840,8 @@ module.exports = {
   sweep,
   rebuild,
   rebuildAll,
+  rebuildGroups,
+  rebuildGroupWithReport,
   resync,
   init,
   stop,

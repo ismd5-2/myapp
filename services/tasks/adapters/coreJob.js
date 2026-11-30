@@ -6,16 +6,18 @@ const redaction = require("../redaction");
 function map(doc) {
   const status = state.mapCoreJob(doc.status);
   const observedAt = doc.updatedAt || doc.finishedAt || doc.createdAt || new Date();
+  const cacheRebuild = doc.name === "cache.rebuild";
   return {
     kind: "core.job",
-    title: "Core job: " + redaction.safeText(doc.name, 120),
+    title: cacheRebuild ? "Cache rebuild" : "Core job: " + redaction.safeText(doc.name, 120),
+    ...(cacheRebuild ? { titleKey: "frontend.core_platform.cache_rebuild_result" } : {}),
     source: "core-job",
     sourceNamespace: "core-job",
     sourceId: String(doc._id),
     nativeStatus: doc.status,
     status,
     isTerminal: ["completed", "failed", "cancelled"].includes(doc.status),
-    outcome: doc.status,
+    outcome: cacheRebuild && doc.result?.status === "partial" ? "partial" : doc.status,
     sourceVersion: Math.max(0, new Date(observedAt).getTime()),
     occurredAt: observedAt,
     queuedAt: doc.createdAt || null,
@@ -29,7 +31,7 @@ function map(doc) {
     retryable: doc.status === "retry" && Number(doc.attempts) < Number(doc.maxAttempts),
     attempt: Math.max(1, Number(doc.attempts) || 1),
     maxAttempts: Math.max(1, Number(doc.maxAttempts) || 1),
-    nodeId: doc.targetNode || "",
+    nodeId: (cacheRebuild && doc.result?.node) || doc.targetNode || "",
     engine: "jobQueue",
     correlationId: doc.requestId || "",
     actor: doc.createdBy || null,

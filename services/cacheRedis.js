@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const { EJSON } = require("bson");
+const runtime = require("./runtimeIdentity");
 
 function safePrefix(value) {
   return (
@@ -41,6 +42,7 @@ function createRedisDriver(options = {}) {
   let invalidationHandler = null;
   let initPromise = null;
   const queues = new Map();
+  const confirmations = new Map();
   const counters = {
     reads: 0,
     hits: 0,
@@ -271,7 +273,7 @@ function createRedisDriver(options = {}) {
       .catch(() => {})
       .then(async () => {
         if (!ready()) return;
-        await work();
+        return work();
       })
       .catch(recordError)
       .finally(() => {
@@ -283,9 +285,70 @@ function createRedisDriver(options = {}) {
 
   async function publish(message) {
     if (!ready()) return;
-    await command(connection =>
+    return command(connection =>
       connection.publish(channel, JSON.stringify({ ...message, source: instanceId, at: Date.now() }))
     );
+  }
+
+  async function handleMessage(raw) {
+    const message = JSON.parse(raw);
+    if (!message) return;
+    if (message.source === instanceId) {
+      const tracker = confirmations.get(message.reportId);
+      if (message.op === "namespace" && tracker?.namespace === message.namespace) {
+        tracker.selfSeen = true;
+        if (tracker.peers.size + 1 >= tracker.expected) tracker.finish();
+      }
+      return;
+    }
+    if (message.op === "rebuild_confirmation") {
+      const tracker = confirmations.get(message.reportId);
+      if (
+        tracker?.namespace === message.group &&
+        typeof message.source === "string" &&
+        message.source.length <= 120 &&
+        typeof message.node === "string" &&
+        message.node.length <= 160 &&
+        ["applied", "failed", "unconfirmed"].includes(message.outcome) &&
+        tracker.peers.size < 32
+      ) {
+        tracker.peers.set(message.source, { instanceId: message.source, node: message.node, outcome: message.outcome });
+        if (tracker.peers.size + Number(tracker.selfSeen) >= tracker.expected) tracker.finish();
+      }
+      return;
+    }
+    counters.invalidations += 1;
+    lastInvalidationAt = new Date().toISOString();
+    const outcome = await invalidationHandler?.(message);
+    if (message.op === "namespace" && /^[a-f0-9-]{36}$/.test(message.reportId) && outcome) {
+      await publish({
+        op: "rebuild_confirmation",
+        reportId: message.reportId,
+        group: message.namespace,
+        node: runtime.nodeId(),
+        outcome
+      });
+    }
+  }
+
+  async function publishRebuild(namespace, removed) {
+    const reportId = crypto.randomUUID();
+    let finish, timer;
+    const completed = new Promise(resolve => (finish = resolve));
+    const tracker = { namespace, peers: new Map(), selfSeen: false, expected: Infinity, finish };
+    confirmations.set(reportId, tracker);
+    try {
+      const recipients = await publish({ op: "namespace", namespace, reportId });
+      if (!Number.isInteger(recipients)) return { state: "unconfirmed", removed };
+      tracker.expected = Math.min(33, recipients);
+      if (tracker.peers.size + Number(tracker.selfSeen) < tracker.expected)
+        await Promise.race([completed, new Promise(resolve => (timer = setTimeout(resolve, 1000)))]);
+      const expectedPeers = Math.max(0, recipients - Number(tracker.selfSeen));
+      return { state: "published", removed, recipients, expectedPeers, peers: [...tracker.peers.values()] };
+    } finally {
+      clearTimeout(timer);
+      confirmations.delete(reportId);
+    }
   }
 
   async function deletePattern(pattern) {
@@ -387,19 +450,7 @@ function createRedisDriver(options = {}) {
           init().catch(recordError);
         });
         await connectBounded(subscriber);
-        await command(() =>
-          subscriber.subscribe(channel, raw => {
-            try {
-              const message = JSON.parse(raw);
-              if (!message || message.source === instanceId) return;
-              counters.invalidations += 1;
-              lastInvalidationAt = new Date().toISOString();
-              Promise.resolve(invalidationHandler?.(message)).catch(recordError);
-            } catch (error) {
-              recordError(error);
-            }
-          })
-        );
+        await command(() => subscriber.subscribe(channel, raw => handleMessage(raw).catch(recordError)));
         if (needsResync) {
           await invalidationHandler?.({ op: "resync" });
           needsResync = false;
@@ -478,7 +529,9 @@ function createRedisDriver(options = {}) {
     });
   }
 
-  function clear(namespace) {
+  function clear(namespace, report = false) {
+    if (report && !enabled()) return Promise.resolve({ state: "off" });
+    if (report && !ready()) return Promise.resolve({ state: "unavailable" });
     return enqueue(namespace, async () => {
       if (singleflight) {
         await command(connection => connection.sendCommand(["INCR", namespaceRevision(namespace)]));
@@ -486,8 +539,9 @@ function createRedisDriver(options = {}) {
           connection.sendCommand(["PEXPIRE", namespaceRevision(namespace), String(VERSION_TTL_MS)])
         );
       }
-      await deletePattern(namespacePattern(namespace));
+      const removed = await deletePattern(namespacePattern(namespace));
       counters.clears += 1;
+      if (report) return publishRebuild(namespace, removed);
       await publish({ op: "namespace", namespace });
     });
   }

@@ -34,6 +34,9 @@ const files = {
   "js/admin-cache-monitor.js": {
     grants: ["cache.read"]
   },
+  "js/admin-cache-rebuild.js": {
+    grants: ["cache.read"]
+  },
   "js/admin-docker-build.js": {
     grants: ["docker.read"]
   },
