@@ -1795,12 +1795,15 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
   }
 
   async function renderCache() {
+    const generation = storageGeneration;
+    const isActive = () => !destroyed && current === "cache" && generation === storageGeneration && host.isConnected;
     const state = await request("/api/admin/core/cache");
-    if (destroyed || current !== "cache") return;
+    if (!isActive()) return;
 
     const ttl = value => {
       const ms = Number(value) || 0;
       if (!ms) return App.t("frontend.core_platform.no_expiry");
+      if (ms < 1000) return ms + " ms";
       if (ms < 60000) return Math.round(ms / 1000) + "s";
       if (ms < 3600000) return Math.round(ms / 60000) + "m";
       return Math.round((ms / 3600000) * 10) / 10 + "h";
@@ -1811,34 +1814,27 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       state.driver === "redis"
         ? state.fallback
           ? App.t("frontend.core_platform.redis_memory_fallback")
-          : "Redis + L1 memory"
+          : App.t("frontend.core_platform.redis_shared_cache")
         : App.t("frontend.core_platform.local_memory");
     const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
     const info = node("div");
-    info.append(
-      node("div", App.t("frontend.core_platform.core_cache") + driverLabel, "fw-bold text-gray-900"),
-      node(
-        "div",
-        App.t("frontend.core_platform.l1_memory_preserves_the_synchronous_api_redis_l2_shares_cache_and"),
-        "text-muted fs-8"
-      )
-    );
+    info.append(node("h3", App.t("frontend.core_platform.cache_groups"), "fs-4 fw-bold mb-0"));
     toolbar.append(info);
 
     if (has("cache.write")) {
       const rebuildAll = node("button", App.t("frontend.core_platform.rebuild_all"), "btn btn-sm btn-primary");
       rebuildAll.type = "button";
       rebuildAll.addEventListener("click", async () => {
-        if (!(await App.confirm(App.t("frontend.core_platform.clear_and_rebuild_all_core_caches")))) return;
+        if (rebuildAll.disabled || !isActive()) return;
         rebuildAll.disabled = true;
         try {
+          if (!(await App.confirm(App.t("frontend.core_platform.clear_and_rebuild_all_core_caches"))) || !isActive())
+            return;
           const result = await request("/api/admin/core/cache/rebuild", { method: "POST", body: {} });
           App.toast(
-            App.t("frontend.core_platform.cache_rebuilt") +
-              (result.result?.reloaded?.length || 0) +
-              App.t("frontend.core_platform.namespace_s_reloaded")
+            App.t("frontend.core_platform.cache_groups_reloaded", { count: result.result?.reloaded?.length || 0 })
           );
-          await show("cache");
+          if (isActive()) await show("cache");
         } catch (error) {
           App.toast(error.message, true);
         } finally {
@@ -1856,7 +1852,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
           "Redis",
           redis.configured
             ? redis.connected
-              ? App.t("activity.realtime")
+              ? App.t("frontend.core_platform.cc4_online")
               : App.t("frontend.core_platform.memory_fallback")
             : App.t("activity.disabled"),
           redis.connected ? "success" : redis.configured ? "warning" : "secondary"
@@ -1885,7 +1881,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     host.append(node("div", cacheNote, "alert alert-light-primary mb-6"));
 
     const shell = tableShell([
-      "Namespace",
+      App.t("frontend.core_platform.cache_group"),
       App.t("frontend.core_platform.entries"),
       "TTL",
       App.t("frontend.core_platform.limit"),
@@ -1914,6 +1910,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
               {
                 label: App.t("frontend.core_platform.rebuild_namespace"),
                 action: async () => {
+                  if (rebuildingGroups.has(item.namespace) || !isActive()) return;
+                  rebuildingGroups.add(item.namespace);
                   try {
                     const result = await request("/api/admin/core/cache/rebuild", {
                       method: "POST",
@@ -1924,9 +1922,11 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
                         ? App.t("frontend.core_platform.cache_cleared_and_reloaded")
                         : App.t("frontend.core_platform.cache_cleared_it_will_refill_on_demand")
                     );
-                    await show("cache");
+                    if (isActive()) await show("cache");
                   } catch (error) {
                     App.toast(error.message, true);
+                  } finally {
+                    rebuildingGroups.delete(item.namespace);
                   }
                 }
               }
@@ -1939,13 +1939,14 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       return tr;
     };
 
+    const rebuildingGroups = new Set();
     host.append(shell.wrap);
     const pager = App.ui.snapshotTable({
       tableId: "admin.core-cache-namespaces",
       target: shell.body,
       items: state.items || [],
       searchText: item => item.namespace,
-      isActive: () => !destroyed && current === "cache",
+      isActive,
       append: (items, { target }) => target.append(...items.map(renderRow))
     });
     let stopMonitor, stopInspector;
@@ -1954,18 +1955,21 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       stopMonitor?.();
       stopInspector?.();
     });
-    await loadScript("/api/admin/assets/js/admin-cache-monitor.js");
-    await loadScript("/api/admin/assets/js/admin-operations-tools.js");
-    if (!destroyed && current === "cache" && host.isConnected) {
-      stopMonitor = window.renderAdminCacheMonitor(host, vi, () => !destroyed && current === "cache");
+    await Promise.all([
+      loadScript("/api/admin/assets/js/admin-cache-monitor.js"),
+      loadScript("/api/admin/assets/js/admin-operations-tools.js")
+    ]);
+    if (isActive()) {
+      stopMonitor = window.renderAdminCacheMonitor(host, vi, isActive);
       const inspectHost = node("div");
       host.append(inspectHost);
       stopInspector = await window.renderAdminOperationsTool(inspectHost, {
         kind: "redis",
         has,
-        alive: () => !destroyed && current === "cache"
+        isAdmin: root?.dataset.adminRole === "admin",
+        alive: isActive
       });
-      if (destroyed || current !== "cache" || !inspectHost.isConnected) stopInspector?.();
+      if (!isActive()) stopInspector?.();
     }
   }
 
@@ -3464,6 +3468,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     if (destroyed) return;
     cleanup();
     setActive(id);
+    const generation = storageGeneration;
     host.replaceChildren();
     try {
       if (id === "management") {
@@ -3600,7 +3605,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       else if (id === "incidents") await renderIncidents();
       else if (id === "tracing") own(id, await window.renderTraceMonitor(host, vi, has("system.write")));
     } catch (error) {
-      if (!destroyed && current === id && host.isConnected) {
+      if (!destroyed && current === id && generation === storageGeneration && host.isConnected) {
         App.toast(error.message, true);
         host.append(
           node("div", App.t("frontend.core_platform.unable_to_load_core_platform_data"), "alert alert-light-danger")

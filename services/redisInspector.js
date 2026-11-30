@@ -26,14 +26,13 @@ local ttl = redis.call('PTTL', KEYS[1])
 local now = redis.call('TIME')
 local expiry = ttl < 0 and -1 or (tonumber(now[1])*1000 + math.floor(tonumber(now[2])/1000) + ttl)
 if math.abs(expiry - tonumber(ARGV[3])) > 5 then return {0, 'ttl_conflict'} end
-if #KEYS > 1 then
-  redis.call('INCR', KEYS[2]); redis.call('PEXPIRE', KEYS[2], 600000)
-  redis.call('PUBLISH', ARGV[7], ARGV[8])
-end
-if ARGV[4] == 'delete' then redis.call('DEL', KEYS[1])
-else
-  local mode = ARGV[5]
-  local values = cjson.decode(ARGV[6])
+local action = ARGV[4]
+local mode = ARGV[5]
+local values
+if action == 'edit' then
+  local parsed
+  parsed, values = pcall(cjson.decode, ARGV[6])
+  if not parsed then return {0, 'invalid_value'} end
   -- Validate all arguments before any mutation: Redis Lua errors do not roll back writes.
   if kind == 'string' then
     if type(values) ~= 'string' then return {0, 'invalid_value'} end
@@ -46,7 +45,14 @@ else
   elseif kind == 'zset' then
     if type(values) ~= 'table' or type(values.member) ~= 'string' or type(values.score) ~= 'number' or values.score == math.huge or values.score == -math.huge then return {0, 'invalid_value'} end
   else return {0, 'unsupported_type'} end
-  if mode ~= 'preserve' and mode ~= 'persist' and (not tonumber(mode) or tonumber(mode) < 1 or tonumber(mode) > 9007199254740991 or tonumber(mode) % 1 ~= 0) then return {0, 'invalid_ttl'} end
+  if mode ~= 'preserve' and mode ~= 'persist' and (not string.match(mode, '^%d+$') or tonumber(mode) < 1 or tonumber(mode) > 9007199254740991) then return {0, 'invalid_ttl'} end
+elseif action ~= 'delete' then return {0, 'invalid_action'} end
+if #KEYS > 1 then
+  redis.call('INCR', KEYS[2]); redis.call('PEXPIRE', KEYS[2], 600000)
+  redis.call('PUBLISH', ARGV[7], ARGV[8])
+end
+if action == 'delete' then redis.call('DEL', KEYS[1])
+else
   if kind == 'string' then redis.call('SET', KEYS[1], values, 'KEEPTTL')
   elseif kind == 'hash' then redis.call('HSET', KEYS[1], values.field, values.value)
   elseif kind == 'list' then redis.call('LSET', KEYS[1], values.index, values.value)
@@ -88,7 +94,7 @@ async function connection() {
   next.on("error", () => {});
   client = next;
   let timeout;
-  connecting = Promise.race([
+  const pending = Promise.race([
     next.connect(),
     new Promise((_, reject) => {
       timeout = setTimeout(() => {
@@ -113,9 +119,10 @@ async function connection() {
     })
     .finally(() => {
       clearTimeout(timeout);
-      connecting = null;
+      if (connecting === pending) connecting = null;
     });
-  return connecting;
+  connecting = pending;
+  return pending;
 }
 async function command(parts) {
   const current = await connection(),
@@ -277,7 +284,8 @@ async function scan(input = {}, owner = "") {
     };
   } catch (error) {
     // A failed metadata request must not consume a key or advance its cursor.
-    if (scans.has(id)) Object.assign(state, checkpoint);
+    if (!input.cursor || input.cursor === "0") scans.delete(id);
+    else if (scans.has(id)) Object.assign(state, checkpoint);
     throw error;
   } finally {
     state.busy = false;
@@ -291,6 +299,8 @@ async function detail(req, input = {}) {
   if (type === "none") return { key: name, state: "missing", type, ttlMs: -2, ...classify(name) };
   const cursor = String(input.cursor || "0");
   if (!(type === "stream" ? /^(?:0|\d{1,20}-\d{1,20})$/ : /^\d{1,30}$/).test(cursor))
+    throw new AppError(400, "errors.validation");
+  if ((type === "list" || type === "string") && Number(cursor) > Number.MAX_SAFE_INTEGER - 8192)
     throw new AppError(400, "errors.validation");
   let result,
     nextCursor = null;
@@ -342,12 +352,15 @@ function normalizeMutation(input) {
       : input.ttl === "preserve" || input.ttl === undefined
         ? "preserve"
         : String(input.ttl);
-  if (!["persist", "preserve"].includes(ttl) && (!Number.isSafeInteger(Number(ttl)) || Number(ttl) <= 0))
+  if (
+    !["persist", "preserve"].includes(ttl) &&
+    (!/^\d+$/.test(ttl) || !Number.isSafeInteger(Number(ttl)) || Number(ttl) <= 0)
+  )
     throw new AppError(400, "errors.validation");
   return {
     key: name,
     action,
-    ttl,
+    ttl: /^\d+$/.test(ttl) ? String(Number(ttl)) : ttl,
     expectedRevision: String(input.expectedRevision || ""),
     expectedExpiry: Number(input.expectedExpiry),
     value: action === "edit" ? input.value : null,
@@ -359,6 +372,13 @@ const digest = input =>
     .createHash("sha256")
     .update(JSON.stringify(normalizeMutation(input)))
     .digest("hex");
+const edits = {
+  string: value => typeof value === "string",
+  set: value => typeof value === "string",
+  hash: value => typeof value?.field === "string" && typeof value.value === "string",
+  list: value => Number.isSafeInteger(value?.index) && value.index >= 0 && typeof value.value === "string",
+  zset: value => typeof value?.member === "string" && Number.isFinite(value.score)
+};
 async function preview(req, input) {
   const plan = normalizeMutation(input);
   assertKey(req, plan.key, true, plan.confirmedSensitive);
@@ -370,6 +390,8 @@ async function preview(req, input) {
     Math.abs(plan.expectedExpiry - Number(revision[3])) > 5
   )
     throw new AppError(409, "errors.validation");
+  if (plan.action === "edit" && (!Object.hasOwn(edits, revision[0]) || !edits[revision[0]](plan.value)))
+    throw new AppError(400, "errors.validation");
   const record = await Preview.create({
     owner: req.user._id,
     kind: "redis",

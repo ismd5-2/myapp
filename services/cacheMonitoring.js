@@ -2,7 +2,7 @@ const cache = require("./cache");
 const permissions = require("./adminPermissions");
 const cluster = require("./realtimeCluster");
 
-// CC4 starts as an in-memory, bounded diagnostic sampler. It never persists
+// The bounded diagnostic sampler runs in memory. It never persists
 // cache values, keys, usernames, IP addresses, or other user content.
 function createMonitor(options = {}) {
   const intervalMs = options.intervalMs ?? 5000;

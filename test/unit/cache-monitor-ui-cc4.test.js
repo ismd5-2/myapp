@@ -80,6 +80,7 @@ function harness({ delayHttp = false, delayAck = false } = {}) {
     AbortController,
     App: {
       socket,
+      formatDateTime: value => value,
       t: key => key.split(".").at(-1),
       request: async (url, options) => {
         assert.equal(url, "/api/admin/core/cache/monitor");
@@ -208,5 +209,24 @@ test("CC4 memory mode is neutral and language labels use managed translations", 
   h.push();
   assert.ok(flatten(h.host).some(n => n.textContent === "cc4_memory"));
   assert.ok(!flatten(h.host).some(n => /undefined/.test(n.textContent)));
+  h.dispose();
+});
+
+test("Cache monitoring distinguishes a snapshot, a lost socket and a Redis outage", async () => {
+  const h = harness({ delayAck: true });
+  await flush();
+  assert.ok(flatten(h.host).some(n => n.textContent === "cache_snapshot"));
+  assert.ok(!flatten(h.host).some(n => n.textContent === "cc4_live"));
+  h.acks.shift()(structuredClone(h.sample));
+  h.sample.status = "degraded";
+  h.sample.latest.redisConnected = false;
+  h.sample.latest.alerts = [{ code: "redis_degraded", severity: "critical" }];
+  h.push();
+  assert.ok(flatten(h.host).some(n => n.textContent === "cc4_live"));
+  assert.ok(flatten(h.host).some(n => n.textContent === "cc4_degraded"));
+  assert.ok(!flatten(h.host).some(n => n.textContent === "1.5 ms"));
+  h.socket.connected = false;
+  h.event("disconnect");
+  assert.ok(flatten(h.host).some(n => n.textContent === "cache_realtime_disconnected"));
   h.dispose();
 });

@@ -7,6 +7,60 @@ const { createClient } = require("redis");
 const inspector = require("../../services/redisInspector");
 
 test(
+  "Rejected managed Redis edits leave the value, revision and invalidation channel untouched",
+  { skip: !process.env.REDIS_URL },
+  async () => {
+    const url = process.env.REDIS_URL;
+    assert.match(url, /^redis:\/\/127\.0\.0\.1:6379(?:\/\d+)?$/);
+    const client = createClient({ url });
+    const subscriber = client.duplicate();
+    const prefix = "ad_mutation_" + crypto.randomBytes(6).toString("hex");
+    const name = prefix + ":cache:test:a2V5";
+    const revisionKey = prefix + ":cache-revision:key:test:a2V5";
+    const channel = prefix + ":cache:invalidate";
+    const events = [];
+    for (const connection of [client, subscriber]) connection.on("error", () => {});
+    await Promise.all([client.connect(), subscriber.connect()]);
+    try {
+      await subscriber.subscribe(channel, message => events.push(message));
+      await client.rPush(name, "original");
+      const [type, digest, , expiresAt] = await inspector.command(["EVAL", inspector.LUA_REVISION, "1", name]);
+      const edit = (ttl, value) =>
+        inspector.command([
+          "EVAL",
+          inspector.LUA_MUTATE,
+          "2",
+          name,
+          revisionKey,
+          type,
+          digest,
+          expiresAt,
+          "edit",
+          ttl,
+          JSON.stringify(value),
+          channel,
+          "invalidate-key"
+        ]);
+      assert.deepEqual(await edit("preserve", { index: 1, value: "new" }), [0, "invalid_value"]);
+      assert.deepEqual(await edit("1e3", { index: 0, value: "new" }), [0, "invalid_ttl"]);
+      assert.equal(await client.get(revisionKey), null);
+      assert.deepEqual(await client.lRange(name, 0, -1), ["original"]);
+      assert.deepEqual(await edit("1000", { index: 0, value: "new" }), [1, "applied"]);
+      await subscriber.ping();
+      assert.deepEqual(events, ["invalidate-key"]);
+      assert.equal(await client.get(revisionKey), "1");
+      assert.deepEqual(await client.lRange(name, 0, -1), ["new"]);
+      assert.ok((await client.pTTL(name)) > 0);
+    } finally {
+      inspector.stop();
+      await client.del([name, revisionKey]);
+      subscriber.destroy();
+      client.destroy();
+    }
+  }
+);
+
+test(
   "Redis Inspector: ACL denial, stalled connection deadline, recovery and slowlog redaction",
   { skip: !process.env.REDIS_URL, timeout: 20000 },
   async () => {
