@@ -39,7 +39,7 @@ window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs, canManageAl
     form.append(col);
     inputs[key] = input;
   }
-  const actions = node("div", "", "col-12 d-flex gap-2");
+  const actions = node("div", "", "col-12 d-flex flex-wrap gap-2");
   const apply = node("button", App.t("frontend.audit_log.filter"), "btn btn-primary btn-sm");
   apply.type = "submit";
   const reset = node("button", App.t("frontend.audit_log.clear_filters"), "btn btn-light btn-sm");
@@ -50,7 +50,7 @@ window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs, canManageAl
   actions.append(apply, reset, refresh);
   const t = (key, vars) => App.t(`admin_journal_v2.${key}`, vars);
   const makeButton = (label, handler) => {
-    const button = node("button", label, "btn btn-sm btn-light");
+    const button = node("button", label, "btn btn-sm btn-light text-wrap text-break");
     button.type = "button";
     button.onclick = handler;
     return button;
