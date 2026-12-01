@@ -135,11 +135,15 @@ test("GitHub Center renders configuration only and cannot embed update/deploy UI
   const path = require("node:path");
   const root = path.resolve(__dirname, "../..");
   const ui = fs.readFileSync(path.join(root, "admin-assets/js/admin-github-center.js"), "utf8");
+  const configuration = fs.readFileSync(path.join(root, "admin-assets/js/admin-github-configuration.js"), "utf8");
+  const updates = fs.readFileSync(path.join(root, "admin-assets/js/admin-updates.js"), "utf8");
   const router = fs.readFileSync(path.join(root, "routers/admin.js"), "utf8");
   const host = fs.readFileSync(path.join(root, "scripts/production-updates.php"), "utf8");
-  assert.match(ui, /github-center-repository/);
-  assert.ok(ui.includes("/api/admin/system/updates/setup"));
-  assert.match(ui, /config_active/);
+  assert.match(ui, /renderGithubConfiguration/);
+  assert.match(configuration, /github-center-repository/);
+  assert.match(configuration, /request\("\/setup"/);
+  assert.match(configuration, /appCard\.dataset\.githubAppConfig/);
+  assert.doesNotMatch(updates, /setupCard\.dataset\.productionSetup|appCard\.dataset\.githubAppConfig/);
   assert.doesNotMatch(ui, /renderSystemUpdates|admin-updates[.]js|production-deploy/);
   assert.ok(router.includes("/system/updates/github/config"));
   assert.match(router, /res\.apiSuccess\(await services\.systemUpdates\.readSetup\(\)\)/);
@@ -168,6 +172,9 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
     append(...children) {
       this.children.push(...children);
     }
+    prepend(...children) {
+      this.children.unshift(...children);
+    }
     replaceChildren(...children) {
       this.children = children;
     }
@@ -187,12 +194,14 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   const calls = [];
   const App = {
     t: key => key,
+    formatDateTime: value => String(value),
     toast() {},
     ensureRecentAuth: async () => true,
     confirm: async () => true,
     request: async (url, options = {}) => {
       calls.push({ url, options });
       if (url === "/api/admin/system/updates/github/config") return { data: configuration };
+      if (url === "/api/admin/system/updates/github-app") return { data: { revision: 1, hasKey: true } };
       if (url.startsWith("/api/admin/system/updates/github?"))
         return { data: { repository: "issmd5/myapp", branch: "main", rows: [], next: false } };
       if (url === "/api/admin/system/updates/setup") {
@@ -221,28 +230,32 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
     crypto: require("node:crypto"),
     setTimeout,
     clearTimeout,
-    location: { origin: "https://quangit.pro" },
+    location: { origin: "https://quangit.pro", search: "" },
     window: { App },
     App,
-    document: { createElement: tag => new Element(tag) }
+    document: { createElement: tag => new Element(tag), addEventListener() {}, removeEventListener() {} }
   };
+  vm.runInNewContext(
+    fs.readFileSync(path.join(root, "admin-assets/js/admin-github-configuration.js"), "utf8"),
+    context
+  );
   vm.runInNewContext(fs.readFileSync(path.join(root, "admin-assets/js/admin-github-center.js"), "utf8"), context);
   const host = new Element("section");
   const dispose = context.window.renderGithubCenter(host, {
     has: grant => grant === "updates.write" || grant === "secrets.write"
   });
-  const field = elements.find(el => el.id === "github-center-repository");
-  assert.ok(field);
-  assert.equal(field.value, "", "no legacy repository can be shown before API response");
   const config = host.children[1];
   assert.equal(config.tag, "details");
   config.open = true;
   config.events.toggle();
+  const field = elements.find(el => el.id === "github-center-repository");
+  assert.ok(field);
+  assert.equal(field.value, "", "no legacy repository can be shown before API response");
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(field.value, "issmd5/myapp");
   const activeLink = elements.find(el => el.tag === "a" && el.href === "https://github.com/issmd5/myapp");
   assert.ok(activeLink, "link must match the active production repository");
-  const stage = elements.find(el => el.tag === "button" && el.textContent === "github_center.config_stage");
+  const stage = elements.find(el => el.dataset.setupAction === "stage");
   assert.equal(stage.disabled, false);
   stage.onclick();
   await new Promise(resolve => setImmediate(resolve));

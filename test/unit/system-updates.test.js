@@ -115,6 +115,7 @@ test("update manager uses incremental Socket.IO patches and does not expose Dock
   const realtime = read("services/realtime.js");
   const service = read("services/systemUpdates.js");
   const frontend = read("admin-assets/js/admin-updates.js");
+  const configuration = read("admin-assets/js/admin-github-configuration.js");
   const compose = read("docker-compose.yml");
   new vm.Script(frontend);
   assert.match(realtime, /system:updates-watch/);
@@ -126,8 +127,8 @@ test("update manager uses incremental Socket.IO patches and does not expose Dock
   assert.doesNotMatch(frontend, /socket\?\.on\("system:updates"/);
   assert.doesNotMatch(service, /emit\("system:updates",/);
   assert.doesNotMatch(frontend, /setInterval/);
-  assert.match(frontend, /if \(!setupInProgress\(\) \|\| setupRead\) return/);
-  assert.match(frontend, /App\.request\(configPath, \{ signal: controller.signal \}\)/);
+  assert.match(configuration, /if \(!setupInProgress\(\) \|\| setupRead\) return/);
+  assert.match(configuration, /App\.request\(configPath, \{ signal: controller.signal \}\)/);
   assert.match(compose, /system_update_key:ro/);
   assert.doesNotMatch(compose, /docker\.sock/);
 });

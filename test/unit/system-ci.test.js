@@ -178,20 +178,15 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   });
   const repositoryField = elements.find(el => el.id === "production-update-repository");
   const githubLink = elements.find(el => el.tag === "a" && el.rel === "noopener noreferrer" && "hidden" in el);
-  assert.equal(repositoryField.value, "", "must not flash the old repository before loading");
+  assert.equal(repositoryField, undefined, "the repository form moved to GitHub Configuration");
+  assert.ok(elements.some(el => el.tag === "a" && el.href === "/admin?tab=core&coreTab=githubCenter&githubConfig=1"));
   assert.equal(githubLink.hidden, true, "link must be hidden until production config loads");
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(repositoryField.value, "issmd5/myapp");
   assert.equal(githubLink.hidden, false);
   assert.ok(
     elements.some(el => el.tag === "a" && el.href === "https://github.com/issmd5/myapp/actions/workflows/full-ci.yml")
   );
-  const repository = elements.find(el => el.id === "production-update-repository");
-  assert.equal(repository.readOnly, false);
-  repository.value = "new-owner/renamed";
-  repository.events.input();
   listeners.get("system:updates:production")({ repository: "issmd5/myapp", runs: [] });
-  assert.equal(repository.value, "new-owner/renamed");
   const run = elements.find(el => el.tag === "button" && el.textContent === "Chạy Full CI");
   assert.ok(run);
   assert.equal(run.disabled, false);

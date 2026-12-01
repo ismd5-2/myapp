@@ -54,8 +54,23 @@ router.get("/publication", async (req, res) => {
   res.apiSuccess(data);
 });
 router.get("/publication/log", async (req, res) =>
-  res.apiSuccess(await publisher.log(owner(req), String(req.query.phase || "checks"), String(req.query.offset || "0")))
+  res.apiSuccess(
+    await publisher.log(
+      owner(req),
+      String(req.query.phase || "checks"),
+      String(req.query.offset || "0"),
+      String(req.query.id || "")
+    )
+  )
 );
+router.get("/publication/history", async (req, res) => res.apiSuccess(await publisher.history(owner(req))));
+router.get("/publication/identity", async (req, res) =>
+  res.apiSuccess({ baseSha: await editor.workspaceBase(owner(req)), runtimeSha: process.env.RELEASE_SHA || "" })
+);
+router.get("/publication/target", async (req, res) => {
+  if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");
+  res.apiSuccess(await publisher.target());
+});
 router.get("/git/diff", async (req, res) => res.apiSuccess(await editor.diff(owner(req), req.query.path)));
 router.get("/git/history", async (req, res) => res.apiSuccess(await tools.history()));
 router.get("/tools", async (req, res) => {
@@ -113,7 +128,12 @@ router.post("/publish", async (req, res) => {
     metadata: { revision: req.body?.revision || "" }
   });
   if (!receipt) throw new AppError(503, "code_editor.audit_failed");
-  res.apiSuccess(await publisher.publish(owner(req), req.body?.revision));
+  const repository = req.body?.repository;
+  res.apiSuccess(
+    repository === undefined
+      ? await publisher.publish(owner(req), req.body?.revision)
+      : await publisher.publish(owner(req), req.body?.revision, { repository })
+  );
 });
 router.post("/apply", async (req, res) => {
   if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");

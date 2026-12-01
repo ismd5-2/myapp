@@ -76,12 +76,13 @@
       uploadOwner,
       publicationHost,
       changesHost,
+      versionHost,
       syncHost,
       toolsUi,
       sourceOperationsCleanup,
       publicationPending,
       saveAllControl;
-    let themeObserver, editorChange, typingTimer;
+    let themeObserver, editorChange, typingTimer, autosaveTimer, autosaveControl;
     const actions = [],
       menus = [];
     const signal = new AbortController();
@@ -152,6 +153,7 @@
       for (const control of actions) control.disabled = busy;
       for (const control of panel.querySelectorAll("[data-needs-file]")) control.disabled = busy || !active;
       saveAllControl.disabled = busy || !changed();
+      if (autosaveControl) autosaveControl.disabled = busy;
       status.textContent = active
         ? active.path + (active.model.getValue() !== active.saved ? " • " + t("unsaved") : "")
         : t("open_file");
@@ -384,10 +386,10 @@
         App.toast(t("extracted"));
       }
     }
-    async function saveTabs(candidateTabs) {
+    async function saveTabs(candidateTabs, automatic = false) {
       const pending = candidateTabs.filter(dirty).map(tab => ({ tab, content: tab.model.getValue() }));
       if (!pending.length || !hasGrant("layout.code") || !alive()) return false;
-      if (!(await App.ensureRecentAuth()) || !alive()) return false;
+      if (!automatic && (!(await App.ensureRecentAuth()) || !alive())) return false;
 
       let saved = 0;
       for (const { tab, content } of pending) {
@@ -403,16 +405,44 @@
           saved++;
         } catch (error) {
           if (!alive()) return false;
+          if (automatic) {
+            autosaveControl.checked = false;
+            App.toast(t("autosave_paused"), true);
+          }
           App.toast(tab.path + " · " + (error.message || t("failed")), true);
-          if ([401, 403, 429, 503].includes(error.status)) break;
+          if (error.status === 409) {
+            const latest = await request(base + "/file?" + new URLSearchParams({ path: tab.path }), {
+              signal: signal.signal
+            });
+            if (!alive()) return false;
+            toolsUi?.openComparison(tab.path, latest.content, tab.model.getValue(), {
+              saved: true,
+              keepDraft: async () => {
+                if (!(await App.confirm(t("save_conflict_overwrite"))) || !alive() || tabs.get(tab.path) !== tab)
+                  return false;
+                tab.saved = latest.content;
+                tab.revision = latest.revision;
+                return saveTabs([tab]);
+              }
+            });
+          }
+          if (automatic || [401, 403, 429, 503].includes(error.status)) break;
         }
       }
       if (saved) {
         changesHost.replaceChildren();
-        App.toast(t("save_result", { saved, count: pending.length }), saved !== pending.length);
+        if (!automatic) App.toast(t("save_result", { saved, count: pending.length }), saved !== pending.length);
       }
       update();
       return saved === pending.length;
+    }
+    function scheduleAutosave() {
+      clearTimeout(autosaveTimer);
+      if (!autosaveControl?.checked || !changed() || !alive()) return;
+      autosaveTimer = setTimeout(() => {
+        if (busy) scheduleAutosave();
+        else void perform(() => saveTabs([...tabs.values()], true));
+      }, 1600);
     }
     const save = () => saveTabs(active ? [active] : []);
     const saveAll = () => saveTabs([...tabs.values()]);
@@ -651,6 +681,7 @@
       });
 
       const releaseTools = node("div", "", "d-flex flex-wrap gap-3 align-items-center mb-4");
+      versionHost = node("div", "", "text-muted text-break fs-7 mb-3");
       if (hasGrant("updates.write")) {
         addAction(releaseTools, "apply_release", applyRelease, "btn btn-sm btn-primary");
         addAction(releaseTools, "publish", publish);
@@ -658,10 +689,11 @@
       }
       addAction(releaseTools, "changes", loadChanges);
       addAction(releaseTools, "publish_refresh", loadPublication);
+      addAction(releaseTools, "publication_history", showPublicationHistory);
       changesHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost.setAttribute("role", "status");
-      body.append(releaseTools, changesHost, publicationHost);
+      body.append(versionHost, releaseTools, changesHost, publicationHost);
       const upload = node("div", "", "border rounded p-3 mb-4");
       const fileInput = node("input", "", "form-control");
       fileInput.type = "file";
@@ -754,6 +786,7 @@
       };
       searchBox.append(mode, query);
       addAction(searchBox, "search", search);
+      addAction(searchBox, "replace_workspace", () => replaceInWorkspace(mode, query));
       searchBox.addEventListener("submit", event => {
         event.preventDefault();
         perform(search);
@@ -804,6 +837,20 @@
       addAction(toolbar, "save", save).dataset.needsFile = "1";
       saveAllControl = addAction(toolbar, "save_all", saveAll);
       saveAllControl.title = t("save_all_shortcut");
+      const autosaveLabel = node("label", "", "form-check form-switch align-self-center");
+      autosaveControl = node("input", "", "form-check-input");
+      autosaveControl.type = "checkbox";
+      autosaveLabel.append(autosaveControl, node("span", t("autosave"), "form-check-label"));
+      toolbar.append(autosaveLabel);
+      autosaveControl.onchange = () =>
+        perform(async () => {
+          if (!autosaveControl.checked) return;
+          if (!(await App.ensureRecentAuth({ signal: signal.signal })) || !alive()) {
+            autosaveControl.checked = false;
+            return;
+          }
+          await saveTabs([...tabs.values()], true);
+        });
       for (const [key, work] of [
         [
           "compare_saved",
@@ -984,6 +1031,7 @@
         update();
         clearTimeout(typingTimer);
         typingTimer = setTimeout(() => analyze(false, true).catch(notify), 1300);
+        scheduleAutosave();
       });
       themeObserver = new MutationObserver(() => monaco.editor.setTheme(theme()));
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });
@@ -991,6 +1039,7 @@
       await refresh();
       await loadSyncStatus().catch(notify);
       await loadPublication().catch(notify);
+      await loadIdentity().catch(() => {});
       App.socket?.on("code-editor:publication", onPublication);
       App.socket?.on("connect", onPublicationConnect);
     }
@@ -1006,50 +1055,40 @@
         node("div", t("release_" + data.status) + (data.code ? " · " + t("release_" + data.code) : ""))
       );
       if (data.failure?.reason) {
-        publicationHost.append(node("div", App.t(`update_management.reasons.${data.failure.reason}`), "text-break"));
-        publicationHost.append(node("div", App.t(`update_management.steps.${data.failure.step}`), "text-muted"));
+        const label = (group, code) => {
+          if (!/^[a-z0-9_.-]{1,95}$/.test(code || "")) return "";
+          const key = `update_management.${group}.${code}`;
+          const translated = App.t(key);
+          return translated === key ? code : translated;
+        };
+        publicationHost.append(
+          node(
+            "div",
+            App.t("update_management.action_error", {
+              step: label("steps", data.failure.step),
+              reason: label("reasons", data.failure.reason),
+              http:
+                Number.isInteger(data.failure.httpStatus) && data.failure.httpStatus > 0
+                  ? " (HTTP " + data.failure.httpStatus + ")"
+                  : ""
+            }),
+            "text-break"
+          )
+        );
         const settings = node("a", App.t("update_management.app.open_settings"), "btn btn-sm btn-light-primary mt-2");
-        settings.href = "/admin?tab=updates";
+        settings.href = "/admin?tab=core&coreTab=githubCenter&githubConfig=1";
         publicationHost.append(settings);
       }
+      if (data.repository && data.branch)
+        publicationHost.append(node("div", data.repository + " · " + data.branch, "text-muted text-break"));
       if (data.step) publicationHost.append(node("div", t("release_step", { step: t("release_phase_" + data.step) })));
       if (data.tests) publicationHost.append(node("div", t("release_tests_" + data.tests)));
+      if (data.retryable) publicationHost.append(node("p", t("release_resume_pr"), "text-muted"));
       if (Number.isInteger(data.exitStatus))
         publicationHost.append(node("div", t("release_exit_status", { code: data.exitStatus })));
       if (data.id) {
-        const phases =
-          data.mode === "check" ? ["runner", "checks"] : ["runner", "checks", data.mode === "apply" ? "build" : "push"];
-        for (const phase of phases) {
-          const detail = node("details", "", "my-2");
-          const output = node("pre", "", "text-wrap text-break bg-light rounded p-3 mb-1");
-          const more = button(t("release_log_more"), () => page().catch(notify), "btn btn-sm btn-light");
-          more.hidden = true;
-          let offset = 0;
-          let pending = false;
-          async function page() {
-            if (pending || offset === null) return;
-            pending = true;
-            more.disabled = true;
-            try {
-              const data = await request(base + "/publication/log?" + new URLSearchParams({ phase, offset }), {
-                signal: signal.signal
-              });
-              if (!alive()) return;
-              if (offset === 0) output.textContent = data.truncated ? t("release_log_truncated") + "\n" : "";
-              output.textContent += data.lines.length ? data.lines.join("\n") + "\n" : t("release_log_empty");
-              offset = data.lines.length ? data.next : 0;
-              more.hidden = offset === null || !data.lines.length;
-            } finally {
-              pending = false;
-              more.disabled = false;
-            }
-          }
-          detail.append(node("summary", t("release_phase_" + phase), "cursor-pointer fw-semibold"), output, more);
-          detail.addEventListener("toggle", () => {
-            if (detail.open && offset === 0) page().catch(notify);
-          });
-          publicationHost.append(detail);
-        }
+        publicationHost.append(node("code", t("release_receipt", { id: data.id }), "d-block text-break"));
+        appendReceiptLogs(publicationHost, data);
       }
       if (data.sha) publicationHost.append(node("code", data.sha.slice(0, 12), "d-block"));
       if (data.mergeSha) publicationHost.append(node("code", data.mergeSha.slice(0, 12), "d-block"));
@@ -1066,6 +1105,46 @@
         publicationHost.append(link);
       }
     }
+    function appendReceiptLogs(host, receipt) {
+      const phases =
+        receipt.mode === "check"
+          ? ["runner", "checks"]
+          : ["runner", "checks", receipt.mode === "apply" ? "build" : "push"];
+      for (const phase of phases) {
+        const detail = node("details", "", "my-2");
+        const output = node("pre", "", "text-wrap text-break bg-light rounded p-3 mb-1");
+        const more = button(t("release_log_more"), () => page().catch(notify), "btn btn-sm btn-light");
+        more.hidden = true;
+        let offset = 0;
+        let pending = false;
+        async function page() {
+          if (pending || offset === null) return;
+          pending = true;
+          more.disabled = true;
+          try {
+            const data = await request(
+              base + "/publication/log?" + new URLSearchParams({ id: receipt.id, phase, offset }),
+              {
+                signal: signal.signal
+              }
+            );
+            if (!alive()) return;
+            if (offset === 0) output.textContent = data.truncated ? t("release_log_truncated") + "\n" : "";
+            output.textContent += data.lines.length ? data.lines.join("\n") + "\n" : t("release_log_empty");
+            offset = data.lines.length ? data.next : 0;
+            more.hidden = offset === null || !data.lines.length;
+          } finally {
+            pending = false;
+            more.disabled = false;
+          }
+        }
+        detail.append(node("summary", t("release_phase_" + phase), "cursor-pointer fw-semibold"), output, more);
+        detail.addEventListener("toggle", () => {
+          if (detail.open && offset === 0) page().catch(notify);
+        });
+        host.append(detail);
+      }
+    }
     function loadPublication() {
       if (!publicationPending)
         publicationPending = request(base + "/publication", { signal: signal.signal })
@@ -1080,13 +1159,28 @@
     }
     function onPublication(data) {
       renderPublication(data);
+      if (["deployed", "applied"].includes(data?.status)) loadIdentity().catch(() => {});
     }
     function onPublicationConnect() {
       loadPublication().catch(notify);
+      loadIdentity().catch(() => {});
+    }
+    async function loadIdentity() {
+      const data = await request(base + "/publication/identity", { signal: signal.signal });
+      if (!alive()) return;
+      versionHost.textContent = t("release_versions", {
+        base: data.baseSha?.slice(0, 12) || "—",
+        runtime: data.runtimeSha?.slice(0, 12) || "—"
+      });
     }
     async function loadChanges() {
       const data = await request(base + "/changes", { signal: signal.signal });
       if (!alive()) return null;
+      versionHost.textContent = t("release_workspace_versions", {
+        base: data.baseSha?.slice(0, 12) || "—",
+        runtime: data.runtimeSha?.slice(0, 12) || "—",
+        count: data.files.length
+      });
       changesHost.replaceChildren(node("div", t("changes_count", { count: data.files.length }), "fw-semibold"));
       for (const file of data.files) {
         const row = node("div", "", "d-flex flex-wrap align-items-center gap-2 py-1");
@@ -1121,25 +1215,191 @@
       const data = await mutate("check-release", { revision: changes.revision });
       if (data) renderPublication(data);
     }
+    function showDiffReview(summary, file, diff, reads, disposeDiffs) {
+      const detail = node("details", "", "border rounded my-2 p-2");
+      const diffHost = node("div", "", "mt-2");
+      detail.append(node("summary", file), diffHost);
+      detail.addEventListener("toggle", async () => {
+        if (!detail.open || diffHost.dataset.loading || reads.signal.aborted) return;
+        diffHost.dataset.loading = "1";
+        diffHost.textContent = t("release_diff_loading");
+        try {
+          const content = await diff();
+          if (!alive() || reads.signal.aborted) return;
+          diffHost.replaceChildren();
+          diffHost.style.height = "280px";
+          const original = monaco.editor.createModel(content.original, "plaintext");
+          const modified = monaco.editor.createModel(content.modified, "plaintext");
+          const view = monaco.editor.createDiffEditor(diffHost, {
+            automaticLayout: true,
+            readOnly: true,
+            renderSideBySide: false,
+            minimap: { enabled: false }
+          });
+          view.setModel({ original, modified });
+          disposeDiffs.push(() => {
+            view.dispose();
+            original.dispose();
+            modified.dispose();
+          });
+        } catch (error) {
+          if (!reads.signal.aborted) diffHost.textContent = error.message;
+          delete diffHost.dataset.loading;
+        }
+      });
+      summary.append(detail);
+    }
+    async function replaceInWorkspace(mode, query) {
+      if (mode.value !== "content" || !query.value.trim()) {
+        App.toast(t("replace_workspace_search"), true);
+        return;
+      }
+      if (!(await saveBeforeRelease()) || !alive()) return;
+      const needle = query.value;
+      const replacement = await App.prompt(t("replace_workspace_value"), "");
+      if (typeof replacement !== "string" || !alive() || needle === replacement) return;
+      const match = await request(base + "/search?" + new URLSearchParams({ mode: "content", q: needle }), {
+        signal: signal.signal
+      });
+      if (match.limited) {
+        App.toast(t("search_limited"), true);
+        return;
+      }
+      const files = [];
+      for (const filename of new Set(match.matches.map(hit => hit.path))) {
+        const original = await request(base + "/file?" + new URLSearchParams({ path: filename }), {
+          signal: signal.signal
+        });
+        const content = original.content.split(needle).join(replacement);
+        if (original.content !== content) files.push({ ...original, original: original.content, content });
+      }
+      if (!alive() || !files.length) {
+        if (alive()) App.toast(t("empty"));
+        return;
+      }
+      const summary = node("div", "", "text-start text-break");
+      const reads = new AbortController();
+      const disposeDiffs = [];
+      for (const file of files)
+        showDiffReview(
+          summary,
+          file.path,
+          async () => ({ original: file.original, modified: file.content }),
+          reads,
+          disposeDiffs
+        );
+      let confirmed;
+      try {
+        confirmed = (
+          await window.Swal.fire({
+            title: t("replace_workspace_preview", { count: files.length }),
+            html: summary,
+            showCancelButton: true,
+            confirmButtonText: t("replace_workspace"),
+            cancelButtonText: t("apply_cancel")
+          })
+        ).isConfirmed;
+      } finally {
+        reads.abort();
+        disposeDiffs.forEach(dispose => dispose());
+      }
+      if (!confirmed || !alive() || changed() || !(await App.ensureRecentAuth({ signal: signal.signal }))) return;
+      let saved = 0;
+      const failed = [];
+      for (const { path, revision, content } of files) {
+        if (!alive()) return;
+        try {
+          const tab = tabs.get(path);
+          if (tab && dirty(tab)) throw new Error(t("conflict"));
+          const result = await request(base + "/save", { method: "POST", body: { path, revision, content } });
+          if (!alive()) return;
+          if (tab && !dirty(tab)) {
+            tab.saved = content;
+            tab.revision = result.revision;
+            tab.model.setValue(content);
+          }
+          saved++;
+        } catch (error) {
+          failed.push(path + " · " + error.message);
+          if ([401, 403, 429, 503].includes(error.status)) break;
+        }
+      }
+      if (!alive()) return;
+      await loadChanges().catch(() => {});
+      App.toast([t("save_result", { saved, count: files.length }), ...failed].join(" · "), saved !== files.length);
+    }
+    async function reviewRelease({ files, baseSha, runtimeSha }, target) {
+      const summary = node("div", "", "text-start text-break");
+      const reads = new AbortController();
+      const disposeDiffs = [];
+      summary.append(
+        node(
+          "p",
+          t("release_workspace_versions", {
+            base: baseSha?.slice(0, 12) || "—",
+            runtime: runtimeSha?.slice(0, 12) || "—",
+            count: files.length
+          })
+        )
+      );
+      if (target) summary.append(node("p", target.repository + " · " + target.branch, "fw-semibold"));
+      for (const file of files)
+        showDiffReview(
+          summary,
+          t("change_" + file.action) + " · " + file.path,
+          () => request(base + "/git/diff?" + new URLSearchParams({ path: file.path }), { signal: reads.signal }),
+          reads,
+          disposeDiffs
+        );
+      const options = {
+        title: t(target ? "publish" : "apply_release_title"),
+        html: summary,
+        showCancelButton: true,
+        confirmButtonText: t(target ? "publish" : "apply_release"),
+        cancelButtonText: t("apply_cancel")
+      };
+      if (!target)
+        Object.assign(options, {
+          input: "radio",
+          inputOptions: { run: t("apply_run_tests"), skip: t("apply_skip_tests") },
+          inputValue: "run"
+        });
+      try {
+        return await window.Swal.fire(options);
+      } finally {
+        reads.abort();
+        disposeDiffs.forEach(dispose => dispose());
+      }
+    }
+    async function showPublicationHistory() {
+      const entries = await request(base + "/publication/history", { signal: signal.signal });
+      if (!alive()) return;
+      const list = node("div", "", "text-start text-break");
+      for (const entry of entries) {
+        const labels = [
+          t("release_" + entry.status),
+          entry.runtimeSha || entry.mergeSha || entry.sha,
+          entry.updatedAt
+        ].filter(Boolean);
+        const detail = node("details", "", "my-2");
+        detail.append(node("summary", labels.join(" · ")));
+        if (entry.id) detail.append(node("code", t("release_receipt", { id: entry.id }), "d-block"));
+        for (const filename of entry.files || []) detail.append(node("div", filename, "fs-7"));
+        if (entry.id) appendReceiptLogs(detail, entry);
+        if (["applied", "deployed"].includes(entry.status) && /^[a-f0-9]{40}$/.test(entry.baseSha || "")) {
+          const link = node("a", t("release_open_rollback"), "btn btn-sm btn-light my-2");
+          link.href = "/admin?tab=updates&rollbackSha=" + entry.baseSha;
+          detail.append(link);
+        }
+        list.append(detail);
+      }
+      if (!entries.length) list.append(node("p", t("empty")));
+      await window.Swal.fire({ title: t("publication_history"), html: list });
+    }
     async function applyRelease() {
       const changes = await changesForRelease();
       if (!changes) return;
-      const summary = node("div");
-      const list = node("ul", "", "list-unstyled text-start text-break overflow-auto bg-light rounded p-3 mb-3");
-      list.style.maxHeight = "10rem";
-      if (changes.baseSha) summary.append(node("code", changes.baseSha.slice(0, 12), "d-block mb-2"));
-      for (const file of changes.files) list.append(node("li", t("change_" + file.action) + " · " + file.path));
-      summary.append(node("p", t("apply_release_files", { count: changes.files.length })), list);
-      const selection = await window.Swal.fire({
-        title: t("apply_release_title"),
-        html: summary,
-        input: "radio",
-        inputOptions: { run: t("apply_run_tests"), skip: t("apply_skip_tests") },
-        inputValue: "run",
-        showCancelButton: true,
-        confirmButtonText: t("apply_release"),
-        cancelButtonText: t("apply_cancel")
-      });
+      const selection = await reviewRelease(changes);
       if (!selection?.isConfirmed || !["run", "skip"].includes(selection.value) || !alive()) return;
       if (changed()) {
         App.toast(t("save_all_first"), true);
@@ -1151,7 +1411,13 @@
     async function publish() {
       const changes = await changesForRelease();
       if (!changes) return;
-      const data = await mutate("publish", { revision: changes.revision });
+      const target = await request(base + "/publication/target", { signal: signal.signal });
+      if (!alive() || !(await reviewRelease(changes, target))?.isConfirmed || !alive()) return;
+      if (changed()) {
+        App.toast(t("save_all_first"), true);
+        return;
+      }
+      const data = await mutate("publish", { revision: changes.revision, repository: target.repository });
       if (data) renderPublication(data);
     }
     return {
@@ -1163,6 +1429,7 @@
         generation++;
         treeGeneration++;
         clearTimeout(typingTimer);
+        clearTimeout(autosaveTimer);
         signal.abort();
         window.removeEventListener("beforeunload", beforeUnload);
         guard?.();

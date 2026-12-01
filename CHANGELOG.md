@@ -1,3 +1,9 @@
+## 1.86.0 — Cấu hình GitHub và Trình chỉnh sửa mã nguồn — 01/12/2026
+
+- Chuyển quản lý Repository production, hồ sơ production và GitHub App vào Hệ thống nâng cao → GitHub → Cấu hình GitHub.
+- Kiểm tra repository và bản cài App trước Push GitHub. Tiếp tục lượt tạo PR dùng lại đúng nhánh và kiểm SHA. Giới hạn đồng thời và bổ sung công cụ cần cho kiểm tra mã trong runner.
+- Thêm diff trước khi áp dụng hoặc push, thông tin phiên bản, lịch sử phát hành, tự lưu nháp, so sánh xung đột bản nháp và xem trước khi thay thế nhiều tệp.
+
 ## Giám sát & sự cố
 
 - SLO & công suất cho chọn mốc lịch sử, hiện backlog webhook đỉnh và phân biệt số liệu cục bộ với số liệu của cụm. Giữ sự cố mở khi chưa đủ dữ liệu xác nhận phục hồi.

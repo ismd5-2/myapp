@@ -763,6 +763,23 @@ test(
               }
             })
           });
+        if (req.url().endsWith("/code-editor/publication/target")) {
+          return req.respond({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ success: true, data: { repository: "ismd5-2/myapp", branch: "main" } })
+          });
+        }
+        if (req.url().includes("/code-editor/git/diff?path=first.js")) {
+          return req.respond({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              success: true,
+              data: { original: "const value = 1;\n", modified: "const value = 2;\n" }
+            })
+          });
+        }
         if (req.url().endsWith("/code-editor/apply")) {
           const payload = JSON.parse(req.postData());
           applied.push(payload);
@@ -819,12 +836,14 @@ test(
         await own.page.waitForSelector(applySelector + ":enabled");
         await own.page.$eval(applySelector, e => e.click());
         await own.page.waitForSelector('.swal2-radio input[value="run"]:checked');
-        assert.deepEqual(await own.page.$$eval(".swal2-html-container li", rows => rows.map(row => row.textContent)), [
-          "Modified · first.js",
-          "Added · second.css"
-        ]);
+        assert.deepEqual(
+          await own.page.$$eval(".swal2-html-container details > summary", rows => rows.map(row => row.textContent)),
+          ["Modified · first.js", "Added · second.css"]
+        );
       };
       await openApply();
+      await own.page.$eval(".swal2-html-container details > summary", e => e.click());
+      await own.page.waitForSelector(".swal2-html-container .monaco-diff-editor");
       await own.page.$eval(".swal2-cancel", e => e.click());
       await own.page.waitForSelector(applySelector + ":enabled");
       assert.deepEqual(applied, []);
@@ -880,9 +899,18 @@ test(
       stage = "explicit batch Push GitHub";
       await own.page.$eval('[data-editor-action="publish"]', e => e.click());
       await own.page.waitForFunction(() =>
+        document.querySelector(".swal2-popup")?.textContent.includes("ismd5-2/myapp")
+      );
+      assert.deepEqual(pushed, [], "the repository preview does not submit a push");
+      await own.page.click(".swal2-confirm");
+      await own.page.waitForFunction(() =>
         document.querySelector("[data-code-editor]").innerText.includes("Waiting for GitHub CI")
       );
-      assert.deepEqual(pushed, [{ revision: "a".repeat(64) }], "one explicit request submits the saved batch");
+      assert.deepEqual(
+        pushed,
+        [{ revision: "a".repeat(64), repository: "ismd5-2/myapp" }],
+        "one explicit request submits the saved batch to the confirmed repository"
+      );
       assert.equal(
         await own.page.$eval(
           "[data-code-editor]",

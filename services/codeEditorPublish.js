@@ -22,7 +22,8 @@ async function reconcile(owner) {
   const state = await editor.publication(owner);
   if (!state.id || !active.has(state.result?.status)) return publicState(state);
   try {
-    const result = await updates.run("editor-status " + state.id);
+    const receipt = await updates.run("editor-status " + state.id);
+    const result = { ...receipt, ...(state.result?.files ? { files: state.result.files } : {}) };
     if (result.id !== state.id) throw new Error("receipt_mismatch");
     if (result.status === "deployed") await editor.publicationComplete(owner, { ...state, result });
     await editor.publication(owner, { ...state, result }, state.id);
@@ -68,11 +69,23 @@ async function changes(owner) {
   return {
     revision: revision(snapshot),
     baseSha: snapshot.baseSha,
+    runtimeSha: process.env.RELEASE_SHA || "",
     files: snapshot.files.map(file => ({
       path: file.path,
       action: file.base64 === null ? "deleted" : file.beforeHash ? "modified" : "added"
     }))
   };
+}
+async function target() {
+  const setup = await updates.readSetup();
+  const repository = setup?.identity?.configuredName;
+  if (setup?.transportError || !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repository || ""))
+    throw new AppError(503, "code_editor.release_target_unavailable");
+  return { repository, branch: "main" };
+}
+async function history(owner) {
+  const state = await editor.publication(owner);
+  return [state.result, ...(state.history || [])].filter(Boolean);
 }
 async function publish(owner, expected, options = {}) {
   const mode = options.check === true ? "check" : options.apply === true ? "apply" : "push";
@@ -89,25 +102,54 @@ async function publish(owner, expected, options = {}) {
     const snapshot = await editor.publicationSnapshot(owner);
     if (expected !== revision(snapshot)) throw new AppError(409, "code_editor.conflict");
     if (!snapshot.files.length) return { status: "unchanged" };
-    const id = crypto.randomBytes(12).toString("hex");
-    const state = { id, hashes: snapshot.hashes, result: { id, status: "unknown", mode } };
+    const repository = mode === "push" ? options.repository : undefined;
+    if (repository !== undefined) {
+      if (typeof repository !== "string") throw new AppError(400, "errors.bad_request");
+      if (repository !== (await target()).repository) throw new AppError(409, "code_editor.release_target_changed");
+    }
+    const saved = await editor.publication(owner);
+    const resume =
+      mode === "push" &&
+      previous.retryable === true &&
+      saved.revision === expected &&
+      previous.repository === repository &&
+      previous.id === saved.id;
+    const id = resume ? previous.id : crypto.randomBytes(12).toString("hex");
+    const state = {
+      id,
+      hashes: snapshot.hashes,
+      revision: expected,
+      result: {
+        id,
+        status: "unknown",
+        mode,
+        baseSha: snapshot.baseSha,
+        files: snapshot.files.map(file => file.path)
+      }
+    };
     // Persist identity before SSH: a lost response must never create a second job.
     await editor.publication(owner, state, previous.id || null);
     try {
-      state.result = await updates.run(
+      const result = await updates.run(
         "editor-" + (mode === "push" ? "publish" : mode) + " " + id + " " + snapshot.baseSha,
-        JSON.stringify({
-          files: snapshot.files,
-          unlimited: require("./adminEditorPolicy").unlimited(),
-          ...(mode !== "push" ? { owner, runTests, runtimeSha: process.env.RELEASE_SHA } : {})
-        })
+        JSON.stringify(
+          resume
+            ? { resume: true }
+            : {
+                files: snapshot.files,
+                unlimited: require("./adminEditorPolicy").unlimited(),
+                ...(repository ? { repository } : {}),
+                ...(mode !== "push" ? { owner, runTests, runtimeSha: process.env.RELEASE_SHA } : {})
+              }
+        )
       );
-      if (state.result.id !== id) throw new Error("receipt_mismatch");
+      if (result.id !== id) throw new Error("receipt_mismatch");
+      state.result = { ...state.result, ...result };
     } catch (error) {
       state.result =
         error instanceof AppError && error.statusCode === 413 && error.i18nKey === "code_editor.release_publish_limit"
-          ? { id, status: "failed", code: "publish_limit", mode }
-          : { id, status: "unknown", code: "connection", mode };
+          ? { ...state.result, status: "failed", code: "publish_limit" }
+          : { ...state.result, status: "unknown", code: "connection" };
     }
     await editor.publication(owner, state, id);
     if (active.has(state.result.status)) watch(owner);
@@ -116,12 +158,15 @@ async function publish(owner, expected, options = {}) {
     submissions.delete(owner);
   }
 }
-async function log(owner, phase, offset) {
+async function log(owner, phase, offset, receiptId) {
   const state = await editor.publication(owner);
-  if (!/^[a-f0-9]{24}$/.test(state.id || "")) return { lines: [], next: null, truncated: false };
+  const id = receiptId || state.id;
+  if (!/^[a-f0-9]{24}$/.test(id || "")) return { lines: [], next: null, truncated: false };
+  if (id !== state.id && !(state.history || []).some(item => item.id === id))
+    throw new AppError(404, "code_editor.missing");
   if (!/^(runner|checks|build|push)$/.test(phase) || !/^[0-9]{1,6}$/.test(offset) || Number(offset) > 262144)
     throw new AppError(400, "errors.bad_request");
-  return updates.run("editor-log " + state.id + " " + phase + " " + offset);
+  return updates.run("editor-log " + id + " " + phase + " " + offset);
 }
 
-module.exports = { publish, status, watch, changes, revision, publicState, log };
+module.exports = { publish, status, watch, changes, revision, publicState, log, target, history };

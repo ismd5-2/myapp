@@ -311,6 +311,8 @@ test("editor state reads do not compete with a workspace write lock; mutations r
     tools = { id: "d".repeat(24) };
   await editor.publication(owner, publication);
   await editor.toolState(owner, tools);
+  const baseSha = "e".repeat(40);
+  await fs.writeFile(path.join(root, owner, ".baseline.json"), JSON.stringify({ sha: baseSha }));
   const held = path.join(root, owner, ".lock");
   await fs.mkdir(held);
   try {
@@ -318,6 +320,7 @@ test("editor state reads do not compete with a workspace write lock; mutations r
       Array.from({ length: 20 }, (_, i) => (i % 2 ? editor.publication(owner) : editor.toolState(owner)))
     );
     values.forEach((value, i) => assert.deepEqual(value, i % 2 ? publication : tools));
+    assert.equal(await editor.workspaceBase(owner), baseSha);
     await assert.rejects(editor.toolState(owner, {}), /busy/);
     await assert.rejects(editor.publication(owner, {}), /busy/);
   } finally {

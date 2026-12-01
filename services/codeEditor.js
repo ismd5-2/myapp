@@ -760,11 +760,18 @@ function createService(
       );
       if (value !== undefined) {
         if (expectedId !== undefined && (current.id || null) !== expectedId) fail("busy", 409);
-        await atomic(file, JSON.stringify(value));
-        return value;
+        const history = current.history || [];
+        if (current.id && current.id !== value.id && current.result?.status) history.unshift(current.result);
+        const next = history.length ? { ...value, history: history.slice(0, 20) } : value;
+        await atomic(file, JSON.stringify(next));
+        return next;
       }
       return current;
     });
+  }
+  async function workspaceBase(owner) {
+    const baseline = await readState(owner, ".baseline.json");
+    return /^[a-f0-9]{40}$/.test(baseline.sha || "") ? baseline.sha : canonicalEditorSha();
   }
   async function publicationSnapshot(owner, source = path.resolve(__dirname, "..")) {
     return lock(owner, async dir => {
@@ -1074,6 +1081,7 @@ function createService(
     toolImport,
     diff,
     publication,
+    workspaceBase,
     publicationSnapshot,
     conflictView,
     resolveConflict,
