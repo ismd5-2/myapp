@@ -39,10 +39,15 @@ function systemCiNormalize(array $runs, string $sha, array $request = [], ?int $
     ));
     usort($matches, static fn(array $a, array $b): int => ($b['id'] ?? 0) <=> ($a['id'] ?? 0));
     $run = $matches[0] ?? null;
+    $sameRunRetry = (int) ($request['retryRunId'] ?? 0) > 0;
     $pending = ($request['sha'] ?? '') === $sha &&
         (int) ($request['requestedAt'] ?? 0) > 0 &&
-        (!$run || (int) ($run['id'] ?? 0) <= (int) ($request['previousRunId'] ?? 0));
-    $base = ['available' => true, 'sha' => $sha, 'checkedAt' => gmdate('c', $now)];
+        (!$run || ($sameRunRetry
+            ? (int) $run['id'] === $request['retryRunId'] &&
+                (int) ($run['run_attempt'] ?? 1) <= $request['previousAttempt']
+            : (int) $run['id'] <= (int) ($request['previousRunId'] ?? 0)));
+    $repository = releaseEvidenceRepository();
+    $base = ['available' => true, 'sha' => $sha, 'repository' => $repository, 'checkedAt' => gmdate('c', $now)];
     if ($pending) {
         return $base + [
             'status' => $now - (int) $request['requestedAt'] < 120 ? 'requested' : 'unknown',
@@ -51,26 +56,52 @@ function systemCiNormalize(array $runs, string $sha, array $request = [], ?int $
             'reason' => 'waiting_for_github'
         ];
     }
-    if (!$run) return $base + ['status' => 'not_run', 'conclusion' => null];
-    $repository = releaseEvidenceRepository();
+    if (!$run) {
+        $base += ['status' => 'not_run', 'conclusion' => null];
+        foreach ($runs as $candidate) {
+            if (!preg_match('/^Full CI ([0-9a-f]{40})$/D', $candidate['display_title'] ?? '', $title)) continue;
+            $previousSha = $title[1];
+            if (($candidate['path'] ?? '') !== '.github/workflows/full-ci.yml' ||
+                ($candidate['head_branch'] ?? '') !== 'main' ||
+                ($candidate['event'] ?? '') !== 'workflow_dispatch' ||
+                ($candidate['status'] ?? '') !== 'completed' ||
+                !systemCiRetryable($candidate['conclusion'] ?? '') ||
+                $previousSha === $sha ||
+                (strtotime($candidate['updated_at'] ?? '') ?: 0) < $now - 7 * 86400 ||
+                (int) ($candidate['id'] ?? 0) < 1 || (int) ($candidate['run_attempt'] ?? 0) < 1) continue;
+            if ((int) $candidate['id'] > ($base['previousFailure']['runId'] ?? 0)) {
+                $base['previousFailure'] = [
+                    'runId' => (int) $candidate['id'], 'attempt' => (int) $candidate['run_attempt'], 'sha' => $previousSha
+                ];
+            }
+        }
+        return $base;
+    }
     // Build the URL ourselves; GitHub response fields are never used as arbitrary links.
     return $base + [
-        'repository' => $repository,
         'runId' => (int) $run['id'],
         'attempt' => max(1, (int) ($run['run_attempt'] ?? 1)),
         'status' => (string) ($run['status'] ?? 'unknown'),
         'conclusion' => ($run['status'] ?? '') === 'completed' ? ($run['conclusion'] ?? null) : null,
+        'retryable' => ($run['event'] ?? '') === 'workflow_dispatch' && ($run['status'] ?? '') === 'completed' &&
+            systemCiRetryable($run['conclusion'] ?? '') && (int) ($run['run_attempt'] ?? 1) < 50 &&
+            (strtotime($run['created_at'] ?? '') ?: 0) >= $now - 30 * 86400,
         'startedAt' => $run['created_at'] ?? null,
         'finishedAt' => ($run['status'] ?? '') === 'completed' ? ($run['updated_at'] ?? null) : null,
         'url' => 'https://github.com/' . $repository . '/actions/runs/' . (int) $run['id']
     ];
 }
 
+function systemCiRetryable(string $conclusion): bool
+{
+    return in_array($conclusion, ['failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required'], true);
+}
+
 /** Only bounded job/step metadata is exposed; raw logs may contain secrets. */
 function systemCiFailures(array $result, callable $api): array
 {
     if (($result['status'] ?? '') !== 'completed' ||
-        !in_array($result['conclusion'] ?? '', ['failure', 'timed_out', 'cancelled', 'startup_failure', 'action_required'], true)) return $result;
+        !systemCiRetryable($result['conclusion'] ?? '')) return $result;
     $result['failures'] = [];
     try {
         $data = $api('/actions/runs/' . $result['runId'] . '/attempts/' . $result['attempt'] . '/jobs?per_page=100');
@@ -104,21 +135,23 @@ function systemCiFailures(array $result, callable $api): array
     return $result;
 }
 
-/** Bounded metadata for every current-attempt job/step, including queued/running states. */
+/** Each job's latest result, including the earlier successful jobs kept by a partial rerun. */
 function systemCiJobs(array $result, callable $api): array
 {
     if (!isset($result['runId'])) return $result;
     $result['jobs'] = [];
     try {
-        $data = $api('/actions/runs/' . $result['runId'] . '/attempts/' . $result['attempt'] . '/jobs?per_page=100');
+        $data = $api('/actions/runs/' . $result['runId'] . '/jobs?filter=all&per_page=100');
+        if (count($data['jobs'] ?? []) < ($data['total_count'] ?? 0)) {
+            $data = $api('/actions/runs/' . $result['runId'] . '/jobs?filter=latest&per_page=100');
+        }
+        $jobs = releaseEvidenceLatestJobs($data['jobs'] ?? [], $result['runId'], $result['attempt']);
         $clean = static function($value): string {
             $text = preg_replace('/[\x00-\x1f\x7f]/', ' ', (string) $value);
             preg_match('/^.{0,240}/us', $text, $match);
             return $match[0] ?? '';
         };
-        foreach (array_slice($data['jobs'] ?? [], 0, 3) as $job) {
-            if ((int) ($job['run_id'] ?? 0) !== $result['runId'] ||
-                (int) ($job['run_attempt'] ?? 0) !== $result['attempt']) continue;
+        foreach (array_slice($jobs, 0, 12) as $job) {
             $steps = [];
             foreach (array_slice($job['steps'] ?? [], 0, 40) as $step) {
                 $steps[] = ['number'=>(int) ($step['number'] ?? 0), 'name'=>$clean($step['name'] ?? ''),
@@ -126,6 +159,7 @@ function systemCiJobs(array $result, callable $api): array
                     'startedAt'=>$step['started_at'] ?? null, 'finishedAt'=>$step['completed_at'] ?? null];
             }
             $result['jobs'][] = ['id'=>(int) ($job['id'] ?? 0), 'name'=>$clean($job['name'] ?? ''),
+                'attempt'=>(int) $job['run_attempt'],
                 'status'=>$clean($job['status'] ?? 'pending'), 'conclusion'=>$job['conclusion'] ?? null,
                 'steps'=>$steps];
         }
@@ -196,7 +230,7 @@ function systemCiStatus(string $sha, bool $force = false, ?callable $api = null,
     return $result;
 }
 
-function systemCiDispatch(string $sha, ?callable $api = null): array
+function systemCiDispatch(string $sha, ?callable $api = null, int $retryRun = 0, int $retryAttempt = 0): array
 {
     if (!preg_match('/^[0-9a-f]{40}$/', $sha)) throw new RuntimeException('invalid_target');
     $file = systemCiFile();
@@ -210,13 +244,24 @@ function systemCiDispatch(string $sha, ?callable $api = null): array
         if (!$status['available']) throw new RuntimeException($status['reason'], (int) ($status['httpStatus'] ?? 0));
         if (in_array($status['status'], ['requested', 'queued', 'in_progress', 'waiting', 'pending'], true))
             return ['started' => false, 'fullCi' => $status];
+        $retrySame = $retryRun > 0 && ($status['runId'] ?? 0) === $retryRun &&
+            ($status['attempt'] ?? 0) === $retryAttempt && !empty($status['retryable']);
+        $retryPrevious = $retryRun > 0 && ($status['previousFailure']['runId'] ?? 0) === $retryRun &&
+            ($status['previousFailure']['attempt'] ?? 0) === $retryAttempt;
+        if ($retryRun > 0 && !$retrySame && !$retryPrevious)
+            throw new RuntimeException('full_ci_retry_stale', 409);
         // Reserve before dispatch so an ambiguous HTTP timeout cannot cause an immediate duplicate.
         $request = ['sha' => $sha, 'requestedAt' => time(), 'previousRunId' => max((int) ($status['runId'] ?? 0), (int) (systemCiRead()['previousRunId'] ?? 0))];
+        if ($retrySame) $request += ['retryRunId' => $retryRun, 'previousAttempt' => $retryAttempt];
         systemCiWrite($request);
         try {
-            $api('/actions/workflows/full-ci.yml/dispatches', [
-                'ref' => 'main', 'inputs' => ['sha' => $sha, 'production' => true]
-            ]);
+            if ($retrySame) {
+                $api('/actions/runs/' . $retryRun . '/rerun-failed-jobs', ['enable_debug_logging' => false]);
+            } else {
+                $inputs = ['sha' => $sha, 'production' => true];
+                if ($retryPrevious) $inputs['resume_run'] = (string) $retryRun;
+                $api('/actions/workflows/full-ci.yml/dispatches', ['ref' => 'main', 'inputs' => $inputs]);
+            }
         } catch (Throwable $e) {
             $statusCode = $e->getCode();
             if (in_array($statusCode, [401, 403, 404, 422, 429], true)) {

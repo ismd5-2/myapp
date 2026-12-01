@@ -24,7 +24,6 @@ async function main() {
     changes: [],
     versions: []
   });
-  app.get("/api/admin/system/updates", (_req, res) => res.json({ data: status() }));
   app.get("/api/admin/system/updates/ci", (_req, res) => res.json({ data: { fullCi: status().fullCi } }));
   app.post("/api/admin/system/updates/ci", (req, res) => {
     assert.equal(req.body.confirm, "FULL_CI");
@@ -79,9 +78,9 @@ async function main() {
             }
           };
         }, messages);
-        await page.addScriptTag({ path: path.resolve(__dirname, "../admin-assets/js/admin-updates.js") });
+        await page.addScriptTag({ path: path.resolve(__dirname, "../admin-assets/js/admin-github-center.js") });
         await page.evaluate(() => {
-          window.cleanupCI = renderSystemUpdates(document.querySelector("#host"), true);
+          window.cleanupCI = renderAdminFullCi(document.querySelector("#host"), { vi: true, canWrite: true });
         });
         const label = messages.frontend.admin_updates.run_full_ci;
         await page.waitForFunction(
@@ -116,6 +115,8 @@ async function main() {
                 sha,
                 status: "completed",
                 conclusion: "failure",
+                repository: "isrsa/myapp",
+                url: "https://github.com/isrsa/myapp/actions/runs/12",
                 failures: [
                   {
                     job: "job",

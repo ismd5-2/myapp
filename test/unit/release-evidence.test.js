@@ -145,6 +145,8 @@ test(
       jobs: [
         {
           name: "Full regression checks",
+          run_id: 123,
+          run_attempt: 2,
           status: "completed",
           conclusion: "success",
           steps: ["Validate release checkout", "Run full checks", "Run production public browser smoke"].map(name => ({
@@ -169,6 +171,31 @@ test(
       );
     }
     assert.equal(JSON.parse(verify(run, jobs).stdout).status, "pass");
+    const suite = (name, attempt, steps, conclusion = "success") => ({
+      name,
+      run_id: 123,
+      run_attempt: attempt,
+      status: "completed",
+      conclusion,
+      steps: steps.map(name => ({ name, conclusion }))
+    });
+    const split = [
+      suite("Full CI / release", 1, ["Validate release checkout", "Reuse verified result"]),
+      suite("Full CI / integration", 1, ["Validate release checkout", "Execute checks"], "failure"),
+      suite("Full CI / integration", 2, ["Validate release checkout", "Execute checks"]),
+      suite("Full CI / browser", 1, ["Validate release checkout", "Execute checks"]),
+      suite("Full CI / production-smoke", 1, ["Validate release checkout", "Run production public browser smoke"]),
+      suite("Plan Full CI", 1, ["Select suites and verify previous results"]),
+      suite("Full regression checks", 2, ["Run full checks"])
+    ];
+    const splitResult = jobs => JSON.parse(verify(run, { total_count: jobs.length, jobs }).stdout).status;
+    assert.equal(splitResult(split), "pass");
+    assert.equal(splitResult(split.filter(job => job.name !== "Full CI / production-smoke")), "fail");
+    assert.equal(
+      splitResult(split.filter(job => job.name !== "Full CI / integration" || job.run_attempt !== 2)),
+      "fail"
+    );
+
     assert.equal(JSON.parse(verify({ ...run, event: "schedule" }, jobs).stdout).status, "pass");
     for (const patch of [
       { display_title: "Full CI " + "b".repeat(40) },

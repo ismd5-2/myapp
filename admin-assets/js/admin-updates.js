@@ -68,281 +68,6 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   actions.append(checkButton, deployButton, deployBlockReason);
   header.append(title, actions);
 
-  const ciCard = node("div", "", "card border mb-5");
-  const ciBody = node("div", "", "card-body");
-  const ciButtons = node("div", "", "d-flex flex-wrap gap-2 mt-4");
-  const ciRun = node("button", App.t("frontend.admin_updates.run_full_ci"), "btn btn-sm btn-primary");
-  const ciRefresh = node("button", App.t("frontend.admin_updates.refresh_ci_status"), "btn btn-sm btn-light-primary");
-  ciRun.type = ciRefresh.type = "button";
-  const ciLink = node("a", App.t("frontend.admin_updates.open_github_actions"), "btn btn-sm btn-light");
-  ciLink.href = "";
-  ciLink.hidden = true;
-  ciLink.target = "_blank";
-  ciLink.rel = "noopener noreferrer";
-  const ciInfo = node("div", "", "text-gray-800 mt-3");
-  ciInfo.setAttribute("aria-live", "polite");
-  const ciErrors = node("div", "", "text-danger fs-7 mt-3 text-break");
-  const ciHelp = node("div", "", "text-muted fs-7 mt-2 text-break");
-
-  const ciJobs = node("div", "", "mt-4");
-  ciJobs.dataset.ciJobs = "";
-  const ciLive = node("div", "", "text-muted fs-7 mt-3");
-  ciLive.dataset.ciLive = "";
-  const ciDetails = node("details", "", "mt-4");
-  ciDetails.append(node("summary", App.t("frontend.admin_updates.live_test_output"), "fw-semibold cursor-pointer"));
-  const ciLog = node("pre", "", "bg-light rounded p-3 mt-3 fs-8 overflow-auto");
-  ciLog.dataset.ciLog = "";
-  ciLog.style.maxHeight = "420px";
-  ciLog.style.whiteSpace = "pre-wrap";
-  ciLog.style.wordBreak = "break-word";
-  ciDetails.append(ciLog);
-  const jobRows = new Map();
-  let ciIdentity = "";
-  const phaseLabels = {
-    checks: App.t("frontend.admin_updates.phase_checks"),
-    browser: App.t("frontend.admin_updates.phase_browser")
-  };
-  const ciNames = {
-    "Full regression checks": App.t("frontend.admin_updates.ci_regression"),
-    "Set up job": App.t("frontend.admin_updates.ci_setup"),
-    "Initialize containers": App.t("frontend.admin_updates.ci_containers"),
-    "Run actions/checkout@v4": App.t("frontend.admin_updates.ci_checkout"),
-    "Validate release checkout": App.t("frontend.admin_updates.ci_identity"),
-    "Run actions/setup-node@v4": App.t("frontend.admin_updates.ci_node"),
-    "Install dependencies": App.t("frontend.admin_updates.ci_dependencies"),
-    "Run full checks": phaseLabels.checks,
-    "Run production public browser smoke": phaseLabels.browser,
-    "Publish check output": App.t("frontend.admin_updates.ci_publish"),
-    "Upload check output": App.t("frontend.admin_updates.ci_upload"),
-    "Request verified release evidence": App.t("frontend.admin_updates.ci_evidence"),
-    "Post Run actions/setup-node@v4": App.t("frontend.admin_updates.ci_cleanup"),
-    "Post Run actions/checkout@v4": App.t("frontend.admin_updates.ci_cleanup"),
-    "Stop containers": App.t("frontend.admin_updates.ci_stop"),
-    "Complete job": App.t("frontend.admin_updates.ci_complete")
-  };
-  const patchCiProgress = data => {
-    const id = [data?.sha, data?.runId, data?.attempt].join(":");
-    if (ciIdentity !== id) {
-      ciJobs.replaceChildren();
-      jobRows.clear();
-      ciLog.textContent = "";
-      ciIdentity = id;
-    }
-    for (const job of (data?.jobs || []).slice(0, 3)) {
-      let row = jobRows.get(job.id);
-      if (!row) {
-        row = {
-          box: node("div", "", "border rounded p-3 mb-3"),
-          title: node("div", "", "fw-bold mb-2"),
-          steps: new Map()
-        };
-        row.box.append(row.title);
-        ciJobs.append(row.box);
-        jobRows.set(job.id, row);
-      }
-      row.title.textContent = ciNames[job.name] || job.name || "";
-      for (const step of (job.steps || []).slice(0, 40)) {
-        let value = row.steps.get(step.number);
-        if (!value) {
-          value = node("div", "", "d-flex align-items-start gap-2 py-2 border-top");
-          value.icon = node("span", "", "fw-bold");
-          value.labelNode = node("span", "", "flex-grow-1 text-break");
-          value.time = node("span", "", "text-muted fs-8");
-          value.append(value.icon, value.labelNode, value.time);
-          row.box.append(value);
-          row.steps.set(step.number, value);
-        }
-        const failed = ["failure", "timed_out", "cancelled", "startup_failure"].includes(step.conclusion);
-        const running = step.status === "in_progress";
-        value.icon.textContent = failed ? "✕" : step.conclusion === "success" ? "✓" : running ? "◉" : "○";
-        value.icon.className = failed
-          ? "text-danger"
-          : step.conclusion === "success"
-            ? "text-success"
-            : running
-              ? "text-primary"
-              : "text-muted";
-        value.labelNode.textContent =
-          (ciNames[step.name] || step.name || "") +
-          (step.conclusion === "skipped" ? " · " + App.t("frontend.admin_updates.skipped") : "");
-        const start = Date.parse(step.startedAt);
-        const end = Date.parse(step.finishedAt || data.checkedAt);
-        value.time.textContent =
-          Number.isFinite(start) && Number.isFinite(end) && end >= start ? Math.round((end - start) / 1000) + "s" : "";
-      }
-    }
-    const beforeBottom = ciLog.scrollHeight - ciLog.scrollTop - ciLog.clientHeight < 24;
-    const output = ["checks", "browser"]
-      .filter(key => data?.live?.[key])
-      .map(key => phaseLabels[key] + "\n" + data.live[key])
-      .join("\n\n");
-    if (ciLog.textContent !== output) ciLog.textContent = output;
-    ciDetails.hidden = !output;
-    if (ciDetails.open && beforeBottom) ciLog.scrollTop = ciLog.scrollHeight;
-    ciLive.textContent = data?.jobDetailsUnavailable
-      ? App.t("frontend.admin_updates.steps_unavailable")
-      : data?.status === "completed"
-        ? App.t("frontend.admin_updates.ci_finished")
-        : socket?.connected
-          ? App.t("frontend.admin_updates.live_connected")
-          : App.t("frontend.admin_updates.live_reconnecting");
-    if (data?.live?.receivedAt) ciLive.textContent += " · " + date(data.live.receivedAt);
-  };
-  ciButtons.append(ciRun, ciRefresh, ciLink);
-  ciBody.append(
-    node("h3", App.t("frontend.admin_updates.full_system_tests"), "fw-bold mb-2"),
-    node(
-      "div",
-      App.t("frontend.admin_updates.test_the_running_release_with_github_actions_no_deployment"),
-      "text-muted"
-    ),
-    ciInfo,
-    ciErrors,
-    ciHelp,
-    ciJobs,
-    ciLive,
-    ciDetails,
-    ciButtons
-  );
-  ciCard.append(ciBody);
-  let ciSubmitting = false;
-  const patchCi = data => {
-    if (!active()) return;
-    const previous = state.fullCi;
-    if (
-      previous?.sha === data?.sha &&
-      previous?.runId &&
-      ["queued", "in_progress", "waiting", "pending"].includes(previous.status) &&
-      ["requested", "not_run"].includes(data?.status)
-    )
-      return;
-    if (previous?.sha === data?.sha && Date.parse(previous?.checkedAt) > Date.parse(data?.checkedAt)) return;
-    state.fullCi = data || null;
-    patchCiProgress(data);
-    const labels = {
-      requested: App.t("frontend.admin_updates.requested_waiting_for_github"),
-      queued: App.t("frontend.admin_updates.queued"),
-      in_progress: App.t("frontend.admin_updates.running_tests"),
-      waiting: App.t("frontend.admin_updates.waiting"),
-      pending: App.t("frontend.admin_operations.pending"),
-      not_run: App.t("frontend.admin_updates.no_full_ci_for_this_commit"),
-      unknown: App.t("frontend.admin_updates.run_not_confirmed_refresh_status_or_check_github"),
-      unavailable: App.t("frontend.admin_updates.github_ci_is_unavailable")
-    };
-    const conclusion = {
-      success: "PASS",
-      failure: "FAIL",
-      cancelled: App.t("frontend.admin_operations.cancelled"),
-      skipped: App.t("frontend.admin_updates.skipped"),
-      timed_out: App.t("frontend.admin_updates.timed_out")
-    };
-    ciInfo.textContent =
-      (data?.status === "completed"
-        ? conclusion[data.conclusion] || App.t("frontend.admin_updates.unknown")
-        : labels[data?.status] || App.t("frontend.admin_updates.loading_ci_status")) +
-      (data?.sha ? " · " + short(data.sha) : "") +
-      (data?.finishedAt ? " · " + date(data.finishedAt) : "");
-    ciHelp.textContent =
-      data?.reason && data.status !== "requested"
-        ? operationError({ step: "read_full-ci", reason: data.reason, httpStatus: data.httpStatus })
-        : App.t("frontend.admin_updates.full_ci_pass_is_a_test_result_release_certification_requires_serv");
-    ciErrors.replaceChildren();
-    // Trust the activated production repository, not an outdated CI payload.
-    // No repository link is rendered before production settings load.
-    const validRepository = value =>
-      typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(value);
-    const ciRepository = [
-      setupSnapshot?.identity?.configuredName,
-      productionSnapshot?.setup?.activeRepository,
-      productionSnapshot?.repository,
-      state.production?.setup?.activeRepository,
-      state.production?.repository
-    ].find(validRepository);
-    const ciBase = ciRepository ? "https://github.com/" + ciRepository + "/actions/" : "";
-    const ciRunUrl =
-      ciBase && data?.url?.startsWith(ciBase) && /^runs\/\d+$/.test(data.url.slice(ciBase.length)) ? data.url : "";
-    if (data?.status === "completed") {
-      const reasons = {
-        failure: App.t("frontend.admin_updates.failed"),
-        timed_out: App.t("frontend.admin_updates.timed_out"),
-        cancelled: App.t("frontend.admin_operations.cancelled"),
-        action_required: App.t("frontend.admin_updates.action_required"),
-        startup_failure: App.t("frontend.admin_updates.ci_failed_to_start")
-      };
-      for (const failure of (data.failures || []).slice(0, 10)) {
-        const row = node("div", "", "mb-2");
-        row.append(
-          node(
-            "div",
-            [failure.job, failure.step].filter(Boolean).join(" → ") +
-              " · " +
-              (reasons[failure.conclusion] || App.t("frontend.admin_updates.failed"))
-          )
-        );
-        if (
-          ciRunUrl &&
-          failure.url?.startsWith(ciRunUrl + "/") &&
-          /^job\/\d+$/.test(failure.url.slice(ciRunUrl.length + 1))
-        ) {
-          const link = node("a", App.t("frontend.admin_updates.view_failure_log"));
-          link.href = failure.url;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-          row.append(link);
-        }
-        ciErrors.append(row);
-      }
-      if (data.failureDetailsUnavailable)
-        ciErrors.append(
-          node("div", App.t("frontend.admin_updates.failed_step_details_are_unavailable_open_ci_logs_for_the_detailed"))
-        );
-    }
-    ciRun.disabled =
-      !canWrite ||
-      ciSubmitting ||
-      state.available === false ||
-      !data?.available ||
-      ["requested", "queued", "in_progress", "waiting", "pending"].includes(data?.status);
-    ciLink.href = ciRepository ? ciRunUrl || ciBase + "workflows/full-ci.yml" : "";
-    ciLink.hidden = !ciRepository;
-    ciLink.textContent = ciRunUrl
-      ? App.t("frontend.admin_updates.view_ci_run_logs")
-      : App.t("frontend.admin_updates.open_github_actions");
-  };
-  ciRun.addEventListener("click", async () => {
-    if (ciSubmitting || disposed || ciRun.disabled) return;
-    ciSubmitting = true;
-    patchCi(state.fullCi);
-    try {
-      if (!canWrite || !(await App.ensureRecentAuth()) || !active()) return;
-      const response = await request("/ci", { method: "POST", body: { confirm: "FULL_CI" } });
-      const data = response?.data || response;
-      if (!disposed) patchCi(data.fullCi);
-      toast(
-        data.started
-          ? App.t("frontend.admin_updates.full_ci_requested")
-          : App.t("frontend.admin_updates.full_ci_is_already_requested_or_running")
-      );
-    } catch (error) {
-      toast(error.message || App.t("frontend.admin_updates.unable_to_request_full_ci"), true);
-    } finally {
-      ciSubmitting = false;
-      if (!disposed) patchCi(state.fullCi);
-    }
-  });
-  ciRefresh.addEventListener("click", async () => {
-    ciRefresh.disabled = true;
-    try {
-      const version = liveVersion;
-      const response = await request("/ci");
-      if (active() && version === liveVersion) patchCi((response?.data || response).fullCi);
-    } catch (error) {
-      toast(error.message || App.t("frontend.admin_updates.unable_to_read_ci_status"), true);
-    } finally {
-      if (!disposed) ciRefresh.disabled = false;
-    }
-  });
-
   const unavailable = node("div", "", "alert alert-warning d-none mb-5");
   const summary = node("div", "", "row g-4 mb-5");
 
@@ -655,7 +380,6 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         evidenceStatus.append(node("div", step.name + " · " + productionStatusLabel(step), "text-muted text-break"));
       }
     }
-    patchCi(state.fullCi);
     updateControls();
   };
 
@@ -668,7 +392,6 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     )
       return;
     setupSnapshot = data;
-    patchCi(state.fullCi);
   }
 
   async function readSetup() {
@@ -1017,7 +740,6 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     unavailable,
     summary,
     productionCard,
-    ciCard,
     economyCard,
     progressCard,
     changesCard,
@@ -1622,13 +1344,12 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
 
   const applyMeta = (data, version = liveVersion) => {
     if (!active() || !data || metaVersion > version) return;
-    const { fullCi, state: ignoredState, history: ignoredHistory, ...meta } = data;
+    const { state: ignoredState, history: ignoredHistory, ...meta } = data;
     metaVersion = ++liveVersion;
     state = { ...state, ...meta };
     patchSummary(state);
     patchChanges(state.changes);
     patchVersions(state.versions, state.current?.sha);
-    patchCi(fullCi);
     updateControls();
   };
 
@@ -1729,7 +1450,6 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   };
   const onDisconnect = () => {
     watchGeneration++;
-    if (active()) patchCiProgress(state.fullCi);
   };
   const onVisibility = () => {
     if (document.hidden) clearTimeout(coordinatorTimer);
@@ -1767,7 +1487,6 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     }
   }
   updateControls();
-  ciRun.disabled = !canWrite;
   void load();
   void readSetup();
   subscribe();

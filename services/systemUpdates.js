@@ -145,7 +145,7 @@ function allowed(command) {
     ) ||
     command === "lb-status" ||
     /^lb-control [A-Za-z0-9_-]{1,2048}$/.test(command) ||
-    /^ci-run [0-9a-f]{40}$/.test(command) ||
+    /^ci-run [0-9a-f]{40}(?: [1-9][0-9]{0,14} [1-9][0-9]{0,3})?$/.test(command) ||
     /^rollback [0-9a-f]{40}$/i.test(command)
   );
 }
@@ -837,11 +837,12 @@ async function ciStatus() {
   return data;
 }
 
-async function ciTrigger({ runCommand = run, refresh = refreshAndPublish } = {}) {
+async function ciTrigger({ runCommand = run, refresh = refreshAndPublish, retry = null } = {}) {
   const sha = require("./releaseIdentity").current().releaseSha;
   if (!sha) throw new AppError(409, "errors.validation");
   try {
-    const data = await runCommand("ci-run " + sha);
+    const command = "ci-run " + sha + (retry ? " " + retry.runId + " " + retry.attempt : "");
+    const data = await runCommand(command);
     if (last && data.fullCi) {
       last = { ...last, fullCi: data.fullCi };
       await publishChanges(last);

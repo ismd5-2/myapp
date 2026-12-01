@@ -81,6 +81,31 @@ function releaseEvidenceApi(string $path, ?array $body = null, ?string $method =
     return $response === '' ? [] : (json_decode($response, true) ?: []);
 }
 
+function releaseEvidenceLatestJobs(array $rows, int $runId, int $attempt): array
+{
+    $jobs = [];
+    foreach ($rows as $job) {
+        $name = $job['name'] ?? '';
+        $number = (int) ($job['run_attempt'] ?? 0);
+        if ($name === '' || (int) ($job['run_id'] ?? 0) !== $runId || $number < 1 || $number > $attempt) continue;
+        if ($number > ($jobs[$name]['run_attempt'] ?? 0)) $jobs[$name] = $job;
+    }
+    return $jobs;
+}
+
+function releaseEvidenceRunJobs(int $runId, callable $api): array
+{
+    $jobs = [];
+    for ($page = 1; $page <= 8; $page++) {
+        $data = $api('/actions/runs/' . $runId . '/jobs?filter=all&per_page=50&page=' . $page);
+        if (!isset($data['total_count']) || !is_array($data['jobs'] ?? null)) break;
+        array_push($jobs, ...$data['jobs']);
+        if ($data['total_count'] === count($jobs)) return ['total_count' => count($jobs), 'jobs' => $jobs];
+        if (count($data['jobs']) !== 50) break;
+    }
+    throw new RuntimeException('incomplete_job_evidence');
+}
+
 function verifyReleaseEvidence(array $run, array $jobs, string $sha, string $repository, int $now): array
 {
     if (!preg_match('/^[0-9a-f]{40}$/', $sha) ||
@@ -99,21 +124,32 @@ function verifyReleaseEvidence(array $run, array $jobs, string $sha, string $rep
     if (($run['conclusion'] ?? '') !== 'success') {
         return ['status' => 'fail', 'runId' => (string) $run['id'], 'attempt' => (int) $run['run_attempt']];
     }
-    if (($jobs['total_count'] ?? 0) !== count($jobs['jobs'] ?? []) || count($jobs['jobs'] ?? []) !== 1) {
+    if (($jobs['total_count'] ?? 0) !== count($jobs['jobs'] ?? [])) {
         throw new RuntimeException('incomplete_job_evidence');
     }
-    $job = $jobs['jobs'][0];
-    if (($job['name'] ?? '') !== 'Full regression checks' || ($job['status'] ?? '') !== 'completed') {
-        throw new RuntimeException('incomplete_job_evidence');
-    }
-    $steps = [];
-    foreach ($job['steps'] ?? [] as $step) {
-        $steps[$step['name']] = $step['conclusion'] ?? '';
-    }
-    // A failed/cancelled run never supplies PASS, including skipped browser checks.
-    $pass = ($run['conclusion'] ?? '') === 'success' && ($job['conclusion'] ?? '') === 'success';
-    foreach (['Validate release checkout', 'Run full checks', 'Run production public browser smoke'] as $name) {
-        $pass = $pass && ($steps[$name] ?? '') === 'success';
+    $latest = releaseEvidenceLatestJobs($jobs['jobs'] ?? [], (int) $run['id'], (int) $run['run_attempt']);
+    $passed = static function (array $job, array $steps): bool {
+        if (($job['status'] ?? '') !== 'completed' || ($job['conclusion'] ?? '') !== 'success') return false;
+        $success = array_column($job['steps'] ?? [], 'conclusion', 'name');
+        foreach ($steps as $name) {
+            if (($success[$name] ?? '') !== 'success') return false;
+        }
+        return true;
+    };
+    if (!isset($latest['Plan Full CI']) && isset($latest['Full regression checks'])) {
+        $pass = $passed($latest['Full regression checks'], [
+            'Validate release checkout', 'Run full checks', 'Run production public browser smoke'
+        ]);
+    } else {
+        $pass = $passed($latest['Full regression checks'] ?? [], ['Run full checks']) &&
+            $passed($latest['Full CI / production-smoke'] ?? [], [
+                'Validate release checkout', 'Run production public browser smoke'
+            ]);
+        foreach (['release', 'integration', 'browser'] as $suite) {
+            $job = $latest['Full CI / ' . $suite] ?? [];
+            $pass = $pass && ($passed($job, ['Validate release checkout', 'Execute checks']) ||
+                $passed($job, ['Validate release checkout', 'Reuse verified result']));
+        }
     }
     return ['status' => $pass ? 'pass' : 'fail', 'runId' => (string) $run['id'], 'attempt' => (int) $run['run_attempt']];
 }
@@ -164,7 +200,7 @@ function releaseEvidenceMain(array $argv): void
     } while (true);
     $attempt = (int) ($run['run_attempt'] ?? 0);
     if ($attempt < 1) throw new RuntimeException('invalid_run_attempt');
-    $jobs = releaseEvidenceWorkflowApi('/actions/runs/' . $id . '/attempts/' . $attempt . '/jobs?per_page=100');
+    $jobs = ($run['conclusion'] ?? '') === 'success' ? releaseEvidenceRunJobs((int) $id, 'releaseEvidenceWorkflowApi') : [];
     $repository = releaseEvidenceRepository();
     $evidence = verifyReleaseEvidence($run, $jobs, $sha, $repository, time());
     $runs = releaseEvidenceWorkflowApi('/actions/workflows/full-ci.yml/runs?per_page=20');

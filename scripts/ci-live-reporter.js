@@ -12,6 +12,9 @@ const commands = {
   chrome="$(command -v google-chrome || command -v chromium)" &&
   PASSKEY_BROWSER_BIN="$chrome" CHROME_PATH="$chrome" CHROMIUM_PATH="$chrome" npm run test:passkey-browser
 ) 2>&1 | tee check.log`,
+  release: "set -o pipefail; npm run release:check 2>&1 | tee check.log",
+  integration: "set -o pipefail; npm run test:integration 2>&1 | tee check.log",
+  "browser-suite": "set -o pipefail; npm run test:passkey-browser 2>&1 | tee check.log",
   browser:
     'set -o pipefail; PUBLIC_SMOKE_ORIGIN=https://quangit.pro PUBLIC_SMOKE_SHA="$(git rev-parse HEAD)" PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" npm run release:browser-smoke 2>&1 | tee public-browser-smoke.log'
 };
@@ -37,7 +40,8 @@ function filter(text, env = process.env) {
 async function main() {
   if (!commands[phase]) throw Error("invalid_phase");
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
-  const file = phase === "checks" ? "check.log" : "public-browser-smoke.log";
+  const progressPhase = phase === "browser" ? "browser" : "checks";
+  const file = progressPhase === "checks" ? "check.log" : "public-browser-smoke.log";
   let token = "",
     expiry = 0,
     last = "",
@@ -81,7 +85,7 @@ async function main() {
       const response = await fetch(AUDIENCE, {
         method: "POST",
         headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
-        body: JSON.stringify({ sha, phase, sequence: Date.now(), text }),
+        body: JSON.stringify({ sha, phase: progressPhase, sequence: Date.now(), text }),
         redirect: "error",
         signal: AbortSignal.timeout(5000)
       });

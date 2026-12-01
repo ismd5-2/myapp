@@ -790,7 +790,7 @@ try {
     if ($command === 'history') {
         outputJson(['history' => history(50), 'state' => refreshState()]);
     }
-    if (preg_match('/^ci-run ([0-9a-f]{40})$/', $command, $match)) {
+    if (preg_match('/^ci-run ([0-9a-f]{40})(?: ([1-9][0-9]{0,14}) ([1-9][0-9]{0,3}))?$/D', $command, $match)) {
         $target = $match[1];
         require_once __DIR__ . '/production-updates.php';
         try {
@@ -803,7 +803,7 @@ try {
             throw new ProductionUpdateFailure('check_full_ci_sha', 'release_identity_mismatch');
         }
         try {
-            outputJson(systemCiDispatch($target));
+            outputJson(systemCiDispatch($target, null, (int) ($match[2] ?? 0), (int) ($match[3] ?? 0)));
         } catch (RuntimeException $error) {
             throw new ProductionUpdateFailure('dispatch_full_ci', $error->getMessage(), $error->getCode());
         }

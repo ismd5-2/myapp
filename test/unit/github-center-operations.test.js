@@ -241,10 +241,11 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   );
   vm.runInNewContext(fs.readFileSync(path.join(root, "admin-assets/js/admin-github-center.js"), "utf8"), context);
   const host = new Element("section");
+  context.window.renderAdminFullCi = () => () => {};
   const dispose = context.window.renderGithubCenter(host, {
     has: grant => grant === "updates.write" || grant === "secrets.write"
   });
-  const config = host.children[1];
+  const config = host.children.find(child => child.id === "github-configuration");
   assert.equal(config.tag, "details");
   config.open = true;
   config.events.toggle();

@@ -1724,14 +1724,25 @@ router.post(
   require("../middleware/rateLimit")({ windowMs: 60000, max: 2, scope: "admin-ci-run" }),
   async (req, res) => {
     if (req.body?.confirm !== "FULL_CI") throw new AppError(400, "errors.validation");
+    const { retry } = req.body;
+    if (
+      retry !== undefined &&
+      (!Number.isSafeInteger(retry?.runId) ||
+        retry.runId < 1 ||
+        retry.runId > 999999999999999 ||
+        !Number.isInteger(retry.attempt) ||
+        retry.attempt < 1 ||
+        retry.attempt > 9999)
+    )
+      throw new AppError(400, "errors.validation");
     const confirmed = await services.audit.record(req, {
       action: "system.full_ci_request_confirmed",
       resource: "system",
       target: releaseIdentity.current().releaseSha || "",
-      metadata: { confirmation: "FULL_CI" }
+      metadata: { confirmation: "FULL_CI", ...(retry ? { retryRunId: retry.runId, retryAttempt: retry.attempt } : {}) }
     });
     if (!confirmed) throw new AppError(503, "errors.service_unavailable");
-    const result = await services.systemUpdates.ciTrigger();
+    const result = await services.systemUpdates.ciTrigger({ retry });
     await services.audit.record(req, {
       action: "system.full_ci_requested",
       resource: "system",
