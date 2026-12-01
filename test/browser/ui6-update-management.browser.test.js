@@ -70,8 +70,8 @@ function projection(revision, status, options = {}) {
 
 const fixturePage = lang => `<!doctype html>
 <html lang="${lang}" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/metronic.css"><script src="/socket.io/socket.io.js"></script><script src="/updates.js"></script></head>
-<body><main class="container-fluid p-3" id="updates"></main></body></html>`;
+<link rel="stylesheet" href="/metronic.css"><script src="/socket.io/socket.io.js"></script><script src="/updates.js"></script><script src="/github-configuration.js"></script></head>
+<body><main class="container-fluid p-3"><section id="github-configuration"></section><section id="updates"></section></main></body></html>`;
 
 async function fixture() {
   const state = {
@@ -152,6 +152,10 @@ async function fixture() {
           "content-type": "text/javascript"
         })
       );
+    if (url.pathname === "/github-configuration.js")
+      return fs
+        .createReadStream(path.join(root, "admin-assets/js/admin-github-configuration.js"))
+        .pipe(res.writeHead(200, { "content-type": "text/javascript" }));
     if (url.pathname === "/i18n.js")
       return fs
         .createReadStream(path.join(root, "public/js/i18n.js"))
@@ -279,7 +283,14 @@ async function fixture() {
 async function mount(page, base, lang, theme, width, writable = true) {
   await page.setViewport({ width, height: 920, deviceScaleFactor: 1 });
   await page.goto(base + "/?lang=" + lang);
-  const messages = bundle(lang, select(["/api/admin/assets/js/admin-updates.js", "/js/ui-components.js"]));
+  const messages = bundle(
+    lang,
+    select([
+      "/api/admin/assets/js/admin-updates.js",
+      "/api/admin/assets/js/admin-github-configuration.js",
+      "/js/ui-components.js"
+    ])
+  );
   await page.evaluate(
     bootstrap => {
       window.__appI18nBootstrap = bootstrap;
@@ -326,10 +337,19 @@ async function mount(page, base, lang, theme, width, writable = true) {
           return res.json();
         }
       });
-      window.disposeUpdates = window.renderSystemUpdates(document.querySelector("#updates"), lang === "vi", {
+      const disposeConfig = window.renderGithubConfiguration(document.querySelector("#github-configuration"), {
+        vi: lang === "vi",
+        has: () => writable,
+        onActivated() {}
+      });
+      const disposeUpdates = window.renderSystemUpdates(document.querySelector("#updates"), lang === "vi", {
         canWrite: writable,
         canManageSecrets: writable
       });
+      window.disposeUpdates = () => {
+        disposeConfig();
+        disposeUpdates();
+      };
     },
     theme,
     writable,
@@ -339,7 +359,7 @@ async function mount(page, base, lang, theme, width, writable = true) {
 }
 
 const target = "[data-production-setup]";
-const input = "#production-update-repository";
+const input = "#github-center-repository";
 const stage = target + ' button[data-setup-action="stage"]';
 const activate = target + ' button[data-setup-action="activate"]';
 const refresh = target + " button.btn-light";

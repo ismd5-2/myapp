@@ -280,6 +280,25 @@ $pr=['user'=>['id'=>1234,'login'=>'fixture-app[bot]','type'=>'Bot'],'state'=>'op
     'head'=>['ref'=>$branch,'sha'=>$sha,'repo'=>$repository],
     'base'=>['ref'=>'main','sha'=>$base,'repo'=>$repository]];
 check(editorAppPr($pr,$repo,$branch,$sha,$base,$identity));
+$calls=[];
+$readExisting=function($repository,$step,$path) use (&$calls,$pr) {
+    $calls[]=$step;
+    check(str_contains($path,'head=issbase64%3Aeditor%2F'));
+    return [$pr];
+};
+check(editorOpenPr($repo,$branch,$sha,$base,$identity,false,$readExisting)===$pr);
+check($calls===['read_editor_pr']);
+$wrong=$pr; $wrong['head']['sha']=$base;
+reject(fn()=>editorOpenPr($repo,$branch,$sha,$base,$identity,false,fn()=>[$wrong]));
+$calls=[];
+$create=function($repository,$step,$path,$body=null) use (&$calls,$pr,$branch) {
+    $calls[]=$step;
+    if ($body===null) return [];
+    check($body['head']===$branch && $body['base']==='main');
+    return $pr;
+};
+check(editorOpenPr($repo,$branch,$sha,$base,$identity,false,$create)===$pr);
+check($calls===['read_editor_pr','create_editor_pr']);
 $bad=$pr; $bad['user']['login']='other-app[bot]'; check(!editorAppPr($bad,$repo,$branch,$sha,$base,$identity));
 $bad=$pr; $bad['draft']=true; check(!editorAppPr($bad,$repo,$branch,$sha,$base,$identity));
 $bad=$pr; $bad['head']['repo']['private']=false; check(!editorAppPr($bad,$repo,$branch,$sha,$base,$identity));

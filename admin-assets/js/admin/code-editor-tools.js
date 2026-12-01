@@ -131,8 +131,11 @@ window.createCodeEditorTools = ctx => {
     "btn btn-sm btn-light"
   );
   diffClose.dataset.editorDiffClose = "1";
+  const keepDraft = node("button", t("save_conflict_keep"), "btn btn-sm btn-light-primary");
+  keepDraft.type = "button";
+  keepDraft.hidden = true;
   const diffToolbar = node("div", "", "d-flex align-items-center flex-wrap gap-2");
-  diffToolbar.append(diffTitle, diffClose);
+  diffToolbar.append(diffTitle, keepDraft, diffClose);
   comparison.hidden = true;
   comparison.append(diffToolbar, diffHost);
   diffHost.dataset.editorDiff = "1";
@@ -144,6 +147,8 @@ window.createCodeEditorTools = ctx => {
     diffModels.forEach(model => model.dispose());
     diffModels = [];
     comparison.hidden = true;
+    keepDraft.hidden = true;
+    keepDraft.onclick = null;
   }
   function openComparison(path, original, modified, options = {}) {
     if (!aliveHere()) return;
@@ -151,6 +156,13 @@ window.createCodeEditorTools = ctx => {
     selectPane("git");
     diffTitle.textContent = t(options.saved ? "diff_saved_title" : "diff_source_title", { path });
     comparison.hidden = false;
+    if (options.keepDraft) {
+      keepDraft.hidden = false;
+      keepDraft.onclick = () =>
+        perform(async () => {
+          if (await options.keepDraft()) closeComparison();
+        });
+    }
     diffModels = [
       monaco.editor.createModel(original, language(path)),
       monaco.editor.createModel(modified, language(path))

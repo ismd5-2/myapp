@@ -1,6 +1,6 @@
 # GitHub App và vòng đời hồ sơ production
 
-Áp dụng từ core 1.84.0. Giao diện: Admin → Hệ thống → Phát hành → Cập nhật.
+Từ core 1.86.0, vào Admin → Hệ thống nâng cao → GitHub → Cấu hình GitHub để quản lý Repository production, GitHub App và hồ sơ. Cập nhật, Push GitHub và Deploy production dùng cấu hình đang kích hoạt.
 
 ## Cấu hình App
 

@@ -1,6 +1,12 @@
+## Code Editor 1.86.0
+
+Xem diff, SHA production và gốc bản nháp trước khi Áp dụng Docker hoặc Push GitHub. Push hiển thị repository và nhánh đích. Nếu đổi cấu hình trong lúc hộp thoại mở, xem lại đích trước khi xác nhận lần nữa. Nếu GitHub đã nhận nhánh nhưng bước mở pull request thất bại, thử lại với bản nháp và đích cũ để tiếp tục cùng biên nhận. Host đọc lại đúng SHA của nhánh, đối chiếu PR hiện có với bot và kiểm tra lại CI trước khi merge. Lịch sử giữ tối đa 20 lượt đã kết thúc cùng lượt hiện tại. Dùng Quản lý cập nhật để xem các phiên bản đủ điều kiện hoàn tác.
+
+Review diffs, the draft base and production SHA before Applying Docker or Pushing GitHub. Push also shows the active repository and target branch. If the repository changes while the dialog is open, review the new destination. Retry an interrupted PR creation with the same draft and target to reuse its receipt. The host verifies the exact remote branch SHA and existing PR identity before continuing through GitHub CI. Release history retains the current receipt and up to 20 past receipts. Open Update Management to review eligible rollback versions.
+
 ## GitHub App và repository public — 1.83.0
 
-Push dùng chính sách repository production chung cho public/private, vẫn ràng buộc ID kho, nhánh main, đúng head/base SHA, cùng repository và danh tính bot được xác minh từ App đã cấu hình. Bộ credential được đọc cùng revision từ vault host. Khi lỗi, UI giữ nguyên bản nháp và hiển thị reason/step thay vì quy mọi lỗi thành thiếu quyền GitHub. Cấu hình App nằm ở Quản lý cập nhật → GitHub App; xem [hướng dẫn](GITHUB_APP_MANAGEMENT.md). Các gate CI/merge/deploy, sandbox không mạng/không secret và trạng thái chưa xác định khi mất phản hồi giữ nguyên.
+Push dùng chính sách repository production chung cho public/private, vẫn ràng buộc ID kho, nhánh main, đúng head/base SHA, cùng repository và danh tính bot được xác minh từ App đã cấu hình. Bộ credential được đọc cùng revision từ vault host. Khi lỗi, UI giữ nguyên bản nháp và hiển thị reason/step thay vì quy mọi lỗi thành thiếu quyền GitHub. Cấu hình App nằm ở Hệ thống nâng cao → GitHub → Cấu hình GitHub; xem [hướng dẫn](GITHUB_APP_MANAGEMENT.md). Các gate CI/merge/deploy, sandbox không mạng/không secret và trạng thái chưa xác định khi mất phản hồi giữ nguyên.
 
 # Code editor: batch publication (2026-10-27)
 

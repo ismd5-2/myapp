@@ -13,6 +13,10 @@ if (require.main === module) {
   const root = path.join(__dirname, "..");
   const dir = path.join("test", suite);
   const ci = process.env.CI === "true";
+  const workerLimit = process.env.QUANGIT_TEST_CONCURRENCY;
+  if (workerLimit && !/^[1-9][0-9]?$/.test(workerLimit)) throw new Error("Invalid test worker limit");
+  if (workerLimit && !options.some(option => /^--test-concurrency(?:=|$)/.test(option)))
+    options.push("--test-concurrency=" + workerLimit);
   const files = fs
     .readdirSync(path.join(root, dir))
     .filter(file => file.endsWith(".test.js") && (!ci || !isAndroidTest(file)))

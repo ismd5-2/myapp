@@ -3559,7 +3559,10 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         await loadScript("/api/admin/assets/js/admin-browser-storage.js");
         own(id, await window.renderBrowserStorage(host, { has, alive: () => !destroyed && current === id }));
       } else if (id === "githubCenter") {
-        await loadScript("/api/admin/assets/js/admin-github-center.js");
+        await Promise.all([
+          loadScript("/api/admin/assets/js/admin-github-center.js"),
+          loadScript("/api/admin/assets/js/admin-github-configuration.js")
+        ]);
         if (destroyed || current !== id || !host.isConnected) return;
         own(id, window.renderGithubCenter(host, { vi, has, loadScript }));
       } else if (id === "codeEditor") {
