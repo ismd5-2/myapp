@@ -72,6 +72,10 @@ function fixture(t, changedFile) {
   const bin = path.join(dir, "bin");
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, "gh"), fakeGh, { mode: 0o755 });
+  const scripts = path.join(dir, "scripts");
+  fs.mkdirSync(scripts);
+  fs.copyFileSync(script, path.join(scripts, "ci-production-gate.sh"));
+  fs.copyFileSync(path.join(root, "scripts/ci-editor-policy.cjs"), path.join(scripts, "ci-editor-policy.cjs"));
   const output = path.join(dir, "output");
   return {
     sha,
@@ -92,7 +96,12 @@ function fixture(t, changedFile) {
         LAB_POLL_INTERVAL_SEC: "0",
         ...overrides
       };
-      const result = spawnSync("bash", [script], { cwd: dir, env, encoding: "utf8", timeout: 12000 });
+      const result = spawnSync("bash", ["scripts/ci-production-gate.sh"], {
+        cwd: dir,
+        env,
+        encoding: "utf8",
+        timeout: 12000
+      });
       return { ...result, output: fs.readFileSync(output, "utf8") };
     }
   };

@@ -81,7 +81,7 @@ fi
 # GitHub retains repository and user IDs across owner transfers. In addition to
 # the verified current owner, accept the former release owners issha4
 # (359439210) and issmd5 (360131300), even after their logins change.
-editor_bot_id="$(node -e 'const p=require(process.argv[1]);console.log(p.editorIdentity()?.botId || 0)' "$(dirname "$0")/ci-editor-policy.cjs")"
+editor_bot_id="$(node -e 'const p=require(require("node:path").resolve(process.argv[1]));console.log(p.editorIdentity()?.botId || 0)' "$(dirname "$0")/ci-editor-policy.cjs")"
 approved_merge() {
   jq -c --arg sha "$sha" --arg repo "$repo" --argjson owner_id "$owner_id" --argjson public "$public_source" --argjson editor_id "$editor_bot_id" '
     [.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and
