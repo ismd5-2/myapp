@@ -40,10 +40,9 @@ test("Task Center settings sanitize stored values and force notification, purge,
   }
 });
 
-test("Task Center refuses notification enablement, auto-purge, and disabling safety protections", async () => {
-  await assert.rejects(settings.update({ notificationsEnabled: true }), error => {
-    assert.equal(error.code, "task_notifications_not_configured");
-    assert.equal(error.statusCode, 409);
+test("Task Center refuses invalid notification changes, auto-purge, and disabling safety protections", async () => {
+  await assert.rejects(settings.update({ notificationsEnabled: "true" }), error => {
+    assert.equal(error.statusCode, 400);
     return true;
   });
   await assert.rejects(settings.update({ autoPurgeEnabled: true }), error => {
@@ -83,8 +82,7 @@ test("Task Center persists bounded policy defaults without enabling delivery or 
     return {
       lean: async () => ({
         _id: id,
-        ...update.$set,
-        notificationsEnabled: true,
+        ...update[0].$set,
         autoPurgeEnabled: true,
         version: 2
       })
@@ -98,14 +96,8 @@ test("Task Center persists bounded policy defaults without enabling delivery or 
       criticalRetentionDays: -1
     });
     assert.equal(captured.id, "default");
-    assert.deepEqual(captured.update.$set, {
-      notificationCooldownSeconds: 1800,
-      successRetentionDays: 60,
-      criticalRetentionDays: -1,
-      protectActiveTasks: true,
-      protectUnresolvedBlockedTasks: true,
-      protectUnreconciledJournal: true
-    });
+    assert.equal(captured.update[0].$set.notificationsEnabled, false);
+    assert.equal(captured.update[0].$set.notificationsEnabledAt, null);
     assert.equal(captured.options.upsert, true);
     assert.equal(value.notificationCooldownSeconds, 1800);
     assert.equal(value.successRetentionDays, 60);

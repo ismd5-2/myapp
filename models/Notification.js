@@ -29,6 +29,7 @@ const schema = new mongoose.Schema(
     },
     params: { type: mongoose.Schema.Types.Mixed, default: {} },
     data: { type: mongoose.Schema.Types.Mixed, default: {} },
+    taskScope: { type: String, enum: ["backup", "update"] },
     dedupeKey: { type: String, maxlength: 200 },
     readAt: { type: Date, default: null, index: true }
   },

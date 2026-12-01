@@ -63,7 +63,7 @@ test("global header and inspector share one permission-scoped realtime watch", (
   assert.match(ui, /retentionChoices/);
   assert.match(ui, /settings_notification_note/);
   assert.match(ui, /settings_policy_note/);
-  assert.match(ui, /notifications_provider_missing/);
+  assert.match(ui, /payload\.notificationsEnabled = deliveryToggle\.checked/);
   assert.doesNotMatch(headerUI, /socket\.emit\(["']task-center:watch/);
   assert.doesNotMatch(ui, /socket\.emit\(["']task-center:watch/);
   assert.doesNotMatch(headerUI, /innerHTML\s*=/);

@@ -111,6 +111,7 @@ jobs:
           node --require ./test/helpers/env.js --test --test-concurrency=1 \
             test/integration/backup-roundtrip-mongo.test.js \
             test/integration/backup-task-boundary-mongo.test.js \
+            test/integration/backup-task-notifications-mongo.test.js \
             test/integration/backup-upload-http.test.js \
             test/integration/backup-recovery-preview-http.test.js \
             test/integration/backup-source-import-restart-mongo.test.js 2>&1 | tee "$RUNNER_TEMP/recovery-http.log"

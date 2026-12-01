@@ -11,7 +11,9 @@ router.use(middleware.auth);
 const push = require("../services/push");
 const validation = require("../services/validation");
 const rateLimit = require("../middleware/rateLimit");
-router.get("/inbox", async (req, res) => res.apiSuccess(await notifications.inbox(req.user._id, req.lang, req.query)));
+router.get("/inbox", async (req, res) =>
+  res.apiSuccess(await notifications.inbox(req.user._id, req.lang, req.query, req.user))
+);
 router.get("/preferences", async (req, res) => res.apiSuccess(await preferences.get(req.user._id)));
 router.patch(
   "/preferences",
@@ -33,7 +35,12 @@ router.delete("/push/subscribe", async (req, res) => {
 router.get("/", async (req, res, next) => {
   try {
     return res.apiSuccess(
-      await notifications.list(req.user._id, req.lang, { limit: req.query.limit, unreadOnly: req.query.unread === "1" })
+      await notifications.list(
+        req.user._id,
+        req.lang,
+        { limit: req.query.limit, unreadOnly: req.query.unread === "1" },
+        req.user
+      )
     );
   } catch (e) {
     next(e);
@@ -47,7 +54,7 @@ router.delete("/:id", rateLimit({ windowMs: 60000, max: 60, scope: "notification
 router.patch("/:id/read", async (req, res, next) => {
   try {
     validation.objectId(req.params.id);
-    const item = await notifications.markRead(req.user._id, req.params.id);
+    const item = await notifications.markRead(req.user._id, req.params.id, req.user);
     if (!item) return res.apiError(404, "notifications.not_found");
     return res.apiSuccess(null, 200, "notifications.marked_read");
   } catch (e) {
@@ -56,7 +63,7 @@ router.patch("/:id/read", async (req, res, next) => {
 });
 router.post("/read-all", async (req, res, next) => {
   try {
-    await notifications.markAllRead(req.user._id);
+    await notifications.markAllRead(req.user._id, req.user);
     return res.apiSuccess(null, 200, "notifications.all_read");
   } catch (e) {
     next(e);

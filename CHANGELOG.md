@@ -1,3 +1,8 @@
+## Core QuangIT — kết quả tác vụ
+
+- Hộp thông báo có bộ lọc chưa đọc. Trung tâm tác vụ có tùy chọn gửi kết quả khôi phục và triển khai thủ công trong ứng dụng cho người yêu cầu còn quyền xem.
+- Hộp thông báo gộp lượt quét lại theo mã tác vụ và kết quả. Liên kết mở thẳng hồ sơ trên Trung tâm tác vụ.
+
 ## 1.82.0 — Tóm tắt thay đổi bản cập nhật — 01/12/2026
 
 - Quản lý cập nhật hiển thị tóm tắt thay đổi giữa SHA đang chạy và SHA bản mới. Ưu tiên ghi chú được thêm trong CHANGELOG.md, dùng tiêu đề commit khi chưa có ghi chú riêng.
@@ -33,6 +38,10 @@
 
 - Xem phạm vi triển khai trước khi lưu. Phiên bản đã cũ hoặc khóa đã tồn tại báo xung đột để anh mở bản mới và đối chiếu lại.
 - Nhật ký thao tác lưu cấu hình trước và sau khi áp dụng.
+
+## Core QuangIT — việc cần xử lý
+
+- Tổng quan dẫn tới bản sao cục bộ mới nhất cần biên nhận xác minh và hiển thị đúng trạng thái lượt triển khai cần xử lý.
 
 ## Phạm vi kiểm thử GitHub Actions
 

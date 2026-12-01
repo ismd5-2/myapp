@@ -92,12 +92,21 @@ async function recordVerification(id, result) {
   await atomic(path.join(root(), "verified", id + ".json"), { ...value, signature: mac(JSON.stringify(value)) });
   return value;
 }
-async function verification(id) {
+async function verificationReceipt(id) {
   if (!safeBackupId(id)) return null;
   try {
     const { signature, ...value } = JSON.parse(await fs.readFile(path.join(root(), "verified", id + ".json"), "utf8"));
-    if (!authentic(JSON.stringify(value), signature) || value.digest !== (await digest(id))) return null;
+    if (value.id !== id || !authentic(JSON.stringify(value), signature)) return null;
     return value;
+  } catch {
+    return null;
+  }
+}
+async function verification(id) {
+  const receipt = await verificationReceipt(id);
+  if (!receipt) return null;
+  try {
+    return receipt.digest === (await digest(id)) ? receipt : null;
   } catch {
     return null;
   }
@@ -415,6 +424,7 @@ module.exports = {
   provenance,
   digest,
   recordVerification,
+  verificationReceipt,
   verification,
   selection,
   plan,

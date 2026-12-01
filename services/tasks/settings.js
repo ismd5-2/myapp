@@ -36,7 +36,10 @@ function serialize(value = {}) {
   }
   for (const key of PROTECTION_KEYS) out[key] = true;
   out.autoPurgeEnabled = false;
-  out.notificationsEnabled = false;
+  const enabledAt = source.notificationsEnabledAt;
+  out.notificationsEnabled =
+    source.notificationsEnabled === true && enabledAt instanceof Date && Number.isFinite(+enabledAt);
+  out.notificationsEnabledAt = out.notificationsEnabled ? enabledAt : null;
   out.updatedAt = source.updatedAt || null;
   const version = Number(source.version);
   out.version = Number.isSafeInteger(version) && version > 0 ? version : 1;
@@ -67,14 +70,36 @@ async function update(input = {}) {
     // manually edited records. No settings client may turn these protections off.
     update[key] = true;
   }
-  if (input.notificationsEnabled === true)
-    throw Object.assign(new AppError(409, "errors.validation"), { code: "task_notifications_not_configured" });
-  if (input.notificationsEnabled !== undefined && input.notificationsEnabled !== false)
+  if (input.notificationsEnabled !== undefined && typeof input.notificationsEnabled !== "boolean")
     throw new AppError(400, "errors.validation");
+  const enabled = input.notificationsEnabled;
+  if (enabled !== undefined) {
+    update.notificationsEnabled = enabled;
+    update.notificationsEnabledAt = enabled
+      ? {
+          $cond: [
+            {
+              $and: [{ $eq: ["$notificationsEnabled", true] }, { $eq: [{ $type: "$notificationsEnabledAt" }, "date"] }]
+            },
+            "$notificationsEnabledAt",
+            "$$NOW"
+          ]
+        }
+      : null;
+  }
   const doc = await Model.findByIdAndUpdate(
     "default",
-    { $set: update, $setOnInsert: { _id: "default" }, $inc: { version: 1 } },
-    { new: true, upsert: true, runValidators: true }
+    [
+      {
+        $set: {
+          ...update,
+          version: { $add: [{ $ifNull: ["$version", 0] }, 1] },
+          updatedAt: "$$NOW",
+          createdAt: { $ifNull: ["$createdAt", "$$NOW"] }
+        }
+      }
+    ],
+    { new: true, upsert: true, updatePipeline: true, timestamps: false }
   ).lean();
   return serialize(doc);
 }

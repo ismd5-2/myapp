@@ -4,6 +4,8 @@ const logger = require("../logger");
 const operationLock = require("../operationLock");
 const backgroundWrites = require("../backgroundWrites");
 const projector = require("./projector");
+const notificationSettings = require("./settings");
+const notifications = require("./notifications");
 const coreJob = require("./adapters/coreJob");
 const cronRun = require("./adapters/cron");
 const backupHost = require("./adapters/backupHost");
@@ -81,6 +83,7 @@ const recordErrors = new Set([
 async function runMode(adapter, mode, guard) {
   guard.assert();
   const checkpoint = await Checkpoint.findById(adapter.id).lean();
+  const notificationPolicy = ["backup-host", "updates"].includes(adapter.id) ? await notificationSettings.get() : null;
   const cursorField = mode + "Cursor";
   const failureField = mode + "ScanError";
   const completedField = mode + "CompletedAt";
@@ -106,6 +109,15 @@ async function runMode(adapter, mode, guard) {
       try {
         const result = await projector.apply(adapter.id, observation, { correction: true });
         if (adapter.afterApply && result.task) await adapter.afterApply(result.task, observation, guard.assert);
+        if (notificationPolicy?.notificationsEnabled && result.task) {
+          // Revisit matching observations even if projection was already applied, so a failed delivery can retry.
+          try {
+            await notifications.deliver(adapter.id, result.task, observation, notificationPolicy, guard.assert);
+          } catch (error) {
+            guard.assert();
+            logger.warn("task_center.notification_failed", { adapter: adapter.id, code: safeCode(error) });
+          }
+        }
         if (result.applied) pageApplied++;
       } catch (error) {
         guard.assert();

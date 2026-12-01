@@ -150,9 +150,19 @@ const definitions = {
     read: async () => {
       const result = await require("./backup").page({ limit: 1 });
       const latest = result.items[0];
+      // The overview reports receipt availability. Recovery still checks the
+      // receipt against the current backup bytes before it can proceed.
+      const receipt = latest ? await require("./backupControl").verificationReceipt(latest.id) : null;
       const config = require("./config");
       return {
-        latest: latest ? { id: latest.id, createdAt: latest.createdAt, sizeBytes: latest.sizeBytes } : null,
+        latest: latest
+          ? {
+              id: latest.id,
+              createdAt: latest.createdAt,
+              sizeBytes: latest.sizeBytes,
+              hasVerificationReceipt: receipt?.result?.success === true
+            }
+          : null,
         checksum: config.get("backup_last_verification", null),
         offsite: config.get("backup_offsite_last_verification", null),
         restoreDrill: config.get("backup_last_service_restore", null),

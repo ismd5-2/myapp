@@ -13,6 +13,7 @@ const taskCenterSettingsSchema = new mongoose.Schema(
     protectUnreconciledJournal: { type: Boolean, default: true },
     autoPurgeEnabled: { type: Boolean, default: false },
     notificationsEnabled: { type: Boolean, default: false },
+    notificationsEnabledAt: { type: Date, default: null },
     notificationCooldownSeconds: { type: Number, min: 60, max: 86400, default: 900 }
   },
   { timestamps: true, versionKey: false }
