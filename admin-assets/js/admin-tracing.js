@@ -3,7 +3,7 @@
  * Metronic 8.2.1: Admin > Advanced System > Trace & Performance.
  * No raw Tempo payload is rendered, and AJAX lifecycle is owned by the active tab.
  */
-window.renderTraceMonitor = async (host, vi, canWrite) => {
+window.renderTraceMonitor = (host, vi, canWrite, canReadApi) => {
   const t = key => App.t(["trace_monitor", key].join("."));
   const api = async (path, options) => (await App.request("/api/admin/core/tracing" + path, options)).data;
   const el = (tag, text = "", classes = "") => {
@@ -14,7 +14,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   };
   const date = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
   const ms = value =>
-    Number.isFinite(Number(value))
+    value != null && Number.isFinite(Number(value))
       ? Number(value).toLocaleString(vi ? "vi-VN" : "en-US", { maximumFractionDigits: 1 }) + " ms"
       : "—";
   const card = title => {
@@ -38,6 +38,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   let policyDirty = false,
     policyRevision = 0;
   let alertPager = null;
+  let currentTrace = null;
 
   host.replaceChildren();
   const toolbar = el("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-3 mb-6");
@@ -48,7 +49,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   host.append(toolbar);
 
   const summary = el("div", "", "row g-4 mb-6");
-  host.append(summary);
+  host.append(summary, el("p", t("measurement_scope"), "text-muted fs-8 mb-5"));
   const policyBody = card(t("slow_alerts"));
   const policyGrid = el("div", "", "row g-4 align-items-end");
   const controls = [
@@ -101,8 +102,18 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   lookupForm.append(traceInput, search);
   lookupBody.append(lookupForm);
   const lookupStatus = el("div", t("search_hint"), "text-muted fs-7 mb-4");
+  lookupStatus.setAttribute("role", "status");
+  const related = el("div", "", "d-flex flex-wrap gap-2 mb-4");
+  const filters = el("div", "", "d-none flex-wrap gap-3 mb-4");
+  const serviceFilter = el("select", "", "form-select form-select-sm w-auto");
+  serviceFilter.setAttribute("aria-label", t("service_filter"));
+  const errorsLabel = el("label", "", "form-check d-flex align-items-center gap-2");
+  const errorFilter = el("input", "", "form-check-input");
+  errorFilter.type = "checkbox";
+  errorsLabel.append(errorFilter, el("span", t("errors_only"), "form-check-label"));
+  filters.append(serviceFilter, errorsLabel);
   const waterfallHost = el("div");
-  lookupBody.append(lookupStatus, waterfallHost);
+  lookupBody.append(lookupStatus, related, filters, waterfallHost);
 
   const alertBody = card(t("history"));
   const tableWrap = el("div", "", "table-responsive");
@@ -110,7 +121,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   table.dataset.ui3TracingAlerts = "1";
   const head = el("thead");
   const tr = el("tr", "", "fw-semibold fs-7 text-muted");
-  for (const label of ["time", "endpoint", "duration", "trace_id", "status"]) tr.append(el("th", t(label)));
+  for (const label of ["time", "endpoint", "duration", "trace_id", "status", "node"]) tr.append(el("th", t(label)));
   head.append(tr);
   const body = el("tbody");
   table.append(head, body);
@@ -127,8 +138,9 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   function renderSummary(data) {
     summary.replaceChildren();
     const items = [
-      [t("last_15m"), data.samples || 0, "primary"],
+      [t("requests_15m"), data.requestSamples ?? "—", "primary"],
       [t("p95"), data.p95Ms == null ? "—" : ms(data.p95Ms), "info"],
+      [t("recent_slow"), data.samples ?? "—", "warning"],
       [t("critical"), data.critical || 0, data.critical ? "danger" : "success"],
       [
         t("tracing_state"),
@@ -137,7 +149,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
       ]
     ];
     for (const [label, value, color] of items) {
-      const col = el("div", "", "col-6 col-xl-3");
+      const col = el("div", "", "col-6 col-xl");
       const item = el("div", "", "card card-flush border border-gray-200 h-100");
       const content = el("div", "", "card-body p-4");
       content.append(
@@ -156,25 +168,60 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   }
 
   function renderWaterfall(trace) {
+    currentTrace = trace;
+    filters.classList.replace("d-flex", "d-none");
     waterfallHost.replaceChildren();
     if (trace.unavailable || trace.notFound || !trace.spans?.length) {
       lookupStatus.textContent = trace.notFound
         ? t("not_found")
         : trace.unavailable
-          ? t("tempo_unavailable")
+          ? t(
+              {
+                tempo_not_configured: "tempo_not_configured",
+                trace_too_large: "trace_too_large",
+                invalid_trace: "invalid_trace"
+              }[trace.reason] || "tempo_unavailable"
+            )
           : t("no_spans");
       lookupStatus.className = trace.unavailable ? "alert alert-light-warning" : "text-muted fs-7 mb-4";
       return;
     }
-    lookupStatus.textContent = t("total") + ": " + ms(trace.durationMs) + " · " + trace.spans.length + " " + t("spans");
     lookupStatus.className = "text-muted fs-7 mb-4";
+    serviceFilter.replaceChildren(new Option(t("all_services"), ""));
+    for (const service of [...new Set(trace.spans.map(span => span.service))].sort())
+      serviceFilter.append(new Option(service, service));
+    errorFilter.checked = false;
+    filters.classList.replace("d-none", "d-flex");
+    renderFiltered();
+  }
+
+  function renderFiltered() {
+    const trace = currentTrace;
+    if (!trace?.spans?.length || disposed) return;
+    const visible = trace.spans.filter(
+      span =>
+        (!serviceFilter.value || span.service === serviceFilter.value) &&
+        (!errorFilter.checked || span.error || span.status >= 500)
+    );
+    lookupStatus.textContent =
+      t("total") +
+      ": " +
+      ms(trace.durationMs) +
+      " · " +
+      t("filtered_spans", { visible: visible.length, total: trace.spans.length }) +
+      (trace.truncated ? " · " + t("partial_trace") : "");
+    waterfallHost.replaceChildren();
+    if (!visible.length) {
+      waterfallHost.append(el("p", t("no_matching_spans"), "text-muted fs-7"));
+      return;
+    }
     const idMap = new Map(trace.spans.map(s => [s.id, s]));
     const total = Math.max(Number(trace.durationMs), 1);
     const header = el("div", "", "d-flex justify-content-between text-muted fs-8 mb-2");
     header.append(el("span", "0 ms"), el("span", ms(total)));
     waterfallHost.append(header);
     const list = el("div", "", "d-flex flex-column gap-2");
-    for (const span of trace.spans) {
+    for (const span of visible) {
       let depth = 0;
       let parent = span.parentId;
       const visited = new Set([span.id]);
@@ -210,6 +257,8 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
     }
     waterfallHost.append(list);
   }
+  serviceFilter.addEventListener("change", renderFiltered);
+  errorFilter.addEventListener("change", renderFiltered);
 
   async function loadOverview() {
     const version = ++overviewGeneration;
@@ -238,7 +287,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
       });
       traceCell.append(link);
     } else traceCell.textContent = "—";
-    row.append(traceCell, el("td", entry.statusCode || "—", "fs-8"));
+    row.append(traceCell, el("td", entry.statusCode || "—", "fs-8"), el("td", entry.node || "—", "fs-8 text-break"));
     target.append(row);
   }
   alertPager = App.ui.dataTable({
@@ -266,18 +315,30 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   });
   const loadAlerts = () => alertPager.refresh();
   async function searchTrace(id) {
-    if (!/^[0-9a-f]{16,32}$/i.test(id)) {
+    const version = ++searchGeneration;
+    searchController?.abort();
+    currentTrace = null;
+    filters.classList.replace("d-flex", "d-none");
+    waterfallHost.replaceChildren();
+    related.replaceChildren();
+    if (!/^[0-9a-f]{16,32}$/i.test(id) || /^0+$/.test(id)) {
+      search.disabled = false;
       lookupStatus.className = "alert alert-light-warning";
       lookupStatus.textContent = t("invalid_id");
       return;
     }
     id = id.toLowerCase().padStart(32, "0");
-    const version = ++searchGeneration;
-    searchController?.abort();
+    const logs = el("a", t("related_system_logs"), "btn btn-sm btn-light-primary");
+    logs.href = "/admin?tab=logs&traceId=" + id;
+    related.append(logs);
+    if (canReadApi) {
+      const apiHistory = el("a", t("related_api_history"), "btn btn-sm btn-light-primary");
+      apiHistory.href = "/admin?tab=core&coreTab=apiMonitor&apiTab=history&traceId=" + id;
+      related.append(apiHistory);
+    }
     searchController = new AbortController();
     search.disabled = true;
     lookupStatus.textContent = t("loading");
-    waterfallHost.replaceChildren();
     try {
       const data = await api("/trace/" + encodeURIComponent(id), { signal: searchController.signal });
       if (disposed || searchGeneration !== version) return;
@@ -360,15 +421,13 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   socket?.on?.("system:log", onSystemLog);
   socket?.on?.("connect", onConnect);
 
-  try {
-    await Promise.all([loadOverview(), alertPager.ready]);
-    const fromUrl = new URLSearchParams(location.search).get("traceId");
-    if (fromUrl) {
-      traceInput.value = fromUrl;
-      await searchTrace(fromUrl);
-    }
-  } catch (error) {
+  Promise.all([loadOverview(), alertPager.ready]).catch(error => {
     if (!disposed) App.toast(error.message, true);
+  });
+  const fromUrl = new URLSearchParams(location.search).get("traceId");
+  if (fromUrl) {
+    traceInput.value = fromUrl;
+    void searchTrace(fromUrl);
   }
   return () => {
     disposed = true;

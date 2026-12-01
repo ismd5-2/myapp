@@ -321,7 +321,7 @@ async function search({ q, cursor = null } = {}) {
     .reverse();
   return { items: ids.slice(0, 10).map(id => ({ id, title: id })), nextCursor: ids.length > 10 ? ids[9] : null };
 }
-async function list({ readOnly = false } = {}) {
+async function list({ readOnly = false, includeSize = true } = {}) {
   if (!readOnly) await ensureDir(BACKUP_ROOT);
   const entries = await fs.readdir(BACKUP_ROOT, { withFileTypes: true }).catch(error => {
     if (readOnly && error.code === "ENOENT") return [];
@@ -336,7 +336,7 @@ async function list({ readOnly = false } = {}) {
     } catch {
       item = { id: entry.name };
     }
-    item.sizeBytes = await directoryBytes(dir).catch(() => 0);
+    if (includeSize) item.sizeBytes = await directoryBytes(dir).catch(() => 0);
     result.push(item);
   }
   return result.sort((a, b) => String(b.id).localeCompare(String(a.id)));

@@ -72,6 +72,7 @@ function write(level, message, meta = {}) {
   };
   delete payload.alert;
   (level === "error" ? console.error : level === "warn" ? console.warn : console.log)(JSON.stringify(payload));
+  let incident = null;
   if (level === "error" || level === "warn") {
     const groupInput = { ...payload };
     const { groupKey } = require("./incidentWorkspace");
@@ -82,7 +83,7 @@ function write(level, message, meta = {}) {
     recent.push(payload);
     if (recent.length > 200) recent.shift();
     if (mongoose.connection.readyState === 1) {
-      require("./incidents")
+      incident = require("./incidents")
         .capture({ ...groupInput, alert: meta.alert === true })
         .catch(error => {
           console.warn(
@@ -158,6 +159,7 @@ function write(level, message, meta = {}) {
         );
       });
   }
+  return incident;
 }
 module.exports = {
   debug: (message, meta) => write("debug", message, meta),

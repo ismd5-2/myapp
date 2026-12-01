@@ -62,12 +62,13 @@ Tempo 3.x does not support the old `ingester` and `compactor` top-level blocks. 
 Route: `/admin?tab=core&coreTab=tracing`. Available to administrators with `system.read`; only `system.write` may change slow API alert thresholds. All writes are audited.
 
 - Search using an exact 32-character hexadecimal Trace ID. The backend validates the ID and queries Tempo at the fixed `TEMPO_QUERY_URL` (default `http://tempo:3200`) with a timeout; browser clients never contact private Tempo directly. Nonessential span attributes are stripped. Queries are limited to 2 MB and 300 spans. This is intentionally not a general-purpose Tempo HTTP proxy.
-- Waterfall bars compare span offsets and durations in milliseconds, grouped visually by service and parent relationship. Failed spans are highlighted.
-- Slow API alerts monitor completed `/api/` requests via the central request-context middleware. Defaults: 1500 ms threshold, five-minute cooldown per method/route, enabled. Critical events beyond 3× the threshold use existing error/alert channels; other slow events are warnings. All emitted events use the existing SystemLog and admin realtime notification infrastructure.
-- Alerts display paginated MongoDB history with the project's shared 80% infinite-scroll component. Summary metrics are bounded per-process in-memory samples from the last 15 minutes and **are not fleet-wide totals**. Logger cooldowns are also per process. For multi-VPS SLOs, use centralized tracing/metrics.
+- Waterfall bars show span offsets and durations in milliseconds with service and parent context. Filter by service or show only failed spans. The view reports when the span display limit is reached.
+- Slow API alerts monitor completed `/api/` requests via the central request-context middleware. Defaults: 1500 ms threshold, five-minute cooldown per method, route and severity, enabled. Critical events at or above 3× the threshold use existing error/alert channels. Emitted events use SystemLog and admin realtime notifications.
+- The 15-minute summary shows completed API request counts and histogram upper-bound p95 from the serving process. Slow and critical counts use up to 300 retained slow requests. The alert table reads paginated MongoDB history and shows the reporting node.
 - Route templates are preferred over request URLs in alert logs. Full URL query strings and arbitrary Tempo span attributes are not returned to the Admin UI.
 - If tracing is disabled, slow API alerts can still be logged. The waterfall view requires Tempo to contain a sampled trace.
 - Admin-side refresh and navigation dispose scroll listeners and ignore responses after tab teardown.
+- System Logs and API Monitor link from valid Trace IDs to the waterfall. Use the links beside a lookup to return to records with the exact ID. API Monitor retains a Trace ID when normal history recording is on, with its existing seven-day retention. Each view uses its existing read permission.
 - Avoid attaching secrets in span names or user-defined instrumentation. Only connect Tempo over an authorized private network (such as the Compose network); do not expose port 3200 to the internet.
 
 ## Centralized monitoring on VPS2; portable production VPS

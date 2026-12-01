@@ -43,7 +43,7 @@ function filterFor(query = {}) {
       continue;
     }
     if (typeof value !== "string" || !expression.test(value)) throw invalid();
-    filter[field] = key === "traceId" ? value.toLowerCase() : value;
+    filter[field] = key === "traceId" ? validation.traceId(value) : value;
   }
   if (query.level !== undefined) {
     if (!["warn", "error"].includes(query.level)) throw invalid();

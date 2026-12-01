@@ -1,6 +1,7 @@
 /** P4 SLO/Capacity dashboard: realtime metrics, baseline and editable thresholds. */
 window.renderSloCapacity = (panel, vi, options = {}) => {
   const canWrite = options.canWrite === true;
+  const t = key => App.t(`frontend.slo_capacity.${key}`);
   const socket = window.App?.socket;
   let ended = false;
   let saving = false;
@@ -9,6 +10,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
   let liveVersion = 0;
   let watchGeneration = 0;
   let settingsRendered = false;
+  let selectedBaseline = null;
 
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
@@ -125,16 +127,29 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
 
   const baseline = node("section", "", "card border mb-6");
   const baselineBody = node("div", "", "card-body p-4 p-lg-6");
-  baselineBody.append(node("h3", App.t("frontend.slo_capacity.24_hour_baseline"), "fs-4 fw-bold mb-4"));
+  const baselineHeader = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4");
+  baselineHeader.append(node("h3", App.t("frontend.slo_capacity.historical_baseline"), "fs-4 fw-bold mb-0"));
+  const baselineRange = node("select", "", "form-select form-select-sm w-auto");
+  baselineRange.dataset.capacityBaselineRange = "1";
+  baselineRange.setAttribute("aria-label", App.t("frontend.slo_capacity.baseline_range"));
+  for (const hours of [1, 6, 24, 72, 168]) {
+    const option = node("option", App.t("frontend.slo_capacity.baseline_hours", { hours }));
+    option.value = String(hours);
+    baselineRange.append(option);
+  }
+  baselineRange.value = "24";
+  baselineHeader.append(baselineRange);
+  baselineBody.append(baselineHeader);
   const baselineGrid = node("div", "", "row g-4");
   const baselineRefs = {};
   for (const [key, label] of [
     ["avgRps", App.t("frontend.slo_capacity.average_rps")],
     ["peakRps", App.t("frontend.slo_capacity.peak_rps")],
     ["peakJobs", App.t("frontend.slo_capacity.peak_job_backlog")],
+    ["peakWebhooks", App.t("frontend.slo_capacity.peak_webhook_backlog")],
     ["peakSockets", App.t("frontend.slo_capacity.peak_sockets")]
   ]) {
-    const col = node("div", "", "col-6 col-xl-3");
+    const col = node("div", "", "col-6 col-xl");
     const box = node("div", "", "border rounded p-4 h-100");
     const value = node("div", "—", "fs-3 fw-bold");
     box.append(value, node("div", label, "text-muted fs-8 mt-1"));
@@ -143,8 +158,45 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     baselineRefs[key] = value;
   }
   const baselineMeta = node("div", "", "text-muted fs-8 mt-4");
-  baselineBody.append(baselineGrid, baselineMeta);
+  baselineMeta.dataset.capacityBaselineStatus = "1";
+  baselineMeta.setAttribute("role", "status");
+  const trendHeading = node("div", "", "d-flex flex-wrap gap-3 align-items-center justify-content-between mt-5");
+  const trendMetric = node("select", "", "form-select form-select-sm w-auto mw-100");
+  trendMetric.dataset.capacityTrendMetric = "1";
+  trendMetric.setAttribute("aria-label", App.t("frontend.slo_capacity.trend_metric"));
+  const trendMetrics = {
+    requestRatePerSecond: "requests_sec",
+    jobBacklog: "job_backlog",
+    webhookBacklog: "webhook_backlog",
+    socketConnections: "socket_connections",
+    eventLoopP95Ms: "event_loop_p95"
+  };
+  for (const [key, label] of Object.entries(trendMetrics)) {
+    const option = node("option", t(label));
+    option.value = key;
+    trendMetric.append(option);
+  }
+  trendHeading.append(node("h4", App.t("frontend.slo_capacity.capacity_trend"), "fs-5 mb-0"), trendMetric);
+  const trendMeta = node("p", "", "text-muted fs-8 mt-2");
+  const trendChart = node("div", "", "overflow-hidden");
+  trendChart.dataset.capacityTrend = "1";
+  trendChart.setAttribute("role", "img");
+  baselineBody.append(baselineGrid, baselineMeta, trendHeading, trendMeta, trendChart);
   baseline.append(baselineBody);
+  const budgetCard = node("section", "", "card card-body border mb-6");
+  const budgetHeading = node("div", "", "d-flex flex-wrap gap-3 align-items-center justify-content-between");
+  budgetHeading.append(node("h3", App.t("frontend.slo_capacity.error_budget"), "fs-4 mb-0"));
+  const budgetGroup = node("select", "", "form-select form-select-sm w-auto mw-100");
+  budgetGroup.setAttribute("aria-label", App.t("frontend.slo_capacity.group"));
+  budgetGroup.dataset.errorBudgetGroup = "1";
+  budgetHeading.append(budgetGroup);
+  const budgetMeta = node("p", "", "text-muted fs-8 my-3");
+  const budgetWindows = node("div", "", "row g-3");
+  budgetWindows.dataset.errorBudgetWindows = "1";
+  budgetCard.append(budgetHeading, budgetMeta, budgetWindows);
+  let chart = null;
+  let chartKey = null;
+  let currentBudget = null;
 
   const settingsCard = node("section", "", "card border");
   const settingsBody = node("div", "", "card-body p-4 p-lg-6");
@@ -260,6 +312,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     clusterCard,
     sloCard,
     capacityGrid,
+    budgetCard,
     baseline,
     settingsCard
   );
@@ -293,6 +346,13 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     webhooks: "Webhooks",
     jobs: App.t("frontend.slo_capacity.job_queue")
   };
+  for (const [key, label] of Object.entries({ api: App.t("frontend.slo_capacity.general_api"), ...groupLabels })) {
+    const option = node("option", label);
+    option.value = key;
+    budgetGroup.append(option);
+  }
+  trendMetric.addEventListener("change", drawTrend);
+  budgetGroup.addEventListener("change", drawBudget);
   const groupPager = App.ui.snapshotTable({
     tableId: "admin.slo-groups",
     target: tbody,
@@ -368,9 +428,11 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
       clusterStatus.append(node("div", App.t("frontend.slo_capacity.node_limit", { limit: 64 }), "mt-2"));
       if (value.cluster.limited)
         clusterStatus.append(node("div", App.t("frontend.slo_capacity.node_limit_reached"), "text-warning"));
+      if (value.cluster.localOnly)
+        clusterStatus.append(node("div", App.t("frontend.slo_capacity.local_only"), "text-warning"));
     }
     alertHost.replaceChildren();
-    if (value.status !== "healthy") {
+    if (value.breaches?.length || Object.values(value.slo || {}).some(item => item.status === "breach")) {
       const warning = node(
         "div",
         App.t("frontend.slo_capacity.one_or_more_slo_capacity_thresholds_are_exceeded_incidents_are_cr"),
@@ -378,6 +440,13 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
       );
       alertHost.append(warning);
     }
+    if (
+      value.cluster?.status === "degraded" ||
+      value.capacity.jobs?.status === "unavailable" ||
+      value.capacity.webhooks?.status === "unavailable"
+    )
+      alertHost.append(node("p", App.t("frontend.slo_capacity.partial_metrics"), "text-warning mt-2"));
+    if (value.status === "insufficient") alertHost.append(node("p", statusLabel("insufficient"), "text-muted"));
 
     kpiRefs.requestRps.textContent = number(value.capacity.requestRatePerSecond, 2);
     kpiRefs.jobBacklog.textContent = number(value.capacity.jobs?.backlog, 0);
@@ -409,19 +478,103 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     capacityRefs.queues.detail.textContent =
       App.t("frontend.slo_capacity.job_webhook_oldest_job") + number(value.capacity.jobs?.oldestQueuedSeconds, 0) + "s";
 
-    const base = value.baseline?.summary || {};
+    if (String(value.baseline?.hours ?? 24) === baselineRange.value && value.baseline) renderBaseline(value.baseline);
+    if (value.budget) {
+      currentBudget = value.budget;
+      drawBudget();
+    }
+    renderSettings(value.settings);
+  }
+
+  function renderBaseline(baselineValue) {
+    selectedBaseline = baselineValue;
+    baselineMeta.dataset.hours = baselineValue?.hours ?? "";
+    const base = baselineValue?.summary || {};
     baselineRefs.avgRps.textContent = number(base.averageRequestRps, 2);
     baselineRefs.peakRps.textContent = number(base.peakRequestRps, 2);
     baselineRefs.peakJobs.textContent = number(base.peakJobBacklog, 0);
+    baselineRefs.peakWebhooks.textContent = number(base.peakWebhookBacklog, 0);
     baselineRefs.peakSockets.textContent = number(base.peakSocketConnections, 0);
-    baselineMeta.textContent =
-      App.t("frontend.slo_capacity.baseline_snapshots") +
-      number(value.baseline?.samples, 0) +
-      " · " +
-      App.t("frontend.slo_capacity.current_window") +
-      number(value.windowMinutes, 0) +
-      App.t("frontend.core_platform.min");
-    renderSettings(value.settings);
+    baselineMeta.textContent = !baselineValue
+      ? App.t("frontend.slo_capacity.loading_snapshot")
+      : baselineValue.available === false
+        ? App.t("frontend.slo_capacity.baseline_unavailable")
+        : App.t("frontend.slo_capacity.baseline_snapshots") + number(baselineValue.samples, 0);
+    drawTrend();
+  }
+
+  function drawTrend() {
+    const trend = selectedBaseline?.trend;
+    const key = trendMetric.value;
+    const data = (trend?.points || []).map(point => [point.at, point[key]]);
+    const signature = JSON.stringify([key, data]);
+    if (signature === chartKey) return;
+    chartKey = signature;
+    chart?.destroy();
+    chart = null;
+    trendChart.replaceChildren();
+    const label = t(trendMetrics[key]);
+    trendChart.setAttribute("aria-label", label);
+    if (!data.some(([, value]) => Number.isFinite(value))) {
+      trendMeta.textContent = App.t("frontend.slo_capacity.trend_empty");
+      return;
+    }
+    trendMeta.textContent = App.t("frontend.slo_capacity.trend_interval", { minutes: trend.intervalMinutes });
+    if (!window.ApexCharts) {
+      trendMeta.textContent = App.t("frontend.slo_capacity.trend_unavailable");
+      return;
+    }
+    const instance = new window.ApexCharts(trendChart, {
+      chart: {
+        type: "line",
+        height: 230,
+        toolbar: { show: false },
+        animations: { enabled: false },
+        foreColor: "var(--bs-gray-600)",
+        fontFamily: "inherit"
+      },
+      theme: { mode: document.documentElement.getAttribute("data-bs-theme") === "dark" ? "dark" : "light" },
+      stroke: { curve: "straight", width: 2 },
+      markers: { size: 3 },
+      xaxis: { type: "datetime", labels: { datetimeUTC: false } },
+      yaxis: { min: 0, labels: { formatter: value => number(value) } },
+      tooltip: { x: { formatter: value => App.formatDateTime(value) } },
+      series: [{ name: label, data }]
+    });
+    chart = instance;
+    Promise.resolve(instance.render()).catch(() => {
+      if (chart === instance && active()) trendMeta.textContent = App.t("frontend.slo_capacity.trend_unavailable");
+    });
+  }
+
+  function drawBudget() {
+    if (!currentBudget) return;
+    budgetMeta.textContent = App.t("frontend.slo_capacity.budget_note", {
+      time: App.formatDateTime(currentBudget.endsAt)
+    });
+    budgetWindows.replaceChildren();
+    for (const item of currentBudget.groups[budgetGroup.value] || []) {
+      const col = node("div", "", "col-12 col-md-4");
+      const card = node("div", "", "border rounded h-100 p-3");
+      card.dataset.errorBudgetState = item.status;
+      const value = item.status === "ready" ? number(item.rate, 2) + "×" : t("budget_" + item.status);
+      card.append(
+        node("p", App.t("frontend.slo_capacity.budget_window", { minutes: item.minutes }), "text-muted mb-1"),
+        node("p", value, "fw-bold mb-1 " + (item.rate > 1 || item.status === "exhausted" ? "text-warning" : "")),
+        node(
+          "p",
+          App.t("frontend.slo_capacity.budget_counts", {
+            errors: number(item.errors, 0),
+            samples: number(item.samples, 0),
+            covered: item.covered,
+            expected: item.expected
+          }),
+          "text-muted fs-8 mb-0"
+        )
+      );
+      col.append(card);
+      budgetWindows.append(col);
+    }
   }
 
   async function load() {
@@ -434,10 +587,16 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     refresh.disabled = true;
     if (!settingsRendered) loadStatus.textContent = App.t("frontend.slo_capacity.loading_snapshot");
     try {
-      const value = (await App.request("/api/admin/system/capacity?hours=24", { signal: controller.signal })).data;
-      if (active() && generation === readGeneration && version === liveVersion) render(value);
+      const hours = baselineRange.value;
+      const value = (await App.request("/api/admin/system/capacity?hours=" + hours, { signal: controller.signal }))
+        .data;
+      if (!active() || generation !== readGeneration) return;
+      if (version === liveVersion) render(value);
+      else if (hours !== "24" || !selectedBaseline) renderBaseline(value.baseline);
     } catch (error) {
-      if (!active() || controller.signal.aborted || generation !== readGeneration || version !== liveVersion) return;
+      if (!active() || controller.signal.aborted || generation !== readGeneration) return;
+      if (!selectedBaseline) baselineMeta.textContent = App.t("frontend.slo_capacity.baseline_unavailable");
+      if (version !== liveVersion && baselineRange.value === "24") return;
       const retry = node("button", App.t("frontend.slo_capacity.retry_snapshot"), "btn btn-sm btn-light-primary");
       retry.type = "button";
       retry.dataset.capacityRetry = "1";
@@ -471,6 +630,10 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     }
   });
   refresh.addEventListener("click", load);
+  baselineRange.addEventListener("change", () => {
+    renderBaseline(null);
+    void load();
+  });
 
   const onCapacity = value => {
     if (!active() || !value?.capacity) return;
@@ -514,6 +677,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     ended = true;
     groupPager.destroy();
     clusterPager.destroy();
+    chart?.destroy();
     readGeneration += 1;
     watchGeneration += 1;
     readController?.abort();

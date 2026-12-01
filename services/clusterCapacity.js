@@ -1,8 +1,10 @@
 const os = require("node:os");
+const mongoose = require("mongoose");
 const Node = require("../models/ClusterCapacityNode");
 const Sample = require("../models/ClusterCapacitySample");
 const Coordinator = require("../models/ClusterCapacityCoordinator");
 const realtimeCluster = require("./realtimeCluster");
+const sloBudget = require("./sloBudget");
 const STALE_MS = 150000;
 const MAX_NODES = 64;
 // Upper-bound histogram: fixed memory, mergeable counts, no averages of percentiles.
@@ -118,17 +120,19 @@ function aggregate(nodes, local, now = Date.now(), expectedNodes = Number(proces
       heapUsedMb: maximum(item => item.capacity.process.heapUsedMb)
     }
   };
+  const healthy = !(missing || limited || degraded || versions.size > 1);
   return {
     ...local,
     slo,
     capacity,
+    errorBudget: sloBudget.mergeBucket(active, local.errorBudget, healthy),
     cluster: {
       expectedNodes,
       activeNodes: active.length,
       missingNodes: missing,
       limited,
       staleAfterSeconds: STALE_MS / 1000,
-      status: missing || limited || degraded || versions.size > 1 ? "degraded" : "healthy",
+      status: healthy ? "healthy" : "degraded",
       latencyMethod: "histogram-upper-bound",
       sharedBacklog: "single-mongodb-read",
       processMetric: "maximum-per-node",
@@ -188,12 +192,26 @@ function localValue(value) {
 async function snapshot(local) {
   const value = localValue(local);
   const measuredAt = new Date(value.measuredAt);
-  await Node.updateOne({ _id: realtimeCluster.instanceId }, { $set: { measuredAt, summary: value } }, { upsert: true });
-  const nodes = await Node.find({ measuredAt: { $gte: new Date(Date.now() - 86400000) } })
-    .sort({ measuredAt: -1 })
-    .limit(MAX_NODES + 1)
-    .lean();
-  return aggregate(nodes, value);
+  if (mongoose.connection.readyState === 1) {
+    try {
+      await Node.updateOne(
+        { _id: realtimeCluster.instanceId },
+        { $set: { measuredAt, summary: value } },
+        { upsert: true, maxTimeMS: 1500 }
+      );
+      const nodes = await Node.find({ measuredAt: { $gte: new Date(Date.now() - 86400000) } })
+        .sort({ measuredAt: -1 })
+        .limit(MAX_NODES + 1)
+        .maxTimeMS(1500)
+        .lean();
+      return aggregate(nodes, value);
+    } catch {}
+  }
+  const snapshot = aggregate([{ _id: realtimeCluster.instanceId, measuredAt, summary: value }], value);
+  snapshot.cluster.status = "degraded";
+  snapshot.cluster.localOnly = true;
+  snapshot.errorBudget = null;
+  return snapshot;
 }
 
 async function persist(local) {

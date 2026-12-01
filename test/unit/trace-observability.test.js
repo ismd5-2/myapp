@@ -145,6 +145,44 @@ test("slow API rate-limiting normalizes routes and does not record query strings
   assert.doesNotMatch(JSON.stringify(events), /507f1f77bcf86cd799439011/);
 });
 
+test("trace p95 includes fast requests and a warning does not suppress a critical event", t => {
+  const events = [];
+  t.mock.method(logger, "warn", (_name, details) => events.push(details));
+  t.mock.method(logger, "error", (_name, details) => events.push(details));
+  t.mock.method(config, "get", () => ({ enabled: true, thresholdMs: 500, cooldownMinutes: 5 }));
+  const req = { method: "POST", originalUrl: "/api/test/timing", baseUrl: "/api/test", route: { path: "/timing" } };
+  const before = monitor.overview();
+  for (let i = 0; i < 120; i++) monitor.recordRequest(req, 200, 8);
+  monitor.recordRequest(req, 200, 750);
+  monitor.recordRequest(req, 503, 1700);
+  monitor.recordRequest(req, 503, 1800);
+  monitor.recordRequest({ ...req, originalUrl: "/api/admin/core/tracing/overview" }, 200, 8000);
+  const after = monitor.overview();
+  assert.equal(after.requestSamples - before.requestSamples, 123);
+  assert.equal(after.samples - before.samples, 3);
+  assert.equal(after.p95Ms, 10);
+  assert.deepEqual(
+    events.map(event => event.alert === true),
+    [false, true]
+  );
+});
+
+test("waterfall recognizes OTLP error status, legacy HTTP status and truncation", () => {
+  const spans = Array.from({ length: 301 }, (_, i) => ({
+    spanId: (i + 1).toString(16).padStart(16, "0"),
+    startTimeUnixNano: "1000050000",
+    endTimeUnixNano: "1050100000",
+    status: { code: "STATUS_CODE_ERROR" },
+    attributes: [{ key: "http.status_code", value: { intValue: "503" } }]
+  }));
+  const trace = monitor.waterfall({ resourceSpans: [{ scopeSpans: [{ spans }] }] }, "a".repeat(32));
+  assert.equal(trace.spans.length, 300);
+  assert.equal(trace.truncated, true);
+  assert.equal(trace.spans[0].status, 503);
+  assert.equal(trace.spans[0].error, true);
+  assert.equal(trace.durationMs, 50);
+});
+
 test("slow API alert pagination limits query size and protects cursor format", async t => {
   let seen;
   t.mock.method(SystemLog, "find", query => {

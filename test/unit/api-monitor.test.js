@@ -141,6 +141,7 @@ test("API monitor records zero history while OFF, preserves live HTTP status whi
     const app = express();
     app.use((req, res, next) => {
       req.id = "monitor_req_test";
+      req.traceId = "a".repeat(32);
       req.user = { _id: "507f1f77bcf86cd799439011", name: "Test User" };
       res.apiError = (code, message) => res.status(code).json({ status: false, code, message, data: null });
       next();
@@ -166,6 +167,7 @@ test("API monitor records zero history while OFF, preserves live HTTP status whi
     assert.equal(eventWrites, 1);
     const entry = events[0];
     assert.equal(entry.statusCode, 200);
+    assert.equal(entry.traceId, "a".repeat(32));
     assert.equal(entry.actor.id, "507f1f77bcf86cd799439011");
     assert.equal(entry.response.data.records[0].password, "hide");
     assert.ok(!JSON.stringify(entry).includes("private-token"), "query strings must never be recorded");

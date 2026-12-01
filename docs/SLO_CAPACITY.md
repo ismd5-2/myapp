@@ -27,13 +27,17 @@ Dashboard Admin → Hệ thống → SLO & công suất hiển thị:
 - RSS/heap và RAM hệ thống;
 - MongoDB ping latency;
 - Redis ping latency;
-- baseline 24 giờ.
+- số liệu lịch sử 1, 6, 24, 72 hoặc 168 giờ, mặc định 24 giờ, gồm RPS trung bình/đỉnh, backlog job và webhook đỉnh, kết nối đỉnh.
+
+Khi nguồn dữ liệu cụm không truy cập được, trang báo số liệu chỉ đến từ máy đang phục vụ. Hàng đợi và lịch sử hiển thị thiếu số liệu nếu không thể đọc MongoDB.
+
+Biểu đồ xu hướng dùng số đo đỉnh của từng giờ, hoặc từng 5 phút ở chế độ xem 1 giờ. Tốc độ tiêu hao ngân sách lỗi là tỷ lệ lỗi quan sát chia cho tỷ lệ lỗi được phép theo mục tiêu availability hiện tại. Số lớn hơn 1× cho biết lỗi phát sinh nhanh hơn mức SLO cho phép. Các cửa sổ 15 phút, 1 giờ và 6 giờ cộng từ đoạn 5 phút đã kết thúc. Một đoạn thiếu máy chủ, thiếu dữ liệu do khởi động lại hoặc chưa kịp lưu tạo khoảng trống. Chỉ tính tốc độ khi đủ đoạn và đủ mẫu theo cấu hình.
 
 Ngưỡng được lưu trong config slo_capacity_settings. system.read được xem; system.write mới được sửa.
 
 ## Alert / Incident
 
-Background evaluator chạy mỗi phút. Một ngưỡng phải vượt liên tiếp theo alertConsecutive (mặc định 3 lần) mới tạo Incident. Incident dùng fingerprint ổn định theo metric nên không sinh bản ghi trùng. Cảnh báo cùng loại có cooldown mặc định 30 phút. Khi metric phục hồi, Incident được resolve và Event Timeline nhận event slo.threshold.recovered.
+Background evaluator chạy mỗi phút. Một ngưỡng phải vượt liên tiếp theo alertConsecutive (mặc định 3 lần) mới tạo Incident. Incident dùng fingerprint ổn định theo metric nên không sinh bản ghi trùng. Cảnh báo cùng loại có cooldown mặc định 30 phút. Incident chuyển sang đã xử lý và Event Timeline nhận event slo.threshold.recovered khi số đo khả dụng xác nhận phục hồi. Cụm suy giảm hoặc nguồn thiếu số liệu giữ sự cố đang mở.
 
 ## Load-test profiles
 

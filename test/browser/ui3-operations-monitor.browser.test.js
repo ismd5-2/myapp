@@ -13,6 +13,8 @@ const backup = require("../../services/backup");
 const preflight = require("../../services/preflight");
 const cache = require("../../services/cache");
 const cluster = require("../../services/realtimeCluster");
+const OperationsCheck = require("../../models/OperationsCheck");
+const AlertSlot = require("../../models/OperationsAlertSlot");
 
 test(
   "UI3 Operations monitoring/diagnostics matrix, real settings/API ACL and request lifecycle",
@@ -31,9 +33,31 @@ test(
       checks++;
       return { disk: { usedPercent: 99 }, memory: { usedPercent: 20 } };
     });
-    t.mock.method(backup, "list", async () => [{ createdAt: new Date().toISOString() }]);
+    let backupUnavailable = false;
+    t.mock.method(backup, "list", async options => {
+      assert.deepEqual(options, { readOnly: true, includeSize: false });
+      if (backupUnavailable) throw new Error("fixture backup storage unavailable");
+      return [{ createdAt: new Date().toISOString() }];
+    });
     try {
       await mongoose.connection.dropDatabase();
+      const expectedIncident = new mongoose.Types.ObjectId();
+      const logger = require("../../services/logger");
+      const originalError = logger.error;
+      const alerts = t.mock.method(logger, "error", (message, context) =>
+        message === "operations.fixture" ? { _id: expectedIncident } : originalError(message, context)
+      );
+      const now = Date.now();
+      const outcomes = await Promise.all([
+        monitor.__test.alertIncident("fixture", now),
+        monitor.__test.alertIncident("fixture", now)
+      ]);
+      assert.ok(outcomes.includes(String(expectedIncident)));
+      assert.equal(alerts.mock.calls.filter(call => call.arguments[0] === "operations.fixture").length, 1);
+      assert.equal(await monitor.__test.alertIncident("fixture", now), String(expectedIncident));
+      await AlertSlot.init();
+      await OperationsCheck.init();
+      assert.ok((await OperationsCheck.collection.indexes()).some(index => index.expireAfterSeconds === 30 * 86400));
       const makeUser = (name, role, grants = []) =>
         User.create({
           name,
@@ -149,9 +173,23 @@ test(
               /ui3-monitor-fixture-only-secret|0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef/
             );
             await action(page, "check_operations_now");
-            await page.waitForFunction(() =>
-              document.querySelector("[data-operations-result]")?.textContent.includes("disk_usage")
+            await page.waitForFunction(() => document.querySelector('[data-operations-issue="disk_usage"]'));
+            assert.equal(
+              await page.$$eval("[data-operations-result] [data-operations-check]", nodes => nodes.length),
+              6
             );
+            await page.waitForSelector("[data-operation-check-id]");
+            if (retry) {
+              backupUnavailable = true;
+              await action(page, "check_operations_now");
+              await page.waitForFunction(() =>
+                document
+                  .querySelector('[data-operations-check="backup"]')
+                  ?.textContent.includes(App.t("frontend.admin_operations.monitor_state.unavailable"))
+              );
+              assert.ok(await page.$('[data-operations-issue="disk_usage"]'));
+              backupUnavailable = false;
+            }
             await page.waitForFunction(() => App.socket?.connected);
             await page.$eval("#operations-diskPercent", input => {
               input.value = "76";
@@ -249,6 +287,15 @@ test(
             console.log("Operations matrix PASS", lang, theme, width);
           }
       const page = await browser.newPage();
+      const persisted = await monitor.history({ limit: 2 });
+      assert.equal(persisted.items.length, 2);
+      assert.ok(persisted.nextCursor);
+      const earlier = await monitor.history({ limit: 2, cursor: persisted.nextCursor });
+      assert.ok(earlier.items.every(item => !persisted.items.some(previous => previous.id === item.id)));
+      const modulePath = require.resolve("../../services/operationalMonitor");
+      delete require.cache[modulePath];
+      const reloaded = require(modulePath);
+      assert.equal((await reloaded.latest()).id, persisted.items[0].id);
       await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=operations", { waitUntil: "networkidle0" });
       await page.waitForFunction(() => !document.querySelector("#operations-diskPercent")?.disabled);
@@ -295,6 +342,7 @@ test(
           return Promise.all(
             [
               ["/api/admin/system/monitor", "GET"],
+              ["/api/admin/system/monitor/history", "GET"],
               ["/api/admin/system/preflight", "GET"],
               ["/api/admin/system/diagnostics", "GET"],
               ["/api/admin/system/monitor/check", "POST"],
@@ -311,7 +359,7 @@ test(
             )
           );
         });
-        assert.deepEqual(statuses, user === reader ? [200, 200, 200, 403, 403] : [403, 403, 403, 403, 403]);
+        assert.deepEqual(statuses, user === reader ? [200, 200, 200, 200, 403, 403] : [403, 403, 403, 403, 403, 403]);
         await page.close();
       }
       assert.ok(checks >= 12);
