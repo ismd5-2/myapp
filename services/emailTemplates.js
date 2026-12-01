@@ -18,6 +18,10 @@ const ACTION_LABELS = {
 };
 
 const ACTION_LABELS_EN = {
+  verification: "Verify email",
+  reset: "Reset password",
+  login_alert: "Review activity",
+  login_approval: "Review login request",
   support_verify: "Open support",
   support_update: "View ticket",
   update_available: "Open Update Management",
@@ -210,15 +214,18 @@ function render(kind, variables = {}, override = null) {
   let html = emailLayout.render({
     subject,
     bodyHtml: htmlBody,
+    language: selectedLanguage,
     actionUrl,
-    actionLabel: !actionUrl
-      ? ""
-      : (selectedLanguage === "en" && ACTION_LABELS_EN[kind]) || ACTION_LABELS[kind] || "Mở liên kết"
+    actionLabel: actionUrl
+      ? selectedLanguage === "en"
+        ? ACTION_LABELS_EN[kind] || "Open link"
+        : ACTION_LABELS[kind] || "Mở liên kết"
+      : ""
   });
   if (template.mode === "full") {
-    const language = variables.language === "en" ? "en" : String(config.get("site_language", "vi"));
+    const language = selectedLanguage;
     const document = require("./documentHtml");
-    const body = document.substitute(template.html[language === "en" ? "en" : "vi"], {
+    const body = document.substitute(template.html[language], {
       ...values,
       subject,
       language,

@@ -1465,6 +1465,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const progressTitle = node("h3", App.t("frontend.admin_updates.deployment_status"), "fw-bold mb-4");
   const progressEmpty = node("div", App.t("frontend.admin_updates.no_update_job_has_run_yet"), "text-muted");
   const progressJob = node("div", "", "d-none");
+  progressJob.dataset.updateProgress = "";
   const progressTop = node("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-3");
   const progressName = node("div", "", "fw-bold text-gray-900");
   const progressBadge = badge("", "primary");
@@ -1721,8 +1722,11 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       )
         return;
       if (!active() || !(await App.ensureRecentAuth()) || !active()) return;
-      await request("/rollback", { method: "POST", body: { commit: item.sha, confirm: "ROLLBACK" } });
-      toast(App.t("frontend.admin_updates.rollback_started"));
+      const response = await request("/rollback", { method: "POST", body: { commit: item.sha, confirm: "ROLLBACK" } });
+      const result = response?.data || response;
+      if (result?.started === false && result.reason === "already_on_target") {
+        toast(App.t("frontend.admin_updates.rollback_already_running", { sha: short(item.sha) }));
+      } else toast(App.t("frontend.admin_updates.rollback_started"));
     } catch (error) {
       toast(error.message || App.t("frontend.admin_updates.rollback_failed"), true);
     } finally {
@@ -1811,14 +1815,23 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
 
     progressEmpty.classList.add("d-none");
     progressJob.classList.remove("d-none");
-    const color = job.status === "success" ? "success" : job.status === "failed" ? "danger" : "primary";
+    const rollback = job.action === "rollback";
+    const unverified = rollback && job.status === "success" && (!job.target || job.runtimeSha !== job.target);
+    const color = unverified
+      ? "warning"
+      : job.status === "success"
+        ? "success"
+        : job.status === "failed"
+          ? "danger"
+          : "primary";
     progressName.textContent =
       (job.action === "rollback" ? App.t("frontend.admin_updates.rollback") : App.t("frontend.admin_updates.deploy")) +
       " · " +
       short(job.target);
     progressBadge.className = "badge badge-light-" + color;
-    progressBadge.textContent =
-      job.status === "success"
+    progressBadge.textContent = unverified
+      ? App.t("frontend.admin_updates.rollback_runtime_unverified")
+      : job.status === "success"
         ? App.t("frontend.admin_updates.success")
         : job.status === "failed"
           ? App.t("frontend.admin_updates.failed")
@@ -1827,7 +1840,26 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     const percent = Math.min(100, Math.max(0, Number(job.progress) || 0));
     progressBar.className = "progress-bar bg-" + color;
     progressBar.style.width = percent + "%";
-    progressMessage.textContent = (job.message || "") + " · " + percent + "%";
+    const rollbackMessages = new Map([
+      ["creating_backup", App.t("frontend.admin_updates.rollback_creating_backup")],
+      ["backup_completed", App.t("frontend.admin_updates.rollback_backup_ready")],
+      ["rolling_back", App.t("frontend.admin_updates.rollback_applying")],
+      ["rollback_runtime_unknown", App.t("frontend.admin_updates.rollback_runtime_unknown")],
+      ["rollback_runtime_mismatch", App.t("frontend.admin_updates.rollback_runtime_mismatch")],
+      ["completed", App.t("frontend.admin_updates.rollback_runtime_verified")]
+    ]);
+    progressMessage.textContent =
+      (unverified
+        ? App.t("frontend.admin_updates.rollback_runtime_unverified")
+        : rollback
+          ? rollbackMessages.get(job.message) ||
+            (job.status === "failed" ? App.t("frontend.admin_updates.rollback_failed") : "")
+          : job.message || "") +
+      " · " +
+      percent +
+      "%";
+    if (rollback && !unverified && job.status === "success" && /^[a-f0-9]{40}$/.test(job.runtimeSha || ""))
+      progressMessage.textContent += " · " + short(job.runtimeSha);
     progressStarted.textContent =
       App.t("frontend.admin_updates.started") +
       date(job.startedAt) +

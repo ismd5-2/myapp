@@ -17,6 +17,8 @@ const events = require("./eventBus");
 const userCache = require("./user");
 const lock = require("./operationLock");
 const AppError = require("./appError");
+const User = require("../models/User");
+const flagCsv = require("./featureFlagCsv");
 const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_ROWS = 500;
 const DEFINITIONS = Object.freeze({
@@ -204,7 +206,7 @@ function summary(entries) {
     unchanged: entries.filter(e => e.action === "unchanged").length
   };
 }
-async function preview(req, bundle) {
+async function preview(req, bundle, csv = null) {
   object(bundle, ["format", "version", "resources", "exportedAt"]);
   if (
     bundle.format !== "core-data" ||
@@ -217,7 +219,7 @@ async function preview(req, bundle) {
   if (!names.length) invalid();
   check(req, names, true);
   const entries = [],
-    errors = [],
+    errors = csv ? csv.errors.map(row => ({ resource: "features", ...row })) : [],
     seen = new Set();
   let rows = 0;
   for (const resource of names) {
@@ -235,6 +237,10 @@ async function preview(req, bundle) {
           if (["configs", "site"].includes(resource) && doc && typeof doc.value !== typeof entry.value.value)
             invalid(409);
           const old = before(entry, doc);
+          if (csv && old) {
+            entry.value.roles = old.roles || [];
+            entry.value.users = old.users || [];
+          }
           const next =
             resource === "layout" ? Object.fromEntries(layout.SLOTS.map(slot => [slot, value[slot]])) : entry.value;
           entries.push({
@@ -250,7 +256,11 @@ async function preview(req, bundle) {
         }
       } catch (error) {
         if (!(error instanceof AppError)) throw error;
-        errors.push({ resource, row: index + 1, error: error.statusCode === 409 ? "protected" : "invalid" });
+        errors.push({
+          resource,
+          row: csv?.rows[index].row ?? index + 1,
+          error: error.statusCode === 409 ? "protected" : "invalid"
+        });
       }
     }
   }
@@ -278,6 +288,22 @@ async function preview(req, bundle) {
     items: entries.map(({ resource, key, action, before, after }) => ({ resource, key, action, before, after }))
   };
 }
+async function previewCsv(req, source) {
+  check(req, ["features"], true);
+  const csv = flagCsv.parse(source, MAX_BYTES, MAX_ROWS);
+  if (!csv.rows.length)
+    return {
+      valid: false,
+      errors: csv.errors.map(row => ({ resource: "features", ...row })),
+      summary: summary([]),
+      items: []
+    };
+  return preview(
+    req,
+    { format: "core-data", version: 1, resources: { features: csv.rows.map(row => row.value) } },
+    csv
+  );
+}
 async function writeEntry(entry, actor) {
   if (entry.resource === "layout") {
     const state = await layout.get();
@@ -293,7 +319,12 @@ async function writeEntry(entry, actor) {
       }
     : { ...entry.value, ...(entry.resource === "features" ? { updatedBy: actor } : {}) };
   if (!entry.documentId) {
-    await model.create({ key: entry.key, ...value, ...(entry.resource === "roles" ? { createdBy: actor } : {}) });
+    await model.create({
+      key: entry.key,
+      ...value,
+      ...(entry.resource === "roles" ? { createdBy: actor } : {}),
+      ...(entry.resource === "features" ? { revision: 1 } : {})
+    });
     return;
   }
   const filter = {
@@ -302,9 +333,15 @@ async function writeEntry(entry, actor) {
     updatedAt: entry.updatedAt ? new Date(entry.updatedAt) : { $exists: false }
   };
   Object.assign(filter, entry.before);
-  if (entry.resource === "features") filter._trash = { $exists: false };
+  const patch = { $set: value };
+  if (entry.resource === "features") {
+    filter._trash = { $exists: false };
+    if (entry.revision === 0) filter.$or = [{ revision: 0 }, { revision: { $exists: false } }];
+    else filter.revision = entry.revision;
+    patch.$inc = { revision: 1 };
+  }
   if (entry.resource === "roles") filter.builtIn = false;
-  const result = await model.updateOne(filter, { $set: value }, { runValidators: true });
+  const result = await model.updateOne(filter, patch, { runValidators: true });
   if (result.matchedCount !== 1) invalid(409);
 }
 async function refresh(changed) {
@@ -414,9 +451,14 @@ async function apply(req, id) {
     }
   });
 }
-async function exportBundle(req, resources) {
+async function exportBundle(req, resources, filter) {
   if (!Array.isArray(resources) || !resources.length || new Set(resources).size !== resources.length) invalid();
   check(req, resources);
+  if (filter !== undefined) {
+    object(filter, ["q"]);
+    if (resources.length !== 1 || resources[0] !== "features" || typeof filter.q !== "string" || filter.q.length > 100)
+      invalid();
+  }
   return tasks.run(
     { kind: "data_export", title: "Data export", actor: req.user._id, metadata: { resources: resources.join(",") } },
     async () => {
@@ -431,7 +473,20 @@ async function exportBundle(req, resources) {
               .limit(editorPolicy.unlimited() ? 0 : MAX_ROWS + 1)
               .lean()
           ).map(doc => portable(resource, doc));
-        else if (resource === "features")
+        else if (resource === "features" && filter) {
+          rows = [];
+          const fold = value => value.normalize("NFC").toLocaleLowerCase();
+          const term = fold(filter.q.trim());
+          const cursor = Feature.find({ _trash: { $exists: false } })
+            .sort({ key: 1 })
+            .lean()
+            .cursor();
+          for await (const doc of cursor) {
+            if (!fold([doc.name, doc.key, doc.description, ...(doc.roles || [])].join(" ")).includes(term)) continue;
+            rows.push(portable(resource, doc));
+            if (rows.length > editorPolicy.cap(MAX_ROWS)) invalid(413);
+          }
+        } else if (resource === "features")
           rows = (
             await Feature.find({ _trash: { $exists: false } })
               .sort({ key: 1 })
@@ -476,6 +531,12 @@ async function exportBundle(req, resources) {
         bundle.resources[resource] = rows.map(row => normalize(resource, row));
       }
       if (Buffer.byteLength(JSON.stringify(bundle)) > editorPolicy.cap(MAX_BYTES)) invalid(413);
+      if (filter) {
+        const user = await User.findById(req.user._id).select("role permissions active status").lean();
+        if (!user || user.active === false || user.status !== "active" || user.permissions?.login === false)
+          throw new AppError(403, "errors.forbidden");
+        check({ user }, resources);
+      }
       await audit.record(req, {
         action: "data_transfer.export",
         resource: "data_transfer",
@@ -503,4 +564,4 @@ async function history(req, query = {}) {
   ]);
   return { items, total, page, limit };
 }
-module.exports = { init, catalog, normalize, preview, apply, exportBundle, history, MAX_BYTES, MAX_ROWS };
+module.exports = { init, catalog, normalize, preview, previewCsv, apply, exportBundle, history, MAX_BYTES, MAX_ROWS };

@@ -148,12 +148,16 @@ router.get("/preview-document/:token", async (req, res) => {
   const sections = layout.resolve(draft, { user: req.user });
   const selected = draft.pages.find(page => item.slot === "page:" + page.slug);
   const legalSlot = /^legal:(about|terms|privacy):(vi|en)$/.exec(String(item.slot));
+  const lang = legalSlot?.[2] || req.lang;
   const editable = item.edit && (selected || ["header", "footer", "homepage"].includes(item.slot));
   const body = legalSlot
-    ? '<main class="app-legal-page mx-auto p-5"><article class="legal-prose">' +
-      (draft.legalPages[legalSlot[1]][legalSlot[2]] ||
-        "<p>No custom content. The public page uses the default template.</p>") +
-      "</article></main>"
+    ? await require("../services/view").renderPage(
+        "legal/" + legalSlot[1],
+        require("../services/view").commonData(
+          { ...req, user: null, lang, t: require("../services/i18n").translator(lang) },
+          { siteLayout: { legalPages: draft.legalPages } }
+        )
+      )
     : editable
       ? (selected || draft[item.slot]).html
       : selected
@@ -166,7 +170,7 @@ router.get("/preview-document/:token", async (req, res) => {
   res
     .type("html")
     .send(
-      `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${appearance.escape(base)}/"><link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css"><style>${style}</style>${scripts ? draft.head : ""}</head><body><div id="appearance-preview-content">${body}</div>${scripts ? `<script>${code}</script>` : ""}</body></html>`
+      `<!doctype html><html lang="${appearance.escape(lang || "vi")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${appearance.escape(base)}/"><link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css"><style>${style}</style>${scripts ? draft.head : ""}</head><body><div id="appearance-preview-content">${body}</div>${scripts ? `<script>${code}</script>` : ""}</body></html>`
     );
 });
 for (const action of ["save", "publish", "restore"])

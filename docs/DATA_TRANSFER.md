@@ -1,6 +1,6 @@
 # Data Import / Export Center — core 1.24.0
 
-Admin → Hệ Thống Nâng Cao → Nhập / Xuất dữ liệu. Dùng gói JSON có version; cấu trúc lồng nhau, arrays và HTML được giữ trong JSON nên chưa cần CSV/ZIP. Đây là chuyển cấu hình có chọn lọc; backup/restore hệ thống vẫn dùng Backup Center.
+Admin → Hệ Thống Nâng Cao → Nhập / Xuất dữ liệu. Gói JSON có phiên bản giữ được cấu trúc lồng nhau và HTML. Định dạng CSV dành cho các trường cơ bản của cờ tính năng. Dùng Backup Center để sao lưu và phục hồi toàn hệ thống.
 
 ## Resource và quyền
 
@@ -46,11 +46,15 @@ Ví dụ tối thiểu:
 | --- | --- |
 | GET / | Resource có thể đọc/ghi + giới hạn |
 | POST /export với {resources:[...]} | Trả bundle JSON trong data; cần transfer.read + read grants dù dùng POST, ghi SystemTask/Audit |
+| POST /export với {resources:["features"],filter:{q:"…"}} | Xuất toàn bộ cờ khớp tìm kiếm trên bảng Cờ tính năng. Kiểm quyền tài khoản và quyền đọc lần nữa trước khi trả dữ liệu. |
 | POST /preview với bundle | Validate toàn gói, chuẩn hóa/sanitize, so sánh create/update/unchanged; valid=false trả lỗi resource/row, không tạo plan |
+| POST /preview-csv với {csv:"…"} | Xem trước CSV cờ tính năng qua cùng luồng plan và xác nhận. Lỗi trả số dòng trong tệp. |
 | POST /:id/apply với {} | Chỉ nhận plan ID đã preview; không nhận payload thay thế |
 | GET /history?page=1&limit=10 | Metadata preview/import của chính tài khoản; không trả nội dung gói |
 
 API dùng auth session + CSRF và admin middleware hiện có. File được đọc ở client rồi gửi JSON; server không nhận đường dẫn hay ZIP tùy ý. UI tải file bằng Blob sau export, textarea đổi nội dung lập tức hủy preview đang hiển thị. Hủy SweetAlert không gọi apply.
+
+CSV dùng UTF-8, chấp nhận BOM và nghỉ dòng trong ô có dấu ngoặc kép. Tiêu đề cột theo thứ tự `key,name,description,enabled,rollout`. Giới hạn CSV là 2 MiB và 500 dòng dữ liệu. `enabled` nhận `true` hoặc `false`, `rollout` từ 0 đến 100. Bản ghi cùng mã cập nhật các trường CSV và giữ nhóm, tài khoản mục tiêu. Mã lặp trong cùng tệp và bản ghi đang ở thùng rác là lỗi. Xem trước có lỗi sẽ chặn xác nhận. Nếu dữ liệu đổi sau khi đã ghi một số dòng, lịch sử và Trung tâm tác vụ ghi số dòng đã áp dụng.
 
 ## Preview, conflict và kết quả
 

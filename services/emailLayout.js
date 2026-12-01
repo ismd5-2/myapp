@@ -40,19 +40,20 @@ function textHtml(value) {
   return escapeHtml(value).replace(/\r?\n/g, "<br>");
 }
 
-function render({ subject = "", bodyHtml = "", actionUrl = "", actionLabel = "" } = {}) {
+function render({ subject = "", bodyHtml = "", actionUrl = "", actionLabel = "", language } = {}) {
   const appName = String(config.get("app_name", process.env.APP_NAME || "Application") || "Application").trim();
   const safeAction = /^https:\/\//i.test(String(actionUrl || "")) ? String(actionUrl) : "";
+  const locale = (language || config.get("site_language", "vi")) === "en" ? "en" : "vi";
   const common = require("./documentTemplates").common("email");
   if (common?.mode === "full")
     return require("./documentTemplates").wrap("email", String(bodyHtml || ""), {
       subject,
       appName,
-      language: String(config.get("site_language", "vi")),
+      language: locale,
       year: new Date().getFullYear()
     });
   return ejs.render(source(), {
-    language: String(config.get("site_language", "vi")) === "en" ? "en" : "vi",
+    language: locale,
     subject: String(subject || "").slice(0, 500),
     appName,
     description: String(config.get("siteDescription", config.get("site_description", appName)) || ""),

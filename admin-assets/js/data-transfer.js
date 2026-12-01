@@ -61,6 +61,21 @@ window.renderDataTransfer = async (host, vi, has, active) => {
     importBody = node("div", "", "card-body");
   importBody.append(node("h4", App.t("frontend.data_transfer.import"), "fw-semibold mb-4"));
   const writable = catalog.resources.filter(resource => resource.writable);
+  const formats = node("select", "", "form-select mb-3 mw-350px");
+  formats.id = "data-transfer-format";
+  const formatLabel = node("label", App.t("frontend.data_transfer.import_format"), "form-label");
+  formatLabel.htmlFor = formats.id;
+  for (const [value, label] of [
+    ["json", "JSON"],
+    ["csv", App.t("frontend.data_transfer.feature_csv")]
+  ]) {
+    if (value === "csv" && !writable.some(resource => resource.key === "features")) continue;
+    const option = node("option", label);
+    option.value = value;
+    formats.append(option);
+  }
+  const csvGuide = node("p", App.t("frontend.data_transfer.csv_guide"), "text-muted mb-3");
+  csvGuide.hidden = true;
   const file = node("input", "", "form-control mb-4");
   file.type = "file";
   file.accept = ".json,application/json";
@@ -93,6 +108,9 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       App.t("frontend.data_transfer.can_import") + writable.map(resource => labels[resource.key]).join(", "),
       "text-muted"
     ),
+    formatLabel,
+    formats,
+    csvGuide,
     fileLabel,
     uploadBox,
     sourceLabel,
@@ -141,6 +159,18 @@ window.renderDataTransfer = async (host, vi, has, active) => {
     preview.replaceChildren();
   };
   source.addEventListener("input", invalidate);
+  formats.addEventListener("change", () => {
+    const csv = formats.value === "csv";
+    csvGuide.hidden = !csv;
+    file.accept = csv ? ".csv,text/csv" : ".json,application/json";
+    fileLabel.textContent = App.t(
+      csv ? "frontend.data_transfer.choose_csv" : "frontend.data_transfer.choose_json_file"
+    );
+    sourceLabel.textContent = App.t(
+      csv ? "frontend.data_transfer.paste_csv" : "frontend.data_transfer.or_paste_json_package"
+    );
+    invalidate();
+  });
   const statusText = value =>
     ({
       preview: App.t("frontend.data_transfer.validated"),
@@ -151,7 +181,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
   const run = async work => {
     if (busy || !live()) return;
     busy = true;
-    [exportButton, previewButton, applyButton, file, source].forEach(el => {
+    [exportButton, previewButton, applyButton, file, source, formats].forEach(el => {
       el.disabled = true;
     });
     try {
@@ -160,7 +190,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       if (live()) App.toast(error.message, true);
     } finally {
       busy = false;
-      [exportButton, previewButton, applyButton, file, source].forEach(el => {
+      [exportButton, previewButton, applyButton, file, source, formats].forEach(el => {
         el.disabled = false;
       });
       exportButton.disabled = !checks.length;
@@ -173,6 +203,10 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       invalidate();
       const selected = file.files[0];
       if (!selected) return;
+      if (/\.csv$/i.test(selected.name) && [...formats.options].some(option => option.value === "csv")) {
+        formats.value = "csv";
+        formats.dispatchEvent(new Event("change"));
+      }
       if (catalog.maxBytes && selected.size > catalog.maxBytes)
         throw new Error(App.t("frontend.data_transfer.file_exceeds_2_mb"));
       const value = await selected.text();
@@ -200,14 +234,18 @@ window.renderDataTransfer = async (host, vi, has, active) => {
     run(async () => {
       invalidate();
       previewInfinite?.destroy();
-      let bundle;
-      try {
-        if (catalog.maxBytes && new Blob([source.value]).size > catalog.maxBytes) throw new Error();
-        bundle = JSON.parse(source.value);
-      } catch {
-        throw new Error(App.t("frontend.data_transfer.invalid_json_or_exceeds_2_mb"));
+      const csv = formats.value === "csv";
+      let payload;
+      if (csv) payload = { csv: source.value };
+      else {
+        try {
+          if (catalog.maxBytes && new Blob([source.value]).size > catalog.maxBytes) throw new Error();
+          payload = JSON.parse(source.value);
+        } catch {
+          throw new Error(App.t("frontend.data_transfer.invalid_json_or_exceeds_2_mb"));
+        }
       }
-      const result = await request("/preview", { method: "POST", body: bundle });
+      const result = await request(csv ? "/preview-csv" : "/preview", { method: "POST", body: payload });
       if (!live()) return;
       if (!result.valid) {
         const list = node("ul");
@@ -219,9 +257,13 @@ window.renderDataTransfer = async (host, vi, has, active) => {
                 " #" +
                 error.row +
                 ": " +
-                (error.error === "protected"
-                  ? App.t("frontend.data_transfer.built_in_or_trashed_record")
-                  : App.t("frontend.data_transfer.invalid_fields_types_duplicate_key_or_values"))
+                App.t(
+                  {
+                    protected: "frontend.data_transfer.built_in_or_trashed_record",
+                    csv_header: "frontend.data_transfer.csv_bad_header",
+                    csv_syntax: "frontend.data_transfer.csv_bad_quotes"
+                  }[error.error] || "frontend.data_transfer.invalid_fields_types_duplicate_key_or_values"
+                )
             )
           )
         );

@@ -1,3 +1,7 @@
+## Core C3, C5 và C6 — 2026-12-01
+
+Updater xác minh SHA runtime trước khi ghi kết quả hoàn tác thành công và liên kết SHA nguồn, SHA đích với bản sao lưu. Nhập CSV cờ tính năng dùng cùng kế hoạch xem trước và xác nhận với JSON. Xuất từ bảng cờ dùng bộ lọc tìm kiếm hiện hành. Studio có quyền xuất bản riêng và dùng mẫu công khai cho xem trước pháp lý Việt–Anh. Thiết lập website có email liên hệ công khai tùy chọn. Bằng chứng kiểm thử và phát hành ghi trong PR.
+
 ## Core C4 — thông báo và việc cần xử lý — 2026-12-01
 
 Tổng quan đánh dấu bản sao mới nhất thiếu biên nhận xác minh và hiện trạng thái triển khai cần xử lý. Trung tâm tác vụ cung cấp thông báo trong ứng dụng, mặc định tắt, cho yêu cầu khôi phục có hồ sơ đã ký và lượt triển khai thủ công có audit tương ứng. Mỗi kết quả theo mã nguồn tác vụ chỉ có một thông báo cho người yêu cầu. Nếu mất quyền, tài khoản không thấy thông báo trong danh sách và không mở được chi tiết. Hộp thông báo hỗ trợ lọc tin chưa đọc. Tác vụ triển khai tự động tiếp tục xuất hiện trong Tổng quan và Quản lý cập nhật theo quyền.

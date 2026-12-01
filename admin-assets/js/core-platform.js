@@ -2854,6 +2854,38 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       isActive: () => !destroyed && current === "features",
       append: (rows, { target }) => target.append(...rows.map(renderRow))
     });
+    if (has("transfer.read")) {
+      const download = node(
+        "button",
+        App.t("frontend.data_transfer.export_filtered_flags"),
+        "btn btn-sm btn-light-primary mb-3"
+      );
+      download.type = "button";
+      download.dataset.exportFilteredFlags = "";
+      download.addEventListener("click", async () => {
+        download.disabled = true;
+        try {
+          const bundle = await request("/api/admin/core/data-transfer/export", {
+            method: "POST",
+            body: { resources: ["features"], filter: { q: pager.getQuery().q || "" } }
+          });
+          if (destroyed || current !== "features") return;
+          const url = URL.createObjectURL(new Blob([JSON.stringify(bundle)], { type: "application/json" }));
+          const link = node("a");
+          link.href = url;
+          link.download = "feature-flags.json";
+          document.body.append(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 0);
+        } catch (error) {
+          if (!destroyed && current === "features") App.toast(error.message, true);
+        } finally {
+          download.disabled = false;
+        }
+      });
+      shell.wrap.before(download);
+    }
     own("features", () => pager.destroy());
     await pager.ready;
   }

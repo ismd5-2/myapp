@@ -759,6 +759,7 @@
     }
 
     const controller = {
+      getQuery: () => ({ ...query }),
       reload(nextQuery = {}) {
         query = search ? { q: search.value.trim(), ...nextQuery } : { ...nextQuery };
         if (search) search.value = query.q || "";

@@ -59,3 +59,35 @@ test("shared email layout stays compatible with email clients and mirrors verify
   assert.match(verifyPage, /dynamicConfig\.site_logo/);
   assert.match(verifyPage, /card-body/);
 });
+
+test("email subject, text and HTML use the recipient language, with site language as the fallback", t => {
+  t.mock.method(config, "get", (key, fallback) => (key === "site_language" ? "en" : fallback));
+  const draft = {
+    subject: "Thông báo {{name}}",
+    body: "Xin chào {{name}}",
+    subjects: { en: "Notice {{name}}" },
+    bodies: { en: "Hello {{name}}" },
+    mode: "full",
+    layout: "standalone",
+    html: { vi: "<p>Tiếng Việt {{name}} {{language}}</p>", en: "<p>English {{name}} {{language}}</p>" }
+  };
+  const vi = templates.render("welcome", { name: "Quang", language: "vi" }, draft);
+  assert.equal(vi.subject, "Thông báo Quang");
+  assert.equal(vi.text, "Xin chào Quang");
+  assert.match(vi.html, /Tiếng Việt Quang vi/);
+  const fallback = templates.render("welcome", { name: "Quang" }, draft);
+  assert.equal(fallback.subject, "Notice Quang");
+  assert.match(fallback.html, /English Quang en/);
+  const plain = templates.render(
+    "welcome",
+    { name: "Quang", language: "vi" },
+    {
+      subject: draft.subject,
+      body: draft.body
+    }
+  );
+  assert.match(plain.html, /<html lang="vi">/);
+  const enAction = templates.render("verification", { language: "en", link: "https://example.invalid/verify" });
+  assert.match(enAction.html, /<html lang="en">/);
+  assert.match(enAction.html, />Verify email<\/a>/);
+});

@@ -26,11 +26,18 @@ function normalizeLanguage(input) {
   return require("./i18n").normalize(input);
 }
 
+function publicContactEmail(input) {
+  if (typeof input !== "string") return "";
+  const email = input.trim();
+  return email.length <= 254 && /^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/.test(email) ? email : "";
+}
+
 function get() {
   const appName = String(value("app_name", process.env.APP_NAME || "Application") || "").trim() || "Application";
   return {
     appName,
     description: String(value("siteDescription", value("site_description", appName)) || ""),
+    contactEmail: publicContactEmail(value("site_public_contact_email", "")),
     logo: String(value("site_logo", "/media/logos/logo-2.svg") || "/media/logos/logo-2.svg"),
     favicon: String(value("site_shortcut_icon", "/media/logos/favicon.ico") || "/media/logos/favicon.ico"),
     pwa: {
@@ -69,6 +76,22 @@ async function update(input = {}) {
 
   const description = String(input.description ?? current.description).trim();
   if (description.length > editorPolicy.cap(500)) throw new AppError(400, "admin.site_settings_invalid");
+  let contactRecord = [];
+  if (input.contactEmail !== undefined) {
+    if (
+      typeof input.contactEmail !== "string" ||
+      (input.contactEmail.trim() && !publicContactEmail(input.contactEmail))
+    )
+      throw new AppError(400, "admin.site_settings_invalid");
+    contactRecord = [
+      {
+        key: "site_public_contact_email",
+        value: publicContactEmail(input.contactEmail),
+        type: "string",
+        description: "Public contact email"
+      }
+    ];
+  }
 
   const theme = normalizeTheme(input.theme ?? current.theme);
   const pageLoader = input.pageLoader ?? current.pageLoader;
@@ -122,6 +145,7 @@ async function update(input = {}) {
   if (current.singleLoginSession && !singleLoginSession) await require("./sessionPolicy").enforce(true);
   await config.setMany([
     ...loginRecords,
+    ...contactRecord,
     { key: "app_name", value: appName, type: "string", description: "Application display name" },
     { key: "site_title", value: appName, type: "string", description: "Site title" },
     { key: "siteDescription", value: description, type: "string", description: "Site description" },
@@ -328,6 +352,7 @@ module.exports = {
       .map(item => item.code);
   },
   get,
+  publicContactEmail,
   update,
   updateLogo,
   updateFavicon,

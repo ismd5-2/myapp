@@ -1846,6 +1846,12 @@ router.post(
     const commit = validation.text(req.body?.commit, { min: 40, max: 40 });
     if (!commit || !/^[0-9a-f]{40}$/i.test(commit) || req.body?.confirm !== "ROLLBACK")
       throw new AppError(400, "errors.validation");
+    const confirmed = await services.audit.record(req, {
+      action: "system.rollback_confirmed",
+      resource: "system",
+      target: commit.toLowerCase()
+    });
+    if (!confirmed) throw new AppError(503, "errors.service_unavailable");
     const result = await services.systemUpdates.trigger("rollback", commit);
     await services.audit.record(req, {
       action: "system.rollback_requested",

@@ -305,7 +305,7 @@
       },
       "primary"
     );
-    publish.disabled = !allowed("layout.write");
+    publish.disabled = !allowed("layout.publish");
     header.append(publish);
     host.append(header, navigation, content);
     const mainActions = [
