@@ -1304,16 +1304,21 @@ router.get("/system/diagnostics", async (req, res) => {
   const report = {
     preflight: await require("../services/preflight").run(),
     health: await services.systemHealth.snapshot(),
-    monitor: require("../services/operationalMonitor").latest()
+    monitor: await require("../services/operationalMonitor").latest()
   };
   res.attachment("app-diagnostics.json").json(services.logger.clean(report));
 });
-router.get("/system/monitor", (req, res) =>
+router.get("/system/monitor", async (req, res) =>
   res.apiSuccess({
     settings: require("../services/operationalMonitor").settings(),
-    latest: require("../services/operationalMonitor").latest()
+    latest: await require("../services/operationalMonitor").latest()
   })
 );
+router.get("/system/monitor/history", async (req, res) => {
+  if (!services.permissionEngine.can(req.user, "system.read")) throw new AppError(403, "errors.forbidden");
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await require("../services/operationalMonitor").history(req.query));
+});
 router.put("/system/monitor", async (req, res) => {
   const result = await require("../services/operationalMonitor").update(req.body);
   await services.audit.record(req, { action: "operations.settings", resource: "system" });
@@ -2063,7 +2068,8 @@ router.get("/system/logs", async (req, res) => {
     return res.apiSuccess(
       await tablePresentation.mongoPage(SystemLog, filter, req.query, {
         limit,
-        select: "-details",
+        select:
+          "time level message requestId method path statusCode createdAt updatedAt nodeId nodeLabel serviceRole releaseSha causeKey incidentGroupKey details.traceId",
         maxTimeMS: 5000,
         serialize: presentSystemLog
       })
@@ -2072,6 +2078,7 @@ router.get("/system/logs", async (req, res) => {
   const items = await SystemLog.find(filter)
     .sort(after ? { _id: 1 } : { _id: -1 })
     .limit(limit)
+    .maxTimeMS(2500)
     .lean();
   return res.apiSuccess(items.map(presentSystemLog));
 });

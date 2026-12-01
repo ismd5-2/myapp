@@ -1,3 +1,9 @@
+## Giám sát & sự cố — 2026-12-01
+
+SLO & công suất tách lịch sử theo khoảng, giữ số liệu cục bộ khi nguồn cụm lỗi và giữ sự cố đang mở khi chưa có số đo phục hồi. Chẩn đoán trả kết quả cùng ngưỡng cho từng phép kiểm tra. Truy vết tính p95 trên API hoàn tất của máy đang phục vụ, tách mức cảnh báo và hỗ trợ lọc span. [Phạm vi rà soát và nghiệm thu](ADMIN_MONITORING_UPGRADE.md).
+
+Mã trên nhánh Giám sát thêm biểu đồ công suất, tốc độ tiêu hao theo đoạn 5 phút có độ phủ, lịch sử chẩn đoán 30 ngày với liên kết sự cố và điều hướng Trace ID qua Nhật ký hệ thống và Giám sát API.
+
 ## Nhật ký quản trị và hệ thống · Giai đoạn 2
 
 Các hạng mục nâng cấp gồm liên kết kết quả tác vụ, ngữ cảnh nguồn phát log, nhóm lỗi, lịch sử tài nguyên, so sánh phát hành, cảnh báo quản trị, sức khỏe ghi log và giữ bằng chứng. Xem [hợp đồng nghiệp vụ và vận hành](ADMIN_JOURNALS_PHASE2.md).

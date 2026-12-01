@@ -6,6 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const service = require("../../services/sloCapacity");
+const budget = require("../../services/sloBudget");
 
 const root = path.join(__dirname, "..", "..");
 const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf8"));
@@ -66,6 +67,104 @@ test("P4 capacity threshold evaluation returns only meaningful breaches", () => 
     breaches.map(item => item.key),
     ["requestRps", "jobBacklog"]
   );
+});
+
+test("SLO keeps local measurements available when MongoDB is disconnected", async () => {
+  const results = await Promise.all([1, 24, 168].map(historyHours => service.snapshot({ historyHours })));
+  assert.deepEqual(
+    results.map(value => value.baseline.hours),
+    [1, 24, 168]
+  );
+  for (const [index, result] of results.entries()) {
+    assert.equal(result.measuredAt, results[0].measuredAt);
+    assert.equal(result.cluster.localOnly, true);
+    assert.equal(result.capacity.mongodb.status, "down");
+    assert.equal(result.capacity.jobs.backlog, null);
+    assert.equal(result.capacity.webhooks.status, "unavailable");
+    assert.equal(result.baseline.available, false);
+    assert.equal(result.baseline.summary.peakJobBacklog, null);
+    assert.equal(result.baseline.hours, [1, 24, 168][index]);
+  }
+});
+
+test("SLO resolves incidents only once the group has usable measurements", async t => {
+  const incidents = require("../../services/incidents");
+  const events = require("../../services/eventBus");
+  t.mock.method(incidents, "capture", async () => ({ _id: "fixture" }));
+  const setStatus = t.mock.method(incidents, "setStatus", async () => {});
+  const emit = t.mock.method(events, "emit", async () => {});
+  const { evaluate } = service.__test;
+  const policy = service.DEFAULT_SETTINGS.slo.auth;
+  const read = status => ({
+    cluster: { status: "healthy" },
+    settings: { ...service.DEFAULT_SETTINGS, alertConsecutive: 1 },
+    slo: { auth: { status, policy, errorRatePct: 5, latency: { p95Ms: 200 } } },
+    breaches: []
+  });
+  await evaluate(read("breach"));
+  await evaluate(read("insufficient"));
+  assert.equal(setStatus.mock.callCount(), 0);
+  await evaluate(read("healthy"));
+  assert.deepEqual(setStatus.mock.calls[0].arguments, ["fixture", "resolved"]);
+  assert.deepEqual(
+    emit.mock.calls.map(call => call.arguments[0]),
+    ["slo.threshold.breached", "slo.threshold.recovered"]
+  );
+});
+
+test("SLO budget uses distinct completed intervals and preserves missing cluster samples", () => {
+  const end = Date.parse("2026-12-01T08:30:00Z");
+  const { BUCKET_MS, PUBLISH_DELAY_MS } = budget;
+  const traffic = {
+    api: new Map([
+      [end - BUCKET_MS - 10000, { count: 3, errors: 3 }],
+      [end - BUCKET_MS, { count: 100, errors: 1 }],
+      [end - 10000, { count: 100, errors: 3 }],
+      [end, { count: 10, errors: 10 }]
+    ])
+  };
+  const complete = budget.localBucket(traffic, end - 2 * BUCKET_MS, end + 1000);
+  assert.deepEqual(complete, { endsAt: end, groups: { api: { samples: 200, errors: 4 } } });
+  assert.equal(budget.localBucket(traffic, end - 1000, end + 1000).groups, null);
+  assert.equal(budget.mergeBucket([{ errorBudget: complete }, {}], complete, true).groups, null);
+  assert.equal(budget.mergeBucket([{ errorBudget: complete }], complete, false).groups, null);
+  const across = budget.mergeBucket([{ errorBudget: complete }, { errorBudget: complete }], complete, true);
+  assert.deepEqual(across.groups.api, { samples: 400, errors: 8 });
+  const rows = Array.from({ length: 72 }, (_, i) => ({
+    endsAt: end - i * BUCKET_MS,
+    groups: { api: { samples: 100, errors: i < 3 ? 2 : 0 } }
+  }));
+  const settings = { minSamples: 20, slo: { api: { targetPct: 99 } } };
+  const now = end + PUBLISH_DELAY_MS;
+  const windows = budget.summary(rows, settings, now).groups.api;
+  assert.deepEqual(
+    windows.slice(0, 2).map(window => window.rate),
+    [2, 0.5]
+  );
+  assert.ok(Math.abs(windows[2].rate - 1 / 12) < 1e-12);
+  assert.equal(budget.summary(rows.slice(1), settings, now).groups.api[0].status, "incomplete");
+  assert.equal(budget.summary(rows, { ...settings, minSamples: 301 }, now).groups.api[0].status, "insufficient");
+  assert.equal(
+    budget.summary(rows, { ...settings, slo: { api: { targetPct: 100 } } }, now).groups.api[0].status,
+    "exhausted"
+  );
+});
+
+test("capacity trend peaks within an hour and keeps empty and degraded intervals null", () => {
+  const from = Date.parse("2026-12-01T00:00:00Z");
+  const row = (minutes, jobBacklog, clusterComplete = true) => ({
+    measuredAt: new Date(from + minutes * 60000),
+    jobBacklog,
+    clusterComplete
+  });
+  const items = [row(5, 7), row(12, 9), row(72, 30, false), row(140, 0)];
+  const value = budget.trend(items, from, from + 179 * 60000, 6);
+  assert.equal(value.intervalMinutes, 60);
+  assert.deepEqual(
+    value.points.map(item => item.jobBacklog),
+    [9, null, 0]
+  );
+  assert.equal(budget.trend(items, from, from + 60 * 60000, 1).intervalMinutes, 5);
 });
 
 test("P4 is wired once through service index, app lifecycle, workers, realtime, retention and admin UI", () => {

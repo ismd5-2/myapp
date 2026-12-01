@@ -1,3 +1,7 @@
+## Giám sát & sự cố — nghiệm thu
+
+Tiêu hao ngân sách lỗi, biểu đồ công suất, lưu lịch sử kiểm tra và liên kết Trace ID giữa các màn hình thuộc phạm vi [Giám sát & sự cố](ADMIN_MONITORING_UPGRADE.md#mở-rộng-trong-cùng-đợt). Bằng chứng cần đối chiếu trên production gồm độ phủ số liệu của cụm, lịch sử MongoDB và một Trace ID thật trong Tempo.
+
 ## Nhật ký quản trị và hệ thống · Giai đoạn 2
 
 Các hạng mục nâng cấp gồm liên kết kết quả tác vụ, ngữ cảnh nguồn phát log, nhóm lỗi, lịch sử tài nguyên, so sánh phát hành, cảnh báo quản trị, sức khỏe ghi log và giữ bằng chứng. Xem [hợp đồng nghiệp vụ và vận hành](ADMIN_JOURNALS_PHASE2.md).

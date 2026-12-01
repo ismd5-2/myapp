@@ -1,3 +1,12 @@
+## Giám sát & sự cố
+
+- SLO & công suất cho chọn mốc lịch sử, hiện backlog webhook đỉnh và phân biệt số liệu cục bộ với số liệu của cụm. Giữ sự cố mở khi chưa đủ dữ liệu xác nhận phục hồi.
+- Chẩn đoán / cảnh báo giữ kết quả từng phép đo, hiển thị ngưỡng và trạng thái dù một nguồn gặp lỗi.
+- Truy vết & hiệu năng tính p95 từ tất cả yêu cầu API hoàn tất trên máy đang phục vụ, lọc span theo dịch vụ hoặc lỗi và phân biệt các trạng thái tra cứu Tempo.
+- Thêm biểu đồ đỉnh công suất và tốc độ tiêu hao ngân sách lỗi trong 15 phút, 1 giờ và 6 giờ. Hiển thị độ phủ và giữ khoảng trống khi thiếu số đo.
+- Lịch sử chẩn đoán giữ 30 ngày trong MongoDB, ghi máy chủ và nguồn chạy. Cảnh báo cùng mã dùng chung cửa sổ 5 phút, kèm liên kết đến sự cố khi có quyền.
+- Mở truy vết từ Nhật ký hệ thống hoặc Giám sát API. Từ màn truy vết có thể mở lại các bản ghi khớp Trace ID.
+
 ## 1.85.1 — Email, tác vụ và danh sách người dùng — 01/12/2026
 
 - Chi tiết Email đã gửi mở trong hộp thoại. Hàng đợi tìm theo tiêu đề, mã hàng đợi hoặc người nhận của thư đơn.

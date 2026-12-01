@@ -139,7 +139,7 @@ async function recoveryCheck() {
     const dr = require("./disasterRecovery");
     const status = await dr.status();
     const backups = await require("./backup")
-      .list({ readOnly: true })
+      .list({ readOnly: true, includeSize: false })
       .catch(() => []);
     const backup = backups[0] || null;
     const drill = status.drill || null;

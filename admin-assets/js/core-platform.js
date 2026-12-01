@@ -3623,7 +3623,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       else if (id === "migrations") await renderMigrations();
       else if (id === "features") await renderFeatures();
       else if (id === "incidents") await renderIncidents();
-      else if (id === "tracing") own(id, await window.renderTraceMonitor(host, vi, has("system.write")));
+      else if (id === "tracing") own(id, window.renderTraceMonitor(host, vi, has("system.write"), has("api.read")));
     } catch (error) {
       if (!destroyed && current === id && generation === storageGeneration && host.isConnected) {
         App.toast(error.message, true);

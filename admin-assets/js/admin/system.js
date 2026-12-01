@@ -1743,12 +1743,13 @@
       const deepFilters = {};
       for (const [key, pattern] of [
         ["requestId", /^[A-Za-z0-9._:-]{1,160}$/],
+        ["traceId", /^(?!0{32}$)[a-f0-9]{32}$/i],
         ["recordId", /^[a-f0-9]{24}$/],
         ["releaseSha", /^[a-f0-9]{40}$/],
         ["causeKey", /^[a-f0-9]{64}$/]
       ]) {
         const value = deepLink.get(key);
-        if (pattern.test(value || "")) deepFilters[key] = value;
+        if (pattern.test(value || "")) deepFilters[key] = key === "traceId" ? value.toLowerCase() : value;
       }
       for (const key of ["from", "to"]) {
         const value = deepLink.get(key);
@@ -2119,6 +2120,12 @@
           item.append(
             node("div", App.t("frontend.audit_log.request_id") + " " + entry.requestId, "text-muted fs-8 text-break")
           );
+        if (/^(?!0{32}$)[a-f0-9]{32}$/.test(entry.traceId || "")) {
+          const link = node("a", App.t("trace_monitor.open_trace"), "btn btn-sm btn-light-primary mt-2 me-2");
+          link.href = "/admin?tab=core&coreTab=tracing&traceId=" + entry.traceId;
+          link.title = entry.traceId;
+          item.append(link);
+        }
         const details = button(
           App.t("frontend.system.show_error_stack_and_request_context"),
           () => {
@@ -2183,11 +2190,17 @@
           return;
         }
         for (const key of ["q", "traceId", "requestId", "nodeId", "releaseSha"]) next[key] = next[key].trim();
+        if (next.traceId && !/^(?!0{32}$)[a-f0-9]{32}$/i.test(next.traceId)) {
+          App.toast(App.t("trace_monitor.exact_id_required"), true);
+          return;
+        }
         if (!keepGroup) delete logFilters.causeKey;
         delete logFilters.recordId;
         Object.assign(logFilters, next);
         const url = new URL(location.href);
         for (const key of Object.keys(deepFilters)) url.searchParams.delete(key);
+        if (next.traceId) url.searchParams.set("traceId", next.traceId.toLowerCase());
+        else url.searchParams.delete("traceId");
         history.replaceState({ ...history.state, adminLogFilters: { ...logFilters } }, "", url);
         refresh.textContent = App.t("login_security.refresh");
         liveItems.replaceChildren();
@@ -2347,7 +2360,10 @@
         },
         operations: async () => {
           await loadScript("/api/admin/assets/js/admin-operations.js");
-          operationsCleanup = await window.renderOperations(panel, vi, { canWrite: hasGrant("system.write") });
+          operationsCleanup = await window.renderOperations(panel, vi, {
+            canWrite: hasGrant("system.write"),
+            canReadIncidents: hasGrant("incidents.read")
+          });
           window.__adminOperationsCleanup = operationsCleanup;
         },
         outbox: async () => {

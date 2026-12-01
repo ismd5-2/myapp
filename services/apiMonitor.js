@@ -7,6 +7,7 @@ const { match } = require("path-to-regexp");
 const Config = require("../models/Config");
 const Event = require("../models/ApiMonitorEvent");
 const AppError = require("./appError");
+const validation = require("./validation");
 const { emitLocalPermission, apiMonitorWatching } = require("./realtime");
 
 const KEY = "api_monitor_policy";
@@ -272,6 +273,7 @@ function middleware(req, res, next) {
   const route = routeFor(req.method, req.path);
   const base = {
     requestId: req.id,
+    ...(/^(?!0{32}$)[a-f0-9]{32}$/.test(req.traceId || "") ? { traceId: req.traceId } : {}),
     method: req.method,
     route: (route?.route || require("./traceObservability").safePath(req)).slice(0, 220),
     at: new Date().toISOString(),
@@ -331,6 +333,7 @@ async function history(query = {}) {
   )
     throw new AppError(400, "errors.validation");
   const filter = {};
+  if (query.traceId !== undefined && query.traceId !== "") filter.traceId = validation.traceId(query.traceId);
   if (query.before !== undefined && query.cursor !== undefined && query.before !== query.cursor)
     throw new AppError(400, "errors.validation");
   const cursor = query.cursor ?? query.before;

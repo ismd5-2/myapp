@@ -8,6 +8,7 @@ const createApp = require("../../app");
 const User = require("../../models/User");
 const Config = require("../../models/Config");
 const SystemLog = require("../../models/SystemLog");
+const ApiEvent = require("../../models/ApiMonitorEvent");
 const services = require("../../services");
 const cache = require("../../services/cache");
 const cluster = require("../../services/realtimeCluster");
@@ -58,6 +59,23 @@ test(
         details: { durationMs: 300 + i, traceId: "a".repeat(32) }
       });
       await SystemLog.insertMany(Array.from({ length: 45 }, (_, i) => fixture(i)));
+      const traceId = "a".repeat(32);
+      await ApiEvent.insertMany([
+        { traceId, requestId: "fixture-matching", route: "/api/ui3/matching", method: "GET", statusCode: 200 },
+        {
+          traceId: "b".repeat(32),
+          requestId: "fixture-other",
+          route: "/api/ui3/other",
+          method: "GET",
+          statusCode: 200
+        },
+        { requestId: "fixture-legacy", route: "/api/ui3/legacy", method: "GET", statusCode: 200 }
+      ]);
+      await SystemLog.create({
+        level: "warn",
+        message: "fixture_other_trace",
+        details: { traceId: "b".repeat(32) }
+      });
       browser = await puppeteer.launch({
         executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
         headless: true,
@@ -130,13 +148,42 @@ test(
           data: {
             traceId: "a".repeat(32),
             durationMs: 123,
-            spans: [{ id: "b".repeat(16), name: "trace race result", service: "test", durationMs: 123, offsetMs: 0 }]
+            spans: [
+              { id: "b".repeat(16), name: "trace race result", service: "app", durationMs: 123, offsetMs: 0 },
+              {
+                id: "c".repeat(16),
+                name: "database fixture span",
+                service: "db",
+                durationMs: 30,
+                offsetMs: 10,
+                error: true
+              }
+            ]
           }
         })
       });
       await page.waitForFunction(() =>
         document.querySelector("[data-admin-panel]").textContent.includes("trace race result")
       );
+      await page.select("select:has(option[value=db])", "db");
+      await page.waitForFunction(() => {
+        const text = document.querySelector("[data-admin-panel]").textContent;
+        return text.includes("database fixture span") && !text.includes("trace race result");
+      });
+      const apiLink = await page.$eval('a[href*="apiTab=history"][href*="traceId="]', el => el.getAttribute("href"));
+      const logLink = await page.$eval('a[href*="tab=logs"][href*="traceId="]', el => el.getAttribute("href"));
+      await page.evaluate(href => App.navigate(href), apiLink);
+      await page.waitForSelector('[data-api-monitor-history] [data-api-monitor-event="fixture-matching"]');
+      assert.equal(await page.$$eval("[data-api-monitor-history] [data-api-monitor-event]", rows => rows.length), 1);
+      assert.ok(await page.$('[data-api-monitor-history] a[href*="coreTab=tracing"]'));
+      await page.evaluate(href => App.navigate(href), logLink);
+      await page.waitForSelector('[data-log-key] a[href*="coreTab=tracing"]');
+      const evidence = await page.evaluate(async id => {
+        const logs = (await App.request("/api/admin/system/logs?traceId=" + id.toUpperCase())).data;
+        const exact = (await App.request("/api/admin/core/api-monitor/history?traceId=" + id)).data;
+        return { matches: logs.length, allMatch: logs.every(entry => entry.traceId === id), api: exact.items.length };
+      }, traceId);
+      assert.deepEqual(evidence, { matches: 46, allMatch: true, api: 1 });
       await page.evaluate(() => App.navigate("/profile?tab=profile"));
       await page.waitForFunction(() => !document.querySelector("[data-ui3-tracing-alerts]"), { timeout: 15000 });
       assert.equal(await page.evaluate(() => App.socket?.listeners("system:log").length || 0), 0);

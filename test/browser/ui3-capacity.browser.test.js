@@ -8,6 +8,7 @@ const createApp = require("../../app");
 const User = require("../../models/User");
 const Config = require("../../models/Config");
 const Node = require("../../models/ClusterCapacityNode");
+const Sample = require("../../models/SloCapacitySample");
 const services = require("../../services");
 const capacity = services.sloCapacity;
 const { httpClient, socketClient, until } = require("../helpers/core-client");
@@ -51,6 +52,12 @@ test(
       const base = "http://127.0.0.1:" + server.address().port;
       process.env.APP_URL = base;
       services.realtime.init(server);
+      const fourHoursAgo = new Date(Date.now() - 4 * 3600000);
+      await Sample.create({
+        bucket: fourHoursAgo,
+        measuredAt: fourHoursAgo,
+        summary: { capacity: { requestRatePerSecond: 12, jobs: { backlog: null }, webhooks: { backlog: 3 } } }
+      });
       await capacity.init();
       const value = await capacity.snapshot({ force: true });
       const summary = {
@@ -72,6 +79,10 @@ test(
       const auth = await services.auth.createSession(admin, { get: () => "UI3 capacity", ip: "127.0.0.1" });
       const client = await httpClient(base, auth.token);
       assert.equal((await client.request("/api/admin/system/capacity?hours=24")).status, 200);
+      const [hour, day] = await Promise.all([capacity.snapshot({ historyHours: 1 }), capacity.snapshot()]);
+      assert.equal(day.baseline.samples, hour.baseline.samples + 1);
+      assert.equal(day.baseline.items.find(item => +item.measuredAt === +fourHoursAgo).jobBacklog, null);
+      assert.equal(day.baseline.summary.peakWebhookBacklog, 3);
       browser = await puppeteer.launch({
         executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
         headless: true,
@@ -109,12 +120,24 @@ test(
               throw error;
             }
             if (lang === "vi" && theme === "light" && width === 1280) {
+              await page.waitForSelector("[data-capacity-trend] .apexcharts-canvas");
+              assert.equal(await page.$$eval('[data-error-budget-state="incomplete"]', nodes => nodes.length), 3);
+              await page.select("[data-capacity-trend-metric]", "webhookBacklog");
+              await page.waitForSelector("[data-capacity-trend] .apexcharts-canvas");
               const jump = '[data-table-id="admin.slo-nodes"] input[type="number"]';
               await page.$eval(jump, input => {
                 input.value = "2";
                 input.form.requestSubmit();
               });
               await page.waitForFunction(() => document.querySelectorAll("[data-cluster-nodes] tr").length === 14);
+              await page.select("[data-capacity-baseline-range]", "1");
+              await page.waitForFunction(
+                () => document.querySelector("[data-capacity-baseline-status]")?.dataset.hours === "1"
+              );
+              await page.select("[data-capacity-baseline-range]", "24");
+              await page.waitForFunction(
+                () => document.querySelector("[data-capacity-baseline-status]")?.dataset.hours === "24"
+              );
             }
             await page.waitForFunction(() => App.socket?.connected);
             assert.equal(await page.$$eval("[data-slo-groups] tr", rows => rows.length), 8);

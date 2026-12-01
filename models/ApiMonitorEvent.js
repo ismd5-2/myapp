@@ -5,6 +5,7 @@ const schema = new mongoose.Schema(
   {
     at: { type: Date, default: Date.now },
     requestId: { type: String, maxlength: 100 },
+    traceId: { type: String, match: /^(?!0{32}$)[a-f0-9]{32}$/ },
     node: { type: String, maxlength: 80 },
     method: { type: String, maxlength: 12 },
     route: { type: String, maxlength: 220 },
@@ -26,4 +27,5 @@ schema.index({ route: 1, at: -1 });
 schema.index({ category: 1, _id: -1 });
 schema.index({ method: 1, _id: -1 });
 schema.index({ success: 1, _id: -1 });
+schema.index({ traceId: 1, _id: -1 }, { partialFilterExpression: { traceId: { $exists: true } } });
 module.exports = mongoose.model("ApiMonitorEvent", schema);

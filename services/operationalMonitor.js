@@ -1,7 +1,14 @@
 const tls = require("tls");
+const os = require("node:os");
+const mongoose = require("mongoose");
 const config = require("./config");
 const logger = require("./logger");
 const backup = require("./backup");
+const AppError = require("./appError");
+const OperationsCheck = require("../models/OperationsCheck");
+const AlertSlot = require("../models/OperationsAlertSlot");
+const CHECK_INTERVAL_MS = 5 * 60000;
+const HISTORY_DAYS = 30;
 let timer = null,
   pending = null,
   latest = null;
@@ -15,6 +22,13 @@ function settings() {
   };
 }
 async function update(input) {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    (Object.hasOwn(input, "enabled") && typeof input.enabled !== "boolean")
+  )
+    throw new AppError(400, "errors.validation");
   const next = { ...settings(), ...input };
   for (const field of ["backupHours", "certificateDays", "diskPercent", "memoryPercent"])
     if (
@@ -22,7 +36,7 @@ async function update(input) {
       Number(next[field]) <= 0 ||
       (field.endsWith("Percent") && Number(next[field]) > 100)
     )
-      throw new (require("./appError"))(400, "errors.validation");
+      throw new AppError(400, "errors.validation");
   const names = {
     enabled: "operations_monitor_enabled",
     backupHours: "operations_backup_hours",
@@ -40,8 +54,15 @@ async function update(input) {
   return settings();
 }
 function certificate() {
-  const url = new URL(process.env.APP_URL);
-  if (url.protocol !== "https:") return Promise.resolve({ status: "development" });
+  let url;
+  try {
+    url = new URL(process.env.APP_URL);
+  } catch {
+    return Promise.resolve({ status: "unavailable" });
+  }
+  if (url.protocol === "http:" && ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname))
+    return Promise.resolve({ status: "development" });
+  if (url.protocol !== "https:") return Promise.resolve({ status: "unavailable" });
   return new Promise(resolve => {
     let socket,
       finished = false;
@@ -65,40 +86,172 @@ function certificate() {
         });
       }
     );
-    socket.once("error", () => done({ status: "unavailable" }));
+    socket.once("error", error => done({ status: error.code === "CERT_HAS_EXPIRED" ? "expired" : "unavailable" }));
   });
 }
-async function check() {
+async function alertIncident(code, now) {
+  const slot = Math.floor(now / CHECK_INTERVAL_MS);
+  const id = slot + ":" + code;
+  try {
+    await AlertSlot.create({ _id: id, expiresAt: new Date((slot + 2) * CHECK_INTERVAL_MS) });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    return (await AlertSlot.findById(id).maxTimeMS(2000).lean())?.incidentId;
+  }
+  const incident = await logger.error("operations." + code, { alert: true });
+  if (!incident?._id) return null;
+  const incidentId = String(incident._id);
+  await AlertSlot.updateOne({ _id: id }, { $set: { incidentId } }, { maxTimeMS: 2000 }).catch(() => {});
+  return incidentId;
+}
+
+async function history({ limit = 10, cursor } = {}) {
+  const size = Number(limit);
+  if (!Number.isInteger(size) || size < 1 || size > 50) throw new AppError(400, "errors.validation");
+  if (cursor !== undefined && (typeof cursor !== "string" || !/^[a-f0-9]{24}$/.test(cursor)))
+    throw new AppError(400, "errors.validation");
+  if (mongoose.connection.readyState !== 1) return { available: false, items: [], nextCursor: null };
+  try {
+    const items = await OperationsCheck.find({
+      checkedAt: { $gte: new Date(Date.now() - HISTORY_DAYS * 86400000) },
+      ...(cursor ? { _id: { $lt: cursor } } : {})
+    })
+      .sort({ _id: -1 })
+      .limit(size + 1)
+      .maxTimeMS(2000)
+      .lean();
+    return {
+      available: true,
+      items: items.slice(0, size).map(item => ({ ...item.result, id: String(item._id), stored: true })),
+      nextCursor: items.length > size ? String(items[size - 1]._id) : null
+    };
+  } catch {
+    return { available: false, items: [], nextCursor: null };
+  }
+}
+
+async function readLatest() {
+  const { items } = await history({ limit: 1 });
+  const stored = items[0];
+  return !stored || Date.parse(latest?.checkedAt) > Date.parse(stored.checkedAt) ? latest : stored;
+}
+
+async function check({ trigger = "manual" } = {}) {
   if (pending) return pending;
   pending = (async () => {
     const policy = settings();
-    const [health, backups, ssl, failedMail] = await Promise.all([
-      require("./systemHealth").snapshot(),
-      backup.list(),
-      certificate(),
-      require("../models/EmailOutbox").countDocuments({ status: "failed" })
+    const [healthResult, backupResult, sslResult, mailResult] = await Promise.allSettled([
+      Promise.resolve().then(() => require("./systemHealth").snapshot()),
+      Promise.resolve().then(() => backup.list({ readOnly: true, includeSize: false })),
+      Promise.resolve().then(certificate),
+      Promise.resolve().then(() => {
+        if (mongoose.connection.readyState !== 1) throw new Error("mongodb_unavailable");
+        return require("../models/EmailOutbox").countDocuments({ status: "failed" }).maxTimeMS(2000);
+      })
     ]);
+    const now = Date.now();
+    const health = healthResult.value;
+    const backups = backupResult.value || [];
+    const ssl = sslResult.value || { status: "unavailable" };
+    const failedMail = mailResult.value ?? null;
     const issues = [];
-    if (Number(health.disk?.usedPercent) >= policy.diskPercent) issues.push("disk_usage");
-    if (Number(health.memory?.usedPercent) >= policy.memoryPercent) issues.push("memory_usage");
-    if (!backups[0] || Date.now() - new Date(backups[0].createdAt).getTime() > policy.backupHours * 3600000)
-      issues.push("backup_overdue");
-    if (
-      require("./backupOffsite").settings().enabled &&
-      Date.now() - new Date(config.get("backup_offsite_last_success", 0)).getTime() > policy.backupHours * 3600000
-    )
-      issues.push("offsite_backup_overdue");
-    if (ssl.status === "valid" && ssl.days <= policy.certificateDays) issues.push("certificate_expiring");
-    else if (!["valid", "development"].includes(ssl.status)) issues.push("certificate_unavailable");
-    if (failedMail) issues.push("email_delivery_failed");
-    latest = {
-      checkedAt: new Date().toISOString(),
-      issues,
-      certificate: ssl,
-      lastBackup: backups[0]?.createdAt || null,
-      failedMail
+    const checks = {};
+    const add = (key, status, data, issue) => {
+      checks[key] = { status, ...data };
+      if (issue) issues.push(issue);
     };
-    if (policy.enabled) for (const code of issues) logger.error("operations." + code, { alert: true });
+    for (const [key, limit] of [
+      ["disk", policy.diskPercent],
+      ["memory", policy.memoryPercent]
+    ]) {
+      const used = health?.[key]?.usedPercent;
+      const exceeded = Number.isFinite(used) && used >= limit;
+      add(
+        key,
+        !Number.isFinite(used) ? "unavailable" : exceeded ? "warning" : "ok",
+        { value: used ?? null, limit },
+        exceeded ? key + "_usage" : null
+      );
+    }
+    const backupAt = backups.find(item => Number.isFinite(Date.parse(item.createdAt)))?.createdAt ?? null;
+    const offsiteEnabled = require("./backupOffsite").settings().enabled;
+    const offsiteAt = config.get("backup_offsite_last_success", null);
+    for (const [key, at, available, enabled] of [
+      ["backup", backupAt, backupResult.status === "fulfilled" && (!backups.length || !!backupAt), true],
+      ["offsite_backup", offsiteAt, !offsiteAt || Number.isFinite(Date.parse(offsiteAt)), offsiteEnabled]
+    ]) {
+      const age = at ? Math.max(0, (now - Date.parse(at)) / 3600000) : null;
+      const status = !enabled
+        ? "skipped"
+        : !available
+          ? "unavailable"
+          : age === null || age > policy.backupHours
+            ? "warning"
+            : "ok";
+      add(
+        key,
+        status,
+        { value: Number.isFinite(age) ? Math.round(age * 10) / 10 : null, limit: policy.backupHours },
+        status === "warning" ? key + "_overdue" : null
+      );
+    }
+    const certificateIssue =
+      ssl.status === "expired"
+        ? "certificate_expired"
+        : ssl.status === "valid" && ssl.days <= policy.certificateDays
+          ? "certificate_expiring"
+          : null;
+    const certificateStatus =
+      ssl.status === "development"
+        ? "skipped"
+        : certificateIssue
+          ? "warning"
+          : ssl.status === "valid" && Number.isFinite(ssl.days)
+            ? "ok"
+            : "unavailable";
+    add(
+      "certificate",
+      certificateStatus,
+      { value: ssl.days ?? null, limit: policy.certificateDays },
+      certificateIssue || (certificateStatus === "unavailable" ? "certificate_unavailable" : null)
+    );
+    add(
+      "mail",
+      failedMail === null ? "unavailable" : failedMail ? "warning" : "ok",
+      { value: failedMail, limit: 0 },
+      failedMail ? "email_delivery_failed" : null
+    );
+    const report = {
+      checkedAt: new Date(now).toISOString(),
+      source: String(process.env.CLUSTER_NODE_LABEL || os.hostname()).slice(0, 100),
+      trigger,
+      status: Object.values(checks).some(item => item.status === "unavailable")
+        ? "partial"
+        : issues.length
+          ? "warning"
+          : "ok",
+      issues,
+      checks,
+      certificate: ssl,
+      lastBackup: backupAt,
+      failedMail,
+      incidentIds: {}
+    };
+    let id = null;
+    if (mongoose.connection.readyState === 1) {
+      if (policy.enabled) {
+        const incidentIds = await Promise.allSettled(issues.map(code => alertIncident(code, now)));
+        for (const [index, result] of incidentIds.entries())
+          if (result.status === "fulfilled" && result.value) report.incidentIds[issues[index]] = result.value;
+      }
+      try {
+        const entry = await OperationsCheck.create({ checkedAt: new Date(now), result: report });
+        id = String(entry._id);
+      } catch (error) {
+        logger.warn("operations.history_store_failed", { error });
+      }
+    }
+    latest = { ...report, id, stored: id !== null };
     require("./realtime").emitLocalPermission?.("system.read", "operations:changed", latest);
     return latest;
   })().finally(() => (pending = null));
@@ -107,12 +260,13 @@ async function check() {
 function start() {
   if (timer) return;
   timer = setInterval(() => {
-    if (settings().enabled) check().catch(error => logger.warn("operations.monitor_failed", { error }));
-  }, 5 * 60000);
+    if (settings().enabled)
+      check({ trigger: "scheduled" }).catch(error => logger.warn("operations.monitor_failed", { error }));
+  }, CHECK_INTERVAL_MS);
   timer.unref();
 }
 function stop() {
   clearInterval(timer);
   timer = null;
 }
-module.exports = { settings, update, check, start, stop, latest: () => latest };
+module.exports = { settings, update, check, start, stop, latest: readLatest, history, __test: { alertIncident } };

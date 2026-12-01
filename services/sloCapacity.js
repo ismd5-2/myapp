@@ -7,12 +7,13 @@ const WebhookDelivery = require("../models/WebhookDelivery");
 const config = require("./config");
 const AppError = require("./appError");
 const clusterCapacity = require("./clusterCapacity");
+const sloBudget = require("./sloBudget");
 
 const CONFIG_KEY = "slo_capacity_settings";
 const WINDOW_MS = 15 * 60 * 1000;
-const MAX_SAMPLES = 5000;
 const SNAPSHOT_TTL_MS = 5000;
-const BASELINE_INTERVAL_MS = 5 * 60 * 1000;
+const BASELINE_INTERVAL_MS = sloBudget.BUCKET_MS;
+const PROCESS_STARTED_AT = Date.now() - process.uptime() * 1000;
 const BACKGROUND_INTERVAL_MS = 60 * 1000;
 const VIEW_INTERVAL_MS = 5000;
 const GROUPS = ["auth", "adminApi", "publicPages", "webhooks", "jobs", "bffWeb", "bffMobile", "bffAdmin", "api"];
@@ -46,8 +47,8 @@ const DEFAULT_SETTINGS = Object.freeze({
   }
 });
 
-const buffers = Object.fromEntries(GROUPS.map(name => [name, []]));
 const distributions = Object.fromEntries(GROUPS.map(name => [name, new Map()]));
+const baselineCache = new Map();
 const watchers = new Set();
 let latestLocal = null;
 let lastCpu = process.cpuUsage();
@@ -58,9 +59,8 @@ const loop = monitorEventLoopDelay({ resolution: 20 });
 let backgroundTimer = null;
 let viewerTimer = null;
 let loopTimer = null;
-let cached = null;
-let pending = null;
 let tick = 0;
+let lastBaselineBucket = 0;
 let lastLoop = { p50Ms: null, p95Ms: null, p99Ms: null, maxMs: null };
 
 function clone(value) {
@@ -117,7 +117,7 @@ async function updateSettings(input = {}) {
     if (input.capacity?.[key] !== undefined && Number(input.capacity[key]) !== normalized.capacity[key])
       throw new AppError(400, "errors.validation");
   await config.set(CONFIG_KEY, normalized, "object", "SLO and capacity thresholds", false);
-  cached = null;
+  metricCache = null;
   return normalized;
 }
 
@@ -135,24 +135,14 @@ function classify(req) {
   return null;
 }
 
-function prune(name, now = Date.now()) {
-  const items = buffers[name];
-  if (!items) return;
-  const cutoff = now - WINDOW_MS;
-  let first = 0;
-  while (first < items.length && items[first].at < cutoff) first += 1;
-  if (first) items.splice(0, first);
-  if (items.length > MAX_SAMPLES) items.splice(0, items.length - MAX_SAMPLES);
-}
-
 function record(name, durationMs, ok = true, statusCode = 200) {
-  if (!buffers[name]) return;
+  if (!Object.hasOwn(distributions, name)) return;
   const value = Number(durationMs);
   if (!Number.isFinite(value) || value < 0) return;
   const bucket = Math.floor(Date.now() / 10000) * 10000;
   const distribution = distributions[name];
-  for (const at of distribution.keys()) if (at < bucket - WINDOW_MS + 10000) distribution.delete(at);
-  if (!distribution.has(bucket))
+  if (!distribution.has(bucket)) {
+    for (const at of distribution.keys()) if (at < bucket - WINDOW_MS + 10000) distribution.delete(at);
     distribution.set(bucket, {
       histogram: clusterCapacity.BOUNDS.map(() => 0),
       count: 0,
@@ -161,6 +151,7 @@ function record(name, durationMs, ok = true, statusCode = 200) {
       throttled: 0,
       timeouts: 0
     });
+  }
   const metric = distribution.get(bucket);
   metric.count += 1;
   metric.errors += ok === true ? 0 : 1;
@@ -168,14 +159,6 @@ function record(name, durationMs, ok = true, statusCode = 200) {
   metric.throttled += Number(statusCode === 429);
   metric.timeouts += Number(statusCode === 408 || statusCode === 504);
   metric.histogram[clusterCapacity.BOUNDS.findIndex(bound => value <= bound)] += 1;
-  buffers[name].push({
-    at: Date.now(),
-    durationMs: Math.round(value * 10) / 10,
-    error: ok !== true,
-    statusCode: Number(statusCode) || 0
-  });
-  prune(name);
-  cached = null;
 }
 
 function recordJob(durationMs, ok = true) {
@@ -214,7 +197,6 @@ function percentile(sorted, value) {
 }
 
 function summary(name, policy, minSamples) {
-  prune(name);
   const bucket = Math.floor(Date.now() / 10000) * 10000;
   const distribution = distributions[name];
   for (const at of distribution.keys()) if (at < bucket - WINDOW_MS + 10000) distribution.delete(at);
@@ -279,42 +261,44 @@ async function dependencyMetrics() {
   } catch {
     redis = { status: "degraded", latencyMs: null };
   }
-  const [jobBacklog, jobRunning, oldestJob, webhookBacklog, webhookRunning, oldestWebhook] = await Promise.all([
-    CoreJob.countDocuments({ status: { $in: ["queued", "retry"] } }).maxTimeMS(1500),
-    CoreJob.countDocuments({ status: "running" }).maxTimeMS(1500),
-    CoreJob.findOne({ status: { $in: ["queued", "retry"] } })
-      .sort({ runAt: 1 })
-      .select("runAt createdAt")
-      .maxTimeMS(1500)
-      .lean(),
-    WebhookDelivery.countDocuments({ status: { $in: ["queued", "retry"] } }).maxTimeMS(1500),
-    WebhookDelivery.countDocuments({ status: "running" }).maxTimeMS(1500),
-    WebhookDelivery.findOne({ status: { $in: ["queued", "retry"] } })
-      .sort({ createdAt: 1 })
-      .select("createdAt")
-      .maxTimeMS(1500)
-      .lean()
-  ]);
+  const queue = async (model, dateField) => {
+    const unavailable = { status: "unavailable", backlog: null, running: null, oldestQueuedSeconds: null };
+    if (mongoStatus !== "up") return unavailable;
+    try {
+      const queued = { status: { $in: ["queued", "retry"] } };
+      const [backlog, running, oldest] = await Promise.all([
+        model.countDocuments(queued).maxTimeMS(1500),
+        model.countDocuments({ status: "running" }).maxTimeMS(1500),
+        model
+          .findOne(queued)
+          .sort({ [dateField]: 1 })
+          .select("runAt createdAt")
+          .maxTimeMS(1500)
+          .lean()
+      ]);
+      return {
+        status: "available",
+        backlog,
+        running,
+        oldestQueuedSeconds: oldest
+          ? Math.max(0, Math.round((now - new Date(oldest[dateField] || oldest.createdAt)) / 1000))
+          : 0
+      };
+    } catch {
+      return unavailable;
+    }
+  };
+  const [jobs, webhooks] = await Promise.all([queue(CoreJob, "runAt"), queue(WebhookDelivery, "createdAt")]);
   return {
     mongodb: { status: mongoStatus, latencyMs: mongoLatencyMs },
     redis,
-    jobs: {
-      backlog: jobBacklog,
-      running: jobRunning,
-      oldestQueuedSeconds: oldestJob
-        ? Math.max(0, Math.round((now - new Date(oldestJob.runAt || oldestJob.createdAt)) / 1000))
-        : 0
-    },
-    webhooks: {
-      backlog: webhookBacklog,
-      running: webhookRunning,
-      oldestQueuedSeconds: oldestWebhook ? Math.max(0, Math.round((now - new Date(oldestWebhook.createdAt)) / 1000)) : 0
-    }
+    jobs,
+    webhooks
   };
 }
 
-function capacityBreaches(capacity, policy) {
-  const checks = [
+function capacityChecks(capacity, policy) {
+  return [
     ["requestRps", capacity.requestRatePerSecond, policy.requestRps],
     ["jobBacklog", capacity.jobs.backlog, policy.jobBacklog],
     ["webhookBacklog", capacity.webhooks.backlog, policy.webhookBacklog],
@@ -325,16 +309,19 @@ function capacityBreaches(capacity, policy) {
     ["mongoLatencyMs", capacity.mongodb.latencyMs, policy.mongoLatencyMs],
     ["redisLatencyMs", capacity.redis.latencyMs, policy.redisLatencyMs]
   ];
-  return checks
+}
+
+function capacityBreaches(capacity, policy) {
+  return capacityChecks(capacity, policy)
     .filter(([, value, limit]) => Number.isFinite(value) && value > limit)
     .map(([key, value, limit]) => ({ key, value, limit }));
 }
 
 let metricCache = null,
   metricPending = null;
-async function metrics() {
+async function metrics({ force = false } = {}) {
   if (metricPending) return metricPending;
-  if (metricCache && Date.now() - Date.parse(metricCache.measuredAt) < SNAPSHOT_TTL_MS) return metricCache;
+  if (!force && metricCache && Date.now() - Date.parse(metricCache.measuredAt) < SNAPSHOT_TTL_MS) return metricCache;
   metricPending = current()
     .then(value => {
       metricCache = value;
@@ -384,33 +371,79 @@ async function current() {
     windowMinutes: WINDOW_MS / 60000,
     settings: policy,
     slo,
-    capacity
+    capacity,
+    errorBudget: sloBudget.localBucket(distributions, PROCESS_STARTED_AT)
   };
   const cluster = await clusterCapacity.snapshot(latestLocal);
   const breaches = capacityBreaches(cluster.capacity, policy.capacity);
   const sloBreaches = Object.values(cluster.slo).filter(item => item.status === "breach");
+  const incomplete = [deps.jobs.status, deps.webhooks.status].includes("unavailable");
   return {
     ...cluster,
-    status: sloBreaches.length || breaches.length || cluster.cluster.status !== "healthy" ? "warning" : "healthy",
+    status:
+      sloBreaches.length || breaches.length || cluster.cluster.status !== "healthy"
+        ? "warning"
+        : incomplete
+          ? "partial"
+          : Object.values(cluster.slo).every(item => item.status === "insufficient")
+            ? "insufficient"
+            : "healthy",
     breaches
   };
 }
 
 async function history(hours = 24) {
-  const safeHours = Math.max(1, Math.min(168, Number(hours) || 24));
-  const from = new Date(Date.now() - safeHours * 3600000);
-  const items = await Sample.find({ measuredAt: { $gte: from } })
-    .sort({ measuredAt: 1 })
-    .limit(2016)
-    .lean();
+  const safeHours = Math.max(1, Math.min(168, Math.trunc(Number(hours)) || 24));
+  const entry = baselineCache.get(safeHours);
+  if (entry && Date.now() - entry.startedAt < BACKGROUND_INTERVAL_MS) return entry.result;
+  const next = { startedAt: Date.now(), result: readHistory(safeHours) };
+  baselineCache.delete(safeHours);
+  baselineCache.set(safeHours, next);
+  if (baselineCache.size > 16) baselineCache.delete(baselineCache.keys().next().value);
+  const result = await next.result;
+  if (!result.available && baselineCache.get(safeHours) === next) baselineCache.delete(safeHours);
+  return result;
+}
+
+async function readHistory(safeHours) {
+  const now = Date.now();
+  const from = new Date(now - safeHours * 3600000);
+  const earliest = new Date(Math.min(+from, now - 6 * 3600000 - sloBudget.BUCKET_MS));
+  let items = [];
+  let available = false;
+  if (mongoose.connection.readyState === 1) {
+    try {
+      items = await Sample.find({ measuredAt: { $gte: earliest, $lte: new Date(now) } })
+        .sort({ measuredAt: -1 })
+        .limit(2016)
+        .select("measuredAt summary.status summary.capacity summary.clusterComplete summary.budget")
+        .maxTimeMS(2000)
+        .lean();
+      items.reverse();
+      available = true;
+    } catch {}
+  }
+  const budgetBuckets = items.map(item => item.summary?.budget);
+  items = items.filter(item => +item.measuredAt >= +from);
   const values = items.map(item => item.summary || {});
-  const requestRates = values.map(item => Number(item.capacity?.requestRatePerSecond)).filter(Number.isFinite);
-  const jobBacklogs = values.map(item => Number(item.capacity?.jobs?.backlog)).filter(Number.isFinite);
-  const webhookBacklogs = values.map(item => Number(item.capacity?.webhooks?.backlog)).filter(Number.isFinite);
-  const sockets = values.map(item => Number(item.capacity?.socketConnections)).filter(Number.isFinite);
+  const requestRates = values.map(item => item.capacity?.requestRatePerSecond).filter(Number.isFinite);
+  const jobBacklogs = values.map(item => item.capacity?.jobs?.backlog).filter(Number.isFinite);
+  const webhookBacklogs = values.map(item => item.capacity?.webhooks?.backlog).filter(Number.isFinite);
+  const sockets = values.map(item => item.capacity?.socketConnections).filter(Number.isFinite);
   const avg = list => (list.length ? Math.round((list.reduce((a, b) => a + b, 0) / list.length) * 100) / 100 : null);
   const peak = list => (list.length ? Math.max(...list) : null);
+  const readings = items.map(item => ({
+    measuredAt: item.measuredAt,
+    status: item.summary?.status || "unknown",
+    clusterComplete: item.summary?.clusterComplete,
+    requestRatePerSecond: item.summary?.capacity?.requestRatePerSecond ?? null,
+    jobBacklog: item.summary?.capacity?.jobs?.backlog ?? null,
+    webhookBacklog: item.summary?.capacity?.webhooks?.backlog ?? null,
+    socketConnections: item.summary?.capacity?.socketConnections ?? null,
+    eventLoopP95Ms: item.summary?.capacity?.eventLoop?.p95Ms ?? null
+  }));
   return {
+    available,
     hours: safeHours,
     samples: items.length,
     from,
@@ -421,32 +454,22 @@ async function history(hours = 24) {
       peakWebhookBacklog: peak(webhookBacklogs),
       peakSocketConnections: peak(sockets)
     },
-    items: items.map(item => ({
-      measuredAt: item.measuredAt,
-      status: item.summary?.status || "unknown",
-      requestRatePerSecond: item.summary?.capacity?.requestRatePerSecond ?? null,
-      jobBacklog: item.summary?.capacity?.jobs?.backlog ?? null,
-      webhookBacklog: item.summary?.capacity?.webhooks?.backlog ?? null,
-      socketConnections: item.summary?.capacity?.socketConnections ?? null,
-      eventLoopP95Ms: item.summary?.capacity?.eventLoop?.p95Ms ?? null
-    }))
+    items: readings,
+    trend: sloBudget.trend(readings, +from, now, safeHours),
+    budgetBuckets,
+    calculatedAt: now
   };
 }
 
 async function snapshot({ force = false, historyHours = 24 } = {}) {
-  if (pending) return pending;
-  if (!force && cached && Date.now() - Date.parse(cached.measuredAt) < SNAPSHOT_TTL_MS) return cached;
-  pending = (async () => {
-    const value = force ? await current() : await metrics();
-    value.baseline = await history(historyHours);
-    cached = value;
-    return value;
-  })();
-  try {
-    return await pending;
-  } finally {
-    pending = null;
-  }
+  const [value, baseline] = await Promise.all([metrics({ force }), history(historyHours)]);
+  const { budgetBuckets, calculatedAt, ...publicBaseline } = baseline;
+  const { errorBudget, ...publicValue } = value;
+  return {
+    ...publicValue,
+    baseline: publicBaseline,
+    budget: sloBudget.summary(budgetBuckets, value.settings, calculatedAt)
+  };
 }
 
 async function persist(value) {
@@ -456,13 +479,12 @@ async function persist(value) {
     status: value.status,
     slo: value.slo,
     capacity: value.capacity,
-    breaches: value.breaches
+    breaches: value.breaches,
+    clusterComplete: value.cluster.status === "healthy",
+    budget: value.errorBudget
   };
-  await Sample.updateOne(
-    { bucket },
-    { $set: { measuredAt, summary: summaryValue }, $setOnInsert: { bucket } },
-    { upsert: true }
-  );
+  await Sample.updateOne({ bucket }, { $setOnInsert: { bucket, measuredAt, summary: summaryValue } }, { upsert: true });
+  baselineCache.clear();
 }
 
 function severe(breach) {
@@ -515,6 +537,16 @@ async function evaluate(value) {
 
   for (const [key, state] of breachState) {
     if (activeKeys.has(key)) continue;
+    const group = key.startsWith("slo.") ? value.slo[key.slice(4)] : null;
+    const unknownCapacity =
+      key.startsWith("capacity.") &&
+      capacityChecks(value.capacity, value.settings.capacity).some(
+        ([name, reading]) => key === "capacity." + name && !Number.isFinite(reading)
+      );
+    if (group?.status === "insufficient" || unknownCapacity || value.cluster?.status === "degraded") {
+      state.streak = 0;
+      continue;
+    }
     if (state.incidentId) {
       await require("./incidents")
         .setStatus(state.incidentId, "resolved")
@@ -582,7 +614,8 @@ async function background() {
   if (backgroundPending) return;
   backgroundPending = true;
   try {
-    const value = await snapshot({ force: true, historyHours: 24 });
+    const value = await metrics({ force: true });
+    if (value.cluster.localOnly) return;
     tick += 1;
     if (tick % 5 === 0) await clusterCapacity.persist(latestLocal);
     const owner = await clusterCapacity.coordinator();
@@ -592,7 +625,15 @@ async function background() {
     await evaluate(value);
     const fenced = await clusterCapacity.saveBreaches(breachState);
     if (fenced.matchedCount !== 1) return;
-    if (tick % 5 === 0) await persist(value);
+    const budgetBucket = value.errorBudget?.endsAt;
+    if (
+      budgetBucket &&
+      budgetBucket !== lastBaselineBucket &&
+      Date.parse(value.measuredAt) - budgetBucket >= sloBudget.PUBLISH_DELAY_MS - BACKGROUND_INTERVAL_MS
+    ) {
+      await persist(value);
+      lastBaselineBucket = budgetBucket;
+    }
   } finally {
     backgroundPending = false;
   }
@@ -646,5 +687,5 @@ module.exports = {
   unsubscribe,
   init,
   stop,
-  __test: { normalizeSettings, percentile, summary, capacityBreaches }
+  __test: { normalizeSettings, percentile, summary, capacityBreaches, evaluate }
 };

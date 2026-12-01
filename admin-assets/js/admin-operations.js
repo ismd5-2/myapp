@@ -863,7 +863,7 @@
     };
   };
   window.renderOperations = (panel, vi, options = {}) => {
-    const t = key => App.t(`frontend.admin_operations.${key}`);
+    const t = (key, vars) => App.t(`frontend.admin_operations.${key}`, vars);
     const host = node("div");
     host.dataset.ui3Operations = "1";
     panel.replaceChildren(host);
@@ -920,21 +920,156 @@
     result.dataset.operationsResult = "1";
     const checks = node("div", "", "text-break");
     checks.dataset.operationsChecks = "1";
-    const show = data => {
-      if (!active()) return;
-      result.replaceChildren(
+    const renderReport = (target, data) => {
+      target.replaceChildren();
+      if (!data) {
+        target.append(node("p", t("monitor_no_snapshot"), "fw-semibold"));
+        return;
+      }
+      const issues = data.issues || [];
+      target.append(
         node(
           "p",
-          data
-            ? App.formatDateTime(data.checkedAt) + " · " + (data.issues.join(", ") || t("no_alerts"))
-            : t("monitor_no_snapshot"),
+          App.formatDateTime(data.checkedAt) +
+            " · " +
+            (data.status === "partial" ? t("monitor_partial") : issues.length ? t("monitor_warnings") : t("no_alerts")),
           "fw-semibold"
         )
       );
+      if (data.source)
+        target.append(node("p", [data.source, t("monitor_trigger." + data.trigger)].join(" · "), "text-muted"));
+      if (data.stored === false) target.append(node("p", t("monitor_not_saved"), "text-warning"));
+      if (issues.length) {
+        const issueList = node("ul", "", "mb-4");
+        for (const code of issues) {
+          const key = "frontend.admin_operations.monitor_issue." + code;
+          const label = App.t(key);
+          const item = node("li", label === key ? code : label);
+          item.dataset.operationsIssue = code;
+          const incident = data.incidentIds?.[code];
+          if (options.canReadIncidents && /^[a-f0-9]{24}$/.test(incident || "")) {
+            const link = node("a", App.t("incidents_v2.open_details"), "ms-2");
+            link.href = "/admin?tab=core&coreTab=incidents&focus=" + incident;
+            item.append(link);
+          }
+          issueList.append(item);
+        }
+        target.append(issueList);
+      }
+      if (!data.checks) return;
+      const grid = node("div", "", "row g-3 mb-5");
+      const format = new Intl.NumberFormat(vi ? "vi-VN" : "en-US", { maximumFractionDigits: 1 });
+      for (const [name, unit] of [
+        ["disk", "%"],
+        ["memory", "%"],
+        ["backup", t("monitor_hour_unit")],
+        ["offsite_backup", t("monitor_hour_unit")],
+        ["certificate", t("monitor_day_unit")],
+        ["mail", ""]
+      ]) {
+        const item = data.checks[name];
+        if (!item) continue;
+        const col = node("div", "", "col-12 col-sm-6 col-xl-4");
+        const card = node("div", "", "border rounded p-3 h-100");
+        card.dataset.operationsCheck = name;
+        const tone = { ok: "success", warning: "warning", unavailable: "danger", skipped: "secondary" }[item.status];
+        card.append(
+          node("div", t("monitor_check." + name), "fw-semibold"),
+          node("span", t("monitor_state." + item.status), "badge badge-light-" + tone + " my-2")
+        );
+        if (Number.isFinite(item.value))
+          card.append(
+            node(
+              "div",
+              t("monitor_reading", {
+                value: format.format(item.value) + unit,
+                limit: format.format(item.limit) + unit
+              }),
+              "text-muted fs-7"
+            )
+          );
+        col.append(card);
+        grid.append(col);
+      }
+      target.append(grid);
+    };
+    const historySection = node("section", "", "card card-body mt-5");
+    historySection.dataset.operationsHistory = "1";
+    const historyList = node("div", "", "d-flex flex-column gap-2");
+    const historyStatus = node("p", "", "text-muted");
+    historyStatus.setAttribute("role", "status");
+    const historyButton = node("button", t("monitor_history_more"), "btn btn-sm btn-light-primary align-self-start");
+    historyButton.type = "button";
+    historySection.append(
+      node("h3", t("monitor_history"), "fs-4"),
+      node("p", t("monitor_history_retention"), "text-muted"),
+      historyList,
+      historyStatus,
+      historyButton
+    );
+    const seenHistory = new Set();
+    let historyCursor = null;
+    let historyController = null;
+    let latestAt = 0;
+    function addHistory(data, prepend = false) {
+      if (!data?.id || !data.stored || seenHistory.has(data.id)) return;
+      seenHistory.add(data.id);
+      const item = node("details", "", "border rounded p-3 text-break");
+      item.dataset.operationCheckId = data.id;
+      const title = [App.formatDateTime(data.checkedAt), data.source, t("monitor_trigger." + data.trigger)].join(" · ");
+      const content = node("div", "", "mt-3");
+      item.append(node("summary", title, "fw-semibold"), content);
+      item.addEventListener("toggle", () => {
+        if (item.open && !content.hasChildNodes()) renderReport(content, data);
+      });
+      if (prepend) {
+        historyList.prepend(item);
+        if (historyStatus.textContent === t("monitor_history_empty")) historyStatus.textContent = "";
+      } else historyList.append(item);
+    }
+    async function loadHistory(reset = false) {
+      if (!active() || (!reset && historyController)) return;
+      historyController?.abort();
+      const controller = new AbortController();
+      historyController = controller;
+      historyButton.disabled = true;
+      const query = new URLSearchParams({ limit: "10" });
+      if (!reset && historyCursor) query.set("cursor", historyCursor);
+      try {
+        const data = await request("/api/admin/system/monitor/history?" + query, {}, controller);
+        if (!active() || controller.signal.aborted) return;
+        if (!data.available) throw new Error(t("monitor_history_unavailable"));
+        if (reset) {
+          historyList.replaceChildren();
+          seenHistory.clear();
+        }
+        data.items.forEach(item => addHistory(item));
+        historyCursor = data.nextCursor;
+        historyStatus.textContent = historyList.childElementCount ? "" : t("monitor_history_empty");
+        historyButton.hidden = !historyCursor;
+        historyButton.textContent = t("monitor_history_more");
+      } catch (error) {
+        if (!active() || controller.signal.aborted) return;
+        historyStatus.textContent = error.message;
+        historyButton.textContent = t("monitor_retry");
+        historyButton.hidden = false;
+      } finally {
+        if (historyController === controller) {
+          historyController = null;
+          if (active()) historyButton.disabled = false;
+        }
+      }
+    }
+    historyButton.addEventListener("click", () => loadHistory(!historyCursor));
+    const show = data => {
+      if (!active() || (data && Date.parse(data.checkedAt) < latestAt)) return;
+      if (data) latestAt = Math.max(latestAt, Date.parse(data.checkedAt));
+      renderReport(result, data);
     };
     const onUpdate = data => {
       eventVersion += 1;
       show(data);
+      addHistory(data, true);
     };
     const refresh = async () => {
       if (!active()) return;
@@ -996,7 +1131,8 @@
           try {
             const data = await request("/api/admin/system/monitor/check", { method: "POST", body: {} });
             if (version === eventVersion) show(data);
-            notify(t("check_completed"));
+            if (active()) addHistory(data, true);
+            notify(t(data.status === "partial" ? "monitor_partial" : "check_completed"));
           } catch (error) {
             notify(error.message, true);
           } finally {
@@ -1039,12 +1175,17 @@
       node("p", t("set_the_alert_recipient_in_system_logs_monitoring_runs_every_5_mi"), "text-muted"),
       App.actionMenu(actions, { label: t("operations_tools") }),
       result,
-      checks
+      checks,
+      historySection
     );
+    const onConnect = () => {
+      void refresh();
+      void loadHistory(true);
+    };
     retry.addEventListener("click", refresh);
     App.socket?.on("operations:changed", onUpdate);
-    App.socket?.on("connect", refresh);
-    void refresh();
+    App.socket?.on("connect", onConnect);
+    onConnect();
     return () => {
       disposed = true;
       generation += 1;
@@ -1053,7 +1194,7 @@
       retry.removeEventListener("click", refresh);
       form.onsubmit = null;
       App.socket?.off("operations:changed", onUpdate);
-      App.socket?.off("connect", refresh);
+      App.socket?.off("connect", onConnect);
     };
   };
 })();

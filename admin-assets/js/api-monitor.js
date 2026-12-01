@@ -46,7 +46,14 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     "system",
     "other"
   ];
-  const historyFilters = { method: "", result: "", category: "", q: "" };
+  const linkedTrace = new URLSearchParams(location.search).get("traceId") || "";
+  const historyFilters = {
+    method: "",
+    result: "",
+    category: "",
+    q: "",
+    traceId: /^(?!0{32}$)[a-f0-9]{32}$/i.test(linkedTrace) ? linkedTrace.toLowerCase() : ""
+  };
   let catalogCategory = "";
   const own = () => !destroyed && panel.isConnected && isActive();
 
@@ -194,6 +201,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
         durationMs: e.durationMs,
         category: e.category,
         requestId: e.requestId,
+        traceId: e.traceId,
         node: e.node,
         statusCode: e.statusCode,
         message: e.message,
@@ -206,6 +214,12 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
       cache?.set(e.requestId, detail);
     }
     more.append(detail);
+    if (options.has?.("system.read") && /^(?!0{32}$)[a-f0-9]{32}$/.test(e.traceId || "")) {
+      const link = el("a", App.t("trace_monitor.open_trace"), "btn btn-sm btn-light-primary mt-1");
+      link.href = "/admin?tab=core&coreTab=tracing&traceId=" + e.traceId;
+      link.title = e.traceId;
+      more.append(link);
+    }
     tr.append(a, b, c, d, more);
     return tr;
   };
@@ -312,7 +326,27 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
         if (own() && current === "history") historyPager?.reload(historyFilters);
       }, 250);
     });
-    top.append(search);
+    const traceForm = el("form", "", "d-flex flex-wrap gap-2");
+    const trace = el("input", "", "form-control form-control-sm w-auto mw-100");
+    trace.type = "search";
+    trace.maxLength = 32;
+    trace.placeholder = App.t("trace_monitor.trace_id");
+    trace.setAttribute("aria-label", trace.placeholder);
+    trace.value = historyFilters.traceId;
+    const applyTrace = btn(App.t("admin_p0.apply_filters"));
+    applyTrace.type = "submit";
+    traceForm.append(trace, applyTrace);
+    traceForm.addEventListener("submit", event => {
+      event.preventDefault();
+      const id = trace.value.trim().toLowerCase();
+      if (id && !/^(?!0{32}$)[a-f0-9]{32}$/.test(id)) {
+        App.toast(App.t("trace_monitor.exact_id_required"), true);
+        return;
+      }
+      historyFilters.traceId = id;
+      historyPager?.reload(historyFilters);
+    });
+    top.append(search, traceForm);
     const note = el(
       "p",
       overview.settings.record ? t("recording_7_days") : t("history_paused_readable"),
@@ -659,7 +693,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
   });
   try {
     await loadOverview();
-    if (own()) await show(options.initialTab === "management" ? "management" : "live");
+    if (own()) await show(["management", "history"].includes(options.initialTab) ? options.initialTab : "live");
   } catch (error) {
     if (own()) root.append(el("div", error.message, "alert alert-light-danger"));
   }

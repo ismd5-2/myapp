@@ -22,6 +22,12 @@ function objectId(value) {
   return value;
 }
 
+function traceId(value) {
+  if (typeof value !== "string" || !/^[a-f0-9]{32}$/i.test(value) || /^0{32}$/.test(value))
+    throw new AppError(400, "errors.validation");
+  return value.toLowerCase();
+}
+
 function enumValue(value, allowed) {
   return allowed.includes(value) ? value : null;
 }
@@ -30,4 +36,4 @@ function escapeRegex(value = "") {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-module.exports = { text, integer, objectId, enumValue, escapeRegex };
+module.exports = { text, integer, objectId, traceId, enumValue, escapeRegex };
