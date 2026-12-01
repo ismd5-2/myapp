@@ -1511,10 +1511,12 @@
           target.append(row);
         }
       };
+      const selectedBackup = new URLSearchParams(location.search).get("backupId") || "";
       backupInfinite = App.ui.dataTable({
         tableId: "admin.local-backups",
         exportColumns: [0, 1, 2],
         search: true,
+        query: { q: /^[0-9T.Z-]{10,64}$/.test(selectedBackup) ? selectedBackup : "" },
         target: body,
         mode: "cursor",
         isActive: active,

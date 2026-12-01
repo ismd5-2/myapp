@@ -183,6 +183,11 @@ test(
       assert.equal(changedSettings.payload.data.notificationsEnabled, false);
       assert.equal(changedSettings.payload.data.autoPurgeEnabled, false);
       assert.equal(changedSettings.payload.data.protectActiveTasks, true);
+      const enabledSettings = await settingsOnlyApi.request("/api/admin/system/tasks/settings", "PUT", {
+        notificationsEnabled: true
+      });
+      assert.equal(enabledSettings.status, 200);
+      assert.equal(enabledSettings.payload.data.notificationsEnabled, true);
 
       const outsiderSession = await services.auth.createSession(outsider, {
         get: () => "UTC no grants",
@@ -280,6 +285,42 @@ test(
       assert.equal(await page.evaluate(() => App.socket.listeners("task-center:changed").length), 1);
       assert.deepEqual(errors, []);
       await page.close();
+
+      const adminSession = await services.auth.createSession(admin, { get: () => "UTC notice", ip: "127.0.0.1" });
+      const oldNotice = await services.notification.create({
+        userId: admin.id,
+        title: "Earlier result",
+        skipEmail: true,
+        skipPush: true
+      });
+      await services.notification.markRead(admin.id, oldNotice.id, admin);
+      const notice = await services.notification.create({
+        userId: admin.id,
+        taskScope: "backup",
+        titleKey: "notifications.task_backup_failed",
+        messageKey: "notifications.task_result_message",
+        data: { url: "/admin?tab=tasks&task=" + backupTasks[0].id },
+        skipEmail: true,
+        skipPush: true
+      });
+      const personal = await browser.newPage();
+      await personal.setViewport({ width: 1280, height: 820 });
+      await personal.setCookie(...(await sessionCookies(base, adminSession.token)));
+      await personal.goto(base + "/profile", { waitUntil: "domcontentloaded" });
+      await personal.waitForSelector("[data-notification-toggle]", { visible: true });
+      await personal.click("[data-notification-toggle]");
+      await personal.waitForSelector('[data-notification-id="' + oldNotice.id + '"]', { visible: true });
+      await personal.click("[data-notification-unread-only]");
+      await personal.waitForSelector('[data-notification-id="' + oldNotice.id + '"]', { hidden: true });
+      await personal.click('[data-notification-id="' + notice.id + '"]');
+      await personal.waitForFunction(
+        id =>
+          new URLSearchParams(location.search).get("task") === id &&
+          document.querySelector("dialog[open]")?.textContent.includes("Hidden backup task"),
+        { timeout: 15000 },
+        backupTasks[0].id
+      );
+      await personal.close();
       t.diagnostic("Scoped rows: " + coreTasks.length + "; excluded category rows: " + backupTasks.length);
     } finally {
       if (previousUrl === undefined) delete process.env.APP_URL;

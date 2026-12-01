@@ -10,7 +10,7 @@ Triển khai đăng xuất tất cả phiên, mở rộng lịch sử cá nhân,
 
 C0 xác định đường gọi trên mã nguồn, nguồn trạng thái và fixture lab. C1 tập trung phiên đăng nhập, quyền hiệu lực và liên kết nhật ký. C2 dùng khôi phục bản sao cách ly để kiểm luồng từ xác nhận đến tác vụ và biên nhận. Xem [điểm tích hợp Core](PROJECT_STATUS.md#core-quangit-c0c2--2026-11-30).
 
-C3 đối chiếu cấu hình theo phiên bản, Feature Flags và việc xác minh deploy/rollback. C4 mở rộng hộp thông báo theo quyền. C5 chuẩn hóa luồng upload, nhập/xuất và thùng rác. C6 dùng lại Studio cho nội dung và Việt–Anh. Ghi bằng chứng Git, lab, CI và runtime riêng cho từng mốc.
+C3 đối chiếu cấu hình theo phiên bản, Feature Flags và việc xác minh deploy/rollback. C4 cung cấp Việc cần xử lý và thông báo trong ứng dụng cho người yêu cầu đủ quyền. Xem [phạm vi C4](PROJECT_STATUS.md#core-c4--thông-báo-và-việc-cần-xử-lý--2026-12-01). C5 chuẩn hóa luồng upload, nhập/xuất và thùng rác. C6 dùng lại Studio cho nội dung và Việt–Anh. Ghi bằng chứng Git, lab, CI và runtime riêng cho từng mốc.
 
 ## Metronic DataTables — phần còn lại
 

@@ -26,11 +26,11 @@ router.patch("/v1/me", scopes.requireScope("profile.write"), async (req, res) =>
   res.apiSuccess(await services.auth.updateProfile(req.user._id, { name }));
 });
 router.get("/v1/notifications", scopes.requireScope("notifications.read"), async (req, res) =>
-  res.apiSuccess(await services.notification.inbox(req.user._id, req.lang, req.query))
+  res.apiSuccess(await services.notification.inbox(req.user._id, req.lang, req.query, req.user))
 );
 router.patch("/v1/notifications/:id/read", scopes.requireScope("notifications.write"), async (req, res) => {
   validation.objectId(req.params.id);
-  if (!(await services.notification.markRead(req.user._id, req.params.id)))
+  if (!(await services.notification.markRead(req.user._id, req.params.id, req.user)))
     throw new AppError(404, "notifications.not_found");
   res.apiSuccess(null);
 });

@@ -46,6 +46,7 @@
     revision = 0;
   const opening = new Set();
   let trashMode = false,
+    unreadOnly = false,
     trashPage = 1,
     trashTotal = 0;
   const relative = new Intl.RelativeTimeFormat(vi ? "vi" : document.documentElement.lang || "en", {
@@ -58,10 +59,21 @@
     return el;
   };
   const trashToggle = node("button", App.t("frontend.trash.notification_trash"), "btn btn-sm btn-light ms-2");
+  const unreadToggle = node("button", App.t("notifications.unread_only"), "btn btn-sm btn-light ms-2");
+  unreadToggle.type = "button";
+  unreadToggle.dataset.notificationUnreadOnly = "";
+  unreadToggle.setAttribute("aria-pressed", "false");
+  unreadToggle.addEventListener("click", () => {
+    unreadOnly = !unreadOnly;
+    unreadToggle.setAttribute("aria-pressed", String(unreadOnly));
+    revision++;
+    refresh();
+  });
   trashToggle.type = "button";
-  status.parentElement.append(trashToggle);
+  status.parentElement.append(unreadToggle, trashToggle);
   trashToggle.addEventListener("click", () => {
     trashMode = !trashMode;
+    unreadToggle.hidden = trashMode;
     trashPage = 1;
     revision++;
     trashToggle.textContent = App.t(
@@ -188,6 +200,7 @@
         opening.delete(item.id);
         box.disabled = false;
         box.removeAttribute("aria-busy");
+        if (root.isConnected) void refresh();
       }
     });
     if (item.data?.approvalId && /^[a-f0-9]{24}$/i.test(item.data.approvalId)) {
@@ -341,7 +354,9 @@
         return;
       }
       const result = await request(
-        "/api/notifications/inbox?limit=20" + (append && nextCursor ? "&before=" + encodeURIComponent(nextCursor) : "")
+        "/api/notifications/inbox?limit=20" +
+          (unreadOnly ? "&unread=1" : "") +
+          (append && nextCursor ? "&before=" + encodeURIComponent(nextCursor) : "")
       );
       if (started !== revision) return;
       if (!append) list.replaceChildren();
@@ -350,7 +365,7 @@
         const empty = node("div", "", "text-center py-8 px-4");
         empty.append(
           node("span", "✓", "symbol-label fs-1 text-primary d-block mb-3"),
-          node("p", words.empty, "text-muted mb-0")
+          node("p", unreadOnly ? words.caughtUp : words.empty, "text-muted mb-0")
         );
         list.append(empty);
       }
@@ -483,7 +498,10 @@
       toggle.disabled = false;
     }
   });
-  window.addEventListener("notification:new", () => refresh());
+  window.addEventListener("notification:new", () => {
+    revision++;
+    void refresh();
+  });
   window.addEventListener("notifications:refresh", () => refresh());
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) refresh();

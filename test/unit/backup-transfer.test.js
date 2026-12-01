@@ -240,13 +240,17 @@ test("a recovery confirmation cannot approve a newly verified replacement or cha
     await fs.mkdir(path.join(directory, "mongodb"), { recursive: true });
     await fs.writeFile(path.join(directory, "mongodb/manifest.json"), JSON.stringify(manifest));
     await fs.writeFile(path.join(directory, "backup.json"), JSON.stringify({ id, database: manifest }));
+    assert.equal(await control.verificationReceipt(id), null);
     await control.recordVerification(id, { success: true });
+    assert.equal((await control.verificationReceipt(id)).result.success, true);
     const preview = await control.plan(id, "database");
     assert.equal(preview.allowed, true);
     await fs.writeFile(
       path.join(directory, "backup.json"),
       JSON.stringify({ id, database: manifest, reason: "replaced" })
     );
+    assert.equal((await control.verificationReceipt(id)).result.success, true);
+    assert.equal(await control.verification(id), null);
     await control.recordVerification(id, { success: true });
     await assert.rejects(
       control.enqueue(id, "database", preview.confirmation, "owner", {

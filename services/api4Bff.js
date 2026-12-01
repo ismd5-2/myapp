@@ -20,7 +20,7 @@ function principal(user) {
 async function web(req) {
   const [balance, inbox] = await Promise.all([
     wallet.get(req.user._id),
-    notification.inbox(req.user._id, req.lang, { limit: 5 })
+    notification.inbox(req.user._id, req.lang, { limit: 5 }, req.user)
   ]);
   return { client: "web", user: principal(req.user), wallet: balance, notifications: inbox };
 }
@@ -28,7 +28,7 @@ async function web(req) {
 async function mobile(req) {
   const [balance, inbox] = await Promise.all([
     wallet.get(req.user._id),
-    notification.inbox(req.user._id, req.lang, { limit: 10 })
+    notification.inbox(req.user._id, req.lang, { limit: 10 }, req.user)
   ]);
   return {
     client: "mobile",

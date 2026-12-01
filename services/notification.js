@@ -7,6 +7,17 @@ const i18n = require("./i18n");
 const realtime = require("./realtime");
 const preferences = require("./notificationPreferences");
 const logger = require("./logger");
+const taskAccess = require("./tasks/access");
+
+function visibleTo(userId, user) {
+  const scopes = [null];
+  if (user && String(user._id || user.id) === String(userId)) {
+    for (const scope of ["backup", "update"]) {
+      if (taskAccess.canReadCategory(user, scope)) scopes.push(scope);
+    }
+  }
+  return { user: userId, visible: { $ne: false }, _trash: { $exists: false }, taskScope: { $in: scopes } };
+}
 
 async function approvalStates(items, userId) {
   const ids = items
@@ -105,6 +116,7 @@ async function create({
   data = {},
   lang = "vi",
   dedupeKey,
+  taskScope,
   skipEmail = false,
   skipPush = false,
   forceInApp = false
@@ -114,6 +126,7 @@ async function create({
 
   const recipient = await preferences.resolve(userId);
   const channel = recipient.preferences[safeCategory];
+  if (taskScope && channel.inApp !== true) return null;
   const values = {
     user: userId,
     source: senderId ? "user" : "system",
@@ -126,7 +139,8 @@ async function create({
     title,
     message,
     params,
-    data
+    data,
+    ...(taskScope ? { taskScope } : {})
   };
 
   let item;
@@ -154,7 +168,7 @@ async function create({
   }
 
   const payload = serialize(await populateSender(item), lang);
-  if (values.visible) await realtime.emit(realtime.userChannel(userId), "notification:new", payload);
+  if (values.visible) await realtime.emit(realtime.userChannel(userId), "notification:new", taskScope ? {} : payload);
 
   if (channel.email === true && !skipEmail) await deliverEmail(recipient.user, payload);
 
@@ -169,9 +183,9 @@ async function create({
   return payload;
 }
 
-async function list(userId, lang, { limit = 30, unreadOnly = false } = {}) {
+async function list(userId, lang, { limit = 30, unreadOnly = false } = {}, user) {
   const safeLimit = Math.min(Math.max(Number(limit) || 30, 1), 100);
-  const query = { user: userId, visible: { $ne: false }, _trash: { $exists: false } };
+  const query = visibleTo(userId, user);
   if (unreadOnly) query.readAt = null;
   const items = await Notification.find(query)
     .sort({ createdAt: -1 })
@@ -181,23 +195,19 @@ async function list(userId, lang, { limit = 30, unreadOnly = false } = {}) {
   return (await approvalStates(items, userId)).map(item => serialize(item, lang));
 }
 
-async function markRead(userId, id) {
+async function markRead(userId, id, user) {
   return Notification.findOneAndUpdate(
-    { _id: id, user: userId, visible: { $ne: false }, _trash: { $exists: false } },
+    { _id: id, ...visibleTo(userId, user) },
     { $set: { readAt: new Date() } },
     { new: true }
   );
 }
 
-async function markAllRead(userId) {
-  return Notification.updateMany(
-    { user: userId, visible: { $ne: false }, readAt: null, _trash: { $exists: false } },
-    { $set: { readAt: new Date() } }
-  );
+async function markAllRead(userId, user) {
+  return Notification.updateMany({ ...visibleTo(userId, user), readAt: null }, { $set: { readAt: new Date() } });
 }
 
-async function inbox(userId, lang, params = {}) {
-  const validation = require("./validation");
+async function inbox(userId, lang, params = {}, user) {
   const AppError = require("./appError");
   const apiPagination = require("./apiPagination");
   const { limit, before } = apiPagination.parse(params, { defaultLimit: 20, maxLimit: 50 });
@@ -208,13 +218,13 @@ async function inbox(userId, lang, params = {}) {
     throw new AppError(400, "errors.validation");
   if (params.important !== undefined && !["0", "1"].includes(params.important))
     throw new AppError(400, "errors.validation");
+  if (params.unread !== undefined && !["0", "1"].includes(params.unread)) throw new AppError(400, "errors.validation");
   if (params.important === "1" && params.category) throw new AppError(400, "errors.validation");
   const count = limit;
   const important = params.important === "1" ? { category: { $in: ["security", "system"] } } : {};
   const query = {
-    user: userId,
-    visible: { $ne: false },
-    _trash: { $exists: false },
+    ...visibleTo(userId, user),
+    ...(params.unread === "1" ? { readAt: null } : {}),
     ...(before ? { _id: { $lt: before } } : {}),
     ...(params.category ? { category: params.category } : {}),
     ...important
@@ -226,10 +236,8 @@ async function inbox(userId, lang, params = {}) {
       .populate("sender", "name avatar")
       .lean(),
     Notification.countDocuments({
-      user: userId,
-      visible: { $ne: false },
+      ...visibleTo(userId, user),
       readAt: null,
-      _trash: { $exists: false },
       ...important
     })
   ]);

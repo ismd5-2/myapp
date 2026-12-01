@@ -1,3 +1,7 @@
+## Core C4 — thông báo và việc cần xử lý — 2026-12-01
+
+Tổng quan đánh dấu bản sao mới nhất thiếu biên nhận xác minh và hiện trạng thái triển khai cần xử lý. Trung tâm tác vụ cung cấp thông báo trong ứng dụng, mặc định tắt, cho yêu cầu khôi phục có hồ sơ đã ký và lượt triển khai thủ công có audit tương ứng. Mỗi kết quả theo mã nguồn tác vụ chỉ có một thông báo cho người yêu cầu. Nếu mất quyền, tài khoản không thấy thông báo trong danh sách và không mở được chi tiết. Hộp thông báo hỗ trợ lọc tin chưa đọc. Tác vụ triển khai tự động tiếp tục xuất hiện trong Tổng quan và Quản lý cập nhật theo quyền.
+
 ## Tóm tắt thay đổi bản cập nhật — 2026-12-01
 
 Quản lý cập nhật dùng khoảng Git SHA runtime → main để hiển thị tóm tắt từ phần thêm trong CHANGELOG.md, dự phòng bằng tiêu đề commit. Mỗi dòng lịch sử main đối chiếu với cha thứ nhất, luôn hiện SHA khi số phiên bản trùng. Email cập nhật mới và deploy dùng đúng khoảng SHA, giữ hàng đợi/chống trùng và không lấy ghi chú từ bản khác. Core chuyển sang 1.82.0; 1.81.1 là số cố định chưa được tăng qua các merge trước. Bằng chứng kiểm thử/CI và runtime được ghi riêng tại PR của thay đổi.

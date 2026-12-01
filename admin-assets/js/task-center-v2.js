@@ -976,16 +976,25 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
           const minutes = value / 60;
           return minutes % 60 === 0 ? String(minutes / 60) + " " + t("hours") : String(minutes) + " " + t("minutes");
         });
+        const delivery = node("label", "", "form-check form-switch");
+        const deliveryToggle = document.createElement("input");
+        deliveryToggle.type = "checkbox";
+        deliveryToggle.className = "form-check-input";
+        deliveryToggle.name = "notificationsEnabled";
+        deliveryToggle.checked = data.notificationsEnabled === true;
+        delivery.append(deliveryToggle, node("span", t("notification_in_app_toggle"), "form-check-label"));
         const saveStatus = node("div", "", "text-muted fs-7");
         saveStatus.setAttribute("role", "status");
         saveStatus.setAttribute("aria-live", "polite");
         const saveButton = node("button", t("save_settings"), "btn btn-sm btn-primary align-self-start");
         saveButton.type = "submit";
-        settingsForm.append(settingsFields, saveButton, saveStatus);
+        settingsForm.append(settingsFields, delivery, saveButton, saveStatus);
         settingsForm.addEventListener("submit", async event => {
           event.preventDefault();
           if (!active() || generation !== insightGeneration) return;
           const payload = Object.fromEntries([...controls].map(([key, select]) => [key, Number(select.value)]));
+          if (deliveryToggle.checked !== data.notificationsEnabled)
+            payload.notificationsEnabled = deliveryToggle.checked;
           for (const control of settingsForm.elements) control.disabled = true;
           saveStatus.className = "text-muted fs-7";
           saveStatus.textContent = t("saving_settings");
@@ -993,6 +1002,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
             const saved = await api("/api/admin/system/tasks/settings", { method: "PUT", body: payload });
             if (!active() || generation !== insightGeneration) return;
             for (const [key, select] of controls) select.value = String(saved[key]);
+            data.notificationsEnabled = deliveryToggle.checked = saved.notificationsEnabled === true;
             saveStatus.className = "text-success fs-7";
             saveStatus.textContent = t("settings_saved");
           } catch (error) {
@@ -1030,7 +1040,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
               sample?.previewOnly !== true ||
               sample.sent !== false ||
               sample.deliveryAvailable !== false ||
-              sample.providerConfigured !== false
+              sample.providerConfigured !== true
             )
               throw new Error(t("notification_preview_unsafe"));
             previewPanel.replaceChildren(
@@ -1058,13 +1068,6 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
           }
         });
         host.append(
-          node(
-            "div",
-            t("notification_policy") +
-              ": " +
-              (data.notificationsEnabled ? t("notifications_enabled") : t("notifications_provider_missing")),
-            "fw-semibold"
-          ),
           node("div", t("auto_purge_policy") + ": " + t("auto_purge_disabled"), "text-muted"),
           node("div", t("task_protections_locked"), "text-muted fs-7"),
           node("div", t("settings_policy_note"), "alert alert-info p-3 mb-0"),
