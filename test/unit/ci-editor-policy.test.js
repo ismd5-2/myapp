@@ -1,7 +1,13 @@
 "use strict";
 const test = require("node:test"),
   assert = require("node:assert/strict");
-const { editorAuthor, editorPath, mergedEditor, editorRunEvidence } = require("../../scripts/ci-editor-policy.cjs");
+const {
+  editorIdentity,
+  editorAuthor,
+  editorPath,
+  mergedEditor,
+  editorRunEvidence
+} = require("../../scripts/ci-editor-policy.cjs");
 const sha = "a".repeat(40),
   base = "b".repeat(40),
   merge = "c".repeat(40),
@@ -85,6 +91,32 @@ test("editor scope permits source but not workflows, deployment scripts or secre
   ])
     assert.equal(editorPath(p), false, p);
 });
+test("public editor admission binds both repositories and the configured App identity", () => {
+  const repo = { id: 1414460988, private: false, full_name: "ismd5-2/myapp" };
+  const publicPr = { ...pr, head: { ...pr.head, repo }, base: { ...pr.base, repo } };
+  assert.equal(editorAuthor(publicPr), true);
+  for (const replacement of [
+    { ...repo, id: 42 },
+    { ...repo, full_name: "fork/myapp" },
+    { ...repo, private: true }
+  ])
+    assert.equal(editorAuthor({ ...publicPr, base: { ...publicPr.base, repo: replacement } }), false);
+  const metadata = { repositoryId: 1414460988, appId: "123", botId: 1234, botLogin: "fixture-app[bot]", revision: 3 };
+  const identity = editorIdentity(JSON.stringify(metadata));
+  const otherApp = { ...publicPr, user: { id: 1234, login: "fixture-app[bot]", type: "Bot" } };
+  assert.equal(editorAuthor(otherApp, identity), true);
+  assert.equal(editorAuthor(publicPr, identity), false);
+  assert.equal(editorAuthor({ ...otherApp, user: { ...otherApp.user, login: "other[bot]" } }, identity), false);
+  for (const raw of [
+    "{",
+    "null",
+    JSON.stringify({ ...metadata, repositoryId: 42 }),
+    JSON.stringify({ ...metadata, botId: "1234" })
+  ]) {
+    assert.equal(editorIdentity(raw), null);
+    assert.equal(editorAuthor(publicPr, editorIdentity(raw)), false);
+  }
+});
 test("exact hosted CI required; only the deliberately skipped shared lab is exempt", () => {
   const lab = { ...run, id: 11, path: ".github/workflows/quangpro-lab-ci.yml", conclusion: "skipped" };
   const catalog = { total_count: 2, workflow_runs: [run, lab] };
@@ -118,15 +150,16 @@ test("required-suite CLI admits only exact App editor source PRs in strict mode"
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "editor-ci-policy-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const fake = `#!${process.execPath}
-const mode=process.env.FIXTURE, route=process.argv.at(-1), repo="issbase64/myapp", root="repos/"+repo;
+const mode=process.env.FIXTURE, route=process.argv.at(-1), repo=mode==="public_source"?"ismd5-2/myapp":"issbase64/myapp", root="repos/"+repo;
 const p=${JSON.stringify(pr)};
 p.state="open";p.draft=false;p.user.login="quangit-production-updates[bot]";p.head.repo.full_name=repo;p.changed_files=1;
 if(mode==="wrong_bot")p.user.id=1;
 if(mode==="wrong_branch")p.head.ref="feature";
 if(mode==="public")p.head.repo.private=false;
+if(mode==="public_source"){p.head.repo.private=false;p.base.repo={id:1414460988,private:false,full_name:repo};}
 if(mode==="truncated")p.changed_files=2;
 let data;
-if(route===root)data={id:1414460988,private:true,full_name:repo};
+if(route===root)data={id:1414460988,private:mode!=="public_source",full_name:repo,visibility:mode==="public_source"?"public":"private",default_branch:"main",fork:false,archived:false,owner:{id:362780920,login:"ismd5-2",type:"User"}};
 else if(route===root+"/pulls/7")data=p;
 else if(route===root+"/pulls/7/files?per_page=100")data=[[{filename:mode==="workflow"?".github/workflows/ci.yml":"README.md",...(mode==="rename"?{previous_filename:".github/workflows/ci.yml"}:{})}]];
 else if(route.startsWith(root+"/actions/runs?"))data=[{total_count:0,workflow_runs:[]}];
@@ -134,20 +167,30 @@ else {console.error("Unexpected fixture route");process.exit(1);}
 console.log(JSON.stringify(data));
 `;
   fs.writeFileSync(path.join(dir, "gh"), fake, { mode: 0o700 });
-  for (const mode of ["success", "wrong_bot", "wrong_branch", "public", "truncated", "workflow", "rename", "legacy"]) {
+  for (const mode of [
+    "success",
+    "public_source",
+    "wrong_bot",
+    "wrong_branch",
+    "public",
+    "truncated",
+    "workflow",
+    "rename",
+    "legacy"
+  ]) {
     const r = spawnSync(process.execPath, [path.join(__dirname, "../../scripts/ci-required-suites.cjs")], {
       encoding: "utf8",
       env: {
         ...process.env,
         PATH: dir + path.delimiter + process.env.PATH,
         FIXTURE: mode,
-        REPO: "issbase64/myapp",
+        REPO: mode === "public_source" ? "ismd5-2/myapp" : "issbase64/myapp",
         PR_NUMBER: "7",
         CI_EXPECTED_HEAD: sha,
         CI_STRICT_EVIDENCE: mode === "legacy" ? "false" : "true"
       }
     });
-    assert.equal(r.status, mode === "success" ? 0 : 2, mode + ": " + r.stderr);
+    assert.equal(r.status, ["success", "public_source"].includes(mode) ? 0 : 2, mode + ": " + r.stderr);
     assert.doesNotMatch(r.stderr, /Unexpected fixture route/);
   }
 });

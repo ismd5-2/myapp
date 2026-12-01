@@ -685,7 +685,17 @@
       "deploy_verify_aws_target": "Verify the approved AWS host before connecting over SSH",
       "deploy_prepare_runner_credential": "Prepare temporary CI credentials over SSH",
       "deploy_verified_commit": "Deploy verified commit",
-      "deploy_remove_runner_credential": "Remove temporary credentials from the host"
+      "deploy_remove_runner_credential": "Remove temporary credentials from the host",
+      "read_github_app": "Read GitHub App configuration",
+      "validate_github_app": "Validate App configuration",
+      "verify_github_app": "Verify GitHub App",
+      "verify_github_installation": "Verify installation and permissions",
+      "save_github_app": "Save App configuration",
+      "apply_github_app": "Apply App configuration",
+      "initialize_vault": "Initialize protected configuration storage",
+      "read_profile_secrets": "Read profile inventory",
+      "read_profile_runs": "Reconcile active profile operations",
+      "cleanup_profiles": "Clean unused profiles"
     },
     "reasons": {
       "server_key_invalid": "The production SSH key could not be loaded as an unencrypted private key.",
@@ -793,7 +803,15 @@
       "release_ci_blocked_github_ci_unavailable": "GitHub CI results for the target commit could not be retrieved.",
       "capacity_reserve_blocked": "The host could not reserve the resources required for deployment.",
       "capacity_reserve_blocked_insufficient_capacity": "The host does not have enough resources to reserve capacity for deployment.",
-      "candidate_readiness_timeout": "A service in the new release did not become ready before the deadline."
+      "candidate_readiness_timeout": "A service in the new release did not become ready before the deadline.",
+      "github_app_installation_mismatch": "The App and installation do not match.",
+      "github_app_suspended": "The installation is suspended on GitHub.",
+      "github_app_revision_changed": "Configuration changed. Refresh status and review the draft.",
+      "github_app_draft_missing": "No draft is available for this operation. Save a draft first.",
+      "github_app_permissions_missing": "The App lacks permissions required for update and release management. Review the installation permissions on GitHub.",
+      "profile_inventory_incomplete": "Secret inventory is incomplete; profile cleanup is deferred.",
+      "profile_configuration_changed": "Connection configuration changed after verification; verify it again.",
+      "repository_not_public": "This profile belongs to the private release path."
     },
     "setup": {
       "title": "Production repository",
@@ -832,9 +850,48 @@
       "workflow_validate / Verify profile and exact workflow source": "Verify profile and exact source",
       "workflow_verify / Run actions/checkout@v4": "Check out workflow source",
       "workflow_verify / Verify approved production hostname, user and port": "Verify the approved server",
-      "workflow_verify / Verify candidate production SSH key with host pin": "Verify candidate SSH connection and host pin"
+      "workflow_verify / Verify candidate production SSH key with host pin": "Verify candidate SSH connection and host pin",
+      "check": "Check connection",
+      "replace": "Create replacement profile",
+      "confirm_check": "Check the current profile connection without replacing secrets?",
+      "confirm_replace": "Create and verify a separate replacement profile? The active profile remains until activation.",
+      "submitted_check": "Connection check submitted.",
+      "submitted_replace": "Replacement candidate submitted for verification."
     },
-    "deploy_failure_detail": "Failed step: {{step}}. {{reason}}"
+    "deploy_failure_detail": "Failed step: {{step}}. {{reason}}",
+    "app": {
+      "title": "GitHub App",
+      "app_id": "App ID",
+      "installation_id": "Installation ID",
+      "private_key": "Private PEM key",
+      "key_file": "Choose PEM file",
+      "configured": "Configuration available",
+      "missing": "Key not configured",
+      "verified": "Draft verified",
+      "draft": "Draft awaiting verification",
+      "save": "Save draft",
+      "test": "Check GitHub App",
+      "apply": "Apply configuration",
+      "refresh": "Refresh status",
+      "restore": "Restore previous configuration",
+      "confirm_apply": "Apply the verified GitHub App draft? Running operations remain protected.",
+      "confirm_restore": "Verify and restore the previous GitHub App configuration?",
+      "completed": "GitHub App configuration operation completed.",
+      "invalid_key_file": "The key file must be at most 16 KiB.",
+      "key_hint": "Leave PEM blank to keep the active key. Saved keys expose only their fingerprint. Paste or upload a replacement registered with GitHub. Additional permissions still require approval on GitHub.",
+      "open_settings": "Open GitHub App settings",
+      "profiles_title": "Production profiles and cleanup",
+      "profiles_preview": "Preview profiles",
+      "profiles_cleanup": "Clean unused profiles",
+      "confirm_cleanup": "Clean unused public profile groups? Active, retained and in-flight profiles remain protected.",
+      "cleanup_completed": "Removed {count} unused secrets.",
+      "profile_protected": "Protected",
+      "profile_unmanaged": "Not registered as managed; retained",
+      "profile_retention": "Retained for rollback",
+      "profile_unused": "Eligible for cleanup",
+      "confirm_refresh": "Discard unsaved changes and refresh configuration?",
+      "remote_changed": "Configuration changed in another session. Your draft is preserved; refresh to review before saving."
+    }
   },
   "legal": {
     "public_contact": "Contact",
@@ -6036,13 +6093,13 @@
     },
     "updates": {
       "purpose": "Update Management shows running and latest main versions, deployment/rollback history, updater status, manually dispatched Full CI, and per-SHA realtime test logs.",
-      "prerequisites": "updates.read to inspect; updates.write and recent reauthentication for deploy, rollback, or Run Full CI.\nA working host updater and GitHub repository/token with appropriate Actions permissions and exact runtime SHA.\nReview Fast CI and release gates; prepare a backup and rollback plan for material changes.\nReading the repository setup requires updates.read. Staging, Verify again, Cancel candidate and Activate require updates.write, secrets.write, a recent sign-in and explicit confirmation.",
-      "controls": "Current navigation: System → Releases → Updates. Open Feature menu on mobile; use the grouped sidebar on desktop.\nCheck for Updates: compare running version, main commits, and last check time.\nDeploy Update: request a managed deployment and inspect host job/history.\nRollback: select a recent compatible release; code rollback does not necessarily reverse database migrations.\nRun Full CI: manually dispatch the full-regression workflow for the running SHA.\nRefresh CI Status: inspect GitHub run/attempt state, step cards, filtered live output, and a link to full GitHub Actions logs.\nSnapshot failure: use Refresh in the error area to retry. updates.write is required to check versions, deploy, roll back or request Full CI; readers can still inspect snapshots/CI. Recent versions contain up to 12 main commits and changes up to 30 commits. Initial history contains 20 deployments; the UI retains up to 30 received entries. These are bounded snapshots, not complete Git/deployment history. Leaving cancels reads and prevents departed confirmations from submitting. Already submitted jobs may continue on the server.\nOpen a Deploy Production run to inspect its trigger, SHA, status, available durations, steps and GitHub Actions link. Its URL retains the selection on reload while the run is in recent history.\nProduction repository shows the active repo and profile separately from the requested candidate. Use GitHub name fills the canonical name reported for the existing repository ID. Refresh reads current evidence. The setup timeline and workflow link show the observed run and attempt.\nCI coordination center: review the open queue count and latest update time. Use Refresh for a fresh observation. Expand Coordinator details for receiver, scheduler and individual records.\nOpen Actions usage and budget to sample estimated job minutes, or Test Registry to look up test files by priority. A disabled, expired, or unavailable observation requires checking the VPS3 snapshot feed.\nWhat is new summarizes added CHANGELOG.md bullets between the runtime SHA and main SHA, falling back to commit subjects. Summaries show up to 12 items of 600 characters; the commit list contains up to 30. View changes under Recent versions compares each main commit with its first parent. This is a bounded snapshot. Versions come from package.json; different commits can share a version, so SHA is always shown. New-update and successful-deployment emails use their own exact SHA range; unavailable notes are identified without substituting another release. Incident email and SMTP settings must be enabled; queued email does not prove inbox delivery.",
-      "steps": "Current navigation: System → Releases → Updates. Open Feature menu on mobile; use the grouped sidebar on desktop.\nOpen System → Updates and read current/latest versions, commits behind, and updater availability.\nCheck for Updates and review exact commit/release notes and scope.\nConfirm Fast CI, dependencies, backup, and operational impact before deployment.\nIf authorized, Deploy Update and follow managed job/logs to its final result.\nAfter deploy, verify the actual runtime SHA, /health, /ready, and provider/browser smoke.\nIf regression occurs, select an eligible rollback, confirm its impact, and verify data compatibility after the operation.\nRun Full CI only when intentionally requesting full regression; finish recent authentication if required.\nObserve queued/running/PASS/FAIL/timeout for the exact SHA and attempt; open the failing step or GitHub logs as needed.\nOpen the deployment run. The green “Deployment successful” label appears after runtime verification. For a failure, review the failing step, the explanation, and the GitHub Actions log link.\nReview the exact current owner/name. Stage and follow the waiting, queued and running states. When Verified · awaiting activation appears, review the run and confirm Activate. Verify again creates a fresh candidate after a failed, expired or interrupted stage. Cancel candidate stops local setup without altering the active profile.",
+      "prerequisites": "updates.read to inspect; updates.write and recent reauthentication for deploy, rollback, or Run Full CI.\nA working host updater and GitHub repository/token with appropriate Actions permissions and exact runtime SHA.\nReview Fast CI and release gates; prepare a backup and rollback plan for material changes.\nReading the repository setup requires updates.read. Staging, Verify again, Cancel candidate and Activate require updates.write, secrets.write, a recent sign-in and explicit confirmation.\nApp/profile reads require updates.read and secrets.read; changes require updates.write, secrets.write and recent authentication. GitHub must grant the required App permissions; Dashboard cannot grant additional permissions.",
+      "controls": "Current navigation: System → Releases → Updates. Open Feature menu on mobile; use the grouped sidebar on desktop.\nCheck for Updates: compare running version, main commits, and last check time.\nDeploy Update: request a managed deployment and inspect host job/history.\nRollback: select a recent compatible release; code rollback does not necessarily reverse database migrations.\nRun Full CI: manually dispatch the full-regression workflow for the running SHA.\nRefresh CI Status: inspect GitHub run/attempt state, step cards, filtered live output, and a link to full GitHub Actions logs.\nSnapshot failure: use Refresh in the error area to retry. updates.write is required to check versions, deploy, roll back or request Full CI; readers can still inspect snapshots/CI. Recent versions contain up to 12 main commits and changes up to 30 commits. Initial history contains 20 deployments; the UI retains up to 30 received entries. These are bounded snapshots, not complete Git/deployment history. Leaving cancels reads and prevents departed confirmations from submitting. Already submitted jobs may continue on the server.\nOpen a Deploy Production run to inspect its trigger, SHA, status, available durations, steps and GitHub Actions link. Its URL retains the selection on reload while the run is in recent history.\nProduction repository shows the active repo and profile separately from the requested candidate. Use GitHub name fills the canonical name reported for the existing repository ID. Refresh reads current evidence. The setup timeline and workflow link show the observed run and attempt.\nCI coordination center: review the open queue count and latest update time. Use Refresh for a fresh observation. Expand Coordinator details for receiver, scheduler and individual records.\nOpen Actions usage and budget to sample estimated job minutes, or Test Registry to look up test files by priority. A disabled, expired, or unavailable observation requires checking the VPS3 snapshot feed.\nWhat is new summarizes added CHANGELOG.md bullets between the runtime SHA and main SHA, falling back to commit subjects. Summaries show up to 12 items of 600 characters; the commit list contains up to 30. View changes under Recent versions compares each main commit with its first parent. This is a bounded snapshot. Versions come from package.json; different commits can share a version, so SHA is always shown. New-update and successful-deployment emails use their own exact SHA range; unavailable notes are identified without substituting another release. Incident email and SMTP settings must be enabled; queued email does not prove inbox delivery.\nGitHub App: Save draft keeps App ID, Installation ID and PEM in host-only storage; Check verifies the App, installation, repository and permissions; Apply switches the complete configuration; Restore verifies the previous configuration. Leave PEM blank to keep the key, or choose a file up to 16 KiB. Check connection reuses the profile; Create replacement profile stages a separate candidate. Preview profiles and Clean unused profiles share the protection policy.",
+      "steps": "Current navigation: System → Releases → Updates. Open Feature menu on mobile; use the grouped sidebar on desktop.\nOpen System → Updates and read current/latest versions, commits behind, and updater availability.\nCheck for Updates and review exact commit/release notes and scope.\nConfirm Fast CI, dependencies, backup, and operational impact before deployment.\nIf authorized, Deploy Update and follow managed job/logs to its final result.\nAfter deploy, verify the actual runtime SHA, /health, /ready, and provider/browser smoke.\nIf regression occurs, select an eligible rollback, confirm its impact, and verify data compatibility after the operation.\nRun Full CI only when intentionally requesting full regression; finish recent authentication if required.\nObserve queued/running/PASS/FAIL/timeout for the exact SHA and attempt; open the failing step or GitHub logs as needed.\nOpen the deployment run. The green “Deployment successful” label appears after runtime verification. For a failure, review the failing step, the explanation, and the GitHub Actions log link.\nReview the exact current owner/name. Stage and follow the waiting, queued and running states. When Verified · awaiting activation appears, review the run and confirm Activate. Verify again creates a fresh candidate after a failed, expired or interrupted stage. Cancel candidate stops local setup without altering the active profile.\nOpen GitHub App, enter App ID and Installation ID, and paste/select PEM when replacing the key; Save draft → Check → Apply. Running operations or another session revision can block changes; refresh before retrying. Use Check connection to verify the profile, then Activate after success to record fresh evidence.",
       "scenario": "Example: a frontend update causes layout regression. Identify the deployed SHA, inspect browser and log behavior, and review migration compatibility before code rollback. A passing Fast CI does not certify a production Android app or live provider integration.",
-      "verification": "Actual runtime commit matches the requested version and host job completed successfully.\nReadiness and critical browser flows pass without new severe errors.\nFull CI must report completed/success for the intended run/SHA/attempt; skipped/not_run is not PASS.\nRollback must restore the expected code and assets without breaking data compatibility.\nVerify that the current attempt completed successfully, its pinned SSH step passed, and the active profile and repository reflect the confirmed candidate after activation. Observe the candidate's expiry and last checked time.",
+      "verification": "Actual runtime commit matches the requested version and host job completed successfully.\nReadiness and critical browser flows pass without new severe errors.\nFull CI must report completed/success for the intended run/SHA/attempt; skipped/not_run is not PASS.\nRollback must restore the expected code and assets without breaking data compatibility.\nVerify that the current attempt completed successfully, its pinned SSH step passed, and the active profile and repository reflect the confirmed candidate after activation. Observe the candidate's expiry and last checked time.\nConfirm the fingerprint and repository; PEM must not appear in API responses or logs. Repeated setup with unchanged configuration does not add secrets. Old public profiles are cleaned only after 24-hour retention and when no operation references them.",
       "errors": "Run Full CI disabled/fails: inspect updates.write, reauthentication, Actions write token, and host setup.\nRequested but unconfirmed: refresh status; a reservation may prevent duplicate dispatch, so do not click repeatedly.\nCI FAIL: inspect the current run/attempt and its failing job; do not reuse an older commit's failure.\nUpdater unavailable: verify SSH, manifest, and GitHub connectivity instead of deploying outside managed gates.\nIf dispatch is unconfirmed, refresh and look for the matching run. For stale evidence, refresh again after the connection returns. When main changes, verify a fresh candidate before activating. An active release blocks activation. Follow the runbook when activation requires reconciliation.",
-      "safety": "Full CI runs only on the owner's explicit request or deliberate Run Full CI click.\nDeploy and rollback can cause downtime and require a backup, exact SHA, Fast CI, and runtime checks.\nA passing CI pipeline does not prove production health on its own.\nKeep the previous profile and credentials for rollback. Setup status uses realtime updates with a bounded candidate refresh while evidence is pending. Merely opening or refreshing this screen performs reads."
+      "safety": "Full CI runs only on the owner's explicit request or deliberate Run Full CI click.\nDeploy and rollback can cause downtime and require a backup, exact SHA, Fast CI, and runtime checks.\nA passing CI pipeline does not prove production health on its own.\nKeep the previous profile and credentials for rollback. Setup status uses realtime updates with a bounded candidate refresh while evidence is pending. Merely opening or refreshing this screen performs reads.\nNever delete active/live candidate profiles or private secrets during public cleanup. Uncertain GitHub state retains profiles for reconciliation. Restoring an App verifies it again and never automatically runs Full CI."
     },
     "mobileApp": {
       "purpose": "Manage the PWA/Android Trusted Web Activity setup: web version, HTTPS and Digital Asset Links verification, signing-key SHA-256 fingerprints, manifest, service worker, and update-on-reopen behavior.",
@@ -7047,7 +7104,8 @@
     "terminal_key_left": "Left",
     "terminal_key_right": "Right",
     "terminal_key_ctrl": "Ctrl",
-    "terminal_ctrl_hint": "Press Ctrl, then a letter to send a control key; for example Ctrl then O saves in nano."
+    "terminal_ctrl_hint": "Press Ctrl, then a letter to send a control key; for example Ctrl then O saves in nano.",
+    "release_github_preflight": "GitHub verification failed. See the reason below."
   },
   "addon_limits": {
     "title": "Addon limits",

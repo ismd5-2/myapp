@@ -81,15 +81,15 @@ fi
 # GitHub retains repository and user IDs across owner transfers. In addition to
 # the verified current owner, accept the former release owners issha4
 # (359439210) and issmd5 (360131300), even after their logins change.
+editor_bot_id="$(node -e 'const p=require(process.argv[1]);console.log(p.editorIdentity()?.botId || 0)' "$(dirname "$0")/ci-editor-policy.cjs")"
 approved_merge() {
-  jq -c --arg sha "$sha" --arg repo "$repo" --argjson owner_id "$owner_id" --argjson public "$public_source" '
+  jq -c --arg sha "$sha" --arg repo "$repo" --argjson owner_id "$owner_id" --argjson public "$public_source" --argjson editor_id "$editor_bot_id" '
     [.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and
       .base.repo.id == 1414460988 and .head.repo.id == 1414460988 and
-      (if $public then .user.id == $owner_id and .user.type == "User" and
-         .base.repo.full_name == $repo and .head.repo.full_name == $repo
-       else .user.id == 359439210 or .user.id == 360131300 or .user.id == $owner_id or
-         (.user.id == 359040838 and .user.type == "Bot" and (.head.ref | test("^editor/[a-f0-9]{24}$")))
-       end))] |
+      ((.user.id == $editor_id and .user.type == "Bot" and (.head.ref | test("^editor/[a-f0-9]{24}$"))) or
+       (if $public then .user.id == $owner_id and .user.type == "User" and
+          .base.repo.full_name == $repo and .head.repo.full_name == $repo
+        else .user.id == 359439210 or .user.id == 360131300 or .user.id == $owner_id end)))] |
     if length == 1 then .[0] elif length > 1 then error("Ambiguous approved PR provenance") else empty end'
 }
 
@@ -107,7 +107,7 @@ pr_branch="$(printf '%s' "$pr" | jq -r '.head.ref')"
 [[ "$pr_head" =~ ^[0-9a-f]{40}$ && -n "$pr_branch" ]] || { echo "Invalid PR head" >&2; exit 1; }
 # App provenance is never inferred from a bot name or editor branch alone.
 # Fetch full PR detail (including merged_by) and exact PR CI job attempt.
-if [[ "$(printf '%s' "$pr" | jq -r '.user.id')" == "359040838" ]]; then
+if [[ "$(printf '%s' "$pr" | jq -r '.user.type')" == "Bot" ]]; then
   pr_number="$(printf '%s' "$pr" | jq -er '.number | select(type == "number" and . > 0 and . == floor)')"
   node "$(dirname "$0")/ci-editor-policy.cjs" "$repo" "$sha" "$pr_number" || exit 1
 fi

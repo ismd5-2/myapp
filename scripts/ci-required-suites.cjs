@@ -61,7 +61,7 @@ function main({ strict = false, apiOverride } = {}) {
     pr.state !== "open" ||
     pr.draft ||
     pr.base.ref !== "main" ||
-    (publicSource && !ownedPublicSourcePr(pr)) ||
+    (publicSource && !ownedPublicSourcePr(pr) && !editor) ||
     (!editor && pr.user.login !== repo.split("/")[0]) ||
     pr.head.repo?.full_name !== repo ||
     (process.env.CI_EXPECTED_HEAD && pr.head.sha !== process.env.CI_EXPECTED_HEAD)
@@ -162,7 +162,7 @@ function main({ strict = false, apiOverride } = {}) {
     now.head.sha !== pr.head.sha ||
     now.draft ||
     now.state !== "open" ||
-    (publicSource && !ownedPublicSourcePr(now)) ||
+    (publicSource && !ownedPublicSourcePr(now) && !editorAuthor(now)) ||
     (strict &&
       (now.base.sha !== pr.base.sha ||
         now.base.ref !== "main" ||

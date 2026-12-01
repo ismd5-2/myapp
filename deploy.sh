@@ -555,6 +555,12 @@ if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/system-ci.php" /www/server/app-update/system-ci.php
     install -m 0600 "$APP_DIR/scripts/production-updates.php" /www/server/app-update/production-updates.php
     install -m 0600 "$APP_DIR/scripts/production-provision.php" /www/server/app-update/production-provision.php
+    install -m 0600 "$APP_DIR/scripts/production-app.php" /www/server/app-update/production-app.php
+    install -m 0600 "$APP_DIR/scripts/production-profiles.php" /www/server/app-update/production-profiles.php
+    install -m 0644 "$APP_DIR/scripts/quangit-profile-cleanup.service" /etc/systemd/system/quangit-profile-cleanup.service
+    install -m 0644 "$APP_DIR/scripts/quangit-profile-cleanup.timer" /etc/systemd/system/quangit-profile-cleanup.timer
+    systemctl daemon-reload
+    systemctl enable --now quangit-profile-cleanup.timer
     install -m 0600 "$APP_DIR/scripts/load-balancer-agent.php" /www/server/app-update/load-balancer-agent.php
     install -m 0600 "$APP_DIR/scripts/lb-a.php" /www/server/app-update/lb-a.php
     install -m 0600 "$APP_DIR/scripts/verify-release-evidence.php" /www/server/app-update/verify-release-evidence.php

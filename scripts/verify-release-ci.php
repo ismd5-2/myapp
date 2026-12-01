@@ -12,6 +12,14 @@ unset($releaseCiEvidence);
 function releaseCiUsesGithubApp(): bool
 {
     $vault = '/www/server/app-update/production-vault';
+    $record = $vault . '/github-app-state.json';
+    if (file_exists($record) || is_link($record)) {
+        if (!is_file($record) || is_link($record) || fileowner($record) !== 0 || (fileperms($record) & 0077)) return true;
+        $state = json_decode((string) @file_get_contents($record, false, null, 0, 65537), true);
+        if (!is_array($state) || ($state['version'] ?? null) !== 1 || !is_int($state['revision'] ?? null)) return true;
+        if (isset($state['active'])) return true;
+        // A saved draft must not switch an existing token-based installation to App authentication.
+    }
     foreach (['github-app.json', 'github-app.pem'] as $name) {
         $file = $vault . '/' . $name;
         if (file_exists($file) || is_link($file)) return true;

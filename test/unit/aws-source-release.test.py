@@ -458,14 +458,21 @@ class SourceReleaseTests(unittest.TestCase):
         self.assertEqual(calls, [("up", "-d", "--no-deps", "--no-build", "--pull", "never", "app")])
 
     def test_nginx_helper_install_is_bound_to_checked_out_release_and_private(self):
-        with tempfile.TemporaryDirectory() as temporary, patch.object(release, "APP", ROOT), patch.object(release, "HOST_UPDATE", Path(temporary)):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(release, "APP", ROOT), patch.object(release, "HOST_UPDATE", Path(temporary)), patch.object(release, "SYSTEMD_DIR", Path(temporary) / "systemd"):
+            (Path(temporary) / "systemd").mkdir()
             runtime = release.Production(NEW)
             runtime.git = lambda *args: NEW
             runtime.restart_watch = lambda: None
             calls = []
             runtime.command = lambda *args, **kwargs: calls.append(args) or json.dumps({"version": 1, "status": "provisioned"})
             runtime.install_helpers()
-            self.assertEqual(calls, [("/usr/bin/python3", str(Path(temporary) / "nginx-manager-host.py"), "--provision")])
+            self.assertEqual(calls, [("/usr/bin/python3", str(Path(temporary) / "nginx-manager-host.py"), "--provision"),
+                                     ("systemctl", "daemon-reload"),
+                                     ("systemctl", "enable", "--now", "quangit-profile-cleanup.timer")])
+            for unit in ("quangit-profile-cleanup.service", "quangit-profile-cleanup.timer"):
+                installed = Path(temporary) / "systemd" / unit
+                self.assertEqual(installed.read_bytes(), (ROOT / "scripts" / unit).read_bytes())
+                self.assertEqual(installed.stat().st_mode & 0o777, 0o644)
             helper = Path(temporary) / "nginx-manager-host.py"
             marker = Path(temporary) / "nginx-manager-release"
             self.assertEqual(helper.read_bytes(), (ROOT / "scripts/nginx-manager-host.py").read_bytes())

@@ -1,3 +1,13 @@
+## GitHub App và hồ sơ production — 1.84.0, 01/12/2026
+
+Admin → Hệ thống → Phát hành → Cập nhật → GitHub App cho phép Lưu nháp, Kiểm tra, Áp dụng và Khôi phục. Đọc cần `updates.read`/`secrets.read`; ghi cần `updates.write`/`secrets.write`, CSRF và xác thực gần đây. Không cần sửa tệp bằng SSH. Xem [quy trình và phục hồi](docs/GITHUB_APP_MANAGEMENT.md).
+
+Host tự tạo `/www/server/app-update/production-vault` ở lần lưu đầu, root:root 0700. Bộ App ID, Installation ID, PEM và metadata được lưu nguyên tử trong `github-app-state.json` 0600, có revision, draft và previous. Không sửa hoặc sao chép record này vào container, Git, log hay bản sao lưu công khai. Backup host được bảo vệ cần giữ record và các khóa hiện có. Nếu chưa có record mới, reader vẫn dùng `github-app.json` và `github-app.pem`; hai tệp legacy được giữ để tương thích phục hồi. Sai owner/permission/symlink bị từ chối.
+
+Updater cài thêm `production-app.php`, `production-profiles.php` và bộ `quangit-profile-cleanup.service/timer`; timer chạy mỗi giờ, sau boot và bù lịch bị lỡ. Dọn chỉ nhóm public đã ghi nhận quản lý, trong environment `quangit-production-public`; giữ active, candidate hợp lệ, previous 24 giờ và tạm hoãn khi còn workflow chưa kết thúc hoặc chưa đọc đủ metadata. Private secrets không thuộc thao tác này. Rollback về source không có helper sẽ khiến service được bỏ qua nhờ ConditionPathExists; không tự xóa vault hoặc credential.
+
+Thiết lập lặp cùng cấu hình giữ prefix. Kiểm tra kết nối dùng cùng prefix với operation ID riêng và digest của bộ thông tin kết nối; Kích hoạt chỉ nhận bằng chứng đúng lượt. Tạo hồ sơ thay thế tạo ứng viên riêng, không xoay khóa SSH ngầm. Thay PEM GitHub App thực hiện trong form App, không làm tăng nhóm SSH nếu thông tin kết nối không đổi.
+
 ## Ghi chú cập nhật — 01/12/2026 / core 1.82.0
 
 Dashboard và email lấy tóm tắt từ phần thêm của `CHANGELOG.md` giữa baseline runtime và target main. Nếu không có ghi chú mới, hệ thống dùng tiêu đề commit; thiếu Git object hoặc hai SHA không cùng lịch sử thì hiện chưa có thông tin. Mỗi tóm tắt tối đa 12 mục, mỗi mục tối đa 600 ký tự. Lịch sử chứa 12 commit main theo first-parent, mỗi mục so với cha thứ nhất; đây không phải danh sách semantic tag. Số core nằm ở `package.json`; cập nhật bằng `npm version <version> --no-git-tag-version --ignore-scripts` để đồng bộ lockfile khi phát hành thay đổi người dùng. Git SHA phân biệt những build cùng số phiên bản.
@@ -2269,3 +2279,6 @@ kiểm tra một commit trên lab, ký và chuyển image Docker, hoặc chẩn 
 Compose qua SSH. Luồng Áp dụng Docker trong Admin dùng cổng xác minh hiện có
 cho primary duy nhất. Gói cục bộ có quy trình xác minh riêng trước khi nhập
 image; Fleet vẫn phát hành theo quy trình đã cấp quyền cho cụm.
+## GitHub App và danh tính CI — 01/12/2026
+
+Quản lý cập nhật → Repository production → GitHub App áp dụng cấu hình vault và đồng bộ biến repository `QUANGIT_EDITOR_APP_IDENTITY` chứa App ID, bot ID/login, repository ID và revision công khai. Workflows lấy biến từ `vars`; không đặt nó từ PR input. Không có biến thì dùng bot legacy đã ghim, biến không hợp lệ chặn App PR. Không sửa biến để bỏ qua xác minh. Mất phản hồi khi áp dụng/khôi phục giữ dấu tác vụ trong vault và chặn dùng credential cho tới khi form tiếp tục đúng operation ID và xác minh lại biến. Giữ nguyên các gate CI, Lab, Fleet và Production. Chi tiết: `docs/GITHUB_APP_MANAGEMENT.md`.

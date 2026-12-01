@@ -1005,6 +1005,13 @@
       publicationHost.append(
         node("div", t("release_" + data.status) + (data.code ? " · " + t("release_" + data.code) : ""))
       );
+      if (data.failure?.reason) {
+        publicationHost.append(node("div", App.t(`update_management.reasons.${data.failure.reason}`), "text-break"));
+        publicationHost.append(node("div", App.t(`update_management.steps.${data.failure.step}`), "text-muted"));
+        const settings = node("a", App.t("update_management.app.open_settings"), "btn btn-sm btn-light-primary mt-2");
+        settings.href = "/admin?tab=updates";
+        publicationHost.append(settings);
+      }
       if (data.step) publicationHost.append(node("div", t("release_step", { step: t("release_phase_" + data.step) })));
       if (data.tests) publicationHost.append(node("div", t("release_tests_" + data.tests)));
       if (Number.isInteger(data.exitStatus))

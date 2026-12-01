@@ -111,6 +111,15 @@ async function fixture() {
         }
       }
     ],
+    app: {
+      revision: 0,
+      configured: true,
+      hasKey: true,
+      active: { appId: "123", installationId: "456", keyFingerprint: "a".repeat(64) },
+      draft: null,
+      canRestore: false
+    },
+    appPosted: [],
     registryReads: 0
   };
   const json = (res, data, status = 200) =>
@@ -181,6 +190,22 @@ async function fixture() {
         return json(res, null, 429);
       }
       return json(res, state.config);
+    }
+    if (url.pathname === "/api/admin/system/updates/github-app") {
+      if (req.method === "POST") {
+        const body = JSON.parse(await Array.fromAsync(req).then(parts => Buffer.concat(parts).toString("utf8")));
+        state.appPosted.push(body);
+        state.app.revision++;
+        if (body.action === "save")
+          state.app.draft = { appId: body.appId, installationId: body.installationId, keyFingerprint: "b".repeat(64) };
+        if (body.action === "test") state.app.draft.verifiedAt = Math.floor(Date.now() / 1000);
+        if (body.action === "apply") {
+          state.app.active = state.app.draft;
+          state.app.draft = null;
+          state.app.canRestore = true;
+        }
+      }
+      return json(res, state.app);
     }
     if (url.pathname === "/api/admin/system/updates") return json(res, snapshot());
     if (url.pathname === "/api/admin/system/updates/ci/coordinator")
@@ -786,5 +811,78 @@ test(
         }
       }
     );
+  }
+);
+
+test(
+  "GitHub App form keeps drafts on cancelled authentication and clears PEM after saving across layouts",
+  { timeout: 120000 },
+  async t => {
+    const { realtime, server, state, base } = await fixture();
+    const browser = await puppeteer.launch({
+      executablePath: process.env.PASSKEY_BROWSER_BIN || process.env.CHROME_PATH || "/usr/bin/chromium",
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+    t.after(async () => {
+      await browser.close();
+      await realtime.close();
+      server.close();
+    });
+    for (const lang of ["vi", "en"])
+      for (const theme of ["light", "dark"])
+        for (const width of [320, 390, 1280]) {
+          const page = await browser.newPage();
+          try {
+            const initial = state.appPosted.length;
+            await mount(page, base, lang, theme, width);
+            const action = name => '[data-github-app-action="' + name + '"]';
+            await buttonState(page, action("save"), true);
+            assert.doesNotMatch(
+              await page.$eval("[data-github-app-config]", node => node.textContent),
+              /update_management\./
+            );
+            await page.evaluate(() => {
+              const pem = document.querySelector("#github-app-pem");
+              pem.value = "fixture-private-key";
+              pem.dispatchEvent(new Event("input"));
+              window.App.ensureRecentAuth = async () => false;
+            });
+            await page.click(action("save"));
+            await buttonState(page, action("save"), true);
+            assert.equal(state.appPosted.length, initial);
+            assert.equal(await page.$eval("#github-app-pem", node => node.value), "fixture-private-key");
+            await page.evaluate(() => {
+              window.App.ensureRecentAuth = async () => true;
+            });
+            await page.click(action("save"));
+            await buttonState(page, action("test"), true);
+            assert.equal(state.appPosted.length, initial + 1);
+            assert.equal(await page.$eval("#github-app-pem", node => node.value), "");
+            assert.equal(await page.$eval(action("apply"), node => node.disabled), true);
+            await page.click(action("test"));
+            await buttonState(page, action("apply"), true);
+            await page.evaluate(() => {
+              window.App.confirm = async () => false;
+            });
+            await page.click(action("apply"));
+            await buttonState(page, action("apply"), true);
+            assert.equal(state.appPosted.length, initial + 2);
+            await page.evaluate(() => {
+              window.App.confirm = async () => true;
+            });
+            await page.click(action("apply"));
+            await buttonState(page, action("restore"), true);
+            assert.equal(state.appPosted.length, initial + 3);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+            await page.evaluate(() => {
+              document.querySelector("#github-app-pem").value = "unsaved-key";
+              window.disposeUpdates();
+            });
+            assert.equal(await page.$eval("#github-app-pem", node => node.value), "");
+          } finally {
+            await page.close();
+          }
+        }
   }
 );

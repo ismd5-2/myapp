@@ -60,6 +60,10 @@ $connection = array_replace($run, [
     'head_sha' => $sha, 'path' => '.github/workflows/production-connection-check.yml',
 ]);
 must(productionConnectionRun($candidate, fn () => [$connection])['id'] === 124);
+$operationCandidate=$candidate+['operationId'=>str_repeat('f',32)];
+must(productionConnectionRun($operationCandidate,fn()=>[$connection])===null);
+$operationRun=$connection; $operationRun['display_title'].=' '.str_repeat('f',32);
+must(productionConnectionRun($operationCandidate,fn()=>[$operationRun])['id']===124);
 must(productionConnectionRun($candidate, fn () => [array_replace($connection, ['head_sha' => str_repeat('b', 40)])]) === null);
 must(productionRepoPath('issmd5/myapp') === '/repos/issmd5/myapp');
 $candidate = ['id' => PRODUCTION_REPOSITORY_ID, 'private' => true, 'default_branch' => 'main', 'full_name' => 'issmd5/myapp'];
@@ -294,7 +298,7 @@ try {
     ));
 
     $runState = [array_replace($connection, [
-        'display_title' => 'Connection check ' . $profile . ' ' . $sha,
+        'display_title' => 'Connection check ' . $profile . ' ' . $sha . ' ' . $saved['operationId'],
         'run_attempt' => 1, 'status' => 'queued', 'created_at' => gmdate('c'),
     ])];
     $queued = productionSetupEnvelope($saved, $readOnly);
@@ -366,8 +370,10 @@ try {
     $lostDispatchResponse = false;
     $mainSha = str_repeat('d', 40);
     $next = productionProvisionStage($canonical, str_repeat('d', 32), $profile, $api, $prepare, $origin, $directory);
-    must($next['setup']['candidateId'] !== $profile && $prepareCount === 2 && $dispatchCount === 2);
+    must($next['setup']['candidateId'] === $profile && $prepareCount === 2 && $dispatchCount === 2);
     mustFail('candidate_changed', static fn () => productionProvisionActivate($canonical, $profile, $api, $origin,
+        directory: $directory, operation: $saved['operationId']));
+    mustFail('connection_check_not_found', static fn () => productionProvisionActivate($canonical, $profile, $api, $origin,
         directory: $directory));
     $cancelled = productionProvisionCancel($canonical, $next['setup']['candidateId'], $directory);
     must($cancelled['setup']['status'] === 'idle' && $cancelled['setup']['activeProfile'] === $previousProfile);
@@ -396,7 +402,7 @@ try {
         verifyOrigin: $origin, directory: $directory);
     $publicProfile = $stage['setup']['candidateId'];
     $runState = [array_replace($connection, [
-        'display_title' => 'Connection check ' . $publicProfile . ' ' . $mainSha,
+        'display_title' => 'Connection check ' . $publicProfile . ' ' . $mainSha . ' ' . str_repeat('1', 32),
         'head_sha' => $mainSha, 'status' => 'completed', 'conclusion' => 'success', 'created_at' => gmdate('c'),
     ])];
     mustFail('connection_evidence_missing', static fn () => productionProvisionActivate(
@@ -408,6 +414,21 @@ try {
     $info = $public;
     $activated = productionProvisionActivate($canonical, $publicProfile, $api, $origin, directory: $directory);
     must($activated['setup']['status'] === 'active' && $activated['setup']['activeProfile'] === $publicProfile);
+    $stable = productionReadProvision($directory);
+    $stable['activeConfigDigest'] = str_repeat('9',64);
+    productionWrite(productionProvisionRecord($directory),$stable);
+    $counts = [$prepareCount,$dispatchCount,$variableWrites];
+    for($i=0;$i<10;$i++) {
+        $same = productionProvisionStage($canonical,md5('repeat-'.$i),api:$api,prepare:$publicPrepare,
+            verifyOrigin:$origin,directory:$directory,fingerprint:static fn(bool $public):string=>str_repeat('9',64));
+        must($same['setup']['activeProfile']===$publicProfile && $same['setup']['status']==='active');
+    }
+    must([$prepareCount,$dispatchCount,$variableWrites]===$counts);
+    $checked = productionProvisionStage($canonical,md5('connection-check'),api:$api,prepare:$publicPrepare,
+        verifyOrigin:$origin,directory:$directory,fingerprint:static fn(bool $public):string=>str_repeat('9',64),forceCheck:true);
+    must($checked['setup']['candidateId']===$publicProfile && $prepareCount===$counts[0] && $dispatchCount===$counts[1]+1);
+    must($checked['setup']['operationId']===md5('connection-check'));
+
 } finally {
     foreach (glob($directory . '/*') as $file) unlink($file);
     rmdir($directory);

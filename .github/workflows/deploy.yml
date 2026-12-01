@@ -1,4 +1,6 @@
 name: Deploy Production
+env:
+  QUANGIT_EDITOR_APP_IDENTITY: ${{ vars.QUANGIT_EDITOR_APP_IDENTITY }}
 run-name: Deploy ${{ inputs.sha }} · ${{ inputs.source }}${{ inputs.request_id && format(' · {0}', inputs.request_id) || '' }}
 
 on:

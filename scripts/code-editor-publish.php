@@ -184,13 +184,16 @@ CREDENTIAL;
         editorDir() . '/' . $id . '.push.log', environment: $environment);
 }
 
-function editorAppPr(array $pr, string $repository, string $branch, string $sha, string $base): bool {
-    return ($pr['user']['id'] ?? null) === 359040838 && ($pr['user']['type'] ?? '') === 'Bot'
+function editorAppPr(array $pr, string $repository, string $branch, string $sha, string $base, array $identity, bool $public = false): bool {
+    return is_int($identity['botId'] ?? null) && ($pr['user']['id'] ?? null) === $identity['botId']
+        && is_string($identity['botLogin'] ?? null) && str_ends_with($identity['botLogin'], '[bot]')
+        && ($pr['user']['login'] ?? null) === $identity['botLogin'] && ($pr['user']['type'] ?? '') === 'Bot'
         && preg_match('~^editor/[a-f0-9]{24}$~D', $branch)
         && ($pr['head']['ref'] ?? '') === $branch && ($pr['base']['ref'] ?? '') === 'main'
         && ($pr['head']['sha'] ?? '') === $sha && ($pr['base']['sha'] ?? '') === $base
         && ($pr['head']['repo']['id'] ?? null) === 1414460988 && ($pr['base']['repo']['id'] ?? null) === 1414460988
-        && ($pr['head']['repo']['private'] ?? false) === true
+        && ($pr['head']['repo']['private'] ?? null) === !$public
+        && ($pr['base']['repo']['private'] ?? null) === !$public
         && ($pr['head']['repo']['full_name'] ?? '') === $repository && ($pr['base']['repo']['full_name'] ?? '') === $repository
         && ($pr['state'] ?? '') === 'open' && ($pr['draft'] ?? true) === false;
 }
@@ -325,6 +328,11 @@ function editorApply(string $tree, array $files): void {
     }
 }
 function editorFailure(array $state, Throwable $error): array {
+    if ($error instanceof ProductionUpdateFailure) {
+        return ['status' => in_array($state['status'] ?? '', ['pushing', 'merging'], true) &&
+            !in_array($error->getCode(), [401, 403, 404, 409, 422], true) ? 'unknown' : 'failed',
+            'code' => 'github_preflight', 'failure' => $error->result()];
+    }
     $known = ['publish_limit','publish_path','publish_secret','publish_stale','ci_failed','ci_incomplete',
         'ci_timeout','deploy_failed','deploy_timeout','merge_blocked','github_permission','github_app_permissions','publish_command'];
     $definitive = in_array($error->getCode(), [401, 403], true) || in_array($error->getMessage(), $known, true);
@@ -362,7 +370,8 @@ function editorWorker(string $id, string $base): void {
                 $set('checking', ['step' => 'github_app']);
                 require_once __DIR__ . '/production-provision.php';
                 $repository = productionRepository();
-                productionRequireRepository(editorGithubApi($repository, 'verify_repository', ''), $repository, false);
+                $public = productionRequireRepository(editorGithubApi($repository, 'verify_repository', ''), $repository);
+                $identity = productionAppInspect(productionAppCredentials(), required: ['contents', 'pull_requests']);
                 editorGithubCheckMain($repository, $base);
                 editorGit(['worktree', 'add', '-b', $branch, $tree, $base]);
             }
@@ -427,13 +436,13 @@ function editorWorker(string $id, string $base): void {
         unset($token);
         $pr = editorGithubApi($repository, 'create_editor_pr', '/pulls', ['title' => 'feat: editor changes ' . $id, 'head' => $branch, 'base' => 'main',
             'body' => "User submitted saved source changes using Push GitHub. Offline source checks passed. Wait for exact-head GitHub CI before automatic merge; production uses the existing main deployment pipeline. No Full CI requested."]);
-        if (!is_int($pr['number'] ?? null) || !editorAppPr($pr, $repository, $branch, $sha, $base)) throw new RuntimeException('github_permission');
+        if (!is_int($pr['number'] ?? null) || !editorAppPr($pr, $repository, $branch, $sha, $base, $identity, $public)) throw new RuntimeException('github_permission');
         $set('ci', ['prNumber' => $pr['number'], 'url' => $pr['html_url']]);
         $deadline = time() + 2700;
         $earliestMerge = time() + 60;
         do {
             $current = editorGithubApi($repository, 'read_editor_pr', '/pulls/' . $pr['number']);
-            if (!editorAppPr($current, $repository, $branch, $sha, $base)) throw new RuntimeException('publish_stale');
+            if (!editorAppPr($current, $repository, $branch, $sha, $base, $identity, $public)) throw new RuntimeException('publish_stale');
             $checks = editorChecks(editorGithubApi($repository, 'list_editor_ci', '/actions/runs?event=pull_request&head_sha=' . $sha . '&per_page=100'), $sha, $branch);
             if ($checks['ready'] && time() >= $earliestMerge) {
                 $run = $checks['run'];
@@ -444,7 +453,7 @@ function editorWorker(string $id, string $base): void {
                 $set('ci', ['ciUrl' => $run['html_url']]);
                 // Re-read head, base, labels and eligibility immediately before a SHA-guarded merge.
                 $fresh = editorGithubApi($repository, 'read_editor_pr', '/pulls/' . $pr['number']);
-                if (!editorAppPr($fresh, $repository, $branch, $sha, $base)
+                if (!editorAppPr($fresh, $repository, $branch, $sha, $base, $identity, $public)
                     || array_column($current['labels'] ?? [], 'name') !== array_column($fresh['labels'] ?? [], 'name'))
                     throw new RuntimeException('publish_stale');
                 $labels = array_column($fresh['labels'] ?? [], 'name');
@@ -479,6 +488,7 @@ function editorWorker(string $id, string $base): void {
     } catch (Throwable $e) {
         $failure = editorFailure($state, $e);
         $details = ['code' => $failure['code']];
+        if (isset($failure['failure'])) $details['failure'] = $failure['failure'];
         if ($e instanceof EditorCommandError) $details['exitStatus'] = $e->exitStatus;
         if (($state['tests'] ?? '') === 'pending') $details['tests'] = 'failed';
         if (($state['mode'] ?? 'push') === 'apply') {

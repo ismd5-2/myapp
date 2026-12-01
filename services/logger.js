@@ -15,7 +15,8 @@ const threshold = LEVELS[configured] || LEVELS.info;
 const recent = [];
 let alertHandler = null;
 function clean(value, key = "", depth = 0) {
-  if (/pass(word)?|secret|token|authorization|cookie|(?:api|access).?key|credential/i.test(key)) return "[redacted]";
+  if (/pass(word)?|secret|token|authorization|cookie|(?:api|access|private).?key|pem|credential/i.test(key))
+    return "[redacted]";
   if (depth > 4) return "[truncated]";
   if (value instanceof Error)
     return {

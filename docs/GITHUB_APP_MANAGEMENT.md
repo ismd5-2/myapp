@@ -1,0 +1,51 @@
+# GitHub App và vòng đời hồ sơ production
+
+Áp dụng từ core 1.84.0. Giao diện: Admin → Hệ thống → Phát hành → Cập nhật.
+
+## Cấu hình App
+
+Đọc metadata cần `updates.read` và `secrets.read`. Lưu/thử/áp dụng/khôi phục cần `updates.write`, `secrets.write`, CSRF và xác thực gần đây. Chọn App ID, Installation ID và PEM của App đã được cài vào repository production; quyền phải được GitHub cấp và phê duyệt, không thể tự tăng qua form.
+
+1. Nhập App ID và Installation ID. Dán PEM hoặc chọn tệp tối đa 16 KiB; để trống giữ khóa active.
+2. **Lưu nháp**: server tự khởi tạo vault nếu thiếu. Cấu hình đang chạy chưa đổi.
+3. **Kiểm tra GitHub App**: xác minh chữ ký RSA, App/installation, tình trạng suspension, repository ID và quyền cần cho quản lý cập nhật. Form hiển thị fingerprint và quyền, không hiển thị khóa đã lưu.
+4. **Áp dụng**: kiểm tra lại bộ credential và tác vụ đang chạy, rồi chuyển toàn bộ revision. App ID và PEM không thể được đọc ở hai revision khác nhau. Hủy xác nhận/xác thực không gửi thao tác.
+5. **Khôi phục cấu hình trước**: kiểm tra lại credential trước khi chuyển. Không tự bỏ gate hoặc gọi Full CI.
+
+Một phiên khác lưu trước sẽ làm revision cũ bị từ chối. Giữ bản nháp để đối chiếu; Tải lại trạng thái yêu cầu xác nhận nếu có nội dung chưa lưu. Mất phản hồi không tự gửi lại lệnh. Kiểm tra trạng thái và operation ID trước khi tiếp tục.
+
+## Lưu trữ và phục hồi
+
+Host giữ `/www/server/app-update/production-vault` root:root 0700. `github-app-state.json` 0600 chứa active, draft, previous, revision và biên nhận thao tác, bao gồm PEM; không đưa vào Git, container, log hay backup công khai. Các API, audit và Socket.IO chỉ có metadata được phép. Tệp legacy `github-app.json`/`github-app.pem` được đọc khi chưa có active mới; App ID dạng số trong tệp cũ được chuyển thành chuỗi khi đọc.
+
+Backup vault bằng quy trình backup host có mã hóa và giới hạn quyền. Khôi phục cả bộ thay vì một PEM riêng lẻ. Giữ owner/mode, từ chối symlink. Các tệp PEM ngoài danh sách quản lý không bị tự xóa. Nếu khóa đã bị thu hồi trên GitHub, bản sao local không làm khóa đó hợp lệ trở lại.
+
+## Code Editor
+
+Lưu bản nháp, xem diff rồi chọn Push GitHub. Publisher kiểm đúng repository public/private đã được chấp thuận, lấy bot login từ App được xác thực, kiểm cả head/base và giữ gate CI trên đúng SHA trước merge. Sai repository/fork/bot/SHA bị chặn. Lỗi hiển thị nguyên nhân và bước thực tế; không cần xóa bản nháp để sửa cấu hình App.
+
+Áp dụng Docker tiếp tục theo luồng riêng hiện có. Thay cấu hình App bị chặn khi publisher giữ khóa hoặc còn tác vụ phát hành. Với trạng thái chưa xác định sau push/merge, đối soát trước khi thử thao tác mới.
+
+Khi áp dụng hoặc khôi phục, host đối chiếu bot ID/login bằng API GitHub rồi đồng bộ metadata công khai vào biến repository `QUANGIT_EDITOR_APP_IDENTITY`. CI lấy biến qua `vars`, xác minh đúng bot, repository, đường dẫn source và SHA; PR không tự cung cấp danh tính. Thiếu biến dùng danh tính App legacy đã ghim; biến sai định dạng bị từ chối. Gate public vẫn kiểm repository/chủ sở hữu đã duyệt và giữ CI, Lab, Fleet, Production.
+
+Host lưu dấu tác vụ trước khi đổi biến GitHub. Nếu mất phản hồi, credential bị khóa ở trạng thái chờ đối soát; mở lại form và thử lại đúng thao tác Áp dụng/Khôi phục để tiếp tục cùng operation ID. Chỉ sau khi đọc lại đúng metadata GitHub mới chuyển bộ App ID/PEM nguyên tử. Không sửa biến thủ công để bỏ qua lỗi.
+
+## Hồ sơ production
+
+- **Thiết lập** tái sử dụng prefix khi bộ thông tin kết nối không đổi. Nhập lại App hoặc đổi tên repository cùng ID không ngầm xoay khóa SSH.
+- **Kiểm tra kết nối** dùng cùng prefix nhưng có operation ID mới. Workflow xác minh digest host/user/port/public SSH key để việc tiếp nhận hồ sơ legacy không nhận nhầm credential.
+- **Tạo hồ sơ thay thế** ghi một nhóm secrets ứng viên riêng; chưa đổi prefix đang dùng.
+- **Kích hoạt** chỉ nhận đúng operation, profile, repository, SHA, run và attempt đã thành công. Trước khi kích hoạt, thông tin kết nối và biến active được đối chiếu lại.
+- Prefix public nằm trong environment `quangit-production-public`; private và public giữ khóa và đường bảo vệ riêng.
+
+## Dọn hồ sơ
+
+Xem trước liệt kê nhóm public nhận diện được. Nhóm chưa có trong sổ quản lý được giữ lại. Dọn chỉ xóa các tên suffix đã biết `SERVER_HOST`, `SERVER_USER`, `SERVER_PORT`, `SERVER_SSH_KEY` thuộc nhóm đã quản lý. Không xóa secret khác cùng prefix hoặc các nhóm private cũ.
+
+Bảo vệ active, candidate chưa hết hạn, previous trong 24 giờ và mọi trạng thái chưa xác định. Có workflow queued/running/waiting hoặc metadata chưa đầy đủ thì hoãn dọn. Xóa được ghi từng secret; lần sau tiếp tục phần còn lại. Lỗi dọn không hủy một activation đã xác minh thành công.
+
+`quangit-profile-cleanup.timer` được pipeline cài và bật, chạy mỗi giờ, sau boot và bù lịch bị lỡ. Các bước dùng khóa provision/deploy để tránh đua với activation. Dọn thủ công dùng cùng chính sách, không có nút vượt bảo vệ. Source rollback không có helper khiến service được bỏ qua; vault và các nhóm cần rollback được giữ.
+
+## Xác minh sau phát hành
+
+Kiểm đúng runtime SHA, health/readiness và CI/Production của commit phát hành. Kiểm form Việt/Anh, sáng/tối và 320/390/1280. Thiết lập lặp cùng cấu hình không tăng nhóm secrets. Một connection check mới không dùng lại bằng chứng run cũ. Không coi kết quả fixture là bằng chứng Push/merge/deploy thực tế; ghi nhận các lượt thật riêng. Full CI chỉ chạy khi chủ repository yêu cầu.

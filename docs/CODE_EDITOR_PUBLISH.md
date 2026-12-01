@@ -1,3 +1,7 @@
+## GitHub App và repository public — 1.83.0
+
+Push dùng chính sách repository production chung cho public/private, vẫn ràng buộc ID kho, nhánh main, đúng head/base SHA, cùng repository và danh tính bot được xác minh từ App đã cấu hình. Bộ credential được đọc cùng revision từ vault host. Khi lỗi, UI giữ nguyên bản nháp và hiển thị reason/step thay vì quy mọi lỗi thành thiếu quyền GitHub. Cấu hình App nằm ở Quản lý cập nhật → GitHub App; xem [hướng dẫn](GITHUB_APP_MANAGEMENT.md). Các gate CI/merge/deploy, sandbox không mạng/không secret và trạng thái chưa xác định khi mất phản hồi giữ nguyên.
+
 # Code editor: batch publication (2026-10-27)
 
 ## Edit and review

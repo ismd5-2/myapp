@@ -17,7 +17,7 @@ const fakeGh = [
   'const mode = process.env.MOCK_LAB_MODE || "postmerge";',
   'const failCI = process.env.MOCK_FAIL_CI === "true";',
   'const bot=process.env.MOCK_EDITOR==="true", branch="editor/"+"d".repeat(24);',
-  'const editorPR={number:7,merged:true,state:"closed",merged_at:"2026-11-06",merge_commit_sha:sha,user:{id:359040838,type:"Bot"},merged_by:{id:Number(process.env.MOCK_EDITOR_MERGER||359040838),type:"Bot"},head:{repo:{id:1414460988,private:true},sha:head,ref:branch},base:{repo:{id:1414460988},sha:"a".repeat(40),ref:"main"},labels:[]};',
+  'const editorPR={number:7,merged:true,state:"closed",merged_at:"2026-11-06",merge_commit_sha:sha,user:{id:Number(process.env.MOCK_EDITOR_ID||359040838),login:process.env.MOCK_EDITOR_LOGIN||"quangit-production-updates[bot]",type:"Bot"},merged_by:{id:Number(process.env.MOCK_EDITOR_MERGER||process.env.MOCK_EDITOR_ID||359040838),type:"Bot"},head:{repo:{id:1414460988,private:process.env.MOCK_PUBLIC!=="true",full_name:repo},sha:head,ref:branch},base:{repo:{id:1414460988,private:process.env.MOCK_PUBLIC!=="true",full_name:repo},sha:"a".repeat(40),ref:"main"},labels:[]};',
   'const failLab = process.env.MOCK_FAIL_LAB === "true";',
   'const print = value => process.stdout.write(typeof value === "string" ? value + "\\n" : JSON.stringify(value) + "\\n");',
   'const steps = ["Verify exact PR head and normalize tracked file modes", "Unit and static checks", "Verify dedicated disposable MongoDB replica set", "Database-transfer unit and MongoDB integration", "Database-transfer real Chromium regression"].map(name=>({name,conclusion:"success"}));',
@@ -297,7 +297,6 @@ test("only the approved public repository and owner-authored exact main may reac
     { MOCK_DEFAULT_BRANCH: "other" },
     { MOCK_PR_AUTHOR_ID: "360131300" },
     { MOCK_HISTORY_REPO: "another-owner/myapp" },
-    { MOCK_EDITOR: "true" },
     { MOCK_MAIN_SHA: "f".repeat(40) },
     { MOCK_FAIL_CI: "true" },
     { MOCK_LAB_MODE: "postmerge-fail" }
@@ -454,6 +453,41 @@ test("verified editor App merge still requires hosted PR evidence and exact-main
   const good = f.run({ MOCK_EDITOR: "true" });
   assert.equal(good.status, 0, good.stderr);
   assert.match(good.output, /deploy=true/);
+  const publicSource = {
+    MOCK_EDITOR: "true",
+    MOCK_PUBLIC: "true",
+    MOCK_OWNER_ID: "362780920",
+    GITHUB_REPOSITORY: "ismd5-2/myapp",
+    MOCK_CANONICAL_REPO: "ismd5-2/myapp"
+  };
+  assert.equal(f.run(publicSource).status, 0);
+  const metadata = JSON.stringify({
+    repositoryId: 1414460988,
+    appId: "123",
+    botId: 1234,
+    botLogin: "fixture-app[bot]",
+    revision: 3
+  });
+  const configured = {
+    ...publicSource,
+    QUANGIT_EDITOR_APP_IDENTITY: metadata,
+    MOCK_EDITOR_ID: "1234",
+    MOCK_EDITOR_LOGIN: "fixture-app[bot]"
+  };
+  assert.equal(f.run(configured).status, 0);
+  for (const patch of [
+    { MOCK_EDITOR_ID: "1" },
+    { MOCK_EDITOR_LOGIN: "other[bot]" },
+    { QUANGIT_EDITOR_APP_IDENTITY: "{" },
+    { MOCK_EDITOR_MERGER: "1" },
+    { MOCK_EDITOR_SKIP: "true" },
+    { MOCK_FAIL_CI: "true" },
+    { MOCK_LAB_MODE: "missing" }
+  ]) {
+    const denied = f.run({ ...configured, ...patch });
+    assert.notEqual(denied.status, 0, JSON.stringify(patch));
+    assert.doesNotMatch(denied.output, /deploy=true/);
+  }
   for (const patch of [{ MOCK_EDITOR_MERGER: "1" }, { MOCK_EDITOR_SKIP: "true" }, { MOCK_LAB_MODE: "missing" }]) {
     const bad = f.run({ MOCK_EDITOR: "true", ...patch });
     assert.notEqual(bad.status, 0);

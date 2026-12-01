@@ -275,13 +275,18 @@ $branch='editor/'.str_repeat('a',24);
 $run['head_branch']=$branch; $run['run_attempt']=2;
 $repo='issbase64/myapp'; $base=str_repeat('b',40);
 $repository=['id'=>1414460988,'private'=>true,'full_name'=>$repo];
-$pr=['user'=>['id'=>359040838,'type'=>'Bot'],'state'=>'open','draft'=>false,
+$identity=['botId'=>1234,'botLogin'=>'fixture-app[bot]'];
+$pr=['user'=>['id'=>1234,'login'=>'fixture-app[bot]','type'=>'Bot'],'state'=>'open','draft'=>false,
     'head'=>['ref'=>$branch,'sha'=>$sha,'repo'=>$repository],
     'base'=>['ref'=>'main','sha'=>$base,'repo'=>$repository]];
-check(editorAppPr($pr,$repo,$branch,$sha,$base));
-$bad=$pr; $bad['user']['id']=1; check(!editorAppPr($bad,$repo,$branch,$sha,$base));
-$bad=$pr; $bad['draft']=true; check(!editorAppPr($bad,$repo,$branch,$sha,$base));
-$bad=$pr; $bad['head']['repo']['private']=false; check(!editorAppPr($bad,$repo,$branch,$sha,$base));
+check(editorAppPr($pr,$repo,$branch,$sha,$base,$identity));
+$bad=$pr; $bad['user']['login']='other-app[bot]'; check(!editorAppPr($bad,$repo,$branch,$sha,$base,$identity));
+$bad=$pr; $bad['draft']=true; check(!editorAppPr($bad,$repo,$branch,$sha,$base,$identity));
+$bad=$pr; $bad['head']['repo']['private']=false; check(!editorAppPr($bad,$repo,$branch,$sha,$base,$identity));
+$public=$pr; $public['head']['repo']['private']=$public['base']['repo']['private']=false;
+check(editorAppPr($public,$repo,$branch,$sha,$base,$identity,true));
+$bad=$public; $bad['base']['repo']['id']=42; check(!editorAppPr($bad,$repo,$branch,$sha,$base,$identity,true));
+$bad=$public; $bad['head']['repo']['full_name']='fork/myapp'; check(!editorAppPr($bad,$repo,$branch,$sha,$base,$identity,true));
 $lab=$run; $lab['id']=2; $lab['path']='.github/workflows/quangpro-lab-ci.yml'; $lab['conclusion']='skipped';
 check(editorChecks(['total_count'=>2,'workflow_runs'=>[$run,$lab]],$sha,$branch)['ready']);
 reject(fn()=>editorChecks(['total_count'=>2,'workflow_runs'=>[$run,$lab]],$sha));
