@@ -128,12 +128,8 @@ router.post("/publish", async (req, res) => {
     metadata: { revision: req.body?.revision || "" }
   });
   if (!receipt) throw new AppError(503, "code_editor.audit_failed");
-  const repository = req.body?.repository;
-  res.apiSuccess(
-    repository === undefined
-      ? await publisher.publish(owner(req), req.body?.revision)
-      : await publisher.publish(owner(req), req.body?.revision, { repository })
-  );
+  const { revision, repository, commitMessage, commitDescription } = req.body ?? {};
+  res.apiSuccess(await publisher.publish(owner(req), revision, { repository, commitMessage, commitDescription }));
 });
 router.post("/apply", async (req, res) => {
   if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");

@@ -1,5 +1,9 @@
 ## Code Editor 1.86.0
 
+Trong hộp thoại **Push GitHub**, nhập tiêu đề commit (một dòng, tối đa 120 ký tự) và mô tả chi tiết nếu cần (tối đa 4.000 ký tự, hỗ trợ nhiều dòng). Pull request và commit sau squash merge lên `main` dùng nội dung đã nhập. Khi tiếp tục bước tạo pull request, hộp thoại hiển thị nội dung đã gửi của commit trên nhánh hiện có.
+
+In **Push GitHub**, enter a single-line commit message (up to 120 characters) and an optional multiline description (up to 4,000 characters). The pull request and the squash commit on `main` use these details. When resuming PR creation, the dialog displays the submitted details for the existing branch commit.
+
 Xem diff, SHA production và gốc bản nháp trước khi Áp dụng Docker hoặc Push GitHub. Push hiển thị repository và nhánh đích. Nếu đổi cấu hình trong lúc hộp thoại mở, xem lại đích trước khi xác nhận lần nữa. Nếu GitHub đã nhận nhánh nhưng bước mở pull request thất bại, thử lại với bản nháp và đích cũ để tiếp tục cùng biên nhận. Host đọc lại đúng SHA của nhánh, đối chiếu PR hiện có với bot và kiểm tra lại CI trước khi merge. Lịch sử giữ tối đa 20 lượt đã kết thúc cùng lượt hiện tại. Dùng Quản lý cập nhật để xem các phiên bản đủ điều kiện hoàn tác.
 
 Review diffs, the draft base and production SHA before Applying Docker or Pushing GitHub. Push also shows the active repository and target branch. If the repository changes while the dialog is open, review the new destination. Retry an interrupted PR creation with the same draft and target to reuse its receipt. The host verifies the exact remote branch SHA and existing PR identity before continuing through GitHub CI. Release history retains the current receipt and up to 20 past receipts. Open Update Management to review eligible rollback versions.

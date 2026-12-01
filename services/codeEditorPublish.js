@@ -63,13 +63,36 @@ function revision(snapshot) {
     )
     .digest("hex");
 }
+function normalizeCommitDetails({ commitMessage, commitDescription }) {
+  if (commitMessage === undefined && commitDescription === undefined) return null;
+  if (typeof commitMessage !== "string" || (commitDescription !== undefined && typeof commitDescription !== "string"))
+    throw new AppError(400, "code_editor.release_publish_commit_details");
+  const message = commitMessage.trim();
+  const description = (commitDescription ?? "").replace(/\r\n?/g, "\n").trim();
+  if (
+    !message ||
+    [...message].length > 120 ||
+    /[\x00-\x1f\x7f\u0085\u2028\u2029\uD800-\uDFFF]/u.test(commitMessage) ||
+    [...description].length > 4000 ||
+    /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\uD800-\uDFFF]/u.test(commitDescription ?? "")
+  )
+    throw new AppError(400, "code_editor.release_publish_commit_details");
+  return { commitMessage: message, commitDescription: description };
+}
 async function changes(owner) {
-  await status(owner);
+  const previous = await status(owner);
   const snapshot = await editor.publicationSnapshot(owner);
+  const currentRevision = revision(snapshot);
+  const saved = previous.retryable === true ? await editor.publication(owner) : null;
+  const retry =
+    saved?.result?.retryable === true && saved.id === previous.id && saved.revision === currentRevision
+      ? { repository: previous.repository, ...saved.commitDetails }
+      : null;
   return {
-    revision: revision(snapshot),
+    revision: currentRevision,
     baseSha: snapshot.baseSha,
     runtimeSha: process.env.RELEASE_SHA || "",
+    ...(retry ? { retry } : {}),
     files: snapshot.files.map(file => ({
       path: file.path,
       action: file.base64 === null ? "deleted" : file.beforeHash ? "modified" : "added"
@@ -90,6 +113,7 @@ async function history(owner) {
 async function publish(owner, expected, options = {}) {
   const mode = options.check === true ? "check" : options.apply === true ? "apply" : "push";
   const runTests = mode === "check" ? true : options.runTests;
+  const commitDetails = mode === "push" ? normalizeCommitDetails(options) : null;
   if (mode === "apply" && typeof runTests !== "boolean") throw new AppError(400, "errors.bad_request");
   if (submissions.has(owner)) throw new AppError(409, "code_editor.busy");
   submissions.add(owner);
@@ -114,11 +138,19 @@ async function publish(owner, expected, options = {}) {
       saved.revision === expected &&
       previous.repository === repository &&
       previous.id === saved.id;
+    if (
+      resume &&
+      commitDetails &&
+      (commitDetails.commitMessage !== saved.commitDetails?.commitMessage ||
+        commitDetails.commitDescription !== saved.commitDetails?.commitDescription)
+    )
+      throw new AppError(409, "code_editor.release_commit_locked");
     const id = resume ? previous.id : crypto.randomBytes(12).toString("hex");
     const state = {
       id,
       hashes: snapshot.hashes,
       revision: expected,
+      commitDetails: resume ? saved.commitDetails : commitDetails,
       result: {
         id,
         status: "unknown",
@@ -139,6 +171,7 @@ async function publish(owner, expected, options = {}) {
                 files: snapshot.files,
                 unlimited: require("./adminEditorPolicy").unlimited(),
                 ...(repository ? { repository } : {}),
+                ...commitDetails,
                 ...(mode !== "push" ? { owner, runTests, runtimeSha: process.env.RELEASE_SHA } : {})
               }
         )

@@ -5,9 +5,68 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
 const { execFileSync } = require("node:child_process");
+const { createRequire } = require("node:module");
+const vm = require("node:vm");
 const { createService } = require("../../services/codeEditor");
 const owner = "a".repeat(24);
 const { phpAvailable, skipMessage } = require("../helpers/php");
+test("publisher normalizes commit details and keeps them bound to the already-pushed branch on retry", async () => {
+  const filename = path.resolve(__dirname, "../../services/codeEditorPublish.js");
+  const localRequire = createRequire(filename);
+  const repository = "ismd5-2/myapp";
+  const snapshot = { baseSha: "a".repeat(40), files: [{ path: "worker.js", base64: "eA==" }] };
+  const submissions = [];
+  let state = {};
+  const module = { exports: {} };
+  const dependencies = {
+    "./codeEditor": {
+      publication: async (_owner, next) => (next ? (state = next) : state),
+      publicationSnapshot: async () => snapshot
+    },
+    "./adminEditorPolicy": { unlimited: () => true },
+    "./systemUpdates": {
+      readSetup: async () => ({ identity: { configuredName: repository } }),
+      run: async (command, input) => {
+        submissions.push(JSON.parse(input));
+        return { id: command.split(" ")[1], repository, status: "failed", retryable: true };
+      }
+    }
+  };
+  vm.runInNewContext(await fs.readFile(filename, "utf8"), {
+    module,
+    process,
+    require: name => dependencies[name] || localRequire(name)
+  });
+  const publisher = module.exports;
+  const revision = publisher.revision(snapshot);
+  for (const options of [
+    { commitMessage: " " },
+    { commitMessage: "two\nlines" },
+    { commitMessage: "x".repeat(121) },
+    { commitMessage: "Sửa worker", commitDescription: "x".repeat(4001) },
+    { commitDescription: "Missing title" },
+    { commitMessage: "Title", commitDescription: null }
+  ]) {
+    await assert.rejects(publisher.publish(owner, revision, options), { statusCode: 400 });
+  }
+  assert.equal(submissions.length, 0);
+  const details = { commitMessage: "Sửa worker", commitDescription: "# Lý do\n\nSửa cách ghi log." };
+  const result = await publisher.publish(owner, revision, {
+    repository,
+    commitMessage: "  " + details.commitMessage + "  ",
+    commitDescription: details.commitDescription.replaceAll("\n", "\r\n")
+  });
+  assert.deepEqual(submissions[0], { files: snapshot.files, unlimited: true, repository, ...details });
+  assert.equal(result.commitMessage, undefined);
+  assert.deepEqual({ ...(await publisher.changes(owner)).retry }, { repository, ...details });
+  await assert.rejects(publisher.publish(owner, revision, { repository, commitMessage: "Title changed" }), {
+    statusCode: 409
+  });
+  assert.equal(submissions.length, 1);
+  assert.equal((await publisher.publish(owner, revision, { repository, ...details })).id, result.id);
+  assert.deepEqual(submissions[1], { resume: true });
+  assert.deepEqual({ ...(await publisher.changes(owner)).retry }, { repository, ...details });
+});
 test("batch snapshots: changed files only, deletions, explicit save and post-submit draft preservation", async t => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "editor-publish-"));
   t.after(() => fs.rm(temp, { recursive: true, force: true }));
@@ -299,6 +358,23 @@ $create=function($repository,$step,$path,$body=null) use (&$calls,$pr,$branch) {
 };
 check(editorOpenPr($repo,$branch,$sha,$base,$identity,false,$create)===$pr);
 check($calls===['read_editor_pr','create_editor_pr']);
+check(editorCommitDetails([])===null);
+$details=editorCommitDetails(['commitMessage'=>'  Sửa worker  ', 'commitDescription'=>"  # Lý do\r\n\r\nDòng thứ hai.  "]);
+check($details===['commitMessage'=>'Sửa worker','commitDescription'=>"# Lý do\n\nDòng thứ hai."]);
+check(editorCommitDetails(['commitMessage'=>'Title'])['commitDescription']==='');
+reject(fn()=>editorCommitDetails(['commitMessage'=>"Title\nOther"]));
+reject(fn()=>editorCommitDetails(['commitMessage'=>str_repeat('ệ',121)]));
+reject(fn()=>editorCommitDetails(['commitMessage'=>'Title','commitDescription'=>str_repeat('ệ',4001)]));
+reject(fn()=>editorCommitDetails(['commitMessage'=>'Title','commitDescription'=>null]));
+check(editorSquashPayload($sha,$details)===['sha'=>$sha,'merge_method'=>'squash',
+    'commit_title'=>$details['commitMessage'],'commit_message'=>$details['commitDescription']]);
+check(editorSquashPayload($sha,null)===['sha'=>$sha,'merge_method'=>'squash']);
+$createWithDetails=function($repository,$step,$path,$body=null) use ($details,$pr) {
+    if ($body===null) return [];
+    check($body['title']===$details['commitMessage'] && $body['body']===$details['commitDescription']);
+    return $pr;
+};
+check(editorOpenPr($repo,$branch,$sha,$base,$identity,false,$createWithDetails,$details)===$pr);
 $bad=$pr; $bad['user']['login']='other-app[bot]'; check(!editorAppPr($bad,$repo,$branch,$sha,$base,$identity));
 $bad=$pr; $bad['draft']=true; check(!editorAppPr($bad,$repo,$branch,$sha,$base,$identity));
 $bad=$pr; $bad['head']['repo']['private']=false; check(!editorAppPr($bad,$repo,$branch,$sha,$base,$identity));
@@ -352,6 +428,14 @@ check(editorReady($ready,$health,$sha));
 $health['release']['releaseSha']=str_repeat('b',40); check(!editorReady($ready,$health,$sha));
 $temp = sys_get_temp_dir().'/editor-host-'.bin2hex(random_bytes(6));
 mkdir($temp,0700);
+$commitTree=$temp.'/commit'; mkdir($commitTree);
+editorGit(['init','-q'], $commitTree);
+file_put_contents($commitTree.'/worker.js', 'const worker = 1;');
+editorGit(['add','--','worker.js'], $commitTree);
+editorCommit($commitTree, str_repeat('d',24), $details);
+check(editorGit(['show','-s','--format=%B','HEAD'],$commitTree)===
+    $details['commitMessage']."\n\n".$details['commitDescription']);
+editorCommand(['rm','-rf','--',$commitTree], $temp);
 define('STATE_DIR', $temp);
 $id=str_repeat('d',24);
 $result=editorStart($id,$sha,json_encode(['files'=>[['path'=>'.env','beforeHash'=>null,'base64'=>base64_encode('fake')]]]));

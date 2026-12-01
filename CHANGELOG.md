@@ -1,3 +1,7 @@
+## Trình chỉnh sửa mã nguồn
+
+- Hộp thoại Push GitHub nhận tiêu đề và mô tả chi tiết tùy chọn cho commit, pull request và commit sau khi gộp vào main.
+
 ## 1.86.0 — Cấu hình GitHub và Trình chỉnh sửa mã nguồn — 01/12/2026
 
 - Chuyển quản lý Repository production, hồ sơ production và GitHub App vào Hệ thống nâng cao → GitHub → Cấu hình GitHub.
