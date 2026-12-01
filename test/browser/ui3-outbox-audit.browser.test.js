@@ -8,13 +8,14 @@ const createApp = require("../../app");
 const User = require("../../models/User");
 const Config = require("../../models/Config");
 const AuditLog = require("../../models/AuditLog");
+const SystemLog = require("../../models/SystemLog");
 const EmailOutbox = require("../../models/EmailOutbox");
 const services = require("../../services");
 const cache = require("../../services/cache");
 const cluster = require("../../services/realtimeCluster");
 
 test(
-  "UI3 Outbox and Audit remote cursor 80%, filter, socket lifecycle at mobile viewport",
+  "UI3 Outbox, Audit and System Logs page through history and correlate detail at mobile viewport",
   { timeout: 120000 },
   async () => {
     const mongoUri = process.env.UI3_OUTBOX_MONGO_URI || process.env.MONGO_URI || "";
@@ -35,7 +36,11 @@ test(
         { key: "single_login_session", value: false, type: "boolean" },
         { key: "site_url", value: base, type: "string" },
         { key: "site_language", value: "vi", type: "string" },
-        { key: "table_presentation", value: { tables: { "admin.audit": { pageSize: 10 } } }, type: "object" }
+        {
+          key: "table_presentation",
+          value: { tables: { "admin.audit": { pageSize: 10 }, "admin.system-logs": { pageSize: 10 } } },
+          type: "object"
+        }
       ]);
       await services.config.load();
       services.realtime.init(server);
@@ -65,7 +70,17 @@ test(
           action: "ui3.test_" + i,
           resource: i < 13 ? "config" : "account",
           target: "fixture-" + i,
-          requestId: "ui3-browser-" + i
+          requestId: "ui3-browser-" + i,
+          changes: [{ field: "retentionDays", before: 30, after: 90 }]
+        }))
+      );
+      const [related] = await SystemLog.insertMany(
+        Array.from({ length: 51 }, (_, i) => ({
+          time: new Date("2026-11-28T05:10:00Z"),
+          level: "warn",
+          message: i < 2 ? "journal.same.event" : "journal.other.event",
+          requestId: i < 2 ? "ui3-browser-12" : "system-" + i,
+          details: { error: { stack: "test-only stack" } }
         }))
       );
       browser = await puppeteer.launch({
@@ -78,7 +93,7 @@ test(
         errors = [];
       page.on("pageerror", error => errors.push(error.message));
       page.on("request", req => {
-        if (/\/api\/admin\/(outbox|audit)\?/.test(req.url())) requests.push(req.url());
+        if (/\/api\/admin\/(outbox|audit|system\/logs)(?:\?|\/)/.test(req.url())) requests.push(req.url());
       });
       await page.setViewport({ width: 390, height: 740 });
       const session = await services.auth.createSession(admin, {
@@ -140,12 +155,75 @@ test(
         return rows.length === 1 && rows[0].textContent.includes("ui3-browser-12");
       });
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 0);
+      assert.ok(requests.some(url => /view=summary/.test(url)));
+      assert.equal(
+        requests.some(url => /\/api\/admin\/audit\//.test(url)),
+        false
+      );
+      const detail = "tr[data-audit-id] details.d-md-none";
+      await page.$eval(detail + " summary", control => control.click());
+      await page.waitForFunction(
+        selector => document.querySelector(selector)?.textContent.includes("retentionDays"),
+        { timeout: 16000 },
+        detail
+      );
+      await page.waitForFunction(() => App.socket.connected);
+      services.realtime.emitLocalAdmins("admin:audit", { id: "journal-fixture" });
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll("[data-admin-panel] button")].some(
+          button => button.textContent === App.t("admin_journals.new_entries")
+        )
+      );
+      assert.equal(await page.$eval(detail, el => el.open), true);
+      assert.notEqual(await page.evaluate(() => App.t("admin_journals.new_entries")), "admin_journals.new_entries");
+      const linked = await page.$eval(detail + ' a[href*="tab=logs"]', link => link.href);
+      await page.goto(linked, { waitUntil: "domcontentloaded" });
+      const logs = "[data-admin-system-logs]";
+      await page.waitForFunction(
+        sel => document.querySelectorAll(sel + " [data-log-key]").length === 2,
+        { timeout: 16000 },
+        logs
+      );
+      assert.equal(await page.$eval('[name="requestId"]', field => field.value), "ui3-browser-12");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
+      await page.$eval(logs + ' [data-log-key="' + related._id + '"] button', control => control.click());
+      await page.waitForSelector(".app-editor-modal.show pre");
+      assert.match(await page.$eval(".app-editor-modal.show pre", pre => pre.textContent), /test-only stack/);
+      assert.match(
+        await page.$eval('.app-editor-modal.show a[href*="tab=audit"]', a => a.href),
+        /tab=audit&requestId=ui3-browser-12$/
+      );
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(".app-editor-modal", { hidden: true });
+      await page.$eval('[name="requestId"]', field => {
+        field.value = "";
+      });
+      await page.$eval("form.admin-operation-toolbar", form => form.requestSubmit());
+      const logsFooter = '[data-table-id="admin.system-logs"]';
+      await page.waitForSelector(logsFooter + ' [data-table-page="last"]:enabled');
+      await page.$eval(logsFooter + ' [data-table-page="last"]', button => button.click());
+      await page.waitForFunction(
+        (footer, rows) =>
+          document.querySelector(footer + ' [aria-current="page"]')?.textContent === "6" &&
+          document.querySelectorAll(rows + " [data-log-key]").length === 1,
+        { timeout: 16000 },
+        logsFooter,
+        logs
+      );
+      await page.evaluate(() => App.socket.disconnect());
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll("[data-admin-panel] .bullet-dot")].some(
+          dot => dot.getAttribute("aria-label") === App.t("activity.offline")
+        )
+      );
+
       await page.waitForSelector('[data-admin-tab="users"]', {
         timeout: 12000
       });
       await page.$eval('[data-admin-tab="users"]', link => link.click());
       await page.waitForSelector("[data-admin-users-body]", { timeout: 14000 });
       assert.equal(await page.evaluate(() => App.socket.listeners("admin:audit").length), 0);
+      assert.equal(await page.evaluate(() => App.socket.listeners("system:log").length), 0);
       assert.deepEqual(errors, []);
       await page.close();
     } finally {

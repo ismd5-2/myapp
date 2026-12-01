@@ -141,7 +141,7 @@ test("mobile Audit UI uses compact single-column table and localized actions, pr
   assert.match(audit, /d-md-none/);
   assert.match(audit, /overflowWrap\s*=\s*"anywhere"/);
   assert.match(audit, /QuangLogFormatter\?\.auditAction/);
-  assert.match(audit, /details\.cloneNode\(true\)/);
+  assert.match(audit, /mobileDetails = detailDisclosure\(item\._id\)/);
   assert.match(audit, /window\.App\.ui\.dataTable/);
   assert.match(audit, /tableId: "admin.audit"/);
   assert.match(

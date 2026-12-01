@@ -1,3 +1,7 @@
+## Nhật ký hệ thống và nhật ký thay đổi quản trị
+
+Kế hoạch và tiêu chí nghiệm thu nằm tại [ADMIN_JOURNALS_PLAN.md](ADMIN_JOURNALS_PLAN.md). Cả hai danh sách dùng truy vấn phía máy chủ, tải chi tiết theo ID và tra chéo theo mã yêu cầu với quyền đọc tương ứng. Nút Làm mới giữ quyền chủ động khi đang xem chi tiết. Log trực tiếp chưa lưu hiện riêng với lịch sử đã lưu.
+
 ## Core C3, C5 và C6 — 2026-12-01
 
 Updater xác minh SHA runtime trước khi ghi kết quả hoàn tác thành công và liên kết SHA nguồn, SHA đích với bản sao lưu. Nhập CSV cờ tính năng dùng cùng kế hoạch xem trước và xác nhận với JSON. Xuất từ bảng cờ dùng bộ lọc tìm kiếm hiện hành. Studio có quyền xuất bản riêng và dùng mẫu công khai cho xem trước pháp lý Việt–Anh. Thiết lập website có email liên hệ công khai tùy chọn. Bằng chứng kiểm thử và phát hành ghi trong PR.

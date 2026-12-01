@@ -1978,10 +1978,27 @@ router.post(
     return res.apiSuccess(result);
   }
 );
+function presentSystemLog({ details, ...item }) {
+  return { ...services.logger.clean(details), ...item, message: services.logger.clean(item.message) };
+}
+
 router.get("/system/logs", async (req, res) => {
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 50 });
   const after = req.query.after ? validation.objectId(req.query.after) : null;
-  const filter = after ? { _id: { $gt: after } } : {};
+  const cursor = req.query.cursor ? validation.objectId(req.query.cursor) : null;
+  if (after && (cursor || req.query.page !== undefined)) throw new AppError(400, "errors.validation");
+  const filter = after ? { _id: { $gt: after } } : cursor ? { _id: { $lt: cursor } } : {};
+  const pattern = tablePresentation.pattern(req.query.q);
+  if (pattern) filter.$or = ["message", "path", "requestId", "details.traceId"].map(field => ({ [field]: pattern }));
+  for (const [key, field, expression] of [
+    ["requestId", "requestId", /^[A-Za-z0-9._:-]{1,160}$/],
+    ["traceId", "details.traceId", /^[a-f0-9]{32}$/i]
+  ]) {
+    const value = req.query[key];
+    if (value === undefined) continue;
+    if (typeof value !== "string" || !expression.test(value)) throw new AppError(400, "errors.validation");
+    filter[field] = key === "traceId" ? value.toLowerCase() : value;
+  }
   if (req.query.level !== undefined) {
     if (!["warn", "error"].includes(req.query.level)) throw new AppError(400, "errors.validation");
     filter.level = req.query.level;
@@ -2011,11 +2028,27 @@ router.get("/system/logs", async (req, res) => {
     (filter.time ||= {})[operator] = new Date(time);
   }
   if (filter.time?.$gte > filter.time?.$lte) throw new AppError(400, "errors.validation");
+  // Keep the array response used by earlier clients without a paging parameter.
+  if (req.query.page !== undefined || req.query.cursor !== undefined) {
+    return res.apiSuccess(
+      await tablePresentation.mongoPage(SystemLog, filter, req.query, {
+        limit,
+        select: "-details",
+        maxTimeMS: 5000,
+        serialize: presentSystemLog
+      })
+    );
+  }
   const items = await SystemLog.find(filter)
     .sort(after ? { _id: 1 } : { _id: -1 })
     .limit(limit)
     .lean();
-  return res.apiSuccess(items.map(({ details, ...item }) => ({ ...item, ...details })));
+  return res.apiSuccess(items.map(presentSystemLog));
+});
+router.get("/system/logs/:id", async (req, res) => {
+  const item = await SystemLog.findById(validation.objectId(req.params.id)).lean();
+  if (!item) throw new AppError(404, "errors.not_found");
+  return res.apiSuccess(presentSystemLog(item));
 });
 router.get("/outbox", async (req, res) => {
   const EmailOutbox = require("../models/EmailOutbox");
@@ -2149,24 +2182,37 @@ router.get("/audit", async (req, res) => {
   const q = validation.text(req.query.q, { max: 120 });
   if (q) {
     const pattern = new RegExp(validation.escapeRegex(q), "i");
-    filter.$or = ["action", "resource", "target", "requestId", "actorSnapshot.name"].map(key => ({ [key]: pattern }));
+    filter.$or = [
+      "action",
+      "resource",
+      "target",
+      "requestId",
+      "ip",
+      "actorSnapshot.name",
+      "actorSnapshot.email",
+      "actorSnapshot.username"
+    ].map(key => ({ [key]: pattern }));
   }
+  const summary = req.query.view === "summary";
+  const read = () => {
+    const query = AuditLog.find(filter).populate("actor", "name email username");
+    return summary ? query.select("actor actorSnapshot action resource target requestId createdAt") : query;
+  };
   if (req.query.page !== undefined) {
     if (req.query.cursor || req.query.after) throw new AppError(400, "errors.validation");
     const page = validation.integer(req.query.page, { min: 1, max: 100000 });
     if (page === null) throw new AppError(400, "errors.validation");
     const [items, total, recordsTotal] = await Promise.all([
-      AuditLog.find(filter)
+      read()
         .sort({ _id: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
-        .populate("actor", "name email username")
         .lean(),
       AuditLog.countDocuments(filter),
       Object.keys(filter).length ? AuditLog.countDocuments({}) : null
     ]);
     return res.apiSuccess({
-      items: items.map(item => services.audit.sanitize(item)),
+      items: items.map(services.audit.sanitizeEntry),
       total,
       recordsTotal: recordsTotal ?? total
     });
@@ -2177,15 +2223,14 @@ router.get("/audit", async (req, res) => {
     validation.objectId(cursor);
     filter._id = { [req.query.after ? "$gt" : "$lt"]: cursor };
   }
-  const items = await AuditLog.find(filter)
+  const items = await read()
     .sort({ _id: req.query.after ? 1 : -1 })
     .limit(limit + 1)
-    .populate("actor", "name email username")
     .lean();
   const hasMore = items.length > limit;
   if (hasMore) items.pop();
   return res.apiSuccess({
-    items: items.map(item => services.audit.sanitize(item)),
+    items: items.map(services.audit.sanitizeEntry),
     nextCursor: hasMore ? String(items.at(-1)._id) : null
   });
 });
@@ -2193,6 +2238,6 @@ router.get("/audit/:id", async (req, res) => {
   validation.objectId(req.params.id);
   const item = await AuditLog.findById(req.params.id).populate("actor", "name email username").lean();
   if (!item) throw new AppError(404, "errors.not_found");
-  return res.apiSuccess(services.audit.sanitize(item));
+  return res.apiSuccess(services.audit.sanitizeEntry(item));
 });
 module.exports = router;

@@ -77,7 +77,8 @@ test("connection state is presented as a small status dot without infrastructure
 
   assert.match(read("admin-assets/js/system-health.js"), /bullet bullet-dot bg-warning h-10px w-10px/);
   assert.match(read("admin-assets/js/system-tasks.js"), /bullet bullet-dot bg-success h-10px w-10px/);
-  assert.match(read("admin-assets/js/audit-log.js"), /bullet bullet-dot bg-danger h-10px w-10px/);
+  assert.match(read("admin-assets/js/audit-log.js"), /watchJournal\("admin:audit", statusDot/);
+  assert.match(read("admin-assets/js/admin/system.js"), /connected \? "bg-success" : "bg-danger"/);
   assert.match(read("admin-assets/js/admin-ssh.js"), /const transportStatus = node/);
   assert.match(read("admin-assets/js/admin-ssh.js"), /socket\?\.on\("connect", onSocketConnect\)/);
 

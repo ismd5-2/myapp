@@ -17,4 +17,7 @@ const systemLogSchema = new mongoose.Schema(
   { timestamps: true, versionKey: false }
 );
 
+systemLogSchema.index({ requestId: 1, _id: -1 });
+systemLogSchema.index({ "details.traceId": 1, _id: -1 });
+
 module.exports = mongoose.model("SystemLog", systemLogSchema);

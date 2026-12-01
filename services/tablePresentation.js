@@ -15,6 +15,7 @@ const definitions = {
   "admin.config-history": ["website", "settings.read"],
   "admin.jobs": ["operations", "jobs.read"],
   "admin.events": ["operations", "jobs.read"],
+  "admin.system-logs": ["operations", "system.read"],
   "admin.audit": ["operations", "audit.read"],
   "admin.audit-changes": ["operations", "audit.read"],
   "admin.incidents": ["operations", "incidents.read"],

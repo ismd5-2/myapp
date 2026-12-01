@@ -1,22 +1,19 @@
-/** Admin history: filtered cursor pagination, private socket invalidation and reconnect sync. */
-window.renderAuditLog = (panel, vi) => {
+/** Admin change history and on-demand access to individual audit records. */
+window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs) => {
   const node = (tag, text = "", cls = "") => {
     const element = document.createElement(tag);
     element.textContent = text;
     element.className = cls;
     return element;
   };
-  const socket = window.App?.socket;
   let ended = false,
     infinite = null;
-  let filters = new URLSearchParams(),
-    seen = new Set();
+  let filters = new URLSearchParams();
   const form = node("form", "", "row g-3 mb-5"),
     inputs = {};
   const heading = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-5");
   heading.append(node("h2", App.t("frontend.audit_log.admin_change_history"), "fs-2 fw-bold mb-0"));
   const statusDot = node("span", "", "bullet bullet-dot bg-warning h-10px w-10px");
-  statusDot.setAttribute("aria-label", App.t("frontend.audit_log.connecting"));
   heading.append(statusDot);
   panel.replaceChildren(heading);
   for (const [key, title, type] of [
@@ -35,6 +32,7 @@ window.renderAuditLog = (panel, vi) => {
     input.type = type;
     input.id = "audit-filter-" + key;
     if (key === "q") input.maxLength = 120;
+    if (key === "actor") input.pattern = "[a-fA-F0-9]{24}";
     label.htmlFor = input.id;
     if (key === "resource") input.placeholder = "config, user, addon, smtp, site-settings";
     col.append(label, input);
@@ -46,7 +44,10 @@ window.renderAuditLog = (panel, vi) => {
   apply.type = "submit";
   const reset = node("button", App.t("frontend.audit_log.clear_filters"), "btn btn-light btn-sm");
   reset.type = "button";
-  actions.append(apply, reset);
+  const refresh = node("button", App.t("login_security.refresh"), "btn btn-light btn-sm");
+  refresh.type = "button";
+  refresh.setAttribute("aria-live", "polite");
+  actions.append(apply, reset, refresh);
   form.append(actions);
   const deepRequestId = new URLSearchParams(location.search).get("requestId");
   if (deepRequestId && /^[A-Za-z0-9._:-]{1,160}$/.test(deepRequestId)) {
@@ -54,11 +55,6 @@ window.renderAuditLog = (panel, vi) => {
     filters.set("requestId", deepRequestId);
   }
   panel.append(form);
-  const status = node("div", "", "text-muted fs-7 mb-3");
-  const statusCount = node("span", "0 " + App.t("frontend.audit_log.entries"));
-  status.setAttribute("aria-live", "polite");
-  status.append(statusCount);
-  panel.append(status);
   const wrap = node("div", "", "table-responsive"),
     table = node("table", "", "table table-row-dashed align-middle gs-0 gy-4");
   table.style.minWidth = "0";
@@ -83,45 +79,37 @@ window.renderAuditLog = (panel, vi) => {
   wrap.append(table);
   panel.append(wrap);
   const active = () => !ended && panel.isConnected;
-  const changeTables = new Map();
-  const clearChangeTables = () => {
-    for (const pager of changeTables.values()) pager.destroy();
-    changeTables.clear();
+  const openDetails = new Map();
+  const clearDetails = () => {
+    for (const close of openDetails.values()) close();
+    openDetails.clear();
   };
-  function mountChanges(details, items) {
-    if (!items?.length) return;
-    details.addEventListener("toggle", () => {
-      if (!active() || !details.isConnected || !details.open || changeTables.has(details)) return;
-      const target = details.querySelector("tbody");
-      const pager = App.ui.snapshotTable({
-        tableId: "admin.audit-changes",
-        target,
-        items,
-        isActive: () => active() && details.isConnected,
-        searchText: item => item.field,
-        append: (rows, { target }) => {
-          for (const change of rows) {
-            const line = node("tr");
-            line.append(node("td", change.field));
-            for (const data of [change.before, change.after]) {
-              const td = node("td");
-              const pre = node("pre", value(data), "mb-0 text-break");
-              pre.style.whiteSpace = "pre-wrap";
-              td.append(pre);
-              line.append(td);
-            }
-            target.append(line);
+  function mountChanges(target, items) {
+    return App.ui.snapshotTable({
+      tableId: "admin.audit-changes",
+      target,
+      items,
+      isActive: () => active() && target.isConnected,
+      searchText: item => item.field,
+      append: (rows, { target }) => {
+        for (const change of rows) {
+          const line = node("tr");
+          line.append(node("td", change.field));
+          for (const data of [change.before, change.after]) {
+            const td = node("td");
+            const pre = node("pre", value(data), "mb-0 text-break");
+            pre.style.whiteSpace = "pre-wrap";
+            td.append(pre);
+            line.append(td);
           }
+          target.append(line);
         }
-      });
-      changeTables.set(details, pager);
+      }
     });
   }
   const value = data =>
     data === null || data === undefined ? "—" : typeof data === "string" ? data : JSON.stringify(data, null, 2);
   function add(item, rowHost) {
-    if (seen.has(item._id)) return;
-    seen.add(item._id);
     const row = node("tr");
     row.dataset.auditId = item._id;
     const timestamp = App.formatDateTime(item.createdAt, vi ? "vi-VN" : "en-US");
@@ -129,7 +117,7 @@ window.renderAuditLog = (panel, vi) => {
     const actorInfo = item.actorSnapshot || item.actor;
     const actor = node(
       "td",
-      actorInfo?.name || actorInfo?.email || App.t("frontend.audit_log.system_deleted_account"),
+      actorInfo?.name || actorInfo?.email || actorInfo?.username || App.t("frontend.audit_log.system_deleted_account"),
       "fs-7 text-break d-none d-md-table-cell"
     );
     if (actorInfo?.id || actorInfo?._id) {
@@ -151,17 +139,70 @@ window.renderAuditLog = (panel, vi) => {
     target.append(targetText);
     const mobileMeta = node(
       "small",
-      timestamp + " · " + (actorInfo?.name || actorInfo?.email || App.t("frontend.audit_log.system_deleted_account")),
+      timestamp +
+        " · " +
+        (actorInfo?.name ||
+          actorInfo?.email ||
+          actorInfo?.username ||
+          App.t("frontend.audit_log.system_deleted_account")),
       "d-block d-md-none text-muted mt-2"
     );
     target.append(mobileMeta);
+    if (item.requestId) target.append(node("small", item.requestId, "d-block text-muted"));
     row.append(target);
-    const cell = node("td", "", "d-none d-md-table-cell"),
-      details = node("details"),
-      summary = node("summary", App.t("frontend.audit_log.view_changes"), "text-primary cursor-pointer fs-7");
-    details.append(summary);
+    const cell = node("td", "", "d-none d-md-table-cell");
+    cell.append(detailDisclosure(item._id));
+    const mobileDetails = detailDisclosure(item._id);
+    mobileDetails.classList.add("d-md-none", "mt-2");
+    target.append(mobileDetails);
+    row.append(cell);
+    rowHost.append(row);
+  }
+  function detailDisclosure(id) {
+    const details = node("details");
     const content = node("div", "", "mt-3 text-break");
     content.style.overflowWrap = "anywhere";
+    details.append(
+      node("summary", App.t("frontend.audit_log.view_changes"), "text-primary cursor-pointer fs-7"),
+      content
+    );
+    async function load() {
+      if (!active() || !details.isConnected || !details.open) return;
+      const controller = new AbortController();
+      let pager;
+      const close = () => {
+        controller.abort();
+        pager?.destroy();
+        openDetails.delete(details);
+      };
+      openDetails.get(details)?.();
+      openDetails.set(details, close);
+      content.replaceChildren(node("p", App.t("admin_journals.loading_details"), "text-muted"));
+      try {
+        const response = await App.request("/api/admin/audit/" + encodeURIComponent(id), { signal: controller.signal });
+        if (!active() || !details.isConnected || !details.open || controller.signal.aborted) return;
+        content.replaceChildren();
+        pager = showDetails(content, response.data);
+      } catch (error) {
+        if (!active() || !details.isConnected || !details.open || controller.signal.aborted) return;
+        const retry = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light");
+        retry.type = "button";
+        retry.onclick = load;
+        content.replaceChildren(node("p", error.message, "text-danger"), retry);
+      }
+    }
+    details.addEventListener("toggle", () => {
+      if (details.open) {
+        if (!openDetails.has(details)) void load();
+      } else {
+        openDetails.get(details)?.();
+        content.replaceChildren();
+      }
+    });
+    return details;
+  }
+  function showDetails(content, item) {
+    let pager;
     if (item.changes?.length) {
       const changeWrap = node("div", "", "table-responsive"),
         changes = node("table", "", "table table-sm table-bordered fs-7");
@@ -175,9 +216,10 @@ window.renderAuditLog = (panel, vi) => {
       const changeHead = node("thead");
       changeHead.append(titleRow);
       changes.append(changeHead);
-      changes.append(node("tbody"));
+      const target = changes.createTBody();
       changeWrap.append(changes);
       content.append(changeWrap);
+      pager = mountChanges(target, item.changes);
     } else
       content.append(
         node(
@@ -193,21 +235,26 @@ window.renderAuditLog = (panel, vi) => {
       content.append(pre);
     }
     content.append(
-      node("small", "IP: " + (item.ip || "—") + " · Request: " + (item.requestId || "—"), "text-muted d-block")
+      node(
+        "small",
+        App.t("admin_journals.audit_context", {
+          ip: item.ip || "—",
+          requestId: item.requestId || "—"
+        }),
+        "text-muted d-block"
+      )
     );
     if (item.userAgent) content.append(node("small", item.userAgent, "text-muted d-block"));
-    details.append(content);
-    cell.append(details);
-    const mobileDetails = details.cloneNode(true);
-    mobileDetails.classList.add("d-md-none", "mt-2");
-    target.append(mobileDetails);
-    mountChanges(details, item.changes);
-    mountChanges(mobileDetails, item.changes);
-    row.append(cell);
-    rowHost.append(row);
+    if (item.requestId && canReadSystemLogs) {
+      const link = node("a", App.t("admin_journals.related_system"), "btn btn-sm btn-light-primary mt-2");
+      link.href = "/admin?tab=logs&requestId=" + encodeURIComponent(item.requestId);
+      content.append(link);
+    }
+    return pager;
   }
-  const refresh = () => {
+  const reload = () => {
     if (!active()) return Promise.resolve();
+    refresh.textContent = App.t("login_security.refresh");
     return infinite?.reload(Object.fromEntries(filters)) || Promise.resolve();
   };
   function filter() {
@@ -220,17 +267,25 @@ window.renderAuditLog = (panel, vi) => {
           next.set(key, date.toISOString());
         } else next.set(key, input.value.trim());
       }
+    if (next.has("from") && next.has("to") && next.get("from") > next.get("to")) {
+      App.toast(App.t("admin_p0.log_invalid_range"), true);
+      return;
+    }
+    const url = new URL(location.href);
+    url.searchParams.delete("requestId");
+    history.replaceState(history.state, "", url);
     filters = next;
-    void refresh();
+    void reload();
   }
   form.addEventListener("submit", event => {
     event.preventDefault();
     filter();
   });
   reset.addEventListener("click", () => {
-    form.reset();
+    for (const input of Object.values(inputs)) input.value = "";
     filter();
   });
+  refresh.addEventListener("click", reload);
   infinite = window.App.ui.dataTable({
     tableId: "admin.audit",
     target: body,
@@ -238,47 +293,20 @@ window.renderAuditLog = (panel, vi) => {
     query: Object.fromEntries(filters),
     isActive: active,
     fetchPage: ({ page, cursor, limit, query, signal, numbered }) => {
-      const params = new URLSearchParams(query);
+      const params = new URLSearchParams({ ...query, view: "summary" });
       params.set("limit", String(limit));
       if (numbered) params.set("page", String(page));
       else if (cursor) params.set("cursor", cursor);
       return window.App.request("/api/admin/audit?" + params, { signal }).then(response => response.data);
     },
-    beforeRender: () => {
-      clearChangeTables();
-      seen.clear();
-      statusCount.textContent = "0 " + App.t("frontend.audit_log.entries");
-    },
-    append: (items, { target }) => {
-      items.forEach(item => add(item, target));
-      statusDot.className = "bullet bullet-dot h-10px w-10px " + (socket?.connected ? "bg-success" : "bg-danger");
-      statusDot.setAttribute("aria-label", socket?.connected ? App.t("activity.realtime") : App.t("activity.offline"));
-      statusCount.textContent = seen.size + App.t("frontend.audit_log.entries_2");
-    },
-    onError: error => window.App.toast(error.message, true)
+    beforeRender: clearDetails,
+    append: (items, { target }) => items.forEach(item => add(item, target))
   });
-  const sync = () => {
-    if (active()) void infinite?.refresh();
-  };
-  const disconnect = () => {
-    if (!active()) return;
-    statusDot.className = "bullet bullet-dot bg-danger h-10px w-10px";
-    statusDot.setAttribute("aria-label", App.t("activity.offline"));
-  };
-  const visible = () => {
-    if (!document.hidden) sync();
-  };
-  socket?.on("admin:audit", sync);
-  socket?.on("connect", sync);
-  socket?.on("disconnect", disconnect);
-  document.addEventListener("visibilitychange", visible);
+  const unwatch = watchJournal("admin:audit", statusDot, refresh, active);
   return () => {
     ended = true;
-    clearChangeTables();
-    infinite?.destroy();
-    socket?.off("admin:audit", sync);
-    socket?.off("connect", sync);
-    socket?.off("disconnect", disconnect);
-    document.removeEventListener("visibilitychange", visible);
+    unwatch();
+    clearDetails();
+    infinite.destroy();
   };
 };

@@ -929,6 +929,17 @@
       "description": "Vui lòng thử lại sau."
     }
   },
+  "admin_journals": {
+    "new_entries": "Làm mới để xem bản ghi mới nhất",
+    "live_unsaved": "Sự kiện trực tiếp chưa có bản ghi lưu",
+    "system_intro": "Tra cứu cảnh báo và lỗi đã lưu. Làm mới khi có bản ghi mới.",
+    "search_system": "Tìm thông điệp, đường dẫn hoặc mã",
+    "trace_id": "Mã truy vết",
+    "loading_details": "Đang tải chi tiết…",
+    "related_audit": "Tra yêu cầu trong nhật ký quản trị",
+    "related_system": "Tra yêu cầu trong nhật ký hệ thống",
+    "audit_context": "IP {ip} · Mã yêu cầu {requestId}"
+  },
   "log_format": {
     "cache_initialized": "Hệ thống Cache đã khởi tạo",
     "cache_failed": "Hệ thống Cache khởi tạo thất bại",
@@ -6086,21 +6097,21 @@
     "logs": {
       "purpose": "Nhật ký hệ thống hiển thị sự kiện ứng dụng và các lỗi backend theo thời gian, cập nhật realtime qua Socket.IO. Bộ định dạng chuyển event key thành mô tả vi/en và badge theo mức độ nhưng vẫn giữ JSON gốc để debug.",
       "prerequisites": "Cần system.read; biết khoảng thời gian, thành phần, request ID hoặc dấu hiệu sự cố.\nPhân biệt timestamp UTC của log nguồn với giờ địa phương của trình duyệt.\nKhông dùng log để lưu credential hoặc thông tin cá nhân ngoài chính sách.",
-      "controls": "Điều hướng hiện tại: Hệ thống → Nhật ký → Nhật ký hệ thống. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nLuồng realtime: dot connected/offline cho biết trạng thái cập nhật Socket, không chứng minh hệ thống không có lỗi.\nLog level: info (xanh), warning (vàng), error (đỏ), debug/unknown (trung tính).\nFormatted: dòng dễ đọc, ví dụ server.started hoặc cache.initialized có tên dịch khi key có trong locale.\nRaw details: xem JSON gốc, requestId, stack/context và trường kỹ thuật để truy vết.\nDùng mức độ Cảnh báo/Lỗi, nhóm mã HTTP và khoảng thời gian theo múi giờ trình duyệt. Chọn Áp dụng bộ lọc. Hộp chi tiết giữ vị trí danh sách và hiển thị thời điểm, mã yêu cầu và JSON gốc khi có.",
-      "steps": "Điều hướng hiện tại: Hệ thống → Nhật ký → Nhật ký hệ thống. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nMở Hệ Thống → Logs; quan sát kết nối realtime và thời gian log gần nhất.\nXác định mốc xảy ra lỗi theo giờ/phút; chú ý log ISO dạng Z là UTC.\nTìm sự kiện mức error/warn, đọc thông điệp đã dịch và các trường tóm tắt.\nMở chi tiết để xem JSON gốc, requestId, path, method và stack đã được ghi.\nĐối chiếu các sự kiện ngay trước/sau như database.connected, cache.initialized, realtime.socket_enabled và server.started.\nNếu log mới không xuất hiện, thử làm mới dữ liệu và kiểm trạng thái socket; không giả định không có sự cố.\nTra cùng request ID ở Audit, Docker logs và Incidents nếu cần.\nGhi lại timestamp, release SHA, request ID và nguyên nhân xác định được cho báo cáo sự cố.\nChọn phạm vi thời gian rồi áp dụng bộ lọc. Khung hiển thị tối đa 50 mục mới nhất phù hợp và chỉ nhận các mục trực tiếp phù hợp điều kiện đang áp dụng.",
+      "controls": "Lọc theo mức cảnh báo hoặc lỗi, nhóm mã HTTP và khoảng thời gian theo múi giờ trình duyệt.\nTìm thông điệp, đường dẫn hoặc mã.\nCó thể lọc chính xác theo mã yêu cầu hoặc mã truy vết.\nBấm Áp dụng bộ lọc hoặc Xóa bộ lọc.\nBảng mặc định có số trang, chọn số dòng và nhảy đến trang.\nChấm realtime phản ánh kết nối Socket.IO.\nLàm mới đưa về trang đầu.\nSự kiện trực tiếp chưa lưu xuất hiện trong một mục có thể mở rộng.",
+      "steps": "Mở Hệ thống → Nhật ký → Nhật ký hệ thống.\nChọn khoảng giờ và mức lỗi nếu đã biết.\nTìm theo thông điệp, đường dẫn hoặc mã, rồi mở chi tiết để xem timestamp UTC, thông tin yêu cầu và stack nếu có.\nBấm Tra yêu cầu trong nhật ký quản trị nếu có liên kết.\nSau thông báo có hoạt động mới hoặc sau khi kết nối lại, bấm Làm mới để cập nhật.\nKiểm tra chấm kết nối.\nDùng bộ điều hướng để đọc các trang cũ.",
       "scenario": "Ví dụ: xuất hiện `cache.initialized` redis up rồi `request.failed` 500. Kiểm request ID, endpoint và stack ở Raw. Không kết luận Redis lỗi chỉ vì hai sự kiện gần nhau; phải đối chiếu lỗi gốc trong handler và phụ thuộc.",
-      "verification": "Log mới xuất hiện realtime, thời gian và level chính xác.\nThông điệp key quen thuộc được dịch nhưng thông tin kỹ thuật vẫn xem được từ raw JSON.\nSau khắc phục, request tương ứng thành công và không tái phát lỗi mới.",
-      "errors": "Tên event còn dạng `realtime.xxx`: có thể chưa thêm bản dịch log_format.*; raw key vẫn giữ để điều tra.\nKhông có log: kiểm bộ lọc, cửa sổ lưu giữ, quyền và kết nối socket.\nThời gian lệch 7 giờ: xem ghi chú timezone UTC, không sửa timestamp gốc.\nJSON không hợp lệ hoặc văn bản thô: giao diện sẽ hiển thị nguyên bản, không parse thành sự kiện giả.",
+      "verification": "Mã yêu cầu hoặc mã truy vết đã biết trả về các sự kiện đã lưu tương ứng.\nLiên kết theo mã yêu cầu giữ đúng phạm vi tra cứu ở hai nhật ký.\nĐóng chi tiết vẫn ở trang hiện tại.\nThời gian trên bảng và bộ lọc theo múi giờ trình duyệt.",
+      "errors": "Nếu thiếu bản ghi, kiểm tra bộ lọc, thời hạn lưu và quyền.\nKhi kết nối lại, bấm Làm mới để xem các bản ghi được lưu trong lúc gián đoạn.\nCó thể thử lại khi bảng hoặc chi tiết tải lỗi.\nMã sự kiện chưa có bản dịch được hiển thị theo giá trị gốc.",
       "safety": "Không đưa full log chứa dữ liệu người dùng, token, cookie vào nơi công khai.\nKhông xóa lịch sử hệ thống để làm sạch dashboard khi đang điều tra.\nKhông thay đổi logger hoặc cấu trúc raw JSON chỉ để làm đẹp hiển thị."
     },
     "audit": {
       "purpose": "Nhật ký kiểm toán ghi ai đã thực hiện hành động quản trị, đối tượng, thời điểm và thông tin trước/sau khi có. Dùng để truy vết thay đổi quyền, cấu hình, deploy, Docker, backup và hoạt động nhạy cảm.",
       "prerequisites": "Cần audit.read; xác định khung giờ, hành động, actor, IP hoặc request ID cần đối chiếu.\nBiết chính sách lưu trữ audit và mức bảo mật của bản ghi.\nChỉ admin được phép xem nội dung phù hợp với vai trò và grant.",
-      "controls": "Điều hướng hiện tại: Hệ thống → Nhật ký → Nhật ký quản trị. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nTìm kiếm/lọc theo actor, action, resource, request ID, thời gian khi giao diện hỗ trợ.\nChi tiết bản ghi: tác vụ, đối tượng, nguồn, trước/sau; thiếu before/after không đồng nghĩa không có thao tác.\nĐịnh dạng dễ đọc: tên hành động trong i18n, vẫn giữ action kỹ thuật để tra cứu.\nInfinite scroll/phân trang: tải dần lịch sử; lưu ý giới hạn retention.",
-      "steps": "Điều hướng hiện tại: Hệ thống → Nhật ký → Nhật ký quản trị. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nMở Hệ Thống → Nhật ký thay đổi; chọn khoảng thời gian xảy ra thao tác.\nTìm theo tài khoản, IP, request ID hoặc tên hành động kỹ thuật đã biết.\nMở bản ghi liên quan, kiểm thời gian, đối tượng, người thực hiện và nguồn.\nĐối chiếu trước/sau nếu được ghi; nếu vắng, đọc loại event và trạng thái request.\nTra cùng request ID ở Logs hoặc Events để biết request có kết quả cuối hay không.\nNếu đang điều tra deploy/CI, kiểm SHA, job ID, action accepted và kết quả host theo nguồn tương ứng.\nGhi lại bằng chứng phục vụ phân tích và kiểm tra lại thay đổi bằng module gốc.",
+      "controls": "Tìm theo hành động, tài nguyên, đối tượng, mã yêu cầu, IP hoặc tên, email, tên đăng nhập đã lưu của người thực hiện.\nCó thể lọc chính xác tài nguyên, hành động, mã người thực hiện, đối tượng, mã yêu cầu và thời gian.\nBấm Xem thay đổi để tải bản ghi và các trường trước/sau.\nXóa bộ lọc để bắt đầu lại.\nLàm mới đưa về trang đầu và đóng các chi tiết đang mở.",
+      "steps": "Mở Hệ thống → Nhật ký → Nhật ký thay đổi quản trị.\nTìm bản ghi, bấm Xem thay đổi để đọc người thực hiện, ngữ cảnh, thông tin bổ sung và dữ liệu trước/sau.\nBấm Tra yêu cầu trong nhật ký hệ thống nếu có liên kết.\nDùng số trang hoặc chế độ cuộn đã cấu hình để xem lịch sử cũ.\nBấm Làm mới sau khi đọc xong chi tiết hiện tại.\nRà soát các bộ lọc chính xác đã áp dụng.\nKiểm tra thông tin người thực hiện đã lưu khi cần.",
       "scenario": "Ví dụ: thấy admin yêu cầu restart Docker. Audit chứng minh đã gửi lệnh, nhưng chưa chứng minh container đã khởi động lại. Mở lịch sử Docker Operation và Health để xác nhận trạng thái cuối.",
-      "verification": "Bản ghi có actor/action/timestamp khớp hành động; xác thực lại nếu thao tác nhạy cảm.\nTìm được event cùng request ID ở backend, không trộn event của lượt khác.\nTrạng thái hệ thống hiện tại phù hợp với thay đổi được báo cáo.",
-      "errors": "Không thấy before/after: có thể action legacy, không ghi thay đổi hoặc action chỉ nhận yêu cầu.\nKhông thấy action: kiểm thời gian, filter, retention và quyền.\nActor trống: kiểm loại sự kiện service/system, không tự gán cho tài khoản.\nDữ liệu trùng/thứ tự: đối chiếu ID và timestamp gốc.",
+      "verification": "Mở một dòng sẽ mới tải chi tiết của dòng đó.\nSự kiện đến trong lúc xem giữ nguyên bản ghi đang mở cho tới khi bấm Làm mới.\nLiên kết sang nhật ký hệ thống xuất hiện khi có mã yêu cầu và quyền system.read.",
+      "errors": "Kiểm tra bộ lọc chính xác và múi giờ nếu thiếu bản ghi.\nNgười thực hiện đã xóa vẫn có thể nhận diện qua thông tin được lưu tại thời điểm ghi.\nDữ liệu cũ có thể thiếu thông tin bổ sung hoặc các trường trước/sau.\nCó thể thử tải lại ngay tại dòng nếu chi tiết bị lỗi.",
       "safety": "Nhật ký audit là chứng cứ, không nên chỉnh/xóa tùy tiện. Tránh chia sẻ IP, email và dữ liệu nhân sự không cần thiết.\nKhông dùng một dòng accepted để chứng nhận thao tác host đã thành công."
     },
     "emails": {

@@ -2,7 +2,7 @@
 
 > Tạo tự động với `node scripts/audit-ui3-tables.js --write`. Đây là **danh sách file ứng viên**, không phải báo cáo nghiệm thu mọi bảng/API. Các API tìm thấy bằng regex là URL cùng file, có thể không trực tiếp phục vụ bảng. Android Native, runtime installed Addons, template động cần kiểm tra riêng.
 
-**Snapshot:** 70 file ứng viên; 82 dấu hiệu tạo bảng; 6 file có `App.infiniteTable`; 103 dấu hiệu tích hợp DataTables. Phạm vi bao gồm mã Admin trong `admin-assets/js` và loại trừ bundle Metronic.
+**Snapshot:** 71 file ứng viên; 85 dấu hiệu tạo bảng; 6 file có `App.infiniteTable`; 104 dấu hiệu tích hợp DataTables. Phạm vi bao gồm mã Admin trong `admin-assets/js` và loại trừ bundle Metronic.
 
 | Source file | Nhóm | Bảng / Infinite / DataTables | API candidate trong cùng file | Trạng thái UI3 |
 | --- | --- | ---: | --- | --- |
@@ -28,12 +28,12 @@
 | `admin-assets/js/admin/error-pages.js` | Core Admin/User | 1 / 0 / 1 | `/api/admin/error-pages`, `/api/admin/error-pages/`, `/api/admin/assets/js/document-studio-tools` | DataTables đã đăng ký `admin.error-pages` |
 | `admin-assets/js/admin/nginx.js` | Core Admin/User | 1 / 0 / 1 | `/api/admin/nginx`, `/api/admin/assets/js/nginx-text` | DataTables đã đăng ký `admin.nginx-history` |
 | `admin-assets/js/admin/seo.js` | Core Admin/User | 2 / 0 / 2 | `/api/admin/seo`, `/api/admin/seo/`, `/api/admin/seo/preview`, `/api/admin/seo/check` | DataTables đã đăng ký `admin.seo-pages`, `admin.seo-gsc-summary`, `admin.seo-gsc-pages`, `admin.seo-gsc-queries` |
-| `admin-assets/js/admin/system.js` | Core Admin/User | 3 / 0 / 4 | `/api/admin/cron/preview`, `/api/admin/cron`, `/api/admin/cron/`, `/api/admin/backups` | DataTables đã đăng ký `admin.cron-runs`, `admin.cron`, `admin.local-backups`, `admin.email-logs` |
+| `admin-assets/js/admin/system.js` | Core Admin/User | 4 / 0 / 5 | `/api/admin/cron/preview`, `/api/admin/cron`, `/api/admin/cron/`, `/api/admin/backups` | DataTables đã đăng ký `admin.cron-runs`, `admin.cron`, `admin.local-backups`, `admin.email-logs`, `admin.system-logs` |
 | `admin-assets/js/admin/users.js` | Core Admin/User | 1 / 0 / 1 | `/api/admin/assets/js/admin-email`, `/api/admin/users`, `/api/admin/users/`, `/api/admin/permissions` | DataTables đã đăng ký `admin.users` |
 | `admin-assets/js/admin/wallets.js` | Core Admin/User | 1 / 0 / 1 | `/api/admin/wallets` | DataTables đã đăng ký `admin.wallets` |
-| `admin-assets/js/api-management.js` | Core Admin/User | 2 / 0 / 2 | `/api/admin/core/api-management`, `/api/core/openapi` | DataTables đã đăng ký `admin.api-key-usage`, `admin.api-keys` |
+| `admin-assets/js/api-management.js` | Core Admin/User | 2 / 0 / 2 | `/api/admin/core/api-management` | DataTables đã đăng ký `admin.api-key-usage`, `admin.api-keys` |
 | `admin-assets/js/api-monitor.js` | Core Admin/User | 1 / 0 / 3 | `/api/admin/core/api-monitor`, `/api/admin/assets/js/api-management` | DataTables đã đăng ký `admin.api-live`, `admin.api-history`, `admin.api-catalog` |
-| `admin-assets/js/audit-log.js` | Core Admin/User | 2 / 0 / 2 | `/api/admin/audit` | DataTables đã đăng ký `admin.audit-changes`, `admin.audit` |
+| `admin-assets/js/audit-log.js` | Core Admin/User | 2 / 0 / 2 | `/api/admin/audit/`, `/api/admin/audit` | DataTables đã đăng ký `admin.audit-changes`, `admin.audit` |
 | `admin-assets/js/backup-recovery.js` | Core Admin/User | 1 / 0 / 1 | `/api/admin/backups/recovery`, `/api/admin/backups/recovery/`, `/api/admin/backups/uploads`, `/api/admin/backups/uploads/` | DataTables đã đăng ký `admin.backup-recovery` |
 | `admin-assets/js/core-platform.js` | Core Admin/User | 1 / 0 / 13 | `/api/admin/assets/js/operation-inspector`, `/api/admin/assets/js/vps-fleet`, `/api/admin/core/load-balancer/actions`, `/api/admin/core/load-balancer/configuration` | DataTables đã đăng ký `admin.load-balancer-inventory`, `admin.load-balancer-slots`, `admin.load-balancer-machines`, `admin.load-balancer-operations`, `admin.database-health-indexes`, `admin.database-health-collections`, `admin.database-health-trend`, `admin.core-roles`, `admin.jobs`, `admin.events`, `admin.core-modules`, `admin.core-cache-namespaces`, `admin.storage-classes`, `admin.storage-plans`, `admin.storage-provider-files`, `admin.storage-local-files`, `admin.storage-namespaces`, `admin.core-migrations`, `admin.core-features`, `admin.incidents` |
 | `admin-assets/js/credentials.js` | Core Admin/User | 1 / 0 / 1 | `/api/admin/core/credentials` | DataTables đã đăng ký `admin.credentials` |
@@ -49,7 +49,7 @@
 | `admin-assets/js/security-defense.js` | Core Admin/User | 1 / 0 / 2 | `/api/admin/security-defense/quarantine/release`, `/api/admin/security-defense`, `/api/admin/security-defense/settings`, `/api/admin/security-defense/baseline/reset` | DataTables đã đăng ký `admin.security-quarantines`, `admin.security-events` |
 | `admin-assets/js/slo-capacity.js` | Core Admin/User | 2 / 0 / 2 | `/api/admin/system/capacity`, `/api/admin/system/capacity/settings` | DataTables đã đăng ký `admin.slo-groups`, `admin.slo-nodes` |
 | `admin-assets/js/system-tasks.js` | Core Admin/User | 0 / 0 / 0 | `/api/admin/system/tasks/`, `/api/admin/system/tasks/history`, `/api/admin/system/tasks` | Có remoteTable; đối chiếu API và nghiệm thu từng module |
-| `admin-assets/js/task-center-v2.js` | Core Admin/User | 0 / 0 / 0 | `/api/admin/system/tasks/summary`, `/api/admin/system/tasks/restore-review`, `/api/admin/system/tasks/`, `/api/admin/system/tasks/bulk-actions` | Có remoteTable; đối chiếu API và nghiệm thu từng module |
+| `admin-assets/js/task-center-v2.js` | Core Admin/User | 0 / 0 / 0 | `/api/admin/system/tasks/summary`, `/api/admin/system/tasks/restore-review`, `/api/admin/system/tasks/`, `/api/admin/system/tasks/list` | Có remoteTable; đối chiếu API và nghiệm thu từng module |
 | `admin-assets/js/trash.js` | Core Admin/User | 1 / 0 / 1 | `/api/admin/core/trash` | DataTables đã đăng ký `admin.core-trash` |
 | `admin-assets/js/vps-fleet.js` | Core Admin/User | 1 / 0 / 1 | `/api/admin/vps` | DataTables đã đăng ký `admin.vps-nodes`, `admin.vps-operations`, `admin.vps-events` |
 | `admin-assets/js/webhooks.js` | Core Admin/User | 1 / 0 / 2 | `/api/admin/core/webhooks` | DataTables đã đăng ký `admin.webhook-endpoints`, `admin.webhook-deliveries` |
@@ -67,7 +67,7 @@
 | `public/js/affiliate.js` | Core Admin/User | 0 / 0 / 0 | `/api/admin/affiliate`, `/api/affiliate` | Có remoteTable; đối chiếu API và nghiệm thu từng module |
 | `public/js/deposits.js` | Core Admin/User | 0 / 0 / 0 | `/api/admin/deposits`, `/api/wallet/deposits` | Có remoteTable; đối chiếu API và nghiệm thu từng module |
 | `public/js/profile-activity.js` | Core Admin/User | 0 / 0 / 0 | `/api/auth/activity` | Có remoteTable; đối chiếu API và nghiệm thu từng module |
-| `public/js/profile-login-security.js` | Core Admin/User | 0 / 0 / 1 | `/api/auth/table-presentation`, `/api/auth/login-security`, `/api/auth/sessions/`, `/api/auth/login-approvals/` | DataTables đã đăng ký `account.login-history` |
+| `public/js/profile-login-security.js` | Core Admin/User | 0 / 0 / 1 | `/api/auth/sessions`, `/api/auth/table-presentation`, `/api/auth/login-security`, `/api/auth/sessions/` | DataTables đã đăng ký `account.login-history` |
 | `public/js/profile-notifications.js` | Core Admin/User | 0 / 0 / 1 | `/api/auth/table-presentation`, `/api/notifications/preferences` | DataTables đã đăng ký `account.notification-preferences` |
 | `public/js/shop.js` | Core Admin/User | 0 / 0 / 0 | `/api/shop` | Có remoteTable; đối chiếu API và nghiệm thu từng module |
 | `public/js/support.js` | Core Admin/User | 1 / 0 / 1 | `/api/admin/support`, `/api/support/guest`, `/api/support` | DataTables đã đăng ký `admin.support-tickets`, `account.support-tickets`; còn bộ tải cũ trong cùng file |
@@ -75,6 +75,7 @@
 | `public/js/wallet.js` | Core Admin/User | 1 / 0 / 1 | `/api/admin/wallets/`, `/api/wallet` | DataTables đã đăng ký `admin.wallet-history`, `account.wallet-history` |
 | `views/themes/default/account/login-security.ejs` | Core Admin/User | 1 / 0 / 0 | — | Kiểm tra nguồn dữ liệu và phạm vi cục bộ |
 | `views/themes/default/account/notifications.ejs` | Core Admin/User | 1 / 0 / 0 | — | Kiểm tra nguồn dữ liệu và phạm vi cục bộ |
+| `views/themes/default/docs/open-api.ejs` | Core Admin/User | 2 / 0 / 0 | `/api/core/v1`, `/api/core/openapi` | Kiểm tra nguồn dữ liệu và phạm vi cục bộ |
 | `views/themes/default/emails/layout.ejs` | Core Admin/User | 3 / 0 / 0 | — | Kiểm tra nguồn dữ liệu và phạm vi cục bộ |
 
 ## Các nhóm cần nghiệm thu tiếp

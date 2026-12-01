@@ -1,3 +1,8 @@
+## 1.83.0 — Nhật ký quản trị và hệ thống — 01/12/2026
+
+- Nhật ký hệ thống có phân trang phía máy chủ, tìm kiếm và lọc theo mã yêu cầu hoặc mã truy vết. Mốc trên bảng và bộ lọc theo múi giờ trình duyệt.
+- Hai nhật ký tải chi tiết khi mở, liên kết theo mã yêu cầu và báo dữ liệu mới trong lúc người quản trị đọc. Nhật ký quản trị tìm thêm theo IP, email và tên đăng nhập đã lưu, che giá trị nhạy cảm trong diff cũ.
+
 ## Core QuangIT — hoàn tác, tệp và Studio
 
 - Hoàn tác từ Quản lý cập nhật ghi nhận bản đang chạy và chỉ báo thành công khi runtime khớp SHA được yêu cầu.

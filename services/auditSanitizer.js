@@ -31,6 +31,22 @@ function sanitize(value, depth = 0, { unlimited = false } = {}) {
   return value;
 }
 
+function sanitizeEntry(entry) {
+  const safe = sanitize(entry);
+  if (Array.isArray(safe.changes)) {
+    const sensitiveValue =
+      SENSITIVE.test(String(entry.before?.key ?? "")) || SENSITIVE.test(String(entry.after?.key ?? ""));
+    for (const change of safe.changes) {
+      if (typeof change?.field !== "string") continue;
+      if (SENSITIVE.test(change.field) || (sensitiveValue && change.field === "value")) {
+        if (change.before != null) change.before = REDACTED;
+        if (change.after != null) change.after = REDACTED;
+      }
+    }
+  }
+  return safe;
+}
+
 function normalizeIp(value) {
   const ip = String(value || "")
     .split(",")[0]
@@ -61,4 +77,4 @@ function changes(before, after) {
   visit(before, after, safeBefore, safeAfter);
   return result;
 }
-module.exports = { sanitize, changes, normalizeIp, REDACTED };
+module.exports = { sanitize, sanitizeEntry, changes, normalizeIp, REDACTED };

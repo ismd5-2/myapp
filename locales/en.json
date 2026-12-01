@@ -929,6 +929,17 @@
       "description": "Please try again later."
     }
   },
+  "admin_journals": {
+    "new_entries": "Refresh for latest entries",
+    "live_unsaved": "Live events without a stored record",
+    "system_intro": "Search stored warnings and errors. Refresh when new entries are available.",
+    "search_system": "Search message, path or ID",
+    "trace_id": "Trace ID",
+    "loading_details": "Loading details…",
+    "related_audit": "Find this request in Audit log",
+    "related_system": "Find this request in System logs",
+    "audit_context": "IP {ip} · Request ID {requestId}"
+  },
   "log_format": {
     "cache_initialized": "Cache system initialized",
     "cache_failed": "Cache system initialization failed",
@@ -6086,21 +6097,21 @@
     "logs": {
       "purpose": "System Logs provides time-ordered application and backend events, with Socket.IO realtime updates, human-readable Vietnamese/English formatting, severity badges, and original structured JSON for debugging.",
       "prerequisites": "Requires system.read. Collect the incident time, component, and request ID if available.\nUnderstand that source ISO timestamps ending in Z are UTC and may not match the browser's local time.\nAvoid storing credentials or unnecessarily sensitive personal information in application logs.",
-      "controls": "Current navigation: System → Logs → System logs. Open Feature menu on mobile; use the grouped sidebar on desktop.\nRealtime dot: connected/disconnected status for log updates; it is not proof that all services are healthy.\nFormatted messages: localized event descriptions for known log_format.* keys.\nRaw details: original JSON, requestId, stack trace, method, and path when recorded.\nFilter by warning or error, HTTP status group and a time range in the browser timezone. Select Apply filters. The detail dialog preserves list position and shows timestamps, request IDs and original JSON when available.",
-      "steps": "Current navigation: System → Logs → System logs. Open Feature menu on mobile; use the grouped sidebar on desktop.\nOpen System → Logs and note the connection indicator and latest event time.\nLocate the incident window, accounting for source UTC timestamps.\nFind error/warning events and read their localized summaries.\nExpand the original JSON to inspect requestId, URL path, method, and stack/context.\nCheck neighboring events such as database.connected, cache.initialized, realtime.socket_enabled, and server.started.\nIf new logs do not appear, refresh/reconnect and verify socket status; lack of new entries is not proof of health.\nCorrelate request ID against Audit, Docker logs, and Incidents when useful.\nRecord timestamp, release SHA, request ID, cause, and remediation for an incident report.\nApply a time range to see up to 50 matching recent records. Live entries follow the same filters.",
+      "controls": "Filter by warning or error, HTTP status group and a time range in your browser timezone.\nSearch messages, paths or IDs, or enter an exact Request ID or Trace ID.\nApply filters or clear them to start over.\nThe table has pages by default, with page size and jump-to-page controls.\nThe connection dot reflects Socket.IO.\nRefresh for latest entries returns to the first page.\nLive events without a stored record appear in a separate expandable area.",
+      "steps": "Open System → Logs → System logs.\nSelect a time range and error level if known.\nSearch by message, path or ID and open the affected row's details to see the stored UTC timestamp, request context and available stack.\nSelect Find this request in Audit log when shown to open matching audit records.\nUse Refresh for latest entries after a live activity notice or reconnect.\nCheck the connection dot.\nUse the page controls to see older records.",
       "scenario": "Example: cache.initialized redis up is followed by request.failed 500. Review the failed request's endpoint, request ID, and stack in raw details. Adjacent events do not necessarily imply that Redis caused the HTTP error.",
-      "verification": "New entries arrive when realtime is healthy, preserving timestamps and levels.\nKnown events are localized, while the original technical message remains inspectable.\nThe impacted operation succeeds after remediation without recurrent errors.",
-      "errors": "An untranslated event key remains visible when log_format.* lacks that translation; do not invent a different meaning.\nMissing history: review filters, retention, access permissions, and socket/HTTP connectivity.\nUnexpected time offset: compare UTC and local timezone, rather than rewriting source timestamps.\nMalformed JSON/plain text: display the raw line rather than silently discarding it.",
+      "verification": "A known Request ID or Trace ID returns its stored events.\nA matching Request ID link keeps both journals scoped to that request.\nOpening and closing details preserves the current page.\nThe table and time filter both follow the browser timezone.",
+      "errors": "Review filters, retention and your grants if a record is missing.\nAfter a connection interruption, refresh to include events stored while away.\nRetry failed list or detail reads.\nAn unknown event key is displayed as recorded.",
       "safety": "Never publish logs containing session cookies, tokens, user details, or personal data.\nPreserve audit-worthy logs during incident investigation.\nDo not change structured logger output solely for appearance."
     },
     "audit": {
       "purpose": "Audit Log records administrative actions, actors, resources, timestamps, and before/after details when available. It supports investigations into permissions, configurations, CI, Docker, backup, and other sensitive workflows.",
       "prerequisites": "Requires audit.read. Collect the time range, action, actor, IP, resource, or request ID to search.\nUnderstand retention limits and confidentiality of operator information.\nOnly authorized administrators should inspect the relevant audit scope.",
-      "controls": "Current navigation: System → Logs → Audit logs. Open Feature menu on mobile; use the grouped sidebar on desktop.\nFiltering: by actor, action, resource, request ID, or time where available.\nRecord details: action, object, source, and before/after differences when captured.\nLocalized formatting: readable action labels while preserving the original action key.\nPagination/infinite scroll: load historical records subject to retention.",
-      "steps": "Current navigation: System → Logs → Audit logs. Open Feature menu on mobile; use the grouped sidebar on desktop.\nOpen System → Audit Log and select the relevant time window.\nSearch for operator, IP, request ID, or technical action string.\nOpen matching records and verify actor, resource, event time, and source.\nRead before/after values if present; missing values can indicate a legacy, nonmutating, or accepted-only operation.\nCorrelate request IDs in System Logs or Event Timeline to establish a final result.\nFor deployment/CI, compare SHA, job ID, requested action, and actual host/GitHub outcome.\nRetain evidence and independently inspect the affected feature.",
+      "controls": "Search recorded action, resource, target, Request ID, IP, or saved operator name, email or username.\nUse exact resource, action, actor ID, target, Request ID and time filters as needed.\nOpen View changes to load the record and its field differences.\nClear filters to start over.\nRefresh for latest entries returns to the first page and closes open details.",
+      "steps": "Open System → Logs → Audit logs.\nFind a record and open View changes to see its actor, context, metadata and available before/after values.\nSelect Find this request in System logs when shown to investigate the same request.\nUse the numbered pages or your configured scroll mode to view older records.\nSelect Refresh for latest entries after reading the current record.\nReview the exact filters.\nCheck the stored operator snapshot when needed.",
       "scenario": "Example: Audit shows an administrator requested a Docker restart. This proves the request was submitted, not that the container actually restarted. Check Docker operation history and service health.",
-      "verification": "Actor/action/timestamp match the expected administrative operation.\nThe related request or task can be traced to its actual final status.\nCurrent configuration or service status reflects the claimed change.",
-      "errors": "Missing before/after: the event may be a read, old-format action, or nonmutating request.\nNo matching record: check filters, retention, timezones, and access.\nUnknown actor: inspect whether the event came from a background/system process.\nApparent duplicate records: compare event identifiers and original timestamps.",
+      "verification": "Opening a row fetches its detail.\nIncoming events keep the current record open until you refresh.\nA link to System logs is shown when a Request ID exists and you have system.read.",
+      "errors": "Check exact filters and the local time window if a record is missing.\nDeleted operators can still be identified from saved snapshots.\nOld actions may lack metadata or before/after fields.\nRetry a failed detail read from its row.",
       "safety": "Audit records are evidence and should not be casually edited or deleted.\nAvoid unnecessary exposure of staff identities, IP addresses, or private data.\nAccepted-only entries cannot certify that host operations completed successfully."
     },
     "emails": {
