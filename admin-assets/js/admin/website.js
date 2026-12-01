@@ -371,6 +371,17 @@
       if (!App.adminEditorUnlimited) appName.maxLength = 120;
       appName.required = true;
       addBasicControl(App.t("setup.app_name"), appName);
+      const contactEmail = input(data.contactEmail || "", "email");
+      contactEmail.className = "form-control";
+      contactEmail.maxLength = 254;
+      contactEmail.id = "site-public-contact";
+      addBasicControl(
+        App.t("frontend.website.public_contact_email"),
+        contactEmail,
+        "col-md-6",
+        App.t("frontend.website.public_contact_help")
+      );
+      contactEmail.previousElementSibling.htmlFor = contactEmail.id;
 
       const availableLanguages = await request("/api/system/languages");
       const language = select(
@@ -717,6 +728,7 @@
             method: "PUT",
             body: {
               appName: appName.value.trim(),
+              contactEmail: contactEmail.value.trim(),
               description: description.value.trim(),
               theme: theme.value,
               pageLoader: pageLoaderMode.value,

@@ -21,7 +21,7 @@ test(
         single_login_session: false,
         app_name: "Studio fixture"
       });
-      const [admin, writer] = await require("../../models/User").create([
+      const [admin, writer, publisher] = await require("../../models/User").create([
         {
           name: "Studio Admin",
           username: "studio_pro_admin",
@@ -36,6 +36,14 @@ test(
           passwordHash: "unused",
           role: "user",
           permissions: { admin: ["layout.write"] }
+        },
+        {
+          name: "Studio Publisher",
+          username: "studio_publisher",
+          email: "publisher@example.invalid",
+          passwordHash: "unused",
+          role: "user",
+          permissions: { admin: ["layout.read", "layout.publish"] }
         }
       ]);
       server = createApp().listen(0, "127.0.0.1");
@@ -48,7 +56,8 @@ test(
           (await services.auth.createSession(user, { get: () => "Studio fixture", ip: "127.0.0.1" })).token
         );
       const root = await client(admin),
-        limited = await client(writer);
+        limited = await client(writer),
+        approves = await client(publisher);
       const runtime = await root.request("/api/admin/layout/studio-runtime");
       assert.equal(runtime.status, 200);
       assert.equal(runtime.payload.data.selfHosted, true);
@@ -125,7 +134,14 @@ test(
       assert.match(authHeaders.headers.get("content-security-policy"), /form-action 'none'/);
       await authHeaders.arrayBuffer();
       assert.equal((await root.request(authPreview.payload.data.url)).status, 404);
-      const authPublished = await limited.request("/api/admin/layout/publish", "POST", {
+      const publish = "/api/admin/layout/publish";
+      assert.equal((await limited.request(publish, "POST", { revision: state.revision })).status, 403);
+      assert.equal(
+        (await approves.request("/api/admin/layout/save", "POST", { revision: state.revision, draft: authDraft }))
+          .status,
+        403
+      );
+      const authPublished = await approves.request(publish, "POST", {
         revision: state.revision,
         note: "Auth introduction"
       });
@@ -232,6 +248,59 @@ test(
         409
       );
       assert.equal((await layout.get()).published.homepage.enabled, false, "saving and previewing do not publish");
+      const readPage = async (route, lang) =>
+        (await fetch(base + route, { headers: { cookie: "lang=" + lang } })).text();
+      const legal = structuredClone(state.draft);
+      legal.legalPages.about = { vi: "<p>Phiên bản Việt thử</p>", en: "" };
+      const draftLegal = await limited.request("/api/admin/layout/save", "POST", {
+        revision: state.revision,
+        draft: legal
+      });
+      assert.equal(draftLegal.status, 200);
+      state = draftLegal.payload.data;
+      const legalPreview = await approves.request("/api/admin/layout/preview", "POST", {
+        slot: "legal:about:en",
+        draft: legal
+      });
+      assert.equal(legalPreview.status, 200);
+      const fallback = await approves.request(legalPreview.payload.data.url);
+      assert.match(fallback.payload, /<html lang="en">/);
+      assert.match(fallback.payload, /What we do/);
+      assert.doesNotMatch(fallback.payload, /Phiên bản Việt thử/);
+      assert.doesNotMatch(await readPage("/about", "vi"), /Phiên bản Việt thử/);
+      legal.legalPages.about.en = "<p>English revision sample</p>";
+      const bilingualDraft = await limited.request("/api/admin/layout/save", "POST", {
+        revision: state.revision,
+        draft: legal
+      });
+      const bilingual = await approves.request(publish, "POST", { revision: bilingualDraft.payload.data.revision });
+      assert.equal(bilingual.status, 200);
+      assert.match(await readPage("/about", "vi"), /Phiên bản Việt thử/);
+      assert.match(await readPage("/about", "en"), /English revision sample/);
+      assert.equal(
+        (await root.request("/api/admin/site-settings", "PUT", { contactEmail: "team@example.invalid?subject=inject" }))
+          .status,
+        400
+      );
+      assert.equal(
+        (await root.request("/api/admin/site-settings", "PUT", { contactEmail: "public+help@example.invalid" })).status,
+        200
+      );
+      const homepage = await readPage("/about", "en");
+      assert.match(homepage, /mailto:public%2Bhelp@example\.invalid/);
+      for (const route of ["/about", "/terms", "/privacy"]) assert.ok(homepage.includes('href="' + route + '"'));
+      const restoredLegal = await root.request("/api/admin/layout/restore", "POST", {
+        revision: bilingual.payload.data.revision,
+        id: bilingual.payload.data.history[0].id
+      });
+      assert.equal(restoredLegal.status, 200);
+      assert.match(await readPage("/about", "en"), /English revision sample/);
+      assert.equal(
+        (await approves.request(publish, "POST", { revision: restoredLegal.payload.data.revision })).status,
+        200
+      );
+      assert.match(await readPage("/about", "en"), /What we do/);
+      assert.doesNotMatch(await readPage("/about", "vi"), /Phiên bản Việt thử/);
     } finally {
       services.realtime.close();
       await services.cache.stop();

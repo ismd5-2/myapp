@@ -489,6 +489,10 @@ function runWorker(array $argv): void
             'message' => $action === 'rollback' ? 'creating_backup' : 'starting_deploy'
         ]);
         if ($action === 'rollback') {
+            $fromCommit = updateRuntimeSha();
+            if (!preg_match('/^[0-9a-f]{40}$/', $fromCommit)) {
+                throw new RuntimeException('rollback_runtime_unknown');
+            }
             $backupId = makeBackup();
             writeState($id, $action, $target, $fromCommit, $backupId, [
                 'startedAt' => $startedAt,
@@ -508,6 +512,13 @@ function runWorker(array $argv): void
             syncRuntime();
         }
         $toCommit = git(['rev-parse', 'HEAD']);
+        $runtimeSha = '';
+        if ($action === 'rollback') {
+            $runtimeSha = updateRuntimeSha();
+            if ($toCommit !== $target || $runtimeSha !== $target) {
+                throw new RuntimeException('rollback_runtime_mismatch');
+            }
+        }
         $finishedAt = gmdate('c');
         writeState($id, $action, $target, $fromCommit, $backupId, [
             'startedAt' => $startedAt,
@@ -515,7 +526,8 @@ function runWorker(array $argv): void
             'progress' => 100,
             'message' => 'completed',
             'finishedAt' => $finishedAt,
-            'toCommit' => $toCommit
+            'toCommit' => $toCommit,
+            'runtimeSha' => $runtimeSha
         ]);
         appendHistory([
             'id' => $id,
@@ -525,6 +537,7 @@ function runWorker(array $argv): void
             'fromCommit' => $fromCommit,
             'toCommit' => $toCommit,
             'target' => $target,
+            'runtimeSha' => $runtimeSha,
             'backupId' => $backupId,
             'startedAt' => $startedAt,
             'finishedAt' => $finishedAt,
@@ -794,7 +807,7 @@ try {
     if (preg_match('/^rollback ([0-9a-f]{40})$/i', $command, $match)) {
         $target = ensureTarget($match[1]);
         $current = git(['rev-parse', 'HEAD']);
-        if ($current === $target) {
+        if ($current === $target && updateRuntimeSha() === $target) {
             outputJson(['started' => false, 'reason' => 'already_on_target'] + snapshot());
         }
         outputJson(['started' => true, 'job' => startJob('rollback', $target)]);

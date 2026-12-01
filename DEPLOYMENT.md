@@ -1778,6 +1778,8 @@ Phạm vi tệp gồm `public/uploads` và `public/custom`; không phục hồi 
 
 Khi rollback qua Admin, updater tạo backup dữ liệu trước khi chạy. Kiểm tra tương thích DB với phiên bản code đích; nếu DB đã thay đổi không tương thích, phục hồi backup tương ứng. Không giả định rollback code cũng rollback dữ liệu.
 
+Updater ghi yêu cầu đã xác nhận vào audit trước khi bắt đầu hoàn tác. Nhật ký giữ SHA đang chạy trước thao tác, SHA đích, mã sao lưu và SHA quan sát sau khi triển khai. Hoàn tác báo thành công khi cả checkout và bản đang chạy khớp SHA đích. Kết quả cũ thiếu SHA runtime hiển thị cần xác minh ở phần tiến trình.
+
 Với SHA cũ chưa có lượt workflow **CI** thành công, updater hiện không cho rollback. CI chỉ chạy push trên `main`; tạo nhánh `ci/verify-rollback-*` không còn kích hoạt kiểm tra. Full CI thủ công hiện kiểm tra `main`, không xác nhận một SHA lịch sử khác cho gate của updater. Chọn commit thuộc lịch sử `origin/main` đã có CI thành công cho đúng SHA; muốn hỗ trợ thêm SHA cũ, cần bổ sung quy trình xác minh SHA đó trước khi dùng updater.
 
 **Giữ nguyên volume.** `docker compose down` giữ named volumes; `docker compose down -v` xóa chúng. Không dùng `down -v`, `docker volume prune` hay `docker system prune --volumes` để xử lý lỗi cài đặt/cập nhật.

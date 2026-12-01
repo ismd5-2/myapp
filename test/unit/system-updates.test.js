@@ -6,9 +6,51 @@ const vm = require("node:vm");
 const { EventEmitter } = require("node:events");
 const { createRequire } = require("node:module");
 const crypto = require("node:crypto");
+const { spawnSync } = require("node:child_process");
 
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
+
+test("rollback worker requires the selected checkout and runtime to agree before recording success", t => {
+  if (spawnSync("php", ["--version"]).error) return t.skip("PHP is required for the update-agent fixture");
+  const worker = read("scripts/update-agent.php").split("function runWorker(")[1].split("\nif (($argv[1]")[0];
+  const original = "a".repeat(40);
+  const target = "b".repeat(40);
+  for (const mode of ["verified", "mismatch"]) {
+    const fixture = `<?php
+const STATE_DIR = '/unused-fixture';
+$checkout = $runtime = '${original}';
+$states = $history = $events = [];
+function git(array $args): string { return $GLOBALS['checkout']; }
+function updateRuntimeSha(): string { $GLOBALS['events'][] = 'runtime'; return $GLOBALS['runtime']; }
+function makeBackup(): string { $GLOBALS['events'][] = 'backup'; return 'test-backup'; }
+function runDeploy(string $target, string $log): void {
+    $GLOBALS['events'][] = 'deploy';
+    $GLOBALS['checkout'] = $target;
+    if ('${mode}' === 'verified') $GLOBALS['runtime'] = $target;
+}
+function writeState($id, $action, $target, $from, $backup, $state): void {
+    $GLOBALS['states'][] = $state + ['target' => $target, 'from' => $from, 'backup' => $backup];
+}
+function appendHistory(array $item): void { $GLOBALS['history'][] = $item; }
+register_shutdown_function(function () { echo json_encode(['states' => $GLOBALS['states'], 'history' => $GLOBALS['history'], 'events' => $GLOBALS['events']]); });
+function runWorker(${worker}
+runWorker(['fixture', '--worker', 'test-12345678', 'rollback', '${target}']);`;
+    const result = spawnSync("php", [], { input: fixture, encoding: "utf8" });
+    assert.equal(result.status, mode === "verified" ? 0 : 1, result.stderr);
+    const data = JSON.parse(result.stdout);
+    const last = data.history[0];
+    assert.deepEqual(data.events, ["runtime", "backup", "deploy", "runtime"]);
+    assert.equal(last.fromCommit, original);
+    assert.equal(last.target, target);
+    assert.equal(last.toCommit, target);
+    assert.equal(last.backupId, "test-backup");
+    assert.equal(last.status, mode === "verified" ? "success" : "failed");
+    assert.equal(data.states.at(-1).status, last.status);
+    if (mode === "verified") assert.equal(last.runtimeSha, target);
+    else assert.equal(last.message, "rollback_runtime_mismatch");
+  }
+});
 
 test("system updater exposes only a strict forced-command SSH surface", () => {
   const service = require("../../services/systemUpdates");

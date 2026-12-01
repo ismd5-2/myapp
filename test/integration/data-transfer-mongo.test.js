@@ -253,6 +253,55 @@ test(
       ]);
       assert.equal(race.filter(row => row.status === 200).length, 1);
       assert.equal(await Feature.countDocuments({ key: "racing-flag" }), 1);
+      const csvPath = path + "/preview-csv";
+      const header = "key,name,description,enabled,rollout\r\n";
+      assert.equal((await read.request(csvPath, "POST", { csv: header })).status, 403);
+      const badCsv = await admin.request(csvPath, "POST", {
+        csv:
+          header +
+          'csv-quoted,"Flag, one","line 1\nline 2",true,30\nCSV-QUOTED,Duplicate,,false,10\n' +
+          "csv-invalid,Bad row,,unrecognized,10\n,,,,"
+      });
+      assert.equal(badCsv.status, 200);
+      assert.equal(badCsv.payload.data.valid, false);
+      assert.deepEqual(
+        badCsv.payload.data.errors.map(item => item.row).sort((a, b) => a - b),
+        [4, 5, 6]
+      );
+      assert.equal(badCsv.payload.data.id, undefined);
+      assert.equal(await Feature.countDocuments({ key: /^csv-/ }), 0);
+      await services.featureFlags.save({ ...flag("csv-current"), roles: ["operator"], users: [String(owner._id)] });
+      const oldCsvFlag = await Feature.findOne({ key: "csv-current" });
+      const csvPlan = (
+        await admin.request(csvPath, "POST", {
+          csv:
+            "\uFEFF" +
+            header +
+            'csv-current,"Đợt, thử","Có ""trích dẫn""\nDòng hai",false,12.5\r\n' +
+            "csv-new,Cờ mới,,true,50"
+        })
+      ).payload.data;
+      assert.equal(csvPlan.valid, true);
+      assert.equal(csvPlan.items[0].after.description, 'Có "trích dẫn"\nDòng hai');
+      assert.equal((await Feature.findById(oldCsvFlag._id)).name, oldCsvFlag.name);
+      assert.equal((await admin.request(path + "/" + csvPlan.id + "/apply", "POST", {})).status, 200);
+      const currentCsvFlag = await Feature.findById(oldCsvFlag._id);
+      assert.equal(currentCsvFlag.revision, oldCsvFlag.revision + 1);
+      assert.deepEqual([...currentCsvFlag.roles], ["operator"]);
+      assert.deepEqual(currentCsvFlag.users.map(String), [String(owner._id)]);
+      const bySearch = await read.request(path + "/export", "POST", {
+        resources: ["features"],
+        filter: { q: "đợt, thử" }
+      });
+      assert.equal(bySearch.status, 200);
+      assert.deepEqual(
+        bySearch.payload.data.resources.features.map(row => row.key),
+        ["csv-current"]
+      );
+      assert.equal(
+        (await noResource.request(path + "/export", "POST", { resources: ["features"], filter: { q: "csv" } })).status,
+        403
+      );
       // A race after preflight must stop with an accurate partial result, without rolling back unrelated writes.
       const partial = await services.dataTransfer.preview(
         { user: owner },

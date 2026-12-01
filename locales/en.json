@@ -837,6 +837,7 @@
     "deploy_failure_detail": "Failed step: {{step}}. {{reason}}"
   },
   "legal": {
+    "public_contact": "Contact",
     "terms": "Terms of Service",
     "about": "About Us",
     "studio_tab": "Information pages",
@@ -2279,6 +2280,14 @@
       "disconnected_2": "\n[Disconnected]\n"
     },
     "admin_updates": {
+      "rollback_already_running": "Version {{sha}} is already running.",
+      "rollback_runtime_unverified": "Runtime verification needed",
+      "rollback_creating_backup": "Creating a backup before rollback",
+      "rollback_backup_ready": "Backup created",
+      "rollback_applying": "Restoring the selected version",
+      "rollback_runtime_unknown": "The running version could not be identified",
+      "rollback_runtime_mismatch": "The running version differs from the requested version",
+      "rollback_runtime_verified": "Running version verified after rollback",
       "ci": {
         "economy_title": "CI coordination center",
         "economy_hint": "Observed job minutes, not billed minutes or monthly usage. Mandatory tests are never bypassed.",
@@ -2952,6 +2961,14 @@
       "credential_updated": "Credential updated."
     },
     "data_transfer": {
+      "import_format": "Import format",
+      "feature_csv": "Feature flag CSV",
+      "choose_csv": "Choose a CSV file",
+      "paste_csv": "Or paste CSV content",
+      "csv_guide": "Required columns: key,name,description,enabled,rollout. Matching keys update without changing targeting. Fix invalid rows before importing.",
+      "csv_bad_header": "Incorrect or missing CSV header",
+      "csv_bad_quotes": "Invalid CSV quoting",
+      "export_filtered_flags": "Download filtered JSON",
       "admin_json_packages": "Admin JSON packages have no application size or entry limit. Import creates or updates by key and keeps other entries. Layout goes to draft; preview and publish in Appearance.",
       "json_packages_up_to_2_mb_500_entries_import_creates_or_updates_by": "JSON packages up to 2 MB, 500 entries. Import creates or updates by key and keeps other entries. Layout goes to draft; preview and publish in Appearance.",
       "seo_analytics_configuration": "SEO / Analytics configuration",
@@ -4029,6 +4046,8 @@
       "banned": "Banned"
     },
     "website": {
+      "public_contact_email": "Public contact email",
+      "public_contact_help": "This email appears in the footer. Leave it blank to hide the link.",
       "user_notifications_tab": "Send user notifications",
       "save_visitor_announcement": "Save visitor announcement",
       "each_tab_has_its_own_save_action_and_result_alert": "Each tab has its own save action and result alert.",

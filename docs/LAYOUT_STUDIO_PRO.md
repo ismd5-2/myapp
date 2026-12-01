@@ -14,6 +14,8 @@ The block library inserts four responsive starting patterns. Preview widths320/3
 
 The lifecycle remains **draft → preview → explicit publish**. Applying rich content is not save/publish; saving is not publish. A conflict requires comparing/reloading the current revision. Export/import and version restore remain draft operations with their existing confirmations.
 
+The Studio uses `layout.read` for preview, `layout.write` for saving a draft and `layout.publish` for publication. A delegated editor needs the independent publish grant to publish. A reviewer with read and publish can publish the saved draft. Executable changes still use `layout.code`. About, Terms and Privacy previews render the public template in the selected language. An empty override displays the built-in content for that language. Website Settings can publish a contact email in the footer alongside the existing display name and logo.
+
 ## Build and recovery
 
 Run `npm ci`, `npm run build:editor`, then `npm run build:studio`; Docker runs both builds. CKEditor assets live under `node_modules/.studio-editor-vendor` (override with `STUDIO_VENDOR_ROOT` when a writable local build cache is needed). A receipt ties the entry/build source, lockfile, pinned versions and every emitted artifact hash together. A stale/missing build is prepared atomically before authorized reads; original upstream trees and a CDN are not served. Keep GPL/license notices with the emitted assets. Non-Docker builds require the configured output path to be writable during preparation.

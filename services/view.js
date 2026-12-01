@@ -46,6 +46,7 @@ function siteConfig() {
       c.siteDescription || c.site_description || c.app_name || String(process.env.APP_NAME || "Application").trim(),
     site_keywords: c.site_keywords || String(process.env.APP_NAME || "Application").trim(),
     site_logo: c.site_logo || "/media/logos/logo-2.svg",
+    site_contact_email: require("./siteSettings").publicContactEmail(c.site_public_contact_email),
     site_shortcut_icon: c.site_shortcut_icon || "/media/logos/favicon.ico",
     pwa_icon_version: Number(c.pwa_icon_version || 1) || 1,
     site_canonical: c.site_canonical || url || "/",

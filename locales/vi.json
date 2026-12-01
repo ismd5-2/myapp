@@ -837,6 +837,7 @@
     "deploy_failure_detail": "Bước gặp lỗi: {{step}}. {{reason}}"
   },
   "legal": {
+    "public_contact": "Liên hệ",
     "terms": "Điều khoản sử dụng",
     "about": "Về chúng tôi",
     "studio_tab": "Trang thông tin",
@@ -2279,6 +2280,14 @@
       "disconnected_2": "\n[Đã ngắt kết nối]\n"
     },
     "admin_updates": {
+      "rollback_already_running": "Phiên bản {{sha}} đã chạy.",
+      "rollback_runtime_unverified": "Cần xác minh bản đang chạy",
+      "rollback_creating_backup": "Đang sao lưu trước khi hoàn tác",
+      "rollback_backup_ready": "Đã tạo bản sao lưu",
+      "rollback_applying": "Đang chuyển về phiên bản đã chọn",
+      "rollback_runtime_unknown": "Chưa xác định được phiên bản đang chạy",
+      "rollback_runtime_mismatch": "Phiên bản đang chạy khác phiên bản yêu cầu",
+      "rollback_runtime_verified": "Đã xác minh phiên bản sau hoàn tác",
       "ci": {
         "economy_title": "Trung tâm điều phối CI",
         "economy_hint": "Số phút quan sát từ job, không phải số phút tính phí hay hạn mức tháng. Không tự động bỏ kiểm thử bắt buộc.",
@@ -2952,6 +2961,14 @@
       "credential_updated": "Đã cập nhật credential."
     },
     "data_transfer": {
+      "import_format": "Định dạng nhập",
+      "feature_csv": "CSV cờ tính năng",
+      "choose_csv": "Chọn tệp CSV",
+      "paste_csv": "Hoặc dán nội dung CSV",
+      "csv_guide": "Cột bắt buộc: key,name,description,enabled,rollout. Bản ghi cùng mã được cập nhật và giữ nhóm áp dụng. Dòng lỗi chặn cả lượt nhập.",
+      "csv_bad_header": "Sai hoặc thiếu tiêu đề cột CSV",
+      "csv_bad_quotes": "Dấu ngoặc kép trong CSV sai định dạng",
+      "export_filtered_flags": "Tải JSON theo bộ lọc",
       "admin_json_packages": "Admin không bị giới hạn dung lượng gói JSON hoặc số mục. Nhập sẽ tạo hoặc cập nhật theo khóa, không xóa mục khác. Layout chỉ vào bản nháp; xem trước và xuất bản trong Giao diện.",
       "json_packages_up_to_2_mb_500_entries_import_creates_or_updates_by": "Gói JSON tối đa 2 MB, 500 mục. Nhập sẽ tạo hoặc cập nhật theo khóa, không xóa mục khác. Layout chỉ vào bản nháp; xem trước và xuất bản tại Appearance.",
       "seo_analytics_configuration": "Cấu hình SEO / Analytics",
@@ -4029,6 +4046,8 @@
       "banned": "Đã cấm"
     },
     "website": {
+      "public_contact_email": "Email liên hệ công khai",
+      "public_contact_help": "Email này xuất hiện ở chân trang. Để trống để ẩn liên kết.",
       "user_notifications_tab": "Gửi thông báo đến người dùng",
       "save_visitor_announcement": "Lưu thông báo khách truy cập",
       "each_tab_has_its_own_save_action_and_result_alert": "Mỗi tab có nút lưu và thông báo kết quả riêng.",

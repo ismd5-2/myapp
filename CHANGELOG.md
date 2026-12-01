@@ -1,3 +1,9 @@
+## Core QuangIT — hoàn tác, tệp và Studio
+
+- Hoàn tác từ Quản lý cập nhật ghi nhận bản đang chạy và chỉ báo thành công khi runtime khớp SHA được yêu cầu.
+- Nhập CSV cờ tính năng có xem trước, lỗi theo dòng và xác nhận. Xuất JSON chọn các bản ghi khớp tìm kiếm trên bảng cờ.
+- Studio tách quyền xem trước, soạn và xuất bản. Xem trước trang pháp lý dùng mẫu công khai theo ngôn ngữ đã chọn. Email dùng cùng ngôn ngữ cho tiêu đề, nội dung và nút hành động. Cài đặt Website có email liên hệ công khai ở chân trang.
+
 ## Core QuangIT — kết quả tác vụ
 
 - Hộp thông báo có bộ lọc chưa đọc. Trung tâm tác vụ có tùy chọn gửi kết quả khôi phục và triển khai thủ công trong ứng dụng cho người yêu cầu còn quyền xem.

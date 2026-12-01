@@ -12,6 +12,8 @@ C0 xác định đường gọi trên mã nguồn, nguồn trạng thái và fix
 
 C3 đối chiếu cấu hình theo phiên bản, Feature Flags và việc xác minh deploy/rollback. C4 cung cấp Việc cần xử lý và thông báo trong ứng dụng cho người yêu cầu đủ quyền. Xem [phạm vi C4](PROJECT_STATUS.md#core-c4--thông-báo-và-việc-cần-xử-lý--2026-12-01). C5 chuẩn hóa luồng upload, nhập/xuất và thùng rác. C6 dùng lại Studio cho nội dung và Việt–Anh. Ghi bằng chứng Git, lab, CI và runtime riêng cho từng mốc.
 
+Đợt cuối đối chiếu runtime sau hoàn tác, chạy lại tải tiếp và phục hồi tệp cách ly, đưa CSV cờ tính năng vào luồng xem trước, xuất theo bộ lọc và nghiệm thu xuất bản Việt–Anh bằng quyền Studio riêng.
+
 ## Metronic DataTables — phần còn lại
 
 Đối chiếu [ma trận nguồn](UI3_TABLE_INVENTORY.md) với danh mục cấu hình và bằng chứng trên quangpro. Kiểm thử hồi quy các danh sách trong kế hoạch. Xác minh luồng nâng cấp Addon với package đã cài và chạy kiểm thử phát hành theo commit của nhánh khi có quyền đồng bộ. Mở một PR sau khi hoàn tất phạm vi chuyển đổi.

@@ -67,10 +67,22 @@ test(
       assert.equal((await clients[1].request("/api/admin/backups/uploads/" + upload.id)).status, 403);
       const chunk = await clients[0].request("/api/admin/backups/uploads/" + upload.id, "PUT", {
         offset: 0,
-        data: data.toString("base64")
+        data: data.subarray(0, 4).toString("base64")
       });
       assert.equal(chunk.status, 200);
-      assert.equal(chunk.payload.data.offset, data.length);
+      assert.equal(chunk.payload.data.offset, 4);
+      const uploadUrl = "/api/admin/backups/uploads/" + upload.id;
+      const resumedClient = await httpClient(base, tokens[0]);
+      const resume = await resumedClient.request(uploadUrl);
+      assert.equal(resume.payload.data.offset, 4);
+      const rejected = await resumedClient.request(uploadUrl, "PUT", { offset: 0, data: data.toString("base64") });
+      assert.equal(rejected.status, 409);
+      const tail = await resumedClient.request(uploadUrl, "PUT", {
+        offset: resume.payload.data.offset,
+        data: data.subarray(4).toString("base64")
+      });
+      assert.equal(tail.status, 200);
+      assert.equal(tail.payload.data.offset, data.length);
       const before = (await backup.list()).map(item => item.id);
       uploadJobs.start();
       const result = await clients[0].request("/api/admin/backups/uploads/" + upload.id + "/finish", "POST", {});

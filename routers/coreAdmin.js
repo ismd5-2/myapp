@@ -58,10 +58,13 @@ router.get("/data-transfer/history", async (req, res) =>
 );
 router.post("/data-transfer/export", async (req, res) => {
   res.set("Cache-Control", "no-store");
-  res.apiSuccess(await services.dataTransfer.exportBundle(req, req.body?.resources));
+  res.apiSuccess(await services.dataTransfer.exportBundle(req, req.body?.resources, req.body?.filter));
 });
 router.post("/data-transfer/preview", async (req, res) =>
   res.apiSuccess(await services.dataTransfer.preview(req, req.body))
+);
+router.post("/data-transfer/preview-csv", async (req, res) =>
+  res.apiSuccess(await services.dataTransfer.previewCsv(req, req.body?.csv))
 );
 router.post("/data-transfer/:id/apply", async (req, res) =>
   res.apiSuccess(await services.dataTransfer.apply(req, req.params.id))

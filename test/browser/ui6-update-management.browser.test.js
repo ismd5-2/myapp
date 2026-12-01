@@ -77,6 +77,8 @@ async function fixture() {
   const state = {
     config: projection(0, "idle"),
     posted: [],
+    rollbacks: [],
+    job: null,
     reads: 0,
     maxConcurrent: 0,
     pending: 0,
@@ -122,6 +124,7 @@ async function fixture() {
     versions: state.versions,
     changeSummary: state.changeSummary,
     release: state.release,
+    state: state.job,
     production: production()
   });
   const server = http.createServer(async (req, res) => {
@@ -220,6 +223,20 @@ async function fixture() {
         candidateId: body.action === "retry" ? otherProfile : body.candidateId
       });
       return json(res, state.config, body.action === "stage" ? 202 : 200);
+    }
+    if (url.pathname === "/api/admin/system/updates/rollback" && req.method === "POST") {
+      const body = JSON.parse(await Array.fromAsync(req).then(parts => Buffer.concat(parts).toString("utf8")));
+      state.rollbacks.push(body);
+      state.job = {
+        id: "rollback-fixture",
+        action: "rollback",
+        target: body.commit,
+        status: "running",
+        message: "creating_backup",
+        progress: 5
+      };
+      realtime.emit("system:updates:state", state.job);
+      return json(res, { started: true, job: state.job }, 202);
     }
     if (url.pathname.startsWith("/api/admin/system/updates/")) return json(res, { rows: [], files: [] });
     res.writeHead(404).end();
@@ -333,6 +350,59 @@ test(
     const en = locales.en.update_management.setup;
     const screenshots = process.env.UI9_SCREENSHOT_DIR;
     if (screenshots) fs.mkdirSync(screenshots, { recursive: true });
+
+    await t.test(
+      "rollback request and realtime display distinguish a reported result from the verified runtime SHA",
+      async () => {
+        for (const lang of ["vi", "en"]) {
+          state.job = null;
+          const page = await browser.newPage();
+          try {
+            await mount(page, base, lang, "light", lang === "vi" ? 390 : 1280);
+            const words = locales[lang].frontend.admin_updates;
+            const target = "b".repeat(40);
+            const button = '[data-rollback="' + target + '"]';
+            await page.waitForSelector(button, { visible: true });
+            await page.click(button);
+            await page.waitForFunction(
+              text => document.querySelector("[data-update-progress]")?.textContent.includes(text),
+              {},
+              words.rollback_creating_backup
+            );
+            assert.deepEqual(state.rollbacks.at(-1), { commit: target, confirm: "ROLLBACK" });
+            const push = data => {
+              state.job = { ...state.job, ...data };
+              realtime.emit("system:updates:state", state.job);
+            };
+            push({ status: "success", message: "completed", progress: 100, runtimeSha: sha });
+            await page.waitForFunction(
+              text => document.querySelector("[data-update-progress] .badge-light-warning")?.textContent === text,
+              {},
+              words.rollback_runtime_unverified
+            );
+            push({ runtimeSha: target });
+            await page.waitForFunction(
+              text =>
+                document.querySelector("[data-update-progress] .badge-light-success") &&
+                document.querySelector("[data-update-progress]")?.textContent.includes(text),
+              {},
+              words.rollback_runtime_verified
+            );
+            push({ status: "failed", message: "rollback_runtime_mismatch" });
+            await page.waitForFunction(
+              text =>
+                document.querySelector("[data-update-progress] .badge-light-danger") &&
+                document.querySelector("[data-update-progress]")?.textContent.includes(text),
+              {},
+              words.rollback_runtime_mismatch
+            );
+          } finally {
+            await page.close();
+          }
+        }
+        state.job = null;
+      }
+    );
 
     await t.test("320/390/449/1280 support Vietnamese, English and light/dark without layout overflow", async () => {
       state.config = projection(1, "verified_waiting_activation");
