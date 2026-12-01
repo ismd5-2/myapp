@@ -1,3 +1,15 @@
+## [1.85.0] - 2026-12-01
+
+### Added
+- Quản lý GitHub App qua Dashboard với bản nháp, kiểm tra App/installation/quyền, áp dụng bộ credential theo revision và khôi phục cấu hình trước; tự khởi tạo vault được bảo vệ.
+- Tái sử dụng hồ sơ production khi cấu hình không đổi; kiểm tra kết nối theo operation ID và credential digest; xem trước và dọn nhóm public cũ có bảo vệ active, rollback và tác vụ đang chạy.
+- Timer host đối soát hồ sơ mỗi giờ và sau reboot, có biên nhận xóa từng secret để tiếp tục sau lỗi giữa chừng.
+
+### Fixed
+- Code Editor Push/PR hỗ trợ repository public đã được chấp thuận và private, xác minh đúng bot của App, giữ nguyên nhân lỗi GitHub và không làm mất bản nháp.
+- Gate CI và phát hành đối chiếu danh tính App đã xác minh qua biến repository; đổi App bị khóa chờ đối soát nếu mất phản hồi, tiếp tục cùng mã tác vụ trước khi chuyển credential.
+- Giao diện nghiệm thu connection check nhận đúng bước verify-isolated của repository public.
+
 ## 1.84.0 — Nhật ký quản trị và hệ thống giai đoạn 2
 
 - Chi tiết audit liên kết Khôi phục, Deploy thủ công và Rollback với trạng thái và bằng chứng trong Trung tâm tác vụ.
