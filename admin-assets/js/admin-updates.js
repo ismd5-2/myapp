@@ -435,6 +435,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const setupLabel = node("label", setupText("requested_repository"), "form-label");
   setupLabel.htmlFor = setupRepository.id;
   const setupStage = node("button", productionLabel("setup_repository"), "btn btn-sm btn-light-primary");
+  const setupCheck = node("button", setupText("check"), "btn btn-sm btn-light-primary");
+  const setupReplace = node("button", setupText("replace"), "btn btn-sm btn-light-warning");
   const setupActivate = node("button", productionLabel("activate_profile"), "btn btn-sm btn-primary");
   const setupRetry = node("button", setupText("retry"), "btn btn-sm btn-light-primary");
   const setupCancel = node("button", setupText("cancel"), "btn btn-sm btn-light-danger");
@@ -443,10 +445,19 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const setupReason = node("p", "", "text-muted mb-3 text-break");
   setupReason.id = "production-setup-activation-reason";
   setupActivate.setAttribute("aria-describedby", setupReason.id);
-  for (const button of [setupStage, setupActivate, setupRetry, setupCancel, setupRefresh, setupUseCanonical])
+  for (const button of [
+    setupStage,
+    setupCheck,
+    setupReplace,
+    setupActivate,
+    setupRetry,
+    setupCancel,
+    setupRefresh,
+    setupUseCanonical
+  ])
     button.type = "button";
   const setupButtons = node("div", "", "d-flex flex-wrap gap-2 my-3");
-  if (canSetup) setupButtons.append(setupStage, setupRetry, setupActivate, setupCancel);
+  if (canSetup) setupButtons.append(setupStage, setupCheck, setupRetry, setupActivate, setupCancel, setupReplace);
   setupButtons.append(setupRefresh);
   setupRepository.readOnly = !canSetup;
   setupBody.append(
@@ -463,6 +474,209 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   setupCard.append(setupBody);
   setupCard.dataset.productionSetup = "1";
   productionCard.append(productionBody);
+  const appCard = node("section", "", "card border mb-5");
+  appCard.hidden = !canSetup;
+  appCard.dataset.githubAppConfig = "1";
+  const appBody = node("div", "", "card-body");
+  const appText = (key, vars) => App.t(`update_management.app.${key}`, vars);
+  const appInfo = node("div", "", "text-muted text-break mb-4");
+  appInfo.setAttribute("role", "status");
+  const appId = node("input", "", "form-control mb-3");
+  const installationId = node("input", "", "form-control mb-3");
+  const appPem = node("textarea", "", "form-control font-monospace mb-3");
+  appPem.rows = 5;
+  appPem.maxLength = 16384;
+  appPem.autocomplete = "off";
+  appPem.spellcheck = false;
+  const appFile = node("input", "", "form-control mb-4");
+  appFile.type = "file";
+  appFile.accept = ".pem,.key";
+  for (const [input, label, id] of [
+    [appId, "app_id", "github-app-id"],
+    [installationId, "installation_id", "github-installation-id"],
+    [appPem, "private_key", "github-app-pem"],
+    [appFile, "key_file", "github-app-file"]
+  ]) {
+    input.id = id;
+    const fieldLabel = node("label", appText(label), "form-label");
+    fieldLabel.htmlFor = id;
+    appBody.append(fieldLabel, input);
+  }
+  appId.maxLength = installationId.maxLength = 16;
+  appId.inputMode = installationId.inputMode = "numeric";
+  appBody.prepend(node("h3", appText("title"), "fw-bold"), appInfo);
+  const appButtons = node("div", "", "d-flex flex-wrap gap-2");
+  const appActions = {};
+  let appSnapshot = null;
+  let appBusy = false;
+  let appDirty = false;
+  let appAttempt = null;
+  const appControls = () => {
+    for (const input of [appId, installationId, appPem, appFile]) input.disabled = appBusy || !!appSnapshot?.pending;
+    for (const [action, button] of Object.entries(appActions))
+      button.disabled =
+        appBusy ||
+        (!!appSnapshot?.pending && action !== "refresh" && action !== appSnapshot.pending.action) ||
+        (action !== "refresh" && !appSnapshot) ||
+        (["test", "apply"].includes(action) && !appSnapshot?.draft) ||
+        (action === "apply" && !appSnapshot?.draft?.verifiedAt) ||
+        (action === "restore" && !appSnapshot?.canRestore);
+  };
+  const renderApp = data => {
+    appSnapshot = data;
+    const value = data.draft || data.active || {};
+    if (!appDirty) {
+      appId.value = value.appId || "";
+      installationId.value = value.installationId || "";
+    }
+    appInfo.textContent =
+      appText(data.hasKey ? "configured" : "missing") +
+      (value.keyFingerprint ? " · " + value.keyFingerprint : "") +
+      (data.draft ? " · " + appText(data.draft.verifiedAt ? "verified" : "draft") : "") +
+      (data.pending ? " · " + App.t("update_management.reasons.activation_reconcile_required") : "") +
+      (value.permissions
+        ? " · " +
+          Object.entries(value.permissions)
+            .map(([k, v]) => k + ": " + v)
+            .join(", ")
+        : "");
+    appControls();
+  };
+  const readApp = async () => {
+    if (!canSetup || appBusy) return;
+    try {
+      const response = await request("/github-app");
+      if (active()) renderApp(response?.data || response);
+    } catch (error) {
+      if (active()) appInfo.textContent = error.message;
+    }
+  };
+  for (const action of ["save", "test", "apply", "refresh", "restore"]) {
+    const button = node(
+      "button",
+      appText(action),
+      "btn btn-sm " +
+        (action === "apply" ? "btn-primary" : action === "restore" ? "btn-light-danger" : "btn-light-primary")
+    );
+    button.type = "button";
+    appActions[action] = button;
+    button.dataset.githubAppAction = action;
+    button.onclick = async () => {
+      if (button.disabled || !active()) return;
+      if (action === "refresh") {
+        if (appDirty && !(await App.confirm(appText("confirm_refresh")))) return;
+        if (!active()) return;
+        appDirty = false;
+        appPem.value = appFile.value = "";
+        return readApp();
+      }
+      appBusy = true;
+      appControls();
+      try {
+        if (["apply", "restore"].includes(action) && (!(await App.confirm(appText("confirm_" + action))) || !active()))
+          return;
+        if (!(await App.ensureRecentAuth()) || !active()) return;
+        const body = { action, revision: appSnapshot.revision };
+        if (action === "save")
+          Object.assign(body, {
+            appId: appId.value.trim(),
+            installationId: installationId.value.trim(),
+            privateKeyPem: appPem.value
+          });
+        const signature = JSON.stringify(body);
+        body.operationId =
+          appSnapshot.pending?.action === action
+            ? appSnapshot.pending.operationId
+            : appAttempt?.signature === signature
+              ? appAttempt.operationId
+              : crypto.randomUUID().replaceAll("-", "");
+        appAttempt = { signature, operationId: body.operationId };
+        const response = await request("/github-app", { method: "POST", body });
+        if (!active()) return;
+        appDirty = false;
+        appPem.value = appFile.value = "";
+        appAttempt = null;
+        renderApp(response?.data || response);
+        toast(appText("completed"));
+      } catch (error) {
+        toast(error.message, true);
+        try {
+          const response = await request("/github-app");
+          if (active()) renderApp(response?.data || response);
+        } catch {
+          /* Keep the pending operation ID for a safe retry. */
+        }
+      } finally {
+        appBusy = false;
+        if (active()) appControls();
+      }
+    };
+    appButtons.append(button);
+  }
+  for (const input of [appId, installationId, appPem])
+    input.addEventListener("input", () => {
+      appDirty = true;
+    });
+  appFile.onchange = async () => {
+    const file = appFile.files?.[0];
+    if (!file) return;
+    if (file.size > 16384) {
+      toast(appText("invalid_key_file"), true);
+      appFile.value = "";
+      return;
+    }
+    const content = await file.text();
+    if (active() && !appBusy) {
+      appPem.value = content;
+      appDirty = true;
+    }
+  };
+  appBody.append(node("p", appText("key_hint"), "text-muted fs-7"), appButtons);
+  appCard.append(appBody);
+  appControls();
+
+  const profilesPanel = node("details", "", "mt-4");
+  profilesPanel.hidden = !canSetup;
+  const profilesInfo = node("div", "", "my-3 text-break");
+  const profilesPreview = node("button", appText("profiles_preview"), "btn btn-sm btn-light-primary me-2");
+  const profilesCleanup = node("button", appText("profiles_cleanup"), "btn btn-sm btn-light-danger");
+  profilesPreview.type = profilesCleanup.type = "button";
+  profilesPanel.append(
+    node("summary", appText("profiles_title"), "fw-semibold cursor-pointer"),
+    profilesInfo,
+    profilesPreview,
+    profilesCleanup
+  );
+  setupBody.append(profilesPanel);
+  const runProfiles = async cleanup => {
+    if (!active() || profilesPreview.disabled) return;
+    profilesPreview.disabled = profilesCleanup.disabled = true;
+    try {
+      if (
+        cleanup &&
+        (!(await App.confirm(appText("confirm_cleanup"))) || !active() || !(await App.ensureRecentAuth()) || !active())
+      )
+        return;
+      const response = await request(
+        "/profiles",
+        cleanup ? { method: "POST", body: { confirm: "PRODUCTION_PROFILE_CLEANUP" } } : {}
+      );
+      if (!active()) return;
+      const data = response?.data || response;
+      profilesInfo.replaceChildren(
+        ...data.profiles.map(row => node("div", row.profile + " · " + appText(row.reason || "profile_unused")))
+      );
+      if (data.deferred) profilesInfo.append(node("div", App.t(`update_management.reasons.${data.deferred}`)));
+      if (cleanup) toast(appText("cleanup_completed", { count: data.deleted }));
+    } catch (error) {
+      toast(error.message, true);
+    } finally {
+      if (active()) profilesPreview.disabled = profilesCleanup.disabled = false;
+    }
+  };
+  profilesPreview.onclick = () => void runProfiles(false);
+  profilesCleanup.onclick = () => void runProfiles(true);
+
   let setupBusy = false;
   let setupRead = null;
   let setupReadAgain = false;
@@ -789,6 +1003,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       canonical !== repository ||
       !!knownCandidate ||
       !!setup.activationPending;
+    setupCheck.disabled = setupReplace.disabled = setupStage.disabled;
     setupRetry.hidden = !knownCandidate || !(setup.status === "failed" || expired || interrupted);
     setupRetry.disabled =
       !canSetup ||
@@ -964,6 +1179,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     updateSetupControls();
     if (!canSetup || button.disabled || !active()) return;
     const setup = setupSnapshot?.setup;
+    const fresh = ["stage", "check", "replace"].includes(action);
     const repository = action === "cancel" ? setup.repository : setupRepository.value.trim();
     const candidateId = setup.candidateId;
     setupBusy = true;
@@ -982,14 +1198,21 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         !active()
       )
         return;
-      if (action !== "stage" && candidateId !== setupSnapshot?.setup?.candidateId) {
+      if (!fresh && candidateId !== setupSnapshot?.setup?.candidateId) {
         toast(setupReasonText("candidate_changed"), true);
         return;
       }
-      const requestId = action === "stage" || action === "retry" ? crypto.randomUUID().replaceAll("-", "") : undefined;
+      const requestId = fresh || action === "retry" ? crypto.randomUUID().replaceAll("-", "") : undefined;
       const response = await request("/setup", {
         method: "POST",
-        body: { repository, action, candidateId, requestId, confirm: "PRODUCTION_SETUP" }
+        body: {
+          repository,
+          action,
+          candidateId,
+          requestId,
+          operationId: setup.operationId || undefined,
+          confirm: "PRODUCTION_SETUP"
+        }
       });
       if (!active()) return;
       repositoryEdited = false;
@@ -1017,6 +1240,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   setupRefresh.onclick = () => void readSetup();
   for (const [action, button] of [
     ["stage", setupStage],
+    ["check", setupCheck],
+    ["replace", setupReplace],
     ["activate", setupActivate],
     ["retry", setupRetry],
     ["cancel", setupCancel]
@@ -1361,6 +1586,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     unavailable,
     summary,
     setupCard,
+    appCard,
     productionCard,
     ciCard,
     economyCard,
@@ -2028,6 +2254,13 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     });
   };
 
+  if (canSetup) void readApp();
+
+  const onAppConfiguration = data => {
+    if (!canSetup || !active() || data.revision === appSnapshot?.revision) return;
+    if (appDirty) appInfo.textContent = appText("remote_changed");
+    else void readApp();
+  };
   const onMeta = data => {
     if (active()) {
       applyMeta(data);
@@ -2078,6 +2311,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   socket?.on("system:updates:meta", onMeta);
   socket?.on("system:updates:production", renderProduction);
   socket?.on("system:updates:setup", renderSetup);
+  socket?.on("system:updates:github-app", onAppConfiguration);
   socket?.on("system:updates:state", onState);
   socket?.on("system:updates:log", onLog);
   socket?.on("system:updates:history", onHistory);
@@ -2112,6 +2346,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
 
   return () => {
     disposed = true;
+    appPem.value = appFile.value = "";
     versionsPager?.destroy();
     registryPager?.destroy();
     clearTimeout(registrySearchTimer);
@@ -2132,6 +2367,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     socket?.off("system:updates:meta", onMeta);
     socket?.off("system:updates:production", renderProduction);
     socket?.off("system:updates:setup", renderSetup);
+    socket?.off("system:updates:github-app", onAppConfiguration);
     socket?.off("system:updates:state", onState);
     socket?.off("system:updates:log", onLog);
     socket?.off("system:updates:history", onHistory);

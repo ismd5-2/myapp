@@ -36,6 +36,7 @@ EDITOR_STATE = Path("/www/backup/app-updates/code-editor")
 HOST = "ip-172-31-31-107"
 PROJECT = "quangitpro"
 HOST_UPDATE = Path("/www/server/app-update")
+SYSTEMD_DIR = Path("/etc/systemd/system")
 FLEET = HOST_UPDATE / "vps-primary-agent.php"
 ADMIN_OPERATIONS = HOST_UPDATE / "admin-operations-agent.php"
 MODE = Path("/www/server/app-update/ghcr-production-mode.json")
@@ -56,7 +57,7 @@ BIND_SOURCES = {
     "/run/secrets/system_update_key": "/www/server/app-update/id_ed25519",
     "/opt/app/mongo-init.js": MONGO_INIT,
 }
-HELPERS = ("verify-release-ci.php", "system-ci.php", "production-updates.php", "production-provision.php", "load-balancer-agent.php", "lb-a.php",
+HELPERS = ("verify-release-ci.php", "system-ci.php", "production-updates.php", "production-provision.php", "production-app.php", "production-profiles.php", "quangit-profile-cleanup.service", "quangit-profile-cleanup.timer", "load-balancer-agent.php", "lb-a.php",
            "verify-release-evidence.php", "admin-staging-runtime.cjs", "admin-operations-agent.php",
            "admin-operations-source.php", "code-editor-tools.php", "code-editor-publish.php",
            "admin-assistant-patch.php", "admin-assistant-actions.php", "admin-assistant-status.php",
@@ -742,6 +743,10 @@ class Production:
                                          "--provision", timeout=120))
         require(result.get("version") == 1 and result.get("status") in ("provisioned", "disabled"),
                 "nginx_policy_provision_failed")
+        for unit in ("quangit-profile-cleanup.service", "quangit-profile-cleanup.timer"):
+            atomic(SYSTEMD_DIR / unit, (APP / "scripts" / unit).read_bytes(), 0o644)
+        self.command("systemctl", "daemon-reload")
+        self.command("systemctl", "enable", "--now", "quangit-profile-cleanup.timer")
         self.restart_watch()
 
     def restart_watch(self):

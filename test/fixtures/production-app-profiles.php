@@ -1,0 +1,163 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/../../scripts/production-app.php';
+require __DIR__ . '/../../scripts/production-profiles.php';
+
+$assertions = 0;
+function check(bool $condition): void {
+    global $assertions;
+    $assertions++;
+    if (!$condition) throw new RuntimeException('fixture_assertion_' . $assertions);
+}
+function fails(string $reason, callable $call): void {
+    try { $call(); throw new LogicException('expected_' . $reason); }
+    catch (ProductionUpdateFailure $error) { check($error->reason === $reason); }
+}
+function removeTree(string $directory): void {
+    foreach (scandir($directory) as $name) {
+        if ($name === '.' || $name === '..') continue;
+        $path = $directory . '/' . $name;
+        if (is_dir($path) && !is_link($path)) removeTree($path); else unlink($path);
+    }
+    rmdir($directory);
+}
+
+$root = sys_get_temp_dir() . '/production-app-' . bin2hex(random_bytes(8));
+mkdir($root, 0700);
+$vault = $root . '/vault';
+$directory = $root . '/state';
+mkdir($directory, 0700);
+$key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+openssl_pkey_export($key, $pem);
+$owner = str_repeat('a', 24);
+$input = ['appId' => '123', 'installationId' => '456', 'privateKeyPem' => $pem,
+    'revision' => 0, 'operationId' => str_repeat('1', 32), 'owner' => $owner];
+$repo = ['id' => PRODUCTION_REPOSITORY_ID, 'full_name' => 'ismd5-2/myapp', 'private' => false,
+    'visibility' => 'public', 'default_branch' => 'main', 'fork' => false, 'archived' => false,
+    'owner' => ['id' => 362780920, 'login' => 'ismd5-2', 'type' => 'User']];
+$inspect = static fn (array $value): array => ['botId' => 1234, 'botLogin' => 'fixture-app[bot]', 'repository' => 'ismd5-2/myapp',
+    'repositoryId' => PRODUCTION_REPOSITORY_ID, 'permissions' => ['contents' => 'write'], 'verifiedAt' => time()];
+$permissions = array_fill_keys(['contents', 'pull_requests', 'actions', 'actions_variables', 'administration', 'environments', 'secrets'], 'write');
+$request = static function (string $step, string $token, string $method, string $path, ?array $body = null) use ($repo, &$permissions): array {
+    if ($path === '/app') return ['id' => 123, 'slug' => 'fixture-app'];
+    if ($path === '/app/installations/456') return ['id' => 456, 'app_id' => 123, 'permissions' => $permissions];
+    if ($path === '/app/installations/456/access_tokens') {
+        check($method === 'POST' && $body['repository_ids'] === [PRODUCTION_REPOSITORY_ID] && $body['permissions'] === ['contents' => 'read']);
+        return ['token' => 'fixture_opaque_token'];
+    }
+    if ($path === '/repositories/' . PRODUCTION_REPOSITORY_ID) return $repo;
+    if ($path === '/users/fixture-app%5Bbot%5D') return ['id' => 1234, 'login' => 'fixture-app[bot]', 'type' => 'Bot'];
+    throw new LogicException('unexpected_request');
+};
+try {
+    check(!productionAppStatus($vault)['configured']);
+    $saved = productionAppOperation('save', $input, $inspect, $vault, $directory);
+    check($saved['revision'] === 1 && !$saved['configured'] && $saved['draft']['appId'] === '123');
+    check(!str_contains(json_encode($saved), 'PRIVATE KEY') && !isset($saved['draft']['privateKeyPem']));
+    check((fileperms($vault) & 0077) === 0 && (fileperms($vault . '/' . PRODUCTION_APP_RECORD) & 0077) === 0);
+    check(productionAppOperation('save', $input, $inspect, $vault, $directory) === $saved);
+    fails('github_app_revision_changed', fn () => productionAppOperation('save', array_replace($input, ['appId' => '999']), $inspect, $vault, $directory));
+    $next = ['revision' => 1, 'operationId' => str_repeat('2', 32), 'owner' => $owner];
+    fails('github_app_revision_changed', fn () => productionAppOperation('test', array_replace($next, ['revision' => 0]), $inspect, $vault, $directory));
+    fails('github_app_draft_missing', fn () => productionAppOperation('test', array_replace($next, ['owner' => str_repeat('b', 24)]), $inspect, $vault, $directory));
+    $tested = productionAppOperation('test', $next, $inspect, $vault, $directory);
+    check($tested['revision'] === 2 && isset($tested['draft']['verifiedAt']));
+    $apply = ['revision' => 2, 'operationId' => str_repeat('3', 32), 'owner' => $owner];
+    fails('operation_in_progress', fn () => productionAppOperation('apply', $apply, $inspect, $vault, $directory, static fn () => true));
+    check(!productionAppStatus($vault)['configured']);
+    mkdir($root . '/code-editor', 0700);
+    $held = productionLock('worker', $root . '/code-editor');
+    fails('operation_in_progress', fn () => productionAppOperation('apply', $apply, $inspect, $vault, $directory, static fn () => false, static fn () => null));
+    fclose($held);
+    productionWrite($root . '/code-editor/unknown.json', ['status' => 'unknown']);
+    fails('operation_in_progress', fn () => productionAppOperation('apply', $apply, $inspect, $vault, $directory, static fn () => false, static fn () => null));
+    unlink($root . '/code-editor/unknown.json');
+    productionWrite($root . '/current.json', ['status' => 'running']);
+    fails('operation_in_progress', fn () => productionAppOperation('apply', $apply, $inspect, $vault, $directory, static fn () => false, static fn () => null));
+    unlink($root . '/current.json');
+    $publishAttempts = 0;
+    $publish = static function (array $candidate, int $revision) use (&$publishAttempts): void {
+        check($candidate['botId'] === 1234 && $revision === 3);
+        if (++$publishAttempts === 1) throw new ProductionUpdateFailure('apply_github_app', 'github_server_error', 503);
+    };
+    fails('github_server_error', fn () => productionAppOperation('apply', $apply, $inspect, $vault, $directory, static fn () => false, $publish));
+    check(productionAppStatus($vault)['revision'] === 2 && productionAppStatus($vault)['pending']['operationId'] === $apply['operationId']);
+    fails('activation_reconcile_required', fn () => productionAppCredentials($vault));
+    fails('activation_reconcile_required', fn () => productionAppOperation('apply', array_replace($apply, ['operationId' => str_repeat('f', 32)]), $inspect, $vault, $directory));
+    $active = productionAppOperation('apply', $apply, $inspect, $vault, $directory, static fn () => false, $publish);
+    check($publishAttempts === 2 && $active['pending'] === null);
+    check($active['configured'] && $active['hasKey'] && $active['revision'] === 3 && $active['draft'] === null);
+    check(productionAppCredentials($vault)['privateKeyPem'] === trim($pem) . "\n");
+    $saveAgain = array_replace($input, ['revision' => 3, 'operationId' => str_repeat('4', 32), 'privateKeyPem' => '']);
+    $saved = productionAppOperation('save', $saveAgain, $inspect, $vault, $directory);
+    check($saved['draft']['keyFingerprint'] === $active['active']['keyFingerprint']);
+    $apply['revision'] = 4; $apply['operationId'] = str_repeat('5', 32);
+    $active = productionAppOperation('apply', $apply, $inspect, $vault, $directory, static fn () => false, static fn () => null);
+    check($active['canRestore']);
+    $apply['revision'] = 5; $apply['operationId'] = str_repeat('6', 32);
+    check(productionAppOperation('restore', $apply, $inspect, $vault, $directory, static fn () => false, static fn () => null)['revision'] === 6);
+    fails('github_app_key_invalid', fn () => productionAppValidate(array_replace($input, ['privateKeyPem' => 'invalid'])));
+    $inspected = productionAppInspect($input, $request);
+    check($inspected['botLogin'] === 'fixture-app[bot]' && $inspected['repositoryId'] === PRODUCTION_REPOSITORY_ID);
+    $variable = null; $writes = 0;
+    $variableApi = static function (string $step, string $token, string $method, string $path, ?array $body = null) use (&$variable, &$writes): array {
+        if (str_ends_with($path, '/access_tokens')) {
+            check($body['repository_ids'] === [PRODUCTION_REPOSITORY_ID] && $body['permissions'] === ['actions_variables' => 'write']);
+            return ['token' => 'fixture_opaque_token'];
+        }
+        check(str_starts_with($path, '/repos/ismd5-2/myapp/actions/variables'));
+        if ($method === 'GET') {
+            if ($variable === null) throw new ProductionUpdateFailure($step, 'github_not_found', 404);
+            return ['value' => $variable];
+        }
+        check($method === ($variable === null ? 'POST' : 'PATCH') && $body['name'] === 'QUANGIT_EDITOR_APP_IDENTITY');
+        $writes++; $variable = $body['value']; return [];
+    };
+    productionAppPublishIdentity(productionAppValidate($input) + $inspected, 3, $variableApi);
+    check(json_decode($variable, true)['botId'] === 1234 && !str_contains($variable, 'PRIVATE KEY'));
+    productionAppPublishIdentity(productionAppValidate($input) + $inspected, 4, $variableApi);
+    check($writes === 2 && json_decode($variable, true)['revision'] === 4);
+    $permissions['contents'] = 'read';
+    fails('github_app_permissions_missing', fn () => productionAppInspect($input, $request));
+    $unsafe = $root . '/unsafe'; symlink($vault, $unsafe);
+    fails('vault_unprotected', fn () => productionAppInitialize($unsafe));
+
+    $activeProfile = 'QUANGIT_PROD_PUBLIC_AAAAAAAAAAAAAAAA_';
+    $oldProfile = 'QUANGIT_PROD_PUBLIC_BBBBBBBBBBBBBBBB_';
+    $unknownProfile = 'QUANGIT_PROD_PUBLIC_CCCCCCCCCCCCCCCC_';
+    $busy = false; $failDelete = true; $names = [];
+    foreach ([$activeProfile, $oldProfile, $unknownProfile] as $profile) {
+        foreach (PRODUCTION_PROFILE_SUFFIXES as $suffix) $names[$profile . $suffix] = true;
+    }
+    $names[$oldProfile . 'OTHER_SECRET'] = true;
+    $api = static function (string $step, string $method, string $path, ?array $body = null) use ($repo, &$activeProfile, &$names, &$busy, &$failDelete): array {
+        if ($path === '/repositories/' . PRODUCTION_REPOSITORY_ID || $path === '/repos/ismd5-2/myapp') return $repo;
+        if (str_contains($path, '/deployment-branch-policies')) return ['total_count' => 1, 'branch_policies' => [['name' => 'main', 'type' => 'branch']]];
+        if (str_ends_with($path, '/environments/quangit-production-public')) return ['name' => PRODUCTION_PUBLIC_ENVIRONMENT, 'deployment_branch_policy' => ['protected_branches' => false, 'custom_branch_policies' => true]];
+        if (str_ends_with($path, '/branches/main')) return ['protected' => true];
+        if (str_contains($path, '/actions/variables/')) return ['value' => $activeProfile];
+        if (str_contains($path, '/actions/runs?')) return ['total_count' => $busy ? 1 : 0, 'workflow_runs' => $busy ? [['status' => 'queued']] : []];
+        if (str_contains($path, '/secrets?')) return ['total_count' => count($names), 'secrets' => array_map(static fn (string $name): array => ['name' => $name], array_keys($names))];
+        if ($method === 'DELETE') {
+            $name = basename($path);
+            if ($failDelete && str_ends_with($name, 'SERVER_PORT')) throw new ProductionUpdateFailure($step, 'github_server_error', 503);
+            check(isset($names[$name])); unset($names[$name]); return [];
+        }
+        throw new LogicException('unexpected_profile_request_' . $path);
+    };
+    productionWrite(productionProvisionRecord($directory), ['status' => 'active', 'activeProfile' => $activeProfile]);
+    productionProfileTrack($oldProfile, 'ismd5-2/myapp', $directory, time() - 1);
+    $preview = productionProfiles('preview', $api, $directory);
+    check(count($preview['profiles']) === 3 && count($names) === 13);
+    $busy = true;
+    check(productionProfiles('cleanup', $api, $directory)['deleted'] === 0 && count($names) === 13);
+    $busy = false;
+    fails('github_server_error', fn () => productionProfiles('cleanup', $api, $directory));
+    check(count($names) === 11 && isset($names[$activeProfile . 'SERVER_HOST']));
+    $failDelete = false;
+    check(productionProfiles('cleanup', $api, $directory)['deleted'] === 2 && count($names) === 9);
+    check(isset($names[$oldProfile . 'OTHER_SECRET']) && isset($names[$unknownProfile . 'SERVER_HOST']));
+    check(productionProfiles('cleanup', $api, $directory)['deleted'] === 0);
+    check(!str_contains(json_encode($preview), 'PRIVATE KEY'));
+    echo json_encode(['assertions' => $assertions]) . "\n";
+} finally { removeTree($root); }

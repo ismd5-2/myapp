@@ -1,0 +1,18 @@
+[Unit]
+Description=Reconcile unused QuangIT public production profiles
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/www/server/app-update/production-profiles.php
+ConditionPathExists=/www/backup/app-updates/production/provision.json
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/php /www/server/app-update/production-profiles.php --cleanup
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/www/backup/app-updates/production
+MemoryMax=128M
+TimeoutStartSec=300

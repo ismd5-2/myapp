@@ -1,4 +1,6 @@
 name: Portable Docker Build (GHCR)
+env:
+  QUANGIT_EDITOR_APP_IDENTITY: ${{ vars.QUANGIT_EDITOR_APP_IDENTITY }}
 run-name: Build image for ${{ inputs.sha }}
 
 # Opt-in while the new builder and GHCR registry are certified. This workflow

@@ -1,5 +1,8 @@
 name: CI
 
+env:
+  QUANGIT_EDITOR_APP_IDENTITY: ${{ vars.QUANGIT_EDITOR_APP_IDENTITY }}
+
 on:
   pull_request:
     branches:

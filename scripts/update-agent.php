@@ -449,6 +449,8 @@ function syncRuntime(): void
         APP_DIR . '/scripts/system-ci.php' => RUNTIME_DIR . '/system-ci.php',
         APP_DIR . '/scripts/production-updates.php' => RUNTIME_DIR . '/production-updates.php',
         APP_DIR . '/scripts/production-provision.php' => RUNTIME_DIR . '/production-provision.php',
+        APP_DIR . '/scripts/production-app.php' => RUNTIME_DIR . '/production-app.php',
+        APP_DIR . '/scripts/production-profiles.php' => RUNTIME_DIR . '/production-profiles.php',
         APP_DIR . '/scripts/load-balancer-agent.php' => RUNTIME_DIR . '/load-balancer-agent.php',
         APP_DIR . '/scripts/lb-a.php' => RUNTIME_DIR . '/lb-a.php',
         APP_DIR . '/scripts/verify-release-evidence.php' => RUNTIME_DIR . '/verify-release-evidence.php',
@@ -719,6 +721,18 @@ try {
         $ci = systemCiRead()['result'] ?? [];
         outputJson(productionStatus($ci));
     }
+    if (preg_match('/^production-app (status|save|test|apply|restore)$/D', $command, $match)) {
+        require_once __DIR__ . '/production-app.php';
+        if ($match[1] === 'status') outputJson(productionAppStatus());
+        $raw = file_get_contents('php://stdin', false, null, 0, 24577);
+        $input = is_string($raw) && strlen($raw) <= 24576 ? json_decode($raw, true) : null;
+        if (!is_array($input)) throw new ProductionUpdateFailure('validate_github_app', 'github_app_config_invalid', 422);
+        outputJson(productionAppOperation($match[1], $input));
+    }
+    if (preg_match('/^production-profiles (preview|cleanup)$/D', $command, $match)) {
+        require_once __DIR__ . '/production-profiles.php';
+        outputJson(productionProfiles($match[1]));
+    }
     if ($command === 'production-setup-status') {
         require_once __DIR__ . '/production-provision.php';
         outputJson(productionSetupStatus());
@@ -729,6 +743,10 @@ try {
     }
     $repoPattern = '([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100})';
     $profilePattern = '(QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_)';
+    if (preg_match('~^production-setup (check|replace) ' . $repoPattern . ' ([a-f0-9]{32})$~D', $command, $match)) {
+        require_once __DIR__ . '/production-provision.php';
+        outputJson(productionProvisionStage($match[2], $match[3], forceCheck: true, replace: $match[1] === 'replace'));
+    }
     if (preg_match('~^production-setup stage ' . $repoPattern . ' ([a-f0-9]{32})$~D', $command, $match)) {
         require_once __DIR__ . '/production-provision.php';
         outputJson(productionProvisionStage($match[1], $match[2]));
@@ -737,10 +755,15 @@ try {
         require_once __DIR__ . '/production-provision.php';
         outputJson(productionProvisionStage($match[1], $match[3], $match[2]));
     }
-    if (preg_match('~^production-setup (activate|cancel) ' . $repoPattern . ' ' . $profilePattern . '$~D', $command, $match)) {
+    if (preg_match('~^production-setup (activate|cancel) ' . $repoPattern . ' ' . $profilePattern . '(?: ([a-f0-9]{32}))?$~D', $command, $match)) {
         require_once __DIR__ . '/production-provision.php';
+        $state = productionReadProvision();
+        if (isset($state['operationId']) && ($match[4] ?? '') !== $state['operationId']) {
+            throw new ProductionUpdateFailure('activate_candidate', 'candidate_changed', 409);
+        }
         outputJson($match[1] === 'activate' ?
-            productionProvisionActivate($match[2], $match[3]) : productionProvisionCancel($match[2], $match[3]));
+            productionProvisionActivate($match[2], $match[3], operation: $match[4] ?? null) :
+            productionProvisionCancel($match[2], $match[3], operation: $match[4] ?? null));
     }
     if ($command === 'check') {
         outputJson(snapshot(true));

@@ -289,6 +289,7 @@ function loadWithSsh(replies) {
   const hostKey = Buffer.from("fixture-host-key");
   const pin = "SHA256:" + crypto.createHash("sha256").update(hostKey).digest("base64").replace(/=+$/, "");
   const commands = [];
+  const inputs = [];
   class Client extends EventEmitter {
     connect(options) {
       assert.equal(options.hostVerifier(hostKey), true);
@@ -298,6 +299,7 @@ function loadWithSsh(replies) {
     exec(command, callback) {
       commands.push(command);
       const stream = new EventEmitter();
+      stream.end = input => inputs.push(input);
       stream.stderr = new EventEmitter();
       callback(null, stream);
       const reply = replies.shift();
@@ -325,8 +327,21 @@ function loadWithSsh(replies) {
     setInterval,
     clearInterval
   });
-  return { service: mod.exports, commands };
+  return { service: mod.exports, commands, inputs };
 }
+
+test("SSH transport carries bounded GitHub App payloads only for write commands", async () => {
+  const { service, commands, inputs } = loadWithSsh(Array.from({ length: 4 }, () => ({ body: { revision: 1 } })));
+  const input = JSON.stringify({ revision: 0, operationId: "a".repeat(32), privateKeyPem: "fixture-key" });
+  for (const action of ["save", "test", "apply", "restore"])
+    assert.equal((await service.run("production-app " + action, input)).revision, 1);
+  assert.equal(commands.length, 4);
+  assert.deepEqual(inputs, Array(4).fill(input));
+  for (const command of ["production-app status", "production-profiles cleanup", "production-status"])
+    await assert.rejects(service.run(command, input), error => error.statusCode === 400);
+  await assert.rejects(service.run("production-app save", "x".repeat(24577)), error => error.statusCode === 400);
+  assert.equal(commands.length, 4);
+});
 
 test("real SSH wrapper preserves a partial history error while setup reads and redacts independently", async () => {
   const history = {
@@ -486,4 +501,55 @@ test("setup API requires recent authentication, both write grants and a bounded 
   await call(post, { ...writeRequest, user }, result);
   assert.equal(result.value.setup.status, "active");
   assert.equal(commands, 1);
+});
+
+test("GitHub App configuration validates writes and strips credential values from read state", () => {
+  const service = require("../../services/githubAppConfig");
+  const body = { action: "save", revision: 0, operationId: "a".repeat(32), appId: "123", installationId: "456" };
+  assert.equal(service.validate(body).privateKeyPem, "");
+  for (const change of [
+    { appId: "x" },
+    { revision: -1 },
+    { operationId: "bad" },
+    { privateKeyPem: "a".repeat(16385) },
+    { owner: "injected" }
+  ])
+    assert.throws(
+      () => service.validate({ ...body, ...change }),
+      error => error.statusCode === 400
+    );
+  const state = service.publicState({
+    revision: 3,
+    configured: true,
+    hasKey: true,
+    active: { appId: "123", privateKeyPem: "fixture_secret", token: "fixture_token" },
+    draft: { installationId: "456", privateKeyPem: "draft_secret" },
+    previous: { privateKeyPem: "old_secret" }
+  });
+  assert.doesNotMatch(JSON.stringify(state), /fixture_secret|fixture_token|draft_secret|old_secret/);
+  const host = require("../../services/systemUpdates");
+  for (const command of [
+    "production-app status",
+    "production-app save",
+    "production-app test",
+    "production-app apply",
+    "production-app restore",
+    "production-profiles preview",
+    "production-profiles cleanup"
+  ])
+    assert.equal(host.allowed(command), true);
+  for (const command of [
+    "production-app read /etc/passwd",
+    "production-app save;id",
+    "production-profiles cleanup all"
+  ])
+    assert.equal(host.allowed(command), false);
+});
+
+test("GitHub App vault uses atomic revisions and protected profile cleanup survives partial failure", t => {
+  const { spawnSync } = require("node:child_process");
+  if (spawnSync("php", ["-v"]).status !== 0) return t.skip("PHP CLI is unavailable");
+  const result = spawnSync("php", ["test/fixtures/production-app-profiles.php"], { cwd: root, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.ok(JSON.parse(result.stdout).assertions >= 30);
 });

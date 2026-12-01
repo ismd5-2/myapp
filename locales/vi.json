@@ -685,7 +685,17 @@
       "deploy_verify_aws_target": "Xác minh máy chủ AWS trước khi kết nối SSH",
       "deploy_prepare_runner_credential": "Chuẩn bị thông tin xác thực CI tạm thời qua SSH",
       "deploy_verified_commit": "Triển khai commit đã xác minh",
-      "deploy_remove_runner_credential": "Dọn thông tin xác thực tạm thời trên máy chủ"
+      "deploy_remove_runner_credential": "Dọn thông tin xác thực tạm thời trên máy chủ",
+      "read_github_app": "Đọc cấu hình GitHub App",
+      "validate_github_app": "Kiểm tra định dạng cấu hình App",
+      "verify_github_app": "Xác minh GitHub App",
+      "verify_github_installation": "Xác minh installation và quyền",
+      "save_github_app": "Lưu cấu hình App",
+      "apply_github_app": "Áp dụng cấu hình App",
+      "initialize_vault": "Khởi tạo kho cấu hình bảo vệ",
+      "read_profile_secrets": "Đọc danh sách hồ sơ",
+      "read_profile_runs": "Đối soát tác vụ đang dùng hồ sơ",
+      "cleanup_profiles": "Dọn hồ sơ hết sử dụng"
     },
     "reasons": {
       "server_key_invalid": "Không đọc được khóa riêng SSH production hoặc khóa đang được mã hóa.",
@@ -793,7 +803,15 @@
       "release_ci_blocked_github_ci_unavailable": "Không lấy được kết quả CI của commit mục tiêu từ GitHub.",
       "capacity_reserve_blocked": "Máy chủ chưa cấp được tài nguyên cần thiết cho lượt triển khai.",
       "capacity_reserve_blocked_insufficient_capacity": "Máy chủ thiếu tài nguyên để cấp cho lượt triển khai.",
-      "candidate_readiness_timeout": "Dịch vụ của bản mới chưa sẵn sàng trong thời gian cho phép."
+      "candidate_readiness_timeout": "Dịch vụ của bản mới chưa sẵn sàng trong thời gian cho phép.",
+      "github_app_installation_mismatch": "App và installation không khớp.",
+      "github_app_suspended": "Installation đã bị tạm ngừng trên GitHub.",
+      "github_app_revision_changed": "Cấu hình đã thay đổi. Tải lại trạng thái và xem lại bản nháp.",
+      "github_app_draft_missing": "Không có bản nháp thuộc thao tác này. Lưu bản nháp trước.",
+      "github_app_permissions_missing": "App còn thiếu quyền cần thiết cho quản lý cập nhật và phát hành. Kiểm tra quyền installation trên GitHub.",
+      "profile_inventory_incomplete": "Chưa đọc đủ danh sách secrets; tạm hoãn dọn hồ sơ.",
+      "profile_configuration_changed": "Thông tin kết nối đã đổi sau khi kiểm tra; cần kiểm tra lại.",
+      "repository_not_public": "Hồ sơ này thuộc đường phát hành private."
     },
     "setup": {
       "title": "Repository production",
@@ -832,9 +850,48 @@
       "workflow_validate / Verify profile and exact workflow source": "Xác minh hồ sơ và đúng SHA nguồn",
       "workflow_verify / Run actions/checkout@v4": "Lấy mã nguồn của workflow",
       "workflow_verify / Verify approved production hostname, user and port": "Xác minh máy chủ đã được phê duyệt",
-      "workflow_verify / Verify candidate production SSH key with host pin": "Xác minh kết nối SSH của ứng viên và dấu vân tay máy chủ"
+      "workflow_verify / Verify candidate production SSH key with host pin": "Xác minh kết nối SSH của ứng viên và dấu vân tay máy chủ",
+      "check": "Kiểm tra kết nối",
+      "replace": "Tạo hồ sơ thay thế",
+      "confirm_check": "Kiểm tra lại kết nối với hồ sơ hiện tại, giữ nguyên secrets?",
+      "confirm_replace": "Tạo và kiểm tra một hồ sơ thay thế riêng? Hồ sơ đang dùng được giữ đến khi kích hoạt.",
+      "submitted_check": "Đã gửi kiểm tra kết nối.",
+      "submitted_replace": "Đã tạo ứng viên thay thế để kiểm tra."
     },
-    "deploy_failure_detail": "Bước gặp lỗi: {{step}}. {{reason}}"
+    "deploy_failure_detail": "Bước gặp lỗi: {{step}}. {{reason}}",
+    "app": {
+      "title": "GitHub App",
+      "app_id": "App ID",
+      "installation_id": "Installation ID",
+      "private_key": "Khóa riêng PEM",
+      "key_file": "Chọn tệp PEM",
+      "configured": "Đã có cấu hình",
+      "missing": "Chưa cấu hình khóa",
+      "verified": "Bản nháp đã kiểm tra",
+      "draft": "Bản nháp chưa kiểm tra",
+      "save": "Lưu nháp",
+      "test": "Kiểm tra GitHub App",
+      "apply": "Áp dụng cấu hình",
+      "refresh": "Tải lại trạng thái",
+      "restore": "Khôi phục cấu hình trước",
+      "confirm_apply": "Áp dụng bản nháp GitHub App đã kiểm tra? Các tác vụ đang chạy sẽ được bảo vệ.",
+      "confirm_restore": "Kiểm tra và khôi phục cấu hình GitHub App trước?",
+      "completed": "Đã hoàn tất thao tác cấu hình GitHub App.",
+      "invalid_key_file": "Tệp khóa phải nhỏ hơn hoặc bằng 16 KiB.",
+      "key_hint": "Để trống PEM để giữ khóa đang dùng. Khóa đã lưu chỉ hiện fingerprint; khi cần thay, nhập hoặc chọn khóa mới đã đăng ký với GitHub. Quyền mới vẫn cần phê duyệt trên GitHub.",
+      "open_settings": "Mở cấu hình GitHub App",
+      "profiles_title": "Hồ sơ production và dọn hồ sơ cũ",
+      "profiles_preview": "Xem trước hồ sơ",
+      "profiles_cleanup": "Dọn hồ sơ hết sử dụng",
+      "confirm_cleanup": "Dọn các nhóm hồ sơ public đã hết sử dụng? Hồ sơ đang dùng, dự phòng và liên quan tác vụ đang chạy sẽ được giữ.",
+      "cleanup_completed": "Đã dọn {count} secret hết sử dụng.",
+      "profile_protected": "Được bảo vệ",
+      "profile_unmanaged": "Chưa thuộc sổ quản lý; giữ lại",
+      "profile_retention": "Trong thời gian dự phòng",
+      "profile_unused": "Đủ điều kiện dọn",
+      "confirm_refresh": "Bỏ thay đổi chưa lưu và tải lại cấu hình?",
+      "remote_changed": "Cấu hình đã đổi ở phiên khác. Giữ bản nháp hiện tại; tải lại để đối chiếu trước khi lưu."
+    }
   },
   "legal": {
     "public_contact": "Liên hệ",
@@ -6036,13 +6093,13 @@
     },
     "updates": {
       "purpose": "Quản lý cập nhật hiển thị phiên bản đang chạy, commit mới trên main, lịch sử deploy/rollback, trạng thái updater, Full CI thủ công và log kiểm thử realtime theo đúng SHA.",
-      "prerequisites": "updates.read để xem; updates.write và xác thực lại gần đây cho deploy, rollback hoặc Chạy Full CI.\nHost updater, GitHub repository/token đúng quyền Actions và quyền truy cập commit; runtime SHA phải được xác định.\nSao lưu dữ liệu trước deploy lớn; Fast CI và các gate release phù hợp phải đạt.\nĐọc cấu hình repository cần updates.read. Chuẩn bị, Xác minh lại, Hủy ứng viên và Kích hoạt cần updates.write, secrets.write, xác thực gần đây và xác nhận rõ ràng.",
-      "controls": "Điều hướng hiện tại: Hệ thống → Phát hành → Cập nhật. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nKiểm tra cập nhật: so sánh bản đang chạy với main, commits behind và cập nhật thời điểm kiểm tra.\nTriển khai cập nhật: gửi yêu cầu deploy qua host controller; xem lịch sử job và log triển khai.\nRollback: chọn bản gần đây đủ điều kiện; không đảm bảo rollback database đã migrate.\nChạy Full CI: dispatch workflow Full CI thủ công đúng SHA khi người quản trị chủ động bấm.\nCập nhật trạng thái CI: tải trạng thái mới; bảng bước và log live phản ánh từng job/attempt; liên kết GitHub Actions để xem log đầy đủ.\nLỗi tải snapshot: dùng nút Làm mới trong vùng lỗi để thử lại. Chỉ quyền updates.write được kiểm tra phiên bản, triển khai, rollback hoặc yêu cầu Full CI; người đọc vẫn xem snapshot/CI. Phiên bản gần đây tối đa 12 commit main, thay đổi tối đa 30 commit; lịch sử ban đầu 20 lần triển khai, giao diện giữ tối đa 30 bản ghi nhận được. Đây không phải toàn bộ lịch sử Git/triển khai. Rời trang hủy request đọc; hộp xác nhận cũ không gửi thao tác. Tác vụ đã gửi có thể tiếp tục trên máy chủ.\nMở một lượt Deploy Production để xem nguồn kích hoạt, SHA, trạng thái và thời lượng có sẵn, các bước và liên kết GitHub Actions của lượt đó. URL giữ lượt đã chọn khi tải lại trong phạm vi lịch sử gần đây.\nPhần Repository production hiển thị riêng repository và hồ sơ đang dùng với ứng viên yêu cầu. Dùng tên trên GitHub điền tên hiện tại ứng với ID repository. Làm mới đọc bằng chứng mới nhất. Tiến trình thiết lập và liên kết workflow hiển thị lượt chạy cùng số lần thực hiện.\nTrung tâm điều phối CI: xem số mục chưa kết thúc và thời điểm cập nhật. Bấm Làm mới để đọc bản tin mới. Mở Chi tiết điều phối để kiểm tra bộ nhận sự kiện, lịch chạy và từng biên nhận.\nMở Hạn mức và mức sử dụng Actions để đo số phút chạy ước tính, hoặc Danh mục kiểm thử để tra file theo độ ưu tiên. Khi theo dõi tắt, bản tin hết hạn hoặc không đọc được, kiểm tra nguồn bản tin trên VPS3.\nNội dung bản mới: tóm tắt phần thêm trong CHANGELOG.md từ SHA runtime đến SHA main; khi chưa có ghi chú, dùng tiêu đề commit. Mỗi tóm tắt tối đa 12 mục, 600 ký tự/mục; danh sách commit tối đa 30. Xem thay đổi trong Phiên bản gần đây đối chiếu mỗi commit main với cha thứ nhất, không phải lịch sử toàn bộ. Số phiên bản lấy từ package.json; nhiều commit có thể cùng số phiên bản nên luôn kèm SHA. Email có bản mới và deploy thành công dùng cùng khoảng SHA; nếu không đọc được thì ghi rõ chưa có thông tin, không mượn tóm tắt bản khác. Email cần bật cấu hình gửi sự cố và SMTP; hàng đợi không chứng minh thư đã đến hộp thư.",
-      "steps": "Điều hướng hiện tại: Hệ thống → Phát hành → Cập nhật. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nMở Hệ Thống → Cập nhật; xem Current Version, Latest Version, commit behind và trạng thái host updater.\nBấm Kiểm tra cập nhật để lấy thông tin mới, kiểm commit và nội dung thay đổi.\nĐối chiếu Fast CI, phạm vi thay đổi và tác động khi deploy; sao lưu trước thay đổi quan trọng.\nKhi chủ động triển khai, bấm Deploy Update và xác nhận. Theo dõi status/host log đến lúc kết thúc.\nĐối chiếu SHA đã chạy, /health, /ready và smoke trên domain thực sau deploy.\nNếu bản mới lỗi, chọn rollback hợp lệ, xem xác nhận và theo dõi log; kiểm lại SHA và dữ liệu.\nChỉ khi muốn chạy kiểm thử toàn bộ, bấm Chạy Full CI; xác thực lại nếu được yêu cầu.\nQuan sát CI queued/running/PASS/FAIL/timeout; mở bước lỗi hoặc GitHub Actions nếu cần thông tin sâu.\nMở lượt triển khai. Nhãn màu xanh “Triển khai thành công” xuất hiện sau khi xác minh bản chạy. Nếu có lỗi, xem bước gặp lỗi, nguyên nhân và liên kết đến nhật ký GitHub Actions.\nĐối chiếu chính xác owner/name hiện tại. Chuẩn bị rồi theo dõi trạng thái chờ, xếp hàng và đang chạy. Khi hiển thị Đã xác minh · chờ kích hoạt, đối chiếu lượt chạy rồi xác nhận Kích hoạt. Xác minh lại tạo ứng viên mới sau lỗi, hết hạn hoặc gián đoạn. Hủy ứng viên dừng luồng cục bộ và giữ hồ sơ đang dùng.",
+      "prerequisites": "updates.read để xem; updates.write và xác thực lại gần đây cho deploy, rollback hoặc Chạy Full CI.\nHost updater, GitHub repository/token đúng quyền Actions và quyền truy cập commit; runtime SHA phải được xác định.\nSao lưu dữ liệu trước deploy lớn; Fast CI và các gate release phù hợp phải đạt.\nĐọc cấu hình repository cần updates.read. Chuẩn bị, Xác minh lại, Hủy ứng viên và Kích hoạt cần updates.write, secrets.write, xác thực gần đây và xác nhận rõ ràng.\nXem cấu hình App và hồ sơ cần updates.read, secrets.read; chỉnh cần updates.write, secrets.write và xác thực gần đây. App phải được GitHub cấp quyền cần thiết; Dashboard không tự cấp thêm quyền.",
+      "controls": "Điều hướng hiện tại: Hệ thống → Phát hành → Cập nhật. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nKiểm tra cập nhật: so sánh bản đang chạy với main, commits behind và cập nhật thời điểm kiểm tra.\nTriển khai cập nhật: gửi yêu cầu deploy qua host controller; xem lịch sử job và log triển khai.\nRollback: chọn bản gần đây đủ điều kiện; không đảm bảo rollback database đã migrate.\nChạy Full CI: dispatch workflow Full CI thủ công đúng SHA khi người quản trị chủ động bấm.\nCập nhật trạng thái CI: tải trạng thái mới; bảng bước và log live phản ánh từng job/attempt; liên kết GitHub Actions để xem log đầy đủ.\nLỗi tải snapshot: dùng nút Làm mới trong vùng lỗi để thử lại. Chỉ quyền updates.write được kiểm tra phiên bản, triển khai, rollback hoặc yêu cầu Full CI; người đọc vẫn xem snapshot/CI. Phiên bản gần đây tối đa 12 commit main, thay đổi tối đa 30 commit; lịch sử ban đầu 20 lần triển khai, giao diện giữ tối đa 30 bản ghi nhận được. Đây không phải toàn bộ lịch sử Git/triển khai. Rời trang hủy request đọc; hộp xác nhận cũ không gửi thao tác. Tác vụ đã gửi có thể tiếp tục trên máy chủ.\nMở một lượt Deploy Production để xem nguồn kích hoạt, SHA, trạng thái và thời lượng có sẵn, các bước và liên kết GitHub Actions của lượt đó. URL giữ lượt đã chọn khi tải lại trong phạm vi lịch sử gần đây.\nPhần Repository production hiển thị riêng repository và hồ sơ đang dùng với ứng viên yêu cầu. Dùng tên trên GitHub điền tên hiện tại ứng với ID repository. Làm mới đọc bằng chứng mới nhất. Tiến trình thiết lập và liên kết workflow hiển thị lượt chạy cùng số lần thực hiện.\nTrung tâm điều phối CI: xem số mục chưa kết thúc và thời điểm cập nhật. Bấm Làm mới để đọc bản tin mới. Mở Chi tiết điều phối để kiểm tra bộ nhận sự kiện, lịch chạy và từng biên nhận.\nMở Hạn mức và mức sử dụng Actions để đo số phút chạy ước tính, hoặc Danh mục kiểm thử để tra file theo độ ưu tiên. Khi theo dõi tắt, bản tin hết hạn hoặc không đọc được, kiểm tra nguồn bản tin trên VPS3.\nNội dung bản mới: tóm tắt phần thêm trong CHANGELOG.md từ SHA runtime đến SHA main; khi chưa có ghi chú, dùng tiêu đề commit. Mỗi tóm tắt tối đa 12 mục, 600 ký tự/mục; danh sách commit tối đa 30. Xem thay đổi trong Phiên bản gần đây đối chiếu mỗi commit main với cha thứ nhất, không phải lịch sử toàn bộ. Số phiên bản lấy từ package.json; nhiều commit có thể cùng số phiên bản nên luôn kèm SHA. Email có bản mới và deploy thành công dùng cùng khoảng SHA; nếu không đọc được thì ghi rõ chưa có thông tin, không mượn tóm tắt bản khác. Email cần bật cấu hình gửi sự cố và SMTP; hàng đợi không chứng minh thư đã đến hộp thư.\nGitHub App: Lưu nháp giữ App ID, Installation ID và PEM trong kho chỉ host đọc; Kiểm tra xác minh App, installation, repository và quyền; Áp dụng chuyển cả bộ cấu hình; Khôi phục kiểm tra lại cấu hình trước. Để trống PEM để giữ khóa; có thể chọn tệp tối đa 16 KiB. Kiểm tra kết nối tái sử dụng hồ sơ; Tạo hồ sơ thay thế dùng ứng viên riêng. Xem trước hồ sơ và Dọn hồ sơ hết sử dụng áp dụng cùng chính sách bảo vệ.",
+      "steps": "Điều hướng hiện tại: Hệ thống → Phát hành → Cập nhật. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nMở Hệ Thống → Cập nhật; xem Current Version, Latest Version, commit behind và trạng thái host updater.\nBấm Kiểm tra cập nhật để lấy thông tin mới, kiểm commit và nội dung thay đổi.\nĐối chiếu Fast CI, phạm vi thay đổi và tác động khi deploy; sao lưu trước thay đổi quan trọng.\nKhi chủ động triển khai, bấm Deploy Update và xác nhận. Theo dõi status/host log đến lúc kết thúc.\nĐối chiếu SHA đã chạy, /health, /ready và smoke trên domain thực sau deploy.\nNếu bản mới lỗi, chọn rollback hợp lệ, xem xác nhận và theo dõi log; kiểm lại SHA và dữ liệu.\nChỉ khi muốn chạy kiểm thử toàn bộ, bấm Chạy Full CI; xác thực lại nếu được yêu cầu.\nQuan sát CI queued/running/PASS/FAIL/timeout; mở bước lỗi hoặc GitHub Actions nếu cần thông tin sâu.\nMở lượt triển khai. Nhãn màu xanh “Triển khai thành công” xuất hiện sau khi xác minh bản chạy. Nếu có lỗi, xem bước gặp lỗi, nguyên nhân và liên kết đến nhật ký GitHub Actions.\nĐối chiếu chính xác owner/name hiện tại. Chuẩn bị rồi theo dõi trạng thái chờ, xếp hàng và đang chạy. Khi hiển thị Đã xác minh · chờ kích hoạt, đối chiếu lượt chạy rồi xác nhận Kích hoạt. Xác minh lại tạo ứng viên mới sau lỗi, hết hạn hoặc gián đoạn. Hủy ứng viên dừng luồng cục bộ và giữ hồ sơ đang dùng.\nMở GitHub App, nhập App ID và Installation ID, dán/chọn PEM khi thay khóa; Lưu nháp → Kiểm tra → Áp dụng. Tác vụ đang chạy hoặc bản nháp từ phiên khác có thể chặn áp dụng; tải lại trạng thái trước khi thử lại. Dùng Kiểm tra kết nối khi chỉ xác minh hồ sơ; sau kiểm tra thành công bấm Kích hoạt để ghi nhận bằng chứng mới.",
       "scenario": "Ví dụ: cập nhật frontend làm layout sai. Xác định commit đang chạy, thử luồng nghiệp vụ và xem log. Nếu rollback code, xác minh hệ thống không có migration DB không tương thích. Fast CI pass chưa đủ kết luận Android hoặc provider thật hoạt động.",
-      "verification": "Đúng commit runtime và updater job success, health/readiness pass; không có tăng lỗi nghiêm trọng.\nFull CI phải completed/success cho chính SHA và attempt hiện tại; skipped/not_run không phải PASS.\nSau rollback, code và asset của phiên bản đích được phục vụ; giao dịch/DB không bị phá vỡ.\nXác nhận lần chạy hiện tại đã thành công, bước SSH với dấu vân tay đã qua, và hồ sơ cùng repository đang dùng khớp ứng viên sau khi kích hoạt. Kiểm tra thời điểm hết hạn và lần đọc gần nhất.",
+      "verification": "Đúng commit runtime và updater job success, health/readiness pass; không có tăng lỗi nghiêm trọng.\nFull CI phải completed/success cho chính SHA và attempt hiện tại; skipped/not_run không phải PASS.\nSau rollback, code và asset của phiên bản đích được phục vụ; giao dịch/DB không bị phá vỡ.\nXác nhận lần chạy hiện tại đã thành công, bước SSH với dấu vân tay đã qua, và hồ sơ cùng repository đang dùng khớp ứng viên sau khi kích hoạt. Kiểm tra thời điểm hết hạn và lần đọc gần nhất.\nFingerprint và repository phải đúng; không có PEM trong API/log. Thiết lập lại cùng cấu hình không tăng nhóm secrets. Hồ sơ public cũ chỉ được dọn khi hết 24 giờ dự phòng và không còn tác vụ tham chiếu.",
       "errors": "Không bấm được Full CI: kiểm quyền updates.write, xác thực gần đây, GH token Actions write và cấu hình host.\nRequested/not confirmed: làm mới trạng thái, không bấm liên tiếp vì có reservation chống chạy trùng.\nCI FAIL: mở bước lỗi theo run/attempt và log GitHub; không lấy lỗi của commit cũ.\nUpdater unavailable: kiểm tra SSH, manifest và kết nối GitHub; không deploy thủ công đè lên cơ chế quản trị.\nNếu chưa xác nhận dispatch, làm mới để tìm lượt chạy tương ứng. Khi bằng chứng cũ, làm mới sau khi kết nối phục hồi. Khi main đổi, xác minh ứng viên mới trước khi kích hoạt. Lượt phát hành đang chạy sẽ chặn kích hoạt. Theo runbook nếu cần đối soát activation.",
-      "safety": "Full CI chỉ chạy khi chính chủ dự án yêu cầu hoặc nhấn nút; thay đổi khác không tự kích hoạt Full CI.\nDeploy/rollback là thao tác có thể gây downtime; cần đúng SHA, backup, Fast CI và health/readiness.\nKhông xem CI PASS là giấy chứng nhận môi trường production; không bỏ qua kiểm thử runtime.\nGiữ hồ sơ và bí mật trước đó để có thể quay lui. Trạng thái thiết lập dùng cập nhật thời gian thực và làm mới giới hạn riêng cho ứng viên đang chờ. Mở hoặc làm mới màn hình chỉ đọc dữ liệu."
+      "safety": "Full CI chỉ chạy khi chính chủ dự án yêu cầu hoặc nhấn nút; thay đổi khác không tự kích hoạt Full CI.\nDeploy/rollback là thao tác có thể gây downtime; cần đúng SHA, backup, Fast CI và health/readiness.\nKhông xem CI PASS là giấy chứng nhận môi trường production; không bỏ qua kiểm thử runtime.\nGiữ hồ sơ và bí mật trước đó để có thể quay lui. Trạng thái thiết lập dùng cập nhật thời gian thực và làm mới giới hạn riêng cho ứng viên đang chờ. Mở hoặc làm mới màn hình chỉ đọc dữ liệu.\nKhông xóa hồ sơ active/ứng viên còn hiệu lực, không xóa private secrets trong tác vụ dọn public. Khi chưa xác định được trạng thái GitHub, giữ hồ sơ và chờ đối soát. Khôi phục App cần xác minh lại và không tự chạy Full CI."
     },
     "mobileApp": {
       "purpose": "Quản trị PWA/Android Trusted Web Activity: phiên bản web, tình trạng HTTPS/assetlinks, dấu vân tay SHA-256 của khóa ký, manifest, service worker và chính sách cập nhật khi mở lại ứng dụng.",
@@ -7047,7 +7104,8 @@
     "terminal_key_left": "Trái",
     "terminal_key_right": "Phải",
     "terminal_key_ctrl": "Ctrl",
-    "terminal_ctrl_hint": "Bấm Ctrl rồi nhập một chữ cái để gửi tổ hợp phím, ví dụ Ctrl rồi O để lưu trong nano."
+    "terminal_ctrl_hint": "Bấm Ctrl rồi nhập một chữ cái để gửi tổ hợp phím, ví dụ Ctrl rồi O để lưu trong nano.",
+    "release_github_preflight": "Kiểm tra GitHub chưa đạt. Xem nguyên nhân bên dưới."
   },
   "addon_limits": {
     "title": "Giới hạn tiện ích",

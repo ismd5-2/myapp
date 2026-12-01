@@ -1,5 +1,5 @@
 name: Production connection check
-run-name: Connection check ${{ inputs.profile }} ${{ inputs.sha }}
+run-name: Connection check ${{ inputs.profile }} ${{ inputs.sha }}${{ inputs.operation_id != '' && format(' {0}', inputs.operation_id) || '' }}
 
 on:
   workflow_dispatch:
@@ -11,6 +11,17 @@ on:
       sha:
         description: Exact current main commit
         required: true
+        type: string
+
+      operation_id:
+        description: Unique connection check operation
+        required: false
+        default: ""
+        type: string
+      credential_digest:
+        description: Expected connection credential digest
+        required: false
+        default: ""
         type: string
 
 permissions:
@@ -26,6 +37,8 @@ jobs:
         env:
           CANDIDATE: ${{ inputs.profile }}
           TARGET_SHA: ${{ inputs.sha }}
+          OPERATION_ID: ${{ inputs.operation_id }}
+          CREDENTIAL_DIGEST: ${{ inputs.credential_digest }}
           PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
         run: |
           set -Eeuo pipefail
@@ -33,6 +46,11 @@ jobs:
             [[ "$CANDIDATE" =~ ^QUANGIT_PROD_[A-F0-9]{16}_$ ]]
           else
             [[ "$PRIVATE_REPOSITORY" == false && "$CANDIDATE" =~ ^QUANGIT_PROD_PUBLIC_[A-F0-9]{16}_$ ]]
+          fi
+          if [[ -n "$OPERATION_ID" ]]; then
+            [[ "$OPERATION_ID" =~ ^[a-f0-9]{32}$ && "$CREDENTIAL_DIGEST" =~ ^[a-f0-9]{64}$ ]]
+          else
+            [[ -z "$CREDENTIAL_DIGEST" ]]
           fi
           [[ "$TARGET_SHA" =~ ^[a-f0-9]{40}$ && "$TARGET_SHA" == "$GITHUB_SHA" ]]
 
@@ -49,6 +67,28 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Verify candidate credential digest
+        env:
+          EXPECTED_DIGEST: ${{ inputs.credential_digest }}
+          SERVER_HOST: ${{ secrets[format('{0}SERVER_HOST', inputs.profile)] }}
+          SERVER_USER: ${{ secrets[format('{0}SERVER_USER', inputs.profile)] }}
+          SERVER_PORT: ${{ secrets[format('{0}SERVER_PORT', inputs.profile)] }}
+          SERVER_SSH_KEY: ${{ secrets[format('{0}SERVER_SSH_KEY', inputs.profile)] }}
+        shell: python
+        run: |
+          import hashlib, hmac, os, pathlib, subprocess, tempfile
+          expected = os.environ["EXPECTED_DIGEST"]
+          if expected:
+              with tempfile.TemporaryDirectory() as directory:
+                  key = pathlib.Path(directory) / "key"
+                  key.touch(mode=0o600)
+                  key.write_text(os.environ["SERVER_SSH_KEY"].rstrip() + "\n")
+                  public = subprocess.run(["ssh-keygen", "-y", "-P", "", "-f", str(key)], capture_output=True, text=True, check=True).stdout
+              values = [os.environ[name].rstrip("\r\n") for name in ["SERVER_HOST", "SERVER_USER", "SERVER_PORT"]]
+              values.append(" ".join(public.strip().split(" ")[:2]))
+              actual = hashlib.sha256("\n".join(values).encode()).hexdigest()
+              if not hmac.compare_digest(expected, actual):
+                  raise SystemExit("Connection credential differs from the expected configuration")
       - name: Verify approved production hostname, user and port
         env:
           SERVER_HOST: ${{ secrets[format('{0}SERVER_HOST', inputs.profile)] }}

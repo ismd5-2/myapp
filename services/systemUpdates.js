@@ -34,9 +34,12 @@ const setupStatuses = [
 const setupPinStep = "verify / Verify candidate production SSH key with host pin";
 const setupWorkflowSteps = [
   "validate / Verify profile and exact workflow source",
-  "verify / Run actions/checkout@v4",
-  "verify / Verify approved production hostname, user and port",
-  setupPinStep
+  ...["verify", "verify-isolated"].flatMap(job => [
+    job + " / Run actions/checkout@v4",
+    job + " / Verify candidate credential digest",
+    job + " / Verify approved production hostname, user and port",
+    job + " / Verify candidate production SSH key with host pin"
+  ])
 ];
 
 function fingerprint(key) {
@@ -123,17 +126,21 @@ function allowed(command) {
     /^production-scope-files [a-f0-9]{64} (0|[1-9][0-9]{0,3})$/.test(command) ||
     /^production-scope-table [a-f0-9]{64} (0|[1-9][0-9]{0,6}) [1-9][0-9]{0,2} [A-Za-z0-9_-]{1,534}$/.test(command) ||
     command === "production-setup-status" ||
+    /^production-app (status|save|test|apply|restore)$/.test(command) ||
+    /^production-profiles (preview|cleanup)$/.test(command) ||
     /^github-center (branches|commits|issues|pulls|runs|releases|tags|workflows) [1-9][0-9]{0,2}$/.test(command) ||
     command === "github-center-issue" ||
     command === "github-center-action" ||
     command === "github-center-detail" ||
     /^github-center-run [1-9][0-9]{0,14}$/.test(command) ||
     /^production-deploy [a-f0-9]{40}$/.test(command) ||
-    /^production-setup stage [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32}$/.test(command) ||
+    /^production-setup (?:stage|check|replace) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32}$/.test(
+      command
+    ) ||
     /^production-setup retry [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_ [a-f0-9]{32}$/.test(
       command
     ) ||
-    /^production-setup (activate|cancel) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/.test(
+    /^production-setup (activate|cancel) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_(?: [a-f0-9]{32})?$/.test(
       command
     ) ||
     command === "lb-status" ||
@@ -350,7 +357,13 @@ function setupEnvelope(data) {
     check.status === "completed" &&
     check.conclusion === "success" &&
     check.steps.some(
-      item => item.name === setupPinStep && item.status === "completed" && item.conclusion === "success"
+      item =>
+        item.name ===
+          (candidateId?.includes("_PUBLIC_")
+            ? "verify-isolated / Verify candidate production SSH key with host pin"
+            : setupPinStep) &&
+        item.status === "completed" &&
+        item.conclusion === "success"
     );
   const invalidProof = setup.status === "verified_waiting_activation" && !verified;
   return {
@@ -362,6 +375,7 @@ function setupEnvelope(data) {
       status: invalidProof ? "running" : setup.status,
       repository,
       candidateId,
+      operationId: match(setup.operationId, /^[a-f0-9]{32}$/),
       activeRepository: configuredName,
       activeProfile: match(setup.activeProfile, profileName),
       sha: match(setup.sha, /^[a-f0-9]{40}$/),
@@ -404,6 +418,7 @@ async function run(command, input = "") {
       !["github-center-issue", "github-center-action", "github-center-detail"].includes(command) &&
       !command.startsWith("assistant-patch ") &&
       !command.startsWith("editor-tools ") &&
+      !/^production-app (save|test|apply|restore)$/.test(command) &&
       !command.startsWith("admin-operations "))
   )
     throw new AppError(400, "errors.validation");
@@ -411,7 +426,9 @@ async function run(command, input = "") {
     ? require("./adminEditorPolicy").cap(20 * 1024 * 1024)
     : command.startsWith("editor-tools ")
       ? 20 * 1024 * 1024
-      : 196608;
+      : command.startsWith("production-app ")
+        ? 24576
+        : 196608;
   if (Buffer.byteLength(input) > inputLimit) {
     if (submitsEditor) throw new AppError(413, "code_editor.release_publish_limit");
     throw new AppError(400, "errors.validation");
@@ -442,7 +459,9 @@ async function run(command, input = "") {
     };
     const timeout = setTimeout(
       () => finish(new AppError(504, "errors.timeout")),
-      command.startsWith("production-setup ")
+      command.startsWith("production-setup ") ||
+        command.startsWith("production-app ") ||
+        command.startsWith("production-profiles ")
         ? 180000
         : command === "production-status" || command === "production-setup-status"
           ? 55000
@@ -914,6 +933,7 @@ module.exports = {
   readProduction,
   readSetup,
   productionAction,
+  notifyAppConfiguration: revision => emitAll("system:updates:github-app", { revision }),
   metaPayload,
   statePayload,
   logPatch,

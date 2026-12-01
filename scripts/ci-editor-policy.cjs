@@ -1,17 +1,48 @@
 "use strict";
-// Fixed editor App identity, not a generic bot/branch-name allowlist.
+// The host publishes verified App metadata to a repository variable. Workflows
+// pass it through vars, never through PR-controlled inputs or files.
 const APP_ID = 359040838;
 const REPO_ID = 1414460988;
 const BRANCH = /^editor\/[a-f0-9]{24}$/;
 const SHA = /^[a-f0-9]{40}$/;
-function editorAuthor(pr) {
+function editorIdentity(raw = process.env.QUANGIT_EDITOR_APP_IDENTITY || "") {
+  if (!raw) return { botId: APP_ID };
+  try {
+    const value = JSON.parse(raw);
+    if (
+      value.repositoryId !== REPO_ID ||
+      !Number.isSafeInteger(value.botId) ||
+      value.botId < 1 ||
+      !/^[1-9][0-9]{0,15}$/.test(value.appId || "") ||
+      !/^[A-Za-z0-9_-]{1,100}\[bot\]$/.test(value.botLogin || "") ||
+      !Number.isSafeInteger(value.revision) ||
+      value.revision < 1
+    )
+      return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+function editorAuthor(pr, identity = editorIdentity()) {
+  const head = pr.head?.repo,
+    base = pr.base?.repo;
+  const privateSource = head?.private === true && base?.private !== false;
+  const publicSource =
+    head?.private === false &&
+    base?.private === false &&
+    head.full_name === "ismd5-2/myapp" &&
+    base.full_name === "ismd5-2/myapp";
   return (
-    pr.user?.id === APP_ID &&
+    identity !== null &&
+    pr.user?.id === identity.botId &&
+    (!identity.botLogin || pr.user?.login === identity.botLogin) &&
     pr.user?.type === "Bot" &&
     BRANCH.test(pr.head?.ref || "") &&
     pr.head?.repo?.id === REPO_ID &&
     pr.base?.repo?.id === REPO_ID &&
-    pr.head?.repo?.private === true &&
+    (privateSource || publicSource) &&
+    (!head.full_name || !base.full_name || head.full_name === base.full_name) &&
     pr.base?.ref === "main" &&
     SHA.test(pr.head?.sha || "") &&
     SHA.test(pr.base?.sha || "")
@@ -31,7 +62,7 @@ function editorPath(name) {
     name
   );
 }
-module.exports = { APP_ID, REPO_ID, editorAuthor, editorPath };
+module.exports = { APP_ID, REPO_ID, editorIdentity, editorAuthor, editorPath };
 
 // Merged editor PRs get a narrower provenance contract than human owners.
 // This is read-only evidence; mandatory exact-main CI and lab still run.
@@ -42,7 +73,7 @@ function mergedEditor(pr, sha) {
     pr.merged === true &&
     !!pr.merged_at &&
     pr.merge_commit_sha === sha &&
-    pr.merged_by?.id === APP_ID &&
+    pr.merged_by?.id === editorIdentity()?.botId &&
     pr.merged_by?.type === "Bot" &&
     !(pr.labels || []).some(l => l.name === "full-ci-required")
   );
