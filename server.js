@@ -244,4 +244,6 @@ if (require.main === module) {
   });
 }
 
+console.log("test code editor push");
+
 module.exports = { bootstrap, shutdown, beginDrain };
