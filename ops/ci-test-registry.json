@@ -280,6 +280,7 @@
     "test/integration/backup-roundtrip-mongo.test.js",
     "test/integration/backup-source-import-restart-mongo.test.js",
     "test/integration/backup-task-boundary-mongo.test.js",
+    "test/integration/backup-task-notifications-mongo.test.js",
     "test/integration/backup-upload-http.test.js",
     "test/integration/banking-mongo.test.js",
     "test/integration/cache-deadline-redis.test.js",
