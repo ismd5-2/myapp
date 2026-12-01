@@ -311,6 +311,23 @@
         }
       });
     actions.append(archiveDraft);
+    if (section === "email" && hasGrant("audit.read")) {
+      const auditHistory = el("a", App.t("admin_journal_v2.resource_history"), "btn btn-sm btn-light");
+      const sync = () => {
+        auditHistory.href =
+          "/admin?" +
+          new URLSearchParams({
+            tab: "audit",
+            journalResource: "document-template",
+            journalTarget: selector.value
+          });
+      };
+      selector.addEventListener("change", sync);
+      selector.addEventListener("select2:select", sync);
+      auditHistory.addEventListener("click", sync);
+      sync();
+      actions.append(auditHistory);
+    }
     form.onsubmit = e => e.preventDefault();
     form.append(status, fields, publicationNote, actions, previewBox, history);
     host.replaceChildren(selector, form);

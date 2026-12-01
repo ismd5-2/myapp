@@ -42,15 +42,18 @@ function changed(entry) {
   } catch {
     /* Persisted audit does not depend on socket delivery. */
   }
+  require("./journalAlerts").afterAudit(entry);
 }
 async function record(req, details, { session = null, strict = false } = {}) {
   try {
     const entry = session
       ? (await AuditLog.create([values(req, details)], { session }))[0]
       : await AuditLog.create(values(req, details));
+    require("./journalHealth").observe("audit", true);
     if (!session) changed(entry);
     return entry;
   } catch (error) {
+    require("./journalHealth").observe("audit", false);
     logger.warn("audit.write_failed", {
       requestId: req?.id || req?.requestId,
       action: details.action,

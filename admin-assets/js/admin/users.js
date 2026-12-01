@@ -319,6 +319,12 @@
             bar.append(tab);
             bodies.append(body);
           });
+          if (hasGrant("audit.read")) {
+            const history = node("a", App.t("admin_journal_v2.resource_history"), "btn btn-sm btn-light mb-3");
+            history.href =
+              "/admin?" + new URLSearchParams({ tab: "audit", journalResource: "user", journalTarget: user._id });
+            cardBody.append(history);
+          }
           cardBody.append(bar, bodies);
           card.append(cardBody);
           editorHost.append(card);

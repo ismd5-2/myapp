@@ -31,6 +31,12 @@ router.get("/assignees", async (req, res) => res.apiSuccess(await assignment.can
 router.put("/:id/assignment", recentAuth, async (req, res) =>
   res.apiSuccess(await assignment.save(req, req.params.id, req.body))
 );
+router.get("/:id/evidence", async (req, res) =>
+  res.apiSuccess(await require("../services/incidentEvidence").list(req.user, req.params.id, req.query))
+);
+router.put("/:id/evidence", recentAuth, async (req, res) =>
+  res.apiSuccess(await require("../services/incidentEvidence").save(req, req.params.id, req.body))
+);
 router.get("/:id", async (req, res) => res.apiSuccess(await center.detail(req, req.params.id, req.query)));
 router.post("/:id/diagnose", async (req, res) => res.apiSuccess(await center.diagnose(req, req.params.id)));
 router.post("/:id/preview", recentAuth, async (req, res) =>

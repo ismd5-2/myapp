@@ -12,6 +12,14 @@ const systemLogSchema = new mongoose.Schema(
     method: String,
     path: String,
     statusCode: Number,
+    nodeId: String,
+    nodeLabel: String,
+    serviceRole: String,
+    releaseSha: String,
+    causeKey: String,
+    incidentGroupKey: String,
+    evidenceRevision: { type: Number, select: false },
+    evidenceHoldUntil: { type: Date, select: false },
     details: { type: mongoose.Schema.Types.Mixed, default: {} }
   },
   { timestamps: true, versionKey: false }
@@ -19,5 +27,11 @@ const systemLogSchema = new mongoose.Schema(
 
 systemLogSchema.index({ requestId: 1, _id: -1 });
 systemLogSchema.index({ "details.traceId": 1, _id: -1 });
+
+systemLogSchema.index({ time: -1, _id: -1 });
+systemLogSchema.index({ nodeId: 1, _id: -1 });
+systemLogSchema.index({ serviceRole: 1, _id: -1 });
+systemLogSchema.index({ releaseSha: 1, time: -1, _id: -1 });
+systemLogSchema.index({ causeKey: 1, _id: -1 });
 
 module.exports = mongoose.model("SystemLog", systemLogSchema);

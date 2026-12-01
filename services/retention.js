@@ -210,7 +210,12 @@ async function setDaysByTask(task, value) {
   return save(key, value);
 }
 
+function journalFilter(field, before, now = new Date()) {
+  return { [field]: { $lt: before }, $or: [{ evidenceHoldUntil: null }, { evidenceHoldUntil: { $lte: now } }] };
+}
+
 function collectionFilter(item, before = cutoff(item.key)) {
+  if (["audit", "systemLogs"].includes(item.key)) return journalFilter(item.field, before);
   if (item.key === "systemTasks")
     return {
       _trash: { $exists: false },
@@ -238,7 +243,10 @@ async function collectionEstimate(item, before) {
       estimatedBytes = Math.round(logicalBytes * Math.min(1, candidateCount / totalCount));
     } catch {}
   }
-  return { candidateCount, estimatedBytes };
+  const heldCount = ["audit", "systemLogs"].includes(item.key)
+    ? await Model.countDocuments({ [item.field]: { $lt: before }, evidenceHoldUntil: { $gt: new Date() } })
+    : 0;
+  return { candidateCount, estimatedBytes, heldCount };
 }
 
 async function analyticsEstimate(before = cutoff("analytics")) {
@@ -464,6 +472,7 @@ async function runAll() {
 module.exports = {
   revision,
   collectionFilter,
+  journalFilter,
   DEFINITIONS,
   LEGACY_TASK_MAP,
   CORE_KEYS,

@@ -1,3 +1,9 @@
+## 1.84.0 — Nhật ký quản trị và hệ thống giai đoạn 2
+
+- Chi tiết audit liên kết Khôi phục, Deploy thủ công và Rollback với trạng thái và bằng chứng trong Trung tâm tác vụ.
+- Nhật ký hệ thống lọc theo node/dịch vụ/SHA, gộp lỗi lặp, so sánh hai cửa sổ và báo tình trạng lưu.
+- Xem lịch sử theo tài nguyên, cấu hình cảnh báo quản trị và giữ chứng cứ tại Sự cố. Retention hiển thị số bản ghi được giữ.
+
 ## 1.83.0 — Nhật ký quản trị và hệ thống — 01/12/2026
 
 - Nhật ký hệ thống có phân trang phía máy chủ, tìm kiếm và lọc theo mã yêu cầu hoặc mã truy vết. Mốc trên bảng và bộ lọc theo múi giờ trình duyệt.

@@ -54,21 +54,35 @@ function publish(payload) {
 }
 function write(level, message, meta = {}) {
   if (LEVELS[level] < threshold) return;
-  const safeMeta = clean(meta);
+  const safeMeta = clean(meta) || {};
   const spanContext = trace.getSpan(context.active())?.spanContext();
   const traceMeta =
     spanContext && /^[a-f0-9]{32}$/.test(spanContext.traceId)
       ? { traceId: spanContext.traceId, spanId: spanContext.spanId }
       : {};
-  const payload = { time: new Date().toISOString(), level, message: clean(message), ...traceMeta, ...safeMeta };
+  const runtime = level === "warn" || level === "error" ? require("./journalLogs").origin() : {};
+  const payload = {
+    ...safeMeta,
+    ...traceMeta,
+    ...runtime,
+    time: new Date().toISOString(),
+    level,
+    message: clean(message)
+  };
   delete payload.alert;
   (level === "error" ? console.error : level === "warn" ? console.warn : console.log)(JSON.stringify(payload));
   if (level === "error" || level === "warn") {
+    const groupInput = { ...payload };
+    const { groupKey } = require("./incidentWorkspace");
+    const host = String(payload.host || require("node:os").hostname());
+    const incidentGroupKey = groupKey(groupInput, host);
+    const causeKey = groupKey({ ...groupInput, host: "all-nodes" }, "all-nodes");
+    Object.assign(payload, { incidentGroupKey, causeKey });
     recent.push(payload);
     if (recent.length > 200) recent.shift();
     if (mongoose.connection.readyState === 1) {
       require("./incidents")
-        .capture({ ...payload, alert: meta.alert === true })
+        .capture({ ...groupInput, alert: meta.alert === true })
         .catch(error => {
           console.warn(
             JSON.stringify({
@@ -87,14 +101,33 @@ function write(level, message, meta = {}) {
         method: payload.method,
         path: payload.path,
         statusCode: payload.statusCode,
+        ...runtime,
+        incidentGroupKey,
+        causeKey,
         details: Object.fromEntries(
           Object.entries(payload).filter(
-            ([key]) => !["time", "level", "message", "requestId", "method", "path", "statusCode"].includes(key)
+            ([key]) =>
+              ![
+                "time",
+                "level",
+                "message",
+                "requestId",
+                "method",
+                "path",
+                "statusCode",
+                ...Object.keys(runtime),
+                "incidentGroupKey",
+                "causeKey"
+              ].includes(key)
           )
         )
       })
-        .then(entry => publish({ ...payload, _id: String(entry._id) }))
+        .then(entry => {
+          require("./journalHealth").observe("system", true);
+          publish({ ...payload, _id: String(entry._id) });
+        })
         .catch(error => {
+          require("./journalHealth").observe("system", false);
           publish(payload);
           console.warn(
             JSON.stringify({
@@ -105,7 +138,10 @@ function write(level, message, meta = {}) {
             })
           );
         });
-    } else publish(payload);
+    } else {
+      require("./journalHealth").observe("system", false);
+      publish(payload);
+    }
   }
   if (level === "error" && meta.alert === true && alertHandler) {
     Promise.resolve()

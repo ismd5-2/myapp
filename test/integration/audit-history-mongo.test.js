@@ -308,3 +308,245 @@ test(
     }
   }
 );
+
+test(
+  "phase 2 verifies task evidence, groups releases, retains incident records and restricts audit alerts",
+  { skip: !isolated && "requires disposable app_ci MongoDB" },
+  async () => {
+    const SystemLog = require("../../models/SystemLog");
+    const Task = require("../../models/SystemTask");
+    const Incident = require("../../models/Incident");
+    const Notification = require("../../models/Notification");
+    const safePermissions = require("../../services/notification");
+    const journalAlerts = require("../../services/journalAlerts");
+    const retention = require("../../services/retention");
+    await mongoose.connect(uri.replace(/app_ci$/, "app_ci_journal_phase2"));
+    const server = require("node:http").createServer(createApp());
+    try {
+      await mongoose.connection.dropDatabase();
+      globalThis.configs = Object.freeze({
+        setup_completed: true,
+        analytics_enabled: false,
+        single_login_session: false
+      });
+      const person = async role =>
+        User.create({
+          name: role,
+          username: "phase2_" + role,
+          email: role + "@journal-phase2.example.invalid",
+          passwordHash: "unused",
+          role,
+          settings: { loginAlerts: false }
+        });
+      const admin = await person("admin");
+      const outsider = await person("user");
+      const session = actor => auth.createSession(actor, { ip: "127.0.0.1", get: () => "test" });
+      const tokens = [await session(admin), await session(outsider)];
+      await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+      const request = async (path, { method = "GET", body, actor = 0 } = {}) => {
+        const response = await deviceFetch("http://127.0.0.1:" + server.address().port + "/api/admin" + path, {
+          method,
+          headers: { authorization: "Bearer " + tokens[actor].token, "content-type": "application/json" },
+          ...(body ? { body: JSON.stringify(body) } : {})
+        });
+        return { ...(await response.json()), httpStatus: response.status };
+      };
+      const ago = minutes => new Date(Date.now() - minutes * 60000);
+      const beforeSha = "a".repeat(40);
+      const afterSha = "b".repeat(40);
+      const causeKey = "c".repeat(64);
+      const otherCause = "d".repeat(64);
+      const [previous, current, effectB, errorElsewhere, legacy] = await SystemLog.create([
+        {
+          time: ago(40),
+          level: "error",
+          message: "Request error",
+          causeKey,
+          nodeId: "node-a",
+          serviceRole: "web",
+          releaseSha: beforeSha
+        },
+        {
+          time: ago(14),
+          level: "warn",
+          message: "Request error",
+          causeKey,
+          nodeId: "node-a",
+          serviceRole: "web",
+          releaseSha: afterSha
+        },
+        {
+          time: ago(13),
+          level: "error",
+          message: "Request error",
+          causeKey,
+          nodeId: "node-b",
+          serviceRole: "worker",
+          releaseSha: afterSha
+        },
+        {
+          time: ago(12),
+          level: "error",
+          message: "Other cause",
+          causeKey: otherCause,
+          nodeId: "node-a",
+          serviceRole: "web",
+          releaseSha: afterSha
+        },
+        { time: ago(11), level: "warn", message: "Old event" }
+      ]);
+      const exact = await request("/system/logs?page=1&nodeId=node-b&serviceRole=worker&releaseSha=" + afterSha);
+      assert.deepEqual(
+        exact.data.items.map(row => row._id),
+        [String(effectB._id)]
+      );
+      assert.deepEqual(
+        (await request("/system/logs?page=1&releaseSha=unknown")).data.items.map(row => row._id),
+        [String(legacy._id)]
+      );
+      const groups = await request("/system/logs/groups?page=1");
+      assert.equal(groups.data.total, 2);
+      assert.equal(groups.data.ungrouped, 1);
+      assert.equal(groups.data.items.find(row => row.group === causeKey).nodeCount, 2);
+      assert.equal(groups.data.items.find(row => row.group === causeKey).count, 3);
+      assert.equal(
+        (await request("/system/logs/groups?page=1&releaseSha=" + afterSha)).data.items.find(
+          row => row.group === causeKey
+        ).count,
+        2
+      );
+      const body = {
+        before: { releaseSha: beforeSha, from: ago(50), to: ago(20) },
+        after: { releaseSha: afterSha, from: ago(20), to: ago(5) }
+      };
+      const compared = await request("/system/logs/compare", { method: "POST", body });
+      assert.equal(compared.httpStatus, 200);
+      assert.equal(compared.data.items.find(row => row.group === causeKey).delta, 1);
+      assert.equal(compared.data.items.find(row => row.group === otherCause).beforeCount, 0);
+      assert.equal((await request("/system/logs/compare", { method: "POST", body, actor: 1 })).httpStatus, 403);
+
+      const confirm = await AuditLog.create({
+        actor: admin._id,
+        action: "system.deploy_confirmed",
+        resource: "system",
+        target: afterSha,
+        metadata: { baselineSha: beforeSha }
+      });
+      await AuditLog.create({
+        actor: admin._id,
+        action: "system.deploy_requested",
+        resource: "system",
+        target: afterSha,
+        metadata: { admissionId: String(confirm._id), correlationId: "e".repeat(24), jobId: "101", started: true }
+      });
+      const deploy = await Task.create({
+        kind: "update.deploy.manual",
+        title: "Deploy",
+        category: "update",
+        resourceId: "101",
+        correlationId: "e".repeat(24),
+        sourceNamespace: "updates",
+        sourceId: "deploy:101:1",
+        status: "success",
+        metadata: { dispatchSource: "admin", runId: 101, sha: afterSha }
+      });
+      assert.equal((await request("/audit/" + confirm._id)).data.operation.status, "unverified");
+      await Task.updateOne({ _id: deploy._id }, { $set: { "metadata.observedSha": afterSha } });
+      assert.equal((await request("/audit/" + confirm._id)).data.operation.taskId, String(deploy._id));
+      assert.equal((await request("/audit/" + confirm._id)).data.operation.status, "success");
+      const rollback = require("../../services/tasks/adapters/updates").rollbackObservation({
+        id: "abc-a1b2c3d4",
+        action: "rollback",
+        status: "success",
+        target: beforeSha,
+        runtimeSha: afterSha,
+        startedAt: ago(3).toISOString()
+      });
+      assert.equal(rollback.status, "blocked");
+      assert.equal(rollback.nativeStatus, "success_unverified");
+
+      const incident = await Incident.create({
+        title: "Journal incident",
+        fingerprint: "evidence-test",
+        severity: "error"
+      });
+      const evidenceService = require("../../services/incidentEvidence");
+      const values = {
+        recordType: "system",
+        recordId: String(previous._id),
+        note: "fixture",
+        reason: "keep for review",
+        revision: 0,
+        holdUntil: new Date(Date.now() + 86400000).toISOString()
+      };
+      assert.equal((await request("/core/incidents/" + incident._id + "/evidence", { actor: 1 })).httpStatus, 403);
+      // The real transaction is called directly so this fixture does not bypass the route's recent-auth guard.
+      const held = await evidenceService.save({ user: admin }, String(incident._id), values);
+      assert.equal(held.revision, 1);
+      await assert.rejects(
+        evidenceService.save({ user: admin }, String(incident._id), values),
+        error => error.statusCode === 409
+      );
+      const scoped = await request("/core/incidents/" + incident._id + "/evidence?page=1");
+      assert.equal(scoped.data.items[0].available, true);
+      const cutoff = ago(30);
+      const preview = await retention.estimate("systemLogs", cutoff);
+      assert.equal(preview.heldCount, 1);
+      const retentionExecution = require("../../services/retentionExecution");
+      const group = retention.DEFINITIONS.systemLogs;
+      assert.equal((await retentionExecution.clean(group, cutoff, () => {})).deleted, 0);
+      const released = await evidenceService.save({ user: admin }, String(incident._id), {
+        ...values,
+        revision: 1,
+        holdUntil: null
+      });
+      assert.equal(released.holdUntil, null);
+      assert.equal((await retentionExecution.clean(group, cutoff, () => {})).deleted, 1);
+      assert.ok(await SystemLog.exists({ _id: current._id }));
+      assert.ok(await SystemLog.exists({ _id: errorElsewhere._id }));
+
+      const configAudit = await AuditLog.create({
+        actor: admin._id,
+        action: "config.group_apply",
+        resource: "config",
+        target: "operation-xyz",
+        metadata: { keys: ["site_name", "announcement"] }
+      });
+      const resourceResult = await request("/audit?page=1&journalResource=config&journalTarget=site_name");
+      assert.equal(resourceResult.data.items[0]._id, String(configAudit._id));
+
+      const rules = await journalAlerts.save(
+        { user: admin },
+        {
+          revision: 0,
+          enabled: true,
+          events: ["credential_change"],
+          recipients: [String(admin._id), String(outsider._id)]
+        }
+      );
+      assert.equal(rules.revision, 1);
+      const tested = await journalAlerts.test({ user: admin }, { event: "credential_change" });
+      assert.equal(tested.sent, 1);
+      const normal = { action: "credential.update", _id: new mongoose.Types.ObjectId(), createdAt: new Date() };
+      journalAlerts.afterAudit(normal);
+      journalAlerts.afterAudit(normal);
+      const deadline = Date.now() + 5000;
+      while (
+        !(await Notification.exists({ dedupeKey: "journal:" + normal._id + ":credential_change" })) &&
+        Date.now() < deadline
+      )
+        await new Promise(resolve => setTimeout(resolve, 25));
+      assert.equal(await Notification.countDocuments({ dedupeKey: "journal:" + normal._id + ":credential_change" }), 1);
+      assert.equal(
+        (await safePermissions.list(admin._id, "vi", {}, { ...admin.toObject(), role: "user" })).filter(item =>
+          item.data?.url?.includes("auditId=")
+        ).length,
+        0
+      );
+    } finally {
+      if (server.listening) await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);

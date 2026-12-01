@@ -599,6 +599,24 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       const content = node("div", "", "mt-2 ps-4");
       const link = githubRunLink(run);
       if (link) content.append(link);
+      if (
+        options.canReadLogs &&
+        status === "deployed" &&
+        run.host?.baselineSha &&
+        run.host?.runtime?.deployedSha === run.sha
+      ) {
+        const compare = node("a", App.t("admin_journal_v2.compare"), "btn btn-sm btn-light ms-2");
+        compare.href =
+          "/admin?" +
+          new URLSearchParams({
+            tab: "logs",
+            compare: "1",
+            beforeSha: run.host.baselineSha,
+            afterSha: run.sha,
+            deployedAt: run.host.finishedAt || run.updatedAt
+          });
+        content.append(compare);
+      }
       if (run.error) content.append(node("div", operationError(run.error), "text-warning-emphasis text-break"));
       if (run.jobsError) content.append(node("div", operationError(run.jobsError), "text-warning-emphasis text-break"));
       const phase = status === "deployed" ? "deployed" : run.host?.phase;

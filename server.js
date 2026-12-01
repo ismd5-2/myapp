@@ -14,6 +14,7 @@ const eventDeliveries = require("./services/eventDeliveries");
 const keyRotation = require("./services/keyRotation");
 const managementNodes = require("./services/managementNodes");
 const operationalMonitor = require("./services/operationalMonitor");
+const journalAlerts = require("./services/journalAlerts");
 const repairDispatch = require("./services/repairDispatch");
 const smtpHealth = require("./services/smtpHealth");
 const systemUpdateEmails = require("./services/systemUpdateEmails");
@@ -68,6 +69,7 @@ async function bootstrap() {
   systemUpdateEmails.start();
   await supportDelivery.start();
   operationalMonitor.start();
+  journalAlerts.start();
   await services.systemTasks.init();
   await services.tasks.init({ runOnStart: true });
   await services.webhooks.init();
@@ -122,6 +124,7 @@ function beginDrain() {
   automationRules.stop().catch(error => logger.warn("automation.stop_failed", { error }));
   eventDeliveries.stop().catch(error => logger.warn("event.delivery_stop_failed", { error }));
   operationalMonitor.stop();
+  journalAlerts.stop();
   smtpHealth.stop();
   repairDispatch.stop().catch(() => logger.warn("repair.dispatch_stop_failed"));
   keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
@@ -188,6 +191,7 @@ async function shutdown(signal) {
     await backupUploadJobs.stop();
     services.jobQueue.stop();
     operationalMonitor.stop();
+    journalAlerts.stop();
     smtpHealth.stop();
     await repairDispatch.stop().catch(() => logger.warn("repair.dispatch_stop_failed"));
     await keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));

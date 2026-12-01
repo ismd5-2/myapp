@@ -80,6 +80,10 @@ test(
           level: "warn",
           message: i < 2 ? "journal.same.event" : "journal.other.event",
           requestId: i < 2 ? "ui3-browser-12" : "system-" + i,
+          nodeId: i % 2 === 0 ? "phase2-a" : "phase2-b",
+          serviceRole: "web",
+          releaseSha: "a".repeat(40),
+          causeKey: (i < 2 ? "b" : "c").repeat(64),
           details: { error: { stack: "test-only stack" } }
         }))
       );
@@ -210,6 +214,31 @@ test(
         logsFooter,
         logs
       );
+      await page.select('[name="view"]', "groups");
+      await page.$eval("form.admin-operation-toolbar", form => form.requestSubmit());
+      await page.waitForFunction(
+        selector =>
+          Array.from(document.querySelectorAll(selector + " button")).some(
+            button => button.textContent === App.t("admin_journal_v2.open_group_records")
+          ),
+        { timeout: 16000 },
+        logs
+      );
+      const groupButtons = await page.$$(logs + " button");
+      assert.equal(groupButtons.length, 2);
+      await page.evaluate(selector => {
+        const row = [...document.querySelectorAll(selector + " tr")].find(item =>
+          item.textContent.includes("journal.same.event")
+        );
+        row.querySelector("button").click();
+      }, logs);
+      await page.waitForFunction(
+        sel => document.querySelectorAll(sel + " [data-log-key]").length === 2,
+        { timeout: 16000 },
+        logs
+      );
+      assert.match(await page.$eval(logs, body => body.textContent), /phase2-a/);
+      assert.match(await page.$eval(logs, body => body.textContent), /phase2-b/);
       await page.evaluate(() => App.socket.disconnect());
       await page.waitForFunction(() =>
         [...document.querySelectorAll("[data-admin-panel] .bullet-dot")].some(

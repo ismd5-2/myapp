@@ -16,6 +16,9 @@ const auditLogSchema = new mongoose.Schema(
     before: { type: mongoose.Schema.Types.Mixed, default: null },
     after: { type: mongoose.Schema.Types.Mixed, default: null },
     changes: { type: [mongoose.Schema.Types.Mixed], default: [] },
+    externalRef: { type: String, maxlength: 100, select: false },
+    evidenceRevision: { type: Number, select: false },
+    evidenceHoldUntil: { type: Date, select: false },
     metadata: { type: mongoose.Schema.Types.Mixed, default: null }
   },
   { timestamps: true, versionKey: false }
@@ -24,6 +27,12 @@ const auditLogSchema = new mongoose.Schema(
 auditLogSchema.index({ createdAt: -1 });
 auditLogSchema.index({ requestId: 1, _id: -1 });
 auditLogSchema.index({ resource: 1, createdAt: -1 });
+auditLogSchema.index({ "metadata.admissionId": 1, action: 1 });
+auditLogSchema.index(
+  { externalRef: 1 },
+  { unique: true, partialFilterExpression: { externalRef: { $type: "string" } } }
+);
+auditLogSchema.index({ resource: 1, target: 1, _id: -1 });
 auditLogSchema.index({ actor: 1, createdAt: -1 });
 
 module.exports = mongoose.model("AuditLog", auditLogSchema);

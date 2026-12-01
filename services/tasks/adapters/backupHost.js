@@ -141,6 +141,7 @@ async function scan({ cursor = "", limit = 100, mode = "active" } = {}) {
 }
 
 async function afterApply(task, observation, assert) {
+  await require("../../journalOperations").relinkRestore(task, observation, assert);
   if (!observation.timeline.length) return;
   const known = new Set(
     await TaskEvent.distinct("sourceEventId", { taskId: task._id, sourceNamespace: eventNamespace })

@@ -1,3 +1,7 @@
+## Nhật ký quản trị và hệ thống · Giai đoạn 2
+
+Các hạng mục nâng cấp gồm liên kết kết quả tác vụ, ngữ cảnh nguồn phát log, nhóm lỗi, lịch sử tài nguyên, so sánh phát hành, cảnh báo quản trị, sức khỏe ghi log và giữ bằng chứng. Xem [hợp đồng nghiệp vụ và vận hành](ADMIN_JOURNALS_PHASE2.md).
+
 ## Tóm tắt thay đổi bản cập nhật — 2026-12-01
 
 Bổ sung tóm tắt theo khoảng SHA, xem thay đổi cho 12 commit main gần đây và nội dung tương ứng trong email. Đối chiếu kiểm thử Git thật, SMTP outbox và Chromium trước khi merge; xác minh CI/Lab/Production trên đúng commit phát hành.

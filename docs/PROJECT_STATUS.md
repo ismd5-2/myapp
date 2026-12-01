@@ -1,3 +1,7 @@
+## Nhật ký quản trị và hệ thống · Giai đoạn 2
+
+Các hạng mục nâng cấp gồm liên kết kết quả tác vụ, ngữ cảnh nguồn phát log, nhóm lỗi, lịch sử tài nguyên, so sánh phát hành, cảnh báo quản trị, sức khỏe ghi log và giữ bằng chứng. Xem [hợp đồng nghiệp vụ và vận hành](ADMIN_JOURNALS_PHASE2.md).
+
 ## Nhật ký hệ thống và nhật ký thay đổi quản trị
 
 Kế hoạch và tiêu chí nghiệm thu nằm tại [ADMIN_JOURNALS_PLAN.md](ADMIN_JOURNALS_PLAN.md). Cả hai danh sách dùng truy vấn phía máy chủ, tải chi tiết theo ID và tra chéo theo mã yêu cầu với quyền đọc tương ứng. Nút Làm mới giữ quyền chủ động khi đang xem chi tiết. Log trực tiếp chưa lưu hiện riêng với lịch sử đã lưu.
