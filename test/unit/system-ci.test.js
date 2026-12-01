@@ -15,7 +15,7 @@ test("Full CI and release recorder prefer the configured GitHub App rather than 
   assert.equal((ci.match(/\$api \?\?= 'releaseEvidenceWorkflowApi';/g) || []).length, 2);
   assert.match(evidence, /if \(releaseCiUsesGithubApp\(\)\)/);
   assert.match(evidence, /return productionReleaseApi\('release_evidence', \$path, \$body\);/);
-  assert.equal((evidence.match(/releaseEvidenceWorkflowApi\('\/actions\//g) || []).length, 4);
+  assert.equal((evidence.match(/releaseEvidenceWorkflowApi\('\/actions\//g) || []).length, 3);
 });
 
 test("CI permissions reuse updates.read/write and forbid users from requesting CI", () => {
@@ -40,6 +40,8 @@ test("CI permissions reuse updates.read/write and forbid users from requesting C
   const service = require("../../services/systemUpdates");
   assert.equal(service.allowed("ci-run " + sha), true);
   assert.equal(service.allowed("ci-status"), true);
+  assert.equal(service.allowed("ci-run " + sha + " 123 2"), true);
+  assert.equal(service.allowed("ci-run " + sha + " 123;id 2"), false);
   for (const value of [
     "ci-run HEAD",
     "ci-run " + sha + ";id",
@@ -112,7 +114,6 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   }
   const requests = [];
   const listeners = new Map();
-  const documentListeners = new Map();
   const socket = {
     connected: false,
     on(name, fn) {
@@ -124,69 +125,32 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     emit() {}
   };
   const state = {
-    available: true,
-    fullCi: { available: true, sha, status: "not_run" },
-    production: {
-      repository: "issmd5/myapp",
-      runs: []
-    }
+    fullCi: { available: true, sha, repository: "issmd5/myapp", status: "not_run" }
   };
-  const setup = (repository, revision = 1) => ({
-    version: 2,
-    revision,
-    observedAt: Date.now(),
-    identity: { status: "current", configuredName: repository, canonicalName: repository },
-    setup: { repository, activeRepository: repository, status: "active", appConfigured: true }
-  });
   const App = {
     ...require("../helpers/frontend-i18n").frontendApp,
     socket,
-    ui: {
-      snapshotTable: () => ({ setItems: async () => {}, destroy() {} })
-    },
     formatDateTime: value => value,
     toast() {},
     ensureRecentAuth: async () => true,
     request: async (url, options) => {
       requests.push({ url, options });
-      if (url.endsWith("/github/config")) return { data: setup("issmd5/myapp") };
       return {
         data:
           options?.method === "POST" ? { started: true, fullCi: { available: true, sha, status: "requested" } } : state
       };
     }
   };
-  const context = {
-    AbortController,
-    DOMException,
-    URLSearchParams,
-    location: { search: "?tab=updates" },
-    window: { App },
-    App,
-    setTimeout,
-    clearTimeout,
-    document: {
-      createElement: tag => new Element(tag),
-      addEventListener: (name, callback) => documentListeners.set(name, callback),
-      removeEventListener: name => documentListeners.delete(name)
-    }
-  };
-  vm.runInNewContext(fs.readFileSync(path.join(root, "admin-assets/js/admin-updates.js"), "utf8"), context);
-  const cleanup = context.window.renderSystemUpdates(new Element("panel"), true, {
-    canWrite: true,
-    canManageSecrets: true
-  });
-  const repositoryField = elements.find(el => el.id === "production-update-repository");
+  const context = { AbortController, window: { App }, App, document: { createElement: tag => new Element(tag) } };
+  vm.runInNewContext(fs.readFileSync(path.join(root, "admin-assets/js/admin-github-center.js"), "utf8"), context);
+  const cleanup = context.window.renderAdminFullCi(new Element("panel"), { vi: true, canWrite: true });
   const githubLink = elements.find(el => el.tag === "a" && el.rel === "noopener noreferrer" && "hidden" in el);
-  assert.equal(repositoryField, undefined, "the repository form moved to GitHub Configuration");
-  assert.ok(elements.some(el => el.tag === "a" && el.href === "/admin?tab=core&coreTab=githubCenter&githubConfig=1"));
   assert.equal(githubLink.hidden, true, "link must be hidden until production config loads");
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(githubLink.hidden, false);
   assert.ok(
     elements.some(el => el.tag === "a" && el.href === "https://github.com/issmd5/myapp/actions/workflows/full-ci.yml")
   );
-  listeners.get("system:updates:production")({ repository: "issmd5/myapp", runs: [] });
   const run = elements.find(el => el.tag === "button" && el.textContent === "Chạy Full CI");
   assert.ok(run);
   assert.equal(run.disabled, false);
@@ -209,6 +173,9 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
       status: "completed",
       conclusion: "failure",
       repository: "issmd5/myapp",
+      retryable: true,
+      runId: 12,
+      attempt: 2,
       url: "https://github.com/issmd5/myapp/actions/runs/12",
       failures: [
         {
@@ -221,11 +188,25 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     }
   });
   const errors = elements.find(el => el.className === "text-danger fs-7 mt-3 text-break");
-  assert.match(
-    errors.children[0].children[0].textContent,
-    /Full regression checks → <script>Run full checks<\/script> · Thất bại/
-  );
+  assert.match(errors.children[0].children[0].textContent, /<script>Run full checks<\/script> · Thất bại/);
   assert.equal(errors.children[0].children[1].href, "https://github.com/issmd5/myapp/actions/runs/12/job/100");
+  const retry = elements.find(el => el.tag === "button" && el.textContent === "Chạy lại job lỗi");
+  assert.ok(retry);
+  assert.equal(retry.disabled, false);
+  await retry.events.click();
+  assert.equal(requests.at(-1).options.body.retry.runId, 12);
+  assert.equal(requests.at(-1).options.body.retry.attempt, 2);
+  listeners.get("system:updates:meta")({
+    fullCi: {
+      available: true,
+      sha: "b".repeat(40),
+      status: "not_run",
+      previousFailure: { runId: 12, attempt: 2, sha }
+    }
+  });
+  assert.equal(retry.disabled, false);
+  assert.equal(retry.hidden, false);
+  assert.ok(elements.some(el => String(el.textContent).includes("làm mốc")));
   listeners.get("system:updates:meta")({
     fullCi: {
       available: true,
@@ -244,21 +225,6 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     }
   });
   assert.equal(errors.children[0].children.length, 1);
-  listeners.get("system:updates:setup")(setup("next-owner/myapp", 2));
-  assert.equal(
-    githubLink.href,
-    "https://github.com/next-owner/myapp/actions/workflows/full-ci.yml",
-    "switching the activated repository must update the link without a page reload"
-  );
-  listeners.get("system:updates:setup")(setup("issmd5/myapp", 3));
-  assert.equal(
-    githubLink.href,
-    "https://github.com/issmd5/myapp/actions/workflows/full-ci.yml",
-    "unrelated CI payload cannot change the production workflow link"
-  );
-  assert.ok(
-    elements.some(el => el.tag === "a" && el.href === "https://github.com/issmd5/myapp/actions/workflows/full-ci.yml")
-  );
   listeners.get("system:updates:meta")({
     fullCi: { available: true, sha, status: "completed", conclusion: "failure", failureDetailsUnavailable: true }
   });
@@ -269,5 +235,66 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   assert.equal(errors.children.length, 0);
   cleanup();
   assert.equal(listeners.size, 0);
-  assert.equal(documentListeners.size, 0);
+});
+
+test("Full CI only reuses verified successful suites with unchanged inputs for a corrected SHA", () => {
+  const { plan } = require("../../scripts/full-ci-resume");
+  const target = "b".repeat(40);
+  const fingerprint = "c".repeat(64);
+  const env = {
+    TARGET_SHA: target,
+    RESUME_RUN: "12",
+    GITHUB_REPOSITORY: "ismd5-2/myapp",
+    GITHUB_REPOSITORY_ID: "1414460988",
+    GITHUB_SHA: target,
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_RUN_ID: "13",
+    PRODUCTION: "true",
+    RUNNER_BACKEND: "hosted"
+  };
+  const run = {
+    id: 12,
+    path: ".github/workflows/full-ci.yml",
+    head_branch: "main",
+    event: "workflow_dispatch",
+    status: "completed",
+    conclusion: "failure",
+    run_attempt: 2,
+    updated_at: new Date().toISOString(),
+    head_sha: sha,
+    display_title: "Full CI " + sha,
+    repository: { id: 1414460988 }
+  };
+  const job = (suite, conclusion, attempt, step = "Execute checks") => ({
+    name: "Full CI / " + suite,
+    run_id: 12,
+    run_attempt: attempt,
+    status: "completed",
+    conclusion,
+    steps: ["Validate release checkout", "Full CI runner " + fingerprint, step].map(name => ({ name, conclusion }))
+  });
+  const jobs = [
+    job("integration", "success", 1),
+    job("integration", "failure", 2),
+    job("browser", "success", 1, "Reuse verified result"),
+    job("release", "success", 1),
+    job("production-smoke", "success", 1)
+  ];
+  const evaluate = ({ paths = "", candidate = run, count = jobs.length, revised = "" } = {}) =>
+    plan(env, (command, args) => {
+      if (command === "gh")
+        return JSON.stringify(args[1].includes("/jobs?") ? { total_count: count, jobs } : candidate);
+      if (args[0] === "fetch") return "";
+      return args.includes("-z") ? paths : revised;
+    });
+  assert.deepEqual(evaluate({ paths: "test/integration/example.test.js\0" }), {
+    suites: ["release", "integration", "browser", "production-smoke"],
+    reuse: { browser: fingerprint }
+  });
+  assert.deepEqual(evaluate({ paths: "services/auth.js\0" }).reuse, {});
+  assert.deepEqual(evaluate({ paths: "test/helpers/env.js\0" }).reuse, {});
+  assert.deepEqual(evaluate({ paths: "test/integration/example.test.js\0", count: 99 }).reuse, {});
+  assert.deepEqual(evaluate({ revised: ".github/workflows/full-ci.yml" }).reuse, {});
+  assert.deepEqual(evaluate({ candidate: { ...run, repository: { id: 123 } } }).reuse, {});
+  assert.deepEqual(evaluate().reuse, { release: fingerprint, browser: fingerprint });
 });

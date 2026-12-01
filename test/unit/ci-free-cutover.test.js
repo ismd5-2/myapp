@@ -42,7 +42,7 @@ test("all new runner routes reject the shared host and use separate role markers
 });
 test("invalid isolated Full CI request fails without starting hosted full regression services", () => {
   const source = read(".github/workflows/full-ci.yml");
-  const reject = source.split("  reject-invalid-isolated:\n")[1].split("\n  full:")[0];
+  const reject = source.split("  reject-invalid-isolated:\n")[1].split("\n  plan:")[0];
   assert.match(reject, /inputs\.runner == 'isolated-lab' && !\(/);
   assert.match(reject, /exit 1/);
   assert.doesNotMatch(reject, /services:|docker /);

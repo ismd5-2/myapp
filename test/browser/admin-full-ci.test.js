@@ -22,7 +22,12 @@ test(
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
     const updater = services.systemUpdates;
-    const original = { status: updater.status, subscribe: updater.subscribe, ciTrigger: updater.ciTrigger };
+    const original = {
+      status: updater.status,
+      subscribe: updater.subscribe,
+      ciTrigger: updater.ciTrigger,
+      ciStatus: updater.ciStatus
+    };
     const oldUrl = process.env.APP_URL;
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qit-browser-coordinator-"));
     const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -79,6 +84,7 @@ test(
     let state;
     updater.status = async () => state;
     updater.subscribe = async () => state;
+    updater.ciStatus = async () => ({ fullCi: state.fullCi });
     updater.ciTrigger = async () => {
       calls++;
       state.fullCi = { available: true, sha, runId: 12, attempt: 1, status: "requested" };
@@ -156,61 +162,9 @@ test(
             page.goto(base + "/admin?tab=updates", { waitUntil: "domcontentloaded" })
           ]);
           assert.equal((await initialObservation.json()).data.available, true);
-          await page.waitForFunction(() => App.socket?.connected && document.querySelector("[data-ci-jobs]"));
-          assert.equal(
-            await page.evaluate(() => typeof window.ensureRecentAdminAuth),
-            "undefined",
-            "cold updates must not eagerly load operations"
-          );
-          const before = calls;
-          await page.evaluate(() => {
-            const text = App.t("frontend.admin_updates.run_full_ci");
-            const button = [...document.querySelectorAll("button")].find(b => b.textContent === text);
-            button.click();
-            button.click();
-          });
-          await page.waitForFunction(() => document.querySelector("[data-ci-live]")?.textContent);
-          const deadline = Date.now() + 10000;
-          while (calls === before && Date.now() < deadline) await new Promise(r => setTimeout(r, 50));
-          assert.equal(calls, before + 1);
-          assert.equal(await Audit.countDocuments({ action: "system.full_ci_request_confirmed" }), calls);
-          const progress = {
-            available: true,
-            sha,
-            runId: 12,
-            attempt: 1,
-            status: "in_progress",
-            jobs: [
-              {
-                id: 100,
-                name: "Full regression checks",
-                steps: [
-                  { number: 1, name: "Install dependencies", status: "completed", conclusion: "success" },
-                  { number: 2, name: "Run full checks", status: "in_progress" }
-                ]
-              }
-            ],
-            live: { checks: "ok 1 - <img src=x onerror=window.injected=true>", receivedAt: new Date().toISOString() }
-          };
-          services.realtime.emitLocalAdmins("system:updates:meta", { fullCi: progress });
-          await page.waitForFunction(() => document.querySelector("[data-ci-log]")?.textContent.includes("ok 1"));
-          assert.equal(await page.$("[data-ci-log] img"), null);
-          assert(
-            await page.evaluate(() =>
-              document
-                .querySelector("[data-ci-jobs]")
-                .textContent.includes(App.t("frontend.admin_updates.phase_checks"))
-            )
-          );
-          assert.doesNotMatch(await page.$eval("[data-ci-jobs]", el => el.textContent), /\[object HTML/);
-          assert.equal(await page.evaluate(() => window.injected), undefined);
-          const row = await page.$("[data-ci-jobs] > div");
-          services.realtime.emitLocalAdmins("system:updates:meta", {
-            fullCi: { ...progress, live: { checks: "ok 1\nok 2", receivedAt: new Date().toISOString() } }
-          });
-          await page.waitForFunction(() => document.querySelector("[data-ci-log]")?.textContent.includes("ok 2"));
-          assert(await row.evaluate(el => el.isConnected), "job rows persist across updates");
+          assert.equal(await page.$("[data-ci-jobs]"), null, "Full CI belongs to the GitHub page");
           const coordinatorStatus = "[data-ci-coordinator-status]";
+          await page.waitForSelector(coordinatorStatus);
           assert.equal(
             await page.evaluate(() => {
               const details = document
@@ -273,6 +227,63 @@ test(
             }),
             true
           );
+          await page.goto(base + "/admin?tab=core&coreTab=githubCenter", { waitUntil: "domcontentloaded" });
+          await page.waitForFunction(() => App.socket?.connected && document.querySelector("[data-ci-jobs]"));
+          assert.equal(
+            await page.evaluate(() => typeof window.ensureRecentAdminAuth),
+            "undefined",
+            "the GitHub tab loads operation helpers when needed"
+          );
+          const before = calls;
+          await page.waitForFunction(() => {
+            const text = App.t("frontend.admin_updates.run_full_ci");
+            const button = [...document.querySelectorAll("button")].find(b => b.textContent === text);
+            if (!button || button.disabled) return false;
+            button.click();
+            button.click();
+            return true;
+          });
+          await page.waitForFunction(() => document.querySelector("[data-ci-live]")?.textContent);
+          const deadline = Date.now() + 10000;
+          while (calls === before && Date.now() < deadline) await new Promise(r => setTimeout(r, 50));
+          assert.equal(calls, before + 1);
+          assert.equal(await Audit.countDocuments({ action: "system.full_ci_request_confirmed" }), calls);
+          const progress = {
+            available: true,
+            sha,
+            runId: 12,
+            attempt: 1,
+            status: "in_progress",
+            jobs: [
+              {
+                id: 100,
+                name: "Full regression checks",
+                steps: [
+                  { number: 1, name: "Install dependencies", status: "completed", conclusion: "success" },
+                  { number: 2, name: "Run full checks", status: "in_progress" }
+                ]
+              }
+            ],
+            live: { checks: "ok 1 - <img src=x onerror=window.injected=true>", receivedAt: new Date().toISOString() }
+          };
+          services.realtime.emitLocalAdmins("system:updates:meta", { fullCi: progress });
+          await page.waitForFunction(() => document.querySelector("[data-ci-log]")?.textContent.includes("ok 1"));
+          assert.equal(await page.$("[data-ci-log] img"), null);
+          assert(
+            await page.evaluate(() =>
+              document
+                .querySelector("[data-ci-jobs]")
+                .textContent.includes(App.t("frontend.admin_updates.phase_checks"))
+            )
+          );
+          assert.doesNotMatch(await page.$eval("[data-ci-jobs]", el => el.textContent), /\[object HTML/);
+          assert.equal(await page.evaluate(() => window.injected), undefined);
+          const row = await page.$("[data-ci-jobs] > div");
+          services.realtime.emitLocalAdmins("system:updates:meta", {
+            fullCi: { ...progress, live: { checks: "ok 1\nok 2", receivedAt: new Date().toISOString() } }
+          });
+          await page.waitForFunction(() => document.querySelector("[data-ci-log]")?.textContent.includes("ok 2"));
+          assert(await row.evaluate(el => el.isConnected), "job rows persist across updates");
           assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
           assert.deepEqual(errors, []);
           await context.close();

@@ -146,7 +146,7 @@ test("admin language save reaches frontend bundle and safely serves script-like 
     const raw = ejs.render(fs.readFileSync(path.join(root, "views/themes/default/footer/config.ejs"), "utf8"), data);
     const scoped = require("../../services/frontendI18n");
     const req = { lang: "vi", originalUrl: "/admin", user: { _id: "admin", role: "admin" } };
-    const html = scoped.finalize(raw + '<script src="/api/admin/assets/js/admin-updates.js"></script>', req);
+    const html = scoped.finalize(raw + '<script src="/api/admin/assets/js/core-platform.js"></script>', req);
     assert.ok(!html.includes(key));
     assert.ok(!html.includes(malicious));
     const scope = html.match(/translations\.js\?scope=([^"]+)/)[1];

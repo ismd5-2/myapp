@@ -55,7 +55,8 @@ systemCiWrite([]);
 $failed = array_merge($run, ['conclusion'=>'failure', 'run_attempt'=>2]);
 $detailApi = function($path) use ($failed) {
  if (str_contains($path, '/jobs?')) {
-  must($path === '/actions/runs/12/attempts/2/jobs?per_page=100');
+  must(in_array($path, ['/actions/runs/12/attempts/2/jobs?per_page=100',
+      '/actions/runs/12/jobs?filter=all&per_page=100'], true));
   return ['jobs'=>[
    ['run_id'=>12,'run_attempt'=>1,'id'=>99,'name'=>'Old attempt','conclusion'=>'failure'],
    ['run_id'=>12,'run_attempt'=>2,'id'=>100,'name'=>'Full regression checks','conclusion'=>'failure',
@@ -123,4 +124,42 @@ must(count($progress['jobs'])===1 && $progress['jobs'][0]['steps'][0]['status']=
 must($progress['jobs'][0]['steps'][0]['number']===7);
 $down=systemCiJobs($progress,function(){throw new RuntimeException('private error');});
 must($down['jobDetailsUnavailable']===true && $down['status']==='in_progress');
+// Same-SHA retries reserve a new attempt of the exact failed run, and keep prior passes.
+systemCiWrite([]);
+$failedLatest = array_merge($failed, ['created_at'=>gmdate('c'), 'updated_at'=>gmdate('c'), 'head_sha'=>$sha]);
+$calls = [];
+$retryApi = static function ($path, $body = null) use ($failedLatest, &$calls) {
+    if ($body !== null) {
+        $calls[] = [$path, $body];
+        return [];
+    }
+    if (str_contains($path, '/jobs?')) return ['jobs'=>[]];
+    return ['workflow_runs'=>[$failedLatest]];
+};
+must(systemCiDispatch($sha, $retryApi, 12, 2)['started'] === true);
+must(systemCiDispatch($sha, $retryApi, 12, 2)['started'] === false);
+must($calls === [['/actions/runs/12/rerun-failed-jobs', ['enable_debug_logging'=>false]]]);
+$nextAttempt = array_merge($failedLatest, ['run_attempt'=>3,'conclusion'=>'success']);
+must(systemCiNormalize([$nextAttempt], $sha, systemCiRead())['conclusion'] === 'success');
+$kept = systemCiJobs(systemCiNormalize([$nextAttempt], $sha), static fn() => [
+    'jobs'=>[
+        ['run_id'=>12,'run_attempt'=>1,'id'=>50,'name'=>'Release','conclusion'=>'success'],
+        ['run_id'=>12,'run_attempt'=>2,'id'=>51,'name'=>'Browser','conclusion'=>'failure'],
+        ['run_id'=>12,'run_attempt'=>3,'id'=>52,'name'=>'Browser','conclusion'=>'success']
+    ]
+]);
+must(array_column($kept['jobs'], 'id') === [50, 52]);
+
+// A corrected, deployed SHA requires a different run. Only a listed, recent failure can seed it.
+systemCiWrite([]);
+$corrected = str_repeat('c', 40);
+must(systemCiStatus($corrected, true, $retryApi)['previousFailure'] === ['runId'=>12, 'attempt'=>2, 'sha'=>$sha]);
+try {
+    systemCiDispatch($corrected, $retryApi, 13, 2);
+    must(false);
+} catch (RuntimeException $e) { must($e->getMessage() === 'full_ci_retry_stale'); }
+must(systemCiDispatch($corrected, $retryApi, 12, 2)['started'] === true);
+must($calls[1] === ['/actions/workflows/full-ci.yml/dispatches', [
+    'ref'=>'main', 'inputs'=>['sha'=>$corrected, 'production'=>true, 'resume_run'=>'12']
+]]);
 echo "host CI assertions passed";

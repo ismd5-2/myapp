@@ -21,11 +21,14 @@ on:
         required: true
         default: true
         type: boolean
+      resume_run:
+        description: Previous failed Full CI run ID when testing a corrected commit
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
-  actions: write
-  id-token: write
 
 concurrency:
   group: full-ci-${{ inputs.sha || github.sha }}
@@ -43,25 +46,59 @@ jobs:
           echo "::error::Isolated Full CI is unavailable for this request; no database service or full regression was started."
           exit 1
 
-  full:
-    name: Full regression checks
+  plan:
     if: github.event_name == 'workflow_dispatch' && (inputs.runner != 'isolated-lab' || (vars.QUANGIT_ISOLATED_FULL_CI_READY == 'true' && vars.QUANGIT_LAB_DR_READY == 'true' && github.event.repository.private == true && github.repository_id == '1414460988' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && (inputs.sha == '' || inputs.sha == github.sha) && !inputs.production))
+    name: Plan Full CI
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      suites: ${{ steps.plan.outputs.suites }}
+      reuse: ${{ steps.plan.outputs.reuse }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select suites and verify previous results
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ inputs.sha || github.sha }}
+          RESUME_RUN: ${{ inputs.resume_run }}
+          PRODUCTION: ${{ inputs.production }}
+          RUNNER_BACKEND: ${{ inputs.runner }}
+        run: node scripts/full-ci-resume.js
+
+  regression:
+    name: Full CI / ${{ matrix.suite }}
+    needs: plan
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        suite: ${{ fromJSON(needs.plan.outputs.suites) }}
     runs-on: ${{ inputs.runner == 'isolated-lab' && fromJSON('["self-hosted","Linux","X64","quangit-full-ci-isolated"]') || fromJSON('["ubuntu-latest"]') }}
     timeout-minutes: 360
 
-    services:
-      redis:
-        image: redis:8-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SUITE: ${{ matrix.suite }}
+      BASELINE_RUNNER: ${{ fromJSON(needs.plan.outputs.reuse)[matrix.suite] }}
+      CI_LIVE_PRODUCTION: ${{ inputs.production }}
+      CI_LIVE_AUDIENCE: https://quangit.pro/api/system/ci-progress
+      NODE_ENV: test
+      MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+      WALLET_MONGO_URI: mongodb://127.0.0.1:27018/app_ci_wallet
+      REDIS_URL: redis://127.0.0.1:6379
+      JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+      TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      APP_NAME: Test Application
+      APP_URL: http://localhost:3000
     steps:
       - name: Validate requested runner backend
+        if: inputs.runner == 'isolated-lab'
         env:
           REQUESTED: ${{ inputs.runner }}
           READY: ${{ vars.QUANGIT_ISOLATED_FULL_CI_READY }}
@@ -87,6 +124,7 @@ jobs:
           fi
       - uses: actions/checkout@v4
         with:
+          persist-credentials: false
           ref: ${{ inputs.sha || github.sha }}
 
       - name: Validate release checkout
@@ -102,72 +140,88 @@ jobs:
           cache: npm
           cache-dependency-path: package-lock.json
 
+      - name: Identify hosted execution environment
+        id: runtime
+        if: inputs.runner == 'hosted' && matrix.suite != 'production-smoke'
+        run: |
+          set -euo pipefail
+          if [[ -z "${ImageVersion:-}" || -z "${ImageOS:-}" || ! -f scripts/full-ci-resume.js ]]; then exit 0; fi
+          mongo="$(timeout 12 docker buildx imagetools inspect mongo:7 --format '{{.Manifest.Digest}}' 2>/dev/null)" || exit 0
+          redis="$(timeout 12 docker buildx imagetools inspect redis:8-alpine --format '{{.Manifest.Digest}}' 2>/dev/null)" || exit 0
+          [[ "$mongo" =~ ^sha256:[0-9a-f]{64}$ && "$redis" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 0
+          fingerprint="$(printf '%s\n' "$ImageOS" "$ImageVersion" "$(node -v)" "$mongo" "$redis" | sha256sum | cut -d ' ' -f 1)"
+          {
+            printf 'identity=%s\n' "$fingerprint"
+            printf 'mongo=mongo@%s\nredis=redis@%s\n' "$mongo" "$redis"
+            if [[ "$fingerprint" = "$BASELINE_RUNNER" ]]; then printf 'reuse=true\n'; fi
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Full CI runner ${{ steps.runtime.outputs.identity }}
+        if: steps.runtime.outputs.identity != ''
+        run: echo "Recorded the runner image, Node version and database image digests."
+
+      - name: Reuse verified result
+        if: steps.runtime.outputs.reuse == 'true'
+        env:
+          RESUME_RUN: ${{ inputs.resume_run }}
+        run: |
+          printf 'Reused verified %s result from Full CI run %s.\n' "$SUITE" "$RESUME_RUN" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Install dependencies
+        if: steps.runtime.outputs.reuse != 'true'
         run: npm ci --ignore-scripts --prefer-offline --no-audit
 
-      - name: Fetch pinned File Manager upgrade baseline
-        run: git fetch --no-tags --depth=1 origin 03e219bc1a815be049eed006374db27c5252f35d
-
-      - name: Start disposable integration replica
-        run: bash scripts/full-ci-mongo.sh
-
-      - name: Start disposable wallet replica
-        run: bash scripts/wallet-test-replica.sh
-
-      - name: Run full checks
-        id: project-check
-        shell: bash
-        run: |
-          if [ -f scripts/ci-live-reporter.js ]; then
-            node scripts/ci-live-reporter.js checks
-          else
-            set -o pipefail
-            (npm run release:check && npm run test:integration && PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" npm run test:passkey-browser) 2>&1 | tee check.log
-          fi
+      - name: Start disposable test fixtures
+        if: steps.runtime.outputs.reuse != 'true' && matrix.suite != 'production-smoke'
         env:
-          CI_LIVE_PRODUCTION: ${{ inputs.production }}
-          CI_LIVE_AUDIENCE: https://quangit.pro/api/system/ci-progress
-          NODE_ENV: test
-          MONGO_URI: mongodb://127.0.0.1:27017/app_ci
-          WALLET_MONGO_URI: mongodb://127.0.0.1:27018/app_ci_wallet
-          REDIS_URL: redis://127.0.0.1:6379
-          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
-          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-          APP_NAME: Test Application
-          APP_URL: http://localhost:3000
+          GH_TOKEN: ${{ github.token }}
+          FULL_CI_MONGO_IMAGE: ${{ steps.runtime.outputs.mongo }}
+          FULL_CI_REDIS_IMAGE: ${{ steps.runtime.outputs.redis }}
+        run: |
+          set -euo pipefail
+          docker run -d --rm --name "quangit-full-ci-redis-${GITHUB_RUN_ID}" -p 127.0.0.1:6379:6379 "${FULL_CI_REDIS_IMAGE:-redis:8-alpine}"
+          for attempt in {1..12}; do
+            if docker exec "quangit-full-ci-redis-${GITHUB_RUN_ID}" redis-cli ping; then break; fi
+            sleep 5
+          done
+          docker exec "quangit-full-ci-redis-${GITHUB_RUN_ID}" redis-cli ping | grep -qx PONG
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
+            fetch --no-tags --depth=1 origin 03e219bc1a815be049eed006374db27c5252f35d
+          bash scripts/full-ci-mongo.sh
+          bash scripts/wallet-test-replica.sh
+
+      - name: Execute checks
+        if: steps.runtime.outputs.reuse != 'true' && matrix.suite != 'production-smoke'
+        run: |
+          set -o pipefail
+          export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
+          export CHROME_PATH="$PASSKEY_BROWSER_BIN" CHROMIUM_PATH="$PASSKEY_BROWSER_BIN"
+          if [ -f scripts/full-ci-resume.js ]; then
+            phase="$SUITE"
+            if [ "$phase" = browser ]; then phase=browser-suite; fi
+            node scripts/ci-live-reporter.js "$phase"
+          else
+            case "$SUITE" in
+              release) npm run release:check ;;
+              integration) npm run test:integration ;;
+              browser) npm run test:passkey-browser ;;
+              *) exit 1 ;;
+            esac 2>&1 | tee check.log
+          fi
 
       - name: Run production public browser smoke
-        if: inputs.production
-        shell: bash
+        if: matrix.suite == 'production-smoke'
         run: |
           if [ -f scripts/ci-live-reporter.js ]; then
             node scripts/ci-live-reporter.js browser
           else
             set -o pipefail
-            PUBLIC_SMOKE_ORIGIN="https://quangit.pro" PUBLIC_SMOKE_SHA="$(git rev-parse HEAD)" \
+            PUBLIC_SMOKE_ORIGIN=https://quangit.pro PUBLIC_SMOKE_SHA="$(git rev-parse HEAD)" \
               PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" npm run release:browser-smoke 2>&1 | tee public-browser-smoke.log
-          fi
-        env:
-          CI_LIVE_PRODUCTION: "true"
-          CI_LIVE_AUDIENCE: https://quangit.pro/api/system/ci-progress
-
-      - name: Publish check output
-        if: always()
-        run: |
-          echo "## Full regression checks" >> "$GITHUB_STEP_SUMMARY"
-          echo '```text' >> "$GITHUB_STEP_SUMMARY"
-          cat check.log >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
-          echo '```' >> "$GITHUB_STEP_SUMMARY"
-          if [ -f public-browser-smoke.log ]; then
-            echo "## Production public browser smoke" >> "$GITHUB_STEP_SUMMARY"
-            echo '```text' >> "$GITHUB_STEP_SUMMARY"
-            cat public-browser-smoke.log >> "$GITHUB_STEP_SUMMARY"
-            echo '```' >> "$GITHUB_STEP_SUMMARY"
           fi
 
       - name: Capture disposable database diagnostics
-        if: always()
-        shell: bash
+        if: always() && steps.runtime.outputs.reuse != 'true' && matrix.suite != 'production-smoke'
         run: |
           for container in quangit-full-ci-mongo quangit-wallet-ci; do
             docker inspect --format '{{.Name}} running={{.State.Running}} oom={{.State.OOMKilled}} exit={{.State.ExitCode}}' "$container" >> mongo-fixtures.log 2>&1 || true
@@ -176,10 +230,10 @@ jobs:
           cat mongo-fixtures.log
 
       - name: Upload check output
-        if: always()
+        if: always() && steps.runtime.outputs.reuse != 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: full-ci-output-${{ github.run_id }}
+          name: full-ci-output-${{ matrix.suite }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             check.log
             public-browser-smoke.log
@@ -188,11 +242,27 @@ jobs:
           retention-days: 7
 
       - name: Remove disposable replicas
-        if: always()
-        run: docker rm -f quangit-full-ci-mongo quangit-wallet-ci
+        if: always() && steps.runtime.outputs.reuse != 'true' && matrix.suite != 'production-smoke'
+        run: docker rm -f quangit-full-ci-mongo quangit-wallet-ci "quangit-full-ci-redis-${GITHUB_RUN_ID}"
 
+  full:
+    name: Full regression checks
+    needs: [plan, regression]
+    if: always() && !cancelled() && needs.plan.result != 'skipped'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
       - name: Request verified release evidence
-        if: always() && inputs.production
+        if: inputs.production
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run release-evidence.yml --repo "$GITHUB_REPOSITORY" --ref main -f run_id="$GITHUB_RUN_ID"
+
+      - name: Run full checks
+        if: always()
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          REGRESSION_RESULT: ${{ needs.regression.result }}
+        run: test "$PLAN_RESULT" = success && test "$REGRESSION_RESULT" = success

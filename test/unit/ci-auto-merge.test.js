@@ -142,7 +142,7 @@ test("Full CI runs only on explicit dispatch, never schedule, PR, push or deploy
   assert.doesNotMatch(triggers, /schedule:|pull_request:|push:|workflow_run:|cron:/);
   assert.ok(full.includes("if: github.event_name == 'workflow_dispatch'"));
   assert.ok(full.includes("ref: ${{ inputs.sha || github.sha }}"));
-  assert.ok(full.includes("if: always() && inputs.production"));
+  assert.ok(full.includes("if: inputs.production"));
   for (const file of [".github/workflows/auto-merge.yml", "deploy.sh"]) {
     assert.doesNotMatch(read(file), /gh workflow run full-ci|verify-release-evidence\.php dispatch/);
   }
@@ -178,7 +178,7 @@ test("CI efficiency preserves mandatory release gates", () => {
   const credential = read(".github/workflows/credentials-browser.yml");
   assert.ok(credential.includes("github.event.pull_request.draft == false"));
   assert.ok(credential.includes("!contains(github.event.pull_request.labels.*.name, 'full-ci-required')"));
-  assert.ok(full.includes("node scripts/ci-live-reporter.js checks"));
+  assert.ok(full.includes('node scripts/ci-live-reporter.js "$phase"'));
   const runner = read("scripts/ci-live-reporter.js");
   for (const command of ["npm run release:check", "npm run test:integration", "npm run test:passkey-browser"])
     assert.ok(runner.includes(command), command);
