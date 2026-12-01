@@ -54,25 +54,32 @@ test(
                     }
                   }
                 };
-              if (url.includes("/list?"))
+              if (url.includes("/list?")) {
+                const filters = new URL(url, "https://fixture.test").searchParams;
+                if (filters.get("status") === "running") return { data: { items: [] } };
                 return {
                   data: {
                     items: [{ ...item, capabilities: { archive: window.eligibleForArchive } }],
                     archiveEligible: window.eligibleForArchive ? [id] : []
                   }
                 };
+              }
               if (window.detailError) throw new Error("Fixture detail error");
               return { data: { task: item } };
             },
             ui: {
-              remoteTable: options => ({
-                reload: async () => {
+              remoteTable: options => {
+                const reload = async () => {
                   options.target.replaceChildren();
-                  const result = await options.fetchPage({ limit: 20, signal: new AbortController().signal });
-                  options.append(result.items);
-                },
-                destroy: () => {}
-              })
+                  const result = await options.fetchPage({
+                    limit: options.limit,
+                    signal: new AbortController().signal
+                  });
+                  if (result.items.length) options.append(result.items);
+                  else options.onEmpty?.();
+                };
+                return { reload, ready: reload(), destroy: () => {} };
+              }
             }
           };
           window.TaskCenterLive = {
