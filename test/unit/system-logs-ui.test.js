@@ -11,7 +11,7 @@ test("system log history pages coexist with the legacy reconnect cursor", () => 
   const system = read("admin-assets/js/admin/system.js");
 
   assert.match(router, /req\.query\.after/);
-  assert.match(router, /_id:\s*\{ \$gt: after \}/);
+  assert.match(router, /filter\._id = \{ \$gt: after \}/);
   assert.match(router, /sort\(after \? \{ _id: 1 \} : \{ _id: -1 \}\)/);
   assert.match(system, /tableId: "admin.system-logs"/);
   assert.match(system, /watchJournal\("system:log"/);

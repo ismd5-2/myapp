@@ -1,5 +1,5 @@
 /** Admin change history and on-demand access to individual audit records. */
-window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs) => {
+window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs, canManageAlerts) => {
   const node = (tag, text = "", cls = "") => {
     const element = document.createElement(tag);
     element.textContent = text;
@@ -48,8 +48,32 @@ window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs) => {
   refresh.type = "button";
   refresh.setAttribute("aria-live", "polite");
   actions.append(apply, reset, refresh);
+  const t = (key, vars) => App.t(`admin_journal_v2.${key}`, vars);
+  const makeButton = (label, handler) => {
+    const button = node("button", label, "btn btn-sm btn-light");
+    button.type = "button";
+    button.onclick = handler;
+    return button;
+  };
+  const overdue = makeButton(t("overdue"), () => panelModal(overdue, t("overdue"), showOverdue));
+  actions.append(overdue);
+  if (canManageAlerts) {
+    const settings = makeButton(t("alert_policy"), () => panelModal(settings, t("alert_policy"), showPolicy));
+    actions.append(settings);
+  }
   form.append(actions);
-  const deepRequestId = new URLSearchParams(location.search).get("requestId");
+  const params = new URLSearchParams(location.search);
+  const deepRequestId = params.get("requestId");
+  const openId = /^[a-f0-9]{24}$/.test(params.get("auditId") || "") ? params.get("auditId") : null;
+  if (openId) filters.set("auditId", openId);
+  const resource = params.get("journalResource"),
+    targetResource = params.get("journalTarget");
+  if (["config", "user", "document-template"].includes(resource) && targetResource) {
+    filters.set("journalResource", resource);
+    filters.set("journalTarget", targetResource);
+    inputs.resource.value = resource;
+    inputs.target.value = targetResource;
+  }
   if (deepRequestId && /^[A-Za-z0-9._:-]{1,160}$/.test(deepRequestId)) {
     inputs.requestId.value = deepRequestId;
     filters.set("requestId", deepRequestId);
@@ -79,6 +103,120 @@ window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs) => {
   wrap.append(table);
   panel.append(wrap);
   const active = () => !ended && panel.isConnected;
+  let closeModal;
+  function panelModal(trigger, title, initialize) {
+    closeModal?.();
+    const controller = new AbortController();
+    const section = node("section", App.t("admin_journals.loading_details"));
+    panel.append(section);
+    const modal = App.editors.open(section, {
+      record: true,
+      title,
+      trigger,
+      onClose: () => {
+        controller.abort();
+        section.remove();
+      }
+    });
+    closeModal = () => {
+      controller.abort();
+      modal?.dispose();
+    };
+    void initialize(section, controller.signal).catch(error => {
+      if (!controller.signal.aborted && active()) section.textContent = error.message;
+    });
+  }
+  async function showOverdue(section, signal) {
+    const { data } = await App.request("/api/admin/audit/overdue", { signal });
+    if (signal.aborted || !active()) return;
+    section.replaceChildren(node("p", data.length ? t("overdue_window") : t("overdue_empty")));
+    for (const entry of data) {
+      const link = node(
+        "a",
+        entry.action + " · " + App.formatDateTime(entry.createdAt, vi ? "vi-VN" : "en-US"),
+        "d-block text-break mb-2"
+      );
+      link.href = "/admin?tab=audit&auditId=" + encodeURIComponent(entry.id);
+      section.append(link);
+    }
+  }
+  async function showPolicy(section, signal) {
+    const { data } = await App.request("/api/admin/audit/alert-policy", { signal });
+    if (signal.aborted || !active()) return;
+    let revision = data.revision;
+    const form = node("form", "", "d-flex flex-column gap-4");
+    const enabled = node("input", "", "form-check-input me-2");
+    enabled.type = "checkbox";
+    enabled.checked = data.enabled;
+    const toggle = node("label", "", "form-check");
+    toggle.append(enabled, t("alert_enabled"));
+    form.append(toggle);
+    const events = ["admin_role", "deployment_source", "credential_change", "restore_request"];
+    const controls = events.map(event => {
+      const label = node("label", "", "form-check");
+      const box = node("input", "", "form-check-input me-2");
+      box.type = "checkbox";
+      box.checked = data.events.includes(event);
+      box.value = event;
+      label.append(box, t("alert_" + event));
+      form.append(label);
+      return box;
+    });
+    const members = node("textarea", data.recipients.join("\n"), "form-control");
+    members.rows = 3;
+    members.value = data.recipients.join("\n");
+    const label = node("label", t("alert_recipients"), "form-label");
+    label.append(members);
+    const button = node("button", App.t("admin.save"), "btn btn-sm btn-primary align-self-start");
+    button.type = "submit";
+    form.append(label, button);
+    const sample = node("select", "", "form-select");
+    sample.setAttribute("aria-label", t("test_alert"));
+    for (const event of events) {
+      const option = node("option", t("alert_" + event));
+      option.value = event;
+      sample.append(option);
+    }
+    const tryButton = makeButton(t("test_alert"), async () => {
+      tryButton.disabled = true;
+      try {
+        const answer = await App.request("/api/admin/audit/alert-policy/test", {
+          method: "POST",
+          body: { event: sample.value },
+          signal
+        });
+        if (!signal.aborted && active()) App.toast(t("test_sent", { count: answer.data.sent }));
+      } catch (error) {
+        if (!signal.aborted) App.toast(error.message, true);
+      } finally {
+        tryButton.disabled = false;
+      }
+    });
+    section.replaceChildren(form, sample, tryButton);
+    form.onsubmit = async event => {
+      event.preventDefault();
+      button.disabled = true;
+      try {
+        const response = await App.request("/api/admin/audit/alert-policy", {
+          method: "PUT",
+          signal,
+          body: {
+            enabled: enabled.checked,
+            revision,
+            events: controls.filter(box => box.checked).map(box => box.value),
+            recipients: members.value.split(/[\s,]+/).filter(Boolean)
+          }
+        });
+        if (signal.aborted || !active()) return;
+        revision = response.data.revision;
+        App.toast(t("policy_saved"));
+      } catch (error) {
+        if (!signal.aborted) App.toast(error.message, true);
+      } finally {
+        button.disabled = false;
+      }
+    };
+  }
   const openDetails = new Map();
   const clearDetails = () => {
     for (const close of openDetails.values()) close();
@@ -155,6 +293,8 @@ window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs) => {
     const mobileDetails = detailDisclosure(item._id);
     mobileDetails.classList.add("d-md-none", "mt-2");
     target.append(mobileDetails);
+    if (openId === item._id)
+      (window.matchMedia("(max-width: 767px)").matches ? mobileDetails : cell.firstElementChild).open = true;
     row.append(cell);
     rowHost.append(row);
   }
@@ -179,7 +319,11 @@ window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs) => {
       openDetails.set(details, close);
       content.replaceChildren(node("p", App.t("admin_journals.loading_details"), "text-muted"));
       try {
-        const response = await App.request("/api/admin/audit/" + encodeURIComponent(id), { signal: controller.signal });
+        const configKey = filters.get("journalResource") === "config" ? filters.get("journalTarget") : "";
+        const suffix = configKey ? "?" + new URLSearchParams({ configKey }) : "";
+        const response = await App.request("/api/admin/audit/" + encodeURIComponent(id) + suffix, {
+          signal: controller.signal
+        });
         if (!active() || !details.isConnected || !details.open || controller.signal.aborted) return;
         content.replaceChildren();
         pager = showDetails(content, response.data);
@@ -203,6 +347,28 @@ window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs) => {
   }
   function showDetails(content, item) {
     let pager;
+    if (item.operation) {
+      const operation = item.operation;
+      const badge = node("p", t("operation_status", { status: t("status_" + operation.status) }), "fw-semibold mb-2");
+      content.append(badge);
+      const facts = [
+        ["task_started", operation.startedAt && App.formatDateTime(operation.startedAt, vi ? "vi-VN" : "en-US")],
+        ["task_finished", operation.finishedAt && App.formatDateTime(operation.finishedAt, vi ? "vi-VN" : "en-US")],
+        ["task_stage", operation.stage],
+        ["task_error", operation.errorCode],
+        ["node", operation.nodeId],
+        ["baseline_sha", operation.baselineSha],
+        ["target_sha", operation.targetSha],
+        ["runtime_sha", operation.runtimeSha]
+      ];
+      for (const [label, value] of facts)
+        if (value) content.append(node("small", t(label) + " " + value, "d-block text-break"));
+      if (operation.taskId) {
+        const link = node("a", t("open_task"), "btn btn-sm btn-light-primary mb-3");
+        link.href = "/admin?tab=tasks&task=" + encodeURIComponent(operation.taskId);
+        content.append(link);
+      }
+    }
     if (item.changes?.length) {
       const changeWrap = node("div", "", "table-responsive"),
         changes = node("table", "", "table table-sm table-bordered fs-7");
@@ -244,6 +410,7 @@ window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs) => {
         "text-muted d-block"
       )
     );
+    content.append(node("small", t("record_id") + " " + item._id, "text-muted d-block"));
     if (item.userAgent) content.append(node("small", item.userAgent, "text-muted d-block"));
     if (item.requestId && canReadSystemLogs) {
       const link = node("a", App.t("admin_journals.related_system"), "btn btn-sm btn-light-primary mt-2");
@@ -272,7 +439,7 @@ window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs) => {
       return;
     }
     const url = new URL(location.href);
-    url.searchParams.delete("requestId");
+    for (const key of ["requestId", "auditId", "journalResource", "journalTarget"]) url.searchParams.delete(key);
     history.replaceState(history.state, "", url);
     filters = next;
     void reload();
@@ -305,6 +472,7 @@ window.renderAuditLog = (panel, vi, watchJournal, canReadSystemLogs) => {
   const unwatch = watchJournal("admin:audit", statusDot, refresh, active);
   return () => {
     ended = true;
+    closeModal?.();
     unwatch();
     clearDetails();
     infinite.destroy();

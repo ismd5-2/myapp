@@ -389,6 +389,7 @@ function forRequest(req) {
     if (url.endsWith("/delete")) return "database.delete";
     return "database.write";
   }
+  if (req.method === "POST" && /^\/api\/admin\/system\/logs\/compare\/?$/.test(url)) return "system.read";
   if (/\/cron\/preview$/.test(url) && req.method === "POST") return "cron.read";
   if (/\/core\/retention\/[^/]+\/preview$/.test(url) && req.method === "POST") return "retention.read";
   const read =

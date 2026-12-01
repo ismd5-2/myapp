@@ -1564,7 +1564,7 @@
       await backupInfinite.ready;
     }
     function audit() {
-      auditCleanup = window.renderAuditLog(panel, vi, watchJournal, hasGrant("system.read"));
+      auditCleanup = window.renderAuditLog(panel, vi, watchJournal, hasGrant("system.read"), hasGrant("system.write"));
     }
 
     async function emails() {
@@ -1782,9 +1782,31 @@
       const logToolbar = node("form", "", "admin-operation-toolbar d-flex flex-wrap gap-3 align-items-end mb-4");
       const logFilters = { ...history.state?.adminLogFilters };
       const deepLink = new URLSearchParams(location.search);
-      if (/^[A-Za-z0-9._:-]{1,160}$/.test(deepLink.get("requestId") || "")) {
+      const deepFilters = {};
+      for (const [key, pattern] of [
+        ["requestId", /^[A-Za-z0-9._:-]{1,160}$/],
+        ["recordId", /^[a-f0-9]{24}$/],
+        ["releaseSha", /^[a-f0-9]{40}$/],
+        ["causeKey", /^[a-f0-9]{64}$/]
+      ]) {
+        const value = deepLink.get(key);
+        if (pattern.test(value || "")) deepFilters[key] = value;
+      }
+      for (const key of ["from", "to"]) {
+        const value = deepLink.get(key);
+        if (value && Number.isFinite(Date.parse(value))) {
+          const date = new Date(value);
+          deepFilters[key] = new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+        }
+      }
+      for (const key of ["nodeId", "serviceRole", "level", "status"])
+        if (deepLink.has(key)) deepFilters[key] = deepLink.get(key).slice(0, 160);
+      if (Object.keys(deepFilters).length) {
         for (const key of Object.keys(logFilters)) delete logFilters[key];
-        logFilters.requestId = deepLink.get("requestId");
+        Object.assign(logFilters, deepFilters);
+      } else {
+        delete logFilters.recordId;
+        delete logFilters.causeKey;
       }
       const makeFilter = (key, label, type, choices) => {
         const wrapper = node("label", "", "d-block mw-100");
@@ -1821,6 +1843,18 @@
         ...["2xx", "3xx", "4xx", "5xx"].map(code => [code, code]),
         ["none", App.t("admin_p0.log_no_http_status")]
       ]);
+      makeFilter("nodeId", App.t("admin_journal_v2.node"), "text");
+      makeFilter(
+        "serviceRole",
+        App.t("admin_journal_v2.service"),
+        null,
+        ["web", "worker", "combined", "unknown"].map(role => [role, App.t(`admin_journal_v2.role_${role}`)])
+      );
+      makeFilter("releaseSha", App.t("admin_journal_v2.release"), "text");
+      makeFilter("view", App.t("admin_journal_v2.view"), null, [
+        ["rows", App.t("admin_journal_v2.rows")],
+        ["groups", App.t("admin_journal_v2.groups")]
+      ]);
       makeFilter("from", App.t("admin_p0.log_from"), "datetime-local");
       makeFilter("to", App.t("admin_p0.log_to"), "datetime-local");
       const apply = node("button", App.t("admin_p0.apply_filters"), "btn btn-sm btn-light-primary");
@@ -1829,7 +1863,7 @@
         App.t("frontend.audit_log.clear_filters"),
         () => {
           for (const control of logToolbar.elements) if (control.name) control.value = "";
-          applyFilters();
+          applyFilters(false);
         },
         "btn btn-sm btn-light"
       );
@@ -1842,7 +1876,11 @@
         "btn btn-sm btn-light"
       );
       refresh.setAttribute("aria-live", "polite");
-      logToolbar.append(apply, reset, refresh);
+      const comparison = button(App.t("admin_journal_v2.compare"), openComparison, "btn btn-sm btn-light-primary");
+      const health = button(App.t("admin_journal_v2.write_health"), openHealth, "btn btn-sm btn-light");
+      logToolbar.append(apply, reset, refresh, comparison, health);
+      const groupStatus = node("p", "", "text-muted fs-7");
+      groupStatus.setAttribute("role", "status");
 
       const recent = node("details", "", "rounded border border-warning p-3 mb-4");
       recent.hidden = true;
@@ -1858,13 +1896,25 @@
       const rows = grid.createTBody();
       rows.dataset.adminSystemLogs = "";
       wrap.append(grid);
-      logsBody.append(logToolbar, recent, wrap);
+      logsBody.append(logToolbar, groupStatus, recent, wrap);
       logsCard.append(logsHead, logsBody);
       panel.append(logsCard);
 
       const filterQuery = () => {
         const query = {};
-        for (const key of ["q", "level", "status", "requestId", "traceId"])
+        for (const key of [
+          "q",
+          "level",
+          "status",
+          "requestId",
+          "traceId",
+          "nodeId",
+          "serviceRole",
+          "releaseSha",
+          "causeKey",
+          "recordId",
+          "view"
+        ])
           if (logFilters[key]) query[key] = logFilters[key];
         for (const key of ["from", "to"]) if (logFilters[key]) query[key] = new Date(logFilters[key]).toISOString();
         return query;
@@ -1874,9 +1924,239 @@
           formatTime: timestamp => App.formatDateTime(timestamp, vi ? "vi-VN" : "en-US")
         });
       let closeDetails;
+      const v2 = (key, vars) => App.t(`admin_journal_v2.${key}`, vars);
+      const timeText = timestamp => (timestamp ? App.formatDateTime(timestamp, vi ? "vi-VN" : "en-US") : "—");
+      const originLine = entry =>
+        v2("origin", {
+          node: entry.nodeLabel || entry.nodeId || v2("role_unknown"),
+          service: v2("role_" + (entry.serviceRole || "unknown")),
+          sha: entry.releaseSha || v2("role_unknown")
+        });
+
+      function launch(title, trigger, initialize) {
+        closeDetails?.();
+        const controller = new AbortController();
+        const record = node("section");
+        logsBody.append(record);
+        const modal = App.editors.open(record, {
+          record: true,
+          title,
+          trigger,
+          onClose: () => {
+            controller.abort();
+            record.remove();
+          }
+        });
+        closeDetails = () => {
+          controller.abort();
+          modal?.dispose();
+        };
+        initialize(record, controller.signal);
+      }
+
+      function openHealth() {
+        launch(v2("write_health"), health, async (record, signal) => {
+          record.textContent = App.t("admin_journals.loading_details");
+          try {
+            const state = await request("/api/admin/system/logs/health", { signal });
+            if (signal.aborted || !active()) return;
+            record.replaceChildren(node("p", originLine(state), "text-break text-muted"));
+            for (const [label, item] of [
+              [App.t("admin.logs"), state.system],
+              [App.t("frontend.audit_log.admin_change_history"), state.audit]
+            ]) {
+              record.append(
+                node("h3", label, "fs-6"),
+                node(
+                  "p",
+                  v2("write_health_summary", {
+                    failures: item.failures,
+                    last: timeText(item.lastSuccessAt),
+                    recovered: timeText(item.recoveredAt)
+                  })
+                )
+              );
+              if (item.degraded || !state.connected) record.append(node("p", v2("write_degraded"), "text-danger"));
+            }
+          } catch (error) {
+            if (!signal.aborted && active()) record.textContent = error.message;
+          }
+        });
+      }
+
+      function openComparison() {
+        launch(v2("compare"), comparison, (record, signal) => {
+          const form = node("form", "", "row g-3");
+          const output = node("div", "", "mt-4");
+          const local = stamp => {
+            const date = new Date(stamp);
+            return new Date(+date - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+          };
+          const center = Date.parse(deepLink.get("deployedAt")) || Date.now() - 3600000;
+          const windows = {};
+          for (const [key, start, end] of [
+            ["before", center - 3600000, center - 60000],
+            ["after", center, center + 3600000]
+          ]) {
+            const column = node("fieldset", "", "col-md-6");
+            column.append(node("legend", v2("compare_" + key), "fs-6"));
+            const fields = (windows[key] = {});
+            for (const [field, label, type, initial] of [
+              ["from", App.t("admin_p0.log_from"), "datetime-local", local(start)],
+              ["to", App.t("admin_p0.log_to"), "datetime-local", local(end)],
+              ["releaseSha", v2("release"), "text", deepLink.get(key + "Sha") || ""]
+            ]) {
+              const fieldLabel = node("label", label, "form-label d-block");
+              const el = input(initial, type);
+              el.required = field !== "releaseSha";
+              if (field === "releaseSha") el.pattern = "[a-f0-9]{40}";
+              fields[field] = el;
+              fieldLabel.append(el);
+              column.append(fieldLabel);
+            }
+            form.append(column);
+          }
+          const submit = node("button", v2("compare"), "btn btn-primary btn-sm");
+          submit.type = "submit";
+          form.append(submit);
+          record.append(form, output);
+          let resultPager;
+          signal.addEventListener("abort", () => resultPager?.destroy(), { once: true });
+          form.onsubmit = async event => {
+            event.preventDefault();
+            if (submit.disabled) return;
+            const parts = Object.fromEntries(
+              Object.entries(windows).map(([key, fields]) => [
+                key,
+                {
+                  from: new Date(fields.from.value).toISOString(),
+                  to: new Date(fields.to.value).toISOString(),
+                  ...(fields.releaseSha.value ? { releaseSha: fields.releaseSha.value } : {}),
+                  ...Object.fromEntries(
+                    Object.entries(filterQuery()).filter(([field]) =>
+                      ["nodeId", "serviceRole", "level", "status"].includes(field)
+                    )
+                  )
+                }
+              ])
+            );
+            submit.disabled = true;
+            resultPager?.destroy();
+            output.textContent = App.t("admin_journals.loading_details");
+            try {
+              const result = await request("/api/admin/system/logs/compare", { method: "POST", body: parts, signal });
+              if (signal.aborted || !active()) return;
+              output.replaceChildren(
+                node(
+                  "p",
+                  v2("compare_counts", {
+                    before: result.before.count,
+                    after: result.after.count,
+                    unknown: result.before.unversioned + result.after.unversioned,
+                    ungrouped: result.before.ungrouped + result.after.ungrouped
+                  })
+                )
+              );
+              output.append(
+                node(
+                  "p",
+                  v2("compare_timezone", { zone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
+                  "text-muted"
+                )
+              );
+              if (
+                result.truncated ||
+                result.before.pastRetention ||
+                result.after.pastRetention ||
+                result.before.releaseCount > 1 ||
+                result.after.releaseCount > 1
+              )
+                output.append(node("p", v2("compare_incomplete"), "text-warning"));
+              const viewport = node("div", "", "table-responsive");
+              const table = node("table", "", "table table-sm align-middle w-100");
+              const head = table.createTHead().insertRow();
+              head.append(...["groups", "compare_before", "compare_after", "delta"].map(key => node("th", v2(key))));
+              const target = table.createTBody();
+              viewport.append(table);
+              output.append(viewport);
+              resultPager = App.ui.snapshotTable({
+                tableId: "admin.system-log-comparison",
+                target,
+                items: result.items,
+                isActive: () => active() && !signal.aborted,
+                searchText: item => item.message,
+                append: (entries, { target }) => {
+                  for (const item of entries) {
+                    const row = target.insertRow();
+                    row.insertCell().textContent = item.message;
+                    for (const [key, count, itemWindow] of [
+                      ["before", item.beforeCount, item.before],
+                      ["after", item.afterCount, item.after]
+                    ]) {
+                      const cell = row.insertCell();
+                      if (count > 0) {
+                        const link = node("a", String(count), "text-primary");
+                        link.href =
+                          "/admin?" + new URLSearchParams({ tab: "logs", causeKey: item.group, ...parts[key] });
+                        link.title = v2("compare_group_location", {
+                          nodes: itemWindow.nodeCount,
+                          first: timeText(itemWindow.first),
+                          last: timeText(itemWindow.last)
+                        });
+                        cell.append(link);
+                      } else cell.textContent = count ?? "—";
+                    }
+                    row.insertCell().textContent = item.delta ?? "—";
+                  }
+                }
+              });
+            } catch (error) {
+              if (!signal.aborted && active()) output.textContent = error.message;
+            } finally {
+              submit.disabled = false;
+            }
+          };
+        });
+      }
+
+      function renderGroup(entry) {
+        const item = node("div", "", "py-2 text-break");
+        item.append(node("div", entry.message, "fw-bold"));
+        item.append(
+          node(
+            "p",
+            v2("group_summary", {
+              count: entry.count,
+              errors: entry.errors,
+              nodes: entry.nodeCount,
+              first: timeText(entry.first),
+              last: timeText(entry.last)
+            }),
+            "text-muted fs-7"
+          )
+        );
+        if (entry.nodes?.length) item.append(node("p", entry.nodes.join(", "), "text-muted fs-8"));
+        if (entry.incidentGroupKey && hasGrant("incidents.read")) {
+          const link = node("a", v2("open_incident_group"), "btn btn-sm btn-light me-2");
+          link.href = "/admin?tab=core&coreTab=incidents&group=" + encodeURIComponent(entry.incidentGroupKey);
+          item.append(link);
+        }
+        item.append(
+          button(
+            v2("open_group_records"),
+            () => {
+              logFilters.causeKey = entry.group;
+              logToolbar.elements.view.value = "rows";
+              applyFilters(true);
+            },
+            "btn btn-sm btn-light-primary"
+          )
+        );
+        return item;
+      }
       function renderLog(entry) {
         const item = node("div", "", "py-2");
-        item.append(format(entry));
+        item.append(format(entry), node("small", originLine(entry), "d-block text-muted fs-8 text-break"));
         if (entry.requestId)
           item.append(
             node("div", App.t("frontend.audit_log.request_id") + " " + entry.requestId, "text-muted fs-8 text-break")
@@ -1900,6 +2180,7 @@
                 const { _id, __v, ...raw } = data;
                 output.replaceChildren(
                   format(data),
+                  ...(data._id ? [node("p", v2("record_id") + " " + data._id, "text-muted fs-7 text-break")] : []),
                   node("pre", JSON.stringify(raw, null, 2), "bg-light rounded p-4 mt-3 text-break overflow-auto fs-8")
                 );
                 if (data.requestId && hasGrant("audit.read")) {
@@ -1937,16 +2218,18 @@
         item.append(details);
         return item;
       }
-      function applyFilters() {
+      function applyFilters(keepGroup = false) {
         const next = Object.fromEntries(new FormData(logToolbar));
         if (next.from && next.to && Date.parse(next.from) > Date.parse(next.to)) {
           App.toast(App.t("admin_p0.log_invalid_range"), true);
           return;
         }
-        for (const key of ["q", "traceId", "requestId"]) next[key] = next[key].trim();
+        for (const key of ["q", "traceId", "requestId", "nodeId", "releaseSha"]) next[key] = next[key].trim();
+        if (!keepGroup) delete logFilters.causeKey;
+        delete logFilters.recordId;
         Object.assign(logFilters, next);
         const url = new URL(location.href);
-        url.searchParams.delete("requestId");
+        for (const key of Object.keys(deepFilters)) url.searchParams.delete(key);
         history.replaceState({ ...history.state, adminLogFilters: { ...logFilters } }, "", url);
         refresh.textContent = App.t("login_security.refresh");
         liveItems.replaceChildren();
@@ -1966,6 +2249,15 @@
         isActive: active,
         fetchPage: ({ page, cursor, limit, query, signal, numbered }) => {
           const params = new URLSearchParams({ ...query, limit });
+          if (query.view === "groups") {
+            const requested = numbered ? page : Number(cursor || 1);
+            params.set("page", requested);
+            return request("/api/admin/system/logs/groups?" + params, { signal }).then(result => {
+              if (!signal.aborted) groupStatus.textContent = v2("ungrouped", { count: result.ungrouped });
+              return { ...result, nextCursor: requested * limit < result.total ? String(requested + 1) : null };
+            });
+          }
+          groupStatus.textContent = query.causeKey ? v2("view_group_records") : "";
           if (numbered) params.set("page", page);
           else params.set("cursor", cursor || "");
           return request("/api/admin/system/logs?" + params, { signal });
@@ -1973,13 +2265,17 @@
         append: (entries, { target }) => {
           for (const entry of entries) {
             const row = target.insertRow();
-            row.dataset.logKey = entry._id;
-            row.insertCell().append(renderLog(entry));
+            if (entry.group) row.insertCell().append(renderGroup(entry));
+            else {
+              row.dataset.logKey = entry._id;
+              row.insertCell().append(renderLog(entry));
+            }
           }
         }
       });
       const stopWatch = watchJournal("system:log", logStatus, refresh, active, entry => {
-        const { level, status, from, to, q, requestId, traceId } = filterQuery();
+        const { level, status, from, to, q, requestId, traceId, nodeId, serviceRole, releaseSha, causeKey } =
+          filterQuery();
         const band = entry.statusCode == null ? "none" : Math.floor(entry.statusCode / 100) + "xx";
         const time = Date.parse(entry.time);
         if (
@@ -1989,6 +2285,11 @@
           (to && time > Date.parse(to)) ||
           (requestId && requestId !== entry.requestId) ||
           (traceId && traceId.toLowerCase() !== entry.traceId) ||
+          (causeKey && causeKey !== entry.causeKey) ||
+          (nodeId && (nodeId === "unknown" ? Boolean(entry.nodeId) : nodeId !== entry.nodeId)) ||
+          (serviceRole &&
+            (serviceRole === "unknown" ? Boolean(entry.serviceRole) : serviceRole !== entry.serviceRole)) ||
+          (releaseSha && (releaseSha === "unknown" ? Boolean(entry.releaseSha) : releaseSha !== entry.releaseSha)) ||
           (q &&
             ![entry.message, entry.path, entry.requestId, entry.traceId].some(value =>
               String(value ?? "")
@@ -2009,6 +2310,7 @@
         pager.destroy();
       };
       await pager.ready;
+      if (active() && deepLink.get("compare") === "1") openComparison();
     }
 
     return {
@@ -2067,7 +2369,8 @@
           await loadScript("/api/admin/assets/js/admin-updates.js");
           updatesCleanup = window.renderSystemUpdates(panel, vi, {
             canWrite: hasGrant("updates.write"),
-            canManageSecrets: hasGrant("secrets.write")
+            canManageSecrets: hasGrant("secrets.write"),
+            canReadLogs: hasGrant("system.read")
           });
         },
         health: async () => {

@@ -29,6 +29,7 @@ const schema = new mongoose.Schema(
     },
     params: { type: mongoose.Schema.Types.Mixed, default: {} },
     data: { type: mongoose.Schema.Types.Mixed, default: {} },
+    journalScope: { type: String, enum: ["admin_role", "deployment_source", "credential_change", "restore_request"] },
     taskScope: { type: String, enum: ["backup", "update"] },
     dedupeKey: { type: String, maxlength: 200 },
     readAt: { type: Date, default: null, index: true }

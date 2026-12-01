@@ -24,7 +24,7 @@ async function backups(days = 30) {
 
 async function audit(days = 90) {
   const before = cutoff(days);
-  const result = await AuditLog.deleteMany({ createdAt: { $lt: before } });
+  const result = await AuditLog.deleteMany(require("./retention").journalFilter("createdAt", before));
   return { deleted: result.deletedCount || 0, before };
 }
 
@@ -53,7 +53,7 @@ async function emails(days = 90) {
 }
 async function systemLogs(days = 90) {
   const before = cutoff(days);
-  const result = await SystemLog.deleteMany({ time: { $lt: before } });
+  const result = await SystemLog.deleteMany(require("./retention").journalFilter("time", before));
   return { deleted: result.deletedCount || 0, before };
 }
 module.exports = { retentionDays, cutoff, backups, audit, analytics, emails, systemLogs };

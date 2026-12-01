@@ -56,6 +56,10 @@ window.renderRetentionManager = async (host, { has, active = () => true }) => {
           ),
           node("p", t("cutoff", { time: fmt(item.cutoff) }), "text-muted text-break")
         );
+        if (item.heldCount)
+          body.append(
+            node("p", App.t("admin_journal_v2.retention_held", { count: item.heldCount }), "text-muted fs-7")
+          );
         if (item.lastCleanup)
           body.append(
             node(
@@ -148,12 +152,13 @@ window.renderRetentionManager = async (host, { has, active = () => true }) => {
               body: {}
             });
             if (!valid()) return;
-            const text = t("confirm", {
-              name: title,
-              count: plan.candidateCount,
-              cutoff: fmt(plan.before),
-              expires: fmt(plan.expiresAt)
-            });
+            const text =
+              t("confirm", {
+                name: title,
+                count: plan.candidateCount,
+                cutoff: fmt(plan.before),
+                expires: fmt(plan.expiresAt)
+              }) + (plan.heldCount ? "\n" + App.t("admin_journal_v2.retention_held", { count: plan.heldCount }) : "");
             if (!has("retention.write")) {
               await App.alert(text);
               return;

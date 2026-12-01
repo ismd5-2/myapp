@@ -403,6 +403,7 @@ async function inspectHistory(req, historyId) {
   return {
     environment: change.environment || "",
     releaseSha: change.releaseSha || "",
+    note: change.note || "",
     changes: source.map(row => ({ key: row.key, before: safe(row.before), after: safe(row.after) }))
   };
 }

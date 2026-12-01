@@ -11,12 +11,21 @@ const taskAccess = require("./tasks/access");
 
 function visibleTo(userId, user) {
   const scopes = [null];
+  const journalScopes = [null];
   if (user && String(user._id || user.id) === String(userId)) {
     for (const scope of ["backup", "update"]) {
       if (taskAccess.canReadCategory(user, scope)) scopes.push(scope);
     }
+    const journal = require("./journalAlerts");
+    journalScopes.push(...journal.eventNames.filter(event => journal.authorized(user, event)));
   }
-  return { user: userId, visible: { $ne: false }, _trash: { $exists: false }, taskScope: { $in: scopes } };
+  return {
+    user: userId,
+    visible: { $ne: false },
+    _trash: { $exists: false },
+    taskScope: { $in: scopes },
+    journalScope: { $in: journalScopes }
+  };
 }
 
 async function approvalStates(items, userId) {
@@ -117,6 +126,7 @@ async function create({
   lang = "vi",
   dedupeKey,
   taskScope,
+  journalScope,
   skipEmail = false,
   skipPush = false,
   forceInApp = false
@@ -126,7 +136,7 @@ async function create({
 
   const recipient = await preferences.resolve(userId);
   const channel = recipient.preferences[safeCategory];
-  if (taskScope && channel.inApp !== true) return null;
+  if ((taskScope || journalScope) && channel.inApp !== true) return null;
   const values = {
     user: userId,
     source: senderId ? "user" : "system",
@@ -140,7 +150,8 @@ async function create({
     message,
     params,
     data,
-    ...(taskScope ? { taskScope } : {})
+    ...(taskScope ? { taskScope } : {}),
+    ...(journalScope ? { journalScope } : {})
   };
 
   let item;
@@ -168,7 +179,8 @@ async function create({
   }
 
   const payload = serialize(await populateSender(item), lang);
-  if (values.visible) await realtime.emit(realtime.userChannel(userId), "notification:new", taskScope ? {} : payload);
+  if (values.visible)
+    await realtime.emit(realtime.userChannel(userId), "notification:new", taskScope || journalScope ? {} : payload);
 
   if (channel.email === true && !skipEmail) await deliverEmail(recipient.user, payload);
 

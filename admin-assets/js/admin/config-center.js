@@ -614,6 +614,12 @@ window.renderConfigCenter = async (host, ctx) => {
                   : [])
               ])
             );
+          if (ctx.hasGrant("audit.read")) {
+            const history = node("a", App.t("admin_journal_v2.resource_history"), "btn btn-sm btn-light ms-1");
+            history.href =
+              "/admin?" + new URLSearchParams({ tab: "audit", journalResource: "config", journalTarget: item.key });
+            actions.append(history);
+          }
           row.append(actions);
           target.append(row);
           const toggle = actions.querySelector('[data-bs-toggle="dropdown"]');

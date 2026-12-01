@@ -74,6 +74,56 @@ function map(run) {
   };
 }
 
+function rollbackObservation(job) {
+  if (
+    job?.action !== "rollback" ||
+    !/^[a-z0-9]+-[a-f0-9]{8}$/.test(job.id || "") ||
+    !sha.test(job.target || "") ||
+    !["queued", "running", "failed", "success"].includes(job.status)
+  )
+    return null;
+  const occurredAt = job.finishedAt || job.updatedAt || job.startedAt;
+  if (!Number.isFinite(Date.parse(occurredAt))) return null;
+  const runtime = sha.test(job.runtimeSha || "") ? job.runtimeSha : null;
+  const verified = job.status === "success" && runtime === job.target;
+  const status = job.status === "success" && !verified ? "blocked" : job.status;
+  const phase = safeReason(job.message);
+  return {
+    kind: "update.rollback",
+    title: "Production rollback",
+    source: "host",
+    sourceId: "rollback:" + job.id,
+    sourceVersion: Date.parse(occurredAt) * 4 + { queued: 0, running: 1, blocked: 2, failed: 3, success: 3 }[status],
+    nativeStatus: status === "blocked" ? "success_unverified" : job.status,
+    status,
+    stage: phase || status,
+    startedAt: job.startedAt,
+    occurredAt,
+    finishedAt: ["success", "failed"].includes(status) ? occurredAt : null,
+    errorCode: status === "failed" ? phase || "rollback_failed" : "",
+    blockedReason: status === "blocked" ? "rollback_runtime_unverified" : "",
+    resource: { type: "production-rollback", id: job.id },
+    metadata: {
+      sha: job.target,
+      baselineSha: sha.test(job.fromCommit || "") ? job.fromCommit : null,
+      observedSha: runtime
+    }
+  };
+}
+
+async function hostRollbacks() {
+  if (!updates.hostAgentEnabled()) return [];
+  try {
+    const snapshot = await updates.run("history");
+    const jobs = new Map((snapshot?.history || []).filter(row => row.action === "rollback").map(row => [row.id, row]));
+    if (snapshot?.state?.action === "rollback" && !jobs.has(snapshot.state.id))
+      jobs.set(snapshot.state.id, snapshot.state);
+    return [...jobs.values()].map(rollbackObservation).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 function releaseObservation(release) {
   if (release?.repositoryId !== REPO_ID || !hash.test(release.transitionId || "")) return null;
   const timestamp = Date.parse(release.transitionAt);
@@ -131,9 +181,13 @@ async function scan({ mode = "active", cursor = "", limit = 100 } = {}) {
   if (cursor) return { items: [], done: true, available: true };
   try {
     if (mode === "active") {
-      const snapshot = await updates.readProduction();
+      const [snapshot, rollbacks] = await Promise.all([updates.readProduction(), hostRollbacks()]);
       if (snapshot?.transportError || snapshot?.error) throw new Error("release_history_unavailable");
-      return { items: (snapshot?.runs || []).map(map).filter(Boolean).slice(0, limit), done: true, available: true };
+      return {
+        items: [...rollbacks, ...(snapshot?.runs || []).map(map).filter(Boolean)].slice(0, limit),
+        done: true,
+        available: true
+      };
     }
     const candidate = await updates.run("update-email-status");
     const observed = releaseObservation(candidate?.release);
@@ -144,6 +198,7 @@ async function scan({ mode = "active", cursor = "", limit = 100 } = {}) {
 }
 
 async function get(sourceId) {
+  if (sourceId.startsWith("rollback:")) return (await hostRollbacks()).find(row => row.sourceId === sourceId) || null;
   if (sourceId.startsWith("analysis:")) {
     const { release } = await updates.run("update-email-status");
     const row = releaseObservation(release);
@@ -156,11 +211,12 @@ async function get(sourceId) {
 
 module.exports = {
   id,
-  kinds: ["update.deploy.manual", "update.deploy.auto", "update.check"],
+  kinds: ["update.deploy.manual", "update.deploy.auto", "update.check", "update.rollback"],
   available: updates.hostAgentEnabled,
   scan,
   get,
   map,
   releaseObservation,
+  rollbackObservation,
   afterApply
 };

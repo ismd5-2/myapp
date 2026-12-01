@@ -35,7 +35,8 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
     opener = null,
     serial = 0,
     pendingTimer = null,
-    selectedTab = "overview";
+    selectedTab = "overview",
+    disposeEvidence = null;
   const button = (text, action, kind = "light-primary") => {
     const b = el("button", text, "btn btn-sm btn-" + kind);
     b.type = "button";
@@ -168,6 +169,160 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
       throw error;
     }
   }
+  function mountEvidence(parent, incidentId) {
+    const v2 = (key, vars) => App.t(`admin_journal_v2.${key}`, vars);
+    const disclosure = el("details", "", "border rounded p-3 my-4");
+    disclosure.append(el("summary", v2("evidence"), "fw-semibold"));
+    const viewport = el("div", "", "table-responsive");
+    const table = el("table", "", "table table-sm align-middle w-100");
+    const header = table.createTHead().insertRow();
+    header.append(...["record_id", "evidence_note", "evidence_until"].map(key => el("th", v2(key))));
+    const body = table.createTBody();
+    viewport.append(table);
+    disclosure.append(viewport);
+    parent.append(disclosure);
+    const active = () => !disposed && selected === incidentId && disclosure.isConnected;
+    const lifetime = new AbortController();
+    let pager;
+    const canWrite = has("incidents.write");
+    const canHold = has("retention.write");
+    const endpoint = "/" + encodeURIComponent(incidentId) + "/evidence";
+    let edit;
+    if (canWrite) {
+      const form = el("form", "", "d-flex flex-column gap-2 mt-4");
+      const type = el("select", "", "form-select form-select-sm");
+      for (const key of ["audit", "system"]) {
+        if (!has(key === "audit" ? "audit.read" : "system.read")) continue;
+        const choice = el("option", v2("evidence_" + key));
+        choice.value = key;
+        type.append(choice);
+      }
+      const label = (key, control) => {
+        const row = el("label", v2(key), "form-label");
+        row.append(control);
+        form.append(row);
+      };
+      label("evidence_type", type);
+      const record = el("input", "", "form-control form-control-sm");
+      record.required = true;
+      record.pattern = "[a-fA-F0-9]{24}";
+      label("record_id", record);
+      const note = el("textarea", "", "form-control form-control-sm");
+      note.maxLength = 500;
+      label("evidence_note", note);
+      const reason = el("input", "", "form-control form-control-sm");
+      reason.maxLength = 240;
+      label("evidence_reason", reason);
+      const change = el("input", "", "form-check-input");
+      change.type = "checkbox";
+      const date = el("input", "", "form-control form-control-sm");
+      date.type = "datetime-local";
+      date.disabled = true;
+      if (canHold) {
+        label("evidence_update_hold", change);
+        label("evidence_until_or_release", date);
+        change.onchange = () => {
+          date.disabled = !change.checked;
+          reason.required = change.checked;
+        };
+      }
+      let revision = 0;
+      edit = row => {
+        type.value = row.recordType;
+        record.value = row.recordId;
+        note.value = row.note || "";
+        reason.value = row.reason || "";
+        revision = row.revision;
+        change.checked = false;
+        date.disabled = true;
+        reason.required = false;
+        const time = row.holdUntil && new Date(row.holdUntil);
+        date.value = time ? new Date(+time - time.getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
+        record.readOnly = true;
+        type.disabled = true;
+        record.focus();
+      };
+      const save = el("button", v2("evidence_save"), "btn btn-sm btn-primary align-self-start");
+      save.type = "submit";
+      const reset = button(v2("evidence_new"), () => {
+        form.reset();
+        revision = 0;
+        date.disabled = true;
+        type.disabled = false;
+        record.readOnly = false;
+        reason.required = false;
+      });
+      form.append(save, reset);
+      form.onsubmit = async event => {
+        event.preventDefault();
+        if (save.disabled) return;
+        const payload = {
+          recordType: type.value,
+          recordId: record.value.trim().toLowerCase(),
+          revision,
+          note: note.value,
+          reason: reason.value
+        };
+        const releasing = canHold && change.checked && !date.value;
+        if (releasing && !(await App.confirm(v2("evidence_release_confirm")))) return;
+        if (!active()) return;
+        if (canHold && change.checked) payload.holdUntil = date.value ? new Date(date.value).toISOString() : null;
+        save.disabled = true;
+        try {
+          const item = await request(endpoint, { method: "PUT", body: payload, signal: lifetime.signal });
+          if (!active()) return;
+          edit(item);
+          App.toast(v2("evidence_saved"));
+          await pager?.refresh();
+        } catch (error) {
+          if (active()) App.toast(error.message, true);
+        } finally {
+          save.disabled = false;
+        }
+      };
+      disclosure.append(form);
+    }
+    disclosure.addEventListener("toggle", () => {
+      if (!disclosure.open || pager || !active()) return;
+      pager = App.ui.dataTable({
+        tableId: "admin.incident-evidence",
+        target: body,
+        mode: "page",
+        isActive: active,
+        fetchPage: ({ page, limit, signal }) =>
+          request(endpoint + "?" + new URLSearchParams({ page, limit }), { signal }),
+        append: (items, { target }) => {
+          for (const item of items) {
+            const row = target.insertRow(),
+              first = row.insertCell(),
+              notes = row.insertCell(),
+              until = row.insertCell();
+            if (item.available) {
+              const link = el("a", item.label || item.recordId, "text-break");
+              link.href =
+                "/admin?" +
+                new URLSearchParams(
+                  item.recordType === "audit"
+                    ? { tab: "audit", auditId: item.recordId }
+                    : { tab: "logs", recordId: item.recordId }
+                );
+              first.append(link);
+            } else first.append(el("span", v2("evidence_missing"), "text-muted"));
+            first.append(el("small", item.recordId, "d-block text-muted text-break"));
+            notes.append(el("div", item.note || "—", "text-break"));
+            if (item.reason) notes.append(el("small", item.reason, "d-block text-muted text-break"));
+            until.textContent = item.holdUntil ? fmt(item.holdUntil) : "—";
+            if (edit && item.available) until.append(button(v2("evidence_edit"), () => edit(item), "light"));
+          }
+        }
+      });
+    });
+    disposeEvidence = () => {
+      lifetime.abort();
+      pager?.destroy();
+      disposeEvidence = null;
+    };
+  }
   async function refresh() {
     if (!selected || disposed) return;
     const token = ++serial;
@@ -175,6 +330,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
     if (disposed || token !== serial || assignmentActive) return;
     const item = data.item;
     const initial = document.activeElement === container;
+    disposeEvidence?.();
     container.replaceChildren();
     const header = el("div", "", "d-flex align-items-start gap-3 border-bottom p-5");
     const heading = el("div", "", "flex-grow-1 min-w-0");
@@ -193,6 +349,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
     const body = el("div", "", "p-5 overflow-auto flex-grow-1 min-w-0");
     container.append(body);
     const section = panels(body, ["overview", "timeline", "actions", "technical"]);
+    if (has("audit.read") || has("system.read")) mountEvidence(section.overview, item._id);
     for (const [key, value] of [
       ["episode", item.episode || 1],
       ["count", item.count],
@@ -581,6 +738,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
       serial++;
       clearTimeout(pendingTimer);
       App.socket?.off("core:incidents", event);
+      disposeEvidence?.();
       drawer?.hide();
       drawer?.destroy();
       container?.remove();
