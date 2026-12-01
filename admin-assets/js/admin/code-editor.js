@@ -1328,7 +1328,7 @@
       await loadChanges().catch(() => {});
       App.toast([t("save_result", { saved, count: files.length }), ...failed].join(" · "), saved !== files.length);
     }
-    async function reviewRelease({ files, baseSha, runtimeSha }, target) {
+    async function reviewRelease({ files, baseSha, runtimeSha, retry }, target) {
       const summary = node("div", "", "text-start text-break");
       const reads = new AbortController();
       const disposeDiffs = [];
@@ -1358,12 +1358,49 @@
         confirmButtonText: t(target ? "publish" : "apply_release"),
         cancelButtonText: t("apply_cancel")
       };
-      if (!target)
+      if (target) {
+        const resume = retry?.repository === target.repository;
+        const details = node("div", "", "mt-4");
+        if (resume) details.append(node("p", t("release_commit_locked"), "text-muted"));
+        if (!resume || retry.commitMessage) {
+          const message = node("input", "", "form-control");
+          message.type = "text";
+          message.id = "code-editor-commit-message";
+          message.name = "commitMessage";
+          message.required = !resume;
+          message.readOnly = resume;
+          message.value = resume ? retry.commitMessage : "";
+          const messageLabel = node("label", t("release_commit_message"), "form-label");
+          messageLabel.htmlFor = message.id;
+          const description = node("textarea", "", "form-control");
+          description.id = "code-editor-commit-description";
+          description.name = "commitDescription";
+          description.rows = 4;
+          description.readOnly = resume;
+          description.value = resume ? retry.commitDescription || "" : "";
+          const descriptionLabel = node("label", t("release_commit_description"), "form-label mt-3");
+          descriptionLabel.htmlFor = description.id;
+          details.append(messageLabel, message, descriptionLabel, description);
+          if (!resume)
+            options.preConfirm = () => {
+              const commitMessage = message.value.trim();
+              const commitDescription = description.value.trim();
+              if (!commitMessage || [...commitMessage].length > 120 || [...commitDescription].length > 4000) {
+                window.Swal.showValidationMessage(t("release_publish_commit_details"));
+                (!commitMessage || [...commitMessage].length > 120 ? message : description).focus();
+                return false;
+              }
+              return { commitMessage, commitDescription };
+            };
+        }
+        summary.append(details);
+      } else {
         Object.assign(options, {
           input: "radio",
           inputOptions: { run: t("apply_run_tests"), skip: t("apply_skip_tests") },
           inputValue: "run"
         });
+      }
       try {
         return await window.Swal.fire(options);
       } finally {
@@ -1412,12 +1449,18 @@
       const changes = await changesForRelease();
       if (!changes) return;
       const target = await request(base + "/publication/target", { signal: signal.signal });
-      if (!alive() || !(await reviewRelease(changes, target))?.isConfirmed || !alive()) return;
+      if (!alive()) return;
+      const selection = await reviewRelease(changes, target);
+      if (!selection?.isConfirmed || !alive()) return;
       if (changed()) {
         App.toast(t("save_all_first"), true);
         return;
       }
-      const data = await mutate("publish", { revision: changes.revision, repository: target.repository });
+      const data = await mutate("publish", {
+        revision: changes.revision,
+        repository: target.repository,
+        ...selection.value
+      });
       if (data) renderPublication(data);
     }
     return {

@@ -122,6 +122,34 @@ function editorCommand(array $args, string $cwd, int $seconds = 60, ?string $rec
 function editorGit(array $args, string $cwd = APP_DIR): string {
     return editorCommand(array_merge(['git', '-c', 'core.hooksPath=/dev/null'], $args), $cwd);
 }
+function editorCommitDetails(array $input): ?array {
+    if (!array_key_exists('commitMessage', $input) && !array_key_exists('commitDescription', $input)) return null;
+    $title = $input['commitMessage'] ?? null;
+    $body = array_key_exists('commitDescription', $input) ? $input['commitDescription'] : '';
+    if (!is_string($title) || !is_string($body) ||
+        preg_match('/[\x00-\x1f\x7f\x{85}\x{2028}\x{2029}]/u', $title) !== 0 ||
+        preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/u', $body) !== 0)
+        throw new RuntimeException('publish_commit_details');
+    $title = preg_replace('/^\s+|\s+$/u', '', $title);
+    $body = preg_replace('/^\s+|\s+$/u', '', str_replace(["\r\n", "\r"], "\n", $body));
+    if (!preg_match('/^.{1,120}$/usD', $title) || !preg_match('/^.{0,4000}$/usD', $body))
+        throw new RuntimeException('publish_commit_details');
+    return ['commitMessage' => $title, 'commitDescription' => $body];
+}
+function editorCommit(string $tree, string $id, ?array $details): void {
+    $args = ['-c', 'user.name=QuangIT Code Editor', '-c', 'user.email=editor@localhost',
+        'commit', '--cleanup=verbatim', '-m', $details['commitMessage'] ?? 'feat: publish editor changes ' . $id];
+    if (($details['commitDescription'] ?? '') !== '') array_push($args, '-m', $details['commitDescription']);
+    editorGit($args, $tree);
+}
+function editorSquashPayload(string $sha, ?array $details): array {
+    $payload = ['sha' => $sha, 'merge_method' => 'squash'];
+    if ($details !== null) {
+        $payload['commit_title'] = $details['commitMessage'];
+        $payload['commit_message'] = $details['commitDescription'];
+    }
+    return $payload;
+}
 function editorGithubToken(): string {
     static $token = '', $refreshAt = 0;
     if (time() >= $refreshAt) {
@@ -219,7 +247,7 @@ function editorAppPr(array $pr, string $repository, string $branch, string $sha,
 }
 
 function editorOpenPr(string $repository, string $branch, string $sha, string $base, array $identity, bool $public,
-                      ?callable $api = null): array {
+                      ?callable $api = null, ?array $details = null): array {
     $api ??= 'editorGithubApi';
     $head = explode('/', $repository, 2)[0] . ':' . $branch;
     $query = http_build_query(['head' => $head, 'base' => 'main', 'state' => 'open', 'per_page' => 2], '', '&', PHP_QUERY_RFC3986);
@@ -230,9 +258,9 @@ function editorOpenPr(string $repository, string $branch, string $sha, string $b
         throw new RuntimeException('publish_stale');
     }
     return $api($repository, 'create_editor_pr', '/pulls', [
-        'title' => 'feat: editor changes ' . substr($branch, strlen('editor/')),
+        'title' => $details['commitMessage'] ?? 'feat: editor changes ' . substr($branch, strlen('editor/')),
         'head' => $branch, 'base' => 'main',
-        'body' => 'User submitted saved source changes using Push GitHub. Offline source checks passed. Wait for exact-head GitHub CI before automatic merge; production uses the existing main deployment pipeline. No Full CI requested.',
+        'body' => $details['commitDescription'] ?? 'User submitted saved source changes using Push GitHub. Offline source checks passed. Wait for exact-head GitHub CI before automatic merge; production uses the existing main deployment pipeline. No Full CI requested.',
     ]);
 }
 function editorChecks(array $data, string $sha, ?string $verifiedEditorBranch = null): array {
@@ -335,6 +363,10 @@ function editorStart(string $id, string $sha, string $input, string $mode = 'pus
                 throw new RuntimeException('publish_path');
             if (($decoded['unlimited'] ?? false) !== true && strlen($input) > 20971520) throw new RuntimeException('publish_limit');
             $files = editorFiles($decoded);
+            if ($mode === 'push' && ($details = editorCommitDetails($decoded)) !== null) {
+                $decoded = array_replace($decoded, $details);
+                $state['customCommit'] = true;
+            }
             if (in_array($mode, ['apply', 'check'], true)) {
                 if (!is_bool($decoded['runTests'] ?? null) || !preg_match('/^[a-f0-9]{40}$/D', $decoded['runtimeSha'] ?? '')
                     || !preg_match('/^[a-f0-9]{24}$/D', $decoded['owner'] ?? '')) throw new RuntimeException('publish_path');
@@ -344,7 +376,8 @@ function editorStart(string $id, string $sha, string $input, string $mode = 'pus
                 $state['tests'] = $decoded['runTests'] ? 'pending' : 'skipped';
             }
         } catch (Throwable $e) {
-            $code = in_array($e->getMessage(), ['publish_limit','publish_path','publish_secret'], true) ? $e->getMessage() : 'publish_path';
+            $code = in_array($e->getMessage(), ['publish_limit','publish_path','publish_secret','publish_commit_details'], true)
+                ? $e->getMessage() : 'publish_path';
             $state = array_merge($state, ['status' => 'failed', 'code' => $code]);
             editorWrite($receipt, $state);
             return $state;
@@ -391,7 +424,7 @@ function editorFailure(array $state, Throwable $error): array {
             !in_array($error->getCode(), [401, 403, 404, 409, 422], true) ? 'unknown' : 'failed',
             'code' => 'github_preflight', 'failure' => $error->result()];
     }
-    $known = ['publish_limit','publish_path','publish_secret','publish_stale','ci_failed','ci_incomplete',
+    $known = ['publish_limit','publish_path','publish_secret','publish_stale','publish_commit_details','ci_failed','ci_incomplete',
         'ci_timeout','deploy_failed','deploy_timeout','merge_blocked','github_permission','github_app_permissions','publish_command'];
     $definitive = in_array($error->getCode(), [401, 403], true) || in_array($error->getMessage(), $known, true);
     $unknown = in_array($state['status'] ?? '', ['pushing', 'merging'], true) && !$definitive;
@@ -415,6 +448,7 @@ function editorWorker(string $id, string $base): void {
         editorWrite($receipt, $state);
     };
     try {
+        $details = null;
         if (($state['resume'] ?? false) === true) {
             $set('checking', ['step' => 'create_pr']);
             [$repository, $identity, $public] = editorGithubContext($base, $state['repository']);
@@ -422,11 +456,16 @@ function editorWorker(string $id, string $base): void {
             $ref = editorGithubApi($repository, 'read_editor_branch', '/git/ref/heads/' . $branch);
             if (($ref['ref'] ?? '') !== 'refs/heads/' . $branch || ($ref['object']['sha'] ?? '') !== $sha)
                 throw new RuntimeException('publish_stale');
+            if (($state['customCommit'] ?? false) === true) {
+                $parts = explode("\n\n", editorGit(['show', '-s', '--encoding=UTF-8', '--format=%B', $sha]), 2);
+                $details = editorCommitDetails(['commitMessage' => $parts[0], 'commitDescription' => $parts[1] ?? '']);
+            }
         } else {
             $set('checking');
             $submission = json_decode((string) file_get_contents($input), true, 512, JSON_THROW_ON_ERROR);
             $files = editorFiles($submission);
             $mode = $state['mode'] ?? 'push';
+            if ($mode === 'push') $details = editorCommitDetails($submission);
             $apply = $mode === 'apply';
             $previousMask = umask(0022);
             try {
@@ -444,8 +483,7 @@ function editorWorker(string $id, string $base): void {
             editorGit(['diff', '--check'], $tree);
             $paths = array_column($files, 'path');
             editorGit(array_merge(['add', '--'], $paths), $tree);
-            editorGit(['-c', 'user.name=QuangIT Code Editor', '-c', 'user.email=editor@localhost',
-                'commit', '-m', 'feat: publish editor changes ' . $id], $tree);
+            editorCommit($tree, $id, $details);
             $sha = editorGit(['rev-parse', 'HEAD'], $tree);
             $set('checking', ['sha' => $sha]);
             if (!$apply || $submission['runTests']) {
@@ -503,7 +541,7 @@ function editorWorker(string $id, string $base): void {
             unset($token);
         }
         $set('pushing', ['step' => 'create_pr']);
-        $pr = editorOpenPr($repository, $branch, $sha, $base, $identity, $public);
+        $pr = editorOpenPr($repository, $branch, $sha, $base, $identity, $public, details: $details);
         if (!is_int($pr['number'] ?? null) || !editorAppPr($pr, $repository, $branch, $sha, $base, $identity, $public)) throw new RuntimeException('github_permission');
         $set('ci', ['step' => 'ci', 'prNumber' => $pr['number'], 'url' => $pr['html_url']]);
         $deadline = time() + 2700;
@@ -529,7 +567,7 @@ function editorWorker(string $id, string $base): void {
                     throw new RuntimeException('ci_incomplete');
                 $set('merging', ['step' => 'merge']);
                 $merged = editorGithubApi($repository, 'merge_editor_pr', '/pulls/' . $pr['number'] . '/merge',
-                    ['sha' => $sha, 'merge_method' => 'squash'], 'PUT');
+                    editorSquashPayload($sha, $details), 'PUT');
                 if (($merged['merged'] ?? false) !== true || !preg_match('/^[a-f0-9]{40}$/D', $merged['sha'] ?? ''))
                     throw new RuntimeException('merge_blocked');
                 $set('deploying', ['step' => 'deploy', 'mergeSha' => $merged['sha']]);

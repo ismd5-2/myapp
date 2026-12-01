@@ -902,13 +902,29 @@ test(
         document.querySelector(".swal2-popup")?.textContent.includes("ismd5-2/myapp")
       );
       assert.deepEqual(pushed, [], "the repository preview does not submit a push");
+      const message = ".swal2-popup #code-editor-commit-message";
+      const description = ".swal2-popup #code-editor-commit-description";
+      await own.page.waitForSelector(message);
+      await own.page.waitForSelector(description);
+      await own.page.click(".swal2-confirm");
+      await own.page.waitForSelector(".swal2-validation-message", { visible: true });
+      assert.deepEqual(pushed, [], "a blank commit message prevents submission");
+      await own.page.type(message, "Fix worker logging");
+      await own.page.type(description, "Remove temporary logs.\nKeep error logs.");
       await own.page.click(".swal2-confirm");
       await own.page.waitForFunction(() =>
         document.querySelector("[data-code-editor]").innerText.includes("Waiting for GitHub CI")
       );
       assert.deepEqual(
         pushed,
-        [{ revision: "a".repeat(64), repository: "ismd5-2/myapp" }],
+        [
+          {
+            revision: "a".repeat(64),
+            repository: "ismd5-2/myapp",
+            commitMessage: "Fix worker logging",
+            commitDescription: "Remove temporary logs.\nKeep error logs."
+          }
+        ],
         "one explicit request submits the saved batch to the confirmed repository"
       );
       assert.equal(
