@@ -45,7 +45,7 @@ test("audit log requests numbered pages or cursor batches through one managed ta
   assert.match(audit, /fetchPage: \(\{ page, cursor, limit, query, signal, numbered \}\)/);
   assert.match(audit, /if \(numbered\) params\.set\("page", String\(page\)\)/);
   assert.match(audit, /else if \(cursor\) params\.set\("cursor", cursor\)/);
-  assert.match(audit, /infinite\?\.destroy\(\)/);
+  assert.match(audit, /infinite\.destroy\(\)/);
   assert.doesNotMatch(audit, /window\.App\.infiniteTable/);
   assert.doesNotMatch(audit, /Load more/);
   assert.doesNotMatch(audit, /Xem thêm/);

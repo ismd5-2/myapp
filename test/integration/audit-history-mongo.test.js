@@ -130,11 +130,30 @@ test(
         actor: people[0]._id,
         action: "legacy.update",
         resource: "config",
-        metadata: { key: "smtp_password", value: "legacy-secret" }
+        metadata: { key: "smtp_password", value: "legacy-secret" },
+        before: { key: "smtp_password", value: "legacy-before" },
+        after: { key: "smtp_password", value: "legacy-after" },
+        actorSnapshot: { username: "historical-operator", email: "historical@example.invalid" },
+        ip: "203.0.113.17",
+        changes: [
+          { field: "smtp.password", before: "legacy-before", after: "legacy-after" },
+          { field: "value", before: "legacy-before", after: "legacy-after" },
+          { field: "enabled", before: false, after: true }
+        ]
       });
       const detail = await request("/api/admin/audit/" + legacy._id);
       assert.equal(detail.data.metadata.value, audit.REDACTED);
       assert.equal(detail.data.actor.name, "admin");
+      assert.doesNotMatch(JSON.stringify(detail.data), /legacy-before|legacy-after|legacy-secret/);
+      assert.equal(detail.data.changes[1].before, audit.REDACTED);
+      assert.equal(detail.data.changes[2].before, false);
+      for (const q of ["historical-operator", "historical@example.invalid", "203.0.113.17"]) {
+        const summary = await request("/api/admin/audit?view=summary&page=1&q=" + encodeURIComponent(q));
+        assert.equal(summary.data.total, 1);
+        const [row] = summary.data.items;
+        assert.equal(row._id, String(legacy._id));
+        for (const key of ["changes", "before", "after", "metadata", "ip"]) assert.equal(key in row, false);
+      }
       assert.equal((await request("/api/admin/audit/" + legacy._id, tokens[1])).httpStatus, 403);
       const first = await request("/api/admin/audit?limit=1&resource=config");
       assert.equal(first.data.items.length, 1);
@@ -203,6 +222,89 @@ test(
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
       await require("node:fs/promises").rm(temporaryRoot, { recursive: true, force: true });
+    }
+  }
+);
+
+test(
+  "system log history pages preserve distinct events, filter by correlation and protect details",
+  { skip: !isolated && "requires disposable app_ci MongoDB" },
+  async () => {
+    const SystemLog = require("../../models/SystemLog");
+    await mongoose.connect(uri.replace(/app_ci$/, "app_ci_system_log_history"));
+    const server = require("node:http").createServer(createApp());
+    try {
+      await mongoose.connection.dropDatabase();
+      globalThis.configs = Object.freeze({
+        setup_completed: true,
+        analytics_enabled: false,
+        single_login_session: false
+      });
+      const session = async role => {
+        const person = await User.create({
+          name: role,
+          username: "log_history_" + role,
+          email: role + "@system-log-history.example.invalid",
+          passwordHash: "unused",
+          role,
+          settings: { loginAlerts: false }
+        });
+        return (await auth.createSession(person, { ip: "127.0.0.1", get: () => "test" })).token;
+      };
+      const admin = await session("admin");
+      const outsider = await session("user");
+      await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+      const request = async (query, token = admin) => {
+        const response = await deviceFetch(
+          "http://127.0.0.1:" + server.address().port + "/api/admin/system/logs" + query,
+          {
+            headers: token ? { authorization: "Bearer " + token } : {}
+          }
+        );
+        return { status: response.status, data: (await response.json()).data };
+      };
+      const traceId = "a".repeat(32);
+      const [duplicateA, duplicateB] = await SystemLog.insertMany(
+        Array.from({ length: 3101 }, () => ({
+          time: new Date("2026-11-28T05:10:00Z"),
+          level: "warn",
+          message: "journal.fixture duplicates",
+          path: "/example/journal",
+          requestId: "request-fixture",
+          statusCode: 422,
+          details: { traceId, password: "legacy-only", level: "error", error: { stack: "trace details" } }
+        }))
+      );
+      const page = await request("?page=62&limit=50&level=warn&status=4xx&traceId=" + traceId.toUpperCase());
+      assert.equal(page.data.total, 3101);
+      const final = await request("?page=63&limit=50&requestId=request-fixture&q=%2Fexample%2Fjournal");
+      assert.deepEqual(
+        final.data.items.map(entry => entry._id),
+        [String(duplicateA._id)]
+      );
+      assert.ok(page.data.items.some(entry => entry._id === String(duplicateB._id)));
+      assert.equal(page.data.items[0].error, undefined);
+      const firstBatch = await request("?cursor=&limit=10&requestId=request-fixture");
+      const secondBatch = await request("?limit=10&cursor=" + firstBatch.data.nextCursor);
+      assert.equal(firstBatch.data.items.length, 10);
+      assert.equal(secondBatch.data.items.length, 10);
+      assert.ok(secondBatch.data.items.every(row => row._id < firstBatch.data.nextCursor));
+      assert.equal((await request("?page=1&after=" + duplicateA._id)).status, 400);
+      assert.equal((await request("?traceId=not-a-trace")).status, 400);
+      const legacy = await request("?after=" + duplicateA._id + "&limit=1");
+      assert.equal(legacy.data[0]._id, String(duplicateB._id));
+      const detailPath = "/" + duplicateA._id;
+      assert.equal((await request(detailPath, null)).status, 401);
+      assert.equal((await request(detailPath, outsider)).status, 403);
+      const detail = await request(detailPath);
+      assert.equal(detail.data.level, "warn");
+      assert.equal(detail.data.traceId, traceId);
+      assert.equal(detail.data.error.stack, "trace details");
+      assert.doesNotMatch(JSON.stringify(detail.data), /legacy-only/);
+    } finally {
+      if (server.listening) await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
     }
   }
 );

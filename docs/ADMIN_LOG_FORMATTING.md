@@ -17,6 +17,6 @@ Admin Dashboard → Hệ thống → Logs và Hệ thống nâng cao → Docker 
 - **Không sửa `services/logger.js`, Mongo SystemLog, stdout/stderr JSON, Docker API, socket hoặc file log.** Log máy đọc được giữ nguyên.
 - Giao diện Docker có nút `Xem log gốc` / `Xem log dễ đọc`; tìm kiếm so cả raw và thông điệp, download vẫn là dữ liệu gốc do backend cung cấp.
 - Dòng văn bản thường và JSON lỗi cú pháp hiển thị nguyên văn, không nuốt log. Không dùng `innerHTML`; chỉ tạo DOM bằng `textContent` nên văn bản HTML trong log không thực thi. Giữ giới hạn 500 dòng, tail 50/100/200/500, pause, autoscroll, reconnect và quyền `docker.logs`.
-- System Logs vẫn có phần mở rộng JSON gốc để xem stack/request context.
+- System Logs tra cứu cảnh báo và lỗi đã lưu theo trang. Chi tiết tải khi mở và hiển thị JSON đã lọc để xem stack hoặc ngữ cảnh yêu cầu. Bảng dùng giờ trình duyệt, cùng múi giờ với bộ lọc. JSON chi tiết giữ thời gian UTC.
 - Bổ sung `log_format.<key>` tương ứng trong cả `locales/vi.json`, `locales/en.json` nếu muốn đặt tên dễ đọc cho sự kiện mới, không sửa formatter.
 - Chỉ chạy Fast CI + bài nghiệm thu trình duyệt liên quan. **Không Full CI** nếu chủ dự án chưa yêu cầu.

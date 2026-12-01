@@ -5,7 +5,7 @@ const AuditLog = require("../models/AuditLog");
 const logger = require("./logger");
 const mongoose = require("mongoose");
 const AppError = require("./appError");
-const { sanitize, changes, normalizeIp, REDACTED } = require("./auditSanitizer");
+const { sanitize, sanitizeEntry, changes, normalizeIp, REDACTED } = require("./auditSanitizer");
 
 function context(req) {
   return {
@@ -114,4 +114,4 @@ async function operation(req, details, work) {
     throw error;
   }
 }
-module.exports = { record, transaction, operation, sanitize, normalizeIp, REDACTED };
+module.exports = { record, transaction, operation, sanitize, sanitizeEntry, normalizeIp, REDACTED };

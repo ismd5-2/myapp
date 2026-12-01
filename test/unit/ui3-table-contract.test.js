@@ -109,7 +109,7 @@ test("UI3 Database Workbench uses shared DataTables for Query and Advisor", () =
   assert.match(src, /infinite\?\.destroy\(\)/);
 });
 
-test("UI3 Outbox and Audit use one remote cursor owner and socket-safe reload", () => {
+test("UI3 Outbox and Audit use one remote cursor owner and clean up their live listeners", () => {
   const outbox = source("admin-assets/js/admin-operations.js")
     .split("window.renderEmailOutbox")[1]
     .split("window.renderOperations")[0];
@@ -118,7 +118,7 @@ test("UI3 Outbox and Audit use one remote cursor owner and socket-safe reload", 
   assert.match(outbox, /limit: 10/);
   assert.match(audit, /App\.ui\.dataTable\(/);
   assert.match(audit, /tableId: "admin.audit"/);
-  assert.match(audit, /infinite\?\.refresh\(/);
+  assert.doesNotMatch(audit, /infinite\?\.refresh\(/);
   for (const [name, src] of [
     ["outbox", outbox],
     ["audit", audit]
@@ -126,11 +126,12 @@ test("UI3 Outbox and Audit use one remote cursor owner and socket-safe reload", 
     assert.match(src, /mode: "cursor"/, name);
     assert.match(src, /\{ signal \}/, name);
     assert.match(src, /infinite\?\.reload\(/, name);
-    assert.match(src, /infinite\?\.destroy\(/, name);
+    assert.match(src, /infinite(?:\?)?\.destroy\(/, name);
     assert.doesNotMatch(src, /App\.infiniteTable\(/, name);
   }
-  assert.match(audit, /new URLSearchParams\(query\)/);
-  assert.match(audit, /socket\?\.off\("admin:audit", sync\)/);
+  assert.match(audit, /new URLSearchParams\(\{ \.\.\.query, view: "summary" \}\)/);
+  assert.match(audit, /const unwatch = watchJournal\("admin:audit"/);
+  assert.match(audit, /unwatch\(\)/);
   assert.match(outbox, /App\.socket\?\.off\("email:outbox", refresh\)/);
 });
 

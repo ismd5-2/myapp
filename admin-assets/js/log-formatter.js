@@ -154,11 +154,11 @@
       line.append(raw);
       return line;
     }
-    const clock = time(log.time);
+    const clock = options.formatTime ? options.formatTime(log.time) : time(log.time);
     if (clock) {
       const stamp = element("time", clock, "font-monospace fs-8 text-muted text-nowrap");
       stamp.dateTime = log.time;
-      stamp.title = t("timestamp_utc");
+      if (!options.formatTime) stamp.title = t("timestamp_utc");
       line.append(stamp);
     }
     const [color, iconName] = colors[log.level] || colors.log;
