@@ -234,6 +234,20 @@ test(
       await page.waitForFunction(() => document.querySelectorAll("[data-task-center-row]").length === 2, {
         timeout: 20000
       });
+      await page.waitForFunction(() => document.querySelectorAll("[data-task-center-running-row]").length === 1);
+      assert.equal(
+        await page.$eval(
+          "[data-task-center-running-row] .progress-bar",
+          bar => bar.classList.contains("bg-primary") && bar.getAttribute("aria-valuenow") === "37"
+        ),
+        true
+      );
+      assert.equal(
+        await page.$$eval("[data-task-center-row] .progress-bar", bars =>
+          bars.some(bar => bar.classList.contains("bg-success") && bar.getAttribute("aria-valuenow") === "100")
+        ),
+        true
+      );
       await page.waitForFunction(() => {
         const warning = document.querySelector("[data-task-center-restore-warning]");
         return warning && !warning.hidden;
@@ -286,6 +300,15 @@ test(
       assert.deepEqual(errors, []);
       await page.close();
 
+      const waiting = await SystemTask.create({
+        kind: "core.job",
+        category: "application",
+        status: "waiting",
+        title: "Waiting for fixture",
+        progress: 20,
+        progressMode: "determinate"
+      });
+      await SystemTask.updateOne({ _id: backupTasks[0]._id }, { $set: { progress: 41, progressMode: "determinate" } });
       const adminSession = await services.auth.createSession(admin, { get: () => "UTC notice", ip: "127.0.0.1" });
       const oldNotice = await services.notification.create({
         userId: admin.id,
@@ -320,6 +343,23 @@ test(
         { timeout: 15000 },
         backupTasks[0].id
       );
+      for (const [id, color, percent] of [
+        [waiting.id, "warning", "20"],
+        [backupTasks[0].id, "danger", "41"]
+      ]) {
+        const selector = '[data-task-center-row="' + id + '"] .progress-bar';
+        await personal.waitForSelector(selector);
+        assert.equal(
+          await personal.$eval(
+            selector,
+            (bar, color, percent) =>
+              bar.classList.contains("bg-" + color) && bar.getAttribute("aria-valuenow") === percent,
+            color,
+            percent
+          ),
+          true
+        );
+      }
       await personal.close();
       t.diagnostic("Scoped rows: " + coreTasks.length + "; excluded category rows: " + backupTasks.length);
     } finally {

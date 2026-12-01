@@ -122,6 +122,68 @@
     instance.show();
     return ctx;
   }
+  const transportOutcome = item =>
+    item.transportOutcome || { sent: "accepted", failed: "rejected" }[item.status] || "unknown";
+  function transportLabel(outcome) {
+    switch (outcome) {
+      case "accepted":
+        return App.t("nc.email_transport_accepted");
+      case "rejected":
+        return App.t("nc.email_transport_rejected");
+      default:
+        return App.t("nc.email_transport_unknown");
+    }
+  }
+  async function inspectSent(item, trigger) {
+    const ctx = modal(item.subject || App.t("email_batches.details"));
+    ctx.el.dataset.sentEmailDetail = "1";
+    ctx.el.addEventListener("hidden.bs.modal", () => {
+      if (trigger?.isConnected) trigger.focus({ preventScroll: true });
+    });
+    const status = n("div", App.t("frontend.scripts.loading_more_data"), "text-muted");
+    status.setAttribute("role", "status");
+    ctx.body.append(status);
+    try {
+      const detail = await ctx.request("/api/admin/emails/" + encodeURIComponent(item._id));
+      if (!ctx.active()) return;
+      const fields = n("dl", "", "row mb-3");
+      const deliveryLabels = new Map([
+        ["delivered", App.t("nc.email_delivery_delivered")],
+        ["bounced", App.t("nc.email_delivery_bounced")],
+        ["complaint", App.t("nc.email_delivery_complaint")],
+        ["unknown", App.t("nc.email_delivery_unknown")]
+      ]);
+      for (const [label, value] of [
+        ["Message-ID", detail.messageId],
+        [App.t("login_security.state"), transportLabel(transportOutcome(detail))],
+        [App.t("nc.email_delivery"), deliveryLabels.get(detail.deliveryStatus) || deliveryLabels.get("unknown")],
+        [App.t("email_batches.from"), detail.from],
+        [App.t("frontend.core_platform.to"), (detail.to || []).join(", ")],
+        [App.t("frontend.admin_operations.accepted"), (detail.accepted || []).join(", ")],
+        [App.t("frontend.admin_operations.rejected"), (detail.rejected || []).join(", ")],
+        [App.t("frontend.system.smtp_response"), detail.response]
+      ]) {
+        fields.append(n("dt", label, "col-sm-4"), n("dd", value || "—", "col-sm-8 text-break"));
+      }
+      ctx.body.replaceChildren(fields);
+      if (detail.error)
+        ctx.body.append(n("pre", JSON.stringify(detail.error, null, 2), "bg-light rounded p-4 overflow-auto"));
+      if (detail.text) ctx.body.append(n("pre", detail.text, "bg-light rounded p-4 overflow-auto"));
+      if (detail.html) {
+        const source = n("details", "", "mt-3");
+        source.append(
+          n("summary", App.t("email_batches.html"), "fw-semibold mb-2"),
+          n("pre", detail.html, "bg-light rounded p-4 overflow-auto")
+        );
+        ctx.body.append(preview(detail.html), source);
+      }
+    } catch (error) {
+      if (!ctx.active() || error.name === "AbortError") return;
+      status.textContent = error.message;
+      const retry = button(App.t("frontend.scripts.try_again"), () => inspectSent(item, trigger));
+      ctx.body.append(retry);
+    }
+  }
   const button = (label, action, cls = "btn btn-light-primary") => {
     const el = n("button", label, cls);
     el.type = "button";
@@ -508,5 +570,13 @@
     void infinite.ready.catch(() => {});
     App.ui?.mount(ctx.el);
   }
-  window.AdminEmail = { compose, details, preview, dispose: () => current?.dispose() };
+  window.AdminEmail = {
+    compose,
+    details,
+    inspectSent,
+    transportOutcome,
+    transportLabel,
+    preview,
+    dispose: () => current?.dispose()
+  };
 })();

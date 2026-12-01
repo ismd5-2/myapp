@@ -508,6 +508,14 @@
       );
       host.append(compose);
     }
+    const search = node("input", "", "form-control form-control-solid mw-450px mb-4");
+    search.type = "search";
+    search.maxLength = 100;
+    search.autocomplete = "off";
+    search.placeholder = App.t("email_batches.search_outbox");
+    search.setAttribute("aria-label", search.placeholder);
+    search.dataset.outboxSearch = "1";
+    host.append(search);
     const list = node("div");
     list.dataset.ui3Outbox = "1";
     host.append(list);
@@ -639,10 +647,24 @@
     let disposed = false,
       infinite = null;
     const active = () => !disposed && host.isConnected;
+    let searchTimer;
+    let searchQuery = "";
     const refresh = () => {
+      clearTimeout(searchTimer);
       if (!active()) return Promise.resolve();
-      return infinite?.reload() || Promise.resolve();
+      searchQuery = search.value.trim();
+      return infinite?.reload({ q: searchQuery }) || Promise.resolve();
     };
+    const searchChanged = () => {
+      if (search.value.trim() !== searchQuery) void refresh();
+    };
+    search.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(searchChanged, 300);
+    });
+    search.addEventListener("keydown", event => {
+      if (event.key === "Enter") searchChanged();
+    });
     const appendItems = items => {
       for (const item of items) {
         const row = node("div", "", "d-flex flex-column flex-md-row justify-content-between gap-4 py-4 border-bottom"),
@@ -795,13 +817,21 @@
       mode: "cursor",
       limit: 10,
       isActive: active,
-      fetchPage: ({ cursor, limit, signal }) => {
+      fetchPage: ({ cursor, limit, query: filters, signal }) => {
         const query = new URLSearchParams({ limit: String(limit) });
+        if (filters.q) query.set("q", filters.q);
         if (cursor) query.set("cursor", cursor);
         return App.request("/api/admin/outbox?" + query, { signal }).then(result => result.data);
       },
       append: appendItems,
-      onEmpty: () => list.append(node("p", App.t("frontend.admin_operations.outbox_empty"), "text-muted py-4")),
+      onEmpty: () =>
+        list.append(
+          node(
+            "p",
+            App.t(searchQuery ? "email_batches.outbox_no_match" : "frontend.admin_operations.outbox_empty"),
+            "text-muted py-4"
+          )
+        ),
       onError: error => notify(error.message, true)
     });
     App.socket?.on("email:outbox", refresh);
@@ -809,6 +839,7 @@
     void infinite.ready.catch(() => {});
     return () => {
       disposed = true;
+      clearTimeout(searchTimer);
       window.AdminEmail?.dispose();
       infinite?.destroy();
       detailGeneration += 1;

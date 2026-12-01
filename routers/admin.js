@@ -2092,13 +2092,21 @@ router.get("/system/logs/:id", async (req, res) => {
 router.get("/outbox", async (req, res) => {
   const EmailOutbox = require("../models/EmailOutbox");
   // Preserve the legacy array response for callers without paging parameters.
-  if (req.query.limit === undefined && req.query.cursor === undefined) {
+  if (req.query.limit === undefined && req.query.cursor === undefined && req.query.q === undefined) {
     const items = await EmailOutbox.find({ batchParent: null }).sort({ _id: -1 }).limit(100).lean();
     return res.apiSuccess(await require("../services/emailBatches").summaries(items));
   }
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
   const cursor = req.query.cursor ? validation.objectId(req.query.cursor) : null;
-  const items = await EmailOutbox.find({ batchParent: null, ...(cursor ? { _id: { $lt: cursor } } : {}) })
+  const filter = { batchParent: null };
+  if (cursor) filter._id = { $lt: cursor };
+  const pattern = tablePresentation.pattern(req.query.q);
+  if (pattern) {
+    const search = req.query.q.trim();
+    filter.$or = [{ subject: pattern }, { to: pattern }];
+    if (/^[0-9a-f]{24}$/i.test(search)) filter.$or.push({ _id: search });
+  }
+  const items = await EmailOutbox.find(filter)
     .sort({ _id: -1 })
     .limit(limit + 1)
     .lean();

@@ -361,6 +361,32 @@ class SourceReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "unknown or unsafe production bind target"):
             release.contract(raw, blueprint)
 
+    def test_task_journal_overlay_requires_both_writers_and_exact_mounts(self):
+        raw, blueprint = fixture()
+        template = release.module("production-compose-template")
+        for name in template.TASK_JOURNAL_SERVICES:
+            service = raw["services"][name]
+            service["environment"].update(template.TASK_JOURNAL_ENV)
+            service["volumes"].extend(template.TASK_JOURNAL_MOUNTS)
+        release.contract(raw, blueprint)
+        proposed = release.candidate(raw, IMAGE)
+        release.scope(raw, proposed, IMAGE)
+        for name in template.TASK_JOURNAL_SERVICES:
+            self.assertEqual(proposed["services"][name]["volumes"][-2:], list(template.TASK_JOURNAL_MOUNTS))
+        for invalid_mount in (None, template.TASK_JOURNAL_MOUNTS[-1].replace(":ro", ":rw")):
+            with self.subTest(mount=invalid_mount):
+                invalid = copy.deepcopy(raw)
+                volumes = invalid["services"]["vps-manager"]["volumes"]
+                volumes.pop()
+                if invalid_mount is not None:
+                    volumes.append(invalid_mount)
+                with self.assertRaisesRegex(Exception, "invalid task journal overlay"):
+                    release.contract(invalid, blueprint)
+        invalid = copy.deepcopy(raw)
+        invalid["services"]["app"]["environment"]["TASK_JOURNAL_HMAC_KEY"] = "plaintext-key"
+        with self.assertRaisesRegex(Exception, "invalid task journal overlay"):
+            release.contract(invalid, blueprint)
+
     def test_same_contract_does_not_allow_a_different_host_key_bind(self):
         raw, blueprint = fixture()
         raw["services"]["app"]["volumes"][-1] = "/tmp/attacker:/run/secrets/system_update_key:ro"

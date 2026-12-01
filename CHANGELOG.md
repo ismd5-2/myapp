@@ -1,3 +1,9 @@
+## 1.85.1 — Email, tác vụ và danh sách người dùng — 01/12/2026
+
+- Chi tiết Email đã gửi mở trong hộp thoại. Hàng đợi tìm theo tiêu đề, mã hàng đợi hoặc người nhận của thư đơn.
+- Trung tâm tác vụ hiển thị danh sách Đang chạy và phân biệt màu tiến độ theo trạng thái. Nhật ký bổ sung lưu các mốc vòng đời khi máy chủ đã cấu hình nơi lưu và khóa ký.
+- Bảng Người dùng trình bày thông tin tài khoản gọn hơn và gom các lệnh theo dòng vào menu Thao tác.
+
 ## [1.85.0] - 2026-12-01
 
 ### Added

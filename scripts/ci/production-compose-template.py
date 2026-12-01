@@ -36,6 +36,17 @@ OBSERVATION_ENV = {
     "CI_COORDINATOR_SNAPSHOT": OBSERVATION_TARGET + "/snapshot.json",
     "CI_COORDINATOR_PUBLIC_KEY": OBSERVATION_TARGET + "/coordinator.pub",
 }
+TASK_JOURNAL_TARGET = "/run/quangit-task-journal"
+TASK_JOURNAL_SERVICES = ("app", "vps-manager")
+TASK_JOURNAL_MOUNTS = (
+    "/var/lib/quangit-task-journal/events:" + TASK_JOURNAL_TARGET + ":rw",
+    "/var/lib/quangit-task-journal/hmac-key:/run/secrets/task_journal_hmac_key:ro",
+)
+TASK_JOURNAL_ENV = {
+    "TASK_JOURNAL_PATH": TASK_JOURNAL_TARGET + "/intents.ndjson",
+    "TASK_JOURNAL_HMAC_KEY_FILE": "/run/secrets/task_journal_hmac_key",
+    "TASK_JOURNAL_EXTERNAL_VOLUME": "true",
+}
 IMAGE_VARS = {
     "app": "${QUANGIT_APP_IMAGE:?required}",
     "vps-manager": "${QUANGIT_APP_IMAGE:?required}",
@@ -66,6 +77,37 @@ def without_ci_observation(app: dict) -> dict:
     }
 
 
+def without_task_journal(services: dict) -> dict:
+    """Accept the fixed private journal overlay only on both application writers."""
+    for name in TASK_JOURNAL_SERVICES:
+        service = services[name]
+        if not isinstance(service.get("environment"), dict) or not isinstance(service.get("volumes"), list):
+            raise TemplateError("invalid task journal service")
+
+    def present(service):
+        return any(key.startswith("TASK_JOURNAL_") for key in service["environment"]) or any(
+            mount in service["volumes"] for mount in TASK_JOURNAL_MOUNTS
+        )
+
+    if not any(present(services[name]) for name in TASK_JOURNAL_SERVICES):
+        return services
+
+    result = dict(services)
+    for name in TASK_JOURNAL_SERVICES:
+        service = services[name]
+        variables = service["environment"]
+        mounts = service["volumes"]
+        if {key: value for key, value in variables.items() if key.startswith("TASK_JOURNAL_")} != TASK_JOURNAL_ENV or any(
+            mounts.count(mount) != 1 for mount in TASK_JOURNAL_MOUNTS
+        ):
+            raise TemplateError("invalid task journal overlay")
+        result[name] = {
+            **service,
+            "environment": {key: value for key, value in variables.items() if key not in TASK_JOURNAL_ENV},
+            "volumes": [mount for mount in mounts if mount not in TASK_JOURNAL_MOUNTS],
+        }
+    return result
+
 def transform(source: dict) -> dict:
     if not isinstance(source, dict) or set(source) != ALLOWED_TOP_LEVEL:
         raise TemplateError("unexpected Compose top-level keys")
@@ -74,6 +116,7 @@ def transform(source: dict) -> dict:
     services = source.get("services")
     if not isinstance(services, dict) or set(services) != set(SERVICES):
         raise TemplateError("unexpected service inventory")
+    services = without_task_journal(services)
     services = {**services, "app": without_ci_observation(services["app"])}
     source = {**source, "services": services}
     defs = source.get("volumes")

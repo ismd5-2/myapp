@@ -4,7 +4,7 @@ const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
-const { createJournal, safeRecord } = require("../../services/tasks/journal");
+const { createJournal, createSupplementalJournal, safeRecord } = require("../../services/tasks/journal");
 
 test("journal is fail-closed unless the path, external-volume assertion and HMAC key are configured", async () => {
   const journal = createJournal({ filePath: "", hmacKey: "", externalVolumeAsserted: false });
@@ -216,4 +216,33 @@ test("HMAC NDJSON journal fsync/read verifies records and redacts secrets", asyn
   const pathStat = await fs.stat(journal.filePath);
   assert.equal(pathStat.mode & 0o077, 0);
   assert.ok(pathStat.mode & 0o600);
+});
+
+test("Supplemental events use separate storage and report failures without blocking the caller", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "utc-journal-supplemental-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const filePath = path.join(dir, "intent.ndjson");
+  const options = { filePath, hmacKey: "x".repeat(48), externalVolumeAsserted: true };
+  const supplemental = createSupplementalJournal(options);
+  const event = {
+    type: "task.status_changed",
+    taskId: "task-a",
+    _id: "event-a",
+    seq: 2,
+    nextStatus: "success",
+    occurredAt: new Date(),
+    safeMessage: "private data"
+  };
+  assert.equal((await supplemental.status()).recording, false);
+  await supplemental.record(event);
+  assert.equal((await supplemental.status()).recording, true);
+  const events = (await supplemental.read()).items;
+  assert.equal(events[0].eventId, "event-a");
+  assert.equal(events[0].status, "success");
+  assert.equal(Object.hasOwn(events[0], "safeMessage"), false);
+  assert.equal((await createJournal(options).read()).items.length, 0);
+  await fs.chmod(filePath + ".events", 0o644);
+  await supplemental.record(event);
+  assert.equal((await supplemental.status()).recording, false);
+  assert.equal((await supplemental.status()).writeError, "task_journal_permissions_invalid");
 });

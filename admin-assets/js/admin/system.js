@@ -1569,6 +1569,7 @@
 
     async function emails() {
       await loadScript("/api/admin/assets/js/admin-email.js");
+      if (!ctx.isActive("emails")) return;
       emailInfinite?.destroy();
       emailInfinite = null;
       panel.replaceChildren();
@@ -1582,9 +1583,6 @@
       );
       if (hasGrant("email.write") && hasGrant("users.read"))
         panel.append(button(App.t("email_batches.compose"), () => window.AdminEmail.compose(), "btn btn-primary mb-5"));
-      const details = node("div", "", "mb-6");
-      details.dataset.emailDetails = "1";
-      panel.append(details);
       const wrap = node("div", "", "card border border-gray-200 shadow-sm");
       const responsive = node("div", "", "table-responsive");
       const table = node("table", "", "table table-row-dashed align-middle gy-4 mb-0");
@@ -1595,7 +1593,12 @@
         App.t("frontend.core_platform.to"),
         App.t("frontend.system.subject"),
         words.actions
-      ].forEach(label => head.append(node("th", label)));
+      ].forEach(label => {
+        const column = node("th", label);
+        column.scope = "col";
+        head.append(column);
+      });
+      head.lastElementChild.classList.add("text-end");
       const thead = node("thead");
       thead.append(head);
       table.append(thead);
@@ -1608,70 +1611,25 @@
       const appendEmails = (items, { target }) => {
         for (const item of items) {
           const row = node("tr");
+          const outcome = window.AdminEmail.transportOutcome(item);
           cell(row, formatted(item.createdAt));
           cell(
             row,
             node(
               "span",
-              App.t(
-                "nc.email_transport_" +
-                  (item.transportOutcome ||
-                    (item.status === "sent" ? "accepted" : item.status === "failed" ? "rejected" : "unknown"))
-              ),
-              "badge badge-light-" + (item.status === "sent" ? "success" : "danger")
+              window.AdminEmail.transportLabel(outcome),
+              "badge badge-light-" + ({ accepted: "success", rejected: "danger" }[outcome] || "warning")
             )
           );
-          cell(row, (item.to || []).join(", "));
-          cell(row, item.subject);
-          cell(
-            row,
-            button(
-              words.inspect,
-              async () => {
-                try {
-                  const detail = await request("/api/admin/emails/" + encodeURIComponent(item._id));
-                  const host = panel.querySelector("[data-email-details]");
-                  host.replaceChildren();
-                  const card = node("div", "", "card border border-primary border-dashed");
-                  const content = node("div", "", "card-body");
-                  content.append(node("h3", detail.subject || words.inspect, "fw-bold mb-4"));
-                  for (const [caption, value] of [
-                    ["ID", detail.messageId],
-                    [
-                      App.t("login_security.state"),
-                      App.t(
-                        "nc.email_transport_" +
-                          (detail.transportOutcome || (detail.status === "sent" ? "accepted" : "unknown"))
-                      )
-                    ],
-                    [App.t("nc.email_delivery"), App.t(`nc.email_delivery_` + (detail.deliveryStatus || "unknown"))],
-                    ["From", detail.from],
-                    ["To", (detail.to || []).join(", ")],
-                    [App.t("frontend.admin_operations.accepted"), (detail.accepted || []).join(", ")],
-                    [App.t("frontend.admin_operations.rejected"), (detail.rejected || []).join(", ")],
-                    [App.t("frontend.system.smtp_response"), detail.response]
-                  ])
-                    content.append(node("div", caption + ": " + (value || "—"), "text-break mb-2"));
-                  if (detail.error)
-                    content.append(
-                      node("pre", JSON.stringify(detail.error, null, 2), "bg-light rounded p-4 overflow-auto")
-                    );
-                  if (detail.text) content.append(node("pre", detail.text, "bg-light rounded p-4 overflow-auto"));
-                  if (detail.html)
-                    content.append(
-                      window.AdminEmail.preview(detail.html),
-                      node("pre", detail.html, "bg-light rounded p-4 overflow-auto")
-                    );
-                  card.append(content);
-                  host.append(card);
-                  card.scrollIntoView({ behavior: "smooth", block: "nearest" });
-                } catch (error) {
-                  note(error.message, true);
-                }
-              },
-              "btn btn-sm btn-light-primary"
-            )
+          cell(row, node("div", (item.to || []).join(", "), "text-break"));
+          cell(row, node("div", item.subject || "—", "fw-semibold text-break"));
+          const action = button(
+            App.t("email_batches.details"),
+            () => window.AdminEmail.inspectSent(item, action),
+            "btn btn-sm btn-light-primary"
           );
+          cell(row, action);
+          row.lastElementChild.classList.add("text-end");
           target.append(row);
         }
       };

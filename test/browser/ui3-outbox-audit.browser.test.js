@@ -10,6 +10,7 @@ const Config = require("../../models/Config");
 const AuditLog = require("../../models/AuditLog");
 const SystemLog = require("../../models/SystemLog");
 const EmailOutbox = require("../../models/EmailOutbox");
+const EmailLog = require("../../models/EmailLog");
 const services = require("../../services");
 const cache = require("../../services/cache");
 const cluster = require("../../services/realtimeCluster");
@@ -64,6 +65,15 @@ test(
           purgeAt: expire
         }))
       );
+      await EmailLog.create({
+        status: "sent",
+        transportOutcome: "accepted",
+        to: ["ui3-sent@example.invalid"],
+        subject: "UI3 sent email fixture",
+        text: "Sent message body",
+        html: "<p>Isolated preview</p>",
+        response: "250 fixture accepted"
+      });
       await AuditLog.insertMany(
         Array.from({ length: 27 }, (_, i) => ({
           actor: admin._id,
@@ -118,6 +128,29 @@ test(
       assert.ok(requests.some(url => /\/api\/admin\/outbox\?.*cursor=/.test(url)));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
 
+      await page.locator("[data-outbox-search]").fill("ui3-1@example.invalid");
+      await page.waitForFunction(
+        sel => {
+          const rows = document.querySelectorAll(sel);
+          return rows.length === 1 && rows[0].textContent.includes("ui3-1@example.invalid");
+        },
+        {},
+        outboxRows
+      );
+      assert.ok(requests.some(url => new URL(url).searchParams.get("q") === "ui3-1@example.invalid"));
+
+      await page.$eval('[data-admin-subtab="emails"]', link => link.click());
+      await page.waitForSelector("[data-email-rows] tr button");
+      await page.locator("[data-email-rows] tr button").click();
+      await page.waitForFunction(() =>
+        document.querySelector("[data-sent-email-detail].show")?.textContent.includes("Sent message body")
+      );
+      assert.equal(await page.$eval("[data-sent-email-detail] iframe", frame => frame.getAttribute("sandbox")), "");
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("[data-sent-email-detail]", { hidden: true });
+      assert.ok(await page.evaluate(() => document.activeElement.closest("[data-email-rows]")));
+      await page.$eval('[data-admin-subtab="outbox"]', link => link.click());
+      await page.waitForSelector("[data-ui3-outbox]");
       // Outbox already owns the System sidebar. Opening its parent starts an
       // unrelated AJAX navigation that can replace the Audit link after lookup.
       await page.waitForFunction(() => document.querySelector("[data-admin-root]")?.dataset.adminView === "outbox");

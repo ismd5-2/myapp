@@ -176,7 +176,7 @@ function createJournal({
       integrity: "hmac"
     };
   }
-  async function assertReady() {
+  async function assertReady({ createDirectory = true } = {}) {
     const health = status();
     if (!health.ready)
       throw Object.assign(new Error("task_journal_unavailable:" + health.reason), {
@@ -186,7 +186,7 @@ function createJournal({
     if (!path.isAbsolute(absolute) || absolute === path.parse(absolute).root)
       throw Object.assign(new Error("task_journal_path_invalid"), { code: "task_journal_path_invalid", status: 503 });
     const parent = path.dirname(absolute);
-    await fs.mkdir(parent, { recursive: true, mode: 0o700 });
+    if (createDirectory) await fs.mkdir(parent, { recursive: true, mode: 0o700 });
     const parentStat = await fs.lstat(parent);
     const realParent = await fs.realpath(parent);
     if (!parentStat.isDirectory() || parentStat.isSymbolicLink() || realParent !== parent)
@@ -380,5 +380,64 @@ function createJournal({
   }
   return { status, append, read, assertReady, filePath: absolute, externalVolumeAsserted };
 }
-const instance = createJournal();
-module.exports = { ...instance, createJournal, safeRecord, MAX_RECORD_BYTES, MAX_READ_BYTES };
+function createSupplementalJournal({ filePath, ...options }) {
+  // Keep observational events from consuming capacity reserved for durable intents.
+  const journal = createJournal({ ...options, filePath: filePath ? filePath + ".events" : "" });
+  let writeError = "";
+  async function record(event) {
+    if (!journal.status().ready) return;
+    try {
+      await journal.append({
+        type: event.type,
+        taskId: String(event.taskId),
+        eventId: String(event._id),
+        seq: event.seq,
+        status: event.nextStatus,
+        occurredAt: event.occurredAt,
+        ...(event.type === "task.terminality_changed" ? { isTerminal: event.safeParams?.isTerminal } : {})
+      });
+      writeError = "";
+    } catch (error) {
+      writeError = error.code || "task_journal_write_failed";
+    }
+  }
+  async function status() {
+    const configuration = journal.status();
+    if (!configuration.ready) return configuration;
+    try {
+      await journal.assertReady({ createDirectory: false });
+      const stat = await fs.lstat(journal.filePath).catch(error => {
+        if (error.code !== "ENOENT") throw error;
+        return null;
+      });
+      const error = writeError || (stat?.size >= MAX_READ_BYTES ? "task_journal_capacity" : "");
+      return { ...configuration, recording: Boolean(stat?.size) && !error, writeError: error };
+    } catch (error) {
+      return { ...configuration, recording: false, writeError: error.code || "task_journal_unavailable" };
+    }
+  }
+  return { record, status, read: journal.read };
+}
+function configuredKey() {
+  if (process.env.TASK_JOURNAL_HMAC_KEY) return process.env.TASK_JOURNAL_HMAC_KEY;
+  const keyFile = process.env.TASK_JOURNAL_HMAC_KEY_FILE;
+  if (!keyFile || !path.isAbsolute(keyFile)) return "";
+  try {
+    return fsNative.readFileSync(keyFile, "utf8").trim();
+  } catch {
+    return "";
+  }
+}
+const filePath = process.env.TASK_JOURNAL_PATH || "";
+const hmacKey = configuredKey();
+const instance = createJournal({ filePath, hmacKey });
+const supplemental = createSupplementalJournal({ filePath, hmacKey });
+module.exports = {
+  ...instance,
+  supplemental,
+  createJournal,
+  createSupplementalJournal,
+  safeRecord,
+  MAX_RECORD_BYTES,
+  MAX_READ_BYTES
+};

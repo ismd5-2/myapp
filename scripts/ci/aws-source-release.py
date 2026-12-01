@@ -185,6 +185,8 @@ def contract(raw, blueprint):
         for mount in service.get("volumes", []):
             if name == "app" and mount == template.OBSERVATION_MOUNT:
                 continue
+            if name in template.TASK_JOURNAL_SERVICES and mount in template.TASK_JOURNAL_MOUNTS:
+                continue
             parts = mount.split(":")
             if parts[0].startswith("/"):
                 require(BIND_SOURCES.get(parts[1]) == parts[0], "unapproved_host_bind_source")

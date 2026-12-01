@@ -16,6 +16,7 @@ const coverage = require("./coverage");
 const analytics = require("./analytics");
 const reconcile = require("./reconcile");
 const settings = require("./settings");
+const journal = require("./journal");
 const PAGE_MAX = 100;
 function pickList(value, allowed, { maximum = 20, maxLength = 60 } = {}) {
   if (value == null || value === "") return [];
@@ -201,20 +202,22 @@ async function summary({ user } = {}) {
   const recent = new Date(Date.now() - 86400000);
   const canSeeSystemTelemetry = require("../adminPermissions").can(user, "system.read");
   const canSeeCron = require("../adminPermissions").can(user, "cron.read");
-  const [grouped, failed24h, stale, activeCount, cron, reconciliation, restoreNotice] = await Promise.all([
-    SystemTask.aggregate([{ $match: scope }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
-    SystemTask.countDocuments(combine(scope, { status: "failed", createdAt: { $gte: recent } })),
-    SystemTask.countDocuments(combine(scope, { stale: true, isTerminal: { $ne: true } })),
-    SystemTask.countDocuments(
-      combine(scope, {
-        isTerminal: { $ne: true },
-        status: { $nin: ["success", "partial_success", "rolled_back", "failed", "cancelled", "skipped"] }
-      })
-    ),
-    canSeeCron ? CronRun.countDocuments({ status: "running" }).catch(() => 0) : Promise.resolve(null),
-    canSeeSystemTelemetry ? reconcile.status().catch(() => ({ adapters: [] })) : Promise.resolve(null),
-    restoreReview.notice()
-  ]);
+  const [grouped, failed24h, stale, activeCount, cron, reconciliation, restoreNotice, journalStatus] =
+    await Promise.all([
+      SystemTask.aggregate([{ $match: scope }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
+      SystemTask.countDocuments(combine(scope, { status: "failed", createdAt: { $gte: recent } })),
+      SystemTask.countDocuments(combine(scope, { stale: true, isTerminal: { $ne: true } })),
+      SystemTask.countDocuments(
+        combine(scope, {
+          isTerminal: { $ne: true },
+          status: { $nin: ["success", "partial_success", "rolled_back", "failed", "cancelled", "skipped"] }
+        })
+      ),
+      canSeeCron ? CronRun.countDocuments({ status: "running" }).catch(() => 0) : Promise.resolve(null),
+      canSeeSystemTelemetry ? reconcile.status().catch(() => ({ adapters: [] })) : Promise.resolve(null),
+      restoreReview.notice(),
+      canSeeSystemTelemetry ? journal.supplemental.status() : null
+    ]);
   const counts = Object.fromEntries(state.STATUSES.map(status => [status, 0]));
   for (const row of grouped) if (Object.hasOwn(counts, row._id)) counts[row._id] = row.count;
   const active = activeCount;
@@ -234,7 +237,7 @@ async function summary({ user } = {}) {
     cronRunning: cron,
     telemetry: canSeeSystemTelemetry
       ? {
-          journal: require("./journal").status(),
+          journal: journalStatus,
           adapters: (reconciliation?.adapters || []).map(item => ({
             id: item.id,
             available: item.available,
@@ -373,7 +376,7 @@ async function diagnostics({ user, id }) {
       errorCode: step.errorCode
     })),
     truncated: Boolean(timeline.nextCursor),
-    journal: require("./journal").status(),
+    journal: journal.status(),
     note: "This bounded JSON diagnostic contains only Task Center projection data; native logs and artifacts are not collected."
   };
 }

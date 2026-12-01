@@ -103,15 +103,14 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   const metrics = node("div", "", "row g-3 mb-5");
   const metricValues = {};
   for (const [key, label] of [
-    ["total", t("total")],
     ["active", t("active")],
     ["stale", t("stale")],
     ["failed24h", t("failed24h")]
   ]) {
-    const column = node("div", "", "col-6 col-xl-3");
+    const column = node("div", "", "col-4");
     const card = node("div", "", "card border h-100");
     const body = node("div", "", "card-body p-4");
-    const value = node("div", "—", "fs-2hx fw-bold text-gray-900");
+    const value = node("div", "—", "fs-2x fw-bold text-gray-900");
     value.dataset.taskCenterMetric = key;
     body.append(value, node("div", label, "text-muted fw-semibold fs-7 mt-1"));
     card.append(body);
@@ -119,6 +118,17 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     metrics.append(column);
     metricValues[key] = value;
   }
+
+  const runningCard = node("section", "", "card border mb-5");
+  const runningHeader = node("div", "", "card-header border-0 pt-4");
+  runningHeader.append(node("h3", t("running_tasks"), "card-title fw-bold mb-0"));
+  const runningBody = node("div", "", "card-body pt-0");
+  const runningViewport = node("div", "", "mh-350px overflow-auto");
+  const runningList = node("div", "", "d-flex flex-column gap-3");
+  runningList.dataset.taskCenterRunning = "1";
+  runningViewport.append(runningList);
+  runningBody.append(runningViewport);
+  runningCard.append(runningHeader, runningBody);
 
   const toolbar = node("div", "", "card border mb-4");
   const toolbarBody = node("div", "", "card-body p-4");
@@ -260,6 +270,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     header,
     restoreWarning,
     metrics,
+    runningCard,
     toolbar,
     telemetryStatus,
     listStatus,
@@ -283,34 +294,38 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   }
   function renderProgress(row, item) {
     const wrapper = node("div", "", "mt-3");
-    const progress = node("div", "", "progress h-8px");
-    const bar = node("div", "", "progress-bar");
-    const valid =
+    const color = statusColor(item.status);
+    const progress = node("div", "", "progress h-8px bg-light-" + color);
+    const bar = node("div", "", "progress-bar bg-" + color);
+    const measured =
       item.progressMode === "determinate" && item.progress != null && Number.isFinite(Number(item.progress));
-    if (valid) {
-      const percent = Math.max(0, Math.min(100, Number(item.progress)));
-      bar.classList.add(item.status === "failed" ? "bg-danger" : "bg-primary");
-      bar.style.width = percent + "%";
+    const percent =
+      item.status === "success" ? 100 : measured ? Math.max(0, Math.min(100, Number(item.progress))) : null;
+    const label = t("progress") + " · " + statusText(item.status);
+    let value = t("indeterminate_progress");
+    if (percent !== null) {
+      value = percent + "%";
+      bar.style.width = value;
       bar.setAttribute("role", "progressbar");
       bar.setAttribute("aria-valuenow", String(percent));
       bar.setAttribute("aria-valuemin", "0");
       bar.setAttribute("aria-valuemax", "100");
-      bar.setAttribute("aria-label", t("progress"));
+      bar.setAttribute("aria-label", label);
       progress.append(bar);
-      wrapper.append(progress, node("div", percent + "%", "text-muted fs-8 mt-1"));
-    } else {
-      bar.classList.add("bg-primary", "progress-bar-striped", "progress-bar-animated");
+    } else if (["running", "rolling_back"].includes(item.status)) {
+      bar.classList.add("progress-bar-striped", "progress-bar-animated");
       bar.style.width = "100%";
       bar.setAttribute("role", "progressbar");
-      bar.setAttribute("aria-label", t("indeterminate_progress"));
+      bar.setAttribute("aria-label", label);
       progress.append(bar);
-      wrapper.append(progress, node("div", t("indeterminate_progress"), "text-muted fs-8 mt-1"));
     }
+    wrapper.append(progress, node("div", value, "text-muted fs-8 mt-1"));
     row.append(wrapper);
   }
-  function renderTask(item) {
+  function renderTask(item, isRunningList = false) {
     const card = node("article", "", "border rounded p-4 task-center-v2-row");
-    card.dataset.taskCenterRow = item.id;
+    if (isRunningList) card.dataset.taskCenterRunningRow = item.id;
+    else card.dataset.taskCenterRow = item.id;
     if (focusTask && item.id === focusTask) card.classList.add("border-primary", "bg-light-primary");
     const top = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3");
     const main = node("div", "", "flex-grow-1 mw-100");
@@ -380,9 +395,13 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         partial_success: "warning",
         failed: "danger",
         blocked: "warning",
+        scheduled: "warning",
+        queued: "warning",
+        waiting: "warning",
         timed_out: "danger",
         cancelled: "secondary",
         rolled_back: "info",
+        rolling_back: "primary",
         running: "primary",
         retrying: "warning"
       }[status] || "secondary"
@@ -429,7 +448,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     try {
       const data = await api("/api/admin/system/tasks/summary", { signal: controller.signal });
       if (!active() || controller.signal.aborted) return;
-      for (const key of ["total", "active", "stale", "failed24h"])
+      for (const key of ["active", "stale", "failed24h"])
         metricValues[key].textContent = String(Number(data[key]) || 0);
       restoreWarning.hidden = data.restoreReviewRequired !== true;
       reviewDetails.replaceChildren();
@@ -469,16 +488,22 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       telemetryStatus.replaceChildren();
       const technical = node("details", "", "mt-1");
       technical.append(node("summary", t("telemetry_details")));
-      if (journal && !journal.ready) {
+      if (journal?.recording) {
+        telemetryStatus.append(node("div", t("journal_recording"), "text-success"));
+      } else if (journal?.ready && !journal.writeError) {
+        telemetryStatus.append(node("div", t("journal_ready"), "text-muted"));
+      }
+      if (journal && (!journal.ready || journal.writeError)) {
         const unconfigured = journal.reason === "journal_not_configured";
         telemetryStatus.append(
           node(
             "div",
-            t(unconfigured ? "journal_optional" : "journal_invalid"),
+            t(journal.writeError ? "journal_write_failed" : unconfigured ? "journal_optional" : "journal_invalid"),
             unconfigured ? "text-muted" : "text-warning-emphasis"
           )
         );
-        if (!unconfigured && journal.reason) technical.append(node("code", journal.reason, "d-block text-break"));
+        if (!unconfigured && (journal.writeError || journal.reason))
+          technical.append(node("code", journal.writeError || journal.reason, "d-block text-break"));
       }
       for (const item of data.telemetry?.adapters || []) {
         const github = item.id === "github-actions";
@@ -506,7 +531,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   }
   async function refresh() {
     if (!active()) return;
-    await Promise.all([refreshSummary(), reloadList()]);
+    await Promise.all([refreshSummary(), reloadList(), runningPager.reload()]);
   }
   function scheduleFallback() {
     clearTimeout(fallbackTimer);
@@ -1142,8 +1167,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     clearTimeout(changeTimer);
     changeTimer = setTimeout(() => {
       if (!active()) return;
-      void refreshSummary();
-      void reloadList();
+      void refresh();
     }, 250);
   }
   function onLiveState(state) {
@@ -1163,7 +1187,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     clearTimeout(fallbackTimer);
     fallbackTimer = null;
     fallbackDelay = 5000;
-    void Promise.all([refreshSummary(), reloadList()]);
+    void refresh();
   }
   statusFilter.addEventListener("change", () => void reloadList(true));
   categoryFilter.addEventListener("change", () => void reloadList(true));
@@ -1171,6 +1195,22 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   search.addEventListener("input", () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => void reloadList(true), 300);
+  });
+  const runningPager = App.ui.remoteTable({
+    target: runningList,
+    scrollRoot: runningViewport,
+    mode: "cursor",
+    limit: 10,
+    isActive: active,
+    fetchPage: ({ cursor, limit, signal }) => {
+      const query = new URLSearchParams({ status: "running", limit: String(limit) });
+      if (cursor) query.set("cursor", cursor);
+      return api("/api/admin/system/tasks/list?" + query, { signal });
+    },
+    append: items => {
+      for (const item of items) runningList.append(renderTask(item, true));
+    },
+    onEmpty: () => runningList.append(node("p", t("no_running_tasks"), "text-muted mb-0 py-3"))
   });
   pager = App.ui.remoteTable({
     target: list,
@@ -1205,7 +1245,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     setConnection("offline");
     scheduleFallback();
   }
-  void refresh();
+  void refreshSummary();
   if (focusTask) void openTask(focusTask);
 
   return () => {
@@ -1222,6 +1262,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     liveRelease?.();
     liveRelease = null;
     pager?.destroy();
+    runningPager.destroy();
     if (dialog.open) dialog.close();
     dialog.remove();
     panel.replaceChildren();
