@@ -315,7 +315,8 @@ test(
             document.querySelectorAll("[data-admin-users-body] tr").length === 1
         );
         await record.waitForFunction(() => history.state?.adminUsersFilters?.search === "P0 delegated reader");
-        await record.click("[data-admin-users-body] tr button");
+        await record.click('[data-admin-users-body] tr [data-bs-toggle="dropdown"]');
+        await record.locator("[data-admin-users-body] tr .dropdown-menu.show .dropdown-item").click();
         await record.waitForSelector(".app-editor-modal.show #admin-user-panel-activity");
         assert.equal(await record.$("#admin-user-tab-security"), null);
         assert.match(await record.$eval(".app-editor-modal.show", el => el.textContent), /P0 delegated reader/);

@@ -140,16 +140,9 @@ test(
       limiter.reset();
       const userView = await createPage("vi", "dark", 390);
       await userView.page.goto(base + "/admin?tab=users", { waitUntil: "networkidle0" });
-      await userView.page.waitForSelector("[data-presence-user-id]");
-      await userView.page.evaluate(
-        id =>
-          document
-            .querySelector('[data-presence-user-id="' + id + '"]')
-            .closest("tr")
-            .querySelector("button")
-            .click(),
-        String(reader._id)
-      );
+      const readerRow = `tr:has([data-presence-user-id="${reader._id}"])`;
+      await userView.page.locator(`${readerRow} [data-bs-toggle="dropdown"]`).click();
+      await userView.page.locator(`${readerRow} .dropdown-menu.show .dropdown-item:first-child`).click();
       await userView.page.waitForSelector('[data-ui-password-meter] [role="meter"]');
       const password = "[data-ui-password-meter] input";
       await userView.page.type(password, "x");

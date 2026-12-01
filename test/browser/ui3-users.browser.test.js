@@ -127,6 +127,15 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
         return query.get("page") === "1" && query.get("q") === "ui3-user-27@example.invalid";
       })
     );
+    const rowMenu = body + ' tr [data-bs-toggle="dropdown"]';
+    await page.locator(rowMenu).click();
+    const entries = body + " tr .dropdown-menu.show .dropdown-item";
+    await page.waitForSelector(entries, { visible: true });
+    assert.equal(await page.$$eval(entries, buttons => buttons.length), 2);
+    await page.locator(entries + ":first-child").click();
+    await page.waitForSelector(".app-editor-modal.show #admin-user-panel-activity");
+    await page.keyboard.press("Escape");
+    await page.waitForSelector(".app-editor-modal.show", { hidden: true });
     await page.$eval("[data-admin-search]", el => {
       el.value = "ui3-user-2@example.invalid";
       el.dispatchEvent(new Event("input", { bubbles: true }));

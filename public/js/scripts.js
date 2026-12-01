@@ -1175,6 +1175,15 @@
       menu.append(entry);
     }
 
+    if (options.fixed) {
+      const initialize = () =>
+        window.bootstrap?.Dropdown.getOrCreateInstance(toggle, {
+          popperConfig: defaults => ({ ...defaults, strategy: "fixed" })
+        });
+      toggle.addEventListener("pointerdown", initialize);
+      toggle.addEventListener("focus", initialize);
+      toggle.addEventListener("hidden.bs.dropdown", () => window.bootstrap?.Dropdown.getInstance(toggle)?.dispose());
+    }
     wrap.append(toggle, menu);
     return wrap;
   }

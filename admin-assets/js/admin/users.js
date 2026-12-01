@@ -151,9 +151,20 @@
         const t = node("table", "", "table table-row-dashed align-middle gy-5 mb-0");
         const thead = node("thead");
         const header = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
-        [words.users, App.t("frontend.users.online"), words.role, words.status, words.access, words.actions].forEach(
-          value => header.append(node("th", value))
-        );
+        for (const label of [
+          App.t("frontend.users.account_information"),
+          App.t("frontend.users.online"),
+          words.role,
+          words.status,
+          words.access,
+          words.actions
+        ]) {
+          const column = node("th", label);
+          column.scope = "col";
+          header.append(column);
+        }
+        header.firstElementChild.classList.add("ps-4", "min-w-150px");
+        header.lastElementChild.classList.add("pe-4", "text-end");
         thead.append(header);
         t.append(thead);
         const tbody = node("tbody");
@@ -889,7 +900,7 @@
       for (const user of result.items) {
         const row = node("tr");
         const identity = node("div", "", "d-flex align-items-center");
-        const symbol = node("div", "", "symbol symbol-45px me-4");
+        const symbol = node("div", "", "symbol symbol-40px flex-shrink-0 me-3");
         if (user.avatar) {
           const avatar = document.createElement("img");
           avatar.src = user.avatar;
@@ -907,14 +918,16 @@
             )
           );
         }
-        const meta = node("div");
+        const meta = node("div", "", "text-break");
         meta.append(
-          node("div", user.name || user.username || user.email, "fw-bold text-gray-900"),
+          node("div", user.name || user.username || "—", "fw-bold text-gray-900"),
           node("div", user.email || "", "text-muted fs-7")
         );
-        if (user.username) meta.append(node("div", "@" + user.username, "text-muted fs-8"));
+        if (user.username && user.username !== user.name)
+          meta.append(node("div", "@" + user.username, "text-muted fs-8"));
         identity.append(symbol, meta);
         cell(row, identity);
+        row.lastElementChild.classList.add("ps-4");
         const presenceStatus = node("span", "", "d-inline-flex align-items-center gap-2 fw-semibold fs-7");
         presenceStatus.dataset.presenceUserId = user._id;
         const presenceDot = node(
@@ -931,14 +944,15 @@
           row,
           node(
             "span",
-            user.role || "user",
+            roles[user.role] || user.role || roles.user,
             "badge badge-light-" +
               (user.role === "admin" ? "primary" : user.role === "moderator" ? "info" : "secondary")
           )
         );
         const statusText = statuses[user.status] || statuses.active;
-        cell(row, node("span", statusText, "badge badge-light-" + (user.status === "active" ? "success" : "danger")));
-        const access = node("div", "", "d-flex flex-column gap-1");
+        const statusColor = { disabled: "warning", banned: "danger" }[user.status] || "success";
+        cell(row, node("span", statusText, "badge badge-light-" + statusColor));
+        const access = node("div", "", "d-flex flex-column align-items-start gap-1");
         access.append(
           node(
             "span",
@@ -970,26 +984,27 @@
           );
         }
         cell(row, access);
-        cell(
-          row,
-          button(
-            canEditUser(user) ? words.edit : App.t("admin_p0.view_profile"),
-            () => showEditor(user).catch(error => note(error.message, true)),
-            "btn btn-sm btn-light-primary"
-          )
-        );
+        const actions = [
+          {
+            label: canEditUser(user) ? words.edit : App.t("admin_p0.view_profile"),
+            action: () => showEditor(user).catch(error => note(error.message, true))
+          }
+        ];
         if (hasGrant("email.write") && hasGrant("users.read"))
-          row.lastElementChild.append(
-            button(
-              App.t("email_batches.compose"),
-              async () => {
+          actions.push({
+            label: App.t("email_batches.compose"),
+            action: async () => {
+              try {
                 await loadScript("/api/admin/assets/js/admin-email.js");
                 if (ctx.isActive("users"))
-                  window.AdminEmail.compose({ users: [user], onQueued: () => ctx.show("outbox") });
-              },
-              "btn btn-sm btn-light ms-2"
-            )
-          );
+                  await window.AdminEmail.compose({ users: [user], onQueued: () => ctx.show("outbox") });
+              } catch (error) {
+                if (ctx.isActive("users")) note(error.message, true);
+              }
+            }
+          });
+        cell(row, App.actionMenu(actions, { label: words.actions, fixed: true }));
+        row.lastElementChild.classList.add("pe-4", "text-end");
         (renderTarget || body).append(row);
       }
       if (!renderTarget) empty(body);

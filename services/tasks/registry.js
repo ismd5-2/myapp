@@ -10,6 +10,12 @@ const state = require("./stateMachine");
 const redaction = require("./redaction");
 const journal = require("./journal");
 const MAX_RETRIES = 8;
+const JOURNALED_EVENTS = new Set([
+  "task.created",
+  "task.status_changed",
+  "task.status_corrected",
+  "task.terminality_changed"
+]);
 const cleanEnum = (value, allowed, fallback = "") => (allowed.includes(value) ? value : fallback);
 const objectId = value =>
   mongoose.Types.ObjectId.isValid(String(value || "")) ? new mongoose.Types.ObjectId(String(value)) : null;
@@ -297,6 +303,7 @@ async function recordEvent(taskId, event = {}) {
     };
     try {
       const doc = await TaskEvent.create(payload);
+      if (JOURNALED_EVENTS.has(type)) await journal.supplemental.record(doc);
       return { event: doc, duplicate: false };
     } catch (error) {
       if (error?.code === 11000) {

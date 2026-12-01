@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const validation = require("../../services/validation");
+const tablePresentation = require("../../services/tablePresentation");
 
 const source = fs.readFileSync(path.join(__dirname, "../../routers/admin.js"), "utf8");
 const start = source.indexOf('router.get("/outbox",');
@@ -13,7 +14,11 @@ const routeSource = source.slice(start, end);
 const oid = n => n.toString(16).padStart(24, "0");
 
 function fixture(size = 25) {
-  const records = Array.from({ length: size }, (_, index) => ({ _id: oid(index + 1), subject: "Mail " + index }));
+  const records = Array.from({ length: size }, (_, index) => ({
+    _id: oid(index + 1),
+    subject: "Mail " + index,
+    to: "receiver+" + index + "@example.test"
+  }));
   const calls = [];
   let handler;
   const model = {
@@ -32,20 +37,30 @@ function fixture(size = 25) {
         async lean() {
           return records
             .filter(item => !filter._id || item._id < filter._id.$lt)
+            .filter(
+              item =>
+                !filter.$or ||
+                filter.$or.some(clause =>
+                  Object.entries(clause).every(([key, value]) =>
+                    value instanceof RegExp ? value.test(item[key]) : value === item[key]
+                  )
+                )
+            )
             .sort((a, b) => b._id.localeCompare(a._id))
             .slice(0, call.limit);
         }
       };
     }
   };
-  new Function("router", "require", "validation", routeSource)(
+  new Function("router", "require", "validation", "tablePresentation", routeSource)(
     {
       get(_path, fn) {
         handler = fn;
       }
     },
     name => (name.includes("emailBatches") ? { summaries: async items => items } : model),
-    validation
+    validation,
+    tablePresentation
   );
   async function request(query) {
     let result;
@@ -109,15 +124,36 @@ test("Legacy outbox API remains an array and cursor input is validated", async (
   );
 });
 
+test("Outbox search filters the full query before cursor paging and treats metacharacters literally", async () => {
+  const { request } = fixture();
+  const first = await request({ q: "mail 1", limit: "3" });
+  const next = await request({ q: "mail 1", limit: "3", cursor: first.nextCursor });
+  assert.deepEqual(
+    first.items.map(item => item.subject),
+    ["Mail 19", "Mail 18", "Mail 17"]
+  );
+  assert.deepEqual(
+    next.items.map(item => item.subject),
+    ["Mail 16", "Mail 15", "Mail 14"]
+  );
+  assert.equal((await request({ q: "receiver+4@" })).items[0].subject, "Mail 4");
+  assert.equal((await request({ q: oid(2) })).items[0].subject, "Mail 1");
+  assert.deepEqual((await request({ q: ".*" })).items, []);
+  await assert.rejects(
+    () => request({ q: ["a", "b"] }),
+    error => error.statusCode === 400
+  );
+});
+
 test("Outbox UI uses shared remote cursor paging with abort and socket reload", () => {
   const ui = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin-operations.js"), "utf8");
   const outbox = ui.slice(ui.indexOf("window.renderEmailOutbox"), ui.indexOf("window.renderOperations"));
   assert.match(outbox, /App\.ui\.remoteTable\(\{/);
   assert.match(outbox, /mode: "cursor"/);
   assert.match(outbox, /limit: 10/);
-  assert.match(outbox, /fetchPage: \(\{ cursor, limit, signal \}\)/);
+  assert.match(outbox, /fetchPage: \(\{ cursor, limit, query: filters, signal \}\)/);
   assert.match(outbox, /App\.request\("\/api\/admin\/outbox\?" \+ query, \{ signal \}\)/);
-  assert.match(outbox, /infinite\?\.reload\(\)/);
+  assert.match(outbox, /infinite\?\.reload\(\{ q: searchQuery \}\)/);
   assert.match(outbox, /infinite\?\.destroy\(\)/);
   assert.doesNotMatch(outbox, /App\.infiniteTable\(/);
   assert.match(outbox, /App\.socket\?\.off\("email:outbox", refresh\)/);

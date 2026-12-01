@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 "use strict";
-const journal = require("../services/tasks/journal");
+const journals = require("../services/tasks/journal");
+const journal = process.argv.includes("--supplemental") ? journals.supplemental : journals;
 (async () => {
-  const health = journal.status();
+  const health = await journal.status();
   if (!health.ready) {
     process.stdout.write(
       JSON.stringify(

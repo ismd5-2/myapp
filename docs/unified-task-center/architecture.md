@@ -16,6 +16,10 @@
 
 The journal implementation is optional and disabled by default. A P0 caller can request a durable journal write, but it will fail closed unless all three are configured: an absolute `TASK_JOURNAL_PATH`, a 32-byte-or-longer `TASK_JOURNAL_HMAC_KEY`, and `TASK_JOURNAL_EXTERNAL_VOLUME=true`. The last value is only an operator assertion; this repository cannot verify the container mount, DB restore scope, host trust, fsync semantics of the underlying volume, or cross-node authority. It is not evidence that the P0 restore/deploy journal gate has passed. Existing destructive native workflows are not instrumented or enabled through this facility.
 
+Once configured, Task Center also records task creation, status changes, corrections and terminality changes in the sibling `.events` file. These records include IDs, sequence, timestamps and status. Supplemental writes follow the database event and report a write error independently of the operation. The durable intent journal and the supplemental file each have a 4 MiB limit. Archive the supplemental file under the journal lock or during a maintenance window with all its writers stopped.
+
+Mount a persistent host directory, separate from application data, backups and rollback-managed paths, at the same absolute location in each writer. Give the runtime user ownership and mode `0700` on the directory. Provision the key through `TASK_JOURNAL_HMAC_KEY` or an absolute `TASK_JOURNAL_HMAC_KEY_FILE` readable by the runtime user. After activation, run `node scripts/task-journal-verify.js --supplemental` in the configured runtime to verify signatures. Repeat with the returned offset via the journal reader if the file has over 1,000 records.
+
 ## Explicitly incomplete / blocked
 
 - TC1 manifest contains all 110 activities and a static audit of 1,479 activity source references; 127 resolved paths exist, while the absent `deploy.sh` reference affects UP01–UP11. Runtime call graphs, actual native IDs, locks, topology and lab outcomes remain unverified.
