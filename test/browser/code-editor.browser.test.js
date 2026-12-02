@@ -859,7 +859,9 @@ test(
       await openApply();
       await own.page.$eval(".swal2-confirm", e => e.click());
       const release = "[data-editor-release]";
-      await own.page.waitForSelector(release + ' [role="progressbar"][aria-valuenow="0"]');
+      await own.page.waitForSelector(release + ' > details[open] [role="progressbar"][aria-valuenow="0"]', {
+        visible: true
+      });
       assert.deepEqual(applied, [{ revision: "a".repeat(64), runTests: true }]);
       await own.page.waitForFunction(() => window.App.socket.connected);
       const live = (step, logs) =>
@@ -893,7 +895,10 @@ test(
       );
       live("tests", { tests: { lines: ["Test 1 passed", "Test 2 passed"] } });
       await own.page.waitForFunction(
-        selector => document.querySelector(selector + " pre")?.textContent === "Test 1 passed\nTest 2 passed",
+        selector => {
+          const log = document.querySelector(selector + " pre");
+          return log?.innerText === "Test 1 passed\nTest 2 passed" && getComputedStyle(log).whiteSpace === "pre-wrap";
+        },
         {},
         release
       );
@@ -902,6 +907,16 @@ test(
       await own.page.$eval('.swal2-radio input[value="skip"]', e => e.click());
       await own.page.$eval(".swal2-confirm", e => e.click());
       const buildLog = release + ' [data-editor-release-log="build"]';
+      const releaseSummary = release + " > details > summary";
+      await own.page.waitForFunction(
+        selector => {
+          const summary = document.querySelector(selector);
+          return summary?.innerText.includes("Release stopped") && !summary.parentElement.open;
+        },
+        {},
+        releaseSummary
+      );
+      await own.page.$eval(releaseSummary, summary => summary.click());
       await own.page.waitForFunction(
         selector => {
           const panel = document.querySelector(selector);
@@ -947,6 +962,27 @@ test(
       );
       assert.deepEqual(logOffsets, [0, 1], "load each page of build logs once");
       await own.page.$eval(".swal2-confirm", e => e.click());
+      services.realtime.emitLocalUser(String(owner._id), "code-editor:publication", {
+        id: "d".repeat(24),
+        mode: "apply",
+        liveProgress: true,
+        status: "failed",
+        step: "preparing",
+        tests: "not_started",
+        code: "publish_protected_path",
+        blockedPath: "server.js"
+      });
+      await own.page.waitForFunction(
+        selector => {
+          const summary = document.querySelector(selector);
+          return (
+            summary?.innerText.includes("server.js must be tested and released through Push GitHub.") &&
+            !summary.parentElement.open
+          );
+        },
+        {},
+        releaseSummary
+      );
       assert.deepEqual(applied, [
         { revision: "a".repeat(64), runTests: true },
         { revision: "a".repeat(64), runTests: false }

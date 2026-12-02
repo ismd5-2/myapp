@@ -19,7 +19,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   let currentJobId = null;
   let selectedRun = new URLSearchParams(location.search).get("deployRun");
   if (!/^(?:\d{1,20}-\d{1,5}|request-[a-f0-9]{24})$/.test(selectedRun || "")) selectedRun = null;
-  let productionSelectionSet = Boolean(selectedRun);
+  let closedProductionRun;
   const rollbackSha = new URLSearchParams(location.search).get("rollbackSha");
   let productionRunSignature;
 
@@ -316,7 +316,6 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       : "";
   };
   const selectRun = key => {
-    productionSelectionSet = true;
     selectedRun = key;
     const url = new URL(location.href);
     if (key) url.searchParams.set("deployRun", key);
@@ -345,6 +344,9 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       selectedRun?.startsWith("request-") &&
       runs.find(run => run.runId && "request-" + run.correlation === selectedRun);
     if (previousSelection) selectRun(productionRunKey(previousSelection));
+    const running = runs.find(productionActive);
+    const runningKey = running && productionRunKey(running);
+    const openKey = selectedRun ?? (runningKey === closedProductionRun ? null : runningKey);
     productionRuns.replaceChildren();
     if (selectedRun && !runs.some(run => productionRunKey(run) === selectedRun))
       productionRuns.append(node("p", App.t("admin_p0.deployment_outside_history"), "text-muted mb-2"));
@@ -352,7 +354,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       const key = productionRunKey(run);
       const entry = node("details", "", "border-bottom py-3");
       entry.dataset.productionRun = key;
-      entry.open = key === (selectedRun || (!productionSelectionSet && runs[0] && productionRunKey(runs[0])));
+      entry.open = key === openKey;
       const elapsed = duration(run.startedAt, run.updatedAt);
       const status = deploymentStatus(run);
       const tone =
@@ -363,21 +365,24 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
             : warningStatuses.has(status)
               ? "text-warning-emphasis"
               : "";
+      const timeline = progressUI.createTimeline(productionLabel("deploy_production"));
+      const percent = timeline.render(productionProgress(run, status));
       const row = node("summary", "", "fw-semibold text-break cursor-pointer");
       const metadata = [productionLabel(run.source || "github"), short(run.sha), date(run.startedAt), elapsed];
       row.append(node("span", productionStatusLabel({ status }), tone), " · " + metadata.filter(Boolean).join(" · "));
+      row.append(node("span", percent + "%", "ms-2 me-2 fw-bold"));
+      progressUI.addToggleLabel(entry, row);
       row.addEventListener("click", event => {
         event.preventDefault();
         const open = !entry.open;
         for (const sibling of productionRuns.querySelectorAll(":scope > details")) sibling.open = false;
         if (open) entry.open = true;
+        if (!open && key === runningKey) closedProductionRun = key;
         selectRun(open ? key : null);
         productionRunSignature = undefined;
       });
       entry.append(row);
       const content = node("div", "", "mt-2");
-      const timeline = progressUI.createTimeline(productionLabel("deploy_production"));
-      timeline.render(productionProgress(run, status));
       content.append(timeline.element);
       const link = githubRunLink(run);
       if (link) content.append(link);

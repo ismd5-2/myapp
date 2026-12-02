@@ -29,16 +29,32 @@
             : "waiting"
     }));
   }
-  function createTimeline(name) {
-    const element = node("section", "border rounded bg-body p-4");
-    const header = node("div", "d-flex flex-wrap justify-content-between align-items-center gap-2");
-    const title = node("div", "fw-bold fs-5");
+  function addToggleLabel(details, parent) {
+    const label = node("span", "text-primary fs-7 fw-semibold");
+    const update = () => (label.textContent = t(details.open ? "collapse" : "view"));
+    update();
+    details.addEventListener("toggle", update);
+    parent.append(label);
+  }
+  function createTimeline(name, { compact = false } = {}) {
+    const element = node(compact ? "details" : "section", "border rounded bg-body" + (compact ? "" : " p-4"));
+    const header = node(
+      compact ? "summary" : "div",
+      "d-flex flex-wrap justify-content-between align-items-center gap-2" + (compact ? " cursor-pointer p-3" : "")
+    );
+    const title = node("span", "fw-bold fs-5");
     const statusBadge = node("span", "badge");
     statusBadge.setAttribute("role", "status");
     const percentLabel = node("span", "fs-3 fw-bolder");
-    const status = node("div", "d-flex flex-wrap align-items-center gap-2");
+    const status = node("span", "d-flex flex-wrap align-items-center gap-2");
     status.append(statusBadge, percentLabel);
     header.append(title, status);
+    const notice = compact ? node("span", "w-100 fs-7 text-danger-emphasis text-break") : null;
+    if (compact) {
+      notice.hidden = true;
+      addToggleLabel(element, status);
+      header.append(notice);
+    }
     const bar = node("div", "progress h-8px mt-3 mb-4");
     bar.setAttribute("role", "progressbar");
     bar.setAttribute("aria-valuemin", "0");
@@ -46,22 +62,33 @@
     const fill = node("div", "progress-bar");
     bar.append(fill);
     const list = node("ol", "list-unstyled row row-cols-1 row-cols-lg-2 g-2 mb-0");
-    element.append(header, bar, list);
+    const body = node("div", compact ? "px-3 pb-3" : "");
+    body.append(bar, list);
+    element.append(header, body);
     let last;
-    function render({ label = name, status, summary, steps, percent }) {
+    let wasActive;
+    function render({ label = name, status, summary, steps, percent, active = false, message = "" }) {
+      if (compact && active !== wasActive) {
+        wasActive = active;
+        element.open = active;
+      }
       percent ??= Math.round(
         (100 * steps.filter(step => step.status === "done").length) /
           Math.max(1, steps.filter(step => step.status !== "skipped").length)
       );
       percent = status === "done" ? 100 : Math.max(0, Math.min(99, percent));
-      const signature = JSON.stringify([label, status, summary, percent, steps]);
-      if (signature === last) return;
+      const signature = JSON.stringify([label, status, summary, percent, steps, message]);
+      if (signature === last) return percent;
       last = signature;
       const [tone] = states[status] || states.unknown;
       title.textContent = label;
       statusBadge.className = "badge badge-light-" + tone;
       statusBadge.textContent = summary || t("states." + status);
       percentLabel.textContent = percent + "%";
+      if (notice) {
+        notice.textContent = message;
+        notice.hidden = !message;
+      }
       bar.setAttribute("aria-label", label);
       bar.setAttribute("aria-valuenow", percent);
       fill.className = "progress-bar bg-" + tone + (status === "running" ? " progress-bar-striped" : "");
@@ -87,8 +114,9 @@
           return cell;
         })
       );
+      return percent;
     }
-    return { element, render };
+    return { element, body, render };
   }
   function createLog(label) {
     const element = node("div", "rounded border bg-body");
@@ -98,7 +126,8 @@
     latest.type = "button";
     latest.disabled = true;
     toolbar.append(latest);
-    const output = node("pre", "bg-light text-body fs-8 text-wrap text-break overflow-auto rounded p-3 mx-2 mb-2");
+    const output = node("pre", "bg-light text-body fs-8 text-break overflow-auto rounded p-3 mx-2 mb-2");
+    output.style.whiteSpace = "pre-wrap";
     output.style.maxHeight = "min(36vh, 20rem)";
     output.tabIndex = 0;
     output.setAttribute("aria-label", label);
@@ -119,5 +148,5 @@
     };
     return { element, output, follow, update };
   }
-  window.AdminReleaseProgress = { createTimeline, createLog, orderedSteps };
+  window.AdminReleaseProgress = { createTimeline, createLog, orderedSteps, addToggleLabel };
 })();

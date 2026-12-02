@@ -561,7 +561,9 @@ test(
       try {
         push("building_image", [build(1)]);
         await mount(page, base, "vi", "dark", 390);
-        await page.waitForSelector(rows + ' [data-release-step="building_image"][aria-current="step"]');
+        await page.waitForSelector(rows + '[open] [data-release-step="building_image"][aria-current="step"]', {
+          visible: true
+        });
         const initial = await page.$eval(rows + " [role=progressbar]", bar =>
           Number(bar.getAttribute("aria-valuenow"))
         );
@@ -575,6 +577,8 @@ test(
             const log = document.querySelector(selector + " pre");
             return (
               log?.textContent.includes("Docker #50") &&
+              getComputedStyle(log).whiteSpace === "pre-wrap" &&
+              log.innerText.split("\n").length >= 50 &&
               log.scrollTop > 0 &&
               log.scrollHeight - log.scrollTop - log.clientHeight < 2
             );
@@ -596,8 +600,11 @@ test(
         await page.evaluate(() => App.socket.disconnect());
         push("deployed", [...journal, { phase: "deployed", at: now }]);
         await page.evaluate(() => App.socket.connect());
-        await page.waitForSelector(rows + ' [role="progressbar"][aria-valuenow="100"]');
-        assert.ok(await page.$(rows + ' [data-release-step="runtime"][data-state="done"]'));
+        await page.waitForSelector(rows + ':not([open]) [role="progressbar"][aria-valuenow="100"]');
+        await page.$eval(rows + " > summary", summary => summary.click());
+        await page.waitForSelector(rows + '[open] [data-release-step="runtime"][data-state="done"]', {
+          visible: true
+        });
       } finally {
         state.runs = [];
         await page.close();

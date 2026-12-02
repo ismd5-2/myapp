@@ -1068,13 +1068,14 @@
       publicationVersion = 0;
     function createPublicationDisplay(id) {
       const ui = window.AdminReleaseProgress;
-      const timeline = ui.createTimeline();
+      const timeline = ui.createTimeline(undefined, { compact: true });
       const details = node("div", "", "text-muted d-flex flex-wrap align-items-center gap-2 my-3");
       const connection = node("div", "", "text-muted fs-8 mb-2");
       connection.setAttribute("role", "status");
       const controls = node("div", "", "nav nav-pills flex-wrap gap-1 mb-2");
       const logHost = node("div");
-      publicationHost.replaceChildren(timeline.element, details, connection, controls, logHost);
+      timeline.body.append(details, connection, controls, logHost);
+      publicationHost.replaceChildren(timeline.element);
       const views = new Map();
       let selected = "journal",
         manual = false,
@@ -1126,7 +1127,12 @@
           timeline.render({
             label: t(mode === "apply" ? "apply_release" : mode === "check" ? "check_release" : "publish"),
             summary: t("release_" + receipt.status),
+            active: status === "running" || receipt.status === "queued",
             status,
+            message:
+              receipt.code === "publish_protected_path"
+                ? t("release_publish_protected_path", { path: receipt.blockedPath })
+                : "",
             steps: ui.orderedSteps(phases, phase => phaseLabel(phase, receipt), { step, status, skip })
           });
           connection.textContent = ["done", "failed"].includes(status)
@@ -1217,7 +1223,8 @@
     }
     function renderPublicationDetails(host, data) {
       host.replaceChildren();
-      if (data.code) host.append(node("span", t("release_" + data.code), "text-warning-emphasis"));
+      if (data.code && data.code !== "publish_protected_path")
+        host.append(node("span", t("release_" + data.code), "text-warning-emphasis"));
       if (data.failure?.reason) {
         const label = (group, code) => {
           if (!/^[a-z0-9_.-]{1,95}$/.test(code || "")) return "";
@@ -1269,7 +1276,8 @@
       const phases = logPhases(receipt);
       for (const phase of phases) {
         const detail = node("details", "", "my-2");
-        const output = node("pre", "", "text-wrap text-break bg-light rounded p-3 mb-1");
+        const output = node("pre", "", "text-break bg-light rounded p-3 mb-1");
+        output.style.whiteSpace = "pre-wrap";
         const more = button(t("release_log_more"), () => page().catch(notify), "btn btn-sm btn-light");
         more.hidden = true;
         let offset = 0;
