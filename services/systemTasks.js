@@ -119,7 +119,23 @@ async function recoverExpired() {
   await require("./retentionExecution").recoverExpired();
   await require("./repairCenter").recoverExpired();
   await require("./nginxManager").recoverExpired();
-  const expired = await SystemTask.find({ status: "running", ...lease.expired() })
+  const localExpired = {
+    $and: [
+      lease.expired(),
+      {
+        $or: [
+          { sourceNamespace: "system-task" },
+          {
+            sourceNamespace: { $in: ["", null] },
+            sourceId: { $in: ["", null] },
+            engine: { $in: ["", null] },
+            workerId: { $ne: "docker-build-host" }
+          }
+        ]
+      }
+    ]
+  };
+  const expired = await SystemTask.find({ ...activeFilter, archivedAt: null, status: "running", ...localExpired })
     .select("_id status")
     .sort({ updatedAt: 1, _id: 1 })
     .limit(200)
@@ -137,7 +153,7 @@ async function recoverExpired() {
         progressMode: "indeterminate",
         stale: true,
         clearLease: true,
-        expectedFilter: lease.expired()
+        expectedFilter: { ...activeFilter, archivedAt: null, ...localExpired }
       });
       modified++;
     } catch (error) {
@@ -220,6 +236,7 @@ async function start({ kind, title, actor = null, metadata = {} }) {
   };
   let lastTimelineAt = 0;
   let lastTimelineMessage = "";
+  let lastStage = "";
   await require("./tasks")
     .recordEvent(doc._id, {
       type: "task.started",
@@ -254,12 +271,23 @@ async function start({ kind, title, actor = null, metadata = {} }) {
     assertLease: guard.assert,
     async update(progress, message = "") {
       guard.assert();
-      const percent = Math.min(99, Math.max(1, Number(progress) || 1));
-      const safeMessage = require("./tasks/redaction").safeText(message || "", 500);
+      const redaction = require("./tasks/redaction");
+      const measured = progress != null && typeof progress === "object";
+      const sample = measured ? progress : {};
+      const counters = require("./tasks/stateMachine").normalizeProgress({
+        completed: Number.isSafeInteger(sample.completed) && sample.completed >= 0 ? sample.completed : null,
+        total: Number.isSafeInteger(sample.total) && sample.total >= 0 ? sample.total : null
+      });
+      const stage = redaction.safeText(sample.stage || "", 120);
+      const safeMessage = redaction.safeText(message || "", 500);
       const result = await SystemTask.updateOne(guard.filter(), {
         $set: {
-          progress: percent,
-          progressMode: "indeterminate",
+          progress: measured ? counters.percent : Math.min(99, Math.max(1, Number(progress) || 1)),
+          progressMode: counters.mode,
+          progressCompleted: counters.completed,
+          progressTotal: counters.total,
+          progressUnit: ["bytes", "files", "rows", "items", "devices", "jobs"].includes(sample.unit) ? sample.unit : "",
+          stage,
           message: safeMessage,
           heartbeatAt: new Date(),
           lastSeenAt: new Date()
@@ -270,15 +298,19 @@ async function start({ kind, title, actor = null, metadata = {} }) {
         guard.abort();
         throw new Error("async_lease_lost");
       }
-      if (safeMessage && safeMessage !== lastTimelineMessage && Date.now() - lastTimelineAt >= 1500) {
+      if (
+        stage !== lastStage ||
+        (safeMessage && safeMessage !== lastTimelineMessage && Date.now() - lastTimelineAt >= 1500)
+      ) {
         lastTimelineAt = Date.now();
         lastTimelineMessage = safeMessage;
+        lastStage = stage;
         await require("./tasks")
           .recordEvent(doc._id, {
             type: "task.stage",
             level: "info",
-            stage: safeMessage,
-            safeMessage,
+            stage: stage || safeMessage,
+            safeMessage: safeMessage || stage,
             sourceNamespace: "system-task"
           })
           .catch(error =>

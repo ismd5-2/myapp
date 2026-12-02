@@ -167,18 +167,18 @@
         const statusBadge = node("span", t("status_" + status), "badge badge-light-" + color + " flex-shrink-0");
         top.append(title, statusBadge);
         row.append(top);
-        if (item.stage) row.append(node("div", item.stage, "text-muted fs-8 mt-1 text-break"));
-        if (item.progressMode === "indeterminate") {
-          row.append(node("div", t("indeterminate_progress"), "text-muted fs-8 mt-1"));
-        } else if (item.progressMode === "determinate" && Number(item.progress) > 0) {
-          const progressValue = Math.min(100, Math.max(0, number(item.progress)));
+        const { phase, value, percent } = window.TaskCenterLive.progressView(item, t);
+        if (phase) row.append(node("div", phase, "text-muted fs-8 mt-1 text-break"));
+        if (value) row.append(node("div", value, "text-muted fs-8 mt-1"));
+        if (percent !== null) {
           const progress = node("div", "", "progress h-5px mt-2");
           const bar = node("div", "", "progress-bar bg-" + color);
-          bar.style.width = progressValue + "%";
+          bar.style.width = percent + "%";
           bar.setAttribute("role", "progressbar");
-          bar.setAttribute("aria-valuenow", String(progressValue));
+          bar.setAttribute("aria-valuenow", String(percent));
           bar.setAttribute("aria-valuemin", "0");
           bar.setAttribute("aria-valuemax", "100");
+          bar.setAttribute("aria-label", t("progress"));
           progress.append(bar);
           row.append(progress);
         }

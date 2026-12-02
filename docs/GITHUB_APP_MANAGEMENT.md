@@ -52,6 +52,8 @@ Phiếu ghi nhận gắn với revision của bản nháp và mốc nguồn đan
 
 Chọn **Kiểm tra kết nối đích** khi bản nháp đã qua kiểm tra GitHub và main đích chứa commit đang chạy. Máy chủ đối chiếu lại SHA, kiểm tra lượt phát hành đang hoạt động ở nguồn hiện tại và đích, rồi đọc main đích qua kết nối Git của máy chủ. Kết quả ghi vào phiếu cùng revision. Nếu quyền đọc Git của máy chủ chưa đủ, kiểm tra cấu hình kết nối đã phê duyệt trước khi thử lại. Kích hoạt cần bằng chứng phát hành riêng.
 
+Phiếu hiện lý do nếu chính sách phát hành hiện hành từ chối danh tính của đích đã kiểm tra kết nối. Nếu GitHub trả về danh tính khác nhau giữa danh sách installation và kết quả tra theo ID, kiểm tra lại bản nháp sau khi thông tin repo ổn định.
+
 **Nguồn Production trước** hiển thị bằng chứng kết nối độc lập của hồ sơ trước khi đổi hồ sơ đang dùng. Đối chiếu SHA, lượt chạy, lần thử và hạn giữ hồ sơ. Hồ sơ cũ thiếu bằng chứng, hết hạn hoặc đang chờ đối soát được đánh dấu để kiểm tra lại trước bước khôi phục.
 
 ## Hồ sơ production
@@ -59,12 +61,14 @@ Chọn **Kiểm tra kết nối đích** khi bản nháp đã qua kiểm tra Git
 - **Thiết lập** tái sử dụng prefix khi bộ thông tin kết nối không đổi. Nhập lại App hoặc đổi tên repository cùng ID không ngầm xoay khóa SSH.
 - **Kiểm tra kết nối** dùng cùng prefix nhưng có operation ID mới. Workflow xác minh digest host/user/port/public SSH key để việc tiếp nhận hồ sơ legacy không nhận nhầm credential.
 - **Tạo hồ sơ thay thế** ghi một nhóm secrets ứng viên riêng; chưa đổi prefix đang dùng.
+- **Kiểm tra hồ sơ trước** dùng prefix và digest đã lưu của hồ sơ trước nếu cùng repository, cùng chế độ Public/Private và còn hạn giữ. Lượt kiểm tra mới dùng SHA hiện tại của `main`. Khi kết quả đạt, **Kích hoạt** áp dụng lại hồ sơ đó qua quy trình đối soát. Việc khôi phục phiên bản đang chạy thực hiện qua luồng rollback runtime.
 - **Kích hoạt** chỉ nhận đúng operation, profile, repository, SHA, run và attempt đã thành công. Trước khi kích hoạt, thông tin kết nối và biến active được đối chiếu lại.
+- Khi GitHub đã đổi biến active nhưng yêu cầu mất phản hồi, **Kích hoạt** lại để đối soát đúng operation. Host lưu SHA, run và attempt đã kiểm tra trước khi ghi GitHub. Nếu đọc lại đúng prefix đã ghi, host hoàn tất hồ sơ cục bộ bằng biên nhận đó, kể cả khi `main` đã tiến hoặc lượt kiểm tra đã hết hạn. Nếu GitHub vẫn giữ prefix cũ, mọi điều kiện kích hoạt còn hiệu lực được kiểm tra lại trước khi ghi.
 - Prefix public nằm trong environment `quangit-production-public`; private và public giữ khóa và đường bảo vệ riêng.
 
 ## Dọn hồ sơ
 
-Xem trước liệt kê nhóm public nhận diện được. Nhóm chưa có trong sổ quản lý được giữ lại. Dọn chỉ xóa các tên suffix đã biết `SERVER_HOST`, `SERVER_USER`, `SERVER_PORT`, `SERVER_SSH_KEY` thuộc nhóm đã quản lý. Không xóa secret khác cùng prefix hoặc các nhóm private cũ.
+Xem trước liệt kê nhóm public nhận diện được. Nhóm chưa có trong sổ quản lý hoặc thuộc repository hay môi trường khác được giữ lại. Dọn chỉ xóa các tên suffix đã biết `SERVER_HOST`, `SERVER_USER`, `SERVER_PORT`, `SERVER_SSH_KEY` thuộc nhóm đã quản lý. Không xóa secret khác cùng prefix hoặc các nhóm private cũ.
 
 Bảo vệ active, candidate chưa hết hạn, previous trong 24 giờ và mọi trạng thái chưa xác định. Có workflow queued/running/waiting hoặc metadata chưa đầy đủ thì hoãn dọn. Xóa được ghi từng secret; lần sau tiếp tục phần còn lại. Lỗi dọn không hủy một activation đã xác minh thành công.
 

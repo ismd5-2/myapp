@@ -147,5 +147,66 @@
       detach();
     };
   }
-  window.TaskCenterLive = Object.freeze({ acquire });
+  const stages = new Set([
+    "backup_encrypting",
+    "backup_uploading",
+    "backup_exporting",
+    "backup_verifying",
+    "storage_copying",
+    "storage_verifying",
+    "storage_deleting",
+    "data_importing",
+    "finalizing"
+  ]);
+  const recoveryPhases = new Set([
+    "preflight",
+    "isolation",
+    "checkpoint",
+    "database_and_files",
+    "runtime-files",
+    "database",
+    "code",
+    "readiness",
+    "complete",
+    "rollback",
+    "rollback_runtime_files",
+    "rollback_database",
+    "rollback_complete",
+    "manual_recovery"
+  ]);
+  const units = new Set(["bytes", "files", "rows", "items", "devices", "jobs"]);
+  const ended = new Set(["success", "failed", "partial_success", "rolled_back", "cancelled", "skipped"]);
+  function progressView(task, t) {
+    const stage = task.stage || task.message || "";
+    const phase = stages.has(stage)
+      ? t("phase_" + stage)
+      : task.sourceNamespace === "backup-host" && recoveryPhases.has(stage)
+        ? t("recovery_phase_" + stage.replace("-", "_"))
+        : stage;
+    if (task.status === "success") return { phase, percent: 100, value: "100%", animated: false };
+    const terminal = task.isTerminal || ended.has(task.status);
+    const measured =
+      task.progressMode === "determinate" && Number.isFinite(task.progress)
+        ? Math.max(0, Math.min(100, task.progress))
+        : null;
+    const percent = terminal && measured === 100 ? null : measured;
+    if (terminal && percent === null) return { phase, percent, value: "", animated: false };
+    const animated = !terminal && percent === null && ["running", "rolling_back"].includes(task.status);
+    let value = "";
+    if (Number.isFinite(task.progressCompleted) && units.has(task.progressUnit)) {
+      const format = new Intl.NumberFormat(document.documentElement?.lang || undefined, { maximumFractionDigits: 2 });
+      const done = format.format(task.progressCompleted);
+      if (task.progressTotal === 0) value = t("progress_empty");
+      else
+        value =
+          (Number.isFinite(task.progressTotal) ? done + " / " + format.format(task.progressTotal) : done) +
+          " " +
+          t("progress_unit_" + task.progressUnit);
+    }
+    if (percent !== null) value = value ? value + " · " + percent + "%" : percent + "%";
+    if (terminal && value) value = t("progress_last") + " · " + value;
+    if (!value && !phase && animated) value = t("status_" + task.status);
+    return { phase, percent, value, animated };
+  }
+  window.TaskCenterLive = Object.freeze({ acquire, progressView });
 })();

@@ -4,7 +4,15 @@
 - Có thể xác minh nguồn Production hiện tại và lưu mốc đối chiếu với hồ sơ đang dùng trên GitHub.
 - Kiểm tra chuyển nguồn đối chiếu lịch sử commit của bản nháp với runtime đã xác minh và lưu kết quả theo revision.
 - Kiểm tra kết nối đích xác minh máy chủ đọc được đúng SHA main và ghi kết quả vào phiếu chuyển nguồn.
+- Phiếu chuyển nguồn hiển thị lý do chính sách phát hành còn chặn đích đã xác minh kết nối.
 - Repository Production giữ riêng bằng chứng kết nối của nguồn đang dùng và hiển thị bằng chứng cùng hạn giữ hồ sơ của nguồn trước.
+- Hồ sơ Production trước còn hạn trên cùng repository có thể được kiểm tra lại và khôi phục bằng nhóm secrets đã lưu.
+- Khi GitHub đã đổi hồ sơ nhưng mất phản hồi, có thể đối soát cùng thao tác và lưu bằng chứng ban đầu. Dọn hồ sơ chỉ xử lý nhóm thuộc đúng repository và môi trường.
+
+## 1.90.1 — Tiến độ Trung tâm tác vụ
+
+- Hiển thị số byte tải lên bản sao, số tệp Storage và số dòng nhập dữ liệu đã xử lý. Các bước chưa có số đo hiển thị trạng thái hoặc giai đoạn.
+- Giữ lỗi kiểm tra trước khôi phục mà không hiện 100%. Chỉ khôi phục lease hết hạn của tác vụ nội bộ, để adapter tiếp tục theo dõi GitHub Actions và các engine bên ngoài.
 
 ## 1.90.0 — Code Editor cho toàn bộ cây Git
 

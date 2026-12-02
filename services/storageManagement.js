@@ -116,6 +116,8 @@ async function copyImpl({ actor, version }) {
       return tasks.run({ kind: "storage.copy", title: "Local → Object Storage", actor }, async task => {
         const files = await localFiles();
         const result = { copied: 0, identical: 0, files: files.length, bytes: 0, retainsLocal: true };
+        const progress = { completed: 0, total: files.length, unit: "files", stage: "storage_copying" };
+        await task.update(progress);
         for (let i = 0; i < files.length; i++) {
           lease.assert();
           job.check();
@@ -148,11 +150,9 @@ async function copyImpl({ actor, version }) {
             result.copied++;
           }
           result.bytes += buffer.length;
-          await task.update(
-            Math.round(((i + 1) * 99) / Math.max(1, files.length)),
-            "copied:" + result.copied + " identical:" + result.identical
-          );
+          if ((i + 1) % 10 === 0 || i + 1 === files.length) await task.update({ ...progress, completed: i + 1 });
         }
+        await task.update({ stage: "finalizing" });
         await audit.record(req, { action: "storage.copy", resource: "storage", metadata: result });
         notify();
         return result;

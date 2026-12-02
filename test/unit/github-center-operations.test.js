@@ -189,7 +189,17 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
     revision: 1,
     observedAt: Date.now(),
     identity: { configuredName: "issmd5/myapp", canonicalName: "issmd5/myapp", status: "current" },
-    setup: { repository: "issmd5/myapp", activeRepository: "issmd5/myapp", status: "active", appConfigured: true }
+    setup: {
+      repository: "issmd5/myapp",
+      activeRepository: "issmd5/myapp",
+      status: "active",
+      appConfigured: true,
+      restorableProfile: {
+        repository: "issmd5/myapp",
+        revision: 7,
+        expiresAt: Math.floor(Date.now() / 1000) + 3600
+      }
+    }
   };
   const repositories = [
     {
@@ -309,7 +319,8 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
             status: "verified_waiting_activation",
             candidateId: "QUANGIT_PROD_AAAAAAAAAAAAAAAA_",
             expiresAt: Math.floor(Date.now() / 1000) + 3600,
-            canActivate: true
+            canActivate: true,
+            restore: options.body.action === "restore"
           }
         };
         return { data: configuration };
@@ -402,14 +413,16 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   await discardSource.onclick();
   assert.equal(sourceDraft.draft, null);
   assert.equal(field.value, "issmd5/myapp", "source drafts do not mutate the running production selection");
-  const stage = elements.find(el => el.dataset.setupAction === "stage");
-  assert.equal(stage.disabled, false);
-  stage.onclick();
+  const restore = elements.find(el => el.dataset.setupAction === "restore");
+  assert.equal(restore.disabled, false);
+  restore.onclick();
   await new Promise(resolve => setImmediate(resolve));
   const submit = calls.filter(call => call.url === "/api/admin/system/updates/setup");
   assert.equal(submit.length, 1);
-  assert.equal(submit[0].options.body.action, "stage");
+  assert.equal(submit[0].options.body.action, "restore");
   assert.equal(submit[0].options.body.repository, "issmd5/myapp");
+  assert.equal(submit[0].options.body.restoreRevision, 7);
+  assert.match(submit[0].options.body.requestId, /^[0-9a-f]{32}$/);
   assert.equal(submit[0].options.body.confirm, "PRODUCTION_SETUP");
   assert.equal(
     calls.some(call => /\/(deploy|ci)$/.test(call.url)),

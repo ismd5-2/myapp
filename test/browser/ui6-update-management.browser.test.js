@@ -49,7 +49,8 @@ function projection(revision, status, options = {}) {
       updatedAt: now,
       expiresAt: options.expiresAt || now + 3590,
       sha,
-      canActivate: verified && !options.reason,
+      canActivate: verified && (!options.reason || options.activationPending === true),
+      activationPending: options.activationPending === true,
       activationReason: options.reason || null,
       check: verified
         ? {
@@ -870,7 +871,16 @@ test(
           await page.waitForNetworkIdle({ idleTime: 320, timeout: 3000 });
           assert.equal(state.reads, beforeIdle, "terminal setup does not poll");
 
-          publish(10, "running", { candidateId: otherProfile });
+          publish(10, "verified_waiting_activation", {
+            candidateId: otherProfile,
+            expiresAt: Math.floor(Date.now() / 1000) - 30,
+            activationPending: true,
+            reason: "activation_reconcile_required"
+          });
+          await showing(page, en.phase_verified_waiting_activation);
+          await buttonState(page, activate, true);
+
+          publish(11, "running", { candidateId: otherProfile });
           await showing(page, en.phase_running);
           await page.evaluate(() => {
             Object.defineProperty(document, "hidden", { configurable: true, value: true });

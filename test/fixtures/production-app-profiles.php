@@ -102,6 +102,7 @@ try {
     check($seenScopes === [['permissions' => ['metadata' => 'read']]]);
     $result = productionAppRepositoryCatalog('draft', $owner, 1, $private['id'], $catalog, $vault);
     check($result['repository']['repositoryId'] === (string) $private['id']);
+    check($result['releasePolicyReason'] === 'repository_id_mismatch');
     check($result['mainSha'] === str_repeat('a', 40) && $result['checks'] ===
         ['protectedMain' => true, 'deployWorkflow' => true, 'connectionWorkflow' => false]);
     check($seenScopes[1] === ['permissions' => ['metadata' => 'read'], 'repository_ids' => [$private['id']]]);
@@ -110,6 +111,10 @@ try {
     $result = productionAppRepositoryCatalog('draft', $owner, 1, $public['id'], $catalog, $vault);
     check($result['repository']['visibility'] === 'public' && $result['checks']['publicEnvironment'] === true);
     check($seenScopes[4]['permissions'] === ['contents' => 'read', 'actions' => 'read', 'environments' => 'read']);
+    check(!isset($result['releasePolicyReason']));
+    $catalogRows[1]['full_name'] = 'ismd5-2/renamed-release';
+    fails('source_selection_changed', fn () => productionAppRepositoryCatalog('draft', $owner, 1, $private['id'], $catalog, $vault));
+    $catalogRows[1] = $private;
     fails('github_app_draft_missing', fn () => productionAppRepositoryCatalog('draft', str_repeat('b', 24), 1, request: $catalog, vault: $vault));
     fails('repository_id_mismatch', fn () => productionAppRepositoryCatalog('draft', $owner, 1, 55, $catalog, $vault));
     fails('invalid_repository', fn () => productionAppRepositoryCatalog('draft', $owner, 2, $private['id'], $catalog, $vault));
@@ -390,6 +395,7 @@ try {
     fails('source_selection_changed', fn () => $destination('d', observer: $destinationRace));
     $connected = $destination('d')['transition'];
     check(is_int($connected['connectionCheckedAt']) && !$connected['stale'] && $probesMade === 3);
+    check($connected['releasePolicyReason'] === 'repository_id_mismatch');
     check($destination('d', static fn () => throw new LogicException('origin probe repeated'))['transition'] === $connected);
     check($probesMade === 3 && $busyQueries['active'] >= 10 && $busyQueries['target'] >= 10);
     check(productionReadProvision($directory) === $beforeTransition);
@@ -445,6 +451,13 @@ try {
     productionProfileTrack($oldProfile, 'ismd5-2/myapp', $directory, time() - 1);
     $preview = productionProfiles('preview', $api, $directory);
     check(count($preview['profiles']) === 3 && count($names) === 13);
+    productionProfileTrack($unknownProfile, 'fixture-owner/other-repo', $directory, time() - 1,
+        repositoryId: PRODUCTION_REPOSITORY_ID + 1);
+    productionProfileTrack($unknownProfile, 'ismd5-2/myapp', $directory, time() - 1);
+    $foreign = productionRead($directory . '/profiles.json')['profiles'][$unknownProfile];
+    check($foreign['repositoryId'] === PRODUCTION_REPOSITORY_ID + 1);
+    $rows = array_column(productionProfiles('preview', $api, $directory)['profiles'], null, 'profile');
+    check($rows[$unknownProfile]['reason'] === 'profile_unmanaged');
     $busy = true;
     check(productionProfiles('cleanup', $api, $directory)['deleted'] === 0 && count($names) === 13);
     $busy = false;

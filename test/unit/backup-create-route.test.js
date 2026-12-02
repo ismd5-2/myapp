@@ -34,8 +34,8 @@ test("manual backup reports its ID if final task progress, task success or audit
       systemTasks: {
         async run(_info, work) {
           const value = await work({
-            async update(percent) {
-              if (failure === "progress" && percent === 95) throw original;
+            async update(progress) {
+              if (failure === "progress" && progress.stage === "finalizing") throw original;
             }
           });
           if (failure === "task-success") throw original;

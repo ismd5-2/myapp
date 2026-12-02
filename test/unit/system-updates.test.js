@@ -67,6 +67,11 @@ test("system updater exposes only a strict forced-command SSH surface", () => {
   assert.equal(service.allowed("production-setup-status"), true);
   assert.equal(service.allowed("production-deploy " + "a".repeat(40)), true);
   assert.equal(service.allowed("production-setup stage issha4/myapp " + "a".repeat(32)), true);
+  const restore = "production-setup restore isha/myapp " + "a".repeat(32);
+  assert.equal(service.allowed(restore + " 0"), true);
+  assert.equal(service.allowed(restore + " 123"), true);
+  assert.equal(service.allowed(restore), false);
+  assert.equal(service.allowed(restore + " 123;id"), false);
   assert.equal(service.allowed("production-setup activate issha4/myapp QUANGIT_PROD_AAAAAAAAAAAAAAAA_"), true);
   assert.equal(service.allowed("production-setup activate ismd5-2/myapp QUANGIT_PROD_PUBLIC_AAAAAAAAAAAAAAAA_"), true);
   assert.equal(

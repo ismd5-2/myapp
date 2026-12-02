@@ -103,7 +103,8 @@ function productionVerifySetupRepository(callable $api, string $requested): arra
     if (productionCanonicalRepository($api) !== $requested) {
         throw new ProductionUpdateFailure('verify_repository', 'repository_name_mismatch', 409);
     }
-    return [$path, productionRequireRepository($api('verify_repository', 'GET', $path), $requested)];
+    $repository = $api('verify_repository', 'GET', $path);
+    return [$path, productionRequireRepository($repository, $requested), $repository['id']];
 }
 
 function productionCheckPublicEnvironment(callable $api, string $path): void
@@ -290,6 +291,8 @@ function productionReadProvision(string $directory = PRODUCTION_UPDATE_STATE): a
         (isset($state['revision']) && (!is_int($state['revision']) || $state['revision'] < 1)) ||
         (isset($state['timeline']) && !is_array($state['timeline'])) ||
         (isset($state['updated']) && (!is_int($state['updated']) || $state['updated'] < 1)) ||
+        (isset($state['repositoryId']) && (!is_int($state['repositoryId']) || $state['repositoryId'] < 1)) ||
+        (isset($state['restoreRevision']) && (!is_int($state['restoreRevision']) || $state['restoreRevision'] < 0)) ||
         (isset($state['phase']) && !in_array($state['phase'],
             ['validating', 'provisioning', 'dispatch_pending', 'active', 'failed', 'idle'], true)) ||
         (isset($state['candidate']) && (!is_string($state['candidate']) || !productionProfile($state['candidate']) ||
@@ -344,6 +347,21 @@ function productionProvisionActiveConnection(array $state): ?array
     return $connection;
 }
 
+function productionRestorableProfile(array $state, int $now): ?array
+{
+    $previous = is_array($state['previousConnection'] ?? null) ? productionProvisionConnection($state['previousConnection']) : null;
+    $active = productionProvisionActiveConnection($state);
+    if ($previous === null || $active === null || $previous['repositoryId'] !== (string) PRODUCTION_REPOSITORY_ID ||
+        $previous['repositoryId'] !== $active['repositoryId'] || $previous['repository'] !== $active['repository'] ||
+        $previous['revision'] >= $active['revision'] || $previous['profile'] === $active['profile'] ||
+        $previous['profile'] !== ($state['previousProfile'] ?? null) ||
+        !is_int($state['previousRetainUntil'] ?? null) || $state['previousRetainUntil'] <= $now ||
+        !is_string($state['previousConfigDigest'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $state['previousConfigDigest']) ||
+        str_starts_with($previous['profile'], PRODUCTION_PUBLIC_PROFILE_PREFIX) !==
+            str_starts_with($active['profile'], PRODUCTION_PUBLIC_PROFILE_PREFIX)) return null;
+    return $previous;
+}
+
 function productionSavePhase(array &$state, string $phase, string $step, ?array $error = null,
     string $directory = PRODUCTION_UPDATE_STATE): void
 {
@@ -368,12 +386,13 @@ function productionSetupConfigured(): bool
     return releaseCiUsesGithubApp();
 }
 
-function productionSetupApi(bool $write = false): callable
+function productionSetupApi(bool $write = false, bool $readActivation = false): callable
 {
     try {
         $token = match (true) {
             $write => productionInstallationToken(),
-            productionSetupConfigured() => productionInstallationToken(productionReleasePermissions('read')),
+            productionSetupConfigured() => productionInstallationToken(productionReleasePermissions('read') +
+                ($readActivation ? ['actions_variables' => 'read'] : [])),
             default => releaseEvidenceReadToken(),
         };
     } catch (ProductionUpdateFailure $error) {
@@ -387,13 +406,14 @@ function productionSetupApi(bool $write = false): callable
 
 function productionConnectionRun(array $state, callable $list): ?array
 {
+    $repositoryId = $state['repositoryId'] ?? PRODUCTION_REPOSITORY_ID;
     $latest = null;
     foreach ($list() as $run) {
         if (!is_array($run) || !is_int($run['id'] ?? null) || $run['id'] < 1 ||
             !is_int($run['run_attempt'] ?? null) || $run['run_attempt'] < 1 ||
             ($run['display_title'] ?? '') !== 'Connection check ' . $state['candidate'] . ' ' . $state['sha'] .
                 (isset($state['operationId']) ? ' ' . $state['operationId'] : '') ||
-            ($run['head_sha'] ?? '') !== $state['sha'] || ($run['repository']['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID ||
+            ($run['head_sha'] ?? '') !== $state['sha'] || ($run['repository']['id'] ?? 0) !== $repositoryId ||
             ($run['path'] ?? '') !== '.github/workflows/production-connection-check.yml' ||
             ($run['head_branch'] ?? '') !== 'main' || ($run['event'] ?? '') !== 'workflow_dispatch' ||
             (isset($state['requested']) && (strtotime(is_string($run['created_at'] ?? null) ? $run['created_at'] : '') ?: 0)
@@ -502,11 +522,21 @@ function productionSetupObservation(array $state, int $now, callable $api, strin
     $result = ['status' => $phase, 'activationReason' => 'connection_check_pending'];
     if (empty($state['candidate']) || $phase === 'idle') return $result;
     if ($phase === 'active') return $result + ['runId' => $state['runId'] ?? null, 'attempt' => $state['attempt'] ?? null];
+    $receipt = productionActivationReceipt($state);
+    if (!$exact && $receipt !== null && $canonical === $state['repository'] &&
+        productionActivationValue($api, productionRepoPath($canonical)) === $state['candidate']) {
+        return ['status' => 'verified_waiting_activation', 'activationReason' => 'activation_reconcile_required',
+            'canActivate' => true, 'runId' => $receipt['runId'], 'attempt' => $receipt['attempt']];
+    }
     if ($now >= $state['requested'] + PRODUCTION_CANDIDATE_TTL) {
         return ['status' => 'expired', 'activationReason' => 'candidate_missing_or_expired'];
     }
     if ($canonical !== $state['repository']) {
         return ['status' => 'failed', 'activationReason' => 'repository_name_mismatch'];
+    }
+    if (isset($state['restoreRevision']) && !isset($state['activation']) &&
+        (productionRestorableProfile($state, $now)['revision'] ?? null) !== $state['restoreRevision']) {
+        return ['status' => 'failed', 'activationReason' => 'previous_profile_unavailable'];
     }
     if (in_array($phase, ['validating', 'provisioning', 'idle', 'failed'], true)) {
         return ['status' => $phase, 'activationReason' => $state['setupError']['reason'] ?? 'connection_check_pending'];
@@ -569,10 +599,14 @@ function productionSetupEnvelope(array $state, ?callable $api = null, ?int $obse
         'runId' => $state['runId'] ?? null, 'attempt' => $state['attempt'] ?? null,
         'timeline' => $state['timeline'] ?? [],
     ];
+    $restore = productionRestorableProfile($state, time());
+    $setup['restore'] = isset($state['restoreRevision']);
+    if ($restore !== null) $setup['restorableProfile'] = ['repository' => $restore['repository'],
+        'revision' => $restore['revision'], 'expiresAt' => $state['previousRetainUntil']];
     if ($setup['status'] === 'checking') $setup['status'] = 'dispatch_pending';
     if ($read) {
         try {
-            $api ??= productionSetupApi();
+            $api ??= productionSetupApi(readActivation: productionActivationReceipt($state) !== null);
             $canonical = productionCanonicalRepository($api);
             $identity['canonicalName'] = $canonical;
             $identity['status'] = $canonical === $configured ? 'current' : 'repository_moved';
@@ -584,6 +618,7 @@ function productionSetupEnvelope(array $state, ?callable $api = null, ?int $obse
             $setup['activationReason'] = 'connection_evidence_unavailable';
         }
         if ($setup['candidateId'] && !in_array($setup['status'], ['active', 'idle'], true) &&
+            !($setup['canActivate'] && $setup['activationReason'] === 'activation_reconcile_required') &&
             ($setup['expiresAt'] ?? PHP_INT_MAX) <= time()) {
             $setup['status'] = 'expired';
             $setup['activationReason'] = 'candidate_missing_or_expired';
@@ -659,16 +694,19 @@ function productionStageCredentials(string $path, string $candidate, callable $s
 
 function productionProvisionStage(string $requested, string $requestId, string $retry = '', ?callable $api = null,
     ?callable $prepare = null, ?callable $verifyOrigin = null, string $directory = PRODUCTION_UPDATE_STATE,
-    ?callable $fingerprint = null, bool $forceCheck = false, bool $replace = false): array
+    ?callable $fingerprint = null, bool $forceCheck = false, bool $replace = false, ?int $restoreRevision = null): array
 {
     require_once __DIR__ . '/production-profiles.php';
     $fingerprint ??= $prepare === null ? 'productionProfileDigest' : static fn (bool $public): string => '';
     productionRepoPath($requested);
     $lock = productionLock('provision', $directory);
+    $deployLock = null;
     try {
         $previous = productionReadProvision($directory);
         if (($previous['requestId'] ?? null) === $requestId && $requestId !== '' &&
             ($previous['repository'] ?? null) === $requested) {
+            if ($retry === '' && ($previous['restoreRevision'] ?? null) !== $restoreRevision)
+                throw new ProductionUpdateFailure('restore_profile', 'candidate_changed', 409);
             return productionSetupEnvelope($previous, read: false);
         }
         $candidate = $previous['candidate'] ?? null;
@@ -678,7 +716,8 @@ function productionProvisionStage(string $requested, string $requestId, string $
             throw new ProductionUpdateFailure('activate_candidate', 'activation_reconcile_required', 409);
         }
         if ($retry === '' && $live) {
-            if ($previous['repository'] === $requested) return productionSetupEnvelope($previous, read: false);
+            if ($restoreRevision === null && !isset($previous['restoreRevision']) && $previous['repository'] === $requested)
+                return productionSetupEnvelope($previous, read: false);
             throw new ProductionUpdateFailure('verify_repository', 'candidate_already_pending', 409);
         }
         if ($retry !== '' && ($candidate !== $retry || ($previous['repository'] ?? '') !== $requested ||
@@ -686,7 +725,21 @@ function productionProvisionStage(string $requested, string $requestId, string $
             throw new ProductionUpdateFailure('verify_repository', 'candidate_changed', 409);
         }
         $api ??= productionSetupApi(true);
-        [$path, $public] = productionVerifySetupRepository($api, $requested);
+        [$path, $public, $repositoryId] = productionVerifySetupRepository($api, $requested);
+        $restoreRevision ??= $retry !== '' ? ($previous['restoreRevision'] ?? null) : null;
+        $restore = null;
+        if ($restoreRevision !== null) {
+            $deployLock = productionLock('dispatch_deploy', $directory);
+            $restore = productionRestorableProfile($previous, time());
+            if (($restore['revision'] ?? null) !== $restoreRevision || $restore['repository'] !== $requested ||
+                str_starts_with($restore['profile'], PRODUCTION_PUBLIC_PROFILE_PREFIX) !== $public) {
+                throw new ProductionUpdateFailure('restore_profile', 'previous_profile_unavailable', 409);
+            }
+            if (productionActivationValue($api, $path) !== $previous['activeProfile'])
+                throw new ProductionUpdateFailure('restore_profile', 'activation_variable_changed', 409);
+            if (productionReleaseBusy($api, $path, true))
+                throw new ProductionUpdateFailure('restore_profile', 'operation_in_progress', 409);
+        }
         if ($retry !== '' && $live && !in_array($previous['phase'] ?? '', ['validating', 'provisioning'], true)) {
             $observation = productionSetupObservation($previous, time(), $api, $requested);
             if ($observation['status'] !== 'failed') {
@@ -700,25 +753,26 @@ function productionProvisionStage(string $requested, string $requestId, string $
             }
         }
         $sha = productionSetupMainSha($api, $path);
-        $digest = $fingerprint($public);
-        $reuse = !$replace && $digest !== '' && ($previous['activeRepositoryId'] ?? null) === PRODUCTION_REPOSITORY_ID &&
+        $digest = $restore === null ? $fingerprint($public) : $previous['previousConfigDigest'];
+        $reuse = $restore === null && !$replace && $digest !== '' && ($previous['activeRepositoryId'] ?? null) === $repositoryId &&
             productionProfile((string) ($previous['activeProfile'] ?? '')) &&
             str_starts_with($previous['activeProfile'], PRODUCTION_PUBLIC_PROFILE_PREFIX) === $public &&
             (($previous['activeConfigDigest'] ?? $digest) === $digest) &&
             productionActivationValue($api, $path) === $previous['activeProfile'];
         if ($reuse && !$forceCheck && ($previous['status'] ?? '') === 'active' &&
             ($previous['activeConfigDigest'] ?? null) === $digest) return productionSetupEnvelope($previous, read: false);
-        $profile = $reuse ? $previous['activeProfile'] :
+        $profile = $restore['profile'] ?? ($reuse ? $previous['activeProfile'] :
             ($retry !== '' && !$replace ? $retry :
-                ($public ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'QUANGIT_PROD_') . strtoupper(bin2hex(random_bytes(8))) . '_');
+                ($public ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'QUANGIT_PROD_') . strtoupper(bin2hex(random_bytes(8))) . '_'));
         $state = array_intersect_key($previous, array_flip([
             'revision', 'activeProfile', 'activeRepository', 'activeRepositoryId', 'previousRepository', 'previousProfile',
-            'activeConfigDigest', 'previousRetainUntil', 'previousConnection',
+            'activeConfigDigest', 'previousRetainUntil', 'previousConnection', 'previousConfigDigest',
         ])) + [
-            'repository' => $requested, 'candidate' => $profile, 'sha' => $sha,
+            'repository' => $requested, 'repositoryId' => $repositoryId, 'candidate' => $profile, 'sha' => $sha,
             'requested' => time(), 'requestId' => $requestId, 'operationId' => $requestId,
             'configDigest' => $digest, 'reused' => $reuse,
         ];
+        if ($restore !== null) $state['restoreRevision'] = $restoreRevision;
         $activeConnection = productionProvisionActiveConnection($previous);
         if ($activeConnection !== null) $state['activeConnection'] = $activeConnection;
         productionSavePhase($state, 'validating', 'verify_workflows', directory: $directory);
@@ -731,11 +785,11 @@ function productionProvisionStage(string $requested, string $requestId, string $
             }
             ($verifyOrigin ?? 'productionVerifyOrigin')($sha, $requested);
             if ($public) productionCheckPublicEnvironment($api, $path);
-            productionProfileTrack($profile, $requested, $directory);
-            if (!$reuse) ($prepare ?? 'productionStageCredentials')($path, $profile, static function (string $step) use (&$state, $directory): void {
+            if ($restore === null) productionProfileTrack($profile, $requested, $directory, repositoryId: $repositoryId);
+            if (!$reuse && $restore === null) ($prepare ?? 'productionStageCredentials')($path, $profile, static function (string $step) use (&$state, $directory): void {
                 productionSavePhase($state, 'provisioning', $step, directory: $directory);
             }, $public);
-            $state['configDigest'] = $fingerprint($public);
+            if ($restore === null) $state['configDigest'] = $fingerprint($public);
             [, $confirmedPublic] = productionVerifySetupRepository($api, $requested);
             if ($confirmedPublic !== $public) throw new ProductionUpdateFailure('verify_repository', 'repository_visibility_changed', 409);
         } catch (ProductionUpdateFailure $error) {
@@ -760,6 +814,7 @@ function productionProvisionStage(string $requested, string $requestId, string $
         productionSavePhase($state, 'dispatch_pending', 'read_connection_check', directory: $directory);
         return productionSetupEnvelope($state, read: false);
     } finally {
+        if ($deployLock) fclose($deployLock);
         fclose($lock);
     }
 }
@@ -796,6 +851,49 @@ function productionActivationValue(callable $api, string $path): ?string
     }
 }
 
+function productionActivationReceipt(array $state): ?array
+{
+    $activation = $state['activation'] ?? null;
+    if (!is_array($activation) || ($activation['sha'] ?? null) !== ($state['sha'] ?? null) ||
+        ($activation['profile'] ?? null) !== ($state['candidate'] ?? null) ||
+        ($activation['operationId'] ?? null) !== ($state['operationId'] ?? null) ||
+        ($activation['repositoryId'] ?? null) !== ($state['repositoryId'] ?? PRODUCTION_REPOSITORY_ID) ||
+        !is_int($activation['runId'] ?? null) || $activation['runId'] < 1 ||
+        !is_int($activation['attempt'] ?? null) || $activation['attempt'] < 1) return null;
+    return $activation;
+}
+
+function productionFinalizeActivation(array $state, array $receipt, ?callable $commit, string $directory): array
+{
+    unset($state['activation']);
+    $requested = $state['repository'];
+    $candidate = $state['candidate'];
+    if (($state['activeProfile'] ?? null) !== $candidate) {
+        $state['previousProfile'] = $state['activeProfile'] ?? null;
+        $state['previousRepository'] = $state['activeRepository'] ?? null;
+        $state['previousConfigDigest'] = $state['activeConfigDigest'] ?? null;
+        $state['previousRetainUntil'] = time() + 86400;
+        $state['previousConnection'] = productionProvisionActiveConnection($state);
+        require_once __DIR__ . '/production-profiles.php';
+        if (is_string($state['previousProfile'])) productionProfileTrack($state['previousProfile'], $state['previousRepository'] ?? $requested,
+            $directory, $state['previousRetainUntil'], $state['activeRepositoryId'] ?? $receipt['repositoryId']);
+    }
+    $state['activeConfigDigest'] = $state['configDigest'] ?? null;
+    $state['activeProfile'] = $candidate;
+    $state['activeRepository'] = $requested;
+    $state['activeRepositoryId'] = $receipt['repositoryId'];
+    $state['checkedAt'] = gmdate('c');
+    $state['runId'] = $receipt['runId'];
+    $state['attempt'] = $receipt['attempt'];
+    $state['activeConnection'] = [
+        'repository' => $requested, 'repositoryId' => (string) $state['activeRepositoryId'], 'profile' => $candidate,
+        'revision' => ($state['revision'] ?? 0) + 1, 'connectionSha' => $receipt['sha'],
+        'runId' => $state['runId'], 'attempt' => $state['attempt'],
+    ];
+    ($commit ?? 'productionSavePhase')($state, 'active', 'activate_candidate', null, $directory);
+    return productionSetupEnvelope($state, read: false);
+}
+
 function productionProvisionActivate(string $requested, string $candidate, ?callable $api = null,
     ?callable $verifyOrigin = null, ?callable $commit = null, string $directory = PRODUCTION_UPDATE_STATE, ?string $operation = null): array
 {
@@ -808,16 +906,25 @@ function productionProvisionActivate(string $requested, string $candidate, ?call
             throw new ProductionUpdateFailure('activate_candidate', 'candidate_changed', 409);
         }
         if (($state['status'] ?? '') === 'active') return productionSetupEnvelope($state, read: false);
+        $receipt = productionActivationReceipt($state);
+        $expired = $state['requested'] + PRODUCTION_CANDIDATE_TTL <= time();
         if (($state['status'] ?? '') !== 'checking' || in_array($state['phase'] ?? '', ['validating', 'provisioning', 'idle'], true) ||
-            $state['requested'] + PRODUCTION_CANDIDATE_TTL <= time()) {
+            ($expired && $receipt === null)) {
             throw new ProductionUpdateFailure('activate_candidate', 'candidate_missing_or_expired', 409);
         }
         $api ??= productionSetupApi(true);
-        [$path, $public] = productionVerifySetupRepository($api, $requested);
+        [$path, $public, $repositoryId] = productionVerifySetupRepository($api, $requested);
+        if (($state['repositoryId'] ?? PRODUCTION_REPOSITORY_ID) !== $repositoryId)
+            throw new ProductionUpdateFailure('verify_repository', 'repository_id_mismatch', 409);
         if ($public !== str_starts_with($candidate, PRODUCTION_PUBLIC_PROFILE_PREFIX)) {
             throw new ProductionUpdateFailure('verify_repository', 'repository_visibility_changed', 409);
         }
         $deployLock = productionLock('dispatch_deploy', $directory);
+        if ($receipt !== null && productionActivationValue($api, $path) === $candidate) {
+            // The prior write took effect. Record its original proof without issuing another write.
+            return productionFinalizeActivation($state, $receipt, $commit, $directory);
+        }
+        if ($expired) throw new ProductionUpdateFailure('activate_candidate', 'candidate_missing_or_expired', 409);
         $observation = productionSetupObservation($state, time(), $api, $requested, true);
         if (($observation['canActivate'] ?? false) !== true ||
             !in_array($observation['activationReason'], [null, 'activation_reconcile_required'], true)) {
@@ -827,6 +934,18 @@ function productionProvisionActivate(string $requested, string $candidate, ?call
         ($verifyOrigin ?? 'productionVerifyOrigin')($state['sha'], $requested);
         $before = productionActivationValue($api, $path);
         $marker = $before === null ? null : hash('sha256', $before);
+        $restoring = isset($state['restoreRevision']);
+        if ($restoring) {
+            // Finish a journaled change after read-back even if the retention deadline passed in the meantime.
+            $now = isset($state['activation']) && $before === $candidate ? $state['requested'] : time();
+            $restore = productionRestorableProfile($state, $now);
+            if (($restore['revision'] ?? null) !== $state['restoreRevision'] || $restore['profile'] !== $candidate ||
+                $restore['repository'] !== $requested || ($state['configDigest'] ?? null) !== $state['previousConfigDigest']) {
+                throw new ProductionUpdateFailure('restore_profile', 'previous_profile_unavailable', 409);
+            }
+            if (!isset($state['activation']) && $before !== $state['activeProfile'])
+                throw new ProductionUpdateFailure('restore_profile', 'activation_variable_changed', 409);
+        }
         if (!isset($state['activation'])) {
             if ($before === $candidate && !($state['reused'] ?? false))
                 throw new ProductionUpdateFailure('activate_candidate', 'activation_variable_changed', 409);
@@ -842,17 +961,25 @@ function productionProvisionActivate(string $requested, string $candidate, ?call
             ($latest['status'] ?? '') !== 'completed' || ($latest['conclusion'] ?? '') !== 'success') {
             throw new ProductionUpdateFailure('read_connection_check', 'connection_attempt_mismatch', 409);
         }
-        if ($state['requested'] + PRODUCTION_CANDIDATE_TTL <= time()) {
-            throw new ProductionUpdateFailure('activate_candidate', 'candidate_missing_or_expired', 409);
-        }
-        if (!empty($state['configDigest']) && $verifyOrigin === null) {
+        if (!$restoring && !empty($state['configDigest']) && $verifyOrigin === null) {
             require_once __DIR__ . '/production-profiles.php';
             if (productionProfileDigest($public) !== $state['configDigest']) {
                 throw new ProductionUpdateFailure('activate_candidate', 'profile_configuration_changed', 409);
             }
         }
-        if (!isset($state['activation'])) {
-            $state['activation'] = ['previousHash' => $marker];
+        if (productionSetupMainSha($api, $path) !== $state['sha'])
+            throw new ProductionUpdateFailure('verify_repo_main', 'main_sha_changed', 409);
+        if (productionActivationValue($api, $path) !== $before)
+            throw new ProductionUpdateFailure('activate_candidate', 'activation_variable_changed', 409);
+        if ($state['requested'] + PRODUCTION_CANDIDATE_TTL <= time())
+            throw new ProductionUpdateFailure('activate_candidate', 'candidate_missing_or_expired', 409);
+        if ($restoring && $before !== $candidate && $state['previousRetainUntil'] <= time())
+            throw new ProductionUpdateFailure('restore_profile', 'previous_profile_unavailable', 409);
+        $receipt = ['previousHash' => $marker, 'repositoryId' => $repositoryId, 'sha' => $state['sha'],
+            'profile' => $candidate, 'operationId' => $state['operationId'] ?? null,
+            'runId' => $observation['runId'], 'attempt' => $observation['attempt']];
+        if (($state['activation'] ?? null) !== $receipt) {
+            $state['activation'] = $receipt;
             productionSavePhase($state, 'dispatch_pending', 'activate_candidate', directory: $directory);
         }
         if ($before === null) {
@@ -865,32 +992,7 @@ function productionProvisionActivate(string $requested, string $candidate, ?call
         if (productionActivationValue($api, $path) !== $candidate) {
             throw new ProductionUpdateFailure('activate_candidate', 'activation_reconcile_required', 409);
         }
-        unset($state['activation']);
-        if (($state['activeProfile'] ?? null) !== $candidate) {
-            $state['previousProfile'] = $state['activeProfile'] ?? null;
-            $state['previousRetainUntil'] = time() + 86400;
-            $state['previousConnection'] = productionProvisionActiveConnection($state);
-            require_once __DIR__ . '/production-profiles.php';
-            if (is_string($state['previousProfile'])) productionProfileTrack($state['previousProfile'], $requested,
-                $directory, $state['previousRetainUntil']);
-        }
-        $state['activeConfigDigest'] = $state['configDigest'] ?? null;
-        if (isset($state['activeRepository']) && $state['activeRepository'] !== $requested) {
-            $state['previousRepository'] = $state['activeRepository'];
-        }
-        $state['activeProfile'] = $candidate;
-        $state['activeRepository'] = $requested;
-        $state['activeRepositoryId'] = PRODUCTION_REPOSITORY_ID;
-        $state['checkedAt'] = gmdate('c');
-        $state['runId'] = $observation['runId'];
-        $state['attempt'] = $observation['attempt'];
-        $state['activeConnection'] = [
-            'repository' => $requested, 'repositoryId' => (string) $state['activeRepositoryId'], 'profile' => $candidate,
-            'revision' => ($state['revision'] ?? 0) + 1, 'connectionSha' => $state['sha'],
-            'runId' => $state['runId'], 'attempt' => $state['attempt'],
-        ];
-        ($commit ?? 'productionSavePhase')($state, 'active', 'activate_candidate', null, $directory);
-        return productionSetupEnvelope($state, read: false);
+        return productionFinalizeActivation($state, $receipt, $commit, $directory);
     } finally {
         if ($deployLock) fclose($deployLock);
         fclose($lock);

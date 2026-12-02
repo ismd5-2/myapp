@@ -50,6 +50,8 @@ First increment covers duplicate preview/grouping/splitting, selection and bulk 
 
 The current increment covers production repository browsing, issue creation, existing Update Management/CI/Deploy controls, and separated editor Apply and Push GitHub operations. The remaining roadmap includes delegated GitHub identity and review operations, extended repository/workspace commands, advanced release administration and per-module connection capability migration. See [source editor publishing](CODE_EDITOR_PUBLISH.md).
 
+The [repository source transition](GITHUB_APP_MANAGEMENT.md#kiểm-tra-điều-kiện-chuyển-nguồn) checks Public and Private candidates. The next release milestone covers activation and restoration across repository IDs, verified identity at the CI, Lab, Fleet, Production, GHCR and Standalone gates, and acceptance with real GitHub App installations for both visibility modes.
+
 ## Source release continuity after GitHub transfer — 2026-11-21
 
 Admin P0 is live through `issha4/myapp` and repository ID

@@ -102,7 +102,10 @@ function map(job) {
     queuedAt: job.createdAt || job.updatedAt,
     finishedAt: terminal.has(status) ? occurredAt : null,
     stage,
-    progress: { completed: Math.max(0, Math.min(100, Number(job.progress) || 0)), total: 100 },
+    progress:
+      job.status !== "rejected" && Number.isFinite(job.progress)
+        ? { completed: job.progress, total: 100 }
+        : { mode: "indeterminate" },
     errorCode: errorCode(job.error || timeline.at(-1)?.error),
     resource: { type: "backup", id: job.backupId },
     metadata: { rollbackId: safeBackupId(job.rollbackId) || "", scope: job.scope },

@@ -211,14 +211,25 @@ function productionAppRepositoryCatalog(string $source, string $actor, int $page
         return $connection + ['repositories' => $repositories, 'page' => $page,
             'hasNext' => $page < 999 && $page * $limit < $response['total_count']];
     }
-    if (count($repositories) !== 1 || $repositories[0]['repositoryId'] !== (string) $repositoryId)
+    if ($response['total_count'] !== 1 || count($repositories) !== 1 || $repositories[0]['repositoryId'] !== (string) $repositoryId)
         throw new ProductionUpdateFailure('verify_repository', 'repository_id_mismatch', 403);
-    $repository = productionAppRepositoryMetadata(
-        $request('verify_repository', $token, 'GET', '/repositories/' . $repositoryId), $installation);
+    $identity = $request('verify_repository', $token, 'GET', '/repositories/' . $repositoryId);
+    $repository = productionAppRepositoryMetadata($identity, $installation);
     if ($repository['repositoryId'] !== (string) $repositoryId)
         throw new ProductionUpdateFailure('verify_repository', 'repository_id_mismatch', 403);
+    $listed = $repositories[0];
+    $keys = array_flip(['repository', 'ownerId', 'owner', 'ownerType', 'defaultBranch']);
+    if (array_intersect_key($listed, $keys) !== array_intersect_key($repository, $keys) ||
+        ($listed['visibility'] !== 'unknown' && $listed['visibility'] !== $repository['visibility'])) {
+        throw new ProductionUpdateFailure('verify_repository', 'source_selection_changed', 409);
+    }
     $result = $connection + ['repository' => $repository, 'checkedAt' => time(), 'checks' => []];
     if ($repository['blocker'] !== null) return $result;
+    try {
+        productionRequireRepository($identity, $repository['repository']);
+    } catch (ProductionUpdateFailure $error) {
+        $result['releasePolicyReason'] = $error->reason;
+    }
     $permissions = ['contents' => 'read', 'actions' => 'read'];
     if ($repository['visibility'] === 'public') $permissions['environments'] = 'read';
     $actionsToken = productionAppToken($credentials, $permissions, $request, $repositoryId);
@@ -435,6 +446,7 @@ function productionSourceTransitionStatus(string $actor, array $status, string $
     $status = $record['evidence'] + ['checkedAt' => $record['checkedAt'], 'stale' => $stale];
     if (is_int($record['connection']['checkedAt'] ?? null)) {
         $status['connectionCheckedAt'] = $record['connection']['checkedAt'];
+        $status['releasePolicyReason'] = $record['connection']['releasePolicyReason'] ?? null;
     }
     return $status;
 }
@@ -628,7 +640,8 @@ function productionCheckSourceDestination(string $actor, int $revision, string $
             $target['checkedAt'] + PRODUCTION_CANDIDATE_TTL <= time()) {
             throw new ProductionUpdateFailure('check_source_destination', 'source_selection_changed', 409);
         }
-        $record['connection'] = ['operationId' => $operationId, 'checkedAt' => time()];
+        $record['connection'] = ['operationId' => $operationId, 'checkedAt' => time(),
+            'releasePolicyReason' => $observation['releasePolicyReason'] ?? null];
         productionWrite($directory . '/repository-transition-' . $actor . '.json', $record);
         return productionSourceStatus($actor, $vault, $directory);
     } finally {

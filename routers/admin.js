@@ -864,7 +864,10 @@ router.post("/backups/:id/offsite", async (req, res) => {
 router.post("/backups/:id/verify", async (req, res) => {
   const result = await services.systemTasks.run(
     { kind: "backup_verify", title: "Verify backup " + req.params.id, actor: req.user._id },
-    () => services.backupVerification.verify(req.params.id)
+    async task => {
+      await task.update({ stage: "backup_verifying" });
+      return services.backupVerification.verify(req.params.id);
+    }
   );
   await services.audit.record(req, { action: "backup.verify", resource: "backup", target: req.params.id });
   res.apiSuccess(result);
@@ -920,9 +923,9 @@ router.post("/backups", async (req, res) => {
     const backup = await services.systemTasks.run(
       { kind: "backup", title: "Create system backup", actor: req.user._id },
       async task => {
-        await task.update(10, "Exporting database and application source");
+        await task.update({ stage: "backup_exporting" });
         created = await services.backup.create({ request: req });
-        await task.update(95, "Finalizing backup");
+        await task.update({ stage: "finalizing" });
         return created;
       }
     );
@@ -1909,16 +1912,18 @@ router.post(
     const permissions = require("../services/adminPermissions");
     if (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
       throw new AppError(403, "errors.forbidden");
-    const { repository, action, confirm, candidateId, requestId, operationId } = req.body || {};
-    const fresh = ["stage", "check", "replace"].includes(action);
+    const { repository, action, confirm, candidateId, requestId, operationId, restoreRevision } = req.body || {};
+    const fresh = ["stage", "check", "replace", "restore"].includes(action);
     const dispatch = fresh || action === "retry";
     if (
       typeof repository !== "string" ||
       !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repository) ||
-      !["stage", "check", "replace", "retry", "activate", "cancel"].includes(action) ||
+      !["stage", "check", "replace", "restore", "retry", "activate", "cancel"].includes(action) ||
       (!fresh && (typeof candidateId !== "string" || !/^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/.test(candidateId))) ||
       (operationId !== undefined && (typeof operationId !== "string" || !/^[a-f0-9]{32}$/.test(operationId))) ||
       (dispatch && (typeof requestId !== "string" || !/^[a-f0-9]{32}$/.test(requestId))) ||
+      (action === "restore" &&
+        (!Number.isSafeInteger(restoreRevision) || restoreRevision < 0 || restoreRevision > 9999999999)) ||
       confirm !== "PRODUCTION_SETUP"
     )
       throw new AppError(400, "errors.validation");
@@ -1929,7 +1934,8 @@ router.post(
       metadata: {
         operation: action,
         candidateId: fresh ? null : candidateId,
-        requestId: dispatch ? requestId : null
+        requestId: dispatch ? requestId : null,
+        ...(action === "restore" ? { restoreRevision } : {})
       }
     });
     if (!recorded) throw new AppError(503, "errors.service_unavailable");
@@ -1937,6 +1943,7 @@ router.post(
     if (!fresh) command.push(candidateId);
     if (dispatch) command.push(requestId);
     else if (operationId) command.push(operationId);
+    if (action === "restore") command.push(restoreRevision);
     const started = Date.now();
     let result;
     try {

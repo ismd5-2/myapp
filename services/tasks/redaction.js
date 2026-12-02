@@ -133,8 +133,13 @@ function serializeTask(doc, { includeActor = true } = {}) {
   result.title = safeText(v.title, 180);
   result.status = safeText(v.status, 40);
   const hasProgress = v.progress !== null && v.progress !== undefined && Number.isFinite(Number(v.progress));
-  result.progress = v.progressMode === "indeterminate" || !hasProgress ? null : Number(v.progress);
-  result.progressMode = v.progressMode || (hasProgress ? "determinate" : "indeterminate");
+  const rejectedRestore = v.sourceNamespace === "backup-host" && v.nativeStatus === "rejected";
+  result.progress = rejectedRestore || v.progressMode === "indeterminate" || !hasProgress ? null : Number(v.progress);
+  result.progressMode = result.progress === null ? "indeterminate" : "determinate";
+  if (rejectedRestore) {
+    result.progressCompleted = null;
+    result.progressTotal = null;
+  }
   result.metadata = sanitizeMetadata(v.metadata);
   result.titleParams = sanitizeMetadata(v.titleParams);
   result.capabilities = sanitizeMetadata(v.capabilities);

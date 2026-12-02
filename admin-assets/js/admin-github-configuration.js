@@ -267,6 +267,17 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
           transition.stale ? "text-warning mt-2" : "text-muted mt-2"
         )
       );
+      if (!transition.stale && transition.releasePolicyReason) {
+        sourceDraft.append(
+          node(
+            "div",
+            catalogText("release_policy_blocked") +
+              " " +
+              App.t(`update_management.reasons.${transition.releasePolicyReason}`),
+            "text-warning text-break mt-2"
+          )
+        );
+      }
     }
   }
 
@@ -447,6 +458,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   const setupCheck = node("button", setupText("check"), "btn btn-sm btn-light-primary");
   const setupReplace = node("button", setupText("replace"), "btn btn-sm btn-light-warning");
   const setupActivate = node("button", productionLabel("activate_profile"), "btn btn-sm btn-primary");
+  const setupRestore = node("button", setupText("restore"), "btn btn-sm btn-light-warning");
   const setupRetry = node("button", setupText("retry"), "btn btn-sm btn-light-primary");
   const setupCancel = node("button", setupText("cancel"), "btn btn-sm btn-light-danger");
   const setupRefresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light");
@@ -458,6 +470,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     setupStage,
     setupCheck,
     setupReplace,
+    setupRestore,
     setupActivate,
     setupRetry,
     setupCancel,
@@ -466,7 +479,8 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   ])
     button.type = "button";
   const setupButtons = node("div", "", "d-flex flex-wrap gap-2 my-3");
-  if (canSetup) setupButtons.append(setupStage, setupCheck, setupRetry, setupActivate, setupCancel, setupReplace);
+  if (canSetup)
+    setupButtons.append(setupStage, setupCheck, setupRetry, setupActivate, setupCancel, setupReplace, setupRestore);
   setupButtons.append(setupRefresh);
   setupRepository.readOnly = !canSetup;
   setupBody.append(
@@ -700,6 +714,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   let setupRetryAt = 0;
   let setupFailures = 0;
   let setupReadError = false;
+  let restoreAttempt = null;
 
   const configPath = "/api/admin/system/updates/github/config";
   const eligibleStatus = [
@@ -717,6 +732,11 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   const expiredSetup = () =>
     setupSnapshot?.setup?.status !== "active" &&
     setupSnapshot?.setup?.status !== "idle" &&
+    !(
+      setupSnapshot?.setup?.activationPending &&
+      setupSnapshot.setup.canActivate &&
+      setupSnapshot.setup.activationReason === "activation_reconcile_required"
+    ) &&
     setupSnapshot?.setup?.expiresAt &&
     setupSnapshot.setup.expiresAt * 1000 <= Date.now();
   const staleSetup = () =>
@@ -783,6 +803,9 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
       !!knownCandidate ||
       !!setup.activationPending;
     setupCheck.disabled = setupReplace.disabled = setupStage.disabled;
+    setupRestore.hidden = !setup.restorableProfile || setup.restorableProfile.expiresAt * 1000 <= Date.now();
+    setupRestore.disabled =
+      setupRestore.hidden || setupStage.disabled || setup.restorableProfile?.repository !== repository || !!releaseBusy;
     setupRetry.hidden = !knownCandidate || !(setup.status === "failed" || expired || interrupted);
     setupRetry.disabled =
       !canSetup ||
@@ -806,6 +829,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     const deadlines = [
       untilFreshness,
       setupSnapshot?.setup?.status === "active" ? 0 : untilExpiry,
+      (setupSnapshot?.setup?.restorableProfile?.expiresAt || 0) * 1000 - Date.now(),
       setupRetryAt - Date.now()
     ].filter(value => value > 0);
     if (deadlines.length)
@@ -966,9 +990,10 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     updateSetupControls();
     if (!canSetup || button.disabled || !active()) return;
     const setup = setupSnapshot?.setup;
-    const fresh = ["stage", "check", "replace"].includes(action);
+    const fresh = ["stage", "check", "replace", "restore"].includes(action);
     const repository = action === "cancel" ? setup.repository : setupRepository.value.trim();
     const candidateId = setup.candidateId;
+    const restoreRevision = action === "restore" ? setup.restorableProfile.revision : undefined;
     setupBusy = true;
     updateSetupControls();
     try {
@@ -976,7 +1001,9 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
         action === "stage"
           ? productionLabel("confirm_setup")
           : action === "activate"
-            ? productionLabel("confirm_activate")
+            ? setup.restore
+              ? setupText("confirm_activate_restore")
+              : productionLabel("confirm_activate")
             : setupText("confirm_" + action);
       if (
         !(await App.confirm(repository + "\n" + confirmation)) ||
@@ -989,7 +1016,13 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
         toast(setupReasonText("candidate_changed"), true);
         return;
       }
-      const requestId = fresh || action === "retry" ? crypto.randomUUID().replaceAll("-", "") : undefined;
+      let requestId;
+      if (action === "restore") {
+        const signature = JSON.stringify([repository, restoreRevision]);
+        if (restoreAttempt?.signature !== signature)
+          restoreAttempt = { signature, requestId: crypto.randomUUID().replaceAll("-", "") };
+        requestId = restoreAttempt.requestId;
+      } else if (fresh || action === "retry") requestId = crypto.randomUUID().replaceAll("-", "");
       const response = await request("/setup", {
         method: "POST",
         body: {
@@ -997,15 +1030,20 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
           action,
           candidateId,
           requestId,
+          restoreRevision,
           operationId: setup.operationId || undefined,
           confirm: "PRODUCTION_SETUP"
         }
       });
       if (!active()) return;
+      restoreAttempt = null;
       repositoryEdited = false;
       renderSetup(response?.data || response);
       toast(action === "activate" ? productionLabel("profile_activated") : setupText("submitted_" + action));
-      if (action === "activate") onActivated();
+      if (action === "activate") {
+        onActivated();
+        if (repositoryCatalog.open) void readSourceDraft();
+      }
     } catch (error) {
       toast(error.message, true);
     } finally {
@@ -1030,6 +1068,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     ["stage", setupStage],
     ["check", setupCheck],
     ["replace", setupReplace],
+    ["restore", setupRestore],
     ["activate", setupActivate],
     ["retry", setupRetry],
     ["cancel", setupCancel]
