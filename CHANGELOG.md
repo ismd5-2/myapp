@@ -1,3 +1,8 @@
+## 1.89.2 — Tiến độ Trung tâm tác vụ
+
+- Hiển thị số byte tải lên bản sao, số tệp Storage và số dòng nhập dữ liệu đã xử lý. Các bước chưa có số đo hiển thị trạng thái hoặc giai đoạn.
+- Giữ lỗi kiểm tra trước khôi phục mà không hiện 100%. Chỉ khôi phục lease hết hạn của tác vụ nội bộ, để adapter tiếp tục theo dõi GitHub Actions và các engine bên ngoài.
+
 ## 1.89.1 — Kiểm thử bắt buộc khi Áp dụng Docker
 
 - Cho phép áp dụng mọi tệp thuộc phạm vi phát hành của Code Editor, gồm cả mã khởi động, manifest dependency và mã của Code Editor.

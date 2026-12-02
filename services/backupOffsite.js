@@ -388,9 +388,9 @@ async function uploadUnlocked(id, { task, assertLease = () => {} } = {}) {
   const s3 = client(destination);
   try {
     await r2Trash.assertActive(s3, destination, id);
-    await task?.update(1, "Encrypting backup");
+    await task?.update({ stage: "backup_encrypting" });
     await encrypt(archive.path, output);
-    let last = 0;
+    let last = -1;
     await require("./backupMultipart").uploadFile(
       s3,
       output,
@@ -407,14 +407,15 @@ async function uploadUnlocked(id, { task, assertLease = () => {} } = {}) {
           task?.assertLease();
         },
         progress: async (sent, total) => {
-          const percent = Math.min(99, Math.max(1, Math.floor((sent / total) * 99)));
+          const percent = Math.floor((sent / total) * 100);
           if (percent > last) {
             last = percent;
-            await task?.update(percent, "Uploaded " + sent + " / " + total + " bytes");
+            await task?.update({ completed: sent, total, unit: "bytes", stage: "backup_uploading" });
           }
         }
       }
     );
+    await task?.update({ stage: "finalizing" });
     assertLease();
     task?.assertLease();
     if (JSON.stringify(destination) === JSON.stringify(settings({ secrets: true })))

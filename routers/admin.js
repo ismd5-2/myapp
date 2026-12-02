@@ -864,7 +864,10 @@ router.post("/backups/:id/offsite", async (req, res) => {
 router.post("/backups/:id/verify", async (req, res) => {
   const result = await services.systemTasks.run(
     { kind: "backup_verify", title: "Verify backup " + req.params.id, actor: req.user._id },
-    () => services.backupVerification.verify(req.params.id)
+    async task => {
+      await task.update({ stage: "backup_verifying" });
+      return services.backupVerification.verify(req.params.id);
+    }
   );
   await services.audit.record(req, { action: "backup.verify", resource: "backup", target: req.params.id });
   res.apiSuccess(result);
@@ -920,9 +923,9 @@ router.post("/backups", async (req, res) => {
     const backup = await services.systemTasks.run(
       { kind: "backup", title: "Create system backup", actor: req.user._id },
       async task => {
-        await task.update(10, "Exporting database and application source");
+        await task.update({ stage: "backup_exporting" });
         created = await services.backup.create({ request: req });
-        await task.update(95, "Finalizing backup");
+        await task.update({ stage: "finalizing" });
         return created;
       }
     );

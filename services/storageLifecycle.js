@@ -255,7 +255,8 @@ async function migrate(plan, lease, task, actor) {
     job.check();
     plan.verified = i + 1;
     await plan.save();
-    await task.update(Math.round(((i + 1) * 99) / Math.max(1, plan.files.length)), "verified:" + plan.verified);
+    if ((i + 1) % 10 === 0 || i + 1 === plan.files.length)
+      await task.update({ completed: i + 1, total: plan.files.length, unit: "files", stage: "storage_verifying" });
   }
   job.check();
   plan.status = "copied";
@@ -303,7 +304,8 @@ async function purge(plan, lease, task, actor) {
     job.check();
     plan.verified = i + 1;
     await plan.save();
-    await task.update(Math.round(((i + 1) * 99) / Math.max(1, plan.files.length)), "deleted:" + plan.verified);
+    if ((i + 1) % 10 === 0 || i + 1 === plan.files.length)
+      await task.update({ completed: i + 1, total: plan.files.length, unit: "files", stage: "storage_deleting" });
   }
   job.check();
   plan.status = "purged";
