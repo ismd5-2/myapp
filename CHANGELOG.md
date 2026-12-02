@@ -1,3 +1,8 @@
+## 1.91.1 — Đối soát và điều khiển tác vụ GitHub
+
+- Tra cứu đúng lượt GitHub đã rời danh sách gần nhất để cập nhật các tác vụ còn báo đang chạy hoặc đang chờ.
+- Thêm Dừng tác vụ và Chạy lại cho workflow pull request được phép, có kiểm tra commit, số lần chạy và quyền trước khi gửi yêu cầu đến GitHub.
+
 ## 1.91.0 — Website Crawler Chromium thử nghiệm
 
 - Bổ sung chế độ render Chromium trong Website Crawler 1.3.0 để thu SPA công khai, lazy loading và tài nguyên phát sinh cùng origin. HTTP tiếp tục là mặc định.

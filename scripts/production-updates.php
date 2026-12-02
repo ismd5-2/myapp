@@ -348,18 +348,28 @@ function githubCenterWrite(string $input, ?callable $api = null): array
     $action = $data['action'] ?? '';
     $repo = productionRepository();
     productionRequireRepository($api('verify_repository', ''), $repo);
-    if (in_array($action, ['run_rerun_failed', 'run_cancel'], true)) {
+    if (in_array($action, ['run_rerun_failed', 'run_rerun', 'run_cancel'], true)) {
         $runId = $data['runId'] ?? null;
         if (!is_int($runId) || $runId < 1) throw new RuntimeException('github_request_invalid');
+        $bound = $action === 'run_rerun' || array_key_exists('runAttempt', $data) || array_key_exists('runSha', $data);
+        if ($bound && (!is_int($data['runAttempt'] ?? null) || $data['runAttempt'] < 1 ||
+            $data['runAttempt'] > 9999 || !is_string($data['runSha'] ?? null) || !productionSha($data['runSha'])))
+            throw new RuntimeException('github_request_invalid');
         $path = '/actions/runs/' . $runId;
         $run = $api('read_workflow_run', $path);
         if (($run['id'] ?? 0) !== $runId || ($run['repository']['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID
             || !githubCenterControllableRun($run))
             throw new RuntimeException('github_workflow_not_allowed');
+        if ($bound && (($run['run_attempt'] ?? 0) !== $data['runAttempt'] || ($run['head_sha'] ?? '') !== $data['runSha']))
+            throw new RuntimeException('github_workflow_state_changed');
         if ($action === 'run_rerun_failed') {
             if (($run['status'] ?? '') !== 'completed' || !in_array($run['conclusion'] ?? '', ['failure', 'timed_out'], true))
                 throw new RuntimeException('github_workflow_state_changed');
             $api('rerun_workflow_jobs', $path . '/rerun-failed-jobs', []);
+        } elseif ($action === 'run_rerun') {
+            if (($run['status'] ?? '') !== 'completed' || !in_array($run['conclusion'] ?? '', ['failure', 'timed_out', 'cancelled'], true))
+                throw new RuntimeException('github_workflow_state_changed');
+            $api('rerun_workflow_run', $path . '/rerun', []);
         } else {
             if (!in_array($run['status'] ?? '', ['queued', 'in_progress', 'waiting', 'pending'], true))
                 throw new RuntimeException('github_workflow_state_changed');
@@ -728,6 +738,7 @@ function ciEconomyRunRow(array $run): ?array
         !productionSha((string) ($run['head_sha'] ?? '')) ||
         !preg_match('~^\.github/workflows/[a-zA-Z0-9_.-]+\.yml$~D', (string) ($run['path'] ?? ''))) return null;
     return ['id'=>$run['id'], 'attempt'=>$run['run_attempt'], 'path'=>$run['path'], 'sha'=>$run['head_sha'],
+        'controllable'=>githubCenterControllableRun($run),
         'status'=>(string) ($run['status'] ?? 'unknown'), 'conclusion'=>$run['conclusion'] ?? null,
         'createdAt'=>$run['created_at'] ?? null, 'updatedAt'=>$run['updated_at'] ?? null,
         'startedAt'=>$run['run_started_at'] ?? null];

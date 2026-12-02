@@ -144,6 +144,9 @@ function canReadLogs(user, task) {
 function canAct(user) {
   return permissions.can(user, "tasks.actions") || permissions.can(user, "system.write");
 }
+function canActOnGithub(user) {
+  return canAct(user) && permissions.can(user, "updates.write");
+}
 function canDiagnostics(user) {
   return permissions.can(user, "tasks.diagnostics") || permissions.can(user, "system.read");
 }
@@ -161,6 +164,7 @@ module.exports = {
   canReadTask,
   canReadLogs,
   canAct,
+  canActOnGithub,
   canDiagnostics,
   canCoverage,
   canSettings

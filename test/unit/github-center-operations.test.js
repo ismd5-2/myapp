@@ -37,13 +37,14 @@ test("GitHub Center writes are scoped to the verified repo and fence stale sourc
             $id = (int) basename($path);
             return ['id' => $id, 'event' => 'pull_request', 'repository' => ['id' => PRODUCTION_REPOSITORY_ID],
                 'path' => $id === 12 ? '.github/workflows/deploy.yml' : '.github/workflows/ci.yml',
-                'status' => $id === 13 ? 'in_progress' : 'completed', 'conclusion' => 'failure'];
+                'run_attempt' => 2, 'head_sha' => $sha,
+                'status' => $id === 13 ? 'in_progress' : 'completed', 'conclusion' => $id === 14 ? 'cancelled' : 'failure'];
         }
         if ($step === 'read_workflow_jobs') return ['total_count' => 1, 'jobs' => [
             ['id' => 55, 'run_id' => 11, 'name' => 'CI', 'conclusion' => 'failure',
                 'steps' => [['name' => 'Install dependencies', 'conclusion' => 'failure']]]
         ]];
-        if (in_array($step, ['rerun_workflow_jobs','cancel_workflow_run'], true)) return [];
+        if (in_array($step, ['rerun_workflow_jobs','rerun_workflow_run','cancel_workflow_run'], true)) return [];
         throw new RuntimeException('unexpected request');
     };
     $branch = ['action' => 'branch_create', 'base' => 'main', 'branch' => 'work/fix', 'sha' => $sha];
@@ -67,6 +68,15 @@ test("GitHub Center writes are scoped to the verified repo and fence stale sourc
     expectFailure(fn() => githubCenterWrite(json_encode(['action' => 'run_rerun_failed', 'runId' => 12]), $api), 'github_workflow_not_allowed');
     check(end($calls)[0] === 'read_workflow_run', 'deploy workflow received rerun');
     check(githubCenterWrite(json_encode(['action' => 'run_cancel', 'runId' => 13]), $api)['accepted'], 'cancel');
+    $bound = ['action' => 'run_cancel', 'runId' => 13, 'runAttempt' => 2, 'runSha' => $sha];
+    check(githubCenterWrite(json_encode($bound), $api)['accepted'], 'current attempt accepts stop');
+    expectFailure(fn() => githubCenterWrite(json_encode(array_replace($bound, ['runAttempt' => 1])), $api), 'github_workflow_state_changed');
+    check(end($calls)[0] === 'read_workflow_run', 'stale attempt cannot send cancellation');
+    $restart = array_replace($bound, ['action' => 'run_rerun', 'runId' => 14]);
+    check(githubCenterWrite(json_encode($restart), $api)['accepted'], 'cancelled attempt can rerun');
+    check(end($calls)[1] === '/actions/runs/14/rerun', 'rerun all jobs path');
+    expectFailure(fn() => githubCenterWrite(json_encode(array_replace($restart, ['runSha' => str_repeat('b', 40)])), $api), 'github_workflow_state_changed');
+    check(end($calls)[0] === 'read_workflow_run', 'stale commit cannot rerun');
   `;
   const result = spawnSync("php", ["-r", script], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);

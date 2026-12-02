@@ -213,7 +213,16 @@ test("persisted monthly observations use unique run attempt identity, reject par
   assert.equal(month.nearReferenceBudget, true);
   assert.equal(month.billingVerified, false);
 });
-test("task scan fails closed on unavailable host and retains separate rerun identities", async () => {
+test("task scan fails closed on unavailable host and retains separate rerun identities", async t => {
+  const SystemTask = require("../../models/SystemTask");
+  const chain = {
+    select: () => chain,
+    sort: () => chain,
+    limit: () => chain,
+    maxTimeMS: () => chain,
+    lean: async () => []
+  };
+  t.mock.method(SystemTask, "find", () => chain);
   const original = ci.runs;
   try {
     ci.runs = async () => ({ runs: [run, { ...run, attempt: 3, status: "in_progress", conclusion: null }] });
@@ -231,4 +240,69 @@ test("task scan fails closed on unavailable host and retains separate rerun iden
   } finally {
     ci.runs = original;
   }
+});
+test("GitHub reconciliation checks active records outside the recent window by exact attempt", async t => {
+  const github = require("../../services/tasks/adapters/githubActions");
+  const SystemTask = require("../../models/SystemTask");
+  const base = {
+    path: ".github/workflows/ci.yml",
+    sha: "a".repeat(40),
+    status: "in_progress",
+    controllable: true,
+    createdAt: "2026-12-02T12:00:00Z",
+    updatedAt: "2026-12-02T12:30:00Z",
+    startedAt: "2026-12-02T12:01:00Z"
+  };
+  t.mock.method(ci, "runs", async () => ({ runs: [{ ...base, id: 300, attempt: 1 }] }));
+  const old = [101, 102, 103, 104].map(id => ({
+    sourceId: ci.REPO_ID + ":" + id + ":2",
+    metadata: { sha: base.sha }
+  }));
+  const chain = {
+    select: () => chain,
+    sort: () => chain,
+    limit: () => chain,
+    maxTimeMS: () => chain,
+    lean: async () => old
+  };
+  const find = t.mock.method(SystemTask, "find", () => chain);
+  const exact = t.mock.method(ci, "exactRun", async (id, attempt) =>
+    id === 104 && attempt === 2
+      ? null
+      : {
+          ...base,
+          id,
+          attempt,
+          status: "completed",
+          conclusion: "cancelled",
+          sha: id === 103 ? "b".repeat(40) : base.sha
+        }
+  );
+  const page = await github.scan({ mode: "active" });
+  assert.equal(find.mock.calls[0].arguments[0].$or[0].sourceId.$nin[0], ci.REPO_ID + ":300:1");
+  assert.deepEqual(
+    exact.mock.calls.map(call => call.arguments),
+    [
+      [101, 2],
+      [102, 2],
+      [103, 2],
+      [104, 2]
+    ]
+  );
+  assert.deepEqual(
+    page.items.map(row => row.status),
+    ["running", "cancelled", "cancelled"]
+  );
+  assert.equal(page.items[0].capabilities.cancel, true);
+  assert.equal(page.items[1].capabilities.retry, true);
+  assert.equal(page.nextCursor, old[3].sourceId);
+  assert.equal(page.done, false);
+  const oldSource = old[3].sourceId;
+  old.splice(0, 3);
+  old[0].githubRerunWatchUntil = new Date(Date.now() + 60000);
+  const rerun = await github.scan({ mode: "active", cursor: page.nextCursor });
+  assert.equal(find.mock.calls[1].arguments[0].sourceId.$gt, page.nextCursor);
+  assert.deepEqual(exact.mock.calls.at(-1).arguments, [104, 3]);
+  assert.equal(rerun.items[0].sourceId, ci.REPO_ID + ":104:3");
+  assert.equal(rerun.items[0].rerunOf, oldSource);
 });
