@@ -22,6 +22,8 @@ Mục **Nguồn Production trước** hiện SHA kết nối, lượt kiểm tra
 
 Nếu yêu cầu kích hoạt mất phản hồi và Dashboard hiện cần đối soát, xác nhận lại cùng ứng viên. Host đọc lại biến trên GitHub và dùng biên nhận SHA, run và attempt đã lưu nếu GitHub đã ghi đúng prefix. Nhóm secrets được dọn theo ID repository và môi trường đã ghi trong sổ hồ sơ.
 
+Updater và Code Editor đọc ID repository từ hồ sơ Production đã xác minh trên host. Giữ bản ghi provision cùng vault khi sao lưu hoặc chuyển VPS. Biên nhận nguồn mới phải khớp ID, owner, chế độ hiển thị và kết quả kiểm tra kết nối trước khi dùng để tra CI hoặc phát hành.
+
 ## Ghi chú cập nhật — 01/12/2026 / core 1.82.0
 
 Dashboard và email lấy tóm tắt từ phần thêm của `CHANGELOG.md` giữa baseline runtime và target main. Nếu không có ghi chú mới, hệ thống dùng tiêu đề commit; thiếu Git object hoặc hai SHA không cùng lịch sử thì hiện chưa có thông tin. Mỗi tóm tắt tối đa 12 mục, mỗi mục tối đa 600 ký tự. Lịch sử chứa 12 commit main theo first-parent, mỗi mục so với cha thứ nhất; đây không phải danh sách semantic tag. Số core nằm ở `package.json`; cập nhật bằng `npm version <version> --no-git-tag-version --ignore-scripts` để đồng bộ lockfile khi phát hành thay đổi người dùng. Git SHA phân biệt những build cùng số phiên bản.

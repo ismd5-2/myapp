@@ -101,6 +101,7 @@ $job=["id"=>7,"run_id"=>123,"run_attempt"=>2,"labels"=>["ubuntu-24.04"],"status"
 $api=function($step,$path) use($run,$job) {
  if($path==="")return ["id"=>1414460988,"private"=>true,"full_name"=>"issbase64/myapp","default_branch"=>"main"];
  if($path==="/actions/runs?per_page=30")return ["total_count"=>2,"workflow_runs"=>[$run,array_merge($run,["repository"=>["id"=>1]])]];
+ if($path==="/actions/runs/123/attempts/2")return $run;
  if($path==="/actions/runs/123/attempts/2/jobs?per_page=100")return ["total_count"=>3,"jobs"=>[$job,array_merge($job,["id"=>8,"run_attempt"=>1]),array_merge($job,["id"=>9,"labels"=>["self-hosted","ubuntu-24.04"]])]];
  throw new Exception("unexpected route");
 };

@@ -8,6 +8,8 @@ Repository production, GitHub App và hồ sơ dùng chung cấu hình đang kí
 
 PR #538 bổ sung bản nháp nguồn, kiểm tra main và kết nối đích, kiểm tra lại hồ sơ trước trên cùng repository và đối soát kích hoạt bị mất phản hồi. Phiếu chuyển nguồn ghi rõ khi ID hoặc chủ sở hữu đích chưa khớp chính sách phát hành. Kết quả triển khai và nghiệm thu thực tế sẽ được ghi trên PR theo SHA.
 
+Các thao tác trên host dùng danh tính đã lưu trong hồ sơ Production để giới hạn token, xác minh repository của run và biên nhận, và chặn tiếp tục Push GitHub khi revision nguồn đã đổi.
+
 ## Giám sát & sự cố — 2026-12-01
 
 SLO & công suất tách lịch sử theo khoảng, giữ số liệu cục bộ khi nguồn cụm lỗi và giữ sự cố đang mở khi chưa có số đo phục hồi. Chẩn đoán trả kết quả cùng ngưỡng cho từng phép kiểm tra. Truy vết tính p95 trên API hoàn tất của máy đang phục vụ, tách mức cảnh báo và hỗ trợ lọc span. [Phạm vi rà soát và nghiệm thu](ADMIN_MONITORING_UPGRADE.md).

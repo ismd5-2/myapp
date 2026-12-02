@@ -147,8 +147,8 @@ test("GitHub Center renders configuration only and cannot embed update/deploy UI
   assert.doesNotMatch(ui, /renderSystemUpdates|admin-updates[.]js|production-deploy/);
   assert.ok(router.includes("/system/updates/github/config"));
   assert.match(router, /res\.apiSuccess\(await services\.systemUpdates\.readSetup\(\)\)/);
-  assert.ok(host.includes("productionInstallationToken()"));
-  assert.ok(host.includes("productionRepoPath(productionRepository())"));
+  assert.ok(host.includes("productionInstallationToken(repositoryId: $id)"));
+  assert.ok(host.includes("productionRepoPath($source['repository'])"));
 });
 
 test("GitHub Center loads the active repository without a legacy-name flash and stages config without deployment", async () => {

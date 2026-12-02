@@ -203,16 +203,19 @@ function updateReleaseState(bool $force = false): array
         return array_replace($unknown, ['reason' => 'release_analysis_in_progress']);
     }
     try {
-        $repo = productionRepository();
+        $source = releaseEvidenceSource();
+        $repo = $source['repository'];
+        $repositoryId = $source['repositoryId'];
+        if ($repositoryId < 1) return array_replace($unknown, ['state' => 'BLOCKED', 'reason' => 'current_source_mismatch']);
         $profile = productionRead(PRODUCTION_UPDATE_STATE . '/provision.json');
-        $generation = hash('sha256', implode(':', [$repo, $profile['activeProfile'] ?? '',
+        $generation = hash('sha256', implode(':', [$repo, $repositoryId, $profile['activeProfile'] ?? '',
             $profile['revision'] ?? 0, releaseScopePolicy()]));
         $now = time();
         $previous = productionRead($file);
         if (($previous['generation'] ?? '') !== $generation) $previous = [];
         if (!$force && ($previous['nextReadAt'] ?? 0) > $now) return $previous;
 
-        $result = $unknown + ['version' => 1, 'repository' => $repo, 'repositoryId' => PRODUCTION_REPOSITORY_ID,
+        $result = $unknown + ['version' => 1, 'repository' => $repo, 'repositoryId' => $repositoryId,
             'environment' => 'production', 'generation' => $generation];
         $result['checkedAt'] = gmdate('c');
         $origin = git(['remote', 'get-url', 'origin']);
@@ -238,7 +241,7 @@ function updateReleaseState(bool $force = false): array
                 $result['state'] = $runtime['state'];
                 $result['reason'] = $runtime['reason'];
             } else {
-                $analysis = releaseScopeAnalyze(APP_DIR, $runtime['deployedSha'], $target, PRODUCTION_REPOSITORY_ID);
+                $analysis = releaseScopeAnalyze(APP_DIR, $runtime['deployedSha'], $target, $repositoryId, approvedRepositoryId: $repositoryId);
                 $result['state'] = $analysis['state'];
                 $result['reason'] = $analysis['reason'];
                 $result['analysis'] = $analysis;
@@ -257,7 +260,7 @@ function updateReleaseState(bool $force = false): array
         }
         // A rotation or concurrent fetch invalidates the observation before it is published.
         $latestProfile = productionRead(PRODUCTION_UPDATE_STATE . '/provision.json');
-        if ($repo !== productionRepository() || $profile !== $latestProfile ||
+        if ($source !== releaseEvidenceSource() || $profile !== $latestProfile ||
             ($result['remoteSha'] !== null && $result['remoteSha'] !== git(['rev-parse', 'refs/remotes/origin/main'])) ||
             (isset($baseline) && $baseline !== git(['rev-parse', 'HEAD']))) {
             return array_replace($unknown, ['reason' => 'release_observation_changed']);
@@ -290,7 +293,11 @@ function updateReleaseFiles(string $hash, int $offset, ?array $table = null): ar
         ($table === null && $offset >= ($current['fileCount'] ?? 0))) {
         throw new ProductionUpdateFailure('read_release_scope', 'release_observation_changed', 409);
     }
-    $page = releaseScopeAnalyze(APP_DIR, $current['baselineSha'], $current['targetSha'], PRODUCTION_REPOSITORY_ID, $offset, $table);
+    $source = releaseEvidenceSource();
+    if (($release['repository'] ?? null) !== $source['repository'])
+        throw new ProductionUpdateFailure('read_release_scope', 'release_observation_changed', 409);
+    $page = releaseScopeAnalyze(APP_DIR, $current['baselineSha'], $current['targetSha'], $current['repositoryId'], $offset, $table,
+        $source['repositoryId']);
     if (empty($page['complete']) || ($page['analysisHash'] ?? '') !== $hash) {
         throw new ProductionUpdateFailure('read_release_scope', 'release_observation_changed', 409);
     }
@@ -718,7 +725,10 @@ try {
     }
     if ($command === 'github-center-issue') {
         require_once __DIR__ . '/production-updates.php';
-        outputJson(githubCenterIssue((string) file_get_contents('php://stdin', false, null, 0, 2049)));
+        $lock = productionLock('provision');
+        try { $result = githubCenterIssue((string) file_get_contents('php://stdin', false, null, 0, 2049)); }
+        finally { fclose($lock); }
+        outputJson($result);
     }
     if ($command === 'github-center-detail') {
         require_once __DIR__ . '/production-updates.php';
@@ -729,7 +739,10 @@ try {
     }
     if ($command === 'github-center-action') {
         require_once __DIR__ . '/production-updates.php';
-        outputJson(githubCenterWrite((string) file_get_contents('php://stdin', false, null, 0, 8193)));
+        $lock = productionLock('provision');
+        try { $result = githubCenterWrite((string) file_get_contents('php://stdin', false, null, 0, 8193)); }
+        finally { fclose($lock); }
+        outputJson($result);
     }
     if (preg_match('/^github-center-run ([1-9][0-9]{0,14})$/D', $command, $match)) {
         require_once __DIR__ . '/production-updates.php';

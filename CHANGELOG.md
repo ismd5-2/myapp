@@ -1,5 +1,6 @@
 ## Chưa phát hành
 
+- GitHub Center, quản lý cập nhật, xác minh CI và Code Editor đối chiếu repository ID từ hồ sơ Production đã kích hoạt. Lượt chạy và yêu cầu cũ giữ danh tính nguồn ban đầu.
 - Repository Production liệt kê các nguồn Public và Private mà GitHub App được cấp quyền. Kiểm tra sơ bộ hiển thị owner, repository ID, main SHA, trạng thái workflow và môi trường phát hành Public. Bản nháp nguồn được lưu riêng cho quản trị viên và được kiểm tra lại qua GitHub trước khi ghi.
 - Có thể xác minh nguồn Production hiện tại và lưu mốc đối chiếu với hồ sơ đang dùng trên GitHub.
 - Kiểm tra chuyển nguồn đối chiếu lịch sử commit của bản nháp với runtime đã xác minh và lưu kết quả theo revision.

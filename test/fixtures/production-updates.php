@@ -53,6 +53,35 @@ must(productionPending($reservation, [])['status'] === 'requested');
 must(productionPending(array_replace($reservation, ['requested' => time() - 900]), [])['status'] === 'dispatch_not_found');
 must(productionPending(array_replace($reservation, ['repository' => 'isrsa/myapp']), []) === null);
 
+$newId = 987654321;
+$metadata = ['id' => $newId, 'full_name' => 'example-owner/release', 'private' => true,
+    'visibility' => 'private', 'default_branch' => 'main', 'fork' => false, 'archived' => false,
+    'owner' => ['id' => 765, 'login' => 'example-owner', 'type' => 'Organization']];
+$identity = releaseEvidenceRepositoryMetadata($metadata);
+$activeProfile = 'QUANGIT_PROD_DDDDDDDDDDDDDDDD_';
+$active = ['activeRepositoryId' => $newId, 'activeRepository' => $metadata['full_name'],
+    'activeProfile' => $activeProfile, 'revision' => 8, 'activeSource' => $identity,
+    'activeConnection' => ['repositoryId' => (string) $newId, 'repository' => $metadata['full_name'],
+        'profile' => $activeProfile, 'revision' => 7, 'connectionSha' => $sha, 'runId' => 624, 'attempt' => 2],
+    'repository' => 'pending-owner/next', 'repositoryId' => 123, 'status' => 'checking'];
+$source = releaseEvidenceSelectSource($active, 'old-owner/myapp');
+must($source === $identity + ['revision' => 7]);
+must(releaseEvidenceSelectSource(array_diff_key($active, ['activeSource' => true]), 'old-owner/myapp')['repositoryId'] === 0);
+must(releaseEvidenceSelectSource(array_replace($active, ['activeConnection' => ['repositoryId' => '1']]), '')['repositoryId'] === 0);
+must(productionRequireRepository($metadata, $source['repository'], source: $source) === false);
+mustFail('current_source_mismatch', static fn () => productionRequireRepository(
+    array_replace($metadata, ['owner' => array_replace($metadata['owner'], ['id' => 77])]), $source['repository'], source: $source));
+mustFail('repository_not_approved', static fn () => productionRequireRepository(
+    array_replace($metadata, ['fork' => true]), $source['repository'], source: $source));
+$newRun = array_replace($run, ['repository' => ['id' => $newId]]);
+$observed = productionRun($newRun, 'deploy', $source['repository'], $newId);
+must($observed['repositoryId'] === $newId);
+must(productionRun($run, 'deploy', $source['repository'], $newId) === null);
+$newReservation = array_replace($reservation, ['repository' => $source['repository'], 'repositoryId' => $newId]);
+must(productionPending($newReservation, [$status], $source)['status'] === 'requested');
+must(productionPending($newReservation, [$observed], $source) === null);
+must(productionPending(array_replace($newReservation, ['repositoryId' => PRODUCTION_REPOSITORY_ID]), [], $source) === null);
+
 $profile = 'QUANGIT_PROD_0123456789ABCDEF_';
 $candidate = ['candidate' => $profile, 'sha' => $sha];
 $connection = array_replace($run, [
@@ -524,6 +553,10 @@ try {
             $restored['activeConnection']['runId'] === $pending['activation']['runId'] &&
             $restored['activeConnection']['attempt'] === $pending['activation']['attempt']);
         must($restored['previousProfile'] === $current && $restored['previousConfigDigest'] === $newDigest);
+        if ($isPublic) {
+            must($restored['activeSource'] === releaseEvidenceRepositoryMetadata($info));
+            must(releaseEvidenceSelectSource($restored, '')['revision'] === $activation['revision']);
+        }
         must($activateRestore()['revision'] === $activation['revision'] && $variableWrites === $counts[2] + 1);
     }
 } finally {

@@ -99,21 +99,25 @@ function productionAppInstallation(array $credentials, callable $request): array
 }
 
 function productionAppInspect(array $credentials, ?callable $request = null,
-    array $required = ['contents', 'pull_requests', 'actions', 'actions_variables', 'administration', 'environments', 'secrets']): array
+    array $required = ['contents', 'pull_requests', 'actions', 'actions_variables', 'administration', 'environments', 'secrets'],
+    ?array $source = null): array
 {
     $request ??= 'productionAppRequest';
     [$app, $installation] = productionAppInstallation($credentials, $request);
+    if (isset($source['ownerId']) && ($installation['account']['id'] ?? null) !== $source['ownerId'])
+        throw new ProductionUpdateFailure('verify_github_installation', 'github_app_installation_mismatch', 409);
     $permissions = $installation['permissions'] ?? [];
     foreach ($required as $permission) {
         if (($permissions[$permission] ?? null) !== 'write') {
             throw new ProductionUpdateFailure('verify_github_installation', 'github_app_permissions_missing', 403);
         }
     }
-    $token = productionAppToken($credentials, ['contents' => 'read'], $request);
-    $repo = $request('verify_repository', $token, 'GET', '/repositories/' . PRODUCTION_REPOSITORY_ID);
+    $repositoryId = $source['repositoryId'] ?? PRODUCTION_REPOSITORY_ID;
+    $token = productionAppToken($credentials, ['contents' => 'read'], $request, $repositoryId);
+    $repo = $request('verify_repository', $token, 'GET', '/repositories/' . $repositoryId);
     $name = (string) ($repo['full_name'] ?? '');
     productionRepoPath($name);
-    productionRequireRepository($repo, $name);
+    productionRequireRepository($repo, $source['repository'] ?? $name, source: $source);
     $botLogin = $app['slug'] . '[bot]';
     $bot = $request('verify_github_app', $token, 'GET', '/users/' . rawurlencode($botLogin));
     if (!is_int($bot['id'] ?? null) || $bot['id'] < 1 || ($bot['login'] ?? '') !== $botLogin ||
@@ -123,7 +127,7 @@ function productionAppInspect(array $credentials, ?callable $request = null,
     $permissions = array_intersect_key($installation['permissions'] ?? [], array_flip([
         'contents', 'pull_requests', 'actions', 'actions_variables', 'administration', 'environments', 'secrets', 'metadata',
     ]));
-    return ['botId' => $bot['id'], 'botLogin' => $botLogin, 'repository' => $name, 'repositoryId' => PRODUCTION_REPOSITORY_ID,
+    return ['botId' => $bot['id'], 'botLogin' => $botLogin, 'repository' => $name, 'repositoryId' => $repositoryId,
         'public' => ($repo['private'] ?? null) === false, 'permissions' => $permissions, 'verifiedAt' => time()];
 }
 
@@ -283,7 +287,9 @@ function productionReadSourceDraft(string $actor, string $directory): array
 function productionSourceCurrentAnchor(string $directory): ?array
 {
     $state = productionReadProvision($directory);
-    if (isset($state['activation']) || ($state['activeRepositoryId'] ?? null) !== PRODUCTION_REPOSITORY_ID) return null;
+    $source = releaseEvidenceSelectSource($state, '');
+    if (isset($state['activation']) || $source['repositoryId'] < 1 ||
+        $source['repositoryId'] !== ($state['activeRepositoryId'] ?? null)) return null;
     return productionProvisionActiveConnection($state);
 }
 
@@ -375,8 +381,11 @@ function productionVerifyCurrentSource(string $actor, string $operationId, ?call
     $repositoryId = (int) $anchor['repositoryId'];
     $observation = productionAppRepositoryCatalog('active', $actor, 1, $repositoryId, $request, $vault);
     $repository = $observation['repository'];
+    $recorded = releaseEvidenceSelectSource(productionReadProvision($directory), '');
     $matches = $repository['repository'] === $anchor['repository'] &&
         ($repository['visibility'] === 'public') === str_starts_with($anchor['profile'], PRODUCTION_PUBLIC_PROFILE_PREFIX) &&
+        (!isset($recorded['ownerId']) || ((string) $recorded['ownerId'] === $repository['ownerId'] &&
+            $recorded['ownerType'] === $repository['ownerType'] && $recorded['visibility'] === $repository['visibility'])) &&
         isset($observation['selection']) &&
         $observation['selection'] === productionSourceSelection($reference, $observation) &&
         !in_array(false, $observation['checks'], true);

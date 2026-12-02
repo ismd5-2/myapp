@@ -127,11 +127,12 @@ function releaseCiHistoricalDeploy(string $token, string $repoPath, string $sha)
     return false;
 }
 
-function releaseCiLatestMainRun(?array $data, string $sha): ?array
+function releaseCiLatestMainRun(?array $data, string $sha, ?int $repositoryId = null): ?array
 {
     if (!is_array($data['workflow_runs'] ?? null)) return null;
     $runs = array_values(array_filter($data['workflow_runs'], static fn($run): bool =>
         is_array($run) && ($run['head_sha'] ?? '') === $sha && ($run['head_branch'] ?? '') === 'main' &&
+        ($repositoryId === null || ($run['repository']['id'] ?? null) === $repositoryId) &&
         ($run['event'] ?? '') !== 'pull_request' && ($run['conclusion'] ?? '') !== 'cancelled'));
     usort($runs, static fn(array $a, array $b): int => ($b['id'] ?? 0) <=> ($a['id'] ?? 0));
     return $runs[0] ?? null;
@@ -160,7 +161,13 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
         return ['verified' => false, 'reason' => 'public_source_context_rejected'];
     }
     $public = $publicSource || $publicRecovery;
-    $repository = $public ? 'ismd5-2/myapp' : releaseEvidenceRepository(true);
+    // Older public rollback evidence remains bound to its original publisher.
+    $source = $publicRecovery ? ['repository' => 'ismd5-2/myapp', 'repositoryId' => PRODUCTION_REPOSITORY_ID]
+        : releaseEvidenceSource();
+    $repository = $source['repository'];
+    if ($source['repositoryId'] < 1 || ($public && $repository !== 'ismd5-2/myapp')) {
+        return ['verified' => false, 'reason' => 'public_source_repository_rejected'];
+    }
     $app = releaseCiUsesGithubApp();
     if ($app || $public) {
         $provision = '/www/server/app-update/production-provision.php';
@@ -171,6 +178,8 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
         require_once $provision;
     }
     if (!$app) {
+        if ($source['repositoryId'] !== PRODUCTION_REPOSITORY_ID)
+            return ['verified' => false, 'reason' => 'github_ci_unavailable'];
         $tokenFile = getenv('UPDATE_GITHUB_TOKEN_FILE') ?: '/www/server/app-update/github-token';
         $token = is_file($tokenFile) ? trim((string) file_get_contents($tokenFile)) : '';
         if ($token === '' || preg_match('/[^\x21-\x7e]/', $token)) {
@@ -184,7 +193,7 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
     $runPath = $repoPath . '/actions/workflows/ci.yml/runs?head_sha=' . $sha . '&per_page=100';
     if ($app || $public) {
         try {
-            if ($app) $token = productionInstallationToken(['actions' => 'read']);
+            if ($app) $token = productionInstallationToken(['actions' => 'read'], $source['repositoryId']);
             $identity = productionAppRequest('verify_repository', $token, 'GET', $repoPath);
             // Dashboard dispatch only reads CI readiness. The AWS execution
             // path still verifies the exact running Deploy workflow attempt.
@@ -192,6 +201,7 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
                 if (!releaseCiApprovedPublicRepository($identity)) {
                     return ['verified' => false, 'reason' => 'public_source_repository_rejected'];
                 }
+                productionRequireRepository($identity, $repository, source: $source);
                 $main = productionAppRequest('check_deploy_sha', $token, 'GET', $repoPath . '/branches/main');
                 if (($main['commit']['sha'] ?? '') !== ($publicRecovery ? $recoverySource : $sha)) {
                     return ['verified' => false, 'reason' => 'main_sha_changed'];
@@ -199,7 +209,7 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
                 if ($publicRecovery) {
                     $sourceCi = productionAppRequest('read_recovery_source_ci', $token, 'GET',
                         $repoPath . '/actions/workflows/ci.yml/runs?head_sha=' . $recoverySource . '&per_page=100');
-                    $sourceRun = releaseCiLatestMainRun($sourceCi, $recoverySource);
+                    $sourceRun = releaseCiLatestMainRun($sourceCi, $recoverySource, $source['repositoryId']);
                     if (($sourceRun['status'] ?? '') !== 'completed' || ($sourceRun['conclusion'] ?? '') !== 'success') {
                         return ['verified' => false, 'reason' => 'public_recovery_source_ci_unverified'];
                     }
@@ -215,7 +225,7 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
                     }
                 }
             } else {
-                productionRequireRepository($identity, $repository, false);
+                productionRequireRepository($identity, $repository, false, $source);
             }
             $data = productionAppRequest('read_ci', $token, 'GET', $runPath);
         } catch (RuntimeException|TypeError) {
@@ -233,7 +243,7 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
     if (!is_array($data['workflow_runs'] ?? null)) {
         return ['verified' => false, 'reason' => 'github_ci_unavailable'];
     }
-    $run = releaseCiLatestMainRun($data, $sha);
+    $run = releaseCiLatestMainRun($data, $sha, $source['repositoryId']);
     $verified = ($run['status'] ?? '') === 'completed' && ($run['conclusion'] ?? '') === 'success';
     return ['verified' => $verified, 'reason' => $verified ? 'passed' : 'ci_not_passed', 'sha' => $sha, 'url' => $run['html_url'] ?? null];
 }

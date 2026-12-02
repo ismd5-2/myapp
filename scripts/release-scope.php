@@ -95,7 +95,8 @@ function releaseScopeDockerContract(string $root, string $baseline, string $targ
     return $status === 0 && explode("\n", trim($objects)) === [...$expected, ...$expected];
 }
 
-function releaseScopeAnalyze(string $root, string $baseline, string $target, int $repositoryId, int $offset = 0, ?array $table = null): array
+function releaseScopeAnalyze(string $root, string $baseline, string $target, int $repositoryId, int $offset = 0,
+    ?array $table = null, int $approvedRepositoryId = 1414460988): array
 {
     $result = [
         'version' => 1, 'repositoryId' => $repositoryId, 'environment' => 'production',
@@ -106,7 +107,7 @@ function releaseScopeAnalyze(string $root, string $baseline, string $target, int
     ];
     $size = $table['limit'] ?? RELEASE_SCOPE_PREVIEW_LIMIT;
     $search = $table['q'] ?? '';
-    if ($repositoryId !== 1414460988 || !releaseScopeSha($baseline) || !releaseScopeSha($target) ||
+    if ($repositoryId < 1 || $repositoryId !== $approvedRepositoryId || !releaseScopeSha($baseline) || !releaseScopeSha($target) ||
         $offset < 0 || ($table === null && ($offset >= RELEASE_SCOPE_FILE_LIMIT || $offset % RELEASE_SCOPE_PREVIEW_LIMIT !== 0)) ||
         !is_int($size) || $size < 1 || $size > 100 || !is_string($search) || strlen($search) > 400) return $result;
     $result['reason'] = 'git_history_unavailable';

@@ -12,10 +12,14 @@ const phpAvailable = spawnSync("php", ["-v"]).status === 0;
 test("Full CI and release recorder prefer the configured GitHub App rather than an obsolete read token", () => {
   const ci = fs.readFileSync(path.join(root, "scripts/system-ci.php"), "utf8");
   const evidence = fs.readFileSync(path.join(root, "scripts/verify-release-evidence.php"), "utf8");
-  assert.equal((ci.match(/\$api \?\?= 'releaseEvidenceWorkflowApi';/g) || []).length, 2);
+  assert.equal((ci.match(/=> releaseEvidenceWorkflowApi\(\$path, (?:source: |\$body, )\$source\)/g) || []).length, 2);
   assert.match(evidence, /if \(releaseCiUsesGithubApp\(\)\)/);
-  assert.match(evidence, /return productionReleaseApi\('release_evidence', \$path, \$body\);/);
-  assert.equal((evidence.match(/releaseEvidenceWorkflowApi\('\/actions\//g) || []).length, 3);
+  assert.match(evidence, /return productionReleaseApi\('release_evidence', \$path, \$body, \$source\);/);
+  assert.match(evidence, /=> releaseEvidenceWorkflowApi\(\$path, \$body, \$source\)/);
+  const recorder = evidence.slice(evidence.indexOf("function releaseEvidenceMain"));
+  assert.match(recorder, /\$api\('\/actions\/runs\/' \. \$id\)/);
+  assert.match(recorder, /\$api\('\/actions\/workflows\/full-ci\.yml\/runs\?/);
+  assert.match(recorder, /\$api\('\/actions\/workflows\/full-ci\.yml\/dispatches'/);
 });
 
 test("CI permissions reuse updates.read/write and forbid users from requesting CI", () => {

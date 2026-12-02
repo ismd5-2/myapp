@@ -58,6 +58,10 @@ Phiếu hiện lý do nếu chính sách phát hành hiện hành từ chối da
 
 ## Hồ sơ production
 
+Khi kích hoạt, host lưu danh tính repository đã xác minh gồm ID, owner, loại owner và chế độ hiển thị cùng biên nhận kết nối. GitHub Center, quản lý cập nhật, xác minh CI và Code Editor lấy phạm vi GitHub App từ hồ sơ active. Khi tên repo, owner, ID hoặc revision nguồn đổi, lượt đang chờ cần đối chiếu lại. Cache và biên nhận vẫn gắn với danh tính của lượt đã kiểm tra.
+
+Hồ sơ cũ trên repository hiện hành tiếp tục đọc được. Hồ sơ ghi ID mới cần danh tính đầy đủ khớp biên nhận kết nối. Các điều kiện phê duyệt độc lập của workflow Public, GHCR và Standalone tiếp tục áp dụng cho nguồn đích.
+
 - **Thiết lập** tái sử dụng prefix khi bộ thông tin kết nối không đổi. Nhập lại App hoặc đổi tên repository cùng ID không ngầm xoay khóa SSH.
 - **Kiểm tra kết nối** dùng cùng prefix nhưng có operation ID mới. Workflow xác minh digest host/user/port/public SSH key để việc tiếp nhận hồ sơ legacy không nhận nhầm credential.
 - **Tạo hồ sơ thay thế** ghi một nhóm secrets ứng viên riêng; chưa đổi prefix đang dùng.
