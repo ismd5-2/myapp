@@ -76,20 +76,43 @@ test("editor identity and merged provenance fixed to app ID, branch and reposito
   ])
     assert.equal(mergedEditor({ ...pr, ...p }, merge), false);
 });
-test("editor scope permits source but not workflows, deployment scripts or secret paths", () => {
-  for (const p of ["app.js", "services/foo.js", "views/foo.ejs", "public/js/foo.js", "locales/vi.json"])
-    assert.equal(editorPath(p), true, p);
+test("editor admission follows the Git tree while protecting host data", () => {
   for (const p of [
+    "app.js",
+    "services/foo.js",
+    "views/foo.ejs",
+    "public/js/foo.js",
+    "locales/vi.json",
     ".github/workflows/ci.yml",
     "scripts/ci-production-gate.sh",
+    "docker-compose.yml",
+    "Dockerfile",
+    "public/js/.hidden.js",
+    "android/app/build.gradle.kts",
+    "public/assets/logo.png",
+    ".env.example"
+  ])
+    assert.equal(editorPath(p), true, p);
+  for (const p of [
     "services/../foo.js",
     ".env",
-    "public/js/.hidden.js",
+    ".ENV.local",
     "services/foo\\bar.js",
-    "runtime/a.js",
-    "services/node_modules/foo.js"
+    "locales/runtime/a.js",
+    "services/node_modules/foo.js",
+    "public/uploads/a.png",
+    ".git/config",
+    "backups/date.zip"
   ])
     assert.equal(editorPath(p), false, p);
+});
+test("release control edits require the verified repository owner to merge the App pull request", () => {
+  const ownerId = 362780920;
+  const paths = [".github/workflows/ci.yml", "deploy.sh", "Dockerfile"];
+  assert.equal(mergedEditor(pr, merge, { ownerId, paths }), false);
+  assert.equal(mergedEditor(pr, merge, { ownerId, paths: ["public/assets/logo.png"] }), true);
+  for (const id of [ownerId, ownerId + 1])
+    assert.equal(mergedEditor({ ...pr, merged_by: { id, type: "User" } }, merge, { ownerId, paths }), id === ownerId);
 });
 test("public editor admission binds both repositories and the configured App identity", () => {
   const repo = { id: 1414460988, private: false, full_name: "ismd5-2/myapp" };
@@ -161,7 +184,7 @@ if(mode==="truncated")p.changed_files=2;
 let data;
 if(route===root)data={id:1414460988,private:mode!=="public_source",full_name:repo,visibility:mode==="public_source"?"public":"private",default_branch:"main",fork:false,archived:false,owner:{id:362780920,login:"ismd5-2",type:"User"}};
 else if(route===root+"/pulls/7")data=p;
-else if(route===root+"/pulls/7/files?per_page=100")data=[[{filename:mode==="workflow"?".github/workflows/ci.yml":"README.md",...(mode==="rename"?{previous_filename:".github/workflows/ci.yml"}:{})}]];
+else if(route===root+"/pulls/7/files?per_page=100")data=[[{filename:mode==="workflow"?".github/workflows/ci.yml":mode==="runtime"?".env":"README.md",...(mode==="rename"?{previous_filename:"locales/runtime/vi.json"}:{})}]];
 else if(route.startsWith(root+"/actions/runs?"))data=[{total_count:0,workflow_runs:[]}];
 else {console.error("Unexpected fixture route");process.exit(1);}
 console.log(JSON.stringify(data));
@@ -175,6 +198,7 @@ console.log(JSON.stringify(data));
     "public",
     "truncated",
     "workflow",
+    "runtime",
     "rename",
     "legacy"
   ]) {
@@ -190,7 +214,7 @@ console.log(JSON.stringify(data));
         CI_STRICT_EVIDENCE: mode === "legacy" ? "false" : "true"
       }
     });
-    assert.equal(r.status, ["success", "public_source"].includes(mode) ? 0 : 2, mode + ": " + r.stderr);
+    assert.equal(r.status, ["success", "public_source", "workflow"].includes(mode) ? 0 : 2, mode + ": " + r.stderr);
     assert.doesNotMatch(r.stderr, /Unexpected fixture route/);
   }
 });

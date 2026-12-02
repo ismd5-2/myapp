@@ -109,7 +109,7 @@ pr_branch="$(printf '%s' "$pr" | jq -r '.head.ref')"
 # Fetch full PR detail (including merged_by) and exact PR CI job attempt.
 if [[ "$(printf '%s' "$pr" | jq -r '.user.type')" == "Bot" ]]; then
   pr_number="$(printf '%s' "$pr" | jq -er '.number | select(type == "number" and . > 0 and . == floor)')"
-  node "$(dirname "$0")/ci-editor-policy.cjs" "$repo" "$sha" "$pr_number" || exit 1
+  node "$(dirname "$0")/ci-editor-policy.cjs" "$repo" "$sha" "$pr_number" "$owner_id" || exit 1
 fi
 
 
