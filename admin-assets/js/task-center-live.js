@@ -184,12 +184,14 @@
         ? t("recovery_phase_" + stage.replace("-", "_"))
         : stage;
     if (task.status === "success") return { phase, percent: 100, value: "100%", animated: false };
-    if (task.isTerminal || ended.has(task.status)) return { phase, percent: null, value: "", animated: false };
-    const percent =
+    const terminal = task.isTerminal || ended.has(task.status);
+    const measured =
       task.progressMode === "determinate" && Number.isFinite(task.progress)
         ? Math.max(0, Math.min(100, task.progress))
         : null;
-    const animated = percent === null && ["running", "rolling_back"].includes(task.status);
+    const percent = terminal && measured === 100 ? null : measured;
+    if (terminal && percent === null) return { phase, percent, value: "", animated: false };
+    const animated = !terminal && percent === null && ["running", "rolling_back"].includes(task.status);
     let value = "";
     if (Number.isFinite(task.progressCompleted) && units.has(task.progressUnit)) {
       const format = new Intl.NumberFormat(document.documentElement?.lang || undefined, { maximumFractionDigits: 2 });
@@ -202,6 +204,7 @@
           t("progress_unit_" + task.progressUnit);
     }
     if (percent !== null) value = value ? value + " · " + percent + "%" : percent + "%";
+    if (terminal && value) value = t("progress_last") + " · " + value;
     if (!value && !phase && animated) value = t("status_" + task.status);
     return { phase, percent, value, animated };
   }

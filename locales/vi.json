@@ -3730,6 +3730,7 @@
       "progress": "Tiến độ đo được",
       "indeterminate_progress": "Engine gốc không cung cấp tiến độ",
       "progress_empty": "Không có mục cần xử lý",
+      "progress_last": "Tiến độ ghi nhận lần cuối",
       "progress_unit_bytes": "byte",
       "progress_unit_files": "tệp",
       "progress_unit_rows": "dòng",

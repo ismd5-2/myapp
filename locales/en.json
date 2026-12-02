@@ -3730,6 +3730,7 @@
       "progress": "Measured progress",
       "indeterminate_progress": "Progress is not reported by the native engine",
       "progress_empty": "No items to process",
+      "progress_last": "Last recorded progress",
       "progress_unit_bytes": "bytes",
       "progress_unit_files": "files",
       "progress_unit_rows": "rows",
