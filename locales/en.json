@@ -7018,6 +7018,7 @@
   "code_editor": {
     "release_publish_release_admin": "Publishing changes to release controls requires the Admin role.",
     "release_review_closed": "Pull request closed",
+    "release_published": "Merged into GitHub · No web rollout needed",
     "release_review_merged": "Pull request merged · Git source updated",
     "repository_snapshot_unavailable": "Could not load the Git repository snapshot. Check the host connection and try again.",
     "replace_uploaded_file": "Replace {{path}} with the selected file?",

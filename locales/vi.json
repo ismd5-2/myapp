@@ -7018,6 +7018,7 @@
   "code_editor": {
     "release_publish_release_admin": "Phát hành thay đổi công cụ triển khai cần vai trò Quản trị viên.",
     "release_review_closed": "PR đã đóng",
+    "release_published": "Đã merge lên GitHub · Không cần triển khai web",
     "release_review_merged": "PR đã merge · Đã cập nhật gốc Git",
     "repository_snapshot_unavailable": "Không tải được cây tệp Git. Kiểm tra kết nối máy chủ rồi thử lại.",
     "replace_uploaded_file": "Thay thế {{path}} bằng tệp đã chọn?",

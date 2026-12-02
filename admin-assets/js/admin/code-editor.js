@@ -1084,7 +1084,15 @@
     ];
     const phaseLabel = (phase, receipt) =>
       t("release_phase_" + (phase === "checks" && receipt.liveProgress ? "static" : phase));
-    const completed = new Set(["checked", "applied", "deployed", "review_required", "review_merged", "review_closed"]);
+    const completed = new Set([
+      "checked",
+      "applied",
+      "deployed",
+      "published",
+      "review_required",
+      "review_merged",
+      "review_closed"
+    ]);
     const previousReceipts = new Set();
     let publicationDisplay,
       publicationVersion = 0;
@@ -1147,6 +1155,7 @@
             receipt.tests === "skipped" ? ["runner", "checks", "tests"] : receipt.unitTestsSkipped ? ["tests"] : [];
           if (mode === "apply" && receipt.status === "checked") skip.push("build", "rollout");
           if (receipt.status.startsWith("review_")) skip.push("ci", "merge", "deploy");
+          if (receipt.status === "published") skip.push("deploy");
           const step = receipt.step || (status === "failed" || status === "running" ? phases[0] : null);
           timeline.render({
             label: t(mode === "apply" ? "apply_release" : mode === "check" ? "check_release" : "publish"),
@@ -1362,7 +1371,7 @@
       if (previousReceipts.has(data?.id)) return;
       publicationVersion++;
       renderPublication(data);
-      if (["deployed", "applied", "review_merged"].includes(data?.status)) loadIdentity().catch(() => {});
+      if (["deployed", "published", "applied", "review_merged"].includes(data?.status)) loadIdentity().catch(() => {});
     }
     function onPublicationConnect() {
       publicationDisplay?.connected();

@@ -509,7 +509,7 @@ function editorCiJobEvidence(array $run, array $data, string $sha, string $branc
         : $passed('Native contract tests', []);
     return $passed('Fast checks', $steps) && $routing;
 }
-function editorDeployment(array $data, string $sha): bool {
+function editorDeployment(array $data, string $sha): ?array {
     if (($data['total_count'] ?? 0) !== count($data['workflow_runs'] ?? []))
         throw new RuntimeException('deploy_failed');
     $latest = null;
@@ -519,9 +519,31 @@ function editorDeployment(array $data, string $sha): bool {
         if (in_array($run['conclusion'] ?? '', ['skipped', 'cancelled'], true)) continue;
         if (!$latest || $run['id'] > $latest['id']) $latest = $run;
     }
-    if (!$latest || ($latest['status'] ?? '') !== 'completed') return false;
+    if (!$latest || ($latest['status'] ?? '') !== 'completed') return null;
     if (($latest['conclusion'] ?? '') !== 'success') throw new RuntimeException('deploy_failed');
-    return true;
+    return $latest;
+}
+function editorNoAppChangeReceipt(array $receipt, array $run, string $sha, string $repository): bool {
+    return ($receipt['version'] ?? null) === 1
+        && ($receipt['repositoryId'] ?? null) === 1414460988
+        && ($receipt['environment'] ?? '') === 'production'
+        && ($receipt['repository'] ?? '') === $repository
+        && ($receipt['phase'] ?? '') === 'no_app_changes'
+        && ($receipt['deploymentPerformed'] ?? null) === false
+        && ($receipt['sha'] ?? '') === $sha && ($receipt['targetSha'] ?? '') === $sha
+        && ($receipt['runId'] ?? null) === $run['id']
+        && ($receipt['attempt'] ?? null) === $run['run_attempt']
+        && ($receipt['runtime']['state'] ?? '') === 'VERIFIED'
+        && ($receipt['runtime']['deployedSha'] ?? '') === ($receipt['baselineSha'] ?? null)
+        && preg_match('/^[a-f0-9]{40}$/D', $receipt['baselineSha'] ?? '');
+}
+function editorNoAppChange(array $run, string $sha, string $repository): bool {
+    $id = $run['id'] ?? null; $attempt = $run['run_attempt'] ?? null;
+    if (!is_int($id) || $id < 1 || !is_int($attempt) || $attempt < 1) return false;
+    $file = STATE_DIR . '/production/runs/' . $id . '-' . $attempt . '.json';
+    if (is_link($file) || !is_file($file) || fileowner($file) !== 0 || (fileperms($file) & 0077)) return false;
+    $receipt = json_decode((string) file_get_contents($file, false, null, 0, 65536), true);
+    return is_array($receipt) && editorNoAppChangeReceipt($receipt, $run, $sha, $repository);
 }
 function editorReady(array $ready, array $health, string $sha): bool {
     return ($ready['ready'] ?? false) === true && ($health['status'] ?? '') === 'ok'
@@ -883,7 +905,10 @@ PYTHON;
         $deadline = time() + 1800;
         do {
             $runs = editorGithubApi($repository, 'list_editor_deploy', '/actions/workflows/deploy.yml/runs?branch=main&head_sha=' . $state['mergeSha'] . '&per_page=100');
-            if (editorDeployment($runs, $state['mergeSha'])) {
+            if (($run = editorDeployment($runs, $state['mergeSha'])) !== null) {
+                if (editorNoAppChange($run, $state['mergeSha'], $repository)) {
+                    $set('published'); break;
+                }
                 $context = stream_context_create(['http' => ['timeout' => 10, 'ignore_errors' => true],
                     'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
                 $ready = json_decode((string) @file_get_contents('https://quangit.pro/api/system/ready', false, $context), true);
@@ -894,7 +919,7 @@ PYTHON;
             }
             sleep(10);
         } while (time() < $deadline);
-        if (($state['status'] ?? '') !== 'deployed') throw new RuntimeException('deploy_timeout');
+        if (!in_array($state['status'] ?? '', ['deployed', 'published'], true)) throw new RuntimeException('deploy_timeout');
     } catch (Throwable $e) {
         $failure = editorFailure($state, $e);
         $details = ['code' => $failure['code']];

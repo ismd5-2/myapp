@@ -50,7 +50,7 @@ A direct AWS release keeps the host Git checkout canonical and gives the running
 
 Entry: Admin → Advanced System → Code editor, /admin?tab=core&coreTab=codeEditor. The v1 direct link remains compatible.
 
-Save only writes account-private drafts. Changed files shows saved additions, modifications and deletions compared with the source baseline. Push GitHub explicitly submits the entire saved batch once; all open edited tabs must first be saved. There is no per-save push or typing timer that releases code.
+Save only writes account-private drafts. Changed files shows saved additions, modifications and deletions compared with the source baseline. Push GitHub explicitly submits the entire saved batch once; all open edited tabs must first be saved. There is no per-save push or typing timer that releases code. When production verifies that a merged change needs no web rollout, Push GitHub reports the new Git revision and updates the draft baseline.
 
 ## Draft synchronization and clearing (2026-11-03)
 

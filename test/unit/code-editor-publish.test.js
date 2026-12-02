@@ -486,6 +486,14 @@ check(!editorDeployment(['total_count'=>1,'workflow_runs'=>[$bad]],$sha));
 $bad=$good; $bad['head_branch']='other';
 check(!editorDeployment(['total_count'=>1,'workflow_runs'=>[$bad]],$sha));
 reject(fn()=>editorDeployment(['total_count'=>2,'workflow_runs'=>[$good]],$sha));
+$runtimeSha=str_repeat('b',40);
+$good['run_attempt']=2;
+$noApp=['version'=>1,'repositoryId'=>1414460988,'environment'=>'production','repository'=>'ismd5-2/myapp',
+    'phase'=>'no_app_changes','sha'=>$sha,'targetSha'=>$sha,'runId'=>$good['id'],'attempt'=>2,
+    'deploymentPerformed'=>false,'baselineSha'=>$runtimeSha,'runtime'=>['state'=>'VERIFIED','deployedSha'=>$runtimeSha]];
+check(editorNoAppChangeReceipt($noApp,$good,$sha,'ismd5-2/myapp'));
+foreach (['attempt'=>3,'phase'=>'deployed','targetSha'=>$runtimeSha,'deploymentPerformed'=>true,'baselineSha'=>$sha] as $key=>$value)
+    check(!editorNoAppChangeReceipt(array_replace($noApp,[$key=>$value]),$good,$sha,'ismd5-2/myapp'));
 $ready=['ready'=>true,'release'=>['releaseSha'=>$sha]]; $health=['status'=>'ok','release'=>['releaseSha'=>$sha]];
 check(editorReady($ready,$health,$sha));
 $health['release']['releaseSha']=str_repeat('b',40); check(!editorReady($ready,$health,$sha));
