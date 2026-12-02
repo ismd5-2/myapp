@@ -1,3 +1,8 @@
+## 1.90.4 — Đối soát và điều khiển tác vụ GitHub
+
+- Tra cứu đúng lượt GitHub đã rời danh sách gần nhất để cập nhật các tác vụ còn báo đang chạy hoặc đang chờ.
+- Thêm Dừng tác vụ và Chạy lại cho workflow pull request được phép, có kiểm tra commit, số lần chạy và quyền trước khi gửi yêu cầu đến GitHub.
+
 ## 1.90.3 — Bổ sung tiến trình từ các engine
 
 - Theo dõi lượt tải tệp backup, kiểm tra và giải nén, thùng rác Local/R2/Media Studio và nhập/xuất Database.

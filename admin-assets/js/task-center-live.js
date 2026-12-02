@@ -236,7 +236,11 @@
         : stage;
   }
   function progressView(task, t) {
-    const phase = phaseLabel(task.stage || task.message || "", t, task.sourceNamespace);
+    const stage = task.stage || task.message || "";
+    const phase =
+      task.sourceNamespace === "github-actions" && task.status
+        ? t("status_" + task.status)
+        : phaseLabel(stage, t, task.sourceNamespace);
     const terminal = task.isTerminal || ended.has(task.status);
     const measured =
       task.progressMode === "determinate" && Number.isFinite(task.progress)

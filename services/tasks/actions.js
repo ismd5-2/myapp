@@ -3,6 +3,58 @@ const SystemTask = require("../../models/SystemTask");
 const AppError = require("../appError");
 const state = require("./stateMachine");
 const access = require("./access");
+function conflict(key = "github_task_action_conflict") {
+  return Object.assign(new AppError(409, "frontend.task_center_v2." + key), { code: key });
+}
+async function githubAction(req, task, verb) {
+  if (!access.canActOnGithub(req.user)) throw new AppError(403, "errors.forbidden");
+  const source = require("./adapters/githubActions").identity(task.sourceId);
+  const runSha = task.metadata?.sha;
+  if (!source || !/^[0-9a-f]{40}$/.test(runSha || "")) throw conflict();
+  return require("../operationLock").run(
+    "task-github-action",
+    async guard => {
+      const current = await SystemTask.findById(String(task._id || task.id))
+        .select("+_trash")
+        .lean();
+      if (!current || !access.canReadTask(req.user, current)) throw new AppError(404, "errors.not_found");
+      if (
+        current._trash ||
+        current.archivedAt != null ||
+        current.sourceNamespace !== "github-actions" ||
+        current.sourceId !== task.sourceId ||
+        current.kind !== "github.workflow.run" ||
+        current.metadata?.sha !== runSha ||
+        (verb === "retry" ? !["failed", "cancelled"].includes(current.status) : current.status === "unknown") ||
+        state.isTerminal(current.status, current.isTerminal) !== (verb === "retry")
+      )
+        throw conflict();
+      guard.assert();
+      const action = verb === "cancel" ? "run_cancel" : "run_rerun";
+      const recorded = await require("../audit").record(req, {
+        action: "task_center.action_requested." + verb,
+        resource: "system-task",
+        target: String(current._id),
+        metadata: { provider: "github", runId: source.id, attempt: source.attempt }
+      });
+      if (!recorded) throw new AppError(503, "errors.service_unavailable");
+      guard.assert();
+      try {
+        const result = await require("../systemUpdates").run(
+          "github-center-action",
+          JSON.stringify({ action, runId: source.id, runAttempt: source.attempt, runSha })
+        );
+        if (result?.accepted !== true || result.runId !== source.id) throw Error("github_action_invalid_response");
+      } catch (error) {
+        if (["github_workflow_state_changed", "github_workflow_not_allowed"].includes(error.message)) throw conflict();
+        if (error.message === "command_not_allowed") throw new AppError(503, "errors.service_unavailable");
+        throw error;
+      }
+      return { action: verb, status: "requested", nativeAction: true };
+    },
+    { key: "task-github-action:" + source.id, busyMessage: "frontend.task_center_v2.github_task_action_conflict" }
+  );
+}
 async function execute({ req, task, action }) {
   const verb = String(action || "");
   if (!task || !access.canReadTask(req.user, task)) throw new AppError(404, "errors.not_found");
@@ -24,7 +76,12 @@ async function execute({ req, task, action }) {
     await require("../systemTasks").discardFailed(req, String(current._id));
     return { action: verb, status: "archived", nativeAction: false };
   }
-  // Deliberately no generic retry/cancel/resume/rollback/deploy/restore/delete.
+  if (
+    (verb === "cancel" || verb === "retry") &&
+    task.sourceNamespace === "github-actions" &&
+    task.kind === "github.workflow.run"
+  )
+    return githubAction(req, task, verb);
   throw Object.assign(new AppError(409, "errors.validation"), { code: "task_action_unsupported" });
 }
 async function archiveMany({ req, ids }) {

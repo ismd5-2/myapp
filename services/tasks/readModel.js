@@ -140,6 +140,12 @@ function serialized(doc, user) {
   const result = redaction.serializeTask(doc, { includeActor: require("../adminPermissions").can(user, "users.read") });
   result.category = require("./kinds").categoryForTask(result);
   result.isTerminal = doc.isTerminal === true || state.isTerminal(result.status);
+  const githubActions =
+    doc.sourceNamespace === "github-actions" &&
+    doc.kind === "github.workflow.run" &&
+    !doc._trash &&
+    doc.archivedAt == null &&
+    access.canActOnGithub(user);
   result.capabilities = {
     ...(result.capabilities || {}),
     archive:
@@ -149,8 +155,8 @@ function serialized(doc, user) {
       Boolean(result.finishedAt) &&
       require("../adminPermissions").can(user, "system.write") &&
       require("../adminPermissions").can(user, "trash.write"),
-    cancel: false,
-    retry: false,
+    cancel: githubActions && !result.isTerminal && doc.capabilities?.cancel === true,
+    retry: githubActions && result.isTerminal && doc.capabilities?.retry === true,
     resume: false,
     viewLogs: access.canReadLogs(user, doc)
   };
@@ -253,19 +259,29 @@ async function summary({ user } = {}) {
 async function get({ user, id, nativeProgress = false }) {
   const task = await SystemTask.findById(objectId(id)).select("+_trash").populate("actor", "name email").lean();
   if (!task || !access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
-  const [eventCount, stepsCount, lock, ciProgress] = await Promise.all([
+  const github = nativeProgress && task.sourceNamespace === "github-actions" && require("./adapters/githubActions");
+  const shouldReadExact =
+    github &&
+    !task._trash &&
+    task.archivedAt == null &&
+    access.canActOnGithub(user) &&
+    ["failed", "cancelled", "running", "queued", "waiting"].includes(task.status) &&
+    !task.capabilities?.cancel &&
+    !task.capabilities?.retry;
+  const [eventCount, stepsCount, lock, ciProgress, exact] = await Promise.all([
     access.canReadLogs(user, task) ? TaskEvent.countDocuments({ taskId: task._id }) : Promise.resolve(null),
     access.canReadLogs(user, task) ? TaskStep.countDocuments({ taskId: task._id }) : Promise.resolve(null),
     permissionsForLocks(user)
       ? locks.inspectTaskLock(task).catch(() => ({ unavailable: true }))
       : Promise.resolve(null),
-    nativeProgress && task.sourceNamespace === "github-actions"
-      ? require("./adapters/githubActions")
-          .jobProgress(task)
-          .catch(() => ({ unavailable: true }))
-      : null
+    github ? github.jobProgress(task).catch(() => ({ unavailable: true })) : null,
+    shouldReadExact ? github.get(task.sourceId).catch(() => null) : null
   ]);
-  return { task: serialized(task, user), eventCount, stepsCount, lock, ...(ciProgress && { ciProgress }) };
+  const observed =
+    exact && exact.metadata.sha === task.metadata?.sha && exact.status === task.status
+      ? { ...task, capabilities: exact.capabilities }
+      : task;
+  return { task: serialized(observed, user), eventCount, stepsCount, lock, ...(ciProgress && { ciProgress }) };
 }
 function permissionsForLocks(user) {
   const p = require("../adminPermissions");

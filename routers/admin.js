@@ -1464,21 +1464,28 @@ router.get("/system/tasks/:id/diagnostics.zip", async (req, res) => {
   });
   return res.send(archive);
 });
-router.post("/system/tasks/:id/actions/:action", async (req, res) => {
-  const result = await services.tasks.readModel.get({ user: req.user, id: req.params.id });
-  const action = await services.tasks.actions.execute({
-    req,
-    task: { ...result.task, _id: result.task.id },
-    action: req.params.action
-  });
-  await services.audit.record(req, {
-    action: "task_center.action." + req.params.action,
-    resource: "system-task",
-    target: req.params.id,
-    metadata: { status: action.status }
-  });
-  return res.apiSuccess(action);
-});
+const taskNativeRate = require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "admin-github-action" });
+const nativeTaskVerb = req => ["cancel", "retry"].includes(req.params.action);
+router.post(
+  "/system/tasks/:id/actions/:action",
+  (req, res, next) => (nativeTaskVerb(req) ? recentAuth(req, res, next) : next()),
+  (req, res, next) => (nativeTaskVerb(req) ? taskNativeRate(req, res, next) : next()),
+  async (req, res) => {
+    const result = await services.tasks.readModel.get({ user: req.user, id: req.params.id });
+    const action = await services.tasks.actions.execute({
+      req,
+      task: { ...result.task, _id: result.task.id },
+      action: req.params.action
+    });
+    await services.audit.record(req, {
+      action: "task_center.action." + req.params.action,
+      resource: "system-task",
+      target: req.params.id,
+      metadata: { status: action.status }
+    });
+    return res.apiSuccess(action);
+  }
+);
 router.delete("/system/tasks/:id", async (req, res) => {
   const permissions = require("../services/adminPermissions");
   if (!permissions.can(req.user, "system.write") || !permissions.can(req.user, "trash.write"))

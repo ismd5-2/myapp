@@ -23,6 +23,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   let currentDetail = null;
   let bulkBusy = false;
   const selected = new Set();
+  const nativePending = new Set();
   const focusTask = new URLSearchParams(location.search).get("task") || "";
   const active = () => !ended && panel.isConnected;
   const t = (key, vars) => App.t(`frontend.task_center_v2.${key}`, vars);
@@ -364,6 +365,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     detailsButton.type = "button";
     detailsButton.addEventListener("click", () => void openTask(item.id));
     actions.append(detailsButton);
+    nativeButtons(item, actions);
     if (canDiscard && item.capabilities?.archive) {
       const archive = node("button", t("archive"), "btn btn-sm btn-light-danger");
       archive.type = "button";
@@ -378,7 +380,11 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       node("span", window.TaskCenterLive.progressView(item, t).phase, "text-muted text-break"),
       node(
         "span",
-        item.stale ? t("stale_badge") : t("heartbeat") + ": " + date(item.heartbeatAt || item.lastSeenAt),
+        item.stale
+          ? t("stale_badge")
+          : item.sourceNamespace === "github-actions"
+            ? t("native_checked") + ": " + date(item.lastReconciledAt || item.lastSeenAt)
+            : t("heartbeat") + ": " + date(item.heartbeatAt || item.lastSeenAt),
         item.stale ? "text-warning fw-semibold" : "text-muted"
       )
     );
@@ -560,6 +566,38 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       if (button) button.disabled = false;
     }
   }
+  function nativeButtons(item, target) {
+    for (const verb of ["cancel", "retry"]) {
+      if (!item.capabilities?.[verb]) continue;
+      const button = node(
+        "button",
+        t("native_" + verb),
+        "btn btn-sm btn-light-" + (verb === "cancel" ? "danger" : "primary")
+      );
+      button.type = "button";
+      button.disabled = nativePending.has(item.id);
+      button.addEventListener("click", async () => {
+        if (!active() || nativePending.has(item.id)) return;
+        nativePending.add(item.id);
+        button.disabled = true;
+        let accepted = false;
+        try {
+          if (!(await App.confirm(t("native_" + verb + "_confirm"))) || !active()) return;
+          await api("/api/admin/system/tasks/" + encodeURIComponent(item.id) + "/actions/" + verb, { method: "POST" });
+          if (!active()) return;
+          accepted = true;
+          App.toast(t("native_" + verb + "_requested"));
+          await Promise.allSettled([refreshSummary(), pager?.reload()]);
+        } catch (error) {
+          if (active()) App.toast(error.message || t("action_error"), true);
+        } finally {
+          nativePending.delete(item.id);
+          if (!accepted) button.disabled = false;
+        }
+      });
+      target.append(button);
+    }
+  }
   bulkButton.addEventListener("click", async () => {
     if (bulkBusy) return;
     const ids = [...selected].slice(0, 50);
@@ -676,6 +714,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       download.addEventListener("click", () => void downloadDiagnostics(task.id, download));
       controls.append(download);
     }
+    nativeButtons(task, controls);
     if (canDiscard && task.capabilities?.archive) {
       const archive = node("button", t("archive"), "btn btn-sm btn-light-danger");
       archive.type = "button";
