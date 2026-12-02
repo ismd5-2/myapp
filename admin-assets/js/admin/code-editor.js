@@ -58,6 +58,7 @@
     const t = (key, vars) => App.t(["code_editor", key].join("."), vars);
     const base = "/api/admin/code-editor";
     const tabs = new Map();
+    let visibleFiles = new Set();
     let disposed = false,
       busy = false,
       directory = "",
@@ -272,6 +273,7 @@
       if (Number.isSafeInteger(data.maxUpload) && data.maxUpload >= 0) uploadOwner?.setMaxBytes(data.maxUpload);
       menus.splice(0).forEach(menu => menu.cleanup?.());
       tree.replaceChildren();
+      visibleFiles = new Set(data.entries.filter(entry => !entry.directory).map(entry => entry.path));
       if (!data.entries.length) tree.append(node("p", t("empty"), "text-muted p-3"));
       for (const entry of data.entries) {
         const row = node("div", "", "d-flex gap-2 align-items-center border-bottom py-2 min-w-0");
@@ -721,6 +723,7 @@
         if (!files.length) return;
         if (!(await App.ensureRecentAuth()) || !alive()) return;
         let failures = 0;
+        let uploaded = 0;
         for (const file of files) {
           try {
             uploadOwner?.progress(file, 0, App.t("ui_media.uploading"));
@@ -731,10 +734,28 @@
               reader.readAsDataURL(file);
             });
             if (!alive()) return;
+            const filename = destination ? destination + "/" + file.name : file.name;
+            const tab = tabs.get(filename);
+            let revision;
+            if (visibleFiles.has(filename)) {
+              if (tab && dirty(tab)) throw new Error(t("save_all_first"));
+              revision = (await request(base + "/metadata?path=" + encodeURIComponent(filename))).revision;
+              if (!(await App.confirm(t("replace_uploaded_file", { path: filename }))) || !alive()) continue;
+            }
             await request(base + "/upload", {
               method: "POST",
-              body: { path: destination ? destination + "/" + file.name : file.name, base64 }
+              body: { path: filename, base64, ...(revision ? { revision } : {}) }
             });
+            if (tab) {
+              tabs.delete(filename);
+              if (active === tab) {
+                active = null;
+                editor.setModel(null);
+              }
+              tab.model.dispose();
+              update();
+            }
+            uploaded++;
             uploadOwner?.remove?.(file);
           } catch (error) {
             if (!alive() || error.name === "AbortError") return;
@@ -747,7 +768,8 @@
           fileInput.value = "";
         }
         await refresh();
-        App.toast(failures ? App.t("nc.upload_partial", { count: failures }) : t("uploaded"), Boolean(failures));
+        if (uploaded || failures)
+          App.toast(failures ? App.t("nc.upload_partial", { count: failures }) : t("uploaded"), Boolean(failures));
       });
       uploadOwner?.bindAction(uploadAction, { label: App.t("nc.upload_all") });
       const searchBox = node("form", "", "d-flex flex-wrap gap-2 mt-4 mb-3"),
@@ -1062,7 +1084,7 @@
     ];
     const phaseLabel = (phase, receipt) =>
       t("release_phase_" + (phase === "checks" && receipt.liveProgress ? "static" : phase));
-    const completed = new Set(["checked", "applied", "deployed"]);
+    const completed = new Set(["checked", "applied", "deployed", "review_required", "review_merged", "review_closed"]);
     const previousReceipts = new Set();
     let publicationDisplay,
       publicationVersion = 0;
@@ -1123,16 +1145,22 @@
                   : "running";
           const skip =
             receipt.tests === "skipped" ? ["runner", "checks", "tests"] : receipt.unitTestsSkipped ? ["tests"] : [];
+          if (mode === "apply" && receipt.status === "checked") skip.push("build", "rollout");
+          if (receipt.status.startsWith("review_")) skip.push("ci", "merge", "deploy");
           const step = receipt.step || (status === "failed" || status === "running" ? phases[0] : null);
           timeline.render({
             label: t(mode === "apply" ? "apply_release" : mode === "check" ? "check_release" : "publish"),
-            summary: t("release_" + receipt.status),
+            summary: t(
+              mode === "apply" && receipt.status === "checked" ? "release_pending_only" : "release_" + receipt.status
+            ),
             active: status === "running" || receipt.status === "queued",
             status,
             message:
               receipt.code === "publish_protected_path"
                 ? t("release_publish_protected_path", { path: receipt.blockedPath })
-                : "",
+                : receipt.pendingFiles?.length
+                  ? t("release_pending_files", { count: receipt.pendingFiles.length })
+                  : "",
             steps: ui.orderedSteps(phases, phase => phaseLabel(phase, receipt), { step, status, skip })
           });
           connection.textContent = ["done", "failed"].includes(status)
@@ -1252,6 +1280,12 @@
       }
       if (data.repository && data.branch)
         host.append(node("span", data.repository + " · " + data.branch, "text-break"));
+      if (Array.isArray(data.pendingFiles) && data.pendingFiles.length) {
+        const pending = node("details", "", "w-100");
+        pending.append(node("summary", t("release_pending_files", { count: data.pendingFiles.length })));
+        for (const filename of data.pendingFiles) pending.append(node("div", filename, "fs-7 text-break"));
+        host.append(pending);
+      }
       if (data.tests) host.append(node("span", t("release_tests_" + data.tests)));
       if (data.retryable) host.append(node("span", t("release_resume_pr")));
       if (Number.isInteger(data.exitStatus))
@@ -1328,7 +1362,7 @@
       if (previousReceipts.has(data?.id)) return;
       publicationVersion++;
       renderPublication(data);
-      if (["deployed", "applied"].includes(data?.status)) loadIdentity().catch(() => {});
+      if (["deployed", "applied", "review_merged"].includes(data?.status)) loadIdentity().catch(() => {});
     }
     function onPublicationConnect() {
       publicationDisplay?.connected();
@@ -1407,6 +1441,13 @@
           const content = await diff();
           if (!alive() || reads.signal.aborted) return;
           diffHost.replaceChildren();
+          if (content.binary) {
+            diffHost.textContent = t("release_binary_diff", {
+              before: content.originalSize,
+              after: content.modifiedSize
+            });
+            return;
+          }
           diffHost.style.height = "280px";
           const original = monaco.editor.createModel(content.original, "plaintext");
           const modified = monaco.editor.createModel(content.modified, "plaintext");

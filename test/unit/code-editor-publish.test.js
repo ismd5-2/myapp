@@ -359,10 +359,17 @@ function check($v) { if (!$v) throw new Exception('assertion'); }
 function reject($f) { try { $f(); } catch (RuntimeException $e) { return; } throw new Exception('expected rejection'); }
 check(editorPath('services/addons/test.php'));
 check(editorPath('README.md'));
-foreach (['../a.js','services/../a.js','/a.js','.env','scripts/update-agent.php','.github/workflows/ci.yml','android/a.js','node_modules/a.js'] as $p) check(!editorPath($p));
+foreach (['../a.js','services/../a.js','/a.js','.env','locales/runtime/a.json','.git/config','node_modules/a.js'] as $p) check(!editorPath($p));
+foreach (['scripts/update-agent.php','.github/workflows/ci.yml','android/a.js','Dockerfile','docker-compose.yml','public/assets/logo.png','.env.example'] as $p) check(editorPath($p));
+check(editorNeedsWorkflowWrite(['.github/workflows/ci.yml']));
+check(!editorNeedsWorkflowWrite(['.github/dependabot.yml','server.js']));
+check(editorChangesReleaseGate(['scripts/ci-fast.js']));
+check(!editorChangesReleaseGate(['server.js','android/a.js']));
+check(editorPendingPaths(['server.js','.github/workflows/ci.yml','android/a.js','docker-compose.yml'])===
+    ['.github/workflows/ci.yml','android/a.js','docker-compose.yml']);
 $f = ['files'=>[['path'=>'services/a.js','beforeHash'=>str_repeat('a',64),'base64'=>base64_encode('const a = 1;')]]];
 check(count(editorFiles($f)) === 1);
-$large=$f; $large['files'][0]['base64']=base64_encode(str_repeat('x', 3*1024*1024));
+$large=$f; $large['files'][0]['base64']=base64_encode(str_repeat('x', 13*1024*1024));
 reject(fn()=>editorFiles($large));
 $large['unlimited']=true; check(count(editorFiles($large)) === 1);
 $many=['files'=>[]]; for($i=0;$i<101;$i++) $many['files'][]=['path'=>'services/file'.$i.'.js','beforeHash'=>null,'base64'=>base64_encode('x')];
