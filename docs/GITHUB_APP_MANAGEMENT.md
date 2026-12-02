@@ -34,7 +34,9 @@ Host lưu dấu tác vụ trước khi đổi biến GitHub. Nếu mất phản 
 
 Trong **Repository Production**, mở **Repository GitHub App có quyền truy cập** để xem các repository Public và Private theo từng trang. Chọn kết nối đang dùng hoặc bản nháp GitHub App do mình lưu. Khi bấm repository, host xác minh lại phạm vi installation rồi đọc ID, owner, main SHA, bảo vệ nhánh và trạng thái các workflow. Nguồn Public được kiểm tra thêm môi trường quangit-production-public.
 
-Kiểm tra sơ bộ dùng token chỉ đọc. Kết quả được hiển thị riêng với kiểm tra kết nối Production có biên nhận. Nguồn đang được phép phát hành có thể điền vào form thiết lập hiện có. Nguồn mới chỉ có thể xem và kiểm tra sơ bộ trong đợt này.
+Kiểm tra sơ bộ dùng token chỉ đọc. Kết quả được hiển thị riêng với kiểm tra kết nối Production có biên nhận. Nguồn đang được phép phát hành có thể điền vào form thiết lập hiện có. Nguồn mới có thể lưu thành bản nháp riêng của quản trị viên. Mỗi lần lưu lấy lại danh tính repository, main SHA và kết quả kiểm tra từ GitHub với App đã chọn. Nếu thông tin khác bước kiểm tra sơ bộ, kiểm tra lại trước khi lưu.
+
+Bản nháp hiển thị lại sau khi tải trang. Dùng **Kiểm tra lại** rồi **Lưu nháp nguồn** để giữ kết quả mới. Dùng **Bỏ bản nháp** để xóa lựa chọn. Trạng thái hết hạn xuất hiện sau một giờ hoặc khi revision của GitHub App đã đổi. Bản nháp dùng dữ liệu từ GitHub và mã tham chiếu App. Mã token và PEM chỉ nằm trong cơ chế App hiện có. Lưu và bỏ bản nháp yêu cầu hai quyền ghi và xác thực gần đây. Hồ sơ phát hành đang dùng tiếp tục lấy từ quy trình kích hoạt hiện có.
 
 ## Hồ sơ production
 

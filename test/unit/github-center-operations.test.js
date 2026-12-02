@@ -209,6 +209,8 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
       defaultBranch: "main"
     }
   ];
+  let sourceDraft = { revision: 0, draft: null };
+  const selection = "f".repeat(64);
   const calls = [];
   const App = {
     t: key => key,
@@ -229,9 +231,29 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
           data: {
             repository: repositories[1],
             mainSha: "a".repeat(40),
+            selection,
             checks: { protectedMain: true, deployWorkflow: true, connectionWorkflow: true, publicEnvironment: true }
           }
         };
+      if (url === "/api/admin/system/updates/repository-source") {
+        if (options.method === "POST") {
+          assert.equal(options.body.revision, sourceDraft.revision);
+          assert.match(options.body.operationId, /^[0-9a-f]{32}$/);
+          if (options.body.action === "save") {
+            assert.equal(options.body.source, "active");
+            assert.equal(options.body.repositoryId, "456");
+            assert.equal(options.body.selection, selection);
+          }
+          sourceDraft = {
+            revision: sourceDraft.revision + 1,
+            draft:
+              options.body.action === "save"
+                ? { repository: repositories[1], source: "active", mainSha: "a".repeat(40), stale: false }
+                : null
+          };
+        }
+        return { data: sourceDraft };
+      }
       if (url === "/api/admin/system/updates/setup") {
         configuration = {
           ...configuration,
@@ -298,6 +320,20 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
     calls.some(call => call.options.method === "POST"),
     false
   );
+  const saveSource = elements.find(
+    el => el.tag === "button" && el.textContent === "update_management.setup.catalog_save_draft"
+  );
+  assert.ok(saveSource);
+  await saveSource.onclick();
+  assert.equal(sourceDraft.draft.repository.repositoryId, "456");
+  const saved = elements.find(el => el.textContent?.includes("update_management.setup.catalog_saved_draft"));
+  assert.ok(saved?.textContent.includes(repositories[1].repository));
+  const discardSource = elements.find(
+    el => el.tag === "button" && el.textContent === "update_management.setup.catalog_discard_draft"
+  );
+  await discardSource.onclick();
+  assert.equal(sourceDraft.draft, null);
+  assert.equal(field.value, "issmd5/myapp", "source drafts do not mutate the running production selection");
   const stage = elements.find(el => el.dataset.setupAction === "stage");
   assert.equal(stage.disabled, false);
   stage.onclick();

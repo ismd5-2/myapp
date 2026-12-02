@@ -135,6 +135,7 @@ function productionAppCatalogCredentials(string $source, string $actor, string $
         $credentials = $state['draft'] ?? [];
         if (($credentials['owner'] ?? null) !== $actor || $actor === '' || isset($state['pending']))
             throw new ProductionUpdateFailure('read_repository_catalog', 'github_app_draft_missing', 404);
+        $credentials['revision'] = $state['revision'];
     } else throw new ProductionUpdateFailure('read_repository_catalog', 'github_app_config_invalid', 422);
     if ($credentials === []) throw new ProductionUpdateFailure('connect_github_app', 'github_app_required', 422);
     return $credentials;
@@ -169,6 +170,19 @@ function productionAppRepositoryMetadata(array $repo, array $installation): arra
     return ['repositoryId' => (string) $id, 'repository' => $name, 'ownerId' => (string) $owner['id'],
         'owner' => $owner['login'], 'ownerType' => $owner['type'], 'visibility' => $visibility,
         'defaultBranch' => $branch, 'blocker' => $blocker];
+}
+
+function productionSourceAppReference(array $credentials): array
+{
+    $app = productionAppValidate($credentials);
+    return ['appId' => $app['appId'], 'installationId' => $app['installationId'],
+        'appRevision' => $credentials['revision'], 'keyFingerprint' => $app['keyFingerprint']];
+}
+
+function productionSourceSelection(array $reference, array $observation): string
+{
+    return hash('sha256', json_encode([$reference, $observation['source'], $observation['repository'],
+        $observation['mainSha'], $observation['checks']], JSON_THROW_ON_ERROR));
 }
 
 function productionAppRepositoryCatalog(string $source, string $actor, int $page, ?int $repositoryId = null,
@@ -236,7 +250,102 @@ function productionAppRepositoryCatalog(string $source, string $actor, int $page
             $result['checks']['publicEnvironment'] = false;
         }
     }
+    $result['selection'] = productionSourceSelection(productionSourceAppReference($credentials), $result);
     return $result;
+}
+
+function productionReadSourceDraft(string $actor, string $directory): array
+{
+    if (!preg_match('/^[a-f0-9]{24}$/D', $actor))
+        throw new ProductionUpdateFailure('read_repository_source', 'invalid_repository', 422);
+    $raw = productionVaultRead('repository-source-' . $actor . '.json', false, $directory);
+    if ($raw === '') return ['revision' => 0, 'draft' => null];
+    $state = json_decode($raw, true);
+    if (!is_array($state) || ($state['version'] ?? null) !== 1 || !is_int($state['revision'] ?? null) ||
+        $state['revision'] < 1 || !array_key_exists('draft', $state) ||
+        ($state['draft'] !== null && !is_array($state['draft']))) {
+        throw new ProductionUpdateFailure('read_repository_source', 'setup_state_invalid');
+    }
+    return $state;
+}
+
+function productionSourceStatus(string $actor, string $vault = PRODUCTION_UPDATE_VAULT,
+    string $directory = PRODUCTION_UPDATE_STATE): array
+{
+    $state = productionReadSourceDraft($actor, $directory);
+    $draft = $state['draft'];
+    $status = ['revision' => $state['revision'], 'draft' => null];
+    if ($draft === null) return $status;
+
+    $stale = ($draft['checkedAt'] ?? 0) + PRODUCTION_CANDIDATE_TTL <= time();
+    try {
+        $app = productionAppCatalogCredentials($draft['source'], $actor, $vault);
+        $stale = $stale || productionSourceAppReference($app) !== $draft['app'];
+    } catch (ProductionUpdateFailure) {
+        $stale = true;
+    }
+    $public = array_intersect_key($draft, array_flip(['source', 'repository', 'mainSha', 'checks', 'checkedAt']));
+    $public['appId'] = $draft['app']['appId'];
+    $public['installationId'] = $draft['app']['installationId'];
+    $public['stale'] = $stale;
+    $status['draft'] = $public;
+    return $status;
+}
+
+function productionSourceDraftRetry(array $state, array $input): bool
+{
+    if (($state['operationId'] ?? null) === $input['operationId']) {
+        if (($state['input'] ?? null) !== $input)
+            throw new ProductionUpdateFailure('save_repository_source', 'source_draft_changed', 409);
+        return true;
+    }
+    if ($state['revision'] !== $input['revision'])
+        throw new ProductionUpdateFailure('save_repository_source', 'source_draft_changed', 409);
+    return false;
+}
+
+function productionSourceDraft(string $actor, array $input, ?callable $request = null,
+    string $vault = PRODUCTION_UPDATE_VAULT, string $directory = PRODUCTION_UPDATE_STATE): array
+{
+    if (!in_array($input['action'] ?? null, ['save', 'discard'], true))
+        throw new ProductionUpdateFailure('save_repository_source', 'invalid_repository', 422);
+    $state = productionReadSourceDraft($actor, $directory);
+    if (productionSourceDraftRetry($state, $input)) return productionSourceStatus($actor, $vault, $directory);
+    $draft = null;
+    $reference = null;
+    if ($input['action'] === 'save') {
+        $reference = productionSourceAppReference(productionAppCatalogCredentials($input['source'], $actor, $vault));
+        $observation = productionAppRepositoryCatalog($input['source'], $actor, 1, $input['repositoryId'], $request, $vault);
+        if (($observation['selection'] ?? null) !== $input['selection'] ||
+            productionSourceSelection($reference, $observation) !== $input['selection']) {
+            throw new ProductionUpdateFailure('save_repository_source', 'source_selection_changed', 409);
+        }
+        $draft = array_intersect_key($observation, array_flip(['source', 'repository', 'mainSha', 'checks', 'checkedAt']));
+        $draft['app'] = $reference;
+        $draft['environment'] = $draft['repository']['visibility'] === 'public' ? PRODUCTION_PUBLIC_ENVIRONMENT : null;
+    }
+
+    // Follow the lock order used by GitHub App updates. Keep network reads outside these locks.
+    $appLock = $reference === null ? null : productionLock('github-app', $vault);
+    $provisionLock = null;
+    try {
+        $provisionLock = productionLock('provision', $directory);
+        $state = productionReadSourceDraft($actor, $directory);
+        if (!productionSourceDraftRetry($state, $input)) {
+            if ($reference !== null && $reference !==
+                productionSourceAppReference(productionAppCatalogCredentials($input['source'], $actor, $vault))) {
+                throw new ProductionUpdateFailure('save_repository_source', 'source_selection_changed', 409);
+            }
+            productionWrite($directory . '/repository-source-' . $actor . '.json', [
+                'version' => 1, 'revision' => $state['revision'] + 1, 'operationId' => $input['operationId'],
+                'input' => $input, 'draft' => $draft,
+            ]);
+        }
+        return productionSourceStatus($actor, $vault, $directory);
+    } finally {
+        if ($provisionLock) fclose($provisionLock);
+        if ($appLock) fclose($appLock);
+    }
 }
 
 function productionAppPublic(array $value): array

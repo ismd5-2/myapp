@@ -10,7 +10,7 @@ Thiết lập lặp cùng cấu hình giữ prefix. Kiểm tra kết nối dùng
 
 ### Kiểm tra sơ bộ nguồn phát hành qua GitHub App
 
-Mở danh sách repository trong Repository Production để kiểm tra nguồn Public hoặc Private qua App đang dùng hoặc App nháp của quản trị viên. Host cần đồng bộ update-agent.php và production-app.php qua pipeline hiện có. Kiểm tra sơ bộ hiển thị danh tính và SHA, không dispatch workflow hoặc đổi hồ sơ đang dùng. [Chi tiết thao tác](docs/GITHUB_APP_MANAGEMENT.md#danh-sách-repository-và-kiểm-tra-sơ-bộ)
+Mở danh sách repository trong Repository Production để kiểm tra nguồn Public hoặc Private qua App đang dùng hoặc App nháp của quản trị viên. Host cần đồng bộ update-agent.php và production-app.php qua pipeline hiện có. Kiểm tra sơ bộ hiển thị danh tính và SHA. Khi lưu nháp, máy chủ kiểm tra lại dữ liệu GitHub và ghi bản nháp theo quản trị viên với mode 0600 trong thư mục trạng thái Production. Lượt kiểm tra và lưu nháp chỉ sử dụng quyền đọc GitHub. [Chi tiết thao tác](docs/GITHUB_APP_MANAGEMENT.md#danh-sách-repository-và-kiểm-tra-sơ-bộ)
 
 ## Ghi chú cập nhật — 01/12/2026 / core 1.82.0
 

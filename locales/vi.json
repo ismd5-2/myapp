@@ -619,6 +619,8 @@
       "deploy_failure_details_unavailable": "Chưa có thông tin về nguyên nhân cụ thể. Mở nhật ký GitHub Actions của lượt này để xem chi tiết bước lỗi."
     },
     "steps": {
+      "read_repository_source": "Đọc bản nháp nguồn repository",
+      "save_repository_source": "Lưu bản nháp nguồn repository",
       "read_repository_catalog": "Đọc danh sách repository của GitHub App",
       "prepare_server_ssh": "Đọc hoặc chuẩn bị khóa SSH production",
       "authorize_server_ssh": "Cấp quyền khóa SSH của runner trên VPS",
@@ -699,6 +701,8 @@
       "cleanup_profiles": "Dọn hồ sơ hết sử dụng"
     },
     "reasons": {
+      "source_draft_changed": "Bản nháp nguồn đã thay đổi. Xem lại phiên bản mới nhất rồi thử lại.",
+      "source_selection_changed": "Repository, GitHub App hoặc kết quả kiểm tra đã thay đổi. Hãy kiểm tra sơ bộ lại.",
       "repository_unavailable": "Repository đã được lưu trữ hoặc bị vô hiệu hóa.",
       "repository_visibility_unverified": "GitHub chưa xác nhận chế độ của repository.",
       "server_key_invalid": "Không đọc được khóa riêng SSH production hoặc khóa đang được mã hóa.",
@@ -818,10 +822,18 @@
       "full_ci_retry_stale": "Lượt Full CI trước đã thay đổi. Hãy làm mới trạng thái CI rồi thử lại."
     },
     "setup": {
+      "catalog_save_draft": "Lưu nháp nguồn",
+      "catalog_saved_draft": "Bản nháp nguồn của anh",
+      "catalog_review_draft": "Kiểm tra lại",
+      "catalog_discard_draft": "Bỏ bản nháp",
+      "catalog_confirm_discard": "Bỏ bản nháp nguồn repository này?",
+      "catalog_draft_stale": "Kiểm tra đã hết hạn hoặc kết nối đã đổi",
+      "catalog_saved": "Đã lưu bản nháp nguồn.",
+      "catalog_discarded": "Đã bỏ bản nháp nguồn.",
       "catalog_unknown": "Chưa xác minh",
       "catalog_empty": "Trang này không có repository phù hợp.",
       "catalog_installation": "Installation",
-      "catalog_candidate": "Repository này hiện chỉ có thể kiểm tra sơ bộ.",
+      "catalog_candidate": "Kiểm tra hoặc lưu repository này làm bản nháp nguồn.",
       "catalog_title": "Repository GitHub App có quyền truy cập",
       "catalog_connection": "Kết nối GitHub App",
       "catalog_active": "Kết nối đang dùng",

@@ -721,6 +721,17 @@ try {
         $ci = systemCiRead()['result'] ?? [];
         outputJson(productionStatus($ci));
     }
+    if (preg_match('/^production-source read ([a-f0-9]{24})$/D', $command, $match)) {
+        require_once __DIR__ . '/production-app.php';
+        outputJson(productionSourceStatus($match[1]));
+    }
+    if (preg_match('/^production-source (save|discard) ([a-f0-9]{24}) (0|[1-9][0-9]{0,9}) ([a-f0-9]{32})(?: (active|draft) ([1-9][0-9]{0,15}) ([a-f0-9]{64}))?$/D',
+        $command, $match) && (($match[1] === 'save') === isset($match[5]))) {
+        require_once __DIR__ . '/production-app.php';
+        $input = ['action' => $match[1], 'revision' => (int) $match[3], 'operationId' => $match[4]];
+        if (isset($match[5])) $input += ['source' => $match[5], 'repositoryId' => (int) $match[6], 'selection' => $match[7]];
+        outputJson(productionSourceDraft($match[2], $input));
+    }
     if (preg_match('/^production-repositories (active|draft) ([a-f0-9]{24}) ([1-9][0-9]{0,2})(?: ([1-9][0-9]{0,15}))?$/D',
         $command, $match)) {
         require_once __DIR__ . '/production-app.php';

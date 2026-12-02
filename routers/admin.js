@@ -1788,6 +1788,66 @@ router.get(
     return res.apiSuccess(await services.systemUpdates.run(command.join(" ")));
   }
 );
+router.get("/system/updates/repository-source", async (req, res) => {
+  const permissions = require("../services/adminPermissions");
+  if (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
+    throw new AppError(403, "errors.forbidden");
+  const actor = String(req.user._id);
+  if (!/^[a-f0-9]{24}$/.test(actor)) throw new AppError(400, "errors.validation");
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.systemUpdates.run("production-source read " + actor));
+});
+router.post(
+  "/system/updates/repository-source",
+  recentAuth,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "admin-production-repository-source" }),
+  async (req, res) => {
+    const permissions = require("../services/adminPermissions");
+    if (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
+      throw new AppError(403, "errors.forbidden");
+    const { action, operationId, revision, source, repositoryId, selection } = req.body || {};
+    const actor = String(req.user._id);
+    if (
+      !/^[a-f0-9]{24}$/.test(actor) ||
+      !["save", "discard"].includes(action) ||
+      typeof operationId !== "string" ||
+      !/^[a-f0-9]{32}$/.test(operationId) ||
+      !Number.isSafeInteger(revision) ||
+      revision < 0 ||
+      revision > 9999999999
+    )
+      throw new AppError(400, "errors.validation");
+
+    const command = ["production-source", action, actor, revision, operationId];
+    if (action === "save") {
+      if (
+        !["active", "draft"].includes(source) ||
+        typeof repositoryId !== "string" ||
+        !/^[1-9][0-9]{0,15}$/.test(repositoryId) ||
+        typeof selection !== "string" ||
+        !/^[a-f0-9]{64}$/.test(selection)
+      )
+        throw new AppError(400, "errors.validation");
+      command.push(source, repositoryId, selection);
+    }
+    const recorded = await services.audit.record(req, {
+      action: "system.repository_source_requested",
+      resource: "system",
+      target: operationId,
+      metadata: { operation: action, ...(action === "save" ? { repositoryId } : {}), revision }
+    });
+    if (!recorded) throw new AppError(503, "errors.service_unavailable");
+    const result = await services.systemUpdates.run(command.join(" "));
+    await services.audit.record(req, {
+      action: "system.repository_source_completed",
+      resource: "system",
+      target: operationId,
+      metadata: { operation: action, revision: result.revision }
+    });
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(result);
+  }
+);
 router.post(
   "/system/updates/github-app",
   recentAuth,

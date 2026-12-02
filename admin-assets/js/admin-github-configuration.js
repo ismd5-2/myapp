@@ -99,6 +99,8 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   const catalogStatus = node("div", "", "text-muted small text-break");
   catalogStatus.setAttribute("role", "status");
   const catalogEvidence = node("div", "", "small my-2 text-break");
+  const sourceDraft = node("div", "", "small mt-3 text-break");
+  if (canSetup) sourceDraft.setAttribute("role", "status");
   const catalogButtons = node("div", "", "d-flex flex-wrap gap-2 mt-2");
   const catalogPrevious = node("button", catalogText("previous"), "btn btn-sm btn-light");
   const catalogNext = node("button", catalogText("next"), "btn btn-sm btn-light");
@@ -114,8 +116,100 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     catalogButtons,
     catalogEvidence
   );
+  if (canSetup) repositoryCatalog.append(sourceDraft);
   let catalogPage = null;
   let catalogRead = null;
+
+  let sourceState = null;
+  let sourceReader = null;
+  let sourceBusy = false;
+  let sourceAttempt = null;
+
+  function renderSourceDraft() {
+    sourceDraft.replaceChildren();
+    const draft = sourceState?.draft;
+    if (!draft) return;
+    const label = [
+      catalogText("saved_draft"),
+      draft.repository.repository,
+      catalogText(draft.repository.visibility),
+      short(draft.mainSha),
+      draft.stale ? catalogText("draft_stale") : ""
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    sourceDraft.append(node("div", label, "fw-semibold"));
+    const review = node("button", catalogText("review_draft"), "btn btn-sm btn-light-primary mt-2 me-2");
+    review.type = "button";
+    review.disabled = sourceBusy;
+    review.onclick = () => {
+      catalogConnection.value = draft.source;
+      catalogPage = null;
+      return loadCatalog(1, draft.repository.repositoryId);
+    };
+    const discard = node("button", catalogText("discard_draft"), "btn btn-sm btn-light mt-2");
+    discard.type = "button";
+    discard.disabled = sourceBusy;
+    discard.onclick = () => changeSourceDraft({ action: "discard" }, discard);
+    sourceDraft.append(review, discard);
+  }
+
+  async function readSourceDraft() {
+    if (!canSetup || sourceBusy) return;
+    sourceReader?.abort();
+    const controller = new AbortController();
+    sourceReader = controller;
+    try {
+      const response = await request("/repository-source", { signal: controller.signal });
+      if (active() && !controller.signal.aborted) {
+        sourceState = response?.data || response;
+        renderSourceDraft();
+      }
+    } catch (error) {
+      if (active() && !controller.signal.aborted)
+        sourceDraft.replaceChildren(node("div", error.message, "text-danger"));
+    } finally {
+      if (sourceReader === controller) sourceReader = null;
+    }
+  }
+
+  async function changeSourceDraft(input, button) {
+    if (!canSetup || sourceBusy || !active()) return;
+    sourceBusy = true;
+    button.disabled = true;
+    sourceReader?.abort();
+    try {
+      if (input.action === "discard" && !(await App.confirm(catalogText("confirm_discard")))) return;
+      if (!(await App.ensureRecentAuth()) || !active()) return;
+      if (!Number.isSafeInteger(sourceState?.revision)) {
+        const response = await request("/repository-source");
+        if (!active()) return;
+        sourceState = response?.data || response;
+      }
+      const body = { ...input, revision: sourceState.revision };
+      const signature = JSON.stringify(body);
+      if (sourceAttempt?.signature !== signature)
+        sourceAttempt = { signature, operationId: crypto.randomUUID().replaceAll("-", "") };
+      const response = await request("/repository-source", {
+        method: "POST",
+        body: { ...body, operationId: sourceAttempt.operationId }
+      });
+      if (!active()) return;
+      sourceState = response?.data || response;
+      sourceAttempt = null;
+      toast(catalogText(input.action === "save" ? "saved" : "discarded"));
+    } catch (error) {
+      toast(error.message, true);
+      if (error.status === 409) sourceState = null;
+    } finally {
+      sourceBusy = false;
+      if (active()) {
+        button.disabled = false;
+        renderSourceDraft();
+        if (!sourceState) void readSourceDraft();
+      }
+    }
+  }
 
   function renderCatalog() {
     catalogList.replaceChildren();
@@ -175,6 +269,16 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
           node("div", catalogText(key) + " · " + catalogText(passed ? "pass" : "fail"), passed ? "" : "text-warning")
         );
       }
+      if (canSetup && data.selection) {
+        const save = node("button", catalogText("save_draft"), "btn btn-sm btn-light-primary mt-2 me-2");
+        save.type = "button";
+        save.onclick = () =>
+          changeSourceDraft(
+            { action: "save", source, repositoryId: repository.repositoryId, selection: data.selection },
+            save
+          );
+        catalogEvidence.append(save);
+      }
       if (
         canSetup &&
         source === "active" &&
@@ -204,7 +308,10 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   }
 
   repositoryCatalog.ontoggle = () => {
-    if (repositoryCatalog.open && !catalogPage && !catalogRead) void loadCatalog(1);
+    if (repositoryCatalog.open) {
+      if (!catalogPage && !catalogRead) void loadCatalog(1);
+      void readSourceDraft();
+    }
     if (!repositoryCatalog.open) catalogRead?.abort();
   };
   catalogConnection.onchange = () => loadCatalog(1);
@@ -810,8 +917,10 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
 
   const onAppConfiguration = data => {
     if (!canSetup || !active() || data?.revision === appSnapshot?.revision) return;
-    if (repositoryCatalog.open) void loadCatalog(1);
-    else catalogPage = null;
+    if (repositoryCatalog.open) {
+      void loadCatalog(1);
+      void readSourceDraft();
+    } else catalogPage = null;
     if (appDirty) appInfo.textContent = appText("remote_changed");
     else void readApp();
     void readSetup(true);
@@ -848,6 +957,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     disposed = true;
     appRead?.abort();
     catalogRead?.abort();
+    sourceReader?.abort();
     appAttempt = null;
     appPem.value = appFile.value = "";
     setupRead?.abort();

@@ -619,6 +619,8 @@
       "deploy_failure_details_unavailable": "The exact cause is unavailable. Open this run’s GitHub Actions log to inspect the failing step."
     },
     "steps": {
+      "read_repository_source": "Read the repository source draft",
+      "save_repository_source": "Save the repository source draft",
       "read_repository_catalog": "Read GitHub App repositories",
       "prepare_server_ssh": "Read or prepare the production SSH key",
       "authorize_server_ssh": "Authorize the runner SSH key on the VPS",
@@ -699,6 +701,8 @@
       "cleanup_profiles": "Clean unused profiles"
     },
     "reasons": {
+      "source_draft_changed": "The source draft changed. Review the latest revision and try again.",
+      "source_selection_changed": "The repository, GitHub App, or checks changed. Run the preflight again.",
       "repository_unavailable": "The repository is archived or disabled.",
       "repository_visibility_unverified": "GitHub did not confirm repository visibility.",
       "server_key_invalid": "The production SSH key could not be loaded as an unencrypted private key.",
@@ -818,10 +822,18 @@
       "full_ci_retry_stale": "The previous Full CI run has changed. Refresh CI status and try again."
     },
     "setup": {
+      "catalog_save_draft": "Save source draft",
+      "catalog_saved_draft": "Your source draft",
+      "catalog_review_draft": "Check again",
+      "catalog_discard_draft": "Discard draft",
+      "catalog_confirm_discard": "Discard this repository source draft?",
+      "catalog_draft_stale": "Check expired or connection changed",
+      "catalog_saved": "Source draft saved.",
+      "catalog_discarded": "Source draft discarded.",
       "catalog_unknown": "Unknown",
       "catalog_empty": "No repositories match on this page.",
       "catalog_installation": "Installation",
-      "catalog_candidate": "This repository is available for preflight only.",
+      "catalog_candidate": "Check or save this repository as a source draft.",
       "catalog_title": "Repositories available to GitHub App",
       "catalog_connection": "GitHub App connection",
       "catalog_active": "Active connection",

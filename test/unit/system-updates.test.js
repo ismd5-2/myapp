@@ -537,6 +537,9 @@ test("GitHub App configuration validates writes and strips credential values fro
     "production-app restore",
     "production-profiles preview",
     "production-profiles cleanup",
+    "production-source read " + "a".repeat(24),
+    "production-source discard " + "a".repeat(24) + " 0 " + "c".repeat(32),
+    "production-source save " + "a".repeat(24) + " 0 " + "c".repeat(32) + " draft 456 " + "f".repeat(64),
     "production-repositories active " + "a".repeat(24) + " 1",
     "production-repositories draft " + "a".repeat(24) + " 1 987654321"
   ])
@@ -545,6 +548,9 @@ test("GitHub App configuration validates writes and strips credential values fro
     "production-app read /etc/passwd",
     "production-app save;id",
     "production-profiles cleanup all",
+    "production-source activate " + "a".repeat(24) + " 0 " + "c".repeat(32),
+    "production-source save " + "a".repeat(24) + " 0 " + "c".repeat(32) + " active 456",
+    "production-source discard " + "a".repeat(24) + " 0 " + "c".repeat(32) + " active 456 " + "f".repeat(64),
     "production-repositories legacy " + "a".repeat(24) + " 1",
     "production-repositories draft " + "a".repeat(24) + " 1 123;id"
   ])

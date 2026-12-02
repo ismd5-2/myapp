@@ -59,9 +59,10 @@ try {
         'visibility' => 'private', 'private' => true]);
     $catalogRows = [$public, $private];
     $seenScopes = [];
+    $catalogHead = str_repeat('a', 40);
     $scoped = null;
     $catalog = static function (string $step, string $token, string $method, string $path, ?array $body = null)
-        use ($public, $private, &$catalogRows, &$seenScopes, &$scoped, $request): array {
+        use ($public, $private, &$catalogRows, &$seenScopes, &$scoped, &$catalogHead, $request): array {
         if ($path === '/app/installations/456') return $request($step, $token, $method, $path) +
             ['account' => ['id' => 362780920]];
         if (str_ends_with($path, '/access_tokens')) {
@@ -81,7 +82,7 @@ try {
         if ($path === '/repositories/' . $public['id']) return $public;
         if ($path === '/repositories/' . $private['id']) return $private;
         if (str_ends_with($path, '/branches/main')) {
-            return ['name' => 'main', 'protected' => true, 'commit' => ['sha' => str_repeat('a', 40)]];
+            return ['name' => 'main', 'protected' => true, 'commit' => ['sha' => $catalogHead]];
         }
         if (str_ends_with($path, '/actions/workflows/deploy.yml'))
             return ['state' => 'active', 'path' => '.github/workflows/deploy.yml'];
@@ -112,6 +113,43 @@ try {
     fails('github_app_draft_missing', fn () => productionAppRepositoryCatalog('draft', str_repeat('b', 24), 1, request: $catalog, vault: $vault));
     fails('repository_id_mismatch', fn () => productionAppRepositoryCatalog('draft', $owner, 1, 55, $catalog, $vault));
     fails('invalid_repository', fn () => productionAppRepositoryCatalog('draft', $owner, 2, $private['id'], $catalog, $vault));
+    $appSource = static fn (int $id): array =>
+        productionAppRepositoryCatalog('draft', $owner, 1, $id, $catalog, $vault);
+    $saveSource = ['action' => 'save', 'source' => 'draft', 'repositoryId' => $private['id'],
+        'selection' => $appSource($private['id'])['selection'], 'operationId' => str_repeat('7', 32), 'revision' => 0];
+    check(productionSourceStatus($owner, $vault, $directory) === ['revision' => 0, 'draft' => null]);
+    $source = productionSourceDraft($owner, $saveSource, $catalog, $vault, $directory);
+    check($source['revision'] === 1 && !$source['draft']['stale'] &&
+        $source['draft']['repository']['visibility'] === 'private');
+    check($source['draft']['appId'] === '123' && $source['draft']['installationId'] === '456');
+    check($source['draft']['checks']['connectionWorkflow'] === false && $source['draft']['mainSha'] === str_repeat('a', 40));
+    $file = $directory . '/repository-source-' . $owner . '.json';
+    check(!is_file(productionProvisionRecord($directory)) && (fileperms($file) & 0077) === 0);
+    check(!str_contains(file_get_contents($file), 'PRIVATE KEY') && !str_contains(file_get_contents($file), 'fixture_catalog_token'));
+    $scopesBeforeRetry = count($seenScopes);
+    check(productionSourceDraft($owner, $saveSource, $catalog, $vault, $directory) === $source);
+    check(count($seenScopes) === $scopesBeforeRetry);
+    check(productionSourceStatus(str_repeat('b', 24), $vault, $directory) === ['revision' => 0, 'draft' => null]);
+    fails('source_draft_changed', fn () =>
+        productionSourceDraft($owner, array_replace($saveSource, ['operationId' => str_repeat('a', 32)]), $catalog, $vault, $directory));
+    fails('source_draft_changed', fn () =>
+        productionSourceDraft($owner, array_replace($saveSource, ['repositoryId' => $public['id']]), $catalog, $vault, $directory));
+    $publicSource = array_replace($saveSource, ['revision' => 1, 'operationId' => str_repeat('8', 32),
+        'repositoryId' => $public['id'], 'selection' => $appSource($public['id'])['selection']]);
+    fails('source_selection_changed', fn () => productionSourceDraft($owner,
+        array_replace($publicSource, ['selection' => str_repeat('f', 64)]), $catalog, $vault, $directory));
+    $catalogHead = str_repeat('b', 40);
+    fails('source_selection_changed', fn () => productionSourceDraft($owner, $publicSource, $catalog, $vault, $directory));
+    check(productionSourceStatus($owner, $vault, $directory)['revision'] === 1);
+    $catalogHead = str_repeat('a', 40);
+    $source = productionSourceDraft($owner, $publicSource, $catalog, $vault, $directory);
+    check($source['revision'] === 2 && $source['draft']['repository']['visibility'] === 'public' &&
+        $source['draft']['checks']['publicEnvironment'] === true);
+    $discard = ['action' => 'discard', 'revision' => 2, 'operationId' => str_repeat('9', 32)];
+    check(productionSourceDraft($owner, $discard, $catalog, $vault, $directory) === ['revision' => 3, 'draft' => null]);
+    check(productionSourceDraft($owner, $discard, $catalog, $vault, $directory) === ['revision' => 3, 'draft' => null]);
+    $resave = array_replace($publicSource, ['revision' => 3, 'operationId' => str_repeat('d', 32)]);
+    check(productionSourceDraft($owner, $resave, $catalog, $vault, $directory)['revision'] === 4);
     $catalogRows = [array_replace($public, ['owner' => ['id' => 1234, 'login' => 'ismd5-2', 'type' => 'User']])];
     fails('github_invalid_response', fn () => productionAppRepositoryCatalog('draft', $owner, 1, request: $catalog, vault: $vault));
     check(!productionAppStatus($vault)['configured']);
@@ -123,6 +161,7 @@ try {
     fails('github_app_draft_missing', fn () => productionAppOperation('test', array_replace($next, ['owner' => str_repeat('b', 24)]), $inspect, $vault, $directory));
     $tested = productionAppOperation('test', $next, $inspect, $vault, $directory);
     check($tested['revision'] === 2 && isset($tested['draft']['verifiedAt']));
+    check(productionSourceStatus($owner, $vault, $directory)['draft']['stale'] === true);
     $apply = ['revision' => 2, 'operationId' => str_repeat('3', 32), 'owner' => $owner];
     fails('operation_in_progress', fn () => productionAppOperation('apply', $apply, $inspect, $vault, $directory, static fn () => true));
     check(!productionAppStatus($vault)['configured']);
