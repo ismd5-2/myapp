@@ -10,6 +10,9 @@
 | Update Management and Code Editor | Host release or rollback phase and the verified conclusion from the original operation |
 | Database | Exported collections from the current transaction, or import phase and committed result |
 | VPS/Fleet, Docker, Android and Email Batch | VPS weighted steps, Docker state, Android device or run counts, and email totals |
+| Repair and incident recovery | Repair phases and post-repair verification. |
+| Nginx Manager | Host capacity, queue, apply and package phases from native receipts. |
+| Storage lifecycle | Files checked, copied or deleted and target verification for activation and rollback. |
 | Cron, CoreJob and optional Lab DR | Native lifecycle and domain phases where present. Lab DR uses signed observer progress when enabled. |
 
 To review the former GitHub lease errors, run `node scripts/task-github-reconcile.js --limit=10` in a runtime with the mounted read-only host command available. Use the reported `next` value as `--after=<id>` to continue. The default dry-run reads each exact GitHub attempt and reports proposed states. `--apply` adds a compare-and-set fence, uses the backup writer guard, and changes only rows with the specified legacy lease error and matching source identity. It does not dispatch or retry a GitHub workflow, and it does not replay task notifications.

@@ -322,14 +322,16 @@ function healthy(d, state) {
   );
 }
 async function repair(d, item, attempt, task, assert) {
-  if (d.tool)
-    return require("./repairTools").run(d.tool, {
+  if (d.tool) {
+    const tools = require("./repairTools");
+    return tools.run(d.tool, {
       assert,
-      progress: (percent, message) => {
+      progress: (_percent, stage) => {
         assert();
-        return task.update(Math.min(60, percent), message);
+        return task.update(tools.taskProgress(stage));
       }
     });
+  }
   if (d.id === "email_drain") {
     await require("./emailOutbox").tick();
     return { drained: true };
@@ -427,6 +429,7 @@ async function runAttempt(item, attempt, d) {
           },
           async task => {
             await Attempt.updateOne({ _id: attempt._id }, { $set: { task: task.id } });
+            await task.update({ stage: "repair_revalidate" });
             const current = await load(String(item._id));
             if (
               (current.episode || 1) !== (item.episode || 1) ||
@@ -444,6 +447,7 @@ async function runAttempt(item, attempt, d) {
               attempt: String(attempt._id),
               runbook: d.id
             });
+            await task.update({ stage: "repair_execute" });
             const result = await require("./operationLock").run("incident:" + d.id, mutationGuard =>
               repair(d, item, attempt, task, () => {
                 guard.assert();
@@ -458,7 +462,7 @@ async function runAttempt(item, attempt, d) {
               { _id: attempt._id },
               { $set: { status: "observing", lastHeartbeatAt: new Date() } }
             );
-            await task.update(70, "incidents_v2.observing");
+            await task.update({ stage: "repair_observing" });
             for (let step = 0; step < 3; step++) {
               await new Promise(resolve => setTimeout(resolve, OBSERVE_MS / 3));
               guard.assert();

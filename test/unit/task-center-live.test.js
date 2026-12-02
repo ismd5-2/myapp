@@ -70,6 +70,14 @@ test("progress view shows a real zero and suppresses a misleading terminal perce
   assert.match(live.progressView({ ...measured, status: "failed", progress: 41 }, t).value, /^progress_last.*41%$/);
   assert.equal(live.progressView({ status: "running", stage: "backup_verifying" }, t).phase, "phase_backup_verifying");
   assert.equal(live.progressView({ status: "waiting", stage: "wait_runner" }, t).animated, false);
+  const success = live.progressView({ status: "success", stage: "repair_verify" }, t);
+  assert.equal(success.phase, "phase_repair_verify");
+  assert.equal(success.percent, null);
+  assert.equal(success.value, "");
+  assert.match(
+    live.progressView({ ...measured, status: "success", progress: 100, progressCompleted: 10 }, t).value,
+    /^progress_last.*100%$/
+  );
 });
 
 test("shared task realtime store keeps one socket watch for header and inspector consumers", () => {

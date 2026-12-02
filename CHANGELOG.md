@@ -2,6 +2,7 @@
 
 - Theo dõi lượt tải tệp backup, kiểm tra và giải nén, thùng rác Local/R2/Media Studio và nhập/xuất Database.
 - Theo dõi bước của Code Editor và Docker, tiến độ gốc của VPS/Fleet, bộ đếm lô email và Android Automation. Dữ liệu tác vụ cá nhân giữ quyền theo chủ tác vụ.
+- Hiển thị các bước sửa chữa, theo dõi sự cố, thực thi Nginx và số tệp đã quét. Kết quả thành công dùng nhãn trạng thái và giữ số đo cuối nếu có.
 
 ## 1.90.2 — Đối soát GitHub Actions trong Trung tâm tác vụ
 
