@@ -67,12 +67,11 @@ function createStore(root) {
     await fs.rename(target(id), destination);
     return record;
   }
-  async function recover(handle, verify, assert = () => {}) {
+  async function recover(handle, assert = () => {}) {
     const record = parse(handle);
     const source = archived(handle);
     await directory(source);
     if (await stat(target(record.id))) throw new AppError(409, "errors.validation");
-    if (!(await verify(source, record.id))) throw new AppError(409, "admin.backup_not_restorable");
     assert();
     await fs.rename(source, target(record.id));
     return record;
@@ -120,27 +119,21 @@ async function archive(req, id) {
   singleNode();
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   return require("./operationLock").run("backup-trash", async lease => {
-    const control = require("./backupControl");
-    const { items } = await backup().page({ limit: 1 });
-    const newest = items[0];
+    const entries = await fs.readdir(backup().BACKUP_ROOT, { withFileTypes: true }).catch(error => {
+      if (error.code === "ENOENT") throw new AppError(404, "admin.backup_not_found");
+      throw error;
+    });
+    const hasNewer = entries.some(
+      entry => entry.isDirectory() && safeBackupId(entry.name) && entry.name.localeCompare(id) > 0
+    );
     const verified = require("./config").get("backup_last_verification", null);
     if (
-      !newest ||
-      newest.id === id ||
-      !safeBackupId(newest.id) ||
+      !hasNewer ||
       (verified?.success === true && verified.source !== "offsite" && verified.id === id) ||
-      (await control.protectedBackup(id))
+      (await require("./backupControl").protectedBackup(id))
     )
       throw new AppError(409, "admin.backup_busy");
-    // Fail closed unless a different, newest backup has verified integrity
-    // and a successful isolated recovery check.
-    const alternative = await backup().inspect(newest.id);
-    const evidence = await control.verification(newest.id);
-    if (!alternative.recoveryReady || evidence?.result?.success !== true)
-      throw new AppError(409, "admin.backup_not_restorable");
-    const source = await backup().inspect(id);
-    if (!source.exists) throw new AppError(404, "admin.backup_not_found");
-    if (!source.recoveryReady) throw new AppError(409, "admin.backup_not_restorable");
+    // Quarantine only relocates the directory. Recovery and purge enforce their own integrity checks.
     const record = await store().move(id, lease.assert);
     await require("./audit").record(req, {
       action: "backup.trash_archive",
@@ -155,11 +148,7 @@ async function recover(req, handle) {
   authorize(req, "backups.restore", "trash.write");
   singleNode();
   return require("./operationLock").run("backup-trash-restore", async lease => {
-    const record = await store().recover(
-      handle,
-      async (dir, id) => (await backup().inspectDirectory(dir, id)).recoveryReady,
-      lease.assert
-    );
+    const record = await store().recover(handle, lease.assert);
     await require("./audit").record(req, {
       action: "backup.trash_restore",
       resource: "backup",

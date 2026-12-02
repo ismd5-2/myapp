@@ -1,3 +1,8 @@
+## 1.90.2 — Chuyển backup Local vào thùng rác nhanh hơn
+
+- Chuyển thư mục backup cũ vào thùng rác ngay sau khi kiểm tra quyền và các bản được bảo vệ. Xác minh nội dung chạy khi phục hồi dữ liệu hoặc kiểm tra bản thay thế trước khi xóa vĩnh viễn.
+- Tự cập nhật danh sách thùng rác Local đang mở sau khi chuyển và dùng thông báo đã đưa vào thùng rác.
+
 ## 1.90.1 — Tiến độ Trung tâm tác vụ
 
 - Hiển thị số byte tải lên bản sao, số tệp Storage và số dòng nhập dữ liệu đã xử lý. Các bước chưa có số đo hiển thị trạng thái hoặc giai đoạn.

@@ -66,7 +66,10 @@ Chỉ admin với xác thực gần đây có thể đưa vai trò không phải
 
 
 ## Khu cách ly backup Local (TR7)
-Nằm trong Admin → Sao lưu. Xóa thủ công qua API DELETE backup Local chuyển toàn bộ thư mục backup sang tên cách ly ẩn trên cùng filesystem, giữ nguyên artifact và manifest; không thay đổi database hay code đang chạy. Backup mới nhất, bản đang phục vụ recovery job và bản verification đang được bảo vệ không được cách ly. Chỉ cho phép cách ly backup recoveryReady khi có một backup mới hơn đã qua isolated verification. Yêu cầu recent auth, backups.delete và trash.write; khôi phục danh sách yêu cầu backups.restore và trash.write. Restore kiểm tra lại integrity, chặn trùng ID và không áp dụng dữ liệu vào hệ thống. Purge Local thủ công sau tối thiểu 30 ngày, recent auth, backups.delete + trash.write và xác nhận handle; kiểm tra lại bản mới hơn đã xác minh độc lập, job đang bảo vệ và ID trùng. Ghi audit trước khi chuyển sang thư mục .backup-purging- rồi xóa; nếu gián đoạn, vẫn hiển thị trạng thái chờ purge và không cho restore bản có thể đã thiếu dữ liệu. Retention backup đang hoạt động vẫn bỏ qua thư mục ẩn; policy cách ly riêng ở mục dưới.
+
+- Trong Admin → Sao lưu, thao tác đưa backup Local vào thùng rác đổi tên cả thư mục trên cùng filesystem. Tệp và manifest được giữ nguyên. Hệ thống kiểm ID thư mục, giữ lại bản mới nhất, bản Local có kết quả xác minh gần nhất và bản đang được recovery job bảo vệ. Request yêu cầu xác thực gần đây cùng quyền `backups.delete` và `trash.write`.
+- Khôi phục từ thùng rác yêu cầu `backups.restore` và `trash.write`, kiểm tra trùng ID rồi chuyển thư mục về danh sách. Kiểm tra toàn vẹn chạy khi dùng backup để phục hồi dữ liệu.
+- Xóa vĩnh viễn Local thủ công sau ít nhất 30 ngày yêu cầu xác thực gần đây, `backups.delete`, `trash.write` và xác nhận handle. Hệ thống kiểm lại bản mới hơn đã qua xác minh độc lập, recovery job đang bảo vệ và ID trùng. Hệ thống ghi audit rồi đổi tên thư mục sang `.backup-purging-` trước khi xóa. Bản bị gián đoạn ở bước này vẫn hiện trạng thái chờ xóa vĩnh viễn. Retention backup đang hoạt động bỏ qua các thư mục cách ly.
 
 
 ## Khu cách ly Cloudflare R2
