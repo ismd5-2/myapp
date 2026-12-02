@@ -183,6 +183,7 @@
       : task.sourceNamespace === "backup-host" && recoveryPhases.has(stage)
         ? t("recovery_phase_" + stage.replace("-", "_"))
         : stage;
+    if (task.status === "success") return { phase, percent: 100, value: "100%", animated: false };
     if (task.isTerminal || ended.has(task.status)) return { phase, percent: null, value: "", animated: false };
     const percent =
       task.progressMode === "determinate" && Number.isFinite(task.progress)
