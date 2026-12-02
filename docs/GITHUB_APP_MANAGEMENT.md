@@ -44,6 +44,12 @@ Trong danh sách repository, chọn **Xác minh nguồn đang dùng**. Máy ch�
 
 Kết quả lưu trong bản ghi riêng mode 0600 và tách **main của GitHub tại lúc xác minh** khỏi SHA của lần kiểm tra kết nối đã ghi trong nhật ký. Nếu hồ sơ hoặc GitHub App đổi revision, biến hồ sơ khác lúc kiểm tra lại, hoặc kết quả đã quá một giờ, Dashboard hiện trạng thái cần xác minh lại. Nếu chưa có hồ sơ active kèm run và attempt của lượt kiểm tra kết nối, Dashboard báo thiếu bằng chứng. Thao tác chỉ ghi nhận mốc đối chiếu bằng quyền đọc GitHub.
 
+## Kiểm tra điều kiện chuyển nguồn
+
+Sau khi xác minh nguồn đang dùng và lưu bản nháp đích, chọn **Kiểm tra chuyển nguồn**. Host quan sát runtime cùng Fleet bằng bộ xác minh release hiện có, đối chiếu biến hồ sơ ở nguồn đang dùng và kiểm tra lại repository đích bằng App đã chọn. GitHub so sánh SHA runtime với SHA chính xác của main đích. Kết quả phân biệt cùng commit, nối tiếp, đi lùi, phân nhánh và chưa đủ bằng chứng. Một commit không đọc được qua GitHub thuộc nhóm chưa đủ bằng chứng.
+
+Phiếu ghi nhận gắn với revision của bản nháp và mốc nguồn đang dùng. Main hoặc runtime đổi trong lúc kiểm tra làm lượt đó dừng. Sau một giờ hoặc khi bản nháp, App hay mốc nguồn đang dùng đổi, cần kiểm tra lại. Màn hình hiển thị mốc quan sát đã lưu. Kiểm tra kết nối host, gate phát hành và kích hoạt vẫn đánh giá riêng trước khi chuyển nguồn.
+
 ## Hồ sơ production
 
 - **Thiết lập** tái sử dụng prefix khi bộ thông tin kết nối không đổi. Nhập lại App hoặc đổi tên repository cùng ID không ngầm xoay khóa SSH.
