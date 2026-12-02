@@ -29,7 +29,11 @@ const server = net.createServer(socket => {
       "--no-startup-window",
       "--user-data-dir=" + profile
     ],
-    { detached: true, stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"] }
+    {
+      detached: true,
+      stdio: ["ignore", "ignore", "ignore", "pipe", "pipe"],
+      env: { ...process.env, HOME: profile, XDG_CONFIG_HOME: profile, XDG_CACHE_HOME: profile }
+    }
   );
   active = child;
   const kill = () => {
