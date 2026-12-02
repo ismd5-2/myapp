@@ -133,15 +133,16 @@ router.post("/publish", async (req, res) => {
 });
 router.post("/apply", async (req, res) => {
   if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");
-  if (typeof req.body?.runTests !== "boolean") return res.apiError(400, "errors.bad_request");
+  if (req.body?.runTests !== undefined && typeof req.body.runTests !== "boolean")
+    return res.apiError(400, "errors.bad_request");
   const receipt = await audit.record(req, {
     action: "code-editor.apply.requested",
     resource: "code-editor",
     target: owner(req),
-    metadata: { revision: req.body?.revision || "", runTests: req.body.runTests }
+    metadata: { revision: req.body?.revision || "", runTests: true }
   });
   if (!receipt) throw new AppError(503, "code_editor.audit_failed");
-  res.apiSuccess(await publisher.publish(owner(req), req.body?.revision, { apply: true, runTests: req.body.runTests }));
+  res.apiSuccess(await publisher.publish(owner(req), req.body?.revision, { apply: true }));
 });
 router.post("/check-release", async (req, res) => {
   if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");

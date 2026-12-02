@@ -1,3 +1,8 @@
+## 1.89.1 — Kiểm thử bắt buộc khi Áp dụng Docker
+
+- Cho phép áp dụng mọi tệp thuộc phạm vi phát hành của Code Editor, gồm cả mã khởi động, manifest dependency và mã của Code Editor.
+- Chạy Fast CI trên đúng bản nháp và dependency tương ứng. Máy chủ chỉ bắt đầu build Docker sau khi kiểm thử đạt.
+
 ## 1.89.0 — Phân trang truy vấn Database
 
 - Phân trang theo khóa khi sắp xếp theo ID. Con trỏ gắn với truy vấn và tài khoản, bảo toàn khóa BSON. Sắp xếp theo trường khác tiếp tục dùng phân trang theo vị trí.

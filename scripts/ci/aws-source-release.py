@@ -928,8 +928,7 @@ def main():
             submission = read_receipt(".input")
             require(details.get("mode") == "apply" and details.get("status") == "deploying"
                     and details.get("baseSha") == args.target and bool(SHA.fullmatch(details.get("sha", "")))
-                    and isinstance(submission.get("runTests"), bool)
-                    and details.get("tests") == ("passed" if submission["runTests"] else "skipped"),
+                    and submission.get("runTests") is True and details.get("tests") == "passed",
                     "editor_checks_receipt_mismatch")
             runtime.editor = {"base": args.target, "sha": details["sha"], "owner": submission["owner"],
                               "runtimeSha": submission["runtimeSha"],
