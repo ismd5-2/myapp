@@ -54,6 +54,14 @@ Chọn **Kiểm tra kết nối đích** khi bản nháp đã qua kiểm tra Git
 
 Phiếu hiện lý do nếu chính sách phát hành hiện hành từ chối danh tính của đích đã kiểm tra kết nối. Nếu GitHub trả về danh tính khác nhau giữa danh sách installation và kết quả tra theo ID, kiểm tra lại bản nháp sau khi thông tin repo ổn định.
 
+### Phê duyệt nguồn trên host
+
+Với repository khác ID, phần kiểm tra sơ bộ và phiếu chuyển nguồn hiển thị thêm kết quả đối chiếu phê duyệt của người vận hành phát hành. Host đọc `repository-approval-<repositoryId>.json` trong vault từ tệp root:root mode 0600. Quản trị viên chọn nguồn qua Dashboard. Người vận hành phát hành quản lý tệp phê duyệt bên ngoài repository và GitHub Actions.
+
+Tệp JSON phiên bản 1 gồm `version`, `repository` theo tên đầy đủ GitHub trả về, `repositoryId`, `ownerId`, `ownerType`, `visibility`, `appId`, `installationId`, `mainSha` và `expiresAt`. Các ID là chuỗi số dương, `ownerType` là `User` hoặc `Organization`, `visibility` là `public` hoặc `private`, và `expiresAt` dùng giây Unix. Thay thế nguyên tử tệp đã được duyệt để cập nhật hoặc bỏ tệp để thu hồi.
+
+Phê duyệt gắn với SHA main đã đối chiếu khi chọn nguồn. Sau khi có hồ sơ active của nguồn mới, host kiểm tra theo SHA trong biên nhận kết nối của hồ sơ khi xác minh CI, cấp quyền Push GitHub và gửi workflow. Mỗi bản phát hành tiếp tục dùng bằng chứng CI, Lab và Production theo SHA riêng. Khi workflow hiện hành còn từ chối ID mới, phiếu tiếp tục báo chặn dù phê duyệt trên host khớp.
+
 Sau khi đích qua chính sách phát hành và dùng App đang kích hoạt, chọn **Kiểm tra hồ sơ nguồn đã xác minh**. Lượt kiểm tra gắn với phiên bản bản nháp, SHA main đích, runtime và hồ sơ đang dùng đã đối chiếu. Kích hoạt kiểm lại các mốc này trước khi ghi biến hồ sơ trên GitHub. Mất phản hồi sau khi đã ghi được đối soát theo biên nhận của đúng thao tác.
 
 **Nguồn Production trước** hiển thị bằng chứng kết nối độc lập của hồ sơ trước khi đổi hồ sơ đang dùng. Đối chiếu SHA, lượt chạy, lần thử và hạn giữ hồ sơ. Hồ sơ cũ thiếu bằng chứng, hết hạn hoặc đang chờ đối soát được đánh dấu để kiểm tra lại trước bước khôi phục.

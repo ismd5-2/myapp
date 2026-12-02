@@ -176,6 +176,14 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
             return ['verified' => false, 'reason' => 'github_ci_unavailable'];
         }
         require_once $provision;
+        if ($source['repositoryId'] !== PRODUCTION_REPOSITORY_ID) {
+            require_once dirname($provision) . '/production-app.php';
+            try {
+                productionRequireActiveSourceApproval($source);
+            } catch (ProductionUpdateFailure $error) {
+                return ['verified' => false, 'reason' => $error->reason];
+            }
+        }
     }
     if (!$app) {
         if ($source['repositoryId'] !== PRODUCTION_REPOSITORY_ID)

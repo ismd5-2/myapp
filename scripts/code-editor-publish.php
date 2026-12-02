@@ -351,6 +351,10 @@ function editorGithubToken(bool $workflows = false, ?array $source = null): stri
     if ($source !== $current || $source['repositoryId'] < 1)
         throw new ProductionUpdateFailure('verify_repository', 'current_source_mismatch', 409);
     $id = $source['repositoryId'];
+    if ($id !== PRODUCTION_REPOSITORY_ID) {
+        require_once __DIR__ . '/production-app.php';
+        productionRequireActiveSourceApproval($source);
+    }
     $scope = $workflows ? 'workflows' : 'contents';
     if (time() >= ($refreshAt[$id][$scope] ?? 0)) {
         try {

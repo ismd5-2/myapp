@@ -129,6 +129,18 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   let sourceBusy = false;
   let sourceAttempt = null;
 
+  function renderSourceApproval(container, approval) {
+    const status = approval?.status;
+    if (!["missing", "invalid", "unavailable", "mismatch", "expired", "verified"].includes(status)) return;
+    container.append(
+      node(
+        "div",
+        catalogText("source_approval_" + status),
+        status === "verified" ? "text-muted mt-2" : "text-warning mt-2"
+      )
+    );
+  }
+
   function renderCurrentSource() {
     sourceCurrent.replaceChildren();
     const current = sourceState?.current;
@@ -278,6 +290,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
           )
         );
       }
+      if (!transition.stale) renderSourceApproval(sourceDraft, transition.sourceApproval);
       if (transition.canStage === true && !transition.stale && !transition.releasePolicyReason) {
         const stage = node("button", catalogText("stage_verified"), "btn btn-sm btn-light-primary mt-2");
         stage.type = "button";
@@ -410,6 +423,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
           node("div", catalogText(key) + " · " + catalogText(passed ? "pass" : "fail"), passed ? "" : "text-warning")
         );
       }
+      renderSourceApproval(catalogEvidence, data.sourceApproval);
       if (canSetup && data.selection) {
         const save = node("button", catalogText("save_draft"), "btn btn-sm btn-light-primary mt-2 me-2");
         save.type = "button";

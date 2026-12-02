@@ -254,6 +254,7 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
             repository: repositories[1],
             mainSha: "a".repeat(40),
             selection,
+            sourceApproval: { status: "missing" },
             checks: { protectedMain: true, deployWorkflow: true, connectionWorkflow: true, publicEnvironment: true }
           }
         };
@@ -291,6 +292,7 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
             sourceDraft.transition.connectionCheckedAt = Math.floor(Date.now() / 1000);
             sourceDraft.transition.releasePolicyReason = "repository_id_mismatch";
             sourceDraft.transition.canStage = false;
+            sourceDraft.transition.sourceApproval = { status: "verified" };
             return { data: sourceDraft };
           }
           if (options.body.action === "save") {
@@ -371,6 +373,7 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   assert.ok(elements.find(el => el.tag === "button" && el.textContent === "issmd5/myapp"));
   await elements.find(el => el.tag === "button" && el.textContent === "issmd5/public-stage").onclick();
   assert.ok(elements.find(el => el.textContent === "update_management.setup.catalog_candidate"));
+  assert.ok(elements.find(el => el.textContent === "update_management.setup.catalog_source_approval_missing"));
   assert.equal(field.value, "issmd5/myapp", "a different repository's preflight does not change the setup field");
   assert.equal(
     calls.some(call => call.options.method === "POST"),
@@ -409,6 +412,7 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   assert.ok(sourceDraft.transition.connectionCheckedAt);
   assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_destination_checked_at")));
   assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_release_policy_blocked")));
+  assert.ok(elements.find(el => el.textContent === "update_management.setup.catalog_source_approval_verified"));
   const stageLabel = "update_management.setup.catalog_stage_verified";
   assert.ok(!elements.some(el => el.tag === "button" && el.textContent === stageLabel));
   assert.equal(sourceDraft.revision, 1);

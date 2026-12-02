@@ -95,6 +95,10 @@ function releaseEvidenceWorkflowApi(string $path, ?array $body = null, ?array $s
     if (releaseCiUsesGithubApp()) {
         require_once __DIR__ . '/production-updates.php';
         if ($body !== null) {
+            if ($source['repositoryId'] !== PRODUCTION_REPOSITORY_ID) {
+                require_once __DIR__ . '/production-app.php';
+                productionRequireActiveSourceApproval($source);
+            }
             productionRequireRepository(productionReleaseApi('verify_repository', '', source: $source),
                 $source['repository'], source: $source);
         }

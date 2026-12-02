@@ -103,6 +103,7 @@ try {
     $result = productionAppRepositoryCatalog('draft', $owner, 1, $private['id'], $catalog, $vault);
     check($result['repository']['repositoryId'] === (string) $private['id']);
     check($result['releasePolicyReason'] === 'repository_id_mismatch');
+    check($result['sourceApproval'] === ['status' => 'missing']);
     check($result['mainSha'] === str_repeat('a', 40) && $result['checks'] ===
         ['protectedMain' => true, 'deployWorkflow' => true, 'connectionWorkflow' => false]);
     check($seenScopes[1] === ['permissions' => ['metadata' => 'read'], 'repository_ids' => [$private['id']]]);
@@ -399,6 +400,62 @@ try {
     fails('repository_id_mismatch', fn () => productionProvisionStage($private['full_name'], md5('unapproved-fixture-source'),
         api: static fn () => throw new LogicException('unapproved source reached the provision API'),
         directory: $directory, sourceVerification: ['actor' => $owner, 'revision' => 5], observeRuntime: $runtime, vault: $vault));
+    check($connected['sourceApproval'] === ['status' => 'missing']);
+    $targetDraft = productionReadSourceDraft($owner, $directory)['draft'];
+    $identityKeys = array_flip(['repository', 'repositoryId', 'ownerId', 'ownerType', 'visibility']);
+    $appKeys = array_flip(['appId', 'installationId']);
+    $approval = ['version' => 1, 'mainSha' => $targetDraft['mainSha'], 'expiresAt' => time() + 900] +
+        array_intersect_key($targetDraft['repository'], $identityKeys) + array_intersect_key($targetDraft['app'], $appKeys);
+    $approvalPath = $vault . '/repository-approval-' . $private['id'] . '.json';
+    $checkApproval = static fn (?int $now = null): array =>
+        productionRepositoryApproval($targetDraft['repository'], $targetDraft['mainSha'], $targetDraft['app'], $vault, $now);
+    productionWrite($approvalPath, $approval);
+    check($checkApproval() === ['status' => 'verified', 'expiresAt' => $approval['expiresAt']]);
+    $withApproval = productionSourceStatus($owner, $vault, $directory)['transition'];
+    check($withApproval['sourceApproval'] === $checkApproval() && !$withApproval['canStage']);
+    check($withApproval['releasePolicyReason'] === 'repository_id_mismatch');
+    fails('repository_id_mismatch', fn () => productionProvisionStage($private['full_name'], md5('approved-fixture-source'),
+        api: static fn () => throw new LogicException('approved source skipped the workflow policy'),
+        directory: $directory, sourceVerification: ['actor' => $owner, 'revision' => 5], observeRuntime: $runtime, vault: $vault));
+    check($checkApproval($approval['expiresAt'])['status'] === 'expired');
+    $alternate = releaseEvidenceRepositoryMetadata($private);
+    $profile = 'QUANGIT_PROD_AAAAAAAAAAAAAAAA_';
+    $activatedSource = ['status' => 'active', 'revision' => 2, 'activeSource' => $alternate,
+        'activeProfile' => $profile, 'activeRepository' => $private['full_name'], 'activeRepositoryId' => $private['id'],
+        'activeConnection' => ['revision' => 2, 'repositoryId' => (string) $private['id'],
+            'repository' => $private['full_name'], 'profile' => $profile, 'runId' => 912, 'attempt' => 1,
+            'connectionSha' => $targetDraft['mainSha']]];
+    $activeTestDir = $root . '/alternate-active';
+    productionWrite(productionProvisionRecord($activeTestDir), $activatedSource);
+    $activeSource = releaseEvidenceSelectSource($activatedSource, '');
+    productionRequireActiveSourceApproval($activeSource, $vault, $activeTestDir);
+    fails('current_source_mismatch', fn () => productionRequireActiveSourceApproval(
+        array_replace($activeSource, ['revision' => 1]), $vault, $activeTestDir));
+    foreach (['repository' => 'fixture-owner/changed', 'repositoryId' => '123456789', 'ownerId' => '1',
+        'ownerType' => 'Organization', 'visibility' => 'public', 'appId' => '3', 'installationId' => '4',
+        'mainSha' => str_repeat('b', 40)] as $field => $wrong) {
+        productionWrite($approvalPath, array_replace($approval, [$field => $wrong]));
+        check($checkApproval()['status'] === 'mismatch');
+        fails('source_approval_required', fn () => productionRequireActiveSourceApproval($activeSource, $vault, $activeTestDir));
+    }
+    productionWrite($approvalPath, array_replace($approval, ['visibility' => 'public']));
+    check(productionRepositoryApproval(array_replace($targetDraft['repository'], ['visibility' => 'public']),
+        $targetDraft['mainSha'], $targetDraft['app'], $vault)['status'] === 'verified');
+    productionWrite($approvalPath, array_replace($approval, ['expiresAt' => time() - 1]));
+    check(productionSourceStatus($owner, $vault, $directory)['transition']['sourceApproval']['status'] === 'expired');
+    fails('source_approval_required', fn () => productionRequireActiveSourceApproval($activeSource, $vault, $activeTestDir));
+    productionWrite($approvalPath, $approval + ['unsupportedField' => true]);
+    check($checkApproval()['status'] === 'invalid');
+    productionWrite($approvalPath, $approval);
+    chmod($approvalPath, 0644);
+    check($checkApproval()['status'] === 'unavailable');
+    unlink($approvalPath);
+    $approvalCopy = $vault . '/fixture-approval-copy.json';
+    productionWrite($approvalCopy, $approval);
+    symlink($approvalCopy, $approvalPath);
+    check($checkApproval()['status'] === 'unavailable');
+    unlink($approvalPath);
+    fails('source_approval_required', fn () => productionRequireActiveSourceApproval($activeSource, $vault, $activeTestDir));
     check($destination('d', static fn () => throw new LogicException('origin probe repeated'))['transition'] === $connected);
     check($probesMade === 3 && $busyQueries['active'] >= 10 && $busyQueries['target'] >= 10);
     check(productionReadProvision($directory) === $beforeTransition);

@@ -50,7 +50,7 @@ First increment covers duplicate preview/grouping/splitting, selection and bulk 
 
 The current increment covers production repository browsing, issue creation, existing Update Management/CI/Deploy controls, and separated editor Apply and Push GitHub operations. The remaining roadmap includes delegated GitHub identity and review operations, extended repository/workspace commands, advanced release administration and per-module connection capability migration. See [source editor publishing](CODE_EDITOR_PUBLISH.md).
 
-The [repository source transition](GITHUB_APP_MANAGEMENT.md#kiểm-tra-điều-kiện-chuyển-nguồn) checks Public and Private candidates. The host uses the activated identity for GitHub Center, updater and CI evidence, and binds Code Editor publication to that identity. A profile staged from the verified draft retains the selection through activation. The next release milestone covers independent admission and restoration across repository IDs in CI, Lab, Fleet, Production, GHCR and Standalone, with real GitHub App acceptance for both visibility modes.
+The [repository source transition](GITHUB_APP_MANAGEMENT.md#kiểm-tra-điều-kiện-chuyển-nguồn) checks Public and Private candidates. The host binds Code Editor publication and release evidence to the activated identity. A profile staged from the verified draft retains its selection through activation. Host approval binds a new repository ID to the owner, App and reviewed main commit. The next release milestone covers admission at the workflow and runner gates, activation and restoration across repository IDs, and real GitHub App acceptance for both visibility modes.
 
 ## Source release continuity after GitHub transfer — 2026-11-21
 

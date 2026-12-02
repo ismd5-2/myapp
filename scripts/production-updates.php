@@ -696,6 +696,10 @@ function productionDispatch(string $target, callable $releaseState): array
         $source = releaseEvidenceSource();
         $repo = $source['repository'];
         $id = $source['repositoryId'];
+        if ($id !== PRODUCTION_REPOSITORY_ID) {
+            require_once __DIR__ . '/production-app.php';
+            productionRequireActiveSourceApproval($source);
+        }
         productionRequireRepository(productionReleaseApi('verify_repository', '', source: $source), $repo, source: $source);
         $main = productionReleaseApi('check_deploy_sha', '/branches/main', source: $source);
         if (($main['commit']['sha'] ?? '') !== $target) throw new ProductionUpdateFailure('check_deploy_sha', 'main_sha_changed');
@@ -724,6 +728,7 @@ function productionDispatch(string $target, callable $releaseState): array
         if ($pending && $pending['requested'] > time() - 600) {
             return ['started' => false, 'reason' => $pending['status'], 'job' => $pending];
         }
+        if ($id !== PRODUCTION_REPOSITORY_ID) productionRequireActiveSourceApproval($source);
         $reservation = [
             'repository' => $repo, 'repositoryId' => $id, 'sha' => $target,
             'requested' => time(), 'correlation' => bin2hex(random_bytes(12)),
