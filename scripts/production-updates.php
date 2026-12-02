@@ -720,6 +720,19 @@ function productionDispatch(string $target, callable $releaseState): array
 }
 
 // Bounded, read-only CI metadata. No logs, titles, token, runner name or arbitrary URL.
+function ciEconomyRunRow(array $run): ?array
+{
+    if (($run['repository']['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID ||
+        !is_int($run['id'] ?? null) || $run['id'] < 1 ||
+        !is_int($run['run_attempt'] ?? null) || $run['run_attempt'] < 1 ||
+        !productionSha((string) ($run['head_sha'] ?? '')) ||
+        !preg_match('~^\.github/workflows/[a-zA-Z0-9_.-]+\.yml$~D', (string) ($run['path'] ?? ''))) return null;
+    return ['id'=>$run['id'], 'attempt'=>$run['run_attempt'], 'path'=>$run['path'], 'sha'=>$run['head_sha'],
+        'status'=>(string) ($run['status'] ?? 'unknown'), 'conclusion'=>$run['conclusion'] ?? null,
+        'createdAt'=>$run['created_at'] ?? null, 'updatedAt'=>$run['updated_at'] ?? null,
+        'startedAt'=>$run['run_started_at'] ?? null];
+}
+
 function ciEconomyRuns(?callable $api = null): array
 {
     $api ??= 'productionReleaseApi';
@@ -728,19 +741,29 @@ function ciEconomyRuns(?callable $api = null): array
     $data = $api('read_ci_runs', '/actions/runs?per_page=30');
     $rows = [];
     foreach (array_slice($data['workflow_runs'] ?? [], 0, 30) as $run) {
-        if (($run['repository']['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID ||
-            !is_int($run['id'] ?? null) || $run['id'] < 1 ||
-            !is_int($run['run_attempt'] ?? null) || $run['run_attempt'] < 1 ||
-            !productionSha((string) ($run['head_sha'] ?? '')) ||
-            !preg_match('~^\.github/workflows/[a-zA-Z0-9_.-]+\.yml$~D', (string) ($run['path'] ?? ''))) continue;
-        $rows[] = ['id'=>$run['id'], 'attempt'=>$run['run_attempt'], 'path'=>$run['path'], 'sha'=>$run['head_sha'],
-            'status'=>(string) ($run['status'] ?? 'unknown'), 'conclusion'=>$run['conclusion'] ?? null,
-            'createdAt'=>$run['created_at'] ?? null, 'updatedAt'=>$run['updated_at'] ?? null,
-            'startedAt'=>$run['run_started_at'] ?? null];
+        $row = is_array($run) ? ciEconomyRunRow($run) : null;
+        if ($row !== null) $rows[] = $row;
     }
     return ['repositoryId'=>PRODUCTION_REPOSITORY_ID, 'repository'=>$repo, 'checkedAt'=>gmdate('c'),
         'runs'=>$rows, 'truncated'=>(int) ($data['total_count'] ?? 0) > count($rows)];
 }
+function ciEconomyExactRun(int $id, int $attempt, ?callable $api = null): array
+{
+    if ($id < 1 || $attempt < 1 || $attempt > 9999) throw new RuntimeException('github_request_invalid');
+    $api ??= 'productionReleaseApi';
+    productionRequireRepository($api('verify_repository', ''), productionRepository());
+    try {
+        $run = ciEconomyRunRow($api('read_ci_run', '/actions/runs/'.$id.'/attempts/'.$attempt));
+    } catch (ProductionUpdateFailure $error) {
+        if ($error->getCode() === 404) return ['repositoryId'=>PRODUCTION_REPOSITORY_ID, 'run'=>null];
+        throw $error;
+    }
+    if (($run['id'] ?? null) !== $id || ($run['attempt'] ?? null) !== $attempt) {
+        throw new RuntimeException('ci_run_identity_mismatch');
+    }
+    return ['repositoryId'=>PRODUCTION_REPOSITORY_ID, 'run'=>$run];
+}
+
 function ciEconomyJobs(int $id, int $attempt, ?callable $api = null): array
 {
     if ($id < 1 || $attempt < 1 || $attempt > 9999) throw new RuntimeException('github_request_invalid');
@@ -756,8 +779,16 @@ function ciEconomyJobs(int $id, int $attempt, ?callable $api = null): array
         if ($runner === 'unknown') foreach ($labels as $label) {
             if (is_string($label) && preg_match('/^(ubuntu|windows|macos)-(latest|[0-9.]+)(?:-arm64)?$/D', $label)) $runner = 'hosted';
         }
+        $activeStep = null;
+        foreach (array_slice(is_array($job['steps'] ?? null) ? $job['steps'] : [], 0, 120) as $step) {
+            if (($step['status'] ?? null) === 'in_progress' && is_int($step['number'] ?? null) && $step['number'] > 0) {
+                $activeStep = $step['number'];
+                break;
+            }
+        }
         $rows[] = ['id'=>$job['id'], 'runner'=>$runner, 'status'=>(string) ($job['status'] ?? 'unknown'),
-            'conclusion'=>$job['conclusion'] ?? null, 'startedAt'=>$job['started_at'] ?? null, 'finishedAt'=>$job['completed_at'] ?? null];
+            'conclusion'=>$job['conclusion'] ?? null, 'startedAt'=>$job['started_at'] ?? null,
+            'finishedAt'=>$job['completed_at'] ?? null, 'activeStep'=>$activeStep];
     }
     return ['repositoryId'=>PRODUCTION_REPOSITORY_ID,'runId'=>$id,'attempt'=>$attempt,
         'jobs'=>$rows,'truncated'=>(int) ($data['total_count'] ?? 0) > count($rows)];

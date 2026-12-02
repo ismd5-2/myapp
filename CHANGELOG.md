@@ -1,3 +1,8 @@
+## 1.89.3 — Đối soát GitHub Actions trong Trung tâm tác vụ
+
+- Chi tiết workflow cho biết số job đã kết thúc và bước GitHub đang chạy theo đúng lần thực hiện.
+- Bổ sung công cụ đối soát có chế độ xem trước cho các bản ghi GitHub từng bị đánh dấu hết lease ngoài ý muốn.
+
 ## 1.89.2 — Tiến độ Trung tâm tác vụ
 
 - Hiển thị số byte tải lên bản sao, số tệp Storage và số dòng nhập dữ liệu đã xử lý. Các bước chưa có số đo hiển thị trạng thái hoặc giai đoạn.

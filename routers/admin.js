@@ -1413,7 +1413,13 @@ router.get("/system/tasks/:id/relations", async (req, res) =>
   res.apiSuccess(await services.tasks.readModel.relations({ user: req.user, id: req.params.id }))
 );
 router.get("/system/tasks/:id", async (req, res) =>
-  res.apiSuccess(await services.tasks.readModel.get({ user: req.user, id: req.params.id }))
+  res.apiSuccess(
+    await services.tasks.readModel.get({
+      user: req.user,
+      id: req.params.id,
+      nativeProgress: req.query.nativeProgress === "true"
+    })
+  )
 );
 router.post("/system/tasks/:id/diagnostics", async (req, res) => {
   const result = await services.tasks.readModel.diagnostics({ user: req.user, id: req.params.id });
