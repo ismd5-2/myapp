@@ -52,6 +52,8 @@ Phiếu ghi nhận gắn với revision của bản nháp và mốc nguồn đan
 
 Chọn **Kiểm tra kết nối đích** khi bản nháp đã qua kiểm tra GitHub và main đích chứa commit đang chạy. Máy chủ đối chiếu lại SHA, kiểm tra lượt phát hành đang hoạt động ở nguồn hiện tại và đích, rồi đọc main đích qua kết nối Git của máy chủ. Kết quả ghi vào phiếu cùng revision. Nếu quyền đọc Git của máy chủ chưa đủ, kiểm tra cấu hình kết nối đã phê duyệt trước khi thử lại. Kích hoạt cần bằng chứng phát hành riêng.
 
+**Nguồn Production trước** hiển thị bằng chứng kết nối độc lập của hồ sơ trước khi đổi hồ sơ đang dùng. Đối chiếu SHA, lượt chạy, lần thử và hạn giữ hồ sơ. Hồ sơ cũ thiếu bằng chứng, hết hạn hoặc đang chờ đối soát được đánh dấu để kiểm tra lại trước bước khôi phục.
+
 ## Hồ sơ production
 
 - **Thiết lập** tái sử dụng prefix khi bộ thông tin kết nối không đổi. Nhập lại App hoặc đổi tên repository cùng ID không ngầm xoay khóa SSH.

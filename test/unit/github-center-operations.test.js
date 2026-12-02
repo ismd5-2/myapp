@@ -209,7 +209,19 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
       defaultBranch: "main"
     }
   ];
-  let sourceDraft = { revision: 0, draft: null, current: { status: "unverified", repository: "issmd5/myapp" } };
+  let sourceDraft = {
+    revision: 0,
+    draft: null,
+    current: { status: "unverified", repository: "issmd5/myapp" },
+    previous: {
+      status: "recorded",
+      repository: "issmd5/previous",
+      connectionSha: "f".repeat(40),
+      runId: 92,
+      attempt: 1,
+      expiresAt: Math.floor(Date.now() / 1000) + 3600
+    }
+  };
   const selection = "f".repeat(64);
   const calls = [];
   const App = {
@@ -357,6 +369,9 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   await verifyCurrent.onclick();
   assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_current_verified")));
   assert.ok(elements.find(el => el.textContent?.includes("cccccccc · #123/2")));
+  assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_previous_source")));
+  assert.ok(elements.find(el => el.textContent?.includes("issmd5/previous · ffffffff · #92/1")));
+  assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_previous_recorded")));
   assert.equal(sourceDraft.revision, 0, "verifying the current source does not change the draft revision");
   const saveSource = elements.find(
     el => el.tag === "button" && el.textContent === "update_management.setup.catalog_save_draft"

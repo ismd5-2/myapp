@@ -4,6 +4,7 @@
 - Có thể xác minh nguồn Production hiện tại và lưu mốc đối chiếu với hồ sơ đang dùng trên GitHub.
 - Kiểm tra chuyển nguồn đối chiếu lịch sử commit của bản nháp với runtime đã xác minh và lưu kết quả theo revision.
 - Kiểm tra kết nối đích xác minh máy chủ đọc được đúng SHA main và ghi kết quả vào phiếu chuyển nguồn.
+- Repository Production giữ riêng bằng chứng kết nối của nguồn đang dùng và hiển thị bằng chứng cùng hạn giữ hồ sơ của nguồn trước.
 
 ## 1.89.1 — Kiểm thử bắt buộc khi Áp dụng Docker
 

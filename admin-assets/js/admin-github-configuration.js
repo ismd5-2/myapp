@@ -180,6 +180,23 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
       verify.onclick = () => changeSourceDraft({ action: "verify-current" }, verify);
       sourceCurrent.append(verify);
     }
+    const previous = sourceState.previous;
+    if (previous) {
+      const evidence = [
+        previous.repository,
+        previous.connectionSha && short(previous.connectionSha) + " · #" + previous.runId + "/" + previous.attempt,
+        catalogText("previous_" + previous.status)
+      ].filter(Boolean);
+      if (previous.expiresAt)
+        evidence.push(
+          catalogText("previous_retained_until") + " " + date(new Date(previous.expiresAt * 1000).toISOString())
+        );
+      sourceCurrent.append(
+        node("div", catalogText("previous_source"), "fw-semibold mt-3"),
+        node("div", evidence.join(" · "), "text-break")
+      );
+      if (previous.failure) sourceCurrent.append(node("div", operationError(previous.failure), "text-danger"));
+    }
   }
 
   function renderSourceDraft() {
