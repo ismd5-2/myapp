@@ -243,13 +243,13 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     node("h3", setupText("title"), "fw-bold"),
     setupIdentity,
     setupMismatch,
-    repositoryCatalog,
     setupLabel,
     setupRepository,
     setupButtons,
     setupReason,
     setupStatus,
-    setupDetails
+    setupDetails,
+    repositoryCatalog
   );
   setupCard.append(setupBody);
   setupCard.dataset.productionSetup = "1";
