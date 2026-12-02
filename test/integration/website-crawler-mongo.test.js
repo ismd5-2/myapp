@@ -18,6 +18,7 @@ test(
       const body = h.request();
       let created = await one.request(p, "POST", body);
       assert.equal(created.status, 202, JSON.stringify(created.payload));
+      assert.equal(created.payload.data.engine, "http");
       const id = created.payload.data.id;
       assert.equal(created.payload.data.secret, undefined);
       assert.equal((await one.request(p, "POST", body)).payload.data.id, id);
@@ -70,6 +71,41 @@ test(
       assert.equal((await one.request(p + "/" + id, "DELETE")).status, 200);
       assert.equal(await h.Job.exists({ _id: id }), null);
       await assert.rejects(fs.stat(zip));
+      const crawlerPath = "/api/addons/website-crawler";
+      const setting = process.env.WEBSITE_CRAWLER_CHROMIUM_SOCKET;
+      const pilot = process.env.WEBSITE_CRAWLER_CHROMIUM_USERS;
+      try {
+        process.env.WEBSITE_CRAWLER_CHROMIUM_SOCKET = path.join(h.root, "no-worker.sock");
+        process.env.WEBSITE_CRAWLER_CHROMIUM_USERS = String(h.users[1]._id);
+        const publicUrl = "https://crawler.fixture.invalid/";
+        const chromium = { engine: "chromium", requestId: require("node:crypto").randomUUID(), url: publicUrl };
+        assert.equal((await one.request(crawlerPath + "/capabilities")).payload.data.chromium, true);
+        assert.equal((await two.request(crawlerPath + "/capabilities")).payload.data.chromium, false);
+        assert.equal((await two.request(p, "POST", chromium)).status, 403);
+        const invalid = await one.request(p, "POST", { ...chromium, method: "POST" });
+        assert.equal(invalid.payload.data.crawlCode, "chromium_options");
+        const waiting = await one.request(p, "POST", chromium);
+        assert.equal(waiting.status, 202, JSON.stringify(waiting.payload));
+        const browserId = waiting.payload.data.id;
+        assert.equal(waiting.payload.data.phase, "waiting");
+        assert.equal((await one.request(p, "POST", chromium)).payload.data.id, browserId);
+        assert.equal((await two.request(p + "/" + browserId)).status, 404);
+        assert.equal((await h.Job.findById(browserId).lean()).queueId, undefined);
+        const halted = await one.request(p + "/" + browserId + "/cancel", "POST", {});
+        assert.equal(halted.payload.data.status, "cancelled");
+        assert.equal(halted.payload.data.phase, "");
+        await h.until(() =>
+          oneSocket.events.some(
+            x => x[0] === "addon:website-crawler:job" && x[1].id === browserId && x[1].status === "cancelled"
+          )
+        );
+        assert.ok(!twoSocket.events.some(x => x[0] === "addon:website-crawler:job" && x[1].id === browserId));
+      } finally {
+        if (setting === undefined) delete process.env.WEBSITE_CRAWLER_CHROMIUM_SOCKET;
+        else process.env.WEBSITE_CRAWLER_CHROMIUM_SOCKET = setting;
+        if (pilot === undefined) delete process.env.WEBSITE_CRAWLER_CHROMIUM_USERS;
+        else process.env.WEBSITE_CRAWLER_CHROMIUM_USERS = pilot;
+      }
       await h.manager.enabled("website-crawler", false);
       assert.equal((await one.request(p)).status, 404);
     } finally {

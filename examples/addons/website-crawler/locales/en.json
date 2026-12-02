@@ -54,5 +54,42 @@
     "completed": "Completed",
     "partial": "Partial",
     "failed": "Failed"
+  },
+  "crawlMode": "Crawl mode",
+  "engine": {
+    "http": "HTTP (lightweight)",
+    "chromium": "Chromium (render JavaScript)"
+  },
+  "scroll": "Scroll to load content",
+  "chromiumHint": "For public pages that load content with JavaScript. The ZIP contains a static snapshot. The crawler follows robots.txt and the Chromium limits shown below.",
+  "snapshotDownload": "Download snapshot ZIP",
+  "phase": {
+    "waiting": "Waiting for Chromium",
+    "rendering": "Rendering",
+    "packaging": "Packaging ZIP"
+  },
+  "reason": {
+    "browser_unavailable": "Chromium is unavailable. You can choose HTTP mode.",
+    "chromium_options": "Chromium requires a public HTTP(S) URL, GET, and robots.txt compliance.",
+    "chromium_wait_limit": "The wait for Chromium timed out.",
+    "origin_changed": "The page or resource redirected to another origin. For the start page, enter the destination URL.",
+    "robots_denied": "robots.txt disallows this path.",
+    "robots_unavailable": "Unable to verify robots.txt rules.",
+    "time_limit": "The time limit was reached.",
+    "page_timeout": "The page render timed out.",
+    "page_limit": "The page limit was reached.",
+    "request_limit": "The request limit was reached.",
+    "byte_limit": "The download size limit was reached.",
+    "file_limit": "A file exceeded the size limit.",
+    "disk_limit": "The temporary storage or ZIP size limit was reached.",
+    "http_error": "The website returned an HTTP error.",
+    "not_html": "No HTML page was captured.",
+    "excluded": "This path is on the exclusion list.",
+    "private_target": "The target is not a public address.",
+    "redirect_limit": "Unable to follow the redirect.",
+    "request_failed": "Unable to fetch or render the page.",
+    "access_revoked": "Crawl access was revoked.",
+    "interrupted": "The job was interrupted.",
+    "cancelled": "The job was stopped."
   }
 }

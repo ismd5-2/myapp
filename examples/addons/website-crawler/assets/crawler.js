@@ -28,17 +28,50 @@
       (await App.request(base + path, { method, ...(body ? { body } : {}) })).data;
     const field = name => form.elements.namedItem(name);
     const value = name => field(name).value;
-    for (const [name, key, fallback, scale] of [
-      ["maxPages", "crawlPages", 100, 1],
-      ["maxDepth", "crawlDepth", 10, 1],
-      ["maxMiB", "crawlBytes", 104857600, 1048576]
-    ]) {
-      field(name).dataset.addonLimitKey = key;
-      field(name).dataset.addonLimitScale = String(scale);
-      const max = App.addonLimit(root, key, fallback) / scale;
-      if (Number.isFinite(max)) field(name).max = String(max);
-      else field(name).removeAttribute("max");
+    const mode = form.querySelector("[data-crawler-mode]");
+    const dynamic = () => value("engine") === "chromium";
+    let chromiumLimits;
+    const fields = [
+      ["maxPages", "crawlPages", 100, "pages", 1],
+      ["maxDepth", "crawlDepth", 10, "depth", 1],
+      ["maxMiB", "crawlBytes", 104857600, "bytes", 1048576]
+    ];
+    const httpValues = {};
+    function modeChanged() {
+      const isChromium = dynamic();
+      for (const group of form.querySelectorAll("[data-crawler-http]")) {
+        group.hidden = isChromium;
+        for (const control of group.querySelectorAll("input, select, textarea")) control.disabled = isChromium;
+      }
+      form.querySelector("[data-crawler-chromium]").hidden = !isChromium;
+      for (const [name, key, fallback, limit, scale] of fields) {
+        const input = field(name);
+        const httpMax = App.addonLimit(root, key, fallback);
+        const chromiumMax = Math.min(httpMax, chromiumLimits?.[limit] ?? Infinity);
+        const max = Math.floor((isChromium ? chromiumMax : httpMax) / scale);
+        if (Number.isFinite(max)) {
+          input.max = String(max);
+          if (Number(input.value) > max) input.value = String(max);
+        } else input.removeAttribute("max");
+      }
     }
+    function selectMode() {
+      for (const [name] of fields) {
+        if (dynamic()) httpValues[name] = value(name);
+        else if (httpValues[name] !== undefined) field(name).value = httpValues[name];
+      }
+      modeChanged();
+    }
+    mode.addEventListener("change", selectMode);
+    root.addEventListener("addon:limits-changed", modeChanged);
+    modeChanged();
+    void api("/capabilities")
+      .then(config => {
+        if (disposed || !config.chromium) return;
+        chromiumLimits = config.limits;
+        mode.hidden = false;
+      })
+      .catch(() => {});
     function render() {
       if (disposed) return;
       // Keep existing row/menu nodes so realtime does not disconnect an open action menu.
@@ -59,17 +92,21 @@
         }
         existing.delete(row.id);
         const parts = card.children;
+        const chromiumRow = row.engine === "chromium";
         parts[0].textContent = row.url;
-        parts[1].textContent =
-          t("status." + row.status) +
-          " · " +
-          row.done +
-          " / " +
-          (row.done + row.queued) +
-          " · " +
-          t("queue") +
-          ": " +
-          row.queued;
+        parts[1].textContent = chromiumRow
+          ? t("engine.chromium") + " · " + t(row.phase ? "phase." + row.phase : "status." + row.status)
+          : t("engine.http") +
+            " · " +
+            t("status." + row.status) +
+            " · " +
+            row.done +
+            " / " +
+            (row.done + row.queued) +
+            " · " +
+            t("queue") +
+            ": " +
+            row.queued;
         parts[2].textContent =
           t("pages") +
           ": " +
@@ -85,7 +122,12 @@
           " · " +
           (row.bytes / 1048576).toFixed(2) +
           " MiB";
-        parts[3].textContent = t("expires") + ": " + new Date(row.expiresAt).toLocaleString(App.lang || "vi");
+        const explanation = row.stopCode && t("reason." + row.stopCode);
+        parts[3].textContent =
+          t("expires") +
+          ": " +
+          new Date(row.expiresAt).toLocaleString(App.lang || "vi") +
+          (chromiumRow && explanation && explanation !== "reason." + row.stopCode ? " · " + explanation : "");
         const active = ["queued", "running", "cancel_requested"].includes(row.status);
         const signature = active + ":" + row.archive + ":" + row.status;
         if (card.dataset.actions !== signature) {
@@ -93,7 +135,7 @@
           const entries = [];
           if (row.archive && !active)
             entries.push({
-              label: t("download"),
+              label: t(chromiumRow ? "snapshotDownload" : "download"),
               action: () => {
                 window.location.href = base + "/jobs/" + row.id + "/download";
               }
@@ -183,29 +225,33 @@
       try {
         const body = {
           url: value("url"),
-          method: value("method"),
-          body: value("body"),
-          headers: JSON.parse(value("headers") || "{}"),
-          cookie: value("cookie"),
-          auth: {
-            type: value("auth"),
-            username: value("username"),
-            password: value("password"),
-            token: value("token")
-          },
-          login: value("loginUrl")
-            ? {
-                url: value("loginUrl"),
-                method: value("loginMethod"),
-                body: value("loginBody"),
-                headers: JSON.parse(value("loginHeaders") || "{}")
-              }
-            : null,
+          ...(dynamic()
+            ? { engine: "chromium", scroll: field("scroll").checked }
+            : {
+                method: value("method"),
+                body: value("body"),
+                headers: JSON.parse(value("headers") || "{}"),
+                cookie: value("cookie"),
+                auth: {
+                  type: value("auth"),
+                  username: value("username"),
+                  password: value("password"),
+                  token: value("token")
+                },
+                login: value("loginUrl")
+                  ? {
+                      url: value("loginUrl"),
+                      method: value("loginMethod"),
+                      body: value("loginBody"),
+                      headers: JSON.parse(value("loginHeaders") || "{}")
+                    }
+                  : null
+              }),
           maxPages: Number(value("maxPages")),
           maxDepth: Number(value("maxDepth")),
           maxBytes: Number(value("maxMiB")) * 1048576,
           delayMs: Number(value("delayMs")),
-          respectRobots: field("respectRobots").checked,
+          respectRobots: dynamic() || field("respectRobots").checked,
           exclude: value("exclude")
             .split(/\r?\n/)
             .map(x => x.trim())
@@ -220,11 +266,23 @@
         pendingId = "";
         pendingSignature = "";
         apply(row);
-        for (const name of ["headers", "cookie", "username", "password", "token", "body", "loginBody", "loginHeaders"])
-          field(name).value = ["headers", "loginHeaders"].includes(name) ? "{}" : "";
-        App.toast(t("started") + " " + t("credentialsCleared"));
-      } catch {
-        if (!disposed) App.toast(t("error"), true);
+        if (row.engine !== "chromium") {
+          for (const name of [
+            "headers",
+            "cookie",
+            "username",
+            "password",
+            "token",
+            "body",
+            "loginBody",
+            "loginHeaders"
+          ])
+            field(name).value = ["headers", "loginHeaders"].includes(name) ? "{}" : "";
+        }
+        App.toast(row.engine === "chromium" ? t("started") : t("started") + " " + t("credentialsCleared"));
+      } catch (error) {
+        const code = error.data?.data?.crawlCode;
+        if (!disposed) App.toast(t(code ? "reason." + code : "error"), true);
       } finally {
         if (!disposed) start.disabled = false;
       }
@@ -243,9 +301,10 @@
       pendingSignature = "";
       App.socket?.off(event, changed);
       App.socket?.off("connect", connected);
+      root.removeEventListener("addon:limits-changed", modeChanged);
       observer.disconnect();
     }
     await load();
   }
-  window.QuangWebsiteCrawler = { init, version: "1.1.0" };
+  window.QuangWebsiteCrawler = { init, version: "1.3.0" };
 })();

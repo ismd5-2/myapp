@@ -1,3 +1,7 @@
+## Website Crawler · nghiệm thu Chromium
+
+Chạy fixture Chromium có sandbox, xác minh mạng trực tiếp bị khóa, API/Socket.IO, hủy và ZIP offline. Đo mức tải song song HTTP/Chromium trên VPS đích trước khi bật cho nhóm thử nghiệm. [Phạm vi bản đầu](WEBSITE_CRAWLER.md#chromium-thử-nghiệm)
+
 ## Giám sát & sự cố — nghiệm thu
 
 Tiêu hao ngân sách lỗi, biểu đồ công suất, lưu lịch sử kiểm tra và liên kết Trace ID giữa các màn hình thuộc phạm vi [Giám sát & sự cố](ADMIN_MONITORING_UPGRADE.md#mở-rộng-trong-cùng-đợt). Bằng chứng cần đối chiếu trên production gồm độ phủ số liệu của cụm, lịch sử MongoDB và một Trace ID thật trong Tempo.
