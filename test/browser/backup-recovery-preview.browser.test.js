@@ -192,7 +192,8 @@ test("recovery component dialogs bind the visible preview to the submitted selec
       assert.doesNotMatch(rowText[index], /100%/);
     }
     assert.match(rowText[3], /35%/);
-    await page.focus(list + " tr:nth-child(3) button");
+    const recoveryTrigger = list + " tr:nth-child(3) button";
+    await page.focus(recoveryTrigger);
     await page.keyboard.press("Enter");
     await page.waitForSelector("dialog[open]");
     assert.ok((await page.$eval("dialog[open]", el => el.textContent)).includes(labels.en.common.loading));
@@ -201,7 +202,12 @@ test("recovery component dialogs bind the visible preview to the submitted selec
       document.querySelector("dialog[open]")?.textContent.includes("checkpoint_invalid")
     );
     await page.keyboard.press("Escape");
-    await page.waitForSelector("dialog[open]", { hidden: true });
+    await page.waitForFunction(
+      selector =>
+        !document.querySelector("#recovery-log-title") && document.activeElement === document.querySelector(selector),
+      {},
+      recoveryTrigger
+    );
     await page.focus(list + " tr:first-child button");
     await page.keyboard.press("Enter");
     await page.waitForSelector("dialog[open]");
