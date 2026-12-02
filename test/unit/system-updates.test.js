@@ -178,7 +178,7 @@ test("idle update page only polls GitHub and stops polling after the last watche
 
 test("frontend patches progress/log and keeps a sorted bounded history", () => {
   const frontend = read("admin-assets/js/admin-updates.js");
-  assert.match(frontend, /progressLog\.textContent \+= String\(patch\.text/);
+  assert.match(frontend, /progressLog\.update\(String\(patch\.text \|\| ""\), patch\.mode === "append"\)/);
   assert.match(frontend, /historyList\.replaceChildren\(\.\.\.retained\.map\(makeHistoryRow\)\)/);
   assert.match(frontend, /\.slice\(0, 30\)/);
   assert.match(frontend, /versionsPager = App\.ui\.snapshotTable\(/);

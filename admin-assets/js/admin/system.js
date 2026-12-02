@@ -2337,7 +2337,11 @@
           });
         },
         updates: async () => {
-          await loadScript("/api/admin/assets/js/admin-updates.js");
+          await loadScripts([
+            "/api/admin/assets/js/admin-release-progress.js",
+            "/api/admin/assets/js/admin-updates.js"
+          ]);
+          if (!ctx.isActive("updates")) return;
           updatesCleanup = window.renderSystemUpdates(panel, vi, {
             canWrite: hasGrant("updates.write"),
             canManageSecrets: hasGrant("secrets.write"),

@@ -610,13 +610,13 @@ try {
         require_once __DIR__ . '/code-editor-tools.php';
         outputJson(editorGitHistory($match[1]));
     }
-    if (preg_match('/^editor-log ([a-f0-9]{24}) (runner|checks|build|push) ([0-9]{1,6})$/D', $command, $match)) {
+    if (preg_match('/^editor-log ([a-f0-9]{24}) (runner|checks|tests|build|rollout|push) ([0-9]{1,6})$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-publish.php';
         outputJson(editorLogPage($match[1], $match[2], (int) $match[3]));
     }
     if (preg_match('/^editor-status ([a-f0-9]{24})$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-publish.php';
-        outputJson(editorStatus($match[1]));
+        outputJson(editorLiveStatus($match[1]));
     }
     if (preg_match('/^editor-(apply|check) ([a-f0-9]{24}) ([a-f0-9]{40})$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-publish.php';

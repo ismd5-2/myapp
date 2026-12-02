@@ -10,8 +10,11 @@ function editorDir(): string {
     return $dir;
 }
 function editorWrite(string $file, array $data): void {
+    editorReplace($file, json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE));
+}
+function editorReplace(string $file, string $text): void {
     $tmp = $file . '.' . bin2hex(random_bytes(6));
-    file_put_contents($tmp, json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
+    file_put_contents($tmp, $text, LOCK_EX);
     chmod($tmp, 0600);
     rename($tmp, $file);
 }
@@ -26,28 +29,105 @@ final class EditorCommandError extends RuntimeException {
     public function __construct(public int $exitStatus) { parent::__construct('publish_command'); }
 }
 
-function editorLogPage(string $id, string $kind, int $offset): array {
-    if (!preg_match('/^[a-f0-9]{24}$/D', $id) || !in_array($kind, ['runner', 'checks', 'build', 'push'], true)
-        || $offset < 0 || $offset > 262144) throw new RuntimeException('publish_path');
+const EDITOR_LOG_LIMIT = 262144;
+const EDITOR_LOG_TRUNCATED = "QUANGIT_LOG_TRUNCATED\n";
+const EDITOR_LOG_KINDS = ['runner', 'checks', 'tests', 'build', 'rollout', 'push'];
+
+function editorRedactLog(string $line, bool &$inKey): string {
+    $text = preg_replace('/\x1b\[[0-?]*[ -\/]*[@-~]|[\x00-\x08\x0b-\x1f\x7f]/', '', $line);
+    if (preg_match('/-----BEGIN [^-]*PRIVATE KEY-----/i', $text)) $inKey = true;
+    $redacted = $inKey;
+    if (preg_match('/-----END [^-]*PRIVATE KEY-----/i', $text)) $inKey = false;
+    if ($redacted) return '[redacted]';
+    $text = preg_replace('~\b(?:github_pat_|gh[pousr]_|sk-)[A-Za-z0-9_-]{10,}|\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|(?<=://)[^/@\s]+:[^/@\s]+(?=@)~', '[redacted]', $text);
+    $text = preg_replace('/\b(?:authorization|password|passphrase|token|secret|api[_-]?key|cookie)\s*[:=].*/i', '[redacted]', $text);
+    return substr($text, 0, 280);
+}
+
+function editorReadLog(string $id, string $kind): array {
+    if (!preg_match('/^[a-f0-9]{24}$/D', $id) || !in_array($kind, EDITOR_LOG_KINDS, true))
+        throw new RuntimeException('publish_path');
     $file = editorDir() . '/' . $id . '.' . $kind . '.log';
-    if (is_link($file) || !is_file($file)) return ['lines' => [], 'next' => null, 'truncated' => false];
-    $raw = file_get_contents($file, false, null, 0, 262144);
+    if (is_link($file) || !is_file($file)) return [[], false];
+    $raw = file_get_contents($file, false, null, 0, EDITOR_LOG_LIMIT);
     if ($raw === false) throw new RuntimeException('publish_command');
-    $all = preg_split('/\r\n|\r|\n/', $raw);
-    $lines = [];
+    $truncated = strlen($raw) === EDITOR_LOG_LIMIT || str_starts_with($raw, EDITOR_LOG_TRUNCATED);
+    if (str_starts_with($raw, EDITOR_LOG_TRUNCATED)) $raw = substr($raw, strlen(EDITOR_LOG_TRUNCATED));
+    $raw = rtrim($raw, "\r\n");
+    return [$raw === '' ? [] : preg_split('/\r\n|\r|\n/', $raw), $truncated];
+}
+
+function editorLogPage(string $id, string $kind, int $offset): array {
+    if ($offset < 0 || $offset > EDITOR_LOG_LIMIT) throw new RuntimeException('publish_path');
+    [$all, $truncated] = editorReadLog($id, $kind);
     $inKey = false;
+    $lines = [];
     foreach ($all as $i => $line) {
-        if (preg_match('/-----BEGIN [^-]*PRIVATE KEY-----/i', $line)) $inKey = true;
-        $text = preg_replace('/\x1b\[[0-?]*[ -\/]*[@-~]|[\x00-\x08\x0b-\x1f\x7f]/', '', $line);
-        if ($inKey) $text = '[redacted]';
-        if (preg_match('/-----END [^-]*PRIVATE KEY-----/i', $line)) $inKey = false;
-        $text = preg_replace('~\b(?:github_pat_|gh[pousr]_|sk-)[A-Za-z0-9_-]{10,}|\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|(?<=://)[^/@\s]+:[^/@\s]+(?=@)~', '[redacted]', $text);
-        $text = preg_replace('/\b(?:authorization|password|passphrase|token|secret|api[_-]?key|cookie)\s*[:=].*/i', '[redacted]', $text);
-        if ($i >= $offset) $lines[] = substr($text, 0, 280);
+        $text = editorRedactLog($line, $inKey);
+        if ($i >= $offset) $lines[] = $text;
         if (count($lines) >= 40) break;
     }
     $next = $offset + count($lines);
-    return ['lines' => $lines, 'next' => $next < count($all) ? $next : null, 'truncated' => strlen($raw) === 262144];
+    return ['lines' => $lines, 'next' => $next < count($all) ? $next : null, 'truncated' => $truncated];
+}
+
+function editorLiveStatus(string $id): array {
+    $state = editorStatus($id);
+    $state['logs'] = [];
+    foreach (EDITOR_LOG_KINDS as $kind) {
+        [$lines, $truncated] = editorReadLog($id, $kind);
+        if (!$lines) continue;
+        $inKey = false;
+        $start = max(0, count($lines) - 120);
+        $tail = [];
+        foreach ($lines as $index => $line) {
+            $text = editorRedactLog($line, $inKey);
+            if ($index >= $start) $tail[] = $text;
+        }
+        $state['logs'][$kind] = ['lines' => $tail, 'truncated' => $truncated || $start > 0];
+    }
+    return $state;
+}
+
+function editorLogWriter(string $file, ?callable $switchPhase): Closure {
+    $buffer = $text = '';
+    $inKey = $truncated = $afterCR = false;
+    $lastWrite = 0;
+    $dirty = false;
+    $save = static function () use (&$file, &$text, &$truncated, &$lastWrite, &$dirty): void {
+        if ($dirty) editorReplace($file, ($truncated ? EDITOR_LOG_TRUNCATED : '') . $text);
+        $lastWrite = microtime(true);
+        $dirty = false;
+    };
+    return static function (string $chunk, bool $finished = false) use (
+        &$file, $switchPhase, &$buffer, &$text, &$inKey, &$truncated, &$lastWrite, &$dirty, &$afterCR, $save
+    ): void {
+        if ($chunk !== '') {
+            if ($afterCR && $chunk[0] === "\n") $chunk = substr($chunk, 1);
+            $afterCR = str_ends_with($chunk, "\r");
+        }
+        $parts = preg_split('/\r\n|\r|\n/', $buffer . $chunk);
+        $rest = array_pop($parts);
+        if ($finished && $rest !== '') $parts[] = $rest;
+        $buffer = $finished ? '' : substr($rest, 0, 65536);
+        foreach ($parts as $line) {
+            $next = $switchPhase ? $switchPhase($line) : null;
+            if ($next !== null && $next !== $file) {
+                $save();
+                $file = $next;
+                $text = '';
+                $truncated = false;
+            }
+            $text .= editorRedactLog($line, $inKey) . "\n";
+            $dirty = true;
+        }
+        if (strlen($text) > EDITOR_LOG_LIMIT - strlen(EDITOR_LOG_TRUNCATED)) {
+            $text = substr($text, strpos($text, "\n", strlen($text) - EDITOR_LOG_LIMIT + strlen(EDITOR_LOG_TRUNCATED)) + 1);
+            $truncated = true;
+        }
+        if ($finished && !is_file($file)) $dirty = true;
+        if ($finished || ($dirty && microtime(true) - $lastWrite >= 0.25)) $save();
+    };
 }
 
 function editorRolloutOutcome(string $sha): ?string {
@@ -97,25 +177,35 @@ function editorFiles(array $input): array {
     return $files;
 }
 function editorCommand(array $args, string $cwd, int $seconds = 60, ?string $receiptLog = null, int $maxOutput = 2097152,
-                       ?array $environment = null): string {
+                       ?array $environment = null, ?callable $switchPhase = null): string {
+    $log = $receiptLog === null ? null : editorLogWriter($receiptLog, $switchPhase);
     $process = proc_open(array_merge(['timeout', '--kill-after=5', (string) $seconds], $args),
-        [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd, $environment);
+        [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => $log ? ['redirect', 1] : ['pipe', 'w']],
+        $pipes, $cwd, $environment);
     if (!is_resource($process)) throw new RuntimeException('publish_command');
-    stream_set_blocking($pipes[1], false); stream_set_blocking($pipes[2], false);
+    unset($pipes[0]);
+    foreach ($pipes as $pipe) stream_set_blocking($pipe, false);
     $value = ''; $exit = -1;
-    do {
-        foreach ([1, 2] as $i) {
-            $chunk = stream_get_contents($pipes[$i]);
-            if ($chunk !== false && $chunk !== '') $value = $maxOutput > 0 ? substr($value . $chunk, -$maxOutput) : $value . $chunk;
+    $read = static function () use ($pipes, $log, $maxOutput, &$value): void {
+        foreach ($pipes as $pipe) {
+            while (($chunk = fread($pipe, 65536)) !== false && $chunk !== '') {
+                $value = $maxOutput > 0 ? substr($value . $chunk, -$maxOutput) : $value . $chunk;
+                if ($log) $log($chunk);
+            }
         }
+        if ($log) $log('');
+    };
+    do {
+        $read();
         $status = proc_get_status($process);
         if (!$status['running']) { $exit = $status['exitcode']; break; }
         usleep(20000);
     } while (true);
-    foreach ([1, 2] as $i) { $chunk = stream_get_contents($pipes[$i]); $value = $maxOutput > 0 ? substr($value . $chunk, -$maxOutput) : $value . $chunk; fclose($pipes[$i]); }
+    $read();
+    foreach ($pipes as $pipe) fclose($pipe);
     $closed = proc_close($process);
     if ($exit < 0) $exit = $closed;
-    if ($receiptLog !== null) { file_put_contents($receiptLog, substr($value, -262144)); chmod($receiptLog, 0600); }
+    if ($log) $log('', true);
     if ($exit !== 0) throw new EditorCommandError($exit);
     return trim($value);
 }
@@ -355,7 +445,8 @@ function editorStart(string $id, string $sha, string $input, string $mode = 'pus
             editorLaunchWorker($id, $sha);
             return $state;
         }
-        $state = ['id' => $id, 'status' => 'queued', 'baseSha' => $sha, 'mode' => $mode, 'createdAt' => gmdate('c')];
+        $state = ['id' => $id, 'status' => 'queued', 'baseSha' => $sha, 'mode' => $mode,
+            'createdAt' => gmdate('c'), 'liveProgress' => true];
         try {
             $decoded = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
             if (isset($decoded['repository']) && (!is_string($decoded['repository']) ||
@@ -444,7 +535,16 @@ function editorWorker(string $id, string $base): void {
         @unlink($input); fclose($lock); return;
     }
     $set = function (string $status, array $extra = []) use (&$state, $receipt): void {
-        $state = array_merge($state, $extra, ['status' => $status, 'updatedAt' => gmdate('c')]);
+        $next = array_merge($state, $extra, ['status' => $status, 'updatedAt' => gmdate('c')]);
+        foreach (['status', 'step', 'phase'] as $key) {
+            if (($state[$key] ?? null) === ($next[$key] ?? null)) continue;
+            $events = $state['events'] ?? [];
+            $events[] = ['at' => $next['updatedAt'], 'status' => $status,
+                'step' => $next['step'] ?? null, 'phase' => $next['phase'] ?? null];
+            $next['events'] = array_slice($events, -32);
+            break;
+        }
+        $state = $next;
         editorWrite($receipt, $state);
     };
     try {
@@ -461,7 +561,7 @@ function editorWorker(string $id, string $base): void {
                 $details = editorCommitDetails(['commitMessage' => $parts[0], 'commitDescription' => $parts[1] ?? '']);
             }
         } else {
-            $set('checking');
+            $set('checking', ['step' => ($state['mode'] ?? 'push') === 'push' ? 'github_app' : 'preparing']);
             $submission = json_decode((string) file_get_contents($input), true, 512, JSON_THROW_ON_ERROR);
             $files = editorFiles($submission);
             $mode = $state['mode'] ?? 'push';
@@ -473,9 +573,8 @@ function editorWorker(string $id, string $base): void {
                     if (editorGit(['rev-parse', 'HEAD']) !== $base) throw new RuntimeException('publish_stale');
                     editorGit(['worktree', 'add', '--detach', $tree, $base]);
                 } else {
-                    $set('checking', ['step' => 'github_app']);
                     [$repository, $identity, $public] = editorGithubContext($base, $submission['repository'] ?? null);
-                    $set('checking', ['repository' => $repository, 'branch' => $branch]);
+                    $set('checking', ['step' => 'preparing', 'repository' => $repository, 'branch' => $branch]);
                     editorGit(['worktree', 'add', '-b', $branch, $tree, $base]);
                 }
                 editorApply($tree, $files);
@@ -514,29 +613,42 @@ function editorWorker(string $id, string $base): void {
                     '--tmpfs', '/tmp:rw,exec,nosuid,nodev,size=768m,uid=1000,gid=1000',
                     '-v', $tree . ':/source:ro', '-e', 'NODE_ENV=test', '-e', 'CACHE_DRIVER=memory',
                     '-e', 'CI=true', '-e', 'QUANGIT_TEST_CONCURRENCY=2',
+                    '-e', 'QUANGIT_EDITOR_CHECK_PHASES=1',
                     '-e', 'CI_CHANGED_FILES=' . implode("\n", $paths),
                     '-e', 'JWT_SECRET=ci-only-long-random-secret-value-not-for-production',
                     '-e', 'TOTP_ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
                     '-e', 'APP_NAME=Test Application', '-e', 'APP_URL=http://localhost:3000',
-                    '--entrypoint', 'sh', $runner, '-c', $script], APP_DIR, 900, editorDir() . '/' . $id . '.checks.log');
+                    '--entrypoint', 'sh', $runner, '-c', $script], APP_DIR, 900, editorDir() . '/' . $id . '.checks.log',
+                    switchPhase: function (string $line) use ($id, $set, &$state): ?string {
+                        if (($state['step'] ?? '') !== 'checks' || $line !== 'QUANGIT_EDITOR_CHECK_PHASE tests') return null;
+                        $set('checking', ['step' => 'tests']);
+                        return editorDir() . '/' . $id . '.tests.log';
+                    });
+                if ($state['step'] === 'checks') $set('checking', ['unitTestsSkipped' => true]);
                 if ($mode !== 'push') $set('checking', ['tests' => 'passed']);
             }
             if ($mode === 'check') {
-                $set('checked', ['step' => 'checks']);
+                $set('checked');
                 return;
             }
             if ($apply) {
                 $set('deploying', ['step' => 'build']);
                 editorCommand(['python3', '-u', APP_DIR . '/scripts/ci/aws-source-release.py', '--target', $base,
-                    '--editor-local', $id], APP_DIR, 3000, editorDir() . '/' . $id . '.build.log');
+                    '--editor-local', $id], APP_DIR, 3000, editorDir() . '/' . $id . '.build.log',
+                    switchPhase: function (string $line) use ($id, $set): ?string {
+                        if (!preg_match('/^AWS_SOURCE_PHASE (verified_backup_and_journal|checkout_and_compose|start_app|start_manager|provider_smoke_and_commit)$/D',
+                            $line, $match)) return null;
+                        $set('deploying', ['step' => 'rollout', 'phase' => $match[1]]);
+                        return editorDir() . '/' . $id . '.rollout.log';
+                    });
                 $set('applied', ['step' => 'active', 'runtimeSha' => $sha]);
                 return;
             }
+            $set('pushing', ['step' => 'pushing']);
             if (productionRepository() !== $repository)
                 throw new ProductionUpdateFailure('verify_repository', 'repository_name_mismatch', 409);
             editorGithubCheckMain($repository, $base);
             $token = editorGithubToken();
-            $set('pushing', ['step' => 'pushing']);
             editorPush($tree, $id, $repository, $token);
             unset($token);
         }

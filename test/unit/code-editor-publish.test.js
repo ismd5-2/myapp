@@ -4,12 +4,66 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
+const { once } = require("node:events");
+const { setTimeout: wait } = require("node:timers/promises");
 const { createRequire } = require("node:module");
 const vm = require("node:vm");
 const { createService } = require("../../services/codeEditor");
 const owner = "a".repeat(24);
 const { phpAvailable, skipMessage } = require("../helpers/php");
+
+test(
+  "host streams and redacts editor output before exit, then switches log phases",
+  { skip: !phpAvailable && skipMessage },
+  async t => {
+    const temp = await fs.mkdtemp(path.join(os.tmpdir(), "editor-live-"));
+    t.after(() => fs.rm(temp, { recursive: true, force: true }));
+    const id = "a".repeat(24);
+    const php = path.resolve(__dirname, "../../scripts/code-editor-publish.php");
+    const fixture = String.raw`
+    require $argv[1];
+    define('STATE_DIR', $argv[2]);
+    $id = $argv[3];
+    $dir = editorDir();
+    $command = <<<'CHILD'
+    echo "syntax ok\nAuthorization: Bearer test-token\n-----BEGIN PRIVATE KEY-----\nprivate-fixture-body\n";
+    flush();
+    while (!file_exists($argv[1])) { clearstatcache(); usleep(50000); }
+    fwrite(STDERR, "-----END PRIVATE KEY-----\nQUANGIT_EDITOR_CHECK_PHASE tests\nTest 1 passed\n");
+    exit(3);
+    CHILD;
+    try {
+      editorCommand([PHP_BINARY, '-r', $command, STATE_DIR . '/continue'], STATE_DIR, 5, "$dir/$id.checks.log",
+        switchPhase: fn ($line) => $line === 'QUANGIT_EDITOR_CHECK_PHASE tests' ? "$dir/$id.tests.log" : null);
+    } catch (EditorCommandError $error) {
+      echo json_encode(['exit' => $error->exitStatus, 'logs' => editorLiveStatus($id)['logs']]);
+    }
+  `;
+    const child = spawn("php", ["-r", fixture, php, temp, id]);
+    const finished = once(child, "close");
+    let output = "",
+      error = "";
+    child.stdout.on("data", chunk => (output += chunk));
+    child.stderr.on("data", chunk => (error += chunk));
+    t.after(() => child.kill());
+    const file = path.join(temp, "code-editor", id + ".checks.log");
+    let live = "";
+    for (let probe = 0; probe < 40 && !live.includes("syntax ok"); probe++) {
+      await wait(50);
+      live = await fs.readFile(file, "utf8").catch(() => "");
+    }
+    assert.equal(child.exitCode, null, error);
+    assert.match(live, /syntax ok\n\[redacted\]/);
+    assert.doesNotMatch(live, /test-token|private-fixture-body/);
+    await fs.writeFile(path.join(temp, "continue"), "");
+    assert.equal((await finished)[0], 0, error);
+    const result = JSON.parse(output);
+    assert.equal(result.exit, 3);
+    assert.ok(result.logs.tests.lines.includes("Test 1 passed"));
+    assert.ok(!result.logs.checks.lines.includes("Test 1 passed"));
+  }
+);
 test("publisher normalizes commit details and keeps them bound to the already-pushed branch on retry", async () => {
   const filename = path.resolve(__dirname, "../../services/codeEditorPublish.js");
   const localRequire = createRequire(filename);

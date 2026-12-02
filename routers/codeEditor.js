@@ -49,8 +49,8 @@ router.get("/", async (req, res) =>
   })
 );
 router.get("/publication", async (req, res) => {
-  const data = await publisher.status(owner(req));
-  if (data.id) publisher.watch(owner(req));
+  const data = await publisher.status(owner(req), { live: true });
+  publisher.watch(owner(req), data);
   res.apiSuccess(data);
 });
 router.get("/publication/log", async (req, res) =>
