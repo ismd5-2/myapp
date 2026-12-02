@@ -1,5 +1,19 @@
 # QuangIT UTC v2.0 — progress report
 
+## Production progress rollout
+
+| Source | What Task Center can display |
+|---|---|
+| Backup upload, offsite upload, Storage, data import | Bytes, files or rows received or processed in the current phase |
+| Backup Host, manual backup, restore checks, Local/R2/Media trash | Confirmed lifecycle phase or outcome. Scheduled retention counts the items in each attempted batch. |
+| GitHub Actions and CI Coordinator | Workflow and runner state, observed GitHub job counts and current step numbers in the task drawer |
+| Update Management and Code Editor | Host release or rollback phase and the verified conclusion from the original operation |
+| Database | Exported collections from the current transaction, or import phase and committed result |
+| VPS/Fleet, Docker, Android and Email Batch | VPS weighted steps, Docker state, Android device or run counts, and email totals |
+| Cron, CoreJob and optional Lab DR | Native lifecycle and domain phases where present. Lab DR uses signed observer progress when enabled. |
+
+To review the former GitHub lease errors, run `node scripts/task-github-reconcile.js --limit=10` in a runtime with the mounted read-only host command available. Use the reported `next` value as `--after=<id>` to continue. The default dry-run reads each exact GitHub attempt and reports proposed states. `--apply` adds a compare-and-set fence, uses the backup writer guard, and changes only rows with the specified legacy lease error and matching source identity. It does not dispatch or retry a GitHub workflow, and it does not replay task notifications.
+
 Baseline repository: `main` at `cad334cea80de240ed7d282de6d6ed32316f1b03` (tree `359bb110531e99047573ea63371f532be65af9a4`). Work branch: `arena/f8358afc-myapp`. No production topology or isolated lab environment is attached to this checkout.
 
 ## TC ledger

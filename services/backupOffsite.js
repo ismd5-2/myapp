@@ -584,58 +584,67 @@ async function trashChange(req, id, restore = false) {
   if (!p.can(req.user, restore ? "backups.restore" : "backups.delete") || !p.can(req.user, "trash.write"))
     throw new AppError(403, "errors.forbidden");
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
-  return operationLock.run("offsite-trash", async lease => {
-    await config.load();
-    const current = settings({ secrets: true });
-    requireR2(current);
-    const s3 = client(current);
-    const assert = () => {
-      lease.assert();
-      if (JSON.stringify(current) !== JSON.stringify(settings({ secrets: true })))
-        throw new AppError(409, "errors.validation");
-    };
-    try {
-      let result;
-      if (restore) {
-        await require("./audit").record(
-          req,
-          {
-            action: "backup.r2_trash_restore_requested",
-            resource: "backup",
-            target: id
-          },
-          { strict: true }
-        );
-        result = await r2Trash.recover(s3, current, id, req.body?.deletion, req.body?.scope, assert);
-      } else {
-        if (req.body?.scope !== r2Trash.scope(current)) throw new AppError(409, "errors.validation");
-        const items = await listWithClient(s3, current);
-        const verified = config.get("backup_offsite_last_verification", null);
-        if (!items.some(x => x.id === id)) throw new AppError(404, "admin.backup_not_found");
-        if (items[0]?.id === id || (verified?.success && verified.id === id))
-          throw new AppError(409, "admin.backup_busy");
-        if (await require("./backupControl").protectedBackup(id)) throw new AppError(409, "admin.backup_busy");
-        await require("./audit").record(
-          req,
-          {
-            action: "backup.r2_trash_archive_requested",
-            resource: "backup",
-            target: id
-          },
-          { strict: true }
-        );
-        result = await r2Trash.archive(s3, current, id, assert);
+  const run = () =>
+    operationLock.run("offsite-trash", async lease => {
+      await config.load();
+      const current = settings({ secrets: true });
+      requireR2(current);
+      const s3 = client(current);
+      const assert = () => {
+        lease.assert();
+        if (JSON.stringify(current) !== JSON.stringify(settings({ secrets: true })))
+          throw new AppError(409, "errors.validation");
+      };
+      try {
+        let result;
+        if (restore) {
+          await require("./audit").record(
+            req,
+            {
+              action: "backup.r2_trash_restore_requested",
+              resource: "backup",
+              target: id
+            },
+            { strict: true }
+          );
+          result = await r2Trash.recover(s3, current, id, req.body?.deletion, req.body?.scope, assert);
+        } else {
+          if (req.body?.scope !== r2Trash.scope(current)) throw new AppError(409, "errors.validation");
+          const items = await listWithClient(s3, current);
+          const verified = config.get("backup_offsite_last_verification", null);
+          if (!items.some(x => x.id === id)) throw new AppError(404, "admin.backup_not_found");
+          if (items[0]?.id === id || (verified?.success && verified.id === id))
+            throw new AppError(409, "admin.backup_busy");
+          if (await require("./backupControl").protectedBackup(id)) throw new AppError(409, "admin.backup_busy");
+          await require("./audit").record(
+            req,
+            {
+              action: "backup.r2_trash_archive_requested",
+              resource: "backup",
+              target: id
+            },
+            { strict: true }
+          );
+          result = await r2Trash.archive(s3, current, id, assert);
+        }
+        await require("./audit").record(req, {
+          action: restore ? "backup.r2_trash_restore" : "backup.r2_trash_archive",
+          resource: "backup",
+          target: id
+        });
+        return result;
+      } finally {
+        s3.destroy();
       }
-      await require("./audit").record(req, {
-        action: restore ? "backup.r2_trash_restore" : "backup.r2_trash_archive",
-        resource: "backup",
-        target: id
-      });
-      return result;
-    } finally {
-      s3.destroy();
-    }
-  });
+    });
+  return require("./systemTasks").observe(
+    {
+      kind: restore ? "backup.r2.recover" : "backup.r2.trash",
+      title: restore ? "Recover R2 backup from trash" : "Move R2 backup to trash",
+      actor: req.user._id
+    },
+    run
+  );
 }
 async function trashPurge(req, id) {
   const p = require("./adminPermissions");
@@ -643,7 +652,10 @@ async function trashPurge(req, id) {
     throw new AppError(403, "errors.forbidden");
   if (!safeBackupId(id) || req.body?.confirm !== "PURGE " + id + " " + req.body?.deletion)
     throw new AppError(400, "errors.validation");
-  return trashPurgeInternal(req, id, req.body);
+  return require("./systemTasks").observe(
+    { kind: "backup.r2.purge", title: "Purge R2 backup", actor: req.user._id },
+    () => trashPurgeInternal(req, id, req.body)
+  );
 }
 async function trashPurgeInternal(req, id, input, automatic = null) {
   return operationLock.run("offsite-trash-purge", async lease => {

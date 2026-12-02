@@ -152,10 +152,44 @@
     "backup_uploading",
     "backup_exporting",
     "backup_verifying",
+    "backup_unpacking",
+    "backup_receiving",
     "storage_copying",
     "storage_verifying",
     "storage_deleting",
     "data_importing",
+    "database_importing",
+    "database_exporting",
+    "email_preparing",
+    "email_sending",
+    "android_batch",
+    "android_continuous",
+    "editor_preparing",
+    "editor_runner",
+    "editor_checks",
+    "editor_tests",
+    "editor_build",
+    "editor_rollout",
+    "editor_pushing",
+    "editor_ci",
+    "editor_merge",
+    "editor_deploy",
+    "docker_build",
+    "docker_update",
+    "docker_start",
+    "docker_stop",
+    "docker_restart",
+    "retention_running",
+    "retention_r2",
+    "retention_local",
+    "retention_media",
+    "wait_runner",
+    "building_image",
+    "verified_backup_and_journal",
+    "checkout_and_compose",
+    "start_app",
+    "start_manager",
+    "provider_smoke_and_commit",
     "finalizing"
   ]);
   const recoveryPhases = new Set([
@@ -174,7 +208,7 @@
     "rollback_complete",
     "manual_recovery"
   ]);
-  const units = new Set(["bytes", "files", "rows", "items", "devices", "jobs"]);
+  const units = new Set(["bytes", "files", "rows", "items", "devices", "jobs", "runs"]);
   const ended = new Set(["success", "failed", "partial_success", "rolled_back", "cancelled", "skipped"]);
   function progressView(task, t) {
     const stage = task.stage || task.message || "";

@@ -37,7 +37,9 @@ function map(run) {
       ? "running"
       : "queued";
   const sourceId = REPO_ID + ":" + run.runId + ":" + run.attempt;
-  const version = Date.parse(run.updatedAt) * 4 + (status === "success" ? 3 : completed ? 2 : 1);
+  const hostAt = run.host?.sha === run.sha ? Date.parse(run.host.observedAt) : NaN;
+  const observedAt = Math.max(Date.parse(run.updatedAt), Number.isFinite(hostAt) ? hostAt : 0);
+  const version = observedAt * 4 + (status === "success" ? 3 : completed ? 2 : 1);
   const reason = safeReason(run.host?.reason) || safeReason(run.conclusion);
   const correlationId = /^[a-f0-9]{24}$/.test(run.correlation || "") ? run.correlation : "";
   const githubActor = /^[a-z0-9][a-z0-9-]{0,38}(?:\[bot\])?$/i.test(run.githubActor || "") ? run.githubActor : "";
@@ -53,7 +55,7 @@ function map(run) {
     outcome: safeReason(run.outcome || run.conclusion),
     stage: safeReason(run.host?.phase || run.status),
     startedAt: run.startedAt,
-    occurredAt: run.updatedAt,
+    occurredAt: new Date(observedAt),
     finishedAt: completed && status !== "blocked" ? run.updatedAt : null,
     blockedReason: status === "blocked" ? reason : "",
     errorCode: status === "failed" ? reason || "deployment_failed" : "",

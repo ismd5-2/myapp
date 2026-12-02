@@ -11,7 +11,10 @@ let recoveryTimer = null;
 const watchers = new Set();
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
-const activeFilter = { _trash: { $exists: false } };
+const activeFilter = {
+  _trash: { $exists: false },
+  sourceNamespace: { $nin: require("./tasks/access").ownerNamespaces }
+};
 
 function safeMetadata(input) {
   return require("./tasks/redaction").sanitizeMetadata(input);
@@ -135,7 +138,12 @@ async function recoverExpired() {
       }
     ]
   };
-  const expired = await SystemTask.find({ ...activeFilter, archivedAt: null, status: "running", ...localExpired })
+  const expired = await SystemTask.find({
+    _trash: { $exists: false },
+    archivedAt: null,
+    status: "running",
+    ...localExpired
+  })
     .select("_id status")
     .sort({ updatedAt: 1, _id: 1 })
     .limit(200)
@@ -153,7 +161,7 @@ async function recoverExpired() {
         progressMode: "indeterminate",
         stale: true,
         clearLease: true,
-        expectedFilter: { ...activeFilter, archivedAt: null, ...localExpired }
+        expectedFilter: { _trash: { $exists: false }, archivedAt: null, ...localExpired }
       });
       modified++;
     } catch (error) {
@@ -453,6 +461,23 @@ async function run(info, work) {
   }
 }
 
+async function observe(info, work) {
+  const log = error =>
+    logger.warn("system_tasks.tracking_failed", {
+      kind: info.kind,
+      code: String(error?.code || "operation_failed").slice(0, 80)
+    });
+  const task = SystemTask.db.readyState === 1 ? await start(info).catch(log) : null;
+  try {
+    const result = await work(progress => task?.update(progress).catch(log));
+    await task?.success().catch(log);
+    return result;
+  } catch (error) {
+    await task?.fail(error).catch(log);
+    throw error;
+  }
+}
+
 async function discardFailed(req, id) {
   if (!require("./adminPermissions").can(req.user, "trash.write")) throw new AppError(403, "errors.forbidden");
   return require("./trash").discard(
@@ -484,6 +509,7 @@ module.exports = {
   discardFailed,
   start,
   run,
+  observe,
   subscribe,
   unsubscribe,
   notify: publish,
