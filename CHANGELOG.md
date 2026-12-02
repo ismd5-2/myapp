@@ -3,6 +3,12 @@
 - Repository Production liệt kê các nguồn Public và Private mà GitHub App được cấp quyền. Kiểm tra sơ bộ hiển thị owner, repository ID, main SHA, trạng thái workflow và môi trường phát hành Public. Bản nháp nguồn được lưu riêng cho quản trị viên và được kiểm tra lại qua GitHub trước khi ghi.
 - Có thể xác minh nguồn Production hiện tại và lưu mốc đối chiếu với hồ sơ đang dùng trên GitHub.
 - Kiểm tra chuyển nguồn đối chiếu lịch sử commit của bản nháp với runtime đã xác minh và lưu kết quả theo revision.
+- Kiểm tra kết nối đích xác minh máy chủ đọc được đúng SHA main và ghi kết quả vào phiếu chuyển nguồn.
+
+## 1.89.1 — Kiểm thử bắt buộc khi Áp dụng Docker
+
+- Cho phép áp dụng mọi tệp thuộc phạm vi phát hành của Code Editor, gồm cả mã khởi động, manifest dependency và mã của Code Editor.
+- Chạy Fast CI trên đúng bản nháp và dependency tương ứng. Máy chủ chỉ bắt đầu build Docker sau khi kiểm thử đạt.
 
 ## 1.89.0 — Phân trang truy vấn Database
 

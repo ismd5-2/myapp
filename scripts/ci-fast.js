@@ -6,13 +6,15 @@ const { execFileSync, spawnSync } = require("child_process");
 const root = path.resolve(__dirname, "..");
 const baseSha = process.env.CI_BASE_SHA || process.argv[2] || "origin/main";
 const headSha = process.env.CI_HEAD_SHA || process.argv[3] || "HEAD";
+const { QUANGIT_EDITOR_REQUIRE_TESTS: requireEditorTests, ...childEnv } = process.env;
+const editorRequiresTests = requireEditorTests === "1";
 
 function run(command, args, label) {
   process.stdout.write(`\n==> ${label}\n`);
   const result = spawnSync(command, args, {
     cwd: root,
     stdio: "inherit",
-    env: process.env
+    env: childEnv
   });
   if (result.status !== 0) process.exit(result.status || 1);
 }
@@ -20,6 +22,14 @@ function run(command, args, label) {
 function runTests(command, args, label) {
   if (process.env.QUANGIT_EDITOR_CHECK_PHASES === "1") process.stdout.write("QUANGIT_EDITOR_CHECK_PHASE tests\n");
   run(command, args, label);
+}
+
+function runUnitTests(label) {
+  if (editorRequiresTests) {
+    runTests(process.execPath, ["scripts/ci-test-files.js", "unit", "--require", "./test/helpers/env.js"], label);
+  } else {
+    runTests("npm", ["run", "test:unit"], label);
+  }
 }
 
 function getChangedFiles() {
@@ -69,7 +79,7 @@ run(process.execPath, ["scripts/check-project.js"], "Project static checks");
 run(process.execPath, ["scripts/release-hygiene.js"], "Release hygiene");
 
 if (allUnit) {
-  runTests("npm", ["run", "test:unit"], "Standard or Full mode: all unit tests");
+  runUnitTests("Standard or Full mode: all unit tests");
   process.exit(0);
 }
 
@@ -85,7 +95,7 @@ const broadImpact = [
 ].some(file => changed.includes(file));
 
 if (broadImpact) {
-  runTests("npm", ["run", "test:unit"], "Shared core changed: all unit tests");
+  runUnitTests("Shared core changed: all unit tests");
   process.exit(0);
 }
 
@@ -399,9 +409,11 @@ const taskAndOtherCore = changed.some(file => taskScope.test(file)) && coreFiles
 
 if (coreSourceChanged && (tests.size === 0 || unknownCore || taskAndOtherCore)) {
   process.stdout.write("\nNo safe targeted mapping for changed core source; using all unit tests.\n");
-  runTests("npm", ["run", "test:unit"], "Fallback: all unit tests");
+  runUnitTests("Fallback: all unit tests");
   process.exit(0);
 }
+
+if (!tests.size && editorRequiresTests) tests.add("test/unit/code-editor-publish.test.js");
 
 if (!tests.size) {
   process.stdout.write("\nNo unit test group is needed for these files. Fast CI complete.\n");

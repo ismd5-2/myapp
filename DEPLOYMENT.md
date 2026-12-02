@@ -16,6 +16,8 @@ Mục **Xác minh nguồn đang dùng** đối chiếu cấu hình active với 
 
 Mục **Kiểm tra chuyển nguồn** cần mốc nguồn đang dùng đã xác minh và bản nháp còn hiệu lực. Host kiểm tra runtime/Fleet và quan hệ lịch sử giữa SHA đang chạy và SHA main của đích. Nếu chưa đọc được lịch sử, main đích đi lùi hoặc lịch sử phân nhánh, xem lại dữ liệu trước khi thực hiện bước kết nối và phát hành.
 
+Mục **Kiểm tra kết nối đích** xác minh máy chủ đọc được đúng SHA main của đích sau khi kiểm tra lịch sử commit đạt. Thao tác tạm hoãn khi còn lượt triển khai hoặc ghi bằng chứng phát hành đang hoạt động ở một trong hai nguồn.
+
 ## Ghi chú cập nhật — 01/12/2026 / core 1.82.0
 
 Dashboard và email lấy tóm tắt từ phần thêm của `CHANGELOG.md` giữa baseline runtime và target main. Nếu không có ghi chú mới, hệ thống dùng tiêu đề commit; thiếu Git object hoặc hai SHA không cùng lịch sử thì hiện chưa có thông tin. Mỗi tóm tắt tối đa 12 mục, mỗi mục tối đa 600 ký tự. Lịch sử chứa 12 commit main theo first-parent, mỗi mục so với cha thứ nhất; đây không phải danh sách semantic tag. Số core nằm ở `package.json`; cập nhật bằng `npm version <version> --no-git-tag-version --ignore-scripts` để đồng bộ lockfile khi phát hành thay đổi người dùng. Git SHA phân biệt những build cùng số phiên bản.
@@ -2284,8 +2286,9 @@ proxy and roll forward to a fixed Dashboard build to restore Admin access.
 
 Dùng [hướng dẫn tự sửa mã và phát hành](docs/LOCAL_DEVELOPMENT_RELEASE.md) để
 kiểm tra một commit trên lab, ký và chuyển image Docker, hoặc chẩn đoán dự án
-Compose qua SSH. Luồng Áp dụng Docker trong Admin dùng cổng xác minh hiện có
-cho primary duy nhất. Gói cục bộ có quy trình xác minh riêng trước khi nhập
+Compose qua SSH. Luồng Áp dụng Docker trong Admin chạy kiểm thử bắt buộc trên
+bản nháp đã xác nhận trước khi build và qua cổng xác minh hiện có cho primary
+duy nhất. Gói cục bộ có quy trình xác minh riêng trước khi nhập
 image; Fleet vẫn phát hành theo quy trình đã cấp quyền cho cụm.
 ## GitHub App và danh tính CI — 01/12/2026
 

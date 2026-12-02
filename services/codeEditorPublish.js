@@ -132,9 +132,7 @@ async function history(owner) {
 }
 async function publish(owner, expected, options = {}) {
   const mode = options.check === true ? "check" : options.apply === true ? "apply" : "push";
-  const runTests = mode === "check" ? true : options.runTests;
   const commitDetails = mode === "push" ? normalizeCommitDetails(options) : null;
-  if (mode === "apply" && typeof runTests !== "boolean") throw new AppError(400, "errors.bad_request");
   if (submissions.has(owner)) throw new AppError(409, "code_editor.busy");
   submissions.add(owner);
   try {
@@ -176,7 +174,7 @@ async function publish(owner, expected, options = {}) {
         status: "unknown",
         mode,
         liveProgress: true,
-        ...(mode === "apply" ? { tests: runTests ? "pending" : "skipped" } : {}),
+        ...(mode !== "push" ? { tests: "pending" } : {}),
         baseSha: snapshot.baseSha,
         files: snapshot.files.map(file => file.path)
       }
@@ -194,7 +192,7 @@ async function publish(owner, expected, options = {}) {
                 unlimited: require("./adminEditorPolicy").unlimited(),
                 ...(repository ? { repository } : {}),
                 ...commitDetails,
-                ...(mode !== "push" ? { owner, runTests, runtimeSha: process.env.RELEASE_SHA } : {})
+                ...(mode !== "push" ? { owner, runTests: true, runtimeSha: process.env.RELEASE_SHA } : {})
               }
         )
       );

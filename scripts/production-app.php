@@ -418,7 +418,11 @@ function productionSourceTransitionStatus(string $actor, array $status, string $
         $status['revision'] !== $record['revision'] ||
         productionSourceCurrentDigest($current) !== $record['currentDigest'] ||
         $record['checkedAt'] + PRODUCTION_CANDIDATE_TTL <= time();
-    return $record['evidence'] + ['checkedAt' => $record['checkedAt'], 'stale' => $stale];
+    $status = $record['evidence'] + ['checkedAt' => $record['checkedAt'], 'stale' => $stale];
+    if (is_int($record['connection']['checkedAt'] ?? null)) {
+        $status['connectionCheckedAt'] = $record['connection']['checkedAt'];
+    }
+    return $status;
 }
 
 function productionSourceHistory(string $runtimeSha, string $targetSha, string $repository, string $token,
@@ -527,6 +531,90 @@ function productionPrepareSourceTransition(string $actor, int $revision, string 
                 'runtimeSha' => $runtimeSha, 'targetSha' => $target['mainSha'], 'history' => $history,
                 'githubChecksPassed' => !in_array(false, $target['checks'], true),
             ]];
+        productionWrite($directory . '/repository-transition-' . $actor . '.json', $record);
+        return productionSourceStatus($actor, $vault, $directory);
+    } finally {
+        if ($deployLock) fclose($deployLock);
+        if ($provisionLock) fclose($provisionLock);
+        fclose($appLock);
+    }
+}
+
+function productionCheckSourceDestination(string $actor, int $revision, string $operationId,
+    callable $observeRuntime, ?callable $request = null, ?callable $verifyOrigin = null,
+    string $vault = PRODUCTION_UPDATE_VAULT, string $directory = PRODUCTION_UPDATE_STATE): array
+{
+    if (!preg_match('/^[a-f0-9]{24}$/D', $actor) || !preg_match('/^[a-f0-9]{32}$/D', $operationId) || $revision < 1)
+        throw new ProductionUpdateFailure('check_source_destination', 'invalid_repository', 422);
+    $status = productionSourceStatus($actor, $vault, $directory);
+    $state = productionReadSourceDraft($actor, $directory);
+    $record = productionReadSourceTransition($actor, $directory);
+    $current = productionReadCurrentSource($directory);
+    $target = $state['draft'];
+    $transition = $status['transition'] ?? null;
+    if (!$target || $state['revision'] !== $revision || $status['revision'] !== $revision ||
+        !$transition || $transition['stale'] || $status['current']['status'] !== 'verified' ||
+        ($record['revision'] ?? null) !== $revision || productionSourceCurrentDigest($current) !== $record['currentDigest'] ||
+        !$transition['githubChecksPassed'] || !in_array($transition['history'], ['identical', 'ancestor'], true) ||
+        !is_string($transition['runtimeSha']) || !productionSha($transition['runtimeSha']) ||
+        ($record['evidence']['targetSha'] ?? null) !== $target['mainSha']) {
+        throw new ProductionUpdateFailure('check_source_destination', 'source_transition_requires_check', 409);
+    }
+    if (($record['connection']['operationId'] ?? null) === $operationId) return $status;
+
+    $request ??= 'productionAppRequest';
+    $verifyOrigin ??= 'productionVerifyOrigin';
+    $credentials = productionAppCatalogCredentials($target['source'], $actor, $vault);
+    $reference = productionSourceAppReference($credentials);
+    $targetId = (int) $target['repository']['repositoryId'];
+    $targetRepo = $target['repository']['repository'];
+    $observation = productionAppRepositoryCatalog($target['source'], $actor, 1, $targetId, $request, $vault);
+    if ($reference !== $target['app'] || !isset($observation['selection']) ||
+        $observation['selection'] !== productionSourceSelection($reference, $target)) {
+        throw new ProductionUpdateFailure('check_source_destination', 'source_selection_changed', 409);
+    }
+
+    $active = productionAppCatalogCredentials('active', $actor, $vault);
+    if (productionSourceAppReference($active) !== $current['app'])
+        throw new ProductionUpdateFailure('check_source_destination', 'source_selection_changed', 409);
+    $activePath = productionRepoPath($current['anchor']['repository']);
+    $targetPath = productionRepoPath($targetRepo);
+    $activeToken = productionAppToken($active, ['actions' => 'read', 'actions_variables' => 'read'], $request,
+        (int) $current['anchor']['repositoryId']);
+    $activeApi = static fn (string $step, string $method, string $path): array => $request($step, $activeToken, $method, $path);
+    if (productionActivationValue($activeApi, $activePath) !== $current['anchor']['profile'])
+        throw new ProductionUpdateFailure('check_source_destination', 'current_source_mismatch', 409);
+    if (productionReleaseBusy($activeApi, $activePath, true))
+        throw new ProductionUpdateFailure('check_source_destination', 'operation_in_progress', 409);
+
+    $targetToken = productionAppToken($credentials, ['actions' => 'read', 'contents' => 'read'], $request, $targetId);
+    $targetApi = static fn (string $step, string $method, string $path): array => $request($step, $targetToken, $method, $path);
+    if ($targetPath !== $activePath && productionReleaseBusy($targetApi, $targetPath, true))
+        throw new ProductionUpdateFailure('check_source_destination', 'operation_in_progress', 409);
+    if (productionSourceRuntimeSha($observeRuntime) !== $transition['runtimeSha'])
+        throw new ProductionUpdateFailure('check_source_destination', 'source_selection_changed', 409);
+
+    $verifyOrigin($target['mainSha'], $targetRepo);
+    $ref = $targetApi('read_main', 'GET', $targetPath . '/git/ref/heads/main');
+    if (($ref['ref'] ?? null) !== 'refs/heads/main' || ($ref['object']['sha'] ?? null) !== $target['mainSha'])
+        throw new ProductionUpdateFailure('check_source_destination', 'main_sha_changed', 409);
+
+    $appLock = productionLock('github-app', $vault);
+    $provisionLock = $deployLock = null;
+    try {
+        $provisionLock = productionLock('provision', $directory);
+        $deployLock = productionLock('dispatch_deploy', $directory);
+        if (productionReadSourceDraft($actor, $directory) !== $state ||
+            productionReadSourceTransition($actor, $directory) !== $record ||
+            productionReadCurrentSource($directory) !== $current ||
+            productionSourceCurrentStatus($vault, $directory)['status'] !== 'verified' ||
+            productionSourceAppReference(productionAppCatalogCredentials($target['source'], $actor, $vault)) !== $reference ||
+            productionSourceRuntimeSha($observeRuntime) !== $transition['runtimeSha'] ||
+            $record['checkedAt'] + PRODUCTION_CANDIDATE_TTL <= time() ||
+            $target['checkedAt'] + PRODUCTION_CANDIDATE_TTL <= time()) {
+            throw new ProductionUpdateFailure('check_source_destination', 'source_selection_changed', 409);
+        }
+        $record['connection'] = ['operationId' => $operationId, 'checkedAt' => time()];
         productionWrite($directory . '/repository-transition-' . $actor . '.json', $record);
         return productionSourceStatus($actor, $vault, $directory);
     } finally {

@@ -1809,13 +1809,13 @@ router.post(
     const actor = String(req.user._id);
     if (
       !/^[a-f0-9]{24}$/.test(actor) ||
-      !["save", "discard", "verify-current", "prepare-transition"].includes(action) ||
+      !["save", "discard", "verify-current", "prepare-transition", "check-destination"].includes(action) ||
       typeof operationId !== "string" ||
       !/^[a-f0-9]{32}$/.test(operationId) ||
       !Number.isSafeInteger(revision) ||
       revision < 0 ||
       revision > 9999999999 ||
-      (action === "prepare-transition" && revision < 1)
+      (["prepare-transition", "check-destination"].includes(action) && revision < 1)
     )
       throw new AppError(400, "errors.validation");
 

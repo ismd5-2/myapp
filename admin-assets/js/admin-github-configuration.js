@@ -233,6 +233,24 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
       node("div", notes.join(" · "), "text-break mt-2"),
       node("div", catalogText("transition_pending"), "text-muted")
     );
+    if (!transition.stale && transition.githubChecksPassed && ["identical", "ancestor"].includes(transition.history)) {
+      const connect = node("button", catalogText("check_destination"), "btn btn-sm btn-light-primary mt-2");
+      connect.type = "button";
+      connect.disabled = sourceBusy;
+      connect.onclick = () => changeSourceDraft({ action: "check-destination" }, connect);
+      sourceDraft.append(connect);
+    }
+    if (transition.connectionCheckedAt) {
+      sourceDraft.append(
+        node(
+          "div",
+          catalogText("destination_checked_at") +
+            " · " +
+            date(new Date(transition.connectionCheckedAt * 1000).toISOString()),
+          transition.stale ? "text-warning mt-2" : "text-muted mt-2"
+        )
+      );
+    }
   }
 
   async function readSourceDraft() {
@@ -282,7 +300,8 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
         save: "saved",
         discard: "discarded",
         "verify-current": "current_verified",
-        "prepare-transition": "transition_recorded"
+        "prepare-transition": "transition_recorded",
+        "check-destination": "destination_recorded"
       };
       toast(catalogText(result[input.action]));
     } catch (error) {

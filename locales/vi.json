@@ -619,6 +619,7 @@
       "deploy_failure_details_unavailable": "Chưa có thông tin về nguyên nhân cụ thể. Mở nhật ký GitHub Actions của lượt này để xem chi tiết bước lỗi."
     },
     "steps": {
+      "check_source_destination": "Kiểm tra kết nối máy chủ tới repository đích",
       "prepare_repository_transition": "Kiểm tra điều kiện chuyển repository",
       "verify_current_source": "Xác minh nguồn repository đang dùng",
       "read_repository_source": "Đọc bản nháp nguồn repository",
@@ -703,6 +704,7 @@
       "cleanup_profiles": "Dọn hồ sơ hết sử dụng"
     },
     "reasons": {
+      "source_transition_requires_check": "Kiểm tra lại việc chuyển nguồn. Main của bản nháp cần chứa commit đang chạy và qua kiểm tra GitHub.",
       "current_source_requires_verification": "Xác minh nguồn Production đang dùng trước khi kiểm tra chuyển nguồn.",
       "current_source_missing": "Chưa tìm thấy nguồn đang dùng có bằng chứng kiểm tra kết nối.",
       "current_source_mismatch": "Dữ liệu từ GitHub chưa khớp repository, kết quả kiểm tra hoặc hồ sơ khóa đang dùng.",
@@ -827,6 +829,9 @@
       "full_ci_retry_stale": "Lượt Full CI trước đã thay đổi. Hãy làm mới trạng thái CI rồi thử lại."
     },
     "setup": {
+      "catalog_check_destination": "Kiểm tra kết nối đích",
+      "catalog_destination_checked_at": "Kết nối đích đã xác minh lúc",
+      "catalog_destination_recorded": "Đã ghi lại kết quả kiểm tra kết nối đích.",
       "catalog_prepare_transition": "Kiểm tra chuyển nguồn",
       "catalog_transition_prerequisites": "Xác minh nguồn đang dùng và cập nhật bản nháp để kiểm tra chuyển nguồn.",
       "catalog_transition_runtime": "Runtime đã xác minh",
@@ -839,7 +844,7 @@
       "catalog_transition_checks_passed": "Đã qua kiểm tra sơ bộ GitHub",
       "catalog_transition_checks_failed": "Cần xử lý kiểm tra sơ bộ GitHub",
       "catalog_transition_stale": "Cần kiểm tra lại trước khi tiếp tục",
-      "catalog_transition_pending": "Kiểm tra kết nối máy chủ, các gate phát hành và kích hoạt là các bước riêng.",
+      "catalog_transition_pending": "Kích hoạt cần bằng chứng phát hành riêng.",
       "catalog_transition_recorded": "Đã ghi lại kết quả kiểm tra chuyển nguồn.",
       "catalog_verify_current": "Xác minh nguồn đang dùng",
       "catalog_current_source": "Nguồn Production đang dùng",
@@ -7242,8 +7247,7 @@
     "apply_release": "Áp dụng Docker",
     "apply_release_title": "Áp dụng mã nguồn lên production",
     "apply_release_files": "Docker sẽ build và triển khai {{count}} tệp thay đổi đã lưu.",
-    "apply_run_tests": "Có, chạy test",
-    "apply_skip_tests": "Không chạy test",
+    "apply_required_tests": "Hệ thống kiểm tra mã nguồn và chạy test trước khi build Docker.",
     "apply_cancel": "Hủy",
     "release_applied": "Đã áp dụng trên production · Chưa Push GitHub",
     "release_tests_pending": "Đang chờ kiểm tra",

@@ -50,6 +50,8 @@ Sau khi xác minh nguồn đang dùng và lưu bản nháp đích, chọn **Ki�
 
 Phiếu ghi nhận gắn với revision của bản nháp và mốc nguồn đang dùng. Main hoặc runtime đổi trong lúc kiểm tra làm lượt đó dừng. Sau một giờ hoặc khi bản nháp, App hay mốc nguồn đang dùng đổi, cần kiểm tra lại. Màn hình hiển thị mốc quan sát đã lưu. Kiểm tra kết nối host, gate phát hành và kích hoạt vẫn đánh giá riêng trước khi chuyển nguồn.
 
+Chọn **Kiểm tra kết nối đích** khi bản nháp đã qua kiểm tra GitHub và main đích chứa commit đang chạy. Máy chủ đối chiếu lại SHA, kiểm tra lượt phát hành đang hoạt động ở nguồn hiện tại và đích, rồi đọc main đích qua kết nối Git của máy chủ. Kết quả ghi vào phiếu cùng revision. Nếu quyền đọc Git của máy chủ chưa đủ, kiểm tra cấu hình kết nối đã phê duyệt trước khi thử lại. Kích hoạt cần bằng chứng phát hành riêng.
+
 ## Hồ sơ production
 
 - **Thiết lập** tái sử dụng prefix khi bộ thông tin kết nối không đổi. Nhập lại App hoặc đổi tên repository cùng ID không ngầm xoay khóa SSH.

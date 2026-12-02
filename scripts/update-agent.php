@@ -745,6 +745,11 @@ try {
         require_once __DIR__ . '/production-app.php';
         outputJson(productionPrepareSourceTransition($match[1], (int) $match[2], $match[3], 'observeSourceTransitionRuntime'));
     }
+    if (preg_match('/^production-source check-destination ([a-f0-9]{24}) ([1-9][0-9]{0,9}) ([a-f0-9]{32})$/D',
+        $command, $match)) {
+        require_once __DIR__ . '/production-app.php';
+        outputJson(productionCheckSourceDestination($match[1], (int) $match[2], $match[3], 'observeSourceTransitionRuntime'));
+    }
     if (preg_match('/^production-source (save|discard) ([a-f0-9]{24}) (0|[1-9][0-9]{0,9}) ([a-f0-9]{32})(?: (active|draft) ([1-9][0-9]{0,15}) ([a-f0-9]{64}))?$/D',
         $command, $match) && (($match[1] === 'save') === isset($match[5]))) {
         require_once __DIR__ . '/production-app.php';

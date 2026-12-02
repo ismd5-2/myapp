@@ -238,8 +238,9 @@ try {
         if ($path === '/repos/ismd5-2/myapp/actions/workflows/production-connection-check.yml')
             return ['state' => 'active', 'path' => '.github/workflows/production-connection-check.yml'];
         if (str_ends_with($path, '/actions/variables/' . PRODUCTION_PROFILE_VARIABLE)) {
-            check($method === 'GET' && end($seenScopes) ===
-                ['repository_ids' => [PRODUCTION_REPOSITORY_ID], 'permissions' => ['actions_variables' => 'read']]);
+            $scope = end($seenScopes);
+            check($method === 'GET' && $scope['repository_ids'] === [PRODUCTION_REPOSITORY_ID] &&
+                in_array($scope['permissions'], [['actions_variables' => 'read'], ['actions' => 'read', 'actions_variables' => 'read']], true));
             return ['value' => $observedPrefix];
         }
         return $catalog($step, $token, $method, $path, $body);
@@ -312,16 +313,68 @@ try {
     $beforeTransition = productionReadProvision($directory);
     $prepare = static fn (string $nonce, ?callable $observer = null): array =>
         productionPrepareSourceTransition($owner, 5, str_repeat($nonce, 32), $observer ?? $runtime, $transitionApi, $vault, $directory);
+    fails('source_transition_requires_check', fn () =>
+        productionCheckSourceDestination($owner, 5, str_repeat('d', 32), $runtime, $transitionApi,
+            static fn () => throw new LogicException('unexpected origin probe'), $vault, $directory));
     $receipt = $prepare('1')['transition'];
     check($receipt['history'] === 'ancestor' && $receipt['githubChecksPassed'] && !$receipt['stale']);
     check($receipt['runtimeSha'] === str_repeat('d', 40) && $receipt['targetSha'] === str_repeat('a', 40));
     check(productionReadProvision($directory) === $beforeTransition);
     check($prepare('1', static fn () => throw new LogicException('unexpected runtime probe'))['transition'] === $receipt);
     check($compareCalls === 1);
+    $busyRepository = null;
+    $busyQueries = [];
+    $destinationApi = static function (string $step, string $token, string $method, string $path, ?array $body = null)
+        use ($transitionApi, &$seenScopes, &$busyRepository, &$busyQueries): array {
+        if (str_contains($path, '/runs?branch=main&event=workflow_dispatch&per_page=30&status=')) {
+            check($method === 'GET');
+            $isActive = str_starts_with($path, '/repos/ismd5-2/myapp/');
+            $expectedScope = $isActive
+                ? ['repository_ids' => [PRODUCTION_REPOSITORY_ID], 'permissions' => ['actions' => 'read', 'actions_variables' => 'read']]
+                : ['repository_ids' => [987654321], 'permissions' => ['actions' => 'read', 'contents' => 'read']];
+            check(end($seenScopes) === $expectedScope);
+            $source = $isActive ? 'active' : 'target';
+            $busyQueries[$source] = ($busyQueries[$source] ?? 0) + 1;
+            return ['workflow_runs' => $busyRepository === $source && str_ends_with($path, '&status=queued') ? [['status' => 'queued']] : []];
+        }
+        return $transitionApi($step, $token, $method, $path, $body);
+    };
+    $probesMade = 0;
+    $origin = static function (string $sha, string $name) use (&$probesMade): void {
+        check($sha === str_repeat('a', 40) && $name === 'ismd5-2/other-release');
+        $probesMade++;
+    };
+    $destination = static fn (string $nonce, ?callable $probe = null, ?callable $observer = null): array =>
+        productionCheckSourceDestination($owner, 5, str_repeat($nonce, 32), $observer ?? $runtime,
+            $destinationApi, $probe ?? $origin, $vault, $directory);
+    foreach (['active', 'target'] as $repository) {
+        $busyRepository = $repository;
+        fails('operation_in_progress', fn () => $destination('d'));
+        check($probesMade === 0);
+    }
+    $busyRepository = null;
+    fails('git_origin_unreachable', fn () => $destination('d', static fn () =>
+        throw new ProductionUpdateFailure('check_git_origin', 'git_origin_unreachable')));
+    check(!isset(productionSourceStatus($owner, $vault, $directory)['transition']['connectionCheckedAt']));
+    $lateMain = str_repeat('b', 40);
+    fails('main_sha_changed', fn () => $destination('d'));
+    $lateMain = str_repeat('a', 40);
+    $runtimeObservations = 0;
+    $destinationRace = static function () use (&$runtimeObservations): array {
+        return ['state' => 'VERIFIED', 'deployedSha' => str_repeat(++$runtimeObservations === 1 ? 'd' : 'e', 40)];
+    };
+    fails('source_selection_changed', fn () => $destination('d', observer: $destinationRace));
+    $connected = $destination('d')['transition'];
+    check(is_int($connected['connectionCheckedAt']) && !$connected['stale'] && $probesMade === 3);
+    check($destination('d', static fn () => throw new LogicException('origin probe repeated'))['transition'] === $connected);
+    check($probesMade === 3 && $busyQueries['active'] >= 10 && $busyQueries['target'] >= 10);
+    check(productionReadProvision($directory) === $beforeTransition);
     foreach (['behind' => 'behind', 'diverged' => 'diverged', 'unknown' => 'unknown'] as $status => $expected) {
         $comparison = $status;
         check($prepare(['behind' => '2', 'diverged' => '3', 'unknown' => '4'][$status])['transition']['history'] === $expected);
     }
+    check(!isset(productionSourceStatus($owner, $vault, $directory)['transition']['connectionCheckedAt']));
+    fails('source_transition_requires_check', fn () => $destination('e'));
     check($prepare('5', static fn () => ['state' => 'DRIFT'])['transition']['runtimeSha'] === null);
     check($compareCalls === 4);
     $probes = 0;
