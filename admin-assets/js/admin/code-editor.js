@@ -1575,11 +1575,7 @@
         }
         summary.append(details);
       } else {
-        Object.assign(options, {
-          input: "radio",
-          inputOptions: { run: t("apply_run_tests"), skip: t("apply_skip_tests") },
-          inputValue: "run"
-        });
+        summary.append(node("p", t("apply_required_tests"), "text-muted mt-3 mb-0"));
       }
       try {
         return await window.Swal.fire(options);
@@ -1617,12 +1613,12 @@
       const changes = await changesForRelease();
       if (!changes) return;
       const selection = await reviewRelease(changes);
-      if (!selection?.isConfirmed || !["run", "skip"].includes(selection.value) || !alive()) return;
+      if (!selection?.isConfirmed || !alive()) return;
       if (changed()) {
         App.toast(t("save_all_first"), true);
         return;
       }
-      await submitPublication("apply", { revision: changes.revision, runTests: selection.value === "run" });
+      await submitPublication("apply", { revision: changes.revision, runTests: true });
     }
     async function publish() {
       const changes = await changesForRelease();

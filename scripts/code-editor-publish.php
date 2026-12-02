@@ -453,7 +453,7 @@ function editorStart(string $id, string $sha, string $input, string $mode = 'pus
                 !preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $decoded['repository'])))
                 throw new RuntimeException('publish_path');
             if (($decoded['unlimited'] ?? false) !== true && strlen($input) > 20971520) throw new RuntimeException('publish_limit');
-            $files = editorFiles($decoded);
+            editorFiles($decoded);
             if ($mode === 'push' && ($details = editorCommitDetails($decoded)) !== null) {
                 $decoded = array_replace($decoded, $details);
                 $state['customCommit'] = true;
@@ -461,18 +461,11 @@ function editorStart(string $id, string $sha, string $input, string $mode = 'pus
             if (in_array($mode, ['apply', 'check'], true)) {
                 if (!is_bool($decoded['runTests'] ?? null) || !preg_match('/^[a-f0-9]{40}$/D', $decoded['runtimeSha'] ?? '')
                     || !preg_match('/^[a-f0-9]{24}$/D', $decoded['owner'] ?? '')) throw new RuntimeException('publish_path');
-                foreach ($files as $file) {
-                    if (preg_match('~^(?:package(?:-lock)?\.json|(?:app|server)\.js|(?:services|routers)/codeEditor[^/]*)$~iD', $file['path'])) {
-                        $state['step'] = 'preparing';
-                        $state['tests'] = 'not_started';
-                        $state['blockedPath'] = $file['path'];
-                        throw new RuntimeException('publish_protected_path');
-                    }
-                }
-                $state['tests'] = $decoded['runTests'] ? 'pending' : 'skipped';
+                $decoded['runTests'] = true;
+                $state['tests'] = 'pending';
             }
         } catch (Throwable $e) {
-            $code = in_array($e->getMessage(), ['publish_limit','publish_path','publish_protected_path','publish_secret','publish_commit_details'], true)
+            $code = in_array($e->getMessage(), ['publish_limit','publish_path','publish_secret','publish_commit_details'], true)
                 ? $e->getMessage() : 'publish_path';
             $state = array_merge($state, ['status' => 'failed', 'code' => $code]);
             editorWrite($receipt, $state);
@@ -572,6 +565,12 @@ function editorWorker(string $id, string $base): void {
             $mode = $state['mode'] ?? 'push';
             if ($mode === 'push') $details = editorCommitDetails($submission);
             $apply = $mode === 'apply';
+            // Receipts queued by an older host must also pass checks before applying.
+            if ($apply && ($submission['runTests'] ?? null) !== true) {
+                $submission['runTests'] = true;
+                editorWrite($input, $submission);
+                $set('checking', ['tests' => 'pending']);
+            }
             $previousMask = umask(0022);
             try {
                 if ($mode !== 'push') {
@@ -590,48 +589,52 @@ function editorWorker(string $id, string $base): void {
             editorCommit($tree, $id, $details);
             $sha = editorGit(['rev-parse', 'HEAD'], $tree);
             $set('checking', ['sha' => $sha]);
-            if (!$apply || $submission['runTests']) {
-                $set('checking', ['step' => 'runner']);
-                // Candidate tests cannot access host GitHub/SSH credentials, network, Docker socket or production writes.
-                $runner = 'quangit-editor-checks:' . $id;
-                $runnerDir = editorDir() . '/runner-' . $id;
-                mkdir($runnerDir, 0700, true);
-                foreach (['package.json', 'package-lock.json'] as $name)
-                    file_put_contents($runnerDir . '/' . $name, editorGit(['show', $base . ':' . $name]) . "\n");
-                file_put_contents($runnerDir . '/Dockerfile', "FROM " . EDITOR_CHECKS_IMAGE . "\n"
-                    . "RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git python3 jq php-cli php-curl php-mbstring php-xml openssl libzstd1 curl iproute2 openssh-client procps rsync unzip "
-                    . "&& rm -rf /var/lib/apt/lists/*\n"
-                    . "WORKDIR /app\nCOPY --chmod=0644 package.json package-lock.json ./\n"
-                    . "RUN npm ci --include=dev --ignore-scripts --no-audit\nUSER node\n");
-                editorCommand(['docker', 'build', '--progress=plain', '--memory=512m', '-t', $runner, $runnerDir], APP_DIR, 600,
-                              editorDir() . '/' . $id . '.runner.log');
-                $set('checking', ['step' => 'checks']);
-                $script = 'set -eu; test "$(id -u)" = 1000; test ! -S /var/run/docker.sock; test ! -e /run/secrets/system_update_key; test ! -e /www/server/app-update/github-token; '
-                    . 'cp -R /source/. /candidate/; rm -f /candidate/.git; cd /candidate; mkdir node_modules; '
-                    . 'for dependency in /app/node_modules/* /app/node_modules/.bin; do ln -s "$dependency" node_modules/; done; '
-                    . 'git init -q; git config user.name Fixture; git config user.email fixture@localhost; echo node_modules >> .git/info/exclude; git add -A; git commit -qm snapshot; '
-                    . 'node scripts/ci-fast.js';
-                editorCommand(['docker', 'run', '--rm', '--name', 'editor-check-' . $id,
-                    '--log-driver=none', '--network=none', '--read-only', '--user=1000:1000', '--cap-drop=ALL',
-                    '--security-opt=no-new-privileges', '--pids-limit=192', '--memory=1024m', '--cpus=1',
-                    '--tmpfs', '/candidate:rw,exec,nosuid,nodev,size=512m,uid=1000,gid=1000',
-                    '--tmpfs', '/tmp:rw,exec,nosuid,nodev,size=768m,uid=1000,gid=1000',
-                    '-v', $tree . ':/source:ro', '-e', 'NODE_ENV=test', '-e', 'CACHE_DRIVER=memory',
-                    '-e', 'CI=true', '-e', 'QUANGIT_TEST_CONCURRENCY=2',
-                    '-e', 'QUANGIT_EDITOR_CHECK_PHASES=1',
-                    '-e', 'CI_CHANGED_FILES=' . implode("\n", $paths),
-                    '-e', 'JWT_SECRET=ci-only-long-random-secret-value-not-for-production',
-                    '-e', 'TOTP_ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-                    '-e', 'APP_NAME=Test Application', '-e', 'APP_URL=http://localhost:3000',
-                    '--entrypoint', 'sh', $runner, '-c', $script], APP_DIR, 900, editorDir() . '/' . $id . '.checks.log',
-                    switchPhase: function (string $line) use ($id, $set, &$state): ?string {
-                        if (($state['step'] ?? '') !== 'checks' || $line !== 'QUANGIT_EDITOR_CHECK_PHASE tests') return null;
-                        $set('checking', ['step' => 'tests']);
-                        return editorDir() . '/' . $id . '.tests.log';
-                    });
-                if ($state['step'] === 'checks') $set('checking', ['unitTestsSkipped' => true]);
-                if ($mode !== 'push') $set('checking', ['tests' => 'passed']);
+            $set('checking', ['step' => 'runner']);
+            // Candidate tests cannot access host GitHub/SSH credentials, network, Docker socket or production writes.
+            $runner = 'quangit-editor-checks:' . $id;
+            $runnerDir = editorDir() . '/runner-' . $id;
+            mkdir($runnerDir, 0700, true);
+            $dependencyRef = $mode === 'push' ? $base : $sha;
+            foreach (['package.json', 'package-lock.json'] as $name)
+                file_put_contents($runnerDir . '/' . $name, editorGit(['show', $dependencyRef . ':' . $name], $tree) . "\n");
+            file_put_contents($runnerDir . '/Dockerfile', "FROM " . EDITOR_CHECKS_IMAGE . "\n"
+                . "RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates git python3 jq php-cli php-curl php-mbstring php-xml openssl libzstd1 curl iproute2 openssh-client procps rsync unzip "
+                . "&& rm -rf /var/lib/apt/lists/*\n"
+                . "RUN install -d -o node -g node /app\nWORKDIR /app\n"
+                . "COPY --chown=node:node --chmod=0644 package.json package-lock.json ./\n"
+                . "USER node\nRUN npm ci --include=dev --ignore-scripts --no-audit\n");
+            editorCommand(['docker', 'build', '--progress=plain', '--memory=512m', '-t', $runner, $runnerDir], APP_DIR, 600,
+                          editorDir() . '/' . $id . '.runner.log');
+            $set('checking', ['step' => 'checks']);
+            $script = 'set -eu; test "$(id -u)" = 1000; test ! -S /var/run/docker.sock; test ! -e /run/secrets/system_update_key; test ! -e /www/server/app-update/github-token; '
+                . 'cp -R /source/. /candidate/; rm -f /candidate/.git; cd /candidate; mkdir node_modules; '
+                . 'for dependency in /app/node_modules/* /app/node_modules/.bin; do ln -s "$dependency" node_modules/; done; '
+                . 'git init -q; git config user.name Fixture; git config user.email fixture@localhost; echo node_modules >> .git/info/exclude; git add -A; git commit -qm snapshot; '
+                . 'node scripts/ci-fast.js';
+            editorCommand(['docker', 'run', '--rm', '--name', 'editor-check-' . $id,
+                '--log-driver=none', '--network=none', '--read-only', '--user=1000:1000', '--cap-drop=ALL',
+                '--security-opt=no-new-privileges', '--pids-limit=192', '--memory=1024m', '--cpus=1',
+                '--tmpfs', '/candidate:rw,exec,nosuid,nodev,size=512m,uid=1000,gid=1000',
+                '--tmpfs', '/tmp:rw,exec,nosuid,nodev,size=768m,uid=1000,gid=1000',
+                '-v', $tree . ':/source:ro', '-e', 'NODE_ENV=test', '-e', 'CACHE_DRIVER=memory',
+                '-e', 'CI=true', '-e', 'QUANGIT_TEST_CONCURRENCY=2',
+                '-e', 'QUANGIT_EDITOR_CHECK_PHASES=1',
+                '-e', 'QUANGIT_EDITOR_REQUIRE_TESTS=' . ($mode === 'push' ? '0' : '1'),
+                '-e', 'CI_CHANGED_FILES=' . implode("\n", $paths),
+                '-e', 'JWT_SECRET=ci-only-long-random-secret-value-not-for-production',
+                '-e', 'TOTP_ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+                '-e', 'APP_NAME=Test Application', '-e', 'APP_URL=http://localhost:3000',
+                '--entrypoint', 'sh', $runner, '-c', $script], APP_DIR, 900, editorDir() . '/' . $id . '.checks.log',
+                switchPhase: function (string $line) use ($id, $set, &$state): ?string {
+                    if (($state['step'] ?? '') !== 'checks' || $line !== 'QUANGIT_EDITOR_CHECK_PHASE tests') return null;
+                    $set('checking', ['step' => 'tests']);
+                    return editorDir() . '/' . $id . '.tests.log';
+                });
+            if ($state['step'] !== 'tests') {
+                if ($mode !== 'push') throw new RuntimeException('ci_incomplete');
+                $set('checking', ['unitTestsSkipped' => true]);
             }
+            if ($mode !== 'push') $set('checking', ['tests' => 'passed']);
             if ($mode === 'check') {
                 $set('checked');
                 return;

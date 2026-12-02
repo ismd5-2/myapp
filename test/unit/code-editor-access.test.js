@@ -146,19 +146,17 @@ test("batch publish needs both grants, recent auth and a persisted audit intent 
     assert.deepEqual(submissions.at(-1), { owner: actors.release._id, revision: "c".repeat(64), ...details });
     assert.deepEqual({ ...intents.at(-1).metadata }, { revision: "c".repeat(64) });
     assert.equal((await send("source", recent, "apply", { runTests: false })).status, 403);
-    assert.equal((await send("release", recent, "apply")).status, 400);
     assert.equal((await send("release", recent, "apply", { runTests: "false" })).status, 400);
     assert.equal(submissions.length, 2);
-    for (const runTests of [true, false]) {
+    for (const runTests of [true, false, undefined]) {
       assert.equal((await send("release", recent, "apply", { runTests })).status, 200);
       assert.deepEqual(submissions.at(-1), {
         owner: actors.release._id,
         revision: "c".repeat(64),
-        apply: true,
-        runTests
+        apply: true
       });
       assert.equal(intents.at(-1).action, "code-editor.apply.requested");
-      assert.equal(intents.at(-1).metadata.runTests, runTests);
+      assert.equal(intents.at(-1).metadata.runTests, true);
     }
   } finally {
     server.closeAllConnections();

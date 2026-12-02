@@ -742,18 +742,18 @@ test(
         (await api(own.page, "/file?path=ui/nested/test.php", null, "GET")).json.data.content,
         "<?php echo 1;"
       );
-      stage = "Apply source with explicit test choice and Docker logs";
+      stage = "Apply source with required tests and Docker logs";
       const applied = [],
         pushed = [],
         logOffsets = [];
       const testedReceipt = { id: "b".repeat(24), mode: "apply", liveProgress: true };
-      const skippedReceipt = {
+      const buildFailedReceipt = {
         id: "c".repeat(24),
         mode: "apply",
         liveProgress: true,
         status: "failed",
         step: "build",
-        tests: "skipped",
+        tests: "passed",
         exitStatus: 23,
         logs: { build: { lines: ["Docker build started", "Docker build failed"] } }
       };
@@ -768,7 +768,7 @@ test(
               data: {
                 revision: "a".repeat(64),
                 files: [
-                  { path: "first.js", action: "modified" },
+                  { path: "server.js", action: "modified" },
                   { path: "second.css", action: "added" }
                 ]
               }
@@ -781,7 +781,7 @@ test(
             body: JSON.stringify({ success: true, data: { repository: "ismd5-2/myapp", branch: "main" } })
           });
         }
-        if (req.url().includes("/code-editor/git/diff?path=first.js")) {
+        if (req.url().includes("/code-editor/git/diff?path=server.js")) {
           return req.respond({
             status: 200,
             contentType: "application/json",
@@ -799,7 +799,7 @@ test(
             contentType: "application/json",
             body: JSON.stringify({
               success: true,
-              data: payload.runTests ? { ...testedReceipt, status: "queued" } : skippedReceipt
+              data: applied.length === 1 ? { ...testedReceipt, status: "queued" } : buildFailedReceipt
             })
           });
         }
@@ -808,7 +808,7 @@ test(
           return req.respond({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify({ success: true, data: [skippedReceipt] })
+            body: JSON.stringify({ success: true, data: [buildFailedReceipt] })
           });
         if (url.pathname.endsWith("/code-editor/publication/log") && url.searchParams.get("phase") === "build") {
           const offset = Number(url.searchParams.get("offset"));
@@ -843,10 +843,13 @@ test(
       const openApply = async () => {
         await own.page.waitForSelector(applySelector + ":enabled");
         await own.page.$eval(applySelector, e => e.click());
-        await own.page.waitForSelector('.swal2-radio input[value="run"]:checked');
+        await own.page.waitForFunction(() =>
+          document.querySelector(".swal2-html-container")?.innerText.includes("Source checks and tests run")
+        );
+        assert.equal(await own.page.$(".swal2-radio input"), null);
         assert.deepEqual(
           await own.page.$$eval(".swal2-html-container details > summary", rows => rows.map(row => row.textContent)),
-          ["Modified · first.js", "Added · second.css"]
+          ["Modified · server.js", "Added · second.css"]
         );
       };
       await openApply();
@@ -904,7 +907,6 @@ test(
       );
 
       await openApply();
-      await own.page.$eval('.swal2-radio input[value="skip"]', e => e.click());
       await own.page.$eval(".swal2-confirm", e => e.click());
       const buildLog = release + ' [data-editor-release-log="build"]';
       const releaseSummary = release + " > details > summary";
@@ -923,14 +925,14 @@ test(
           return (
             panel?.querySelector('[data-release-step="build"][data-state="failed"]') &&
             panel.innerText.includes("Release stopped") &&
-            panel.innerText.includes("Tests skipped by operator") &&
+            panel.innerText.includes("Source checks and tests passed") &&
             panel.innerText.includes("Exit status: 23")
           );
         },
         {},
         release
       );
-      assert.ok(await own.page.$(release + ' [data-release-step="tests"][data-state="skipped"]'));
+      assert.ok(await own.page.$(release + ' [data-release-step="tests"][data-state="done"]'));
       await own.page.$eval(buildLog, e => e.click());
       await own.page.waitForFunction(
         selector => document.querySelector(selector + " pre")?.textContent.includes("Docker build failed"),
@@ -985,7 +987,7 @@ test(
       );
       assert.deepEqual(applied, [
         { revision: "a".repeat(64), runTests: true },
-        { revision: "a".repeat(64), runTests: false }
+        { revision: "a".repeat(64), runTests: true }
       ]);
       assert.deepEqual(pushed, [], "Apply does not Push GitHub");
 

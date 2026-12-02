@@ -497,16 +497,29 @@ check($result['status']==='failed' && $result['code']==='publish_path');
 check(editorStatus($id)===$result);
 check(editorStart($id,$sha,'{}')===$result);
 check(!is_file(editorDir().'/'.$id.'.input'));
-$protectedFile = ['path'=>'server.js','beforeHash'=>str_repeat('0',64),'base64'=>base64_encode('const source = 1;')];
-foreach ([true,false] as $runTests) {
-    $blockedId = str_repeat($runTests ? '1' : '2',24);
-    $blocked = editorStart($blockedId,$sha,json_encode([
-        'files'=>[$protectedFile],'owner'=>str_repeat('a',24),'runtimeSha'=>$sha,'runTests'=>$runTests
-    ]),'apply');
-    check($blocked['status']==='failed' && $blocked['code']==='publish_protected_path');
-    check($blocked['step']==='preparing' && $blocked['blockedPath']==='server.js' && $blocked['tests']==='not_started');
-    check(editorStatus($blockedId)===$blocked && !is_file(editorDir().'/'.$blockedId.'.input'));
+$bin = $temp.'/bin';
+mkdir($bin,0700);
+file_put_contents($bin.'/nohup', "#!/bin/sh\\nexit 0\\n");
+chmod($bin.'/nohup',0700);
+$oldPath = getenv('PATH');
+putenv('PATH='.$bin.':'.$oldPath);
+$paths = ['server.js','app.js','package.json','package-lock.json','services/codeEditorPublish.js','routers/codeEditor.js'];
+$files = array_map(fn($path)=>['path'=>$path,'beforeHash'=>null,'base64'=>base64_encode('fixture')],$paths);
+foreach (['apply','check'] as $mode) {
+    $receiptId = str_repeat($mode === 'apply' ? '1' : '2',24);
+    $receipt = editorStart($receiptId,$sha,json_encode([
+        'files'=>$files,'owner'=>str_repeat('a',24),'runtimeSha'=>$sha,'runTests'=>false
+    ]),$mode);
+    check($receipt['status']==='queued' && $receipt['tests']==='pending');
+    $inputPath = editorDir().'/'.$receiptId.'.input';
+    $saved = json_decode(file_get_contents($inputPath),true);
+    check($saved['runTests']===true && array_column($saved['files'],'path')===$paths);
+    unlink($inputPath);
+    unlink(editorDir().'/'.$receiptId.'.json');
 }
+putenv('PATH='.$oldPath);
+unlink($bin.'/nohup');
+rmdir($bin);
 $log=editorDir().'/'.$id.'.checks.log';
 file_put_contents($log, "Fixture failed in services/example.js:5\nAuthorization: Bearer fake\n" . str_repeat("fixture line\n", 45));
 $page=editorLogPage($id,'checks',0);
