@@ -6,8 +6,9 @@ Mở **Hệ thống nâng cao → Mã nguồn & trợ lý AI → Trình chỉnh 
 Tìm tên file bằng Ctrl/⌘+P, mở các file thành tab và dùng **So với bản đã lưu**
 để kiểm tra phần còn đang sửa. **Lưu tất cả** ghi từng bản nháp với revision
 riêng. Xem **File đã thay đổi**, rồi chọn **Kiểm tra** hoặc **Áp dụng Docker**.
-Đối chiếu danh sách trong hộp xác nhận. Hệ thống bắt buộc chạy kiểm thử trên
-đúng bản nháp trước khi build Docker. Theo dõi biên nhận nếu mất kết nối hoặc
+Dùng **Đồng bộ mã nguồn hệ thống** để lấy cây Git, rồi đối chiếu danh sách trong
+hộp xác nhận. Hệ thống chạy kiểm thử đúng bản nháp trước khi build Docker.
+Biên nhận liệt kê các tệp chờ phát hành qua GitHub, Android hoặc quy trình host. Theo dõi biên nhận nếu mất kết nối hoặc
 trang được tải lại.
 
 Áp dụng cục bộ trực tiếp là luồng một primary. Dùng thử trên lab trước khi áp

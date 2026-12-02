@@ -2288,9 +2288,11 @@ proxy and roll forward to a fixed Dashboard build to restore Admin access.
 
 Dùng [hướng dẫn tự sửa mã và phát hành](docs/LOCAL_DEVELOPMENT_RELEASE.md) để
 kiểm tra một commit trên lab, ký và chuyển image Docker, hoặc chẩn đoán dự án
-Compose qua SSH. Luồng Áp dụng Docker trong Admin chạy kiểm thử bắt buộc trên
-bản nháp đã xác nhận trước khi build và qua cổng xác minh hiện có cho primary
-duy nhất. Gói cục bộ có quy trình xác minh riêng trước khi nhập
+Compose qua SSH. Code Editor lấy cây Git từ updater qua các phần ZIP đã
+xác minh trên kết nối SSH hiện có. Luồng Áp dụng Docker chạy kiểm thử bắt buộc
+trên bản nháp đã xác nhận trước khi build và qua cổng xác minh cho primary.
+Tệp chỉ dùng cho GitHub Actions, Android hoặc cấu hình host chờ quy trình
+phát hành tương ứng. Gói cục bộ có quy trình xác minh riêng trước khi nhập
 image; Fleet vẫn phát hành theo quy trình đã cấp quyền cho cụm.
 ## GitHub App và danh tính CI — 01/12/2026
 

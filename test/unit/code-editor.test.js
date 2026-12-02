@@ -7,6 +7,7 @@ const os = require("node:os");
 const yazl = require("yazl");
 const { createService, analyze, relative } = require("../../services/codeEditor");
 const permissions = require("../../services/adminPermissions");
+const crypto = require("node:crypto");
 const owner = "a".repeat(24),
   other = "b".repeat(24);
 async function fixture(t) {
@@ -26,6 +27,54 @@ async function zip(entries) {
   archive.end();
   return result;
 }
+test("Code Editor syncs the Git tree and replaces binary files with a revision check", async t => {
+  const { editor } = await fixture(t);
+  const sha = "e".repeat(40);
+  const oldValues = { RELEASE_SHA: process.env.RELEASE_SHA, UPDATE_SSH_ENABLED: process.env.UPDATE_SSH_ENABLED };
+  Object.assign(process.env, { RELEASE_SHA: sha, UPDATE_SSH_ENABLED: "true" });
+  t.after(() => {
+    for (const [name, value] of Object.entries(oldValues)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  const archive = await zip([
+    [".github/workflows/code.yml", "name: Example\n"],
+    ["Dockerfile", "FROM node:22\n"],
+    ["docker-compose.yml", "services: {}\n"],
+    ["android/app/src/main/Test.kt", "fun main() {}\n"],
+    ["scripts/release.sh", "#!/bin/sh\n"],
+    ["media/image.bin", Buffer.from([0, 1, 2])]
+  ]);
+  const digest = crypto.createHash("sha256").update(archive).digest("hex");
+  t.mock.method(require("../../services/systemUpdates"), "run", async command => {
+    if (command === "editor-source-head") return { head: sha, main: sha };
+    assert.equal(command, "editor-source " + sha + " 0");
+    return { sha, offset: 0, size: archive.length, digest, data: archive.toString("base64") };
+  });
+  assert.equal((await editor.seed(owner)).count, 6);
+  assert.match((await editor.read(owner, ".github/workflows/code.yml")).content, /Example/);
+  assert.match((await editor.read(owner, "Dockerfile")).content, /node:22/);
+  assert.equal((await editor.entries(owner, "android/app/src/main"))[0].name, "Test.kt");
+  const filename = "media/image.bin";
+  const original = await editor.metadata(owner, filename);
+  const base64 = Buffer.from([3, 0, 4, 1]).toString("base64");
+  await assert.rejects(editor.upload(owner, { path: filename, base64, revision: "wrong" }), /conflict/);
+  await editor.upload(owner, { path: filename, base64, revision: original.revision });
+  const snapshot = await editor.publicationSnapshot(owner);
+  assert.equal(snapshot.baseSha, sha);
+  assert.deepEqual(snapshot.files, [{ path: filename, beforeHash: original.revision, base64 }]);
+  assert.deepEqual(await editor.diff(owner, filename), {
+    path: filename,
+    baseSha: sha,
+    binary: true,
+    originalSize: 3,
+    modifiedSize: 4
+  });
+  assert.equal((await editor.sync(owner)).conflicts.length, 0);
+  await assert.rejects(editor.create(owner, { path: ".env" }), /invalid_path/);
+});
+
 test("editor files: owner isolation, revision CAS, previous version and atomic concurrent save", async t => {
   const { editor } = await fixture(t);
   await editor.create(owner, { path: "src", directory: true });
@@ -282,7 +331,7 @@ test("editor checks and formatting parse code without executing it", async () =>
   assert.equal(globalThis.__editorExecuted, undefined);
   assert.equal((await analyze({ path: "custom.unknown", content: "hello" })).supported, false);
   await assert.rejects(
-    analyze({ path: "large.js", content: "x".repeat(2 * 1024 * 1024 + 1) }),
+    analyze({ path: "large.js", content: "x".repeat(4 * 1024 * 1024 + 1) }),
     /code_editor.file_too_large/
   );
 });

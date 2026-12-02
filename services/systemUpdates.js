@@ -95,6 +95,8 @@ function allowed(command) {
     command === "assistant-status" ||
     editorSubmission.test(command) ||
     /^editor-status [a-f0-9]{24}$/.test(command) ||
+    command === "editor-source-head" ||
+    /^editor-source [a-f0-9]{40} (0|[1-9][0-9]{0,8})$/.test(command) ||
     /^editor-log [a-f0-9]{24} (runner|checks|tests|build|rollout|push) [0-9]{1,6}$/.test(command) ||
     /^editor-tools [a-f0-9]{24} (start|state|input|resize|interrupt|debug|file|stop)$/.test(command) ||
     /^editor-git [a-f0-9]{40}$/.test(command) ||
@@ -450,7 +452,9 @@ async function run(command, input = "") {
         ? Infinity
         : command.startsWith("editor-tools ")
           ? 16 * 1024 * 1024
-          : 262144;
+          : command.startsWith("editor-source ")
+            ? 6 * 1024 * 1024
+            : 262144;
   const config = settings();
   if (!(await available())) throw new AppError(503, "errors.service_unavailable");
   const privateKey = await fs.readFile(config.privateKeyPath, "utf8");
