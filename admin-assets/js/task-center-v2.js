@@ -25,7 +25,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   const selected = new Set();
   const focusTask = new URLSearchParams(location.search).get("task") || "";
   const active = () => !ended && panel.isConnected;
-  const t = key => App.t(`frontend.task_center_v2.${key}`);
+  const t = (key, vars) => App.t(`frontend.task_center_v2.${key}`, vars);
   const node = (tag, text = "", className = "") => {
     const element = document.createElement(tag);
     if (text !== "") element.textContent = text;
@@ -722,6 +722,17 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
           addField(details, label, value);
         content.replaceChildren(details);
         renderProgress(content, task);
+        const ci = currentDetail?.ciProgress;
+        if (ci) {
+          const summary = ci.unavailable
+            ? t("ci_progress_unavailable")
+            : t(ci.completeList ? "ci_progress_complete_list" : "ci_progress_observed", ci);
+          content.append(node("div", summary, "text-muted mt-3"));
+          for (const item of ci.running || [])
+            content.append(
+              node("div", t(item.step ? "ci_progress_job_step" : "ci_progress_job_running", item), "text-muted")
+            );
+        }
         if (task.metadata && Object.keys(task.metadata).length) {
           content.append(node("h4", t("safe_metadata"), "fs-6 fw-bold mt-5"));
           const pre = node("pre", JSON.stringify(task.metadata, null, 2), "bg-light rounded p-3 text-wrap");
@@ -877,7 +888,9 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     content.append(node("div", t("loading"), "text-muted"));
     if (!dialog.open) dialog.showModal();
     try {
-      const result = await api("/api/admin/system/tasks/" + encodeURIComponent(id), { signal: controller.signal });
+      const result = await api("/api/admin/system/tasks/" + encodeURIComponent(id) + "?nativeProgress=true", {
+        signal: controller.signal
+      });
       if (!active() || generation !== detailGeneration || controller.signal.aborted) return;
       const frame = createDialogFrame(result.task);
       currentDetail = result;

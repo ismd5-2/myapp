@@ -250,15 +250,22 @@ async function summary({ user } = {}) {
       : { restricted: true }
   };
 }
-async function get({ user, id }) {
+async function get({ user, id, nativeProgress = false }) {
   const task = await SystemTask.findById(objectId(id)).select("+_trash").populate("actor", "name email").lean();
   if (!task || !access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
-  const [eventCount, stepsCount, lock] = await Promise.all([
+  const [eventCount, stepsCount, lock, ciProgress] = await Promise.all([
     access.canReadLogs(user, task) ? TaskEvent.countDocuments({ taskId: task._id }) : Promise.resolve(null),
     access.canReadLogs(user, task) ? TaskStep.countDocuments({ taskId: task._id }) : Promise.resolve(null),
-    permissionsForLocks(user) ? locks.inspectTaskLock(task).catch(() => ({ unavailable: true })) : Promise.resolve(null)
+    permissionsForLocks(user)
+      ? locks.inspectTaskLock(task).catch(() => ({ unavailable: true }))
+      : Promise.resolve(null),
+    nativeProgress && task.sourceNamespace === "github-actions"
+      ? require("./adapters/githubActions")
+          .jobProgress(task)
+          .catch(() => ({ unavailable: true }))
+      : null
   ]);
-  return { task: serialized(task, user), eventCount, stepsCount, lock };
+  return { task: serialized(task, user), eventCount, stepsCount, lock, ...(ciProgress && { ciProgress }) };
 }
 function permissionsForLocks(user) {
   const p = require("../adminPermissions");

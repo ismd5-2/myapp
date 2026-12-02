@@ -820,6 +820,10 @@ try {
         require_once __DIR__ . '/production-updates.php';
         outputJson(ciEconomyRuns());
     }
+    if (preg_match('/^ci-economy-run ([1-9][0-9]{0,14}) ([1-9][0-9]{0,3})$/D', $command, $match)) {
+        require_once __DIR__ . '/production-updates.php';
+        outputJson(ciEconomyExactRun((int) $match[1], (int) $match[2]));
+    }
     if (preg_match('/^ci-economy-jobs ([1-9][0-9]{0,14}) ([1-9][0-9]{0,3})$/D', $command, $match)) {
         require_once __DIR__ . '/production-updates.php';
         outputJson(ciEconomyJobs((int) $match[1], (int) $match[2]));

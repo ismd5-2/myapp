@@ -1,5 +1,14 @@
 "use strict";
 const ci = require("../../ciEconomy");
+function identity(sourceId) {
+  const [repo, id, attempt, extra] = String(sourceId || "").split(":");
+  return repo === String(ci.REPO_ID) &&
+    /^[1-9]\d{0,14}$/.test(id || "") &&
+    /^[1-9]\d{0,3}$/.test(attempt || "") &&
+    extra === undefined
+    ? { id: Number(id), attempt: Number(attempt) }
+    : null;
+}
 function map(run) {
   if (!ci.validRun(run)) throw Error("ci_run_invalid");
   const terminal = run.status === "completed";
@@ -39,6 +48,8 @@ function map(run) {
     finishedAt: terminal ? run.updatedAt : null,
     stage: run.status,
     outcome: terminal ? String(run.conclusion || "unknown") : "",
+    message: "",
+    errorMessage: "",
     errorCode:
       status === "failed"
         ? run.conclusion === "timed_out"
@@ -70,14 +81,37 @@ async function scan({ mode = "active", cursor = "", limit = 100 } = {}) {
   }
 }
 async function get(sourceId) {
-  const data = await ci.runs();
-  const row = data.runs.find(r => String(ci.REPO_ID) + ":" + r.id + ":" + r.attempt === sourceId);
-  return row ? map(row) : null;
+  const run = identity(sourceId);
+  const exact = run ? await ci.exactRun(run.id, run.attempt) : null;
+  return exact ? map(exact) : null;
+}
+async function jobProgress(task) {
+  const run = identity(task.sourceId);
+  if (task.sourceNamespace !== "github-actions" || !run) return null;
+  const data = await ci.jobs({ ...run, status: task.isTerminal ? "completed" : task.status });
+  return {
+    seen: data.jobs.length,
+    completed: data.jobs.filter(job => job?.status === "completed").length,
+    running: data.jobs
+      .flatMap((job, index) =>
+        job?.status === "in_progress"
+          ? [
+              {
+                job: index + 1,
+                step: Number.isSafeInteger(job.activeStep) && job.activeStep > 0 ? job.activeStep : null
+              }
+            ]
+          : []
+      )
+      .slice(0, 5),
+    completeList: data.truncated === false && task.isTerminal === true
+  };
 }
 module.exports = {
   id: "github-actions",
   kinds: ["github.workflow.run"],
   map,
+  jobProgress,
   scan,
   get,
   available: () => require("../../systemUpdates").hostAgentEnabled()
