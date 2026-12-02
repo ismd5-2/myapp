@@ -11,6 +11,29 @@ const SystemTask = require("../../models/SystemTask");
 const user = grants => ({ role: "user", permissions: { admin: grants } });
 const backupReader = user(["tasks.read", "backups.read"]);
 
+test("serialized preflight rejection cannot report completion from a legacy host receipt", () => {
+  const task = readModel.serialized(
+    {
+      _id: "restore",
+      kind: "backup.restore.full",
+      category: "backup",
+      sourceNamespace: "backup-host",
+      nativeStatus: "rejected",
+      status: "failed",
+      stage: "preflight",
+      progressMode: "determinate",
+      progress: 100,
+      progressCompleted: 100,
+      progressTotal: 100
+    },
+    backupReader
+  );
+  assert.equal(task.progress, null);
+  assert.equal(task.progressCompleted, null);
+  assert.equal(task.progressMode, "indeterminate");
+  assert.equal(task.stage, "preflight");
+});
+
 test("backup imports are catalogued and scoped as backup tasks without widening other grants", () => {
   const kind = kinds.get("backup_import");
   assert.equal(kind.category, "backup");

@@ -2325,7 +2325,11 @@
           else retentionCleanup = dispose;
         },
         tasks: async () => {
-          await loadScripts(["/api/admin/assets/js/system-tasks.js", "/api/admin/assets/js/task-center-v2.js"]);
+          await loadScripts([
+            "/api/admin/assets/js/task-center-live.js",
+            "/api/admin/assets/js/system-tasks.js",
+            "/api/admin/assets/js/task-center-v2.js"
+          ]);
           tasksCleanup = window.renderSystemTasks(panel, vi, {
             canReadV2: hasGrant("system.read") || hasGrant("tasks.read"),
             canReadLegacy: hasGrant("system.read"),

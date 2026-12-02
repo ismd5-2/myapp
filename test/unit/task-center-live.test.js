@@ -52,6 +52,26 @@ function createClient() {
   return { live: window.TaskCenterLive, socket, document, commands };
 }
 
+test("progress view shows a real zero and suppresses a misleading terminal percentage", () => {
+  const { live } = createClient();
+  const t = key => key;
+  const measured = {
+    status: "running",
+    progressMode: "determinate",
+    progress: 0,
+    progressCompleted: 0,
+    progressTotal: 10,
+    progressUnit: "rows"
+  };
+  const view = live.progressView(measured, t);
+  assert.equal(view.percent, 0);
+  assert.equal(view.value, "0 / 10 progress_unit_rows · 0%");
+  assert.equal(live.progressView({ ...measured, status: "failed", progress: 100 }, t).percent, null);
+  assert.match(live.progressView({ ...measured, status: "failed", progress: 41 }, t).value, /^progress_last.*41%$/);
+  assert.equal(live.progressView({ status: "running", stage: "backup_verifying" }, t).phase, "phase_backup_verifying");
+  assert.equal(live.progressView({ status: "waiting", stage: "wait_runner" }, t).animated, false);
+});
+
 test("shared task realtime store keeps one socket watch for header and inspector consumers", () => {
   const { live, socket, commands } = createClient();
   const firstSnapshots = [],

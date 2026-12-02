@@ -405,6 +405,8 @@ async function apply(req, id) {
         metadata: { plan: id, rows: plan.entries.length }
       });
       await Plan.updateOne({ _id: id }, { $set: { taskId: task.id } });
+      const progress = { completed: 0, total: plan.entries.length, unit: "rows", stage: "data_importing" };
+      await task.update(progress);
       for (const entry of plan.entries) {
         lease.assert();
         if (entry.action !== "unchanged") {
@@ -416,8 +418,9 @@ async function apply(req, id) {
         }
         processed++;
         if (processed % 10 === 0 || processed === plan.entries.length)
-          await task.update(Math.round((processed / plan.entries.length) * 90));
+          await task.update({ ...progress, completed: processed });
       }
+      await task.update({ stage: "finalizing" });
       await refresh(changed);
       await Plan.updateOne(
         { _id: id },

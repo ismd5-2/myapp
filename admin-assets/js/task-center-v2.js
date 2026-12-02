@@ -293,33 +293,30 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     } catch {}
   }
   function renderProgress(row, item) {
+    const { percent, value, animated } = window.TaskCenterLive.progressView(item, t);
+    if (percent === null && !animated && !value) return;
     const wrapper = node("div", "", "mt-3");
     const color = statusColor(item.status);
     const progress = node("div", "", "progress h-8px bg-light-" + color);
     const bar = node("div", "", "progress-bar bg-" + color);
-    const measured =
-      item.progressMode === "determinate" && item.progress != null && Number.isFinite(Number(item.progress));
-    const percent =
-      item.status === "success" ? 100 : measured ? Math.max(0, Math.min(100, Number(item.progress))) : null;
     const label = t("progress") + " · " + statusText(item.status);
-    let value = t("indeterminate_progress");
     if (percent !== null) {
-      value = percent + "%";
-      bar.style.width = value;
+      bar.style.width = percent + "%";
       bar.setAttribute("role", "progressbar");
       bar.setAttribute("aria-valuenow", String(percent));
       bar.setAttribute("aria-valuemin", "0");
       bar.setAttribute("aria-valuemax", "100");
       bar.setAttribute("aria-label", label);
       progress.append(bar);
-    } else if (["running", "rolling_back"].includes(item.status)) {
+    } else if (animated) {
       bar.classList.add("progress-bar-striped", "progress-bar-animated");
       bar.style.width = "100%";
       bar.setAttribute("role", "progressbar");
       bar.setAttribute("aria-label", label);
       progress.append(bar);
     }
-    wrapper.append(progress, node("div", value, "text-muted fs-8 mt-1"));
+    if (progress.childNodes.length) wrapper.append(progress);
+    if (value) wrapper.append(node("div", value, "text-muted fs-8 mt-1"));
     row.append(wrapper);
   }
   function renderTask(item, isRunningList = false) {
@@ -378,7 +375,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     renderProgress(card, item);
     const bottom = node("div", "", "d-flex flex-wrap justify-content-between gap-2 mt-2 fs-7");
     bottom.append(
-      node("span", item.stage || item.message || t("no_stage"), "text-muted text-break"),
+      node("span", window.TaskCenterLive.progressView(item, t).phase, "text-muted text-break"),
       node(
         "span",
         item.stale ? t("stale_badge") : t("heartbeat") + ": " + date(item.heartbeatAt || item.lastSeenAt),
@@ -710,7 +707,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
           ["sourceId", t("native_id"), task.sourceId],
           ["nodeId", t("node"), task.nodeId],
           ["engine", t("engine"), task.engine],
-          ["stage", t("stage"), task.stage],
+          ["stage", t("stage"), window.TaskCenterLive.progressView(task, t).phase],
           ["correlationId", t("correlation"), task.correlationId],
           ["resource", t("resource"), task.resourceType ? task.resourceType + ": " + (task.resourceId || "") : ""],
           ["attempt", t("attempt"), task.attempt ? task.attempt + " / " + (task.maxAttempts || task.attempt) : ""],
@@ -724,6 +721,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         ])
           addField(details, label, value);
         content.replaceChildren(details);
+        renderProgress(content, task);
         if (task.metadata && Object.keys(task.metadata).length) {
           content.append(node("h4", t("safe_metadata"), "fs-6 fw-bold mt-5"));
           const pre = node("pre", JSON.stringify(task.metadata, null, 2), "bg-light rounded p-3 text-wrap");

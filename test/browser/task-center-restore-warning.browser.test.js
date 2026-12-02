@@ -21,6 +21,7 @@ test(
         page.on("pageerror", error => errors.push(error.message));
         await page.setViewport({ width: 390, height: 844 });
         await page.setContent('<!doctype html><html><body><main id="fixture"></main></body></html>');
+        await page.addScriptTag({ path: path.resolve("admin-assets/js/task-center-live.js") });
         await page.evaluate(dictionary => {
           window.restoreReview = false;
           window.eligibleForArchive = true;
@@ -83,6 +84,7 @@ test(
             }
           };
           window.TaskCenterLive = {
+            ...window.TaskCenterLive,
             acquire: ({ onChanged }) => {
               window.taskChange = onChanged;
               return () => {};

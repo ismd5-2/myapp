@@ -1,6 +1,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const tasks = require("../../services/systemTasks");
+const SystemTask = require("../../models/SystemTask");
+const taskCenter = require("../../services/tasks");
+const { serializeTask } = require("../../services/tasks/redaction");
 
 test("background task metadata is bounded and keeps only scalar safe keys", () => {
   const long = "x".repeat(400);
@@ -38,4 +41,65 @@ test("background task serialization exposes safe actor data and progress", () =>
   assert.equal(item.actor.name, "Admin");
   assert.equal(item.progress, 50);
   assert.deepEqual(item.metadata, { backupId: "backup-1" });
+});
+
+test("worker reports measured counters, then clears them at the next phase", async t => {
+  const updates = [];
+  t.mock.method(SystemTask, "create", async value => value);
+  t.mock.method(SystemTask, "updateOne", async (filter, patch) => {
+    assert.equal(filter.status, "running");
+    assert.ok(filter.runToken);
+    updates.push(patch.$set);
+    return { matchedCount: 1 };
+  });
+  t.mock.method(taskCenter, "recordEvent", async () => ({}));
+  t.mock.method(taskCenter, "notifyLocal", async () => {});
+  t.mock.method(require("../../services/realtimeCluster"), "publish", async () => {});
+  t.mock.method(require("../../services/eventBus"), "emit", async () => {});
+  const task = await tasks.start({ kind: "storage.copy", title: "Copy files" });
+  try {
+    await task.update({ completed: 0, total: 10, unit: "files", stage: "storage_copying" });
+    await task.update({ completed: 4, total: 10, unit: "files", stage: "storage_copying" });
+    await task.update({ stage: "finalizing" });
+    await task.update(95, "Legacy stage");
+
+    const visible = updates.map(fields => serializeTask({ status: "running", ...fields }));
+    assert.deepEqual(
+      visible.map(item => [item.progressMode, item.progress, item.progressCompleted, item.progressTotal, item.stage]),
+      [
+        ["determinate", 0, 0, 10, "storage_copying"],
+        ["determinate", 40, 4, 10, "storage_copying"],
+        ["indeterminate", null, null, null, "finalizing"],
+        ["indeterminate", null, null, null, ""]
+      ]
+    );
+    assert.equal(updates[3].progress, 95, "legacy snapshots keep their numeric field");
+  } finally {
+    await task.success();
+  }
+});
+
+test("lease recovery scopes both the scan and write fence to internal tasks", async t => {
+  for (const service of ["retentionExecution", "repairCenter", "nginxManager"])
+    t.mock.method(require("../../services/" + service), "recoverExpired", async () => {});
+  let query;
+  t.mock.method(SystemTask, "find", filter => {
+    query = filter;
+    return {
+      select: () => ({
+        sort: () => ({
+          limit: () => ({ lean: async () => [{ _id: "legacy", status: "running" }] })
+        })
+      })
+    };
+  });
+  const transition = t.mock.method(taskCenter, "transition", async () => ({}));
+  t.mock.method(taskCenter, "notifyAllLocal", async () => {});
+  t.mock.method(require("../../services/realtimeCluster"), "publish", async () => {});
+  await tasks.recoverExpired();
+  const { expectedFilter } = transition.mock.calls[0].arguments[2];
+  assert.deepEqual(expectedFilter.$and, query.$and);
+  assert.deepEqual(query.$and[1].$or[0], { sourceNamespace: "system-task" });
+  assert.deepEqual(query.$and[1].$or[1].sourceId, { $in: ["", null] });
+  assert.equal(expectedFilter.archivedAt, null);
 });
