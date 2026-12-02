@@ -255,6 +255,30 @@ try {
     check(productionReadProvision($directory) === $journal);
     check(productionVerifyCurrentSource($owner, $currentOperation,
         static fn () => throw new LogicException('unexpected API call'), $vault, $directory)['current'] === $current);
+    check(productionSourcePreviousStatus($directory) === null);
+    $olderProfile = 'QUANGIT_PROD_BBBBBBBBBBBBBBBB_';
+    $older = array_replace($stored['anchor'], ['repository' => $private['full_name'], 'repositoryId' => (string) $private['id'],
+        'profile' => $olderProfile, 'revision' => 7, 'runId' => 321, 'attempt' => 1]);
+    $staged = array_replace($journal, ['status' => 'checking', 'revision' => 9, 'sha' => str_repeat('f', 40),
+        'runId' => 999, 'activeConnection' => $stored['anchor'], 'previousProfile' => $olderProfile,
+        'previousConnection' => $older, 'previousRetainUntil' => time() + 3600]);
+    productionWrite(productionProvisionRecord($directory), $staged);
+    $sources = productionSourceStatus($owner, $vault, $directory);
+    check($sources['current'] === $current && $sources['previous']['status'] === 'recorded');
+    check($sources['previous']['repositoryId'] === (string) $private['id'] &&
+        $sources['previous']['repository'] === $private['full_name'] && $sources['previous']['runId'] === 321 &&
+        !isset($sources['previous']['profile']));
+    productionWrite(productionProvisionRecord($directory), array_replace($staged, ['activation' => ['previousHash' => null]]));
+    $sources = productionSourceStatus($owner, $vault, $directory);
+    check($sources['current']['status'] === 'missing' && $sources['previous']['status'] === 'pending');
+    productionWrite(productionProvisionRecord($directory), array_replace($staged, ['previousRetainUntil' => time() - 1]));
+    check(productionSourcePreviousStatus($directory)['status'] === 'expired');
+    productionWrite(productionProvisionRecord($directory), array_replace($staged, ['previousConnection' => null]));
+    check(productionSourcePreviousStatus($directory)['status'] === 'unverified');
+    productionWrite(productionProvisionRecord($directory), array_replace($staged, ['previousProfile' => $activeProfile]));
+    check(productionSourcePreviousStatus($directory)['status'] === 'unverified' &&
+        !isset(productionSourcePreviousStatus($directory)['connectionSha']));
+    productionWrite(productionProvisionRecord($directory), $journal);
     $observedPrefix = 'QUANGIT_PROD_PUBLIC_DDDDDDDDDDDDDDDD_';
     fails('current_source_mismatch', fn () => productionVerifyCurrentSource($owner, str_repeat('9', 32), $currentApi, $vault, $directory));
     check(productionSourceStatus($owner, $vault, $directory)['current']['status'] === 'stale');

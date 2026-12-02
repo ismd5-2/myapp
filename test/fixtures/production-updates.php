@@ -254,7 +254,10 @@ $readOnly = static function (string $step, string $method, string $path) use ($a
 
 try {
     $old = ['status' => 'active', 'activeRepository' => $requested,
-        'activeRepositoryId' => PRODUCTION_REPOSITORY_ID, 'activeProfile' => $previousProfile];
+        'activeRepositoryId' => PRODUCTION_REPOSITORY_ID, 'activeProfile' => $previousProfile,
+        'sha' => str_repeat('e', 40), 'runId' => 92, 'attempt' => 1];
+    $oldConnection = productionProvisionActiveConnection($old);
+    must($oldConnection !== null && $oldConnection['runId'] === 92);
     productionWrite(productionProvisionRecord($directory), $old);
     $moved = productionSetupEnvelope(productionReadProvision($directory), $readOnly);
     must($moved['identity']['status'] === 'repository_moved' && $moved['identity']['configuredName'] === $requested);
@@ -283,6 +286,8 @@ try {
     must($stage['setup']['status'] === 'dispatch_pending' && $stage['setup']['activeProfile'] === $previousProfile);
     must($prepareCount === 1 && $dispatchCount === 1);
     $saved = productionReadProvision($directory);
+    must($saved['sha'] !== $oldConnection['connectionSha']);
+    must(productionProvisionActiveConnection($saved) === $oldConnection);
     $saved['requested'] -= 180;
     productionWrite(productionProvisionRecord($directory), $saved);
     foreach ([$requestId, str_repeat('b', 32)] as $duplicate) {
@@ -351,6 +356,7 @@ try {
         }, $directory));
     $uncommitted = productionReadProvision($directory);
     must($variableWrites === 1 && $remoteProfile === $profile && $uncommitted['activeProfile'] === $previousProfile);
+    must(productionProvisionActiveConnection($uncommitted) === $oldConnection && !isset($uncommitted['previousConnection']));
     $reconcile = productionSetupEnvelope($uncommitted, $readOnly);
     must($reconcile['setup']['activationPending'] && $reconcile['setup']['canActivate']);
     must($reconcile['setup']['activationReason'] === 'activation_reconcile_required');
@@ -361,8 +367,13 @@ try {
     must($variableWrites === 1 && $activated['revision'] > $uncommitted['revision']);
     $committed = productionReadProvision($directory);
     must($committed['previousProfile'] === $previousProfile && $committed['previousRepository'] === $requested);
+    must($committed['previousConnection'] === $oldConnection && $committed['previousRetainUntil'] > time());
+    $newConnection = productionProvisionActiveConnection($committed);
+    must($newConnection['connectionSha'] === $saved['sha'] && $newConnection['runId'] === 124 &&
+        $newConnection['attempt'] === 2 && $newConnection['revision'] === $activated['revision']);
     must(!isset($committed['activation']));
     must(productionProvisionActivate($canonical, $profile, $api, $origin, directory: $directory)['revision'] === $activated['revision']);
+    must(productionReadProvision($directory)['previousConnection'] === $oldConnection);
 
     $legacy = array_diff_key($saved, array_flip(['revision', 'phase', 'timeline', 'dispatchAccepted']));
     productionWrite(productionProvisionRecord($directory), $legacy);
