@@ -7033,6 +7033,16 @@
     }
   },
   "code_editor": {
+    "release_publish_release_admin": "Publishing changes to release controls requires the Admin role.",
+    "release_review_closed": "Pull request closed",
+    "release_published": "Merged into GitHub · No web rollout needed",
+    "release_review_merged": "Pull request merged · Git source updated",
+    "repository_snapshot_unavailable": "Could not load the Git repository snapshot. Check the host connection and try again.",
+    "replace_uploaded_file": "Replace {{path}} with the selected file?",
+    "release_pending_files": "{{count}} files await GitHub or their own release process",
+    "release_pending_only": "Checks passed · No web rollout needed",
+    "release_review_required": "Pull request opened · Verify release controls before merging",
+    "release_binary_diff": "Binary file · {{before}} bytes before, {{after}} bytes after",
     "save_conflict_keep": "Keep my edits",
     "release_versions": "Draft base {{base}} · Production {{runtime}}",
     "release_phase_merge": "Merge the verified pull request",

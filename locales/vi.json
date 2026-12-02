@@ -7033,6 +7033,16 @@
     }
   },
   "code_editor": {
+    "release_publish_release_admin": "Phát hành thay đổi công cụ triển khai cần vai trò Quản trị viên.",
+    "release_review_closed": "PR đã đóng",
+    "release_published": "Đã merge lên GitHub · Không cần triển khai web",
+    "release_review_merged": "PR đã merge · Đã cập nhật gốc Git",
+    "repository_snapshot_unavailable": "Không tải được cây tệp Git. Kiểm tra kết nối máy chủ rồi thử lại.",
+    "replace_uploaded_file": "Thay thế {{path}} bằng tệp đã chọn?",
+    "release_pending_files": "{{count}} tệp chờ Push GitHub hoặc quy trình phát hành tương ứng",
+    "release_pending_only": "Kiểm thử đạt · Không cần triển khai web",
+    "release_review_required": "Đã mở PR · Xác minh quy trình phát hành trước khi merge",
+    "release_binary_diff": "Tệp nhị phân · {{before}} byte trước khi sửa, {{after}} byte sau khi sửa",
     "save_conflict_keep": "Giữ nội dung đang chỉnh",
     "release_versions": "Gốc bản nháp {{base}} · Production {{runtime}}",
     "release_phase_merge": "Merge pull request đã kiểm tra",

@@ -1,7 +1,13 @@
-## 1.89.2 — Tiến độ Trung tâm tác vụ
+## 1.90.1 — Tiến độ Trung tâm tác vụ
 
 - Hiển thị số byte tải lên bản sao, số tệp Storage và số dòng nhập dữ liệu đã xử lý. Các bước chưa có số đo hiển thị trạng thái hoặc giai đoạn.
 - Giữ lỗi kiểm tra trước khôi phục mà không hiện 100%. Chỉ khôi phục lease hết hạn của tác vụ nội bộ, để adapter tiếp tục theo dõi GitHub Actions và các engine bên ngoài.
+
+## 1.90.0 — Code Editor cho toàn bộ cây Git
+
+- Đồng bộ tệp từ Git, chỉnh sửa văn bản và thay tệp nhị phân theo revision.
+- Áp dụng Docker chạy kiểm thử độc lập rồi triển khai thay đổi web. Biên nhận liệt kê các tệp chờ quy trình phát hành riêng.
+- Push GitHub nhận toàn bộ bản nháp, kiểm tra quyền workflow và mở PR để xác minh khi thay đổi công cụ phát hành.
 
 ## 1.89.1 — Kiểm thử bắt buộc khi Áp dụng Docker
 
