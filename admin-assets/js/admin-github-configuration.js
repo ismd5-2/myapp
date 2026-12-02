@@ -99,8 +99,12 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   const catalogStatus = node("div", "", "text-muted small text-break");
   catalogStatus.setAttribute("role", "status");
   const catalogEvidence = node("div", "", "small my-2 text-break");
+  const sourceCurrent = node("div", "", "small mt-3 text-break");
   const sourceDraft = node("div", "", "small mt-3 text-break");
-  if (canSetup) sourceDraft.setAttribute("role", "status");
+  if (canSetup) {
+    sourceCurrent.setAttribute("role", "status");
+    sourceDraft.setAttribute("role", "status");
+  }
   const catalogButtons = node("div", "", "d-flex flex-wrap gap-2 mt-2");
   const catalogPrevious = node("button", catalogText("previous"), "btn btn-sm btn-light");
   const catalogNext = node("button", catalogText("next"), "btn btn-sm btn-light");
@@ -116,7 +120,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     catalogButtons,
     catalogEvidence
   );
-  if (canSetup) repositoryCatalog.append(sourceDraft);
+  if (canSetup) repositoryCatalog.append(sourceCurrent, sourceDraft);
   let catalogPage = null;
   let catalogRead = null;
 
@@ -125,7 +129,61 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   let sourceBusy = false;
   let sourceAttempt = null;
 
+  function renderCurrentSource() {
+    sourceCurrent.replaceChildren();
+    const current = sourceState?.current;
+    if (!current) return;
+    sourceCurrent.append(
+      node("div", catalogText("current_source"), "fw-semibold"),
+      node(
+        "div",
+        [
+          current.repository,
+          current.visibility && catalogText(current.visibility),
+          catalogText("current_" + current.status)
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      )
+    );
+    if (current.mainSha)
+      sourceCurrent.append(
+        node(
+          "div",
+          catalogText("current_main") +
+            " " +
+            short(current.mainSha) +
+            " · " +
+            date(new Date(current.checkedAt * 1000).toISOString()),
+          "text-muted"
+        )
+      );
+    if (current.connectionSha)
+      sourceCurrent.append(
+        node(
+          "div",
+          catalogText("current_connection") +
+            " " +
+            short(current.connectionSha) +
+            " · #" +
+            current.runId +
+            "/" +
+            current.attempt,
+          "text-muted"
+        )
+      );
+    if (current.failure) sourceCurrent.append(node("div", operationError(current.failure), "text-danger"));
+    if (["unverified", "verified", "stale"].includes(current.status)) {
+      const verify = node("button", catalogText("verify_current"), "btn btn-sm btn-light-primary mt-2");
+      verify.type = "button";
+      verify.disabled = sourceBusy;
+      verify.onclick = () => changeSourceDraft({ action: "verify-current" }, verify);
+      sourceCurrent.append(verify);
+    }
+  }
+
   function renderSourceDraft() {
+    renderCurrentSource();
     sourceDraft.replaceChildren();
     const draft = sourceState?.draft;
     if (!draft) return;
@@ -197,7 +255,8 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
       if (!active()) return;
       sourceState = response?.data || response;
       sourceAttempt = null;
-      toast(catalogText(input.action === "save" ? "saved" : "discarded"));
+      const result = { save: "saved", discard: "discarded", "verify-current": "current_verified" };
+      toast(catalogText(result[input.action]));
     } catch (error) {
       toast(error.message, true);
       if (error.status === 409) sourceState = null;

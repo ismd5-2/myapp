@@ -269,12 +269,134 @@ function productionReadSourceDraft(string $actor, string $directory): array
     return $state;
 }
 
+function productionSourceCurrentAnchor(string $directory): ?array
+{
+    $state = productionReadProvision($directory);
+    $profile = $state['activeProfile'] ?? null;
+    $repo = $state['activeRepository'] ?? null;
+    $sha = $state['sha'] ?? null;
+    if (($state['status'] ?? null) !== 'active' || isset($state['activation']) ||
+        ($state['activeRepositoryId'] ?? null) !== PRODUCTION_REPOSITORY_ID ||
+        !is_string($repo) || !is_string($profile) || !productionProfile($profile) ||
+        !is_string($sha) || !productionSha($sha) ||
+        !is_int($state['runId'] ?? null) || $state['runId'] < 1 ||
+        !is_int($state['attempt'] ?? null) || $state['attempt'] < 1) return null;
+    productionRepoPath($repo);
+    return ['repository' => $repo, 'repositoryId' => (string) $state['activeRepositoryId'], 'profile' => $profile,
+        'revision' => $state['revision'] ?? 0, 'connectionSha' => $sha,
+        'runId' => $state['runId'], 'attempt' => $state['attempt']];
+}
+
+function productionReadCurrentSource(string $directory): array
+{
+    $raw = productionVaultRead('repository-source-current.json', false, $directory);
+    if ($raw === '') return [];
+    $record = json_decode($raw, true);
+    if (!is_array($record) || ($record['version'] ?? null) !== 1 ||
+        !is_array($record['anchor'] ?? null) || !is_array($record['app'] ?? null) ||
+        !is_string($record['repository']['owner'] ?? null) ||
+        !in_array($record['repository']['visibility'] ?? null, ['public', 'private'], true) ||
+        ($record['repository']['repository'] ?? null) !== ($record['anchor']['repository'] ?? null) ||
+        ($record['repository']['repositoryId'] ?? null) !== ($record['anchor']['repositoryId'] ?? null) ||
+        !is_string($record['mainSha'] ?? null) || !productionSha($record['mainSha']) ||
+        !is_int($record['checkedAt'] ?? null) || $record['checkedAt'] < 1 || $record['checkedAt'] > time()) {
+        throw new ProductionUpdateFailure('read_repository_source', 'setup_state_invalid');
+    }
+    return $record;
+}
+
+function productionSourceCurrentStatus(string $vault, string $directory): array
+{
+    try {
+        $anchor = productionSourceCurrentAnchor($directory);
+        $saved = productionReadCurrentSource($directory);
+    } catch (ProductionUpdateFailure $error) {
+        return ['status' => 'unavailable', 'failure' => $error->result()];
+    }
+    if ($anchor === null) return ['status' => 'missing'];
+    if ($saved === [] || $saved['anchor'] !== $anchor)
+        return ['status' => $saved === [] ? 'unverified' : 'stale', 'repository' => $anchor['repository']];
+    try {
+        $ref = productionSourceAppReference(productionAppCatalogCredentials('active', '', $vault));
+        $fresh = !isset($saved['invalidatedAt']) && $ref === $saved['app'] &&
+            $saved['checkedAt'] + PRODUCTION_CANDIDATE_TTL > time();
+    } catch (ProductionUpdateFailure) {
+        $fresh = false;
+    }
+    return ['status' => $fresh ? 'verified' : 'stale', 'repository' => $anchor['repository'],
+        'owner' => $saved['repository']['owner'], 'visibility' => $saved['repository']['visibility'],
+        'mainSha' => $saved['mainSha'], 'checkedAt' => $saved['checkedAt'], 'connectionSha' => $anchor['connectionSha'],
+        'runId' => $anchor['runId'], 'attempt' => $anchor['attempt']];
+}
+
+function productionVerifyCurrentSource(string $actor, string $operationId, ?callable $request = null,
+    string $vault = PRODUCTION_UPDATE_VAULT, string $directory = PRODUCTION_UPDATE_STATE): array
+{
+    if (!preg_match('/^[a-f0-9]{24}$/D', $actor) || !preg_match('/^[a-f0-9]{32}$/D', $operationId))
+        throw new ProductionUpdateFailure('verify_current_source', 'invalid_repository', 422);
+    $anchor = productionSourceCurrentAnchor($directory);
+    if ($anchor === null)
+        throw new ProductionUpdateFailure('verify_current_source', 'current_source_missing', 409);
+
+    $request ??= 'productionAppRequest';
+    $credentials = productionAppCatalogCredentials('active', $actor, $vault);
+    $reference = productionSourceAppReference($credentials);
+    $saved = productionReadCurrentSource($directory);
+    if (($saved['operationId'] ?? null) === $operationId && ($saved['actor'] ?? null) === $actor &&
+        $saved['anchor'] === $anchor && $saved['app'] === $reference && !isset($saved['invalidatedAt'])) {
+        return productionSourceStatus($actor, $vault, $directory);
+    }
+
+    $repositoryId = (int) $anchor['repositoryId'];
+    $observation = productionAppRepositoryCatalog('active', $actor, 1, $repositoryId, $request, $vault);
+    $repository = $observation['repository'];
+    $matches = $repository['repository'] === $anchor['repository'] &&
+        ($repository['visibility'] === 'public') === str_starts_with($anchor['profile'], PRODUCTION_PUBLIC_PROFILE_PREFIX) &&
+        isset($observation['selection']) &&
+        $observation['selection'] === productionSourceSelection($reference, $observation) &&
+        !in_array(false, $observation['checks'], true);
+    if ($matches) {
+        $token = productionAppToken($credentials, ['actions_variables' => 'read'], $request, $repositoryId);
+        $api = static fn (string $step, string $method, string $path): array => $request($step, $token, $method, $path);
+        $matches = productionActivationValue($api, productionRepoPath($anchor['repository'])) === $anchor['profile'];
+    }
+
+    $appLock = productionLock('github-app', $vault);
+    $provisionLock = null;
+    try {
+        $provisionLock = productionLock('provision', $directory);
+        if (productionSourceCurrentAnchor($directory) !== $anchor ||
+            productionSourceAppReference(productionAppCatalogCredentials('active', $actor, $vault)) !== $reference) {
+            throw new ProductionUpdateFailure('verify_current_source', 'source_selection_changed', 409);
+        }
+        $latest = productionReadCurrentSource($directory);
+        if (!$matches) {
+            if ($latest !== [] && $latest === $saved && $latest['anchor'] === $anchor) {
+                $latest['invalidatedAt'] = time();
+                productionWrite($directory . '/repository-source-current.json', $latest);
+            }
+            throw new ProductionUpdateFailure('verify_current_source', 'current_source_mismatch', 409);
+        }
+        if (($latest['checkedAt'] ?? 0) > $observation['checkedAt'])
+            throw new ProductionUpdateFailure('verify_current_source', 'source_selection_changed', 409);
+        productionWrite($directory . '/repository-source-current.json', [
+            'version' => 1, 'actor' => $actor, 'operationId' => $operationId,
+            'anchor' => $anchor, 'app' => $reference, 'repository' => $repository,
+            'mainSha' => $observation['mainSha'], 'checkedAt' => $observation['checkedAt'],
+        ]);
+        return productionSourceStatus($actor, $vault, $directory);
+    } finally {
+        if ($provisionLock) fclose($provisionLock);
+        fclose($appLock);
+    }
+}
+
 function productionSourceStatus(string $actor, string $vault = PRODUCTION_UPDATE_VAULT,
     string $directory = PRODUCTION_UPDATE_STATE): array
 {
     $state = productionReadSourceDraft($actor, $directory);
     $draft = $state['draft'];
-    $status = ['revision' => $state['revision'], 'draft' => null];
+    $status = ['revision' => $state['revision'], 'draft' => null, 'current' => productionSourceCurrentStatus($vault, $directory)];
     if ($draft === null) return $status;
 
     $stale = ($draft['checkedAt'] ?? 0) + PRODUCTION_CANDIDATE_TTL <= time();

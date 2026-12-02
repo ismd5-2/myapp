@@ -38,6 +38,12 @@ Kiểm tra sơ bộ dùng token chỉ đọc. Kết quả được hiển thị 
 
 Bản nháp hiển thị lại sau khi tải trang. Dùng **Kiểm tra lại** rồi **Lưu nháp nguồn** để giữ kết quả mới. Dùng **Bỏ bản nháp** để xóa lựa chọn. Trạng thái hết hạn xuất hiện sau một giờ hoặc khi revision của GitHub App đã đổi. Bản nháp dùng dữ liệu từ GitHub và mã tham chiếu App. Mã token và PEM chỉ nằm trong cơ chế App hiện có. Lưu và bỏ bản nháp yêu cầu hai quyền ghi và xác thực gần đây. Hồ sơ phát hành đang dùng tiếp tục lấy từ quy trình kích hoạt hiện có.
 
+## Mốc xác minh nguồn Production đang dùng
+
+Trong danh sách repository, chọn **Xác minh nguồn đang dùng**. Máy chủ lấy repository ID và hồ sơ đã kích hoạt từ nhật ký provision, rồi dùng GitHub App đang dùng để đối chiếu repository, trạng thái kiểm tra và biến hồ sơ Production trên GitHub. Luồng này áp dụng cho Public và Private.
+
+Kết quả lưu trong bản ghi riêng mode 0600 và tách **main của GitHub tại lúc xác minh** khỏi SHA của lần kiểm tra kết nối đã ghi trong nhật ký. Nếu hồ sơ hoặc GitHub App đổi revision, biến hồ sơ khác lúc kiểm tra lại, hoặc kết quả đã quá một giờ, Dashboard hiện trạng thái cần xác minh lại. Nếu chưa có hồ sơ active kèm run và attempt của lượt kiểm tra kết nối, Dashboard báo thiếu bằng chứng. Thao tác chỉ ghi nhận mốc đối chiếu bằng quyền đọc GitHub.
+
 ## Hồ sơ production
 
 - **Thiết lập** tái sử dụng prefix khi bộ thông tin kết nối không đổi. Nhập lại App hoặc đổi tên repository cùng ID không ngầm xoay khóa SSH.

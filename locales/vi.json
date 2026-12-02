@@ -619,6 +619,7 @@
       "deploy_failure_details_unavailable": "Chưa có thông tin về nguyên nhân cụ thể. Mở nhật ký GitHub Actions của lượt này để xem chi tiết bước lỗi."
     },
     "steps": {
+      "verify_current_source": "Xác minh nguồn repository đang dùng",
       "read_repository_source": "Đọc bản nháp nguồn repository",
       "save_repository_source": "Lưu bản nháp nguồn repository",
       "read_repository_catalog": "Đọc danh sách repository của GitHub App",
@@ -701,6 +702,8 @@
       "cleanup_profiles": "Dọn hồ sơ hết sử dụng"
     },
     "reasons": {
+      "current_source_missing": "Chưa tìm thấy nguồn đang dùng có bằng chứng kiểm tra kết nối.",
+      "current_source_mismatch": "Dữ liệu từ GitHub chưa khớp repository, kết quả kiểm tra hoặc hồ sơ khóa đang dùng.",
       "source_draft_changed": "Bản nháp nguồn đã thay đổi. Xem lại phiên bản mới nhất rồi thử lại.",
       "source_selection_changed": "Repository, GitHub App hoặc kết quả kiểm tra đã thay đổi. Hãy kiểm tra sơ bộ lại.",
       "repository_unavailable": "Repository đã được lưu trữ hoặc bị vô hiệu hóa.",
@@ -822,6 +825,15 @@
       "full_ci_retry_stale": "Lượt Full CI trước đã thay đổi. Hãy làm mới trạng thái CI rồi thử lại."
     },
     "setup": {
+      "catalog_verify_current": "Xác minh nguồn đang dùng",
+      "catalog_current_source": "Nguồn Production đang dùng",
+      "catalog_current_verified": "Đã xác minh nguồn",
+      "catalog_current_unverified": "Nguồn chờ xác minh",
+      "catalog_current_stale": "Cần xác minh lại nguồn",
+      "catalog_current_missing": "Chưa ghi nhận nguồn đã kích hoạt có bằng chứng kết nối",
+      "catalog_current_unavailable": "Chưa đọc được nguồn đang dùng",
+      "catalog_current_main": "Main GitHub tại lúc xác minh",
+      "catalog_current_connection": "Bằng chứng kết nối đã ghi nhận",
       "catalog_save_draft": "Lưu nháp nguồn",
       "catalog_saved_draft": "Bản nháp nguồn của anh",
       "catalog_review_draft": "Kiểm tra lại",

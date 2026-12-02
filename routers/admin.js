@@ -1809,7 +1809,7 @@ router.post(
     const actor = String(req.user._id);
     if (
       !/^[a-f0-9]{24}$/.test(actor) ||
-      !["save", "discard"].includes(action) ||
+      !["save", "discard", "verify-current"].includes(action) ||
       typeof operationId !== "string" ||
       !/^[a-f0-9]{32}$/.test(operationId) ||
       !Number.isSafeInteger(revision) ||
@@ -1818,7 +1818,10 @@ router.post(
     )
       throw new AppError(400, "errors.validation");
 
-    const command = ["production-source", action, actor, revision, operationId];
+    const command =
+      action === "verify-current"
+        ? ["production-source", action, actor, operationId]
+        : ["production-source", action, actor, revision, operationId];
     if (action === "save") {
       if (
         !["active", "draft"].includes(source) ||

@@ -209,7 +209,7 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
       defaultBranch: "main"
     }
   ];
-  let sourceDraft = { revision: 0, draft: null };
+  let sourceDraft = { revision: 0, draft: null, current: { status: "unverified", repository: "issmd5/myapp" } };
   const selection = "f".repeat(64);
   const calls = [];
   const App = {
@@ -239,12 +239,26 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
         if (options.method === "POST") {
           assert.equal(options.body.revision, sourceDraft.revision);
           assert.match(options.body.operationId, /^[0-9a-f]{32}$/);
+          if (options.body.action === "verify-current") {
+            sourceDraft.current = {
+              status: "verified",
+              repository: "issmd5/myapp",
+              visibility: "private",
+              mainSha: "b".repeat(40),
+              connectionSha: "c".repeat(40),
+              runId: 123,
+              attempt: 2,
+              checkedAt: Math.floor(Date.now() / 1000)
+            };
+            return { data: sourceDraft };
+          }
           if (options.body.action === "save") {
             assert.equal(options.body.source, "active");
             assert.equal(options.body.repositoryId, "456");
             assert.equal(options.body.selection, selection);
           }
           sourceDraft = {
+            ...sourceDraft,
             revision: sourceDraft.revision + 1,
             draft:
               options.body.action === "save"
@@ -320,6 +334,13 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
     calls.some(call => call.options.method === "POST"),
     false
   );
+  const verifyCurrent = elements.find(
+    el => el.tag === "button" && el.textContent === "update_management.setup.catalog_verify_current"
+  );
+  await verifyCurrent.onclick();
+  assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_current_verified")));
+  assert.ok(elements.find(el => el.textContent?.includes("cccccccc · #123/2")));
+  assert.equal(sourceDraft.revision, 0, "verifying the current source does not change the draft revision");
   const saveSource = elements.find(
     el => el.tag === "button" && el.textContent === "update_management.setup.catalog_save_draft"
   );

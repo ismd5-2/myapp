@@ -12,6 +12,8 @@ Thiết lập lặp cùng cấu hình giữ prefix. Kiểm tra kết nối dùng
 
 Mở danh sách repository trong Repository Production để kiểm tra nguồn Public hoặc Private qua App đang dùng hoặc App nháp của quản trị viên. Host cần đồng bộ update-agent.php và production-app.php qua pipeline hiện có. Kiểm tra sơ bộ hiển thị danh tính và SHA. Khi lưu nháp, máy chủ kiểm tra lại dữ liệu GitHub và ghi bản nháp theo quản trị viên với mode 0600 trong thư mục trạng thái Production. Lượt kiểm tra và lưu nháp chỉ sử dụng quyền đọc GitHub. [Chi tiết thao tác](docs/GITHUB_APP_MANAGEMENT.md#danh-sách-repository-và-kiểm-tra-sơ-bộ)
 
+Mục **Xác minh nguồn đang dùng** đối chiếu cấu hình active với GitHub App và lưu mốc hồ sơ đang chạy. Mốc gồm SHA của main quan sát từ GitHub cùng SHA, run và attempt của kiểm tra kết nối đã ghi nhận. Runtime SHA vẫn được kiểm riêng sau triển khai.
+
 ## Ghi chú cập nhật — 01/12/2026 / core 1.82.0
 
 Dashboard và email lấy tóm tắt từ phần thêm của `CHANGELOG.md` giữa baseline runtime và target main. Nếu không có ghi chú mới, hệ thống dùng tiêu đề commit; thiếu Git object hoặc hai SHA không cùng lịch sử thì hiện chưa có thông tin. Mỗi tóm tắt tối đa 12 mục, mỗi mục tối đa 600 ký tự. Lịch sử chứa 12 commit main theo first-parent, mỗi mục so với cha thứ nhất; đây không phải danh sách semantic tag. Số core nằm ở `package.json`; cập nhật bằng `npm version <version> --no-git-tag-version --ignore-scripts` để đồng bộ lockfile khi phát hành thay đổi người dùng. Git SHA phân biệt những build cùng số phiên bản.

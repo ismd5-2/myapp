@@ -117,7 +117,7 @@ try {
         productionAppRepositoryCatalog('draft', $owner, 1, $id, $catalog, $vault);
     $saveSource = ['action' => 'save', 'source' => 'draft', 'repositoryId' => $private['id'],
         'selection' => $appSource($private['id'])['selection'], 'operationId' => str_repeat('7', 32), 'revision' => 0];
-    check(productionSourceStatus($owner, $vault, $directory) === ['revision' => 0, 'draft' => null]);
+    check(productionSourceStatus($owner, $vault, $directory) === ['revision' => 0, 'draft' => null, 'current' => ['status' => 'missing']]);
     $source = productionSourceDraft($owner, $saveSource, $catalog, $vault, $directory);
     check($source['revision'] === 1 && !$source['draft']['stale'] &&
         $source['draft']['repository']['visibility'] === 'private');
@@ -129,7 +129,7 @@ try {
     $scopesBeforeRetry = count($seenScopes);
     check(productionSourceDraft($owner, $saveSource, $catalog, $vault, $directory) === $source);
     check(count($seenScopes) === $scopesBeforeRetry);
-    check(productionSourceStatus(str_repeat('b', 24), $vault, $directory) === ['revision' => 0, 'draft' => null]);
+    check(productionSourceStatus(str_repeat('b', 24), $vault, $directory) === ['revision' => 0, 'draft' => null, 'current' => ['status' => 'missing']]);
     fails('source_draft_changed', fn () =>
         productionSourceDraft($owner, array_replace($saveSource, ['operationId' => str_repeat('a', 32)]), $catalog, $vault, $directory));
     fails('source_draft_changed', fn () =>
@@ -146,8 +146,8 @@ try {
     check($source['revision'] === 2 && $source['draft']['repository']['visibility'] === 'public' &&
         $source['draft']['checks']['publicEnvironment'] === true);
     $discard = ['action' => 'discard', 'revision' => 2, 'operationId' => str_repeat('9', 32)];
-    check(productionSourceDraft($owner, $discard, $catalog, $vault, $directory) === ['revision' => 3, 'draft' => null]);
-    check(productionSourceDraft($owner, $discard, $catalog, $vault, $directory) === ['revision' => 3, 'draft' => null]);
+    check(productionSourceDraft($owner, $discard, $catalog, $vault, $directory) === ['revision' => 3, 'draft' => null, 'current' => ['status' => 'missing']]);
+    check(productionSourceDraft($owner, $discard, $catalog, $vault, $directory) === ['revision' => 3, 'draft' => null, 'current' => ['status' => 'missing']]);
     $resave = array_replace($publicSource, ['revision' => 3, 'operationId' => str_repeat('d', 32)]);
     check(productionSourceDraft($owner, $resave, $catalog, $vault, $directory)['revision'] === 4);
     $catalogRows = [array_replace($public, ['owner' => ['id' => 1234, 'login' => 'ismd5-2', 'type' => 'User']])];
@@ -223,6 +223,62 @@ try {
     fails('vault_unprotected', fn () => productionAppInitialize($unsafe));
 
     $activeProfile = 'QUANGIT_PROD_PUBLIC_AAAAAAAAAAAAAAAA_';
+    fails('current_source_missing', fn () =>
+        productionVerifyCurrentSource($owner, str_repeat('7', 32), $catalog, $vault, $directory));
+    $catalogRows = [$public];
+    $journal = ['status' => 'active', 'activeProfile' => $activeProfile, 'activeRepositoryId' => PRODUCTION_REPOSITORY_ID,
+        'activeRepository' => $public['full_name'], 'sha' => str_repeat('c', 40), 'runId' => 12345, 'attempt' => 2, 'revision' => 8];
+    productionWrite(productionProvisionRecord($directory), $journal);
+    check(productionSourceStatus($owner, $vault, $directory)['current']['status'] === 'unverified');
+    $observedPrefix = $activeProfile;
+    $currentMetadata = $public;
+    $currentApi = static function (string $step, string $token, string $method, string $path, ?array $body = null)
+        use ($catalog, &$observedPrefix, &$seenScopes, &$currentMetadata): array {
+        if ($path === '/repositories/' . PRODUCTION_REPOSITORY_ID) return $currentMetadata;
+        if ($path === '/repos/ismd5-2/myapp/actions/workflows/production-connection-check.yml')
+            return ['state' => 'active', 'path' => '.github/workflows/production-connection-check.yml'];
+        if (str_ends_with($path, '/actions/variables/' . PRODUCTION_PROFILE_VARIABLE)) {
+            check($method === 'GET' && end($seenScopes) ===
+                ['repository_ids' => [PRODUCTION_REPOSITORY_ID], 'permissions' => ['actions_variables' => 'read']]);
+            return ['value' => $observedPrefix];
+        }
+        return $catalog($step, $token, $method, $path, $body);
+    };
+    $currentOperation = str_repeat('8', 32);
+    $current = productionVerifyCurrentSource($owner, $currentOperation, $currentApi, $vault, $directory)['current'];
+    check($current['status'] === 'verified' && $current['mainSha'] === $catalogHead && $current['connectionSha'] === $journal['sha']);
+    check($current['runId'] === 12345 && $current['attempt'] === 2);
+    $stored = productionReadCurrentSource($directory);
+    check($stored['anchor']['profile'] === $activeProfile && $stored['app']['installationId'] === '456');
+    check(!str_contains(json_encode($stored), 'PRIVATE KEY') && !str_contains(json_encode($stored), 'fixture_catalog_token'));
+    check(productionReadProvision($directory) === $journal);
+    check(productionVerifyCurrentSource($owner, $currentOperation,
+        static fn () => throw new LogicException('unexpected API call'), $vault, $directory)['current'] === $current);
+    $observedPrefix = 'QUANGIT_PROD_PUBLIC_DDDDDDDDDDDDDDDD_';
+    fails('current_source_mismatch', fn () => productionVerifyCurrentSource($owner, str_repeat('9', 32), $currentApi, $vault, $directory));
+    check(productionSourceStatus($owner, $vault, $directory)['current']['status'] === 'stale');
+    check(productionReadProvision($directory) === $journal);
+    $observedPrefix = $activeProfile;
+    check(productionVerifyCurrentSource($owner, str_repeat('a', 32), $currentApi, $vault, $directory)['current']['status'] === 'verified');
+    productionWrite(productionProvisionRecord($directory), array_replace($journal, ['revision' => 9]));
+    check(productionSourceStatus($owner, $vault, $directory)['current']['status'] === 'stale');
+    check(productionSourceStatus($owner, $vault, $directory)['draft']['stale'] === true);
+    $currentMetadata = array_replace($public, ['private' => true, 'visibility' => 'private']);
+    $catalogRows = [$currentMetadata];
+    $observedPrefix = 'QUANGIT_PROD_AAAAAAAAAAAAAAAA_';
+    $privateJournal = array_replace($journal, ['activeProfile' => $observedPrefix, 'revision' => 10]);
+    productionWrite(productionProvisionRecord($directory), $privateJournal);
+    $privateSource = productionVerifyCurrentSource($owner, str_repeat('b', 32), $currentApi, $vault, $directory)['current'];
+    check($privateSource['status'] === 'verified' && $privateSource['visibility'] === 'private');
+    $race = static function (string $step, string $token, string $method, string $path, ?array $body = null)
+        use ($currentApi, $privateJournal, $directory): array {
+        if (str_ends_with($path, '/actions/variables/' . PRODUCTION_PROFILE_VARIABLE))
+            productionWrite(productionProvisionRecord($directory), array_replace($privateJournal, ['revision' => 11]));
+        return $currentApi($step, $token, $method, $path, $body);
+    };
+    fails('source_selection_changed', fn () =>
+        productionVerifyCurrentSource($owner, str_repeat('c', 32), $race, $vault, $directory));
+    check(productionSourceStatus($owner, $vault, $directory)['current']['status'] === 'stale');
     $oldProfile = 'QUANGIT_PROD_PUBLIC_BBBBBBBBBBBBBBBB_';
     $unknownProfile = 'QUANGIT_PROD_PUBLIC_CCCCCCCCCCCCCCCC_';
     $busy = false; $failDelete = true; $names = [];
