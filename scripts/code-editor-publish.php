@@ -624,8 +624,21 @@ function editorStage(string $tree, array $files): void {
     }
 }
 function editorPendingPaths(array $paths): array {
+    // The hosted source release installs these files outside the application image.
+    // Keep the helper names aligned with HELPERS in scripts/ci/aws-source-release.py.
+    $hostFiles = ['deploy.sh', 'scripts/verify-release-ci.php', 'scripts/system-ci.php',
+        'scripts/production-updates.php', 'scripts/production-provision.php', 'scripts/production-app.php',
+        'scripts/production-profiles.php', 'scripts/quangit-profile-cleanup.service', 'scripts/quangit-profile-cleanup.timer',
+        'scripts/load-balancer-agent.php', 'scripts/lb-a.php', 'scripts/verify-release-evidence.php',
+        'scripts/admin-staging-runtime.cjs', 'scripts/admin-operations-agent.php', 'scripts/admin-operations-source.php',
+        'scripts/code-editor-tools.php', 'scripts/code-editor-publish.php', 'scripts/admin-assistant-patch.php',
+        'scripts/admin-assistant-actions.php', 'scripts/admin-assistant-status.php', 'scripts/release-scope.php',
+        'scripts/update-notes.php', 'scripts/update-agent.php', 'scripts/vps-host-common.php',
+        'scripts/vps-primary-state.php', 'scripts/vps-primary-agent.php', 'scripts/vps-node-agent.php',
+        'scripts/nginx-manager-host.py'];
     return array_values(array_filter($paths, static fn($path) =>
-        preg_match('~^(?:\.github/|android/|ops/|deploy/|test/|scripts/(?:ci/|update-agent\.php$|code-editor-publish\.php$|production-app\.php$)|docker-compose[^/]*\.ya?ml$)~iD', $path)));
+        in_array($path, $hostFiles, true) ||
+        preg_match('~^(?:\.github/|android/|ops/|deploy/|error-pages/|test/|scripts/ci/|docker-compose[^/]*\.ya?ml$)~iD', $path)));
 }
 function editorNeedsWorkflowWrite(array $paths): bool {
     foreach ($paths as $path) if (str_starts_with($path, '.github/workflows/')) return true;
@@ -633,7 +646,7 @@ function editorNeedsWorkflowWrite(array $paths): bool {
 }
 function editorChangesReleaseGate(array $paths): bool {
     foreach ($paths as $path) {
-        if (preg_match('~^(?:\.github/|scripts/|test/|ops/|deploy/|Dockerfile$|\.dockerignore$|docker-compose[^/]*\.ya?ml$)~iD', $path))
+        if (preg_match('~^(?:\.github/|scripts/|test/|ops/|deploy/|Dockerfile$|deploy\.sh$|\.dockerignore$|docker-compose[^/]*\.ya?ml$)~iD', $path))
             return true;
     }
     return false;

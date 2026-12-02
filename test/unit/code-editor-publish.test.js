@@ -365,8 +365,10 @@ check(editorNeedsWorkflowWrite(['.github/workflows/ci.yml']));
 check(!editorNeedsWorkflowWrite(['.github/dependabot.yml','server.js']));
 check(editorChangesReleaseGate(['scripts/ci-fast.js']));
 check(!editorChangesReleaseGate(['server.js','android/a.js']));
-check(editorPendingPaths(['server.js','.github/workflows/ci.yml','android/a.js','docker-compose.yml'])===
-    ['.github/workflows/ci.yml','android/a.js','docker-compose.yml']);
+check(editorPendingPaths(['server.js','.github/workflows/ci.yml','android/a.js','docker-compose.yml',
+    'deploy.sh','scripts/production-updates.php','scripts/nginx-manager-host.py','error-pages/503.html'])===
+    ['.github/workflows/ci.yml','android/a.js','docker-compose.yml','deploy.sh','scripts/production-updates.php',
+        'scripts/nginx-manager-host.py','error-pages/503.html'], 'pending host and repository paths');
 $f = ['files'=>[['path'=>'services/a.js','beforeHash'=>str_repeat('a',64),'base64'=>base64_encode('const a = 1;')]]];
 check(count(editorFiles($f)) === 1);
 $large=$f; $large['files'][0]['base64']=base64_encode(str_repeat('x', 13*1024*1024));
