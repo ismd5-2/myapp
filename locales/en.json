@@ -833,6 +833,7 @@
     "setup": {
       "catalog_check_destination": "Check destination connection",
       "catalog_destination_checked_at": "Destination connection verified at",
+      "catalog_stage_verified": "Check the verified profile",
       "catalog_release_policy_blocked": "The destination needs release approval.",
       "catalog_destination_recorded": "Destination connection check recorded.",
       "catalog_prepare_transition": "Check transition",

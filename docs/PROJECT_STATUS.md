@@ -10,6 +10,8 @@ PR #538 bổ sung bản nháp nguồn, kiểm tra main và kết nối đích, k
 
 Các thao tác trên host dùng danh tính đã lưu trong hồ sơ Production để giới hạn token, xác minh repository của run và biên nhận, và chặn tiếp tục Push GitHub khi revision nguồn đã đổi.
 
+Một đích được chính sách hiện hành chấp thuận có thể tạo lượt kiểm tra hồ sơ từ bản nháp đã xác minh. Host đối chiếu lại revision, App, runtime và hồ sơ active trước khi kích hoạt. Khôi phục đối chiếu lại danh tính mà hồ sơ trước đã ghi nhận nếu có.
+
 ## Giám sát & sự cố — 2026-12-01
 
 SLO & công suất tách lịch sử theo khoảng, giữ số liệu cục bộ khi nguồn cụm lỗi và giữ sự cố đang mở khi chưa có số đo phục hồi. Chẩn đoán trả kết quả cùng ngưỡng cho từng phép kiểm tra. Truy vết tính p95 trên API hoàn tất của máy đang phục vụ, tách mức cảnh báo và hỗ trợ lọc span. [Phạm vi rà soát và nghiệm thu](ADMIN_MONITORING_UPGRADE.md).

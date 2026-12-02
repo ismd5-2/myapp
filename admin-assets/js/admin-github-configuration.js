@@ -278,6 +278,13 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
           )
         );
       }
+      if (transition.canStage === true && !transition.stale && !transition.releasePolicyReason) {
+        const stage = node("button", catalogText("stage_verified"), "btn btn-sm btn-light-primary mt-2");
+        stage.type = "button";
+        stage.disabled = sourceBusy || setupBusy;
+        stage.onclick = () => submitSetup("stage", stage, sourceState);
+        sourceDraft.append(stage);
+      }
     }
   }
 
@@ -714,7 +721,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   let setupRetryAt = 0;
   let setupFailures = 0;
   let setupReadError = false;
-  let restoreAttempt = null;
+  let setupAttempt = null;
 
   const configPath = "/api/admin/system/updates/github/config";
   const eligibleStatus = [
@@ -986,12 +993,18 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     }
   }
 
-  const submitSetup = async (action, button) => {
+  const submitSetup = async (action, button, verifiedSource = null) => {
     updateSetupControls();
-    if (!canSetup || button.disabled || !active()) return;
-    const setup = setupSnapshot?.setup;
+    if (!canSetup || setupBusy || button.disabled || !active()) return;
+    if (verifiedSource && (sourceBusy || verifiedSource.transition?.canStage !== true)) return;
+    const setup = setupSnapshot?.setup || {};
     const fresh = ["stage", "check", "replace", "restore"].includes(action);
-    const repository = action === "cancel" ? setup.repository : setupRepository.value.trim();
+    const repository = verifiedSource
+      ? verifiedSource.draft.repository.repository
+      : action === "cancel"
+        ? setup.repository
+        : setupRepository.value.trim();
+    const sourceRevision = verifiedSource?.revision;
     const candidateId = setup.candidateId;
     const restoreRevision = action === "restore" ? setup.restorableProfile.revision : undefined;
     setupBusy = true;
@@ -1016,12 +1029,16 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
         toast(setupReasonText("candidate_changed"), true);
         return;
       }
+      if (verifiedSource && (sourceBusy || sourceState !== verifiedSource)) {
+        toast(setupReasonText("source_selection_changed"), true);
+        return;
+      }
       let requestId;
-      if (action === "restore") {
-        const signature = JSON.stringify([repository, restoreRevision]);
-        if (restoreAttempt?.signature !== signature)
-          restoreAttempt = { signature, requestId: crypto.randomUUID().replaceAll("-", "") };
-        requestId = restoreAttempt.requestId;
+      if (action === "restore" || verifiedSource) {
+        const signature = JSON.stringify([action, repository, restoreRevision, sourceRevision]);
+        if (setupAttempt?.signature !== signature)
+          setupAttempt = { signature, requestId: crypto.randomUUID().replaceAll("-", "") };
+        requestId = setupAttempt.requestId;
       } else if (fresh || action === "retry") requestId = crypto.randomUUID().replaceAll("-", "");
       const response = await request("/setup", {
         method: "POST",
@@ -1031,12 +1048,13 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
           candidateId,
           requestId,
           restoreRevision,
+          sourceRevision,
           operationId: setup.operationId || undefined,
           confirm: "PRODUCTION_SETUP"
         }
       });
       if (!active()) return;
-      restoreAttempt = null;
+      setupAttempt = null;
       repositoryEdited = false;
       renderSetup(response?.data || response);
       toast(action === "activate" ? productionLabel("profile_activated") : setupText("submitted_" + action));

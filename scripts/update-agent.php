@@ -814,9 +814,11 @@ try {
         require_once __DIR__ . '/production-provision.php';
         outputJson(productionProvisionStage($match[1], $match[2], restoreRevision: (int) $match[3]));
     }
-    if (preg_match('~^production-setup stage ' . $repoPattern . ' ([a-f0-9]{32})$~D', $command, $match)) {
+    if (preg_match('~^production-setup stage ' . $repoPattern . ' ([a-f0-9]{32})(?: ([a-f0-9]{24}) ([1-9][0-9]{0,9}))?$~D',
+        $command, $match)) {
         require_once __DIR__ . '/production-provision.php';
-        outputJson(productionProvisionStage($match[1], $match[2]));
+        $selection = isset($match[3]) ? ['actor' => $match[3], 'revision' => (int) $match[4]] : null;
+        outputJson(productionProvisionStage($match[1], $match[2], sourceVerification: $selection));
     }
     if (preg_match('~^production-setup retry ' . $repoPattern . ' ' . $profilePattern . ' ([a-f0-9]{32})$~D', $command, $match)) {
         require_once __DIR__ . '/production-provision.php';

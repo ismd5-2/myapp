@@ -502,6 +502,13 @@ try {
         $stageRestore = static fn (int $revision) => productionProvisionStage($canonical, $request,
             api: $api, prepare: $prepare, verifyOrigin: $origin, directory: $directory, restoreRevision: $revision);
         $counts = [$prepareCount, $dispatchCount, $variableWrites];
+        $changedOwner = $isPublic ? array_replace(releaseEvidenceRepositoryMetadata($info), ['ownerId' => 123456]) : null;
+        if ($changedOwner !== null) {
+            productionWrite(productionProvisionRecord($directory),
+                $known + ['activeSource' => $changedOwner, 'previousSource' => $changedOwner]);
+            mustFail('previous_profile_unavailable', static fn () => $stageRestore(10));
+            productionWrite(productionProvisionRecord($directory), $known);
+        }
         mustFail('previous_profile_unavailable', static fn () => $stageRestore(9));
         $activeRelease = true;
         mustFail('operation_in_progress', static fn () => $stageRestore(10));
@@ -523,6 +530,11 @@ try {
             $api, $origin, $commit, $directory, operation: $request);
         mustFail('connection_evidence_missing', $activateRestore);
         $checkDigest = true;
+        if ($changedOwner !== null) {
+            productionWrite(productionProvisionRecord($directory),
+                $staged + ['activeSource' => $changedOwner, 'previousSource' => $changedOwner]);
+            mustFail('previous_profile_unavailable', $activateRestore);
+        }
         productionWrite(productionProvisionRecord($directory), array_replace($staged, ['previousRetainUntil' => time() - 1]));
         mustFail('previous_profile_unavailable', $activateRestore);
         productionWrite(productionProvisionRecord($directory), $staged);

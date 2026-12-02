@@ -452,12 +452,62 @@ function productionSourceTransitionStatus(string $actor, array $status, string $
         $status['revision'] !== $record['revision'] ||
         productionSourceCurrentDigest($current) !== $record['currentDigest'] ||
         $record['checkedAt'] + PRODUCTION_CANDIDATE_TTL <= time();
+    $activeApp = ($status['draft']['source'] ?? null) === 'active';
     $status = $record['evidence'] + ['checkedAt' => $record['checkedAt'], 'stale' => $stale];
     if (is_int($record['connection']['checkedAt'] ?? null)) {
         $status['connectionCheckedAt'] = $record['connection']['checkedAt'];
         $status['releasePolicyReason'] = $record['connection']['releasePolicyReason'] ?? null;
+        $status['canStage'] = !$stale && $activeApp &&
+            $status['releasePolicyReason'] === null &&
+            ($record['connection']['checkedAt'] + PRODUCTION_CANDIDATE_TTL > time());
     }
     return $status;
+}
+
+// Rebuild the reviewed selection under the provision lock. The Admin request
+// supplies only the draft revision; it cannot supply GitHub identity or evidence.
+function productionVerifiedSetupSource(array $selection, array $provision, callable $observeRuntime,
+    string $vault, string $directory): array
+{
+    $actor = $selection['actor'];
+    $step = 'check_source_destination';
+    $draft = productionReadSourceDraft($actor, $directory);
+    $target = $draft['draft'];
+    $current = productionReadCurrentSource($directory);
+    $transition = productionReadSourceTransition($actor, $directory);
+    $evidence = $transition['evidence'] ?? [];
+    $anchor = productionProvisionActiveConnection($provision);
+    $now = time();
+    if ($target === null || $draft['revision'] !== $selection['revision'] ||
+        ($transition['revision'] ?? null) !== $draft['revision'] ||
+        $anchor === null || ($current['anchor'] ?? null) !== $anchor || isset($current['invalidatedAt']) ||
+        ($transition['currentDigest'] ?? null) !== productionSourceCurrentDigest($current) ||
+        ($evidence['githubChecksPassed'] ?? null) !== true ||
+        !in_array($evidence['history'] ?? null, ['identical', 'ancestor'], true) ||
+        ($evidence['targetSha'] ?? null) !== $target['mainSha'] ||
+        !is_string($evidence['runtimeSha'] ?? null) || !productionSha($evidence['runtimeSha'])) {
+        throw new ProductionUpdateFailure($step, 'source_transition_requires_check', 409);
+    }
+    foreach ([$target['checkedAt'], $current['checkedAt'], $transition['checkedAt'], $transition['connection']['checkedAt'] ?? null] as $checkedAt) {
+        if (!is_int($checkedAt) || $checkedAt < 1 || $checkedAt > $now || $checkedAt + PRODUCTION_CANDIDATE_TTL <= $now)
+            throw new ProductionUpdateFailure($step, 'source_transition_requires_check', 409);
+    }
+    if (isset($transition['connection']['releasePolicyReason']))
+        throw new ProductionUpdateFailure('verify_repository', $transition['connection']['releasePolicyReason'], 409);
+    if ($target['source'] !== 'active')
+        throw new ProductionUpdateFailure($step, 'github_app_installation_mismatch', 409);
+    $app = productionSourceAppReference(productionAppCatalogCredentials('active', $actor, $vault));
+    $digest = hash('sha256', json_encode([$target, $transition], JSON_THROW_ON_ERROR));
+    if ($app !== $target['app'] || $app !== $current['app'] ||
+        (isset($selection['digest']) && $selection['digest'] !== $digest) ||
+        productionSourceRuntimeSha($observeRuntime) !== $evidence['runtimeSha']) {
+        throw new ProductionUpdateFailure($step, 'source_selection_changed', 409);
+    }
+    $repository = $target['repository'];
+    $identity = ['repository' => $repository['repository'], 'repositoryId' => (int) $repository['repositoryId'],
+        'visibility' => $repository['visibility'], 'ownerId' => (int) $repository['ownerId'], 'ownerType' => $repository['ownerType']];
+    return ['identity' => $identity, 'sha' => $target['mainSha'], 'anchor' => $anchor,
+        'selection' => ['actor' => $actor, 'revision' => $draft['revision'], 'digest' => $digest]];
 }
 
 function productionSourceHistory(string $runtimeSha, string $targetSha, string $repository, string $token,

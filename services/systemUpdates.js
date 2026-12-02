@@ -146,7 +146,10 @@ function allowed(command) {
     command === "github-center-detail" ||
     /^github-center-run [1-9][0-9]{0,14}$/.test(command) ||
     /^production-deploy [a-f0-9]{40}$/.test(command) ||
-    /^production-setup (?:stage|check|replace) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32}$/.test(
+    /^production-setup stage [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32}(?: [a-f0-9]{24} [1-9][0-9]{0,9})?$/.test(
+      command
+    ) ||
+    /^production-setup (?:check|replace) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32}$/.test(
       command
     ) ||
     /^production-setup restore [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32} (0|[1-9][0-9]{0,9})$/.test(

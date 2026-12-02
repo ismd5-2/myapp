@@ -833,6 +833,7 @@
     "setup": {
       "catalog_check_destination": "Kiểm tra kết nối đích",
       "catalog_destination_checked_at": "Kết nối đích đã xác minh lúc",
+      "catalog_stage_verified": "Kiểm tra hồ sơ nguồn đã xác minh",
       "catalog_release_policy_blocked": "Nguồn đích chưa được phép phát hành.",
       "catalog_destination_recorded": "Đã ghi lại kết quả kiểm tra kết nối đích.",
       "catalog_prepare_transition": "Kiểm tra chuyển nguồn",

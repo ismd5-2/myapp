@@ -293,6 +293,13 @@ function productionReadProvision(string $directory = PRODUCTION_UPDATE_STATE): a
         (isset($state['updated']) && (!is_int($state['updated']) || $state['updated'] < 1)) ||
         (isset($state['repositoryId']) && (!is_int($state['repositoryId']) || $state['repositoryId'] < 1)) ||
         (isset($state['restoreRevision']) && (!is_int($state['restoreRevision']) || $state['restoreRevision'] < 0)) ||
+        (isset($state['sourceVerification']) && (
+            !is_array($state['sourceVerification']) ||
+            !is_string($state['sourceVerification']['actor'] ?? null) ||
+            !preg_match('/^[a-f0-9]{24}$/D', $state['sourceVerification']['actor']) ||
+            !is_int($state['sourceVerification']['revision'] ?? null) || $state['sourceVerification']['revision'] < 1 ||
+            !is_string($state['sourceVerification']['digest'] ?? null) ||
+            !preg_match('/^[a-f0-9]{64}$/D', $state['sourceVerification']['digest']))) ||
         (isset($state['phase']) && !in_array($state['phase'],
             ['validating', 'provisioning', 'dispatch_pending', 'active', 'failed', 'idle'], true)) ||
         (isset($state['candidate']) && (!is_string($state['candidate']) || !productionProfile($state['candidate']) ||
@@ -445,14 +452,31 @@ function productionLatestConnection(array $state, callable $api, string $path): 
     ));
 }
 
-function productionSetupMainSha(callable $api, string $path): string
+function productionSetupMainSha(callable $api, string $path, bool $requireProtected = false): string
 {
     $main = $api('verify_repo_main', 'GET', $path . '/branches/main');
     $sha = $main['commit']['sha'] ?? null;
     if (!is_string($sha) || !productionSha($sha)) {
         throw new ProductionUpdateFailure('verify_repo_main', 'github_invalid_response');
     }
+    if ($requireProtected && ($main['protected'] ?? null) !== true)
+        throw new ProductionUpdateFailure('verify_repo_main', 'source_selection_changed', 409);
     return $sha;
+}
+
+function productionCheckVerifiedSetupSource(array $source, ?array $identity, string $path, string $sha,
+    callable $api): void
+{
+    if ($identity !== $source['identity'])
+        throw new ProductionUpdateFailure('verify_repository', 'source_selection_changed', 409);
+    if ($sha !== $source['sha'])
+        throw new ProductionUpdateFailure('verify_repo_main', 'main_sha_changed', 409);
+    $anchor = $source['anchor'];
+    $activePath = productionRepoPath($anchor['repository']);
+    if (productionActivationValue($api, $activePath) !== $anchor['profile'])
+        throw new ProductionUpdateFailure('check_source_destination', 'current_source_mismatch', 409);
+    if (productionReleaseBusy($api, $path, true) || ($path !== $activePath && productionReleaseBusy($api, $activePath, true)))
+        throw new ProductionUpdateFailure('check_source_destination', 'operation_in_progress', 409);
 }
 
 function productionConnectionEvidence(array $run, string $repository, callable $api, string $path, bool $public = false, bool $requireDigest = false): array
@@ -695,7 +719,8 @@ function productionStageCredentials(string $path, string $candidate, callable $s
 
 function productionProvisionStage(string $requested, string $requestId, string $retry = '', ?callable $api = null,
     ?callable $prepare = null, ?callable $verifyOrigin = null, string $directory = PRODUCTION_UPDATE_STATE,
-    ?callable $fingerprint = null, bool $forceCheck = false, bool $replace = false, ?int $restoreRevision = null): array
+    ?callable $fingerprint = null, bool $forceCheck = false, bool $replace = false, ?int $restoreRevision = null,
+    ?array $sourceVerification = null, ?callable $observeRuntime = null, string $vault = PRODUCTION_UPDATE_VAULT): array
 {
     require_once __DIR__ . '/production-profiles.php';
     $fingerprint ??= $prepare === null ? 'productionProfileDigest' : static fn (bool $public): string => '';
@@ -704,8 +729,14 @@ function productionProvisionStage(string $requested, string $requestId, string $
     $deployLock = null;
     try {
         $previous = productionReadProvision($directory);
+        $verified = $previous['sourceVerification'] ?? null;
+        $sourceVerification ??= $retry !== '' ? $verified : null;
+        $selectionKeys = ['actor' => true, 'revision' => true];
+        $sameSelection = array_intersect_key($verified ?? [], $selectionKeys) ===
+            array_intersect_key($sourceVerification ?? [], $selectionKeys);
         if (($previous['requestId'] ?? null) === $requestId && $requestId !== '' &&
             ($previous['repository'] ?? null) === $requested) {
+            if (!$sameSelection) throw new ProductionUpdateFailure('check_source_destination', 'candidate_changed', 409);
             if ($retry === '' && ($previous['restoreRevision'] ?? null) !== $restoreRevision)
                 throw new ProductionUpdateFailure('restore_profile', 'candidate_changed', 409);
             return productionSetupEnvelope($previous, read: false);
@@ -717,7 +748,7 @@ function productionProvisionStage(string $requested, string $requestId, string $
             throw new ProductionUpdateFailure('activate_candidate', 'activation_reconcile_required', 409);
         }
         if ($retry === '' && $live) {
-            if ($restoreRevision === null && !isset($previous['restoreRevision']) && $previous['repository'] === $requested)
+            if ($sameSelection && $restoreRevision === null && !isset($previous['restoreRevision']) && $previous['repository'] === $requested)
                 return productionSetupEnvelope($previous, read: false);
             throw new ProductionUpdateFailure('verify_repository', 'candidate_already_pending', 409);
         }
@@ -725,14 +756,23 @@ function productionProvisionStage(string $requested, string $requestId, string $
             ($previous['status'] ?? '') === 'active' || ($previous['phase'] ?? '') === 'idle')) {
             throw new ProductionUpdateFailure('verify_repository', 'candidate_changed', 409);
         }
+        $restoreRevision ??= $retry !== '' ? ($previous['restoreRevision'] ?? null) : null;
+        if ($restoreRevision !== null || $sourceVerification !== null) $deployLock = productionLock('dispatch_deploy', $directory);
+        $source = null;
+        if ($sourceVerification !== null) {
+            require_once __DIR__ . '/production-app.php';
+            $source = productionVerifiedSetupSource($sourceVerification, $previous,
+                $observeRuntime ?? 'observeSourceTransitionRuntime', $vault, $directory);
+            if ($source['identity']['repository'] !== $requested)
+                throw new ProductionUpdateFailure('verify_repository', 'source_selection_changed', 409);
+        }
         $api ??= productionSetupApi(true);
         [$path, $public, $repositoryId, $identity] = productionVerifySetupRepository($api, $requested);
-        $restoreRevision ??= $retry !== '' ? ($previous['restoreRevision'] ?? null) : null;
         $restore = null;
         if ($restoreRevision !== null) {
-            $deployLock = productionLock('dispatch_deploy', $directory);
             $restore = productionRestorableProfile($previous, time());
             if (($restore['revision'] ?? null) !== $restoreRevision || $restore['repository'] !== $requested ||
+                (isset($previous['previousSource']) && $previous['previousSource'] !== $identity) ||
                 str_starts_with($restore['profile'], PRODUCTION_PUBLIC_PROFILE_PREFIX) !== $public) {
                 throw new ProductionUpdateFailure('restore_profile', 'previous_profile_unavailable', 409);
             }
@@ -753,14 +793,15 @@ function productionProvisionStage(string $requested, string $requestId, string $
                 throw new ProductionUpdateFailure('read_connection_check', 'candidate_already_pending', 409);
             }
         }
-        $sha = productionSetupMainSha($api, $path);
+        $sha = productionSetupMainSha($api, $path, $source !== null);
+        if ($source !== null) productionCheckVerifiedSetupSource($source, $identity, $path, $sha, $api);
         $digest = $restore === null ? $fingerprint($public) : $previous['previousConfigDigest'];
         $reuse = $restore === null && !$replace && $digest !== '' && ($previous['activeRepositoryId'] ?? null) === $repositoryId &&
             productionProfile((string) ($previous['activeProfile'] ?? '')) &&
             str_starts_with($previous['activeProfile'], PRODUCTION_PUBLIC_PROFILE_PREFIX) === $public &&
             (($previous['activeConfigDigest'] ?? $digest) === $digest) &&
             productionActivationValue($api, $path) === $previous['activeProfile'];
-        if ($reuse && !$forceCheck && ($previous['status'] ?? '') === 'active' &&
+        if ($reuse && !$forceCheck && $source === null && ($previous['status'] ?? '') === 'active' &&
             ($previous['activeConfigDigest'] ?? null) === $digest) return productionSetupEnvelope($previous, read: false);
         $profile = $restore['profile'] ?? ($reuse ? $previous['activeProfile'] :
             ($retry !== '' && !$replace ? $retry :
@@ -775,6 +816,7 @@ function productionProvisionStage(string $requested, string $requestId, string $
         ];
         if ($identity !== null) $state['candidateSource'] = $identity;
         if ($restore !== null) $state['restoreRevision'] = $restoreRevision;
+        if ($source !== null) $state['sourceVerification'] = $source['selection'];
         $activeConnection = productionProvisionActiveConnection($previous);
         if ($activeConnection !== null) $state['activeConnection'] = $activeConnection;
         productionSavePhase($state, 'validating', 'verify_workflows', directory: $directory);
@@ -795,6 +837,12 @@ function productionProvisionStage(string $requested, string $requestId, string $
             [, $confirmedPublic, , $confirmedIdentity] = productionVerifySetupRepository($api, $requested);
             if ($confirmedPublic !== $public) throw new ProductionUpdateFailure('verify_repository', 'repository_visibility_changed', 409);
             if ($identity !== $confirmedIdentity) throw new ProductionUpdateFailure('verify_repository', 'current_source_mismatch', 409);
+            if ($source !== null) {
+                productionVerifiedSetupSource($source['selection'], $state,
+                    $observeRuntime ?? 'observeSourceTransitionRuntime', $vault, $directory);
+                if (productionSetupMainSha($api, $path, true) !== $sha)
+                    throw new ProductionUpdateFailure('verify_repo_main', 'main_sha_changed', 409);
+            }
         } catch (ProductionUpdateFailure $error) {
             productionSavePhase($state, 'failed', $error->step, $error->result(), $directory);
             throw $error;
@@ -861,6 +909,7 @@ function productionActivationReceipt(array $state): ?array
         ($activation['profile'] ?? null) !== ($state['candidate'] ?? null) ||
         ($activation['operationId'] ?? null) !== ($state['operationId'] ?? null) ||
         ($activation['repositoryId'] ?? null) !== ($state['repositoryId'] ?? PRODUCTION_REPOSITORY_ID) ||
+        ($activation['sourceVerification'] ?? null) !== ($state['sourceVerification'] ?? null) ||
         !is_int($activation['runId'] ?? null) || $activation['runId'] < 1 ||
         !is_int($activation['attempt'] ?? null) || $activation['attempt'] < 1) return null;
     return $activation;
@@ -901,7 +950,8 @@ function productionFinalizeActivation(array $state, array $receipt, ?callable $c
 }
 
 function productionProvisionActivate(string $requested, string $candidate, ?callable $api = null,
-    ?callable $verifyOrigin = null, ?callable $commit = null, string $directory = PRODUCTION_UPDATE_STATE, ?string $operation = null): array
+    ?callable $verifyOrigin = null, ?callable $commit = null, string $directory = PRODUCTION_UPDATE_STATE, ?string $operation = null,
+    ?callable $observeRuntime = null, string $vault = PRODUCTION_UPDATE_VAULT): array
 {
     $lock = productionLock('provision', $directory);
     $deployLock = null;
@@ -913,6 +963,8 @@ function productionProvisionActivate(string $requested, string $candidate, ?call
         }
         if (($state['status'] ?? '') === 'active') return productionSetupEnvelope($state, read: false);
         $receipt = productionActivationReceipt($state);
+        if (isset($state['activation']) && $receipt === null)
+            throw new ProductionUpdateFailure('activate_candidate', 'activation_reconcile_required', 409);
         $expired = $state['requested'] + PRODUCTION_CANDIDATE_TTL <= time();
         if (($state['status'] ?? '') !== 'checking' || in_array($state['phase'] ?? '', ['validating', 'provisioning', 'idle'], true) ||
             ($expired && $receipt === null)) {
@@ -949,7 +1001,8 @@ function productionProvisionActivate(string $requested, string $candidate, ?call
             $now = isset($state['activation']) && $before === $candidate ? $state['requested'] : time();
             $restore = productionRestorableProfile($state, $now);
             if (($restore['revision'] ?? null) !== $state['restoreRevision'] || $restore['profile'] !== $candidate ||
-                $restore['repository'] !== $requested || ($state['configDigest'] ?? null) !== $state['previousConfigDigest']) {
+                $restore['repository'] !== $requested || ($state['configDigest'] ?? null) !== $state['previousConfigDigest'] ||
+                (isset($state['previousSource']) && $state['previousSource'] !== $identity)) {
                 throw new ProductionUpdateFailure('restore_profile', 'previous_profile_unavailable', 409);
             }
             if (!isset($state['activation']) && $before !== $state['activeProfile'])
@@ -977,7 +1030,13 @@ function productionProvisionActivate(string $requested, string $candidate, ?call
                 throw new ProductionUpdateFailure('activate_candidate', 'profile_configuration_changed', 409);
             }
         }
-        if (productionSetupMainSha($api, $path) !== $state['sha'])
+        if (isset($state['sourceVerification'])) {
+            require_once __DIR__ . '/production-app.php';
+            $source = productionVerifiedSetupSource($state['sourceVerification'], $state,
+                $observeRuntime ?? 'observeSourceTransitionRuntime', $vault, $directory);
+            productionCheckVerifiedSetupSource($source, $identity, $path, $state['sha'], $api);
+        }
+        if (productionSetupMainSha($api, $path, isset($state['sourceVerification'])) !== $state['sha'])
             throw new ProductionUpdateFailure('verify_repo_main', 'main_sha_changed', 409);
         if (productionActivationValue($api, $path) !== $before)
             throw new ProductionUpdateFailure('activate_candidate', 'activation_variable_changed', 409);
@@ -988,6 +1047,7 @@ function productionProvisionActivate(string $requested, string $candidate, ?call
         $receipt = ['previousHash' => $marker, 'repositoryId' => $repositoryId, 'sha' => $state['sha'],
             'profile' => $candidate, 'operationId' => $state['operationId'] ?? null,
             'runId' => $observation['runId'], 'attempt' => $observation['attempt'], 'identity' => $identity];
+        if (isset($state['sourceVerification'])) $receipt['sourceVerification'] = $state['sourceVerification'];
         if (($state['activation'] ?? null) !== $receipt) {
             $state['activation'] = $receipt;
             productionSavePhase($state, 'dispatch_pending', 'activate_candidate', directory: $directory);

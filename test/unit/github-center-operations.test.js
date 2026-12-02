@@ -289,6 +289,8 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
           if (options.body.action === "check-destination") {
             assert.ok(sourceDraft.transition);
             sourceDraft.transition.connectionCheckedAt = Math.floor(Date.now() / 1000);
+            sourceDraft.transition.releasePolicyReason = "repository_id_mismatch";
+            sourceDraft.transition.canStage = false;
             return { data: sourceDraft };
           }
           if (options.body.action === "save") {
@@ -406,6 +408,9 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   await checkDestination.onclick();
   assert.ok(sourceDraft.transition.connectionCheckedAt);
   assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_destination_checked_at")));
+  assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_release_policy_blocked")));
+  const stageLabel = "update_management.setup.catalog_stage_verified";
+  assert.ok(!elements.some(el => el.tag === "button" && el.textContent === stageLabel));
   assert.equal(sourceDraft.revision, 1);
   const discardSource = elements.find(
     el => el.tag === "button" && el.textContent === "update_management.setup.catalog_discard_draft"
@@ -424,6 +429,22 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   assert.equal(submit[0].options.body.restoreRevision, 7);
   assert.match(submit[0].options.body.requestId, /^[0-9a-f]{32}$/);
   assert.equal(submit[0].options.body.confirm, "PRODUCTION_SETUP");
+  sourceDraft = {
+    ...sourceDraft,
+    revision: 3,
+    draft: { repository: repositories[0], source: "active", mainSha: "a".repeat(40), stale: false },
+    transition: { ...sourceDraft.transition, canStage: true, releasePolicyReason: null }
+  };
+  catalog.ontoggle();
+  await new Promise(resolve => setImmediate(resolve));
+  const verified = elements.find(el => el.tag === "button" && el.textContent === stageLabel);
+  assert.ok(verified);
+  await verified.onclick();
+  const staged = calls.filter(call => call.url === "/api/admin/system/updates/setup").at(-1);
+  assert.equal(staged.options.body.action, "stage");
+  assert.equal(staged.options.body.repository, repositories[0].repository);
+  assert.equal(staged.options.body.sourceRevision, 3);
+  assert.equal(staged.options.body.confirm, "PRODUCTION_SETUP");
   assert.equal(
     calls.some(call => /\/(deploy|ci)$/.test(call.url)),
     false

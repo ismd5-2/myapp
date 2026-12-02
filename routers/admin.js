@@ -1912,7 +1912,9 @@ router.post(
     const permissions = require("../services/adminPermissions");
     if (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
       throw new AppError(403, "errors.forbidden");
-    const { repository, action, confirm, candidateId, requestId, operationId, restoreRevision } = req.body || {};
+    const { repository, action, confirm, candidateId, requestId, operationId, restoreRevision, sourceRevision } =
+      req.body || {};
+    const actor = String(req.user._id);
     const fresh = ["stage", "check", "replace", "restore"].includes(action);
     const dispatch = fresh || action === "retry";
     if (
@@ -1924,6 +1926,12 @@ router.post(
       (dispatch && (typeof requestId !== "string" || !/^[a-f0-9]{32}$/.test(requestId))) ||
       (action === "restore" &&
         (!Number.isSafeInteger(restoreRevision) || restoreRevision < 0 || restoreRevision > 9999999999)) ||
+      (sourceRevision !== undefined &&
+        (action !== "stage" ||
+          !/^[a-f0-9]{24}$/.test(actor) ||
+          !Number.isSafeInteger(sourceRevision) ||
+          sourceRevision < 1 ||
+          sourceRevision > 9999999999)) ||
       confirm !== "PRODUCTION_SETUP"
     )
       throw new AppError(400, "errors.validation");
@@ -1935,7 +1943,8 @@ router.post(
         operation: action,
         candidateId: fresh ? null : candidateId,
         requestId: dispatch ? requestId : null,
-        ...(action === "restore" ? { restoreRevision } : {})
+        ...(action === "restore" ? { restoreRevision } : {}),
+        ...(sourceRevision !== undefined ? { sourceRevision } : {})
       }
     });
     if (!recorded) throw new AppError(503, "errors.service_unavailable");
@@ -1944,6 +1953,7 @@ router.post(
     if (dispatch) command.push(requestId);
     else if (operationId) command.push(operationId);
     if (action === "restore") command.push(restoreRevision);
+    if (sourceRevision !== undefined) command.push(actor, sourceRevision);
     const started = Date.now();
     let result;
     try {

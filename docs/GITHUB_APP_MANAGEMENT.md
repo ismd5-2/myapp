@@ -54,6 +54,8 @@ Chọn **Kiểm tra kết nối đích** khi bản nháp đã qua kiểm tra Git
 
 Phiếu hiện lý do nếu chính sách phát hành hiện hành từ chối danh tính của đích đã kiểm tra kết nối. Nếu GitHub trả về danh tính khác nhau giữa danh sách installation và kết quả tra theo ID, kiểm tra lại bản nháp sau khi thông tin repo ổn định.
 
+Sau khi đích qua chính sách phát hành và dùng App đang kích hoạt, chọn **Kiểm tra hồ sơ nguồn đã xác minh**. Lượt kiểm tra gắn với phiên bản bản nháp, SHA main đích, runtime và hồ sơ đang dùng đã đối chiếu. Kích hoạt kiểm lại các mốc này trước khi ghi biến hồ sơ trên GitHub. Mất phản hồi sau khi đã ghi được đối soát theo biên nhận của đúng thao tác.
+
 **Nguồn Production trước** hiển thị bằng chứng kết nối độc lập của hồ sơ trước khi đổi hồ sơ đang dùng. Đối chiếu SHA, lượt chạy, lần thử và hạn giữ hồ sơ. Hồ sơ cũ thiếu bằng chứng, hết hạn hoặc đang chờ đối soát được đánh dấu để kiểm tra lại trước bước khôi phục.
 
 ## Hồ sơ production

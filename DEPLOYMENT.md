@@ -18,6 +18,8 @@ Mục **Kiểm tra chuyển nguồn** cần mốc nguồn đang dùng đã xác 
 
 Mục **Kiểm tra kết nối đích** xác minh máy chủ đọc được đúng SHA main của đích sau khi kiểm tra lịch sử commit đạt. Thao tác tạm hoãn khi còn lượt triển khai hoặc ghi bằng chứng phát hành đang hoạt động ở một trong hai nguồn.
 
+Với repository được chính sách phát hành hiện hành chấp thuận qua App đang dùng, chọn **Kiểm tra hồ sơ nguồn đã xác minh** để gửi lượt kiểm tra hồ sơ. Máy chủ đối chiếu lại bản nháp, App, SHA runtime, main và hồ sơ đang dùng khi tạo ứng viên và trước khi kích hoạt. Nếu bản nháp hoặc mốc xác minh thay đổi, kiểm tra lại trước khi tạo ứng viên mới.
+
 Mục **Nguồn Production trước** hiện SHA kết nối, lượt kiểm tra và hạn giữ hồ sơ khi có bằng chứng. Với hồ sơ trước cùng repository và chế độ Public/Private, dùng **Kiểm tra hồ sơ trước** khi còn hạn và có cấu hình đã xác minh, sau đó chọn **Kích hoạt** khi lượt kiểm tra mới đạt. Thao tác dùng lại nhóm secrets đã lưu. Rollback phiên bản đang chạy dùng quy trình phục hồi runtime riêng. Đối soát xong mọi lượt kích hoạt đang chờ trước khi dùng bằng chứng nguồn.
 
 Nếu yêu cầu kích hoạt mất phản hồi và Dashboard hiện cần đối soát, xác nhận lại cùng ứng viên. Host đọc lại biến trên GitHub và dùng biên nhận SHA, run và attempt đã lưu nếu GitHub đã ghi đúng prefix. Nhóm secrets được dọn theo ID repository và môi trường đã ghi trong sổ hồ sơ.

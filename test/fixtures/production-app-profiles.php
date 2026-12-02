@@ -395,7 +395,10 @@ try {
     fails('source_selection_changed', fn () => $destination('d', observer: $destinationRace));
     $connected = $destination('d')['transition'];
     check(is_int($connected['connectionCheckedAt']) && !$connected['stale'] && $probesMade === 3);
-    check($connected['releasePolicyReason'] === 'repository_id_mismatch');
+    check($connected['releasePolicyReason'] === 'repository_id_mismatch' && !$connected['canStage']);
+    fails('repository_id_mismatch', fn () => productionProvisionStage($private['full_name'], md5('unapproved-fixture-source'),
+        api: static fn () => throw new LogicException('unapproved source reached the provision API'),
+        directory: $directory, sourceVerification: ['actor' => $owner, 'revision' => 5], observeRuntime: $runtime, vault: $vault));
     check($destination('d', static fn () => throw new LogicException('origin probe repeated'))['transition'] === $connected);
     check($probesMade === 3 && $busyQueries['active'] >= 10 && $busyQueries['target'] >= 10);
     check(productionReadProvision($directory) === $beforeTransition);
@@ -425,6 +428,105 @@ try {
     $newCurrent = productionVerifyCurrentSource($owner, str_repeat('e', 32), $currentApi, $vault, $directory);
     check($newCurrent['transition']['stale']);
     check(productionReadSourceTransition(str_repeat('b', 24), $directory) === []);
+
+    $currentState = productionReadProvision($directory);
+    $currentState['activeConfigDigest'] = str_repeat('e', 64);
+    productionWrite(productionProvisionRecord($directory), $currentState);
+
+    $sameRuntime = static fn (): array => ['state' => 'VERIFIED', 'deployedSha' => str_repeat('a', 40)];
+    $catalogRows = [$currentMetadata];
+    $approvedDraft = ['action' => 'save', 'source' => 'active', 'repositoryId' => PRODUCTION_REPOSITORY_ID,
+        'selection' => productionAppRepositoryCatalog('active', $owner, 1, PRODUCTION_REPOSITORY_ID, $currentApi, $vault)['selection'],
+        'operationId' => md5('approved-fixture-draft'), 'revision' => 5];
+    productionSourceDraft($owner, $approvedDraft, $currentApi, $vault, $directory);
+    productionPrepareSourceTransition($owner, 6, md5('approved-fixture-transition'), $sameRuntime, $transitionApi, $vault, $directory);
+    $activeName = $currentMetadata['full_name'];
+    $verifyTarget = static function (string $sha, string $name) use ($activeName): void {
+        check($sha === str_repeat('a', 40) && $name === $activeName);
+    };
+    $view = productionCheckSourceDestination($owner, 6, md5('approved-fixture-connection'), $sameRuntime, $destinationApi,
+        $verifyTarget, $vault, $directory);
+    check($view['transition']['canStage'] === true);
+    $selection = ['actor' => $owner, 'revision' => 6];
+    $profileWrites = $profileChecks = $switches = 0;
+    $dispatch = null;
+    $lostWrite = true;
+    $protected = true;
+    $setupRequest = static function (string $step, string $method, string $path, ?array $payload = null)
+        use ($currentMetadata, &$observedPrefix, &$profileChecks, &$dispatch, &$switches, &$lostWrite, &$protected): array {
+        $repoPath = '/repos/' . $currentMetadata['full_name'];
+        if ($path === $repoPath || $path === '/repositories/' . PRODUCTION_REPOSITORY_ID) return $currentMetadata;
+        if ($path === $repoPath . '/branches/main') return ['commit' => ['sha' => str_repeat('a', 40)], 'protected' => $protected];
+        if ($path === $repoPath . '/actions/variables/' . PRODUCTION_PROFILE_VARIABLE) {
+            if ($method === 'GET') return ['value' => $observedPrefix];
+            check($method === 'PATCH');
+            $switches++;
+            $observedPrefix = $payload['value'];
+            if ($lostWrite) throw new ProductionUpdateFailure($step, 'github_unreachable');
+            return [];
+        }
+        if (str_ends_with($path, '.yml')) return ['state' => 'active'];
+        if (str_ends_with($path, '/dispatches')) {
+            check($method === 'POST');
+            $profileChecks++;
+            $dispatch = $payload['inputs'];
+            return [];
+        }
+        if (str_contains($path, '/production-connection-check.yml/runs?')) {
+            if ($dispatch === null) return ['workflow_runs' => []];
+            return ['workflow_runs' => [[
+                'id' => 900, 'run_attempt' => 2, 'repository' => ['id' => PRODUCTION_REPOSITORY_ID],
+                'display_title' => 'Connection check ' . $dispatch['profile'] . ' ' . $dispatch['sha'] . ' ' . $dispatch['operation_id'],
+                'head_sha' => $dispatch['sha'], 'path' => '.github/workflows/production-connection-check.yml',
+                'head_branch' => 'main', 'event' => 'workflow_dispatch', 'status' => 'completed', 'conclusion' => 'success',
+                'created_at' => gmdate('c'),
+            ]]];
+        }
+        if (str_contains($path, '/actions/workflows/')) return ['workflow_runs' => []];
+        if (str_ends_with($path, '/runs/900/attempts/2/jobs?per_page=30')) {
+            return ['jobs' => [[
+                'name' => 'verify', 'status' => 'completed', 'conclusion' => 'success', 'run_id' => 900, 'run_attempt' => 2,
+                'steps' => array_map(static fn (string $name): array => ['name' => $name, 'status' => 'completed',
+                    'conclusion' => 'success'], ['Verify candidate credential digest', 'Verify candidate production SSH key with host pin']),
+            ]]];
+        }
+        throw new LogicException('unexpected fixture setup request: ' . $step);
+    };
+    $writeProfile = static function () use (&$profileWrites): void { $profileWrites++; };
+    $stage = static fn (?callable $observer = null): array =>
+        productionProvisionStage($activeName, md5('approved-fixture-stage'), api: $setupRequest, prepare: $writeProfile,
+            verifyOrigin: $verifyTarget, directory: $directory, fingerprint: static fn (): string => str_repeat('f', 64),
+            sourceVerification: $selection, observeRuntime: $observer ?? $sameRuntime, vault: $vault);
+    fails('source_selection_changed', fn () => $stage($runtime));
+    $protected = false;
+    fails('source_selection_changed', $stage);
+    check($profileChecks === 0 && $profileWrites === 0 && $switches === 0);
+    $protected = true;
+    $candidate = $stage()['setup']['candidateId'];
+    check($profileChecks === 1 && $profileWrites === 1 && $observedPrefix === $privateJournal['activeProfile']);
+    check($stage()['setup']['candidateId'] === $candidate && $profileChecks === 1 && $profileWrites === 1);
+    $setupState = productionReadProvision($directory);
+    check($setupState['sourceVerification']['revision'] === 6 && $setupState['candidateSource']['repositoryId'] === PRODUCTION_REPOSITORY_ID);
+    $activate = static fn (?callable $observer = null): array =>
+        productionProvisionActivate($activeName, $candidate, $setupRequest, $verifyTarget, directory: $directory,
+            observeRuntime: $observer ?? $sameRuntime, vault: $vault);
+    fails('source_selection_changed', fn () => $activate($runtime));
+    $transitionRecord = productionReadSourceTransition($owner, $directory);
+    $transitionFile = $directory . '/repository-transition-' . $owner . '.json';
+    $changedTransition = $transitionRecord;
+    $changedTransition['connection']['operationId'] = md5('fixture-new-connection');
+    productionWrite($transitionFile, $changedTransition);
+    fails('source_selection_changed', $activate);
+    productionWrite($transitionFile, $transitionRecord);
+    check($switches === 0);
+    fails('github_unreachable', $activate);
+    check($switches === 1 && $observedPrefix === $candidate);
+    check(productionReadProvision($directory)['activation']['sourceVerification'] === $setupState['sourceVerification']);
+    // A lost response is reconciled against the already-written prefix and original receipt.
+    $reconciled = $activate($runtime);
+    check($switches === 1 && $reconciled['setup']['status'] === 'active' && $reconciled['setup']['runId'] === 900);
+    check(productionReadProvision($directory)['previousProfile'] === $privateJournal['activeProfile']);
+
     $oldProfile = 'QUANGIT_PROD_PUBLIC_BBBBBBBBBBBBBBBB_';
     $unknownProfile = 'QUANGIT_PROD_PUBLIC_CCCCCCCCCCCCCCCC_';
     $busy = false; $failDelete = true; $names = [];

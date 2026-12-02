@@ -67,6 +67,10 @@ test("system updater exposes only a strict forced-command SSH surface", () => {
   assert.equal(service.allowed("production-setup-status"), true);
   assert.equal(service.allowed("production-deploy " + "a".repeat(40)), true);
   assert.equal(service.allowed("production-setup stage issha4/myapp " + "a".repeat(32)), true);
+  const verifiedStage = "production-setup stage issha4/myapp " + "a".repeat(32) + " " + "b".repeat(24);
+  assert.equal(service.allowed(verifiedStage + " 12"), true);
+  assert.equal(service.allowed(verifiedStage + " 0"), false);
+  assert.equal(service.allowed(verifiedStage.replace(" stage ", " retry ") + " 12"), false);
   const restore = "production-setup restore isha/myapp " + "a".repeat(32);
   assert.equal(service.allowed(restore + " 0"), true);
   assert.equal(service.allowed(restore + " 123"), true);
@@ -451,12 +455,18 @@ test("setup API requires recent authentication, both write grants and a bounded 
   };
 
   let commands = 0;
+  const actor = "a".repeat(24);
+  const stageRequest = "b".repeat(32);
   t.mock.method(permissions, "can", (user, grant) => user.grants.includes(grant));
   t.mock.method(services.audit, "record", async () => true);
   t.mock.method(services.systemUpdates, "productionAction", async command => {
     commands++;
-    assert.equal(command, "production-setup activate " + canonical + " " + candidateId);
-    return setupFixture(2, "active");
+    if (command.startsWith("production-setup activate ")) {
+      assert.equal(command, "production-setup activate " + canonical + " " + candidateId);
+      return setupFixture(2, "active");
+    }
+    assert.equal(command, "production-setup stage " + canonical + " " + stageRequest + " " + actor + " 5");
+    return setupFixture(3, "dispatch_pending");
   });
   t.mock.method(services.systemUpdates, "readSetup", async () => ({ version: 2, setup: null }));
   t.mock.method(require("../../services/adminDeviceTrust"), "authorize", async () => true);
@@ -507,6 +517,30 @@ test("setup API requires recent authentication, both write grants and a bounded 
   await call(post, { ...writeRequest, user }, result);
   assert.equal(result.value.setup.status, "active");
   assert.equal(commands, 1);
+  const verifiedIp = "192.0.2.22";
+  const verifiedBody = { ...body, action: "stage", requestId: stageRequest, sourceRevision: 5, actor: "c".repeat(24) };
+  const verifiedUser = { ...user, _id: actor };
+  await assert.rejects(
+    call(
+      post,
+      { ...writeRequest, ip: verifiedIp, user: verifiedUser, body: { ...verifiedBody, action: "replace" } },
+      response()
+    ),
+    error => error.statusCode === 400
+  );
+  await assert.rejects(
+    call(
+      post,
+      { ...writeRequest, ip: verifiedIp, user: verifiedUser, body: { ...verifiedBody, sourceRevision: "5" } },
+      response()
+    ),
+    error => error.statusCode === 400
+  );
+  const staged = response();
+  await call(post, { ...writeRequest, ip: verifiedIp, user: verifiedUser, body: verifiedBody }, staged);
+  assert.equal(staged.value.setup.status, "dispatch_pending");
+  assert.equal(staged.code, 202);
+  assert.equal(commands, 2);
 });
 
 test("GitHub App configuration validates writes and strips credential values from read state", () => {
