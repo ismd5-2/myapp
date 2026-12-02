@@ -461,13 +461,18 @@ function editorStart(string $id, string $sha, string $input, string $mode = 'pus
             if (in_array($mode, ['apply', 'check'], true)) {
                 if (!is_bool($decoded['runTests'] ?? null) || !preg_match('/^[a-f0-9]{40}$/D', $decoded['runtimeSha'] ?? '')
                     || !preg_match('/^[a-f0-9]{24}$/D', $decoded['owner'] ?? '')) throw new RuntimeException('publish_path');
-                foreach ($files as $file)
-                    if (preg_match('~^(?:package(?:-lock)?\.json|(?:app|server)\.js|(?:services|routers)/codeEditor[^/]*)$~iD', $file['path']))
-                        throw new RuntimeException('publish_path');
+                foreach ($files as $file) {
+                    if (preg_match('~^(?:package(?:-lock)?\.json|(?:app|server)\.js|(?:services|routers)/codeEditor[^/]*)$~iD', $file['path'])) {
+                        $state['step'] = 'preparing';
+                        $state['tests'] = 'not_started';
+                        $state['blockedPath'] = $file['path'];
+                        throw new RuntimeException('publish_protected_path');
+                    }
+                }
                 $state['tests'] = $decoded['runTests'] ? 'pending' : 'skipped';
             }
         } catch (Throwable $e) {
-            $code = in_array($e->getMessage(), ['publish_limit','publish_path','publish_secret','publish_commit_details'], true)
+            $code = in_array($e->getMessage(), ['publish_limit','publish_path','publish_protected_path','publish_secret','publish_commit_details'], true)
                 ? $e->getMessage() : 'publish_path';
             $state = array_merge($state, ['status' => 'failed', 'code' => $code]);
             editorWrite($receipt, $state);

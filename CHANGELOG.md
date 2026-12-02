@@ -1,3 +1,8 @@
+## 1.88.1 — Nhật ký và tiến trình phát hành
+
+- Hiển thị từng mục nhật ký Push GitHub, Áp dụng Docker và Deploy Production trên một dòng riêng. Khung tiến trình tự mở khi chạy và thu gọn khi kết thúc.
+- Nêu tên tệp cần phát hành qua Push GitHub khi Áp dụng Docker dừng ở bước chuẩn bị.
+
 ## 1.88.0 — Tiến độ phát hành trực tiếp
 
 - Push GitHub, Áp dụng Docker và Kiểm tra mã hiển thị phần trăm theo bước, trạng thái từng mốc và nhật ký trực tiếp của runner, kiểm tra mã, test và triển khai.

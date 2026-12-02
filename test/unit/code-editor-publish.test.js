@@ -497,6 +497,16 @@ check($result['status']==='failed' && $result['code']==='publish_path');
 check(editorStatus($id)===$result);
 check(editorStart($id,$sha,'{}')===$result);
 check(!is_file(editorDir().'/'.$id.'.input'));
+$protectedFile = ['path'=>'server.js','beforeHash'=>str_repeat('0',64),'base64'=>base64_encode('const source = 1;')];
+foreach ([true,false] as $runTests) {
+    $blockedId = str_repeat($runTests ? '1' : '2',24);
+    $blocked = editorStart($blockedId,$sha,json_encode([
+        'files'=>[$protectedFile],'owner'=>str_repeat('a',24),'runtimeSha'=>$sha,'runTests'=>$runTests
+    ]),'apply');
+    check($blocked['status']==='failed' && $blocked['code']==='publish_protected_path');
+    check($blocked['step']==='preparing' && $blocked['blockedPath']==='server.js' && $blocked['tests']==='not_started');
+    check(editorStatus($blockedId)===$blocked && !is_file(editorDir().'/'.$blockedId.'.input'));
+}
 $log=editorDir().'/'.$id.'.checks.log';
 file_put_contents($log, "Fixture failed in services/example.js:5\nAuthorization: Bearer fake\n" . str_repeat("fixture line\n", 45));
 $page=editorLogPage($id,'checks',0);

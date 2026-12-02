@@ -8,6 +8,10 @@ Trong **Hệ thống → Phát hành → Cập nhật**, mở lượt **Deploy P
 
 In **System → Releases → Updates**, open a **Deploy Production** run to follow host milestones, individual BuildKit step results, and runtime verification. Open the run link for the full GitHub Actions log.
 
+Khung tiến trình tự mở khi tác vụ vào hàng đợi hoặc đang chạy. Khi tác vụ kết thúc, khung thu gọn còn tiêu đề, trạng thái và phần trăm. Bấm **Xem tiến trình** để mở lại. Nhật ký hiển thị mỗi mục trên một dòng.
+
+Progress expands when a job is queued or running. A finished job shows a compact summary with its title, status and percentage. Select **View progress** to open it again. The log displays each entry on its own line.
+
 ## Code Editor 1.86.0
 
 Trong hộp thoại **Push GitHub**, nhập tiêu đề commit (một dòng, tối đa 120 ký tự) và mô tả chi tiết nếu cần (tối đa 4.000 ký tự, hỗ trợ nhiều dòng). Pull request và commit sau squash merge lên `main` dùng nội dung đã nhập. Khi tiếp tục bước tạo pull request, hộp thoại hiển thị nội dung đã gửi của commit trên nhánh hiện có.
@@ -33,6 +37,10 @@ Push dùng chính sách repository production chung cho public/private, vẫn r�
 - **Apply with Docker** shows the exact saved batch and selects tests by default. A declined save, conflict or incomplete save stops the release request.
 
 ## Áp dụng mã nguồn / Apply source
+
+Máy chủ kiểm tra danh sách tệp trước khi dựng runner hoặc build Docker. Các thay đổi trong `server.js`, `app.js`, manifest dependency và các mô-đun trực tiếp điều khiển Trình chỉnh sửa mã nguồn phải phát hành qua **Push GitHub** để chạy kiểm thử và kiểm tra triển khai. Cả hai lựa chọn chạy test và bỏ qua test đều báo tên tệp đầu tiên thuộc nhóm này.
+
+The host validates changed files before preparing the runner or building Docker. Use **Push GitHub** for changes to `server.js`, `app.js`, dependency manifests and modules that directly control the Code Editor so they go through CI and deployment checks. Both test choices identify the first protected file.
 
 The **Apply** button opens a production confirmation with **Yes, run tests** selected and **Skip tests** as an explicit choice. The server records the selection with the immutable saved revision and current runtime. Test mode runs the offline Fast CI checks selected by the changed paths. The skipped mode goes straight to the Docker build and runtime verification. Both modes verify the built image, run deployment checks, and use the AWS source controller's existing lock, backups, database protection, readiness, provider smoke, and rollback. The independent **Push GitHub** action remains the only editor action that writes source to the repository.
 
