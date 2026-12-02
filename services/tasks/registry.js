@@ -91,7 +91,7 @@ function nativeFields(input = {}) {
   if (input.message !== undefined) sets.message = redaction.safeText(input.message, 500);
   if (input.messageKey !== undefined) sets.messageKey = redaction.safeText(input.messageKey, 120);
   if (input.errorCode !== undefined)
-    sets.errorCode = /^[a-zA-Z0-9_.:-]{1,120}$/.test(String(input.errorCode))
+    sets.errorCode = /^[a-zA-Z0-9_.:-]{0,120}$/.test(String(input.errorCode))
       ? String(input.errorCode)
       : "operation_failed";
   if (input.errorMessage !== undefined) sets.errorMessage = redaction.safeText(input.errorMessage, 1000);

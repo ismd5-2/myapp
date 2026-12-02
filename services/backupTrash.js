@@ -119,60 +119,73 @@ async function archive(req, id) {
   authorize(req, "backups.delete", "trash.write");
   singleNode();
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
-  return require("./operationLock").run("backup-trash", async lease => {
-    const control = require("./backupControl");
-    const { items } = await backup().page({ limit: 1 });
-    const newest = items[0];
-    const verified = require("./config").get("backup_last_verification", null);
-    if (
-      !newest ||
-      newest.id === id ||
-      !safeBackupId(newest.id) ||
-      (verified?.success === true && verified.source !== "offsite" && verified.id === id) ||
-      (await control.protectedBackup(id))
-    )
-      throw new AppError(409, "admin.backup_busy");
-    // Fail closed unless a different, newest backup has verified integrity
-    // and a successful isolated recovery check.
-    const alternative = await backup().inspect(newest.id);
-    const evidence = await control.verification(newest.id);
-    if (!alternative.recoveryReady || evidence?.result?.success !== true)
-      throw new AppError(409, "admin.backup_not_restorable");
-    const source = await backup().inspect(id);
-    if (!source.exists) throw new AppError(404, "admin.backup_not_found");
-    if (!source.recoveryReady) throw new AppError(409, "admin.backup_not_restorable");
-    const record = await store().move(id, lease.assert);
-    await require("./audit").record(req, {
-      action: "backup.trash_archive",
-      resource: "backup",
-      target: id,
-      metadata: { handle: record.handle }
+  const run = () =>
+    require("./operationLock").run("backup-trash", async lease => {
+      const control = require("./backupControl");
+      const { items } = await backup().page({ limit: 1 });
+      const newest = items[0];
+      const verified = require("./config").get("backup_last_verification", null);
+      if (
+        !newest ||
+        newest.id === id ||
+        !safeBackupId(newest.id) ||
+        (verified?.success === true && verified.source !== "offsite" && verified.id === id) ||
+        (await control.protectedBackup(id))
+      )
+        throw new AppError(409, "admin.backup_busy");
+      // Fail closed unless a different, newest backup has verified integrity
+      // and a successful isolated recovery check.
+      const alternative = await backup().inspect(newest.id);
+      const evidence = await control.verification(newest.id);
+      if (!alternative.recoveryReady || evidence?.result?.success !== true)
+        throw new AppError(409, "admin.backup_not_restorable");
+      const source = await backup().inspect(id);
+      if (!source.exists) throw new AppError(404, "admin.backup_not_found");
+      if (!source.recoveryReady) throw new AppError(409, "admin.backup_not_restorable");
+      const record = await store().move(id, lease.assert);
+      await require("./audit").record(req, {
+        action: "backup.trash_archive",
+        resource: "backup",
+        target: id,
+        metadata: { handle: record.handle }
+      });
+      return record;
     });
-    return record;
-  });
+  return require("./systemTasks").observe(
+    { kind: "backup.local.trash", title: "Move local backup to trash", actor: req.user._id },
+    run
+  );
 }
 async function recover(req, handle) {
   authorize(req, "backups.restore", "trash.write");
   singleNode();
-  return require("./operationLock").run("backup-trash-restore", async lease => {
-    const record = await store().recover(
-      handle,
-      async (dir, id) => (await backup().inspectDirectory(dir, id)).recoveryReady,
-      lease.assert
-    );
-    await require("./audit").record(req, {
-      action: "backup.trash_restore",
-      resource: "backup",
-      target: record.id,
-      metadata: { handle }
+  const run = () =>
+    require("./operationLock").run("backup-trash-restore", async lease => {
+      const record = await store().recover(
+        handle,
+        async (dir, id) => (await backup().inspectDirectory(dir, id)).recoveryReady,
+        lease.assert
+      );
+      await require("./audit").record(req, {
+        action: "backup.trash_restore",
+        resource: "backup",
+        target: record.id,
+        metadata: { handle }
+      });
+      return record;
     });
-    return record;
-  });
+  return require("./systemTasks").observe(
+    { kind: "backup.local.recover", title: "Recover local backup from trash", actor: req.user._id },
+    run
+  );
 }
 async function purge(req, handle, confirmation) {
   authorize(req, "backups.delete", "trash.write");
   if (confirmation !== "PURGE " + handle) throw new AppError(400, "errors.validation");
-  return purgeInternal(req, handle);
+  return require("./systemTasks").observe(
+    { kind: "backup.local.purge", title: "Purge local backup", actor: req.user._id },
+    () => purgeInternal(req, handle)
+  );
 }
 async function purgeInternal(req, handle, automatic = null) {
   singleNode();

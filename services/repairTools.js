@@ -536,6 +536,12 @@ async function cleanupOrphans() {
   throw new AppError(409, "storage.manifest_required");
 }
 
+function taskProgress(stage) {
+  if (stage.startsWith("cleanup_")) return { stage: "repair_cleanup" };
+  if (stage.startsWith("indexes_")) return { stage: "repair_indexes" };
+  return { stage: "repair_" + stage };
+}
+
 async function run(id, { progress = async () => {}, assert = () => {}, plan } = {}) {
   assert();
   const definition = tool(id);
@@ -567,6 +573,7 @@ module.exports = {
   expiredModels,
   inspectExpired,
   run,
+  taskProgress,
   referencedMedia,
   collectUrls,
   valueMatchesType

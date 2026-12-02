@@ -21,6 +21,8 @@ const storage = require("./adapters/storage");
 const repair = require("./adapters/repair");
 const email = require("./adapters/email");
 const application = require("./adapters/application");
+const androidBatch = require("./adapters/androidBatch");
+const codeEditor = require("./adapters/codeEditor");
 const labDr = require("./adapters/labDr");
 const adapters = new Map(
   [
@@ -39,6 +41,8 @@ const adapters = new Map(
     repair,
     email,
     application,
+    androidBatch,
+    codeEditor,
     labDr
   ].map(adapter => [adapter.id, adapter])
 );

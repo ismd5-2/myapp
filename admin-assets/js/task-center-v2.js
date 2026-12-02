@@ -768,8 +768,11 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
               ? t("recovery_phase_" + item.stage.replace("-", "_"))
               : null;
           row.append(node("div", (phase || item.type) + " · " + date(item.occurredAt), "fw-semibold fs-7"));
-          if (item.message || !phase)
-            row.append(node("div", item.message || item.stage || "—", "text-muted text-break mt-1"));
+          if (item.message || !phase) {
+            const detail = item.type === "task.stage" ? window.TaskCenterLive.phaseLabel(item.stage, t) : "";
+            const message = detail !== item.stage && detail ? detail : item.message || item.stage || "—";
+            row.append(node("div", message, "text-muted text-break mt-1"));
+          }
           host.append(row);
         }
         if (eventCursor) {

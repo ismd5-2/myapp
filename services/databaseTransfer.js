@@ -137,7 +137,7 @@ async function catalog(req, connection = mongoose.connection) {
   }
   return { collections, maxBytes: MAX_BYTES, maxDocuments: MAX_DOCUMENTS };
 }
-async function exportBundle(req, connection = mongoose.connection) {
+async function exportBundle(req, connection = mongoose.connection, report = async () => {}) {
   authorize(req, "export");
   const { database, selection } = req.body || {};
   if (
@@ -164,6 +164,8 @@ async function exportBundle(req, connection = mongoose.connection) {
         bundle = { format: FORMAT, database, exportedAt: new Date().toISOString(), collections: [] };
         let count = 0,
           bytes = 0;
+        const progress = { total: targets.length, unit: "items", stage: "database_exporting" };
+        await report({ ...progress, completed: 0 });
         for (const target of targets) {
           const rows = [];
           const cursor = target.col
@@ -180,6 +182,7 @@ async function exportBundle(req, connection = mongoose.connection) {
             await cursor.close();
           }
           bundle.collections.push({ name: target.collection, documents: rows });
+          await report({ ...progress, completed: bundle.collections.length });
         }
         if (Buffer.byteLength(JSON.stringify(bundle)) > MAX_BYTES - 16384) fail(413, "database_transfer.too_large");
         await Audit.create(
@@ -197,6 +200,7 @@ async function exportBundle(req, connection = mongoose.connection) {
       },
       { readConcern: { level: "snapshot" }, writeConcern: { w: "majority" }, maxCommitTimeMS: 10000 }
     );
+    await report({ stage: "finalizing" });
     return bundle;
   } finally {
     await session.endSession();
@@ -245,7 +249,7 @@ async function preview(req, connection = mongoose.connection) {
   });
   return { id: String(record._id), expiresAt: record.expiresAt, documents: selected.count, conflicts, collections };
 }
-async function apply(req, connection = mongoose.connection) {
+async function apply(req, connection = mongoose.connection, report = async () => {}) {
   authorize(req, "import");
   const selected = plan(req.body);
   if (req.body.confirmDatabase !== selected.database || !/^[a-f0-9]{24}$/.test(req.body.previewId || "")) fail();
@@ -272,6 +276,7 @@ async function apply(req, connection = mongoose.connection) {
           return;
         }
         result = { documents: selected.count, collections: selected.collections.length };
+        await report({ stage: "database_importing" });
         await Preview.updateOne({ _id: record._id, result: null }, { $set: { result } }, { session });
         for (let i = 0; i < targets.length; i++) {
           const rows = selected.collections[i].documents;
@@ -294,6 +299,7 @@ async function apply(req, connection = mongoose.connection) {
       },
       { readConcern: { level: "local" }, writeConcern: { w: "majority" }, maxCommitTimeMS: 10000 }
     );
+    await report({ stage: "finalizing" });
     return result;
   } catch (error) {
     if (error.code === 11000 || error.code === 48) fail(409, "database_transfer.conflict");

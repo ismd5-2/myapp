@@ -187,7 +187,14 @@ async function start(req, id, body = {}) {
           kind: "docker.build",
           title: "Docker " + job.mode + ": " + job.preview.project + "/" + job.preview.service,
           status: "running",
-          progress: 1,
+          category: "infrastructure",
+          source: "host",
+          sourceNamespace: "docker-build",
+          sourceId: String(job._id),
+          engine: "docker-build",
+          progress: null,
+          progressMode: "indeterminate",
+          stage: job.mode === "build" ? "docker_build" : "docker_update",
           actor: req.user._id,
           workerId: "docker-build-host",
           leaseUntil: new Date(Date.now() + 600000),
@@ -236,7 +243,9 @@ async function start(req, id, body = {}) {
           {
             $set: {
               status: status === "succeeded" ? "success" : "failed",
-              progress: 100,
+              isTerminal: true,
+              progress: null,
+              progressMode: "indeterminate",
               message: result.code,
               finishedAt: new Date(),
               leaseUntil: null
@@ -336,7 +345,9 @@ async function status(req, id) {
         {
           $set: {
             status: progress.status === "succeeded" ? "success" : "failed",
-            progress: 100,
+            isTerminal: true,
+            progress: null,
+            progressMode: "indeterminate",
             message: progress.code || "",
             finishedAt: new Date(),
             leaseUntil: null

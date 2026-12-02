@@ -12,6 +12,7 @@ const lock = require("./operationLock");
 const AppError = require("./appError");
 const { safeBackupId } = require("./backupFormat");
 const uploadPolicy = require("./backupUploadPolicy");
+const uploadTask = require("./tasks/adapters/backupUpload");
 const CHUNK = 512 * 1024;
 const MAX = Number.MAX_SAFE_INTEGER;
 const EXPANDED = Number.MAX_SAFE_INTEGER;
@@ -64,9 +65,14 @@ async function create({ bytes, sha256, scheme = "sha256", kind = "bundle" }, act
         if (!/^[a-f0-9]{32}$/.test(id)) continue;
         const directory = uploadPath(id);
         const item = JSON.parse(await fs.readFile(path.join(directory, "upload.json"), "utf8").catch(() => "{}"));
-        if (uploadPolicy.expired(item) && !["queued", "running"].includes(item.import?.state))
+        if (uploadPolicy.expired(item) && !["queued", "running"].includes(item.import?.state)) {
+          const payload = await fs.stat(path.join(directory, "payload")).catch(() => null);
           await fs.rm(directory, { recursive: true, force: true });
-        else if (item.import?.state !== "imported")
+          if (item.import?.state !== "imported" && payload?.size !== item.bytes)
+            await uploadTask
+              .capture({ ...item, lastActivityAt: new Date().toISOString() }, null, "failed")
+              .catch(() => {});
+        } else if (item.import?.state !== "imported")
           active.push({
             ...item,
             received: (await fs.stat(path.join(directory, "payload")).catch(() => ({ size: 0 }))).size
@@ -83,6 +89,7 @@ async function create({ bytes, sha256, scheme = "sha256", kind = "bundle" }, act
       item.lastActivityAt = item.createdAt;
       await fs.writeFile(path.join(directory, "payload"), "", { flag: "wx", mode: 0o600 });
       await control.atomic(path.join(directory, "upload.json"), item);
+      await uploadTask.capture(item, 0).catch(() => {});
       return { id, bytes, offset: 0, chunkBytes: CHUNK };
     },
     { key: "backup-upload-init" }
@@ -145,7 +152,10 @@ async function append(id, actor, { offset, data }) {
       }
       item.lastActivityAt = new Date().toISOString();
       await control.atomic(path.join(directory, "upload.json"), item);
-      return status(id, actor);
+      const result = await status(id, actor);
+      if (Math.floor((result.offset / item.bytes) * 100) > Math.floor((size / item.bytes) * 100))
+        await uploadTask.capture(item, result.offset).catch(() => {});
+      return result;
     },
     { key: "backup-upload-" + id }
   );
@@ -711,7 +721,12 @@ async function remove(id, actor) {
     async () => {
       const { item } = await metadata(id, actor);
       if (["queued", "running"].includes(item.import?.state)) throw new AppError(409, "admin.backup_busy");
+      const payload = await fs.stat(path.join(uploadPath(id), "payload")).catch(() => null);
       await fs.rm(uploadPath(id), { recursive: true, force: true });
+      if (item.import?.state !== "imported" && payload?.size !== item.bytes)
+        await uploadTask
+          .capture({ ...item, lastActivityAt: new Date().toISOString() }, null, "cancelled")
+          .catch(() => {});
       return { removed: true };
     },
     { key: "backup-upload-" + id }

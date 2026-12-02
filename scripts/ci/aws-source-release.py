@@ -250,8 +250,8 @@ def update_progress(phase, reason=None, result=None):
         event = {"sha": sha, "phase": phase}
         if result is not None:
             event.update(result, version=1, repositoryId=1414460988, runId=int(run),
-                         attempt=int(attempt), environment="production",
-                         observedAt=datetime.datetime.now(datetime.timezone.utc).isoformat())
+                         attempt=int(attempt), environment="production")
+        event["observedAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         if reason and re.fullmatch(r"[A-Za-z0-9_.:-]{1,120}", reason):
             event["reason"] = reason
         try:

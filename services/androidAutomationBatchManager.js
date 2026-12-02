@@ -622,4 +622,4 @@ async function stop() {
   for (const entry of running.values()) entry.controller.abort();
   await Promise.allSettled([...running.values()].map(entry => entry.task));
 }
-module.exports = { preview, create, list, get, cancel, tick, init, stop, wake, claimJob };
+module.exports = { preview, create, list, get, cancel, tick, init, stop, wake, claimJob, state };

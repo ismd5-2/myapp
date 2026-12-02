@@ -230,7 +230,7 @@ async function perform(row, task) {
       }
     );
     if (result.matchedCount !== 1) throw conflict();
-    await task.update(Math.min(99, progress), stage);
+    await task.update(tools.taskProgress(stage));
     notify(id);
   };
   const work = async outer =>

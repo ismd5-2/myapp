@@ -284,7 +284,17 @@ router.get("/database-explorer/transfer/catalog", recentAuth, async (req, res) =
 for (const action of ["export", "preview", "apply"]) {
   router.post("/database-explorer/transfer/" + action, recentAuth, async (req, res) => {
     res.set("Cache-Control", "no-store");
-    res.apiSuccess(await databaseTransfer[action === "export" ? "exportBundle" : action](req));
+    if (action === "preview") return res.apiSuccess(await databaseTransfer.preview(req));
+    const exporting = action === "export";
+    const result = await require("../services/systemTasks").observe(
+      {
+        kind: exporting ? "database.export" : "database.import",
+        title: exporting ? "Database export" : "Database import",
+        actor: req.user._id
+      },
+      report => databaseTransfer[exporting ? "exportBundle" : "apply"](req, undefined, report)
+    );
+    return res.apiSuccess(result);
   });
 }
 
