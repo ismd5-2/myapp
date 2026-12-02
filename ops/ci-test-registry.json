@@ -250,6 +250,7 @@
     "test/browser/wallet-deposits.test.js",
     "test/browser/wallet.test.js",
     "test/browser/webhooks.test.js",
+    "test/browser/website-crawler-chromium.test.js",
     "test/browser/website-crawler.test.js",
     "test/e2e/release-flows.test.js",
     "test/integration/account-security-openapi-mongo.test.js",
@@ -811,6 +812,7 @@
     "test/unit/wallet.test.js",
     "test/unit/webhook-endpoints-pagination.test.js",
     "test/unit/webhooks.test.js",
+    "test/unit/website-crawler-chromium.test.js",
     "test/unit/website-crawler.test.js"
   ]
 }

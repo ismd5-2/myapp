@@ -184,10 +184,6 @@ async function requestOnce(url, options, resolver = resolvePublic) {
         }
         let wire = 0,
           size = 0;
-        response.on("data", data => {
-          wire += data.length;
-          if (wire > max) req.destroy(new Error("file_limit"));
-        });
         const encoding = String(response.headers["content-encoding"] || "").toLowerCase();
         const decoder =
           encoding === "gzip"
@@ -209,10 +205,24 @@ async function requestOnce(url, options, resolver = resolvePublic) {
           req.destroy();
           reject(error);
         };
+        function account(kind, bytes) {
+          try {
+            options.onBytes?.(kind, bytes);
+            return true;
+          } catch (error) {
+            stop(error);
+            return false;
+          }
+        }
+        response.prependListener("data", data => {
+          wire += data.length;
+          if (account("wire", data.length) && wire > max) stop(new Error("file_limit"));
+        });
         response.on("aborted", () => stop(new Error("incomplete_response")));
         response.on("error", stop);
         stream.on("error", stop);
         stream.on("data", data => {
+          if (!account("decoded", data.length)) return;
           size += data.length;
           if (size > max) stop(new Error("file_limit"));
           else chunks.push(data);

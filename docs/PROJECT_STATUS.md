@@ -1,3 +1,7 @@
+## Website Crawler · Chromium 1.3.0
+
+Thay đổi thêm chế độ Chromium tùy chọn cho website công khai, thu SPA và lazy loading, kết xuất snapshot tĩnh và dùng lại Core Jobs cùng Socket.IO theo owner. Worker cách ly bằng mạng Docker `none` và chuyển request qua HTTP transport của addon. Phép đo VPS, kiểm sandbox, Fast CI và xác minh triển khai ghi theo phiên bản phát hành. [Website Crawler](WEBSITE_CRAWLER.md)
+
 ## Database Workbench query pagination
 
 The Admin Workbench uses opaque, scoped cursors for ID order. Other sorts retain offset pagination. Query reads have a 2 MiB result budget and two active requests per account per web process. Numbered pages keep their existing offset and filtered count.
