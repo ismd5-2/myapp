@@ -127,6 +127,7 @@ function allowed(command) {
     /^production-scope-table [a-f0-9]{64} (0|[1-9][0-9]{0,6}) [1-9][0-9]{0,2} [A-Za-z0-9_-]{1,534}$/.test(command) ||
     command === "production-setup-status" ||
     /^production-app (status|save|test|apply|restore)$/.test(command) ||
+    /^production-repositories (active|draft) [a-f0-9]{24} [1-9][0-9]{0,2}(?: [1-9][0-9]{0,15})?$/.test(command) ||
     /^production-profiles (preview|cleanup)$/.test(command) ||
     /^github-center (branches|commits|issues|pulls|runs|releases|tags|workflows) [1-9][0-9]{0,2}$/.test(command) ||
     command === "github-center-issue" ||
@@ -461,7 +462,8 @@ async function run(command, input = "") {
       () => finish(new AppError(504, "errors.timeout")),
       command.startsWith("production-setup ") ||
         command.startsWith("production-app ") ||
-        command.startsWith("production-profiles ")
+        command.startsWith("production-profiles ") ||
+        command.startsWith("production-repositories ")
         ? 180000
         : command === "production-status" || command === "production-setup-status"
           ? 55000

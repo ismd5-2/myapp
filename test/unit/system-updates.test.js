@@ -536,13 +536,17 @@ test("GitHub App configuration validates writes and strips credential values fro
     "production-app apply",
     "production-app restore",
     "production-profiles preview",
-    "production-profiles cleanup"
+    "production-profiles cleanup",
+    "production-repositories active " + "a".repeat(24) + " 1",
+    "production-repositories draft " + "a".repeat(24) + " 1 987654321"
   ])
     assert.equal(host.allowed(command), true);
   for (const command of [
     "production-app read /etc/passwd",
     "production-app save;id",
-    "production-profiles cleanup all"
+    "production-profiles cleanup all",
+    "production-repositories legacy " + "a".repeat(24) + " 1",
+    "production-repositories draft " + "a".repeat(24) + " 1 123;id"
   ])
     assert.equal(host.allowed(command), false);
 });

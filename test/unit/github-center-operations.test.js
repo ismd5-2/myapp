@@ -191,6 +191,24 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
     identity: { configuredName: "issmd5/myapp", canonicalName: "issmd5/myapp", status: "current" },
     setup: { repository: "issmd5/myapp", activeRepository: "issmd5/myapp", status: "active", appConfigured: true }
   };
+  const repositories = [
+    {
+      repositoryId: "123",
+      repository: "issmd5/myapp",
+      visibility: "private",
+      owner: "issmd5",
+      ownerId: "381",
+      defaultBranch: "main"
+    },
+    {
+      repositoryId: "456",
+      repository: "issmd5/public-stage",
+      visibility: "public",
+      owner: "issmd5",
+      ownerId: "381",
+      defaultBranch: "main"
+    }
+  ];
   const calls = [];
   const App = {
     t: key => key,
@@ -204,6 +222,16 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
       if (url === "/api/admin/system/updates/github-app") return { data: { revision: 1, hasKey: true } };
       if (url.startsWith("/api/admin/system/updates/github?"))
         return { data: { repository: "issmd5/myapp", branch: "main", rows: [], next: false } };
+      if (url === "/api/admin/system/updates/repositories?source=active&page=1")
+        return { data: { installationId: "24", page: 1, hasNext: true, repositories } };
+      if (url === "/api/admin/system/updates/repositories?source=active&page=1&repositoryId=456")
+        return {
+          data: {
+            repository: repositories[1],
+            mainSha: "a".repeat(40),
+            checks: { protectedMain: true, deployWorkflow: true, connectionWorkflow: true, publicEnvironment: true }
+          }
+        };
       if (url === "/api/admin/system/updates/setup") {
         configuration = {
           ...configuration,
@@ -256,6 +284,20 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   assert.equal(field.value, "issmd5/myapp");
   const activeLink = elements.find(el => el.tag === "a" && el.href === "https://github.com/issmd5/myapp");
   assert.ok(activeLink, "link must match the active production repository");
+  const catalog = elements.find(
+    el => el.tag === "details" && el.children[0]?.textContent === "update_management.setup.catalog_title"
+  );
+  catalog.open = true;
+  catalog.ontoggle();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(elements.find(el => el.tag === "button" && el.textContent === "issmd5/myapp"));
+  await elements.find(el => el.tag === "button" && el.textContent === "issmd5/public-stage").onclick();
+  assert.ok(elements.find(el => el.textContent === "update_management.setup.catalog_candidate"));
+  assert.equal(field.value, "issmd5/myapp", "a different repository's preflight does not change the setup field");
+  assert.equal(
+    calls.some(call => call.options.method === "POST"),
+    false
+  );
   const stage = elements.find(el => el.dataset.setupAction === "stage");
   assert.equal(stage.disabled, false);
   stage.onclick();

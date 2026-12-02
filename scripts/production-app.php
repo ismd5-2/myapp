@@ -64,20 +64,24 @@ function productionAppJwt(array $credentials): string
     return $jwt . '.' . $b64($sig);
 }
 
-function productionAppToken(array $credentials, array $permissions = [], ?callable $request = null): string
+function productionAppIssueToken(array $credentials, array $scope, callable $request): string
 {
-    $request ??= 'productionAppRequest';
-    $scope = ['repository_ids' => [PRODUCTION_REPOSITORY_ID]];
-    if ($permissions !== []) $scope['permissions'] = $permissions;
     $response = $request('connect_github_app', productionAppJwt($credentials), 'POST',
         '/app/installations/' . $credentials['installationId'] . '/access_tokens', $scope);
     return productionInstallationTokenFromResponse($response);
 }
 
-function productionAppInspect(array $credentials, ?callable $request = null,
-    array $required = ['contents', 'pull_requests', 'actions', 'actions_variables', 'administration', 'environments', 'secrets']): array
+function productionAppToken(array $credentials, array $permissions = [], ?callable $request = null,
+    int $repositoryId = PRODUCTION_REPOSITORY_ID): string
 {
-    $request ??= 'productionAppRequest';
+    if ($repositoryId < 1) throw new ProductionUpdateFailure('verify_repository', 'invalid_repository', 422);
+    $scope = ['repository_ids' => [$repositoryId]];
+    if ($permissions !== []) $scope['permissions'] = $permissions;
+    return productionAppIssueToken($credentials, $scope, $request ?? 'productionAppRequest');
+}
+
+function productionAppInstallation(array $credentials, callable $request): array
+{
     $jwt = productionAppJwt($credentials);
     $app = $request('verify_github_app', $jwt, 'GET', '/app');
     $installation = $request('verify_github_installation', $jwt, 'GET',
@@ -91,6 +95,14 @@ function productionAppInspect(array $credentials, ?callable $request = null,
     if (($installation['suspended_at'] ?? null) !== null) {
         throw new ProductionUpdateFailure('verify_github_installation', 'github_app_suspended', 422);
     }
+    return [$app, $installation];
+}
+
+function productionAppInspect(array $credentials, ?callable $request = null,
+    array $required = ['contents', 'pull_requests', 'actions', 'actions_variables', 'administration', 'environments', 'secrets']): array
+{
+    $request ??= 'productionAppRequest';
+    [$app, $installation] = productionAppInstallation($credentials, $request);
     $permissions = $installation['permissions'] ?? [];
     foreach ($required as $permission) {
         if (($permissions[$permission] ?? null) !== 'write') {
@@ -113,6 +125,118 @@ function productionAppInspect(array $credentials, ?callable $request = null,
     ]));
     return ['botId' => $bot['id'], 'botLogin' => $botLogin, 'repository' => $name, 'repositoryId' => PRODUCTION_REPOSITORY_ID,
         'public' => ($repo['private'] ?? null) === false, 'permissions' => $permissions, 'verifiedAt' => time()];
+}
+
+function productionAppCatalogCredentials(string $source, string $actor, string $vault): array
+{
+    if ($source === 'active') $credentials = productionAppCredentials($vault);
+    elseif ($source === 'draft') {
+        $state = productionAppState($vault);
+        $credentials = $state['draft'] ?? [];
+        if (($credentials['owner'] ?? null) !== $actor || $actor === '' || isset($state['pending']))
+            throw new ProductionUpdateFailure('read_repository_catalog', 'github_app_draft_missing', 404);
+    } else throw new ProductionUpdateFailure('read_repository_catalog', 'github_app_config_invalid', 422);
+    if ($credentials === []) throw new ProductionUpdateFailure('connect_github_app', 'github_app_required', 422);
+    return $credentials;
+}
+
+function productionAppRepositoryMetadata(array $repo, array $installation): array
+{
+    $id = $repo['id'] ?? null;
+    $owner = $repo['owner'] ?? null;
+    $name = $repo['full_name'] ?? null;
+    $branch = $repo['default_branch'] ?? null;
+    $visibility = $repo['visibility'] ?? (($repo['private'] ?? null) === false ? 'public' : 'unknown');
+    if (!is_int($id) || $id < 1 || !is_int($owner['id'] ?? null) || $owner['id'] < 1 ||
+        !is_string($owner['login'] ?? null) || !is_string($name) || !is_string($branch) || strlen($branch) > 255 ||
+        !in_array($owner['type'] ?? null, ['User', 'Organization'], true) ||
+        ($installation['account']['id'] ?? null) !== $owner['id'] ||
+        !str_starts_with($name, $owner['login'] . '/') || !is_bool($repo['private'] ?? null) ||
+        !is_bool($repo['fork'] ?? null) || !is_bool($repo['archived'] ?? null) ||
+        !is_bool($repo['disabled'] ?? null) ||
+        !in_array($visibility, ['public', 'private', 'internal', 'unknown'], true) ||
+        $repo['private'] !== ($visibility !== 'public')) {
+        throw new ProductionUpdateFailure('read_repository_catalog', 'github_invalid_response', 502);
+    }
+    productionRepoPath($name);
+    $blocker = match (true) {
+        $repo['archived'] || $repo['disabled'] => 'repository_unavailable',
+        $repo['fork'] || $visibility === 'internal' => 'repository_not_approved',
+        $visibility === 'unknown' => 'repository_visibility_unverified',
+        $branch !== 'main' => 'repository_default_branch_mismatch',
+        default => null,
+    };
+    return ['repositoryId' => (string) $id, 'repository' => $name, 'ownerId' => (string) $owner['id'],
+        'owner' => $owner['login'], 'ownerType' => $owner['type'], 'visibility' => $visibility,
+        'defaultBranch' => $branch, 'blocker' => $blocker];
+}
+
+function productionAppRepositoryCatalog(string $source, string $actor, int $page, ?int $repositoryId = null,
+    ?callable $request = null, string $vault = PRODUCTION_UPDATE_VAULT): array
+{
+    if ($page < 1 || $page > 999 || ($repositoryId !== null && ($repositoryId < 1 || $page !== 1)))
+        throw new ProductionUpdateFailure('read_repository_catalog', 'invalid_repository', 422);
+    $request ??= 'productionAppRequest';
+    $credentials = productionAppCatalogCredentials($source, $actor, $vault);
+    [, $installation] = productionAppInstallation($credentials, $request);
+    $metadataScope = ['permissions' => ['metadata' => 'read']];
+    if ($repositoryId !== null) $metadataScope['repository_ids'] = [$repositoryId];
+    $token = productionAppIssueToken($credentials, $metadataScope, $request);
+    $limit = 20;
+    $response = $request('read_repository_catalog', $token, 'GET',
+        '/installation/repositories?per_page=' . $limit . '&page=' . $page);
+    $rows = $response['repositories'] ?? null;
+    if (!is_array($rows) || !array_is_list($rows) || count($rows) > $limit ||
+        !is_int($response['total_count'] ?? null) || $response['total_count'] < count($rows)) {
+        throw new ProductionUpdateFailure('read_repository_catalog', 'github_invalid_response', 502);
+    }
+    $repositories = array_map(static fn (array $row): array =>
+        productionAppRepositoryMetadata($row, $installation), $rows);
+    $connection = ['source' => $source, 'installationId' => $credentials['installationId']];
+    if ($repositoryId === null) {
+        return $connection + ['repositories' => $repositories, 'page' => $page,
+            'hasNext' => $page < 999 && $page * $limit < $response['total_count']];
+    }
+    if (count($repositories) !== 1 || $repositories[0]['repositoryId'] !== (string) $repositoryId)
+        throw new ProductionUpdateFailure('verify_repository', 'repository_id_mismatch', 403);
+    $repository = productionAppRepositoryMetadata(
+        $request('verify_repository', $token, 'GET', '/repositories/' . $repositoryId), $installation);
+    if ($repository['repositoryId'] !== (string) $repositoryId)
+        throw new ProductionUpdateFailure('verify_repository', 'repository_id_mismatch', 403);
+    $result = $connection + ['repository' => $repository, 'checkedAt' => time(), 'checks' => []];
+    if ($repository['blocker'] !== null) return $result;
+    $permissions = ['contents' => 'read', 'actions' => 'read'];
+    if ($repository['visibility'] === 'public') $permissions['environments'] = 'read';
+    $actionsToken = productionAppToken($credentials, $permissions, $request, $repositoryId);
+    $path = productionRepoPath($repository['repository']);
+    $branch = $request('read_main', $actionsToken, 'GET', $path . '/branches/main');
+    $sha = $branch['commit']['sha'] ?? '';
+    if (($branch['name'] ?? null) !== 'main' || !is_string($sha) || !productionSha($sha))
+        throw new ProductionUpdateFailure('read_main', 'github_invalid_response', 502);
+    $result['mainSha'] = $sha;
+    $result['checks']['protectedMain'] = ($branch['protected'] ?? null) === true;
+    foreach (['deploy.yml' => 'deployWorkflow', 'production-connection-check.yml' => 'connectionWorkflow'] as $file => $key) {
+        try {
+            $workflow = $request('read_repository_catalog', $actionsToken, 'GET', $path . '/actions/workflows/' . $file);
+            $result['checks'][$key] = ($workflow['path'] ?? null) === '.github/workflows/' . $file &&
+                ($workflow['state'] ?? null) === 'active';
+        } catch (ProductionUpdateFailure $error) {
+            if ($error->getCode() !== 404) throw $error;
+            $result['checks'][$key] = false;
+        }
+    }
+    if ($repository['visibility'] === 'public') {
+        $api = static fn (string $step, string $method, string $endpoint): array =>
+            $endpoint === $path . '/branches/main' ? $branch : $request($step, $actionsToken, $method, $endpoint);
+        try {
+            productionCheckPublicEnvironment($api, $path);
+            $result['checks']['publicEnvironment'] = true;
+        } catch (ProductionUpdateFailure $error) {
+            if ($error->getCode() !== 404 && $error->reason !== 'public_environment_policy_required') throw $error;
+            $result['checks']['publicEnvironment'] = false;
+        }
+    }
+    return $result;
 }
 
 function productionAppPublic(array $value): array

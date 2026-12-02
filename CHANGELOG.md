@@ -1,3 +1,7 @@
+## Chưa phát hành
+
+- Repository Production liệt kê các nguồn Public và Private mà GitHub App được cấp quyền. Kiểm tra sơ bộ hiển thị owner, repository ID, main SHA, trạng thái workflow và môi trường phát hành Public.
+
 ## 1.89.0 — Phân trang truy vấn Database
 
 - Phân trang theo khóa khi sắp xếp theo ID. Con trỏ gắn với truy vấn và tài khoản, bảo toàn khóa BSON. Sắp xếp theo trường khác tiếp tục dùng phân trang theo vị trí.

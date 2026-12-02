@@ -54,6 +54,67 @@ try {
     $saved = productionAppOperation('save', $input, $inspect, $vault, $directory);
     check($saved['revision'] === 1 && !$saved['configured'] && $saved['draft']['appId'] === '123');
     check(!str_contains(json_encode($saved), 'PRIVATE KEY') && !isset($saved['draft']['privateKeyPem']));
+    $public = $repo + ['disabled' => false];
+    $private = array_replace($public, ['id' => 987654321, 'full_name' => 'ismd5-2/other-release',
+        'visibility' => 'private', 'private' => true]);
+    $catalogRows = [$public, $private];
+    $seenScopes = [];
+    $scoped = null;
+    $catalog = static function (string $step, string $token, string $method, string $path, ?array $body = null)
+        use ($public, $private, &$catalogRows, &$seenScopes, &$scoped, $request): array {
+        if ($path === '/app/installations/456') return $request($step, $token, $method, $path) +
+            ['account' => ['id' => 362780920]];
+        if (str_ends_with($path, '/access_tokens')) {
+            check($method === 'POST');
+            $seenScopes[] = $body;
+            $scoped = $body['repository_ids'][0] ?? null;
+            return ['token' => 'fixture_catalog_token'];
+        }
+        if (str_starts_with($path, '/installation/repositories?')) {
+            check($token === 'fixture_catalog_token' && $method === 'GET');
+            if ($scoped) {
+                $rows = array_values(array_filter($catalogRows, static fn (array $row): bool => $row['id'] === $scoped));
+                return ['total_count' => count($rows), 'repositories' => $rows];
+            }
+            return ['total_count' => 21, 'repositories' => $catalogRows];
+        }
+        if ($path === '/repositories/' . $public['id']) return $public;
+        if ($path === '/repositories/' . $private['id']) return $private;
+        if (str_ends_with($path, '/branches/main')) {
+            return ['name' => 'main', 'protected' => true, 'commit' => ['sha' => str_repeat('a', 40)]];
+        }
+        if (str_ends_with($path, '/actions/workflows/deploy.yml'))
+            return ['state' => 'active', 'path' => '.github/workflows/deploy.yml'];
+        if (str_ends_with($path, '/actions/workflows/production-connection-check.yml'))
+            throw new ProductionUpdateFailure($step, 'github_not_found', 404);
+        if (str_ends_with($path, '/environments/quangit-production-public')) {
+            return ['name' => PRODUCTION_PUBLIC_ENVIRONMENT,
+                'deployment_branch_policy' => ['protected_branches' => false, 'custom_branch_policies' => true]];
+        }
+        if (str_ends_with($path, '/deployment-branch-policies?per_page=2'))
+            return ['total_count' => 1, 'branch_policies' => [['name' => 'main', 'type' => 'branch']]];
+        return $request($step, $token, $method, $path);
+    };
+    $list = productionAppRepositoryCatalog('draft', $owner, 1, request: $catalog, vault: $vault);
+    check($list['source'] === 'draft' && $list['hasNext'] && $list['page'] === 1 && $list['installationId'] === '456');
+    check(array_column($list['repositories'], 'visibility') === ['public', 'private']);
+    check($seenScopes === [['permissions' => ['metadata' => 'read']]]);
+    $result = productionAppRepositoryCatalog('draft', $owner, 1, $private['id'], $catalog, $vault);
+    check($result['repository']['repositoryId'] === (string) $private['id']);
+    check($result['mainSha'] === str_repeat('a', 40) && $result['checks'] ===
+        ['protectedMain' => true, 'deployWorkflow' => true, 'connectionWorkflow' => false]);
+    check($seenScopes[1] === ['permissions' => ['metadata' => 'read'], 'repository_ids' => [$private['id']]]);
+    check($seenScopes[2] === ['repository_ids' => [$private['id']], 'permissions' => ['contents' => 'read', 'actions' => 'read']]);
+    check(!str_contains(json_encode($result), 'fixture_catalog_token'));
+    $result = productionAppRepositoryCatalog('draft', $owner, 1, $public['id'], $catalog, $vault);
+    check($result['repository']['visibility'] === 'public' && $result['checks']['publicEnvironment'] === true);
+    check($seenScopes[4]['permissions'] === ['contents' => 'read', 'actions' => 'read', 'environments' => 'read']);
+    fails('github_app_draft_missing', fn () => productionAppRepositoryCatalog('draft', str_repeat('b', 24), 1, request: $catalog, vault: $vault));
+    fails('repository_id_mismatch', fn () => productionAppRepositoryCatalog('draft', $owner, 1, 55, $catalog, $vault));
+    fails('invalid_repository', fn () => productionAppRepositoryCatalog('draft', $owner, 2, $private['id'], $catalog, $vault));
+    $catalogRows = [array_replace($public, ['owner' => ['id' => 1234, 'login' => 'ismd5-2', 'type' => 'User']])];
+    fails('github_invalid_response', fn () => productionAppRepositoryCatalog('draft', $owner, 1, request: $catalog, vault: $vault));
+    check(!productionAppStatus($vault)['configured']);
     check((fileperms($vault) & 0077) === 0 && (fileperms($vault . '/' . PRODUCTION_APP_RECORD) & 0077) === 0);
     check(productionAppOperation('save', $input, $inspect, $vault, $directory) === $saved);
     fails('github_app_revision_changed', fn () => productionAppOperation('save', array_replace($input, ['appId' => '999']), $inspect, $vault, $directory));

@@ -1759,6 +1759,35 @@ router.get("/system/updates/github-app", async (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.apiSuccess(await require("../services/githubAppConfig").read());
 });
+router.get(
+  "/system/updates/repositories",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 20, scope: "admin-production-repositories" }),
+  async (req, res) => {
+    const permissions = require("../services/adminPermissions");
+    if (!permissions.can(req.user, "updates.read") || !permissions.can(req.user, "secrets.read"))
+      throw new AppError(403, "errors.forbidden");
+    const { source = "active", page = "1", repositoryId } = req.query;
+    const actor = String(req.user._id);
+    if (
+      !["active", "draft"].includes(source) ||
+      !/^[a-f0-9]{24}$/.test(actor) ||
+      typeof page !== "string" ||
+      !/^[1-9][0-9]{0,2}$/.test(page) ||
+      (repositoryId !== undefined &&
+        (page !== "1" || typeof repositoryId !== "string" || !/^[1-9][0-9]{0,15}$/.test(repositoryId)))
+    )
+      throw new AppError(400, "errors.validation");
+    if (
+      source === "draft" &&
+      (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
+    )
+      throw new AppError(403, "errors.forbidden");
+    const command = ["production-repositories", source, actor, page];
+    if (repositoryId) command.push(repositoryId);
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.systemUpdates.run(command.join(" ")));
+  }
+);
 router.post(
   "/system/updates/github-app",
   recentAuth,

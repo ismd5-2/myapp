@@ -8,6 +8,10 @@ Updater cài thêm `production-app.php`, `production-profiles.php` và bộ `qua
 
 Thiết lập lặp cùng cấu hình giữ prefix. Kiểm tra kết nối dùng cùng prefix với operation ID riêng và digest của bộ thông tin kết nối; Kích hoạt chỉ nhận bằng chứng đúng lượt. Tạo hồ sơ thay thế tạo ứng viên riêng, không xoay khóa SSH ngầm. Thay PEM GitHub App thực hiện trong form App, không làm tăng nhóm SSH nếu thông tin kết nối không đổi.
 
+### Kiểm tra sơ bộ nguồn phát hành qua GitHub App
+
+Mở danh sách repository trong Repository Production để kiểm tra nguồn Public hoặc Private qua App đang dùng hoặc App nháp của quản trị viên. Host cần đồng bộ update-agent.php và production-app.php qua pipeline hiện có. Kiểm tra sơ bộ hiển thị danh tính và SHA, không dispatch workflow hoặc đổi hồ sơ đang dùng. [Chi tiết thao tác](docs/GITHUB_APP_MANAGEMENT.md#danh-sách-repository-và-kiểm-tra-sơ-bộ)
+
 ## Ghi chú cập nhật — 01/12/2026 / core 1.82.0
 
 Dashboard và email lấy tóm tắt từ phần thêm của `CHANGELOG.md` giữa baseline runtime và target main. Nếu không có ghi chú mới, hệ thống dùng tiêu đề commit; thiếu Git object hoặc hai SHA không cùng lịch sử thì hiện chưa có thông tin. Mỗi tóm tắt tối đa 12 mục, mỗi mục tối đa 600 ký tự. Lịch sử chứa 12 commit main theo first-parent, mỗi mục so với cha thứ nhất; đây không phải danh sách semantic tag. Số core nằm ở `package.json`; cập nhật bằng `npm version <version> --no-git-tag-version --ignore-scripts` để đồng bộ lockfile khi phát hành thay đổi người dùng. Git SHA phân biệt những build cùng số phiên bản.

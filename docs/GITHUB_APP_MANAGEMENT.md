@@ -30,6 +30,12 @@ Khi áp dụng hoặc khôi phục, host đối chiếu bot ID/login bằng API 
 
 Host lưu dấu tác vụ trước khi đổi biến GitHub. Nếu mất phản hồi, credential bị khóa ở trạng thái chờ đối soát; mở lại form và thử lại đúng thao tác Áp dụng/Khôi phục để tiếp tục cùng operation ID. Chỉ sau khi đọc lại đúng metadata GitHub mới chuyển bộ App ID/PEM nguyên tử. Không sửa biến thủ công để bỏ qua lỗi.
 
+## Danh sách repository và kiểm tra sơ bộ
+
+Trong **Repository Production**, mở **Repository GitHub App có quyền truy cập** để xem các repository Public và Private theo từng trang. Chọn kết nối đang dùng hoặc bản nháp GitHub App do mình lưu. Khi bấm repository, host xác minh lại phạm vi installation rồi đọc ID, owner, main SHA, bảo vệ nhánh và trạng thái các workflow. Nguồn Public được kiểm tra thêm môi trường quangit-production-public.
+
+Kiểm tra sơ bộ dùng token chỉ đọc. Kết quả được hiển thị riêng với kiểm tra kết nối Production có biên nhận. Nguồn đang được phép phát hành có thể điền vào form thiết lập hiện có. Nguồn mới chỉ có thể xem và kiểm tra sơ bộ trong đợt này.
+
 ## Hồ sơ production
 
 - **Thiết lập** tái sử dụng prefix khi bộ thông tin kết nối không đổi. Nhập lại App hoặc đổi tên repository cùng ID không ngầm xoay khóa SSH.

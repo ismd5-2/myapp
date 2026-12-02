@@ -73,6 +73,146 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   let repositoryEdited = false;
   const setupLabel = node("label", setupText("requested_repository"), "form-label");
   setupLabel.htmlFor = setupRepository.id;
+  const repositoryCatalog = node("details", "", "border rounded p-3 mb-3");
+  const catalogText = key => setupText("catalog_" + key);
+  const catalogConnection = node("select", "", "form-select form-select-sm w-auto");
+  catalogConnection.setAttribute("aria-label", catalogText("connection"));
+  for (const value of canSetup ? ["active", "draft"] : ["active"]) {
+    const option = node("option", catalogText(value));
+    option.value = value;
+    catalogConnection.append(option);
+  }
+  catalogConnection.value = "active";
+  const catalogFilter = node("input", "", "form-control form-control-sm");
+  catalogFilter.type = "search";
+  catalogFilter.placeholder = catalogText("search");
+  catalogFilter.setAttribute("aria-label", catalogText("search"));
+  const catalogVisibility = node("select", "", "form-select form-select-sm w-auto");
+  catalogVisibility.setAttribute("aria-label", catalogText("visibility"));
+  for (const value of ["all", "public", "private"]) {
+    const option = node("option", catalogText(value));
+    option.value = value;
+    catalogVisibility.append(option);
+  }
+  catalogVisibility.value = "all";
+  const catalogList = node("div", "", "d-grid gap-2 my-2");
+  const catalogStatus = node("div", "", "text-muted small text-break");
+  catalogStatus.setAttribute("role", "status");
+  const catalogEvidence = node("div", "", "small my-2 text-break");
+  const catalogButtons = node("div", "", "d-flex flex-wrap gap-2 mt-2");
+  const catalogPrevious = node("button", catalogText("previous"), "btn btn-sm btn-light");
+  const catalogNext = node("button", catalogText("next"), "btn btn-sm btn-light");
+  const catalogReload = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light");
+  catalogButtons.append(catalogPrevious, catalogNext, catalogReload);
+  const catalogToolbar = node("div", "", "d-flex flex-wrap gap-2 my-2");
+  catalogToolbar.append(catalogConnection, catalogVisibility, catalogFilter);
+  repositoryCatalog.append(
+    node("summary", catalogText("title"), "fw-semibold"),
+    catalogToolbar,
+    catalogStatus,
+    catalogList,
+    catalogButtons,
+    catalogEvidence
+  );
+  let catalogPage = null;
+  let catalogRead = null;
+
+  function renderCatalog() {
+    catalogList.replaceChildren();
+    const search = catalogFilter.value.trim().toLowerCase();
+    const visibility = catalogVisibility.value;
+    for (const repository of catalogPage?.repositories || []) {
+      if (visibility !== "all" && repository.visibility !== visibility) continue;
+      if (!repository.repository.toLowerCase().includes(search)) continue;
+      const button = node("button", repository.repository, "btn btn-sm btn-light text-start text-break");
+      button.type = "button";
+      button.append(node("span", " · " + catalogText(repository.visibility), "text-muted"));
+      button.onclick = () => loadCatalog(1, repository.repositoryId);
+      catalogList.append(button);
+    }
+    if (catalogPage && !catalogList.children.length)
+      catalogList.append(node("div", catalogText("empty"), "text-muted small"));
+    catalogPrevious.disabled = !!catalogRead || !(catalogPage?.page > 1);
+    catalogNext.disabled = !!catalogRead || !catalogPage?.hasNext;
+  }
+
+  async function loadCatalog(page, repositoryId) {
+    catalogRead?.abort();
+    const controller = new AbortController();
+    catalogRead = controller;
+    const source = catalogConnection.value;
+    if (!repositoryId) catalogPage = null;
+    const query = new URLSearchParams({ source, page: String(page) });
+    if (repositoryId) query.set("repositoryId", repositoryId);
+    catalogEvidence.replaceChildren();
+    catalogStatus.textContent = catalogText("loading");
+    renderCatalog();
+    try {
+      const response = await request("/repositories?" + query, { signal: controller.signal });
+      if (!active() || controller.signal.aborted) return;
+      const data = response?.data || response;
+      if (!repositoryId) {
+        catalogPage = data;
+        catalogStatus.textContent =
+          catalogText("page") + " " + data.page + " · " + catalogText("installation") + " #" + data.installationId;
+        return;
+      }
+      const repository = data.repository;
+      catalogStatus.textContent = catalogText("checked");
+      if (source !== "active" || repository.repository !== setupSnapshot?.identity?.canonicalName)
+        catalogEvidence.append(node("div", catalogText("candidate"), "text-muted"));
+      catalogEvidence.append(
+        node("strong", repository.repository + " · " + catalogText(repository.visibility)),
+        node("div", "#" + repository.repositoryId + " · " + repository.owner + " #" + repository.ownerId),
+        node("div", catalogText("branch") + " " + repository.defaultBranch + " · " + short(data.mainSha))
+      );
+      if (repository.blocker) {
+        catalogEvidence.append(node("div", setupReasonText(repository.blocker), "text-danger"));
+        return;
+      }
+      for (const [key, passed] of Object.entries(data.checks || {})) {
+        catalogEvidence.append(
+          node("div", catalogText(key) + " · " + catalogText(passed ? "pass" : "fail"), passed ? "" : "text-warning")
+        );
+      }
+      if (
+        canSetup &&
+        source === "active" &&
+        data.checks?.protectedMain &&
+        data.checks.deployWorkflow &&
+        data.checks.connectionWorkflow &&
+        (repository.visibility !== "public" || data.checks.publicEnvironment) &&
+        repository.repository === setupSnapshot?.identity?.canonicalName
+      ) {
+        const use = node("button", catalogText("use"), "btn btn-sm btn-light-primary mt-2");
+        use.type = "button";
+        use.onclick = () => {
+          repositoryEdited = true;
+          setupRepository.value = repository.repository;
+          updateSetupControls();
+        };
+        catalogEvidence.append(use);
+      }
+    } catch (error) {
+      if (active() && !controller.signal.aborted) catalogStatus.textContent = error.message;
+    } finally {
+      if (catalogRead === controller) {
+        catalogRead = null;
+        if (active()) renderCatalog();
+      }
+    }
+  }
+
+  repositoryCatalog.ontoggle = () => {
+    if (repositoryCatalog.open && !catalogPage && !catalogRead) void loadCatalog(1);
+    if (!repositoryCatalog.open) catalogRead?.abort();
+  };
+  catalogConnection.onchange = () => loadCatalog(1);
+  catalogFilter.oninput = catalogVisibility.onchange = renderCatalog;
+  catalogPrevious.onclick = () => loadCatalog(catalogPage.page - 1);
+  catalogNext.onclick = () => loadCatalog(catalogPage.page + 1);
+  catalogReload.onclick = () => loadCatalog(catalogPage?.page || 1);
+
   const setupStage = node("button", productionLabel("setup_repository"), "btn btn-sm btn-light-primary");
   const setupCheck = node("button", setupText("check"), "btn btn-sm btn-light-primary");
   const setupReplace = node("button", setupText("replace"), "btn btn-sm btn-light-warning");
@@ -103,6 +243,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     node("h3", setupText("title"), "fw-bold"),
     setupIdentity,
     setupMismatch,
+    repositoryCatalog,
     setupLabel,
     setupRepository,
     setupButtons,
@@ -669,6 +810,8 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
 
   const onAppConfiguration = data => {
     if (!canSetup || !active() || data?.revision === appSnapshot?.revision) return;
+    if (repositoryCatalog.open) void loadCatalog(1);
+    else catalogPage = null;
     if (appDirty) appInfo.textContent = appText("remote_changed");
     else void readApp();
     void readSetup(true);
@@ -704,6 +847,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   return () => {
     disposed = true;
     appRead?.abort();
+    catalogRead?.abort();
     appAttempt = null;
     appPem.value = appFile.value = "";
     setupRead?.abort();
