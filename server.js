@@ -244,6 +244,4 @@ if (require.main === module) {
   });
 }
 
-console.log("test docker");
-
 module.exports = { bootstrap, shutdown, beginDrain };
