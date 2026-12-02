@@ -7,10 +7,33 @@
 - Kiểm tra kết nối đích xác minh máy chủ đọc được đúng SHA main và ghi kết quả vào phiếu chuyển nguồn.
 - Phiếu chuyển nguồn hiển thị lý do chính sách phát hành còn chặn đích đã xác minh kết nối.
 - Repository khác ID được đối chiếu với phê duyệt lưu riêng trên host. Xác minh CI và các lệnh phát hành trên host kiểm tra lại phê duyệt trước khi sử dụng nguồn đó.
+- Chạy và đối soát lượt Actions chỉ đọc ở repository đích với workflow và SHA đã xác minh.
 - Repository Production giữ riêng bằng chứng kết nối của nguồn đang dùng và hiển thị bằng chứng cùng hạn giữ hồ sơ của nguồn trước.
 - Kiểm tra hồ sơ nguồn đã xác minh dùng bản nháp, SHA và hồ sơ đang dùng đã đối chiếu khi tạo ứng viên và kích hoạt.
 - Hồ sơ Production trước còn hạn trên cùng repository có thể được kiểm tra lại và khôi phục bằng nhóm secrets đã lưu.
 - Khi GitHub đã đổi hồ sơ nhưng mất phản hồi, có thể đối soát cùng thao tác và lưu bằng chứng ban đầu. Dọn hồ sơ chỉ xử lý nhóm thuộc đúng repository và môi trường.
+
+## 1.91.1 — Đối soát và điều khiển tác vụ GitHub
+
+- Tra cứu đúng lượt GitHub đã rời danh sách gần nhất để cập nhật các tác vụ còn báo đang chạy hoặc đang chờ.
+- Thêm Dừng tác vụ và Chạy lại cho workflow pull request được phép, có kiểm tra commit, số lần chạy và quyền trước khi gửi yêu cầu đến GitHub.
+
+## 1.91.0 — Website Crawler Chromium thử nghiệm
+
+- Bổ sung chế độ render Chromium trong Website Crawler 1.3.0 để thu SPA công khai, lazy loading và tài nguyên phát sinh cùng origin. HTTP tiếp tục là mặc định.
+- ZIP Chromium có bản chụp tĩnh và manifest phạm vi thu thập. Giao diện Việt–Anh hiển thị chế độ, giai đoạn và lý do dừng.
+- Bổ sung worker Chromium cách ly, cổng tải qua HTTP transport hiện có và cấu hình pilot tối đa một tác vụ.
+
+## 1.90.3 — Bổ sung tiến trình từ các engine
+
+- Theo dõi lượt tải tệp backup, kiểm tra và giải nén, thùng rác Local/R2/Media Studio và nhập/xuất Database.
+- Theo dõi bước của Code Editor và Docker, tiến độ gốc của VPS/Fleet, bộ đếm lô email và Android Automation. Dữ liệu tác vụ cá nhân giữ quyền theo chủ tác vụ.
+- Hiển thị các bước sửa chữa, theo dõi sự cố, thực thi Nginx và số tệp đã quét. Kết quả thành công dùng nhãn trạng thái và giữ số đo cuối nếu có.
+
+## 1.90.2 — Đối soát GitHub Actions trong Trung tâm tác vụ
+
+- Chi tiết workflow cho biết số job đã kết thúc và bước GitHub đang chạy theo đúng lần thực hiện.
+- Bổ sung công cụ đối soát có chế độ xem trước cho các bản ghi GitHub từng bị đánh dấu hết lease ngoài ý muốn.
 
 ## 1.90.1 — Tiến độ Trung tâm tác vụ
 

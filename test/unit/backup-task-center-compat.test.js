@@ -50,10 +50,31 @@ test("backup imports are catalogued and scoped as backup tasks without widening 
   assert.equal(kinds.categoryForTask({ kind: "backup_import", category: "security" }), "security");
 
   const scope = access.queryScope(backupReader);
-  assert.deepEqual(scope.$or[0], { category: "backup" });
+  assert.equal(scope.$or[0].category, "backup");
+  assert.equal(scope.$or[0].kind.$not.test("backup.r2.purge"), true);
   assert.ok(scope.$or[1].kind.$in.includes("backup_import"));
   assert.deepEqual(scope.$or[2], { category: "other", kind: "backup_import" });
   assert.deepEqual(access.queryScope(user(["tasks.read"])), { _id: { $exists: false } });
+});
+
+test("backup trash telemetry requires both domain grants for delegated readers", () => {
+  const task = { kind: "backup.local.trash", category: "backup" };
+  const trashReader = user(["tasks.read", "backups.read", "trash.read"]);
+  assert.equal(access.canReadTask(backupReader, task), false);
+  assert.equal(access.canReadTask(trashReader, task), true);
+  assert.deepEqual(access.queryScope(trashReader).$or[0], { category: "backup" });
+});
+
+test("owner-scoped telemetry remains private even to a different System Tasks administrator", () => {
+  const id = "66d875d659fcc7b84dc86f89";
+  const task = { kind: "code.deploy", category: "application", sourceNamespace: "code-editor", actor: { _id: id } };
+  const other = { role: "admin", _id: "66d875d659fcc7b84dc86f88" };
+  const own = { ...user(["tasks.read", "layout.code"]), _id: id };
+  assert.equal(access.canReadTask(other, task), false);
+  assert.equal(access.canReadTask(own, task), true);
+  assert.equal(access.canReadTask({ ...user(["tasks.read"]), _id: id }, task), false);
+  assert.equal(String(access.queryScope(own).$or[0].actor), id);
+  assert.equal(access.queryScope(other).$or[0].sourceNamespace.$nin.includes("code-editor"), true);
 });
 
 test("backup category filters and serialization include only the misclassified import compatibility case", () => {

@@ -64,6 +64,7 @@ function normalizeObservation(adapterId, raw) {
     finishedAt: dateValue(raw.finishedAt),
     stage: redaction.safeText(raw.stage || "", 120),
     progress,
+    progressUnit: redaction.safeText(raw.progressUnit || "", 40),
     message: redaction.safeText(raw.message || "", 500),
     errorCode: redaction.safeText(raw.errorCode || "", 120),
     errorMessage: redaction.safeText(raw.errorMessage || "", 1000),

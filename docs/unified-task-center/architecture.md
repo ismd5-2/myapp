@@ -6,11 +6,13 @@
 - Added the 16 UTC status values, additive projection fields, `TaskEvent`, `TaskStep`, notification receipt and reconciliation-checkpoint models.
 - Added state transition rules, safe serialization/redaction, signed filter-bound cursor helpers, projection/event/step APIs, read-only relationship and lock inspection, bounded stuck detection, analytics, domain permission filtering and a capability-gated action dispatcher.
 - Only safe archive of eligible failed task records is exposed as an action, and it is delegated to the existing Trash provider. Generic retry/cancel/resume/restore/deploy/SSH/database/purge/rotation actions are not exposed.
-- The active native adapters in this implementation are observational CoreJob and CronRun projections. Existing CronRun `systemTaskId` is linked when present. All other adapter descriptors report explicitly unavailable rather than fabricate activity.
+- CoreJob and CronRun observe their native lifecycle. Backup Host, Update Management, GitHub Actions, CI Coordinator, VPS/Fleet, Docker, Email Batch, Android Batch and Code Editor project bounded observations from their respective sources. The optional Lab DR observer requires its verified input. Existing CronRun `systemTaskId` is linked when present.
+- Backup uploads and direct administrative operations report the current phase or measured work through the existing task registry. GitHub job details use the same repository, run and attempt as the workflow record, and an open workflow displays observed counts without claiming a final total. Restoration preflight errors retain their state and reason.
+- Upload, Code Editor, Docker and Android task rows that originate from an owner-only view carry the owner scope into list, detail, summary and socket filtering. The legacy feed omits those rows.
 - An additive System Tasks V2 UI is wired into the existing Admin page: scoped list/filter/pagination, detail/timeline/steps/relations, safe task-record archive, read-only coverage/stuck/analytics/lock insights, a permission-gated settings panel, a placeholder-only notification preview, and sanitized JSON/ZIP diagnostics. Settings can persist only allow-listed retention/cooldown defaults; they do not run cleanup or backfill history. The preview route returns fixed sample data, reads no task records, writes no receipt, and always reports `sent: false`; no provider-backed notification delivery or auto-purge is enabled. The EX01 Admin header widget provides scoped active/stale/failure counts and bounded task links; it does not replace the native task engines or expose destructive native actions.
 - Header and Task Center inspector share a reference-counted `TaskCenterLive` client so one socket watch is used per browser session, with reconnect/visibility handling and local callback fan-out. The existing `system:tasks` legacy socket contract remains.
 - Legacy SystemTask task rows are tagged with their own stable `(system-task, _id)` identity. The v2 realtime channel publishes only authorized refresh deltas.
-- SystemTask lease expiry now becomes `unknown`/stale with lease ownership cleared, not `failed` or fake 100% completion. No native operation is retried or unlocked.
+- A worker lease expiry makes the affected internal task stale. Native adapters determine the status of their own projected observations.
 
 ## Durable journal trust boundary
 
@@ -23,7 +25,7 @@ Mount a persistent host directory, separate from application data, backups and r
 ## Explicitly incomplete / blocked
 
 - TC1 manifest contains all 110 activities and a static audit of 1,479 activity source references; 127 resolved paths exist, while the absent `deploy.sh` reference affects UP01–UP11. Runtime call graphs, actual native IDs, locks, topology and lab outcomes remain unverified.
-- TC3–TC8 domain adapters are cataloged but disabled pending lab/host/provider fixtures and per-engine native lifecycle review. Backup restore/deploy/trash workflows are not made runnable from Task Center.
+- Coverage is tracked per native entry point. Enabled adapters expose the supported operations listed under their own `kinds` and their checkpoint records operational availability. Catalog entries alone do not imply runtime verification or new action permissions.
 - TC9 includes the System Tasks V2 list/detail/insights UI and EX01 Admin header monitor. Dialog labeling/focus and section-button state/controls semantics are improved, but complete mobile/keyboard/accessibility review and database-backed browser evidence remain incomplete.
 - TC10 journal verification and DB-restore/restart rehydration evidence are blocked until an isolated external host control volume and lab DB are supplied.
 - TC11 security/performance hardening, 100k data load, multi-process/role matrix, and CI evidence remain unrun.

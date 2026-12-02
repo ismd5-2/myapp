@@ -23,9 +23,10 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   let currentDetail = null;
   let bulkBusy = false;
   const selected = new Set();
+  const nativePending = new Set();
   const focusTask = new URLSearchParams(location.search).get("task") || "";
   const active = () => !ended && panel.isConnected;
-  const t = key => App.t(`frontend.task_center_v2.${key}`);
+  const t = (key, vars) => App.t(`frontend.task_center_v2.${key}`, vars);
   const node = (tag, text = "", className = "") => {
     const element = document.createElement(tag);
     if (text !== "") element.textContent = text;
@@ -364,6 +365,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     detailsButton.type = "button";
     detailsButton.addEventListener("click", () => void openTask(item.id));
     actions.append(detailsButton);
+    nativeButtons(item, actions);
     if (canDiscard && item.capabilities?.archive) {
       const archive = node("button", t("archive"), "btn btn-sm btn-light-danger");
       archive.type = "button";
@@ -378,7 +380,11 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       node("span", window.TaskCenterLive.progressView(item, t).phase, "text-muted text-break"),
       node(
         "span",
-        item.stale ? t("stale_badge") : t("heartbeat") + ": " + date(item.heartbeatAt || item.lastSeenAt),
+        item.stale
+          ? t("stale_badge")
+          : item.sourceNamespace === "github-actions"
+            ? t("native_checked") + ": " + date(item.lastReconciledAt || item.lastSeenAt)
+            : t("heartbeat") + ": " + date(item.heartbeatAt || item.lastSeenAt),
         item.stale ? "text-warning fw-semibold" : "text-muted"
       )
     );
@@ -560,6 +566,38 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       if (button) button.disabled = false;
     }
   }
+  function nativeButtons(item, target) {
+    for (const verb of ["cancel", "retry"]) {
+      if (!item.capabilities?.[verb]) continue;
+      const button = node(
+        "button",
+        t("native_" + verb),
+        "btn btn-sm btn-light-" + (verb === "cancel" ? "danger" : "primary")
+      );
+      button.type = "button";
+      button.disabled = nativePending.has(item.id);
+      button.addEventListener("click", async () => {
+        if (!active() || nativePending.has(item.id)) return;
+        nativePending.add(item.id);
+        button.disabled = true;
+        let accepted = false;
+        try {
+          if (!(await App.confirm(t("native_" + verb + "_confirm"))) || !active()) return;
+          await api("/api/admin/system/tasks/" + encodeURIComponent(item.id) + "/actions/" + verb, { method: "POST" });
+          if (!active()) return;
+          accepted = true;
+          App.toast(t("native_" + verb + "_requested"));
+          await Promise.allSettled([refreshSummary(), pager?.reload()]);
+        } catch (error) {
+          if (active()) App.toast(error.message || t("action_error"), true);
+        } finally {
+          nativePending.delete(item.id);
+          if (!accepted) button.disabled = false;
+        }
+      });
+      target.append(button);
+    }
+  }
   bulkButton.addEventListener("click", async () => {
     if (bulkBusy) return;
     const ids = [...selected].slice(0, 50);
@@ -676,6 +714,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       download.addEventListener("click", () => void downloadDiagnostics(task.id, download));
       controls.append(download);
     }
+    nativeButtons(task, controls);
     if (canDiscard && task.capabilities?.archive) {
       const archive = node("button", t("archive"), "btn btn-sm btn-light-danger");
       archive.type = "button";
@@ -722,6 +761,17 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
           addField(details, label, value);
         content.replaceChildren(details);
         renderProgress(content, task);
+        const ci = currentDetail?.ciProgress;
+        if (ci) {
+          const summary = ci.unavailable
+            ? t("ci_progress_unavailable")
+            : t(ci.completeList ? "ci_progress_complete_list" : "ci_progress_observed", ci);
+          content.append(node("div", summary, "text-muted mt-3"));
+          for (const item of ci.running || [])
+            content.append(
+              node("div", t(item.step ? "ci_progress_job_step" : "ci_progress_job_running", item), "text-muted")
+            );
+        }
         if (task.metadata && Object.keys(task.metadata).length) {
           content.append(node("h4", t("safe_metadata"), "fs-6 fw-bold mt-5"));
           const pre = node("pre", JSON.stringify(task.metadata, null, 2), "bg-light rounded p-3 text-wrap");
@@ -757,8 +807,11 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
               ? t("recovery_phase_" + item.stage.replace("-", "_"))
               : null;
           row.append(node("div", (phase || item.type) + " · " + date(item.occurredAt), "fw-semibold fs-7"));
-          if (item.message || !phase)
-            row.append(node("div", item.message || item.stage || "—", "text-muted text-break mt-1"));
+          if (item.message || !phase) {
+            const detail = item.type === "task.stage" ? window.TaskCenterLive.phaseLabel(item.stage, t) : "";
+            const message = detail !== item.stage && detail ? detail : item.message || item.stage || "—";
+            row.append(node("div", message, "text-muted text-break mt-1"));
+          }
           host.append(row);
         }
         if (eventCursor) {
@@ -877,7 +930,9 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     content.append(node("div", t("loading"), "text-muted"));
     if (!dialog.open) dialog.showModal();
     try {
-      const result = await api("/api/admin/system/tasks/" + encodeURIComponent(id), { signal: controller.signal });
+      const result = await api("/api/admin/system/tasks/" + encodeURIComponent(id) + "?nativeProgress=true", {
+        signal: controller.signal
+      });
       if (!active() || generation !== detailGeneration || controller.signal.aborted) return;
       const frame = createDialogFrame(result.task);
       currentDetail = result;

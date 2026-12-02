@@ -1413,7 +1413,13 @@ router.get("/system/tasks/:id/relations", async (req, res) =>
   res.apiSuccess(await services.tasks.readModel.relations({ user: req.user, id: req.params.id }))
 );
 router.get("/system/tasks/:id", async (req, res) =>
-  res.apiSuccess(await services.tasks.readModel.get({ user: req.user, id: req.params.id }))
+  res.apiSuccess(
+    await services.tasks.readModel.get({
+      user: req.user,
+      id: req.params.id,
+      nativeProgress: req.query.nativeProgress === "true"
+    })
+  )
 );
 router.post("/system/tasks/:id/diagnostics", async (req, res) => {
   const result = await services.tasks.readModel.diagnostics({ user: req.user, id: req.params.id });
@@ -1458,21 +1464,28 @@ router.get("/system/tasks/:id/diagnostics.zip", async (req, res) => {
   });
   return res.send(archive);
 });
-router.post("/system/tasks/:id/actions/:action", async (req, res) => {
-  const result = await services.tasks.readModel.get({ user: req.user, id: req.params.id });
-  const action = await services.tasks.actions.execute({
-    req,
-    task: { ...result.task, _id: result.task.id },
-    action: req.params.action
-  });
-  await services.audit.record(req, {
-    action: "task_center.action." + req.params.action,
-    resource: "system-task",
-    target: req.params.id,
-    metadata: { status: action.status }
-  });
-  return res.apiSuccess(action);
-});
+const taskNativeRate = require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "admin-github-action" });
+const nativeTaskVerb = req => ["cancel", "retry"].includes(req.params.action);
+router.post(
+  "/system/tasks/:id/actions/:action",
+  (req, res, next) => (nativeTaskVerb(req) ? recentAuth(req, res, next) : next()),
+  (req, res, next) => (nativeTaskVerb(req) ? taskNativeRate(req, res, next) : next()),
+  async (req, res) => {
+    const result = await services.tasks.readModel.get({ user: req.user, id: req.params.id });
+    const action = await services.tasks.actions.execute({
+      req,
+      task: { ...result.task, _id: result.task.id },
+      action: req.params.action
+    });
+    await services.audit.record(req, {
+      action: "task_center.action." + req.params.action,
+      resource: "system-task",
+      target: req.params.id,
+      metadata: { status: action.status }
+    });
+    return res.apiSuccess(action, action.nativeAction ? 202 : 200);
+  }
+);
 router.delete("/system/tasks/:id", async (req, res) => {
   const permissions = require("../services/adminPermissions");
   if (!permissions.can(req.user, "system.write") || !permissions.can(req.user, "trash.write"))
@@ -1812,13 +1825,15 @@ router.post(
     const actor = String(req.user._id);
     if (
       !/^[a-f0-9]{24}$/.test(actor) ||
-      !["save", "discard", "verify-current", "prepare-transition", "check-destination"].includes(action) ||
+      !["save", "discard", "verify-current", "prepare-transition", "check-destination", "check-actions"].includes(
+        action
+      ) ||
       typeof operationId !== "string" ||
       !/^[a-f0-9]{32}$/.test(operationId) ||
       !Number.isSafeInteger(revision) ||
       revision < 0 ||
       revision > 9999999999 ||
-      (["prepare-transition", "check-destination"].includes(action) && revision < 1)
+      (["prepare-transition", "check-destination", "check-actions"].includes(action) && revision < 1)
     )
       throw new AppError(400, "errors.validation");
 
@@ -1849,7 +1864,11 @@ router.post(
       action: "system.repository_source_completed",
       resource: "system",
       target: operationId,
-      metadata: { operation: action, revision: result.revision }
+      metadata: {
+        operation: action,
+        revision: result.revision,
+        ...(action === "check-actions" ? { actionsStatus: result.transition?.actions?.status || null } : {})
+      }
     });
     res.set("Cache-Control", "no-store");
     return res.apiSuccess(result);

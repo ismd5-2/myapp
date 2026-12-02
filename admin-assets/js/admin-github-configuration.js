@@ -291,6 +291,34 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
         );
       }
       if (!transition.stale) renderSourceApproval(sourceDraft, transition.sourceApproval);
+      if (transition.canCheckActions === true) {
+        const check = transition.actions;
+        const states = ["queued", "unconfirmed", "running", "verified", "unverified", "failed"];
+        if (states.includes(check?.status)) {
+          const detail = node(
+            "div",
+            catalogText("actions_" + check.status) + (check.runId ? " · #" + check.runId + "/" + check.attempt : ""),
+            ["unconfirmed", "unverified", "failed"].includes(check.status) ? "text-warning mt-2" : "text-muted mt-2"
+          );
+          const repository = draft.repository.repository;
+          const link = githubRunLink({
+            repository,
+            runId: check.runId,
+            url: "https://github.com/" + repository + "/actions/runs/" + check.runId
+          });
+          if (link) detail.append(link);
+          sourceDraft.append(detail);
+        }
+        const actions = node(
+          "button",
+          catalogText(check ? "refresh_actions" : "check_actions"),
+          "btn btn-sm btn-light-primary mt-2 me-2"
+        );
+        actions.type = "button";
+        actions.disabled = sourceBusy;
+        actions.onclick = () => changeSourceDraft({ action: "check-actions" }, actions);
+        sourceDraft.append(actions);
+      }
       if (transition.canStage === true && !transition.stale && !transition.releasePolicyReason) {
         const stage = node("button", catalogText("stage_verified"), "btn btn-sm btn-light-primary mt-2");
         stage.type = "button";
@@ -349,7 +377,8 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
         discard: "discarded",
         "verify-current": "current_verified",
         "prepare-transition": "transition_recorded",
-        "check-destination": "destination_recorded"
+        "check-destination": "destination_recorded",
+        "check-actions": "actions_updated"
       };
       toast(catalogText(result[input.action]));
     } catch (error) {

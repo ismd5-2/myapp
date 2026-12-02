@@ -55,6 +55,7 @@ function context(doc, directory) {
     dataRoot: path.resolve(process.env.ADDON_ROOT || path.join(__dirname, "../../addon-data")),
     express: require("express"),
     mongoose,
+    nodeId: require("../runtimeIdentity").nodeId(),
     libraries: {
       get htmlparser2() {
         return require("htmlparser2");
@@ -67,6 +68,9 @@ function context(doc, directory) {
       },
       get esModuleLexer() {
         return require("es-module-lexer");
+      },
+      get puppeteer() {
+        return require("puppeteer-core");
       },
       get yazl() {
         return require("yazl");

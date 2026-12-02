@@ -152,10 +152,62 @@
     "backup_uploading",
     "backup_exporting",
     "backup_verifying",
+    "backup_unpacking",
+    "backup_receiving",
+    "storage_scanning",
+    "storage_transition_verifying",
+    "nginx_reserving",
+    "nginx_queued",
+    "nginx_apply",
+    "nginx_packages",
+    "repair_revalidate",
+    "repair_execute",
+    "repair_verify",
+    "repair_observing",
+    "repair_cleanup",
+    "repair_indexes",
+    "repair_clear_cache",
+    "repair_cache_rebuilt",
+    "repair_redis_reconnect",
+    "repair_redis_checked",
+    "repair_scan_config",
+    "repair_reload_config",
     "storage_copying",
     "storage_verifying",
     "storage_deleting",
     "data_importing",
+    "database_importing",
+    "database_exporting",
+    "email_preparing",
+    "email_sending",
+    "android_batch",
+    "android_continuous",
+    "editor_preparing",
+    "editor_runner",
+    "editor_checks",
+    "editor_tests",
+    "editor_build",
+    "editor_rollout",
+    "editor_pushing",
+    "editor_ci",
+    "editor_merge",
+    "editor_deploy",
+    "docker_build",
+    "docker_update",
+    "docker_start",
+    "docker_stop",
+    "docker_restart",
+    "retention_running",
+    "retention_r2",
+    "retention_local",
+    "retention_media",
+    "wait_runner",
+    "building_image",
+    "verified_backup_and_journal",
+    "checkout_and_compose",
+    "start_app",
+    "start_manager",
+    "provider_smoke_and_commit",
     "finalizing"
   ]);
   const recoveryPhases = new Set([
@@ -174,23 +226,27 @@
     "rollback_complete",
     "manual_recovery"
   ]);
-  const units = new Set(["bytes", "files", "rows", "items", "devices", "jobs"]);
+  const units = new Set(["bytes", "files", "rows", "items", "devices", "jobs", "runs"]);
   const ended = new Set(["success", "failed", "partial_success", "rolled_back", "cancelled", "skipped"]);
-  function progressView(task, t) {
-    const stage = task.stage || task.message || "";
-    const phase = stages.has(stage)
+  function phaseLabel(stage, t, sourceNamespace) {
+    return stages.has(stage)
       ? t("phase_" + stage)
-      : task.sourceNamespace === "backup-host" && recoveryPhases.has(stage)
+      : sourceNamespace === "backup-host" && recoveryPhases.has(stage)
         ? t("recovery_phase_" + stage.replace("-", "_"))
         : stage;
-    if (task.status === "success") return { phase, percent: 100, value: "100%", animated: false };
+  }
+  function progressView(task, t) {
+    const stage = task.stage || task.message || "";
+    const phase =
+      task.sourceNamespace === "github-actions" && task.status
+        ? t("status_" + task.status)
+        : phaseLabel(stage, t, task.sourceNamespace);
     const terminal = task.isTerminal || ended.has(task.status);
     const measured =
       task.progressMode === "determinate" && Number.isFinite(task.progress)
         ? Math.max(0, Math.min(100, task.progress))
         : null;
-    const percent = terminal && measured === 100 ? null : measured;
-    if (terminal && percent === null) return { phase, percent, value: "", animated: false };
+    const percent = terminal && task.status !== "success" && measured === 100 ? null : measured;
     const animated = !terminal && percent === null && ["running", "rolling_back"].includes(task.status);
     let value = "";
     if (Number.isFinite(task.progressCompleted) && units.has(task.progressUnit)) {
@@ -208,5 +264,5 @@
     if (!value && !phase && animated) value = t("status_" + task.status);
     return { phase, percent, value, animated };
   }
-  window.TaskCenterLive = Object.freeze({ acquire, progressView });
+  window.TaskCenterLive = Object.freeze({ acquire, phaseLabel, progressView });
 })();

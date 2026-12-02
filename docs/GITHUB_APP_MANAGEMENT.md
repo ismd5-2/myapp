@@ -62,6 +62,12 @@ Tệp JSON phiên bản 1 gồm `version`, `repository` theo tên đầy đủ G
 
 Phê duyệt gắn với SHA main đã đối chiếu khi chọn nguồn. Sau khi có hồ sơ active của nguồn mới, host kiểm tra theo SHA trong biên nhận kết nối của hồ sơ khi xác minh CI, cấp quyền Push GitHub và gửi workflow. Mỗi bản phát hành tiếp tục dùng bằng chứng CI, Lab và Production theo SHA riêng. Khi workflow hiện hành còn từ chối ID mới, phiếu tiếp tục báo chặn dù phê duyệt trên host khớp.
 
+### Kiểm tra Actions tại nguồn đích
+
+Sau khi xác minh kết nối đích và phê duyệt trên host, chọn **Chạy kiểm tra Actions tại đích**. `main` của đích cần có bản đã duyệt của [repository-source-check.yml](../.github/workflows/repository-source-check.yml). Host kiểm tra SHA-256 của nội dung workflow tại đúng commit và gửi yêu cầu bằng token App giới hạn `Actions: write` cho đúng repository ID.
+
+Workflow chạy trên GitHub-hosted runner với `Contents: read`. Khi chọn **Làm mới kiểm tra Actions**, host đối chiếu repository, App bot, commit, workflow, run, attempt và bước kiểm tra thành công. Cùng phiếu chỉ gửi một yêu cầu. Nếu mất phản hồi, làm mới để tìm lượt đã gửi. Nếu lượt thất bại hoặc bị chạy lại trực tiếp trên GitHub, kiểm tra chuyển nguồn để lập phiếu mới. Kết quả này xác minh nguồn GitHub. Kiểm tra kết nối SSH và quyền triển khai vẫn theo luồng Production.
+
 Sau khi đích qua chính sách phát hành và dùng App đang kích hoạt, chọn **Kiểm tra hồ sơ nguồn đã xác minh**. Lượt kiểm tra gắn với phiên bản bản nháp, SHA main đích, runtime và hồ sơ đang dùng đã đối chiếu. Kích hoạt kiểm lại các mốc này trước khi ghi biến hồ sơ trên GitHub. Mất phản hồi sau khi đã ghi được đối soát theo biên nhận của đúng thao tác.
 
 **Nguồn Production trước** hiển thị bằng chứng kết nối độc lập của hồ sơ trước khi đổi hồ sơ đang dùng. Đối chiếu SHA, lượt chạy, lần thử và hạn giữ hồ sơ. Hồ sơ cũ thiếu bằng chứng, hết hạn hoặc đang chờ đối soát được đánh dấu để kiểm tra lại trước bước khôi phục.

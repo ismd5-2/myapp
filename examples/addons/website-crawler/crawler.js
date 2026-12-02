@@ -23,6 +23,21 @@ function normalize(body, limits = LIMITS) {
   };
   const method = body.method || "GET";
   if (!["GET", "POST"].includes(method)) fail("invalid_input");
+  if (body.engine !== undefined && !["http", "chromium"].includes(body.engine)) fail("invalid_input");
+  const chromium = body.engine === "chromium";
+  if (
+    chromium &&
+    (method !== "GET" ||
+      new URL(url).port ||
+      body.body ||
+      body.cookie ||
+      body.login ||
+      Object.keys(body.headers || {}).length ||
+      (body.auth && (body.auth.type !== "none" || body.auth.username || body.auth.password || body.auth.token)) ||
+      body.respectRobots === false ||
+      (body.scroll !== undefined && typeof body.scroll !== "boolean"))
+  )
+    fail("chromium_options");
   const selectedHeaders = headers(body.headers || {});
   const cookie = text(body.cookie, 16384);
   if (/[\r\n\0]/.test(cookie)) fail("invalid_input");
@@ -55,6 +70,7 @@ function normalize(body, limits = LIMITS) {
     return p;
   });
   return {
+    ...(chromium && { engine: "chromium", scroll: body.scroll !== false }),
     url,
     method,
     body: method === "POST" ? text(body.body) : "",
@@ -62,9 +78,14 @@ function normalize(body, limits = LIMITS) {
     cookie,
     auth: normalizedAuth,
     login,
-    maxPages: integer(body.maxPages, 25, 1, limits.pages),
-    maxDepth: integer(body.maxDepth, 2, 0, limits.depth ?? 10),
-    maxBytes: integer(body.maxBytes, 50 * 1024 * 1024, 1024, limits.bytes),
+    maxPages: integer(body.maxPages, chromium ? Math.min(limits.pages, 10) : 25, 1, limits.pages),
+    maxDepth: integer(body.maxDepth, chromium ? Math.min(limits.depth ?? 2, 2) : 2, 0, limits.depth ?? 10),
+    maxBytes: integer(
+      body.maxBytes,
+      chromium ? Math.min(limits.bytes, 25 * 1024 * 1024) : 50 * 1024 * 1024,
+      1024,
+      limits.bytes
+    ),
     delayMs: integer(body.delayMs, 200, 100, 5000),
     externalAssets: false,
     respectRobots: body.respectRobots !== false,

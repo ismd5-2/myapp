@@ -37,13 +37,14 @@ test("GitHub Center writes are scoped to the verified repo and fence stale sourc
             $id = (int) basename($path);
             return ['id' => $id, 'event' => 'pull_request', 'repository' => ['id' => PRODUCTION_REPOSITORY_ID],
                 'path' => $id === 12 ? '.github/workflows/deploy.yml' : '.github/workflows/ci.yml',
-                'status' => $id === 13 ? 'in_progress' : 'completed', 'conclusion' => 'failure'];
+                'run_attempt' => 2, 'head_sha' => $sha,
+                'status' => $id === 13 ? 'in_progress' : 'completed', 'conclusion' => $id === 14 ? 'cancelled' : 'failure'];
         }
         if ($step === 'read_workflow_jobs') return ['total_count' => 1, 'jobs' => [
             ['id' => 55, 'run_id' => 11, 'name' => 'CI', 'conclusion' => 'failure',
                 'steps' => [['name' => 'Install dependencies', 'conclusion' => 'failure']]]
         ]];
-        if (in_array($step, ['rerun_workflow_jobs','cancel_workflow_run'], true)) return [];
+        if (in_array($step, ['rerun_workflow_jobs','rerun_workflow_run','cancel_workflow_run'], true)) return [];
         throw new RuntimeException('unexpected request');
     };
     $branch = ['action' => 'branch_create', 'base' => 'main', 'branch' => 'work/fix', 'sha' => $sha];
@@ -67,6 +68,15 @@ test("GitHub Center writes are scoped to the verified repo and fence stale sourc
     expectFailure(fn() => githubCenterWrite(json_encode(['action' => 'run_rerun_failed', 'runId' => 12]), $api), 'github_workflow_not_allowed');
     check(end($calls)[0] === 'read_workflow_run', 'deploy workflow received rerun');
     check(githubCenterWrite(json_encode(['action' => 'run_cancel', 'runId' => 13]), $api)['accepted'], 'cancel');
+    $bound = ['action' => 'run_cancel', 'runId' => 13, 'runAttempt' => 2, 'runSha' => $sha];
+    check(githubCenterWrite(json_encode($bound), $api)['accepted'], 'current attempt accepts stop');
+    expectFailure(fn() => githubCenterWrite(json_encode(array_replace($bound, ['runAttempt' => 1])), $api), 'github_workflow_state_changed');
+    check(end($calls)[0] === 'read_workflow_run', 'stale attempt cannot send cancellation');
+    $restart = array_replace($bound, ['action' => 'run_rerun', 'runId' => 14]);
+    check(githubCenterWrite(json_encode($restart), $api)['accepted'], 'cancelled attempt can rerun');
+    check(end($calls)[1] === '/actions/runs/14/rerun', 'rerun all jobs path');
+    expectFailure(fn() => githubCenterWrite(json_encode(array_replace($restart, ['runSha' => str_repeat('b', 40)])), $api), 'github_workflow_state_changed');
+    check(end($calls)[0] === 'read_workflow_run', 'stale commit cannot rerun');
   `;
   const result = spawnSync("php", ["-r", script], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
@@ -293,6 +303,13 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
             sourceDraft.transition.releasePolicyReason = "repository_id_mismatch";
             sourceDraft.transition.canStage = false;
             sourceDraft.transition.sourceApproval = { status: "verified" };
+            sourceDraft.transition.canCheckActions = true;
+            return { data: sourceDraft };
+          }
+          if (options.body.action === "check-actions") {
+            sourceDraft.transition.actions = sourceDraft.transition.actions
+              ? { status: "verified", runId: 908, attempt: 1 }
+              : { status: "unconfirmed" };
             return { data: sourceDraft };
           }
           if (options.body.action === "save") {
@@ -413,6 +430,14 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_destination_checked_at")));
   assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_release_policy_blocked")));
   assert.ok(elements.find(el => el.textContent === "update_management.setup.catalog_source_approval_verified"));
+  const startActions = elements.find(el => el.textContent === "update_management.setup.catalog_check_actions");
+  await startActions.onclick();
+  assert.ok(elements.find(el => el.textContent === "update_management.setup.catalog_actions_unconfirmed"));
+  const refreshActions = elements.find(el => el.textContent === "update_management.setup.catalog_refresh_actions");
+  await refreshActions.onclick();
+  assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_actions_verified · #908/1")));
+  assert.ok(elements.find(el => el.href === "https://github.com/issmd5/public-stage/actions/runs/908"));
+  assert.equal(calls.filter(call => call.options.body?.action === "check-actions").length, 2);
   const stageLabel = "update_management.setup.catalog_stage_verified";
   assert.ok(!elements.some(el => el.tag === "button" && el.textContent === stageLabel));
   assert.equal(sourceDraft.revision, 1);
@@ -437,7 +462,7 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
     ...sourceDraft,
     revision: 3,
     draft: { repository: repositories[0], source: "active", mainSha: "a".repeat(40), stale: false },
-    transition: { ...sourceDraft.transition, canStage: true, releasePolicyReason: null }
+    transition: { ...sourceDraft.transition, canStage: true, canCheckActions: false, releasePolicyReason: null }
   };
   catalog.ontoggle();
   await new Promise(resolve => setImmediate(resolve));

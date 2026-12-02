@@ -97,7 +97,7 @@ test("host read-only API returns bounded canonical metadata, rejects mismatched 
   const code = `require ${JSON.stringify(script)};
 putenv("UPDATE_GITHUB_REPOSITORY=issbase64/myapp");
 $run=["repository"=>["id"=>1414460988],"id"=>123,"run_attempt"=>2,"path"=>".github/workflows/ci.yml","head_sha"=>str_repeat("a",40),"status"=>"completed","conclusion"=>"success","created_at"=>"2026-11-26T00:00:00Z","updated_at"=>"2026-11-26T00:01:00Z","name"=>"secret-name"];
-$job=["id"=>7,"run_id"=>123,"run_attempt"=>2,"labels"=>["ubuntu-24.04"],"status"=>"completed","conclusion"=>"success","started_at"=>"2026-11-26T00:00:00Z","completed_at"=>"2026-11-26T00:01:00Z","runner_name"=>"secret-runner","steps"=>[["name"=>"secret-step"]]];
+$job=["id"=>7,"run_id"=>123,"run_attempt"=>2,"labels"=>["ubuntu-24.04"],"status"=>"completed","conclusion"=>"success","started_at"=>"2026-11-26T00:00:00Z","completed_at"=>"2026-11-26T00:01:00Z","runner_name"=>"secret-runner","steps"=>[["name"=>"secret-step","number"=>3,"status"=>"in_progress"]]];
 $api=function($step,$path) use($run,$job) {
  if($path==="")return ["id"=>1414460988,"private"=>true,"full_name"=>"issbase64/myapp","default_branch"=>"main"];
  if($path==="/actions/runs?per_page=30")return ["total_count"=>2,"workflow_runs"=>[$run,array_merge($run,["repository"=>["id"=>1]])]];
@@ -105,16 +105,80 @@ $api=function($step,$path) use($run,$job) {
  if($path==="/actions/runs/123/attempts/2/jobs?per_page=100")return ["total_count"=>3,"jobs"=>[$job,array_merge($job,["id"=>8,"run_attempt"=>1]),array_merge($job,["id"=>9,"labels"=>["self-hosted","ubuntu-24.04"]])]];
  throw new Exception("unexpected route");
 };
-echo json_encode([ciEconomyRuns($api),ciEconomyJobs(123,2,$api)]);`;
+echo json_encode([ciEconomyRuns($api),ciEconomyJobs(123,2,$api),ciEconomyExactRun(123,2,$api)]);`;
   const result = spawnSync("php", ["-r", code], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotMatch(result.stdout, /secret-name|secret-runner|secret-step/);
-  const [runs, jobs] = JSON.parse(result.stdout);
+  const [runs, jobs, exact] = JSON.parse(result.stdout);
   assert.equal(runs.runs.length, 1);
   assert.equal(jobs.jobs.length, 2);
   assert.equal(jobs.jobs[0].runner, "hosted");
+  assert.equal(jobs.jobs[0].activeStep, 3);
   assert.equal(jobs.jobs[1].runner, "self-hosted");
   assert.equal(jobs.truncated, true);
+  assert.deepEqual(exact.run, runs.runs[0]);
+});
+
+test("exact lookup and progress are bounded to the same repository and run attempt", async t => {
+  const adapter = require("../../services/tasks/adapters/githubActions");
+  const identity = { ...run, id: 123, attempt: 2 };
+  assert.equal(
+    (
+      await ci.exactRun(123, 2, async cmd => {
+        assert.equal(cmd, "ci-economy-run 123 2");
+        return { repositoryId: ci.REPO_ID, run: identity };
+      })
+    ).attempt,
+    2
+  );
+  await assert.rejects(
+    ci.exactRun(123, 2, async () => ({ repositoryId: ci.REPO_ID, run: { ...identity, attempt: 1 } })),
+    /ci_run_identity_mismatch/
+  );
+  assert.equal(await ci.exactRun(123, 2, async () => ({ repositoryId: ci.REPO_ID, run: null })), null);
+  const jobs = t.mock.method(ci, "jobs", async request => {
+    assert.equal(request.attempt, 2);
+    return { jobs: [{ status: "completed" }, { status: "in_progress", activeStep: 3 }], truncated: false };
+  });
+  const task = { sourceNamespace: "github-actions", sourceId: ci.REPO_ID + ":123:2", status: "running" };
+  assert.deepEqual(await adapter.jobProgress(task), {
+    seen: 2,
+    completed: 1,
+    running: [{ job: 2, step: 3 }],
+    completeList: false
+  });
+  assert.equal(await adapter.jobProgress({ ...task, sourceId: "999:123:2" }), null);
+  assert.equal(jobs.mock.callCount(), 1);
+});
+
+test("lease backfill dry-runs and fences a matching source update by the observed task version", async () => {
+  const { reconcile } = require("../../scripts/task-github-reconcile");
+  const adapter = require("../../services/tasks/adapters/githubActions");
+  const observation = adapter.map(run);
+  const row = { _id: "task", sourceId: observation.sourceId, sourceVersion: observation.sourceVersion, version: 7 };
+  const writes = [];
+  const write = async (...args) => {
+    writes.push(args);
+    return { applied: true };
+  };
+  const observe = async () => observation;
+  assert.deepEqual(await reconcile(row, { observe, write }), { status: "verified", target: "success" });
+  assert.equal(writes.length, 0);
+  assert.deepEqual(await reconcile(row, { apply: true, observe, write }), { status: "updated", target: "success" });
+  assert.equal(writes[0][2].sourceVersion, undefined);
+  assert.equal(writes[0][2].expectedFilter.version, 7);
+  assert.equal(writes[0][2].expectedFilter.sourceVersion, row.sourceVersion);
+  assert.equal(writes[0][2].expectedFilter.errorCode, "worker_lease_expired");
+  assert.equal(writes[0][2].expectedFilter.status, "unknown");
+  assert.equal(writes[0][2].correctionReason, "native_workflow_lease_recovery");
+  assert.deepEqual(
+    await reconcile(row, { apply: true, observe, write: async () => ({ applied: true, duplicate: true }) }),
+    { status: "changed", target: "success" }
+  );
+  assert.deepEqual(await reconcile({ ...row, sourceVersion: row.sourceVersion + 1 }, { apply: true, observe, write }), {
+    status: "stale"
+  });
+  assert.equal(writes.length, 1);
 });
 
 test("persisted monthly observations use unique run attempt identity, reject partial samples and mark billing unknown", async () => {
@@ -149,7 +213,16 @@ test("persisted monthly observations use unique run attempt identity, reject par
   assert.equal(month.nearReferenceBudget, true);
   assert.equal(month.billingVerified, false);
 });
-test("task scan fails closed on unavailable host and retains separate rerun identities", async () => {
+test("task scan fails closed on unavailable host and retains separate rerun identities", async t => {
+  const SystemTask = require("../../models/SystemTask");
+  const chain = {
+    select: () => chain,
+    sort: () => chain,
+    limit: () => chain,
+    maxTimeMS: () => chain,
+    lean: async () => []
+  };
+  t.mock.method(SystemTask, "find", () => chain);
   const original = ci.runs;
   try {
     ci.runs = async () => ({ runs: [run, { ...run, attempt: 3, status: "in_progress", conclusion: null }] });
@@ -167,4 +240,69 @@ test("task scan fails closed on unavailable host and retains separate rerun iden
   } finally {
     ci.runs = original;
   }
+});
+test("GitHub reconciliation checks active records outside the recent window by exact attempt", async t => {
+  const github = require("../../services/tasks/adapters/githubActions");
+  const SystemTask = require("../../models/SystemTask");
+  const base = {
+    path: ".github/workflows/ci.yml",
+    sha: "a".repeat(40),
+    status: "in_progress",
+    controllable: true,
+    createdAt: "2026-12-02T12:00:00Z",
+    updatedAt: "2026-12-02T12:30:00Z",
+    startedAt: "2026-12-02T12:01:00Z"
+  };
+  t.mock.method(ci, "runs", async () => ({ runs: [{ ...base, id: 300, attempt: 1 }] }));
+  const old = [101, 102, 103, 104].map(id => ({
+    sourceId: ci.REPO_ID + ":" + id + ":2",
+    metadata: { sha: base.sha }
+  }));
+  const chain = {
+    select: () => chain,
+    sort: () => chain,
+    limit: () => chain,
+    maxTimeMS: () => chain,
+    lean: async () => old
+  };
+  const find = t.mock.method(SystemTask, "find", () => chain);
+  const exact = t.mock.method(ci, "exactRun", async (id, attempt) =>
+    id === 104 && attempt === 2
+      ? null
+      : {
+          ...base,
+          id,
+          attempt,
+          status: "completed",
+          conclusion: "cancelled",
+          sha: id === 103 ? "b".repeat(40) : base.sha
+        }
+  );
+  const page = await github.scan({ mode: "active" });
+  assert.equal(find.mock.calls[0].arguments[0].$or[0].sourceId.$nin[0], ci.REPO_ID + ":300:1");
+  assert.deepEqual(
+    exact.mock.calls.map(call => call.arguments),
+    [
+      [101, 2],
+      [102, 2],
+      [103, 2],
+      [104, 2]
+    ]
+  );
+  assert.deepEqual(
+    page.items.map(row => row.status),
+    ["running", "cancelled", "cancelled"]
+  );
+  assert.equal(page.items[0].capabilities.cancel, true);
+  assert.equal(page.items[1].capabilities.retry, true);
+  assert.equal(page.nextCursor, old[3].sourceId);
+  assert.equal(page.done, false);
+  const oldSource = old[3].sourceId;
+  old.splice(0, 3);
+  old[0].githubRerunWatchUntil = new Date(Date.now() + 60000);
+  const rerun = await github.scan({ mode: "active", cursor: page.nextCursor });
+  assert.equal(find.mock.calls[1].arguments[0].sourceId.$gt, page.nextCursor);
+  assert.deepEqual(exact.mock.calls.at(-1).arguments, [104, 3]);
+  assert.equal(rerun.items[0].sourceId, ci.REPO_ID + ":104:3");
+  assert.equal(rerun.items[0].rerunOf, oldSource);
 });

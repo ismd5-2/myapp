@@ -401,6 +401,8 @@ try {
         api: static fn () => throw new LogicException('unapproved source reached the provision API'),
         directory: $directory, sourceVerification: ['actor' => $owner, 'revision' => 5], observeRuntime: $runtime, vault: $vault));
     check($connected['sourceApproval'] === ['status' => 'missing']);
+    fails('source_approval_required', fn () => productionCheckSourceActions($owner, 5, md5('approval-missing'),
+        static fn () => throw new LogicException('missing approval reached GitHub'), $vault, $directory));
     $targetDraft = productionReadSourceDraft($owner, $directory)['draft'];
     $identityKeys = array_flip(['repository', 'repositoryId', 'ownerId', 'ownerType', 'visibility']);
     $appKeys = array_flip(['appId', 'installationId']);
@@ -459,6 +461,82 @@ try {
     check($destination('d', static fn () => throw new LogicException('origin probe repeated'))['transition'] === $connected);
     check($probesMade === 3 && $busyQueries['active'] >= 10 && $busyQueries['target'] >= 10);
     check(productionReadProvision($directory) === $beforeTransition);
+
+    $workflowPath = '.github/workflows/' . PRODUCTION_SOURCE_WORKFLOW . '.yml';
+    $workflowBytes = file_get_contents(__DIR__ . '/../../' . $workflowPath);
+    check(hash('sha256', $workflowBytes) === PRODUCTION_SOURCE_WORKFLOW_SHA256);
+    $reviewedWorkflow = $workflowBytes;
+    $submitted = null;
+    $dispatches = 0;
+    $sourceRun = null;
+    $jobConclusion = 'success';
+    $actionsApi = static function (string $step, string $token, string $method, string $path, ?array $body = null)
+        use ($destinationApi, $private, $workflowPath, &$reviewedWorkflow, &$seenScopes, &$submitted, &$dispatches, &$sourceRun, &$jobConclusion): array {
+        $repoPath = '/repos/' . $private['full_name'];
+        $actionsPath = $repoPath . '/actions/workflows/' . PRODUCTION_SOURCE_WORKFLOW . '.yml';
+        if ($path === $repoPath . '/contents/' . $workflowPath . '?ref=' . str_repeat('a', 40)) {
+            check($method === 'GET' && end($seenScopes) === ['repository_ids' => [$private['id']],
+                'permissions' => ['actions' => 'read', 'contents' => 'read']]);
+            return ['type' => 'file', 'path' => $workflowPath, 'encoding' => 'base64', 'content' => base64_encode($reviewedWorkflow)];
+        }
+        if ($path === $actionsPath . '/dispatches') {
+            check($method === 'POST' && end($seenScopes) === ['repository_ids' => [$private['id']],
+                'permissions' => ['actions' => 'write']]);
+            check($body['ref'] === 'main' && $body['inputs']['repository_id'] === (string) $private['id'] &&
+                $body['inputs']['sha'] === str_repeat('a', 40) && preg_match('/^[a-f0-9]{32}$/D', $body['inputs']['operation_id']));
+            $submitted = $body['inputs'];
+            $dispatches++;
+            throw new ProductionUpdateFailure($step, 'github_unreachable');
+        }
+        if (str_starts_with($path, $actionsPath . '/runs?')) return ['workflow_runs' => $sourceRun === null ? [] : [$sourceRun]];
+        if ($path === $repoPath . '/actions/runs/908')
+            return $sourceRun ?? throw new ProductionUpdateFailure($step, 'github_resource_not_found', 404);
+        if ($path === $repoPath . '/actions/runs/908/attempts/1/jobs?per_page=2') {
+            return ['total_count' => 1, 'jobs' => [[
+                'run_id' => 908, 'run_attempt' => 1, 'name' => 'Verify destination repository', 'labels' => ['ubuntu-24.04'],
+                'status' => 'completed', 'conclusion' => 'success',
+                'steps' => [['name' => 'Verify exact repository and main', 'status' => 'completed', 'conclusion' => $jobConclusion]],
+            ]]];
+        }
+        return $destinationApi($step, $token, $method, $path, $body);
+    };
+    $actions = static fn (string $nonce = 'a', int $revision = 5): array =>
+        productionCheckSourceActions($owner, $revision, str_repeat($nonce, 32), $actionsApi, $vault, $directory)['transition'];
+    productionWrite($approvalPath, $approval);
+    check(productionSourceStatus($owner, $vault, $directory)['transition']['canCheckActions']);
+    fails('source_transition_requires_check', fn () => $actions('a', 4));
+    $reviewedWorkflow .= "\n# Unexpected bytes";
+    fails('source_workflow_unverified', $actions);
+    $reviewedWorkflow = $workflowBytes;
+    check($dispatches === 0);
+    check($actions()['actions'] === ['status' => 'unconfirmed']);
+    check($dispatches === 1 && $submitted['operation_id'] !== str_repeat('a', 32));
+    check($actions('b')['actions'] === ['status' => 'unconfirmed'] && $dispatches === 1);
+    $sourceRun = ['id' => 908, 'run_attempt' => 1, 'head_sha' => str_repeat('a', 40), 'path' => $workflowPath,
+        'display_title' => 'Destination check ' . $submitted['operation_id'] . ' ' . $submitted['sha'],
+        'repository' => ['id' => $private['id'], 'full_name' => $private['full_name']], 'head_repository' => ['id' => $private['id']],
+        'event' => 'workflow_dispatch', 'head_branch' => 'main', 'status' => 'completed', 'conclusion' => 'success',
+        'actor' => ['id' => 1234, 'login' => 'fixture-app[bot]', 'type' => 'Bot'], 'created_at' => gmdate('c')];
+    $validRun = $sourceRun;
+    $sourceRun['actor']['id'] = 3456;
+    check($actions('c')['actions'] === ['status' => 'unconfirmed']);
+    $sourceRun = array_replace($validRun, ['head_repository' => ['id' => $public['id']]]);
+    check($actions('d')['actions'] === ['status' => 'unverified']);
+    $sourceRun = $validRun;
+    $jobConclusion = 'skipped';
+    check($actions('e')['actions'] === ['status' => 'unverified', 'runId' => 908, 'attempt' => 1]);
+    $jobConclusion = 'success';
+    $checkedActions = $actions('f');
+    check($checkedActions['actions'] === ['status' => 'verified', 'runId' => 908, 'attempt' => 1]);
+    check(!$checkedActions['canStage'] && $checkedActions['releasePolicyReason'] === 'repository_id_mismatch');
+    check($dispatches === 1 && productionReadProvision($directory) === $beforeTransition);
+    $sourceRun['run_attempt'] = 2;
+    check($actions('0')['actions']['status'] === 'unverified');
+    $sourceRun = null;
+    check($actions('1')['actions']['status'] === 'unverified');
+    unlink($approvalPath);
+    check(!isset(productionSourceStatus($owner, $vault, $directory)['transition']['actions']));
+    fails('source_approval_required', $actions);
     foreach (['behind' => 'behind', 'diverged' => 'diverged', 'unknown' => 'unknown'] as $status => $expected) {
         $comparison = $status;
         check($prepare(['behind' => '2', 'diverged' => '3', 'unknown' => '4'][$status])['transition']['history'] === $expected);

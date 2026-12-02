@@ -338,18 +338,21 @@ async function recover(policy, observed, claim) {
             if (!(await require("./incidentCenter").automaticAllowed(policy.moduleId)))
               throw new Error("automatic_recovery_paused");
             if (await require("./operationLock").active()) throw new Error("operation_busy");
+            const repair = require("./repairTools");
+            await task.update({ stage: "repair_execute" });
             const result = await require("./operationLock").run("incident:" + policy.tool, mutationGuard =>
-              require("./repairTools").run(policy.tool, {
+              repair.run(policy.tool, {
                 assert: () => {
                   if (Date.now() >= new Date(claim.leaseUntil).getTime()) throw new Error("module_recovery_lease_lost");
                   guard.assert();
                   mutationGuard.assert();
                   task.assertLease();
                 },
-                progress: (percent, message) => task.update(Math.min(65, percent), message)
+                progress: (_percent, stage) => task.update(repair.taskProgress(stage))
               })
             );
             await require("./incidents").setStatus(incident._id, "monitoring", null);
+            await task.update({ stage: "repair_observing" });
             const baseline = incident;
             for (let i = 0; i < 3; i++) {
               await new Promise(resolve => setTimeout(resolve, 10000));

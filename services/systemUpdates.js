@@ -123,6 +123,7 @@ function allowed(command) {
     command === "deploy" ||
     command === "ci-status" ||
     command === "ci-economy-runs" ||
+    /^ci-economy-run [1-9][0-9]{0,14} [1-9][0-9]{0,3}$/.test(command) ||
     /^ci-economy-jobs [1-9][0-9]{0,14} [1-9][0-9]{0,3}$/.test(command) ||
     command === "production-status" ||
     /^production-scope-files [a-f0-9]{64} (0|[1-9][0-9]{0,3})$/.test(command) ||
@@ -131,7 +132,7 @@ function allowed(command) {
     /^production-app (status|save|test|apply|restore)$/.test(command) ||
     /^production-source read [a-f0-9]{24}$/.test(command) ||
     /^production-source verify-current [a-f0-9]{24} [a-f0-9]{32}$/.test(command) ||
-    /^production-source (prepare-transition|check-destination) [a-f0-9]{24} [1-9][0-9]{0,9} [a-f0-9]{32}$/.test(
+    /^production-source (prepare-transition|check-destination|check-actions) [a-f0-9]{24} [1-9][0-9]{0,9} [a-f0-9]{32}$/.test(
       command
     ) ||
     /^production-source discard [a-f0-9]{24} (0|[1-9][0-9]{0,9}) [a-f0-9]{32}$/.test(command) ||

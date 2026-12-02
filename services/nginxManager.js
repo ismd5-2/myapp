@@ -379,6 +379,7 @@ async function perform(row, task) {
       allowed(user, actions[row.action]);
       await target(user, row.host);
       if (row.sourceSha !== sha() || row.expiresAt <= new Date()) throw conflict();
+      await task.update({ stage: "nginx_reserving" });
       reservation = { id: row.hostOperation, owner: crypto.randomBytes(16).toString("hex") };
       await bridge.run(row.host, "capacity-reserve", {
         ...reservation,
@@ -395,6 +396,7 @@ async function perform(row, task) {
         capacity: reservation
       });
       const until = Date.now() + 1190000;
+      let stage;
       while (Date.now() < until) {
         guard.assert();
         task.assertLease();
@@ -406,7 +408,16 @@ async function perform(row, task) {
           else await task.fail(new Error("nginx_manager." + result.status));
           return;
         }
-        await task.update(Math.min(99, result.progress || 5), "nginx_manager." + result.status);
+        const observedStage =
+          result.status === "queued"
+            ? "nginx_queued"
+            : ["install", "upgrade"].includes(row.action) && Number(result.progress) >= 30
+              ? "nginx_packages"
+              : "nginx_apply";
+        if (stage !== observedStage) {
+          await task.update({ stage: observedStage });
+          stage = observedStage;
+        }
         await new Promise(resolve => setTimeout(resolve, 2000));
       }
       throw new Error("receipt_deadline");

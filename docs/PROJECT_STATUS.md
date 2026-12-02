@@ -1,3 +1,7 @@
+## Website Crawler · Chromium 1.3.0
+
+Thay đổi thêm chế độ Chromium tùy chọn cho website công khai, thu SPA và lazy loading, kết xuất snapshot tĩnh và dùng lại Core Jobs cùng Socket.IO theo owner. Worker cách ly bằng mạng Docker `none` và chuyển request qua HTTP transport của addon. Phép đo VPS, kiểm sandbox, Fast CI và xác minh triển khai ghi theo phiên bản phát hành. [Website Crawler](WEBSITE_CRAWLER.md)
+
 ## Database Workbench query pagination
 
 The Admin Workbench uses opaque, scoped cursors for ID order. Other sorts retain offset pagination. Query reads have a 2 MiB result budget and two active requests per account per web process. Numbered pages keep their existing offset and filtered count.
@@ -13,6 +17,8 @@ Các thao tác trên host dùng danh tính đã lưu trong hồ sơ Production �
 Một đích được chính sách hiện hành chấp thuận có thể tạo lượt kiểm tra hồ sơ từ bản nháp đã xác minh. Host đối chiếu lại revision, App, runtime và hồ sơ active trước khi kích hoạt. Khôi phục đối chiếu lại danh tính mà hồ sơ trước đã ghi nhận nếu có.
 
 Nguồn khác ID có phê duyệt độc lập trong vault, gắn với repository, chủ sở hữu, chế độ hiển thị, GitHub App và SHA đã kiểm tra. Dashboard hiển thị kết quả đối chiếu. Host yêu cầu phê duyệt còn hiệu lực khi xác minh CI hoặc gửi thao tác phát hành cho nguồn khác ID đang active.
+
+Repository đích có phê duyệt có thể chạy kiểm tra Actions chỉ đọc. Host đối chiếu nội dung workflow tại SHA đã chọn, giữ yêu cầu để đối soát và xác minh run, attempt cùng App bot. Kiểm tra SSH và các cổng phát hành tiếp tục được xác minh riêng.
 
 ## Giám sát & sự cố — 2026-12-01
 

@@ -232,10 +232,12 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
         const source = require("./backupOffsite").settings().enabled ? "offsite" : "local";
         response = JSON.stringify(await require("./disasterRecovery").drill({ source, scheduled: true }));
       } else if (locked.task === "backup_verify") {
+        await taskHandle.update({ stage: "backup_verifying" });
         const latest = (await backup.list())[0];
         if (!latest) throw new Error("No backup available to verify");
         response = JSON.stringify(await require("./backupVerification").verify(latest.id));
       } else if (locked.task === "backup") {
+        await taskHandle.update({ stage: "backup_exporting" });
         await backup.create({ cronJobId: String(locked._id), request });
         locked.lastHttpStatus = null;
       } else if (locked.task === "http") {
@@ -250,6 +252,7 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
           locked.task
         )
       ) {
+        await taskHandle.update({ stage: "retention_running" });
         const result = await retention.runByTask(locked.task, {
           assert: assertLease,
           taskId: taskHandle.id,
@@ -260,8 +263,10 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
         locked.lastHttpStatus = null;
         response = JSON.stringify(result);
       } else if (locked.task === "retention_cleanup") {
+        await taskHandle.update({ stage: "retention_running" });
         const result = await retention.runCore({
           assert: assertLease,
+          report: progress => taskHandle.update(progress),
           taskId: taskHandle.id,
           actor: request?.user?._id
         });

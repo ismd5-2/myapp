@@ -54,5 +54,42 @@
     "completed": "Hoàn tất",
     "partial": "Hoàn tất một phần",
     "failed": "Thất bại"
+  },
+  "crawlMode": "Chế độ crawl",
+  "engine": {
+    "http": "HTTP (nhẹ)",
+    "chromium": "Chromium (render JavaScript)"
+  },
+  "scroll": "Cuộn để tải nội dung",
+  "chromiumHint": "Dành cho trang công khai tải nội dung bằng JavaScript. ZIP chứa bản chụp tĩnh. Áp dụng robots.txt và giới hạn Chromium ở bên dưới.",
+  "snapshotDownload": "Tải ZIP bản chụp",
+  "phase": {
+    "waiting": "Chờ lượt Chromium",
+    "rendering": "Đang render",
+    "packaging": "Đang đóng gói ZIP"
+  },
+  "reason": {
+    "browser_unavailable": "Chromium hiện chưa sẵn sàng. Bạn có thể chọn HTTP.",
+    "chromium_options": "Chromium yêu cầu URL HTTP(S) công khai, GET và tuân thủ robots.txt.",
+    "chromium_wait_limit": "Đã hết thời gian chờ lượt Chromium.",
+    "origin_changed": "Trang hoặc tài nguyên chuyển sang origin khác. Với trang bắt đầu, hãy nhập URL đích.",
+    "robots_denied": "robots.txt không cho phép tải đường dẫn này.",
+    "robots_unavailable": "Không xác minh được quy tắc robots.txt.",
+    "time_limit": "Đã đạt giới hạn thời gian.",
+    "page_timeout": "Đã hết thời gian render trang.",
+    "page_limit": "Đã đạt giới hạn số trang.",
+    "request_limit": "Đã đạt giới hạn số request.",
+    "byte_limit": "Đã đạt giới hạn dung lượng tải.",
+    "file_limit": "Tệp vượt giới hạn dung lượng.",
+    "disk_limit": "Đã đạt giới hạn dung lượng lưu tạm hoặc ZIP.",
+    "http_error": "Website trả về lỗi HTTP.",
+    "not_html": "Không thu được trang HTML.",
+    "excluded": "Đường dẫn nằm trong danh sách loại trừ.",
+    "private_target": "Địa chỉ đích không phải địa chỉ công khai.",
+    "redirect_limit": "Không thể tiếp tục chuyển hướng.",
+    "request_failed": "Không thể tải hoặc render trang.",
+    "access_revoked": "Quyền chạy crawl đã bị thu hồi.",
+    "interrupted": "Tác vụ đã bị gián đoạn.",
+    "cancelled": "Tác vụ đã dừng."
   }
 }

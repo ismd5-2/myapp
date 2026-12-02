@@ -1,6 +1,20 @@
-# Website Crawler — core 1.63.2 / addon 1.1.0
+# Website Crawler — addon 1.3.0
 
-Ngày đối chiếu: 2026-10-13. Tiện ích riêng trong examples/addons/website-crawler, cài từ /addons/examples; không nạp router/model/job khi chưa cài và bật. Mở /addons/website-crawler. Dùng Metronic V8.2.1, bản dịch addon Việt/Anh và toast/menu chuẩn.
+Các phần HTTP bên dưới mô tả chế độ mặc định. Cài tiện ích từ /addons/examples. Hệ thống nạp router, model và job khi addon được cài và bật. Mở /addons/website-crawler. Dùng Metronic V8.2.1, bản dịch addon Việt/Anh và toast/menu chuẩn.
+
+## Chromium thử nghiệm
+
+Addon 1.3.0 yêu cầu core từ 1.91.0. Mặc định biểu mẫu dùng HTTP.
+
+Trong biểu mẫu, chọn **Chromium (render JavaScript)** để lưu nội dung sau khi trang công khai render. Chromium khám phá liên kết sau render, hỗ trợ route có URL tải trực tiếp và có thể cuộn tối đa 6 bước trong 6 giây để kích hoạt lazy loading. Chế độ này dùng GET/HEAD cùng origin trên cổng mặc định, tuân thủ robots.txt và bỏ qua CDN ngoài origin. Dùng HTTP cho POST, cookie hoặc đăng nhập bằng cấu hình có sẵn.
+
+ZIP Chromium gồm `raw/` với HTML nguồn và các tệp cùng origin được thu, `site/` với HTML sau render và tài nguyên offline, cùng `manifest.json` với bộ đếm và lý do dừng. Mở `site/` qua máy chủ tĩnh cục bộ. Bản chụp giữ liên kết tới trang đã lưu và loại nội dung có thể chạy. Manifest ghi số lượt API GET. Chromium dùng body API trong lúc render. Nội dung trang, nguồn JS/CSS và tên đường dẫn có thể chứa dữ liệu website. Những trang dùng CDN, hash router, iframe hoặc cần click/đăng nhập có thể chỉ chụp được một phần.
+
+Một suất Chromium dùng chung cho triển khai pilot, một tab mỗi job. Giới hạn tối đa mặc định 10 trang, sâu 2, 25 MiB tải (hai bộ đếm wire/decoded độc lập), 5 MiB/response, 300 lần thử request, 4 upstream cùng lúc, 20 giây/trang, 120 giây crawl và 30 giây đóng ZIP. Dung lượng tạm gồm đầu ra giới hạn 128 MiB. Hết hạn chờ sau khoảng 5 phút. Dispatcher chờ bên ngoài slot thực thi của Core Jobs và chỉ cấp suất khi worker rảnh và node còn ít nhất 1,25 GiB RAM khả dụng. Mức RAM/CPU và thời gian là ngưỡng xuất phát để đo tải trên VPS đích.
+
+Browser worker chạy Chromium có sandbox bằng user riêng trong Docker `network_mode: none`. Kênh DevTools dùng socket Unix cục bộ và được cung cấp read-only cho app. App dùng API Puppeteer sẵn có để nhận request và tải qua HTTP transport kiểm URL, robots, IP công khai, DNS pinning, TLS và từng redirect. Chromium nhận các phản hồi đã được kiểm tra qua kênh DevTools. Container browser có trần 768 MiB, 1 vCPU và 192 PID. Kịch bản dừng đóng kết nối và giết nhóm tiến trình browser. Image Playwright cung cấp bộ chạy Chromium cho worker.
+
+Thiết lập và tắt pilot theo [hướng dẫn triển khai](../DEPLOYMENT.md#website-crawler-chromium). Chạy `node --test test/unit/website-crawler*.test.js` để kiểm hồi quy và định dạng snapshot. Với worker thử nghiệm đang chạy, chỉ định đường dẫn socket trong `CRAWLER_TEST_SOCKET` và chạy `node --test test/browser/website-crawler-chromium.test.js`. Ca này nạp fixture tự quản để kiểm SPA, redirect, lazy loading, robots, tài nguyên và chính sách request. Xác minh riêng luồng cài addon/API/Socket.IO trên Mongo cách ly, độ trễ HTTP và cách ly mạng container trước khi bật trên VPS.
 
 ## Sử dụng
 

@@ -63,7 +63,7 @@ test("a task-success journal failure reports the published backup and an explici
     return { id: backupId, duplicate: finished > 1, requiresVerification: true, sourceUpload: true };
   });
   t.mock.method(tasks, "run", async (_info, work) => {
-    const result = await work();
+    const result = await work({ update: async () => {} });
     if (++taskRuns === 1) throw new Error("synthetic_task_success_failure");
     return result;
   });
@@ -99,7 +99,7 @@ test("a stale worker cannot overwrite the durable job after publishing; a later 
   mocks(t, () => {
     if (lost) throw new AppError(409, "admin.backup_busy");
   });
-  t.mock.method(tasks, "run", async (_info, work) => work());
+  t.mock.method(tasks, "run", async (_info, work) => work({ update: async () => {} }));
   t.mock.method(transfer, "finish", async () => {
     finished++;
     if (finished === 1) lost = true;
@@ -128,7 +128,7 @@ test("a failed retry keeps a previously reported unconfirmed backup ID", async t
     result: { id: backupId, requiresVerification: true, publicationUnconfirmed: true }
   });
   mocks(t);
-  t.mock.method(tasks, "run", async (_info, work) => work());
+  t.mock.method(tasks, "run", async (_info, work) => work({ update: async () => {} }));
   t.mock.method(transfer, "finish", async () => {
     throw new Error("synthetic_validation_failure");
   });
@@ -156,7 +156,7 @@ test("a journal failure after import publication retains the backup ID", async t
       return result;
     })
   );
-  t.mock.method(tasks, "run", async (_info, work) => work());
+  t.mock.method(tasks, "run", async (_info, work) => work({ update: async () => {} }));
   t.mock.method(transfer, "finish", async () => ({ id: backupId, requiresVerification: true }));
   jobs.start();
   await jobs.tick();
@@ -170,7 +170,7 @@ test("a journal failure after import publication retains the backup ID", async t
 test("a busy capture lease requeues the known published ID until reconciliation", async t => {
   await upload();
   mocks(t);
-  t.mock.method(tasks, "run", async (_info, work) => work());
+  t.mock.method(tasks, "run", async (_info, work) => work({ update: async () => {} }));
   let attempts = 0;
   t.mock.method(transfer, "finish", async () => {
     if (++attempts === 1) {

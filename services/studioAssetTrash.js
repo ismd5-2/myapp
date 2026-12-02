@@ -238,74 +238,89 @@ async function assertUnreferenced(name) {
   return url;
 }
 async function archive(req, name) {
-  return withStore(req, true, async (store, assert, settings) => {
-    const record = await store.archive(
-      name,
-      async (name, content, info) => {
-        const url = await assertUnreferenced(name);
-        if (!Number.isFinite(info.mtimeMs) || Date.now() - info.mtimeMs < 86400000)
-          throw new AppError(409, "storage.grace_required");
-        // Refuse mixed local/remote source: removing an S3 object must not expose retained local fallback.
-        if (settings.driver === "s3" && (await stat(storage.filePath(NAMESPACE, name))))
-          throw new AppError(409, "storage.conflict");
-        // Require the existing Storage Center's two-observation orphan proof.
-        const key = crypto
-          .createHash("sha256")
-          .update(settings.version + ":" + url + ":" + content.hash + ":")
-          .digest("hex");
-        const observation = await require("../models/StorageObservation").findById(key).lean();
-        if (
-          !observation ||
-          observation.observations < 2 ||
-          Date.now() - new Date(observation.firstSeenAt).getTime() < 86400000
-        )
-          throw new AppError(409, "storage.grace_required");
+  return withStore(req, true, (store, assert, settings) =>
+    require("./systemTasks").observe(
+      { kind: "studio.asset.trash", title: "Move Media Studio asset to trash", actor: req.user._id },
+      async () => {
+        const record = await store.archive(
+          name,
+          async (name, content, info) => {
+            const url = await assertUnreferenced(name);
+            if (!Number.isFinite(info.mtimeMs) || Date.now() - info.mtimeMs < 86400000)
+              throw new AppError(409, "storage.grace_required");
+            // Refuse mixed local/remote source: removing an S3 object must not expose retained local fallback.
+            if (settings.driver === "s3" && (await stat(storage.filePath(NAMESPACE, name))))
+              throw new AppError(409, "storage.conflict");
+            // Require the existing Storage Center's two-observation orphan proof.
+            const key = crypto
+              .createHash("sha256")
+              .update(settings.version + ":" + url + ":" + content.hash + ":")
+              .digest("hex");
+            const observation = await require("../models/StorageObservation").findById(key).lean();
+            if (
+              !observation ||
+              observation.observations < 2 ||
+              Date.now() - new Date(observation.firstSeenAt).getTime() < 86400000
+            )
+              throw new AppError(409, "storage.grace_required");
+            await require("./audit").record(
+              req,
+              {
+                action: "appearance.asset_trash_requested",
+                resource: "appearance",
+                target: name,
+                metadata: { driver: settings.driver, bytes: content.bytes }
+              },
+              { strict: true }
+            );
+          },
+          assert
+        );
+        await require("./audit").record(req, {
+          action: "appearance.asset_trash",
+          resource: "appearance",
+          target: record.name,
+          metadata: { id: record.id, bytes: record.bytes }
+        });
+        return record;
+      }
+    )
+  );
+}
+async function recover(req, id) {
+  return withStore(req, true, (store, assert) =>
+    require("./systemTasks").observe(
+      { kind: "studio.asset.recover", title: "Recover Media Studio asset", actor: req.user._id },
+      async () => {
         await require("./audit").record(
           req,
           {
-            action: "appearance.asset_trash_requested",
+            action: "appearance.asset_trash_restore_requested",
             resource: "appearance",
-            target: name,
-            metadata: { driver: settings.driver, bytes: content.bytes }
+            target: id
           },
           { strict: true }
         );
-      },
-      assert
-    );
-    await require("./audit").record(req, {
-      action: "appearance.asset_trash",
-      resource: "appearance",
-      target: record.name,
-      metadata: { id: record.id, bytes: record.bytes }
-    });
-    return record;
-  });
-}
-async function recover(req, id) {
-  return withStore(req, true, async (store, assert) => {
-    await require("./audit").record(
-      req,
-      {
-        action: "appearance.asset_trash_restore_requested",
-        resource: "appearance",
-        target: id
-      },
-      { strict: true }
-    );
-    const record = await store.recover(id, assert);
-    await require("./audit").record(req, {
-      action: "appearance.asset_trash_restore",
-      resource: "appearance",
-      target: record.name,
-      metadata: { id }
-    });
-    return record;
-  });
+        const record = await store.recover(id, assert);
+        await require("./audit").record(req, {
+          action: "appearance.asset_trash_restore",
+          resource: "appearance",
+          target: record.name,
+          metadata: { id }
+        });
+        return record;
+      }
+    )
+  );
 }
 async function purge(req, id, confirmation) {
   if (confirmation !== "PURGE " + id) throw new AppError(400, "errors.validation");
-  return withStore(req, true, (store, assert, settings) => purgeFromStore(req, id, store, assert, settings));
+  return withStore(req, true, (store, assert, settings) =>
+    require("./systemTasks").observe(
+      { kind: "studio.asset.purge", title: "Purge Media Studio asset", actor: req.user._id },
+      () => purgeFromStore(req, id, store, assert, settings)
+    )
+  );
 }
 async function purgeFromStore(req, id, store, assert, settings, automatic = null) {
   const checked = () => {

@@ -5,6 +5,9 @@ require_once __DIR__ . '/production-provision.php';
 
 // One protected, atomically replaced record keeps App ID and PEM in the same revision.
 const PRODUCTION_APP_RECORD = 'github-app-state.json';
+const PRODUCTION_SOURCE_WORKFLOW = 'repository-source-check';
+// SHA-256 of the reviewed .github/workflows/repository-source-check.yml.
+const PRODUCTION_SOURCE_WORKFLOW_SHA256 = 'afa10188031ffce2b6baa3894be46e571737e61acaf51643f9e851d793edb180';
 
 function productionAppState(string $vault = PRODUCTION_UPDATE_VAULT): array
 {
@@ -98,6 +101,17 @@ function productionAppInstallation(array $credentials, callable $request): array
     return [$app, $installation];
 }
 
+function productionAppBot(array $app, string $token, callable $request): array
+{
+    $login = $app['slug'] . '[bot]';
+    $bot = $request('verify_github_app', $token, 'GET', '/users/' . rawurlencode($login));
+    if (!is_int($bot['id'] ?? null) || $bot['id'] < 1 || ($bot['login'] ?? '') !== $login ||
+        ($bot['type'] ?? '') !== 'Bot') {
+        throw new ProductionUpdateFailure('verify_github_app', 'github_app_installation_mismatch', 422);
+    }
+    return ['botId' => $bot['id'], 'botLogin' => $login];
+}
+
 function productionAppInspect(array $credentials, ?callable $request = null,
     array $required = ['contents', 'pull_requests', 'actions', 'actions_variables', 'administration', 'environments', 'secrets'],
     ?array $source = null): array
@@ -118,16 +132,11 @@ function productionAppInspect(array $credentials, ?callable $request = null,
     $name = (string) ($repo['full_name'] ?? '');
     productionRepoPath($name);
     productionRequireRepository($repo, $source['repository'] ?? $name, source: $source);
-    $botLogin = $app['slug'] . '[bot]';
-    $bot = $request('verify_github_app', $token, 'GET', '/users/' . rawurlencode($botLogin));
-    if (!is_int($bot['id'] ?? null) || $bot['id'] < 1 || ($bot['login'] ?? '') !== $botLogin ||
-        ($bot['type'] ?? '') !== 'Bot') {
-        throw new ProductionUpdateFailure('verify_github_app', 'github_app_installation_mismatch', 422);
-    }
+    $bot = productionAppBot($app, $token, $request);
     $permissions = array_intersect_key($installation['permissions'] ?? [], array_flip([
         'contents', 'pull_requests', 'actions', 'actions_variables', 'administration', 'environments', 'secrets', 'metadata',
     ]));
-    return ['botId' => $bot['id'], 'botLogin' => $botLogin, 'repository' => $name, 'repositoryId' => $repositoryId,
+    return $bot + ['repository' => $name, 'repositoryId' => $repositoryId,
         'public' => ($repo['private'] ?? null) === false, 'permissions' => $permissions, 'verifiedAt' => time()];
 }
 
@@ -530,9 +539,16 @@ function productionSourceTransitionStatus(string $actor, array $status, string $
         $status['releasePolicyReason'] = $record['connection']['releasePolicyReason'] ?? null;
         if (!$stale && $needsApproval)
             $status['sourceApproval'] = productionRepositoryApproval($draft['repository'], $draft['mainSha'], $draft, $vault);
+        if (!$stale && ($status['sourceApproval']['status'] ?? null) === 'verified' &&
+            $record['connection']['checkedAt'] + PRODUCTION_CANDIDATE_TTL > time()) {
+            $status['canCheckActions'] = true;
+            if (is_array($record['actions'] ?? null)) {
+                $status['actions'] = array_intersect_key($record['actions'], array_flip(['status', 'runId', 'attempt']));
+            }
+        }
         $status['canStage'] = !$stale && $activeApp &&
             $status['releasePolicyReason'] === null &&
-            (!$needsApproval || ($status['sourceApproval']['status'] ?? null) === 'verified') &&
+            (!$needsApproval || ($status['actions']['status'] ?? null) === 'verified') &&
             ($record['connection']['checkedAt'] + PRODUCTION_CANDIDATE_TTL > time());
     }
     return $status;
@@ -578,9 +594,11 @@ function productionVerifiedSetupSource(array $selection, array $provision, calla
         throw new ProductionUpdateFailure($step, 'source_selection_changed', 409);
     }
     $repository = $target['repository'];
-    if ((int) $repository['repositoryId'] !== PRODUCTION_REPOSITORY_ID &&
-        productionRepositoryApproval($repository, $target['mainSha'], $app, $vault)['status'] !== 'verified') {
-        throw new ProductionUpdateFailure('verify_repository', 'source_approval_required', 409);
+    if ((int) $repository['repositoryId'] !== PRODUCTION_REPOSITORY_ID) {
+        if (productionRepositoryApproval($repository, $target['mainSha'], $app, $vault)['status'] !== 'verified')
+            throw new ProductionUpdateFailure('verify_repository', 'source_approval_required', 409);
+        if (($transition['actions']['status'] ?? null) !== 'verified')
+            throw new ProductionUpdateFailure('check_source_actions', 'source_workflow_unverified', 409);
     }
     $identity = ['repository' => $repository['repository'], 'repositoryId' => (int) $repository['repositoryId'],
         'visibility' => $repository['visibility'], 'ownerId' => (int) $repository['ownerId'], 'ownerType' => $repository['ownerType']];
@@ -784,6 +802,150 @@ function productionCheckSourceDestination(string $actor, int $revision, string $
     } finally {
         if ($deployLock) fclose($deployLock);
         if ($provisionLock) fclose($provisionLock);
+        fclose($appLock);
+    }
+}
+
+function productionSourceActionsResult(array $check, array $target, callable $api, string $path): array
+{
+    $sha = $target['mainSha'];
+    $title = 'Destination check ' . $check['dispatchId'] . ' ' . $sha;
+    try {
+        $runs = isset($check['runId']) ? [$api('check_source_actions', 'GET', $path . '/actions/runs/' . $check['runId'])] :
+            productionSetupRuns($api, $path, PRODUCTION_SOURCE_WORKFLOW, '&head_sha=' . $sha);
+    } catch (ProductionUpdateFailure $error) {
+        if ($error->getCode() === 404) return array_replace($check, ['status' => 'unverified']);
+        throw $error;
+    }
+    $matches = array_values(array_filter($runs, static fn ($run) =>
+        is_array($run) && ($run['display_title'] ?? null) === $title && ($run['actor']['id'] ?? null) === $check['botId']));
+    if ($matches === [] && !isset($check['runId'])) return $check;
+
+    $run = $matches[0] ?? [];
+    $id = (int) $target['repository']['repositoryId'];
+    if (count($matches) !== 1 || !is_int($run['id'] ?? null) || $run['id'] < 1 ||
+        (isset($check['runId']) && $run['id'] !== $check['runId']) ||
+        ($run['run_attempt'] ?? null) !== 1 || ($run['head_sha'] ?? null) !== $sha ||
+        ($run['repository']['id'] ?? null) !== $id || ($run['head_repository']['id'] ?? null) !== $id ||
+        ($run['repository']['full_name'] ?? null) !== $target['repository']['repository'] ||
+        ($run['event'] ?? null) !== 'workflow_dispatch' || ($run['head_branch'] ?? null) !== 'main' ||
+        ($run['actor']['login'] ?? null) !== $check['botLogin'] || ($run['actor']['type'] ?? null) !== 'Bot' ||
+        ($run['path'] ?? null) !== '.github/workflows/' . PRODUCTION_SOURCE_WORKFLOW . '.yml' ||
+        !is_string($run['created_at'] ?? null) || strtotime($run['created_at']) < $check['requestedAt'] - 60) {
+        return array_replace($check, ['status' => 'unverified']);
+    }
+
+    $check = array_replace($check, ['runId' => $run['id'], 'attempt' => 1]);
+    $status = $run['status'] ?? null;
+    if ($status !== 'completed') {
+        $status = match ($status) {
+            'queued', 'waiting', 'requested', 'pending' => 'queued',
+            'in_progress' => 'running',
+            default => 'unverified',
+        };
+        return array_replace($check, ['status' => $status]);
+    }
+    if (($run['conclusion'] ?? null) !== 'success') return array_replace($check, ['status' => 'failed']);
+    try {
+        $jobs = $api('check_source_actions', 'GET', $path . '/actions/runs/' . $run['id'] . '/attempts/1/jobs?per_page=2');
+    } catch (ProductionUpdateFailure $error) {
+        if ($error->getCode() === 404) return array_replace($check, ['status' => 'unverified']);
+        throw $error;
+    }
+    $job = $jobs['jobs'][0] ?? [];
+    $steps = is_array($job['steps'] ?? null) ? $job['steps'] : [];
+    $verified = ($jobs['total_count'] ?? null) === 1 && is_array($jobs['jobs'] ?? null) && count($jobs['jobs']) === 1 &&
+        ($job['run_id'] ?? null) === $run['id'] && ($job['run_attempt'] ?? null) === 1 &&
+        ($job['name'] ?? null) === 'Verify destination repository' && ($job['labels'] ?? null) === ['ubuntu-24.04'] &&
+        ($job['status'] ?? null) === 'completed' && ($job['conclusion'] ?? null) === 'success' &&
+        count(array_filter($steps, static fn ($step) => is_array($step) && ($step['name'] ?? null) === 'Verify exact repository and main' &&
+            ($step['status'] ?? null) === 'completed' && ($step['conclusion'] ?? null) === 'success')) === 1;
+    return array_replace($check, ['status' => $verified ? 'verified' : 'unverified']);
+}
+
+function productionCheckSourceActions(string $actor, int $revision, string $operationId, ?callable $request = null,
+    string $vault = PRODUCTION_UPDATE_VAULT, string $directory = PRODUCTION_UPDATE_STATE): array
+{
+    $step = 'check_source_actions';
+    if (!preg_match('/^[a-f0-9]{24}$/D', $actor) || !preg_match('/^[a-f0-9]{32}$/D', $operationId) || $revision < 1)
+        throw new ProductionUpdateFailure($step, 'invalid_repository', 422);
+    $request ??= 'productionAppRequest';
+    $appLock = productionLock('github-app', $vault);
+    $lock = null;
+    try {
+        $lock = productionLock('provision', $directory);
+        $status = productionSourceStatus($actor, $vault, $directory);
+        $transition = $status['transition'] ?? [];
+        if ($status['revision'] !== $revision || !isset($transition['connectionCheckedAt']) || ($transition['stale'] ?? true))
+            throw new ProductionUpdateFailure($step, 'source_transition_requires_check', 409);
+        if (($transition['canCheckActions'] ?? false) !== true)
+            throw new ProductionUpdateFailure($step, 'source_approval_required', 409);
+
+        $target = productionReadSourceDraft($actor, $directory)['draft'];
+        $record = productionReadSourceTransition($actor, $directory);
+        $repo = $target['repository'];
+        $id = (int) $repo['repositoryId'];
+        $sha = $target['mainSha'];
+        $credentials = productionAppCatalogCredentials($target['source'], $actor, $vault);
+        $reference = productionSourceAppReference($credentials);
+        $observed = productionAppRepositoryCatalog($target['source'], $actor, 1, $id, $request, $vault);
+        if ($reference !== $target['app'] || ($observed['selection'] ?? null) !== productionSourceSelection($reference, $target))
+            throw new ProductionUpdateFailure($step, 'source_selection_changed', 409);
+
+        $path = productionRepoPath($repo['repository']);
+        $workflowPath = '.github/workflows/' . PRODUCTION_SOURCE_WORKFLOW . '.yml';
+        $token = productionAppToken($credentials, ['actions' => 'read', 'contents' => 'read'], $request, $id);
+        $api = static fn (string $label, string $method, string $url): array => $request($label, $token, $method, $url);
+        try {
+            $file = $api($step, 'GET', $path . '/contents/' . $workflowPath . '?ref=' . $sha);
+        } catch (ProductionUpdateFailure $error) {
+            if ($error->getCode() === 404) throw new ProductionUpdateFailure($step, 'source_workflow_unverified', 409);
+            throw $error;
+        }
+        $bytes = ($file['encoding'] ?? null) === 'base64' && is_string($file['content'] ?? null)
+            ? base64_decode($file['content'], true) : false;
+        if (($file['type'] ?? null) !== 'file' || ($file['path'] ?? null) !== $workflowPath ||
+            $bytes === false || hash('sha256', $bytes) !== PRODUCTION_SOURCE_WORKFLOW_SHA256) {
+            throw new ProductionUpdateFailure($step, 'source_workflow_unverified', 409);
+        }
+
+        $journal = $directory . '/repository-transition-' . $actor . '.json';
+        $check = $record['actions'] ?? null;
+        if ($check === null) {
+            [$app] = productionAppInstallation($credentials, $request);
+            $bot = productionAppBot($app, $token, $request);
+            $dispatchToken = productionAppToken($credentials, ['actions' => 'write'], $request, $id);
+            if (productionSetupMainSha($api, $path, true) !== $sha)
+                throw new ProductionUpdateFailure($step, 'main_sha_changed', 409);
+            if (productionRepositoryApproval($repo, $sha, $credentials, $vault)['status'] !== 'verified')
+                throw new ProductionUpdateFailure($step, 'source_approval_required', 409);
+
+            $check = $bot + ['requestId' => $operationId, 'dispatchId' => bin2hex(random_bytes(16)),
+                'requestedAt' => time(), 'status' => 'unconfirmed'];
+            $record['actions'] = $check;
+            productionWrite($journal, $record);
+            try {
+                $request($step, $dispatchToken, 'POST', $path . '/actions/workflows/' . PRODUCTION_SOURCE_WORKFLOW . '.yml/dispatches',
+                    ['ref' => 'main', 'inputs' => ['repository_id' => (string) $id, 'sha' => $sha, 'operation_id' => $check['dispatchId']]]);
+                $check['status'] = 'queued';
+            } catch (ProductionUpdateFailure $error) {
+                if (in_array($error->getCode(), [401, 403, 404, 409, 422, 429], true)) {
+                    $check['status'] = 'failed';
+                    $record['actions'] = $check;
+                    productionWrite($journal, $record);
+                    throw $error;
+                }
+            }
+        } else {
+            $check = productionSourceActionsResult($check, $target, $api, $path);
+            if (productionSetupMainSha($api, $path, true) !== $sha)
+                throw new ProductionUpdateFailure($step, 'main_sha_changed', 409);
+        }
+        $record['actions'] = $check;
+        productionWrite($journal, $record);
+        return productionSourceStatus($actor, $vault, $directory);
+    } finally {
+        if ($lock) fclose($lock);
         fclose($appLock);
     }
 }
