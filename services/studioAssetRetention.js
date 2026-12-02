@@ -59,7 +59,7 @@ function assertCurrent(settings, snapshot, row) {
   }
   assertEligible(settings, { ...row, purgeAllowed: true });
 }
-async function evaluate({ execute = false, assert = () => {} } = {}) {
+async function evaluate({ execute = false, assert = () => {}, report = async () => {} } = {}) {
   const p = policy();
   const result = {
     mode: p.mode,
@@ -111,7 +111,10 @@ async function evaluate({ execute = false, assert = () => {} } = {}) {
     result.reason = result.truncated ? "scan_limit" : "scope_mismatch";
     return result;
   }
-  for (const row of candidates.slice(0, MAX_ATTEMPTS)) {
+  const batch = candidates.slice(0, MAX_ATTEMPTS);
+  const progress = { total: batch.length, unit: "items", stage: "retention_media" };
+  await report({ ...progress, completed: 0 });
+  for (const row of batch) {
     assert();
     try {
       assertEligible(settings, row);
@@ -129,8 +132,12 @@ async function evaluate({ execute = false, assert = () => {} } = {}) {
         status: blocked ? "blocked" : "failed",
         reason: error.i18nKey || "errors.internal"
       });
-      if (!blocked) break;
+      if (!blocked) {
+        await report({ ...progress, completed: result.items.length });
+        break;
+      }
     }
+    await report({ ...progress, completed: result.items.length });
   }
   return result;
 }
@@ -142,7 +149,7 @@ async function preview(req) {
 }
 async function run(options = {}) {
   try {
-    return await evaluate({ execute: true, assert: options.assert });
+    return await evaluate({ execute: true, assert: options.assert, report: options.report });
   } catch (error) {
     return { failed: 1, reason: error.i18nKey || "errors.internal" };
   }

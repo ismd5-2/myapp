@@ -51,7 +51,7 @@ async function scan(kind) {
   } while (cursor && rows.length < MAX_SCAN);
   return { rows, supported: true, truncated: !!cursor };
 }
-async function evaluate(kind, { execute = false, assert = () => {} } = {}) {
+async function evaluate(kind, { execute = false, assert = () => {}, report = async () => {} } = {}) {
   const p = policy(kind);
   const result = {
     kind,
@@ -95,7 +95,10 @@ async function evaluate(kind, { execute = false, assert = () => {} } = {}) {
     return result;
   }
   const service = kind === "local" ? require("./backupTrash") : require("./backupOffsite");
-  for (const row of candidates.slice(0, MAX_ATTEMPTS)) {
+  const batch = candidates.slice(0, MAX_ATTEMPTS);
+  const progress = { total: batch.length, unit: "items", stage: kind === "r2" ? "retention_r2" : "retention_local" };
+  await report({ ...progress, completed: 0 });
+  for (const row of batch) {
     assert();
     try {
       assertEligible(kind, row, inventory.scope);
@@ -111,8 +114,12 @@ async function evaluate(kind, { execute = false, assert = () => {} } = {}) {
         reason: error.i18nKey || "errors.internal"
       });
       // Stop on an unexpected or ambiguous outcome, rather than advancing to other backups.
-      if (!blocked) break;
+      if (!blocked) {
+        await report({ ...progress, completed: result.items.length });
+        break;
+      }
     }
+    await report({ ...progress, completed: result.items.length });
   }
   return result;
 }
@@ -128,7 +135,7 @@ async function run(options = {}) {
   for (const kind of KINDS) {
     options.assert?.();
     try {
-      results[kind] = await evaluate(kind, { execute: true, assert: options.assert });
+      results[kind] = await evaluate(kind, { execute: true, assert: options.assert, report: options.report });
     } catch (error) {
       results[kind] = { kind, failed: 1, reason: error.i18nKey || "errors.internal" };
     }

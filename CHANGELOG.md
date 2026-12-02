@@ -4,6 +4,12 @@
 - ZIP Chromium có bản chụp tĩnh và manifest phạm vi thu thập. Giao diện Việt–Anh hiển thị chế độ, giai đoạn và lý do dừng.
 - Bổ sung worker Chromium cách ly, cổng tải qua HTTP transport hiện có và cấu hình pilot tối đa một tác vụ.
 
+## 1.90.3 — Bổ sung tiến trình từ các engine
+
+- Theo dõi lượt tải tệp backup, kiểm tra và giải nén, thùng rác Local/R2/Media Studio và nhập/xuất Database.
+- Theo dõi bước của Code Editor và Docker, tiến độ gốc của VPS/Fleet, bộ đếm lô email và Android Automation. Dữ liệu tác vụ cá nhân giữ quyền theo chủ tác vụ.
+- Hiển thị các bước sửa chữa, theo dõi sự cố, thực thi Nginx và số tệp đã quét. Kết quả thành công dùng nhãn trạng thái và giữ số đo cuối nếu có.
+
 ## 1.90.2 — Đối soát GitHub Actions trong Trung tâm tác vụ
 
 - Chi tiết workflow cho biết số job đã kết thúc và bước GitHub đang chạy theo đúng lần thực hiện.

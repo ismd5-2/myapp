@@ -15,6 +15,33 @@ function load() {
   // Supplemental CI observation kinds, outside the frozen 110-activity baseline.
   for (const legacy of [
     {
+      id: "DOCKER-OPERATION",
+      kind: "docker.operation",
+      name: "Docker container operation",
+      category: "infrastructure",
+      priority: "P1",
+      riskLevel: "high",
+      telemetryMode: "domain-adapter"
+    },
+    {
+      id: "BACKUP-UPLOAD-TRANSFER",
+      kind: "backup.upload.transfer",
+      name: "Backup upload",
+      category: "backup",
+      priority: "P1",
+      riskLevel: "medium",
+      telemetryMode: "operation"
+    },
+    {
+      id: "VPS-OPERATION",
+      kind: "vps.operation",
+      name: "VPS operation",
+      category: "infrastructure",
+      priority: "P1",
+      riskLevel: "high",
+      telemetryMode: "domain-adapter"
+    },
+    {
       id: "CI-RESERVATION-OBSERVATION",
       kind: "ci.coordinator.reservation",
       name: "CI runner reservation",

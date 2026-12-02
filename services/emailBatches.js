@@ -141,15 +141,26 @@ async function create(input, actor) {
   changed();
   return (await summaries([await Outbox.findById(item._id).lean()]))[0];
 }
-async function summaries(items) {
+async function summaries(items, { includeObservedAt = false } = {}) {
   const ids = items.filter(i => i.batch).map(i => i._id);
   if (!ids.length) return items.map(displayItem);
   const counts = await Outbox.aggregate([
     { $match: { batchParent: { $in: ids } } },
-    { $group: { _id: { parent: "$batchParent", status: "$status" }, count: { $sum: 1 } } }
+    {
+      $group: {
+        _id: { parent: "$batchParent", status: "$status" },
+        count: { $sum: 1 },
+        ...(includeObservedAt && { lastUpdate: { $max: "$updatedAt" } })
+      }
+    }
   ]);
   const grouped = new Map(ids.map(id => [String(id), {}]));
-  for (const row of counts) grouped.get(String(row._id.parent))[displayStatus(row._id.status)] = row.count;
+  const updates = new Map();
+  for (const row of counts) {
+    const id = String(row._id.parent);
+    grouped.get(id)[displayStatus(row._id.status)] = row.count;
+    if (includeObservedAt && row.lastUpdate > (updates.get(id) || 0)) updates.set(id, row.lastUpdate);
+  }
   return items.map(item => {
     if (!item.batch) return displayItem(item);
     const counts = grouped.get(String(item._id)),
@@ -176,6 +187,9 @@ async function summaries(items) {
     return {
       ...item,
       status: state,
+      ...(includeObservedAt && {
+        observedAt: new Date(Math.max(item.updatedAt?.getTime() || 0, updates.get(String(item._id))?.getTime() || 0))
+      }),
       batch: {
         mode: item.batch.mode,
         selected: item.batch.total,
