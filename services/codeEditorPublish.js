@@ -36,7 +36,7 @@ async function reconcile(owner, state) {
       return active.has(state.result.status) ? { ...publicState(state), ...receipt } : publicState(state);
     }
     if (JSON.stringify(state.result) !== JSON.stringify(result)) {
-      if (result.status === "deployed" && state.result?.status !== "deployed")
+      if (["deployed", "published", "review_merged"].includes(result.status) && state.result?.status !== result.status)
         await editor.publicationComplete(owner, { ...state, result });
       await editor.publication(owner, { ...state, result }, state.id);
     }

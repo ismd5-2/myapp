@@ -359,10 +359,19 @@ function check($v) { if (!$v) throw new Exception('assertion'); }
 function reject($f) { try { $f(); } catch (RuntimeException $e) { return; } throw new Exception('expected rejection'); }
 check(editorPath('services/addons/test.php'));
 check(editorPath('README.md'));
-foreach (['../a.js','services/../a.js','/a.js','.env','scripts/update-agent.php','.github/workflows/ci.yml','android/a.js','node_modules/a.js'] as $p) check(!editorPath($p));
+foreach (['../a.js','services/../a.js','/a.js','.env','locales/runtime/a.json','.git/config','node_modules/a.js'] as $p) check(!editorPath($p));
+foreach (['scripts/update-agent.php','.github/workflows/ci.yml','android/a.js','Dockerfile','docker-compose.yml','public/assets/logo.png','.env.example'] as $p) check(editorPath($p));
+check(editorNeedsWorkflowWrite(['.github/workflows/ci.yml']));
+check(!editorNeedsWorkflowWrite(['.github/dependabot.yml','server.js']));
+check(editorChangesReleaseGate(['scripts/ci-fast.js']));
+check(!editorChangesReleaseGate(['server.js','android/a.js']));
+check(editorPendingPaths(['server.js','.github/workflows/ci.yml','android/a.js','docker-compose.yml',
+    'deploy.sh','scripts/production-updates.php','scripts/nginx-manager-host.py','error-pages/503.html'])===
+    ['.github/workflows/ci.yml','android/a.js','docker-compose.yml','deploy.sh','scripts/production-updates.php',
+        'scripts/nginx-manager-host.py','error-pages/503.html'], 'pending host and repository paths');
 $f = ['files'=>[['path'=>'services/a.js','beforeHash'=>str_repeat('a',64),'base64'=>base64_encode('const a = 1;')]]];
 check(count(editorFiles($f)) === 1);
-$large=$f; $large['files'][0]['base64']=base64_encode(str_repeat('x', 3*1024*1024));
+$large=$f; $large['files'][0]['base64']=base64_encode(str_repeat('x', 13*1024*1024));
 reject(fn()=>editorFiles($large));
 $large['unlimited']=true; check(count(editorFiles($large)) === 1);
 $many=['files'=>[]]; for($i=0;$i<101;$i++) $many['files'][]=['path'=>'services/file'.$i.'.js','beforeHash'=>null,'base64'=>base64_encode('x')];
@@ -477,6 +486,14 @@ check(!editorDeployment(['total_count'=>1,'workflow_runs'=>[$bad]],$sha));
 $bad=$good; $bad['head_branch']='other';
 check(!editorDeployment(['total_count'=>1,'workflow_runs'=>[$bad]],$sha));
 reject(fn()=>editorDeployment(['total_count'=>2,'workflow_runs'=>[$good]],$sha));
+$runtimeSha=str_repeat('b',40);
+$good['run_attempt']=2;
+$noApp=['version'=>1,'repositoryId'=>1414460988,'environment'=>'production','repository'=>'ismd5-2/myapp',
+    'phase'=>'no_app_changes','sha'=>$sha,'targetSha'=>$sha,'runId'=>$good['id'],'attempt'=>2,
+    'deploymentPerformed'=>false,'baselineSha'=>$runtimeSha,'runtime'=>['state'=>'VERIFIED','deployedSha'=>$runtimeSha]];
+check(editorNoAppChangeReceipt($noApp,$good,$sha,'ismd5-2/myapp'));
+foreach (['attempt'=>3,'phase'=>'deployed','targetSha'=>$runtimeSha,'deploymentPerformed'=>true,'baselineSha'=>$sha] as $key=>$value)
+    check(!editorNoAppChangeReceipt(array_replace($noApp,[$key=>$value]),$good,$sha,'ismd5-2/myapp'));
 $ready=['ready'=>true,'release'=>['releaseSha'=>$sha]]; $health=['status'=>'ok','release'=>['releaseSha'=>$sha]];
 check(editorReady($ready,$health,$sha));
 $health['release']['releaseSha']=str_repeat('b',40); check(!editorReady($ready,$health,$sha));

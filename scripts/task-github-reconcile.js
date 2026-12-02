@@ -61,7 +61,7 @@ async function reconcile(
     },
     { returnMeta: true }
   );
-  return { status: result.applied ? "updated" : "changed", target: observation.status };
+  return { status: result.applied && !result.duplicate ? "updated" : "changed", target: observation.status };
 }
 
 async function main(args) {

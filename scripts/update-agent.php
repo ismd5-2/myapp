@@ -610,6 +610,14 @@ try {
         require_once __DIR__ . '/code-editor-tools.php';
         outputJson(editorGitHistory($match[1]));
     }
+    if ($command === 'editor-source-head') {
+        require_once __DIR__ . '/code-editor-publish.php';
+        outputJson(editorSourceHead());
+    }
+    if (preg_match('/^editor-source ([a-f0-9]{40}) (0|[1-9][0-9]{0,8})$/D', $command, $match)) {
+        require_once __DIR__ . '/code-editor-publish.php';
+        outputJson(editorSource($match[1], (int) $match[2]));
+    }
     if (preg_match('/^editor-log ([a-f0-9]{24}) (runner|checks|tests|build|rollout|push) ([0-9]{1,6})$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-publish.php';
         outputJson(editorLogPage($match[1], $match[2], (int) $match[3]));

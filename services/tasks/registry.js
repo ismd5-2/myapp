@@ -325,7 +325,7 @@ async function transition(taskId, nextStatus, input = {}, options = {}) {
   const sourceNamespace = input.sourceNamespace ? safeIdentity(input.sourceNamespace, 120) : "";
   const sourceEventId = input.sourceEventId ? safeIdentity(input.sourceEventId, 200) : "";
   const duplicateTask = await previouslyAppliedEvent(id, sourceNamespace, sourceEventId);
-  if (duplicateTask) return result(duplicateTask, true);
+  if (duplicateTask) return returnMeta ? { ...result(duplicateTask, true), duplicate: true } : duplicateTask;
   const authoritativeCorrection = input.authoritativeCorrection === true;
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     const current = await SystemTask.findById(id).lean();

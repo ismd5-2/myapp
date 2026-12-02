@@ -1,17 +1,23 @@
-## 1.89.4 — Bổ sung tiến trình từ các engine
+## 1.90.3 — Bổ sung tiến trình từ các engine
 
 - Theo dõi lượt tải tệp backup, kiểm tra và giải nén, thùng rác Local/R2/Media Studio và nhập/xuất Database.
 - Theo dõi bước của Code Editor và Docker, tiến độ gốc của VPS/Fleet, bộ đếm lô email và Android Automation. Dữ liệu tác vụ cá nhân giữ quyền theo chủ tác vụ.
 
-## 1.89.3 — Đối soát GitHub Actions trong Trung tâm tác vụ
+## 1.90.2 — Đối soát GitHub Actions trong Trung tâm tác vụ
 
 - Chi tiết workflow cho biết số job đã kết thúc và bước GitHub đang chạy theo đúng lần thực hiện.
 - Bổ sung công cụ đối soát có chế độ xem trước cho các bản ghi GitHub từng bị đánh dấu hết lease ngoài ý muốn.
 
-## 1.89.2 — Tiến độ Trung tâm tác vụ
+## 1.90.1 — Tiến độ Trung tâm tác vụ
 
 - Hiển thị số byte tải lên bản sao, số tệp Storage và số dòng nhập dữ liệu đã xử lý. Các bước chưa có số đo hiển thị trạng thái hoặc giai đoạn.
 - Giữ lỗi kiểm tra trước khôi phục mà không hiện 100%. Chỉ khôi phục lease hết hạn của tác vụ nội bộ, để adapter tiếp tục theo dõi GitHub Actions và các engine bên ngoài.
+
+## 1.90.0 — Code Editor cho toàn bộ cây Git
+
+- Đồng bộ tệp từ Git, chỉnh sửa văn bản và thay tệp nhị phân theo revision.
+- Áp dụng Docker chạy kiểm thử độc lập rồi triển khai thay đổi web. Biên nhận liệt kê các tệp chờ quy trình phát hành riêng.
+- Push GitHub nhận toàn bộ bản nháp, kiểm tra quyền workflow và mở PR để xác minh khi thay đổi công cụ phát hành.
 
 ## 1.89.1 — Kiểm thử bắt buộc khi Áp dụng Docker
 
