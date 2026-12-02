@@ -1,4 +1,5 @@
 const { sessionCookies } = require("../helpers/core-client");
+const path = require("node:path");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   puppeteer = require("puppeteer-core");
@@ -8,6 +9,10 @@ test(
   { timeout: 180000 },
   async () => {
     const h = await setup("app_ci_crawler_browser");
+    const socket = process.env.WEBSITE_CRAWLER_CHROMIUM_SOCKET;
+    const pilot = process.env.WEBSITE_CRAWLER_CHROMIUM_USERS;
+    process.env.WEBSITE_CRAWLER_CHROMIUM_SOCKET = path.join(h.root, "no-worker.sock");
+    process.env.WEBSITE_CRAWLER_CHROMIUM_USERS = String(h.users[0]._id);
     let browser;
     const errors = [];
     try {
@@ -33,6 +38,33 @@ test(
           assert.equal(await page.$("[name=maxAssets]"), null);
           assert.equal(await page.$("[name=externalAssets]"), null);
           assert.ok(!(await page.$eval('[data-addon-page="website-crawler"]', e => e.innerText)).includes("tAddon("));
+          await page.waitForSelector("[data-crawler-mode]", { visible: true });
+          assert.equal(await page.$eval('[name="engine"][value="http"]', e => e.checked), true);
+          await page.click('[name="engine"][value="chromium"]');
+          assert.equal(await page.$eval('[name="method"]', e => e.disabled), true);
+          assert.equal(await page.$eval('[name="maxPages"]', e => e.max), "10");
+          await page.locator('[name="url"]').fill("https://crawler.fixture.invalid/");
+          await page.click('[name="scroll"]');
+          const chromiumResponse = page.waitForResponse(
+            r => r.url() === h.base + "/api/addons/website-crawler/jobs" && r.request().method() === "POST"
+          );
+          await page.locator("[data-crawler-start]").click();
+          const pilotCreated = await chromiumResponse;
+          assert.equal(pilotCreated.status(), 202, await pilotCreated.text());
+          const sent = pilotCreated.request().postData();
+          assert.equal(JSON.parse(sent).scroll, false);
+          assert.equal(JSON.parse(sent).auth, undefined);
+          const chromiumId = (await pilotCreated.json()).data.id;
+          await page.waitForFunction(
+            (id, message) => document.querySelector('[data-job="' + id + '"]')?.innerText.includes(message),
+            {},
+            chromiumId,
+            lang === "vi" ? "Chờ lượt Chromium" : "Waiting for Chromium"
+          );
+          await h.clients[0].request("/api/addons/website-crawler/jobs/" + chromiumId + "/cancel", "POST", {});
+          await h.clients[0].request("/api/addons/website-crawler/jobs/" + chromiumId, "DELETE");
+          await page.click('[name="engine"][value="http"]');
+          assert.equal(await page.$eval('[name="maxPages"]', e => e.value), "25");
           await page.locator('[name="url"]').fill(h.target);
           await page.select('[name="auth"]', "bearer");
           await page.locator('[name="token"]').fill("target-secret");
@@ -105,6 +137,10 @@ test(
         }
       assert.deepEqual(errors, []);
     } finally {
+      if (socket === undefined) delete process.env.WEBSITE_CRAWLER_CHROMIUM_SOCKET;
+      else process.env.WEBSITE_CRAWLER_CHROMIUM_SOCKET = socket;
+      if (pilot === undefined) delete process.env.WEBSITE_CRAWLER_CHROMIUM_USERS;
+      else process.env.WEBSITE_CRAWLER_CHROMIUM_USERS = pilot;
       await browser?.close();
       await h.close();
     }

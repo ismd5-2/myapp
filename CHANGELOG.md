@@ -1,3 +1,9 @@
+## 1.91.0 — Website Crawler Chromium thử nghiệm
+
+- Bổ sung chế độ render Chromium trong Website Crawler 1.3.0 để thu SPA công khai, lazy loading và tài nguyên phát sinh cùng origin. HTTP tiếp tục là mặc định.
+- ZIP Chromium có bản chụp tĩnh và manifest phạm vi thu thập. Giao diện Việt–Anh hiển thị chế độ, giai đoạn và lý do dừng.
+- Bổ sung worker Chromium cách ly, cổng tải qua HTTP transport hiện có và cấu hình pilot tối đa một tác vụ.
+
 ## 1.90.2 — Đối soát GitHub Actions trong Trung tâm tác vụ
 
 - Chi tiết workflow cho biết số job đã kết thúc và bước GitHub đang chạy theo đúng lần thực hiện.

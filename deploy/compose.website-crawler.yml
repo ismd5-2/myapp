@@ -1,0 +1,35 @@
+# Optional overlay for a combined node with a single crawler worker.
+services:
+  app:
+    environment:
+      WEBSITE_CRAWLER_CHROMIUM_SOCKET: /crawler-control/chromium.sock
+      WEBSITE_CRAWLER_CHROMIUM_NODE: ${WEBSITE_CRAWLER_CHROMIUM_NODE:-}
+      WEBSITE_CRAWLER_CHROMIUM_USERS: ${WEBSITE_CRAWLER_CHROMIUM_USERS:-}
+    volumes:
+      - type: volume
+        source: crawler_control
+        target: /crawler-control
+        read_only: true
+        volume:
+          nocopy: true
+  website-crawler-chromium:
+    build:
+      context: ./deploy/website-crawler
+    restart: unless-stopped
+    init: true
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:${WEBSITE_CRAWLER_CHROMIUM_SECCOMP:?Set the Chromium seccomp profile path}
+    mem_limit: 768m
+    cpus: 1.0
+    pids_limit: 192
+    shm_size: 128m
+    tmpfs:
+      - /tmp:size=128m,mode=1777
+    volumes:
+      - crawler_control:/crawler-control
+volumes:
+  crawler_control:
