@@ -130,7 +130,7 @@ function canReadTask(user, task) {
     const id = ownerId(user);
     return Boolean(
       id &&
-        String(task.actor?._id || task.actor || "") === String(id) &&
+      String(task.actor?._id || task.actor || "") === String(id) &&
       permissions.can(user, ownerGrants[task.sourceNamespace])
     );
   }

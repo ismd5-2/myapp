@@ -132,6 +132,24 @@ test("concurrent native observations preserve the highest source version when bo
   assert.ok(fake.events.some(event => event.nextStatus === "failed"));
 });
 
+test("authoritative progress observation clears previous error details on success", async t => {
+  const fake = fakeModels(baseTask({ status: "unknown", errorCode: "worker_lease_expired", errorMessage: "expired" }));
+  t.after(() => fake.restore());
+  await projector.apply("core-job", {
+    kind: "core.job",
+    sourceNamespace: "core-job",
+    sourceId: "native-job-1",
+    sourceVersion: 12,
+    status: "success",
+    nativeStatus: "completed",
+    errorCode: "",
+    errorMessage: ""
+  });
+  assert.equal(fake.task.status, "success");
+  assert.equal(fake.task.errorCode, "");
+  assert.equal(fake.task.errorMessage, "");
+});
+
 test("first native observation links an unlinked task and accepts source version zero exactly once", async t => {
   const fake = fakeModels(
     baseTask({
