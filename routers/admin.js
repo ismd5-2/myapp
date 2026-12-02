@@ -1483,7 +1483,7 @@ router.post(
       target: req.params.id,
       metadata: { status: action.status }
     });
-    return res.apiSuccess(action);
+    return res.apiSuccess(action, action.nativeAction ? 202 : 200);
   }
 );
 router.delete("/system/tasks/:id", async (req, res) => {

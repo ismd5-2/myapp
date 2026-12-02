@@ -90,6 +90,8 @@ const systemTaskSchema = new mongoose.Schema(
     lastSourceSeq: { type: Number, default: 0 },
     lastReconciledAt: { type: Date, default: null },
     lastSeenAt: { type: Date, default: null },
+    githubRerunWatchUntil: { type: Date, default: null },
+    githubRerunSuperseded: { type: Boolean, default: false },
     stale: { type: Boolean, default: false },
     result: { type: mongoose.Schema.Types.Mixed, default: null },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} },

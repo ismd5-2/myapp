@@ -6,7 +6,7 @@ const access = require("./access");
 function conflict(key = "github_task_action_conflict") {
   return Object.assign(new AppError(409, "frontend.task_center_v2." + key), { code: key });
 }
-async function githubAction(req, task, verb) {
+async function githubAction(req, task, verb, writer) {
   if (!access.canActOnGithub(req.user)) throw new AppError(403, "errors.forbidden");
   const source = require("./adapters/githubActions").identity(task.sourceId);
   const runSha = task.metadata?.sha;
@@ -25,11 +25,20 @@ async function githubAction(req, task, verb) {
         current.sourceId !== task.sourceId ||
         current.kind !== "github.workflow.run" ||
         current.metadata?.sha !== runSha ||
-        (verb === "retry" ? !["failed", "cancelled"].includes(current.status) : current.status === "unknown") ||
+        (verb === "retry"
+          ? !["failed", "cancelled"].includes(current.status) ||
+            source.attempt >= 9999 ||
+            current.githubRerunSuperseded ||
+            (current.githubRerunWatchUntil && new Date(current.githubRerunWatchUntil).getTime() > Date.now())
+          : current.status === "unknown") ||
         state.isTerminal(current.status, current.isTerminal) !== (verb === "retry")
       )
         throw conflict();
-      guard.assert();
+      const assert = () => {
+        writer.assertLease();
+        guard.assert();
+      };
+      assert();
       const action = verb === "cancel" ? "run_cancel" : "run_rerun";
       const recorded = await require("../audit").record(req, {
         action: "task_center.action_requested." + verb,
@@ -38,14 +47,37 @@ async function githubAction(req, task, verb) {
         metadata: { provider: "github", runId: source.id, attempt: source.attempt }
       });
       if (!recorded) throw new AppError(503, "errors.service_unavailable");
-      guard.assert();
+      const watched = verb === "retry" ? new Date(Date.now() + 15 * 60000) : null;
+      assert();
+      if (watched) {
+        const saved = await SystemTask.updateOne(
+          {
+            _id: current._id,
+            sourceId: current.sourceId,
+            status: current.status,
+            archivedAt: null,
+            _trash: { $exists: false }
+          },
+          { $set: { githubRerunWatchUntil: watched } }
+        );
+        if (!saved.matchedCount) throw conflict();
+      }
       try {
+        assert();
         const result = await require("../systemUpdates").run(
           "github-center-action",
           JSON.stringify({ action, runId: source.id, runAttempt: source.attempt, runSha })
         );
         if (result?.accepted !== true || result.runId !== source.id) throw Error("github_action_invalid_response");
       } catch (error) {
+        if (
+          watched &&
+          ["github_workflow_not_allowed", "github_request_invalid", "command_not_allowed"].includes(error.message)
+        )
+          await SystemTask.updateOne(
+            { _id: current._id, githubRerunWatchUntil: watched },
+            { $set: { githubRerunWatchUntil: null } }
+          );
         if (["github_workflow_state_changed", "github_workflow_not_allowed"].includes(error.message)) throw conflict();
         if (error.message === "command_not_allowed") throw new AppError(503, "errors.service_unavailable");
         throw error;
@@ -81,7 +113,7 @@ async function execute({ req, task, action }) {
     task.sourceNamespace === "github-actions" &&
     task.kind === "github.workflow.run"
   )
-    return githubAction(req, task, verb);
+    return require("../backgroundWrites").run(writer => githubAction(req, task, verb, writer));
   throw Object.assign(new AppError(409, "errors.validation"), { code: "task_action_unsupported" });
 }
 async function archiveMany({ req, ids }) {

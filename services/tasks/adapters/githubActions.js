@@ -79,23 +79,34 @@ async function trackedPage({ cursor, excluded, limit }) {
   const rows = await SystemTask.find({
     sourceNamespace: "github-actions",
     kind: "github.workflow.run",
-    status: { $in: trackedStatuses },
-    isTerminal: { $ne: true },
     archivedAt: null,
     _trash: { $exists: false },
-    $or: [{ lastSeenAt: null }, { lastSeenAt: { $lt: new Date(Date.now() - checkInterval) } }],
-    sourceId: { $nin: excluded, ...(cursor && { $gt: cursor }) }
+    ...(cursor && { sourceId: { $gt: cursor } }),
+    $or: [
+      {
+        sourceId: { $nin: excluded },
+        status: { $in: trackedStatuses },
+        isTerminal: { $ne: true },
+        $or: [{ lastSeenAt: null }, { lastSeenAt: { $lt: new Date(Date.now() - checkInterval) } }]
+      },
+      { githubRerunWatchUntil: { $gt: new Date() }, githubRerunSuperseded: { $ne: true } }
+    ]
   })
-    .select("sourceId metadata.sha")
+    .select("sourceId metadata.sha githubRerunWatchUntil")
     .sort({ sourceId: 1 })
     .limit(limit)
     .maxTimeMS(3000)
     .lean();
   const items = [];
   for (const row of rows) {
-    const item = await get(row.sourceId);
-    if (item && item.status !== "unknown" && (!row.metadata?.sha || row.metadata.sha === item.metadata.sha))
+    const watch = row.githubRerunWatchUntil && new Date(row.githubRerunWatchUntil).getTime() > Date.now();
+    const prior = watch && identity(row.sourceId);
+    const next = prior && prior.attempt < 9999 ? String(ci.REPO_ID) + ":" + prior.id + ":" + (prior.attempt + 1) : "";
+    const item = await get(next || row.sourceId);
+    if (item && item.status !== "unknown" && (!row.metadata?.sha || row.metadata.sha === item.metadata.sha)) {
+      if (next) item.rerunOf = row.sourceId;
       items.push(item);
+    }
   }
   return {
     items,
@@ -131,6 +142,20 @@ async function scan({ mode = "active", cursor = "", limit = 100 } = {}) {
   }
 }
 async function afterApply(task, observation, assert) {
+  if (observation.rerunOf) {
+    assert();
+    const previous = await SystemTask.findOneAndUpdate(
+      {
+        sourceNamespace: "github-actions",
+        sourceId: observation.rerunOf,
+        "metadata.sha": observation.metadata.sha,
+        githubRerunWatchUntil: { $gt: new Date() }
+      },
+      { $set: { githubRerunSuperseded: true, githubRerunWatchUntil: null } },
+      { projection: { _id: 1 } }
+    ).lean();
+    if (previous) await require("../../systemTasks").notify({ taskId: previous._id, change: "progress" });
+  }
   if (task.sourceVersion !== observation.sourceVersion || task.status !== observation.status) return;
   const sameCapabilities =
     Boolean(task.capabilities?.cancel) === observation.capabilities.cancel &&

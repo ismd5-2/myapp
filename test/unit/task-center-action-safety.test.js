@@ -30,6 +30,8 @@ test("GitHub controls require native authorization and send the exact run identi
   };
   const SystemTask = require("../../models/SystemTask");
   const find = t.mock.method(SystemTask, "findById", () => ({ select: () => ({ lean: async () => task }) }));
+  const save = t.mock.method(SystemTask, "updateOne", async () => ({ matchedCount: 1 }));
+  t.mock.method(require("../../services/backgroundWrites"), "run", async work => work({ assertLease() {} }));
   t.mock.method(require("../../services/operationLock"), "run", async (_kind, work) => work({ assert() {} }));
   const audit = t.mock.method(require("../../services/audit"), "record", async () => true);
   const host = t.mock.method(require("../../services/systemUpdates"), "run", async () => ({
@@ -55,4 +57,9 @@ test("GitHub controls require native authorization and send the exact run identi
   assert.equal(task.status, "running");
   await assert.rejects(actions.execute({ req, task, action: "retry" }), { statusCode: 409 });
   assert.equal(host.mock.callCount(), 1);
+  task.status = "cancelled";
+  const restarted = await actions.execute({ req, task, action: "retry" });
+  assert.equal(restarted.status, "requested");
+  assert.equal(JSON.parse(host.mock.calls[1].arguments[1]).action, "run_rerun");
+  assert.ok(save.mock.calls[0].arguments[1].$set.githubRerunWatchUntil > new Date());
 });

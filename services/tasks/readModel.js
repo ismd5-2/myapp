@@ -156,7 +156,12 @@ function serialized(doc, user) {
       require("../adminPermissions").can(user, "system.write") &&
       require("../adminPermissions").can(user, "trash.write"),
     cancel: githubActions && !result.isTerminal && doc.capabilities?.cancel === true,
-    retry: githubActions && result.isTerminal && doc.capabilities?.retry === true,
+    retry:
+      githubActions &&
+      result.isTerminal &&
+      doc.capabilities?.retry === true &&
+      !doc.githubRerunSuperseded &&
+      !(doc.githubRerunWatchUntil && new Date(doc.githubRerunWatchUntil).getTime() > Date.now()),
     resume: false,
     viewLogs: access.canReadLogs(user, doc)
   };

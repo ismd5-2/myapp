@@ -267,7 +267,7 @@ test("GitHub reconciliation checks active records outside the recent window by e
   };
   const find = t.mock.method(SystemTask, "find", () => chain);
   const exact = t.mock.method(ci, "exactRun", async (id, attempt) =>
-    id === 104
+    id === 104 && attempt === 2
       ? null
       : {
           ...base,
@@ -279,7 +279,7 @@ test("GitHub reconciliation checks active records outside the recent window by e
         }
   );
   const page = await github.scan({ mode: "active" });
-  assert.equal(find.mock.calls[0].arguments[0].sourceId.$nin[0], ci.REPO_ID + ":300:1");
+  assert.equal(find.mock.calls[0].arguments[0].$or[0].sourceId.$nin[0], ci.REPO_ID + ":300:1");
   assert.deepEqual(
     exact.mock.calls.map(call => call.arguments),
     [
@@ -297,6 +297,12 @@ test("GitHub reconciliation checks active records outside the recent window by e
   assert.equal(page.items[1].capabilities.retry, true);
   assert.equal(page.nextCursor, old[3].sourceId);
   assert.equal(page.done, false);
-  await github.scan({ mode: "active", cursor: page.nextCursor });
+  const oldSource = old[3].sourceId;
+  old.splice(0, 3);
+  old[0].githubRerunWatchUntil = new Date(Date.now() + 60000);
+  const rerun = await github.scan({ mode: "active", cursor: page.nextCursor });
   assert.equal(find.mock.calls[1].arguments[0].sourceId.$gt, page.nextCursor);
+  assert.deepEqual(exact.mock.calls.at(-1).arguments, [104, 3]);
+  assert.equal(rerun.items[0].sourceId, ci.REPO_ID + ":104:3");
+  assert.equal(rerun.items[0].rerunOf, oldSource);
 });
