@@ -279,6 +279,69 @@ try {
     fails('source_selection_changed', fn () =>
         productionVerifyCurrentSource($owner, str_repeat('c', 32), $race, $vault, $directory));
     check(productionSourceStatus($owner, $vault, $directory)['current']['status'] === 'stale');
+    $runtime = static fn (): array => ['state' => 'VERIFIED', 'deployedSha' => str_repeat('d', 40)];
+    fails('current_source_requires_verification', fn () =>
+        productionPrepareSourceTransition($owner, 4, str_repeat('1', 32), $runtime, $currentApi, $vault, $directory));
+    productionVerifyCurrentSource($owner, str_repeat('d', 32), $currentApi, $vault, $directory);
+    $catalogRows = [$currentMetadata, $private];
+    $comparison = 'ahead';
+    $compareCalls = 0;
+    $lateMain = str_repeat('a', 40);
+    $transitionApi = static function (string $step, string $token, string $method, string $path, ?array $body = null)
+        use ($currentApi, $private, &$seenScopes, &$comparison, &$compareCalls, &$lateMain): array {
+        if (str_ends_with($path, '/git/ref/heads/main')) return ['ref' => 'refs/heads/main', 'object' => ['sha' => $lateMain]];
+        if ($path === '/repos/ismd5-2/other-release/actions/workflows/production-connection-check.yml')
+            return ['path' => '.github/workflows/production-connection-check.yml', 'state' => 'active'];
+        if ($step === 'read_candidate_history') {
+            check($path === '/repos/ismd5-2/other-release/compare/' . str_repeat('d', 40) . '...' . str_repeat('a', 40) . '?per_page=1');
+            check($method === 'GET' && end($seenScopes) ===
+                ['repository_ids' => [$private['id']], 'permissions' => ['contents' => 'read']]);
+            $compareCalls++;
+            if ($comparison === 'unknown') throw new ProductionUpdateFailure($step, 'github_not_found', 404);
+            $mergeBase = ['ahead' => 'd', 'behind' => 'a', 'diverged' => 'f'][$comparison];
+            return ['status' => $comparison, 'base_commit' => ['sha' => str_repeat('d', 40)],
+                'merge_base_commit' => ['sha' => str_repeat($mergeBase, 40)]];
+        }
+        return $currentApi($step, $token, $method, $path, $body);
+    };
+    $selection = productionAppRepositoryCatalog('active', $owner, 1, $private['id'], $transitionApi, $vault)['selection'];
+    $transitionDraft = ['action' => 'save', 'source' => 'active', 'repositoryId' => $private['id'],
+        'selection' => $selection, 'operationId' => str_repeat('e', 32), 'revision' => 4];
+    $prepared = productionSourceDraft($owner, $transitionDraft, $transitionApi, $vault, $directory);
+    check($prepared['revision'] === 5 && !$prepared['draft']['stale'] && $prepared['current']['status'] === 'verified');
+    $beforeTransition = productionReadProvision($directory);
+    $prepare = static fn (string $nonce, ?callable $observer = null): array =>
+        productionPrepareSourceTransition($owner, 5, str_repeat($nonce, 32), $observer ?? $runtime, $transitionApi, $vault, $directory);
+    $receipt = $prepare('1')['transition'];
+    check($receipt['history'] === 'ancestor' && $receipt['githubChecksPassed'] && !$receipt['stale']);
+    check($receipt['runtimeSha'] === str_repeat('d', 40) && $receipt['targetSha'] === str_repeat('a', 40));
+    check(productionReadProvision($directory) === $beforeTransition);
+    check($prepare('1', static fn () => throw new LogicException('unexpected runtime probe'))['transition'] === $receipt);
+    check($compareCalls === 1);
+    foreach (['behind' => 'behind', 'diverged' => 'diverged', 'unknown' => 'unknown'] as $status => $expected) {
+        $comparison = $status;
+        check($prepare(['behind' => '2', 'diverged' => '3', 'unknown' => '4'][$status])['transition']['history'] === $expected);
+    }
+    check($prepare('5', static fn () => ['state' => 'DRIFT'])['transition']['runtimeSha'] === null);
+    check($compareCalls === 4);
+    $probes = 0;
+    $runtimeRace = static function () use (&$probes): array {
+        return ['state' => 'VERIFIED', 'deployedSha' => str_repeat(++$probes === 1 ? 'd' : 'e', 40)];
+    };
+    fails('source_selection_changed', fn () => $prepare('6', $runtimeRace));
+    $catalogHead = str_repeat('b', 40);
+    fails('source_selection_changed', fn () => $prepare('7'));
+    $catalogHead = str_repeat('a', 40);
+    $lateMain = str_repeat('b', 40);
+    fails('main_sha_changed', fn () => $prepare('b'));
+    $lateMain = str_repeat('a', 40);
+    check($prepare('c', static fn () => ['state' => 'VERIFIED', 'deployedSha' => str_repeat('a', 40)])['transition']['history'] === 'identical');
+    $observedPrefix = 'QUANGIT_PROD_DDDDDDDDDDDDDDDD_';
+    fails('current_source_mismatch', fn () => $prepare('8'));
+    $observedPrefix = $privateJournal['activeProfile'];
+    $newCurrent = productionVerifyCurrentSource($owner, str_repeat('e', 32), $currentApi, $vault, $directory);
+    check($newCurrent['transition']['stale']);
+    check(productionReadSourceTransition(str_repeat('b', 24), $directory) === []);
     $oldProfile = 'QUANGIT_PROD_PUBLIC_BBBBBBBBBBBBBBBB_';
     $unknownProfile = 'QUANGIT_PROD_PUBLIC_CCCCCCCCCCCCCCCC_';
     $busy = false; $failDelete = true; $names = [];

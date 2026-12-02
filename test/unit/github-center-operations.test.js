@@ -252,6 +252,18 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
             };
             return { data: sourceDraft };
           }
+          if (options.body.action === "prepare-transition") {
+            assert.ok(sourceDraft.draft);
+            sourceDraft.transition = {
+              runtimeSha: "d".repeat(40),
+              targetSha: "a".repeat(40),
+              history: "ancestor",
+              githubChecksPassed: true,
+              checkedAt: Math.floor(Date.now() / 1000),
+              stale: false
+            };
+            return { data: sourceDraft };
+          }
           if (options.body.action === "save") {
             assert.equal(options.body.source, "active");
             assert.equal(options.body.repositoryId, "456");
@@ -349,6 +361,14 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   assert.equal(sourceDraft.draft.repository.repositoryId, "456");
   const saved = elements.find(el => el.textContent?.includes("update_management.setup.catalog_saved_draft"));
   assert.ok(saved?.textContent.includes(repositories[1].repository));
+  const prepare = elements.find(
+    el => el.tag === "button" && el.textContent === "update_management.setup.catalog_prepare_transition"
+  );
+  await prepare.onclick();
+  assert.equal(sourceDraft.transition.history, "ancestor");
+  const receipt = elements.find(el => el.textContent?.includes("update_management.setup.catalog_transition_ancestor"));
+  assert.ok(receipt?.textContent.includes("dddddddd") && receipt.textContent.includes("aaaaaaaa"));
+  assert.equal(sourceDraft.revision, 1, "checking the transition does not change the draft revision");
   const discardSource = elements.find(
     el => el.tag === "button" && el.textContent === "update_management.setup.catalog_discard_draft"
   );

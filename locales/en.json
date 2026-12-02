@@ -619,6 +619,7 @@
       "deploy_failure_details_unavailable": "The exact cause is unavailable. Open this run’s GitHub Actions log to inspect the failing step."
     },
     "steps": {
+      "prepare_repository_transition": "Check the repository transition",
       "verify_current_source": "Verify the current repository source",
       "read_repository_source": "Read the repository source draft",
       "save_repository_source": "Save the repository source draft",
@@ -702,6 +703,7 @@
       "cleanup_profiles": "Clean unused profiles"
     },
     "reasons": {
+      "current_source_requires_verification": "Verify the current Production source before checking the transition.",
       "current_source_missing": "No active source with recorded connection evidence was found.",
       "current_source_mismatch": "GitHub did not match the active repository, its checks, or its credential profile.",
       "source_draft_changed": "The source draft changed. Review the latest revision and try again.",
@@ -825,6 +827,20 @@
       "full_ci_retry_stale": "The previous Full CI run has changed. Refresh CI status and try again."
     },
     "setup": {
+      "catalog_prepare_transition": "Check transition",
+      "catalog_transition_prerequisites": "Verify the current source and refresh the draft to check the transition.",
+      "catalog_transition_runtime": "Verified runtime",
+      "catalog_transition_target": "Draft main",
+      "catalog_transition_identical": "Same commit",
+      "catalog_transition_ancestor": "Draft main contains the runtime commit",
+      "catalog_transition_behind": "Draft main is behind the runtime commit",
+      "catalog_transition_diverged": "The histories diverged",
+      "catalog_transition_unknown": "Commit ancestry could not be verified",
+      "catalog_transition_checks_passed": "GitHub preflight passed",
+      "catalog_transition_checks_failed": "GitHub preflight needs attention",
+      "catalog_transition_stale": "Check again before continuing",
+      "catalog_transition_pending": "Host connection, release gates and activation are separate steps.",
+      "catalog_transition_recorded": "Transition check recorded.",
       "catalog_verify_current": "Verify current source",
       "catalog_current_source": "Current Production source",
       "catalog_current_verified": "Source verified",

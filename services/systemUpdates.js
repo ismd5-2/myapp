@@ -129,6 +129,7 @@ function allowed(command) {
     /^production-app (status|save|test|apply|restore)$/.test(command) ||
     /^production-source read [a-f0-9]{24}$/.test(command) ||
     /^production-source verify-current [a-f0-9]{24} [a-f0-9]{32}$/.test(command) ||
+    /^production-source prepare-transition [a-f0-9]{24} [1-9][0-9]{0,9} [a-f0-9]{32}$/.test(command) ||
     /^production-source discard [a-f0-9]{24} (0|[1-9][0-9]{0,9}) [a-f0-9]{32}$/.test(command) ||
     /^production-source save [a-f0-9]{24} (0|[1-9][0-9]{0,9}) [a-f0-9]{32} (active|draft) [1-9][0-9]{0,15} [a-f0-9]{64}$/.test(
       command

@@ -180,6 +180,17 @@ function isAncestor(string $ancestor, string $descendant): bool
     return $code === 0;
 }
 
+function observeSourceTransitionRuntime(): array
+{
+    try {
+        [$status, $dirty] = releaseScopeGit(APP_DIR, ['status', '--porcelain', '--untracked-files=no']);
+        if ($status === 0 && $dirty === '') return releaseScopeRuntime(git(['rev-parse', 'HEAD']), __DIR__);
+    } catch (Throwable) {
+        // A runtime that cannot be observed must not be used as a transition base.
+    }
+    return ['state' => 'UNKNOWN'];
+}
+
 function updateReleaseState(bool $force = false): array
 {
     require_once __DIR__ . '/production-updates.php';
@@ -728,6 +739,11 @@ try {
     if (preg_match('/^production-source verify-current ([a-f0-9]{24}) ([a-f0-9]{32})$/D', $command, $match)) {
         require_once __DIR__ . '/production-app.php';
         outputJson(productionVerifyCurrentSource($match[1], $match[2]));
+    }
+    if (preg_match('/^production-source prepare-transition ([a-f0-9]{24}) ([1-9][0-9]{0,9}) ([a-f0-9]{32})$/D',
+        $command, $match)) {
+        require_once __DIR__ . '/production-app.php';
+        outputJson(productionPrepareSourceTransition($match[1], (int) $match[2], $match[3], 'observeSourceTransitionRuntime'));
     }
     if (preg_match('/^production-source (save|discard) ([a-f0-9]{24}) (0|[1-9][0-9]{0,9}) ([a-f0-9]{32})(?: (active|draft) ([1-9][0-9]{0,15}) ([a-f0-9]{64}))?$/D',
         $command, $match) && (($match[1] === 'save') === isset($match[5]))) {

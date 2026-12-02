@@ -210,6 +210,29 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     discard.disabled = sourceBusy;
     discard.onclick = () => changeSourceDraft({ action: "discard" }, discard);
     sourceDraft.append(review, discard);
+    if (sourceState.current?.status === "verified" && !draft.stale) {
+      const prepare = node("button", catalogText("prepare_transition"), "btn btn-sm btn-light-primary mt-2 ms-2");
+      prepare.type = "button";
+      prepare.disabled = sourceBusy;
+      prepare.onclick = () => changeSourceDraft({ action: "prepare-transition" }, prepare);
+      sourceDraft.append(prepare);
+    } else {
+      sourceDraft.append(node("div", catalogText("transition_prerequisites"), "text-muted mt-2"));
+    }
+    const transition = sourceState.transition;
+    if (!transition) return;
+    const notes = [
+      catalogText("transition_runtime") + " " + short(transition.runtimeSha),
+      catalogText("transition_target") + " " + short(transition.targetSha),
+      catalogText("transition_" + transition.history),
+      catalogText(transition.githubChecksPassed ? "transition_checks_passed" : "transition_checks_failed"),
+      date(new Date(transition.checkedAt * 1000).toISOString())
+    ];
+    if (transition.stale) notes.push(catalogText("transition_stale"));
+    sourceDraft.append(
+      node("div", notes.join(" · "), "text-break mt-2"),
+      node("div", catalogText("transition_pending"), "text-muted")
+    );
   }
 
   async function readSourceDraft() {
@@ -255,7 +278,12 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
       if (!active()) return;
       sourceState = response?.data || response;
       sourceAttempt = null;
-      const result = { save: "saved", discard: "discarded", "verify-current": "current_verified" };
+      const result = {
+        save: "saved",
+        discard: "discarded",
+        "verify-current": "current_verified",
+        "prepare-transition": "transition_recorded"
+      };
       toast(catalogText(result[input.action]));
     } catch (error) {
       toast(error.message, true);
