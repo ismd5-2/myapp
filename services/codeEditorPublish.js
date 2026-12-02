@@ -6,11 +6,14 @@ const realtime = require("./realtime");
 const AppError = require("./appError");
 const watchers = new Map();
 const active = new Set(["queued", "checking", "pushing", "ci", "merging", "deploying", "unknown"]);
+const streamingSteps = new Set(["runner", "checks", "tests", "build", "rollout", "pushing"]);
 const publicState = state => (state?.id ? { id: state.id, ...state.result } : {});
 const refreshes = new Map();
-async function status(owner) {
+async function status(owner, { live = false } = {}) {
+  const state = await editor.publication(owner);
+  if (!state.id || (!live && !active.has(state.result?.status))) return publicState(state);
   if (refreshes.has(owner)) return refreshes.get(owner);
-  const pending = reconcile(owner);
+  const pending = reconcile(owner, state);
   refreshes.set(owner, pending);
   try {
     return await pending;
@@ -18,41 +21,58 @@ async function status(owner) {
     refreshes.delete(owner);
   }
 }
-async function reconcile(owner) {
-  const state = await editor.publication(owner);
-  if (!state.id || !active.has(state.result?.status)) return publicState(state);
+async function reconcile(owner, state) {
   try {
-    const receipt = await updates.run("editor-status " + state.id);
-    const result = { ...receipt, ...(state.result?.files ? { files: state.result.files } : {}) };
+    const { logs, ...receipt } = await updates.run("editor-status " + state.id);
+    const result = {
+      mode: state.result?.mode,
+      baseSha: state.result?.baseSha,
+      ...receipt,
+      ...(state.result?.files ? { files: state.result.files } : {})
+    };
     if (result.id !== state.id) throw new Error("receipt_mismatch");
-    if (result.status === "deployed") await editor.publicationComplete(owner, { ...state, result });
-    await editor.publication(owner, { ...state, result }, state.id);
-    return publicState({ ...state, result });
+    if (result.code === "receipt_missing" && state.result) {
+      return active.has(state.result.status) ? { ...publicState(state), ...receipt } : publicState(state);
+    }
+    if (JSON.stringify(state.result) !== JSON.stringify(result)) {
+      if (result.status === "deployed" && state.result?.status !== "deployed")
+        await editor.publicationComplete(owner, { ...state, result });
+      await editor.publication(owner, { ...state, result }, state.id);
+    }
+    return { ...publicState({ ...state, result }), ...(logs ? { logs } : {}) };
   } catch {
-    return publicState({ ...state, result: { ...state.result, status: "unknown", code: "connection" } });
+    const value = publicState(state);
+    return active.has(value.status) ? { ...value, status: "unknown", code: "connection" } : value;
   }
 }
-function watch(owner) {
-  if (watchers.has(owner)) return;
-  let busy = false;
+function watch(owner, initial) {
+  if (watchers.has(owner) || !active.has(initial?.status)) return;
+  let previous;
+  const schedule = delay => {
+    const timer = setTimeout(tick, delay);
+    timer.unref?.();
+    watchers.set(owner, timer);
+  };
   const tick = async () => {
-    if (busy) return;
-    busy = true;
     try {
-      const value = await status(owner);
-      realtime.emitLocalUser(owner, "code-editor:publication", value);
-      if (!active.has(value.status)) {
-        clearInterval(watchers.get(owner));
-        watchers.delete(owner);
+      const value = await status(owner, { live: true });
+      const signature = JSON.stringify(value);
+      if (signature !== previous) {
+        previous = signature;
+        realtime.emitLocalUser(owner, "code-editor:publication", value);
       }
+      if (!active.has(value.status)) {
+        watchers.delete(owner);
+        return;
+      }
+      schedule(
+        value.status !== "unknown" && (streamingSteps.has(value.step) || value.status === "queued") ? 2000 : 8000
+      );
     } catch {
-    } finally {
-      busy = false;
+      schedule(8000);
     }
   };
-  const timer = setInterval(tick, 10000);
-  timer.unref?.();
-  watchers.set(owner, timer);
+  schedule(1000);
 }
 const submissions = new Set();
 function revision(snapshot) {
@@ -120,7 +140,7 @@ async function publish(owner, expected, options = {}) {
   try {
     const previous = await status(owner);
     if (active.has(previous.status)) {
-      watch(owner);
+      watch(owner, previous);
       return previous;
     }
     const snapshot = await editor.publicationSnapshot(owner);
@@ -155,6 +175,8 @@ async function publish(owner, expected, options = {}) {
         id,
         status: "unknown",
         mode,
+        liveProgress: true,
+        ...(mode === "apply" ? { tests: runTests ? "pending" : "skipped" } : {}),
         baseSha: snapshot.baseSha,
         files: snapshot.files.map(file => file.path)
       }
@@ -185,7 +207,7 @@ async function publish(owner, expected, options = {}) {
           : { ...state.result, status: "unknown", code: "connection" };
     }
     await editor.publication(owner, state, id);
-    if (active.has(state.result.status)) watch(owner);
+    watch(owner, state.result);
     return publicState(state);
   } finally {
     submissions.delete(owner);
@@ -197,7 +219,11 @@ async function log(owner, phase, offset, receiptId) {
   if (!/^[a-f0-9]{24}$/.test(id || "")) return { lines: [], next: null, truncated: false };
   if (id !== state.id && !(state.history || []).some(item => item.id === id))
     throw new AppError(404, "code_editor.missing");
-  if (!/^(runner|checks|build|push)$/.test(phase) || !/^[0-9]{1,6}$/.test(offset) || Number(offset) > 262144)
+  if (
+    !/^(runner|checks|tests|build|rollout|push)$/.test(phase) ||
+    !/^[0-9]{1,6}$/.test(offset) ||
+    Number(offset) > 262144
+  )
     throw new AppError(400, "errors.bad_request");
   return updates.run("editor-log " + id + " " + phase + " " + offset);
 }

@@ -746,6 +746,17 @@ test(
       const applied = [],
         pushed = [],
         logOffsets = [];
+      const testedReceipt = { id: "b".repeat(24), mode: "apply", liveProgress: true };
+      const skippedReceipt = {
+        id: "c".repeat(24),
+        mode: "apply",
+        liveProgress: true,
+        status: "failed",
+        step: "build",
+        tests: "skipped",
+        exitStatus: 23,
+        logs: { build: { lines: ["Docker build started", "Docker build failed"] } }
+      };
       await own.page.setRequestInterception(true);
       const interceptPublication = req => {
         if (req.url().endsWith("/code-editor/changes"))
@@ -788,20 +799,17 @@ test(
             contentType: "application/json",
             body: JSON.stringify({
               success: true,
-              data: payload.runTests
-                ? { id: "b".repeat(24), mode: "apply", status: "queued", step: "checks" }
-                : {
-                    id: "c".repeat(24),
-                    mode: "apply",
-                    status: "failed",
-                    step: "build",
-                    tests: "skipped",
-                    exitStatus: 23
-                  }
+              data: payload.runTests ? { ...testedReceipt, status: "queued" } : skippedReceipt
             })
           });
         }
         const url = new URL(req.url());
+        if (url.pathname.endsWith("/code-editor/publication/history"))
+          return req.respond({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({ success: true, data: [skippedReceipt] })
+          });
         if (url.pathname.endsWith("/code-editor/publication/log") && url.searchParams.get("phase") === "build") {
           const offset = Number(url.searchParams.get("offset"));
           logOffsets.push(offset);
@@ -850,26 +858,74 @@ test(
 
       await openApply();
       await own.page.$eval(".swal2-confirm", e => e.click());
-      await own.page.waitForSelector("[data-code-editor] [role=status] details summary");
+      const release = "[data-editor-release]";
+      await own.page.waitForSelector(release + ' [role="progressbar"][aria-valuenow="0"]');
       assert.deepEqual(applied, [{ revision: "a".repeat(64), runTests: true }]);
+      await own.page.waitForFunction(() => window.App.socket.connected);
+      const live = (step, logs) =>
+        services.realtime.emitLocalUser(String(owner._id), "code-editor:publication", {
+          ...testedReceipt,
+          status: "checking",
+          step,
+          logs
+        });
+      live("runner", { runner: { lines: ["Installing dependencies"] } });
+      await own.page.waitForFunction(
+        selector => document.querySelector(selector + " pre")?.textContent === "Installing dependencies",
+        {},
+        release
+      );
+      live("tests", {
+        runner: { lines: ["Installing dependencies", "Ready"] },
+        checks: { lines: ["Source checks passed"] },
+        tests: { lines: ["Test 1 passed"] }
+      });
+      await own.page.waitForFunction(
+        selector => document.querySelector(selector + " pre")?.textContent === "Test 1 passed",
+        {},
+        release
+      );
+      assert.ok(await own.page.$(release + ' [data-release-step="runner"][data-state="done"]'));
+      assert.ok(await own.page.$(release + ' [data-release-step="tests"][aria-current="step"]'));
+      assert.equal(
+        await own.page.$eval(release + " [role=progressbar]", bar => bar.getAttribute("aria-valuenow")),
+        "50"
+      );
+      live("tests", { tests: { lines: ["Test 1 passed", "Test 2 passed"] } });
+      await own.page.waitForFunction(
+        selector => document.querySelector(selector + " pre")?.textContent === "Test 1 passed\nTest 2 passed",
+        {},
+        release
+      );
 
       await openApply();
       await own.page.$eval('.swal2-radio input[value="skip"]', e => e.click());
       await own.page.$eval(".swal2-confirm", e => e.click());
-      const buildDetails = "[data-code-editor] [role=status] details:nth-of-type(3)";
+      const buildLog = release + ' [data-editor-release-log="build"]';
       await own.page.waitForFunction(
         selector => {
-          const detail = document.querySelector(selector);
+          const panel = document.querySelector(selector);
           return (
-            detail?.querySelector("summary")?.textContent === "Build Docker image" &&
-            detail.parentElement.innerText.includes("Release stopped") &&
-            detail.parentElement.innerText.includes("Tests skipped by operator") &&
-            detail.parentElement.innerText.includes("Exit status: 23")
+            panel?.querySelector('[data-release-step="build"][data-state="failed"]') &&
+            panel.innerText.includes("Release stopped") &&
+            panel.innerText.includes("Tests skipped by operator") &&
+            panel.innerText.includes("Exit status: 23")
           );
         },
         {},
-        buildDetails
+        release
       );
+      assert.ok(await own.page.$(release + ' [data-release-step="tests"][data-state="skipped"]'));
+      await own.page.$eval(buildLog, e => e.click());
+      await own.page.waitForFunction(
+        selector => document.querySelector(selector + " pre")?.textContent.includes("Docker build failed"),
+        {},
+        release
+      );
+      const buildDetails = ".swal2-html-container > div > details details:nth-of-type(4)";
+      await own.page.$eval('[data-editor-action="publication_history"]', e => e.click());
+      await own.page.waitForSelector(".swal2-html-container > div > details > summary", { visible: true });
+      await own.page.$eval(".swal2-html-container > div > details > summary", e => e.click());
       await own.page.$eval(buildDetails + " summary", e => e.click());
       await own.page.waitForFunction(
         selector => document.querySelector(selector + " pre")?.textContent.includes("Docker build started"),
@@ -890,6 +946,7 @@ test(
         buildDetails
       );
       assert.deepEqual(logOffsets, [0, 1], "load each page of build logs once");
+      await own.page.$eval(".swal2-confirm", e => e.click());
       assert.deepEqual(applied, [
         { revision: "a".repeat(64), runTests: true },
         { revision: "a".repeat(64), runTests: false }

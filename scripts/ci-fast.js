@@ -17,6 +17,11 @@ function run(command, args, label) {
   if (result.status !== 0) process.exit(result.status || 1);
 }
 
+function runTests(command, args, label) {
+  if (process.env.QUANGIT_EDITOR_CHECK_PHASES === "1") process.stdout.write("QUANGIT_EDITOR_CHECK_PHASE tests\n");
+  run(command, args, label);
+}
+
 function getChangedFiles() {
   if (process.env.CI_CHANGED_FILES) {
     return process.env.CI_CHANGED_FILES.split(/\r?\n/)
@@ -64,7 +69,7 @@ run(process.execPath, ["scripts/check-project.js"], "Project static checks");
 run(process.execPath, ["scripts/release-hygiene.js"], "Release hygiene");
 
 if (allUnit) {
-  run("npm", ["run", "test:unit"], "Standard or Full mode: all unit tests");
+  runTests("npm", ["run", "test:unit"], "Standard or Full mode: all unit tests");
   process.exit(0);
 }
 
@@ -80,7 +85,7 @@ const broadImpact = [
 ].some(file => changed.includes(file));
 
 if (broadImpact) {
-  run("npm", ["run", "test:unit"], "Shared core changed: all unit tests");
+  runTests("npm", ["run", "test:unit"], "Shared core changed: all unit tests");
   process.exit(0);
 }
 
@@ -394,7 +399,7 @@ const taskAndOtherCore = changed.some(file => taskScope.test(file)) && coreFiles
 
 if (coreSourceChanged && (tests.size === 0 || unknownCore || taskAndOtherCore)) {
   process.stdout.write("\nNo safe targeted mapping for changed core source; using all unit tests.\n");
-  run("npm", ["run", "test:unit"], "Fallback: all unit tests");
+  runTests("npm", ["run", "test:unit"], "Fallback: all unit tests");
   process.exit(0);
 }
 
@@ -407,4 +412,4 @@ const selected = [...tests].sort();
 process.stdout.write(`\nSelected ${selected.length} targeted unit test file(s):\n`);
 for (const file of selected) process.stdout.write(` - ${file}\n`);
 
-run(process.execPath, ["--test", ...selected], "Targeted unit tests");
+runTests(process.execPath, ["--test", ...selected], "Targeted unit tests");

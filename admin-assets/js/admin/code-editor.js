@@ -661,7 +661,12 @@
       body.append(tools);
       syncHost = node("div", "", "mb-3");
       body.append(syncHost);
-      await ctx.loadScript("/api/admin/assets/js/admin-operations-tools.js");
+      await Promise.all(
+        ["/api/admin/assets/js/admin-operations-tools.js", "/api/admin/assets/js/admin-release-progress.js"].map(
+          ctx.loadScript
+        )
+      );
+      if (!alive()) return;
       const sourceOperations = node("details", "", "mb-5");
       sourceOperations.append(node("summary", App.t("admin_ops.source_title"), "fw-bold py-3"));
       const sourceOperationsHost = node("div");
@@ -692,7 +697,7 @@
       addAction(releaseTools, "publication_history", showPublicationHistory);
       changesHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost = node("div", "", "text-break fs-7 mb-4");
-      publicationHost.setAttribute("role", "status");
+      publicationHost.dataset.editorRelease = "";
       body.append(versionHost, releaseTools, changesHost, publicationHost);
       const upload = node("div", "", "border rounded p-3 mb-4");
       const fileInput = node("input", "", "form-control");
@@ -1036,24 +1041,183 @@
       themeObserver = new MutationObserver(() => monaco.editor.setTheme(theme()));
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });
       update();
+      App.socket?.on("code-editor:publication", onPublication);
+      App.socket?.on("connect", onPublicationConnect);
+      App.socket?.on("disconnect", onPublicationDisconnect);
       await refresh();
       await loadSyncStatus().catch(notify);
       await loadPublication().catch(notify);
       await loadIdentity().catch(() => {});
-      App.socket?.on("code-editor:publication", onPublication);
-      App.socket?.on("connect", onPublicationConnect);
     }
-    let renderedPublication;
+    const releaseText = key => App.t(["release_progress", key].join("."));
+    const logPhases = receipt => [
+      "runner",
+      "checks",
+      ...(receipt.liveProgress ? ["tests"] : []),
+      ...(receipt.mode === "check"
+        ? []
+        : receipt.mode === "apply"
+          ? ["build", ...(receipt.liveProgress ? ["rollout"] : [])]
+          : ["push"])
+    ];
+    const phaseLabel = (phase, receipt) =>
+      t("release_phase_" + (phase === "checks" && receipt.liveProgress ? "static" : phase));
+    const completed = new Set(["checked", "applied", "deployed"]);
+    const previousReceipts = new Set();
+    let publicationDisplay,
+      publicationVersion = 0;
+    function createPublicationDisplay(id) {
+      const ui = window.AdminReleaseProgress;
+      const timeline = ui.createTimeline();
+      const details = node("div", "", "text-muted d-flex flex-wrap align-items-center gap-2 my-3");
+      const connection = node("div", "", "text-muted fs-8 mb-2");
+      connection.setAttribute("role", "status");
+      const controls = node("div", "", "nav nav-pills flex-wrap gap-1 mb-2");
+      const logHost = node("div");
+      publicationHost.replaceChildren(timeline.element, details, connection, controls, logHost);
+      const views = new Map();
+      let selected = "journal",
+        manual = false,
+        renderedReceipt,
+        renderedPhases;
+      const select = (phase, jump = false) => {
+        selected = phase;
+        for (const [key, { control }] of views) {
+          control.classList.toggle("active", key === phase);
+          control.setAttribute("aria-pressed", String(key === phase));
+        }
+        const view = views.get(phase);
+        if (view && logHost.firstChild !== view.log.element) {
+          logHost.replaceChildren(view.log.element);
+          if (jump) view.log.follow();
+        }
+      };
+      const render = data => {
+        const { logs, ...receipt } = data;
+        const signature = JSON.stringify(receipt);
+        const stateChanged = signature !== renderedReceipt;
+        renderedReceipt = signature;
+        if (stateChanged) {
+          const mode = receipt.mode || "push";
+          const phases = [
+            ...(mode === "push" ? ["github_app"] : []),
+            "preparing",
+            "runner",
+            "checks",
+            ...(receipt.liveProgress ? ["tests"] : []),
+            ...(mode === "apply"
+              ? ["build", ...(receipt.liveProgress ? ["rollout"] : [])]
+              : mode === "push"
+                ? ["pushing", "create_pr", "ci", "merge", "deploy"]
+                : [])
+          ];
+          const status = completed.has(receipt.status)
+            ? "done"
+            : receipt.status === "failed"
+              ? "failed"
+              : receipt.status === "unknown"
+                ? "unknown"
+                : receipt.status === "queued"
+                  ? "waiting"
+                  : "running";
+          const skip =
+            receipt.tests === "skipped" ? ["runner", "checks", "tests"] : receipt.unitTestsSkipped ? ["tests"] : [];
+          const step = receipt.step || (status === "failed" || status === "running" ? phases[0] : null);
+          timeline.render({
+            label: t(mode === "apply" ? "apply_release" : mode === "check" ? "check_release" : "publish"),
+            summary: t("release_" + receipt.status),
+            status,
+            steps: ui.orderedSteps(phases, phase => phaseLabel(phase, receipt), { step, status, skip })
+          });
+          connection.textContent = ["done", "failed"].includes(status)
+            ? ""
+            : releaseText(receipt.code === "connection" || !App.socket?.connected ? "reconnecting" : "live");
+          const wanted = ["journal", ...logPhases(receipt).filter(phase => !skip.includes(phase))];
+          for (const phase of wanted) {
+            if (views.has(phase)) {
+              if (phase === "checks") views.get(phase).control.textContent = phaseLabel(phase, receipt);
+              continue;
+            }
+            const label = phase === "journal" ? releaseText("journal") : phaseLabel(phase, receipt);
+            const control = button(
+              label,
+              () => {
+                manual = true;
+                select(phase, true);
+              },
+              "btn btn-sm nav-link px-2 py-1"
+            );
+            control.dataset.editorReleaseLog = phase;
+            const log = ui.createLog(label);
+            views.set(phase, { control, log });
+          }
+          const signature = wanted.join(",");
+          if (signature !== renderedPhases) {
+            renderedPhases = signature;
+            controls.replaceChildren(...wanted.map(phase => views.get(phase).control));
+          }
+          const observed = (receipt.events || []).map(event => {
+            const stage = event.phase
+              ? App.t(`update_management.steps.${event.phase}`)
+              : event.step
+                ? phaseLabel(event.step, receipt)
+                : "";
+            return [App.formatDateTime(event.at), t("release_" + event.status), stage].filter(Boolean).join(" · ");
+          });
+          if (receipt.createdAt)
+            observed.unshift([App.formatDateTime(receipt.createdAt), t("release_queued")].join(" · "));
+          if (!observed.length || !receipt.events?.length) {
+            observed.push(
+              [t("release_" + receipt.status), receipt.step && phaseLabel(receipt.step, receipt)]
+                .filter(Boolean)
+                .join(" · ")
+            );
+          }
+          views.get("journal").log.update(observed.join("\n"));
+          const runningLog = step === "pushing" ? "push" : step;
+          select(
+            !manual && status === "running" && wanted.includes(runningLog)
+              ? runningLog
+              : wanted.includes(selected)
+                ? selected
+                : "journal",
+            true
+          );
+          renderPublicationDetails(details, receipt);
+        }
+        if (logs)
+          for (const [phase, log] of Object.entries(logs)) {
+            if (!Array.isArray(log?.lines)) continue;
+            const text = log.lines.join("\n");
+            views.get(phase)?.log.update(log.truncated ? t("release_log_truncated") + "\n" + text : text);
+          }
+      };
+      return {
+        id,
+        render,
+        reconnecting: () => {
+          if (connection.textContent) connection.textContent = releaseText("reconnecting");
+        },
+        connected: () => {
+          if (connection.textContent) connection.textContent = releaseText("live");
+        }
+      };
+    }
     function renderPublication(data) {
       if (!alive() || !publicationHost) return;
-      const signature = JSON.stringify(data || {});
-      if (signature === renderedPublication) return;
-      renderedPublication = signature;
-      publicationHost.replaceChildren();
-      if (!data?.status) return;
-      publicationHost.append(
-        node("div", t("release_" + data.status) + (data.code ? " · " + t("release_" + data.code) : ""))
-      );
+      if (!data?.status || !data.id) {
+        if (data?.status === "unchanged") App.toast(t("release_unchanged"));
+        return;
+      }
+      if (publicationDisplay?.id !== data.id) {
+        if (publicationDisplay) previousReceipts.add(publicationDisplay.id);
+        publicationDisplay = createPublicationDisplay(data.id);
+      }
+      publicationDisplay.render(data);
+    }
+    function renderPublicationDetails(host, data) {
+      host.replaceChildren();
+      if (data.code) host.append(node("span", t("release_" + data.code), "text-warning-emphasis"));
       if (data.failure?.reason) {
         const label = (group, code) => {
           if (!/^[a-z0-9_.-]{1,95}$/.test(code || "")) return "";
@@ -1061,7 +1225,7 @@
           const translated = App.t(key);
           return translated === key ? code : translated;
         };
-        publicationHost.append(
+        host.append(
           node(
             "div",
             App.t("update_management.action_error", {
@@ -1077,21 +1241,17 @@
         );
         const settings = node("a", App.t("update_management.app.open_settings"), "btn btn-sm btn-light-primary mt-2");
         settings.href = "/admin?tab=core&coreTab=githubCenter&githubConfig=1";
-        publicationHost.append(settings);
+        host.append(settings);
       }
       if (data.repository && data.branch)
-        publicationHost.append(node("div", data.repository + " · " + data.branch, "text-muted text-break"));
-      if (data.step) publicationHost.append(node("div", t("release_step", { step: t("release_phase_" + data.step) })));
-      if (data.tests) publicationHost.append(node("div", t("release_tests_" + data.tests)));
-      if (data.retryable) publicationHost.append(node("p", t("release_resume_pr"), "text-muted"));
+        host.append(node("span", data.repository + " · " + data.branch, "text-break"));
+      if (data.tests) host.append(node("span", t("release_tests_" + data.tests)));
+      if (data.retryable) host.append(node("span", t("release_resume_pr")));
       if (Number.isInteger(data.exitStatus))
-        publicationHost.append(node("div", t("release_exit_status", { code: data.exitStatus })));
-      if (data.id) {
-        publicationHost.append(node("code", t("release_receipt", { id: data.id }), "d-block text-break"));
-        appendReceiptLogs(publicationHost, data);
-      }
-      if (data.sha) publicationHost.append(node("code", data.sha.slice(0, 12), "d-block"));
-      if (data.mergeSha) publicationHost.append(node("code", data.mergeSha.slice(0, 12), "d-block"));
+        host.append(node("span", t("release_exit_status", { code: data.exitStatus })));
+      if (data.id) host.append(node("code", t("release_receipt", { id: data.id }), "text-break"));
+      if (data.sha) host.append(node("code", data.sha.slice(0, 12)));
+      if (data.mergeSha) host.append(node("code", data.mergeSha.slice(0, 12)));
       for (const [key, value] of [
         ["pull_request", data.url],
         ["ci_link", data.ciUrl]
@@ -1102,14 +1262,11 @@
         link.href = value;
         link.target = "_blank";
         link.rel = "noopener";
-        publicationHost.append(link);
+        host.append(link);
       }
     }
     function appendReceiptLogs(host, receipt) {
-      const phases =
-        receipt.mode === "check"
-          ? ["runner", "checks"]
-          : ["runner", "checks", receipt.mode === "apply" ? "build" : "push"];
+      const phases = logPhases(receipt);
       for (const phase of phases) {
         const detail = node("details", "", "my-2");
         const output = node("pre", "", "text-wrap text-break bg-light rounded p-3 mb-1");
@@ -1138,7 +1295,7 @@
             more.disabled = false;
           }
         }
-        detail.append(node("summary", t("release_phase_" + phase), "cursor-pointer fw-semibold"), output, more);
+        detail.append(node("summary", phaseLabel(phase, receipt), "cursor-pointer fw-semibold"), output, more);
         detail.addEventListener("toggle", () => {
           if (detail.open && offset === 0) page().catch(notify);
         });
@@ -1146,24 +1303,40 @@
       }
     }
     function loadPublication() {
-      if (!publicationPending)
+      if (!publicationPending) {
+        const version = publicationVersion;
         publicationPending = request(base + "/publication", { signal: signal.signal })
           .then(data => {
-            renderPublication(data);
+            if (version === publicationVersion) renderPublication(data);
             return data;
           })
           .finally(() => {
             publicationPending = null;
           });
+      }
       return publicationPending;
     }
     function onPublication(data) {
+      if (previousReceipts.has(data?.id)) return;
+      publicationVersion++;
       renderPublication(data);
       if (["deployed", "applied"].includes(data?.status)) loadIdentity().catch(() => {});
     }
     function onPublicationConnect() {
+      publicationDisplay?.connected();
       loadPublication().catch(notify);
       loadIdentity().catch(() => {});
+    }
+    function onPublicationDisconnect() {
+      publicationDisplay?.reconnecting();
+    }
+    async function submitPublication(action, payload) {
+      const version = publicationVersion;
+      const data = await mutate(action, payload);
+      if (data && (version === publicationVersion || publicationDisplay?.id !== data.id)) {
+        publicationVersion++;
+        renderPublication(data);
+      }
     }
     async function loadIdentity() {
       const data = await request(base + "/publication/identity", { signal: signal.signal });
@@ -1212,8 +1385,7 @@
     async function checkRelease() {
       const changes = await changesForRelease();
       if (!changes) return;
-      const data = await mutate("check-release", { revision: changes.revision });
-      if (data) renderPublication(data);
+      await submitPublication("check-release", { revision: changes.revision });
     }
     function showDiffReview(summary, file, diff, reads, disposeDiffs) {
       const detail = node("details", "", "border rounded my-2 p-2");
@@ -1442,8 +1614,7 @@
         App.toast(t("save_all_first"), true);
         return;
       }
-      const data = await mutate("apply", { revision: changes.revision, runTests: selection.value === "run" });
-      if (data) renderPublication(data);
+      await submitPublication("apply", { revision: changes.revision, runTests: selection.value === "run" });
     }
     async function publish() {
       const changes = await changesForRelease();
@@ -1456,12 +1627,11 @@
         App.toast(t("save_all_first"), true);
         return;
       }
-      const data = await mutate("publish", {
+      await submitPublication("publish", {
         revision: changes.revision,
         repository: target.repository,
         ...selection.value
       });
-      if (data) renderPublication(data);
     }
     return {
       views: { codeEditor: render },
@@ -1469,6 +1639,7 @@
         disposed = true;
         App.socket?.off("code-editor:publication", onPublication);
         App.socket?.off("connect", onPublicationConnect);
+        App.socket?.off("disconnect", onPublicationDisconnect);
         generation++;
         treeGeneration++;
         clearTimeout(typingTimer);

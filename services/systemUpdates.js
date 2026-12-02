@@ -95,7 +95,7 @@ function allowed(command) {
     command === "assistant-status" ||
     editorSubmission.test(command) ||
     /^editor-status [a-f0-9]{24}$/.test(command) ||
-    /^editor-log [a-f0-9]{24} (runner|checks|build|push) [0-9]{1,6}$/.test(command) ||
+    /^editor-log [a-f0-9]{24} (runner|checks|tests|build|rollout|push) [0-9]{1,6}$/.test(command) ||
     /^editor-tools [a-f0-9]{24} (start|state|input|resize|interrupt|debug|file|stop)$/.test(command) ||
     /^editor-git [a-f0-9]{40}$/.test(command) ||
     /^docker-inventory (0|[1-9][0-9]{0,4})$/.test(command) ||
@@ -575,7 +575,8 @@ async function status() {
 
 async function readProduction(force = false) {
   if (pendingProduction) return pendingProduction;
-  if (!force && cachedProduction && Date.now() - productionReadAt < 10000) return cachedProduction;
+  const interval = productionRunning(cachedProduction) ? 1500 : 10000;
+  if (!force && cachedProduction && Date.now() - productionReadAt < interval) return cachedProduction;
   pendingProduction = (async () => {
     try {
       cachedProduction = await run("production-status");
@@ -591,10 +592,23 @@ async function readProduction(force = false) {
 }
 
 async function refreshProduction() {
-  const previous = cachedProduction;
   const data = await readProduction(true);
-  if (stable(previous) !== stable(data)) emitAll("system:updates:production", data);
+  publishProduction(data);
+  if (watchers.size && productionRunning(data)) startTimer();
   return data;
+}
+
+let publishedProduction;
+function publishProduction(data) {
+  if (!watchers.size || stable(publishedProduction) === stable(data)) return;
+  publishedProduction = data;
+  emitAll("system:updates:production", data);
+}
+
+function productionRunning(data) {
+  return data?.runs?.some(run =>
+    ["queued", "in_progress", "waiting", "pending", "requested", "requested_unconfirmed"].includes(run.status)
+  );
 }
 
 function acceptSetup(data) {
@@ -751,6 +765,7 @@ async function publishChanges(data, { forceMeta = false } = {}) {
     lastPublished = data;
     return;
   }
+  if (data?.production) publishProduction(data.production);
 
   const previous = lastPublished;
   if (!previous) {
@@ -818,7 +833,7 @@ async function refreshAndPublish() {
     const data = await status();
     await publishChanges(data);
     if (["queued", "running"].includes(data?.state?.status) && watchers.size) startTimer();
-    else if (ciRunning(data) && watchers.size) startTimer();
+    else if ((ciRunning(data) || productionRunning(data.production)) && watchers.size) startTimer();
     else stopTimer();
   } finally {
     busy = false;
@@ -892,7 +907,7 @@ async function subscribe(socket) {
     productionTimer.unref?.();
   }
   if (["queued", "running"].includes(data?.state?.status)) startTimer();
-  if (ciRunning(data)) startTimer();
+  if (ciRunning(data) || productionRunning(data.production)) startTimer();
   return data;
 }
 
@@ -903,6 +918,7 @@ function unsubscribe(socket) {
     clearInterval(productionTimer);
     productionTimer = null;
     lastPublished = null;
+    publishedProduction = null;
   }
 }
 
@@ -912,6 +928,7 @@ function close() {
   productionTimer = null;
   stopTimer();
   lastPublished = null;
+  publishedProduction = null;
 }
 
 module.exports = {

@@ -6,9 +6,12 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     metaVersion = 0,
     stateVersion = 0,
     logVersion = 0,
+    productionVersion = 0,
     watchGeneration = 0,
     actionBusy = false;
   const socket = window.App?.socket;
+  const progressUI = window.AdminReleaseProgress;
+  const progressText = (key, vars) => App.t(["release_progress", key].join("."), vars);
   let disposed = false;
   let state = {};
   let productionSnapshot = null;
@@ -16,6 +19,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   let currentJobId = null;
   let selectedRun = new URLSearchParams(location.search).get("deployRun");
   if (!/^(?:\d{1,20}-\d{1,5}|request-[a-f0-9]{24})$/.test(selectedRun || "")) selectedRun = null;
+  let productionSelectionSet = Boolean(selectedRun);
   const rollbackSha = new URLSearchParams(location.search).get("rollbackSha");
   let productionRunSignature;
 
@@ -136,10 +140,13 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const productionRuns = node("div");
   const evidenceStatus = node("div", "", "mb-4");
   const productionNotice = node("div", "", "text-danger mb-3");
+  const productionLive = node("div", "", "text-muted fs-8 mb-2");
+  productionLive.setAttribute("role", "status");
   productionNotice.setAttribute("role", "status");
   evidenceStatus.setAttribute("role", "status");
   productionBody.append(
     node("h3", productionLabel("deploy_production"), "fw-bold"),
+    productionLive,
     productionNotice,
     filterRow,
     productionRuns,
@@ -209,6 +216,99 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     return a;
   };
   const productionRunKey = run => (run.runId ? run.runId + "-" + run.attempt : "request-" + run.correlation);
+  const hostSteps = [
+    "checking_host",
+    "building_image",
+    "verified_backup_and_journal",
+    "checkout_and_compose",
+    "start_app",
+    "start_manager",
+    "provider_smoke_and_commit"
+  ];
+  const workflowStepState = step => {
+    const outcome = step.conclusion || step.status;
+    if (outcome === "success") return "done";
+    if (["skipped", "cancelled", "neutral"].includes(outcome)) return "skipped";
+    if (failedStatuses.has(outcome)) return "failed";
+    if (outcome === "in_progress") return "running";
+    return "waiting";
+  };
+  function productionProgress(run, status) {
+    const verified = status === "deployed";
+    const noChange = ["up_to_date", "no_app_changes"].includes(status);
+    const failed = failedStatuses.has(status) || status === "cancelled";
+    const warning = warningStatuses.has(status);
+    const stage = hostSteps.includes(run.host?.phase)
+      ? run.host.phase
+      : run.journal?.findLast(event => hostSteps.includes(event.phase))?.phase;
+    const hostFinished = verified || run.host?.phase === "post_verification_pending" || run.host?.phase === "deployed";
+    const phaseState = hostFinished
+      ? "done"
+      : noChange
+        ? "skipped"
+        : failed
+          ? "failed"
+          : warning
+            ? "unknown"
+            : stage
+              ? "running"
+              : "waiting";
+    const steps = progressUI.orderedSteps(hostSteps, phase => progressText("host." + phase), {
+      status: phaseState,
+      step: stage,
+      skip: noChange ? hostSteps.filter(id => id !== "checking_host") : []
+    });
+    const verification = (run.steps || []).find(
+      step => step.name?.split(" / ").at(-1) === "Verify exact commit and tested PR evidence"
+    );
+    steps.unshift({
+      id: "release-gate",
+      label: deploymentPhaseLabel("deploy_verify_ci"),
+      status: verification ? workflowStepState(verification) : stage || hostFinished || noChange ? "done" : "waiting"
+    });
+    const approval = steps.find(step => step.id === "checking_host");
+    if (noChange) approval.status = "done";
+    steps.push({
+      id: "runtime",
+      label: progressText("verify_runtime"),
+      status: verified
+        ? "done"
+        : noChange
+          ? "skipped"
+          : warning
+            ? "unknown"
+            : hostFinished && !failed
+              ? "running"
+              : "waiting"
+    });
+    const state =
+      verified || noChange
+        ? "done"
+        : failed
+          ? "failed"
+          : warning
+            ? "unknown"
+            : run.status === "in_progress"
+              ? "running"
+              : "waiting";
+    return { steps, status: state, summary: productionStatusLabel({ status }) };
+  }
+  const productionLogs = new Map();
+  function productionJournal(run) {
+    const entries = (run.journal || [])
+      .map(event => {
+        const message = Number.isInteger(event.buildStep)
+          ? progressText("build_step", { step: event.buildStep, status: progressText("build." + event.status) })
+          : [deploymentPhaseLabel(event.phase), deploymentReason(event.reason)].filter(Boolean).join(" · ");
+        return message ? [event.at && date(event.at), message].filter(Boolean).join(" · ") : "";
+      })
+      .filter(Boolean);
+    if (!entries.length || (run.host?.phase && run.journal?.at(-1)?.phase !== run.host.phase)) {
+      const phase = deploymentPhaseLabel(run.host?.phase);
+      if (phase) entries.push([phase, deploymentReason(run.host?.reason)].filter(Boolean).join(" · "));
+    }
+    return entries.join("\n");
+  }
   const duration = (startedAt, finishedAt) => {
     const elapsed = Date.parse(finishedAt) - Date.parse(startedAt);
     return Number.isFinite(elapsed) && elapsed >= 0
@@ -216,6 +316,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       : "";
   };
   const selectRun = key => {
+    productionSelectionSet = true;
     selectedRun = key;
     const url = new URL(location.href);
     if (key) url.searchParams.set("deployRun", key);
@@ -232,7 +333,10 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         (!dateFilter.value || String(run.startedAt || "").startsWith(dateFilter.value))
       );
     });
-    const signature = JSON.stringify(runs);
+    const liveKeys = new Set(runs.map(productionRunKey));
+    for (const key of productionLogs.keys()) if (!liveKeys.has(key)) productionLogs.delete(key);
+    const signature = JSON.stringify(runs.map(({ journal, ...run }) => run));
+    for (const run of runs) productionLogs.get(productionRunKey(run))?.update(productionJournal(run));
     if (signature === productionRunSignature) return;
     productionRunSignature = signature;
     const focused = document.activeElement;
@@ -248,7 +352,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       const key = productionRunKey(run);
       const entry = node("details", "", "border-bottom py-3");
       entry.dataset.productionRun = key;
-      entry.open = key === (selectedRun || (runs[0] && productionRunKey(runs[0])));
+      entry.open = key === (selectedRun || (!productionSelectionSet && runs[0] && productionRunKey(runs[0])));
       const elapsed = duration(run.startedAt, run.updatedAt);
       const status = deploymentStatus(run);
       const tone =
@@ -265,13 +369,16 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       row.addEventListener("click", event => {
         event.preventDefault();
         const open = !entry.open;
-        for (const sibling of productionRuns.querySelectorAll("details")) sibling.open = false;
+        for (const sibling of productionRuns.querySelectorAll(":scope > details")) sibling.open = false;
         if (open) entry.open = true;
         selectRun(open ? key : null);
         productionRunSignature = undefined;
       });
       entry.append(row);
-      const content = node("div", "", "mt-2 ps-4");
+      const content = node("div", "", "mt-2");
+      const timeline = progressUI.createTimeline(productionLabel("deploy_production"));
+      timeline.render(productionProgress(run, status));
+      content.append(timeline.element);
       const link = githubRunLink(run);
       if (link) content.append(link);
       if (
@@ -319,6 +426,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
           if (reason) content.append(node("div", reason, "text-warning-emphasis text-break"));
         }
       }
+      const workflow = node("details", "", "my-3");
+      workflow.append(node("summary", progressText("workflow_steps"), "cursor-pointer fw-semibold"));
       for (const step of run.steps || []) {
         const result = step.conclusion || step.status || "pending";
         const style = failedStatuses.has(result)
@@ -326,7 +435,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
             ? "text-warning-emphasis"
             : "text-danger-emphasis"
           : "text-muted";
-        content.append(
+        workflow.append(
           node(
             "div",
             [deploymentStepLabel(step.name), productionStatusLabel(step), duration(step.startedAt, step.finishedAt)]
@@ -336,12 +445,29 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
           )
         );
       }
+      if (run.steps?.length) content.append(workflow);
       if (!run.steps?.length && !run.jobsError)
         content.append(node("p", App.t("frontend.admin_updates.steps_unavailable"), "text-muted mb-0"));
+      let log = productionLogs.get(key);
+      if (!log) {
+        log = progressUI.createLog(progressText("journal"));
+        productionLogs.set(key, log);
+      }
+      const journal = node("div", "", "mt-3");
+      journal.append(log.element);
+      content.append(journal);
       entry.append(content);
       productionRuns.append(entry);
-      if (key === focusedRun)
-        (focused.tagName === "A" && entry.open && link ? link : row).focus({ preventScroll: true });
+      log.update(productionJournal(run));
+      if (key === focusedRun) {
+        const target =
+          log.element.contains(focused) && entry.open
+            ? focused
+            : focused.tagName === "A" && entry.open && link
+              ? link
+              : row;
+        target.focus({ preventScroll: true });
+      }
     }
     if (!runs.length) productionRuns.append(node("p", productionLabel("no_deployment"), "text-muted"));
   };
@@ -352,6 +478,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const renderProduction = data => {
     if (!active() || !data) return;
     productionSnapshot = data;
+    patchProductionConnection();
     productionNotice.textContent = data.transportError
       ? App.t("update_management.action_error", {
           ...data.transportError,
@@ -861,13 +988,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const progressEmpty = node("div", App.t("frontend.admin_updates.no_update_job_has_run_yet"), "text-muted");
   const progressJob = node("div", "", "d-none");
   progressJob.dataset.updateProgress = "";
-  const progressTop = node("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-3");
-  const progressName = node("div", "", "fw-bold text-gray-900");
-  const progressBadge = badge("", "primary");
-  progressTop.append(progressName, progressBadge);
-  const progressWrap = node("div", "", "progress h-8px mt-4");
-  const progressBar = node("div", "", "progress-bar bg-primary");
-  progressWrap.append(progressBar);
+  const jobTimeline = progressUI.createTimeline();
   const progressMessage = node("div", "", "text-muted fs-7 mt-2");
   const progressStarted = node("div", "", "text-muted fs-8 mt-1 text-break");
   const progressDetails = document.createElement("details");
@@ -875,10 +996,12 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const progressSummary = document.createElement("summary");
   progressSummary.className = "fw-semibold cursor-pointer";
   progressSummary.textContent = App.t("frontend.admin_updates.view_deployment_log");
-  const progressLog = node("pre", "", "bg-light rounded p-4 mt-3 fs-8 overflow-auto");
-  progressLog.style.maxHeight = "320px";
-  progressDetails.append(progressSummary, progressLog);
-  progressJob.append(progressTop, progressWrap, progressMessage, progressStarted, progressDetails);
+  const progressLog = progressUI.createLog(progressText("journal"));
+  progressDetails.append(progressSummary, progressLog.element);
+  progressDetails.addEventListener("toggle", () => {
+    if (progressDetails.open) progressLog.follow();
+  });
+  progressJob.append(jobTimeline.element, progressMessage, progressStarted, progressDetails);
   progressBody.append(progressTitle, progressEmpty, progressJob);
 
   const changesTitle = node("h3", App.t("frontend.admin_updates.what_s_new"), "fw-bold mb-4");
@@ -1216,42 +1339,52 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       progressEmpty.classList.remove("d-none");
       progressJob.classList.add("d-none");
       progressDetails.classList.add("d-none");
-      progressLog.textContent = "";
+      progressLog.update("");
       updateControls();
       return;
     }
 
     const changedJob = currentJobId !== job.id;
     currentJobId = job.id || null;
-    if (changedJob) progressLog.textContent = "";
+    if (changedJob) {
+      progressLog.update("");
+      progressDetails.classList.add("d-none");
+      progressDetails.open = ["queued", "running"].includes(job.status);
+    }
 
     progressEmpty.classList.add("d-none");
     progressJob.classList.remove("d-none");
     const rollback = job.action === "rollback";
     const unverified = rollback && job.status === "success" && (!job.target || job.runtimeSha !== job.target);
-    const color = unverified
-      ? "warning"
-      : job.status === "success"
-        ? "success"
-        : job.status === "failed"
-          ? "danger"
-          : "primary";
-    progressName.textContent =
+    const name =
       (job.action === "rollback" ? App.t("frontend.admin_updates.rollback") : App.t("frontend.admin_updates.deploy")) +
       " · " +
       short(job.target);
-    progressBadge.className = "badge badge-light-" + color;
-    progressBadge.textContent = unverified
-      ? App.t("frontend.admin_updates.rollback_runtime_unverified")
+    const status = unverified
+      ? "unknown"
       : job.status === "success"
-        ? App.t("frontend.admin_updates.success")
+        ? "done"
         : job.status === "failed"
-          ? App.t("frontend.admin_updates.failed")
-          : App.t("frontend.admin_updates.running");
-
-    const percent = Math.min(100, Math.max(0, Number(job.progress) || 0));
-    progressBar.className = "progress-bar bg-" + color;
-    progressBar.style.width = percent + "%";
+          ? "failed"
+          : job.status === "queued"
+            ? "waiting"
+            : "running";
+    const phases = [...(rollback ? ["backup"] : []), "apply", "verify_runtime"];
+    const stage =
+      status === "waiting"
+        ? null
+        : unverified || job.message === "rollback_runtime_mismatch"
+          ? "verify_runtime"
+          : rollback && !job.backupId
+            ? "backup"
+            : "apply";
+    jobTimeline.render({
+      label: name,
+      status,
+      summary: unverified ? App.t("frontend.admin_updates.rollback_runtime_unverified") : undefined,
+      steps: progressUI.orderedSteps(phases, phase => progressText(phase), { step: stage, status }),
+      percent: status === "running" || status === "waiting" ? Number(job.progress) || 0 : undefined
+    });
     const rollbackMessages = new Map([
       ["creating_backup", App.t("frontend.admin_updates.rollback_creating_backup")],
       ["backup_completed", App.t("frontend.admin_updates.rollback_backup_ready")],
@@ -1260,16 +1393,12 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       ["rollback_runtime_mismatch", App.t("frontend.admin_updates.rollback_runtime_mismatch")],
       ["completed", App.t("frontend.admin_updates.rollback_runtime_verified")]
     ]);
-    progressMessage.textContent =
-      (unverified
-        ? App.t("frontend.admin_updates.rollback_runtime_unverified")
-        : rollback
-          ? rollbackMessages.get(job.message) ||
-            (job.status === "failed" ? App.t("frontend.admin_updates.rollback_failed") : "")
-          : job.message || "") +
-      " · " +
-      percent +
-      "%";
+    progressMessage.textContent = unverified
+      ? App.t("frontend.admin_updates.rollback_runtime_unverified")
+      : rollback
+        ? rollbackMessages.get(job.message) ||
+          (job.status === "failed" ? App.t("frontend.admin_updates.rollback_failed") : "")
+        : job.message || "";
     if (rollback && !unverified && job.status === "success" && /^[a-f0-9]{40}$/.test(job.runtimeSha || ""))
       progressMessage.textContent += " · " + short(job.runtimeSha);
     progressStarted.textContent =
@@ -1282,11 +1411,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const patchLog = patch => {
     if (!active()) return;
     if (!patch || !patch.jobId || patch.jobId !== currentJobId) return;
-    const wasAtBottom = progressLog.scrollHeight - progressLog.scrollTop - progressLog.clientHeight < 24;
-    if (patch.mode === "append") progressLog.textContent += String(patch.text || "");
-    else progressLog.textContent = String(patch.text || "");
-    progressDetails.classList.toggle("d-none", !progressLog.textContent);
-    if (progressDetails.open && wasAtBottom) progressLog.scrollTop = progressLog.scrollHeight;
+    progressLog.update(String(patch.text || ""), patch.mode === "append");
+    progressDetails.classList.toggle("d-none", !patch.text && patch.mode !== "append");
   };
 
   const makeHistoryRow = item => {
@@ -1365,7 +1491,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       patchLog({ jobId: data.state?.id, mode: "replace", text: String(data.state?.log || "") });
     }
     prependHistory(data.history);
-    if (data.production) renderProduction(data.production);
+    if (data.production && productionVersion <= version) onProduction(data.production);
     updateControls();
   };
 
@@ -1394,13 +1520,22 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     try {
       if (!(await App.confirm(App.t("update_management.confirm_deploy", { sha: short(sha) }))) || !active()) return;
       if (!(await App.ensureRecentAuth()) || !active()) return;
+      const version = productionVersion;
       const response = await request("/deploy", { method: "POST", body: { confirm: "DEPLOY", sha } });
       const result = response?.data || response;
-      if (result.job) {
+      if (
+        result.job &&
+        (version === productionVersion ||
+          !productionSnapshot?.runs?.some(
+            run =>
+              (result.job.runId && run.runId === result.job.runId) ||
+              (result.job.correlation && run.correlation === result.job.correlation)
+          ))
+      ) {
         const runs = (productionSnapshot?.runs || []).filter(run =>
           result.job.runId ? run.runId !== result.job.runId : run.correlation !== result.job.correlation
         );
-        renderProduction({ ...productionSnapshot, runs: [result.job, ...runs] });
+        onProduction({ ...productionSnapshot, runs: [result.job, ...runs] });
       }
       toast(productionLabel(result.started ? "requested" : result.reason || "up_to_date"));
     } catch (error) {
@@ -1444,13 +1579,25 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       prependHistory(items);
     }
   };
+  const onProduction = data => {
+    if (!active()) return;
+    productionVersion = ++liveVersion;
+    renderProduction(data);
+  };
   const onConnect = () => {
+    patchProductionConnection();
     subscribe();
     void readSetup();
   };
   const onDisconnect = () => {
     watchGeneration++;
+    patchProductionConnection();
   };
+  function patchProductionConnection() {
+    productionLive.textContent = productionSnapshot?.runs?.some(productionActive)
+      ? progressText(socket?.connected && !productionSnapshot.transportError ? "live" : "reconnecting")
+      : "";
+  }
   const onVisibility = () => {
     if (document.hidden) clearTimeout(coordinatorTimer);
     else void loadCoordinator();
@@ -1459,7 +1606,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   socket?.on("connect", onConnect);
   socket?.on("disconnect", onDisconnect);
   socket?.on("system:updates:meta", onMeta);
-  socket?.on("system:updates:production", renderProduction);
+  socket?.on("system:updates:production", onProduction);
   socket?.on("system:updates:setup", renderSetup);
   socket?.on("system:updates:state", onState);
   socket?.on("system:updates:log", onLog);
@@ -1508,7 +1655,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     socket?.off("connect", onConnect);
     socket?.off("disconnect", onDisconnect);
     socket?.off("system:updates:meta", onMeta);
-    socket?.off("system:updates:production", renderProduction);
+    socket?.off("system:updates:production", onProduction);
     socket?.off("system:updates:setup", renderSetup);
     socket?.off("system:updates:state", onState);
     socket?.off("system:updates:log", onLog);

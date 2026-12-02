@@ -70,7 +70,7 @@ function projection(revision, status, options = {}) {
 
 const fixturePage = lang => `<!doctype html>
 <html lang="${lang}" data-bs-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<link rel="stylesheet" href="/metronic.css"><script src="/socket.io/socket.io.js"></script><script src="/updates.js"></script><script src="/github-configuration.js"></script></head>
+<link rel="stylesheet" href="/metronic.css"><script src="/socket.io/socket.io.js"></script><script src="/release-progress.js"></script><script src="/updates.js"></script><script src="/github-configuration.js"></script></head>
 <body><main class="container-fluid p-3"><section id="github-configuration"></section><section id="updates"></section></main></body></html>`;
 
 async function fixture() {
@@ -152,6 +152,10 @@ async function fixture() {
           "content-type": "text/javascript"
         })
       );
+    if (url.pathname === "/release-progress.js")
+      return fs
+        .createReadStream(path.join(root, "admin-assets/js/admin-release-progress.js"))
+        .pipe(res.writeHead(200, { "content-type": "text/javascript" }));
     if (url.pathname === "/github-configuration.js")
       return fs
         .createReadStream(path.join(root, "admin-assets/js/admin-github-configuration.js"))
@@ -287,6 +291,7 @@ async function mount(page, base, lang, theme, width, writable = true) {
     lang,
     select([
       "/api/admin/assets/js/admin-updates.js",
+      "/api/admin/assets/js/admin-release-progress.js",
       "/api/admin/assets/js/admin-github-configuration.js",
       "/js/ui-components.js"
     ])
@@ -528,6 +533,74 @@ test(
             }
           }
         }
+      }
+    });
+
+    await t.test("production progress and log follow live host milestones and recover on reconnect", async () => {
+      const page = await browser.newPage();
+      const now = new Date().toISOString();
+      const rows = '[data-production-run="818-1"]';
+      const build = step => ({ buildStep: step, status: "done", at: now });
+      function push(phase, journal) {
+        state.runs = [
+          {
+            repository: canonical,
+            runId: 818,
+            attempt: 1,
+            sha,
+            source: "admin",
+            startedAt: now,
+            status: phase === "deployed" ? "completed" : "in_progress",
+            ...(phase === "deployed" ? { conclusion: "success", outcome: "deployed" } : {}),
+            host: { phase },
+            journal
+          }
+        ];
+        realtime.emit("system:updates:production", { repository: canonical, runs: state.runs });
+      }
+      try {
+        push("building_image", [build(1)]);
+        await mount(page, base, "vi", "dark", 390);
+        await page.waitForSelector(rows + ' [data-release-step="building_image"][aria-current="step"]');
+        const initial = await page.$eval(rows + " [role=progressbar]", bar =>
+          Number(bar.getAttribute("aria-valuenow"))
+        );
+        assert.ok(initial > 0 && initial < 100);
+        push(
+          "building_image",
+          Array.from({ length: 50 }, (_, index) => build(index + 1))
+        );
+        await page.waitForFunction(
+          selector => {
+            const log = document.querySelector(selector + " pre");
+            return (
+              log?.textContent.includes("Docker #50") &&
+              log.scrollTop > 0 &&
+              log.scrollHeight - log.scrollTop - log.clientHeight < 2
+            );
+          },
+          {},
+          rows
+        );
+        await page.$eval(rows + " pre", log => (log.scrollTop = 0));
+        const journal = Array.from({ length: 51 }, (_, index) => build(index + 1));
+        push("building_image", journal);
+        await page.waitForFunction(
+          selector => {
+            const log = document.querySelector(selector + " pre");
+            return log?.textContent.includes("Docker #51") && log.scrollTop === 0;
+          },
+          {},
+          rows
+        );
+        await page.evaluate(() => App.socket.disconnect());
+        push("deployed", [...journal, { phase: "deployed", at: now }]);
+        await page.evaluate(() => App.socket.connect());
+        await page.waitForSelector(rows + ' [role="progressbar"][aria-valuenow="100"]');
+        assert.ok(await page.$(rows + ' [data-release-step="runtime"][data-state="done"]'));
+      } finally {
+        state.runs = [];
+        await page.close();
       }
     });
 

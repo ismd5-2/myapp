@@ -23,6 +23,7 @@ import shutil
 import socket
 import stat
 import subprocess
+import threading
 import sys
 import tempfile
 import time
@@ -211,17 +212,41 @@ def runtime_semantics(resolved, states):
         require(not host.get("Privileged") and not host.get("CapAdd"), "privileged_service:" + name)
 
 
-def update_progress(phase, reason=None, result=None):
+def progress_receipt():
     run = os.environ.get("QUANGIT_PRODUCTION_RUN_ID", "")
     attempt = os.environ.get("QUANGIT_PRODUCTION_RUN_ATTEMPT", "")
     sha = os.environ.get("QUANGIT_CI_VERIFIED_SHA", "")
     if not (re.fullmatch(r"[1-9][0-9]{0,15}", run)
             and re.fullmatch(r"[1-9][0-9]{0,3}", attempt) and SHA.fullmatch(sha)):
-        return
+        return None
+    if (PROGRESS.is_symlink() or not PROGRESS.is_dir() or PROGRESS.stat().st_uid != 0
+            or PROGRESS.stat().st_mode & 0o077):
+        return None
+    return PROGRESS / (run + "-" + attempt + ".json"), sha, run, attempt
+
+
+def append_progress(receipt, sha, entry):
+    journal = receipt.with_suffix(".journal.json")
+    entries = []
+    if journal.is_file():
+        previous = json.loads(journal.read_text())
+        if previous.get("sha") == sha:
+            entries = previous.get("entries", [])
+    elif receipt.is_file():
+        previous = json.loads(receipt.read_text())
+        if previous.get("sha") == sha and previous.get("phase") == "checking_host":
+            started = datetime.datetime.fromtimestamp(receipt.stat().st_mtime, datetime.timezone.utc)
+            entries.append({"phase": "checking_host", "at": started.isoformat()})
+    entry["at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+    atomic(journal, json.dumps({"sha": sha, "entries": (entries + [entry])[-100:]}).encode())
+
+
+def update_progress(phase, reason=None, result=None):
     try:
-        if (PROGRESS.is_symlink() or not PROGRESS.is_dir() or PROGRESS.stat().st_uid != 0
-                or PROGRESS.stat().st_mode & 0o077):
+        location = progress_receipt()
+        if location is None:
             return
+        receipt, sha, run, attempt = location
         event = {"sha": sha, "phase": phase}
         if result is not None:
             event.update(result, version=1, repositoryId=1414460988, runId=int(run),
@@ -229,10 +254,53 @@ def update_progress(phase, reason=None, result=None):
                          observedAt=datetime.datetime.now(datetime.timezone.utc).isoformat())
         if reason and re.fullmatch(r"[A-Za-z0-9_.:-]{1,120}", reason):
             event["reason"] = reason
-        atomic(PROGRESS / (run + "-" + attempt + ".json"), json.dumps(event).encode())
+        try:
+            append_progress(receipt, sha, {key: event[key] for key in ("phase", "reason") if key in event})
+        except (OSError, ValueError):
+            pass
+        atomic(receipt, json.dumps(event).encode())
     except OSError:
         # Production success is decided by the runtime gates, even if progress storage is unavailable.
         pass
+
+
+def visible_build(args, env, timeout):
+    """Stream the normal workflow output and keep safe BuildKit milestones for the Admin journal."""
+    try:
+        location = progress_receipt()
+    except OSError:
+        location = None
+    if not location:
+        subprocess.run(args, timeout=timeout, check=True, env=env)
+        return
+    receipt, sha, _, _ = location
+    with subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env) as child:
+        def forward():
+            for line in iter(lambda: child.stdout.readline(16384), b""):
+                sys.stdout.buffer.write(line)
+                sys.stdout.buffer.flush()
+                match = re.fullmatch(rb"#([0-9]{1,3}) (?:DONE(?: [0-9.]+s)?|CACHED|ERROR(?::[^\r\n]*)?)\s*",
+                                     line)
+                if not match:
+                    continue
+                status = line.split(maxsplit=2)[1].split(b":")[0].decode()
+                try:
+                    append_progress(receipt, sha, {"buildStep": int(match[1]), "status": status.lower()})
+                except (OSError, ValueError):
+                    pass
+
+        output = threading.Thread(target=forward, daemon=True)
+        output.start()
+        try:
+            code = child.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+            raise
+        finally:
+            output.join()
+        if code:
+            raise subprocess.CalledProcessError(code, args)
 
 
 def rollout(runtime, image, sha):
@@ -310,6 +378,9 @@ class Production:
         if extra_env:
             env.update(extra_env)
         try:
+            if visible and args[:2] == ("docker", "build") and not self.editor:
+                visible_build(args, env, timeout)
+                return ""
             result = subprocess.run(args, input=data, stdout=None if visible else subprocess.PIPE,
                                     stderr=None if visible else subprocess.PIPE, timeout=timeout,
                                     check=True, env=env)
@@ -440,7 +511,7 @@ class Production:
             self.command("git", "-C", str(APP), "archive", "--format=tar", "--output=" + str(archive), self.sha)
             try:
                 self.command("tar", "-xf", str(archive), "-C", str(source))
-                self.command("docker", "build", "--build-arg", "RELEASE_SHA=" + self.sha,
+                self.command("docker", "build", "--progress=plain", "--build-arg", "RELEASE_SHA=" + self.sha,
                              "--label", "org.opencontainers.image.revision=" + self.sha,
                              "--label", f"org.opencontainers.image.source=https://github.com/{self.repository}",
                              "-t", tag, str(source), timeout=1200, visible=True)

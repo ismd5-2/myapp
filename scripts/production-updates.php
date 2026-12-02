@@ -541,8 +541,16 @@ function productionSteps(array $run, string $workflow, ?callable $api = null): a
     } catch (ProductionUpdateFailure $error) {
         $run['jobsError'] = $error->result();
     }
-    if ($workflow === 'deploy') {
-        $event = productionRead(PRODUCTION_UPDATE_STATE . '/runs/' . $id . '-' . $run['attempt'] . '.json');
+    return $workflow === 'deploy' ? productionObserveRun($run) : $run;
+}
+
+function productionObserveRun(array $run, bool $withJournal = false): array
+{
+    if (!isset($run['runId'], $run['attempt'])) return $run;
+    $file = PRODUCTION_UPDATE_STATE . '/runs/' . $run['runId'] . '-' . $run['attempt'];
+    if (productionActive($run['status']) || !isset($run['outcome']) ||
+        in_array($run['outcome'], ['success_unverified', 'post_verification_pending'], true)) {
+        $event = productionRead($file . '.json');
         $release = ($event['phase'] ?? '') === 'post_verification_pending' && function_exists('updateReleaseState')
             ? updateReleaseState() : [];
         $run = productionRunResult($run, $event, $release);
@@ -550,7 +558,19 @@ function productionSteps(array $run, string $workflow, ?callable $api = null): a
             $run['outcome'] = 'success_unverified';
         }
     }
+    if ($withJournal) {
+        $journal = productionRead($file . '.journal.json');
+        if (($journal['sha'] ?? null) === $run['sha'] && is_array($journal['entries'] ?? null)) {
+            $run['journal'] = array_slice($journal['entries'], -100);
+        }
+    }
     return $run;
+}
+
+function productionObserveRuns(array $snapshot): array
+{
+    $snapshot['runs'] = array_map(static fn ($run) => productionObserveRun($run, true), $snapshot['runs'] ?? []);
+    return $snapshot;
 }
 
 function productionPending(array $reservation, array $runs): ?array
@@ -577,7 +597,8 @@ function productionStatus(?array $fullCi = null): array
     $cache = productionRead($cacheFile);
     if (($cache['generation'] ?? null) !== $generation || ($cache['fullCiRun'] ?? null) !== ($fullCi['runId'] ?? null)) $cache = [];
     $now = time();
-    if (($cache['fetched'] ?? 0) > $now - 12 || ($cache['historyNextReadAt'] ?? 0) > $now) return $cache;
+    if (($cache['fetched'] ?? 0) > $now - 12 || ($cache['historyNextReadAt'] ?? 0) > $now)
+        return productionObserveRuns($cache);
     $base = ['version' => 2, 'repository' => $repo, 'generation' => $generation,
         'fullCiRun' => $fullCi['runId'] ?? null, 'fetched' => $now];
     try {
@@ -637,7 +658,7 @@ function productionStatus(?array $fullCi = null): array
             'error' => ['step' => 'read_release_history', 'reason' => 'release_observation_changed']];
     }
     productionWrite($cacheFile, $base);
-    return $base;
+    return productionObserveRuns($base);
 }
 
 function productionDispatch(string $target, callable $releaseState): array

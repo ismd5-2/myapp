@@ -1,3 +1,13 @@
+## Theo dõi tiến độ / Follow progress
+
+Khi chạy **Push GitHub**, **Áp dụng Docker** hoặc **Kiểm tra mã**, xem phần trăm và trạng thái từng bước ngay dưới các nút thao tác. Phần trăm dựa trên số bước áp dụng đã hoàn tất. Bước đang chạy được tô nổi, bước lỗi hiển thị màu đỏ và bước bỏ qua có nhãn riêng. Chọn **Nhật ký** để xem các mốc, hoặc chọn **Dựng runner và cài dependency**, **Kiểm tra mã nguồn**, **Chạy test** và các bước cuối để xem đầu ra. Khung log tự theo dòng mới khi đang ở cuối. Nếu đang đọc dòng cũ, bấm **Đến dòng mới nhất** để theo dõi tiếp. Tải lại trang hoặc kết nối lại sẽ đồng bộ lượt hiện tại. Mở **Lịch sử phát hành** để đọc các trang log còn lưu. Mỗi bước giữ tối đa 256 KiB log đã che thông tin nhạy cảm.
+
+When you run **Push to GitHub**, **Apply with Docker**, or **Run source checks**, follow the percentage and step status below the action buttons. Progress counts completed applicable steps. The current step is highlighted, failed steps appear in red, and skipped steps have their own label. Open **Log** for milestones or select the runner, source checks, tests, or release stages for output. The log follows new lines while you are at the bottom. Use **Jump to latest** after reading earlier lines. Reloading or reconnecting resynchronizes the current run. Open **Release history** to page through retained output. Each step retains up to 256 KiB of redacted logs.
+
+Trong **Hệ thống → Phát hành → Cập nhật**, mở lượt **Deploy Production** để theo dõi các mốc ở VPS, kết quả từng bước BuildKit và xác minh phiên bản đang chạy. Mở liên kết của lượt chạy để đọc nhật ký đầy đủ trên GitHub Actions.
+
+In **System → Releases → Updates**, open a **Deploy Production** run to follow host milestones, individual BuildKit step results, and runtime verification. Open the run link for the full GitHub Actions log.
+
 ## Code Editor 1.86.0
 
 Trong hộp thoại **Push GitHub**, nhập tiêu đề commit (một dòng, tối đa 120 ký tự) và mô tả chi tiết nếu cần (tối đa 4.000 ký tự, hỗ trợ nhiều dòng). Pull request và commit sau squash merge lên `main` dùng nội dung đã nhập. Khi tiếp tục bước tạo pull request, hộp thoại hiển thị nội dung đã gửi của commit trên nhánh hiện có.

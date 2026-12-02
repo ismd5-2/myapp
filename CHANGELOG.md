@@ -1,3 +1,8 @@
+## 1.88.0 — Tiến độ phát hành trực tiếp
+
+- Push GitHub, Áp dụng Docker và Kiểm tra mã hiển thị phần trăm theo bước, trạng thái từng mốc và nhật ký trực tiếp của runner, kiểm tra mã, test và triển khai.
+- Hệ thống → Cập nhật hiển thị tiến độ và nhật ký triển khai production, gồm các mốc build Docker và xác minh phiên bản đang chạy. Nhật ký tự cuộn khi đang ở cuối và đồng bộ lại sau khi kết nối lại.
+
 ## Trình chỉnh sửa mã nguồn
 
 - Hộp thoại Push GitHub nhận tiêu đề và mô tả chi tiết tùy chọn cho commit, pull request và commit sau khi gộp vào main.
