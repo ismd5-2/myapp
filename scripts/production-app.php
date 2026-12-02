@@ -272,19 +272,33 @@ function productionReadSourceDraft(string $actor, string $directory): array
 function productionSourceCurrentAnchor(string $directory): ?array
 {
     $state = productionReadProvision($directory);
-    $profile = $state['activeProfile'] ?? null;
-    $repo = $state['activeRepository'] ?? null;
-    $sha = $state['sha'] ?? null;
-    if (($state['status'] ?? null) !== 'active' || isset($state['activation']) ||
-        ($state['activeRepositoryId'] ?? null) !== PRODUCTION_REPOSITORY_ID ||
-        !is_string($repo) || !is_string($profile) || !productionProfile($profile) ||
-        !is_string($sha) || !productionSha($sha) ||
-        !is_int($state['runId'] ?? null) || $state['runId'] < 1 ||
-        !is_int($state['attempt'] ?? null) || $state['attempt'] < 1) return null;
-    productionRepoPath($repo);
-    return ['repository' => $repo, 'repositoryId' => (string) $state['activeRepositoryId'], 'profile' => $profile,
-        'revision' => $state['revision'] ?? 0, 'connectionSha' => $sha,
-        'runId' => $state['runId'], 'attempt' => $state['attempt']];
+    if (isset($state['activation']) || ($state['activeRepositoryId'] ?? null) !== PRODUCTION_REPOSITORY_ID) return null;
+    return productionProvisionActiveConnection($state);
+}
+
+function productionSourcePreviousStatus(string $directory): ?array
+{
+    try {
+        $state = productionReadProvision($directory);
+        $profile = $state['previousProfile'] ?? null;
+        if (!is_string($profile) || !productionProfile($profile)) return null;
+        $saved = $state['previousConnection'] ?? null;
+        $connection = is_array($saved) ? productionProvisionConnection($saved) : null;
+    } catch (ProductionUpdateFailure $error) {
+        return ['status' => 'unavailable', 'failure' => $error->result()];
+    }
+    $expiresAt = is_int($state['previousRetainUntil'] ?? null) ? $state['previousRetainUntil'] : null;
+    $recorded = $connection !== null && $connection['profile'] === $profile &&
+        $connection['revision'] <= ($state['revision'] ?? 0);
+    $status = match (true) {
+        isset($state['activation']) => 'pending',
+        $expiresAt !== null && $expiresAt <= time() => 'expired',
+        $recorded && $expiresAt !== null => 'recorded',
+        default => 'unverified',
+    };
+    return ['status' => $status, 'expiresAt' => $expiresAt] + ($recorded
+        ? array_intersect_key($connection, array_flip(['repository', 'repositoryId', 'connectionSha', 'runId', 'attempt']))
+        : []);
 }
 
 function productionReadCurrentSource(string $directory): array
@@ -630,6 +644,8 @@ function productionSourceStatus(string $actor, string $vault = PRODUCTION_UPDATE
     $state = productionReadSourceDraft($actor, $directory);
     $draft = $state['draft'];
     $status = ['revision' => $state['revision'], 'draft' => null, 'current' => productionSourceCurrentStatus($vault, $directory)];
+    $previous = productionSourcePreviousStatus($directory);
+    if ($previous !== null) $status['previous'] = $previous;
     if ($draft === null) return $status;
 
     $stale = ($draft['checkedAt'] ?? 0) + PRODUCTION_CANDIDATE_TTL <= time();

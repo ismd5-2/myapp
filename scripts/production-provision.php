@@ -307,6 +307,43 @@ function productionProfile(string $value): bool
     return preg_match('/^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/D', $value) === 1;
 }
 
+function productionProvisionConnection(array $record): ?array
+{
+    if (!is_string($record['repository'] ?? null) ||
+        !is_string($record['repositoryId'] ?? null) || !preg_match('/^[1-9][0-9]{0,15}$/D', $record['repositoryId']) ||
+        !is_string($record['profile'] ?? null) || !productionProfile($record['profile']) ||
+        !is_int($record['revision'] ?? null) || $record['revision'] < 0 ||
+        !is_string($record['connectionSha'] ?? null) || !productionSha($record['connectionSha']) ||
+        !is_int($record['runId'] ?? null) || $record['runId'] < 1 ||
+        !is_int($record['attempt'] ?? null) || $record['attempt'] < 1) return null;
+    productionRepoPath($record['repository']);
+    return ['repository' => $record['repository'], 'repositoryId' => $record['repositoryId'], 'profile' => $record['profile'],
+        'revision' => $record['revision'], 'connectionSha' => $record['connectionSha'],
+        'runId' => $record['runId'], 'attempt' => $record['attempt']];
+}
+
+function productionProvisionActiveConnection(array $state): ?array
+{
+    if (!is_int($state['activeRepositoryId'] ?? null)) return null;
+    if (array_key_exists('activeConnection', $state)) {
+        $connection = is_array($state['activeConnection']) ? productionProvisionConnection($state['activeConnection']) : null;
+    } elseif (($state['status'] ?? null) === 'active') {
+        // Older records kept the active connection in the shared setup fields.
+        $connection = productionProvisionConnection([
+            'repository' => $state['activeRepository'] ?? null, 'repositoryId' => (string) $state['activeRepositoryId'],
+            'profile' => $state['activeProfile'] ?? null, 'revision' => $state['revision'] ?? 0,
+            'connectionSha' => $state['sha'] ?? null, 'runId' => $state['runId'] ?? null, 'attempt' => $state['attempt'] ?? null,
+        ]);
+    } else {
+        return null;
+    }
+    if ($connection === null || $connection['profile'] !== ($state['activeProfile'] ?? null) ||
+        $connection['repository'] !== ($state['activeRepository'] ?? null) ||
+        (int) $connection['repositoryId'] !== ($state['activeRepositoryId'] ?? null) ||
+        $connection['revision'] > ($state['revision'] ?? 0)) return null;
+    return $connection;
+}
+
 function productionSavePhase(array &$state, string $phase, string $step, ?array $error = null,
     string $directory = PRODUCTION_UPDATE_STATE): void
 {
@@ -676,12 +713,14 @@ function productionProvisionStage(string $requested, string $requestId, string $
                 ($public ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'QUANGIT_PROD_') . strtoupper(bin2hex(random_bytes(8))) . '_');
         $state = array_intersect_key($previous, array_flip([
             'revision', 'activeProfile', 'activeRepository', 'activeRepositoryId', 'previousRepository', 'previousProfile',
-            'activeConfigDigest', 'previousRetainUntil',
+            'activeConfigDigest', 'previousRetainUntil', 'previousConnection',
         ])) + [
             'repository' => $requested, 'candidate' => $profile, 'sha' => $sha,
             'requested' => time(), 'requestId' => $requestId, 'operationId' => $requestId,
             'configDigest' => $digest, 'reused' => $reuse,
         ];
+        $activeConnection = productionProvisionActiveConnection($previous);
+        if ($activeConnection !== null) $state['activeConnection'] = $activeConnection;
         productionSavePhase($state, 'validating', 'verify_workflows', directory: $directory);
         try {
             foreach (['deploy', 'full-ci', 'release-evidence', 'production-connection-check'] as $workflow) {
@@ -830,6 +869,7 @@ function productionProvisionActivate(string $requested, string $candidate, ?call
         if (($state['activeProfile'] ?? null) !== $candidate) {
             $state['previousProfile'] = $state['activeProfile'] ?? null;
             $state['previousRetainUntil'] = time() + 86400;
+            $state['previousConnection'] = productionProvisionActiveConnection($state);
             require_once __DIR__ . '/production-profiles.php';
             if (is_string($state['previousProfile'])) productionProfileTrack($state['previousProfile'], $requested,
                 $directory, $state['previousRetainUntil']);
@@ -844,6 +884,11 @@ function productionProvisionActivate(string $requested, string $candidate, ?call
         $state['checkedAt'] = gmdate('c');
         $state['runId'] = $observation['runId'];
         $state['attempt'] = $observation['attempt'];
+        $state['activeConnection'] = [
+            'repository' => $requested, 'repositoryId' => (string) $state['activeRepositoryId'], 'profile' => $candidate,
+            'revision' => ($state['revision'] ?? 0) + 1, 'connectionSha' => $state['sha'],
+            'runId' => $state['runId'], 'attempt' => $state['attempt'],
+        ];
         ($commit ?? 'productionSavePhase')($state, 'active', 'activate_candidate', null, $directory);
         return productionSetupEnvelope($state, read: false);
     } finally {
