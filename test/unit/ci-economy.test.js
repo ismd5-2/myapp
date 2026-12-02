@@ -171,6 +171,10 @@ test("lease backfill dry-runs and fences a matching source update by the observe
   assert.equal(writes[0][2].expectedFilter.errorCode, "worker_lease_expired");
   assert.equal(writes[0][2].expectedFilter.status, "unknown");
   assert.equal(writes[0][2].correctionReason, "native_workflow_lease_recovery");
+  assert.deepEqual(
+    await reconcile(row, { apply: true, observe, write: async () => ({ applied: true, duplicate: true }) }),
+    { status: "changed", target: "success" }
+  );
   assert.deepEqual(await reconcile({ ...row, sourceVersion: row.sourceVersion + 1 }, { apply: true, observe, write }), {
     status: "stale"
   });

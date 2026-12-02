@@ -48,17 +48,39 @@ function editorAuthor(pr, identity = editorIdentity()) {
     SHA.test(pr.base?.sha || "")
   );
 }
+const protectedParts = new Set([
+  ".git",
+  "node_modules",
+  ".history",
+  ".lock",
+  ".staging",
+  ".repository",
+  ".baseline.json",
+  ".publication.json",
+  ".tools.json",
+  ".sync-conflicts.json",
+  ".editor-base.json",
+  ".env"
+]);
+
 function editorPath(name) {
   if (typeof name !== "string" || Buffer.byteLength(name) > 500 || /[\\\x00-\x1f]/.test(name)) return false;
-  if (
-    name
-      .split("/")
-      .some(
-        p => !p || p.startsWith(".") || ["node_modules", "uploads", "runtime"].includes(p) || Buffer.byteLength(p) > 180
-      )
-  )
-    return false;
-  return /^(?:(?:routers|services|middleware|models|views|locales|public\/js|public\/css)\/.+\.(?:js|mjs|cjs|ts|json|ejs|php|css|scss|html|md|txt|svg)|[^/]+\.(?:js|mjs|cjs|ts|json|ejs|php|css|html|md|txt))$/.test(
+  if (/^(?:addon-data|uploads|backups|public\/uploads|locales\/runtime)(?:\/|$)/i.test(name)) return false;
+  return name.split("/").every(part => {
+    const key = part.toLowerCase();
+    return (
+      part &&
+      key !== "." &&
+      key !== ".." &&
+      Buffer.byteLength(part) <= 180 &&
+      !protectedParts.has(key) &&
+      (!key.startsWith(".env.") || key === ".env.example")
+    );
+  });
+}
+
+function editorReleaseGatePath(name) {
+  return /^(?:\.github\/|scripts\/|test\/|ops\/|deploy\/|Dockerfile$|deploy\.sh$|\.dockerignore$|docker-compose[^/]*\.ya?ml$)/i.test(
     name
   );
 }
@@ -66,15 +88,18 @@ module.exports = { APP_ID, REPO_ID, editorIdentity, editorAuthor, editorPath };
 
 // Merged editor PRs get a narrower provenance contract than human owners.
 // This is read-only evidence; mandatory exact-main CI and lab still run.
-function mergedEditor(pr, sha) {
+function mergedEditor(pr, sha, { ownerId, paths = [] } = {}) {
+  const merger = pr.merged_by;
+  const reviewed = Number.isSafeInteger(ownerId) && ownerId > 0 && merger?.type === "User" && merger.id === ownerId;
+  const automatic =
+    merger?.type === "Bot" && merger.id === editorIdentity()?.botId && !paths.some(editorReleaseGatePath);
   return (
     editorAuthor(pr) &&
     pr.state === "closed" &&
     pr.merged === true &&
     !!pr.merged_at &&
     pr.merge_commit_sha === sha &&
-    pr.merged_by?.id === editorIdentity()?.botId &&
-    pr.merged_by?.type === "Bot" &&
+    (reviewed || automatic) &&
     !(pr.labels || []).some(l => l.name === "full-ci-required")
   );
 }
@@ -134,7 +159,7 @@ function editorRunEvidence(pr, catalog, jobCatalog) {
     : passed("Native contract tests", []);
   return passed("Fast checks", steps) && routing;
 }
-function verifyMerged(repo, sha, number) {
+function verifyMerged(repo, sha, number, owner) {
   const { execFileSync } = require("node:child_process");
   if (
     !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repo || "") ||
@@ -145,11 +170,12 @@ function verifyMerged(repo, sha, number) {
   const api = path =>
     JSON.parse(execFileSync("gh", ["api", "repos/" + repo + path], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }));
   const pr = api("/pulls/" + number);
-  if (pr.number !== Number(number) || !mergedEditor(pr, sha)) return false;
+  if (pr.number !== Number(number)) return false;
   const names = execFileSync("git", ["diff", "--no-renames", "--name-only", "-z", sha + "^", sha], { encoding: "utf8" })
     .split("\0")
     .filter(Boolean);
-  if (!names.length || !names.every(editorPath)) return false;
+  if (!names.length || !names.every(editorPath) || !mergedEditor(pr, sha, { ownerId: Number(owner), paths: names }))
+    return false;
   const catalog = api("/actions/runs?event=pull_request&head_sha=" + pr.head.sha + "&per_page=100");
   const run = (catalog.workflow_runs || [])
     .filter(r => r.path === ".github/workflows/ci.yml" && r.head_sha === pr.head.sha && r.head_branch === pr.head.ref)
