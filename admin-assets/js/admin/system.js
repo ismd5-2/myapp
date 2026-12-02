@@ -1214,6 +1214,7 @@
       );
       refresh.dataset.backupRefresh = "1";
       toolbar.append(refresh);
+      let refreshLocalTrash = () => {};
       if (hasGrant("trash.read")) {
         const trashSection = node("details", "", "card border p-4 mb-4");
         trashSection.dataset.localBackupTrash = "";
@@ -1225,17 +1226,21 @@
           "btn btn-sm btn-light-primary mt-2"
         );
         let trashCursor = null,
-          trashLoading = false,
+          trashRequest = null,
           trashLoaded = false;
         async function loadTrash(reset) {
-          if (trashLoading || !active()) return;
-          trashLoading = true;
+          if (!active() || (trashRequest && !reset)) return;
+          trashRequest?.abort();
+          const loading = new AbortController();
+          trashRequest = loading;
           trashMore.disabled = true;
           try {
             const data = await read(
               "/api/admin/backups/trash?" +
-                new URLSearchParams({ limit: "10", ...(!reset && trashCursor ? { cursor: trashCursor } : {}) })
+                new URLSearchParams({ limit: "10", ...(!reset && trashCursor ? { cursor: trashCursor } : {}) }),
+              { signal: AbortSignal.any([controller.signal, loading.signal]) }
             );
+            if (loading.signal.aborted) return;
             if (reset) trashList.replaceChildren();
             trashLoaded = true;
             trashCursor = data.nextCursor;
@@ -1314,12 +1319,19 @@
               );
             trashMore.textContent = App.t(trashCursor ? "frontend.trash.local_backup_more" : "login_security.refresh");
           } catch (error) {
-            if (active()) note(error.message, true);
+            if (active() && !loading.signal.aborted) note(error.message, true);
           } finally {
-            trashLoading = false;
-            trashMore.disabled = false;
+            if (trashRequest === loading) {
+              trashRequest = null;
+              trashMore.disabled = false;
+            }
           }
         }
+        refreshLocalTrash = () => {
+          trashLoaded = false;
+          if (trashSection.open) void loadTrash(true);
+          else trashRequest?.abort();
+        };
         trashMore.onclick = () => void loadTrash(!trashCursor);
         trashSection.addEventListener("toggle", () => {
           if (trashSection.open && !trashLoaded) void loadTrash(true);
@@ -1519,9 +1531,10 @@
                     async () => {
                       await request("/api/admin/backups/" + encodeURIComponent(item.id), { method: "DELETE" });
                       if (!active()) return;
+                      refreshLocalTrash();
                       await backupInfinite.refresh();
                     },
-                    words.removed,
+                    App.t("frontend.trash.moved_to_trash"),
                     actions
                   );
                 }
