@@ -7,9 +7,13 @@ const { Decimal128, Long, ObjectId } = require("bson");
 const AppError = require("./appError");
 const documents = require("./databaseDocuments");
 const explorer = require("./databaseExplorer");
+const queryPage = require("./databaseQueryCursor");
 const Audit = require("../models/AuditLog");
 
 const QUERY_MS = 2000;
+const MAX_RESULT_BYTES = 2 * 1024 * 1024;
+const MAX_ACTIVE_PER_ACCOUNT = 2;
+const activeQueries = new Map();
 const editorPolicy = require("./adminEditorPolicy");
 const MAX_MATCH = 4;
 const MAX_GROUP_CONDITIONS = 12;
@@ -153,27 +157,73 @@ function settings(body) {
   const collection = documents.safeCollection(body.collection);
   return { database, collection, match: filter(body.conditions) };
 }
-async function query(body, connection = mongoose.connection) {
+async function query(body, connection = mongoose.connection, { actor, signal } = {}) {
+  if (!actor) return readQueryPage(body, connection, actor, signal);
+  const account = String(actor);
+  const active = activeQueries.get(account) ?? 0;
+  if (active >= MAX_ACTIVE_PER_ACCOUNT) {
+    throw new AppError(429, "database_workbench.query_busy");
+  }
+  activeQueries.set(account, active + 1);
+  try {
+    return await readQueryPage(body, connection, actor, signal);
+  } finally {
+    const remaining = activeQueries.get(account) - 1;
+    if (remaining) activeQueries.set(account, remaining);
+    else activeQueries.delete(account);
+  }
+}
+
+async function readQueryPage(body, connection, actor, signal) {
+  signal?.throwIfAborted();
   const { database, collection, match } = settings(body);
-  const { limit, offset } = explorer.page({ cursor: body.cursor, limit: body.limit || 10 });
+  valid(body.pagination === undefined || body.pagination === "keyset");
+  const encoded = typeof body.cursor === "string" && body.cursor.startsWith(queryPage.PREFIX);
+  const { limit, offset } = explorer.page({ cursor: encoded ? undefined : body.cursor, limit: body.limit || 10 });
   const start = tablePresentation.offset(body, limit);
   const skip = start ?? offset;
   valid(limit <= MAX_PAGE && skip <= 100000);
   const options = queryOptions(body);
-  const { col } = await documents.target({ database, collection }, connection);
+  const key =
+    start === null && body.pagination === "keyset" && actor && Object.keys(options.sort).length === 1
+      ? queryPage.cursorKey()
+      : null;
+  valid(!encoded || !!key);
+  const seek = !!key && offset === 0;
   const id = documents.idFilter(body.q);
   const filter = Object.keys(id).length ? { $and: [match, id] } : match;
-  const [docs, total] = await Promise.all([
-    queryCursor(col, filter, { ...options, limit, offset: skip }).toArray(),
-    start === null ? null : col.countDocuments(filter, { maxTimeMS: QUERY_MS, limit: 100000 })
-  ]);
-  const items = docs.slice(0, limit).map(item => {
-    const row = documents.row(item);
-    return options.projection ? { ...row, editable: false, revision: null, readOnlyReason: "projection" } : row;
-  });
-  return start === null
-    ? { items, nextCursor: docs.length > limit ? String(offset + limit) : null }
-    : { items, total, capped: total >= 100000 };
+  const context = seek ? queryPage.scope(database, collection, filter, options, actor, limit) : null;
+  const after = encoded ? queryPage.parse(body.cursor, context, key) : null;
+  const pageMatch = after
+    ? {
+        $and: [filter, { $expr: { [options.sort._id === 1 ? "$gt" : "$lt"]: ["$_id", { $literal: after.anchor }] } }]
+      }
+    : filter;
+  const { col } = await documents.target({ database, collection }, connection);
+  signal?.throwIfAborted();
+  const cursor = queryCursor(col, pageMatch, { ...options, limit, offset: skip, signal });
+  const items = [];
+  let bytes = 2;
+  let anchor;
+  let nextCursor = null;
+  for await (const doc of cursor) {
+    if (items.length === limit) {
+      if (start === null) {
+        const nextOffset = (after?.offset ?? offset) + limit;
+        nextCursor = (seek && queryPage.issue(anchor, nextOffset, context, key)) || String(nextOffset);
+      }
+      break;
+    }
+    const row = documents.row(doc);
+    const result = options.projection ? { ...row, editable: false, revision: null, readOnlyReason: "projection" } : row;
+    bytes += Buffer.byteLength(JSON.stringify(result)) + Number(items.length > 0);
+    if (bytes > MAX_RESULT_BYTES) throw new AppError(413, "database_workbench.query_too_large");
+    items.push(result);
+    anchor = doc._id;
+  }
+  if (start === null) return { items, nextCursor };
+  const total = await col.countDocuments(filter, { maxTimeMS: QUERY_MS, limit: 100000, signal });
+  return { items, total, capped: total >= 100000 };
 }
 function queryOptions({ direction, sort, fields }) {
   valid(direction === undefined || (sort === undefined && (direction === 1 || direction === -1)));
@@ -188,8 +238,20 @@ function queryOptions({ direction, sort, fields }) {
   );
   return { sort: order, projection: Object.fromEntries([...new Set(["_id", ...paths])].map(name => [name, 1])) };
 }
-function queryCursor(col, match, { sort = { _id: 1 }, projection, offset = 0, limit = 10, maxTimeMS = QUERY_MS } = {}) {
-  return col.find(match, { maxTimeMS, allowDiskUse: false, sort, projection, skip: offset, limit: limit + 1 });
+function queryCursor(
+  col,
+  match,
+  { sort = { _id: 1 }, projection, offset = 0, limit = 10, maxTimeMS = QUERY_MS, signal } = {}
+) {
+  return col.find(match, {
+    maxTimeMS,
+    allowDiskUse: false,
+    sort,
+    projection,
+    skip: offset,
+    limit: limit + 1,
+    ...(signal ? { signal } : {})
+  });
 }
 async function aggregate(body, connection = mongoose.connection) {
   const { database, collection, match } = settings(body);

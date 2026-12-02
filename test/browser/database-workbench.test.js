@@ -131,6 +131,12 @@ test(
         );
         // Scrolling can append Documents above this panel and move the button between pointer events.
         // Exercise the real handler directly; physical-device touch acceptance remains separate.
+        const queryPages = [];
+        page.on("request", req => {
+          if (req.method() === "POST" && req.url().endsWith("/database-explorer/workbench/query")) {
+            queryPages.push(JSON.parse(req.postData()));
+          }
+        });
         await page.$eval("[data-db-workbench] .btn-primary", x => x.click());
         await page.waitForFunction(() => document.querySelector("[data-db-workbench] tbody tr td:nth-child(2)"), {
           timeout: 30000
@@ -148,6 +154,8 @@ test(
         await page.waitForFunction(() => document.querySelectorAll("[data-db-workbench] tbody tr").length > 10, {
           timeout: 18000
         });
+        assert.equal(queryPages[0].cursor, "0");
+        assert.match(queryPages[1].cursor, /^dbq1\./);
         assert.equal(
           await page.$eval("[data-db-workbench] tbody tr", row => row.textContent.includes("DB3_SECRET_VALUE")),
           false
