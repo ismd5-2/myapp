@@ -267,7 +267,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     run.addEventListener("click", async () => {
       let query;
       try {
-        query = read();
+        query = { ...read(), pagination: "keyset" };
       } catch (error) {
         notify(error);
         return;

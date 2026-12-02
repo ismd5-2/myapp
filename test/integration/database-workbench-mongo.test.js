@@ -59,6 +59,63 @@ test(
       assert.equal(page2.items.length, 1);
       assert.equal(page2.nextCursor, null);
       assert.notEqual(page2.items[0].id, result.items[0].id);
+
+      const actor = new ObjectId();
+      const keyset = { ...scope, pagination: "keyset", limit: 1 };
+      const firstSeek = await wb.query(keyset, db, { actor });
+      assert.match(firstSeek.nextCursor, /^dbq1\./);
+      const secondSeek = await wb.query({ ...keyset, cursor: firstSeek.nextCursor }, db, { actor });
+      const secondOffset = await wb.query({ ...scope, cursor: "1", limit: 1 }, db);
+      assert.equal(secondSeek.items[0].id, secondOffset.items[0].id);
+      await assert.rejects(wb.query({ ...keyset, cursor: firstSeek.nextCursor }, db, { actor: new ObjectId() }), {
+        statusCode: 400
+      });
+      await assert.rejects(wb.query({ ...keyset, cursor: firstSeek.nextCursor, fields: ["name"] }, db, { actor }), {
+        statusCode: 400
+      });
+      const sorted = await wb.query({ ...keyset, sort: [{ field: "price", direction: -1 }] }, db, { actor });
+      assert.equal(sorted.nextCursor, "1");
+
+      const searchable = db.db.collection("searchable_ids");
+      const searchedId = new ObjectId();
+      await searchable.insertMany([
+        { _id: searchedId.toHexString(), label: "string match" },
+        { _id: searchedId, label: "ObjectId match" },
+        { _id: new ObjectId(), label: "unmatched" }
+      ]);
+      const search = { ...keyset, collection: searchable.collectionName, q: searchedId.toHexString() };
+      const firstMatch = await wb.query(search, db, { actor });
+      assert.equal(firstMatch.items[0].document.label, "string match");
+      assert.match(firstMatch.nextCursor, /^dbq1\./);
+      const secondMatch = await wb.query({ ...search, cursor: firstMatch.nextCursor }, db, { actor });
+      assert.equal(secondMatch.items[0].document.label, "ObjectId match");
+      assert.equal(secondMatch.nextCursor, null);
+      await assert.rejects(wb.query({ ...search, q: "", cursor: firstMatch.nextCursor }, db, { actor }), {
+        statusCode: 400
+      });
+      await assert.rejects(wb.query({ ...search, page: 2, cursor: firstMatch.nextCursor }, db, { actor }), {
+        statusCode: 400
+      });
+      const numberedMatch = await wb.query({ ...search, page: 2 }, db, { actor });
+      assert.deepEqual(numberedMatch, { items: secondMatch.items, total: 2, capped: false });
+
+      const mixed = db.db.collection("keyset_ids");
+      await mixed.insertMany([
+        { _id: Long.fromString("9223372036854775807"), label: "long" },
+        { _id: "keyset", label: "string" },
+        { _id: new ObjectId(), label: "objectId" }
+      ]);
+      for (const direction of [1, -1]) {
+        const request = { ...keyset, collection: mixed.collectionName, direction };
+        const labels = [];
+        let cursor;
+        do {
+          const page = await wb.query({ ...request, cursor }, db, { actor });
+          labels.push(...page.items.map(item => item.document.label));
+          cursor = page.nextCursor;
+        } while (cursor && labels.length < 5);
+        assert.deepEqual(labels, direction === 1 ? ["long", "string", "objectId"] : ["objectId", "string", "long"]);
+      }
       const selected = await wb.query(
         {
           ...scope,

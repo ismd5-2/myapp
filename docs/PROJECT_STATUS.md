@@ -1,3 +1,7 @@
+## Database Workbench query pagination
+
+The Admin Workbench uses opaque, scoped cursors for ID order. Other sorts retain offset pagination. Query reads have a 2 MiB result budget and two active requests per account per web process. Numbered pages keep their existing offset and filtered count.
+
 ## Code Editor và Cấu hình GitHub — 2026-12-01
 
 Repository production, GitHub App và hồ sơ dùng chung cấu hình đang kích hoạt. Code Editor xem trước đích và diff, giữ biên nhận phát hành và tiếp tục bước tạo PR trên nhánh đã xác minh. Xem [hướng dẫn phát hành](CODE_EDITOR_PUBLISH.md) và [cấu hình App](GITHUB_APP_MANAGEMENT.md). Kết quả kiểm thử và phát hành được ghi theo SHA.

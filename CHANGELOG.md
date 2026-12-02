@@ -1,3 +1,8 @@
+## 1.89.0 — Phân trang truy vấn Database
+
+- Phân trang theo khóa khi sắp xếp theo ID. Con trỏ gắn với truy vấn và tài khoản, bảo toàn khóa BSON. Sắp xếp theo trường khác tiếp tục dùng phân trang theo vị trí.
+- Giới hạn 2 MiB kết quả và hai truy vấn đồng thời mỗi tài khoản trên mỗi tiến trình Web. Dừng truy vấn khi trình duyệt ngắt kết nối.
+
 ## 1.88.1 — Nhật ký và tiến trình phát hành
 
 - Hiển thị từng mục nhật ký Push GitHub, Áp dụng Docker và Deploy Production trên một dòng riêng. Khung tiến trình tự mở khi chạy và thu gọn khi kết thúc.

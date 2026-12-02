@@ -87,3 +87,45 @@ test("grouped conditions preserve BSON values and reject invalid types and resul
     projection: { _id: 1, name: 1 }
   });
 });
+
+test("query budget holds two concurrent reads per account and releases both on completion", async t => {
+  const documents = require("../../services/databaseDocuments");
+  const body = { database: "testdb", collection: "items" };
+  const release = Promise.withResolvers();
+  t.mock.method(documents, "target", async () => {
+    await release.promise;
+    return { col: { find: () => [] } };
+  });
+  const active = [workbench.query(body, {}, { actor: "alex" }), workbench.query(body, {}, { actor: "alex" })];
+  try {
+    await assert.rejects(workbench.query(body, {}, { actor: "alex" }), { statusCode: 429 });
+    active.push(workbench.query(body, {}, { actor: "another-admin" }));
+  } finally {
+    release.resolve();
+  }
+  assert.deepEqual(await Promise.all(active), Array(3).fill({ items: [], nextCursor: null }));
+  assert.deepEqual(await workbench.query(body, {}, { actor: "alex" }), { items: [], nextCursor: null });
+});
+
+test("a query exceeding the response budget releases its Mongo cursor and read slot", async t => {
+  const documents = require("../../services/databaseDocuments");
+  const body = { database: "testdb", collection: "items" };
+  const breaks = [];
+  const col = {
+    find() {
+      return (async function* () {
+        try {
+          yield { _id: 1, notes: "x".repeat(2 * 1024 * 1024) };
+        } finally {
+          breaks.push(true);
+        }
+      })();
+    }
+  };
+  t.mock.method(documents, "target", async () => ({ col }));
+  t.mock.method(documents, "row", doc => ({ document: doc }));
+  for (let i = 0; i < 3; i++) {
+    await assert.rejects(workbench.query(body, {}, { actor: "alex" }), { statusCode: 413 });
+  }
+  assert.equal(breaks.length, 3);
+});
