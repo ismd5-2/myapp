@@ -146,6 +146,7 @@ function serialized(doc, user) {
     !doc._trash &&
     doc.archivedAt == null &&
     access.canActOnGithub(user);
+  const controls = require("./nativeActions").control(doc, user);
   result.capabilities = {
     ...(result.capabilities || {}),
     archive:
@@ -155,13 +156,17 @@ function serialized(doc, user) {
       Boolean(result.finishedAt) &&
       require("../adminPermissions").can(user, "system.write") &&
       require("../adminPermissions").can(user, "trash.write"),
-    cancel: githubActions && !result.isTerminal && doc.capabilities?.cancel === true,
+    manage: access.canAct(user),
+    stopping: Boolean(doc.cancelRequestedAt && !result.isTerminal),
+    delete: access.canDelete(user),
+    cancel: controls.cancel || (githubActions && !result.isTerminal && doc.capabilities?.cancel === true),
     retry:
-      githubActions &&
-      result.isTerminal &&
-      doc.capabilities?.retry === true &&
-      !doc.githubRerunSuperseded &&
-      !(doc.githubRerunWatchUntil && new Date(doc.githubRerunWatchUntil).getTime() > Date.now()),
+      controls.retry ||
+      (githubActions &&
+        result.isTerminal &&
+        doc.capabilities?.retry === true &&
+        !doc.githubRerunSuperseded &&
+        !(doc.githubRerunWatchUntil && new Date(doc.githubRerunWatchUntil).getTime() > Date.now())),
     resume: false,
     viewLogs: access.canReadLogs(user, doc)
   };
@@ -202,7 +207,10 @@ async function list({ user, query = {} } = {}) {
       ? {
           archiveEligible: selectedRows
             .filter(row => access.canReadTask(user, row) && serialized(row, user).capabilities.archive)
-            .map(row => String(row._id))
+            .map(row => String(row._id)),
+          deleteEligible: access.canDelete(user)
+            ? selectedRows.filter(row => access.canReadTask(user, row)).map(row => String(row._id))
+            : []
         }
       : {})
   };

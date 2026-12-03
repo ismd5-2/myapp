@@ -715,13 +715,15 @@ async function finish(id, actor, { assert: fence = () => {}, onStage = async () 
     throw new AppError(400, "admin.backup_invalid_upload");
   });
 }
-async function remove(id, actor) {
+async function remove(id, actor, { unfinishedOnly = false } = {}) {
   return lock.run(
     "upload-delete",
     async () => {
       const { item } = await metadata(id, actor);
       if (["queued", "running"].includes(item.import?.state)) throw new AppError(409, "admin.backup_busy");
       const payload = await fs.stat(path.join(uploadPath(id), "payload")).catch(() => null);
+      if (unfinishedOnly && (item.import?.state === "imported" || payload?.size === item.bytes))
+        throw new AppError(409, "frontend.task_center_v2.native_state_changed");
       await fs.rm(uploadPath(id), { recursive: true, force: true });
       if (item.import?.state !== "imported" && payload?.size !== item.bytes)
         await uploadTask

@@ -114,6 +114,9 @@ async function execute({ req, task, action }) {
     task.kind === "github.workflow.run"
   )
     return require("../backgroundWrites").run(writer => githubAction(req, task, verb, writer));
+  const native = require("./nativeActions");
+  if ((verb === "retry" || verb === "cancel") && native.adapter(task))
+    return require("../backgroundWrites").run(writer => native.execute(req, task, verb, writer));
   throw Object.assign(new AppError(409, "errors.validation"), { code: "task_action_unsupported" });
 }
 async function archiveMany({ req, ids }) {
@@ -139,4 +142,16 @@ async function archiveMany({ req, ids }) {
     failed: results.filter(item => item.status === "failed").length
   };
 }
-module.exports = { execute, archiveMany };
+function deleteMany({ req, ids, confirmation }) {
+  if (!access.canDelete(req.user)) throw new AppError(403, "errors.forbidden");
+  if (
+    confirmation !== "DELETE_TASK_RECORDS" ||
+    !Array.isArray(ids) ||
+    ids.length < 1 ||
+    ids.length > 50 ||
+    ids.some(id => typeof id !== "string" || !/^[a-f0-9]{24}$/i.test(id))
+  )
+    throw new AppError(400, "errors.validation");
+  return require("./deletion").remove(req, [...new Set(ids.map(id => id.toLowerCase()))]);
+}
+module.exports = { execute, archiveMany, deleteMany };

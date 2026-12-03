@@ -92,6 +92,9 @@ const systemTaskSchema = new mongoose.Schema(
     lastSeenAt: { type: Date, default: null },
     githubRerunWatchUntil: { type: Date, default: null },
     githubRerunSuperseded: { type: Boolean, default: false },
+    deletedAt: { type: Date, default: null },
+    erasedAt: { type: Date, default: null },
+    cancelRequestedAt: { type: Date, default: null },
     stale: { type: Boolean, default: false },
     result: { type: mongoose.Schema.Types.Mixed, default: null },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} },
@@ -111,6 +114,7 @@ systemTaskSchema.index({ nodeId: 1, status: 1, updatedAt: -1 });
 systemTaskSchema.index({ parentTaskId: 1, createdAt: 1 });
 systemTaskSchema.index({ correlationId: 1, createdAt: 1 });
 systemTaskSchema.index({ archivedAt: 1, finishedAt: 1 });
+systemTaskSchema.index({ erasedAt: 1, deletedAt: 1 }, { partialFilterExpression: { deletedAt: { $type: "date" } } });
 systemTaskSchema.index(
   { sourceNamespace: 1, sourceId: 1 },
   { unique: true, partialFilterExpression: { sourceId: { $gt: "" } } }

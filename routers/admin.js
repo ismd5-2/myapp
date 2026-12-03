@@ -863,7 +863,12 @@ router.post("/backups/:id/offsite", async (req, res) => {
 });
 router.post("/backups/:id/verify", async (req, res) => {
   const result = await services.systemTasks.run(
-    { kind: "backup_verify", title: "Verify backup " + req.params.id, actor: req.user._id },
+    {
+      kind: "backup_verify",
+      title: "Verify backup " + req.params.id,
+      actor: req.user._id,
+      metadata: { backupId: req.params.id }
+    },
     async task => {
       await task.update({ stage: "backup_verifying" });
       return services.backupVerification.verify(req.params.id);
@@ -1394,6 +1399,16 @@ router.post("/system/tasks/bulk-actions", async (req, res) => {
   });
   return res.apiSuccess(result);
 });
+router.post(
+  "/system/tasks/delete-records",
+  recentAuth,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 10, scope: "task-center-delete" }),
+  async (req, res) => {
+    const { ids, confirmation } = req.body || {};
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.tasks.actions.deleteMany({ req, ids, confirmation }));
+  }
+);
 router.get("/system/tasks/history", async (req, res) => {
   if (!services.permissionEngine.can(req.user, "system.read")) throw new AppError(403, "errors.forbidden");
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
@@ -1464,7 +1479,11 @@ router.get("/system/tasks/:id/diagnostics.zip", async (req, res) => {
   });
   return res.send(archive);
 });
-const taskNativeRate = require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "admin-github-action" });
+const taskNativeRate = require("../middleware/rateLimit")({
+  windowMs: 60000,
+  max: 8,
+  scope: "task-center-native-action"
+});
 const nativeTaskVerb = req => ["cancel", "retry"].includes(req.params.action);
 router.post(
   "/system/tasks/:id/actions/:action",
