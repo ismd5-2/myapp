@@ -384,7 +384,33 @@ function setupEnvelope(data) {
         item.status === "completed" &&
         item.conclusion === "success"
     );
-  const invalidProof = setup.status === "verified_waiting_activation" && !verified;
+  const sha = match(setup.sha, /^[a-f0-9]{40}$/);
+  const savedRunId = time(setup.runId);
+  const savedAttempt = time(setup.attempt);
+  const reconciled =
+    setup.activationPending === true &&
+    setup.canActivate === true &&
+    setup.activationReason === "activation_reconcile_required" &&
+    !!candidateId &&
+    !!canonicalName &&
+    canonicalName === repository &&
+    !!sha &&
+    !!savedRunId &&
+    !!savedAttempt &&
+    !checkError;
+  const invalidProof = setup.status === "verified_waiting_activation" && !verified && !reconciled;
+  const retained = setup.restorableProfile;
+  const retainedName = match(retained?.repository, repositoryName);
+  const retainedExpiresAt = time(retained?.expiresAt);
+  const restorableProfile =
+    retainedName &&
+    retainedName === configuredName &&
+    Number.isSafeInteger(retained.revision) &&
+    retained.revision >= 0 &&
+    retained.revision < revision &&
+    retainedExpiresAt
+      ? { repository: retainedName, revision: retained.revision, expiresAt: retainedExpiresAt }
+      : null;
   return {
     version: 2,
     revision,
@@ -397,14 +423,17 @@ function setupEnvelope(data) {
       operationId: match(setup.operationId, /^[a-f0-9]{32}$/),
       activeRepository: configuredName,
       activeProfile: match(setup.activeProfile, profileName),
-      sha: match(setup.sha, /^[a-f0-9]{40}$/),
+      sha,
       appConfigured: setup.appConfigured === true,
+      canDirectSetup: setup.canDirectSetup !== false,
+      restorableProfile,
+      restore: setup.restore === true,
       step: step(setup.step),
       requestedAt: time(setup.requestedAt),
       updatedAt: time(setup.updatedAt),
       expiresAt: time(setup.expiresAt),
-      runId: runId || time(setup.runId),
-      attempt: attempt || time(setup.attempt),
+      runId: runId || savedRunId,
+      attempt: attempt || savedAttempt,
       check,
       setupError: error(setup.setupError),
       checkError,
@@ -418,7 +447,7 @@ function setupEnvelope(data) {
         !!canonicalName &&
         canonicalName === repository &&
         !checkError &&
-        verified,
+        (verified || reconciled),
       timeline: (Array.isArray(setup.timeline) ? setup.timeline : [])
         .filter(item => setupStatuses.includes(item?.phase) && time(item.at))
         .slice(-16)

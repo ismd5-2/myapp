@@ -835,6 +835,8 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
       else if (setup.activationReason) reason = setupReasonText(setup.activationReason);
       else if (!setup.canActivate) reason = setupReasonText("connection_evidence_unavailable");
     }
+    if (!reason && setup.canDirectSetup === false && !knownCandidate)
+      reason = setupReasonText("source_transition_requires_check");
     setupStatus.classList.toggle("text-warning", knownCandidate && stale);
     setupActivate.disabled =
       !canSetup ||
@@ -850,6 +852,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     setupReason.textContent = reason;
     setupStage.disabled =
       !canSetup ||
+      setup.canDirectSetup === false ||
       setupBusy ||
       stale ||
       !setup.appConfigured ||
@@ -864,6 +867,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     setupRetry.hidden = !knownCandidate || !(setup.status === "failed" || expired || interrupted);
     setupRetry.disabled =
       !canSetup ||
+      setup.canDirectSetup === false ||
       setupBusy ||
       !setup.appConfigured ||
       !sameCandidate ||

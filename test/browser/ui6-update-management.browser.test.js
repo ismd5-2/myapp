@@ -250,9 +250,13 @@ async function fixture() {
     if (url.pathname === "/api/admin/system/updates/setup" && req.method === "POST") {
       const body = JSON.parse(await Array.fromAsync(req).then(parts => Buffer.concat(parts).toString("utf8")));
       state.posted.push(body);
-      const phase = { stage: "dispatch_pending", activate: "active", cancel: "idle", retry: "dispatch_pending" }[
-        body.action
-      ];
+      const phase = {
+        stage: "dispatch_pending",
+        restore: "dispatch_pending",
+        activate: "active",
+        cancel: "idle",
+        retry: "dispatch_pending"
+      }[body.action];
       state.config = projection(state.config.revision + 1, phase, {
         candidateId: body.action === "retry" ? otherProfile : body.candidateId
       });
@@ -768,6 +772,61 @@ test(
       } finally {
         state.release = null;
         await page.close();
+      }
+    });
+
+    await t.test("Repository Production submits the confirmed retained profile revision", async () => {
+      const previous = state.config;
+      const submitted = state.posted.length;
+      state.config = projection(12, "active");
+      state.config.setup.restorableProfile = { repository: canonical, revision: 8, expiresAt: Date.now() / 1000 + 600 };
+      const page = await browser.newPage();
+      try {
+        await mount(page, base, "en", "light", 390);
+        const restore = target + ' button[data-setup-action="restore"]';
+        await buttonState(page, restore, true);
+        await page.click(restore);
+        await showing(page, en.phase_dispatch_pending);
+        assert.equal(state.posted.length, submitted + 1);
+        const posted = state.posted.at(-1);
+        assert.equal(posted.action, "restore");
+        assert.equal(posted.repository, canonical);
+        assert.equal(posted.restoreRevision, 8);
+        assert.match(posted.requestId, /^[a-f0-9]{32}$/);
+        assert.equal(posted.confirm, "PRODUCTION_SETUP");
+      } finally {
+        state.config = previous;
+        state.posted.length = submitted;
+        await page.close();
+      }
+    });
+
+    await t.test("Repository Production opens an alternate active source and gates direct setup", async () => {
+      const previous = state.config;
+      const submitted = state.posted.length;
+      for (const [visibility, lang] of [
+        ["public", "vi"],
+        ["private", "en"]
+      ]) {
+        const repository = "example-lab/" + visibility + "-source";
+        const candidateId = visibility === "public" ? "QUANGIT_PROD_PUBLIC_AAAAAAAAAAAAAAAA_" : profile;
+        state.config = projection(12, "active", { candidateId });
+        state.config.identity = { status: "current", configuredName: repository, canonicalName: repository };
+        Object.assign(state.config.setup, { repository, canDirectSetup: false });
+        const page = await browser.newPage();
+        try {
+          await mount(page, base, lang, "light", 390);
+          await showing(page, locales[lang].update_management.setup.phase_active);
+          await page.waitForSelector(target + ' a[href="https://github.com/' + repository + '"]');
+          assert.equal(await page.$eval(input, field => field.value), repository);
+          await buttonState(page, stage, false);
+          await buttonState(page, activate, false);
+          await showing(page, locales[lang].update_management.reasons.source_transition_requires_check);
+          assert.equal(state.posted.length, submitted);
+        } finally {
+          state.config = previous;
+          await page.close();
+        }
       }
     });
 

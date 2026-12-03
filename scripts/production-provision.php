@@ -88,11 +88,13 @@ function productionRepoPath(string $requested): string
     return '/repos/' . $requested;
 }
 
-function productionCanonicalRepository(callable $api): string
+function productionCanonicalRepository(callable $api, ?array $source = null): string
 {
-    $info = $api('resolve_repository', 'GET', '/repositories/' . PRODUCTION_REPOSITORY_ID);
+    $repositoryId = $source['repositoryId'] ?? PRODUCTION_REPOSITORY_ID;
+    if ($repositoryId < 1) throw new ProductionUpdateFailure('resolve_repository', 'current_source_mismatch', 409);
+    $info = $api('resolve_repository', 'GET', '/repositories/' . $repositoryId);
     $canonical = is_string($info['full_name'] ?? null) ? $info['full_name'] : '';
-    productionRequireRepository($info, $canonical);
+    productionRequireRepository($info, $canonical, source: $source);
     productionRepoPath($canonical);
     return $canonical;
 }
@@ -456,13 +458,17 @@ function productionSetupConfigured(): bool
     return releaseCiUsesGithubApp();
 }
 
-function productionSetupApi(bool $write = false, bool $readActivation = false): callable
+function productionSetupApi(bool $write = false, bool $readActivation = false,
+    int $repositoryId = PRODUCTION_REPOSITORY_ID): callable
 {
     try {
+        if ($repositoryId < 1) throw new ProductionUpdateFailure('resolve_repository', 'current_source_mismatch', 409);
         $token = match (true) {
-            $write => productionInstallationToken(repositoryId: PRODUCTION_REPOSITORY_ID),
+            $write => productionInstallationToken(repositoryId: $repositoryId),
             productionSetupConfigured() => productionInstallationToken(productionReleasePermissions('read') +
-                ($readActivation ? ['actions_variables' => 'read'] : []), PRODUCTION_REPOSITORY_ID),
+                ($readActivation ? ['actions_variables' => 'read'] : []), $repositoryId),
+            $repositoryId !== PRODUCTION_REPOSITORY_ID =>
+                throw new ProductionUpdateFailure('resolve_repository', 'github_app_config_invalid', 403),
             default => releaseEvidenceReadToken(),
         };
     } catch (ProductionUpdateFailure $error) {
@@ -598,7 +604,8 @@ function productionReleaseBusy(callable $api, string $path, bool $exact): bool
     return false;
 }
 
-function productionSetupObservation(array $state, int $now, callable $api, string $canonical, bool $exact = false): array
+function productionSetupObservation(array $state, int $now, callable $api, string $canonical, bool $exact = false,
+    int $repositoryId = PRODUCTION_REPOSITORY_ID): array
 {
     $phase = $state['phase'] ?? match ($state['status'] ?? null) {
         'checking' => 'dispatch_pending',
@@ -609,6 +616,9 @@ function productionSetupObservation(array $state, int $now, callable $api, strin
     $result = ['status' => $phase, 'activationReason' => 'connection_check_pending'];
     if (empty($state['candidate']) || $phase === 'idle') return $result;
     if ($phase === 'active') return $result + ['runId' => $state['runId'] ?? null, 'attempt' => $state['attempt'] ?? null];
+    if (($state['repositoryId'] ?? PRODUCTION_REPOSITORY_ID) !== $repositoryId) {
+        return ['status' => 'failed', 'activationReason' => 'repository_id_mismatch'];
+    }
     $receipt = productionActivationReceipt($state);
     if (!$exact && $receipt !== null && $canonical === $state['repository'] &&
         productionActivationValue($api, productionRepoPath($canonical)) === $state['candidate']) {
@@ -671,7 +681,9 @@ function productionSetupObservation(array $state, int $now, callable $api, strin
 
 function productionSetupEnvelope(array $state, ?callable $api = null, ?int $observedAt = null, bool $read = true): array
 {
-    $configured = releaseEvidenceSelectRepository($state, (string) (getenv('UPDATE_GITHUB_REPOSITORY') ?: ''));
+    $source = releaseEvidenceSelectSource($state, (string) (getenv('UPDATE_GITHUB_REPOSITORY') ?: ''));
+    $configured = $source['repository'];
+    $repositoryId = $source['repositoryId'];
     $app = productionSetupConfigured();
     $identity = ['status' => 'unknown', 'configuredName' => $configured, 'canonicalName' => null, 'error' => null];
     $setup = [
@@ -681,7 +693,8 @@ function productionSetupEnvelope(array $state, ?callable $api = null, ?int $obse
         'sha' => $state['sha'] ?? null, 'step' => $state['step'] ?? null,
         'requestedAt' => $state['requested'] ?? null, 'updatedAt' => $state['updated'] ?? $state['requested'] ?? null,
         'expiresAt' => isset($state['requested']) ? $state['requested'] + PRODUCTION_CANDIDATE_TTL : null,
-        'appConfigured' => $app, 'canActivate' => false, 'activationReason' => 'connection_evidence_unavailable',
+        'appConfigured' => $app, 'canDirectSetup' => $repositoryId === PRODUCTION_REPOSITORY_ID,
+        'canActivate' => false, 'activationReason' => 'connection_evidence_unavailable',
         'activationPending' => isset($state['activation']), 'setupError' => $state['setupError'] ?? null,
         'runId' => $state['runId'] ?? null, 'attempt' => $state['attempt'] ?? null,
         'timeline' => $state['timeline'] ?? [],
@@ -693,11 +706,11 @@ function productionSetupEnvelope(array $state, ?callable $api = null, ?int $obse
     if ($setup['status'] === 'checking') $setup['status'] = 'dispatch_pending';
     if ($read) {
         try {
-            $api ??= productionSetupApi(readActivation: productionActivationReceipt($state) !== null);
-            $canonical = productionCanonicalRepository($api);
+            $api ??= productionSetupApi(readActivation: productionActivationReceipt($state) !== null, repositoryId: $repositoryId);
+            $canonical = productionCanonicalRepository($api, $repositoryId === PRODUCTION_REPOSITORY_ID ? null : $source);
             $identity['canonicalName'] = $canonical;
             $identity['status'] = $canonical === $configured ? 'current' : 'repository_moved';
-            $setup = array_replace($setup, productionSetupObservation($state, time(), $api, $canonical));
+            $setup = array_replace($setup, productionSetupObservation($state, time(), $api, $canonical, repositoryId: $repositoryId));
             $setup['canActivate'] = $setup['canActivate'] && in_array($setup['activationReason'], [null, 'activation_reconcile_required'], true);
         } catch (ProductionUpdateFailure $error) {
             if ($identity['canonicalName'] === null) $identity['error'] = $error->result();

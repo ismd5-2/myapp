@@ -69,6 +69,32 @@ must($source === $identity + ['revision' => 7]);
 must(releaseEvidenceSelectSource(array_diff_key($active, ['activeSource' => true]), 'old-owner/myapp')['repositoryId'] === 0);
 must(releaseEvidenceSelectSource(array_replace($active, ['activeConnection' => ['repositoryId' => '1']]), '')['repositoryId'] === 0);
 must(productionRequireRepository($metadata, $source['repository'], source: $source) === false);
+foreach ([true, false] as $private) {
+    $repo = array_replace($metadata, ['private' => $private, 'visibility' => $private ? 'private' : 'public']);
+    $prefix = $private ? $activeProfile : 'QUANGIT_PROD_PUBLIC_DDDDDDDDDDDDDDDD_';
+    $state = array_replace($active, [
+        'status' => 'active', 'repository' => $repo['full_name'], 'repositoryId' => $repo['id'],
+        'activeSource' => releaseEvidenceRepositoryMetadata($repo), 'activeProfile' => $prefix, 'candidate' => $prefix,
+        'activeConnection' => array_replace($active['activeConnection'], ['profile' => $prefix]),
+    ]);
+    $read = static function (string $step, string $method, string $path) use ($repo): array {
+        must($step === 'resolve_repository' && $method === 'GET' && $path === '/repositories/' . $repo['id']);
+        return $repo;
+    };
+    $view = productionSetupEnvelope($state, $read);
+    must($view['identity']['status'] === 'current' && $view['identity']['canonicalName'] === $repo['full_name']);
+    must($view['setup']['activeProfile'] === $prefix && !$view['setup']['canDirectSetup']);
+    $pending = array_replace($state, ['status' => 'checking', 'repositoryId' => 123, 'requested' => time()]);
+    $denied = productionSetupEnvelope($pending, $read);
+    must($denied['setup']['status'] === 'failed' && !$denied['setup']['canActivate']);
+    must($denied['setup']['activationReason'] === 'repository_id_mismatch');
+    $drift = productionSetupEnvelope($state, fn () =>
+        array_replace($repo, ['owner' => array_replace($repo['owner'], ['id' => 88])]));
+    must($drift['identity']['status'] === 'unknown' && $drift['identity']['error']['reason'] === 'current_source_mismatch');
+    $missing = productionSetupEnvelope(array_diff_key($state, ['activeConnection' => true]), static fn () =>
+        throw new LogicException('GitHub must not be queried without active source evidence'));
+    must($missing['identity']['error']['reason'] === 'current_source_mismatch');
+}
 mustFail('current_source_mismatch', static fn () => productionRequireRepository(
     array_replace($metadata, ['owner' => array_replace($metadata['owner'], ['id' => 77])]), $source['repository'], source: $source));
 mustFail('repository_not_approved', static fn () => productionRequireRepository(

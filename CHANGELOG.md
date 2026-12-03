@@ -10,6 +10,8 @@
 - Chạy và đối soát lượt Actions chỉ đọc ở repository đích với workflow và SHA đã xác minh.
 - Kiểm tra kết nối từ runner đối chiếu repository ID, chế độ hiển thị và SHA main qua API chỉ đọc trước bước SSH. Khi có phạm vi ID đã cấu hình, SHA phải thuộc main đang được bảo vệ.
 - Repository Production giữ riêng bằng chứng kết nối của nguồn đang dùng và hiển thị bằng chứng cùng hạn giữ hồ sơ của nguồn trước.
+- Trang Repository Production truy vấn theo ID của hồ sơ đang dùng. Ứng viên thuộc repository khác cần kiểm tra chuyển nguồn trước khi thao tác.
+- Dashboard nhận hồ sơ trước còn hạn và biên nhận kích hoạt đã được host đối soát để tiếp tục thao tác sau khi mất phản hồi.
 - Kiểm tra hồ sơ nguồn đã xác minh dùng bản nháp, SHA và hồ sơ đang dùng đã đối chiếu khi tạo ứng viên và kích hoạt.
 - Hồ sơ Production trước còn hạn trên cùng repository có thể được kiểm tra lại và khôi phục bằng nhóm secrets đã lưu.
 - Khi GitHub đã đổi hồ sơ nhưng mất phản hồi, có thể đối soát cùng thao tác và lưu bằng chứng ban đầu. Dọn hồ sơ chỉ xử lý nhóm thuộc đúng repository và môi trường.

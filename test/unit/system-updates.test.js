@@ -440,7 +440,9 @@ test("real SSH wrapper preserves a partial history error while setup reads and r
     runs: [],
     error: { step: "read_deploy", reason: "repository_moved", httpStatus: 301 }
   };
-  const { service, commands } = loadWithSsh([{ body: history }, { body: setupFixture() }]);
+  const resolved = setupFixture();
+  resolved.setup.canDirectSetup = false;
+  const { service, commands } = loadWithSsh([{ body: history }, { body: resolved }]);
   const [receivedHistory, setup, sharedSetup] = await Promise.all([
     service.run("production-status"),
     service.readSetup(),
@@ -448,6 +450,7 @@ test("real SSH wrapper preserves a partial history error while setup reads and r
   ]);
   assert.equal(receivedHistory.error.httpStatus, 301);
   assert.strictEqual(setup, sharedSetup);
+  assert.equal(setup.setup.canDirectSetup, false);
   assert.equal(setup.setup.canActivate, true);
   assert.equal(setup.setup.check.url, "https://github.com/" + canonical + "/actions/runs/23");
   assert.equal(setup.setup.check.steps.length, 1);
@@ -455,6 +458,42 @@ test("real SSH wrapper preserves a partial history error while setup reads and r
   assert.doesNotMatch(JSON.stringify(setup), /private-fixture-value|untrusted/);
   assert.equal(commands.filter(command => command === "production-setup-status").length, 1);
   assert.strictEqual(await service.readSetup(), setup);
+});
+
+test("setup read preserves a retained profile and the host-confirmed activation receipt", async () => {
+  const fixture = {
+    ...setupFixture(5),
+    identity: { status: "current", configuredName: canonical, canonicalName: canonical }
+  };
+  const previous = { repository: canonical, revision: 4, expiresAt: 9000 };
+  Object.assign(fixture.setup, {
+    sha: "e".repeat(40),
+    runId: 23,
+    attempt: 2,
+    check: null,
+    restorableProfile: { ...previous, secret: "not-public" },
+    restore: true,
+    activationPending: true,
+    activationReason: "activation_reconcile_required"
+  });
+  const { service } = loadWithSsh([{ body: fixture }]);
+  const { setup } = await service.readSetup();
+  assert.equal(setup.status, "verified_waiting_activation");
+  assert.equal(setup.canActivate, true);
+  assert.equal(setup.restore, true);
+  assert.deepEqual({ ...setup.restorableProfile }, previous);
+  assert.equal(setup.runId, 23);
+  assert.equal(setup.attempt, 2);
+
+  const invalid = {
+    ...fixture,
+    setup: { ...fixture.setup, attempt: null, restorableProfile: { ...previous, repository: oldRepository } }
+  };
+  const { service: rejected } = loadWithSsh([{ body: invalid }]);
+  const observation = (await rejected.readSetup()).setup;
+  assert.equal(observation.canActivate, false);
+  assert.equal(observation.status, "running");
+  assert.equal(observation.restorableProfile, null);
 });
 
 test("SSH transport rejects nonzero exits, invalid envelopes and errors on mutations", async () => {
