@@ -195,6 +195,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   bulkButton.hidden = !canDiscard;
   const deleteSelected = node("button", t("delete_selected"), "btn btn-sm btn-light-danger");
   deleteSelected.type = "button";
+  deleteSelected.dataset.taskRecordDeleteSelected = "";
   deleteSelected.hidden = !canDiscard;
   deleteSelected.disabled = true;
   const selectPage = node("button", t("select_page"), "btn btn-sm btn-light-secondary");
@@ -630,6 +631,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     if (!item.capabilities?.delete) return;
     const button = node("button", t("delete_record"), "btn btn-sm btn-light-danger");
     button.type = "button";
+    button.dataset.taskRecordDelete = item.id;
     button.addEventListener("click", () => void deleteRecords([item.id], button));
     target.append(button);
   }

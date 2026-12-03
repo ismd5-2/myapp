@@ -360,6 +360,59 @@ test(
           true
         );
       }
+      const deleteUrl = "/api/admin/system/tasks/delete-records";
+      const confirmation = "DELETE_TASK_RECORDS";
+      const ids = coreTasks.map(row => row.id);
+      assert.equal((await scopedApi.request(deleteUrl, "POST", { ids, confirmation })).status, 403);
+      if ((await mongoose.connection.db.admin().command({ hello: 1 })).setName) {
+        const CoreJob = require("../../models/CoreJob");
+        const source = await CoreJob.create({ name: "fixture.projection", status: "running", createdBy: admin._id });
+        await SystemTask.updateOne({ _id: ids[0] }, { $set: { sourceId: source.id } });
+        const adminApi = await httpClient(base, adminSession.token);
+        assert.equal((await adminApi.request(deleteUrl, "POST", { ids })).status, 400);
+        await personal.goto(base + "/admin?tab=tasks", { waitUntil: "domcontentloaded" });
+        const single = '[data-task-record-delete="' + waiting.id + '"]';
+        await personal.waitForSelector(single, { visible: true });
+        await personal.click(single);
+        await personal.waitForSelector(".swal2-cancel", { visible: true });
+        await personal.click(".swal2-cancel");
+        assert.equal((await adminApi.request("/api/admin/system/tasks/" + waiting.id)).status, 200);
+        async function confirmDeletion(selector) {
+          await personal.click(selector);
+          await personal.waitForSelector(".swal2-confirm", { visible: true });
+          const [response] = await Promise.all([
+            personal.waitForResponse(res => res.url() === base + deleteUrl && res.request().method() === "POST"),
+            personal.click(".swal2-confirm")
+          ]);
+          assert.equal(response.status(), 200);
+          return (await response.json()).data;
+        }
+        assert.equal((await confirmDeletion(single)).deferred, 1);
+        await personal.waitForSelector(single, { hidden: true });
+        for (const id of ids) await personal.click('[data-task-record-selection="' + id + '"]');
+        const bulk = await confirmDeletion("[data-task-record-delete-selected]");
+        assert.equal(bulk.deleted, 1);
+        assert.equal(bulk.deferred, 1);
+        for (const id of ids) assert.equal((await adminApi.request("/api/admin/system/tasks/" + id)).status, 404);
+        assert.equal((await SystemTask.findById(ids[0]).lean()).status, "running");
+        assert.ok((await SystemTask.findById(ids[1]).lean()).erasedAt);
+        const projector = require("../../services/tasks/projector");
+        const coreAdapter = require("../../services/tasks/adapters/coreJob");
+        assert.equal((await CoreJob.findById(source.id).lean()).status, "running");
+        await CoreJob.updateOne({ _id: source.id }, { $set: { status: "completed", result: { rows: 3 } } });
+        const observation = await coreAdapter.get(source.id);
+        await projector.apply(coreAdapter.id, observation);
+        await require("../../services/tasks/deletion").finalize();
+        const tombstone = await SystemTask.findById(ids[0]).lean();
+        assert.ok(tombstone.erasedAt);
+        assert.equal(tombstone.sourceId, source.id);
+        assert.equal((await projector.apply(coreAdapter.id, observation)).deleted, true);
+        assert.deepEqual((await CoreJob.findById(source.id).lean()).result, { rows: 3 });
+        assert.equal(
+          await require("../../models/AuditLog").countDocuments({ action: "task_center.delete_records" }),
+          2
+        );
+      }
       await personal.close();
       t.diagnostic("Scoped rows: " + coreTasks.length + "; excluded category rows: " + backupTasks.length);
     } finally {
