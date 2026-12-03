@@ -1490,10 +1490,10 @@ router.post(
   (req, res, next) => (nativeTaskVerb(req) ? recentAuth(req, res, next) : next()),
   (req, res, next) => (nativeTaskVerb(req) ? taskNativeRate(req, res, next) : next()),
   async (req, res) => {
-    const result = await services.tasks.readModel.get({ user: req.user, id: req.params.id });
+    const task = await services.tasks.readModel.getVisibleTask({ user: req.user, id: req.params.id });
     const action = await services.tasks.actions.execute({
       req,
-      task: { ...result.task, _id: result.task.id },
+      task,
       action: req.params.action
     });
     await services.audit.record(req, {

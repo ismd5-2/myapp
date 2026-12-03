@@ -6,6 +6,7 @@ const createApp = require("../../app");
 const services = require("../../services");
 const User = require("../../models/User");
 const Config = require("../../models/Config");
+const SystemTask = require("../../models/SystemTask");
 const { httpClient } = require("../helpers/core-client");
 const transfer = require("../../services/backupTransfer");
 const backup = require("../../services/backup");
@@ -19,7 +20,7 @@ test(
   async () => {
     assert.match(process.env.UI3_BACKUP_MONGO_URI, /^mongodb:\/\/127\.0\.0\.1:37109\/app_ci$/);
     await mongoose.connect(process.env.UI3_BACKUP_MONGO_URI, { dbName: "app_ci_sl_upload_http" });
-    let server, upload;
+    let server, upload, stoppedUpload;
     const users = [];
     try {
       await mongoose.connection.dropDatabase();
@@ -32,7 +33,9 @@ test(
       for (const [name, grants] of [
         ["owner", ["backups.read", "backups.upload"]],
         ["other", ["backups.read", "backups.upload"]],
-        ["reader", ["backups.read"]]
+        ["reader", ["backups.read"]],
+        ["stopper", ["backups.read", "backups.upload", "backups.write", "tasks.read", "tasks.actions"]],
+        ["other_stopper", ["backups.read", "backups.upload", "backups.write", "tasks.read", "tasks.actions"]]
       ]) {
         const user = await User.create({
           name,
@@ -111,6 +114,22 @@ test(
         403,
         "upload permission does not grant recovery"
       );
+      const [, , , stopper, otherStopper] = clients;
+      const pending = await stopper.request("/api/admin/backups/uploads", "POST", body);
+      assert.equal(pending.status, 201);
+      stoppedUpload = pending.payload.data;
+      const task = await SystemTask.findOne({ sourceNamespace: "backup-upload", sourceId: stoppedUpload.id });
+      assert.ok(task);
+      const taskUrl = "/api/admin/system/tasks/" + task.id;
+      const detail = await stopper.request(taskUrl);
+      assert.equal(detail.status, 200);
+      assert.equal(detail.payload.data.task.actor, undefined);
+      assert.equal(detail.payload.data.task.capabilities.cancel, true);
+      const stop = taskUrl + "/actions/cancel";
+      assert.equal((await otherStopper.request(stop, "POST")).status, 404);
+      const stopped = await stopper.request(stop, "POST");
+      assert.equal(stopped.status, 202, JSON.stringify(stopped.payload));
+      assert.equal((await stopper.request(taskUrl)).payload.data.task.status, "cancelled");
       const response = await fetch(base + "/api/admin/backups/uploads", {
         method: "POST",
         headers: { "content-type": "application/json", cookie: "auth_token=" + tokens[0] + "; csrf_token=one" },
@@ -120,6 +139,7 @@ test(
     } finally {
       await uploadJobs.stop();
       if (upload) await transfer.remove(upload.id, users[0]._id).catch(() => {});
+      if (stoppedUpload) await transfer.remove(stoppedUpload.id, users[3]._id).catch(() => {});
       if (server) await new Promise(resolve => server.close(resolve));
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();

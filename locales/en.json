@@ -3642,6 +3642,7 @@
       "delete_confirm": "Permanently delete {count} Task Center records? Running work continues and its history will be erased when its outcome is known.",
       "delete_result": "Removed {count} records · {pending} awaiting cleanup · {unavailable} unavailable.",
       "native_unavailable": "The engine, current state, or your permissions do not support this action.",
+      "native_retry_admitted": "A rerun was admitted from this record. Check the new execution and source audit log.",
       "native_no_adapter": "The source does not expose this action in Task Center.",
       "native_source_permission": "Your account lacks the required source permission.",
       "native_missing_identity": "The record lacks a required source identifier.",

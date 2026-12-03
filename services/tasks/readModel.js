@@ -164,7 +164,7 @@ function serialized(doc, user) {
             retry: githubActions ? "native_source_guard" : "native_unavailable"
           }
         : controls.reasons,
-    stopping: Boolean(doc.cancelRequestedAt && !result.isTerminal),
+    stopping: !result.isTerminal && Boolean(doc.cancelRequestedAt || doc.nativeStatus === "stopping"),
     delete: access.canDelete(user),
     cancel: controls.cancel || (githubActions && !result.isTerminal && doc.capabilities?.cancel === true),
     retry:
@@ -276,9 +276,15 @@ async function summary({ user } = {}) {
       : { restricted: true }
   };
 }
+async function getVisibleTask({ user, id, includeActor = false }) {
+  const query = SystemTask.findById(objectId(id)).select("+_trash");
+  if (includeActor) query.populate("actor", "name email");
+  const task = await query.lean();
+  if (!access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
+  return task;
+}
 async function get({ user, id, nativeProgress = false }) {
-  const task = await SystemTask.findById(objectId(id)).select("+_trash").populate("actor", "name email").lean();
-  if (!task || !access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
+  const task = await getVisibleTask({ user, id, includeActor: true });
   const github = nativeProgress && task.sourceNamespace === "github-actions" && require("./adapters/githubActions");
   const shouldReadExact =
     github &&
@@ -457,6 +463,7 @@ module.exports = {
   list,
   summary,
   get,
+  getVisibleTask,
   events,
   steps,
   relations,

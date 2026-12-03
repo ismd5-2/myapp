@@ -56,6 +56,7 @@ async function githubAction(req, task, verb, writer) {
             sourceId: current.sourceId,
             status: current.status,
             archivedAt: null,
+            deletedAt: null,
             _trash: { $exists: false }
           },
           { $set: { githubRerunWatchUntil: watched } }

@@ -94,6 +94,7 @@ const systemTaskSchema = new mongoose.Schema(
     githubRerunSuperseded: { type: Boolean, default: false },
     deletedAt: { type: Date, default: null },
     erasedAt: { type: Date, default: null },
+    nativeRetryAdmittedAt: { type: Date, default: null },
     cancelRequestedAt: { type: Date, default: null },
     stale: { type: Boolean, default: false },
     result: { type: mongoose.Schema.Types.Mixed, default: null },

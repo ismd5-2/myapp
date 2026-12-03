@@ -56,13 +56,17 @@ const email = {
   id: coreJob.id,
   cancel: ["queued", "running"],
   retry: ["failed"],
+  eligible(task) {
+    return task.nativeStatus !== "stopping";
+  },
   async run(_req, id, action) {
     const row = await require("../../models/EmailOutbox").findOne({ _id: id, kind: "admin-batch" }).lean();
     if (!row?.batch || row.batch.cancelled || row.expiresAt <= new Date()) throw conflict();
     const batches = require("../emailBatches");
     const [current] = await batches.summaries([row]);
     if (!(action === "cancel" ? ["pending", "running"] : ["failed"]).includes(current.status)) throw conflict();
-    return (await batches.act(id, action)).status;
+    const result = await batches.act(id, action);
+    return action === "cancel" && result.batch.counts.running ? "requested" : result.status;
   }
 };
 
@@ -72,7 +76,7 @@ const android = {
   id: task => (uuid(task.sourceId) ? task.sourceId : null),
   cancel: ["queued", "running", "waiting"],
   retry: ["failed", "partial_success", "cancelled", "success"],
-  async run(req, id, action) {
+  async run(req, id, action, _task, admitRetry) {
     const manager = require("../androidAutomationBatchManager");
     const row = await require("../../models/AndroidAutomationBatch")
       .findOne({ _id: id, createdBy: req.user._id })
@@ -84,6 +88,7 @@ const android = {
       return (await manager.cancel(req, id, row.revision)).status;
     }
     if (!["failed", "completed", "cancelled"].includes(status)) throw conflict();
+    await admitRetry();
     return (
       await manager.create(req, {
         requestId: randomUUID(),
@@ -118,7 +123,8 @@ const backupVerify = {
   },
   cancel: [],
   retry: ["success", "failed", "cancelled"],
-  async run(req, id) {
+  async run(req, id, _action, _task, admitRetry) {
+    await admitRetry();
     await require("../systemTasks").run(
       { kind: "backup_verify", title: "Verify backup " + id, actor: req.user._id, metadata: { backupId: id } },
       async task => {
@@ -144,8 +150,9 @@ const storageCopy = {
       );
     return typeof task.metadata?.storageVersion === "string" && Boolean(task.metadata.storageVersion);
   },
-  async run(req, id, action, task) {
+  async run(req, id, action, task, admitRetry) {
     if (action === "cancel") return require("../systemTasks").requestCancellation(id, "storage.copy");
+    await admitRetry();
     const result = await require("../storageManagement").enqueue(req, { version: task.metadata.storageVersion });
     return result.status;
   }
@@ -159,7 +166,7 @@ const cron = {
   },
   cancel: [],
   retry: ["success", "failed", "interrupted", "cancelled"],
-  async run(req, id, _action, task) {
+  async run(req, id, _action, task, admitRetry) {
     const runId = task.metadata?.runId || task.sourceId;
     if (!uuid(runId)) throw conflict();
     const old = await require("../../models/CronRun")
@@ -174,6 +181,7 @@ const cron = {
         _trash: { $exists: false }
       }));
     if (!job) throw conflict();
+    await admitRetry();
     return (await require("../cron").enqueue(job, { request: req })).status;
   }
 };
@@ -201,6 +209,7 @@ function control(task, user) {
     if (!mayAct) return "native_source_permission";
     if (!id) return "native_missing_identity";
     if (task._trash || task.archivedAt || task.deletedAt) return "native_hidden_record";
+    if (action === "retry" && task.nativeRetryAdmittedAt) return "native_retry_admitted";
     if (!spec[action].length) return "native_no_adapter";
     if (!spec[action].includes(task.status)) return "native_wrong_state";
     return "native_source_guard";
@@ -211,7 +220,11 @@ function control(task, user) {
       spec.cancel.includes(task.status) &&
       !state.isTerminal(task.status, task.isTerminal) &&
       (!spec.eligible || spec.eligible(task, "cancel", user)),
-    retry: enabled && spec.retry.includes(task.status) && (!spec.eligible || spec.eligible(task, "retry", user)),
+    retry:
+      enabled &&
+      !task.nativeRetryAdmittedAt &&
+      spec.retry.includes(task.status) &&
+      (!spec.eligible || spec.eligible(task, "retry", user)),
     supported: Boolean(spec),
     reasons: { cancel: reason("cancel"), retry: reason("retry") }
   };
@@ -243,7 +256,26 @@ async function execute(req, task, action, writer) {
         async () => {
           writer.assertLease();
           guard.assert();
-          const status = await spec.run(req, id, action, current);
+          // Providers that create a new execution keep the original row terminal.
+          // Persist admission before dispatch, including when its outcome may be lost.
+          const admitRetry = async () => {
+            const admitted = await require("../../models/SystemTask").updateOne(
+              {
+                _id: current._id,
+                status: current.status,
+                version: current.version ?? null,
+                nativeRetryAdmittedAt: null,
+                deletedAt: null,
+                archivedAt: null,
+                _trash: { $exists: false }
+              },
+              { $set: { nativeRetryAdmittedAt: new Date() } }
+            );
+            if (!admitted.modifiedCount) throw conflict();
+            writer.assertLease();
+            guard.assert();
+          };
+          const status = await spec.run(req, id, action, current, admitRetry);
           return { action, status, nativeAction: true };
         }
       );

@@ -3642,6 +3642,7 @@
       "delete_confirm": "Xóa vĩnh viễn {count} bản ghi khỏi Trung tâm tác vụ? Tác vụ đang chạy tiếp tục và lịch sử của nó sẽ được xóa khi có kết quả.",
       "delete_result": "Đã bỏ {count} bản ghi khỏi danh sách · {pending} chờ hoàn tất để xóa dữ liệu · {unavailable} không còn khả dụng.",
       "native_unavailable": "Engine, trạng thái hoặc quyền hiện tại chưa hỗ trợ thao tác này.",
+      "native_retry_admitted": "Đã tiếp nhận yêu cầu chạy lại từ bản ghi này. Kiểm tra lượt chạy mới và nhật ký nguồn.",
       "native_no_adapter": "Nguồn tác vụ chưa cung cấp thao tác này qua Trung tâm tác vụ.",
       "native_source_permission": "Bạn thiếu quyền thao tác tại nguồn.",
       "native_missing_identity": "Bản ghi thiếu định danh nguồn cần thiết.",

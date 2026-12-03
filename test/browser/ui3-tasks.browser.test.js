@@ -376,15 +376,17 @@ test(
         await personal.click(single);
         await personal.waitForSelector(".swal2-cancel", { visible: true });
         await personal.click(".swal2-cancel");
+        await personal.waitForSelector(".swal2-container", { hidden: true });
         assert.equal((await adminApi.request("/api/admin/system/tasks/" + waiting.id)).status, 200);
         async function confirmDeletion(selector) {
-          await personal.click(selector);
+          await personal.locator(selector).click();
           await personal.waitForSelector(".swal2-confirm", { visible: true });
           const [response] = await Promise.all([
             personal.waitForResponse(res => res.url() === base + deleteUrl && res.request().method() === "POST"),
-            personal.click(".swal2-confirm")
+            personal.locator(".swal2-confirm").click()
           ]);
-          assert.equal(response.status(), 200);
+          assert.equal(response.status(), 200, await response.text());
+          await personal.waitForSelector(".swal2-container", { hidden: true });
           return (await response.json()).data;
         }
         assert.equal((await confirmDeletion(single)).deferred, 1);
@@ -413,6 +415,46 @@ test(
           2
         );
       }
+      const makeCopy = leaseUntil =>
+        SystemTask.create({
+          kind: "storage.copy",
+          category: "storage",
+          sourceNamespace: "system-task",
+          title: "Storage copy fixture",
+          status: "running",
+          leaseUntil,
+          capabilities: { cooperativeCancel: true }
+        });
+      const activeCopy = await makeCopy(new Date(Date.now() + 60000));
+      const expiredCopy = await makeCopy(new Date(Date.now() - 60000));
+      const adminApi = await httpClient(base, adminSession.token);
+      const taskUrl = row => "/api/admin/system/tasks/" + row.id;
+      assert.equal((await adminApi.request(taskUrl(activeCopy))).payload.data.task.capabilities.cancel, true);
+      const stop = row => adminApi.request(taskUrl(row) + "/actions/cancel", "POST");
+      assert.equal((await stop(expiredCopy)).status, 409);
+      assert.equal((await stop(activeCopy)).status, 202);
+      assert.equal((await stop(activeCopy)).status, 409);
+      const stopping = await SystemTask.findById(activeCopy.id).lean();
+      assert.equal(stopping.status, "running");
+      assert.ok(stopping.cancelRequestedAt);
+      assert.equal((await SystemTask.findById(expiredCopy.id).lean()).cancelRequestedAt, null);
+      const retryCopy = await SystemTask.create({
+        kind: "storage.copy",
+        category: "storage",
+        sourceNamespace: "system-task",
+        title: "Failed Storage copy fixture",
+        status: "failed",
+        metadata: { storageVersion: "fixture-version" }
+      });
+      const enqueue = t.mock.method(require("../../services/storageManagement"), "enqueue", async () => ({
+        status: "queued"
+      }));
+      const retry = () => adminApi.request(taskUrl(retryCopy) + "/actions/retry", "POST");
+      const retries = await Promise.all([retry(), retry()]);
+      assert.deepEqual(retries.map(result => result.status).sort(), [202, 409]);
+      assert.equal(enqueue.mock.callCount(), 1);
+      assert.equal((await retry()).status, 409);
+      assert.equal((await SystemTask.findById(retryCopy.id).lean()).status, "failed");
       await personal.close();
       t.diagnostic("Scoped rows: " + coreTasks.length + "; excluded category rows: " + backupTasks.length);
     } finally {

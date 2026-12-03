@@ -474,6 +474,7 @@ async function requestCancellation(taskId, kind) {
       deletedAt: null,
       archivedAt: null,
       cancelRequestedAt: null,
+      _trash: { $exists: false },
       leaseUntil: { $gt: now },
       "capabilities.cooperativeCancel": true
     },

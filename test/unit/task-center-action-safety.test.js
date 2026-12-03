@@ -90,6 +90,12 @@ test("Task Center exposes native controls only for valid source, permission and 
     native.control({ ...copy, status: "failed", metadata: { storageVersion: "original" } }, admin).retry,
     true
   );
+  const admitted = native.control(
+    { ...copy, status: "failed", nativeRetryAdmittedAt: new Date(), metadata: { storageVersion: "original" } },
+    admin
+  );
+  assert.equal(admitted.retry, false);
+  assert.equal(admitted.reasons.retry, "native_retry_admitted");
   const email = { kind: "email.batch.send", sourceNamespace: "email", sourceId: id, status: "running" };
   assert.equal(native.control(email, user(["email.write"])).cancel, true);
   assert.equal(native.control({ ...email, status: "unknown" }, admin).retry, false);
