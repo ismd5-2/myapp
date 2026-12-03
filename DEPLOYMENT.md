@@ -30,6 +30,8 @@ Nếu yêu cầu kích hoạt mất phản hồi và Dashboard hiện cần đ�
 
 Updater và Code Editor đọc ID repository từ hồ sơ Production đã xác minh trên host. Giữ bản ghi provision cùng vault khi sao lưu hoặc chuyển VPS. Biên nhận nguồn mới phải khớp ID, owner, chế độ hiển thị và kết quả kiểm tra kết nối trước khi dùng để tra CI hoặc phát hành.
 
+Khi workflow kiểm tra kết nối runner dùng phạm vi repository đã cấu hình, `QUANGIT_PRODUCTION_REPOSITORY_ID` là biến GitHub Actions chứa ID đã duyệt. Workflow đối chiếu biến này với `repository_id` trong yêu cầu, danh tính GitHub thực tế, và SHA của nhánh `main` được bảo vệ trước bước SSH. Hồ sơ hiện hành có thể tiếp tục dùng yêu cầu legacy khi biến còn trống. Phê duyệt nguồn và các cổng phát hành được kiểm tra riêng.
+
 ## Ghi chú cập nhật — 01/12/2026 / core 1.82.0
 
 Dashboard và email lấy tóm tắt từ phần thêm của `CHANGELOG.md` giữa baseline runtime và target main. Nếu không có ghi chú mới, hệ thống dùng tiêu đề commit; thiếu Git object hoặc hai SHA không cùng lịch sử thì hiện chưa có thông tin. Mỗi tóm tắt tối đa 12 mục, mỗi mục tối đa 600 ký tự. Lịch sử chứa 12 commit main theo first-parent, mỗi mục so với cha thứ nhất; đây không phải danh sách semantic tag. Số core nằm ở `package.json`; cập nhật bằng `npm version <version> --no-git-tag-version --ignore-scripts` để đồng bộ lockfile khi phát hành thay đổi người dùng. Git SHA phân biệt những build cùng số phiên bản.

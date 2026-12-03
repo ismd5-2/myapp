@@ -13,6 +13,12 @@ on:
         required: true
         type: string
 
+      repository_id:
+        description: Immutable repository ID selected by the host
+        required: false
+        default: ""
+        type: string
+
       operation_id:
         description: Unique connection check operation
         required: false
@@ -29,12 +35,16 @@ permissions:
 
 jobs:
   validate:
-    if: github.repository_id == '1414460988' && github.ref == 'refs/heads/main'
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      github.repository_id == (vars.QUANGIT_PRODUCTION_REPOSITORY_ID || '1414460988')
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
       - name: Verify profile and exact workflow source
         env:
+          APPROVED_REPOSITORY_ID: ${{ vars.QUANGIT_PRODUCTION_REPOSITORY_ID }}
+          REQUESTED_REPOSITORY_ID: ${{ inputs.repository_id }}
           CANDIDATE: ${{ inputs.profile }}
           TARGET_SHA: ${{ inputs.sha }}
           OPERATION_ID: ${{ inputs.operation_id }}
@@ -43,6 +53,15 @@ jobs:
           PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
         run: |
           set -Eeuo pipefail
+          [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]
+          if [[ -n "$APPROVED_REPOSITORY_ID" ]]; then
+            [[ "$APPROVED_REPOSITORY_ID" =~ ^[1-9][0-9]{0,15}$ &&
+              "$APPROVED_REPOSITORY_ID" == "$GITHUB_REPOSITORY_ID" &&
+              "$REQUESTED_REPOSITORY_ID" == "$APPROVED_REPOSITORY_ID" &&
+              -n "$OPERATION_ID" ]]
+          else
+            [[ "$GITHUB_REPOSITORY_ID" == 1414460988 && -z "$REQUESTED_REPOSITORY_ID" ]]
+          fi
           if [[ "$PRIVATE_REPOSITORY" == true ]]; then
             [[ "$CANDIDATE" =~ ^QUANGIT_PROD_[A-F0-9]{16}_$ ]]
           else
@@ -54,9 +73,14 @@ jobs:
             [[ -z "$CREDENTIAL_DIGEST" ]]
           fi
           [[ "$TARGET_SHA" =~ ^[a-f0-9]{40}$ && "$TARGET_SHA" == "$GITHUB_SHA" ]]
-          observed_id=$(gh api "repos/$GITHUB_REPOSITORY" --jq .id)
-          [[ "$observed_id" == "$GITHUB_REPOSITORY_ID" ]]
-          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          repo="repos/$GITHUB_REPOSITORY"
+          observed=$(gh api "$repo" --jq '[.id, .full_name, .private] | @tsv')
+          [[ "$observed" == "$GITHUB_REPOSITORY_ID"$'\t'"$GITHUB_REPOSITORY"$'\t'"$PRIVATE_REPOSITORY" ]]
+          if [[ -n "$APPROVED_REPOSITORY_ID" ]]; then
+            main_sha=$(gh api "$repo/branches/main" --jq 'select(.name == "main" and .protected == true) | .commit.sha')
+          else
+            main_sha=$(gh api "$repo/git/ref/heads/main" --jq .object.sha)
+          fi
           [[ "$main_sha" == "$TARGET_SHA" ]]
 
   verify:
@@ -71,6 +95,7 @@ jobs:
     steps: &connection_steps
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ inputs.sha }}
           persist-credentials: false
       - name: Verify candidate credential digest
         env:

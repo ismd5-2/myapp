@@ -210,6 +210,86 @@ test("admin update API requires explicit deploy and rollback confirmations", () 
   assert.match(router, /\^\[0-9a-f\]\{40\}\$\/i/);
 });
 
+test("connection workflow verifies repository scope and exact main before the SSH jobs", async t => {
+  const workflow = read(".github/workflows/production-connection-check.yml");
+  const validation = workflow.match(/\n        run: \|\n([\s\S]+?)\n  verify:/)?.[1];
+  assert.ok(validation, "workflow validation step is required");
+  assert.match(workflow, /\npermissions:\n  contents: read\n\njobs:/);
+  assert.match(workflow, /\n  verify:\n    needs: validate/);
+  assert.match(workflow, /\n  verify-isolated:\n    needs: validate[\s\S]+?environment: quangit-production-public\n/);
+  const fakeGh = `
+    gh() {
+      [[ "$1" == api && "$3" == --jq && "$#" == 4 ]] || return 2
+      case "$2" in
+        repos/example/approved-source) jq -r "$4" <<< "$MOCK_REPO" ;;
+        repos/example/approved-source/branches/main) jq -r "$4" <<< "$MOCK_BRANCH" ;;
+        repos/example/approved-source/git/ref/heads/main) jq -r "$4" <<< "$MOCK_REF" ;;
+        *) return 2 ;;
+      esac
+    }
+  `;
+  const sha = "a".repeat(40);
+  const repository = "example/approved-source";
+  const scopedId = "76543210";
+  const legacyId = "1414460988";
+  for (const privateRepo of [true, false]) {
+    const scopedRepo = { id: Number(scopedId), full_name: repository, private: privateRepo };
+    const branch = { name: "main", protected: true, commit: { sha } };
+    const env = {
+      PATH: process.env.PATH,
+      GITHUB_EVENT_NAME: "workflow_dispatch",
+      GITHUB_REF: "refs/heads/main",
+      GITHUB_REPOSITORY_ID: scopedId,
+      GITHUB_REPOSITORY: repository,
+      APPROVED_REPOSITORY_ID: scopedId,
+      REQUESTED_REPOSITORY_ID: scopedId,
+      PRIVATE_REPOSITORY: String(privateRepo),
+      CANDIDATE: "QUANGIT_PROD_" + (privateRepo ? "" : "PUBLIC_") + "A".repeat(16) + "_",
+      GITHUB_SHA: sha,
+      TARGET_SHA: sha,
+      OPERATION_ID: "b".repeat(32),
+      CREDENTIAL_DIGEST: "c".repeat(64),
+      MOCK_REPO: JSON.stringify(scopedRepo),
+      MOCK_BRANCH: JSON.stringify(branch),
+      MOCK_REF: JSON.stringify({ object: { sha } })
+    };
+    const legacy = {
+      APPROVED_REPOSITORY_ID: "",
+      REQUESTED_REPOSITORY_ID: "",
+      GITHUB_REPOSITORY_ID: legacyId,
+      MOCK_REPO: JSON.stringify({ ...scopedRepo, id: Number(legacyId) })
+    };
+    const cases = [
+      ["approved exact main", {}, true],
+      ["legacy exact main", legacy, true],
+      ["unapproved repo", { APPROVED_REPOSITORY_ID: "", REQUESTED_REPOSITORY_ID: "" }, false],
+      ["missing requested ID", { REQUESTED_REPOSITORY_ID: "" }, false],
+      ["wrong requested ID", { REQUESTED_REPOSITORY_ID: legacyId }, false],
+      ["copied scope", { APPROVED_REPOSITORY_ID: legacyId }, false],
+      ["wrong API ID", { MOCK_REPO: legacy.MOCK_REPO }, false],
+      ["wrong API name", { MOCK_REPO: JSON.stringify({ ...scopedRepo, full_name: "example/other" }) }, false],
+      ["visibility changed", { MOCK_REPO: JSON.stringify({ ...scopedRepo, private: !privateRepo }) }, false],
+      ["unprotected main", { MOCK_BRANCH: JSON.stringify({ ...branch, protected: false }) }, false],
+      ["main advanced", { MOCK_BRANCH: JSON.stringify({ ...branch, commit: { sha: "d".repeat(40) } }) }, false],
+      ["workflow SHA differs", { GITHUB_SHA: "d".repeat(40) }, false],
+      ["feature branch", { GITHUB_REF: "refs/heads/test" }, false],
+      ["wrong event", { GITHUB_EVENT_NAME: "push" }, false],
+      ["no operation digest", { CREDENTIAL_DIGEST: "" }, false]
+    ];
+    for (const [name, overrides, expected] of cases) {
+      await t.test((privateRepo ? "Private" : "Public") + " · " + name, () => {
+        const result = spawnSync("bash", ["-c", fakeGh + validation], {
+          env: { ...env, ...overrides },
+          encoding: "utf8",
+          timeout: 3000
+        });
+        assert.ifError(result.error);
+        assert.equal(result.status === 0, expected, result.stderr);
+      });
+    }
+  }
+});
+
 test("production updates correlate requests, verify the candidate, and accept current GitHub installation tokens", t => {
   const { spawnSync } = require("node:child_process");
   if (spawnSync("php", ["-v"]).status !== 0) return t.skip("PHP CLI is unavailable");
