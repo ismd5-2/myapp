@@ -187,7 +187,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   toolbarBody.append(filterRow);
   const bulkRow = node("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4");
   const bulkHint = node("span", t("selection_help"), "text-muted fs-7");
-  const bulkActions = node("div", "", "d-flex align-items-center gap-3");
+  const bulkActions = node("div", "", "d-flex flex-wrap align-items-center gap-3 mw-100");
   const selectedCount = node("span", "0 " + t("selected"), "text-muted fs-7");
   const bulkButton = node("button", t("archive_selected"), "btn btn-sm btn-light-danger");
   bulkButton.type = "button";
@@ -359,7 +359,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     );
     main.append(titleLine, meta);
     const actions = node("div", "", "d-flex flex-wrap align-items-center gap-2");
-    if (canDiscard && item.capabilities?.delete) {
+    if (canDiscard && (item.capabilities?.archive || item.capabilities?.delete)) {
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.className = "form-check-input mt-0";
@@ -595,8 +595,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       button.disabled = !available || nativePending.has(item.id);
       if (!available) {
         const wrapper = node("span", "", "d-inline-flex");
-        wrapper.title = t("native_unavailable");
-        button.setAttribute("aria-label", t("native_" + verb) + " · " + t("native_unavailable"));
+        wrapper.title = t(item.capabilities.reasons?.[verb] || "native_unavailable");
+        button.setAttribute("aria-label", t("native_" + verb) + " · " + wrapper.title);
         wrapper.append(button);
         target.append(wrapper);
         continue;
@@ -1339,7 +1339,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     fetchPage: async ({ cursor, limit, signal }) => {
       const selection = cursor ? [] : [...selected];
       const result = await api("/api/admin/system/tasks/list?" + queryString(cursor, limit, selection), { signal });
-      if (!signal.aborted && active()) retainEligible(selection, result.deleteEligible || result.archiveEligible);
+      if (!signal.aborted && active())
+        retainEligible(selection, [...(result.deleteEligible || []), ...(result.archiveEligible || [])]);
       return result;
     },
     append: items => {

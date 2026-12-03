@@ -196,6 +196,15 @@ function control(task, user) {
   const mayAct = Boolean(spec && access.canAct(user) && permissions.can(user, spec.grant));
   const id = mayAct ? spec.id(task) : null;
   const enabled = Boolean(id && !task._trash && !task.archivedAt && !task.deletedAt);
+  const reason = action => {
+    if (!spec) return "native_no_adapter";
+    if (!mayAct) return "native_source_permission";
+    if (!id) return "native_missing_identity";
+    if (task._trash || task.archivedAt || task.deletedAt) return "native_hidden_record";
+    if (!spec[action].length) return "native_no_adapter";
+    if (!spec[action].includes(task.status)) return "native_wrong_state";
+    return "native_source_guard";
+  };
   return {
     cancel:
       enabled &&
@@ -203,7 +212,8 @@ function control(task, user) {
       !state.isTerminal(task.status, task.isTerminal) &&
       (!spec.eligible || spec.eligible(task, "cancel", user)),
     retry: enabled && spec.retry.includes(task.status) && (!spec.eligible || spec.eligible(task, "retry", user)),
-    supported: Boolean(spec)
+    supported: Boolean(spec),
+    reasons: { cancel: reason("cancel"), retry: reason("retry") }
   };
 }
 

@@ -95,10 +95,7 @@ async function finalize() {
       { $or: [{ leaseUntil: null }, { leaseUntil: { $lte: now } }] },
       { $or: [{ githubRerunWatchUntil: null }, { githubRerunWatchUntil: { $lte: now } }] },
       {
-        $or: [
-          { isTerminal: true },
-          { status: { $in: state.TERMINAL } }
-        ]
+        $or: [{ isTerminal: true }, { status: { $in: state.TERMINAL } }]
       }
     ]
   })

@@ -157,6 +157,13 @@ function serialized(doc, user) {
       require("../adminPermissions").can(user, "system.write") &&
       require("../adminPermissions").can(user, "trash.write"),
     manage: access.canAct(user),
+    reasons:
+      doc.sourceNamespace === "github-actions"
+        ? {
+            cancel: githubActions ? "native_source_guard" : "native_unavailable",
+            retry: githubActions ? "native_source_guard" : "native_unavailable"
+          }
+        : controls.reasons,
     stopping: Boolean(doc.cancelRequestedAt && !result.isTerminal),
     delete: access.canDelete(user),
     cancel: controls.cancel || (githubActions && !result.isTerminal && doc.capabilities?.cancel === true),
