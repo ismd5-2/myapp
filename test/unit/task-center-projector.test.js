@@ -34,6 +34,12 @@ test("VPS and batch email projections carry native progress without copying sens
   assert.equal(e.progressUnit, "items");
   assert.equal(e.metadata.sent, 4);
   assert.equal(JSON.stringify(e).includes(input.subject), false);
+  const cancelled = { ...input, status: "cancelled" };
+  const stopping = email.map({ ...cancelled, batch: { ...input.batch, counts: { running: 1 } } });
+  assert.equal(stopping.status, "running");
+  assert.equal(stopping.nativeStatus, "stopping");
+  assert.equal(stopping.isTerminal, false);
+  assert.equal(email.map(cancelled).isTerminal, true);
   assert.equal(email.map({ ...input, batch: { ...input.batch, prepared: false } }).progress.total, undefined);
 });
 

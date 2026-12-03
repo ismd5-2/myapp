@@ -146,6 +146,7 @@ function serialized(doc, user) {
     !doc._trash &&
     doc.archivedAt == null &&
     access.canActOnGithub(user);
+  const controls = require("./nativeActions").control(doc, user);
   result.capabilities = {
     ...(result.capabilities || {}),
     archive:
@@ -155,13 +156,24 @@ function serialized(doc, user) {
       Boolean(result.finishedAt) &&
       require("../adminPermissions").can(user, "system.write") &&
       require("../adminPermissions").can(user, "trash.write"),
-    cancel: githubActions && !result.isTerminal && doc.capabilities?.cancel === true,
+    manage: access.canAct(user),
+    reasons:
+      doc.sourceNamespace === "github-actions"
+        ? {
+            cancel: githubActions ? "native_source_guard" : "native_unavailable",
+            retry: githubActions ? "native_source_guard" : "native_unavailable"
+          }
+        : controls.reasons,
+    stopping: !result.isTerminal && Boolean(doc.cancelRequestedAt || doc.nativeStatus === "stopping"),
+    delete: access.canDelete(user),
+    cancel: controls.cancel || (githubActions && !result.isTerminal && doc.capabilities?.cancel === true),
     retry:
-      githubActions &&
-      result.isTerminal &&
-      doc.capabilities?.retry === true &&
-      !doc.githubRerunSuperseded &&
-      !(doc.githubRerunWatchUntil && new Date(doc.githubRerunWatchUntil).getTime() > Date.now()),
+      controls.retry ||
+      (githubActions &&
+        result.isTerminal &&
+        doc.capabilities?.retry === true &&
+        !doc.githubRerunSuperseded &&
+        !(doc.githubRerunWatchUntil && new Date(doc.githubRerunWatchUntil).getTime() > Date.now())),
     resume: false,
     viewLogs: access.canReadLogs(user, doc)
   };
@@ -202,7 +214,10 @@ async function list({ user, query = {} } = {}) {
       ? {
           archiveEligible: selectedRows
             .filter(row => access.canReadTask(user, row) && serialized(row, user).capabilities.archive)
-            .map(row => String(row._id))
+            .map(row => String(row._id)),
+          deleteEligible: access.canDelete(user)
+            ? selectedRows.filter(row => access.canReadTask(user, row)).map(row => String(row._id))
+            : []
         }
       : {})
   };
@@ -261,9 +276,15 @@ async function summary({ user } = {}) {
       : { restricted: true }
   };
 }
+async function getVisibleTask({ user, id, includeActor = false }) {
+  const query = SystemTask.findById(objectId(id)).select("+_trash");
+  if (includeActor) query.populate("actor", "name email");
+  const task = await query.lean();
+  if (!access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
+  return task;
+}
 async function get({ user, id, nativeProgress = false }) {
-  const task = await SystemTask.findById(objectId(id)).select("+_trash").populate("actor", "name email").lean();
-  if (!task || !access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
+  const task = await getVisibleTask({ user, id, includeActor: true });
   const github = nativeProgress && task.sourceNamespace === "github-actions" && require("./adapters/githubActions");
   const shouldReadExact =
     github &&
@@ -442,6 +463,7 @@ module.exports = {
   list,
   summary,
   get,
+  getVisibleTask,
   events,
   steps,
   relations,

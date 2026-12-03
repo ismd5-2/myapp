@@ -1,3 +1,8 @@
+## 1.91.2 — Điều khiển tác vụ và xóa lịch sử
+
+- Trung tâm tác vụ hỗ trợ dừng hoặc chạy lại qua các engine đủ điều kiện, với quyền và trạng thái được kiểm tra ở nguồn.
+- Xóa từng bản ghi hoặc nhiều bản ghi khỏi Trung tâm tác vụ. Tác vụ còn chạy được dọn dữ liệu theo dõi sau khi kết thúc.
+
 ## 1.91.1 — Đối soát và điều khiển tác vụ GitHub
 
 - Tra cứu đúng lượt GitHub đã rời danh sách gần nhất để cập nhật các tác vụ còn báo đang chạy hoặc đang chờ.
