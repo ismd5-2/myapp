@@ -387,6 +387,50 @@ class SourceReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "invalid task journal overlay"):
             release.contract(invalid, blueprint)
 
+    def test_crawler_pilot_preserves_the_fixed_readonly_socket_for_one_app_user(self):
+        raw, blueprint = fixture()
+        template = release.module("production-compose-template")
+        user = "a" * 24
+        app = raw["services"]["app"]
+        app["environment"].update({
+            template.CRAWLER_SOCKET_KEY: template.CRAWLER_SOCKET,
+            template.CRAWLER_USERS_KEY: user,
+        })
+        app["volumes"].append(template.CRAWLER_CONTROL_MOUNT)
+        original = copy.deepcopy(raw)
+        release.contract(raw, blueprint)
+        self.assertEqual(raw, original)
+        proposed = release.candidate(raw, IMAGE)
+        release.scope(raw, proposed, IMAGE)
+        self.assertIn(template.CRAWLER_CONTROL_MOUNT, proposed["services"]["app"]["volumes"])
+        self.assertEqual(proposed["services"]["app"]["environment"][template.CRAWLER_USERS_KEY], user)
+        self.assertNotIn(user, json.dumps(blueprint))
+
+        for key, value in (
+            (template.CRAWLER_SOCKET_KEY, "/tmp/chromium.sock"),
+            (template.CRAWLER_USERS_KEY, user + "," + "b" * 24),
+            (template.CRAWLER_USERS_KEY, None),
+            (template.CRAWLER_ENV_PREFIX + "NODE", "another-node"),
+        ):
+            with self.subTest(key=key, value=value):
+                invalid = copy.deepcopy(raw)
+                invalid["services"]["app"]["environment"][key] = value
+                with self.assertRaisesRegex(Exception, "invalid Website Crawler pilot overlay"):
+                    release.contract(invalid, blueprint)
+        for mount in (None, template.CRAWLER_CONTROL_MOUNT.removesuffix(":ro"),
+                      template.CRAWLER_CONTROL_MOUNT.replace("/var/lib/", "/tmp/")):
+            with self.subTest(mount=mount):
+                invalid = copy.deepcopy(raw)
+                volumes = invalid["services"]["app"]["volumes"]
+                volumes.pop()
+                if mount:
+                    volumes.append(mount)
+                with self.assertRaisesRegex(Exception, "invalid Website Crawler pilot overlay"):
+                    release.contract(invalid, blueprint)
+        raw["services"]["vps-manager"]["volumes"].append(template.CRAWLER_CONTROL_MOUNT)
+        with self.assertRaisesRegex(Exception, "unknown or unsafe production bind target"):
+            release.contract(raw, blueprint)
+
     def test_same_contract_does_not_allow_a_different_host_key_bind(self):
         raw, blueprint = fixture()
         raw["services"]["app"]["volumes"][-1] = "/tmp/attacker:/run/secrets/system_update_key:ro"
