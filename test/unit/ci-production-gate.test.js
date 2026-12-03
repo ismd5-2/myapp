@@ -316,7 +316,7 @@ test("only the approved public repository and owner-authored exact main may reac
   }
 });
 
-test("the AWS PHP verifier requires the pinned public identity and exact successful deploy gate attempt", () => {
+test("the AWS PHP verifier requires the pinned public identity and exact successful deploy gate attempt", t => {
   const sha = "a".repeat(40);
   const repository = {
     id: 1414460988,
@@ -356,11 +356,12 @@ test("the AWS PHP verifier requires the pinned public identity and exact success
     { repository, run, jobs: [{ ...gate, steps: [{ ...gate.steps[0], conclusion: "skipped" }] }] },
     { repository, run, jobs: [gate, gate] }
   ];
-  const php = spawnSync(
-    "php",
-    [
-      "-r",
-      `require $argv[1];
+  const invoke = verifier =>
+    spawnSync(
+      "php",
+      [
+        "-r",
+        `require $argv[1];
        $fixtures = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
        $out = [];
        foreach ($fixtures as $item) {
@@ -368,13 +369,84 @@ test("the AWS PHP verifier requires the pinned public identity and exact success
                releaseCiVerifiedPublicRun($item['run'], $item['jobs'], $argv[2], '51', '2');
        }
        echo json_encode($out, JSON_THROW_ON_ERROR);`,
+        verifier,
+        sha
+      ],
+      { input: JSON.stringify(fixtures), encoding: "utf8" }
+    );
+  const verifier = path.join(root, "scripts/verify-release-ci.php");
+  const php = invoke(verifier);
+  assert.equal(php.status, 0, php.stderr || php.error?.message);
+  assert.deepEqual(JSON.parse(php.stdout), [true, false, false, false, false, false, false, false]);
+  const staged = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-legacy-verifier-"));
+  t.after(() => fs.rmSync(staged, { recursive: true, force: true }));
+  const stagedVerifier = path.join(staged, "verify-release-ci.php");
+  fs.copyFileSync(verifier, stagedVerifier);
+  fs.writeFileSync(
+    path.join(staged, "verify-release-evidence.php"),
+    "<?php const PRODUCTION_REPOSITORY_ID = 1414460988;"
+  );
+  const legacy = invoke(stagedVerifier);
+  assert.equal(legacy.status, 0, legacy.stderr || legacy.error?.message);
+  assert.equal(legacy.stdout, php.stdout);
+  const otherRepository = {
+    ...repository,
+    id: 75634210,
+    full_name: "example/release-source",
+    owner: { id: 2345678, login: "example", type: "Organization" }
+  };
+  const source = {
+    repository: otherRepository.full_name,
+    repositoryId: otherRepository.id,
+    visibility: "public",
+    ownerId: otherRepository.owner.id,
+    ownerType: otherRepository.owner.type,
+    revision: 2
+  };
+  const scoped = { repository: otherRepository, run: { ...run, repository: otherRepository }, jobs: [gate], source };
+  const scopedFixtures = [
+    scoped,
+    { ...scoped, source: null },
+    { ...scoped, source: { ...source, repositoryId: 12345 } },
+    { ...scoped, repository: { ...otherRepository, owner: { ...otherRepository.owner, id: 12345 } } },
+    { ...scoped, repository: { ...otherRepository, owner: { ...otherRepository.owner, type: "User" } } },
+    { ...scoped, repository: { ...otherRepository, fork: true } },
+    { ...scoped, repository: { ...otherRepository, disabled: true } },
+    { ...scoped, run },
+    { ...scoped, run: { ...scoped.run, repository: { ...otherRepository, full_name: "example/other-source" } } },
+    { ...scoped, run: { ...scoped.run, repository: { ...otherRepository, private: true } } },
+    { ...scoped, run: { ...scoped.run, run_attempt: 1 } },
+    { ...scoped, run: { ...scoped.run, head_sha: "b".repeat(40) } }
+  ];
+  const bound = spawnSync(
+    "php",
+    [
+      "-r",
+      `require $argv[1];
+       require_once dirname($argv[1]) . '/production-updates.php';
+       $fixtures = json_decode(stream_get_contents(STDIN), true, 512, JSON_THROW_ON_ERROR);
+       $out = [];
+       foreach ($fixtures as $item) {
+           try {
+               $identity = $item['repository'];
+               $eligible = productionRequireRepository($identity, $identity['full_name'], source: $item['source']);
+               $out[] = $eligible &&
+                   releaseCiVerifiedPublicRun($item['run'], $item['jobs'], $argv[2], '51', '2', $item['source']);
+           } catch (ProductionUpdateFailure) {
+               $out[] = false;
+           }
+       }
+       echo json_encode($out, JSON_THROW_ON_ERROR);`,
       path.join(root, "scripts/verify-release-ci.php"),
       sha
     ],
-    { input: JSON.stringify(fixtures), encoding: "utf8" }
+    { input: JSON.stringify(scopedFixtures), encoding: "utf8" }
   );
-  assert.equal(php.status, 0, php.stderr || php.error?.message);
-  assert.deepEqual(JSON.parse(php.stdout), [true, false, false, false, false, false, false, false]);
+  assert.equal(bound.status, 0, bound.stderr || bound.error?.message);
+  assert.deepEqual(
+    JSON.parse(bound.stdout),
+    scopedFixtures.map((_, index) => index === 0)
+  );
   const unverifiedContext = spawnSync("php", [path.join(root, "scripts/verify-release-ci.php"), sha], {
     env: { ...process.env, QUANGIT_CI_PUBLIC_SOURCE: "true", QUANGIT_DEPLOY_WORKFLOW: "0" },
     encoding: "utf8"

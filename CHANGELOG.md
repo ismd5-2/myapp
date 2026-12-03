@@ -13,6 +13,7 @@
 - Kiểm tra hồ sơ nguồn đã xác minh dùng bản nháp, SHA và hồ sơ đang dùng đã đối chiếu khi tạo ứng viên và kích hoạt.
 - Hồ sơ Production trước còn hạn trên cùng repository có thể được kiểm tra lại và khôi phục bằng nhóm secrets đã lưu.
 - Khi GitHub đã đổi hồ sơ nhưng mất phản hồi, có thể đối soát cùng thao tác và lưu bằng chứng ban đầu. Dọn hồ sơ chỉ xử lý nhóm thuộc đúng repository và môi trường.
+- Bộ xác minh CI trên host đối chiếu lượt Deploy Public với tên, ID repository, SHA và lần thử của nguồn đang dùng. Bằng chứng khôi phục lịch sử vẫn gắn với nguồn đã phát hành.
 
 ## 1.91.1 — Đối soát và điều khiển tác vụ GitHub
 

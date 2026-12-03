@@ -37,7 +37,7 @@ function productionRequireRepository(array $info, string $requested, bool $allow
         isset($source['ownerId']) && releaseEvidenceRepositoryMetadata($info) != array_diff_key($source, ['revision' => true])
             => 'current_source_mismatch',
         !$allowPublic && ($info['private'] ?? null) !== true => 'repository_not_private',
-        ($info['private'] ?? null) !== true && (!$public || !releaseCiApprovedPublicRepository($info))
+        ($info['private'] ?? null) !== true && (!$public || !releaseCiApprovedPublicRepository($info, $source))
             => 'repository_not_approved',
         default => null,
     };
