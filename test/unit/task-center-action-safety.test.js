@@ -96,6 +96,14 @@ test("Task Center exposes native controls only for valid source, permission and 
   );
   assert.equal(admitted.retry, false);
   assert.equal(admitted.reasons.retry, "native_retry_admitted");
+  const verify = {
+    kind: "backup_verify",
+    sourceNamespace: "system-task",
+    status: "failed",
+    metadata: { backupId: "2033-01-01T00-00-00-000Z" }
+  };
+  assert.equal(native.control(verify, user(["backups.verify"])).retry, true);
+  assert.equal(native.control(verify, user(["backups.read"])).retry, false);
   const email = { kind: "email.batch.send", sourceNamespace: "email", sourceId: id, status: "running" };
   assert.equal(native.control(email, user(["email.write"])).cancel, true);
   assert.equal(native.control({ ...email, status: "unknown" }, admin).retry, false);

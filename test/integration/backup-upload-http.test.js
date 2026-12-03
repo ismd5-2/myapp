@@ -34,8 +34,8 @@ test(
         ["owner", ["backups.read", "backups.upload"]],
         ["other", ["backups.read", "backups.upload"]],
         ["reader", ["backups.read"]],
-        ["stopper", ["backups.read", "backups.upload", "backups.write", "tasks.read", "tasks.actions"]],
-        ["other_stopper", ["backups.read", "backups.upload", "backups.write", "tasks.read", "tasks.actions"]]
+        ["stopper", ["backups.read", "backups.upload", "tasks.read", "tasks.actions"]],
+        ["other_stopper", ["backups.read", "backups.upload", "tasks.read", "tasks.actions"]]
       ]) {
         const user = await User.create({
           name,

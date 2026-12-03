@@ -105,7 +105,7 @@ const android = {
 };
 
 const upload = {
-  grant: "backups.write",
+  grant: "backups.upload",
   id: task => (/^[0-9a-f]{32}$/.test(task.sourceId || "") ? task.sourceId : null),
   cancel: ["waiting"],
   retry: [],
@@ -116,7 +116,7 @@ const upload = {
 };
 
 const backupVerify = {
-  grant: "backups.write",
+  grant: "backups.verify",
   id: task => {
     const raw = task.metadata?.backupId || /^Verify backup ([0-9T.Z-]{10,64})$/.exec(task.title || "")?.[1];
     return require("../backupFormat").safeBackupId(raw);
