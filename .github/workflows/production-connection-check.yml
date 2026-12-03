@@ -39,6 +39,7 @@ jobs:
           TARGET_SHA: ${{ inputs.sha }}
           OPERATION_ID: ${{ inputs.operation_id }}
           CREDENTIAL_DIGEST: ${{ inputs.credential_digest }}
+          GH_TOKEN: ${{ github.token }}
           PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
         run: |
           set -Eeuo pipefail
@@ -53,6 +54,10 @@ jobs:
             [[ -z "$CREDENTIAL_DIGEST" ]]
           fi
           [[ "$TARGET_SHA" =~ ^[a-f0-9]{40}$ && "$TARGET_SHA" == "$GITHUB_SHA" ]]
+          observed_id=$(gh api "repos/$GITHUB_REPOSITORY" --jq .id)
+          [[ "$observed_id" == "$GITHUB_REPOSITORY_ID" ]]
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          [[ "$main_sha" == "$TARGET_SHA" ]]
 
   verify:
     needs: validate
