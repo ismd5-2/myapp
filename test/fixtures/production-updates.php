@@ -120,6 +120,46 @@ must(productionConnectionRun($operationCandidate,fn()=>[$connection])===null);
 $operationRun=$connection; $operationRun['display_title'].=' '.str_repeat('f',32);
 must(productionConnectionRun($operationCandidate,fn()=>[$operationRun])['id']===124);
 must(productionConnectionRun($candidate, fn () => [array_replace($connection, ['head_sha' => str_repeat('b', 40)])]) === null);
+foreach ([true, false] as $private) {
+    $prefix = $private ? $profile : 'QUANGIT_PROD_PUBLIC_0123456789ABCDEF_';
+    $repo = ['id' => $newId, 'full_name' => $metadata['full_name'], 'private' => $private];
+    $scoped = ['repositoryId' => $newId, 'repository' => $repo['full_name'], 'candidate' => $prefix, 'sha' => $sha,
+        'operationId' => str_repeat('f', 32), 'configDigest' => str_repeat('e', 64)];
+    $exactRun = array_replace($operationRun, ['repository' => $repo, 'head_repository' => $repo,
+        'display_title' => 'Connection check ' . $prefix . ' ' . $sha . ' ' . $scoped['operationId'],
+        'status' => 'completed', 'conclusion' => 'success']);
+    must(productionConnectionRun($scoped, fn () => [$exactRun]) === $exactRun);
+    must(productionConnectionRun(array_diff_key($scoped, ['configDigest' => true]), fn () => [$exactRun]) === null);
+    foreach ([['full_name' => 'example-owner/other'], ['id' => $newId + 1], ['private' => !$private]] as $change) {
+        must(productionConnectionRun($scoped, fn () =>
+            [array_replace($exactRun, ['repository' => array_replace($repo, $change)])]) === null);
+    }
+    must(productionConnectionRun($scoped, fn () =>
+        [array_replace($exactRun, ['head_repository' => ['id' => 123]])]) === null);
+    $step = static fn (string $name): array => ['name' => $name, 'status' => 'completed', 'conclusion' => 'success'];
+    $job = ['run_id' => $exactRun['id'], 'run_attempt' => $exactRun['run_attempt'], 'status' => 'completed',
+        'head_sha' => $sha, 'conclusion' => 'success', 'labels' => ['ubuntu-24.04']];
+    $validate = $job + ['name' => 'validate', 'steps' => [$step('Verify profile and exact workflow source')]];
+    $verify = $job + ['name' => $private ? 'verify' : 'verify-isolated',
+        'steps' => [$step('Verify candidate credential digest'), $step('Verify candidate production SSH key with host pin')]];
+    $path = productionRepoPath($repo['full_name']);
+    $observe = static function (array $jobs) use ($exactRun, $repo, $path, $private): array {
+        $read = static function (string $step, string $method, string $endpoint) use ($jobs, $path, $exactRun): array {
+            must($method === 'GET' && $endpoint === $path . '/actions/runs/' . $exactRun['id'] .
+                '/attempts/' . $exactRun['run_attempt'] . '/jobs?per_page=30');
+            return ['total_count' => count($jobs), 'jobs' => $jobs];
+        };
+        return productionConnectionEvidence($exactRun, $repo['full_name'], $read, $path, !$private);
+    };
+    must($observe([$validate, $verify])['verified']);
+    must(!$observe([$verify])['verified']);
+    must(!$observe([$validate, $validate, $verify])['verified']);
+    must(!$observe([$validate, array_replace($verify, ['steps' => [$verify['steps'][1]]])])['verified']);
+    must(!$observe([$validate, array_replace($verify, ['labels' => ['self-hosted']])])['verified']);
+    must(!$observe([$validate, array_replace($verify, ['head_sha' => str_repeat('8', 40)])])['verified']);
+    $stale = $observe([$validate, array_replace($verify, ['run_attempt' => 1])]);
+    must(!$stale['verified'] && $stale['jobsError']['reason'] === 'connection_attempt_mismatch');
+}
 must(productionRepoPath('issmd5/myapp') === '/repos/issmd5/myapp');
 $candidate = ['id' => PRODUCTION_REPOSITORY_ID, 'private' => true, 'default_branch' => 'main', 'full_name' => 'issmd5/myapp'];
 productionRequireRepository($candidate, 'issmd5/myapp');

@@ -483,6 +483,13 @@ function productionSetupApi(bool $write = false, bool $readActivation = false,
 function productionConnectionRun(array $state, callable $list): ?array
 {
     $repositoryId = $state['repositoryId'] ?? PRODUCTION_REPOSITORY_ID;
+    $scoped = $repositoryId !== PRODUCTION_REPOSITORY_ID;
+    if ($scoped && (!is_string($state['repository'] ?? null) ||
+        !preg_match('/^[a-f0-9]{32}$/D', (string) ($state['operationId'] ?? '')) ||
+        !preg_match('/^[a-f0-9]{64}$/D', (string) ($state['configDigest'] ?? '')))) {
+        return null;
+    }
+    $private = !str_starts_with($state['candidate'], PRODUCTION_PUBLIC_PROFILE_PREFIX);
     $latest = null;
     foreach ($list() as $run) {
         if (!is_array($run) || !is_int($run['id'] ?? null) || $run['id'] < 1 ||
@@ -490,6 +497,9 @@ function productionConnectionRun(array $state, callable $list): ?array
             ($run['display_title'] ?? '') !== 'Connection check ' . $state['candidate'] . ' ' . $state['sha'] .
                 (isset($state['operationId']) ? ' ' . $state['operationId'] : '') ||
             ($run['head_sha'] ?? '') !== $state['sha'] || ($run['repository']['id'] ?? 0) !== $repositoryId ||
+            ($scoped && (($run['repository']['full_name'] ?? null) !== $state['repository'] ||
+                ($run['head_repository']['id'] ?? null) !== $repositoryId ||
+                ($run['repository']['private'] ?? null) !== $private)) ||
             ($run['path'] ?? '') !== '.github/workflows/production-connection-check.yml' ||
             ($run['head_branch'] ?? '') !== 'main' || ($run['event'] ?? '') !== 'workflow_dispatch' ||
             (isset($state['requested']) && (strtotime(is_string($run['created_at'] ?? null) ? $run['created_at'] : '') ?: 0)
@@ -561,26 +571,38 @@ function productionConnectionEvidence(array $run, string $repository, callable $
         $result = $api('read_connection_check', 'GET', $path . '/actions/runs/' .
             $run['id'] . '/attempts/' . $run['run_attempt'] . '/jobs?per_page=30');
         $jobs = $result['jobs'] ?? null;
-        if (!is_array($jobs) || ($result['total_count'] ?? count($jobs)) !== count($jobs)) {
+        $scoped = ($run['repository']['id'] ?? null) !== PRODUCTION_REPOSITORY_ID;
+        if (!is_array($jobs) || ($result['total_count'] ?? ($scoped ? null : count($jobs))) !== count($jobs)) {
             throw new ProductionUpdateFailure('read_connection_check', 'github_invalid_response');
         }
         $pinned = false;
-        $digest = !$requireDigest;
+        $scopeVerified = !$scoped;
+        $digest = !$requireDigest && !$scoped;
+        $verifyName = $public ? 'verify-isolated' : 'verify';
+        $matchedJobs = ['validate' => 0, $verifyName => 0];
         foreach ($jobs as $job) {
-            if (!is_array($job) || !is_array($job['steps'] ?? []) || ($job['run_id'] ?? $run['id']) !== $run['id'] ||
-                ($job['run_attempt'] ?? $run['run_attempt']) !== $run['run_attempt']) {
+            if (!is_array($job) || !is_array($job['steps'] ?? []) ||
+                ($job['run_id'] ?? ($scoped ? null : $run['id'])) !== $run['id'] ||
+                ($job['run_attempt'] ?? ($scoped ? null : $run['run_attempt'])) !== $run['run_attempt']) {
                 throw new ProductionUpdateFailure('read_connection_check', 'connection_attempt_mismatch');
             }
-            if (($job['name'] ?? '') !== ($public ? 'verify-isolated' : 'verify') || ($job['status'] ?? '') !== 'completed' ||
-                ($job['conclusion'] ?? '') !== 'success') continue;
+            $name = $job['name'] ?? '';
+            if (!is_string($name) || !isset($matchedJobs[$name])) continue;
+            ++$matchedJobs[$name];
+            if (($job['status'] ?? '') !== 'completed' || ($job['conclusion'] ?? '') !== 'success') continue;
+            if ($scoped && (($job['labels'] ?? null) !== ['ubuntu-24.04'] ||
+                ($job['head_sha'] ?? null) !== $run['head_sha'])) continue;
             foreach ($job['steps'] ?? [] as $step) {
-                if (($step['name'] ?? '') === 'Verify candidate credential digest' &&
-                    ($step['status'] ?? '') === 'completed' && ($step['conclusion'] ?? '') === 'success') $digest = true;
-                if (($step['name'] ?? '') === 'Verify candidate production SSH key with host pin' &&
-                    ($step['status'] ?? '') === 'completed' && ($step['conclusion'] ?? '') === 'success') $pinned = true;
+                if (($step['status'] ?? '') !== 'completed' || ($step['conclusion'] ?? '') !== 'success') continue;
+                $stepName = $step['name'] ?? '';
+                if ($name === 'validate' && $stepName === 'Verify profile and exact workflow source') $scopeVerified = true;
+                if ($name === $verifyName && $stepName === 'Verify candidate credential digest') $digest = true;
+                if ($name === $verifyName && $stepName === 'Verify candidate production SSH key with host pin') $pinned = true;
             }
         }
-        $check['verified'] = $check['status'] === 'completed' && $check['conclusion'] === 'success' && $pinned && $digest;
+        $complete = !$scoped || ($matchedJobs['validate'] === 1 && $matchedJobs[$verifyName] === 1);
+        $check['verified'] = $check['status'] === 'completed' && $check['conclusion'] === 'success' &&
+            $complete && $scopeVerified && $pinned && $digest;
         return productionSteps($check, 'production-connection-check', static fn () => $result);
     } catch (ProductionUpdateFailure $error) {
         $check['jobsError'] = $error->result();
