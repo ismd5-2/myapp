@@ -11,7 +11,7 @@ const state = require("./stateMachine");
 function canErase(row, now) {
   if (row.leaseUntil && new Date(row.leaseUntil) > now) return false;
   if (row.githubRerunWatchUntil && new Date(row.githubRerunWatchUntil) > now) return false;
-  return state.isTerminal(row.status, row.isTerminal) || ["unknown", "interrupted", "timed_out"].includes(row.status);
+  return state.isTerminal(row.status, row.isTerminal);
 }
 
 async function erase(row, now, session) {
@@ -97,21 +97,7 @@ async function finalize() {
       {
         $or: [
           { isTerminal: true },
-          {
-            status: {
-              $in: [
-                "success",
-                "partial_success",
-                "failed",
-                "cancelled",
-                "skipped",
-                "rolled_back",
-                "unknown",
-                "interrupted",
-                "timed_out"
-              ]
-            }
-          }
+          { status: { $in: state.TERMINAL } }
         ]
       }
     ]

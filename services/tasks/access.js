@@ -125,7 +125,8 @@ function categoryScope(user) {
   return { $or: [...own, ...(or.length ? [{ ...otherTasks, $or: or }] : [])] };
 }
 function queryScope(user) {
-  return { ...categoryScope(user), deletedAt: null };
+  const scope = categoryScope(user);
+  return scope._id ? scope : { ...scope, deletedAt: null };
 }
 function canReadTask(user, task) {
   if (!task || task.deletedAt || !canRead(user)) return false;

@@ -184,7 +184,7 @@ def contract(raw, blueprint):
     require(template.transform(raw) == blueprint, "active_compose_contract_drift")
     for name, service in raw["services"].items():
         for mount in service.get("volumes", []):
-            if name == "app" and mount == template.OBSERVATION_MOUNT:
+            if name == "app" and mount in (template.OBSERVATION_MOUNT, template.CRAWLER_CONTROL_MOUNT):
                 continue
             if name in template.TASK_JOURNAL_SERVICES and mount in template.TASK_JOURNAL_MOUNTS:
                 continue
