@@ -534,13 +534,16 @@ function productionSourceTransitionStatus(string $actor, array $status, string $
     $activeApp = ($draft['source'] ?? null) === 'active';
     $needsApproval = $draft !== null && (int) $draft['repository']['repositoryId'] !== PRODUCTION_REPOSITORY_ID;
     $status = $record['evidence'] + ['checkedAt' => $record['checkedAt'], 'stale' => $stale];
+    if ($needsApproval) $status['gitSshRequired'] = true;
+    if (!$stale && $needsApproval)
+        $status['sourceApproval'] = productionRepositoryApproval($draft['repository'], $draft['mainSha'], $draft, $vault);
     if (is_int($record['connection']['checkedAt'] ?? null)) {
         $status['connectionCheckedAt'] = $record['connection']['checkedAt'];
         $status['releasePolicyReason'] = $record['connection']['releasePolicyReason'] ?? null;
-        if (!$stale && $needsApproval)
-            $status['sourceApproval'] = productionRepositoryApproval($draft['repository'], $draft['mainSha'], $draft, $vault);
         if (!$stale && ($status['sourceApproval']['status'] ?? null) === 'verified' &&
-            $record['connection']['checkedAt'] + PRODUCTION_CANDIDATE_TTL > time()) {
+            $record['connection']['checkedAt'] + PRODUCTION_CANDIDATE_TTL > time() &&
+            isset($record['connection']['ssh'])) {
+            $status['gitSsh'] = $record['connection']['ssh'];
             $status['canCheckActions'] = true;
             if (is_array($record['actions'] ?? null)) {
                 $status['actions'] = array_intersect_key($record['actions'], array_flip(['status', 'runId', 'attempt']));
@@ -597,6 +600,8 @@ function productionVerifiedSetupSource(array $selection, array $provision, calla
     if ((int) $repository['repositoryId'] !== PRODUCTION_REPOSITORY_ID) {
         if (productionRepositoryApproval($repository, $target['mainSha'], $app, $vault)['status'] !== 'verified')
             throw new ProductionUpdateFailure('verify_repository', 'source_approval_required', 409);
+        if (!isset($transition['connection']['ssh']))
+            throw new ProductionUpdateFailure('check_git_origin', 'source_ssh_credentials_missing', 409);
         if (($transition['actions']['status'] ?? null) !== 'verified')
             throw new ProductionUpdateFailure('check_source_actions', 'source_workflow_unverified', 409);
     }
@@ -723,7 +728,7 @@ function productionPrepareSourceTransition(string $actor, int $revision, string 
 
 function productionCheckSourceDestination(string $actor, int $revision, string $operationId,
     callable $observeRuntime, ?callable $request = null, ?callable $verifyOrigin = null,
-    string $vault = PRODUCTION_UPDATE_VAULT, string $directory = PRODUCTION_UPDATE_STATE): array
+    string $vault = PRODUCTION_UPDATE_VAULT, string $directory = PRODUCTION_UPDATE_STATE, ?callable $runGit = null): array
 {
     if (!preg_match('/^[a-f0-9]{24}$/D', $actor) || !preg_match('/^[a-f0-9]{32}$/D', $operationId) || $revision < 1)
         throw new ProductionUpdateFailure('check_source_destination', 'invalid_repository', 422);
@@ -741,13 +746,16 @@ function productionCheckSourceDestination(string $actor, int $revision, string $
         ($record['evidence']['targetSha'] ?? null) !== $target['mainSha']) {
         throw new ProductionUpdateFailure('check_source_destination', 'source_transition_requires_check', 409);
     }
-    if (($record['connection']['operationId'] ?? null) === $operationId) return $status;
+    $targetId = (int) $target['repository']['repositoryId'];
+    $separateKey = $targetId !== PRODUCTION_REPOSITORY_ID;
+    if (($record['connection']['operationId'] ?? null) === $operationId &&
+        (!$separateKey || isset($record['connection']['ssh']) || ($transition['sourceApproval']['status'] ?? null) !== 'verified'))
+        return $status;
 
     $request ??= 'productionAppRequest';
     $verifyOrigin ??= 'productionVerifyOrigin';
     $credentials = productionAppCatalogCredentials($target['source'], $actor, $vault);
     $reference = productionSourceAppReference($credentials);
-    $targetId = (int) $target['repository']['repositoryId'];
     $targetRepo = $target['repository']['repository'];
     $observation = productionAppRepositoryCatalog($target['source'], $actor, 1, $targetId, $request, $vault);
     if ($reference !== $target['app'] || !isset($observation['selection']) ||
@@ -775,7 +783,14 @@ function productionCheckSourceDestination(string $actor, int $revision, string $
     if (productionSourceRuntimeSha($observeRuntime) !== $transition['runtimeSha'])
         throw new ProductionUpdateFailure('check_source_destination', 'source_selection_changed', 409);
 
-    $verifyOrigin($target['mainSha'], $targetRepo);
+    $ssh = null;
+    if (!$separateKey) {
+        $verifyOrigin($target['mainSha'], $targetRepo);
+    } elseif (($observation['sourceApproval']['status'] ?? null) === 'verified') {
+        $token = productionAppToken($credentials, ['administration' => 'read'], $request, $targetId);
+        $keyApi = static fn (string $step, string $method, string $path): array => $request($step, $token, $method, $path);
+        $ssh = productionVerifySourceGit($target['mainSha'], $targetRepo, $targetId, $keyApi, $vault, $runGit);
+    }
     $ref = $targetApi('read_main', 'GET', $targetPath . '/git/ref/heads/main');
     if (($ref['ref'] ?? null) !== 'refs/heads/main' || ($ref['object']['sha'] ?? null) !== $target['mainSha'])
         throw new ProductionUpdateFailure('check_source_destination', 'main_sha_changed', 409);
@@ -797,6 +812,11 @@ function productionCheckSourceDestination(string $actor, int $revision, string $
         }
         $record['connection'] = ['operationId' => $operationId, 'checkedAt' => time(),
             'releasePolicyReason' => $observation['releasePolicyReason'] ?? null];
+        if ($ssh !== null) {
+            if (productionRepositoryApproval($target['repository'], $target['mainSha'], $reference, $vault)['status'] !== 'verified')
+                throw new ProductionUpdateFailure('verify_repository', 'source_approval_required', 409);
+            $record['connection']['ssh'] = $ssh;
+        }
         productionWrite($directory . '/repository-transition-' . $actor . '.json', $record);
         return productionSourceStatus($actor, $vault, $directory);
     } finally {
@@ -879,7 +899,8 @@ function productionCheckSourceActions(string $actor, int $revision, string $oper
         if ($status['revision'] !== $revision || !isset($transition['connectionCheckedAt']) || ($transition['stale'] ?? true))
             throw new ProductionUpdateFailure($step, 'source_transition_requires_check', 409);
         if (($transition['canCheckActions'] ?? false) !== true)
-            throw new ProductionUpdateFailure($step, 'source_approval_required', 409);
+            throw new ProductionUpdateFailure($step, ($transition['sourceApproval']['status'] ?? null) === 'verified'
+                ? 'source_ssh_credentials_missing' : 'source_approval_required', 409);
 
         $target = productionReadSourceDraft($actor, $directory)['draft'];
         $record = productionReadSourceTransition($actor, $directory);

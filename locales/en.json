@@ -829,6 +829,8 @@
       "profile_configuration_changed": "Connection configuration changed after verification; verify it again.",
       "previous_profile_unavailable": "The previous profile changed, expired, or lacks connection evidence.",
       "source_approval_required": "The destination needs a current host approval for this repository and commit.",
+      "source_ssh_credentials_missing": "Prepare the protected deploy key and GitHub host keys, then verify the destination again.",
+      "source_ssh_key_not_read_only": "GitHub does not list this key as a read-only deploy key for the destination.",
       "source_workflow_unverified": "The destination needs the reviewed source-check workflow and a verified run on this commit.",
       "repository_not_public": "This profile belongs to the private release path.",
       "full_ci_retry_stale": "The previous Full CI run has changed. Refresh CI status and try again."
@@ -836,6 +838,8 @@
     "setup": {
       "catalog_check_destination": "Check destination connection",
       "catalog_destination_checked_at": "Destination connection verified at",
+      "catalog_destination_github_checked": "Destination GitHub API verified at",
+      "catalog_destination_ssh_verified": "Production host read the reviewed main over SSH with a read-only key.",
       "catalog_stage_verified": "Check the verified profile",
       "catalog_release_policy_blocked": "The current release gates have not admitted this destination.",
       "catalog_source_approval_missing": "No host approval is recorded for this repository.",

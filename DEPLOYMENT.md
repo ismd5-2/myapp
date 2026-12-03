@@ -16,7 +16,7 @@ Mục **Xác minh nguồn đang dùng** đối chiếu cấu hình active với 
 
 Mục **Kiểm tra chuyển nguồn** cần mốc nguồn đang dùng đã xác minh và bản nháp còn hiệu lực. Host kiểm tra runtime/Fleet và quan hệ lịch sử giữa SHA đang chạy và SHA main của đích. Nếu chưa đọc được lịch sử, main đích đi lùi hoặc lịch sử phân nhánh, xem lại dữ liệu trước khi thực hiện bước kết nối và phát hành.
 
-Mục **Kiểm tra kết nối đích** xác minh máy chủ đọc được đúng SHA main của đích sau khi kiểm tra lịch sử commit đạt. Thao tác tạm hoãn khi còn lượt triển khai hoặc ghi bằng chứng phát hành đang hoạt động ở một trong hai nguồn.
+Mục **Kiểm tra kết nối đích** đối chiếu lại SHA main sau khi kiểm tra lịch sử commit đạt. Repository khác ID cần phê duyệt trên host và deploy key chỉ đọc riêng để xác minh kết nối SSH từ Production tới GitHub. Thao tác tạm hoãn khi còn lượt triển khai hoặc ghi bằng chứng phát hành đang hoạt động ở một trong hai nguồn.
 
 Với repository được chính sách phát hành hiện hành chấp thuận qua App đang dùng, chọn **Kiểm tra hồ sơ nguồn đã xác minh** để gửi lượt kiểm tra hồ sơ. Máy chủ đối chiếu lại bản nháp, App, SHA runtime, main và hồ sơ đang dùng khi tạo ứng viên và trước khi kích hoạt. Nếu bản nháp hoặc mốc xác minh thay đổi, kiểm tra lại trước khi tạo ứng viên mới.
 

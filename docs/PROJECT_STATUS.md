@@ -18,7 +18,7 @@ Một đích được chính sách hiện hành chấp thuận có thể tạo l
 
 Nguồn khác ID có phê duyệt độc lập trong vault, gắn với repository, chủ sở hữu, chế độ hiển thị, GitHub App và SHA đã kiểm tra. Dashboard hiển thị kết quả đối chiếu. Host yêu cầu phê duyệt còn hiệu lực khi xác minh CI hoặc gửi thao tác phát hành cho nguồn khác ID đang active.
 
-Repository đích có phê duyệt có thể chạy kiểm tra Actions chỉ đọc. Host đối chiếu nội dung workflow tại SHA đã chọn, giữ yêu cầu để đối soát và xác minh run, attempt cùng App bot. Kiểm tra SSH và các cổng phát hành tiếp tục được xác minh riêng.
+Với nguồn khác ID, máy Production đối chiếu deploy key chỉ đọc của đích và kiểm tra SHA main qua SSH. Phiếu tách bằng chứng SSH khỏi kết quả GitHub API. Sau đó, host có thể chạy kiểm tra Actions chỉ đọc và đối chiếu nội dung workflow, SHA, run, attempt cùng App bot. Kết nối từ runner vào Production và quyền triển khai tiếp tục dùng các cổng phát hành hiện hành.
 
 ## Giám sát & sự cố — 2026-12-01
 

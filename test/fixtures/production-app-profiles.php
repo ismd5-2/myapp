@@ -354,8 +354,14 @@ try {
     check($compareCalls === 1);
     $busyRepository = null;
     $busyQueries = [];
+    $deployKeys = [];
     $destinationApi = static function (string $step, string $token, string $method, string $path, ?array $body = null)
-        use ($transitionApi, &$seenScopes, &$busyRepository, &$busyQueries): array {
+        use ($transitionApi, &$seenScopes, &$busyRepository, &$busyQueries, &$deployKeys): array {
+        if ($path === '/repos/ismd5-2/other-release/keys?per_page=100') {
+            check($method === 'GET' && end($seenScopes) === ['repository_ids' => [987654321],
+                'permissions' => ['administration' => 'read']]);
+            return $deployKeys;
+        }
         if (str_contains($path, '/runs?branch=main&event=workflow_dispatch&per_page=30&status=')) {
             check($method === 'GET');
             $isActive = str_starts_with($path, '/repos/ismd5-2/myapp/');
@@ -374,17 +380,15 @@ try {
         check($sha === str_repeat('a', 40) && $name === 'ismd5-2/other-release');
         $probesMade++;
     };
-    $destination = static fn (string $nonce, ?callable $probe = null, ?callable $observer = null): array =>
+    $destination = static fn (string $nonce, ?callable $probe = null, ?callable $observer = null, ?callable $runGit = null): array =>
         productionCheckSourceDestination($owner, 5, str_repeat($nonce, 32), $observer ?? $runtime,
-            $destinationApi, $probe ?? $origin, $vault, $directory);
+            $destinationApi, $probe ?? $origin, $vault, $directory, $runGit);
     foreach (['active', 'target'] as $repository) {
         $busyRepository = $repository;
         fails('operation_in_progress', fn () => $destination('d'));
         check($probesMade === 0);
     }
     $busyRepository = null;
-    fails('git_origin_unreachable', fn () => $destination('d', static fn () =>
-        throw new ProductionUpdateFailure('check_git_origin', 'git_origin_unreachable')));
     check(!isset(productionSourceStatus($owner, $vault, $directory)['transition']['connectionCheckedAt']));
     $lateMain = str_repeat('b', 40);
     fails('main_sha_changed', fn () => $destination('d'));
@@ -395,7 +399,8 @@ try {
     };
     fails('source_selection_changed', fn () => $destination('d', observer: $destinationRace));
     $connected = $destination('d')['transition'];
-    check(is_int($connected['connectionCheckedAt']) && !$connected['stale'] && $probesMade === 3);
+    check(is_int($connected['connectionCheckedAt']) && !$connected['stale'] && $probesMade === 0);
+    check($connected['gitSshRequired'] && !isset($connected['gitSsh']));
     check($connected['releasePolicyReason'] === 'repository_id_mismatch' && !$connected['canStage']);
     fails('repository_id_mismatch', fn () => productionProvisionStage($private['full_name'], md5('unapproved-fixture-source'),
         api: static fn () => throw new LogicException('unapproved source reached the provision API'),
@@ -459,7 +464,7 @@ try {
     unlink($approvalPath);
     fails('source_approval_required', fn () => productionRequireActiveSourceApproval($activeSource, $vault, $activeTestDir));
     check($destination('d', static fn () => throw new LogicException('origin probe repeated'))['transition'] === $connected);
-    check($probesMade === 3 && $busyQueries['active'] >= 10 && $busyQueries['target'] >= 10);
+    check($probesMade === 0 && $busyQueries['active'] >= 10 && $busyQueries['target'] >= 10);
     check(productionReadProvision($directory) === $beforeTransition);
 
     $workflowPath = '.github/workflows/' . PRODUCTION_SOURCE_WORKFLOW . '.yml';
@@ -503,6 +508,35 @@ try {
     $actions = static fn (string $nonce = 'a', int $revision = 5): array =>
         productionCheckSourceActions($owner, $revision, str_repeat($nonce, 32), $actionsApi, $vault, $directory)['transition'];
     productionWrite($approvalPath, $approval);
+    fails('source_ssh_credentials_missing', fn () => $actions());
+    fails('source_ssh_credentials_missing', fn () => $destination('e'));
+    $keyName = $vault . '/github-read-' . $private['id'];
+    productionSshKeygen(['-q', '-t', 'ed25519', '-N', '', '-f', $keyName]);
+    $fixtureKey = productionSshKeygen(['-y', '-P', '', '-f', $keyName]);
+    $knownHosts = $vault . '/github-read-known-hosts';
+    file_put_contents($knownHosts, 'github.com ' . $fixtureKey . "\n");
+    chmod($knownHosts, 0600);
+    $deployKeys = [['key' => $fixtureKey, 'id' => 107, 'read_only' => false]];
+    fails('source_ssh_key_not_read_only', fn () => $destination('e', runGit: static fn () =>
+        throw new LogicException('write key reached SSH')));
+    $deployKeys[0]['read_only'] = true;
+    $gitCalls = 0;
+    $gitMain = str_repeat('b', 40);
+    $runGit = static function (array $arguments, array $environment) use ($keyName, $knownHosts, &$gitCalls, &$gitMain): string {
+        check(array_slice($arguments, -4) === ['ls-remote', '--exit-code',
+            'ssh://git@github.com/ismd5-2/other-release.git', 'refs/heads/main']);
+        check(!isset($environment['SSH_AUTH_SOCK']) && $environment['GIT_CONFIG_GLOBAL'] === '/dev/null');
+        foreach (['/dev/null', 'IdentityAgent=none', 'StrictHostKeyChecking=yes', $keyName, $knownHosts] as $value) {
+            check(str_contains($environment['GIT_SSH_COMMAND'], $value));
+        }
+        $gitCalls++;
+        return $gitMain . "\trefs/heads/main";
+    };
+    fails('main_sha_changed', fn () => $destination('e', runGit: $runGit));
+    $gitMain = str_repeat('a', 40);
+    $ssh = $destination('e', runGit: $runGit)['transition']['gitSsh'];
+    check($gitCalls === 2 && $ssh['keyId'] === 107 && str_starts_with($ssh['fingerprint'], 'SHA256:'));
+    check(!str_contains(json_encode($ssh), $fixtureKey));
     check(productionSourceStatus($owner, $vault, $directory)['transition']['canCheckActions']);
     fails('source_transition_requires_check', fn () => $actions('a', 4));
     $reviewedWorkflow .= "\n# Unexpected bytes";

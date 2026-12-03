@@ -4,7 +4,7 @@
 - Repository Production liệt kê các nguồn Public và Private mà GitHub App được cấp quyền. Kiểm tra sơ bộ hiển thị owner, repository ID, main SHA, trạng thái workflow và môi trường phát hành Public. Bản nháp nguồn được lưu riêng cho quản trị viên và được kiểm tra lại qua GitHub trước khi ghi.
 - Có thể xác minh nguồn Production hiện tại và lưu mốc đối chiếu với hồ sơ đang dùng trên GitHub.
 - Kiểm tra chuyển nguồn đối chiếu lịch sử commit của bản nháp với runtime đã xác minh và lưu kết quả theo revision.
-- Kiểm tra kết nối đích xác minh máy chủ đọc được đúng SHA main và ghi kết quả vào phiếu chuyển nguồn.
+- Khi chuyển sang repository khác ID, kiểm tra kết nối đích phân biệt dữ liệu GitHub API với bằng chứng máy Production đọc đúng SHA main qua SSH bằng deploy key chỉ đọc của đích.
 - Phiếu chuyển nguồn hiển thị lý do chính sách phát hành còn chặn đích đã xác minh kết nối.
 - Repository khác ID được đối chiếu với phê duyệt lưu riêng trên host. Xác minh CI và các lệnh phát hành trên host kiểm tra lại phê duyệt trước khi sử dụng nguồn đó.
 - Chạy và đối soát lượt Actions chỉ đọc ở repository đích với workflow và SHA đã xác minh.

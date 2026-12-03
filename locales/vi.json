@@ -829,6 +829,8 @@
       "profile_configuration_changed": "Thông tin kết nối đã đổi sau khi kiểm tra; cần kiểm tra lại.",
       "previous_profile_unavailable": "Hồ sơ trước đã đổi, hết hạn hoặc thiếu bằng chứng kết nối.",
       "source_approval_required": "Repository đích cần phê duyệt còn hiệu lực trên host cho đúng repository và commit.",
+      "source_ssh_credentials_missing": "Chuẩn bị deploy key và danh sách khóa máy chủ GitHub được bảo vệ, rồi kiểm tra lại kết nối đích.",
+      "source_ssh_key_not_read_only": "GitHub chưa ghi nhận đúng khóa này là deploy key chỉ đọc của repository đích.",
       "source_workflow_unverified": "Repository đích cần workflow kiểm tra nguồn đã duyệt và lượt chạy được xác minh trên commit này.",
       "repository_not_public": "Hồ sơ này thuộc đường phát hành private.",
       "full_ci_retry_stale": "Lượt Full CI trước đã thay đổi. Hãy làm mới trạng thái CI rồi thử lại."
@@ -836,6 +838,8 @@
     "setup": {
       "catalog_check_destination": "Kiểm tra kết nối đích",
       "catalog_destination_checked_at": "Kết nối đích đã xác minh lúc",
+      "catalog_destination_github_checked": "API GitHub của kho đích đã xác minh lúc",
+      "catalog_destination_ssh_verified": "Máy Production đọc đúng main qua SSH bằng deploy key chỉ đọc.",
       "catalog_stage_verified": "Kiểm tra hồ sơ nguồn đã xác minh",
       "catalog_release_policy_blocked": "Các cổng phát hành hiện hành chưa chấp thuận nguồn đích.",
       "catalog_source_approval_missing": "Host chưa ghi nhận phê duyệt cho repository này.",

@@ -269,11 +269,14 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
       connect.onclick = () => changeSourceDraft({ action: "check-destination" }, connect);
       sourceDraft.append(connect);
     }
+    if (!transition.stale) renderSourceApproval(sourceDraft, transition.sourceApproval);
     if (transition.connectionCheckedAt) {
       sourceDraft.append(
         node(
           "div",
-          catalogText("destination_checked_at") +
+          catalogText(
+            transition.gitSshRequired && !transition.gitSsh ? "destination_github_checked" : "destination_checked_at"
+          ) +
             " · " +
             date(new Date(transition.connectionCheckedAt * 1000).toISOString()),
           transition.stale ? "text-warning mt-2" : "text-muted mt-2"
@@ -290,7 +293,9 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
           )
         );
       }
-      if (!transition.stale) renderSourceApproval(sourceDraft, transition.sourceApproval);
+      if (!transition.stale && transition.gitSsh) {
+        sourceDraft.append(node("div", catalogText("destination_ssh_verified"), "text-muted mt-2"));
+      }
       if (transition.canCheckActions === true) {
         const check = transition.actions;
         const states = ["queued", "unconfirmed", "running", "verified", "unverified", "failed"];

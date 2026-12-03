@@ -50,7 +50,7 @@ Sau khi xác minh nguồn đang dùng và lưu bản nháp đích, chọn **Ki�
 
 Phiếu ghi nhận gắn với revision của bản nháp và mốc nguồn đang dùng. Main hoặc runtime đổi trong lúc kiểm tra làm lượt đó dừng. Sau một giờ hoặc khi bản nháp, App hay mốc nguồn đang dùng đổi, cần kiểm tra lại. Màn hình hiển thị mốc quan sát đã lưu. Kiểm tra kết nối host, gate phát hành và kích hoạt vẫn đánh giá riêng trước khi chuyển nguồn.
 
-Chọn **Kiểm tra kết nối đích** khi bản nháp đã qua kiểm tra GitHub và main đích chứa commit đang chạy. Máy chủ đối chiếu lại SHA, kiểm tra lượt phát hành đang hoạt động ở nguồn hiện tại và đích, rồi đọc main đích qua kết nối Git của máy chủ. Kết quả ghi vào phiếu cùng revision. Nếu quyền đọc Git của máy chủ chưa đủ, kiểm tra cấu hình kết nối đã phê duyệt trước khi thử lại. Kích hoạt cần bằng chứng phát hành riêng.
+Chọn **Kiểm tra kết nối đích** khi bản nháp đã qua kiểm tra GitHub và main đích chứa commit đang chạy. Máy chủ đối chiếu lại SHA và kiểm tra lượt phát hành đang hoạt động ở nguồn hiện tại và đích. Với nguồn khác ID chưa có phê duyệt trên host, phiếu hiển thị kết quả GitHub API. Sau khi đủ điều kiện SSH, chạy lại để ghi bằng chứng máy Production đọc được đúng SHA của `refs/heads/main`. Kích hoạt cần bằng chứng phát hành riêng.
 
 Phiếu hiện lý do nếu chính sách phát hành hiện hành từ chối danh tính của đích đã kiểm tra kết nối. Nếu GitHub trả về danh tính khác nhau giữa danh sách installation và kết quả tra theo ID, kiểm tra lại bản nháp sau khi thông tin repo ổn định.
 
@@ -61,6 +61,12 @@ Với repository khác ID, phần kiểm tra sơ bộ và phiếu chuyển ngu�
 Tệp JSON phiên bản 1 gồm `version`, `repository` theo tên đầy đủ GitHub trả về, `repositoryId`, `ownerId`, `ownerType`, `visibility`, `appId`, `installationId`, `mainSha` và `expiresAt`. Các ID là chuỗi số dương, `ownerType` là `User` hoặc `Organization`, `visibility` là `public` hoặc `private`, và `expiresAt` dùng giây Unix. Thay thế nguyên tử tệp đã được duyệt để cập nhật hoặc bỏ tệp để thu hồi.
 
 Phê duyệt gắn với SHA main đã đối chiếu khi chọn nguồn. Sau khi có hồ sơ active của nguồn mới, host kiểm tra theo SHA trong biên nhận kết nối của hồ sơ khi xác minh CI, cấp quyền Push GitHub và gửi workflow. Mỗi bản phát hành tiếp tục dùng bằng chứng CI, Lab và Production theo SHA riêng. Khi workflow hiện hành còn từ chối ID mới, phiếu tiếp tục báo chặn dù phê duyệt trên host khớp.
+
+### Kết nối Git từ Production đến đích khác ID
+
+Người vận hành đăng ký public key Ed25519 làm deploy key chỉ đọc ở đúng repository đích. Lưu private key tương ứng vào `github-read-<repositoryId>` và các host key GitHub đã được đối chiếu vào `github-read-known-hosts` trong vault Production. Cả hai tệp do root sở hữu và có mode 0600. GitHub App cần `Administration: read` trên repository đích để máy chủ đối chiếu public key với deploy key đã đăng ký.
+
+Lượt kiểm tra dùng khóa riêng của đích, xác thực host key và đọc `refs/heads/main` bằng SSH. Phiếu chỉ lưu ID deploy key và fingerprint khi SHA trả về khớp SHA đã kiểm tra. Luồng này giữ nguyên Git remote của bản đang chạy. Kết nối từ GitHub Actions vào Production dùng cổng phát hành riêng.
 
 ### Kiểm tra Actions tại nguồn đích
 

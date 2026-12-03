@@ -273,6 +273,68 @@ function productionVerifyOrigin(string $sha, string $repository): void
     }
 }
 
+function productionProbeSourceGit(array $arguments, array $environment): string
+{
+    $process = proc_open($arguments, [0 => ['file', '/dev/null', 'r'],
+        1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, '/', $environment);
+    if (!is_resource($process))
+        throw new ProductionUpdateFailure('check_git_origin', 'git_origin_unreachable');
+    $result = stream_get_contents($pipes[1], 256);
+    fclose($pipes[1]);
+    if (proc_close($process) !== 0 || $result === false)
+        throw new ProductionUpdateFailure('check_git_origin', 'git_origin_unreachable');
+    return rtrim($result, "\r\n");
+}
+
+function productionVerifySourceGit(string $sha, string $repository, int $id, callable $api,
+    string $vault, ?callable $runGit = null): array
+{
+    productionRepoPath($repository);
+    if ($id < 1 || !productionSha($sha))
+        throw new ProductionUpdateFailure('check_git_origin', 'invalid_repository', 422);
+
+    $keyName = 'github-read-' . $id;
+    $hostsName = 'github-read-known-hosts';
+    try {
+        productionVaultRead($keyName, true, $vault);
+        productionVaultRead($hostsName, true, $vault);
+    } catch (ProductionUpdateFailure) {
+        throw new ProductionUpdateFailure('check_git_origin', 'source_ssh_credentials_missing', 409);
+    }
+    $key = $vault . '/' . $keyName;
+    $public = productionSshKeygen(['-y', '-P', '', '-f', $key]);
+    if (!preg_match('/^(ssh-ed25519 [A-Za-z0-9+\/]{68})(?: [^\r\n]*)?$/D', $public, $match))
+        throw new ProductionUpdateFailure('check_git_origin', 'source_ssh_credentials_missing', 409);
+
+    $keys = $api('check_git_origin', 'GET', productionRepoPath($repository) . '/keys?per_page=100');
+    $matches = array_values(array_filter($keys, static fn ($entry): bool => is_array($entry) &&
+        is_string($entry['key'] ?? null) && str_starts_with($entry['key'] . ' ', $match[1] . ' ')));
+    $entry = $matches[0] ?? [];
+    if (count($matches) !== 1 || ($entry['read_only'] ?? null) !== true ||
+        !is_int($entry['id'] ?? null) || $entry['id'] < 1) {
+        throw new ProductionUpdateFailure('check_git_origin', 'source_ssh_key_not_read_only', 409);
+    }
+
+    // Ignore the checkout's Git/SSH configuration and the inherited SSH agent.
+    // The only credential is the key registered on this repository.
+    $ssh = ['/usr/bin/ssh', '-F', '/dev/null', '-T', '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes',
+        '-o', 'IdentityAgent=none', '-o', 'CertificateFile=none', '-o', 'StrictHostKeyChecking=yes', '-o', 'GlobalKnownHostsFile=/dev/null',
+        '-o', 'UserKnownHostsFile=' . $vault . '/' . $hostsName, '-o', 'ConnectTimeout=8', '-i', $key];
+    $ref = 'refs/heads/main';
+    $observed = ($runGit ?? 'productionProbeSourceGit')(
+        ['/usr/bin/timeout', '--kill-after=2s', '15s', '/usr/bin/git', 'ls-remote', '--exit-code',
+            'ssh://git@github.com/' . $repository . '.git', $ref],
+        ['PATH' => '/usr/bin:/bin', 'HOME' => '/nonexistent', 'GIT_CONFIG_NOSYSTEM' => '1',
+            'GIT_CONFIG_GLOBAL' => '/dev/null', 'GIT_ALLOW_PROTOCOL' => 'ssh', 'GIT_TERMINAL_PROMPT' => '0',
+            'GIT_SSH_VARIANT' => 'ssh', 'GIT_SSH_COMMAND' => implode(' ', array_map('escapeshellarg', $ssh))]
+    );
+    if ($observed !== $sha . "\t" . $ref)
+        throw new ProductionUpdateFailure('check_git_origin', 'main_sha_changed', 409);
+
+    $publicBytes = base64_decode(substr($match[1], strlen('ssh-ed25519 ')), true);
+    return ['keyId' => $entry['id'], 'fingerprint' => 'SHA256:' . rtrim(base64_encode(hash('sha256', $publicBytes, true)), '=')];
+}
+
 function productionProvisionRecord(string $directory = PRODUCTION_UPDATE_STATE): string
 {
     return $directory . '/provision.json';
