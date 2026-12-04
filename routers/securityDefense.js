@@ -3,6 +3,7 @@ const net = require("node:net");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const services = require("../services");
+const requestRateLimits = require("../services/requestRateLimits");
 const validation = require("../services/validation");
 const AppError = require("../services/appError");
 
@@ -10,9 +11,23 @@ const router = express.Router();
 router.use(auth, admin);
 
 router.get("/", async (req, res) => {
-  return res.apiSuccess(
-    await services.securityDefense.dashboard({ limit: req.query.limit, summary: req.query.summary === "1" })
-  );
+  const dashboard = await services.securityDefense.dashboard({
+    limit: req.query.limit,
+    summary: req.query.summary === "1"
+  });
+  return res.apiSuccess({ ...dashboard, requestLimits: requestRateLimits.settings() });
+});
+
+router.put("/request-limits", async (req, res) => {
+  const before = requestRateLimits.settings();
+  const settings = await requestRateLimits.update(req.body || {});
+  await services.audit.record(req, {
+    action: "security.request_limits_updated",
+    resource: "security",
+    before,
+    after: settings
+  });
+  return res.apiSuccess(settings);
 });
 
 for (const kind of ["quarantines", "events"]) {

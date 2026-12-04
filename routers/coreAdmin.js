@@ -1,6 +1,7 @@
 const lifecycle = require("../services/storageLifecycle");
 const repairCenter = require("../services/repairCenter");
 const express = require("express");
+const requestRateLimits = require("../services/requestRateLimits");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const services = require("../services");
@@ -29,9 +30,14 @@ router.use("/api-monitor", require("./apiMonitor"));
 require("../services/apiMonitor").addMount("/api/admin/core/api-monitor", [require("./apiMonitor")]);
 
 router.get("/api-management", async (req, res) => res.apiSuccess(await services.apiManagement.list(req.query)));
-router.get("/api-management/scopes", (_req, res) =>
-  res.apiSuccess({ scopes: require("../services/apiScopes").SCOPES })
-);
+router.get("/api-management/scopes", (_req, res) => {
+  const policy = requestRateLimits.get("api-key");
+  return res.apiSuccess({
+    scopes: require("../services/apiScopes").SCOPES,
+    defaultRateLimit: policy.requests,
+    rateLimitWindowMinutes: policy.windowMinutes
+  });
+});
 router.post("/api-management", async (req, res) =>
   res.apiSuccess(await services.apiManagement.create(req, req.body || {}), 201)
 );

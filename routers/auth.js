@@ -29,8 +29,8 @@ const AuthSession = require("../models/AuthSession");
 const User = require("../models/User");
 
 // Giới hạn theo IP: chống một máy spam nhiều tài khoản.
-const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, scope: "auth" });
-const sensitiveLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 10, scope: "auth-sensitive" });
+const authLimiter = rateLimit({ scope: "auth", managed: true });
+const sensitiveLimiter = rateLimit({ scope: "auth-sensitive", managed: true });
 
 /** Lấy định danh đăng nhập (email hoặc username) từ body, đã chuẩn hoá. */
 function loginIdentifier(req) {
@@ -38,19 +38,16 @@ function loginIdentifier(req) {
   return typeof raw === "string" ? raw.trim().toLowerCase().slice(0, 320) : null;
 }
 
-// Giới hạn theo TÀI KHOẢN: chống dò mật khẩu phân tán qua nhiều IP (password spraying).
-// 10 lần thử sai/15 phút cho mỗi định danh, độc lập với quota theo IP ở trên.
+// Giới hạn riêng theo định danh để bảo vệ tài khoản qua nhiều IP.
 const accountLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
   scope: "auth-account",
+  managed: true,
   keyBy: loginIdentifier
 });
 
 const verificationLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 3,
   scope: "auth-verification-account",
+  managed: true,
   keyBy: req => String(req.user?._id || req.ip || "")
 });
 
@@ -282,9 +279,8 @@ router.delete(
   }
 );
 const telegramOtpLimiter = rateLimit({
-  windowMs: 15 * 60000,
-  max: 3,
   scope: "telegram-otp-account",
+  managed: true,
   keyBy: loginIdentifier
 });
 router.post("/login/telegram/request", authLimiter, telegramOtpLimiter, async (req, res) => {
@@ -583,15 +579,10 @@ router.delete("/api-keys/:id", middleware.auth, sensitiveLimiter, async (req, re
   }
 });
 
-/**
- * Giới hạn theo CHALLENGE, không chỉ theo IP: mã TOTP chỉ có 6 chữ số và challenge
- * sống 5 phút, nên một botnet nhiều IP có thể dò đủ không gian nếu chỉ chặn theo IP.
- * Chỉ 5 lần thử cho mỗi challenge là đủ cho người dùng thật (gõ sai vài lần).
- */
+// Cộng dồn lượt xác minh của cùng một challenge qua các IP.
 const twoFactorChallengeLimiter = rateLimit({
-  windowMs: 5 * 60 * 1000,
-  max: 5,
   scope: "auth-2fa-challenge",
+  managed: true,
   keyBy: req => {
     const challenge = req.body?.challenge;
     return typeof challenge === "string" && challenge

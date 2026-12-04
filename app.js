@@ -137,9 +137,8 @@ function createApp() {
   middleware(app);
   app.use(
     rateLimit({
-      windowMs: 60_000,
-      max: 360,
       scope: "dynamic",
+      managed: true,
       // Existing deployments remain fail-open. Opt in after shared-store readiness is verified.
       failClosed: process.env.RATE_LIMIT_FAIL_CLOSED === "true"
     })

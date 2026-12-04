@@ -155,7 +155,13 @@ function initApiKeys() {
               ": " +
               (item.lastUsedAt ? new Date(item.lastUsedAt).toLocaleString() : App.t("api_keys.never"))
           ),
-          el("div", item.rateLimit + " " + App.t("frontend.api_keys.requests_minute"))
+          el(
+            "div",
+            App.t("security_defense.request_limit_quota", {
+              requests: item.rateLimit,
+              minutes: item.rateLimitWindowMinutes
+            })
+          )
         );
         row.append(header, scopes, detail);
         list.append(row);

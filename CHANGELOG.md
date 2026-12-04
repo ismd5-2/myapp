@@ -1,3 +1,9 @@
+## 1.92.0 — Cấu hình giới hạn request
+
+- Trung tâm phòng thủ cho phép chỉnh số request và cửa sổ thời gian cho request động, xác thực, 2FA, email xác minh, mã Telegram và Core Open API. Chính sách được áp dụng khi lưu và có nhật ký thao tác.
+- Các API key đã có quota giữ số request đã đặt và dùng cửa sổ thời gian Core Open API hiện hành. Giao diện quản lý hiển thị số request cùng thời gian tương ứng.
+- Phiên có vai trò Admin được miễn quota request ngoài các luồng đăng nhập, xác minh phiên quản trị và 2FA.
+
 ## 1.91.2 — Điều khiển tác vụ và xóa lịch sử
 
 - Trung tâm tác vụ hỗ trợ dừng hoặc chạy lại qua các engine đủ điều kiện, với quyền và trạng thái được kiểm tra ở nguồn.

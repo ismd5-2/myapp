@@ -1,8 +1,16 @@
 /** Fixed-window limiter. Redis mode shares atomic counters across app instances; Mongo remains a fallback option. */
 const AppError = require("../services/appError");
+const requestRateLimits = require("../services/requestRateLimits");
 const stores = new Map();
 const MAX_KEYS = 50_000;
 const STORE_MODE = String(process.env.RATE_LIMIT_STORE || "memory").toLowerCase();
+const ADMIN_AUTH_PATHS = [
+  /^\/(?:auth\/)?(?:login|login-approvals)(?:\/|$)/i,
+  /^\/api\/auth\/(?:login|login-approvals|2fa|native|reauthenticate)(?:\/|$)/i,
+  /^\/api\/auth\/admin-access\/(?:password|passkey)(?:\/|$)/i,
+  /^\/api\/auth\/social\/(?:[^/]+\/(?:start|callback)|complete)(?:\/|$)/i,
+  /^\/api\/admin\/users\/[^/]+\/2fa(?:\/|$)/i
+];
 let sweepCounter = 0;
 function sweep(now) {
   if (++sweepCounter % 250 !== 0) return;
@@ -53,22 +61,31 @@ function rateLimit({
   scope = "global",
   keyBy = null,
   store = STORE_MODE,
-  failClosed = false
+  failClosed = false,
+  managed = false
 } = {}) {
   return (req, res, next) => {
+    if (req.user?.role === "admin" && req.authSessionId && !req.apiKeyId) {
+      const path = (req.originalUrl || req.path || "").split("?", 1)[0];
+      if (!ADMIN_AUTH_PATHS.some(pattern => pattern.test(path))) return next();
+    }
     const now = Date.now();
     sweep(now);
+    const policy = managed ? requestRateLimits.get(scope) : null;
+    const duration = policy ? policy.windowMinutes * 60_000 : windowMs;
+    // Keep current counters for the default duration, and isolate buckets for other durations.
+    const bucketScope = policy && policy.windowMinutes !== policy.defaultWindowMinutes ? `${scope}@${duration}` : scope;
     let key;
     try {
       if (keyBy) {
         const value = keyBy(req);
         if (!value) return next();
-        key = `${scope}:${value}`;
-      } else key = `${scope}:${req.ip || req.socket?.remoteAddress || "unknown"}`;
+        key = `${bucketScope}:${value}`;
+      } else key = `${bucketScope}:${req.ip || req.socket?.remoteAddress || "unknown"}`;
     } catch (error) {
       return next(error);
     }
-    const limit = typeof max === "function" ? max(req) : max;
+    const limit = typeof max === "function" ? (max(req) ?? policy?.requests) : (policy?.requests ?? max);
     // Keep synchronous memory behavior for existing callers/tests.
     const processState = state => {
       if (!state) return next(new AppError(429, "errors.rate_limited", { wait: "1:00" }));
@@ -82,11 +99,11 @@ function rateLimit({
       }
       return next();
     };
-    if (!["mongo", "redis"].includes(store)) return processState(hitMemory(key, windowMs, now));
+    if (!["mongo", "redis"].includes(store)) return processState(hitMemory(key, duration, now));
     const hitShared = store === "redis" ? hitRedis : hitMongo;
-    hitShared(key, windowMs, now).then(state => {
+    hitShared(key, duration, now).then(state => {
       if (!state && failClosed) return next(new AppError(503, "errors.internal"));
-      return processState(state || hitMemory(key, windowMs, now));
+      return processState(state || hitMemory(key, duration, now));
     }, next);
   };
 }
