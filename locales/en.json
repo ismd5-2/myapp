@@ -387,6 +387,7 @@
     "empty_queue": "The support queue is empty.",
     "empty_mine": "You have not submitted a support request.",
     "create_hint": "Choose a category and describe the issue so the support team can help.",
+    "guest_create_hint": "Your email is verified. Describe the problem and attach any screenshots.",
     "subject_hint": "Summarize what you need help with",
     "requester": "Requester",
     "recent_tickets": "Recent tickets",

@@ -438,7 +438,16 @@ test(
       await call(guest, guestPath + "/links", "POST", { email: guestEmail }, 202);
       const getMailToken = async kind => {
         const message = await Outbox.findOne({ to: guestEmail, kind }).sort({ _id: -1 }).select("+payload");
-        const text = JSON.parse(require("../../services/secretCrypto").decrypt(message.payload)).text;
+        const { text, html } = JSON.parse(require("../../services/secretCrypto").decrypt(message.payload));
+        if (kind === "support_verify") {
+          assert.match(html, /Xác minh email để nhận hỗ trợ/);
+          assert.match(text, /30 phút/);
+        } else {
+          assert.match(html, /Mã yêu cầu/);
+          assert.match(text, /Danh mục: Tài khoản/);
+          assert.match(text, /7 ngày/);
+          assert.doesNotMatch(text, /Unable to sign in|Check the session/);
+        }
         return text.match(/#token=([\w-]{43})/)[1];
       };
       const token = await getMailToken("support_verify");

@@ -91,3 +91,25 @@ test("email subject, text and HTML use the recipient language, with site languag
   assert.match(enAction.html, /<html lang="en">/);
   assert.match(enAction.html, />Verify email<\/a>/);
 });
+
+test("Support Center Studio previews show the structured bilingual email and preserve edited templates", t => {
+  t.mock.method(config, "get", (_key, fallback) => fallback);
+  const id = "email:support_update";
+  const documentPreview = require("../../services/documentPreview");
+  const draft = require("../../services/documentTemplates").defaults(id);
+  for (const [language, title, code, action] of [
+    ["vi", "Đội hỗ trợ đã phản hồi", "Mã yêu cầu", "Xem yêu cầu"],
+    ["en", "Support has replied", "Ticket number", "View ticket"]
+  ]) {
+    const { html, text } = documentPreview.render(id, draft, language);
+    assert.ok(html.includes(title));
+    assert.ok(html.includes(code));
+    assert.ok(html.includes("0123456789ABCDEF01234567"));
+    assert.ok(html.includes(action + "</a>"));
+    assert.ok(text.includes(action + ": https://example.com/preview"));
+  }
+  const edited = { ...draft, bodies: { en: "Edited {{message}} {{link}}" } };
+  const custom = documentPreview.render(id, edited, "en");
+  assert.match(custom.html, /Edited Ticket number/);
+  assert.doesNotMatch(custom.html, /Support has replied/);
+});

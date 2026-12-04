@@ -1133,6 +1133,17 @@
   });
 
   window.addEventListener("popstate", event => {
+    const current = routeUrl(renderedUrl);
+    const next = routeUrl(location.href);
+    // The browser already navigated within this document. Reassigning a native URL here repeats popstate.
+    if (
+      current &&
+      next &&
+      !canLoadPage(next.href) &&
+      current.pathname === next.pathname &&
+      current.search === next.search
+    )
+      return;
     navigate(location.href, { push: false, scroll: event.state?.appNavigation?.scroll }).catch(() => location.reload());
   });
 

@@ -1305,7 +1305,8 @@ router.post("/email-templates/:kind/preview", (req, res) => {
         stack: "ExampleError: diagnostic preview at handler (/app/example.js:10:2)"
       }
     };
-  return res.apiSuccess(services.emailTemplates.render(req.params.kind, sample, req.body));
+  const variables = require("../services/documentPreview").emailSample(req.params.kind, sample);
+  return res.apiSuccess(services.emailTemplates.render(req.params.kind, variables, req.body));
 });
 router.get("/system/preflight", async (req, res) => res.apiSuccess(await require("../services/preflight").run()));
 router.get("/system/diagnostics", async (req, res) => {
