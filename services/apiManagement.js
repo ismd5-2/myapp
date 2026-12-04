@@ -14,6 +14,7 @@ const audit = require("./audit");
 const realtime = require("./realtime");
 const logger = require("./logger");
 const rateLimit = require("../middleware/rateLimit");
+const requestRateLimits = require("./requestRateLimits");
 const SAFE = "_id user name prefix scopes active rateLimit lastUsedAt expiresAt createdAt rotatedAt revokedAt";
 const writes = new Set();
 let timer = null;
@@ -115,6 +116,7 @@ async function list(query = {}) {
       }
     }
   ]);
+  const policy = requestRateLimits.get("api-key");
   return {
     total,
     page,
@@ -125,7 +127,8 @@ async function list(query = {}) {
       return {
         ...item,
         scopes: item.scopes || ["profile.read"],
-        rateLimit: item.rateLimit || 120,
+        rateLimit: item.rateLimit ?? policy.requests,
+        rateLimitWindowMinutes: policy.windowMinutes,
         status: item.active === false ? "revoked" : item.expiresAt && item.expiresAt <= now ? "expired" : "active",
         usage: metric
           ? {
@@ -142,12 +145,11 @@ async function list(query = {}) {
 async function create(req, input) {
   const userId = input.user || req.user._id;
   validation.objectId(String(userId));
-  const values = fields(input, { name: "Integration", scopes: ["profile.read"], expiresAt: null, rateLimit: 120 });
+  const values = fields(input, { name: "Integration", scopes: ["profile.read"], expiresAt: null });
   await validateOwner(userId, req.user, values.scopes);
   const item = await auth.createApiKey(userId, values.name, values);
-  await ApiKey.updateOne({ _id: item.id }, { $set: { rateLimit: values.rateLimit } });
-  await changed(req, "create", { ...item, user: userId, rateLimit: values.rateLimit });
-  return { ...item, rateLimit: values.rateLimit };
+  await changed(req, "create", { ...item, user: userId });
+  return item;
 }
 async function update(req, id, input, own = false) {
   validation.objectId(id);
@@ -157,7 +159,7 @@ async function update(req, id, input, own = false) {
     name: old.name,
     scopes: old.scopes || ["profile.read"],
     expiresAt: old.expiresAt,
-    rateLimit: old.rateLimit || 120
+    rateLimit: old.rateLimit ?? requestRateLimits.get("api-key").requests
   });
   await validateOwner(old.user, req.user, values.scopes);
   const result = await ApiKey.findOneAndUpdate(
@@ -253,8 +255,9 @@ function observe(req, res, next) {
 }
 const limiter = rateLimit({
   scope: "api-key",
+  managed: true,
   keyBy: req => req.apiKeyId,
-  max: req => req.apiKeyRateLimit || 120,
+  max: req => req.apiKeyRateLimit,
   store: "mongo",
   failClosed: true
 });

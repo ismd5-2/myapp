@@ -62,7 +62,11 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
     ["user", App.t("frontend.api_management.owner_account_id_blank_your_account"), "text"],
     ["name", App.t("frontend.api_management.application_key_name"), "text"],
     ["expiresAt", App.t("frontend.api_management.expiry_optional"), "datetime-local"],
-    ["rateLimit", App.t("frontend.api_management.requests_minute_1_10000"), "number"]
+    [
+      "rateLimit",
+      App.t("security_defense.request_limit_key_count", { minutes: state.rateLimitWindowMinutes }),
+      "number"
+    ]
   ]) {
     const labelNode = node("label", label, "form-label mt-3");
     const control = node("input", "", "form-control");
@@ -78,7 +82,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
       control.required = true;
       control.min = 1;
       control.max = 10000;
-      control.value = "120";
+      control.value = state.defaultRateLimit;
     }
     controls[key] = control;
     form.append(labelNode, control);
@@ -110,7 +114,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
     editing = null;
     form.reset();
     controls.user.disabled = false;
-    controls.rateLimit.value = "120";
+    controls.rateLimit.value = state.defaultRateLimit;
     scopeInputs.forEach(input => (input.checked = input.value === "profile.read"));
     cancel.hidden = true;
     save.textContent = App.t("frontend.api_management.create_key");
@@ -153,7 +157,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
     App.t("frontend.api_management.key_owner"),
     App.t("frontend.api_management.scope"),
     App.t("frontend.api_management.status_expiry"),
-    App.t("frontend.api_management.quota_minute"),
+    App.t("security_defense.request_limits"),
     App.t("frontend.api_management.last_used"),
     App.t("frontend.api_management.24_hours"),
     App.t("login_security.actions")
@@ -197,7 +201,13 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
       identity,
       node("td", item.scopes.join(", "), "text-break fs-8"),
       stateCell,
-      node("td", String(item.rateLimit)),
+      node(
+        "td",
+        App.t("security_defense.request_limit_quota", {
+          requests: item.rateLimit,
+          minutes: item.rateLimitWindowMinutes
+        })
+      ),
       node("td", fmt(item.lastUsedAt), "fs-8"),
       node(
         "td",

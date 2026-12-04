@@ -96,6 +96,8 @@ window.renderSecurityDefense = (panel, vi) => {
   let summaryGeneration = 0;
   let metricsVersion = 0;
   let formsReady = false;
+  let limitSettings = null;
+  let limitDirty = false;
   let quarantinePager = null;
   let eventPager = null;
 
@@ -155,6 +157,28 @@ window.renderSecurityDefense = (panel, vi) => {
   const cfCol = node("div", "", "col-xl-6");
   cfCol.append(cfCard);
   controls.append(cfCol);
+
+  const limitsCard = node("div", "", "card border border-gray-200 mb-6");
+  const limitsHead = node("div", "", "card-header border-0 pt-5");
+  limitsHead.append(node("h3", App.t("security_defense.request_limits"), "card-title fw-bold"));
+  const limitsBody = node("div", "", "card-body pt-2");
+  limitsBody.append(node("p", App.t("security_defense.request_limits_admin"), "text-muted fs-7 mb-4"));
+  const limitsForm = node("form");
+  limitsForm.dataset.defenseRequestLimits = "1";
+  const limitsGrid = node("div", "", "row g-4");
+  const limitActions = node("div", "", "d-flex flex-wrap justify-content-end gap-2 mt-5");
+  const defaultsButton = node("button", App.t("security_defense.request_limits_defaults"), "btn btn-sm btn-light");
+  defaultsButton.type = "button";
+  const saveLimits = node("button", App.t("frontend.security_defense.save_policy"), "btn btn-sm btn-primary");
+  saveLimits.type = "submit";
+  if (canWrite) {
+    limitActions.append(defaultsButton, saveLimits);
+    limitsForm.dataset.editModal = "admin.edit";
+  }
+  limitsForm.append(limitsGrid, limitActions);
+  limitsBody.append(limitsForm);
+  limitsCard.append(limitsHead, limitsBody);
+  panel.append(limitsCard);
 
   const quarantineCard = node("div", "", "card border border-gray-200 mb-6");
   const quarantineHead = node("div", "", "card-header border-0 pt-5");
@@ -492,6 +516,38 @@ window.renderSecurityDefense = (panel, vi) => {
     updateProvider(cf);
   }
 
+  function fillRequestLimits(settings) {
+    if (!settings?.limits?.length) return;
+    limitSettings = settings;
+    limitDirty = false;
+    limitsGrid.replaceChildren();
+    const fields = [
+      ["requests", App.t("security_defense.request_limit_requests"), settings.maxRequests],
+      ["windowMinutes", App.t("security_defense.request_limit_minutes"), settings.maxWindowMinutes]
+    ];
+    for (const policy of settings.limits) {
+      const col = node("div", "", "col-12 col-md-6");
+      const group = node("fieldset", "", "border rounded h-100 p-3");
+      group.append(node("legend", App.t(`security_defense.request_limit_scopes.${policy.scope}`), "fs-6 fw-semibold"));
+      const row = node("div", "", "row gx-3 gy-2");
+      for (const [name, label, max] of fields) {
+        const control = input(policy[name], "number");
+        control.id = "defense-limit-" + policy.scope + "-" + name;
+        control.name = policy.scope + "." + name;
+        control.min = 1;
+        control.max = max;
+        control.required = true;
+        control.readOnly = !canWrite;
+        const column = field(label, control, "col-6");
+        column.firstElementChild.htmlFor = control.id;
+        row.append(column);
+      }
+      group.append(row);
+      col.append(group);
+      limitsGrid.append(col);
+    }
+  }
+
   function renderQuarantines(items, { target }) {
     for (const item of items) {
       const tr = node("tr");
@@ -583,7 +639,10 @@ window.renderSecurityDefense = (panel, vi) => {
     if (!formsReady) loadStatus.textContent = App.t("frontend.security_defense.loading_snapshot");
     try {
       const data = await request("/api/admin/security-defense?summary=1", { signal: controller.signal });
-      if (!destroyed && generation === summaryGeneration && version === metricsVersion) acceptSummary(data, first);
+      if (destroyed || generation !== summaryGeneration) return;
+      if (!limitDirty && data.requestLimits?.revision !== limitSettings?.revision)
+        fillRequestLimits(data.requestLimits);
+      if (version === metricsVersion) acceptSummary(data, first);
     } catch (error) {
       if (destroyed || controller.signal.aborted || generation !== summaryGeneration || version !== metricsVersion)
         return;
@@ -599,6 +658,46 @@ window.renderSecurityDefense = (panel, vi) => {
     if (destroyed) return;
     await Promise.all([load(fill), quarantinePager?.refresh(), eventPager?.refresh()]);
   }
+
+  limitsForm.addEventListener("input", () => {
+    limitDirty = true;
+  });
+  defaultsButton.addEventListener("click", () => {
+    for (const { scope, defaults } of limitSettings?.limits || [])
+      for (const [name, value] of Object.entries(defaults))
+        limitsForm.elements.namedItem(scope + "." + name).value = value;
+    limitDirty = true;
+  });
+  limitsForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!canWrite || destroyed || !limitSettings || saveLimits.disabled) return;
+    const read = (scope, name) => limitsForm.elements.namedItem(scope + "." + name).valueAsNumber;
+    const limits = Object.fromEntries(
+      limitSettings.limits.map(({ scope }) => [
+        scope,
+        { requests: read(scope, "requests"), windowMinutes: read(scope, "windowMinutes") }
+      ])
+    );
+    saveLimits.disabled = true;
+    defaultsButton.disabled = true;
+    limitsGrid.querySelectorAll("input").forEach(control => (control.readOnly = true));
+    try {
+      const settings = await request("/api/admin/security-defense/request-limits", {
+        method: "PUT",
+        body: { limits, revision: limitSettings.revision }
+      });
+      if (destroyed) return;
+      fillRequestLimits(settings);
+      App.editors.close(limitsForm);
+      notify(App.t("security_defense.request_limits_saved"));
+    } catch (error) {
+      notify(error.message, true);
+    } finally {
+      saveLimits.disabled = false;
+      defaultsButton.disabled = false;
+      limitsGrid.querySelectorAll("input").forEach(control => (control.readOnly = false));
+    }
+  });
 
   settingsForm.addEventListener("submit", async event => {
     event.preventDefault();

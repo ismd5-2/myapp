@@ -16,6 +16,7 @@ const sessionPolicy = require("./sessionPolicy");
 const accountControl = require("./accountControl");
 const storage = require("./storage");
 const registration = require("./registrationPolicy");
+const requestRateLimits = require("./requestRateLimits");
 
 /** Thời gian sống của phiên đăng nhập (JWT + bản ghi AuthSession): 7 ngày. */
 const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -300,7 +301,8 @@ async function createApiKey(userId, name = "Default API Key", options = {}) {
     prefix,
     keyHash: hash(rawKey),
     scopes,
-    expiresAt
+    expiresAt,
+    rateLimit: options.rateLimit ?? requestRateLimits.get("api-key").requests
   });
 
   return {
@@ -310,7 +312,8 @@ async function createApiKey(userId, name = "Default API Key", options = {}) {
     key: rawKey,
     createdAt: apiKey.createdAt,
     scopes,
-    expiresAt
+    expiresAt,
+    rateLimit: apiKey.rateLimit
   };
 }
 
@@ -325,7 +328,7 @@ async function authenticateApiKey(rawKey, { details = false } = {}) {
     keyHash: hash(rawKey),
     active: true,
     $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }]
-  });
+  }).lean();
 
   if (!apiKey) return null;
 
@@ -348,7 +351,12 @@ async function authenticateApiKey(rawKey, { details = false } = {}) {
   }
 
   return details
-    ? { user, id: String(apiKey._id), scopes: apiKey.scopes || ["profile.read"], rateLimit: apiKey.rateLimit || 120 }
+    ? {
+        user,
+        id: String(apiKey._id),
+        scopes: apiKey.scopes || ["profile.read"],
+        rateLimit: apiKey.rateLimit ?? requestRateLimits.get("api-key").requests
+      }
     : user;
 }
 
@@ -358,12 +366,14 @@ async function listApiKeys(userId) {
     .select("_id name prefix active lastUsedAt expiresAt createdAt scopes rateLimit rotatedAt revokedAt")
     .sort({ createdAt: -1 })
     .lean();
+  const policy = requestRateLimits.get("api-key");
   return items.map(item => ({
     id: String(item._id),
     name: item.name,
     prefix: item.prefix,
     active: item.active !== false,
-    rateLimit: item.rateLimit || 120,
+    rateLimit: item.rateLimit ?? policy.requests,
+    rateLimitWindowMinutes: policy.windowMinutes,
     rotatedAt: item.rotatedAt,
     revokedAt: item.revokedAt,
     lastUsedAt: item.lastUsedAt,
