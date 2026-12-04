@@ -18,6 +18,22 @@ async function heartbeat() {
     ? await require("../models/VpsNode").findById(identity.nodeId()).lean()
     : null;
   const localCache = require("./cache").stats();
+  const config = require("./config");
+  const policyKeys = [
+    "security_request_limits",
+    "defense_emergency_registration",
+    "defense_emergency_file_upload",
+    "defense_pause_github",
+    "defense_pause_telegram"
+  ];
+  const persisted = await require("../models/Config")
+    .find({ key: { $in: policyKeys } })
+    .select("key value")
+    .lean();
+  const revisionOf = value => (typeof value === "number" ? value : value?.revision || 0);
+  const versions = new Map(persisted.map(doc => [doc.key, revisionOf(doc.value)]));
+  if (policyKeys.some(key => revisionOf(config.get(key)) !== (versions.get(key) || 0))) await config.refresh();
+  const defense = require("./requestRateLimits").settings();
   const row = {
     nodeId: identity.nodeId(),
     host: os.hostname(),
@@ -33,6 +49,8 @@ async function heartbeat() {
       configured: Boolean(localCache.distributed?.configured),
       connected: Boolean(localCache.distributed?.connected)
     },
+    defenseRevision: defense.revision,
+    defenseObserved: defense.observed,
     lastSeenAt: new Date(),
     purgeAt: new Date(Date.now() + 7 * 86400000)
   };

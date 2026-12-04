@@ -1,3 +1,10 @@
+## 1.93.0 — Trung tâm phòng thủ
+
+- Studio có trang 403 riêng cho yêu cầu bị cách ly. Mã yêu cầu dùng để tra sự cố trong Dashboard.
+- Cấu hình thêm quota API công khai và upload File Manager. Đánh giá ngưỡng đề xuất trong khi quota hiện hành tiếp tục áp dụng, xem phiên bản từng máy và khôi phục cấu hình trước.
+- Gom lỗi xác thực và API key, hiển thị cảnh báo thay đổi quyền và xử lý theo đúng đối tượng sau xác thực lại.
+- Tạm dừng đăng ký công khai hoặc upload File Manager có thời hạn. Đối chiếu tỷ lệ lỗi với thời điểm triển khai và thay đổi chính sách khi có mẫu.
+
 ## 1.92.0 — Cấu hình giới hạn request
 
 - Trung tâm phòng thủ cho phép chỉnh số request và cửa sổ thời gian cho request động, xác thực, 2FA, email xác minh, mã Telegram và Core Open API. Chính sách được áp dụng khi lưu và có nhật ký thao tác.

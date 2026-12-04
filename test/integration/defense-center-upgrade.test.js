@@ -1,0 +1,173 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const { httpClient } = require("../helpers/core-client");
+const uri = process.env.UI3_DEFENSE_MONGO_URI;
+test(
+  "Studio publication, request lookup, scoped incident actions and emergency controls through HTTP",
+  {
+    skip: !uri,
+    timeout: 90000
+  },
+  async t => {
+    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:(37129|27017)\/app_ci$/);
+    await mongoose.connect(uri, { dbName: "app_ci_defense_upgrade" });
+    t.after(() => mongoose.disconnect());
+    await mongoose.connection.dropDatabase();
+    const services = require("../../services");
+    const User = require("../../models/User");
+    const Event = require("../../models/SecurityDefenseEvent");
+    const Key = require("../../models/ApiKey");
+    const Sessions = require("../../models/AuthSession");
+    const makeUser = (name, role) =>
+      User.create({
+        name,
+        username: name,
+        email: name + "@example.invalid",
+        passwordHash: "fixture",
+        role,
+        permissions: { login: true }
+      });
+    const admin = await makeUser("fixture_admin", "admin");
+    const target = await makeUser("fixture_target", "user");
+    const other = await makeUser("fixture_other", "user");
+    await services.config.setMany([
+      { key: "setup_completed", type: "boolean", value: true },
+      { key: "security_defense_auto_local", type: "boolean", value: false }
+    ]);
+    const app = require("../../app")();
+    app.set("trust proxy", "loopback");
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise(resolve => server.once("listening", resolve));
+    t.after(() => new Promise(resolve => server.close(resolve)));
+    const base = "http://127.0.0.1:" + server.address().port;
+    const session = user => services.auth.createSession(user, { get: () => "synthetic", ip: "127.0.0.1" });
+    const auth = await session(admin);
+    const api = await httpClient(base, auth.token);
+    async function call(path, method, body) {
+      const result = await api.request("/api/admin/" + path, method, body);
+      assert.ok(result.status < 300, path + ": " + JSON.stringify(result.payload));
+      return result.payload.data;
+    }
+    const studio = "error-pages/403-defense";
+    const center = "security-defense";
+    const ordinary = await call("error-pages/403");
+    let state = await call(studio);
+    state.draft.title.en = "Fixture publication";
+    state = await call(studio + "/save", "POST", { revision: state.revision, draft: state.draft });
+    const preview = await call(studio + "/preview", "POST", { draft: state.draft, language: "en" });
+    assert.match(preview.html, /Fixture publication/);
+    const ip = "203.0.113.177";
+    await call(center + "/quarantine", "POST", { ip, mode: "local", minutes: 3, reason: "fixture" });
+    const block = (path = "/fixture", lang = "en") =>
+      fetch(base + path, { headers: { "x-forwarded-for": ip, cookie: "lang=" + lang } });
+    let response = await block();
+    assert.equal(response.status, 403);
+    assert.doesNotMatch(await response.text(), /Fixture publication/);
+    state = await call(studio + "/publish", "POST", { revision: state.revision });
+    response = await block();
+    const id = response.headers.get("x-request-id");
+    assert.ok(Number(response.headers.get("retry-after")) > 0);
+    const html = await response.text();
+    assert.ok(html.includes(id) && html.includes("Fixture publication"));
+    const result = await call(center + "/events?q=" + encodeURIComponent(id));
+    const event = result.items.find(item => item.requestId === id);
+    assert.ok(event?.metadata.host);
+    const browser = await puppeteer.launch({
+      executablePath: process.env.CHROME_PATH || process.env.PASSKEY_BROWSER_BIN,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+    try {
+      for (const [lang, width, theme] of [
+        ["en", 1280, "light"],
+        ["vi", 320, "dark"]
+      ]) {
+        const page = await browser.newPage();
+        await page.setViewport({ width, height: 800 });
+        await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
+        await page.setExtraHTTPHeaders({ "x-forwarded-for": ip });
+        await page.setCookie({ name: "lang", value: lang, url: base });
+        const doc = await page.goto(base + "/fixture");
+        assert.equal(doc.status(), 403);
+        assert.equal(await page.$eval("#request-id", el => el.textContent), doc.headers()["x-request-id"]);
+        assert.equal(
+          await page.$eval("h1", el => el.textContent),
+          lang === "en" ? "Fixture publication" : state.draft.title.vi
+        );
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.click("#copy");
+        await page.waitForFunction(() => !!document.querySelector("#status").textContent);
+        await page.close();
+      }
+    } finally {
+      await browser.close();
+    }
+    assert.equal((await (await block("/api/system/config")).json()).code, 403);
+    state = await call(studio + "/restore", "POST", { revision: state.revision, id: state.history[0].id });
+    assert.match(await (await block()).text(), /Fixture publication/);
+    state = await call(studio + "/publish", "POST", { revision: state.revision });
+    assert.doesNotMatch(await (await block()).text(), /Fixture publication/);
+    assert.deepEqual(await call("error-pages/403"), ordinary);
+    const respond = async row => {
+      const path = center + "/events/" + row._id + "/action";
+      const scope = await call(path);
+      await call(path, "POST", scope);
+    };
+    await respond(event);
+    assert.equal((await block()).status, 404);
+    const limitsPath = center + "/request-limits";
+    const initial = (await call(center + "?summary=1")).requestLimits;
+    const limits = Object.fromEntries(
+      initial.limits.map(({ scope, requests, windowMinutes }) => [scope, { requests, windowMinutes }])
+    );
+    limits["public-api"].requests = 1;
+    const observed = await call(limitsPath, "PUT", { limits, mode: "observe", revision: initial.revision });
+    const openApi = () => fetch(base + "/api/core/openapi.json");
+    assert.equal((await openApi()).status, 200);
+    assert.equal((await openApi()).status, 200);
+    assert.equal((await call(center + "?summary=1")).requestLimits.observed["public-api"], 1);
+    const active = await call(limitsPath, "PUT", { limits, revision: observed.revision });
+    assert.equal((await openApi()).status, 200);
+    const limited = await openApi();
+    assert.equal(limited.status, 429);
+    assert.ok(Number(limited.headers.get("retry-after")) > 0);
+    assert.equal((await limited.json()).messageKey, "errors.rate_limited");
+    assert.equal((await api.request("/api/core/openapi.json")).status, 200);
+    const restored = await call(limitsPath, "PUT", { restoreRevision: initial.revision, revision: active.revision });
+    assert.equal(restored.limits.find(row => row.scope === "public-api").configured, false);
+    assert.equal((await openApi()).status, 200);
+
+    await session(target);
+    await session(other);
+    await respond(await Event.create({ type: "admin.email", metadata: { kind: "user", target: String(target._id) } }));
+    assert.equal(await Sessions.countDocuments({ user: target._id, revokedAt: null }), 0);
+    assert.equal(await Sessions.countDocuments({ user: other._id, revokedAt: null }), 1);
+    const key = await services.auth.createApiKey(target._id, "fixture");
+    const neighbor = await services.auth.createApiKey(target._id, "fixture2");
+    await respond(await Event.create({ type: "key.limited", metadata: { kind: "key", target: key.id } }));
+    assert.equal((await Key.findById(key.id)).active, false);
+    assert.equal((await Key.findById(neighbor.id)).active, true);
+    await respond(
+      await Event.create({ type: "integration.rejected", metadata: { kind: "integration", target: "github" } })
+    );
+    assert.ok(services.config.get("defense_pause_github") > Date.now());
+    assert.equal(services.config.get("defense_pause_telegram"), null);
+    for (const feature of ["registration", "file-upload"]) {
+      const path = center + "/emergency/" + feature;
+      const paused = await call(path, "PUT", { revision: 0, minutes: 1 });
+      assert.equal(paused.active, true);
+      if (feature === "file-upload")
+        assert.equal((await fetch(base + "/api/addons/file-manager/files/upload", { method: "POST" })).status, 503);
+      else assert.equal(require("../../services/registrationPolicy").enabled(), false);
+      assert.equal((await call(path, "PUT", { revision: paused.revision, minutes: 0 })).active, false);
+    }
+    assert.ok(
+      await require("../../models/AuditLog").exists({
+        action: "security.emergency_resume.result",
+        "metadata.outcome": "succeeded"
+      })
+    );
+  }
+);

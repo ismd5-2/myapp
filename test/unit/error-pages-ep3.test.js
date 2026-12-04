@@ -11,7 +11,7 @@ const Model = require("../../models/ErrorPage");
 const clone = value => JSON.parse(JSON.stringify(value));
 
 test("EP3 validates status allowlist and limits user-entered text/colors", () => {
-  assert.deepEqual(service.CODES, [400, 401, 403, 404, 429, 500, 502, 503, 504]);
+  assert.deepEqual(service.CODES, [400, 401, 403, "403-defense", 404, 429, 500, 502, 503, 504]);
   for (const code of [200, 418, 501, 599, "502extra", "../502"]) {
     assert.throws(() => service.codeOf(code));
   }

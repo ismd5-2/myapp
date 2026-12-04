@@ -15,10 +15,37 @@ router.get("/", async (req, res) => {
     limit: req.query.limit,
     summary: req.query.summary === "1"
   });
-  return res.apiSuccess({ ...dashboard, requestLimits: requestRateLimits.settings() });
+  const nodes = await require("../models/ManagementNode")
+    .find({ role: { $in: ["web", "combined"] } })
+    .select("host lastSeenAt draining defenseRevision defenseObserved")
+    .sort({ lastSeenAt: -1 })
+    .limit(100)
+    .lean();
+  const emergency = require("../services/defenseEmergency");
+  const limits = requestRateLimits.settings();
+  const release = require("../services/adminOperations").snapshot(req.user).sections.release?.data;
+  const deployments = release?.deployments;
+  const markers = (deployments?.items || [])
+    .filter(row => row.completedAt && row.status === "success")
+    .map(row => ({ kind: "deploy", at: row.completedAt, label: String(row.target || row.id) }));
+  for (const row of limits.history) markers.push({ kind: "policy", at: row.at, label: String(row.revision + 1) });
+  return res.apiSuccess({
+    ...dashboard,
+    requestLimits: limits,
+    defenseNodes: nodes,
+    emergency: emergency.features.map(emergency.state),
+    deploymentData: deployments?.state === "available",
+    markers: emergency.comparison(dashboard.history || [], markers)
+  });
 });
 
-router.put("/request-limits", async (req, res) => {
+router.put("/emergency/:feature", require("../middleware/recentAuth"), async (req, res) => {
+  if (!require("../services/adminPermissions").can(req.user, "settings.write"))
+    throw new AppError(403, "errors.forbidden");
+  return res.apiSuccess(await require("../services/defenseEmergency").change(req));
+});
+
+router.put("/request-limits", require("../middleware/recentAuth"), async (req, res) => {
   const before = requestRateLimits.settings();
   const settings = await requestRateLimits.update(req.body || {});
   await services.audit.record(req, {
@@ -42,6 +69,13 @@ for (const kind of ["quarantines", "events"]) {
     );
   });
 }
+
+router.get("/events/:id/action", async (req, res) =>
+  res.apiSuccess(await require("../services/defenseIncidents").action(req, false))
+);
+router.post("/events/:id/action", require("../middleware/recentAuth"), async (req, res) =>
+  res.apiSuccess(await require("../services/defenseIncidents").action(req, true))
+);
 
 router.put("/settings", async (req, res) => {
   const before = services.securityDefense.settings();
@@ -111,10 +145,14 @@ router.post("/quarantine", async (req, res) => {
   return res.apiSuccess(item, 201);
 });
 
-router.post("/quarantine/release", async (req, res) => {
+router.post("/quarantine/release", require("../middleware/recentAuth"), async (req, res) => {
   const ip = String(req.body?.ip || "").trim();
   if (!net.isIP(ip)) throw new AppError(400, "errors.validation");
-  const item = await services.securityDefense.release(ip, { actor: req.user._id });
+  const item = await services.securityDefense.release(ip, {
+    actor: req.user._id,
+    expectedId: req.body?.expectedId,
+    expectedRevision: req.body?.expectedRevision
+  });
   if (!item) throw new AppError(404, "errors.not_found");
   await services.audit.record(req, {
     action: "security.ip_release",

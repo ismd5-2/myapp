@@ -13,6 +13,8 @@ const schema = new mongoose.Schema(
     backupOwner: Boolean,
     queue: mongoose.Schema.Types.Mixed,
     cache: mongoose.Schema.Types.Mixed,
+    defenseRevision: Number,
+    defenseObserved: mongoose.Schema.Types.Mixed,
     lastSeenAt: Date,
     purgeAt: Date
   },

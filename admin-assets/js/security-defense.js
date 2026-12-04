@@ -33,6 +33,15 @@ window.renderSecurityDefense = (panel, vi) => {
   const fmt = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
   const eventName = value =>
     ({
+      "admin.granted": App.t("frontend.security_defense.admin_role_granted"),
+      "admin.email": App.t("frontend.security_defense.email_changed_by_admin"),
+      "twofactor.disabled": App.t("frontend.security_defense.2fa_disabled"),
+      "twofactor.failed": App.t("frontend.security_defense.failed_2fa_verification"),
+      "login.failed": App.t("frontend.security_defense.failed_sign_in"),
+      "key.privileged": App.t("frontend.security_defense.privileged_api_key_created"),
+      "key.limited": App.t("frontend.security_defense.api_key_over_quota"),
+      "integration.rejected": App.t("frontend.security_defense.webhook_request_rejected"),
+      "quarantine.request": App.t("frontend.security_defense.quarantined_request"),
       "ip.quarantined": App.t("frontend.security_defense.ip_quarantined"),
       "ip.released": App.t("frontend.security_defense.ip_released"),
       "attack.critical": App.t("frontend.security_defense.attack_critical"),
@@ -175,10 +184,93 @@ window.renderSecurityDefense = (panel, vi) => {
     limitActions.append(defaultsButton, saveLimits);
     limitsForm.dataset.editModal = "admin.edit";
   }
-  limitsForm.append(limitsGrid, limitActions);
+  const observe = node("input");
+  observe.type = "checkbox";
+  observe.disabled = !canWrite;
+  const observeLabel = node("label", "", "form-label");
+  observeLabel.append(observe, document.createTextNode(App.t("frontend.security_defense.observe_proposed_limits")));
+  const previousPolicy = node("select", "", "form-select");
+  previousPolicy.disabled = !canWrite;
+  const nodeStatus = node("div", "", "mt-3 text-break");
+  limitsForm.append(observeLabel, limitsGrid, previousPolicy, limitActions);
+  limitsBody.append(nodeStatus);
   limitsBody.append(limitsForm);
   limitsCard.append(limitsHead, limitsBody);
   panel.append(limitsCard);
+  const emergencyCard = node("section", "", "card card-body mb-6");
+  const emergencyBody = node("div");
+  const trend = node("div");
+  emergencyCard.append(
+    node("h3", App.t("frontend.security_defense.emergency_controls")),
+    emergencyBody,
+    node("h3", App.t("frontend.security_defense.error_rates_before_and_after_changes")),
+    trend
+  );
+  panel.append(emergencyCard);
+  function renderEmergency(data) {
+    emergencyBody.replaceChildren();
+    for (const gate of data.emergency || []) {
+      const label =
+        gate.feature === "registration"
+          ? App.t("frontend.security_defense.public_registration")
+          : App.t("frontend.security_defense.file_manager_upload");
+      const row = node("p", label + " · " + (gate.active ? fmt(gate.until) : App.t("frontend.security_defense.open")));
+      if (canWrite && (grants.includes("*") || grants.includes("settings.write"))) {
+        const button = node(
+          "button",
+          gate.active ? App.t("frontend.security_defense.reopen") : App.t("frontend.security_defense.pause"),
+          "btn btn-sm btn-light ms-2"
+        );
+        button.onclick = async () => {
+          try {
+            const value = gate.active
+              ? 0
+              : await App.prompt(App.t("frontend.security_defense.pause_for_how_many_minutes_1_1440"), "15");
+            if (value === null || value === undefined) return;
+            const minutes = Number(value);
+            if (!Number.isInteger(minutes) || minutes > 1440 || minutes < (gate.active ? 0 : 1))
+              throw Error(App.t("errors.validation"));
+            if (
+              !(await App.confirm([label, button.textContent, minutes ? minutes + " min" : ""].join(" "))) ||
+              !(await App.ensureRecentAuth())
+            )
+              return;
+            await request("/api/admin/security-defense/emergency/" + gate.feature, {
+              method: "PUT",
+              body: { minutes, revision: gate.revision }
+            });
+            notify(label + " · " + button.textContent);
+            await load();
+          } catch (error) {
+            notify(error.message, true);
+          }
+        };
+        row.append(button);
+      }
+      emergencyBody.append(row);
+    }
+    trend.replaceChildren();
+    const missing = App.t("frontend.security_defense.insufficient_data");
+    if (!data.deploymentData) trend.append(node("p", "Deploy · " + missing));
+    for (const marker of data.markers || []) {
+      const row = node("div", [fmt(marker.at), marker.kind, marker.label].join(" · "), "mb-3");
+      for (const [title, value] of [
+        [App.t("frontend.security_defense.before"), marker.before],
+        [App.t("frontend.security_defense.after"), marker.after]
+      ]) {
+        const point = node("div", title + " · " + (value == null ? missing : value.toFixed(1) + "%"));
+        if (value != null) {
+          const bar = node("meter");
+          bar.max = 100;
+          bar.value = value;
+          bar.setAttribute("aria-label", title);
+          point.append(bar);
+        }
+        row.append(point);
+      }
+      trend.append(row);
+    }
+  }
 
   const quarantineCard = node("div", "", "card border border-gray-200 mb-6");
   const quarantineHead = node("div", "", "card-header border-0 pt-5");
@@ -520,6 +612,12 @@ window.renderSecurityDefense = (panel, vi) => {
     if (!settings?.limits?.length) return;
     limitSettings = settings;
     limitDirty = false;
+    observe.checked = Boolean(settings.proposal);
+    previousPolicy.replaceChildren(new Option(App.t("frontend.security_defense.current_policy"), ""));
+    for (const row of [...(settings.history || [])].reverse())
+      previousPolicy.append(
+        new Option(App.t("frontend.security_defense.restore_revision") + row.revision, row.revision)
+      );
     limitsGrid.replaceChildren();
     const fields = [
       ["requests", App.t("security_defense.request_limit_requests"), settings.maxRequests],
@@ -531,7 +629,7 @@ window.renderSecurityDefense = (panel, vi) => {
       group.append(node("legend", App.t(`security_defense.request_limit_scopes.${policy.scope}`), "fs-6 fw-semibold"));
       const row = node("div", "", "row gx-3 gy-2");
       for (const [name, label, max] of fields) {
-        const control = input(policy[name], "number");
+        const control = input(settings.proposal?.[policy.scope]?.[name] ?? policy[name], "number");
         control.id = "defense-limit-" + policy.scope + "-" + name;
         control.name = policy.scope + "." + name;
         control.min = 1;
@@ -577,9 +675,14 @@ window.renderSecurityDefense = (panel, vi) => {
                 label: App.t("frontend.security_defense.release"),
                 action: async () => {
                   try {
+                    if (
+                      !(await App.confirm(App.t("frontend.security_defense.release") + " · " + item.ip)) ||
+                      !(await App.ensureRecentAuth())
+                    )
+                      return;
                     await request("/api/admin/security-defense/quarantine/release", {
                       method: "POST",
-                      body: { ip: item.ip }
+                      body: { ip: item.ip, expectedId: String(item._id), expectedRevision: item.revision || 0 }
                     });
                     notify(App.t("frontend.security_defense.ip_released"));
                     await refreshAll(false);
@@ -607,9 +710,60 @@ window.renderSecurityDefense = (panel, vi) => {
       levelCell.append(badge(item.level, eventColor(item.level)));
       tr.append(levelCell, node("td", item.ip || "—", "font-monospace fs-7"), node("td", String(item.score || 0)));
       tr.append(
-        node("td", messageText(item.message) || "—", "text-muted text-break mw-300px"),
+        node(
+          "td",
+          item.type === "quarantine.request"
+            ? [
+                App.t("frontend.security_defense.quarantined_request"),
+                reasonText(item.message),
+                item.requestId,
+                item.metadata?.endpointGroup,
+                item.metadata?.rule,
+                item.metadata?.host
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : messageText(item.message) || "—",
+          "text-muted text-break mw-300px"
+        ),
         node("td", fmt(item.createdAt), "text-nowrap")
       );
+      const cell = tr.children[4];
+      if (item.occurrences) cell.append(node("div", "× " + item.occurrences));
+      const targetKind =
+        item.type === "quarantine.request" && item.metadata?.quarantineId ? "quarantine" : item.metadata?.kind;
+      const grant = {
+        user: "users.write",
+        key: "api.write",
+        integration: "settings.write",
+        quarantine: "security.write"
+      }[targetKind];
+      if (canWrite && grant && (grants.includes("*") || grants.includes(grant))) {
+        const label = {
+          user: App.t("frontend.security_defense.sign_out_all_sessions"),
+          key: App.t("frontend.security_defense.revoke_api_key"),
+          integration: App.t("frontend.security_defense.pause_webhook_for_15_minutes"),
+          quarantine: App.t("frontend.security_defense.release_quarantine")
+        }[targetKind];
+        const button = node("button", label, "btn btn-sm btn-light-danger");
+        button.type = "button";
+        button.onclick = async () => {
+          button.disabled = true;
+          try {
+            const url = "/api/admin/security-defense/events/" + item._id + "/action";
+            const scope = await request(url);
+            if (!(await App.confirm(label + " · " + scope.target)) || !(await App.ensureRecentAuth())) return;
+            await request(url, { method: "POST", body: scope });
+            notify(label + " · " + scope.target);
+            await refreshAll(false);
+          } catch (error) {
+            notify(error.message, true);
+          } finally {
+            button.disabled = false;
+          }
+        };
+        cell.append(button);
+      }
       target.append(tr);
     }
   }
@@ -642,6 +796,30 @@ window.renderSecurityDefense = (panel, vi) => {
       if (destroyed || generation !== summaryGeneration) return;
       if (!limitDirty && data.requestLimits?.revision !== limitSettings?.revision)
         fillRequestLimits(data.requestLimits);
+      renderEmergency(data);
+      const rows = data.defenseNodes || [];
+      nodeStatus.replaceChildren(
+        ...rows.map(row => {
+          const stale =
+            row.draining ||
+            Date.now() - Date.parse(row.lastSeenAt) >= 20000 ||
+            row.defenseRevision !== data.requestLimits?.revision;
+          const status = stale
+            ? App.t("frontend.security_defense.out_of_sync")
+            : App.t("frontend.security_defense.in_sync");
+          const count = Object.values(row.defenseObserved || {}).reduce((a, b) => a + b, 0);
+          return node(
+            "p",
+            [
+              row.host,
+              row.defenseRevision ?? "—",
+              status,
+              App.t("frontend.security_defense.over_proposed_limit") + count
+            ].join(" · ")
+          );
+        })
+      );
+      if (!rows.length) nodeStatus.textContent = App.t("frontend.security_defense.no_server_data_available");
       if (version === metricsVersion) acceptSummary(data, first);
     } catch (error) {
       if (destroyed || controller.signal.aborted || generation !== summaryGeneration || version !== metricsVersion)
@@ -682,9 +860,16 @@ window.renderSecurityDefense = (panel, vi) => {
     defaultsButton.disabled = true;
     limitsGrid.querySelectorAll("input").forEach(control => (control.readOnly = true));
     try {
+      if (previousPolicy.value && !(await App.confirm(previousPolicy.selectedOptions[0].textContent))) return;
+      if (!(await App.ensureRecentAuth())) return;
       const settings = await request("/api/admin/security-defense/request-limits", {
         method: "PUT",
-        body: { limits, revision: limitSettings.revision }
+        body: {
+          limits,
+          revision: limitSettings.revision,
+          mode: observe.checked ? "observe" : "enforce",
+          ...(previousPolicy.value ? { restoreRevision: Number(previousPolicy.value) } : {})
+        }
       });
       if (destroyed) return;
       fillRequestLimits(settings);

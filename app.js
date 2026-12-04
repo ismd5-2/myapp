@@ -143,6 +143,18 @@ function createApp() {
       failClosed: process.env.RATE_LIMIT_FAIL_CLOSED === "true"
     })
   );
+  const publicApiLimiter = rateLimit({ scope: "public-api", managed: true, optional: true });
+  const uploadLimiter = rateLimit({ scope: "file-upload", managed: true, optional: true });
+  app.use((req, res, next) => {
+    if (req.method === "POST" && /^\/api\/addons\/file-manager\/files\/upload\/?$/i.test(req.path))
+      return uploadLimiter(req, res, next);
+    if (
+      ["GET", "HEAD"].includes(req.method) &&
+      /^\/api\/(?:core(?:\/(?:openapi\.json|docs))?|system\/(?:config|csrf-token))\/?$/i.test(req.path)
+    )
+      return publicApiLimiter(req, res, next);
+    return next();
+  });
   app.use(apiMonitor.gate);
   app.use(setupGuard);
   app.use("/", setupRoutes);

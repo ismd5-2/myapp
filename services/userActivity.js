@@ -59,6 +59,8 @@ async function record(userId, type, options = {}) {
       userAgent: String(options.userAgent || "").slice(0, 1000),
       metadata: safeMetadata(options.metadata)
     });
+    if (type === "two_factor_disabled" && item.source === "self")
+      void require("./defenseIncidents").signal("twofactor.disabled", "user", userId, item);
     const data = serialize(item);
     require("./realtime").emitLocalUser(String(userId), "account:activity", data);
     return data;

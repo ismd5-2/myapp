@@ -160,3 +160,27 @@ test("API1 API keys accept headers, deny URL query credentials, and reject revok
     auth.authenticateApiKey = original;
   }
 });
+
+test("observation counts proposed excess while the active policy continues to enforce", async () => {
+  const saved = globalThis.configs;
+  globalThis.configs = {
+    ...saved,
+    security_request_limits: {
+      revision: 7,
+      limits: { dynamic: { requests: 2, windowMinutes: 1 } },
+      proposal: { dynamic: { requests: 1, windowMinutes: 3 } }
+    }
+  };
+  rateLimit.reset();
+  try {
+    await withServer(fixture(rateLimit({ scope: "dynamic", managed: true, store: "memory" })), async url => {
+      assert.equal((await fetch(url)).status, 200);
+      assert.equal((await fetch(url)).status, 200);
+      assert.equal((await fetch(url)).status, 429);
+      assert.equal(require("../../services/requestRateLimits").settings().observed.dynamic, 2);
+    });
+  } finally {
+    globalThis.configs = saved;
+    rateLimit.reset();
+  }
+});
