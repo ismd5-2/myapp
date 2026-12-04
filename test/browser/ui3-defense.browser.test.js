@@ -192,7 +192,7 @@ test(
                 () => !document.querySelector("[data-defense-request-limits] button[type=submit]").disabled
               );
               const reply = await fetch(base + "/api/core/openapi.json");
-              assert.equal(reply.headers.get("RateLimit-Limit"), "500");
+              assert.equal(reply.headers.get("RateLimit-Limit"), "360");
               const getAsAdmin = path => fetch(base + path, { headers: { authorization: "Bearer " + auth.token } });
               const adminReply = await getAsAdmin("/api/core/openapi.json");
               assert.equal(adminReply.status, 200);
@@ -384,6 +384,9 @@ test(
         document.querySelector("[data-defense-quarantine]")?.textContent.includes("203.0.113.210")
       );
       await press(page, "[data-defense-quarantine] .dropdown-item", "frontend.security_defense.release");
+      await page.waitForSelector(".swal2-confirm", { visible: true });
+      assert.ok((await page.$eval(".swal2-popup", el => el.textContent)).includes("203.0.113.210"));
+      await page.click(".swal2-confirm");
       await until(async () => !(await Quarantine.exists({ ip: "203.0.113.210" })));
       await page.waitForNetworkIdle({ idleTime: 200 });
       await press(page, "[data-defense-settings] button", "frontend.security_defense.reset_baseline");

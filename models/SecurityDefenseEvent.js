@@ -10,6 +10,9 @@ const schema = new mongoose.Schema(
       index: true
     },
     ip: { type: String, default: "", index: true, maxlength: 80 },
+    group: { type: String, unique: true, sparse: true },
+    occurrences: Number,
+    requestId: { type: String, maxlength: 100, index: true, sparse: true },
     path: { type: String, default: "", maxlength: 500 },
     score: { type: Number, default: 0 },
     message: { type: String, default: "", maxlength: 500 },

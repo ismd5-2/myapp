@@ -25,6 +25,7 @@ test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout:
   );
   const server = app.listen(0, "127.0.0.1");
   await new Promise(resolve => server.once("listening", resolve));
+  t.after(() => new Promise(resolve => server.close(resolve)));
   const browser = await puppeteer.launch({
     executablePath: process.env.CHROME_PATH || "/usr/bin/chromium-browser",
     headless: true,
@@ -32,7 +33,6 @@ test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout:
   });
   t.after(async () => {
     await browser.close();
-    await new Promise(resolve => server.close(resolve));
   });
   const url = "http://127.0.0.1:" + server.address().port;
   const initial = pages.CODES.map(code => ({
@@ -45,6 +45,7 @@ test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout:
     staticPublishConfigured: false
   }));
   for (const [width, vi] of [
+    [320, true],
     [390, true],
     [1280, false]
   ]) {
@@ -61,7 +62,7 @@ test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout:
           window.__ep3Calls.push(url);
           const parts = url.split("/");
           if (parts.length === 4) return copy(records);
-          const doc = records.find(x => x.code === Number(parts[4]));
+          const doc = records.find(x => String(x.code) === parts[4]);
           if (parts.length === 5) return copy(doc);
           if (parts[5] === "preview") return { html: "<html><body><h1>EP3 preview</h1></body></html>" };
           if (parts[5] === "save") {
@@ -79,6 +80,16 @@ test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout:
         window.__qaReady = true;
         await window.renderErrorPageManager(document.getElementById("host"), {
           App: {
+            ui: {
+              snapshotTable({ target, items, append }) {
+                function setItems(rows) {
+                  target.replaceChildren();
+                  append(rows, { target });
+                }
+                setItems(items);
+                return { setItems, destroy() {} };
+              }
+            },
             confirm: async () => true,
             ensureRecentAuth: async () => true,
             toast: () => {},
@@ -95,14 +106,18 @@ test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout:
         labels: require("../../locales/" + (vi ? "vi" : "en") + ".json").frontend.error_page_manager
       }
     );
-    assert.equal(await page.$$eval("tbody tr", r => r.length), 9);
+    assert.equal(await page.$$eval("tbody tr", r => r.length), 10);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), true);
+    await page.$$eval("tbody tr button", buttons =>
+      buttons.find(b => /Trung tâm phòng thủ|Security Defense Center/.test(b.textContent)).click()
+    );
+    await page.waitForFunction(() => document.querySelector(".col-xl-8 h3")?.textContent.startsWith("HTTP 403"));
     await page.$eval('input[type="text"]', input => {
       input.value = "EP3 QA";
       input.dispatchEvent(new Event("input", { bubbles: true }));
     });
     await page.$$eval("button", buttons => buttons.find(b => /Save draft|Lưu nháp/.test(b.textContent)).click());
-    await page.waitForFunction(() => window.__ep3Calls.some(x => x.endsWith("/404/save")));
+    await page.waitForFunction(() => window.__ep3Calls.some(x => x.endsWith("/403-defense/save")));
     await page.$$eval("button", buttons => buttons.find(b => /Preview|Xem trước/.test(b.textContent)).click());
     await page.waitForFunction(() => document.querySelector("iframe")?.srcdoc?.includes("EP3 preview"));
     assert.match(await page.$eval("iframe", el => el.getAttribute("sandbox")), /allow-scripts/);

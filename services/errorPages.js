@@ -7,7 +7,7 @@ const ErrorPage = require("../models/ErrorPage");
 const AppError = require("./appError");
 const logger = require("./logger");
 
-const CODES = Object.freeze([400, 401, 403, 404, 429, 500, 502, 503, 504]);
+const CODES = Object.freeze([400, 401, 403, "403-defense", 404, 429, 500, 502, 503, 504]);
 const STATIC = new Set([502, 503, 504]);
 const STATIC_DEFAULTS = {
   502: {
@@ -50,6 +50,7 @@ const cache = new Map();
 const TTL = 12000;
 
 function codeOf(value) {
+  if (value === "403-defense") return value;
   const valueNumber = Number(value);
   if (!CODES.includes(valueNumber) || String(valueNumber) !== String(value))
     throw new AppError(404, "errors.page_not_found");
@@ -57,6 +58,7 @@ function codeOf(value) {
 }
 function defaults(code, t) {
   code = codeOf(code);
+  if (code === "403-defense") return structuredClone(require("./defenseBlockPage").defaults);
   const locale = {
     vi: STATIC.has(code)
       ? STATIC_DEFAULTS[code].vi
@@ -93,10 +95,20 @@ function validate(input) {
   )
     throw new AppError(400, "errors.validation");
   const result = { enabled: input.enabled, accent: input.accent.toLowerCase(), title: {}, description: {} };
+  if (input.accentByLanguage !== undefined) {
+    result.accentByLanguage = {};
+    for (const lang of ["vi", "en"]) {
+      const accent = input.accentByLanguage?.[lang];
+      if (typeof accent !== "string" || !/^#[0-9a-f]{6}$/i.test(accent)) throw new AppError(400, "errors.validation");
+      result.accentByLanguage[lang] = accent.toLowerCase();
+    }
+  }
+  if (input.support !== undefined) result.support = {};
   for (const lang of ["vi", "en"]) {
     for (const [field, limit] of [
       ["title", 120],
-      ["description", 1000]
+      ["description", 1000],
+      ...(result.support ? [["support", 1000]] : [])
     ]) {
       const value = input[field]?.[lang];
       if (
@@ -177,14 +189,18 @@ function safeSnapshot(doc, code) {
     staticPublishConfigured: STATIC.has(code) ? staticReady() : null
   };
 }
+// ErrorPage uses numeric document IDs. Reserve a separate ID for the defense variant.
+function documentId(code) {
+  return code === "403-defense" ? -403 : code;
+}
 async function list() {
-  const docs = await ErrorPage.find({ _id: { $in: CODES } }).lean();
+  const docs = await ErrorPage.find({ _id: { $in: CODES.map(documentId) } }).lean();
   const byCode = new Map(docs.map(doc => [doc._id, doc]));
-  return CODES.map(code => safeSnapshot(byCode.get(code), code));
+  return CODES.map(code => safeSnapshot(byCode.get(documentId(code)), code));
 }
 async function get(code) {
   code = codeOf(code);
-  return safeSnapshot(await ErrorPage.findById(code).lean(), code);
+  return safeSnapshot(await ErrorPage.findById(documentId(code)).lean(), code);
 }
 function escapeHtml(value) {
   return String(value).replace(
@@ -285,7 +301,7 @@ async function atomicStatic(code, text) {
 async function mutate(code, input, actor, action, { canCode = false } = {}) {
   code = codeOf(code);
   if (!Number.isSafeInteger(input?.revision) || input.revision < 0) throw new AppError(400, "errors.validation");
-  const old = await ErrorPage.findById(code).lean();
+  const old = await ErrorPage.findById(documentId(code)).lean();
   const revision = old?.revision || 0;
   if (revision !== input.revision) throw new AppError(409, "layout.conflict");
   let draft = old?.draft || defaults(code, translator());
@@ -325,7 +341,7 @@ async function mutate(code, input, actor, action, { canCode = false } = {}) {
   let result;
   try {
     result = await ErrorPage.findOneAndUpdate(
-      { _id: code, revision },
+      { _id: documentId(code), revision },
       { $set: next },
       { new: true, upsert: !old, runValidators: true }
     ).lean();
@@ -353,7 +369,7 @@ async function syncStaticPage(code, expectedRevision = null) {
     "error-page-static",
     async () => {
       for (let attempt = 0; attempt < 3; attempt++) {
-        const doc = await ErrorPage.findById(code).lean();
+        const doc = await ErrorPage.findById(documentId(code)).lean();
         if (!doc?.published) return;
         if (expectedRevision !== null && doc.revision !== expectedRevision) throw new AppError(409, "layout.conflict");
         const common = await require("../models/Config").findOne({ key: "document_template_http_layout" }).lean();
@@ -391,7 +407,7 @@ async function runtime(code) {
   const cached = cache.get(code);
   if (cached && cached.until > Date.now()) return cached.published;
   try {
-    const found = await ErrorPage.findById(code).select("published").lean();
+    const found = await ErrorPage.findById(documentId(code)).select("published").lean();
     const published = found?.published?.enabled ? found.published : null;
     cache.set(code, { published, until: Date.now() + TTL });
     return published;

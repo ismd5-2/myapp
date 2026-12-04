@@ -3468,7 +3468,38 @@
       "zone_id": "Zone ID",
       "api_token": "API Token",
       "loading_snapshot": "Loading defense status…",
-      "retry_snapshot": "Retry status"
+      "retry_snapshot": "Retry status",
+      "admin_role_granted": "Admin role granted",
+      "email_changed_by_admin": "Email changed by Admin",
+      "2fa_disabled": "2FA disabled",
+      "failed_2fa_verification": "Failed 2FA verification",
+      "failed_sign_in": "Failed sign-in",
+      "privileged_api_key_created": "Privileged API key created",
+      "api_key_over_quota": "API key over quota",
+      "webhook_request_rejected": "Webhook request rejected",
+      "quarantined_request": "Quarantined request",
+      "observe_proposed_limits": " Observe proposed limits",
+      "emergency_controls": "Emergency controls",
+      "error_rates_before_and_after_changes": "Error rates before and after changes",
+      "public_registration": "Public registration",
+      "file_manager_upload": "File Manager upload",
+      "open": "Open",
+      "reopen": "Reopen",
+      "pause": "Pause",
+      "pause_for_how_many_minutes_1_1440": "Pause for how many minutes (1–1440)?",
+      "insufficient_data": "Insufficient data",
+      "before": "Before",
+      "after": "After",
+      "current_policy": "Current policy",
+      "restore_revision": "Restore revision ",
+      "sign_out_all_sessions": "Sign out all sessions",
+      "revoke_api_key": "Revoke API key",
+      "pause_webhook_for_15_minutes": "Pause webhook for 15 minutes",
+      "release_quarantine": "Release quarantine",
+      "out_of_sync": "Out of sync",
+      "in_sync": "In sync",
+      "over_proposed_limit": "Over proposed limit: ",
+      "no_server_data_available": "No server data available"
     },
     "slo_capacity": {
       "capacity_trend": "Capacity trend",
@@ -4440,7 +4471,9 @@
       "updated_successfully": "Updated successfully",
       "publish_the_current_draft": "Publish the current draft?",
       "published_from_admin": "Published from Admin",
-      "vietnamese": "Vietnamese"
+      "vietnamese": "Vietnamese",
+      "security_defense_center": "Security Defense Center",
+      "support_instructions": "Support instructions"
     }
   },
   "loadbalancer": {
@@ -8083,7 +8116,9 @@
       "auth-2fa-challenge": "Sign-in 2FA per challenge",
       "auth-verification-account": "Verification email per account",
       "telegram-otp-account": "Telegram login code per account",
-      "api-key": "Core Open API default per key"
+      "api-key": "Core Open API default per key",
+      "public-api": "Public API (OpenAPI and system configuration) per IP",
+      "file-upload": "File Manager uploads per IP"
     },
     "mode_disabled": "Disabled",
     "mode_monitor": "Monitoring · automatic local actions off",
@@ -8100,7 +8135,8 @@
     "provider_external": "Under Attack was enabled outside this app; the app will not restore it.",
     "edge_pending": "Local blocking · Cloudflare verification pending",
     "edge_fallback": "Local blocking · Cloudflare protection not established",
-    "release_edge_first": "Release application-owned Cloudflare rules and resolve unconfirmed actions before disabling, changing the zone or clearing the token."
+    "release_edge_first": "Release application-owned Cloudflare rules and resolve unconfirmed actions before disabling, changing the zone or clearing the token.",
+    "temporarily_paused": "This feature is temporarily paused."
   },
   "database_transfer": {
     "title": "Import / Export database",

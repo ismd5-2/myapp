@@ -35,7 +35,16 @@ async function preview(req, res, config, json = false) {
   if (draft.mode === "full" && req.body?.editor === true) {
     const language = req.body.language === "en" ? "en" : "vi";
     html = require("../services/documentHtml").document(draft.html[language], draft.css, {}, [], { editor: true });
-  } else if (draft.mode === "full") html = pages.fullDocument(code, draft, req.body?.language || req.query.lang);
+  } else if (code === "403-defense")
+    html = require("../services/defenseBlockPage").render(
+      draft,
+      req.body?.language || req.query.lang,
+      "preview",
+      60,
+      req.cspNonce,
+      pages.fullDocument(403, draft, req.body?.language || req.query.lang, undefined, "preview")
+    );
+  else if (draft.mode === "full") html = pages.fullDocument(code, draft, req.body?.language || req.query.lang);
   else if (pages.STATIC.has(code)) html = pages.staticDocument(code, draft);
   else {
     const data = commonData(req, { statusCode: code, errorKey: String(code), custom: draft });

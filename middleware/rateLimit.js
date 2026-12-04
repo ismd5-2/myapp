@@ -2,6 +2,7 @@
 const AppError = require("../services/appError");
 const requestRateLimits = require("../services/requestRateLimits");
 const stores = new Map();
+const observationStores = new Map();
 const MAX_KEYS = 50_000;
 const STORE_MODE = String(process.env.RATE_LIMIT_STORE || "memory").toLowerCase();
 const ADMIN_AUTH_PATHS = [
@@ -14,14 +15,15 @@ const ADMIN_AUTH_PATHS = [
 let sweepCounter = 0;
 function sweep(now) {
   if (++sweepCounter % 250 !== 0) return;
-  for (const [key, state] of stores) if (state.resetAt <= now) stores.delete(key);
+  for (const target of [stores, observationStores])
+    for (const [key, state] of target) if (state.resetAt <= now) target.delete(key);
 }
-function hitMemory(key, windowMs, now) {
-  let state = stores.get(key);
+function hitMemory(key, windowMs, now, target = stores) {
+  let state = target.get(key);
   if (!state || state.resetAt <= now) state = { count: 0, resetAt: now + windowMs };
-  if (!stores.has(key) && stores.size >= MAX_KEYS) return null;
+  if (!target.has(key) && target.size >= MAX_KEYS) return null;
   state.count++;
-  stores.set(key, state);
+  target.set(key, state);
   return state;
 }
 async function hitRedis(key, windowMs, now) {
@@ -62,13 +64,15 @@ function rateLimit({
   keyBy = null,
   store = STORE_MODE,
   failClosed = false,
-  managed = false
+  managed = false,
+  optional = false
 } = {}) {
   return (req, res, next) => {
     if (req.user?.role === "admin" && req.authSessionId && !req.apiKeyId) {
       const path = (req.originalUrl || req.path || "").split("?", 1)[0];
       if (!ADMIN_AUTH_PATHS.some(pattern => pattern.test(path))) return next();
     }
+    if (optional && !requestRateLimits.applies(scope)) return next();
     const now = Date.now();
     sweep(now);
     const policy = managed ? requestRateLimits.get(scope) : null;
@@ -85,6 +89,20 @@ function rateLimit({
     } catch (error) {
       return next(error);
     }
+    const candidate = managed && requestRateLimits.proposal(scope);
+    if (candidate) {
+      const window = candidate.windowMinutes * 60_000;
+      const candidateKey = "observe:" + candidate.revision + ":" + key;
+      const threshold = typeof max === "function" ? (max(req) ?? candidate.requests) : candidate.requests;
+      const observe = state => {
+        if (state && state.count > threshold) requestRateLimits.observe(scope, candidate.revision);
+      };
+      if (store === "mongo" || store === "redis") {
+        const hit = store === "mongo" ? hitMongo : hitRedis;
+        void hit(candidateKey, window, now).then(observe);
+      } else observe(hitMemory(candidateKey, window, now, observationStores));
+    }
+    if (optional && !policy.configured) return next();
     const limit = typeof max === "function" ? (max(req) ?? policy?.requests) : (policy?.requests ?? max);
     // Keep synchronous memory behavior for existing callers/tests.
     const processState = state => {
@@ -107,6 +125,9 @@ function rateLimit({
     }, next);
   };
 }
-rateLimit.reset = () => stores.clear();
+rateLimit.reset = () => {
+  stores.clear();
+  observationStores.clear();
+};
 rateLimit.STORE_MODE = STORE_MODE;
 module.exports = rateLimit;

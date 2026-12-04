@@ -3468,7 +3468,38 @@
       "zone_id": "Zone ID",
       "api_token": "API Token",
       "loading_snapshot": "Đang tải trạng thái phòng thủ…",
-      "retry_snapshot": "Thử lại trạng thái"
+      "retry_snapshot": "Thử lại trạng thái",
+      "admin_role_granted": "Đã cấp quyền Admin",
+      "email_changed_by_admin": "Admin đã đổi email",
+      "2fa_disabled": "Đã tắt 2FA",
+      "failed_2fa_verification": "Lỗi xác thực 2FA",
+      "failed_sign_in": "Đăng nhập thất bại",
+      "privileged_api_key_created": "API key mới có quyền rộng",
+      "api_key_over_quota": "API key vượt quota",
+      "webhook_request_rejected": "Webhook bị từ chối",
+      "quarantined_request": "Yêu cầu bị cách ly",
+      "observe_proposed_limits": " Chỉ ghi nhận ngưỡng đề xuất",
+      "emergency_controls": "Phòng thủ khẩn cấp",
+      "error_rates_before_and_after_changes": "Tỷ lệ lỗi trước và sau thay đổi",
+      "public_registration": "Đăng ký công khai",
+      "file_manager_upload": "Upload File Manager",
+      "open": "Đang mở",
+      "reopen": "Mở lại",
+      "pause": "Tạm dừng",
+      "pause_for_how_many_minutes_1_1440": "Tạm dừng bao nhiêu phút (1–1440)?",
+      "insufficient_data": "Thiếu dữ liệu",
+      "before": "Trước",
+      "after": "Sau",
+      "current_policy": "Chính sách hiện tại",
+      "restore_revision": "Khôi phục phiên bản ",
+      "sign_out_all_sessions": "Đăng xuất mọi phiên",
+      "revoke_api_key": "Thu hồi API key",
+      "pause_webhook_for_15_minutes": "Tạm dừng webhook 15 phút",
+      "release_quarantine": "Gỡ chặn",
+      "out_of_sync": "Chậm đồng bộ",
+      "in_sync": "Đã đồng bộ",
+      "over_proposed_limit": "Vượt ngưỡng đề xuất: ",
+      "no_server_data_available": "Chưa có dữ liệu máy chủ"
     },
     "slo_capacity": {
       "capacity_trend": "Xu hướng công suất",
@@ -4440,7 +4471,9 @@
       "updated_successfully": "Đã cập nhật thành công",
       "publish_the_current_draft": "Xuất bản bản nháp hiện tại?",
       "published_from_admin": "Xuất bản từ Admin",
-      "vietnamese": "Tiếng Việt"
+      "vietnamese": "Tiếng Việt",
+      "security_defense_center": "Trung tâm phòng thủ",
+      "support_instructions": "Hướng dẫn hỗ trợ"
     }
   },
   "loadbalancer": {
@@ -8083,7 +8116,9 @@
       "auth-2fa-challenge": "2FA theo thử thách đăng nhập",
       "auth-verification-account": "Gửi email xác minh theo tài khoản",
       "telegram-otp-account": "Gửi mã đăng nhập Telegram theo tài khoản",
-      "api-key": "Mặc định Core Open API theo key"
+      "api-key": "Mặc định Core Open API theo key",
+      "public-api": "API công khai (OpenAPI và cấu hình hệ thống) theo IP",
+      "file-upload": "Upload File Manager theo IP"
     },
     "mode_disabled": "Đang tắt",
     "mode_monitor": "Giám sát · tắt tự động local",
@@ -8100,7 +8135,8 @@
     "provider_external": "Under Attack được bật ngoài ứng dụng; ứng dụng không tự gỡ.",
     "edge_pending": "Local đang chặn · chờ xác minh Cloudflare",
     "edge_fallback": "Đang chặn local · chưa có bảo vệ Cloudflare",
-    "release_edge_first": "Hãy gỡ các rule Cloudflare do ứng dụng quản lý và xử lý tác vụ chưa xác minh trước khi tắt, đổi zone hoặc xóa token."
+    "release_edge_first": "Hãy gỡ các rule Cloudflare do ứng dụng quản lý và xử lý tác vụ chưa xác minh trước khi tắt, đổi zone hoặc xóa token.",
+    "temporarily_paused": "Tính năng này đang tạm dừng."
   },
   "database_transfer": {
     "title": "Import / Export database",

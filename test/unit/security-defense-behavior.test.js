@@ -200,3 +200,22 @@ test("confirmed ownership lookup also removes duplicate rules from a delayed pri
   assert.equal(owned.size, 0);
   assert.deepEqual(removed.sort(), ["first", "late-duplicate"]);
 });
+
+test("quarantined HTML and API responses correlate with the stored event", async () => {
+  const f = defenseFixture();
+  await f.defense.quarantine("203.0.113.25", { mode: "local", reason: "fixture rule" });
+  for (const language of ["vi", "en"]) {
+    const response = f.request({ language });
+    await response.completed;
+    assert.equal(response.status, 403);
+    assert.ok(Number(response.headers["Retry-After"]) > 0);
+    assert.ok(response.body.includes(language === "vi" ? "Sao chép mã yêu cầu" : "Copy request ID"));
+    const id = response.body.match(/<code id="request-id">([^<]+)<\/code>/)[1];
+    assert.equal(f.events.at(-1).requestId, id);
+    assert.equal(f.events.at(-1).metadata.endpointGroup, "web");
+  }
+  const api = f.request({ path: "/api/fixture" });
+  await api.completed;
+  assert.equal(api.body.key, "security.quarantined");
+  assert.equal(f.events.at(-1).metadata.endpointGroup, "api");
+});

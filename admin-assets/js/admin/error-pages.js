@@ -30,11 +30,12 @@
       );
       return button;
     };
-    const codes = [400, 401, 403, 404, 429, 500, 502, 503, 504];
+    const codes = [400, 401, 403, "403-defense", 404, 429, 500, 502, 503, 504];
     const names = {
       400: App.t("frontend.error_page_manager.bad_request"),
       401: App.t("frontend.error_page_manager.sign_in_required"),
       403: App.t("frontend.error_page_manager.access_denied"),
+      "403-defense": App.t("frontend.error_page_manager.security_defense_center"),
       404: App.t("frontend.error_page_manager.not_found"),
       429: App.t("frontend.error_page_manager.too_many_requests"),
       500: App.t("frontend.error_page_manager.server_error"),
@@ -154,6 +155,10 @@
     accent.disabled = !canEdit;
     field(App.t("frontend.error_page_manager.title"), titleInput);
     field(App.t("frontend.error_page_manager.description"), descInput);
+    const supportInput = el("textarea", "", "form-control");
+    supportInput.maxLength = 1000;
+    supportInput.disabled = !canEdit;
+    field(App.t("frontend.error_page_manager.support_instructions"), supportInput);
     field(App.t("frontend.error_page_manager.accent_color"), accent, "col-6");
     const deepMode = el("input", "", "form-check-input");
     deepMode.type = "checkbox";
@@ -282,7 +287,9 @@
       if (!formDraft) return;
       formDraft.title[lang] = titleInput.value;
       formDraft.description[lang] = descInput.value;
-      formDraft.accent = accent.value;
+      if (formDraft.support) formDraft.support[lang] = supportInput.value;
+      if (formDraft.accentByLanguage) formDraft.accentByLanguage[lang] = accent.value;
+      else formDraft.accent = accent.value;
       formDraft.enabled = enabled.checked;
       formDraft.mode = deepMode.checked ? "full" : "safe";
       formDraft.html ||= { vi: "", en: "" };
@@ -294,7 +301,9 @@
       if (!formDraft) return;
       titleInput.value = formDraft.title[lang] || "";
       descInput.value = formDraft.description[lang] || "";
-      accent.value = formDraft.accent || "#6554f1";
+      supportInput.parentElement.hidden = !formDraft.support;
+      supportInput.value = formDraft.support?.[lang] || "";
+      accent.value = formDraft.accentByLanguage?.[lang] || formDraft.accent || "#6554f1";
       enabled.checked = formDraft.enabled;
       deepMode.checked = formDraft.mode === "full";
       htmlSource.value = formDraft.html?.[lang] || "";
@@ -325,7 +334,7 @@
             const state = item?.published
               ? App.t("frontend.error_page_manager.published")
               : App.t("frontend.error_page_manager.default");
-            tr.append(el("td", String(code), "px-3 fw-bold"), el("td", "", "px-3"), el("td", "", "px-3"));
+            tr.append(el("td", String(code).split("-")[0], "px-3 fw-bold"), el("td", "", "px-3"), el("td", "", "px-3"));
             tr.children[1].append(name);
             tr.children[2].append(
               el("span", state, "badge badge-light-" + (item?.published ? "success" : "secondary"))
@@ -382,7 +391,7 @@
         publicationReason.value = "";
         current = details;
         formDraft = JSON.parse(JSON.stringify(current.draft));
-        heading.textContent = "HTTP " + code + " — " + names[code];
+        heading.textContent = "HTTP " + String(code).split("-")[0] + " — " + names[code];
         kindBadge.textContent = current.static
           ? App.t("frontend.error_page_manager.nginx_offline")
           : App.t("frontend.error_page_manager.node_js_template");

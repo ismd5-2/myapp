@@ -417,10 +417,12 @@ async function quarantine(
   });
 }
 
-async function release(ip, { actor = null, automatic = false } = {}) {
+async function release(ip, { actor = null, automatic = false, expectedId, expectedRevision } = {}) {
   ip = normalizeIp(ip);
   return withIpLock(ip, async ipGuard => {
     const item = await Quarantine.findOne({ ip }).lean();
+    if (expectedId && (String(item?._id) !== expectedId || (item?.revision || 0) !== expectedRevision))
+      throw new AppError(409, "errors.conflict");
     if (!item) {
       changedQuarantine(ip, null);
       return null;
@@ -530,7 +532,14 @@ function rotateWindow(policy = settings(), now = Date.now()) {
   return metrics;
 }
 
-function middleware(req, res, next) {
+async function middleware(req, res, next) {
+  if (req.method === "POST" && /^\/api\/addons\/file-manager\/files\/upload\/?$/i.test(req.path)) {
+    const gate = require("./defenseEmergency").state("file-upload");
+    if (gate.active) {
+      res.set("Retry-After", String(Math.max(1, Math.ceil((gate.until - Date.now()) / 1000))));
+      return res.apiError(503, "security_defense.temporarily_paused");
+    }
+  }
   const policy = settings();
   if (!policy.enabled) return next();
 
@@ -540,9 +549,53 @@ function middleware(req, res, next) {
 
   const quarantined = currentQuarantine(ip);
   if (quarantined) {
+    res.status(403);
+    const isApi = /^\/api(?:\/|$)/i.test(req.path);
+    const endpointGroup = /^\/api\/auth\//i.test(req.path)
+      ? "auth"
+      : /^\/api\/core\/v1\//i.test(req.path)
+        ? "core-api"
+        : /^\/api\/addons\/file-manager\/files\/upload\/?$/i.test(req.path)
+          ? "file-upload"
+          : isApi
+            ? "api"
+            : "web";
+    await DefenseEvent.create({
+      type: "quarantine.request",
+      level: "suspicious",
+      ip,
+      requestId: req.id,
+      message: quarantined.reason,
+      metadata: {
+        endpointGroup,
+        rule: quarantined.mode,
+        host: os.hostname(),
+        quarantineId: quarantined.id,
+        revision: quarantined.revision
+      }
+    }).catch(error => logger.warn("security.event_store_failed", { requestId: req.id, error }));
     res.set("Retry-After", String(Math.max(1, Math.ceil((quarantined.expiresAt - Date.now()) / 1000))));
-    if (req.path.startsWith("/api/") && res.apiError) return res.apiError(403, "security.quarantined");
-    return res.status(403).type("text/plain").send("Request blocked by Security Defense Center.");
+    if (isApi && res.apiError) return res.apiError(403, "security.quarantined");
+    const pages = require("./errorPages");
+    const block = require("./defenseBlockPage");
+    const language = req.language || req.lang || req.acceptsLanguages("vi", "en") || "vi";
+    const render = (page, custom) =>
+      block.render(page, language, req.id || "", res.get("Retry-After"), req.cspNonce, custom);
+    let html;
+    try {
+      const published = await pages.runtime("403-defense");
+      if (published) {
+        const valid = pages.validate(published);
+        html = render(valid, pages.fullDocument(403, valid, language, undefined, req.id));
+      }
+    } catch (error) {
+      logger.warn("security.block_page_unavailable", { requestId: req.id, error: error.message });
+    }
+    return res
+      .set("Cache-Control", "private, no-store")
+      .status(403)
+      .type("html")
+      .send(html || render(block.defaults));
   }
 
   const now = Date.now();
@@ -562,12 +615,15 @@ function middleware(req, res, next) {
     globalWindow.statuses.blocked += 1;
     res.set("Retry-After", String(Math.max(1, Math.ceil((state.throttledUntil - now) / 1000))));
     if (req.path.startsWith("/api/") && res.apiError) return res.apiError(429, "errors.rate_limited");
-    return res.status(429).type("text/plain").send("Too many suspicious requests.");
+    res.status(429);
+    return next(new AppError(429, "errors.rate_limited", { wait: res.get("Retry-After") }));
   }
 
   const responseWindow = globalWindow;
+  const entryPath = req.path;
   res.once("finish", () => {
     const status = res.statusCode;
+    if ([401, 403, 429].includes(status)) void require("./defenseIncidents").fromResponse(req, entryPath, status);
     if (status === 401 && AUTH_PATH.test(req.path)) {
       state.authFails += 1;
       responseWindow.statuses.auth += 1;
@@ -836,7 +892,7 @@ async function page(kind, query = {}) {
   const tablePresentation = require("./tablePresentation");
   const match = tablePresentation.pattern(query.q);
   if (match) {
-    const fields = quarantines ? ["ip", "reason", "mode"] : ["ip", "type", "level", "message"];
+    const fields = quarantines ? ["ip", "reason", "mode"] : ["ip", "type", "level", "message", "requestId"];
     filter.$or = fields.map(field => ({ [field]: match }));
   }
   return tablePresentation.mongoPage(model, filter, query, { limit });
