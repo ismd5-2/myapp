@@ -1,0 +1,44 @@
+<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">
+  <tr>
+    <td bgcolor="<%=background%>" style="padding:16px 18px;border-radius:8px;color:<%=color%>">
+      <div style="font-size:12px;font-weight:700;letter-spacing:.4px"><%=eyebrow%></div>
+      <div style="margin-top:4px;font-weight:700;font-size:18px;line-height:1.35"><%=title%></div>
+    </td>
+  </tr>
+</table>
+<% if (intro) { %>
+  <p style="margin:18px 0 0"><%=intro%></p>
+<% } %>
+<% if (rows.length) { %>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"
+    style="margin:18px 0 0;table-layout:fixed;border:1px solid #e3eaf2;border-radius:8px;background:#f8fafc">
+    <% for (const [label, value] of rows) { %>
+      <tr>
+        <td style="padding:10px 14px;border-bottom:1px solid #e3eaf2;line-height:1.5">
+          <div style="font-size:12px;font-weight:700;color:#485870"><%=label%></div>
+          <div style="font-size:14px;color:#152541;word-wrap:break-word;overflow-wrap:anywhere"><%=value%></div>
+        </td>
+      </tr>
+    <% } %>
+  </table>
+<% } %>
+<% if (heading) { %>
+  <h2 style="font-size:16px;line-height:1.4;color:#152541;margin:22px 0 8px"><%=heading%></h2>
+<% } %>
+<% if (items.length) { %>
+  <ul style="margin:0;padding-left:22px">
+    <% for (const item of items) { %><li style="margin:5px 0"><%=item%></li><% } %>
+  </ul>
+<% } %>
+<% if (note) { %>
+  <p style="font-size:13px;line-height:1.6;color:#485870;margin:16px 0 0"><%=note%></p>
+<% } %>
+<% if (link) { %>
+  <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin:22px 0 0">
+    <tr>
+      <td bgcolor="#194db5" style="border-radius:8px;mso-padding-alt:12px 18px">
+        <a href="<%=link%>" style="display:inline-block;padding:12px 18px;color:#ffffff;text-decoration:none;font-size:14px;line-height:1.4;font-weight:700"><%=actionLabel%></a>
+      </td>
+    </tr>
+  </table>
+<% } %>

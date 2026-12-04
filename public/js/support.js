@@ -805,7 +805,9 @@
         url.searchParams.delete("ticket");
         history.replaceState(history.state, "", url);
       }
-      heading(t("new_ticket"), t("create_hint"), [guest ? signOutButton() : button(t("back"), () => show(list))]);
+      heading(t("new_ticket"), t(guest ? "guest_create_hint" : "create_hint"), [
+        guest ? signOutButton() : button(t("back"), () => show(list))
+      ]);
       const split = node("div", undefined, "ticket-form-layout");
       const form = node("form", undefined, "ticket-compose ticket-surface");
       const subject = input("text", "", 160);
@@ -1086,9 +1088,11 @@
       if (ticket.status !== "closed" && !ticket.mergedInto) reply(ticket, thread);
     }
 
+    const guestToken = () => new URLSearchParams(location.hash.slice(1)).get("token");
+
     async function guestEntry(signal) {
       const requestedMode = new URLSearchParams(location.search).get("mode");
-      const token = new URLSearchParams(location.hash.slice(1)).get("token");
+      const token = guestToken();
       if (token) history.replaceState(history.state, "", location.pathname + location.search);
       if (token) {
         view.replaceChildren();
@@ -1517,11 +1521,23 @@
     }
 
     const initialTicket = ticket || new URLSearchParams(location.search).get("ticket");
-    if (guest) show(guestEntry);
-    else if (idPattern.test(initialTicket || "")) open(initialTicket);
+    const guestNavigation = new AbortController();
+    if (guest) {
+      window.addEventListener(
+        "hashchange",
+        () => {
+          if (guestToken()) show(guestEntry);
+        },
+        { signal: guestNavigation.signal }
+      );
+      show(guestEntry);
+    } else if (idPattern.test(initialTicket || "")) open(initialTicket);
     else if (start === "new") show(newTicket);
     else show(list);
-    return releaseView;
+    return () => {
+      guestNavigation.abort();
+      releaseView();
+    };
   }
 
   window.SupportPage = { mount };

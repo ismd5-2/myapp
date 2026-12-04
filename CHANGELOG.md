@@ -1,3 +1,9 @@
+## 1.94.0 — Email hỗ trợ và thông báo cập nhật
+
+- Email mặc định của Trung tâm Hỗ trợ có mẫu Việt–Anh cho xác minh, tiếp nhận, phản hồi, giải quyết và chuyển cấp. Thư nêu mã yêu cầu, danh mục, trạng thái và thời điểm. Trao đổi và ảnh riêng tư được xem trong ticket.
+- Email có bản cập nhật mới và email triển khai thành công trình bày phiên bản, Git SHA, danh sách thay đổi và liên kết quản lý hoặc lượt triển khai. Studio dùng dữ liệu mẫu tương ứng để xem trước.
+- Sửa điều hướng liên kết xác minh khi khách mở lại trên cùng tab “Không đăng nhập được?” để tiếp tục đính kèm ảnh trong phiên hỗ trợ.
+
 ## 1.93.0 — Trung tâm phòng thủ
 
 - Studio có trang 403 riêng cho yêu cầu bị cách ly. Mã yêu cầu dùng để tra sự cố trong Dashboard.

@@ -387,6 +387,7 @@
     "empty_queue": "Hàng chờ hiện chưa có ticket.",
     "empty_mine": "Bạn chưa gửi yêu cầu hỗ trợ nào.",
     "create_hint": "Chọn danh mục và mô tả sự cố để đội hỗ trợ có thể xử lý.",
+    "guest_create_hint": "Email đã được xác minh. Mô tả sự cố và đính kèm ảnh chụp màn hình nếu có.",
     "subject_hint": "Tóm tắt vấn đề cần hỗ trợ",
     "requester": "Người gửi yêu cầu",
     "recent_tickets": "Ticket gần đây",

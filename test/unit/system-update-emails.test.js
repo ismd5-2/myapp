@@ -99,6 +99,7 @@ test("incident email queues one notice for a new SHA and one for a verified succ
   assert.ok(available.text.includes(sha));
   assert.match(available.text, /Changes since the previous version/);
   assert.match(available.text, /Fix mobile layout/);
+  assert.match(available.html, /<li[^>]*>Fix mobile layout<\/li>/);
   assert.match(available.html, /&lt;img/);
   assert.doesNotMatch(available.html, /<img src=x/);
   assert.ok(available.html.includes("https://app.example.com/admin?tab=updates"));
@@ -106,6 +107,7 @@ test("incident email queues one notice for a new SHA and one for a verified succ
   assert.equal(deployed.to, available.to);
   assert.match(deployed.subject, /Update deployed successfully/);
   assert.ok(deployed.text.includes(sha));
+  assert.match(deployed.text, /GitHub Actions run: #1000 · 2/);
   assert.ok(deployed.html.includes("/actions/runs/1000/attempts/2"));
   assert.equal(deployedOptions.requestKey, "system-update:" + REPO_ID + ":update_deployed:1000:2");
 });

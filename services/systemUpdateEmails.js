@@ -7,6 +7,7 @@ const identity = require("./releaseIdentity");
 const logger = require("./logger");
 const updates = require("./systemUpdates");
 const operationLock = require("./operationLock");
+const noticeEmail = require("./noticeEmail");
 const { REPO_ID } = require("./ciEconomy");
 
 const INTERVAL = 60_000;
@@ -76,6 +77,7 @@ function deployedNotices(production, release, now) {
       version: run.sha === release.releaseSha ? release.coreVersion : "",
       baselineSha: run.host?.baselineSha,
       time: run.updatedAt,
+      run: "#" + run.runId + " · " + run.attempt,
       link: "https://github.com/" + run.repository + "/actions/runs/" + run.runId + "/attempts/" + run.attempt
     }));
 }
@@ -94,8 +96,7 @@ async function queue(notice, assert) {
   if (!recipient) return;
   const version =
     typeof notice.version === "string" && /^[0-9A-Za-z.+-]{1,64}$/.test(notice.version) ? notice.version : "";
-  const english = config.get("site_language", "vi") === "en";
-  const label = english ? "Version" : "Phiên bản";
+  const language = config.get("site_language", "vi") === "en" ? "en" : "vi";
   let summary = notice.changeSummary;
   if (!summary && notice.kind === "update_deployed" && shaPattern.test(notice.baselineSha || "")) {
     try {
@@ -107,40 +108,40 @@ async function queue(notice, assert) {
   const matched = summary?.baselineSha === notice.baselineSha && summary?.targetSha === notice.sha;
   const items =
     matched && Array.isArray(summary.items)
-      ? summary.items.filter(item => typeof item === "string" && item.trim()).slice(0, 12)
+      ? summary.items
+          .filter(item => typeof item === "string")
+          .map(item =>
+            item
+              .replace(/[\x00-\x1f\x7f]/g, " ")
+              .trim()
+              .slice(0, 601)
+          )
+          .filter(Boolean)
       : [];
-  const summaryLabel = english ? "Changes since the previous version" : "Thay đổi so với bản trước";
   const range =
     matched && summary.fromVersion && summary.toVersion ? summary.fromVersion + " → " + summary.toVersion : "";
-  const notes = items.length
-    ? items.map(item => "• " + item.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 601)).join("\n")
-    : english
-      ? "Change details are unavailable. Open Update Management for more information."
-      : "Chưa có thông tin thay đổi. Mở Quản lý cập nhật để xem thêm.";
-  const time = Date.parse(notice.time);
+  const at = new Date(Date.parse(notice.time));
+  const content = noticeEmail.update(language, {
+    deployed: notice.kind === "update_deployed",
+    version,
+    sha: notice.sha,
+    baselineSha: shaPattern.test(notice.baselineSha || "") ? notice.baselineSha : "",
+    at,
+    range,
+    items: items.slice(0, 12),
+    truncated: Boolean(matched && (summary.truncated || items.length > 12)),
+    run: notice.run
+  });
   assert();
   await templates.send(
     notice.kind,
     recipient,
     {
-      message: [
-        version && label + ": " + version,
-        "Git SHA: " + notice.sha,
-        shaPattern.test(notice.baselineSha || "") &&
-          (english ? "Previous Git SHA: " : "Git SHA bản trước: ") + notice.baselineSha,
-        "",
-        summaryLabel + (range ? " (" + range + ")" : "") + ":",
-        notes,
-        matched && summary.truncated
-          ? english
-            ? "Open Update Management to review more changes."
-            : "Mở Quản lý cập nhật để xem thêm thay đổi."
-          : ""
-      ]
-        .filter(value => value !== false && value !== undefined)
-        .join("\n"),
-      time: new Date(Number.isFinite(time) ? time : Date.now()).toISOString(),
-      link: notice.link
+      language,
+      message: noticeEmail.details(content),
+      time: Number.isFinite(at.getTime()) ? at.toISOString() : "",
+      link: notice.link,
+      notice: content
     },
     { queued: true, requestKey: id }
   );

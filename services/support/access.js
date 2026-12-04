@@ -5,6 +5,7 @@ const Ticket = require("../../models/SupportTicket");
 const AppError = require("../appError");
 const config = require("../config");
 const templates = require("../emailTemplates");
+const noticeEmail = require("../noticeEmail");
 const outbox = require("../emailOutbox");
 const { isId } = require("./settings");
 
@@ -67,7 +68,12 @@ async function request(email, code, language) {
     expiresAt
   });
   try {
-    const message = emailMessage("support_verify", email, { language, link: challengeLink(token) }, true);
+    const message = emailMessage(
+      "support_verify",
+      email,
+      { language, link: challengeLink(token), notice: noticeEmail.verification(language, Boolean(ticket)) },
+      true
+    );
     await outbox.enqueue(message, { kind: "support_verify", expiresAt });
   } catch (error) {
     await Access.deleteOne({ _id: record._id });

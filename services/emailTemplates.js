@@ -5,6 +5,7 @@ const editorPolicy = require("./adminEditorPolicy");
 const config = require("./config");
 const email = require("./email");
 const emailLayout = require("./emailLayout");
+const noticeEmail = require("./noticeEmail");
 const AppError = require("./appError");
 const ACTION_LABELS = {
   verification: "Xác minh email",
@@ -190,6 +191,20 @@ function render(kind, variables = {}, override = null) {
   const values = { appName: String(config.get("app_name", process.env.APP_NAME || "Application")), ...variables };
   const replace = value => value.replace(/\{\{([a-zA-Z]+)\}\}/g, (_, field) => String(values[field] ?? ""));
   const subject = replace(template.subject).replace(/[\r\n]/g, " ");
+  const link = String(values.link || "");
+  const actionUrl = /^https:\/\//i.test(link) ? link : "";
+  const defaultBody = DEFAULTS[kind].bodies?.[selectedLanguage] || DEFAULTS[kind].body;
+  if (variables.notice && template.mode !== "full" && template.body === defaultBody) {
+    return {
+      subject,
+      text: noticeEmail.text(variables.notice, link),
+      html: emailLayout.render({
+        subject,
+        bodyHtml: noticeEmail.html(variables.notice, actionUrl),
+        language: selectedLanguage
+      })
+    };
+  }
   let text = replace(template.body);
   let htmlBody = template.body
     .split(/(\{\{[a-zA-Z]+\}\})/g)
@@ -209,8 +224,6 @@ function render(kind, variables = {}, override = null) {
     htmlBody += detail.html;
     text += detail.text;
   }
-  const rawLink = String(values.link || "");
-  const actionUrl = /^https:\/\//i.test(rawLink) ? rawLink : "";
   let html = emailLayout.render({
     subject,
     bodyHtml: htmlBody,
