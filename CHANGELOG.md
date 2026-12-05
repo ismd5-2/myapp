@@ -1,3 +1,7 @@
+## 1.96.1 — Readiness riêng cho VPS Fleet
+
+- VPS Fleet và bước xác minh phát hành dùng Unix socket riêng để kiểm tra ứng dụng đã nâng cấp. Quota của request web tiếp tục áp dụng cho `/api/system/ready` công khai. Watcher ghi lý do khi trạng thái kiểm tra thay đổi.
+
 ## 1.96.0 — Chọn và khôi phục nguồn Production
 
 - Biên nhận kiểm tra Actions tại nguồn đích khớp repository ID, SHA main, run và attempt trước khi cho phép chuẩn bị hồ sơ.

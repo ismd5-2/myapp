@@ -34,6 +34,7 @@ RUN mkdir -p public/uploads/avatars public/uploads/site public/custom backups \
 ARG RELEASE_SHA=unknown
 ARG SOURCE_EDITOR_BASE_SHA
 ARG SOURCE_EDITOR_DIGEST
+LABEL com.quangit.private-readiness="1"
 ENV RELEASE_SHA=${RELEASE_SHA}
 ENV SOURCE_EDITOR_BASE_SHA=${SOURCE_EDITOR_BASE_SHA}
 ENV SOURCE_EDITOR_DIGEST=${SOURCE_EDITOR_DIGEST}

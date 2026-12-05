@@ -97,6 +97,28 @@ class FakeRuntime:
 
 
 class SourceReleaseTests(unittest.TestCase):
+    def test_app_readiness_requires_docker_health_and_never_falls_back_from_the_private_socket(self):
+        runtime = release.Production(NEW)
+        container = "e" * 64
+        state = {"Id": container, "State": {"Health": {"Status": "healthy"}},
+                 "Config": {"Labels": {"com.quangit.private-readiness": "1"}}}
+        with patch.object(runtime, "command", side_effect=[json.dumps([state]), release.Blocked("socket_failed")]) as run:
+            with self.assertRaisesRegex(release.Blocked, "socket_failed"):
+                runtime.ready("app", NEW)
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args.args, ("docker", "exec", container, "node", "scripts/internal-readiness.js", NEW))
+
+        state["Config"]["Labels"] = {}
+        with patch.object(runtime, "command", side_effect=[json.dumps([state]), ""]) as run:
+            runtime.ready("app", OLD)
+            self.assertEqual(run.call_args.args[:5], ("docker", "exec", container, "node", "-e"))
+
+        state["State"]["Health"]["Status"] = "unhealthy"
+        with patch.object(runtime, "command", return_value=json.dumps([state])) as run, patch.object(release.time, "sleep"):
+            with self.assertRaisesRegex(release.Blocked, "candidate_readiness_timeout:app"):
+                runtime.ready("app", NEW)
+            self.assertTrue(all(call.args[:2] == ("docker", "inspect") for call in run.call_args_list))
+
     def test_public_fleet_recovery_uses_journal_context_and_restores_baseline_verifier(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)

@@ -527,7 +527,14 @@ async function runClaim({ job, fence }) {
   async function join() {
     if (connection.retired && node.state === "active" && node.observed?.release?.sha === release.sha)
       return cleanupPrevious();
-    const result = await root("membership", { nodeId: String(node._id), membership: "join", sha: release.sha });
+    const info = await call("inspect");
+    if (info.ready?.state !== "available" || info.release?.sha !== release.sha) throw error("node_readiness_failed");
+    const result = await root("membership", {
+      nodeId: String(node._id),
+      membership: "join",
+      sha: release.sha,
+      privateReadiness: info.release.privateReadiness === true
+    });
     const fields = {
       state: "active",
       maintenance: false,
@@ -858,7 +865,12 @@ async function runClaim({ job, fence }) {
         try {
           const restored = await call("rollback", {}, { timeoutMs: 180000 });
           await sharedProof(restored.release.sha);
-          await root("membership", { nodeId: String(node._id), membership: "join", sha: restored.release.sha });
+          await root("membership", {
+            nodeId: String(node._id),
+            membership: "join",
+            sha: restored.release.sha,
+            privateReadiness: restored.release.privateReadiness === true
+          });
           await saveNode({
             state: "active",
             observed: { ...node.observed, release: restored.release },
