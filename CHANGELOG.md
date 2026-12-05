@@ -1,3 +1,8 @@
+## 1.96.2 — Tiến độ CI trong Trung tâm tác vụ
+
+- CI, Full CI và Quangpro Lab CI hiển thị job, bước, thời điểm bắt đầu, số bước hoặc job đã xử lý, phần trăm và thời gian dự kiến hoàn thành khi có đủ dữ liệu.
+- Chi tiết tác vụ dẫn tới đúng nhật ký job GitHub và hiển thị thông báo lỗi đã lọc của từng job, gồm tên bài kiểm thử và lỗi assertion khi runner ghi nhận.
+
 ## 1.96.1 — Readiness riêng cho VPS Fleet
 
 - VPS Fleet và bước xác minh phát hành dùng Unix socket riêng để kiểm tra ứng dụng đã nâng cấp. Quota của request web tiếp tục áp dụng cho `/api/system/ready` công khai. Watcher ghi lý do khi trạng thái kiểm tra thay đổi.

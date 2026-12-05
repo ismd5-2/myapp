@@ -169,7 +169,12 @@ jobs:
 
       - name: Install dependencies
         if: steps.runtime.outputs.reuse != 'true'
-        run: npm ci --ignore-scripts --prefer-offline --no-audit
+        run: |
+          if [ -f scripts/ci-failure-report.js ]; then
+            node scripts/ci-failure-report.js 'Install dependencies' npm ci --ignore-scripts --prefer-offline --no-audit
+          else
+            npm ci --ignore-scripts --prefer-offline --no-audit
+          fi
 
       - name: Start disposable test fixtures
         if: steps.runtime.outputs.reuse != 'true' && matrix.suite != 'production-smoke'
@@ -199,7 +204,11 @@ jobs:
           if [ -f scripts/full-ci-resume.js ]; then
             phase="$SUITE"
             if [ "$phase" = browser ]; then phase=browser-suite; fi
-            node scripts/ci-live-reporter.js "$phase"
+            if [ -f scripts/ci-failure-report.js ]; then
+              node scripts/ci-failure-report.js "$SUITE" node scripts/ci-live-reporter.js "$phase"
+            else
+              node scripts/ci-live-reporter.js "$phase"
+            fi
           else
             case "$SUITE" in
               release) npm run release:check ;;
@@ -212,7 +221,9 @@ jobs:
       - name: Run production public browser smoke
         if: matrix.suite == 'production-smoke'
         run: |
-          if [ -f scripts/ci-live-reporter.js ]; then
+          if [ -f scripts/ci-failure-report.js ]; then
+            node scripts/ci-failure-report.js 'Production browser smoke' node scripts/ci-live-reporter.js browser
+          elif [ -f scripts/ci-live-reporter.js ]; then
             node scripts/ci-live-reporter.js browser
           else
             set -o pipefail
@@ -265,4 +276,8 @@ jobs:
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
           REGRESSION_RESULT: ${{ needs.regression.result }}
-        run: test "$PLAN_RESULT" = success && test "$REGRESSION_RESULT" = success
+        run: |
+          if [ "$PLAN_RESULT" != success ] || [ "$REGRESSION_RESULT" != success ]; then
+            echo "::error title=Full CI suite gate::Plan: $PLAN_RESULT. Regression suites: $REGRESSION_RESULT. See the failed job for the failing check."
+            exit 1
+          fi

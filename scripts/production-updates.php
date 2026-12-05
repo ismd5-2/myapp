@@ -762,7 +762,7 @@ function productionDispatch(string $target, callable $releaseState): array
     }
 }
 
-// Bounded, read-only CI metadata. No logs, titles, token, runner name or arbitrary URL.
+// Bounded, read-only CI metadata. No raw logs, credentials or runner names.
 function ciEconomyRunRow(array $run, int $repositoryId): ?array
 {
     if (($run['repository']['id'] ?? 0) !== $repositoryId ||
@@ -812,17 +812,29 @@ function ciEconomyExactRun(int $id, int $attempt, ?callable $api = null): array
     return ['repositoryId'=>$repositoryId, 'run'=>$run];
 }
 
-function ciEconomyJobs(int $id, int $attempt, ?callable $api = null): array
+function ciProgressText(mixed $value, int $max): string
+{
+    if (!is_string($value)) return '';
+    // Cut by bytes while keeping valid UTF-8 for the host-agent JSON transport.
+    $value = preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/u', '', $value) ?? '';
+    return preg_match('/^.{0,'.$max.'}/su', $value, $match) ? trim($match[0]) : '';
+}
+
+function ciEconomyJobs(int $id, int $attempt, ?callable $api = null, ?callable $annotations = null): array
 {
     if ($id < 1 || $attempt < 1 || $attempt > 9999) throw new RuntimeException('github_request_invalid');
     $source = releaseEvidenceSource();
     $repo = $source['repository'];
+    $annotations ??= $api ?? productionCenterApi($source);
     $api ??= static fn (string $step, string $path): array => productionReleaseApi($step, $path, source: $source);
     productionRequireRepository($api('verify_repository', ''), $repo, source: $source);
     $run = $api('read_ci_run', '/actions/runs/'.$id.'/attempts/'.$attempt);
     if (($run['id'] ?? 0) !== $id || ($run['run_attempt'] ?? 0) !== $attempt ||
         ($run['repository']['id'] ?? 0) !== $source['repositoryId']) throw new RuntimeException('github_request_invalid');
     $data = $api('read_ci_jobs', '/actions/runs/'.$id.'/attempts/'.$attempt.'/jobs?per_page=100');
+    $detailed = in_array($run['path'] ?? '', array_map(static fn ($name) => '.github/workflows/'.$name,
+        ['ci.yml', 'full-ci.yml', 'quangpro-lab-ci.yml']), true);
+    $annotationBudget = 3;
     $rows = [];
     foreach (array_slice($data['jobs'] ?? [], 0, 100) as $job) {
         if (($job['run_id'] ?? 0) !== $id || ($job['run_attempt'] ?? 0) !== $attempt || !is_int($job['id'] ?? null)) continue;
@@ -832,16 +844,43 @@ function ciEconomyJobs(int $id, int $attempt, ?callable $api = null): array
             if (is_string($label) && preg_match('/^(ubuntu|windows|macos)-(latest|[0-9.]+)(?:-arm64)?$/D', $label)) $runner = 'hosted';
         }
         $activeStep = null;
-        foreach (array_slice(is_array($job['steps'] ?? null) ? $job['steps'] : [], 0, 120) as $step) {
-            if (($step['status'] ?? null) === 'in_progress' && is_int($step['number'] ?? null) && $step['number'] > 0) {
-                $activeStep = $step['number'];
-                break;
-            }
+        $steps = [];
+        $jobSteps = is_array($job['steps'] ?? null) ? $job['steps'] : [];
+        $includeSteps = $detailed && count($rows) < 12;
+        foreach (array_slice($jobSteps, 0, $includeSteps ? 32 : 120) as $step) {
+            if (!is_int($step['number'] ?? null) || $step['number'] < 1) continue;
+            if (($step['status'] ?? null) === 'in_progress') $activeStep ??= $step['number'];
+            if ($includeSteps) $steps[] = ['number'=>$step['number'], 'name'=>ciProgressText($step['name'] ?? null, 100),
+                'status'=>$step['status'] ?? null, 'conclusion'=>$step['conclusion'] ?? null,
+                'startedAt'=>$step['started_at'] ?? null, 'finishedAt'=>$step['completed_at'] ?? null];
         }
-        $rows[] = ['id'=>$job['id'], 'runner'=>$runner, 'status'=>(string) ($job['status'] ?? 'unknown'),
+        $row = ['id'=>$job['id'], 'runner'=>$runner, 'status'=>(string) ($job['status'] ?? 'unknown'),
             'conclusion'=>$job['conclusion'] ?? null, 'startedAt'=>$job['started_at'] ?? null,
             'finishedAt'=>$job['completed_at'] ?? null, 'activeStep'=>$activeStep];
+        if ($includeSteps) {
+            $row += ['name'=>ciProgressText($job['name'] ?? null, 100), 'steps'=>$steps,
+                'stepsTruncated'=>count($jobSteps) > count($steps), 'errors'=>[]];
+            if ($annotationBudget > 0 && $job['id'] > 0 && in_array($row['conclusion'],
+                ['failure', 'timed_out', 'startup_failure', 'action_required'], true)) {
+                $annotationBudget--;
+                try {
+                    $notes = $annotations('read_ci_annotations', '/check-runs/'.$job['id'].'/annotations?per_page=10');
+                    foreach (array_slice($notes, 0, 10) as $note) {
+                        if (($note['annotation_level'] ?? null) !== 'failure') continue;
+                        $message = ciProgressText($note['message'] ?? null, 1000);
+                        if ($message !== '') $row['errors'][] = $message;
+                        if (count($row['errors']) >= 3) break;
+                    }
+                } catch (RuntimeException) {
+                    // A Checks permission or API error leaves the job and failed step available.
+                }
+            }
+        }
+        $rows[] = $row;
     }
     return ['repositoryId'=>$source['repositoryId'],'runId'=>$id,'attempt'=>$attempt,
-        'jobs'=>$rows,'truncated'=>(int) ($data['total_count'] ?? 0) > count($rows)];
+        'jobs'=>$rows,'truncated'=>(int) ($data['total_count'] ?? 0) > count($rows),
+        'detailed'=>$detailed,'detailsTruncated'=>$detailed && count($rows) > 12,
+        'sha'=>$run['head_sha'] ?? null,'repository'=>$repo,'status'=>$run['status'] ?? null,
+        'startedAt'=>$run['run_started_at'] ?? null];
 }

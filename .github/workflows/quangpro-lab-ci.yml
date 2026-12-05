@@ -107,15 +107,19 @@ jobs:
           export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
           umask 022
           node --version
-          npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
+          report=()
+          if [[ -f scripts/ci-failure-report.js ]]; then report=(node scripts/ci-failure-report.js 'Install locked lab dependencies'); fi
+          "${report[@]}" npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
 
       - name: Unit and static checks
         if: ${{ github.event_name == 'pull_request' || inputs.suite == 'release' || inputs.suite == 'unit' }}
         run: |
           set -euo pipefail
           export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
-          npm run check:static
-          npm run release:hygiene
+          report=()
+          if [[ -f scripts/ci-failure-report.js ]]; then report=(node scripts/ci-failure-report.js 'Lab static checks'); fi
+          "${report[@]}" npm run check:static
+          "${report[@]}" npm run release:hygiene
           # Shared backup/migration fixtures must not overlap across test files.
           # Preserve test and tee failures independently; the annotation is only
           # diagnostic for operators who cannot retrieve the archived runner log.
@@ -157,11 +161,13 @@ jobs:
           set -euo pipefail
           export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
           if [[ -f test/unit/database-transfer.test.js && -f test/integration/database-transfer-mongo.test.js ]]; then
+            report=()
+            if [[ -f scripts/ci-failure-report.js ]]; then report=(node scripts/ci-failure-report.js 'Database-transfer regression'); fi
             # PR and release jobs already ran this unit file in Unit and static checks.
             if [[ "${{ inputs.suite }}" == 'database-transfer' ]]; then
-              node --test --test-concurrency=1 test/unit/database-transfer.test.js
+              "${report[@]}" node --test --test-concurrency=1 test/unit/database-transfer.test.js
             fi
-            node --test --test-concurrency=1 test/integration/database-transfer-mongo.test.js
+            "${report[@]}" node --test --test-concurrency=1 test/integration/database-transfer-mongo.test.js
           elif [[ "${{ github.event_name }}" == 'pull_request' ]]; then
             echo 'Database-transfer feature tests not present on this PR head'
           else
@@ -177,7 +183,9 @@ jobs:
           set -euo pipefail
           export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
           if [[ -f test/browser/database-transfer.test.js ]]; then
-            node --test --test-concurrency=1 test/browser/database-transfer.test.js
+            report=()
+            if [[ -f scripts/ci-failure-report.js ]]; then report=(node scripts/ci-failure-report.js 'Database-transfer Chromium regression'); fi
+            "${report[@]}" node --test --test-concurrency=1 test/browser/database-transfer.test.js
           elif [[ "${{ github.event_name }}" == 'pull_request' ]]; then
             echo 'Database-transfer browser tests not present on this PR head'
           else
