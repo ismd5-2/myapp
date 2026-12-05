@@ -1,4 +1,4 @@
-## Chưa phát hành — Chọn và khôi phục nguồn Production
+## 1.96.0 — Chọn và khôi phục nguồn Production
 
 - Biên nhận kiểm tra Actions tại nguồn đích khớp repository ID, SHA main, run và attempt trước khi cho phép chuẩn bị hồ sơ.
 - GitHub Center, quản lý cập nhật, xác minh CI và Code Editor đối chiếu repository ID từ hồ sơ Production đã kích hoạt. Lượt chạy và yêu cầu cũ giữ danh tính nguồn ban đầu.
