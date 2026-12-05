@@ -3,7 +3,7 @@ const http = require("node:http");
 const net = require("node:net");
 const path = require("node:path");
 
-const socketPath = "/tmp/quangit-readiness/ready.sock";
+const socketPath = "/tmp/fleet-readiness/ready.sock";
 // The managed peer's SSH key permits this fixed loopback destination.
 const peerListener = { host: "127.0.0.1", port: 39081 };
 const endpoint = "/api/system/ready";
