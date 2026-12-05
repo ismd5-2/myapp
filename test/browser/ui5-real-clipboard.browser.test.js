@@ -61,7 +61,11 @@ test(
         const page = await ctx.newPage();
         await page.setViewport({ width, height: 900 });
         await page.evaluateOnNewDocument(x => localStorage.setItem("data-bs-theme", x), mode);
-        await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: lang, url: base });
+        await page.setCookie(
+          ...(await sessionCookies(base, session.token)),
+          { name: "lang", value: lang, url: base },
+          { name: "qit_cookie_consent", value: "v1_necessary", url: base }
+        );
         const errors = [],
           writes = [];
         page.on("pageerror", e => errors.push(e.message));
@@ -78,9 +82,16 @@ test(
           return request.continue();
         });
         await page.goto(base + "/profile?tab=security", { waitUntil: "networkidle0" });
-        await page.waitForSelector("[data-api-key-form]");
-        await page.type("#api-key-name", "UI5 fixture key");
-        await page.click('[data-api-key-form] button[type="submit"]');
+        const submit = '[data-api-key-form] button[type="submit"]:not(:disabled)';
+        await page.waitForSelector(submit);
+        await page.locator("#api-key-name").fill("UI5 fixture key");
+        const [created] = await Promise.all([
+          page.waitForResponse(
+            response => response.request().method() === "POST" && response.url().endsWith("/api/auth/api-keys")
+          ),
+          page.$eval(submit, button => button.form.requestSubmit(button))
+        ]);
+        assert.equal(created.status(), 200);
         await page.waitForSelector("[data-api-key-secret]:not([hidden])");
         assert.equal(writes.length, 1);
         assert.ok(writes[0].csrf);

@@ -96,7 +96,8 @@ test(
       for (let index = 0; index < 3; index++) await page.mouse.wheel({ deltaY: 1100 });
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 27, { timeout: 16000 }, rows);
       assert.ok(urls.some(url => /system\/tasks\/list\?.*cursor=/.test(url)));
-      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
+      assert.ok(urls.some(url => url.includes("/system/tasks/list?status=running&limit=10")));
+      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 2);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
 
       await page.$eval(rows + " button", button => button.click());
@@ -161,7 +162,16 @@ test(
         await page.$eval("[data-task-center-settings]", element => element.textContent),
         /Task Center|thông báo|tác vụ/i
       );
-      await page.click("[data-task-center-notification-preview]");
+      const pressButton = async selector => {
+        await page.$eval(selector, button => button.focus());
+        assert.equal(await page.evaluate(sel => document.activeElement.matches(sel), selector), true);
+        await page.keyboard.press("Enter");
+      };
+      const [preview] = await Promise.all([
+        page.waitForResponse(reply => reply.url().endsWith("/system/tasks/notifications/preview")),
+        pressButton("[data-task-center-notification-preview]")
+      ]);
+      assert.equal(preview.status(), 200);
       await page.waitForFunction(
         () =>
           !document.querySelector("[data-task-center-notification-preview-result]")?.hidden &&
@@ -173,7 +183,7 @@ test(
       assert.ok(urls.some(url => url.endsWith("/system/tasks/notifications/preview")));
       await page.select('[data-task-center-settings] select[name="successRetentionDays"]', "60");
       await page.select('[data-task-center-settings] select[name="notificationCooldownSeconds"]', "1800");
-      await page.click('[data-task-center-settings] button[type="submit"]');
+      await pressButton('[data-task-center-settings] button[type="submit"]');
       await page.waitForFunction(
         () =>
           document.querySelector('[data-task-center-settings] [role="status"]')?.textContent ===

@@ -37,7 +37,8 @@ test(
         { key: "analytics_enabled", value: false, type: "boolean" },
         { key: "single_login_session", value: false, type: "boolean" },
         { key: "site_url", value: base, type: "string" },
-        { key: "site_language", value: "vi", type: "string" }
+        { key: "site_language", value: "vi", type: "string" },
+        { key: "table_presentation", type: "object", value: { global: { mode: "scroll", batchSize: 10 } } }
       ]);
       await services.config.load();
       services.realtime.init(server);
@@ -145,8 +146,10 @@ test(
           requests.some(uri => uri.includes(path)),
           "first request " + path
         );
-        await page.$eval(selector + ":last-child", element => element.scrollIntoView({ block: "end" }));
-        for (let i = 0; i < 5; i++) await page.mouse.wheel({ deltaY: 1300 });
+        await page.$eval(selector, element => {
+          const viewport = element.closest(".table-responsive");
+          viewport.scrollTop = viewport.scrollHeight;
+        });
         await page.waitForFunction(s => document.querySelectorAll(s).length > 10, { timeout: 18000 }, selector);
         assert.ok(
           requests.some(uri => uri.includes(path) && uri.includes("cursor=")),

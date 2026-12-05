@@ -10,6 +10,7 @@ function run(label, command, args) {
     .map(([, value]) => value);
   const tap = [];
   const errors = [];
+  let failedTests = 0;
   let spawnError = "";
   const redact = line => {
     for (const value of secrets) line = line.split(value).join("[REDACTED]");
@@ -25,6 +26,7 @@ function run(label, command, args) {
     stream.pipe(destination, { end: false });
     createInterface({ input: stream, crlfDelay: Infinity }).on("line", line => {
       if (/^not ok \d+/.test(line)) {
+        failedTests++;
         failure = tap.length < 3 ? [redact(line)] : null;
         multilineError = false;
         if (failure) tap.push(failure);
@@ -48,10 +50,17 @@ function run(label, command, args) {
   child.on("close", (code, signal) => {
     if (code === 0) return;
     const output = (tap.length ? tap.flat() : errors).join("\n");
-    const detail = safeText(
-      [output, `${label} (${spawnError || signal || `exit ${code}`})`].filter(Boolean).join("\n"),
-      900
+    const omitted = failedTests - tap.length;
+    const summary = safeText(
+      [
+        `${label} (${spawnError || signal || `exit ${code}`})`,
+        omitted > 0 && `${omitted} additional failed tests in the full job log.`
+      ]
+        .filter(Boolean)
+        .join("\n"),
+      250
     );
+    const detail = [safeText(output, 900 - summary.length - 1), summary].filter(Boolean).join("\n");
     const escaped = detail.replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
     process.stdout.write(`\n::error title=CI checks failed::${escaped}\n`);
     process.exitCode = code || 1;
