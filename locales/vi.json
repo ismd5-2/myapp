@@ -1871,7 +1871,24 @@
     "upload_cancelled": "Đã hủy tải file."
   },
   "layout": {
-    "invalid": "Nội dung giao diện không hợp lệ (tối đa 64 KiB mỗi phần).",
+    "document_html_size": "HTML bản {{language}} vượt quá {{limit}} MiB.",
+    "document_html_source_size": "HTML vượt quá {{limit}} MiB.",
+    "document_css_size": "CSS vượt quá {{limit}} MiB.",
+    "document_html_required": "Hãy nhập HTML cho bản {{language}}.",
+    "document_required_variable": "Hãy thêm {{variable}} vào HTML bản {{language}}.",
+    "code_too_large": "{{field}} vượt quá {{limit}} MiB.",
+    "source_unavailable": "Tạm thời chưa đọc được mã đã lưu.",
+    "transfer_invalid": "Bản nháp tải lên chưa đủ hoặc đã hết hạn. Hãy thử lưu lại.",
+    "transfer_busy": "Phiên này đang tải lên một bản nháp khác.",
+    "format_busy": "Trình định dạng đang bận hoặc đã chạm giới hạn xử lý. Nội dung nháp vẫn còn trong Studio.",
+    "fragment_too_large": "Đoạn HTML vượt quá {{limit}} MiB.",
+    "source_bytes": "{{used}}",
+    "source_bytes_limit": "{{used}} / {{limit}}",
+    "document_html": "HTML bản {{language}} có mã hoặc thuộc tính không được hỗ trợ. Dùng HTML thuần và nhúng CSS trong thẻ style.",
+    "document_css": "CSS chứa cú pháp hoặc lệnh tải ngoài không được hỗ trợ. Chỉ nhập mã CSS vào ô CSS.",
+    "document_variable": "Mã nguồn bản {{language}} chứa biến mẫu không được hỗ trợ. Dùng các biến có trong Studio.",
+    "document_tag": "HTML bản {{language}} chứa thẻ bị chặn ({{tag}}). Hãy nhúng CSS trong thẻ style và bỏ thẻ script hoặc link.",
+    "invalid": "Giao diện có trường hoặc tùy chọn không hợp lệ.",
     "no_template_code": "Chỉ hỗ trợ HTML, không hỗ trợ mã EJS hoặc mã máy chủ.",
     "conflict": "Giao diện đã được sửa ở nơi khác. Sao chép nội dung đang sửa rồi tải lại bản nháp.",
     "version_missing": "Không tìm thấy phiên bản giao diện.",
@@ -4431,6 +4448,7 @@
       "no_permissions": "Không khai báo quyền"
     },
     "error_page_manager": {
+      "defense_html_hint": "Để dùng mẫu có khiên, chọn giao diện mặc định hoặc bật chế độ HTML trên bản nháp trống để nạp mẫu chỉnh sửa. Khi dán HTML, nhúng CSS trong thẻ style và bỏ các thẻ script hoặc link của trang đã render.",
       "bad_request": "Yêu cầu không hợp lệ",
       "sign_in_required": "Cần đăng nhập",
       "access_denied": "Không có quyền",
@@ -9130,7 +9148,7 @@
     "syntax_ok": "Cú pháp hợp lệ, đã định dạng bản nháp.",
     "script_preview": "Xem trước với JavaScript",
     "script_preview_confirm": "Chạy JavaScript tùy chỉnh trong khung xem trước cô lập? Khung không gửi form, kết nối API hoặc chạy bộ khởi tạo Auth thật.",
-    "code_too_large": "Mỗi trường mã nguồn giới hạn 256 KB sau khi mã hoá UTF-8."
+    "code_too_large": "Trường {{field}} vượt quá 16 MiB sau khi mã hóa UTF-8."
   },
   "maintenance_design": {
     "status": "Đang bảo trì",

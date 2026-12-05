@@ -360,6 +360,7 @@
     "test/integration/storage-lifecycle-mongo.test.js",
     "test/integration/storage-private-files-mongo.test.js",
     "test/integration/studio-editor-vendor.test.js",
+    "test/integration/studio-large-source-mongo.test.js",
     "test/integration/studio-professional-mongo.test.js",
     "test/integration/support-tickets-mongo.test.js",
     "test/integration/system-ci-live-mongo.test.js",

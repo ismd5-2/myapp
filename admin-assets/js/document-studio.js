@@ -89,7 +89,12 @@
     publicationNote.setAttribute("aria-label", t("studio_note"));
     publicationNote.disabled = !writable();
     const live = () => !stopped && host.isConnected;
+    const refreshSourceMeters = () => {
+      sourceMeter?.refresh();
+      cssMeter?.refresh();
+    };
     const mark = () => {
+      refreshSourceMeters();
       dirty = true;
       status.textContent = t("studio_unsaved");
       tools?.pro.record();
@@ -115,8 +120,9 @@
       const d = state.draft;
       source.value = d.html?.[language] || "";
       css.value = d.css || "";
-      subject.value = d.subjects?.[language] || d.subject || "";
-      text.value = d.bodies?.[language] || d.body || "";
+      subject.value = d.subjects?.[language] ?? d.subject ?? "";
+      text.value = d.bodies?.[language] ?? d.body ?? "";
+      refreshSourceMeters();
       mode.value = ["default", "text"].includes(d.mode) ? "text" : "full";
       layout.value = d.layout || "common";
       subject.hidden = text.hidden = id.endsWith(":layout");
@@ -127,7 +133,8 @@
         t("studio_revision") +
         " " +
         state.revision +
-        (state.staticSyncPending ? " · " + t("studio_static_pending") : "");
+        (state.staticSyncPending ? " · " + t("studio_static_pending") : "") +
+        (dirty ? " · " + t("studio_unsaved") : "");
       archiveDraft.hidden =
         section !== "email" || id.endsWith(":layout") || !hasGrant("trash.write") || !writable() || !state.revision;
       history.replaceChildren();
@@ -244,6 +251,10 @@
     fields.append(langs);
     field("studio_html", source);
     field("studio_css", css);
+    const sourceMeter = App.editors?.sourceMeter(source, () => state?.sourceLimits?.html),
+      cssMeter = App.editors?.sourceMeter(css, () => state?.sourceLimits?.css);
+    if (sourceMeter) source.after(sourceMeter.output);
+    if (cssMeter) css.after(cssMeter.output);
     fields.append(el("p", t("studio_variables"), "text-muted text-break fs-7"));
     const button = (label, action) => {
       const b = el("button", t(label), "btn btn-light-primary");
@@ -329,6 +340,12 @@
       actions.append(auditHistory);
     }
     form.onsubmit = e => e.preventDefault();
+    form.addEventListener("keydown", event => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s" || saveButton.disabled) return;
+      event.preventDefault();
+      event.stopPropagation();
+      saveButton.click();
+    });
     form.append(status, fields, publicationNote, actions, previewBox, history);
     host.replaceChildren(selector, form);
     for (const n of [source, css, subject, text, mode, layout]) n.addEventListener("input", mark);

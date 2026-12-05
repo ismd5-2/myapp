@@ -22,6 +22,53 @@ test("EP3 validates status allowlist and limits user-entered text/colors", () =>
   assert.throws(() => service.validate({ ...data, description: { ...data.description, en: "x".repeat(1001) } }));
 });
 
+test("HTTP Studio distinguishes disallowed markup and oversized styles", () => {
+  const defense = require("../../services/defenseBlockPage");
+  const draft = {
+    ...defense.defaults,
+    mode: "full",
+    css: "",
+    html: { vi: defense.starterHtml("vi"), en: defense.starterHtml("en") }
+  };
+  assert.deepEqual(service.validate(draft).html, draft.html);
+  assert.throws(
+    () =>
+      service.validate({
+        ...draft,
+        html: { ...draft.html, en: '<link rel="icon" href="/favicon.ico">' }
+      }),
+    { i18nKey: "layout.document_tag", vars: { tag: "link", language: "EN" } }
+  );
+  const { limits } = require("../../services/documentHtml");
+  const css = " ".repeat(80 * 1024);
+  assert.equal(service.validate({ ...draft, css }).css, css);
+  assert.throws(() => service.validate({ ...draft, css: " ".repeat(limits.css + 1) }), {
+    statusCode: 413,
+    i18nKey: "layout.document_css_size"
+  });
+  assert.throws(
+    () =>
+      service.validate({
+        ...draft,
+        html: { ...draft.html, vi: "ế".repeat(Math.floor(limits.html / 3) + 1) }
+      }),
+    { i18nKey: "layout.document_html_size" }
+  );
+});
+
+test("HTTP Studio saves multiline descriptions and support while rejecting multiline titles", () => {
+  const draft = require("../../services/defenseBlockPage").defaults;
+  const multiline = "Line one.\r\nLine two.";
+  const saved = service.validate({
+    ...draft,
+    description: { ...draft.description, vi: multiline },
+    support: { ...draft.support, en: multiline }
+  });
+  assert.equal(saved.description.vi, "Line one.\nLine two.");
+  assert.equal(saved.support.en, "Line one.\nLine two.");
+  assert.throws(() => service.validate({ ...draft, title: { ...draft.title, en: multiline } }));
+});
+
 test("EP3 gateway publisher escapes HTML and inline JS literals", () => {
   for (const code of [502, 503, 504]) {
     const defaults = service.defaults(code, (lang, key) => lang + key);

@@ -50,6 +50,7 @@
       busy = false,
       disposed = false;
     let pro = null;
+    let sourceMeter = null;
     let errorManagerCleanup = null;
     let legalEditorCleanup = null;
     let systemSelection = "login";
@@ -148,6 +149,7 @@
     const section = () => (slot.startsWith("page:") ? draft.pages.find(p => p.slug === slot.slice(5)) : draft[slot]);
     const getSource = () => (isHtml() ? section()?.html || "" : typeof draft[slot] === "string" ? draft[slot] : "");
     const setSource = value => {
+      sourceMeter?.refresh();
       if (value === getSource()) return;
       if (isHtml()) section().html = value;
       else draft[slot] = value;
@@ -224,6 +226,7 @@
       draft = structuredClone(state.draft);
       dirty = false;
       source.value = getSource();
+      sourceMeter?.refresh();
       clearTimeout(timer);
       pro?.flushHistory();
       dirtyStatus();
@@ -562,6 +565,13 @@
           setSource(source.value);
         };
         field((isHtml() ? "HTML" : slot.toUpperCase()) + App.t("frontend.layout_editor.source"), source);
+        sourceMeter ||= App.editors?.sourceMeter(source, () =>
+          isHtml() && section()?.mode !== "full" ? state.sourceLimits?.fragment : state.sourceLimits?.code
+        );
+        if (sourceMeter) {
+          source.after(sourceMeter.output);
+          sourceMeter.refresh();
+        }
         const editorActions = [
           {
             label: App.t("frontend.layout_editor.format"),
@@ -1317,7 +1327,7 @@
     };
     navigation.addEventListener("keydown", navigationKeydown);
     const keydown = event => {
-      if (!host.isConnected || window.Swal?.isVisible()) return;
+      if (!host.isConnected || slot === "errorPages" || window.Swal?.isVisible()) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
         if (allowed("layout.write")) run(save);

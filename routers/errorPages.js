@@ -11,6 +11,7 @@ const AppError = require("../services/appError");
 const router = express.Router();
 
 router.use(auth, admin, rateLimit({ windowMs: 60000, max: 100, scope: "error-page-admin" }));
+router.use(require("../services/studioTransfer").resolve);
 router.use((req, res, next) => {
   res.set("Cache-Control", "private, no-store");
   next();
@@ -20,7 +21,7 @@ function authorize(req, grant) {
 }
 router.get("/", async (req, res) => {
   authorize(req, "settings.read");
-  return res.apiSuccess(await pages.list());
+  return res.apiSuccess(await pages.list({ summaries: req.query.summary === "1" }));
 });
 router.get("/:code", async (req, res) => {
   authorize(req, "settings.read");
@@ -35,16 +36,17 @@ async function preview(req, res, config, json = false) {
   if (draft.mode === "full" && req.body?.editor === true) {
     const language = req.body.language === "en" ? "en" : "vi";
     html = require("../services/documentHtml").document(draft.html[language], draft.css, {}, [], { editor: true });
-  } else if (code === "403-defense")
-    html = require("../services/defenseBlockPage").render(
-      draft,
+  } else if (code === "403-defense") {
+    const block = require("../services/defenseBlockPage");
+    html = block.render(
+      draft.enabled ? draft : block.defaults,
       req.body?.language || req.query.lang,
       "preview",
       60,
       req.cspNonce,
       pages.fullDocument(403, draft, req.body?.language || req.query.lang, undefined, "preview")
     );
-  else if (draft.mode === "full") html = pages.fullDocument(code, draft, req.body?.language || req.query.lang);
+  } else if (draft.mode === "full") html = pages.fullDocument(code, draft, req.body?.language || req.query.lang);
   else if (pages.STATIC.has(code)) html = pages.staticDocument(code, draft);
   else {
     const data = commonData(req, { statusCode: code, errorKey: String(code), custom: draft });

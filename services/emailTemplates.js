@@ -7,6 +7,7 @@ const email = require("./email");
 const emailLayout = require("./emailLayout");
 const noticeEmail = require("./noticeEmail");
 const AppError = require("./appError");
+const documentHtml = require("./documentHtml");
 const ACTION_LABELS = {
   verification: "Xác minh email",
   reset: "Đặt lại mật khẩu",
@@ -92,6 +93,7 @@ const LINK_REQUIRED = [
   "update_deployed"
 ];
 const ALLOWED = new Set(["name", "appName", "link", "expiry", "time", "message", "ip", "userAgent", "code"]);
+const HTML_VARIABLES = [...ALLOWED, "year", "subject", "language"];
 const keyFor = kind => "email_template_" + kind;
 function validate(kind, source) {
   if (!Object.hasOwn(DEFAULTS, kind) || !source || typeof source !== "object" || Array.isArray(source))
@@ -131,22 +133,21 @@ function validate(kind, source) {
   if (source.mode === "full") {
     result.mode = "full";
     result.html = {};
-    result.css = String(source.css || "");
+    result.css = source.css ?? "";
     result.layout = source.layout === "standalone" ? "standalone" : "common";
+    const requiredVariable = LINK_REQUIRED.includes(kind)
+      ? "{{link}}"
+      : kind === "login_approval"
+        ? "{{code}}"
+        : undefined;
     for (const lang of ["vi", "en"]) {
-      const clean = require("./documentHtml").validate(source.html?.[lang] || "", result.css, [
-        ...ALLOWED,
-        "year",
-        "subject",
-        "language"
-      ]);
-      if (
-        !clean.html.trim() ||
-        (LINK_REQUIRED.includes(kind) && !clean.html.includes("{{link}}")) ||
-        (kind === "login_approval" && !clean.html.includes("{{code}}")) ||
-        (kind !== "login_approval" && clean.html.includes("{{code}}"))
-      )
-        throw new AppError(400, "errors.validation");
+      const clean = documentHtml.validate(source.html?.[lang] ?? "", result.css, HTML_VARIABLES, {
+        language: lang,
+        required: true,
+        requiredVariable
+      });
+      if (kind !== "login_approval" && clean.html.includes("{{code}}"))
+        throw new AppError(400, "layout.document_variable", { language: lang.toUpperCase() });
       result.html[lang] = clean.html;
       result.css = clean.css;
     }

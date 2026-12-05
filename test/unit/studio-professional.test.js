@@ -47,6 +47,49 @@ test("Visual URL properties accept intended links and reject executable or embed
     assert.equal(studio.validUrl(url), false);
   assert.equal(studio.validUrl("mailto:owner@example.invalid", true), false);
 });
+test("Email and HTTP layout save validate the actual field and required placeholder", () => {
+  const templates = require("../../services/documentTemplates");
+  const id = "http:layout";
+  const draft = { ...templates.defaults(id), mode: "full", css: " ".repeat(80 * 1024) };
+  assert.equal(templates.validate(id, draft).css, draft.css);
+  assert.throws(() => templates.validate(id, { ...draft, html: { ...draft.html, en: "<main></main>" } }), {
+    i18nKey: "layout.document_required_variable",
+    vars: { language: "EN", variable: "{{body}}" }
+  });
+  assert.throws(() => templates.validate(id, { ...draft, html: { ...draft.html, en: '<link rel="icon">' } }), {
+    i18nKey: "layout.document_tag",
+    vars: { language: "EN", tag: "link" }
+  });
+});
+
+test("Large revisions keep the newest Studio history within BSON capacity", () => {
+  const keep = require("../../services/studioDocumentHistory");
+  const rows = Array.from({ length: 20 }, (_, id) => ({ id, published: "x".repeat(1024 * 1024) }));
+  assert.deepEqual(
+    keep(rows).map(x => x.id),
+    [12, 13, 14, 15, 16, 17, 18, 19]
+  );
+  assert.throws(() => keep.assertFits({ draft: "x".repeat(16 * 1024 * 1024) }), {
+    statusCode: 413,
+    i18nKey: "layout.project_too_large"
+  });
+});
+
+test("Website Studio reports delegated fragment size and rejects malformed page rows", () => {
+  const layout = require("../../services/siteLayout");
+  const editorPolicy = require("../../services/adminEditorPolicy");
+  editorPolicy.run({ role: "user" }, () => {
+    assert.equal(layout.cleanHtml("a".repeat(80 * 1024)).length, 80 * 1024);
+    assert.throws(() => layout.cleanHtml("a".repeat(16 * 1024 * 1024 + 1)), {
+      statusCode: 413,
+      i18nKey: "layout.fragment_too_large",
+      vars: { limit: 16 }
+    });
+  });
+  assert.throws(() => layout.normalize({ ...layout.defaults(), pages: [null] }), { i18nKey: "layout.invalid" });
+  assert.throws(() => layout.normalize({ ...layout.defaults(), navigation: [null] }), { i18nKey: "layout.invalid" });
+});
+
 test("Scoped Admin dictionaries include the Studio and operations namespaces", () => {
   const service = require("../../services/frontendI18n");
   const keys = service.select(["/api/admin/assets/js/admin.js"]);

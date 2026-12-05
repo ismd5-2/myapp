@@ -45,7 +45,10 @@ test("layout sanitizer preserves safe formatting and removes executable content"
     /script|iframe|onclick|onerror|javascript:|<form|<input|position|background-image|id="admin"|data-admin/
   );
   assert.throws(() => layout.cleanHtml("<%= process.env.JWT_SECRET %>"));
-  assert.throws(() => layout.cleanHtml("x".repeat(65537)));
+  assert.throws(() => layout.cleanHtml("x".repeat(16 * 1024 * 1024 + 1)), {
+    statusCode: 413,
+    i18nKey: "layout.fragment_too_large"
+  });
   assert.throws(() => layout.normalize({ ...layout.defaults(), unexpected: {} }));
 });
 test("layout placeholder values are escaped and sanitized in attribute context", () => {

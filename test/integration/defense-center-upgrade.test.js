@@ -55,6 +55,35 @@ test(
     const center = "security-defense";
     const ordinary = await call("error-pages/403");
     let state = await call(studio);
+    const pasted = {
+      ...state.draft,
+      mode: "full",
+      html: { ...state.starterHtml, vi: '<link rel="icon" href="/media/logos/favicon.ico">' + state.starterHtml.vi }
+    };
+    const rejected = await api.request("/api/admin/" + studio + "/save", "POST", {
+      revision: state.revision,
+      draft: pasted
+    });
+    assert.equal(rejected.status, 400);
+    assert.equal(rejected.payload.messageKey, "layout.document_tag");
+    assert.match(rejected.payload.message, /link/);
+    assert.equal((await call(studio)).revision, state.revision);
+    const largeDraft = {
+      ...state.draft,
+      mode: "full",
+      css: " ".repeat(80 * 1024),
+      html: state.starterHtml
+    };
+    const largeSaved = await call(studio + "/save", "POST", { revision: state.revision, draft: largeDraft });
+    assert.equal(largeSaved.draft.css.length, 80 * 1024);
+    state.revision = largeSaved.revision;
+    const tooLarge = await api.request("/api/admin/" + studio + "/save", "POST", {
+      revision: state.revision,
+      draft: { ...largeDraft, css: " ".repeat(state.sourceLimits.css + 1) }
+    });
+    assert.equal(tooLarge.status, 413);
+    assert.equal(tooLarge.payload.messageKey, "layout.document_css_size");
+    assert.equal((await call(studio)).revision, state.revision);
     state.draft.title.en = "Fixture publication";
     state = await call(studio + "/save", "POST", { revision: state.revision, draft: state.draft });
     const preview = await call(studio + "/preview", "POST", { draft: state.draft, language: "en" });
@@ -97,6 +126,14 @@ test(
           lang === "en" ? "Fixture publication" : state.draft.title.vi
         );
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.ok(await page.$(".defense-visual svg"));
+        assert.ok(await page.$("head style"));
+        assert.equal(await page.$('head link[rel="stylesheet"]'), null);
+        const grid = await page.$eval(
+          ".defense-layout",
+          el => getComputedStyle(el).gridTemplateColumns.split(" ").length
+        );
+        assert.equal(grid, width <= 700 ? 1 : 2);
         await page.click("#copy");
         await page.waitForFunction(() => !!document.querySelector("#status").textContent);
         await page.close();
@@ -110,6 +147,12 @@ test(
     state = await call(studio + "/publish", "POST", { revision: state.revision });
     assert.doesNotMatch(await (await block()).text(), /Fixture publication/);
     assert.deepEqual(await call("error-pages/403"), ordinary);
+    const shieldDraft = { ...state.draft, mode: "full", layout: "standalone", html: state.starterHtml, css: "" };
+    state = await call(studio + "/save", "POST", { revision: state.revision, draft: shieldDraft });
+    assert.equal(state.draft.html.vi, shieldDraft.html.vi);
+    const shieldPreview = await call(studio + "/preview", "POST", { draft: state.draft, language: "vi" });
+    assert.match(shieldPreview.html, /defense-visual/);
+    assert.match(shieldPreview.html, /request-id/);
     const respond = async row => {
       const path = center + "/events/" + row._id + "/action";
       const scope = await call(path);

@@ -136,5 +136,31 @@
   window.addEventListener("app:page-unloading", () => {
     for (const item of records.values()) item.dispose();
   });
-  App.editors = Object.freeze({ open, close, attach });
+  let sourceCount = 0;
+  function sourceMeter(input, limit = () => null) {
+    const output = document.createElement("output");
+    output.id = "studio-source-size-" + ++sourceCount;
+    output.dataset.studioBytes = "";
+    output.className = "form-text d-block mt-0 mb-3";
+    const descriptions = (input.getAttribute("aria-describedby") || "").split(/\s+/).filter(Boolean);
+    input.setAttribute("aria-describedby", [...descriptions, output.id].join(" "));
+    const encoder = new TextEncoder();
+    function refresh() {
+      const bytes = encoder.encode(input.value).byteLength;
+      const max = limit();
+      const format = value => {
+        const mib = value >= 1024 * 1024;
+        const amount = value / (mib ? 1024 * 1024 : 1024);
+        return amount.toLocaleString(undefined, { maximumFractionDigits: 2 }) + (mib ? " MiB" : " KiB");
+      };
+      const label = max
+        ? App.t("layout.source_bytes_limit", { used: format(bytes), limit: format(max) })
+        : App.t("layout.source_bytes", { used: format(bytes) });
+      if (output.textContent !== label) output.textContent = label;
+      output.classList.toggle("text-danger", Boolean(max && bytes > max));
+    }
+    input.addEventListener("input", refresh);
+    return { output, refresh };
+  }
+  App.editors = Object.freeze({ open, close, attach, sourceMeter });
 })();
