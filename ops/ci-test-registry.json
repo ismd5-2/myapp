@@ -617,6 +617,7 @@
     "test/unit/http-error-pages.test.js",
     "test/unit/i18n.test.js",
     "test/unit/incident-center.test.js",
+    "test/unit/internal-readiness.test.js",
     "test/unit/internet-tools-part1.test.js",
     "test/unit/internet-tools-part10.test.js",
     "test/unit/internet-tools-part2.test.js",
