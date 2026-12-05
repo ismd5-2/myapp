@@ -10,6 +10,16 @@ The Admin Workbench uses opaque, scoped cursors for ID order. Other sorts retain
 
 Repository production, GitHub App và hồ sơ dùng chung cấu hình đang kích hoạt. Code Editor xem trước đích và diff, giữ biên nhận phát hành và tiếp tục bước tạo PR trên nhánh đã xác minh. Xem [hướng dẫn phát hành](CODE_EDITOR_PUBLISH.md) và [cấu hình App](GITHUB_APP_MANAGEMENT.md). Kết quả kiểm thử và phát hành được ghi theo SHA.
 
+PR #538 bổ sung bản nháp nguồn, kiểm tra main và kết nối đích, chuẩn bị hồ sơ ứng viên mà nguồn đang dùng vẫn hoạt động, và đối soát khi yêu cầu kích hoạt mất phản hồi. Phiếu chuyển nguồn ghi rõ khi ID hoặc chủ sở hữu đích chưa khớp chính sách phát hành. Kết quả triển khai và nghiệm thu thực tế sẽ được ghi trên PR theo SHA.
+
+Các thao tác trên host dùng danh tính đã lưu trong hồ sơ Production để giới hạn token, xác minh repository của run và biên nhận, và chặn tiếp tục Push GitHub khi revision nguồn đã đổi.
+
+Một đích được chính sách hiện hành chấp thuận có thể tạo lượt kiểm tra hồ sơ từ bản nháp đã xác minh. Host đối chiếu lại revision, App, runtime và hồ sơ active trước khi kích hoạt. Khôi phục đối chiếu danh tính hồ sơ trước. Nếu khác repository ID, host kiểm tra phiếu chuyển nguồn và revision hồ sơ còn hạn.
+
+Nguồn khác ID có phê duyệt độc lập trong vault, gắn với repository, chủ sở hữu, chế độ hiển thị, GitHub App và SHA đã kiểm tra. Dashboard hiển thị kết quả đối chiếu. Host yêu cầu phê duyệt còn hiệu lực khi xác minh CI hoặc gửi thao tác phát hành cho nguồn khác ID đang active.
+
+Với nguồn khác ID, máy Production đối chiếu deploy key chỉ đọc của đích và kiểm tra SHA main qua SSH. Phiếu tách bằng chứng SSH khỏi kết quả GitHub API. Sau đó, host có thể chạy kiểm tra Actions chỉ đọc và đối chiếu nội dung workflow, SHA, run, attempt cùng App bot. Kết nối từ runner vào Production và quyền triển khai tiếp tục dùng các cổng phát hành hiện hành.
+
 ## Giám sát & sự cố — 2026-12-01
 
 SLO & công suất tách lịch sử theo khoảng, giữ số liệu cục bộ khi nguồn cụm lỗi và giữ sự cố đang mở khi chưa có số đo phục hồi. Chẩn đoán trả kết quả cùng ngưỡng cho từng phép kiểm tra. Truy vết tính p95 trên API hoàn tất của máy đang phục vụ, tách mức cảnh báo và hỗ trợ lọc span. [Phạm vi rà soát và nghiệm thu](ADMIN_MONITORING_UPGRADE.md).

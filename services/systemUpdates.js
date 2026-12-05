@@ -130,6 +130,16 @@ function allowed(command) {
     /^production-scope-table [a-f0-9]{64} (0|[1-9][0-9]{0,6}) [1-9][0-9]{0,2} [A-Za-z0-9_-]{1,534}$/.test(command) ||
     command === "production-setup-status" ||
     /^production-app (status|save|test|apply|restore)$/.test(command) ||
+    /^production-source read [a-f0-9]{24}$/.test(command) ||
+    /^production-source verify-current [a-f0-9]{24} [a-f0-9]{32}$/.test(command) ||
+    /^production-source (prepare-transition|check-destination|check-actions) [a-f0-9]{24} [1-9][0-9]{0,9} [a-f0-9]{32}$/.test(
+      command
+    ) ||
+    /^production-source discard [a-f0-9]{24} (0|[1-9][0-9]{0,9}) [a-f0-9]{32}$/.test(command) ||
+    /^production-source save [a-f0-9]{24} (0|[1-9][0-9]{0,9}) [a-f0-9]{32} (active|draft) [1-9][0-9]{0,15} [a-f0-9]{64}$/.test(
+      command
+    ) ||
+    /^production-repositories (active|draft) [a-f0-9]{24} [1-9][0-9]{0,2}(?: [1-9][0-9]{0,15})?$/.test(command) ||
     /^production-profiles (preview|cleanup)$/.test(command) ||
     /^github-center (branches|commits|issues|pulls|runs|releases|tags|workflows) [1-9][0-9]{0,2}$/.test(command) ||
     command === "github-center-issue" ||
@@ -137,7 +147,13 @@ function allowed(command) {
     command === "github-center-detail" ||
     /^github-center-run [1-9][0-9]{0,14}$/.test(command) ||
     /^production-deploy [a-f0-9]{40}$/.test(command) ||
-    /^production-setup (?:stage|check|replace) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32}$/.test(
+    /^production-setup stage [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32}(?: [a-f0-9]{24} [1-9][0-9]{0,9})?$/.test(
+      command
+    ) ||
+    /^production-setup (?:check|replace) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32}$/.test(
+      command
+    ) ||
+    /^production-setup restore [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32} (0|[1-9][0-9]{0,9})(?: [a-f0-9]{24} [1-9][0-9]{0,9})?$/.test(
       command
     ) ||
     /^production-setup retry [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_ [a-f0-9]{32}$/.test(
@@ -368,7 +384,33 @@ function setupEnvelope(data) {
         item.status === "completed" &&
         item.conclusion === "success"
     );
-  const invalidProof = setup.status === "verified_waiting_activation" && !verified;
+  const sha = match(setup.sha, /^[a-f0-9]{40}$/);
+  const savedRunId = time(setup.runId);
+  const savedAttempt = time(setup.attempt);
+  const reconciled =
+    setup.activationPending === true &&
+    setup.canActivate === true &&
+    setup.activationReason === "activation_reconcile_required" &&
+    !!candidateId &&
+    !!canonicalName &&
+    canonicalName === repository &&
+    !!sha &&
+    !!savedRunId &&
+    !!savedAttempt &&
+    !checkError;
+  const invalidProof = setup.status === "verified_waiting_activation" && !verified && !reconciled;
+  const retained = setup.restorableProfile;
+  const retainedName = match(retained?.repository, repositoryName);
+  const retainedExpiresAt = time(retained?.expiresAt);
+  const restorableProfile =
+    retainedName &&
+    retainedName === configuredName &&
+    Number.isSafeInteger(retained.revision) &&
+    retained.revision >= 0 &&
+    retained.revision < revision &&
+    retainedExpiresAt
+      ? { repository: retainedName, revision: retained.revision, expiresAt: retainedExpiresAt }
+      : null;
   return {
     version: 2,
     revision,
@@ -381,14 +423,17 @@ function setupEnvelope(data) {
       operationId: match(setup.operationId, /^[a-f0-9]{32}$/),
       activeRepository: configuredName,
       activeProfile: match(setup.activeProfile, profileName),
-      sha: match(setup.sha, /^[a-f0-9]{40}$/),
+      sha,
       appConfigured: setup.appConfigured === true,
+      canDirectSetup: setup.canDirectSetup !== false,
+      restorableProfile,
+      restore: setup.restore === true,
       step: step(setup.step),
       requestedAt: time(setup.requestedAt),
       updatedAt: time(setup.updatedAt),
       expiresAt: time(setup.expiresAt),
-      runId: runId || time(setup.runId),
-      attempt: attempt || time(setup.attempt),
+      runId: runId || savedRunId,
+      attempt: attempt || savedAttempt,
       check,
       setupError: error(setup.setupError),
       checkError,
@@ -402,7 +447,7 @@ function setupEnvelope(data) {
         !!canonicalName &&
         canonicalName === repository &&
         !checkError &&
-        verified,
+        (verified || reconciled),
       timeline: (Array.isArray(setup.timeline) ? setup.timeline : [])
         .filter(item => setupStatuses.includes(item?.phase) && time(item.at))
         .slice(-16)
@@ -466,7 +511,9 @@ async function run(command, input = "") {
       () => finish(new AppError(504, "errors.timeout")),
       command.startsWith("production-setup ") ||
         command.startsWith("production-app ") ||
-        command.startsWith("production-profiles ")
+        command.startsWith("production-profiles ") ||
+        command.startsWith("production-source ") ||
+        command.startsWith("production-repositories ")
         ? 180000
         : command === "production-status" || command === "production-setup-status"
           ? 55000

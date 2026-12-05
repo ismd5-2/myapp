@@ -8,6 +8,32 @@ Updater cài thêm `production-app.php`, `production-profiles.php` và bộ `qua
 
 Thiết lập lặp cùng cấu hình giữ prefix. Kiểm tra kết nối dùng cùng prefix với operation ID riêng và digest của bộ thông tin kết nối; Kích hoạt chỉ nhận bằng chứng đúng lượt. Tạo hồ sơ thay thế tạo ứng viên riêng, không xoay khóa SSH ngầm. Thay PEM GitHub App thực hiện trong form App, không làm tăng nhóm SSH nếu thông tin kết nối không đổi.
 
+### Kiểm tra sơ bộ nguồn phát hành qua GitHub App
+
+Mở danh sách repository trong Repository Production để kiểm tra nguồn Public hoặc Private qua App đang dùng hoặc App nháp của quản trị viên. Host cần đồng bộ update-agent.php và production-app.php qua pipeline hiện có. Kiểm tra sơ bộ hiển thị danh tính và SHA. Khi lưu nháp, máy chủ kiểm tra lại dữ liệu GitHub và ghi bản nháp theo quản trị viên với mode 0600 trong thư mục trạng thái Production. Lượt kiểm tra và lưu nháp chỉ sử dụng quyền đọc GitHub. [Chi tiết thao tác](docs/GITHUB_APP_MANAGEMENT.md#danh-sách-repository-và-kiểm-tra-sơ-bộ)
+
+Mục **Xác minh nguồn đang dùng** đối chiếu cấu hình active với GitHub App và lưu mốc hồ sơ đang chạy. Mốc gồm SHA của main quan sát từ GitHub cùng SHA, run và attempt của kiểm tra kết nối đã ghi nhận. Runtime SHA vẫn được kiểm riêng sau triển khai.
+
+Mục **Kiểm tra chuyển nguồn** cần mốc nguồn đang dùng đã xác minh và bản nháp còn hiệu lực. Host kiểm tra runtime/Fleet và quan hệ lịch sử giữa SHA đang chạy và SHA main của đích. Nếu chưa đọc được lịch sử, main đích đi lùi hoặc lịch sử phân nhánh, xem lại dữ liệu trước khi thực hiện bước kết nối và phát hành.
+
+Mục **Kiểm tra kết nối đích** đối chiếu lại SHA main sau khi kiểm tra lịch sử commit đạt. Repository khác ID cần phê duyệt trên host và deploy key chỉ đọc riêng để xác minh kết nối SSH từ Production tới GitHub. Thao tác tạm hoãn khi còn lượt triển khai hoặc ghi bằng chứng phát hành đang hoạt động ở một trong hai nguồn.
+
+Với repository được chính sách phát hành hiện hành chấp thuận qua App đang dùng, chọn **Kiểm tra hồ sơ nguồn đã xác minh** để gửi lượt kiểm tra hồ sơ. Máy chủ đối chiếu lại bản nháp, App, SHA runtime, main và hồ sơ đang dùng khi tạo ứng viên và trước khi kích hoạt. Nếu bản nháp hoặc mốc xác minh thay đổi, kiểm tra lại trước khi tạo ứng viên mới.
+
+Repository khác ID cần phê duyệt riêng trong vault trên host. Phê duyệt được đối chiếu với danh tính GitHub, App và SHA main đã kiểm tra. Các cổng CI, Lab và triển khai tiếp tục xác minh bằng chứng của bản phát hành. [Định dạng phê duyệt và cách đối chiếu](docs/GITHUB_APP_MANAGEMENT.md#phê-duyệt-nguồn-trên-host)
+
+Sau khi có phê duyệt và kết nối đích đã được kiểm tra, chọn **Chạy kiểm tra Actions tại đích**. Workflow kiểm tra danh tính và SHA của đích trên runner GitHub-hosted. Host lưu biên nhận theo ID repository, SHA, run và attempt sau khi job trả đúng SHA. Với phiếu cũ chưa đủ phạm vi, làm mới kiểm tra để đọc lại lượt đã ghi. Kiểm tra SSH tới máy Production tiếp tục qua workflow riêng.
+
+Mục **Nguồn Production trước** hiện SHA kết nối, lượt kiểm tra và hạn giữ hồ sơ khi có bằng chứng. Với hồ sơ trước cùng repository và chế độ Public/Private, dùng **Kiểm tra hồ sơ trước** khi còn hạn và có cấu hình đã xác minh, sau đó chọn **Kích hoạt** khi lượt kiểm tra mới đạt. Thao tác dùng lại nhóm secrets đã lưu. Rollback phiên bản đang chạy dùng quy trình phục hồi runtime riêng. Đối soát xong mọi lượt kích hoạt đang chờ trước khi dùng bằng chứng nguồn.
+
+Nếu yêu cầu kích hoạt mất phản hồi và Dashboard hiện cần đối soát, xác nhận lại cùng ứng viên. Host đọc lại biến trên GitHub và dùng biên nhận SHA, run và attempt đã lưu nếu GitHub đã ghi đúng prefix. Nhóm secrets được dọn theo ID repository và môi trường đã ghi trong sổ hồ sơ.
+
+Updater và Code Editor đọc ID repository từ hồ sơ Production đã xác minh trên host. Giữ bản ghi provision cùng vault khi sao lưu hoặc chuyển VPS. Biên nhận nguồn mới phải khớp ID, owner, chế độ hiển thị và kết quả kiểm tra kết nối trước khi dùng để tra CI hoặc phát hành.
+
+Khi workflow kiểm tra kết nối runner dùng phạm vi repository đã cấu hình, `QUANGIT_PRODUCTION_REPOSITORY_ID` là biến GitHub Actions chứa ID đã duyệt. Workflow đối chiếu biến này với `repository_id` trong yêu cầu, danh tính GitHub thực tế, và SHA của nhánh `main` được bảo vệ trước bước SSH. Hồ sơ hiện hành có thể tiếp tục dùng yêu cầu legacy khi biến còn trống. Phê duyệt nguồn và các cổng phát hành được kiểm tra riêng.
+
+Khi kiểm chứng nguồn khác ID, host đọc main được bảo vệ và đối chiếu lượt Deploy theo repository, SHA và lần thử đã chạy gate. Với nguồn Public, host cũng kiểm tra chính sách môi trường riêng. Phiếu chuyển nguồn có thể kiểm lại hồ sơ cũ còn hạn theo đúng revision lưu trữ. Cổng workflow Deploy và thông tin xác thực SSH của nguồn mới vẫn cần nghiệm thu trước khi phát hành.
+
 ## Ghi chú cập nhật — 01/12/2026 / core 1.82.0
 
 Dashboard và email lấy tóm tắt từ phần thêm của `CHANGELOG.md` giữa baseline runtime và target main. Nếu không có ghi chú mới, hệ thống dùng tiêu đề commit; thiếu Git object hoặc hai SHA không cùng lịch sử thì hiện chưa có thông tin. Mỗi tóm tắt tối đa 12 mục, mỗi mục tối đa 600 ký tự. Lịch sử chứa 12 commit main theo first-parent, mỗi mục so với cha thứ nhất; đây không phải danh sách semantic tag. Số core nằm ở `package.json`; cập nhật bằng `npm version <version> --no-git-tag-version --ignore-scripts` để đồng bộ lockfile khi phát hành thay đổi người dùng. Git SHA phân biệt những build cùng số phiên bản.

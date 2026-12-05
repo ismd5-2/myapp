@@ -1795,6 +1795,105 @@ router.get("/system/updates/github-app", async (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.apiSuccess(await require("../services/githubAppConfig").read());
 });
+router.get(
+  "/system/updates/repositories",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 20, scope: "admin-production-repositories" }),
+  async (req, res) => {
+    const permissions = require("../services/adminPermissions");
+    if (!permissions.can(req.user, "updates.read") || !permissions.can(req.user, "secrets.read"))
+      throw new AppError(403, "errors.forbidden");
+    const { source = "active", page = "1", repositoryId } = req.query;
+    const actor = String(req.user._id);
+    if (
+      !["active", "draft"].includes(source) ||
+      !/^[a-f0-9]{24}$/.test(actor) ||
+      typeof page !== "string" ||
+      !/^[1-9][0-9]{0,2}$/.test(page) ||
+      (repositoryId !== undefined &&
+        (page !== "1" || typeof repositoryId !== "string" || !/^[1-9][0-9]{0,15}$/.test(repositoryId)))
+    )
+      throw new AppError(400, "errors.validation");
+    if (
+      source === "draft" &&
+      (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
+    )
+      throw new AppError(403, "errors.forbidden");
+    const command = ["production-repositories", source, actor, page];
+    if (repositoryId) command.push(repositoryId);
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.systemUpdates.run(command.join(" ")));
+  }
+);
+router.get("/system/updates/repository-source", async (req, res) => {
+  const permissions = require("../services/adminPermissions");
+  if (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
+    throw new AppError(403, "errors.forbidden");
+  const actor = String(req.user._id);
+  if (!/^[a-f0-9]{24}$/.test(actor)) throw new AppError(400, "errors.validation");
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.systemUpdates.run("production-source read " + actor));
+});
+router.post(
+  "/system/updates/repository-source",
+  recentAuth,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "admin-production-repository-source" }),
+  async (req, res) => {
+    const permissions = require("../services/adminPermissions");
+    if (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
+      throw new AppError(403, "errors.forbidden");
+    const { action, operationId, revision, source, repositoryId, selection } = req.body || {};
+    const actor = String(req.user._id);
+    if (
+      !/^[a-f0-9]{24}$/.test(actor) ||
+      !["save", "discard", "verify-current", "prepare-transition", "check-destination", "check-actions"].includes(
+        action
+      ) ||
+      typeof operationId !== "string" ||
+      !/^[a-f0-9]{32}$/.test(operationId) ||
+      !Number.isSafeInteger(revision) ||
+      revision < 0 ||
+      revision > 9999999999 ||
+      (["prepare-transition", "check-destination", "check-actions"].includes(action) && revision < 1)
+    )
+      throw new AppError(400, "errors.validation");
+
+    const command =
+      action === "verify-current"
+        ? ["production-source", action, actor, operationId]
+        : ["production-source", action, actor, revision, operationId];
+    if (action === "save") {
+      if (
+        !["active", "draft"].includes(source) ||
+        typeof repositoryId !== "string" ||
+        !/^[1-9][0-9]{0,15}$/.test(repositoryId) ||
+        typeof selection !== "string" ||
+        !/^[a-f0-9]{64}$/.test(selection)
+      )
+        throw new AppError(400, "errors.validation");
+      command.push(source, repositoryId, selection);
+    }
+    const recorded = await services.audit.record(req, {
+      action: "system.repository_source_requested",
+      resource: "system",
+      target: operationId,
+      metadata: { operation: action, ...(action === "save" ? { repositoryId } : {}), revision }
+    });
+    if (!recorded) throw new AppError(503, "errors.service_unavailable");
+    const result = await services.systemUpdates.run(command.join(" "));
+    await services.audit.record(req, {
+      action: "system.repository_source_completed",
+      resource: "system",
+      target: operationId,
+      metadata: {
+        operation: action,
+        revision: result.revision,
+        ...(action === "check-actions" ? { actionsStatus: result.transition?.actions?.status || null } : {})
+      }
+    });
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(result);
+  }
+);
 router.post(
   "/system/updates/github-app",
   recentAuth,
@@ -1852,16 +1951,26 @@ router.post(
     const permissions = require("../services/adminPermissions");
     if (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
       throw new AppError(403, "errors.forbidden");
-    const { repository, action, confirm, candidateId, requestId, operationId } = req.body || {};
-    const fresh = ["stage", "check", "replace"].includes(action);
+    const { repository, action, confirm, candidateId, requestId, operationId, restoreRevision, sourceRevision } =
+      req.body || {};
+    const actor = String(req.user._id);
+    const fresh = ["stage", "check", "replace", "restore"].includes(action);
     const dispatch = fresh || action === "retry";
     if (
       typeof repository !== "string" ||
       !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repository) ||
-      !["stage", "check", "replace", "retry", "activate", "cancel"].includes(action) ||
+      !["stage", "check", "replace", "restore", "retry", "activate", "cancel"].includes(action) ||
       (!fresh && (typeof candidateId !== "string" || !/^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/.test(candidateId))) ||
       (operationId !== undefined && (typeof operationId !== "string" || !/^[a-f0-9]{32}$/.test(operationId))) ||
       (dispatch && (typeof requestId !== "string" || !/^[a-f0-9]{32}$/.test(requestId))) ||
+      (action === "restore" &&
+        (!Number.isSafeInteger(restoreRevision) || restoreRevision < 0 || restoreRevision > 9999999999)) ||
+      (sourceRevision !== undefined &&
+        (!["stage", "restore"].includes(action) ||
+          !/^[a-f0-9]{24}$/.test(actor) ||
+          !Number.isSafeInteger(sourceRevision) ||
+          sourceRevision < 1 ||
+          sourceRevision > 9999999999)) ||
       confirm !== "PRODUCTION_SETUP"
     )
       throw new AppError(400, "errors.validation");
@@ -1872,7 +1981,9 @@ router.post(
       metadata: {
         operation: action,
         candidateId: fresh ? null : candidateId,
-        requestId: dispatch ? requestId : null
+        requestId: dispatch ? requestId : null,
+        ...(action === "restore" ? { restoreRevision } : {}),
+        ...(sourceRevision !== undefined ? { sourceRevision } : {})
       }
     });
     if (!recorded) throw new AppError(503, "errors.service_unavailable");
@@ -1880,6 +1991,8 @@ router.post(
     if (!fresh) command.push(candidateId);
     if (dispatch) command.push(requestId);
     else if (operationId) command.push(operationId);
+    if (action === "restore") command.push(restoreRevision);
+    if (sourceRevision !== undefined) command.push(actor, sourceRevision);
     const started = Date.now();
     let result;
     try {

@@ -1,3 +1,25 @@
+## 1.96.0 — Chọn và khôi phục nguồn Production
+
+- Biên nhận kiểm tra Actions tại nguồn đích khớp repository ID, SHA main, run và attempt trước khi cho phép chuẩn bị hồ sơ.
+- GitHub Center, quản lý cập nhật, xác minh CI và Code Editor đối chiếu repository ID từ hồ sơ Production đã kích hoạt. Lượt chạy và yêu cầu cũ giữ danh tính nguồn ban đầu.
+- Repository Production liệt kê các nguồn Public và Private mà GitHub App được cấp quyền. Kiểm tra sơ bộ hiển thị owner, repository ID, main SHA, trạng thái workflow và môi trường phát hành Public. Bản nháp nguồn được lưu riêng cho quản trị viên và được kiểm tra lại qua GitHub trước khi ghi.
+- Có thể xác minh nguồn Production hiện tại và lưu mốc đối chiếu với hồ sơ đang dùng trên GitHub.
+- Kiểm tra chuyển nguồn đối chiếu lịch sử commit của bản nháp với runtime đã xác minh và lưu kết quả theo revision.
+- Khi chuyển sang repository khác ID, kiểm tra kết nối đích phân biệt dữ liệu GitHub API với bằng chứng máy Production đọc đúng SHA main qua SSH bằng deploy key chỉ đọc của đích.
+- Phiếu chuyển nguồn hiển thị lý do chính sách phát hành còn chặn đích đã xác minh kết nối.
+- Repository khác ID được đối chiếu với phê duyệt lưu riêng trên host. Xác minh CI và các lệnh phát hành trên host kiểm tra lại phê duyệt trước khi sử dụng nguồn đó.
+- Chạy và đối soát lượt Actions chỉ đọc ở repository đích với workflow và SHA đã xác minh.
+- Kiểm tra kết nối từ runner đối chiếu repository ID, chế độ hiển thị và SHA main qua API chỉ đọc trước bước SSH. Khi có phạm vi ID đã cấu hình, SHA phải thuộc main đang được bảo vệ.
+- Biên nhận kết nối của repository khác ID cần bước xác minh nguồn và bước SSH hoàn tất trong cùng lượt chạy và lần thử.
+- Gate trên host đối chiếu Deploy của nguồn khác ID với nhánh main được bảo vệ, repository và lần thử chính xác. Khôi phục theo phiếu chuyển nguồn dùng đúng revision hồ sơ trước đã lưu.
+- Repository Production giữ riêng bằng chứng kết nối của nguồn đang dùng và hiển thị bằng chứng cùng hạn giữ hồ sơ của nguồn trước.
+- Trang Repository Production truy vấn theo ID của hồ sơ đang dùng. Ứng viên thuộc repository khác cần kiểm tra chuyển nguồn trước khi thao tác.
+- Dashboard nhận hồ sơ trước còn hạn và biên nhận kích hoạt đã được host đối soát để tiếp tục thao tác sau khi mất phản hồi.
+- Kiểm tra hồ sơ nguồn đã xác minh dùng bản nháp, SHA và hồ sơ đang dùng đã đối chiếu khi tạo ứng viên và kích hoạt.
+- Hồ sơ Production trước còn hạn trên cùng repository có thể được kiểm tra lại và khôi phục bằng nhóm secrets đã lưu.
+- Khi GitHub đã đổi hồ sơ nhưng mất phản hồi, có thể đối soát cùng thao tác và lưu bằng chứng ban đầu. Dọn hồ sơ chỉ xử lý nhóm thuộc đúng repository và môi trường.
+- Bộ xác minh CI trên host đối chiếu lượt Deploy Public với tên, ID repository, SHA và lần thử của nguồn đang dùng. Bằng chứng khôi phục lịch sử vẫn gắn với nguồn đã phát hành.
+
 ## 1.95.0 — Studio Giao diện 16 MiB
 
 - Studio phân biệt lỗi nội dung với lỗi vượt dung lượng, hiển thị dung lượng UTF-8 khi nhập mã và hỗ trợ Ctrl/Cmd+S trong trình chỉnh sửa email và trang lỗi.

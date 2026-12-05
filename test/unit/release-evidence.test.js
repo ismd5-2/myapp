@@ -134,7 +134,7 @@ test(
       display_title: "Full CI " + sha,
       path: ".github/workflows/full-ci.yml",
       head_branch: "main",
-      repository: { full_name: "issha4/myapp" },
+      repository: { full_name: "issha4/myapp", id: 1414460988 },
       event: "workflow_dispatch",
       status: "completed",
       conclusion: "success",
@@ -171,6 +171,7 @@ test(
       );
     }
     assert.equal(JSON.parse(verify(run, jobs).stdout).status, "pass");
+    assert.notEqual(verify({ ...run, repository: { ...run.repository, id: 987654321 } }, jobs).status, 0);
     const suite = (name, attempt, steps, conclusion = "success") => ({
       name,
       run_id: 123,

@@ -157,8 +157,8 @@ test("GitHub Center renders configuration only and cannot embed update/deploy UI
   assert.doesNotMatch(ui, /renderSystemUpdates|admin-updates[.]js|production-deploy/);
   assert.ok(router.includes("/system/updates/github/config"));
   assert.match(router, /res\.apiSuccess\(await services\.systemUpdates\.readSetup\(\)\)/);
-  assert.ok(host.includes("productionInstallationToken()"));
-  assert.ok(host.includes("productionRepoPath(productionRepository())"));
+  assert.ok(host.includes("productionInstallationToken(repositoryId: $id)"));
+  assert.ok(host.includes("productionRepoPath($source['repository'])"));
 });
 
 test("GitHub Center loads the active repository without a legacy-name flash and stages config without deployment", async () => {
@@ -199,8 +199,50 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
     revision: 1,
     observedAt: Date.now(),
     identity: { configuredName: "issmd5/myapp", canonicalName: "issmd5/myapp", status: "current" },
-    setup: { repository: "issmd5/myapp", activeRepository: "issmd5/myapp", status: "active", appConfigured: true }
+    setup: {
+      repository: "issmd5/myapp",
+      activeRepository: "issmd5/myapp",
+      status: "active",
+      appConfigured: true,
+      restorableProfile: {
+        repository: "issmd5/myapp",
+        revision: 7,
+        expiresAt: Math.floor(Date.now() / 1000) + 3600
+      }
+    }
   };
+  const repositories = [
+    {
+      repositoryId: "123",
+      repository: "issmd5/myapp",
+      visibility: "private",
+      owner: "issmd5",
+      ownerId: "381",
+      defaultBranch: "main"
+    },
+    {
+      repositoryId: "456",
+      repository: "issmd5/public-stage",
+      visibility: "public",
+      owner: "issmd5",
+      ownerId: "381",
+      defaultBranch: "main"
+    }
+  ];
+  let sourceDraft = {
+    revision: 0,
+    draft: null,
+    current: { status: "unverified", repository: "issmd5/myapp" },
+    previous: {
+      status: "recorded",
+      repository: "issmd5/previous",
+      connectionSha: "f".repeat(40),
+      runId: 92,
+      attempt: 1,
+      expiresAt: Math.floor(Date.now() / 1000) + 3600
+    }
+  };
+  const selection = "f".repeat(64);
   const calls = [];
   const App = {
     t: key => key,
@@ -214,6 +256,78 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
       if (url === "/api/admin/system/updates/github-app") return { data: { revision: 1, hasKey: true } };
       if (url.startsWith("/api/admin/system/updates/github?"))
         return { data: { repository: "issmd5/myapp", branch: "main", rows: [], next: false } };
+      if (url === "/api/admin/system/updates/repositories?source=active&page=1")
+        return { data: { installationId: "24", page: 1, hasNext: true, repositories } };
+      if (url === "/api/admin/system/updates/repositories?source=active&page=1&repositoryId=456")
+        return {
+          data: {
+            repository: repositories[1],
+            mainSha: "a".repeat(40),
+            selection,
+            sourceApproval: { status: "missing" },
+            checks: { protectedMain: true, deployWorkflow: true, connectionWorkflow: true, publicEnvironment: true }
+          }
+        };
+      if (url === "/api/admin/system/updates/repository-source") {
+        if (options.method === "POST") {
+          assert.equal(options.body.revision, sourceDraft.revision);
+          assert.match(options.body.operationId, /^[0-9a-f]{32}$/);
+          if (options.body.action === "verify-current") {
+            sourceDraft.current = {
+              status: "verified",
+              repository: "issmd5/myapp",
+              visibility: "private",
+              mainSha: "b".repeat(40),
+              connectionSha: "c".repeat(40),
+              runId: 123,
+              attempt: 2,
+              checkedAt: Math.floor(Date.now() / 1000)
+            };
+            return { data: sourceDraft };
+          }
+          if (options.body.action === "prepare-transition") {
+            assert.ok(sourceDraft.draft);
+            sourceDraft.transition = {
+              runtimeSha: "d".repeat(40),
+              targetSha: "a".repeat(40),
+              history: "ancestor",
+              githubChecksPassed: true,
+              checkedAt: Math.floor(Date.now() / 1000),
+              stale: false
+            };
+            return { data: sourceDraft };
+          }
+          if (options.body.action === "check-destination") {
+            assert.ok(sourceDraft.transition);
+            sourceDraft.transition.connectionCheckedAt = Math.floor(Date.now() / 1000);
+            sourceDraft.transition.releasePolicyReason = "repository_id_mismatch";
+            sourceDraft.transition.canStage = false;
+            sourceDraft.transition.sourceApproval = { status: "verified" };
+            sourceDraft.transition.canCheckActions = true;
+            return { data: sourceDraft };
+          }
+          if (options.body.action === "check-actions") {
+            sourceDraft.transition.actions = sourceDraft.transition.actions
+              ? { status: "verified", runId: 908, attempt: 1 }
+              : { status: "unconfirmed" };
+            return { data: sourceDraft };
+          }
+          if (options.body.action === "save") {
+            assert.equal(options.body.source, "active");
+            assert.equal(options.body.repositoryId, "456");
+            assert.equal(options.body.selection, selection);
+          }
+          sourceDraft = {
+            ...sourceDraft,
+            revision: sourceDraft.revision + 1,
+            draft:
+              options.body.action === "save"
+                ? { repository: repositories[1], source: "active", mainSha: "a".repeat(40), stale: false }
+                : null
+          };
+        }
+        return { data: sourceDraft };
+      }
       if (url === "/api/admin/system/updates/setup") {
         configuration = {
           ...configuration,
@@ -226,7 +340,8 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
             status: "verified_waiting_activation",
             candidateId: "QUANGIT_PROD_AAAAAAAAAAAAAAAA_",
             expiresAt: Math.floor(Date.now() / 1000) + 3600,
-            canActivate: true
+            canActivate: true,
+            restore: options.body.action === "restore"
           }
         };
         return { data: configuration };
@@ -266,15 +381,99 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   assert.equal(field.value, "issmd5/myapp");
   const activeLink = elements.find(el => el.tag === "a" && el.href === "https://github.com/issmd5/myapp");
   assert.ok(activeLink, "link must match the active production repository");
-  const stage = elements.find(el => el.dataset.setupAction === "stage");
-  assert.equal(stage.disabled, false);
-  stage.onclick();
+  const catalog = elements.find(
+    el => el.tag === "details" && el.children[0]?.textContent === "update_management.setup.catalog_title"
+  );
+  catalog.open = true;
+  catalog.ontoggle();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(elements.find(el => el.tag === "button" && el.textContent === "issmd5/myapp"));
+  await elements.find(el => el.tag === "button" && el.textContent === "issmd5/public-stage").onclick();
+  assert.ok(elements.find(el => el.textContent === "update_management.setup.catalog_candidate"));
+  assert.ok(elements.find(el => el.textContent === "update_management.setup.catalog_source_approval_missing"));
+  assert.equal(field.value, "issmd5/myapp", "a different repository's preflight does not change the setup field");
+  assert.equal(
+    calls.some(call => call.options.method === "POST"),
+    false
+  );
+  const verifyCurrent = elements.find(
+    el => el.tag === "button" && el.textContent === "update_management.setup.catalog_verify_current"
+  );
+  await verifyCurrent.onclick();
+  assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_current_verified")));
+  assert.ok(elements.find(el => el.textContent?.includes("cccccccc · #123/2")));
+  assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_previous_source")));
+  assert.ok(elements.find(el => el.textContent?.includes("issmd5/previous · ffffffff · #92/1")));
+  assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_previous_recorded")));
+  assert.equal(sourceDraft.revision, 0, "verifying the current source does not change the draft revision");
+  const saveSource = elements.find(
+    el => el.tag === "button" && el.textContent === "update_management.setup.catalog_save_draft"
+  );
+  assert.ok(saveSource);
+  await saveSource.onclick();
+  assert.equal(sourceDraft.draft.repository.repositoryId, "456");
+  const saved = elements.find(el => el.textContent?.includes("update_management.setup.catalog_saved_draft"));
+  assert.ok(saved?.textContent.includes(repositories[1].repository));
+  const prepare = elements.find(
+    el => el.tag === "button" && el.textContent === "update_management.setup.catalog_prepare_transition"
+  );
+  await prepare.onclick();
+  assert.equal(sourceDraft.transition.history, "ancestor");
+  const receipt = elements.find(el => el.textContent?.includes("update_management.setup.catalog_transition_ancestor"));
+  assert.ok(receipt?.textContent.includes("dddddddd") && receipt.textContent.includes("aaaaaaaa"));
+  assert.equal(sourceDraft.revision, 1, "checking the transition does not change the draft revision");
+  const checkDestination = elements.find(
+    el => el.tag === "button" && el.textContent === "update_management.setup.catalog_check_destination"
+  );
+  await checkDestination.onclick();
+  assert.ok(sourceDraft.transition.connectionCheckedAt);
+  assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_destination_checked_at")));
+  assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_release_policy_blocked")));
+  assert.ok(elements.find(el => el.textContent === "update_management.setup.catalog_source_approval_verified"));
+  const startActions = elements.find(el => el.textContent === "update_management.setup.catalog_check_actions");
+  await startActions.onclick();
+  assert.ok(elements.find(el => el.textContent === "update_management.setup.catalog_actions_unconfirmed"));
+  const refreshActions = elements.find(el => el.textContent === "update_management.setup.catalog_refresh_actions");
+  await refreshActions.onclick();
+  assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_actions_verified · #908/1")));
+  assert.ok(elements.find(el => el.href === "https://github.com/issmd5/public-stage/actions/runs/908"));
+  assert.equal(calls.filter(call => call.options.body?.action === "check-actions").length, 2);
+  const stageLabel = "update_management.setup.catalog_stage_verified";
+  assert.ok(!elements.some(el => el.tag === "button" && el.textContent === stageLabel));
+  assert.equal(sourceDraft.revision, 1);
+  const discardSource = elements.find(
+    el => el.tag === "button" && el.textContent === "update_management.setup.catalog_discard_draft"
+  );
+  await discardSource.onclick();
+  assert.equal(sourceDraft.draft, null);
+  assert.equal(field.value, "issmd5/myapp", "source drafts do not mutate the running production selection");
+  const restore = elements.find(el => el.dataset.setupAction === "restore");
+  assert.equal(restore.disabled, false);
+  restore.onclick();
   await new Promise(resolve => setImmediate(resolve));
   const submit = calls.filter(call => call.url === "/api/admin/system/updates/setup");
   assert.equal(submit.length, 1);
-  assert.equal(submit[0].options.body.action, "stage");
+  assert.equal(submit[0].options.body.action, "restore");
   assert.equal(submit[0].options.body.repository, "issmd5/myapp");
+  assert.equal(submit[0].options.body.restoreRevision, 7);
+  assert.match(submit[0].options.body.requestId, /^[0-9a-f]{32}$/);
   assert.equal(submit[0].options.body.confirm, "PRODUCTION_SETUP");
+  sourceDraft = {
+    ...sourceDraft,
+    revision: 3,
+    draft: { repository: repositories[0], source: "active", mainSha: "a".repeat(40), stale: false },
+    transition: { ...sourceDraft.transition, canStage: true, canCheckActions: false, releasePolicyReason: null }
+  };
+  catalog.ontoggle();
+  await new Promise(resolve => setImmediate(resolve));
+  const verified = elements.find(el => el.tag === "button" && el.textContent === stageLabel);
+  assert.ok(verified);
+  await verified.onclick();
+  const staged = calls.filter(call => call.url === "/api/admin/system/updates/setup").at(-1);
+  assert.equal(staged.options.body.action, "stage");
+  assert.equal(staged.options.body.repository, repositories[0].repository);
+  assert.equal(staged.options.body.sourceRevision, 3);
+  assert.equal(staged.options.body.confirm, "PRODUCTION_SETUP");
   assert.equal(
     calls.some(call => /\/(deploy|ci)$/.test(call.url)),
     false

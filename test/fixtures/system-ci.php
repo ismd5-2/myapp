@@ -12,10 +12,12 @@ if (!getenv('SYSTEM_CI_STATE_FILE')) {
 require "scripts/system-ci.php";
 $sha = str_repeat("a", 40);
 $run = ["id"=>12, "head_sha"=>str_repeat("b",40), "head_branch"=>"main",
+ "repository"=>["id"=>PRODUCTION_REPOSITORY_ID],
  "path"=>".github/workflows/full-ci.yml", "display_title"=>"Full CI ".$sha,
  "event"=>"workflow_dispatch", "status"=>"completed", "conclusion"=>"success"];
 function must($value) { if (!$value) throw new RuntimeException("assertion_failed"); }
 must(systemCiNormalize([$run], $sha)["conclusion"] === "success");
+must(systemCiNormalize([$run], $sha, source: ['repository'=>'fixture-owner/myapp','repositoryId'=>987654321])['status'] === 'not_run');
 must(systemCiNormalize([array_merge($run, ["display_title"=>"Full CI ".str_repeat("b",40)])], $sha)["status"] === "not_run");
 must(systemCiNormalize([array_merge($run, ["event"=>"pull_request"])], $sha)["status"] === "not_run");
 $pending=["sha"=>$sha,"requestedAt"=>100,"previousRunId"=>12];
@@ -97,6 +99,7 @@ must(releaseEvidenceSelectRepository([], 'future-owner/myapp')==='future-owner/m
 putenv('UPDATE_GITHUB_REPOSITORY=issha3/myapp');
 systemCiWrite(['sha'=>$sha,'fetchedAt'=>time()]);
 must(systemCiRead()['repository']==='issha3/myapp');
+must(systemCiRead(['repository'=>'issha3/myapp','repositoryId'=>987654321])===[]);
 // Simulate bytes actually written by the previous version, not the new normalizing writer.
 file_put_contents(systemCiFile(),json_encode(['repository'=>'issha3/myapp',
  'sha'=>$sha,'fetchedAt'=>time(),'requestedAt'=>time(),'previousRunId'=>999,

@@ -15,13 +15,22 @@ function productionProfileDigest(bool $public): string
     return hash('sha256', implode("\n", $values));
 }
 
-function productionProfileTrack(string $profile, string $repository, string $directory, ?int $retireAt = null): void
+function productionProfileManaged(mixed $record, int $repositoryId): bool
+{
+    return is_array($record) && ($record['repositoryId'] ?? null) === $repositoryId &&
+        ($record['environment'] ?? PRODUCTION_PUBLIC_ENVIRONMENT) === PRODUCTION_PUBLIC_ENVIRONMENT;
+}
+
+function productionProfileTrack(string $profile, string $repository, string $directory, ?int $retireAt = null,
+    int $repositoryId = PRODUCTION_REPOSITORY_ID): void
 {
     if (!str_starts_with($profile, PRODUCTION_PUBLIC_PROFILE_PREFIX) || !productionProfile($profile)) return;
     $file = $directory . '/profiles.json';
     $ledger = productionRead($file);
-    $ledger['profiles'][$profile] ??= ['repositoryId' => PRODUCTION_REPOSITORY_ID, 'createdAt' => time()];
+    $ledger['profiles'][$profile] ??= ['repositoryId' => $repositoryId, 'createdAt' => time()];
+    if (!productionProfileManaged($ledger['profiles'][$profile], $repositoryId)) return;
     $ledger['profiles'][$profile]['repository'] = $repository;
+    $ledger['profiles'][$profile]['environment'] = PRODUCTION_PUBLIC_ENVIRONMENT;
     if ($retireAt !== null) $ledger['profiles'][$profile]['retireAt'] = $retireAt;
     productionWrite($file, $ledger);
 }
@@ -73,14 +82,15 @@ function productionProfiles(string $action = 'preview', ?callable $api = null,
         $deploy = productionLock('dispatch_deploy', $directory);
         $api ??= productionSetupApi(true);
         $repository = productionCanonicalRepository($api);
-        [$path, $public] = productionVerifySetupRepository($api, $repository);
+        [$path, $public, $repositoryId] = productionVerifySetupRepository($api, $repository);
         if (!$public) return ['profiles' => [], 'deferred' => 'repository_not_public'];
         productionCheckPublicEnvironment($api, $path);
         $endpoint = $path . '/environments/' . PRODUCTION_PUBLIC_ENVIRONMENT . '/secrets';
         $names = productionProfileNames($api, $endpoint);
         $active = productionActivationValue($api, $path);
         $state = productionReadProvision($directory);
-        if (!productionProfile((string) $active) || ($state['activeProfile'] ?? null) !== $active || isset($state['activation'])) {
+        if (!productionProfile((string) $active) || ($state['activeProfile'] ?? null) !== $active ||
+            ($state['activeRepositoryId'] ?? $repositoryId) !== $repositoryId || isset($state['activation'])) {
             throw new ProductionUpdateFailure('cleanup_profiles', 'activation_reconcile_required', 409);
         }
         $protected = array_fill_keys(array_filter([$active, $state['activeProfile'] ?? null]), true);
@@ -103,7 +113,7 @@ function productionProfiles(string $action = 'preview', ?callable $api = null,
         foreach ($groups as $profile => $secrets) {
             $record = $ledger['profiles'][$profile] ?? null;
             $reason = isset($protected[$profile]) ? 'profile_protected' :
-                ($record === null ? 'profile_unmanaged' :
+                (!productionProfileManaged($record, $repositoryId) ? 'profile_unmanaged' :
                     (($record['retireAt'] ?? (($record['createdAt'] ?? $now) + 86400)) > $now ? 'profile_retention' : null));
             $row = ['profile' => $profile, 'count' => count($secrets), 'reason' => $reason, 'deleted' => []];
             if ($action === 'cleanup' && !$busy && $reason === null) {
