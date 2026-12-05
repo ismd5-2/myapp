@@ -19,11 +19,13 @@ const repairDispatch = require("./services/repairDispatch");
 const smtpHealth = require("./services/smtpHealth");
 const systemUpdateEmails = require("./services/systemUpdateEmails");
 const lifecycle = require("./services/nodeLifecycle");
+const internalReadiness = require("./services/internalReadiness");
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
 const MONGO_URI = process.env.MONGO_URI;
 let server;
+let readinessServer;
 let shuttingDown = false;
 
 async function bootstrap() {
@@ -97,6 +99,7 @@ async function bootstrap() {
   eventDeliveries.start();
   await managementNodes.start();
 
+  if (process.env.NODE_ENV === "production") readinessServer = await internalReadiness.listen(server);
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(PORT, HOST, resolve);
@@ -212,6 +215,7 @@ async function shutdown(signal) {
     await services.systemTasks.stop({ timeoutMs: 1000 });
     await services.tasks.stop();
     services.realtime.close?.();
+    if (readinessServer?.listening) await new Promise(resolve => readinessServer.close(resolve));
     if (server?.listening) await new Promise(resolve => server.close(resolve));
     await services.realtimeCluster.stop();
     await services.apiManagement.flush();

@@ -893,6 +893,10 @@ Use the existing exact-head CI/main deployment pipeline. Enrollment/resume/rebui
 
 ## QUANGIT 1.69.0 — Managed VPS fleet (2026-11-02)
 
+Since 1.96.1, the primary Fleet and release readiness checks read an app-owned Unix socket through `docker exec`. Peer rebuilds reserve `127.0.0.1:39081` on the peer for readiness and add it to the existing pinned SSH key's allowed destinations. The SSH service forwards that destination to a mode-0600 Unix socket on the primary. Public ingress still uses the original HTTP upstream. Keep the Compose health gate and release verification in place.
+
+Existing peers use the previous HTTP probe until their normal rebuild and join. A peer using the private probe is removed from routing if its socket or SSH link fails. A rollback can select the previous probe for the previous verified image. No public port or Compose change is required. For diagnosis, read `nodes.*.readinessReason` in the Fleet status or the `fleet.readiness` transition in the watcher journal. The private listener is recreated after app restart.
+
 Use the existing exact-head CI → merge → Deploy Production pipeline. `deploy.sh` installs the fixed VPS host helpers and starts a separate `vps-manager` container using the verified app image. The web app and manager receive no Docker socket. The manager retains its own Mongo lease and progress journal across web restarts; host mutations go through pinned, fixed-command SSH helpers. No production topology is enabled simply by deploying this release.
 
 In Advanced System → Infrastructure & defense → VPS & Load Balance, supply the new VPS address/SSH port, root or sudo account, password or private key and a confirmed SSH fingerprint. The tool installs missing dependencies, creates managed access, inherits runtime configuration and verifies shared state before admission. Bootstrap credentials expire after24hours and are purged as soon as managed access works. SSH first-contact observation is explicitly TOFU. See [VPS_LIFECYCLE_AUTOMATION.md](docs/VPS_LIFECYCLE_AUTOMATION.md) for the supported profile and acceptance evidence.

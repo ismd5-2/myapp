@@ -11,6 +11,11 @@ function vnRoot(): string
   $id = vfId($c["nodeId"] ?? null);
   return (defined("VF_NODE_STATE_ROOT") ? VF_NODE_STATE_ROOT : "/var/lib/quangit-fleet/nodes") . "/" . $id;
 }
+function vnReady(array $release, ?string $sha = null): array
+{
+  $container = !empty($release["privateReadiness"]) ? "quangit-fleet-" . vfId(vnConfig()["nodeId"]) : null;
+  return vfReady((int) ($release["port"] ?? 39080), $sha ?? $release["sha"], $container);
+}
 function vnStatus(): array
 {
   $c = vnConfig();
@@ -26,7 +31,7 @@ function vnStatus(): array
     "docker" => vfTry(fn() => vfExec(["docker", "version", "--format", "{{.Server.Version}}"])),
     "release" => array_diff_key($release, array_flip(["environment"])),
     "ready" => !empty($release["port"])
-      ? vfTry(fn() => vfReady((int) $release["port"], (string) $release["sha"]))
+      ? vfTry(fn() => vnReady($release))
       : ["state" => "not_configured"],
     "mounts" => vfTry(fn() => vfExec(["findmnt", "--json", "-t", "nfs,nfs4"])),
     "network" => vnLinkDiagnostics(),
@@ -368,7 +373,8 @@ function vnNetwork(array $input): array
     throw $e;
   }
   $httpPort = vfPort($input["httpPort"] ?? null);
-  vfForwardUser(vfUser($id), vfPublic($input["httpPublicKey"] ?? null), [$httpPort], "quangit-fleet-http-" . $id);
+  if ($httpPort === VF_PEER_READINESS_PORT) vfError("invalid_port");
+  vfForwardUser(vfUser($id), vfPublic($input["httpPublicKey"] ?? null), [$httpPort, VF_PEER_READINESS_PORT], "quangit-fleet-http-" . $id);
   $resources = $input["resources"] ?? [];
   if (!$resources || count($resources) > 12) {
     vfError("shared_resources_required");
@@ -889,14 +895,15 @@ function vnDeploy(array $input): array
   }
   $image = vfImage($artifact["image"]);
   $name = "quangit-fleet-" . $id;
+  $desired["privateReadiness"] = vfPrivateReadiness(vfImageInfo($image)["config"]);
   $current = vfTry(fn() => json_decode(vfExec(["docker", "inspect", $name]), true)[0]);
   if ($current["state"] === "available") {
     $labels = $current["data"]["Config"]["Labels"] ?? [];
     if (($labels["quangit.fleet.node"] ?? "") !== $id) {
       vfError("container_not_owned");
     }
-    $live = vfTry(fn() => vfReady((int) $desired["port"], $sha));
-    if ($live["state"] === "available") {
+    $live = vfTry(fn() => vnReady($desired, $sha));
+    if (($current["data"]["Image"] ?? "") === $image && $live["state"] === "available") {
       return ["deployed" => true, "sha" => $sha, "recovered" => true];
     }
     if (($current["data"]["Config"]["Env"] ?? []) && !is_file($root . "/previous.json")) {
@@ -1019,7 +1026,7 @@ function vnVerify(array $input): array
 {
   $release = vfRead(vnRoot() . "/release.json");
   $sha = vfSha($input["sha"] ?? null);
-  vfReady((int) ($release["port"] ?? 39080), $sha);
+  vnReady($release, $sha);
   $mounts = vfRead(vnRoot() . "/mounts.json");
   if (count($mounts) < 7) {
     vfError("shared_mounts_incomplete");
@@ -1118,11 +1125,12 @@ function vnRollback(array $input): array
   vfWrite($root . "/desired.json", $old);
   vfWrite($root . "/artifact.json", $old);
   $result = vnDeploy($input);
+  $restored = vfRead($root . "/release.json");
   $deadline = time() + 90;
   do {
-    $ready = vfTry(fn() => vfReady((int) $old["port"], $old["sha"]));
+    $ready = vfTry(fn() => vnReady($restored));
     if ($ready["state"] === "available") {
-      return ["rolledBack" => true, "release" => $old];
+      return ["rolledBack" => true, "release" => $restored];
     }
     usleep(500000);
   } while (time() < $deadline);

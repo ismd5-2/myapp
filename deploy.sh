@@ -666,7 +666,7 @@ echo "[8/8] Checking health and readiness..."
 HEALTH_OK=false
 for i in {1..180}; do
     if curl --silent --fail http://127.0.0.1:3000/api/system/health >/dev/null &&
-       curl --silent --fail http://127.0.0.1:3000/api/system/ready >/dev/null; then
+       docker compose exec -T "$SERVICE" node scripts/internal-readiness.js "$NEW_COMMIT"; then
         HEALTH_OK=true
         break
     fi

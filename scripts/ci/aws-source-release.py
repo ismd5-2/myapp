@@ -692,10 +692,15 @@ class Production:
             state = json.loads(self.command("docker", "inspect", PROJECT + "-" + service + "-1"))[0]
             if state.get("State", {}).get("Health", {}).get("Status") == "healthy":
                 if service == "app":
-                    code = ('fetch("http://127.0.0.1:3000/api/system/ready").then(async r=>{const j=await r.json();'
-                            'if(!r.ok||!j.ready||j.release?.releaseSha!==process.argv[1])process.exit(1)})'
-                            '.catch(()=>process.exit(1))')
-                    self.command("docker", "exec", PROJECT + "-app-1", "node", "-e", code, sha)
+                    labels = state.get("Config", {}).get("Labels") or {}
+                    if labels.get("com.quangit.private-readiness") == "1":
+                        self.command("docker", "exec", state["Id"], "node", "scripts/internal-readiness.js", sha)
+                    else:
+                        # The recovery journal can still point to a pre-socket image.
+                        code = ('fetch("http://127.0.0.1:3000/api/system/ready").then(async r=>{const j=await r.json();'
+                                'if(!r.ok||!j.ready||j.release?.releaseSha!==process.argv[1])process.exit(1)})'
+                                '.catch(()=>process.exit(1))')
+                        self.command("docker", "exec", state["Id"], "node", "-e", code, sha)
                 return
             time.sleep(2)
         raise Blocked("candidate_readiness_timeout:" + service)
