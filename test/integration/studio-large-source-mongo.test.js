@@ -64,7 +64,7 @@ test(
       const draft = {
         ...initial.draft,
         header: { enabled: true, mode: "full", html: pad("<header>Studio HTML</header>") },
-        css: pad("/* CSS ", "*/"),
+        css: pad('body{background-image:url("/uploads/site/studio/studio-fixture.png")}/* CSS ', "*/"),
         js: pad("/* JS ", "*/")
       };
       const transfer = await stage("layout/save", { revision: initial.revision, draft });
@@ -79,6 +79,8 @@ test(
       const live = await fetch(base + "/custom/custom.js");
       assert.equal(live.status, 200);
       assert.equal((await live.arrayBuffer()).byteLength, sourceLimit);
+      const refs = await require("../../services/repairTools").referencedMedia();
+      assert.ok(refs.has("/uploads/site/studio/studio-fixture.png"));
       const replaced = await ok("layout/save", "POST", { revision: published.revision, draft: initial.draft });
       const replacedLive = await ok("layout/publish", "POST", { revision: replaced.revision });
       const restored = await ok("layout/restore", "POST", {

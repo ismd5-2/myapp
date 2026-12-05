@@ -90,6 +90,22 @@ test("Website Studio reports delegated fragment size and rejects malformed page 
   assert.throws(() => layout.normalize({ ...layout.defaults(), navigation: [null] }), { i18nKey: "layout.invalid" });
 });
 
+test("Asset reference scans cover packed Studio revisions and fail closed on a missing bundle", async t => {
+  const snapshots = require("../../services/studioSnapshots");
+  const { collectSnapshotUrls } = require("../../services/repairTools");
+  const bundle = { format: "studio-snapshot-v1", bundle: "6f3f7581-8881-466f-84a2-83e941ff23df", bytes: 200 };
+  const html = '<img src="/uploads/site/studio/history-fixture.png">';
+  const open = t.mock.method(snapshots, "open", async () => ({ html: { vi: html } }));
+  const urls = new Set();
+  await collectSnapshotUrls({ draft: bundle, history: [{ published: bundle }] }, urls);
+  assert.equal(open.mock.callCount(), 1);
+  assert.ok(urls.has("/uploads/site/studio/history-fixture.png"));
+  open.mock.mockImplementation(async () => {
+    throw new Error("fixture source missing");
+  });
+  await assert.rejects(() => collectSnapshotUrls({ published: bundle }, new Set()), /fixture source missing/);
+});
+
 test("Scoped Admin dictionaries include the Studio and operations namespaces", () => {
   const service = require("../../services/frontendI18n");
   const keys = service.select(["/api/admin/assets/js/admin.js"]);

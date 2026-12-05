@@ -13,7 +13,14 @@ test("email draft trash preserves publication and requires explicit CAS, permiss
   let row = null;
   let configWrites = 0;
   const copy = value => structuredClone(value);
-  const chain = value => ({ session: () => chain(value), lean: async () => copy(value) });
+  const chain = value => ({
+    select: field => {
+      assert.equal(field, "revision");
+      return chain(value ? { revision: value.revision } : null);
+    },
+    session: () => chain(value),
+    lean: async () => copy(value)
+  });
   t.mock.method(Template, "findById", key => chain(row && row._id === key ? row : null));
   t.mock.method(Template, "findOneAndUpdate", (filter, mutation, options) => {
     if ((row && row.revision !== filter.revision) || (!row && !options.upsert)) return chain(null);
