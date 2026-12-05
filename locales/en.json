@@ -1871,7 +1871,24 @@
     "upload_cancelled": "File upload cancelled."
   },
   "layout": {
-    "invalid": "Invalid layout content (up to 64 KiB per section).",
+    "document_html_size": "The {{language}} HTML exceeds {{limit}} MiB.",
+    "document_html_source_size": "The HTML exceeds {{limit}} MiB.",
+    "document_css_size": "The CSS exceeds {{limit}} MiB.",
+    "document_html_required": "Enter HTML for the {{language}} version.",
+    "document_required_variable": "Include {{variable}} in the {{language}} HTML.",
+    "code_too_large": "{{field}} exceeds {{limit}} MiB.",
+    "source_unavailable": "The stored source is temporarily unavailable.",
+    "transfer_invalid": "The draft upload is incomplete or expired. Try saving the draft again.",
+    "transfer_busy": "Another draft upload is in progress in this session.",
+    "format_busy": "The source formatter is busy or reached its processing limit. Your draft is still available.",
+    "fragment_too_large": "The HTML fragment exceeds {{limit}} MiB.",
+    "source_bytes": "{{used}}",
+    "source_bytes_limit": "{{used}} of {{limit}}",
+    "document_html": "The {{language}} HTML contains unsupported code or attributes. Use plain HTML and embed styling in a style element.",
+    "document_css": "The CSS contains unsupported syntax or external imports. Use plain CSS in the CSS field.",
+    "document_variable": "The {{language}} source contains an unsupported template variable. Use the variables listed in Studio.",
+    "document_tag": "The {{language}} HTML contains a blocked tag ({{tag}}). Use embedded CSS in a style element and remove script tags and external links.",
+    "invalid": "The layout contains invalid fields or options.",
     "no_template_code": "Only HTML is supported; EJS and server code are not allowed.",
     "conflict": "Layout changed elsewhere. Copy your edits, then reload the draft.",
     "version_missing": "Layout version was not found.",
@@ -4431,6 +4448,7 @@
       "no_permissions": "No declared permissions"
     },
     "error_page_manager": {
+      "defense_html_hint": "To use the shield design, start with the built-in page or enable full HTML on an empty draft to load its editable template. Paste HTML with a style element, without copying the rendered page's scripts or link tags.",
       "bad_request": "Bad request",
       "sign_in_required": "Sign-in required",
       "access_denied": "Access denied",
@@ -9130,7 +9148,7 @@
     "syntax_ok": "Valid syntax. Draft formatted.",
     "script_preview": "Preview with JavaScript",
     "script_preview_confirm": "Run custom JavaScript in an isolated preview? The frame cannot submit forms, connect to APIs or run the real Auth bootstrap.",
-    "code_too_large": "Each code field is limited to 256 KB after UTF-8 encoding."
+    "code_too_large": "The {{field}} field exceeds 16 MiB after UTF-8 encoding."
   },
   "maintenance_design": {
     "status": "Under maintenance",

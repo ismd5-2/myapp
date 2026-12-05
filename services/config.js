@@ -79,15 +79,44 @@ function normalizeValue(value, type) {
   return value;
 }
 
+const studioValues = new Map();
+let loadGeneration = 0;
+let publishedGeneration = 0;
 async function load() {
+  const generation = ++loadGeneration;
   const documents = await Config.find({}).lean();
   const imported = localeStore.importLegacy(documents);
   for (const item of imported) await Config.deleteOne({ _id: item._id, value: item.value });
   const configs = {};
-  for (const item of documents) if (!localeStore.isLegacyKey(item.key)) configs[item.key] = item.value;
+  const studio = require("./studioSnapshots");
+  const liveStudio = new Set();
+  const opened = new Map();
+  for (const item of documents) {
+    if (localeStore.isLegacyKey(item.key)) continue;
+    if (!/^(?:email_template_|document_template_)/.test(item.key) || !studio.isStored(item.value)) {
+      configs[item.key] = item.value;
+      continue;
+    }
+    liveStudio.add(item.key);
+    try {
+      const cached = studioValues.get(item.key);
+      const bundle = item.value.bundle;
+      const value = cached?.bundle === bundle ? cached.value : opened.get(bundle) || (await studio.open(item.value));
+      opened.set(bundle, value);
+      studioValues.set(item.key, { bundle, value });
+      configs[item.key] = value;
+    } catch (error) {
+      require("./logger").warn("layout.studio_config_unavailable", { key: item.key, error });
+      configs[item.key] = globalThis.configs?.[item.key] ?? null;
+    }
+  }
+  for (const key of studioValues.keys()) if (!liveStudio.has(key)) studioValues.delete(key);
   const frozen = Object.freeze(configs);
-  cache.set(CACHE_NAMESPACE, "all", frozen);
-  globalThis.configs = frozen;
+  if (generation >= publishedGeneration) {
+    publishedGeneration = generation;
+    cache.set(CACHE_NAMESPACE, "all", frozen);
+    globalThis.configs = frozen;
+  }
   return frozen;
 }
 

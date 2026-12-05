@@ -8,16 +8,18 @@ const appearance = require("./appearance");
 const customCode = require("./customCode");
 const config = require("./config");
 const logger = require("./logger");
-const { calculateObjectSize } = require("bson");
+const snapshots = require("./studioSnapshots");
+const limitDocument = require("./studioDocumentHistory").assertFits;
 const AppError = require("./appError");
 const SLOTS = ["header", "footer", "homepage"];
-const MAX_HTML = 64 * 1024;
+const MAX_HTML = snapshots.sourceLimit;
 const cssSize = [/^\d{1,3}(px|rem|em|%)$/];
 function cleanHtml(source) {
-  if (typeof source !== "string" || Buffer.byteLength(source) > editorPolicy.cap(MAX_HTML))
-    throw new AppError(400, "layout.invalid");
+  if (typeof source !== "string") throw new AppError(400, "layout.invalid");
+  if (Buffer.byteLength(source) > MAX_HTML)
+    throw new AppError(413, "layout.fragment_too_large", { limit: MAX_HTML / 1024 ** 2 });
   if (source.includes("<%")) throw new AppError(400, "layout.no_template_code");
-  return sanitize(source, {
+  const cleaned = sanitize(source, {
     allowedTags: [
       "a",
       "p",
@@ -90,12 +92,15 @@ function cleanHtml(source) {
       img: sanitize.simpleTransform("img", { loading: "lazy" })
     }
   });
+  if (Buffer.byteLength(cleaned) > MAX_HTML)
+    throw new AppError(413, "layout.fragment_too_large", { limit: MAX_HTML / 1024 ** 2 });
+  return cleaned;
 }
 function section(input) {
   if (!input || typeof input.enabled !== "boolean" || typeof input.html !== "string")
     throw new AppError(400, "layout.invalid");
   return input.mode === "full"
-    ? { enabled: input.enabled, html: input.html, mode: "full" }
+    ? { enabled: input.enabled, html: snapshots.checkSource(input.html, "HTML"), mode: "full" }
     : { enabled: input.enabled, html: cleanHtml(input.html), mode: "safe" };
 }
 function normalize(input) {
@@ -127,31 +132,52 @@ function defaults() {
   };
 }
 async function get() {
-  const doc = await Layout.findById("site").lean();
-  const oldCode = !doc?.draft?.css && !doc?.published?.css ? await customCode.getAll() : {};
+  return assemble(await Layout.findById("site").lean());
+}
+let liveSnapshot;
+function openPublished(value) {
+  if (!snapshots.isStored(value)) {
+    liveSnapshot = null;
+    return Promise.resolve(value);
+  }
+  if (liveSnapshot?.id !== value.bundle) {
+    const id = value.bundle;
+    const content = snapshots.open(value).catch(error => {
+      if (liveSnapshot?.id === id) liveSnapshot = null;
+      throw error;
+    });
+    liveSnapshot = { id, content };
+  }
+  return liveSnapshot.content;
+}
+async function assemble(doc) {
+  const published = await openPublished(doc?.published);
+  const draft =
+    snapshots.isStored(doc?.draft) && doc.draft.bundle === doc?.published?.bundle
+      ? published
+      : await snapshots.open(doc?.draft);
+  const oldCode = !draft?.css && !published?.css ? await customCode.getAll() : {};
   const base = { ...defaults(), css: oldCode.css || "", js: oldCode.js || "" };
   const history = await Version.find({}).sort({ createdAt: -1, _id: -1 }).limit(20).select("-layout").lean();
   return {
     _id: "site",
     revision: 0,
     ...doc,
+    sourceLimits: { fragment: MAX_HTML, code: snapshots.sourceLimit },
     draft: {
       ...base,
-      ...doc?.draft,
-      systemPages: { ...base.systemPages, ...doc?.draft?.systemPages },
+      ...draft,
+      systemPages: { ...base.systemPages, ...draft?.systemPages },
       legalPages: Object.fromEntries(
-        Object.entries(base.legalPages).map(([key, values]) => [key, { ...values, ...doc?.draft?.legalPages?.[key] }])
+        Object.entries(base.legalPages).map(([key, values]) => [key, { ...values, ...draft?.legalPages?.[key] }])
       )
     },
     published: {
       ...base,
-      ...doc?.published,
-      systemPages: { ...base.systemPages, ...doc?.published?.systemPages },
+      ...published,
+      systemPages: { ...base.systemPages, ...published?.systemPages },
       legalPages: Object.fromEntries(
-        Object.entries(base.legalPages).map(([key, values]) => [
-          key,
-          { ...values, ...doc?.published?.legalPages?.[key] }
-        ])
+        Object.entries(base.legalPages).map(([key, values]) => [key, { ...values, ...published?.legalPages?.[key] }])
       )
     },
     history: [
@@ -180,7 +206,8 @@ async function versions(before) {
 }
 async function mutate(input, actor, action) {
   if (!Number.isSafeInteger(input?.revision) || input.revision < 0) throw new AppError(400, "layout.invalid");
-  const doc = await get();
+  const stored = await Layout.findById("site").lean();
+  const doc = await assemble(stored);
   if (doc.revision !== input.revision) throw new AppError(409, "layout.conflict");
   let draft = doc.draft,
     published = doc.published,
@@ -191,41 +218,82 @@ async function mutate(input, actor, action) {
     const snapshot =
       old?.layout || (await Layout.findById("site").lean())?.history?.find(item => item.id === input.id)?.layout;
     if (!snapshot) throw new AppError(404, "layout.version_missing");
-    draft = normalize({ ...defaults(), ...snapshot });
+    draft = normalize({ ...defaults(), ...(await snapshots.open(snapshot)) });
   } else if (action === "publish") {
     published = normalize(doc.draft);
     await require("./systemPageAppearance").validateCode(published.systemPages);
     await Promise.all([
-      customCode.format("css", published.css, { limit: false }),
-      customCode.format("js", published.js, { limit: false })
+      customCode.format("css", published.css, { limit: false, checkOnly: true }),
+      customCode.format("js", published.js, { limit: false, checkOnly: true })
     ]);
     version = {
       _id: crypto.randomUUID(),
       revision: doc.revision,
       actor,
       note: String(input.note || ""),
-      layout: doc.published
+      layout: snapshots.isStored(stored?.published) ? stored.published : doc.published
     };
   } else throw new AppError(400, "layout.invalid");
-  for (const old of doc.history.filter(item => item.layout))
-    await Version.updateOne(
-      { _id: old.id },
-      { $setOnInsert: { revision: 0, actor: old.actor, layout: old.layout, createdAt: old.at } },
-      { upsert: true }
-    );
-  const next = { draft, published, history: [], updatedBy: actor, revision: doc.revision + 1 };
-  // Respect MongoDB's document ceiling rather than imposing editor-specific HTML/file limits.
-  if (calculateObjectSize({ _id: "site", ...next }) >= 16 * 1024 * 1024)
-    throw new AppError(413, "layout.project_too_large");
-  if (version) await Version.create(version);
   let committed = false;
+  let writtenVersion = false;
   try {
-    const result = await Layout.findOneAndUpdate(
-      { _id: "site", revision: doc.revision },
-      { $set: next },
-      { new: true, upsert: doc.revision === 0, runValidators: true }
-    ).lean();
-    if (!result) throw new AppError(409, "layout.conflict");
+    const result = await snapshots.transaction(
+      [stored?.draft, stored?.published],
+      [draft, published, version?.layout],
+      async session => {
+        const nextDraft =
+          action === "publish" && snapshots.isStored(stored?.draft)
+            ? stored.draft
+            : await snapshots.pack(draft, session);
+        const nextPublished =
+          action === "publish"
+            ? snapshots.isStored(nextDraft)
+              ? nextDraft
+              : await snapshots.pack(published, session)
+            : snapshots.isStored(stored?.published)
+              ? stored.published
+              : await snapshots.pack(published, session);
+        for (const old of doc.history.filter(item => item.layout))
+          await Version.updateOne(
+            { _id: old.id },
+            { $setOnInsert: { revision: 0, actor: old.actor, layout: old.layout, createdAt: old.at } },
+            { upsert: true, session }
+          );
+        const next = {
+          draft: nextDraft,
+          published: nextPublished,
+          history: [],
+          updatedBy: actor,
+          revision: doc.revision + 1
+        };
+        limitDocument({ _id: "site", ...next });
+        if (version) {
+          const entry = { ...version, layout: await snapshots.pack(version.layout, session) };
+          if (session) await Version.create([entry], { session });
+          else {
+            await Version.create(entry);
+            writtenVersion = true;
+          }
+        }
+        const result = await Layout.findOneAndUpdate(
+          { _id: "site", revision: doc.revision },
+          { $set: next },
+          { new: true, upsert: doc.revision === 0, runValidators: true, session }
+        ).lean();
+        if (!result) throw new AppError(409, "layout.conflict");
+        // A restored version and the published version may both reference existing history.
+        // Only a separately saved draft is known to be unreferenced after replacement.
+        const draftUsedByVersion =
+          snapshots.isStored(stored?.draft) &&
+          (await Version.exists({ "layout.bundle": stored.draft.bundle }).session(session ?? null));
+        await snapshots.retire(
+          [stored?.draft],
+          [nextDraft, nextPublished, stored?.published, draftUsedByVersion ? stored.draft : null],
+          session
+        );
+        return result;
+      }
+    );
     committed = true;
     if (action === "publish") {
       await config
@@ -246,7 +314,7 @@ async function mutate(input, actor, action) {
     });
     return get();
   } catch (error) {
-    if (version && !committed) await Version.deleteOne({ _id: version._id }).catch(() => {});
+    if (writtenVersion && !committed) await Version.deleteOne({ _id: version._id }).catch(() => {});
     if (error.code === 11000) throw new AppError(409, "layout.conflict");
     throw error;
   }
@@ -270,7 +338,7 @@ function resolve(layout = {}, context = {}) {
 async function published(context = {}) {
   if (Layout.db.readyState !== 1) return resolve({});
   const doc = await Layout.findById("site").select("published revision").lean();
-  const project = doc?.published || {};
+  const project = (await openPublished(doc?.published)) || {};
   return {
     ...resolve(project, context),
     head: appearance.variables(project.head, project, context),
@@ -281,7 +349,8 @@ async function published(context = {}) {
 }
 async function publicProject() {
   if (Layout.db.readyState !== 1) return {};
-  return (await Layout.findById("site").select("published").lean())?.published || {};
+  const doc = await Layout.findById("site").select("published").lean();
+  return (await openPublished(doc?.published)) || {};
 }
 async function asset(type) {
   const project = await publicProject();

@@ -1,3 +1,11 @@
+## 1.95.0 — Studio Giao diện 16 MiB
+
+- Studio phân biệt lỗi nội dung với lỗi vượt dung lượng, hiển thị dung lượng UTF-8 khi nhập mã và hỗ trợ Ctrl/Cmd+S trong trình chỉnh sửa email và trang lỗi.
+- Studio chấp nhận tối đa 16 MiB cho mỗi trường HTML, CSS và JavaScript được hỗ trợ. Nội dung lớn đi qua nhiều request nhỏ và được lưu theo phần để nháp, xuất bản và lịch sử không dùng chung trần BSON.
+- Nội dung mô tả và hướng dẫn hỗ trợ nhiều dòng lưu được trong Studio. Xuất bản trang lỗi đã lưu dùng ngay bản nháp hiện tại.
+- Trang chặn của Trung tâm phòng thủ dùng bố cục khiên 403 với CSS nhúng, hỗ trợ màn hình nhỏ và giao diện tối.
+- Studio có mẫu HTML của trang chặn và báo riêng thẻ bị chặn, lỗi cú pháp và giới hạn HTML/CSS khi lưu hoặc xem trước.
+
 ## 1.94.0 — Email hỗ trợ và thông báo cập nhật
 
 - Email mặc định của Trung tâm Hỗ trợ có mẫu Việt–Anh cho xác minh, tiếp nhận, phản hồi, giải quyết và chuyển cấp. Thư nêu mã yêu cầu, danh mục, trạng thái và thời điểm. Trao đổi và ảnh riêng tư được xem trong ticket.

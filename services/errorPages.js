@@ -6,6 +6,9 @@ const crypto = require("node:crypto");
 const ErrorPage = require("../models/ErrorPage");
 const AppError = require("./appError");
 const logger = require("./logger");
+const documentHtml = require("./documentHtml");
+const keepDocumentHistory = require("./studioDocumentHistory");
+const snapshots = require("./studioSnapshots");
 
 const CODES = Object.freeze([400, 401, 403, "403-defense", 404, 429, 500, 502, 503, 504]);
 const STATIC = new Set([502, 503, 504]);
@@ -115,28 +118,24 @@ function validate(input) {
         typeof value !== "string" ||
         value.length > limit ||
         value.trim().length < 1 ||
-        /[\u0000-\u001f\u007f]/.test(value)
+        (field === "title" ? /[\u0000-\u001f\u007f]/ : /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/).test(value)
       )
         throw new AppError(400, "errors.validation");
-      result[field][lang] = value.trim();
+      result[field][lang] = value.trim().replace(/\r\n?/g, "\n");
     }
   }
   if (input.mode === "full") {
     result.mode = "full";
     result.html = {};
-    result.css = String(input.css || "");
+    result.css = input.css ?? "";
     result.layout = input.layout === "standalone" ? "standalone" : "common";
     for (const lang of ["vi", "en"]) {
-      const clean = require("./documentHtml").validate(input.html?.[lang] || "", result.css, [
-        "appName",
-        "title",
-        "description",
-        "code",
-        "language",
-        "year",
-        "requestId"
-      ]);
-      if (!clean.html.trim()) throw new AppError(400, "errors.validation");
+      const clean = documentHtml.validate(
+        input.html?.[lang] ?? "",
+        result.css,
+        ["appName", "title", "description", "code", "language", "year", "requestId"],
+        { language: lang, required: true }
+      );
       result.html[lang] = clean.html;
       result.css = clean.css;
     }
@@ -174,6 +173,7 @@ function staticReady() {
 function safeSnapshot(doc, code) {
   return {
     code,
+    sourceLimits: documentHtml.limits,
     revision: doc?.revision || 0,
     draft: doc?.draft || defaults(code, translator()),
     published: doc?.published || null,
@@ -184,6 +184,13 @@ function safeSnapshot(doc, code) {
       note: x.note,
       actor: x.actor || null
     })),
+    ...(code === "403-defense"
+      ? {
+          starterHtml: Object.fromEntries(
+            ["vi", "en"].map(lang => [lang, require("./defenseBlockPage").starterHtml(lang)])
+          )
+        }
+      : {}),
     static: STATIC.has(code),
     staticSyncPending: Boolean(doc?.staticSyncPending),
     staticPublishConfigured: STATIC.has(code) ? staticReady() : null
@@ -193,14 +200,27 @@ function safeSnapshot(doc, code) {
 function documentId(code) {
   return code === "403-defense" ? -403 : code;
 }
-async function list() {
-  const docs = await ErrorPage.find({ _id: { $in: CODES.map(documentId) } }).lean();
+async function expandedSnapshot(doc, code) {
+  const state = safeSnapshot(doc, code);
+  state.draft = await snapshots.open(state.draft);
+  state.published = await snapshots.open(state.published);
+  return state;
+}
+async function list({ summaries = false } = {}) {
+  const filter = { _id: { $in: CODES.map(documentId) } };
+  const docs = summaries
+    ? await ErrorPage.aggregate([
+        { $match: filter },
+        { $project: { published: { $ne: [{ $ifNull: ["$published", null] }, null] } } }
+      ])
+    : await ErrorPage.find(filter).lean();
   const byCode = new Map(docs.map(doc => [doc._id, doc]));
-  return CODES.map(code => safeSnapshot(byCode.get(documentId(code)), code));
+  if (summaries) return CODES.map(code => ({ code, published: Boolean(byCode.get(documentId(code))?.published) }));
+  return Promise.all(CODES.map(code => expandedSnapshot(byCode.get(documentId(code)), code)));
 }
 async function get(code) {
   code = codeOf(code);
-  return safeSnapshot(await ErrorPage.findById(documentId(code)).lean(), code);
+  return expandedSnapshot(await ErrorPage.findById(documentId(code)).lean(), code);
 }
 function escapeHtml(value) {
   return String(value).replace(
@@ -305,16 +325,18 @@ async function mutate(code, input, actor, action, { canCode = false } = {}) {
   const revision = old?.revision || 0;
   if (revision !== input.revision) throw new AppError(409, "layout.conflict");
   let draft = old?.draft || defaults(code, translator());
+  let restoredSource;
   let published = old?.published || null;
   let history = old?.history || [];
   if (action === "save") draft = validate(input.draft);
   else if (action === "restore") {
     const snapshot = history.find(item => item.id === input.id);
     if (!snapshot) throw new AppError(404, "layout.version_missing");
-    draft = validate(snapshot.published || defaults(code, translator()));
+    draft = validate((await snapshots.open(snapshot.published)) || defaults(code, translator()));
+    restoredSource = snapshot.published;
   } else if (action === "publish") {
-    published = validate(draft);
-    history = [
+    published = validate(await snapshots.open(draft));
+    history = keepDocumentHistory([
       ...history,
       {
         id: crypto.randomUUID(),
@@ -324,12 +346,12 @@ async function mutate(code, input, actor, action, { canCode = false } = {}) {
         note: typeof input.note === "string" ? input.note.trim().slice(0, 160) : "",
         published: old?.published || defaults(code, translator())
       }
-    ].slice(-20);
+    ]);
     // The gateway must never depend on Mongo/Node to render an outage page.
     // Without a shared, writable Nginx volume, do not pretend static publication succeeded.
     if (STATIC.has(code)) await staticTarget(code);
   } else throw new AppError(400, "errors.validation");
-  if (draft.mode === "full" && !canCode) throw new AppError(403, "errors.forbidden");
+  if (!canCode && (await snapshots.open(draft)).mode === "full") throw new AppError(403, "errors.forbidden");
   const next = {
     revision: revision + 1,
     draft,
@@ -338,18 +360,28 @@ async function mutate(code, input, actor, action, { canCode = false } = {}) {
     updatedBy: actor,
     staticSyncPending: (action === "publish" && STATIC.has(code)) || Boolean(old?.staticSyncPending)
   };
+  const references = ({ draft, published, history = [] }) => [draft, published, ...history.map(item => item.published)];
   let result;
   try {
-    result = await ErrorPage.findOneAndUpdate(
-      { _id: documentId(code), revision },
-      { $set: next },
-      { new: true, upsert: !old, runValidators: true }
-    ).lean();
+    result = await snapshots.transaction(references(old || {}), [draft, published], async session => {
+      const nextDraft = snapshots.isStored(restoredSource) ? restoredSource : await snapshots.pack(draft, session);
+      const nextPublished =
+        action === "publish" && snapshots.isStored(draft) ? draft : await snapshots.pack(published, session);
+      const values = { ...next, draft: nextDraft, published: nextPublished };
+      keepDocumentHistory.assertFits({ _id: documentId(code), ...values });
+      const committed = await ErrorPage.findOneAndUpdate(
+        { _id: documentId(code), revision },
+        { $set: values },
+        { new: true, upsert: !old, runValidators: true, session }
+      ).lean();
+      if (!committed) throw new AppError(409, "layout.conflict");
+      await snapshots.retire(references(old || {}), references(values), session);
+      return committed;
+    });
   } catch (error) {
     if (error.code === 11000) throw new AppError(409, "layout.conflict");
     throw error;
   }
-  if (!result) throw new AppError(409, "layout.conflict");
   cache.delete(code);
   if (action === "publish" && STATIC.has(code)) {
     // A failed filesystem sync is explicitly reported; the HTML file remains independent
@@ -362,7 +394,7 @@ async function mutate(code, input, actor, action, { canCode = false } = {}) {
       result.staticSyncPending = true;
     }
   }
-  return safeSnapshot(result, code);
+  return expandedSnapshot(result, code);
 }
 async function syncStaticPage(code, expectedRevision = null) {
   return require("./operationLock").run(
@@ -373,7 +405,10 @@ async function syncStaticPage(code, expectedRevision = null) {
         if (!doc?.published) return;
         if (expectedRevision !== null && doc.revision !== expectedRevision) throw new AppError(409, "layout.conflict");
         const common = await require("../models/Config").findOne({ key: "document_template_http_layout" }).lean();
-        await atomicStatic(code, staticDocument(code, doc.published, common?.value || null));
+        await atomicStatic(
+          code,
+          staticDocument(code, await snapshots.open(doc.published), (await snapshots.open(common?.value)) || null)
+        );
         const current = await require("../models/Config")
           .findOne({ key: "document_template_http_layout" })
           .select("revision updatedAt")
@@ -408,7 +443,8 @@ async function runtime(code) {
   if (cached && cached.until > Date.now()) return cached.published;
   try {
     const found = await ErrorPage.findById(documentId(code)).select("published").lean();
-    const published = found?.published?.enabled ? found.published : null;
+    const value = await snapshots.open(found?.published);
+    const published = value?.enabled ? value : null;
     cache.set(code, { published, until: Date.now() + TTL });
     return published;
   } catch (error) {

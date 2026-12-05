@@ -1,5 +1,6 @@
 /** Appearance data shared by publishing, public rendering and the visual editor. */
 const AppError = require("./appError");
+const { checkSource } = require("./studioSnapshots");
 const escape = value =>
   String(value ?? "").replace(
     /[&<>"']/g,
@@ -104,15 +105,15 @@ function normalize(input, section) {
   const navigation = input.navigation ?? [];
   if (!Array.isArray(navigation)) throw new AppError(400, "layout.invalid");
   const menu = navigation.map(item => ({
-    label: text(item.label),
-    href: href(item.href),
-    newTab: item.newTab === true
+    label: text(item?.label),
+    href: href(item?.href),
+    newTab: item?.newTab === true
   }));
   const pages = input.pages ?? [];
   if (!Array.isArray(pages)) throw new AppError(400, "layout.invalid");
   const slugs = new Set();
   const normalizedPages = pages.map(item => {
-    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.slug) || slugs.has(item.slug))
+    if (!item || typeof item.slug !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(item.slug) || slugs.has(item.slug))
       throw new AppError(400, "layout.invalid");
     slugs.add(item.slug);
     return {
@@ -124,9 +125,9 @@ function normalize(input, section) {
     };
   });
   return {
-    css: text(input.css ?? ""),
-    js: text(input.js ?? ""),
-    head: text(input.head ?? ""),
+    css: checkSource(input.css ?? "", "CSS"),
+    js: checkSource(input.js ?? "", "JS"),
+    head: checkSource(input.head ?? "", "HTML"),
     design,
     navigation: menu,
     systemPages: require("./systemPageAppearance").normalize(input.systemPages ?? {}, value =>

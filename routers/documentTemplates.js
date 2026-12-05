@@ -7,6 +7,7 @@ router.use(auth, admin, (req, res, next) => {
   res.set("Cache-Control", "private, no-store");
   next();
 });
+router.use(require("../services/studioTransfer").resolve);
 const permissions = require("../services/adminPermissions"),
   AppError = require("../services/appError");
 const runtimeRead = (req, res, next) =>
@@ -41,19 +42,20 @@ router.post(
   runtimeRead,
   require("../middleware/rateLimit")({ windowMs: 60000, max: 60, scope: "document-format" }),
   async (req, res) => {
-    const { source, parser } = req.body || {};
-    if (
-      typeof source !== "string" ||
-      !["html", "css"].includes(parser) ||
-      Buffer.byteLength(source) > (parser === "css" ? 65536 : 262144)
-    )
-      throw new AppError(400, "layout.invalid");
+    const { source, parser, language } = req.body || {};
+    if (!["html", "css"].includes(parser)) throw new AppError(400, "layout.invalid");
+    require("../services/documentHtml").checkSize(
+      source,
+      parser,
+      language === "vi" || language === "en" ? language : undefined
+    );
     try {
       return res.apiSuccess({
-        source: await require("prettier").format(source, { parser, embeddedLanguageFormatting: "off" })
+        source: await require("../services/studioFormat").format(source, { parser, embeddedLanguageFormatting: "off" })
       });
-    } catch {
-      throw new AppError(400, "layout.invalid");
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new AppError(400, "admin.custom_code_invalid");
     }
   }
 );
