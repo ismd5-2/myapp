@@ -30,10 +30,13 @@ function run(label, command, args) {
         if (failure) tap.push(failure);
       } else if (/^(?:ok \d+|# Subtest:|\s+\.\.\.)/.test(line)) {
         failure = null;
-      } else if (failure && failure.length < 4 && (multilineError || /^\s+(?:error|code):/.test(line))) {
+      } else if (failure && failure.length < 5 && (multilineError || /^\s+(?:location|error|code):/.test(line))) {
         failure.push(redact(line));
         multilineError = /^\s+error:\s*[|>][-+]?\s*$/.test(line);
-      } else if (/\b(?:error|failed|invalid|missing|fatal|not found|cannot|terminated|crashed|killed)\b/i.test(line)) {
+      } else if (
+        /^\s+"(?:code|message)":/.test(line) ||
+        /\b(?:error|failed|invalid|missing|fatal|not found|cannot|terminated|crashed|killed)\b/i.test(line)
+      ) {
         errors.push(redact(line));
         if (errors.length > 4) errors.shift();
       }
