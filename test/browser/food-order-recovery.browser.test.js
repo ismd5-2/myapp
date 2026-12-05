@@ -86,16 +86,16 @@ test("guest checkout reload recovery on mobile/desktop vi/en with real DOM", { t
     const language = url.searchParams.get("lang") || "vi";
     const messages = flatten(JSON.parse(fs.readFileSync("locales/" + language + ".json")));
     res.setHeader("content-type", "text/html; charset=utf-8");
-    res.end(
-      ejs.render(fs.readFileSync(addon + "views/menu.ejs", "utf8"), {
-        menu,
-        csrfToken: "test",
-        presentation: {},
-        user: null,
-        t: (key, vars = {}) => String(messages[key] || key).replace(/{{(\\w+)}}/g, (_, name) => vars[name] ?? ""),
-        i18n: { language, messages }
-      })
-    );
+    const bootstrap = JSON.stringify({ lang: language, messages }).replace(/</g, "\\u003c");
+    const html = ejs.render(fs.readFileSync(addon + "views/menu.ejs", "utf8"), {
+      menu,
+      csrfToken: "test",
+      presentation: {},
+      user: null,
+      t: (key, vars = {}) => String(messages[key] || key).replace(/{{(\\w+)}}/g, (_, name) => vars[name] ?? ""),
+      i18n: { language, messages }
+    });
+    res.end(html.replace("<head>", "<head><script>window.__appI18nBootstrap=" + bootstrap + ";</script>"));
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   const browser = await puppeteer.launch({

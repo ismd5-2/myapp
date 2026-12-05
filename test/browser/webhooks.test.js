@@ -55,13 +55,25 @@ test("browser webhook CRUD, dialog cancellation, delegated reader and mobile lay
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     const session = await services.auth.createSession(owner, { get: () => "Browser test", ip: "127.0.0.1" });
-    await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
+    await page.setCookie(
+      ...(await sessionCookies(base, session.token)),
+      { name: "lang", value: "vi", url: base },
+      { name: "qit_cookie_consent", value: "v1_necessary", url: base }
+    );
     await page.goto(base + "/admin?tab=core&coreTab=webhooks", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#webhook-name");
     await page.type("#webhook-name", "Browser receiver");
     await page.type("#webhook-url", "https://receiver.example.com/hooks");
     await page.type("#webhook-events", "user.created");
-    await page.locator('form:has(#webhook-name) button[type="submit"]').click();
+    const submit = 'form:has(#webhook-name) button[type="submit"]';
+    await page.$eval(submit, button => button.scrollIntoView({ block: "center" }));
+    await page
+      .locator(submit)
+      .filter(button => {
+        const box = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+      })
+      .click();
     await page.waitForSelector(".swal2-popup", { visible: true });
     await page.locator(".swal2-confirm").click();
     await page.waitForFunction(() =>
@@ -88,16 +100,19 @@ test("browser webhook CRUD, dialog cancellation, delegated reader and mobile lay
     t.diagnostic("open endpoint actions");
     await clickText("Thao tác");
     await page.waitForSelector(".dropdown-menu.show", { visible: true });
-    const refreshed = page.waitForResponse(response => response.url().includes("/api/admin/core/webhooks/?limit=10"));
-    services.realtime.emitLocalPermission("webhooks.read", "core:webhooks", {});
+    const refreshed = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname === "/api/admin/core/webhooks/deliveries" && url.searchParams.get("page") === "1";
+    });
+    services.realtime.emitLocalPermission("webhooks.read", "core:webhooks", { endpoints: false });
     await refreshed;
     assert.equal(
       await page.$eval(".dropdown-menu.show", element => element.isConnected),
       true,
-      "unchanged socket refresh retains the open menu"
+      "delivery-only refresh retains the open endpoint menu"
     );
     t.diagnostic("delete action");
-    await clickText("Xóa");
+    await clickText(await page.evaluate(() => App.t("frontend.trash.move_webhook")));
     await page.waitForSelector(".swal2-popup", { visible: true });
     await page.locator(".swal2-cancel").click();
     assert.equal(await Endpoint.countDocuments(), 1, "cancelled delete does not mutate");

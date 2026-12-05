@@ -149,16 +149,31 @@ test(
       await page.waitForSelector("[data-api-management] tbody tr");
       assert.equal(await page.$("[data-api-management-save]"), null);
       assert.equal(await page.$('[data-core-tab="permissions"]'), null);
-      assert.equal(await page.$$eval("[data-api-management] > .table-responsive tbody tr", rows => rows.length), 10);
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-      await page.waitForFunction(
-        () => document.querySelectorAll("[data-api-management] > .table-responsive tbody tr").length === 17
+      const rows = "[data-api-management] > .table-responsive tbody tr";
+      const tableControls = '[data-table-id="admin.api-keys"]';
+      await page.select(tableControls + " select", "10");
+      await page.waitForFunction(selector => document.querySelectorAll(selector).length === 10, {}, rows);
+      const firstPage = await page.$$eval(rows, elements => elements.map(row => row.textContent));
+      await page.locator(tableControls + ' [data-table-page="next"]').click();
+      await page.waitForFunction(selector => document.querySelectorAll(selector).length === 7, {}, rows);
+      const secondPage = await page.$$eval(rows, elements => elements.map(row => row.textContent));
+      assert.equal(new Set([...firstPage, ...secondPage]).size, 17);
+      await page.locator(tableControls + ' [data-table-page="previous"]').click();
+      await page.waitForFunction(selector => document.querySelectorAll(selector).length === 10, {}, rows);
+      const usageResponse = page.waitForResponse(response =>
+        /^\/api\/admin\/core\/api-management\/[a-f0-9]{24}\/usage$/.test(new URL(response.url()).pathname)
       );
-      await page.evaluate(() => window.scrollTo(0, 0));
       await menu("Lịch sử sử dụng");
-      await page.waitForFunction(() =>
-        document.querySelector("[data-api-management]")?.textContent.includes("Chưa có lượt sử dụng.")
-      );
+      const usage = await usageResponse;
+      assert.equal(usage.status(), 200);
+      assert.deepEqual((await usage.json()).data, []);
+      await page.waitForFunction(() => {
+        const controls = document.querySelector('[data-table-id="admin.api-key-usage"]');
+        return (
+          controls?.previousElementSibling?.querySelector("tbody")?.textContent.trim() ===
+          App.adminUI.tableText("empty")
+        );
+      });
       await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), true);
       if (process.env.API_MANAGEMENT_SCREENSHOT)

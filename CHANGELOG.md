@@ -2,6 +2,7 @@
 
 - CI, Full CI và Quangpro Lab CI hiển thị job, bước, thời điểm bắt đầu, số bước hoặc job đã xử lý, phần trăm và thời gian dự kiến hoàn thành khi có đủ dữ liệu.
 - Chi tiết tác vụ dẫn tới đúng nhật ký job GitHub và hiển thị thông báo lỗi đã lọc của từng job, gồm tên bài kiểm thử và lỗi assertion khi runner ghi nhận.
+- Sửa các bài kiểm thử hồi quy Full CI, giới hạn thời gian bước kiểm tra trình duyệt Production và hiển thị đúng thời điểm, tiến độ cùng nhật ký lỗi trong Trung tâm tác vụ.
 
 ## 1.96.1 — Readiness riêng cho VPS Fleet
 

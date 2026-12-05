@@ -836,7 +836,9 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         section.append(row);
       }
       for (const message of job.errors) {
-        section.append(node("pre", message, "bg-light-danger text-danger rounded p-3 mt-2 mb-0 text-wrap text-break"));
+        const log = node("pre", message, "bg-light-danger text-danger rounded p-3 mt-2 mb-0 text-break");
+        log.style.whiteSpace = "pre-wrap";
+        section.append(log);
       }
       if (ci.repository && Number.isSafeInteger(job.id) && job.id > 0 && Number.isSafeInteger(task.metadata?.runId)) {
         const link = node("a", t("ci_open_job"), "d-inline-block mt-2");
