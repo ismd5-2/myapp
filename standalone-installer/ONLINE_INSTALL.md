@@ -1,3 +1,11 @@
+## GitHub repository visibility
+
+Standalone release supports both public and private visibility for repository
+ID `1414460988`. The publisher and online installer still require separate
+Sigstore proofs for the app and ZIP. Current releases use `ismd5-2/myapp`.
+Existing `ismd5/myapp` and `isbase64/myapp` releases keep their original
+issuer. See [evidence transport and publisher setup](GITHUB_PRIVATE_RELEASE.md).
+
 ## Private repository release update — 2026-11-04
 
 The owner keeps the repository private on its current plan. The publication
@@ -37,7 +45,7 @@ The existing native lab app remains on `6c66c04`, with its two users and nine
 volumes retained; activating the download channel does not upgrade that app.
 See [measured evidence](LAB_ACCEPTANCE_2026-11-10.md).
 
-The repository stays private as `isbase64/myapp`, immutable ID `1414460988`.
+The source repository has immutable ID `1414460988`.
 Publication remains manual/main-only with the independently signed permit and
 separate app/installer Sigstore proofs. The original bootstrap default remains
 `test.quangit.pro`; during its maintenance use the explicit lab transport below.
