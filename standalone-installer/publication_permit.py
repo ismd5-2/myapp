@@ -16,9 +16,9 @@ import subprocess
 import tempfile
 import time
 
-from online_install import TRUSTED_PUBLISHER_KEY_SHA256, REPOSITORY_ID
+from oci_release import REPO
+from online_install import TRUSTED_PUBLISHER_KEY_SHA256, REPOSITORY_ID, TRUSTED_RELEASE_REPOSITORIES
 
-REPO = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp")
 WORKFLOW = REPO + "/.github/workflows/standalone-image-release.yml@refs/heads/main"
 KIND = "quangit-standalone-publication-permit-v1"
 MAX_TTL = 7200
@@ -33,6 +33,8 @@ def canonical(value):
 
 
 def expected_inputs(commit, base_image, mongodb, redis, *, distribution_host="test.quangit.pro"):
+    if REPO not in TRUSTED_RELEASE_REPOSITORIES:
+        raise PermitError("Permit requires the approved source repository")
     if (
         not re.fullmatch("[a-f0-9]{40}", commit)
         or not re.fullmatch(r"docker\.io/library/node:22-alpine@sha256:[a-f0-9]{64}", base_image)

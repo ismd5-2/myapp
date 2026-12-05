@@ -32,11 +32,9 @@ BASE_URL = "https://test.quangit.pro/quangit-installer"
 COSIGN_VERSION = "3.1.4"
 COSIGN_SHA256 = "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa"
 SIGSTORE_PROFILE = "sigstore-public-v1"
-REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp")
+REPOSITORY = "ismd5-2/myapp"
 REPOSITORY_ID = "1414460988"
-SIGNER_IDENTITY = (
-    f"https://github.com/{REPOSITORY}/.github/workflows/standalone-image-release.yml@refs/heads/main"
-)
+TRUSTED_RELEASE_REPOSITORIES = (REPOSITORY, "ismd5/myapp", "isbase64/myapp")
 BUILD_TYPE = "https://quangit.pro/build/standalone/v1"
 BUILD_SOURCES = (
     "standalone-installer/Dockerfile.release",
@@ -63,7 +61,7 @@ class InstallError(Exception):
 def issuer_profile(repository):
     # Called on the pinned-publisher-authenticated statement. Never infer the
     # issuer from latest.json, a redirect, or an unauthenticated bundle payload.
-    if repository not in (REPOSITORY, "ismd5/myapp"):
+    if repository not in TRUSTED_RELEASE_REPOSITORIES:
         raise InstallError("Unsupported signed release repository")
     return (
         f"https://github.com/{repository}/.github/workflows/standalone-image-release.yml@refs/heads/main",
@@ -375,7 +373,7 @@ def candidate_authorization(marker=Path("/etc/quangit/standalone-lab.marker")) -
         raise InstallError("Candidate installation requires prior local lab authorization") from exc
 
 
-def verified_release(directory: Path, candidate_commit=None) -> tuple[dict, Path]:
+def verified_release(directory: Path, candidate_commit=None, *, expected_commit=None) -> tuple[dict, Path]:
     if candidate_commit is None:
         fetch("latest.json", directory / "latest.json", 8192)
         channel = load_json(directory / "latest.json")
@@ -392,6 +390,8 @@ def verified_release(directory: Path, candidate_commit=None) -> tuple[dict, Path
         raise InstallError("Chưa cấu hình khóa publisher được phê duyệt; dừng trước khi cài đặt.")
     if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
         raise InstallError("Installer channel requires an exact release commit")
+    if expected_commit is not None and commit != expected_commit:
+        raise InstallError("Release commit differs from the independently approved SHA")
     prefix = "releases/" + commit + "/"
     for name, limit in (("statement.json", 65536), ("publisher-public.pem", 16384), ("publisher.sig", 64)):
         fetch(prefix + name, directory / name, limit)
@@ -421,7 +421,7 @@ def verified_release(directory: Path, candidate_commit=None) -> tuple[dict, Path
     if (
         statement.get("schemaVersion") != 2
         or statement.get("kind") != "quangit-standalone-publisher-v2"
-        or statement.get("repository") not in (REPOSITORY, "ismd5/myapp")
+        or statement.get("repository") not in TRUSTED_RELEASE_REPOSITORIES
         or statement.get("commit") != commit
     ):
         raise InstallError("Signed statement does not match the requested release")
@@ -477,7 +477,47 @@ def verified_release(directory: Path, candidate_commit=None) -> tuple[dict, Path
     return statement, code / "payload/standalone-installer"
 
 
-def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
+def full_services_review(preview: dict, app_image: str) -> dict:
+    return {
+        **preview,
+        "profile": "full-services",
+        "phase": "full-services-review-no-apply",
+        "components": {
+            "nginx": {"placement": "host", "plan": "install-or-reuse-system-nginx", "tls": "certbot-webroot"},
+            "composeBase": ["app", "mongodb", "mongo-init", "redis"],
+            "vpsManager": {
+                "enabled": False,
+                "image": app_image,
+                "command": ["node", "scripts/vps-fleet-worker.js"],
+                "healthcheck": ["CMD", "node", "scripts/vps-worker-health.js"],
+                "startAfter": ["mongo-init-completed", "redis-healthy", "app-ready-exact-sha"],
+                "publishedPorts": [],
+            },
+            "fleet": {"primary": False, "enrollmentEnabled": False, "productionControllerAllowed": False},
+            "updates": {"plannedSource": "signed-standalone-release", "productionSshBridge": False},
+        },
+        "pending": ["lab-host-mutation-approval", "private-lab-controller-and-enrollment",
+                    "owned-updater-and-rollback", "isolated-runtime-acceptance"],
+    }
+
+
+@contextlib.contextmanager
+def payload_repository(repository: str):
+    # Older signed ZIPs read GITHUB_REPOSITORY at import time. Use the already
+    # authenticated issuer for their checks, then restore the host environment.
+    issuer_profile(repository)
+    previous = os.environ.get("GITHUB_REPOSITORY")
+    os.environ["GITHUB_REPOSITORY"] = repository
+    try:
+        yield
+    finally:
+        if previous is None:
+            os.environ.pop("GITHUB_REPOSITORY", None)
+        else:
+            os.environ["GITHUB_REPOSITORY"] = previous
+
+
+def verify_payload(statement: dict, modules: Path, archive: Path):
     # These modules are authenticated by the independently pinned signature and
     # ZIP hash above. Existing transport/preflight/apply gates remain unchanged.
     sys.path.insert(0, str(modules))
@@ -513,8 +553,20 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
         # Retain old operator-only bundles; public releases use portable
         # GitHub-signed evidence and never require a private-repository login.
         publisher.verify_oci(statement)
+    return distribution, manifest
+
+
+def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
+    with payload_repository(statement["repository"]):
+        distribution, manifest = verify_payload(statement, modules, archive)
     if args.check:
-        return {"status": "signed-release-verified", "commit": statement["commit"], "changesApplied": False}
+        return {
+            "status": "signed-release-verified",
+            "commit": statement["commit"],
+            "zipSha256": statement["zipSha256"],
+            "runtimeImages": distribution.runtime_images(manifest["registryImages"], manifest.get("registryMirrors", {})),
+            "changesApplied": False,
+        }
     if not args.domain:
         if not sys.stdin.isatty():
             raise InstallError("Supply --domain app.example.com")
@@ -555,6 +607,9 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
         )
         preview = workflow.build_workflow(options)
         if args.dry_run:
+            if getattr(args, "profile", "standalone") == "full-services":
+                images = distribution.runtime_images(manifest["registryImages"], manifest.get("registryMirrors", {}))
+                return full_services_review(preview, images["app"])
             return preview
         if not args.experimental_lab:
             raise InstallError(
@@ -593,6 +648,10 @@ def main(argv=None) -> int:
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--check", action="store_true", help="Verify release only, no installation")
     action.add_argument("--dry-run", action="store_true", help="Verify release and preview host plan")
+    parser.add_argument("--profile", choices=("standalone", "full-services"), default="standalone",
+                        help="Installation profile; full-services is a review-only preview")
+    parser.add_argument("--expected-commit", metavar="SHA",
+                        help="Independently approved 40-character release SHA for --check or --dry-run")
     parser.add_argument("--domain")
     parser.add_argument(
         "--distribution-host",
@@ -609,6 +668,12 @@ def main(argv=None) -> int:
     )
     args = parser.parse_args(argv)
     BASE_URL = "https://" + args.distribution_host + "/quangit-installer"
+    if args.expected_commit is not None and (
+        not COMMIT.fullmatch(args.expected_commit) or not (args.check or args.dry_run)
+    ):
+        parser.error("--expected-commit requires a 40-character SHA and --check or --dry-run")
+    if args.profile == "full-services" and not (args.dry_run and args.domain and args.expected_commit):
+        parser.error("--profile full-services requires --dry-run, --domain and --expected-commit")
     if args.candidate_commit and (not COMMIT.fullmatch(args.candidate_commit) or not args.experimental_lab):
         parser.error("Candidate QA requires --experimental-lab and an exact 40-character commit")
     os.umask(0o077)
@@ -617,7 +682,7 @@ def main(argv=None) -> int:
             candidate_authorization()
         with tempfile.TemporaryDirectory(prefix="quangit-bootstrap-") as temp:
             directory = Path(temp)
-            statement, modules = verified_release(directory, args.candidate_commit)
+            statement, modules = verified_release(directory, args.candidate_commit, expected_commit=args.expected_commit)
             lock = (
                 installation_lock()
                 if os.geteuid() == 0 and not (args.check or args.dry_run)
@@ -629,7 +694,7 @@ def main(argv=None) -> int:
                 print("Cài đặt hoàn tất: " + result["url"])
                 if result.get("setupUrl"):
                     print("Thiết lập ứng dụng: " + result["setupUrl"])
-            elif args.json:
+            elif args.json or args.profile == "full-services":
                 print(json.dumps(result, sort_keys=True))
             else:
                 print("Kết quả: " + str(result.get("status", "verified")))

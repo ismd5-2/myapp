@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import textwrap
 import unittest
 from unittest import mock
 
@@ -31,7 +32,7 @@ class OCIReleaseTests(unittest.TestCase):
         self.root = Path(self.tmp.name) / "repo"
         self.root.mkdir()
         git(self.root, "init", "-q")
-        git(self.root, "remote", "add", "origin", "https://github.com/isbase64/myapp.git")
+        git(self.root, "remote", "add", "origin", f"https://github.com/{r.REPO}.git")
         for name in r.REQUIRED_SOURCES:
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -232,6 +233,67 @@ class OCIReleaseTests(unittest.TestCase):
         self.assertIn("sbom: true", data)
         self.assertNotIn("gh workflow run deploy.yml", data)
         self.assertNotIn("gh pr merge", data)
+
+    def test_actual_workflow_gate_selects_transport_before_oci_or_permit(self):
+        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/standalone-image-release.yml"
+        step = workflow.read_text().split("- name: Require current main, immutable inputs and external signed approval", 1)[1]
+        script = textwrap.dedent(step.split("run: |\n", 1)[1].split("\n      - name:", 1)[0])
+        stubs = r"""
+gh() {
+  case "$2" in
+    */git/ref/heads/main) printf '%s\n' "$GITHUB_SHA" ;;
+    *) printf '%s\t%s\t%s\n' "$FIXTURE_REPOSITORY_ID" "$FIXTURE_REPOSITORY_NAME" "$FIXTURE_VISIBILITY" ;;
+  esac
+}
+git() { printf '%s\n' "$GITHUB_SHA"; }
+python3() { printf '%s\n' "$1" >> "$RUNNER_TEMP/verification"; }
+"""
+        for visibility, transport, repo_id, repo, allowed in (
+            ("public", "actions", r.REPOSITORY_ID, r.REPO, True),
+            ("private", "actions", r.REPOSITORY_ID, r.REPO, True),
+            ("private", "private-draft-release", r.REPOSITORY_ID, r.REPO, True),
+            ("public", "private-draft-release", r.REPOSITORY_ID, r.REPO, False),
+            ("internal", "actions", r.REPOSITORY_ID, r.REPO, False),
+            ("public", "actions", "1414460989", r.REPO, False),
+            ("public", "actions", r.REPOSITORY_ID, "fork/myapp", False),
+        ):
+            with self.subTest(visibility=visibility, transport=transport, repo_id=repo_id, repo=repo), tempfile.TemporaryDirectory() as folder:
+                env = {
+                    **os.environ, "RUNNER_TEMP": folder, "GITHUB_OUTPUT": str(Path(folder) / "outputs"),
+                    "RUNNER_ENVIRONMENT": "github-hosted", "GITHUB_REPOSITORY": r.REPO,
+                    "GITHUB_REPOSITORY_ID": r.REPOSITORY_ID, "GITHUB_WORKSPACE": str(self.root),
+                    "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_NAME": "workflow_dispatch",
+                    "GITHUB_SHA": self.head, "RELEASE_SHA": self.head,
+                    "APPROVAL": self.args.approval, "PUBLISH_ENABLED": "true",
+                    "BASE_IMAGE": BASE, "MONGODB_IMAGE": MONGO, "REDIS_IMAGE": REDIS,
+                    "DISTRIBUTION_HOST": "lab.quangit.pro", "EVIDENCE_TRANSPORT": transport,
+                    "FIXTURE_VISIBILITY": visibility, "FIXTURE_REPOSITORY_ID": repo_id,
+                    "FIXTURE_REPOSITORY_NAME": repo,
+                }
+                proc = subprocess.run(["bash", "-c", stubs + script], capture_output=True, text=True, env=env, timeout=10)
+                self.assertEqual(proc.returncode == 0, allowed, proc.stderr)
+                calls = Path(folder) / "verification"
+                outputs = Path(env["GITHUB_OUTPUT"])
+                if allowed:
+                    self.assertEqual(calls.read_text().splitlines(), [
+                        "standalone-installer/oci_release.py", "standalone-installer/publication_permit.py",
+                    ])
+                    self.assertEqual(outputs.read_text(), "visibility=" + visibility + "\n")
+                else:
+                    self.assertFalse(calls.exists())
+                    self.assertFalse(outputs.exists())
+
+    def test_public_artifact_upload_is_a_fixed_portable_inventory(self):
+        workflow = Path(__file__).resolve().parents[2] / ".github/workflows/standalone-image-release.yml"
+        data = workflow.read_text()
+        public = data.split("- name: Upload portable evidence for a public repository", 1)[1].split("- name:", 1)[0]
+        self.assertIn("steps.release_gate.outputs.visibility == 'public'", public)
+        paths = [line.split("/quangit-image-release/", 1)[1] for line in public.splitlines() if "/quangit-image-release/" in line]
+        self.assertCountEqual(paths, [
+            "release.zip", "image-receipt.json", "app-manifest.json", "attestation.jsonl", "installer-attestation.jsonl",
+        ])
+        private = data.split("- name: Upload full evidence for a private repository", 1)[1].split("- name:", 1)[0]
+        self.assertIn("steps.release_gate.outputs.visibility == 'private'", private)
 
 
 if __name__ == "__main__":

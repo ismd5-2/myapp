@@ -19,9 +19,9 @@ import sys
 import fcntl
 import secrets
 
-_OWNER = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp").split("/", 1)[0]
-IMAGE = "ghcr.io/" + _OWNER + "/quangit-standalone"
-REPOSITORY = _OWNER + "/quangit-standalone"
+from oci_release import IMAGE_NAME as IMAGE
+
+REPOSITORY = IMAGE.removeprefix("ghcr.io/")
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 MANIFEST_TYPES = {
     "application/vnd.oci.image.index.v1+json",
@@ -300,35 +300,24 @@ def main():
     parser = argparse.ArgumentParser(description="Read-only export of exact attested Application image")
     parser.add_argument("--image", required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument("--archive", type=Path, help="Also write a new gzip archive of the verified OCI graph")
     args = parser.parse_args()
     os.umask(0o077)
     if not args.image.startswith(IMAGE + "@") or not DIGEST.fullmatch(args.image[len(IMAGE) + 1 :]):
         raise MirrorError("Only the approved immutable app repository may be exported")
-    if (
-        not args.output.is_absolute()
-        or args.output.resolve() != args.output
-        or args.output.exists()
-        or args.archive.exists()
-    ):
+    paths = [args.output] if args.archive is None else [args.output, args.archive]
+    if any(not path.is_absolute() or path.resolve() != path or path.exists() for path in paths):
         raise MirrorError("Export paths must be new and absolute")
     registry = Registry(os.environ.get("GITHUB_ACTOR"), os.environ.get("GH_TOKEN"))
     report = export(registry, args.image.split("@", 1)[1], args.output)
-    with tarfile.open(args.archive, "x:gz", compresslevel=1) as archive:
-        for p in sorted(args.output.rglob("*")):
-            if p.is_file():
-                archive.add(p, arcname=str(p.relative_to(args.output)), recursive=False)
-    report["archiveSha256"] = sha_file(args.archive)
-    print(
-        json.dumps(
-            {
-                "rootDigest": report["rootDigest"],
-                "totalBytes": report["totalBytes"],
-                "archiveSha256": report["archiveSha256"],
-            },
-            sort_keys=True,
-        )
-    )
+    result = {"rootDigest": report["rootDigest"], "totalBytes": report["totalBytes"]}
+    if args.archive is not None:
+        with tarfile.open(args.archive, "x:gz", compresslevel=1) as archive:
+            for p in sorted(args.output.rglob("*")):
+                if p.is_file():
+                    archive.add(p, arcname=str(p.relative_to(args.output)), recursive=False)
+        result["archiveSha256"] = sha_file(args.archive)
+    print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":

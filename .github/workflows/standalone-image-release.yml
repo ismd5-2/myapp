@@ -1,7 +1,7 @@
 name: Standalone OCI Image Release (manual approval only)
 
 # Public Sigstore transparency records identify workflow/SHA/digests, never source contents.
-# The source repository remains private. No automatic publication trigger is allowed.
+# Repository visibility controls evidence transport. Publication is always manual.
 on:
   workflow_dispatch:
     inputs:
@@ -26,7 +26,7 @@ on:
         default: test.quangit.pro
         required: true
       evidence_transport:
-        description: Private evidence storage; draft release avoids Actions storage quota
+        description: Actions evidence (public or private); draft evidence (private repository only)
         type: choice
         options:
           - actions
@@ -87,15 +87,23 @@ jobs:
           persist-credentials: false
 
       - name: Require current main, immutable inputs and external signed approval
+        id: release_gate
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           QUANGIT_PUBLICATION_PERMIT: ${{ inputs.publication_permit }}
+          EVIDENCE_TRANSPORT: ${{ inputs.evidence_transport }}
         run: |
           set -Eeuo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(gh api repos/$GITHUB_REPOSITORY --jq .id)" = 1414460988
-          test "$(gh api repos/$GITHUB_REPOSITORY --jq .private)" = true
+          repo="$(gh api "repos/$GITHUB_REPOSITORY" --jq '[.id, .full_name, .visibility] | @tsv')"
+          IFS=$'\t' read -r repo_id repo_name visibility <<< "$repo"
+          test "$repo_id" = 1414460988
+          test "$repo_name" = "$GITHUB_REPOSITORY"
+          case "$visibility/$EVIDENCE_TRANSPORT" in
+            public/actions|private/actions|private/private-draft-release) ;;
+            *) echo 'Unsupported evidence transport for repository visibility' >&2; exit 3 ;;
+          esac
           test "$(git rev-parse HEAD)" = "$(gh api repos/$GITHUB_REPOSITORY/git/ref/heads/main --jq .object.sha)"
           mkdir -m 700 "$RUNNER_TEMP/quangit-image-release"
           python3 standalone-installer/oci_release.py \
@@ -108,6 +116,7 @@ jobs:
           python3 standalone-installer/publication_permit.py --action verify \
             --commit "$RELEASE_SHA" --base-image "$BASE_IMAGE" \
             --mongodb "$MONGODB_IMAGE" --redis "$REDIS_IMAGE" --distribution-host "$DISTRIBUTION_HOST"
+          printf 'visibility=%s\n' "$visibility" >> "$GITHUB_OUTPUT"
 
       - name: Install checksum-pinned Sigstore verifier
         shell: bash
@@ -140,7 +149,8 @@ jobs:
           root=pathlib.Path(os.environ['RUNNER_TEMP'])
           gate=json.loads((root/'quangit-release-gate.json').read_bytes())
           c.verify_sigstore_artifact(shutil.which('cosign'),root/'quangit-release-gate.json',
-            root/'preflight.sigstore.json',os.environ['RELEASE_SHA'],'preflight',gate['sourceChecksums'])
+            root/'preflight.sigstore.json',os.environ['RELEASE_SHA'],'preflight',gate['sourceChecksums'],
+            repository=gate['repository'])
           print('SIGSTORE_HOSTED_MAIN_IDENTITY_PREFLIGHT_PASS')
           PY
 
@@ -191,6 +201,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           PUBLISHED_DIGEST: ${{ steps.build.outputs.digest }}
+          REPOSITORY_VISIBILITY: ${{ steps.release_gate.outputs.visibility }}
         run: |
           set -Eeuo pipefail
           evidence="$RUNNER_TEMP/quangit-image-release"
@@ -208,7 +219,7 @@ jobs:
           digest=os.environ['PUBLISHED_DIGEST']
           assert digest=='sha256:'+hashlib.sha256((evidence/'app-manifest.json').read_bytes()).hexdigest()
           c.verify_sigstore_artifact(shutil.which('cosign'),evidence/'app-manifest.json',evidence/'attestation.jsonl',
-            os.environ['RELEASE_SHA'],'app-manifest',gate['sourceChecksums'])
+            os.environ['RELEASE_SHA'],'app-manifest',gate['sourceChecksums'],repository=gate['repository'])
           receipt={**gate,'phase':'ghcr-app-provenance-verified','status':'app-attestation-verified',
             'appImage':os.environ['IMAGE_NAME']+'@'+digest,'appDigest':digest,'imagePublished':True,
             'registryVerified':True,'attestationVerified':True,'verifiedAttestationCount':1,
@@ -217,8 +228,12 @@ jobs:
             receipt[field]=hashlib.sha256((evidence/name).read_bytes()).hexdigest()
           p=evidence/'image-receipt.json';p.write_text(json.dumps(receipt,sort_keys=True)+'\n');p.chmod(0o600)
           PY
+          archive=()
+          if [[ "$REPOSITORY_VISIBILITY" == private ]]; then
+            archive=(--archive "$evidence/app-oci.tar.gz")
+          fi
           python3 standalone-installer/oci_mirror.py --image "$IMAGE_NAME@$PUBLISHED_DIGEST" \
-            --output "$evidence/oci" --archive "$evidence/app-oci.tar.gz"
+            --output "$evidence/oci" "${archive[@]}"
           rm -rf -- "$evidence/oci"
 
       - name: Prepare Node tooling for the installer package checks
@@ -246,8 +261,10 @@ jobs:
             --app-mirror "$DISTRIBUTION_HOST/quangit-standalone@$PUBLISHED_DIGEST" \
             --output "$RUNNER_TEMP/quangit-image-release/release.zip"
 
-      - name: Attest exact installer ZIP and export credentialless source evidence
+      - name: Attest exact installer ZIP and bind evidence checksums
         shell: bash
+        env:
+          REPOSITORY_VISIBILITY: ${{ steps.release_gate.outputs.visibility }}
         run: |
           set -Eeuo pipefail
           evidence="$RUNNER_TEMP/quangit-image-release"
@@ -262,20 +279,24 @@ jobs:
           root=pathlib.Path(os.environ['RUNNER_TEMP'])/'quangit-image-release'
           receipt=json.loads((root/'image-receipt.json').read_bytes())
           c.verify_sigstore_artifact(shutil.which('cosign'),root/'release.zip',root/'installer-attestation.jsonl',
-            os.environ['RELEASE_SHA'],'installer-zip',receipt['sourceChecksums'])
+            os.environ['RELEASE_SHA'],'installer-zip',receipt['sourceChecksums'],repository=receipt['repository'])
           PY
-          snapshot="$RUNNER_TEMP/quangit-release-source"
-          git clone --quiet --no-hardlinks --depth=1 "file://$GITHUB_WORKSPACE" "$snapshot"
-          git -C "$snapshot" remote set-url origin "https://github.com/$GITHUB_REPOSITORY.git"
-          test "$(git -C "$snapshot" rev-parse HEAD)" = "$RELEASE_SHA"
-          test -z "$(git -C "$snapshot" status --porcelain)"
-          tar -C "$snapshot" -czf "$evidence/source-evidence.tar.gz" .
+          if [[ "$REPOSITORY_VISIBILITY" == private ]]; then
+            snapshot="$RUNNER_TEMP/quangit-release-source"
+            git clone --quiet --no-hardlinks --depth=1 "file://$GITHUB_WORKSPACE" "$snapshot"
+            git -C "$snapshot" remote set-url origin "https://github.com/$GITHUB_REPOSITORY.git"
+            test "$(git -C "$snapshot" rev-parse HEAD)" = "$RELEASE_SHA"
+            test -z "$(git -C "$snapshot" status --porcelain)"
+            tar -C "$snapshot" -czf "$evidence/source-evidence.tar.gz" .
+          fi
           python3 - <<'PY'
           import os,pathlib,json,hashlib
           root=pathlib.Path(os.environ['RUNNER_TEMP'])/'quangit-image-release'
           p=root/'image-receipt.json';receipt=json.loads(p.read_bytes())
-          for name,field in [('installer-attestation.jsonl','installerAttestationBundleSha256'),
-            ('source-evidence.tar.gz','sourceSnapshotSha256'),('app-oci.tar.gz','imageArchiveSha256')]:
+          checksums=[('installer-attestation.jsonl','installerAttestationBundleSha256')]
+          if os.environ['REPOSITORY_VISIBILITY']=='private':
+            checksums.extend([('source-evidence.tar.gz','sourceSnapshotSha256'),('app-oci.tar.gz','imageArchiveSha256')])
+          for name,field in checksums:
             h=hashlib.sha256()
             with (root/name).open('rb') as source:
               for chunk in iter(lambda:source.read(1024*1024),b''):h.update(chunk)
@@ -283,8 +304,35 @@ jobs:
           p.write_text(json.dumps(receipt,sort_keys=True)+'\n');p.chmod(0o600)
           PY
 
-      - name: Upload digest-bound evidence for independent external sealing
+      - name: Recheck repository visibility before uploading Actions evidence
         if: inputs.evidence_transport == 'actions'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY_VISIBILITY: ${{ steps.release_gate.outputs.visibility }}
+        run: |
+          set -Eeuo pipefail
+          repo="$(gh api "repos/$GITHUB_REPOSITORY" --jq '[.id, .visibility] | @tsv')"
+          IFS=$'\t' read -r repo_id visibility <<< "$repo"
+          test "$repo_id" = 1414460988
+          test "$visibility" = "$REPOSITORY_VISIBILITY"
+
+      - name: Upload portable evidence for a public repository
+        if: inputs.evidence_transport == 'actions' && steps.release_gate.outputs.visibility == 'public'
+        uses: actions/upload-artifact@v4
+        with:
+          name: quangit-standalone-image-receipt-${{ inputs.commit_sha }}
+          path: |
+            ${{ runner.temp }}/quangit-image-release/release.zip
+            ${{ runner.temp }}/quangit-image-release/image-receipt.json
+            ${{ runner.temp }}/quangit-image-release/app-manifest.json
+            ${{ runner.temp }}/quangit-image-release/attestation.jsonl
+            ${{ runner.temp }}/quangit-image-release/installer-attestation.jsonl
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload full evidence for a private repository
+        if: inputs.evidence_transport == 'actions' && steps.release_gate.outputs.visibility == 'private'
         uses: actions/upload-artifact@v4
         with:
           name: quangit-standalone-image-receipt-${{ inputs.commit_sha }}
@@ -293,7 +341,7 @@ jobs:
           retention-days: 30
 
       - name: Retain digest-bound evidence in a private draft release
-        if: inputs.evidence_transport == 'private-draft-release'
+        if: inputs.evidence_transport == 'private-draft-release' && steps.release_gate.outputs.visibility == 'private'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}

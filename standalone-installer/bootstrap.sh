@@ -7,9 +7,12 @@ if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   cat <<'HELP'
 Application Standalone — HTTPS installer
 Usage: bash install.sh [--check | --dry-run] [--domain app.example.com] [--experimental-lab]
+                       [--profile standalone|full-services] [--expected-commit SHA]
 
 No manual source checkout or ZIP extraction is required.
 --check verifies the signed release without installing.
+--expected-commit pins that check or dry run to an independently approved Git SHA.
+--profile full-services prints a review-only plan with --dry-run, --domain and --expected-commit.
 Default installation asks for domain and y/n confirmation,
 then prepares Docker, starts the app and configures HTTPS.
 Create the first administrator in the browser at /setup.
@@ -45,7 +48,7 @@ case "$distribution_host" in
   *) echo 'ERROR: Unapproved distribution hostname.' >&2; exit 3 ;;
 esac
 client_url="https://$distribution_host/quangit-installer/client.py"
-client_sha256='9d0e05099082554015030c96b46c31695daa587ae032c3348322ff34a4d13d92'
+client_sha256='318614f1605cbb427ea969a7450bb83d477c1d7617fcf1266dcf52ef150c80e0'
 if command -v curl >/dev/null 2>&1; then
   curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
     --tlsv1.2 --connect-timeout 15 --max-time 90 --max-filesize 1048576 \

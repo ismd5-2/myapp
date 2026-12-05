@@ -80,6 +80,16 @@ jobs:
           test -f package-lock.json
           test -f .dockerignore
           test -z "$(git status --porcelain --untracked-files=all)"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run Standalone unit tests with locked dependencies
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
           node --test --test-concurrency=1 test/unit/standalone*.test.js
           python3 -m unittest discover -s standalone-installer/tests -p 'test_*.py'
 
