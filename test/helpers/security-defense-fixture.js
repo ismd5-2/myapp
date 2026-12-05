@@ -113,6 +113,9 @@ function defenseFixture(values = {}, database) {
     clearInterval() {},
     require(id) {
       if (id.startsWith("node:")) return require(id);
+      if (id === "./defenseIncidents") return { fromResponse() {} };
+      if (id === "./errorPages") return { runtime: async () => null };
+      if (id === "./defenseBlockPage") return require("../../services/defenseBlockPage");
       if (id === "./config") return config;
       if (id === "./operationLock") return locksValue;
       if (id === "./cache")
@@ -133,7 +136,7 @@ function defenseFixture(values = {}, database) {
     context
   );
   const defense = context.module.exports;
-  function request({ ip = "203.0.113.25", status = 200, path = "/fixture", deferred = false } = {}) {
+  function request({ ip = "203.0.113.25", status = 200, path = "/fixture", deferred = false, language = "vi" } = {}) {
     let next = false,
       finish;
     const headers = {};
@@ -143,7 +146,11 @@ function defenseFixture(values = {}, database) {
         headers[key] = value;
         return this;
       },
-      apiError(code) {
+      get(key) {
+        return headers[key];
+      },
+      apiError(code, key) {
+        this.body = { code, key };
         this.statusCode = code;
         return this;
       },
@@ -154,14 +161,15 @@ function defenseFixture(values = {}, database) {
       type() {
         return this;
       },
-      send() {
+      send(body) {
+        this.body = body;
         return this;
       },
       once: (_event, fn) => {
         finish = fn;
       }
     };
-    defense.middleware({ ip, path, get: () => "" }, res, () => {
+    const completed = defense.middleware({ ip, path, id: "fixture-request", language, get: () => "" }, res, () => {
       next = true;
     });
     if (next && !deferred) finish?.();
@@ -170,6 +178,10 @@ function defenseFixture(values = {}, database) {
         return res.statusCode;
       },
       next,
+      completed,
+      get body() {
+        return res.body;
+      },
       headers,
       finish
     };

@@ -1,5 +1,6 @@
-## Chưa phát hành
+## Chưa phát hành — Chọn và khôi phục nguồn Production
 
+- Biên nhận kiểm tra Actions tại nguồn đích khớp repository ID, SHA main, run và attempt trước khi cho phép chuẩn bị hồ sơ.
 - GitHub Center, quản lý cập nhật, xác minh CI và Code Editor đối chiếu repository ID từ hồ sơ Production đã kích hoạt. Lượt chạy và yêu cầu cũ giữ danh tính nguồn ban đầu.
 - Repository Production liệt kê các nguồn Public và Private mà GitHub App được cấp quyền. Kiểm tra sơ bộ hiển thị owner, repository ID, main SHA, trạng thái workflow và môi trường phát hành Public. Bản nháp nguồn được lưu riêng cho quản trị viên và được kiểm tra lại qua GitHub trước khi ghi.
 - Có thể xác minh nguồn Production hiện tại và lưu mốc đối chiếu với hồ sơ đang dùng trên GitHub.
@@ -10,6 +11,7 @@
 - Chạy và đối soát lượt Actions chỉ đọc ở repository đích với workflow và SHA đã xác minh.
 - Kiểm tra kết nối từ runner đối chiếu repository ID, chế độ hiển thị và SHA main qua API chỉ đọc trước bước SSH. Khi có phạm vi ID đã cấu hình, SHA phải thuộc main đang được bảo vệ.
 - Biên nhận kết nối của repository khác ID cần bước xác minh nguồn và bước SSH hoàn tất trong cùng lượt chạy và lần thử.
+- Gate trên host đối chiếu Deploy của nguồn khác ID với nhánh main được bảo vệ, repository và lần thử chính xác. Khôi phục theo phiếu chuyển nguồn dùng đúng revision hồ sơ trước đã lưu.
 - Repository Production giữ riêng bằng chứng kết nối của nguồn đang dùng và hiển thị bằng chứng cùng hạn giữ hồ sơ của nguồn trước.
 - Trang Repository Production truy vấn theo ID của hồ sơ đang dùng. Ứng viên thuộc repository khác cần kiểm tra chuyển nguồn trước khi thao tác.
 - Dashboard nhận hồ sơ trước còn hạn và biên nhận kích hoạt đã được host đối soát để tiếp tục thao tác sau khi mất phản hồi.
@@ -17,6 +19,38 @@
 - Hồ sơ Production trước còn hạn trên cùng repository có thể được kiểm tra lại và khôi phục bằng nhóm secrets đã lưu.
 - Khi GitHub đã đổi hồ sơ nhưng mất phản hồi, có thể đối soát cùng thao tác và lưu bằng chứng ban đầu. Dọn hồ sơ chỉ xử lý nhóm thuộc đúng repository và môi trường.
 - Bộ xác minh CI trên host đối chiếu lượt Deploy Public với tên, ID repository, SHA và lần thử của nguồn đang dùng. Bằng chứng khôi phục lịch sử vẫn gắn với nguồn đã phát hành.
+
+## 1.95.0 — Studio Giao diện 16 MiB
+
+- Studio phân biệt lỗi nội dung với lỗi vượt dung lượng, hiển thị dung lượng UTF-8 khi nhập mã và hỗ trợ Ctrl/Cmd+S trong trình chỉnh sửa email và trang lỗi.
+- Studio chấp nhận tối đa 16 MiB cho mỗi trường HTML, CSS và JavaScript được hỗ trợ. Nội dung lớn đi qua nhiều request nhỏ và được lưu theo phần để nháp, xuất bản và lịch sử không dùng chung trần BSON.
+- Nội dung mô tả và hướng dẫn hỗ trợ nhiều dòng lưu được trong Studio. Xuất bản trang lỗi đã lưu dùng ngay bản nháp hiện tại.
+- Trang chặn của Trung tâm phòng thủ dùng bố cục khiên 403 với CSS nhúng, hỗ trợ màn hình nhỏ và giao diện tối.
+- Studio có mẫu HTML của trang chặn và báo riêng thẻ bị chặn, lỗi cú pháp và giới hạn HTML/CSS khi lưu hoặc xem trước.
+
+## 1.94.0 — Email hỗ trợ và thông báo cập nhật
+
+- Email mặc định của Trung tâm Hỗ trợ có mẫu Việt–Anh cho xác minh, tiếp nhận, phản hồi, giải quyết và chuyển cấp. Thư nêu mã yêu cầu, danh mục, trạng thái và thời điểm. Trao đổi và ảnh riêng tư được xem trong ticket.
+- Email có bản cập nhật mới và email triển khai thành công trình bày phiên bản, Git SHA, danh sách thay đổi và liên kết quản lý hoặc lượt triển khai. Studio dùng dữ liệu mẫu tương ứng để xem trước.
+- Sửa điều hướng liên kết xác minh khi khách mở lại trên cùng tab “Không đăng nhập được?” để tiếp tục đính kèm ảnh trong phiên hỗ trợ.
+
+## 1.93.0 — Trung tâm phòng thủ
+
+- Studio có trang 403 riêng cho yêu cầu bị cách ly. Mã yêu cầu dùng để tra sự cố trong Dashboard.
+- Cấu hình thêm quota API công khai và upload File Manager. Đánh giá ngưỡng đề xuất trong khi quota hiện hành tiếp tục áp dụng, xem phiên bản từng máy và khôi phục cấu hình trước.
+- Gom lỗi xác thực và API key, hiển thị cảnh báo thay đổi quyền và xử lý theo đúng đối tượng sau xác thực lại.
+- Tạm dừng đăng ký công khai hoặc upload File Manager có thời hạn. Đối chiếu tỷ lệ lỗi với thời điểm triển khai và thay đổi chính sách khi có mẫu.
+
+## 1.92.0 — Cấu hình giới hạn request
+
+- Trung tâm phòng thủ cho phép chỉnh số request và cửa sổ thời gian cho request động, xác thực, 2FA, email xác minh, mã Telegram và Core Open API. Chính sách được áp dụng khi lưu và có nhật ký thao tác.
+- Các API key đã có quota giữ số request đã đặt và dùng cửa sổ thời gian Core Open API hiện hành. Giao diện quản lý hiển thị số request cùng thời gian tương ứng.
+- Phiên có vai trò Admin được miễn quota request ngoài các luồng đăng nhập, xác minh phiên quản trị và 2FA.
+
+## 1.91.2 — Điều khiển tác vụ và xóa lịch sử
+
+- Trung tâm tác vụ hỗ trợ dừng hoặc chạy lại qua các engine đủ điều kiện, với quyền và trạng thái được kiểm tra ở nguồn.
+- Xóa từng bản ghi hoặc nhiều bản ghi khỏi Trung tâm tác vụ. Tác vụ còn chạy được dọn dữ liệu theo dõi sau khi kết thúc.
 
 ## 1.91.1 — Đối soát và điều khiển tác vụ GitHub
 

@@ -183,6 +183,39 @@
 
   markAddonHydrating();
 
+  async function encodeStudioBody(url, method, input, signal) {
+    const json = JSON.stringify(input);
+    const target = String(url).split("?")[0];
+    if (
+      method !== "POST" ||
+      !json ||
+      json.length <= 512 * 1024 ||
+      !/^\/api\/admin\/(?:layout|document-templates|error-pages)\//.test(target)
+    )
+      return { body: json };
+    const blob = new Blob([json]);
+    const prefix = "/api/admin/studio-transfer/";
+    const { data } = await request(prefix + "start", { method: "POST", body: { target, bytes: blob.size }, signal });
+    const { transfer, chunkBytes } = data;
+    try {
+      for (let offset = 0; offset < blob.size; offset += chunkBytes) {
+        const bytes = new Uint8Array(await blob.slice(offset, offset + chunkBytes).arrayBuffer());
+        let binary = "";
+        for (let index = 0; index < bytes.length; index += 0x4000)
+          binary += String.fromCharCode(...bytes.subarray(index, index + 0x4000));
+        await request(prefix + "chunk", {
+          method: "POST",
+          body: { transfer, position: offset / chunkBytes, base64: btoa(binary) },
+          signal
+        });
+      }
+      return { body: JSON.stringify({ studioTransfer: transfer }), transfer };
+    } catch (error) {
+      await request(prefix + "cancel", { method: "POST", body: { transfer } }).catch(() => {});
+      throw error;
+    }
+  }
+
   async function request(url, options = {}) {
     const finishAddonLoading = beginAddonRequest(url);
     try {
@@ -194,13 +227,19 @@
         if (token) headers.set("X-CSRF-Token", token);
       }
       let body = options.body;
+      let studioUpload;
       if (body && !(body instanceof FormData) && typeof body !== "string") {
         headers.set("Content-Type", "application/json");
-        body = JSON.stringify(body);
+        ({ body, transfer: studioUpload } = await encodeStudioBody(url, method, body, options.signal));
       }
       try {
         return await parse(await fetch(url, { ...options, method, headers, body, credentials: "same-origin" }));
       } catch (error) {
+        if (studioUpload)
+          await request("/api/admin/studio-transfer/cancel", {
+            method: "POST",
+            body: { transfer: studioUpload }
+          }).catch(() => {});
         if (
           error.status === 401 &&
           document.body?.dataset.appAuthenticated === "true" &&
@@ -1133,6 +1172,17 @@
   });
 
   window.addEventListener("popstate", event => {
+    const current = routeUrl(renderedUrl);
+    const next = routeUrl(location.href);
+    // The browser already navigated within this document. Reassigning a native URL here repeats popstate.
+    if (
+      current &&
+      next &&
+      !canLoadPage(next.href) &&
+      current.pathname === next.pathname &&
+      current.search === next.search
+    )
+      return;
     navigate(location.href, { push: false, scroll: event.state?.appNavigation?.scroll }).catch(() => location.reload());
   });
 

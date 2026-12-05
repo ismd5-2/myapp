@@ -200,6 +200,10 @@ async function fixture() {
       }
       return json(res, state.config);
     }
+    if (url.pathname === "/api/admin/system/updates/repository-source" && req.method === "GET")
+      return json(res, state.sourceStatus || { revision: 0, draft: null, current: { status: "missing" } });
+    if (url.pathname === "/api/admin/system/updates/repositories" && req.method === "GET")
+      return json(res, { source: "active", repositories: [], page: 1, hasNext: false });
     if (url.pathname === "/api/admin/system/updates/github-app") {
       if (req.method === "POST") {
         const body = JSON.parse(await Array.fromAsync(req).then(parts => Buffer.concat(parts).toString("utf8")));
@@ -796,6 +800,65 @@ test(
         assert.equal(posted.confirm, "PRODUCTION_SETUP");
       } finally {
         state.config = previous;
+        state.posted.length = submitted;
+        await page.close();
+      }
+    });
+
+    await t.test("Repository Production restores the retained revision of the verified alternate draft", async () => {
+      const previous = state.config;
+      const submitted = state.posted.length;
+      const repository = "example-lab/retained-source";
+      const now = Math.floor(Date.now() / 1000);
+      state.config = projection(12, "active");
+      state.config.setup.canDirectSetup = false;
+      state.sourceStatus = {
+        revision: 5,
+        current: { status: "verified", repository: canonical },
+        draft: {
+          repository: { repository, repositoryId: "32101", visibility: "private" },
+          mainSha: sha,
+          source: "active"
+        },
+        transition: {
+          checkedAt: now,
+          connectionCheckedAt: now,
+          history: "identical",
+          runtimeSha: sha,
+          targetSha: sha,
+          githubChecksPassed: true,
+          canStage: true,
+          restoreRevision: 8
+        }
+      };
+      const page = await browser.newPage();
+      try {
+        await mount(page, base, "en", "light", 390);
+        const summary = await page.waitForFunction(
+          (selector, title) => [...document.querySelectorAll(selector)].find(node => node.textContent === title),
+          { timeout: 6000 },
+          target + " summary",
+          en.catalog_title
+        );
+        await summary.asElement().click();
+        const button = await page.waitForFunction(
+          (selector, label) => [...document.querySelectorAll(selector)].find(node => node.textContent === label),
+          { timeout: 6000 },
+          target + " details[open] button",
+          en.restore
+        );
+        await button.asElement().click();
+        await showing(page, en.phase_dispatch_pending);
+        assert.equal(state.posted.length, submitted + 1);
+        const posted = state.posted.at(-1);
+        assert.equal(posted.action, "restore");
+        assert.equal(posted.repository, repository);
+        assert.equal(posted.restoreRevision, 8);
+        assert.equal(posted.sourceRevision, 5);
+        assert.match(posted.requestId, /^[a-f0-9]{32}$/);
+      } finally {
+        state.config = previous;
+        state.sourceStatus = null;
         state.posted.length = submitted;
         await page.close();
       }

@@ -187,13 +187,30 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   toolbarBody.append(filterRow);
   const bulkRow = node("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4");
   const bulkHint = node("span", t("selection_help"), "text-muted fs-7");
-  const bulkActions = node("div", "", "d-flex align-items-center gap-3");
+  const bulkActions = node("div", "", "d-flex flex-wrap align-items-center gap-3 mw-100");
   const selectedCount = node("span", "0 " + t("selected"), "text-muted fs-7");
   const bulkButton = node("button", t("archive_selected"), "btn btn-sm btn-light-danger");
   bulkButton.type = "button";
   bulkButton.disabled = true;
   bulkButton.hidden = !canDiscard;
-  bulkActions.append(selectedCount, bulkButton);
+  const deleteSelected = node("button", t("delete_selected"), "btn btn-sm btn-light-danger");
+  deleteSelected.type = "button";
+  deleteSelected.dataset.taskRecordDeleteSelected = "";
+  deleteSelected.hidden = !canDiscard;
+  deleteSelected.disabled = true;
+  const selectPage = node("button", t("select_page"), "btn btn-sm btn-light-secondary");
+  selectPage.type = "button";
+  selectPage.hidden = !canDiscard;
+  selectPage.addEventListener("click", () => {
+    for (const input of panel.querySelectorAll("[data-task-record-selection]")) {
+      if (selected.size >= 50) break;
+      selected.add(input.dataset.taskRecordSelection);
+    }
+    for (const input of panel.querySelectorAll("[data-task-record-selection]"))
+      input.checked = selected.has(input.dataset.taskRecordSelection);
+    updateSelection();
+  });
+  bulkActions.append(selectedCount, selectPage, bulkButton, deleteSelected);
   bulkRow.append(bulkHint, bulkActions);
   toolbarBody.append(bulkRow);
   toolbar.append(toolbarBody);
@@ -283,6 +300,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   function updateSelection() {
     selectedCount.textContent = selected.size + " " + t("selected");
     bulkButton.disabled = bulkBusy || selected.size === 0 || selected.size > 50;
+    deleteSelected.disabled = bulkBusy || !selected.size;
     bulkButton.title = selected.size > 50 ? t("selection_limit") : "";
   }
   function updateTaskUrl(id) {
@@ -342,10 +360,11 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     );
     main.append(titleLine, meta);
     const actions = node("div", "", "d-flex flex-wrap align-items-center gap-2");
-    if (canDiscard && item.capabilities?.archive) {
+    if (canDiscard && (item.capabilities?.archive || item.capabilities?.delete)) {
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.className = "form-check-input mt-0";
+      checkbox.dataset.taskRecordSelection = item.id;
       checkbox.setAttribute("aria-label", t("select_task") + " " + (item.title || item.id));
       checkbox.checked = selected.has(item.id);
       checkbox.addEventListener("change", () => {
@@ -366,6 +385,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     detailsButton.addEventListener("click", () => void openTask(item.id));
     actions.append(detailsButton);
     nativeButtons(item, actions);
+    deleteButton(item, actions);
     if (canDiscard && item.capabilities?.archive) {
       const archive = node("button", t("archive"), "btn btn-sm btn-light-danger");
       archive.type = "button";
@@ -567,26 +587,35 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     }
   }
   function nativeButtons(item, target) {
+    if (!item.capabilities?.manage) return;
     for (const verb of ["cancel", "retry"]) {
-      if (!item.capabilities?.[verb]) continue;
-      const button = node(
-        "button",
-        t("native_" + verb),
-        "btn btn-sm btn-light-" + (verb === "cancel" ? "danger" : "primary")
-      );
+      const label = verb === "cancel" && item.capabilities.stopping ? "engine_stopping" : "native_" + verb;
+      const button = node("button", t(label), "btn btn-sm btn-light-" + (verb === "cancel" ? "danger" : "primary"));
       button.type = "button";
-      button.disabled = nativePending.has(item.id);
+      const available = item.capabilities?.[verb] === true;
+      button.disabled = !available || nativePending.has(item.id);
+      if (!available) {
+        const wrapper = node("span", "", "d-inline-flex");
+        wrapper.title = t(item.capabilities.reasons?.[verb] || "native_unavailable");
+        button.setAttribute("aria-label", t("native_" + verb) + " · " + wrapper.title);
+        wrapper.append(button);
+        target.append(wrapper);
+        continue;
+      }
       button.addEventListener("click", async () => {
         if (!active() || nativePending.has(item.id)) return;
         nativePending.add(item.id);
         button.disabled = true;
         let accepted = false;
         try {
-          if (!(await App.confirm(t("native_" + verb + "_confirm"))) || !active()) return;
+          const key = item.sourceNamespace === "github-actions" ? "native_" : "engine_";
+          const confirmKey =
+            item.sourceNamespace === "backup-upload" ? "upload_cancel_confirm" : key + verb + "_confirm";
+          if (!(await App.confirm(t(confirmKey))) || !active()) return;
           await api("/api/admin/system/tasks/" + encodeURIComponent(item.id) + "/actions/" + verb, { method: "POST" });
           if (!active()) return;
           accepted = true;
-          App.toast(t("native_" + verb + "_requested"));
+          App.toast(t(key + verb + "_requested"));
           await Promise.allSettled([refreshSummary(), pager?.reload()]);
         } catch (error) {
           if (active()) App.toast(error.message || t("action_error"), true);
@@ -598,6 +627,44 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       target.append(button);
     }
   }
+  function deleteButton(item, target) {
+    if (!item.capabilities?.delete) return;
+    const button = node("button", t("delete_record"), "btn btn-sm btn-light-danger");
+    button.type = "button";
+    button.dataset.taskRecordDelete = item.id;
+    button.addEventListener("click", () => void deleteRecords([item.id], button));
+    target.append(button);
+  }
+  async function deleteRecords(ids, button) {
+    if (bulkBusy || !ids.length || !active()) return;
+    bulkBusy = true;
+    button.disabled = true;
+    updateSelection();
+    try {
+      if (!(await App.confirm(t("delete_confirm").replace("{count}", String(ids.length)))) || !active()) return;
+      const result = await api("/api/admin/system/tasks/delete-records", {
+        method: "POST",
+        body: { ids, confirmation: "DELETE_TASK_RECORDS" }
+      });
+      const removed = (result.results || []).filter(item => item.status !== "not_available");
+      for (const item of removed) selected.delete(item.id);
+      if (removed.some(item => item.id === currentDetail?.task?.id)) dialog.close();
+      App.toast(
+        t("delete_result")
+          .replace("{count}", String(removed.length))
+          .replace("{pending}", String(result.deferred || 0))
+          .replace("{unavailable}", String(result.unavailable || 0))
+      );
+      await refresh();
+    } catch (error) {
+      if (active()) App.toast(error.message || t("action_error"), true);
+    } finally {
+      bulkBusy = false;
+      button.disabled = false;
+      updateSelection();
+    }
+  }
+  deleteSelected.addEventListener("click", () => void deleteRecords([...selected], deleteSelected));
   bulkButton.addEventListener("click", async () => {
     if (bulkBusy) return;
     const ids = [...selected].slice(0, 50);
@@ -617,8 +684,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         App.toast(t("archive_selection_unverified"), true);
         return;
       }
-      retainEligible(ids, review.archiveEligible);
-      if (ids.some(id => !selected.has(id))) {
+      const allow = new Set(review.archiveEligible);
+      if (ids.some(id => !allow.has(id))) {
         App.toast(t("archive_selection_changed"), true);
         await reloadList();
         return;
@@ -715,6 +782,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       controls.append(download);
     }
     nativeButtons(task, controls);
+    deleteButton(task, controls);
     if (canDiscard && task.capabilities?.archive) {
       const archive = node("button", t("archive"), "btn btn-sm btn-light-danger");
       archive.type = "button";
@@ -1273,7 +1341,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     fetchPage: async ({ cursor, limit, signal }) => {
       const selection = cursor ? [] : [...selected];
       const result = await api("/api/admin/system/tasks/list?" + queryString(cursor, limit, selection), { signal });
-      if (!signal.aborted && active()) retainEligible(selection, result.archiveEligible);
+      if (!signal.aborted && active())
+        retainEligible(selection, [...(result.deleteEligible || []), ...(result.archiveEligible || [])]);
       return result;
     },
     append: items => {

@@ -21,6 +21,9 @@ function bindLease(lease) {
 function signal() {
   return context.getStore()?.signal;
 }
+function id() {
+  return context.getStore()?.id || "";
+}
 function watch(stream) {
   const active = signal();
   const abort = () => stream.destroy(active.reason instanceof Error ? active.reason : new Error("storage job stopped"));
@@ -28,4 +31,4 @@ function watch(stream) {
   if (active?.aborted) abort();
   return () => active?.removeEventListener("abort", abort);
 }
-module.exports = { check, run, bindLease, signal, watch };
+module.exports = { check, run, bindLease, signal, watch, id };

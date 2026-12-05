@@ -6,6 +6,7 @@ const i18n = require("../i18n");
 const logger = require("../logger");
 const routing = require("./settings");
 const access = require("./access");
+const noticeEmail = require("../noticeEmail");
 
 let timer;
 let running;
@@ -40,16 +41,27 @@ async function notification(user, path, key, ticket, event) {
   });
 }
 
-async function email({ user, guest, kind, path, key, ticket, event }) {
+async function email({ user, guest, kind, path, key, ticket, event, settings }) {
   const address = user?.email || guest;
   if (!address) return;
   const language =
     user?.settings?.language === "en" || (!user?.settings?.language && ticket.language === "en") ? "en" : "vi";
-  const text = i18n.translate(language, "support.event_" + event.kind, { code: String(ticket._id).toUpperCase() });
+  const code = String(ticket._id).toUpperCase();
+  const summary = i18n.translate(language, "support.event_" + event.kind, { code });
+  const category = settings.categories.find(item => item.id === ticket.category);
+  const notice = noticeEmail.support(language, {
+    code,
+    category: category?.[language] || ticket.category,
+    status: ticket.status,
+    kind: event.kind,
+    at: event.at,
+    guest,
+    staff: kind === "support_staff"
+  });
   const message = access.emailMessage(
     "support_update",
     address,
-    { language, link: path, message: text },
+    { language, link: path, message: summary + "\n\n" + noticeEmail.details(notice), notice },
     Boolean(guest)
   );
   const expiresAt = new Date(event.at.getTime() + 7 * day);
@@ -73,7 +85,8 @@ async function deliver(ticket, event, team, settings) {
           path: access.link(activityPath),
           key: eventKey + ":email:" + user._id,
           ticket,
-          event
+          event,
+          settings
         })
       )
     );
@@ -101,7 +114,8 @@ async function deliver(ticket, event, team, settings) {
       path: access.link(ownerPath),
       key: eventKey + ":email:owner:" + user._id,
       ticket,
-      event
+      event,
+      settings
     });
   } else {
     const path = await access.follow(ticket, event);
@@ -112,7 +126,8 @@ async function deliver(ticket, event, team, settings) {
         path,
         key: eventKey + ":email:guest",
         ticket,
-        event
+        event,
+        settings
       });
   }
 }
@@ -167,7 +182,7 @@ async function due() {
 async function work() {
   await due();
   const pending = await Ticket.find({ "events.at": { $exists: true } })
-    .select("owner language +events +guestEmail")
+    .select("owner language category status +events +guestEmail")
     .sort({ "events.at": 1 })
     .limit(30)
     .lean();

@@ -815,9 +815,11 @@ try {
         require_once __DIR__ . '/production-provision.php';
         outputJson(productionProvisionStage($match[2], $match[3], forceCheck: true, replace: $match[1] === 'replace'));
     }
-    if (preg_match('~^production-setup restore ' . $repoPattern . ' ([a-f0-9]{32}) (0|[1-9][0-9]{0,9})$~D', $command, $match)) {
+    if (preg_match('~^production-setup restore ' . $repoPattern . ' ([a-f0-9]{32}) (0|[1-9][0-9]{0,9})(?: ([a-f0-9]{24}) ([1-9][0-9]{0,9}))?$~D',
+        $command, $match)) {
         require_once __DIR__ . '/production-provision.php';
-        outputJson(productionProvisionStage($match[1], $match[2], restoreRevision: (int) $match[3]));
+        $selection = isset($match[4]) ? ['actor' => $match[4], 'revision' => (int) $match[5]] : null;
+        outputJson(productionProvisionStage($match[1], $match[2], restoreRevision: (int) $match[3], sourceVerification: $selection));
     }
     if (preg_match('~^production-setup stage ' . $repoPattern . ' ([a-f0-9]{32})(?: ([a-f0-9]{24}) ([1-9][0-9]{0,9}))?$~D',
         $command, $match)) {

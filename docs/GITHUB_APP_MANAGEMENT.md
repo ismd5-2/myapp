@@ -60,7 +60,7 @@ Với repository khác ID, phần kiểm tra sơ bộ và phiếu chuyển ngu�
 
 Tệp JSON phiên bản 1 gồm `version`, `repository` theo tên đầy đủ GitHub trả về, `repositoryId`, `ownerId`, `ownerType`, `visibility`, `appId`, `installationId`, `mainSha` và `expiresAt`. Các ID là chuỗi số dương, `ownerType` là `User` hoặc `Organization`, `visibility` là `public` hoặc `private`, và `expiresAt` dùng giây Unix. Thay thế nguyên tử tệp đã được duyệt để cập nhật hoặc bỏ tệp để thu hồi.
 
-Phê duyệt gắn với SHA main đã đối chiếu khi chọn nguồn. Sau khi có hồ sơ active của nguồn mới, host kiểm tra theo SHA trong biên nhận kết nối của hồ sơ khi xác minh CI, cấp quyền Push GitHub và gửi workflow. Mỗi bản phát hành tiếp tục dùng bằng chứng CI, Lab và Production theo SHA riêng. Khi workflow hiện hành còn từ chối ID mới, phiếu tiếp tục báo chặn dù phê duyệt trên host khớp.
+Phê duyệt gắn với SHA main đã đối chiếu khi chọn nguồn. Sau khi có hồ sơ active của nguồn mới, host kiểm tra theo SHA trong biên nhận kết nối của hồ sơ khi xác minh CI, cấp quyền Push GitHub và gửi workflow. Mỗi bản phát hành tiếp tục dùng bằng chứng CI, Lab và Production theo SHA riêng. Sau khi phê duyệt đúng SHA và SSH chỉ đọc đã khớp, host áp dụng chính sách cho danh tính đích đã xác minh. Phiếu vẫn chặn chuẩn bị hồ sơ nếu biến repository `QUANGIT_PRODUCTION_REPOSITORY_ID` của workflow kết nối thiếu, không đọc được hoặc không khớp ID đích. Host kiểm tra lại biến này trước khi cấp thông tin kết nối.
 
 ### Kết nối Git từ Production đến đích khác ID
 
@@ -72,11 +72,15 @@ Lượt kiểm tra dùng khóa riêng của đích, xác thực host key và đ�
 
 Sau khi xác minh kết nối đích và phê duyệt trên host, chọn **Chạy kiểm tra Actions tại đích**. `main` của đích cần có bản đã duyệt của [repository-source-check.yml](../.github/workflows/repository-source-check.yml). Host kiểm tra SHA-256 của nội dung workflow tại đúng commit và gửi yêu cầu bằng token App giới hạn `Actions: write` cho đúng repository ID.
 
-Workflow chạy trên GitHub-hosted runner với `Contents: read`. Khi chọn **Làm mới kiểm tra Actions**, host đối chiếu repository, App bot, commit, workflow, run, attempt và bước kiểm tra thành công. Cùng phiếu chỉ gửi một yêu cầu. Nếu mất phản hồi, làm mới để tìm lượt đã gửi. Nếu lượt thất bại hoặc bị chạy lại trực tiếp trên GitHub, kiểm tra chuyển nguồn để lập phiếu mới. Kết quả này xác minh nguồn GitHub. Kiểm tra kết nối SSH và quyền triển khai vẫn theo luồng Production.
+Workflow chạy trên GitHub-hosted runner với `Contents: read`. Khi chọn **Làm mới kiểm tra Actions**, host đối chiếu repository, App bot, commit, workflow, run, attempt và bước kiểm tra thành công. SHA của job phải khớp SHA của lượt chạy. Biên nhận lưu ID repository và SHA main đã đối chiếu. Nếu phiếu cũ thiếu hai trường này, chọn **Làm mới kiểm tra Actions** để đọc lại lượt cũ trước khi kiểm tra hồ sơ. Cùng phiếu chỉ gửi một yêu cầu. Nếu mất phản hồi, làm mới để tìm lượt đã gửi. Nếu lượt thất bại hoặc bị chạy lại trực tiếp trên GitHub, kiểm tra chuyển nguồn để lập phiếu mới. Kết quả này xác minh nguồn GitHub. Kiểm tra kết nối SSH và quyền triển khai vẫn theo luồng Production.
 
 Sau khi đích qua chính sách phát hành và dùng App đang kích hoạt, chọn **Kiểm tra hồ sơ nguồn đã xác minh**. Lượt kiểm tra gắn với phiên bản bản nháp, SHA main đích, runtime và hồ sơ đang dùng đã đối chiếu. Kích hoạt kiểm lại các mốc này trước khi ghi biến hồ sơ trên GitHub. Mất phản hồi sau khi đã ghi được đối soát theo biên nhận của đúng thao tác.
 
 **Nguồn Production trước** hiển thị bằng chứng kết nối độc lập của hồ sơ trước khi đổi hồ sơ đang dùng. Đối chiếu SHA, lượt chạy, lần thử và hạn giữ hồ sơ. Hồ sơ cũ thiếu bằng chứng, hết hạn hoặc đang chờ đối soát được đánh dấu để kiểm tra lại trước bước khôi phục.
+
+Khi bản nháp đã qua kiểm tra chuyển nguồn và khớp hồ sơ còn hạn của repository trước, chọn **Kiểm tra hồ sơ trước** trong phiếu chuyển nguồn. Yêu cầu gắn với cả revision phiếu và revision hồ sơ. Host kiểm tra lại ID, danh tính chủ sở hữu, chế độ Public hoặc Private và biến hồ sơ ở từng repository trước khi kiểm tra kết nối mới. Lượt kích hoạt đang chờ đối soát tạm chặn phát hành từ nguồn khác ID.
+
+Cổng trên host kiểm tra main được bảo vệ và SHA hiện hành qua App của nguồn active. Lượt Deploy cho nguồn khác ID phải có bằng chứng job gate ở đúng repository, SHA và lần thử. Luồng Public còn kiểm tra môi trường triển khai riêng. Workflow Deploy và cấp thông tin SSH cho nguồn khác ID vẫn cần được nghiệm thu độc lập trước khi sử dụng.
 
 ## Hồ sơ production
 
@@ -91,6 +95,25 @@ Hồ sơ cũ trên repository hiện hành tiếp tục đọc được. Hồ s�
 - **Kích hoạt** chỉ nhận đúng operation, profile, repository, SHA, run và attempt đã thành công. Trước khi kích hoạt, thông tin kết nối và biến active được đối chiếu lại.
 - Khi GitHub đã đổi biến active nhưng yêu cầu mất phản hồi, **Kích hoạt** lại để đối soát đúng operation. Host lưu SHA, run và attempt đã kiểm tra trước khi ghi GitHub. Nếu đọc lại đúng prefix đã ghi, host hoàn tất hồ sơ cục bộ bằng biên nhận đó, kể cả khi `main` đã tiến hoặc lượt kiểm tra đã hết hạn. Nếu GitHub vẫn giữ prefix cũ, mọi điều kiện kích hoạt còn hiệu lực được kiểm tra lại trước khi ghi.
 - Prefix public nằm trong environment `quangit-production-public`; private và public giữ khóa và đường bảo vệ riêng.
+
+### Chuẩn bị hồ sơ đã cấp riêng cho repository đích
+
+Người vận hành chuẩn bị trước một nhóm credential riêng tại repo đích đã được duyệt. Với repo Public, nhóm phải nằm trong môi trường phát hành chỉ cho phép nhánh main. Với repo Private, dùng nhóm candidate riêng của repo được duyệt. Host đăng ký và kiểm tra hồ sơ này mà không đọc giá trị secret từ GitHub hoặc sao chép nhóm credential của repo gốc.
+
+Ngoài phê duyệt nguồn theo SHA, host yêu cầu tệp `candidate-approval-<repositoryId>.json` trong vault do root quản lý, mode 0600. Tệp khai báo `version: 1`, `purpose: "prepare_destination_profile"` và các trường sau.
+
+| Trường | Giá trị cần đối chiếu |
+| --- | --- |
+| `identity`, `sha` | Danh tính đích do `productionVerifiedSetupSource` xác minh, gồm repository ID, tên, owner ID, loại owner, visibility, và SHA main |
+| `app` | Tham chiếu App có App ID, installation ID, revision và fingerprint khóa công khai, cùng cấu trúc với hồ sơ xác minh nguồn |
+| `selection`, `anchorDigest` | Actor, revision và digest của bản chọn đích, cùng digest SHA-256 của biên nhận nguồn active được mã hoá JSON theo `productionSourceCurrentDigest` |
+| `operationId` | 32 ký tự hex thường, duy nhất cho lần đăng ký này. Host chọn operation. Request ID của Dashboard dùng để chống gửi lặp |
+| `profile`, `configDigest` | Prefix mới của nhóm đã chuẩn bị và SHA-256 của host, user, port và public key chuẩn hoá, mỗi giá trị cách nhau bằng newline |
+| `expiresAt` | Thời điểm hết hạn tính bằng giây Unix |
+
+Host dùng bản xác minh đang có để đối chiếu các trường trên, rồi kiểm byte của `production-connection-check.yml` tại chính SHA trước khi dispatch. Khi đã ghi nhận việc dùng operation, yêu cầu lặp lại cùng request trả về ứng viên đã lưu. Một lượt dispatch mới cần request và phê duyệt mới. Giữ nhật ký operation để ngăn tái sử dụng.
+
+Kích hoạt vẫn là thao tác riêng trên Dashboard. Host kiểm lại phê duyệt, SHA, profile, operation và kết quả kết nối do đúng App chạy ở attempt đầu tiên, cùng bằng chứng kiểm digest và SSH có pin. Chỉ sau đó host mới ghi biến chọn hồ sơ cho repo đích. Nguồn trước được lưu cho đường khôi phục hiện có. Bằng chứng fixture tổng hợp không được dùng tại bước kích hoạt này.
 
 ## Dọn hồ sơ
 

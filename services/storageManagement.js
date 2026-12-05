@@ -113,50 +113,61 @@ async function copyImpl({ actor, version }) {
       if (s.version !== version) throw new AppError(409, "storage.stale");
       const req = { user: await assertActor(actor), ip: "", get: () => "" };
       await s3.health(s);
-      return tasks.run({ kind: "storage.copy", title: "Local → Object Storage", actor }, async task => {
-        const files = await localFiles();
-        const result = { copied: 0, identical: 0, files: files.length, bytes: 0, retainsLocal: true };
-        const progress = { completed: 0, total: files.length, unit: "files", stage: "storage_copying" };
-        await task.update(progress);
-        for (let i = 0; i < files.length; i++) {
-          lease.assert();
-          job.check();
-          await assertActor(actor);
-          if (s3.settings().version !== version) throw new AppError(409, "storage.stale");
-          const file = files[i],
-            handle = await fs.open(
-              storage.filePath(file.namespace, file.name),
-              constants.O_RDONLY | constants.O_NOFOLLOW
-            );
-          let buffer;
-          try {
-            const stat = await handle.stat();
-            if (!stat.isFile() || stat.size > 100 * 1024 * 1024) throw new AppError(413, "errors.payload_too_large");
-            buffer = await handle.readFile();
-            if (buffer.length > 100 * 1024 * 1024) throw new AppError(413, "errors.payload_too_large");
-          } finally {
-            await handle.close();
+      return tasks.run(
+        {
+          kind: "storage.copy",
+          title: "Local → Object Storage",
+          actor,
+          cancellable: true,
+          metadata: { storageVersion: version, coreJobId: job.id() }
+        },
+        async task => {
+          const files = await localFiles();
+          const result = { copied: 0, identical: 0, files: files.length, bytes: 0, retainsLocal: true };
+          const progress = { completed: 0, total: files.length, unit: "files", stage: "storage_copying" };
+          await task.update(progress);
+          for (let i = 0; i < files.length; i++) {
+            lease.assert();
+            job.check();
+            await task.checkCancellation();
+            await assertActor(actor);
+            if (s3.settings().version !== version) throw new AppError(409, "storage.stale");
+            const file = files[i],
+              handle = await fs.open(
+                storage.filePath(file.namespace, file.name),
+                constants.O_RDONLY | constants.O_NOFOLLOW
+              );
+            let buffer;
+            try {
+              const stat = await handle.stat();
+              if (!stat.isFile() || stat.size > 100 * 1024 * 1024) throw new AppError(413, "errors.payload_too_large");
+              buffer = await handle.readFile();
+              if (buffer.length > 100 * 1024 * 1024) throw new AppError(413, "errors.payload_too_large");
+            } finally {
+              await handle.close();
+            }
+            const hash = crypto.createHash("sha256").update(buffer).digest("hex");
+            const prior = await s3.open(file.namespace, file.name, {}, s);
+            if (prior) {
+              if ((await s3.digest(prior.Body)) !== hash) throw new AppError(409, "storage.conflict");
+              result.identical++;
+            } else {
+              await s3.put(file.namespace, file.name, buffer, false, s);
+              const verified = await s3.open(file.namespace, file.name, {}, s);
+              if (!verified || (await s3.digest(verified.Body)) !== hash)
+                throw new AppError(503, "errors.storage_unavailable");
+              result.copied++;
+            }
+            result.bytes += buffer.length;
+            if ((i + 1) % 10 === 0 || i + 1 === files.length) await task.update({ ...progress, completed: i + 1 });
           }
-          const hash = crypto.createHash("sha256").update(buffer).digest("hex");
-          const prior = await s3.open(file.namespace, file.name, {}, s);
-          if (prior) {
-            if ((await s3.digest(prior.Body)) !== hash) throw new AppError(409, "storage.conflict");
-            result.identical++;
-          } else {
-            await s3.put(file.namespace, file.name, buffer, false, s);
-            const verified = await s3.open(file.namespace, file.name, {}, s);
-            if (!verified || (await s3.digest(verified.Body)) !== hash)
-              throw new AppError(503, "errors.storage_unavailable");
-            result.copied++;
-          }
-          result.bytes += buffer.length;
-          if ((i + 1) % 10 === 0 || i + 1 === files.length) await task.update({ ...progress, completed: i + 1 });
+          await task.checkCancellation();
+          await task.update({ stage: "finalizing" });
+          await audit.record(req, { action: "storage.copy", resource: "storage", metadata: result });
+          notify();
+          return result;
         }
-        await task.update({ stage: "finalizing" });
-        await audit.record(req, { action: "storage.copy", resource: "storage", metadata: result });
-        notify();
-        return result;
-      });
+      );
     },
     { key: "storage" }
   );

@@ -118,9 +118,12 @@ async function exportMongo(target, assert = () => {}) {
     createdAt: new Date().toISOString(),
     collections: []
   };
-  for (const item of collections) {
+  const studioChunks = collections.find(item => item.name === "studiosnapshotchunks");
+  const ordered = collections.filter(item => item !== studioChunks);
+  if (studioChunks) ordered.push(studioChunks);
+  for (const item of ordered) {
     assert();
-    if (preservesCollection(item.name)) continue;
+    if (preservesCollection(item.name) || item.name === "studiotransfers") continue;
     const metadata = collections.find(value => value.name === item.name);
     const indexes = await mongoose.connection.db.collection(item.name).indexes();
     const data = await exportCollection(

@@ -23,7 +23,10 @@ function map(doc) {
     0
   );
   const occurredAt = doc.observedAt;
-  const status = Object.hasOwn(statuses, doc.status) ? statuses[doc.status] : "unknown";
+  // SMTP may still own a recipient that was already claimed when cancellation was requested.
+  const stopping = doc.status === "cancelled" && counts.running > 0;
+  const mapped = Object.hasOwn(statuses, doc.status) ? statuses[doc.status] : "unknown";
+  const status = stopping ? "running" : mapped;
   return {
     kind,
     title: "Email batch",
@@ -33,7 +36,7 @@ function map(doc) {
     sourceVersion: occurredAt.getTime(),
     occurredAt,
     status,
-    nativeStatus: doc.status,
+    nativeStatus: stopping ? "stopping" : doc.status,
     isTerminal: terminal.includes(status),
     ...(terminal.includes(status) && { finishedAt: occurredAt }),
     stage: prepared ? "email_sending" : "email_preparing",

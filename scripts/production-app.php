@@ -248,19 +248,33 @@ function productionRepositoryApproval(array $repository, string $sha, array $app
 function productionRequireActiveSourceApproval(array $source, string $vault = PRODUCTION_UPDATE_VAULT,
     string $directory = PRODUCTION_UPDATE_STATE): void
 {
-    if ($source['repositoryId'] === PRODUCTION_REPOSITORY_ID) return;
-
     $state = productionReadProvision($directory);
-    $connection = productionProvisionActiveConnection($state);
-    if ($connection === null || releaseEvidenceSelectSource($state, '') !== $source || $source['repositoryId'] < 1)
+    $legacy = $source['repositoryId'] === PRODUCTION_REPOSITORY_ID;
+    if (isset($state['activation']) && (!$legacy ||
+        ($state['repositoryId'] ?? PRODUCTION_REPOSITORY_ID) !== ($state['activeRepositoryId'] ?? PRODUCTION_REPOSITORY_ID))) {
+        throw new ProductionUpdateFailure('verify_repository', 'activation_reconcile_required', 409);
+    }
+    $selected = releaseEvidenceSelectSource($state, '');
+    if ($selected['repositoryId'] !== $source['repositoryId'] || $source['repositoryId'] < 1 ||
+        (!$legacy && $selected !== $source)) {
         throw new ProductionUpdateFailure('verify_repository', 'current_source_mismatch', 409);
+    }
+    if ($legacy) return;
 
+    $connection = productionProvisionActiveConnection($state);
+    if ($connection === null) throw new ProductionUpdateFailure('verify_repository', 'current_source_mismatch', 409);
+
+    productionRequireScopedSourceApproval($source, $connection['connectionSha'], $vault);
+}
+
+function productionRequireScopedSourceApproval(array $source, string $sha, string $vault): void
+{
     $credentials = productionAppCredentials($vault);
     $repository = array_replace($source, ['repositoryId' => (string) $source['repositoryId'], 'ownerId' => (string) $source['ownerId']]);
     // This is the admission for the selected source. Each later release still
     // supplies its own exact-main CI, Lab and deployment evidence.
     if ($credentials === [] ||
-        productionRepositoryApproval($repository, $connection['connectionSha'], $credentials, $vault)['status'] !== 'verified') {
+        productionRepositoryApproval($repository, $sha, $credentials, $vault)['status'] !== 'verified') {
         throw new ProductionUpdateFailure('verify_repository', 'source_approval_required', 409);
     }
 }
@@ -423,8 +437,9 @@ function productionSourceCurrentStatus(string $vault, string $directory): array
         return ['status' => 'unavailable', 'failure' => $error->result()];
     }
     if ($anchor === null) return ['status' => 'missing'];
+    $connection = array_intersect_key($anchor, array_flip(['repository', 'connectionSha', 'runId', 'attempt']));
     if ($saved === [] || $saved['anchor'] !== $anchor)
-        return ['status' => $saved === [] ? 'unverified' : 'stale', 'repository' => $anchor['repository']];
+        return ['status' => $saved === [] ? 'unverified' : 'stale'] + $connection;
     try {
         $ref = productionSourceAppReference(productionAppCatalogCredentials('active', '', $vault));
         $fresh = !isset($saved['invalidatedAt']) && $ref === $saved['app'] &&
@@ -432,10 +447,9 @@ function productionSourceCurrentStatus(string $vault, string $directory): array
     } catch (ProductionUpdateFailure) {
         $fresh = false;
     }
-    return ['status' => $fresh ? 'verified' : 'stale', 'repository' => $anchor['repository'],
+    return ['status' => $fresh ? 'verified' : 'stale',
         'owner' => $saved['repository']['owner'], 'visibility' => $saved['repository']['visibility'],
-        'mainSha' => $saved['mainSha'], 'checkedAt' => $saved['checkedAt'], 'connectionSha' => $anchor['connectionSha'],
-        'runId' => $anchor['runId'], 'attempt' => $anchor['attempt']];
+        'mainSha' => $saved['mainSha'], 'checkedAt' => $saved['checkedAt']] + $connection;
 }
 
 function productionVerifyCurrentSource(string $actor, string $operationId, ?callable $request = null,
@@ -521,6 +535,22 @@ function productionSourceCurrentDigest(array $current): string
     return hash('sha256', json_encode($current, JSON_THROW_ON_ERROR));
 }
 
+function productionSetupSourceIdentity(array $repository): array
+{
+    return ['repository' => $repository['repository'], 'repositoryId' => (int) $repository['repositoryId'],
+        'visibility' => $repository['visibility'], 'ownerId' => (int) $repository['ownerId'], 'ownerType' => $repository['ownerType']];
+}
+
+function productionSourceActionsReceiptMatches(mixed $receipt, array $target): bool
+{
+    $repositoryId = (int) ($target['repository']['repositoryId'] ?? 0);
+    $mainSha = $target['mainSha'] ?? null;
+    return $repositoryId > 0 && is_string($mainSha) && productionSha($mainSha) &&
+        is_array($receipt) && ($receipt['status'] ?? null) === 'verified' &&
+        is_int($receipt['runId'] ?? null) && $receipt['runId'] > 0 && ($receipt['attempt'] ?? null) === 1 &&
+        ($receipt['repositoryId'] ?? null) === $repositoryId && ($receipt['mainSha'] ?? null) === $mainSha;
+}
+
 function productionSourceTransitionStatus(string $actor, array $status, string $vault, string $directory): ?array
 {
     $record = productionReadSourceTransition($actor, $directory);
@@ -547,12 +577,25 @@ function productionSourceTransitionStatus(string $actor, array $status, string $
             $status['canCheckActions'] = true;
             if (is_array($record['actions'] ?? null)) {
                 $status['actions'] = array_intersect_key($record['actions'], array_flip(['status', 'runId', 'attempt']));
+                if (($status['actions']['status'] ?? null) === 'verified' &&
+                    !productionSourceActionsReceiptMatches($record['actions'], $draft)) {
+                    $status['actions']['status'] = 'unverified';
+                }
             }
         }
         $status['canStage'] = !$stale && $activeApp &&
             $status['releasePolicyReason'] === null &&
-            (!$needsApproval || ($status['actions']['status'] ?? null) === 'verified') &&
+            (!$needsApproval || (array_key_exists('releasePolicyReason', $record['connection']) &&
+                ($status['actions']['status'] ?? null) === 'verified')) &&
             ($record['connection']['checkedAt'] + PRODUCTION_CANDIDATE_TTL > time());
+        if ($status['canStage']) {
+            $state = productionReadProvision($directory);
+            $identity = productionSetupSourceIdentity($draft['repository']);
+            if ($identity['repositoryId'] !== ($state['activeRepositoryId'] ?? null)) {
+                $restore = productionRestorableProfile($state, time(), $identity);
+                if ($restore !== null) $status['restoreRevision'] = $restore['revision'];
+            }
+        }
     }
     return $status;
 }
@@ -600,15 +643,77 @@ function productionVerifiedSetupSource(array $selection, array $provision, calla
     if ((int) $repository['repositoryId'] !== PRODUCTION_REPOSITORY_ID) {
         if (productionRepositoryApproval($repository, $target['mainSha'], $app, $vault)['status'] !== 'verified')
             throw new ProductionUpdateFailure('verify_repository', 'source_approval_required', 409);
-        if (!isset($transition['connection']['ssh']))
+        $ssh = $transition['connection']['ssh'] ?? [];
+        if (!is_int($ssh['keyId'] ?? null) || $ssh['keyId'] < 1 ||
+            !is_string($ssh['fingerprint'] ?? null) || !preg_match('~^SHA256:[A-Za-z0-9+/]{43}$~D', $ssh['fingerprint'])) {
             throw new ProductionUpdateFailure('check_git_origin', 'source_ssh_credentials_missing', 409);
-        if (($transition['actions']['status'] ?? null) !== 'verified')
+        }
+        if (!array_key_exists('releasePolicyReason', $transition['connection']) ||
+            !productionSourceActionsReceiptMatches($transition['actions'] ?? null, $target)) {
             throw new ProductionUpdateFailure('check_source_actions', 'source_workflow_unverified', 409);
+        }
     }
-    $identity = ['repository' => $repository['repository'], 'repositoryId' => (int) $repository['repositoryId'],
-        'visibility' => $repository['visibility'], 'ownerId' => (int) $repository['ownerId'], 'ownerType' => $repository['ownerType']];
+    $identity = productionSetupSourceIdentity($repository);
     return ['identity' => $identity, 'sha' => $target['mainSha'], 'anchor' => $anchor,
+        'activeIdentity' => releaseEvidenceSelectSource($provision, ''), 'app' => $app,
+        'connectionActor' => ['id' => $transition['actions']['botId'] ?? null,
+            'login' => $transition['actions']['botLogin'] ?? null, 'type' => 'Bot'],
         'selection' => ['actor' => $actor, 'revision' => $draft['revision'], 'digest' => $digest]];
+}
+
+function productionVerifiedSetupReadApi(array $source, string $vault, ?callable $request = null): callable
+{
+    return productionVerifiedSetupApi($source, $vault, 'read', $request);
+}
+
+function productionVerifiedSetupApi(array $source, string $vault, string $intent, ?callable $request = null): callable
+{
+    $identity = $source['identity'] ?? [];
+    $repositoryId = $identity['repositoryId'] ?? null;
+    $ownerId = $identity['ownerId'] ?? null;
+    $repository = $identity['repository'] ?? null;
+    $ownerType = $identity['ownerType'] ?? null;
+    $visibility = $identity['visibility'] ?? null;
+    if (!is_int($repositoryId) || $repositoryId < 1 || !is_int($ownerId) || $ownerId < 1 ||
+        !is_string($repository) || !in_array($ownerType, ['User', 'Organization'], true) ||
+        !in_array($visibility, ['public', 'private'], true)) {
+        throw new ProductionUpdateFailure('verify_repository', 'source_selection_changed', 409);
+    }
+    $path = productionRepoPath($repository);
+    $credentials = productionAppCredentials($vault);
+    if ($credentials === [] || ($source['app'] ?? null) !== productionSourceAppReference($credentials)) {
+        throw new ProductionUpdateFailure('verify_github_installation', 'github_app_installation_mismatch', 409);
+    }
+    $request ??= 'productionAppRequest';
+    [, $installation] = productionAppInstallation($credentials, $request);
+    $account = $installation['account'] ?? [];
+    if (($account['id'] ?? null) !== $ownerId || ($account['type'] ?? null) !== $ownerType ||
+        ($account['login'] ?? null) !== explode('/', $repository, 2)[0]) {
+        throw new ProductionUpdateFailure('verify_github_installation', 'github_app_installation_mismatch', 409);
+    }
+    $permissions = match ($intent) {
+        'read' => productionReleasePermissions('read') + ['actions_variables' => 'read'] +
+            ($visibility === 'public' ? ['environments' => 'read'] : []),
+        'dispatch' => productionReleasePermissions('write'),
+        'activate' => ['actions_variables' => 'write'],
+        default => throw new InvalidArgumentException('invalid_verified_setup_intent'),
+    };
+    $token = productionAppToken($credentials, $permissions, $request, $repositoryId);
+    $canonicalPath = '/repositories/' . $repositoryId;
+    return static function (string $step, string $method, string $resource, ?array $body = null) use (
+        $request, $token, $canonicalPath, $path, $intent
+    ): array {
+        $allowed = match ($intent) {
+            'read' => $method === 'GET' && $body === null &&
+                ($resource === $canonicalPath || $resource === $path || str_starts_with($resource, $path . '/')),
+            'dispatch' => $method === 'POST' && $resource === $path . '/actions/workflows/production-connection-check.yml/dispatches',
+            'activate' => ($method === 'POST' && $resource === $path . '/actions/variables' &&
+                ($body['name'] ?? null) === PRODUCTION_PROFILE_VARIABLE) ||
+                ($method === 'PATCH' && $resource === $path . '/actions/variables/' . PRODUCTION_PROFILE_VARIABLE),
+        };
+        if (!$allowed) throw new ProductionUpdateFailure($step, 'github_permission_denied', 403);
+        return $request($step, $token, $method, $resource, $body);
+    };
 }
 
 function productionSourceHistory(string $runtimeSha, string $targetSha, string $repository, string $token,
@@ -795,6 +900,22 @@ function productionCheckSourceDestination(string $actor, int $revision, string $
     if (($ref['ref'] ?? null) !== 'refs/heads/main' || ($ref['object']['sha'] ?? null) !== $target['mainSha'])
         throw new ProductionUpdateFailure('check_source_destination', 'main_sha_changed', 409);
 
+    $releasePolicyReason = $observation['releasePolicyReason'] ?? null;
+    if ($ssh !== null && $releasePolicyReason === 'repository_id_mismatch') {
+        // The catalog uses the legacy repository policy until exact source approval and read-only SSH have passed.
+        $identity = $targetApi('verify_repository', 'GET', '/repositories/' . $targetId);
+        productionRequireRepository($identity, $targetRepo, source: productionSetupSourceIdentity($target['repository']));
+        try {
+            $token = productionAppToken($credentials, ['actions_variables' => 'read'], $request, $targetId);
+            $scopeApi = static fn (string $step, string $method, string $path): array => $request($step, $token, $method, $path);
+            productionRequireConnectionScope($scopeApi, $targetPath, $targetId);
+            $releasePolicyReason = null;
+        } catch (ProductionUpdateFailure $error) {
+            if ($error->reason !== 'source_workflow_unverified' && !in_array($error->getCode(), [403, 404], true)) throw $error;
+            $releasePolicyReason = 'source_workflow_unverified';
+        }
+    }
+
     $appLock = productionLock('github-app', $vault);
     $provisionLock = $deployLock = null;
     try {
@@ -811,7 +932,7 @@ function productionCheckSourceDestination(string $actor, int $revision, string $
             throw new ProductionUpdateFailure('check_source_destination', 'source_selection_changed', 409);
         }
         $record['connection'] = ['operationId' => $operationId, 'checkedAt' => time(),
-            'releasePolicyReason' => $observation['releasePolicyReason'] ?? null];
+            'releasePolicyReason' => $releasePolicyReason];
         if ($ssh !== null) {
             if (productionRepositoryApproval($target['repository'], $target['mainSha'], $reference, $vault)['status'] !== 'verified')
                 throw new ProductionUpdateFailure('verify_repository', 'source_approval_required', 409);
@@ -876,11 +997,13 @@ function productionSourceActionsResult(array $check, array $target, callable $ap
     $steps = is_array($job['steps'] ?? null) ? $job['steps'] : [];
     $verified = ($jobs['total_count'] ?? null) === 1 && is_array($jobs['jobs'] ?? null) && count($jobs['jobs']) === 1 &&
         ($job['run_id'] ?? null) === $run['id'] && ($job['run_attempt'] ?? null) === 1 &&
+        ($job['head_sha'] ?? null) === $sha &&
         ($job['name'] ?? null) === 'Verify destination repository' && ($job['labels'] ?? null) === ['ubuntu-24.04'] &&
         ($job['status'] ?? null) === 'completed' && ($job['conclusion'] ?? null) === 'success' &&
         count(array_filter($steps, static fn ($step) => is_array($step) && ($step['name'] ?? null) === 'Verify exact repository and main' &&
             ($step['status'] ?? null) === 'completed' && ($step['conclusion'] ?? null) === 'success')) === 1;
-    return array_replace($check, ['status' => $verified ? 'verified' : 'unverified']);
+    if (!$verified) return array_replace($check, ['status' => 'unverified']);
+    return array_replace($check, ['status' => 'verified', 'repositoryId' => $id, 'mainSha' => $sha]);
 }
 
 function productionCheckSourceActions(string $actor, int $revision, string $operationId, ?callable $request = null,

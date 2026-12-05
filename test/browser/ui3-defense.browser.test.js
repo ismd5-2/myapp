@@ -176,6 +176,44 @@ test(
                 );
               }
             await page.waitForFunction(() => !!document.querySelector("[data-defense-settings] input:not(:disabled)"));
+            await page.waitForSelector("#defense-limit-dynamic-requests");
+            assert.equal(await page.$eval("#defense-limit-dynamic-requests", field => field.value), "360");
+            if (lang === "vi" && theme === "light" && width === 320) {
+              await page.$eval("[data-defense-request-limits]", form => {
+                form.querySelector("#defense-limit-dynamic-requests").value = "500";
+                form.querySelector("#defense-limit-dynamic-windowMinutes").value = "2";
+                form.requestSubmit();
+              });
+              await until(async () => {
+                const saved = await Config.findOne({ key: "security_request_limits" }).lean();
+                return saved?.value.limits.dynamic.requests === 500 && saved.value.limits.dynamic.windowMinutes === 2;
+              });
+              await page.waitForFunction(
+                () => !document.querySelector("[data-defense-request-limits] button[type=submit]").disabled
+              );
+              const reply = await fetch(base + "/api/core/openapi.json");
+              assert.equal(reply.headers.get("RateLimit-Limit"), "360");
+              const getAsAdmin = path => fetch(base + path, { headers: { authorization: "Bearer " + auth.token } });
+              const adminReply = await getAsAdmin("/api/core/openapi.json");
+              assert.equal(adminReply.status, 200);
+              assert.equal(adminReply.headers.has("RateLimit-Limit"), false);
+              assert.equal((await getAsAdmin("/api/auth/login/methods")).headers.get("RateLimit-Limit"), "500");
+              assert.equal(
+                await page.evaluate(async () => {
+                  const asset = await fetch("/api/admin/assets/js/security-defense.js");
+                  return asset.ok && !asset.headers.has("RateLimit-Limit");
+                }),
+                true
+              );
+              await page.$eval("[data-defense-request-limits]", form => {
+                form.querySelector("button[type=button]").click();
+                form.requestSubmit();
+              });
+              await until(async () => {
+                const saved = await Config.findOne({ key: "security_request_limits" }).lean();
+                return saved?.value.limits.dynamic.requests === 360 && saved.value.limits.dynamic.windowMinutes === 1;
+              });
+            }
             console.log("Defense layout", lang, theme, width);
             assert.equal(await page.$eval("[data-defense-mode]", el => el.dataset.defenseMode), "disabled");
             assert.ok(await page.$eval("[data-defense-cloudflare-status]", el => el.textContent));
@@ -346,6 +384,9 @@ test(
         document.querySelector("[data-defense-quarantine]")?.textContent.includes("203.0.113.210")
       );
       await press(page, "[data-defense-quarantine] .dropdown-item", "frontend.security_defense.release");
+      await page.waitForSelector(".swal2-confirm", { visible: true });
+      assert.ok((await page.$eval(".swal2-popup", el => el.textContent)).includes("203.0.113.210"));
+      await page.click(".swal2-confirm");
       await until(async () => !(await Quarantine.exists({ ip: "203.0.113.210" })));
       await page.waitForNetworkIdle({ idleTime: 200 });
       await press(page, "[data-defense-settings] button", "frontend.security_defense.reset_baseline");
@@ -384,6 +425,7 @@ test(
           ["/quarantines?limit=10", "GET"],
           ["/events?limit=10", "GET"],
           ["/settings", "PUT"],
+          ["/request-limits", "PUT"],
           ["/quarantine", "POST"],
           ["/quarantine/release", "POST"],
           ["/cloudflare/test", "POST"],
@@ -394,7 +436,9 @@ test(
           );
         assert.deepEqual(
           statuses,
-          user === reader ? [200, 200, 200, 403, 403, 403, 403, 403] : [403, 403, 403, 403, 403, 403, 403, 403]
+          user === reader
+            ? [200, 200, 200, 403, 403, 403, 403, 403, 403]
+            : [403, 403, 403, 403, 403, 403, 403, 403, 403]
         );
         if (user === reader) {
           const page = await browser.newPage();

@@ -19,11 +19,16 @@ const defense = require("../../services/securityDefense");
 const cf = require("../../services/cloudflareDefense");
 const cache = require("../../services/cache");
 const config = require("../../services/config");
-function request(ip) {
+async function request(ip) {
   let allowed = false;
   const res = {
     statusCode: 200,
-    set() {
+    headers: {},
+    get(key) {
+      return this.headers[key];
+    },
+    set(key, value) {
+      this.headers[key] = value;
       return this;
     },
     status(value) {
@@ -42,9 +47,13 @@ function request(ip) {
     },
     once() {}
   };
-  defense.middleware({ ip, path: "/fixture", get: () => "" }, res, () => {
-    allowed = true;
-  });
+  await defense.middleware(
+    { ip, id: require("node:crypto").randomUUID(), lang: "en", path: "/fixture", get: () => "" },
+    res,
+    () => {
+      allowed = true;
+    }
+  );
   return { allowed, status: res.statusCode };
 }
 (async () => {
@@ -58,7 +67,7 @@ function request(ip) {
       let result;
       if (message.method === "quarantine") result = await defense.quarantine(...message.args);
       else if (message.method === "release") result = await defense.release(...message.args);
-      else if (message.method === "request") result = request(...message.args);
+      else if (message.method === "request") result = await request(...message.args);
       else if (message.method === "snapshot") result = defense.snapshot();
       else if (message.method === "pausePeriodic") result = await defense.stop();
       else if (message.method === "resumePeriodic") result = await defense.init();

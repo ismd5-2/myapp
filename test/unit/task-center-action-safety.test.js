@@ -63,3 +63,75 @@ test("GitHub controls require native authorization and send the exact run identi
   assert.equal(JSON.parse(host.mock.calls[1].arguments[1]).action, "run_rerun");
   assert.ok(save.mock.calls[0].arguments[1].$set.githubRerunWatchUntil > new Date());
 });
+
+test("Task Center exposes native controls only for valid source, permission and supported state", () => {
+  const native = require("../../services/tasks/nativeActions");
+  const access = require("../../services/tasks/access");
+  const admin = { role: "admin" };
+  const user = grants => ({ role: "user", permissions: { admin: ["tasks.read", "tasks.actions", ...grants] } });
+  const id = "507f1f77bcf86cd799439011";
+  const core = { kind: "core.job", sourceNamespace: "core-job", sourceId: id, status: "queued" };
+  assert.equal(native.control(core, user(["jobs.read"])).cancel, false);
+  assert.equal(native.control(core, user(["jobs.write"])).cancel, true);
+  assert.equal(native.control({ ...core, status: "running" }, admin).cancel, false);
+  assert.equal(native.control({ ...core, kind: "backup.restore.full" }, admin).cancel, false);
+  assert.equal(native.control({ ...core, status: "failed" }, admin).retry, true);
+  const copy = {
+    _id: id,
+    kind: "storage.copy",
+    sourceNamespace: "system-task",
+    status: "running",
+    leaseUntil: new Date(Date.now() + 60000).toISOString(),
+    capabilities: { cooperativeCancel: true }
+  };
+  assert.equal(native.control(copy, admin).cancel, true);
+  assert.equal(native.control({ ...copy, cancelRequestedAt: new Date() }, admin).cancel, false);
+  assert.equal(
+    native.control({ ...copy, status: "failed", metadata: { storageVersion: "original" } }, admin).retry,
+    true
+  );
+  const admitted = native.control(
+    { ...copy, status: "failed", nativeRetryAdmittedAt: new Date(), metadata: { storageVersion: "original" } },
+    admin
+  );
+  assert.equal(admitted.retry, false);
+  assert.equal(admitted.reasons.retry, "native_retry_admitted");
+  const verify = {
+    kind: "backup_verify",
+    sourceNamespace: "system-task",
+    status: "failed",
+    metadata: { backupId: "2033-01-01T00-00-00-000Z" }
+  };
+  assert.equal(native.control(verify, user(["backups.verify"])).retry, true);
+  assert.equal(native.control(verify, user(["backups.read"])).retry, false);
+  const email = { kind: "email.batch.send", sourceNamespace: "email", sourceId: id, status: "running" };
+  assert.equal(native.control(email, user(["email.write"])).cancel, true);
+  assert.equal(native.control({ ...email, status: "unknown" }, admin).retry, false);
+  assert.equal(access.canDelete(user(["system.write"])), false);
+  assert.equal(access.canDelete(admin), true);
+  assert.equal(access.canReadTask(admin, { ...core, deletedAt: new Date() }), false);
+});
+
+test("Task Center deletion requires explicit record IDs and permanent-delete confirmation", () => {
+  const admin = { user: { role: "admin" } };
+  const id = "507f1f77bcf86cd799439011";
+  assert.throws(() => actions.deleteMany({ req: admin, ids: [id] }), { statusCode: 400 });
+  assert.throws(
+    () =>
+      actions.deleteMany({
+        req: admin,
+        ids: [{ $ne: null }],
+        confirmation: "DELETE_TASK_RECORDS"
+      }),
+    { statusCode: 400 }
+  );
+  assert.throws(
+    () =>
+      actions.deleteMany({
+        req: { user: { role: "user", permissions: { admin: ["system.read", "system.write"] } } },
+        ids: [id],
+        confirmation: "DELETE_TASK_RECORDS"
+      }),
+    { statusCode: 403 }
+  );
+});

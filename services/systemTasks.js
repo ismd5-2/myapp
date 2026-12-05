@@ -13,6 +13,7 @@ const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
 const activeFilter = {
   _trash: { $exists: false },
+  deletedAt: null,
   sourceNamespace: { $nin: require("./tasks/access").ownerNamespaces }
 };
 
@@ -173,6 +174,9 @@ async function recoverExpired() {
     }
   }
   if (modified) await publish();
+  await require("./tasks/deletion")
+    .finalize()
+    .catch(error => logger.warn("system_tasks.deleted_cleanup_failed", { code: error?.code || "cleanup_failed" }));
   return { examined: expired.length, modified };
 }
 async function init() {
@@ -202,7 +206,7 @@ async function stop({ timeoutMs = 1000 } = {}) {
   await Promise.allSettled([...live.values()].map(item => item.fail(new Error("worker_shutdown"))));
 }
 
-async function start({ kind, title, actor = null, metadata = {} }) {
+async function start({ kind, title, actor = null, metadata = {}, cancellable = false }) {
   const redaction = require("./tasks/redaction");
   const safeKind = redaction.safeText(kind || "", 60).trim();
   const safeTitle = redaction.safeText(title || "", 180).trim();
@@ -225,6 +229,7 @@ async function start({ kind, title, actor = null, metadata = {} }) {
     progress: 1,
     progressMode: "indeterminate",
     actor: actor || null,
+    ...(cancellable && { capabilities: { cooperativeCancel: true } }),
     metadata: safeMetadata(metadata),
     requestId: require("./requestScope").correlation(),
     startedAt: new Date(),
@@ -277,6 +282,12 @@ async function start({ kind, title, actor = null, metadata = {} }) {
     id: String(doc._id),
     signal: guard.signal,
     assertLease: guard.assert,
+    async checkCancellation() {
+      guard.assert();
+      if (cancellable && (await SystemTask.exists({ ...guard.filter(), cancelRequestedAt: { $ne: null } })))
+        throw Object.assign(new Error("task_user_cancelled"), { code: "task_user_cancelled" });
+      guard.assert();
+    },
     async update(progress, message = "") {
       guard.assert();
       const redaction = require("./tasks/redaction");
@@ -386,17 +397,21 @@ async function start({ kind, title, actor = null, metadata = {} }) {
     },
     async fail(error) {
       const message = require("./tasks/redaction").safeText(error?.message || error || "failed", 500);
+      const status = cancellable && error?.code === "task_user_cancelled" ? "cancelled" : "failed";
+      const failure = status === "failed";
       let result;
       try {
         result = await SystemTask.updateOne(guard.filter(), {
           $set: {
-            status: "failed",
+            status,
             isTerminal: true,
-            outcome: "failed",
-            errorCode: /^[a-zA-Z0-9_.:-]{1,120}$/.test(String(error?.code || ""))
-              ? String(error.code)
-              : "operation_failed",
-            errorMessage: message,
+            outcome: status,
+            errorCode: !failure
+              ? ""
+              : /^[a-zA-Z0-9_.:-]{1,120}$/.test(String(error?.code || ""))
+                ? String(error.code)
+                : "operation_failed",
+            errorMessage: failure ? message : "",
             progress: 100,
             progressMode: "indeterminate",
             message,
@@ -416,10 +431,10 @@ async function start({ kind, title, actor = null, metadata = {} }) {
       if (!result?.matchedCount) return;
       await require("./tasks")
         .recordEvent(doc._id, {
-          type: "task.failed",
-          level: "error",
+          type: "task." + status,
+          level: failure ? "error" : "info",
           previousStatus: "running",
-          nextStatus: "failed",
+          nextStatus: status,
           safeMessage: message,
           sourceNamespace: "system-task",
           metadataSafe: { errorCode: String(error?.code || "operation_failed").slice(0, 120) }
@@ -430,11 +445,11 @@ async function start({ kind, title, actor = null, metadata = {} }) {
             code: timelineError?.code || "timeline_write_failed"
           })
         );
-      await publish({ taskId: doc._id, change: "failed" });
+      await publish({ taskId: doc._id, change: status });
       require("./eventBus")
         .emit(
-          "system_task.failed",
-          { id: String(doc._id), kind: doc.kind, status: "failed" },
+          "system_task." + status,
+          { id: String(doc._id), kind: doc.kind, status },
           {
             source: "system-tasks",
             actor: doc.actor,
@@ -447,6 +462,27 @@ async function start({ kind, title, actor = null, metadata = {} }) {
   };
   live.set(String(doc._id), { done, fail: handle.fail });
   return handle;
+}
+async function requestCancellation(taskId, kind) {
+  const now = new Date();
+  const row = await SystemTask.findOneAndUpdate(
+    {
+      _id: taskId,
+      kind,
+      sourceNamespace: "system-task",
+      status: "running",
+      deletedAt: null,
+      archivedAt: null,
+      cancelRequestedAt: null,
+      _trash: { $exists: false },
+      leaseUntil: { $gt: now },
+      "capabilities.cooperativeCancel": true
+    },
+    { $set: { cancelRequestedAt: now }, $inc: { version: 1 } }
+  ).lean();
+  if (!row) throw new AppError(409, "frontend.task_center_v2.native_state_changed");
+  await publish({ taskId: row._id, change: "progress" });
+  return "requested";
 }
 
 async function run(info, work) {
@@ -510,6 +546,7 @@ module.exports = {
   start,
   run,
   observe,
+  requestCancellation,
   subscribe,
   unsubscribe,
   notify: publish,

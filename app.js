@@ -72,6 +72,7 @@ function createApp() {
     }
   });
   const json = express.json({ limit: process.env.JSON_BODY_LIMIT || "4mb" });
+  const studioTransferJson = express.json({ limit: "1100kb" });
   const studioJson = express.json({ limit: process.env.STUDIO_BODY_LIMIT || "16mb" });
   const editorJson = express.json({ limit: "20mb" });
   const databaseTransferJson = express.json({ limit: "20mb" });
@@ -87,11 +88,13 @@ function createApp() {
             ? databaseTransferJson
             : req.method === "POST" && req.path === "/api/admin/code-editor/upload"
               ? editorJson
-              : /^\/api\/admin\/(layout|site-assets|code-editor)(?:\/|$)/.test(req.path)
-                ? studioJson
-                : req.method === "PUT" && req.path === "/api/addons/food-order/menu"
-                  ? menuJson
-                  : json;
+              : /^\/api\/admin\/studio-transfer(?:\/|$)/i.test(req.path)
+                ? studioTransferJson
+                : /^\/api\/admin\/(layout|site-assets|code-editor)(?:\/|$)/.test(req.path)
+                  ? studioJson
+                  : req.method === "PUT" && req.path === "/api/addons/food-order/menu"
+                    ? menuJson
+                    : json;
     parser(req, res, next);
   });
   app.use(express.urlencoded({ extended: false, limit: process.env.FORM_BODY_LIMIT || "256kb" }));
@@ -137,13 +140,24 @@ function createApp() {
   middleware(app);
   app.use(
     rateLimit({
-      windowMs: 60_000,
-      max: 360,
       scope: "dynamic",
+      managed: true,
       // Existing deployments remain fail-open. Opt in after shared-store readiness is verified.
       failClosed: process.env.RATE_LIMIT_FAIL_CLOSED === "true"
     })
   );
+  const publicApiLimiter = rateLimit({ scope: "public-api", managed: true, optional: true });
+  const uploadLimiter = rateLimit({ scope: "file-upload", managed: true, optional: true });
+  app.use((req, res, next) => {
+    if (req.method === "POST" && /^\/api\/addons\/file-manager\/files\/upload\/?$/i.test(req.path))
+      return uploadLimiter(req, res, next);
+    if (
+      ["GET", "HEAD"].includes(req.method) &&
+      /^\/api\/(?:core(?:\/(?:openapi\.json|docs))?|system\/(?:config|csrf-token))\/?$/i.test(req.path)
+    )
+      return publicApiLimiter(req, res, next);
+    return next();
+  });
   app.use(apiMonitor.gate);
   app.use(setupGuard);
   app.use("/", setupRoutes);

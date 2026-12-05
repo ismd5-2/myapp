@@ -240,6 +240,12 @@ test(
                 frame.contentDocument.body.querySelector("p").textContent = "HTTP {{title}}";
                 frame.contentDocument.body.dispatchEvent(new Event("input", { bubbles: true }));
               });
+              await page.evaluate(() => {
+                const [, css] = document.querySelectorAll("[data-http-pages-studio] textarea.font-monospace");
+                css.value = "/*" + " ".repeat(540 * 1024) + "*/";
+                css.dispatchEvent(new Event("input", { bubbles: true }));
+              });
+              const chunk = page.waitForResponse(response => response.url().endsWith("/studio-transfer/chunk"));
               const saving = page.waitForResponse(
                 response => response.request().method() === "POST" && response.url().includes("/error-pages/404/save")
               );
@@ -248,10 +254,15 @@ test(
                   .find(button => button.textContent === App.t("frontend.error_page_manager.save_draft"))
                   .click()
               );
+              assert.equal((await chunk).status(), 200);
               assert.equal((await saving).status(), 200);
-              const state = await page.evaluate(async () => (await App.request("/api/admin/error-pages/404")).data);
-              assert.match(state.draft.html.vi, /HTTP \{\{title\}\}/);
-              assert.match(state.draft.html.vi, /http-studio-fixture/);
+              const state = await page.evaluate(async () => {
+                const { data } = await App.request("/api/admin/error-pages/404");
+                return { cssBytes: new TextEncoder().encode(data.draft.css).byteLength, html: data.draft.html.vi };
+              });
+              assert.match(state.html, /HTTP \{\{title\}\}/);
+              assert.match(state.html, /http-studio-fixture/);
+              assert.equal(state.cssBytes, 540 * 1024 + 4);
               const publication = page.waitForResponse(
                 response =>
                   response.request().method() === "POST" && response.url().includes("/error-pages/404/publish")

@@ -2,6 +2,7 @@
 
 const express = require("express");
 const auth = require("../middleware/auth");
+const optionalAuth = require("../middleware/optionalAuth");
 const rateLimit = require("../middleware/rateLimit");
 const permissions = require("../services/adminPermissions");
 const trust = require("../services/adminDeviceTrust");
@@ -15,6 +16,7 @@ router.use((req, res, next) => {
 });
 
 router.use(
+  optionalAuth,
   rateLimit({
     windowMs: 60_000,
     max: 1200,

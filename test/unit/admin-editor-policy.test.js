@@ -68,12 +68,12 @@ test("Admin source workspace saves and reads files above the former two MiB limi
   }
 });
 
-test("Admin content validators accept large HTML, SEO and email templates while retaining syntax rules", async () => {
+test("Studio accepts larger HTML while delegated SEO and email validators retain their caps", async () => {
   const layout = require("../../services/siteLayout");
   const seo = require("../../services/seoValidation");
   const email = require("../../services/emailTemplates");
   const html = "<p>" + "a".repeat(100000) + "</p>";
-  assert.throws(() => layout.cleanHtml(html));
+  assert.equal(layout.cleanHtml(html), html);
   assert.throws(() => seo.schema({ "@type": "Thing", description: "a".repeat(20000) }));
   assert.throws(() => email.validate("welcome", { subject: "Welcome", body: "a".repeat(15000) }));
   await policy.run({ role: "admin" }, async () => {

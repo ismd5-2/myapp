@@ -61,7 +61,7 @@ function canReadCategory(user, category, kind = "") {
       return false;
   }
 }
-function queryScope(user) {
+function categoryScope(user) {
   if (!canRead(user)) return { _id: { $exists: false } };
   const actor = ownerId(user);
   const own = actor
@@ -124,8 +124,12 @@ function queryScope(user) {
   if (!own.length) return { ...otherTasks, $or: or };
   return { $or: [...own, ...(or.length ? [{ ...otherTasks, $or: or }] : [])] };
 }
+function queryScope(user) {
+  const scope = categoryScope(user);
+  return scope._id ? scope : { ...scope, deletedAt: null };
+}
 function canReadTask(user, task) {
-  if (!task || !canRead(user)) return false;
+  if (!task || task.deletedAt || !canRead(user)) return false;
   if (Object.hasOwn(ownerGrants, task.sourceNamespace)) {
     const id = ownerId(user);
     return Boolean(
@@ -147,6 +151,9 @@ function canAct(user) {
 function canActOnGithub(user) {
   return canAct(user) && permissions.can(user, "updates.write");
 }
+function canDelete(user) {
+  return canRead(user) && permissions.can(user, "system.write") && permissions.can(user, "trash.write");
+}
 function canDiagnostics(user) {
   return permissions.can(user, "tasks.diagnostics") || permissions.can(user, "system.read");
 }
@@ -165,6 +172,7 @@ module.exports = {
   canReadLogs,
   canAct,
   canActOnGithub,
+  canDelete,
   canDiagnostics,
   canCoverage,
   canSettings

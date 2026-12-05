@@ -113,7 +113,7 @@ async function runMode(adapter, mode, guard) {
       try {
         const result = await projector.apply(adapter.id, observation, { correction: true });
         if (adapter.afterApply && result.task) await adapter.afterApply(result.task, observation, guard.assert);
-        if (notificationPolicy?.notificationsEnabled && result.task) {
+        if (notificationPolicy?.notificationsEnabled && result.task && !result.task.deletedAt) {
           // Revisit matching observations even if projection was already applied, so a failed delivery can retry.
           try {
             await notifications.deliver(adapter.id, result.task, observation, notificationPolicy, guard.assert);

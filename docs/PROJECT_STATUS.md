@@ -10,11 +10,11 @@ The Admin Workbench uses opaque, scoped cursors for ID order. Other sorts retain
 
 Repository production, GitHub App và hồ sơ dùng chung cấu hình đang kích hoạt. Code Editor xem trước đích và diff, giữ biên nhận phát hành và tiếp tục bước tạo PR trên nhánh đã xác minh. Xem [hướng dẫn phát hành](CODE_EDITOR_PUBLISH.md) và [cấu hình App](GITHUB_APP_MANAGEMENT.md). Kết quả kiểm thử và phát hành được ghi theo SHA.
 
-PR #538 bổ sung bản nháp nguồn, kiểm tra main và kết nối đích, kiểm tra lại hồ sơ trước trên cùng repository và đối soát kích hoạt bị mất phản hồi. Phiếu chuyển nguồn ghi rõ khi ID hoặc chủ sở hữu đích chưa khớp chính sách phát hành. Kết quả triển khai và nghiệm thu thực tế sẽ được ghi trên PR theo SHA.
+PR #538 bổ sung bản nháp nguồn, kiểm tra main và kết nối đích, chuẩn bị hồ sơ ứng viên mà nguồn đang dùng vẫn hoạt động, và đối soát khi yêu cầu kích hoạt mất phản hồi. Phiếu chuyển nguồn ghi rõ khi ID hoặc chủ sở hữu đích chưa khớp chính sách phát hành. Kết quả triển khai và nghiệm thu thực tế sẽ được ghi trên PR theo SHA.
 
 Các thao tác trên host dùng danh tính đã lưu trong hồ sơ Production để giới hạn token, xác minh repository của run và biên nhận, và chặn tiếp tục Push GitHub khi revision nguồn đã đổi.
 
-Một đích được chính sách hiện hành chấp thuận có thể tạo lượt kiểm tra hồ sơ từ bản nháp đã xác minh. Host đối chiếu lại revision, App, runtime và hồ sơ active trước khi kích hoạt. Khôi phục đối chiếu lại danh tính mà hồ sơ trước đã ghi nhận nếu có.
+Một đích được chính sách hiện hành chấp thuận có thể tạo lượt kiểm tra hồ sơ từ bản nháp đã xác minh. Host đối chiếu lại revision, App, runtime và hồ sơ active trước khi kích hoạt. Khôi phục đối chiếu danh tính hồ sơ trước. Nếu khác repository ID, host kiểm tra phiếu chuyển nguồn và revision hồ sơ còn hạn.
 
 Nguồn khác ID có phê duyệt độc lập trong vault, gắn với repository, chủ sở hữu, chế độ hiển thị, GitHub App và SHA đã kiểm tra. Dashboard hiển thị kết quả đối chiếu. Host yêu cầu phê duyệt còn hiệu lực khi xác minh CI hoặc gửi thao tác phát hành cho nguồn khác ID đang active.
 

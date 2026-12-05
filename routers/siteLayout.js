@@ -1,6 +1,7 @@
 const express = require("express");
 const crypto = require("crypto");
-const prettier = require("prettier");
+const prettier = require("../services/studioFormat");
+const { checkSource } = require("../services/studioSnapshots");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const rateLimit = require("../middleware/rateLimit");
@@ -12,6 +13,7 @@ const AppError = require("../services/appError");
 const router = express.Router();
 const previews = new Map();
 router.use(auth, admin, rateLimit({ windowMs: 60000, max: 120, scope: "layout-editor" }));
+router.use(require("../services/studioTransfer").resolve);
 router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
@@ -50,9 +52,11 @@ router.post("/format", async (req, res) => {
   const parsers = { html: "html", css: "css", js: "babel", json: "json" };
   if (!Object.hasOwn(parsers, req.body?.type) || typeof req.body?.code !== "string")
     throw new AppError(400, "layout.invalid");
+  checkSource(req.body.code, req.body.type.toUpperCase());
   try {
     res.apiSuccess({ code: await prettier.format(req.body.code, { parser: parsers[req.body.type], tabWidth: 2 }) });
-  } catch {
+  } catch (error) {
+    if (error instanceof AppError) throw error;
     throw new AppError(400, "admin.custom_code_invalid");
   }
 });

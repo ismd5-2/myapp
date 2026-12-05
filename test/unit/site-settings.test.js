@@ -84,7 +84,7 @@ test("maintenance page uses configured branding and localized text", () => {
   assert.doesNotMatch(page, /We're Launching Soon/);
 });
 
-test("custom CSS and JS are editable, formatted and persisted separately", () => {
+test("custom CSS and JS are editable, formatted and persisted separately", async () => {
   const service = read("services/customCode.js");
   const admin =
     read("admin-assets/js/admin.js") +
@@ -97,7 +97,9 @@ test("custom CSS and JS are editable, formatted and persisted separately", () =>
   const container = read("views/themes/default/container.ejs");
   const compose = read("docker-compose.yml");
 
-  assert.match(service, /prettier\.format/);
+  const { format } = require("../../services/customCode");
+  assert.equal(await format("css", "body{color:red}"), "body {\n  color: red;\n}\n");
+  assert.equal(await format("js", "const answer={value:42}"), "const answer = { value: 42 };\n");
   assert.match(service, /custom\.css/);
   assert.match(service, /custom\.js/);
   assert.match(admin, /\/api\/admin\/site-code/);

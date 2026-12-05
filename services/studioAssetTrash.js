@@ -225,13 +225,14 @@ async function list(req) {
 async function assertUnreferenced(name) {
   const repair = require("./repairTools");
   const refs = await repair.referencedMedia();
+  const seen = new Set();
   for (const model of ["DocumentTemplate", "ErrorPage", "CommerceProduct"]) {
     for await (const doc of require("../models/" + model)
       .find({})
       .select(model === "CommerceProduct" ? "description +delivery" : "draft published history draftArchives")
       .lean()
       .cursor())
-      repair.collectUrls(doc, refs);
+      await repair.collectSnapshotUrls(doc, refs, seen);
   }
   const url = storage.url(NAMESPACE, name);
   if (refs.has(url)) throw new AppError(409, "storage.reference_changed");

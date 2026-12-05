@@ -325,10 +325,15 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
         sourceDraft.append(actions);
       }
       if (transition.canStage === true && !transition.stale && !transition.releasePolicyReason) {
-        const stage = node("button", catalogText("stage_verified"), "btn btn-sm btn-light-primary mt-2");
+        const restore = Number.isSafeInteger(transition.restoreRevision);
+        const stage = node(
+          "button",
+          restore ? setupText("restore") : catalogText("stage_verified"),
+          "btn btn-sm btn-light-primary mt-2"
+        );
         stage.type = "button";
         stage.disabled = sourceBusy || setupBusy;
-        stage.onclick = () => submitSetup("stage", stage, sourceState);
+        stage.onclick = () => submitSetup(restore ? "restore" : "stage", stage, sourceState);
         sourceDraft.append(stage);
       }
     }
@@ -1058,7 +1063,11 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
         : setupRepository.value.trim();
     const sourceRevision = verifiedSource?.revision;
     const candidateId = setup.candidateId;
-    const restoreRevision = action === "restore" ? setup.restorableProfile.revision : undefined;
+    const restoreRevision =
+      action === "restore"
+        ? (verifiedSource?.transition?.restoreRevision ?? setup.restorableProfile?.revision)
+        : undefined;
+    if (action === "restore" && !Number.isSafeInteger(restoreRevision)) return;
     setupBusy = true;
     updateSetupControls();
     try {

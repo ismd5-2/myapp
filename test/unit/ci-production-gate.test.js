@@ -403,7 +403,12 @@ test("the AWS PHP verifier requires the pinned public identity and exact success
     ownerType: otherRepository.owner.type,
     revision: 2
   };
-  const scoped = { repository: otherRepository, run: { ...run, repository: otherRepository }, jobs: [gate], source };
+  const scoped = {
+    repository: otherRepository,
+    run: { ...run, repository: otherRepository, head_repository: otherRepository },
+    jobs: [{ ...gate, head_sha: sha, labels: ["ubuntu-24.04"], steps: [{ ...gate.steps[0], status: "completed" }] }],
+    source
+  };
   const scopedFixtures = [
     scoped,
     { ...scoped, source: null },

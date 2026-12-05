@@ -13,6 +13,13 @@ const realtime = require("../services/realtime");
 const githubWebhook = require("../services/githubWebhook");
 const rateLimit = require("../middleware/rateLimit");
 const router = express.Router();
+for (const id of ["github", "telegram"])
+  router.use("/" + id + "/webhook", (_req, res, next) => {
+    const left = Number(config.get("defense_pause_" + id, 0)) - Date.now();
+    if (left <= 0 || !Number.isFinite(left)) return next();
+    res.set("Retry-After", String(Math.ceil(left / 1000)));
+    return res.apiError(503, "security_defense.temporarily_paused");
+  });
 router.post("/github/webhook", rateLimit({ windowMs: 60000, max: 120, scope: "github-webhook" }), async (req, res) => {
   const { status, ...data } = await githubWebhook.receive(req);
   if (status === 404) return res.apiError(404, "errors.not_found");

@@ -55,14 +55,17 @@ try {
     check($saved['revision'] === 1 && !$saved['configured'] && $saved['draft']['appId'] === '123');
     check(!str_contains(json_encode($saved), 'PRIVATE KEY') && !isset($saved['draft']['privateKeyPem']));
     $public = $repo + ['disabled' => false];
-    $private = array_replace($public, ['id' => 987654321, 'full_name' => 'ismd5-2/other-release',
-        'visibility' => 'private', 'private' => true]);
-    $catalogRows = [$public, $private];
+    $publicDestination = in_array('--public-destination', $argv, true);
+    $destinationVisibility = $publicDestination ? 'public' : 'private';
+    $destinationRepo = array_replace($public, ['id' => 987654321, 'full_name' => 'ismd5-2/other-release',
+        'visibility' => $destinationVisibility, 'private' => !$publicDestination]);
+    $catalogRows = [$public, $destinationRepo];
     $seenScopes = [];
     $catalogHead = str_repeat('a', 40);
+    $protectedMain = true;
     $scoped = null;
     $catalog = static function (string $step, string $token, string $method, string $path, ?array $body = null)
-        use ($public, $private, &$catalogRows, &$seenScopes, &$scoped, &$catalogHead, $request): array {
+        use ($public, $destinationRepo, &$catalogRows, &$seenScopes, &$scoped, &$catalogHead, &$protectedMain, $request): array {
         if ($path === '/app/installations/456') return $request($step, $token, $method, $path) +
             ['account' => ['id' => 362780920]];
         if (str_ends_with($path, '/access_tokens')) {
@@ -80,9 +83,9 @@ try {
             return ['total_count' => 21, 'repositories' => $catalogRows];
         }
         if ($path === '/repositories/' . $public['id']) return $public;
-        if ($path === '/repositories/' . $private['id']) return $private;
+        if ($path === '/repositories/' . $destinationRepo['id']) return $destinationRepo;
         if (str_ends_with($path, '/branches/main')) {
-            return ['name' => 'main', 'protected' => true, 'commit' => ['sha' => $catalogHead]];
+            return ['name' => 'main', 'protected' => $protectedMain, 'commit' => ['sha' => $catalogHead]];
         }
         if (str_ends_with($path, '/actions/workflows/deploy.yml'))
             return ['state' => 'active', 'path' => '.github/workflows/deploy.yml'];
@@ -98,35 +101,38 @@ try {
     };
     $list = productionAppRepositoryCatalog('draft', $owner, 1, request: $catalog, vault: $vault);
     check($list['source'] === 'draft' && $list['hasNext'] && $list['page'] === 1 && $list['installationId'] === '456');
-    check(array_column($list['repositories'], 'visibility') === ['public', 'private']);
+    check(array_column($list['repositories'], 'visibility') === ['public', $destinationVisibility]);
     check($seenScopes === [['permissions' => ['metadata' => 'read']]]);
-    $result = productionAppRepositoryCatalog('draft', $owner, 1, $private['id'], $catalog, $vault);
-    check($result['repository']['repositoryId'] === (string) $private['id']);
+    $result = productionAppRepositoryCatalog('draft', $owner, 1, $destinationRepo['id'], $catalog, $vault);
+    check($result['repository']['repositoryId'] === (string) $destinationRepo['id']);
     check($result['releasePolicyReason'] === 'repository_id_mismatch');
     check($result['sourceApproval'] === ['status' => 'missing']);
+    $publicChecks = $publicDestination ? ['publicEnvironment' => true] : [];
     check($result['mainSha'] === str_repeat('a', 40) && $result['checks'] ===
-        ['protectedMain' => true, 'deployWorkflow' => true, 'connectionWorkflow' => false]);
-    check($seenScopes[1] === ['permissions' => ['metadata' => 'read'], 'repository_ids' => [$private['id']]]);
-    check($seenScopes[2] === ['repository_ids' => [$private['id']], 'permissions' => ['contents' => 'read', 'actions' => 'read']]);
+        ['protectedMain' => true, 'deployWorkflow' => true, 'connectionWorkflow' => false] + $publicChecks);
+    check($seenScopes[1] === ['permissions' => ['metadata' => 'read'], 'repository_ids' => [$destinationRepo['id']]]);
+    $environmentPermission = $publicDestination ? ['environments' => 'read'] : [];
+    check($seenScopes[2] === ['repository_ids' => [$destinationRepo['id']],
+        'permissions' => ['contents' => 'read', 'actions' => 'read'] + $environmentPermission]);
     check(!str_contains(json_encode($result), 'fixture_catalog_token'));
     $result = productionAppRepositoryCatalog('draft', $owner, 1, $public['id'], $catalog, $vault);
     check($result['repository']['visibility'] === 'public' && $result['checks']['publicEnvironment'] === true);
     check($seenScopes[4]['permissions'] === ['contents' => 'read', 'actions' => 'read', 'environments' => 'read']);
     check(!isset($result['releasePolicyReason']));
     $catalogRows[1]['full_name'] = 'ismd5-2/renamed-release';
-    fails('source_selection_changed', fn () => productionAppRepositoryCatalog('draft', $owner, 1, $private['id'], $catalog, $vault));
-    $catalogRows[1] = $private;
+    fails('source_selection_changed', fn () => productionAppRepositoryCatalog('draft', $owner, 1, $destinationRepo['id'], $catalog, $vault));
+    $catalogRows[1] = $destinationRepo;
     fails('github_app_draft_missing', fn () => productionAppRepositoryCatalog('draft', str_repeat('b', 24), 1, request: $catalog, vault: $vault));
     fails('repository_id_mismatch', fn () => productionAppRepositoryCatalog('draft', $owner, 1, 55, $catalog, $vault));
-    fails('invalid_repository', fn () => productionAppRepositoryCatalog('draft', $owner, 2, $private['id'], $catalog, $vault));
+    fails('invalid_repository', fn () => productionAppRepositoryCatalog('draft', $owner, 2, $destinationRepo['id'], $catalog, $vault));
     $appSource = static fn (int $id): array =>
         productionAppRepositoryCatalog('draft', $owner, 1, $id, $catalog, $vault);
-    $saveSource = ['action' => 'save', 'source' => 'draft', 'repositoryId' => $private['id'],
-        'selection' => $appSource($private['id'])['selection'], 'operationId' => str_repeat('7', 32), 'revision' => 0];
+    $saveSource = ['action' => 'save', 'source' => 'draft', 'repositoryId' => $destinationRepo['id'],
+        'selection' => $appSource($destinationRepo['id'])['selection'], 'operationId' => str_repeat('7', 32), 'revision' => 0];
     check(productionSourceStatus($owner, $vault, $directory) === ['revision' => 0, 'draft' => null, 'current' => ['status' => 'missing']]);
     $source = productionSourceDraft($owner, $saveSource, $catalog, $vault, $directory);
     check($source['revision'] === 1 && !$source['draft']['stale'] &&
-        $source['draft']['repository']['visibility'] === 'private');
+        $source['draft']['repository']['visibility'] === $destinationVisibility);
     check($source['draft']['appId'] === '123' && $source['draft']['installationId'] === '456');
     check($source['draft']['checks']['connectionWorkflow'] === false && $source['draft']['mainSha'] === str_repeat('a', 40));
     $file = $directory . '/repository-source-' . $owner . '.json';
@@ -262,8 +268,8 @@ try {
     check(productionVerifyCurrentSource($owner, $currentOperation,
         static fn () => throw new LogicException('unexpected API call'), $vault, $directory)['current'] === $current);
     check(productionSourcePreviousStatus($directory) === null);
-    $olderProfile = 'QUANGIT_PROD_BBBBBBBBBBBBBBBB_';
-    $older = array_replace($stored['anchor'], ['repository' => $private['full_name'], 'repositoryId' => (string) $private['id'],
+    $olderProfile = ($publicDestination ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'QUANGIT_PROD_') . 'BBBBBBBBBBBBBBBB_';
+    $older = array_replace($stored['anchor'], ['repository' => $destinationRepo['full_name'], 'repositoryId' => (string) $destinationRepo['id'],
         'profile' => $olderProfile, 'revision' => 7, 'runId' => 321, 'attempt' => 1]);
     $staged = array_replace($journal, ['status' => 'checking', 'revision' => 9, 'sha' => str_repeat('f', 40),
         'runId' => 999, 'activeConnection' => $stored['anchor'], 'previousProfile' => $olderProfile,
@@ -271,8 +277,8 @@ try {
     productionWrite(productionProvisionRecord($directory), $staged);
     $sources = productionSourceStatus($owner, $vault, $directory);
     check($sources['current'] === $current && $sources['previous']['status'] === 'recorded');
-    check($sources['previous']['repositoryId'] === (string) $private['id'] &&
-        $sources['previous']['repository'] === $private['full_name'] && $sources['previous']['runId'] === 321 &&
+    check($sources['previous']['repositoryId'] === (string) $destinationRepo['id'] &&
+        $sources['previous']['repository'] === $destinationRepo['full_name'] && $sources['previous']['runId'] === 321 &&
         !isset($sources['previous']['profile']));
     productionWrite(productionProvisionRecord($directory), array_replace($staged, ['activation' => ['previousHash' => null]]));
     $sources = productionSourceStatus($owner, $vault, $directory);
@@ -314,19 +320,19 @@ try {
     fails('current_source_requires_verification', fn () =>
         productionPrepareSourceTransition($owner, 4, str_repeat('1', 32), $runtime, $currentApi, $vault, $directory));
     productionVerifyCurrentSource($owner, str_repeat('d', 32), $currentApi, $vault, $directory);
-    $catalogRows = [$currentMetadata, $private];
+    $catalogRows = [$currentMetadata, $destinationRepo];
     $comparison = 'ahead';
     $compareCalls = 0;
     $lateMain = str_repeat('a', 40);
     $transitionApi = static function (string $step, string $token, string $method, string $path, ?array $body = null)
-        use ($currentApi, $private, &$seenScopes, &$comparison, &$compareCalls, &$lateMain): array {
+        use ($currentApi, $destinationRepo, &$seenScopes, &$comparison, &$compareCalls, &$lateMain): array {
         if (str_ends_with($path, '/git/ref/heads/main')) return ['ref' => 'refs/heads/main', 'object' => ['sha' => $lateMain]];
         if ($path === '/repos/ismd5-2/other-release/actions/workflows/production-connection-check.yml')
             return ['path' => '.github/workflows/production-connection-check.yml', 'state' => 'active'];
         if ($step === 'read_candidate_history') {
             check($path === '/repos/ismd5-2/other-release/compare/' . str_repeat('d', 40) . '...' . str_repeat('a', 40) . '?per_page=1');
             check($method === 'GET' && end($seenScopes) ===
-                ['repository_ids' => [$private['id']], 'permissions' => ['contents' => 'read']]);
+                ['repository_ids' => [$destinationRepo['id']], 'permissions' => ['contents' => 'read']]);
             $compareCalls++;
             if ($comparison === 'unknown') throw new ProductionUpdateFailure($step, 'github_not_found', 404);
             $mergeBase = ['ahead' => 'd', 'behind' => 'a', 'diverged' => 'f'][$comparison];
@@ -335,8 +341,8 @@ try {
         }
         return $currentApi($step, $token, $method, $path, $body);
     };
-    $selection = productionAppRepositoryCatalog('active', $owner, 1, $private['id'], $transitionApi, $vault)['selection'];
-    $transitionDraft = ['action' => 'save', 'source' => 'active', 'repositoryId' => $private['id'],
+    $selection = productionAppRepositoryCatalog('active', $owner, 1, $destinationRepo['id'], $transitionApi, $vault)['selection'];
+    $transitionDraft = ['action' => 'save', 'source' => 'active', 'repositoryId' => $destinationRepo['id'],
         'selection' => $selection, 'operationId' => str_repeat('e', 32), 'revision' => 4];
     $prepared = productionSourceDraft($owner, $transitionDraft, $transitionApi, $vault, $directory);
     check($prepared['revision'] === 5 && !$prepared['draft']['stale'] && $prepared['current']['status'] === 'verified');
@@ -355,8 +361,17 @@ try {
     $busyRepository = null;
     $busyQueries = [];
     $deployKeys = [];
+    $runnerRepositoryId = (string) PRODUCTION_REPOSITORY_ID;
+    $runnerScopeReads = 0;
     $destinationApi = static function (string $step, string $token, string $method, string $path, ?array $body = null)
-        use ($transitionApi, &$seenScopes, &$busyRepository, &$busyQueries, &$deployKeys): array {
+        use ($transitionApi, $destinationRepo, &$seenScopes, &$busyRepository, &$busyQueries, &$deployKeys,
+            &$runnerRepositoryId, &$runnerScopeReads): array {
+        if ($path === '/repos/' . $destinationRepo['full_name'] . '/actions/variables/QUANGIT_PRODUCTION_REPOSITORY_ID') {
+            check($method === 'GET' && end($seenScopes) === ['repository_ids' => [$destinationRepo['id']],
+                'permissions' => ['actions_variables' => 'read']]);
+            $runnerScopeReads++;
+            return ['value' => $runnerRepositoryId];
+        }
         if ($path === '/repos/ismd5-2/other-release/keys?per_page=100') {
             check($method === 'GET' && end($seenScopes) === ['repository_ids' => [987654321],
                 'permissions' => ['administration' => 'read']]);
@@ -402,7 +417,8 @@ try {
     check(is_int($connected['connectionCheckedAt']) && !$connected['stale'] && $probesMade === 0);
     check($connected['gitSshRequired'] && !isset($connected['gitSsh']));
     check($connected['releasePolicyReason'] === 'repository_id_mismatch' && !$connected['canStage']);
-    fails('repository_id_mismatch', fn () => productionProvisionStage($private['full_name'], md5('unapproved-fixture-source'),
+    check($runnerScopeReads === 0);
+    fails('repository_id_mismatch', fn () => productionProvisionStage($destinationRepo['full_name'], md5('unapproved-fixture-source'),
         api: static fn () => throw new LogicException('unapproved source reached the provision API'),
         directory: $directory, sourceVerification: ['actor' => $owner, 'revision' => 5], observeRuntime: $runtime, vault: $vault));
     check($connected['sourceApproval'] === ['status' => 'missing']);
@@ -413,7 +429,7 @@ try {
     $appKeys = array_flip(['appId', 'installationId']);
     $approval = ['version' => 1, 'mainSha' => $targetDraft['mainSha'], 'expiresAt' => time() + 900] +
         array_intersect_key($targetDraft['repository'], $identityKeys) + array_intersect_key($targetDraft['app'], $appKeys);
-    $approvalPath = $vault . '/repository-approval-' . $private['id'] . '.json';
+    $approvalPath = $vault . '/repository-approval-' . $destinationRepo['id'] . '.json';
     $checkApproval = static fn (?int $now = null): array =>
         productionRepositoryApproval($targetDraft['repository'], $targetDraft['mainSha'], $targetDraft['app'], $vault, $now);
     productionWrite($approvalPath, $approval);
@@ -421,16 +437,16 @@ try {
     $withApproval = productionSourceStatus($owner, $vault, $directory)['transition'];
     check($withApproval['sourceApproval'] === $checkApproval() && !$withApproval['canStage']);
     check($withApproval['releasePolicyReason'] === 'repository_id_mismatch');
-    fails('repository_id_mismatch', fn () => productionProvisionStage($private['full_name'], md5('approved-fixture-source'),
+    fails('repository_id_mismatch', fn () => productionProvisionStage($destinationRepo['full_name'], md5('approved-fixture-source'),
         api: static fn () => throw new LogicException('approved source skipped the workflow policy'),
         directory: $directory, sourceVerification: ['actor' => $owner, 'revision' => 5], observeRuntime: $runtime, vault: $vault));
     check($checkApproval($approval['expiresAt'])['status'] === 'expired');
-    $alternate = releaseEvidenceRepositoryMetadata($private);
-    $profile = 'QUANGIT_PROD_AAAAAAAAAAAAAAAA_';
+    $alternate = releaseEvidenceRepositoryMetadata($destinationRepo);
+    $profile = ($publicDestination ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'QUANGIT_PROD_') . 'AAAAAAAAAAAAAAAA_';
     $activatedSource = ['status' => 'active', 'revision' => 2, 'activeSource' => $alternate,
-        'activeProfile' => $profile, 'activeRepository' => $private['full_name'], 'activeRepositoryId' => $private['id'],
-        'activeConnection' => ['revision' => 2, 'repositoryId' => (string) $private['id'],
-            'repository' => $private['full_name'], 'profile' => $profile, 'runId' => 912, 'attempt' => 1,
+        'activeProfile' => $profile, 'activeRepository' => $destinationRepo['full_name'], 'activeRepositoryId' => $destinationRepo['id'],
+        'activeConnection' => ['revision' => 2, 'repositoryId' => (string) $destinationRepo['id'],
+            'repository' => $destinationRepo['full_name'], 'profile' => $profile, 'runId' => 912, 'attempt' => 1,
             'connectionSha' => $targetDraft['mainSha']]];
     $activeTestDir = $root . '/alternate-active';
     productionWrite(productionProvisionRecord($activeTestDir), $activatedSource);
@@ -438,15 +454,16 @@ try {
     productionRequireActiveSourceApproval($activeSource, $vault, $activeTestDir);
     fails('current_source_mismatch', fn () => productionRequireActiveSourceApproval(
         array_replace($activeSource, ['revision' => 1]), $vault, $activeTestDir));
+    $wrongVisibility = $publicDestination ? 'private' : 'public';
     foreach (['repository' => 'fixture-owner/changed', 'repositoryId' => '123456789', 'ownerId' => '1',
-        'ownerType' => 'Organization', 'visibility' => 'public', 'appId' => '3', 'installationId' => '4',
+        'ownerType' => 'Organization', 'visibility' => $wrongVisibility, 'appId' => '3', 'installationId' => '4',
         'mainSha' => str_repeat('b', 40)] as $field => $wrong) {
         productionWrite($approvalPath, array_replace($approval, [$field => $wrong]));
         check($checkApproval()['status'] === 'mismatch');
         fails('source_approval_required', fn () => productionRequireActiveSourceApproval($activeSource, $vault, $activeTestDir));
     }
-    productionWrite($approvalPath, array_replace($approval, ['visibility' => 'public']));
-    check(productionRepositoryApproval(array_replace($targetDraft['repository'], ['visibility' => 'public']),
+    productionWrite($approvalPath, array_replace($approval, ['visibility' => $wrongVisibility]));
+    check(productionRepositoryApproval(array_replace($targetDraft['repository'], ['visibility' => $wrongVisibility]),
         $targetDraft['mainSha'], $targetDraft['app'], $vault)['status'] === 'verified');
     productionWrite($approvalPath, array_replace($approval, ['expiresAt' => time() - 1]));
     check(productionSourceStatus($owner, $vault, $directory)['transition']['sourceApproval']['status'] === 'expired');
@@ -475,19 +492,20 @@ try {
     $dispatches = 0;
     $sourceRun = null;
     $jobConclusion = 'success';
+    $jobHeadSha = str_repeat('a', 40);
     $actionsApi = static function (string $step, string $token, string $method, string $path, ?array $body = null)
-        use ($destinationApi, $private, $workflowPath, &$reviewedWorkflow, &$seenScopes, &$submitted, &$dispatches, &$sourceRun, &$jobConclusion): array {
-        $repoPath = '/repos/' . $private['full_name'];
+        use ($destinationApi, $destinationRepo, $workflowPath, &$reviewedWorkflow, &$seenScopes, &$submitted, &$dispatches, &$sourceRun, &$jobConclusion, &$jobHeadSha): array {
+        $repoPath = '/repos/' . $destinationRepo['full_name'];
         $actionsPath = $repoPath . '/actions/workflows/' . PRODUCTION_SOURCE_WORKFLOW . '.yml';
         if ($path === $repoPath . '/contents/' . $workflowPath . '?ref=' . str_repeat('a', 40)) {
-            check($method === 'GET' && end($seenScopes) === ['repository_ids' => [$private['id']],
+            check($method === 'GET' && end($seenScopes) === ['repository_ids' => [$destinationRepo['id']],
                 'permissions' => ['actions' => 'read', 'contents' => 'read']]);
             return ['type' => 'file', 'path' => $workflowPath, 'encoding' => 'base64', 'content' => base64_encode($reviewedWorkflow)];
         }
         if ($path === $actionsPath . '/dispatches') {
-            check($method === 'POST' && end($seenScopes) === ['repository_ids' => [$private['id']],
+            check($method === 'POST' && end($seenScopes) === ['repository_ids' => [$destinationRepo['id']],
                 'permissions' => ['actions' => 'write']]);
-            check($body['ref'] === 'main' && $body['inputs']['repository_id'] === (string) $private['id'] &&
+            check($body['ref'] === 'main' && $body['inputs']['repository_id'] === (string) $destinationRepo['id'] &&
                 $body['inputs']['sha'] === str_repeat('a', 40) && preg_match('/^[a-f0-9]{32}$/D', $body['inputs']['operation_id']));
             $submitted = $body['inputs'];
             $dispatches++;
@@ -499,7 +517,7 @@ try {
         if ($path === $repoPath . '/actions/runs/908/attempts/1/jobs?per_page=2') {
             return ['total_count' => 1, 'jobs' => [[
                 'run_id' => 908, 'run_attempt' => 1, 'name' => 'Verify destination repository', 'labels' => ['ubuntu-24.04'],
-                'status' => 'completed', 'conclusion' => 'success',
+                'head_sha' => $jobHeadSha, 'status' => 'completed', 'conclusion' => 'success',
                 'steps' => [['name' => 'Verify exact repository and main', 'status' => 'completed', 'conclusion' => $jobConclusion]],
             ]]];
         }
@@ -510,7 +528,7 @@ try {
     productionWrite($approvalPath, $approval);
     fails('source_ssh_credentials_missing', fn () => $actions());
     fails('source_ssh_credentials_missing', fn () => $destination('e'));
-    $keyName = $vault . '/github-read-' . $private['id'];
+    $keyName = $vault . '/github-read-' . $destinationRepo['id'];
     productionSshKeygen(['-q', '-t', 'ed25519', '-N', '', '-f', $keyName]);
     $fixtureKey = productionSshKeygen(['-y', '-P', '', '-f', $keyName]);
     $knownHosts = $vault . '/github-read-known-hosts';
@@ -534,7 +552,9 @@ try {
     };
     fails('main_sha_changed', fn () => $destination('e', runGit: $runGit));
     $gitMain = str_repeat('a', 40);
-    $ssh = $destination('e', runGit: $runGit)['transition']['gitSsh'];
+    $connectionWithWrongScope = $destination('e', runGit: $runGit)['transition'];
+    $ssh = $connectionWithWrongScope['gitSsh'];
+    check($runnerScopeReads === 1 && $connectionWithWrongScope['releasePolicyReason'] === 'source_workflow_unverified');
     check($gitCalls === 2 && $ssh['keyId'] === 107 && str_starts_with($ssh['fingerprint'], 'SHA256:'));
     check(!str_contains(json_encode($ssh), $fixtureKey));
     check(productionSourceStatus($owner, $vault, $directory)['transition']['canCheckActions']);
@@ -548,10 +568,13 @@ try {
     check($actions('b')['actions'] === ['status' => 'unconfirmed'] && $dispatches === 1);
     $sourceRun = ['id' => 908, 'run_attempt' => 1, 'head_sha' => str_repeat('a', 40), 'path' => $workflowPath,
         'display_title' => 'Destination check ' . $submitted['operation_id'] . ' ' . $submitted['sha'],
-        'repository' => ['id' => $private['id'], 'full_name' => $private['full_name']], 'head_repository' => ['id' => $private['id']],
+        'repository' => ['id' => $destinationRepo['id'], 'full_name' => $destinationRepo['full_name']], 'head_repository' => ['id' => $destinationRepo['id']],
         'event' => 'workflow_dispatch', 'head_branch' => 'main', 'status' => 'completed', 'conclusion' => 'success',
         'actor' => ['id' => 1234, 'login' => 'fixture-app[bot]', 'type' => 'Bot'], 'created_at' => gmdate('c')];
     $validRun = $sourceRun;
+    $sourceRun['display_title'] = 'Destination check ' . md5('other-fixture-operation') . ' ' . $submitted['sha'];
+    check($actions('c')['actions'] === ['status' => 'unconfirmed'] && $dispatches === 1);
+    $sourceRun = $validRun;
     $sourceRun['actor']['id'] = 3456;
     check($actions('c')['actions'] === ['status' => 'unconfirmed']);
     $sourceRun = array_replace($validRun, ['head_repository' => ['id' => $public['id']]]);
@@ -560,9 +583,23 @@ try {
     $jobConclusion = 'skipped';
     check($actions('e')['actions'] === ['status' => 'unverified', 'runId' => 908, 'attempt' => 1]);
     $jobConclusion = 'success';
+    $jobHeadSha = str_repeat('b', 40);
+    check($actions('f')['actions'] === ['status' => 'unverified', 'runId' => 908, 'attempt' => 1]);
+    $jobHeadSha = null;
+    check($actions('f')['actions'] === ['status' => 'unverified', 'runId' => 908, 'attempt' => 1]);
+    $jobHeadSha = str_repeat('a', 40);
     $checkedActions = $actions('f');
     check($checkedActions['actions'] === ['status' => 'verified', 'runId' => 908, 'attempt' => 1]);
-    check(!$checkedActions['canStage'] && $checkedActions['releasePolicyReason'] === 'repository_id_mismatch');
+    check(!$checkedActions['canStage'] && $checkedActions['releasePolicyReason'] === 'source_workflow_unverified');
+    $protectedMain = false;
+    fails('source_selection_changed', fn () => $destination('f', runGit: $runGit));
+    fails('source_selection_changed', fn () => $actions('f'));
+    $protectedMain = true;
+    $runnerRepositoryId = (string) $destinationRepo['id'];
+    $scopedDestination = $destination('f', runGit: $runGit)['transition'];
+    check($runnerScopeReads === 2 && $scopedDestination['releasePolicyReason'] === null && $scopedDestination['canStage']);
+    $verified = productionVerifiedSetupSource(['actor' => $owner, 'revision' => 5], $beforeTransition, $runtime, $vault, $directory);
+    check($verified['identity'] === releaseEvidenceRepositoryMetadata($destinationRepo) && $verified['sha'] === $submitted['sha']);
     check($dispatches === 1 && productionReadProvision($directory) === $beforeTransition);
     $sourceRun['run_attempt'] = 2;
     check($actions('0')['actions']['status'] === 'unverified');

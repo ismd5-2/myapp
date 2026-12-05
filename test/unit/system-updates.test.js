@@ -584,6 +584,10 @@ test("setup API requires recent authentication, both write grants and a bounded 
       assert.equal(command, "production-setup activate " + canonical + " " + candidateId);
       return setupFixture(2, "active");
     }
+    if (command.startsWith("production-setup restore ")) {
+      assert.equal(command, "production-setup restore fixture-lab/retained " + stageRequest + " 8 " + actor + " 5");
+      return setupFixture(4, "dispatch_pending");
+    }
     assert.equal(command, "production-setup stage " + canonical + " " + stageRequest + " " + actor + " 5");
     return setupFixture(3, "dispatch_pending");
   });
@@ -659,7 +663,12 @@ test("setup API requires recent authentication, both write grants and a bounded 
   await call(post, { ...writeRequest, ip: verifiedIp, user: verifiedUser, body: verifiedBody }, staged);
   assert.equal(staged.value.setup.status, "dispatch_pending");
   assert.equal(staged.code, 202);
-  assert.equal(commands, 2);
+  const restoring = response();
+  const restoreBody = { ...verifiedBody, action: "restore", restoreRevision: 8, repository: "fixture-lab/retained" };
+  await call(post, { ...writeRequest, ip: verifiedIp, user: verifiedUser, body: restoreBody }, restoring);
+  assert.equal(restoring.value.setup.status, "dispatch_pending");
+  assert.equal(restoring.code, 202);
+  assert.equal(commands, 3);
 });
 
 test("GitHub App configuration validates writes and strips credential values from read state", () => {
@@ -695,6 +704,7 @@ test("GitHub App configuration validates writes and strips credential values fro
     "production-app restore",
     "production-profiles preview",
     "production-profiles cleanup",
+    "production-setup restore lab/retained " + "b".repeat(32) + " 8 " + "a".repeat(24) + " 5",
     "production-source read " + "a".repeat(24),
     "production-source verify-current " + "a".repeat(24) + " " + "b".repeat(32),
     "production-source prepare-transition " + "a".repeat(24) + " 1 " + "b".repeat(32),
@@ -710,6 +720,7 @@ test("GitHub App configuration validates writes and strips credential values fro
     "production-app read /etc/passwd",
     "production-app save;id",
     "production-profiles cleanup all",
+    "production-setup restore lab/retained " + "b".repeat(32) + " 8 " + "a".repeat(24) + " 0",
     "production-source activate " + "a".repeat(24) + " 0 " + "c".repeat(32),
     "production-source verify-current " + "a".repeat(24) + " " + "b".repeat(32) + " extra",
     "production-source prepare-transition " + "a".repeat(24) + " 0 " + "b".repeat(32),
@@ -730,4 +741,26 @@ test("GitHub App vault uses atomic revisions and protected profile cleanup survi
   const result = spawnSync("php", ["test/fixtures/production-app-profiles.php"], { cwd: root, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.ok(JSON.parse(result.stdout).assertions >= 30);
+});
+
+test("a Public destination accepts only its approved repository, SHA, runner scope and Actions operation", t => {
+  if (spawnSync("php", ["-v"]).status !== 0) return t.skip("PHP CLI is unavailable");
+  const result = spawnSync("php", ["test/fixtures/production-app-profiles.php", "--public-destination"], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 15000
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout || result.error?.message);
+  assert.ok(JSON.parse(result.stdout).assertions >= 30);
+});
+
+test("approved Public and Private sources are fenced at activation, restore and the host Deploy gate", t => {
+  if (spawnSync("php", ["-v"]).status !== 0) return t.skip("PHP CLI is unavailable");
+  const result = spawnSync("php", ["test/fixtures/production-scoped-release.php"], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 15000
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout || result.error?.message);
+  assert.ok(JSON.parse(result.stdout).assertions >= 80);
 });

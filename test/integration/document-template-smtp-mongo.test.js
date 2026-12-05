@@ -90,6 +90,18 @@ test(
           en: '<html><head><meta name="x-studio" content="kept"></head><body><h1>NC-DEEP-HTML-EN {{name}}</h1><a href="{{link}}">Link</a></body></html>'
         }
       };
+      const invalid = await client.request(resource + "/save", "POST", {
+        revision: state.payload.data.revision,
+        draft: { ...draft, html: { ...draft.html, en: "<main>Check your email</main>" } }
+      });
+      assert.equal(invalid.status, 400);
+      assert.equal(invalid.payload.messageKey, "layout.document_required_variable");
+      const saved = await client.request(resource + "/save", "POST", {
+        revision: state.payload.data.revision,
+        draft: { ...draft, css: draft.css + " ".repeat(80 * 1024) }
+      });
+      assert.equal(saved.status, 200, JSON.stringify(saved.payload).slice(0, 500));
+      assert.ok(saved.payload.data.draft.css.length > 64 * 1024);
       for (const language of ["vi", "en"]) {
         const result = await client.request(resource + "/send-test", "POST", {
           draft,

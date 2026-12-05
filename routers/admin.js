@@ -863,7 +863,12 @@ router.post("/backups/:id/offsite", async (req, res) => {
 });
 router.post("/backups/:id/verify", async (req, res) => {
   const result = await services.systemTasks.run(
-    { kind: "backup_verify", title: "Verify backup " + req.params.id, actor: req.user._id },
+    {
+      kind: "backup_verify",
+      title: "Verify backup " + req.params.id,
+      actor: req.user._id,
+      metadata: { backupId: req.params.id }
+    },
     async task => {
       await task.update({ stage: "backup_verifying" });
       return services.backupVerification.verify(req.params.id);
@@ -1300,7 +1305,8 @@ router.post("/email-templates/:kind/preview", (req, res) => {
         stack: "ExampleError: diagnostic preview at handler (/app/example.js:10:2)"
       }
     };
-  return res.apiSuccess(services.emailTemplates.render(req.params.kind, sample, req.body));
+  const variables = require("../services/documentPreview").emailSample(req.params.kind, sample);
+  return res.apiSuccess(services.emailTemplates.render(req.params.kind, variables, req.body));
 });
 router.get("/system/preflight", async (req, res) => res.apiSuccess(await require("../services/preflight").run()));
 router.get("/system/diagnostics", async (req, res) => {
@@ -1394,6 +1400,16 @@ router.post("/system/tasks/bulk-actions", async (req, res) => {
   });
   return res.apiSuccess(result);
 });
+router.post(
+  "/system/tasks/delete-records",
+  recentAuth,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 10, scope: "task-center-delete" }),
+  async (req, res) => {
+    const { ids, confirmation } = req.body || {};
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.tasks.actions.deleteMany({ req, ids, confirmation }));
+  }
+);
 router.get("/system/tasks/history", async (req, res) => {
   if (!services.permissionEngine.can(req.user, "system.read")) throw new AppError(403, "errors.forbidden");
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
@@ -1464,17 +1480,21 @@ router.get("/system/tasks/:id/diagnostics.zip", async (req, res) => {
   });
   return res.send(archive);
 });
-const taskNativeRate = require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "admin-github-action" });
+const taskNativeRate = require("../middleware/rateLimit")({
+  windowMs: 60000,
+  max: 8,
+  scope: "task-center-native-action"
+});
 const nativeTaskVerb = req => ["cancel", "retry"].includes(req.params.action);
 router.post(
   "/system/tasks/:id/actions/:action",
   (req, res, next) => (nativeTaskVerb(req) ? recentAuth(req, res, next) : next()),
   (req, res, next) => (nativeTaskVerb(req) ? taskNativeRate(req, res, next) : next()),
   async (req, res) => {
-    const result = await services.tasks.readModel.get({ user: req.user, id: req.params.id });
+    const task = await services.tasks.readModel.getVisibleTask({ user: req.user, id: req.params.id });
     const action = await services.tasks.actions.execute({
       req,
-      task: { ...result.task, _id: result.task.id },
+      task,
       action: req.params.action
     });
     await services.audit.record(req, {
@@ -1946,7 +1966,7 @@ router.post(
       (action === "restore" &&
         (!Number.isSafeInteger(restoreRevision) || restoreRevision < 0 || restoreRevision > 9999999999)) ||
       (sourceRevision !== undefined &&
-        (action !== "stage" ||
+        (!["stage", "restore"].includes(action) ||
           !/^[a-f0-9]{24}$/.test(actor) ||
           !Number.isSafeInteger(sourceRevision) ||
           sourceRevision < 1 ||

@@ -11,6 +11,7 @@ test("AWS source release preserves data-plane scope and fails closed across inte
   });
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.match(result.stderr, /test_task_journal_overlay_requires_both_writers_and_exact_mounts.*\.\.\. ok/);
+  assert.match(result.stderr, /test_crawler_pilot_preserves_the_fixed_readonly_socket_for_one_app_user.*\.\.\. ok/);
   assert.match(result.stderr, /test_public_source_stages_verified_ci_helper_under_release_cleanup.*\.\.\. ok/);
   assert.match(result.stderr, /OK/);
 });
