@@ -139,7 +139,8 @@ async function exactRun(id, attempt, read = require("./systemUpdates").run) {
 async function jobs(run, read = require("./systemUpdates").run) {
   const key = run.id + ":" + run.attempt;
   const old = jobsCache.get(key);
-  if (old && Date.now() - old.at < (run.status === "completed" ? 300000 : 30000)) return old.data;
+  if (old && (old.terminal || run.status !== "completed") && Date.now() - old.at < (old.terminal ? 300000 : 30000))
+    return old.data;
   if (!inFlight.has(key))
     inFlight.set(
       key,
@@ -153,7 +154,7 @@ async function jobs(run, read = require("./systemUpdates").run) {
           data.jobs.length > 100
         )
           throw Error("ci_jobs_invalid");
-        jobsCache.set(key, { at: Date.now(), data });
+        jobsCache.set(key, { at: Date.now(), data, terminal: (data.status || run.status) === "completed" });
         if (jobsCache.size > 100) jobsCache.delete(jobsCache.keys().next().value);
         return data;
       })().finally(() => inFlight.delete(key))

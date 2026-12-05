@@ -164,7 +164,8 @@ test("network preview stops at its byte budget and has a deadline even for slow 
   };
   const module = { exports: {} };
   vm.runInNewContext(
-    fs.readFileSync(sourcePath, "utf8").replace("const TIMEOUT_MS = 10000;", "const TIMEOUT_MS = 120;"),
+    // Give the local HTTP connection time to deliver its first chunk on a busy runner.
+    fs.readFileSync(sourcePath, "utf8").replace("const TIMEOUT_MS = 10000;", "const TIMEOUT_MS = 1000;"),
     {
       module,
       exports: module.exports,

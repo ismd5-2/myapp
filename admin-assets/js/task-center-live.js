@@ -226,7 +226,7 @@
     "rollback_complete",
     "manual_recovery"
   ]);
-  const units = new Set(["bytes", "files", "rows", "items", "devices", "jobs", "runs"]);
+  const units = new Set(["bytes", "files", "rows", "items", "devices", "jobs", "runs", "steps"]);
   const ended = new Set(["success", "failed", "partial_success", "rolled_back", "cancelled", "skipped"]);
   function phaseLabel(stage, t, sourceNamespace) {
     return stages.has(stage)
@@ -239,7 +239,7 @@
     const stage = task.stage || task.message || "";
     const phase =
       task.sourceNamespace === "github-actions" && task.status
-        ? t("status_" + task.status)
+        ? task.metadata?.ciCurrentStep || t("status_" + task.status)
         : phaseLabel(stage, t, task.sourceNamespace);
     const terminal = task.isTerminal || ended.has(task.status);
     const measured =

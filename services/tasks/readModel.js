@@ -138,6 +138,7 @@ function filterTask({ user, query = {} }) {
 }
 function serialized(doc, user) {
   const result = redaction.serializeTask(doc, { includeActor: require("../adminPermissions").can(user, "users.read") });
+  delete result.metadata.ciSnapshot;
   result.category = require("./kinds").categoryForTask(result);
   result.isTerminal = doc.isTerminal === true || state.isTerminal(result.status);
   const githubActions =
@@ -300,14 +301,28 @@ async function get({ user, id, nativeProgress = false }) {
     permissionsForLocks(user)
       ? locks.inspectTaskLock(task).catch(() => ({ unavailable: true }))
       : Promise.resolve(null),
-    github ? github.jobProgress(task).catch(() => ({ unavailable: true })) : null,
+    github
+      ? github.jobProgress(task, { includeErrors: access.canReadLogs(user, task) }).catch(() => ({ unavailable: true }))
+      : null,
     shouldReadExact ? github.get(task.sourceId).catch(() => null) : null
   ]);
   const observed =
     exact && exact.metadata.sha === task.metadata?.sha && exact.status === task.status
       ? { ...task, capabilities: exact.capabilities }
       : task;
-  return { task: serialized(observed, user), eventCount, stepsCount, lock, ...(ciProgress && { ciProgress }) };
+  const result = serialized(observed, user);
+  if (ciProgress?.progress) {
+    const { percent, mode, completed, total } = ciProgress.progress;
+    result.progress = percent;
+    result.progressMode = mode;
+    result.progressCompleted = completed;
+    result.progressTotal = total;
+    result.progressUnit = ciProgress.unit;
+    result.startedAt = ciProgress.startedAt || result.startedAt;
+    result.metadata.ciCurrentStep = ciProgress.currentStep;
+    result.metadata.ciEstimatedAt = ciProgress.estimatedAt;
+  }
+  return { task: result, eventCount, stepsCount, lock, ...(ciProgress && { ciProgress }) };
 }
 function permissionsForLocks(user) {
   const p = require("../adminPermissions");

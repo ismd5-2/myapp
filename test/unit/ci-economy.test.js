@@ -97,24 +97,28 @@ test("host read-only API returns bounded canonical metadata, rejects mismatched 
   const code = `require ${JSON.stringify(script)};
 putenv("UPDATE_GITHUB_REPOSITORY=issbase64/myapp");
 $run=["repository"=>["id"=>1414460988],"id"=>123,"run_attempt"=>2,"path"=>".github/workflows/ci.yml","head_sha"=>str_repeat("a",40),"status"=>"completed","conclusion"=>"success","created_at"=>"2026-11-26T00:00:00Z","updated_at"=>"2026-11-26T00:01:00Z","name"=>"secret-name"];
-$job=["id"=>7,"run_id"=>123,"run_attempt"=>2,"labels"=>["ubuntu-24.04"],"status"=>"completed","conclusion"=>"success","started_at"=>"2026-11-26T00:00:00Z","completed_at"=>"2026-11-26T00:01:00Z","runner_name"=>"secret-runner","steps"=>[["name"=>"secret-step","number"=>3,"status"=>"in_progress"]]];
+$job=["id"=>7,"run_id"=>123,"run_attempt"=>2,"name"=>"Fast checks","labels"=>["ubuntu-24.04"],"status"=>"in_progress","started_at"=>"2026-11-26T00:00:00Z","runner_name"=>"secret-runner","steps"=>[["name"=>"Install dependencies","number"=>3,"status"=>"in_progress"]]];
 $api=function($step,$path) use($run,$job) {
  if($path==="")return ["id"=>1414460988,"private"=>true,"full_name"=>"issbase64/myapp","default_branch"=>"main"];
  if($path==="/actions/runs?per_page=30")return ["total_count"=>2,"workflow_runs"=>[$run,array_merge($run,["repository"=>["id"=>1]])]];
  if($path==="/actions/runs/123/attempts/2")return $run;
- if($path==="/actions/runs/123/attempts/2/jobs?per_page=100")return ["total_count"=>3,"jobs"=>[$job,array_merge($job,["id"=>8,"run_attempt"=>1]),array_merge($job,["id"=>9,"labels"=>["self-hosted","ubuntu-24.04"]])]];
+ if($path==="/actions/runs/123/attempts/2/jobs?per_page=100")return ["total_count"=>3,"jobs"=>[$job,array_merge($job,["id"=>8,"run_attempt"=>1]),array_merge($job,["id"=>9,"labels"=>["self-hosted","ubuntu-24.04"],"status"=>"completed","conclusion"=>"failure"])]];
+ if($path==="/check-runs/9/annotations?per_page=10")return [["annotation_level"=>"warning","message"=>"Ignore this warning"],["annotation_level"=>"failure","message"=>"not ok 7 - Fixture migration"]];
  throw new Exception("unexpected route");
 };
 echo json_encode([ciEconomyRuns($api),ciEconomyJobs(123,2,$api),ciEconomyExactRun(123,2,$api)]);`;
   const result = spawnSync("php", ["-r", code], { encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr);
-  assert.doesNotMatch(result.stdout, /secret-name|secret-runner|secret-step/);
+  assert.doesNotMatch(result.stdout, /secret-name|secret-runner|Ignore this warning/);
   const [runs, jobs, exact] = JSON.parse(result.stdout);
   assert.equal(runs.runs.length, 1);
   assert.equal(jobs.jobs.length, 2);
   assert.equal(jobs.jobs[0].runner, "hosted");
   assert.equal(jobs.jobs[0].activeStep, 3);
+  assert.equal(jobs.jobs[0].name, "Fast checks");
+  assert.equal(jobs.jobs[0].steps[0].name, "Install dependencies");
   assert.equal(jobs.jobs[1].runner, "self-hosted");
+  assert.deepEqual(jobs.jobs[1].errors, ["not ok 7 - Fixture migration"]);
   assert.equal(jobs.truncated, true);
   assert.deepEqual(exact.run, runs.runs[0]);
 });
@@ -149,6 +153,79 @@ test("exact lookup and progress are bounded to the same repository and run attem
   });
   assert.equal(await adapter.jobProgress({ ...task, sourceId: "999:123:2" }), null);
   assert.equal(jobs.mock.callCount(), 1);
+});
+
+test("CI detail uses named steps, bounded progress and errors from the same SHA", async t => {
+  const start = Date.now() - 61000;
+  const startedAt = new Date(start).toISOString();
+  const finishedAt = new Date(start + 60000).toISOString();
+  const task = adapter.map({ ...run, status: "in_progress", conclusion: null });
+  const data = {
+    detailed: true,
+    sha: run.sha,
+    status: "in_progress",
+    jobs: [
+      {
+        id: 7,
+        name: "Full CI / integration",
+        status: "in_progress",
+        startedAt,
+        steps: [
+          ...["Prepare runner", "Install dependencies", "Start test fixtures"].map((name, index) => ({
+            number: index + 1,
+            name,
+            status: "completed",
+            conclusion: "success",
+            startedAt,
+            finishedAt
+          })),
+          { number: 4, name: "Execute checks", status: "in_progress", startedAt: finishedAt },
+          { number: 5, name: "Publish result", status: "queued" }
+        ]
+      }
+    ]
+  };
+  t.mock.method(ci, "jobs", async () => data);
+  const progress = await adapter.jobProgress(task);
+  assert.equal(progress.currentStep, "Full CI / integration · Execute checks");
+  assert.deepEqual(progress.progress, { completed: 3, total: 5, mode: "determinate", percent: 60 });
+  assert.equal(progress.unit, "steps");
+  assert.equal(progress.startedAt, startedAt);
+  assert.equal(Date.parse(progress.estimatedAt), start + 100000);
+  data.jobs[0].status = "completed";
+  data.jobs[0].conclusion = "failure";
+  data.jobs[0].steps[3].status = "completed";
+  data.jobs[0].steps[3].conclusion = "failure";
+  data.jobs[0].errors = ["not ok 7 - Fixture migration\nAuthorization: Bearer secret-value"];
+  data.status = "completed";
+  const failed = await adapter.jobProgress({ ...task, isTerminal: true });
+  assert.equal(failed.jobs[0].steps[3].status, "failed");
+  assert.match(failed.jobs[0].errors[0], /Fixture migration/);
+  assert.doesNotMatch(failed.jobs[0].errors[0], /secret-value/);
+  assert.equal(failed.estimatedAt, null);
+  assert.deepEqual((await adapter.jobProgress(task, { includeErrors: false })).jobs[0].errors, []);
+  data.truncated = true;
+  assert.equal((await adapter.jobProgress(task)).progress.percent, null);
+  data.sha = "b".repeat(40);
+  await assert.rejects(adapter.jobProgress(task), /ci_jobs_sha_mismatch/);
+});
+
+test("CI diagnostic annotations preserve the command exit and escape filtered TAP errors", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      "scripts/ci-failure-report.js",
+      "Unit tests",
+      process.execPath,
+      "-e",
+      'console.log("not ok 7 - Fixture migration 50%\\n  error: " + process.env.TEST_TOKEN); process.exitCode = 23;'
+    ],
+    { cwd: root, encoding: "utf8", env: { ...process.env, TEST_TOKEN: "private-test-token" } }
+  );
+  assert.equal(result.status, 23, result.stderr);
+  const annotation = result.stdout.split("\n").find(line => line.startsWith("::error"));
+  assert.match(annotation, /Fixture migration 50%25%0A  error: \[REDACTED\]/);
+  assert.doesNotMatch(annotation, /private-test-token/);
 });
 
 test("lease backfill dry-runs and fences a matching source update by the observed task version", async () => {

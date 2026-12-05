@@ -21,6 +21,9 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   let eventLoading = false;
   let eventItems = [];
   let currentDetail = null;
+  let detailSection = "overview";
+  let detailContent = null;
+  let refreshDetailOnChange = false;
   let bulkBusy = false;
   const selected = new Set();
   const nativePending = new Set();
@@ -34,6 +37,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     return element;
   };
   const date = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
+  const ciEta = task =>
+    !task.isTerminal && Date.parse(task.metadata?.ciEstimatedAt) > Date.now() ? date(task.metadata.ciEstimatedAt) : "";
   const statusText = status => t("status_" + String(status || "unknown"));
   const categoryText = category => t("category_" + String(category || "other"));
   const setConnection = state => {
@@ -395,6 +400,14 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     top.append(main, actions);
     card.append(top);
     renderProgress(card, item);
+    if (item.sourceNamespace === "github-actions" && Object.hasOwn(item.metadata || {}, "ciCurrentStep")) {
+      const estimated = ciEta(item);
+      const times = [
+        item.startedAt && t("ci_started_at", { time: date(item.startedAt) }),
+        estimated && t("ci_eta_at", { time: estimated })
+      ].filter(Boolean);
+      if (times.length) card.append(node("div", times.join(" · "), "text-muted fs-7 mt-2"));
+    }
     const bottom = node("div", "", "d-flex flex-wrap justify-content-between gap-2 mt-2 fs-7");
     bottom.append(
       node("span", window.TaskCenterLive.progressView(item, t).phase, "text-muted text-break"),
@@ -723,6 +736,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     eventItems = [];
     eventLoading = false;
     currentDetail = null;
+    detailContent = null;
+    detailSection = "overview";
   }
   function addField(listElement, label, value) {
     if (value == null || value === "") return;
@@ -750,6 +765,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     header.append(heading, close);
     const controls = node("div", "", "d-flex flex-wrap align-items-center gap-2 p-4 pb-0");
     const content = node("div", "", "p-4");
+    detailContent = content;
     content.id = "task-center-detail-content-" + Math.random().toString(36).slice(2, 9);
     frame.append(header, controls, content);
     dialog.append(frame);
@@ -770,7 +786,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         }
         button.classList.add("active");
         button.setAttribute("aria-pressed", "true");
-        void renderDetailSection(name, content, task);
+        detailSection = name;
+        void renderDetailSection(name, content, currentDetail.task);
       });
       controls.append(button);
       tabs[name] = button;
@@ -793,6 +810,44 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       controls.append(archive);
     }
     return { content, tabs };
+  }
+  function renderCiJobs(content, task, ci, overview) {
+    if (ci.truncated) content.append(node("div", t("ci_progress_truncated"), "text-muted mb-2"));
+    const jobs = overview ? ci.jobs.filter(job => ["running", "failed"].includes(job.status)) : ci.jobs;
+    for (const job of jobs) {
+      const section = node("section", "", "border rounded p-3 mt-3");
+      section.append(
+        node("h4", job.name || t("ci_job"), "fs-6 fw-bold text-break"),
+        node("span", statusText(job.status), "badge badge-light-" + statusColor(job.status))
+      );
+      if (job.startedAt)
+        section.append(node("div", t("ci_started_at", { time: date(job.startedAt) }), "text-muted fs-7 mt-1"));
+      const steps = overview ? job.steps.filter(step => step.status === job.status) : job.steps;
+      for (const step of steps) {
+        const row = node(
+          "div",
+          "",
+          "d-flex flex-wrap justify-content-between align-items-start gap-2 border-top pt-2 mt-2"
+        );
+        row.append(
+          node("span", step.name || t("ci_step_number", { number: step.number }), "text-break"),
+          node("span", statusText(step.status), "badge badge-light-" + statusColor(step.status))
+        );
+        section.append(row);
+      }
+      for (const message of job.errors) {
+        section.append(node("pre", message, "bg-light-danger text-danger rounded p-3 mt-2 mb-0 text-wrap text-break"));
+      }
+      if (ci.repository && Number.isSafeInteger(job.id) && job.id > 0 && Number.isSafeInteger(task.metadata?.runId)) {
+        const link = node("a", t("ci_open_job"), "d-inline-block mt-2");
+        link.href = `https://github.com/${ci.repository}/actions/runs/${task.metadata.runId}/job/${job.id}`;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        section.append(link);
+      }
+      content.append(section);
+    }
+    if (!overview && !jobs.length) content.append(node("div", t("no_steps"), "text-muted"));
   }
   async function renderDetailSection(name, content, task) {
     if (!active() || currentDetail?.task?.id !== task.id) return;
@@ -820,6 +875,11 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
           ["attempt", t("attempt"), task.attempt ? task.attempt + " / " + (task.maxAttempts || task.attempt) : ""],
           ["createdAt", t("created"), date(task.createdAt)],
           ["startedAt", t("started"), date(task.startedAt)],
+          [
+            "estimatedAt",
+            t("ci_estimated_finish"),
+            ciEta(task) || (currentDetail.ciProgress?.jobs && !task.isTerminal ? t("ci_eta_pending") : "")
+          ],
           ["finishedAt", t("finished"), date(task.finishedAt)],
           ["heartbeatAt", t("heartbeat"), date(task.heartbeatAt || task.lastSeenAt)],
           ["errorCode", t("error_code"), task.errorCode],
@@ -830,7 +890,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         content.replaceChildren(details);
         renderProgress(content, task);
         const ci = currentDetail?.ciProgress;
-        if (ci) {
+        if (ci?.jobs) renderCiJobs(content, task, ci, true);
+        else if (ci) {
           const summary = ci.unavailable
             ? t("ci_progress_unavailable")
             : t(ci.completeList ? "ci_progress_complete_list" : "ci_progress_observed", ci);
@@ -892,6 +953,11 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         return;
       }
       if (name === "steps") {
+        if (currentDetail.ciProgress?.jobs) {
+          content.replaceChildren();
+          renderCiJobs(content, task, currentDetail.ciProgress, false);
+          return;
+        }
         const result = await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "/steps?limit=100");
         if (!isCurrent()) return;
         const host = node("div", "", "d-flex flex-column gap-2");
@@ -1009,6 +1075,26 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     } catch (error) {
       if (active() && generation === detailGeneration && !controller.signal.aborted)
         detailError(content, error, () => openTask(id));
+    }
+  }
+  async function refreshCiDetail() {
+    const task = currentDetail?.task;
+    if (!dialog.open || task?.sourceNamespace !== "github-actions") return;
+    const content = detailContent;
+    detailController?.abort();
+    const controller = new AbortController();
+    detailController = controller;
+    try {
+      const result = await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "?nativeProgress=true", {
+        signal: controller.signal
+      });
+      if (!active() || controller.signal.aborted || !dialog.open || detailContent !== content) return;
+      if (result.ciProgress?.unavailable && currentDetail.ciProgress?.jobs)
+        result.ciProgress = currentDetail.ciProgress;
+      currentDetail = result;
+      if (["overview", "steps"].includes(detailSection)) void renderDetailSection(detailSection, content, result.task);
+    } catch {
+      // Keep the last readable snapshot until the next authorized update.
     }
   }
   async function loadInsight(name) {
@@ -1283,12 +1369,17 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     if (seconds < 60) return seconds + "s";
     return Math.floor(seconds / 60) + "m " + (seconds % 60) + "s";
   }
-  function onChanged() {
+  function onChanged(change = {}) {
     if (!active()) return;
+    refreshDetailOnChange ||= Boolean(change.refresh || change.id === currentDetail?.task?.id);
     clearTimeout(changeTimer);
     changeTimer = setTimeout(() => {
       if (!active()) return;
       void refresh();
+      if (refreshDetailOnChange) {
+        refreshDetailOnChange = false;
+        void refreshCiDetail();
+      }
     }, 250);
   }
   function onLiveState(state) {
@@ -1309,6 +1400,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     fallbackTimer = null;
     fallbackDelay = 5000;
     void refresh();
+    void refreshCiDetail();
   }
   statusFilter.addEventListener("change", () => void reloadList(true));
   categoryFilter.addEventListener("change", () => void reloadList(true));

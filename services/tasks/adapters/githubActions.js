@@ -1,10 +1,17 @@
 "use strict";
 const ci = require("../../ciEconomy");
 const SystemTask = require("../../../models/SystemTask");
+const { createHash } = require("node:crypto");
+const { safeText } = require("../redaction");
+const { normalizeProgress } = require("../stateMachine");
 const trackedStatuses = ["queued", "running", "waiting", "blocked", "retrying"];
 const rerunConclusions = ["failure", "timed_out", "cancelled"];
+const detailedWorkflows = new Set(["ci.yml", "full-ci.yml", "quangpro-lab-ci.yml"]);
+const failedConclusions = new Set(["failure", "timed_out", "startup_failure", "action_required", "stale"]);
+const neutralConclusions = new Set(["skipped", "neutral"]);
 const exactPageSize = 4;
 const checkInterval = 120000;
+const hasDetails = path => detailedWorkflows.has(path?.split("/").at(-1));
 function identity(sourceId) {
   const [repo, id, attempt, extra] = String(sourceId || "").split(":");
   return repo === String(ci.REPO_ID) &&
@@ -105,6 +112,7 @@ async function trackedPage({ cursor, excluded, limit }) {
     const item = await get(next || row.sourceId);
     if (item && item.status !== "unknown" && (!row.metadata?.sha || row.metadata.sha === item.metadata.sha)) {
       if (next) item.rerunOf = row.sourceId;
+      item.checkJobs = hasDetails(item.metadata.workflow) && item.status !== "queued";
       items.push(item);
     }
   }
@@ -119,10 +127,14 @@ async function scan({ mode = "active", cursor = "", limit = 100 } = {}) {
     if (mode === "recent" && process.env.CI_ECONOMY_AUTO_SAMPLE === "true") {
       await ci.collectRecent(data).catch(() => {});
     }
+    let progressBudget = mode === "active" ? 5 : 3;
     const recent = data.runs
       .filter(r => (mode === "recent" ? r.status === "completed" : r.status !== "completed"))
       .slice(0, Math.min(30, limit))
-      .map(map);
+      .map(run => ({
+        ...map(run),
+        checkJobs: hasDetails(run.path) && run.status !== "queued" && progressBudget-- > 0
+      }));
     if (mode === "recent") return { items: recent, nextCursor: null, done: true, available: true };
     // The GitHub run list is a discovery window. An older active row can
     // only be closed by looking up the exact run and attempt recorded here.
@@ -157,11 +169,18 @@ async function afterApply(task, observation, assert) {
     if (previous) await require("../../systemTasks").notify({ taskId: previous._id, change: "progress" });
   }
   if (task.sourceVersion !== observation.sourceVersion || task.status !== observation.status) return;
+  const native =
+    observation.checkJobs && (!task.isTerminal || !task.metadata?.ciSnapshot)
+      ? await jobProgress(task, { includeErrors: false }).catch(() => null)
+      : null;
+  const fingerprint = native?.jobs?.length && createHash("sha256").update(JSON.stringify(native.jobs)).digest("hex");
+  const progressChanged = fingerprint && fingerprint !== task.metadata?.ciSnapshot;
   const sameCapabilities =
     Boolean(task.capabilities?.cancel) === observation.capabilities.cancel &&
     Boolean(task.capabilities?.retry) === observation.capabilities.retry;
   if (
     sameCapabilities &&
+    !progressChanged &&
     (task.isTerminal || (task.lastSeenAt && Date.now() - new Date(task.lastSeenAt).getTime() < checkInterval))
   )
     return;
@@ -182,7 +201,18 @@ async function afterApply(task, observation, assert) {
       $set: {
         capabilities: observation.capabilities,
         lastReconciledAt: now,
-        lastSeenAt: now
+        lastSeenAt: now,
+        ...(progressChanged && {
+          progress: native.progress.percent,
+          progressMode: native.progress.mode,
+          progressCompleted: native.progress.completed,
+          progressTotal: native.progress.total,
+          progressUnit: native.unit,
+          "metadata.ciSnapshot": fingerprint,
+          "metadata.ciCurrentStep": native.currentStep,
+          "metadata.ciEstimatedAt": native.estimatedAt,
+          ...(native.startedAt && { startedAt: new Date(native.startedAt) })
+        })
       }
     }
   );
@@ -193,10 +223,101 @@ async function get(sourceId) {
   const exact = run ? await ci.exactRun(run.id, run.attempt) : null;
   return exact ? map(exact) : null;
 }
-async function jobProgress(task) {
+function stageStatus(row) {
+  if (row.status === "in_progress") return "running";
+  if (row.status !== "completed") return "queued";
+  if (failedConclusions.has(row.conclusion)) return "failed";
+  if (neutralConclusions.has(row.conclusion)) return "skipped";
+  if (row.conclusion === "success" || row.conclusion === "cancelled") return row.conclusion;
+  return "unknown";
+}
+function validDate(value) {
+  return Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
+}
+function timeline(task, data, includeErrors, now = Date.now()) {
+  const terminal = data.status === "completed" || task.isTerminal === true;
+  const jobs = data.jobs.slice(0, 12).map(row => ({
+    id: Number(row.id),
+    name: safeText(row.name, 110),
+    status: stageStatus(row),
+    startedAt: validDate(row.startedAt),
+    finishedAt: validDate(row.finishedAt),
+    steps: (row.steps || []).slice(0, 32).map(step => ({
+      number: step.number,
+      name: safeText(step.name, 110),
+      status: stageStatus(step),
+      startedAt: validDate(step.startedAt),
+      finishedAt: validDate(step.finishedAt)
+    })),
+    errors: includeErrors ? (row.errors || []).slice(0, 3).map(message => safeText(message, 1000)) : []
+  }));
+  const truncated = Boolean(data.truncated || data.detailsTruncated || data.jobs.some(job => job.stepsTruncated));
+  const relevantJobs = jobs.filter(job => job.status !== "skipped");
+  const useSteps = relevantJobs.length > 0 && relevantJobs.every(job => job.steps.length);
+  const units = useSteps
+    ? relevantJobs.flatMap(job => job.steps).filter(step => step.status !== "skipped")
+    : relevantJobs;
+  const completed = units.filter(unit => ["success", "failed"].includes(unit.status));
+  const progress = normalizeProgress({ completed: completed.length, total: truncated ? null : units.length });
+  const finishedSteps = relevantJobs
+    .flatMap(job => job.steps)
+    .filter(step => ["success", "failed"].includes(step.status));
+  if (!useSteps && progress.percent !== null) {
+    const partial = relevantJobs
+      .filter(job => job.status === "running")
+      .reduce((sum, job) => {
+        const steps = job.steps.filter(step => step.status !== "skipped");
+        return sum + (steps.length ? steps.filter(step => step.status === "success").length / steps.length : 0);
+      }, 0);
+    progress.percent = Math.round((10000 * (completed.length + partial)) / units.length) / 100;
+  }
+  // A final job can run cleanup after all visible steps finish, or GitHub can materialize more jobs.
+  if (!terminal && progress.percent === 100) progress.percent = 99;
+  const currentJob = jobs.find(job => job.status === "running") || jobs.find(job => job.status === "failed");
+  const active = currentJob?.steps.find(step => step.status === currentJob.status);
+  const currentStep = [currentJob?.name, active?.name].filter(Boolean).join(" · ");
+  const startedAt =
+    terminal || task.status === "running" || data.status === "in_progress"
+      ? relevantJobs
+          .filter(job => job.status !== "queued")
+          .map(job => job.startedAt)
+          .filter(Boolean)
+          .sort()[0] || validDate(data.startedAt)
+      : null;
+  const ended = Math.max(
+    ...[...completed, ...finishedSteps].map(unit => Date.parse(unit.finishedAt)).filter(Number.isFinite)
+  );
+  const started = Date.parse(startedAt);
+  const projected = started + ((ended - started) * 100) / progress.percent;
+  const estimatedAt =
+    !terminal &&
+    !truncated &&
+    Math.max(completed.length, finishedSteps.length) >= 3 &&
+    ended - started >= 30000 &&
+    projected > now &&
+    projected - now < 86400000
+      ? new Date(projected).toISOString()
+      : null;
+  const repository = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(data.repository || "") ? data.repository : null;
+  return {
+    jobs,
+    truncated,
+    startedAt,
+    currentStep,
+    estimatedAt,
+    progress,
+    unit: useSteps ? "steps" : "jobs",
+    repository
+  };
+}
+async function jobProgress(task, { includeErrors = true } = {}) {
   const run = identity(task.sourceId);
   if (task.sourceNamespace !== "github-actions" || !run) return null;
   const data = await ci.jobs({ ...run, status: task.isTerminal ? "completed" : task.status });
+  if (data.detailed) {
+    if (!task.metadata?.sha || data.sha !== task.metadata.sha) throw Error("ci_jobs_sha_mismatch");
+    return timeline(task, data, includeErrors);
+  }
   return {
     seen: data.jobs.length,
     completed: data.jobs.filter(job => job?.status === "completed").length,
