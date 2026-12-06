@@ -630,6 +630,109 @@ def blocklist_postflight(candidate):
     fail('blocklist_postflight_failed')
 
 
+def blocklist_bootstrap_site():
+    cfg = policy()
+    site = cfg.get('urlBlocklistBootstrap')
+    if site is None or site is False:
+        return None
+    if not isinstance(site, str) or len(site) > 253 or not re.fullmatch(
+            r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+', site):
+        fail('invalid_blocklist_bootstrap_policy')
+    if len(blocklist_config_path(site).name) > 255:
+        fail('invalid_blocklist_bootstrap_policy')
+    return site if cfg.get('config') is True and cfg.get('existingConfig') is True else None
+
+
+def blocklist_config_path(site):
+    return Path('/etc/nginx/conf.d') / ('quangit-url-blocklist-' + site + '.conf')
+
+
+def blocklist_copy_path(site):
+    return state() / ('url-blocklist-' + hashlib.sha256(site.encode()).hexdigest() + '.verified')
+
+
+def blocklist_content_for(site, content):
+    return bool(content and content.startswith('# URL Blocklist managed site ' + site + '\n')
+                and blocklist_probe(content))
+
+
+def retain_blocklist(target, candidate):
+    if not target.name.startswith('quangit-url-blocklist-'):
+        return
+    site = blocklist_bootstrap_site()
+    if not site or target != blocklist_config_path(site):
+        return
+    retained = blocklist_copy_path(site)
+    trusted(retained, missing=True)
+    if blocklist_content_for(site, candidate):
+        save(retained, {'site': site, 'content': candidate, 'digest': digest(candidate)})
+    else:
+        retained.unlink(missing_ok=True)
+
+
+def bootstrap_blocklist(body):
+    if os.geteuid() != 0:
+        fail('blocklist_bootstrap_requires_root')
+    if set(body) != {'release'} or body['release'] != release_sha():
+        fail('host_release_changed')
+    site = blocklist_bootstrap_site()
+    if not site:
+        return {'status': 'disabled'}
+    try:
+        with contextlib.ExitStack() as locks:
+            for name in ('/tmp/quangit-deploy.lock', str(state() / 'mutation.lock')):
+                f = locks.enter_context(open(name, 'a'))
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if body['release'] != release_sha() or blocklist_bootstrap_site() != site:
+                fail('host_release_changed')
+            item = instance('system')
+            if not item['capabilities'].get('write'):
+                return {'status': 'unsupported'}
+            target = trusted(blocklist_config_path(site), missing=True)
+            retained = trusted(blocklist_copy_path(site), missing=True)
+            if target.exists():
+                if not retained.exists() and item['state'] == 'active':
+                    content = read(target, 65536)
+                    if blocklist_content_for(site, content):
+                        blocklist_postflight(content)
+                        retain_blocklist(target, content)
+                return {'status': 'present'}
+            if not retained.exists():
+                return {'status': 'unseeded'}
+            backup = json.loads(read(retained))
+            if not isinstance(backup, dict):
+                fail('invalid_blocklist_bootstrap_copy')
+            candidate = backup.get('content')
+            if backup.get('site') != site or not isinstance(candidate, str) or len(candidate.encode()) > 65536 or (
+                    backup.get('digest') != digest(candidate) or not blocklist_content_for(site, candidate)):
+                fail('invalid_blocklist_bootstrap_copy')
+            active = item['state'] == 'active'
+            before = worker_ids(item) if active else set()
+            if active and not before:
+                fail('configuration_postflight_failed')
+            if active:
+                origin_probes()
+            try:
+                write_config(target, candidate)
+                if not test_config(item)['valid']:
+                    fail('configuration_test_failed')
+                if active:
+                    command(['systemctl', 'reload', 'nginx'])
+                    config_postflight(item, candidate, True, before)
+                    return {'status': 'restored'}
+                return {'status': 'restored_config'}
+            except Exception:
+                target.unlink(missing_ok=True)
+                if active:
+                    # The running generation may have loaded the candidate. Re-admit the
+                    # prior state if it is still testable before reporting the failure.
+                    if test_config(item)['valid']:
+                        command(['systemctl', 'reload', 'nginx'], okay=True)
+                raise
+    except BlockingIOError:
+        return {'status': 'busy'}
+
+
 def origin_probes():
     probes = policy().get('probes', [])[:4]
     if not probes:
@@ -1113,6 +1216,8 @@ def worker(key):
                     if not test_config(item)['valid']:
                         fail('configuration_postflight_failed')
                     config_postflight(item, candidate, existing, before)
+                    if existing:
+                        retain_blocklist(target, candidate)
 
             elif action in ('install', 'upgrade'):
                 current = packages(item, action)
@@ -1164,6 +1269,8 @@ def worker(key):
                 if item.get('state') == 'active':
                     command(['systemctl', 'reload', 'nginx'])
                     config_postflight(item, backup['previous'], backup.get('existingConfig') is True, rollback_before)
+                    if backup.get('existingConfig') is True:
+                        retain_blocklist(target, backup['previous'])
                 status = 'rolled_back'
             except Exception:
                 code = 'rollback_requires_attention'
@@ -1184,6 +1291,8 @@ def worker(key):
 
 
 def dispatch(action, body):
+    if action == 'nginx-blocklist-bootstrap':
+        return bootstrap_blocklist(body)
     if action == 'nginx-snapshot':
         return {'version': VERSION, 'identity': identity(), 'os': os_info().get('PRETTY_NAME'),
                 'instances': instances(), 'checkedAt': time.time()}

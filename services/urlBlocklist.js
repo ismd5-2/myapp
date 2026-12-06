@@ -180,6 +180,7 @@ async function init() {
 }
 
 async function stop() {
+  nginxDelivery.stopBootstrap();
   clearInterval(timer);
   timer = null;
   await checking?.catch(() => {});
@@ -473,6 +474,7 @@ module.exports = {
   publish,
   reconcile,
   retry,
+  startNginxBootstrap: nginxDelivery.bootstrap,
   status,
   stop,
   syncDelivery

@@ -1,10 +1,51 @@
+const { setTimeout: delay } = require("node:timers/promises");
 const Delivery = require("../models/UrlBlocklistDelivery");
 const AppError = require("./appError");
+const logger = require("./logger");
 const manager = require("./nginxManager");
 const edge = require("./urlBlocklistEdge");
+const updates = require("./systemUpdates");
 
 const instance = "system";
 const fail = (key, status = 409) => new AppError(status, "url_blocklist." + key);
+let bootstrapController;
+
+async function bootstrap() {
+  const { releaseSha, environment } = require("./releaseIdentity").current();
+  if (environment !== "production" || !releaseSha || bootstrapController) return;
+  const controller = new AbortController();
+  bootstrapController = controller;
+  try {
+    if (!(await updates.available())) return;
+    for (let attempt = 0; attempt < 24 && !controller.signal.aborted; attempt++) {
+      const { status } = await updates.run(
+        "admin-operations nginx-blocklist-bootstrap",
+        JSON.stringify({
+          release: releaseSha
+        })
+      );
+      if (status === "busy") {
+        await delay(10000, undefined, { signal: controller.signal, ref: false });
+        continue;
+      }
+      if (status === "restored" || status === "restored_config") {
+        logger.info("url_blocklist.nginx_bootstrap", { status });
+      } else if (status === "unseeded") {
+        logger.warn("url_blocklist.nginx_bootstrap_unseeded");
+      }
+      return;
+    }
+    if (!controller.signal.aborted) logger.warn("url_blocklist.nginx_bootstrap_busy");
+  } catch (error) {
+    if (!controller.signal.aborted) logger.warn("url_blocklist.nginx_bootstrap_failed", { reason: error.i18nKey });
+  } finally {
+    bootstrapController = null;
+  }
+}
+
+function stopBootstrap() {
+  bootstrapController?.abort();
+}
 
 function selectedSlot(items, site) {
   const baseline = edge.managedNginx(site, [], 0);
@@ -147,4 +188,4 @@ async function sync(req, site, target, snapshot, apply, guard) {
   }
 }
 
-module.exports = { selectedSlot, sync };
+module.exports = { bootstrap, selectedSlot, stopBootstrap, sync };
