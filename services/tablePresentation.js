@@ -118,6 +118,7 @@ const definitions = {
   "admin.management-runs": ["operations", "modules.read"],
   "admin.repair-history": ["operations", "repair.read"],
   "admin.security-quarantines": ["operations", "security.read"],
+  "admin.url-blocklist": ["operations", "security.read"],
   "admin.security-events": ["operations", "security.read"],
   "admin.vps-nodes": ["operations", "loadbalancer.read"],
   "admin.vps-operations": ["operations", "loadbalancer.read"],

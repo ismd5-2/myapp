@@ -329,7 +329,7 @@ async function history(req, query = {}) {
   const limit = require("./validation").integer(query.limit, { min: 1, max: 100, fallback: 10 });
   return tablePresentation.mongoPage(Run, filter, query, { limit, serialize: row => serialize(row) });
 }
-async function execute(req, id, body) {
+async function execute(req, id, body, onComplete) {
   if (body.confirmed !== true || Object.keys(body).some(k => k !== "confirmed")) throw invalid();
   const row = await find(req, id, true);
   if (row.status !== "preview") return serialize(row);
@@ -362,7 +362,16 @@ async function execute(req, id, body) {
     await Run.updateOne({ _id: id }, { $set: { status: "failed", error: "task_admission_failed" } });
     throw error;
   }
-  const work = perform(row, task).finally(() => pending.delete(id));
+  const work = perform(row, task).finally(async () => {
+    pending.delete(id);
+    if (typeof onComplete === "function") {
+      try {
+        await onComplete();
+      } catch (error) {
+        require("./logger").warn("nginx.operation_observer_failed", { id, error });
+      }
+    }
+  });
   pending.set(id, work);
   notify();
   return { id, taskId: task.id, status: "queued" };

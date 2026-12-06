@@ -3,8 +3,8 @@
  *
  * THỨ TỰ MIDDLEWARE rất quan trọng, đọc từ trên xuống chính là đường đi của mỗi request:
  *
- *   1. requestContext   – gắn request id + logger riêng cho từng request (phục vụ debug).
- *   2. securityHeaders  – gắn header bảo mật cho MỌI response, kể cả file tĩnh.
+ *   1. securityHeaders + URL Blocklist – trả 403 trước khi ghi nhận request.
+ *   2. requestContext   – gắn request id + logger cho request được tiếp tục.
  *   3. cookie/i18n/response – khởi tạo dịch và JSON helper trước cả lỗi body parser.
  *   4. body parsers     – đọc JSON / form body; menu có nhiều ảnh dùng giới hạn riêng.
  *   5. routers.public   – manifest PWA và service worker: không cần đăng nhập, không bị
@@ -27,6 +27,7 @@ const AppError = require("./services/appError");
 const rateLimit = require("./middleware/rateLimit");
 const requestContext = require("./middleware/requestContext");
 const securityHeaders = require("./middleware/securityHeaders");
+const urlBlocklist = require("./middleware/urlBlocklist");
 const nodeLifecycle = require("./services/nodeLifecycle");
 const sloCapacity = require("./services/sloCapacity");
 const apiMonitor = require("./services/apiMonitor");
@@ -46,10 +47,10 @@ function createApp() {
   // Chạy sau đúng 1 lớp reverse proxy (nginx) -> req.ip là IP thật của client.
   app.set("trust proxy", nodeLifecycle.trustProxy());
 
-  // Hai middleware này cố tình đứng trước express.static: trước đây file tĩnh,
-  // /sw.js và manifest được trả về mà KHÔNG có nosniff/X-Frame-Options/HSTS.
-  app.use(requestContext);
+  // Apply the security headers even when the blocklist terminates a request.
   app.use(securityHeaders);
+  app.use(urlBlocklist);
+  app.use(requestContext);
   app.use(nodeLifecycle.middleware);
 
   app.use(cookieParser());

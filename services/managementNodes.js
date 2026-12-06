@@ -3,7 +3,8 @@ const Model = require("../models/ManagementNode");
 const identity = require("./runtimeIdentity");
 let timer,
   pending,
-  previous = "";
+  previous = "",
+  lastBlocklist = "";
 function fresh(row) {
   const age = Date.now() - new Date(row.lastSeenAt || 0).getTime();
   return age >= -5000 && age < 20000 && !row.draining;
@@ -51,10 +52,16 @@ async function heartbeat() {
     },
     defenseRevision: defense.revision,
     defenseObserved: defense.observed,
+    urlBlocklist: identity.role() === "worker" ? undefined : require("./urlBlocklist").status(),
     lastSeenAt: new Date(),
     purgeAt: new Date(Date.now() + 7 * 86400000)
   };
   await Model.updateOne({ _id: identity.instanceId }, { $set: row }, { upsert: true });
+  const blocklist = JSON.stringify([row.urlBlocklist?.verified, row.urlBlocklist?.lastError, row.draining]);
+  if (row.urlBlocklist && lastBlocklist !== blocklist) {
+    lastBlocklist = blocklist;
+    require("./realtime").emitLocalPermission("security.read", "security:url-blocklist", {});
+  }
   // Mongo-backed invalidation also reaches web clients when no Redis bridge exists.
   const latestRun = await require("../models/AutomationRun")
     .findOne()
