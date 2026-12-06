@@ -468,6 +468,8 @@ function syncRuntime(): void
         APP_DIR . '/scripts/production-updates.php' => RUNTIME_DIR . '/production-updates.php',
         APP_DIR . '/scripts/production-provision.php' => RUNTIME_DIR . '/production-provision.php',
         APP_DIR . '/scripts/production-app.php' => RUNTIME_DIR . '/production-app.php',
+        APP_DIR . '/scripts/production-ci-observer.php' => RUNTIME_DIR . '/production-ci-observer.php',
+        APP_DIR . '/scripts/setup-ci-observer-ssh.py' => RUNTIME_DIR . '/setup-ci-observer-ssh.py',
         APP_DIR . '/scripts/production-profiles.php' => RUNTIME_DIR . '/production-profiles.php',
         APP_DIR . '/scripts/load-balancer-agent.php' => RUNTIME_DIR . '/load-balancer-agent.php',
         APP_DIR . '/scripts/lb-a.php' => RUNTIME_DIR . '/lb-a.php',
@@ -791,11 +793,12 @@ try {
     }
     if (preg_match('/^production-app (status|save|test|apply|restore)$/D', $command, $match)) {
         require_once __DIR__ . '/production-app.php';
-        if ($match[1] === 'status') outputJson(productionAppStatus());
+        require_once __DIR__ . '/production-ci-observer.php';
+        if ($match[1] === 'status') outputJson(productionAppStatus() + ['observerDesired' => ciObserverDesired()]);
         $raw = file_get_contents('php://stdin', false, null, 0, 24577);
         $input = is_string($raw) && strlen($raw) <= 24576 ? json_decode($raw, true) : null;
         if (!is_array($input)) throw new ProductionUpdateFailure('validate_github_app', 'github_app_config_invalid', 422);
-        outputJson(productionAppOperation($match[1], $input));
+        outputJson(productionAppOperation($match[1], $input) + ['observerDesired' => ciObserverDesired()]);
     }
     if (preg_match('/^production-profiles (preview|cleanup)$/D', $command, $match)) {
         require_once __DIR__ . '/production-profiles.php';

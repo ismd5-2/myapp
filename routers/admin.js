@@ -1734,7 +1734,7 @@ router.get(
     if (!require("../services/adminPermissions").can(req.user, "updates.read"))
       throw new AppError(403, "errors.forbidden");
     res.set("Cache-Control", "no-store");
-    return res.apiSuccess(require("../services/ciCoordinator").report());
+    return res.apiSuccess(await require("../services/ciCoordinator").observed());
   }
 );
 router.get(

@@ -1,11 +1,13 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { spawn } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { createHmac, randomUUID } = require("node:crypto");
+const { setTimeout: delay } = require("node:timers/promises");
 const receiver = require("../../scripts/ci-admission-receiver.cjs");
 const scheduler = require("../../scripts/ci-admission-scheduler.cjs");
 const { Store } = require("../../scripts/ci-admission-receipts.cjs");
@@ -241,4 +243,72 @@ test("retention dry run leaves database unchanged", t => {
   const before = f.store.status();
   assert.equal(scheduler.retentionPlan(f.store, now + 31 * 86400).agedReceipts, 1);
   assert.deepEqual(f.store.status(), before);
+});
+
+test("receiver CLI queues a signed public hint with --observer-hints", { timeout: 10000 }, async t => {
+  if (typeof process.getuid !== "function" || process.getuid() === 0) return t.skip("receiver requires a non-root UID");
+  const f = fixture(t);
+  const payload = JSON.parse(f.raw);
+  payload.repository = { ...payload.repository, id: 7521, full_name: "ci-fixture/public", private: false };
+  payload.installation = { id: 4 };
+  const run = payload.workflow_run;
+  run.repository.id =
+    run.head_repository.id =
+    run.pull_requests[0].base.repo.id =
+    run.pull_requests[0].head.repo.id =
+      7521;
+  const raw = Buffer.from(JSON.stringify(payload));
+  const signature = "sha256=" + createHmac("sha256", f.secret).update(raw).digest("hex");
+  const secretFile = path.join(f.dir, "secret");
+  fs.writeFileSync(secretFile, f.secret, { mode: 0o600 });
+  const reservation = http.createServer();
+  await new Promise(resolve => reservation.listen(0, "127.0.0.1", resolve));
+  const { port } = reservation.address();
+  await new Promise(resolve => reservation.close(resolve));
+  const child = spawn(
+    process.execPath,
+    [
+      require.resolve("../../scripts/ci-admission-receiver.cjs"),
+      "--observer-hints",
+      "--spool",
+      f.spool,
+      "--secret-file",
+      secretFile,
+      "--port",
+      String(port)
+    ],
+    { stdio: "ignore" }
+  );
+  const closed = new Promise(resolve => child.once("close", resolve));
+  t.after(async () => {
+    child.kill();
+    await closed;
+  });
+  const send = () =>
+    fetch(`http://127.0.0.1:${port}/github/workflow`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-github-event": "workflow_run",
+        "x-github-delivery": randomUUID(),
+        "x-hub-signature-256": signature
+      },
+      body: raw,
+      signal: AbortSignal.timeout(1000)
+    });
+  let response;
+  for (let attempt = 0; attempt < 40 && !response; attempt++) {
+    assert.equal(child.exitCode, null, "receiver exited before listening");
+    try {
+      response = await send();
+    } catch (error) {
+      if (error.cause?.code !== "ECONNREFUSED") throw error;
+      await delay(100);
+    }
+  }
+  assert.ok(response, "receiver did not start listening");
+  assert.equal(response.status, 202);
+  assert.equal((await response.json()).status, "accepted");
+  assert.equal(fs.readdirSync(f.spool).length, 1);
+  assert.equal(f.store.status().receipts, 0);
 });

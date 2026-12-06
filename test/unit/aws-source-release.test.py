@@ -549,7 +549,7 @@ class SourceReleaseTests(unittest.TestCase):
         runtime.start("app")
         self.assertEqual(calls, [("up", "-d", "--no-deps", "--no-build", "--pull", "never", "app")])
 
-    def test_nginx_helper_install_is_bound_to_checked_out_release_and_private(self):
+    def test_host_helper_install_is_bound_to_checked_out_release_and_private(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(release, "APP", ROOT), patch.object(release, "HOST_UPDATE", Path(temporary)), patch.object(release, "SYSTEMD_DIR", Path(temporary) / "systemd"):
             (Path(temporary) / "systemd").mkdir()
             runtime = release.Production(NEW)
@@ -571,6 +571,10 @@ class SourceReleaseTests(unittest.TestCase):
             self.assertEqual(marker.read_text(), NEW + "\n")
             self.assertEqual(helper.stat().st_mode & 0o777, 0o600)
             self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+            for name in ("production-ci-observer.php", "setup-ci-observer-ssh.py"):
+                installed = Path(temporary) / name
+                self.assertEqual(installed.read_bytes(), (ROOT / "scripts" / name).read_bytes())
+                self.assertEqual(installed.stat().st_mode & 0o777, 0o600)
 
     def test_failed_policy_provision_is_not_certified(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(release, "APP", ROOT), patch.object(release, "HOST_UPDATE", Path(temporary)):
@@ -589,10 +593,10 @@ class SourceReleaseTests(unittest.TestCase):
                 runtime.install_helpers()
             self.assertEqual(list(Path(temporary).iterdir()), [])
 
-    def test_nginx_recovery_restores_previous_helper_marker_or_removes_new_ones(self):
+    def test_recovery_restores_previous_host_helpers_or_removes_new_ones(self):
         for previous in ["present", "absent"]:
             with self.subTest(previous=previous):
-                self.real_restore(False, nginx=previous)
+                self.real_restore(False, helper_state=previous)
 
     def test_atomic_compose_is_private_and_refuses_symlinks(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -611,7 +615,9 @@ class SourceReleaseTests(unittest.TestCase):
             release.rollout(runtime, IMAGE, "main")
         self.assertFalse(runtime.events)
 
-    def real_restore(self, incompatible, nginx=None):
+    def real_restore(self, incompatible, helper_state=None):
+        helpers = ("nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json",
+                   "production-ci-observer.php", "setup-ci-observer-ssh.py")
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             directory = root / (NEW + "-" + "0" * 32)
@@ -619,10 +625,10 @@ class SourceReleaseTests(unittest.TestCase):
             (directory / "helpers").mkdir()
             host_update = root / "host-helpers"
             host_update.mkdir()
-            if nginx:
-                for name in ["nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json"]:
+            if helper_state:
+                for name in helpers:
                     (host_update / name).write_bytes(b"candidate")
-                    if nginx == "present":
+                    if helper_state == "present":
                         saved = directory / "helpers" / name
                         saved.write_bytes(b"old-" + name.encode())
                         saved.chmod(0o600)
@@ -636,7 +642,7 @@ class SourceReleaseTests(unittest.TestCase):
             journal = {"directory": str(directory), "old_sha": OLD, "sha": NEW,
                        "old_images": {name: OLD_IMAGE for name in release.APPLICATION},
                        "data_ids": {name: name + "-original" for name in release.DATA},
-                       "helper_absent": ["nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json"] if nginx == "absent" else []}
+                       "helper_absent": list(helpers) if helper_state == "absent" else []}
             events = []
             def compose(*args, **kwargs):
                 events.append(args)
@@ -668,9 +674,9 @@ class SourceReleaseTests(unittest.TestCase):
                     self.assertEqual([e[-1] for e in ups], ["app", "vps-manager"])
                     self.assertTrue(all("--no-build" in e and "--no-deps" in e for e in ups))
                     self.assertIn(("state", "rolled_back"), events)
-                    if nginx:
-                        for name in ["nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json"]:
-                            if nginx == "present":
+                    if helper_state:
+                        for name in helpers:
+                            if helper_state == "present":
                                 self.assertEqual((host_update / name).read_bytes(), b"old-" + name.encode())
                                 self.assertEqual((host_update / name).stat().st_mode & 0o777, 0o600)
                             else:

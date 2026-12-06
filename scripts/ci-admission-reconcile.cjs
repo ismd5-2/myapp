@@ -48,14 +48,15 @@ function requirePrivateDirectory(dir) {
   if (!path.isAbsolute(dir) || fs.realpathSync(dir) !== dir || !st.isDirectory() || st.uid !== 0 || st.mode & 0o077)
     throw Error("private state directory required");
 }
-function stateDirectory(dir) {
+function stateDirectory(dir, checkDatabase = true) {
   try {
     privateDirectory(dir);
   } catch (e) {
     if (e.code !== "EEXIST") throw e;
   }
   requirePrivateDirectory(dir);
-  for (const name of ["receipts.sqlite", "receipts.sqlite-wal", "receipts.sqlite-shm"]) {
+  if (!checkDatabase) return dir;
+  for (const name of ["receipts.sqlite", "receipts.sqlite-wal", "receipts.sqlite-shm", "receipts.sqlite-journal"]) {
     const f = path.join(dir, name);
     try {
       const s = fs.lstatSync(f);
@@ -270,22 +271,24 @@ function cutoverPreflight(api, expectedMain, expectedCandidate) {
     readinessAuthorized: false
   };
 }
-function assess(api, task) {
-  const identity = canonicalIdentity(api("")),
+function assess(api, task, context = null) {
+  const repo = context?.repository ?? REPO;
+  const identity = context ? api("") : canonicalIdentity(api("")),
     pr = api("pulls/" + task.pr);
-  if (!shadow.eligible(REPO, identity, pr) || receipts.policy(pr) !== task.policy)
+  if (!shadow.eligible(repo, identity, pr, context) || receipts.policy(pr) !== task.policy)
     throw Error("PR policy changed; reconcile");
   const old = process.env.REPO;
   try {
-    process.env.REPO = REPO;
+    process.env.REPO = repo;
     const report = shadow.run({
-      env: { REPO, PR_NUMBER: String(task.pr) },
+      env: { REPO: repo, PR_NUMBER: String(task.pr) },
+      context,
       apiOverride: api,
       requiredCheck: opts => required.main({ ...opts, apiOverride: api })
     });
     const fresh = api("pulls/" + task.pr);
     if (
-      !shadow.eligible(REPO, identity, fresh) ||
+      !shadow.eligible(repo, identity, fresh, context) ||
       receipts.policy(fresh) !== task.policy ||
       (report.ready && report.sha !== pr.head.sha)
     )
@@ -317,8 +320,8 @@ function main() {
   const mode = positionals[0];
   if (mode === "verify-access" || mode === "cutover-preflight") {
     requirePrivateDirectory(values["state-dir"]);
-    const token = privateFile(values["credential-file"], 1024).trim();
-    if (!/^[A-Za-z0-9_]{20,512}$/.test(token)) throw Error("invalid credential");
+    const token = privateFile(values["credential-file"], 16384).replace(/\r?\n$/, "");
+    if (!/^[\x21-\x7e]+$/.test(token)) throw Error("invalid credential");
     const api = apiReader(token, values["state-dir"]);
     const result =
       mode === "verify-access"
@@ -327,17 +330,24 @@ function main() {
     console.log(JSON.stringify(result));
     return;
   }
+  if (mode === "status") {
+    const dir = values["state-dir"];
+    if (!fs.existsSync(dir)) {
+      console.log(JSON.stringify({ receipts: null, work: null }));
+      return;
+    }
+    requirePrivateDirectory(dir);
+    const { queue } = require("./ci-admission-scheduler.cjs").inspect(dir, () => Math.floor(Date.now() / 1000));
+    console.log(JSON.stringify(queue ?? { receipts: null, work: null }));
+    return;
+  }
   const dir = stateDirectory(values["state-dir"]);
   const store = new receipts.Store(path.join(dir, "receipts.sqlite"));
   const clock = () => Math.floor(Date.now() / 1000);
   try {
-    if (mode === "status") {
-      console.log(JSON.stringify(store.status()));
-      return;
-    }
     if (!values["credential-file"]) throw Error("dedicated read-only credential required");
-    const token = privateFile(values["credential-file"], 1024).trim();
-    if (!/^[A-Za-z0-9_]{20,512}$/.test(token)) throw Error("invalid credential");
+    const token = privateFile(values["credential-file"], 16384).replace(/\r?\n$/, "");
+    if (!/^[\x21-\x7e]+$/.test(token)) throw Error("invalid credential");
     const api = apiReader(token, dir);
     if (mode === "ingest") {
       if (!values["event-file"]) throw Error("private local event file required");
@@ -360,6 +370,16 @@ function main() {
     store.close();
   }
 }
+module.exports = {
+  REPO,
+  assess,
+  apiReader,
+  privateFile,
+  stateDirectory,
+  requirePrivateDirectory,
+  verifyAccess,
+  cutoverPreflight
+};
 if (require.main === module) {
   try {
     main();
@@ -368,4 +388,3 @@ if (require.main === module) {
     process.exitCode = 2;
   }
 }
-module.exports = { REPO, assess, apiReader, privateFile, stateDirectory, verifyAccess, cutoverPreflight };
