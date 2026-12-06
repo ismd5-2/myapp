@@ -7,6 +7,7 @@ const cloudflare = require("../../services/urlBlocklistCloudflare");
 const edge = require("../../services/urlBlocklistEdge");
 const nginx = require("../../services/urlBlocklistNginx");
 const manager = require("../../services/nginxManager");
+const updates = require("../../services/systemUpdates");
 const realtime = require("../../services/realtime");
 const permissions = require("../../services/permissionEngine");
 
@@ -317,6 +318,22 @@ test("Nginx fails closed if the binding is incomplete or candidate validation fa
   fixture.detach();
   assert.equal((await run()).error, "nginx_binding_missing");
   assert.equal(fixture.executions(), 0);
+});
+
+test("Nginx startup uses the primary host helper with the exact release and no rule data", async t => {
+  const release = "a".repeat(40);
+  t.mock.method(require("../../services/releaseIdentity"), "current", () => ({
+    environment: "production",
+    releaseSha: release
+  }));
+  t.mock.method(updates, "available", async () => true);
+  const request = t.mock.method(updates, "run", async () => ({ status: "present" }));
+  await nginx.bootstrap();
+  assert.equal(request.mock.callCount(), 1);
+  assert.deepEqual(request.mock.calls[0].arguments, [
+    "admin-operations nginx-blocklist-bootstrap",
+    JSON.stringify({ release })
+  ]);
 });
 
 test("Nginx host probes require approved TLS loopback and both the revision header and blocking response", () => {

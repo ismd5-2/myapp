@@ -85,7 +85,9 @@ const editorSubmission = /^editor-(publish|apply|check) [a-f0-9]{24} [a-f0-9]{40
 
 function allowed(command) {
   return (
-    /^admin-operations nginx-(snapshot|config|sources|logs|preview|execute|receipt)$/.test(command) ||
+    /^admin-operations nginx-(snapshot|config|sources|logs|preview|execute|receipt|blocklist-bootstrap)$/.test(
+      command
+    ) ||
     /^admin-operations (snapshot|incident-nginx-check|incident-nginx-apply|capacity-reserve|capacity-release|cleanup-preview|cleanup-execute|branches|compare|staging-start|staging-state|staging-stop|dependency-scan)$/.test(
       command
     ) ||
@@ -517,13 +519,15 @@ async function run(command, input = "") {
         ? 180000
         : command === "production-status" || command === "production-setup-status"
           ? 55000
-          : command === "admin-operations nginx-preview"
-            ? 65000
-            : command === "admin-operations nginx-config"
-              ? 40000
-              : command === "admin-operations incident-nginx-apply"
-                ? 45000
-                : 30000
+          : command === "admin-operations nginx-blocklist-bootstrap"
+            ? 125000
+            : command === "admin-operations nginx-preview"
+              ? 65000
+              : command === "admin-operations nginx-config"
+                ? 40000
+                : command === "admin-operations incident-nginx-apply"
+                  ? 45000
+                  : 30000
     );
     timeout.unref?.();
 

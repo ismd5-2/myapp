@@ -30,6 +30,12 @@ Tệp `deploy/nginx.quangit.conf.example` giữ `Host` khi proxy tới Node. Ngi
 3. Gắn điều kiện `if=$...` vào `access_log` hiện có ở cấp `server` và mọi `location` có log riêng, kể cả đích `error_page`. Giữ định dạng và đích log. Chép `proxy_hide_header X-Origin-URL-Blocklist;` vào các location proxy tới QuangIT. Nếu lọc cả 403 do Hệ thống trả, khai báo `URL_BLOCKLIST_TRUSTED_PROXY_CIDRS` cho socket peer nội bộ tin cậy. Giữ dấu qua proxy nội bộ nếu có lọc ở lớp tiếp theo.
 4. Quy trình áp dụng kiểm tra digest của include, chạy `nginx -t`, dùng lock triển khai có sẵn và đọc biên nhận Nginx Manager. Nếu reload hoặc probe lỗi, helper khôi phục bản trước và thử lại probe. Nếu file hoặc ràng buộc virtual host thay đổi ngoài quy trình, đối soát lỗi trước khi áp dụng lại. Giữ include và hai location qua deploy hoặc tái sinh cấu hình. aaPanel, Fleet và container thiếu đường áp dụng đã xác minh tiếp tục dùng bản xem trước với bộ quản lý tương ứng.
 
+### Tự nạp lại include khi ứng dụng khởi động
+
+Trên VPS chính đã chuẩn bị virtual host, chủ host có thể thêm `"urlBlocklistBootstrap": "quangit.pro"` vào policy Nginx Manager. Dùng tên tệp `/etc/nginx/conf.d/quangit-url-blocklist-<hostname>.conf` cho include riêng. Lần khởi động đầu tiên có include đã nạp, helper xác minh probe TLS rồi lưu bản sao trên host. Các thao tác áp dụng và khôi phục thành công cập nhật bản sao này.
+
+Mỗi lần container ứng dụng Production khởi động, QuangIT yêu cầu host kiểm tra include qua kết nối quản trị hiện có. Nếu tệp còn tồn tại, helper giữ nguyên nội dung. Nếu tệp thiếu, helper nạp lại bản đã xác minh, chạy `nginx -t`, reload Nginx đang hoạt động và kiểm tra revision qua TLS. Bật tùy chọn này sau bước chuẩn bị virtual host và include đầu tiên. `false` tắt tự nạp. Quá trình này hoạt động nền và ghi trạng thái vào nhật ký ứng dụng.
+
 ## Áp dụng trên Cloudflare
 
 - Dùng kết nối Cloudflare của Trung tâm phòng thủ. Token cần quyền đọc zone/DNS và ghi Rulesets theo đúng zone. Phiên bản giữ nhận diện sở hữu riêng theo hostname/zone. Thao tác tạo, sửa và xóa chỉ nhắm các rule Blocklist, giữ các rule thủ công và cách ly IP.
