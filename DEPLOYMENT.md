@@ -1583,6 +1583,8 @@ Cập nhật/rollback thủ công còn cần kiểm tra workflow **CI** (`ci.yml
 
 Không tạo lại/ghi đè khóa nếu đã có updater. Nếu PHP ở đường dẫn khác `/usr/bin/php`, sửa đường dẫn forced-command cho đúng.
 
+Kênh quan sát CI qua GitHub App có khóa SSH và thiết lập Lab riêng. Xem [broker CI observer](docs/CI_OBSERVER_BROKER.md) để kiểm phiên bản PHP, pin host key và thử forced command trước cutover.
+
 Sửa `.env`:
 
 ```dotenv
