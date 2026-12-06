@@ -86,7 +86,7 @@ function enqueue(dir, delivery, signature, raw) {
     syncDir(dir);
   }
 }
-function server({ secret, spool, bodyTimeout = 10000 }) {
+function server({ secret, spool, bodyTimeout = 10000, observer = false }) {
   let inflight = 0;
   const s = http.createServer({ maxHeaderSize: 8192, requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
     const reply = (status, message) => {
@@ -133,7 +133,8 @@ function server({ secret, spool, bodyTimeout = 10000 }) {
       } catch {
         return reply(401, "denied");
       }
-      if (req.headers["x-github-event"] !== "workflow_run" || !classify(payload)) return reply(202, "ignored");
+      if (req.headers["x-github-event"] !== "workflow_run" || !classify(payload, { hint: observer }))
+        return reply(202, "ignored");
       try {
         const result = enqueue(spool, delivery, signature, raw);
         reply(result === "conflict" ? 409 : 202, result);
@@ -151,7 +152,8 @@ function main() {
     options: {
       spool: { type: "string" },
       port: { type: "string", default: "43183" },
-      "secret-file": { type: "string" }
+      "secret-file": { type: "string" },
+      "observer-hints": { type: "boolean", default: false }
     }
   });
   if (process.getuid() === 0) throw Error("receiver must not run as root");

@@ -47,3 +47,11 @@ Mỗi dòng là một đối tượng JSON UTF-8. Gửi từng yêu cầu và ch
 Tham số của `pull` và `pull-files` là `number`. `run` nhận `id`. `attempt-jobs` nhận `id` và `attempt`. `exact-runs` và `fast-runs` nhận SHA `sha`. `lab-runs` nhận `branch`. `locale` nhận `file` và `sha`. `pulls`, `full-runs` và `finish` chỉ nhận trường `op`.
 
 Broker giới hạn một phiên tối đa 175 giây, 120 request GitHub, 12 trang cho một catalog, 2 MiB mỗi phản hồi và 16 MiB tổng. Giới hạn lệnh, thời gian và kích thước áp dụng trong cùng phiên. `observer_catalog_incomplete` chặn sử dụng danh sách bị cắt. Lỗi trả `stage`, `reason`, `httpStatus` và `retryAt` khi áp dụng. Lỗi kết thúc phiên với exit 2. Chỉ công bố kết quả sau phản hồi `finish` khớp `passId` và `configDigest`, đồng thời SSH thoát 0. Trường `policyDigest` phục vụ đối chiếu danh tính/chính sách trong work và receipt ở phía scheduler.
+
+## State và chẩn đoán trên quangpro
+
+Scheduler chạy chế độ GitHub App khi có `--observer-config` và `--runtime-sha-file`. Cấu hình JSON root-only gồm `host`, `port`, `key` và `knownHosts`; hai đường dẫn cuối trỏ đến private key SSH chuyên dụng và host key đã pin. Receiver thêm `--observer-hints` để xếp hàng các completion có HMAC đúng mà chưa biết hồ sơ repo. Scheduler đối chiếu installation, repository, owner, visibility và bằng chứng API trước khi ghi receipt. Sự kiện nguồn cũ được giữ dưới tên `.context-*` để người vận hành đối soát.
+
+Work được định danh theo cặp repository ID và PR number. Mỗi repository có SQLite schema 2 riêng dưới `receipts/observer-<id>/`, có bảng xác nhận ID nguồn bên trong file. `receipts.sqlite` schema 1 cùng WAL và state gốc được giữ cách ly. Biên nhận cũ thiếu bằng chứng liên kết đủ chặt với hồ sơ đang dùng nên không được nhập sang schema 2. Đổi policy hoặc source revision vô hiệu hóa Ready, giữ observation cũ trong bảng lịch sử và giữ receipt dedup. Xoay khóa App với cùng binding giữ work và dedup.
+
+Scheduler gom receipt, đối soát và đánh giá trong giao dịch SQLite. Giao dịch chỉ commit sau `finish` và SSH exit 0. Sau commit, scheduler mới xác nhận hoặc đổi tên file spool. `status` và `retention-plan` chỉ đọc snapshot trạng thái của lượt tương ứng, không mở SQLite. Heartbeat báo trạng thái lỗi, bước, mã lỗi, thời điểm thử lại, lần thành công cuối và source SHA. Khi lưu báo cáo lỗi, dùng journal và freshness của heartbeat để chẩn đoán.

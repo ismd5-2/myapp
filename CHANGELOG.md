@@ -1,6 +1,7 @@
 ## Chuẩn bị broker quan sát CI qua GitHub App
 
 - Production có forced command riêng để đọc bằng chứng CI của repository Public hoặc Private đã áp dụng. Phiên broker xác minh App, biên nhận kết nối và danh tính repository, cấp token đọc giới hạn theo đúng ID và giữ token trên máy Production.
+- Scheduler có chế độ GitHub App, cô lập công việc theo repository và chỉ công bố kết quả khi context được broker xác nhận. `status` và `retention-plan` đọc snapshot mà không mở SQLite.
 
 ## 1.96.2 — Tiến độ CI trong Trung tâm tác vụ
 

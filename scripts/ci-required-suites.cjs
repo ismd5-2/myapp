@@ -6,6 +6,7 @@ const fs = require("node:fs"),
 const scope = require("./ci-workflow-scope");
 const { editorAuthor, editorPath } = require("./ci-editor-policy.cjs");
 const { approvedPublicSource, ownedPublicSourcePr } = require("./ci-public-source.cjs");
+const { identityMatches, trustedPr, observerEditor } = require("./ci-observer-context.cjs");
 const manifest = require("../ops/ci-required-suites.json");
 function selected(
   files,
@@ -33,8 +34,8 @@ function passed(suite, run, jobs, sha, branch) {
     suite.jobs.every(name => jobs.some(j => j.name === name && j.status === "completed" && j.conclusion === "success"))
   );
 }
-function main({ strict = false, apiOverride } = {}) {
-  const repo = process.env.REPO,
+function main({ strict = false, apiOverride, context = null } = {}) {
+  const repo = context?.repository ?? process.env.REPO,
     number = process.env.PR_NUMBER;
   if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repo || "") || !/^\d+$/.test(number || ""))
     throw Error("canonical PR required");
@@ -50,20 +51,25 @@ function main({ strict = false, apiOverride } = {}) {
   const identity = api("");
   const publicSource = approvedPublicSource(identity, repo);
   if (
-    String(identity.id) !== "1414460988" ||
-    identity.full_name !== repo ||
-    (identity.private !== true && !publicSource)
+    context
+      ? !identityMatches(context, identity)
+      : String(identity.id) !== "1414460988" ||
+        identity.full_name !== repo ||
+        (identity.private !== true && !publicSource)
   )
     throw Error("repository identity mismatch");
   const pr = api("pulls/" + number);
-  const editor = editorAuthor(pr);
+  const author = row => (context ? observerEditor(row, context) : editorAuthor(row));
+  const editor = author(pr);
   if (
-    pr.state !== "open" ||
-    pr.draft ||
-    pr.base.ref !== "main" ||
-    (publicSource && !ownedPublicSourcePr(pr) && !editor) ||
-    (!editor && pr.user.login !== repo.split("/")[0]) ||
-    pr.head.repo?.full_name !== repo ||
+    (context
+      ? !trustedPr(context, pr)
+      : pr.state !== "open" ||
+        pr.draft ||
+        pr.base.ref !== "main" ||
+        (publicSource && !ownedPublicSourcePr(pr) && !editor) ||
+        (!editor && pr.user.login !== repo.split("/")[0]) ||
+        pr.head.repo?.full_name !== repo) ||
     (process.env.CI_EXPECTED_HEAD && pr.head.sha !== process.env.CI_EXPECTED_HEAD)
   )
     throw Error("ineligible PR");
@@ -147,7 +153,7 @@ function main({ strict = false, apiOverride } = {}) {
       allRunsSuccessful &&
       passed(suite, run, jobs, pr.head.sha, pr.head.ref) &&
       (!strict || suite.jobs.every(name => jobs.filter(job => job.name === name).length === 1));
-    console.log((okay ? "PASS " : "WAIT ") + suite.workflow + " " + (run?.id || "missing"));
+    if (!context) console.log((okay ? "PASS " : "WAIT ") + suite.workflow + " " + (run?.id || "missing"));
     success &&= okay;
     if (
       !okay &&
@@ -162,14 +168,14 @@ function main({ strict = false, apiOverride } = {}) {
     now.head.sha !== pr.head.sha ||
     now.draft ||
     now.state !== "open" ||
-    (publicSource && !ownedPublicSourcePr(now) && !editorAuthor(now)) ||
+    (context ? !trustedPr(context, now) : publicSource && !ownedPublicSourcePr(now) && !author(now)) ||
     (strict &&
       (now.base.sha !== pr.base.sha ||
         now.base.ref !== "main" ||
         now.head.repo?.full_name !== repo ||
         now.user.login !== pr.user.login ||
         (editor &&
-          (!editorAuthor(now) ||
+          (!author(now) ||
             now.head.ref !== pr.head.ref ||
             JSON.stringify((now.labels || []).map(l => l.name).sort()) !==
               JSON.stringify((pr.labels || []).map(l => l.name).sort())))))
