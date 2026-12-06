@@ -1,5 +1,4 @@
 const assert = require("node:assert/strict");
-const { createHash } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const test = require("node:test");
 const Delivery = require("../../models/UrlBlocklistDelivery");
@@ -18,7 +17,6 @@ const ruleset = "2".repeat(32);
 const entrypoint = root + "/rulesets/phases/http_request_firewall_custom/entrypoint";
 const actor = { user: { _id: "3".repeat(24) } };
 const guard = { assert() {} };
-const hash = data => createHash("sha256").update(data).digest("hex");
 const rule = (method, path, layer = "cloudflare") => ({ host, method, path, layers: [layer], enabled: true });
 const policy = (_id, ...rules) => ({ _id, rules });
 const providerError = status => Object.assign(new Error("fixture error"), { providerStatus: status });
@@ -207,6 +205,19 @@ function fixtureNginx(t) {
   store(t);
   const baseline = edge.managedNginx(host, [], 0);
   const file = "5".repeat(24);
+  const revisions = new Map();
+  const hostRevision = content => {
+    if (!revisions.has(content)) {
+      const helper = `
+import json, runpy, sys
+module = runpy.run_path("scripts/nginx-manager-host.py")
+print(module["digest"](json.load(sys.stdin)))
+`;
+      const revision = execFileSync("python3", ["-c", helper], { input: JSON.stringify(content), encoding: "utf8" });
+      revisions.set(content, revision.trim());
+    }
+    return revisions.get(content);
+  };
   let content = baseline.http;
   let status = "preview";
   let validate = true;
@@ -221,7 +232,7 @@ function fixtureNginx(t) {
   }));
   t.mock.method(manager, "config", async () => ({
     items: [
-      { id: file, writable: true, content, revision: hash(content) },
+      { id: file, writable: true, content, revision: hostRevision(content) },
       {
         content: [
           baseline.binding,
@@ -237,7 +248,7 @@ function fixtureNginx(t) {
   t.mock.method(manager, "validate", async (_req, target, input) => {
     assert.equal(target, "primary");
     assert.equal(input.params.file, file);
-    assert.equal(input.params.revision, hash(content));
+    assert.equal(input.params.revision, hostRevision(content));
     return { valid: validate };
   });
   t.mock.method(manager, "preview", async (_req, _target, input) => {

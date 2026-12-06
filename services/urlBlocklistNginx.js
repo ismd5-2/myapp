@@ -1,11 +1,9 @@
-const { createHash } = require("node:crypto");
 const Delivery = require("../models/UrlBlocklistDelivery");
 const AppError = require("./appError");
 const manager = require("./nginxManager");
 const edge = require("./urlBlocklistEdge");
 
 const instance = "system";
-const digest = content => createHash("sha256").update(content).digest("hex");
 const fail = (key, status = 409) => new AppError(status, "url_blocklist." + key);
 
 function selectedSlot(items, site) {
@@ -14,7 +12,7 @@ function selectedSlot(items, site) {
   const slots = items.filter(item => item.content?.startsWith(marker));
   if (slots.length !== 1) throw fail("nginx_slot_missing");
   const [slot] = slots;
-  if (!slot.writable || slot.revision !== digest(slot.content)) throw fail("nginx_slot_missing");
+  if (!slot.writable || slot.revision !== manager.digest(slot.content)) throw fail("nginx_slot_missing");
   // A prepared installation binds the known server directives to a single
   // reviewed virtual host. The Blocklist never edits that site's routing file.
   const bindings = items.filter(item => {
@@ -130,7 +128,7 @@ async function sync(req, site, target, snapshot, apply, guard) {
     const pending = {
       operation: candidate.id,
       revision: snapshot._id,
-      digest: digest(content),
+      digest: manager.digest(content),
       baseDigest: slot.revision,
       hasRules: rules.length > 0,
       file: slot.id
