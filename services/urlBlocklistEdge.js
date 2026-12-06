@@ -138,7 +138,7 @@ async function inspect(host) {
 
 function managedNginx(host, rules, revision) {
   const suffix = createHash("sha256").update(host).digest("hex").slice(0, 20);
-  const prefix = "/.well-known/quangit-url-blocklist/" + suffix;
+  const prefix = "/.well-known/url-blocklist-probe/" + suffix;
   const variable = "$url_block_" + suffix + "_revision";
   const policy = nginx(host, [...rules, { method: "GET", path: prefix + "/blocked" }], revision);
   return {

@@ -605,7 +605,7 @@ def blocklist_probe(candidate):
         if approved['resolve'] != f'{site}:{port}:127.0.0.1':
             continue
         suffix = hashlib.sha256(site.encode()).hexdigest()[:20]
-        return (f'https://{site}:{port}/.well-known/quangit-url-blocklist/{suffix}', approved['resolve'], revision)
+        return (f'https://{site}:{port}/.well-known/url-blocklist-probe/{suffix}', approved['resolve'], revision)
     fail('blocklist_probe_target_not_approved')
 
 

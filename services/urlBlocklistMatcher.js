@@ -2,7 +2,7 @@ const layers = Object.freeze(["system", "nginx", "cloudflare"]);
 const methods = Object.freeze(["*", "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE"]);
 const pathPattern = /^\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]*$/;
 const protectedPath =
-  /^\/(?:\.well-known\/quangit-url-blocklist(?:\/|$)|api\/(?:admin|auth|bff\/v1\/admin|fragments\/admin)(?:\/|$)|api\/system\/(?:health|ready|csrf-token)\/?$|(?:admin|auth|login|forgot-password|reset-password|setup|socket\.io)(?:\/|$))/i;
+  /^\/(?:\.well-known\/url-blocklist-probe(?:\/|$)|api\/(?:admin|auth|bff\/v1\/admin|fragments\/admin)(?:\/|$)|api\/system\/(?:health|ready|csrf-token)\/?$|(?:admin|auth|login|forgot-password|reset-password|setup|socket\.io)(?:\/|$))/i;
 
 function hostname(authority) {
   if (typeof authority !== "string" || authority.length > 260) return "";
