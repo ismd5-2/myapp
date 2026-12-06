@@ -15,8 +15,9 @@ import re
 import subprocess
 import zipfile
 
-REPO = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp")
-REPO_ID = 1414460988
+from oci_release import REPO, REPOSITORY_ID
+
+REPO_ID = int(REPOSITORY_ID)
 FILES = frozenset(
     (
         "image-receipt.json",

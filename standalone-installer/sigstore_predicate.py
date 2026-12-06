@@ -8,7 +8,7 @@ import re
 import subprocess
 
 import oci_release
-from online_install import SIGNER_IDENTITY, BUILD_TYPE, REPOSITORY_ID
+from online_install import BUILD_TYPE, REPOSITORY_ID, issuer_profile
 
 
 def predicate(commit, kind, source_checksums):
@@ -18,6 +18,7 @@ def predicate(commit, kind, source_checksums):
         not isinstance(v, str) or not re.fullmatch("[a-f0-9]{64}", v) for v in source_checksums.values()
     ):
         raise ValueError("Missing exact build source checksums")
+    signer, _ = issuer_profile(oci_release.REPO)
     return {
         "buildDefinition": {
             "buildType": BUILD_TYPE,
@@ -25,7 +26,7 @@ def predicate(commit, kind, source_checksums):
                 "repository": oci_release.REPO,
                 "repositoryId": REPOSITORY_ID,
                 "commit": commit,
-                "workflow": SIGNER_IDENTITY,
+                "workflow": signer,
                 "artifactKind": kind,
                 "sourceChecksums": source_checksums,
                 "runnerEnvironment": "github-hosted",
@@ -34,7 +35,7 @@ def predicate(commit, kind, source_checksums):
                 {"uri": "git+https://github.com/" + oci_release.REPO, "digest": {"gitCommit": commit}}
             ],
         },
-        "runDetails": {"builder": {"id": SIGNER_IDENTITY}},
+        "runDetails": {"builder": {"id": signer}},
     }
 
 

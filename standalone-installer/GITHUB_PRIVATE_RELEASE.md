@@ -1,4 +1,41 @@
-## Current repository transfer — 2026-11-11
+# GitHub setup for the Standalone installer release
+
+## Public and private repository support — 2026-12-02
+
+The current repository is `ismd5-2/myapp`, immutable ID `1414460988`.
+The release job reads repository visibility from the GitHub API before
+checking the permit and authenticating to GHCR. Both supported visibilities
+require manual dispatch on current main, the exact SHA, publication enable,
+the external signed permit and verification of both Sigstore attestations.
+
+| Repository visibility | `evidence_transport` | Evidence |
+| --- | --- | --- |
+| Public | `actions` | Installer ZIP, image receipt, app manifest and both portable attestations. Download access follows repository read access. |
+| Private | `actions` | The same five files plus the credentialless source snapshot and complete OCI archive, with their checksums. |
+| Private | `private-draft-release` | All seven files in the digest-verified private draft asset. |
+
+For public Actions evidence, the release operator checks out the reported Git
+SHA from the canonical repository and obtains the full OCI graph from GHCR by
+the receipt's immutable digest. Use `oci_mirror.py --image <pinned-app-ref>
+--output <new-absolute-oci-directory> --archive <new-absolute-archive>`
+with authenticated package read access if required. The operator verifies the
+checkout, both proofs and every installed OCI blob before independently
+sealing the candidate and staging the mirror. The public Actions upload leaves
+out the full source snapshot and OCI archive.
+
+Current releases bind `ismd5-2/myapp` to
+`ghcr.io/ismd5-2/quangit-standalone`. Accepted historical releases retain their
+original `ismd5/myapp` or `isbase64/myapp` issuer and GHCR namespace. The
+publisher key pin stays the same. Before activating a release with the current
+issuer, roll out the reviewed bootstrap and client together so the bootstrap
+checksum matches the client. The updated pair verifies public downloads
+without a GitHub login. Staging and pointer activation remain separately approved.
+
+Review existing evidence before switching repository visibility. GitHub
+Actions artifact access follows repository read permissions.
+[GitHub Actions artifact access](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+
+## Historical repository transfer — 2026-11-11
 
 The owner transferred the existing private repository to **isbase64/myapp**,
 ID **1414460988**, and connected the GitHub App as `isbase64` (user ID341030988).
@@ -34,7 +71,7 @@ real Nginx/SELinux compilation, build, app/database readiness and backup/restore
 Fast/Native41992231250 passed with1462/1462 Node tests and zero skips. PR324
 merged as `c1cf44ebbe57a2ce1e62f484c53d4e911927bf1e`; mainCI41993235871 passed.
 
-# GitHub setup for the private installer repository
+## Historical private-repository setup
 
 Verified against GitHub documentation on 2026-11-05; ownership updated 2026-11-11. Keep `isbase64/myapp`
 private on the owner's current plan. No repository visibility change, production
@@ -61,7 +98,8 @@ delete historical evidence.
 
 ## Thiết lập nhanh cho chủ repository
 
-1. Giữ repository `isbase64/myapp` ở chế độ **Private**. Không cần đổi gói GitHub.
+1. Đối chiếu repository ID `1414460988`. Chọn `actions` cho repository public
+   hoặc một trong hai kênh evidence đã hỗ trợ cho repository private.
 2. Mở [Settings → Secrets and variables → Actions → Variables](https://github.com/isbase64/myapp/settings/variables/actions),
    kiểm tra **Repository variable** `QUANGIT_STANDALONE_RELEASE_ENABLED=true`.
    Bạn đã bật đúng; release thực tế #42842399773 đã qua gate này và SUCCESS.
