@@ -1,5 +1,7 @@
 ## GitHub App và hồ sơ production — 1.84.0, 01/12/2026
 
+**URL Blocklist** · Khi tích hợp lọc access log cho phản hồi Hệ thống, kiểm tra proxy socket peer, ẩn header ở ingress công khai và đối chiếu log tại location cuối cùng theo [hướng dẫn URL Blocklist](docs/URL_BLOCKLIST.md).
+
 Admin → Hệ thống nâng cao → GitHub → Cấu hình GitHub → GitHub App cho phép Lưu nháp, Kiểm tra, Áp dụng và Khôi phục. Đọc cần `updates.read`/`secrets.read`; ghi cần `updates.write`/`secrets.write`, CSRF và xác thực gần đây. Không cần sửa tệp bằng SSH. Xem [quy trình và phục hồi](docs/GITHUB_APP_MANAGEMENT.md).
 
 Host tự tạo `/www/server/app-update/production-vault` ở lần lưu đầu, root:root 0700. Bộ App ID, Installation ID, PEM và metadata được lưu nguyên tử trong `github-app-state.json` 0600, có revision, draft và previous. Không sửa hoặc sao chép record này vào container, Git, log hay bản sao lưu công khai. Backup host được bảo vệ cần giữ record và các khóa hiện có. Nếu chưa có record mới, reader vẫn dùng `github-app.json` và `github-app.pem`; hai tệp legacy được giữ để tương thích phục hồi. Sai owner/permission/symlink bị từ chối.

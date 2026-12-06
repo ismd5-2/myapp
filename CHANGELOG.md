@@ -1,3 +1,7 @@
+## Chưa phát hành
+
+- Thêm tab Danh sách chặn URL, lớp Hệ thống với snapshot MongoDB đồng bộ qua cache QuangIT, bản nháp XML-RPC và cấu hình xem trước cho Nginx/Cloudflare. [Hướng dẫn URL Blocklist](docs/URL_BLOCKLIST.md)
+
 ## 1.96.2 — Tiến độ CI trong Trung tâm tác vụ
 
 - CI, Full CI và Quangpro Lab CI hiển thị job, bước, thời điểm bắt đầu, số bước hoặc job đã xử lý, phần trăm và thời gian dự kiến hoàn thành khi có đủ dữ liệu.

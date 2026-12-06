@@ -15,6 +15,15 @@ function load() {
   // Supplemental CI observation kinds, outside the frozen 110-activity baseline.
   for (const legacy of [
     {
+      id: "URL-BLOCKLIST-SYNC",
+      kind: "security.url_blocklist.sync",
+      name: "URL Blocklist sync",
+      category: "security",
+      priority: "P1",
+      riskLevel: "low",
+      telemetryMode: "operation"
+    },
+    {
       id: "DOCKER-OPERATION",
       kind: "docker.operation",
       name: "Docker container operation",

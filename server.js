@@ -20,6 +20,7 @@ const smtpHealth = require("./services/smtpHealth");
 const systemUpdateEmails = require("./services/systemUpdateEmails");
 const lifecycle = require("./services/nodeLifecycle");
 const internalReadiness = require("./services/internalReadiness");
+const urlBlocklist = require("./services/urlBlocklist");
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -66,6 +67,7 @@ async function bootstrap() {
   await services.trash.init();
   await services.dataTransfer.init();
   await services.securityDefense.init();
+  await urlBlocklist.init();
   services.systemAlerts.start();
   emailOutbox.start();
   systemUpdateEmails.start();
@@ -199,6 +201,7 @@ async function shutdown(signal) {
     await repairDispatch.stop().catch(() => logger.warn("repair.dispatch_stop_failed"));
     await keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
     await services.securityDefense.stop();
+    await urlBlocklist.stop();
     await supportDelivery.stop();
     await systemUpdateEmails.stop();
     await emailOutbox.stop();

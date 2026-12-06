@@ -1,3 +1,7 @@
+## Trung tâm phòng thủ · Nghiệm thu URL Blocklist
+
+Xác minh vhost và bộ quản lý trên lab, luồng test/reload/rollback qua triển khai, quyền ghi WAF và hostname Cloudflare proxied trước khi bật các lớp biên. Cấu hình ứng viên và điều kiện lọc log nằm trong [hướng dẫn URL Blocklist](URL_BLOCKLIST.md).
+
 ## Website Crawler · nghiệm thu Chromium
 
 Chạy fixture Chromium có sandbox, xác minh mạng trực tiếp bị khóa, API/Socket.IO, hủy và ZIP offline. Đo mức tải song song HTTP/Chromium trên VPS đích trước khi bật cho nhóm thử nghiệm. [Phạm vi bản đầu](WEBSITE_CRAWLER.md#chromium-thử-nghiệm)

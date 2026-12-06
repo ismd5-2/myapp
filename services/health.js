@@ -3,6 +3,7 @@
  */
 const mongoose = require("mongoose");
 const identity = require("./releaseIdentity");
+const urlBlocklist = require("./urlBlocklist");
 const addonReconcile = require("./addons/reconcile");
 
 function live() {
@@ -20,17 +21,20 @@ function ready() {
   const migration = require("./migrations").readiness();
   const compatible = !migration.initialized || migration.ready;
   const managed = process.env.VPS_FLEET_PRIMARY === "true" || Boolean(process.env.VPS_NODE_ID);
+  const blocklist = urlBlocklist.status();
   const realtimeReady = !managed || require("./realtimeCluster").stats().status === "up";
   return {
     ready:
       mongoReady &&
       compatible &&
+      (!blocklist.required || blocklist.ready) &&
       realtimeReady &&
       !require("./nodeLifecycle").isDraining() &&
       addonReconcile.readiness().ready,
     release: identity.current(),
     checks: {
       mongodb: mongoReady ? "up" : "down",
+      ...(blocklist.required ? { urlBlocklist: blocklist.ready ? "ready" : "loading" } : {}),
       ...(managed ? { realtime: realtimeReady ? "up" : "down" } : {}),
       ...(migration.initialized ? { migrations: migration.reason } : {}),
       node: require("./nodeLifecycle").isDraining() ? "draining" : "serving",

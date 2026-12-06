@@ -385,6 +385,7 @@ module.exports = {
   deleteIpRule,
   findIpRules,
   withZoneLock,
+  request,
   reconcile,
   noteThreat
 };
