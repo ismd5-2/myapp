@@ -26,6 +26,18 @@ MARKER = 'quangit-ci-observer'
 COMMAND = 'quangit-ci-observer-v1'
 MAX_INPUT = 4096
 HOST = r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}'
+NGINX_SITE = Path('/etc/nginx/conf.d/quangit-standalone.conf')
+WEBHOOK_PATH = '/github/workflow'
+HTTPS_LOCATION = '''    # QuangIT CI observer webhook
+    location = /github/workflow {
+        if ($request_method != POST) { return 405; }
+        client_max_body_size 256k;
+        client_body_timeout 10s;
+        proxy_pass http://127.0.0.1:43183;
+        proxy_connect_timeout 2s;
+        proxy_read_timeout 12s;
+    }
+'''
 
 
 def public_key(text):
@@ -231,6 +243,66 @@ def invoke(target, helper, action, data=None):
     return json.loads(command(args, json.dumps(data or {}) + '\n', failure))
 
 
+def replace_nginx_site(site, previous, updated):
+    with tempfile.TemporaryDirectory(dir=site.parent, prefix='.observer-nginx-') as temp:
+        staged = Path(temp) / 'site'
+        with staged.open('xb') as stream:
+            os.fchmod(stream.fileno(), stat.S_IMODE(site.lstat().st_mode))
+            stream.write(updated.encode('utf-8'))
+            stream.flush()
+            os.fsync(stream.fileno())
+        if read(site, 65536, forbidden=0o022) != previous:
+            raise ValueError('observer_ingress_site_changed')
+        os.replace(staged, site)
+
+
+def reload_nginx():
+    command(['/usr/sbin/nginx', '-t', '-q'], failure='observer_ingress_config_invalid')
+    command(['/usr/bin/systemctl', 'reload', 'nginx.service'], failure='observer_ingress_reload_failed')
+
+
+def probe_https(domain):
+    args = ['/usr/bin/curl', '--silent', '--show-error', '--noproxy', '*', '--proto', '=https',
+            '--connect-timeout', '3', '--max-time', '8', '--resolve', domain + ':443:127.0.0.1',
+            '--output', '/dev/null', '--write-out', '%{http_code}', 'https://' + domain + WEBHOOK_PATH]
+    if command(args, failure='observer_ingress_probe_failed') != '405' or command(
+        args + ['--header', 'Content-Type: application/json', '--data-binary', '{}'],
+        failure='observer_ingress_probe_failed'
+    ) != '401':
+        raise ValueError('observer_ingress_probe_failed')
+
+
+def https_ingress(domain, site=NGINX_SITE, activate=reload_nginx, probe=probe_https):
+    if not isinstance(domain, str) or '.' not in domain or not re.fullmatch(HOST, domain):
+        raise ValueError('observer_ingress_domain_invalid')
+    domain = domain.lower()
+    directory(site.parent)
+    anchor = 'server {\n    listen 443 ssl;\n    server_name ' + domain + ';\n'
+    with lock(site.parent / '.quangit-ci-observer-nginx.lock'):
+        previous = read(site, 65536, forbidden=0o022)
+        if previous.count(anchor) != 1:
+            raise ValueError('observer_ingress_site_mismatch')
+        if previous.count(WEBHOOK_PATH) == 1 and anchor + HTTPS_LOCATION in previous:
+            try:
+                probe(domain)
+            except ValueError:
+                activate()
+                probe(domain)
+            return {'status': 'existing'}
+        if WEBHOOK_PATH in previous:
+            raise ValueError('observer_ingress_route_conflict')
+        updated = previous.replace(anchor, anchor + HTTPS_LOCATION, 1)
+        replace_nginx_site(site, previous, updated)
+        try:
+            activate()
+            probe(domain)
+        except (OSError, ValueError):
+            replace_nginx_site(site, updated, previous)
+            activate()
+            raise
+    return {'status': 'configured'}
+
+
 def setup(quangpro, production, host, port, remote=invoke):
     host, port = endpoint({'host': host, 'port': port})
     identity = remote(production, PROD_HELPER, 'host-key')
@@ -258,11 +330,15 @@ def main():
     user.add_argument('--production', required=True, help='SSH management alias for the Production host')
     user.add_argument('--broker-host', required=True, help='Production address reachable from Lab')
     user.add_argument('--broker-port', type=int, default=22)
-    for name in ('host-key', 'prepare', 'enroll', 'publish'):
+    user.add_argument('--https-domain', help='Use the existing HTTPS site for signed GitHub webhook deliveries')
+    for name in ('host-key', 'prepare', 'enroll', 'publish', 'https-ingress'):
         actions.add_parser(name)
     args = cli.parse_args()
     if args.action == 'ensure':
-        return setup(args.quangpro, args.production, args.broker_host, args.broker_port)
+        result = setup(args.quangpro, args.production, args.broker_host, args.broker_port)
+        if args.https_domain:
+            result['httpsIngress'] = invoke(args.quangpro, LAB_HELPER, 'https-ingress', {'domain': args.https_domain})['status']
+        return result
     if os.geteuid() != 0:
         raise ValueError('observer_operator_required')
     os.umask(0o077)
@@ -274,6 +350,8 @@ def main():
     data = json.loads(raw)
     if args.action == 'enroll':
         return enroll(data['publicKey'])
+    if args.action == 'https-ingress':
+        return https_ingress(data['domain'])
     return lab_setup(args.action, data)
 
 

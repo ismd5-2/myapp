@@ -47,6 +47,8 @@ Nếu thiếu khóa, helper tạo private key tại quangpro với mode `0600`. 
 
 Máy mới vẫn cần đường quản trị được cấp quyền lần đầu qua quy trình bootstrap của hệ thống. Luồng setup observer dùng quyền đó trong lúc cài. Kết nối thường kỳ của scheduler dùng khóa chuyên dụng và lệnh broker giới hạn quyền.
 
+Thêm `--https-domain lab.quangit.pro` vào `ensure` khi dùng virtual host HTTPS hiện có trên quangpro. Helper thêm một tuyến `POST /github/workflow` đến receiver nội bộ và giới hạn body ở 256 KiB. Nếu kiểm tra Nginx hoặc probe HTTPS thất bại, helper khôi phục virtual host cũ. Chủ GitHub App bật webhook và đăng ký `Workflow run` một lần trong cài đặt App. Đặt URL thành `https://lab.quangit.pro/github/workflow` và dùng cùng secret với receiver. GitHub gửi sự kiện tự động, scheduler đối soát theo timer.
+
 Trước khi bật timer, thử `open` và `finish` bằng context Lab riêng. `probe` chỉ xác nhận kênh SSH và forced command; nó không kiểm tra App installation hoặc quyền GitHub.
 
 ## Giao thức phiên

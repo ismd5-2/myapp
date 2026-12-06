@@ -137,5 +137,64 @@ class ProvisionTest(unittest.TestCase):
             observer.enroll(requested + '\ncommand="injected"', original)
 
 
+class HttpsIngressTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.site = Path(temp.name) / 'quangit-standalone.conf'
+        self.domain = 'lab.example.com'
+        self.original = ('server {\n    listen 80;\n    server_name lab.example.com;\n}\n'
+                         'server {\n    listen 443 ssl;\n    server_name lab.example.com;\n'
+                         '    location / { proxy_pass http://127.0.0.1:3000; }\n}\n')
+        self.site.write_text(self.original)
+        self.site.chmod(0o644)
+        self.activations = []
+
+    def activate(self):
+        self.activations.append(self.site.read_text())
+
+    def install(self, domain=None, probe=lambda domain: None):
+        return observer.https_ingress(domain or self.domain, self.site, self.activate, probe)
+
+    def test_only_the_owned_tls_server_gets_one_webhook_location(self):
+        self.assertEqual(self.install(), {'status': 'configured'})
+        after = self.site.read_text()
+        self.assertEqual(after.replace(observer.HTTPS_LOCATION, ''), self.original)
+        self.assertIn('server_name lab.example.com;\n' + observer.HTTPS_LOCATION, after.split('listen 443 ssl;')[1])
+        self.assertEqual(self.site.stat().st_mode & 0o777, 0o644)
+        self.assertEqual(self.install(), {'status': 'existing'})
+        self.assertEqual(self.activations, [after])
+
+    def test_wrong_domain_and_existing_route_are_rejected(self):
+        with self.assertRaisesRegex(ValueError, 'observer_ingress_site_mismatch'):
+            self.install('other.example.com')
+        conflict = self.original.replace('    location / {', '    location = /github/workflow {')
+        self.site.write_text(conflict)
+        with self.assertRaisesRegex(ValueError, 'observer_ingress_route_conflict'):
+            self.install()
+        self.assertEqual(self.site.read_text(), conflict)
+        self.assertEqual(self.activations, [])
+
+    def test_failed_https_probe_restores_the_existing_site(self):
+        def denied(domain):
+            raise ValueError('observer_ingress_probe_failed')
+
+        with self.assertRaisesRegex(ValueError, 'observer_ingress_probe_failed'):
+            self.install(probe=denied)
+        self.assertEqual(len(self.activations), 2)
+        self.assertIn(observer.HTTPS_LOCATION, self.activations[0])
+        self.assertEqual(self.activations[1], self.original)
+        self.assertEqual(self.site.read_text(), self.original)
+
+    def test_ensure_uses_the_lab_management_channel_for_https(self):
+        args = ['observer', 'ensure', '--quangpro', 'lab', '--production', 'production',
+                '--broker-host', 'production.example.com', '--https-domain', self.domain]
+        with patch.object(observer.sys, 'argv', args), \
+             patch.object(observer, 'setup', return_value={'status': 'existing'}), \
+             patch.object(observer, 'invoke', return_value={'status': 'configured'}) as invoke:
+            self.assertEqual(observer.main(), {'status': 'existing', 'httpsIngress': 'configured'})
+            invoke.assert_called_once_with('lab', observer.LAB_HELPER, 'https-ingress', {'domain': self.domain})
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -5,6 +5,7 @@
 - Admin hiển thị revision nguồn/App đang áp dụng, revision quangpro đã xác nhận, SHA runtime và trạng thái receiver, scheduler, timer từ snapshot đã ký.
 - Bộ cài tự chuẩn bị khóa SSH chuyên dụng cho observer nếu còn thiếu. Cấu hình được ghi sau khi broker xác nhận kết nối và được giữ khi chạy lại.
 - Pipeline AWS cài broker và bộ cài SSH từ đúng commit phát hành, đồng thời lưu hai tệp trong quy trình phục hồi runtime.
+- Provisioning có thể thêm tuyến HTTPS cho webhook CI vào virtual host Lab hiện có và tự khôi phục nếu kiểm tra Nginx hoặc receiver thất bại.
 
 ## 1.96.2 — Tiến độ CI trong Trung tâm tác vụ
 
