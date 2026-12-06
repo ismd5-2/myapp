@@ -7,6 +7,8 @@ const events = require("./ci-admission-event.cjs");
 const required = require("./ci-required-suites.cjs");
 const { approvedPublicSource, ownedPublicSourcePr } = require("./ci-public-source.cjs");
 const { select } = require("./ci-contract-scope");
+const { identityMatches, trustedPr, observerEditor } = require("./ci-observer-context.cjs");
+const { editorPath } = require("./ci-editor-policy.cjs");
 const REPO_ID = 1414460988;
 const shaPattern = /^[a-f0-9]{40}$/;
 function latest(rows, predicate) {
@@ -46,7 +48,8 @@ function admissionProof(run, jobs, publicSource = false) {
   ]);
   return publicSource ? hosted && !isolated : hosted !== isolated;
 }
-function eligible(repo, identity, pr) {
+function eligible(repo, identity, pr, context = null) {
+  if (context) return repo === context.repository && identityMatches(context, identity) && trustedPr(context, pr);
   const publicSource = approvedPublicSource(identity, repo);
   return (
     identity.id === REPO_ID &&
@@ -68,9 +71,21 @@ function eligible(repo, identity, pr) {
     !/^editor\/[a-f0-9]{24}$/.test(pr.head.ref || "")
   );
 }
-function evaluate({ repo, identity, pr, files, fastRuns, labRuns, fullRuns = [], jobs, suitesPassed, fresh }) {
+function evaluate({
+  repo,
+  identity,
+  pr,
+  files,
+  fastRuns,
+  labRuns,
+  fullRuns = [],
+  jobs,
+  suitesPassed,
+  fresh,
+  context = null
+}) {
   const reasons = [];
-  if (!eligible(repo, identity, pr)) return { ready: false, reasons: ["ineligible_pr"] };
+  if (!eligible(repo, identity, pr, context)) return { ready: false, reasons: ["ineligible_pr"] };
   const sha = pr.head.sha,
     branch = pr.head.ref;
   if (!Array.isArray(files) || !files.length || files.some(f => typeof f !== "string" || !f))
@@ -145,7 +160,7 @@ function evaluate({ repo, identity, pr, files, fastRuns, labRuns, fullRuns = [],
   if (!suitesPassed) reasons.push("required_feature_suites");
   const now = fresh();
   if (
-    !eligible(repo, identity, now) ||
+    !eligible(repo, identity, now, context) ||
     now.head.sha !== sha ||
     now.head.ref !== branch ||
     now.number !== pr.number ||
@@ -155,8 +170,8 @@ function evaluate({ repo, identity, pr, files, fastRuns, labRuns, fullRuns = [],
     reasons.push("pr_changed");
   return { ready: reasons.length === 0, sha, reasons };
 }
-function run({ env = process.env, apiOverride, requiredCheck, payload } = {}) {
-  const repo = env.REPO;
+function run({ env = process.env, apiOverride, requiredCheck, payload, context = null } = {}) {
+  const repo = context?.repository ?? env.REPO;
   const eventMode = env.CI_SHADOW_EVENT === "true" && env.GITHUB_EVENT_NAME === "workflow_run";
   const event = eventMode
     ? events.classify(payload ?? JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, "utf8")), { allowPublic: true })
@@ -177,13 +192,15 @@ function run({ env = process.env, apiOverride, requiredCheck, payload } = {}) {
       ));
   const identity = api(""),
     pr = api("pulls/" + number);
-  if (!eligible(repo, identity, pr)) return { ready: false, reasons: ["ineligible_pr"] };
-  if (event && !events.current(event, api("actions/runs/" + event.run), pr))
+  if (!eligible(repo, identity, pr, context)) return { ready: false, reasons: ["ineligible_pr"] };
+  if (event && !events.current(event, api("actions/runs/" + event.run), pr, context))
     return { ready: false, reasons: ["stale_event"], event_key: event.key };
   const changes = api("pulls/" + number + "/files?per_page=100", true).flat();
   if (!Number.isSafeInteger(pr.changed_files) || changes.length !== pr.changed_files || changes.length >= 3000)
     throw Error("changed file catalog incomplete");
   const files = [...new Set(changes.flatMap(f => [f.filename, ...(f.previous_filename ? [f.previous_filename] : [])]))];
+  if (context && observerEditor(pr, context) && (!files.length || !files.every(editorPath)))
+    return { ready: false, sha: pr.head.sha, reasons: ["editor_scope_rejected"] };
   const list = route => {
     const pages = api(route, true);
     const rows = pages.flatMap(p => p.workflow_runs || []);
@@ -239,7 +256,7 @@ function run({ env = process.env, apiOverride, requiredCheck, payload } = {}) {
   try {
     process.env.CI_EXPECTED_HEAD = pr.head.sha;
     process.env.PR_NUMBER = number;
-    suitesPassed = (requiredCheck || required.main)({ strict: true }) === 0;
+    suitesPassed = (requiredCheck || required.main)({ strict: true, context }) === 0;
   } finally {
     if (oldHead === undefined) delete process.env.CI_EXPECTED_HEAD;
     else process.env.CI_EXPECTED_HEAD = oldHead;
@@ -255,6 +272,7 @@ function run({ env = process.env, apiOverride, requiredCheck, payload } = {}) {
     labRuns,
     fullRuns,
     jobs,
+    context,
     suitesPassed,
     fresh: () => api("pulls/" + number)
   });
@@ -268,7 +286,7 @@ function run({ env = process.env, apiOverride, requiredCheck, payload } = {}) {
     const lastPR = api("pulls/" + number);
     if (changed) report.reasons.push("run_catalog_changed");
     if (
-      !eligible(repo, identity, lastPR) ||
+      !eligible(repo, identity, lastPR, context) ||
       lastPR.head.sha !== pr.head.sha ||
       lastPR.base.sha !== pr.base.sha ||
       lastPR.head.ref !== pr.head.ref ||
@@ -277,7 +295,8 @@ function run({ env = process.env, apiOverride, requiredCheck, payload } = {}) {
         JSON.stringify((pr.labels || []).map(l => l.name).sort())
     )
       report.reasons.push("pr_changed");
-    if (event && !events.current(event, api("actions/runs/" + event.run), lastPR)) report.reasons.push("event_changed");
+    if (event && !events.current(event, api("actions/runs/" + event.run), lastPR, context))
+      report.reasons.push("event_changed");
     report.ready = report.reasons.length === 0;
     if (report.ready)
       report.evidence_fingerprint = events.catalogFingerprint([

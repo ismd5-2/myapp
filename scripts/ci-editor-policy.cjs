@@ -24,7 +24,7 @@ function editorIdentity(raw = process.env.QUANGIT_EDITOR_APP_IDENTITY || "") {
     return null;
   }
 }
-function editorAuthor(pr, identity = editorIdentity()) {
+function editorAuthor(pr, identity = editorIdentity(), matchesRepository = null, branch = "main") {
   const head = pr.head?.repo,
     base = pr.base?.repo;
   const privateSource = head?.private === true && base?.private !== false;
@@ -39,11 +39,11 @@ function editorAuthor(pr, identity = editorIdentity()) {
     (!identity.botLogin || pr.user?.login === identity.botLogin) &&
     pr.user?.type === "Bot" &&
     BRANCH.test(pr.head?.ref || "") &&
-    pr.head?.repo?.id === REPO_ID &&
-    pr.base?.repo?.id === REPO_ID &&
-    (privateSource || publicSource) &&
+    (matchesRepository
+      ? matchesRepository(head) && matchesRepository(base)
+      : head?.id === REPO_ID && base?.id === REPO_ID && (privateSource || publicSource)) &&
     (!head.full_name || !base.full_name || head.full_name === base.full_name) &&
-    pr.base?.ref === "main" &&
+    pr.base?.ref === branch &&
     SHA.test(pr.head?.sha || "") &&
     SHA.test(pr.base?.sha || "")
   );

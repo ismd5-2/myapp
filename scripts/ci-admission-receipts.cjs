@@ -5,6 +5,7 @@ const { DatabaseSync } = require("node:sqlite");
 const { randomUUID, createHash } = require("node:crypto");
 const events = require("./ci-admission-event.cjs");
 const shadow = require("./ci-admission-shadow.cjs");
+const { identityMatches, repositoryMatches } = require("./ci-observer-context.cjs");
 const REPO_ID = 1414460988;
 const MAX_RECEIPTS = 4096,
   MAX_PRS = 128,
@@ -19,24 +20,54 @@ function policy(pr) {
   return hash([pr.number, pr.head.sha, pr.base.sha, pr.head.ref, labels(pr), pr.state, pr.draft]);
 }
 class Store {
-  constructor(path) {
+  constructor(path, context = null) {
     this.db = new DatabaseSync(path);
-    this.db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;");
-    const version = this.db.prepare("PRAGMA user_version").get().user_version;
-    if (![0, 1].includes(version)) throw Error("unknown receipt schema");
-    this.db.exec(`CREATE TABLE IF NOT EXISTS receipt (
-      key TEXT PRIMARY KEY, signature TEXT NOT NULL, pr INTEGER NOT NULL,
-      run INTEGER NOT NULL, attempt INTEGER NOT NULL, received INTEGER NOT NULL
-    ); CREATE TABLE IF NOT EXISTS work (
-      pr INTEGER PRIMARY KEY, generation INTEGER NOT NULL, policy TEXT NOT NULL,
-      catalog TEXT, state TEXT NOT NULL, due INTEGER NOT NULL, claim TEXT,
-      lease_until INTEGER, failures INTEGER NOT NULL DEFAULT 0,
-      observed INTEGER, observation TEXT
-    ); CREATE TABLE IF NOT EXISTS revision (id INTEGER PRIMARY KEY CHECK(id=1), value INTEGER NOT NULL);
-      INSERT OR IGNORE INTO revision VALUES(1,0); PRAGMA user_version=1;`);
+    this.repositoryId = context?.repositoryId ?? REPO_ID;
+    this.observer = context !== null;
+    try {
+      this.db.exec("PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;");
+      this.tx(() => {
+        const version = this.db.prepare("PRAGMA user_version").get().user_version;
+        const target = this.observer ? 2 : 1;
+        if (version !== target && version !== 0) throw Error("unknown receipt schema");
+        this.db.exec(`CREATE TABLE IF NOT EXISTS receipt (
+          key TEXT PRIMARY KEY, signature TEXT NOT NULL, pr INTEGER NOT NULL,
+          run INTEGER NOT NULL, attempt INTEGER NOT NULL, received INTEGER NOT NULL
+        ); CREATE TABLE IF NOT EXISTS work (
+          pr INTEGER PRIMARY KEY, generation INTEGER NOT NULL, policy TEXT NOT NULL,
+          catalog TEXT, state TEXT NOT NULL, due INTEGER NOT NULL, claim TEXT,
+          lease_until INTEGER, failures INTEGER NOT NULL DEFAULT 0,
+          observed INTEGER, observation TEXT
+        ); CREATE TABLE IF NOT EXISTS revision (id INTEGER PRIMARY KEY CHECK(id=1), value INTEGER NOT NULL);
+          INSERT OR IGNORE INTO revision VALUES(1,0); PRAGMA user_version=${target};`);
+        if (this.observer) {
+          if (version === 0) {
+            this.db.exec(`CREATE TABLE observer_scope (
+              id INTEGER PRIMARY KEY CHECK(id=1), repository_id INTEGER NOT NULL,
+              generation INTEGER NOT NULL, policy_digest TEXT, source_revision INTEGER
+            ); CREATE TABLE observer_history (
+              generation INTEGER NOT NULL, pr INTEGER NOT NULL, observed INTEGER NOT NULL, observation TEXT NOT NULL
+            );`);
+            this.db
+              .prepare("INSERT INTO observer_scope(id,repository_id,generation) VALUES(1,?,0)")
+              .run(this.repositoryId);
+          }
+          if (
+            this.db.prepare("SELECT repository_id FROM observer_scope WHERE id=1").get()?.repository_id !==
+            this.repositoryId
+          )
+            throw Error("observer state repository mismatch");
+        }
+      });
+    } catch (error) {
+      this.db.close();
+      throw error;
+    }
   }
   tx(fn) {
+    if (this.inTransaction) return fn();
     this.db.exec("BEGIN IMMEDIATE");
+    this.inTransaction = true;
     try {
       const value = fn();
       this.db.exec("COMMIT");
@@ -44,7 +75,40 @@ class Store {
     } catch (e) {
       this.db.exec("ROLLBACK");
       throw e;
+    } finally {
+      this.inTransaction = false;
     }
+  }
+  activate(context, now) {
+    if (
+      !this.observer ||
+      context.repositoryId !== this.repositoryId ||
+      !digest.test(context.policyDigest) ||
+      !id(context.sourceRevision)
+    )
+      throw Error("invalid observer policy scope");
+    return this.tx(() => {
+      const scope = this.db.prepare("SELECT * FROM observer_scope WHERE id=1").get();
+      if (scope.policy_digest === context.policyDigest && scope.source_revision === context.sourceRevision)
+        return scope.generation;
+      this.db
+        .prepare(
+          `INSERT INTO observer_history SELECT ?,pr,observed,observation FROM work
+        WHERE observed IS NOT NULL AND observation IS NOT NULL`
+        )
+        .run(scope.generation);
+      this.db
+        .prepare(
+          `UPDATE work SET generation=generation+1,state='pending',due=?,claim=NULL,lease_until=NULL,
+        catalog=NULL,failures=0,observed=NULL,observation=NULL WHERE state!='retired'`
+        )
+        .run(now);
+      this.db
+        .prepare("UPDATE observer_scope SET generation=generation+1,policy_digest=?,source_revision=? WHERE id=1")
+        .run(context.policyDigest, context.sourceRevision);
+      this.bump();
+      return scope.generation + 1;
+    });
   }
   close() {
     this.db.close();
@@ -81,11 +145,11 @@ class Store {
   receive(event, pr, now) {
     if (
       !event ||
-      event.repo_id !== REPO_ID ||
+      event.repo_id !== this.repositoryId ||
       !id(event.pr) ||
       !id(event.run) ||
       !id(event.attempt) ||
-      event.key !== [REPO_ID, event.run, event.attempt, event.pr].join(":") ||
+      event.key !== [this.repositoryId, event.run, event.attempt, event.pr].join(":") ||
       event.pr !== pr.number ||
       event.sha !== pr.head.sha ||
       event.base !== pr.base.sha ||
@@ -93,7 +157,8 @@ class Store {
     )
       throw Error("event snapshot mismatch");
     return this.tx(() => {
-      const signature = hash(event);
+      const { public_source, ...receipt } = event;
+      const signature = hash(this.observer ? receipt : event);
       const old = this.db.prepare("SELECT signature FROM receipt WHERE key=?").get(event.key);
       if (old) {
         if (old.signature !== signature) throw Error("conflicting receipt");
@@ -209,13 +274,20 @@ class Store {
     });
   }
 }
-function verifiedReceipt(api, store, payload, now) {
-  const e = events.classify(payload);
+function verifiedReceipt(api, store, payload, now, context = null) {
+  if (context) {
+    if (!repositoryMatches(context, payload?.repository) || payload.repository?.owner?.id !== context.ownerId)
+      return "wrong_repository";
+    if (!id(payload.installation?.id) || String(payload.installation.id) !== context.installationId)
+      return "wrong_installation";
+  }
+  const e = events.classify(payload, { context });
   if (!e) return "ignored";
   const identity = api(""),
     pr = api("pulls/" + e.pr),
     run = api("actions/runs/" + e.run);
-  if (!shadow.eligible(identity.full_name, identity, pr) || !events.current(e, run, pr)) return "stale";
+  if (!shadow.eligible(identity.full_name, identity, pr, context) || !events.current(e, run, pr, context))
+    return "stale";
   return store.receive(e, pr, now);
 }
 function listRuns(api, route) {
@@ -227,14 +299,16 @@ function listRuns(api, route) {
   events.catalogFingerprint(rows);
   return rows;
 }
-function reconciliation(api, store, repo, now) {
+function reconciliation(api, store, repo, now, context = null) {
   const revision = store.revision();
   const identity = api("");
   if (
-    identity.id !== REPO_ID ||
-    identity.private !== true ||
-    identity.full_name !== repo ||
-    identity.default_branch !== "main"
+    context
+      ? !identityMatches(context, identity)
+      : identity.id !== REPO_ID ||
+        identity.private !== true ||
+        identity.full_name !== repo ||
+        identity.default_branch !== "main"
   )
     throw Error("repository mismatch");
   const list = () => {
@@ -245,7 +319,7 @@ function reconciliation(api, store, repo, now) {
     if (all.some(p => !p.head || !p.base || !p.user || !Array.isArray(p.labels))) throw Error("malformed PR catalog");
     if (all.length > MAX_PRS || all.some(p => !id(p.number)) || new Set(all.map(p => p.number)).size !== all.length)
       throw Error("open PR catalog incomplete");
-    return all.filter(p => shadow.eligible(repo, identity, p));
+    return all.filter(p => shadow.eligible(repo, identity, p, context));
   };
   const prs = list();
   if (prs.length > 16) throw Error("reconciliation batch capacity reached");
@@ -274,13 +348,14 @@ function reconciliation(api, store, repo, now) {
   if (signature(prs) !== signature(list())) throw Error("PR catalog changed during reconciliation");
   return store.reconcile(snapshots, now, revision);
 }
-function tick(store, evaluate, clock) {
+function tick(store, evaluate, clock, failClosed = false) {
   const task = store.claim(clock());
   if (!task) return { state: "empty" };
   let report = null;
   try {
     report = evaluate(task);
-  } catch {
+  } catch (error) {
+    if (failClosed) throw error;
     /* unavailable evidence is retried */
   }
   return { pr: task.pr, state: store.finish(task, report, clock()) ? (report ? "observed" : "retry") : "superseded" };
