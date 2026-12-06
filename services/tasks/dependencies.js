@@ -75,7 +75,7 @@ async function setDependencies(taskId, dependencyIds) {
     { key: "task-dependency-graph", busyMessage: "errors.task_relation_busy" }
   );
 }
-async function relations(taskId, { maxNodes = MAX_NODES, maxDepth = MAX_DEPTH } = {}) {
+async function relations(taskId, { maxNodes = MAX_NODES, maxDepth = MAX_DEPTH, scope = {} } = {}) {
   const root = await SystemTask.findById(id(taskId)).select("_id parentTaskId dependencyIds").lean();
   if (!root) throw new AppError(404, "errors.not_found");
   const result = {
@@ -85,18 +85,19 @@ async function relations(taskId, { maxNodes = MAX_NODES, maxDepth = MAX_DEPTH } 
     truncated: false
   };
   const [children, dependencies] = await Promise.all([
-    SystemTask.find({ parentTaskId: root._id })
+    SystemTask.find({ $and: [scope, { parentTaskId: root._id }] })
       .select("_id")
       .sort({ createdAt: 1 })
       .limit(maxNodes + 1)
       .lean(),
-    SystemTask.find({ _id: { $in: (root.dependencyIds || []).slice(0, maxNodes + 1) } })
+    SystemTask.find({ $and: [scope, { _id: { $in: root.dependencyIds || [] } }] })
       .select("_id")
+      .limit(maxNodes + 1)
       .lean()
   ]);
   result.children = children.slice(0, maxNodes).map(item => String(item._id));
   result.dependencies = dependencies.slice(0, maxNodes).map(item => String(item._id));
-  result.truncated = children.length > maxNodes || (root.dependencyIds || []).length > maxNodes || maxDepth < 1;
+  result.truncated = children.length > maxNodes || dependencies.length > maxNodes || maxDepth < 1;
   return result;
 }
 module.exports = { validateEdges, setDependencies, relations, MAX_DEPTH, MAX_NODES };

@@ -245,7 +245,7 @@ async function detail(req, id, query = {}) {
     links: {
       logs: "/admin?tab=logs",
       health: "/admin?tab=health",
-      jobs: "/admin?tab=core&coreTab=jobs",
+      jobs: "/admin?tab=tasks&taskTab=queue",
       email: "/admin?tab=email",
       fleet: "/admin?tab=vps"
     }

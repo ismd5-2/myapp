@@ -25,7 +25,9 @@ test("Task Center v2 assets load through the permission-checked Dashboard regist
   assert.ok(verificationIndex >= 0 && verificationIndex < stylesheetIndex && stylesheetIndex < adminScriptIndex);
   assert.doesNotMatch(adminAccess.slice(stylesheetIndex, adminScriptIndex), /await loadTaskCenterStylesheet/);
   assert.match(adminAccess, /grants\.some\(grant => \["\*", "system\.read", "tasks\.read"\]\.includes\(grant\)\)/);
-  assert.match(systemModule, /js\/system-tasks\.js[\s\S]*?js\/task-center-v2\.js/);
+  assert.match(systemModule, /js\/system-tasks\.js/);
+  assert.match(systemTasks, /js\/task-center-v2\.js/);
+  assert.deepEqual(assets.lookup("js/task-center-operations.js").grants, ["jobs.read"]);
   assert.match(systemModule, /canReadV2: hasGrant\("system\.read"\) \|\| hasGrant\("tasks\.read"\)/);
   assert.match(systemTasks, /window\.renderUnifiedTaskCenterV2/);
   assert.match(systemTasks, /options\.canReadLegacy[\s\S]*?renderLegacySystemTasks/);
@@ -35,19 +37,12 @@ test("global header and inspector share one permission-scoped realtime watch", (
   const admin = fs.readFileSync("admin-assets/js/admin.js", "utf8");
   assert.match(admin, /task-center-live\.js[\s\S]*?task-center-header\.js/);
   assert.match(admin, /mountTaskCenterHeader/);
-  const initialViewIndex = admin.indexOf('const initialView = show(initial || "layout", false);');
-  const deferredTaskCenterIndex = admin.indexOf(".then(loadTaskCenterHeader)", initialViewIndex);
-  assert.ok(initialViewIndex >= 0 && deferredTaskCenterIndex > initialViewIndex);
-  assert.match(
-    admin.slice(initialViewIndex),
-    /void Promise\.resolve\(initialView\)[\s\S]*?\.then\(loadTaskCenterHeader\)/
-  );
+  assert.match(admin, /void loadTaskCenterHeader\(\);[\s\S]*?show\(initial/);
   assert.match(headerUI, /includeList = isOpen/);
   assert.match(headerUI, /if \(!active\(\) \|\| document\.hidden\) return;/);
-  assert.match(headerUI, /if \(!active\(\) \|\| !isOpen \|\| document\.hidden\) return;/);
-  assert.match(headerUI, /if \(isOpen\) scheduleRefresh\(\);/);
-  assert.match(headerUI, /if \(isOpen\) void refresh\(\);/);
-  assert.doesNotMatch(headerUI.slice(headerUI.indexOf("liveRelease = window.TaskCenterLive")), /void refresh\(\)/);
+  assert.match(headerUI, /const onLiveChanged = scheduleRefresh/);
+  assert.match(headerUI, /onLiveSnapshot[\s\S]*?scheduleRefresh\(\)/);
+  assert.match(headerUI.slice(headerUI.indexOf("liveRelease = window.TaskCenterLive")), /void refresh\(\)/);
   assert.match(headerUI, /\("system\.read"\) && !hasGrant\("tasks\.read"\)/);
   assert.match(headerUI, /limit: "5"/);
   assert.match(headerUI, /TaskCenterLive\?\.acquire/);

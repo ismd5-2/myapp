@@ -46,7 +46,7 @@ GitHub là nơi lưu mã nguồn/lịch sử và kiểm tra cuối; VPS là nơi
 
 ## Theo dõi CI trong Trung tâm tác vụ
 
-Mở tác vụ GitHub Actions của `ci.yml`, `full-ci.yml` hoặc `quangpro-lab-ci.yml` và chọn **Các bước** để xem tên, trạng thái và nhật ký của từng job. Trang cập nhật từ bộ đồng bộ Trung tâm tác vụ theo đúng lượt chạy và lần thử. Số bước và phần trăm dựa trên danh sách GitHub đã cung cấp. Khi job đang chờ chưa có danh sách bước, hệ thống dùng số job và tính phần đã chạy của job hiện tại vào tỷ lệ. Ước tính giờ hoàn thành dùng thời gian đã đo được và chỉ hiện khi có đủ mẫu.
+Trong **Trung tâm tác vụ → GitHub**, chọn **Xem** trên lượt chạy của `ci.yml`, `full-ci.yml` hoặc `quangpro-lab-ci.yml`, sau đó chọn **Các bước** để xem tên, trạng thái và nhật ký của từng job. Trang cập nhật từ bộ đồng bộ Trung tâm tác vụ theo đúng lượt chạy và lần thử. Số bước và phần trăm dựa trên danh sách GitHub đã cung cấp. Khi job đang chờ chưa có danh sách bước, hệ thống dùng số job và tính phần đã chạy của job hiện tại vào tỷ lệ. Ước tính giờ hoàn thành dùng thời gian đã đo được và chỉ hiện khi có đủ mẫu.
 
 Người có quyền đọc nhật ký tác vụ xem được thông báo lỗi đã lọc từ GitHub Checks. Khi GitHub chưa trả chi tiết lỗi, xem bước thất bại và mở nhật ký job qua liên kết trong tác vụ. Tính năng theo dõi dùng các job và runner sẵn có.
 

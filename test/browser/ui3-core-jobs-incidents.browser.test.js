@@ -97,15 +97,12 @@ test(
       const jobRows = "[data-ui3-core-jobs] tbody tr";
       const eventRows = "[data-ui3-core-events] tbody tr";
       const incidentRows = "[data-ui3-core-incidents] tbody tr";
-      await page.waitForFunction(
-        (j, e) => document.querySelectorAll(j).length === 10 && document.querySelectorAll(e).length === 10,
-        { timeout: 30000 },
-        jobRows,
-        eventRows
-      );
+      await page.waitForFunction(j => document.querySelectorAll(j).length === 10, { timeout: 30000 }, jobRows);
+      assert.equal(new URL(page.url()).searchParams.get("taskTab"), "queue");
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 0);
       assert.equal(requests.filter(url => url.includes("/jobs?")).length, 1);
-      assert.equal(requests.filter(url => url.includes("/events?")).length, 1);
+      assert.equal(requests.filter(url => url.includes("/events?")).length, 0);
       await page.waitForSelector("[data-job-archive]");
       const failed = await page.$eval("[data-job-archive]", button => button.dataset.jobArchive);
       await page.$eval("[data-job-archive]", button => button.click());
@@ -122,16 +119,6 @@ test(
       );
       assert.equal(await page.$$eval(jobRows, rows => rows.length), 10);
       assert.ok(requests.some(url => /\/jobs\?page=2&limit=10/.test(url)));
-      const eventsFooter = '[data-table-id="admin.events"]';
-      await page.$eval(eventsFooter + ' [data-table-page="next"]', button => button.click());
-      await page.waitForFunction(
-        selector => document.querySelector(selector + " [aria-current=page]")?.textContent === "2",
-        { timeout: 16000 },
-        eventsFooter
-      );
-      assert.equal(await page.$$eval(eventRows, rows => rows.length), 10);
-      assert.ok(requests.some(url => /\/events\?page=2&limit=10/.test(url)));
-      assert.equal(await page.$eval(jobsFooter + " [aria-current=page]", element => element.textContent), "2");
       const jobSearchLabel = await page.evaluate(() => App.t("table_presentation.search_jobs"));
       const jobQuery = await page.waitForSelector('input[placeholder="' + jobSearchLabel + '"]');
       await jobQuery.evaluate(input => {
@@ -145,7 +132,20 @@ test(
       );
       assert.ok(requests.some(url => url.includes("/jobs?page=1&limit=10&q=failed")));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
-      // Server filtering resets only the event table, while the Jobs pager retains its own state.
+      await page.click(
+        '.task-center-v2 + nav a[href="/admin?tab=tasks&taskTab=events"], nav.nav-tabs a[href="/admin?tab=tasks&taskTab=events"]'
+      );
+      await page.waitForFunction(e => document.querySelectorAll(e).length === 10, { timeout: 30000 }, eventRows);
+      assert.equal(await page.$(jobRows), null);
+      const eventsFooter = '[data-table-id="admin.events"]';
+      await page.$eval(eventsFooter + ' [data-table-page="next"]', button => button.click());
+      await page.waitForFunction(
+        selector => document.querySelector(selector + " [aria-current=page]")?.textContent === "2",
+        { timeout: 16000 },
+        eventsFooter
+      );
+      assert.equal(await page.$$eval(eventRows, rows => rows.length), 10);
+      assert.ok(requests.some(url => /\/events\?page=2&limit=10/.test(url)));
       await page.$eval("[data-ui3-core-events] tbody", element => element.scrollIntoView({ block: "start" }));
       await page.evaluate(() => {
         const form = document.querySelector("[data-ui3-core-events]")?.closest(".card")?.querySelector("form");
@@ -308,6 +308,7 @@ test(
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 0);
       await page.goto(base + "/admin?tab=core&coreTab=jobs&status=failed", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-job-archive]");
+      assert.equal(new URL(page.url()).searchParams.get("status"), "failed");
       await page.$eval("[data-job-archive]", button => button.click());
       await page.waitForSelector(".swal2-confirm", { visible: true });
       const archived = page.waitForResponse(
@@ -317,6 +318,29 @@ test(
       assert.equal((await archived).status(), 200);
       assert((await CoreJob.findById(failed)).archivedAt);
       assert.deepEqual(errors, []);
+      const queueReader = await User.create({
+        name: "UI3 Queue Reader",
+        username: "ui3_queue_reader",
+        email: "ui3-queue-reader@example.invalid",
+        passwordHash: "unused",
+        role: "user",
+        permissions: { admin: ["jobs.read"] }
+      });
+      const readerSession = await services.auth.createSession(queueReader, {
+        get: () => "UI3 delegated queue reader",
+        ip: "127.0.0.1"
+      });
+      const reader = await browser.newPage();
+      await reader.setCookie(...(await sessionCookies(base, readerSession.token)));
+      await reader.goto(base + "/admin?tab=tasks", { waitUntil: "domcontentloaded" });
+      await reader.waitForSelector("[data-ui3-core-jobs]");
+      assert.equal(
+        await reader.$('[data-task-center-header], [data-job-archive], a[href="/admin?tab=tasks&taskTab=github"]'),
+        null
+      );
+      await reader.click('nav.nav-tabs a[href="/admin?tab=tasks&taskTab=events"]');
+      await reader.waitForSelector("[data-ui3-core-events]");
+      await reader.close();
       await page.close();
     } finally {
       await browser?.close();
