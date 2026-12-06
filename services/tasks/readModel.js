@@ -41,6 +41,12 @@ function objectId(value) {
 function combine(...parts) {
   return { $and: parts.filter(item => item && Object.keys(item).length) };
 }
+const githubRunFilter = {
+  $or: [{ sourceNamespace: "github-actions" }, { sourceNamespace: { $in: ["", null] }, kind: "github.workflow.run" }]
+};
+function isGithubRun(task) {
+  return task.sourceNamespace === "github-actions" || (!task.sourceNamespace && task.kind === "github.workflow.run");
+}
 function filterTask({ user, query = {} }) {
   if (!access.canRead(user)) throw new AppError(403, "errors.forbidden");
   const filter = {};
@@ -114,6 +120,11 @@ function filterTask({ user, query = {} }) {
   } else {
     filter.archivedAt = null;
     filter._trash = { $exists: false };
+  }
+  if (query.taskGroup !== undefined) {
+    if (!["github", "system"].includes(query.taskGroup)) throw new AppError(400, "errors.validation");
+    filter.$and ||= [];
+    filter.$and.push(query.taskGroup === "github" ? githubRunFilter : { $nor: githubRunFilter.$or });
   }
   if (query.q !== undefined) {
     const q = String(query.q);
@@ -284,8 +295,9 @@ async function getVisibleTask({ user, id, includeActor = false }) {
   if (!access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
   return task;
 }
-async function get({ user, id, nativeProgress = false }) {
-  const task = await getVisibleTask({ user, id, includeActor: true });
+async function get({ user, id, nativeProgress = false, preview = false }) {
+  const task = await getVisibleTask({ user, id, includeActor: !preview });
+  if (preview) return { task: serialized(task, user) };
   const github = nativeProgress && task.sourceNamespace === "github-actions" && require("./adapters/githubActions");
   const shouldReadExact =
     github &&
@@ -384,33 +396,51 @@ async function steps({ user, id, query = {} }) {
   };
 }
 async function relations({ user, id }) {
-  const task = await SystemTask.findById(objectId(id)).lean();
-  if (!task || !access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
-  const graph = await dependencies.relations(task._id);
+  const task = await getVisibleTask({ user, id });
+  const scope = access.queryScope(user);
+  const graph = await dependencies.relations(task._id, { scope });
   const ids = [...new Set([graph.parent, ...graph.children, ...graph.dependencies].filter(Boolean))].map(objectId);
-  const rows = await SystemTask.find({ _id: { $in: ids }, ...access.queryScope(user) })
-    .select("_id kind category title status parentTaskId createdAt")
-    .lean();
-  const visible = new Map(
-    rows
-      .filter(row => access.canReadTask(user, row))
-      .map(row => [
-        String(row._id),
-        {
-          id: String(row._id),
-          kind: row.kind,
-          category: row.category,
-          title: redaction.safeText(row.title, 180),
-          status: row.status,
-          parentTaskId: row.parentTaskId ? String(row.parentTaskId) : null
-        }
-      ])
-  );
+  const key = isGithubRun(task) && /^([1-9]\d{0,19}):([1-9]\d{0,19}):[1-9]\d{0,5}$/.exec(task.sourceId || "");
+  const fields = "_id kind category title status parentTaskId sourceNamespace sourceId actor deletedAt";
+  const [rows, attemptRows] = await Promise.all([
+    SystemTask.find(combine(scope, { _id: { $in: ids } }))
+      .select(fields)
+      .lean(),
+    key
+      ? SystemTask.find(
+          combine(scope, githubRunFilter, {
+            sourceId: new RegExp("^" + key[1] + ":" + key[2] + ":[1-9]\\d{0,5}$"),
+            _id: { $ne: task._id }
+          })
+        )
+          .select(fields)
+          .sort({ sourceId: 1, _id: 1 })
+          .limit(dependencies.MAX_NODES + 1)
+          .lean()
+      : []
+  ]);
+  const link = row => ({
+    id: String(row._id),
+    kind: row.kind,
+    category: row.category,
+    title: redaction.safeText(row.title, 180),
+    status: row.status,
+    parentTaskId: row.parentTaskId && String(row.parentTaskId) === String(task._id) ? String(task._id) : null
+  });
+  const visible = new Map(rows.filter(row => access.canReadTask(user, row)).map(row => [String(row._id), link(row)]));
+  const attempts = new Map();
+  for (const row of attemptRows.slice(0, dependencies.MAX_NODES)) {
+    if (!access.canReadTask(user, row)) continue;
+    const attempt = Number(row.sourceId.split(":")[2]);
+    if (attempt === Number(task.sourceId.split(":")[2]) || attempts.has(attempt)) continue;
+    attempts.set(attempt, { ...link(row), attempt });
+  }
   return {
-    parent: graph.parent && visible.has(graph.parent) ? visible.get(graph.parent) : null,
+    parent: visible.get(graph.parent) || null,
     children: graph.children.map(id => visible.get(id)).filter(Boolean),
     dependencies: graph.dependencies.map(id => visible.get(id)).filter(Boolean),
-    truncated: graph.truncated
+    ...(key && { attempts: [...attempts.values()].sort((a, b) => a.attempt - b.attempt) }),
+    truncated: graph.truncated || attemptRows.length > dependencies.MAX_NODES
   };
 }
 async function diagnostics({ user, id }) {

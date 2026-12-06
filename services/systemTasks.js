@@ -299,13 +299,15 @@ async function start({ kind, title, actor = null, metadata = {}, cancellable = f
       });
       const stage = redaction.safeText(sample.stage || "", 120);
       const safeMessage = redaction.safeText(message || "", 500);
+      const percent = measured ? counters.percent : Math.min(99, Math.max(1, Number(progress) || 1));
+      const unit = ["bytes", "files", "rows", "items", "devices", "jobs"].includes(sample.unit) ? sample.unit : "";
       const result = await SystemTask.updateOne(guard.filter(), {
         $set: {
-          progress: measured ? counters.percent : Math.min(99, Math.max(1, Number(progress) || 1)),
+          progress: percent,
           progressMode: counters.mode,
           progressCompleted: counters.completed,
           progressTotal: counters.total,
-          progressUnit: ["bytes", "files", "rows", "items", "devices", "jobs"].includes(sample.unit) ? sample.unit : "",
+          progressUnit: unit,
           stage,
           message: safeMessage,
           heartbeatAt: new Date(),
@@ -330,6 +332,12 @@ async function start({ kind, title, actor = null, metadata = {}, cancellable = f
             level: "info",
             stage: stage || safeMessage,
             safeMessage: safeMessage || stage,
+            metadataSafe: {
+              progress: percent,
+              completed: counters.completed,
+              total: counters.total,
+              unit
+            },
             sourceNamespace: "system-task"
           })
           .catch(error =>

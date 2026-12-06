@@ -1433,7 +1433,8 @@ router.get("/system/tasks/:id", async (req, res) =>
     await services.tasks.readModel.get({
       user: req.user,
       id: req.params.id,
-      nativeProgress: req.query.nativeProgress === "true"
+      nativeProgress: req.query.nativeProgress === "true",
+      preview: req.query.preview === "true"
     })
   )
 );
