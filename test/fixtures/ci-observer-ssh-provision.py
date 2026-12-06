@@ -138,6 +138,15 @@ class ProvisionTest(unittest.TestCase):
 
 
 class HttpsIngressTest(unittest.TestCase):
+    def test_https_probe_retries_until_reloaded_workers_serve_the_route(self):
+        with patch.object(observer, 'command', side_effect=['404', '405', '401']) as command:
+            with patch.object(observer.time, 'sleep') as sleep:
+                observer.probe_https('lab.example.com')
+        self.assertEqual(command.call_count, 3)
+        sleep.assert_called_once_with(0.5)
+        self.assertIn('--resolve', command.call_args_list[0].args[0])
+        self.assertIn('--data-binary', command.call_args_list[2].args[0])
+
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)

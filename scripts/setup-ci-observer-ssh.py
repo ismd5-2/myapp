@@ -13,6 +13,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 
 
 LAB_DIR = Path('/etc/quangit-ci-admission')
@@ -263,13 +264,20 @@ def reload_nginx():
 
 def probe_https(domain):
     args = ['/usr/bin/curl', '--silent', '--show-error', '--noproxy', '*', '--proto', '=https',
-            '--connect-timeout', '3', '--max-time', '8', '--resolve', domain + ':443:127.0.0.1',
+            '--connect-timeout', '2', '--max-time', '2', '--resolve', domain + ':443:127.0.0.1',
             '--output', '/dev/null', '--write-out', '%{http_code}', 'https://' + domain + WEBHOOK_PATH]
-    if command(args, failure='observer_ingress_probe_failed') != '405' or command(
-        args + ['--header', 'Content-Type: application/json', '--data-binary', '{}'],
-        failure='observer_ingress_probe_failed'
-    ) != '401':
-        raise ValueError('observer_ingress_probe_failed')
+    for attempt in range(4):
+        if attempt:
+            time.sleep(0.5)
+        try:
+            if command(args, failure='observer_ingress_probe_failed', timeout=3) == '405' and command(
+                args + ['--header', 'Content-Type: application/json', '--data-binary', '{}'],
+                failure='observer_ingress_probe_failed', timeout=3
+            ) == '401':
+                return
+        except ValueError:
+            continue
+    raise ValueError('observer_ingress_probe_failed')
 
 
 def https_ingress(domain, site=NGINX_SITE, activate=reload_nginx, probe=probe_https):
