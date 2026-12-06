@@ -95,6 +95,17 @@ function ciObserverBinding(string $vault, string $directory): array
     return [$context, $credentials];
 }
 
+function ciObserverDesired(string $vault = PRODUCTION_UPDATE_VAULT, string $directory = PRODUCTION_UPDATE_STATE): array
+{
+    try {
+        [$context] = ciObserverBinding($vault, $directory);
+        return ['available' => true] + ciObserverPick($context,
+            'repository repositoryId ownerId ownerType visibility appId installationId appRevision sourceRevision configDigest');
+    } catch (CiObserverFailure|ProductionUpdateFailure $error) {
+        return ['available' => false, 'reason' => $error->reason];
+    }
+}
+
 function ciObserverGithubFailure(int $status, array $headers, int $now): CiObserverFailure
 {
     $rateLimited = $status === 429 || ($status === 403 &&
@@ -409,6 +420,12 @@ final class CiObserverSession
     {
         $op = $request['op'] ?? null;
         if ($this->finished) throw new CiObserverFailure('protocol', 'observer_session_finished', 409);
+        if ($op === 'probe') {
+            ciObserverFields($request, []);
+            if ($this->opened) throw new CiObserverFailure('protocol', 'observer_invalid_arguments', 422);
+            $this->finished = true;
+            return ['version' => CI_OBSERVER_VERSION, 'authority' => 'observation_only'];
+        }
         if ($op === 'open') {
             ciObserverFields($request, ['version', 'passId']);
             if ($this->opened || $request['version'] !== CI_OBSERVER_VERSION || !is_string($request['passId']) ||
@@ -514,7 +531,7 @@ function ciObserverServe(CiObserverSession $session, int $deadline, int &$remain
             throw new CiObserverFailure('protocol', 'observer_invalid_request', 422);
         }
         ciObserverWrite(['ok' => true] + $session->dispatch($request), $remaining);
-        if ($request['op'] === 'finish') return;
+        if (in_array($request['op'], ['finish', 'probe'], true)) return;
     }
     throw new CiObserverFailure('protocol', 'observer_budget_exhausted');
 }

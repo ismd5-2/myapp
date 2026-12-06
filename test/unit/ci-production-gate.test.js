@@ -85,6 +85,7 @@ function fixture(t, changedFile) {
         ...process.env,
         PATH: bin + path.delimiter + process.env.PATH,
         GH_TOKEN: "test-only-no-network",
+        QUANGIT_EDITOR_APP_IDENTITY: "",
         GITHUB_REPOSITORY: "issbase64/myapp",
         GITHUB_OUTPUT: output,
         TARGET_SHA: sha,

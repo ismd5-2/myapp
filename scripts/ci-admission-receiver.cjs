@@ -180,7 +180,7 @@ function main() {
   if (secret.length < 32 || secret.length > 256) throw Error("invalid secret");
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error("invalid port");
-  server({ secret, spool: values.spool }).listen(port, "127.0.0.1");
+  server({ secret, spool: values.spool, observer: values["observer-hints"] }).listen(port, "127.0.0.1");
 }
 if (require.main === module) {
   try {

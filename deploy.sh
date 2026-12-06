@@ -557,6 +557,7 @@ if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/production-provision.php" /www/server/app-update/production-provision.php
     install -m 0600 "$APP_DIR/scripts/production-app.php" /www/server/app-update/production-app.php
     install -m 0600 "$APP_DIR/scripts/production-ci-observer.php" /www/server/app-update/production-ci-observer.php
+    install -m 0600 "$APP_DIR/scripts/setup-ci-observer-ssh.py" /www/server/app-update/setup-ci-observer-ssh.py
     install -m 0600 "$APP_DIR/scripts/production-profiles.php" /www/server/app-update/production-profiles.php
     install -m 0644 "$APP_DIR/scripts/quangit-profile-cleanup.service" /etc/systemd/system/quangit-profile-cleanup.service
     install -m 0644 "$APP_DIR/scripts/quangit-profile-cleanup.timer" /etc/systemd/system/quangit-profile-cleanup.timer

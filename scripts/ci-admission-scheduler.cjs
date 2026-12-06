@@ -226,6 +226,10 @@ function verifySpool(spool, uid) {
     throw new ObserverFailure("spool", "spool_unavailable");
 }
 
+function successScope(context) {
+  return context ? [context.repositoryId, context.sourceRevision, context.policyDigest].join(":") : null;
+}
+
 function run(dir, values, clock) {
   const lockDir = cli.stateDirectory(path.join(dir, "scheduler-lock"));
   const lock = new DatabaseSync(path.join(lockDir, "receipts.sqlite"));
@@ -246,6 +250,7 @@ function run(dir, values, clock) {
     attempted_at: attempted,
     finished_at: null,
     last_success_at: previous?.last_success_at ?? null,
+    last_success_scope: previous?.last_success_scope ?? null,
     status: "degraded",
     stage: "init",
     reason_code: null,
@@ -291,6 +296,10 @@ function run(dir, values, clock) {
       report.stage = "context";
       session = connect(observer);
       report.context = session.context;
+      if (report.last_success_scope !== successScope(session.context)) {
+        report.last_success_at = null;
+        report.last_success_scope = null;
+      }
       report.stage = "database";
       // The schema-1 database remains quarantined with the previous bundle.
       // The repository partition plus the PR key forms the work identity.
@@ -339,8 +348,12 @@ function run(dir, values, clock) {
   }
   report.finished_at = clock();
   const lastSuccess = report.last_success_at;
+  const lastScope = report.last_success_scope;
   try {
-    if (report.status === "ok") report.last_success_at = report.finished_at;
+    if (report.status === "ok") {
+      report.last_success_at = report.finished_at;
+      report.last_success_scope = successScope(report.context);
+    }
     if (state) atomicReport(dir, { pass_id: report.pass_id, ...state }, "scheduler-status.json");
     atomicReport(dir, report);
   } catch {
@@ -349,6 +362,7 @@ function run(dir, values, clock) {
     report.reason_code = "scheduler_report_unavailable";
     report.errors.push(report.reason_code);
     report.last_success_at = lastSuccess;
+    report.last_success_scope = lastScope;
     try {
       atomicReport(dir, report);
     } catch {}

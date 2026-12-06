@@ -41,20 +41,106 @@ function dbRead(file, fn) {
     db.close();
   }
 }
+function systemd(name, ...fields) {
+  const result = execFileSync("/usr/bin/systemctl", ["show", name, "-p", fields.join(",")], {
+    encoding: "utf8",
+    timeout: 3000,
+    maxBuffer: 8192,
+    stdio: ["ignore", "pipe", "ignore"]
+  });
+  return Object.fromEntries(
+    result
+      .trim()
+      .split("\n")
+      .filter(line => line.includes("="))
+      .map(line => {
+        const index = line.indexOf("=");
+        return [line.slice(0, index), line.slice(index + 1)];
+      })
+  );
+}
+
+function collectObserver(root, heartbeat, now, unit, properties) {
+  const state = json(path.join(root, "receipts/scheduler-status.json"), 512 * 1024);
+  const samePass = state?.pass_id && state.pass_id === heartbeat.pass_id;
+  const receipts =
+    samePass && state.queue ? { total: state.queue.receipts, pending: 0, running: 0, observed: 0, retired: 0 } : null;
+  if (receipts) {
+    if (!Array.isArray(state.queue.work)) throw Error("invalid observer work status");
+    for (const row of state.queue.work) {
+      if (!["pending", "running", "observed", "retired"].includes(row.state)) throw Error("invalid work status");
+      receipts[row.state]++;
+    }
+  }
+  const readUnit = (name, ...fields) => {
+    try {
+      return properties(name, ...fields);
+    } catch {
+      return {};
+    }
+  };
+  const scheduler = readUnit(
+    "quangit-ci-event-scheduler.service",
+    "ActiveState",
+    "SubState",
+    "Result",
+    "ExecMainStatus"
+  );
+  const timer = readUnit("quangit-ci-event-scheduler.timer", "ActiveState", "SubState", "UnitFileState");
+  let receiver = "unknown";
+  try {
+    receiver = unit("quangit-ci-event-receiver.service");
+  } catch {}
+  return normalize(
+    {
+      schema: 2,
+      source: "quangit-ci-coordinator",
+      observedAt: now,
+      repositoryId: heartbeat.context?.repositoryId ?? null,
+      context: heartbeat.context ? { available: true, ...heartbeat.context } : null,
+      receiver,
+      receipts,
+      scheduler: {
+        status: heartbeat.status,
+        attemptedAt: heartbeat.attempted_at,
+        finishedAt: heartbeat.finished_at,
+        lastSuccessAt: heartbeat.last_success_at,
+        stage: heartbeat.stage,
+        reasonCode: heartbeat.reason_code,
+        retryAt: heartbeat.retry_at,
+        runtimeSha: heartbeat.runtime_sha,
+        remaining: heartbeat.delivery?.remaining ?? null,
+        quarantined: heartbeat.delivery?.quarantined ?? null,
+        historical: heartbeat.delivery?.historical ?? null
+      },
+      schedulerUnit: {
+        active: scheduler.ActiveState || "unknown",
+        sub: scheduler.SubState || "unknown",
+        result: scheduler.Result || "unknown",
+        exit: /^\d+$/.test(scheduler.ExecMainStatus || "") ? Number(scheduler.ExecMainStatus) : null
+      },
+      timer: {
+        active: timer.ActiveState || "unknown",
+        sub: timer.SubState || "unknown",
+        fileState: timer.UnitFileState || "unknown"
+      }
+    },
+    now
+  );
+}
+
 function collect(
   root = ROOT,
   now = Math.floor(Date.now() / 1000),
-  unit = name => {
-    const v = execFileSync("/usr/bin/systemctl", ["show", name, "-p", "ActiveState", "--value"], {
-      encoding: "utf8",
-      timeout: 3000
-    }).trim();
-    return v;
-  }
+  unit = name => systemd(name, "ActiveState").ActiveState || "unknown",
+  properties = systemd
 ) {
+  const heartbeat = json(path.join(root, "receipts/scheduler-heartbeat.json"));
+  if (heartbeat && (heartbeat.schema !== 1 || heartbeat.source !== "ci-admission-scheduler"))
+    throw Error("invalid heartbeat");
+  if (heartbeat?.provider === "github_app") return collectObserver(root, heartbeat, now, unit, properties);
   const queue = json(path.join(root, "queue/queue.json"));
   const state = json(path.join(root, "lifecycle/state.json"));
-  const heartbeat = json(path.join(root, "receipts/scheduler-heartbeat.json"));
   const receipts = dbRead(path.join(root, "receipts/receipts.sqlite"), db => {
     const out = {
       total: db.prepare("SELECT count(*) AS n FROM receipt").get().n,
@@ -110,8 +196,6 @@ function collect(
     const state = unit("quangit-ci-event-receiver.service");
     if (["active", "inactive"].includes(state)) receiver = state;
   } catch {}
-  if (heartbeat && (heartbeat.schema !== 1 || heartbeat.source !== "ci-admission-scheduler"))
-    throw Error("invalid heartbeat");
   // Empty queue/recovery is only asserted when the local source exists.
   if (!queue || queue.schema !== 1 || !Array.isArray(queue.entries)) throw Error("queue source unavailable");
   const snapshot = {

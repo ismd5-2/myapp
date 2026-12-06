@@ -48,34 +48,53 @@ test(
     });
     Object.assign(process.env, coordinatorEnv);
     fs.writeFileSync(keyFile, publicKey.export({ type: "spki", format: "pem" }), { mode: 0o600 });
-    const writeSnapshot = (age, tampered = false) => {
+    const desired = {
+      available: true,
+      repository: "quangit-fixture/public-source",
+      repositoryId: 1414460988,
+      ownerId: 123,
+      ownerType: "Organization",
+      visibility: "public",
+      appId: "234",
+      installationId: "345",
+      appRevision: 6,
+      sourceRevision: 31,
+      configDigest: "e".repeat(64)
+    };
+    t.mock.method(require("../../services/githubAppConfig"), "read", async () => ({
+      revision: desired.appRevision,
+      observerDesired: desired
+    }));
+    const runtimeSha = "f".repeat(40);
+    const writeSnapshot = (age, { tampered = false, sourceRevision = desired.sourceRevision } = {}) => {
       const observedAt = Math.floor(Date.now() / 1000) - age;
       const body = {
-        schema: 1,
-        repositoryId: 1414460988,
+        schema: 2,
+        repositoryId: desired.repositoryId,
+        context: { ...desired, sourceRevision, verifiedAt: observedAt },
         source: "quangit-ci-coordinator",
         observedAt,
-        receiver: "inactive",
-        vm: null,
-        scheduler: null,
-        receipts: null,
-        recovery: [],
-        queue: [
-          {
-            key: "123:2",
-            role: "ui",
-            pr: 7,
-            run: 123,
-            attempt: 2,
-            phase: "running",
-            createdAt: observedAt - 10,
-            lastObservedAt: observedAt,
-            conclusion: null
-          }
-        ]
+        receiver: "active",
+        scheduler: {
+          status: "ok",
+          attemptedAt: observedAt - 1,
+          finishedAt: observedAt,
+          lastSuccessAt: observedAt,
+          stage: "complete",
+          reasonCode: null,
+          retryAt: null,
+          runtimeSha,
+          remaining: 0,
+          quarantined: 0,
+          historical: 0
+        },
+        schedulerUnit: { active: "inactive", sub: "dead", result: "success", exit: 0 },
+        timer: { active: "active", sub: "waiting", fileState: "enabled" },
+        receipts: null
       };
       const envelope = sign(body, privateKey.export({ type: "pkcs8", format: "pem" }));
-      if (tampered) envelope.payload = Buffer.from(JSON.stringify({ ...body, receiver: "active" })).toString("base64");
+      if (tampered)
+        envelope.payload = Buffer.from(JSON.stringify({ ...body, receiver: "inactive" })).toString("base64");
       fs.writeFileSync(snapshotFile, JSON.stringify(envelope), { mode: 0o600 });
     };
     let browser,
@@ -165,18 +184,23 @@ test(
           assert.equal(await page.$("[data-ci-jobs]"), null, "Full CI belongs to the GitHub page");
           const coordinatorStatus = "[data-ci-coordinator-status]";
           await page.waitForSelector(coordinatorStatus);
+          await page.waitForFunction(
+            selector => !document.querySelector(selector).closest("section").querySelector("details").hidden,
+            {},
+            coordinatorStatus
+          );
           assert.equal(
             await page.evaluate(() => {
               const details = document
                 .querySelector("[data-ci-coordinator-status]")
                 .closest("section")
                 .querySelector("details");
-              return details.hidden || details.open;
+              return details.open;
             }),
             false
           );
-          const observe = async (age, expected, tampered, diagnostics = false) => {
-            writeSnapshot(age, tampered);
+          const observe = async (age, expected, options = {}) => {
+            writeSnapshot(age, options);
             const [response] = await Promise.all([
               waitForCoordinator(),
               page.$eval(coordinatorStatus, el => el.closest("section").querySelector("button").click())
@@ -194,7 +218,7 @@ test(
               {},
               coordinatorStatus,
               expected,
-              diagnostics
+              options.diagnostics === true
             );
             return (await response.json()).data;
           };
@@ -203,10 +227,20 @@ test(
             await page.$eval(coordinatorStatus, el => el.closest("section").querySelector("details").open),
             true
           );
-          const fresh = await observe(0, "PR #7", false, true);
+          const fresh = await observe(0, runtimeSha, { diagnostics: true });
           assert.equal(fresh.authority, "observation_only");
           assert.equal(fresh.runtimeVerified, false);
           assert.equal(fresh.billingVerified, false);
+          assert.equal(fresh.schedulerWaiting, true);
+          const mismatched = await observe(
+            0,
+            lang === "vi"
+              ? "Quangpro chưa xác nhận cấu hình đang áp dụng."
+              : "Quangpro has yet to confirm the applied configuration.",
+            { sourceRevision: desired.sourceRevision - 1 }
+          );
+          assert.equal(mismatched.reason, "observer_sync_pending");
+          assert.equal(mismatched.context, undefined);
           const stale = await observe(
             301,
             lang === "vi" ? "Snapshot điều phối đã hết hạn." : "Coordinator snapshot expired."
@@ -217,14 +251,18 @@ test(
             lang === "vi"
               ? "Không có snapshot điều phối đáng tin cậy."
               : "No trusted coordinator snapshot is available.",
-            true
+            { tampered: true }
           );
           assert.equal(untrusted.reason, "unavailable_or_invalid");
           assert.equal(
-            await page.$eval(coordinatorStatus, el => {
-              const details = el.closest("section").querySelector("details");
-              return details.hidden && !details.textContent.includes("PR #7");
-            }),
+            await page.$eval(
+              coordinatorStatus,
+              (el, sha) => {
+                const details = el.closest("section").querySelector("details");
+                return details.hidden && !details.textContent.includes(sha);
+              },
+              runtimeSha
+            ),
             true
           );
           await page.goto(base + "/admin?tab=core&coreTab=githubCenter", { waitUntil: "domcontentloaded" });

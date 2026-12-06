@@ -223,6 +223,7 @@ async function fixture() {
     if (url.pathname === "/api/admin/system/updates") return json(res, snapshot());
     if (url.pathname === "/api/admin/system/updates/ci/coordinator")
       return json(res, {
+        schema: 1,
         available: true,
         observedAt: Math.floor(Date.now() / 1000),
         queue: [],
