@@ -1031,3 +1031,27 @@ wrong key. All 13 passed. Preflight JSON SHA-256 was
 `d1ffa37c04f4ca7e09469741a7c119410405465aa222ce0eb6b82f7e2976b410`.
 This establishes tooling on the existing lab. The independent host and
 current signed guest base are still separate requirements.
+
+### Noble base image age policy · 2026-11-28 UTC
+
+The owner extended the signed Ubuntu Noble base-image age limit to 90
+days for UI and Full CI offline rehearsals. The common patch validator
+accepts an image at the 90-day boundary and rejects it after that time.
+The source, image, role and bundle remain bound to the approval. The
+14-day signed security metadata and review limits, version floors and
+package-family checks still apply.
+
+The official Noble index listed `release-20261017` as its newest dated
+release. Its publication date meets the age requirement. A new
+source-bound bundle and pinned patch review are required for an actual
+UI or Full CI rehearsal using this release.
+[Ubuntu Cloud Images](https://cloud-images.ubuntu.com/releases/noble/)
+
+On the LDR branch, the seven Python patch-review tests passed. The
+fixtures exercise both roles, the October release, both sides of the
+age boundary, stale security metadata and an expired review.
+`LDR_REQUIRE_AGE=true node --test --test-concurrency=1 test/unit/ci-lab-*.test.js`
+passed 65/65 with Node.js 22 and real `age`. The TAP SHA-256 was
+`596e9c79fab2346a338a804bf19b301b051cef43c87ccf28633c941d352ae341`.
+Project static checks passed. LDR-08/09 and runner readiness remain gated
+on independent recovery evidence.
