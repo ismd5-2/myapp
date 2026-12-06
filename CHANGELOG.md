@@ -1,3 +1,7 @@
+## Chuẩn bị broker quan sát CI qua GitHub App
+
+- Production có forced command riêng để đọc bằng chứng CI của repository Public hoặc Private đã áp dụng. Phiên broker xác minh App, biên nhận kết nối và danh tính repository, cấp token đọc giới hạn theo đúng ID và giữ token trên máy Production.
+
 ## 1.96.2 — Tiến độ CI trong Trung tâm tác vụ
 
 - CI, Full CI và Quangpro Lab CI hiển thị job, bước, thời điểm bắt đầu, số bước hoặc job đã xử lý, phần trăm và thời gian dự kiến hoàn thành khi có đủ dữ liệu.

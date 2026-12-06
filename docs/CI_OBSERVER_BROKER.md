@@ -1,0 +1,49 @@
+# Broker GitHub App cho CI scheduler
+
+Broker Production cung cấp bằng chứng GitHub cho observer trên quangpro. Nguồn cấu hình là **Admin Dashboard → GitHub → Cấu hình GitHub → Repository Production**. Hồ sơ đã áp dụng phải có danh tính nguồn và biên nhận kết nối hợp lệ. Bản nháp App và repository không ảnh hưởng đến phiên đang quan sát. Khi có giao dịch kích hoạt chưa đối soát hoặc hồ sơ thiếu danh tính, broker trả mã lỗi và dừng.
+
+## Đối chiếu trước triển khai
+
+| Lớp | Kết quả đối chiếu ngày 06/12/2026, giờ Việt Nam |
+| --- | --- |
+| Nguồn | `ismd5-2/myapp` trên `main@d143e3eaad10c1644a67115b8dfea127c45ac723`. So với mốc `2a757507224176c479506350c5ec82711e25f2a7`, thêm PR #556 về Full CI và browser smoke Production. |
+| Metadata GitHub | Tên `ismd5-2/myapp`, ID `1414460988`, owner `362780920` (`User`), `public`, nhánh mặc định `main`. Kiểm tra dùng kết nối GitHub của phiên phát triển. |
+| Runtime quangpro | Biên bản 06:06:47 ghi scheduler exit 2, timer chờ, receiver đang chạy, 14/14 file đúng manifest cũ. Còn chờ đối chiếu systemd, hash, ownership, spool, SQLite và dung lượng trực tiếp trên host. |
+| Production | Readiness HTTP công khai trả 200. Còn chờ đối chiếu hồ sơ áp dụng, App installation và quyền quan sát trên Production. |
+| Dung lượng | Cloud workspace có `31755358208` byte trống sau khi tạo checkout và cài PHP cục bộ. Kiểm tra ngưỡng 30 GB trên từng volume staging, state và backup của VPS trước cutover. |
+
+Trong `main`, scheduler, receiver và SQLite vẫn dùng chính sách cũ ở mốc đối chiếu. Nhánh broker chỉ chuẩn bị runtime phía Production. Kết quả fixture được ghi riêng với các kiểm tra Lab, quyền App thực tế public/private, runtime và rollback.
+
+## Quyền của installation token
+
+| Operation | Endpoint GitHub | Quyền |
+| --- | --- | --- |
+| `open`, `finish` | `GET /app`, `/app/installations/{installation}`, `/repositories/{id}`, `/users/{slug}[bot]` | JWT cho App/installation, Metadata read cho repository và bot |
+| `pull`, `pulls`, `pull-files` | `GET /repos/{name}/pulls`, `/pulls/{number}`, `/pulls/{number}/files` | Pull requests read |
+| `run`, `exact-runs`, `fast-runs`, `lab-runs`, `full-runs`, `attempt-jobs` | `GET /actions/runs`, `/actions/runs/{id}`, `/actions/workflows/{workflow}/runs`, `/actions/runs/{id}/attempts/{attempt}/jobs` dưới repo đã áp dụng | Actions read |
+| `locale` | `GET /repos/{name}/contents/locales/{file}.json?ref={sha}` | Contents read |
+
+Broker POST một installation token giới hạn đúng repository ID với danh sách quyền đọc tường minh. Token dùng trong một tiến trình của một lượt, có kiểm tra hạn và tối đa một lần làm mới khi sắp hết hạn hoặc nhận 401. Với hồ sơ ngoài repository lịch sử, broker kiểm tra phê duyệt hiện có trên host theo App, danh tính nguồn đích và SHA biên nhận kết nối. Tên canonical, owner, nhánh `main` và visibility được kiểm tra lại bằng metadata từ GitHub. Broker không theo redirect.
+
+`verify-access` và `cutover-preflight` cũ còn đọc canary của Actions Variables và Runners. Các thao tác lịch sử đó có mục đích vận hành riêng. Inventory của lượt `run` hiện chỉ dùng các nhóm endpoint trong bảng. Nếu thêm gate dùng Variables hoặc Runners vào lượt quan sát, gate phải có quyền đọc tường minh và kiểm bằng chứng đúng phạm vi. Thiếu quyền phải báo thiếu bằng chứng.
+
+## Cài đặt kênh SSH trên Lab trước khi đưa vào vận hành
+
+Yêu cầu PHP CLI với `openssl`, `posix` và `curl`. `deploy.sh` đặt broker và thư viện trong thư mục host `/www/server/app-update`. Để thử từ bundle Lab, dùng các file cùng SHA của lần build và xác minh quyền sở hữu root. Luồng quản trị hiện có vẫn dùng khóa updater riêng.
+
+1. Tạo cặp Ed25519 chuyên dụng trên quangpro. Giữ private key root-only trên quangpro. Cài **public key** riêng trong `authorized_keys` của tài khoản chạy broker trên Production bằng cơ chế quản lý host hiện có. Mỗi dòng của khóa này phải có tiền tố dưới đây. `restrict` khóa PTY, forwarding và user rc. Thời hạn bên ngoài bao phủ cả tình huống client không đọc stdout.
+
+   ```text
+   restrict,command="/usr/bin/timeout --kill-after=5s 185s /usr/bin/php -d display_errors=0 -d log_errors=0 /www/server/app-update/production-ci-observer.php"
+   ```
+
+2. Xác nhận fingerprint Ed25519 của SSH server trên console Production hoặc từ nguồn host đã pin. Cài host public key vào file `known_hosts` root-only riêng tại quangpro. Kiểm tra kết nối với `StrictHostKeyChecking=yes`, `IdentitiesOnly=yes`, `BatchMode=yes` và forwarding tắt. Tên command cố định là `quangit-ci-observer-v1`.
+3. Thử `open` và `finish` trên cấu hình và state Lab. Thử một command khác để xác minh SSH forced command trả `observer_command_denied`. Việc cấp khóa và bật timer trên host đích là bước cutover sau khi kiểm thử các PR liên quan.
+
+## Giao thức phiên
+
+Mỗi dòng là một đối tượng JSON UTF-8. Gửi từng yêu cầu và chờ một phản hồi trước khi gửi tiếp. `open` nhận `version: 1` và `passId` là 32 ký tự hex viết thường. Phản hồi `open` chứa `context` và `repository` đã lọc. `context` có `sourceRevision`, `appRevision`, `configDigest`, `policyDigest`, phương thức cấp quyền và `verifiedAt`. Trường `appRevision` có giá trị `null` ở App đã áp dụng trước khi hệ thống lưu revision kích hoạt riêng. Bản nháp tăng revision của cổng mà không thay `configDigest`. Xoay khóa thay `configDigest` và giữ `policyDigest` nếu danh tính và quyền giữ nguyên.
+
+Tham số của `pull` và `pull-files` là `number`. `run` nhận `id`. `attempt-jobs` nhận `id` và `attempt`. `exact-runs` và `fast-runs` nhận SHA `sha`. `lab-runs` nhận `branch`. `locale` nhận `file` và `sha`. `pulls`, `full-runs` và `finish` chỉ nhận trường `op`.
+
+Broker giới hạn một phiên tối đa 175 giây, 120 request GitHub, 12 trang cho một catalog, 2 MiB mỗi phản hồi và 16 MiB tổng. Giới hạn lệnh, thời gian và kích thước áp dụng trong cùng phiên. `observer_catalog_incomplete` chặn sử dụng danh sách bị cắt. Lỗi trả `stage`, `reason`, `httpStatus` và `retryAt` khi áp dụng. Lỗi kết thúc phiên với exit 2. Chỉ công bố kết quả sau phản hồi `finish` khớp `passId` và `configDigest`, đồng thời SSH thoát 0. Trường `policyDigest` phục vụ đối chiếu danh tính/chính sách trong work và receipt ở phía scheduler.
