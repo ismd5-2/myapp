@@ -201,7 +201,7 @@ function defenseFixture(values = {}, database) {
     }
   };
 }
-function cloudflareFixture(fetcher) {
+function cloudflareFixture(fetcher, { blocklistActive = false } = {}) {
   const config = configFixture({
     security_cloudflare_enabled: true,
     security_cloudflare_zone_id: "f".repeat(32),
@@ -231,6 +231,7 @@ function cloudflareFixture(fetcher) {
       if (id === "./appError") return AppError;
       if (id === "./operationLock") return lockValue;
       if (id === "../models/SecurityQuarantine") return { exists: async () => null };
+      if (id === "../models/UrlBlocklistDelivery") return { exists: async () => blocklistActive };
       if (id === "../models/Config") return { updateOne: async () => {} };
       throw Error(id);
     }

@@ -1,12 +1,53 @@
 "use strict";
 
-window.renderSecurityDefense = (panel, vi) => {
+window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
     el.className = cls;
     return el;
   };
+  const tablist = node("div", "", "nav nav-tabs mb-6");
+  tablist.setAttribute("role", "tablist");
+  const overviewTab = node("button", App.t("frontend.admin.security_defense_center"), "nav-link active");
+  const rulesTab = node("button", App.t("url_blocklist.title"), "nav-link");
+  const panel = node("div");
+  const rulesPanel = node("div");
+  const tabs = [
+    [overviewTab, panel, "overview"],
+    [rulesTab, rulesPanel, "blocklist"]
+  ];
+  let closeRules;
+  for (const [tab, pane, id] of tabs) {
+    tab.type = "button";
+    tab.id = "defense-tab-" + id;
+    tab.dataset.bsToggle = "tab";
+    tab.dataset.bsTarget = "#defense-pane-" + id;
+    tab.setAttribute("role", "tab");
+    pane.id = "defense-pane-" + id;
+    pane.setAttribute("role", "tabpanel");
+    pane.setAttribute("aria-labelledby", tab.id);
+    pane.className = id === "overview" ? "tab-pane active" : "tab-pane";
+    tablist.append(tab);
+  }
+  const content = node("div", "", "tab-content");
+  content.append(panel, rulesPanel);
+  container.replaceChildren(tablist, content);
+  rulesTab.addEventListener("shown.bs.tab", async () => {
+    rulesPanel.textContent = App.t("url_blocklist.loading");
+    try {
+      await loadBlocklist();
+      if (!destroyed && rulesTab.classList.contains("active") && !closeRules)
+        closeRules = window.renderUrlBlocklist(rulesPanel);
+    } catch (error) {
+      if (!destroyed) App.toast(error.message, true);
+    }
+  });
+  rulesTab.addEventListener("hidden.bs.tab", () => {
+    closeRules?.();
+    closeRules = null;
+  });
+
   const readController = new AbortController();
   const request = async (url, options = {}) => {
     const read = ["GET", "HEAD"].includes(String(options.method || "GET").toUpperCase());
@@ -1069,6 +1110,9 @@ window.renderSecurityDefense = (panel, vi) => {
 
   return () => {
     destroyed = true;
+    closeRules?.();
+    bootstrap.Tab.getInstance(overviewTab)?.dispose();
+    bootstrap.Tab.getInstance(rulesTab)?.dispose();
     summaryGeneration += 1;
     readController.abort();
     summaryController?.abort();

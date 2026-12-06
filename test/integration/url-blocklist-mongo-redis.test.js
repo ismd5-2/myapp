@@ -1,0 +1,188 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const http = require("node:http");
+const { fork } = require("node:child_process");
+const { randomUUID } = require("node:crypto");
+const { setTimeout: delay } = require("node:timers/promises");
+const mongoose = require("mongoose");
+const { createClient } = require("redis");
+const Snapshot = require("../../models/UrlBlocklistSnapshot");
+const AuditLog = require("../../models/AuditLog");
+
+const mongoUrl = process.env.URL_BLOCKLIST_TEST_MONGO;
+const redisUrl = process.env.URL_BLOCKLIST_TEST_REDIS;
+if (mongoUrl) assert.match(mongoUrl, /^mongodb:\/\/127\.0\.0\.1:\d+\/url_blocklist_test$/);
+if (redisUrl) assert.match(redisUrl, /^redis:\/\/127\.0\.0\.1:\d+$/);
+const hostname = "blocklist.example.test";
+const probe = (port, path, method = "GET") =>
+  new Promise((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port, path, method, headers: { host: hostname } }, res => {
+      res.resume();
+      res.once("end", () => resolve(res.statusCode));
+    });
+    req.on("error", reject);
+    req.end();
+  });
+
+async function converge(node, revision, limit = 10000) {
+  const start = Date.now();
+  do {
+    if ((await node.call("status")).verified === revision) return Date.now() - start;
+    await delay(75);
+  } while (Date.now() - start < limit);
+  assert.fail("node did not verify revision " + revision);
+}
+
+test(
+  "two web processes preserve the last policy, recover missed updates, and keep blocked requests out of DB and traces",
+  { skip: !mongoUrl || !redisUrl, timeout: 60000 },
+  async t => {
+    const prefix = "url_blocklist_" + randomUUID();
+    const children = [];
+    const spans = [];
+    const collector = http.createServer(async (req, res) => {
+      const parts = [];
+      for await (const part of req) parts.push(part);
+      spans.push(Buffer.concat(parts));
+      res.writeHead(200).end();
+    });
+    await new Promise(resolve => collector.listen(0, "127.0.0.1", resolve));
+    const redis = createClient({ url: redisUrl });
+    const monitor = redis.duplicate();
+    redis.on("error", () => {});
+    monitor.on("error", () => {});
+    await mongoose.connect(mongoUrl, { serverSelectionTimeoutMS: 5000 });
+    await mongoose.connection.dropDatabase();
+    t.after(async () => {
+      await Promise.all(children.map(child => child.call("close").catch(() => child.process.kill())));
+      if (monitor.isOpen) monitor.destroy();
+      if (redis.isOpen) redis.destroy();
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+      await new Promise(resolve => collector.close(resolve));
+    });
+    await redis.connect();
+    async function worker(traced = false) {
+      const process = fork(require.resolve("../helpers/url-blocklist-process"), {
+        env: {
+          ...global.process.env,
+          APP_URL: "https://" + hostname,
+          URL_BLOCKLIST_TEST_MONGO: mongoUrl,
+          REDIS_URL: redisUrl,
+          REDIS_PREFIX: prefix,
+          CACHE_DRIVER: "redis",
+          REALTIME_DRIVER: "memory",
+          TRACING_ENABLED: traced ? "true" : "false",
+          OTEL_BSP_SCHEDULE_DELAY: "100",
+          OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "http://127.0.0.1:" + collector.address().port + "/v1/traces"
+        },
+        execArgv: ["--require", require.resolve("../../instrumentation")]
+      });
+      let next = 0;
+      const send = new Map();
+      const node = {
+        process,
+        call(name, ...args) {
+          return new Promise((resolve, reject) => {
+            const id = ++next;
+            send.set(id, { resolve, reject });
+            process.send({ id, name, args }, error => {
+              if (error) {
+                send.delete(id);
+                reject(error);
+              }
+            });
+          });
+        }
+      };
+      children.push(node);
+      process.on("message", msg => {
+        const reply = send.get(msg.id);
+        if (reply) {
+          send.delete(msg.id);
+          if (msg.error) reply.reject(new Error(msg.error));
+          else reply.resolve(msg.result);
+        }
+      });
+      await new Promise((resolve, reject) => {
+        process.once("message", msg => {
+          node.port = msg.port;
+          if (!node.port) reject(new Error(msg.error || "worker missing port"));
+          else resolve();
+        });
+        process.once("exit", code => {
+          const error = new Error("worker exited with " + code);
+          for (const reply of send.values()) reply.reject(error);
+          send.clear();
+          reject(error);
+        });
+      });
+      return node;
+    }
+    const a = await worker();
+    const b = await worker(true);
+    const first = await a.call("dashboard");
+    assert.equal(first.revision, 0);
+    assert.equal(first.items[0].enabled, false);
+    const draft = first.items[0];
+    const enabled = { ...draft, enabled: true };
+    assert.equal((await a.call("publish", "edit", { revision: 0, rule: enabled }, draft.id)).revision, 1);
+    const propagation = await converge(b, 1);
+    t.diagnostic("Redis healthy convergence " + propagation + " ms");
+    await assert.rejects(b.call("publish", "edit", { revision: 0, rule: draft }, draft.id), /conflict/);
+    await assert.rejects(b.call("publish", "create", { revision: 1, rule: enabled }), /overlap/);
+    await assert.rejects(
+      b.call("publish", "create", { revision: 1, rule: { ...enabled, path: "/api/system/ready" } }),
+      /protected/
+    );
+    await b.call("pause");
+    await monitor.connect();
+    const redisCommands = [];
+    await monitor.monitor(command => redisCommands.push(command));
+    const before = await b.call("commands");
+    for (let index = 0; index < 10; index++) assert.equal(await probe(b.port, "/xmlrpc.php?sensitive=fixture"), 403);
+    assert.equal(await b.call("commands"), before);
+    assert.equal(
+      redisCommands.some(command => command.includes(prefix)),
+      false
+    );
+    monitor.destroy();
+    assert.equal(await probe(b.port, "/api/system/health"), 200);
+    const deadline = Date.now() + 5000;
+    while (!spans.some(span => span.includes("/api/system/health")) && Date.now() < deadline) await delay(50);
+    assert.ok(
+      spans.some(span => span.includes("/api/system/health")),
+      "trace collector received a control request"
+    );
+    assert.equal(
+      spans.some(span => span.includes("/xmlrpc.php")),
+      false,
+      "blocked URL never reached trace export"
+    );
+    await b.call("disconnectCache");
+    assert.equal(await probe(b.port, draft.path), 403);
+    assert.equal((await a.call("publish", "edit", { revision: 1, rule: draft }, draft.id)).revision, 2);
+    assert.equal(await probe(b.port, draft.path), 403, "last verified version survives loss of Pub/Sub");
+    await b.call("resume");
+    await converge(b, 2);
+    assert.notEqual(await probe(b.port, draft.path), 403);
+    await b.call("reconnectCache");
+    const keys = [];
+    for await (const batch of redis.scanIterator({ MATCH: prefix + "*", COUNT: 100 })) keys.push(...batch);
+    if (keys.length) await redis.del(keys);
+    assert.equal((await a.call("publish", "restore", { revision: 2, restore: 1 })).revision, 3);
+    await converge(b, 3);
+    assert.equal(await probe(b.port, draft.path), 403);
+    assert.equal(await Snapshot.countDocuments(), 3);
+    const audit = await AuditLog.find({ resource: "url-blocklist" }).lean();
+    assert.equal(audit.filter(row => row.metadata?.outcome === "succeeded").length, 3);
+    const admission = audit.find(row => row.action === "security.url_blocklist_restore" && row.metadata.revision === 3);
+    assert.ok(admission);
+    assert.ok(
+      audit.some(
+        row =>
+          row.action === "security.url_blocklist_restore.result" && row.metadata.admissionId === String(admission._id)
+      )
+    );
+  }
+);

@@ -1,3 +1,7 @@
+## Trung tâm phòng thủ · Nghiệm thu URL Blocklist
+
+Nghiệm thu vhost Nginx Manager đã chuẩn bị trên Quangpro và kiểm tra tính bền vững qua deploy. Kiểm tra quyền ghi WAF, probe hostname Cloudflare proxied, đối chiếu Security Events và thử tắt/khôi phục trước khi bật lớp biên rộng hơn. Cấu hình ứng viên và điều kiện lọc log nằm trong [hướng dẫn URL Blocklist](URL_BLOCKLIST.md).
+
 ## Website Crawler · nghiệm thu Chromium
 
 Chạy fixture Chromium có sandbox, xác minh mạng trực tiếp bị khóa, API/Socket.IO, hủy và ZIP offline. Đo mức tải song song HTTP/Chromium trên VPS đích trước khi bật cho nhóm thử nghiệm. [Phạm vi bản đầu](WEBSITE_CRAWLER.md#chromium-thử-nghiệm)

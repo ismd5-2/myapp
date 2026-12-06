@@ -210,6 +210,7 @@ const files = {
   "js/retention-manager.js": {
     grants: ["retention.read"]
   },
+  "js/url-blocklist.js": { grants: ["security.read"] },
   "js/security-defense.js": {
     grants: ["security.read"]
   },
