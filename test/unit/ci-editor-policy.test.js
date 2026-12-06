@@ -8,6 +8,16 @@ const {
   mergedEditor,
   editorRunEvidence
 } = require("../../scripts/ci-editor-policy.cjs");
+
+const configuredIdentity = process.env.QUANGIT_EDITOR_APP_IDENTITY;
+test.before(() => {
+  // The fallback identity fixtures must also run when a CI workflow has a repository App configured.
+  delete process.env.QUANGIT_EDITOR_APP_IDENTITY;
+});
+test.after(() => {
+  if (configuredIdentity !== undefined) process.env.QUANGIT_EDITOR_APP_IDENTITY = configuredIdentity;
+});
+
 const sha = "a".repeat(40),
   base = "b".repeat(40),
   merge = "c".repeat(40),
