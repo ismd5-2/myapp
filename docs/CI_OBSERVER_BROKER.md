@@ -55,3 +55,25 @@ Scheduler chạy chế độ GitHub App khi có `--observer-config` và `--runti
 Work được định danh theo cặp repository ID và PR number. Mỗi repository có SQLite schema 2 riêng dưới `receipts/observer-<id>/`, có bảng xác nhận ID nguồn bên trong file. `receipts.sqlite` schema 1 cùng WAL và state gốc được giữ cách ly. Biên nhận cũ thiếu bằng chứng liên kết đủ chặt với hồ sơ đang dùng nên không được nhập sang schema 2. Đổi policy hoặc source revision vô hiệu hóa Ready, giữ observation cũ trong bảng lịch sử và giữ receipt dedup. Xoay khóa App với cùng binding giữ work và dedup.
 
 Scheduler gom receipt, đối soát và đánh giá trong giao dịch SQLite. Giao dịch chỉ commit sau `finish` và SSH exit 0. Sau commit, scheduler mới xác nhận hoặc đổi tên file spool. `status` và `retention-plan` chỉ đọc snapshot trạng thái của lượt tương ứng, không mở SQLite. Heartbeat báo trạng thái lỗi, bước, mã lỗi, thời điểm thử lại, lần thành công cuối và source SHA. Khi lưu báo cáo lỗi, dùng journal và freshness của heartbeat để chẩn đoán.
+
+## Đóng gói, cutover và phục hồi
+
+Tạo bundle từ SHA đã được review và có CI bắt buộc đạt trên đúng commit. Dùng thư mục staging mới trên volume đã kiểm dung lượng.
+
+```bash
+bash scripts/build-ci-observer-bundle.sh "$source_sha" "$staging/event-observer"
+(cd "$staging/event-observer" && sha256sum --check --strict runtime.sha256)
+```
+
+1. Kiểm tra quyền trên Lab với context public và private riêng. Harness chỉ đọc không gửi dispatch. Kiểm tra SSH từ chối sai host key và command, context đổi giữa lượt và giới hạn timeout, dữ liệu và phân trang. Kiểm Linux UID, mode và đường dẫn root-controlled. Duyệt `systemctl cat` của hai service và timer để xác định các drop-in đang có.
+2. Kiểm dung lượng bằng `df` trên volume staging, state và backup. Chuẩn bị snapshot code, unit, manifest, quyền và cấu hình. Dừng timer, chờ scheduler kết thúc, xác nhận không còn writer CLI. Dùng SQLite `.backup` cho từng database còn dùng WAL, sau đó kiểm `PRAGMA integrity_check` trên bản backup. Giữ bản gốc schema 1, các partition schema 2 đang có, WAL đi kèm và spool chưa xử lý.
+3. Cài bundle vào thư mục theo SHA do root sở hữu dưới `/opt/quangit-ci/bundles`. Kiểm manifest tại đích. Đưa `/opt/quangit-ci/event-observer` tới bundle đã kiểm bằng thay symlink nguyên tử. Cài file `observer.json`, host pin và khóa máy đã duyệt với mode `0600`. Broker Production dùng file cùng SHA qua pipeline hiện có. Cài drop-in `observer.conf` tương ứng cho receiver và scheduler từ `ops/systemd/ci-admission/observer/`. Giữ unit và cấu hình cũ để phục hồi.
+4. Chạy `systemd-analyze verify` cho unit đã ghép, `systemctl daemon-reload`, khởi động lại receiver và xác nhận đang chạy dưới `qit-ci-webhook`. Receiver tiếp tục dùng spool đã có. Xác nhận một GitHub App delivery công khai có HMAC hợp lệ sinh receipt và so với ID của lượt chạy. Dùng repo private đã được cấp quyền với state Lab riêng cho phép thử còn lại.
+5. Chạy một lượt bằng `systemctl start quangit-ci-event-scheduler.service`. Đối chiếu `Result`, `ExecMainStatus`, heartbeat, repo/App/revision, manifest và SHA trước khi bật lại timer. Theo dõi ít nhất ba lượt thành công liên tiếp. Kiểm tra timer `enabled` và `active (waiting)`, receiver `active`, snapshot ký Ed25519 và revision Admin. Giữa hai lượt, `inactive (dead)` cùng `Result=success` và exit 0 là trạng thái bình thường của scheduler oneshot. Ghi lại dung lượng sau cutover và dọn đúng staging tạm.
+6. Khi thiếu context, sai manifest hoặc một lượt thất bại, dừng timer và giữ bằng chứng sau cutover. Với rollback, gỡ đúng drop-in vừa cài và trả exporter/bundle về revision tương thích. Schema 1 dùng đường dẫn cũ, schema 2 dùng các partition riêng. Với bundle cũ đang lỗi `private-only`, giữ observer dừng và báo trạng thái đó; chỉ tiếp tục khi một cặp bundle, schema và nguồn đã được thử trên Lab. Khôi phục App Production qua cổng quản trị nếu chính cấu hình App cần khôi phục.
+
+## Theo dõi trên Admin
+
+**GitHub → Cấu hình GitHub → Repository Production** hiển thị revision nguồn/App đang được yêu cầu và revision quangpro đã xác nhận. Sau **Áp dụng** hoặc **Khôi phục**, chờ lượt scheduler tiếp theo rồi chọn làm mới. Trong **Quản lý cập nhật → Theo dõi điều phối**, mở chi tiết để xem runtime SHA, trạng thái scheduler/receiver/timer và lần thành công gần nhất. Snapshot hết hạn hoặc sai revision không được dùng để hiển thị bằng chứng của nguồn hiện tại. Các lịch đặt runner cũ giữ nguyên hồ sơ và tiếp tục thuộc luồng CI hiện hữu.
+
+**English.** Open **GitHub → GitHub configuration → Production repository** to check the desired and received source/App revisions. After applying or restoring a profile, refresh after the next scheduler cycle. In **Updates → Coordinator observation**, expand the details for the runtime SHA, receiver, scheduler and timer states, and the last successful pass. A stale snapshot or a revision mismatch makes evidence for the active source unavailable.

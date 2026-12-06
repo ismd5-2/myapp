@@ -1,6 +1,7 @@
 "use strict";
 const AppError = require("./appError");
 const updates = require("./systemUpdates");
+const { observerState } = require("./ciCoordinator");
 
 function validate(body) {
   const allowed = ["action", "revision", "operationId", "appId", "installationId", "privateKeyPem"];
@@ -58,6 +59,7 @@ function publicState(value) {
     canRestore: value.canRestore === true,
     operationId: value.operationId || null,
     action: value.action || null,
+    ...(value.observerDesired == null ? {} : { observerDesired: observerState(value.observerDesired) }),
     pending:
       value.pending &&
       ["apply", "restore"].includes(value.pending.action) &&

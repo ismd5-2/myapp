@@ -95,6 +95,17 @@ function ciObserverBinding(string $vault, string $directory): array
     return [$context, $credentials];
 }
 
+function ciObserverDesired(string $vault = PRODUCTION_UPDATE_VAULT, string $directory = PRODUCTION_UPDATE_STATE): array
+{
+    try {
+        [$context] = ciObserverBinding($vault, $directory);
+        return ['available' => true] + ciObserverPick($context,
+            'repository repositoryId ownerId ownerType visibility appId installationId appRevision sourceRevision configDigest');
+    } catch (CiObserverFailure|ProductionUpdateFailure $error) {
+        return ['available' => false, 'reason' => $error->reason];
+    }
+}
+
 function ciObserverGithubFailure(int $status, array $headers, int $now): CiObserverFailure
 {
     $rateLimited = $status === 429 || ($status === 403 &&

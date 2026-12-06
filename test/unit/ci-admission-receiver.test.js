@@ -242,3 +242,35 @@ test("retention dry run leaves database unchanged", t => {
   assert.equal(scheduler.retentionPlan(f.store, now + 31 * 86400).agedReceipts, 1);
   assert.deepEqual(f.store.status(), before);
 });
+
+test("observer receiver queues a signed public hint for independent installation verification", async t => {
+  const f = fixture(t);
+  const payload = JSON.parse(f.raw);
+  payload.repository = { ...payload.repository, id: 7521, full_name: "ci-fixture/public", private: false };
+  payload.installation = { id: 4 };
+  const run = payload.workflow_run;
+  run.repository.id =
+    run.head_repository.id =
+    run.pull_requests[0].base.repo.id =
+    run.pull_requests[0].head.repo.id =
+      7521;
+  const raw = Buffer.from(JSON.stringify(payload));
+  const signature = "sha256=" + createHmac("sha256", f.secret).update(raw).digest("hex");
+  const s = receiver.server({ ...f, observer: true });
+  await new Promise(resolve => s.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => s.close(resolve)));
+  const response = await fetch(`http://127.0.0.1:${s.address().port}/github/workflow`, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      "x-github-event": "workflow_run",
+      "x-github-delivery": randomUUID(),
+      "x-hub-signature-256": signature
+    },
+    body: raw
+  });
+  assert.equal(response.status, 202);
+  assert.equal((await response.json()).status, "accepted");
+  assert.equal(fs.readdirSync(f.spool).length, 1);
+  assert.equal(f.store.status().receipts, 0);
+});

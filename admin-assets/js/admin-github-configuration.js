@@ -59,6 +59,55 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   const setupStatus = node("div", "", "text-muted mb-3");
   setupStatus.setAttribute("role", "status");
   const setupDetails = node("div", "", "mb-3");
+  const observerInfo = node("div", "", "mb-3 text-muted text-break");
+  observerInfo.hidden = true;
+  observerInfo.setAttribute("role", "status");
+  let observerRead, observerKey;
+  async function readObserver(key) {
+    if (!has("updates.read") || !active() || key === observerKey) return;
+    observerKey = key;
+    observerRead?.abort();
+    const controller = new AbortController();
+    observerRead = controller;
+    const set = (text, cls = "text-muted") => {
+      if (!active() || controller.signal.aborted) return;
+      observerInfo.textContent = text;
+      observerInfo.className = "mb-3 text-break " + cls;
+      observerInfo.hidden = !text;
+    };
+    const observerText = (name, vars) => App.t(`frontend.admin_updates.ci.${name}`, vars);
+    try {
+      const response = await request("/ci/coordinator", { signal: controller.signal });
+      const state = response?.data || response;
+      if (state.observerSync === "applied" && state.context && state.observerDesired) {
+        const revision = value => [value.sourceRevision, value.appRevision || "—"].join(" / ");
+        set(
+          observerText("observer_revisions", {
+            desired: revision(state.observerDesired),
+            applied: revision(state.context),
+            time: date(new Date(state.context.verifiedAt * 1000).toISOString())
+          })
+        );
+      } else if (state.observerDesired?.available) {
+        set(
+          observerText("observer_sync_pending") +
+            " " +
+            observerText("observer_desired", {
+              repository: state.observerDesired.repository,
+              revision: state.observerDesired.sourceRevision,
+              app: state.observerDesired.appId
+            }),
+          "text-warning"
+        );
+      } else if (state.reason === "observer_context_unavailable")
+        set(observerText("observer_context_unavailable"), "text-warning");
+      else if (state.reason === "stale" && !observerInfo.hidden) set(observerText("snapshot_expired"), "text-warning");
+      else set("");
+    } catch {
+      if (!observerInfo.hidden) set(observerText("coordinator_unavailable"), "text-warning");
+    }
+  }
+
   const setupCard = node("section", "", "card border mb-5");
   const setupBody = node("div", "", "card-body");
   const setupText = (key, vars) => App.t(`update_management.setup.${key}`, vars);
@@ -552,6 +601,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     setupButtons,
     setupReason,
     setupStatus,
+    observerInfo,
     setupDetails,
     repositoryCatalog
   );
@@ -686,6 +736,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
         appPem.value = appFile.value = "";
         appAttempt = null;
         renderApp(response?.data || response);
+        if (["apply", "restore"].includes(action)) void readObserver("app-" + appSnapshot.revision);
         toast(appText("completed"));
       } catch (error) {
         toast(error.message, true);
@@ -1130,6 +1181,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
       if (active()) {
         updateSetupControls();
         void readSetup(true);
+        if (["activate", "restore"].includes(action)) void readObserver(Symbol());
       }
     }
   };
@@ -1142,7 +1194,10 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     repositoryEdited = true;
     updateSetupControls();
   };
-  setupRefresh.onclick = () => void readSetup();
+  setupRefresh.onclick = () => {
+    void readSetup();
+    void readObserver(Symbol());
+  };
   for (const [action, button] of [
     ["stage", setupStage],
     ["check", setupCheck],
@@ -1175,6 +1230,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     if (socket?.connected) socket.emit("system:updates-watch", true, data => onProduction(data?.production));
     void readSetup(true);
     void readApp();
+    void readObserver(Symbol());
   };
   const onVisibility = () => {
     if (document.hidden) {
@@ -1202,6 +1258,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     appAttempt = null;
     appPem.value = appFile.value = "";
     setupRead?.abort();
+    observerRead?.abort();
     clearTimeout(setupTimer);
     clearTimeout(setupFreshTimer);
     socket?.emit("system:updates-watch", false);

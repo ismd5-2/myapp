@@ -39,7 +39,127 @@ const timestamp = (n, now) => id(n) && n <= now && n >= now - 366 * 86400;
 const assert = ok => {
   if (!ok) throw Error("ci_coordinator_snapshot_invalid");
 };
+function observerState(value) {
+  if (value == null) return null;
+  if (value.available !== true)
+    return {
+      available: false,
+      reason: /^[a-z][a-z0-9_]{0,79}$/.test(value.reason || "") ? value.reason : "observer_desired_unavailable"
+    };
+  if (
+    !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(value.repository || "") ||
+    !id(value.repositoryId) ||
+    !id(value.ownerId) ||
+    !["User", "Organization"].includes(value.ownerType) ||
+    !["public", "private"].includes(value.visibility) ||
+    !id(value.sourceRevision) ||
+    (value.appRevision !== null && !id(value.appRevision)) ||
+    !/^[a-f0-9]{64}$/.test(value.configDigest || "") ||
+    !/^[1-9][0-9]{0,15}$/.test(value.appId || "") ||
+    !/^[1-9][0-9]{0,15}$/.test(value.installationId || "")
+  ) {
+    return { available: false, reason: "observer_desired_unavailable" };
+  }
+  const fields = [
+    "repository",
+    "repositoryId",
+    "ownerId",
+    "ownerType",
+    "visibility",
+    "appId",
+    "installationId",
+    "appRevision",
+    "sourceRevision",
+    "configDigest"
+  ];
+  return { available: true, ...Object.fromEntries(fields.map(key => [key, value[key]])) };
+}
+
+function receiptCounts(receipts) {
+  if (receipts === null) return null;
+  assert(count(receipts?.total, 4096));
+  const fields = ["pending", "running", "observed", "retired"];
+  assert(fields.every(key => count(receipts[key], 128)));
+  return { total: receipts.total, ...Object.fromEntries(fields.map(key => [key, receipts[key]])) };
+}
+const unitStatus = new Set(["active", "inactive", "failed", "activating", "deactivating", "reloading", "unknown"]);
+const code = value => typeof value === "string" && /^[a-z][a-z0-9_-]{0,79}$/.test(value);
+function normalizeObserver(x, now) {
+  assert(x.source === SNAPSHOT_SOURCE && timestamp(x.observedAt, now));
+  assert(unitStatus.has(x.receiver));
+  const context = observerState(x.context);
+  assert(
+    x.context === null
+      ? x.repositoryId === null
+      : context?.available === true &&
+          x.repositoryId === context.repositoryId &&
+          timestamp(x.context.verifiedAt, x.observedAt)
+  );
+  const scheduler = x.scheduler;
+  assert(
+    ["ok", "degraded"].includes(scheduler?.status) &&
+      timestamp(scheduler.attemptedAt, x.observedAt) &&
+      timestamp(scheduler.finishedAt, x.observedAt) &&
+      scheduler.attemptedAt <= scheduler.finishedAt &&
+      (scheduler.lastSuccessAt === null ||
+        (timestamp(scheduler.lastSuccessAt, x.observedAt) && scheduler.lastSuccessAt <= scheduler.finishedAt)) &&
+      code(scheduler.stage) &&
+      (scheduler.reasonCode === null || code(scheduler.reasonCode)) &&
+      (scheduler.retryAt === null || id(scheduler.retryAt)) &&
+      (scheduler.runtimeSha === null || /^[a-f0-9]{40}$/.test(scheduler.runtimeSha)) &&
+      [scheduler.remaining, scheduler.quarantined, scheduler.historical].every(n => n === null || count(n, 256))
+  );
+  const service = x.schedulerUnit;
+  assert(
+    unitStatus.has(service?.active) &&
+      code(service.sub) &&
+      code(service.result) &&
+      (service.exit === null || count(service.exit, 255))
+  );
+  const timer = x.timer;
+  assert(unitStatus.has(timer?.active) && code(timer.sub) && code(timer.fileState));
+  if (scheduler.status === "ok") {
+    assert(
+      context?.available &&
+        scheduler.lastSuccessAt === scheduler.finishedAt &&
+        scheduler.runtimeSha &&
+        scheduler.reasonCode === null &&
+        scheduler.stage === "complete"
+    );
+  }
+  return {
+    schema: 2,
+    source: SNAPSHOT_SOURCE,
+    observedAt: x.observedAt,
+    repositoryId: x.repositoryId,
+    context: context ? { ...context, verifiedAt: x.context.verifiedAt } : null,
+    queue: [],
+    recovery: null,
+    vm: null,
+    receiver: x.receiver,
+    scheduler: Object.fromEntries(
+      [
+        "status",
+        "attemptedAt",
+        "finishedAt",
+        "lastSuccessAt",
+        "stage",
+        "reasonCode",
+        "retryAt",
+        "runtimeSha",
+        "remaining",
+        "quarantined",
+        "historical"
+      ].map(key => [key, scheduler[key]])
+    ),
+    schedulerUnit: { active: service.active, sub: service.sub, result: service.result, exit: service.exit },
+    timer: { active: timer.active, sub: timer.sub, fileState: timer.fileState },
+    receipts: receiptCounts(x.receipts)
+  };
+}
+
 function normalize(x, now = Math.floor(Date.now() / 1000)) {
+  if (x?.schema === 2) return normalizeObserver(x, now);
   assert(x?.schema === 1 && x.repositoryId === REPO_ID && x.source === SNAPSHOT_SOURCE && timestamp(x.observedAt, now));
   assert(
     Array.isArray(x.queue) &&
@@ -107,14 +227,6 @@ function normalize(x, now = Math.floor(Date.now() / 1000)) {
         (x.scheduler.remaining === null || count(x.scheduler.remaining, 256)) &&
         (x.scheduler.quarantined === null || count(x.scheduler.quarantined, 256)))
   );
-  assert(
-    x.receipts === null ||
-      (count(x.receipts.total, 4096) &&
-        count(x.receipts.pending, 128) &&
-        count(x.receipts.running, 128) &&
-        count(x.receipts.observed, 128) &&
-        count(x.receipts.retired, 128))
-  );
   return {
     schema: 1,
     repositoryId: REPO_ID,
@@ -133,16 +245,7 @@ function normalize(x, now = Math.floor(Date.now() / 1000)) {
             remaining: x.scheduler.remaining,
             quarantined: x.scheduler.quarantined
           },
-    receipts:
-      x.receipts === null
-        ? null
-        : {
-            total: x.receipts.total,
-            pending: x.receipts.pending,
-            running: x.receipts.running,
-            observed: x.receipts.observed,
-            retired: x.receipts.retired
-          }
+    receipts: receiptCounts(x.receipts)
   };
 }
 function signedPayload(envelope, key, now) {
@@ -176,8 +279,16 @@ function boundedFile(file, max) {
     fs.closeSync(fd);
   }
 }
-function report({ env = process.env, now = Math.floor(Date.now() / 1000) } = {}) {
-  const unavailable = reason => ({ available: false, reason, billingVerified: false, runtimeVerified: false });
+function report({ env = process.env, now = Math.floor(Date.now() / 1000), desired = null } = {}) {
+  const expected = observerState(desired);
+  const unavailable = (reason, details = {}) => ({
+    available: false,
+    reason,
+    billingVerified: false,
+    runtimeVerified: false,
+    ...(expected ? { observerDesired: expected } : {}),
+    ...details
+  });
   if (env.CI_COORDINATOR_OBSERVE !== "true") return unavailable("disabled");
   try {
     const snapshot = signedPayload(
@@ -186,15 +297,41 @@ function report({ env = process.env, now = Math.floor(Date.now() / 1000) } = {})
       now
     );
     if (now - snapshot.observedAt > MAX_AGE) return unavailable("stale");
+    if (snapshot.schema === 2) {
+      if (!expected?.available) return unavailable("observer_context_unavailable");
+      const context = snapshot.context;
+      if (!context || Object.keys(expected).some(key => context[key] !== expected[key])) {
+        const reason = snapshot.scheduler.reasonCode;
+        return unavailable("observer_sync_pending", reason ? { observerReason: reason } : {});
+      }
+    } else if (expected?.available) return unavailable("observer_sync_pending");
+    else if (expected) return unavailable("observer_context_unavailable");
     const schedulerHealth =
       snapshot.scheduler === null
         ? "unknown"
         : now - snapshot.scheduler.finishedAt > MAX_AGE
           ? "stale"
           : snapshot.scheduler.status;
+    const waiting =
+      snapshot.schema === 2 &&
+      schedulerHealth === "ok" &&
+      snapshot.schedulerUnit.active === "inactive" &&
+      snapshot.schedulerUnit.sub === "dead" &&
+      snapshot.schedulerUnit.result === "success" &&
+      snapshot.schedulerUnit.exit === 0 &&
+      snapshot.timer.active === "active" &&
+      snapshot.timer.sub === "waiting" &&
+      snapshot.timer.fileState === "enabled";
     return {
       available: true,
       ...snapshot,
+      ...(snapshot.schema === 2
+        ? {
+            observerDesired: expected,
+            observerSync: schedulerHealth === "stale" ? "stale" : "applied",
+            schedulerWaiting: waiting
+          }
+        : {}),
       schedulerHealth,
       billingVerified: false,
       runtimeVerified: false,
@@ -204,4 +341,15 @@ function report({ env = process.env, now = Math.floor(Date.now() / 1000) } = {})
     return unavailable("unavailable_or_invalid");
   }
 }
-module.exports = { normalize, signedPayload, report, REPO_ID, MAX_AGE };
+async function observed(options = {}, load = () => require("./githubAppConfig").read()) {
+  const initial = report(options);
+  if (!["observer_context_unavailable", "unavailable_or_invalid"].includes(initial.reason) && !initial.available)
+    return initial;
+  try {
+    const state = await load();
+    return report({ ...options, desired: state.observerDesired });
+  } catch {
+    return report({ ...options, desired: { available: false, reason: "observer_desired_unavailable" } });
+  }
+}
+module.exports = { normalize, signedPayload, report, observed, observerState, REPO_ID, MAX_AGE };
