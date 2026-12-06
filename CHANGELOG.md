@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- Nginx Manager có thể tự nạp lại include URL Blocklist từ bản đã xác minh khi container ứng dụng Production khởi động và tệp quản lý bị thiếu. Tùy chọn được bật theo hostname trong policy của host.
+
 - Thêm tab Danh sách chặn URL, lớp Hệ thống với snapshot MongoDB đồng bộ qua cache QuangIT, bản nháp XML-RPC và cấu hình xem trước cho Nginx/Cloudflare. Bổ sung áp dụng và đối soát qua Nginx Manager trên vhost đã chuẩn bị, cùng đồng bộ rule Cloudflare theo quyền sở hữu và phiên bản. [Hướng dẫn URL Blocklist](docs/URL_BLOCKLIST.md)
 
 ## 1.97.0 — Quan sát CI qua GitHub App

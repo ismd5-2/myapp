@@ -106,6 +106,7 @@ async function bootstrap() {
     server.once("error", reject);
     server.listen(PORT, HOST, resolve);
   });
+  void urlBlocklist.startNginxBootstrap();
   logger.info("server.started", { host: HOST, port: PORT, env: process.env.NODE_ENV || "development" });
 }
 

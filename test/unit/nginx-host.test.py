@@ -12,6 +12,68 @@ spec.loader.exec_module(host)
 
 
 class NginxHostTest(unittest.TestCase):
+    def test_bootstrap_recovers_only_the_missing_include_from_a_verified_copy(self):
+        site = 'example.test'
+        release = 'a' * 40
+        contents = '# URL Blocklist managed site example.test\n# URL Blocklist revision 19\n'
+        policy = {'urlBlocklistBootstrap': site, 'config': True, 'existingConfig': True,
+                  'probes': [{'url': 'https://example.test/health', 'resolve': 'example.test:443:127.0.0.1'}]}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / ('quangit-url-blocklist-' + site + '.conf')
+            item = {'state': 'active', 'capabilities': {'write': True}}
+            def fixture_open(name, *args):
+                if name == '/tmp/quangit-deploy.lock':
+                    name = root / 'deploy.lock'
+                return open(name, *args)
+            with (
+                patch.object(host, 'open', create=True, side_effect=fixture_open),
+                patch.object(host, 'trusted', side_effect=lambda path, **_: Path(path)),
+                patch.object(host.os, 'geteuid', return_value=0),
+                patch.object(host, 'release_sha', return_value=release),
+                patch.object(host, 'policy', return_value=policy),
+                patch.object(host, 'state', return_value=root),
+                patch.object(host, 'blocklist_config_path', return_value=target),
+                patch.object(host, 'instance', return_value=item),
+                patch.object(host, 'blocklist_postflight') as probe,
+                patch.object(host, 'worker_ids', return_value={'7'}),
+                patch.object(host, 'origin_probes'),
+                patch.object(host, 'test_config', return_value={'valid': True}) as syntax,
+                patch.object(host, 'command') as run,
+                patch.object(host, 'config_postflight') as postflight
+            ):
+                def boot():
+                    return host.dispatch('nginx-blocklist-bootstrap', {'release': release})['status']
+                self.assertEqual(boot(), 'unseeded')
+                self.assertFalse(target.exists())
+                target.write_text(contents)
+                self.assertEqual(boot(), 'present')
+                probe.assert_called_once_with(contents)
+                target.write_text('# Existing operator configuration\n')
+                self.assertEqual(boot(), 'present')
+                self.assertEqual(target.read_text(), '# Existing operator configuration\n')
+                run.assert_not_called()
+                target.unlink()
+                self.assertEqual(boot(), 'restored')
+                self.assertEqual(target.read_text(), contents)
+                run.assert_called_once_with(['systemctl', 'reload', 'nginx'])
+                postflight.assert_called_once_with(item, contents, True, {'7'})
+                target.unlink()
+                retained = host.blocklist_copy_path(site)
+                copy = json.loads(retained.read_text())
+                host.save(retained, {**copy, 'digest': 'bad'})
+                with self.assertRaisesRegex(ValueError, 'invalid_blocklist_bootstrap_copy'):
+                    boot()
+                self.assertFalse(target.exists())
+                host.save(retained, copy)
+                syntax.return_value = {'valid': False}
+                with self.assertRaisesRegex(ValueError, 'configuration_test_failed'):
+                    boot()
+                self.assertFalse(target.exists())
+                policy['urlBlocklistBootstrap'] = False
+                self.assertEqual(boot(), 'disabled')
+                self.assertFalse(target.exists())
+
     def test_redaction_preserves_structure_and_removes_control_codes(self):
         text = '\x1b[31mGET /hello?token=private&x=secret HTTP/1.1\x00\nauthorization=Bearer private\nhttps://a:secret@host/'
         cleaned = host.clean(text)
