@@ -7,7 +7,10 @@ window.renderUrlBlocklist = panel => {
   const layers = ["system", "nginx", "cloudflare"];
   const methods = ["*", "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE"];
   const grants = JSON.parse(document.querySelector("[data-admin-root]")?.dataset.adminGrants || "[]");
-  const writable = grants.includes("*") || grants.includes("security.write");
+  const hasGrant = grant => grants.includes("*") || grants.includes(grant);
+  const writable = hasGrant("security.write");
+  const nginxRead = hasGrant("nginx.read") && hasGrant("nginx.config.read");
+  const nginxWrite = nginxRead && hasGrant("nginx.config.write");
   let data;
   let read;
   let dialog;
@@ -151,7 +154,7 @@ window.renderUrlBlocklist = panel => {
           rule.path,
           rule.method === "*" ? t("any_method") : rule.method,
           rule.layers.map(getLayer).join(", "),
-          t(rule.enabled ? (rule.layers.length > 1 ? "partial" : "enabled") : "disabled")
+          t(displayRuleState(rule))
         ]) {
           row.insertCell().append(node("span", value, "text-break"));
         }
@@ -165,8 +168,13 @@ window.renderUrlBlocklist = panel => {
                 label: t(rule.enabled ? "disable" : "enable"),
                 action: async () => {
                   const revision = data.revision;
-                  if (await App.confirm(t(rule.enabled ? "disable" : "enable") + " · " + rule.path))
-                    await mutate("/rules/" + rule.id, "PUT", { rule: { ...rule, enabled: !rule.enabled } }, revision);
+                  const next = { ...rule, enabled: !rule.enabled };
+                  const onlyEdge = next.enabled && !next.layers.includes("system");
+                  const message = onlyEdge
+                    ? t("confirm_edge_only")
+                    : t(rule.enabled ? "disable" : "enable") + " · " + rule.path;
+                  if (await App.confirm(message))
+                    await mutate("/rules/" + rule.id, "PUT", { rule: next, confirmedEdgeOnly: onlyEdge }, revision);
                 }
               },
               {
@@ -184,6 +192,21 @@ window.renderUrlBlocklist = panel => {
       }
     }
   });
+
+  function displayRuleState(rule) {
+    if (!rule.enabled) return "disabled";
+    const providers = data.providers[rule.host];
+    const nginxComplete =
+      providers?.nginx.nodes?.length &&
+      providers.nginx.nodes.every(node => node.state === "configured" && node.verified === data.revision);
+    // The Cloudflare readback establishes configuration, while edge traffic
+    // evidence is still needed for full enforcement.
+    if (!rule.layers.includes("system") && !(rule.layers.includes("nginx") && nginxComplete))
+      return "edge_pending_only";
+    return rule.layers.includes("cloudflare") || (rule.layers.includes("nginx") && !nginxComplete)
+      ? "partial"
+      : "enabled";
+  }
 
   function filter() {
     const items = source.filter(
@@ -216,14 +239,14 @@ window.renderUrlBlocklist = panel => {
       );
     }
     for (const [host, providers] of Object.entries(data.providers)) {
-      for (const key of ["nginx", "cloudflare"]) {
-        const item = providers[key];
-        addRow(
-          [host, getLayer(key), item.zone, item.verified ?? "—", time(item.checkedAt), t(item.state), t(item.error)]
-            .filter(Boolean)
-            .join(" · ")
-        );
-      }
+      const entries = [
+        ...((providers.nginx.nodes || []).length ? providers.nginx.nodes : [providers.nginx]).map(item => [
+          "nginx",
+          item
+        ]),
+        ["cloudflare", providers.cloudflare]
+      ];
+      for (const [layer, item] of entries) addRow(deliveryText(layer, item, host));
     }
     details.replaceChildren(list);
   }
@@ -319,7 +342,11 @@ window.renderUrlBlocklist = panel => {
         t("save"),
         async () => {
           const path = rule ? "/rules/" + rule.id : "/rules";
-          if (await mutate(path, rule ? "PUT" : "POST", { rule: input() }, revision)) closeDialog();
+          const next = input();
+          const onlyEdge = next.enabled && !next.layers.includes("system");
+          if (onlyEdge && !(await App.confirm(t("confirm_edge_only")))) return;
+          if (await mutate(path, rule ? "PUT" : "POST", { rule: next, confirmedEdgeOnly: onlyEdge }, revision))
+            closeDialog();
         },
         "btn-primary"
       )
@@ -357,7 +384,11 @@ window.renderUrlBlocklist = panel => {
           ...preview.effects.map(effect => t("impact_" + effect)),
           ...preview.matches
             .filter(layer => layer !== "system")
-            .map(layer => getLayer(layer) + " · " + t("unavailable"))
+            .map(layer => {
+              const provider = preview.providers[layer];
+              const nodes = layer === "nginx" && provider.nodes?.length ? provider.nodes : [provider];
+              return nodes.map(item => deliveryText(layer, item, preview.host)).join(" · ");
+            })
         ];
         result.textContent = labels.filter(Boolean).join(" · ");
       }),
@@ -398,37 +429,81 @@ window.renderUrlBlocklist = panel => {
     }
   }
 
-  function edgeConfig() {
+  function deliveryText(layer, item, host) {
+    const configured = layer === "cloudflare" ? "ruleset_configured" : "nginx_configured";
+    return [
+      host,
+      getLayer(layer),
+      item.target || item.zone,
+      t(item.state === "configured" ? configured : item.state),
+      item.verified == null ? "" : t("verified_revision", { revision: item.verified }),
+      item.checkedAt ? time(item.checkedAt) : "",
+      item.error ? t(item.error) : "",
+      item.retryAt && Date.parse(item.retryAt) > Date.now() ? t("retry_after", { time: time(item.retryAt) }) : "",
+      item.state === "unknown" && item.pending
+        ? t("may_still_block")
+        : item.previousActive
+          ? t("previous_still_active")
+          : ""
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
+  async function edgeConfig() {
     if (!data) return;
     const body = modal(t("edge_config"));
-    const host = select(data.hosts, hostFilter.value || data.hosts[0]);
+    const host = select(data.edgeHosts || data.hosts, hostFilter.value || data.hosts[0] || data.edgeHosts?.[0]);
     const result = node("div", "", "mt-3");
     const inspection = node("p", "", "mt-3 text-break");
+    inspection.setAttribute("role", "status");
     const includeDrafts = node("input", "", "form-check-input me-2");
     includeDrafts.type = "checkbox";
     const drafts = node("label", "", "d-block mb-3");
     drafts.append(includeDrafts, t("include_drafts"));
-    body.append(field(t("host"), host), drafts, node("p", t("edge_help"), "text-muted"));
-    body.append(
+    const toolbar = node("div", "", "d-flex gap-2 flex-wrap");
+    const applyControls = node("div", "", "mt-3 d-flex gap-2 flex-wrap");
+    const nodes = nginxRead ? select([], "") : null;
+    let viewed;
+    const invalidate = () => {
+      viewed = null;
+      result.replaceChildren();
+      applyControls.replaceChildren();
+      inspection.textContent = "";
+    };
+    host.addEventListener("change", invalidate);
+    includeDrafts.addEventListener("change", invalidate);
+    nodes?.addEventListener("change", () => renderActions());
+    body.append(field(t("host"), host), drafts, node("p", t("edge_help"), "text-muted"), toolbar);
+    if (nodes) body.append(field(t("nginx_target"), nodes));
+    body.append(applyControls, inspection, result);
+    toolbar.append(
       button(t("preview"), async () => {
         const draft = await request(
           "/edge?" + new URLSearchParams({ host: host.value, drafts: includeDrafts.checked ? "1" : "0" })
         );
+        viewed = { site: host.value, revision: draft.revision, drafts: includeDrafts.checked };
         result.replaceChildren(
           node("h4", "Nginx"),
           node(
             "pre",
             draft.nginx.http +
-              "\n\n" +
-              draft.nginx.server +
-              "\n\n" +
-              draft.nginx.accessLogCondition +
               "\n" +
-              draft.nginx.publicProxy
+              [
+                draft.nginx.binding,
+                draft.nginx.server,
+                draft.nginx.accessLogCondition,
+                draft.nginx.publicProxy,
+                ...draft.nginx.probes
+              ].join("\n")
           ),
           node("h4", "Cloudflare"),
           node("pre", JSON.stringify(draft.cloudflare, null, 2))
         );
+        const setup = node("details", "", "mb-3");
+        setup.append(node("summary", t("nginx_bootstrap")), node("pre", draft.nginx.bootstrapHttp));
+        result.firstChild.after(setup);
+        renderActions();
       }),
       button(t("inspect_zone"), async () => {
         const state = await request("/edge/inspect", "POST", { host: host.value });
@@ -441,10 +516,51 @@ window.renderUrlBlocklist = panel => {
         ]
           .filter(Boolean)
           .join(" · ");
-      }),
-      inspection,
-      result
+      })
     );
+    function renderActions() {
+      applyControls.replaceChildren();
+      if (!writable || !viewed || viewed.drafts) return;
+      for (const layer of ["nginx", "cloudflare"]) {
+        if (layer === "nginx" && !nodes?.value) continue;
+        if (layer !== "nginx" || nginxWrite)
+          applyControls.append(
+            button(t("apply_layer", { layer: getLayer(layer) }), () => sync(layer, true), "btn-primary")
+          );
+        applyControls.append(button(t("check_layer", { layer: getLayer(layer) }), () => sync(layer, false)));
+      }
+    }
+    async function sync(layer, apply) {
+      if (!viewed || viewed.site !== host.value || viewed.revision !== data.revision) {
+        invalidate();
+        throw new Error(t("refresh_edge_preview"));
+      }
+      const { site, revision } = viewed;
+      const target = layer === "nginx" ? nodes.value : undefined;
+      if (
+        apply &&
+        (!(await App.confirm(t("confirm_edge", { layer: getLayer(layer), host: site, revision }))) ||
+          !(await App.ensureRecentAuth()))
+      )
+        return;
+      try {
+        const item = await request("/edge/" + (apply ? "apply" : "check"), "POST", {
+          site,
+          target,
+          layer,
+          revision,
+          confirmed: apply
+        });
+        inspection.textContent = item ? deliveryText(layer, item, site) : t("edge_no_delivery");
+      } finally {
+        await load();
+      }
+    }
+    if (nodes) {
+      const choices = await request("/edge/nginx-targets");
+      for (const choice of choices) nodes.add(new Option(choice.name, choice.id));
+      renderActions();
+    }
   }
 
   const changed = () => {

@@ -1,6 +1,6 @@
 ## Trung tâm phòng thủ · Nghiệm thu URL Blocklist
 
-Xác minh vhost và bộ quản lý trên lab, luồng test/reload/rollback qua triển khai, quyền ghi WAF và hostname Cloudflare proxied trước khi bật các lớp biên. Cấu hình ứng viên và điều kiện lọc log nằm trong [hướng dẫn URL Blocklist](URL_BLOCKLIST.md).
+Nghiệm thu vhost Nginx Manager đã chuẩn bị trên Quangpro và kiểm tra tính bền vững qua deploy. Kiểm tra quyền ghi WAF, probe hostname Cloudflare proxied, đối chiếu Security Events và thử tắt/khôi phục trước khi bật lớp biên rộng hơn. Cấu hình ứng viên và điều kiện lọc log nằm trong [hướng dẫn URL Blocklist](URL_BLOCKLIST.md).
 
 ## Website Crawler · nghiệm thu Chromium
 

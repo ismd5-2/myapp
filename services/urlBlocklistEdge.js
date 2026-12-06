@@ -74,6 +74,44 @@ function expressions(host, rules) {
   return results;
 }
 
+async function inspectZone(host, zone, guard) {
+  const endpoint = "/zones/" + zone;
+  guard.assert();
+  const info = await cloudflare.request(endpoint);
+  const zoneHost = hostname(info?.name);
+  if (!zoneHost || (host !== zoneHost && !host.endsWith("." + zoneHost))) {
+    return { error: "zone_hostname_mismatch", proxied: false };
+  }
+  const records = await cloudflare.request(endpoint + "/dns_records?name=" + encodeURIComponent(host));
+  const proxied = records.some(row => hostname(row.name) === host && row.proxied === true);
+  const plan = info.plan?.legacy_id || info.plan?.name || "";
+  const quota = /enterprise/i.test(plan)
+    ? 1000
+    : /business/i.test(plan)
+      ? 100
+      : /pro/i.test(plan)
+        ? 20
+        : /free/i.test(plan)
+          ? 5
+          : null;
+  const entry = await cloudflare
+    .request(endpoint + "/rulesets/phases/http_request_firewall_custom/entrypoint")
+    .catch(error => {
+      if (error.providerStatus === 404) return { id: null, rules: [] };
+      throw error;
+    });
+  const rules = entry.rules || [];
+  return {
+    entry: { ...entry, rules },
+    plan,
+    quota,
+    used: rules.length,
+    proxied,
+    skipRules: rules.filter(rule => rule.action === "skip" && rule.enabled !== false).length,
+    error: !proxied ? "hostname_not_proxied" : "edge_write_and_probe_unverified"
+  };
+}
+
 async function inspect(host) {
   const connection = cloudflare.settings();
   if (!connection.enabled || !connection.zoneId || !connection.hasToken)
@@ -81,44 +119,10 @@ async function inspect(host) {
   return cloudflare.withZoneLock(async guard => {
     const zone = cloudflare.settings().zoneId;
     if (!/^[a-f0-9]{32}$/i.test(zone)) throw new AppError(409, "url_blocklist.edge_unavailable");
-    const endpoint = "/zones/" + zone;
-    const checkedAt = new Date();
-    const report = { ...status(host).cloudflare, zone, checkedAt };
+    const report = { ...status(host).cloudflare, zone, checkedAt: new Date() };
     try {
-      guard.assert();
-      const info = await cloudflare.request(endpoint);
-      const zoneHost = hostname(info?.name);
-      if (!zoneHost || (host !== zoneHost && !host.endsWith("." + zoneHost))) {
-        return { ...report, error: "zone_hostname_mismatch" };
-      }
-      const records = await cloudflare.request(endpoint + "/dns_records?name=" + encodeURIComponent(host));
-      const proxied = records.some(row => hostname(row.name) === host && row.proxied === true);
-      const plan = info.plan?.legacy_id || info.plan?.name || "";
-      const quota = /enterprise/i.test(plan)
-        ? 1000
-        : /business/i.test(plan)
-          ? 100
-          : /pro/i.test(plan)
-            ? 20
-            : /free/i.test(plan)
-              ? 5
-              : null;
-      const entry = await cloudflare
-        .request(endpoint + "/rulesets/phases/http_request_firewall_custom/entrypoint")
-        .catch(error => {
-          if (error.providerStatus === 404) return { rules: [] };
-          throw error;
-        });
-      const rules = entry.rules || [];
-      return {
-        ...report,
-        plan,
-        quota,
-        used: rules.length,
-        proxied,
-        skipRules: rules.filter(rule => rule.action === "skip" && rule.enabled !== false).length,
-        error: !proxied ? "hostname_not_proxied" : "edge_write_and_probe_unverified"
-      };
+      const { entry, ...inspection } = await inspectZone(host, zone, guard);
+      return { ...report, ...inspection };
     } catch (error) {
       return {
         ...report,
@@ -132,4 +136,29 @@ async function inspect(host) {
   });
 }
 
-module.exports = { expressions, inspect, nginx, status };
+function managedNginx(host, rules, revision) {
+  const suffix = createHash("sha256").update(host).digest("hex").slice(0, 20);
+  const prefix = "/.well-known/quangit-url-blocklist/" + suffix;
+  const variable = "$url_block_" + suffix + "_revision";
+  const policy = nginx(host, [...rules, { method: "GET", path: prefix + "/blocked" }], revision);
+  return {
+    ...policy,
+    http: [
+      "# URL Blocklist managed site " + host,
+      policy.http,
+      "map $host " + variable + ' { default ""; "' + host + '" "' + revision + '"; }',
+      ""
+    ].join("\n"),
+    binding: "# URL Blocklist virtual host " + host,
+    probes: [
+      "location = " +
+        prefix +
+        "/ready { add_header X-URL-Blocklist-Revision " +
+        variable +
+        ' always; return 200 "ready"; }',
+      "location = " + prefix + '/blocked { return 200 "unfiltered"; }'
+    ]
+  };
+}
+
+module.exports = { expressions, inspect, inspectZone, managedNginx, nginx, status };

@@ -1,6 +1,6 @@
 ## Trung tâm phòng thủ · Danh sách chặn URL
 
-Lớp Hệ thống có phiên bản MongoDB, bộ so khớp trong RAM, đồng bộ node, giao diện Việt–Anh và audit. Nginx/Cloudflare có bản xem trước. Tài liệu ghi phạm vi theo từng đường vào và cách thử. [URL Blocklist](URL_BLOCKLIST.md)
+Lớp Hệ thống có phiên bản MongoDB, bộ so khớp trong RAM, đồng bộ node, giao diện Việt–Anh và audit. Nginx có áp dụng cấu hình và probe qua Nginx Manager cho vhost đủ điều kiện. Cloudflare đối soát và đồng bộ các rule WAF do Blocklist quản lý. Nghiệm thu lưu lượng trên node và zone triển khai được ghi riêng. Tài liệu ghi phạm vi theo từng đường vào và cách thử. [URL Blocklist](URL_BLOCKLIST.md)
 
 ## Website Crawler · Chromium 1.3.0
 

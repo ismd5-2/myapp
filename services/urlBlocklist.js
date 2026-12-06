@@ -1,5 +1,6 @@
 const crypto = require("node:crypto");
 const Snapshot = require("../models/UrlBlocklistSnapshot");
+const Delivery = require("../models/UrlBlocklistDelivery");
 const AppError = require("./appError");
 const audit = require("./audit");
 const cache = require("./cache");
@@ -8,6 +9,8 @@ const logger = require("./logger");
 const lock = require("./operationLock");
 const matcher = require("./urlBlocklistMatcher");
 const edge = require("./urlBlocklistEdge");
+const cloudflareDelivery = require("./urlBlocklistCloudflare");
+const nginxDelivery = require("./urlBlocklistNginx");
 
 const namespace = "security-url-blocklist";
 const maxRules = 250;
@@ -99,7 +102,6 @@ function validate(rules) {
     }
     seen.add(rule.method);
     paths.set(key, seen);
-    if (rule.enabled && !rule.layers.includes("system")) throw new AppError(409, "url_blocklist.edge_unavailable");
   }
 }
 
@@ -228,12 +230,17 @@ async function preview(input) {
     effects: effects(candidate?.path || sample.path),
     matches: [...new Set(selections)],
     localBlocks: matcher.matches(sample.host, method, sample.path),
-    providers: edge.status(sample.host)
+    providers: observedProviders(
+      sample.host,
+      row._id,
+      await Delivery.find({ site: sample.host }).sort({ target: 1 }).lean()
+    )
   };
 }
 
 async function dashboard() {
-  const [row, nodes, history] = await Promise.all([
+  const hosts = managedHosts();
+  const [row, nodes, history, deliveries] = await Promise.all([
     head(),
     require("../models/ManagementNode")
       .find({ role: { $in: ["combined", "web"] }, lastSeenAt: { $gt: new Date(Date.now() - 86400000) } })
@@ -241,16 +248,21 @@ async function dashboard() {
       .sort({ lastSeenAt: -1 })
       .limit(100)
       .lean(),
-    Snapshot.find().sort({ _id: -1 }).limit(30).select("actor action target restoredFrom createdAt").lean()
+    Snapshot.find().sort({ _id: -1 }).limit(30).select("actor action target restoredFrom createdAt").lean(),
+    Delivery.find({ site: { $in: hosts } })
+      .sort({ target: 1 })
+      .lean()
   ]);
+  const edgeHosts = [...new Set([...hosts, ...deliveries.map(item => item.site)])].sort();
   return {
     revision: row._id,
+    edgeHosts,
     items: row.rules,
-    hosts: managedHosts(),
+    hosts,
     nodes,
     local: status(),
     history,
-    providers: Object.fromEntries(managedHosts().map(host => [host, edge.status(host)]))
+    providers: Object.fromEntries(edgeHosts.map(host => [host, observedProviders(host, row._id, deliveries)]))
   };
 }
 
@@ -281,6 +293,9 @@ async function publish(req, action, id) {
         rules = previous.rules;
       }
       validate(rules);
+      const changed = ["create", "edit"].includes(action) && rules.find(rule => rule.id === target);
+      if (changed?.enabled && !changed.layers.includes("system") && req.body.confirmedEdgeOnly !== true)
+        throw new AppError(409, "url_blocklist.confirm_edge_only");
       const revision = base + 1;
       const cacheKey = crypto.randomUUID();
       const details = {
@@ -332,7 +347,13 @@ async function retry(req) {
 }
 
 async function edgePreview(input) {
-  if (!managedHosts().includes(input?.host)) throw new AppError(400, "url_blocklist.host_invalid");
+  const host = input?.host;
+  if (
+    !host ||
+    matcher.hostname(host) !== host ||
+    (!managedHosts().includes(host) && !(await Delivery.exists({ site: host })))
+  )
+    throw new AppError(400, "url_blocklist.host_invalid");
   const { _id, rules } = await head();
   const active = layer =>
     rules.filter(
@@ -340,7 +361,10 @@ async function edgePreview(input) {
     );
   return {
     revision: _id,
-    nginx: edge.nginx(input.host, active("nginx"), _id),
+    nginx: {
+      ...edge.managedNginx(input.host, active("nginx"), _id),
+      bootstrapHttp: edge.managedNginx(input.host, [], 0).http
+    },
     cloudflare: edge.expressions(input.host, active("cloudflare"))
   };
 }
@@ -350,4 +374,106 @@ async function inspectEdge(host) {
   return edge.inspect(host);
 }
 
-module.exports = { dashboard, edgePreview, init, inspectEdge, preview, publish, reconcile, retry, status, stop };
+function publicDelivery(row, revision) {
+  if (!row) return null;
+  return {
+    host: row.site,
+    target: row.target,
+    desired: revision,
+    verified: row.verified,
+    checkedAt: row.checkedAt,
+    retryAt: row.retryAt,
+    taskId: row.taskId,
+    state: row.state === "configured" && row.verified !== revision ? "pending" : row.state,
+    error: row.error || "",
+    pending: Boolean(row.pending),
+    previousActive: row.verified !== revision && Boolean(row.observed?.hasRules || row.observed?.rules?.length)
+  };
+}
+
+function observedProviders(host, revision, deliveries) {
+  const status = edge.status(host);
+  const matching = deliveries.filter(row => row.site === host);
+  const cloud = matching.find(row => row.layer === "cloudflare");
+  if (cloud) status.cloudflare = { ...status.cloudflare, ...publicDelivery(cloud, revision), zone: cloud.target };
+  status.nginx.nodes = matching.filter(row => row.layer === "nginx").map(row => publicDelivery(row, revision));
+  return status;
+}
+
+async function nginxTargets(req) {
+  const items = await require("./nginxManager").hosts(req.user);
+  return items
+    .filter(item => item.configured !== false)
+    .map(item => ({ id: item.id, name: item.name || item.label || item.id }));
+}
+
+async function syncDelivery(req, apply) {
+  const { site, layer, target, revision, confirmed } = req.body || {};
+  if (!site || matcher.hostname(site) !== site) throw new AppError(400, "url_blocklist.host_invalid");
+  if (
+    !["nginx", "cloudflare"].includes(layer) ||
+    (layer === "nginx" && target !== "primary" && (typeof target !== "string" || !/^[a-f0-9]{24}$/i.test(target))) ||
+    !Number.isSafeInteger(revision) ||
+    (apply && confirmed !== true)
+  )
+    invalid();
+  return lock.run(
+    "security.url_blocklist_delivery",
+    async guard => {
+      const snapshot = await head();
+      if (snapshot._id !== revision) throw new AppError(409, "errors.conflict");
+      const details = {
+        action: apply ? "security.url_blocklist_edge_apply" : "security.url_blocklist_edge_check",
+        resource: "url-blocklist",
+        target: site,
+        metadata: { revision, layer }
+      };
+      const perform = async task => {
+        guard.assert();
+        const result =
+          layer === "nginx"
+            ? await nginxDelivery.sync(req, site, target, snapshot, apply, guard)
+            : await cloudflareDelivery.observe(site, snapshot, apply, task);
+        if (apply && (!result || ["failed", "drift", "unknown", "rolled_back"].includes(result.state))) {
+          const error = result?.error || "edge_outcome_unknown";
+          throw new AppError(error === "zone_rate_limited" ? 429 : 409, "url_blocklist." + error);
+        }
+        return publicDelivery(result, revision);
+      };
+      try {
+        if (!apply) return await perform();
+        return await audit.operation(req, details, () =>
+          layer === "cloudflare"
+            ? require("./systemTasks").run(
+                {
+                  kind: "security.url_blocklist.sync",
+                  title: "URL Blocklist Cloudflare",
+                  actor: req.user._id,
+                  metadata: { layer, revision }
+                },
+                perform
+              )
+            : perform()
+        );
+      } finally {
+        require("./realtime").emitLocalPermission("security.read", "security:url-blocklist", { revision });
+      }
+    },
+    { key: "security:url-blocklist", busyMessage: "errors.conflict" }
+  );
+}
+
+module.exports = {
+  dashboard,
+  edgePreview,
+  init,
+  inspectEdge,
+  nginxTargets,
+  preview,
+  publish,
+  reconcile,
+  retry,
+  status,
+  stop,
+  syncDelivery
+};

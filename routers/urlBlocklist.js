@@ -18,10 +18,13 @@ router.get("/", async (_req, res) => res.apiSuccess(await policy.dashboard()));
 router.post("/preview", grant("security.read"), async (req, res) =>
   res.apiSuccess(await policy.preview(req.body || {}))
 );
+router.get("/edge/nginx-targets", async (req, res) => res.apiSuccess(await policy.nginxTargets(req)));
 router.get("/edge", async (req, res) => res.apiSuccess(await policy.edgePreview(req.query)));
 router.post("/edge/inspect", grant("security.read"), async (req, res) =>
   res.apiSuccess(await policy.inspectEdge(req.body?.host))
 );
+router.post("/edge/check", async (req, res) => res.apiSuccess(await policy.syncDelivery(req, false)));
+router.post("/edge/apply", recentAuth, async (req, res) => res.apiSuccess(await policy.syncDelivery(req, true)));
 router.post("/rules", recentAuth, async (req, res) => res.apiSuccess(await policy.publish(req, "create")));
 router.put("/rules/:id", recentAuth, async (req, res) =>
   res.apiSuccess(await policy.publish(req, "edit", req.params.id))

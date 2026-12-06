@@ -160,6 +160,19 @@ test(
       );
       await page.keyboard.press("Escape");
       await page.waitForSelector(".modal.show", { hidden: true });
+      if (width === 320) {
+        await press(page, "#defense-pane-blocklist button", "url_blocklist.edge_config");
+        await page.waitForSelector(".modal.show");
+        await press(page, ".modal.show button", "url_blocklist.preview");
+        await page.waitForFunction(() =>
+          [...document.querySelectorAll(".modal.show button")].some(
+            button => button.textContent === App.t("url_blocklist.apply_layer", { layer: "Cloudflare" })
+          )
+        );
+        assert.match(await page.$eval(".modal.show details pre", el => el.textContent), /URL Blocklist revision 0/);
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".modal.show", { hidden: true });
+      }
       await page.click("#defense-tab-overview");
       await page.click("#defense-tab-blocklist");
       await page.waitForFunction(() =>
@@ -167,6 +180,23 @@ test(
       );
       await context.close();
     }
+    const adminClient = await httpClient(base, adminToken);
+    const current = (await adminClient.request(endpoint)).payload.data.revision;
+    const edgeOnly = {
+      revision: current,
+      rule: { host: "127.0.0.1", path: "/edge-only-fixture", layers: ["nginx"], enabled: true }
+    };
+    assert.equal((await adminClient.request(endpoint + "/rules", "POST", edgeOnly)).status, 409);
+    assert.equal(
+      (await adminClient.request(endpoint + "/rules", "POST", { ...edgeOnly, confirmedEdgeOnly: true })).status,
+      200
+    );
+    assert.notEqual((await fetch(base + "/edge-only-fixture")).status, 403);
+    const edgeDecision = await adminClient.request(endpoint + "/preview", "POST", {
+      host: "127.0.0.1",
+      path: "/edge-only-fixture"
+    });
+    assert.deepEqual(edgeDecision.payload.data.matches, ["nginx"]);
     assert.deepEqual(errors, []);
   }
 );

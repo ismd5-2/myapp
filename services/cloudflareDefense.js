@@ -4,6 +4,7 @@ const secrets = require("./secretCrypto");
 const AppError = require("./appError");
 const operationLock = require("./operationLock");
 const Quarantine = require("../models/SecurityQuarantine");
+const Delivery = require("../models/UrlBlocklistDelivery");
 const Config = require("../models/Config");
 
 const API = "https://api.cloudflare.com/client/v4";
@@ -57,7 +58,8 @@ async function withZoneLock(work) {
       { key: "security:cloudflare" }
     );
   } catch (error) {
-    if (error.statusCode === 409) throw new AppError(409, "errors.conflict");
+    if (error.code === "operation_lock_busy" || error.i18nKey === "admin.backup_busy")
+      throw new AppError(409, "errors.conflict");
     throw error;
   }
 }
@@ -78,7 +80,12 @@ async function update(input = {}) {
       const owned = await Quarantine.exists({
         $or: [{ cloudflareRuleId: { $nin: ["", null] } }, { edgePending: true }]
       });
-      if (owned || current.managedUnderAttack || ["pending", "unknown"].includes(current.actionStatus))
+      const blocklist = await Delivery.exists({
+        layer: "cloudflare",
+        target: current.zoneId,
+        $or: [{ "observed.rules.0": { $exists: true } }, { pending: { $exists: true } }]
+      });
+      if (owned || blocklist || current.managedUnderAttack || ["pending", "unknown"].includes(current.actionStatus))
         throw new AppError(409, "security_defense.release_edge_first");
     }
     const rows = [
@@ -105,6 +112,20 @@ async function update(input = {}) {
   });
 }
 
+function providerFailure(response) {
+  const error = new AppError(response.status >= 400 && response.status < 500 ? 400 : 502, "errors.external_service", {
+    provider: "Cloudflare",
+    detail: "Cloudflare API rejected the request"
+  });
+  error.providerStatus = response.status;
+  if (response.status === 429) {
+    const value = response.headers?.get?.("retry-after");
+    const delay = /^\d+$/.test(value || "") ? Number(value) * 1000 : Date.parse(value) - Date.now();
+    if (Number.isSafeInteger(delay) && delay > 0 && delay <= 86400000 * 30) error.retryAfterMs = delay;
+  }
+  return error;
+}
+
 async function request(path, { method = "GET", body } = {}) {
   const state = settings();
   const token = decryptToken();
@@ -127,6 +148,10 @@ async function request(path, { method = "GET", body } = {}) {
           body: body === undefined ? undefined : JSON.stringify(body),
           signal: controller.signal
         });
+        if (!response.ok) {
+          await response.body?.cancel?.().catch(() => {});
+          throw providerFailure(response);
+        }
         let data;
         if (response.body?.getReader) {
           const reader = response.body.getReader();
@@ -148,15 +173,7 @@ async function request(path, { method = "GET", body } = {}) {
           }
           data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
         } else data = await response.json();
-        if (!response.ok || data.success !== true) {
-          const error = new AppError(
-            response.status >= 400 && response.status < 500 ? 400 : 502,
-            "errors.external_service",
-            { provider: "Cloudflare", detail: "Cloudflare API rejected the request" }
-          );
-          error.providerStatus = response.status;
-          throw error;
-        }
+        if (data.success !== true) throw providerFailure(response);
         return data.result;
       })(),
       deadline

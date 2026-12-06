@@ -219,3 +219,33 @@ test("quarantined HTML and API responses correlate with the stored event", async
   assert.equal(api.body.key, "security.quarantined");
   assert.equal(f.events.at(-1).metadata.endpointGroup, "api");
 });
+
+test("Cloudflare connection retains the original zone while URL Blocklist owns rules or an unresolved intent", async () => {
+  const fixture = cloudflareFixture(
+    () => {
+      throw new Error("unneeded provider call");
+    },
+    { blocklistActive: true }
+  );
+  for (const input of [{ enabled: false }, { clearToken: true }, { zoneId: "a".repeat(32) }])
+    await assert.rejects(fixture.cf.update(input), { i18nKey: "security_defense.release_edge_first" });
+});
+
+test("Cloudflare rate limit preserves Retry-After even when the response body is not JSON", async () => {
+  let discarded = false;
+  const fixture = cloudflareFixture(async () => ({
+    ok: false,
+    status: 429,
+    headers: new Map([["retry-after", "17"]]),
+    body: {
+      cancel: async () => {
+        discarded = true;
+      }
+    },
+    json: async () => {
+      throw new Error("limit page was HTML");
+    }
+  }));
+  await assert.rejects(fixture.cf.request("/fixture"), { providerStatus: 429, retryAfterMs: 17000 });
+  assert.equal(discarded, true);
+});

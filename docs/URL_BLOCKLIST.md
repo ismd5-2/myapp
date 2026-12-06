@@ -7,6 +7,7 @@
 3. Nhập URL và phương thức mẫu để xem lớp Hệ thống theo chính sách mong muốn và bản đang nạp của process hiện tại. Cảnh báo webhook, callback, API và tài nguyên dựa trên hình dạng đường dẫn. Kiểm tra route ứng dụng và cấu hình hạ tầng trước khi bật.
 4. Sau khi lưu, xem phiên bản mong muốn và phiên bản đã xác minh trên các node web. Khi Redis gián đoạn, node giữ bản hợp lệ và đọc bản mới từ MongoDB trong tác vụ nền. Dùng **Thử đồng bộ Hệ thống** để kích hoạt cache rebuilder và xem kết quả trong Trung tâm tác vụ.
 5. Tắt quy tắc từ menu thao tác hoặc mở lịch sử để khôi phục nội dung cũ thành phiên bản mới. Mỗi lần lưu/xóa/khôi phục tạo snapshot và audit. Lịch sử trong tab hiển thị 30 phiên bản gần nhất cùng bản nháp 0.
+6. Mở **Xem cấu hình lớp biên**, chọn hostname rồi xem trước phiên bản đang bật. Chọn node nếu áp dụng Nginx. Nút **Áp dụng** yêu cầu quyền `security.write`, xác thực gần đây và xác nhận phiên bản. Nginx còn kiểm tra quyền đọc/ghi cấu hình và quyền truy cập node của Nginx Manager. Áp dụng từng đích sau khi sửa, tắt hoặc khôi phục quy tắc. Dùng **Đối soát** để đọc biên nhận hoặc ruleset hiện tại trước khi thử lại.
 
 Bản này dùng khớp chính xác, phân biệt hoa/thường và giữ dấu `/` cuối. `/xmlrpc.php?foo=bar` khớp với `/xmlrpc.php`. `/XMLRPC.php`, `/xmlrpc.php/` và `/%78mlrpc.php` là các đường dẫn khác. Quy tắc khai báo dùng đoạn ASCII chuẩn, tối đa 512 ký tự, tối đa 250 mục mỗi snapshot. Trang chủ, các namespace Admin/Auth, setup, Socket.IO và health/readiness/CSRF thiết yếu được bảo vệ.
 
@@ -17,20 +18,28 @@ Bản này dùng khớp chính xác, phân biệt hoa/thường và giữ dấu 
 | HTTP(S) trực tiếp tới Node hoặc qua reverse proxy giữ Host | QuangIT, `server.js` và `app.js` | Hệ thống xử lý trước body parsers, cookie, static, auth, request log, API monitor, SLO và Trung tâm phòng thủ. OpenTelemetry bỏ trace mạng vào đối với request đã khớp. |
 | `/socket.io/` | Socket.IO/Engine.IO gắn vào listener Node | Transport và upgrade dùng luồng riêng. Đường dẫn được bảo vệ khi tạo quy tắc. |
 | Readiness cho Fleet qua socket Unix hoặc loopback của VPS peer | `services/internalReadiness.js` | Listener nội bộ, đọc trạng thái startup MongoDB/Blocklist và các điều kiện readiness từ core. |
-| Virtual host theo mẫu `quangit.pro` và các đường Fleet/LB | aaPanel, bộ điều khiển Fleet/LB hoặc Nginx Manager nếu đối tượng được cấp quyền | Tab sinh cấu hình theo hostname. Việc xác nhận virtual host, quyền ghi, thế hệ worker, độ bền qua deploy và rollback thuộc môi trường đang phục vụ. |
-| Hostname proxied qua Cloudflare | Zone WAF của Cloudflare | Kiểm tra đọc được zone, hostname, DNS proxy, gói, số rule Custom hiện có và rule Skip. Tab sinh biểu thức theo hostname với tối đa 4.096 ký tự mỗi biểu thức. |
+| Virtual host theo mẫu `quangit.pro` và các đường Fleet/LB | aaPanel, bộ điều khiển Fleet/LB hoặc Nginx Manager nếu đối tượng được cấp quyền | Node Nginx system đã chuẩn bị include và probe đi qua quy trình kiểm tra, reload và rollback của Nginx Manager. aaPanel và Fleet dùng quy trình riêng của bộ quản lý tương ứng. |
+| Hostname proxied qua Cloudflare | Zone WAF của Cloudflare | Xác minh hostname, DNS proxy, quyền API, quota và rule Skip. Tab áp dụng rule được nhận diện theo zone và hostname. Mỗi biểu thức tối đa 4.096 ký tự. |
 
 Tệp `deploy/nginx.quangit.conf.example` giữ `Host` khi proxy tới Node. Nginx đọc `$request_uri` và Cloudflare preview dùng `raw.http.request.uri.path` để giữ hợp đồng khớp đường dẫn Express. Nguồn này xác định phạm vi cấu hình trong repository. Việc kiểm kê ingress đang nhận traffic và quyền trên zone cần thực hiện trên host/zone được chọn.
 
-## Tích hợp Nginx trong môi trường quản lý đã xác minh
+## Chuẩn bị một node Nginx
 
-- Đặt khối `map` ở ngữ cảnh `http` và kiểm tra host trong cấu hình sinh ra trước khi đặt đoạn `return 403` trong virtual host. Dùng `$request_uri` cho điều kiện log để giữ quyết định khi Nginx đi tới `error_page`.
-- Gắn điều kiện `if=$...` vào directive `access_log` đang dùng ở cấp `server` và các `location` có cấu hình log riêng, kể cả đích `error_page`. Giữ định dạng và đích log hiện có.
-- Nếu Nginx cần lọc cả phản hồi 403 do QuangIT chặn, khai báo `URL_BLOCKLIST_TRUSTED_PROXY_CIDRS` cho địa chỉ socket peer của proxy nội bộ tin cậy. Proxy công khai phải ẩn `X-Origin-URL-Blocklist` trong các location proxy tới QuangIT. Giữ header này giữa các proxy nội bộ có tham gia lọc. Xác minh 403 từ nguồn khác vẫn xuất hiện theo chính sách log hiện có.
-- Dùng luồng preview/validate/reload và rollback của bộ quản lý đang sở hữu virtual host. Kiểm tra probe khớp, hàng xóm, access log cuối cùng và sự hiện diện của cấu hình sau khi tái sinh. Giao diện Blocklist cung cấp bản xem trước cấu hình ở giai đoạn này.
+1. Trên Nginx system do Nginx Manager quản lý, tạo tệp include riêng trong ngữ cảnh `http` từ **Tệp include khởi tạo Nginx**. Tệp này dành riêng cho Blocklist. Nginx Manager phải thấy nó trong `nginx -T`, có quyền ghi cấu hình hiện tại và có probe HTTPS được chủ host phê duyệt cho hostname qua loopback.
+2. Chép dòng nhận diện virtual host, điều kiện `return 403` và hai location probe trong bản xem trước vào virtual host có `server_name <hostname>;`. Hai probe dành riêng có phản hồi 200 kèm phiên bản và 403 cho URL thử khớp. Chúng cho phép helper xác nhận đúng virtual host và thế hệ worker sau reload.
+3. Gắn điều kiện `if=$...` vào `access_log` hiện có ở cấp `server` và mọi `location` có log riêng, kể cả đích `error_page`. Giữ định dạng và đích log. Chép `proxy_hide_header X-Origin-URL-Blocklist;` vào các location proxy tới QuangIT. Nếu lọc cả 403 do Hệ thống trả, khai báo `URL_BLOCKLIST_TRUSTED_PROXY_CIDRS` cho socket peer nội bộ tin cậy. Giữ dấu qua proxy nội bộ nếu có lọc ở lớp tiếp theo.
+4. Quy trình áp dụng kiểm tra digest của include, chạy `nginx -t`, dùng lock triển khai có sẵn và đọc biên nhận Nginx Manager. Nếu reload hoặc probe lỗi, helper khôi phục bản trước và thử lại probe. Nếu file hoặc ràng buộc virtual host thay đổi ngoài quy trình, đối soát lỗi trước khi áp dụng lại. Giữ include và hai location qua deploy hoặc tái sinh cấu hình. aaPanel, Fleet và container thiếu đường áp dụng đã xác minh tiếp tục dùng bản xem trước với bộ quản lý tương ứng.
+
+## Áp dụng trên Cloudflare
+
+- Dùng kết nối Cloudflare của Trung tâm phòng thủ. Token cần quyền đọc zone/DNS và ghi Rulesets theo đúng zone. Phiên bản giữ nhận diện sở hữu riêng theo hostname/zone. Thao tác tạo, sửa và xóa chỉ nhắm các rule Blocklist, giữ các rule thủ công và cách ly IP.
+- Kiểm tra quota trước khi ghi. Khi có rule `Skip` đang bật, luồng áp dụng dừng để chủ zone xác minh thứ tự WAF. Khi kết quả ghi chưa rõ, giữ biên bản để đọc lại cấu hình và tiếp tục mà không tạo trùng. HTTP 429 tạm ngừng ghi tới thời hạn `Retry-After`. Khi Cloudflare từ chối xác định sau một phần thay đổi, hệ thống thử khôi phục các rule đã sở hữu và đọc lại kết quả.
+- Trạng thái **Ruleset đã đối chiếu** xác nhận cấu hình qua API. Nghiệm thu lưu lượng cần probe tại hostname Cloudflare proxied và bằng chứng WAF xác nhận rule đó chặn. Để thôi chặn, tắt quy tắc rồi áp dụng trên mỗi đích. Nếu đích còn ở phiên bản cũ, trang hiển thị khả năng rule cũ còn hiệu lực.
+- Gỡ rule đang quản lý và đối soát trước khi đổi zone, tắt kết nối hoặc xóa token. Nếu hostname rời danh sách vận hành, tắt/xóa quy tắc của hostname đó rồi áp dụng cấu hình rỗng trên các đích đã ghi nhận. Khi chỉ chọn lớp biên, Admin phải xác nhận rằng request có thể đi tiếp trước khi đích áp dụng và xác minh.
 
 ## Kiểm thử
 
 - `node --require ./test/helpers/env.js --test test/unit/url-blocklist.test.js` chạy mẫu đường dẫn, middleware sớm, phân quyền, generator và kiểm tra zone qua fixture.
+- `test/unit/url-blocklist-delivery.test.js` chạy fixture Cloudflare cho quyền, quota, Skip, drift, timeout, 429, khôi phục và dọn rule. Fixture Nginx kiểm tra binding, preflight, biên nhận và probe host.
 - `test/integration/url-blocklist-mongo-redis.test.js` dùng MongoDB trên loopback với database `url_blocklist_test` và Redis loopback dùng riêng. Truyền `URL_BLOCKLIST_TEST_MONGO` và `URL_BLOCKLIST_TEST_REDIS` tương ứng. Fixture chạy hai tiến trình web, bộ thu trace cục bộ và Redis Monitor.
-- Nghiệm thu trên hostname triển khai cần kiểm tra từng ingress, quyền ghi WAF, log qua nhiều proxy và đối chiếu phiên bản từng node. Lựa chọn Nginx/Cloudflare đi cùng Hệ thống hiển thị **Áp dụng một phần** khi lớp biên đang ở chế độ xem trước. Quy tắc chỉ chọn lớp biên có thể lưu nháp.
+- Nghiệm thu trên hostname triển khai cần kiểm tra từng ingress, quyền ghi WAF, log qua nhiều proxy và đối chiếu phiên bản từng node. Cloudflare vẫn hiển thị **Áp dụng một phần** khi đi cùng Hệ thống và mới kiểm chứng ruleset bằng API. Quy tắc chỉ chọn lớp biên hiển thị **Chờ xác minh lớp biên** cho tới khi có bằng chứng thực thi thích hợp.

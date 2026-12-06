@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 VERSION = 1
 POLICY = Path('/www/server/app-update/nginx-manager.json')
@@ -579,6 +580,54 @@ def config_postflight(item, candidate, existing, before):
     else:
         fail('configuration_postflight_failed')
     origin_probes()
+    blocklist_postflight(candidate)
+
+
+def blocklist_probe(candidate):
+    if not candidate or not candidate.startswith('# URL Blocklist managed site '):
+        return None
+    marker = re.match(r'\A# URL Blocklist managed site ([a-z0-9.-]{1,253})\n# URL Blocklist revision (0|[1-9][0-9]{0,15})\n', candidate)
+    if not marker:
+        fail('invalid_blocklist_probe')
+    site, revision = marker.groups()
+    for approved in policy().get('probes', [])[:4]:
+        if not isinstance(approved, dict) or set(approved) != {'url', 'resolve'}:
+            continue
+        if not isinstance(approved['url'], str) or not isinstance(approved['resolve'], str):
+            continue
+        url = urlsplit(approved['url'])
+        if url.scheme != 'https' or not re.fullmatch(re.escape(site) + r'(?::[0-9]{1,5})?', url.netloc):
+            continue
+        try:
+            port = url.port or 443
+        except ValueError:
+            continue
+        if approved['resolve'] != f'{site}:{port}:127.0.0.1':
+            continue
+        suffix = hashlib.sha256(site.encode()).hexdigest()[:20]
+        return (f'https://{site}:{port}/.well-known/quangit-url-blocklist/{suffix}', approved['resolve'], revision)
+    fail('blocklist_probe_target_not_approved')
+
+
+def blocklist_postflight(candidate):
+    probe = blocklist_probe(candidate)
+    if not probe:
+        return
+    base, resolve, revision = probe
+    end, stable = time.monotonic() + 15, 0
+    while time.monotonic() < end:
+        common = ['curl', '--silent', '--max-time', '2', '--resolve', resolve, '--dump-header', '-',
+                  '--output', '/dev/null', '--write-out', '\n%{http_code}']
+        ready_code, ready = command(common + [base + '/ready'], timeout=3, okay=True)
+        block_code, blocked = command(common + [base + '/blocked?verify=1'], timeout=3, okay=True)
+        observed = re.findall(r'^X-URL-Blocklist-Revision: ([0-9]+)\s*$', ready, re.I | re.M)
+        verified = (ready_code == block_code == 0 and observed == [revision] and
+                    ready.endswith('\n200') and blocked.endswith('\n403'))
+        stable = stable + 1 if verified else 0
+        if stable >= 3:
+            return
+        time.sleep(0.25)
+    fail('blocklist_postflight_failed')
 
 
 def origin_probes():
@@ -810,6 +859,8 @@ def preview(body):
             if item.get('state') == 'active' and not policy().get('probes'):
                 fail('configuration_probe_required')
             detail = existing_config(item, params)
+            if blocklist_probe(detail['candidate']):
+                blocklist_postflight(detail['previous'])
         else:
             path, candidate = validate_site(params)
             trusted(path.parent)
