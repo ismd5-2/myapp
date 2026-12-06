@@ -67,20 +67,30 @@ function productionAppJwt(array $credentials): string
     return $jwt . '.' . $b64($sig);
 }
 
+function productionAppTokenResponse(array $credentials, array $scope, callable $request): array
+{
+    return $request('connect_github_app', productionAppJwt($credentials), 'POST',
+        '/app/installations/' . $credentials['installationId'] . '/access_tokens', $scope);
+}
+
 function productionAppIssueToken(array $credentials, array $scope, callable $request): string
 {
-    $response = $request('connect_github_app', productionAppJwt($credentials), 'POST',
-        '/app/installations/' . $credentials['installationId'] . '/access_tokens', $scope);
-    return productionInstallationTokenFromResponse($response);
+    return productionInstallationTokenFromResponse(productionAppTokenResponse($credentials, $scope, $request));
+}
+
+function productionAppTokenScope(int $repositoryId, array $permissions): array
+{
+    if ($repositoryId < 1) throw new ProductionUpdateFailure('verify_repository', 'invalid_repository', 422);
+    $scope = ['repository_ids' => [$repositoryId]];
+    if ($permissions !== []) $scope['permissions'] = $permissions;
+    return $scope;
 }
 
 function productionAppToken(array $credentials, array $permissions = [], ?callable $request = null,
     int $repositoryId = PRODUCTION_REPOSITORY_ID): string
 {
-    if ($repositoryId < 1) throw new ProductionUpdateFailure('verify_repository', 'invalid_repository', 422);
-    $scope = ['repository_ids' => [$repositoryId]];
-    if ($permissions !== []) $scope['permissions'] = $permissions;
-    return productionAppIssueToken($credentials, $scope, $request ?? 'productionAppRequest');
+    return productionAppIssueToken($credentials, productionAppTokenScope($repositoryId, $permissions),
+        $request ?? 'productionAppRequest');
 }
 
 function productionAppInstallation(array $credentials, callable $request): array
@@ -1314,7 +1324,7 @@ function productionAppOperation(string $action, array $input, ?callable $inspect
                 productionWrite($vault . '/' . PRODUCTION_APP_RECORD, $state);
                 ($publish ?? 'productionAppPublishIdentity')($candidate, $state['revision'] + 1);
                 if ($active !== []) $state['previous'] = $active;
-                $state['active'] = $candidate;
+                $state['active'] = $candidate + ['appliedRevision' => $state['revision'] + 1];
                 unset($state['draft'], $state['pending']);
             }
         }
