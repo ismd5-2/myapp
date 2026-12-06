@@ -2,6 +2,27 @@
 
 **Ngày chốt: 27/11/2026, giờ Việt Nam.** Đây là tài liệu bàn giao kỹ thuật độc lập, dành cho Codex không có lịch sử chat. Đọc hết tài liệu trước khi sửa. Không coi trạng thái lịch sử là trạng thái runtime hiện tại. Tài liệu không cấp quyền merge, deploy, thay đổi production, bật readiness hoặc xóa workflow.
 
+## Chuyển chủ repository · 2026-11-28 UTC
+
+GitHub xác nhận `ismd5-1/myapp` vẫn là repository private
+`1414460988`, owner ID `362346202`, với `main` tại
+`899f5d84c765e59d494a8bebb79fb8ffd1dea6e2`. Đường dẫn cũ hiện chuyển
+hướng về cùng repository. Admission lifecycle và preflight ghim slug,
+repo ID và owner ID mới. Bộ kiểm thử từ chối identity của chủ cũ và
+xác minh truy vấn PR dùng owner hiện tại.
+
+Credential chỉ đọc hiện có trên VPS3 trả HTTP 404 khi đọc Metadata,
+Actions, runner, biến Actions và PR dưới slug mới. Cần một fine-grained
+PAT của resource owner `ismd5-1`, chọn riêng repository `myapp` với
+Metadata, Actions, Administration, Variables và Pull requests ở mức đọc.
+Lưu trên VPS3 tại `/root/quangit-admission-read.token`, root sở hữu, mode
+`0600`. Sau đó chạy lại `verify-access` và `cutover-preflight` để đọc
+các cờ thực tế. Các gate nghiệm thu độc lập vẫn áp dụng.
+
+Trên nhánh CI, 15 ca Python lifecycle và 55 ca Node liên quan đều qua.
+Test Registry khớp 803 mục. Bằng chứng Node SHA-256
+`a873e66c043437d36d479e90367581dfd110d5bc190ada21c2df463c982383ad`.
+
 Kết quả đối chiếu mới nhất, bằng chứng kiểm thử và trạng thái từng mục CI-F01–F15 nằm trong [checklist cutover](CI_CUTOVER_CHECKLIST.md#cập-nhật-triển-khai-codex--27112026-ict). Các SHA, slug và ước lượng ở phần dưới ghi lại thời điểm bàn giao.
 
 CI-F05 đã pass trên VPS3 với token chuyên dụng và binary `gh` đúng pin. CLI xác minh cả 5 quyền đọc và trả `readinessAuthorized: false`. Xem [kiểm tra trực tiếp](CI_CUTOVER_CHECKLIST.md#ci-f05--preflight-trực-tiếp-trên-vps3).

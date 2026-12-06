@@ -174,8 +174,8 @@ class LifecycleTests(unittest.TestCase):
         g=m.GitHub("fake")
         good={"id":m.REPO_ID,"private":True,"full_name":m.REPO,
               "default_branch":"main","owner":{"id":m.OWNER_ID}}
-        for row in [{**good,"id":1},{**good,"private":False},{**good,"full_name":"issbase64/myapp"},
-                    {**good,"owner":{"id":361284320}},{**good,"default_branch":"other"}]:
+        for row in [{**good,"id":1},{**good,"private":False},{**good,"full_name":"issrsa/myapp"},
+                    {**good,"owner":{"id":361655344}},{**good,"default_branch":"other"}]:
             with patch.object(g,"api",return_value=row):
                 with self.assertRaises(m.LifecycleError):g.identity()
         with patch.object(g,"api",return_value=good):
