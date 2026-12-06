@@ -111,7 +111,7 @@ test("large streamed uploads can outlive the normal body deadline while ordinary
     });
   require("../../services/httpServerTimeouts")(server, { bodyMs: 30, idleMs: 1000 });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  const send = (path, contentType) =>
+  const send = (path, contentType, finishStream = false) =>
     new Promise((resolve, reject) => {
       const request = http.request(
         {
@@ -127,14 +127,19 @@ test("large streamed uploads can outlive the normal body deadline while ordinary
         }
       );
       request.on("error", reject);
+      request.setTimeout(2000, () => request.destroy(new Error("fixture response timed out")));
+      if (finishStream) {
+        server.once("request", () => {
+          setTimeout(() => {
+            if (!request.destroyed) request.end("b");
+          }, 80);
+        });
+      }
       request.write("a");
-      setTimeout(() => {
-        if (!request.destroyed) request.end("b");
-      }, 80);
     });
   try {
     assert.equal(await send("/ordinary", "application/json"), 408);
-    assert.equal(await send("/api/addons/file-manager/files/upload", "application/octet-stream"), 200);
+    assert.equal(await send("/api/addons/file-manager/files/upload", "application/octet-stream", true), 200);
     assert.equal(await send("/api/addons/file-manager/files/upload", "application/json"), 408);
   } finally {
     server.closeAllConnections();
