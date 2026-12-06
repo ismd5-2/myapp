@@ -31,7 +31,6 @@ const coreViews = [
   "trash",
   "api",
   "webhooks",
-  "jobs",
   "modules",
   "cache",
   "database",
@@ -43,6 +42,11 @@ const coreViews = [
   "incidents",
   "tracing",
   "guide"
+];
+const taskCenterViews = [
+  ["queue", "[data-ui3-core-jobs]"],
+  ["events", "[data-ui3-core-events]"],
+  ["github", "[data-task-center-rows]"]
 ];
 test(
   "UI6 actual Admin/Core modules: complete route matrix, dynamic components, image staging, form payload and reader grants",
@@ -225,6 +229,23 @@ test(
                 view
               );
               await check(page, stage);
+              if (view === "tasks") {
+                for (const [taskTab, selector] of taskCenterViews) {
+                  limiter.reset();
+                  stage = `${lang}/${mode}/${width} tasks/${taskTab}`;
+                  const url = "/admin?tab=tasks&taskTab=" + taskTab;
+                  assert.equal(await page.evaluate(href => App.navigate(href), url), true, stage + " navigation");
+                  await page.waitForFunction(
+                    tab =>
+                      document.querySelector("[data-admin-root]")?.dataset.adminView === "tasks" &&
+                      new URLSearchParams(location.search).get("taskTab") === tab,
+                    {},
+                    taskTab
+                  );
+                  await page.waitForSelector(selector, { visible: true });
+                  await check(page, stage);
+                }
+              }
               if (view === "site")
                 for (const key of ["login", "announcement", "smtp", "email", "basic"]) {
                   await page.$eval(`[data-site-settings-tab="${key}"]`, element => element.click());
@@ -265,7 +286,7 @@ test(
             }
             await context.close();
             console.log(
-              `UI6 actual ${lang}/${mode}/${width}: ${views.length} Admin + ${coreViews.length} Core sections PASS`
+              `UI6 actual ${lang}/${mode}/${width}: ${views.length} Admin + ${coreViews.length} Core + ${taskCenterViews.length} Task Center sections PASS`
             );
           }
       assert.deepEqual(unexpectedWrites, [], "opening/initializing Admin controls must not submit mutations");
