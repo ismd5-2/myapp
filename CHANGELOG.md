@@ -3,6 +3,7 @@
 - Production có forced command riêng để đọc bằng chứng CI của repository Public hoặc Private đã áp dụng. Phiên broker xác minh App, biên nhận kết nối và danh tính repository, cấp token đọc giới hạn theo đúng ID và giữ token trên máy Production.
 - Scheduler có chế độ GitHub App, cô lập công việc theo repository và chỉ công bố kết quả khi context được broker xác nhận. `status` và `retention-plan` đọc snapshot mà không mở SQLite.
 - Admin hiển thị revision nguồn/App đang áp dụng, revision quangpro đã xác nhận, SHA runtime và trạng thái receiver, scheduler, timer từ snapshot đã ký.
+- Bộ cài tự chuẩn bị khóa SSH chuyên dụng cho observer nếu còn thiếu. Cấu hình được ghi sau khi broker xác nhận kết nối và được giữ khi chạy lại.
 
 ## 1.96.2 — Tiến độ CI trong Trung tâm tác vụ
 

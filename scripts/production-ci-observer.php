@@ -420,6 +420,12 @@ final class CiObserverSession
     {
         $op = $request['op'] ?? null;
         if ($this->finished) throw new CiObserverFailure('protocol', 'observer_session_finished', 409);
+        if ($op === 'probe') {
+            ciObserverFields($request, []);
+            if ($this->opened) throw new CiObserverFailure('protocol', 'observer_invalid_arguments', 422);
+            $this->finished = true;
+            return ['version' => CI_OBSERVER_VERSION, 'authority' => 'observation_only'];
+        }
         if ($op === 'open') {
             ciObserverFields($request, ['version', 'passId']);
             if ($this->opened || $request['version'] !== CI_OBSERVER_VERSION || !is_string($request['passId']) ||
@@ -525,7 +531,7 @@ function ciObserverServe(CiObserverSession $session, int $deadline, int &$remain
             throw new CiObserverFailure('protocol', 'observer_invalid_request', 422);
         }
         ciObserverWrite(['ok' => true] + $session->dispatch($request), $remaining);
-        if ($request['op'] === 'finish') return;
+        if (in_array($request['op'], ['finish', 'probe'], true)) return;
     }
     throw new CiObserverFailure('protocol', 'observer_budget_exhausted');
 }

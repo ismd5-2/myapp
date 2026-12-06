@@ -628,3 +628,12 @@ test("broker client pins host and translates admission reads to bounded operatio
     ["open", "pulls", "finish"]
   );
 });
+
+test("observer setup installs a missing SSH identity and preserves working enrollment", t => {
+  if (process.platform !== "linux") return t.skip("OpenSSH provisioning targets Linux hosts");
+  const { spawnSync } = require("node:child_process");
+  const fixture = path.join(__dirname, "../fixtures/ci-observer-ssh-provision.py");
+  const result = spawnSync("python3", ["-B", fixture], { encoding: "utf8", timeout: 15000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+});

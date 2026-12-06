@@ -37,6 +37,7 @@ files=(
   scripts/ci-editor-policy.cjs
   scripts/ci-observer-client.cjs
   scripts/ci-observer-context.cjs
+  scripts/setup-ci-observer-ssh.py
   scripts/ci-public-source.cjs
   scripts/ci-required-suites.cjs
   scripts/ci-workflow-scope.js

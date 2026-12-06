@@ -468,6 +468,8 @@ function syncRuntime(): void
         APP_DIR . '/scripts/production-updates.php' => RUNTIME_DIR . '/production-updates.php',
         APP_DIR . '/scripts/production-provision.php' => RUNTIME_DIR . '/production-provision.php',
         APP_DIR . '/scripts/production-app.php' => RUNTIME_DIR . '/production-app.php',
+        APP_DIR . '/scripts/production-ci-observer.php' => RUNTIME_DIR . '/production-ci-observer.php',
+        APP_DIR . '/scripts/setup-ci-observer-ssh.py' => RUNTIME_DIR . '/setup-ci-observer-ssh.py',
         APP_DIR . '/scripts/production-profiles.php' => RUNTIME_DIR . '/production-profiles.php',
         APP_DIR . '/scripts/load-balancer-agent.php' => RUNTIME_DIR . '/load-balancer-agent.php',
         APP_DIR . '/scripts/lb-a.php' => RUNTIME_DIR . '/lb-a.php',

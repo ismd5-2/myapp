@@ -37,6 +37,11 @@ $write = static function (array $record, array $app) use ($provisionFile, $appFi
 $binding = static fn () => ciObserverBinding($dir, $dir);
 
 try {
+    $unexpected = static fn () => throw new RuntimeException('probe read credentials or GitHub');
+    $probe = new CiObserverSession($unexpected, $unexpected, static fn () => 1);
+    rejected('observer_invalid_arguments', static fn () => $probe->dispatch(['op' => 'probe', 'target' => 'example.test']));
+    check($probe->dispatch(['op' => 'probe']) === ['version' => 1, 'authority' => 'observation_only'], 'probe transport');
+    rejected('observer_session_finished', static fn () => $probe->dispatch($open));
     foreach (['public', 'private'] as $visibility) {
         $private = $visibility === 'private';
         $id = $private ? 7123 : PRODUCTION_REPOSITORY_ID;
