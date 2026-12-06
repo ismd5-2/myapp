@@ -1581,7 +1581,7 @@ Cập nhật/rollback thủ công còn cần kiểm tra workflow **CI** (`ci.yml
 
 Không tạo lại/ghi đè khóa nếu đã có updater. Nếu PHP ở đường dẫn khác `/usr/bin/php`, sửa đường dẫn forced-command cho đúng.
 
-Khi cài kênh quan sát CI qua GitHub App, thêm `setup-ci-observer-ssh.py ensure` vào quy trình provisioning sau khi có SSH quản trị đã xác thực cho hai máy. Bước này tạo và cài khóa scheduler nếu thiếu, kiểm tra kết nối rồi lưu cấu hình. Xem [hướng dẫn observer](docs/CI_OBSERVER_BROKER.md) để cấu hình địa chỉ nội bộ, đóng gói theo source SHA, giữ snapshot SQLite nhất quán và chuyển hoặc khôi phục drop-in systemd.
+Khi cài kênh quan sát CI qua GitHub App, chờ pipeline Production cài broker và bộ cài SSH của đúng commit vào `/www/server/app-update`. Thêm `setup-ci-observer-ssh.py ensure` vào quy trình provisioning sau khi có SSH quản trị đã xác thực cho hai máy. Bước này tạo và cài khóa scheduler nếu thiếu, kiểm tra kết nối rồi lưu cấu hình. Xem [hướng dẫn observer](docs/CI_OBSERVER_BROKER.md) để cấu hình địa chỉ nội bộ, đóng gói theo source SHA, giữ snapshot SQLite nhất quán và chuyển hoặc khôi phục drop-in systemd.
 
 Sửa `.env`:
 

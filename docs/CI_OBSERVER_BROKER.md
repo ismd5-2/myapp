@@ -29,7 +29,7 @@ Broker POST một installation token giới hạn đúng repository ID với dan
 
 ## Cài đặt kênh SSH trên Lab trước khi đưa vào vận hành
 
-Production cần PHP CLI với `openssl`, `posix` và `curl`. Bộ cài dùng Python 3 và OpenSSH. `deploy.sh` đặt broker và helper vào `/www/server/app-update`; bundle chứa helper tương ứng cho quangpro. Cài hai phần từ cùng source SHA trước khi cấu hình SSH.
+Production cần PHP CLI với `openssl`, `posix` và `curl`. Bộ cài dùng Python 3 và OpenSSH. Luồng phát hành AWS và `deploy.sh` đặt broker và helper vào `/www/server/app-update`. Bundle chứa helper tương ứng cho quangpro. Cài hai phần từ cùng source SHA trước khi cấu hình SSH.
 
 Trong quy trình provisioning, gọi `ensure` từ máy đã có quyền SSH quản trị trên **cả hai host**. Hai SSH alias cần có host key đã được xác minh và quyền chạy helper cài đặt qua `sudo -n`. Nếu kết nối quản trị đã dùng root, truyền rõ `root@quangpro-admin` hoặc `root@production-admin`. Có thể gọi bước này trong mỗi lượt setup.
 
