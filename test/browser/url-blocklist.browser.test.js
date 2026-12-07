@@ -130,6 +130,13 @@ test(
       if (width === 320) {
         await press(page, "#defense-pane-blocklist button", "url_blocklist.add");
         await page.waitForSelector(".modal.show");
+        const nginxSwitch = ".modal.show .form-switch input";
+        assert.equal(await page.$eval(nginxSwitch, input => input.disabled && !input.checked), true);
+        const nginxChoice = ".modal.show fieldset label:nth-of-type(2) input";
+        await page.click(nginxChoice);
+        assert.equal(await page.$eval(nginxSwitch, input => input.checked), true);
+        await page.click(nginxChoice);
+        assert.equal(await page.$eval(nginxSwitch, input => input.disabled && !input.checked), true);
         await page.type(".modal.show input.form-control", "/fixture-only");
         await page.$eval(".modal.show .modal-body > label.d-block .form-check-input", field => {
           field.checked = true;
@@ -170,6 +177,31 @@ test(
           )
         );
         assert.match(await page.$eval(".modal.show details pre", el => el.textContent), /URL Blocklist revision 0/);
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".modal.show", { hidden: true });
+      }
+      if (writable) {
+        await press(page, "#defense-pane-blocklist button", "url_blocklist.automation");
+        await page.waitForFunction(() => !!document.querySelector(".modal.show textarea"));
+        assert.equal(
+          await page.evaluate(() => {
+            const modal = document.querySelector(".modal.show");
+            const labels = [...modal.querySelectorAll("label")];
+            return (
+              ["Nginx", "Cloudflare", App.t("url_blocklist.system")].every(layer =>
+                labels.some(
+                  label => label.textContent.trim() === layer && label.querySelector('input[type="checkbox"]')
+                )
+              ) &&
+              labels.some(
+                label =>
+                  label.textContent.trim() === App.t("url_blocklist.sensitive_enabled") &&
+                  !label.querySelector("input").checked
+              )
+            );
+          }),
+          true
+        );
         await page.keyboard.press("Escape");
         await page.waitForSelector(".modal.show", { hidden: true });
       }
