@@ -1,0 +1,108 @@
+const { createHash } = require("node:crypto");
+const matcher = require("./urlBlocklistMatcher");
+
+const kind = "security.url_blocklist.delivery";
+const lockKey = "security:url-blocklist";
+const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const signature = rule => [rule.host, rule.path, rule.method].join(":");
+const targetKey = ({ layer, host, target }) => [layer, host, target].join(":");
+const layerRules = (rules, host, layer) =>
+  rules
+    .filter(rule => rule.enabled && rule.host === host && rule.layers.includes(layer))
+    .map(rule => ({ path: rule.path, method: rule.method }))
+    .sort((a, b) => a.path.localeCompare(b.path) || a.method.localeCompare(b.method));
+
+function effectiveRules(rules, holds = []) {
+  const byScope = new Map(rules.filter(rule => rule.enabled).map(rule => [signature(rule), rule]));
+  for (const hold of holds) {
+    const key = signature(hold);
+    const rule = byScope.get(key);
+    if (rule) byScope.set(key, { ...rule, layers: [...new Set([...rule.layers, ...hold.layers])] });
+  }
+  return [...byScope.values()];
+}
+
+function transitionHolds(before, after, holds = [], actor) {
+  const previous = new Map(before.filter(rule => rule.enabled).map(rule => [signature(rule), rule]));
+  const prior = new Map(holds.map(hold => [signature(hold), hold]));
+  return after.flatMap(rule => {
+    const key = signature(rule);
+    const old = previous.get(key);
+    if (!rule.enabled || !old) return [];
+    const { host, path, method } = rule;
+    const previousHold = prior.get(key);
+    const retained = (previousHold?.layers || []).filter(layer => !rule.layers.includes(layer));
+    const added = rule.layers.filter(layer => !old.layers.includes(layer));
+    const removed = added.length ? old.layers.filter(layer => !rule.layers.includes(layer)) : [];
+    const layers = [...new Set([...retained, ...removed])];
+    const replacement = [...new Set([...(previousHold?.replacement || []), ...added])].filter(layer =>
+      rule.layers.includes(layer)
+    );
+    return layers.length
+      ? [{ host, path, method, layers, replacement, actor: added.length ? String(actor) : previousHold?.actor }]
+      : [];
+  });
+}
+
+function bindings(settings) {
+  return settings.flatMap(item => [
+    ...item.nginx.map(target => ({ layer: "nginx", host: item.host, target })),
+    ...(item.zone ? [{ layer: "cloudflare", host: item.host, target: item.zone }] : [])
+  ]);
+}
+
+function planIntents({ current, next, actor, forceHost }) {
+  const before = effectiveRules(current.rules, current.holds);
+  const after = effectiveRules(next.rules, next.holds);
+  const previousTargets = new Set(bindings(current.automation || []).map(targetKey));
+  const intents = new Map((current.intents || []).map(intent => [targetKey(intent), intent]));
+  const changed = [];
+  for (const binding of bindings(next.automation || [])) {
+    const { host, layer } = binding;
+    const key = targetKey(binding);
+    const earlier = layerRules(before, host, layer);
+    const later = layerRules(after, host, layer);
+    if (
+      same(earlier, later) &&
+      !(later.length && !previousTargets.has(key)) &&
+      !(forceHost === host && intents.has(key))
+    )
+      continue;
+    const intent = { ...binding, revision: next._id, actor: String(actor), createdAt: next.createdAt || new Date() };
+    intents.set(key, intent);
+    changed.push(intent);
+  }
+  const allowed = new Set(bindings(next.automation || []).map(targetKey));
+  return { changed, intents: [...intents.values()].filter(intent => allowed.has(targetKey(intent))) };
+}
+
+function jobKey(intent) {
+  const id = createHash("sha256").update(targetKey(intent)).digest("hex");
+  return kind + ":" + id + ":" + intent.revision;
+}
+
+function candidateAllowed(rule, settings, exclusions, rules) {
+  const key = signature(rule);
+  return (
+    settings?.sensitiveEnabled &&
+    !settings.paused &&
+    settings.catalog.includes(rule.path) &&
+    !exclusions.includes(key) &&
+    !rules.some(item => item.host === rule.host && item.path === rule.path)
+  );
+}
+
+module.exports = {
+  bindings,
+  candidateAllowed,
+  effectiveRules,
+  jobKey,
+  kind,
+  layerRules,
+  lockKey,
+  planIntents,
+  same,
+  signature,
+  targetKey,
+  transitionHolds
+};

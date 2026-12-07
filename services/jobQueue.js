@@ -137,7 +137,8 @@ async function execute(job, guard) {
     const cancelled = job.name === "storage.copy" && error?.code === "task_user_cancelled";
     const terminal = cancelled || job.attempts >= job.maxAttempts || error?.code === "job_runtime_timeout";
     const status = cancelled ? "cancelled" : terminal ? "failed" : "retry";
-    const retryDelay = Math.min(300000, 1000 * 2 ** Math.max(0, job.attempts - 1));
+    const backoff = Math.min(300000, 1000 * 2 ** Math.max(0, job.attempts - 1));
+    const retryDelay = Math.max(backoff, Math.min(30 * 86400000, Number(error?.retryDelayMs) || 0));
     // Token/expiry fencing prevents stale workers from completing or retrying newer runs.
     const updated = await CoreJob.updateOne(guard.filter(), {
       $set: {

@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- Danh sách chặn URL có tự đồng bộ với Nginx và Cloudflare khi lưu, tắt, xóa hoặc khôi phục quy tắc. Có công tắc tự thêm đường dẫn nhạy cảm đã duyệt, chọn độc lập từng lớp, ngoại lệ khi xóa và lịch sử áp dụng. [Hướng dẫn](docs/URL_BLOCKLIST.md#tự-động-hóa-theo-hostname)
+
 - Gộp hàng đợi và sự kiện hệ thống vào Trung tâm tác vụ. GitHub có danh sách riêng và mở chi tiết toàn màn hình khi chọn Xem. Bổ sung các lần chạy liên quan, dòng thời gian dùng nhãn vi/en và số tác vụ tự cập nhật trên header Admin.
 
 - Nginx Manager có thể tự nạp lại include URL Blocklist từ bản đã xác minh khi container ứng dụng Production khởi động và tệp quản lý bị thiếu. Tùy chọn được bật theo hostname trong policy của host.

@@ -173,6 +173,10 @@ async function request(path, { method = "GET", body } = {}) {
           }
           data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
         } else data = await response.json();
+        if (path === "/graphql") {
+          if (!data.data || data.errors?.length) throw providerFailure(response);
+          return data.data;
+        }
         if (data.success !== true) throw providerFailure(response);
         return data.result;
       })(),

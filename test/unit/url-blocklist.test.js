@@ -156,3 +156,64 @@ test("sample validation rejects unmanaged hostnames before reading the policy", 
   });
   await assert.rejects(policy.preview({ host, path: "/xmlrpc.php#fragment" }), { i18nKey: "errors.validation" });
 });
+
+{
+  const plan = require("../../services/urlBlocklistAutomation");
+
+  const automationHost = "blocklist.example.test";
+  const automationActor = "1".repeat(24);
+  const automationZone = "a".repeat(32);
+  const item = layers => ({ host: automationHost, path: "/closed", method: "*", enabled: true, layers });
+  const settings = [{ host: automationHost, nginx: ["primary"], zone: automationZone }];
+
+  test("changes produce one stable intent per edge and retain a cleanup intent even with no active rules", () => {
+    const initial = { _id: 1, rules: [], automation: settings };
+    const next = { _id: 2, rules: [item(["system", "nginx", "cloudflare"])], automation: settings };
+    const added = plan.planIntents({ current: initial, next, actor: automationActor });
+    assert.deepEqual(
+      added.changed.map(value => value.layer),
+      ["nginx", "cloudflare"]
+    );
+    assert.equal(new Set(added.changed.map(plan.jobKey)).size, 2);
+    const unchanged = plan.planIntents({
+      current: { ...next, intents: added.intents },
+      next: { ...next, _id: 3, rules: [{ ...next.rules[0], note: "new note" }] },
+      actor: automationActor
+    });
+    assert.equal(unchanged.changed.length, 0);
+    assert.deepEqual(unchanged.intents, added.intents);
+    const cleared = plan.planIntents({
+      current: { ...next, intents: added.intents },
+      next: { ...next, _id: 4, rules: [] },
+      actor: automationActor
+    });
+    assert.deepEqual(
+      cleared.changed.map(value => [value.layer, value.revision]),
+      [
+        ["nginx", 4],
+        ["cloudflare", 4]
+      ]
+    );
+  });
+
+  test("moving the same URL holds the old layer until replacement verification and deletion releases the hold", () => {
+    const before = [item(["system", "nginx"])];
+    const after = [item(["cloudflare"])];
+    const holds = plan.transitionHolds(before, after, [], automationActor);
+    assert.deepEqual(holds[0].layers, ["system", "nginx"]);
+    assert.deepEqual(holds[0].replacement, ["cloudflare"]);
+    assert.deepEqual(plan.effectiveRules(after, holds)[0].layers, ["cloudflare", "system", "nginx"]);
+    assert.deepEqual(plan.transitionHolds(after, [], holds, automationActor), []);
+    assert.deepEqual(plan.transitionHolds(before, [item(["system"])], [], automationActor), []);
+  });
+
+  test("automatic admission requires an approved exact path and respects both existing rules and exclusions", () => {
+    const rule = item(["system"]);
+    const policy = { sensitiveEnabled: true, catalog: [rule.path] };
+    assert.equal(plan.candidateAllowed(rule, policy, [], []), true);
+    assert.equal(plan.candidateAllowed(rule, { ...policy, paused: true }, [], []), false);
+    assert.equal(plan.candidateAllowed({ ...rule, path: "/other" }, policy, [], []), false);
+    assert.equal(plan.candidateAllowed(rule, policy, [plan.signature(rule)], []), false);
+    assert.equal(plan.candidateAllowed(rule, policy, [], [{ ...rule, enabled: false }]), false);
+  });
+}
