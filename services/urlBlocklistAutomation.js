@@ -1,5 +1,23 @@
 const { createHash } = require("node:crypto");
 const matcher = require("./urlBlocklistMatcher");
+const { isProbePath } = require("./trafficClassification");
+
+// Extra known probe paths qualify only after the application confirms no route matched.
+const defaultUnmatchedProbes = new Set(["/xmlrpc.php", "/wp-login.php", "/wp-admin/install.php"]);
+function safeAutomaticPath(path) {
+  return (
+    matcher.validPath(path) &&
+    !matcher.protectedRoute(path) &&
+    !/webhook|\/hooks(?:\/|$)|callback|ipn|payment|deposits|^\/api(?:\/|$)/i.test(path)
+  );
+}
+function detectedPathAllowed(path, reason, settings) {
+  if (!safeAutomaticPath(path)) return false;
+  if (reason === "sensitive_probe") return isProbePath(path);
+  if (reason === "approved_unmatched_path")
+    return defaultUnmatchedProbes.has(path.toLowerCase()) || (settings.catalog || []).includes(path);
+  return false;
+}
 
 const kind = "security.url_blocklist.delivery";
 const lockKey = "security:url-blocklist";
@@ -86,7 +104,7 @@ function candidateAllowed(rule, settings, exclusions, rules) {
   return (
     settings?.sensitiveEnabled &&
     !settings.paused &&
-    settings.catalog.includes(rule.path) &&
+    detectedPathAllowed(rule.path, rule.reason, settings) &&
     !exclusions.includes(key) &&
     !rules.some(item => item.host === rule.host && item.path === rule.path)
   );
@@ -95,6 +113,8 @@ function candidateAllowed(rule, settings, exclusions, rules) {
 module.exports = {
   bindings,
   candidateAllowed,
+  detectedPathAllowed,
+  safeAutomaticPath,
   effectiveRules,
   jobKey,
   kind,

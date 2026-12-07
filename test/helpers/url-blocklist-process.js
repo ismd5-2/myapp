@@ -7,6 +7,7 @@ const { AsyncLocalStorage } = require("node:async_hooks");
 const createApp = require("../../app");
 const cache = require("../../services/cache");
 const policy = require("../../services/urlBlocklist");
+const defense = require("../../services/securityDefense");
 
 async function main() {
   assert.match(process.env.URL_BLOCKLIST_TEST_MONGO || "", /^mongodb:\/\/127\.0\.0\.1:\d+\/url_blocklist_test$/);
@@ -20,6 +21,7 @@ async function main() {
   });
   await cache.init();
   await policy.init();
+  await defense.init();
   const app = createApp();
   const server = http.createServer((req, res) => requestScope.run(req, () => app(req, res)));
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
@@ -82,6 +84,7 @@ async function main() {
       await new Promise(resolve => server.close(resolve));
       await jobs.waitForActive();
       await policy.stop();
+      await defense.stop();
       await cache.stop();
       await mongoose.disconnect();
       await require("../../instrumentation").shutdown();

@@ -10,6 +10,11 @@
 
 - Thêm tab Danh sách chặn URL, lớp Hệ thống với snapshot MongoDB đồng bộ qua cache QuangIT, bản nháp XML-RPC và cấu hình xem trước cho Nginx/Cloudflare. Bổ sung áp dụng và đối soát qua Nginx Manager trên vhost đã chuẩn bị, cùng đồng bộ rule Cloudflare theo quyền sở hữu và phiên bản. [Hướng dẫn URL Blocklist](docs/URL_BLOCKLIST.md)
 
+## 1.98.1 — Tự động bảo vệ đường dẫn nhạy cảm
+
+- Sau khi bật tự động hóa theo hostname, Danh sách chặn URL nhận đường dẫn nhạy cảm được bộ dò xác nhận ngay cả khi danh mục để trống.
+- Trung tâm phòng thủ cách ly IP 300 phút từ lần dò thứ 11 trong 10 phút. Thẻ Giới hạn request mặc định thu gọn.
+
 ## 1.97.0 — Quan sát CI qua GitHub App
 
 - Production có forced command riêng để đọc bằng chứng CI của repository Public hoặc Private đã áp dụng. Phiên broker xác minh App, biên nhận kết nối và danh tính repository, cấp token đọc giới hạn theo đúng ID và giữ token trên máy Production.

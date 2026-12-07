@@ -630,7 +630,7 @@ async function activeActor(id) {
 }
 
 function saveOptions(input) {
-  const { host, nginx, cloudflare, catalog, sensitiveEnabled, paused } = input;
+  const { host, nginx, cloudflare, catalog = [], sensitiveEnabled, paused } = input;
   const layers = input.layers || [];
   if (
     !managedHosts().includes(host) ||
@@ -640,22 +640,16 @@ function saveOptions(input) {
     nginx.some(target => typeof target !== "string" || !(target === "primary" || /^[a-f0-9]{24}$/.test(target))) ||
     [cloudflare, sensitiveEnabled, paused].some(value => typeof value !== "boolean") ||
     !Array.isArray(layers) ||
-    layers.some(layer => !matcher.layers.includes(layer)) ||
-    !Array.isArray(catalog) ||
-    catalog.length > 50 ||
-    catalog.some(
-      path => !matcher.validPath(path) || matcher.protectedRoute(path) || effects(path).some(item => item !== "asset")
-    )
+    layers.some(layer => !matcher.layers.includes(layer))
   )
     invalid();
-  if (
-    sensitiveEnabled &&
-    (!catalog.length ||
-      !layers.length ||
-      (layers.includes("nginx") && !nginx.length) ||
-      (layers.includes("cloudflare") && !cloudflare))
-  )
-    invalid();
+  if (!Array.isArray(catalog) || catalog.length > 50 || catalog.some(path => !automation.safeAutomaticPath(path)))
+    throw new AppError(400, "url_blocklist.invalid_sensitive_catalog");
+  if (sensitiveEnabled && !layers.length) throw new AppError(400, "url_blocklist.sensitive_layers_required");
+  if (sensitiveEnabled && layers.includes("nginx") && !nginx.length)
+    throw new AppError(400, "url_blocklist.sensitive_nginx_required");
+  if (sensitiveEnabled && layers.includes("cloudflare") && !cloudflare)
+    throw new AppError(400, "url_blocklist.sensitive_cloudflare_required");
   return {
     host,
     nginx: [...nginx].sort(),
@@ -737,7 +731,7 @@ function observeSensitive(authority, url, reason) {
   const settings = automatedHosts.get(host);
   if (!settings) return;
   const path = matcher.requestPath(url);
-  if (!settings.catalog.includes(path)) return;
+  if (!automation.detectedPathAllowed(path, reason, settings)) return;
   const rule = { host, path, method: "*" };
   const key = automation.signature(rule);
   if (!signals.has(key) && signals.size < 100) signals.set(key, { ...rule, reason, generation: settings.generation });

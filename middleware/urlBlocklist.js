@@ -1,5 +1,7 @@
 const proxyaddr = require("proxy-addr");
 const { matches } = require("../services/urlBlocklistMatcher");
+const { isProbePath } = require("../services/trafficClassification");
+const { observeSensitivePath } = require("../services/securityDefense");
 
 const trustedProxyRanges = String(process.env.URL_BLOCKLIST_TRUSTED_PROXY_CIDRS || "")
   .split(",")
@@ -7,8 +9,9 @@ const trustedProxyRanges = String(process.env.URL_BLOCKLIST_TRUSTED_PROXY_CIDRS 
   .filter(Boolean);
 const trustedLogProxy = proxyaddr.compile(trustedProxyRanges);
 
-module.exports = (req, res, next) => {
+module.exports = async (req, res, next) => {
   if (!matches(req.headers.host, req.method, req.url)) return next();
+  if (isProbePath(req.path)) await observeSensitivePath(req);
   // Preserve the existing security headers installed before this middleware.
   res.set("Cache-Control", "no-store");
   // Use only the verified socket peer. The public-facing proxy strips this header.
