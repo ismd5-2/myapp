@@ -15,7 +15,7 @@ const actor = req => String(req.user._id);
 const newId = () => randomUUID().replaceAll("-", "");
 const cacheBatchSize = 25;
 const initialProgress = () => ({ accepted: 0, observations: [] });
-const operationComment = id => "QuangIT operation " + id;
+const operationComment = id => "Managed DNS operation " + id;
 
 function view(row) {
   const {

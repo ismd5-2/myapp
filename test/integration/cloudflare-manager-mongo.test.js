@@ -38,7 +38,7 @@ test(
       const records = store.get(match[1]);
       if (match[2] === "batch") {
         for (const row of options.body.posts) {
-          assert.ok(row.comment.startsWith("QuangIT operation "));
+          assert.ok(row.comment.startsWith("Managed DNS operation "));
           assert.equal(row.tags, undefined);
           const id = (++serial).toString(16).padStart(32, "0");
           records.set(id, { id, ...row, proxiable: true });
