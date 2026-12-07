@@ -1,4 +1,4 @@
-const { setTimeout: delay } = require("node:timers/promises");
+const timers = require("node:timers/promises");
 const Delivery = require("../models/UrlBlocklistDelivery");
 const AppError = require("./appError");
 const logger = require("./logger");
@@ -8,6 +8,13 @@ const updates = require("./systemUpdates");
 
 const instance = "system";
 const fail = (key, status = 409) => new AppError(status, "url_blocklist." + key);
+const bootstrapAttempts = 24;
+const bootstrapRetryReasons = new Set([
+  "host_release_changed",
+  "command_not_allowed",
+  "nginx_helper_required",
+  "host_release_unknown"
+]);
 let bootstrapController;
 
 async function bootstrap() {
@@ -17,15 +24,17 @@ async function bootstrap() {
   bootstrapController = controller;
   try {
     if (!(await updates.available())) return;
-    for (let attempt = 0; attempt < 24 && !controller.signal.aborted; attempt++) {
-      const { status } = await updates.run(
-        "admin-operations nginx-blocklist-bootstrap",
-        JSON.stringify({
-          release: releaseSha
-        })
-      );
+    const body = JSON.stringify({ release: releaseSha });
+    for (let attempt = 1; attempt <= bootstrapAttempts && !controller.signal.aborted; attempt++) {
+      const { status } = await updates.run("admin-operations nginx-blocklist-bootstrap", body).catch(error => {
+        // The source deployment installs the matching host helper after the App starts.
+        if (!bootstrapRetryReasons.has(error.vars?.reason)) throw error;
+        return { status: "busy" };
+      });
       if (status === "busy") {
-        await delay(10000, undefined, { signal: controller.signal, ref: false });
+        if (attempt < bootstrapAttempts) {
+          await timers.setTimeout(10000, undefined, { signal: controller.signal, ref: false });
+        }
         continue;
       }
       if (status === "restored" || status === "restored_config") {
@@ -37,7 +46,9 @@ async function bootstrap() {
     }
     if (!controller.signal.aborted) logger.warn("url_blocklist.nginx_bootstrap_busy");
   } catch (error) {
-    if (!controller.signal.aborted) logger.warn("url_blocklist.nginx_bootstrap_failed", { reason: error.i18nKey });
+    if (!controller.signal.aborted) {
+      logger.warn("url_blocklist.nginx_bootstrap_failed", { reason: error.vars?.reason || error.i18nKey });
+    }
   } finally {
     bootstrapController = null;
   }

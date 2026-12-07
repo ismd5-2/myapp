@@ -1,6 +1,7 @@
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const test = require("node:test");
+const AppError = require("../../services/appError");
 const Delivery = require("../../models/UrlBlocklistDelivery");
 const provider = require("../../services/cloudflareDefense");
 const cloudflare = require("../../services/urlBlocklistCloudflare");
@@ -320,20 +321,40 @@ test("Nginx fails closed if the binding is incomplete or candidate validation fa
   assert.equal(fixture.executions(), 0);
 });
 
-test("Nginx startup uses the primary host helper with the exact release and no rule data", async t => {
+test("Nginx startup waits for the matching primary helper and retries the same release", async t => {
   const release = "a".repeat(40);
   t.mock.method(require("../../services/releaseIdentity"), "current", () => ({
     environment: "production",
     releaseSha: release
   }));
   t.mock.method(updates, "available", async () => true);
+  const pause = t.mock.method(require("node:timers/promises"), "setTimeout", async () => {});
+  const warn = t.mock.method(require("../../services/logger"), "warn", () => {});
   const request = t.mock.method(updates, "run", async () => ({ status: "present" }));
+  request.mock.mockImplementationOnce(async () => {
+    throw new AppError(409, "nginx_manager.preflight_failed", { reason: "command_not_allowed" });
+  }, 0);
+  request.mock.mockImplementationOnce(async () => {
+    throw new AppError(409, "nginx_manager.stale", { reason: "host_release_changed" });
+  }, 1);
+  request.mock.mockImplementationOnce(async () => ({ status: "busy" }), 2);
   await nginx.bootstrap();
-  assert.equal(request.mock.callCount(), 1);
-  assert.deepEqual(request.mock.calls[0].arguments, [
-    "admin-operations nginx-blocklist-bootstrap",
-    JSON.stringify({ release })
-  ]);
+  assert.equal(request.mock.callCount(), 4);
+  assert.equal(pause.mock.callCount(), 3);
+  for (const call of request.mock.calls) {
+    assert.deepEqual(call.arguments, ["admin-operations nginx-blocklist-bootstrap", JSON.stringify({ release })]);
+  }
+
+  request.mock.mockImplementation(async () => {
+    throw new AppError(409, "nginx_manager.preflight_failed", { reason: "configuration_test_failed" });
+  });
+  await nginx.bootstrap();
+  assert.equal(request.mock.callCount(), 5);
+  assert.equal(pause.mock.callCount(), 3);
+  assert.deepEqual(
+    warn.mock.calls.map(call => call.arguments),
+    [["url_blocklist.nginx_bootstrap_failed", { reason: "configuration_test_failed" }]]
+  );
 });
 
 test("Nginx host probes require approved TLS loopback and both the revision header and blocking response", () => {
