@@ -116,6 +116,7 @@ const files = {
   "js/admin/mobile-app.js": {
     grants: ["settings.read"]
   },
+  "js/admin/cloudflare-manager.js": { grants: ["cloudflare.read"] },
   "js/admin/nginx.js": {
     grants: ["nginx.read"]
   },

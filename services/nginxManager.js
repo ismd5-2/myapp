@@ -150,7 +150,9 @@ function siteInput(body) {
     !body ||
     typeof body !== "object" ||
     Array.isArray(body) ||
-    Object.keys(body).some(k => !["key", "domain", "upstream", "port", "timeout", "maxBodyMiB"].includes(k))
+    Object.keys(body).some(
+      k => !["key", "domain", "upstream", "port", "timeout", "maxBodyMiB", "tlsProfile"].includes(k)
+    )
   )
     throw invalid();
   if (
@@ -159,7 +161,8 @@ function siteInput(body) {
     body.domain.length > 253 ||
     !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(body.domain) ||
     typeof body.upstream !== "string" ||
-    body.upstream.length > 80
+    body.upstream.length > 80 ||
+    (body.tlsProfile !== undefined && !/^[a-z][a-z0-9-]{0,39}$/.test(body.tlsProfile))
   )
     throw invalid();
   for (const [key, min, max] of [

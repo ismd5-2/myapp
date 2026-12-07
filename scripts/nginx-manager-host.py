@@ -493,6 +493,34 @@ def logs(item, body):
         os.close(fd)
 
 
+def managed_tls_paths(policy_config, name, domain):
+    profiles = policy_config.get('tlsProfiles', {})
+    if not isinstance(name, str) or not re.fullmatch(r'[a-z][a-z0-9-]{0,39}', name):
+        fail('invalid_tls_profile')
+    profile = profiles.get(name) if isinstance(profiles, dict) else None
+    if not isinstance(profile, dict):
+        fail('invalid_tls_profile')
+    domains = profile.get('domains', [])
+    if not isinstance(domains, list) or not any(
+            value == domain or (isinstance(value, str) and value.startswith('*.')
+                and domain.partition('.')[2] == value[2:]) for value in domains):
+        fail('tls_domain_not_approved')
+    paths = []
+    for key in ('certificate', 'privateKey'):
+        raw = profile.get(key, '')
+        if not isinstance(raw, str) or not re.fullmatch(r'/[A-Za-z0-9._/-]{1,250}', raw):
+            fail('invalid_tls_path')
+        trusted(Path(raw).parent)
+        path = Path(raw).resolve(strict=True)
+        if not any(path.is_relative_to(root) for root in ('/etc/letsencrypt/archive', '/etc/nginx/ssl', '/etc/ssl')):
+            fail('invalid_tls_path')
+        if not re.fullmatch(r'/[A-Za-z0-9._/-]{1,250}', str(path)) or not trusted(path).is_file():
+            fail('invalid_tls_path')
+        # The configured renewal path is retained after validating its current destination.
+        paths.append(raw)
+    return paths
+
+
 def validate_site(data):
     cfg = policy()
     key, domain = data.get('key', ''), data.get('domain', '')
@@ -510,6 +538,12 @@ def validate_site(data):
     if port not in cfg.get('listenPorts', [80]):
         fail('port_not_approved')
     content = MARKER + 'server {\n    listen ' + str(port) + ';\n    server_name ' + domain + ';\n    add_header X-Nginx-Manager-Revision "' + digest([data, upstream, hashlib.sha256(Path(__file__).read_bytes()).hexdigest()]) + '" always;\n    client_max_body_size ' + str(size) + 'm;\n    location / {\n        proxy_pass ' + upstream + ';\n        proxy_read_timeout ' + str(timeout) + 's;\n        proxy_http_version 1.1;\n        proxy_hide_header X-Nginx-Manager-Revision;\n        proxy_set_header Host $host;\n        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection "upgrade";\n    }\n}\n'
+    if 'tlsProfile' in data:
+        if port != 443:
+            fail('invalid_tls_port')
+        certificate, private_key = managed_tls_paths(cfg, data['tlsProfile'], domain)
+        content = content.replace('    listen 443;\n',
+            '    listen 443 ssl;\n    ssl_certificate ' + certificate + ';\n    ssl_certificate_key ' + private_key + ';\n', 1)
     return Path('/etc/nginx/conf.d/quangit-managed-' + key + '.conf'), content
 
 
@@ -968,6 +1002,13 @@ def preview(body):
             path, candidate = validate_site(params)
             trusted(path.parent)
             old = read(path) if path.exists() else None
+            if 'tlsProfile' in params:
+                if item.get('state') != 'active' or old is not None:
+                    fail('managed_tls_origin_unavailable')
+                _, dump = command([item['binary'], '-T', '-c', item['config']], limit=262144)
+                names = [name for group in re.findall(r'(?m)^\s*server_name\s+([^;]+);', dump) for name in group.split()]
+                if params['domain'] in names:
+                    fail('managed_site_already_exists')
             if old is not None and not old.startswith(MARKER):
                 fail('configuration_not_owned')
             detail = {'path': str(path), 'previous': old, 'candidate': candidate,
@@ -1138,15 +1179,18 @@ def release_capacity(plan):
 
 
 def route_check(candidate):
-    listen = re.search(r'^    listen ([0-9]+);$', candidate, re.M)
+    listen = re.search(r'^    listen ([0-9]+)( ssl)?;$', candidate, re.M)
     domain = re.search(r'^    server_name ([a-z0-9.-]+);$', candidate, re.M)
     revision = re.search(r'^    add_header X-Nginx-Manager-Revision "([a-f0-9]{64})" always;$', candidate, re.M)
     if not listen or not domain or not revision:
         fail('managed_template_changed')
     end, stable = time.monotonic() + 15, 0
     while time.monotonic() < end:
-        code, headers = command(['curl', '--fail', '--silent', '--max-time', '3', '--dump-header', '-', '--output', '/dev/null',
-            '--header', 'Host: ' + domain[1], 'http://127.0.0.1:' + listen[1] + '/'], timeout=4, okay=True)
+        base = ['curl', '--noproxy', '*', '--fail', '--silent', '--max-time', '3', '--dump-header', '-', '--output', '/dev/null']
+        args = (['--resolve', domain[1] + ':' + listen[1] + ':127.0.0.1',
+                 'https://' + domain[1] + ':' + listen[1] + '/'] if listen[2] else
+                ['--header', 'Host: ' + domain[1], 'http://127.0.0.1:' + listen[1] + '/'])
+        code, headers = command(base + args, timeout=4, okay=True)
         recognized = re.search(r'^X-Nginx-Manager-Revision: ' + revision[1] + r'\s*$', headers, re.I | re.M)
         stable = stable + 1 if code == 0 and recognized else 0
         if stable >= 3:
@@ -1329,7 +1373,10 @@ def dispatch(action, body):
             return package_info(item)
         if body.get('validate') is True:
             return validate_draft(item, body)
-        return {'items': config_files(item), 'upstreams': list(policy().get('upstreams', {})), 'ports': policy().get('listenPorts', [80])}
+        cfg = policy()
+        profiles = cfg.get('tlsProfiles', {})
+        return {'items': config_files(item), 'upstreams': list(cfg.get('upstreams', {})), 'ports': cfg.get('listenPorts', [80]),
+                'tlsProfiles': list(profiles) if isinstance(profiles, dict) else []}
     if action == 'nginx-sources':
         return {'items': [{k: v for k, v in s.items() if not k.startswith('_')} for s in sources(item)]}
     if action == 'nginx-logs':

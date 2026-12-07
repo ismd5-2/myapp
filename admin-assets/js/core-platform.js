@@ -118,6 +118,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
   const tabs = [
     ["management", App.t("management.title"), "modules.read"],
     ["nginx", App.t("nginx_manager.title"), "nginx.read"],
+    ["cloudflare", App.t("cloudflare_manager.title"), "cloudflare.read"],
     ["vpsCapacity", App.t("admin_ops.capacity_title"), "capacity.read"],
     ["browserStorage", App.t("admin_ops.browser_title"), "storage.read"],
     ["codeEditor", App.t("code_editor.title"), "layout.code"],
@@ -3128,6 +3129,9 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
               canDeploy: has("docker.deploy")
             })
           );
+      } else if (id === "cloudflare") {
+        await loadScript("/api/admin/assets/js/admin/cloudflare-manager.js");
+        if (!destroyed && current === id && host.isConnected) own(id, window.mountCloudflareManager(host, { has }));
       } else if (id === "nginx") {
         await loadScript("/api/admin/assets/js/admin/nginx.js");
         if (destroyed || current !== id || !host.isConnected) return;

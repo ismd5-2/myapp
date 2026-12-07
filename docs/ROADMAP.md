@@ -1,3 +1,7 @@
+## Trình quản lý Cloudflare · nghiệm thu
+
+Đối chiếu hai zone độc lập, nghiệm thu DNS, khôi phục, Nginx/HTTPS và xóa cache bằng hostname thử. Mở production theo quyền sau khi đạt các phép kiểm tra. [Điều kiện nghiệm thu](CLOUDFLARE_MANAGER.md)
+
 ## Dùng lại Lab CI của PR · nghiệm thu — 2026-12-07
 
 Hoàn tất kiểm chứng [chính sách dùng lại Lab](CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07) theo các tình huống:

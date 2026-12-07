@@ -46,6 +46,8 @@ const definitions = {
   "admin.email-batch-recipients": ["operations", "email.read"],
   "admin.offsite-backups": ["operations", "backups.read"],
   "admin.nginx-history": ["operations", "nginx.read"],
+  "admin.cloudflare-dns": ["operations", "cloudflare.read"],
+  "admin.cloudflare-history": ["operations", "cloudflare.read"],
   "admin.keyring-history": ["operations", "secrets.read"],
   "admin.storage-namespaces": ["operations", "storage.read"],
   "admin.storage-classes": ["operations", "storage.read"],

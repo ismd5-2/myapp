@@ -7,11 +7,11 @@ const sandbox = { window: {}, URLSearchParams, location: { search: "?tab=core" }
 vm.runInNewContext(fs.readFileSync("admin-assets/js/admin-navigation.js", "utf8"), sandbox);
 const nav = sandbox.window.AdminNavigation;
 test("grouped inventory covers every feature once and preserves stable routes", () => {
-  assert.equal(nav.entries.length, 42);
-  assert.equal(new Set(nav.entries.map(e => e.id)).size, 42);
+  assert.equal(nav.entries.length, 43);
+  assert.equal(new Set(nav.entries.map(e => e.id)).size, 43);
   for (const [area, count, groups] of [
     ["system", 15, 6],
-    ["core", 25, 6],
+    ["core", 26, 6],
     ["users", 1, 1],
     ["site", 1, 1]
   ]) {
@@ -26,6 +26,10 @@ test("grouped inventory covers every feature once and preserves stable routes", 
   assert.equal(nav.available(() => true, "admin").filter(e => e.id === "api").length, 0);
   assert.equal(nav.area("apiMonitor"), "core");
   assert.equal(nav.area("nginx"), "core");
+  const cloudflare = nav.entries.find(item => item.id === "cloudflare");
+  assert.equal(cloudflare.group, "infrastructure");
+  assert.equal(nav.url(cloudflare), "/admin?tab=core&coreTab=cloudflare");
+  assert.ok(nav.available(key => key === "cloudflare.read", "user").some(item => item.id === "cloudflare"));
   assert.equal(nav.area("githubCenter"), "core");
   assert.equal(nav.url(nav.entries.find(item => item.id === "githubCenter")), "/admin?tab=core&coreTab=githubCenter");
   assert.equal(

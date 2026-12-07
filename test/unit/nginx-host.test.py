@@ -12,6 +12,28 @@ spec.loader.exec_module(host)
 
 
 class NginxHostTest(unittest.TestCase):
+    def test_managed_tls_template_enables_ssl_and_probes_the_named_host(self):
+        policy = {'upstreams': {'app': 'http://127.0.0.1:3000'}, 'listenPorts': [443]}
+        with (
+            patch.object(host, 'policy', return_value=policy),
+            patch.object(host, 'managed_tls_paths', return_value=['/etc/ssl/site.crt', '/etc/ssl/site.key']),
+        ):
+            _, candidate = host.validate_site({
+                'key': 'cloudflare-site', 'domain': 'site.example.test', 'port': 443,
+                'upstream': 'app', 'tlsProfile': 'fixture',
+            })
+        self.assertIn('listen 443 ssl;\n', candidate)
+        self.assertIn('ssl_certificate /etc/ssl/site.crt;\n', candidate)
+        revision = candidate.split('X-Nginx-Manager-Revision "')[1].split('"')[0]
+        with (
+            patch.object(host, 'command', return_value=(0, 'X-Nginx-Manager-Revision: ' + revision)) as command,
+            patch.object(host.time, 'sleep'),
+        ):
+            host.route_check(candidate)
+        arguments = command.call_args.args[0]
+        self.assertIn('site.example.test:443:127.0.0.1', arguments)
+        self.assertIn('https://site.example.test:443/', arguments)
+
     def test_bootstrap_recovers_only_the_missing_include_from_a_verified_copy(self):
         site = 'example.test'
         release = 'a' * 40
