@@ -1,3 +1,13 @@
+## Dùng lại Lab CI của PR · nghiệm thu — 2026-12-07
+
+Hoàn tất kiểm chứng [chính sách dùng lại Lab](CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07) theo các tình huống:
+
+- Lab đầy đủ trên PR cuối cùng và cây mã main trùng nhau: dùng đúng bằng chứng run ID/attempt, tiếp tục deploy mà không chạy lặp Lab.
+- Cây mã khác, workflow Lab thay đổi so với first parent, hoặc bằng chứng PR thiếu/không hợp lệ: gọi Lab release cho đúng target main.
+- GitHub API lỗi, lượt chạy/attempt thay đổi trong lúc xác minh, hoặc Lab main hiện hành chưa đạt: chặn dùng bằng chứng cũ và đối soát theo trạng thái thực tế.
+- Giữ Main Fast CI, Assistant theo phạm vi, provenance PR, các điều kiện production và Full CI thủ công; giữ giới hạn runner cho Editor App.
+- Ghi test, PR/head, SHA merge, run/attempt Lab đã dùng, Deploy, runtime SHA và health/readiness trong PR phát hành. Lượt đầu thay workflow đi qua fallback; không dùng kết quả fallback để tuyên bố đã nghiệm thu nhánh reuse.
+
 ## Trung tâm phòng thủ · Nghiệm thu URL Blocklist
 
 Nghiệm thu đồng bộ tự động trên vhost Nginx Manager đã chuẩn bị, bằng chứng Cloudflare Security Events và tính bền vững qua deploy. Kiểm tra quyền ghi WAF, probe hostname Cloudflare proxied, đối chiếu Security Events và thử tắt/khôi phục trước khi bật lớp biên rộng hơn. Cấu hình ứng viên và điều kiện lọc log nằm trong [hướng dẫn URL Blocklist](URL_BLOCKLIST.md).

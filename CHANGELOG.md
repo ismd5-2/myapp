@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- CI giữ Lab đầy đủ ở PR và xác minh cây mã, PR cùng lượt chạy/lần thử để dùng lại kết quả sau merge. Chỉ gọi Lab main khi mã hoặc workflow khác, hoặc chưa có bằng chứng hợp lệ; lỗi đọc GitHub và lượt Lab main chưa đạt tiếp tục chặn phát hành. Main CI và các bước xác minh production vẫn giữ. [Chính sách Lab CI](docs/CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07)
+
 - Danh sách chặn URL có tự đồng bộ với Nginx và Cloudflare khi lưu, tắt, xóa hoặc khôi phục quy tắc. Có công tắc tự thêm đường dẫn nhạy cảm đã duyệt, chọn độc lập từng lớp, ngoại lệ khi xóa và lịch sử áp dụng. [Hướng dẫn](docs/URL_BLOCKLIST.md#tự-động-hóa-theo-hostname)
 
 - Gộp hàng đợi và sự kiện hệ thống vào Trung tâm tác vụ. GitHub có danh sách riêng và mở chi tiết toàn màn hình khi chọn Xem. Bổ sung các lần chạy liên quan, dòng thời gian dùng nhãn vi/en và số tác vụ tự cập nhật trên header Admin.

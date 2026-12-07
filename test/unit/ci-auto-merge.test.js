@@ -82,7 +82,7 @@ esac
   assert.match(capture.stdout, /::error title=Quangpro unit log capture failed/);
 });
 
-test("deploy requires main CI and exact-main VPS3 attestation, never a pull-request event", () => {
+test("deploy requires main CI and verified full Lab evidence, never a pull-request deployment", () => {
   const deploy = read(".github/workflows/deploy.yml");
   const triggers = deploy.split("on:\n")[1].split("permissions:")[0];
   assert.match(triggers, /workflow_dispatch:/);
@@ -91,7 +91,14 @@ test("deploy requires main CI and exact-main VPS3 attestation, never a pull-requ
   assert.match(deploy, /needs: release-gate/);
   assert.match(deploy, /ci-production-gate/);
   const queue = read(".github/workflows/quangpro-lab-ci.yml").split("  queue-production:")[1];
-  assert.doesNotMatch(read(".github/workflows/ci.yml"), /gh workflow run deploy\.yml/);
+  const release = read(".github/workflows/ci.yml").split("  release-routing:")[1];
+  assert.match(release, /needs: \[native-contract, fast, assistant-contract\]/);
+  assert.match(release, /needs\.fast\.result == 'success'/);
+  assert.match(release, /needs\.assistant-contract\.result == 'success'/);
+  assert.match(release, /github\.event_name != 'pull_request'/);
+  assert.match(release, /ci-pr-lab-evidence\.cjs/);
+  assert.match(release, /if printf '%s' "\$evidence" \| jq -e '\.reusable == true'/);
+  assert.match(release, /gh workflow run deploy\.yml/);
   assert.match(queue, /needs: lab/);
   assert.match(queue, /github\.event_name == 'workflow_dispatch'/);
   assert.match(queue, /github\.actor == 'github-actions\[bot\]'/);
@@ -102,7 +109,9 @@ test("deploy requires main CI and exact-main VPS3 attestation, never a pull-requ
   assert.match(gate, /quangpro-lab-ci.yml/);
   assert.match(gate, /Exact main SHA has no successful CI run/);
   assert.match(gate, /CI_POLL_ATTEMPTS/);
-  assert.match(gate, /Waiting for mandatory full post-merge VPS3 lab/);
+  assert.match(gate, /Verifying full VPS3 lab evidence for exact main SHA/);
+  assert.match(gate, /ci-pr-lab-evidence\.cjs/);
+  assert.match(gate, /Reused full PR lab run/);
   assert.match(gate, /event=workflow_dispatch/);
   assert.match(read(".github/workflows/ci.yml"), /gh workflow run quangpro-lab-ci\.yml/);
   assert.match(read(".github/workflows/ci.yml"), /-f suite=release -f sha="\$GITHUB_SHA" -f auto_deploy=true/);
@@ -110,6 +119,115 @@ test("deploy requires main CI and exact-main VPS3 attestation, never a pull-requ
   assert.match(gate, /passed full post-merge VPS3 lab run/);
   assert.match(deploy, /no_app_changes\)/);
   assert.match(deploy, /verified runtime baseline/);
+});
+
+test("main release routing dispatches deploy only for reusable proof and Lab otherwise", t => {
+  const os = require("node:os");
+  const { spawnSync } = require("node:child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lab-release-routing-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const source = read(".github/workflows/ci.yml");
+  const step = source.indexOf("      - name: Reuse verified PR lab or dispatch release verification");
+  const start = source.indexOf("          set -Eeuo pipefail", step);
+  const end = source.indexOf("\n      # Stage-1 portable", start);
+  assert.ok(step >= 0 && start > step && end > start);
+  const script = source
+    .slice(start, end)
+    .split("\n")
+    .map(line => (line.startsWith("          ") ? line.slice(10) : line))
+    .join("\n");
+  const dispatched = path.join(dir, "dispatches");
+  const summary = path.join(dir, "summary");
+  fs.writeFileSync(
+    path.join(dir, "node"),
+    '#!/bin/sh\n[ "$MOCK_EVIDENCE_ERROR" != true ] || exit 42\nprintf "%s" "$MOCK_EVIDENCE"\n',
+    { mode: 0o755 }
+  );
+  fs.writeFileSync(
+    path.join(dir, "gh"),
+    '#!/bin/sh\nif [ "$1" = api ]; then printf "%s\\n" "$MOCK_MAIN_SHA"; else printf "%s\\n" "$*" >> "$MOCK_DISPATCHES"; fi\n',
+    { mode: 0o755 }
+  );
+  const sha = "a".repeat(40);
+  const proof = {
+    reusable: true,
+    reason: "identical_tree",
+    prNumber: 7,
+    prHead: "b".repeat(40),
+    tree: "c".repeat(40),
+    runId: 43,
+    runAttempt: 2
+  };
+  const run = (evidence, overrides = {}) => {
+    fs.writeFileSync(dispatched, "");
+    fs.writeFileSync(summary, "");
+    const result = spawnSync("bash", ["-c", script], {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: dir + path.delimiter + process.env.PATH,
+        GITHUB_SHA: sha,
+        GITHUB_REPOSITORY: "ismd5-2/myapp",
+        GITHUB_STEP_SUMMARY: summary,
+        MOCK_EVIDENCE: evidence,
+        MOCK_MAIN_SHA: sha,
+        MOCK_DISPATCHES: dispatched,
+        ...overrides
+      }
+    });
+    return { ...result, dispatched: fs.readFileSync(dispatched, "utf8"), summary: fs.readFileSync(summary, "utf8") };
+  };
+  const reused = run(JSON.stringify(proof));
+  assert.equal(reused.status, 0, reused.stderr);
+  assert.equal(
+    reused.dispatched.trim(),
+    `workflow run deploy.yml --repo ismd5-2/myapp --ref main -f sha=${sha} -f source=auto`
+  );
+  assert.match(reused.summary, /actions\/runs\/43\/attempts\/2/);
+  assert.match(reused.summary, /Tested PR commit/);
+  const fallback = run(JSON.stringify({ reusable: false, reason: "source_tree_changed" }));
+  assert.equal(fallback.status, 0, fallback.stderr);
+  assert.equal(
+    fallback.dispatched.trim(),
+    `workflow run quangpro-lab-ci.yml --repo ismd5-2/myapp --ref main -f suite=release -f sha=${sha} -f auto_deploy=true`
+  );
+  assert.match(fallback.summary, /source_tree_changed/);
+  for (const evidence of ["{", "null", '{"reusable":"true"}']) {
+    const denied = run(evidence);
+    assert.notEqual(denied.status, 0, evidence);
+    assert.equal(denied.dispatched, "");
+  }
+  const unavailable = run(JSON.stringify(proof), { MOCK_EVIDENCE_ERROR: "true" });
+  assert.notEqual(unavailable.status, 0);
+  assert.equal(unavailable.dispatched, "");
+  const stale = run(JSON.stringify(proof), { MOCK_MAIN_SHA: "f".repeat(40) });
+  assert.equal(stale.status, 0, stale.stderr);
+  assert.equal(stale.dispatched, "");
+});
+
+test("full PR lab fails when mandatory database-transfer integration or browser tests are missing", t => {
+  const os = require("node:os");
+  const { spawnSync } = require("node:child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lab-required-tests-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const source = read(".github/workflows/quangpro-lab-ci.yml");
+  for (const name of ["Database-transfer unit and MongoDB integration", "Database-transfer real Chromium regression"]) {
+    const step = source.indexOf("      - name: " + name);
+    const start = source.indexOf("          set -euo pipefail", step);
+    const nextStep = source.indexOf("\n      - name:", start);
+    const end = nextStep < 0 ? source.indexOf("\n  queue-production:", start) : nextStep;
+    assert.ok(step >= 0 && start > step && end > start);
+    const script = source
+      .slice(start, end)
+      .replace(/\$\{\{ inputs\.suite \}\}/g, "")
+      .split("\n")
+      .map(line => (line.startsWith("          ") ? line.slice(10) : line))
+      .join("\n");
+    const result = spawnSync("bash", ["-c", script], { cwd: dir, encoding: "utf8" });
+    assert.equal(result.status, 1, name + result.stderr);
+    assert.match(result.stderr, /Missing required database-transfer/);
+  }
 });
 
 test("production deployment path classifier skips only CI/docs/test changes", () => {

@@ -1,3 +1,9 @@
+## Dùng lại Lab CI của PR — 2026-12-07
+
+Đợt thay đổi này giữ Lab đầy đủ trước merge và bổ sung xác minh sau merge để dùng lại kết quả khi cây mã PR trùng main, danh tính PR/owner/repository và lượt Lab mới nhất cùng run ID/attempt hợp lệ. Mã khác, workflow Lab đổi so với first parent hoặc thiếu bằng chứng thì chạy Lab main. Lỗi API chặn điều phối; không dùng kết quả PR để che lượt Lab main đã thất bại. Main Fast CI và Full CI thủ công giữ chính sách hiện có. [Điều kiện vận hành](CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07).
+
+Nghiệm thu của đợt này cần ghi kết quả test, PR/head, run/attempt Lab, SHA merge, Deploy và runtime thực tế trong PR phát hành. Phần trạng thái này chưa xác nhận CI hoặc production đã đạt. Lượt đầu thay workflow Lab dự kiến chạy fallback main; kiểm chứng nhánh dùng lại bằng bằng chứng có workflow không đổi, riêng với việc nghiệm thu fallback.
+
 ## Trung tâm phòng thủ · Danh sách chặn URL
 
 Lớp Hệ thống có phiên bản MongoDB, bộ so khớp trong RAM, đồng bộ node, giao diện Việt–Anh và audit. Nginx có áp dụng cấu hình và probe qua Nginx Manager cho vhost đủ điều kiện. Cloudflare đối soát và đồng bộ các rule WAF do Blocklist quản lý. Nghiệm thu lưu lượng trên node và zone triển khai được ghi riêng. Tài liệu ghi phạm vi theo từng đường vào và cách thử. [URL Blocklist](URL_BLOCKLIST.md)
