@@ -1,3 +1,22 @@
+## Dùng lại Lab CI của PR sau merge — 2026-12-07
+
+Theo quyết định của chủ repository, PR tiếp tục chạy đầy đủ Lab bắt buộc trên đúng commit cuối cùng: static, release hygiene, unit, MongoDB integration và Chromium. Thiếu bài kiểm tra bắt buộc phải thất bại; không dùng nhánh bỏ qua bài test để tạo kết quả thành công. Các điều kiện Fast CI, feature suites và Auto Merge trước merge vẫn áp dụng.
+
+Lab giữ một job tại một thời điểm trên máy quangpro và giới hạn 35 phút để đủ thời gian cho bộ unit chạy tuần tự, kiểm thử bằng chứng phát hành, MongoDB và Chromium.
+
+Sau merge, `ci.yml` vẫn kiểm tra commit thực tế trên `main`. Job điều phối phát hành chỉ bắt đầu khi Fast checks đạt và Assistant contract đã đạt hoặc được bỏ qua đúng phạm vi. Job này xác minh bằng chứng Lab của PR trước khi chọn một trong hai đường:
+
+- **Dùng lại:** PR đã merge vào đúng target, do chủ sở hữu hiện tại tạo trong cùng repository; commit PR được Lab kiểm tra có Git tree giống target main. Lượt Lab mới nhất phải khớp workflow, repository, branch, commit, run ID và attempt; job Lab cùng mọi bước bắt buộc phải hoàn tất thành công. Bằng chứng chỉ được dùng sau khi đọc lại trạng thái hiện tại, không dùng lượt thành công cũ thay cho lần chạy mới đang chờ hoặc thất bại.
+- **Chạy Lab trên main:** cây mã khác, thiếu hoặc không đủ bằng chứng PR, hoặc định nghĩa workflow Lab thay đổi so với first parent thực tế của target main. Lab chạy `suite=release` trên đúng target và chỉ gọi Deploy Production sau khi đạt. PR do Code Editor App tạo vẫn tuân theo giới hạn runner hiện có; nếu không có Lab PR hợp lệ thì dùng đường này.
+
+So sánh Git tree bao gồm nội dung và chế độ tệp được Git quản lý; SHA commit khác do squash merge không tự làm mất khả năng dùng lại. Riêng thay đổi workflow Lab phải đi qua lượt Lab main để xác minh chính sách mới. Vì đợt triển khai cơ chế này sửa workflow Lab, lượt phát hành đầu tiên dự kiến chạy fallback một lần; những PR sau có workflow không đổi mới có thể dùng lại bằng chứng theo điều kiện trên.
+
+Lỗi GitHub API hoặc không thể xác minh phản hồi làm dừng điều phối; không coi lỗi đọc là bằng chứng đạt hoặc tự dùng cache cũ. Nếu đã có lượt Lab main cho target, lần chạy hiện hành phải được tôn trọng: trạng thái thất bại, bị hủy hoặc chưa hoàn tất không được che bằng kết quả PR cũ. Xử lý hoặc chạy lại lượt đó trước khi tiếp tục.
+
+Deploy Production và Portable GHCR Build dùng chung cổng phát hành, kiểm chứng lại bằng chứng độc lập với quyết định điều phối. Target phải còn là main hiện tại, CI main phải thành công, provenance PR và các điều kiện production tiếp tục đạt. Ghi run ID/attempt thật của Lab đã dùng; không tạo một lượt Lab main thành công giả và không đổi nhãn bằng chứng PR thành bằng chứng đã chạy trên main. Build, migration, runtime SHA, health/readiness và smoke sau deploy vẫn được kiểm riêng.
+
+Full CI tiếp tục chỉ chạy khi chủ repository yêu cầu rõ hoặc bấm chạy thủ công. Chính sách này thay thế yêu cầu cũ luôn chạy lại Lab trên main, không thay thế Full CI hay nới điều kiện merge.
+
 ## Phạm vi test Android từ 30/11/2026
 
 CI chung, Fast CI, Quangpro và Full CI bỏ qua các bộ test riêng của Android. Các bài web trên trình duyệt di động, Assistant, database và những chức năng khác vẫn chạy theo phạm vi thông thường. Danh mục test giữ cả các bài có thể chạy thủ công. Chạy lệnh npm kiểm thử ở máy local với biến `CI` chưa bật vẫn bao gồm bài test Android.
