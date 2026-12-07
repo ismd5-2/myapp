@@ -25,6 +25,7 @@ router.post("/edge/inspect", grant("security.read"), async (req, res) =>
 );
 router.post("/edge/check", async (req, res) => res.apiSuccess(await policy.syncDelivery(req, false)));
 router.post("/edge/apply", recentAuth, async (req, res) => res.apiSuccess(await policy.syncDelivery(req, true)));
+router.put("/automation", recentAuth, async (req, res) => res.apiSuccess(await policy.configureAutomation(req)));
 router.post("/rules", recentAuth, async (req, res) => res.apiSuccess(await policy.publish(req, "create")));
 router.put("/rules/:id", recentAuth, async (req, res) =>
   res.apiSuccess(await policy.publish(req, "edit", req.params.id))

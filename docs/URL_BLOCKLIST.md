@@ -11,6 +11,22 @@
 
 Bản này dùng khớp chính xác, phân biệt hoa/thường và giữ dấu `/` cuối. `/xmlrpc.php?foo=bar` khớp với `/xmlrpc.php`. `/XMLRPC.php`, `/xmlrpc.php/` và `/%78mlrpc.php` là các đường dẫn khác. Quy tắc khai báo dùng đoạn ASCII chuẩn, tối đa 512 ký tự, tối đa 250 mục mỗi snapshot. Trang chủ, các namespace Admin/Auth, setup, Socket.IO và health/readiness/CSRF thiết yếu được bảo vệ.
 
+## Tự động hóa theo hostname
+
+- Mở **Danh sách chặn URL → Tự động hóa**. Chọn hostname, các VPS Nginx có include/vhost đã chuẩn bị và **Tự đồng bộ rule WAF Cloudflare** nếu zone đã kết nối. Lưu bằng tài khoản có quyền `security.write`, xác thực gần đây và quyền ghi/cấu hình trên những VPS đã chọn. Dùng **Kiểm tra zone Cloudflare** để xác định lỗi proxy, zone, quota hoặc rule Skip. Tài khoản đã phê duyệt cần còn hiệu lực và còn quyền tại thời điểm xử lý.
+- Khi tạo hoặc sửa quy tắc, chọn các lớp rồi **Lưu quy tắc**. Nginx tự bật công tắc chỉ báo khi được chọn. Bật, tắt, xóa và khôi phục phiên bản cũng tự đồng bộ. Phần **Xem trước cấu hình lớp biên** cung cấp cấu hình ứng viên, đối soát và thao tác trực tiếp cho các đích thao tác thủ công. Nginx Manager cần tất cả các VPS đang áp dụng được chọn nếu chuyển hostname sang quản lý tự động.
+- Xem trạng thái theo từng đích tại danh sách và Trung tâm tác vụ. Một phiên bản WAF đã đọc lại xác nhận cấu hình. Khi đổi lớp cho cùng đường dẫn/phương thức, hệ thống giữ lớp cũ cho đến khi có bằng chứng tại lớp thay thế. Cloudflare cần Security Events có ID rule và phạm vi khớp, cùng quyền đọc Analytics cho token. Khi dữ liệu còn thiếu, mục chuyển lớp tiếp tục chờ. Chọn **Thử đồng bộ lại** sau khi xử lý lỗi. Khi phần dọn cấu hình chưa xong, xem trạng thái phiên bản cũ còn hiệu lực.
+- Để tự thêm, bật **Tự thêm đường dẫn nhạy cảm vào danh sách chặn**, chọn ít nhất một lớp và nhập mỗi đường dẫn chính xác đã duyệt trên một dòng. Mặc định tính năng tắt. Chỉ duyệt URL hostname hiện không phục vụ. QuangIT nhận tín hiệu từ middleware chặn dò tìm hoặc khi URL đã duyệt đi tới handler chưa khớp route. Bộ lọc bỏ route chính, đăng nhập, Admin, API, webhook và callback. Tín hiệu theo đường dẫn đã duyệt được gộp trước khi tạo snapshot.
+- Mục **Tự động** dùng cùng luồng áp dụng và audit. Tắt công tắc dừng tạo mục mới. Sửa, tắt hoặc xóa mục trong bảng như các mục khác. Tắt hoặc xóa mục tự tạo ghi ngoại lệ cho lần phát hiện sau. Dùng **Gỡ ngoại lệ tự động** trong modal nếu muốn cho phép bổ sung lại. **Tạm dừng tác vụ tự động** dừng việc gửi thay đổi mới ở hostname trong lúc xử lý sự cố.
+
+## Per-host automation
+
+1. Open **URL blocklist → Automation** and select the hostname, its prepared Nginx servers and its Cloudflare WAF connection. Saving requires a current Admin confirmation, `security.write` and the applicable Nginx permissions. The saved actor must remain active and authorized. Use the zone check to diagnose proxy status, quota and rule ordering.
+2. Saving, disabling, deleting and restoring rules automatically schedules work for the configured destinations. The Nginx apply indicator follows the Nginx layer checkbox. Inspect each target or retry synchronization from the blocklist. A previously applied target may still be blocking while removal is pending.
+3. A transfer of the same path and method retains the old block until replacement evidence is available. Cloudflare traffic verification uses Security Events with a matching owned rule ID and Analytics access. Configuration read-back and traffic verification have separate status.
+4. Turn on **Automatically add sensitive paths** for the hostname, select one or more layers and approve one unused exact path per line. Only recognized probes or approved paths that reach the unmatched-route handler qualify. The table marks generated entries as **Automatic**. Disabling or deleting a generated entry adds an exclusion. Remove the exclusion in Automation to allow another detection.
+5. Use **Pause automation for this hostname** to stop new automatic admissions while diagnosing a failure. Restore an earlier rule snapshot or edit individual rules to publish a deliberate configuration change.
+
 ## Nguồn và đường đi
 
 | Đường vào theo cấu hình repository | Chủ sở hữu | Phạm vi |

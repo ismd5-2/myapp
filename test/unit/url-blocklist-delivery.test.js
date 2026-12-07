@@ -204,6 +204,7 @@ test("Cloudflare refuses an unknown owner, Skip ordering, quota overflow and zon
 });
 
 function fixtureNginx(t) {
+  t.mock.method(require("../../services/operationLock"), "run", async (_kind, work) => work(guard));
   store(t);
   const baseline = edge.managedNginx(host, [], 0);
   const file = "5".repeat(24);
@@ -301,10 +302,13 @@ test("Nginx binds a prepared vhost, validates the candidate, and verifies the ex
   assert.equal(fixture.executions(), 1, "an unresolved receipt is not replayed");
   await fixture.finish(true);
   assert.equal((await run(false)).verified, 2);
-  const newer = policy(3);
+  const unchanged = policy(3, rule("GET", "/closed", "nginx"));
+  assert.equal((await run(true, unchanged)).verified, 3);
+  assert.equal(fixture.executions(), 1, "an equivalent policy reuses the established probe evidence");
+  const newer = policy(4);
   await run(true, newer);
   await fixture.finish(false);
-  assert.equal((await run(false, newer)).verified, 2);
+  assert.equal((await run(false, newer)).verified, 3);
   fixture.tamper();
   assert.equal((await run(true, newer)).state, "drift");
   assert.equal(fixture.executions(), 2);

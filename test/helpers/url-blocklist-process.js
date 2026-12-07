@@ -24,9 +24,54 @@ async function main() {
   const server = http.createServer((req, res) => requestScope.run(req, () => app(req, res)));
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   process.send({ port: server.address().port });
+  const actorId = "123456789012345678901234";
+  const user = { _id: new mongoose.Types.ObjectId(actorId), role: "admin", status: "active" };
+  const jobs = require("../../services/jobQueue");
   const handlers = {
+    async configure(body) {
+      await mongoose.connection.db
+        .collection("users")
+        .updateOne({ _id: user._id }, { $setOnInsert: user }, { upsert: true });
+      return policy.configureAutomation({ user, body });
+    },
+    async enableFixtures() {
+      const nginx = require("../../services/urlBlocklistNginx");
+      const mgr = require("../../services/nginxManager");
+      const edge = require("../../services/urlBlocklistEdge");
+      const cf = require("../../services/urlBlocklistCloudflare");
+      const zone = "1".repeat(32);
+      const Delivery = require("../../models/UrlBlocklistDelivery");
+      mgr.target = async () => ({ id: "primary" });
+      nginx.inspectTarget = async () => ({});
+      edge.inspect = async () => ({ proxied: true, quota: 5, zone, skipRules: 0 });
+      function write(layer, host, target, snapshot) {
+        const paths = snapshot.rules
+          .filter(rule => rule.host === host && rule.layers.includes(layer))
+          .map(rule => rule.path);
+        const _id = layer === "nginx" ? "nginx:" + target + ":" + host : "cloudflare:" + host;
+        return Delivery.findOneAndUpdate(
+          { _id },
+          {
+            $set: {
+              layer,
+              site: host,
+              target,
+              desired: snapshot._id,
+              verified: snapshot._id,
+              state: "configured",
+              observed: { hasRules: paths.length > 0, paths }
+            }
+          },
+          { upsert: true, new: true }
+        ).lean();
+      }
+      nginx.sync = (_req, host, target, snapshot) => write("nginx", host, target, snapshot);
+      cf.observe = (host, snapshot) => write("cloudflare", host, zone, snapshot);
+      cf.hasEvidence = async () => true;
+      await jobs.init();
+    },
     status: policy.status,
-    publish: (action, body, id) => policy.publish({ user: { _id: "123456789012345678901234" }, body }, action, id),
+    publish: (action, body, id) => policy.publish({ user, body }, action, id),
     dashboard: policy.dashboard,
     pause: policy.stop,
     resume: policy.init,
@@ -35,6 +80,7 @@ async function main() {
     reconnectCache: cache.init,
     async close() {
       await new Promise(resolve => server.close(resolve));
+      await jobs.waitForActive();
       await policy.stop();
       await cache.stop();
       await mongoose.disconnect();

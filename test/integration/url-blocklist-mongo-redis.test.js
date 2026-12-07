@@ -8,6 +8,7 @@ const mongoose = require("mongoose");
 const { createClient } = require("redis");
 const Snapshot = require("../../models/UrlBlocklistSnapshot");
 const AuditLog = require("../../models/AuditLog");
+const Delivery = require("../../models/UrlBlocklistDelivery");
 
 const mongoUrl = process.env.URL_BLOCKLIST_TEST_MONGO;
 const redisUrl = process.env.URL_BLOCKLIST_TEST_REDIS;
@@ -35,7 +36,7 @@ async function converge(node, revision, limit = 10000) {
 
 test(
   "two web processes preserve the last policy, recover missed updates, and keep blocked requests out of DB and traces",
-  { skip: !mongoUrl || !redisUrl, timeout: 60000 },
+  { skip: !mongoUrl || !redisUrl, timeout: 120000 },
   async t => {
     const prefix = "url_blocklist_" + randomUUID();
     const children = [];
@@ -85,7 +86,7 @@ test(
         call(name, ...args) {
           return new Promise((resolve, reject) => {
             const id = ++next;
-            send.set(id, { resolve, reject });
+            send.set(id, { resolve, reject, name });
             process.send({ id, name, args }, error => {
               if (error) {
                 send.delete(id);
@@ -100,7 +101,7 @@ test(
         const reply = send.get(msg.id);
         if (reply) {
           send.delete(msg.id);
-          if (msg.error) reply.reject(new Error(msg.error));
+          if (msg.error) reply.reject(new Error(msg.error, { cause: reply.name }));
           else reply.resolve(msg.result);
         }
       });
@@ -184,5 +185,62 @@ test(
           row.action === "security.url_blocklist_restore.result" && row.metadata.admissionId === String(admission._id)
       )
     );
+    const options = {
+      host: hostname,
+      nginx: [],
+      cloudflare: false,
+      paused: false,
+      catalog: ["/.env"],
+      sensitiveEnabled: true,
+      layers: ["system"]
+    };
+    assert.equal((await a.call("configure", { ...options, revision: 3 })).revision, 4);
+    await converge(b, 4);
+    await Promise.all([a, b].map(node => probe(node.port, "/.env?ignored=1")));
+    await converge(a, 5, 15000);
+    await converge(b, 5);
+    const created = (await a.call("dashboard")).items.filter(rule => rule.path === "/.env");
+    assert.equal(created.length, 1);
+    assert.equal(created[0].source, "automatic");
+    assert.deepEqual(created[0].layers, ["system"]);
+    assert.equal(await probe(a.port, "/.env"), 403);
+    await a.call("publish", "remove", { revision: 5 }, created[0].id);
+    await converge(b, 6);
+    assert.equal(await probe(b.port, "/.env"), 404);
+    assert.equal((await a.call("configure", { ...options, revision: 6, sensitiveEnabled: false })).revision, 7);
+    await converge(b, 7);
+    assert.equal(
+      (await a.call("dashboard")).items.some(rule => rule.path === "/.env"),
+      false
+    );
+    assert.deepEqual((await a.call("dashboard")).exclusions, [{ host: hostname, path: "/.env", method: "*" }]);
+    await a.call("enableFixtures");
+    const binding = { ...options, revision: 7, sensitiveEnabled: false, nginx: ["primary"], cloudflare: true };
+    assert.equal((await a.call("configure", binding)).revision, 8);
+    const multi = { ...enabled, path: "/automatic-edge", layers: ["system", "nginx", "cloudflare"] };
+    const added = await a.call("publish", "create", { revision: 8, rule: multi });
+    assert.equal(added.revision, 9);
+    async function verifyDelivery(revision, paths) {
+      const deadline = Date.now() + 15000;
+      do {
+        const rows = await Delivery.find({ site: hostname }).lean();
+        if (rows.length === 2 && rows.every(row => row.verified === revision)) {
+          assert.deepEqual(
+            rows.map(row => row.observed.paths),
+            [paths, paths]
+          );
+          return;
+        }
+        await delay(100);
+      } while (Date.now() < deadline);
+      assert.fail("edge targets did not converge to " + revision);
+    }
+    await verifyDelivery(9, [multi.path]);
+    const row = (await a.call("dashboard")).items.find(rule => rule.path === multi.path);
+    const renamed = { ...multi, path: "/automatic-edge-renamed" };
+    await a.call("publish", "edit", { revision: 9, rule: renamed }, row.id);
+    await verifyDelivery(10, [renamed.path]);
+    await a.call("publish", "remove", { revision: 10 }, row.id);
+    await verifyDelivery(11, []);
   }
 );

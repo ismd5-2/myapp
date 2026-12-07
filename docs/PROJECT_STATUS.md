@@ -2,6 +2,8 @@
 
 Lớp Hệ thống có phiên bản MongoDB, bộ so khớp trong RAM, đồng bộ node, giao diện Việt–Anh và audit. Nginx có áp dụng cấu hình và probe qua Nginx Manager cho vhost đủ điều kiện. Cloudflare đối soát và đồng bộ các rule WAF do Blocklist quản lý. Nghiệm thu lưu lượng trên node và zone triển khai được ghi riêng. Tài liệu ghi phạm vi theo từng đường vào và cách thử. [URL Blocklist](URL_BLOCKLIST.md)
 
+Tự động hóa theo hostname bổ sung đồng bộ nền Nginx/WAF khi lưu, tắt, xóa và khôi phục quy tắc. Quản trị viên có thể bật riêng việc tự thêm đường dẫn nhạy cảm đã duyệt và chọn một hoặc nhiều lớp. Khi chuyển lớp, QuangIT giữ cấu hình cũ đến khi có bằng chứng thay thế. [Quy trình Việt–Anh](URL_BLOCKLIST.md#tự-động-hóa-theo-hostname)
+
 ## Website Crawler · Chromium 1.3.0
 
 Thay đổi thêm chế độ Chromium tùy chọn cho website công khai, thu SPA và lazy loading, kết xuất snapshot tĩnh và dùng lại Core Jobs cùng Socket.IO theo owner. Worker cách ly bằng mạng Docker `none` và chuyển request qua HTTP transport của addon. Phép đo VPS, kiểm sandbox, Fast CI và xác minh triển khai ghi theo phiên bản phát hành. [Website Crawler](WEBSITE_CRAWLER.md)

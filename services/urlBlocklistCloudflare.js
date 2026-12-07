@@ -141,10 +141,11 @@ async function readPlan(site, zone, row, snapshot, guard) {
   return { entry, quota, desired, known, plan };
 }
 
-async function observe(site, snapshot, apply, task) {
+async function observe(site, snapshot, apply, task, expectedZone) {
   return provider.withZoneLock(async guard => {
     const { zoneId, enabled, hasToken } = provider.settings();
     if (!enabled || !hasToken || !ids.test(zoneId || "")) throw fail("zone_not_configured");
+    if (expectedZone && expectedZone !== zoneId) throw fail("zone_changed");
     const id = "cloudflare:" + site;
     let row = await Delivery.findById(id).lean();
     if (row && row.target !== zoneId && (row.pending || row.observed?.rules?.length)) throw fail("zone_changed");
@@ -160,7 +161,11 @@ async function observe(site, snapshot, apply, task) {
         { upsert: true, new: true }
       ).lean();
     }
-    if (apply && row.retryAt && new Date(row.retryAt).getTime() > Date.now()) throw fail("zone_rate_limited", 429);
+    if (apply && row.retryAt && new Date(row.retryAt).getTime() > Date.now()) {
+      const error = fail("zone_rate_limited", 429);
+      error.retryDelayMs = new Date(row.retryAt).getTime() - Date.now();
+      throw error;
+    }
     const persist = values => Delivery.updateOne({ _id: id, owner: row.owner }, values);
     const stamp = () => ({ checkedAt: new Date(), desired: snapshot._id, ...(task && { taskId: task.id }) });
     let started = false;
@@ -263,4 +268,43 @@ async function observe(site, snapshot, apply, task) {
   });
 }
 
-module.exports = { changes, checkCapacity, desiredRules, observe, runChanges };
+const recentEvidence = new Map();
+
+async function hasEvidence(intent, rule, since) {
+  const key = JSON.stringify([intent.host, intent.target, intent.revision, rule.path, rule.method]);
+  const previous = recentEvidence.get(key);
+  if (previous && previous.until > Date.now()) return previous.found;
+  if (recentEvidence.size >= 500) recentEvidence.delete(recentEvidence.keys().next().value);
+  recentEvidence.set(key, { until: Date.now() + 60000, found: false });
+  try {
+    return await provider.withZoneLock(async guard => {
+      if (provider.settings().zoneId !== intent.target) return false;
+      const state = await Delivery.findById("cloudflare:" + intent.host).lean();
+      if (state?.target !== intent.target || state.verified !== intent.revision || state.pending) return false;
+      const ruleIds = (state.observed?.rules || []).filter(item => ids.test(item.id)).map(item => item.id);
+      if (!ruleIds.length) return false;
+      const start = new Date(Math.max(new Date(since || 0).getTime(), Date.now() - 3600000)).toISOString();
+      const body = {
+        query:
+          'query Evidence($zone: string, $start: Time, $host: string, $path: string) { viewer { zones(filter: {zoneTag: $zone}) { firewallEventsAdaptive(limit: 10, orderBy: [datetime_DESC], filter: {datetime_geq: $start, clientRequestHTTPHost: $host, clientRequestPath: $path, action: "block"}) { ruleId action clientRequestHTTPMethodName } } } }',
+        variables: { zone: intent.target, start, host: rule.host, path: rule.path }
+      };
+      guard.assert();
+      const data = await provider.request("/graphql", { method: "POST", body });
+      const events = data.viewer?.zones?.[0]?.firewallEventsAdaptive || [];
+      const found = events.some(
+        event =>
+          event.action === "block" &&
+          ruleIds.includes(event.ruleId) &&
+          (rule.method === "*" || event.clientRequestHTTPMethodName === rule.method)
+      );
+      recentEvidence.set(key, { until: Date.now() + 60000, found });
+      return found;
+    });
+  } catch {
+    // Missing Analytics access or sampled events leave the previous block in place.
+    return false;
+  }
+}
+
+module.exports = { changes, checkCapacity, desiredRules, hasEvidence, observe, runChanges };

@@ -137,7 +137,9 @@ window.renderUrlBlocklist = panel => {
   for (const control of [openPreview, openHistory, openEdge]) control.disabled = true;
   const add = button(t("add"), () => edit(), "btn-primary");
   const retry = button(t("retry"), () => mutate("/retry", "POST", {}));
-  if (writable) controls.prepend(add, retry);
+  const automation = button(t("automation"), automationForm);
+  if (writable) controls.prepend(add, retry, automation);
+  automation.disabled = true;
   add.disabled = true;
   retry.disabled = true;
   const pager = App.ui.snapshotTable({
@@ -151,7 +153,7 @@ window.renderUrlBlocklist = panel => {
         const row = target.insertRow();
         for (const value of [
           rule.host,
-          rule.path,
+          rule.source === "automatic" ? rule.path + " · " + t("automatic") : rule.path,
           rule.method === "*" ? t("any_method") : rule.method,
           rule.layers.map(getLayer).join(", "),
           t(displayRuleState(rule))
@@ -194,11 +196,13 @@ window.renderUrlBlocklist = panel => {
   });
 
   function displayRuleState(rule) {
+    if (data.holds?.some(hold => hold.host === rule.host && hold.path === rule.path && hold.method === rule.method))
+      return "transition_pending";
     if (!rule.enabled) return "disabled";
     const providers = data.providers[rule.host];
     const nginxComplete =
       providers?.nginx.nodes?.length &&
-      providers.nginx.nodes.every(node => node.state === "configured" && node.verified === data.revision);
+      providers.nginx.nodes.every(node => node.state === "configured" && node.verified === node.desired);
     // The Cloudflare readback establishes configuration, while edge traffic
     // evidence is still needed for full enforcement.
     if (!rule.layers.includes("system") && !(rule.layers.includes("nginx") && nginxComplete))
@@ -261,7 +265,7 @@ window.renderUrlBlocklist = panel => {
       if (signal.aborted) return;
       const chosen = hostFilter.value;
       data = snapshot;
-      for (const control of [openPreview, openHistory, openEdge, add, retry]) control.disabled = false;
+      for (const control of [openPreview, openHistory, openEdge, add, retry, automation]) control.disabled = false;
       hostFilter.replaceChildren(new Option(t("all_hosts"), ""), ...data.hosts.map(value => new Option(value, value)));
       hostFilter.value = data.hosts.includes(chosen) ? chosen : "";
       source = data.items;
@@ -277,8 +281,8 @@ window.renderUrlBlocklist = panel => {
   async function mutate(path, method, body, revision = data?.revision) {
     try {
       if (!data || !(await App.ensureRecentAuth()) || life.signal.aborted) return;
-      await request(path, method, { ...body, revision });
-      App.toast(t("saved"));
+      const result = await request(path, method, { ...body, revision });
+      App.toast(t(result?.revision ? "saved_autosync" : "saved"));
       await load();
       return true;
     } catch (error) {
@@ -332,7 +336,17 @@ window.renderUrlBlocklist = panel => {
       label.append(layerBoxes[index], getLayer(layer));
       levels.append(label);
     }
-    body.append(levels);
+    const autoNginx = node("input", "", "form-check-input");
+    autoNginx.type = "checkbox";
+    autoNginx.disabled = true;
+    function updateNginxSwitch() {
+      autoNginx.checked = layerBoxes[layers.indexOf("nginx")].checked;
+    }
+    layerBoxes[layers.indexOf("nginx")].addEventListener("change", updateNginxSwitch);
+    updateNginxSwitch();
+    const switchLabel = node("label", "", "form-check form-switch my-2");
+    switchLabel.append(autoNginx, node("span", t("auto_nginx"), "form-check-label"));
+    body.append(levels, switchLabel);
     const active = node("label", "", "d-block mb-3");
     active.append(enabled, t("enabled"));
     body.append(
@@ -354,6 +368,90 @@ window.renderUrlBlocklist = panel => {
     const sample = node("section", "", "border-top mt-4 pt-4");
     body.append(sample);
     showPreview(sample, input);
+  }
+
+  async function automationForm() {
+    if (!data) return;
+    const revision = data.revision;
+    const hosts = data.hosts;
+    const settings = data.automation || [];
+    const exclusions = data.exclusions || [];
+    const body = modal(t("automation"));
+    const host = select(hosts, hostFilter.value || hosts[0]);
+    const content = node("div");
+    body.append(field(t("host"), host), content);
+    const targets = nginxRead ? await request("/edge/nginx-targets") : [];
+    const checkbox = (label, checked, disabled = false) => {
+      const input = node("input", "", "form-check-input");
+      input.type = "checkbox";
+      input.checked = checked;
+      input.disabled = disabled;
+      const row = node("label", "", "form-check my-2");
+      row.append(input, node("span", label, "form-check-label"));
+      content.append(row);
+      return input;
+    };
+    const draw = () => {
+      content.replaceChildren();
+      const site = host.value;
+      const current = settings.find(item => item.host === site);
+      if (!site) return;
+      const pending = data.providers[site]?.nginx?.nodes || [];
+      const options = new Map([
+        ...(current?.nginx || []).map(id => [id, id]),
+        ...targets.map(target => [target.id, target.name])
+      ]);
+      content.append(node("p", t("automation_help"), "text-muted"), node("h4", t("nginx_target"), "fs-6"));
+      const nginx = [];
+      for (const [id, name] of options) nginx.push([id, checkbox(name, current?.nginx.includes(id), !nginxWrite)]);
+      if (!nginx.length) content.append(node("p", t("nginx_owner_unverified"), "text-muted"));
+      if (pending.length) content.append(node("p", t("automation_existing_targets"), "text-muted"));
+      const cloudflare = checkbox(t("auto_cloudflare"), Boolean(current?.zone));
+      const paused = checkbox(t("auto_pause"), current?.paused || false);
+      content.append(node("h4", t("sensitive_section"), "fs-6 mt-4"));
+      const enabled = checkbox(t("sensitive_enabled"), current?.sensitiveEnabled || false);
+      const selected = layers.map(layer => checkbox(getLayer(layer), (current?.layers || ["system"]).includes(layer)));
+      const catalog = node("textarea", "", "form-control");
+      catalog.rows = 4;
+      catalog.maxLength = 26000;
+      catalog.value = (current?.catalog || []).join("\n");
+      content.append(field(t("sensitive_catalog"), catalog), node("p", t("sensitive_help"), "text-muted"));
+      const payload = () => ({
+        host: site,
+        nginx: nginx.filter(([, input]) => input.checked).map(([id]) => id),
+        cloudflare: cloudflare.checked,
+        paused: paused.checked,
+        sensitiveEnabled: enabled.checked,
+        layers: layers.filter((_layer, index) => selected[index].checked),
+        catalog: catalog.value
+          .split(/\r?\n/)
+          .map(value => value.trim())
+          .filter(Boolean)
+      });
+      const save = async clearExclusion => {
+        const requestBody = payload();
+        const confirmedEdgeOnly = requestBody.sensitiveEnabled && !requestBody.layers.includes("system");
+        if (confirmedEdgeOnly && !(await App.confirm(t("confirm_edge_only")))) return;
+        if (await mutate("/automation", "PUT", { ...requestBody, clearExclusion, confirmedEdgeOnly }, revision))
+          closeDialog();
+      };
+      const excluded = exclusions.filter(item => item.host === site);
+      if (excluded.length) {
+        const selectExclusion = select(
+          excluded.map(item => item.path),
+          excluded[0].path
+        );
+        content.append(
+          field(t("sensitive_exclusions"), selectExclusion),
+          button(t("clear_exclusion"), async () => {
+            if (await App.confirm(t("clear_exclusion"))) await save(selectExclusion.value);
+          })
+        );
+      }
+      content.append(button(t("save_automation"), () => save(), "btn-primary ms-2"));
+    };
+    host.addEventListener("change", draw);
+    draw();
   }
 
   function showPreview(body, candidate) {
@@ -523,7 +621,12 @@ window.renderUrlBlocklist = panel => {
       if (!writable || !viewed || viewed.drafts) return;
       for (const layer of ["nginx", "cloudflare"]) {
         if (layer === "nginx" && !nodes?.value) continue;
-        if (layer !== "nginx" || nginxWrite)
+        const configured = data.automation?.find(item => item.host === host.value);
+        const automatic =
+          configured &&
+          !configured.paused &&
+          (layer === "cloudflare" ? configured.zone : configured.nginx.includes(nodes?.value));
+        if (!automatic && (layer !== "nginx" || nginxWrite))
           applyControls.append(
             button(t("apply_layer", { layer: getLayer(layer) }), () => sync(layer, true), "btn-primary")
           );

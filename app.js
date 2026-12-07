@@ -165,7 +165,10 @@ function createApp() {
   routers(app);
 
   // Không route nào khớp -> chuyển sang error handler dưới dạng lỗi 404 chuẩn hoá.
-  app.use((req, res, next) => next(new AppError(404, "errors.page_not_found")));
+  app.use((req, res, next) => {
+    require("./services/urlBlocklist").observeSensitive(req.headers.host, req.url, "approved_unmatched_path");
+    next(new AppError(404, "errors.page_not_found"));
+  });
   middleware.errors(app);
   return app;
 }

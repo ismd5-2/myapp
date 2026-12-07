@@ -5,6 +5,7 @@ const logger = require("./logger");
 const manager = require("./nginxManager");
 const edge = require("./urlBlocklistEdge");
 const updates = require("./systemUpdates");
+const lock = require("./operationLock");
 
 const instance = "system";
 const fail = (key, status = 409) => new AppError(status, "url_blocklist." + key);
@@ -110,10 +111,22 @@ async function sync(req, site, target, snapshot, apply, guard) {
     ).lean();
   const execute = async operationId => {
     const followup = async () => {
-      const current = await Delivery.findById(id).lean();
-      if (current?.pending?.operation !== operationId) return;
-      await sync({ user: req.user }, site, target, snapshot, false);
-      require("./realtime").emitLocalPermission("security.read", "security:url-blocklist", { revision: snapshot._id });
+      await lock
+        .run(
+          "security.url_blocklist_observe",
+          async () => {
+            const current = await Delivery.findById(id).lean();
+            if (current?.pending?.operation !== operationId) return;
+            await sync({ user: req.user }, site, target, snapshot, false);
+            require("./realtime").emitLocalPermission("security.read", "security:url-blocklist", {
+              revision: snapshot._id
+            });
+          },
+          { key: "security:url-blocklist", busyMessage: "errors.conflict" }
+        )
+        .catch(error => {
+          if (error.code !== "operation_lock_busy") throw error;
+        });
     };
     const result = await manager.execute(req, operationId, { confirmed: true }, followup);
     await Delivery.updateOne(
@@ -130,6 +143,8 @@ async function sync(req, site, target, snapshot, apply, guard) {
       if (receipt.status === "preview") {
         if (!apply) return row;
         if (
+          pending.revision !== snapshot._id ||
+          (pending.actor && pending.actor !== String(req.user._id)) ||
           receipt.sourceSha !== require("./releaseIdentity").current().releaseSha ||
           new Date(receipt.expiresAt) <= new Date()
         ) {
@@ -169,6 +184,21 @@ async function sync(req, site, target, snapshot, apply, guard) {
       : slot.content === edge.managedNginx(site, [], 0).http;
     if (!expected) throw fail("edge_drift");
     if (slot.content === content && row?.verified === snapshot._id) return row;
+    const withRevision = revision => edge.managedNginx(site, rules, revision).http;
+    const effectiveRevision = row?.observed?.effectiveRevision ?? row?.verified;
+    if (
+      apply &&
+      row?.observed &&
+      Number.isSafeInteger(effectiveRevision) &&
+      slot.content === withRevision(effectiveRevision)
+    ) {
+      return record({
+        state: "configured",
+        error: "",
+        verified: snapshot._id,
+        "observed.effectiveRevision": effectiveRevision
+      });
+    }
     if (!apply) {
       return row || record({ state: "prepared", error: "", observed: { digest: slot.revision, file: slot.id } });
     }
@@ -179,6 +209,7 @@ async function sync(req, site, target, snapshot, apply, guard) {
     const candidate = await manager.preview(req, target, { action: "config", instance, params });
     const pending = {
       operation: candidate.id,
+      actor: String(req.user._id),
       revision: snapshot._id,
       digest: manager.digest(content),
       baseDigest: slot.revision,
@@ -199,4 +230,4 @@ async function sync(req, site, target, snapshot, apply, guard) {
   }
 }
 
-module.exports = { bootstrap, selectedSlot, stopBootstrap, sync };
+module.exports = { bootstrap, inspectTarget, selectedSlot, stopBootstrap, sync };
