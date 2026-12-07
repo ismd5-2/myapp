@@ -15,7 +15,7 @@ const actor = req => String(req.user._id);
 const newId = () => randomUUID().replaceAll("-", "");
 const cacheBatchSize = 25;
 const initialProgress = () => ({ accepted: 0, observations: [] });
-const tag = id => "quangit-operation:" + id;
+const operationComment = id => "QuangIT operation " + id;
 
 function view(row) {
   const {
@@ -204,30 +204,52 @@ function authorize(user, action) {
 }
 
 async function applyDns(zone, row) {
-  let status = "saved";
   const existing = new Map(row.before.map(record => [record.id, record]));
   const toDelete = row.before.filter(record => !row.desired.some(next => next.id === record.id));
   if (row.action === "edit" || row.action === "proxy") toDelete.length = 0;
-  const desired = row.desired.map(record =>
-    record.id ? record : { ...record, tags: [...(record.tags || []), tag(row._id)] }
-  );
+  const marker = operationComment(row._id);
+  const desired = row.desired.map(record => {
+    if (record.id) return record;
+    const { tags, ...fields } = record;
+    return { ...fields, ...(tags?.length ? { tags } : {}), comment: marker };
+  });
   const base = "/dns_records";
   const observe = async () => {
     const result = [];
-    for (const record of desired) {
-      const found = record.id
-        ? await Z.byId(zone, record.id)
-        : (await Z.siblings(zone, record.name)).find(item => item.tags?.includes(tag(row._id)));
-      if (!D.comparable(found, record)) return null;
+    const pendingComments = [];
+    const ownership = { ...(row.progress?.dnsOwnership || {}) };
+    for (const [index, record] of desired.entries()) {
+      const originalComment = row.desired[index].comment;
+      const savedId = record.id || ownership[index];
+      const found = savedId
+        ? await Z.byId(zone, savedId)
+        : (await Z.siblings(zone, record.name)).find(item => item.comment === marker);
+      if (record.id || typeof originalComment !== "string") {
+        if (!D.comparable(found, record)) return null;
+      } else {
+        const finalized = savedId && (found?.comment ?? "") === originalComment;
+        if (!D.comparable(found, finalized ? { ...record, comment: found?.comment } : record)) return null;
+        if (!finalized) pendingComments.push({ index, id: found.id, comment: originalComment });
+      }
       result.push(found);
     }
     for (const record of toDelete) if (await Z.byId(zone, record.id)) return null;
+    if (pendingComments.length) {
+      for (const update of pendingComments) ownership[update.index] = update.id;
+      await Op.updateOne({ _id: row._id }, { $set: { "progress.dnsOwnership": ownership } });
+      for (const { index, id, comment } of pendingComments) {
+        await Z.request(zone, base + "/" + id, { method: "PATCH", body: { comment } }, "dnsToken");
+        const observed = await Z.byId(zone, id);
+        if (!observed || (observed.comment ?? "") !== comment) return null;
+        result[index] = observed;
+      }
+    }
     return result;
   };
   if (row.state === "unknown" || row.state === "running") {
     const recovered = await observe();
     if (!recovered) throw D.fail("unknown", 409);
-    return { status, after: recovered };
+    return { status: "saved", after: recovered };
   }
   if (D.digest((await groups(zone, namesFor(row))).flat()) !== row.digest) throw D.fail("stale", 409);
   const changes = { deletes: toDelete.map(record => ({ id: record.id })), patches: [], posts: [] };
@@ -244,7 +266,6 @@ async function applyDns(zone, row) {
   } catch (error) {
     const rejected = error.providerStatus >= 400 && error.providerStatus < 500;
     if (rejected) throw error;
-    status = "unknown";
   }
   const after = await observe();
   if (!after) return { status: "unknown", after: [] };

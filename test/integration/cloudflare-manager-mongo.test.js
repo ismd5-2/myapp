@@ -38,6 +38,8 @@ test(
       const records = store.get(match[1]);
       if (match[2] === "batch") {
         for (const row of options.body.posts) {
+          assert.ok(row.comment.startsWith("QuangIT operation "));
+          assert.equal(row.tags, undefined);
           const id = (++serial).toString(16).padStart(32, "0");
           records.set(id, { id, ...row, proxiable: true });
         }
@@ -52,6 +54,7 @@ test(
       if (match[2]) {
         const item = records.get(match[2]);
         if (!item) throw Object.assign(new Error("not found"), { providerStatus: 404 });
+        if (options.method === "PATCH") Object.assign(item, options.body);
         return item;
       }
       const params = new URLSearchParams(match[3]);
@@ -84,6 +87,7 @@ test(
       record: { name: "test", content: "192.0.2.3", ttl: 1 }
     });
     store.get(zoneA).get(id).content = "192.0.2.2";
+    store.get(zoneA).get(id).comment = "Existing operator comment";
     await assert.rejects(O.confirm(req, zoneA, edit.id, { confirmed: true }), { statusCode: 409 });
     const remove = await O.preview(req, zoneA, { action: "delete", recordId: id });
     await assert.rejects(O.confirm(req, zoneA, remove.id, { confirmed: true, hostname: "wrong" }), { statusCode: 400 });
@@ -97,6 +101,7 @@ test(
     assert.equal(recovered.state, "saved");
     assert.notEqual(recovered.after[0].id, id);
     assert.equal(recovered.after[0].content, "192.0.2.2");
+    assert.equal(recovered.after[0].comment, "Existing operator comment");
     assert.equal(store.get(zoneB).size, 0);
     assert.equal(await ops.countDocuments({ zone: zoneA }), 4);
 
