@@ -1,5 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { performance } = require("node:perf_hooks");
 const cache = require("../../services/cache");
 
 let sequence = 0;
@@ -13,9 +14,9 @@ const deferred = () => {
   return { promise, resolve };
 };
 async function until(predicate, timeoutMs = 1500) {
-  const started = Date.now();
+  const started = performance.now();
   while (!predicate()) {
-    if (Date.now() - started > timeoutMs) throw new Error("condition never became true");
+    if (performance.now() - started > timeoutMs) throw new Error("condition never became true");
     await wait(10);
   }
 }
@@ -59,14 +60,21 @@ test("CC3 jitter reduces TTL and does not extend the user-configured expiry", ()
   }
 });
 
-test("CC3 serves stale only via remember and refreshes in background once", async () => {
+test("CC3 serves stale only via remember and refreshes in background once", async t => {
   const namespace = ns("refresh");
+  const unblock = deferred();
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  t.after(() => {
+    unblock.resolve();
+    cache.clear(namespace);
+  });
   cache.configure(namespace, { ttlMs: 30, staleMs: 220, refreshTimeoutMs: 1000 });
   cache.set(namespace, "a", "old");
-  await wait(45);
+  // Keep the refreshed value fresh while the runner schedules background work.
+  now += 45;
   assert.equal(cache.get(namespace, "a"), undefined);
   const entered = deferred();
-  const unblock = deferred();
   let producers = 0;
   const producer = async () => {
     producers += 1;
@@ -86,7 +94,6 @@ test("CC3 serves stale only via remember and refreshes in background once", asyn
   const m = cache.stats().items.find(x => x.namespace === namespace);
   assert.equal(m.refreshes, 1);
   assert.ok(m.staleHits >= 2);
-  cache.clear(namespace);
 });
 
 test("CC3 hard expiry stops serving stale entirely", async () => {

@@ -91,7 +91,10 @@ test("main CI dispatches one GHCR publisher, independently of production deploy"
   assert.match(publish, /bash scripts\/ci-production-gate\.sh/);
   assert.match(publish, /quangit-builder/);
   assert.doesNotMatch(publish, /gh workflow run deploy\.yml/);
-  assert.doesNotMatch(ci, /gh workflow run deploy\.yml/);
+  const routing = ci.split("  release-routing:")[1];
+  assert.match(routing, /ci-pr-lab-evidence\.cjs/);
+  assert.match(routing, /if printf '%s' "\$evidence" \| jq -e '\.reusable == true'/);
+  assert.match(routing, /gh workflow run deploy\.yml/);
   assert.match(read(".github/workflows/quangpro-lab-ci.yml"), /gh workflow run deploy\.yml/);
 });
 

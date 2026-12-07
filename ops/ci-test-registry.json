@@ -523,6 +523,7 @@
     "test/unit/ci-lab-recovery.test.js",
     "test/unit/ci-lab-scheduled.test.js",
     "test/unit/ci-multirole-queue.test.js",
+    "test/unit/ci-pr-lab-evidence.test.js",
     "test/unit/ci-production-gate.test.js",
     "test/unit/ci-required-suites.test.js",
     "test/unit/ci-ui-runner.test.js",

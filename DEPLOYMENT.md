@@ -1,3 +1,13 @@
+## Lab CI trước phát hành — 07/12/2026
+
+PR chạy đầy đủ Lab trên commit cuối cùng trước merge. Sau merge, CI vẫn kiểm tra đúng SHA main; job điều phối phát hành chờ Fast checks và Assistant contract hoàn tất theo phạm vi, rồi xác minh khả năng dùng lại Lab của PR. [Chính sách và điều kiện bằng chứng](docs/CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07).
+
+Chỉ dùng lại khi PR do chủ sở hữu hiện tại tạo trong cùng repository đã merge vào target, Git tree của commit được test trùng target và lượt Lab mới nhất có đúng run ID/attempt, job cùng các bước bắt buộc thành công. Workflow Lab phải giống định nghĩa ở first parent của target. Nếu mã hoặc workflow khác, hoặc thiếu bằng chứng hợp lệ, CI gọi Lab `release` trên đúng main trước deploy. Lượt đầu đưa chính sách này lên main thay đổi workflow nên dự kiến đi qua fallback một lần. Editor App không được mở thêm quyền vào runner; trường hợp không có Lab PR vẫn dùng Lab main.
+
+GitHub API lỗi thì dừng để đối soát hoặc chạy lại CI; không dùng kết quả cũ để tiếp tục. Lượt Lab main đã chạy cho target mà thất bại, bị hủy hoặc chưa hoàn tất không được thay bằng bằng chứng PR. Deploy gate tự xác minh lại main, provenance và bằng chứng Lab; quyết định dùng lại của CI không tự cấp quyền triển khai. Portable GHCR Build tiếp tục gọi cùng gate này.
+
+Giữ tên job `Verify main CI, VPS3 and production release scope` và step `Verify exact commit and tested PR evidence`: verifier trên host và màn hình cập nhật dùng chúng để đối chiếu đúng lượt Deploy. Không cần thêm secret, quyền runner hoặc migration dữ liệu cho cơ chế dùng lại. Build, kiểm tra cấu hình, Fleet, runtime SHA, health/readiness, smoke và rollback tiếp tục theo pipeline hiện có. Full CI chỉ chạy thủ công theo yêu cầu chủ repository.
+
 ## GitHub App và hồ sơ production — 1.84.0, 01/12/2026
 
 **URL Blocklist** · Khi tích hợp lọc access log cho phản hồi Hệ thống, kiểm tra proxy socket peer, ẩn header ở ingress công khai và đối chiếu log tại location cuối cùng theo [hướng dẫn URL Blocklist](docs/URL_BLOCKLIST.md).
@@ -47,8 +57,9 @@ Updater host cần đồng bộ `scripts/update-notes.php` cùng `update-agent.p
 Luồng AWS source qua **Deploy Production** hỗ trợ `ismd5-2/myapp` ở chế độ
 Public với ID repository `1414460988` và ID chủ sở hữu `362780920`. PR do chủ sở
 hữu mở trong cùng repository phải qua CI và lab trên đúng SHA. Sau merge,
-quy trình đối chiếu commit hiện tại của `main`, Main CI và lab sau merge trước
-khi gọi máy chủ. Máy chủ kiểm tra thêm ID và attempt của lượt Deploy, kết quả
+quy trình đối chiếu commit hiện tại của `main`, Main CI và bằng chứng Lab đã
+xác minh: dùng lại Lab PR khi đủ điều kiện theo chính sách trên, hoặc chạy
+Lab trên main trước khi gọi máy chủ. Máy chủ kiểm tra thêm ID và attempt của lượt Deploy, kết quả
 gate và SHA trước khi dùng verifier từ Git object đã duyệt.
 
 Máy chủ dùng quyền đọc GitHub đã cài và xác minh verifier mới trước khi thay
@@ -517,7 +528,7 @@ stopped at its Fleet gate without bypass. [Measured evidence](standalone-install
 
 ## AWS production source mode — 2026-11-10
 
-AWS uses the existing active `/srv/quangit-production-candidate/compose.json` contract and the CI-gated App/Manager-only source controller. Do not apply the repository default Compose to this migrated stack. MongoDB 7.0.45, Redis, eight volumes and nofile 65536 remain intact. Use SERVER_USER=ubuntu and the verified ECDSA fingerprint. Fleet gate, exact-main CI/lab, backup/checksum, provider smoke and migration-aware rollback remain required. See [AWS source release and recovery](docs/AWS_SOURCE_RELEASE.md).
+AWS uses the existing active `/srv/quangit-production-candidate/compose.json` contract and the CI-gated App/Manager-only source controller. Do not apply the repository default Compose to this migrated stack. MongoDB 7.0.45, Redis, eight volumes and nofile 65536 remain intact. Use SERVER_USER=ubuntu and the verified ECDSA fingerprint. Fleet gate, exact-main CI, verified Lab evidence under the [PR reuse policy](docs/CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07), backup/checksum, provider smoke and migration-aware rollback remain required. See [AWS source release and recovery](docs/AWS_SOURCE_RELEASE.md).
 
 AWS deploy dùng Repository secret SERVER_USER=ubuntu và khóa đăng nhập ubuntu. Root SSH đang bị ràng buộc lệnh; sudo -n bash của ubuntu đã được xác minh. Các tham số release/host/app-dir được truyền qua positional arguments vào sudo, không phụ thuộc giữ biến môi trường và không thực thi nội dung tham số.
 

@@ -116,6 +116,7 @@ if (
   )
 ) {
   add("test/unit/ci-auto-merge.test.js");
+  add("test/unit/ci-pr-lab-evidence.test.js");
   add(
     "test/unit/ci-contract-scope.test.js",
     "test/unit/ci-required-suites.test.js",
@@ -150,7 +151,12 @@ if (
 
 if (
   changed.some(file =>
-    ["scripts/ci-production-gate.sh", "scripts/ci-editor-policy.cjs", ".github/workflows/deploy.yml"].includes(file)
+    [
+      "scripts/ci-production-gate.sh",
+      "scripts/ci-pr-lab-evidence.cjs",
+      "scripts/ci-editor-policy.cjs",
+      ".github/workflows/deploy.yml"
+    ].includes(file)
   )
 ) {
   add("test/unit/ci-production-gate.test.js");

@@ -87,7 +87,8 @@ function editorReleaseGatePath(name) {
 module.exports = { APP_ID, REPO_ID, editorIdentity, editorAuthor, editorPath };
 
 // Merged editor PRs get a narrower provenance contract than human owners.
-// This is read-only evidence; mandatory exact-main CI and lab still run.
+// This is read-only evidence; exact-main CI and verified release Lab evidence
+// remain mandatory. Editor PRs without trusted Lab proof use the main Lab.
 function mergedEditor(pr, sha, { ownerId, paths = [] } = {}) {
   const merger = pr.merged_by;
   const reviewed = Number.isSafeInteger(ownerId) && ownerId > 0 && merger?.type === "User" && merger.id === ownerId;
