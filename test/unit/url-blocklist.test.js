@@ -207,13 +207,25 @@ test("sample validation rejects unmanaged hostnames before reading the policy", 
     assert.deepEqual(plan.transitionHolds(before, [item(["system"])], [], automationActor), []);
   });
 
-  test("automatic admission requires an approved exact path and respects both existing rules and exclusions", () => {
-    const rule = item(["system"]);
+  test("automatic admission accepts detected probes or approved unmatched paths and respects exclusions", () => {
+    const rule = { ...item(["system"]), reason: "approved_unmatched_path" };
     const policy = { sensitiveEnabled: true, catalog: [rule.path] };
     assert.equal(plan.candidateAllowed(rule, policy, [], []), true);
     assert.equal(plan.candidateAllowed(rule, { ...policy, paused: true }, [], []), false);
     assert.equal(plan.candidateAllowed({ ...rule, path: "/other" }, policy, [], []), false);
     assert.equal(plan.candidateAllowed(rule, policy, [plan.signature(rule)], []), false);
     assert.equal(plan.candidateAllowed(rule, policy, [], [{ ...rule, enabled: false }]), false);
+    const noCatalog = { ...policy, catalog: [] };
+    const detected = { ...rule, path: "/.env", reason: "sensitive_probe" };
+    assert.equal(plan.candidateAllowed(detected, noCatalog, [], []), true);
+    assert.equal(plan.candidateAllowed({ ...detected, path: "/.git/config" }, noCatalog, [], []), true);
+    assert.equal(plan.candidateAllowed({ ...detected, path: "/ordinary-404" }, noCatalog, [], []), false);
+    assert.equal(plan.candidateAllowed({ ...detected, path: "/api/.env" }, noCatalog, [], []), false);
+    assert.equal(plan.candidateAllowed({ ...detected, path: "/admin/.env" }, noCatalog, [], []), false);
+    assert.equal(plan.candidateAllowed({ ...detected, reason: "unknown" }, noCatalog, [], []), false);
+    assert.equal(plan.candidateAllowed({ ...rule, path: "/xmlrpc.php" }, noCatalog, [], []), true);
+    assert.equal(plan.candidateAllowed({ ...rule, path: "/ordinary-404" }, noCatalog, [], []), false);
+    assert.equal(plan.candidateAllowed(detected, { ...noCatalog, sensitiveEnabled: false }, [], []), false);
+    assert.equal(plan.candidateAllowed(detected, noCatalog, [plan.signature(detected)], []), false);
   });
 }

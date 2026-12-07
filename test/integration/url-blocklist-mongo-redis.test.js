@@ -190,7 +190,7 @@ test(
       nginx: [],
       cloudflare: false,
       paused: false,
-      catalog: ["/.env"],
+      catalog: [],
       sensitiveEnabled: true,
       layers: ["system"]
     };
@@ -242,5 +242,17 @@ test(
     await verifyDelivery(10, [renamed.path]);
     await a.call("publish", "remove", { revision: 10 }, row.id);
     await verifyDelivery(11, []);
+    // A detected probe with an empty optional catalog must publish to every selected layer.
+    await a.call("configure", { ...binding, revision: 11, sensitiveEnabled: true, layers: multi.layers });
+    await converge(b, 12);
+    await Promise.all([a, b].map(node => probe(node.port, "/.git/config?ignored=1")));
+    await converge(a, 13, 15000);
+    await converge(b, 13);
+    const autoEdge = (await a.call("dashboard")).items.filter(rule => rule.path === "/.git/config");
+    assert.equal(autoEdge.length, 1);
+    assert.equal(autoEdge[0].source, "automatic");
+    assert.deepEqual(autoEdge[0].layers, multi.layers);
+    await verifyDelivery(13, ["/.git/config"]);
+    assert.equal(await probe(b.port, "/.git/config"), 403);
   }
 );
