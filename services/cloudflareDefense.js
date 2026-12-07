@@ -130,6 +130,10 @@ async function request(path, { method = "GET", body } = {}) {
   const state = settings();
   const token = decryptToken();
   if (!state.enabled || !state.zoneId || !token) throw new AppError(409, "errors.validation");
+  return requestWithToken(token, path, { method, body });
+}
+
+async function requestWithToken(token, path, { method = "GET", body, envelope = false } = {}) {
   const controller = new AbortController();
   let timer;
   const deadline = new Promise((_, reject) => {
@@ -144,6 +148,7 @@ async function request(path, { method = "GET", body } = {}) {
       (async () => {
         const response = await fetch(API + path, {
           method,
+          redirect: "error",
           headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
           body: body === undefined ? undefined : JSON.stringify(body),
           signal: controller.signal
@@ -178,7 +183,7 @@ async function request(path, { method = "GET", body } = {}) {
           return data.data;
         }
         if (data.success !== true) throw providerFailure(response);
-        return data.result;
+        return envelope ? data : data.result;
       })(),
       deadline
     ]);
@@ -407,6 +412,7 @@ module.exports = {
   findIpRules,
   withZoneLock,
   request,
+  requestWithToken,
   reconcile,
   noteThreat
 };

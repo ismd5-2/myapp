@@ -19,6 +19,14 @@
       core: true
     },
     {
+      id: "cloudflare",
+      area: "core",
+      group: "infrastructure",
+      label: "cloudflare_manager.title",
+      grant: "cloudflare.read",
+      core: true
+    },
+    {
       id: "vpsCapacity",
       area: "core",
       group: "infrastructure",

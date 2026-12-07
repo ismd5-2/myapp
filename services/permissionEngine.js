@@ -14,6 +14,9 @@ const CORE_GRANTS = [
   "nginx.config.read",
   "nginx.config.write",
   "nginx.install",
+  "cloudflare.read",
+  "cloudflare.dns.write",
+  "cloudflare.cache.purge",
 
   "android.read",
   "android.write",

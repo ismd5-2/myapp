@@ -29,6 +29,7 @@ const adminPermissions = require("../services/adminPermissions");
 const router = express.Router();
 router.use(auth, admin);
 router.use("/nginx", require("./nginx"));
+router.use("/cloudflare-manager", require("./cloudflareManager"));
 router.use("/email-batches", require("./emailBatches"));
 router.get("/permissions", async (req, res) =>
   res.apiSuccess({

@@ -1,3 +1,7 @@
+## Trình quản lý Cloudflare
+
+Quản lý theo zone trong mục Hạ tầng, có trạng thái đọc, DNS có lịch sử và khôi phục, luồng HTTPS với chứng chỉ đã có, và xóa cache theo URL. Xác minh gói, quyền API, điều kiện Nginx và kết quả production theo SHA phát hành. [Hướng dẫn](CLOUDFLARE_MANAGER.md)
+
 ## Dùng lại Lab CI của PR — 2026-12-07
 
 Đợt thay đổi này giữ Lab đầy đủ trước merge và bổ sung xác minh sau merge để dùng lại kết quả khi cây mã PR trùng main, danh tính PR/owner/repository và lượt Lab mới nhất cùng run ID/attempt hợp lệ. Mã khác, workflow Lab đổi so với first parent hoặc thiếu bằng chứng thì chạy Lab main. Lỗi API chặn điều phối; không dùng kết quả PR để che lượt Lab main đã thất bại. Main Fast CI và Full CI thủ công giữ chính sách hiện có. [Điều kiện vận hành](CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07).
