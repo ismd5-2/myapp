@@ -6,10 +6,14 @@ const os = require("node:os");
 const config = require("./config");
 const logger = require("./logger");
 const AppError = require("./appError");
+const RateLimitHit = require("../models/RateLimitHit");
 const Quarantine = require("../models/SecurityQuarantine");
 const DefenseEvent = require("../models/SecurityDefenseEvent");
 
 const WINDOW_MS = 10_000;
+const PROBE_WINDOW_MS = 10 * 60_000;
+const PROBE_THRESHOLD = 10;
+const PROBE_QUARANTINE_MINUTES = 300;
 const HISTORY_LIMIT = 120;
 const AUTH_PATH = /\/(?:auth\/login|login|2fa|forgot|reset|login-approvals)(?:\/|$)/i;
 
@@ -136,9 +140,9 @@ function clientIp(req) {
 
 function privateIp(ip) {
   if (!net.isIP(ip)) return true;
-  if (ip === "127.0.0.1" || ip === "::1") return true;
+  if (ip.startsWith("127.") || ip === "::1") return true;
   if (/^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(ip)) return true;
-  if (/^(fc|fd|fe80):/i.test(ip)) return true;
+  if (/^(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):/i.test(ip)) return true;
   return false;
 }
 
@@ -343,13 +347,26 @@ async function syncEdge(item, guard) {
 
 async function quarantine(
   ip,
-  { minutes, reason = "", score = 0, source = "automatic", mode, actor = null, country = "" } = {}
+  {
+    minutes,
+    reason = "",
+    score = 0,
+    source = "automatic",
+    mode,
+    actor = null,
+    country = "",
+    onlyIfInactive = false
+  } = {}
 ) {
   ip = normalizeIp(ip);
   if (!net.isIP(ip) || allowed(ip)) throw new AppError(400, "errors.validation");
   return withIpLock(ip, async ipGuard => {
     const cf = require("./cloudflareDefense");
     const existing = await Quarantine.findOne({ ip }).lean();
+    if (onlyIfInactive && existing && new Date(existing.expiresAt).getTime() > Date.now()) {
+      changedQuarantine(ip, existing);
+      return existing;
+    }
     const perform = async edgeGuard => {
       const guard = {
         assert: () => {
@@ -474,6 +491,41 @@ function currentQuarantine(ip) {
   return item;
 }
 
+async function observeSensitivePath(req) {
+  const policy = settings();
+  if (!policy.enabled || !policy.autoLocal || RateLimitHit.db.readyState !== 1) return;
+  const ip = clientIp(req);
+  if (allowed(ip) || currentQuarantine(ip)) return;
+
+  const id = "security:sensitive-path:" + ip;
+  const activeWindow = { $gt: ["$resetAt", "$$NOW"] };
+  try {
+    // Reset and increment together so attempts from different nodes share one window.
+    const hit = await RateLimitHit.findOneAndUpdate(
+      { _id: id },
+      [
+        {
+          $set: {
+            count: { $cond: [activeWindow, { $min: [{ $add: ["$count", 1] }, PROBE_THRESHOLD + 1] }, 1] },
+            resetAt: { $cond: [activeWindow, "$resetAt", { $add: ["$$NOW", PROBE_WINDOW_MS] }] }
+          }
+        }
+      ],
+      { new: true, upsert: true, updatePipeline: true, maxTimeMS: 1500 }
+    ).lean();
+    if (hit.count <= PROBE_THRESHOLD) return;
+    await quarantine(ip, {
+      minutes: PROBE_QUARANTINE_MINUTES,
+      reason: "security_defense.sensitive_path_quarantine",
+      mode: "local",
+      onlyIfInactive: true
+    });
+    await RateLimitHit.deleteOne({ _id: id, resetAt: hit.resetAt }).maxTimeMS(1500);
+  } catch (error) {
+    if (error.statusCode !== 409) logger.warn("security.sensitive_path_quarantine_failed", { error, ip });
+  }
+}
+
 async function evaluateIp(ip, state) {
   const policy = settings();
   state.score = requestScore(state, policy);
@@ -499,6 +551,7 @@ async function evaluateIp(ip, state) {
           ? "High request rate across many routes"
           : "Excessive abusive traffic",
       source: "automatic",
+      onlyIfInactive: true,
       country: state.country
     })
       .catch(error => {
@@ -532,7 +585,61 @@ function rotateWindow(policy = settings(), now = Date.now()) {
   return metrics;
 }
 
-async function middleware(req, res, next) {
+async function enforceQuarantine(req, res, next) {
+  if (quarantineCache.size === 0 || !settings().enabled) return next();
+  const ip = clientIp(req);
+  const quarantined = currentQuarantine(ip);
+  if (!quarantined || allowed(ip)) return next();
+  res.status(403);
+  const isApi = /^\/api(?:\/|$)/i.test(req.path);
+  const endpointGroup = /^\/api\/auth\//i.test(req.path)
+    ? "auth"
+    : /^\/api\/core\/v1\//i.test(req.path)
+      ? "core-api"
+      : /^\/api\/addons\/file-manager\/files\/upload\/?$/i.test(req.path)
+        ? "file-upload"
+        : isApi
+          ? "api"
+          : "web";
+  await DefenseEvent.create({
+    type: "quarantine.request",
+    level: "suspicious",
+    ip,
+    requestId: req.id,
+    message: quarantined.reason,
+    metadata: {
+      endpointGroup,
+      rule: quarantined.mode,
+      host: os.hostname(),
+      quarantineId: quarantined.id,
+      revision: quarantined.revision
+    }
+  }).catch(error => logger.warn("security.event_store_failed", { requestId: req.id, error }));
+  res.set("Retry-After", String(Math.max(1, Math.ceil((quarantined.expiresAt - Date.now()) / 1000))));
+  if (isApi && res.apiError) return res.apiError(403, "security.quarantined");
+  const pages = require("./errorPages");
+  const block = require("./defenseBlockPage");
+  const language = req.language || req.lang || req.acceptsLanguages("vi", "en") || "vi";
+  const render = (page, custom) =>
+    block.render(page, language, req.id || "", res.get("Retry-After"), req.cspNonce, custom);
+  let html;
+  try {
+    const published = await pages.runtime("403-defense");
+    if (published) {
+      const valid = pages.validate(published);
+      html = render(valid, pages.fullDocument(403, valid, language, undefined, req.id));
+    }
+  } catch (error) {
+    logger.warn("security.block_page_unavailable", { requestId: req.id, error: error.message });
+  }
+  return res
+    .set("Cache-Control", "private, no-store")
+    .status(403)
+    .type("html")
+    .send(html || render(block.defaults));
+}
+
+function middleware(req, res, next) {
   if (req.method === "POST" && /^\/api\/addons\/file-manager\/files\/upload\/?$/i.test(req.path)) {
     const gate = require("./defenseEmergency").state("file-upload");
     if (gate.active) {
@@ -544,59 +651,8 @@ async function middleware(req, res, next) {
   if (!policy.enabled) return next();
 
   const ip = clientIp(req);
-  if (!net.isIP(ip) || allowed(ip)) return next();
+  if (allowed(ip)) return next();
   if (req.get("cf-ray") || req.get("cf-connecting-ip")) cloudflareObservedAt = Date.now();
-
-  const quarantined = currentQuarantine(ip);
-  if (quarantined) {
-    res.status(403);
-    const isApi = /^\/api(?:\/|$)/i.test(req.path);
-    const endpointGroup = /^\/api\/auth\//i.test(req.path)
-      ? "auth"
-      : /^\/api\/core\/v1\//i.test(req.path)
-        ? "core-api"
-        : /^\/api\/addons\/file-manager\/files\/upload\/?$/i.test(req.path)
-          ? "file-upload"
-          : isApi
-            ? "api"
-            : "web";
-    await DefenseEvent.create({
-      type: "quarantine.request",
-      level: "suspicious",
-      ip,
-      requestId: req.id,
-      message: quarantined.reason,
-      metadata: {
-        endpointGroup,
-        rule: quarantined.mode,
-        host: os.hostname(),
-        quarantineId: quarantined.id,
-        revision: quarantined.revision
-      }
-    }).catch(error => logger.warn("security.event_store_failed", { requestId: req.id, error }));
-    res.set("Retry-After", String(Math.max(1, Math.ceil((quarantined.expiresAt - Date.now()) / 1000))));
-    if (isApi && res.apiError) return res.apiError(403, "security.quarantined");
-    const pages = require("./errorPages");
-    const block = require("./defenseBlockPage");
-    const language = req.language || req.lang || req.acceptsLanguages("vi", "en") || "vi";
-    const render = (page, custom) =>
-      block.render(page, language, req.id || "", res.get("Retry-After"), req.cspNonce, custom);
-    let html;
-    try {
-      const published = await pages.runtime("403-defense");
-      if (published) {
-        const valid = pages.validate(published);
-        html = render(valid, pages.fullDocument(403, valid, language, undefined, req.id));
-      }
-    } catch (error) {
-      logger.warn("security.block_page_unavailable", { requestId: req.id, error: error.message });
-    }
-    return res
-      .set("Cache-Control", "private, no-store")
-      .status(403)
-      .type("html")
-      .send(html || render(block.defaults));
-  }
 
   const now = Date.now();
   if (now - globalWindow.startedAt >= WINDOW_MS) rotateWindow(policy, now);
@@ -915,6 +971,8 @@ module.exports = {
   init,
   stop,
   middleware,
+  enforceQuarantine,
+  observeSensitivePath,
   settings,
   updateSettings,
   dashboard,

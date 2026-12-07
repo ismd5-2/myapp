@@ -9,18 +9,23 @@ const { createClient } = require("redis");
 const Snapshot = require("../../models/UrlBlocklistSnapshot");
 const AuditLog = require("../../models/AuditLog");
 const Delivery = require("../../models/UrlBlocklistDelivery");
+const SecurityQuarantine = require("../../models/SecurityQuarantine");
+const RateLimitHit = require("../../models/RateLimitHit");
 
 const mongoUrl = process.env.URL_BLOCKLIST_TEST_MONGO;
 const redisUrl = process.env.URL_BLOCKLIST_TEST_REDIS;
 if (mongoUrl) assert.match(mongoUrl, /^mongodb:\/\/127\.0\.0\.1:\d+\/url_blocklist_test$/);
 if (redisUrl) assert.match(redisUrl, /^redis:\/\/127\.0\.0\.1:\d+$/);
 const hostname = "blocklist.example.test";
-const probe = (port, path, method = "GET") =>
+const probe = (port, path, method = "GET", headers = {}) =>
   new Promise((resolve, reject) => {
-    const req = http.request({ host: "127.0.0.1", port, path, method, headers: { host: hostname } }, res => {
-      res.resume();
-      res.once("end", () => resolve(res.statusCode));
-    });
+    const req = http.request(
+      { host: "127.0.0.1", port, path, method, headers: { host: hostname, ...headers } },
+      res => {
+        res.resume();
+        res.once("end", () => resolve(res.statusCode));
+      }
+    );
     req.on("error", reject);
     req.end();
   });
@@ -68,6 +73,7 @@ test(
         env: {
           ...global.process.env,
           APP_URL: "https://" + hostname,
+          TRUST_PROXY: "127.0.0.1/32",
           URL_BLOCKLIST_TEST_MONGO: mongoUrl,
           REDIS_URL: redisUrl,
           REDIS_PREFIX: prefix,
@@ -149,17 +155,19 @@ test(
     );
     monitor.destroy();
     assert.equal(await probe(b.port, "/api/system/health"), 200);
-    const deadline = Date.now() + 5000;
-    while (!spans.some(span => span.includes("/api/system/health")) && Date.now() < deadline) await delay(50);
-    assert.ok(
-      spans.some(span => span.includes("/api/system/health")),
-      "trace collector received a control request"
-    );
-    assert.equal(
-      spans.some(span => span.includes("/xmlrpc.php")),
-      false,
-      "blocked URL never reached trace export"
-    );
+    await t.test("excludes blocked requests from trace export", async () => {
+      const deadline = Date.now() + 5000;
+      while (!spans.some(span => span.includes("/api/system/health")) && Date.now() < deadline) await delay(50);
+      assert.ok(
+        spans.some(span => span.includes("/api/system/health")),
+        "trace collector received a control request"
+      );
+      assert.equal(
+        spans.some(span => span.includes("/xmlrpc.php")),
+        false,
+        "blocked URL never reached trace export"
+      );
+    });
     await b.call("disconnectCache");
     assert.equal(await probe(b.port, draft.path), 403);
     assert.equal((await a.call("publish", "edit", { revision: 1, rule: draft }, draft.id)).revision, 2);
@@ -204,6 +212,33 @@ test(
     assert.equal(created[0].source, "automatic");
     assert.deepEqual(created[0].layers, ["system"]);
     assert.equal(await probe(a.port, "/.env"), 403);
+    await t.test(
+      "counts sensitive probes across both nodes and quarantines on attempt 11 for 300 minutes",
+      async () => {
+        const ip = "203.0.113.52";
+        const headers = { "X-Forwarded-For": ip };
+        const knownPath = "/.env";
+        const alternatePath = "/fixture/.env";
+        assert.equal(await probe(a.port, alternatePath, "GET", headers), 404);
+        for (let i = 0; i < 9; i++) assert.equal(await probe(i % 2 ? a.port : b.port, knownPath, "GET", headers), 403);
+        assert.equal(await SecurityQuarantine.exists({ ip }), null);
+        assert.equal((await RateLimitHit.findById("security:sensitive-path:" + ip).lean()).count, 10);
+        const before = Date.now();
+        assert.equal(await probe(a.port, alternatePath, "GET", headers), 403);
+        const item = await SecurityQuarantine.findOne({ ip }).lean();
+        assert.equal(item.reason, "security_defense.sensitive_path_quarantine");
+        assert.equal(item.mode, "local");
+        assert.ok(Math.abs(item.expiresAt.getTime() - before - 300 * 60_000) < 5000);
+        assert.equal(await probe(a.port, "/sw.js", "GET", headers), 403);
+        assert.equal(await probe(a.port, "/api/system/health", "GET", headers), 403);
+        assert.equal(await probe(a.port, "/api/system/health"), 200);
+        const deadline = Date.now() + 8000;
+        while ((await probe(b.port, "/sw.js", "GET", headers)) !== 403) {
+          assert.ok(Date.now() < deadline, "the second node picked up the quarantine");
+          await delay(100);
+        }
+      }
+    );
     await a.call("publish", "remove", { revision: 5 }, created[0].id);
     await converge(b, 6);
     assert.equal(await probe(b.port, "/.env"), 404);

@@ -29,9 +29,11 @@ Bản này dùng khớp chính xác, phân biệt hoa/thường và giữ dấu 
 
 ## Nguồn và đường đi
 
+Trung tâm phòng thủ đếm truy cập do bộ dò đường dẫn nhạy cảm nhận diện trên mọi node ứng dụng, kể cả URL đã bị lớp Hệ thống chặn. Khi bật tự động phòng thủ cục bộ, lượt thứ 11 từ một IP trong 10 phút kích hoạt cách ly tại ứng dụng trong 300 phút. IP nội bộ và IP trong danh sách cho phép được miễn. Kiểm tra hạn chặn và lý do ở mục **IP cách ly**. Bộ đếm nhận các request đến ứng dụng.
+
 | Đường vào theo cấu hình repository | Chủ sở hữu | Phạm vi |
 | --- | --- | --- |
-| HTTP(S) trực tiếp tới Node hoặc qua reverse proxy giữ Host | QuangIT, `server.js` và `app.js` | Hệ thống xử lý trước body parsers, cookie, static, auth, request log, API monitor, SLO và Trung tâm phòng thủ. OpenTelemetry bỏ trace mạng vào đối với request đã khớp. |
+| HTTP(S) trực tiếp tới Node hoặc qua reverse proxy giữ Host | QuangIT, `server.js` và `app.js` | Hệ thống xử lý trước body parsers, cookie, static, auth và request log. Request đã khớp đường dẫn nhạy cảm vẫn tính vào bộ đếm cách ly. OpenTelemetry bỏ trace mạng vào đối với request đã khớp. |
 | `/socket.io/` | Socket.IO/Engine.IO gắn vào listener Node | Transport và upgrade dùng luồng riêng. Đường dẫn được bảo vệ khi tạo quy tắc. |
 | Readiness cho Fleet qua socket Unix hoặc loopback của VPS peer | `services/internalReadiness.js` | Listener nội bộ, đọc trạng thái startup MongoDB/Blocklist và các điều kiện readiness từ core. |
 | Virtual host theo mẫu `quangit.pro` và các đường Fleet/LB | aaPanel, bộ điều khiển Fleet/LB hoặc Nginx Manager nếu đối tượng được cấp quyền | Node Nginx system đã chuẩn bị include và probe đi qua quy trình kiểm tra, reload và rollback của Nginx Manager. aaPanel và Fleet dùng quy trình riêng của bộ quản lý tương ứng. |
