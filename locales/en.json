@@ -6178,7 +6178,7 @@
     "stale": "This preview expired or data changed. Reload and review a fresh preview.",
     "forbidden": "This account lacks permission for this Cloudflare action.",
     "busy": "Another operation is using this zone. Try again when it finishes.",
-    "zone_missing": "The zone is not connected to QuangIT.",
+    "zone_missing": "The zone is not connected to {{appName}}.",
     "read_credentials": "This zone needs a read token.",
     "write_disabled": "Write access for this operation is disabled on the zone.",
     "provider_error": "Cloudflare did not confirm the operation. Check permissions and history.",
@@ -6196,11 +6196,11 @@
       "prepare": "Obtain Cloudflare credentials scoped to the zone before connecting them.\nFor HTTPS sites, prepare a managed Nginx host and an existing certificate covering the hostname.",
       "controls": "Overview selects the zone, refreshes access, and opens connection settings. Security links to Defense Center.\nDNS creates, edits, checks, switches proxy or deletes records. History provides details, reconciliation and restoration.\nCache previews a URL list and queues jobs for the Task Center.\nConnect zone takes an ID and token. Connection and permissions controls access to DNS writes and cache purge.",
       "states": "Saved means Cloudflare confirmed configuration. DNS observed refers to the result at the observation point.\nWebsite ready means routing and HTTPS checks passed. Unknown operations require reconciliation.\nMissing permission applies to features the token cannot read. Review its API scope.\nQueued and running show work before Cloudflare returns a result.",
-      "steps": "Select the right zone, then open DNS or Cache.\nEnter the values, inspect the preview, and confirm the hostname when requested.\nRead History, check DNS or open the Task Center to follow URL purge.\nCheck the feature-scoped token and your QuangIT access before opening a write action.\nChoose DNS only or DNS with Nginx and HTTPS when creating a subdomain.\nReview the records and type the full hostname before deleting or disabling proxy.\nCheck TLS configuration, origin revision and routing when provisioning HTTPS.\nCheck the task reference and DNS evidence during acceptance.",
+      "steps": "Select the right zone, then open DNS or Cache.\nEnter the values, inspect the preview, and confirm the hostname when requested.\nRead History, check DNS or open the Task Center to follow URL purge.\nCheck the feature-scoped token and your {{appName}} access before opening a write action.\nChoose DNS only or DNS with Nginx and HTTPS when creating a subdomain.\nReview the records and type the full hostname before deleting or disabling proxy.\nCheck TLS configuration, origin revision and routing when provisioning HTTPS.\nCheck the task reference and DNS evidence during acceptance.",
       "scenario": "Create test.example.com in a test zone with an A record. Choose Nginx/HTTPS when an existing certificate covers the hostname. Verify public HTTPS, then purge one fixture URL and check for the updated content.",
       "check": "Check the zone and hostname before each write. Compare History with a public DNS observation.\nFor purge, verify a known content version or ETag after Cloudflare accepts the request.",
       "fix": "If the preview is stale, reload the record and confirm a fresh preview.\nIf access is missing, use a feature-scoped token. If HTTPS fails, inspect the Nginx receipt and certificate.\nIf Cloudflare limits the request, follow the retry in the Task Center or History.",
-      "checklist": "The zone and hostname match the intended deployment. API and QuangIT permissions are appropriate.\nCapture the previous record, provider read-back and relevant DNS or HTTPS evidence.\nCheck the name, value and TTL on the DNS tab.\nVerify the purge list contains only the intended URLs.",
+      "checklist": "The zone and hostname match the intended deployment. API and {{appName}} permissions are appropriate.\nCapture the previous record, provider read-back and relevant DNS or HTTPS evidence.\nCheck the name, value and TTL on the DNS tab.\nVerify the purge list contains only the intended URLs.",
       "warning": "Turning off proxy may bypass Cloudflare WAF on traffic going directly to the origin. Review System and Nginx rules first.\nRestore only after reviewing the current data and resolving any conflict."
     },
     "githubCenter": {

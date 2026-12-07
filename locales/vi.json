@@ -6178,7 +6178,7 @@
     "stale": "Bản xem trước đã cũ hoặc đã có thay đổi. Hãy tải lại rồi xem trước.",
     "forbidden": "Tài khoản chưa có quyền thao tác Cloudflare này.",
     "busy": "Zone đang có thao tác khác. Hãy thử lại sau khi hoàn tất.",
-    "zone_missing": "Zone chưa kết nối với QuangIT.",
+    "zone_missing": "Zone chưa kết nối với {{appName}}.",
     "read_credentials": "Cần token đọc cho zone này.",
     "write_disabled": "Chưa bật quyền ghi cho thao tác này trên zone.",
     "provider_error": "Cloudflare chưa xác nhận thao tác. Kiểm tra quyền và lịch sử.",
@@ -6193,14 +6193,14 @@
   "core_help": {
     "cloudflare": {
       "summary": "Quản lý từng zone Cloudflare, DNS và quyền theo chức năng. Xem trạng thái phòng thủ để đối chiếu với lưu lượng phục vụ thật.",
-      "prepare": "Xin quyền Cloudflare theo từng zone trước khi nhập token vào QuangIT.\nĐối với website HTTPS, chuẩn bị Nginx hệ thống và chứng chỉ đã phủ hostname.",
+      "prepare": "Xin quyền Cloudflare theo từng zone trước khi nhập token vào {{appName}}.\nĐối với website HTTPS, chuẩn bị Nginx hệ thống và chứng chỉ đã phủ hostname.",
       "controls": "Tổng quan chọn zone, làm mới, xem quyền và mở kết nối. Bảo mật mở trạng thái và dẫn sang Trung tâm phòng thủ.\nDNS thêm/sửa, bật/tắt proxy theo hostname, kiểm tra phân giải và xóa. Lịch sử xem, đối soát và khôi phục.\nCache xem trước danh sách URL rồi gửi tác vụ đến Trung tâm tác vụ.\nNút Kết nối zone nhập ID và token. Cờ bật quyền DNS và Cache nằm trong Kết nối và quyền thao tác.",
       "states": "Cloudflare đã lưu mô tả kết quả API. DNS đã phản ánh thay đổi chỉ mô tả phép đo tại điểm kiểm tra.\nWebsite sẵn sàng khi kiểm tra HTTPS và định tuyến đều đạt; Chưa rõ cần đối soát.\nThiếu quyền chỉ mục mà token không đọc được. Mở kết nối để kiểm tra quyền API.\nĐã vào hàng đợi và Đang xử lý xuất hiện trước khi có kết quả từ Cloudflare.",
-      "steps": "Chọn đúng zone rồi vào DNS hoặc Cache.\nNhập dữ liệu, kiểm tra bản xem trước và xác nhận hostname nếu giao diện yêu cầu.\nĐọc lại kết quả trong Lịch sử, kiểm tra DNS hoặc theo dõi URL trong Trung tâm tác vụ.\nKiểm tra token theo chức năng và quyền QuangIT trước khi mở thao tác.\nChọn chỉ DNS hoặc thêm Nginx/HTTPS khi dùng trình tạo tên miền phụ.\nKhi xóa hoặc tắt proxy, kiểm tra nhóm bản ghi và nhập hostname đầy đủ.\nKiểm tra cấu hình TLS, phiên bản origin và tuyến HTTP nếu chọn HTTPS.\nĐối chiếu mã tác vụ và bằng chứng phân giải khi nghiệm thu.",
+      "steps": "Chọn đúng zone rồi vào DNS hoặc Cache.\nNhập dữ liệu, kiểm tra bản xem trước và xác nhận hostname nếu giao diện yêu cầu.\nĐọc lại kết quả trong Lịch sử, kiểm tra DNS hoặc theo dõi URL trong Trung tâm tác vụ.\nKiểm tra token theo chức năng và quyền {{appName}} trước khi mở thao tác.\nChọn chỉ DNS hoặc thêm Nginx/HTTPS khi dùng trình tạo tên miền phụ.\nKhi xóa hoặc tắt proxy, kiểm tra nhóm bản ghi và nhập hostname đầy đủ.\nKiểm tra cấu hình TLS, phiên bản origin và tuyến HTTP nếu chọn HTTPS.\nĐối chiếu mã tác vụ và bằng chứng phân giải khi nghiệm thu.",
       "scenario": "Tạo test.example.com trên một zone thử với bản ghi A. Chọn Nginx/HTTPS khi host có chứng chỉ phù hợp. Xác nhận site phục vụ HTTPS, sau đó xóa cache đúng URL mẫu để kiểm tra nội dung mới.",
       "check": "Kiểm tra zone và hostname trước khi ghi. So sánh trạng thái Lịch sử với kết quả DNS công khai.\nĐối với cache, đối chiếu phiên bản nội dung hoặc ETag sau khi Cloudflare chấp nhận.",
       "fix": "Khi bản xem trước đã cũ, tải lại bản ghi, tạo bản xem trước mới rồi xác nhận.\nNếu thiếu quyền, dùng token đúng chức năng. Nếu HTTPS lỗi, mở Nginx Manager và kiểm tra biên nhận cùng chứng chỉ.\nNếu có giới hạn API, theo dõi thời gian thử lại trong Trung tâm tác vụ hoặc Lịch sử.",
-      "checklist": "Zone và hostname trùng với đích quản trị. Quyền API và quyền QuangIT đúng chức năng.\nĐã ghi nhận bản trước thay đổi, kết quả đọc lại và bằng chứng DNS/HTTPS thích hợp.\nTrang DNS xác nhận tên, TTL và đích chính xác.\nVới xóa cache, xác nhận danh sách chỉ chứa các URL cần xử lý.",
+      "checklist": "Zone và hostname trùng với đích quản trị. Quyền API và quyền {{appName}} đúng chức năng.\nĐã ghi nhận bản trước thay đổi, kết quả đọc lại và bằng chứng DNS/HTTPS thích hợp.\nTrang DNS xác nhận tên, TTL và đích chính xác.\nVới xóa cache, xác nhận danh sách chỉ chứa các URL cần xử lý.",
       "warning": "Tắt proxy có thể bỏ qua WAF Cloudflare cho lưu lượng tới origin. Kiểm tra lớp Hệ thống và Nginx trước khi xác nhận.\nKhôi phục chỉ thực hiện sau khi xem dữ liệu hiện tại và kiểm tra xung đột."
     },
     "githubCenter": {
