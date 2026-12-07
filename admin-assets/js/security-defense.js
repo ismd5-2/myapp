@@ -93,6 +93,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     })[value] || value;
   const messageText = value =>
     ({
+      "security_defense.sensitive_path_quarantine": App.t("security_defense.sensitive_path_quarantine"),
       "Automatic quarantine expired": App.t("frontend.security_defense.automatic_quarantine_expired"),
       "Quarantine released by administrator": App.t("frontend.security_defense.quarantine_released_by_administrator"),
       "Critical traffic anomaly detected": App.t("frontend.security_defense.critical_traffic_anomaly_detected"),
@@ -107,6 +108,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     })[value] || value;
   const reasonText = value =>
     ({
+      "security_defense.sensitive_path_quarantine": App.t("security_defense.sensitive_path_quarantine"),
       "Repeated authentication failures and abusive traffic": App.t(
         "frontend.security_defense.repeated_authentication_failures_and_abusive_traffic"
       ),
@@ -208,9 +210,8 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   cfCol.append(cfCard);
   controls.append(cfCol);
 
-  const limitsCard = node("div", "", "card border border-gray-200 mb-6");
-  const limitsHead = node("div", "", "card-header border-0 pt-5");
-  limitsHead.append(node("h3", App.t("security_defense.request_limits"), "card-title fw-bold"));
+  const limitsCard = node("details", "", "card border border-gray-200 mb-6");
+  const limitsHead = node("summary", App.t("security_defense.request_limits"), "px-6 py-4 fs-4 fw-bold cursor-pointer");
   const limitsBody = node("div", "", "card-body pt-2");
   limitsBody.append(node("p", App.t("security_defense.request_limits_admin"), "text-muted fs-7 mb-4"));
   const limitsForm = node("form");

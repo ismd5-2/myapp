@@ -177,6 +177,10 @@ test(
               }
             await page.waitForFunction(() => !!document.querySelector("[data-defense-settings] input:not(:disabled)"));
             await page.waitForSelector("#defense-limit-dynamic-requests");
+            const limitsSummary = "details:has([data-defense-request-limits]) > summary";
+            assert.equal(await page.$eval(limitsSummary, summary => summary.parentElement.open), false);
+            await page.click(limitsSummary);
+            assert.equal(await page.$eval(limitsSummary, summary => summary.parentElement.open), true);
             assert.equal(await page.$eval("#defense-limit-dynamic-requests", field => field.value), "360");
             if (lang === "vi" && theme === "light" && width === 320) {
               await page.$eval("[data-defense-request-limits]", form => {

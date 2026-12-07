@@ -123,6 +123,7 @@ function defenseFixture(values = {}, database) {
       if (id === "./appError") return AppError;
       if (id === "./logger") return { clean: x => x, warn() {}, error() {} };
       if (id === "../models/SecurityQuarantine") return Q;
+      if (id === "../models/RateLimitHit") return { db: { readyState: 0 } };
       if (id === "../models/SecurityDefenseEvent") return { create: async x => events.push(x) };
       if (id === "./cloudflareDefense") return cf;
       if (id === "./realtime") return { emitLocalPermission() {} };
@@ -169,9 +170,12 @@ function defenseFixture(values = {}, database) {
         finish = fn;
       }
     };
-    const completed = defense.middleware({ ip, path, id: "fixture-request", language, get: () => "" }, res, () => {
-      next = true;
-    });
+    const req = { ip, path, id: "fixture-request", language, get: () => "" };
+    const completed = defense.enforceQuarantine(req, res, () =>
+      defense.middleware(req, res, () => {
+        next = true;
+      })
+    );
     if (next && !deferred) finish?.();
     return {
       get status() {

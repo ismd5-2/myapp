@@ -5,7 +5,7 @@
  *
  *   1. securityHeaders + URL Blocklist – trả 403 trước khi ghi nhận request.
  *   2. requestContext   – gắn request id + logger cho request được tiếp tục.
- *   3. cookie/i18n/response – khởi tạo dịch và JSON helper trước cả lỗi body parser.
+ *   3. cookie/i18n/response – khởi tạo dịch và JSON helper, rồi chặn IP cách ly và dò đường dẫn nhạy cảm.
  *   4. body parsers     – đọc JSON / form body; menu có nhiều ảnh dùng giới hạn riêng.
  *   5. routers.public   – manifest PWA và service worker: không cần đăng nhập, không bị
  *                         chặn bởi setup/maintenance (trình duyệt gọi chúng rất sớm).
@@ -56,6 +56,7 @@ function createApp() {
   app.use(cookieParser());
   app.use(middleware.i18n);
   app.use(middleware.response);
+  app.use(securityDefense.enforceQuarantine);
   // Reject common secret/source probes before body parsing, static files, analytics and application routes.
   app.use(middleware.sensitivePaths);
   app.use(adminEditorBodyParser);

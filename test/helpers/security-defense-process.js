@@ -47,12 +47,11 @@ async function request(ip) {
     },
     once() {}
   };
-  await defense.middleware(
-    { ip, id: require("node:crypto").randomUUID(), lang: "en", path: "/fixture", get: () => "" },
-    res,
-    () => {
+  const req = { ip, id: require("node:crypto").randomUUID(), lang: "en", path: "/fixture", get: () => "" };
+  await defense.enforceQuarantine(req, res, () =>
+    defense.middleware(req, res, () => {
       allowed = true;
-    }
+    })
   );
   return { allowed, status: res.statusCode };
 }
