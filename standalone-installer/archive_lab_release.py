@@ -6,7 +6,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
+import shutil
 import sys
+import tarfile
 import tempfile
 import urllib.request
 
@@ -61,7 +64,11 @@ def archive_release(output: Path, expected_commit: str) -> None:
     output.mkdir(mode=0o700)
     with tempfile.TemporaryDirectory(prefix="quangit-standalone-archive-") as directory:
         work = Path(directory).resolve()
-        statement, _ = online_install.verified_release(work)
+        def download(relative, destination, limit):
+            print(f"Reading signed release file {destination.name}", flush=True)
+            online_install.fetch(relative, destination, limit)
+
+        statement, _ = online_install.verified_release(work, download=download)
         if statement["commit"] != expected_commit:
             raise online_install.InstallError("Active Lab release differs from the requested signed commit")
         app_digest = statement["registryImages"]["app"].rsplit("@", 1)[1]
@@ -75,22 +82,96 @@ def archive_release(output: Path, expected_commit: str) -> None:
             raise oci_mirror.MirrorError("OCI archive exceeds GitHub Release asset limit")
         for name in RELEASE_FILES:
             (output / name).write_bytes((work / name).read_bytes())
-    (output / "SHA256SUMS").write_text(
-        "".join(f"{oci_mirror.sha_file(file)}  {file.name}\n" for file in sorted(output.iterdir()))
-    )
+    write_checksums(output)
     print(json.dumps({"sourceCommit": expected_commit, "appDigest": app_digest, "imageBytes": graph["totalBytes"]}))
+
+
+def write_checksums(output: Path) -> None:
+    assets = (*RELEASE_FILES, "app-oci.tar.gz")
+    (output / "SHA256SUMS").write_text(
+        "".join(f"{oci_mirror.sha_file(output / name)}  {name}\n" for name in sorted(assets))
+    )
+
+
+def verify_archive(directory: Path, commit: str) -> None:
+    expected = {*RELEASE_FILES, "app-oci.tar.gz", "SHA256SUMS"}
+    if {file.name for file in directory.iterdir()} != expected or any(
+        file.is_symlink() or not file.is_file() for file in directory.iterdir()
+    ):
+        raise online_install.InstallError("Unexpected archive inventory")
+    bundle = directory / "app-oci.tar.gz"
+    if bundle.stat().st_size > MAX_RELEASE_ASSET_BYTES:
+        raise oci_mirror.MirrorError("OCI archive exceeds GitHub Release asset limit")
+    with tempfile.TemporaryDirectory(prefix="quangit-standalone-verify-") as temporary:
+        work = Path(temporary).resolve()
+
+        def read_archived(relative, destination, limit):
+            source = directory / relative.rsplit("/", 1)[-1]
+            if source.stat().st_size > limit:
+                raise online_install.InstallError("Archived release asset exceeds size limit")
+            shutil.copyfile(source, destination)
+
+        statement, _ = online_install.verified_release(work, download=read_archived)
+        if statement["commit"] != commit:
+            raise online_install.InstallError("Archived signed commit differs from the requested source")
+        digest = statement["registryImages"]["app"].rsplit("@", 1)[1]
+        layout = work / "oci"
+        (layout / "blobs/sha256").mkdir(parents=True)
+        seen = set()
+        size = 0
+        with tarfile.open(bundle, "r|gz") as archive:
+            for member in archive:
+                name = member.name
+                size += member.size
+                if (
+                    not member.isfile() or name in seen or len(seen) >= 514
+                    or size > MAX_RELEASE_ASSET_BYTES
+                    or (name not in ("index.json", "oci-layout") and not re.fullmatch(r"blobs/sha256/[a-f0-9]{64}", name))
+                    or (name in ("index.json", "oci-layout") and member.size > 8192)
+                ):
+                    raise oci_mirror.MirrorError("Unexpected file in archived OCI layout")
+                seen.add(name)
+                with archive.extractfile(member) as source, (layout / name).open("xb") as target:
+                    shutil.copyfileobj(source, target)
+        graph = oci_mirror.inspect_layout(layout, digest)
+        inventory = {
+            "schemaVersion": 2,
+            "manifests": [{
+                "mediaType": graph["manifests"][digest],
+                "digest": digest,
+                "size": graph["blobs"][digest]["size"],
+            }],
+        }
+        if (
+            seen != {"index.json", "oci-layout", *(f"blobs/sha256/{key.split(':')[1]}" for key in graph["blobs"])}
+            or online_install.load_json(layout / "index.json") != inventory
+            or online_install.load_json(layout / "oci-layout") != {"imageLayoutVersion": "1.0.0"}
+        ):
+            raise oci_mirror.MirrorError("Archived OCI inventory differs from the signed graph")
+    write_checksums(directory)
+    print(json.dumps({"verifiedSourceCommit": commit, "verifiedAppDigest": digest}))
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--output", type=Path)
+    action.add_argument("--verify-archive", type=Path)
     args = parser.parse_args()
     if not online_install.COMMIT.fullmatch(args.commit):
         parser.error("Archive requires a full source commit SHA")
     os.umask(0o077)
     try:
-        archive_release(args.output, args.commit)
-    except (OSError, ValueError, oci_mirror.MirrorError, online_install.InstallError) as error:
+        if args.output:
+            archive_release(args.output, args.commit)
+        else:
+            verify_archive(args.verify_archive, args.commit)
+    except (oci_mirror.MirrorError, online_install.InstallError) as error:
+        cause = error.__cause__
+        reason = f" ({type(cause).__name__})" if cause else ""
+        print(f"Archive verification failed{reason}: {error}", file=sys.stderr)
+        raise SystemExit(1)
+    except (OSError, ValueError, KeyError, tarfile.TarError) as error:
         print(f"Archive verification failed ({type(error).__name__})", file=sys.stderr)
         raise SystemExit(1)
