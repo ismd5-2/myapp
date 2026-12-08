@@ -15,6 +15,10 @@ window.renderUrlBlocklist = panel => {
   let read;
   let dialog;
   let scheduled;
+  let activeView = "summary";
+  let statsRead;
+  let statsChart;
+  let blockedToday;
   const selection = new Set();
   const node = (tag, text = "", className = "") => {
     const element = document.createElement(tag);
@@ -117,7 +121,6 @@ window.renderUrlBlocklist = panel => {
   const direction = select(["asc", "desc"], "asc", value => t(value));
   const filters = node("div", "", "d-flex flex-wrap gap-3 mb-4");
   for (const [control, key] of [
-    [hostFilter, "host"],
     [layerFilter, "layer"],
     [stateFilter, "state"],
     [sort, "sort"],
@@ -138,32 +141,105 @@ window.renderUrlBlocklist = panel => {
     head.append(node("th", t(key), "fw-semibold"));
   const body = table.createTBody();
   tableWrap.append(table);
-  panel.replaceChildren(controls, status, node("p", t("scope"), "text-muted"), details, filters, tableWrap);
-  const openPreview = button(t("preview"), () => showPreview(modal(t("preview"))));
-  const openHistory = button(t("history"), history);
-  const openEdge = button(t("edge_config"), edgeConfig);
-  const overview = button(t("overview"), showOverview);
-  const whitelistButton = button(t("whitelist"), showWhitelist);
-  const capacityButton = button(t("capacity"), showCapacity);
-  const exportButton = button(t("export_title"), exportForm);
-  controls.append(
-    overview,
-    openPreview,
-    openHistory,
-    openEdge,
-    whitelistButton,
-    capacityButton,
-    exportButton,
-    button(t("refresh"), load)
+  const tabs = node("div", "", "nav nav-tabs flex-wrap mb-5");
+  tabs.setAttribute("role", "tablist");
+  tabs.setAttribute("aria-label", t("dashboard_title"));
+  const heading = node("h3", t("dashboard_title"), "mb-4");
+  const toolbar = node("div");
+  const toolbarRow = node("div", "", "d-flex flex-wrap align-items-end gap-3 mb-4");
+  const hostField = field(t("host"), hostFilter);
+  hostField.classList.remove("d-block");
+  hostField.classList.add("mb-0");
+  toolbarRow.append(hostField, button(t("refresh"), refreshView));
+  toolbar.append(toolbarRow);
+  toolbar.hidden = true;
+  const panes = new Map();
+  const tabsByView = new Map();
+  const sections = {
+    summary: "dashboard_overview",
+    rules: "dashboard_rules",
+    whitelist: "dashboard_exceptions",
+    automation: "automation",
+    statistics: "dashboard_statistics",
+    edge: "dashboard_edge",
+    history: "history",
+    settings: "dashboard_settings"
+  };
+  panel.replaceChildren(heading, tabs, toolbar, status);
+  for (const [view, label] of Object.entries(sections)) {
+    const tab = node("button", t(label), "nav-link");
+    tab.type = "button";
+    tab.id = "url-blocklist-tab-" + view;
+    tab.setAttribute("role", "tab");
+    const pane = node("section");
+    pane.id = "url-blocklist-pane-" + view;
+    pane.setAttribute("role", "tabpanel");
+    pane.setAttribute("aria-labelledby", tab.id);
+    tab.setAttribute("aria-controls", pane.id);
+    tab.addEventListener("click", () => void showView(view).catch(report));
+    tabs.append(tab);
+    panel.append(pane);
+    panes.set(view, pane);
+    tabsByView.set(view, tab);
+  }
+  tabs.addEventListener("keydown", event => {
+    const views = [...tabsByView.keys()];
+    const index = views.indexOf(activeView);
+    const next = {
+      ArrowLeft: (index + views.length - 1) % views.length,
+      ArrowRight: (index + 1) % views.length,
+      Home: 0,
+      End: views.length - 1
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    tabsByView.get(views[next]).focus();
+    void showView(views[next]).catch(report);
+  });
+  const overviewMetrics = node("div");
+  const statsSection = node("section", "", "card card-bordered my-5");
+  const statsBody = node("div", "", "card-body p-3 p-sm-5");
+  const statsRange = select(["7d", "24h"], "7d", value => t(value === "7d" ? "stats_range_days" : "stats_range_hours"));
+  const statsTitle = node("h4", "", "mb-3");
+  const statsSources = node("div", "", "row g-2 mb-3");
+  const statsPlot = node("div");
+  const statsMessage = node("p", "", "text-muted mb-0");
+  statsMessage.setAttribute("aria-live", "polite");
+  const statsValues = node("details", "", "mt-3");
+  const statsTable = node("div", "", "table-responsive");
+  statsValues.append(node("summary", t("stats_values"), "text-primary"), statsTable);
+  statsBody.append(
+    statsTitle,
+    field(t("stats_period"), statsRange),
+    statsSources,
+    statsMessage,
+    statsPlot,
+    statsValues
   );
-  for (const control of [openPreview, openHistory, openEdge]) control.disabled = true;
+  statsSection.append(statsBody);
+  const infrastructure = node("section");
+  const proposalsPane = node("section", "", "mt-5");
+  panes.get("summary").append(overviewMetrics, statsSection, infrastructure);
+  panes.get("statistics").append(proposalsPane);
+  panes.get("rules").append(controls, node("p", t("scope"), "text-muted"), filters, tableWrap);
+  panes.get("edge").append(details);
+  statsRange.addEventListener("change", () => void drawStats());
+  hostFilter.addEventListener("change", () => {
+    if (activeView === "rules") void filter().catch(report);
+    if (activeView === "summary") renderOverview();
+    if (showsStats()) void drawStats();
+    if (activeView === "statistics") void showSuggestions().catch(report);
+  });
+  syncView();
+  const openPreview = button(t("preview"), () => showPreview(modal(t("preview"))));
+  const exportButton = button(t("export_title"), exportForm);
+  controls.append(openPreview, exportButton);
+  openPreview.disabled = true;
   const add = button(t("add"), () => edit(), "btn-primary");
   const retry = button(t("retry"), () => mutate("/retry", "POST", {}));
-  const automation = button(t("automation"), automationForm);
   const bulkButton = button(t("bulk_title"), bulkForm);
   const importButton = button(t("import_title"), importForm);
-  if (writable) controls.prepend(add, bulkButton, importButton, retry, automation);
-  automation.disabled = true;
+  if (writable) controls.prepend(add, bulkButton, importButton, retry);
   add.disabled = true;
   retry.disabled = true;
   const pager = App.ui.dataTable({
@@ -349,7 +425,7 @@ window.renderUrlBlocklist = panel => {
     details.replaceChildren(list);
   }
 
-  async function load() {
+  async function load(refreshStats = false) {
     read?.abort();
     read = new AbortController();
     const signal = AbortSignal.any([life.signal, read.signal]);
@@ -361,15 +437,21 @@ window.renderUrlBlocklist = panel => {
       if (data?.revision !== snapshot.revision) selection.clear();
       const keepPage = Boolean(data);
       data = snapshot;
-      for (const control of [openPreview, openHistory, openEdge, add, retry, automation]) control.disabled = false;
+      for (const control of [openPreview, add, retry]) control.disabled = false;
       hostFilter.replaceChildren(new Option(t("all_hosts"), ""), ...data.hosts.map(value => new Option(value, value)));
       hostFilter.value = data.hosts.includes(chosen) ? chosen : "";
+      syncView();
       renderStatus();
-      if (keepPage && hostFilter.value === chosen) await pager.refresh();
-      else await filter();
+      if (activeView === "summary") renderOverview();
+      if (activeView === "rules") {
+        if (keepPage && hostFilter.value === chosen) await pager.refresh();
+        else await filter();
+      } else if (!keepPage || refreshStats || hostFilter.value !== chosen) {
+        await renderView();
+      }
     } catch (error) {
       if (signal.aborted) return;
-      if (!data) status.textContent = t("pending");
+      status.textContent = data ? t("dashboard_stale", { revision: data.revision }) : t("pending");
       report(error);
     }
   }
@@ -387,104 +469,275 @@ window.renderUrlBlocklist = panel => {
     }
   }
 
-  async function showOverview() {
-    if (!data) return;
-    const root = modal(t("overview"));
-    const host = hostFilter.value;
-    const capacity = data.capacity.hosts.find(item => item.host === host) || data.capacity.total;
-    root.append(node("p", t("capacity_used", capacity)));
-    root.append(node("p", t("fleet_observed", data.fleet)));
-    const counts = host ? data.ruleCounts.hosts[host] : data.ruleCounts.total;
-    const empty = { total: 0, active: 0, disabled: 0, expired: 0, automatic: 0, manual: 0 };
-    root.append(node("p", t("overview_rules", counts || empty)));
-    root.append(
-      node(
-        "p",
-        data.quarantine.state === "ready"
-          ? t("overview_quarantine", data.quarantine)
-          : t("overview_quarantine_unavailable")
-      )
-    );
-    const providers = Object.entries(data.providers).filter(([site]) => !host || host === site);
-    const targets = providers.flatMap(([, { nginx, cloudflare }]) => [
-      ...nginx.nodes,
-      ...(cloudflare.zone || cloudflare.desired ? [cloudflare] : [])
-    ]);
-    root.append(
-      node(
-        "p",
-        t("overview_delivery", {
-          pending: targets.filter(item => ["pending", "awaiting_verification", "applying"].includes(item.state)).length,
-          failed: targets.filter(item =>
-            ["failed", "unknown", "partial", "drift", "rollback_failed"].includes(item.state)
-          ).length
-        })
-      )
-    );
-    if (data.signals.state === "observed") {
-      root.append(node("p", t("queue_counts", data.signals)));
-      root.append(button(t("review_signals"), showSignalReviews));
-    } else {
-      root.append(node("p", t("queue_local_only", data.signals)));
+  function showsStats() {
+    return activeView === "summary" || activeView === "statistics";
+  }
+
+  function syncView() {
+    for (const [view, tab] of tabsByView) {
+      const selected = view === activeView;
+      tab.classList.toggle("active", selected);
+      tab.setAttribute("aria-selected", String(selected));
+      tab.tabIndex = selected ? 0 : -1;
+      panes.get(view).hidden = !selected;
     }
-    const sources = node("div");
-    const period = select(["7d", "24h"], "7d", value => (value === "7d" ? t("stats_seven_days") : t("stats_24_hours")));
-    const chart = node("div");
-    chart.setAttribute("aria-live", "polite");
-    root.append(node("h4", t("stats_heading"), "fs-6"), sources, field(t("stats_period"), period), chart);
-    let requestId = 0;
-    const drawStats = async () => {
-      const selected = period.value;
-      const id = ++requestId;
-      chart.textContent = t("stats_loading");
-      try {
-        const stats = await request("/stats?" + new URLSearchParams({ host, period: selected }));
-        if (id !== requestId || !root.isConnected) return;
-        sources.replaceChildren(
-          ...["nginx", "cloudflare"].map(layer => node("p", getLayer(layer) + " · " + t("stats_" + stats.edge[layer])))
-        );
-        if (stats.system.state !== "observed") {
-          chart.textContent = getLayer("system") + " · " + t("stats_" + stats.system.state);
-          return;
-        }
-        const list = node("ul", "", "list-unstyled");
-        const points = selected === "24h" ? stats.system.hourly : stats.system.series;
-        const largest = Math.max(1, ...points.map(point => point.count));
-        for (const point of points) {
-          const label = point.hour?.slice(0, 16).replace("T", " ") || point.day;
-          const row = node("li", label + " · " + (point.sampled ? String(point.count) : t("stats_unavailable")));
-          if (point.sampled) {
-            const bar = node("div", "", "bg-primary rounded mb-1");
-            bar.setAttribute("aria-hidden", "true");
-            bar.style.width = (100 * point.count) / largest + "%";
-            bar.style.height = "0.35rem";
-            row.append(bar);
-          }
-          list.append(row);
-        }
-        const today = stats.system.series.at(-1);
-        chart.replaceChildren(
-          node("p", t("stats_today", { count: today.sampled ? today.count : t("stats_unavailable") })),
-          list
-        );
-      } catch (error) {
-        if (id !== requestId || !root.isConnected) return;
-        chart.textContent = t("stats_unavailable");
-        report(error);
+    toolbar.hidden = !data;
+    hostField.hidden = !showsStats() && activeView !== "rules";
+  }
+
+  function clearChart() {
+    statsChart?.destroy();
+    statsChart = null;
+    statsPlot.replaceChildren();
+  }
+
+  async function showView(view) {
+    if (view === activeView) return;
+    statsRead?.abort();
+    clearChart();
+    activeView = view;
+    syncView();
+    if (view === "rules") await filter();
+    else if (data) await renderView();
+  }
+
+  async function refreshView() {
+    await load(true);
+  }
+
+  async function renderView() {
+    const pane = panes.get(activeView);
+    if (showsStats()) {
+      if (activeView === "summary") {
+        renderOverview();
+        pane.insertBefore(statsSection, infrastructure);
+      } else {
+        pane.insertBefore(statsSection, proposalsPane);
+        void showSuggestions().catch(report);
       }
+      await drawStats();
+      return;
+    }
+    pane.replaceChildren(...(activeView === "edge" ? [details] : []));
+    const content = node("div");
+    pane.append(content);
+    const render = {
+      whitelist: showWhitelist,
+      automation: automationForm,
+      history,
+      settings: showCapacity,
+      edge: edgeConfig
     };
-    period.addEventListener("change", drawStats);
-    await drawStats();
-    const proposals = await request("/suggestions?" + new URLSearchParams({ host }));
-    if (proposals.items.length) {
-      const list = node("ul");
-      for (const item of proposals.items) {
-        const row = node("li", item.host + item.path + " · " + t("proposal", { count: item.estimatedSlotsSaved }));
-        row.append(button(t("preview"), () => showSuggestion(item, proposals.revision), "btn-light-primary ms-2"));
-        list.append(row);
-      }
-      root.append(node("h4", t("suggestions"), "fs-6"), list);
+    await render[activeView](content);
+  }
+
+  function finished(root, render) {
+    if (root.closest(".modal")) closeDialog();
+    else if (root.isConnected) {
+      root.replaceChildren();
+      void Promise.resolve(render(root)).catch(report);
     }
+  }
+
+  const formatCount = value => new Intl.NumberFormat(document.documentElement.lang || "vi").format(value);
+
+  function renderOverview() {
+    const host = hostFilter.value;
+    const empty = { total: 0, active: 0, disabled: 0, expired: 0, automatic: 0, manual: 0 };
+    const counts = (host ? data.ruleCounts.hosts[host] : data.ruleCounts.total) || empty;
+    const capacity = data.capacity.hosts.find(item => item.host === host) || data.capacity.total;
+    const providers = Object.entries(data.providers).filter(([site]) => !host || host === site);
+    const nginx = providers.flatMap(([, item]) => item.nginx.nodes);
+    const cloudflare = providers.map(([, item]) => item.cloudflare).filter(item => item.zone || item.desired != null);
+    const targets = [...nginx, ...cloudflare];
+    const pending = targets.filter(item =>
+      ["pending", "awaiting_verification", "applying"].includes(item.state)
+    ).length;
+    const failed = targets.filter(item =>
+      ["failed", "unknown", "partial", "drift", "rollback_failed"].includes(item.state)
+    ).length;
+    const stats = blockedToday?.host === host ? blockedToday : null;
+    const counters = [
+      ["metric_total", counts.total, t("capacity_used", capacity)],
+      ["metric_active", counts.active, t("dashboard_rule_breakdown", counts)],
+      ["metric_auto", counts.automatic, t("dashboard_manual", counts)],
+      ["metric_today", stats?.value ?? t("stats_" + (stats?.state ?? "loading")), getLayer("system") + " · UTC"],
+      [
+        "metric_quarantine",
+        data.quarantine.state === "ready" ? data.quarantine.count : t("stats_unavailable"),
+        t("dashboard_quarantine_scope")
+      ],
+      ["metric_pending", pending, t("dashboard_failed", { count: failed })]
+    ];
+    const cards = node("div", "", "row g-3");
+    for (const [key, value, note] of counters) {
+      const cell = node("div", "", "col-6 col-xl-4");
+      const card = node("div", "", "h-100 rounded bg-light p-3 p-sm-4");
+      const number = node("strong", typeof value === "number" ? formatCount(value) : value, "d-block text-break my-1");
+      number.classList.add(typeof value === "number" ? "fs-2" : "fs-6");
+      number.dataset.metric = key;
+      card.append(node("h4", t(key), "fs-7 text-muted mb-1"), number, node("div", note, "text-muted fs-8 text-break"));
+      cell.append(card);
+      cards.append(cell);
+    }
+    overviewMetrics.replaceChildren(cards);
+
+    const statusRows = node("dl", "", "mb-0");
+    const statusRow = (label, value, good) => {
+      const row = node("div", "", "d-flex flex-wrap justify-content-between gap-2 border-bottom py-2");
+      row.append(
+        node("dt", label, "mb-0"),
+        node("dd", value, "mb-0 text-break " + (good ? "text-success" : "text-muted"))
+      );
+      statusRows.append(row);
+    };
+    const providerRow = (layer, entries) => {
+      const states = [...new Set(entries.map(item => item.state))];
+      const summary = states.map(state =>
+        t(state === "configured" ? (layer === "nginx" ? "nginx_configured" : "ruleset_configured") : state)
+      );
+      statusRow(
+        getLayer(layer),
+        summary.join(" · ") || t("dashboard_not_configured"),
+        states.length === 1 && states[0] === "verified"
+      );
+    };
+    const redis = data.redis?.status || "unavailable";
+    statusRow(t("dashboard_redis"), t("dashboard_redis_" + redis), redis === "up");
+    statusRow(
+      t("dashboard_matcher"),
+      data.local.ready ? t("verified_revision", { revision: data.local.verified }) : t("pending"),
+      data.local.ready && !data.local.lastError
+    );
+    statusRow("Fleet", t("fleet_observed", data.fleet), data.fleet.state === "observed_in_sync");
+    providerRow("nginx", nginx);
+    providerRow("cloudflare", cloudflare);
+    const sharedQueue = data.signals.state === "observed";
+    statusRow(
+      t("dashboard_queue"),
+      t(sharedQueue ? "queue_counts" : "queue_local_only", data.signals),
+      sharedQueue && !data.signals.deadCount
+    );
+    infrastructure.replaceChildren(node("h4", t("dashboard_infrastructure"), "mb-2"), statusRows);
+    if (sharedQueue) infrastructure.append(button(t("review_signals"), showSignalReviews));
+  }
+
+  async function drawStats() {
+    statsRead?.abort();
+    statsRead = new AbortController();
+    const signal = AbortSignal.any([life.signal, statsRead.signal]);
+    const host = hostFilter.value;
+    const period = statsRange.value;
+    clearChart();
+    statsTitle.textContent = t(period === "7d" ? "stats_seven_days" : "stats_24_hours");
+    statsSources.replaceChildren();
+    statsValues.hidden = true;
+    statsMessage.textContent = t("stats_loading");
+    try {
+      const stats = await request("/stats?" + new URLSearchParams({ host, period }), "GET", undefined, signal);
+      if (signal.aborted) return;
+      const system = stats.system;
+      const latestDay = system.series?.at(-1);
+      const today = latestDay?.sampled ? latestDay : null;
+      blockedToday = { host, state: system.state === "observed" ? "empty" : system.state, value: today?.count };
+      if (activeView === "summary") renderOverview();
+      const pointSet = period === "7d" ? system.series : system.hourly;
+      const observed = pointSet?.some(point => point.sampled);
+      const colors = ["primary", "success", "warning"];
+      for (const [index, layer] of layers.entries()) {
+        const state = layer === "system" ? blockedToday.state : stats.edge[layer];
+        const item = node("div", "", "col-4");
+        const card = node("div", "", "h-100 border-start border-3 px-2 border-" + colors[index]);
+        const value = layer === "system" && today ? formatCount(today.count) : t("stats_" + state);
+        card.append(
+          node("span", getLayer(layer), "d-block fs-7 text-break"),
+          node("strong", value, "d-block fs-7 text-break")
+        );
+        card.dataset.blockSource = layer;
+        item.append(card);
+        statsSources.append(item);
+      }
+      statsMessage.textContent = today
+        ? t("stats_today", { count: formatCount(today.count) })
+        : t("stats_" + blockedToday.state);
+      if (!observed) return;
+      const labels = new Intl.DateTimeFormat(document.documentElement.lang || "vi", {
+        timeZone: "UTC",
+        ...(period === "24h" ? { hour: "2-digit", hourCycle: "h23" } : { month: "short", day: "numeric" })
+      });
+      const points = pointSet.map(point => ({
+        label: labels.format(new Date(point.hour || point.day)),
+        value: point.sampled ? point.count : null
+      }));
+      const table = node("table", "", "table table-sm mb-0");
+      const heading = table.createTHead().insertRow();
+      for (const label of [t("stats_bucket"), getLayer("system")]) heading.append(node("th", label));
+      const rows = table.createTBody();
+      for (const point of points) {
+        const row = rows.insertRow();
+        row.insertCell().textContent = point.label;
+        row.insertCell().textContent = point.value === null ? t("stats_empty") : formatCount(point.value);
+      }
+      statsTable.replaceChildren(table);
+      statsValues.hidden = false;
+      statsValues.open = !window.ApexCharts;
+      if (!window.ApexCharts) return;
+      const chart = new window.ApexCharts(statsPlot, {
+        chart: {
+          type: "line",
+          height: 235,
+          toolbar: { show: false },
+          animations: { enabled: false },
+          foreColor: "var(--bs-gray-700)",
+          background: "transparent"
+        },
+        stroke: { curve: "straight", width: 3 },
+        markers: { size: 3 },
+        grid: { borderColor: "var(--bs-border-color)" },
+        colors: [getComputedStyle(document.documentElement).getPropertyValue("--bs-primary").trim() || "#3e97ff"],
+        series: [{ name: getLayer("system"), data: points.map(point => point.value) }],
+        xaxis: {
+          categories: points.map(point => point.label),
+          tickAmount: 6,
+          labels: { rotate: 0, hideOverlappingLabels: true }
+        },
+        yaxis: { min: 0, forceNiceScale: true, labels: { formatter: value => formatCount(Math.round(value)) } },
+        tooltip: {
+          theme: document.documentElement.dataset.bsTheme === "dark" ? "dark" : "light",
+          y: { formatter: formatCount }
+        }
+      });
+      statsChart = chart;
+      try {
+        await chart.render();
+      } catch {
+        if (!signal.aborted && statsChart === chart) {
+          clearChart();
+          statsValues.open = true;
+        }
+      }
+    } catch (error) {
+      if (signal.aborted) return;
+      blockedToday = { host, state: "unavailable" };
+      if (activeView === "summary") renderOverview();
+      statsMessage.textContent = t("stats_unavailable");
+      report(error);
+    }
+  }
+
+  async function showSuggestions() {
+    const host = hostFilter.value;
+    proposalsPane.replaceChildren();
+    const proposals = await request("/suggestions?" + new URLSearchParams({ host }));
+    if (life.signal.aborted || activeView !== "statistics" || host !== hostFilter.value || !proposals.items.length)
+      return;
+    const list = node("ul");
+    for (const item of proposals.items) {
+      const row = node("li", item.host + item.path + " · " + t("proposal", { count: item.estimatedSlotsSaved }));
+      row.append(button(t("preview"), () => showSuggestion(item, proposals.revision), "btn-light-primary ms-2"));
+      list.append(row);
+    }
+    proposalsPane.replaceChildren(node("h4", t("suggestions"), "fs-6"), list);
   }
 
   function showSuggestion(item, revision) {
@@ -561,10 +814,10 @@ window.renderUrlBlocklist = panel => {
     }
   }
 
-  function showCapacity() {
+  function showCapacity(root) {
     if (!data) return;
     const revision = data.revision;
-    const root = modal(t("capacity"));
+    root ||= modal(t("capacity"));
     const { total, hosts } = data.capacity;
     const value = raw => {
       const input = textInput(String(raw), 3);
@@ -596,15 +849,16 @@ window.renderUrlBlocklist = panel => {
           }))
         };
         if (!(await App.confirm(t("confirm_capacity")))) return;
-        if (await mutate("/capacity", "PUT", policy, revision)) closeDialog();
+        if (await mutate("/capacity", "PUT", policy, revision)) finished(root, showCapacity);
       })
     );
   }
 
-  function showWhitelist() {
+  function showWhitelist(root) {
     if (!data) return;
     const revision = data.revision;
-    const root = modal(t("whitelist"));
+    root ||= modal(t("whitelist"));
+    if (!root.closest(".modal")) root.append(node("h4", t("whitelist"), "fs-6 mb-3"));
     const filters = node("div");
     const editable = writable && data.advancedPolicy;
     const list = node("ul", "", "mb-3");
@@ -643,7 +897,7 @@ window.renderUrlBlocklist = panel => {
             t("remove"),
             async () => {
               if (!(await confirmPreview({ id: rule.id, remove: true }))) return;
-              if (await mutate("/whitelist/" + rule.id, "DELETE", {}, revision)) closeDialog();
+              if (await mutate("/whitelist/" + rule.id, "DELETE", {}, revision)) finished(root, showWhitelist);
             },
             "btn-light-danger"
           )
@@ -664,7 +918,7 @@ window.renderUrlBlocklist = panel => {
         if (
           await mutate(current ? "/whitelist/" + current : "/whitelist", current ? "PUT" : "POST", candidate, revision)
         )
-          closeDialog();
+          finished(root, showWhitelist);
       })
     );
     root.append(filters);
@@ -983,13 +1237,13 @@ window.renderUrlBlocklist = panel => {
     showPreview(sample, input);
   }
 
-  async function automationForm() {
+  async function automationForm(body) {
     if (!data) return;
     const revision = data.revision;
     const hosts = data.hosts;
     const settings = data.automation || [];
     const exclusions = data.exclusions || [];
-    const body = modal(t("automation"));
+    body ||= modal(t("automation"));
     const host = select(hosts, hostFilter.value || hosts[0]);
     const content = node("div");
     body.append(field(t("host"), host), content);
@@ -998,7 +1252,7 @@ window.renderUrlBlocklist = panel => {
       const input = node("input", "", "form-check-input");
       input.type = "checkbox";
       input.checked = checked;
-      input.disabled = disabled;
+      input.disabled = disabled || !writable;
       const row = node("label", "", "form-check my-2");
       row.append(input, node("span", label, "form-check-label"));
       content.append(row);
@@ -1028,8 +1282,10 @@ window.renderUrlBlocklist = panel => {
       const catalog = node("textarea", "", "form-control");
       catalog.rows = 4;
       catalog.maxLength = 26000;
+      catalog.readOnly = !writable;
       catalog.value = (current?.catalog || []).join("\n");
       content.append(field(t("sensitive_catalog"), catalog), node("p", t("sensitive_help"), "text-muted"));
+      if (!writable) return;
       const payload = () => ({
         host: site,
         nginx: nginx.filter(([, input]) => input.checked).map(([id]) => id),
@@ -1048,7 +1304,7 @@ window.renderUrlBlocklist = panel => {
         const confirmedEdgeOnly = requestBody.sensitiveEnabled && !requestBody.layers.includes("system");
         if (confirmedEdgeOnly && !(await App.confirm(t("confirm_edge_only")))) return;
         if (await mutate("/automation", "PUT", { ...requestBody, clearExclusion, confirmedEdgeOnly }, revision))
-          closeDialog();
+          finished(body, automationForm);
       };
       const excluded = exclusions.filter(item => item.host === site);
       if (excluded.length) {
@@ -1109,9 +1365,9 @@ window.renderUrlBlocklist = panel => {
     );
   }
 
-  function history() {
+  function history(content) {
     if (!data) return;
-    const content = modal(t("history"));
+    content ||= modal(t("history"));
     const revision = data.revision;
     content.append(button(t("retention_preview"), showRetention));
     const rows = [...data.history, { _id: 0, action: "initial" }];
@@ -1133,7 +1389,8 @@ window.renderUrlBlocklist = panel => {
       if (writable && item._id > 0)
         row.append(
           button(t(item.pinnedAt ? "history_unpin" : "history_pin"), async () => {
-            if (await mutate("/history/" + item._id + "/pin", "PUT", { pinned: !item.pinnedAt }, revision)) history();
+            if (await mutate("/history/" + item._id + "/pin", "PUT", { pinned: !item.pinnedAt }, revision))
+              finished(content, history);
           })
         );
       if (writable && item._id < revision) {
@@ -1143,7 +1400,7 @@ window.renderUrlBlocklist = panel => {
               (await App.confirm(t("restore") + " · " + item._id)) &&
               (await mutate("/restore", "POST", { restore: item._id }, revision))
             )
-              closeDialog();
+              finished(content, history);
           })
         );
       }
@@ -1258,9 +1515,9 @@ window.renderUrlBlocklist = panel => {
       .join(" · ");
   }
 
-  async function edgeConfig() {
+  async function edgeConfig(body) {
     if (!data) return;
-    const body = modal(t("edge_config"));
+    body ||= modal(t("edge_config"));
     const host = select(data.edgeHosts || data.hosts, hostFilter.value || data.hosts[0] || data.edgeHosts?.[0]);
     const result = node("div", "", "mt-3");
     const inspection = node("p", "", "mt-3 text-break");
@@ -1386,6 +1643,8 @@ window.renderUrlBlocklist = panel => {
   void load();
   return () => {
     life.abort();
+    statsRead?.abort();
+    clearChart();
     clearTimeout(scheduled);
     App.socket?.off("security:url-blocklist", changed);
     App.socket?.off("connect", changed);

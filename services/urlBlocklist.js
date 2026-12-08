@@ -730,6 +730,7 @@ async function dashboard({ includeItems = true } = {}) {
     nodes,
     fleet: fleet.observed(nodes, row._id, revisions.digest(row), status(), reviewCapability(row)),
     local: status(),
+    redis: { status: cache.redisStatus().status },
     signals: signalQueue,
     ruleCounts: listing.summarize(row.rules),
     quarantine: require("./securityDefense").quarantineStatus(),

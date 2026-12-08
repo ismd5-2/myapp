@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- Trình bày URL Blocklist V2 bằng tám tab trong Trung tâm phòng thủ. Tổng quan có các thẻ chỉ số, biểu đồ theo thời gian và trạng thái hạ tầng. Thống kê hiển thị riêng số đếm hoặc trạng thái của từng nguồn.
+
 - Kiểm thử cache CC3 và bộ render thông báo dùng đồng hồ kiểm soát. Fixture gói phụ thuộc LDR có tối đa 90 giây để hoàn tất. Ca kiểm thử addon cần phản hồi thành công dùng thời hạn thông thường của runner.
 
 - Chuyển toàn bộ bộ kiểm tra Lab bắt buộc sang runner GitHub-hosted với MongoDB replica set tạm và Chromium thật. Giữ tên check, các bộ test và điều kiện xác minh trước merge và phát hành.
