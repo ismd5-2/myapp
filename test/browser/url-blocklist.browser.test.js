@@ -3,6 +3,16 @@ const { randomUUID } = require("node:crypto");
 const test = require("node:test");
 const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
+const uri = process.env.URL_BLOCKLIST_TEST_MONGO;
+const redisUrl = process.env.URL_BLOCKLIST_TEST_REDIS;
+if (redisUrl) {
+  assert.match(redisUrl, /^redis:\/\/127\.0\.0\.1:\d+$/);
+  process.env.CACHE_DRIVER = "redis";
+  process.env.REALTIME_DRIVER = "memory";
+  process.env.REDIS_URL = redisUrl;
+  process.env.REDIS_PREFIX = "blocklist_browser_" + randomUUID();
+}
+
 const createApp = require("../../app");
 const services = require("../../services");
 const User = require("../../models/User");
@@ -12,8 +22,6 @@ const policy = require("../../services/urlBlocklist");
 const statistics = require("../../services/urlBlocklistStats");
 const { sessionCookies, httpClient } = require("../helpers/core-client");
 
-const uri = process.env.URL_BLOCKLIST_TEST_MONGO;
-const redisUrl = process.env.URL_BLOCKLIST_TEST_REDIS;
 const endpoint = "/api/admin/security-defense/url-blocklist";
 
 test(
@@ -43,10 +51,6 @@ test(
       await mongoose.disconnect();
     });
     if (redisUrl) {
-      assert.match(redisUrl, /^redis:\/\/127\.0\.0\.1:\d+$/);
-      process.env.CACHE_DRIVER = "redis";
-      process.env.REDIS_URL = redisUrl;
-      process.env.REDIS_PREFIX = "blocklist_browser_" + randomUUID();
       await services.cache.init();
       assert.equal(services.cache.redisStatus().connected, true);
     }
