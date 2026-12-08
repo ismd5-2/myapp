@@ -518,24 +518,25 @@ async function run(command, input = "") {
     };
     const timeout = setTimeout(
       () => finish(new AppError(504, "errors.timeout")),
-      previewsEditor ||
-        command.startsWith("production-setup ") ||
-        command.startsWith("production-app ") ||
-        command.startsWith("production-profiles ") ||
-        command.startsWith("production-source ") ||
-        command.startsWith("production-repositories ")
-        ? 180000
-        : command === "production-status" || command === "production-setup-status"
-          ? 55000
-          : command === "admin-operations nginx-blocklist-bootstrap"
-            ? 125000
-            : command === "admin-operations nginx-preview"
-              ? 65000
-              : command === "admin-operations nginx-config"
-                ? 40000
-                : command === "admin-operations incident-nginx-apply"
-                  ? 45000
-                  : 30000
+      previewsEditor
+        ? 240000
+        : command.startsWith("production-setup ") ||
+            command.startsWith("production-app ") ||
+            command.startsWith("production-profiles ") ||
+            command.startsWith("production-source ") ||
+            command.startsWith("production-repositories ")
+          ? 180000
+          : command === "production-status" || command === "production-setup-status"
+            ? 55000
+            : command === "admin-operations nginx-blocklist-bootstrap"
+              ? 125000
+              : command === "admin-operations nginx-preview"
+                ? 65000
+                : command === "admin-operations nginx-config"
+                  ? 40000
+                  : command === "admin-operations incident-nginx-apply"
+                    ? 45000
+                    : 30000
     );
     timeout.unref?.();
 

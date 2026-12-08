@@ -14,14 +14,14 @@ test(
   "private staging applies frontend and backend revisions and removes its resources",
   {
     skip: !imageName && "requires a local staging image on a Docker lab host",
-    timeout: 360000
+    timeout: 480000
   },
   t => {
     const execute = (command, args, options = {}) =>
       execFileSync(command, args, {
         encoding: "utf8",
         stdio: ["pipe", "pipe", "pipe"],
-        timeout: 175000,
+        timeout: 235000,
         ...options
       }).trim();
     const root = path.resolve(__dirname, "../..");

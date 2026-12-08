@@ -127,13 +127,14 @@ function aoStagePreviewFirewall(string $id, string $operation): void {
 
 function aoStageRemove(array $record): array {
     // Failure to inspect Docker is not proof that a resource has disappeared.
-    aoCommand(['docker', 'info', '--format', '{{.ID}}'], 2);
+    $preview = !empty($record['previewOrigin']);
+    aoCommand(['docker', 'info', '--format', '{{.ID}}'], $preview ? 10 : 2);
     $names = aoStageNames($record['id']);
     foreach (['app', 'mongo', 'redis'] as $kind) {
         try {
             $raw = json_decode(aoCommand(['docker', 'inspect', $names[$kind]], 2), true)[0] ?? [];
             if (($raw['Config']['Labels']['quangit.operations.stage'] ?? '') !== $record['id']) throw new RuntimeException('staging_identity_mismatch');
-            aoCommand(['docker', 'rm', '-f', $names[$kind]], 5);
+            aoCommand(['docker', 'rm', '-f', $names[$kind]], $preview ? 15 : 5);
         } catch (Throwable $error) {
             $exists = aoTry(fn() => aoCommand(['docker', 'inspect', $names[$kind]], 2));
             if ($exists['state'] === 'available') throw $error;
@@ -143,13 +144,13 @@ function aoStageRemove(array $record): array {
         $volume = aoTry(fn() => json_decode(aoCommand(['docker', 'volume', 'inspect', $names[$kind]], 2), true)[0]);
         if ($volume['state'] === 'available') {
             if (($volume['data']['Labels']['quangit.operations.stage'] ?? '') !== $record['id']) throw new RuntimeException('staging_identity_mismatch');
-            aoCommand(['docker', 'volume', 'rm', $names[$kind]], 3);
+            aoCommand(['docker', 'volume', 'rm', $names[$kind]], $preview ? 10 : 3);
         }
     }
     $net = aoTry(fn() => json_decode(aoCommand(['docker', 'network', 'inspect', $names['network']], 2), true)[0]);
     if ($net['state'] === 'available') {
         if (($net['data']['Labels']['quangit.operations.stage'] ?? '') !== $record['id']) throw new RuntimeException('staging_identity_mismatch');
-        aoCommand(['docker', 'network', 'rm', $names['network']], 3);
+        aoCommand(['docker', 'network', 'rm', $names['network']], $preview ? 10 : 3);
     }
     if (!empty($record['previewOrigin'])) aoStagePreviewFirewall($record['id'], 'remove');
     $dir = aoStageBase() . '/' . $record['id'];
@@ -203,7 +204,7 @@ function aoStageStart(array $input, ?string $previewOrigin = null): array {
         $archive = $dir . '/source.tar';
         $paths = ['app.js', 'server.js', 'instrumentation.js', 'package.json', 'package-lock.json', 'services', 'routers', 'middleware', 'models', 'migrations', 'locales', 'public', 'views', 'scripts', 'examples', 'android/native/debug-certificate.json', 'android/native/review-certificate.json'];
         if ($previewOrigin !== null) $paths = array_merge($paths, ['admin-assets', 'ops/ci-required-suites.json', 'ops/ci-consolidated-suites.json', 'ops/ci-test-registry.json', 'config/task-coverage.json']);
-        aoCommand(array_merge(['git', '-C', aoRepo(), 'archive', '--format=tar', '--output=' . $archive, $sha, '--'], $paths), 8);
+        aoCommand(array_merge(['git', '-C', aoRepo(), 'archive', '--format=tar', '--output=' . $archive, $sha, '--'], $paths), $previewOrigin === null ? 8 : 45);
         // Git snapshot only; no .env, ignored uploads, host keys or writable production mounts.
         aoCommand(['tar', '-xf', $archive, '-C', $dir . '/source', '--no-same-owner'], 5);
         unlink($archive);
