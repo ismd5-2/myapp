@@ -2,7 +2,7 @@
 Description=QuangIT URL Blocklist counter socket
 
 [Socket]
-ListenDatagram=/run/quangit-url-blocklist.sock
+ListenDatagram=/run/app-url-blocklist-counter.sock
 SocketMode=0660
 SocketGroup=www-data
 RemoveOnStop=true

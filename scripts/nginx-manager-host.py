@@ -717,7 +717,7 @@ def blocklist_counter_snapshot(site):
 
 
 def blocklist_count_datagram(message, suffix, now):
-    match = re.fullmatch(rb'<[0-9]{1,3}>[A-Z][a-z]{2} [ 0-9][0-9] [0-9:]{8} qblock: _quangit_blocklist ([a-f0-9]{20}) ([0-9]{10,11})[.][0-9]{3}', message)
+    match = re.fullmatch(rb'<[0-9]{1,3}>[A-Z][a-z]{2} [ 0-9][0-9] [0-9:]{8} qblock: blocklist_count ([a-f0-9]{20}) ([0-9]{10,11})[.][0-9]{3}', message)
     if not match or match[1] != suffix:
         return None
     seen = int(match[2])
