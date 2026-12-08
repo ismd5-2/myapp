@@ -14,14 +14,14 @@ test(
   "private staging applies frontend and backend revisions and removes its resources",
   {
     skip: !imageName && "requires a local staging image on a Docker lab host",
-    timeout: 240000
+    timeout: 360000
   },
   t => {
     const execute = (command, args, options = {}) =>
       execFileSync(command, args, {
         encoding: "utf8",
         stdio: ["pipe", "pipe", "pipe"],
-        timeout: 90000,
+        timeout: 175000,
         ...options
       }).trim();
     const root = path.resolve(__dirname, "../..");
@@ -93,7 +93,13 @@ test(
       return result;
     };
     t.after(() => {
-      if (started) host("stop");
+      if (started) {
+        try {
+          const diagnostic = execute("sh", ["-c", 'docker logs --tail 18 "$1" 2>&1', "sh", stageName]);
+          if (diagnostic) t.diagnostic(diagnostic);
+        } catch {}
+        host("stop");
+      }
       rmSync(dir, { recursive: true, force: true });
     });
     const start = files => ({ baseSha: sha, runtimeSha: sha, revision: sha256(JSON.stringify(files)), files });

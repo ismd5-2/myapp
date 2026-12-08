@@ -78,6 +78,12 @@ function editorPreviewSync(array $record, array $input): array {
     if (!is_string($old) || !preg_match('/^(?:base|[a-f0-9]{64})$/D', $old) || $old !== ($record['previewTarget'] ?? 'base'))
         throw new RuntimeException('preview_state_changed');
     if (($record['revision'] ?? '') === $revision) return editorPreviewWait($record);
+    if (!$files && $old === 'base') {
+        $state = editorPreviewWait($record);
+        $state['revision'] = $revision;
+        aoWrite(aoState() . '/stage-' . $record['id'] . '.json', $state);
+        return $state;
+    }
     $candidate = $seed . '/' . $revision;
     if (is_dir($candidate)) aoCommand(['rm', '-rf', '--', $candidate], 6);
     $restart = editorPreviewBackend($files) !== ($record['previewBackend'] ?? []);
