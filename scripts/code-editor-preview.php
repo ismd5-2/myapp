@@ -54,11 +54,11 @@ function editorPreviewApp(array $record): array {
     return $app;
 }
 
-function editorPreviewWait(array $record): array {
+function editorPreviewWait(array $record, string $boot): array {
     $deadline = microtime(true) + (empty($record['revision']) ? 125 : 65);
     do {
         $state = aoStageState($record);
-        if ($state['status'] === 'ready') return $state;
+        if ($state['status'] === 'ready' && ($state['health']['data']['preview']['boot'] ?? '') === $boot) return $state;
         if ($state['status'] === 'failed') break;
         usleep(1000000);
     } while (microtime(true) < $deadline);
@@ -76,16 +76,19 @@ function editorPreviewSync(array $record, array $input): array {
     $old = readlink($seed . '/current');
     if (!is_string($old) || !preg_match('/^(?:base|[a-f0-9]{64})$/D', $old) || $old !== ($record['previewTarget'] ?? 'base'))
         throw new RuntimeException('preview_state_changed');
-    if (($record['revision'] ?? '') === $revision) return editorPreviewWait($record);
+    $currentBoot = $record['previewBoot'] ?? 'base';
+    if (($record['revision'] ?? '') === $revision) return editorPreviewWait($record, $currentBoot);
     if (!$files && $old === 'base') {
-        $state = editorPreviewWait($record);
+        $state = editorPreviewWait($record, $currentBoot);
         $state['revision'] = $revision;
         aoWrite(aoState() . '/stage-' . $record['id'] . '.json', $state);
         return $state;
     }
     $candidate = $seed . '/' . $revision;
     if (is_dir($candidate)) aoCommand(['rm', '-rf', '--', $candidate], 6);
-    $restart = editorPreviewBackend($files) !== ($record['previewBackend'] ?? []);
+    $backend = editorPreviewBackend($files);
+    $boot = $backend ? hash('sha256', json_encode($backend, JSON_THROW_ON_ERROR)) : 'base';
+    $restart = $boot !== $currentBoot;
     if ($restart || empty($record['revision'])) editorPreviewApp($record);
     $name = aoStageNames($record['id'])['app'];
     $receipt = aoState() . '/stage-' . $record['id'] . '.json';
@@ -109,20 +112,21 @@ function editorPreviewSync(array $record, array $input): array {
                 else require("node:child_process").execFileSync(process.execPath,["--check",p],{stdio:"ignore"}); }';
             aoCommand(['docker', 'exec', $name, 'node', '-e', $node, '/seed/' . $revision, $args], 25);
         }
+        $marker = json_encode(['boot' => $boot, 'files' => array_keys($backend)], JSON_THROW_ON_ERROR);
+        if (file_put_contents($candidate . '/.preview-node.json', $marker) === false ||
+            !chmod($candidate . '/.preview-node.json', 0644)) throw new RuntimeException('preview_state_changed');
         editorPreviewSwitch($seed, $revision);
         $switched = true;
-        if ($restart) aoCommand(['docker', 'restart', '-t', '2', $name], 25);
-        $state = editorPreviewWait($record);
+        $state = editorPreviewWait($record, $boot);
         $state['revision'] = $revision;
         $state['previewTarget'] = $revision;
-        $state['previewBackend'] = editorPreviewBackend($files);
+        $state['previewBoot'] = $boot;
         aoWrite($receipt, $state);
     } catch (Throwable $error) {
         if ($switched) {
             try {
                 editorPreviewSwitch($seed, $old);
-                if ($restart) aoCommand(['docker', 'restart', '-t', '2', $name], 25);
-                editorPreviewWait($record);
+                editorPreviewWait($record, $currentBoot);
             } catch (Throwable $ignored) {
                 throw new RuntimeException('preview_recovery_required');
             }

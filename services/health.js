@@ -22,6 +22,8 @@ function ready() {
   const compatible = !migration.initialized || migration.ready;
   const managed = process.env.VPS_FLEET_PRIMARY === "true" || Boolean(process.env.VPS_NODE_ID);
   const blocklist = urlBlocklist.status();
+  const preview = process.env.STAGING_SANDBOX === "true" && process.env.CODE_EDITOR_PREVIEW_SANDBOX === "true";
+  const previewBoot = process.env.CODE_EDITOR_PREVIEW_BOOT;
   const realtimeReady = !managed || require("./realtimeCluster").stats().status === "up";
   return {
     ready:
@@ -32,6 +34,9 @@ function ready() {
       !require("./nodeLifecycle").isDraining() &&
       addonReconcile.readiness().ready,
     release: identity.current(),
+    ...(preview && /^(?:base|[a-f0-9]{64})$/.test(previewBoot || "")
+      ? { preview: { boot: previewBoot, pid: process.pid } }
+      : {}),
     checks: {
       mongodb: mongoReady ? "up" : "down",
       ...(blocklist.required ? { urlBlocklist: blocklist.ready ? "ready" : "loading" } : {}),

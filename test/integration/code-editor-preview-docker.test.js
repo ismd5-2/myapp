@@ -118,7 +118,7 @@ test(
     };
     const request = (record, pathname) =>
       execute("curl", ["--noproxy", "*", "-fsS", "--max-time", "5", "http://" + record.address + ":3000" + pathname]);
-    const pid = () => execute("docker", ["inspect", stageName, "--format", "{{.State.Pid}}"]);
+    const pid = record => JSON.parse(request(record, "/api/system/ready")).preview.pid;
     started = true;
     const initial = host("start", start([]));
     assert.equal(initial.status, "ready");
@@ -128,7 +128,8 @@ test(
       "true"
     );
     assert.throws(() => host("state", { owner: "0".repeat(32) }), /staging_owner/);
-    const pidBefore = pid();
+    const pidBefore = pid(initial);
+    const containerPid = execute("docker", ["inspect", stageName, "--format", "{{.State.Pid}}"]);
     const marker = "quangit-preview-" + id;
     const frontend = [
       encoder("public/css/preview-fixture.css", "." + marker + " { color: red }"),
@@ -140,7 +141,7 @@ test(
     assert.match(request(changed, "/css/preview-fixture.css"), /color: red/);
     assert.ok(request(changed, "/js/preview-fixture.js").includes(marker));
     assert.ok(request(changed, "/setup").includes(marker));
-    assert.equal(pid(), pidBefore);
+    assert.equal(pid(changed), pidBefore);
     const backend = [
       ...frontend,
       modify("routers/setup.js", source =>
@@ -152,7 +153,8 @@ test(
     ];
     const serverChanged = host("sync", start(backend));
     assert.equal(serverChanged.revision, start(backend).revision);
-    assert.notEqual(pid(), pidBefore);
+    assert.notEqual(pid(serverChanged), pidBefore);
+    assert.equal(execute("docker", ["inspect", stageName, "--format", "{{.State.Pid}}"]), containerPid);
     assert.ok(
       execute("curl", [
         "--noproxy",
