@@ -47,7 +47,11 @@ async function bootstrap() {
   databasePerformance.attach();
   logger.info("database.connected");
 
-  await services.migrations.init({ autoApply: true });
+  // The trusted staging entrypoint applies migrations to a fresh preview database.
+  // Verify their checksums on startup and reload without reacquiring the writer lease.
+  const preview = process.env.STAGING_SANDBOX === "true" && process.env.CODE_EDITOR_PREVIEW_SANDBOX === "true";
+  await services.migrations.init({ autoApply: !preview });
+  if (preview) logger.info("code_editor_preview.migrations_verified");
   await services.config.load();
   await require("./services/addons/limits").init();
   await services.retention.init();
