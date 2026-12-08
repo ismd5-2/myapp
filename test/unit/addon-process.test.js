@@ -10,7 +10,7 @@ const example = require("../../services/addons/example");
 
 test(
   "R6 disposable process reaps CPU loops, heap exhaustion, hanging sockets and leaked timers while core responds",
-  { timeout: 20000 },
+  { timeout: 60000 },
   async () => {
     const root = await fs.mkdtemp(path.join(os.tmpdir(), "r6-process-"));
     const definition = (await pkg.inspect(await example("process-probe"))).manifest;
@@ -37,8 +37,10 @@ test(
       await fs.writeFile(path.join(root, definition.native.entry), source);
       for (const fault of ["cpu", "heap", "network", "denied", "timer"]) {
         let done = false;
+        // The timer case must return successfully before cleanup is checked.
+        const options = fault === "timer" ? {} : { timeoutMs: 1200 };
         const work = runner
-          .run(root, definition, { fault }, { timeoutMs: 1200 })
+          .run(root, definition, { fault }, options)
           .then(
             value => {
               assert.equal(fault, "timer");

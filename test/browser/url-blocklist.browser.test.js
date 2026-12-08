@@ -1,16 +1,27 @@
 const assert = require("node:assert/strict");
+const { randomUUID } = require("node:crypto");
 const test = require("node:test");
 const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
+const uri = process.env.URL_BLOCKLIST_TEST_MONGO;
+const redisUrl = process.env.URL_BLOCKLIST_TEST_REDIS;
+if (redisUrl) {
+  assert.match(redisUrl, /^redis:\/\/127\.0\.0\.1:\d+$/);
+  process.env.CACHE_DRIVER = "redis";
+  process.env.REALTIME_DRIVER = "memory";
+  process.env.REDIS_URL = redisUrl;
+  process.env.REDIS_PREFIX = "blocklist_browser_" + randomUUID();
+}
+
 const createApp = require("../../app");
 const services = require("../../services");
 const User = require("../../models/User");
 const Config = require("../../models/Config");
 const ManagementNode = require("../../models/ManagementNode");
 const policy = require("../../services/urlBlocklist");
+const statistics = require("../../services/urlBlocklistStats");
 const { sessionCookies, httpClient } = require("../helpers/core-client");
 
-const uri = process.env.URL_BLOCKLIST_TEST_MONGO;
 const endpoint = "/api/admin/security-defense/url-blocklist";
 
 test(
@@ -24,16 +35,25 @@ test(
     await mongoose.connect(uri, { dbName: "url_blocklist_browser_test" });
     let server, browser;
     const previousAppUrl = process.env.APP_URL;
+    const previousStats = process.env.URL_BLOCKLIST_V2_STATS;
+    delete process.env.URL_BLOCKLIST_V2_STATS;
     t.after(async () => {
       await browser?.close();
       services.realtime.close();
       if (server?.listening) await new Promise(resolve => server.close(resolve));
       await policy.stop();
+      if (redisUrl) await services.cache.stop();
       if (previousAppUrl === undefined) delete process.env.APP_URL;
       else process.env.APP_URL = previousAppUrl;
+      if (previousStats === undefined) delete process.env.URL_BLOCKLIST_V2_STATS;
+      else process.env.URL_BLOCKLIST_V2_STATS = previousStats;
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
     });
+    if (redisUrl) {
+      await services.cache.init();
+      assert.equal(services.cache.redisStatus().connected, true);
+    }
     await mongoose.connection.dropDatabase();
     await Config.create([
       { key: "setup_completed", value: true, type: "boolean" },
@@ -66,6 +86,7 @@ test(
     const readOnly = await httpClient(base, readerToken);
     const outside = await httpClient(base, outsideToken);
     assert.equal((await outside.request(endpoint)).status, 403);
+    assert.equal((await outside.request(endpoint + "/stats")).status, 403);
     assert.equal((await readOnly.request(endpoint)).status, 200);
     assert.equal(
       (await readOnly.request(endpoint + "/preview", "POST", { host: "127.0.0.1", path: "/xmlrpc.php" })).status,
@@ -134,6 +155,14 @@ test(
       );
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
       if (width === 320) {
+        await press(page, "#defense-pane-blocklist button", "url_blocklist.overview");
+        await page.waitForFunction(() =>
+          document
+            .querySelector(".modal.show [aria-live=polite]")
+            ?.textContent.includes(App.t("url_blocklist.stats_disabled"))
+        );
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".modal.show", { hidden: true });
         await press(page, "#defense-pane-blocklist button", "url_blocklist.add");
         await page.waitForSelector(".modal.show");
         const nginxSwitch = ".modal.show .form-switch input";
@@ -152,6 +181,30 @@ test(
           document.querySelector("#defense-pane-blocklist tbody").textContent.includes("/fixture-only")
         );
         assert.equal((await fetch(base + "/fixture-only?sample=1")).status, 403);
+        await page.waitForSelector(".modal.show", { hidden: true });
+        if (redisUrl) {
+          await services.featureFlags.save({
+            key: "url_blocklist.statistics",
+            name: "URL Blocklist statistics",
+            enabled: true,
+            rollout: 100
+          });
+          assert.equal((await fetch(base + "/fixture-only?sample=2")).status, 403);
+          await statistics.flush();
+        }
+      }
+      if (redisUrl) {
+        await press(page, "#defense-pane-blocklist button", "url_blocklist.overview");
+        await page.waitForFunction(() =>
+          document
+            .querySelector(".modal.show [aria-live=polite]")
+            ?.textContent.includes(App.t("url_blocklist.stats_today", { count: 1 }))
+        );
+        const range = ".modal.show select";
+        await page.select(range, "24h");
+        await page.waitForFunction(() => document.querySelectorAll(".modal.show [aria-live=polite] li").length === 24);
+        assert.equal(await page.$eval(".modal.show [aria-live=polite]", el => el.querySelectorAll("li div").length), 1);
+        await page.keyboard.press("Escape");
         await page.waitForSelector(".modal.show", { hidden: true });
       }
       if (!writable) {

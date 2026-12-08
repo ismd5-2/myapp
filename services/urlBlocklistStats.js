@@ -1,4 +1,5 @@
 const cache = require("./cache");
+const featureFlags = require("./featureFlags");
 
 const namespace = "security-url-blocklist-stats";
 const dayMs = 86400000;
@@ -30,7 +31,9 @@ return dropped
 `;
 
 function enabled() {
-  return process.env.URL_BLOCKLIST_V2_STATS === "true";
+  const override = process.env.URL_BLOCKLIST_V2_STATS;
+  if (override !== undefined) return override === "true";
+  return featureFlags.enabled("url_blocklist.statistics");
 }
 
 function hit(rule, method, now = Date.now()) {
