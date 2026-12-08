@@ -152,7 +152,14 @@ function aoStageRemove(array $record): array {
         if (($net['data']['Labels']['quangit.operations.stage'] ?? '') !== $record['id']) throw new RuntimeException('staging_identity_mismatch');
         aoCommand(['docker', 'network', 'rm', $names['network']], $preview ? 10 : 3);
     }
-    if (!empty($record['previewOrigin'])) aoStagePreviewFirewall($record['id'], 'remove');
+    if ($preview) {
+        $label = 'label=quangit.operations.stage=' . $record['id'];
+        foreach ([['ps', '-aq'], ['volume', 'ls', '-q'], ['network', 'ls', '-q']] as $listing) {
+            if (aoCommand(array_merge(['docker'], $listing, ['--filter', $label]), 10) !== '')
+                throw new RuntimeException('staging_cleanup_incomplete');
+        }
+        aoStagePreviewFirewall($record['id'], 'remove');
+    }
     $dir = aoStageBase() . '/' . $record['id'];
     if (is_dir($dir) && !is_link($dir)) aoCommand(['rm', '-rf', '--', $dir], 3);
     aoCapacityRelease(['id' => $record['id'], 'owner' => $record['owner']]);
@@ -259,6 +266,7 @@ function aoStageStart(array $input, ?string $previewOrigin = null): array {
         return $record;
     } catch (Throwable $error) {
         try { aoStageRemove($record); } catch (Throwable $ignored) {}
+        if ($previewOrigin !== null) $record['expiresAtUnix'] = time();
         $record['status'] = 'failed'; $record['error'] = 'staging_start_failed_' . ($record['phase'] ?? 'source'); aoWrite($file, $record);
         throw $error;
     }

@@ -196,7 +196,11 @@ function editorPreview(string $id, string $action, array $input): array {
         } elseif (!$record) {
             return ['enabled' => true, 'status' => 'stopped'];
         }
-        if ($action === 'stop') $record = aoStageStop($record);
+        if ($action === 'stop') {
+            $record['expiresAtUnix'] = time();
+            aoWrite($receipt, $record);
+            $record = aoStageStop($record);
+        }
         elseif ($action === 'state') $record = aoStageState($record);
         elseif (in_array($action, ['start', 'sync'], true)) {
             if (($record['expiresAtUnix'] ?? 0) <= time() || $record['status'] === 'stopped') throw new RuntimeException('preview_expired');
