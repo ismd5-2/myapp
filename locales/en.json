@@ -8421,6 +8421,7 @@
     "dashboard_redis_disabled": "Not configured",
     "dashboard_redis_unavailable": "Unavailable",
     "dashboard_matcher": "RAM Matcher",
+    "dashboard_fleet_unconfirmed": "Fleet membership unconfirmed",
     "dashboard_queue": "Automation queue",
     "dashboard_not_configured": "Not configured",
     "dashboard_stale": "Refresh failed. Showing the last loaded revision {{revision}}.",

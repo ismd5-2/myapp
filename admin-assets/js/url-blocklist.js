@@ -609,7 +609,11 @@ window.renderUrlBlocklist = panel => {
       data.local.ready ? t("verified_revision", { revision: data.local.verified }) : t("pending"),
       data.local.ready && !data.local.lastError
     );
-    statusRow("Fleet", t("fleet_observed", data.fleet), data.fleet.state === "observed_in_sync");
+    statusRow(
+      "Fleet",
+      data.fleet.state === "inventory_unconfirmed" ? t("dashboard_fleet_unconfirmed") : t("fleet_observed", data.fleet),
+      data.fleet.state === "observed_in_sync"
+    );
     providerRow("nginx", nginx);
     providerRow("cloudflare", cloudflare);
     const sharedQueue = data.signals.state === "observed";
@@ -682,6 +686,13 @@ window.renderUrlBlocklist = panel => {
       statsValues.hidden = false;
       statsValues.open = !window.ApexCharts;
       if (!window.ApexCharts) return;
+      const compact = statsPlot.clientWidth < 420;
+      const labelInterval = period === "24h" ? (compact ? 8 : 4) : compact ? 3 : 1;
+      const ticks = new Set(
+        points
+          .filter((_, index) => index % labelInterval === 0 || index === points.length - 1)
+          .map(point => point.label)
+      );
       const chart = new window.ApexCharts(statsPlot, {
         chart: {
           type: "line",
@@ -698,8 +709,7 @@ window.renderUrlBlocklist = panel => {
         series: [{ name: getLayer("system"), data: points.map(point => point.value) }],
         xaxis: {
           categories: points.map(point => point.label),
-          tickAmount: 6,
-          labels: { rotate: 0, hideOverlappingLabels: true }
+          labels: { rotate: 0, hideOverlappingLabels: true, formatter: label => (ticks.has(label) ? label : "") }
         },
         yaxis: { min: 0, forceNiceScale: true, labels: { formatter: value => formatCount(Math.round(value)) } },
         tooltip: {

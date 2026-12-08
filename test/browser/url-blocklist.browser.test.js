@@ -213,6 +213,13 @@ test(
         );
         assert.equal(await page.$eval('[data-metric="metric_today"]', el => el.textContent), "1");
         await page.waitForSelector("#url-blocklist-pane-summary .apexcharts-svg");
+        if (width === 320) {
+          const labels = await page.$$eval(
+            "#url-blocklist-pane-summary .apexcharts-xaxis-texts-g text",
+            elements => elements.filter(el => el.querySelector("tspan")?.textContent.trim()).length
+          );
+          assert.equal(labels, 3);
+        }
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
         await page.click("#url-blocklist-tab-statistics");
         await page.select("#url-blocklist-pane-statistics select", "24h");
