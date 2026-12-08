@@ -206,7 +206,7 @@ function aoStageStart(array $input, ?string $previewOrigin = null): array {
         if ($previewOrigin !== null) $paths = array_merge($paths, ['admin-assets', 'ops/ci-required-suites.json', 'ops/ci-consolidated-suites.json', 'ops/ci-test-registry.json', 'config/task-coverage.json']);
         aoCommand(array_merge(['git', '-C', aoRepo(), 'archive', '--format=tar', '--output=' . $archive, $sha, '--'], $paths), $previewOrigin === null ? 8 : 45);
         // Git snapshot only; no .env, ignored uploads, host keys or writable production mounts.
-        aoCommand(['tar', '-xf', $archive, '-C', $dir . '/source', '--no-same-owner'], 5);
+        aoCommand(['tar', '-xf', $archive, '-C', $dir . '/source', '--no-same-owner'], $previewOrigin === null ? 5 : 20);
         unlink($archive);
         // Only two public app-link certificate manifests enter android/;
         // no APK source, signing material or build tree enters this snapshot.

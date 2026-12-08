@@ -7467,6 +7467,7 @@
     "preview_starting": "Đang khởi động phiên xem trước",
     "preview_syncing": "Đang đồng bộ bản nháp",
     "preview_ready": "Bản xem trước đã sẵn sàng",
+    "preview_expired": "Phiên xem trước đã hết hạn. Bản nháp vẫn đã lưu.",
     "preview_failed": "Bản xem trước gặp lỗi",
     "preview_source_changed": "Nguồn gốc của bản nháp đã đổi. Hãy đồng bộ mã nguồn rồi mở lại phiên.",
     "preview_forbidden": "Tài khoản không có quyền xem trước.",

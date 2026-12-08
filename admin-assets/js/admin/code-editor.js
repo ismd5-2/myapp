@@ -85,34 +85,45 @@
       saveAllControl;
     let themeObserver, editorChange, typingTimer, autosaveTimer, autosaveControl;
     let previewStatus = {},
-      previewControls;
+      previewControls,
+      previewStart,
+      previewOpen,
+      previewStop,
+      previewRetry,
+      previewDetails,
+      previewExpiry;
     function onPreview(value) {
+      clearTimeout(previewExpiry);
+      if (value.status && value.status !== "stopped" && Number.isSafeInteger(value.expiresAt)) {
+        const expiry = { enabled: true, status: "expired" };
+        const remaining = value.expiresAt - Date.now();
+        if (remaining <= 0) value = expiry;
+        else previewExpiry = setTimeout(() => onPreview(expiry), remaining);
+      }
       previewStatus = value;
       if (!previewControls) return;
       previewControls.classList.toggle("d-none", !value.enabled);
-      if (!value.enabled) return;
-      previewControls.replaceChildren();
-      const active = value.status && value.status !== "stopped";
-      addAction(previewControls, active ? "preview_open" : "preview_start", active ? openPreview : startPreview);
-      if (active) addAction(previewControls, "preview_stop", stopPreview);
-      if (value.status === "failed") addAction(previewControls, "preview_retry", startPreview);
-      if (active) {
-        const message = t("preview_" + (value.error || value.status));
-        previewControls.append(
-          node(
-            "span",
-            [message, value.baseSha?.slice(0, 12), value.revision?.slice(0, 12)].filter(Boolean).join(" · "),
-            "text-muted fs-7"
-          )
-        );
-      }
+      const active = value.status && !["stopped", "expired"].includes(value.status);
+      previewStart.classList.toggle("d-none", Boolean(active));
+      previewOpen.classList.toggle("d-none", !active);
+      previewStop.classList.toggle("d-none", !active);
+      previewRetry.classList.toggle("d-none", value.status !== "failed");
+      previewDetails.textContent = active
+        ? [t("preview_" + (value.error || value.status)), value.baseSha?.slice(0, 12), value.revision?.slice(0, 12)]
+            .filter(Boolean)
+            .join(" · ")
+        : value.status === "expired"
+          ? t("preview_expired")
+          : "";
     }
-    const previewRequest = action => request(base + "/preview/" + action, { method: "POST", body: {} });
+    const previewRequest = action => mutate("preview/" + action, {});
     async function startPreview() {
-      onPreview(await previewRequest("start"));
+      const value = await previewRequest("start");
+      if (value) onPreview(value);
     }
     async function stopPreview() {
-      onPreview(await previewRequest("stop"));
+      const value = await previewRequest("stop");
+      if (value) onPreview(value);
     }
     async function openPreview() {
       const origin = previewStatus.origin;
@@ -121,7 +132,7 @@
       if (!popup) return App.toast(t("preview_popup_blocked"), true);
       try {
         const value = await previewRequest("ticket");
-        if (!alive() || value.origin !== origin || popup.closed) {
+        if (!alive() || value?.origin !== origin || popup.closed) {
           popup.close();
           return;
         }
@@ -767,6 +778,14 @@
       publicationHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost.dataset.editorRelease = "";
       previewControls = node("div", "", "d-none d-flex flex-wrap align-items-center gap-2 mb-3");
+      previewStart = addAction(previewControls, "preview_start", startPreview);
+      previewOpen = addAction(previewControls, "preview_open", openPreview);
+      previewStop = addAction(previewControls, "preview_stop", stopPreview);
+      previewRetry = addAction(previewControls, "preview_retry", startPreview);
+      previewDetails = node("span", "", "text-muted fs-7");
+      previewDetails.dataset.editorPreviewStatus = "";
+      previewDetails.setAttribute("role", "status");
+      previewControls.append(previewDetails);
       body.append(versionHost, previewControls, releaseTools, changesHost, publicationHost);
       App.socket?.on("code-editor:preview", onPreview);
       App.socket?.on("connect", loadPreview);
@@ -1780,6 +1799,7 @@
         App.socket?.off("code-editor:publication", onPublication);
         App.socket?.off("code-editor:preview", onPreview);
         App.socket?.off("connect", loadPreview);
+        clearTimeout(previewExpiry);
         App.socket?.off("connect", onPublicationConnect);
         App.socket?.off("disconnect", onPublicationDisconnect);
         generation++;

@@ -8,6 +8,7 @@ const realtime = require("./realtime");
 const permissions = require("./adminPermissions");
 const accountControl = require("./accountControl");
 const AuthSession = require("../models/AuthSession");
+const AdminTrustedDevice = require("../models/AdminTrustedDevice");
 const User = require("../models/User");
 const AppError = require("./appError");
 
@@ -54,6 +55,7 @@ function state(item) {
     baseSha: item.baseSha,
     revision: item.revision,
     releaseRevision: item.releaseRevision,
+    expiresAt: item.expires,
     pending: item.pending,
     error: item.error
   };
@@ -80,6 +82,13 @@ function current(session) {
   if (item) sessions.delete(item.session);
   return null;
 }
+
+const activeSession = (account, session) => ({
+  _id: session,
+  user: account,
+  revokedAt: null,
+  expiresAt: { $gt: new Date() }
+});
 
 const host = (item, action, input = {}) =>
   updates.run(
@@ -171,6 +180,10 @@ async function start(user, session) {
   const configured = await settings(user, session);
   if (!configured.enabled || !/^https:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,63}$/.test(configured.origin || ""))
     fail("unavailable", 503);
+  const sessionRecord = await AuthSession.findOne(activeSession(user._id, key))
+    .select("adminDevice adminTrustVersion")
+    .lean();
+  if (!sessionRecord?.adminDevice) fail("forbidden", 403);
   if (sessions.has(key)) return state(sessions.get(key));
   for (const id of sessions.keys()) current(id);
   if (sessions.size) fail("busy");
@@ -178,6 +191,8 @@ async function start(user, session) {
     id: randomBytes(16).toString("hex"),
     account: String(user._id),
     session: key,
+    device: sessionRecord.adminDevice,
+    trustVersion: sessionRecord.adminTrustVersion,
     origin: configured.origin,
     status: "starting",
     expires: Date.now() + 30 * 60000,
@@ -216,11 +231,22 @@ async function stop(user, session) {
 
 async function active(item) {
   if (item.closing || current(item.session) !== item) return false;
-  const [session, user] = await Promise.all([
-    AuthSession.exists({ _id: item.session, user: item.account, revokedAt: null, expiresAt: { $gt: new Date() } }),
+  const [session, device, user] = await Promise.all([
+    AuthSession.exists({
+      ...activeSession(item.account, item.session),
+      adminDevice: item.device,
+      adminTrustVersion: item.trustVersion ?? { $exists: false }
+    }),
+    AdminTrustedDevice.exists({
+      _id: item.device,
+      user: item.account,
+      verificationVersion: 1,
+      revokedAt: null,
+      expiresAt: { $gt: new Date() }
+    }),
     User.findById(item.account).lean()
   ]);
-  if (!session || !can(user)) return false;
+  if (!session || !device || !can(user) || item.closing || current(item.session) !== item) return false;
   try {
     accountControl.assertAccess(user);
     return true;

@@ -7467,6 +7467,7 @@
     "preview_starting": "Starting preview",
     "preview_syncing": "Syncing draft",
     "preview_ready": "Preview is ready",
+    "preview_expired": "The preview session expired. Your draft is saved.",
     "preview_failed": "Preview failed",
     "preview_source_changed": "The draft base changed. Sync system source and reopen preview.",
     "preview_forbidden": "You do not have preview access.",
