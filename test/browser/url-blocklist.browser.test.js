@@ -146,23 +146,34 @@ test(
       await page.goto(base + "/admin?tab=defense", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("#defense-tab-blocklist");
       await page.click("#defense-tab-blocklist");
-      await page.waitForFunction(() =>
-        document.querySelector("#defense-pane-blocklist tbody")?.textContent.includes("/xmlrpc.php")
-      );
+      await page.waitForSelector('#url-blocklist-pane-summary [data-metric="metric_total"]');
+      assert.equal(await page.$$eval("#defense-pane-blocklist [role=tablist] [role=tab]", items => items.length), 8);
       assert.equal(
         await page.$eval("#defense-tab-blocklist", el => el.textContent),
         lang === "vi" ? "Danh sách chặn URL" : "URL Blocklist"
       );
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
       if (width === 320) {
-        await press(page, "#defense-pane-blocklist button", "url_blocklist.overview");
         await page.waitForFunction(() =>
           document
-            .querySelector(".modal.show [aria-live=polite]")
+            .querySelector("#url-blocklist-pane-summary [aria-live=polite]")
             ?.textContent.includes(App.t("url_blocklist.stats_disabled"))
         );
-        await page.keyboard.press("Escape");
-        await page.waitForSelector(".modal.show", { hidden: true });
+        for (const layer of ["nginx", "cloudflare"]) {
+          assert.equal(
+            await page.$eval(
+              '[data-block-source="' + layer + '"] strong',
+              el => el.textContent === App.t("url_blocklist.stats_unavailable")
+            ),
+            true
+          );
+        }
+      }
+      await page.click("#url-blocklist-tab-rules");
+      await page.waitForFunction(() =>
+        document.querySelector("#url-blocklist-pane-rules tbody")?.textContent.includes("/xmlrpc.php")
+      );
+      if (width === 320) {
         await press(page, "#defense-pane-blocklist button", "url_blocklist.add");
         await page.waitForSelector(".modal.show");
         const nginxSwitch = ".modal.show .form-switch input";
@@ -178,7 +189,7 @@ test(
         });
         await press(page, ".modal.show button", "url_blocklist.save");
         await page.waitForFunction(() =>
-          document.querySelector("#defense-pane-blocklist tbody").textContent.includes("/fixture-only")
+          document.querySelector("#url-blocklist-pane-rules tbody").textContent.includes("/fixture-only")
         );
         assert.equal((await fetch(base + "/fixture-only?sample=1")).status, 403);
         await page.waitForSelector(".modal.show", { hidden: true });
@@ -194,18 +205,35 @@ test(
         }
       }
       if (redisUrl) {
-        await press(page, "#defense-pane-blocklist button", "url_blocklist.overview");
+        await page.click("#url-blocklist-tab-summary");
         await page.waitForFunction(() =>
           document
-            .querySelector(".modal.show [aria-live=polite]")
+            .querySelector("#url-blocklist-pane-summary [aria-live=polite]")
             ?.textContent.includes(App.t("url_blocklist.stats_today", { count: 1 }))
         );
-        const range = ".modal.show select";
-        await page.select(range, "24h");
-        await page.waitForFunction(() => document.querySelectorAll(".modal.show [aria-live=polite] li").length === 24);
-        assert.equal(await page.$eval(".modal.show [aria-live=polite]", el => el.querySelectorAll("li div").length), 1);
-        await page.keyboard.press("Escape");
-        await page.waitForSelector(".modal.show", { hidden: true });
+        assert.equal(await page.$eval('[data-metric="metric_today"]', el => el.textContent), "1");
+        await page.waitForSelector("#url-blocklist-pane-summary .apexcharts-svg");
+        if (width === 320) {
+          const labels = await page.$$eval(
+            "#url-blocklist-pane-summary .apexcharts-xaxis-texts-g text",
+            elements => elements.filter(el => el.querySelector("tspan")?.textContent.trim()).length
+          );
+          assert.equal(labels, 3);
+        }
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+        await page.click("#url-blocklist-tab-statistics");
+        await page.select("#url-blocklist-pane-statistics select", "24h");
+        await page.waitForFunction(
+          () => document.querySelectorAll("#url-blocklist-pane-statistics details tbody tr").length === 24
+        );
+        assert.equal(
+          await page.$$eval(
+            "#url-blocklist-pane-statistics details tbody tr td:nth-child(2)",
+            cells => cells.filter(cell => cell.textContent === "1").length
+          ),
+          1
+        );
+        await page.click("#url-blocklist-tab-rules");
       }
       if (!writable) {
         assert.equal(
@@ -227,24 +255,24 @@ test(
       await page.keyboard.press("Escape");
       await page.waitForSelector(".modal.show", { hidden: true });
       if (width === 320) {
-        await press(page, "#defense-pane-blocklist button", "url_blocklist.edge_config");
-        await page.waitForSelector(".modal.show");
-        await press(page, ".modal.show button", "url_blocklist.preview");
+        await page.click("#url-blocklist-tab-edge");
+        await press(page, "#url-blocklist-pane-edge button", "url_blocklist.preview");
         await page.waitForFunction(() =>
-          [...document.querySelectorAll(".modal.show button")].some(
+          [...document.querySelectorAll("#url-blocklist-pane-edge button")].some(
             button => button.textContent === App.t("url_blocklist.apply_layer", { layer: "Cloudflare" })
           )
         );
-        assert.match(await page.$eval(".modal.show details pre", el => el.textContent), /URL Blocklist revision 0/);
-        await page.keyboard.press("Escape");
-        await page.waitForSelector(".modal.show", { hidden: true });
+        assert.match(
+          await page.$eval("#url-blocklist-pane-edge details pre", el => el.textContent),
+          /URL Blocklist revision 0/
+        );
       }
+      await page.click("#url-blocklist-tab-automation");
+      await page.waitForSelector("#url-blocklist-pane-automation textarea");
       if (writable) {
-        await press(page, "#defense-pane-blocklist button", "url_blocklist.automation");
-        await page.waitForFunction(() => !!document.querySelector(".modal.show textarea"));
         assert.equal(
           await page.evaluate(() => {
-            const modal = document.querySelector(".modal.show");
+            const modal = document.querySelector("#url-blocklist-pane-automation");
             const labels = [...modal.querySelectorAll("label")];
             return (
               ["Nginx", "Cloudflare", App.t("url_blocklist.system")].every(layer =>
@@ -266,13 +294,15 @@ test(
           }),
           true
         );
-        await page.keyboard.press("Escape");
-        await page.waitForSelector(".modal.show", { hidden: true });
+      } else {
+        assert.equal(await page.$eval("#url-blocklist-pane-automation textarea", input => input.readOnly), true);
       }
       await page.click("#defense-tab-overview");
       await page.click("#defense-tab-blocklist");
+      await page.waitForSelector("#url-blocklist-tab-rules");
+      await page.click("#url-blocklist-tab-rules");
       await page.waitForFunction(() =>
-        document.querySelector("#defense-pane-blocklist tbody")?.textContent.includes("/xmlrpc.php")
+        document.querySelector("#url-blocklist-pane-rules tbody")?.textContent.includes("/xmlrpc.php")
       );
       await context.close();
     }
@@ -473,7 +503,9 @@ test(
       await page.goto(base + "/admin?tab=defense", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("#defense-tab-blocklist");
       await page.click("#defense-tab-blocklist");
-      const table = "#defense-pane-blocklist";
+      await page.waitForSelector("#url-blocklist-tab-rules");
+      await page.click("#url-blocklist-tab-rules");
+      const table = "#url-blocklist-pane-rules";
       const next = table + ' [data-table-page="next"]';
       await page.waitForSelector(next);
       await page.click(next);
