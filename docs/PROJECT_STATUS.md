@@ -14,6 +14,8 @@ Lớp Hệ thống có phiên bản MongoDB, bộ so khớp trong RAM, đồng b
 
 Tự động hóa theo hostname bổ sung đồng bộ nền Nginx/WAF khi lưu, tắt, xóa và khôi phục quy tắc. Quản trị viên có thể bật riêng việc tự thêm đường dẫn nhạy cảm đã duyệt và chọn một hoặc nhiều lớp. Khi chuyển lớp, QuangIT giữ cấu hình cũ đến khi có bằng chứng thay thế. [Quy trình Việt–Anh](URL_BLOCKLIST.md#tự-động-hóa-theo-hostname)
 
+Tổng quan V2 bố trí các thẻ chỉ số, biểu đồ 7 ngày hoặc 24 giờ và trạng thái hạ tầng ngay trong Trung tâm phòng thủ. Tám tab nhóm các thao tác hiện có trong cùng giao diện. Lượt chặn lớp Hệ thống đến từ Redis khi thu thập được bật. Số đếm Nginx và Cloudflare còn thiếu nguồn tổng hợp được xác minh. [Hướng dẫn](URL_BLOCKLIST.md)
+
 ## Website Crawler · Chromium 1.3.0
 
 Thay đổi thêm chế độ Chromium tùy chọn cho website công khai, thu SPA và lazy loading, kết xuất snapshot tĩnh và dùng lại Core Jobs cùng Socket.IO theo owner. Worker cách ly bằng mạng Docker `none` và chuyển request qua HTTP transport của addon. Phép đo VPS, kiểm sandbox, Fast CI và xác minh triển khai ghi theo phiên bản phát hành. [Website Crawler](WEBSITE_CRAWLER.md)
