@@ -1077,6 +1077,7 @@ test(
         const file = "public/css/browser-preview-fixture.css";
         const before = "body { color: red; }";
         const after = "body { color: blue; }";
+        await fs.mkdir(path.join(directory, String(owner._id), path.dirname(file)), { recursive: true });
         assert.equal(
           (await api(page, "/upload", { path: file, base64: Buffer.from(before).toString("base64") })).status,
           200

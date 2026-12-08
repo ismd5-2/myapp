@@ -201,6 +201,8 @@ function aoStageStart(array $input, ?string $previewOrigin = null): array {
     // Idempotent capacity lease comes before any filesystem/container allocation.
     aoCapacityReserve(['id' => $id, 'owner' => $owner, 'purpose' => 'staging', 'diskBytes' => 1073741824, 'memoryBytes' => 1006632960, 'ttlSeconds' => $ttl]);
     $names = aoStageNames($id); $dir = aoStageBase() . '/' . $id;
+    $allocateTimeout = $previewOrigin === null ? 3 : 12;
+    $launchTimeout = $previewOrigin === null ? 6 : 15;
     $record = ['id' => $id, 'owner' => $owner, 'sha' => $sha, 'status' => 'starting', 'createdAt' => gmdate('c'), 'expiresAtUnix' => time() + $ttl, 'expiresAt' => gmdate('c', time() + $ttl),
         'resources' => ['appMemoryBytes' => 402653184, 'mongoMemoryBytes' => 536870912, 'redisMemoryBytes' => 67108864, 'cpus' => 1.5, 'workspaceTmpfsBytes' => 268435456, 'databaseTmpfsBytes' => 402653184],
         'access' => 'ssh_tunnel_to_internal_container_only', 'accessOrigin' => $origin, 'localPort' => (int) parse_url($origin, PHP_URL_PORT), 'productionCredentials' => false, 'isolation' => 'internal_network_dedicated_tmpfs_volumes_readonly_git_snapshot'];
@@ -222,7 +224,7 @@ function aoStageStart(array $input, ?string $previewOrigin = null): array {
             if (file_exists($path) || is_link($path)) aoCommand(['rm', '-rf', '--', $path], 3);
         }
         // Reject any link in the snapshot, including links to host or image files.
-        $links = aoCommand(['find', $dir . '/source', '-type', 'l', '-print', '-quit'], 2);
+        $links = aoCommand(['find', $dir . '/source', '-type', 'l', '-print', '-quit'], $previewOrigin === null ? 2 : 8);
         if ($links !== '') throw new RuntimeException('staging_symlink_not_allowed');
         $seed = $dir . '/source';
         if ($previewOrigin !== null) {
@@ -237,14 +239,14 @@ function aoStageStart(array $input, ?string $previewOrigin = null): array {
             $networkArgs = array_merge($networkArgs, ['--ipv6=false', '--opt', 'com.docker.network.bridge.name=qed' . substr($id, 0, 12)]);
             aoStagePreviewFirewall($id, 'apply');
         }
-        aoCommand(array_merge($networkArgs, [$names['network']]), 3);
+        aoCommand(array_merge($networkArgs, [$names['network']]), $allocateTimeout);
         $record['phase'] = 'volumes'; aoWrite($file, $record);
-        foreach (['data' => '384m', 'uploads' => '192m', 'addons' => '64m'] as $kind => $size) aoCommand(['docker', 'volume', 'create', '--label', 'quangit.operations.stage=' . $id, '--driver', 'local', '--opt', 'type=tmpfs', '--opt', 'device=tmpfs', '--opt', 'o=size=' . $size . ',uid=1000,gid=1000', $names[$kind]], 3);
+        foreach (['data' => '384m', 'uploads' => '192m', 'addons' => '64m'] as $kind => $size) aoCommand(['docker', 'volume', 'create', '--label', 'quangit.operations.stage=' . $id, '--driver', 'local', '--opt', 'type=tmpfs', '--opt', 'device=tmpfs', '--opt', 'o=size=' . $size . ',uid=1000,gid=1000', $names[$kind]], $allocateTimeout);
         $base = ['docker', 'run', '-d', '--pull=never', '--label', 'quangit.operations.managed=true', '--label', 'quangit.operations.stage=' . $id, '--network', $names['network'], '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pids-limit=128', '--log-opt=max-size=1m', '--log-opt=max-file=1'];
         $record['phase'] = 'mongodb'; aoWrite($file, $record);
-        aoCommand(array_merge($base, ['--name', $names['mongo'], '--user=1000:1000', '--memory=512m', '--cpus=0.5', '--ulimit', 'nofile=64000:64000', '--read-only', '--tmpfs', '/tmp:rw,nosuid,nodev,size=16m', '--tmpfs', '/data/configdb:rw,nosuid,nodev,size=16m,uid=1000,gid=1000', '-v', $names['data'] . ':/data/db', 'mongo:7', 'mongod', '--bind_ip_all', '--wiredTigerCacheSizeGB', '0.25']), 6);
+        aoCommand(array_merge($base, ['--name', $names['mongo'], '--user=1000:1000', '--memory=512m', '--cpus=0.5', '--ulimit', 'nofile=64000:64000', '--read-only', '--tmpfs', '/tmp:rw,nosuid,nodev,size=16m', '--tmpfs', '/data/configdb:rw,nosuid,nodev,size=16m,uid=1000,gid=1000', '-v', $names['data'] . ':/data/db', 'mongo:7', 'mongod', '--bind_ip_all', '--wiredTigerCacheSizeGB', '0.25']), $launchTimeout);
         $record['phase'] = 'redis'; aoWrite($file, $record);
-        aoCommand(array_merge($base, ['--name', $names['redis'], '--user=1000:1000', '--memory=64m', '--cpus=0.25', '--read-only', '--tmpfs', '/data:rw,nosuid,nodev,size=16m,uid=1000,gid=1000', 'redis:8-alpine', 'redis-server', '--save', '', '--appendonly', 'no', '--maxmemory', '32mb', '--maxmemory-policy', 'allkeys-lru']), 6);
+        aoCommand(array_merge($base, ['--name', $names['redis'], '--user=1000:1000', '--memory=64m', '--cpus=0.25', '--read-only', '--tmpfs', '/data:rw,nosuid,nodev,size=16m,uid=1000,gid=1000', 'redis:8-alpine', 'redis-server', '--save', '', '--appendonly', 'no', '--maxmemory', '32mb', '--maxmemory-policy', 'allkeys-lru']), $launchTimeout);
         $env = ['NODE_ENV=production', 'HOST=0.0.0.0', 'PORT=3000', 'APP_URL=' . $origin, 'APP_NAME=QuangIT private staging', 'MONGO_URI=mongodb://' . $names['mongo'] . ':27017/staging_' . $id,
             'REDIS_URL=redis://' . $names['redis'] . ':6379', 'CACHE_DRIVER=redis', 'REDIS_PREFIX=stage_' . $id, 'SESSION_SECRET=' . bin2hex(random_bytes(32)), 'JWT_SECRET=' . bin2hex(random_bytes(32)),
             'TOTP_ENCRYPTION_KEY=' . bin2hex(random_bytes(32)), 'RELEASE_SHA=' . $sha, 'ADMIN_OPERATIONS_ENABLED=false', 'BANKING_BROWSER_MODE=disabled', 'DISABLE_ANDROID_AUTOMATION=true',
@@ -255,10 +257,10 @@ function aoStageStart(array $input, ?string $previewOrigin = null): array {
         if ($previewOrigin !== null) $base = array_merge($base, ['--user=1000:1000', '--init']);
         aoCommand(array_merge($base, ['--name', $names['app'], '--memory=384m', '--cpus=0.75', '--read-only', '--tmpfs', '/workspace:rw,exec,nosuid,nodev,size=256m,uid=1000,gid=1000',
             '--tmpfs', '/tmp:rw,exec,nosuid,nodev,size=32m,uid=1000,gid=1000', '-v', $names['uploads'] . ':/workspace/public', '-v', $names['addons'] . ':/workspace/addon-data',
-            '-v', $seed . ':/seed:ro', '-v', __DIR__ . '/admin-staging-runtime.cjs:/runtime/start.cjs:ro', '--env-file', $dir . '/runtime.env', '--entrypoint', 'node', $image, '/runtime/start.cjs']), 6);
+            '-v', $seed . ':/seed:ro', '-v', __DIR__ . '/admin-staging-runtime.cjs:/runtime/start.cjs:ro', '--env-file', $dir . '/runtime.env', '--entrypoint', 'node', $image, '/runtime/start.cjs']), $launchTimeout);
         unlink($dir . '/runtime.env');
         $record['phase'] = 'port'; aoWrite($file, $record);
-        $network = json_decode(aoCommand(['docker', 'inspect', '--format', '{{json .NetworkSettings.Networks}}', $names['app']], 2), true);
+        $network = json_decode(aoCommand(['docker', 'inspect', '--format', '{{json .NetworkSettings.Networks}}', $names['app']], $previewOrigin === null ? 2 : 10), true);
         $address = $network[$names['network']]['IPAddress'] ?? '';
         if (!filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) throw new RuntimeException('staging_private_endpoint_unavailable');
         $record['address'] = $address; $record['port'] = 3000; $record['hostPortPublished'] = false;
