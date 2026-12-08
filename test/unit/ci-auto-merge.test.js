@@ -18,7 +18,7 @@ test("auto merge dispatches main CI so GITHUB_TOKEN merges still deploy", () => 
   assert.match(merge, /gh workflow run ci\.yml --repo "\$REPO" --ref main/);
 });
 
-test("all PRs require a successful exact-head VPS3 lab gate", () => {
+test("all PRs require a successful exact-head system Lab gate", () => {
   const merge = read(".github/workflows/auto-merge.yml");
   const lab = read(".github/workflows/quangpro-lab-ci.yml");
   assert.ok(merge.includes("QuangIT lab CI (quangpro)"));
@@ -32,9 +32,15 @@ test("all PRs require a successful exact-head VPS3 lab gate", () => {
   assert.match(lab, /github.event.pull_request.head.repo.full_name == github.repository/);
   assert.match(lab, /github.event.pull_request.user.login == github.repository_owner/);
   assert.match(lab, /persist-credentials: false/);
+  assert.match(lab, /runs-on: ubuntu-24\.04/);
+  assert.match(lab, /RUNNER_ENVIRONMENT" = github-hosted/);
+  assert.doesNotMatch(lab, /runs-on:.*self-hosted|\/opt\/quangit-ci|\/home\/quangit-runner/);
+  assert.match(lab, /docker run -d --name required-lab-mongo/);
+  assert.match(lab, /db\.hello\(\)\.isWritablePrimary/);
+  assert.match(lab, /command -v google-chrome \|\| command -v chromium/);
 });
 
-test("VPS3 unit diagnostics cannot mask test or log capture failures", t => {
+test("Lab unit diagnostics cannot mask test or log capture failures", t => {
   const os = require("node:os");
   const { spawnSync } = require("node:child_process");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lab-unit-diagnostics-"));
@@ -109,14 +115,14 @@ test("deploy requires main CI and verified full Lab evidence, never a pull-reque
   assert.match(gate, /quangpro-lab-ci.yml/);
   assert.match(gate, /Exact main SHA has no successful CI run/);
   assert.match(gate, /CI_POLL_ATTEMPTS/);
-  assert.match(gate, /Verifying full VPS3 lab evidence for exact main SHA/);
+  assert.match(gate, /Verifying full system Lab evidence for exact main SHA/);
   assert.match(gate, /ci-pr-lab-evidence\.cjs/);
   assert.match(gate, /Reused full PR lab run/);
   assert.match(gate, /event=workflow_dispatch/);
   assert.match(read(".github/workflows/ci.yml"), /gh workflow run quangpro-lab-ci\.yml/);
   assert.match(read(".github/workflows/ci.yml"), /-f suite=release -f sha="\$GITHUB_SHA" -f auto_deploy=true/);
   assert.match(read(".github/workflows/quangpro-lab-ci.yml"), /inputs\.sha == github\.sha/);
-  assert.match(gate, /passed full post-merge VPS3 lab run/);
+  assert.match(gate, /passed full post-merge system Lab run/);
   assert.match(deploy, /no_app_changes\)/);
   assert.match(deploy, /verified runtime baseline/);
 });
