@@ -12,6 +12,15 @@ spec.loader.exec_module(host)
 
 
 class NginxHostTest(unittest.TestCase):
+    def test_blocklist_datagram_counts_owned_time_bucket_without_request_data(self):
+        suffix = b'abcdef0123456789abcd'
+        event = b'<190>Dec  9 03:42:18 qblock: _quangit_blocklist ' + suffix + b' 1796794838.004'
+        now = 1796794840
+        self.assertEqual(host.blocklist_count_datagram(event, suffix, now), 1796794838 // 3600)
+        self.assertIsNone(host.blocklist_count_datagram(event + b' GET /private', suffix, now))
+        self.assertIsNone(host.blocklist_count_datagram(event, b'0' * 20, now))
+        self.assertIsNone(host.blocklist_count_datagram(event, suffix, now + 630))
+
     def test_managed_tls_template_enables_ssl_and_probes_the_named_host(self):
         policy = {'upstreams': {'app': 'http://127.0.0.1:3000'}, 'listenPorts': [443]}
         with (

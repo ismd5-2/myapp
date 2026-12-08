@@ -156,6 +156,21 @@ function managedNginx(host, rules, revision) {
       "map $host " + variable + ' { default ""; "' + host + '" "' + revision + '"; }',
       ""
     ].join("\n"),
+    counterHttp: [
+      'map "$url_block_' + suffix + ':$request_uri" $url_block_' + suffix + "_count {",
+      "    default 0;",
+      '    "~^1:' + prefix.replaceAll(".", "[.]") + '/blocked(?:[?]|$)" 0;',
+      '    "~^1:" 1;',
+      "}",
+      "log_format url_block_" + suffix + " '_quangit_blocklist " + suffix + " $msec';",
+      ""
+    ].join("\n"),
+    counterAccessLog:
+      "access_log syslog:server=unix:/run/quangit-url-blocklist.sock,tag=qblock,nohostname url_block_" +
+      suffix +
+      " if=$url_block_" +
+      suffix +
+      "_count;",
     binding: "# URL Blocklist virtual host " + host,
     probes: [
       "location = " +

@@ -1,0 +1,11 @@
+[Unit]
+Description=QuangIT URL Blocklist counter socket
+
+[Socket]
+ListenDatagram=/run/quangit-url-blocklist.sock
+SocketMode=0660
+SocketGroup=www-data
+RemoveOnStop=true
+
+[Install]
+WantedBy=sockets.target
