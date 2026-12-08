@@ -24,8 +24,9 @@ checksums for recovery. Installation endpoints still require a running registry
 and the signed channel distribution files.
 
 If the GitHub runner cannot retrieve the existing public channel, the owner
-can select `quangpro` in the archive workflow. That runner prepares a temporary
-artifact using read-only repository permissions. The GitHub runner independently
+can select `quangpro` in the archive workflow. That runner reads the existing
+public OCI layout from disk and prepares a temporary artifact using read-only
+repository permissions. The GitHub runner independently
 verifies the signed files and OCI graph before it publishes the release.
 
 # Public terminal installation

@@ -59,6 +59,15 @@ class LabRegistry:
             raise oci_mirror.MirrorError("Lab registry content differs from the signed OCI descriptor")
 
 
+class LocalLabRegistry:
+    def __init__(self, layout, digest):
+        self.blobs = layout / "blobs/sha256"
+        oci_mirror.inspect_layout(layout, digest)
+
+    def download(self, kind, digest, destination, expected=None):
+        shutil.copyfile(self.blobs / digest.split(":", 1)[1], destination)
+
+
 def verify_release(directory, download):
     """Use the shipped verifier with a scoped alternate transport."""
     previous_fetch = online_install.fetch
@@ -69,7 +78,7 @@ def verify_release(directory, download):
         online_install.fetch = previous_fetch
 
 
-def archive_release(output: Path, expected_commit: str) -> None:
+def archive_release(output: Path, expected_commit: str, source_layout: Path | None = None) -> None:
     online_install.BASE_URL = LAB_HOST + "/quangit-installer"
     output.mkdir(mode=0o700)
     with tempfile.TemporaryDirectory(prefix="quangit-standalone-archive-") as directory:
@@ -85,7 +94,8 @@ def archive_release(output: Path, expected_commit: str) -> None:
             raise online_install.InstallError("Active Lab release differs from the requested signed commit")
         app_digest = statement["registryImages"]["app"].rsplit("@", 1)[1]
         layout = work / "oci"
-        graph = oci_mirror.export(LabRegistry(), app_digest, layout)
+        registry = LocalLabRegistry(source_layout, app_digest) if source_layout else LabRegistry()
+        graph = oci_mirror.export(registry, app_digest, layout)
         if graph["totalBytes"] > MAX_RELEASE_ASSET_BYTES:
             raise oci_mirror.MirrorError("OCI graph exceeds GitHub Release asset limit")
         bundle = output / "app-oci.tar.gz"
@@ -170,13 +180,16 @@ if __name__ == "__main__":
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--output", type=Path)
     action.add_argument("--verify-archive", type=Path)
+    parser.add_argument("--source-layout", type=Path, help="Local copy of the existing public OCI mirror")
     args = parser.parse_args()
     if not online_install.COMMIT.fullmatch(args.commit):
         parser.error("Archive requires a full source commit SHA")
+    if args.source_layout and not args.output:
+        parser.error("A local source layout requires --output")
     os.umask(0o077)
     try:
         if args.output:
-            archive_release(args.output, args.commit)
+            archive_release(args.output, args.commit, args.source_layout)
         else:
             verify_archive(args.verify_archive, args.commit)
     except (oci_mirror.MirrorError, online_install.InstallError) as error:

@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- Kiểm thử cache CC3 và bộ render thông báo dùng đồng hồ kiểm soát. Fixture gói phụ thuộc LDR có tối đa 90 giây để hoàn tất. Ca kiểm thử addon cần phản hồi thành công dùng thời hạn thông thường của runner.
+
 - Chuyển toàn bộ bộ kiểm tra Lab bắt buộc sang runner GitHub-hosted với MongoDB replica set tạm và Chromium thật. Giữ tên check, các bộ test và điều kiện xác minh trước merge và phát hành.
 
 - Đưa đánh giá chỉ đọc CI Admission Shadow của repo public lên GitHub Actions. Lưu bộ cài Standalone Lab đã ký và image OCI theo đúng digest vào GitHub Releases để phục hồi khi đổi máy.

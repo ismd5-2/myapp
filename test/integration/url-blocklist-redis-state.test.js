@@ -24,6 +24,42 @@ test(
     assert.equal(cache.redisStatus().connected, true);
 
     await t.test(
+      "uses the runtime statistics flag, buffers during a Redis outage and honors an env override",
+      async () => {
+        const stats = require("../../services/urlBlocklistStats");
+        const original = process.env.URL_BLOCKLIST_V2_STATS;
+        const key = "url_blocklist.statistics";
+        const rule = { host: "rollout.example.test", id: "rule-rollout" };
+        const now = Date.parse("2026-12-08T12:10:00Z");
+        try {
+          delete process.env.URL_BLOCKLIST_V2_STATS;
+          stats.hit(rule, "GET", now);
+          assert.equal((await stats.overview(rule.host, now)).system.state, "disabled");
+          cache.set("features", key, { enabled: true, rollout: 100 });
+          await cache.stop();
+          stats.hit(rule, "GET", now);
+          await stats.flush();
+          const outage = (await stats.overview(rule.host, now)).system;
+          assert.equal(outage.state, "unavailable");
+          assert.equal(outage.buffered, 1);
+          await cache.init();
+          await stats.flush();
+          assert.equal((await stats.overview(rule.host, now)).system.series.at(-1).count, 1);
+          process.env.URL_BLOCKLIST_V2_STATS = "false";
+          stats.hit(rule, "GET", now);
+          assert.equal((await stats.overview(rule.host, now)).system.state, "disabled");
+          delete process.env.URL_BLOCKLIST_V2_STATS;
+          await stats.flush();
+          assert.equal((await stats.overview(rule.host, now)).system.series.at(-1).count, 1);
+        } finally {
+          cache.remove("features", key);
+          if (original === undefined) delete process.env.URL_BLOCKLIST_V2_STATS;
+          else process.env.URL_BLOCKLIST_V2_STATS = original;
+        }
+      }
+    );
+
+    await t.test(
       "aggregates hourly and daily counts across UTC midnight without treating missing data as zero",
       async () => {
         const prev = process.env.URL_BLOCKLIST_V2_STATS;

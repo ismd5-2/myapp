@@ -427,19 +427,22 @@ window.renderUrlBlocklist = panel => {
     } else {
       root.append(node("p", t("queue_local_only", data.signals)));
     }
-    for (const state of ["nginx", "cloudflare"]) {
-      root.append(node("p", getLayer(state) + " · " + t("stats_unavailable")));
-    }
+    const sources = node("div");
     const period = select(["7d", "24h"], "7d", value => (value === "7d" ? t("stats_seven_days") : t("stats_24_hours")));
     const chart = node("div");
     chart.setAttribute("aria-live", "polite");
-    root.append(field(t("stats_period"), period), chart);
+    root.append(node("h4", t("stats_heading"), "fs-6"), sources, field(t("stats_period"), period), chart);
+    let requestId = 0;
     const drawStats = async () => {
       const selected = period.value;
+      const id = ++requestId;
       chart.textContent = t("stats_loading");
       try {
         const stats = await request("/stats?" + new URLSearchParams({ host, period: selected }));
-        if (period.value !== selected || !root.isConnected) return;
+        if (id !== requestId || !root.isConnected) return;
+        sources.replaceChildren(
+          ...["nginx", "cloudflare"].map(layer => node("p", getLayer(layer) + " · " + t("stats_" + stats.edge[layer])))
+        );
         if (stats.system.state !== "observed") {
           chart.textContent = getLayer("system") + " · " + t("stats_" + stats.system.state);
           return;
@@ -465,7 +468,7 @@ window.renderUrlBlocklist = panel => {
           list
         );
       } catch (error) {
-        if (period.value !== selected || !root.isConnected) return;
+        if (id !== requestId || !root.isConnected) return;
         chart.textContent = t("stats_unavailable");
         report(error);
       }

@@ -51,7 +51,8 @@ jobs:
       - name: Prepare the signed archive from the source host
         run: |
           python3 standalone-installer/archive_lab_release.py \
-            --commit "$ARCHIVE_COMMIT" --output "$RUNNER_TEMP/standalone-lab-archive"
+            --commit "$ARCHIVE_COMMIT" --output "$RUNNER_TEMP/standalone-lab-archive" \
+            --source-layout "/srv/quangit-standalone-public/releases/$ARCHIVE_COMMIT/oci"
       - uses: actions/upload-artifact@v4
         with:
           name: standalone-lab-source-${{ github.run_attempt }}
