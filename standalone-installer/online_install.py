@@ -375,10 +375,9 @@ def candidate_authorization(marker=Path("/etc/quangit/standalone-lab.marker")) -
         raise InstallError("Candidate installation requires prior local lab authorization") from exc
 
 
-def verified_release(directory: Path, candidate_commit=None, *, download=None) -> tuple[dict, Path]:
-    download = download or fetch
+def verified_release(directory: Path, candidate_commit=None) -> tuple[dict, Path]:
     if candidate_commit is None:
-        download("latest.json", directory / "latest.json", 8192)
+        fetch("latest.json", directory / "latest.json", 8192)
         channel = load_json(directory / "latest.json")
         if type(channel.get("schemaVersion")) is not int or channel["schemaVersion"] != 1:
             raise InstallError("Unsupported installer channel")
@@ -395,7 +394,7 @@ def verified_release(directory: Path, candidate_commit=None, *, download=None) -
         raise InstallError("Installer channel requires an exact release commit")
     prefix = "releases/" + commit + "/"
     for name, limit in (("statement.json", 65536), ("publisher-public.pem", 16384), ("publisher.sig", 64)):
-        download(prefix + name, directory / name, limit)
+        fetch(prefix + name, directory / name, limit)
     public_der = openssl("pkey", "-pubin", "-in", str(directory / "publisher-public.pem"), "-outform", "DER")
     # DER prefix encodes Ed25519 SPKI, not an arbitrary OpenSSL key algorithm.
     if (
@@ -433,7 +432,7 @@ def verified_release(directory: Path, candidate_commit=None, *, download=None) -
         expected = statement.get(field, "")
         if not isinstance(expected, str) or not SHA.fullmatch(expected):
             raise InstallError("Signed release checksum missing")
-        download(prefix + name, directory / name, limit)
+        fetch(prefix + name, directory / name, limit)
         if sha(directory / name) != expected:
             raise InstallError("Signed release checksum mismatch; no payload was executed")
     evidence = {
@@ -447,7 +446,7 @@ def verified_release(directory: Path, candidate_commit=None, *, download=None) -
         expected = statement.get(field, "")
         if not isinstance(expected, str) or not SHA.fullmatch(expected):
             raise InstallError("Incomplete signed offline provenance evidence")
-        download(prefix + name, directory / name, 4 * 1024 * 1024)
+        fetch(prefix + name, directory / name, 4 * 1024 * 1024)
         if sha(directory / name) != expected:
             raise InstallError("Offline provenance evidence checksum mismatch")
     verify_portable_provenance(statement, directory)

@@ -59,16 +59,28 @@ class LabRegistry:
             raise oci_mirror.MirrorError("Lab registry content differs from the signed OCI descriptor")
 
 
+def verify_release(directory, download):
+    """Use the shipped verifier with a scoped alternate transport."""
+    previous_fetch = online_install.fetch
+    online_install.fetch = download
+    try:
+        return online_install.verified_release(directory)
+    finally:
+        online_install.fetch = previous_fetch
+
+
 def archive_release(output: Path, expected_commit: str) -> None:
     online_install.BASE_URL = LAB_HOST + "/quangit-installer"
     output.mkdir(mode=0o700)
     with tempfile.TemporaryDirectory(prefix="quangit-standalone-archive-") as directory:
         work = Path(directory).resolve()
+        fetch = online_install.fetch
+
         def download(relative, destination, limit):
             print(f"Reading signed release file {destination.name}", flush=True)
-            online_install.fetch(relative, destination, limit)
+            fetch(relative, destination, limit)
 
-        statement, _ = online_install.verified_release(work, download=download)
+        statement, _ = verify_release(work, download)
         if statement["commit"] != expected_commit:
             raise online_install.InstallError("Active Lab release differs from the requested signed commit")
         app_digest = statement["registryImages"]["app"].rsplit("@", 1)[1]
@@ -111,7 +123,7 @@ def verify_archive(directory: Path, commit: str) -> None:
                 raise online_install.InstallError("Archived release asset exceeds size limit")
             shutil.copyfile(source, destination)
 
-        statement, _ = online_install.verified_release(work, download=read_archived)
+        statement, _ = verify_release(work, read_archived)
         if statement["commit"] != commit:
             raise online_install.InstallError("Archived signed commit differs from the requested source")
         digest = statement["registryImages"]["app"].rsplit("@", 1)[1]
