@@ -53,14 +53,7 @@ async function bootstrap() {
   await services.migrations.init({ autoApply: !preview });
   if (preview) logger.info("code_editor_preview.migrations_verified");
   await services.config.load();
-  if (preview) {
-    // Run the real web routes on the verified preview database. Background
-    // queues and integrations belong to the production bootstrap below.
-    await services.permissionEngine.init();
-    connectWeb();
-    await listenWeb();
-    return;
-  }
+  if (preview) return startPreviewWeb();
   await require("./services/addons/limits").init();
   await services.retention.init();
   await services.sloCapacity.init();
@@ -111,6 +104,14 @@ async function bootstrap() {
   eventDeliveries.start();
   await managementNodes.start();
 
+  await listenWeb();
+}
+
+async function startPreviewWeb() {
+  // Run the real web routes on the verified preview database without starting
+  // production background queues and integrations.
+  await services.permissionEngine.init();
+  connectWeb();
   await listenWeb();
 }
 
