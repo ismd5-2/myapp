@@ -11,6 +11,12 @@ on:
         required: true
         type: string
         default: b86cf76334dcf05e128007b7035eeab832ebba88
+      source:
+        description: Runner used to retrieve the already-public source assets
+        required: true
+        type: choice
+        default: hosted
+        options: [hosted, quangpro]
 
 concurrency:
   group: standalone-lab-archive
@@ -20,8 +26,45 @@ permissions:
   contents: read
 
 jobs:
-  archive:
+  prepare:
     if: >-
+      github.repository_id == '1414460988' && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner &&
+      inputs.source == 'quangpro'
+    runs-on: [self-hosted, Linux, X64, quangit-builder]
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    env:
+      ARCHIVE_COMMIT: ${{ inputs.commit }}
+    steps:
+      - name: Verify the source host and requested commit
+        run: |
+          set -euo pipefail
+          test "$(hostname -s)" = quangpro
+          test "$(id -un)" = quangit-builder
+          [[ "$ARCHIVE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Prepare the signed archive from the source host
+        run: |
+          python3 standalone-installer/archive_lab_release.py \
+            --commit "$ARCHIVE_COMMIT" --output "$RUNNER_TEMP/standalone-lab-archive" \
+            --source-layout "/srv/quangit-standalone-public/releases/$ARCHIVE_COMMIT/oci"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standalone-lab-source-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/standalone-lab-archive/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 1
+
+  archive:
+    needs: prepare
+    if: >-
+      !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') &&
       github.repository_id == '1414460988' &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) ||
@@ -52,10 +95,20 @@ jobs:
             echo 'archive=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Verify publisher, provenance and the complete public OCI graph
-        if: steps.select.outputs.archive == 'true'
+        if: steps.select.outputs.archive == 'true' && needs.prepare.result == 'skipped'
         run: |
           python3 standalone-installer/archive_lab_release.py \
             --commit "$ARCHIVE_COMMIT" --output "$RUNNER_TEMP/standalone-lab-archive"
+      - uses: actions/download-artifact@v4
+        if: steps.select.outputs.archive == 'true' && needs.prepare.result == 'success'
+        with:
+          name: standalone-lab-source-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/standalone-lab-archive
+      - name: Reverify the source host artifact on GitHub
+        if: steps.select.outputs.archive == 'true' && needs.prepare.result == 'success'
+        run: |
+          python3 standalone-installer/archive_lab_release.py \
+            --commit "$ARCHIVE_COMMIT" --verify-archive "$RUNNER_TEMP/standalone-lab-archive"
       - name: Publish and verify the immutable-source archive
         if: steps.select.outputs.archive == 'true'
         env:
