@@ -2,7 +2,7 @@
 
 Theo quyết định của chủ repository, PR tiếp tục chạy đầy đủ Lab bắt buộc trên đúng commit cuối cùng: static, release hygiene, unit, MongoDB integration và Chromium. Thiếu bài kiểm tra bắt buộc phải thất bại; không dùng nhánh bỏ qua bài test để tạo kết quả thành công. Các điều kiện Fast CI, feature suites và Auto Merge trước merge vẫn áp dụng.
 
-Lab giữ một job tại một thời điểm trên máy quangpro và giới hạn 35 phút để đủ thời gian cho bộ unit chạy tuần tự, kiểm thử bằng chứng phát hành, MongoDB và Chromium.
+Lab giữ một job tại một thời điểm trên máy quangpro. Giới hạn 75 phút dành cho bộ unit chạy tuần tự, kiểm thử bằng chứng phát hành, MongoDB và Chromium khi runner bận.
 
 Sau merge, `ci.yml` vẫn kiểm tra commit thực tế trên `main`. Job điều phối phát hành chỉ bắt đầu khi Fast checks đạt và Assistant contract đã đạt hoặc được bỏ qua đúng phạm vi. Job này xác minh bằng chứng Lab của PR trước khi chọn một trong hai đường:
 
