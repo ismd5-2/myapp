@@ -231,3 +231,86 @@ test("history deletion revalidates the selected revisions and preserves pins and
   assert.equal(filter.pinnedAt, null);
   await assert.rejects(history.planDeletion({ ...current, holds: [{}] }, [60], now), /conflict/);
 });
+
+test("capacity has no default rule ceiling and keeps configured quotas", () => {
+  const capacity = require("../../services/urlBlocklistCapacity");
+  const rules = Array.from({ length: 1200 }, (_, index) => rule(String(index), "/bulk/" + index));
+  assert.deepEqual(capacity.report(rules).total, { used: 1200, limit: null, percent: null });
+  assert.doesNotThrow(() => capacity.validate(rules));
+  const explicit = capacity.configure({ total: 1500, hosts: [{ host, limit: null, autoLimit: 0 }] }, [host]);
+  assert.equal(capacity.report(rules, explicit).hosts[0].limit, 1500);
+  assert.throws(
+    () => capacity.validate([...rules, { ...rules[0], source: "automatic" }], explicit),
+    /capacity_exhausted/
+  );
+  assert.throws(() => capacity.validate(rules, { total: 250 }), /capacity_exhausted/);
+  const csv = transfer.encode("csv", rules).data;
+  assert.equal(transfer.decode({ format: "csv", content: csv }).rows.length, rules.length);
+});
+
+test("Cloudflare aggregates only owned block IDs and aligns 24h and 7d buckets", async t => {
+  const provider = require("../../services/cloudflareDefense");
+  const analytics = require("../../services/urlBlocklistEdgeStats");
+  const zoneId = "a".repeat(32);
+  const id = "b".repeat(32);
+  const ignore = "c".repeat(32);
+  const now = Date.parse("2026-12-09T04:00:00.000Z") + 500;
+  const row = {
+    _id: "cloudflare:" + host,
+    state: "configured",
+    target: zoneId,
+    owner: "managed",
+    observed: {
+      rules: [
+        { id, ref: "managed_1", action: "block" },
+        { id: ignore, ref: "manual", action: "block" }
+      ]
+    }
+  };
+  t.mock.method(provider, "settings", () => ({ enabled: true, hasToken: true, zoneId }));
+  t.mock.method(Delivery, "find", () => ({
+    select() {
+      return this;
+    },
+    lean() {
+      return this;
+    },
+    async maxTimeMS() {
+      return [row];
+    }
+  }));
+  const request = t.mock.method(provider, "request", async (path, { body }) => {
+    assert.equal(path, "/graphql");
+    assert.ok(body.query.includes("firewallEventsAdaptiveByTimeGroups"));
+    assert.ok(body.query.includes("clientRequestHTTPHost:" + JSON.stringify(host)));
+    assert.ok(body.query.includes('action:"block"'));
+    assert.ok(body.query.includes(JSON.stringify([id])));
+    assert.ok(!body.query.includes(ignore));
+    return {
+      viewer: {
+        zones: [
+          {
+            firewallEventsAdaptiveByTimeGroups: [
+              { count: 6, dimensions: { datetimeHour: "2026-12-09T03:00:00Z" } },
+              { count: 5, dimensions: { datetimeHour: "2026-12-09T04:00:00Z" } }
+            ]
+          }
+        ]
+      }
+    };
+  });
+  const hourly = await analytics.cloudflare([host], now, "24h");
+  assert.equal(hourly.estimated, true);
+  assert.equal(hourly.hourly.length, 24);
+  assert.deepEqual(
+    hourly.hourly.slice(-3).map(point => point.count),
+    [0, 6, 5]
+  );
+  await analytics.cloudflare([host], now + 1000, "24h");
+  assert.equal(request.mock.callCount(), 1);
+  const daily = await analytics.cloudflare([host], now, "7d");
+  assert.equal(daily.series.length, 7);
+  assert.equal(daily.series.at(-1).count, 11);
+  row.pending = { revision: 2 };
+  assert.deepEqual(await analytics.cloudflare([host], now, "24h"), { state: "unavailable" });
+});

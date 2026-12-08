@@ -566,5 +566,36 @@ test(
       assert.equal(expired.expiredTargets.length, 2);
       assert.equal(await AuditLog.countDocuments({ action: "security.url_blocklist_expire.result" }), 1);
     });
+    await t.test("large import requires compatible serving nodes and survives reload and restore", async () => {
+      const revision = (await a.call("status")).verified;
+      await converge(b, revision);
+      await a.call("heartbeat", "fixture-a");
+      await b.call("heartbeat", "fixture-b", 4);
+      const count = 1000;
+      const content = JSON.stringify(
+        Array.from({ length: count }, (_, i) => ({
+          host: hostname,
+          path: "/large-policy-fixture/" + i,
+          enabled: true
+        }))
+      );
+      const input = { revision, format: "json", content, confirmed: true };
+      await assert.rejects(a.call("importRules", input, true), /v2_fleet_required/);
+      await b.call("heartbeat", "fixture-b");
+      const preview = await a.call("importRules", input, false);
+      assert.equal(preview.errors.length, 0);
+      assert.equal(preview.items.length, count);
+      const saved = await a.call("importRules", input, true);
+      await converge(b, saved.revision);
+      const large = await Snapshot.findById(saved.revision).lean();
+      assert.ok(large.rules.length >= count);
+      await b.call("pause");
+      await b.call("resume");
+      await converge(b, saved.revision);
+      assert.equal(await probe(b.port, "/large-policy-fixture/999"), 403);
+      const restored = await a.call("publish", "restore", { revision: saved.revision, restore: revision });
+      await converge(b, restored.revision);
+      assert.equal(await probe(b.port, "/large-policy-fixture/999"), 404);
+    });
   }
 );

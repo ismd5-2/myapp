@@ -116,6 +116,7 @@ async function main() {
       globalThis.configs = Object.freeze({ ...globalThis.configs, security_defense_allowlist: ips });
     },
     publish: (action, body, id) => policy.publish({ user, body }, action, id),
+    importRules: (body, commit) => policy.importRules({ user, body }, commit),
     dashboard: policy.dashboard,
     pause: policy.stop,
     resume: policy.init,
