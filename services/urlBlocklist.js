@@ -15,6 +15,7 @@ const signals = require("./urlBlocklistSignals");
 const listing = require("./urlBlocklistListing");
 const transfer = require("./urlBlocklistTransfer");
 const statistics = require("./urlBlocklistStats");
+const edgeStatistics = require("./urlBlocklistEdgeStats");
 const capacity = require("./urlBlocklistCapacity");
 const history = require("./urlBlocklistHistory");
 const expiry = require("./urlBlocklistExpiry");
@@ -41,7 +42,6 @@ let transitionCursor = 0;
 
 const namespace = "security-url-blocklist";
 const snapshotNamespace = "security-url-blocklist-snapshots";
-const maxRules = capacity.safetyCap;
 const sampleId = "xmlrpc-example";
 const empty = { _id: 0, rules: [] };
 let required = false;
@@ -147,31 +147,31 @@ function assertLayerCapability(rule) {
     throw new AppError(400, "url_blocklist.unsupported_edge_rule");
 }
 
-function validate(rules, limits) {
-  capacity.validate(rules, limits);
-  const hosts = managedHosts();
+function ruleIndex(hosts) {
   const paths = new Map();
   const folded = new Map();
-  for (const rule of rules) {
+  const overlaps = (methods, method) => methods?.has("*") || methods?.has(method) || (method === "*" && methods?.size);
+  return rule => {
     if (matcher.protectedRule(rule)) throw new AppError(400, "url_blocklist.protected");
     assertLayerCapability(rule);
     if (rule.enabled && !hosts.includes(rule.host)) throw new AppError(400, "url_blocklist.host_invalid");
     const key = rule.host + ":" + rule.path;
+    const foldKey = rule.host + ":" + (rule.matchType || "exact") + ":" + rule.path.toLowerCase();
     const seen = paths.get(key) || new Set();
-    if (seen.has("*") || seen.has(rule.method) || (rule.method === "*" && seen.size)) {
-      throw new AppError(409, "url_blocklist.overlap");
-    }
+    const bucket = rule.caseSensitive === false ? folded.get(foldKey) || new Set() : null;
+    if (overlaps(seen, rule.method) || overlaps(bucket, rule.method)) throw new AppError(409, "url_blocklist.overlap");
     seen.add(rule.method);
     paths.set(key, seen);
-    if (rule.caseSensitive === false) {
-      const foldKey = rule.host + ":" + (rule.matchType || "exact") + ":" + rule.path.toLowerCase();
-      const bucket = folded.get(foldKey) || new Set();
-      if (bucket.has("*") || bucket.has(rule.method) || (rule.method === "*" && bucket.size))
-        throw new AppError(409, "url_blocklist.overlap");
+    if (bucket) {
       bucket.add(rule.method);
       folded.set(foldKey, bucket);
     }
-  }
+  };
+}
+
+function validate(rules, limits) {
+  capacity.validate(rules, limits);
+  rules.forEach(ruleIndex(managedHosts()));
 }
 
 async function head() {
@@ -198,7 +198,6 @@ function adopt(row, digest = revisions.digest(row)) {
   if (row._id <= verified) return;
   if (
     !Array.isArray(row.rules) ||
-    row.rules.length > maxRules ||
     row.rules.some(
       rule =>
         !matcher.validRulePath(rule.path, rule.matchType) ||
@@ -349,7 +348,7 @@ function status() {
   return {
     verified: verified < 0 ? null : verified,
     digest: verifiedDigest,
-    capability: 4,
+    capability: 5,
     checkedAt,
     lastError: lastError || (degraded ? "redis_unavailable" : ""),
     required,
@@ -502,7 +501,14 @@ async function stats(query) {
   if (query.host && !managedHosts().includes(query.host)) throw new AppError(400, "url_blocklist.host_invalid");
   const period = query.period ?? "7d";
   if (!["7d", "24h"].includes(period)) invalid();
-  return statistics.overview(query.host || "", Date.now(), period);
+  const now = Date.now();
+  const hosts = query.host ? [query.host] : managedHosts();
+  const [report, cloudflare, nginx] = await Promise.all([
+    statistics.overview(query.host || "", now, period),
+    edgeStatistics.cloudflare(hosts, now, period),
+    edgeStatistics.nginx(hosts, now, period)
+  ]);
+  return { ...report, edge: { nginx: nginx.state, cloudflare: cloudflare.state }, edgeSeries: { nginx, cloudflare } };
 }
 
 async function revisionDiff(revision) {
@@ -735,7 +741,7 @@ async function dashboard({ includeItems = true } = {}) {
     ruleCounts: listing.summarize(row.rules),
     quarantine: require("./securityDefense").quarantineStatus(),
     capacity: capacity.report(row.rules, row.capacity, hosts),
-    capacityPolicy: row.capacity || { total: capacity.safetyCap, hosts: [] },
+    capacityPolicy: row.capacity || { total: null, hosts: [] },
     history,
     providers: Object.fromEntries(
       edgeHosts.map(host => [host, observedProviders(host, row._id, deliveries, row.intents, tasks)])
@@ -762,11 +768,16 @@ async function assertV2Write(current, next) {
   const schemaChanged =
     !automation.same(current.whitelist || [], next.whitelist || []) ||
     !automation.same(current.capacity || null, next.capacity || null);
-  if (!newTimed && !schemaChanged && !next.rules.some(matcher.v2Only)) return;
+  const largeSnapshot = next.rules.length > capacity.legacySnapshotRuleLimit;
+  if (!newTimed && !schemaChanged && !largeSnapshot && !next.rules.some(matcher.v2Only)) return;
   const old = new Map(current.rules.map(rule => [rule.id, rule]));
   const needsV2 = next.rules.some(rule => matcher.v2Only(rule) && !automation.same(rule, old.get(rule.id)));
-  if (!newTimed && !needsV2 && !schemaChanged) return;
-  await requireV2Fleet(current, reviewCapability({ ...next, automation: next.automation ?? current.automation }));
+  if (!newTimed && !needsV2 && !schemaChanged && !largeSnapshot) return;
+  await requireV2Fleet(
+    current,
+    reviewCapability({ ...next, automation: next.automation ?? current.automation }),
+    newTimed || needsV2 || schemaChanged
+  );
 }
 
 function edgeTimedRules(snapshot) {
@@ -776,19 +787,30 @@ function edgeTimedRules(snapshot) {
 }
 
 function reviewCapability(snapshot) {
+  if (snapshot.rules.length > capacity.legacySnapshotRuleLimit) return 5;
   if (edgeTimedRules(snapshot).length) return 4;
   return snapshot.automation?.some(item => item.reviewRequired) ? 3 : 2;
 }
 
-async function requireV2Fleet(current, minimumCapability) {
+async function requireV2Fleet(current, minimumCapability, advanced = true) {
   minimumCapability = Math.max(minimumCapability, reviewCapability(current));
   const expected = String(process.env.URL_BLOCKLIST_V2_SERVING_NODE_IDS || "")
     .split(",")
     .map(value => value.trim())
     .filter(Boolean);
-  if (process.env.URL_BLOCKLIST_V2_POLICY !== "true" || !expected.length)
+  if (advanced && (process.env.URL_BLOCKLIST_V2_POLICY !== "true" || !expected.length))
     throw new AppError(409, "url_blocklist.v2_fleet_required");
-  const nodes = await observedNodes();
+  let nodes = await observedNodes();
+  if (!expected.length) {
+    const identity = require("./runtimeIdentity");
+    const standalone =
+      process.env.CLUSTER_EXPECTED_NODES === "1" &&
+      nodes.length <= 100 &&
+      !(await require("../models/VpsNode").exists({ activeRegistration: true, role: "app" }));
+    if (!standalone) throw new AppError(409, "url_blocklist.v2_fleet_required");
+    nodes = nodes.filter(require("./managementNodes").fresh);
+    expected.push(identity.nodeId());
+  }
   const result = fleet.observed(nodes, current._id, revisions.digest(current), status(), minimumCapability);
   const members = new Set(nodes.filter(node => !node.draining).map(node => node.nodeId));
   if (result.state !== "observed_in_sync" || expected.length !== members.size || !expected.every(id => members.has(id)))
@@ -977,7 +999,6 @@ async function prepareBatch(user, current, input) {
     !["enable", "disable", "remove", "layers", "expiration"].includes(action) ||
     !Array.isArray(ids) ||
     !ids.length ||
-    ids.length > maxRules ||
     ids.some(id => typeof id !== "string" || !/^(?:xmlrpc-example|[0-9a-f-]{36})$/i.test(id)) ||
     new Set(ids).size !== ids.length
   )
@@ -1099,6 +1120,11 @@ async function importRules(req, commit) {
     const current = await head();
     if (current._id !== revision) throw new AppError(409, "errors.conflict");
     const rules = [...current.rules];
+    const hosts = managedHosts();
+    const addToIndex = ruleIndex(hosts);
+    rules.forEach(addToIndex);
+    const limits = capacity.report(rules, current.capacity, hosts);
+    const byHost = new Map(limits.hosts.map(row => [row.host, row]));
     const imported = [];
     const invalidRows = new Set(errors.map(item => item.row));
     const issues = [...errors];
@@ -1106,7 +1132,12 @@ async function importRules(req, commit) {
       if (invalidRows.has(row)) continue;
       try {
         const rule = ruleInput(value, commit ? crypto.randomUUID() : "import-" + row);
-        validate([...rules, rule], current.capacity);
+        const quota = byHost.get(rule.host);
+        if (
+          (limits.total.limit !== null && limits.total.used >= limits.total.limit) ||
+          (quota.limit !== null && quota.used >= quota.limit)
+        )
+          throw new AppError(409, "url_blocklist.capacity_exhausted");
         if (rule.enabled) {
           const settings = current.automation?.find(item => item.host === rule.host);
           if (
@@ -1117,6 +1148,9 @@ async function importRules(req, commit) {
           if (rule.layers.includes("nginx"))
             for (const target of settings.nginx) await authorizeTarget(req.user, { layer: "nginx", target });
         }
+        addToIndex(rule);
+        quota.used++;
+        limits.total.used++;
         rules.push(rule);
         imported.push({ row, rule });
       } catch (error) {
@@ -1731,7 +1765,6 @@ async function addSensitive(signal) {
       if (settings?.generation !== signal.generation) return { dead: { reason: "stale_generation", at: Date.now() } };
       if (!canAddSensitive(current, signal, settings)) return;
       const user = await activeActor(settings.actor);
-      if (current.rules.length >= maxRules) return { dead: { reason: "capacity_exhausted", at: Date.now() } };
       const target = crypto.randomUUID();
       const { host, path, method, reason } = signal;
       const rule = {

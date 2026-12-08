@@ -187,15 +187,16 @@ async function sync(req, site, target, snapshot, apply, guard) {
       ? slot.id === row.observed.file && slot.revision === row.observed.digest
       : slot.content === edge.managedNginx(site, [], 0).http;
     if (!expected) throw fail("edge_drift");
-    if (slot.content === content && row?.verified === snapshot._id) return row;
+    if (slot.content === content && row?.verified === snapshot._id && row.state === "configured") return row;
     const withRevision = revision => edge.managedNginx(site, rules, revision).http;
-    const effectiveRevision = row?.observed?.effectiveRevision ?? row?.verified;
+    const effectiveRevision = Number(/^# URL Blocklist revision ([0-9]{1,16})$/m.exec(slot.content)?.[1]);
     if (
-      apply &&
       row?.observed &&
+      Number.isSafeInteger(row.verified) &&
       Number.isSafeInteger(effectiveRevision) &&
       slot.content === withRevision(effectiveRevision)
     ) {
+      if (row.state === "configured" && row.verified === snapshot._id) return row;
       return record({
         state: "configured",
         error: "",

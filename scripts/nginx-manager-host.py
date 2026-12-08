@@ -9,6 +9,7 @@ import os
 import re
 import selectors
 import shutil
+import socket
 import stat
 import subprocess
 import sys
@@ -704,6 +705,63 @@ def retain_blocklist(target, candidate):
         retained.unlink(missing_ok=True)
 
 
+def blocklist_counter_path(site):
+    return state() / ('url-blocklist-counter-' + hashlib.sha256(site.encode()).hexdigest() + '.counts')
+
+
+def blocklist_counter_snapshot(site):
+    path = trusted(blocklist_counter_path(site), missing=True)
+    if path.exists():
+        return json.loads(read(path, 16384))
+    return {'asOf': 0, 'hours': {}}
+
+
+def blocklist_count_datagram(message, suffix, now):
+    match = re.fullmatch(rb'<[0-9]{1,3}>[A-Z][a-z]{2} [ 0-9][0-9] [0-9:]{8} qblock: blocklist_count ([a-f0-9]{20}) ([0-9]{10,11})[.][0-9]{3}', message)
+    if not match or match[1] != suffix:
+        return None
+    seen = int(match[2])
+    return seen // 3600 if now - 600 <= seen <= now + 5 else None
+
+
+def collect_blocklist():
+    site = blocklist_bootstrap_site()
+    if not site or os.environ.get('LISTEN_PID') != str(os.getpid()) or os.environ.get('LISTEN_FDS') != '1':
+        fail('blocklist_counter_disabled')
+    path = blocklist_counter_path(site)
+    suffix = hashlib.sha256(site.encode()).hexdigest()[:20].encode()
+    hours = blocklist_counter_snapshot(site)['hours']
+    with socket.socket(fileno=3) as receiver:
+        if receiver.family != socket.AF_UNIX or receiver.type != socket.SOCK_DGRAM:
+            fail('blocklist_counter_socket')
+        save_at = time.monotonic()
+        while True:
+            remaining = save_at - time.monotonic()
+            if remaining <= 0:
+                now = time.time()
+                cutoff = int(now) // 3600 - 167
+                hours = {key: count for key, count in hours.items() if int(key) >= cutoff}
+                save(path, {'asOf': int(now), 'hours': hours})
+                save_at = time.monotonic() + 15
+                continue
+            receiver.settimeout(remaining)
+            try:
+                event = receiver.recv(128)
+            except socket.timeout:
+                continue
+            hour = blocklist_count_datagram(event, suffix, time.time())
+            if hour is not None:
+                key = str(hour)
+                hours[key] = hours.get(key, 0) + 1
+
+
+def read_blocklist_counter(body):
+    site = blocklist_bootstrap_site()
+    if not site or body != {'site': site}:
+        fail('blocklist_counter_disabled')
+    return blocklist_counter_snapshot(site)
+
+
 def bootstrap_blocklist(body):
     if os.geteuid() != 0:
         fail('blocklist_bootstrap_requires_root')
@@ -1335,6 +1393,8 @@ def worker(key):
 
 
 def dispatch(action, body):
+    if action == 'nginx-blocklist-counts':
+        return read_blocklist_counter(body)
     if action == 'nginx-blocklist-bootstrap':
         return bootstrap_blocklist(body)
     if action == 'nginx-snapshot':
@@ -1574,6 +1634,9 @@ def main():
             except Exception as error:
                 print(json.dumps({'error': str(error) if isinstance(error, ValueError) else 'nginx_provision_failed'}))
                 return 1
+        if len(sys.argv) == 2 and sys.argv[1] == '--blocklist-counter':
+            collect_blocklist()
+            return
         if len(sys.argv) == 3 and sys.argv[1] == '--worker':
             worker(sys.argv[2])
             return

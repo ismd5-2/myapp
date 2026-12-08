@@ -1,7 +1,6 @@
 const AppError = require("./appError");
 const { parseRows } = require("./featureFlagCsv");
 const LIMIT = 256 * 1024;
-const ROWS = 250;
 const columns = ["host", "path", "method", "layers", "enabled", "note", "matchType", "caseSensitive", "expiresAt"];
 const spreadsheetFormula = /^[\p{White_Space}\uFEFF]*[=+@-]|^[\t\r\n]/u;
 
@@ -58,7 +57,7 @@ function decode({ format, content, host }) {
       .map((path, index) => ({ row: index + 1, value: { path: path.trim(), host } }))
       .filter(item => item.value.path);
   } else if (format === "csv") {
-    const parsed = parseRows(text, LIMIT, ROWS);
+    const parsed = parseRows(text, LIMIT, Infinity);
     const header = parsed.rows.shift();
     if (parsed.errors.length || !header || header.values.join(",") !== columns.join(","))
       return { rows: [], errors: [{ row: parsed.errors[0]?.row || 1, error: "errors.validation" }] };
@@ -87,7 +86,6 @@ function decode({ format, content, host }) {
       };
     });
   } else throw new AppError(400, "errors.validation");
-  if (rows.length > ROWS) throw new AppError(413, "errors.validation");
   if (!rows.length) return { rows: [], errors: [{ row: 1, error: "errors.validation" }] };
   const errors = rows
     .filter(

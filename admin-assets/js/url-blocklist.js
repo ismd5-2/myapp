@@ -558,7 +558,7 @@ window.renderUrlBlocklist = panel => {
     ).length;
     const stats = blockedToday?.host === host ? blockedToday : null;
     const counters = [
-      ["metric_total", counts.total, t("capacity_used", capacity)],
+      ["metric_total", counts.total, capacityLabel(capacity)],
       ["metric_active", counts.active, t("dashboard_rule_breakdown", counts)],
       ["metric_auto", counts.automatic, t("dashboard_manual", counts)],
       ["metric_today", stats?.value ?? t("stats_" + (stats?.state ?? "loading")), getLayer("system") + " · UTC"],
@@ -645,18 +645,23 @@ window.renderUrlBlocklist = panel => {
       const today = latestDay?.sampled ? latestDay : null;
       blockedToday = { host, state: system.state === "observed" ? "empty" : system.state, value: today?.count };
       if (activeView === "summary") renderOverview();
-      const pointSet = period === "7d" ? system.series : system.hourly;
-      const observed = pointSet?.some(point => point.sampled);
+      const range = period === "7d" ? "series" : "hourly";
+      const sources = { system, ...stats.edgeSeries };
       const colors = ["primary", "success", "warning"];
       for (const [index, layer] of layers.entries()) {
-        const state = layer === "system" ? blockedToday.state : stats.edge[layer];
+        const source = sources[layer];
+        const state = layer === "system" ? blockedToday.state : source?.state || "unavailable";
+        const current = source?.[range]?.at(-1);
+        const value = current?.sampled
+          ? formatCount(current.count)
+          : t("stats_" + (state === "observed" ? "empty" : state));
         const item = node("div", "", "col-4");
         const card = node("div", "", "h-100 border-start border-3 px-2 border-" + colors[index]);
-        const value = layer === "system" && today ? formatCount(today.count) : t("stats_" + state);
         card.append(
           node("span", getLayer(layer), "d-block fs-7 text-break"),
           node("strong", value, "d-block fs-7 text-break")
         );
+        if (source?.estimated) card.append(node("span", t("stats_estimated"), "d-block text-muted fs-8"));
         card.dataset.blockSource = layer;
         item.append(card);
         statsSources.append(item);
@@ -664,35 +669,36 @@ window.renderUrlBlocklist = panel => {
       statsMessage.textContent = today
         ? t("stats_today", { count: formatCount(today.count) })
         : t("stats_" + blockedToday.state);
-      if (!observed) return;
+      const active = layers.filter(layer => sources[layer]?.[range]?.some(point => point.sampled));
+      if (!active.length) return;
       const labels = new Intl.DateTimeFormat(document.documentElement.lang || "vi", {
         timeZone: "UTC",
         ...(period === "24h" ? { hour: "2-digit", hourCycle: "h23" } : { month: "short", day: "numeric" })
       });
-      const points = pointSet.map(point => ({
-        label: labels.format(new Date(point.hour || point.day)),
-        value: point.sampled ? point.count : null
+      const points = sources[active[0]][range].map(point => labels.format(new Date(point.hour || point.day)));
+      const series = active.map(layer => ({
+        name: getLayer(layer),
+        data: sources[layer][range].map(point => (point.sampled ? point.count : null))
       }));
       const table = node("table", "", "table table-sm mb-0");
       const heading = table.createTHead().insertRow();
-      for (const label of [t("stats_bucket"), getLayer("system")]) heading.append(node("th", label));
+      for (const label of [t("stats_bucket"), ...series.map(item => item.name)]) heading.append(node("th", label));
       const rows = table.createTBody();
-      for (const point of points) {
+      points.forEach((point, index) => {
         const row = rows.insertRow();
-        row.insertCell().textContent = point.label;
-        row.insertCell().textContent = point.value === null ? t("stats_empty") : formatCount(point.value);
-      }
+        row.insertCell().textContent = point;
+        for (const item of series) {
+          const value = item.data[index];
+          row.insertCell().textContent = value === null ? t("stats_empty") : formatCount(value);
+        }
+      });
       statsTable.replaceChildren(table);
       statsValues.hidden = false;
       statsValues.open = !window.ApexCharts;
       if (!window.ApexCharts) return;
       const compact = statsPlot.clientWidth < 420;
       const labelInterval = period === "24h" ? (compact ? 8 : 4) : compact ? 3 : 1;
-      const ticks = new Set(
-        points
-          .filter((_, index) => index % labelInterval === 0 || index === points.length - 1)
-          .map(point => point.label)
-      );
+      const ticks = new Set(points.filter((_, index) => index % labelInterval === 0 || index === points.length - 1));
       const chart = new window.ApexCharts(statsPlot, {
         chart: {
           type: "line",
@@ -705,10 +711,17 @@ window.renderUrlBlocklist = panel => {
         stroke: { curve: "straight", width: 3 },
         markers: { size: 3 },
         grid: { borderColor: "var(--bs-border-color)" },
-        colors: [getComputedStyle(document.documentElement).getPropertyValue("--bs-primary").trim() || "#3e97ff"],
-        series: [{ name: getLayer("system"), data: points.map(point => point.value) }],
+        colors: active.map(layer => {
+          const index = layers.indexOf(layer);
+          return (
+            getComputedStyle(document.documentElement)
+              .getPropertyValue("--bs-" + colors[index])
+              .trim() || ["#3e97ff", "#198754", "#997404"][index]
+          );
+        }),
+        series,
         xaxis: {
-          categories: points.map(point => point.label),
+          categories: points,
           labels: { rotate: 0, hideOverlappingLabels: true, formatter: label => (ticks.has(label) ? label : "") }
         },
         yaxis: { min: 0, forceNiceScale: true, labels: { formatter: value => formatCount(Math.round(value)) } },
@@ -824,38 +837,49 @@ window.renderUrlBlocklist = panel => {
     }
   }
 
+  function capacityLabel(row) {
+    return t(row.limit === null ? "capacity_uncapped" : "capacity_used", row);
+  }
+
   function showCapacity(root) {
     if (!data) return;
     const revision = data.revision;
     root ||= modal(t("capacity"));
     const { total, hosts } = data.capacity;
-    const value = raw => {
-      const input = textInput(String(raw), 3);
+    const value = (raw, min = 1) => {
+      const input = textInput(raw ?? "");
       input.type = "number";
-      input.min = "0";
-      input.max = "250";
+      input.min = String(min);
+      input.placeholder = t("capacity_no_limit");
       return input;
     };
-    root.append(node("p", t("capacity_used", total)));
+    root.append(node("p", capacityLabel(total)));
     const totalInput = value(data.capacityPolicy.total);
     const editable = writable && data.advancedPolicy;
     if (editable) root.append(field(t("capacity_global"), totalInput));
     const controls = hosts.map(host => {
       const limit = value(host.limit);
-      const autoLimit = value(host.autoLimit);
-      root.append(node("h4", host.host, "fs-6"), node("p", t("capacity_used", host)));
+      const autoLimit = value(host.autoLimit, 0);
+      root.append(node("h4", host.host, "fs-6"), node("p", capacityLabel(host)));
       if (editable) root.append(field(t("capacity_host"), limit), field(t("capacity_automatic"), autoLimit));
       return { host: host.host, limit, autoLimit };
     });
     if (!editable) return;
     root.append(
       button(t("save"), async () => {
+        if (
+          ![totalInput, ...controls.flatMap(({ limit, autoLimit }) => [limit, autoLimit])].every(input =>
+            input.reportValidity()
+          )
+        )
+          return;
+        const optional = input => (input.value === "" ? null : input.valueAsNumber);
         const policy = {
-          total: totalInput.valueAsNumber,
+          total: optional(totalInput),
           hosts: controls.map(control => ({
             host: control.host,
-            limit: control.limit.valueAsNumber,
-            autoLimit: control.autoLimit.valueAsNumber
+            limit: optional(control.limit),
+            autoLimit: optional(control.autoLimit)
           }))
         };
         if (!(await App.confirm(t("confirm_capacity")))) return;

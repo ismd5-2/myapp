@@ -15,6 +15,7 @@ const ACTIONS = new Set([
   "nginx-preview",
   "nginx-execute",
   "nginx-receipt",
+  "nginx-blocklist-counts",
 
   "snapshot",
   "incident-nginx-check",
