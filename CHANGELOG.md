@@ -1,6 +1,10 @@
 ## Chưa phát hành
 
-- Code Editor hỗ trợ phiên xem trước riêng theo tài khoản khi host bật tính năng, dùng staging Docker và dữ liệu thử. Lưu tự đồng bộ CSS, EJS và JavaScript. Xác nhận Áp dụng Docker đối chiếu revision đã xem và giữ kiểm thử bắt buộc trước rollout. [Hướng dẫn](docs/CODE_EDITOR_PUBLISH.md#xem-trước-riêng)
+- Kiểm thử cache CC3 và bộ render thông báo dùng đồng hồ kiểm soát. Fixture gói phụ thuộc LDR có tối đa 90 giây để hoàn tất. Ca kiểm thử addon cần phản hồi thành công dùng thời hạn thông thường của runner.
+
+- Chuyển toàn bộ bộ kiểm tra Lab bắt buộc sang runner GitHub-hosted với MongoDB replica set tạm và Chromium thật. Giữ tên check, các bộ test và điều kiện xác minh trước merge và phát hành.
+
+- Đưa đánh giá chỉ đọc CI Admission Shadow của repo public lên GitHub Actions. Lưu bộ cài Standalone Lab đã ký và image OCI theo đúng digest vào GitHub Releases để phục hồi khi đổi máy.
 
 - Thêm Cloudflare tại Hệ Thống Nâng Cao → Hạ tầng. Quản lý DNS nhiều zone, kiểm tra trạng thái phòng thủ, áp dụng cấu hình DNS có xem trước và lịch sử, tạo tên miền phụ có hồ sơ HTTPS Nginx, xóa cache theo URL qua Trung tâm tác vụ.
 

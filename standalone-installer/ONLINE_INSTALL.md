@@ -16,6 +16,23 @@ the identical original digest. The standalone read-only distribution service
 has no account/upload/write APIs and the app's existing routes remain separate.
 An unavailable channel still exits before host-service changes.
 
+The **Archive signed Standalone Lab release** workflow stores the existing public
+Lab release and exact OCI graph as a GitHub pre-release. The tag on `main`
+records archive publication. The signed statement records the original source
+commit. The workflow checks
+the publisher signature, signed file hashes and both Sigstore proofs before
+exporting the image by digest. The archive includes the original evidence and
+checksums for recovery. Installation endpoints still require a running registry
+and the signed channel distribution files.
+
+If the GitHub runner cannot retrieve the existing public channel, the owner
+can select `quangpro` in the archive workflow. That runner reads the existing
+public OCI layout from disk and prepares a temporary artifact using read-only
+repository permissions. The GitHub runner independently
+verifies the signed files and OCI graph before it publishes the release.
+If publication fails after the source artifact is uploaded, enter that
+completed run ID in `artifact_run` to verify and publish the existing artifact.
+
 # Public terminal installation
 
 The active lab entry point is `https://lab.quangit.pro/install.sh` while

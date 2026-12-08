@@ -112,13 +112,19 @@ test("CC3 hard expiry stops serving stale entirely", async () => {
   cache.clear(namespace);
 });
 
-test("CC3 invalidation fences a background refresh and preserves explicit set", async () => {
+test("CC3 invalidation fences a background refresh and preserves explicit set", async t => {
   const namespace = ns("invalidation");
-  cache.configure(namespace, { ttlMs: 25, staleMs: 240 });
-  cache.set(namespace, "a", "old");
-  await wait(40);
   const entered = deferred();
   const finish = deferred();
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  t.after(() => {
+    finish.resolve();
+    cache.clear(namespace);
+  });
+  cache.configure(namespace, { ttlMs: 25, staleMs: 240 });
+  cache.set(namespace, "a", "old");
+  now += 40;
   assert.equal(
     await cache.remember(namespace, "a", async () => {
       entered.resolve();
@@ -131,8 +137,10 @@ test("CC3 invalidation fences a background refresh and preserves explicit set", 
   cache.set(namespace, "a", "current", { ttlMs: 200 });
   finish.resolve();
   await until(() => cache.stats().refreshing === 0);
+  now += 199;
   assert.equal(cache.peek(namespace, "a"), "current");
-  cache.clear(namespace);
+  now += 1;
+  assert.equal(cache.peek(namespace, "a"), undefined);
 });
 
 test("CC3 aborts a hung refresh, preserves stale and increments timeout metric", async () => {

@@ -285,7 +285,7 @@ jobs:
 
       # Stage-1 portable image publishing is independent of production deploy.
       # The GHCR build workflow verifies main CI and the same reusable PR or
-      # exact-main VPS3 lab evidence as production;
+      # exact-main system Lab evidence as production;
       # failure never bypasses the existing production release gate.
       - name: Dispatch portable GHCR build on trusted main
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.event.repository.private == true
