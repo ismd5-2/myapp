@@ -55,12 +55,12 @@ function editorPreviewApp(array $record): array {
 }
 
 function editorPreviewWait(array $record): array {
-    $deadline = microtime(true) + 70;
+    $deadline = microtime(true) + (empty($record['revision']) ? 125 : 65);
     do {
         $state = aoStageState($record);
         if ($state['status'] === 'ready') return $state;
         if ($state['status'] === 'failed') break;
-        usleep(250000);
+        usleep(1000000);
     } while (microtime(true) < $deadline);
     throw new RuntimeException('preview_not_ready');
 }
