@@ -7,6 +7,8 @@ const middleware = require("../../middleware/urlBlocklist");
 const securityHeaders = require("../../middleware/securityHeaders");
 const policy = require("../../services/urlBlocklist");
 const edge = require("../../services/urlBlocklistEdge");
+const nginxDelivery = require("../../services/urlBlocklistNginx");
+const nginxManager = require("../../services/nginxManager");
 const cloudflare = require("../../services/cloudflareDefense");
 const permissions = require("../../services/permissionEngine");
 const config = require("../../services/config");
@@ -110,10 +112,26 @@ test("Admin permission routing grants simulations to readers and protects mutati
   const base = "/api/admin/security-defense/url-blocklist";
   for (const path of ["", "/edge"])
     assert.equal(permissions.forRequest({ originalUrl: base + path, method: "GET" }), "security.read");
-  for (const path of ["/preview", "/edge/inspect/"])
+  for (const path of ["/preview", "/edge/inspect/", "/whitelist/preview", "/suggestions/preview"])
     assert.equal(permissions.forRequest({ originalUrl: base + path, method: "POST" }), "security.read");
-  for (const path of ["/rules", "/restore", "/retry"])
+  for (const path of ["/rules", "/restore", "/retry", "/suggestions/apply"])
     assert.equal(permissions.forRequest({ originalUrl: base + path, method: "POST" }), "security.write");
+});
+
+test("Nginx ownership requires the proxy to clear an inbound Blocklist marker", () => {
+  const baseline = edge.managedNginx(host, [], 0);
+  const slot = { content: baseline.http, writable: true, revision: nginxManager.digest(baseline.http) };
+  const vhost = [
+    baseline.binding,
+    "server_name " + host + ";",
+    baseline.server,
+    baseline.publicProxy,
+    ...baseline.probes,
+    "access_log /tmp/fixture-access.log " + baseline.accessLogCondition + ";"
+  ];
+  assert.throws(() => nginxDelivery.selectedSlot([slot, { content: vhost.join("\n") }], host), /nginx_binding_missing/);
+  vhost.push(baseline.publicRequest);
+  assert.equal(nginxDelivery.selectedSlot([slot, { content: vhost.join("\n") }], host), slot);
 });
 
 test("Cloudflare discovery checks hostname, DNS proxy, quota and Skip rules without writing", async t => {

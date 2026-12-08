@@ -1,6 +1,6 @@
 const { createHash } = require("node:crypto");
 const cloudflare = require("./cloudflareDefense");
-const { hostname } = require("./urlBlocklistMatcher");
+const { hostname, edgeCompatible } = require("./urlBlocklistMatcher");
 const AppError = require("./appError");
 
 function status(host) {
@@ -18,7 +18,12 @@ function status(host) {
   };
 }
 
+function assertSupported(rules) {
+  if (rules.some(rule => !edgeCompatible(rule))) throw new AppError(400, "url_blocklist.unsupported_edge_rule");
+}
+
 function nginx(host, rules, revision) {
+  assertSupported(rules);
   // The vhost uses the unmodified request target. Using $uri would collapse
   // escaped segments, dot segments and repeated slashes before comparison.
   const key = "url_block_" + createHash("sha256").update(host).digest("hex").slice(0, 20);
@@ -42,11 +47,13 @@ function nginx(host, rules, revision) {
     ].join("\n"),
     server: "if ($" + key + ") { return 403; }",
     accessLogCondition: "if=$" + key + "_log",
-    publicProxy: "proxy_hide_header X-Origin-URL-Blocklist;"
+    publicProxy: "proxy_hide_header X-Origin-URL-Blocklist;",
+    publicRequest: 'proxy_set_header X-Origin-URL-Blocklist "";'
   };
 }
 
 function expressions(host, rules) {
+  assertSupported(rules);
   const max = 4096;
   const grouped = new Map();
   for (const rule of rules) {

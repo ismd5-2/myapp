@@ -6,13 +6,11 @@ const os = require("node:os");
 const config = require("./config");
 const logger = require("./logger");
 const AppError = require("./appError");
-const RateLimitHit = require("../models/RateLimitHit");
+const sensitiveCounter = require("./sensitivePathCounter");
 const Quarantine = require("../models/SecurityQuarantine");
 const DefenseEvent = require("../models/SecurityDefenseEvent");
 
 const WINDOW_MS = 10_000;
-const PROBE_WINDOW_MS = 10 * 60_000;
-const PROBE_THRESHOLD = 10;
 const PROBE_QUARANTINE_MINUTES = 300;
 const HISTORY_LIMIT = 120;
 const AUTH_PATH = /\/(?:auth\/login|login|2fa|forgot|reset|login-approvals)(?:\/|$)/i;
@@ -26,6 +24,7 @@ let tickPending = null;
 let quarantinePollPending = null;
 let previousWindow = null;
 const evaluatingIps = new Set();
+const pendingSensitiveQuarantines = new Set();
 const history = [];
 let globalWindow = freshWindow();
 let baselineRps = 0;
@@ -493,37 +492,25 @@ function currentQuarantine(ip) {
 
 async function observeSensitivePath(req) {
   const policy = settings();
-  if (!policy.enabled || !policy.autoLocal || RateLimitHit.db.readyState !== 1) return;
+  if (!policy.enabled || !policy.autoLocal) return false;
   const ip = clientIp(req);
-  if (allowed(ip) || currentQuarantine(ip)) return;
-
-  const id = "security:sensitive-path:" + ip;
-  const activeWindow = { $gt: ["$resetAt", "$$NOW"] };
-  try {
-    // Reset and increment together so attempts from different nodes share one window.
-    const hit = await RateLimitHit.findOneAndUpdate(
-      { _id: id },
-      [
-        {
-          $set: {
-            count: { $cond: [activeWindow, { $min: [{ $add: ["$count", 1] }, PROBE_THRESHOLD + 1] }, 1] },
-            resetAt: { $cond: [activeWindow, "$resetAt", { $add: ["$$NOW", PROBE_WINDOW_MS] }] }
-          }
-        }
-      ],
-      { new: true, upsert: true, updatePipeline: true, maxTimeMS: 1500 }
-    ).lean();
-    if (hit.count <= PROBE_THRESHOLD) return;
-    await quarantine(ip, {
-      minutes: PROBE_QUARANTINE_MINUTES,
-      reason: "security_defense.sensitive_path_quarantine",
-      mode: "local",
-      onlyIfInactive: true
-    });
-    await RateLimitHit.deleteOne({ _id: id, resetAt: hit.resetAt }).maxTimeMS(1500);
-  } catch (error) {
-    if (error.statusCode !== 409) logger.warn("security.sensitive_path_quarantine_failed", { error, ip });
-  }
+  if (allowed(ip) || currentQuarantine(ip)) return false;
+  if (!(await sensitiveCounter.hit(ip))) return false;
+  if (Quarantine.db.readyState !== 1 || pendingSensitiveQuarantines.size >= 32) return false;
+  if (pendingSensitiveQuarantines.has(ip)) return true;
+  pendingSensitiveQuarantines.add(ip);
+  void quarantine(ip, {
+    minutes: PROBE_QUARANTINE_MINUTES,
+    reason: "security_defense.sensitive_path_quarantine",
+    mode: "local",
+    onlyIfInactive: true
+  })
+    .catch(error => {
+      if (error.statusCode !== 409)
+        logger.warn("security.sensitive_path_quarantine_failed", { code: error.code || "quarantine_failed" });
+    })
+    .finally(() => pendingSensitiveQuarantines.delete(ip));
+  return true;
 }
 
 async function evaluateIp(ip, state) {
@@ -891,9 +878,19 @@ async function stop() {
   await Promise.all([quarantinePollPending, tickPending]);
 }
 
+function quarantineStatus(now = Date.now()) {
+  const stale = quarantineSyncError || !quarantineSyncedAt || now - quarantineSyncedAt > 15000;
+  return {
+    state: stale ? "stale" : "ready",
+    checkedAt: quarantineSyncedAt ? new Date(quarantineSyncedAt) : null,
+    count: [...quarantineCache.values()].filter(item => item.expiresAt > now).length
+  };
+}
+
 function snapshot() {
   const policy = settings();
   const metrics = threatMetrics(policy);
+  const quarantine = quarantineStatus();
 
   return {
     state: {
@@ -901,9 +898,8 @@ function snapshot() {
       mode: !policy.enabled ? "disabled" : policy.autoLocal ? "active" : "monitor",
       scope: "process",
       nodeId: os.hostname(),
-      quarantineSyncedAt: quarantineSyncedAt ? new Date(quarantineSyncedAt).toISOString() : null,
-      quarantineSyncStatus:
-        quarantineSyncError || !quarantineSyncedAt || Date.now() - quarantineSyncedAt > 15000 ? "stale" : "ready",
+      quarantineSyncedAt: quarantine.checkedAt?.toISOString() || null,
+      quarantineSyncStatus: quarantine.state,
       score: metrics.score,
       previousLevel,
       stableSince: stableSince ? new Date(stableSince).toISOString() : null,
@@ -914,7 +910,7 @@ function snapshot() {
       baselineRps: Math.round(baselineRps * 10) / 10,
       requestsInWindow: globalWindow.count,
       windowSeconds: WINDOW_MS / 1000,
-      quarantined: [...quarantineCache.values()].filter(item => item.expiresAt > Date.now()).length,
+      quarantined: quarantine.count,
       memoryRssMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
       loadAverage: os.loadavg().map(value => Math.round(value * 100) / 100)
     },
@@ -973,6 +969,8 @@ module.exports = {
   middleware,
   enforceQuarantine,
   observeSensitivePath,
+  sensitiveCounterStatus: sensitiveCounter.status,
+  quarantineStatus,
   settings,
   updateSettings,
   dashboard,

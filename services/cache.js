@@ -846,5 +846,8 @@ module.exports = {
   init,
   stop,
   snapshot,
+  redisStatus: redis.stats,
+  runSharedScript: (namespace, script, keys, args, options) =>
+    redis.runSharedScript(normalizeNamespace(namespace), script, keys, args, options),
   stats
 };

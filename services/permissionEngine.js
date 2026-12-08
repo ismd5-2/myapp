@@ -399,7 +399,9 @@ function forRequest(req) {
   if (req.method === "POST" && /^\/api\/admin\/system\/logs\/compare\/?$/.test(url)) return "system.read";
   if (
     req.method === "POST" &&
-    /^\/api\/admin\/security-defense\/url-blocklist\/(?:preview|edge\/inspect)\/?$/.test(url)
+    /^\/api\/admin\/security-defense\/url-blocklist\/(?:preview|edge\/inspect|whitelist\/preview|suggestions\/preview)\/?$/.test(
+      url
+    )
   )
     return "security.read";
   if (/\/cron\/preview$/.test(url) && req.method === "POST") return "cron.read";

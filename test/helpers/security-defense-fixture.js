@@ -60,6 +60,7 @@ function defenseFixture(values = {}, database) {
     }
   });
   const Q = {
+    db: { readyState: 1 },
     find: filter => query(() => [...rows.values()].filter(x => match(x, filter))),
     findOne: filter => query(() => [...rows.values()].find(x => match(x, filter))),
     async create(item) {
@@ -123,7 +124,7 @@ function defenseFixture(values = {}, database) {
       if (id === "./appError") return AppError;
       if (id === "./logger") return { clean: x => x, warn() {}, error() {} };
       if (id === "../models/SecurityQuarantine") return Q;
-      if (id === "../models/RateLimitHit") return { db: { readyState: 0 } };
+      if (id === "./sensitivePathCounter") return { hit: async () => false, status: () => ({ source: "unmeasured" }) };
       if (id === "../models/SecurityDefenseEvent") return { create: async x => events.push(x) };
       if (id === "./cloudflareDefense") return cf;
       if (id === "./realtime") return { emitLocalPermission() {} };

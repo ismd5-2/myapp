@@ -57,7 +57,12 @@ async function heartbeat() {
     purgeAt: new Date(Date.now() + 7 * 86400000)
   };
   await Model.updateOne({ _id: identity.instanceId }, { $set: row }, { upsert: true });
-  const blocklist = JSON.stringify([row.urlBlocklist?.verified, row.urlBlocklist?.lastError, row.draining]);
+  const blocklist = JSON.stringify([
+    row.urlBlocklist?.verified,
+    row.urlBlocklist?.digest,
+    row.urlBlocklist?.lastError,
+    row.draining
+  ]);
   if (row.urlBlocklist && lastBlocklist !== blocklist) {
     lastBlocklist = blocklist;
     require("./realtime").emitLocalPermission("security.read", "security:url-blocklist", {});

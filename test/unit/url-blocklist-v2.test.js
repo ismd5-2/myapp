@@ -1,0 +1,233 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const matcher = require("../../services/urlBlocklistMatcher");
+const listing = require("../../services/urlBlocklistListing");
+const transfer = require("../../services/urlBlocklistTransfer");
+const fleet = require("../../services/urlBlocklistFleet");
+const expiry = require("../../services/urlBlocklistExpiry");
+const { digest } = require("../../services/urlBlocklistRevision");
+const { createCounter } = require("../../services/sensitivePathCounter");
+const history = require("../../services/urlBlocklistHistory");
+const Snapshot = require("../../models/UrlBlocklistSnapshot");
+const Delivery = require("../../models/UrlBlocklistDelivery");
+
+const host = "fixture.example.test";
+const rule = (id, path, patch = {}) => ({ id, host, path, method: "GET", enabled: true, layers: ["system"], ...patch });
+
+test("prefix, one-segment wildcard and case folding preserve legacy exact semantics and method scope", () => {
+  const table = matcher.compile([
+    rule("legacy", "/Resource"),
+    rule("prefix", "/example", { matchType: "prefix", caseSensitive: false }),
+    rule("wildcard", "/example/*/item", { matchType: "wildcard" }),
+    rule("exact", "/example/a/item")
+  ]);
+  assert.equal(matcher.findMatch(host, "GET", "/Resource?query", table)?.id, "legacy");
+  assert.equal(matcher.findMatch(host, "GET", "/resource", table), null);
+  assert.equal(matcher.findMatch(host, "GET", "/Resource/", table), null);
+  assert.equal(matcher.findMatch(host, "GET", "/example/a/item", table)?.id, "exact");
+  assert.equal(matcher.findMatch(host, "GET", "/example/b/item", table)?.id, "wildcard");
+  assert.equal(matcher.findMatch(host, "GET", "/EXAMPLE/b/item", table)?.id, "prefix");
+  assert.equal(matcher.findMatch(host, "GET", "/example/b/c/item", table)?.id, "prefix");
+  assert.equal(matcher.findMatch(host, "POST", "/example/b/item", table), null);
+  assert.equal(matcher.findMatch(host, "GET", "/example-other", table), null);
+  assert.equal(matcher.findMatch(host, "GET", "/example//other", table), null);
+  assert.equal(matcher.findMatch(host, "GET", "/example/../example", table), null);
+  assert.equal(matcher.findMatch(host, "GET", "http://another.test/example", table), null);
+  assert.equal(matcher.validRulePath("/example/**", "wildcard"), false);
+  assert.equal(matcher.validRulePath("/example/*/*", "wildcard"), false);
+  assert.equal(matcher.validRulePath("/example", "regex"), false);
+});
+
+test("temporary rules stop matching on the millisecond boundary and whitelist scope is exact", () => {
+  const expiresAt = "2026-01-01T00:00:00.123Z";
+  const ruleDate = Date.parse(expiresAt);
+  const table = matcher.compile(
+    [
+      rule("temporary", "/example", { matchType: "prefix", expiresAt, method: "*" }),
+      rule("protected", "/api", { matchType: "prefix" }),
+      rule("wildcard", "/.well-known/*", { matchType: "wildcard" })
+    ],
+    [rule("allowed", "/example/allowed", { method: "POST" })]
+  );
+  assert.equal(matcher.matches(host, "GET", "/api/system/ready", table), false);
+  assert.equal(matcher.matches(host, "GET", "/.well-known/url-blocklist-probe", table), false);
+  assert.equal(matcher.findMatch(host, "GET", "/example/allowed", table, ruleDate - 1)?.id, "temporary");
+  assert.equal(matcher.findMatch(host, "POST", "/example/allowed", table, ruleDate - 1), null);
+  assert.equal(matcher.findMatch(host, "POST", "/example/allowed/", table, ruleDate - 1)?.id, "temporary");
+  assert.equal(matcher.findMatch(host, "GET", "/example", table, ruleDate), null);
+});
+
+test("DataTables paging searches the whole snapshot, reports accurate counts and validates request parameters", () => {
+  const snapshot = {
+    _id: 7,
+    rules: Array.from({ length: 101 }, (_, index) =>
+      rule(String(index), "/fixture-" + String(index).padStart(3, "0"), {
+        note: index > 50 ? "Custom label" : "",
+        layers: index > 70 ? ["nginx"] : ["system"]
+      })
+    )
+  };
+  const page = listing.list(snapshot, { draw: "4", start: "25", length: "10", q: "custom", sort: "path" });
+  assert.equal(page.draw, 4);
+  assert.equal(page.recordsTotal, 101);
+  assert.equal(page.recordsFiltered, 50);
+  assert.equal(page.data[0].path, "/fixture-076");
+  assert.equal(page.data.length, 10);
+  assert.equal(listing.list(snapshot, { layer: "nginx", q: "fixture" }).recordsFiltered, 30);
+  for (const invalid of [{ length: "-1" }, { start: "1e2" }, { sort: "$where" }, { "search[regex]": "true" }])
+    assert.throws(() => listing.list(snapshot, invalid), /validation/);
+});
+
+test("expiry cleanup retains the rule and its expiry, is idempotent and respects a renewal", () => {
+  const now = Date.now();
+  const expired = rule("expired", "/fixture-expired", { expiresAt: new Date(now), source: "automatic" });
+  const edge = rule("edge", "/fixture-edge", { expiresAt: new Date(now - 100), layers: ["nginx"] });
+  const renewed = rule("renewed", "/fixture-renewed", { expiresAt: new Date(now + 1000) });
+  assert.equal(expiry.next([expired, edge, renewed]), now - 100);
+  const changed = expiry.apply([expired, edge, renewed], now);
+  assert.deepEqual(changed.expired, ["expired", "edge"]);
+  assert.equal(changed.rules[0].enabled, false);
+  assert.deepEqual(changed.rules[0].expiredAt, expired.expiresAt);
+  assert.equal(changed.rules[1].enabled, false);
+  assert.equal(expiry.pendingForTarget([edge, renewed], host, "nginx", now), true);
+  assert.equal(expiry.pendingForTarget(changed.rules, host, "nginx", now), false);
+  assert.equal(changed.rules[2], renewed);
+  assert.deepEqual(expiry.apply(changed.rules, now).expired, []);
+  assert.deepEqual(listing.summarize([changed.rules[0], renewed], now).total, {
+    total: 2,
+    active: 1,
+    disabled: 0,
+    expired: 1,
+    automatic: 1,
+    manual: 1
+  });
+});
+
+test("CSV round-trip escapes formula cells and export omits unrelated fields", () => {
+  for (const note of [" leading text", "\t=SUM(1)", "=1+1", "@name", "'literal", 'line, "quoted"\nsecond']) {
+    const item = rule("fixture", "/csv", { note, privateCredential: "local-fixture" });
+    const csv = transfer.encode("csv", [item]).data;
+    assert.doesNotMatch(csv, /privateCredential|local-fixture/);
+    assert.equal(transfer.decode({ format: "csv", content: csv }).rows[0].value.note, note);
+    if (note === "=1+1") assert.match(csv, /"'=1\+1"/);
+  }
+  assert.equal(transfer.decode({ format: "csv", content: "broken" }).errors[0].row, 1);
+  assert.equal(transfer.decode({ format: "json", content: '[{"credential":"fictional"}]' }).errors[0].row, 1);
+  assert.throws(() => transfer.decode({ format: "txt", content: "x".repeat(transfer.LIMIT + 1) }), /validation/);
+});
+
+test("Fleet requires a nonempty membership and rejects old, stale or divergent heartbeats", () => {
+  const local = { ready: true, verified: 2, digest: "abc", capability: 2 };
+  const fresh = { lastSeenAt: new Date(), urlBlocklist: local };
+  assert.equal(fleet.observed([], 2, "abc", local).state, "inventory_unconfirmed");
+  assert.equal(fleet.observed([fresh], 2, "abc", local).state, "observed_in_sync");
+  for (const node of [
+    { ...fresh, lastSeenAt: new Date(Date.now() - 60000) },
+    { ...fresh, urlBlocklist: { ...local, capability: 1 } },
+    { ...fresh, urlBlocklist: { ...local, digest: "stale" } }
+  ])
+    assert.equal(fleet.observed([fresh, node], 2, "abc", local).state, "pending");
+  assert.equal(
+    digest({ _id: 1, rules: [{ id: "a", path: "/x" }] }),
+    digest({ _id: 1, rules: [{ path: "/x", id: "a" }] })
+  );
+});
+
+test("Redis outage counter is bounded, claims on hit 11 and starts fresh after expiry and recovery", async () => {
+  let now = 10000;
+  let healthy = false;
+  const counter = createCounter({
+    localLimit: 1,
+    deadlineMs: 50,
+    clock: () => now,
+    execute: async (_namespace, _script, _keys, _args, options) => {
+      assert.equal(options.deadlineMs, 50);
+      if (!healthy) throw new Error("fixture unavailable");
+      return 1;
+    }
+  });
+  for (let n = 0; n < 10; n++) assert.equal(await counter.hit("192.0.2.1"), false);
+  assert.equal(await counter.hit("192.0.2.2"), false);
+  assert.equal(await counter.hit("192.0.2.1"), true);
+  assert.equal(await counter.hit("192.0.2.1"), false);
+  assert.equal(counter.status().dropped, 1);
+  assert.equal(counter.status().source, "local");
+  assert.equal(counter.status().redisErrors, 1);
+  assert.ok(counter.status().localHits > 0);
+  now += 600000;
+  assert.equal(await counter.hit("192.0.2.2"), false);
+  healthy = true;
+  now += 1001;
+  assert.equal(await counter.hit("192.0.2.2"), false);
+  assert.equal(counter.status().source, "redis");
+  assert.equal(counter.status().localWindows, 0);
+});
+
+test("a brief Redis timeout uses a bounded single recovery probe", async () => {
+  let now = 1000;
+  const outcomes = [];
+  const counter = createCounter({
+    clock: () => now,
+    execute: (_namespace, _script, _keys, _args, options) =>
+      new Promise((resolve, reject) => outcomes.push({ resolve, reject, deadlineMs: options.deadlineMs }))
+  });
+  const first = counter.hit("192.0.2.1");
+  assert.equal(outcomes[0].deadlineMs, 200);
+  outcomes[0].reject(Object.assign(new Error("fixture redis timeout"), { code: "CACHE_REDIS_TIMEOUT" }));
+  assert.equal(await first, false);
+  now += 49;
+  assert.equal(await counter.hit("192.0.2.2"), false);
+  assert.equal(outcomes.length, 1);
+  now++;
+  const recovery = counter.hit("192.0.2.1");
+  assert.equal(await counter.hit("192.0.2.2"), false);
+  assert.equal(outcomes.length, 2);
+  outcomes[1].resolve(2);
+  assert.equal(await recovery, true);
+  assert.equal(counter.status().source, "redis");
+  assert.equal(counter.status().redisTimeouts, 1);
+  assert.equal(counter.status().localWindows, 0);
+});
+
+test("history deletion revalidates the selected revisions and preserves pins and references", async t => {
+  const previous = process.env.URL_BLOCKLIST_V2_RETENTION_DELETE;
+  t.after(() => {
+    if (previous === undefined) delete process.env.URL_BLOCKLIST_V2_RETENTION_DELETE;
+    else process.env.URL_BLOCKLIST_V2_RETENTION_DELETE = previous;
+  });
+  const current = { _id: 1010, restoredFrom: 10, intents: [{ revision: 20 }] };
+  const now = Date.parse("2026-12-08T00:00:00Z");
+  const old = new Date(Date.parse("2026-01-01T00:00:00Z"));
+  const query = rows => {
+    const chain = {
+      select: () => chain,
+      sort: () => chain,
+      limit: () => chain,
+      lean: () => chain,
+      maxTimeMS: async () => rows
+    };
+    return chain;
+  };
+  t.mock.method(Delivery, "find", () => query([{ desired: 30, verified: 40 }]));
+  t.mock.method(Snapshot, "find", filter => {
+    if (!filter)
+      return query([
+        { _id: 1010, restoredFrom: 10 },
+        { _id: 1009, restoredFrom: 45 }
+      ]);
+    if ("restoredFrom" in filter) return query([{ restoredFrom: 50 }]);
+    assert.equal(filter.pinnedAt, null);
+    assert.ok(filter.createdAt.$lt.getTime() < now);
+    for (const protectedId of [10, 20, 30, 40, 45, 50, 1009, 1010]) assert.ok(filter._id.$nin.includes(protectedId));
+    return query([{ _id: 60, createdAt: old }]);
+  });
+  process.env.URL_BLOCKLIST_V2_RETENTION_DELETE = "false";
+  await assert.rejects(history.planDeletion(current, [60], now), /retention_disabled/);
+  process.env.URL_BLOCKLIST_V2_RETENTION_DELETE = "true";
+  await assert.rejects(history.planDeletion(current, [60, 60], now), /validation/);
+  await assert.rejects(history.planDeletion(current, [10, 60], now), /conflict/);
+  const filter = await history.planDeletion(current, [60], now);
+  assert.deepEqual(filter._id.$in, [60]);
+  assert.equal(filter.pinnedAt, null);
+  await assert.rejects(history.planDeletion({ ...current, holds: [{}] }, [60], now), /conflict/);
+});
