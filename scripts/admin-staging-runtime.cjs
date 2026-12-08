@@ -12,8 +12,8 @@ const workspace = "/workspace";
 if (process.env.STAGING_SANDBOX !== "true" || !fs.existsSync(path.join(seed, "server.js")))
   throw new Error("staging_snapshot_required");
 
-function prepareWorkspace() {
-  fs.cpSync(fs.realpathSync(seed), workspace, {
+function prepareWorkspace(directory = fs.realpathSync(seed)) {
+  fs.cpSync(directory, workspace, {
     recursive: true,
     dereference: false,
     filter: source =>
@@ -64,8 +64,8 @@ function readMarker() {
 }
 
 async function supervise() {
-  prepareWorkspace();
   let applied = readMarker();
+  prepareWorkspace(applied.directory);
   let child;
   let busy = false;
   let closing = false;
