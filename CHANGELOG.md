@@ -2,6 +2,8 @@
 
 - Chuyển toàn bộ bộ kiểm tra Lab bắt buộc sang runner GitHub-hosted với MongoDB replica set tạm và Chromium thật. Giữ tên check, các bộ test và điều kiện xác minh trước merge và phát hành.
 
+- Đưa đánh giá chỉ đọc CI Admission Shadow của repo public lên GitHub Actions. Lưu bộ cài Standalone Lab đã ký và image OCI theo đúng digest vào GitHub Releases để phục hồi khi đổi máy.
+
 - Thêm Cloudflare tại Hệ Thống Nâng Cao → Hạ tầng. Quản lý DNS nhiều zone, kiểm tra trạng thái phòng thủ, áp dụng cấu hình DNS có xem trước và lịch sử, tạo tên miền phụ có hồ sơ HTTPS Nginx, xóa cache theo URL qua Trung tâm tác vụ.
 
 - CI giữ Lab đầy đủ ở PR và xác minh cây mã, PR cùng lượt chạy/lần thử để dùng lại kết quả sau merge. Chỉ gọi Lab main khi mã hoặc workflow khác, hoặc chưa có bằng chứng hợp lệ; lỗi đọc GitHub và lượt Lab main chưa đạt tiếp tục chặn phát hành. Main CI và các bước xác minh production vẫn giữ. Kiểm thử làm mới cache dùng thời gian được kiểm soát để không phụ thuộc cửa sổ 30 ms trên runner. [Chính sách Lab CI](docs/CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07)

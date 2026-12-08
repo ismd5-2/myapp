@@ -220,6 +220,13 @@ def export(registry, digest: str, output: Path) -> dict:
     return report
 
 
+def write_archive(layout: Path, destination: Path) -> None:
+    with tarfile.open(destination, "x:gz", compresslevel=1) as archive:
+        for file in sorted(layout.rglob("*")):
+            if file.is_file():
+                archive.add(file, arcname=str(file.relative_to(layout)), recursive=False)
+
+
 def stage_mirror(layout: Path, digest: str, commit: str, public_root: Path) -> dict:
     """Stage a previously approved image; does not enable the installer channel.
 
@@ -314,10 +321,7 @@ def main():
         raise MirrorError("Export paths must be new and absolute")
     registry = Registry(os.environ.get("GITHUB_ACTOR"), os.environ.get("GH_TOKEN"))
     report = export(registry, args.image.split("@", 1)[1], args.output)
-    with tarfile.open(args.archive, "x:gz", compresslevel=1) as archive:
-        for p in sorted(args.output.rglob("*")):
-            if p.is_file():
-                archive.add(p, arcname=str(p.relative_to(args.output)), recursive=False)
+    write_archive(args.output, args.archive)
     report["archiveSha256"] = sha_file(args.archive)
     print(
         json.dumps(
