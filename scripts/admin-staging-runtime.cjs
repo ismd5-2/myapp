@@ -3,7 +3,9 @@
 // isolated data volumes and a writable local workspace owned by the sandbox.
 const fs = require("node:fs");
 const path = require("node:path");
-const { spawn } = require("node:child_process");
+const { spawn, execFile } = require("node:child_process");
+const http = require("node:http");
+const { promisify } = require("node:util");
 const { once } = require("node:events");
 
 const preview = process.env.CODE_EDITOR_PREVIEW_SANDBOX === "true";
@@ -63,6 +65,45 @@ function readMarker() {
   return { directory, boot, files };
 }
 
+function validator() {
+  const execute = promisify(execFile);
+  const allowed =
+    /^(?:(?:app|server|instrumentation)\.(?:js|mjs|cjs)|(?:services|routers|middleware|models)\/.+\.(?:js|mjs|cjs)|views\/.+\.ejs)$/;
+  let checking = false;
+  return http
+    .createServer({ requestTimeout: 14000, headersTimeout: 3000 }, async (req, res) => {
+      if (req.method !== "POST" || req.url !== "/check") return res.writeHead(404).end();
+      if (checking) return res.writeHead(429).end();
+      checking = true;
+      try {
+        let raw = "";
+        for await (const chunk of req) {
+          raw += chunk;
+          if (raw.length > 56000) return res.writeHead(413).end();
+        }
+        const { revision, paths } = JSON.parse(raw);
+        if (!/^[a-f0-9]{64}$/.test(revision) || !Array.isArray(paths) || paths.length > 100)
+          return res.writeHead(400).end();
+        const root = path.join("/seed", revision);
+        for (const file of paths) {
+          if (typeof file !== "string" || !allowed.test(file) || /(^|\/)\.|[\\\x00-\x1f]/.test(file))
+            return res.writeHead(400).end();
+          const candidate = path.join(root, file);
+          if (file.endsWith(".ejs"))
+            require("/app/node_modules/ejs").compile(fs.readFileSync(candidate, "utf8"), { filename: candidate });
+          else await execute(process.execPath, ["--check", candidate], { timeout: 4000, maxBuffer: 16384 });
+        }
+        res.setHeader("Content-Type", "application/json");
+        res.end(JSON.stringify({ revision }));
+      } catch {
+        res.writeHead(422).end();
+      } finally {
+        checking = false;
+      }
+    })
+    .listen(3002, "0.0.0.0");
+}
+
 async function supervise() {
   let applied = readMarker();
   prepareWorkspace(applied.directory);
@@ -87,6 +128,7 @@ async function supervise() {
       clearTimeout(hardStop);
     }
   }
+  const checks = validator();
   launch(applied.boot);
   const watch = setInterval(async () => {
     if (busy || closing) return;
@@ -117,6 +159,7 @@ async function supervise() {
   async function close() {
     closing = true;
     clearInterval(watch);
+    checks.close();
     try {
       await stopWorker();
     } finally {

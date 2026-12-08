@@ -89,8 +89,7 @@ function editorPreviewSync(array $record, array $input): array {
     $backend = editorPreviewBackend($files);
     $boot = $backend ? hash('sha256', json_encode($backend, JSON_THROW_ON_ERROR)) : 'base';
     $restart = $boot !== $currentBoot;
-    if ($restart || empty($record['revision'])) editorPreviewApp($record);
-    $name = aoStageNames($record['id'])['app'];
+    if (empty($record['revision'])) editorPreviewApp($record);
     $receipt = aoState() . '/stage-' . $record['id'] . '.json';
     $switched = false;
     try {
@@ -101,16 +100,21 @@ function editorPreviewSync(array $record, array $input): array {
         $check = [];
         foreach ($files as $file) {
             if ($file['base64'] === null) continue;
-            if (substr($file['path'], -4) === '.ejs' ||
-                ($restart && !preg_match('~^(?:views|public|admin-assets)/~D', $file['path']))) $check[] = $file['path'];
+            if (substr($file['path'], -4) !== '.ejs' &&
+                (!$restart || preg_match('~^(?:views|public|admin-assets)/~D', $file['path']))) continue;
+            $before = $seed . '/' . $old . '/' . $file['path'];
+            $after = $candidate . '/' . $file['path'];
+            if (!is_file($before) || hash_file('sha256', $before) !== hash_file('sha256', $after)) $check[] = $file['path'];
         }
         if ($check) {
-            $args = json_encode($check, JSON_THROW_ON_ERROR);
-            $node = 'const root=process.argv[1]; const files=JSON.parse(process.argv[2]); const fs=require("node:fs");
-                for (const file of files) { const p=root+"/"+file; if (p.endsWith(".ejs"))
-                require("/app/node_modules/ejs").compile(fs.readFileSync(p,"utf8"),{filename:p});
-                else require("node:child_process").execFileSync(process.execPath,["--check",p],{stdio:"ignore"}); }';
-            aoCommand(['docker', 'exec', $name, 'node', '-e', $node, '/seed/' . $revision, $args], 25);
+            // The validator listens only on this private staging network and is
+            // deliberately absent from the browser gateway's fixed upstream.
+            $payload = json_encode(['revision' => $revision, 'paths' => $check], JSON_THROW_ON_ERROR);
+            $context = stream_context_create(['http' => ['method' => 'POST', 'timeout' => 15,
+                'header' => "Content-Type: application/json\r\n", 'content' => $payload, 'follow_location' => 0]]);
+            $response = @file_get_contents('http://' . $record['address'] . ':3002/check', false, $context, 0, 1024);
+            if ($response === false || (json_decode($response, true)['revision'] ?? '') !== $revision)
+                throw new RuntimeException('preview_invalid_source');
         }
         $marker = json_encode(['boot' => $boot, 'files' => array_keys($backend)], JSON_THROW_ON_ERROR);
         if (file_put_contents($candidate . '/.preview-node.json', $marker) === false ||
