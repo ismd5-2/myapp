@@ -6,6 +6,8 @@ Lab dùng runner Ubuntu 24.04 do GitHub cấp, giới hạn 35 phút và giữ n
 
 Giữ nguyên tên workflow `QuangIT lab CI (quangpro)`, tên check `Quangpro system validation` và đường dẫn `quangpro-lab-ci.yml` để các quy tắc bảo vệ nhánh và công cụ theo dõi nhận đúng check. Bằng chứng mới được xác minh bằng nhãn GitHub-hosted `ubuntu-24.04` và các bước kiểm tra bắt buộc. Full CI vẫn chỉ chạy thủ công theo yêu cầu.
 
+Với repository public, **CI Admission Shadow** tự đánh giá bằng chứng của PR đủ điều kiện khi workflow kiểm tra hoàn tất. Job chỉ đọc GitHub API trên runner GitHub. Bảng Theo dõi điều phối trong Admin vẫn đọc snapshot đã ký theo [quy trình observer](CI_OBSERVER_BROKER.md).
+
 Sau merge, `ci.yml` vẫn kiểm tra commit thực tế trên `main`. Job điều phối phát hành chỉ bắt đầu khi Fast checks đạt và Assistant contract đã đạt hoặc được bỏ qua đúng phạm vi. Job này xác minh bằng chứng Lab của PR trước khi chọn một trong hai đường:
 
 - **Dùng lại:** PR đã merge vào đúng target, do chủ sở hữu hiện tại tạo trong cùng repository; commit PR được Lab kiểm tra có Git tree giống target main. Lượt Lab mới nhất phải khớp workflow, repository, branch, commit, run ID và attempt; job Lab cùng mọi bước bắt buộc phải hoàn tất thành công. Bằng chứng chỉ được dùng sau khi đọc lại trạng thái hiện tại, không dùng lượt thành công cũ thay cho lần chạy mới đang chờ hoặc thất bại.

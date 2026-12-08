@@ -1,0 +1,105 @@
+name: Archive signed Standalone Lab release
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: Exact signed source commit currently published on the Lab channel
+        required: true
+        type: string
+        default: b86cf76334dcf05e128007b7035eeab832ebba88
+
+concurrency:
+  group: standalone-lab-archive
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  archive:
+    if: >-
+      github.repository_id == '1414460988' &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) ||
+       (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.id == github.event.repository.id &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_sha == github.sha &&
+        contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    permissions:
+      contents: write
+    env:
+      ARCHIVE_COMMIT: ${{ inputs.commit || 'b86cf76334dcf05e128007b7035eeab832ebba88' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Select requested or initial archive
+        id: select
+        run: |
+          set -euo pipefail
+          [[ "$ARCHIVE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
+             git diff --name-only HEAD^ HEAD -- .github/workflows/standalone-lab-archive.yml | grep -q .; then
+            echo 'archive=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Verify publisher, provenance and the complete public OCI graph
+        if: steps.select.outputs.archive == 'true'
+        run: |
+          python3 standalone-installer/archive_lab_release.py \
+            --commit "$ARCHIVE_COMMIT" --output "$RUNNER_TEMP/standalone-lab-archive"
+      - name: Publish and verify the immutable-source archive
+        if: steps.select.outputs.archive == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/standalone-lab-archive"
+          tag="standalone-archive-$ARCHIVE_COMMIT"
+          prefix="repos/$GITHUB_REPOSITORY"
+          [[ "$(gh api "$prefix/git/commits/$ARCHIVE_COMMIT" --jq .sha)" == "$ARCHIVE_COMMIT" ]]
+          notes="Archived signed installer, publisher proof and exact OCI image already served by lab.quangit.pro. Source SHA $ARCHIVE_COMMIT. This release preserves the artifacts for recovery."
+          id="$(gh api --paginate "$prefix/releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | .id")"
+          if [[ -z "$id" ]]; then
+            id="$(gh api --method POST "$prefix/releases" \
+              -f tag_name="$tag" -f target_commitish="$ARCHIVE_COMMIT" \
+              -f name="Standalone archive $ARCHIVE_COMMIT" -f body="$notes" \
+              -F draft=true -F prerelease=true -f make_latest=false --jq .id)"
+          fi
+          [[ "$id" =~ ^[1-9][0-9]*$ ]]
+          release="$(gh api "$prefix/releases/$id")"
+          jq -e --arg tag "$tag" --arg commit "$ARCHIVE_COMMIT" \
+            '.tag_name == $tag and .target_commitish == $commit and .prerelease == true' <<< "$release" >/dev/null
+
+          expected="$(for file in *; do sha256sum "$file"; done |
+            jq -Rn '[inputs | capture("^(?<digest>[a-f0-9]{64})  (?<name>[a-zA-Z0-9.-]+)$") |
+              .digest |= ("sha256:" + .)] | sort_by(.name)')"
+          actual="$(gh api --paginate --slurp "$prefix/releases/$id/assets?per_page=100" |
+            jq -ce 'add | map(select(.state == "uploaded") | {name,digest}) | sort_by(.name)')"
+          jq -en --argjson current "$actual" --argjson files "$expected" \
+            'all($current[]; . as $asset | any($files[]; . == $asset))' >/dev/null
+          if jq -e .draft <<< "$release" >/dev/null; then
+            mapfile -t missing < <(jq -rn --argjson current "$actual" --argjson files "$expected" \
+              '($files - $current)[].name')
+            if (( ${#missing[@]} > 0 )); then
+              gh release upload "$tag" --repo "$GITHUB_REPOSITORY" "${missing[@]}"
+            fi
+            actual="$(gh api --paginate --slurp "$prefix/releases/$id/assets?per_page=100" |
+              jq -ce 'add | map(select(.state == "uploaded") | {name,digest}) | sort_by(.name)')"
+            jq -en --argjson current "$actual" --argjson files "$expected" '$current == $files' >/dev/null
+            if existing_tag="$(gh api "$prefix/git/ref/tags/$tag" --jq .object.sha 2>/dev/null)"; then
+              [[ "$existing_tag" == "$ARCHIVE_COMMIT" ]]
+            fi
+            gh api --method PATCH "$prefix/releases/$id" -F draft=false -f make_latest=false >/dev/null
+          fi
+          jq -en --argjson current "$actual" --argjson files "$expected" '$current == $files' >/dev/null
+          [[ "$(gh api "$prefix/git/ref/tags/$tag" --jq .object.sha)" == "$ARCHIVE_COMMIT" ]]
+          gh api "$prefix/releases/$id" --jq .html_url >> "$GITHUB_STEP_SUMMARY"
