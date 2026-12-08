@@ -56,15 +56,17 @@ function command(array $parts, ?string &$stderr = null): string
     return $result;
 }
 
-function updateRuntimeSha(): string
+function updateRuntimeSha(bool $includeSource = false): string
 {
     $compose = ['docker', 'compose'];
     if (explode('.', gethostname() ?: '')[0] === 'ip-172-31-31-107') {
         array_push($compose, '-p', 'quangitpro', '-f', '/srv/quangit-production-candidate/compose.json',
             '--profile', 'cutover', '--profile', 'worker');
     }
-    return command(array_merge($compose, ['exec', '-T', 'app', 'node', '-e',
-        'process.stdout.write(require("./services/releaseIdentity").current().releaseSha)']));
+    $probe = $includeSource
+        ? 'process.stdout.write(JSON.stringify(require("./services/releaseIdentity").current()))'
+        : 'process.stdout.write(require("./services/releaseIdentity").current().releaseSha)';
+    return command(array_merge($compose, ['exec', '-T', 'app', 'node', '-e', $probe]));
 }
 
 function git(array $args): string

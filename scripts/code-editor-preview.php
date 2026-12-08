@@ -65,6 +65,24 @@ function editorPreviewWait(array $record, string $boot): array {
     throw new RuntimeException('preview_not_ready');
 }
 
+function editorPreviewSource(array $input): array {
+    $base = $input['baseSha'] ?? '';
+    $runtime = $input['runtimeSha'] ?? '';
+    $digest = $input['runtimeDigest'] ?? '';
+    if (!is_string($base) || !preg_match('/^[a-f0-9]{40}$/D', $base) || $base !== aoGit(['rev-parse', 'HEAD'])
+        || !is_string($runtime) || !preg_match('/^[a-f0-9]{40}$/D', $runtime) || !is_string($digest))
+        throw new RuntimeException('publish_stale');
+    if ($runtime === $base && $digest === '') return ['sha' => $base, 'previewRuntimeSha' => $runtime, 'previewRuntimeDigest' => ''];
+    if (!preg_match('/^[a-f0-9]{64}$/D', $digest) || !function_exists('updateRuntimeSha'))
+        throw new RuntimeException('publish_stale');
+    $identity = json_decode(updateRuntimeSha(true), true);
+    if (($identity['source'] ?? '') !== 'editor' || ($identity['releaseSha'] ?? '') !== $runtime
+        || ($identity['gitBaseSha'] ?? '') !== $base || ($identity['sourceDigest'] ?? '') !== $digest
+        || aoGit(['rev-parse', $runtime . '^']) !== $base)
+        throw new RuntimeException('publish_stale');
+    return ['sha' => $base, 'previewRuntimeSha' => $runtime, 'previewRuntimeDigest' => $digest];
+}
+
 function editorPreviewSync(array $record, array $input): array {
     $revision = $input['revision'] ?? '';
     if (!is_string($revision) || !preg_match('/^[a-f0-9]{64}$/D', $revision)) throw new RuntimeException('preview_invalid_revision');
@@ -157,9 +175,7 @@ function editorPreview(string $id, string $action, array $input): array {
         if ($record && (($record['owner'] ?? '') !== $owner || ($record['previewOrigin'] ?? '') !== $settings['origin']))
             throw new RuntimeException('staging_owner');
         if ($action === 'start') {
-            $sha = $input['baseSha'] ?? '';
-            if (!is_string($sha) || $sha !== ($input['runtimeSha'] ?? '') || $sha !== aoGit(['rev-parse', 'HEAD']))
-                throw new RuntimeException('publish_stale');
+            $source = editorPreviewSource($input);
             $lock = fopen(aoState() . '/editor-preview.lock', 'c');
             if (!$lock || !flock($lock, LOCK_EX)) throw new RuntimeException('staging_lock');
             try {
@@ -168,7 +184,12 @@ function editorPreview(string $id, string $action, array $input): array {
                     if (!empty($other['previewOrigin']) && ($other['id'] ?? '') !== $id
                         && ($other['status'] ?? '') !== 'stopped') throw new RuntimeException('preview_capacity');
                 }
-                $record = aoStageStart(['id' => $id, 'owner' => $owner, 'sha' => $sha, 'ttlSeconds' => 1800], $settings['origin']);
+                $record = aoStageStart(['id' => $id, 'owner' => $owner, 'sha' => $source['sha'], 'ttlSeconds' => 1800], $settings['origin']);
+                if (isset($record['previewRuntimeSha']) && ($record['previewRuntimeSha'] !== $source['previewRuntimeSha']
+                    || $record['previewRuntimeDigest'] !== $source['previewRuntimeDigest']))
+                    throw new RuntimeException('publish_stale');
+                $record = array_merge($record, $source);
+                aoWrite($receipt, $record);
             } finally {
                 flock($lock, LOCK_UN); fclose($lock);
             }
@@ -179,6 +200,10 @@ function editorPreview(string $id, string $action, array $input): array {
         elseif ($action === 'state') $record = aoStageState($record);
         elseif (in_array($action, ['start', 'sync'], true)) {
             if (($record['expiresAtUnix'] ?? 0) <= time() || $record['status'] === 'stopped') throw new RuntimeException('preview_expired');
+            if (($input['baseSha'] ?? '') !== $record['sha']
+                || ($input['runtimeSha'] ?? '') !== ($record['previewRuntimeSha'] ?? '')
+                || ($input['runtimeDigest'] ?? '') !== ($record['previewRuntimeDigest'] ?? ''))
+                throw new RuntimeException('publish_stale');
             $record = editorPreviewSync($record, $input);
         } else throw new RuntimeException('command_not_allowed');
 

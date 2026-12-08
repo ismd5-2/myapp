@@ -11,6 +11,7 @@ const AuthSession = require("../models/AuthSession");
 const AdminTrustedDevice = require("../models/AdminTrustedDevice");
 const User = require("../models/User");
 const AppError = require("./appError");
+const releaseIdentity = require("./releaseIdentity");
 
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 const grants = new Map();
@@ -130,10 +131,18 @@ async function reconcile(item) {
   item.status = item.started ? "syncing" : "starting";
   emit(item);
   try {
-    const next = snapshot(await editor.publicationSnapshot(item.account), process.env.RELEASE_SHA || "");
-    if (next.baseSha !== next.runtimeSha || (item.baseSha && next.baseSha !== item.baseSha)) fail("source_changed");
+    const runtime = releaseIdentity.current();
+    const next = snapshot(await editor.publicationSnapshot(item.account), runtime.releaseSha);
+    if (
+      next.baseSha !== (runtime.gitBaseSha || runtime.releaseSha) ||
+      (item.baseSha && (next.baseSha !== item.baseSha || next.runtimeSha !== item.runtimeSha))
+    )
+      fail("source_changed");
     if (!item.started || next.revision !== item.revision) {
-      const value = await host(item, item.started ? "sync" : "start", next);
+      const value = await host(item, item.started ? "sync" : "start", {
+        ...next,
+        ...(runtime.sourceDigest ? { runtimeDigest: runtime.sourceDigest } : {})
+      });
       if (
         value?.status !== "ready" ||
         value.revision !== next.revision ||
@@ -147,6 +156,7 @@ async function reconcile(item) {
       Object.assign(item, {
         address: value.address,
         baseSha: next.baseSha,
+        runtimeSha: next.runtimeSha,
         expires: Math.min(item.expires, value.expiresAtUnix * 1000),
         revision: next.revision,
         started: true
@@ -161,7 +171,9 @@ async function reconcile(item) {
     item.status = "failed";
     item.previousRestored = error.message === "preview_previous_restored";
     item.error =
-      error.i18nKey === "code_editor.preview_source_changed" || error.i18nKey === "code_editor.publish_stale"
+      error.i18nKey === "code_editor.preview_source_changed" ||
+      error.i18nKey === "code_editor.publish_stale" ||
+      error.message === "publish_stale"
         ? "source_changed"
         : "unavailable";
   }
