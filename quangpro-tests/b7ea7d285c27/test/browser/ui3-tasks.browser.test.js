@@ -1,0 +1,354 @@
+"use strict";
+const { sessionCookies, httpClient, socketClient } = require("../helpers/core-client");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const SystemTask = require("../../models/SystemTask");
+const services = require("../../services");
+const cluster = require("../../services/realtimeCluster");
+const cache = require("../../services/cache");
+
+test(
+  "UI3 Task Center v2 enforces category scopes, log grants and realtime access",
+  { skip: !process.env.UI3_TASKS_MONGO_URI && "requires disposable UI3_TASKS_MONGO_URI", timeout: 120000 },
+  async t => {
+    assert.ok(
+      ["mongodb://127.0.0.1:37159/app_ci", "mongodb://127.0.0.1:37109/app_ci"].includes(
+        process.env.UI3_TASKS_MONGO_URI
+      ),
+      "requires a designated disposable MongoDB fixture"
+    );
+    await mongoose.connect(process.env.UI3_TASKS_MONGO_URI, { dbName: "app_ci_ui3_tasks38" });
+    let server;
+    let browser;
+    let previousConfigs;
+    const previousUrl = process.env.APP_URL;
+    const sockets = [];
+    try {
+      await mongoose.connection.dropDatabase();
+      await Config.create(
+        Object.entries({ setup_completed: true, analytics_enabled: false, single_login_session: false }).map(
+          ([key, value]) => ({ key, value, type: "boolean" })
+        )
+      );
+      await services.config.load();
+      previousConfigs = globalThis.configs;
+      const makeUser = (name, role, grants = []) =>
+        User.create({
+          name,
+          username: name,
+          email: name + "@example.invalid",
+          passwordHash: "unused",
+          role,
+          permissions: { admin: grants },
+          settings: { loginAlerts: false }
+        });
+      const admin = await makeUser("ui3_tasks_admin", "admin");
+      const scopedReader = await makeUser("ui3_tasks_reader", "user", ["tasks.read", "jobs.read", "users.read"]);
+      const tasksOnly = await makeUser("ui3_tasks_only", "user", ["tasks.read"]);
+      const settingsOnly = await makeUser("ui3_tasks_settings", "user", ["tasks.read", "tasks.settings"]);
+      const outsider = await makeUser("ui3_tasks_none", "user");
+      const coreTasks = await SystemTask.create([
+        {
+          kind: "core.job",
+          category: "application",
+          source: "core-job",
+          sourceNamespace: "core-job",
+          sourceId: "native-job-a",
+          sourceVersion: 1,
+          title: "<img src=x onerror=alert(1)>",
+          status: "running",
+          progress: 37,
+          progressMode: "determinate",
+          actor: admin._id
+        },
+        {
+          kind: "core.job",
+          category: "application",
+          source: "core-job",
+          sourceNamespace: "core-job",
+          sourceId: "native-job-b",
+          sourceVersion: 1,
+          title: "Scoped success job",
+          status: "success",
+          isTerminal: true,
+          progress: 100,
+          progressMode: "determinate",
+          actor: admin._id,
+          finishedAt: new Date()
+        }
+      ]);
+      const backupTasks = await SystemTask.create([
+        {
+          kind: "backup.restore.full",
+          category: "backup",
+          source: "system",
+          title: "Hidden backup task",
+          status: "failed",
+          isTerminal: true,
+          actor: admin._id,
+          finishedAt: new Date()
+        },
+        {
+          kind: "backup.restore.full",
+          category: "backup",
+          source: "system",
+          title: "Hidden active backup task",
+          status: "running",
+          actor: admin._id
+        }
+      ]);
+      server = createApp().listen(0, "127.0.0.1");
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://127.0.0.1:" + server.address().port;
+      // The admin template renders absolute asset URLs. In CI APP_URL points
+      // elsewhere, so align it with this disposable server and its CSP origin.
+      process.env.APP_URL = base;
+      globalThis.configs = Object.freeze({ ...globalThis.configs, site_url: base });
+      services.realtime.init(server);
+
+      const scopedSession = await services.auth.createSession(scopedReader, { get: () => "UTC ACL", ip: "127.0.0.1" });
+      const scopedApi = await httpClient(base, scopedSession.token);
+      const list = await scopedApi.request("/api/admin/system/tasks/list?limit=20");
+      assert.equal(list.status, 200);
+      assert.deepEqual(
+        list.payload.data.items.map(item => item.kind),
+        ["core.job", "core.job"]
+      );
+      const initialSummary = (await scopedApi.request("/api/admin/system/tasks/summary")).payload.data;
+      assert.equal(initialSummary.total, 2);
+      assert.equal(initialSummary.restoreReviewRequired, false);
+      assert.equal((await scopedApi.request("/api/admin/system/tasks/" + backupTasks[0]._id)).status, 404);
+      assert.equal((await scopedApi.request("/api/admin/system/tasks/" + coreTasks[0]._id + "/events")).status, 403);
+      assert.equal((await scopedApi.request("/api/admin/system/tasks/locks")).status, 403);
+      assert.equal((await scopedApi.request("/api/admin/system/tasks/settings")).status, 403);
+      assert.equal(
+        (await scopedApi.request("/api/admin/system/tasks/settings", "PUT", { successRetentionDays: 60 })).status,
+        403
+      );
+      assert.equal((await scopedApi.request("/api/admin/system/tasks?limit=1")).status, 403);
+      assert.equal((await scopedApi.request("/api/admin/system/tasks/history?limit=10")).status, 403);
+      assert.equal((await scopedApi.request("/api/admin/system/tasks/" + backupTasks[0]._id, "DELETE")).status, 403);
+
+      const tasksOnlySession = await services.auth.createSession(tasksOnly, {
+        get: () => "UTC no-domain",
+        ip: "127.0.0.1"
+      });
+      const tasksOnlyApi = await httpClient(base, tasksOnlySession.token);
+      const empty = await tasksOnlyApi.request("/api/admin/system/tasks/list?limit=20");
+      assert.equal(empty.status, 200);
+      assert.equal(empty.payload.data.items.length, 0);
+      assert.equal((await tasksOnlyApi.request("/api/admin/system/tasks/summary")).payload.data.total, 0);
+      assert.equal((await tasksOnlyApi.request("/api/admin/system/tasks/notifications/preview")).status, 403);
+
+      // The integration restore lab separately proves this marker and stale
+      // flag are written by an actual database restore. Here they travel through
+      // the real scoped HTTP summary and the actual Dashboard, not a stub API.
+      await mongoose.connection.db.collection("taskcentersettings").insertOne({
+        _id: require("../../services/backupFormat").TASK_CENTER_RESTORE_NOTICE_ID,
+        policy: require("../../services/backupFormat").DATABASE_RESTORE_POLICY,
+        lastAttemptAt: new Date()
+      });
+      await SystemTask.updateOne({ _id: coreTasks[0]._id }, { $set: { stale: true } });
+      const flaggedSummary = (await scopedApi.request("/api/admin/system/tasks/summary")).payload.data;
+      assert.equal(flaggedSummary.restoreReviewRequired, true);
+      assert.equal(flaggedSummary.stale, 1);
+      assert.equal(
+        (await tasksOnlyApi.request("/api/admin/system/tasks/summary")).payload.data.restoreReviewRequired,
+        true
+      );
+
+      const settingsOnlySession = await services.auth.createSession(settingsOnly, {
+        get: () => "UTC Task Center settings",
+        ip: "127.0.0.1"
+      });
+      const settingsOnlyApi = await httpClient(base, settingsOnlySession.token);
+      const beforeSettings = await settingsOnlyApi.request("/api/admin/system/tasks/settings");
+      assert.equal(beforeSettings.status, 200);
+      assert.equal(beforeSettings.payload.data.notificationsEnabled, false);
+      const notificationPreview = await settingsOnlyApi.request("/api/admin/system/tasks/notifications/preview");
+      assert.equal(notificationPreview.status, 200);
+      assert.equal(notificationPreview.payload.data.previewOnly, true);
+      assert.equal(notificationPreview.payload.data.sent, false);
+      assert.equal(notificationPreview.payload.data.deliveryAvailable, false);
+      const changedSettings = await settingsOnlyApi.request("/api/admin/system/tasks/settings", "PUT", {
+        successRetentionDays: 60
+      });
+      assert.equal(changedSettings.status, 200);
+      assert.equal(changedSettings.payload.data.successRetentionDays, 60);
+      assert.equal(changedSettings.payload.data.notificationsEnabled, false);
+      assert.equal(changedSettings.payload.data.autoPurgeEnabled, false);
+      assert.equal(changedSettings.payload.data.protectActiveTasks, true);
+      const enabledSettings = await settingsOnlyApi.request("/api/admin/system/tasks/settings", "PUT", {
+        notificationsEnabled: true
+      });
+      assert.equal(enabledSettings.status, 200);
+      assert.equal(enabledSettings.payload.data.notificationsEnabled, true);
+
+      const outsiderSession = await services.auth.createSession(outsider, {
+        get: () => "UTC no grants",
+        ip: "127.0.0.1"
+      });
+      const outsiderApi = await httpClient(base, outsiderSession.token);
+      assert.equal((await outsiderApi.request("/api/admin/system/tasks/list?limit=20")).status, 403);
+      for (const [user, token, expected] of [
+        [scopedReader, scopedSession.token, 2],
+        [outsider, outsiderSession.token, 0]
+      ]) {
+        const socket = await socketClient(base, token, services.realtime);
+        sockets.push(socket);
+        const ack = await socket.request("task-center:watch", true);
+        if (expected) {
+          assert.equal(ack.items.length, expected);
+          assert.ok(ack.items.every(item => item.kind === "core.job"));
+        } else assert.equal(ack.error, "forbidden");
+      }
+
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const page = await browser.newPage();
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      await page.setViewport({ width: 390, height: 735 });
+      await page.setCookie(...(await sessionCookies(base, scopedSession.token)));
+      await page.goto(base + "/admin?tab=tasks", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("[data-task-center-header-toggle]", { timeout: 20000 });
+      await page.click("[data-task-center-header-toggle]");
+      await page.waitForFunction(() => document.querySelectorAll("[data-task-center-header-row]").length === 1, {
+        timeout: 12000
+      });
+      assert.equal(await page.$eval('[data-task-center-header-metric="active"]', element => element.textContent), "1");
+      assert.equal(
+        await page.$$eval("[data-task-center-header-row]", elements =>
+          elements.some(el => el.textContent.includes("Hidden"))
+        ),
+        false
+      );
+      await page.waitForFunction(() => document.querySelectorAll("[data-task-center-row]").length === 2, {
+        timeout: 20000
+      });
+      await page.waitForFunction(() => document.querySelectorAll("[data-task-center-running-row]").length === 1);
+      assert.equal(
+        await page.$eval(
+          "[data-task-center-running-row] .progress-bar",
+          bar => bar.classList.contains("bg-primary") && bar.getAttribute("aria-valuenow") === "37"
+        ),
+        true
+      );
+      assert.equal(
+        await page.$$eval("[data-task-center-row] .progress-bar", bars =>
+          bars.some(bar => bar.classList.contains("bg-success") && bar.getAttribute("aria-valuenow") === "100")
+        ),
+        true
+      );
+      await page.waitForFunction(() => {
+        const warning = document.querySelector("[data-task-center-restore-warning]");
+        return warning && !warning.hidden;
+      });
+      const translations = [require("../../locales/en.json"), require("../../locales/vi.json")];
+      const warningText = await page.$eval("[data-task-center-restore-warning]", element => element.textContent);
+      assert.ok(
+        translations.some(dictionary => dictionary.frontend.task_center_v2.restore_boundary_warning === warningText)
+      );
+      const staleText = await page.$eval(
+        '[data-task-center-row="' + String(coreTasks[0]._id) + '"]',
+        element => element.textContent
+      );
+      assert.ok(translations.some(dictionary => staleText.includes(dictionary.frontend.task_center_v2.stale_badge)));
+      const refreshResponse = page.waitForResponse(response => response.url().includes("/system/tasks/summary"));
+      await page.$eval("[data-task-center-restore-warning]", element => {
+        // Require the real summary repaint, not just the warning left over from
+        // the first load or an unrelated response from the header widget.
+        element.hidden = true;
+        element.previousElementSibling.querySelector("button").click();
+      });
+      assert.equal((await refreshResponse).status(), 200);
+      await page.waitForFunction(() => {
+        const warning = document.querySelector("[data-task-center-restore-warning]");
+        return warning && !warning.hidden;
+      });
+      await page.$eval("details.card.mt-5", element => (element.open = true));
+      assert.equal(await page.$('[data-task-center-insight="settings"]'), null);
+      assert.equal(await page.$$eval("[data-task-center-row] img", elements => elements.length), 0);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+      await page.$eval("[data-task-center-row] button", button => button.click());
+      // The dialog opens with a loading state before its detail request builds
+      // the tabs; an open dialog alone is not evidence that the tabs exist.
+      await page.waitForFunction(() => document.querySelectorAll("dialog[open] .task-center-v2-tab").length === 4, {
+        timeout: 12000
+      });
+      assert.equal(await page.$$eval(".task-center-v2-tab", buttons => buttons[1]?.disabled), true);
+      await page.evaluate(() => document.querySelector('[data-admin-tab="users"]')?.click());
+      await page.waitForSelector("[data-admin-users-body]", { timeout: 12000 });
+      // Navigation replaces the Admin root. The users body can appear before
+      // its renderer finishes and the shared header subscribes again.
+      await page.waitForFunction(
+        () =>
+          document.querySelector("[data-admin-root]")?.dataset.adminView === "users" &&
+          document.querySelector("[data-task-center-header-toggle]") &&
+          window.App?.socket?.listeners("task-center:changed").length === 1,
+        { timeout: 12000 }
+      );
+      assert.equal(await page.evaluate(() => App.socket.listeners("task-center:changed").length), 1);
+      assert.deepEqual(errors, []);
+      await page.close();
+
+      const adminSession = await services.auth.createSession(admin, { get: () => "UTC notice", ip: "127.0.0.1" });
+      const oldNotice = await services.notification.create({
+        userId: admin.id,
+        title: "Earlier result",
+        skipEmail: true,
+        skipPush: true
+      });
+      await services.notification.markRead(admin.id, oldNotice.id, admin);
+      const notice = await services.notification.create({
+        userId: admin.id,
+        taskScope: "backup",
+        titleKey: "notifications.task_backup_failed",
+        messageKey: "notifications.task_result_message",
+        data: { url: "/admin?tab=tasks&task=" + backupTasks[0].id },
+        skipEmail: true,
+        skipPush: true
+      });
+      const personal = await browser.newPage();
+      await personal.setViewport({ width: 1280, height: 820 });
+      await personal.setCookie(...(await sessionCookies(base, adminSession.token)));
+      await personal.goto(base + "/profile", { waitUntil: "domcontentloaded" });
+      await personal.waitForSelector("[data-notification-toggle]", { visible: true });
+      await personal.click("[data-notification-toggle]");
+      await personal.waitForSelector('[data-notification-id="' + oldNotice.id + '"]', { visible: true });
+      await personal.click("[data-notification-unread-only]");
+      await personal.waitForSelector('[data-notification-id="' + oldNotice.id + '"]', { hidden: true });
+      await personal.click('[data-notification-id="' + notice.id + '"]');
+      await personal.waitForFunction(
+        id =>
+          new URLSearchParams(location.search).get("task") === id &&
+          document.querySelector("dialog[open]")?.textContent.includes("Hidden backup task"),
+        { timeout: 15000 },
+        backupTasks[0].id
+      );
+      await personal.close();
+      t.diagnostic("Scoped rows: " + coreTasks.length + "; excluded category rows: " + backupTasks.length);
+    } finally {
+      if (previousUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previousUrl;
+      if (previousConfigs !== undefined) globalThis.configs = previousConfigs;
+      for (const socket of sockets) socket.ws.close();
+      await browser?.close();
+      await services.tasks.stop().catch(() => {});
+      services.realtime.close();
+      await cluster.stop();
+      await cache.stop();
+      if (server?.listening) await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase().catch(() => {});
+      await mongoose.disconnect();
+    }
+  }
+);

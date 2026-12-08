@@ -1,0 +1,372 @@
+const assert = require("node:assert/strict");
+const test = require("node:test");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const services = require("../../services");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const ManagementNode = require("../../models/ManagementNode");
+const policy = require("../../services/urlBlocklist");
+const { sessionCookies, httpClient } = require("../helpers/core-client");
+
+const uri = process.env.URL_BLOCKLIST_TEST_MONGO;
+const endpoint = "/api/admin/security-defense/url-blocklist";
+
+test(
+  "Admin edits and previews a URL rule with scoped access on mobile and desktop",
+  {
+    skip: !uri && "requires URL_BLOCKLIST_TEST_MONGO",
+    timeout: 90000
+  },
+  async t => {
+    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:\d+\/url_blocklist_test$/);
+    await mongoose.connect(uri, { dbName: "url_blocklist_browser_test" });
+    let server, browser;
+    const previousAppUrl = process.env.APP_URL;
+    t.after(async () => {
+      await browser?.close();
+      services.realtime.close();
+      if (server?.listening) await new Promise(resolve => server.close(resolve));
+      await policy.stop();
+      if (previousAppUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previousAppUrl;
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    });
+    await mongoose.connection.dropDatabase();
+    await Config.create([
+      { key: "setup_completed", value: true, type: "boolean" },
+      { key: "analytics_enabled", value: false, type: "boolean" },
+      { key: "security_defense_enabled", value: false, type: "boolean" }
+    ]);
+    await services.config.load();
+    const createUser = (name, role, grants = []) =>
+      User.create({
+        name,
+        username: name,
+        role,
+        email: name + "@example.test",
+        passwordHash: "fixture",
+        permissions: { admin: grants },
+        settings: { loginAlerts: false }
+      });
+    const admin = await createUser("blocklist_admin", "admin");
+    const reader = await createUser("blocklist_reader", "user", ["security.read"]);
+    const outsider = await createUser("blocklist_outsider", "user");
+    const issue = async user =>
+      (await services.auth.createSession(user, { get: () => "URL Blocklist fixture", ip: "127.0.0.1" })).token;
+    const [adminToken, readerToken, outsideToken] = await Promise.all([admin, reader, outsider].map(issue));
+    await policy.init();
+    server = createApp().listen(0, "127.0.0.1");
+    await new Promise(resolve => server.once("listening", resolve));
+    const base = "http://127.0.0.1:" + server.address().port;
+    process.env.APP_URL = base;
+    services.realtime.init(server);
+    const readOnly = await httpClient(base, readerToken);
+    const outside = await httpClient(base, outsideToken);
+    assert.equal((await outside.request(endpoint)).status, 403);
+    assert.equal((await readOnly.request(endpoint)).status, 200);
+    assert.equal(
+      (await readOnly.request(endpoint + "/preview", "POST", { host: "127.0.0.1", path: "/xmlrpc.php" })).status,
+      200
+    );
+    assert.equal((await readOnly.request(endpoint + "/rules", "POST", {})).status, 403);
+    assert.equal((await outside.request(endpoint + "/signals/review")).status, 403);
+    const emptyReviews = await readOnly.request(endpoint + "/signals/review");
+    assert.equal(emptyReviews.status, 200);
+    assert.deepEqual(emptyReviews.payload.data.items, []);
+    assert.equal((await readOnly.request(endpoint + "/signals/" + "a".repeat(64) + "/review", "POST", {})).status, 403);
+    const adminCookies = await sessionCookies(base, adminToken);
+    const cookie = adminCookies.map(({ name, value }) => name + "=" + value).join("; ");
+    assert.equal(
+      (
+        await fetch(base + endpoint + "/rules", {
+          method: "POST",
+          headers: { cookie, "content-type": "application/json" },
+          body: "{}"
+        })
+      ).status,
+      403,
+      "cookie-authenticated writes require CSRF"
+    );
+
+    browser = await puppeteer.launch({
+      executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium",
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+    const errors = [];
+    const press = (page, selector, key) =>
+      page.evaluate(
+        (sel, translation) => {
+          const button = [...document.querySelectorAll(sel)].find(
+            item => item.textContent.trim() === App.t(translation)
+          );
+          if (!button) throw new Error("Button missing: " + translation);
+          button.click();
+        },
+        selector,
+        key
+      );
+
+    for (const [width, theme, lang, writable] of [
+      [320, "light", "vi", true],
+      [390, "dark", "en", true],
+      [1280, "dark", "vi", false]
+    ]) {
+      const context = await browser.createBrowserContext();
+      const page = await context.newPage();
+      page.on("pageerror", error => errors.push(error.message));
+      await page.setViewport({ width, height: 840 });
+      await page.evaluateOnNewDocument(mode => localStorage.setItem("data-bs-theme", mode), theme);
+      const session = writable ? adminCookies : await sessionCookies(base, readerToken);
+      await page.setCookie(...session, { name: "lang", value: lang, url: base });
+      await page.goto(base + "/admin?tab=defense", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("#defense-tab-blocklist");
+      await page.click("#defense-tab-blocklist");
+      await page.waitForFunction(() =>
+        document.querySelector("#defense-pane-blocklist tbody")?.textContent.includes("/xmlrpc.php")
+      );
+      assert.equal(
+        await page.$eval("#defense-tab-blocklist", el => el.textContent),
+        lang === "vi" ? "Danh sách chặn URL" : "URL Blocklist"
+      );
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+      if (width === 320) {
+        await press(page, "#defense-pane-blocklist button", "url_blocklist.add");
+        await page.waitForSelector(".modal.show");
+        const nginxSwitch = ".modal.show .form-switch input";
+        assert.equal(await page.$eval(nginxSwitch, input => input.disabled && !input.checked), true);
+        const nginxChoice = ".modal.show fieldset label:nth-of-type(2) input";
+        await page.click(nginxChoice);
+        assert.equal(await page.$eval(nginxSwitch, input => input.checked), true);
+        await page.click(nginxChoice);
+        assert.equal(await page.$eval(nginxSwitch, input => input.disabled && !input.checked), true);
+        await page.type(".modal.show input.form-control", "/fixture-only");
+        await page.$eval(".modal.show .modal-body > label.d-block .form-check-input", field => {
+          field.checked = true;
+        });
+        await press(page, ".modal.show button", "url_blocklist.save");
+        await page.waitForFunction(() =>
+          document.querySelector("#defense-pane-blocklist tbody").textContent.includes("/fixture-only")
+        );
+        assert.equal((await fetch(base + "/fixture-only?sample=1")).status, 403);
+        await page.waitForSelector(".modal.show", { hidden: true });
+      }
+      if (!writable) {
+        assert.equal(
+          await page.evaluate(() =>
+            [...document.querySelectorAll("#defense-pane-blocklist button")].some(
+              button => button.textContent === App.t("url_blocklist.add")
+            )
+          ),
+          false
+        );
+      }
+      await press(page, "#defense-pane-blocklist button", "url_blocklist.preview");
+      await page.waitForSelector(".modal.show");
+      await page.type(".modal.show input.form-control", "/fixture-only?sample=1");
+      await press(page, ".modal.show button", "url_blocklist.preview");
+      await page.waitForFunction(() =>
+        document.querySelector(".modal.show [role=status]")?.textContent.includes("HTTP 403")
+      );
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(".modal.show", { hidden: true });
+      if (width === 320) {
+        await press(page, "#defense-pane-blocklist button", "url_blocklist.edge_config");
+        await page.waitForSelector(".modal.show");
+        await press(page, ".modal.show button", "url_blocklist.preview");
+        await page.waitForFunction(() =>
+          [...document.querySelectorAll(".modal.show button")].some(
+            button => button.textContent === App.t("url_blocklist.apply_layer", { layer: "Cloudflare" })
+          )
+        );
+        assert.match(await page.$eval(".modal.show details pre", el => el.textContent), /URL Blocklist revision 0/);
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".modal.show", { hidden: true });
+      }
+      if (writable) {
+        await press(page, "#defense-pane-blocklist button", "url_blocklist.automation");
+        await page.waitForFunction(() => !!document.querySelector(".modal.show textarea"));
+        assert.equal(
+          await page.evaluate(() => {
+            const modal = document.querySelector(".modal.show");
+            const labels = [...modal.querySelectorAll("label")];
+            return (
+              ["Nginx", "Cloudflare", App.t("url_blocklist.system")].every(layer =>
+                labels.some(
+                  label => label.textContent.trim() === layer && label.querySelector('input[type="checkbox"]')
+                )
+              ) &&
+              labels.some(
+                label =>
+                  label.textContent.trim() === App.t("url_blocklist.sensitive_enabled") &&
+                  !label.querySelector("input").checked
+              ) &&
+              labels.some(
+                label =>
+                  label.textContent.trim() === App.t("url_blocklist.review_required") &&
+                  !label.querySelector("input").checked
+              )
+            );
+          }),
+          true
+        );
+        await page.keyboard.press("Escape");
+        await page.waitForSelector(".modal.show", { hidden: true });
+      }
+      await page.click("#defense-tab-overview");
+      await page.click("#defense-tab-blocklist");
+      await page.waitForFunction(() =>
+        document.querySelector("#defense-pane-blocklist tbody")?.textContent.includes("/xmlrpc.php")
+      );
+      await context.close();
+    }
+    const adminClient = await httpClient(base, adminToken);
+    const current = (await adminClient.request(endpoint)).payload.data.revision;
+    const edgeOnly = {
+      revision: current,
+      rule: { host: "127.0.0.1", path: "/edge-only-fixture", layers: ["nginx"], enabled: true }
+    };
+    assert.equal((await adminClient.request(endpoint + "/rules", "POST", edgeOnly)).status, 409);
+    assert.equal(
+      (await adminClient.request(endpoint + "/rules", "POST", { ...edgeOnly, confirmedEdgeOnly: true })).status,
+      200
+    );
+    assert.notEqual((await fetch(base + "/edge-only-fixture")).status, 403);
+    const edgeDecision = await adminClient.request(endpoint + "/preview", "POST", {
+      host: "127.0.0.1",
+      path: "/edge-only-fixture"
+    });
+    assert.deepEqual(edgeDecision.payload.data.matches, ["nginx"]);
+    assert.equal((await readOnly.request(endpoint + "/bulk/preview", "POST", {})).status, 403);
+    assert.equal((await readOnly.request(endpoint + "/import/preview", "POST", {})).status, 403);
+    const list = await adminClient.request(endpoint + "/rules?draw=4&length=1&q=fixture-only");
+    assert.equal(list.payload.data.draw, 4);
+    assert.equal(list.payload.data.recordsFiltered, 1);
+    const {
+      revision,
+      data: [item]
+    } = list.payload.data;
+    const batch = { revision, ids: [item.id], action: "disable" };
+    const preview = await adminClient.request(endpoint + "/bulk/preview", "POST", batch);
+    assert.equal(preview.payload.data.items[0].after.enabled, false);
+    const committed = await adminClient.request(endpoint + "/bulk", "POST", { ...batch, confirmed: true });
+    assert.equal(committed.status, 200);
+    assert.equal(committed.payload.data.revision, revision + 1);
+    assert.equal((await adminClient.request(endpoint + "/bulk", "POST", { ...batch, confirmed: true })).status, 409);
+    assert.notEqual((await fetch(base + "/fixture-only")).status, 403);
+    const contents = {
+      revision: committed.payload.data.revision,
+      format: "txt",
+      host: "127.0.0.1",
+      content: "/fixture-import-1\n/fixture-import-2"
+    };
+    const imported = await adminClient.request(endpoint + "/import/preview", "POST", contents);
+    assert.equal(imported.payload.data.items.length, 2);
+    assert.equal(imported.payload.data.errors.length, 0);
+    const saved = await adminClient.request(endpoint + "/import", "POST", { ...contents, confirmed: true });
+    assert.equal(saved.status, 200);
+    const exported = await readOnly.request(endpoint + "/export?format=json&q=fixture-import");
+    assert.equal(JSON.parse(exported.payload.data.data).rules.length, 2);
+    const diff = await readOnly.request(endpoint + "/history/" + contents.revision + "/diff");
+    assert.equal(diff.payload.data.changes.filter(change => change.action === "added").length, 2);
+
+    let head = saved.payload.data.revision;
+    const expiresAt = new Date(Date.now() + 2000).toISOString();
+    const advanced = { host: "127.0.0.1", path: "/fixture-prefix", matchType: "prefix", enabled: true, expiresAt };
+    assert.equal(
+      (await adminClient.request(endpoint + "/rules", "POST", { revision: head, rule: advanced })).status,
+      409
+    );
+    const priorFlag = process.env.URL_BLOCKLIST_V2_POLICY;
+    const priorNodes = process.env.URL_BLOCKLIST_V2_SERVING_NODE_IDS;
+    try {
+      process.env.URL_BLOCKLIST_V2_POLICY = "true";
+      process.env.URL_BLOCKLIST_V2_SERVING_NODE_IDS = "fixture-node";
+      await ManagementNode.create({
+        _id: "fixture-instance",
+        nodeId: "fixture-node",
+        role: "web",
+        lastSeenAt: new Date(),
+        urlBlocklist: { ...policy.status(), capability: 1 }
+      });
+      assert.equal(
+        (await adminClient.request(endpoint + "/rules", "POST", { revision: head, rule: advanced })).status,
+        409
+      );
+      await ManagementNode.updateOne({ _id: "fixture-instance" }, { $set: { urlBlocklist: policy.status() } });
+      const v2 = await adminClient.request(endpoint + "/rules", "POST", { revision: head, rule: advanced });
+      assert.equal(v2.status, 200);
+      head = v2.payload.data.revision;
+      assert.equal((await fetch(base + "/fixture-prefix/child")).status, 403);
+      await ManagementNode.updateOne({ _id: "fixture-instance" }, { $set: { urlBlocklist: policy.status() } });
+      const exception = await adminClient.request(endpoint + "/whitelist", "POST", {
+        revision: head,
+        host: "127.0.0.1",
+        path: "/fixture-prefix/child",
+        method: "GET"
+      });
+      assert.equal(exception.status, 200);
+      assert.notEqual((await fetch(base + "/fixture-prefix/child")).status, 403);
+      assert.equal((await fetch(base + "/fixture-prefix/other")).status, 403);
+      await new Promise(resolve => setTimeout(resolve, Math.max(0, Date.parse(expiresAt) - Date.now() + 25)));
+      assert.notEqual((await fetch(base + "/fixture-prefix/other")).status, 403);
+    } finally {
+      if (priorFlag === undefined) delete process.env.URL_BLOCKLIST_V2_POLICY;
+      else process.env.URL_BLOCKLIST_V2_POLICY = priorFlag;
+      if (priorNodes === undefined) delete process.env.URL_BLOCKLIST_V2_SERVING_NODE_IDS;
+      else process.env.URL_BLOCKLIST_V2_SERVING_NODE_IDS = priorNodes;
+    }
+    const fixtureRows = Array.from({ length: 55 }, (_, index) => ({
+      host: "127.0.0.1",
+      path: "/paging-fixture-" + String(index).padStart(2, "0"),
+      note: "fixture-data-table"
+    }));
+    const seed = await adminClient.request(endpoint + "/import", "POST", {
+      revision: policy.status().verified,
+      format: "json",
+      content: JSON.stringify(fixtureRows),
+      confirmed: true
+    });
+    assert.equal(seed.status, 200);
+    const paging = await browser.createBrowserContext();
+    try {
+      const page = await paging.newPage();
+      page.on("pageerror", error => errors.push(error.message));
+      await page.setViewport({ width: 390, height: 840 });
+      await page.setCookie(...adminCookies, { name: "lang", value: "en", url: base });
+      await page.goto(base + "/admin?tab=defense", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("#defense-tab-blocklist");
+      await page.click("#defense-tab-blocklist");
+      const table = "#defense-pane-blocklist";
+      const next = table + ' [data-table-page="next"]';
+      await page.waitForSelector(next);
+      await page.click(next);
+      await page.waitForFunction(
+        selector => {
+          const row = document.querySelector(selector + " tbody tr");
+          return row?.children[1]?.textContent === "51";
+        },
+        {},
+        table
+      );
+      assert.equal(await page.$eval(table + ' [aria-current="page"]', node => node.textContent), "2");
+      await page.type(table + ' input[type="search"]', "paging-fixture-54");
+      await page.keyboard.press("Enter");
+      await page.waitForFunction(
+        selector => {
+          const rows = document.querySelectorAll(selector + " tbody tr");
+          return rows.length === 1 && rows[0].textContent.includes("/paging-fixture-54");
+        },
+        {},
+        table
+      );
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+    } finally {
+      await paging.close();
+    }
+    assert.deepEqual(errors, []);
+  }
+);

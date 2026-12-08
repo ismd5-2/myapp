@@ -1,0 +1,648 @@
+import copy
+from contextlib import ExitStack
+import importlib.util
+import io
+import json
+import os
+from pathlib import Path
+import tempfile
+import subprocess
+import sys
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+spec = importlib.util.spec_from_file_location("aws_release", ROOT / "scripts/ci/aws-source-release.py")
+release = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(release)
+OLD = "a" * 40
+NEW = "b" * 40
+IMAGE = "sha256:" + "c" * 64
+OLD_IMAGE = "sha256:" + "d" * 64
+
+# The release coordinator derives its repository from the environment (never a
+# hardcoded transfer-specific owner); give the fixture a valid one.
+os.environ.setdefault("UPDATE_GITHUB_REPOSITORY", "issha4/myapp")
+
+
+def fixture():
+    blueprint = json.loads((ROOT / "ops/production/aws-source-compose.json").read_text())
+    raw = copy.deepcopy(blueprint)
+    for name, service in raw["services"].items():
+        service["image"] = OLD_IMAGE if name in release.APPLICATION else "reviewed-" + name
+        for key in service.get("environment", {}):
+            service["environment"][key] = "synthetic-value"
+        volumes = []
+        for mount in service.get("volumes", []):
+            for variable, value in (("QUANGIT_APP_ROOT", "/www/wwwroot/quangit.pro"),
+                                    ("QUANGIT_UPDATE_KEY_FILE", "/www/server/app-update/id_ed25519"),
+                                    ("QUANGIT_MONGO_INIT_FILE", release.MONGO_INIT)):
+                mount = mount.replace("${" + variable + ":?required}", value)
+            volumes.append(mount)
+        service["volumes"] = volumes
+    return raw, blueprint
+
+
+class FakeRuntime:
+    def __init__(self, fail="", incompatible=False):
+        self.events = []
+        self.fail = fail
+        self.incompatible = incompatible
+        self.state = "old"
+        self.source = OLD
+        self.image = OLD_IMAGE
+        self.compose, _ = fixture()
+        self.original = copy.deepcopy(self.compose)
+
+    def event(self, name):
+        self.events.append(name)
+        if name == self.fail:
+            self.fail = ""
+            raise release.Blocked("injected_" + name)
+
+    def recheck(self): self.event("recheck")
+    def prepare_journal(self, image, sha):
+        self.event("backup")
+        return {"old_sha": OLD, "sha": sha, "image": image}
+    def mark(self, journal, state):
+        self.state = state
+        self.event("mark_" + state)
+    def fleet(self, action): self.event("fleet_" + action)
+    def stop_worker(self): self.event("stop_worker")
+    def editor_baseline(self): self.event("editor")
+    def checkout(self, sha):
+        self.source = sha
+        self.event("checkout")
+    def activate_compose(self, image):
+        self.compose = release.candidate(self.compose, image)
+        self.event("compose")
+    def start(self, name):
+        self.image = IMAGE
+        self.event("start_" + name)
+    def ready(self, name, sha): self.event("ready_" + name)
+    def verify(self, image, sha): self.event("verify")
+    def smoke(self, sha): self.event("smoke")
+    def install_helpers(self): self.event("helpers")
+    def restore(self, journal):
+        self.state = "recovery_required"
+        self.event("stop_both_writers")
+        self.event("audit_old_migrations")
+        if self.incompatible:
+            raise release.Blocked("migration_incompatible")
+        self.event("restore_images_without_build")
+        self.compose = copy.deepcopy(self.original)
+        self.image = OLD_IMAGE
+        self.source = OLD
+        self.state = "rolled_back"
+
+
+class SourceReleaseTests(unittest.TestCase):
+    def test_public_fleet_recovery_uses_journal_context_and_restores_baseline_verifier(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            helper = directory / "host" / "verify-release-ci.php"
+            candidate = directory / "scripts" / "verify-release-ci.php"
+            helper.parent.mkdir()
+            candidate.parent.mkdir()
+            helper.write_bytes(b"baseline verifier")
+            helper.chmod(0o600)
+            candidate.write_bytes(b"tested recovery verifier")
+            runtime = release.Production(OLD)
+            runtime.public_recovery_source = NEW
+            journal = {"sha": OLD}
+            expected_env = {"QUANGIT_PUBLIC_RECOVERY_TARGET": OLD, "QUANGIT_PUBLIC_RECOVERY_SOURCE": NEW}
+            def fleet_end(*args, **kwargs):
+                self.assertEqual(args, ("php", str(release.FLEET), "--release", "end"))
+                self.assertEqual(kwargs["extra_env"], expected_env)
+                self.assertEqual(helper.read_bytes(), b"tested recovery verifier")
+                raise release.Blocked("fleet_release_end_blocked")
+            with patch.object(release, "HOST_UPDATE", helper.parent), patch.object(release, "ROOT", directory), \
+                    patch.object(runtime, "command", side_effect=fleet_end):
+                with self.assertRaisesRegex(release.Blocked, "fleet_release_end_blocked"):
+                    runtime.finish_recovery_fleet(journal)
+                self.assertEqual(helper.read_bytes(), b"baseline verifier")
+                self.assertEqual(helper.stat().st_mode & 0o777, 0o600)
+                with patch.object(runtime, "fleet") as legacy:
+                    runtime.finish_recovery_fleet({**journal, "previous_editor": {"base": OLD}})
+                    legacy.assert_called_once_with("end")
+
+    def test_public_source_stages_verified_ci_helper_under_release_cleanup(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary)
+            helper = directory / "host" / "verify-release-ci.php"
+            candidate = directory / "scripts" / "verify-release-ci.php"
+            helper.parent.mkdir()
+            candidate.parent.mkdir()
+            helper.write_bytes(b"previous verifier")
+            helper.chmod(0o600)
+            candidate.write_bytes(b"verified candidate")
+            env = {"UPDATE_GITHUB_REPOSITORY": "ismd5-2/myapp",
+                   "QUANGIT_DEPLOY_WORKFLOW": "1", "QUANGIT_CI_VERIFIED_SHA": NEW}
+            with patch.dict(os.environ, env), patch.object(release, "HOST_UPDATE", helper.parent), \
+                    patch.object(release, "ROOT", directory):
+                runtime = release.Production(NEW)
+                with patch.object(runtime, "command", side_effect=release.Blocked("ci_not_passed")), ExitStack() as stack:
+                    with self.assertRaisesRegex(release.Blocked, "ci_not_passed"):
+                        runtime.stage_public_ci_verifier(stack)
+                self.assertEqual(helper.read_bytes(), b"previous verifier")
+                with patch.object(runtime, "command", return_value="verified") as verify:
+                    with ExitStack() as stack:
+                        runtime.stage_public_ci_verifier(stack)
+                        self.assertEqual(helper.read_bytes(), b"verified candidate")
+                    self.assertEqual(helper.read_bytes(), b"previous verifier")
+                    verify.assert_called_once_with("php", str(candidate), NEW)
+                    with ExitStack() as stack:
+                        runtime.stage_public_ci_verifier(stack)
+                        stack.pop_all()
+                    self.assertEqual(helper.read_bytes(), b"verified candidate")
+                with patch.dict(os.environ, {"QUANGIT_CI_VERIFIED_SHA": OLD}), ExitStack() as stack:
+                    with self.assertRaisesRegex(release.Blocked, "public_source_context_rejected"):
+                        runtime.stage_public_ci_verifier(stack)
+
+    def test_backup_journal_uses_verified_receipt_among_application_logs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            compose = root / "compose.json"
+            compose.write_text("{}")
+            state = root / "journal"
+            state.mkdir()
+            runtime = release.Production(NEW)
+            runtime.old = OLD
+            runtime.lease = "synthetic-lease"
+            runtime.states = {name: {"Image": OLD_IMAGE, "Id": name + "-id"}
+                              for name in (*release.APPLICATION, *release.DATA)}
+            runtime.git = lambda *args: ""
+            receipt = {"id": "fixture-001", "createdAt": "2026-11-29T14:00:00Z",
+                       "checksummed": True, "filesVerified": True}
+            def command(*args, **kwargs):
+                if args[:2] == ("docker", "exec"):
+                    self.assertIn(release.BACKUP_RECEIPT_PREFIX.encode(), kwargs["data"])
+                    return ('{"level":"info","message":"backup_started"}\n'
+                            + release.BACKUP_RECEIPT_PREFIX + json.dumps(receipt) + '\n'
+                            + '{"level":"info","message":"backup_finished"}')
+                return ""
+            runtime.command = command
+            with patch.object(release, "STATE", state), patch.object(release, "COMPOSE", compose), patch.object(release, "HOST_UPDATE", root):
+                journal = runtime.prepare_journal(IMAGE, NEW)
+            self.assertEqual(journal["backup"], receipt)
+            self.assertTrue((Path(journal["directory"]) / "compose.before.json").is_file())
+
+    def test_missing_ambiguous_or_unverified_backup_receipt_blocks_journal(self):
+        prefix = release.BACKUP_RECEIPT_PREFIX
+        verified = prefix + '{"id":"fixture-001","checksummed":true,"filesVerified":true}'
+        for output in (
+            '{"id":"fixture-001","checksummed":true,"filesVerified":true}',
+            verified + "\n" + verified,
+            prefix + '{broken',
+            prefix + '[]',
+            prefix + '{"id":"fixture-001","checksummed":true,"filesVerified":false}',
+            prefix + '{"id":"","checksummed":true,"filesVerified":true}',
+        ):
+            with self.subTest(output=output), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                runtime = release.Production(NEW)
+                runtime.states = {name: {"Image": OLD_IMAGE} for name in release.APPLICATION}
+                runtime.command = lambda *args, **kwargs: output if args[:2] == ("docker", "exec") else ""
+                with patch.object(release, "STATE", root), self.assertRaisesRegex(release.Blocked, "verified_backup_"):
+                    runtime.prepare_journal(IMAGE, NEW)
+                self.assertEqual(list(root.iterdir()), [])
+
+    def test_editor_rollout_preserves_canonical_checkout_and_host_helpers(self):
+        runtime = FakeRuntime()
+        runtime.editor = {"sha": NEW}
+        release.rollout(runtime, IMAGE, NEW)
+        self.assertEqual(runtime.source, OLD)
+        self.assertEqual(runtime.image, IMAGE)
+        self.assertNotIn("checkout", runtime.events)
+        self.assertNotIn("helpers", runtime.events)
+        self.assertIn("verify", runtime.events)
+        self.assertIn("smoke", runtime.events)
+        self.assertEqual(runtime.state, "active")
+
+    def test_editor_failure_restores_preceding_images(self):
+        runtime = FakeRuntime(fail="ready_app")
+        runtime.editor = {"sha": NEW}
+        with self.assertRaisesRegex(release.Blocked, "injected_ready_app"):
+            release.rollout(runtime, IMAGE, NEW)
+        self.assertEqual(runtime.image, OLD_IMAGE)
+        self.assertEqual(runtime.state, "rolled_back")
+
+    def php_failure(self, args, output, expected):
+        private = "synthetic-private-value-do-not-log"
+        failure = subprocess.CalledProcessError(1, args, output=output, stderr=private.encode())
+        with patch.object(release.subprocess, "run", side_effect=failure):
+            with self.assertRaises(release.Blocked) as caught:
+                release.Production(NEW).command(*args)
+        self.assertEqual(str(caught.exception), expected)
+        self.assertNotIn(private, str(caught.exception))
+
+    def test_editor_gate_and_fleet_finish_expose_safe_failures(self):
+        runtime = release.Production(NEW)
+        with patch.object(runtime, "command") as command:
+            runtime.fleet_gate()
+            command.assert_called_once_with("php", str(release.FLEET), "--gate")
+            runtime.editor = {"sha": NEW}
+            runtime.fleet_gate()
+            command.assert_called_with("php", str(release.FLEET), "--gate", "editor-local")
+        self.php_failure(("php", str(release.FLEET), "--gate", "editor-local"),
+                         b'{"error":{"code":"editor_local_requires_single_primary"}}',
+                         "fleet_gate_blocked:editor_local_requires_single_primary")
+        self.php_failure(("php", str(release.FLEET), "--release", "end"),
+                         b'{"error":{"code":"exact_release_ci_required","detail":"synthetic-private-value-do-not-log"}}',
+                         "fleet_release_end_blocked:exact_release_ci_required")
+        self.php_failure(("php", str(release.FLEET), "--release", "end"),
+                         b'{"error":{"code":"synthetic-private-value-do-not-log"}}',
+                         "fleet_release_end_command_failed")
+
+    def test_fleet_pause_is_reported_without_raw_private_detail(self):
+        self.php_failure(("php", str(release.FLEET), "--gate"),
+                         json.dumps({"error": {"code": "fleet_auto_update_paused",
+                                               "detail": "synthetic-private-value-do-not-log"}}).encode(),
+                         "fleet_gate_blocked:fleet_auto_update_paused")
+
+    def test_known_fleet_admission_rejections_keep_their_codes_and_remain_blocked(self):
+        for code in ("fleet_rollout_incomplete", "fleet_operation_in_progress", "fleet_policy_unavailable",
+                     "host_operation_busy", "php_curl_required"):
+            with self.subTest(code=code):
+                self.php_failure(("php", str(release.FLEET), "--gate"),
+                                 json.dumps({"error": {"code": code}}), "fleet_gate_blocked:" + code)
+
+    def test_release_ci_rejection_has_separate_safe_context(self):
+        for reason in ("github_ci_unavailable", "github_ci_token_missing", "ci_not_passed"):
+            self.php_failure(("php", str(release.HOST_UPDATE / "verify-release-ci.php"), NEW),
+                             json.dumps({"verified": False, "reason": reason}), "release_ci_blocked:" + reason)
+
+    def test_unknown_malformed_or_oversized_php_output_cannot_escape_into_errors(self):
+        for output in (b"raw synthetic-private-value-do-not-log", b"[]", b"null", b"\xff", None,
+                       json.dumps({"error": {"code": "synthetic-private-value-do-not-log"}}),
+                       json.dumps({"error": {"code": "fleet_rollout_incomplete"}, "detail": "x" * 17000})):
+            self.php_failure(("php", str(release.FLEET), "--gate"), output, "fleet_gate_command_failed")
+
+    def test_failed_gate_cannot_pass_by_printing_a_success_payload(self):
+        self.php_failure(("php", str(release.FLEET), "--gate"), b'{"allowed":true}', "fleet_gate_command_failed")
+
+    def test_successful_gate_keeps_its_existing_output_and_transport(self):
+        args = ("php", str(release.FLEET), "--gate")
+        for payload in (b'{"allowed":true}', b'{"configured":false}'):
+            with patch.object(release.subprocess, "run", return_value=subprocess.CompletedProcess(args, 0, payload, b"")) as run:
+                self.assertEqual(release.Production(NEW).command(*args), payload.decode())
+                self.assertTrue(run.call_args.kwargs["check"])
+
+    def test_local_subprocess_does_not_inherit_forced_ssh_command(self):
+        with patch.dict(os.environ, {"SSH_ORIGINAL_COMMAND": "editor-apply fixture", "QUANGIT_CHILD_FIXTURE": "kept"}):
+            output = release.Production(NEW).command(
+                sys.executable, "-c",
+                "import os; print('SSH_ORIGINAL_COMMAND' in os.environ, os.environ['QUANGIT_CHILD_FIXTURE'])",
+            )
+            self.assertEqual(output, "False kept")
+            self.assertEqual(os.environ["SSH_ORIGINAL_COMMAND"], "editor-apply fixture")
+
+    def test_capacity_failures_report_only_known_diagnostic_codes(self):
+        reserve = ("php", str(release.ADMIN_OPERATIONS), "admin-operations", "capacity-reserve")
+        cleanup = (*reserve[:-1], "capacity-release")
+        self.php_failure(reserve, b'{"error":"insufficient_capacity"}', "capacity_reserve_blocked:insufficient_capacity")
+        self.php_failure(cleanup, b'{"error":"lease_owner"}', "capacity_release_blocked:lease_owner")
+        self.php_failure(reserve, b'{"error":"synthetic-private-value-do-not-log"}', "capacity_reserve_command_failed")
+
+    def test_capacity_cleanup_cannot_mask_the_failure_or_release_an_active_recovery_lease(self):
+        runtime = release.Production(NEW)
+        runtime.lease = "c" * 32
+        with tempfile.TemporaryDirectory() as root, patch.object(release, "STATE", Path(root)):
+            state = Path(root) / "state.json"
+            state.write_text(json.dumps({"state": "recovery_required"}))
+            with patch.object(runtime, "command") as command:
+                runtime.release_capacity()
+                command.assert_not_called()
+
+            state.write_text(json.dumps({"state": "active"}))
+            with patch.object(runtime, "command", side_effect=release.Blocked("capacity_release_command_failed")) as command:
+                with patch("sys.stderr", new_callable=io.StringIO) as log:
+                    with self.assertRaisesRegex(release.Blocked, "first_failure"):
+                        try:
+                            raise release.Blocked("first_failure")
+                        finally:
+                            runtime.release_capacity()
+                self.assertIn("lease expires automatically", log.getvalue())
+                self.assertEqual(command.call_args.args[-1], "capacity-release")
+
+    def test_other_command_failures_never_include_arguments_or_output(self):
+        self.php_failure(("docker", "inspect", "synthetic-private-value-do-not-log"),
+                         b"synthetic-private-value-do-not-log", "command_failed:docker")
+
+    def test_audited_live_contract_is_accepted_without_embedding_credentials(self):
+        raw, blueprint = fixture()
+        release.contract(raw, blueprint)
+        self.assertNotIn("synthetic-value", json.dumps(blueprint))
+
+    def test_ci_observation_overlay_is_app_only_read_only_and_preserved(self):
+        raw, blueprint = fixture()
+        template = release.module("production-compose-template")
+        app = raw["services"]["app"]
+        app["environment"].update(template.OBSERVATION_ENV)
+        app["volumes"].append(template.OBSERVATION_MOUNT)
+        before = copy.deepcopy(raw)
+        release.contract(raw, blueprint)
+        self.assertEqual(raw, before)
+        proposed = release.candidate(raw, IMAGE)
+        release.scope(raw, proposed, IMAGE)
+        self.assertIn(template.OBSERVATION_MOUNT, proposed["services"]["app"]["volumes"])
+        self.assertEqual(proposed["services"]["app"]["environment"]["CI_COORDINATOR_OBSERVE"], "true")
+        for invalid_mount in (None, template.OBSERVATION_MOUNT.removesuffix(":ro"),
+                              template.OBSERVATION_MOUNT.replace("/var/lib/", "/tmp/")):
+            with self.subTest(mount=invalid_mount):
+                invalid = copy.deepcopy(raw)
+                volumes = invalid["services"]["app"]["volumes"]
+                volumes.pop()
+                if invalid_mount is not None:
+                    volumes.append(invalid_mount)
+                with self.assertRaisesRegex(Exception, "invalid CI observation overlay"):
+                    release.contract(invalid, blueprint)
+        raw["services"]["vps-manager"]["volumes"].append(template.OBSERVATION_MOUNT)
+        with self.assertRaisesRegex(Exception, "unknown or unsafe production bind target"):
+            release.contract(raw, blueprint)
+
+    def test_task_journal_overlay_requires_both_writers_and_exact_mounts(self):
+        raw, blueprint = fixture()
+        template = release.module("production-compose-template")
+        for name in template.TASK_JOURNAL_SERVICES:
+            service = raw["services"][name]
+            service["environment"].update(template.TASK_JOURNAL_ENV)
+            service["volumes"].extend(template.TASK_JOURNAL_MOUNTS)
+        release.contract(raw, blueprint)
+        proposed = release.candidate(raw, IMAGE)
+        release.scope(raw, proposed, IMAGE)
+        for name in template.TASK_JOURNAL_SERVICES:
+            self.assertEqual(proposed["services"][name]["volumes"][-2:], list(template.TASK_JOURNAL_MOUNTS))
+        for invalid_mount in (None, template.TASK_JOURNAL_MOUNTS[-1].replace(":ro", ":rw")):
+            with self.subTest(mount=invalid_mount):
+                invalid = copy.deepcopy(raw)
+                volumes = invalid["services"]["vps-manager"]["volumes"]
+                volumes.pop()
+                if invalid_mount is not None:
+                    volumes.append(invalid_mount)
+                with self.assertRaisesRegex(Exception, "invalid task journal overlay"):
+                    release.contract(invalid, blueprint)
+        invalid = copy.deepcopy(raw)
+        invalid["services"]["app"]["environment"]["TASK_JOURNAL_HMAC_KEY"] = "plaintext-key"
+        with self.assertRaisesRegex(Exception, "invalid task journal overlay"):
+            release.contract(invalid, blueprint)
+
+    def test_same_contract_does_not_allow_a_different_host_key_bind(self):
+        raw, blueprint = fixture()
+        raw["services"]["app"]["volumes"][-1] = "/tmp/attacker:/run/secrets/system_update_key:ro"
+        with self.assertRaisesRegex(release.Blocked, "host_bind"):
+            release.contract(raw, blueprint)
+
+    def test_changed_blueprint_is_not_an_admission(self):
+        raw, blueprint = fixture()
+        blueprint["services"]["mongodb"]["ulimits"]["nofile"]["soft"] = 1
+        with self.assertRaisesRegex(release.Blocked, "blueprint"):
+            release.contract(raw, blueprint)
+
+    def test_candidate_changes_exactly_the_two_application_images(self):
+        raw, _ = fixture()
+        proposed = release.candidate(raw, IMAGE)
+        release.scope(raw, proposed, IMAGE)
+        self.assertEqual(proposed["services"]["mongodb"], raw["services"]["mongodb"])
+        self.assertEqual(proposed["services"]["redis"], raw["services"]["redis"])
+        self.assertEqual(raw, fixture()[0])
+
+    def test_mutable_image_is_rejected(self):
+        for value in ("latest", "mongo:8", "sha256:abc", "ghcr.io/isbase64/myapp:main"):
+            with self.subTest(value=value), self.assertRaises(release.Blocked):
+                release.candidate(fixture()[0], value)
+
+    def test_protected_fields_cannot_change_in_candidate(self):
+        base, _ = fixture()
+        mutations = [
+            lambda c: c["services"]["mongodb"].update(image=IMAGE),
+            lambda c: c["services"]["mongodb"]["ulimits"]["nofile"].update(soft=100),
+            lambda c: c["services"]["mongodb"]["volumes"].append("other:/data/else"),
+            lambda c: c["services"]["redis"].update(command=["redis-server"]),
+            lambda c: c["services"]["app"]["environment"].update(JWT_SECRET="changed"),
+            lambda c: c["services"]["app"].update(ports=["0.0.0.0:3000:3000"]),
+            lambda c: c["services"]["vps-manager"].update(command=["node", "other.js"]),
+            lambda c: c["volumes"].update(mongodb_data={"external": True}),
+        ]
+        for mutate in mutations:
+            proposed = release.candidate(base, IMAGE)
+            mutate(proposed)
+            with self.assertRaisesRegex(release.Blocked, "non_application"):
+                release.scope(base, proposed, IMAGE)
+
+    def test_success_orders_fence_backup_writers_and_ready_before_commit(self):
+        runtime = FakeRuntime()
+        release.rollout(runtime, IMAGE, NEW)
+        self.assertEqual(runtime.state, "active")
+        self.assertEqual(runtime.source, NEW)
+        e = runtime.events
+        for first, second in (("backup", "mark_transitioning"), ("mark_transitioning", "fleet_begin"),
+                              ("stop_worker", "checkout"), ("ready_app", "start_vps-manager"),
+                              ("verify", "smoke"), ("smoke", "fleet_end"), ("fleet_end", "mark_active")):
+            self.assertLess(e.index(first), e.index(second))
+
+    def test_failures_after_ambiguous_mutation_restore_old_source_and_compose(self):
+        phases = ("mark_transitioning", "fleet_begin", "stop_worker", "editor", "checkout", "compose",
+                  "start_app", "ready_app", "start_vps-manager", "verify", "smoke", "helpers", "fleet_end",
+                  "mark_active")
+        for phase in phases:
+            with self.subTest(phase=phase):
+                runtime = FakeRuntime(fail=phase)
+                with self.assertRaises(release.Blocked):
+                    release.rollout(runtime, IMAGE, NEW)
+                self.assertEqual(runtime.state, "rolled_back")
+                self.assertEqual(runtime.source, OLD)
+                self.assertEqual(runtime.image, OLD_IMAGE)
+                self.assertEqual(runtime.compose, runtime.original)
+
+    def test_no_rollback_or_source_change_when_backup_or_recheck_fails(self):
+        for phase in ("recheck", "backup"):
+            runtime = FakeRuntime(fail=phase)
+            with self.assertRaises(release.Blocked):
+                release.rollout(runtime, IMAGE, NEW)
+            self.assertNotIn("fleet_begin", runtime.events)
+            self.assertNotIn("stop_both_writers", runtime.events)
+            self.assertEqual(runtime.source, OLD)
+
+    def test_incompatible_migration_keeps_old_writers_stopped(self):
+        runtime = FakeRuntime(fail="smoke", incompatible=True)
+        with self.assertRaisesRegex(release.Blocked, "migration_incompatible"):
+            release.rollout(runtime, IMAGE, NEW)
+        self.assertEqual(runtime.state, "recovery_required")
+        self.assertIn("stop_both_writers", runtime.events)
+        self.assertNotIn("restore_images_without_build", runtime.events)
+
+    def test_production_start_has_no_database_or_build_variant(self):
+        runtime = release.Production(NEW)
+        calls = []
+        runtime.compose = lambda *args: calls.append(args)
+        for service in release.DATA:
+            with self.assertRaisesRegex(release.Blocked, "database_start"):
+                runtime.start(service)
+        self.assertFalse(calls)
+        runtime.start("app")
+        self.assertEqual(calls, [("up", "-d", "--no-deps", "--no-build", "--pull", "never", "app")])
+
+    def test_nginx_helper_install_is_bound_to_checked_out_release_and_private(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(release, "APP", ROOT), patch.object(release, "HOST_UPDATE", Path(temporary)):
+            runtime = release.Production(NEW)
+            runtime.git = lambda *args: NEW
+            runtime.restart_watch = lambda: None
+            calls = []
+            runtime.command = lambda *args, **kwargs: calls.append(args) or json.dumps({"version": 1, "status": "provisioned"})
+            runtime.install_helpers()
+            self.assertEqual(calls, [("/usr/bin/python3", str(Path(temporary) / "nginx-manager-host.py"), "--provision")])
+            helper = Path(temporary) / "nginx-manager-host.py"
+            marker = Path(temporary) / "nginx-manager-release"
+            self.assertEqual(helper.read_bytes(), (ROOT / "scripts/nginx-manager-host.py").read_bytes())
+            self.assertEqual(marker.read_text(), NEW + "\n")
+            self.assertEqual(helper.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+
+    def test_failed_policy_provision_is_not_certified(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(release, "APP", ROOT), patch.object(release, "HOST_UPDATE", Path(temporary)):
+            runtime = release.Production(NEW)
+            runtime.git = lambda *args: NEW
+            runtime.command = lambda *args, **kwargs: json.dumps({"version": 1, "status": "unsupported"})
+            runtime.restart_watch = lambda: self.fail("must not restart watcher after failed provisioning")
+            with self.assertRaisesRegex(release.Blocked, "nginx_policy_provision_failed"):
+                runtime.install_helpers()
+
+    def test_mismatched_source_cannot_install_any_helpers(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(release, "HOST_UPDATE", Path(temporary)):
+            runtime = release.Production(NEW)
+            runtime.git = lambda *args: OLD
+            with self.assertRaisesRegex(release.Blocked, "helper_source_release_mismatch"):
+                runtime.install_helpers()
+            self.assertEqual(list(Path(temporary).iterdir()), [])
+
+    def test_nginx_recovery_restores_previous_helper_marker_or_removes_new_ones(self):
+        for previous in ["present", "absent"]:
+            with self.subTest(previous=previous):
+                self.real_restore(False, nginx=previous)
+
+    def test_atomic_compose_is_private_and_refuses_symlinks(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "compose.json"
+            release.atomic(path, b"private-compose")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            link = Path(directory) / "link"
+            link.symlink_to(path)
+            with self.assertRaisesRegex(release.Blocked, "symlink"):
+                release.atomic(link, b"changed")
+            self.assertEqual(path.read_bytes(), b"private-compose")
+
+    def test_invalid_identity_is_rejected_before_inspection(self):
+        runtime = FakeRuntime()
+        with self.assertRaises(release.Blocked):
+            release.rollout(runtime, IMAGE, "main")
+        self.assertFalse(runtime.events)
+
+    def real_restore(self, incompatible, nginx=None):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            directory = root / (NEW + "-" + "0" * 32)
+            directory.mkdir()
+            (directory / "helpers").mkdir()
+            host_update = root / "host-helpers"
+            host_update.mkdir()
+            if nginx:
+                for name in ["nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json"]:
+                    (host_update / name).write_bytes(b"candidate")
+                    if nginx == "present":
+                        saved = directory / "helpers" / name
+                        saved.write_bytes(b"old-" + name.encode())
+                        saved.chmod(0o600)
+            base, _ = fixture()
+            before = json.dumps(base).encode()
+            (directory / "compose.before.json").write_bytes(before)
+            (directory / "migrations.before").write_text("old-manifest\n")
+            current = root / "compose.json"
+            current.write_text(json.dumps(release.candidate(base, IMAGE)))
+            runtime = release.Production(NEW)
+            journal = {"directory": str(directory), "old_sha": OLD, "sha": NEW,
+                       "old_images": {name: OLD_IMAGE for name in release.APPLICATION},
+                       "data_ids": {name: name + "-original" for name in release.DATA},
+                       "helper_absent": ["nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json"] if nginx == "absent" else []}
+            events = []
+            def compose(*args, **kwargs):
+                events.append(args)
+                if args[0] == "run" and incompatible:
+                    raise release.Blocked("incompatible_database_history")
+                return ""
+            def command(*args, **kwargs):
+                if args[:2] == ("docker", "inspect"):
+                    service = args[2].removeprefix("quangitpro-").removesuffix("-1")
+                    return json.dumps([{"Image": OLD_IMAGE, "Id": service + "-original"}])
+                return "[]"
+            runtime.compose = compose
+            runtime.command = command
+            runtime.mark = lambda journal, state: events.append(("state", state))
+            runtime.checkout = lambda sha: events.append(("checkout", sha))
+            runtime.ready = lambda name, sha: events.append(("ready", name, sha))
+            runtime.fleet = lambda action: events.append(("fleet", action))
+            runtime.restart_watch = lambda: events.append(("restart_watch",))
+            with patch.object(release, "STATE", root), patch.object(release, "COMPOSE", current), patch.object(release, "HOST_UPDATE", host_update):
+                if incompatible:
+                    with self.assertRaisesRegex(release.Blocked, "incompatible_database_history"):
+                        runtime.restore(journal)
+                    self.assertFalse(any(e[0] in ("up", "checkout", "fleet") for e in events))
+                    self.assertNotEqual(current.read_bytes(), before)
+                else:
+                    runtime.restore(journal)
+                    self.assertEqual(current.read_bytes(), before)
+                    ups = [e for e in events if e[0] == "up"]
+                    self.assertEqual([e[-1] for e in ups], ["app", "vps-manager"])
+                    self.assertTrue(all("--no-build" in e and "--no-deps" in e for e in ups))
+                    self.assertIn(("state", "rolled_back"), events)
+                    if nginx:
+                        for name in ["nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json"]:
+                            if nginx == "present":
+                                self.assertEqual((host_update / name).read_bytes(), b"old-" + name.encode())
+                                self.assertEqual((host_update / name).stat().st_mode & 0o777, 0o600)
+                            else:
+                                self.assertFalse((host_update / name).exists())
+                stops = [e for e in events if e[0] == "stop"]
+                self.assertEqual(stops, [("stop", "app", "vps-manager")])
+                self.assertLess(events.index(stops[0]), next(i for i,e in enumerate(events) if e[0] == "run"))
+
+    def test_actual_recovery_stops_both_writers_and_restores_without_building_database(self):
+        self.real_restore(False)
+
+    def test_actual_recovery_does_not_start_old_images_across_incompatible_database_history(self):
+        self.real_restore(True)
+
+    def semantics_fixture(self):
+        expected = {"command": ["node", "server.js"], "environment": {"JWT_SECRET": "keep-private"},
+                    "networks": {"default": {}}, "ports": [{"target": 3000, "published": "3000", "host_ip": "127.0.0.1"}]}
+        resolved = {"services": {"app": expected}, "networks": {"default": {"name": "quangitpro_default"}}}
+        states = {"app": {"Config": {"Cmd": ["node", "server.js"], "Env": ["JWT_SECRET=keep-private"]},
+                          "HostConfig": {"PortBindings": {"3000/tcp": [{"HostIp": "127.0.0.1", "HostPort": "3000"}]}},
+                          "NetworkSettings": {"Networks": {"quangitpro_default": {}}}}}
+        return resolved, states
+
+    def test_actual_runtime_semantics_match_without_logging_secrets(self):
+        resolved, states = self.semantics_fixture()
+        release.runtime_semantics(resolved, states)
+
+    def test_environment_drift_rejects_without_echoing_the_rejected_credential(self):
+        resolved, states = self.semantics_fixture()
+        states["app"]["Config"]["Env"] = ["JWT_SECRET=unexpected-secret"]
+        with self.assertRaises(release.Blocked) as error:
+            release.runtime_semantics(resolved, states)
+        self.assertNotIn("unexpected-secret", str(error.exception))
+        self.assertNotIn("keep-private", str(error.exception))
+
+    def test_unexpected_public_port_or_network_is_rejected(self):
+        for field in ("port", "network", "privileged", "command"):
+            resolved, states = self.semantics_fixture()
+            if field == "port": states["app"]["HostConfig"]["PortBindings"]["3000/tcp"][0]["HostIp"] = "0.0.0.0"
+            if field == "network": states["app"]["NetworkSettings"]["Networks"]["unexpected"] = {}
+            if field == "privileged": states["app"]["HostConfig"]["Privileged"] = True
+            if field == "command": states["app"]["Config"]["Cmd"] = ["node", "other.js"]
+            with self.assertRaises(release.Blocked): release.runtime_semantics(resolved, states)
+
+
+if __name__ == "__main__":
+    with patch("sys.stdout", new=io.StringIO()):
+        unittest.main(verbosity=2)
