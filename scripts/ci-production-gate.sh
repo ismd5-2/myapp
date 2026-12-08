@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Authorize a production deploy for exactly one merged, fully tested main commit.
-# Deliberately fail closed: no PR provenance / CI / VPS3 lab evidence => no deploy.
+# Require PR provenance, CI and system Lab evidence before deployment.
 set -Eeuo pipefail
 
 : "${GITHUB_REPOSITORY:?GitHub repository is required}"
@@ -132,6 +132,9 @@ check_lab_jobs() {
     all(.jobs[]; .run_id == $id and .run_attempt == $attempt) and
     ([.jobs[] | select(.name == "Quangpro system validation" and
       .status == "completed" and .conclusion == "success" and
+      (.runner_id | type == "number" and . > 0) and .labels == ["ubuntu-24.04"] and
+      (.steps | any(.name == "Verify isolated lab runner identity" and .conclusion == "success")) and
+      (.steps | any(.name == "Install locked dependencies without lifecycle scripts" and .conclusion == "success")) and
       (.steps | any(.name == "Verify exact PR head and normalize tracked file modes" and .conclusion == "success")) and
       (.steps | any(.name == "Unit and static checks" and .conclusion == "success")) and
       (.steps | any(.name == "Verify dedicated disposable MongoDB replica set" and .conclusion == "success")) and
@@ -167,11 +170,11 @@ verify_pr_lab() {
       echo "Reusable PR lab does not match the approved PR and checked-out main tree" >&2; exit 1;
     }
   else
-    printf '%s' "$pr_lab" | jq -r '"Full post-merge VPS3 lab required: \(.reason)."'
+    printf '%s' "$pr_lab" | jq -r '"Full post-merge system Lab required: \(.reason)."'
   fi
 }
 
-echo "Verifying full VPS3 lab evidence for exact main SHA $sha"
+echo "Verifying full system Lab evidence for exact main SHA $sha"
 verified=0
 pr_lab_checked=0
 reuse_pr=false
@@ -205,7 +208,7 @@ for attempt in $(seq 1 "$LAB_POLL_ATTEMPTS"); do
           echo "Main lab run was superseded during evidence verification" >&2
           exit 1
         fi
-        echo "Exact merged main SHA $sha passed full post-merge VPS3 lab run $lab_id"
+        echo "Exact merged main SHA $sha passed full post-merge system Lab run $lab_id"
         echo "lab_evidence_source=main" >> "$GITHUB_OUTPUT"
         echo "lab_run_id=$lab_id" >> "$GITHUB_OUTPUT"
         echo "lab_run_attempt=$lab_attempt" >> "$GITHUB_OUTPUT"
@@ -214,7 +217,7 @@ for attempt in $(seq 1 "$LAB_POLL_ATTEMPTS"); do
         verified=1
         break
       fi
-      echo "Post-merge VPS3 lab failed or skipped required checks (run $lab_id)" >&2
+      echo "Post-merge system Lab failed or skipped required checks (run $lab_id)" >&2
       exit 1
     fi
   else
@@ -248,7 +251,7 @@ for attempt in $(seq 1 "$LAB_POLL_ATTEMPTS"); do
   fi
   sleep "$LAB_POLL_INTERVAL_SEC"
 done
-[[ "$verified" == 1 ]] || { echo "Timed out awaiting exact-main VPS3 lab evidence" >&2; exit 1; }
+[[ "$verified" == 1 ]] || { echo "Timed out awaiting exact-main system Lab evidence" >&2; exit 1; }
 
 # The main tip may advance while waiting on a fallback lab or API response.
 [[ "$(gh api "repos/$repo/branches/main" --jq '.commit.sha')" == "$sha" ]] || {
@@ -258,4 +261,4 @@ done
 echo "deploy=true" >> "$GITHUB_OUTPUT"
 echo "sha=$sha" >> "$GITHUB_OUTPUT"
 echo "public_source=$public_source" >> "$GITHUB_OUTPUT"
-echo "Production release gate passed for exact main SHA $sha after CI and VPS3 lab"
+echo "Production release gate passed for exact main SHA $sha after CI and system Lab"

@@ -23,7 +23,7 @@ concurrency:
 
 jobs:
   merge:
-    name: Merge after Fast CI and quangpro lab validation
+    name: Merge after Fast CI and system Lab validation
     if: >-
       github.repository_id == '1414460988'
       && github.event.workflow_run.conclusion == 'success'
@@ -78,7 +78,7 @@ jobs:
           HEAD_SHA="$(printf '%s' "$PR_JSON" | jq -r '.headRefOid')"
           PR_REMOTE="$(gh api "repos/$REPO/pulls/$PR_NUMBER")"
           # The privileged merger only accepts same-repository PRs owned by the
-          # repository owner; no fork or untrusted collaborator can reach VPS3.
+          # repository owner.
           if ! printf '%s' "$PR_REMOTE" | jq -e --arg repo "$REPO" --arg owner "${REPO%%/*}" --arg sha "$HEAD_SHA"              '(.user.login == $owner) and .head.repo.full_name == $repo and .head.sha == $sha and .base.ref == "main"' >/dev/null; then
             echo "PR source, author or exact head is not eligible for automatic merge."
             exit 0
@@ -97,7 +97,7 @@ jobs:
           if ! printf '%s' "$FAST_JOBS" | jq -e '.jobs | any(.name == "Fast checks" and .status == "completed" and .conclusion == "success")' >/dev/null; then
             exit 0
           fi
-          # GitHub-hosted CI cannot replace the real VPS3 system test.
+          # Fast CI and the system Lab are independent checks.
           # Require the exact PR HEAD SHA, same branch and completed runner job.
           # Match run-name because pull_request workflow head_sha may point at
           # a synthetic merge ref instead of the unmodified PR head.
@@ -105,11 +105,13 @@ jobs:
           HEAD_REF="$(printf '%s' "$PR_JSON" | jq -r '.headRefName')"
           LAB_ID="$(printf '%s' "$LAB_RUNS" | jq -r --arg sha "$HEAD_SHA" --arg branch "$HEAD_REF"             '[.workflow_runs[] | select(.display_title == ("Lab CI " + $sha) and .head_branch == $branch)] | sort_by(.id) | last | select(.status == "completed" and .conclusion == "success") | .id')"
           if [ -z "$LAB_ID" ] || [ "$LAB_ID" = "null" ]; then
-            echo "Exact PR head has not passed the quangpro lab workflow."
+            echo "Exact PR head has not passed the system Lab workflow."
             exit 0
           fi
           LAB_JOBS="$(gh api "repos/$REPO/actions/runs/$LAB_ID/jobs?per_page=100")"
           if ! printf '%s' "$LAB_JOBS" | jq -e             '[.jobs[] | select(.name == "Quangpro system validation" and .status == "completed" and .conclusion == "success" and
+              (.runner_id | type == "number" and . > 0) and .labels == ["ubuntu-24.04"] and
+              (.steps | any(.name == "Verify isolated lab runner identity" and .conclusion == "success")) and
               (.steps | any(.name == "Unit and static checks" and .conclusion == "success")) and
               (.steps | any(.name == "Verify dedicated disposable MongoDB replica set" and .conclusion == "success")) and
               (.steps | any(.name == "Database-transfer unit and MongoDB integration" and .conclusion == "success")) and
@@ -164,7 +166,7 @@ jobs:
           fi
 
           # Workflow/deployment changes are eligible only after all exact-head
-          # GitHub CI and trusted VPS3 lab gates above have passed. Never bypass
+          # GitHub CI and trusted system Lab gates above have passed. Never bypass
           # draft, fork, head-SHA, or explicitly requested Full CI checks.
           # A label or base update can strengthen requirements without changing head SHA.
           # Compare the current PR against the original canonical REST snapshot.

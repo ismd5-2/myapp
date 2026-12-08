@@ -1,7 +1,8 @@
 name: QuangIT lab CI (quangpro)
 run-name: Lab CI ${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
 
-# No fork/untrusted PR may execute code on a persistent self-hosted runner.
+# Keep the workflow and check names stable for existing release evidence consumers.
+# The required suite still accepts only owner PRs and trusted dispatches.
 on:
   pull_request:
     branches: [main]
@@ -32,10 +33,9 @@ on:
 permissions:
   contents: read
 
-# A single test job at a time on the shared 8 GiB lab host.
 concurrency:
-  group: quangpro-manual-ci
-  cancel-in-progress: false
+  group: required-lab-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('{0}-{1}', inputs.suite, inputs.sha || github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lab:
@@ -50,7 +50,7 @@ jobs:
        (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
         github.event.pull_request.head.repo.full_name == github.repository &&
         github.event.pull_request.user.login == github.repository_owner))
-    runs-on: [self-hosted, Linux, X64, quangpro-ci]
+    runs-on: ubuntu-24.04
     # Leave room for serial release-evidence regressions plus MongoDB and Chromium.
     timeout-minutes: 35
     defaults:
@@ -68,12 +68,9 @@ jobs:
       - name: Verify isolated lab runner identity
         run: |
           set -euo pipefail
-          test "$(hostname)" = "quangpro"
-          test "$(id -un)" = "quangit-runner"
-          test ! -w /var/run/docker.sock
-          test ! -r /home/quangit-ci/.ssh/id_ed25519
-          test -x /opt/quangit-ci/toolchains/node22/bin/node
-          echo "Lab runner identity verified; no Docker or deploy-key access"
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$RUNNER_OS" = Linux
+          test "$RUNNER_ARCH" = X64
 
       - uses: actions/checkout@v4
         with:
@@ -102,10 +99,14 @@ jobs:
                   path.chmod(0o755 if mode == b'100755' else 0o644)
           PY
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
       - name: Install locked dependencies without lifecycle scripts
         run: |
           set -euo pipefail
-          export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
           umask 022
           node --version
           report=()
@@ -116,7 +117,6 @@ jobs:
         if: ${{ github.event_name == 'pull_request' || inputs.suite == 'release' || inputs.suite == 'unit' }}
         run: |
           set -euo pipefail
-          export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
           report=()
           if [[ -f scripts/ci-failure-report.js ]]; then report=(node scripts/ci-failure-report.js 'Lab static checks'); fi
           "${report[@]}" npm run check:static
@@ -151,8 +151,27 @@ jobs:
         if: ${{ github.event_name == 'pull_request' || inputs.suite == 'release' || inputs.suite == 'database-transfer' || inputs.suite == 'database-transfer-browser' }}
         run: |
           set -euo pipefail
-          export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
-          node -e 'const net = require("node:net"); const s=net.connect({host:"127.0.0.1",port:37186});s.setTimeout(3000);s.on("connect",()=>{s.end();console.log("Lab MongoDB endpoint reachable");});s.on("error",()=>{console.error("Dedicated MongoDB lab endpoint missing");process.exitCode=1;});s.on("timeout",()=>{s.destroy();process.exitCode=1;});'
+          docker run -d --name required-lab-mongo --ulimit nofile=65535:65535 \
+            -p 127.0.0.1:37186:37186 mongo:7.0.45 \
+            mongod --port 37186 --replSet qit-ci-pr328-rs --bind_ip_all
+          mongo() {
+            docker exec required-lab-mongo mongosh --port 37186 --quiet --eval "$1"
+          }
+          for attempt in {1..45}; do
+            if mongo 'quit(db.adminCommand({ping: 1}).ok === 1 ? 0 : 1)' >/dev/null 2>&1; then
+              break
+            fi
+            sleep 1
+          done
+          mongo 'quit(rs.initiate({_id:"qit-ci-pr328-rs",members:[{_id:0,host:"127.0.0.1:37186"}]}).ok === 1 ? 0 : 1)'
+          for attempt in {1..45}; do
+            if mongo 'quit(db.hello().isWritablePrimary ? 0 : 1)' >/dev/null 2>&1; then
+              exit 0
+            fi
+            sleep 1
+          done
+          echo 'Disposable Lab MongoDB did not elect a primary' >&2
+          exit 1
 
       - name: Database-transfer unit and MongoDB integration
         if: ${{ github.event_name == 'pull_request' || inputs.suite == 'release' || inputs.suite == 'database-transfer' }}
@@ -160,7 +179,6 @@ jobs:
           DATABASE_TRANSFER_TEST_MONGO_URI: "mongodb://127.0.0.1:37186/database_transfer_ci?directConnection=true&replicaSet=qit-ci-pr328-rs"
         run: |
           set -euo pipefail
-          export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
           if [[ -f test/unit/database-transfer.test.js && -f test/integration/database-transfer-mongo.test.js ]]; then
             report=()
             if [[ -f scripts/ci-failure-report.js ]]; then report=(node scripts/ci-failure-report.js 'Database-transfer regression'); fi
@@ -177,16 +195,24 @@ jobs:
         if: ${{ github.event_name == 'pull_request' || inputs.suite == 'release' || inputs.suite == 'database-transfer-browser' }}
         env:
           DATABASE_TRANSFER_TEST_MONGO_URI: "mongodb://127.0.0.1:37186/database_transfer_ci?directConnection=true&replicaSet=qit-ci-pr328-rs"
-          PASSKEY_BROWSER_BIN: "/home/quangit-runner/browsers/chrome-headless-shell/linux-154.0.8037.57/chrome-headless-shell-linux64/chrome-headless-shell"
         run: |
           set -euo pipefail
-          export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
           if [[ -f test/browser/database-transfer.test.js ]]; then
+            export PASSKEY_BROWSER_BIN
+            PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
+            "$PASSKEY_BROWSER_BIN" --version
             report=()
             if [[ -f scripts/ci-failure-report.js ]]; then report=(node scripts/ci-failure-report.js 'Database-transfer Chromium regression'); fi
             "${report[@]}" node --test --test-concurrency=1 test/browser/database-transfer.test.js
           else
             echo 'Missing required database-transfer browser test' >&2; exit 1
+          fi
+
+      - name: Remove the disposable MongoDB fixture
+        if: ${{ always() && (github.event_name == 'pull_request' || inputs.suite == 'release' || inputs.suite == 'database-transfer' || inputs.suite == 'database-transfer-browser') }}
+        run: |
+          if docker container inspect required-lab-mongo >/dev/null 2>&1; then
+            docker rm -fv required-lab-mongo
           fi
 
   queue-production:
@@ -207,7 +233,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       TARGET_SHA: ${{ inputs.sha }}
     steps:
-      - name: Dispatch gated production release after Quangpro succeeds
+      - name: Dispatch gated production release after Lab succeeds
         shell: bash
         run: |
           set -Eeuo pipefail
