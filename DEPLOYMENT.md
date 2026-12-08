@@ -2,7 +2,7 @@
 
 PR chạy đầy đủ Lab trên commit cuối cùng trước merge. Sau merge, CI vẫn kiểm tra đúng SHA main; job điều phối phát hành chờ Fast checks và Assistant contract hoàn tất theo phạm vi, rồi xác minh khả năng dùng lại Lab của PR. [Chính sách và điều kiện bằng chứng](docs/CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07).
 
-Lab trên quangpro chạy một job tại một thời điểm, với giới hạn 75 phút cho bộ kiểm thử phát hành.
+Lab trên quangpro chạy một job tại một thời điểm, với giới hạn 120 phút cho bộ kiểm thử phát hành.
 
 Chỉ dùng lại khi PR do chủ sở hữu hiện tại tạo trong cùng repository đã merge vào target, Git tree của commit được test trùng target và lượt Lab mới nhất có đúng run ID/attempt, job cùng các bước bắt buộc thành công. Workflow Lab phải giống định nghĩa ở first parent của target. Nếu mã hoặc workflow khác, hoặc thiếu bằng chứng hợp lệ, CI gọi Lab `release` trên đúng main trước deploy. Lượt đầu đưa chính sách này lên main thay đổi workflow nên dự kiến đi qua fallback một lần. Editor App không được mở thêm quyền vào runner; trường hợp không có Lab PR vẫn dùng Lab main.
 
