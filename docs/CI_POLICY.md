@@ -2,7 +2,9 @@
 
 Theo quyết định của chủ repository, PR tiếp tục chạy đầy đủ Lab bắt buộc trên đúng commit cuối cùng: static, release hygiene, unit, MongoDB integration và Chromium. Thiếu bài kiểm tra bắt buộc phải thất bại; không dùng nhánh bỏ qua bài test để tạo kết quả thành công. Các điều kiện Fast CI, feature suites và Auto Merge trước merge vẫn áp dụng.
 
-Lab giữ một job tại một thời điểm trên máy quangpro và giới hạn 35 phút để đủ thời gian cho bộ unit chạy tuần tự, kiểm thử bằng chứng phát hành, MongoDB và Chromium.
+Lab dùng runner Ubuntu 24.04 do GitHub cấp, giới hạn 35 phút và giữ nguyên các bộ kiểm tra. Node.js 22 được cài bằng Setup Node. Mỗi job cần kiểm thử database dùng một MongoDB replica set riêng trên loopback và Chrome/Chromium trên runner. PR mới cập nhật chỉ hủy lượt cũ của chính PR đó. Lượt release và dispatch thủ công chạy độc lập.
+
+Giữ nguyên tên workflow `QuangIT lab CI (quangpro)`, tên check `Quangpro system validation` và đường dẫn `quangpro-lab-ci.yml` để các quy tắc bảo vệ nhánh và công cụ theo dõi nhận đúng check. Bằng chứng mới được xác minh bằng nhãn GitHub-hosted `ubuntu-24.04` và các bước kiểm tra bắt buộc. Full CI vẫn chỉ chạy thủ công theo yêu cầu.
 
 Sau merge, `ci.yml` vẫn kiểm tra commit thực tế trên `main`. Job điều phối phát hành chỉ bắt đầu khi Fast checks đạt và Assistant contract đã đạt hoặc được bỏ qua đúng phạm vi. Job này xác minh bằng chứng Lab của PR trước khi chọn một trong hai đường:
 

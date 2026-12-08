@@ -172,7 +172,8 @@ function labJobsPassed(jobs, run) {
     passed(job) &&
     id(job.runner_id) &&
     Array.isArray(job.labels) &&
-    ["self-hosted", "Linux", "X64", "quangpro-ci"].every(label => job.labels.includes(label)) &&
+    job.labels.length === 1 &&
+    job.labels[0] === "ubuntu-24.04" &&
     Array.isArray(job.steps) &&
     REQUIRED_STEPS.every(name => {
       const steps = job.steps.filter(step => step.name === name);

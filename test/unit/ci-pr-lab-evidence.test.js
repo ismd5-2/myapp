@@ -85,8 +85,8 @@ function fixture() {
     status: "completed",
     conclusion: "success",
     runner_id: 100,
-    runner_name: "quangpro-ci",
-    labels: ["self-hosted", "Linux", "X64", "quangpro-ci"],
+    runner_name: "GitHub Actions 100",
+    labels: ["ubuntu-24.04"],
     steps: requiredSteps.map((name, index) => ({
       name,
       number: index + 1,
@@ -338,6 +338,7 @@ test("a green run requires one complete successful Lab job from the selected att
     s => (s.jobs[0].status = "in_progress"),
     s => (s.jobs[0].conclusion = "skipped"),
     s => (s.jobs[0].labels = ["ubuntu-latest"]),
+    s => (s.jobs[0].labels = ["self-hosted", "ubuntu-24.04"]),
     s => (s.jobs[0].runner_id = 0),
     s => s.jobs.push({ ...s.jobs[0], id: 46 }),
     s => (s.jobs = [])
