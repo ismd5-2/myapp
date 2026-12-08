@@ -1,7 +1,9 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
+const os = require("node:os");
 const path = require("node:path");
 const { evaluate, admissionProof } = require("../../scripts/ci-admission-shadow.cjs");
 const sha = "a".repeat(40),
@@ -138,8 +140,41 @@ test("shadow workflow includes every current required-suite completion and has n
   assert.match(workflow, /ref: \$\{\{ github.sha \}\}/);
   assert.doesNotMatch(workflow, /\b(?:contents|actions|pull-requests|statuses|checks): write/);
   assert.doesNotMatch(workflow, /gh pr merge|gh workflow run|pull_request_target:/);
+  assert.match(workflow, /run: node scripts\/ci-admission-shadow\.cjs --report-only/);
   const ci = fs.readFileSync(path.join(__dirname, "../../.github/workflows/ci.yml"), "utf8");
   assert.match(ci, /Verify required exact-head feature suites/);
+});
+
+test("shadow CLI reports skipped events while strict mode and evaluation errors fail", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ci-admission-shadow-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const eventPath = path.join(dir, "event.json");
+  const summary = path.join(dir, "summary.md");
+  const env = {
+    ...process.env,
+    CI_SHADOW_EVENT: "true",
+    GITHUB_EVENT_NAME: "workflow_run",
+    GITHUB_EVENT_PATH: eventPath,
+    GITHUB_STEP_SUMMARY: summary
+  };
+  const script = path.join(__dirname, "../../scripts/ci-admission-shadow.cjs");
+  const run = (...args) => spawnSync(process.execPath, [script, ...args], { env, encoding: "utf8" });
+
+  fs.writeFileSync(eventPath, "{}");
+  const strict = run();
+  assert.equal(strict.status, 2, strict.stderr);
+  assert.deepEqual(JSON.parse(strict.stdout), { ready: false, reasons: ["invalid_or_ambiguous_event"] });
+  assert.equal(fs.existsSync(summary), false);
+
+  const report = run("--report-only");
+  assert.equal(report.status, 0, report.stderr);
+  assert.equal(report.stdout, strict.stdout);
+  assert.match(fs.readFileSync(summary, "utf8"), /\*\*Assessment:\*\* Skipped\n\n- `invalid_or_ambiguous_event`/);
+
+  fs.writeFileSync(eventPath, "{");
+  const error = run("--report-only");
+  assert.equal(error.status, 2, error.stderr);
+  assert.match(error.stderr, /Admission evidence unavailable/);
 });
 
 test("auto merge routes dynamic lab run names by stable workflow path and fences the final PR policy", () => {

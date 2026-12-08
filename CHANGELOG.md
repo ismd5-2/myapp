@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- CI Admission Shadow ghi kết quả đánh giá và lý do trong Summary. Các lượt đang chờ bằng chứng hoặc bỏ qua sự kiện cũ hoàn tất bước báo cáo, còn lỗi đọc hoặc xử lý bằng chứng vẫn làm job thất bại.
+
 - Trình bày URL Blocklist V2 bằng tám tab trong Trung tâm phòng thủ. Tổng quan có các thẻ chỉ số, biểu đồ theo thời gian và trạng thái hạ tầng. Thống kê hiển thị riêng số đếm hoặc trạng thái của từng nguồn.
 
 - Kiểm thử cache CC3 và bộ render thông báo dùng đồng hồ kiểm soát. Fixture gói phụ thuộc LDR có tối đa 90 giây để hoàn tất. Ca kiểm thử addon cần phản hồi thành công dùng thời hạn thông thường của runner.

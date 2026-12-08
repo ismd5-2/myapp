@@ -8,6 +8,8 @@ Giữ nguyên tên workflow `QuangIT lab CI (quangpro)`, tên check `Quangpro sy
 
 Với repository public, **CI Admission Shadow** tự đánh giá bằng chứng của PR đủ điều kiện khi workflow kiểm tra hoàn tất. Job chỉ đọc GitHub API trên runner GitHub. Bảng Theo dõi điều phối trong Admin vẫn đọc snapshot đã ký theo [quy trình observer](CI_OBSERVER_BROKER.md).
 
+Mở **Summary** của CI Admission Shadow để xem trạng thái `Ready`, `Not ready` hoặc `Skipped` cùng lý do. Màu xanh của job xác nhận bước báo cáo chạy thành công. `Not ready` cho biết bằng chứng CI chưa đủ. `Skipped` dùng cho sự kiện cũ, sự kiện không hợp lệ hoặc PR không đủ điều kiện. Lỗi đọc hoặc xử lý bằng chứng vẫn làm job thất bại. Auto Merge dùng kết quả kiểm tra nghiêm ngặt và chỉ tiếp tục khi có đủ bằng chứng bắt buộc.
+
 Sau merge, `ci.yml` vẫn kiểm tra commit thực tế trên `main`. Job điều phối phát hành chỉ bắt đầu khi Fast checks đạt và Assistant contract đã đạt hoặc được bỏ qua đúng phạm vi. Job này xác minh bằng chứng Lab của PR trước khi chọn một trong hai đường:
 
 - **Dùng lại:** PR đã merge vào đúng target, do chủ sở hữu hiện tại tạo trong cùng repository; commit PR được Lab kiểm tra có Git tree giống target main. Lượt Lab mới nhất phải khớp workflow, repository, branch, commit, run ID và attempt; job Lab cùng mọi bước bắt buộc phải hoàn tất thành công. Bằng chứng chỉ được dùng sau khi đọc lại trạng thái hiện tại, không dùng lượt thành công cũ thay cho lần chạy mới đang chờ hoặc thất bại.
