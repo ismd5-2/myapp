@@ -305,11 +305,30 @@ function run({ env = process.env, apiOverride, requiredCheck, payload, context =
   }
   return report;
 }
+
+function writeSummary(file, report) {
+  const skipped =
+    report.reasons.length === 1 &&
+    ["invalid_or_ambiguous_event", "stale_event", "event_changed", "ineligible_pr"].includes(report.reasons[0]);
+  const assessment = report.ready ? "Ready" : skipped ? "Skipped" : "Not ready";
+  const lines = ["## CI Admission Shadow", "", "**Assessment:** " + assessment];
+  if (report.sha) lines.push("", "Commit: `" + report.sha + "`");
+  if (report.reasons.length) {
+    lines.push("", ...report.reasons.map(reason => "- `" + reason + "`"));
+  }
+  fs.appendFileSync(file, lines.join("\n") + "\n");
+}
+
 if (require.main === module) {
+  // Auto Merge uses the strict default. The read-only workflow only reports its observation.
+  const reportOnly = process.argv[2] === "--report-only";
   try {
     const report = run();
     console.log(JSON.stringify(report));
-    process.exitCode = report.ready ? 0 : 2;
+    if (reportOnly && process.env.GITHUB_STEP_SUMMARY) {
+      writeSummary(process.env.GITHUB_STEP_SUMMARY, report);
+    }
+    process.exitCode = report.ready || reportOnly ? 0 : 2;
   } catch (error) {
     console.error("Admission evidence unavailable:", error.message);
     process.exitCode = 2;
