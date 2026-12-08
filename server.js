@@ -25,6 +25,7 @@ const urlBlocklist = require("./services/urlBlocklist");
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
 const MONGO_URI = process.env.MONGO_URI;
+const preview = process.env.STAGING_SANDBOX === "true" && process.env.CODE_EDITOR_PREVIEW_SANDBOX === "true";
 let server;
 let readinessServer;
 let shuttingDown = false;
@@ -47,8 +48,12 @@ async function bootstrap() {
   databasePerformance.attach();
   logger.info("database.connected");
 
-  await services.migrations.init({ autoApply: true });
+  // The trusted staging entrypoint applies migrations to a fresh preview database.
+  // Verify their checksums on startup and reload without reacquiring the writer lease.
+  await services.migrations.init({ autoApply: !preview });
+  if (preview) logger.info("code_editor_preview.migrations_verified");
   await services.config.load();
+  if (preview) return startPreviewWeb();
   await require("./services/addons/limits").init();
   await services.retention.init();
   await services.sloCapacity.init();
@@ -85,10 +90,7 @@ async function bootstrap() {
   await services.androidAutomationBatches.init();
   await services.addons.init();
 
-  const app = createApp();
-  server = http.createServer(app);
-  require("./services/httpServerTimeouts")(server);
-  services.realtime.init(server);
+  connectWeb();
   services.cacheMonitoring.start();
   smtpHealth.start();
   keyRotation.start();
@@ -102,12 +104,30 @@ async function bootstrap() {
   eventDeliveries.start();
   await managementNodes.start();
 
+  await listenWeb();
+}
+
+async function startPreviewWeb() {
+  // Run the real web routes on the verified preview database without starting
+  // production background queues and integrations.
+  await services.permissionEngine.init();
+  connectWeb();
+  await listenWeb();
+}
+
+function connectWeb() {
+  server = http.createServer(createApp());
+  require("./services/httpServerTimeouts")(server);
+  services.realtime.init(server);
+}
+
+async function listenWeb() {
   if (process.env.NODE_ENV === "production") readinessServer = await internalReadiness.listen(server);
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(PORT, HOST, resolve);
   });
-  void urlBlocklist.startNginxBootstrap();
+  if (!preview) void urlBlocklist.startNginxBootstrap();
   logger.info("server.started", { host: HOST, port: PORT, env: process.env.NODE_ENV || "development" });
 }
 
@@ -192,39 +212,43 @@ async function shutdown(signal) {
 
   try {
     services.migrations.stop();
-    await automationRules.stop();
-    await eventDeliveries.stop();
-    await managementNodes.stop();
-    await backupUploadJobs.stop();
-    services.jobQueue.stop();
-    operationalMonitor.stop();
-    journalAlerts.stop();
-    smtpHealth.stop();
-    await repairDispatch.stop().catch(() => logger.warn("repair.dispatch_stop_failed"));
-    await keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
-    await services.securityDefense.stop();
-    await urlBlocklist.stop();
-    await supportDelivery.stop();
-    await systemUpdateEmails.stop();
-    await emailOutbox.stop();
-    await services.cron.stop?.();
-    await services.androidAutomationBatches.stop();
-    await services.androidAutomationTriggers.stop();
-    services.databaseHealth.stop();
-    services.sloCapacity.stop();
-    services.moduleAutoRecovery.stop();
-    services.webhooks.stop();
-    await services.jobQueue.drain({ timeoutMs: 3000 });
-    await services.addons.stop();
-    await require("./services/addonTimer").stop();
-    await services.systemTasks.stop({ timeoutMs: 1000 });
-    await services.tasks.stop();
+    if (!preview) {
+      await automationRules.stop();
+      await eventDeliveries.stop();
+      await managementNodes.stop();
+      await backupUploadJobs.stop();
+      services.jobQueue.stop();
+      operationalMonitor.stop();
+      journalAlerts.stop();
+      smtpHealth.stop();
+      await repairDispatch.stop().catch(() => logger.warn("repair.dispatch_stop_failed"));
+      await keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
+      await services.securityDefense.stop();
+      await urlBlocklist.stop();
+      await supportDelivery.stop();
+      await systemUpdateEmails.stop();
+      await emailOutbox.stop();
+      await services.cron.stop?.();
+      await services.androidAutomationBatches.stop();
+      await services.androidAutomationTriggers.stop();
+      services.databaseHealth.stop();
+      services.sloCapacity.stop();
+      services.moduleAutoRecovery.stop();
+      services.webhooks.stop();
+      await services.jobQueue.drain({ timeoutMs: 3000 });
+      await services.addons.stop();
+      await require("./services/addonTimer").stop();
+      await services.systemTasks.stop({ timeoutMs: 1000 });
+      await services.tasks.stop();
+    }
     services.realtime.close?.();
     if (readinessServer?.listening) await new Promise(resolve => readinessServer.close(resolve));
     if (server?.listening) await new Promise(resolve => server.close(resolve));
     await services.realtimeCluster.stop();
-    await services.apiManagement.flush();
-    services.apiManagement.stop();
+    if (!preview) {
+      await services.apiManagement.flush();
+      services.apiManagement.stop();
+    }
     await services.cache.stop();
     await mongoose.disconnect();
     await require("./instrumentation").shutdown();

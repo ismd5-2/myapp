@@ -84,6 +84,83 @@
       publicationPending,
       saveAllControl;
     let themeObserver, editorChange, typingTimer, autosaveTimer, autosaveControl;
+    let previewStatus = {},
+      previewControls,
+      previewStart,
+      previewOpen,
+      previewStop,
+      previewRetry,
+      previewDetails,
+      previewExpiry;
+    function onPreview(value) {
+      clearTimeout(previewExpiry);
+      if (value.status && value.status !== "stopped" && Number.isSafeInteger(value.expiresAt)) {
+        const expiry = { enabled: true, status: "expired" };
+        const remaining = value.expiresAt - Date.now();
+        if (remaining <= 0) value = expiry;
+        else previewExpiry = setTimeout(() => onPreview(expiry), remaining);
+      }
+      previewStatus = value;
+      if (!previewControls) return;
+      previewControls.classList.toggle("d-none", !value.enabled);
+      const active = value.status && !["stopped", "expired"].includes(value.status);
+      previewStart.classList.toggle("d-none", Boolean(active));
+      previewOpen.classList.toggle("d-none", !active);
+      previewStop.classList.toggle("d-none", !active);
+      previewRetry.classList.toggle("d-none", value.status !== "failed");
+      previewDetails.textContent = active
+        ? [t("preview_" + (value.error || value.status)), value.baseSha?.slice(0, 12), value.revision?.slice(0, 12)]
+            .filter(Boolean)
+            .join(" · ")
+        : value.status === "expired"
+          ? t("preview_expired")
+          : "";
+    }
+    const previewRequest = action => mutate("preview/" + action, {});
+    async function startPreview() {
+      const value = await previewRequest("start");
+      if (value) onPreview(value);
+    }
+    async function stopPreview() {
+      const value = await previewRequest("stop");
+      if (value) onPreview(value);
+    }
+    async function openPreview() {
+      const origin = previewStatus.origin;
+      if (!origin || !previewStatus.revision) return App.toast(t("preview_not_ready"), true);
+      const popup = window.open("", "_blank");
+      if (!popup) return App.toast(t("preview_popup_blocked"), true);
+      try {
+        const value = await previewRequest("ticket");
+        if (!alive() || value?.origin !== origin || popup.closed) {
+          popup.close();
+          return;
+        }
+        const form = popup.document.createElement("form");
+        form.method = "POST";
+        form.action = origin + "/__editor-preview/session";
+        const field = popup.document.createElement("input");
+        field.type = "hidden";
+        field.name = "ticket";
+        field.value = value.ticket;
+        form.append(field);
+        popup.document.body.append(form);
+        popup.opener = null;
+        form.submit();
+      } catch {
+        popup.close();
+        App.toast(t("preview_unavailable"), true);
+      }
+    }
+    function loadPreview() {
+      if (!hasGrant("capacity.write")) return;
+      void request(base + "/preview", { signal: signal.signal })
+        .then(value => {
+          if (alive()) onPreview(value);
+        })
+        .catch(() => {});
+    }
+
     const actions = [],
       menus = [];
     const signal = new AbortController();
@@ -700,7 +777,19 @@
       changesHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost.dataset.editorRelease = "";
-      body.append(versionHost, releaseTools, changesHost, publicationHost);
+      previewControls = node("div", "", "d-none d-flex flex-wrap align-items-center gap-2 mb-3");
+      previewStart = addAction(previewControls, "preview_start", startPreview);
+      previewOpen = addAction(previewControls, "preview_open", openPreview);
+      previewStop = addAction(previewControls, "preview_stop", stopPreview);
+      previewRetry = addAction(previewControls, "preview_retry", startPreview);
+      previewDetails = node("span", "", "text-muted fs-7");
+      previewDetails.dataset.editorPreviewStatus = "";
+      previewDetails.setAttribute("role", "status");
+      previewControls.append(previewDetails);
+      body.append(versionHost, previewControls, releaseTools, changesHost, publicationHost);
+      App.socket?.on("code-editor:preview", onPreview);
+      App.socket?.on("connect", loadPreview);
+      loadPreview();
       const upload = node("div", "", "border rounded p-3 mb-4");
       const fileInput = node("input", "", "form-control");
       fileInput.type = "file";
@@ -1558,7 +1647,7 @@
       await loadChanges().catch(() => {});
       App.toast([t("save_result", { saved, count: files.length }), ...failed].join(" · "), saved !== files.length);
     }
-    async function reviewRelease({ files, baseSha, runtimeSha, retry }, target) {
+    async function reviewRelease({ files, baseSha, runtimeSha, revision, retry }, target) {
       const summary = node("div", "", "text-start text-break");
       const reads = new AbortController();
       const disposeDiffs = [];
@@ -1625,6 +1714,22 @@
         }
         summary.append(details);
       } else {
+        if (previewStatus.revision) {
+          summary.append(
+            node(
+              "p",
+              t(previewStatus.releaseRevision === revision ? "preview_review_match" : "preview_review_stale", {
+                preview: previewStatus.revision.slice(0, 12),
+                release: revision?.slice(0, 12)
+              }),
+              "text-muted"
+            )
+          );
+          if (previewStatus.pending?.length) {
+            summary.append(node("p", t("preview_review_pending"), "fw-semibold"));
+            for (const file of previewStatus.pending) summary.append(node("div", file, "fs-7"));
+          }
+        }
         summary.append(node("p", t("apply_required_tests"), "text-muted mt-3 mb-0"));
       }
       try {
@@ -1692,6 +1797,9 @@
       cleanup() {
         disposed = true;
         App.socket?.off("code-editor:publication", onPublication);
+        App.socket?.off("code-editor:preview", onPreview);
+        App.socket?.off("connect", loadPreview);
+        clearTimeout(previewExpiry);
         App.socket?.off("connect", onPublicationConnect);
         App.socket?.off("disconnect", onPublicationDisconnect);
         generation++;

@@ -106,7 +106,7 @@ function aoStageOrigin(): string {
     return $origin;
 }
 function aoStageBase(): string {
-    $dir = '/var/lib/quangit-staging';
+    $dir = defined('AO_STAGING_DIR') ? AO_STAGING_DIR : '/var/lib/quangit-staging';
     if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) throw new RuntimeException('staging_state_unavailable');
     return $dir;
 }
@@ -114,15 +114,27 @@ function aoStageNames(string $id): array {
     $id = aoToken($id); $name = 'quangit-stage-' . $id;
     return ['app' => $name . '-app', 'mongo' => $name . '-mongo', 'redis' => $name . '-redis', 'network' => $name . '-net', 'data' => $name . '-data', 'uploads' => $name . '-uploads', 'addons' => $name . '-addons'];
 }
+function aoStagePreviewFirewall(string $id, string $operation): void {
+    $interface = 'qed' . substr(aoToken($id), 0, 12);
+    $rule = ['INPUT', '-i', $interface, '-m', 'conntrack', '!', '--ctstate', 'ESTABLISHED,RELATED',
+        '-m', 'comment', '--comment', 'quangit-editor-preview-' . $id, '-j', 'DROP'];
+    $current = aoTry(fn() => aoCommand(array_merge(['iptables', '-w', '3', '-C'], $rule), 5));
+    if ($operation === 'apply' && $current['state'] !== 'available')
+        aoCommand(array_merge(['iptables', '-w', '3', '-I'], $rule), 5);
+    if ($operation === 'remove' && $current['state'] === 'available')
+        aoCommand(array_merge(['iptables', '-w', '3', '-D'], $rule), 5);
+}
+
 function aoStageRemove(array $record): array {
     // Failure to inspect Docker is not proof that a resource has disappeared.
-    aoCommand(['docker', 'info', '--format', '{{.ID}}'], 2);
+    $preview = !empty($record['previewOrigin']);
+    aoCommand(['docker', 'info', '--format', '{{.ID}}'], $preview ? 10 : 2);
     $names = aoStageNames($record['id']);
     foreach (['app', 'mongo', 'redis'] as $kind) {
         try {
             $raw = json_decode(aoCommand(['docker', 'inspect', $names[$kind]], 2), true)[0] ?? [];
             if (($raw['Config']['Labels']['quangit.operations.stage'] ?? '') !== $record['id']) throw new RuntimeException('staging_identity_mismatch');
-            aoCommand(['docker', 'rm', '-f', $names[$kind]], 5);
+            aoCommand(['docker', 'rm', '-f', $names[$kind]], $preview ? 15 : 5);
         } catch (Throwable $error) {
             $exists = aoTry(fn() => aoCommand(['docker', 'inspect', $names[$kind]], 2));
             if ($exists['state'] === 'available') throw $error;
@@ -132,23 +144,31 @@ function aoStageRemove(array $record): array {
         $volume = aoTry(fn() => json_decode(aoCommand(['docker', 'volume', 'inspect', $names[$kind]], 2), true)[0]);
         if ($volume['state'] === 'available') {
             if (($volume['data']['Labels']['quangit.operations.stage'] ?? '') !== $record['id']) throw new RuntimeException('staging_identity_mismatch');
-            aoCommand(['docker', 'volume', 'rm', $names[$kind]], 3);
+            aoCommand(['docker', 'volume', 'rm', $names[$kind]], $preview ? 10 : 3);
         }
     }
     $net = aoTry(fn() => json_decode(aoCommand(['docker', 'network', 'inspect', $names['network']], 2), true)[0]);
     if ($net['state'] === 'available') {
         if (($net['data']['Labels']['quangit.operations.stage'] ?? '') !== $record['id']) throw new RuntimeException('staging_identity_mismatch');
-        aoCommand(['docker', 'network', 'rm', $names['network']], 3);
+        aoCommand(['docker', 'network', 'rm', $names['network']], $preview ? 10 : 3);
+    }
+    if ($preview) {
+        $label = 'label=quangit.operations.stage=' . $record['id'];
+        foreach ([['ps', '-aq'], ['volume', 'ls', '-q'], ['network', 'ls', '-q']] as $listing) {
+            if (aoCommand(array_merge(['docker'], $listing, ['--filter', $label]), 10) !== '')
+                throw new RuntimeException('staging_cleanup_incomplete');
+        }
+        aoStagePreviewFirewall($record['id'], 'remove');
     }
     $dir = aoStageBase() . '/' . $record['id'];
     if (is_dir($dir) && !is_link($dir)) aoCommand(['rm', '-rf', '--', $dir], 3);
     aoCapacityRelease(['id' => $record['id'], 'owner' => $record['owner']]);
     return ['id' => $record['id'], 'status' => 'stopped', 'stoppedAt' => gmdate('c')];
 }
-function aoStageStart(array $input): array {
+function aoStageStart(array $input, ?string $previewOrigin = null): array {
     $config = aoConfig();
-    if (($config['stagingEnabled'] ?? false) !== true) throw new RuntimeException('staging_not_configured');
-    $origin = aoStageOrigin();
+    if ($previewOrigin === null && ($config['stagingEnabled'] ?? false) !== true) throw new RuntimeException('staging_not_configured');
+    $origin = $previewOrigin ?? aoStageOrigin();
     $id = aoToken($input['id'] ?? null); $owner = aoToken($input['owner'] ?? null);
     $requestedSha = $input['sha'] ?? null;
     if (!is_string($requestedSha) || !preg_match('/^[a-f0-9]{40}$/D', $requestedSha)) throw new RuntimeException('invalid_sha');
@@ -168,6 +188,7 @@ function aoStageStart(array $input): array {
     $existing = aoRead($file);
     if ($existing) {
         if (($existing['owner'] ?? '') !== $owner || ($existing['sha'] ?? '') !== $sha) throw new RuntimeException('staging_conflict');
+        if (($existing['previewOrigin'] ?? null) !== $previewOrigin) throw new RuntimeException('staging_conflict');
         return aoStageState($input);
     }
     $lockHash = aoLockDigest(aoGitFile($sha, 'package-lock.json', true)['content']);
@@ -180,17 +201,21 @@ function aoStageStart(array $input): array {
     // Idempotent capacity lease comes before any filesystem/container allocation.
     aoCapacityReserve(['id' => $id, 'owner' => $owner, 'purpose' => 'staging', 'diskBytes' => 1073741824, 'memoryBytes' => 1006632960, 'ttlSeconds' => $ttl]);
     $names = aoStageNames($id); $dir = aoStageBase() . '/' . $id;
+    $allocateTimeout = $previewOrigin === null ? 3 : 12;
+    $launchTimeout = $previewOrigin === null ? 6 : 15;
     $record = ['id' => $id, 'owner' => $owner, 'sha' => $sha, 'status' => 'starting', 'createdAt' => gmdate('c'), 'expiresAtUnix' => time() + $ttl, 'expiresAt' => gmdate('c', time() + $ttl),
         'resources' => ['appMemoryBytes' => 402653184, 'mongoMemoryBytes' => 536870912, 'redisMemoryBytes' => 67108864, 'cpus' => 1.5, 'workspaceTmpfsBytes' => 268435456, 'databaseTmpfsBytes' => 402653184],
         'access' => 'ssh_tunnel_to_internal_container_only', 'accessOrigin' => $origin, 'localPort' => (int) parse_url($origin, PHP_URL_PORT), 'productionCredentials' => false, 'isolation' => 'internal_network_dedicated_tmpfs_volumes_readonly_git_snapshot'];
+    if ($previewOrigin !== null) $record['previewOrigin'] = $previewOrigin;
     aoWrite($file, $record);
     try {
-        mkdir($dir, 0700, true); mkdir($dir . '/source', 0755, true); chmod($dir, 0755);
+        mkdir($dir, 0700, true); mkdir($dir . '/source', 0755, true); chmod($dir . '/source', 0755); chmod($dir, 0755);
         $archive = $dir . '/source.tar';
         $paths = ['app.js', 'server.js', 'instrumentation.js', 'package.json', 'package-lock.json', 'services', 'routers', 'middleware', 'models', 'migrations', 'locales', 'public', 'views', 'scripts', 'examples', 'android/native/debug-certificate.json', 'android/native/review-certificate.json'];
-        aoCommand(array_merge(['git', '-C', aoRepo(), 'archive', '--format=tar', '--output=' . $archive, $sha, '--'], $paths), 8);
+        if ($previewOrigin !== null) $paths = array_merge($paths, ['admin-assets', 'ops/ci-required-suites.json', 'ops/ci-consolidated-suites.json', 'ops/ci-test-registry.json', 'config/task-coverage.json']);
+        aoCommand(array_merge(['git', '-C', aoRepo(), 'archive', '--format=tar', '--output=' . $archive, $sha, '--'], $paths), $previewOrigin === null ? 8 : 45);
         // Git snapshot only; no .env, ignored uploads, host keys or writable production mounts.
-        aoCommand(['tar', '-xf', $archive, '-C', $dir . '/source', '--no-same-owner'], 5);
+        aoCommand(['tar', '-xf', $archive, '-C', $dir . '/source', '--no-same-owner'], $previewOrigin === null ? 5 : 20);
         unlink($archive);
         // Only two public app-link certificate manifests enter android/;
         // no APK source, signing material or build tree enters this snapshot.
@@ -199,29 +224,43 @@ function aoStageStart(array $input): array {
             if (file_exists($path) || is_link($path)) aoCommand(['rm', '-rf', '--', $path], 3);
         }
         // Reject any link in the snapshot, including links to host or image files.
-        $links = aoCommand(['find', $dir . '/source', '-type', 'l', '-print', '-quit'], 2);
+        $links = aoCommand(['find', $dir . '/source', '-type', 'l', '-print', '-quit'], $previewOrigin === null ? 2 : 8);
         if ($links !== '') throw new RuntimeException('staging_symlink_not_allowed');
+        $seed = $dir . '/source';
+        if ($previewOrigin !== null) {
+            $seed = $dir . '/seed';
+            if (!mkdir($seed, 0755) || !rename($dir . '/source', $seed . '/base') || !symlink('base', $seed . '/current'))
+                throw new RuntimeException('preview_seed_failed');
+            chmod($seed, 0755);
+        }
         $record['phase'] = 'network'; aoWrite($file, $record);
-        aoCommand(['docker', 'network', 'create', '--internal', '--label', 'quangit.operations.stage=' . $id, $names['network']], 3);
+        $networkArgs = ['docker', 'network', 'create', '--internal', '--label', 'quangit.operations.stage=' . $id];
+        if ($previewOrigin !== null) {
+            $networkArgs = array_merge($networkArgs, ['--ipv6=false', '--opt', 'com.docker.network.bridge.name=qed' . substr($id, 0, 12)]);
+            aoStagePreviewFirewall($id, 'apply');
+        }
+        aoCommand(array_merge($networkArgs, [$names['network']]), $allocateTimeout);
         $record['phase'] = 'volumes'; aoWrite($file, $record);
-        foreach (['data' => '384m', 'uploads' => '192m', 'addons' => '64m'] as $kind => $size) aoCommand(['docker', 'volume', 'create', '--label', 'quangit.operations.stage=' . $id, '--driver', 'local', '--opt', 'type=tmpfs', '--opt', 'device=tmpfs', '--opt', 'o=size=' . $size . ',uid=1000,gid=1000', $names[$kind]], 3);
+        foreach (['data' => '384m', 'uploads' => '192m', 'addons' => '64m'] as $kind => $size) aoCommand(['docker', 'volume', 'create', '--label', 'quangit.operations.stage=' . $id, '--driver', 'local', '--opt', 'type=tmpfs', '--opt', 'device=tmpfs', '--opt', 'o=size=' . $size . ',uid=1000,gid=1000', $names[$kind]], $allocateTimeout);
         $base = ['docker', 'run', '-d', '--pull=never', '--label', 'quangit.operations.managed=true', '--label', 'quangit.operations.stage=' . $id, '--network', $names['network'], '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pids-limit=128', '--log-opt=max-size=1m', '--log-opt=max-file=1'];
         $record['phase'] = 'mongodb'; aoWrite($file, $record);
-        aoCommand(array_merge($base, ['--name', $names['mongo'], '--user=1000:1000', '--memory=512m', '--cpus=0.5', '--ulimit', 'nofile=64000:64000', '--read-only', '--tmpfs', '/tmp:rw,nosuid,nodev,size=16m', '--tmpfs', '/data/configdb:rw,nosuid,nodev,size=16m,uid=1000,gid=1000', '-v', $names['data'] . ':/data/db', 'mongo:7', 'mongod', '--bind_ip_all', '--wiredTigerCacheSizeGB', '0.25']), 6);
+        aoCommand(array_merge($base, ['--name', $names['mongo'], '--user=1000:1000', '--memory=512m', '--cpus=0.5', '--ulimit', 'nofile=64000:64000', '--read-only', '--tmpfs', '/tmp:rw,nosuid,nodev,size=16m', '--tmpfs', '/data/configdb:rw,nosuid,nodev,size=16m,uid=1000,gid=1000', '-v', $names['data'] . ':/data/db', 'mongo:7', 'mongod', '--bind_ip_all', '--wiredTigerCacheSizeGB', '0.25']), $launchTimeout);
         $record['phase'] = 'redis'; aoWrite($file, $record);
-        aoCommand(array_merge($base, ['--name', $names['redis'], '--user=1000:1000', '--memory=64m', '--cpus=0.25', '--read-only', '--tmpfs', '/data:rw,nosuid,nodev,size=16m,uid=1000,gid=1000', 'redis:8-alpine', 'redis-server', '--save', '', '--appendonly', 'no', '--maxmemory', '32mb', '--maxmemory-policy', 'allkeys-lru']), 6);
+        aoCommand(array_merge($base, ['--name', $names['redis'], '--user=1000:1000', '--memory=64m', '--cpus=0.25', '--read-only', '--tmpfs', '/data:rw,nosuid,nodev,size=16m,uid=1000,gid=1000', 'redis:8-alpine', 'redis-server', '--save', '', '--appendonly', 'no', '--maxmemory', '32mb', '--maxmemory-policy', 'allkeys-lru']), $launchTimeout);
         $env = ['NODE_ENV=production', 'HOST=0.0.0.0', 'PORT=3000', 'APP_URL=' . $origin, 'APP_NAME=QuangIT private staging', 'MONGO_URI=mongodb://' . $names['mongo'] . ':27017/staging_' . $id,
             'REDIS_URL=redis://' . $names['redis'] . ':6379', 'CACHE_DRIVER=redis', 'REDIS_PREFIX=stage_' . $id, 'SESSION_SECRET=' . bin2hex(random_bytes(32)), 'JWT_SECRET=' . bin2hex(random_bytes(32)),
             'TOTP_ENCRYPTION_KEY=' . bin2hex(random_bytes(32)), 'RELEASE_SHA=' . $sha, 'ADMIN_OPERATIONS_ENABLED=false', 'BANKING_BROWSER_MODE=disabled', 'DISABLE_ANDROID_AUTOMATION=true',
             'STAGING_SANDBOX=true', 'NODE_OPTIONS=--max-old-space-size=256'];
+        if ($previewOrigin !== null) $env = array_merge($env, ['CODE_EDITOR_PREVIEW_SANDBOX=true', 'TRUST_PROXY=1']);
         file_put_contents($dir . '/runtime.env', implode("\n", $env) . "\n"); chmod($dir . '/runtime.env', 0600);
         $record['phase'] = 'application'; aoWrite($file, $record);
+        if ($previewOrigin !== null) $base = array_merge($base, ['--user=1000:1000', '--init']);
         aoCommand(array_merge($base, ['--name', $names['app'], '--memory=384m', '--cpus=0.75', '--read-only', '--tmpfs', '/workspace:rw,exec,nosuid,nodev,size=256m,uid=1000,gid=1000',
             '--tmpfs', '/tmp:rw,exec,nosuid,nodev,size=32m,uid=1000,gid=1000', '-v', $names['uploads'] . ':/workspace/public', '-v', $names['addons'] . ':/workspace/addon-data',
-            '-v', $dir . '/source:/seed:ro', '-v', __DIR__ . '/admin-staging-runtime.cjs:/runtime/start.cjs:ro', '--env-file', $dir . '/runtime.env', '--entrypoint', 'node', $image, '/runtime/start.cjs']), 6);
+            '-v', $seed . ':/seed:ro', '-v', __DIR__ . '/admin-staging-runtime.cjs:/runtime/start.cjs:ro', '--env-file', $dir . '/runtime.env', '--entrypoint', 'node', $image, '/runtime/start.cjs']), $launchTimeout);
         unlink($dir . '/runtime.env');
         $record['phase'] = 'port'; aoWrite($file, $record);
-        $network = json_decode(aoCommand(['docker', 'inspect', '--format', '{{json .NetworkSettings.Networks}}', $names['app']], 2), true);
+        $network = json_decode(aoCommand(['docker', 'inspect', '--format', '{{json .NetworkSettings.Networks}}', $names['app']], $previewOrigin === null ? 2 : 10), true);
         $address = $network[$names['network']]['IPAddress'] ?? '';
         if (!filter_var($address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) throw new RuntimeException('staging_private_endpoint_unavailable');
         $record['address'] = $address; $record['port'] = 3000; $record['hostPortPublished'] = false;
@@ -229,6 +268,7 @@ function aoStageStart(array $input): array {
         return $record;
     } catch (Throwable $error) {
         try { aoStageRemove($record); } catch (Throwable $ignored) {}
+        if ($previewOrigin !== null) $record['expiresAtUnix'] = time();
         $record['status'] = 'failed'; $record['error'] = 'staging_start_failed_' . ($record['phase'] ?? 'source'); aoWrite($file, $record);
         throw $error;
     }
@@ -241,8 +281,16 @@ function aoStageState(array $input): array {
     }
     if ($record['status'] === 'stopped') return $record;
     $names = aoStageNames($id);
-    $state = aoTry(fn() => json_decode(aoCommand(['docker', 'inspect', '--format', '{{json .State}}', $names['app']], 2), true));
-    $health = isset($record['port']) ? aoTry(fn() => json_decode(aoCommand(['curl', '--noproxy', '*', '--fail', '--silent', '--max-time', '1', 'http://' . $record['address'] . ':' . $record['port'] . '/api/system/ready'], 2), true)) : ['state' => 'unavailable'];
+    $preview = !empty($record['previewOrigin']);
+    $state = $preview ? ['state' => 'not_requested', 'data' => ['Running' => true]] :
+        aoTry(fn() => json_decode(aoCommand(['docker', 'inspect', '--format', '{{json .State}}', $names['app']], 2), true));
+    $curl = ['curl', '--noproxy', '*', '--fail', '--silent', '--max-time', $preview ? '4' : '1'];
+    if ($preview) {
+        $curl = array_merge($curl, ['--header', 'Host: ' . parse_url($record['previewOrigin'], PHP_URL_HOST), '--header', 'X-Forwarded-Proto: https']);
+    }
+    $health = isset($record['port']) ?
+        aoTry(fn() => json_decode(aoCommand(array_merge($curl, ['http://' . $record['address'] . ':' . $record['port'] . '/api/system/ready']), $preview ? 5 : 2), true)) :
+        ['state' => 'unavailable'];
     $record['status'] = $health['state'] === 'available' && !empty($health['data']['ready']) && ($health['data']['release']['releaseSha'] ?? '') === $record['sha'] ? 'ready' : (($state['data']['Running'] ?? false) ? 'starting' : 'failed');
     $record['health'] = $health; $record['containerState'] = $state; aoWrite($file, $record);
     return $record;

@@ -1031,6 +1031,113 @@ test(
       );
       own.page.off("request", interceptPublication);
       await own.page.setRequestInterception(false);
+
+      stage = "private preview controls, draft save, and ticket revocation";
+      assert.deepEqual((await api(own.page, "/preview", null, "GET")).json.data, { enabled: false });
+      const other = await pageFor(1);
+      const updates = require("../../services/systemUpdates");
+      const previousRun = updates.run;
+      const previewOrigin = "https://editor-preview.example.test";
+      const previewCalls = [];
+      let previewPage;
+      process.env.CODE_EDITOR_PREVIEW_ORIGIN = previewOrigin;
+      updates.run = async (command, input) => {
+        const match = /^editor-preview ([a-f0-9]{32}) (config|start|sync|stop)$/.exec(command);
+        if (!match) return previousRun(command, input);
+        const [, id, action] = match;
+        const draft = JSON.parse(input);
+        if (action === "config") return { enabled: draft.account === String(owner._id), origin: previewOrigin };
+        previewCalls.push({ action, id, draft });
+        if (action === "stop") return { id, status: "stopped" };
+        return {
+          id,
+          status: "ready",
+          sha: draft.baseSha,
+          revision: draft.revision,
+          address: "172.23.0.5",
+          origin: previewOrigin,
+          expiresAtUnix: Math.floor(Date.now() / 1000) + 1800
+        };
+      };
+      try {
+        previewPage = await pageFor(0, "vi", "dark", 390);
+        const { page } = previewPage;
+        const controls = action => '[data-editor-action="preview_' + action + '"]';
+        const statusSelector = "[data-editor-preview-status]";
+        const statusReady = previous =>
+          page.waitForFunction(
+            (selector, previous) => {
+              const text = document.querySelector(selector)?.textContent || "";
+              return text.startsWith(App.t("code_editor.preview_ready")) && (!previous || !text.endsWith(previous));
+            },
+            {},
+            statusSelector,
+            previous || null
+          );
+        const file = "public/css/browser-preview-fixture.css";
+        const before = "body { color: red; }";
+        const after = "body { color: blue; }";
+        await fs.mkdir(path.join(directory, String(owner._id), path.dirname(file)), { recursive: true });
+        assert.equal(
+          (await api(page, "/upload", { path: file, base64: Buffer.from(before).toString("base64") })).status,
+          200
+        );
+        const current = await api(page, "/file?path=" + file, null, "GET");
+        await page.waitForSelector(controls("start"), { visible: true });
+        await page.click(controls("start"));
+        await statusReady();
+        assert.equal((await api(other.page, "/preview", null, "GET")).json.data.enabled, false);
+        assert.equal((await api(other.page, "/preview/ticket", {})).status, 409);
+        assert.equal(
+          (await api(page, "/save", { path: file, content: after, revision: current.json.data.revision })).status,
+          200
+        );
+        await statusReady(previewCalls[0].draft.revision.slice(0, 12));
+        assert.equal(previewCalls[1].action, "sync");
+        assert.equal(previewCalls[1].id, previewCalls[0].id);
+        assert.equal(
+          previewCalls[1].draft.files.find(change => change.path === file).base64,
+          Buffer.from(after).toString("base64")
+        );
+        assert.ok(
+          (await page.$eval(statusSelector, element => element.textContent)).endsWith(
+            previewCalls[1].draft.revision.slice(0, 12)
+          )
+        );
+
+        const { json: issued } = await api(page, "/preview/ticket", {});
+        assert.match(issued.data.ticket, /^[a-f0-9]{64}$/);
+        const exchange = (kind, token) =>
+          fetch("http://127.0.0.1:" + server.address().port + "/api/code-editor-preview-access", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ kind, token })
+          });
+        const { grant } = await (await exchange("ticket", issued.data.ticket)).json();
+        assert.equal((await exchange("ticket", issued.data.ticket)).status, 403);
+        assert.equal((await exchange("grant", grant)).status, 200);
+        const authSession = await require("../../models/AuthSession").findById(sessions[0].sessionId).lean();
+        const device = require("../../models/AdminTrustedDevice");
+        try {
+          await device.updateOne({ _id: authSession.adminDevice }, { revokedAt: new Date() });
+          assert.equal((await exchange("grant", grant)).status, 403);
+        } finally {
+          await device.updateOne({ _id: authSession.adminDevice }, { revokedAt: null });
+        }
+        await page.click(controls("stop"));
+        await page.waitForSelector(controls("start"), { visible: true });
+        assert.deepEqual(
+          previewCalls.map(value => value.action),
+          ["start", "sync", "stop"]
+        );
+        assert.equal((await exchange("grant", grant)).status, 403);
+        assert.equal((await api(page, "/file?path=" + file, null, "GET")).json.data.content, after);
+      } finally {
+        await previewPage?.context.close();
+        updates.run = previousRun;
+        delete process.env.CODE_EDITOR_PREVIEW_ORIGIN;
+      }
+
       // Exact 12 MiB upload fits the dedicated parser, including JSON/base64 overhead.
       const maxUpload = await api(own.page, "/upload", {
         path: "large.bin",
@@ -1045,7 +1152,6 @@ test(
       assert.equal(await own.page.evaluate(() => Boolean(globalThis.define?.amd)), false);
       await own.page.addScriptTag({ url: base + "/plugins/custom/jstree/jstree.bundle.js" });
       assert.equal(await own.page.evaluate(() => typeof jQuery.fn.jstree), "function");
-      const other = await pageFor(1);
       await other.page.waitForFunction(() => window.monaco?.editor.getEditors().length === 1);
       assert.deepEqual((await api(other.page, "", null, "GET")).json.data.entries, []);
       assert.equal((await api(other.page, "/file?path=sample-en-light-1280.js", null, "GET")).status, 404);

@@ -1,0 +1,8 @@
+[Unit]
+Description=Remove expired QuangIT private staging sessions
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/php /www/server/app-update/admin-operations-agent.php --reap
+TimeoutStartSec=60
