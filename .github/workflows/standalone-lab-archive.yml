@@ -17,6 +17,10 @@ on:
         type: choice
         default: hosted
         options: [hosted, quangpro]
+      artifact_run:
+        description: Completed archive run ID with a retained source artifact
+        required: false
+        type: string
 
 concurrency:
   group: standalone-lab-archive
@@ -30,7 +34,7 @@ jobs:
     if: >-
       github.repository_id == '1414460988' && github.ref == 'refs/heads/main' &&
       github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner &&
-      inputs.source == 'quangpro'
+      inputs.source == 'quangpro' && inputs.artifact_run == ''
     runs-on: [self-hosted, Linux, X64, quangit-builder]
     timeout-minutes: 35
     permissions:
@@ -77,6 +81,7 @@ jobs:
     timeout-minutes: 35
     permissions:
       contents: write
+      actions: read
     env:
       ARCHIVE_COMMIT: ${{ inputs.commit || 'b86cf76334dcf05e128007b7035eeab832ebba88' }}
     steps:
@@ -87,29 +92,47 @@ jobs:
           persist-credentials: false
       - name: Select requested or initial archive
         id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARCHIVE_RUN: ${{ inputs.artifact_run }}
+          REPO_OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
           [[ "$ARCHIVE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          if [[ -n "$ARCHIVE_RUN" ]]; then
+            [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$ARCHIVE_RUN" =~ ^[1-9][0-9]*$ ]]
+            attempt="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARCHIVE_RUN" |
+              jq -er --arg owner "$REPO_OWNER" '
+                select(.repository.id == 1414460988 and .head_repository.id == 1414460988 and
+                  .path == ".github/workflows/standalone-lab-archive.yml" and
+                  .event == "workflow_dispatch" and .head_branch == "main" and
+                  .actor.login == $owner and .status == "completed") | .run_attempt')"
+            [[ "$attempt" =~ ^[1-9][0-9]*$ ]]
+            echo "artifact_attempt=$attempt" >> "$GITHUB_OUTPUT"
+          fi
           if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]] ||
              git diff --name-only HEAD^ HEAD -- .github/workflows/standalone-lab-archive.yml | grep -q .; then
             echo 'archive=true' >> "$GITHUB_OUTPUT"
           fi
       - name: Verify publisher, provenance and the complete public OCI graph
-        if: steps.select.outputs.archive == 'true' && needs.prepare.result == 'skipped'
+        if: steps.select.outputs.archive == 'true' && needs.prepare.result == 'skipped' && steps.select.outputs.artifact_attempt == ''
         run: |
           python3 standalone-installer/archive_lab_release.py \
             --commit "$ARCHIVE_COMMIT" --output "$RUNNER_TEMP/standalone-lab-archive"
       - uses: actions/download-artifact@v4
-        if: steps.select.outputs.archive == 'true' && needs.prepare.result == 'success'
+        if: steps.select.outputs.archive == 'true' && (needs.prepare.result == 'success' || steps.select.outputs.artifact_attempt != '')
         with:
-          name: standalone-lab-source-${{ github.run_attempt }}
+          name: standalone-lab-source-${{ steps.select.outputs.artifact_attempt || github.run_attempt }}
           path: ${{ runner.temp }}/standalone-lab-archive
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ inputs.artifact_run || github.run_id }}
       - name: Reverify the source host artifact on GitHub
-        if: steps.select.outputs.archive == 'true' && needs.prepare.result == 'success'
+        if: steps.select.outputs.archive == 'true' && (needs.prepare.result == 'success' || steps.select.outputs.artifact_attempt != '')
         run: |
           python3 standalone-installer/archive_lab_release.py \
             --commit "$ARCHIVE_COMMIT" --verify-archive "$RUNNER_TEMP/standalone-lab-archive"
-      - name: Publish and verify the immutable-source archive
+      - name: Publish and verify the signed archive
         if: steps.select.outputs.archive == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -118,19 +141,24 @@ jobs:
           cd "$RUNNER_TEMP/standalone-lab-archive"
           tag="standalone-archive-$ARCHIVE_COMMIT"
           prefix="repos/$GITHUB_REPOSITORY"
-          [[ "$(gh api "$prefix/git/commits/$ARCHIVE_COMMIT" --jq .sha)" == "$ARCHIVE_COMMIT" ]]
-          notes="Archived signed installer, publisher proof and exact OCI image already served by lab.quangit.pro. Source SHA $ARCHIVE_COMMIT. This release preserves the artifacts for recovery."
+          notes="Archived signed installer, publisher proof and exact OCI image already served by lab.quangit.pro. Signed source SHA $ARCHIVE_COMMIT. The Git tag records the archive publication on main."
+          verify_tag() {
+            local target
+            target="$(gh api "$prefix/git/ref/tags/$tag" --jq '.object | select(.type == "commit") | .sha')"
+            [[ "$target" =~ ^[a-f0-9]{40}$ ]] &&
+              gh api "$prefix/compare/$target...main" --jq .status | grep -Ex 'identical|ahead'
+          }
           id="$(gh api --paginate "$prefix/releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | .id")"
           if [[ -z "$id" ]]; then
             id="$(gh api --method POST "$prefix/releases" \
-              -f tag_name="$tag" -f target_commitish="$ARCHIVE_COMMIT" \
+              -f tag_name="$tag" -f target_commitish=main \
               -f name="Standalone archive $ARCHIVE_COMMIT" -f body="$notes" \
               -F draft=true -F prerelease=true -f make_latest=false --jq .id)"
           fi
           [[ "$id" =~ ^[1-9][0-9]*$ ]]
           release="$(gh api "$prefix/releases/$id")"
-          jq -e --arg tag "$tag" --arg commit "$ARCHIVE_COMMIT" \
-            '.tag_name == $tag and .target_commitish == $commit and .prerelease == true' <<< "$release" >/dev/null
+          jq -e --arg tag "$tag" \
+            '.tag_name == $tag and .target_commitish == "main" and .prerelease == true' <<< "$release" >/dev/null
 
           expected="$(for file in *; do sha256sum "$file"; done |
             jq -Rn '[inputs | capture("^(?<digest>[a-f0-9]{64})  (?<name>[a-zA-Z0-9.-]+)$") |
@@ -148,11 +176,11 @@ jobs:
             actual="$(gh api --paginate --slurp "$prefix/releases/$id/assets?per_page=100" |
               jq -ce 'add | map(select(.state == "uploaded") | {name,digest}) | sort_by(.name)')"
             jq -en --argjson current "$actual" --argjson files "$expected" '$current == $files' >/dev/null
-            if existing_tag="$(gh api "$prefix/git/ref/tags/$tag" --jq .object.sha 2>/dev/null)"; then
-              [[ "$existing_tag" == "$ARCHIVE_COMMIT" ]]
+            if gh api "$prefix/git/ref/tags/$tag" >/dev/null 2>&1; then
+              verify_tag
             fi
             gh api --method PATCH "$prefix/releases/$id" -F draft=false -f make_latest=false >/dev/null
           fi
           jq -en --argjson current "$actual" --argjson files "$expected" '$current == $files' >/dev/null
-          [[ "$(gh api "$prefix/git/ref/tags/$tag" --jq .object.sha)" == "$ARCHIVE_COMMIT" ]]
+          verify_tag
           gh api "$prefix/releases/$id" --jq .html_url >> "$GITHUB_STEP_SUMMARY"
