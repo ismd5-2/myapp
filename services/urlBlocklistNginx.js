@@ -189,14 +189,14 @@ async function sync(req, site, target, snapshot, apply, guard) {
     if (!expected) throw fail("edge_drift");
     if (slot.content === content && row?.verified === snapshot._id && row.state === "configured") return row;
     const withRevision = revision => edge.managedNginx(site, rules, revision).http;
-    const effectiveRevision =
-      slot.content === content ? snapshot._id : (row?.observed?.effectiveRevision ?? row?.verified);
+    const effectiveRevision = Number(/^# URL Blocklist revision ([0-9]{1,16})$/m.exec(slot.content)?.[1]);
     if (
       row?.observed &&
-      (apply || row.verified === snapshot._id) &&
+      Number.isSafeInteger(row.verified) &&
       Number.isSafeInteger(effectiveRevision) &&
       slot.content === withRevision(effectiveRevision)
     ) {
+      if (row.state === "configured" && row.verified === snapshot._id) return row;
       return record({
         state: "configured",
         error: "",

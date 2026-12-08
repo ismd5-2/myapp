@@ -336,6 +336,9 @@ print(module["digest"](json.load(sys.stdin)))
     detach: () => {
       detached = true;
     },
+    attach: () => {
+      detached = false;
+    },
     failValidation: () => {
       validate = false;
     },
@@ -364,8 +367,13 @@ test("Nginx binds a prepared vhost, validates the candidate, and verifies the ex
   await fixture.finish(true);
   assert.equal((await run(false)).verified, 2);
   const unchanged = policy(3, rule("GET", "/closed", "nginx"));
-  assert.equal((await run(true, unchanged)).verified, 3);
-  assert.equal(fixture.executions(), 1, "an equivalent policy reuses the established probe evidence");
+  fixture.detach();
+  assert.equal((await run(false, unchanged)).error, "nginx_binding_missing");
+  fixture.attach();
+  const reconciled = await run(false, unchanged);
+  assert.equal(reconciled.state, "configured");
+  assert.equal(reconciled.verified, 3);
+  assert.equal(fixture.executions(), 1, "read-only reconciliation reuses the established probe evidence");
   const newer = policy(4);
   await run(true, newer);
   await fixture.finish(false);
