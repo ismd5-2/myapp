@@ -1,0 +1,20 @@
+[Unit]
+Description=QuangIT private Code Editor preview
+After=network.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+EnvironmentFile=/etc/quangit/code-editor-preview.env
+LoadCredential=preview-entry:/www/server/app-update/code-editor-preview-gateway.cjs
+ExecStart=/usr/bin/node %d/preview-entry
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+MemoryMax=128M
+TasksMax=32
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

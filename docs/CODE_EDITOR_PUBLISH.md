@@ -95,3 +95,13 @@ The publisher checks App permissions before building or pushing. If GitHub rejec
 ## Merge ownership
 
 Editor publication branches use editor/<24-hex-id>. The global Fast-CI auto-merge workflow skips those branches: the editor host worker alone waits for all discovered PR workflows and required CI jobs on the submitted SHA, checks main/head again and merges. This prevents the general Fast-CI-only auto-merger from racing the editor's stricter checks. A failed/skipped check must not be treated as passing.
+
+## Xem trước riêng
+
+Tính năng mặc định tắt và chỉ mở cho admin có `layout.code` và `capacity.write` trong danh sách host. Bấm **Xem trước trực tiếp**, chờ trạng thái sẵn sàng rồi chọn **Mở bản xem trước**. Khi lưu, CSS, EJS và JavaScript trình duyệt cập nhật theo lô. Thay đổi JavaScript phía server khởi động lại đúng container web của phiên. Dữ liệu MongoDB, Redis, uploads và cấu hình trong phiên là dữ liệu thử riêng. Ứng dụng preview dùng luồng thiết lập riêng nếu cần tạo tài khoản thử.
+
+Chỉ dùng HTTPS trên origin đã cấu hình. Vé dùng một lần đi trong form POST từ Admin, còn cookie phiên chỉ thuộc host xem trước. Logout Admin, dừng phiên hoặc hết hạn thu hồi quyền xem. Mỗi host nhận một phiên thử tối đa 30 phút. Khi Docker không thể đồng bộ một revision, thông báo cho phép thử lại từ bản đã lưu.
+
+Hỗ trợ các đường dẫn mã runtime và tài nguyên được liệt kê trong `services/codeEditorPreview.js`. Manifest dependency, cấu hình host, bundle cần build và workflow tiếp tục theo quy trình phát hành. Nếu web đang chạy một bản áp dụng Docker có danh tính runtime khác SHA gốc, phiên xem trước chờ một bản Git đã xác minh có SHA trùng runtime. Đối chiếu SHA/revision trong hộp **Áp dụng Docker**. Revision thay đổi trong lúc xác nhận vẫn bị cổng phát hành từ chối.
+
+Tắt theo hướng dẫn Deployment và Operations nếu cần đóng toàn bộ tính năng. Quy trình hoàn tác phát hành công khai dùng lịch sử và biên nhận phát hành hiện có.

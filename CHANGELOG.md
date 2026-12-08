@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- Code Editor hỗ trợ phiên xem trước riêng theo tài khoản khi host bật tính năng, dùng staging Docker và dữ liệu thử. Lưu tự đồng bộ CSS, EJS và JavaScript. Xác nhận Áp dụng Docker đối chiếu revision đã xem và giữ kiểm thử bắt buộc trước rollout. [Hướng dẫn](docs/CODE_EDITOR_PUBLISH.md#xem-trước-riêng)
+
 - Thêm Cloudflare tại Hệ Thống Nâng Cao → Hạ tầng. Quản lý DNS nhiều zone, kiểm tra trạng thái phòng thủ, áp dụng cấu hình DNS có xem trước và lịch sử, tạo tên miền phụ có hồ sơ HTTPS Nginx, xóa cache theo URL qua Trung tâm tác vụ.
 
 - CI giữ Lab đầy đủ ở PR và xác minh cây mã, PR cùng lượt chạy/lần thử để dùng lại kết quả sau merge. Chỉ gọi Lab main khi mã hoặc workflow khác, hoặc chưa có bằng chứng hợp lệ; lỗi đọc GitHub và lượt Lab main chưa đạt tiếp tục chặn phát hành. Main CI và các bước xác minh production vẫn giữ. Kiểm thử làm mới cache dùng thời gian được kiểm soát để không phụ thuộc cửa sổ 30 ms trên runner. [Chính sách Lab CI](docs/CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07)

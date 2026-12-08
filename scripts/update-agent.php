@@ -457,6 +457,8 @@ function runDeploy(string $target, string $logFile): void
 function syncRuntime(): void
 {
     foreach ([
+        APP_DIR . '/scripts/code-editor-preview-gateway.cjs' => RUNTIME_DIR . '/code-editor-preview-gateway.cjs',
+        APP_DIR . '/scripts/code-editor-preview.php' => RUNTIME_DIR . '/code-editor-preview.php',
         APP_DIR . '/scripts/code-editor-tools.php' => RUNTIME_DIR . '/code-editor-tools.php',
         APP_DIR . '/scripts/code-editor-publish.php' => RUNTIME_DIR . '/code-editor-publish.php',
         APP_DIR . '/scripts/admin-assistant-patch.php' => RUNTIME_DIR . '/admin-assistant-patch.php',
@@ -614,6 +616,14 @@ try {
         require_once __DIR__ . '/vps-primary-agent.php';
         vpMain();
         exit(0);
+    }
+    if (preg_match('/^editor-preview ([a-f0-9]{32}) (config|start|state|sync|stop)$/D', $command, $match)) {
+        require_once __DIR__ . '/code-editor-preview.php';
+        $raw = file_get_contents('php://stdin', false, null, 0, 18874369);
+        if ($raw === false || strlen($raw) > 18874368) throw new RuntimeException('invalid_input');
+        $input = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($input)) throw new RuntimeException('invalid_input');
+        outputJson(editorPreview($match[1], $match[2], $input));
     }
     if (preg_match('/^editor-tools ([a-f0-9]{24}) (start|state|input|resize|interrupt|debug|file|stop)$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-tools.php';

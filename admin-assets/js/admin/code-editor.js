@@ -84,6 +84,72 @@
       publicationPending,
       saveAllControl;
     let themeObserver, editorChange, typingTimer, autosaveTimer, autosaveControl;
+    let previewStatus = {},
+      previewControls;
+    function onPreview(value) {
+      previewStatus = value;
+      if (!previewControls) return;
+      previewControls.classList.toggle("d-none", !value.enabled);
+      if (!value.enabled) return;
+      previewControls.replaceChildren();
+      const active = value.status && value.status !== "stopped";
+      addAction(previewControls, active ? "preview_open" : "preview_start", active ? openPreview : startPreview);
+      if (active) addAction(previewControls, "preview_stop", stopPreview);
+      if (value.status === "failed") addAction(previewControls, "preview_retry", startPreview);
+      if (active) {
+        const message = t("preview_" + (value.error || value.status));
+        previewControls.append(
+          node(
+            "span",
+            [message, value.baseSha?.slice(0, 12), value.revision?.slice(0, 12)].filter(Boolean).join(" · "),
+            "text-muted fs-7"
+          )
+        );
+      }
+    }
+    const previewRequest = action => request(base + "/preview/" + action, { method: "POST", body: {} });
+    async function startPreview() {
+      onPreview(await previewRequest("start"));
+    }
+    async function stopPreview() {
+      onPreview(await previewRequest("stop"));
+    }
+    async function openPreview() {
+      const origin = previewStatus.origin;
+      if (!origin || !previewStatus.revision) return App.toast(t("preview_not_ready"), true);
+      const popup = window.open("", "_blank");
+      if (!popup) return App.toast(t("preview_popup_blocked"), true);
+      try {
+        const value = await previewRequest("ticket");
+        if (!alive() || value.origin !== origin || popup.closed) {
+          popup.close();
+          return;
+        }
+        const form = popup.document.createElement("form");
+        form.method = "POST";
+        form.action = origin + "/__editor-preview/session";
+        const field = popup.document.createElement("input");
+        field.type = "hidden";
+        field.name = "ticket";
+        field.value = value.ticket;
+        form.append(field);
+        popup.document.body.append(form);
+        popup.opener = null;
+        form.submit();
+      } catch {
+        popup.close();
+        App.toast(t("preview_unavailable"), true);
+      }
+    }
+    function loadPreview() {
+      if (!hasGrant("capacity.write")) return;
+      void request(base + "/preview", { signal: signal.signal })
+        .then(value => {
+          if (alive()) onPreview(value);
+        })
+        .catch(() => {});
+    }
+
     const actions = [],
       menus = [];
     const signal = new AbortController();
@@ -700,7 +766,11 @@
       changesHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost.dataset.editorRelease = "";
-      body.append(versionHost, releaseTools, changesHost, publicationHost);
+      previewControls = node("div", "", "d-none d-flex flex-wrap align-items-center gap-2 mb-3");
+      body.append(versionHost, previewControls, releaseTools, changesHost, publicationHost);
+      App.socket?.on("code-editor:preview", onPreview);
+      App.socket?.on("connect", loadPreview);
+      loadPreview();
       const upload = node("div", "", "border rounded p-3 mb-4");
       const fileInput = node("input", "", "form-control");
       fileInput.type = "file";
@@ -1558,7 +1628,7 @@
       await loadChanges().catch(() => {});
       App.toast([t("save_result", { saved, count: files.length }), ...failed].join(" · "), saved !== files.length);
     }
-    async function reviewRelease({ files, baseSha, runtimeSha, retry }, target) {
+    async function reviewRelease({ files, baseSha, runtimeSha, revision, retry }, target) {
       const summary = node("div", "", "text-start text-break");
       const reads = new AbortController();
       const disposeDiffs = [];
@@ -1625,6 +1695,22 @@
         }
         summary.append(details);
       } else {
+        if (previewStatus.revision) {
+          summary.append(
+            node(
+              "p",
+              t(previewStatus.releaseRevision === revision ? "preview_review_match" : "preview_review_stale", {
+                preview: previewStatus.revision.slice(0, 12),
+                release: revision?.slice(0, 12)
+              }),
+              "text-muted"
+            )
+          );
+          if (previewStatus.pending?.length) {
+            summary.append(node("p", t("preview_review_pending"), "fw-semibold"));
+            for (const file of previewStatus.pending) summary.append(node("div", file, "fs-7"));
+          }
+        }
         summary.append(node("p", t("apply_required_tests"), "text-muted mt-3 mb-0"));
       }
       try {
@@ -1692,6 +1778,8 @@
       cleanup() {
         disposed = true;
         App.socket?.off("code-editor:publication", onPublication);
+        App.socket?.off("code-editor:preview", onPreview);
+        App.socket?.off("connect", loadPreview);
         App.socket?.off("connect", onPublicationConnect);
         App.socket?.off("disconnect", onPublicationDisconnect);
         generation++;

@@ -43,7 +43,9 @@ function createApp() {
   const app = express();
   app.disable("x-powered-by");
   app.set("view engine", "ejs");
-  app.set("views", path.join(__dirname, "views"));
+  const preview = process.env.CODE_EDITOR_PREVIEW_SANDBOX === "true" && process.env.STAGING_SANDBOX === "true";
+  app.set("views", preview ? "/seed/current/views" : path.join(__dirname, "views"));
+  if (preview) app.disable("view cache");
   // Chạy sau đúng 1 lớp reverse proxy (nginx) -> req.ip là IP thật của client.
   app.set("trust proxy", nodeLifecycle.trustProxy());
 
@@ -52,6 +54,16 @@ function createApp() {
   app.use(urlBlocklist);
   app.use(requestContext);
   app.use(nodeLifecycle.middleware);
+
+  app.post("/api/code-editor-preview-access", express.json({ limit: "512b" }), async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const access = await require("./services/codeEditorPreview").authorize(req.body?.kind, req.body?.token);
+      res.json(access);
+    } catch {
+      res.status(403).end();
+    }
+  });
 
   app.use(cookieParser());
   app.use(middleware.i18n);
@@ -132,7 +144,12 @@ function createApp() {
   app.use(adminAssetsPrefix, adminAssetRoutes);
   // dotfiles: "ignore" (mặc định của Express) im lặng trả 404, nhưng khai báo tường minh
   // để không phụ thuộc hành vi mặc định nếu ai đó truyền thêm option về sau.
-  app.use(express.static(path.join(__dirname, "public"), { maxAge: "5m", dotfiles: "ignore" }));
+  app.use(
+    express.static(preview ? "/seed/current/public" : path.join(__dirname, "public"), {
+      maxAge: preview ? 0 : "5m",
+      dotfiles: "ignore"
+    })
+  );
 
   // P4 SLO/Capacity: chỉ đo request động; static assets đã được trả trước middleware này.
   app.use(sloCapacity.middleware);

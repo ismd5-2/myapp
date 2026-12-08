@@ -22,3 +22,7 @@ Bấm dấu / để về thư mục gốc, hoặc tên thư mục trong đườn
 ### Terminal trên điện thoại
 
 Khởi động môi trường, chạm vào terminal và chạy `nano path/to/file.js`. Để lưu trong nano, chạm **Ctrl**, nhập **O**, nhấn Enter; sau đó chạm **Ctrl** và nhập **X** để thoát. Nhập file về bản nháp rồi kiểm tra thay đổi trước khi bấm Push GitHub.
+
+### Xem trước trực tiếp
+
+Khi máy chủ đã bật tính năng, mở **Xem trước trực tiếp**, chờ sẵn sàng rồi bấm **Mở bản xem trước**. Cửa sổ riêng tự tải trang sau khi bản nháp đã lưu được đồng bộ. Dùng dữ liệu thử trong phiên. Bấm **Áp dụng Docker** khi đã xem xong để kiểm thử bản nháp trước khi phát hành công khai. [Chi tiết vận hành](docs/CODE_EDITOR_PUBLISH.md#xem-trước-riêng)

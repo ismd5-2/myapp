@@ -271,6 +271,7 @@ const featureMap = [
     tests: [
       "test/unit/code-editor.test.js",
       "test/unit/code-editor-access.test.js",
+      "test/unit/code-editor-preview.test.js",
       "test/unit/code-editor-publish.test.js"
     ]
   },
