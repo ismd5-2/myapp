@@ -4,6 +4,7 @@ const AppError = require("./appError");
 const logger = require("./logger");
 const manager = require("./nginxManager");
 const edge = require("./urlBlocklistEdge");
+const expiry = require("./urlBlocklistExpiry");
 const updates = require("./systemUpdates");
 const lock = require("./operationLock");
 
@@ -75,6 +76,7 @@ function selectedSlot(items, site) {
       lines.includes("server_name " + site + ";") &&
       lines.includes(baseline.server) &&
       lines.includes(baseline.publicProxy) &&
+      lines.includes(baseline.publicRequest) &&
       baseline.probes.every(probe => lines.includes(probe)) &&
       lines.some(line => line.startsWith("access_log ") && line.endsWith(" " + baseline.accessLogCondition + ";"))
     );
@@ -96,6 +98,7 @@ async function inspectTarget(req, target, site) {
 async function sync(req, site, target, snapshot, apply, guard) {
   manager.allowed(req.user, "nginx.config.read");
   if (apply) manager.allowed(req.user, "nginx.config.write");
+  if (apply && expiry.pendingForTarget(snapshot.rules, site, "nginx")) throw fail("edge_expiry_pending");
   await manager.target(req.user, target);
   const id = "nginx:" + target + ":" + site;
   const rules = snapshot.rules.filter(rule => rule.enabled && rule.host === site && rule.layers.includes("nginx"));
@@ -110,6 +113,7 @@ async function sync(req, site, target, snapshot, apply, guard) {
       { upsert: true, new: true }
     ).lean();
   const execute = async operationId => {
+    if (expiry.pendingForTarget(snapshot.rules, site, "nginx")) throw fail("edge_expiry_pending");
     const followup = async () => {
       await lock
         .run(

@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const { calculateObjectSize } = require("bson");
 const { setTimeout: delay } = require("node:timers/promises");
 const Snapshot = require("../models/UrlBlocklistSnapshot");
 const Delivery = require("../models/UrlBlocklistDelivery");
@@ -9,11 +10,22 @@ const config = require("./config");
 const logger = require("./logger");
 const lock = require("./operationLock");
 const matcher = require("./urlBlocklistMatcher");
+const revisions = require("./urlBlocklistRevision");
+const signals = require("./urlBlocklistSignals");
+const listing = require("./urlBlocklistListing");
+const transfer = require("./urlBlocklistTransfer");
+const statistics = require("./urlBlocklistStats");
+const capacity = require("./urlBlocklistCapacity");
+const history = require("./urlBlocklistHistory");
+const expiry = require("./urlBlocklistExpiry");
+const healthIncidents = require("./urlBlocklistHealthIncidents");
+const fleet = require("./urlBlocklistFleet");
 const edge = require("./urlBlocklistEdge");
 const cloudflareDelivery = require("./urlBlocklistCloudflare");
 const nginxDelivery = require("./urlBlocklistNginx");
 const automation = require("./urlBlocklistAutomation");
 const jobs = require("./jobQueue");
+const systemTasks = require("./systemTasks");
 const permissions = require("./adminPermissions");
 const nginxManager = require("./nginxManager");
 const User = require("../models/User");
@@ -21,22 +33,33 @@ const CoreJob = require("../models/CoreJob");
 const ManagementNode = require("../models/ManagementNode");
 const cfConnection = require("./cloudflareDefense");
 
-const signals = new Map();
 let automatedHosts = new Map();
+let hasAutomationWork = false;
+let hasAutomationSettings = false;
 let automationRun;
 let transitionCursor = 0;
 
 const namespace = "security-url-blocklist";
-const maxRules = 250;
+const snapshotNamespace = "security-url-blocklist-snapshots";
+const maxRules = capacity.safetyCap;
 const sampleId = "xmlrpc-example";
 const empty = { _id: 0, rules: [] };
 let required = false;
 let verified = -1;
+let verifiedDigest = null;
+let lastDatabaseCheck = 0;
+let nextDatabaseCheck = 0;
+let revisionPoll;
 let checkedAt = null;
 let lastError = "";
 let degraded = false;
 let checking;
 let timer;
+let stopped = true;
+let nextOfflineAutomation = 0;
+let nextExpiryAt = Infinity;
+let healthSample;
+let healthPending;
 
 function managedHosts() {
   const hosts = new Set();
@@ -57,7 +80,7 @@ function initialRules() {
     : [];
 }
 
-function extract(raw, selected, preview = false) {
+function extract(raw, selected, preview = false, matchType) {
   if (typeof raw !== "string" || raw.length > 2048 || /[\u0000-\u0020\u007f\\#]/.test(raw)) invalid();
   let host = selected || "";
   let path = raw;
@@ -74,7 +97,7 @@ function extract(raw, selected, preview = false) {
   if (preview) {
     path = matcher.requestPath(path);
     if (!path.startsWith("/") || path.startsWith("//") || path.length > 1024) invalid();
-  } else if (!matcher.validPath(path)) invalid();
+  } else if (!matcher.validRulePath(path, matchType)) invalid();
   return { host, path };
 }
 
@@ -83,7 +106,8 @@ function invalid() {
 }
 
 function ruleInput(input, id) {
-  const { host, path } = extract(input.path, input.host);
+  const { matchType = "exact", caseSensitive = true, expiresAt = null } = input;
+  const { host, path } = extract(input.path, input.host, false, matchType);
   const method = input.method ?? "*";
   const layers = input.layers ?? ["system"];
   const note = input.note ?? "";
@@ -96,18 +120,41 @@ function ruleInput(input, id) {
     layers.some(layer => !matcher.layers.includes(layer)) ||
     typeof note !== "string" ||
     note.length > 500 ||
-    typeof enabled !== "boolean"
+    typeof enabled !== "boolean" ||
+    typeof caseSensitive !== "boolean" ||
+    (expiresAt !== null &&
+      (typeof expiresAt !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(expiresAt) ||
+        !Number.isFinite(Date.parse(expiresAt))))
   )
     invalid();
-  return { id, host, path, method, layers: matcher.layers.filter(layer => layers.includes(layer)), note, enabled };
+  return {
+    id,
+    host,
+    path,
+    method,
+    layers: matcher.layers.filter(layer => layers.includes(layer)),
+    note,
+    enabled,
+    ...(matchType !== "exact" ? { matchType } : {}),
+    ...(caseSensitive === false ? { caseSensitive } : {}),
+    ...(expiresAt ? { expiresAt: new Date(expiresAt) } : {})
+  };
 }
 
-function validate(rules) {
-  if (rules.length > maxRules) invalid();
+function assertLayerCapability(rule) {
+  if (!matcher.edgeCompatible(rule) && rule.layers.some(layer => layer !== "system"))
+    throw new AppError(400, "url_blocklist.unsupported_edge_rule");
+}
+
+function validate(rules, limits) {
+  capacity.validate(rules, limits);
   const hosts = managedHosts();
   const paths = new Map();
+  const folded = new Map();
   for (const rule of rules) {
-    if (matcher.protectedRoute(rule.path)) throw new AppError(400, "url_blocklist.protected");
+    if (matcher.protectedRule(rule)) throw new AppError(400, "url_blocklist.protected");
+    assertLayerCapability(rule);
     if (rule.enabled && !hosts.includes(rule.host)) throw new AppError(400, "url_blocklist.host_invalid");
     const key = rule.host + ":" + rule.path;
     const seen = paths.get(key) || new Set();
@@ -116,6 +163,14 @@ function validate(rules) {
     }
     seen.add(rule.method);
     paths.set(key, seen);
+    if (rule.caseSensitive === false) {
+      const foldKey = rule.host + ":" + (rule.matchType || "exact") + ":" + rule.path.toLowerCase();
+      const bucket = folded.get(foldKey) || new Set();
+      if (bucket.has("*") || bucket.has(rule.method) || (rule.method === "*" && bucket.size))
+        throw new AppError(409, "url_blocklist.overlap");
+      bucket.add(rule.method);
+      folded.set(foldKey, bucket);
+    }
   }
 }
 
@@ -129,22 +184,25 @@ function snapshotKey(revision, cacheKey) {
 
 async function readSnapshot({ _id, cacheKey }) {
   if (_id === 0) return empty;
-  return cache.remember(namespace, snapshotKey(_id, cacheKey), async () => {
-    const row = await Snapshot.findOne({ _id, cacheKey }).select("rules holds automation").lean().maxTimeMS(1500);
+  return cache.remember(snapshotNamespace, snapshotKey(_id, cacheKey), async () => {
+    const row = await Snapshot.findOne({ _id, cacheKey })
+      .select("rules holds automation intents cacheKey whitelist capacity")
+      .lean()
+      .maxTimeMS(1500);
     if (!row) throw new Error("url_blocklist_snapshot_missing");
     return row;
   });
 }
 
-function adopt(row) {
+function adopt(row, digest = revisions.digest(row)) {
   if (row._id <= verified) return;
   if (
     !Array.isArray(row.rules) ||
     row.rules.length > maxRules ||
     row.rules.some(
       rule =>
-        !matcher.validPath(rule.path) ||
-        matcher.protectedRoute(rule.path) ||
+        !matcher.validRulePath(rule.path, rule.matchType) ||
+        matcher.protectedRule(rule) ||
         matcher.hostname(rule.host) !== rule.host ||
         !rule.host ||
         !matcher.methods.includes(rule.method) ||
@@ -152,31 +210,48 @@ function adopt(row) {
     )
   )
     throw new Error("url_blocklist_snapshot_invalid");
-  matcher.install(matcher.compile(automation.effectiveRules(row.rules, row.holds)));
+  matcher.install(matcher.compile(automation.effectiveRules(row.rules, row.holds), row.whitelist));
   automatedHosts = new Map(
     (row.automation || []).filter(item => item.sensitiveEnabled && !item.paused).map(item => [item.host, item])
   );
+  hasAutomationWork = Boolean(row.intents?.length || row.holds?.length || automatedHosts.size);
+  hasAutomationSettings = Boolean(row.automation?.length);
+  nextExpiryAt = expiry.next(row.rules);
   verified = row._id;
+  verifiedDigest = digest;
   checkedAt = new Date();
+}
+
+async function shareRevision(row, digest) {
+  try {
+    await revisions.publish(row, digest);
+    degraded = false;
+  } catch (error) {
+    degraded = error.code !== "CACHE_REDIS_UNAVAILABLE" || cache.redisStatus().configured;
+    if (error.message === "url_blocklist_revision_identity_conflict") throw error;
+  }
 }
 
 function reconcile() {
   if (checking) return checking;
   checking = (async () => {
     try {
-      const desired =
-        (await Snapshot.findOne().sort({ _id: -1 }).select("_id cacheKey").lean().maxTimeMS(1500)) || empty;
-      if (desired._id > verified) {
-        const row = await readSnapshot(desired);
-        if (row._id !== desired._id) throw new Error("url_blocklist_revision_mismatch");
-        adopt(row);
-      }
-      degraded = cache.stats().fallback;
+      const row = (await Snapshot.findOne().sort({ _id: -1 }).lean().maxTimeMS(1500)) || empty;
+      const digest = revisions.digest(row);
+      if (row._id < verified || (row._id === verified && digest !== verifiedDigest))
+        throw new Error("url_blocklist_revision_identity_conflict");
+      adopt(row, digest);
+      if (row._id) cache.set(snapshotNamespace, snapshotKey(row._id, row.cacheKey), row);
+      await shareRevision(row, digest);
+      lastDatabaseCheck = Date.now();
+      nextDatabaseCheck = lastDatabaseCheck + (degraded ? 8000 : 60000 + Math.random() * 10000);
+      if (!cache.redisStatus().configured) nextDatabaseCheck = lastDatabaseCheck + 15000;
       checkedAt = new Date();
       lastError = "";
     } catch (error) {
       if (!lastError) logger.warn("security.url_blocklist_sync_failed", { error });
       lastError = "sync_failed";
+      nextDatabaseCheck = Date.now() + 15000;
       throw error;
     }
   })().finally(() => {
@@ -185,38 +260,194 @@ function reconcile() {
   return checking;
 }
 
-cache.configure(namespace, { ttlMs: 3600000, maxEntries: 4 });
+async function followRedisRevision() {
+  if (verified < 0) return reconcile();
+  if (!cache.redisStatus().connected) return;
+  if (checking) await checking;
+  const pointer = await revisions.read();
+  if (!pointer) return reconcile();
+  // Lower revisions can appear after a Redis restore or after a concurrent publication.
+  if (pointer.revision < verified) return reconcile();
+  if (pointer.revision === verified && pointer.digest !== verifiedDigest)
+    throw new Error("url_blocklist_revision_identity_conflict");
+  if (pointer.revision > verified) {
+    const row = await readSnapshot({ _id: pointer.revision, cacheKey: pointer.cacheKey });
+    if (row._id !== pointer.revision || revisions.digest(row) !== pointer.digest)
+      throw new Error("url_blocklist_revision_digest_mismatch");
+    adopt(row, pointer.digest);
+  }
+  checkedAt = new Date();
+  degraded = false;
+}
+
+function pollRevision() {
+  if (revisionPoll) return revisionPoll;
+  revisionPoll = (async () => {
+    const redis = cache.redisStatus();
+    const now = Date.now();
+    if (now >= nextDatabaseCheck) return reconcile();
+    if (!redis.configured) return;
+    if (!redis.connected) {
+      degraded = true;
+      if (!lastError && now - lastDatabaseCheck >= 8000) await reconcile();
+      return;
+    }
+    try {
+      await followRedisRevision();
+    } catch (error) {
+      if (error.code === "CACHE_REDIS_UNAVAILABLE") {
+        degraded = true;
+        if (Date.now() - lastDatabaseCheck >= 8000) await reconcile();
+        return;
+      }
+      if (!lastError) logger.warn("security.url_blocklist_sync_failed", { error });
+      lastError = "sync_failed";
+      await reconcile();
+    }
+  })().finally(() => {
+    revisionPoll = null;
+  });
+  return revisionPoll;
+}
+
+cache.configure(snapshotNamespace, { ttlMs: 3600000, maxEntries: 4 });
 cache.registerRebuilder(namespace, reconcile, 26);
+cache.registerRebuilder(revisions.namespace, followRedisRevision, 27);
 
 async function init() {
   required = true;
   await reconcile();
+  stopped = false;
   jobs.register(automation.kind, runDelivery);
   if (timer) clearInterval(timer);
   timer = setInterval(() => {
-    void reconcile().catch(() => {});
+    void pollRevision()
+      .catch(() => {})
+      .then(() => {
+        if (!stopped) return healthIncidents.tick(health);
+      })
+      .catch(() => {});
+    void statistics.flush();
     void tickAutomation();
   }, 5000);
   timer.unref();
 }
 
 async function stop() {
+  stopped = true;
   nginxDelivery.stopBootstrap();
   clearInterval(timer);
   timer = null;
+  await revisionPoll?.catch(() => {});
   await checking?.catch(() => {});
   await automationRun?.catch(() => {});
-  signals.clear();
+  if (cache.redisStatus().connected) await signals.flush().catch(() => {});
+  await statistics.flush();
 }
 
 function status() {
   return {
     verified: verified < 0 ? null : verified,
+    digest: verifiedDigest,
+    capability: 4,
     checkedAt,
     lastError: lastError || (degraded ? "redis_unavailable" : ""),
     required,
     ready: verified >= 0
   };
+}
+
+function health() {
+  const local = status();
+  const redis = cache.redisStatus();
+  const counter = require("./securityDefense").sensitiveCounterStatus();
+  const stale = local.checkedAt && Date.now() - local.checkedAt.getTime() > 90000;
+  return {
+    status: !local.required
+      ? "unknown"
+      : !local.ready || local.lastError || stale || counter.source === "local"
+        ? "warning"
+        : "up",
+    verified: local.verified,
+    checkedAt: local.checkedAt,
+    reason: local.lastError || (stale ? "stale" : ""),
+    redis: redis.status,
+    counter: counter.source,
+    counterDiagnostics: {
+      attempts: counter.redisAttempts,
+      timeouts: counter.redisTimeouts,
+      errors: counter.redisErrors,
+      latencyMs: counter.lastRedisMs,
+      deadlineMs: counter.deadlineMs,
+      localHits: counter.localHits
+    },
+    buffered: signals.status().localBuffered
+  };
+}
+
+async function collectHealthEvidence() {
+  const [current, nodes, delivery, queue] = await Promise.all([
+    head(),
+    observedNodes(),
+    Delivery.find({ site: { $in: managedHosts() } })
+      .select("site layer target verified state")
+      .limit(101)
+      .lean()
+      .maxTimeMS(1500),
+    signals.snapshot()
+  ]);
+  const edge = Object.fromEntries(
+    ["nginx", "cloudflare"].map(layer => {
+      const desired = (current.intents || []).filter(item => item.layer === layer);
+      const observations = desired.map(intent =>
+        delivery.find(row => row.site === intent.host && row.layer === layer && row.target === intent.target)
+      );
+      return [
+        layer,
+        {
+          targets: desired.length,
+          pending: observations.filter(
+            (row, index) => !row || row.state !== "configured" || row.verified !== desired[index].revision
+          ).length,
+          drift: observations.filter(row => row?.state === "drift").length
+        }
+      ];
+    })
+  );
+  const capacityReport = capacity.report(current.rules, current.capacity);
+  return {
+    checkedAt: new Date(),
+    fleet: fleet.observed(nodes, current._id, revisions.digest(current), status(), reviewCapability(current)),
+    edge,
+    queue: { state: queue.state, backlog: queue.backlog, deadCount: queue.deadCount },
+    capacity: capacityReport.total,
+    expiryDue: expiry.next(current.rules) <= Date.now()
+  };
+}
+
+async function healthSummary() {
+  const local = health();
+  if (!required) return local;
+  if (!healthSample || Date.now() - healthSample.checkedAt.getTime() >= 15000) {
+    if (!healthPending) {
+      healthPending = collectHealthEvidence()
+        .then(evidence => (healthSample = evidence))
+        .catch(() => null)
+        .finally(() => {
+          healthPending = null;
+        });
+    }
+    const updated = await healthPending;
+    if (!updated) return { ...local, evidenceUnavailable: true };
+  }
+  const evidence = healthSample;
+  const warning =
+    evidence.fleet.state === "pending" ||
+    evidence.edge.nginx.drift ||
+    evidence.edge.cloudflare.drift ||
+    evidence.capacity.percent >= 90 ||
+    evidence.expiryDue;
+  return { ...local, status: warning ? "warning" : local.status, evidence };
 }
 
 function effects(path) {
@@ -234,18 +465,23 @@ async function preview(input) {
   if (method === "*" || !matcher.methods.includes(method)) invalid();
   const row = await head();
   const candidate = input.rule ? ruleInput(input.rule, input.rule.id || "preview") : null;
-  const candidateProtected = matcher.protectedRoute(candidate?.path || sample.path);
+  const candidateProtected = candidate ? matcher.protectedRule(candidate) : matcher.protectedRoute(sample.path);
+  if (candidate) assertLayerCapability(candidate);
   const rules =
     candidate && !candidateProtected ? [...row.rules.filter(rule => rule.id !== candidate.id), candidate] : row.rules;
   const selections = rules
     .filter(
       rule =>
+        matcher.edgeCompatible(rule) &&
         rule.enabled &&
+        (!rule.expiresAt || new Date(rule.expiresAt).getTime() > Date.now()) &&
         rule.host === sample.host &&
         rule.path === sample.path &&
         (rule.method === "*" || rule.method === method)
     )
-    .flatMap(rule => rule.layers);
+    .flatMap(rule => rule.layers.filter(layer => layer !== "system"));
+  if (matcher.matches(sample.host, method, sample.path, matcher.compile(rules, row.whitelist)))
+    selections.unshift("system");
   return {
     ...sample,
     method,
@@ -262,20 +498,214 @@ async function preview(input) {
   };
 }
 
-async function dashboard() {
+async function stats(query) {
+  if (query.host && !managedHosts().includes(query.host)) throw new AppError(400, "url_blocklist.host_invalid");
+  const period = query.period ?? "7d";
+  if (!["7d", "24h"].includes(period)) invalid();
+  return statistics.overview(query.host || "", Date.now(), period);
+}
+
+async function revisionDiff(revision) {
+  return history.diff(await head(), revision, initialRules());
+}
+
+async function retentionPreview() {
+  return history.retentionPreview(await head());
+}
+
+async function applyRetention(req) {
+  ensureWriter(req.user);
+  const { revision, revisions, confirmed } = req.body || {};
+  if (!Number.isSafeInteger(revision) || confirmed !== true) invalid();
+  return withPublishLock(async guard => {
+    const current = await head();
+    if (current._id !== revision) throw new AppError(409, "errors.conflict");
+    const filter = await history.planDeletion(current, revisions);
+    await requireV2Fleet(current, reviewCapability(current));
+    return audit.operation(
+      req,
+      {
+        action: "security.url_blocklist_history_delete",
+        resource: "url-blocklist",
+        metadata: { revision, revisions }
+      },
+      async () => {
+        guard.assert();
+        const result = await Snapshot.deleteMany(filter).maxTimeMS(1500);
+        return { deleted: result.deletedCount };
+      }
+    );
+  });
+}
+
+async function pinSnapshot(req, revision) {
+  ensureWriter(req.user);
+  const { revision: base, pinned } = req.body || {};
+  const id = Number(revision);
+  if (
+    !/^[1-9]\d*$/.test(revision) ||
+    !Number.isSafeInteger(id) ||
+    !Number.isSafeInteger(base) ||
+    typeof pinned !== "boolean"
+  )
+    invalid();
+  return withPublishLock(async guard => {
+    const current = await head();
+    if (current._id !== base) throw new AppError(409, "errors.conflict");
+    const snapshot = await Snapshot.findById(id).select("pinnedAt").lean().maxTimeMS(1500);
+    if (!snapshot) throw new AppError(404, "errors.not_found");
+    if (Boolean(snapshot.pinnedAt) === pinned) return { pinnedAt: snapshot.pinnedAt || null };
+    const pinnedAt = pinned ? new Date() : null;
+    return audit.operation(
+      req,
+      {
+        action: "security.url_blocklist_pin_snapshot",
+        resource: "url-blocklist",
+        target: String(id),
+        before: { pinnedAt: snapshot.pinnedAt || null },
+        after: { pinnedAt }
+      },
+      async () => {
+        guard.assert();
+        const result = await Snapshot.updateOne({ _id: id }, { $set: { pinnedAt } });
+        if (!result.matchedCount) throw new AppError(409, "errors.conflict");
+        return { pinnedAt };
+      }
+    );
+  });
+}
+
+function suggestionGroups(row, host) {
+  const groups = new Map();
+  for (const rule of row.rules) {
+    if (
+      !rule.enabled ||
+      rule.source === "automatic" ||
+      matcher.v2Only(rule) ||
+      rule.layers.some(layer => layer !== "system")
+    )
+      continue;
+    if (host && host !== rule.host) continue;
+    const path = rule.path.slice(0, rule.path.lastIndexOf("/"));
+    if (!path || matcher.protectedRule({ path, matchType: "prefix" })) continue;
+    const key = [rule.host, rule.method, path].join(":");
+    if (!groups.has(key))
+      groups.set(key, { host: rule.host, method: rule.method, path, layers: ["system"], items: [] });
+    groups.get(key).items.push({ id: rule.id, path: rule.path });
+  }
+  return [...groups.entries()]
+    .filter(([, item]) => item.items.length >= 3)
+    .slice(0, 25)
+    .map(([key, item]) => ({
+      ...item,
+      id: crypto.createHash("sha256").update(key).digest("hex"),
+      estimatedSlotsSaved: item.items.length - 1,
+      expandsScope: true
+    }));
+}
+
+async function suggestions(query) {
+  if (query.host && !managedHosts().includes(query.host)) throw new AppError(400, "url_blocklist.host_invalid");
+  const row = await head();
+  return { revision: row._id, items: suggestionGroups(row, query.host) };
+}
+
+function prepareSuggestion(current, body) {
+  if (!Number.isSafeInteger(body.revision) || !/^[a-f0-9]{64}$/.test(body.id)) invalid();
+  if (current._id !== body.revision) throw new AppError(409, "errors.conflict");
+  if (body.host && !managedHosts().includes(body.host)) throw new AppError(400, "url_blocklist.host_invalid");
+  const group = suggestionGroups(current, body.host).find(item => item.id === body.id);
+  if (!group) throw new AppError(404, "errors.not_found");
+  const ids = new Set(group.items.map(item => item.id));
+  const sources = current.rules.filter(rule => ids.has(rule.id));
+  const nextRule = {
+    ...ruleInput({ ...group, matchType: "prefix", enabled: true }, crypto.randomUUID()),
+    source: "manual"
+  };
+  const rules = [...current.rules.filter(rule => !ids.has(rule.id)), nextRule];
+  validate(rules, current.capacity);
+  return { group, rules, sources, nextRule };
+}
+
+async function previewSuggestion(body) {
+  const current = await head();
+  const { group, rules } = prepareSuggestion(current, body);
+  const examples = body.samples ?? [];
+  if (!Array.isArray(examples) || examples.length > 10 || examples.some(item => typeof item !== "string")) invalid();
+  const paths = new Set([
+    group.path,
+    ...group.items.map(item => item.path),
+    ...examples.map(item => {
+      const { host, path } = extract(item, group.host, true);
+      if (host !== group.host) invalid();
+      return path;
+    })
+  ]);
+  const oldMatcher = matcher.compile(automation.effectiveRules(current.rules, current.holds), current.whitelist);
+  const newMatcher = matcher.compile(automation.effectiveRules(rules, current.holds), current.whitelist);
+  const now = Date.now();
+  const methods = group.method === "*" ? matcher.methods.filter(method => method !== "*") : [group.method];
+  const impacts = [...paths].map(path => ({
+    path,
+    newlyBlocked: methods.filter(
+      method =>
+        !matcher.findMatch(group.host, method, path, oldMatcher, now) &&
+        matcher.findMatch(group.host, method, path, newMatcher, now)
+    )
+  }));
+  return { revision: current._id, group, impacts };
+}
+
+async function applySuggestion(req) {
+  ensureWriter(req.user);
+  if (req.body?.expandedConfirmed !== true) invalid();
+  const result = await withPublishLock(async guard => {
+    const current = await head();
+    const { rules, sources, nextRule } = prepareSuggestion(current, req.body);
+    const action = "security.url_blocklist_merge_suggestion";
+    return snapshotCommit(
+      req,
+      current,
+      {
+        action: "merge_suggestion",
+        rules,
+        automation: current.automation,
+        exclusions: current.exclusions,
+        holds: current.holds
+      },
+      { action, resource: "url-blocklist", target: nextRule.id, before: sources, after: nextRule },
+      guard
+    );
+  });
+  notify(result.revision);
+  return result;
+}
+
+async function listRules(query) {
+  const row = await head();
+  if (query.revision !== undefined && String(row._id) !== query.revision) throw new AppError(409, "errors.conflict");
+  return listing.list(row, query);
+}
+
+function observedNodes() {
+  return ManagementNode.find({ role: { $in: ["combined", "web"] } })
+    .select("nodeId host lastSeenAt draining urlBlocklist")
+    .sort({ lastSeenAt: -1 })
+    .limit(101)
+    .maxTimeMS(1500)
+    .lean();
+}
+
+async function dashboard({ includeItems = true } = {}) {
   const hosts = managedHosts();
-  const [row, nodes, history, deliveries] = await Promise.all([
+  const [row, nodes, history, deliveries, signalQueue] = await Promise.all([
     head(),
-    require("../models/ManagementNode")
-      .find({ role: { $in: ["combined", "web"] }, lastSeenAt: { $gt: new Date(Date.now() - 86400000) } })
-      .select("host lastSeenAt draining urlBlocklist")
-      .sort({ lastSeenAt: -1 })
-      .limit(100)
-      .lean(),
-    Snapshot.find().sort({ _id: -1 }).limit(30).select("actor action target restoredFrom createdAt").lean(),
+    observedNodes(),
+    Snapshot.find().sort({ _id: -1 }).limit(30).select("actor action target restoredFrom createdAt pinnedAt").lean(),
     Delivery.find({ site: { $in: hosts } })
       .sort({ target: 1 })
-      .lean()
+      .lean(),
+    signals.snapshot()
   ]);
   const queued = (row.intents || []).map(automation.jobKey);
   const tasks = queued.length
@@ -286,17 +716,25 @@ async function dashboard() {
   const edgeHosts = [...new Set([...hosts, ...deliveries.map(item => item.site)])].sort();
   return {
     revision: row._id,
+    advancedPolicy: process.env.URL_BLOCKLIST_V2_POLICY === "true",
     edgeHosts,
-    items: row.rules,
+    ...(includeItems ? { items: row.rules } : {}),
     automation: (row.automation || []).map(({ actor, ...item }) => item),
     exclusions: (row.exclusions || []).map(key => {
       const [host, path, method] = key.split(":");
       return { host, path, method };
     }),
+    whitelist: row.whitelist || [],
     holds: (row.holds || []).map(({ host, path, method }) => ({ host, path, method })),
     hosts,
     nodes,
+    fleet: fleet.observed(nodes, row._id, revisions.digest(row), status(), reviewCapability(row)),
     local: status(),
+    signals: signalQueue,
+    ruleCounts: listing.summarize(row.rules),
+    quarantine: require("./securityDefense").quarantineStatus(),
+    capacity: capacity.report(row.rules, row.capacity, hosts),
+    capacityPolicy: row.capacity || { total: capacity.safetyCap, hosts: [] },
     history,
     providers: Object.fromEntries(
       edgeHosts.map(host => [host, observedProviders(host, row._id, deliveries, row.intents, tasks)])
@@ -304,11 +742,83 @@ async function dashboard() {
   };
 }
 
+async function assertV2Write(current, next) {
+  const oldTimed = new Map(edgeTimedRules(current).map(rule => [rule.id, rule]));
+  let newTimed = false;
+  for (const rule of edgeTimedRules(next)) {
+    const settings = (next.automation ?? current.automation)?.find(item => item.host === rule.host);
+    const changed = !automation.same(rule, oldTimed.get(rule.id));
+    if (
+      !settings?.actor ||
+      (rule.layers.includes("nginx") && !settings.nginx?.length) ||
+      (rule.layers.includes("cloudflare") && !settings.zone)
+    )
+      throw new AppError(409, "url_blocklist.configure_edge_first");
+    if (changed && (settings.paused || process.env.URL_BLOCKLIST_V2_EDGE_EXPIRY !== "true"))
+      throw new AppError(409, "url_blocklist.edge_expiry_disabled");
+    newTimed ||= changed;
+  }
+  const schemaChanged =
+    !automation.same(current.whitelist || [], next.whitelist || []) ||
+    !automation.same(current.capacity || null, next.capacity || null);
+  if (!newTimed && !schemaChanged && !next.rules.some(matcher.v2Only)) return;
+  const old = new Map(current.rules.map(rule => [rule.id, rule]));
+  const needsV2 = next.rules.some(rule => matcher.v2Only(rule) && !automation.same(rule, old.get(rule.id)));
+  if (!newTimed && !needsV2 && !schemaChanged) return;
+  await requireV2Fleet(current, reviewCapability({ ...next, automation: next.automation ?? current.automation }));
+}
+
+function edgeTimedRules(snapshot) {
+  return automation
+    .effectiveRules(snapshot.rules, snapshot.holds)
+    .filter(rule => rule.expiresAt && rule.layers.some(layer => layer !== "system"));
+}
+
+function reviewCapability(snapshot) {
+  if (edgeTimedRules(snapshot).length) return 4;
+  return snapshot.automation?.some(item => item.reviewRequired) ? 3 : 2;
+}
+
+async function requireV2Fleet(current, minimumCapability) {
+  minimumCapability = Math.max(minimumCapability, reviewCapability(current));
+  const expected = String(process.env.URL_BLOCKLIST_V2_SERVING_NODE_IDS || "")
+    .split(",")
+    .map(value => value.trim())
+    .filter(Boolean);
+  if (process.env.URL_BLOCKLIST_V2_POLICY !== "true" || !expected.length)
+    throw new AppError(409, "url_blocklist.v2_fleet_required");
+  const nodes = await observedNodes();
+  const result = fleet.observed(nodes, current._id, revisions.digest(current), status(), minimumCapability);
+  const members = new Set(nodes.filter(node => !node.draining).map(node => node.nodeId));
+  if (result.state !== "observed_in_sync" || expected.length !== members.size || !expected.every(id => members.has(id)))
+    throw new AppError(409, "url_blocklist.v2_fleet_required");
+}
+
 async function snapshotCommit(req, current, next, details, guard, forceHost) {
-  const actor = req.user._id;
+  const actor = req.user?._id;
   const revision = current._id + 1;
-  const row = { _id: revision, cacheKey: crypto.randomUUID(), ...next, actor };
-  const planned = automation.planIntents({ current, next: row, actor, forceHost });
+  const row = {
+    _id: revision,
+    cacheKey: crypto.randomUUID(),
+    whitelist: current.whitelist,
+    capacity: current.capacity,
+    ...next,
+    actor
+  };
+  validate(row.rules, row.capacity);
+  if (row.rules.some(matcher.v2Only) || row.whitelist?.length || row.capacity) row.schemaVersion = 2;
+  const effective = automation.effectiveRules(row.rules, row.holds);
+  for (const rule of effective) assertLayerCapability(rule);
+  assertWhitelist(effective, row.whitelist);
+  const expiring = details.action === "security.url_blocklist_expire";
+  if (!expiring) await assertV2Write(current, row);
+  const planned = automation.planIntents({
+    current,
+    next: row,
+    actor,
+    forceHost,
+    ...(expiring && { actorForTarget: target => current.automation?.find(item => item.host === target.host)?.actor })
+  });
   const changed = new Map(planned.changed.map(target => [automation.targetKey(target), target]));
   for (const target of automation.bindings(row.automation || [])) {
     const { host, layer } = target;
@@ -317,19 +827,25 @@ async function snapshotCommit(req, current, next, details, guard, forceHost) {
     )
       changed.set(automation.targetKey(target), target);
   }
-  for (const target of changed.values()) await authorizeTarget(req.user, target);
+  // The scheduler only disables expired rules. The delivery worker still checks the binding owner's rights.
+  if (!expiring) for (const target of changed.values()) await authorizeTarget(req.user, target);
   row.intents = planned.intents;
+  if (calculateObjectSize(row) > 8 * 1024 * 1024) throw new AppError(413, "errors.validation");
   return audit.operation(req, details, async () => {
     guard.assert();
+    let saved;
     try {
-      await Snapshot.create(row);
+      saved = (await Snapshot.create(row)).toObject();
     } catch (error) {
       if (error.code === 11000) throw new AppError(409, "errors.conflict");
       throw error;
     }
-    adopt(row);
-    cache.clear(namespace);
-    cache.set(namespace, snapshotKey(revision, row.cacheKey), row);
+    adopt(saved);
+    cache.set(snapshotNamespace, snapshotKey(revision, saved.cacheKey), saved);
+    await shareRevision(saved, verifiedDigest).catch(error => {
+      degraded = true;
+      logger.warn("security.url_blocklist_revision_publish_failed", { code: error.message });
+    });
     return { revision, local: status() };
   });
 }
@@ -353,6 +869,7 @@ async function withPublishLock(work) {
 }
 
 async function publish(req, action, id) {
+  ensureWriter(req.user);
   const base = req.body?.revision;
   if (!Number.isSafeInteger(base) || base < 0) invalid();
   const result = await withPublishLock(async guard => {
@@ -363,13 +880,28 @@ async function publish(req, action, id) {
     if (["edit", "remove"].includes(action) && index === -1) throw new AppError(404, "errors.not_found");
     let target = id;
     let restoredFrom;
+    let restoredRule;
     if (action === "create") {
       target = crypto.randomUUID();
       rules.push(ruleInput(req.body.rule || {}, target));
     }
     if (action === "edit") {
       const { source, reason } = current.rules[index];
-      rules[index] = { ...ruleInput(req.body.rule || {}, id), source, reason };
+      const existing = current.rules[index];
+      const values = req.body.rule || {};
+      rules[index] = {
+        ...ruleInput(
+          {
+            matchType: existing.matchType,
+            caseSensitive: existing.caseSensitive,
+            expiresAt: existing.expiresAt?.toISOString(),
+            ...values
+          },
+          id
+        ),
+        source,
+        reason
+      };
     }
     if (action === "remove") rules.splice(index, 1);
     if (action === "restore") {
@@ -377,10 +909,20 @@ async function publish(req, action, id) {
       if (!Number.isSafeInteger(restoredFrom) || restoredFrom < 0 || restoredFrom >= base) invalid();
       const previous = restoredFrom === 0 ? { rules: initialRules() } : await Snapshot.findById(restoredFrom).lean();
       if (!previous) throw new AppError(404, "errors.not_found");
-      rules = previous.rules;
+      const ruleId = req.body.ruleId;
+      if (ruleId === undefined) rules = previous.rules;
+      else {
+        if (typeof ruleId !== "string" || !/^(?:xmlrpc-example|[0-9a-f-]{36})$/i.test(ruleId)) invalid();
+        restoredRule = previous.rules.find(rule => rule.id === ruleId);
+        if (!restoredRule) throw new AppError(404, "errors.not_found");
+        target = ruleId;
+        const position = rules.findIndex(rule => rule.id === ruleId);
+        if (position < 0) rules.push(restoredRule);
+        else rules[position] = restoredRule;
+      }
     }
-    validate(rules);
-    const changed = ["create", "edit"].includes(action) && rules.find(rule => rule.id === target);
+    validate(rules, current.capacity);
+    const changed = restoredRule || (["create", "edit"].includes(action) && rules.find(rule => rule.id === target));
     const setting = changed && current.automation?.find(item => item.host === changed.host);
     if (
       changed?.enabled &&
@@ -396,8 +938,12 @@ async function publish(req, action, id) {
       action: "security.url_blocklist_" + action,
       resource: "url-blocklist",
       target,
-      before: action === "restore" ? current.rules : current.rules[index],
-      after: action === "restore" ? rules : rules.find(rule => rule.id === target),
+      before: restoredRule
+        ? current.rules.find(rule => rule.id === target)
+        : action === "restore"
+          ? current.rules
+          : current.rules[index],
+      after: restoredRule || (action === "restore" ? rules : rules.find(rule => rule.id === target)),
       metadata: { revision }
     };
     const exclusions = new Set(current.exclusions || []);
@@ -420,6 +966,360 @@ async function publish(req, action, id) {
   });
   notify(result.revision);
   void tickAutomation();
+  return result;
+}
+
+async function prepareBatch(user, current, input) {
+  ensureWriter(user);
+  const { action, ids, confirmedEdgeOnly } = input;
+  if (
+    !["enable", "disable", "remove", "layers", "expiration"].includes(action) ||
+    !Array.isArray(ids) ||
+    !ids.length ||
+    ids.length > maxRules ||
+    ids.some(id => typeof id !== "string" || !/^(?:xmlrpc-example|[0-9a-f-]{36})$/i.test(id)) ||
+    new Set(ids).size !== ids.length
+  )
+    invalid();
+  const selected = new Set(ids);
+  const before = current.rules.filter(rule => selected.has(rule.id));
+  if (ids.length !== before.length) throw new AppError(404, "errors.not_found");
+  const after =
+    action === "remove"
+      ? []
+      : before.map(rule => ({
+          ...ruleInput(
+            {
+              ...rule,
+              expiresAt: rule.expiresAt?.toISOString(),
+              ...(action === "enable" || action === "disable" ? { enabled: action === "enable" } : {}),
+              ...(action === "layers" ? { layers: input.layers } : {}),
+              ...(action === "expiration" ? { expiresAt: input.expiresAt } : {})
+            },
+            rule.id
+          ),
+          source: rule.source,
+          reason: rule.reason
+        }));
+  if (
+    (action === "layers" && !Array.isArray(input.layers)) ||
+    (action === "expiration" && input.expiresAt === undefined)
+  )
+    invalid();
+  const byId = new Map(after.map(rule => [rule.id, rule]));
+  const rules = current.rules.flatMap(rule =>
+    selected.has(rule.id) ? (byId.has(rule.id) ? [byId.get(rule.id)] : []) : [rule]
+  );
+  validate(rules, current.capacity);
+  const exclusions = new Set(current.exclusions || []);
+  const targets = new Map();
+  let requiresEdgeConfirmation = false;
+  for (const rule of [...before, ...after]) {
+    if (!rule.enabled) continue;
+    const settings = current.automation?.find(item => item.host === rule.host);
+    if (rule.layers.includes("nginx")) {
+      if (!settings?.nginx?.length) throw new AppError(409, "url_blocklist.configure_edge_first");
+      for (const target of settings.nginx) targets.set("nginx:" + target, { layer: "nginx", target });
+    }
+    if (rule.layers.includes("cloudflare") && !settings?.zone)
+      throw new AppError(409, "url_blocklist.configure_edge_first");
+  }
+  for (const rule of after) {
+    if (rule.enabled && !rule.layers.includes("system")) requiresEdgeConfirmation = true;
+  }
+  for (const rule of before) {
+    if (rule.source === "automatic" && !byId.get(rule.id)?.enabled) exclusions.add(automation.signature(rule));
+  }
+  if (exclusions.size > 1000) throw new AppError(409, "url_blocklist.exclusions_limit");
+  for (const target of targets.values()) await authorizeTarget(user, target);
+  const holds = automation.transitionHolds(current.rules, rules, current.holds, user._id);
+  for (const rule of automation.effectiveRules(rules, holds)) assertLayerCapability(rule);
+  return { rules, before, after, holds, exclusions: [...exclusions], requiresEdgeConfirmation, confirmedEdgeOnly };
+}
+
+async function batch(req, commit) {
+  const input = req.body || {};
+  const { revision } = input;
+  if (!Number.isSafeInteger(revision) || revision < 0) invalid();
+  const execute = async guard => {
+    const current = await head();
+    if (current._id !== revision) throw new AppError(409, "errors.conflict");
+    const plan = await prepareBatch(req.user, current, input);
+    if (!commit) {
+      await assertV2Write(current, { ...plan, whitelist: current.whitelist, capacity: current.capacity });
+      assertWhitelist(automation.effectiveRules(plan.rules, plan.holds), current.whitelist);
+      return {
+        revision,
+        items: plan.before.map(rule => ({ before: rule, after: plan.after.find(next => next.id === rule.id) || null })),
+        requiresEdgeConfirmation: plan.requiresEdgeConfirmation
+      };
+    }
+    if (input.confirmed !== true) invalid();
+    if (plan.requiresEdgeConfirmation && plan.confirmedEdgeOnly !== true)
+      throw new AppError(409, "url_blocklist.confirm_edge_only");
+    const action = "security.url_blocklist_bulk_" + input.action;
+    return snapshotCommit(
+      req,
+      current,
+      { rules: plan.rules, holds: plan.holds, exclusions: plan.exclusions, action, automation: current.automation },
+      {
+        action,
+        resource: "url-blocklist",
+        target: "batch",
+        before: plan.before,
+        after: plan.after,
+        metadata: { revision: revision + 1 }
+      },
+      guard
+    );
+  };
+  if (!commit) return execute();
+  const result = await systemTasks.observe(
+    {
+      kind: "security.url_blocklist.sync",
+      title: "URL Blocklist",
+      actor: req.user._id,
+      metadata: { operation: "bulk", revision }
+    },
+    () => withPublishLock(execute)
+  );
+  notify(result.revision);
+  void tickAutomation();
+  return result;
+}
+
+async function importRules(req, commit) {
+  ensureWriter(req.user);
+  const input = req.body || {};
+  const { revision } = input;
+  if (!Number.isSafeInteger(revision) || revision < 0 || (commit && input.confirmed !== true)) invalid();
+  const { rows, errors } = transfer.decode(input);
+  const execute = async guard => {
+    const current = await head();
+    if (current._id !== revision) throw new AppError(409, "errors.conflict");
+    const rules = [...current.rules];
+    const imported = [];
+    const invalidRows = new Set(errors.map(item => item.row));
+    const issues = [...errors];
+    for (const { row, value } of rows) {
+      if (invalidRows.has(row)) continue;
+      try {
+        const rule = ruleInput(value, commit ? crypto.randomUUID() : "import-" + row);
+        validate([...rules, rule], current.capacity);
+        if (rule.enabled) {
+          const settings = current.automation?.find(item => item.host === rule.host);
+          if (
+            (rule.layers.includes("nginx") && !settings?.nginx?.length) ||
+            (rule.layers.includes("cloudflare") && !settings?.zone)
+          )
+            throw new AppError(409, "url_blocklist.configure_edge_first");
+          if (rule.layers.includes("nginx"))
+            for (const target of settings.nginx) await authorizeTarget(req.user, { layer: "nginx", target });
+        }
+        rules.push(rule);
+        imported.push({ row, rule });
+      } catch (error) {
+        if (!(error instanceof AppError)) throw error;
+        issues.push({ row, error: error.i18nKey });
+      }
+    }
+    const requiresEdgeConfirmation = imported.some(({ rule }) => rule.enabled && !rule.layers.includes("system"));
+    if (!commit) {
+      if (!issues.length) {
+        assertWhitelist(automation.effectiveRules(rules, current.holds), current.whitelist);
+        await assertV2Write(current, { rules, whitelist: current.whitelist, capacity: current.capacity });
+      }
+      return { revision, items: imported, errors: issues, requiresEdgeConfirmation };
+    }
+    if (issues.length) invalid();
+    if (requiresEdgeConfirmation && input.confirmedEdgeOnly !== true)
+      throw new AppError(409, "url_blocklist.confirm_edge_only");
+    const action = "security.url_blocklist_import";
+    return snapshotCommit(
+      req,
+      current,
+      { rules, action, holds: current.holds, exclusions: current.exclusions, automation: current.automation },
+      {
+        action,
+        resource: "url-blocklist",
+        target: "import",
+        after: imported.map(item => item.rule),
+        metadata: { revision: revision + 1 }
+      },
+      guard
+    );
+  };
+  if (!commit) return execute();
+  const result = await systemTasks.observe(
+    {
+      kind: "security.url_blocklist.sync",
+      title: "URL Blocklist",
+      actor: req.user._id,
+      metadata: { operation: "import", revision }
+    },
+    () => withPublishLock(execute)
+  );
+  notify(result.revision);
+  void tickAutomation();
+  return result;
+}
+
+async function exportRules(query) {
+  const current = await head();
+  if (query.revision !== undefined && query.revision !== String(current._id))
+    throw new AppError(409, "errors.conflict");
+  const filters = {
+    host: query.host,
+    layer: query.layer,
+    state: query.state,
+    q: query.q,
+    sort: query.sort,
+    direction: query.direction
+  };
+  const pages = [];
+  for (let start = 0; start < Math.max(1, current.rules.length); start += 100)
+    pages.push(...listing.list(current, { ...filters, start, limit: 100 }).data);
+  const ids = query.ids === undefined ? null : typeof query.ids === "string" ? new Set(query.ids.split(",")) : null;
+  if (query.ids !== undefined && !ids) invalid();
+  return {
+    revision: current._id,
+    ...transfer.encode(query.format || "json", ids ? pages.filter(rule => ids.has(rule.id)) : pages)
+  };
+}
+
+function assertWhitelist(rules, whitelist = []) {
+  for (const exception of whitelist) {
+    if (
+      rules.some(
+        rule =>
+          rule.host === exception.host &&
+          rule.path === exception.path &&
+          (rule.method === exception.method || rule.method === "*" || exception.method === "*") &&
+          rule.layers.some(layer => layer !== "system")
+      )
+    )
+      throw new AppError(409, "url_blocklist.unsupported_edge_rule");
+  }
+}
+
+async function prepareWhitelist(current, input, id, remove) {
+  if (!Number.isSafeInteger(input.revision) || input.revision < 0 || (remove && !id)) invalid();
+  if (current._id !== input.revision) throw new AppError(409, "errors.conflict");
+  const whitelist = [...(current.whitelist || [])];
+  const index = whitelist.findIndex(item => item.id === id);
+  if (id && index === -1) throw new AppError(404, "errors.not_found");
+  const before = whitelist[index];
+  let after;
+  if (remove) whitelist.splice(index, 1);
+  else {
+    const { host, path } = extract(input.path, input.host);
+    const method = input.method ?? "*";
+    if (!matcher.methods.includes(method)) invalid();
+    if (whitelist.some(item => item.id !== id && item.host === host && item.path === path && item.method === method))
+      throw new AppError(409, "url_blocklist.overlap");
+    after = { id: id || crypto.randomUUID(), host, path, method };
+    if (index === -1) whitelist.push(after);
+    else whitelist[index] = after;
+  }
+  if (whitelist.length > 250) invalid();
+  if (after && (await Delivery.exists({ site: after.host })))
+    throw new AppError(409, "url_blocklist.unsupported_edge_rule");
+  assertWhitelist(automation.effectiveRules(current.rules, current.holds), whitelist);
+  return { whitelist, before, after };
+}
+
+async function previewWhitelist(input) {
+  if (input.remove !== undefined && typeof input.remove !== "boolean") invalid();
+  const current = await head();
+  const { whitelist, before, after } = await prepareWhitelist(current, input, input.id, input.remove);
+  const rules = automation.effectiveRules(current.rules, current.holds);
+  const oldMatcher = matcher.compile(rules, current.whitelist);
+  const newMatcher = matcher.compile(rules, whitelist);
+  const now = Date.now();
+  const paths = [...new Map([before, after].filter(Boolean).map(item => [item.host + ":" + item.path, item])).values()];
+  return {
+    revision: current._id,
+    changes: paths.map(({ host, path }) => {
+      const methods = matcher.methods.filter(method => method !== "*");
+      const evaluated = methods.map(method => ({
+        method,
+        wasBlocked: Boolean(matcher.findMatch(host, method, path, oldMatcher, now)),
+        isBlocked: Boolean(matcher.findMatch(host, method, path, newMatcher, now))
+      }));
+      return {
+        host,
+        path,
+        startsBlocking: evaluated.filter(item => item.isBlocked && !item.wasBlocked).map(item => item.method),
+        stopsBlocking: evaluated.filter(item => item.wasBlocked && !item.isBlocked).map(item => item.method)
+      };
+    })
+  };
+}
+
+async function updateWhitelist(req, id, remove = false) {
+  ensureWriter(req.user);
+  const result = await withPublishLock(async guard => {
+    const current = await head();
+    const { whitelist, before, after } = await prepareWhitelist(current, req.body || {}, id, remove);
+    const action = "security.url_blocklist_whitelist";
+    return snapshotCommit(
+      req,
+      current,
+      {
+        rules: current.rules,
+        action,
+        holds: current.holds,
+        exclusions: current.exclusions,
+        automation: current.automation,
+        whitelist
+      },
+      {
+        action,
+        resource: "url-blocklist",
+        target: (after || before).id,
+        before,
+        after,
+        metadata: { revision: current._id + 1 }
+      },
+      guard
+    );
+  });
+  notify(result.revision);
+  return result;
+}
+
+async function updateCapacity(req) {
+  ensureWriter(req.user);
+  const input = req.body || {};
+  if (!Number.isSafeInteger(input.revision) || input.revision < 0) invalid();
+  const next = capacity.configure(input, managedHosts());
+  const result = await withPublishLock(async guard => {
+    const current = await head();
+    if (current._id !== input.revision) throw new AppError(409, "errors.conflict");
+    const action = "security.url_blocklist_capacity";
+    return snapshotCommit(
+      req,
+      current,
+      {
+        rules: current.rules,
+        action,
+        holds: current.holds,
+        exclusions: current.exclusions,
+        automation: current.automation,
+        capacity: next
+      },
+      {
+        action,
+        resource: "url-blocklist",
+        target: "capacity",
+        before: current.capacity,
+        after: next,
+        metadata: { revision: current._id + 1 }
+      },
+      guard
+    );
+  });
+  notify(result.revision);
   return result;
 }
 
@@ -489,8 +1389,28 @@ async function inspectEdge(host) {
   return edge.inspect(host);
 }
 
+async function ruleEdgeEvidence(id, revision) {
+  if (!/^(?:xmlrpc-example|[0-9a-f-]{36})$/i.test(id) || !/^(0|[1-9]\d*)$/.test(String(revision))) invalid();
+  const current = await head();
+  if (String(current._id) !== revision) throw new AppError(409, "errors.conflict");
+  const rule = current.rules.find(item => item.id === id && item.enabled && item.layers.includes("cloudflare"));
+  if (!rule) throw new AppError(404, "errors.not_found");
+  if (expiry.pendingForTarget([rule], rule.host, "cloudflare"))
+    return { revision: current._id, state: "awaiting_configuration", observedAt: null, checkedAt: new Date() };
+  const intent = current.intents?.find(item => item.host === rule.host && item.layer === "cloudflare");
+  const observed = intent
+    ? await cloudflareDelivery.evidence(intent, rule, intent.createdAt || current.createdAt)
+    : { state: "awaiting_configuration", observedAt: null, checkedAt: new Date() };
+  return { revision: current._id, desired: intent?.revision ?? null, ...observed };
+}
+
 function publicDelivery(row, revision) {
   if (!row) return null;
+  const configured = row.state === "configured" && row.verified === revision && !row.pending;
+  const knownEmpty =
+    row.layer === "nginx"
+      ? row.observed?.hasRules === false
+      : Array.isArray(row.observed?.rules) && row.observed.rules.length === 0;
   return {
     host: row.site,
     target: row.target,
@@ -502,6 +1422,7 @@ function publicDelivery(row, revision) {
     state: row.state === "configured" && row.verified !== revision ? "pending" : row.state,
     error: row.error || "",
     pending: Boolean(row.pending),
+    configEmpty: configured && knownEmpty,
     previousActive: row.verified !== revision && Boolean(row.observed?.hasRules || row.observed?.rules?.length)
   };
 }
@@ -639,6 +1560,7 @@ function saveOptions(input) {
     new Set(nginx).size !== nginx.length ||
     nginx.some(target => typeof target !== "string" || !(target === "primary" || /^[a-f0-9]{24}$/.test(target))) ||
     [cloudflare, sensitiveEnabled, paused].some(value => typeof value !== "boolean") ||
+    (input.reviewRequired !== undefined && typeof input.reviewRequired !== "boolean") ||
     !Array.isArray(layers) ||
     layers.some(layer => !matcher.layers.includes(layer))
   )
@@ -671,6 +1593,8 @@ async function configureAutomation(req) {
     const current = await head();
     if (current._id !== req.body.revision) throw new AppError(409, "errors.conflict");
     const previous = current.automation?.find(item => item.host === host);
+    const reviewRequired = req.body.reviewRequired ?? previous?.reviewRequired ?? false;
+    if (reviewRequired && options.sensitiveEnabled && !paused) await requireV2Fleet(current, 3);
     let zone = "";
     if (cloudflare) {
       const capability = paused && previous?.zone ? { zone: previous.zone, proxied: true } : await edge.inspect(host);
@@ -697,6 +1621,7 @@ async function configureAutomation(req) {
     )
       throw new AppError(409, "url_blocklist.remove_rules_before_detach");
     const settings = { ...options, zone, actor: String(req.user._id), generation: current._id + 1 };
+    if (reviewRequired) settings.reviewRequired = true;
     delete settings.cloudflare;
     const nextAutomation = [...(current.automation || []).filter(item => item.host !== host), settings];
     const exclusions = (current.exclusions || []).filter(key => {
@@ -732,9 +1657,68 @@ function observeSensitive(authority, url, reason) {
   if (!settings) return;
   const path = matcher.requestPath(url);
   if (!automation.detectedPathAllowed(path, reason, settings)) return;
-  const rule = { host, path, method: "*" };
-  const key = automation.signature(rule);
-  if (!signals.has(key) && signals.size < 100) signals.set(key, { ...rule, reason, generation: settings.generation });
+  signals.record({ host, path, method: "*", reason, generation: settings.generation });
+}
+
+function canAddSensitive(current, signal, settings) {
+  return (
+    managedHosts().includes(signal.host) &&
+    automation.candidateAllowed(signal, settings, current.exclusions || [], current.rules) &&
+    !current.whitelist?.some(item => item.host === signal.host && item.path === signal.path)
+  );
+}
+
+async function listSignalReviews() {
+  const current = await head();
+  const generations = new Map(
+    (current.automation || [])
+      .filter(item => item.sensitiveEnabled && !item.paused && item.reviewRequired)
+      .map(item => [item.host, item.generation])
+  );
+  if (generations.size && !cache.redisStatus().connected) throw new AppError(503, "errors.service_unavailable");
+  const items = generations.size ? await signals.listReview(Object.fromEntries(generations)) : [];
+  return { revision: current._id, items };
+}
+
+async function reviewSignal(req, id) {
+  ensureWriter(req.user);
+  const { revision, decision } = req.body || {};
+  if (!/^[a-f0-9]{64}$/.test(id) || !Number.isSafeInteger(revision) || !["approve", "reject"].includes(decision))
+    invalid();
+  if (!cache.redisStatus().connected) throw new AppError(503, "errors.service_unavailable");
+  const result = await withPublishLock(async guard => {
+    const current = await head();
+    const item = await signals.getReview(id);
+    if (current._id !== revision || !item) throw new AppError(409, "errors.conflict");
+    const { signal, raw } = item;
+    const settings = current.automation?.find(option => option.host === signal.host);
+    if (!settings?.reviewRequired || settings.generation !== signal.generation)
+      throw new AppError(409, "errors.conflict");
+    if (decision === "approve") {
+      if (!canAddSensitive(current, signal, settings)) throw new AppError(409, "errors.conflict");
+      await requireV2Fleet(current, 3);
+      await activeActor(settings.actor);
+      for (const target of settings.layers.includes("nginx") ? settings.nginx : [])
+        await authorizeTarget(req.user, { layer: "nginx", target });
+    }
+    return audit.operation(
+      req,
+      {
+        action: "security.url_blocklist_signal_" + decision,
+        resource: "url-blocklist",
+        target: id,
+        metadata: { revision, host: signal.host, path: signal.path }
+      },
+      async () => {
+        guard.assert();
+        if (!(await signals.decide(id, raw, decision, String(req.user._id))))
+          throw new AppError(409, "errors.conflict");
+        return { decision };
+      }
+    );
+  });
+  void tickAutomation();
+  return result;
 }
 
 async function addSensitive(signal) {
@@ -743,15 +1727,11 @@ async function addSensitive(signal) {
     async guard => {
       const current = await head();
       const settings = current.automation?.find(item => item.host === signal.host);
-      if (
-        settings?.generation !== signal.generation ||
-        !automation.candidateAllowed(signal, settings, current.exclusions || [], current.rules)
-      )
-        return;
+      if (settings?.generation !== signal.generation) return { dead: { reason: "stale_generation", at: Date.now() } };
+      if (!canAddSensitive(current, signal, settings)) return;
       const user = await activeActor(settings.actor);
-      if (current.rules.length >= maxRules) return;
+      if (current.rules.length >= maxRules) return { dead: { reason: "capacity_exhausted", at: Date.now() } };
       const target = crypto.randomUUID();
-      if (!managedHosts().includes(signal.host)) return;
       const { host, path, method, reason } = signal;
       const rule = {
         ...ruleInput({ host, path, method, layers: settings.layers, enabled: true }, target),
@@ -759,7 +1739,22 @@ async function addSensitive(signal) {
         reason
       };
       const rules = [...current.rules, rule];
-      validate(rules);
+      try {
+        validate(rules, current.capacity);
+      } catch (error) {
+        if (error.i18nKey === "url_blocklist.capacity_exhausted")
+          return { dead: { reason: "capacity_exhausted", at: Date.now() } };
+        throw error;
+      }
+      if (settings.reviewRequired && !signal.approvedBy) {
+        return { next: { ...signal, waitingReview: true, due: signal.expiresAt } };
+      }
+      if (settings.reviewRequired) {
+        await requireV2Fleet(current, 3);
+        const reviewer = await activeActor(signal.approvedBy);
+        for (const target of settings.layers.includes("nginx") ? settings.nginx : [])
+          await authorizeTarget(reviewer, { layer: "nginx", target });
+      }
       const action = "security.url_blocklist_auto_add";
       const result = await snapshotCommit(
         { user },
@@ -781,7 +1776,7 @@ async function addSensitive(signal) {
   );
 }
 
-async function enqueueDeliveries(snapshot) {
+async function enqueueDeliveries(snapshot, guard) {
   const active = (snapshot.intents || []).filter(intent => {
     const settings = snapshot.automation?.find(item => item.host === intent.host);
     return settings && !settings.paused;
@@ -794,30 +1789,105 @@ async function enqueueDeliveries(snapshot) {
   const present = new Set(existing.map(item => item.dedupeKey));
   for (const intent of active) {
     const dedupeKey = automation.jobKey(intent);
+    guard?.assert();
     if (!present.has(dedupeKey))
       await jobs.enqueue(automation.kind, intent, { dedupeKey, createdBy: intent.actor, maxAttempts: 10 });
   }
 }
 
-function tickAutomation() {
-  if (automationRun) return automationRun;
-  automationRun = (async () => {
-    for (const [key, signal] of [...signals].slice(0, 10)) {
-      try {
-        await addSensitive(signal);
-        signals.delete(key);
-      } catch (error) {
-        if (error.code === "operation_lock_busy") break;
-        signals.delete(key);
-        logger.warn("security.url_blocklist_auto_add_failed", { code: error.i18nKey || error.code });
+async function expireDueRules(schedulerGuard) {
+  if (nextExpiryAt > Date.now()) return;
+  const action = "security.url_blocklist_expire";
+  const result = await withPublishLock(async guard => {
+    schedulerGuard.assert();
+    const current = await head();
+    const { rules, expired } = expiry.apply(current.rules);
+    if (!expired.length) return;
+    const expiredIds = new Set(expired);
+    const before = new Map(
+      automation
+        .effectiveRules(current.rules, current.holds)
+        .filter(rule => expiredIds.has(rule.id))
+        .map(rule => [rule.id, rule])
+    );
+    const expiredScopes = new Set([...before.values()].map(automation.signature));
+    const targets = automation.bindings(current.automation || []);
+    const revisions = rules.map(rule => {
+      const effective = before.get(rule.id);
+      if (!effective) return rule;
+      const expiredTargets = targets.filter(
+        target => target.host === rule.host && effective.layers.includes(target.layer)
+      );
+      return expiredTargets.length ? { ...rule, expiredRevision: current._id + 1, expiredTargets } : rule;
+    });
+    return systemTasks.run(
+      { kind: action, title: "URL Blocklist expiry", metadata: { revision: current._id, rules: expired.length } },
+      async task => {
+        task.assertLease();
+        schedulerGuard.assert();
+        return snapshotCommit(
+          {},
+          current,
+          {
+            action: "expire",
+            rules: revisions,
+            automation: current.automation,
+            holds: (current.holds || []).filter(hold => !expiredScopes.has(automation.signature(hold))),
+            exclusions: current.exclusions
+          },
+          {
+            action,
+            resource: "url-blocklist",
+            target: String(current._id + 1),
+            before: current.rules.filter(rule => expiredIds.has(rule.id)),
+            after: revisions.filter(rule => expiredIds.has(rule.id)),
+            metadata: { revision: current._id + 1, expired }
+          },
+          {
+            assert() {
+              schedulerGuard.assert();
+              task.assertLease();
+              guard.assert();
+            }
+          }
+        );
       }
+    );
+  });
+  if (result) notify(result.revision);
+}
+
+function tickAutomation() {
+  if (automationRun || stopped) return automationRun;
+  automationRun = (async () => {
+    const expiryDue = nextExpiryAt <= Date.now();
+    if (!expiryDue && !hasAutomationWork && !hasAutomationSettings && !signals.status().localBuffered) return;
+    const redis = cache.redisStatus();
+    if (redis.connected) {
+      await signals.flush();
+      const won = await signals.acquireSchedule(hasAutomationWork || expiryDue);
+      if (!won) return;
+    } else {
+      if (!expiryDue && !hasAutomationWork && !signals.status().localBuffered) return;
+      if (Date.now() < nextOfflineAutomation && !signals.status().localBuffered) return;
+      nextOfflineAutomation = Date.now() + 15000 + Math.random() * 5000;
     }
-    const snapshot = await head();
-    await enqueueDeliveries(snapshot);
-    if (snapshot.holds?.length) await settleTransitions(snapshot);
+    await lock.run(
+      "security.url_blocklist_automation",
+      async guard => {
+        await expireDueRules(guard);
+        await signals.consume(addSensitive, guard, redis.connected);
+        guard.assert();
+        if (!hasAutomationWork) return;
+        const snapshot = await head();
+        await enqueueDeliveries(snapshot, guard);
+        if (snapshot.holds?.length) await settleTransitions(snapshot, guard);
+      },
+      { key: automation.lockKey + ":scheduler", busyMessage: "errors.conflict" }
+    );
   })()
     .catch(error => {
-      if (error.code !== "operation_lock_busy")
+      if (!["operation_lock_busy", "CACHE_REDIS_UNAVAILABLE"].includes(error.code))
         logger.warn("security.url_blocklist_automation_failed", { code: error.i18nKey || error.code });
     })
     .finally(() => {
@@ -918,15 +1988,9 @@ async function settledRule(snapshot, rule, hold, state) {
   return true;
 }
 
-async function settleTransitions(snapshot) {
-  const nodes = await ManagementNode.find({
-    role: { $in: ["combined", "web"] },
-    draining: { $ne: true },
-    lastSeenAt: { $gt: new Date(Date.now() - 30000) }
-  })
-    .select("urlBlocklist")
-    .lean();
-  const system = verified === snapshot._id && nodes.every(node => node.urlBlocklist?.verified === snapshot._id);
+async function settleTransitions(snapshot, schedulerGuard) {
+  const nodes = await observedNodes();
+  const system = fleet.observed(nodes, snapshot._id, revisions.digest(snapshot), status()).state === "observed_in_sync";
   const rows = await Delivery.find({ site: { $in: [...new Set(snapshot.holds.map(item => item.host))] } }).lean();
   const verifiedTarget = intent =>
     rows.some(
@@ -952,6 +2016,7 @@ async function settleTransitions(snapshot) {
   await lock.run(
     "security.url_blocklist",
     async guard => {
+      schedulerGuard?.assert();
       const current = await head();
       if (current._id !== snapshot._id) return;
       const [{ settings, hold }] = resolved.values();
@@ -980,19 +2045,39 @@ async function settleTransitions(snapshot) {
 }
 
 module.exports = {
+  batch,
   dashboard,
+  listRules,
+  listSignalReviews,
+  reviewSignal,
+  stats,
+  revisionDiff,
+  retentionPreview,
+  applyRetention,
+  pinSnapshot,
+  suggestions,
+  previewSuggestion,
+  applySuggestion,
   edgePreview,
+  exportRules,
+  importRules,
   init,
   inspectEdge,
+  ruleEdgeEvidence,
   nginxTargets,
   preview,
+  previewWhitelist,
   publish,
   reconcile,
   retry,
   startNginxBootstrap: nginxDelivery.bootstrap,
   status,
+  health,
+  healthSummary,
   stop,
   syncDelivery,
   configureAutomation,
+  updateWhitelist,
+  updateCapacity,
   observeSensitive
 };

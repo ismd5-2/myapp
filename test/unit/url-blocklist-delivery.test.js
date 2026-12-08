@@ -23,6 +23,66 @@ const rule = (method, path, layer = "cloudflare") => ({ host, method, path, laye
 const policy = (_id, ...rules) => ({ _id, rules });
 const providerError = status => Object.assign(new Error("fixture error"), { providerStatus: status });
 
+test("Cloudflare traffic evidence matches the owned expression, host, path, method and activation time", async t => {
+  const docs = store(t);
+  const owner = "fixture-owner";
+  const primary = rule("GET", "/fixture-evidence");
+  const unwanted = rule("POST", "/fixture-evidence");
+  const goodId = "a".repeat(32);
+  const otherId = "b".repeat(32);
+  const active = revision =>
+    docs.set("cloudflare:" + host, {
+      owner,
+      target: zone,
+      state: "configured",
+      verified: revision,
+      observed: {
+        rules: cloudflare
+          .desiredRules(owner, host, [primary, unwanted])
+          .map((spec, i) => ({ ...spec, id: i === 0 ? goodId : otherId }))
+      }
+    });
+  const since = new Date(Date.now() - 10000);
+  const sample = {
+    action: "block",
+    ruleId: goodId,
+    clientRequestHTTPHost: host,
+    clientRequestPath: primary.path,
+    clientRequestHTTPMethodName: primary.method,
+    datetime: new Date(Date.now() - 2000).toISOString()
+  };
+  let events = [
+    { ...sample, ruleId: otherId },
+    { ...sample, clientRequestHTTPHost: "other.example.test" },
+    { ...sample, clientRequestPath: "/wrong" },
+    { ...sample, clientRequestHTTPMethodName: "POST" },
+    { ...sample, datetime: new Date(since.getTime() - 1000).toISOString() }
+  ];
+  let reads = 0;
+  t.mock.method(provider, "settings", () => ({ zoneId: zone }));
+  t.mock.method(provider, "withZoneLock", work => work(guard));
+  t.mock.method(provider, "request", async (url, { body }) => {
+    assert.equal(url, "/graphql");
+    assert.equal(body.variables.path, primary.path);
+    reads++;
+    return { viewer: { zones: [{ firewallEventsAdaptive: events }] } };
+  });
+  const intent = { host, target: zone, revision: 91 };
+  active(91);
+  assert.equal((await cloudflare.evidence(intent, primary, since)).state, "awaiting_event");
+  assert.equal(await cloudflare.hasEvidence(intent, primary, since), false);
+  assert.equal(reads, 1);
+  active(92);
+  events = [sample];
+  const observed = await cloudflare.evidence({ ...intent, revision: 92 }, primary, since);
+  assert.equal(observed.state, "event_observed");
+  assert.equal(observed.observedAt, sample.datetime);
+  assert.equal(
+    (await cloudflare.evidence({ ...intent, revision: 93 }, primary, since)).state,
+    "awaiting_configuration"
+  );
+});
+
 function store(t) {
   const docs = new Map();
   const read = id => structuredClone(docs.get(id) || null);
@@ -242,6 +302,7 @@ print(module["digest"](json.load(sys.stdin)))
           "server_name " + host + ";",
           baseline.server,
           baseline.publicProxy,
+          baseline.publicRequest,
           ...baseline.probes,
           ...(detached ? [] : ["access_log /var/log/nginx/access.log combined " + baseline.accessLogCondition + ";"])
         ].join("\n")

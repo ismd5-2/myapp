@@ -6,6 +6,7 @@ const email = require("./email");
 const logger = require("./logger");
 const AppError = require("./appError");
 const version = require("../package.json").version;
+const urlBlocklist = require("./urlBlocklist");
 const watchers = new Set();
 let cached,
   pending,
@@ -253,14 +254,18 @@ async function snapshot({ force = false } = {}) {
   if (pending) return pending;
   if (!force && cached && Date.now() - Date.parse(cached.checkedAt) < 5000) return cached;
   pending = (async () => {
-    const [mongodb, disk, cpu, memory, errors, recovery, labDr] = await Promise.all([
+    const [mongodb, disk, cpu, memory, errors, recovery, labDr, blocklist] = await Promise.all([
       mongoCheck(),
       diskCheck(),
       cpuCheck(),
       memoryCheck(),
       recentErrors(),
       recoveryCheck(),
-      require("./labDisasterRecovery").health()
+      require("./labDisasterRecovery").health(),
+      bounded(urlBlocklist.healthSummary(), 1800).catch(() => ({
+        ...urlBlocklist.health(),
+        evidenceUnavailable: true
+      }))
     ]);
     const io = require("./realtime").io;
     const smtp = await smtpInfo();
@@ -273,6 +278,7 @@ async function snapshot({ force = false } = {}) {
       memory.status !== "up" ||
       smtp.status !== "up" ||
       recovery.status === "down" ||
+      blocklist.status === "warning" ||
       (labDr.enabled && labDr.status !== "up");
     cached = {
       checkedAt: new Date().toISOString(),
@@ -286,6 +292,7 @@ async function snapshot({ force = false } = {}) {
       memory,
       recovery,
       labDr,
+      urlBlocklist: blocklist,
       errors,
       runtime: {
         version,

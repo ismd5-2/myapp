@@ -15,7 +15,7 @@ window.renderUrlBlocklist = panel => {
   let read;
   let dialog;
   let scheduled;
-  let source = [];
+  const selection = new Set();
   const node = (tag, text = "", className = "") => {
     const element = document.createElement(tag);
     element.textContent = text;
@@ -108,12 +108,20 @@ window.renderUrlBlocklist = panel => {
   const controls = node("div", "", "d-flex flex-wrap gap-2 mb-4");
   const hostFilter = select([""], "", value => value || t("all_hosts"));
   const layerFilter = select(["", ...layers], "", value => (value ? getLayer(value) : t("all_layers")));
-  const stateFilter = select(["", "enabled", "disabled"], "", value => (value ? t(value) : t("all_states")));
+  const stateFilter = select(["", "active", "disabled", "expired"], "", value =>
+    value === "active" ? t("enabled") : value ? t(value) : t("all_states")
+  );
+  const sort = select(["host", "path", "method", "enabled", "source"], "host", value =>
+    t(value === "enabled" ? "state" : value)
+  );
+  const direction = select(["asc", "desc"], "asc", value => t(value));
   const filters = node("div", "", "d-flex flex-wrap gap-3 mb-4");
   for (const [control, key] of [
     [hostFilter, "host"],
     [layerFilter, "layer"],
-    [stateFilter, "state"]
+    [stateFilter, "state"],
+    [sort, "sort"],
+    [direction, "sort_direction"]
   ]) {
     const group = field(t(key), control);
     filters.append(group);
@@ -125,7 +133,8 @@ window.renderUrlBlocklist = panel => {
   const tableWrap = node("div", "", "table-responsive");
   const table = node("table", "", "table table-row-dashed align-middle");
   const head = table.createTHead().insertRow();
-  for (const key of ["host", "path", "method", "layer", "state", "actions"])
+  if (writable) head.append(node("th", t("select_rule"), "fw-semibold"));
+  for (const key of ["row_number", "host", "path", "method", "layer", "state", "actions"])
     head.append(node("th", t(key), "fw-semibold"));
   const body = table.createTBody();
   tableWrap.append(table);
@@ -133,24 +142,59 @@ window.renderUrlBlocklist = panel => {
   const openPreview = button(t("preview"), () => showPreview(modal(t("preview"))));
   const openHistory = button(t("history"), history);
   const openEdge = button(t("edge_config"), edgeConfig);
-  controls.append(openPreview, openHistory, openEdge, button(t("refresh"), load));
+  const overview = button(t("overview"), showOverview);
+  const whitelistButton = button(t("whitelist"), showWhitelist);
+  const capacityButton = button(t("capacity"), showCapacity);
+  const exportButton = button(t("export_title"), exportForm);
+  controls.append(
+    overview,
+    openPreview,
+    openHistory,
+    openEdge,
+    whitelistButton,
+    capacityButton,
+    exportButton,
+    button(t("refresh"), load)
+  );
   for (const control of [openPreview, openHistory, openEdge]) control.disabled = true;
   const add = button(t("add"), () => edit(), "btn-primary");
   const retry = button(t("retry"), () => mutate("/retry", "POST", {}));
   const automation = button(t("automation"), automationForm);
-  if (writable) controls.prepend(add, retry, automation);
+  const bulkButton = button(t("bulk_title"), bulkForm);
+  const importButton = button(t("import_title"), importForm);
+  if (writable) controls.prepend(add, bulkButton, importButton, retry, automation);
   automation.disabled = true;
   add.disabled = true;
   retry.disabled = true;
-  const pager = App.ui.snapshotTable({
-    items: [],
+  const pager = App.ui.dataTable({
     tableId: "admin.url-blocklist",
     target: body,
     emptyLabel: t("empty"),
-    searchText: rule => [rule.host, rule.path, rule.method, rule.note, ...rule.layers].join(" "),
-    append(items, { target }) {
-      for (const rule of items) {
+    search: true,
+    mode: "page",
+    isActive: () => !life.signal.aborted,
+    async fetchPage({ page, limit, query, signal }) {
+      if (!data) return { items: [], total: 0 };
+      const params = new URLSearchParams({ ...query, page, limit, revision: data.revision });
+      const result = await request("/rules?" + params, "GET", undefined, signal);
+      return { ...result, items: result.data, total: result.recordsFiltered };
+    },
+    append(items, { target, result }) {
+      for (const [index, rule] of items.entries()) {
+        const revision = result.revision;
         const row = target.insertRow();
+        if (writable) {
+          const checkbox = node("input", "", "form-check-input");
+          checkbox.type = "checkbox";
+          checkbox.checked = selection.has(rule.id);
+          checkbox.setAttribute("aria-label", t("select_rule") + " " + rule.path);
+          checkbox.addEventListener("change", () => {
+            if (checkbox.checked) selection.add(rule.id);
+            else selection.delete(rule.id);
+          });
+          row.insertCell().append(checkbox);
+        }
+        row.insertCell().textContent = String((result.start || 0) + index + 1);
         for (const value of [
           rule.host,
           rule.source === "automatic" ? rule.path + " · " + t("automatic") : rule.path,
@@ -161,15 +205,38 @@ window.renderUrlBlocklist = panel => {
           row.insertCell().append(node("span", value, "text-break"));
         }
         const actions = row.insertCell();
+        if (rule.enabled && rule.layers.includes("cloudflare")) {
+          actions.append(
+            button(
+              t("edge_event_check"),
+              async () => {
+                const observed = await request("/rules/" + rule.id + "/evidence?" + new URLSearchParams({ revision }));
+                const root = modal(t("edge_event_check"));
+                const labels = {
+                  event_observed: t("edge_event_observed"),
+                  awaiting_event: t("edge_event_awaiting_event"),
+                  awaiting_configuration: t("edge_event_awaiting_configuration"),
+                  checking: t("edge_event_checking"),
+                  unavailable: t("edge_event_unavailable")
+                };
+                root.append(
+                  node("p", rule.host + rule.path, "text-break"),
+                  node("p", labels[observed.state] || labels.unavailable)
+                );
+                if (observed.observedAt) root.append(node("p", time(observed.observedAt)));
+              },
+              "btn-light mb-1"
+            )
+          );
+        }
         if (!writable) continue;
         actions.append(
           App.actionMenu(
             [
-              { label: t("edit"), action: () => edit(rule) },
+              { label: t("edit"), action: () => edit(rule, revision) },
               {
                 label: t(rule.enabled ? "disable" : "enable"),
                 action: async () => {
-                  const revision = data.revision;
                   const next = { ...rule, enabled: !rule.enabled };
                   const onlyEdge = next.enabled && !next.layers.includes("system");
                   const message = onlyEdge
@@ -182,7 +249,6 @@ window.renderUrlBlocklist = panel => {
               {
                 label: t("remove"),
                 action: async () => {
-                  const revision = data.revision;
                   if (await App.confirm(t("remove") + " · " + rule.path))
                     await mutate("/rules/" + rule.id, "DELETE", {}, revision);
                 }
@@ -196,10 +262,37 @@ window.renderUrlBlocklist = panel => {
   });
 
   function displayRuleState(rule) {
+    const providers = data.providers[rule.host];
+    if (
+      rule.expiredAt &&
+      rule.expiredTargets?.some(({ layer, target }) => {
+        const item =
+          layer === "nginx"
+            ? providers?.nginx.nodes?.find(node => node.target === target)
+            : providers?.cloudflare.zone === target
+              ? providers.cloudflare
+              : null;
+        return (
+          item?.state !== "configured" ||
+          item.pending ||
+          !Number.isSafeInteger(item.verified) ||
+          item.verified < rule.expiredRevision
+        );
+      })
+    )
+      return "edge_expiry_pending";
+    if (
+      rule.enabled &&
+      rule.expiresAt &&
+      Date.parse(rule.expiresAt) <= Date.now() &&
+      rule.layers.some(layer => layer !== "system")
+    )
+      return "edge_expiry_pending";
     if (data.holds?.some(hold => hold.host === rule.host && hold.path === rule.path && hold.method === rule.method))
       return "transition_pending";
+    if (rule.expiredAt) return "expired";
     if (!rule.enabled) return "disabled";
-    const providers = data.providers[rule.host];
+    if (rule.expiresAt && Date.parse(rule.expiresAt) <= Date.now()) return "expired";
     const nginxComplete =
       providers?.nginx.nodes?.length &&
       providers.nginx.nodes.every(node => node.state === "configured" && node.verified === node.desired);
@@ -213,13 +306,14 @@ window.renderUrlBlocklist = panel => {
   }
 
   function filter() {
-    const items = source.filter(
-      rule =>
-        (!hostFilter.value || rule.host === hostFilter.value) &&
-        (!layerFilter.value || rule.layers.includes(layerFilter.value)) &&
-        (!stateFilter.value || String(rule.enabled) === String(stateFilter.value === "enabled"))
-    );
-    return pager.setItems(items);
+    return pager.reload({
+      ...pager.getQuery(),
+      host: hostFilter.value,
+      layer: layerFilter.value,
+      state: stateFilter.value,
+      sort: sort.value,
+      direction: direction.value
+    });
   }
 
   function renderStatus() {
@@ -261,16 +355,18 @@ window.renderUrlBlocklist = panel => {
     const signal = AbortSignal.any([life.signal, read.signal]);
     if (!data) status.textContent = t("loading");
     try {
-      const snapshot = await request("", "GET", undefined, signal);
+      const snapshot = await request("?includeItems=0", "GET", undefined, signal);
       if (signal.aborted) return;
       const chosen = hostFilter.value;
+      if (data?.revision !== snapshot.revision) selection.clear();
+      const keepPage = Boolean(data);
       data = snapshot;
       for (const control of [openPreview, openHistory, openEdge, add, retry, automation]) control.disabled = false;
       hostFilter.replaceChildren(new Option(t("all_hosts"), ""), ...data.hosts.map(value => new Option(value, value)));
       hostFilter.value = data.hosts.includes(chosen) ? chosen : "";
-      source = data.items;
       renderStatus();
-      await filter();
+      if (keepPage && hostFilter.value === chosen) await pager.refresh();
+      else await filter();
     } catch (error) {
       if (signal.aborted) return;
       if (!data) status.textContent = t("pending");
@@ -291,9 +387,499 @@ window.renderUrlBlocklist = panel => {
     }
   }
 
-  function edit(rule) {
+  async function showOverview() {
+    if (!data) return;
+    const root = modal(t("overview"));
+    const host = hostFilter.value;
+    const capacity = data.capacity.hosts.find(item => item.host === host) || data.capacity.total;
+    root.append(node("p", t("capacity_used", capacity)));
+    root.append(node("p", t("fleet_observed", data.fleet)));
+    const counts = host ? data.ruleCounts.hosts[host] : data.ruleCounts.total;
+    const empty = { total: 0, active: 0, disabled: 0, expired: 0, automatic: 0, manual: 0 };
+    root.append(node("p", t("overview_rules", counts || empty)));
+    root.append(
+      node(
+        "p",
+        data.quarantine.state === "ready"
+          ? t("overview_quarantine", data.quarantine)
+          : t("overview_quarantine_unavailable")
+      )
+    );
+    const providers = Object.entries(data.providers).filter(([site]) => !host || host === site);
+    const targets = providers.flatMap(([, { nginx, cloudflare }]) => [
+      ...nginx.nodes,
+      ...(cloudflare.zone || cloudflare.desired ? [cloudflare] : [])
+    ]);
+    root.append(
+      node(
+        "p",
+        t("overview_delivery", {
+          pending: targets.filter(item => ["pending", "awaiting_verification", "applying"].includes(item.state)).length,
+          failed: targets.filter(item =>
+            ["failed", "unknown", "partial", "drift", "rollback_failed"].includes(item.state)
+          ).length
+        })
+      )
+    );
+    if (data.signals.state === "observed") {
+      root.append(node("p", t("queue_counts", data.signals)));
+      root.append(button(t("review_signals"), showSignalReviews));
+    } else {
+      root.append(node("p", t("queue_local_only", data.signals)));
+    }
+    for (const state of ["nginx", "cloudflare"]) {
+      root.append(node("p", getLayer(state) + " · " + t("stats_unavailable")));
+    }
+    const period = select(["7d", "24h"], "7d", value => (value === "7d" ? t("stats_seven_days") : t("stats_24_hours")));
+    const chart = node("div");
+    chart.setAttribute("aria-live", "polite");
+    root.append(field(t("stats_period"), period), chart);
+    const drawStats = async () => {
+      const selected = period.value;
+      chart.textContent = t("stats_loading");
+      try {
+        const stats = await request("/stats?" + new URLSearchParams({ host, period: selected }));
+        if (period.value !== selected || !root.isConnected) return;
+        if (stats.system.state !== "observed") {
+          chart.textContent = getLayer("system") + " · " + t("stats_" + stats.system.state);
+          return;
+        }
+        const list = node("ul", "", "list-unstyled");
+        const points = selected === "24h" ? stats.system.hourly : stats.system.series;
+        const largest = Math.max(1, ...points.map(point => point.count));
+        for (const point of points) {
+          const label = point.hour?.slice(0, 16).replace("T", " ") || point.day;
+          const row = node("li", label + " · " + (point.sampled ? String(point.count) : t("stats_unavailable")));
+          if (point.sampled) {
+            const bar = node("div", "", "bg-primary rounded mb-1");
+            bar.setAttribute("aria-hidden", "true");
+            bar.style.width = (100 * point.count) / largest + "%";
+            bar.style.height = "0.35rem";
+            row.append(bar);
+          }
+          list.append(row);
+        }
+        const today = stats.system.series.at(-1);
+        chart.replaceChildren(
+          node("p", t("stats_today", { count: today.sampled ? today.count : t("stats_unavailable") })),
+          list
+        );
+      } catch (error) {
+        if (period.value !== selected || !root.isConnected) return;
+        chart.textContent = t("stats_unavailable");
+        report(error);
+      }
+    };
+    period.addEventListener("change", drawStats);
+    await drawStats();
+    const proposals = await request("/suggestions?" + new URLSearchParams({ host }));
+    if (proposals.items.length) {
+      const list = node("ul");
+      for (const item of proposals.items) {
+        const row = node("li", item.host + item.path + " · " + t("proposal", { count: item.estimatedSlotsSaved }));
+        row.append(button(t("preview"), () => showSuggestion(item, proposals.revision), "btn-light-primary ms-2"));
+        list.append(row);
+      }
+      root.append(node("h4", t("suggestions"), "fs-6"), list);
+    }
+  }
+
+  function showSuggestion(item, revision) {
+    const root = modal(t("suggestions"));
+    const samples = node("textarea", "", "form-control");
+    samples.rows = 4;
+    samples.maxLength = 10000;
+    const result = node("div");
+    result.setAttribute("aria-live", "polite");
+    const input = { id: item.id, host: item.host, revision };
+    let reviewed = "";
+    const apply = button(t("proposal_apply"), async () => {
+      if (!reviewed || reviewed !== "checked:" + samples.value) return;
+      if (!(await App.confirm(t("proposal_warning")))) return;
+      if (await mutate("/suggestions/apply", "POST", { ...input, expandedConfirmed: true }, revision)) closeDialog();
+    });
+    apply.disabled = true;
+    samples.addEventListener("input", () => {
+      reviewed = "";
+      apply.disabled = true;
+      result.replaceChildren();
+    });
+    const preview = async () => {
+      const value = samples.value;
+      const examples = value
+        .split(/\r?\n/)
+        .map(path => path.trim())
+        .filter(Boolean);
+      const data = await request("/suggestions/preview", "POST", { ...input, samples: examples });
+      if (!root.isConnected || samples.value !== value) return;
+      const list = node("ul");
+      for (const impact of data.impacts)
+        list.append(
+          node(
+            "li",
+            impact.path +
+              " · " +
+              (impact.newlyBlocked.length ? impact.newlyBlocked.join(", ") : t("proposal_unchanged"))
+          )
+        );
+      result.replaceChildren(list);
+      reviewed = "checked:" + value;
+      apply.disabled = false;
+    };
+    root.append(
+      node("p", item.host + item.path + " · " + t("proposal_warning"), "text-break"),
+      field(t("proposal_samples"), samples),
+      button(t("preview"), preview),
+      result
+    );
+    if (writable && data.advancedPolicy) root.append(apply);
+  }
+
+  async function showSignalReviews() {
+    const reviews = await request("/signals/review");
+    const root = modal(t("review_signals"));
+    if (!reviews.items.length) root.append(node("p", t("review_empty")));
+    for (const item of reviews.items) {
+      const row = node("div", "", "border-bottom py-2");
+      row.append(node("p", item.host + item.path, "text-break mb-1"));
+      row.append(node("p", item.method + " · " + time(item.expiresAt), "text-muted mb-1"));
+      if (writable) {
+        const decide = async (decision, message) => {
+          if (!(await App.confirm(t(message)))) return;
+          if (await mutate("/signals/" + item.id + "/review", "POST", { decision }, reviews.revision))
+            await showSignalReviews();
+        };
+        row.append(
+          button(t("review_approve"), () => decide("approve", "review_confirm_approve")),
+          button(t("review_reject"), () => decide("reject", "review_confirm_reject"), "btn-light-danger ms-2")
+        );
+      }
+      root.append(row);
+    }
+  }
+
+  function showCapacity() {
     if (!data) return;
     const revision = data.revision;
+    const root = modal(t("capacity"));
+    const { total, hosts } = data.capacity;
+    const value = raw => {
+      const input = textInput(String(raw), 3);
+      input.type = "number";
+      input.min = "0";
+      input.max = "250";
+      return input;
+    };
+    root.append(node("p", t("capacity_used", total)));
+    const totalInput = value(data.capacityPolicy.total);
+    const editable = writable && data.advancedPolicy;
+    if (editable) root.append(field(t("capacity_global"), totalInput));
+    const controls = hosts.map(host => {
+      const limit = value(host.limit);
+      const autoLimit = value(host.autoLimit);
+      root.append(node("h4", host.host, "fs-6"), node("p", t("capacity_used", host)));
+      if (editable) root.append(field(t("capacity_host"), limit), field(t("capacity_automatic"), autoLimit));
+      return { host: host.host, limit, autoLimit };
+    });
+    if (!editable) return;
+    root.append(
+      button(t("save"), async () => {
+        const policy = {
+          total: totalInput.valueAsNumber,
+          hosts: controls.map(control => ({
+            host: control.host,
+            limit: control.limit.valueAsNumber,
+            autoLimit: control.autoLimit.valueAsNumber
+          }))
+        };
+        if (!(await App.confirm(t("confirm_capacity")))) return;
+        if (await mutate("/capacity", "PUT", policy, revision)) closeDialog();
+      })
+    );
+  }
+
+  function showWhitelist() {
+    if (!data) return;
+    const revision = data.revision;
+    const root = modal(t("whitelist"));
+    const filters = node("div");
+    const editable = writable && data.advancedPolicy;
+    const list = node("ul", "", "mb-3");
+    const host = select(data.hosts, hostFilter.value || data.hosts[0]);
+    const path = textInput();
+    const method = select(methods, "*", value => (value === "*" ? t("any_method") : value));
+    let current;
+    const confirmPreview = async body => {
+      const preview = await request("/whitelist/preview", "POST", { ...body, revision });
+      const changes = preview.changes.flatMap(item => {
+        const scope = item.host + item.path;
+        return [
+          item.startsBlocking.length
+            ? t("whitelist_starts_blocking", { scope, methods: item.startsBlocking.join(", ") })
+            : "",
+          item.stopsBlocking.length
+            ? t("whitelist_stops_blocking", { scope, methods: item.stopsBlocking.join(", ") })
+            : ""
+        ].filter(Boolean);
+      });
+      return App.confirm(changes.length ? changes.join("\n") : t("whitelist_unchanged"));
+    };
+    for (const rule of data.whitelist) {
+      const row = node("li", "", "mb-2");
+      row.append(node("span", rule.host + rule.path + " · " + rule.method, "me-2 text-break"));
+      if (editable) {
+        row.append(
+          button(t("edit"), () => {
+            current = rule.id;
+            host.value = rule.host;
+            path.value = rule.path;
+            method.value = rule.method;
+            path.focus();
+          }),
+          button(
+            t("remove"),
+            async () => {
+              if (!(await confirmPreview({ id: rule.id, remove: true }))) return;
+              if (await mutate("/whitelist/" + rule.id, "DELETE", {}, revision)) closeDialog();
+            },
+            "btn-light-danger"
+          )
+        );
+      }
+      list.append(row);
+    }
+    root.append(list);
+    if (!data.whitelist.length) root.append(node("p", t("empty")));
+    if (!editable) return;
+    filters.append(
+      field(t("host"), host),
+      field(t("path_or_url"), path),
+      field(t("method"), method),
+      button(t("save"), async () => {
+        const candidate = { host: host.value, path: path.value.trim(), method: method.value };
+        if (!(await confirmPreview({ id: current, ...candidate }))) return;
+        if (
+          await mutate(current ? "/whitelist/" + current : "/whitelist", current ? "PUT" : "POST", candidate, revision)
+        )
+          closeDialog();
+      })
+    );
+    root.append(filters);
+  }
+
+  function expiration(value) {
+    const date = value && new Date(value);
+    return date && !Number.isNaN(date.getTime())
+      ? new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
+      : "";
+  }
+
+  function expirationInput(value) {
+    const input = node("input", "", "form-control");
+    input.type = "datetime-local";
+    input.value = expiration(value);
+    return input;
+  }
+
+  function expirationField(input) {
+    const container = node("div");
+    const durations = { minutes_15: 15, hour_1: 60, day_1: 1440, days_7: 10080, days_30: 43200 };
+    const preset = select(
+      ["permanent", ...Object.keys(durations), "custom"],
+      input.value ? "custom" : "permanent",
+      value => t("expiration_" + value)
+    );
+    preset.addEventListener("change", () => {
+      if (preset.value === "custom") return input.focus();
+      input.value =
+        preset.value === "permanent" ? "" : expiration(new Date(Date.now() + durations[preset.value] * 60000));
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    input.addEventListener("input", () => {
+      preset.value = input.value ? "custom" : "permanent";
+    });
+    container.append(field(t("expiration_preset"), preset), field(t("expiration"), input));
+    return container;
+  }
+
+  function bulkForm() {
+    if (!selection.size || !data) return App.alert(t("select_rule"));
+    const revision = data.revision;
+    const ids = [...selection];
+    const root = modal(t("bulk_title"));
+    const action = select(
+      ["enable", "disable", "layers", ...(data.advancedPolicy ? ["expiration"] : []), "remove"],
+      "enable",
+      key => t(key === "layers" ? "layer" : key)
+    );
+    const expiration = expirationInput();
+    const expires = expirationField(expiration);
+    const layerFields = node("fieldset", "", "mb-3");
+    const layerBoxes = layers.map(layer => {
+      const input = node("input", "", "form-check-input me-2");
+      input.type = "checkbox";
+      input.checked = layer === "system";
+      layerFields.append(field(getLayer(layer), input));
+      return input;
+    });
+    const update = () => {
+      expires.hidden = action.value !== "expiration";
+      layerFields.hidden = action.value !== "layers";
+    };
+    update();
+    action.addEventListener("change", update);
+    const result = node("ul", "", "mt-3 text-break");
+    const commit = node("div");
+    for (const field of [action, expiration, ...layerBoxes])
+      field.addEventListener("change", () => commit.replaceChildren());
+    root.append(
+      field(t("actions"), action),
+      layerFields,
+      expires,
+      button(t("preview"), async () => {
+        const input = {
+          revision,
+          ids,
+          action: action.value,
+          ...(action.value === "layers" ? { layers: layers.filter((_, index) => layerBoxes[index].checked) } : {}),
+          ...(action.value === "expiration"
+            ? { expiresAt: expiration.value ? new Date(expiration.value).toISOString() : null }
+            : {})
+        };
+        const plan = await request("/bulk/preview", "POST", input);
+        result.replaceChildren(
+          ...plan.items.map(item =>
+            node(
+              "li",
+              item.before.host +
+                item.before.path +
+                " · " +
+                item.before.method +
+                " → " +
+                (item.after
+                  ? [
+                      item.after.layers.map(getLayer).join(", "),
+                      t(item.after.enabled ? "enabled" : "disabled"),
+                      time(item.after.expiresAt)
+                    ].join(" · ")
+                  : t("remove"))
+            )
+          )
+        );
+        commit.replaceChildren(
+          button(
+            t("save"),
+            async () => {
+              if (!(await App.confirm(t("confirm_count", { count: plan.items.length })))) return;
+              if (plan.requiresEdgeConfirmation && !(await App.confirm(t("confirm_edge_only")))) return;
+              if (
+                await mutate(
+                  "/bulk",
+                  "POST",
+                  { ...input, confirmed: true, confirmedEdgeOnly: plan.requiresEdgeConfirmation },
+                  revision
+                )
+              )
+                closeDialog();
+            },
+            "btn-primary"
+          )
+        );
+      }),
+      result,
+      commit
+    );
+  }
+
+  function exportForm() {
+    if (!data) return;
+    const revision = data.revision;
+    const root = modal(t("export_title"));
+    const format = select(["json", "csv", "txt"], "json", value => value.toUpperCase());
+    const scope = select(
+      ["filtered", "all", ...(selection.size ? ["selected"] : [])],
+      selection.size ? "selected" : "filtered",
+      value => t("export_" + value)
+    );
+    root.append(
+      field(t("file_format"), format),
+      field(t("export_title"), scope),
+      button(t("export_title"), async () => {
+        const filters = scope.value === "filtered" ? pager.getQuery() : {};
+        const params = new URLSearchParams({ ...filters, revision, format: format.value });
+        if (scope.value === "selected") params.set("ids", [...selection].join(","));
+        const file = await request("/export?" + params);
+        const type = { json: "application/json", csv: "text/csv", txt: "text/plain" }[file.format];
+        const url = URL.createObjectURL(new Blob([file.data], { type: type + ";charset=utf-8" }));
+        const download = document.createElement("a");
+        download.href = url;
+        download.download = "url-blocklist." + file.format;
+        download.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      })
+    );
+  }
+
+  function importForm() {
+    if (!data) return;
+    const revision = data.revision;
+    const root = modal(t("import_title"));
+    const box = node("div", "", "mb-3");
+    const file = node("input", "", "form-control");
+    file.type = "file";
+    file.accept = ".txt,.csv,.json";
+    box.append(file);
+    const host = select(["", ...data.hosts], hostFilter.value, value => value || t("choose_host"));
+    const result = node("ul", "", "mt-3 text-break");
+    const commit = node("div");
+    file.addEventListener("change", () => commit.replaceChildren());
+    host.addEventListener("change", () => commit.replaceChildren());
+    box.addEventListener("ui:files-changed", () => commit.replaceChildren());
+    root.append(
+      box,
+      field(t("import_text_host"), host),
+      button(t("preview"), async () => {
+        const source = file.files[0];
+        if (!source || source.size > 262144) return App.alert(t("import_file_required"));
+        const format = source.name.split(".").pop().toLowerCase();
+        const content = new TextDecoder("utf-8", { fatal: true }).decode(await source.arrayBuffer());
+        const input = { revision, format, content, host: host.value || undefined };
+        const plan = await request("/import/preview", "POST", input);
+        result.replaceChildren(
+          ...plan.errors.map(item => node("li", item.row + " · " + App.t(item.error))),
+          ...plan.items.map(item => node("li", item.row + " · " + item.rule.host + item.rule.path))
+        );
+        commit.replaceChildren();
+        if (!plan.errors.length)
+          commit.append(
+            button(
+              t("save"),
+              async () => {
+                if (!(await App.confirm(t("confirm_count", { count: plan.items.length })))) return;
+                if (plan.requiresEdgeConfirmation && !(await App.confirm(t("confirm_edge_only")))) return;
+                if (
+                  await mutate(
+                    "/import",
+                    "POST",
+                    { ...input, confirmed: true, confirmedEdgeOnly: plan.requiresEdgeConfirmation },
+                    revision
+                  )
+                )
+                  closeDialog();
+              },
+              "btn-primary"
+            )
+          );
+      }),
+      result,
+      commit
+    );
+    const picker = App.media?.upload(box, { input: file, maxFiles: 1, maxBytes: 262144 });
+    root.closest(".modal").addEventListener("hidden.bs.modal", () => picker?.destroy(), { once: true });
+  }
+
+  function edit(rule, revision = data?.revision) {
+    if (!data) return;
     const body = modal(t(rule ? "edit" : "add"));
     const path = textInput(rule?.path);
     const host = select(
@@ -314,6 +900,13 @@ window.renderUrlBlocklist = panel => {
       checkbox.checked = (rule?.layers || ["system"]).includes(layer);
       return checkbox;
     });
+    const advanced = data.advancedPolicy || rule?.matchType || rule?.caseSensitive === false || rule?.expiresAt;
+    const matchType = select(["exact", "prefix", "wildcard"], rule?.matchType || "exact", key => t("match_" + key));
+    const caseSensitive = node("input", "", "form-check-input");
+    caseSensitive.type = "checkbox";
+    caseSensitive.checked = rule?.caseSensitive !== false;
+    const expires = expirationInput(rule?.expiresAt);
+    const originalExpiration = expires.value;
     const input = () => ({
       id: rule?.id,
       path: path.value.trim(),
@@ -321,7 +914,18 @@ window.renderUrlBlocklist = panel => {
       method: method.value,
       note: note.value,
       enabled: enabled.checked,
-      layers: layers.filter((_layer, index) => layerBoxes[index].checked)
+      layers: layers.filter((_layer, index) => layerBoxes[index].checked),
+      ...(advanced
+        ? {
+            matchType: matchType.value,
+            caseSensitive: caseSensitive.checked,
+            expiresAt: expires.value
+              ? expires.value === originalExpiration
+                ? rule?.expiresAt
+                : new Date(expires.value).toISOString()
+              : null
+          }
+        : {})
     });
     body.append(
       field(t("path_or_url"), path),
@@ -329,6 +933,12 @@ window.renderUrlBlocklist = panel => {
       field(t("method"), method),
       field(t("note"), note)
     );
+    if (advanced)
+      body.append(
+        field(t("match_type"), matchType),
+        field(t("case_sensitive"), caseSensitive),
+        expirationField(expires)
+      );
     const levels = node("fieldset", "", "mb-3");
     levels.append(node("legend", t("layer"), "fs-6"));
     for (const [index, layer] of layers.entries()) {
@@ -410,6 +1020,7 @@ window.renderUrlBlocklist = panel => {
       const paused = checkbox(t("auto_pause"), current?.paused || false);
       content.append(node("h4", t("sensitive_section"), "fs-6 mt-4"));
       const enabled = checkbox(t("sensitive_enabled"), current?.sensitiveEnabled || false);
+      const reviewRequired = checkbox(t("review_required"), current?.reviewRequired || false);
       const selected = layers.map(layer => checkbox(getLayer(layer), (current?.layers || ["system"]).includes(layer)));
       const catalog = node("textarea", "", "form-control");
       catalog.rows = 4;
@@ -422,6 +1033,7 @@ window.renderUrlBlocklist = panel => {
         cloudflare: cloudflare.checked,
         paused: paused.checked,
         sensitiveEnabled: enabled.checked,
+        reviewRequired: reviewRequired.checked,
         layers: layers.filter((_layer, index) => selected[index].checked),
         catalog: catalog.value
           .split(/\r?\n/)
@@ -498,6 +1110,7 @@ window.renderUrlBlocklist = panel => {
     if (!data) return;
     const content = modal(t("history"));
     const revision = data.revision;
+    content.append(button(t("retention_preview"), showRetention));
     const rows = [...data.history, { _id: 0, action: "initial" }];
     for (const item of rows) {
       const row = node(
@@ -507,11 +1120,19 @@ window.renderUrlBlocklist = panel => {
       );
       const description = [
         t("desired", { revision: item._id }),
-        t("history_" + item.action),
+        t("history_" + (item.action || "").replace(/^security\.url_blocklist_/, "")),
         item.actor,
-        time(item.createdAt)
+        time(item.createdAt),
+        item.pinnedAt ? t("history_pinned") : ""
       ];
       row.append(node("span", description.filter(Boolean).join(" · "), "text-break"));
+      if (item._id < revision) row.append(button(t("history_diff"), () => showHistoryDiff(item._id)));
+      if (writable && item._id > 0)
+        row.append(
+          button(t(item.pinnedAt ? "history_unpin" : "history_pin"), async () => {
+            if (await mutate("/history/" + item._id + "/pin", "PUT", { pinned: !item.pinnedAt }, revision)) history();
+          })
+        );
       if (writable && item._id < revision) {
         row.append(
           button(t("restore"), async () => {
@@ -527,6 +1148,91 @@ window.renderUrlBlocklist = panel => {
     }
   }
 
+  async function showRetention() {
+    const plan = await request("/history/retention-preview");
+    const root = modal(t("retention_preview"));
+    root.append(node("p", t("retention_policy", plan)));
+    if (plan.state === "blocked") {
+      root.append(node("p", t("retention_protected")));
+      return;
+    }
+    if (!plan.candidates.length) root.append(node("p", t("empty")));
+    if (!plan.enabled) root.append(node("p", t("retention_disabled")));
+    const selected = new Set();
+    const remove = button(
+      t("retention_delete"),
+      async () => {
+        if (!selected.size || !(await App.confirm(t("retention_confirm", { count: selected.size })))) return;
+        if (await mutate("/history/retention", "POST", { confirmed: true, revisions: [...selected] }, plan.revision))
+          await showRetention();
+      },
+      "btn-light-danger"
+    );
+    for (const item of plan.candidates) {
+      const label = t("desired", { revision: item._id }) + " · " + time(item.createdAt);
+      if (!plan.enabled || !writable) {
+        root.append(node("p", label, "mb-1"));
+        continue;
+      }
+      const checkbox = node("input", "", "form-check-input me-2");
+      checkbox.type = "checkbox";
+      checkbox.addEventListener("change", () => {
+        if (!checkbox.checked) selected.delete(item._id);
+        else if (selected.size >= plan.deleteBatchLimit) checkbox.checked = false;
+        else selected.add(item._id);
+      });
+      const row = node("label", "", "d-block mb-1");
+      row.append(checkbox, label);
+      root.append(row);
+    }
+    if (plan.enabled && writable && plan.candidates.length) root.append(remove);
+  }
+
+  async function showHistoryDiff(id) {
+    const diff = await request("/history/" + id + "/diff");
+    const root = modal(t("history_diff"));
+    root.append(node("p", t("history_compare", { previous: diff.previous, revision: diff.revision })));
+    if (!diff.changes.length) root.append(node("p", t("empty")));
+    for (const change of diff.changes) {
+      const row = node("div", "", "border-bottom py-2");
+      for (const [label, rule] of [
+        ["history_before", change.before],
+        ["history_after", change.after]
+      ]) {
+        if (!rule) continue;
+        const scope = [
+          t(label),
+          rule.host + rule.path,
+          rule.method,
+          rule.layers.map(getLayer).join(", "),
+          t(rule.enabled ? "enabled" : "disabled"),
+          rule.expiresAt ? time(rule.expiresAt) : ""
+        ];
+        row.append(node("p", scope.filter(Boolean).join(" · "), "text-break mb-1"));
+      }
+      if (writable && change.before) {
+        row.append(
+          button(t("history_restore_one"), async () => {
+            const rule = change.before;
+            const edgeOnly = rule.enabled && !rule.layers.includes("system");
+            if (!(await App.confirm(t(edgeOnly ? "confirm_edge_only" : "history_restore_one") + " · " + rule.path)))
+              return;
+            if (
+              await mutate(
+                "/restore",
+                "POST",
+                { restore: diff.previous, ruleId: rule.id, confirmedEdgeOnly: edgeOnly },
+                diff.revision
+              )
+            )
+              closeDialog();
+          })
+        );
+      }
+      root.append(row);
+    }
+  }
+
   function deliveryText(layer, item, host) {
     const configured = layer === "cloudflare" ? "ruleset_configured" : "nginx_configured";
     return [
@@ -536,6 +1242,7 @@ window.renderUrlBlocklist = panel => {
       t(item.state === "configured" ? configured : item.state),
       item.verified == null ? "" : t("verified_revision", { revision: item.verified }),
       item.checkedAt ? time(item.checkedAt) : "",
+      item.configEmpty ? t("edge_empty_confirmed") : "",
       item.error ? t(item.error) : "",
       item.retryAt && Date.parse(item.retryAt) > Date.now() ? t("retry_after", { time: time(item.retryAt) }) : "",
       item.state === "unknown" && item.pending
@@ -591,6 +1298,7 @@ window.renderUrlBlocklist = panel => {
                 draft.nginx.binding,
                 draft.nginx.server,
                 draft.nginx.accessLogCondition,
+                draft.nginx.publicRequest,
                 draft.nginx.publicProxy,
                 ...draft.nginx.probes
               ].join("\n")

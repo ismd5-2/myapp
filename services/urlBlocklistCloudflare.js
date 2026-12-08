@@ -2,6 +2,7 @@ const { randomBytes } = require("node:crypto");
 const Delivery = require("../models/UrlBlocklistDelivery");
 const provider = require("./cloudflareDefense");
 const edge = require("./urlBlocklistEdge");
+const expiry = require("./urlBlocklistExpiry");
 const AppError = require("./appError");
 
 const rulePhase = "http_request_firewall_custom";
@@ -142,6 +143,7 @@ async function readPlan(site, zone, row, snapshot, guard) {
 }
 
 async function observe(site, snapshot, apply, task, expectedZone) {
+  if (apply && expiry.pendingForTarget(snapshot.rules, site, "cloudflare")) throw fail("edge_expiry_pending");
   return provider.withZoneLock(async guard => {
     const { zoneId, enabled, hasToken } = provider.settings();
     if (!enabled || !hasToken || !ids.test(zoneId || "")) throw fail("zone_not_configured");
@@ -184,6 +186,7 @@ async function observe(site, snapshot, apply, task, expectedZone) {
       // Persist the exact intent before any provider write. This keeps retries
       // idempotent across network timeouts and worker interruption.
       if (!converged(plan)) {
+        if (expiry.pendingForTarget(snapshot.rules, site, "cloudflare")) throw fail("edge_expiry_pending");
         const replacement = specs(plan.managed);
         const intent = {
           desired,
@@ -270,41 +273,80 @@ async function observe(site, snapshot, apply, task, expectedZone) {
 
 const recentEvidence = new Map();
 
-async function hasEvidence(intent, rule, since) {
+function ownedRulesForEvidence(row, rule) {
+  const expression = edge.expressions(rule.host, [rule])[0].expression;
+  const list = expression.indexOf("{") + 1;
+  const prefix = expression.slice(0, list);
+  const path = JSON.stringify(rule.path);
+  if (!row.owner) return [];
+  return (row.observed?.rules || [])
+    .filter(
+      item =>
+        ids.test(item.id) &&
+        item.ref?.startsWith(row.owner + "_") &&
+        item.enabled !== false &&
+        item.action === "block" &&
+        item.expression?.startsWith(prefix) &&
+        item.expression.endsWith("})") &&
+        item.expression.slice(list, -2).split(" ").includes(path)
+    )
+    .map(item => item.id);
+}
+
+async function evidence(intent, rule, since) {
   const key = JSON.stringify([intent.host, intent.target, intent.revision, rule.path, rule.method]);
   const previous = recentEvidence.get(key);
-  if (previous && previous.until > Date.now()) return previous.found;
+  if (previous && previous.until > Date.now()) return previous.result;
   if (recentEvidence.size >= 500) recentEvidence.delete(recentEvidence.keys().next().value);
-  recentEvidence.set(key, { until: Date.now() + 60000, found: false });
+  const result = (state, observedAt = null) => ({ state, observedAt, checkedAt: new Date() });
+  recentEvidence.set(key, { until: Date.now() + 60000, result: result("checking") });
+  let report;
   try {
-    return await provider.withZoneLock(async guard => {
-      if (provider.settings().zoneId !== intent.target) return false;
+    report = await provider.withZoneLock(async guard => {
+      if (provider.settings().zoneId !== intent.target) return result("unavailable");
       const state = await Delivery.findById("cloudflare:" + intent.host).lean();
-      if (state?.target !== intent.target || state.verified !== intent.revision || state.pending) return false;
-      const ruleIds = (state.observed?.rules || []).filter(item => ids.test(item.id)).map(item => item.id);
-      if (!ruleIds.length) return false;
-      const start = new Date(Math.max(new Date(since || 0).getTime(), Date.now() - 3600000)).toISOString();
+      if (
+        state?.target !== intent.target ||
+        state.verified !== intent.revision ||
+        state.state !== "configured" ||
+        state.pending
+      )
+        return result("awaiting_configuration");
+      const ruleIds = ownedRulesForEvidence(state, rule);
+      if (!ruleIds.length) return result("awaiting_configuration");
+      const now = Date.now();
+      const start = new Date(Math.max(new Date(since || 0).getTime() || 0, now - 3600000)).toISOString();
       const body = {
         query:
-          'query Evidence($zone: string, $start: Time, $host: string, $path: string) { viewer { zones(filter: {zoneTag: $zone}) { firewallEventsAdaptive(limit: 10, orderBy: [datetime_DESC], filter: {datetime_geq: $start, clientRequestHTTPHost: $host, clientRequestPath: $path, action: "block"}) { ruleId action clientRequestHTTPMethodName } } } }',
+          'query Evidence($zone: string, $start: Time, $host: string, $path: string) { viewer { zones(filter: {zoneTag: $zone}) { firewallEventsAdaptive(limit: 10, orderBy: [datetime_DESC], filter: {datetime_geq: $start, clientRequestHTTPHost: $host, clientRequestPath: $path, action: "block"}) { datetime ruleId action clientRequestHTTPHost clientRequestPath clientRequestHTTPMethodName } } } }',
         variables: { zone: intent.target, start, host: rule.host, path: rule.path }
       };
       guard.assert();
       const data = await provider.request("/graphql", { method: "POST", body });
-      const events = data.viewer?.zones?.[0]?.firewallEventsAdaptive || [];
-      const found = events.some(
+      const events = data.viewer?.zones?.[0]?.firewallEventsAdaptive;
+      if (data.errors?.length || !Array.isArray(events)) return result("unavailable");
+      const found = events.find(
         event =>
           event.action === "block" &&
           ruleIds.includes(event.ruleId) &&
+          event.clientRequestHTTPHost === rule.host &&
+          event.clientRequestPath === rule.path &&
+          Date.parse(event.datetime) >= Date.parse(start) &&
+          Date.parse(event.datetime) <= now &&
           (rule.method === "*" || event.clientRequestHTTPMethodName === rule.method)
       );
-      recentEvidence.set(key, { until: Date.now() + 60000, found });
-      return found;
+      return found ? result("event_observed", found.datetime) : result("awaiting_event");
     });
   } catch {
     // Missing Analytics access or sampled events leave the previous block in place.
-    return false;
+    report = result("unavailable");
   }
+  recentEvidence.set(key, { until: Date.now() + 60000, result: report });
+  return report;
 }
 
-module.exports = { changes, checkCapacity, desiredRules, hasEvidence, observe, runChanges };
+async function hasEvidence(intent, rule, since) {
+  return (await evidence(intent, rule, since)).state === "event_observed";
+}
+
+module.exports = { changes, checkCapacity, desiredRules, evidence, hasEvidence, observe, runChanges };

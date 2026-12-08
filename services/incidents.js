@@ -262,7 +262,7 @@ async function list({ page = 1, limit = 10, view = "", order = "", ...filters } 
   };
 }
 
-async function setStatus(id, status, actor = null) {
+async function setStatus(id, status, actor = null, { expectedStatus, lastSeenAt } = {}) {
   if (!["open", "investigating", "mitigating", "monitoring", "resolved", "ignored"].includes(status))
     throw new AppError(400, "errors.validation");
   const patch = { status };
@@ -273,7 +273,11 @@ async function setStatus(id, status, actor = null) {
     patch.resolvedAt = null;
     patch.resolvedBy = null;
   }
-  const item = await Incident.findOneAndUpdate({ _id: id, _trash: { $exists: false } }, { $set: patch }, { new: true });
+  const filter = { _id: id, _trash: { $exists: false } };
+  if (expectedStatus) filter.status = expectedStatus;
+  if (lastSeenAt) filter.lastSeenAt = lastSeenAt;
+  const item = await Incident.findOneAndUpdate(filter, { $set: patch }, { new: true });
+  if (!item && expectedStatus) return null;
   if (!item) throw new AppError(404, "errors.not_found");
   await event(item, "status", actor, { status });
   publish({ id: String(item._id), status: item.status });

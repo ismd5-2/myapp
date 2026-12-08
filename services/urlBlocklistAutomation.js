@@ -69,7 +69,7 @@ function bindings(settings) {
   ]);
 }
 
-function planIntents({ current, next, actor, forceHost }) {
+function planIntents({ current, next, actor, forceHost, actorForTarget = () => actor }) {
   const before = effectiveRules(current.rules, current.holds);
   const after = effectiveRules(next.rules, next.holds);
   const previousTargets = new Set(bindings(current.automation || []).map(targetKey));
@@ -86,7 +86,12 @@ function planIntents({ current, next, actor, forceHost }) {
       !(forceHost === host && intents.has(key))
     )
       continue;
-    const intent = { ...binding, revision: next._id, actor: String(actor), createdAt: next.createdAt || new Date() };
+    const intent = {
+      ...binding,
+      revision: next._id,
+      actor: String(actorForTarget(binding)),
+      createdAt: next.createdAt || new Date()
+    };
     intents.set(key, intent);
     changed.push(intent);
   }

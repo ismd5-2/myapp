@@ -1,7 +1,8 @@
 const proxyaddr = require("proxy-addr");
-const { matches } = require("../services/urlBlocklistMatcher");
+const { findMatch } = require("../services/urlBlocklistMatcher");
 const { isProbePath } = require("../services/trafficClassification");
 const { observeSensitivePath } = require("../services/securityDefense");
+const stats = require("../services/urlBlocklistStats");
 
 const trustedProxyRanges = String(process.env.URL_BLOCKLIST_TRUSTED_PROXY_CIDRS || "")
   .split(",")
@@ -10,7 +11,9 @@ const trustedProxyRanges = String(process.env.URL_BLOCKLIST_TRUSTED_PROXY_CIDRS 
 const trustedLogProxy = proxyaddr.compile(trustedProxyRanges);
 
 module.exports = async (req, res, next) => {
-  if (!matches(req.headers.host, req.method, req.url)) return next();
+  const rule = findMatch(req.headers.host, req.method, req.url);
+  if (!rule) return next();
+  stats.hit(rule, req.method);
   if (isProbePath(req.path)) await observeSensitivePath(req);
   // Preserve the existing security headers installed before this middleware.
   res.set("Cache-Control", "no-store");
