@@ -271,12 +271,16 @@ function aoStageState(array $input): array {
     }
     if ($record['status'] === 'stopped') return $record;
     $names = aoStageNames($id);
-    $state = aoTry(fn() => json_decode(aoCommand(['docker', 'inspect', '--format', '{{json .State}}', $names['app']], 2), true));
-    $health = empty($record['previewOrigin']) && isset($record['port']) ? aoTry(fn() => json_decode(aoCommand(['curl', '--noproxy', '*', '--fail', '--silent', '--max-time', '1', 'http://' . $record['address'] . ':' . $record['port'] . '/api/system/ready'], 2), true)) : ['state' => 'unavailable'];
-    if (!empty($record['previewOrigin']) && ($state['data']['Running'] ?? false)) {
-        $node = 'require("/workspace/services/internalReadiness").request().then(x=>{console.log(JSON.stringify(x.body));process.exitCode=x.status===200?0:1},()=>{process.exitCode=1})';
-        $health = aoTry(fn() => json_decode(aoCommand(['docker', 'exec', $names['app'], 'node', '-e', $node], 4), true));
+    $preview = !empty($record['previewOrigin']);
+    $state = $preview ? ['state' => 'not_requested', 'data' => ['Running' => true]] :
+        aoTry(fn() => json_decode(aoCommand(['docker', 'inspect', '--format', '{{json .State}}', $names['app']], 2), true));
+    $curl = ['curl', '--noproxy', '*', '--fail', '--silent', '--max-time', $preview ? '4' : '1'];
+    if ($preview) {
+        $curl = array_merge($curl, ['--header', 'Host: ' . parse_url($record['previewOrigin'], PHP_URL_HOST), '--header', 'X-Forwarded-Proto: https']);
     }
+    $health = isset($record['port']) ?
+        aoTry(fn() => json_decode(aoCommand(array_merge($curl, ['http://' . $record['address'] . ':' . $record['port'] . '/api/system/ready']), $preview ? 5 : 2), true)) :
+        ['state' => 'unavailable'];
     $record['status'] = $health['state'] === 'available' && !empty($health['data']['ready']) && ($health['data']['release']['releaseSha'] ?? '') === $record['sha'] ? 'ready' : (($state['data']['Running'] ?? false) ? 'starting' : 'failed');
     $record['health'] = $health; $record['containerState'] = $state; aoWrite($file, $record);
     return $record;

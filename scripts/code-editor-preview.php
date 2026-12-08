@@ -45,7 +45,7 @@ function editorPreviewSwitch(string $seed, string $target): void {
 
 function editorPreviewApp(array $record): array {
     $name = aoStageNames($record['id'])['app'];
-    $app = json_decode(aoCommand(['docker', 'inspect', $name], 4, 262144), true)[0] ?? [];
+    $app = json_decode(aoCommand(['docker', 'inspect', $name], 25, 262144), true)[0] ?? [];
     if (($app['Config']['Labels']['quangit.operations.stage'] ?? '') !== $record['id']
         || (($app['NetworkSettings']['Networks'] ?? [])[aoStageNames($record['id'])['network']]['IPAddress'] ?? '') !== $record['address']) {
         throw new RuntimeException('preview_identity_changed');
@@ -72,7 +72,6 @@ function editorPreviewSync(array $record, array $input): array {
     if (!is_array($files)) throw new RuntimeException('publish_limit');
     if ($files) $files = editorFiles(['files' => $files], $record['sha']);
     foreach ($files as $file) if (!editorPreviewPath($file['path'])) throw new RuntimeException('publish_path');
-    editorPreviewApp($record);
     $seed = aoStageBase() . '/' . $record['id'] . '/seed';
     $old = readlink($seed . '/current');
     if (!is_string($old) || !preg_match('/^(?:base|[a-f0-9]{64})$/D', $old) || $old !== ($record['previewTarget'] ?? 'base'))
@@ -87,28 +86,32 @@ function editorPreviewSync(array $record, array $input): array {
     $candidate = $seed . '/' . $revision;
     if (is_dir($candidate)) aoCommand(['rm', '-rf', '--', $candidate], 6);
     $restart = editorPreviewBackend($files) !== ($record['previewBackend'] ?? []);
+    if ($restart || empty($record['revision'])) editorPreviewApp($record);
     $name = aoStageNames($record['id'])['app'];
     $receipt = aoState() . '/stage-' . $record['id'] . '.json';
     $switched = false;
     try {
-        aoCommand(['cp', '-a', '--reflink=auto', $seed . '/base', $candidate], 8);
+        aoCommand(['cp', '-al', $seed . '/base', $candidate], 20);
         $mask = umask(0022);
-        try { editorApply($candidate, $files); }
+        try { editorApply($candidate, $files, true); }
         finally { umask($mask); }
+        $check = [];
         foreach ($files as $file) {
             if ($file['base64'] === null) continue;
-            $path = '/seed/' . $revision . '/' . $file['path'];
-            if (substr($path, -4) === '.ejs') {
-                aoCommand(['docker', 'exec', $name, 'node', '-e',
-                    'const p=process.argv[1]; require("/app/node_modules/ejs").compile(require("node:fs").readFileSync(p,"utf8"), {filename:p});',
-                    $path], 4);
-            } elseif ($restart && !preg_match('~^(?:views|public|admin-assets)/~D', $file['path'])) {
-                aoCommand(['docker', 'exec', $name, 'node', '--check', $path], 4);
-            }
+            if (substr($file['path'], -4) === '.ejs' ||
+                ($restart && !preg_match('~^(?:views|public|admin-assets)/~D', $file['path']))) $check[] = $file['path'];
+        }
+        if ($check) {
+            $args = json_encode($check, JSON_THROW_ON_ERROR);
+            $node = 'const root=process.argv[1]; const files=JSON.parse(process.argv[2]); const fs=require("node:fs");
+                for (const file of files) { const p=root+"/"+file; if (p.endsWith(".ejs"))
+                require("/app/node_modules/ejs").compile(fs.readFileSync(p,"utf8"),{filename:p});
+                else require("node:child_process").execFileSync(process.execPath,["--check",p],{stdio:"ignore"}); }';
+            aoCommand(['docker', 'exec', $name, 'node', '-e', $node, '/seed/' . $revision, $args], 25);
         }
         editorPreviewSwitch($seed, $revision);
         $switched = true;
-        if ($restart) aoCommand(['docker', 'restart', '-t', '2', $name], 8);
+        if ($restart) aoCommand(['docker', 'restart', '-t', '2', $name], 25);
         $state = editorPreviewWait($record);
         $state['revision'] = $revision;
         $state['previewTarget'] = $revision;
@@ -118,7 +121,7 @@ function editorPreviewSync(array $record, array $input): array {
         if ($switched) {
             try {
                 editorPreviewSwitch($seed, $old);
-                if ($restart) aoCommand(['docker', 'restart', '-t', '2', $name], 8);
+                if ($restart) aoCommand(['docker', 'restart', '-t', '2', $name], 25);
                 editorPreviewWait($record);
             } catch (Throwable $ignored) {
                 throw new RuntimeException('preview_recovery_required');

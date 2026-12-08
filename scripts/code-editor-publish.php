@@ -639,7 +639,7 @@ function editorLaunchWorker(string $id, string $sha): void {
         escapeshellarg($id) . ' ' . escapeshellarg($sha) . ' >/dev/null 2>&1 </dev/null &';
     exec($cmd);
 }
-function editorApply(string $tree, array $files): void {
+function editorApply(string $tree, array $files, bool $atomic = false): void {
     if (realpath($tree) !== $tree) throw new RuntimeException('publish_path');
     foreach ($files as $file) {
         if (!editorPath($file['path'])) throw new RuntimeException('publish_path');
@@ -660,8 +660,15 @@ function editorApply(string $tree, array $files): void {
         if ($file['base64'] === null) unlink($target);
         else {
             $mode = $file['mode'] ?? (is_executable($target) ? '100755' : '100644');
-            file_put_contents($target, base64_decode($file['base64'], true));
-            chmod($target, $mode === '100755' ? 0755 : 0644);
+            $destination = $atomic ? tempnam($parent, '.preview-') : $target;
+            if ($destination === false) throw new RuntimeException('publish_stage_write');
+            try {
+                if (file_put_contents($destination, base64_decode($file['base64'], true)) === false ||
+                    !chmod($destination, $mode === '100755' ? 0755 : 0644) ||
+                    ($atomic && !rename($destination, $target))) throw new RuntimeException('publish_stage_write');
+            } finally {
+                if ($atomic && is_file($destination)) unlink($destination);
+            }
         }
     }
 }
