@@ -1,6 +1,7 @@
 const express = require("express");
 const Z = require("../services/cloudflareManagerZones");
 const O = require("../services/cloudflareManagerOperations");
+const diagnostics = require("../services/cloudflareManagerDiagnostics");
 const Nginx = require("../services/nginxManager");
 const recentAuth = require("../middleware/recentAuth");
 
@@ -17,6 +18,21 @@ router.get("/zones/:id/records", async (req, res) => res.apiSuccess(await Z.reco
 router.get("/zones/:id/records/:record/observe", async (req, res) =>
   res.apiSuccess(await O.observeDns(req.params.id, req.params.record))
 );
+router.get("/zones/:id/connection", async (req, res) => res.apiSuccess(await Z.connection(req.params.id)));
+router.get("/zones/:id/export", async (req, res) => {
+  Z.superAdmin(req.user);
+  return res.apiSuccess(await O.exportDns(req.params.id));
+});
+router.get("/zones/:id/records/:record/diagnostics", async (req, res) =>
+  res.apiSuccess(await diagnostics.inspect(req.params.id, req.params.record))
+);
+router.get("/zones/:id/operations/:operation/verify-dns", async (req, res) =>
+  res.apiSuccess(await diagnostics.verifyImport(req.params.id, req.params.operation))
+);
+router.post("/zones/:id/operations/:operation/verify-cache", async (req, res) => {
+  Z.allowed(req.user, "cloudflare.cache.purge");
+  return res.apiSuccess(await diagnostics.verifyPurge(req.params.id, req.params.operation, req.body || {}));
+});
 router.get("/zones/:id/history", async (req, res) => res.apiSuccess(await O.history(req.params.id, req.query)));
 router.post("/zones/:id/preview", recentAuth, async (req, res) =>
   res.apiSuccess(await O.preview(req, req.params.id, req.body || {}), 201)

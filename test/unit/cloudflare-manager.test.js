@@ -52,3 +52,15 @@ test("keeps TXT and CAA payload shape and verifies provider TXT normalization", 
   assert.equal(D.comparable({ settings: { ipv6_only: true } }, { settings: { ipv6_only: true } }), true);
   assert.equal(D.comparable({ settings: { ipv6_only: false } }, { settings: { ipv6_only: true } }), false);
 });
+
+test("DNS import verification checks added and removed values on the public resolver", () => {
+  const previous = { type: "AAAA", content: "2001:db8::1" };
+  const current = { type: "AAAA", content: "2001:db8::2" };
+  assert.equal(D.verifyAnswers([previous], [current], ["2001:0db8:0::2"]), "dns_observed");
+  assert.equal(D.verifyAnswers([previous], [current], ["2001:db8::1", "2001:db8::2"]), "dns_pending");
+  assert.equal(D.verifyAnswers([previous], [], []), "dns_observed");
+  assert.equal(D.verifyAnswers([], [current], []), "dns_pending");
+  assert.equal(D.verifyAnswers([], [{ ...current, proxied: true }], ["2001:db8::1"]), "proxy_configured");
+  const txt = { type: "TXT", content: '"firstsecond"' };
+  assert.equal(D.verifyAnswers([], [txt], [["first", "second"]]), "dns_observed");
+});

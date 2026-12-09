@@ -10,6 +10,9 @@ function loadDictionary(lang) {
   Object.assign(dictionary.frontend.core_platform, cache.frontend.core_platform);
   Object.assign(dictionary.admin_ops, cache.admin_ops);
   dictionary.core_help.cache = cache.core_help.cache;
+  const cloudflare = read(`cloudflare-manager/${lang}.json`);
+  Object.assign(dictionary.cloudflare_manager, cloudflare.messages);
+  Object.assign(dictionary.core_help.cloudflare, cloudflare.help);
   return dictionary;
 }
 

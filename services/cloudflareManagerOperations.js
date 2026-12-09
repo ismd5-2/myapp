@@ -10,12 +10,12 @@ const jobs = require("./jobQueue");
 const Z = require("./cloudflareManagerZones");
 const D = require("./cloudflareManagerDns");
 
-const operations = new Set(["create", "edit", "proxy", "delete", "restore", "purge", "site"]);
+const operations = new Set(["create", "edit", "proxy", "delete", "restore", "purge", "site", "import"]);
 const actor = req => String(req.user._id);
 const newId = () => randomUUID().replaceAll("-", "");
 const cacheBatchSize = 25;
 const initialProgress = () => ({ accepted: 0, observations: [] });
-const operationComment = id => "Managed DNS operation " + id;
+const operationComment = (id, index, batch) => "Managed DNS operation " + id + (batch ? "-" + index : "");
 
 function view(row) {
   const {
@@ -37,12 +37,32 @@ function view(row) {
 }
 
 async function history(id, query = {}) {
-  await Z.get(id);
+  const zone = await Z.get(id);
   const page = Math.max(1, Math.min(10000, Number.parseInt(query.page, 10) || 1));
   const perPage = [10, 25, 50, 100].includes(Number(query.perPage)) ? Number(query.perPage) : 50;
   const filter = { zone: id, state: { $ne: "preview" } };
   if (operations.has(query.action)) filter.action = query.action;
   if (["queued", "running", "saved", "ready", "failed", "unknown"].includes(query.state)) filter.state = query.state;
+  if (typeof query.hostname === "string" && query.hostname.trim()) {
+    const name = D.recordName(query.hostname.trim(), zone.name);
+    filter.$or = ["before.name", "desired.name", "details.hostnames"].map(field => ({ [field]: name }));
+  }
+  if (typeof query.actor === "string" && query.actor.trim()) {
+    const name = query.actor.trim().slice(0, 120);
+    const actors = await User.find({ name }).select("_id").limit(100).lean();
+    filter.actor = { $in: actors.map(item => item._id) };
+  }
+  for (const [key, operator] of [
+    ["from", "$gte"],
+    ["until", "$lt"]
+  ]) {
+    if (!query[key]) continue;
+    if (typeof query[key] !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(query[key])) throw D.fail();
+    const value = new Date(query[key] + "T00:00:00Z");
+    if (!Number.isFinite(value.valueOf()) || value.toISOString().slice(0, 10) !== query[key]) throw D.fail();
+    if (key === "until") value.setUTCDate(value.getUTCDate() + 1);
+    (filter.createdAt ||= {})[operator] = value;
+  }
   const [rows, total] = await Promise.all([
     Op.find(filter)
       .sort({ createdAt: -1, _id: -1 })
@@ -71,7 +91,7 @@ async function purgePlan(zone, input) {
   for (const group of await groups(zone, names)) {
     if (group[0] && !group.some(record => record.proxied)) nonProxied.push(group[0].name);
   }
-  return { urls, nonProxied, contentVerification: "unverified" };
+  return { urls, nonProxied, hostnames: names, contentVerification: "unverified" };
 }
 
 function restorable(record, zone) {
@@ -85,7 +105,7 @@ function restorable(record, zone) {
 async function restorePlan(zone, id) {
   if (!D.idPattern.test(id || "")) throw D.fail();
   const original = await Op.findOne({ _id: id, zone: zone._id, state: { $in: ["saved", "ready"] } }).lean();
-  if (!original || !["create", "edit", "proxy", "delete", "restore"].includes(original.action))
+  if (!original || !["create", "edit", "proxy", "delete", "restore", "import"].includes(original.action))
     throw D.fail("not_found", 404);
   const latest = await Promise.all(original.after.map(record => Z.byId(zone, record.id)));
   if (D.digest(latest) !== D.digest(original.after)) throw D.fail("stale", 409);
@@ -96,11 +116,74 @@ async function restorePlan(zone, id) {
     desired: oldRecords.map((record, i) =>
       retained.has(original.before[i].id) ? { ...record, id: original.before[i].id } : record
     ),
-    details: { restores: id }
+    details: {
+      restores: id,
+      ...(latest.some(record => !original.before.some(old => old.id === record.id)) && original.action === "import"
+        ? { confirmation: zone.name }
+        : {})
+    }
   };
 }
 
+async function importPlan(zone, input) {
+  if (input.zone !== zone._id || !Array.isArray(input.records) || !input.records.length || input.records.length > 25)
+    throw D.fail();
+  const before = [];
+  const desired = [];
+  const ids = new Set();
+  let deletes = false;
+  for (const item of input.records) {
+    if (!item || typeof item !== "object" || !["upsert", "delete"].includes(item.change)) throw D.fail();
+    if (item.id) {
+      if (!D.idPattern.test(item.id) || ids.has(item.id)) throw D.fail();
+      ids.add(item.id);
+      const current = await Z.byId(zone, item.id);
+      if (!current || !D.types.includes(current.type)) throw D.fail("not_found", 404);
+      if (item.change === "delete") {
+        deletes = true;
+        before.push(current);
+        continue;
+      }
+      const next = D.patch(current, D.normalize({ ...item, proxied: current.proxied }, zone.name));
+      if (!D.comparable(current, next)) {
+        before.push(current);
+        desired.push({ ...next, id: current.id });
+      }
+    } else {
+      if (item.change === "delete") throw D.fail();
+      desired.push(D.normalize(item, zone.name));
+    }
+  }
+  if (!before.length && !desired.length) throw D.fail("import_no_change", 409);
+  return { before, desired, details: { confirmation: deletes ? zone.name : "" } };
+}
+
+async function exportDns(id) {
+  const records = [];
+  for (let page = 1; page <= 20; page++) {
+    const result = await Z.records(id, { page, perPage: 100 });
+    records.push(
+      ...result.items
+        .filter(record => D.types.includes(record.type))
+        .map(record => ({
+          id: record.id,
+          type: record.type,
+          name: record.name,
+          content: record.content,
+          ttl: record.ttl,
+          proxied: record.proxied,
+          priority: record.priority,
+          data: record.data
+        }))
+    );
+    if (result.items.length < 100 || (result.total !== null && page * 100 >= result.total))
+      return { version: 1, zone: id, records };
+  }
+  throw D.fail("export_limit", 409);
+}
+
 async function dnsPlan(zone, action, input) {
+  if (action === "import") return importPlan(zone, input);
   if (action === "restore") return restorePlan(zone, input.operation);
   if (action === "create" || action === "site")
     return { before: [], desired: [D.normalize(input.record, zone.name)], details: {} };
@@ -162,14 +245,21 @@ async function preview(req, id, input = {}) {
   } else {
     plan = await dnsPlan(zone, action, input);
     const observed = (await groups(zone, namesFor(plan))).flat();
+    if (
+      action === "import" &&
+      plan.before.some(record => D.digest(observed.find(item => item.id === record.id) || null) !== D.digest(record))
+    )
+      throw D.fail("stale", 409);
+    const projected = [];
     for (const record of plan.desired) {
       const existing = plan.before.find(item => item.id === record.id);
       if (action !== "proxy" && (!existing || !D.comparable(existing, record)))
         D.validateConflicts(
-          observed,
+          [...observed, ...projected],
           record,
           plan.before.map(item => item.id)
         );
+      projected.push({ ...record, id: undefined });
     }
     digest = D.digest(observed);
     if (action === "site") {
@@ -207,11 +297,12 @@ async function applyDns(zone, row) {
   const existing = new Map(row.before.map(record => [record.id, record]));
   const toDelete = row.before.filter(record => !row.desired.some(next => next.id === record.id));
   if (row.action === "edit" || row.action === "proxy") toDelete.length = 0;
-  const marker = operationComment(row._id);
-  const desired = row.desired.map(record => {
+  const marker = index =>
+    operationComment(row._id, index, row.desired.length > 1 && ["import", "restore"].includes(row.action));
+  const desired = row.desired.map((record, index) => {
     if (record.id) return record;
     const { tags, ...fields } = record;
-    return { ...fields, ...(tags?.length ? { tags } : {}), comment: marker };
+    return { ...fields, ...(tags?.length ? { tags } : {}), comment: marker(index) };
   });
   const base = "/dns_records";
   const observe = async () => {
@@ -219,11 +310,11 @@ async function applyDns(zone, row) {
     const pendingComments = [];
     const ownership = { ...(row.progress?.dnsOwnership || {}) };
     for (const [index, record] of desired.entries()) {
-      const originalComment = row.desired[index].comment;
+      const originalComment = row.desired[index].comment ?? (row.action === "import" ? "" : undefined);
       const savedId = record.id || ownership[index];
       const found = savedId
         ? await Z.byId(zone, savedId)
-        : (await Z.siblings(zone, record.name)).find(item => item.comment === marker);
+        : (await Z.siblings(zone, record.name)).find(item => item.comment === marker(index));
       if (record.id || typeof originalComment !== "string") {
         if (!D.comparable(found, record)) return null;
       } else {
@@ -238,7 +329,12 @@ async function applyDns(zone, row) {
       for (const update of pendingComments) ownership[update.index] = update.id;
       await Op.updateOne({ _id: row._id }, { $set: { "progress.dnsOwnership": ownership } });
       for (const { index, id, comment } of pendingComments) {
-        await Z.request(zone, base + "/" + id, { method: "PATCH", body: { comment } }, "dnsToken");
+        try {
+          await Z.request(zone, base + "/" + id, { method: "PATCH", body: { comment } }, "dnsToken");
+        } catch {
+          // The DNS batch already took effect. Keep this operation eligible for reconciliation.
+          return null;
+        }
         const observed = await Z.byId(zone, id);
         if (!observed || (observed.comment ?? "") !== comment) return null;
         result[index] = observed;
@@ -463,4 +559,4 @@ function register() {
     jobs.register("cloudflare." + action, (payload, ctx) => runJob(action, payload, ctx));
 }
 
-module.exports = { history, preview, confirm, reconcile, observeDns, register };
+module.exports = { history, exportDns, preview, confirm, reconcile, observeDns, register };

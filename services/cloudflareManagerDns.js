@@ -151,6 +151,35 @@ function validateConflicts(current, desired, ignoredIds = []) {
     throw fail("record_conflict", 409);
 }
 
+function matchesAnswer(record, answer) {
+  const { type, content, priority, data } = record;
+  if (type === "MX")
+    return (
+      answer.exchange.replace(/\.$/, "").toLowerCase() === content.replace(/\.$/, "").toLowerCase() &&
+      answer.priority === priority
+    );
+  if (type === "CAA") return answer.critical === data?.flags && answer[data?.tag] === data?.value;
+  if (type === "TXT") return comparable({ content: answer.join(""), type }, { content, type });
+  if (type === "AAAA")
+    return new URL("http://[" + answer + "]").hostname === new URL("http://[" + content + "]").hostname;
+  return answer.replace(/\.$/, "").toLowerCase() === content.replace(/\.$/, "").toLowerCase();
+}
+
+function verifyAnswers(before, after, answers) {
+  const expected = after.filter(record => !record.proxied);
+  if (expected.some(record => !answers.some(answer => matchesAnswer(record, answer)))) return "dns_pending";
+  const unchanged = answer => expected.some(record => matchesAnswer(record, answer));
+  if (
+    before.some(
+      record => !record.proxied && answers.some(answer => matchesAnswer(record, answer) && !unchanged(answer))
+    )
+  )
+    return "dns_pending";
+  if (after.some(record => record.proxied)) return answers.length ? "proxy_configured" : "dns_pending";
+  if (before.some(record => record.proxied) && answers.length) return "unverified";
+  return "dns_observed";
+}
+
 function parseUrls(input, zone, delegated = []) {
   if (!Array.isArray(input) || !input.length || input.length > 100) throw fail();
   const result = new Set();
@@ -181,5 +210,6 @@ module.exports = {
   patch,
   comparable,
   validateConflicts,
+  verifyAnswers,
   parseUrls
 };
