@@ -161,6 +161,7 @@ function createGateway({ adminOrigin, previewOrigin, control }) {
     try {
       if (req.headers.host !== new URL(previewOrigin).host || !req.url.startsWith("/") || req.url.startsWith("//"))
         return res.writeHead(404).end();
+      res.setHeader("X-QuangIT-Preview", "gateway");
       const url = new URL(req.url, previewOrigin);
       const route = url.pathname;
       if (url.origin !== previewOrigin || req.headers["service-worker"] === "script") return res.writeHead(403).end();

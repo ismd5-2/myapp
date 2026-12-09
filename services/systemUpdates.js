@@ -83,7 +83,7 @@ async function available() {
 
 const editorSubmission = /^editor-(publish|apply|check) [a-f0-9]{24} [a-f0-9]{40}$/;
 
-const editorPreview = /^editor-preview [a-f0-9]{32} (config|start|state|sync|stop)$/;
+const editorPreview = /^editor-preview [a-f0-9]{32} (config|start|state|sync|stop|provision-check|provision)$/;
 
 function allowed(command) {
   return (

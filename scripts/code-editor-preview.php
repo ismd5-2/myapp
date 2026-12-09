@@ -4,11 +4,17 @@ declare(strict_types=1);
 require_once __DIR__ . '/code-editor-publish.php';
 require_once __DIR__ . '/admin-operations-agent.php';
 require_once __DIR__ . '/admin-operations-source.php';
+require_once __DIR__ . '/code-editor-preview-setup.php';
 
 function editorPreviewSettings(): array {
     $config = aoConfig();
     $origin = $config['editorPreviewOrigin'] ?? '';
     $accounts = $config['editorPreviewAccounts'] ?? [];
+    if (($config['editorPreviewEnabled'] ?? false) !== true) {
+        $managed = editorPreviewManaged();
+        if (($managed['origin'] ?? '') === EDITOR_PREVIEW_ORIGIN && is_array($managed['accounts'] ?? null))
+            return ['origin' => EDITOR_PREVIEW_ORIGIN, 'accounts' => $managed['accounts'], 'managed' => true];
+    }
     if (($config['editorPreviewEnabled'] ?? false) !== true
         || !is_string($origin) || !preg_match('~^https://[a-z0-9][a-z0-9.-]*\.[a-z]{2,63}$~D', $origin)
         || !is_array($accounts) || !$accounts) return [];
@@ -162,6 +168,7 @@ function editorPreviewSync(array $record, array $input): array {
 }
 
 function editorPreview(string $id, string $action, array $input): array {
+    if (in_array($action, ['provision-check', 'provision'], true)) return editorPreviewSetup($action, $input);
     $id = aoToken($id);
     $settings = editorPreviewSettings();
     $account = $input['account'] ?? '';
@@ -184,7 +191,8 @@ function editorPreview(string $id, string $action, array $input): array {
                     if (!empty($other['previewOrigin']) && ($other['id'] ?? '') !== $id
                         && ($other['status'] ?? '') !== 'stopped') throw new RuntimeException('preview_capacity');
                 }
-                $record = aoStageStart(['id' => $id, 'owner' => $owner, 'sha' => $source['sha'], 'ttlSeconds' => 1800], $settings['origin']);
+                $pins = !empty($settings['managed']) ? editorPreviewPins($source['sha']) : [];
+                $record = aoStageStart(['id' => $id, 'owner' => $owner, 'sha' => $source['sha'], 'ttlSeconds' => 1800], $settings['origin'], $pins);
                 if (isset($record['previewRuntimeSha']) && ($record['previewRuntimeSha'] !== $source['previewRuntimeSha']
                     || $record['previewRuntimeDigest'] !== $source['previewRuntimeDigest']))
                     throw new RuntimeException('publish_stale');

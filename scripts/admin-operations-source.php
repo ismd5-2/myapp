@@ -165,7 +165,7 @@ function aoStageRemove(array $record): array {
     aoCapacityRelease(['id' => $record['id'], 'owner' => $record['owner']]);
     return ['id' => $record['id'], 'status' => 'stopped', 'stoppedAt' => gmdate('c')];
 }
-function aoStageStart(array $input, ?string $previewOrigin = null): array {
+function aoStageStart(array $input, ?string $previewOrigin = null, array $previewPins = []): array {
     $config = aoConfig();
     if ($previewOrigin === null && ($config['stagingEnabled'] ?? false) !== true) throw new RuntimeException('staging_not_configured');
     $origin = $previewOrigin ?? aoStageOrigin();
@@ -182,7 +182,7 @@ function aoStageStart(array $input, ?string $previewOrigin = null): array {
     }
     $ttl = (int) ($input['ttlSeconds'] ?? 1800);
     if ($ttl < 60 || $ttl > 3600) throw new RuntimeException('invalid_ttl');
-    $image = (string) ($config['stagingImage'] ?? '');
+    $image = (string) ($previewPins['stagingImage'] ?? $config['stagingImage'] ?? '');
     if (!preg_match('/^sha256:[a-f0-9]{64}$/D', $image)) throw new RuntimeException('pinned_staging_image_required');
     $file = aoState() . '/stage-' . $id . '.json';
     $existing = aoRead($file);
@@ -192,7 +192,7 @@ function aoStageStart(array $input, ?string $previewOrigin = null): array {
         return aoStageState($input);
     }
     $lockHash = aoLockDigest(aoGitFile($sha, 'package-lock.json', true)['content']);
-    if ($lockHash !== ($config['stagingLockSha256'] ?? '')) throw new RuntimeException('staging_runtime_dependency_mismatch');
+    if ($lockHash !== ($previewPins['stagingLockSha256'] ?? $config['stagingLockSha256'] ?? '')) throw new RuntimeException('staging_runtime_dependency_mismatch');
     foreach (glob(aoState() . '/stage-*.json') ?: [] as $old) {
         $receipt = aoRead($old);
         if (($receipt['status'] ?? '') === 'stopped' && ($receipt['expiresAtUnix'] ?? 0) < time() - 86400) @unlink($old);

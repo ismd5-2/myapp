@@ -10,6 +10,7 @@ const editor = require("../services/codeEditor");
 const publisher = require("../services/codeEditorPublish");
 const tools = require("../services/codeEditorTools");
 const preview = require("../services/codeEditorPreview");
+const previewSetup = require("../services/codeEditorPreviewSetup");
 const audit = require("../services/audit");
 const AppError = require("../services/appError");
 const router = express.Router();
@@ -107,9 +108,10 @@ router.get("/export", async (req, res) =>
 for (const action of ["check", "format"])
   router.post("/" + action, async (req, res) => res.apiSuccess(await editor.analyze(req.body, action === "format")));
 router.use(recentAuth);
+router.get("/preview/setup", async (req, res) => res.apiSuccess(await previewSetup.status(req.user)));
 router.post("/preview/:action", async (req, res) => {
   const action = req.params.action;
-  if (!preview.can(req.user) || !["start", "stop", "ticket"].includes(action))
+  if (!preview.can(req.user) || !["start", "stop", "ticket", "setup"].includes(action))
     return res.apiError(403, "errors.forbidden");
   const receipt = await audit.record(req, {
     action: "code-editor.preview." + action,
@@ -117,7 +119,8 @@ router.post("/preview/:action", async (req, res) => {
     target: owner(req)
   });
   if (!receipt) throw new AppError(503, "code_editor.audit_failed");
-  res.apiSuccess(await preview[action](req.user, req.authSessionId));
+  const run = action === "setup" ? previewSetup.start : preview[action];
+  res.apiSuccess(await run(req.user, req.authSessionId));
 });
 router.post("/tools", async (req, res) => {
   if (!permissions.can(req.user, "system.write")) return res.apiError(403, "errors.forbidden");

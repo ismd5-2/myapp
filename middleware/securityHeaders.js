@@ -23,7 +23,7 @@ function buildPolicy({
   allowPreview = false,
   reportUri = "/api/security/csp-report"
 } = {}) {
-  const configuredPreview = process.env.CODE_EDITOR_PREVIEW_ORIGIN || "";
+  const configuredPreview = require("../services/codeEditorPreviewConfig").origin();
   const previewOrigin =
     allowPreview && /^https:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,63}$/.test(configuredPreview) ? [configuredPreview] : [];
   const custom = appearance ? globalThis.configs?.appearance_csp || {} : {};

@@ -12,6 +12,7 @@ const AdminTrustedDevice = require("../models/AdminTrustedDevice");
 const User = require("../models/User");
 const AppError = require("./appError");
 const releaseIdentity = require("./releaseIdentity");
+const previewConfig = require("./codeEditorPreviewConfig");
 
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 const grants = new Map();
@@ -102,7 +103,7 @@ const host = (item, action, input = {}) =>
   );
 
 async function settings(user, session) {
-  const origin = process.env.CODE_EDITOR_PREVIEW_ORIGIN;
+  const origin = previewConfig.origin();
   if (!can(user) || !origin) return { enabled: false };
   const item = current(session);
   if (item) return state(item);

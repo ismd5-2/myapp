@@ -693,7 +693,7 @@ function editorPendingPaths(array $paths): array {
         'scripts/load-balancer-agent.php', 'scripts/lb-a.php', 'scripts/verify-release-evidence.php',
         'scripts/admin-staging-runtime.cjs', 'scripts/admin-operations-agent.php', 'scripts/admin-operations-source.php',
         'scripts/code-editor-tools.php', 'scripts/code-editor-publish.php',
-        'scripts/code-editor-preview.php', 'scripts/code-editor-preview-gateway.cjs', 'scripts/admin-assistant-patch.php',
+        'scripts/code-editor-preview.php', 'scripts/code-editor-preview-setup.php', 'scripts/code-editor-preview-gateway.cjs', 'scripts/admin-assistant-patch.php',
         'scripts/admin-assistant-actions.php', 'scripts/admin-assistant-status.php', 'scripts/release-scope.php',
         'scripts/update-notes.php', 'scripts/update-agent.php', 'scripts/vps-host-common.php',
         'scripts/vps-primary-state.php', 'scripts/vps-primary-agent.php', 'scripts/vps-node-agent.php',

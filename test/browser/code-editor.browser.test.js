@@ -1034,6 +1034,21 @@ test(
 
       stage = "private preview controls, draft save, and ticket revocation";
       assert.deepEqual((await api(own.page, "/preview", null, "GET")).json.data, { enabled: false });
+      const previewSetup = require("../../services/codeEditorPreviewSetup");
+      const originalSetupStatus = previewSetup.status;
+      try {
+        previewSetup.status = async () => ({ automatic: true });
+        const startButton = '[data-editor-action="preview_start"]';
+        await own.page.waitForSelector(startButton, { visible: true });
+        await own.page.click(startButton);
+        await own.page.waitForSelector(".swal2-confirm", { visible: true });
+        await own.page.click(".swal2-deny");
+        await own.page.waitForSelector('.swal2-html-container a[href$="#code-editor-live-preview"]', { visible: true });
+        await own.page.click(".swal2-confirm");
+        await own.page.waitForSelector(".swal2-popup", { hidden: true });
+      } finally {
+        previewSetup.status = originalSetupStatus;
+      }
       const other = await pageFor(1);
       const updates = require("../../services/systemUpdates");
       const previousRun = updates.run;
@@ -1125,6 +1140,7 @@ test(
           await device.updateOne({ _id: authSession.adminDevice }, { revokedAt: null });
         }
         await page.click(controls("stop"));
+        await page.waitForSelector(controls("stop"), { hidden: true });
         await page.waitForSelector(controls("start"), { visible: true });
         assert.deepEqual(
           previewCalls.map(value => value.action),

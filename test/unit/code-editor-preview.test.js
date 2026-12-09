@@ -9,7 +9,86 @@ const { tmpdir } = require("node:os");
 const path = require("node:path");
 const http = require("node:http");
 const preview = require("../../services/codeEditorPreview");
+const provision = require("../../services/codeEditorPreviewSetup");
+const provisioningConfig = require("../../services/codeEditorPreviewConfig");
 const { createGateway, isSandboxAddress } = require("../../scripts/code-editor-preview-gateway.cjs");
+
+test("automatic preview DNS is scoped to Production and never overwrites a conflicting record", () => {
+  const prod = { NODE_ENV: "production", APP_URL: "https://quangit.pro/" };
+  assert.equal(provisioningConfig.origin(prod), "https://preview.quangit.pro");
+  assert.equal(provisioningConfig.origin({ ...prod, STAGING_SANDBOX: "true" }), "");
+  assert.equal(provisioningConfig.origin({ ...prod, APP_URL: "https://test.quangit.pro" }), "");
+  const apex = [{ type: "A", proxied: true }];
+  const { record } = provision.desiredRecord(apex, []);
+  assert.deepEqual(record, {
+    name: "preview.quangit.pro",
+    type: "CNAME",
+    content: "quangit.pro",
+    proxied: true,
+    ttl: 1
+  });
+  assert.equal(provision.desiredRecord(apex, [{ ...record, id: "existing" }]).existing, true);
+  assert.throws(
+    () => provision.desiredRecord(apex, [{ ...record, content: "other.example" }]),
+    /preview_setup_conflict/
+  );
+  assert.throws(() => provision.desiredRecord([...apex, { type: "AAAA", proxied: false }], []), /preview_setup_dns/);
+});
+
+test("automatic preview checks the host before DNS and waits for public resolution before provisioning", async t => {
+  const operations = require("../../services/cloudflareManagerOperations");
+  const zones = require("../../services/cloudflareManagerZones");
+  const updates = require("../../services/systemUpdates");
+  const account = "a".repeat(24);
+  const session = "b".repeat(24);
+  const changed = [];
+  let handler;
+  let resolves = false;
+  let hostReady = false;
+  let record;
+  t.mock.method(provisioningConfig, "automatic", () => true);
+  t.mock.method(require("../../services/jobQueue"), "register", (_name, run) => (handler = run));
+  t.mock.method(require("../../models/User"), "findById", () => ({
+    lean: async () => ({ _id: account, role: "admin" })
+  }));
+  t.mock.method(require("../../services/adminPermissions"), "can", () => true);
+  t.mock.method(require("../../services/accountControl"), "assertAccess", () => {});
+  t.mock.method(require("../../models/AuthSession"), "findOne", () => ({
+    select: () => ({ lean: async () => ({ adminDevice: "c".repeat(24) }) })
+  }));
+  t.mock.method(require("../../models/AdminTrustedDevice"), "exists", async () => true);
+  t.mock.method(zones, "get", async () => ({ name: "quangit.pro", dnsEnabled: true, dnsToken: "encrypted" }));
+  t.mock.method(zones, "siblings", async (_zone, name) =>
+    name === "quangit.pro" ? [{ type: "A", proxied: true }] : record ? [record] : []
+  );
+  t.mock.method(updates, "run", async command => {
+    const action = command.split(" ").at(-1);
+    changed.push(action);
+    return { ready: hostReady };
+  });
+  t.mock.method(operations, "preview", async (_req, _zone, input) => {
+    changed.push("dns-preview");
+    record = input.record;
+    return { id: "operation" };
+  });
+  t.mock.method(operations, "confirm", async () => {
+    changed.push("dns-confirm");
+    return { state: "saved" };
+  });
+  t.mock.method(require("node:dns").promises.Resolver.prototype, "resolve4", async () =>
+    resolves ? ["192.0.2.1"] : []
+  );
+  provision.register();
+  const run = () => handler({ account, session, zoneId: "zone" }, { assertLease() {} });
+  await assert.rejects(run, /preview_setup_host/);
+  assert.deepEqual(changed.splice(0), ["provision-check"]);
+  hostReady = true;
+  await assert.rejects(run, /preview_setup_dns_pending/);
+  assert.deepEqual(changed.splice(0), ["provision-check", "dns-preview", "dns-confirm"]);
+  resolves = true;
+  assert.deepEqual(await run(), { origin: "https://preview.quangit.pro" });
+  assert.deepEqual(changed, ["provision-check", "provision"]);
+});
 
 test("private preview includes runtime paths and marks infrastructure changes as pending", () => {
   const files = [

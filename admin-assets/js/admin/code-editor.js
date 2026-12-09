@@ -102,9 +102,7 @@
       }
       previewStatus = value;
       if (!previewControls) return;
-      previewControls.classList.toggle("d-none", !value.enabled);
       const active = value.status && !["stopped", "expired"].includes(value.status);
-      previewStart.classList.toggle("d-none", Boolean(active));
       previewOpen.classList.toggle("d-none", !active);
       previewStop.classList.toggle("d-none", !active);
       previewRetry.classList.toggle("d-none", value.status !== "failed");
@@ -118,8 +116,45 @@
     }
     const previewRequest = action => mutate("preview/" + action, {});
     async function startPreview() {
+      const current = await request(base + "/preview", { signal: signal.signal });
+      if (!alive()) return;
+      onPreview(current);
+      if (!current.enabled) return showPreviewSetup();
+      if (current.status === "ready") return openPreview();
       const value = await previewRequest("start");
       if (value) onPreview(value);
+    }
+    async function showPreviewSetup() {
+      const setup = await request(base + "/preview/setup", { signal: signal.signal });
+      if (!alive()) return;
+      const running = ["queued", "running", "retry"].includes(setup.status);
+      const choice = await window.Swal.fire({
+        titleText: t("preview_setup_title"),
+        text: t(
+          running
+            ? "preview_setup_queued"
+            : setup.error || (setup.automatic ? "preview_setup_details" : "preview_setup_dns")
+        ),
+        showConfirmButton: setup.automatic && !running,
+        confirmButtonText: t("preview_setup_auto"),
+        showDenyButton: true,
+        denyButtonText: t("preview_setup_manual"),
+        showCancelButton: true,
+        cancelButtonText: t("cancel")
+      });
+      if (!alive()) return;
+      if (choice.isDenied) {
+        const steps = node("ol", "", "text-start");
+        for (const step of ["dns", "host", "verify"]) steps.append(node("li", t("preview_manual_" + step)));
+        const guide = node("a", t("preview_manual_guide"));
+        guide.href = "https://github.com/ismd5-2/myapp/blob/main/DEPLOYMENT.md#code-editor-live-preview";
+        guide.target = "_blank";
+        guide.rel = "noopener noreferrer";
+        const content = node("div");
+        content.append(steps, guide);
+        await window.Swal.fire({ titleText: t("preview_setup_manual"), html: content });
+      }
+      if (choice.isConfirmed && (await previewRequest("setup"))) App.toast(t("preview_setup_queued"));
     }
     async function stopPreview() {
       const value = await previewRequest("stop");
@@ -777,7 +812,7 @@
       changesHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost.dataset.editorRelease = "";
-      previewControls = node("div", "", "d-none d-flex flex-wrap align-items-center gap-2 mb-3");
+      previewControls = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-3");
       previewStart = addAction(previewControls, "preview_start", startPreview);
       previewOpen = addAction(previewControls, "preview_open", openPreview);
       previewStop = addAction(previewControls, "preview_stop", stopPreview);
@@ -786,6 +821,7 @@
       previewDetails.dataset.editorPreviewStatus = "";
       previewDetails.setAttribute("role", "status");
       previewControls.append(previewDetails);
+      onPreview({});
       body.append(versionHost, previewControls, releaseTools, changesHost, publicationHost);
       App.socket?.on("code-editor:preview", onPreview);
       App.socket?.on("connect", loadPreview);
