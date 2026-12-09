@@ -26,6 +26,7 @@ test(
           window.restoreReview = false;
           window.eligibleForArchive = true;
           window.detailError = true;
+          window.historyReads = 0;
           const id = "a".repeat(24);
           const item = {
             id,
@@ -58,6 +59,7 @@ test(
               if (url.includes("/list?")) {
                 const filters = new URL(url, "https://fixture.test").searchParams;
                 if (filters.get("status") === "running") return { data: { items: [] } };
+                window.historyReads++;
                 return {
                   data: {
                     items: [{ ...item, capabilities: { archive: window.eligibleForArchive } }],
@@ -68,20 +70,10 @@ test(
               if (window.detailError) throw new Error("Fixture detail error");
               return { data: { task: item } };
             },
-            ui: {
-              remoteTable: options => {
-                const reload = async () => {
-                  options.target.replaceChildren();
-                  const result = await options.fetchPage({
-                    limit: options.limit,
-                    signal: new AbortController().signal
-                  });
-                  if (result.items.length) options.append(result.items);
-                  else options.onEmpty?.();
-                };
-                return { reload, ready: reload(), destroy: () => {} };
-              }
-            }
+            infiniteTable: options => ({
+              check: () => options.loadMore(),
+              destroy() {}
+            })
           };
           window.TaskCenterLive = {
             ...window.TaskCenterLive,
@@ -91,6 +83,7 @@ test(
             }
           };
         }, labels[language]);
+        await page.addScriptTag({ path: path.resolve("public/js/ui-components.js") });
         await page.addScriptTag({ path: path.resolve("admin-assets/js/task-center-v2.js") });
         await page.evaluate(() => {
           window.unmountFixture = window.renderUnifiedTaskCenterV2(document.querySelector("#fixture"), false, {
@@ -127,10 +120,11 @@ test(
         await page.click(selector);
         await page.evaluate(() => {
           window.originalTaskCheckbox = document.querySelector("[data-task-center-row] input");
+          window.historyReadsBeforeRefresh = window.historyReads;
           taskChange();
         });
-        await page.waitForFunction(() => !window.originalTaskCheckbox.isConnected);
-        assert.equal(await page.$eval(selector, el => el.checked), true);
+        await page.waitForFunction(() => window.historyReads > window.historyReadsBeforeRefresh);
+        assert.equal(await page.$eval(selector, el => el === window.originalTaskCheckbox && el.checked), true);
         await page.evaluate(() => {
           window.eligibleForArchive = false;
           taskChange();
