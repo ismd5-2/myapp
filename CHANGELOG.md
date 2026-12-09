@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- URL Blocklist hỗ trợ wildcard trong một phần của đoạn đường dẫn ở lớp Hệ thống, hiển thị quy tắc khớp mẫu khi xem trước và cảnh báo mức sử dụng hạn mức cùng dung lượng snapshot.
+
 - URL Blocklist xác minh trực tiếp revision của worker Nginx và dấu kiểm của include. Dashboard hiển thị riêng revision của chính sách, revision đang chạy, tổng lượt chặn trong kỳ và số mốc có dữ liệu.
 
 - Code Editor luôn hiện nút **Xem trước trực tiếp**. Khi cần thiết lập, Admin có thể chạy tự động DNS, HTTPS và gateway cho `preview.quangit.pro` hoặc mở hướng dẫn cấu hình thủ công.

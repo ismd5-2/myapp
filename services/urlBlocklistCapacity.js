@@ -1,6 +1,18 @@
 const AppError = require("./appError");
+const { calculateObjectSize } = require("bson");
 
 const legacySnapshotRuleLimit = 250;
+const snapshotByteLimit = 8 * 1024 * 1024;
+
+function snapshotBudget(snapshot) {
+  const used = calculateObjectSize(snapshot);
+  return {
+    used,
+    limit: snapshotByteLimit,
+    remaining: snapshotByteLimit - used,
+    percent: Math.floor((used / snapshotByteLimit) * 100)
+  };
+}
 
 function report(rules, policy = {}, hosts = []) {
   const limits = new Map((policy.hosts || []).map(item => [item.host, item]));
@@ -71,4 +83,4 @@ function configure(input, allowed) {
   return { total, hosts: hosts.map(({ host, limit, autoLimit }) => ({ host, limit, autoLimit })) };
 }
 
-module.exports = { legacySnapshotRuleLimit, report, validate, configure };
+module.exports = { legacySnapshotRuleLimit, report, validate, configure, snapshotBudget };

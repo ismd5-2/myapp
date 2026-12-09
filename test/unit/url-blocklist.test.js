@@ -175,6 +175,31 @@ test("sample validation rejects unmanaged hostnames before reading the policy", 
   await assert.rejects(policy.preview({ host, path: "/xmlrpc.php#fragment" }), { i18nKey: "errors.validation" });
 });
 
+test("preview names the System rule that matches a sample and reports overlap for that sample", async t => {
+  const Snapshot = require("../../models/UrlBlocklistSnapshot");
+  const Delivery = require("../../models/UrlBlocklistDelivery");
+  const existing = { id: "existing", host, path: "/wp-login.php", layers: ["system"], method: "GET", enabled: true };
+  t.mock.method(config, "get", () => "https://" + host);
+  t.mock.method(Snapshot, "findOne", () => ({
+    sort: () => ({ lean: () => ({ maxTimeMS: async () => ({ _id: 5, rules: [existing] }) }) })
+  }));
+  t.mock.method(Delivery, "find", () => ({ sort: () => ({ lean: async () => [] }) }));
+  const wildcard = { host, path: "/wp-*.php", method: "GET", matchType: "wildcard", enabled: true, layers: ["system"] };
+  const shared = await policy.preview({ host, path: "/wp-login.php?t=ok", rule: wildcard });
+  assert.equal(shared.systemRule, existing.path);
+  assert.equal(shared.sampleOverlap, existing.path);
+  const independent = await policy.preview({ host, path: "/wp-setting.php", rule: wildcard });
+  assert.equal(independent.systemRule, wildcard.path);
+  assert.equal(independent.sampleOverlap, null);
+  const protectedSample = await policy.preview({
+    host,
+    path: "/checkout",
+    rule: { ...wildcard, path: "/check*out" }
+  });
+  assert.equal(protectedSample.protected, true);
+  assert.equal(protectedSample.systemRule, null);
+});
+
 {
   const plan = require("../../services/urlBlocklistAutomation");
 

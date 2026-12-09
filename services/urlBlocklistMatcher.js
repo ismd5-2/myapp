@@ -45,15 +45,24 @@ function edgeCompatible(rule) {
   return (!rule.matchType || rule.matchType === "exact") && rule.caseSensitive !== false;
 }
 
+function wholeSegmentAt(path, star) {
+  return path[star - 1] === "/" && (star === path.length - 1 || path[star + 1] === "/");
+}
+
+function partialWildcard(rule) {
+  if (rule.matchType !== "wildcard" || typeof rule.path !== "string") return false;
+  const star = rule.path.indexOf("*");
+  return star > 0 && !wholeSegmentAt(rule.path, star);
+}
+
 function validRulePath(path, matchType) {
   if (matchType === "wildcard") {
     if (typeof path !== "string") return false;
-    const parts = path.split("/");
-    return (
-      parts.indexOf("*") >= 2 &&
-      parts.filter(part => part === "*").length === 1 &&
-      validPath(path.replace("*", "wildcard"))
-    );
+    const star = path.indexOf("*");
+    if (star <= 0 || star !== path.lastIndexOf("*")) return false;
+    const whole = wholeSegmentAt(path, star);
+    // Older Fleet readers validate whole-segment wildcards using this literal.
+    return (!whole || star > 1) && validPath(path.replace("*", whole ? "wildcard" : "x"));
   }
   return ["exact", "prefix", undefined].includes(matchType) && validPath(path);
 }
@@ -74,6 +83,25 @@ function append(index, path, rule) {
   scope.set(rule.method, rule);
 }
 
+function appendPartialWildcard(index, path, rule) {
+  const star = path.indexOf("*");
+  const start = path.lastIndexOf("/", star) + 1;
+  const slash = path.indexOf("/", star);
+  const end = slash === -1 ? path.length : slash;
+  const shape = path.slice(0, start) + "*" + path.slice(end);
+  const prefix = path.slice(start, star);
+  const suffix = path.slice(star + 1, end);
+  let prefixes = index.get(shape);
+  if (!prefixes) index.set(shape, (prefixes = new Map()));
+  let group = prefixes.get(prefix);
+  if (!group) prefixes.set(prefix, (group = { suffixes: new Map(), lengths: [] }));
+  if (!group.lengths.includes(suffix.length)) {
+    group.lengths.push(suffix.length);
+    group.lengths.sort((a, b) => b - a);
+  }
+  append(group.suffixes, suffix, rule);
+}
+
 function compile(rules, whitelist = []) {
   const hosts = new Map();
   for (const rule of rules) {
@@ -89,14 +117,17 @@ function compile(rules, whitelist = []) {
       host.advanced = {
         exact: [new Map(), new Map()],
         wildcard: [new Map(), new Map()],
+        partial: [new Map(), new Map()],
         prefix: [new Map(), new Map()]
       };
     }
     const fold = rule.caseSensitive === false;
-    const index = host.advanced[rule.matchType || "exact"][Number(fold)];
     const expiresAt = rule.expiresAt ? new Date(rule.expiresAt).getTime() : 0;
     if (rule.expiresAt && !Number.isFinite(expiresAt)) continue;
-    append(index, fold ? rule.path.toLowerCase() : rule.path, { ...rule, expiresAt });
+    const key = fold ? rule.path.toLowerCase() : rule.path;
+    const compiled = { ...rule, expiresAt };
+    if (partialWildcard(rule)) appendPartialWildcard(host.advanced.partial[Number(fold)], key, compiled);
+    else append(host.advanced[rule.matchType || "exact"][Number(fold)], key, compiled);
   }
   for (const exception of whitelist) {
     const host = hosts.get(exception.host);
@@ -113,6 +144,21 @@ function at(index, path, method, now) {
   return active(any, now) ? any : null;
 }
 
+function matchPartialWildcard(prefixes, segment, method, now) {
+  if (!prefixes) return null;
+  for (let length = segment.length - 1; length >= 0; length--) {
+    const group = prefixes.get(segment.slice(0, length));
+    if (!group) continue;
+    for (const size of group.lengths) {
+      // The star consumes at least one character and cannot span a slash.
+      if (length + size >= segment.length) continue;
+      const candidate = at(group.suffixes, size ? segment.slice(-size) : "", method, now);
+      if (candidate) return candidate;
+    }
+  }
+  return null;
+}
+
 function matchAdvanced(index, path, method, now) {
   const folded = path.toLowerCase();
   const candidates = (kind, raw, lower) =>
@@ -120,16 +166,16 @@ function matchAdvanced(index, path, method, now) {
   const exact = candidates("exact", path, folded);
   if (exact) return exact;
 
-  // Wildcards match one non-empty segment. Test each segment against the precompiled index.
-  if (index.wildcard.some(map => map.size)) {
+  if (index.wildcard.some(map => map.size) || index.partial.some(map => map.size)) {
     let start = 1;
     for (let end = path.indexOf("/", start); start < path.length; end = path.indexOf("/", start)) {
       if (end === -1) end = path.length;
-      const candidate = candidates(
-        "wildcard",
-        path.slice(0, start) + "*" + path.slice(end),
-        folded.slice(0, start) + "*" + folded.slice(end)
-      );
+      const raw = path.slice(0, start) + "*" + path.slice(end);
+      const lower = folded.slice(0, start) + "*" + folded.slice(end);
+      const candidate =
+        matchPartialWildcard(index.partial[0].get(raw), path.slice(start, end), method, now) ||
+        matchPartialWildcard(index.partial[1].get(lower), folded.slice(start, end), method, now) ||
+        candidates("wildcard", raw, lower);
       if (candidate) return candidate;
       start = end + 1;
     }
@@ -181,6 +227,7 @@ module.exports = {
   layers,
   matches,
   methods,
+  partialWildcard,
   protectedRoute,
   protectedRule,
   requestPath,

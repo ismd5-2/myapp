@@ -860,29 +860,59 @@ window.renderUrlBlocklist = panel => {
   }
 
   function capacityLabel(row) {
-    return t(row.limit === null ? "capacity_uncapped" : "capacity_used", row);
+    if (row.limit === null) return t("capacity_uncapped", row);
+    if (row.limit === 0 && row.used === 0) return t("capacity_disabled");
+    return capacityStatus(t("capacity_used", row), row.percent);
+  }
+
+  function capacityStatus(label, percent) {
+    if (percent >= 100) return label + " · " + t("capacity_full");
+    if (percent >= 90) return label + " · " + t("capacity_critical");
+    if (percent >= 80) return label + " · " + t("capacity_near");
+    return label;
+  }
+
+  function capacityTone(percent) {
+    if (percent >= 100) return "text-danger";
+    if (percent >= 80) return "text-warning";
+    return "";
   }
 
   function showCapacity(root) {
     if (!data) return;
     const revision = data.revision;
     root ||= modal(t("capacity"));
-    const { total, hosts } = data.capacity;
-    const value = (raw, min = 1) => {
+    const { total, hosts, snapshot } = data.capacity;
+    const value = (raw, min = 1, placeholder = "capacity_no_limit") => {
       const input = textInput(raw ?? "");
       input.type = "number";
       input.min = String(min);
-      input.placeholder = t("capacity_no_limit");
+      input.placeholder = t(placeholder);
       return input;
     };
-    root.append(node("p", capacityLabel(total)));
+    root.append(node("p", capacityLabel(total), capacityTone(total.percent)));
+    if (snapshot) {
+      const label = t("capacity_snapshot", {
+        used: formatCount(snapshot.used),
+        limit: formatCount(snapshot.limit),
+        percent: snapshot.percent
+      });
+      root.append(node("p", capacityStatus(label, snapshot.percent), capacityTone(snapshot.percent)));
+    }
     const totalInput = value(data.capacityPolicy.total);
     const editable = writable && data.advancedPolicy;
     if (editable) root.append(field(t("capacity_global"), totalInput));
+    const configuredHosts = new Map(data.capacityPolicy.hosts.map(policy => [policy.host, policy]));
     const controls = hosts.map(host => {
-      const limit = value(host.limit);
-      const autoLimit = value(host.autoLimit, 0);
-      root.append(node("h4", host.host, "fs-6"), node("p", capacityLabel(host)));
+      const configured = configuredHosts.get(host.host);
+      const limit = value(configured?.limit, 1, "capacity_inherit");
+      const autoLimit = value(configured?.autoLimit, 0, "capacity_inherit");
+      const automatic = capacityLabel({ used: host.automatic, limit: host.autoLimit, percent: host.autoPercent });
+      root.append(
+        node("h4", host.host, "fs-6"),
+        node("p", capacityLabel(host), capacityTone(host.percent)),
+        node("p", t("capacity_auto_usage", { status: automatic }), capacityTone(host.autoPercent))
+      );
       if (editable) root.append(field(t("capacity_host"), limit), field(t("capacity_automatic"), autoLimit));
       return { host: host.host, limit, autoLimit };
     });
@@ -898,11 +928,13 @@ window.renderUrlBlocklist = panel => {
         const optional = input => (input.value === "" ? null : input.valueAsNumber);
         const policy = {
           total: optional(totalInput),
-          hosts: controls.map(control => ({
-            host: control.host,
-            limit: optional(control.limit),
-            autoLimit: optional(control.autoLimit)
-          }))
+          hosts: controls
+            .map(control => ({
+              host: control.host,
+              limit: optional(control.limit),
+              autoLimit: optional(control.autoLimit)
+            }))
+            .filter(host => host.limit !== null || host.autoLimit !== null)
         };
         if (!(await App.confirm(t("confirm_capacity")))) return;
         if (await mutate("/capacity", "PUT", policy, revision)) finished(root, showCapacity);
@@ -1246,12 +1278,18 @@ window.renderUrlBlocklist = panel => {
       field(t("method"), method),
       field(t("note"), note)
     );
-    if (advanced)
+    if (advanced) {
+      const wildcardHelp = node("p", t("wildcard_help"), "text-muted fs-8");
+      const updateWildcardHelp = () => (wildcardHelp.hidden = matchType.value !== "wildcard");
+      matchType.addEventListener("change", updateWildcardHelp);
+      updateWildcardHelp();
       body.append(
         field(t("match_type"), matchType),
+        wildcardHelp,
         field(t("case_sensitive"), caseSensitive),
         expirationField(expires)
       );
+    }
     const levels = node("fieldset", "", "mb-3");
     levels.append(node("legend", t("layer"), "fs-6"));
     for (const [index, layer] of layers.entries()) {
@@ -1406,6 +1444,8 @@ window.renderUrlBlocklist = panel => {
           t(preview.matches.includes("system") ? "would_block" : "would_pass"),
           candidate ? "" : t(preview.localBlocks ? "local_block" : "local_pass"),
           preview.protected ? t("protected") : "",
+          preview.systemRule ? t("preview_system_rule", { path: preview.systemRule }) : "",
+          preview.sampleOverlap ? t("preview_sample_overlap", { path: preview.sampleOverlap }) : "",
           ...preview.effects.map(effect => t("impact_" + effect)),
           ...preview.matches
             .filter(layer => layer !== "system")

@@ -83,6 +83,48 @@ test("prefix, one-segment wildcard and case folding preserve legacy exact semant
   assert.equal(matcher.validRulePath("/example", "regex"), false);
 });
 
+test("a scoped star matches one or more literal-path characters within a single segment", () => {
+  const wildcard = { matchType: "wildcard" };
+  const table = matcher.compile(
+    [
+      rule("php", "/wp-*.php", wildcard),
+      rule("folded", "/files/Report-*.JSON/raw", { ...wildcard, caseSensitive: false }),
+      rule("whole", "/files/*/raw", wildcard),
+      rule("suffix", "/files/*.json/raw", wildcard),
+      rule("literal", "/files/report-one.json/raw"),
+      rule("protected", "/check*out", wildcard)
+    ],
+    [rule("exception", "/wp-public.php")]
+  );
+  assert.equal(
+    matcher.findMatch(host, "GET", "https://FIXTURE.EXAMPLE.TEST:443/wp-login.php?sample=1", table)?.id,
+    "php"
+  );
+  assert.equal(matcher.findMatch(host, "GET", "/files/report-one.json/raw", table)?.id, "literal");
+  assert.equal(matcher.findMatch(host, "GET", "/FILES/REPORT-TWO.JSON/RAW", table)?.id, "folded");
+  assert.equal(matcher.findMatch(host, "GET", "/files/other.json/raw", table)?.id, "suffix");
+  assert.equal(matcher.findMatch(host, "GET", "/files/other.txt/raw", table)?.id, "whole");
+  for (const path of [
+    "/wp-.php",
+    "/wp-one/two.php",
+    "/wp-one.php/",
+    "/wp-one.php//",
+    "/wp-%6fne.php",
+    "/wp-é.php",
+    "/wp-public.php",
+    "/checkout"
+  ]) {
+    assert.equal(matcher.findMatch(host, "GET", path, table), null, path);
+  }
+  assert.equal(matcher.findMatch(host, "POST", "/wp-login.php", table), null);
+  for (const path of ["/*", "/*/file", "/files/t**.php", "/files/t*.*/raw", "/files/a*%20", "//wp-*.php"])
+    assert.equal(matcher.validRulePath(path, "wildcard"), false, path);
+  assert.equal(matcher.edgeCompatible(rule("unsupported", "/wp-*.php", wildcard)), false);
+  assert.equal(matcher.partialWildcard(rule("legacy", "/files/*/raw", wildcard)), false);
+  assert.equal(matcher.validRulePath("/" + "a".repeat(502) + "/*", "wildcard"), true);
+  assert.equal(matcher.validRulePath("/" + "a".repeat(503) + "/*", "wildcard"), false);
+});
+
 test("temporary rules stop matching on the millisecond boundary and whitelist scope is exact", () => {
   const expiresAt = "2026-01-01T00:00:00.123Z";
   const ruleDate = Date.parse(expiresAt);
@@ -275,6 +317,27 @@ test("history deletion revalidates the selected revisions and preserves pins and
   assert.deepEqual(filter._id.$in, [60]);
   assert.equal(filter.pinnedAt, null);
   await assert.rejects(history.planDeletion({ ...current, holds: [{}] }, [60], now), /conflict/);
+});
+
+test("capacity reports account and snapshot byte limits independently of rule count", () => {
+  const capacity = require("../../services/urlBlocklistCapacity");
+  const text = "Đ".repeat(128);
+  const record = { _id: 8, rules: [rule("fixture", "/fixture", { note: text })] };
+  const budget = capacity.snapshotBudget(record);
+  assert.equal(budget.used, require("bson").calculateObjectSize(record));
+  assert.equal(budget.limit, 8 * 1024 * 1024);
+  assert.equal(budget.remaining, budget.limit - budget.used);
+  assert.equal(
+    capacity.snapshotBudget({ ...record, rules: [rule("fixture", "/fixture", { note: "D".repeat(128) })] }).used,
+    budget.used - 128
+  );
+  const oversized = { note: "x".repeat(budget.limit) };
+  assert.ok(capacity.snapshotBudget(oversized).remaining < 0);
+  const policy = { total: 10, hosts: [{ host, autoLimit: 0 }] };
+  const report = capacity.report(Array(9).fill(record.rules[0]), policy, [host]);
+  assert.equal(report.total.percent, 90);
+  assert.equal(report.hosts[0].limit, 10);
+  assert.equal(report.hosts[0].autoLimit, 0);
 });
 
 test("capacity has no default rule ceiling and keeps configured quotas", () => {
