@@ -627,5 +627,21 @@ test(
         assert.equal(await probe(b.port, path + (count - 1)), 404);
       }
     });
+    await t.test("regex snapshots require capability 7 and the previous snapshot remains restorable", async () => {
+      const revision = (await a.call("status")).verified;
+      await converge(b, revision);
+      await a.call("heartbeat", "fixture-a");
+      await b.call("heartbeat", "fixture-b", 6);
+      const rule = { host: hostname, path: String.raw`/releases/[a-z]+\.zip`, matchType: "regex", enabled: true };
+      await assert.rejects(a.call("publish", "create", { revision, rule }), /v2_fleet_required/);
+      await b.call("heartbeat", "fixture-b");
+      const saved = await a.call("publish", "create", { revision, rule });
+      await converge(b, saved.revision);
+      assert.equal(await probe(b.port, "/releases/next.zip?direct=1"), 403);
+      assert.equal(await probe(b.port, "/releases/next.zip.bak"), 404);
+      const restored = await a.call("publish", "restore", { revision: saved.revision, restore: revision });
+      await converge(b, restored.revision);
+      assert.equal(await probe(b.port, "/releases/next.zip"), 404);
+    });
   }
 );

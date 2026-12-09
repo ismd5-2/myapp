@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- URL Blocklist bổ sung RE2 cho lớp Hệ thống với kiểm tra capability 7, hiển thị độ phủ và thời điểm số liệu Nginx/Cloudflare, bổ sung đối soát Cloudflare chỉ đọc, trạng thái lượt áp dụng và bản xem trước lưu giữ snapshot định kỳ.
+
 - URL Blocklist hỗ trợ wildcard trong một phần của đoạn đường dẫn ở lớp Hệ thống, hiển thị quy tắc khớp mẫu khi xem trước và cảnh báo mức sử dụng hạn mức cùng dung lượng snapshot.
 
 - URL Blocklist xác minh trực tiếp revision của worker Nginx và dấu kiểm của include. Dashboard hiển thị riêng revision của chính sách, revision đang chạy, tổng lượt chặn trong kỳ và số mốc có dữ liệu.

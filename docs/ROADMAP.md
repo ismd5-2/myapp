@@ -16,7 +16,7 @@ Hoàn tất kiểm chứng [chính sách dùng lại Lab](CI_POLICY.md#dùng-l�
 
 Nghiệm thu đồng bộ tự động trên vhost Nginx Manager đã chuẩn bị, bằng chứng Cloudflare Security Events và tính bền vững qua deploy. Kiểm tra quyền ghi WAF, probe hostname Cloudflare proxied, đối chiếu Security Events và thử tắt/khôi phục trước khi bật lớp biên rộng hơn. Cấu hình ứng viên và điều kiện lọc log nằm trong [hướng dẫn URL Blocklist](URL_BLOCKLIST.md).
 
-Đối chiếu bố cục Tổng quan và số liệu của các nguồn với Production sau phát hành. Xác minh nguồn tổng hợp riêng cho Nginx và Cloudflare, bao gồm mức độ bao phủ của mẫu, trước khi đưa số đếm của lớp biên vào biểu đồ.
+Sau phát hành, đối chiếu capability 7, revision và digest trên các node phục vụ trước khi mở RE2. Thử probe đối chứng ở từng lớp, chuyển lớp hai chiều, TTL và rollback trên hostname cách ly. Đối chiếu bố cục Tổng quan và số liệu của các nguồn với Production sau phát hành. Xác minh nguồn tổng hợp riêng cho Nginx và Cloudflare, bao gồm mức độ bao phủ của mẫu, trước khi đưa số đếm của lớp biên vào biểu đồ.
 
 ## Website Crawler · nghiệm thu Chromium
 
