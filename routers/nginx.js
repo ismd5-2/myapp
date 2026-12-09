@@ -12,6 +12,9 @@ router.get("/hosts/:host/snapshot", async (req, res) => res.apiSuccess(await man
 router.get("/hosts/:host/config", async (req, res) =>
   res.apiSuccess(await manager.config(req, req.params.host, req.query.instance))
 );
+router.get("/hosts/:host/https", async (req, res) =>
+  res.apiSuccess(await manager.httpsStatus(req, req.params.host, req.query.instance))
+);
 router.get("/hosts/:host/packages", async (req, res) =>
   res.apiSuccess(await manager.packageInfo(req, req.params.host, req.query.instance))
 );

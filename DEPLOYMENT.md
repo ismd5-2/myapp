@@ -2254,6 +2254,11 @@ Deploy installs the fixed-action Python helper and exact Git marker. Root policy
 capabilities separately. See [activation and rescue](docs/NGINX_MANAGER.md).
 Retain pinned SSH, CI, Fleet, migration and runtime provenance gates.
 
+Tab **HTTPS** sử dụng Certbot tại `/usr/bin/certbot` trên VPS chạy Nginx hệ thống.
+Mở cổng 80 và 443 cho tên miền được cấp, giữ DNS trỏ đúng VPS và sao lưu
+lineage cùng timer riêng khi chuyển máy. [Cấp và gia hạn chứng chỉ](docs/NGINX_MANAGER.md#chứng-chỉ-https-cho-tên-miền-riêng).
+
+
 The AWS source release controller also installs nginx-manager-host.py and the exact
 Git release marker atomically as private root files; both are journaled and restored
 or removed during rollback. A mismatched source checkout blocks helper installation.

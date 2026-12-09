@@ -2,6 +2,7 @@
 """Bounded, fixed-action Nginx host protocol. Install outside the writable checkout."""
 import base64
 import contextlib
+import datetime
 import fcntl
 import hashlib
 import json
@@ -10,6 +11,7 @@ import re
 import selectors
 import shutil
 import socket
+import ssl
 import stat
 import subprocess
 import sys
@@ -25,6 +27,15 @@ INSTALLED = Path('/www/server/app-update/nginx-manager-host.py')
 MAX = 196608
 MARKER = '# QUANGIT NGINX MANAGER v1\n'
 SERVICE_ACTIONS = {'start', 'stop', 'restart', 'reload', 'enable', 'disable'}
+HTTPS_ACTIONS = {'https-issue', 'https-renew'}
+HTTPS_HOME = Path('/etc/letsencrypt/quangit-nginx')
+HTTPS_WEBROOT = Path('/var/www/html/quangit-nginx-acme')
+HTTPS_VHOSTS = Path('/etc/nginx/conf.d')
+HTTPS_UNITS = Path('/etc/systemd/system')
+HTTPS_UNIT = 'quangit-nginx-https-renew'
+HTTPS_MARKER = '# QUANGIT NGINX MANAGER HTTPS v1'
+CERTBOT = '/usr/bin/certbot'
+HTTPS_LIMIT = 40
 
 
 def fail(code):
@@ -272,11 +283,12 @@ def config_files(item):
         content = read(path)
         owned = str(path.parent) == '/etc/nginx/conf.d' and path.name.startswith('quangit-managed-') and content.startswith(MARKER)
         existing = item['kind'] == 'system' and policy().get('existingConfig') is True
-        # Never round-trip a redacted view over a file containing private values.
+        # Certificate vhosts are owned by the HTTPS enrollment and scheduler.
+        managed_https = content.startswith(HTTPS_MARKER + ' ')
         editable = clean(content) == content
         result.append({'id': digest(str(path))[:24], 'path': str(path), 'content': clean(content),
                        'revision': digest(content), 'owned': owned,
-                       'writable': editable and (owned or existing) and item['capabilities'].get('write', False),
+                       'writable': editable and not managed_https and (owned or existing) and item['capabilities'].get('write', False),
                        'reason': 'redacted_configuration' if not editable else None})
         if len(result) >= 64:
             break
@@ -547,6 +559,350 @@ def validate_site(data):
             '    listen 443 ssl;\n    ssl_certificate ' + certificate + ';\n    ssl_certificate_key ' + private_key + ';\n', 1)
     return Path('/etc/nginx/conf.d/quangit-managed-' + key + '.conf'), content
 
+
+
+def https_domain(value):
+    label = r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?'
+    if not isinstance(value, str) or len(value) > 253 or not re.fullmatch(
+            '(?:' + label + r'\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?', value):
+        fail('https_invalid_domain')
+    return value
+
+
+def https_name(domain):
+    return 'quangit-https-' + digest(https_domain(domain))[:24]
+
+
+def https_paths(domain):
+    name = https_name(domain)
+    return (HTTPS_HOME / 'sites' / (name + '.json'),
+            HTTPS_VHOSTS / ('quangit-managed-' + name + '.conf'),
+            HTTPS_HOME / 'config' / 'live' / name)
+
+
+def https_rows():
+    folder = HTTPS_HOME / 'sites'
+    if not folder.exists():
+        return []
+    trusted(folder)
+    rows = []
+    for path in sorted(folder.glob('quangit-https-*.json')):
+        if len(rows) >= HTTPS_LIMIT:
+            fail('https_site_limit')
+        row = json.loads(read(trusted(path), 8192))
+        if https_paths(row['domain'])[0] != path:
+            fail('https_state_invalid')
+        rows.append(row)
+    return rows
+
+
+def https_available(item):
+    return (item['kind'] == 'system' and item['state'] == 'active' and
+            item['capabilities'].get('write') and policy().get('managedHttps') is not False)
+
+
+def https_status(item):
+    available = bool(https_available(item))
+    rows = https_rows() if item['kind'] == 'system' else []
+    renewal_active = False
+    if rows:
+        _, timer = command(['systemctl', 'is-enabled', HTTPS_UNIT + '.timer'], okay=True)
+        _, active = command(['systemctl', 'is-active', HTTPS_UNIT + '.timer'], okay=True)
+        renewal_active = timer == 'enabled' and active == 'active'
+    return {'version': 1, 'available': available, 'ready': available and os.access(CERTBOT, os.X_OK),
+            'renewalActive': renewal_active, 'upstreams': sorted(policy().get('upstreams', {})) if available else [],
+            'items': [{key: row.get(key) for key in
+                       ('domain', 'upstream', 'expiresAt', 'lastCheckedAt', 'result', 'failure')} for row in rows]}
+
+
+def https_plan(item, action, params):
+    if not isinstance(params, dict) or set(params) != ({'domain', 'upstream'} if action == 'https-issue' else {'domain'}):
+        fail('invalid_input')
+    if not https_available(item):
+        fail('https_unavailable')
+    if not os.access(CERTBOT, os.X_OK):
+        fail('https_certbot_required')
+    if not item.get('test', {}).get('valid'):
+        fail('current_configuration_invalid')
+    domain = https_domain(params['domain'])
+    record, path, _ = https_paths(domain)
+    row = json.loads(read(trusted(record), 8192)) if record.exists() else None
+    if row and row.get('domain') != domain:
+        fail('https_state_invalid')
+    if action == 'https-renew':
+        if not row or not row.get('expiresAt'):
+            fail('https_not_found')
+        return {'domain': domain}
+    upstream = params['upstream']
+    if not isinstance(upstream, str) or not re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', upstream):
+        fail('upstream_not_approved')
+    address = policy().get('upstreams', {}).get(upstream)
+    if not isinstance(address, str) or not re.fullmatch(r'https?://(?:127\.0\.0\.1|localhost|[a-z][a-z0-9-]*):[0-9]{1,5}', address):
+        fail('upstream_not_approved')
+    if row and (row.get('expiresAt') or row.get('upstream') != upstream):
+        fail('https_site_exists')
+    if not row and len(https_rows()) >= HTTPS_LIMIT:
+        fail('https_site_limit')
+    trusted(path, missing=True)
+    marker = HTTPS_MARKER + ' ' + domain + '\n'
+    if path.exists() and not read(path).startswith(marker):
+        fail('https_site_exists')
+    _, dump = command([item['binary'], '-T', '-c', item['config']], limit=1048576)
+    sections = re.split(r'(?m)^# configuration file ([^\n]+):[ \t]*\n', dump)
+    for name, content in zip(sections[1::2], sections[2::2]):
+        if name == str(path):
+            continue
+        content = re.sub(r'(?m)^[ \t]*#[^\n]*', '', content)
+        names = [name.lower().strip('"\'').rstrip('.') for group in
+                 re.findall(r'(?:^|[;{}])\s*server_name\s+([^;]+);', content, re.M) for name in group.split()]
+        if domain in names:
+            fail('https_site_exists')
+    return {'domain': domain, 'upstream': upstream, 'address': address}
+
+
+def https_config(domain, address=None):
+    _, _, lineage = https_paths(domain)
+    header = HTTPS_MARKER + ' ' + domain + '\n'
+    route = f'return 301 https://{domain}$request_uri;' if address else 'return 404;'
+    acme = f"""server {{
+    listen 80;
+    listen [::]:80;
+    server_name {domain};
+    location ^~ /.well-known/acme-challenge/ {{
+        root {HTTPS_WEBROOT};
+        default_type text/plain;
+        try_files $uri =404;
+    }}
+    location / {{ {route} }}
+}}
+"""
+    if address is None:
+        return header + acme
+    connection = '$qhttps_' + https_name(domain).rsplit('-', 1)[-1]
+    return header + acme + f"""map $http_upgrade {connection} {{
+    default upgrade;
+    '' close;
+}}
+server {{
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name {domain};
+    ssl_certificate {lineage / 'fullchain.pem'};
+    ssl_certificate_key {lineage / 'privkey.pem'};
+    ssl_protocols TLSv1.2 TLSv1.3;
+    location / {{
+        proxy_pass {address};
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection {connection};
+    }}
+}}
+"""
+
+
+def https_dirs():
+    for path in (HTTPS_HOME, *(HTTPS_HOME / name for name in ('sites', 'config', 'work', 'logs'))):
+        trusted(path, missing=True)
+        path.mkdir(parents=True, mode=0o700, exist_ok=True)
+        trusted(path)
+    challenge = HTTPS_WEBROOT / '.well-known' / 'acme-challenge'
+    old_mask = os.umask(0o022)
+    try:
+        for path in (HTTPS_WEBROOT, challenge.parent, challenge):
+            trusted(path, missing=True)
+            path.mkdir(parents=True, mode=0o755, exist_ok=True)
+            trusted(path)
+    finally:
+        os.umask(old_mask)
+    return challenge
+
+
+def https_reload(item):
+    if not test_config(item)['valid']:
+        fail('https_configuration_invalid')
+    command(['systemctl', 'reload', 'nginx'])
+    origin_probes()
+
+
+def https_challenge(domain, folder):
+    token = os.urandom(24).hex()
+    file = folder / token
+    write_config(file, token)
+    try:
+        for _ in range(5):
+            code, result = command(['curl', '--noproxy', '*', '--silent', '--fail', '--max-time', '2',
+                                    '--header', 'Host: ' + domain,
+                                    'http://127.0.0.1/.well-known/acme-challenge/' + token], timeout=3, okay=True)
+            if code == 0 and result == token:
+                return
+            time.sleep(1)
+        fail('https_challenge_not_served')
+    finally:
+        file.unlink(missing_ok=True)
+
+
+def https_certbot(action, domain):
+    config = HTTPS_HOME / 'cli.ini'
+    trusted(config, missing=True)
+    if not config.exists():
+        write_config(config, '# Managed by QuangIT Nginx Manager\n')
+    args = [CERTBOT, 'certonly' if action == 'https-issue' else 'renew', '--non-interactive',
+            '--config', str(config), '--config-dir', str(HTTPS_HOME / 'config'),
+            '--work-dir', str(HTTPS_HOME / 'work'), '--logs-dir', str(HTTPS_HOME / 'logs'),
+            '--no-directory-hooks', '--cert-name', https_name(domain)]
+    if action == 'https-issue':
+        args += ['--webroot', '-w', str(HTTPS_WEBROOT), '-d', domain, '--agree-tos',
+                 '--register-unsafely-without-email', '--keep-until-expiring']
+    mask = os.umask(0o022)
+    try:
+        code, output = command(args, timeout=150, okay=True)
+    finally:
+        os.umask(mask)
+    if code:
+        output = output.lower()
+        if 'ratelimited' in output or 'too many' in output:
+            fail('https_rate_limited')
+        if any(message in output for message in ('dns problem', 'unauthorized', 'timeout during connect',
+                                                  'connection refused', 'invalid response', 'challenge failed')):
+            fail('https_acme_validation_failed')
+        fail('https_certbot_failed')
+
+
+def https_certificate(domain):
+    _, _, lineage = https_paths(domain)
+    cert = lineage / 'cert.pem'
+    trusted(cert.parent)
+    resolved = cert.resolve(strict=True)
+    if not resolved.is_relative_to(HTTPS_HOME / 'config' / 'archive' / https_name(domain)):
+        fail('https_state_invalid')
+    pem = read(trusted(resolved), 32768)
+    _, date = command(['/usr/bin/openssl', 'x509', '-in', str(resolved), '-noout', '-enddate'])
+    expiry = datetime.datetime.strptime(date.removeprefix('notAfter='), '%b %d %H:%M:%S %Y %Z')
+    return hashlib.sha256(ssl.PEM_cert_to_DER_cert(pem)).hexdigest(), expiry.replace(tzinfo=datetime.timezone.utc).timestamp()
+
+
+def https_verify(domain, fingerprint):
+    context = ssl.create_default_context()
+    for _ in range(5):
+        try:
+            with socket.create_connection(('127.0.0.1', 443), timeout=2) as raw:
+                with context.wrap_socket(raw, server_hostname=domain) as tls:
+                    if hashlib.sha256(tls.getpeercert(binary_form=True)).hexdigest() == fingerprint:
+                        return
+        except OSError:
+            pass
+        time.sleep(1)
+    fail('https_served_certificate_mismatch')
+
+
+def https_timer():
+    for suffix, content in (
+        ('.service', f'[Service]\nType=oneshot\nUMask=0022\nTimeoutStartSec=3h\nExecStart=/usr/bin/python3 {INSTALLED} --renew-https\n'),
+        ('.timer', '[Timer]\nOnCalendar=*-*-* 03,15:20:00\nPersistent=true\nRandomizedDelaySec=30m\n'
+                   '[Install]\nWantedBy=timers.target\n'),
+    ):
+        path = HTTPS_UNITS / (HTTPS_UNIT + suffix)
+        trusted(path, missing=True)
+        if path.exists() and not read(path).startswith(HTTPS_MARKER + '\n'):
+            fail('https_timer_conflict')
+        write_config(path, HTTPS_MARKER + '\n' + content)
+    command(['systemctl', 'daemon-reload'])
+    command(['systemctl', 'enable', '--now', HTTPS_UNIT + '.timer'])
+    command(['systemctl', 'is-active', '--quiet', HTTPS_UNIT + '.timer'])
+
+
+def https_issue(item, params):
+    domain = params['domain']
+    record, path, _ = https_paths(domain)
+    challenge = https_dirs()
+    https_timer()
+    previous = read(trusted(path)) if path.exists() else None
+    if os_info().get('ID') == 'almalinux':
+        prepare_selinux()
+        command(['restorecon', '-R', str(HTTPS_WEBROOT)])
+    row = {'domain': domain, 'upstream': params['upstream']}
+    candidate = https_config(domain, params['address'])
+    save(record, {**row, 'lastCheckedAt': time.time(), 'result': 'https_pending'})
+    try:
+        if previous != candidate:
+            write_config(path, https_config(domain))
+            https_reload(item)
+            https_challenge(domain, challenge)
+        https_certbot('https-issue', domain)
+        fingerprint, expiry = https_certificate(domain)
+        write_config(path, candidate)
+        https_reload(item)
+        https_verify(domain, fingerprint)
+        save(record, {**row, 'fingerprint': fingerprint, 'expiresAt': expiry,
+                      'lastCheckedAt': time.time(), 'result': 'https_issued'})
+    except Exception as error:
+        if previous is None:
+            path.unlink(missing_ok=True)
+        else:
+            write_config(path, previous)
+        try:
+            https_reload(item)
+        except Exception:
+            fail('rollback_requires_attention')
+        save(record, {**row, 'lastCheckedAt': time.time(), 'result': 'https_issue_failed',
+                      'failure': https_error(error)})
+        raise
+
+
+def https_error(error):
+    value = str(error)
+    return value if isinstance(error, ValueError) and re.fullmatch(r'https_[a-z_]+', value) else 'https_host_failed'
+
+
+def https_renew_site(item, row):
+    domain = row['domain']
+    record, path, _ = https_paths(domain)
+    try:
+        if not path.is_file() or not read(trusted(path)).startswith(HTTPS_MARKER + ' ' + domain + '\n'):
+            fail('https_site_missing')
+        https_certbot('https-renew', domain)
+        fingerprint, expiry = https_certificate(domain)
+        changed = row.get('fingerprint') != fingerprint
+        if changed:
+            https_reload(item)
+        try:
+            https_verify(domain, fingerprint)
+        except ValueError:
+            if changed:
+                raise
+            https_reload(item)
+            https_verify(domain, fingerprint)
+        save(record, {**row, 'fingerprint': fingerprint, 'expiresAt': expiry,
+                      'lastCheckedAt': time.time(), 'result': 'https_renewed' if changed else 'https_current',
+                      'failure': None})
+    except Exception as error:
+        save(record, {**row, 'lastCheckedAt': time.time(), 'result': 'https_renewal_failed',
+                      'failure': https_error(error)})
+        raise
+
+
+def https_renew_all():
+    trusted(INSTALLED)
+    if os.geteuid() != 0 or Path(__file__).resolve() != INSTALLED:
+        fail('helper_not_installed')
+    with contextlib.ExitStack() as stack:
+        for name in ('/tmp/quangit-deploy.lock', str(state() / 'mutation.lock')):
+            lock = stack.enter_context(open(name, 'a'))
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        item = instance('system')
+        if item['state'] != 'active' or not item.get('test', {}).get('valid'):
+            fail('https_unavailable')
+        failed = 0
+        for row in https_rows():
+            if row.get('expiresAt'):
+                try:
+                    https_renew_site(item, row)
+                except Exception:
+                    failed += 1
+    return failed
 
 
 def existing_config(item, params):
@@ -1065,7 +1421,7 @@ def preview(body):
         fail('host_release_changed')
     item = instance(body.get('instance'))
     action = body.get('action')
-    if action not in SERVICE_ACTIONS | {'config', 'restore', 'install', 'upgrade'}:
+    if action not in SERVICE_ACTIONS | HTTPS_ACTIONS | {'config', 'restore', 'install', 'upgrade'}:
         fail('invalid_action')
     if action in SERVICE_ACTIONS and not item['capabilities'].get('service'):
         fail('service_not_enabled')
@@ -1105,6 +1461,8 @@ def preview(body):
                 fail('configuration_not_owned')
             detail = {'path': str(path), 'previous': old, 'candidate': candidate,
                       'newSite': old is None}
+    if action in HTTPS_ACTIONS:
+        detail = https_plan(item, action, params)
     if action in ('install', 'upgrade'):
         detail = packages(item, action)
     if action in ('stop', 'restart', 'install', 'upgrade') and body.get('maintenanceConfirmed') is not True:
@@ -1355,6 +1713,14 @@ def worker(key):
                     if existing:
                         retain_blocklist(target, candidate)
 
+            elif action in HTTPS_ACTIONS:
+                detail = https_plan(item, action, plan['params'])
+                if action == 'https-issue':
+                    https_issue(item, detail)
+                else:
+                    record = https_paths(detail['domain'])[0]
+                    https_timer()
+                    https_renew_site(item, json.loads(read(trusted(record), 8192)))
             elif action in ('install', 'upgrade'):
                 current = packages(item, action)
                 if current['digest'] != plan['detail']['digest']:
@@ -1462,6 +1828,8 @@ def dispatch(action, body):
             fail('operation_actor_mismatch')
         return public_receipt(plan)
     item = instance(body.get('instance'))
+    if action == 'nginx-https':
+        return https_status(item)
     if action == 'nginx-config':
         if body.get('packages') is True:
             return package_info(item)
@@ -1640,6 +2008,7 @@ def provision():
     upstream = re.search(r'\bproxy_pass\s+(https?://127\.0\.0\.1:[0-9]{1,5})[;/]', dump)
     cfg.setdefault('upstreams', {'app': upstream[1] if upstream else 'http://127.0.0.1:3000'})
     cfg.setdefault('listenPorts', [80])
+    cfg.setdefault('managedHttps', True)
     cfg['recoveryPackages'] = provision_recovery(cfg.get('recoveryPackages', {}), info.get('ID'))
     if len(json.dumps(cfg).encode()) > 32768:
         fail('provision_policy_budget')
@@ -1667,6 +2036,12 @@ def main():
                 return 0
             except Exception as error:
                 print(json.dumps({'error': str(error) if isinstance(error, ValueError) else 'nginx_provision_failed'}))
+                return 1
+        if len(sys.argv) == 2 and sys.argv[1] == '--renew-https':
+            try:
+                return int(https_renew_all() != 0)
+            except Exception:
+                print('https_renewal_unavailable', file=sys.stderr)
                 return 1
         if len(sys.argv) == 2 and sys.argv[1] == '--blocklist-counter':
             collect_blocklist()
