@@ -38,13 +38,12 @@ test("global header and inspector share one permission-scoped realtime watch", (
   assert.match(admin, /task-center-live\.js[\s\S]*?task-center-header\.js/);
   assert.match(admin, /mountTaskCenterHeader/);
   assert.match(admin, /void loadTaskCenterHeader\(\);[\s\S]*?show\(initial/);
-  assert.match(headerUI, /includeList = isOpen/);
   assert.match(headerUI, /if \(!active\(\) \|\| document\.hidden\) return;/);
-  assert.match(headerUI, /const onLiveChanged = scheduleRefresh/);
-  assert.match(headerUI, /onLiveSnapshot[\s\S]*?scheduleRefresh\(\)/);
+  assert.match(headerUI, /onChanged: scheduleRefresh/);
+  assert.match(headerUI, /onSnapshot: scheduleRefresh/);
   assert.match(headerUI.slice(headerUI.indexOf("liveRelease = window.TaskCenterLive")), /void refresh\(\)/);
   assert.match(headerUI, /\("system\.read"\) && !hasGrant\("tasks\.read"\)/);
-  assert.match(headerUI, /limit: "5"/);
+  assert.match(headerUI, /tasks\/list\?status=running&limit=/);
   assert.match(headerUI, /TaskCenterLive\?\.acquire/);
   assert.match(ui, /TaskCenterLive\?\.acquire/);
   assert.match(systemModule, /canSettings: hasGrant\("system\.write"\) \|\| hasGrant\("tasks\.settings"\)/);
@@ -117,7 +116,8 @@ test("Task Center v2 keeps list and actions bounded and renders untrusted values
   assert.match(ui, /mode: "cursor"/);
   assert.match(ui, /limit: 20/);
   assert.match(ui, /search\.maxLength = 80/);
-  assert.match(ui, /selected\.size >= 50/);
+  assert.match(ui, /DELETE_FILTERED_TASK_RECORDS/);
+  assert.match(ui, /ids\.slice\(index, index \+ 50\)/);
   assert.match(ui, /body: \{ action: "archive", ids \}/);
   assert.doesNotMatch(ui, /innerHTML\s*=/);
   assert.match(ui, /TaskCenterLive\?\.acquire/);
@@ -143,6 +143,7 @@ test("all Task Center v2 UI messages are included by the scoped frontend catalog
   const selected = new Set(
     frontendI18n.select(["/api/admin/assets/js/admin.js", "/api/admin/assets/js/admin/system.js"])
   );
+  assert.ok(selected.has("update_management.reasons.primary_runtime_unhealthy"));
   for (const lang of ["en", "vi"]) {
     const dictionary = JSON.parse(fs.readFileSync("locales/" + lang + ".json", "utf8"));
     const group = dictionary.frontend.task_center_v2;

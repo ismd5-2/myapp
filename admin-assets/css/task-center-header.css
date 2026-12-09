@@ -2,7 +2,8 @@
   position: relative;
 }
 
-.task-center-header-panel[hidden] {
+.task-center-header-panel[hidden],
+.task-center-header-panel [role="status"]:empty {
   display: none !important;
 }
 

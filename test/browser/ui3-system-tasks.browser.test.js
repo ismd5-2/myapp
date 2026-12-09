@@ -101,6 +101,7 @@ test(
       await page.$$eval(rows, elements => elements.at(-1)?.scrollIntoView({ block: "end" }));
       for (let index = 0; index < 3; index++) await page.mouse.wheel({ deltaY: 1100 });
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 27, { timeout: 16000 }, rows);
+      await page.$$eval(rows, elements => (window.retainedTaskRow = elements[1]));
       assert.ok(urls.some(url => /system\/tasks\/list\?.*cursor=/.test(url)));
       assert.ok(urls.some(url => url.includes("/system/tasks/list?status=running&limit=10")));
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 2);
@@ -163,6 +164,8 @@ test(
         { timeout: 14000 },
         String(next._id)
       );
+      assert.equal(await page.evaluate(() => window.retainedTaskRow.isConnected), true);
+      assert.equal(await page.$$eval(rows, elements => elements.length), 28);
 
       await page.waitForFunction(sel => document.querySelector(sel)?.textContent === "2", { timeout: 15000 }, badge);
       await page.evaluate(() => {

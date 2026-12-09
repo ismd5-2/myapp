@@ -17,6 +17,7 @@ const analytics = require("./analytics");
 const reconcile = require("./reconcile");
 const settings = require("./settings");
 const journal = require("./journal");
+const liveChecks = require("./liveChecks");
 const PAGE_MAX = 100;
 function pickList(value, allowed, { maximum = 20, maxLength = 60 } = {}) {
   if (value == null || value === "") return [];
@@ -199,7 +200,7 @@ async function list({ user, query = {} } = {}) {
   const selected = query.selected == null ? null : String(query.selected).split(",");
   if (selected && (selected.length > 50 || selected.some(id => !/^[a-f0-9]{24}$/i.test(id))))
     throw new AppError(400, "errors.validation");
-  const [rows, selectedRows] = await Promise.all([
+  const [rows, selectedRows, liveItems] = await Promise.all([
     SystemTask.find(combine(scope, filter, cursorFilter))
       .select("+_trash")
       .sort({ createdAt: -1, _id: -1 })
@@ -210,6 +211,9 @@ async function list({ user, query = {} } = {}) {
       ? SystemTask.find(combine(scope, filter, { _id: { $in: selected } }))
           .select("+_trash")
           .lean()
+      : [],
+    !cursor && query.live === "true" && query.status === "running" && query.taskGroup !== "github"
+      ? liveChecks.list(user, limit)
       : []
   ]);
   const items = rows
@@ -219,6 +223,7 @@ async function list({ user, query = {} } = {}) {
   const nextCursor = rows.length > limit ? pagination.makeCursor(rows[limit - 1], fingerprint, "createdAt") : null;
   return {
     items,
+    ...(liveItems.length && { liveItems }),
     nextCursor,
     limit,
     filterHash: fingerprint,
@@ -240,7 +245,7 @@ async function summary({ user } = {}) {
   const recent = new Date(Date.now() - 86400000);
   const canSeeSystemTelemetry = require("../adminPermissions").can(user, "system.read");
   const canSeeCron = require("../adminPermissions").can(user, "cron.read");
-  const [grouped, failed24h, stale, activeCount, cron, reconciliation, restoreNotice, journalStatus] =
+  const [grouped, failed24h, stale, activeCount, cron, reconciliation, restoreNotice, journalStatus, liveCount] =
     await Promise.all([
       SystemTask.aggregate([{ $match: scope }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
       SystemTask.countDocuments(combine(scope, { status: "failed", createdAt: { $gte: recent } })),
@@ -254,15 +259,18 @@ async function summary({ user } = {}) {
       canSeeCron ? CronRun.countDocuments({ status: "running" }).catch(() => 0) : Promise.resolve(null),
       canSeeSystemTelemetry ? reconcile.status().catch(() => ({ adapters: [] })) : Promise.resolve(null),
       restoreReview.notice(),
-      canSeeSystemTelemetry ? journal.supplemental.status() : null
+      canSeeSystemTelemetry ? journal.supplemental.status() : null,
+      liveChecks.count(user)
     ]);
   const counts = Object.fromEntries(state.STATUSES.map(status => [status, 0]));
   for (const row of grouped) if (Object.hasOwn(counts, row._id)) counts[row._id] = row.count;
-  const active = activeCount;
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const active = activeCount + liveCount;
   return {
     checkedAt: new Date().toISOString(),
-    total: Object.values(counts).reduce((sum, count) => sum + count, 0),
+    total,
     counts,
+    liveRunning: liveCount,
     active,
     stale,
     failed24h,
@@ -296,7 +304,15 @@ async function getVisibleTask({ user, id, includeActor = false }) {
   return task;
 }
 async function get({ user, id, nativeProgress = false, preview = false }) {
-  const task = await getVisibleTask({ user, id, includeActor: !preview });
+  let task;
+  try {
+    task = await getVisibleTask({ user, id, includeActor: !preview });
+  } catch (error) {
+    if (error.statusCode !== 404) throw error;
+    const liveTask = await liveChecks.get(user, id);
+    if (!liveTask) throw error;
+    return { task: liveTask };
+  }
   if (preview) return { task: serialized(task, user) };
   const github = nativeProgress && task.sourceNamespace === "github-actions" && require("./adapters/githubActions");
   const shouldReadExact =

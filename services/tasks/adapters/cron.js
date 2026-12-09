@@ -4,6 +4,9 @@ const CronRun = require("../../../models/CronRun");
 const SystemTask = require("../../../models/SystemTask");
 const state = require("../stateMachine");
 const redaction = require("../redaction");
+const historyScope = {
+  $nor: [{ trigger: "scheduled", systemTaskId: { $in: ["", null] } }]
+};
 function map(doc) {
   const status = state.mapCronRun(doc.status);
   const observedAt = doc.updatedAt || doc.finishedAt || doc.startedAt || doc.createdAt || new Date();
@@ -46,6 +49,7 @@ function map(doc) {
 }
 async function get(sourceId) {
   const doc = await CronRun.findOne({
+    ...historyScope,
     $or: [
       { runId: String(sourceId) },
       ...(mongoose.Types.ObjectId.isValid(String(sourceId)) ? [{ _id: sourceId }] : [])
@@ -65,7 +69,7 @@ async function scan({ cursor = "", limit = 100, mode = "active" } = {}) {
     if (!mongoose.Types.ObjectId.isValid(String(cursor))) throw new Error("reconcile_cursor_invalid");
     query._id = { $gt: new mongoose.Types.ObjectId(String(cursor)) };
   }
-  const rows = await CronRun.find(query)
+  const rows = await CronRun.find({ ...query, ...historyScope })
     .sort({ _id: 1 })
     .limit(Math.min(100, Math.max(1, Number(limit) || 100)))
     .lean();

@@ -264,5 +264,78 @@
     if (!value && !phase && animated) value = t("status_" + task.status);
     return { phase, percent, value, animated };
   }
-  window.TaskCenterLive = Object.freeze({ acquire, phaseLabel, progressView });
+  function rowList(target, renderRow, renderEmpty) {
+    const records = new Map();
+    const focusSelector = "button, input, a, select, textarea";
+    let empty = null;
+
+    function reconcile(items, append = false) {
+      if (!append) {
+        const retained = new Set(items.map(item => item.id));
+        for (const [id, record] of records) {
+          if (retained.has(id)) continue;
+          record.row.remove();
+          records.delete(id);
+        }
+      }
+      if (items.length) {
+        empty?.remove();
+        empty = null;
+      }
+      let next = append ? null : target.firstElementChild;
+      const seen = new Set();
+      for (const item of items) {
+        if (!item?.id || seen.has(item.id)) continue;
+        seen.add(item.id);
+        const previous = records.get(item.id);
+        const signature = JSON.stringify(item);
+        let row = previous?.row;
+        let focus = null;
+        if (!row || previous.signature !== signature) {
+          const currentFocus = document.activeElement;
+          const oldRow = row;
+          row = renderRow(item);
+          if (oldRow?.contains(currentFocus)) {
+            focus =
+              oldRow === currentFocus
+                ? row
+                : row.querySelectorAll(focusSelector)[
+                    [...oldRow.querySelectorAll(focusSelector)].indexOf(currentFocus)
+                  ];
+          }
+          if (oldRow) {
+            oldRow.replaceWith(row);
+            if (next === oldRow) next = row;
+          } else if (append) target.append(row);
+          records.set(item.id, { row, signature });
+        } else if (row.contains(document.activeElement)) focus = document.activeElement;
+        if (!append && row !== next) target.insertBefore(row, next);
+        if (focus && focus !== document.activeElement) focus.focus({ preventScroll: true });
+        if (!append) next = row.nextElementSibling;
+      }
+      if (!records.size && !empty && renderEmpty) {
+        empty = renderEmpty();
+        target.append(empty);
+      }
+    }
+
+    function remove(id) {
+      records.get(id)?.row.remove();
+      records.delete(id);
+    }
+
+    return {
+      reconcile,
+      remove,
+      get: id => records.get(id)?.row,
+      reset() {
+        for (const id of records.keys()) remove(id);
+        empty?.remove();
+        empty = null;
+      }
+    };
+  }
+  const taskTitle = (task, t) =>
+    task.liveOnly && task.kind === "update.check" ? t("update_check_task") : task.title || task.kind || t("unknown");
+  window.TaskCenterLive = Object.freeze({ acquire, phaseLabel, progressView, rowList, taskTitle });
 })();

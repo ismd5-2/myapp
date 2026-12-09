@@ -100,7 +100,7 @@ async function runMode(adapter, mode, guard) {
   const scanStartedAt = cursor ? checkpoint?.[mode + "StartedAt"] : new Date();
   for (let pageNumber = 0; !done && pageNumber < MAX_PAGES_PER_MODE; pageNumber++) {
     guard.assert();
-    const page = await adapter.scan({ cursor, limit: PAGE_SIZE, mode });
+    const page = await adapter.scan({ cursor, limit: PAGE_SIZE, mode, assert: guard.assert });
     guard.assert();
     if (page.available === false)
       return { available: false, reason: page.reason || "adapter_unavailable", seen, applied };

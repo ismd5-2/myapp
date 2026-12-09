@@ -46,6 +46,15 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   const ciEta = task =>
     !task.isTerminal && Date.parse(task.metadata?.ciEstimatedAt) > Date.now() ? date(task.metadata.ciEstimatedAt) : "";
   const statusText = status => t("status_" + String(status || "unknown"));
+  const taskStatusText = task =>
+    task.kind === "update.check" && task.status === "blocked" && task.isTerminal
+      ? t("update_check_release_blocked")
+      : statusText(task.status);
+  const blockedReasonText = task => {
+    if (task.kind !== "update.check" || !task.blockedReason) return task.blockedReason;
+    const reason = App.t(`update_management.reasons.${task.blockedReason}`);
+    return reason === `update_management.reasons.${task.blockedReason}` ? task.blockedReason : reason;
+  };
   const categoryText = category => t("category_" + String(category || "other"));
   const setConnection = state => {
     connection.className =
@@ -209,19 +218,20 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   deleteSelected.dataset.taskRecordDeleteSelected = "";
   deleteSelected.hidden = !canDiscard;
   deleteSelected.disabled = true;
+  const deleteFiltered = node("button", t("delete_filtered"), "btn btn-sm btn-light-danger");
+  deleteFiltered.type = "button";
+  deleteFiltered.hidden = !canDiscard;
+  deleteFiltered.dataset.taskRecordDeleteFiltered = "";
   const selectPage = node("button", t("select_page"), "btn btn-sm btn-light-secondary");
   selectPage.type = "button";
   selectPage.hidden = !canDiscard;
   selectPage.addEventListener("click", () => {
     for (const input of panel.querySelectorAll("[data-task-record-selection]")) {
-      if (selected.size >= 50) break;
       selected.add(input.dataset.taskRecordSelection);
     }
-    for (const input of panel.querySelectorAll("[data-task-record-selection]"))
-      input.checked = selected.has(input.dataset.taskRecordSelection);
     updateSelection();
   });
-  bulkActions.append(selectedCount, selectPage, bulkButton, deleteSelected);
+  bulkActions.append(selectedCount, selectPage, bulkButton, deleteSelected, deleteFiltered);
   bulkRow.append(bulkHint, bulkActions);
   toolbarBody.append(bulkRow);
   toolbar.append(toolbarBody);
@@ -331,9 +341,12 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   );
 
   function updateSelection() {
+    for (const input of panel.querySelectorAll("[data-task-record-selection]"))
+      input.checked = selected.has(input.dataset.taskRecordSelection);
     selectedCount.textContent = selected.size + " " + t("selected");
     bulkButton.disabled = bulkBusy || selected.size === 0 || selected.size > 50;
     deleteSelected.disabled = bulkBusy || !selected.size;
+    deleteFiltered.disabled = bulkBusy;
     bulkButton.title = selected.size > 50 ? t("selection_limit") : "";
   }
   function updateTaskUrl(id) {
@@ -381,9 +394,9 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     main.style.minWidth = "0";
     const titleLine = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-1");
     titleLine.append(
-      node("strong", item.title || item.kind || t("unknown"), "text-gray-900 text-break"),
+      node("strong", window.TaskCenterLive.taskTitle(item, t), "text-gray-900 text-break"),
       node("span", categoryText(item.category), "badge badge-light-secondary"),
-      node("span", statusText(item.status), "badge badge-light-" + statusColor(item.status))
+      node("span", taskStatusText(item), "badge badge-light-" + statusColor(item.status) + " text-wrap text-start")
     );
     const meta = node("div", "", "text-muted fs-7 text-break");
     const attempt = item.metadata?.runAttempt || item.attempt;
@@ -405,14 +418,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       checkbox.setAttribute("aria-label", t("select_task") + " " + (item.title || item.id));
       checkbox.checked = selected.has(item.id);
       checkbox.addEventListener("change", () => {
-        if (checkbox.checked) {
-          if (selected.size >= 50) {
-            checkbox.checked = false;
-            App.toast(t("selection_limit"), true);
-            return;
-          }
-          selected.add(item.id);
-        } else selected.delete(item.id);
+        if (checkbox.checked) selected.add(item.id);
+        else selected.delete(item.id);
         updateSelection();
       });
       actions.append(checkbox);
@@ -506,7 +513,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       updateSelection();
     }
     if (!validateSearch()) return Promise.resolve();
-    return pager?.reload().catch(error => {
+    const request = resetSelection ? pager?.reload() : pager?.refresh();
+    return request?.catch(error => {
       if (active()) listStatus.textContent = error.message || t("load_error");
     });
   }
@@ -600,7 +608,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   }
   async function refresh() {
     if (!active()) return;
-    await Promise.all([refreshSummary(), reloadList(), runningPager?.reload()]);
+    await Promise.all([refreshSummary(), reloadList(), runningPager?.refresh()]);
   }
   function scheduleFallback() {
     clearTimeout(fallbackTimer);
@@ -618,7 +626,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   function unpinTask(id) {
     if (id !== focusTask || pinned.hidden || !active()) return;
     pinned.hidden = true;
-    pinned.replaceChildren();
+    pinnedRows.reset();
     if (!dialog.open) updateTaskUrl("");
   }
   async function archiveOne(id, button = null) {
@@ -630,7 +638,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       unpinTask(id);
       updateSelection();
       App.toast(t("archive_success"));
-      await Promise.allSettled([refreshSummary(), pager?.reload()]);
+      await Promise.allSettled([refreshSummary(), pager?.refresh()]);
       return true;
     } catch (error) {
       if (active()) App.toast(error.message || t("action_error"), true);
@@ -659,7 +667,6 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         if (!active() || nativePending.has(item.id)) return;
         nativePending.add(item.id);
         button.disabled = true;
-        let accepted = false;
         try {
           const key = item.sourceNamespace === "github-actions" ? "native_" : "engine_";
           const confirmKey =
@@ -667,14 +674,14 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
           if (!(await App.confirm(t(confirmKey))) || !active()) return;
           await api("/api/admin/system/tasks/" + encodeURIComponent(item.id) + "/actions/" + verb, { method: "POST" });
           if (!active()) return;
-          accepted = true;
           App.toast(t(key + verb + "_requested"));
-          await Promise.allSettled([refreshSummary(), pager?.reload()]);
+          nativePending.delete(item.id);
+          await Promise.allSettled([refreshSummary(), pager?.refresh()]);
         } catch (error) {
           if (active()) App.toast(error.message || t("action_error"), true);
         } finally {
           nativePending.delete(item.id);
-          if (!accepted) button.disabled = false;
+          button.disabled = false;
         }
       });
       target.append(button);
@@ -688,39 +695,84 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     button.addEventListener("click", () => void deleteRecords([item.id], button));
     target.append(button);
   }
-  async function deleteRecords(ids, button) {
-    if (bulkBusy || !ids.length || !active()) return;
+  async function deleteRecords(ids, button, filters) {
+    if (bulkBusy || (!filters && !ids.length) || !active()) return;
     bulkBusy = true;
     button.disabled = true;
     updateSelection();
+    const totals = { count: 0, pending: 0, unavailable: 0 };
     try {
-      if (!(await App.confirm(t("delete_confirm").replace("{count}", String(ids.length)))) || !active()) return;
-      const result = await api("/api/admin/system/tasks/delete-records", {
-        method: "POST",
-        body: { ids, confirmation: "DELETE_TASK_RECORDS" }
-      });
-      const removed = (result.results || []).filter(item => item.status !== "not_available");
-      for (const item of removed) {
-        selected.delete(item.id);
-        unpinTask(item.id);
+      const scope = [
+        t(github ? "tab_github" : "tasks_heading"),
+        statusFilter.selectedOptions[0]?.textContent,
+        ...(github ? [] : [categoryFilter.selectedOptions[0]?.textContent]),
+        archiveFilter.selectedOptions[0]?.textContent,
+        filters?.q
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const message = filters
+        ? t("delete_filtered_confirm", { scope })
+        : t("delete_confirm").replace("{count}", String(ids.length));
+      if (!(await App.confirm(message)) || !active()) return;
+      bulkHint.textContent = t("delete_progress", totals);
+      let cursor = null;
+      let index = 0;
+      do {
+        const body = filters
+          ? { filters, cursor, confirmation: "DELETE_FILTERED_TASK_RECORDS" }
+          : { ids: ids.slice(index, index + 50), confirmation: "DELETE_TASK_RECORDS" };
+        const result = await api("/api/admin/system/tasks/delete-records", { method: "POST", body }).catch(
+          async error => {
+            if (error.status !== 429 || !error.retryAfterMs) throw error;
+            await new Promise(resolve => setTimeout(resolve, error.retryAfterMs));
+            if (!active()) return null;
+            return api("/api/admin/system/tasks/delete-records", { method: "POST", body });
+          }
+        );
+        if (!result || !active()) return;
+        for (const item of result.results) {
+          if (item.status === "not_available") continue;
+          selected.delete(item.id);
+          unpinTask(item.id);
+          if (item.id === currentDetail?.task?.id) dialog.close();
+        }
+        totals.count += result.deleted + result.deferred;
+        totals.pending += result.deferred;
+        totals.unavailable += result.unavailable;
+        bulkHint.textContent = t("delete_progress", totals);
+        cursor = result.nextCursor;
+        index += 50;
+      } while (active() && (filters ? cursor : index < ids.length));
+      if (active()) {
+        App.toast(
+          t("delete_result")
+            .replace("{count}", totals.count)
+            .replace("{pending}", totals.pending)
+            .replace("{unavailable}", totals.unavailable)
+        );
       }
-      if (removed.some(item => item.id === currentDetail?.task?.id)) dialog.close();
-      App.toast(
-        t("delete_result")
-          .replace("{count}", String(removed.length))
-          .replace("{pending}", String(result.deferred || 0))
-          .replace("{unavailable}", String(result.unavailable || 0))
-      );
-      await refresh();
     } catch (error) {
-      if (active()) App.toast(error.message || t("action_error"), true);
+      if (active())
+        App.toast(
+          totals.count ? t("delete_partial", { count: totals.count }) : error.message || t("action_error"),
+          true
+        );
     } finally {
       bulkBusy = false;
       button.disabled = false;
+      bulkHint.textContent = t("selection_help");
       updateSelection();
+      if (active() && totals.count) await refresh();
     }
   }
   deleteSelected.addEventListener("click", () => void deleteRecords([...selected], deleteSelected));
+  deleteFiltered.addEventListener("click", () => {
+    if (!validateSearch()) return;
+    const query = new URLSearchParams(queryString(null, 20));
+    query.delete("limit");
+    void deleteRecords([], deleteFiltered, Object.fromEntries(query));
+  });
   bulkButton.addEventListener("click", async () => {
     if (bulkBusy) return;
     const ids = [...selected].slice(0, 50);
@@ -757,7 +809,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
           .replace("{succeeded}", String(result.succeeded || 0))
           .replace("{failed}", String(result.failed || 0))
       );
-      await Promise.allSettled([refreshSummary(), pager?.reload()]);
+      await Promise.allSettled([refreshSummary(), pager?.refresh()]);
     } catch (error) {
       if (active()) App.toast(error.message || t("action_error"), true);
     } finally {
@@ -799,7 +851,11 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     const frame = node("div", "", "bg-body");
     const header = node("div", "", "d-flex justify-content-between align-items-start gap-3 p-4 border-bottom");
     const heading = node("div", "", "min-w-0");
-    const dialogTitle = node("h3", task.title || task.kind || t("details"), "fs-3 fw-bold mb-1 text-break");
+    const dialogTitle = node(
+      "h3",
+      task.kind ? window.TaskCenterLive.taskTitle(task, t) : task.title || t("details"),
+      "fs-3 fw-bold mb-1 text-break"
+    );
     dialogTitle.id = "task-center-dialog-title-" + Math.random().toString(36).slice(2, 9);
     dialog.setAttribute("aria-labelledby", dialogTitle.id);
     dialog.removeAttribute("aria-label");
@@ -920,7 +976,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       if (name === "overview") {
         const details = node("dl", "", "row mb-0");
         for (const [key, label, value] of [
-          ["status", t("status_label"), statusText(task.status)],
+          ["status", t("status_label"), taskStatusText(task)],
           ["kind", t("kind"), task.kind],
           ["category", t("category"), categoryText(task.category)],
           ["source", t("source"), task.source || task.sourceNamespace],
@@ -943,7 +999,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
           ["heartbeatAt", t("heartbeat"), date(task.heartbeatAt || task.lastSeenAt)],
           ["errorCode", t("error_code"), task.errorCode],
           ["errorMessage", t("error"), task.errorMessage || task.message],
-          ["blockedReason", t("blocked_reason"), task.blockedReason]
+          ["blockedReason", t("blocked_reason"), blockedReasonText(task)]
         ])
           addField(details, label, value);
         content.replaceChildren(details);
@@ -1205,6 +1261,14 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   async function refreshOpenDetail() {
     const task = currentDetail?.task;
     if (!dialog.open || !task) return;
+    if (task.liveOnly) {
+      try {
+        await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "?preview=true");
+      } catch (error) {
+        if (active() && currentDetail?.task?.id === task.id && error.status === 404) dialog.close();
+      }
+      return;
+    }
     const content = detailContent;
     if (!github) {
       if (detailSection === "events") void renderDetailSection("events", content, task, "refresh");
@@ -1540,6 +1604,29 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => void reloadList(true), 300);
   });
+  const historyRows = window.TaskCenterLive.rowList(
+    list,
+    item => renderTask(item),
+    () => node("div", t("no_tasks"), "text-muted py-8 text-center")
+  );
+  const runningRows = window.TaskCenterLive.rowList(
+    runningList,
+    item => renderTask(item, true),
+    () => node("p", t("no_running_tasks"), "text-muted mb-0 py-3")
+  );
+  const pinnedRows = window.TaskCenterLive.rowList(pinned, item => renderTask(item));
+  function renderHistoryRows(items, append) {
+    historyRows.reconcile(
+      items.filter(item => {
+        if (!github || item.id !== focusTask || pinned.hidden) return true;
+        pinnedRows.reconcile([item]);
+        return false;
+      }),
+      append
+    );
+    if (append && focusTask && items.some(item => item.id === focusTask))
+      historyRows.get(focusTask)?.scrollIntoView({ block: "center" });
+  }
   const runningPager = github
     ? null
     : App.ui.remoteTable({
@@ -1548,15 +1635,15 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         mode: "cursor",
         limit: 10,
         isActive: active,
-        fetchPage: ({ cursor, limit, signal }) => {
-          const query = new URLSearchParams({ status: "running", limit: String(limit), taskGroup });
+        fetchPage: async ({ cursor, limit, signal }) => {
+          const query = new URLSearchParams({ status: "running", limit: String(limit), taskGroup, live: "true" });
           if (cursor) query.set("cursor", cursor);
-          return api("/api/admin/system/tasks/list?" + query, { signal });
+          const page = await api("/api/admin/system/tasks/list?" + query, { signal });
+          return { ...page, items: [...(page.liveItems || []), ...page.items] };
         },
-        append: items => {
-          for (const item of items) runningList.append(renderTask(item, true));
-        },
-        onEmpty: () => runningList.append(node("p", t("no_running_tasks"), "text-muted mb-0 py-3"))
+        append: items => runningRows.reconcile(items, true),
+        reconcile: items => runningRows.reconcile(items),
+        reset: runningRows.reset
       });
   pager = App.ui.remoteTable({
     target: list,
@@ -1564,26 +1651,15 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     limit: 20,
     isActive: active,
     fetchPage: async ({ cursor, limit, signal }) => {
-      const selection = cursor ? [] : [...selected];
+      const selection = cursor || selected.size > 50 ? [] : [...selected];
       const result = await api("/api/admin/system/tasks/list?" + queryString(cursor, limit, selection), { signal });
       if (!signal.aborted && active())
         retainEligible(selection, [...(result.deleteEligible || []), ...(result.archiveEligible || [])]);
       return result;
     },
-    append: items => {
-      for (const item of items) {
-        if (github && item.id === focusTask && !pinned.hidden) {
-          pinned.replaceChildren(renderTask(item));
-          continue;
-        }
-        list.append(renderTask(item));
-      }
-      if (focusTask && items.some(item => item.id === focusTask)) {
-        const row = list.querySelector('[data-task-center-row="' + CSS.escape(focusTask) + '"]');
-        row?.scrollIntoView({ block: "center" });
-      }
-    },
-    onEmpty: () => list.append(node("div", t("no_tasks"), "text-muted py-8 text-center")),
+    append: items => renderHistoryRows(items, true),
+    reconcile: items => renderHistoryRows(items, false),
+    reset: historyRows.reset,
     onError: error => {
       if (active()) listStatus.textContent = error.message || t("load_error");
     }
@@ -1601,7 +1677,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   void refreshSummary();
   if (focusTask && github) {
     pinned.hidden = false;
-    pinned.append(renderTask(focusedTask));
+    pinnedRows.reconcile([focusedTask]);
   } else if (focusTask) void openTask(focusTask);
 
   return () => {

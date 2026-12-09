@@ -10,6 +10,7 @@ const cronRunSchema = new mongoose.Schema(
     trigger: { type: String, enum: ["scheduled", "manual"], default: "scheduled" },
     actor: { type: mongoose.Schema.Types.ObjectId, default: null },
     systemTaskId: { type: String, default: "" },
+    taskCenterProgress: mongoose.Schema.Types.Mixed,
     snapshot: mongoose.Schema.Types.Mixed,
     jobName: { type: String, required: true, maxlength: 120 },
     task: {

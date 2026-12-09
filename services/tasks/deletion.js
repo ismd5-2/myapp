@@ -7,6 +7,9 @@ const Receipt = require("../../models/TaskNotificationReceipt");
 const AppError = require("../appError");
 const access = require("./access");
 const state = require("./stateMachine");
+const pagination = require("./pagination");
+const BATCH_SIZE = 50;
+const DELETE_FILTERS = new Set(["taskGroup", "status", "category", "archived", "q"]);
 
 function canErase(row, now) {
   if (row.leaseUntil && new Date(row.leaseUntil) > now) return false;
@@ -43,7 +46,7 @@ async function erase(row, now, session) {
   return true;
 }
 
-function remove(req, ids) {
+function remove(req, ids, selection = {}) {
   if (!access.canDelete(req.user)) throw new AppError(403, "errors.forbidden");
   return require("../backgroundWrites").run(writer =>
     require("../audit").transaction(
@@ -56,7 +59,7 @@ function remove(req, ids) {
       async ({ session, afterCommit }) => {
         const now = new Date();
         const result = { deleted: 0, deferred: 0, unavailable: 0, results: [] };
-        const rows = await SystemTask.find({ _id: { $in: ids }, deletedAt: null })
+        const rows = await SystemTask.find({ $and: [{ _id: { $in: ids }, deletedAt: null }, selection] })
           .select("+_trash")
           .session(session)
           .lean();
@@ -84,6 +87,43 @@ function remove(req, ids) {
       }
     )
   );
+}
+
+async function removeFiltered(req, filters, cursor) {
+  if (
+    !filters ||
+    typeof filters !== "object" ||
+    Array.isArray(filters) ||
+    !["system", "github"].includes(filters.taskGroup) ||
+    !["true", "false"].includes(filters.archived) ||
+    Object.entries(filters).some(([key, value]) => !DELETE_FILTERS.has(key) || typeof value !== "string")
+  )
+    throw new AppError(400, "errors.validation");
+  const { scope, filter, fingerprint } = require("./readModel").filterTask({ user: req.user, query: filters });
+  const filterHash = "delete:" + fingerprint;
+  const previous = pagination.decodeCursor(cursor, { filterHash });
+  const startedAt = previous?.t ?? Date.now();
+  const selection = { $and: [scope, filter, { createdAt: { $lte: new Date(startedAt) } }] };
+  const rows = await SystemTask.find({ $and: [selection, pagination.cursorQuery(previous, "createdAt")] })
+    .select("_id createdAt")
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(BATCH_SIZE + 1)
+    .lean();
+  if (!rows.length) return { deleted: 0, deferred: 0, unavailable: 0, results: [], nextCursor: null };
+  const batch = rows.slice(0, BATCH_SIZE);
+  const result = await remove(
+    req,
+    batch.map(row => String(row._id)),
+    selection
+  );
+  const last = batch.at(-1);
+  return {
+    ...result,
+    nextCursor:
+      rows.length > BATCH_SIZE
+        ? pagination.encodeCursor({ t: startedAt, f: filterHash, id: String(last._id), v: last.createdAt.getTime() })
+        : null
+  };
 }
 
 async function finalize() {
@@ -123,4 +163,4 @@ async function finalize() {
   });
 }
 
-module.exports = { remove, finalize };
+module.exports = { remove, removeFiltered, finalize };

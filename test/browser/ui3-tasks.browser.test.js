@@ -102,6 +102,38 @@ test(
           actor: admin._id
         }
       ]);
+      const checkFinishedAt = new Date("2026-12-09T17:23:26Z");
+      const [legacyCheck, blockedDeploy] = await SystemTask.create([
+        {
+          kind: "update.check",
+          category: "update",
+          source: "host",
+          sourceNamespace: "updates",
+          sourceId: "analysis:" + "a".repeat(64) + ":4",
+          sourceVersion: checkFinishedAt.getTime(),
+          title: "Historical release check",
+          status: "blocked",
+          nativeStatus: "drift",
+          blockedReason: "primary_runtime_unhealthy"
+        },
+        {
+          kind: "update.deploy.auto",
+          category: "update",
+          title: "Blocked deployment",
+          status: "blocked",
+          isTerminal: false
+        }
+      ]);
+      const migration = require("../../migrations/20261209_001_finish_release_checks");
+      await migration.up({ db: mongoose.connection.db });
+      await migration.up({ db: mongoose.connection.db });
+      const migratedCheck = await SystemTask.findById(legacyCheck.id).lean();
+      assert.equal(migratedCheck.isTerminal, true);
+      assert.deepEqual(migratedCheck.finishedAt, checkFinishedAt);
+      assert.equal(migratedCheck.status, "blocked");
+      assert.equal(migratedCheck.blockedReason, legacyCheck.blockedReason);
+      assert.equal(migratedCheck.version, legacyCheck.version + 1);
+      assert.equal((await SystemTask.findById(blockedDeploy.id).lean()).isTerminal, false);
       server = createApp().listen(0, "127.0.0.1");
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://127.0.0.1:" + server.address().port;
@@ -224,7 +256,7 @@ test(
       await page.waitForFunction(() => document.querySelectorAll("[data-task-center-header-row]").length === 1, {
         timeout: 12000
       });
-      assert.equal(await page.$eval('[data-task-center-header-metric="active"]', element => element.textContent), "1");
+      assert.equal(await page.$eval("[data-task-center-header-toggle] .badge", element => element.textContent), "1");
       assert.equal(
         await page.$$eval("[data-task-center-header-row]", elements =>
           elements.some(el => el.textContent.includes("Hidden"))
@@ -297,8 +329,51 @@ test(
         { timeout: 12000 }
       );
       assert.equal(await page.evaluate(() => App.socket.listeners("task-center:changed").length), 1);
+
+      const headerFixtures = await SystemTask.insertMany([
+        ...Array.from({ length: 10 }, (_, index) => ({
+          kind: "core.job",
+          category: "application",
+          source: "core-job",
+          title: `Running header fixture ${index}`,
+          status: "running",
+          startedAt: new Date()
+        })),
+        { kind: "core.job", category: "application", title: "Queued header fixture", status: "queued" },
+        { kind: "core.job", category: "application", title: "Blocked header fixture", status: "blocked" }
+      ]);
+      const usersUrl = page.url();
+      const headerRows = "[data-task-center-header-row]";
+      const headerDetail = "[data-task-center-header-detail]";
+      await page.click("[data-task-center-header-toggle]");
+      await page.waitForFunction(selector => document.querySelectorAll(selector).length === 10, {}, headerRows);
+      assert.equal(await page.$eval("[data-task-center-header-toggle] .badge", element => element.textContent), "11");
+      assert.ok(
+        await page.$$eval(headerRows, rows => rows.every(row => row.textContent.includes("Running header fixture")))
+      );
+      const openedId = await page.$eval(headerRows, row => row.dataset.taskCenterHeaderRow);
+      const [detailResponse] = await Promise.all([
+        page.waitForResponse(response => response.url().endsWith(`/system/tasks/${openedId}?preview=true`)),
+        page.click(headerRows)
+      ]);
+      assert.equal(detailResponse.status(), 200);
+      await page.waitForSelector(headerDetail, { visible: true });
+      assert.equal(page.url(), usersUrl);
+      assert.ok(await page.$("[data-admin-users-body]"));
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+      await services.tasks.transition(openedId, "success");
+      await page.waitForFunction(
+        selector =>
+          document.querySelector(selector)?.textContent.includes(App.t("frontend.task_center_v2.status_success")),
+        { timeout: 12000 },
+        headerDetail
+      );
+      await page.click("[data-task-center-header-back]");
+      await page.waitForFunction(id => !document.querySelector(`[data-task-center-header-row="${id}"]`), {}, openedId);
+      assert.equal(page.url(), usersUrl);
       assert.deepEqual(errors, []);
       await page.close();
+      await SystemTask.deleteMany({ _id: { $in: headerFixtures.map(task => task._id) } });
 
       const waiting = await SystemTask.create({
         kind: "core.job",
@@ -391,7 +466,13 @@ test(
         }
         assert.equal((await confirmDeletion(single)).deferred, 1);
         await personal.waitForSelector(single, { hidden: true });
-        for (const id of ids) await personal.click('[data-task-record-selection="' + id + '"]');
+        for (const id of ids) await personal.locator('[data-task-record-selection="' + id + '"]').click();
+        await personal.waitForFunction(
+          selectedIds =>
+            selectedIds.every(id => document.querySelector(`[data-task-record-selection="${id}"]`)?.checked),
+          {},
+          ids
+        );
         const bulk = await confirmDeletion("[data-task-record-delete-selected]");
         assert.equal(bulk.deleted, 1);
         assert.equal(bulk.deferred, 1);
