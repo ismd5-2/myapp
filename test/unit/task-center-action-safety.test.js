@@ -2,6 +2,77 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const actions = require("../../services/tasks/actions");
 
+test("filtered deletion walks past 50 records per page and keeps the original selection boundary", async t => {
+  const SystemTask = require("../../models/SystemTask");
+  const baseTime = Date.now() - 60_000;
+  const rows = Array.from({ length: 123 }, (_, index) => ({
+    _id: (index + 1).toString(16).padStart(24, "0"),
+    createdAt: new Date(baseTime - index),
+    kind: "core.job",
+    category: "application",
+    status: "running"
+  }));
+  const deleted = new Set();
+  t.mock.method(require("../../services/backgroundWrites"), "run", async work => work({ assertLease() {} }));
+  t.mock.method(require("../../services/audit"), "transaction", async (_req, _info, work) =>
+    work({ session: {}, afterCommit() {} })
+  );
+  t.mock.method(SystemTask, "find", query => {
+    const ids = query.$and[0]._id?.$in;
+    const selection = ids ? query.$and[1] : query.$and[0];
+    const cutoff = selection.$and[2].createdAt.$lte;
+    assert.deepEqual(selection.$and[1].status, { $in: ["running"] });
+    const before = ids ? null : query.$and[1].$or?.[0].createdAt.$lt;
+    const matches = rows.filter(
+      row =>
+        row.createdAt <= cutoff &&
+        !deleted.has(row._id) &&
+        (!ids || ids.includes(row._id)) &&
+        (!before || row.createdAt < before)
+    );
+    let limit = matches.length;
+    return {
+      select() {
+        return this;
+      },
+      sort() {
+        return this;
+      },
+      session() {
+        return this;
+      },
+      limit(count) {
+        limit = count;
+        return this;
+      },
+      async lean() {
+        return matches.slice(0, limit);
+      }
+    };
+  });
+  t.mock.method(SystemTask, "updateOne", async query => deleted.add(query._id));
+  const input = {
+    req: { user: { role: "admin" } },
+    filters: { taskGroup: "system", archived: "false", status: "running" },
+    confirmation: "DELETE_FILTERED_TASK_RECORDS"
+  };
+  const first = await actions.deleteMany(input);
+  assert.equal(first.deferred, 50);
+  assert.ok(first.nextCursor);
+  rows.unshift({ ...rows[0], _id: "f".repeat(24), createdAt: new Date(Date.now() + 5000) });
+  await assert.rejects(
+    actions.deleteMany({ ...input, filters: { ...input.filters, status: "success" }, cursor: first.nextCursor }),
+    { code: "task_cursor_invalid" }
+  );
+  const second = await actions.deleteMany({ ...input, cursor: first.nextCursor });
+  const last = await actions.deleteMany({ ...input, cursor: second.nextCursor });
+  assert.equal(second.deferred, 50);
+  assert.equal(last.deferred, 23);
+  assert.equal(last.nextCursor, null);
+  assert.equal(deleted.size, 123);
+  assert.equal(deleted.has("f".repeat(24)), false);
+});
+
 test("Task Center rejects generic destructive/native actions even for an admin", async () => {
   const task = {
     _id: "507f1f77bcf86cd799439011",

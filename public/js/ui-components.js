@@ -260,6 +260,8 @@
     let hasMore = true;
     let disposed = false;
     let pending = null;
+    let refreshing = null;
+    let refreshAgain = false;
     let pager = null;
     let query = {};
     const isCurrent = gen =>
@@ -269,6 +271,7 @@
       (typeof options.isActive !== "function" || options.isActive());
 
     async function load(gen) {
+      if (refreshing) await refreshing;
       if (!isCurrent(gen) || !hasMore) return;
       const requestedPage = page + 1;
       const oldCursor = cursor;
@@ -307,9 +310,63 @@
                 ? page * limit < result.total
                 : result.items.length === limit;
         if (page === 1 && result.items.length === 0) options.onEmpty?.();
+      } catch (error) {
+        if (!controller.signal.aborted) throw error;
       } finally {
         if (pending === controller) pending = null;
       }
+    }
+
+    function refresh() {
+      if (disposed) return Promise.resolve();
+      if (mode !== "cursor" || typeof options.reconcile !== "function") return reload(query);
+      if (refreshing) {
+        refreshAgain = true;
+        return refreshing;
+      }
+      if (!page) return pending ? Promise.resolve() : pager?.check(true);
+      const gen = generation;
+      const controller = new AbortController();
+      pending?.abort();
+      pending = controller;
+      const task = (async () => {
+        const items = [];
+        let remaining = page * limit;
+        let next = null;
+        do {
+          const batch = Math.min(100, remaining);
+          const result = await options.fetchPage({
+            cursor: next,
+            limit: batch,
+            query: { ...query },
+            signal: controller.signal
+          });
+          if (!isCurrent(gen) || controller.signal.aborted) return;
+          if (!Array.isArray(result?.items)) throw new TypeError("Invalid remote page response");
+          if (next && next === result.nextCursor) throw new TypeError("Remote cursor did not advance");
+          items.push(...result.items);
+          next = result.nextCursor || null;
+          remaining -= batch;
+        } while (next && remaining > 0);
+        await options.reconcile(items);
+        if (!isCurrent(gen) || controller.signal.aborted) return;
+        cursor = next;
+        hasMore = Boolean(next);
+      })()
+        .catch(error => {
+          if (isCurrent(gen) && !controller.signal.aborted && error?.name !== "AbortError") options.onError?.(error);
+        })
+        .finally(() => {
+          if (pending === controller) pending = null;
+          if (refreshing !== task) return;
+          refreshing = null;
+          if (refreshAgain && isCurrent(gen)) {
+            refreshAgain = false;
+            void refresh();
+          }
+        });
+      refreshing = task;
+      return task;
     }
 
     function reload(nextQuery = {}) {
@@ -318,6 +375,8 @@
       pending?.abort();
       pager?.destroy();
       pending = null;
+      refreshing = null;
+      refreshAgain = false;
       cursor = null;
       page = 0;
       hasMore = true;
@@ -350,6 +409,7 @@
 
     const result = {
       reload,
+      refresh,
       destroy,
       check: (force = false) => pager?.check(force),
       get state() {

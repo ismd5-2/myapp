@@ -1,8 +1,8 @@
 "use strict";
 
 const updates = require("../../systemUpdates");
-const registry = require("../registry");
 const TaskEvent = require("../../../models/TaskEvent");
+const Incident = require("../../../models/Incident");
 const { REPO_ID } = require("../../ciEconomy");
 const id = "updates";
 const sha = /^[a-f0-9]{40}$/;
@@ -126,60 +126,40 @@ async function hostRollbacks() {
   }
 }
 
-function releaseObservation(release) {
-  if (release?.repositoryId !== REPO_ID || !hash.test(release.transitionId || "")) return null;
-  const timestamp = Date.parse(release.transitionAt);
-  if (!Number.isFinite(timestamp)) return null;
-  const status = {
-    UP_TO_DATE: "success",
-    NO_APP_CHANGES: "skipped",
-    UPDATE_AVAILABLE: "success",
-    BLOCKED: "blocked",
-    DRIFT: "blocked",
-    UNKNOWN: "blocked"
-  }[release.state];
-  if (!status || (release.state === "UNKNOWN" && release.failures < 3)) return null;
-  const reason = safeReason(release.reason);
-  return {
-    kind: "update.check",
-    source: "host",
-    sourceId: "analysis:" + release.transitionId + ":" + release.stateVersion,
-    sourceVersion: timestamp,
-    nativeStatus: release.state.toLowerCase(),
-    status,
-    outcome: reason,
-    occurredAt: release.transitionAt,
-    finishedAt: status === "blocked" ? null : release.transitionAt,
-    blockedReason: status === "blocked" ? reason : "",
-    resource: { type: "release-scope", scope: String(REPO_ID), id: "production" },
-    metadata: { repositoryId: REPO_ID, sha: release.remoteSha },
-    incident: ["UNKNOWN", "DRIFT"].includes(release.state) && Date.now() - timestamp > 120000
-  };
-}
-
-async function afterApply(task, observation, assert) {
-  if (!observation.incident) return;
-  const source = { sourceNamespace: "update-scope-incident", sourceEventId: observation.sourceId };
-  if (await TaskEvent.exists(source)) return;
-  assert();
-  await require("../../incidents").capture({
+async function observeReleaseIncident(release, assert) {
+  if (
+    release?.repositoryId !== REPO_ID ||
+    !hash.test(release.transitionId || "") ||
+    !Number.isSafeInteger(release.stateVersion) ||
+    !["DRIFT", "UNKNOWN"].includes(release.state) ||
+    (release.state === "UNKNOWN" && release.failures < 3) ||
+    !(Date.now() - Date.parse(release.transitionAt) > 120000)
+  )
+    return;
+  const releaseCheckId = "analysis:" + release.transitionId + ":" + release.stateVersion;
+  const incidents = require("../../incidents");
+  const incident = {
     level: "warn",
     message: "Production release state requires review",
     host: "production",
     module: "updates",
-    error: { code: observation.blockedReason },
-    targetSha: observation.metadata.sha,
-    taskId: String(task._id)
-  });
+    error: { code: safeReason(release.reason) },
+    targetSha: sha.test(release.remoteSha || "") ? release.remoteSha : null,
+    releaseCheckId
+  };
+  if (
+    (await Incident.exists({
+      fingerprint: incidents.fingerprint(incident),
+      "sample.releaseCheckId": releaseCheckId
+    })) ||
+    (await TaskEvent.exists({ sourceNamespace: "update-scope-incident", sourceEventId: releaseCheckId }))
+  )
+    return;
   assert();
-  await registry.recordEvent(task._id, {
-    ...source,
-    type: "task.incident_linked",
-    safeMessage: observation.blockedReason
-  });
+  await incidents.capture(incident);
 }
 
-async function scan({ mode = "active", cursor = "", limit = 100 } = {}) {
+async function scan({ mode = "active", cursor = "", limit = 100, assert = () => {} } = {}) {
   if (cursor) return { items: [], done: true, available: true };
   try {
     if (mode === "active") {
@@ -192,8 +172,8 @@ async function scan({ mode = "active", cursor = "", limit = 100 } = {}) {
       };
     }
     const candidate = await updates.run("update-email-status");
-    const observed = releaseObservation(candidate?.release);
-    return { items: observed ? [observed] : [], done: true, available: true };
+    await observeReleaseIncident(candidate?.release, assert);
+    return { items: [], done: true, available: true };
   } catch {
     return { items: [], done: true, available: false, reason: "release_observation_unavailable" };
   }
@@ -201,11 +181,7 @@ async function scan({ mode = "active", cursor = "", limit = 100 } = {}) {
 
 async function get(sourceId) {
   if (sourceId.startsWith("rollback:")) return (await hostRollbacks()).find(row => row.sourceId === sourceId) || null;
-  if (sourceId.startsWith("analysis:")) {
-    const { release } = await updates.run("update-email-status");
-    const row = releaseObservation(release);
-    return row?.sourceId === sourceId ? row : null;
-  }
+  if (sourceId.startsWith("analysis:")) return null;
   const snapshot = await updates.readProduction();
   if (snapshot?.transportError || snapshot?.error) return null;
   return (snapshot?.runs || []).map(map).find(row => row?.sourceId === sourceId) || null;
@@ -218,7 +194,5 @@ module.exports = {
   scan,
   get,
   map,
-  releaseObservation,
-  rollbackObservation,
-  afterApply
+  rollbackObservation
 };

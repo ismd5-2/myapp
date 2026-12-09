@@ -115,6 +115,43 @@ test("a newer deploy host phase advances the projection even when the GitHub tim
     before.sourceVersion
   );
 });
+
+test("routine release checks are observed without projecting completed Task Center rows", async t => {
+  const adapter = require("../../services/tasks/adapters/updates");
+  const updates = require("../../services/systemUpdates");
+  let release = { state: "UP_TO_DATE" };
+  const calls = t.mock.method(updates, "run", async () => ({ release }));
+  assert.deepEqual(await adapter.scan({ mode: "recent" }), { items: [], done: true, available: true });
+  assert.deepEqual(
+    calls.mock.calls.map(call => call.arguments),
+    [["update-email-status"]]
+  );
+  assert.equal(await adapter.get("analysis:" + "a".repeat(64) + ":4"), null);
+  assert.equal(calls.mock.callCount(), 1);
+  release = {
+    repositoryId: 1414460988,
+    state: "DRIFT",
+    reason: "primary_runtime_unhealthy",
+    transitionId: "a".repeat(64),
+    stateVersion: 4,
+    transitionAt: new Date(Date.now() - 125000).toISOString()
+  };
+  let incidentId;
+  t.mock.method(
+    require("../../models/Incident"),
+    "exists",
+    async query => query["sample.releaseCheckId"] === incidentId
+  );
+  t.mock.method(require("../../models/TaskEvent"), "exists", async () => null);
+  const capture = t.mock.method(require("../../services/incidents"), "capture", async event => {
+    incidentId = event.releaseCheckId;
+  });
+  assert.deepEqual((await adapter.scan({ mode: "recent" })).items, []);
+  await adapter.scan({ mode: "recent" });
+  assert.equal(capture.mock.callCount(), 1);
+  assert.equal(capture.mock.calls[0].arguments[0].error.code, release.reason);
+});
+
 const projector = require("../../services/tasks/projector");
 const registry = require("../../services/tasks/registry");
 

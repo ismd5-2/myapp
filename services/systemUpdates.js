@@ -504,6 +504,10 @@ async function run(command, input = "") {
   const config = settings();
   if (!(await available())) throw new AppError(503, "errors.service_unavailable");
   const privateKey = await fs.readFile(config.privateKeyPath, "utf8");
+  const finishCheck =
+    command === "check" || command === "update-email-status"
+      ? await require("./tasks/liveChecks").startUpdateCheck()
+      : null;
 
   return new Promise((resolve, reject) => {
     const client = new Client();
@@ -604,7 +608,7 @@ async function run(command, input = "") {
           return !fingerprintRejected;
         }
       });
-  });
+  }).finally(() => finishCheck?.().catch(() => {}));
 }
 
 function normalized(data) {

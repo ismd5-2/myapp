@@ -143,8 +143,10 @@ async function archiveMany({ req, ids }) {
     failed: results.filter(item => item.status === "failed").length
   };
 }
-function deleteMany({ req, ids, confirmation }) {
+function deleteMany({ req, ids, filters, cursor, confirmation }) {
   if (!access.canDelete(req.user)) throw new AppError(403, "errors.forbidden");
+  if (confirmation === "DELETE_FILTERED_TASK_RECORDS" && ids === undefined)
+    return require("./deletion").removeFiltered(req, filters, cursor);
   if (
     confirmation !== "DELETE_TASK_RECORDS" ||
     !Array.isArray(ids) ||

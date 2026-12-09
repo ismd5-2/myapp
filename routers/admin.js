@@ -1406,9 +1406,9 @@ router.post(
   recentAuth,
   require("../middleware/rateLimit")({ windowMs: 60000, max: 10, scope: "task-center-delete" }),
   async (req, res) => {
-    const { ids, confirmation } = req.body || {};
+    const { ids, filters, cursor, confirmation } = req.body || {};
     res.set("Cache-Control", "no-store");
-    return res.apiSuccess(await services.tasks.actions.deleteMany({ req, ids, confirmation }));
+    return res.apiSuccess(await services.tasks.actions.deleteMany({ req, ids, filters, cursor, confirmation }));
   }
 );
 router.get("/system/tasks/history", async (req, res) => {
