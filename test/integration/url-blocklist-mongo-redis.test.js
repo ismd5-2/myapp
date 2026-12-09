@@ -566,36 +566,66 @@ test(
       assert.equal(expired.expiredTargets.length, 2);
       assert.equal(await AuditLog.countDocuments({ action: "security.url_blocklist_expire.result" }), 1);
     });
-    await t.test("large import requires compatible serving nodes and survives reload and restore", async () => {
+    await t.test("partial wildcard publication fences old readers and restores the prior policy", async () => {
       const revision = (await a.call("status")).verified;
       await converge(b, revision);
       await a.call("heartbeat", "fixture-a");
-      await b.call("heartbeat", "fixture-b", 4);
-      const count = 1000;
-      const content = JSON.stringify(
-        Array.from({ length: count }, (_, i) => ({
-          host: hostname,
-          path: "/large-policy-fixture/" + i,
-          enabled: true
-        }))
+      await b.call("heartbeat", "fixture-b", 5);
+      const rule = { host: hostname, path: "/release-*.txt", matchType: "wildcard", enabled: true, layers: ["system"] };
+      const input = { revision, rule };
+      await assert.rejects(
+        a.call("publish", "create", { revision, rule: { ...rule, layers: ["nginx"] } }),
+        /unsupported_edge_rule/
       );
-      const input = { revision, format: "json", content, confirmed: true };
-      await assert.rejects(a.call("importRules", input, true), /v2_fleet_required/);
+      await assert.rejects(a.call("publish", "create", input), /v2_fleet_required/);
       await b.call("heartbeat", "fixture-b");
-      const preview = await a.call("importRules", input, false);
-      assert.equal(preview.errors.length, 0);
-      assert.equal(preview.items.length, count);
-      const saved = await a.call("importRules", input, true);
+      const saved = await a.call("publish", "create", input);
       await converge(b, saved.revision);
-      const large = await Snapshot.findById(saved.revision).lean();
-      assert.ok(large.rules.length >= count);
-      await b.call("pause");
-      await b.call("resume");
-      await converge(b, saved.revision);
-      assert.equal(await probe(b.port, "/large-policy-fixture/999"), 403);
+      assert.equal(await probe(b.port, "/release-example.txt?ok"), 403);
+      assert.equal(await probe(b.port, "/release-/example.txt"), 404);
+      await a.call("heartbeat", "fixture-a");
+      await b.call("heartbeat", "fixture-b", 5);
+      await assert.rejects(
+        a.call("publish", "create", {
+          revision: saved.revision,
+          rule: { ...rule, path: "/exact-with-partial-policy", matchType: "exact" }
+        }),
+        /v2_fleet_required/
+      );
       const restored = await a.call("publish", "restore", { revision: saved.revision, restore: revision });
       await converge(b, restored.revision);
-      assert.equal(await probe(b.port, "/large-policy-fixture/999"), 404);
+      assert.equal(await probe(b.port, "/release-example.txt"), 404);
+    });
+    await t.test("251 and 1000 rules require capability 5 and survive reload and restore", async () => {
+      for (const size of [251, 1000]) {
+        const revision = (await a.call("status")).verified;
+        await converge(b, revision);
+        const previous = await Snapshot.findById(revision).lean();
+        const count = size - previous.rules.length;
+        assert.ok(count > 0);
+        const path = "/large-policy-fixture/" + size + "/";
+        const content = JSON.stringify(
+          Array.from({ length: count }, (_, i) => ({ host: hostname, path: path + i, enabled: true }))
+        );
+        const input = { revision, format: "json", content, confirmed: true };
+        await a.call("heartbeat", "fixture-a");
+        await b.call("heartbeat", "fixture-b", 4);
+        await assert.rejects(a.call("importRules", input, true), /v2_fleet_required/);
+        await b.call("heartbeat", "fixture-b", 5);
+        const preview = await a.call("importRules", input, false);
+        assert.equal(preview.errors.length, 0);
+        assert.equal(preview.items.length, count);
+        const saved = await a.call("importRules", input, true);
+        await converge(b, saved.revision);
+        assert.equal((await Snapshot.findById(saved.revision).lean()).rules.length, size);
+        await b.call("pause");
+        await b.call("resume");
+        await converge(b, saved.revision);
+        assert.equal(await probe(b.port, path + (count - 1)), 403);
+        const restored = await a.call("publish", "restore", { revision: saved.revision, restore: revision });
+        await converge(b, restored.revision);
+        assert.equal(await probe(b.port, path + (count - 1)), 404);
+      }
     });
   }
 );

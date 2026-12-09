@@ -1,5 +1,4 @@
 const crypto = require("node:crypto");
-const { calculateObjectSize } = require("bson");
 const { setTimeout: delay } = require("node:timers/promises");
 const Snapshot = require("../models/UrlBlocklistSnapshot");
 const Delivery = require("../models/UrlBlocklistDelivery");
@@ -348,7 +347,7 @@ function status() {
   return {
     verified: verified < 0 ? null : verified,
     digest: verifiedDigest,
-    capability: 5,
+    capability: 6,
     checkedAt,
     lastError: lastError || (degraded ? "redis_unavailable" : ""),
     required,
@@ -468,7 +467,10 @@ async function preview(input) {
   if (method === "*" || !matcher.methods.includes(method)) invalid();
   const row = await head();
   const candidate = input.rule ? ruleInput(input.rule, input.rule.id || "preview") : null;
-  const candidateProtected = candidate ? matcher.protectedRule(candidate) : matcher.protectedRoute(sample.path);
+  const candidateProtected = candidate && matcher.protectedRule(candidate);
+  const protectedSample =
+    matcher.protectedRoute(sample.path) ||
+    (candidate && matcher.v2Only(candidate) && matcher.protectedRule({ path: sample.path, caseSensitive: false }));
   if (candidate) assertLayerCapability(candidate);
   const rules =
     candidate && !candidateProtected ? [...row.rules.filter(rule => rule.id !== candidate.id), candidate] : row.rules;
@@ -483,16 +485,23 @@ async function preview(input) {
         (rule.method === "*" || rule.method === method)
     )
     .flatMap(rule => rule.layers.filter(layer => layer !== "system"));
-  if (matcher.matches(sample.host, method, sample.path, matcher.compile(rules, row.whitelist)))
-    selections.unshift("system");
+  const match = rules => matcher.findMatch(sample.host, method, sample.path, matcher.compile(rules, row.whitelist));
+  const systemRule = match(rules);
+  const existing =
+    candidate && !candidateProtected && match([candidate])
+      ? match(row.rules.filter(rule => rule.id !== candidate.id))
+      : null;
+  if (systemRule) selections.unshift("system");
   return {
     ...sample,
     method,
     revision: row._id,
-    protected: candidateProtected,
+    protected: Boolean(protectedSample || candidateProtected),
     effects: effects(candidate?.path || sample.path),
     matches: [...new Set(selections)],
     localBlocks: matcher.matches(sample.host, method, sample.path),
+    systemRule: systemRule?.path ?? null,
+    sampleOverlap: existing?.path ?? null,
     providers: observedProviders(
       sample.host,
       row._id,
@@ -747,7 +756,7 @@ async function dashboard({ includeItems = true } = {}) {
     signals: signalQueue,
     ruleCounts: listing.summarize(row.rules),
     quarantine: require("./securityDefense").quarantineStatus(),
-    capacity: capacity.report(row.rules, row.capacity, hosts),
+    capacity: { ...capacity.report(row.rules, row.capacity, hosts), snapshot: capacity.snapshotBudget(row) },
     capacityPolicy: row.capacity || { total: null, hosts: [] },
     history,
     providers: Object.fromEntries(
@@ -777,13 +786,14 @@ async function assertV2Write(current, next) {
     !automation.same(current.capacity || null, next.capacity || null);
   const largeSnapshot = next.rules.length > capacity.legacySnapshotRuleLimit;
   if (!newTimed && !schemaChanged && !largeSnapshot && !next.rules.some(matcher.v2Only)) return;
+  const partialSnapshot = next.rules.some(matcher.partialWildcard);
   const old = new Map(current.rules.map(rule => [rule.id, rule]));
   const needsV2 = next.rules.some(rule => matcher.v2Only(rule) && !automation.same(rule, old.get(rule.id)));
-  if (!newTimed && !needsV2 && !schemaChanged && !largeSnapshot) return;
+  if (!newTimed && !needsV2 && !schemaChanged && !largeSnapshot && !partialSnapshot) return;
   await requireV2Fleet(
     current,
     reviewCapability({ ...next, automation: next.automation ?? current.automation }),
-    newTimed || needsV2 || schemaChanged
+    newTimed || needsV2 || schemaChanged || partialSnapshot
   );
 }
 
@@ -794,6 +804,7 @@ function edgeTimedRules(snapshot) {
 }
 
 function reviewCapability(snapshot) {
+  if (snapshot.rules.some(matcher.partialWildcard)) return 6;
   if (snapshot.rules.length > capacity.legacySnapshotRuleLimit) return 5;
   if (edgeTimedRules(snapshot).length) return 4;
   return snapshot.automation?.some(item => item.reviewRequired) ? 3 : 2;
@@ -860,7 +871,7 @@ async function snapshotCommit(req, current, next, details, guard, forceHost) {
   // The scheduler only disables expired rules. The delivery worker still checks the binding owner's rights.
   if (!expiring) for (const target of changed.values()) await authorizeTarget(req.user, target);
   row.intents = planned.intents;
-  if (calculateObjectSize(row) > 8 * 1024 * 1024) throw new AppError(413, "errors.validation");
+  if (capacity.snapshotBudget(row).remaining < 0) throw new AppError(413, "errors.validation");
   return audit.operation(req, details, async () => {
     guard.assert();
     let saved;
