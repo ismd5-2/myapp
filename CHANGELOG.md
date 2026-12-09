@@ -1,5 +1,8 @@
 ## Chưa phát hành
 
+- Standalone hỗ trợ xác minh phát hành từ repo public, kiểm tra bản mới và tự cập nhật app trên VPS đã đăng ký. Kênh tải chỉ chuyển sang bản đã ký sau khi nghiệm thu cài mới.
+- Cập nhật Mongoose, DOMPurify, Sharp và các dependency Engine.IO/WebSocket liên quan theo kết quả audit.
+
 - Admin → Nginx → HTTPS cấp chứng chỉ Let’s Encrypt cho tên miền riêng trỏ về VPS, tự kiểm tra gia hạn và hiển thị hạn dùng cùng kết quả gần nhất.
 
 - URL Blocklist bổ sung RE2 cho lớp Hệ thống với kiểm tra capability 7, hiển thị độ phủ và thời điểm số liệu Nginx/Cloudflare, bổ sung đối soát Cloudflare chỉ đọc, trạng thái lượt áp dụng và bản xem trước lưu giữ snapshot định kỳ.

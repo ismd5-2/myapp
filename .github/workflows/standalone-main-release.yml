@@ -1,0 +1,65 @@
+name: Standalone main release readiness
+
+on:
+  workflow_run:
+    workflows: ["CI", "QuangIT lab CI (quangpro)"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: standalone-release-readiness-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  readiness:
+    name: Verify exact CI and Lab for Standalone publication
+    if: >-
+      github.repository_id == '1414460988' && github.ref == 'refs/heads/main' &&
+      vars.QUANGIT_STANDALONE_AUTO_RELEASE_ENABLED == 'true' &&
+      (github.event_name == 'workflow_dispatch' ||
+       (github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.id == github.repository_id &&
+        github.event.workflow_run.head_branch == 'main' &&
+        github.event.workflow_run.head_sha == github.sha &&
+        contains(fromJSON('["push","workflow_dispatch"]'), github.event.workflow_run.event)))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify immutable Standalone source and test evidence
+        id: evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ github.sha }}
+        run: bash scripts/ci-production-gate.sh
+      - name: Record verified main release request
+        if: steps.evidence.outputs.deploy == 'true'
+        env:
+          LAB_RUN: ${{ steps.evidence.outputs.lab_run_id }}
+          LAB_ATTEMPT: ${{ steps.evidence.outputs.lab_run_attempt }}
+        run: |
+          jq -n --arg sha "$GITHUB_SHA" --arg repo "$GITHUB_REPOSITORY" \
+            --arg run "$GITHUB_RUN_ID" --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            --arg labRun "$LAB_RUN" --arg labAttempt "$LAB_ATTEMPT" \
+            '{schemaVersion:1,commit:$sha,repository:$repo,run:$run,attempt:$attempt,labRun:$labRun,labAttempt:$labAttempt}' \
+            > "$RUNNER_TEMP/standalone-release-request.json"
+      - uses: actions/upload-artifact@v4
+        if: steps.evidence.outputs.deploy == 'true'
+        with:
+          name: standalone-release-request-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/standalone-release-request.json
+          if-no-files-found: error
+          retention-days: 7

@@ -1,3 +1,28 @@
+## Verified channel rollout and automatic updates
+
+- Verify current-main CI and Lab before requesting an independently signed build.
+- Stage verified installer and OCI evidence. Activate the channel after a fresh
+  HTTPS installation and setup check for the exact signed commit.
+- Add enrollment and app-only automatic upgrades for compatible Standalone hosts.
+
+## Public and private GitHub release support
+
+- Select release evidence transport using the live repository visibility.
+  Public Actions artifacts carry portable candidate evidence. Private sources
+  retain the full Actions and private draft paths.
+- Bind current publishing to `ismd5-2/myapp` while verifying accepted
+  historical releases against their original issuer and image namespace.
+
+## Full-services profile preview
+
+- Add a read-only online installer preview for the planned host Nginx, the base
+  Standalone services and an optional VPS Manager based on the signed app image.
+  Fleet enrollment and candidate activation remain pending.
+- Allow checks and dry runs to pin the approved Git commit independently of the
+  channel pointer. Report the verified ZIP SHA-256 and expected runtime image refs.
+- Add a lab-only checkpoint probe for exact-image readiness and preservation of
+  database containers and volumes during app upgrade, reboot and rollback.
+
 ## Standalone 1.72.3 Ubuntu lab delivery — 2026-11-10
 
 The public `lab.quangit.pro/install.sh` channel serves existing signed source

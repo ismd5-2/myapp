@@ -1,3 +1,11 @@
+## GitHub repository visibility
+
+Standalone release supports both public and private visibility for repository
+ID `1414460988`. The publisher and online installer still require separate
+Sigstore proofs for the app and ZIP. Current releases use `ismd5-2/myapp`.
+Existing `ismd5/myapp` and `isbase64/myapp` releases keep their original
+issuer. See [evidence transport and publisher setup](GITHUB_PRIVATE_RELEASE.md).
+
 ## Private repository release update — 2026-11-04
 
 The owner keeps the repository private on its current plan. The publication
@@ -54,7 +62,7 @@ The existing native lab app remains on `6c66c04`, with its two users and nine
 volumes retained; activating the download channel does not upgrade that app.
 See [measured evidence](LAB_ACCEPTANCE_2026-11-10.md).
 
-The repository stays private as `isbase64/myapp`, immutable ID `1414460988`.
+The source repository has immutable ID `1414460988`.
 Publication remains manual/main-only with the independently signed permit and
 separate app/installer Sigstore proofs. The original bootstrap default remains
 `test.quangit.pro`; during its maintenance use the explicit lab transport below.
@@ -87,6 +95,16 @@ can use `sudo bash` for the final step; a root shell needs no sudo package.
 
 Use `--domain app.example.com` to supply the domain in advance. `--check` verifies
 the release without installing; `--dry-run --domain ...` previews the host plan.
+For an existing installation, `--check-update --domain ...` verifies the signed
+channel and compares it with the release reported by the local application's
+readiness probe. Run it as root to read the private installation checkpoint.
+Enroll a healthy VPS once with `--enroll-updates --domain ...`. Its local timer
+checks for signed releases hourly with up to ten minutes of jitter. The updater
+requires a descendant Git commit, an independently verified image, a verified
+backup and compatible database images and migration files. It replaces only the
+app container. An interrupted switch is rolled back on the next run. Review a
+failed release before retrying it. Pause local updates with
+`systemctl disable --now quangit-standalone-update.timer`.
 An unavailable or unverified release exits 3 before host-service changes. Download
 TLS verification is always enabled. The example's aaPanel `ipssl` option is not
 implemented; this installer uses a DNS hostname and a CA-verified certificate.
@@ -205,3 +223,28 @@ exact-head results belong to the PR. Real cold install, HTTPS, full application
 rollback remain separate measured acceptance. This release uses the owner-selected
 Ubuntu 24.04 scope; historical multi-OS results are not relabeled as this release
 passing a full matrix.
+
+## Phát hành từ main và tự cập nhật VPS
+
+Khi biến repo `QUANGIT_STANDALONE_AUTO_RELEASE_ENABLED` được bật, workflow
+**Standalone main release readiness** xác minh Fast CI và Lab của đúng commit.
+Máy publisher dùng lệnh `channel_rollout.py ... poll` dưới khóa riêng để lấy
+yêu cầu đã đạt, cấp permit Ed25519 cục bộ và dispatch workflow phát hành có sẵn.
+Bộ điều phối tải artifact của đúng lượt, đối chiếu bản Git sạch trên publisher,
+xác minh hai chứng thực Sigstore rồi ký và staging ZIP cùng OCI digest. Giữ
+`QUANGIT_STANDALONE_RELEASE_ENABLED` và khóa độc lập của publisher theo chính
+sách phát hành. GitHub Actions chỉ nhận permit ngắn hạn.
+
+Bước kiểm thử cài mới dùng một VPS sạch đã được duyệt. Trên máy thử, chạy
+`install.sh --candidate-commit SHA --experimental-lab --domain TÊN_MIỀN --json`
+theo điều kiện QA hiện có. Lưu JSON của lần cài mới bằng kênh riêng vào tệp
+receipt trên publisher. Lượt `poll` tiếp theo kiểm receipt đúng SHA, HTTPS,
+readiness và biểu mẫu `/setup`, rồi đổi `latest.json` bằng thao tác nguyên tử.
+Giữ lại pointer đã dùng nếu thiếu bằng chứng hoặc có bước lỗi. Có thể dùng các
+lệnh `dispatch`, `stage-release`, `stage-client`, `activate` khi xử lý từng bước.
+
+Máy publisher cần có GitHub CLI với quyền đọc bằng chứng và dispatch workflow,
+khóa công bố đã ghim, checkout sạch của đúng `main` cùng các digest Node,
+MongoDB và Redis đã duyệt. Chạy `poll --help` để xem các tham số. Thư mục chứa
+khóa, lock và receipt QA thuộc root. Lượt phát hành mới vẫn cần VPS canary và
+bằng chứng cài mới của đúng bản đã ký trước khi chuyển kênh.

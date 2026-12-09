@@ -15,9 +15,9 @@ import re
 import stat
 import subprocess
 import sys
-from online_install import REPOSITORY_ID
+from online_install import REPOSITORY, REPOSITORY_ID, TRUSTED_RELEASE_REPOSITORIES
 
-REPO = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp")
+REPO = os.environ.get("GITHUB_REPOSITORY", REPOSITORY)
 IMAGE_NAME = "ghcr.io/" + REPO.split("/", 1)[0] + "/quangit-standalone"
 SIGNER = REPO + "/.github/workflows/standalone-image-release.yml"
 SHA = re.compile(r"^[0-9a-f]{40}$")
@@ -50,7 +50,7 @@ def file_sha(path: Path) -> str:
 
 
 def validate_pins(args: argparse.Namespace) -> None:
-    if args.repository != REPO or args.github_repository != REPO:
+    if REPO not in TRUSTED_RELEASE_REPOSITORIES or args.repository != REPO or args.github_repository != REPO:
         raise ReleaseGateError("Release is restricted to the approved source repository")
     if getattr(args, "github_repository_id", None) != REPOSITORY_ID:
         raise ReleaseGateError("Release requires the approved immutable repository ID")

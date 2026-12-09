@@ -12,7 +12,7 @@ test(
     const vendor = require("../../services/codeEditorVendor");
     await vendor.ensure();
     const receipt = JSON.parse(await fs.readFile(path.join(vendor.directory, "build.json"), "utf8"));
-    assert.equal(receipt.dompurify, "3.4.17");
+    assert.equal(receipt.dompurify, require("../../package.json").dependencies.dompurify);
     const app = express();
     app.use("/vendor", express.static(vendor.directory));
     app.get("/", (_req, res) =>

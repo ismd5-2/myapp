@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import tarfile
+import tempfile
 import urllib.parse
 import urllib.request
 import urllib.error
@@ -19,9 +20,9 @@ import sys
 import fcntl
 import secrets
 
-_OWNER = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp").split("/", 1)[0]
-IMAGE = "ghcr.io/" + _OWNER + "/quangit-standalone"
-REPOSITORY = _OWNER + "/quangit-standalone"
+from oci_release import IMAGE_NAME as IMAGE
+
+REPOSITORY = IMAGE.removeprefix("ghcr.io/")
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 MANIFEST_TYPES = {
     "application/vnd.oci.image.index.v1+json",
@@ -247,22 +248,27 @@ def stage_mirror(layout: Path, digest: str, commit: str, public_root: Path) -> d
     if not release.is_dir() or release.is_symlink() or (public_root / "releases").is_symlink():
         raise MirrorError("Previously verified release directory required")
     destination = release / "oci"
-    destination.mkdir(mode=0o755)
-    destination.chmod(0o755)
-    blobs = destination / "blobs/sha256"
-    blobs.mkdir(parents=True, mode=0o755)
-    (destination / "blobs").chmod(0o755)
-    blobs.chmod(0o755)
-    for subject in graph["blobs"]:
-        name = subject.split(":", 1)[1]
-        with (layout / "blobs/sha256" / name).open("rb") as source, (blobs / name).open("xb") as output:
-            for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                output.write(chunk)
-            os.fchmod(output.fileno(), 0o644)
-    inspect_layout(destination, digest)  # verify copied bytes before registration
     lock = os.open(public_root / ".registry-publish.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if destination.is_symlink():
+            raise MirrorError("Registry release layout symlink rejected")
+        if not destination.exists():
+            with tempfile.TemporaryDirectory(prefix=".oci-stage-", dir=release) as work:
+                stage = Path(work) / "oci"
+                blobs = stage / "blobs/sha256"
+                blobs.mkdir(parents=True, mode=0o755)
+                for directory in (stage, stage / "blobs", blobs):
+                    directory.chmod(0o755)
+                for subject in graph["blobs"]:
+                    name = subject.split(":", 1)[1]
+                    with (layout / "blobs/sha256" / name).open("rb") as source, (blobs / name).open("xb") as output:
+                        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                            output.write(chunk)
+                        os.fchmod(output.fileno(), 0o644)
+                inspect_layout(stage, digest)
+                stage.rename(destination)
+        inspect_layout(destination, digest)
         target = public_root / "registry.json"
         if target.is_symlink():
             raise MirrorError("Registry inventory symlink rejected")
@@ -307,32 +313,21 @@ def main():
     parser = argparse.ArgumentParser(description="Read-only export of exact attested Application image")
     parser.add_argument("--image", required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument("--archive", type=Path, help="Also write a new gzip archive of the verified OCI graph")
     args = parser.parse_args()
     os.umask(0o077)
     if not args.image.startswith(IMAGE + "@") or not DIGEST.fullmatch(args.image[len(IMAGE) + 1 :]):
         raise MirrorError("Only the approved immutable app repository may be exported")
-    if (
-        not args.output.is_absolute()
-        or args.output.resolve() != args.output
-        or args.output.exists()
-        or args.archive.exists()
-    ):
+    paths = [args.output] if args.archive is None else [args.output, args.archive]
+    if any(not path.is_absolute() or path.resolve() != path or path.exists() for path in paths):
         raise MirrorError("Export paths must be new and absolute")
     registry = Registry(os.environ.get("GITHUB_ACTOR"), os.environ.get("GH_TOKEN"))
     report = export(registry, args.image.split("@", 1)[1], args.output)
-    write_archive(args.output, args.archive)
-    report["archiveSha256"] = sha_file(args.archive)
-    print(
-        json.dumps(
-            {
-                "rootDigest": report["rootDigest"],
-                "totalBytes": report["totalBytes"],
-                "archiveSha256": report["archiveSha256"],
-            },
-            sort_keys=True,
-        )
-    )
+    result = {"rootDigest": report["rootDigest"], "totalBytes": report["totalBytes"]}
+    if args.archive is not None:
+        write_archive(args.output, args.archive)
+        result["archiveSha256"] = sha_file(args.archive)
+    print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":

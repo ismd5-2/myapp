@@ -22,7 +22,7 @@ function identity() {
 }
 async function build() {
   const info = identity();
-  if (!require("semver").gte(info.dompurify, "3.4.17")) throw new Error("Unpatched editor sanitizer");
+  if (!require("semver").gte(info.dompurify, "3.5.0")) throw new Error("Unpatched editor sanitizer");
   fs.mkdirSync(output, { recursive: true });
   const result = await require("esbuild").build({
     absWorkingDir: root,
