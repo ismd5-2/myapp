@@ -99,10 +99,11 @@ function createRedisDriver(options = {}) {
   // A half-open TCP connection can remain "ready" while never answering.
   // Bound every command, discard that connection on timeout and never replay
   // queued cache writes on a recovered connection.
-  async function command(work) {
+  async function command(work, requestedDeadlineMs) {
+    const deadlineMs = requestedDeadlineMs ?? commandTimeoutMs;
     const connection = client;
     const controller = new AbortController();
-    const settings = { timeout: commandTimeoutMs, abortSignal: controller.signal };
+    const settings = { timeout: deadlineMs, abortSignal: controller.signal };
     const target = connection?.withCommandOptions?.(settings) || connection;
     let timer;
     try {
@@ -113,7 +114,7 @@ function createRedisDriver(options = {}) {
             const error = Object.assign(new Error("Redis command timeout"), { code: "CACHE_REDIS_TIMEOUT" });
             counters.timeouts += 1;
             controller.abort();
-            if (client === connection) {
+            if (client === connection && requestedDeadlineMs === undefined) {
               needsResync = true;
               synchronized = false;
               try {
@@ -133,7 +134,7 @@ function createRedisDriver(options = {}) {
               }
             }
             reject(error);
-          }, commandTimeoutMs);
+          }, deadlineMs);
         })
       ]);
     } finally {
@@ -141,15 +142,27 @@ function createRedisDriver(options = {}) {
     }
   }
 
-  async function evaluate(script, keys, args = []) {
+  async function evaluate(script, keys, args = [], deadlineMs) {
     try {
-      return await command((connection, settings) =>
-        connection.sendCommand(["EVAL", script, String(keys.length), ...keys, ...args.map(String)], settings)
+      return await command(
+        (connection, settings) =>
+          connection.sendCommand(["EVAL", script, String(keys.length), ...keys, ...args.map(String)], settings),
+        deadlineMs
       );
     } catch (error) {
       recordError(error);
       throw error;
     }
+  }
+
+  async function runSharedScript(namespace, script, keys, args, { deadlineMs, notify = false } = {}) {
+    if (!ready()) throw Object.assign(new Error("Core Redis is unavailable"), { code: "CACHE_REDIS_UNAVAILABLE" });
+    const scopedKeys = keys.map(name => prefix + ":shared:{" + prefix + ":" + namespace + "}:" + name);
+    if (notify) {
+      scopedKeys.push(channel);
+      args = [...args, JSON.stringify({ op: "namespace", namespace, source: instanceId, at: Date.now() })];
+    }
+    return evaluate(script, scopedKeys, args, deadlineMs);
   }
 
   const ACQUIRE =
@@ -616,6 +629,7 @@ function createRedisDriver(options = {}) {
     stats,
     ready,
     singleflightReady,
+    runSharedScript,
     acquire,
     renew,
     release,

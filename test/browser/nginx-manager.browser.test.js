@@ -12,7 +12,7 @@ const Draft = require("../../models/NginxDraft");
 const createApp = require("../../app");
 const { sessionCookies, until } = require("../helpers/core-client");
 test(
-  "Nginx five tabs, private draft, cancel/run, logs and teardown in twelve real Chromium layouts",
+  "Nginx six tabs, HTTPS certificates, private draft, cancel/run, logs and teardown in twelve real Chromium layouts",
   {
     skip: !process.env.NGINX_MONGO_URI,
     timeout: 360000
@@ -93,6 +93,25 @@ test(
           upstreams: ["app"],
           ports: [8089]
         };
+      if (action === "nginx-https") {
+        assert.equal(input.instance, "system");
+        return {
+          version: 1,
+          available: true,
+          ready: true,
+          renewalActive: true,
+          upstreams: ["app"],
+          items: [
+            {
+              domain: "site.example.org",
+              upstream: "app",
+              expiresAt: 2000000000,
+              lastCheckedAt: 1900000000,
+              result: "https_renewed"
+            }
+          ]
+        };
+      }
       if (action === "nginx-sources")
         return { items: [{ id: "c".repeat(24), kind: "access_log", label: "access.log" }] };
       if (action === "nginx-logs")
@@ -214,7 +233,7 @@ test(
             await page.goto(base + route, { waitUntil: "domcontentloaded" });
             await page.waitForSelector('[data-nginx-tab="history"]', { timeout: 45000 });
             await page.waitForSelector("[data-nginx-content] dl");
-            assert.equal(await page.$$eval("[data-nginx-tab]", rows => rows.length), 5);
+            assert.equal(await page.$$eval("[data-nginx-tab]", rows => rows.length), 6);
             if (lang === "vi" && width === 320 && theme === "light") {
               snapshotUnavailable = true;
               await click("refresh");
@@ -227,6 +246,13 @@ test(
             }
 
             assert.equal(await page.$('[data-nginx-tab="service"]'), null);
+            await tabClick("https");
+            await page.waitForFunction(() =>
+              document.querySelector("[data-nginx-content] tbody")?.textContent.includes("site.example.org")
+            );
+            assert.ok(await page.$("[data-nginx-content] form input[required]"));
+            await tabClick("overview");
+            await page.waitForSelector("[data-nginx-content] dl");
             const before = executions;
             await click("reload");
             await page.waitForSelector(".swal2-cancel", { visible: true }).catch(async error => {

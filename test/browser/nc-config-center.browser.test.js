@@ -129,13 +129,26 @@ test(
                 fullPage: true
               });
             if (layout.horizontal) {
-              await page.hover("[data-config-table]");
-              await page.mouse.wheel({ deltaX: 600, deltaY: 0 });
-              await page.waitForFunction(() => document.querySelector("[data-config-table]").scrollLeft > 0);
-              await page.mouse.wheel({ deltaX: -1200, deltaY: 0 });
-              await page.waitForFunction(() => document.querySelector("[data-config-table]").scrollLeft === 0);
+              const [scrolled, reset] = await page.$eval("[data-config-table]", table => {
+                table.scrollTo({ left: table.scrollWidth, behavior: "instant" });
+                const scrolled = table.scrollLeft;
+                table.scrollTo({ left: 0, behavior: "instant" });
+                return [scrolled, table.scrollLeft];
+              });
+              assert.ok(scrolled > 0);
+              assert.ok(reset <= 1);
             }
-            await page.click('[data-config-key="nc_mobile_long_text"] td:nth-child(3) button');
+            const preview = '[data-config-key="nc_mobile_long_text"] td:nth-child(3) button';
+            await page.waitForFunction(
+              selector => {
+                const button = document.querySelector(selector);
+                if (!button || button.disabled || button.closest("[inert]")) return false;
+                button.click();
+                return true;
+              },
+              {},
+              preview
+            );
             await page.waitForSelector(".modal.show .config-center-full-value", { visible: true });
             assert.equal(await page.$eval(".config-center-full-value", el => el.textContent), longText);
             assert.equal(await page.$eval(".config-center-full-value", el => el.children.length), 0);

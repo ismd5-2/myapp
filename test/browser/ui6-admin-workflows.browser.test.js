@@ -294,7 +294,7 @@ test(
       await coreView.page.screenshot({ path: "/tmp/ui6-database-390.png", fullPage: true });
       stage = "Core Events local calendar to UTC filter contract";
       limiter.reset();
-      assert.equal(await coreView.page.evaluate(() => App.navigate("/admin?tab=core&coreTab=jobs")), true);
+      assert.equal(await coreView.page.evaluate(() => App.navigate("/admin?tab=tasks&taskTab=events")), true);
       await coreView.page.waitForSelector("[data-ui3-core-events]");
       await coreView.page.waitForFunction(
         () =>

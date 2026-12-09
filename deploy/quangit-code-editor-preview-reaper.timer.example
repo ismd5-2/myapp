@@ -1,0 +1,10 @@
+[Unit]
+Description=Schedule cleanup of expired QuangIT private staging sessions
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

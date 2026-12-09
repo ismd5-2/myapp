@@ -220,6 +220,7 @@ jobs:
 
       - name: Run production public browser smoke
         if: matrix.suite == 'production-smoke'
+        timeout-minutes: 3
         run: |
           if [ -f scripts/ci-failure-report.js ]; then
             node scripts/ci-failure-report.js 'Production browser smoke' node scripts/ci-live-reporter.js browser

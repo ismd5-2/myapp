@@ -298,6 +298,21 @@ test("production updates correlate requests, verify the candidate, and accept cu
   assert.match(result.stdout, /production update assertions passed/);
 });
 
+test("Production CI observer binds public and private evidence to the applied App context", t => {
+  if (spawnSync("php", ["-v"]).status !== 0) return t.skip("PHP CLI is unavailable");
+  const result = spawnSync("php", ["test/fixtures/production-ci-observer.php"], { cwd: root, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.match(result.stdout, /production CI observer public\/private assertions passed/);
+
+  const denied = spawnSync("php", ["scripts/production-ci-observer.php"], {
+    cwd: root,
+    env: { ...process.env, SSH_ORIGINAL_COMMAND: "deploy" },
+    encoding: "utf8"
+  });
+  assert.equal(denied.status, 2, denied.stderr);
+  assert.equal(JSON.parse(denied.stdout).error.reason, "observer_command_denied");
+});
+
 test("production setup errors retain the failing detail without returning raw host diagnostics", () => {
   const service = require("../../services/systemUpdates");
   const err = service.hostFailure("production-setup stage issha4/myapp", "private token", {

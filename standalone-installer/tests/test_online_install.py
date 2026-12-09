@@ -345,6 +345,31 @@ class OnlineInstallerTest(unittest.TestCase):
         imported["workflow"].build_workflow.assert_not_called()
         imported["apply_engine"].apply.assert_not_called()
 
+    def test_check_update_compares_verified_channel_to_healthy_owned_installation(self):
+        statement, modules, args, imported = self.execution()
+        args.check, args.check_update = False, True
+        installed_commit = "c" * 40
+        imported["distribution"].verify_bundle.return_value["version"] = "1.102.0"
+        imported["install_recovery"] = MagicMock()
+        imported["install_recovery"].identity.return_value = (
+            {"commit": installed_commit},
+            {"state": "ready-local"},
+            {"appBinding": "127.0.0.1:39080", "release": {"version": "1.72.3"}},
+        )
+        with patch.object(client.importlib, "import_module", side_effect=imported.__getitem__), patch.object(
+            client.os, "geteuid", return_value=0
+        ):
+            result = client.execute(statement, modules, self.stage / "release.zip", args)
+            self.assertEqual(result["status"], "update-available")
+            self.assertEqual(result["installed"], {"version": "1.72.3", "commit": installed_commit})
+            self.assertEqual(result["available"], {"version": "1.102.0", "commit": self.commit})
+            self.assertFalse(result["changesApplied"])
+            imported["apply_engine"].ready.assert_called_once_with(39080, installed_commit)
+            imported["apply_engine"].ready.return_value = False
+            with self.assertRaisesRegex(client.InstallError, "did not pass readiness"):
+                client.execute(statement, modules, self.stage / "release.zip", args)
+        imported["apply_engine"].apply.assert_not_called()
+
     def test_signed_issuer_scopes_payload_validation_and_restores_ambient_repository(self):
         statement, modules, args, imported = self.execution()
 

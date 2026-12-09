@@ -128,6 +128,7 @@
       refreshController?.abort();
       refreshController = null;
       if (restoreFocus && active()) toggle.focus({ preventScroll: true });
+      if (active()) void refresh();
     };
     const setConnection = state => {
       connectionState = state;
@@ -194,7 +195,7 @@
     const schedulePoll = delay => {
       clearTimeout(pollTimer);
       pollTimer = null;
-      if (!active() || !isOpen || document.hidden) return;
+      if (!active() || document.hidden || (!isOpen && connectionState === "online")) return;
       pollTimer = setTimeout(() => void refresh(), delay);
     };
     async function refresh({ includeList = isOpen } = {}) {
@@ -205,21 +206,21 @@
       statusMessage.textContent = t("loading");
       const params = new URLSearchParams({ status: ACTIVE_STATUSES.join(","), limit: "5" });
       try {
-        const [summaryResponse, listResponse] = await Promise.all([
-          App.request("/api/admin/system/tasks/summary", { signal: refreshController.signal }),
+        const [summaryResponse, listResponse] = await Promise.allSettled([
+          App.request("/api/admin/system/tasks/summary", { signal: refreshController.signal }).then(response => {
+            if (active() && generation === requestGeneration) renderSummary(response.data);
+          }),
           includeList
             ? App.request("/api/admin/system/tasks/list?" + params.toString(), { signal: refreshController.signal })
             : Promise.resolve(null)
         ]);
         if (!active() || generation !== requestGeneration) return;
-        const summary = summaryResponse?.data || {};
-        renderSummary(summary);
-        if (listResponse) renderRows(Array.isArray(listResponse.data?.items) ? listResponse.data.items : []);
-        statusMessage.textContent = "";
-      } catch (error) {
-        if (!active() || generation !== requestGeneration || error?.name === "AbortError" || App.ui?.isAbort(error))
-          return;
-        statusMessage.textContent = t("load_error");
+        if (listResponse.status === "fulfilled" && listResponse.value) {
+          const items = listResponse.value.data?.items;
+          renderRows(Array.isArray(items) ? items : []);
+        }
+        statusMessage.textContent =
+          summaryResponse.status === "rejected" || listResponse.status === "rejected" ? t("load_error") : "";
       } finally {
         if (active() && generation === requestGeneration) schedulePoll(connectionState === "online" ? 60000 : 15000);
       }
@@ -229,20 +230,16 @@
       clearTimeout(refreshTimer);
       refreshTimer = setTimeout(() => void refresh(), 250);
     }
-    const onLiveChanged = () => {
-      if (isOpen) scheduleRefresh();
-    };
+    const onLiveChanged = scheduleRefresh;
     const onLiveState = state => {
       if (!active()) return;
       setConnection(state);
-      if (!isOpen) return;
       schedulePoll(state === "online" ? 60000 : 15000);
-      if (state === "online") scheduleRefresh();
     };
     const onLiveSnapshot = () => {
       if (!active()) return;
       setConnection("online");
-      if (isOpen) scheduleRefresh();
+      scheduleRefresh();
     };
     const onVisibilityChange = () => {
       if (document.hidden) {
@@ -255,7 +252,7 @@
         setConnection("offline");
         return;
       }
-      if (isOpen) void refresh();
+      void refresh();
     };
     const onOutsidePointer = event => {
       if (isOpen && !host.contains(event.target)) close();
@@ -293,6 +290,7 @@
       onSnapshot: onLiveSnapshot
     });
     if (!liveRelease) setConnection("offline");
+    void refresh();
 
     return () => {
       if (disposed) return;

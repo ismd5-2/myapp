@@ -65,7 +65,8 @@ test(
               toast: () => {
                 window.__toastCount++;
               },
-              ui: { remoteTable: () => ({ reload: async () => {}, destroy: () => {} }) },
+              adminUI: { tableText: key => key },
+              ui: { dataTable: () => ({ reload: async () => {}, destroy: () => {} }) },
               editors: { close: () => {} }
             };
           },

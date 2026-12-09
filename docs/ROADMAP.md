@@ -1,3 +1,23 @@
+## Trình quản lý Cloudflare · nghiệm thu
+
+Đối chiếu hai zone độc lập, nghiệm thu DNS, khôi phục, Nginx/HTTPS và xóa cache bằng hostname thử. Mở production theo quyền sau khi đạt các phép kiểm tra. [Điều kiện nghiệm thu](CLOUDFLARE_MANAGER.md)
+
+## Dùng lại Lab CI của PR · nghiệm thu — 2026-12-07
+
+Hoàn tất kiểm chứng [chính sách dùng lại Lab](CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07) theo các tình huống:
+
+- Lab đầy đủ trên PR cuối cùng và cây mã main trùng nhau: dùng đúng bằng chứng run ID/attempt, tiếp tục deploy mà không chạy lặp Lab.
+- Cây mã khác, workflow Lab thay đổi so với first parent, hoặc bằng chứng PR thiếu/không hợp lệ: gọi Lab release cho đúng target main.
+- GitHub API lỗi, lượt chạy/attempt thay đổi trong lúc xác minh, hoặc Lab main hiện hành chưa đạt: chặn dùng bằng chứng cũ và đối soát theo trạng thái thực tế.
+- Giữ Main Fast CI, Assistant theo phạm vi, provenance PR, các điều kiện production và Full CI thủ công; giữ giới hạn runner cho Editor App.
+- Ghi test, PR/head, SHA merge, run/attempt Lab đã dùng, Deploy, runtime SHA và health/readiness trong PR phát hành. Lượt đầu thay workflow đi qua fallback; không dùng kết quả fallback để tuyên bố đã nghiệm thu nhánh reuse.
+
+## Trung tâm phòng thủ · Nghiệm thu URL Blocklist
+
+Nghiệm thu đồng bộ tự động trên vhost Nginx Manager đã chuẩn bị, bằng chứng Cloudflare Security Events và tính bền vững qua deploy. Kiểm tra quyền ghi WAF, probe hostname Cloudflare proxied, đối chiếu Security Events và thử tắt/khôi phục trước khi bật lớp biên rộng hơn. Cấu hình ứng viên và điều kiện lọc log nằm trong [hướng dẫn URL Blocklist](URL_BLOCKLIST.md).
+
+Sau phát hành, đối chiếu capability 7, revision và digest trên các node phục vụ trước khi mở RE2. Thử probe đối chứng ở từng lớp, chuyển lớp hai chiều, TTL và rollback trên hostname cách ly. Đối chiếu bố cục Tổng quan và số liệu của các nguồn với Production sau phát hành. Xác minh nguồn tổng hợp riêng cho Nginx và Cloudflare, bao gồm mức độ bao phủ của mẫu, trước khi đưa số đếm của lớp biên vào biểu đồ.
+
 ## Website Crawler · nghiệm thu Chromium
 
 Chạy fixture Chromium có sandbox, xác minh mạng trực tiếp bị khóa, API/Socket.IO, hủy và ZIP offline. Đo mức tải song song HTTP/Chromium trên VPS đích trước khi bật cho nhóm thử nghiệm. [Phạm vi bản đầu](WEBSITE_CRAWLER.md#chromium-thử-nghiệm)

@@ -7,12 +7,18 @@ const path = require("node:path");
 const root = path.resolve(__dirname, "../..");
 const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf8"));
 
-test("sensitive source probes are rejected before application routing", () => {
+test("sensitive source probes are rejected before application routing", async () => {
   const middleware = require("../../middleware/sensitivePaths");
   for (const target of ["/.env", "/.env.local", "/@fs/.env", "/.git/config"]) {
     let nextCalled = false;
     const result = {};
-    const req = { path: target, ip: "127.0.0.1", log: { warn() {} } };
+    const req = {
+      path: target,
+      url: target,
+      headers: { host: "fixture.example.test" },
+      ip: "127.0.0.1",
+      log: { warn() {} }
+    };
     const res = {
       set(name, value) {
         result[name] = value;
@@ -31,7 +37,7 @@ test("sensitive source probes are rejected before application routing", () => {
         return this;
       }
     };
-    middleware(req, res, () => {
+    await middleware(req, res, () => {
       nextCalled = true;
     });
     assert.equal(nextCalled, false, target);
@@ -40,7 +46,7 @@ test("sensitive source probes are rejected before application routing", () => {
   }
 
   let normalNext = false;
-  middleware({ path: "/profile", ip: "127.0.0.1", log: { warn() {} } }, {}, () => {
+  await middleware({ path: "/profile", ip: "127.0.0.1", log: { warn() {} } }, {}, () => {
     normalNext = true;
   });
   assert.equal(normalNext, true);

@@ -1,7 +1,60 @@
+## Chưa phát hành
+
+- Standalone hỗ trợ xác minh phát hành từ repo public, kiểm tra bản mới và tự cập nhật app trên VPS đã đăng ký. Kênh tải chỉ chuyển sang bản đã ký sau khi nghiệm thu cài mới.
+- Cập nhật Mongoose, DOMPurify, Sharp và các dependency Engine.IO/WebSocket liên quan theo kết quả audit.
+
+- Admin → Nginx → HTTPS cấp chứng chỉ Let’s Encrypt cho tên miền riêng trỏ về VPS, tự kiểm tra gia hạn và hiển thị hạn dùng cùng kết quả gần nhất.
+
+- URL Blocklist bổ sung RE2 cho lớp Hệ thống với kiểm tra capability 7, hiển thị độ phủ và thời điểm số liệu Nginx/Cloudflare, bổ sung đối soát Cloudflare chỉ đọc, trạng thái lượt áp dụng và bản xem trước lưu giữ snapshot định kỳ.
+
+- URL Blocklist hỗ trợ wildcard trong một phần của đoạn đường dẫn ở lớp Hệ thống, hiển thị quy tắc khớp mẫu khi xem trước và cảnh báo mức sử dụng hạn mức cùng dung lượng snapshot.
+
+- URL Blocklist xác minh trực tiếp revision của worker Nginx và dấu kiểm của include. Dashboard hiển thị riêng revision của chính sách, revision đang chạy, tổng lượt chặn trong kỳ và số mốc có dữ liệu.
+
+- Code Editor luôn hiện nút **Xem trước trực tiếp**. Khi cần thiết lập, Admin có thể chạy tự động DNS, HTTPS và gateway cho `preview.quangit.pro` hoặc mở hướng dẫn cấu hình thủ công.
+
+- CI Admission Shadow ghi kết quả đánh giá và lý do trong Summary. Các lượt đang chờ bằng chứng hoặc bỏ qua sự kiện cũ hoàn tất bước báo cáo, còn lỗi đọc hoặc xử lý bằng chứng vẫn làm job thất bại.
+
+- Trình bày URL Blocklist V2 bằng tám tab trong Trung tâm phòng thủ. Tổng quan có các thẻ chỉ số, biểu đồ theo thời gian và trạng thái hạ tầng. Thống kê hiển thị riêng số đếm hoặc trạng thái của từng nguồn.
+
+- Kiểm thử cache CC3 và bộ render thông báo dùng đồng hồ kiểm soát. Fixture gói phụ thuộc LDR có tối đa 90 giây để hoàn tất. Ca kiểm thử addon cần phản hồi thành công dùng thời hạn thông thường của runner.
+
+- Chuyển toàn bộ bộ kiểm tra Lab bắt buộc sang runner GitHub-hosted với MongoDB replica set tạm và Chromium thật. Giữ tên check, các bộ test và điều kiện xác minh trước merge và phát hành.
+
+- Đưa đánh giá chỉ đọc CI Admission Shadow của repo public lên GitHub Actions. Lưu bộ cài Standalone Lab đã ký và image OCI theo đúng digest vào GitHub Releases để phục hồi khi đổi máy.
+
+- Thêm Cloudflare tại Hệ Thống Nâng Cao → Hạ tầng. Quản lý DNS nhiều zone, kiểm tra trạng thái phòng thủ, áp dụng cấu hình DNS có xem trước và lịch sử, tạo tên miền phụ có hồ sơ HTTPS Nginx, xóa cache theo URL qua Trung tâm tác vụ.
+
+- CI giữ Lab đầy đủ ở PR và xác minh cây mã, PR cùng lượt chạy/lần thử để dùng lại kết quả sau merge. Chỉ gọi Lab main khi mã hoặc workflow khác, hoặc chưa có bằng chứng hợp lệ; lỗi đọc GitHub và lượt Lab main chưa đạt tiếp tục chặn phát hành. Main CI và các bước xác minh production vẫn giữ. Kiểm thử làm mới cache dùng thời gian được kiểm soát để không phụ thuộc cửa sổ 30 ms trên runner. [Chính sách Lab CI](docs/CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07)
+
+- Danh sách chặn URL có tự đồng bộ với Nginx và Cloudflare khi lưu, tắt, xóa hoặc khôi phục quy tắc. Có công tắc tự thêm đường dẫn nhạy cảm đã duyệt, chọn độc lập từng lớp, ngoại lệ khi xóa và lịch sử áp dụng. [Hướng dẫn](docs/URL_BLOCKLIST.md#tự-động-hóa-theo-hostname)
+
+- Gộp hàng đợi và sự kiện hệ thống vào Trung tâm tác vụ. GitHub có danh sách riêng và mở chi tiết toàn màn hình khi chọn Xem. Bổ sung các lần chạy liên quan, dòng thời gian dùng nhãn vi/en và số tác vụ tự cập nhật trên header Admin.
+
+- Nginx Manager có thể tự nạp lại include URL Blocklist từ bản đã xác minh khi container ứng dụng Production khởi động và tệp quản lý bị thiếu. Tùy chọn được bật theo hostname trong policy của host.
+
+- Thêm tab Danh sách chặn URL, lớp Hệ thống với snapshot MongoDB đồng bộ qua cache QuangIT, bản nháp XML-RPC và cấu hình xem trước cho Nginx/Cloudflare. Bổ sung áp dụng và đối soát qua Nginx Manager trên vhost đã chuẩn bị, cùng đồng bộ rule Cloudflare theo quyền sở hữu và phiên bản. [Hướng dẫn URL Blocklist](docs/URL_BLOCKLIST.md)
+
+## 1.98.1 — Tự động bảo vệ đường dẫn nhạy cảm
+
+- Sau khi bật tự động hóa theo hostname, Danh sách chặn URL nhận đường dẫn nhạy cảm được bộ dò xác nhận ngay cả khi danh mục để trống.
+- Trung tâm phòng thủ cách ly IP 300 phút từ lần dò thứ 11 trong 10 phút. Thẻ Giới hạn request mặc định thu gọn.
+
+## 1.97.0 — Quan sát CI qua GitHub App
+
+- Production có forced command riêng để đọc bằng chứng CI của repository Public hoặc Private đã áp dụng. Phiên broker xác minh App, biên nhận kết nối và danh tính repository, cấp token đọc giới hạn theo đúng ID và giữ token trên máy Production.
+- Scheduler có chế độ GitHub App, cô lập công việc theo repository và chỉ công bố kết quả khi context được broker xác nhận. `status` và `retention-plan` đọc snapshot mà không mở SQLite.
+- Admin hiển thị revision nguồn/App đang áp dụng, revision quangpro đã xác nhận, SHA runtime và trạng thái receiver, scheduler, timer từ snapshot đã ký.
+- Bộ cài tự chuẩn bị khóa SSH chuyên dụng cho observer nếu còn thiếu. Cấu hình được ghi sau khi broker xác nhận kết nối và được giữ khi chạy lại.
+- Pipeline AWS cài broker và bộ cài SSH từ đúng commit phát hành, đồng thời lưu hai tệp trong quy trình phục hồi runtime.
+- Provisioning có thể thêm tuyến HTTPS cho webhook CI vào virtual host Lab hiện có và tự khôi phục nếu kiểm tra Nginx hoặc receiver thất bại.
+- Bộ cài thử lại kiểm tra HTTPS trong thời gian Nginx nạp cấu hình mới, tránh khôi phục tuyến quá sớm.
+
 ## 1.96.2 — Tiến độ CI trong Trung tâm tác vụ
 
 - CI, Full CI và Quangpro Lab CI hiển thị job, bước, thời điểm bắt đầu, số bước hoặc job đã xử lý, phần trăm và thời gian dự kiến hoàn thành khi có đủ dữ liệu.
 - Chi tiết tác vụ dẫn tới đúng nhật ký job GitHub và hiển thị thông báo lỗi đã lọc của từng job, gồm tên bài kiểm thử và lỗi assertion khi runner ghi nhận.
+- Sửa các bài kiểm thử hồi quy Full CI, giới hạn thời gian bước kiểm tra trình duyệt Production và hiển thị đúng thời điểm, tiến độ cùng nhật ký lỗi trong Trung tâm tác vụ.
 
 ## 1.96.1 — Readiness riêng cho VPS Fleet
 

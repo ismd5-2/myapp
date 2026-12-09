@@ -10,7 +10,9 @@ const ejs = require("ejs");
 const navigation = require("./pageNavigation");
 const registration = require("./registrationPolicy");
 
-const ROOT = path.join(__dirname, "..", "views");
+const preview = process.env.STAGING_SANDBOX === "true" && process.env.CODE_EDITOR_PREVIEW_SANDBOX === "true";
+const cache = process.env.NODE_ENV === "production" && !preview;
+const ROOT = preview ? "/seed/current/views" : path.join(__dirname, "..", "views");
 const THEME = path.join(ROOT, "themes", "default");
 
 function safeName(value) {
@@ -108,7 +110,7 @@ function commonData(req, data = {}) {
 async function render(group, name, data = {}) {
   const file = viewPath(group, name);
   if (!file || !fs.existsSync(file)) throw new AppError(404, "errors.view_not_found");
-  return ejs.renderFile(file, data, { cache: process.env.NODE_ENV === "production" });
+  return ejs.renderFile(file, data, { cache });
 }
 const PAGE_MAP = {
   home: "home/content",
@@ -134,7 +136,7 @@ async function renderLegacyFile(name, data) {
   const html = await ejs.renderFile(file, data, {
     root: THEME,
     views: [THEME],
-    cache: process.env.NODE_ENV === "production"
+    cache
   });
   return require("./systemPageAppearance").render(html, data);
 }
@@ -152,15 +154,11 @@ async function renderSection(section, data = {}) {
 async function renderModal(modal, data = {}) {
   const legacy = path.join(THEME, "modals", `${modal}.ejs`);
   return fs.existsSync(legacy)
-    ? ejs.renderFile(legacy, data, { views: [THEME], cache: process.env.NODE_ENV === "production" })
+    ? ejs.renderFile(legacy, data, { views: [THEME], cache })
     : renderLegacyFile("modals/default", data);
 }
 async function renderLayout(body, data = {}) {
-  return ejs.renderFile(
-    path.join(THEME, "container.ejs"),
-    { ...data, body },
-    { views: [THEME], cache: process.env.NODE_ENV === "production" }
-  );
+  return ejs.renderFile(path.join(THEME, "container.ejs"), { ...data, body }, { views: [THEME], cache });
 }
 async function renderPageFull(page, data = {}) {
   if (page === "maintenance") return renderLegacyFile("error/maintenance", data);
@@ -169,7 +167,7 @@ async function renderPageFull(page, data = {}) {
   const legacy = { ...data, systemData: { ...data.systemData, render_content: mapped } };
   return ejs.renderFile(path.join(THEME, "container.ejs"), legacy, {
     views: [THEME],
-    cache: process.env.NODE_ENV === "production"
+    cache
   });
 }
 function page(pageName, title, options = {}) {

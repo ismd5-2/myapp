@@ -600,16 +600,46 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       if (!active()) return;
       const d = response?.data || response;
       if (!d.available) {
-        const messages = { stale: "snapshot_expired", disabled: "coordinator_disabled" };
+        const messages = {
+          stale: "snapshot_expired",
+          disabled: "coordinator_disabled",
+          observer_sync_pending: "observer_sync_pending",
+          observer_context_unavailable: "observer_context_unavailable"
+        };
         showCoordinatorStatus(Object.hasOwn(messages, d.reason) ? messages[d.reason] : "snapshot_untrusted");
+        if (d.observerDesired?.available)
+          coordinatorResult.append(
+            node(
+              "div",
+              ciText("observer_desired", {
+                repository: d.observerDesired.repository,
+                revision: d.observerDesired.sourceRevision,
+                app: d.observerDesired.appId
+              }),
+              "mt-2 text-break"
+            )
+          );
+        if (d.observerReason || d.observerDesired?.reason)
+          coordinatorResult.append(
+            node(
+              "div",
+              deploymentReason(d.observerReason || d.observerDesired.reason) ||
+                d.observerReason ||
+                d.observerDesired.reason,
+              "mt-2 text-warning text-break"
+            )
+          );
         return;
       }
       const fmt = value => (value == null ? ciText("unknown") : String(value));
       const state =
-        d.schedulerHealth === "ok" && d.receiver === "active"
+        d.schedulerHealth === "ok" && d.receiver === "active" && (d.schema === 1 || d.schedulerWaiting)
           ? ["coordinator_healthy", "badge-light-success"]
           : ["coordinator_attention", "badge-light-warning"];
-      const pending = d.queue.filter(entry => !["finished", "expired", "stale"].includes(entry.phase)).length;
+      const pending =
+        d.schema === 2
+          ? fmt(d.receipts?.pending)
+          : d.queue.filter(entry => !["finished", "expired", "stale"].includes(entry.phase)).length;
       const indicators = node("div", "", "d-flex flex-wrap align-items-center gap-3 mb-2");
       indicators.append(
         node("span", ciText(state[0]), "badge " + state[1]),
@@ -642,6 +672,56 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         ),
         node("div", ciText("recent_recovery_plans") + fmt(d.recovery?.length))
       );
+      if (d.schema === 2) {
+        const when = timestamp => (timestamp ? date(new Date(timestamp * 1000).toISOString()) : ciText("unknown"));
+        const revision = value => `${fmt(value.sourceRevision)} / ${fmt(value.appRevision)}`;
+        coordinatorResult.append(
+          node(
+            "div",
+            ciText("observer_repository", {
+              repository: d.context.repository,
+              visibility: ciText("observer_" + d.context.visibility),
+              app: d.context.appId
+            }),
+            "text-break"
+          )
+        );
+        if (d.schedulerWaiting) coordinatorResult.append(node("div", ciText("observer_waiting")));
+        coordinatorDiagnostics.append(
+          node(
+            "div",
+            ciText("observer_revisions", {
+              desired: revision(d.observerDesired),
+              applied: revision(d.context),
+              time: when(d.context.verifiedAt)
+            })
+          ),
+          node(
+            "div",
+            ciText("observer_runtime", { sha: fmt(d.scheduler.runtimeSha), success: when(d.scheduler.lastSuccessAt) })
+          ),
+          node("div", ciText("observer_timer", { active: d.timer.active, sub: d.timer.sub, file: d.timer.fileState })),
+          node(
+            "div",
+            ciText("observer_service", {
+              active: d.schedulerUnit.active,
+              result: d.schedulerUnit.result,
+              exit: fmt(d.schedulerUnit.exit)
+            })
+          )
+        );
+        if (d.scheduler.reasonCode)
+          coordinatorDiagnostics.append(
+            node(
+              "div",
+              ciText("observer_failure", {
+                stage: d.scheduler.stage,
+                reason: deploymentReason(d.scheduler.reasonCode) || d.scheduler.reasonCode
+              }),
+              "text-warning"
+            )
+          );
+      }
       const entries = node("ul", "", "mt-2 mb-0 ps-5");
       for (const e of d.queue)
         entries.append(

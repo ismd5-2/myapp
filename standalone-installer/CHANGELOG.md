@@ -1,3 +1,10 @@
+## Verified channel rollout and automatic updates
+
+- Verify current-main CI and Lab before requesting an independently signed build.
+- Stage verified installer and OCI evidence. Activate the channel after a fresh
+  HTTPS installation and setup check for the exact signed commit.
+- Add enrollment and app-only automatic upgrades for compatible Standalone hosts.
+
 ## Public and private GitHub release support
 
 - Select release evidence transport using the live repository visibility.

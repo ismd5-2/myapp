@@ -94,17 +94,22 @@ test(
       };
       let list = await reader.request(path + "?limit=100");
       assert.equal(list.status, 200);
-      assert.equal(list.payload.data.items.length, 10);
       const credentialTotal = list.payload.data.total;
       assert.ok(credentialTotal >= 19);
-      const page2 = await reader.request(path + "?page=2");
-      assert.equal(page2.status, 200);
-      assert.equal(page2.payload.data.items.length, Math.min(10, credentialTotal - 10));
-      if (credentialTotal > 20) {
-        const page3 = await reader.request(path + "?page=3");
-        assert.equal(page3.status, 200);
-        assert.equal(page3.payload.data.items.length, credentialTotal - 20);
+      assert.equal(list.payload.data.limit, 100);
+      assert.equal(list.payload.data.items.length, Math.min(100, credentialTotal));
+      const pagedIds = [];
+      for (let page = 1; page <= Math.ceil(Math.min(100, credentialTotal) / 10); page++) {
+        const result = await reader.request(path + "?page=" + page);
+        assert.equal(result.status, 200);
+        assert.equal(result.payload.data.limit, 10);
+        assert.equal(result.payload.data.items.length, Math.min(10, credentialTotal - pagedIds.length));
+        pagedIds.push(...result.payload.data.items.map(item => item.id));
       }
+      assert.deepEqual(
+        pagedIds,
+        list.payload.data.items.map(item => item.id)
+      );
       assert.equal((await outsider.request(path)).status, 403);
       let smtp = await find(reader, "smtp_password");
       assert.equal(smtp.mask, "••••••••");

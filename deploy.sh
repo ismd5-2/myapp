@@ -556,6 +556,8 @@ if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/production-updates.php" /www/server/app-update/production-updates.php
     install -m 0600 "$APP_DIR/scripts/production-provision.php" /www/server/app-update/production-provision.php
     install -m 0600 "$APP_DIR/scripts/production-app.php" /www/server/app-update/production-app.php
+    install -m 0600 "$APP_DIR/scripts/production-ci-observer.php" /www/server/app-update/production-ci-observer.php
+    install -m 0600 "$APP_DIR/scripts/setup-ci-observer-ssh.py" /www/server/app-update/setup-ci-observer-ssh.py
     install -m 0600 "$APP_DIR/scripts/production-profiles.php" /www/server/app-update/production-profiles.php
     install -m 0644 "$APP_DIR/scripts/quangit-profile-cleanup.service" /etc/systemd/system/quangit-profile-cleanup.service
     install -m 0644 "$APP_DIR/scripts/quangit-profile-cleanup.timer" /etc/systemd/system/quangit-profile-cleanup.timer
@@ -571,6 +573,9 @@ if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/nginx-manager-host.py" /www/server/app-update/nginx-manager-host.py
     install -m 0600 "$APP_DIR/scripts/admin-operations-agent.php" /www/server/app-update/admin-operations-agent.php
     install -m 0600 "$APP_DIR/scripts/admin-operations-source.php" /www/server/app-update/admin-operations-source.php
+    install -m 0600 "$APP_DIR/scripts/code-editor-preview.php" /www/server/app-update/code-editor-preview.php
+    install -m 0600 "$APP_DIR/scripts/code-editor-preview-setup.php" /www/server/app-update/code-editor-preview-setup.php
+    install -m 0600 "$APP_DIR/scripts/code-editor-preview-gateway.cjs" /www/server/app-update/code-editor-preview-gateway.cjs
     install -m 0600 "$APP_DIR/scripts/code-editor-tools.php" /www/server/app-update/code-editor-tools.php
     install -m 0600 "$APP_DIR/scripts/code-editor-publish.php" /www/server/app-update/code-editor-publish.php
     install -m 0600 "$APP_DIR/scripts/admin-assistant-patch.php" /www/server/app-update/admin-assistant-patch.php

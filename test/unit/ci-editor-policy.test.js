@@ -8,6 +8,17 @@ const {
   mergedEditor,
   editorRunEvidence
 } = require("../../scripts/ci-editor-policy.cjs");
+
+// The baseline fixtures exercise the fallback identity. Hosted CI also receives
+// the live App identity, which must not replace the fixture for these tests.
+const inheritedIdentity = process.env.QUANGIT_EDITOR_APP_IDENTITY;
+test.before(() => {
+  delete process.env.QUANGIT_EDITOR_APP_IDENTITY;
+});
+test.after(() => {
+  if (inheritedIdentity !== undefined) process.env.QUANGIT_EDITOR_APP_IDENTITY = inheritedIdentity;
+});
+
 const sha = "a".repeat(40),
   base = "b".repeat(40),
   merge = "c".repeat(40),

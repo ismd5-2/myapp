@@ -1,0 +1,19 @@
+{
+  "url_blocklist": {
+    "stats_partial_count": "{{count}} đã ghi nhận · một phần",
+    "stats_partial_coverage": "Một số mốc hoặc nguồn chưa có đủ độ phủ.",
+    "stats_data_as_of": "Dữ liệu nguồn đến {{time}}",
+    "stats_reason_edge_not_configured": "Nguồn biên chưa có kết nối khả dụng.",
+    "stats_reason_edge_readback_missing": "Chưa có bản ghi áp dụng đã xác minh cho nguồn đang chọn.",
+    "stats_reason_analytics_read_failed": "Cloudflare Analytics chưa trả dữ liệu dùng được. Kiểm tra quyền Analytics Read và kết nối zone.",
+    "stats_reason_collector_unavailable": "Bộ thu Nginx chưa có snapshot hiện tại.",
+    "stats_reason_redis_unavailable": "Chưa đọc được thống kê Hệ thống từ Redis.",
+    "match_regex": "Biểu thức chính quy (RE2)",
+    "regex_help": "Chọn hostname và bắt đầu bằng một đoạn cố định, ví dụ /files/[a-z]+\\.zip. RE2 khớp toàn bộ đường dẫn ở lớp Hệ thống. Mỗi hostname có tối đa 16 biểu thức.",
+    "regex_limit": "Đã chạm hạn mức 16 biểu thức mỗi hostname hoặc 128 biểu thức mỗi snapshot.",
+    "edge_readback_stale": "Cấu hình Cloudflare chưa được đối soát gần đây",
+    "delivery_attempts": "Lần áp dụng {{current}}/{{total}}",
+    "delivery_lease": "Worker giữ tác vụ đến {{time}}"
+  },
+  "guideSteps": "Để dùng biểu thức chính quy, chọn RE2 và bắt đầu bằng đoạn cố định như /files/. Lớp Hệ thống khớp toàn bộ đường dẫn. Kiểm tra mọi node phục vụ đều xác nhận capability 7. Trong Thống kê, mốc có độ phủ một phần chỉ ghi nhận một phần thời gian hoặc nguồn."
+}

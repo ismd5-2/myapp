@@ -17,7 +17,7 @@ Phạm vi mã nguồn: `public/js/admin.js` (nhóm `system`), `public/js/admin/s
 | ID | Menu | Renderer/source | Quyền đọc điển hình |
 | --- | --- | --- | --- |
 | `defense` | Phòng vệ bảo mật | `security-defense.js` | `security.read` |
-| `tasks` | Tác vụ hệ thống | `system-tasks.js`, `task-center-v2.js` | `system.read` hoặc `tasks.read` + quyền danh mục tương ứng |
+| `tasks` | Trung tâm tác vụ | `system-tasks.js`, `task-center-v2.js`, `task-center-operations.js` | `system.read` hoặc `tasks.read` + quyền danh mục tương ứng. `jobs.read` mở Hàng đợi và Sự kiện hệ thống. |
 | `docker` | Docker | `admin-docker*.js` | `docker.read` |
 | `updates` | Cập nhật / Full CI | `admin-updates.js` | `updates.read` |
 | `mobileApp` | Mobile App | `admin/mobile-app.js` | `settings.read` |
@@ -36,6 +36,10 @@ Phạm vi mã nguồn: `public/js/admin.js` (nhóm `system`), `public/js/admin/s
 Phần Hệ Thống Nâng Cao (`/admin?tab=core`) có trang hướng dẫn **khác**, xem `docs/ADMIN_CORE_USER_GUIDE.md` và `core_help.*`. Không trộn hai hệ thống.
 
 ### 2.1. Trung tâm tác vụ hợp nhất v2
+
+- **Tác vụ** theo dõi các công việc hệ thống. **Hàng đợi hệ thống** giữ bộ lọc, Test Queue và thao tác CoreJob theo quyền. **Sự kiện hệ thống** tra cứu riêng theo request ID, correlation ID, tài nguyên và thời gian.
+- **GitHub** có danh sách lượt Actions riêng. Chọn **Xem** để mở toàn màn hình, rồi dùng **Các bước** để xem job và lỗi, **Sự kiện** để đọc các mốc vòng đời và log, hoặc **Quan hệ** để tra tác vụ liên kết và lần chạy khác. Bấm **Đóng** hoặc phím Escape để quay lại vị trí đang xem.
+- Lối tắt trên header đọc số đang hoạt động khi vào Admin. Số cập nhật bằng socket khi bảng lối tắt đang đóng. Khi mở bảng, danh sách rút gọn được tải theo quyền hiện hành.
 
 - `system.read` hoặc `tasks.read` cùng quyền category cần thiết mới cho đọc; delegated user chỉ thấy loại được cấp. Event/step cần `system.read` hoặc `tasks.logs.read`; chẩn đoán cần `system.read` hoặc `tasks.diagnostics`; cài đặt cần `system.write` hoặc `tasks.settings`; archive cần `system.write` + `trash.write`.
 - Summary, list, details, event timeline, steps và relations là projection. Adapter đang hoạt động là CoreJob/CronRun; `unavailable` không chứng minh engine không có tác vụ. Luôn đối chiếu với màn hình/engine native. Khi khôi phục Database, Task Center được giữ lại thay vì quay về bản sao lưu; trên Database mới, lịch sử/cài đặt không được nhập. Bản ghi cũ được đánh dấu dữ liệu cũ và cảnh báo kiểm tra vẫn hiện sau rollback; đối chiếu công việc native và tác động bên ngoài. Bảo trì không nhất thiết dừng worker.

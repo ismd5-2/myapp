@@ -1,3 +1,7 @@
+## Trung tâm tác vụ
+
+Hệ thống → Tác vụ & lịch chạy dùng một mục Trung tâm tác vụ cho danh sách chung, hàng đợi CoreJob, lượt GitHub và sự kiện hệ thống. Đường dẫn cũ `/admin?tab=core&coreTab=jobs` mở Hàng đợi hệ thống và giữ bộ lọc. Tài khoản có `jobs.read` vẫn vào được hàng đợi và sự kiện.
+
 ## API consolidation — 1.67.0
 
 API Monitoring moved from System/Monitoring into Advanced/API & integrations and embeds the previous API management view. The api metadata entry is a compatibility alias, excluded from visible menus; coreTab=api opens the management tab of the unified screen. The inventory retains38identifiers for compatibility,37visible entries; System15tools, Advanced20visible tools (21identifiers including the alias). Six groups in each area remain. No key-management backend permission is bypassed.

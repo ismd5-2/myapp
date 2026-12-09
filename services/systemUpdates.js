@@ -83,9 +83,14 @@ async function available() {
 
 const editorSubmission = /^editor-(publish|apply|check) [a-f0-9]{24} [a-f0-9]{40}$/;
 
+const editorPreview =
+  /^editor-preview [a-f0-9]{32} (config|start|state|sync|stop|provision-check|provision-status|provision)$/;
+
 function allowed(command) {
   return (
-    /^admin-operations nginx-(snapshot|config|sources|logs|preview|execute|receipt)$/.test(command) ||
+    /^admin-operations nginx-(snapshot|config|https|sources|logs|preview|execute|receipt|blocklist-bootstrap|blocklist-counts)$/.test(
+      command
+    ) ||
     /^admin-operations (snapshot|incident-nginx-check|incident-nginx-apply|capacity-reserve|capacity-release|cleanup-preview|cleanup-execute|branches|compare|staging-start|staging-state|staging-stop|dependency-scan)$/.test(
       command
     ) ||
@@ -94,6 +99,7 @@ function allowed(command) {
     command === "update-email-status" ||
     command === "assistant-status" ||
     editorSubmission.test(command) ||
+    editorPreview.test(command) ||
     /^editor-status [a-f0-9]{24}$/.test(command) ||
     command === "editor-source-head" ||
     /^editor-source [a-f0-9]{40} (0|[1-9][0-9]{0,8})$/.test(command) ||
@@ -459,10 +465,12 @@ function setupEnvelope(data) {
 async function run(command, input = "") {
   if (!allowed(command)) throw new AppError(400, "errors.validation");
   const submitsEditor = editorSubmission.test(command);
+  const previewsEditor = editorPreview.test(command);
   if (
     typeof input !== "string" ||
     (input &&
       !submitsEditor &&
+      !previewsEditor &&
       !["github-center-issue", "github-center-action", "github-center-detail"].includes(command) &&
       !command.startsWith("assistant-patch ") &&
       !command.startsWith("editor-tools ") &&
@@ -470,13 +478,15 @@ async function run(command, input = "") {
       !command.startsWith("admin-operations "))
   )
     throw new AppError(400, "errors.validation");
-  const inputLimit = submitsEditor
-    ? require("./adminEditorPolicy").cap(20 * 1024 * 1024)
-    : command.startsWith("editor-tools ")
-      ? 20 * 1024 * 1024
-      : command.startsWith("production-app ")
-        ? 24576
-        : 196608;
+  const inputLimit = previewsEditor
+    ? 18 * 1024 * 1024
+    : submitsEditor
+      ? require("./adminEditorPolicy").cap(20 * 1024 * 1024)
+      : command.startsWith("editor-tools ")
+        ? 20 * 1024 * 1024
+        : command.startsWith("production-app ")
+          ? 24576
+          : 196608;
   if (Buffer.byteLength(input) > inputLimit) {
     if (submitsEditor) throw new AppError(413, "code_editor.release_publish_limit");
     throw new AppError(400, "errors.validation");
@@ -509,21 +519,27 @@ async function run(command, input = "") {
     };
     const timeout = setTimeout(
       () => finish(new AppError(504, "errors.timeout")),
-      command.startsWith("production-setup ") ||
-        command.startsWith("production-app ") ||
-        command.startsWith("production-profiles ") ||
-        command.startsWith("production-source ") ||
-        command.startsWith("production-repositories ")
-        ? 180000
-        : command === "production-status" || command === "production-setup-status"
-          ? 55000
-          : command === "admin-operations nginx-preview"
-            ? 65000
-            : command === "admin-operations nginx-config"
-              ? 40000
-              : command === "admin-operations incident-nginx-apply"
-                ? 45000
-                : 30000
+      previewsEditor
+        ? command.endsWith(" provision-status")
+          ? 8000
+          : 240000
+        : command.startsWith("production-setup ") ||
+            command.startsWith("production-app ") ||
+            command.startsWith("production-profiles ") ||
+            command.startsWith("production-source ") ||
+            command.startsWith("production-repositories ")
+          ? 180000
+          : command === "production-status" || command === "production-setup-status"
+            ? 55000
+            : command === "admin-operations nginx-blocklist-bootstrap"
+              ? 125000
+              : command === "admin-operations nginx-preview"
+                ? 65000
+                : command === "admin-operations nginx-config"
+                  ? 40000
+                  : command === "admin-operations incident-nginx-apply"
+                    ? 45000
+                    : 30000
     );
     timeout.unref?.();
 

@@ -316,14 +316,22 @@ test(
     const SystemLog = require("../../models/SystemLog");
     const Task = require("../../models/SystemTask");
     const Incident = require("../../models/Incident");
+    const Evidence = require("../../models/IncidentEvidence");
+    const AlertPolicy = require("../../models/JournalAlertPolicy");
     const Notification = require("../../models/Notification");
     const safePermissions = require("../../services/notification");
     const journalAlerts = require("../../services/journalAlerts");
     const retention = require("../../services/retention");
-    await mongoose.connect(uri.replace(/app_ci$/, "app_ci_journal_phase2"));
+    await mongoose.connect(uri.replace(/app_ci$/, "app_ci_journal_phase2"), { autoIndex: false, autoCreate: false });
     const server = require("node:http").createServer(createApp());
     try {
       await mongoose.connection.dropDatabase();
+      // Finish index creation before the fixture starts writing transactions.
+      await Promise.all(
+        [AuditLog, Task, SystemLog, Incident, Evidence, AlertPolicy, Notification, User].map(model =>
+          model.createIndexes()
+        )
+      );
       globalThis.configs = Object.freeze({
         setup_completed: true,
         analytics_enabled: false,
@@ -395,16 +403,19 @@ test(
         },
         { time: ago(11), level: "warn", message: "Old event" }
       ]);
+      // Restrict fixture assertions to the historical window. Requests to the
+      // journal can themselves add current log entries with no release SHA.
+      const windowQuery = "&to=" + encodeURIComponent(ago(5).toISOString());
       const exact = await request("/system/logs?page=1&nodeId=node-b&serviceRole=worker&releaseSha=" + afterSha);
       assert.deepEqual(
         exact.data.items.map(row => row._id),
         [String(effectB._id)]
       );
       assert.deepEqual(
-        (await request("/system/logs?page=1&releaseSha=unknown")).data.items.map(row => row._id),
+        (await request("/system/logs?page=1&releaseSha=unknown" + windowQuery)).data.items.map(row => row._id),
         [String(legacy._id)]
       );
-      const groups = await request("/system/logs/groups?page=1");
+      const groups = await request("/system/logs/groups?page=1" + windowQuery);
       assert.equal(groups.data.total, 2);
       assert.equal(groups.data.ungrouped, 1);
       assert.equal(groups.data.items.find(row => row.group === causeKey).nodeCount, 2);

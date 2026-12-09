@@ -1,6 +1,7 @@
 "use strict";
 const tablePresentation = require("./tablePresentation");
 const crypto = require("node:crypto");
+const { domainToASCII } = require("node:url");
 const Run = require("../models/NginxOperation");
 const Draft = require("../models/NginxDraft");
 const bridge = require("./adminHostBridge");
@@ -18,6 +19,8 @@ const actions = Object.freeze({
   enable: "nginx.service.write",
   disable: "nginx.service.write",
   config: "nginx.config.write",
+  "https-issue": "nginx.config.write",
+  "https-renew": "nginx.config.write",
   restore: "nginx.config.write",
   install: "nginx.install",
   upgrade: "nginx.install"
@@ -51,7 +54,14 @@ async function target(user, host) {
 }
 async function call(user, host, action, body = {}) {
   await target(user, host);
-  return bridge.run(host, "nginx-" + action, body);
+  try {
+    return await bridge.run(host, "nginx-" + action, body);
+  } catch (error) {
+    const reason = error.vars?.reason;
+    if (["https", "preview"].includes(action) && typeof reason === "string" && /^https_[a-z_]{3,50}$/.test(reason))
+      throw new AppError(409, "nginx_manager." + reason);
+    throw error;
+  }
 }
 async function snapshot(req, host) {
   const result = await call(req.user, host, "snapshot");
@@ -62,6 +72,15 @@ async function snapshot(req, host) {
 async function config(req, host, instance) {
   allowed(req.user, "nginx.config.read");
   return call(req.user, host, "config", { instance: instanceId(instance) });
+}
+async function httpsStatus(req, host, instance) {
+  const selected = instanceId(instance);
+  const row = await target(req.user, host);
+  if (row.source === "vps" || selected !== "system")
+    return { version: 1, available: false, ready: false, renewalActive: false, upstreams: [], items: [] };
+  const data = await call(req.user, host, "https", { instance: selected });
+  if (data.version !== 1) throw new AppError(409, "nginx_manager.helper_required");
+  return data;
 }
 async function packageInfo(req, host, instance) {
   return call(req.user, host, "config", { instance: instanceId(instance), packages: true });
@@ -150,7 +169,9 @@ function siteInput(body) {
     !body ||
     typeof body !== "object" ||
     Array.isArray(body) ||
-    Object.keys(body).some(k => !["key", "domain", "upstream", "port", "timeout", "maxBodyMiB"].includes(k))
+    Object.keys(body).some(
+      k => !["key", "domain", "upstream", "port", "timeout", "maxBodyMiB", "tlsProfile"].includes(k)
+    )
   )
     throw invalid();
   if (
@@ -159,7 +180,8 @@ function siteInput(body) {
     body.domain.length > 253 ||
     !/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?$/.test(body.domain) ||
     typeof body.upstream !== "string" ||
-    body.upstream.length > 80
+    body.upstream.length > 80 ||
+    (body.tlsProfile !== undefined && !/^[a-z][a-z0-9-]{0,39}$/.test(body.tlsProfile))
   )
     throw invalid();
   for (const [key, min, max] of [
@@ -227,17 +249,39 @@ async function saveDraft(req, host, body) {
   if (!item) throw conflict();
   return item.toObject();
 }
+function httpsInput(action, body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid();
+  const issue = action === "https-issue";
+  if (Object.keys(body).some(key => key !== "domain" && (!issue || key !== "upstream"))) throw invalid();
+  const input = typeof body.domain === "string" ? body.domain.trim() : "";
+  const domain = input.length <= 253 && !/[\s:/\\@#%*?\[\]]/.test(input) ? domainToASCII(input).replace(/\.$/, "") : "";
+  const labels = domain.split(".");
+  if (
+    domain.length > 253 ||
+    labels.length < 2 ||
+    !/^[a-z]/.test(labels.at(-1)) ||
+    labels.some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))
+  )
+    throw new AppError(400, "nginx_manager.https_invalid_domain");
+  if (issue && (typeof body.upstream !== "string" || !/^[a-zA-Z0-9_-]{1,80}$/.test(body.upstream))) throw invalid();
+  return issue ? { domain, upstream: body.upstream } : { domain };
+}
 async function preview(req, host, body) {
   const grant = actions[body.action];
-  if (!grant) throw invalid();
+  if (!Object.hasOwn(actions, body.action)) throw invalid();
   allowed(req.user, grant);
   if (body.action === "config") allowed(req.user, "nginx.config.read");
+  const isHttps = ["https-issue", "https-renew"].includes(body.action);
+  if (isHttps && (body.instance !== "system" || (await target(req.user, host)).source === "vps"))
+    throw new AppError(409, "nginx_manager.https_unavailable");
   const params =
     body.action === "config"
       ? configInput(body.params)
       : body.action === "restore"
         ? { backup: body.params?.backup }
-        : {};
+        : isHttps
+          ? httpsInput(body.action, body.params)
+          : {};
   const sourceSha = sha();
   if (!/^[a-f0-9]{40}$/.test(sourceSha || "")) throw new AppError(409, "nginx_manager.release_required");
   if ((await Run.countDocuments({ actor: req.user._id, status: "preview", expiresAt: { $gt: new Date() } })) >= 50)
@@ -329,7 +373,7 @@ async function history(req, query = {}) {
   const limit = require("./validation").integer(query.limit, { min: 1, max: 100, fallback: 10 });
   return tablePresentation.mongoPage(Run, filter, query, { limit, serialize: row => serialize(row) });
 }
-async function execute(req, id, body) {
+async function execute(req, id, body, onComplete) {
   if (body.confirmed !== true || Object.keys(body).some(k => k !== "confirmed")) throw invalid();
   const row = await find(req, id, true);
   if (row.status !== "preview") return serialize(row);
@@ -362,7 +406,16 @@ async function execute(req, id, body) {
     await Run.updateOne({ _id: id }, { $set: { status: "failed", error: "task_admission_failed" } });
     throw error;
   }
-  const work = perform(row, task).finally(() => pending.delete(id));
+  const work = perform(row, task).finally(async () => {
+    pending.delete(id);
+    if (typeof onComplete === "function") {
+      try {
+        await onComplete();
+      } catch (error) {
+        require("./logger").warn("nginx.operation_observer_failed", { id, error });
+      }
+    }
+  });
   pending.set(id, work);
   notify();
   return { id, taskId: task.id, status: "queued" };
@@ -405,7 +458,12 @@ async function perform(row, task) {
         if (!["queued", "running"].includes(result.status)) {
           terminal = result.status !== "unknown";
           if (result.status === "success") await task.success("completed");
-          else await task.fail(new Error("nginx_manager." + result.status));
+          else {
+            const reason = /^https_[a-z_]{3,50}$/.test(result.operationError || "")
+              ? result.operationError
+              : result.status;
+            await task.fail(new Error("nginx_manager." + reason));
+          }
           return;
         }
         const observedStage =
@@ -456,6 +514,8 @@ module.exports = {
   snapshot,
   config,
   packageInfo,
+  httpsStatus,
+  httpsInput,
   validate,
   sources,
   logs,

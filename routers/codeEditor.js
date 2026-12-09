@@ -9,6 +9,8 @@ const rateLimit = require("../middleware/rateLimit");
 const editor = require("../services/codeEditor");
 const publisher = require("../services/codeEditorPublish");
 const tools = require("../services/codeEditorTools");
+const preview = require("../services/codeEditorPreview");
+const previewSetup = require("../services/codeEditorPreviewSetup");
 const audit = require("../services/audit");
 const AppError = require("../services/appError");
 const router = express.Router();
@@ -79,6 +81,7 @@ router.get("/tools", async (req, res) => {
   if (data.status === "running") tools.watch(owner(req));
   res.apiSuccess(data);
 });
+router.get("/preview", async (req, res) => res.apiSuccess(await preview.settings(req.user, req.authSessionId)));
 router.get("/changes", async (req, res) => res.apiSuccess(await publisher.changes(owner(req))));
 router.get("/sync-status", async (req, res) => res.apiSuccess(await editor.syncStatus(owner(req))));
 router.get("/file", async (req, res) => res.apiSuccess(await editor.read(owner(req), req.query.path)));
@@ -105,6 +108,20 @@ router.get("/export", async (req, res) =>
 for (const action of ["check", "format"])
   router.post("/" + action, async (req, res) => res.apiSuccess(await editor.analyze(req.body, action === "format")));
 router.use(recentAuth);
+router.get("/preview/setup", async (req, res) => res.apiSuccess(await previewSetup.status(req.user)));
+router.post("/preview/:action", async (req, res) => {
+  const action = req.params.action;
+  if (!preview.can(req.user) || !["start", "stop", "ticket", "setup"].includes(action))
+    return res.apiError(403, "errors.forbidden");
+  const receipt = await audit.record(req, {
+    action: "code-editor.preview." + action,
+    resource: "code-editor",
+    target: owner(req)
+  });
+  if (!receipt) throw new AppError(503, "code_editor.audit_failed");
+  const run = action === "setup" ? previewSetup.start : preview[action];
+  res.apiSuccess(await run(req.user, req.authSessionId));
+});
 router.post("/tools", async (req, res) => {
   if (!permissions.can(req.user, "system.write")) return res.apiError(403, "errors.forbidden");
   const data = req.body || {};
@@ -117,7 +134,9 @@ router.post("/tools", async (req, res) => {
     metadata: { path: typeof data.path === "string" ? data.path.slice(0, 500) : "" }
   });
   if (!receipt) throw new AppError(503, "code_editor.audit_failed");
-  res.apiSuccess(await tools.action(owner(req), data));
+  const result = await tools.action(owner(req), data);
+  if (data.action === "import") preview.changed(req.user, req.authSessionId);
+  res.apiSuccess(result);
 });
 router.post("/publish", async (req, res) => {
   if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");
@@ -179,6 +198,7 @@ for (const action of [
     });
     if (!receipt) throw new AppError(503, "code_editor.audit_failed");
     const result = await editor[action](owner(req), ...(["seed", "sync"].includes(action) ? [] : [req.body || {}]));
+    preview.changed(req.user, req.authSessionId);
     res.apiSuccess(result);
   });
 }

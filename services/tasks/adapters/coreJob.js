@@ -7,10 +7,16 @@ function map(doc) {
   const status = state.mapCoreJob(doc.status);
   const observedAt = doc.updatedAt || doc.finishedAt || doc.createdAt || new Date();
   const cacheRebuild = doc.name === "cache.rebuild";
+  const cloudflarePurge = doc.name === "cloudflare.purge";
+  const purgeProgress =
+    cloudflarePurge && doc.result?.total > 0
+      ? Math.min(100, Math.floor((100 * (doc.result.accepted || 0)) / doc.result.total))
+      : null;
   return {
     kind: "core.job",
     title: cacheRebuild ? "Cache rebuild" : "Core job: " + redaction.safeText(doc.name, 120),
     ...(cacheRebuild ? { titleKey: "frontend.core_platform.cache_rebuild_result" } : {}),
+    ...(cloudflarePurge ? { titleKey: "cloudflare_manager.purge", progress: purgeProgress } : {}),
     source: "core-job",
     sourceNamespace: "core-job",
     sourceId: String(doc._id),

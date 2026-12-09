@@ -119,7 +119,14 @@ window.AdminModuleRegistry.define("nginx", ctx => {
       panel.append(preview);
       if (
         !(await App.confirm(
-          t("confirm_apply") + "\n" + approvedHost + " / " + approvedInstance + " / " + t(actionName)
+          t("confirm_apply") +
+            "\n" +
+            approvedHost +
+            " / " +
+            approvedInstance +
+            " / " +
+            t(actionName) +
+            (actionName.startsWith("https-") ? "\n" + plan.receipt.preview.domain : "")
         ))
       )
         return;
@@ -741,6 +748,91 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     const name = item().state === "not_installed" ? "install" : "upgrade";
     box.append(button(t(name), () => action(() => operation(name)), "btn btn-primary"));
   }
+  async function certificates(box, gen) {
+    box.append(node("h3", t("https_title"), "fs-3"));
+    if (!selected) return;
+    const data = await request(url("/https?" + new URLSearchParams({ instance: selected })));
+    if (disposed || gen !== generation) return;
+    if (!data.available && !data.items.length) {
+      box.append(node("p", t("https_unavailable"), "text-muted"));
+      return;
+    }
+    const canManage = hasGrant("nginx.config.write");
+    const toolbar = node("div", "", "d-flex align-items-center flex-wrap gap-3 mb-4");
+    if (data.items.some(row => row.expiresAt))
+      toolbar.append(
+        node(
+          "span",
+          t(data.renewalActive ? "https_auto_active" : "https_auto_inactive"),
+          data.renewalActive ? "badge badge-light-success" : "badge badge-light-warning"
+        )
+      );
+    toolbar.append(button(t("refresh"), () => action(() => render("https"))));
+    box.append(toolbar);
+    if (data.available && !data.ready) box.append(node("p", t("https_certbot_required"), "text-muted"));
+    let domain, upstream;
+    if (data.ready && canManage && data.upstreams.length) {
+      const form = node("form", "", "mb-6");
+      form.append(node("p", t("https_help"), "text-muted"));
+      domain = field(form, t("domain"));
+      domain.required = true;
+      domain.maxLength = 253;
+      domain.autocapitalize = "none";
+      domain.spellcheck = false;
+      domain.placeholder = "example.com";
+      upstream = select(
+        data.upstreams.map(id => ({ id, label: id })),
+        data.upstreams[0],
+        () => {}
+      );
+      const label = node("label", "", "d-block mb-4");
+      label.append(node("span", t("upstream"), "form-label"), upstream);
+      const submit = node("button", t("https-issue"), "btn btn-primary");
+      submit.type = "submit";
+      form.append(label, submit);
+      form.onsubmit = event => {
+        event.preventDefault();
+        action(() => operation("https-issue", { domain: domain.value, upstream: upstream.value }));
+      };
+      box.append(form);
+    }
+    if (!data.items.length) {
+      box.append(node("p", t("https_empty"), "text-muted"));
+      return;
+    }
+    const wrap = node("div", "", "table-responsive"),
+      table = node("table", "", "table table-row-bordered align-middle"),
+      head = node("thead"),
+      heading = node("tr"),
+      body = node("tbody");
+    for (const label of ["domain", "upstream", "https_expires", "https_last_check", "state", "action"])
+      heading.append(node("th", t(label)));
+    head.append(heading);
+    table.append(head, body);
+    wrap.append(table);
+    box.append(wrap);
+    for (const row of data.items) {
+      const tr = node("tr");
+      const expires = row.expiresAt ? App.formatDateTime(new Date(row.expiresAt * 1000)) : "—";
+      const lastCheck = row.lastCheckedAt ? App.formatDateTime(new Date(row.lastCheckedAt * 1000)) : "—";
+      for (const value of [row.domain, row.upstream, expires, lastCheck]) tr.append(node("td", value, "text-break"));
+      const status = node("td", t(row.result || "unavailable"));
+      if (row.expiresAt && row.expiresAt * 1000 <= Date.now())
+        status.append(node("div", t("https_expired"), "text-danger"));
+      if (row.failure) status.append(node("div", t(row.failure), "text-muted"));
+      const controls = node("td");
+      if (data.ready && canManage && row.expiresAt)
+        controls.append(button(t("https-renew"), () => action(() => operation("https-renew", { domain: row.domain }))));
+      if (domain && !row.expiresAt)
+        controls.append(
+          button(t("retry"), () =>
+            action(() => operation("https-issue", { domain: row.domain, upstream: row.upstream }))
+          )
+        );
+      tr.append(status, controls);
+      body.append(tr);
+    }
+  }
   async function history(box) {
     const pendingId = sessionStorage.getItem("nginx-manager-operation");
     if (pendingId)
@@ -794,6 +886,10 @@ window.AdminModuleRegistry.define("nginx", ctx => {
                 sessionStorage.setItem("nginx-manager-operation", row.id);
                 const detail = node("pre", JSON.stringify(result, null, 2), "bg-light p-4 text-wrap text-break");
                 box.append(detail);
+                if (result.action.startsWith("https-") && result.receipt?.operationError) {
+                  const reason = result.receipt.operationError;
+                  box.append(node("p", t(reason.startsWith("https_") ? reason : result.status), "text-muted"));
+                }
                 if (result.receipt?.backupAvailable && hasGrant("nginx.config.write"))
                   box.append(
                     button(t("restore"), () => action(() => operation("restore", { backup: result.hostOperation })))
@@ -832,6 +928,7 @@ window.AdminModuleRegistry.define("nginx", ctx => {
       if (current === "overview") await overview(box);
       else if (current === "configuration") await configuration(box, gen);
       else if (current === "logs") await logView(box, gen);
+      else if (current === "https") await certificates(box, gen);
       else if (current === "installation") await installation(box, gen);
       else if (current === "history") await history(box);
       App.ui?.mount(box);
@@ -920,7 +1017,7 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     top.append(hostPicker, instancePicker);
     const tabs = node("ul", "", "nav nav-tabs nav-line-tabs mt-5 flex-wrap");
     tabs.setAttribute("role", "tablist");
-    for (const key of ["overview", "configuration", "logs", "installation", "history"]) {
+    for (const key of ["overview", "configuration", "https", "logs", "installation", "history"]) {
       const li = node("li", "", "nav-item"),
         tab = node("a", t(key), "nav-link");
       tab.href = "#";

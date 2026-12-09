@@ -54,7 +54,9 @@ or differs. The helper never accepts a token and never authenticates.
 
 ## Mandatory next-stage work (NOT activated here)
 
-1. On GitHub-hosted release gate, verify main CI + full post-merge VPS3 lab
+1. On GitHub-hosted release gate, verify main CI + full VPS3 Lab evidence
+   under the [PR reuse policy](CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07)
+   (verified identical-tree PR evidence or a successful post-merge fallback)
    + exact-main successful Portable GHCR Build, including its private digest
    pull, revision check and remote-cache proof. Resolve the **actual** digest
    of that successful build. A mutable tag is NOT sufficient authorization.

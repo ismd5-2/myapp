@@ -1,4 +1,18 @@
+## Lab CI trước phát hành — 07/12/2026
+
+PR chạy đầy đủ Lab trên commit cuối cùng trước merge. Sau merge, CI vẫn kiểm tra đúng SHA main; job điều phối phát hành chờ Fast checks và Assistant contract hoàn tất theo phạm vi, rồi xác minh khả năng dùng lại Lab của PR. [Chính sách và điều kiện bằng chứng](docs/CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07).
+
+Lab trên quangpro chạy một job tại một thời điểm, với giới hạn 120 phút cho bộ kiểm thử phát hành.
+
+Chỉ dùng lại khi PR do chủ sở hữu hiện tại tạo trong cùng repository đã merge vào target, Git tree của commit được test trùng target và lượt Lab mới nhất có đúng run ID/attempt, job cùng các bước bắt buộc thành công. Workflow Lab phải giống định nghĩa ở first parent của target. Nếu mã hoặc workflow khác, hoặc thiếu bằng chứng hợp lệ, CI gọi Lab `release` trên đúng main trước deploy. Lượt đầu đưa chính sách này lên main thay đổi workflow nên dự kiến đi qua fallback một lần. Editor App không được mở thêm quyền vào runner; trường hợp không có Lab PR vẫn dùng Lab main.
+
+GitHub API lỗi thì dừng để đối soát hoặc chạy lại CI; không dùng kết quả cũ để tiếp tục. Lượt Lab main đã chạy cho target mà thất bại, bị hủy hoặc chưa hoàn tất không được thay bằng bằng chứng PR. Deploy gate tự xác minh lại main, provenance và bằng chứng Lab; quyết định dùng lại của CI không tự cấp quyền triển khai. Portable GHCR Build tiếp tục gọi cùng gate này.
+
+Giữ tên job `Verify main CI, VPS3 and production release scope` và step `Verify exact commit and tested PR evidence`: verifier trên host và màn hình cập nhật dùng chúng để đối chiếu đúng lượt Deploy. Không cần thêm secret, quyền runner hoặc migration dữ liệu cho cơ chế dùng lại. Build, kiểm tra cấu hình, Fleet, runtime SHA, health/readiness, smoke và rollback tiếp tục theo pipeline hiện có. Full CI chỉ chạy thủ công theo yêu cầu chủ repository.
+
 ## GitHub App và hồ sơ production — 1.84.0, 01/12/2026
+
+**URL Blocklist** · Khi tích hợp lọc access log cho phản hồi Hệ thống, kiểm tra proxy socket peer, ẩn header ở ingress công khai và đối chiếu log tại location cuối cùng theo [hướng dẫn URL Blocklist](docs/URL_BLOCKLIST.md).
 
 Admin → Hệ thống nâng cao → GitHub → Cấu hình GitHub → GitHub App cho phép Lưu nháp, Kiểm tra, Áp dụng và Khôi phục. Đọc cần `updates.read`/`secrets.read`; ghi cần `updates.write`/`secrets.write`, CSRF và xác thực gần đây. Không cần sửa tệp bằng SSH. Xem [quy trình và phục hồi](docs/GITHUB_APP_MANAGEMENT.md).
 
@@ -45,8 +59,9 @@ Updater host cần đồng bộ `scripts/update-notes.php` cùng `update-agent.p
 Luồng AWS source qua **Deploy Production** hỗ trợ `ismd5-2/myapp` ở chế độ
 Public với ID repository `1414460988` và ID chủ sở hữu `362780920`. PR do chủ sở
 hữu mở trong cùng repository phải qua CI và lab trên đúng SHA. Sau merge,
-quy trình đối chiếu commit hiện tại của `main`, Main CI và lab sau merge trước
-khi gọi máy chủ. Máy chủ kiểm tra thêm ID và attempt của lượt Deploy, kết quả
+quy trình đối chiếu commit hiện tại của `main`, Main CI và bằng chứng Lab đã
+xác minh: dùng lại Lab PR khi đủ điều kiện theo chính sách trên, hoặc chạy
+Lab trên main trước khi gọi máy chủ. Máy chủ kiểm tra thêm ID và attempt của lượt Deploy, kết quả
 gate và SHA trước khi dùng verifier từ Git object đã duyệt.
 
 Máy chủ dùng quyền đọc GitHub đã cài và xác minh verifier mới trước khi thay
@@ -515,7 +530,7 @@ stopped at its Fleet gate without bypass. [Measured evidence](standalone-install
 
 ## AWS production source mode — 2026-11-10
 
-AWS uses the existing active `/srv/quangit-production-candidate/compose.json` contract and the CI-gated App/Manager-only source controller. Do not apply the repository default Compose to this migrated stack. MongoDB 7.0.45, Redis, eight volumes and nofile 65536 remain intact. Use SERVER_USER=ubuntu and the verified ECDSA fingerprint. Fleet gate, exact-main CI/lab, backup/checksum, provider smoke and migration-aware rollback remain required. See [AWS source release and recovery](docs/AWS_SOURCE_RELEASE.md).
+AWS uses the existing active `/srv/quangit-production-candidate/compose.json` contract and the CI-gated App/Manager-only source controller. Do not apply the repository default Compose to this migrated stack. MongoDB 7.0.45, Redis, eight volumes and nofile 65536 remain intact. Use SERVER_USER=ubuntu and the verified ECDSA fingerprint. Fleet gate, exact-main CI, verified Lab evidence under the [PR reuse policy](docs/CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07), backup/checksum, provider smoke and migration-aware rollback remain required. See [AWS source release and recovery](docs/AWS_SOURCE_RELEASE.md).
 
 AWS deploy dùng Repository secret SERVER_USER=ubuntu và khóa đăng nhập ubuntu. Root SSH đang bị ràng buộc lệnh; sudo -n bash của ubuntu đã được xác minh. Các tham số release/host/app-dir được truyền qua positional arguments vào sudo, không phụ thuộc giữ biến môi trường và không thực thi nội dung tham số.
 
@@ -1581,6 +1596,8 @@ Cập nhật/rollback thủ công còn cần kiểm tra workflow **CI** (`ci.yml
 
 Không tạo lại/ghi đè khóa nếu đã có updater. Nếu PHP ở đường dẫn khác `/usr/bin/php`, sửa đường dẫn forced-command cho đúng.
 
+Khi cài kênh quan sát CI qua GitHub App, chờ pipeline Production cài broker và bộ cài SSH của đúng commit vào `/www/server/app-update`. Thêm `setup-ci-observer-ssh.py ensure` vào quy trình provisioning sau khi có SSH quản trị đã xác thực cho hai máy. Bước này tạo và cài khóa scheduler nếu thiếu, kiểm tra kết nối rồi lưu cấu hình. Thêm `--https-domain lab.quangit.pro` khi dùng virtual host HTTPS hiện có để nhận webhook. Xem [hướng dẫn observer](docs/CI_OBSERVER_BROKER.md) để cấu hình địa chỉ nội bộ, đóng gói theo source SHA, giữ snapshot SQLite nhất quán và chuyển hoặc khôi phục drop-in systemd.
+
 Sửa `.env`:
 
 ```dotenv
@@ -2237,6 +2254,11 @@ Deploy installs the fixed-action Python helper and exact Git marker. Root policy
 capabilities separately. See [activation and rescue](docs/NGINX_MANAGER.md).
 Retain pinned SSH, CI, Fleet, migration and runtime provenance gates.
 
+Tab **HTTPS** sử dụng Certbot tại `/usr/bin/certbot` trên VPS chạy Nginx hệ thống.
+Mở cổng 80 và 443 cho tên miền được cấp, giữ DNS trỏ đúng VPS và sao lưu
+lineage cùng timer riêng khi chuyển máy. [Cấp và gia hạn chứng chỉ](docs/NGINX_MANAGER.md#chứng-chỉ-https-cho-tên-miền-riêng).
+
+
 The AWS source release controller also installs nginx-manager-host.py and the exact
 Git release marker atomically as private root files; both are journaled and restored
 or removed during rollback. A mismatched source checkout blocks helper installation.
@@ -2332,3 +2354,15 @@ Addon Website Crawler 1.3.0 có chế độ render Chromium tùy chọn. HTTP l�
 3. Thêm `-f deploy/compose.website-crawler.yml` vào lệnh Docker Compose vốn dùng để dựng node lab. Chạy `docker compose -f docker-compose.yml -f deploy/compose.website-crawler.yml config --quiet`, sau đó dùng cùng cặp tệp để build và khởi động service `website-crawler-chromium` và `app`. Kiểm tra cấu hình Docker thực tế có `NetworkMode=none`, sandbox hoạt động và app mở được socket Unix do worker tạo.
 4. Cài hoặc nâng cấp gói Website Crawler lên 1.3.0. Chạy fixture Chromium thật và kiểm quyền, hủy, ZIP offline, cách ly egress và tác động lên HTTP. Xem [phạm vi kiểm thử](docs/WEBSITE_CRAWLER.md#chromium-thử-nghiệm).
 5. Để tắt tiếp nhận pilot, bỏ danh sách tài khoản và áp dụng lại cấu hình app. Để gỡ worker, dừng service Chromium và khởi động lại app với bộ Compose ban đầu. Giữ dữ liệu addon để người dùng tải ZIP đã hoàn tất đến khi hết hạn thông thường.
+
+## Code Editor Live Preview
+
+**Xem trước trực tiếp** luôn hiện trong Code Editor. Nếu tài khoản chưa có cấu hình, nút mở hộp thoại **Tự cấu hình** và **Hướng dẫn thủ công**. Luồng tự cấu hình dành cho Production `https://quangit.pro`. Cần zone Cloudflare `quangit.pro` đã bật DNS Write, Nginx nạp `conf.d`, và `certbot.timer` đang hoạt động. Tác vụ tạo CNAME `preview.quangit.pro` theo chế độ proxy của apex, xác minh đường dẫn HTTP-01, cấp chứng chỉ riêng qua Certbot, cài gateway và timer dọn phiên. Sau khi kiểm HTTPS và phản hồi từ chối truy cập ẩn danh, tác vụ chỉ cấp quyền cho Admin đã yêu cầu. Bấm lại nút để kiểm tra kết quả. Giữ đường dẫn HTTP-01 truy cập được và cache CDN tắt cho vhost xem trước.
+
+Tác vụ từ chối bản ghi DNS hoặc tệp cấu hình đang thuộc quy trình khác. Hộp thoại cập nhật theo từng bước và đóng sau khi máy chủ xác nhận tài khoản đã có quyền mở phiên. Khi một bước thất bại, xem bước được đánh dấu lỗi trước khi thử lại. Kiểm tra HTTPS thử lại các lỗi kết nối ngắn khi Nginx hoặc gateway vừa nạp cấu hình. Với cài đặt tự động, các tài khoản được cấp lưu ở `/www/backup/app-updates/admin-operations/editor-preview-managed.json`. Để ngừng cấp phiên mới, bỏ tài khoản khỏi tệp này sau khi đã dừng phiên; giữ nguyên cấu hình DNS và chứng chỉ nếu còn người dùng.
+
+Tính năng mặc định tắt. Triển khai mã qua CI/CD, VPS Lab, Fleet và Production như các thay đổi core khác. Sau nghiệm thu Lab, chuẩn bị một vhost HTTPS riêng và cài mẫu `deploy/quangit-code-editor-preview-gateway.service.example` cùng `deploy/nginx.code-editor-preview.conf.example`. Cổng gateway chỉ lắng nghe `127.0.0.1:3417`, gọi app chính qua cổng loopback 3000. Giữ cổng Docker của preview trong mạng riêng.
+
+Trong cấu hình environment của app chính, đặt `CODE_EDITOR_PREVIEW_ORIGIN` là origin preview, và dùng cùng giá trị `editorPreviewOrigin` ở cấu hình host. Cấu hình môi trường systemd tại `/etc/quangit/code-editor-preview.env` với `EDITOR_PREVIEW_ORIGIN` trùng origin preview và `EDITOR_PREVIEW_ADMIN_ORIGIN` là origin Admin chính. Gateway code được cài cùng nhóm helper, systemd đọc entrypoint qua LoadCredential để tránh mở quyền thư mục host. Tắt cache CDN cho vhost preview. Cài hai mẫu `deploy/quangit-code-editor-preview-reaper.*.example` nếu host chưa có timer Private Staging. Dùng một timer cho cùng reaper; chạy `nginx -t`, kiểm thử dọn lease hết hạn và từ chối người truy cập chưa có vé trước khi bật `editorPreviewEnabled` cho tài khoản thử.
+
+Khi đóng tính năng, dừng các phiên đang dùng từ Code Editor, tắt `editorPreviewEnabled` và dừng gateway, rồi gỡ vhost xem trước theo quy trình quản trị Nginx. Reaper dọn lease hết hạn theo nhãn. Với lỗi phát hành core, dùng quy trình rollback bản đã xác minh đang có.

@@ -77,7 +77,8 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
     ["memory", App.t("frontend.system_health.ram_memory")],
     ["disk", App.t("frontend.system_health.disk")],
     ["recovery", App.t("frontend.system_health.recovery")],
-    ["labDr", App.t("frontend.system_health.lab_dr.title")]
+    ["labDr", App.t("frontend.system_health.lab_dr.title")],
+    ["urlBlocklist", App.t("url_blocklist.title")]
   ]) {
     const col = node("div", "", "col-12 col-md-6 col-xl-4");
     const card = node("section", "", "card border h-100 shadow-sm");
@@ -160,6 +161,41 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
             ? App.t("frontend.system_health.ping_latency") + part.latencyMs + " ms"
             : App.t("frontend.system_health.mongodb_is_disconnected_or_its_ping_timed_out")
         );
+      if (key === "urlBlocklist") {
+        if (part.verified !== null && part.verified !== undefined)
+          line(App.t("url_blocklist.applied_revision", { revision: part.verified }));
+        if (part.checkedAt) line(App.t("frontend.system_health.last_check") + date(part.checkedAt));
+        const reasonKey = {
+          sync_failed: "url_blocklist.sync_failed",
+          redis_unavailable: "url_blocklist.redis_unavailable",
+          stale: "url_blocklist.stale"
+        }[part.reason];
+        if (reasonKey) line(App.t(reasonKey));
+        if (part.counter) {
+          const sourceKey = {
+            local: "url_blocklist.counter_local",
+            redis: "url_blocklist.counter_redis",
+            unmeasured: "url_blocklist.counter_unmeasured"
+          }[part.counter];
+          if (sourceKey) line(App.t(sourceKey));
+        }
+        if (part.counterDiagnostics?.attempts)
+          line(App.t("url_blocklist.counter_diagnostics", part.counterDiagnostics));
+        if (part.evidenceUnavailable) line(App.t("url_blocklist.stats_unavailable"));
+        if (part.evidence) {
+          const evidence = part.evidence;
+          line(App.t("url_blocklist.fleet_observed", evidence.fleet));
+          line(App.t("url_blocklist.capacity_used", evidence.capacity));
+          if (evidence.queue.state === "observed") line(App.t("url_blocklist.health_queue", evidence.queue));
+          line(
+            App.t("url_blocklist.health_edge", {
+              nginx: evidence.edge.nginx.pending,
+              cloudflare: evidence.edge.cloudflare.pending
+            })
+          );
+          if (evidence.expiryDue) line(App.t("url_blocklist.health_expiry_due"));
+        }
+      }
       if (key === "smtp") {
         if (part.autoCheck) line(App.t("nc.smtp_interval", { seconds: part.intervalSeconds }));
         if (part.lastSuccessAt) line(App.t("nc.last_success") + ": " + date(part.lastSuccessAt));

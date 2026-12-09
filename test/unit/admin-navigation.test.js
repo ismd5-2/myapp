@@ -10,8 +10,8 @@ test("grouped inventory covers every feature once and preserves stable routes", 
   assert.equal(nav.entries.length, 43);
   assert.equal(new Set(nav.entries.map(e => e.id)).size, 43);
   for (const [area, count, groups] of [
-    ["system", 16, 6],
-    ["core", 25, 6],
+    ["system", 15, 6],
+    ["core", 26, 6],
     ["users", 1, 1],
     ["site", 1, 1]
   ]) {
@@ -26,6 +26,10 @@ test("grouped inventory covers every feature once and preserves stable routes", 
   assert.equal(nav.available(() => true, "admin").filter(e => e.id === "api").length, 0);
   assert.equal(nav.area("apiMonitor"), "core");
   assert.equal(nav.area("nginx"), "core");
+  const cloudflare = nav.entries.find(item => item.id === "cloudflare");
+  assert.equal(cloudflare.group, "infrastructure");
+  assert.equal(nav.url(cloudflare), "/admin?tab=core&coreTab=cloudflare");
+  assert.ok(nav.available(key => key === "cloudflare.read", "user").some(item => item.id === "cloudflare"));
   assert.equal(nav.area("githubCenter"), "core");
   assert.equal(nav.url(nav.entries.find(item => item.id === "githubCenter")), "/admin?tab=core&coreTab=githubCenter");
   assert.equal(
@@ -48,7 +52,8 @@ test("navigation retains delegated grants and full-admin-only SSH/assistant", ()
   const has = grant => ["permissions.read", "jobs.read", "system.read"].includes(grant);
   const reader = nav.available(has, "user");
   assert.ok(reader.some(e => e.id === "permissions" && e.area === "users"));
-  assert.ok(reader.some(e => e.id === "jobs" && e.area === "system"));
+  assert.ok(reader.some(e => e.id === "tasks" && e.area === "system"));
+  assert.ok(!reader.some(e => e.id === "jobs"));
   assert.ok(!reader.some(e => e.id === "ssh" || e.id === "assistant" || e.id === "docker"));
   assert.ok(nav.available(grant => grant === "tasks.read", "user").some(e => e.id === "tasks"));
   assert.ok(nav.available(() => true, "admin").some(e => e.id === "ssh"));
@@ -74,11 +79,31 @@ test("legacy landing links resolve for delegated-only grants", () => {
   const only = key => grant => grant === key;
   assert.equal(nav.initialRedirect("core", only("permissions.read"), "user"), "/admin?tab=core&coreTab=permissions");
   assert.equal(nav.initialRedirect("users", only("permissions.read"), "user"), "/admin?tab=core&coreTab=permissions");
-  assert.equal(nav.initialRedirect("system", only("jobs.read"), "user"), "/admin?tab=core&coreTab=jobs");
+  assert.equal(nav.initialRedirect("system", only("jobs.read"), "user"), "/admin?tab=tasks");
   assert.equal(nav.initialRedirect("core", only("storage.read"), "user"), null);
   assert.equal(nav.initialRedirect("core", only("security.read"), "user"), null);
   assert.deepEqual(
     Array.from(nav.available(only("security.read"), "user"), item => item.id),
     ["defense"]
   );
+});
+
+test("legacy job routes keep the queue filter for users with jobs access", () => {
+  const previous = sandbox.location.search;
+  sandbox.location.search = "?tab=core&coreTab=jobs&status=failed&archived=true";
+  try {
+    const url = nav.initialRedirect("core", key => key === "jobs.read", "user");
+    const params = new URL(url, "https://example.invalid").searchParams;
+    assert.equal(params.get("tab"), "tasks");
+    assert.equal(params.get("taskTab"), "queue");
+    assert.equal(params.get("status"), "failed");
+    assert.equal(params.get("archived"), "true");
+    assert.equal(params.has("coreTab"), false);
+    assert.equal(
+      nav.initialRedirect("core", key => key === "tasks.read", "user"),
+      null
+    );
+  } finally {
+    sandbox.location.search = previous;
+  }
 });

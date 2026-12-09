@@ -1,0 +1,16 @@
+[Unit]
+Description=QuangIT URL Blocklist aggregate counter
+Requires=quangit-url-blocklist-counter.socket
+After=quangit-url-blocklist-counter.socket
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /www/server/app-update/nginx-manager-host.py --blocklist-counter
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/www/backup/app-updates/nginx-manager
+RestrictAddressFamilies=AF_UNIX

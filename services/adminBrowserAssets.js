@@ -116,6 +116,7 @@ const files = {
   "js/admin/mobile-app.js": {
     grants: ["settings.read"]
   },
+  "js/admin/cloudflare-manager.js": { grants: ["cloudflare.read"] },
   "js/admin/nginx.js": {
     grants: ["nginx.read"]
   },
@@ -210,6 +211,7 @@ const files = {
   "js/retention-manager.js": {
     grants: ["retention.read"]
   },
+  "js/url-blocklist.js": { grants: ["security.read"] },
   "js/security-defense.js": {
     grants: ["security.read"]
   },
@@ -224,7 +226,10 @@ const files = {
     grants: ["system.read"]
   },
   "js/system-tasks.js": {
-    grants: ["system.read", "tasks.read"]
+    grants: ["system.read", "tasks.read", "jobs.read"]
+  },
+  "js/task-center-operations.js": {
+    grants: ["jobs.read"]
   },
   "js/task-center-header.js": {
     grants: ["system.read", "tasks.read"]

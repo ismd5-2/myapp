@@ -1,4 +1,5 @@
 const DEFAULT_TIMEOUT_MS = 45000;
+const LAUNCH_TIMEOUT_MS = 20000;
 
 function deadline(promise, ms, code) {
   let timer;
@@ -49,26 +50,30 @@ async function run({
   const target = normalizeOrigin(origin);
   const expected = await publicMethods(target);
   const puppeteer = require("puppeteer-core");
+  const launch = new AbortController();
   let browser;
+  try {
+    browser = await puppeteer.launch({
+      executablePath,
+      headless: true,
+      timeout: LAUNCH_TIMEOUT_MS,
+      protocolTimeout: 15000,
+      signal: launch.signal,
+      args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-background-networking"]
+    });
+  } catch (error) {
+    launch.abort();
+    const timedOut = error instanceof puppeteer.TimeoutError;
+    const message = timedOut ? `Chromium startup timed out (limit ${LAUNCH_TIMEOUT_MS} ms)` : "Chromium launch failed";
+    const detail = String(error?.message || error)
+      .split("\n")[0]
+      .slice(0, 240);
+    throw Object.assign(new Error(`${message}: ${detail}`, { cause: error }), {
+      code: timedOut ? "browser_launch_timeout" : "browser_launch_failed"
+    });
+  }
 
   try {
-    browser = await deadline(
-      puppeteer.launch({
-        executablePath,
-        headless: true,
-        args: [
-          "--no-sandbox",
-          "--disable-dev-shm-usage",
-          "--disable-gpu",
-          "--no-zygote",
-          "--renderer-process-limit=1",
-          "--disable-background-networking"
-        ]
-      }),
-      10000,
-      "browser_launch_timeout"
-    );
-
     return await deadline(
       (async () => {
         const page = await browser.newPage();
@@ -154,12 +159,10 @@ async function run({
       "browser_smoke_timeout"
     );
   } finally {
-    if (browser) {
-      try {
-        await deadline(browser.close(), 3000, "browser_close_timeout");
-      } catch {
-        browser.process()?.kill("SIGKILL");
-      }
+    try {
+      await deadline(browser.close(), 3000, "browser_close_timeout");
+    } catch {
+      launch.abort();
     }
   }
 }

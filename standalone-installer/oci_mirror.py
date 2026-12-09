@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import tarfile
+import tempfile
 import urllib.parse
 import urllib.request
 import urllib.error
@@ -220,6 +221,13 @@ def export(registry, digest: str, output: Path) -> dict:
     return report
 
 
+def write_archive(layout: Path, destination: Path) -> None:
+    with tarfile.open(destination, "x:gz", compresslevel=1) as archive:
+        for file in sorted(layout.rglob("*")):
+            if file.is_file():
+                archive.add(file, arcname=str(file.relative_to(layout)), recursive=False)
+
+
 def stage_mirror(layout: Path, digest: str, commit: str, public_root: Path) -> dict:
     """Stage a previously approved image; does not enable the installer channel.
 
@@ -240,22 +248,27 @@ def stage_mirror(layout: Path, digest: str, commit: str, public_root: Path) -> d
     if not release.is_dir() or release.is_symlink() or (public_root / "releases").is_symlink():
         raise MirrorError("Previously verified release directory required")
     destination = release / "oci"
-    destination.mkdir(mode=0o755)
-    destination.chmod(0o755)
-    blobs = destination / "blobs/sha256"
-    blobs.mkdir(parents=True, mode=0o755)
-    (destination / "blobs").chmod(0o755)
-    blobs.chmod(0o755)
-    for subject in graph["blobs"]:
-        name = subject.split(":", 1)[1]
-        with (layout / "blobs/sha256" / name).open("rb") as source, (blobs / name).open("xb") as output:
-            for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                output.write(chunk)
-            os.fchmod(output.fileno(), 0o644)
-    inspect_layout(destination, digest)  # verify copied bytes before registration
     lock = os.open(public_root / ".registry-publish.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if destination.is_symlink():
+            raise MirrorError("Registry release layout symlink rejected")
+        if not destination.exists():
+            with tempfile.TemporaryDirectory(prefix=".oci-stage-", dir=release) as work:
+                stage = Path(work) / "oci"
+                blobs = stage / "blobs/sha256"
+                blobs.mkdir(parents=True, mode=0o755)
+                for directory in (stage, stage / "blobs", blobs):
+                    directory.chmod(0o755)
+                for subject in graph["blobs"]:
+                    name = subject.split(":", 1)[1]
+                    with (layout / "blobs/sha256" / name).open("rb") as source, (blobs / name).open("xb") as output:
+                        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                            output.write(chunk)
+                        os.fchmod(output.fileno(), 0o644)
+                inspect_layout(stage, digest)
+                stage.rename(destination)
+        inspect_layout(destination, digest)
         target = public_root / "registry.json"
         if target.is_symlink():
             raise MirrorError("Registry inventory symlink rejected")
@@ -312,10 +325,7 @@ def main():
     report = export(registry, args.image.split("@", 1)[1], args.output)
     result = {"rootDigest": report["rootDigest"], "totalBytes": report["totalBytes"]}
     if args.archive is not None:
-        with tarfile.open(args.archive, "x:gz", compresslevel=1) as archive:
-            for p in sorted(args.output.rglob("*")):
-                if p.is_file():
-                    archive.add(p, arcname=str(p.relative_to(args.output)), recursive=False)
+        write_archive(args.output, args.archive)
         result["archiveSha256"] = sha_file(args.archive)
     print(json.dumps(result, sort_keys=True))
 

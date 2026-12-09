@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Authorize a production deploy for exactly one merged, fully tested main commit.
-# Deliberately fail closed: no PR provenance / CI / VPS3 lab evidence => no deploy.
+# Require PR provenance, CI and system Lab evidence before deployment.
 set -Eeuo pipefail
 
 : "${GITHUB_REPOSITORY:?GitHub repository is required}"
@@ -112,60 +112,153 @@ if [[ "$(printf '%s' "$pr" | jq -r '.user.type')" == "Bot" ]]; then
   node "$(dirname "$0")/ci-editor-policy.cjs" "$repo" "$sha" "$pr_number" "$owner_id" || exit 1
 fi
 
+latest_main_lab() {
+  local runs
+  runs="$(gh api "repos/$repo/actions/workflows/quangpro-lab-ci.yml/runs?event=workflow_dispatch&head_sha=$sha&per_page=100")" || return 1
+  printf '%s' "$runs" | jq -c --arg sha "$sha" --argjson owner_id "$owner_id" \
+    '[.workflow_runs[] | select(.head_sha == $sha and
+      .head_branch == "main" and .event == "workflow_dispatch" and
+      (.actor.login == "github-actions[bot]" or .actor.id == $owner_id) and
+      .display_title == ("Lab CI " + $sha))] | sort_by(.id) | last // empty'
+}
 
 check_lab_jobs() {
-  local id="$1"
-  [[ "$id" =~ ^[0-9]+$ ]] || return 1
+  local id="$1" run_attempt="$2"
+  [[ "$id" =~ ^[1-9][0-9]*$ && "$run_attempt" =~ ^[1-9][0-9]*$ ]] || return 1
   local details
-  details="$(gh api "repos/$repo/actions/runs/$id/jobs?per_page=100")" || return 1
-  printf '%s' "$details" | jq -e \
-    '[.jobs[] | select(.name == "Quangpro system validation" and
+  details="$(gh api "repos/$repo/actions/runs/$id/attempts/$run_attempt/jobs?per_page=100")" || return 1
+  printf '%s' "$details" | jq -e --argjson id "$id" --argjson attempt "$run_attempt" \
+    '(.total_count == (.jobs | length)) and
+    all(.jobs[]; .run_id == $id and .run_attempt == $attempt) and
+    ([.jobs[] | select(.name == "Quangpro system validation" and
       .status == "completed" and .conclusion == "success" and
+      (.runner_id | type == "number" and . > 0) and .labels == ["ubuntu-24.04"] and
+      (.steps | any(.name == "Verify isolated lab runner identity" and .conclusion == "success")) and
+      (.steps | any(.name == "Install locked dependencies without lifecycle scripts" and .conclusion == "success")) and
       (.steps | any(.name == "Verify exact PR head and normalize tracked file modes" and .conclusion == "success")) and
       (.steps | any(.name == "Unit and static checks" and .conclusion == "success")) and
       (.steps | any(.name == "Verify dedicated disposable MongoDB replica set" and .conclusion == "success")) and
       (.steps | any(.name == "Database-transfer unit and MongoDB integration" and .conclusion == "success")) and
-      (.steps | any(.name == "Database-transfer real Chromium regression" and .conclusion == "success")))] | length == 1' >/dev/null
+      (.steps | any(.name == "Database-transfer real Chromium regression" and .conclusion == "success")))] | length == 1)' >/dev/null
 }
 
-# Independently validate the final merged main SHA on VPS3 before production.
-# A successful main CI explicitly dispatches this full suite using GITHUB_TOKEN;
-# workflow_dispatch is supported even for multi-stage workflow chains.
-# PR checks authorize auto-merge; they do NOT authorize deployment of a
-# different squash-merge SHA or untested application changes left in backlog.
-# This also safely supports historical PRs merged before VPS3 CI existed.
-echo "Waiting for mandatory full post-merge VPS3 lab on exact main SHA $sha"
+# Independently verify reusable full PR lab evidence. The resolver binds the
+# approved merged PR and latest successful attempt to an identical Git tree;
+# a successful PR check alone never authorizes a different source tree.
+# Main lab remains the fallback for changed source/policy or unavailable proof.
+verify_pr_lab() {
+  pr_lab="$(node "$(dirname "$0")/ci-pr-lab-evidence.cjs" "$repo" "$sha")"
+  printf '%s' "$pr_lab" | jq -e 'type == "object" and (.reusable | type == "boolean")' >/dev/null || {
+    echo "Malformed PR lab evidence decision" >&2; exit 1;
+  }
+  reuse_pr="$(printf '%s' "$pr_lab" | jq -r '.reusable')"
+  if [[ "$reuse_pr" == true ]]; then
+    printf '%s' "$pr_lab" | jq -e '
+      def positive: type == "number" and . > 0 and . == floor and . <= 9007199254740991;
+      (.runId | positive) and (.runAttempt | positive) and (.prNumber | positive) and
+      (.prHead | type == "string" and test("^[0-9a-f]{40}$")) and
+      (.tree | type == "string" and test("^[0-9a-f]{40}$"))' >/dev/null || {
+      echo "Incomplete reusable PR lab evidence" >&2; exit 1;
+    }
+    tested_pr="$(printf '%s' "$pr_lab" | jq -r '.prNumber')"
+    [[ "$tested_pr" == "$(printf '%s' "$pr" | jq -r '.number')" ]] || {
+      echo "Reusable PR lab belongs to a different merged PR" >&2; exit 1;
+    }
+    tested_head="$(printf '%s' "$pr_lab" | jq -r '.prHead')"
+    tested_tree="$(printf '%s' "$pr_lab" | jq -r '.tree')"
+    [[ "$tested_head" == "$pr_head" && "$tested_tree" == "$(git rev-parse "$sha^{tree}")" ]] || {
+      echo "Reusable PR lab does not match the approved PR and checked-out main tree" >&2; exit 1;
+    }
+  else
+    printf '%s' "$pr_lab" | jq -r '"Full post-merge system Lab required: \(.reason)."'
+  fi
+}
+
+echo "Verifying full system Lab evidence for exact main SHA $sha"
 verified=0
+pr_lab_checked=0
+reuse_pr=false
 LAB_POLL_ATTEMPTS="${LAB_POLL_ATTEMPTS:-70}"
 LAB_POLL_INTERVAL_SEC="${LAB_POLL_INTERVAL_SEC:-12}"
 [[ "$LAB_POLL_ATTEMPTS" =~ ^[0-9]+$ && "$LAB_POLL_ATTEMPTS" -ge 1 && "$LAB_POLL_ATTEMPTS" -le 70 ]] || exit 2
 [[ "$LAB_POLL_INTERVAL_SEC" =~ ^[0-9]+$ && "$LAB_POLL_INTERVAL_SEC" -ge 0 && "$LAB_POLL_INTERVAL_SEC" -le 12 ]] || exit 2
 for attempt in $(seq 1 "$LAB_POLL_ATTEMPTS"); do
-  lab_runs="$(gh api "repos/$repo/actions/workflows/quangpro-lab-ci.yml/runs?event=workflow_dispatch&head_sha=$sha&per_page=100")"
-  lab_record="$(printf '%s' "$lab_runs" | jq -c --arg sha "$sha" --argjson owner_id "$owner_id" \
-    '[.workflow_runs[] | select(.head_sha == $sha and
-      .head_branch == "main" and .event == "workflow_dispatch" and
-      (.actor.login == "github-actions[bot]" or .actor.id == $owner_id) and
-      .display_title == ("Lab CI " + $sha))] | sort_by(.id) | last // empty')"
+  lab_record="$(latest_main_lab)"
   if [[ -n "$lab_record" ]]; then
     status="$(printf '%s' "$lab_record" | jq -r '.status')"
     conclusion="$(printf '%s' "$lab_record" | jq -r '.conclusion // empty')"
     lab_id="$(printf '%s' "$lab_record" | jq -r '.id')"
     if [[ "$status" == "completed" ]]; then
-      if [[ "$conclusion" == "success" ]] && check_lab_jobs "$lab_id"; then
-        echo "Exact merged main SHA $sha passed full post-merge VPS3 lab run $lab_id"
+      lab_attempt="$(printf '%s' "$lab_record" | jq -er '.run_attempt | select(type == "number" and . > 0 and . == floor)')"
+      if [[ "$conclusion" == "success" ]] && check_lab_jobs "$lab_id" "$lab_attempt"; then
+        # A rerun can change the current attempt while jobs are being read.
+        # Bind the proof and reported attempt to the same unchanged run record.
+        fresh_lab="$(gh api "repos/$repo/actions/runs/$lab_id")"
+        if ! printf '%s' "$fresh_lab" | jq -e --argjson expected "$lab_record" '
+          def identity: {id, run_attempt, head_sha, head_branch, event, display_title,
+            actor: .actor.id, actor_login: .actor.login, status, conclusion};
+          identity == ($expected | identity)' >/dev/null; then
+          echo "Main lab run changed during evidence verification" >&2
+          exit 1
+        fi
+        latest_lab="$(latest_main_lab)"
+        if ! printf '%s' "$latest_lab" | jq -e --argjson expected "$lab_record" '
+          [.id, .run_attempt, .status, .conclusion] ==
+            [$expected.id, $expected.run_attempt, $expected.status, $expected.conclusion]' >/dev/null; then
+          echo "Main lab run was superseded during evidence verification" >&2
+          exit 1
+        fi
+        echo "Exact merged main SHA $sha passed full post-merge system Lab run $lab_id"
+        echo "lab_evidence_source=main" >> "$GITHUB_OUTPUT"
+        echo "lab_run_id=$lab_id" >> "$GITHUB_OUTPUT"
+        echo "lab_run_attempt=$lab_attempt" >> "$GITHUB_OUTPUT"
+        echo "tested_sha=$sha" >> "$GITHUB_OUTPUT"
+        printf 'tested_tree=%s\n' "$(git rev-parse "$sha^{tree}")" >> "$GITHUB_OUTPUT"
         verified=1
         break
       fi
-      echo "Post-merge VPS3 lab failed or skipped required checks (run $lab_id)" >&2
+      echo "Post-merge system Lab failed or skipped required checks (run $lab_id)" >&2
       exit 1
+    fi
+  else
+    # Do not resolve PR proof before a potentially long wait for explicit main
+    # evidence. Cache only an unusable decision; a reusable proof is consumed
+    # immediately after its fresh run/attempt, PR and main checks.
+    if [[ "$pr_lab_checked" == 0 ]]; then
+      verify_pr_lab
+      pr_lab_checked=1
+    fi
+    if [[ "$reuse_pr" == true ]]; then
+      # The PR resolver performs several API reads. Respect a main Lab that
+      # appeared during those reads, and discard this now-stale PR decision.
+      intervening_main_lab="$(latest_main_lab)"
+      if [[ -n "$intervening_main_lab" ]]; then
+        reuse_pr=false
+        pr_lab_checked=0
+        continue
+      fi
+      lab_id="$(printf '%s' "$pr_lab" | jq -r '.runId')"
+      lab_attempt="$(printf '%s' "$pr_lab" | jq -r '.runAttempt')"
+      echo "Reused full PR lab run $lab_id attempt $lab_attempt for identical main tree $tested_tree (tested PR SHA $tested_head)"
+      echo "lab_evidence_source=pull_request" >> "$GITHUB_OUTPUT"
+      echo "lab_run_id=$lab_id" >> "$GITHUB_OUTPUT"
+      echo "lab_run_attempt=$lab_attempt" >> "$GITHUB_OUTPUT"
+      echo "tested_sha=$tested_head" >> "$GITHUB_OUTPUT"
+      echo "tested_tree=$tested_tree" >> "$GITHUB_OUTPUT"
+      verified=1
+      break
     fi
   fi
   sleep "$LAB_POLL_INTERVAL_SEC"
 done
-[[ "$verified" == 1 ]] || { echo "Timed out awaiting exact-main VPS3 lab evidence" >&2; exit 1; }
+[[ "$verified" == 1 ]] || { echo "Timed out awaiting exact-main system Lab evidence" >&2; exit 1; }
+
+# The main tip may advance while waiting on a fallback lab or API response.
+[[ "$(gh api "repos/$repo/branches/main" --jq '.commit.sha')" == "$sha" ]] || {
+  echo "Main advanced during release evidence verification" >&2; exit 1;
+}
 
 echo "deploy=true" >> "$GITHUB_OUTPUT"
 echo "sha=$sha" >> "$GITHUB_OUTPUT"
 echo "public_source=$public_source" >> "$GITHUB_OUTPUT"
-echo "Production release gate passed for exact main SHA $sha after CI and VPS3 lab"
+echo "Production release gate passed for exact main SHA $sha after CI and system Lab"

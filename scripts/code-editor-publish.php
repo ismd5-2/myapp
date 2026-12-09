@@ -639,7 +639,7 @@ function editorLaunchWorker(string $id, string $sha): void {
         escapeshellarg($id) . ' ' . escapeshellarg($sha) . ' >/dev/null 2>&1 </dev/null &';
     exec($cmd);
 }
-function editorApply(string $tree, array $files): void {
+function editorApply(string $tree, array $files, bool $atomic = false): void {
     if (realpath($tree) !== $tree) throw new RuntimeException('publish_path');
     foreach ($files as $file) {
         if (!editorPath($file['path'])) throw new RuntimeException('publish_path');
@@ -660,8 +660,15 @@ function editorApply(string $tree, array $files): void {
         if ($file['base64'] === null) unlink($target);
         else {
             $mode = $file['mode'] ?? (is_executable($target) ? '100755' : '100644');
-            file_put_contents($target, base64_decode($file['base64'], true));
-            chmod($target, $mode === '100755' ? 0755 : 0644);
+            $destination = $atomic ? tempnam($parent, '.preview-') : $target;
+            if ($destination === false) throw new RuntimeException('publish_stage_write');
+            try {
+                if (file_put_contents($destination, base64_decode($file['base64'], true)) === false ||
+                    !chmod($destination, $mode === '100755' ? 0755 : 0644) ||
+                    ($atomic && !rename($destination, $target))) throw new RuntimeException('publish_stage_write');
+            } finally {
+                if ($atomic && is_file($destination)) unlink($destination);
+            }
         }
     }
 }
@@ -685,7 +692,8 @@ function editorPendingPaths(array $paths): array {
         'scripts/production-profiles.php', 'scripts/quangit-profile-cleanup.service', 'scripts/quangit-profile-cleanup.timer',
         'scripts/load-balancer-agent.php', 'scripts/lb-a.php', 'scripts/verify-release-evidence.php',
         'scripts/admin-staging-runtime.cjs', 'scripts/admin-operations-agent.php', 'scripts/admin-operations-source.php',
-        'scripts/code-editor-tools.php', 'scripts/code-editor-publish.php', 'scripts/admin-assistant-patch.php',
+        'scripts/code-editor-tools.php', 'scripts/code-editor-publish.php',
+        'scripts/code-editor-preview.php', 'scripts/code-editor-preview-setup.php', 'scripts/code-editor-preview-gateway.cjs', 'scripts/admin-assistant-patch.php',
         'scripts/admin-assistant-actions.php', 'scripts/admin-assistant-status.php', 'scripts/release-scope.php',
         'scripts/update-notes.php', 'scripts/update-agent.php', 'scripts/vps-host-common.php',
         'scripts/vps-primary-state.php', 'scripts/vps-primary-agent.php', 'scripts/vps-node-agent.php',

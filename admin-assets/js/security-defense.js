@@ -1,12 +1,53 @@
 "use strict";
 
-window.renderSecurityDefense = (panel, vi) => {
+window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
     el.className = cls;
     return el;
   };
+  const tablist = node("div", "", "nav nav-tabs mb-6");
+  tablist.setAttribute("role", "tablist");
+  const overviewTab = node("button", App.t("frontend.admin.security_defense_center"), "nav-link active");
+  const rulesTab = node("button", App.t("url_blocklist.title"), "nav-link");
+  const panel = node("div");
+  const rulesPanel = node("div");
+  const tabs = [
+    [overviewTab, panel, "overview"],
+    [rulesTab, rulesPanel, "blocklist"]
+  ];
+  let closeRules;
+  for (const [tab, pane, id] of tabs) {
+    tab.type = "button";
+    tab.id = "defense-tab-" + id;
+    tab.dataset.bsToggle = "tab";
+    tab.dataset.bsTarget = "#defense-pane-" + id;
+    tab.setAttribute("role", "tab");
+    pane.id = "defense-pane-" + id;
+    pane.setAttribute("role", "tabpanel");
+    pane.setAttribute("aria-labelledby", tab.id);
+    pane.className = id === "overview" ? "tab-pane active" : "tab-pane";
+    tablist.append(tab);
+  }
+  const content = node("div", "", "tab-content");
+  content.append(panel, rulesPanel);
+  container.replaceChildren(tablist, content);
+  rulesTab.addEventListener("shown.bs.tab", async () => {
+    rulesPanel.textContent = App.t("url_blocklist.loading");
+    try {
+      await loadBlocklist();
+      if (!destroyed && rulesTab.classList.contains("active") && !closeRules)
+        closeRules = window.renderUrlBlocklist(rulesPanel);
+    } catch (error) {
+      if (!destroyed) App.toast(error.message, true);
+    }
+  });
+  rulesTab.addEventListener("hidden.bs.tab", () => {
+    closeRules?.();
+    closeRules = null;
+  });
+
   const readController = new AbortController();
   const request = async (url, options = {}) => {
     const read = ["GET", "HEAD"].includes(String(options.method || "GET").toUpperCase());
@@ -52,6 +93,7 @@ window.renderSecurityDefense = (panel, vi) => {
     })[value] || value;
   const messageText = value =>
     ({
+      "security_defense.sensitive_path_quarantine": App.t("security_defense.sensitive_path_quarantine"),
       "Automatic quarantine expired": App.t("frontend.security_defense.automatic_quarantine_expired"),
       "Quarantine released by administrator": App.t("frontend.security_defense.quarantine_released_by_administrator"),
       "Critical traffic anomaly detected": App.t("frontend.security_defense.critical_traffic_anomaly_detected"),
@@ -66,6 +108,7 @@ window.renderSecurityDefense = (panel, vi) => {
     })[value] || value;
   const reasonText = value =>
     ({
+      "security_defense.sensitive_path_quarantine": App.t("security_defense.sensitive_path_quarantine"),
       "Repeated authentication failures and abusive traffic": App.t(
         "frontend.security_defense.repeated_authentication_failures_and_abusive_traffic"
       ),
@@ -167,9 +210,8 @@ window.renderSecurityDefense = (panel, vi) => {
   cfCol.append(cfCard);
   controls.append(cfCol);
 
-  const limitsCard = node("div", "", "card border border-gray-200 mb-6");
-  const limitsHead = node("div", "", "card-header border-0 pt-5");
-  limitsHead.append(node("h3", App.t("security_defense.request_limits"), "card-title fw-bold"));
+  const limitsCard = node("details", "", "card border border-gray-200 mb-6");
+  const limitsHead = node("summary", App.t("security_defense.request_limits"), "px-6 py-4 fs-4 fw-bold cursor-pointer");
   const limitsBody = node("div", "", "card-body pt-2");
   limitsBody.append(node("p", App.t("security_defense.request_limits_admin"), "text-muted fs-7 mb-4"));
   const limitsForm = node("form");
@@ -1069,6 +1111,9 @@ window.renderSecurityDefense = (panel, vi) => {
 
   return () => {
     destroyed = true;
+    closeRules?.();
+    bootstrap.Tab.getInstance(overviewTab)?.dispose();
+    bootstrap.Tab.getInstance(rulesTab)?.dispose();
     summaryGeneration += 1;
     readController.abort();
     summaryController?.abort();

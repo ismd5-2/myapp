@@ -8,10 +8,22 @@ on:
       - "admin-assets/js/admin/code-editor.js"
       - "admin-assets/js/admin/code-editor-tools.js"
       - "services/codeEditorTools.js"
+      - "services/codeEditorPreview.js"
+      - "services/codeEditorPreviewConfig.js"
+      - "services/codeEditorPreviewSetup.js"
+      - "ops/code-editor-preview-target.json"
+      - "scripts/code-editor-preview.php"
+      - "scripts/code-editor-preview-setup.php"
+      - "scripts/code-editor-preview-gateway.cjs"
+      - "scripts/admin-staging-runtime.cjs"
+      - "scripts/admin-operations-source.php"
+      - "test/unit/code-editor-preview.test.js"
       - "scripts/code-editor-tools.php"
       - "scripts/code-editor-runtime.cjs"
       - "scripts/code-editor-pty.py"
       - "server.js"
+      - "services/view.js"
+      - "test/integration/code-editor-preview-docker.test.js"
       - "test/unit/code-editor-tools.test.js"
       - "test/unit/ci-auto-merge.test.js"
       - "routers/codeEditor.js"
@@ -36,7 +48,7 @@ jobs:
     name: Code editor browser checks
     if: github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 22
     services:
       mongodb:
         image: mongo:7
@@ -48,6 +60,9 @@ jobs:
           --health-retries 12
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -68,9 +83,21 @@ jobs:
           TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           APP_NAME: Test Application
           APP_URL: http://localhost:3000
+      - name: Private preview on Docker
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          docker pull mongo:7
+          docker pull redis:8-alpine
+          docker build --tag quangit-code-editor-preview:ci .
+          sudo env "PATH=$PATH" QUANGIT_PREVIEW_TEST_IMAGE=quangit-code-editor-preview:ci \
+            node --test test/integration/code-editor-preview-docker.test.js 2>&1 | tee code-editor-preview-docker.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: code-editor-${{ github.run_id }}
-          path: code-editor-browser.log
+          path: |
+            code-editor-browser.log
+            code-editor-preview-docker.log
           retention-days: 7

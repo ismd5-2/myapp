@@ -22,7 +22,7 @@ Cập nhật: 15/10/2026. Áp dụng cho repository `isbase64/myapp`, Admin Dash
 6. [Thùng rác](#trash) — `guide=trash`
 7. [Quản lý API](#api) — `guide=api`
 8. [Webhooks](#webhooks) — `guide=webhooks`
-9. [Jobs & Events](#jobs) — `guide=jobs`
+9. [Tác vụ & Sự kiện](#jobs) — chuyển sang Trung tâm tác vụ
 10. [Modules](#modules) — `guide=modules`
 11. [Cache](#cache) — `guide=cache`
 12. [Database & Index Health](#database) — `guide=database`
@@ -635,9 +635,9 @@ Ví dụ: gửi sự kiện đơn hàng mới tới dịch vụ CRM. Nhập endp
 
 <a id="jobs"></a>
 
-## Jobs & Events
+## Tác vụ & Sự kiện
 
-Đường dẫn: `/admin?tab=core&coreTab=guide&guide=jobs`
+Các chức năng này nằm trong **Hệ thống → Tác vụ & lịch chạy → Trung tâm tác vụ**, tại **Hàng đợi hệ thống** và **Sự kiện hệ thống**. [Hướng dẫn Trung tâm tác vụ](ADMIN_SYSTEM_USER_GUIDE.md#21-trung-tâm-tác-vụ-hợp-nhất-v2)
  
 ### Mục đích và phạm vi
 
@@ -667,7 +667,7 @@ Theo dõi hàng đợi tác vụ nền và dòng sự kiện; xem lỗi, thử l
 
 ### Quy trình thao tác A–Z
 
-1. Vào Jobs & Events, xem trạng thái hàng đợi và danh sách tác vụ.
+1. Mở Hàng đợi hệ thống để xem trạng thái và danh sách tác vụ.
 2. Lọc theo trạng thái, tên job, thời gian hoặc dấu vết yêu cầu khi có.
 3. Mở chi tiết để xem số lần chạy, thời điểm thực hiện và lỗi gần nhất.
 4. Với job thất bại, xác định nguyên nhân trước khi bấm Thử lại.
@@ -1050,7 +1050,7 @@ Quản lý driver lưu trữ, kiểm tra S3/R2/MinIO, sao chép dữ liệu và 
 2. Khi cấu hình object storage, nhập thông số phù hợp rồi dùng Test read/write/delete nếu có.
 3. Lưu cấu hình và xác nhận kết nối; ô secret bỏ trống có thể giữ giá trị đã cấu hình.
 4. Dùng Preview copy trước khi Copy dữ liệu local; kiểm tra xung đột và checksum.
-5. Theo dõi tác vụ sao chép trong Jobs & Events cho tới khi hoàn tất.
+5. Theo dõi tác vụ sao chép trong Hàng đợi hệ thống cho tới khi hoàn tất.
 6. Với thao tác lifecycle, tạo preview/plan, đánh giá phạm vi rồi mới xác nhận.
 7. Kiểm chính xác loại storage được chuyển, nhất là uploads, addon-data và các file runtime khác có thể khác namespace.
 8. Tạo test object tạm qua UI để xác nhận cả ghi, đọc, xóa trước khi lưu cấu hình cần sử dụng.

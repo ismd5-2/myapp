@@ -56,15 +56,17 @@ function command(array $parts, ?string &$stderr = null): string
     return $result;
 }
 
-function updateRuntimeSha(): string
+function updateRuntimeSha(bool $includeSource = false): string
 {
     $compose = ['docker', 'compose'];
     if (explode('.', gethostname() ?: '')[0] === 'ip-172-31-31-107') {
         array_push($compose, '-p', 'quangitpro', '-f', '/srv/quangit-production-candidate/compose.json',
             '--profile', 'cutover', '--profile', 'worker');
     }
-    return command(array_merge($compose, ['exec', '-T', 'app', 'node', '-e',
-        'process.stdout.write(require("./services/releaseIdentity").current().releaseSha)']));
+    $probe = $includeSource
+        ? 'process.stdout.write(JSON.stringify(require("./services/releaseIdentity").current()))'
+        : 'process.stdout.write(require("./services/releaseIdentity").current().releaseSha)';
+    return command(array_merge($compose, ['exec', '-T', 'app', 'node', '-e', $probe]));
 }
 
 function git(array $args): string
@@ -457,6 +459,9 @@ function runDeploy(string $target, string $logFile): void
 function syncRuntime(): void
 {
     foreach ([
+        APP_DIR . '/scripts/code-editor-preview-gateway.cjs' => RUNTIME_DIR . '/code-editor-preview-gateway.cjs',
+        APP_DIR . '/scripts/code-editor-preview.php' => RUNTIME_DIR . '/code-editor-preview.php',
+        APP_DIR . '/scripts/code-editor-preview-setup.php' => RUNTIME_DIR . '/code-editor-preview-setup.php',
         APP_DIR . '/scripts/code-editor-tools.php' => RUNTIME_DIR . '/code-editor-tools.php',
         APP_DIR . '/scripts/code-editor-publish.php' => RUNTIME_DIR . '/code-editor-publish.php',
         APP_DIR . '/scripts/admin-assistant-patch.php' => RUNTIME_DIR . '/admin-assistant-patch.php',
@@ -468,6 +473,8 @@ function syncRuntime(): void
         APP_DIR . '/scripts/production-updates.php' => RUNTIME_DIR . '/production-updates.php',
         APP_DIR . '/scripts/production-provision.php' => RUNTIME_DIR . '/production-provision.php',
         APP_DIR . '/scripts/production-app.php' => RUNTIME_DIR . '/production-app.php',
+        APP_DIR . '/scripts/production-ci-observer.php' => RUNTIME_DIR . '/production-ci-observer.php',
+        APP_DIR . '/scripts/setup-ci-observer-ssh.py' => RUNTIME_DIR . '/setup-ci-observer-ssh.py',
         APP_DIR . '/scripts/production-profiles.php' => RUNTIME_DIR . '/production-profiles.php',
         APP_DIR . '/scripts/load-balancer-agent.php' => RUNTIME_DIR . '/load-balancer-agent.php',
         APP_DIR . '/scripts/lb-a.php' => RUNTIME_DIR . '/lb-a.php',
@@ -612,6 +619,14 @@ try {
         require_once __DIR__ . '/vps-primary-agent.php';
         vpMain();
         exit(0);
+    }
+    if (preg_match('/^editor-preview ([a-f0-9]{32}) (config|start|state|sync|stop|provision-check|provision-status|provision)$/D', $command, $match)) {
+        require_once __DIR__ . '/code-editor-preview.php';
+        $raw = file_get_contents('php://stdin', false, null, 0, 18874369);
+        if ($raw === false || strlen($raw) > 18874368) throw new RuntimeException('invalid_input');
+        $input = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($input)) throw new RuntimeException('invalid_input');
+        outputJson(editorPreview($match[1], $match[2], $input));
     }
     if (preg_match('/^editor-tools ([a-f0-9]{24}) (start|state|input|resize|interrupt|debug|file|stop)$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-tools.php';
@@ -791,11 +806,12 @@ try {
     }
     if (preg_match('/^production-app (status|save|test|apply|restore)$/D', $command, $match)) {
         require_once __DIR__ . '/production-app.php';
-        if ($match[1] === 'status') outputJson(productionAppStatus());
+        require_once __DIR__ . '/production-ci-observer.php';
+        if ($match[1] === 'status') outputJson(productionAppStatus() + ['observerDesired' => ciObserverDesired()]);
         $raw = file_get_contents('php://stdin', false, null, 0, 24577);
         $input = is_string($raw) && strlen($raw) <= 24576 ? json_decode($raw, true) : null;
         if (!is_array($input)) throw new ProductionUpdateFailure('validate_github_app', 'github_app_config_invalid', 422);
-        outputJson(productionAppOperation($match[1], $input));
+        outputJson(productionAppOperation($match[1], $input) + ['observerDesired' => ciObserverDesired()]);
     }
     if (preg_match('/^production-profiles (preview|cleanup)$/D', $command, $match)) {
         require_once __DIR__ . '/production-profiles.php';

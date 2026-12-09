@@ -59,8 +59,10 @@ BIND_SOURCES = {
     "/opt/app/mongo-init.js": MONGO_INIT,
 }
 HELPERS = ("verify-release-ci.php", "system-ci.php", "production-updates.php", "production-provision.php", "production-app.php", "production-profiles.php", "quangit-profile-cleanup.service", "quangit-profile-cleanup.timer", "load-balancer-agent.php", "lb-a.php",
+           "production-ci-observer.php", "setup-ci-observer-ssh.py",
            "verify-release-evidence.php", "admin-staging-runtime.cjs", "admin-operations-agent.php",
            "admin-operations-source.php", "code-editor-tools.php", "code-editor-publish.php",
+           "code-editor-preview.php", "code-editor-preview-setup.php", "code-editor-preview-gateway.cjs",
            "admin-assistant-patch.php", "admin-assistant-actions.php", "admin-assistant-status.php",
            "release-scope.php", "update-notes.php", "update-agent.php", "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
            "vps-node-agent.php", "nginx-manager-host.py")

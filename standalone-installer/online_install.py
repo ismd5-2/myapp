@@ -556,9 +556,47 @@ def verify_payload(statement: dict, modules: Path, archive: Path):
     return distribution, manifest
 
 
+def check_update(manifest: dict, domain: str) -> dict:
+    """Report the verified channel release against this host's healthy installation."""
+    engine = importlib.import_module("apply_engine")
+    recovery = importlib.import_module("install_recovery")
+    root, _, _, fixture = engine.lab_paths()
+    if fixture or os.geteuid() != 0:
+        raise InstallError("Checking an installed Standalone project requires root")
+    owner, checkpoint, plan = recovery.identity(root, domain)
+    installed = plan["release"]
+    port = int(plan["appBinding"].rsplit(":", 1)[1])
+    if checkpoint["state"] != "ready-local" or not engine.ready(port, owner["commit"]):
+        raise InstallError("The installed Standalone release did not pass readiness")
+    return {
+        "status": "up-to-date" if owner["commit"] == manifest["commit"] else "update-available",
+        "installed": {"version": installed["version"], "commit": owner["commit"]},
+        "available": {"version": manifest["version"], "commit": manifest["commit"]},
+        "changesApplied": False,
+    }
+
+
 def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
     with payload_repository(statement["repository"]):
         distribution, manifest = verify_payload(statement, modules, archive)
+        if getattr(args, "check_update", False):
+            return check_update(manifest, args.domain)
+        if getattr(args, "enroll_updates", False) or getattr(args, "update", False):
+            if not (modules / "install_update.py").is_file():
+                raise InstallError("This signed release predates automatic updates")
+            updater = importlib.import_module("install_update")
+            try:
+                if args.enroll_updates:
+                    return updater.enroll(args.domain, args.distribution_host, Path(__file__))
+
+                def prior_release(commit):
+                    with tempfile.TemporaryDirectory(prefix="standalone-previous-release-") as temp:
+                        original, _ = verified_release(Path(temp), commit)
+                        return original, distribution.verify_bundle(Path(temp) / "release.zip")
+
+                return updater.update(statement, manifest, args.domain, args.distribution_host, prior_release)
+            except updater.UpdateError as error:
+                raise InstallError(str(error)) from error
     if args.check:
         return {
             "status": "signed-release-verified",
@@ -590,7 +628,8 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
                 previous, _ = verified_release(Path(temp), owner["commit"])
                 original_manifest = distribution.verify_bundle(Path(temp) / "release.zip")
                 return recovery.resume(previous, original_manifest, args.domain)
-        return session.install(statement, archive, args.domain)
+        result = session.install(statement, archive, args.domain)
+        return {**result, "zipSha256": statement["zipSha256"], "appImage": statement["registryImages"]["app"]}
     workflow = importlib.import_module("workflow")
     with tempfile.TemporaryDirectory(prefix="quangit-install-") as temp:
         parent = Path(temp)
@@ -647,11 +686,14 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Application HTTPS installer — verified release required")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--check", action="store_true", help="Verify release only, no installation")
+    action.add_argument("--check-update", action="store_true", help="Compare the verified channel with an existing installation")
+    action.add_argument("--enroll-updates", action="store_true", help="Enable automatic app updates for the installed domain")
+    action.add_argument("--update", action="store_true", help="Apply the signed channel update to an enrolled installation")
     action.add_argument("--dry-run", action="store_true", help="Verify release and preview host plan")
     parser.add_argument("--profile", choices=("standalone", "full-services"), default="standalone",
                         help="Installation profile; full-services is a review-only preview")
     parser.add_argument("--expected-commit", metavar="SHA",
-                        help="Independently approved 40-character release SHA for --check or --dry-run")
+                        help="Independently approved 40-character release SHA for a read-only action")
     parser.add_argument("--domain")
     parser.add_argument(
         "--distribution-host",
@@ -668,10 +710,13 @@ def main(argv=None) -> int:
     )
     args = parser.parse_args(argv)
     BASE_URL = "https://" + args.distribution_host + "/quangit-installer"
-    if args.expected_commit is not None and (
-        not COMMIT.fullmatch(args.expected_commit) or not (args.check or args.dry_run)
+    read_only = args.check or args.check_update or args.dry_run
+    if args.expected_commit is not None and (not COMMIT.fullmatch(args.expected_commit) or not read_only):
+        parser.error("--expected-commit requires a 40-character SHA and a read-only action")
+    if (args.check_update or args.enroll_updates or args.update) and (
+        not args.domain or args.candidate_commit or args.experimental_lab
     ):
-        parser.error("--expected-commit requires a 40-character SHA and --check or --dry-run")
+        parser.error("Update actions require --domain and the active public channel")
     if args.profile == "full-services" and not (args.dry_run and args.domain and args.expected_commit):
         parser.error("--profile full-services requires --dry-run, --domain and --expected-commit")
     if args.candidate_commit and (not COMMIT.fullmatch(args.candidate_commit) or not args.experimental_lab):
@@ -685,7 +730,7 @@ def main(argv=None) -> int:
             statement, modules = verified_release(directory, args.candidate_commit, expected_commit=args.expected_commit)
             lock = (
                 installation_lock()
-                if os.geteuid() == 0 and not (args.check or args.dry_run)
+                if os.geteuid() == 0 and not read_only
                 else contextlib.nullcontext()
             )
             with lock:
@@ -696,6 +741,10 @@ def main(argv=None) -> int:
                     print("Thiết lập ứng dụng: " + result["setupUrl"])
             elif args.json or args.profile == "full-services":
                 print(json.dumps(result, sort_keys=True))
+            elif args.check_update:
+                installed, available = result["installed"], result["available"]
+                print("Đang chạy: " + installed["version"] + " (" + installed["commit"] + ")")
+                print("Bản phát hành: " + available["version"] + " (" + available["commit"] + ")")
             else:
                 print("Kết quả: " + str(result.get("status", "verified")))
         return 0

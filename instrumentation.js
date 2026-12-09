@@ -14,6 +14,7 @@ function scrubUrls(span) {
 
 let sdk;
 if (/^(true|1|on)$/i.test(process.env.TRACING_ENABLED || "")) {
+  const { matches } = require("./services/urlBlocklistMatcher");
   const { NodeSDK } = require("@opentelemetry/sdk-node");
   const { BatchSpanProcessor } = require("@opentelemetry/sdk-trace");
   const { getNodeAutoInstrumentations } = require("@opentelemetry/auto-instrumentations-node");
@@ -28,9 +29,13 @@ if (/^(true|1|on)$/i.test(process.env.TRACING_ENABLED || "")) {
     }
   }
 
+  const batchDelay = Number(process.env.OTEL_BSP_SCHEDULE_DELAY);
   sdk = new NodeSDK({
     spanProcessors: [
       new SafeBatchSpanProcessor({
+        ...(Number.isSafeInteger(batchDelay) && batchDelay > 0 && batchDelay <= 2147483647
+          ? { scheduledDelayMillis: batchDelay }
+          : {}),
         exporter: new OTLPTraceExporter({
           url: process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT || "http://otel-collector:4318/v1/traces"
         })
@@ -40,8 +45,13 @@ if (/^(true|1|on)$/i.test(process.env.TRACING_ENABLED || "")) {
       getNodeAutoInstrumentations({
         "@opentelemetry/instrumentation-fs": { enabled: false },
         "@opentelemetry/instrumentation-http": {
+          ignoreIncomingRequestHook: req => matches(req.headers.host, req.method, req.url),
           requestHook: scrubUrls,
           responseHook: scrubUrls
+        },
+        "@opentelemetry/instrumentation-redis": {
+          requireParentSpan: true,
+          dbStatementSerializer: () => "[redacted]"
         },
         "@opentelemetry/instrumentation-mongodb": {
           enhancedDatabaseReporting: false,

@@ -48,13 +48,13 @@ test(
           kind: "backup",
           category: "backup",
           title: index === 26 ? "X".repeat(170) : "<img src=x onerror=alert(1)>",
-          status: "success",
-          progress: 100,
+          status: index === 26 ? "running" : "success",
+          progress: index === 26 ? 14 : 100,
           progressMode: "determinate",
           message: "<img src=x onerror=alert(2)>",
           actor: admin._id,
           startedAt: new Date(Date.now() - (27 - index) * 60000),
-          finishedAt: new Date()
+          finishedAt: index === 26 ? null : new Date()
         }))
       );
       const firstTask = await SystemTask.findOne({ title: "X".repeat(170) })
@@ -85,6 +85,12 @@ test(
       await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=tasks", { waitUntil: "domcontentloaded" });
 
+      const badge = "[data-task-center-header-toggle] .badge";
+      await page.waitForFunction(sel => document.querySelector(sel)?.textContent === "1", { timeout: 15000 }, badge);
+      assert.equal(
+        await page.$eval("[data-task-center-header-toggle]", button => button.getAttribute("aria-expanded")),
+        "false"
+      );
       const rows = "[data-task-center-row]";
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 20, { timeout: 24000 }, rows);
       assert.equal(await page.$eval("[data-task-center-rows]", el => el.dataset.taskCenterRows), "1");
@@ -96,17 +102,27 @@ test(
       for (let index = 0; index < 3; index++) await page.mouse.wheel({ deltaY: 1100 });
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 27, { timeout: 16000 }, rows);
       assert.ok(urls.some(url => /system\/tasks\/list\?.*cursor=/.test(url)));
-      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
+      assert.ok(urls.some(url => url.includes("/system/tasks/list?status=running&limit=10")));
+      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 2);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
 
       await page.$eval(rows + " button", button => button.click());
+      await services.tasks.recordEvent(firstTask._id, { type: "task.started" });
       const eventsTab = await page.waitForSelector("dialog[open] .task-center-v2-tab:nth-child(2):not(:disabled)", {
         timeout: 12000
       });
       await eventsTab.click();
-      await page.waitForFunction(() => document.querySelector("dialog[open]")?.textContent.includes("task.log"), {
-        timeout: 12000
-      });
+      await page.waitForFunction(
+        () => {
+          const dialog = document.querySelector("dialog[open]");
+          return (
+            dialog?.textContent.includes(App.t("frontend.task_center_v2.event_task_started")) &&
+            dialog.textContent.includes(App.t("frontend.task_center_v2.event_task_log")) &&
+            dialog.textContent.includes("fixture event")
+          );
+        },
+        { timeout: 12000 }
+      );
       assert.ok(urls.some(url => /system\/tasks\/.+\/events\?/.test(url)));
       assert.equal(await page.$$eval("dialog[open] img", elements => elements.length), 0);
 
@@ -148,6 +164,7 @@ test(
         String(next._id)
       );
 
+      await page.waitForFunction(sel => document.querySelector(sel)?.textContent === "2", { timeout: 15000 }, badge);
       await page.evaluate(() => {
         document.querySelector("dialog[open]")?.close();
         const insights = document.querySelector("details.card.mt-5");
@@ -161,7 +178,16 @@ test(
         await page.$eval("[data-task-center-settings]", element => element.textContent),
         /Task Center|thông báo|tác vụ/i
       );
-      await page.click("[data-task-center-notification-preview]");
+      const pressButton = async selector => {
+        await page.$eval(selector, button => button.focus());
+        assert.equal(await page.evaluate(sel => document.activeElement.matches(sel), selector), true);
+        await page.keyboard.press("Enter");
+      };
+      const [preview] = await Promise.all([
+        page.waitForResponse(reply => reply.url().endsWith("/system/tasks/notifications/preview")),
+        pressButton("[data-task-center-notification-preview]")
+      ]);
+      assert.equal(preview.status(), 200);
       await page.waitForFunction(
         () =>
           !document.querySelector("[data-task-center-notification-preview-result]")?.hidden &&
@@ -173,7 +199,7 @@ test(
       assert.ok(urls.some(url => url.endsWith("/system/tasks/notifications/preview")));
       await page.select('[data-task-center-settings] select[name="successRetentionDays"]', "60");
       await page.select('[data-task-center-settings] select[name="notificationCooldownSeconds"]', "1800");
-      await page.click('[data-task-center-settings] button[type="submit"]');
+      await pressButton('[data-task-center-settings] button[type="submit"]');
       await page.waitForFunction(
         () =>
           document.querySelector('[data-task-center-settings] [role="status"]')?.textContent ===
@@ -192,6 +218,63 @@ test(
       await page.waitForSelector("[data-task-center-header]", { timeout: 14000 });
       assert.equal(await page.evaluate(() => App.socket.listeners("task-center:changed").length), 1);
       assert.deepEqual(errors, []);
+      await SystemTask.updateMany(
+        { _id: { $in: [firstTask._id, next._id] } },
+        { $set: { status: "success", isTerminal: true } }
+      );
+      await services.tasks.notify(next._id, "updated");
+      await page.waitForFunction(sel => document.querySelector(sel)?.textContent === "0", { timeout: 15000 }, badge);
+      const [original, retry, differentRepo] = await SystemTask.create([
+        {
+          kind: "github.workflow.run",
+          category: "update",
+          title: "CI attempt 1",
+          sourceNamespace: "github-actions",
+          sourceId: "542:69:1",
+          status: "failed",
+          isTerminal: true
+        },
+        {
+          kind: "github.workflow.run",
+          category: "update",
+          title: "CI attempt 2",
+          sourceNamespace: "github-actions",
+          sourceId: "542:69:2",
+          status: "success",
+          isTerminal: true
+        },
+        {
+          kind: "github.workflow.run",
+          category: "update",
+          title: "Other repository",
+          sourceNamespace: "github-actions",
+          sourceId: "541:69:3",
+          status: "success",
+          isTerminal: true
+        }
+      ]);
+      const requestStart = urls.length;
+      await page.goto(base + "/admin?tab=tasks&task=" + retry.id, { waitUntil: "domcontentloaded" });
+      const view = '[data-task-center-view="' + retry.id + '"]';
+      await page.waitForSelector(view);
+      assert.equal(new URL(page.url()).searchParams.get("taskTab"), "github");
+      assert.equal(await page.$("dialog[open]"), null);
+      assert.ok(urls.slice(requestStart).every(url => !url.includes("nativeProgress=true")));
+      await page.click(view);
+      await page.waitForSelector("dialog[data-task-center-fullscreen][open] .task-center-v2-tab:nth-child(4)");
+      for (const width of [320, 1280, 390]) {
+        await page.setViewport({ width, height: 735 });
+        await page.waitForFunction(() => {
+          const frame = document.querySelector("dialog[data-task-center-fullscreen][open]").getBoundingClientRect();
+          return frame.width === innerWidth && frame.height === innerHeight;
+        });
+      }
+      await page.click("dialog[open] .task-center-v2-tab:nth-child(4)");
+      await page.waitForSelector('dialog[open] a[href$="task=' + original.id + '"]');
+      assert.equal(await page.$('dialog[open] a[href$="task=' + differentRepo.id + '"]'), null);
+      await page.keyboard.press("Escape");
+      await page.waitForSelector("dialog[open]", { hidden: true });
+      await page.waitForFunction(sel => document.activeElement.matches(sel), {}, view);
       await page.close();
     } finally {
       await browser?.close();

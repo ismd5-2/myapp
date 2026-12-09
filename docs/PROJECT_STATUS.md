@@ -1,3 +1,21 @@
+## Trình quản lý Cloudflare
+
+Quản lý theo zone trong mục Hạ tầng, có trạng thái đọc, DNS có lịch sử và khôi phục, luồng HTTPS với chứng chỉ đã có, và xóa cache theo URL. Xác minh gói, quyền API, điều kiện Nginx và kết quả production theo SHA phát hành. [Hướng dẫn](CLOUDFLARE_MANAGER.md)
+
+## Dùng lại Lab CI của PR — 2026-12-07
+
+Đợt thay đổi này giữ Lab đầy đủ trước merge và bổ sung xác minh sau merge để dùng lại kết quả khi cây mã PR trùng main, danh tính PR/owner/repository và lượt Lab mới nhất cùng run ID/attempt hợp lệ. Mã khác, workflow Lab đổi so với first parent hoặc thiếu bằng chứng thì chạy Lab main. Lỗi API chặn điều phối; không dùng kết quả PR để che lượt Lab main đã thất bại. Main Fast CI và Full CI thủ công giữ chính sách hiện có. [Điều kiện vận hành](CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07).
+
+Nghiệm thu của đợt này cần ghi kết quả test, PR/head, run/attempt Lab, SHA merge, Deploy và runtime thực tế trong PR phát hành. Phần trạng thái này chưa xác nhận CI hoặc production đã đạt. Lượt đầu thay workflow Lab dự kiến chạy fallback main; kiểm chứng nhánh dùng lại bằng bằng chứng có workflow không đổi, riêng với việc nghiệm thu fallback.
+
+## Trung tâm phòng thủ · Danh sách chặn URL
+
+Lớp Hệ thống có phiên bản MongoDB, bộ so khớp trong RAM, đồng bộ node, giao diện Việt–Anh và audit. Nginx có áp dụng cấu hình và probe qua Nginx Manager cho vhost đủ điều kiện. Cloudflare đối soát và đồng bộ các rule WAF do Blocklist quản lý. Nghiệm thu lưu lượng trên node và zone triển khai được ghi riêng. Tài liệu ghi phạm vi theo từng đường vào và cách thử. [URL Blocklist](URL_BLOCKLIST.md)
+
+Tự động hóa theo hostname bổ sung đồng bộ nền Nginx/WAF khi lưu, tắt, xóa và khôi phục quy tắc. Quản trị viên có thể bật riêng việc tự thêm đường dẫn nhạy cảm đã duyệt và chọn một hoặc nhiều lớp. Khi chuyển lớp, QuangIT giữ cấu hình cũ đến khi có bằng chứng thay thế. [Quy trình Việt–Anh](URL_BLOCKLIST.md#tự-động-hóa-theo-hostname)
+
+Tổng quan V2 bố trí các thẻ chỉ số, biểu đồ 7 ngày hoặc 24 giờ và trạng thái hạ tầng ngay trong Trung tâm phòng thủ. Tám tab nhóm các thao tác hiện có trong cùng giao diện. Lượt chặn lớp Hệ thống đến từ Redis khi thu thập được bật. Số đếm Nginx và Cloudflare còn thiếu nguồn tổng hợp được xác minh. [Hướng dẫn](URL_BLOCKLIST.md)
+
 ## Website Crawler · Chromium 1.3.0
 
 Thay đổi thêm chế độ Chromium tùy chọn cho website công khai, thu SPA và lazy loading, kết xuất snapshot tĩnh và dùng lại Core Jobs cùng Socket.IO theo owner. Worker cách ly bằng mạng Docker `none` và chuyển request qua HTTP transport của addon. Phép đo VPS, kiểm sandbox, Fast CI và xác minh triển khai ghi theo phiên bản phát hành. [Website Crawler](WEBSITE_CRAWLER.md)

@@ -20,9 +20,10 @@ const fakeGh = [
   'const editorPR={number:7,merged:true,state:"closed",merged_at:"2026-11-06",merge_commit_sha:sha,user:{id:Number(process.env.MOCK_EDITOR_ID||359040838),login:process.env.MOCK_EDITOR_LOGIN||"quangit-production-updates[bot]",type:"Bot"},merged_by:{id:Number(process.env.MOCK_EDITOR_MERGER||process.env.MOCK_EDITOR_ID||359040838),type:"Bot"},head:{repo:{id:1414460988,private:process.env.MOCK_PUBLIC!=="true",full_name:repo},sha:head,ref:branch},base:{repo:{id:1414460988,private:process.env.MOCK_PUBLIC!=="true",full_name:repo},sha:"a".repeat(40),ref:"main"},labels:[]};',
   'const failLab = process.env.MOCK_FAIL_LAB === "true";',
   'const print = value => process.stdout.write(typeof value === "string" ? value + "\\n" : JSON.stringify(value) + "\\n");',
-  'const steps = ["Verify exact PR head and normalize tracked file modes", "Unit and static checks", "Verify dedicated disposable MongoDB replica set", "Database-transfer unit and MongoDB integration", "Database-transfer real Chromium regression"].map(name=>({name,conclusion:"success"}));',
+  'const steps = ["Verify isolated lab runner identity", "Install locked dependencies without lifecycle scripts", "Verify exact PR head and normalize tracked file modes", "Unit and static checks", "Verify dedicated disposable MongoDB replica set", "Database-transfer unit and MongoDB integration", "Database-transfer real Chromium regression"].map(name=>({name,conclusion:"success"}));',
+  'const mainLab={id:44,run_attempt:2,event:"workflow_dispatch",head_sha:mode==="postmerge-wrong-sha"?"f".repeat(40):sha,display_title:"Lab CI "+sha,head_branch:"main",actor:{login:process.env.MOCK_LAB_ACTOR || "github-actions[bot]",id:Number(process.env.MOCK_LAB_ACTOR_ID || 41898282)},status:mode==="postmerge-pending"||mode==="postmerge-disappears"?"in_progress":"completed",conclusion:mode==="postmerge-pending"||mode==="postmerge-disappears"?null:mode==="postmerge-cancelled"?"cancelled":mode==="postmerge-skipped"?"skipped":(mode==="postmerge-fail"||failLab)?"failure":"success"};',
   'if (call.split("/").length === 3) print({id:Number(process.env.MOCK_REPO_ID || 1414460988),private:process.env.MOCK_PUBLIC!=="true",visibility:process.env.MOCK_PUBLIC==="true"?"public":"private",full_name:repo,default_branch:process.env.MOCK_DEFAULT_BRANCH || "main",fork:process.env.MOCK_REPO_FORK==="true",archived:false,owner:{id:process.env.MOCK_OWNER_ID_MISSING==="true"?undefined:JSON.parse(process.env.MOCK_OWNER_ID || "361284320"),login:process.env.MOCK_OWNER_LOGIN || repo.split("/")[0],type:"User"}});',
-  'else if (call.endsWith("/branches/main")) print(sha);',
+  'else if (call.endsWith("/branches/main")) {const fs=require("node:fs"),file=process.env.MOCK_COUNTER_FILE;const count=fs.existsSync(file)?Number(fs.readFileSync(file,"utf8")):0;fs.writeFileSync(file,String(count+1));print(process.env.MOCK_MAIN_ADVANCE_ON_RECHECK==="true"&&count>0?"f".repeat(40):sha);}',
   'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:failCI?"failure":"success"},...(process.env.MOCK_NEW_CANCELLED==="true"?[{id:45,head_sha:sha,head_branch:"main",event:"workflow_dispatch",status:"completed",conclusion:"cancelled"}]:[])]});',
   'else if (call.includes("/actions/runs/42/jobs") && process.env.MOCK_ROUTING) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"CI scope and admission routing",status:"completed",conclusion:"success",steps:[{name:"Determine conservative PR contract scope",conclusion:"success"},{name:"Select exact-head admission backend",conclusion:process.env.MOCK_ROUTING}]}]});',
   'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success",steps:[{name:"Run native Kotlin contract and TLS tests",conclusion:process.env.MOCK_SKIP_NATIVE==="true"?"skipped":"success"}]}]});',
@@ -33,17 +34,18 @@ const fakeGh = [
   "  const baseRepo={id:Number(process.env.MOCK_PR_BASE_REPO_ID || 1414460988),full_name:repo};",
   "  const headRepo={id:Number(process.env.MOCK_PR_HEAD_REPO_ID || 1414460988),full_name:process.env.MOCK_HISTORY_REPO || repo};",
   '  const user={login:process.env.MOCK_PR_OWNER || repo.split("/")[0],id:Number(process.env.MOCK_PR_AUTHOR_ID || 361284320),type:"User"};',
-  '  const item={merged_at:"2026-11-06",merge_commit_sha:process.env.MOCK_PR_MERGE_SHA || sha,base:{ref:"main",repo:baseRepo},user,head:{repo:headRepo,sha:head,ref:"feat/test"}};',
+  '  const item={number:7,merged_at:"2026-11-06",merge_commit_sha:process.env.MOCK_PR_MERGE_SHA || sha,base:{ref:"main",repo:baseRepo},user,head:{repo:headRepo,sha:head,ref:"feat/test"}};',
   '  if(bot) print([editorPR]); else if (call.includes("/commits/")) print(process.env.MOCK_EMPTY_ASSOCIATION==="true"?[]:process.env.MOCK_AMBIGUOUS_ASSOCIATION==="true"?[item,item]:[item]);',
   '  else if (process.env.MOCK_FALLBACK_NONE==="true") print([]);',
   '  else print(process.env.MOCK_FALLBACK_DUPLICATE==="true"?[item,item]:[item]);',
   "}",
   'else if (call.includes("/actions/workflows/quangpro-lab-ci.yml/runs")) {',
   '  if (call.includes("event=pull_request")) print({workflow_runs:mode==="premerge"?[{id:43,event:"pull_request",display_title:"Lab CI "+head,head_branch:"feat/test",status:"completed",conclusion:failLab?"failure":"success"}]:[]});',
-  '  else if (call.includes("event=workflow_dispatch")) print({workflow_runs:mode.startsWith("postmerge")?[{id:44,event:"workflow_dispatch",head_sha:mode==="postmerge-wrong-sha"?"f".repeat(40):sha,display_title:"Lab CI "+sha,head_branch:"main",actor:{login:process.env.MOCK_LAB_ACTOR || "github-actions[bot]",id:Number(process.env.MOCK_LAB_ACTOR_ID || 41898282)},status:"completed",conclusion:(mode==="postmerge-fail"||failLab)?"failure":"success"}]:[]});',
+  '  else if (call.includes("event=workflow_dispatch")) {const fs=require("node:fs"),file=process.env.MOCK_LAB_COUNTER_FILE;const count=fs.existsSync(file)?Number(fs.readFileSync(file,"utf8")):0;fs.writeFileSync(file,String(count+1));if(process.env.MOCK_MAIN_RECHECK_ERROR==="true"&&count>0)process.exit(9);const appearing=process.env.MOCK_MAIN_APPEARS;const appeared=appearing&&count>0&&(appearing!=="transient"||count===1);const active=appearing==="pending"||appearing==="transient";print({workflow_runs:appeared?[{...mainLab,status:active?"in_progress":"completed",conclusion:active?null:appearing}]:mode.startsWith("postmerge")&&!(mode==="postmerge-disappears"&&count>0)?[(process.env.MOCK_MAIN_NEWER_RUN==="true"&&count>0)?{...mainLab,id:45,conclusion:"failure"}:mainLab]:[]});}',
   "  else process.exit(9);",
   "}",
-  'else if (call.includes("/actions/runs/43/jobs") || call.includes("/actions/runs/44/jobs")) print({jobs:[{name:"Quangpro system validation",status:"completed",conclusion:"success",steps}]});',
+  'else if (call.includes("/actions/runs/44/attempts/2/jobs")) print({total_count:Number(process.env.MOCK_MAIN_JOBS_TOTAL||1),jobs:[{run_id:Number(process.env.MOCK_MAIN_JOB_RUN_ID||44),run_attempt:Number(process.env.MOCK_MAIN_JOB_ATTEMPT||2),name:"Quangpro system validation",runner_id:100,labels:[process.env.MOCK_MAIN_RUNNER || "ubuntu-24.04"],status:"completed",conclusion:"success",steps}]});',
+  'else if (call.endsWith("/actions/runs/44")) print({...mainLab,...(process.env.MOCK_MAIN_RUN_RACE?JSON.parse(process.env.MOCK_MAIN_RUN_RACE):{})});',
   'else { process.stderr.write("Unexpected mock API: "+call+"\\n"); process.exit(9); }',
   ""
 ].join("\n");
@@ -76,20 +78,39 @@ function fixture(t, changedFile) {
   fs.mkdirSync(scripts);
   fs.copyFileSync(script, path.join(scripts, "ci-production-gate.sh"));
   fs.copyFileSync(path.join(root, "scripts/ci-editor-policy.cjs"), path.join(scripts, "ci-editor-policy.cjs"));
+  // The resolver's API/provenance checks have their own behavioral suite.
+  // These shell tests exercise its decision at the production admission boundary.
+  fs.writeFileSync(
+    path.join(scripts, "ci-pr-lab-evidence.cjs"),
+    'const fs=require("node:fs");const file=process.env.MOCK_HELPER_COUNTER_FILE;const count=fs.existsSync(file)?Number(fs.readFileSync(file,"utf8")):0;fs.writeFileSync(file,String(count+1));\n' +
+      'if(process.env.MOCK_PR_LAB_ERROR || (process.env.MOCK_PR_LAB_ERROR_AFTER_WAIT && Number(fs.readFileSync(process.env.MOCK_LAB_COUNTER_FILE,"utf8"))>1)) process.exit(42);\n' +
+      'process.stdout.write(process.env.MOCK_PR_LAB_EVIDENCE || JSON.stringify({reusable:false,reason:"no_pr_lab"}));\n'
+  );
   const output = path.join(dir, "output");
+  const counter = path.join(dir, "api-counter");
+  const labCounter = path.join(dir, "lab-counter");
+  const helperCounter = path.join(dir, "helper-counter");
   return {
     sha,
+    tree: git(dir, ["rev-parse", "HEAD^{tree}"]),
     run(overrides = {}) {
       fs.writeFileSync(output, "");
+      fs.writeFileSync(counter, "0");
+      fs.writeFileSync(labCounter, "0");
+      fs.writeFileSync(helperCounter, "0");
       const env = {
         ...process.env,
         PATH: bin + path.delimiter + process.env.PATH,
         GH_TOKEN: "test-only-no-network",
+        QUANGIT_EDITOR_APP_IDENTITY: "",
         GITHUB_REPOSITORY: "issbase64/myapp",
         GITHUB_OUTPUT: output,
         TARGET_SHA: sha,
         MOCK_MAIN_SHA: sha,
         MOCK_PR_SHA: "b".repeat(40),
+        MOCK_COUNTER_FILE: counter,
+        MOCK_LAB_COUNTER_FILE: labCounter,
+        MOCK_HELPER_COUNTER_FILE: helperCounter,
         CI_POLL_ATTEMPTS: "1",
         CI_POLL_INTERVAL_SEC: "0",
         LAB_POLL_ATTEMPTS: "1",
@@ -102,7 +123,11 @@ function fixture(t, changedFile) {
         encoding: "utf8",
         timeout: 12000
       });
-      return { ...result, output: fs.readFileSync(output, "utf8") };
+      return {
+        ...result,
+        output: fs.readFileSync(output, "utf8"),
+        helperCalls: Number(fs.readFileSync(helperCounter, "utf8"))
+      };
     }
   };
 }
@@ -112,7 +137,7 @@ test("release gate always verifies evidence; VPS1 decides cumulative app scope",
   const result = f.run();
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.output, /deploy=true/);
-  assert.match(result.stdout, /passed full post-merge VPS3 lab/);
+  assert.match(result.stdout, /passed full post-merge system Lab/);
   const deploy = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
   const controller = fs.readFileSync(path.join(root, "scripts/ci/aws-source-release.py"), "utf8");
   assert.match(deploy, /no_app_changes\)/);
@@ -259,17 +284,168 @@ test("repository transfer after a merged release does not block that release", t
   }
 });
 
-test("legacy merged PR passes only full VPS3 post-merge tests on exact main SHA", t => {
+test("legacy merged PR passes only full GitHub-hosted Lab tests on exact main SHA", t => {
   const f = fixture(t, "app.js");
   const good = f.run({ MOCK_LAB_MODE: "postmerge" });
   assert.equal(good.status, 0, good.stderr);
   assert.match(good.output, /deploy=true/);
-  assert.match(good.stdout, /passed full post-merge VPS3 lab/);
+  assert.match(good.stdout, /passed full post-merge system Lab/);
+  const wrongRunner = f.run({ MOCK_MAIN_RUNNER: "quangpro-ci" });
+  assert.notEqual(wrongRunner.status, 0);
+  assert.doesNotMatch(wrongRunner.output, /deploy=true/);
   for (const mode of ["postmerge-fail", "postmerge-wrong-sha", "missing", "premerge"]) {
     const blocked = f.run({ MOCK_LAB_MODE: mode });
     assert.notEqual(blocked.status, 0, mode);
     assert.doesNotMatch(blocked.output, /deploy=true/, mode);
   }
+});
+
+function reusableEvidence(fixture, changes = {}) {
+  return JSON.stringify({
+    reusable: true,
+    reason: "identical_tree",
+    prNumber: 7,
+    prHead: "b".repeat(40),
+    tree: fixture.tree,
+    runId: 43,
+    runAttempt: 2,
+    ...changes
+  });
+}
+
+test("verified full PR lab authorizes the identical main tree without a duplicate main lab", t => {
+  const f = fixture(t, "services/example.js");
+  const result = f.run({ MOCK_LAB_MODE: "missing", MOCK_PR_LAB_EVIDENCE: reusableEvidence(f) });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Reused full PR lab run 43 attempt 2/);
+  assert.match(result.output, /lab_evidence_source=pull_request/);
+  assert.match(result.output, /lab_run_id=43\nlab_run_attempt=2/);
+  assert.match(result.output, new RegExp("tested_sha=" + "b".repeat(40)));
+  assert.match(result.output, new RegExp("tested_tree=" + f.tree));
+  assert.match(result.output, new RegExp("deploy=true\\nsha=" + f.sha));
+  assert.doesNotMatch(result.stdout, /passed full post-merge system Lab/);
+});
+
+test("reused PR lab cannot bypass main CI, merged provenance or current-main checks", t => {
+  const f = fixture(t, "services/example.js");
+  for (const patch of [
+    { MOCK_FAIL_CI: "true" },
+    { MOCK_PR_MERGE_SHA: "e".repeat(40) },
+    { MOCK_PR_AUTHOR_ID: "999999" },
+    { MOCK_MAIN_SHA: "f".repeat(40) },
+    { MOCK_MAIN_ADVANCE_ON_RECHECK: "true" }
+  ]) {
+    const denied = f.run({ MOCK_LAB_MODE: "missing", MOCK_PR_LAB_EVIDENCE: reusableEvidence(f), ...patch });
+    assert.notEqual(denied.status, 0, JSON.stringify(patch));
+    assert.doesNotMatch(denied.output, /deploy=true/);
+  }
+});
+
+test("PR proof must match the independently approved PR and actual checkout tree", t => {
+  const f = fixture(t, "services/example.js");
+  for (const patch of [
+    { prNumber: 8 },
+    { prHead: "e".repeat(40) },
+    { tree: "e".repeat(40) },
+    { runId: 0 },
+    { runAttempt: "2" },
+    { runAttempt: 1.5 },
+    { tree: null }
+  ]) {
+    const denied = f.run({ MOCK_LAB_MODE: "missing", MOCK_PR_LAB_EVIDENCE: reusableEvidence(f, patch) });
+    assert.notEqual(denied.status, 0, JSON.stringify(patch));
+    assert.doesNotMatch(denied.output, /deploy=true/);
+  }
+  for (const evidence of ["{", "null", '"true"', '{"reusable":"true"}']) {
+    const denied = f.run({ MOCK_LAB_MODE: "missing", MOCK_PR_LAB_EVIDENCE: evidence });
+    assert.notEqual(denied.status, 0, evidence);
+    assert.doesNotMatch(denied.output, /deploy=true/);
+  }
+  const unavailable = f.run({ MOCK_LAB_MODE: "missing", MOCK_PR_LAB_ERROR: "true" });
+  assert.notEqual(unavailable.status, 0);
+  assert.doesNotMatch(unavailable.output, /deploy=true/);
+});
+
+test("an explicit main lab result takes precedence over reusable PR proof", t => {
+  const f = fixture(t, "services/example.js");
+  const good = f.run({ MOCK_PR_LAB_EVIDENCE: reusableEvidence(f) });
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.output, /lab_evidence_source=main\nlab_run_id=44\nlab_run_attempt=2/);
+  assert.match(good.output, new RegExp("tested_sha=" + f.sha));
+  assert.equal(good.helperCalls, 0);
+  const noPrApi = f.run({ MOCK_PR_LAB_ERROR: "true" });
+  assert.equal(noPrApi.status, 0, noPrApi.stderr);
+  assert.equal(noPrApi.helperCalls, 0, "valid main proof must not depend on a PR API lookup");
+  for (const mode of ["postmerge-fail", "postmerge-cancelled", "postmerge-skipped", "postmerge-pending"]) {
+    const denied = f.run({ MOCK_LAB_MODE: mode, MOCK_PR_LAB_EVIDENCE: reusableEvidence(f) });
+    assert.notEqual(denied.status, 0, mode);
+    assert.doesNotMatch(denied.output, /deploy=true/);
+    assert.doesNotMatch(denied.output, /lab_evidence_source=pull_request/);
+    assert.equal(denied.helperCalls, 0);
+  }
+});
+
+test("main lab proof is bound to one complete run attempt and rejected if that run changes", t => {
+  const f = fixture(t, "services/example.js");
+  for (const patch of [
+    { MOCK_MAIN_JOB_RUN_ID: "99" },
+    { MOCK_MAIN_JOB_ATTEMPT: "1" },
+    { MOCK_MAIN_JOBS_TOTAL: "2" },
+    { MOCK_MAIN_NEWER_RUN: "true" },
+    { MOCK_MAIN_RUN_RACE: JSON.stringify({ run_attempt: 3 }) },
+    { MOCK_MAIN_RUN_RACE: JSON.stringify({ status: "in_progress", conclusion: null }) },
+    { MOCK_MAIN_RUN_RACE: JSON.stringify({ conclusion: "failure" }) },
+    { MOCK_MAIN_RUN_RACE: JSON.stringify({ head_sha: "e".repeat(40) }) }
+  ]) {
+    const denied = f.run({ MOCK_PR_LAB_EVIDENCE: reusableEvidence(f), ...patch });
+    assert.notEqual(denied.status, 0, JSON.stringify(patch));
+    assert.doesNotMatch(denied.output, /deploy=true/);
+    assert.equal(denied.helperCalls, 0, "a main attempt mismatch cannot fall back to PR proof");
+  }
+});
+
+test("PR evidence is freshly evaluated after main proof disappears, and false decisions are cached", t => {
+  const f = fixture(t, "services/example.js");
+  const changedAfterWait = f.run({
+    MOCK_LAB_MODE: "postmerge-disappears",
+    MOCK_PR_LAB_EVIDENCE: reusableEvidence(f),
+    MOCK_PR_LAB_ERROR_AFTER_WAIT: "true",
+    LAB_POLL_ATTEMPTS: "2"
+  });
+  assert.notEqual(changedAfterWait.status, 0);
+  assert.doesNotMatch(changedAfterWait.output, /deploy=true/);
+  assert.equal(changedAfterWait.helperCalls, 1);
+  const unavailable = f.run({ MOCK_LAB_MODE: "missing", LAB_POLL_ATTEMPTS: "3" });
+  assert.notEqual(unavailable.status, 0);
+  assert.match(unavailable.stderr, /Timed out awaiting/);
+  assert.equal(unavailable.helperCalls, 1, "do not repeat a failed eligibility lookup during fallback polling");
+});
+
+test("main Lab appearing during PR verification takes precedence and invalidates cached PR proof", t => {
+  const f = fixture(t, "services/example.js");
+  const settings = {
+    MOCK_LAB_MODE: "missing",
+    MOCK_PR_LAB_EVIDENCE: reusableEvidence(f),
+    LAB_POLL_ATTEMPTS: "2"
+  };
+  for (const state of ["failure", "pending"]) {
+    const denied = f.run({ ...settings, MOCK_MAIN_APPEARS: state });
+    assert.notEqual(denied.status, 0, state);
+    assert.doesNotMatch(denied.output, /deploy=true|lab_evidence_source=pull_request/);
+    assert.equal(denied.helperCalls, 1);
+  }
+  const readError = f.run({ ...settings, MOCK_MAIN_RECHECK_ERROR: "true" });
+  assert.notEqual(readError.status, 0);
+  assert.doesNotMatch(readError.output, /deploy=true|lab_evidence_source=pull_request/);
+  const mainPassed = f.run({ ...settings, MOCK_MAIN_APPEARS: "success" });
+  assert.equal(mainPassed.status, 0, mainPassed.stderr);
+  assert.match(mainPassed.output, /lab_evidence_source=main/);
+  assert.doesNotMatch(mainPassed.output, /lab_evidence_source=pull_request/);
+  assert.equal(mainPassed.helperCalls, 1);
+  const disappeared = f.run({ ...settings, MOCK_MAIN_APPEARS: "transient" });
+  assert.equal(disappeared.status, 0, disappeared.stderr);
+  assert.match(disappeared.output, /lab_evidence_source=pull_request/);
+  assert.equal(disappeared.helperCalls, 2, "PR proof must be freshly resolved if the intervening main run disappears");
 });
 
 test("transferred repository admission rejects wrong IDs, public visibility and old owner context", t => {

@@ -15,6 +15,7 @@ const schema = new mongoose.Schema(
     cache: mongoose.Schema.Types.Mixed,
     defenseRevision: Number,
     defenseObserved: mongoose.Schema.Types.Mixed,
+    urlBlocklist: mongoose.Schema.Types.Mixed,
     lastSeenAt: Date,
     purgeAt: Date
   },

@@ -21,6 +21,7 @@
         window.AdminNavigation.url(item)
       ])
     );
+    if (hasGrant("jobs.read")) destinations.set("jobs", "/admin?tab=tasks&taskTab=queue");
     const filters = { node: "local", window: 15 };
     const cleanups = [];
     const text = value => (value === null || value === undefined ? "—" : String(value));

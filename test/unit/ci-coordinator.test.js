@@ -177,3 +177,133 @@ test("admin endpoint uses updates.read and UI is separate from cost sampling", (
   assert.match(ui, /request\("\/ci\/coordinator"\)/);
   assert.match(ui, /request\("\/ci\/cost\?budget=/);
 });
+
+const desired = {
+  available: true,
+  repository: "quangit-fixture/private-source",
+  repositoryId: 59120,
+  ownerId: 11093,
+  ownerType: "Organization",
+  visibility: "private",
+  appId: "123",
+  installationId: "456",
+  appRevision: 7,
+  sourceRevision: 19,
+  configDigest: "e".repeat(64)
+};
+const applied = {
+  schema: 2,
+  source: snapshot.source,
+  repositoryId: desired.repositoryId,
+  context: { ...desired, verifiedAt: NOW - 40 },
+  observedAt: NOW,
+  receiver: "active",
+  scheduler: {
+    status: "ok",
+    attemptedAt: NOW - 40,
+    finishedAt: NOW - 30,
+    lastSuccessAt: NOW - 30,
+    stage: "complete",
+    reasonCode: null,
+    retryAt: null,
+    runtimeSha: "f".repeat(40),
+    remaining: 0,
+    quarantined: 0,
+    historical: 0
+  },
+  schedulerUnit: { active: "inactive", sub: "dead", result: "success", exit: 0 },
+  timer: { active: "active", sub: "waiting", fileState: "enabled" },
+  receipts: snapshot.receipts
+};
+
+test("signed observer state is matched to the desired repository, App and revision", async t => {
+  const f = setup(t);
+  const now = NOW;
+  const options = { env: f.env, now, desired };
+  f.save({ ...applied, queue: [row], recovery: [recovery] });
+  const state = ci.report(options);
+  assert.equal(state.observerSync, "applied");
+  assert.equal(state.schedulerWaiting, true);
+  assert.equal(state.scheduler.runtimeSha, applied.scheduler.runtimeSha);
+  assert.equal(state.authority, "observation_only");
+  assert.deepEqual(state.queue, []);
+  assert.equal(state.recovery, null);
+  const actual = await ci.observed({ env: f.env, now }, async () => ({ observerDesired: desired }));
+  assert.equal(actual.observerSync, "applied");
+  for (const nowDesired of [
+    { ...desired, repositoryId: 42 },
+    { ...desired, sourceRevision: 20 },
+    { ...desired, configDigest: "a".repeat(64) }
+  ]) {
+    const pending = ci.report({ ...options, desired: nowDesired });
+    assert.equal(pending.reason, "observer_sync_pending");
+    assert.equal(pending.context, undefined);
+    assert.equal(pending.receipts, undefined);
+  }
+  assert.equal(ci.report({ ...options, desired: null }).reason, "observer_context_unavailable");
+  f.save(snapshot);
+  assert.equal(ci.report(options).reason, "observer_sync_pending");
+  f.save({ ...applied, timer: { ...applied.timer, active: "inactive" } });
+  assert.equal(ci.report(options).schedulerWaiting, false);
+  f.save({
+    ...applied,
+    scheduler: { ...applied.scheduler, attemptedAt: NOW - 350, lastSuccessAt: NOW - 325, finishedAt: NOW - 325 }
+  });
+  assert.equal(ci.report(options).observerSync, "stale");
+  assert.equal(ci.report(options).schedulerWaiting, false);
+});
+
+test("observer preserves safe setup diagnostics when the broker never opened a context", t => {
+  const f = setup(t);
+  f.save({
+    ...applied,
+    context: null,
+    repositoryId: null,
+    receipts: null,
+    scheduler: {
+      ...applied.scheduler,
+      status: "degraded",
+      stage: "installation",
+      reasonCode: "github_permission_missing_actions"
+    }
+  });
+  const report = ci.report({ env: f.env, now: NOW, desired });
+  assert.equal(report.reason, "observer_sync_pending");
+  assert.equal(report.observerReason, "github_permission_missing_actions");
+  assert.equal(report.receipts, undefined);
+});
+
+test("Observer exporter reads only the status snapshot for the same application pass", t => {
+  if (process.getuid() !== 0) return t.skip("requires a root-owned isolated fixture");
+  const f = setup(t);
+  fs.mkdirSync(path.join(f.dir, "receipts"), { mode: 0o700 });
+  const write = (name, value) =>
+    fs.writeFileSync(path.join(f.dir, "receipts", name), JSON.stringify(value), { mode: 0o600 });
+  write("scheduler-heartbeat.json", {
+    schema: 1,
+    source: "ci-admission-scheduler",
+    provider: "github_app",
+    pass_id: "pass-1",
+    context: applied.context,
+    status: "ok",
+    attempted_at: NOW - 40,
+    finished_at: NOW - 30,
+    last_success_at: NOW - 30,
+    stage: "complete",
+    reason_code: null,
+    retry_at: null,
+    runtime_sha: applied.scheduler.runtimeSha,
+    delivery: { remaining: 0, quarantined: 0, historical: 0 }
+  });
+  write("receipts.sqlite", { oldDatabase: "unverified-legacy-data" });
+  write("scheduler-status.json", { pass_id: "pass-0", queue: { receipts: 1, work: [{ state: "pending" }] } });
+  const properties = name =>
+    name.endsWith(".timer")
+      ? { ActiveState: "active", SubState: "waiting", UnitFileState: "enabled" }
+      : { ActiveState: "inactive", SubState: "dead", Result: "success", ExecMainStatus: "0" };
+  const collect = () => exporter.collect(f.dir, NOW, () => "active", properties);
+  assert.equal(collect().receipts, null);
+  write("scheduler-status.json", { pass_id: "pass-1", queue: { receipts: 1, work: [{ state: "pending" }] } });
+  assert.deepEqual(collect().receipts, snapshot.receipts);
+  assert.doesNotMatch(JSON.stringify(collect()), /unverified-legacy-data/);
+});

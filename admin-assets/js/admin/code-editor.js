@@ -84,6 +84,210 @@
       publicationPending,
       saveAllControl;
     let themeObserver, editorChange, typingTimer, autosaveTimer, autosaveControl;
+    let previewStatus = {},
+      previewControls,
+      previewStart,
+      previewOpen,
+      previewStop,
+      previewRetry,
+      previewDetails,
+      previewExpiry;
+    function onPreview(value) {
+      clearTimeout(previewExpiry);
+      if (value.status && value.status !== "stopped" && Number.isSafeInteger(value.expiresAt)) {
+        const expiry = { enabled: true, status: "expired" };
+        const remaining = value.expiresAt - Date.now();
+        if (remaining <= 0) value = expiry;
+        else previewExpiry = setTimeout(() => onPreview(expiry), remaining);
+      }
+      previewStatus = value;
+      if (!previewControls) return;
+      const active = value.status && !["stopped", "expired"].includes(value.status);
+      previewOpen.classList.toggle("d-none", !active);
+      previewStop.classList.toggle("d-none", !active);
+      previewRetry.classList.toggle("d-none", value.status !== "failed");
+      previewDetails.textContent = active
+        ? [t("preview_" + (value.error || value.status)), value.baseSha?.slice(0, 12), value.revision?.slice(0, 12)]
+            .filter(Boolean)
+            .join(" · ")
+        : value.status === "expired"
+          ? t("preview_expired")
+          : "";
+    }
+    const previewRequest = action => mutate("preview/" + action, {});
+    const previewSetupPath = base + "/preview/setup";
+    const previewSetupSteps = [
+      "account",
+      "host",
+      "dns",
+      "resolution",
+      "images",
+      "certificate",
+      "gateway",
+      "https",
+      "access"
+    ];
+    const previewSetupRunning = setup => ["queued", "running", "retry"].includes(setup.status);
+    async function finishPreviewSetup(notifyReady) {
+      const current = await request(base + "/preview", { signal: signal.signal });
+      if (!alive()) return;
+      onPreview(current);
+      if (!current.enabled) return App.toast(t("preview_setup_saved_unavailable"), true);
+      if (notifyReady) App.toast(t("preview_setup_completed"));
+      else {
+        const next = await previewRequest("start");
+        if (next) onPreview(next);
+      }
+    }
+    async function startPreview() {
+      const current = await request(base + "/preview", { signal: signal.signal });
+      if (!alive()) return;
+      onPreview(current);
+      if (!current.enabled) return showPreviewSetup();
+      if (current.status === "ready") return openPreview();
+      const value = await previewRequest("start");
+      if (value) onPreview(value);
+    }
+    async function showPreviewSetup(initial) {
+      let setup = initial || (await request(previewSetupPath, { signal: signal.signal }));
+      if (!alive()) return;
+      if (setup.status === "completed") return finishPreviewSetup(false);
+      const content = node("div", "", "text-start");
+      const message = node("p", "", "mb-3");
+      message.setAttribute("role", "status");
+      const list = node("ol", "", "ps-5 mb-0");
+      content.append(message, list);
+      let timer;
+      let visible = false;
+      function renderProgress() {
+        const running = previewSetupRunning(setup);
+        message.textContent = t(
+          setup.error ||
+            (running ? "preview_setup_queued" : setup.automatic ? "preview_setup_details" : "preview_setup_dns")
+        );
+        list.replaceChildren();
+        if (!setup.status) return;
+        const current = previewSetupSteps.indexOf(setup.step);
+        previewSetupSteps.forEach((step, index) => {
+          const state =
+            index < current
+              ? "done"
+              : index > current
+                ? "waiting"
+                : setup.status === "failed"
+                  ? "failed"
+                  : setup.status === "retry"
+                    ? "retry"
+                    : "running";
+          const row = node("li", "", "mb-2");
+          row.dataset.previewStep = step;
+          row.dataset.previewStepState = state;
+          row.append(
+            node("span", t("preview_step_" + step)),
+            document.createTextNode(" · "),
+            node("strong", t("preview_step_status_" + state))
+          );
+          list.append(row);
+        });
+      }
+      async function poll() {
+        if (!visible || !alive()) return;
+        try {
+          const value = await request(previewSetupPath, { signal: signal.signal });
+          if (!visible || !alive()) return;
+          setup = value;
+          if (setup.status === "completed") {
+            window.Swal.close();
+            await finishPreviewSetup(true);
+            return;
+          }
+          renderProgress();
+          if (!previewSetupRunning(setup)) {
+            window.Swal.update({ showConfirmButton: setup.automatic });
+            return;
+          }
+        } catch (error) {
+          if (!visible || !alive() || error?.name === "AbortError") return;
+          message.textContent = t("preview_setup_progress_unavailable");
+        }
+        if (visible) timer = setTimeout(poll, 3500);
+      }
+      renderProgress();
+      const choice = await window.Swal.fire({
+        titleText: t("preview_setup_title"),
+        html: content,
+        showConfirmButton: setup.automatic && !previewSetupRunning(setup),
+        confirmButtonText: t("preview_setup_auto"),
+        showDenyButton: true,
+        denyButtonText: t("preview_setup_manual"),
+        showCancelButton: true,
+        cancelButtonText: t("preview_setup_cancel"),
+        didOpen() {
+          visible = true;
+          if (previewSetupRunning(setup)) timer = setTimeout(poll, 900);
+        },
+        willClose() {
+          visible = false;
+          clearTimeout(timer);
+        }
+      });
+      if (!alive()) return;
+      if (choice.isDenied) {
+        const steps = node("ol", "", "text-start");
+        for (const step of ["dns", "host", "verify"]) steps.append(node("li", t("preview_manual_" + step)));
+        const guide = node("a", t("preview_manual_guide"));
+        guide.href = "https://github.com/ismd5-2/myapp/blob/main/DEPLOYMENT.md#code-editor-live-preview";
+        guide.target = "_blank";
+        guide.rel = "noopener noreferrer";
+        const manual = node("div");
+        manual.append(steps, guide);
+        await window.Swal.fire({ titleText: t("preview_setup_manual"), html: manual });
+      }
+      if (choice.isConfirmed) {
+        const next = await previewRequest("setup");
+        if (next && alive()) await showPreviewSetup(next);
+      }
+    }
+    async function stopPreview() {
+      const value = await previewRequest("stop");
+      if (value) onPreview(value);
+    }
+    async function openPreview() {
+      const origin = previewStatus.origin;
+      if (!origin || !previewStatus.revision) return App.toast(t("preview_not_ready"), true);
+      const popup = window.open("", "_blank");
+      if (!popup) return App.toast(t("preview_popup_blocked"), true);
+      try {
+        const value = await previewRequest("ticket");
+        if (!alive() || value?.origin !== origin || popup.closed) {
+          popup.close();
+          return;
+        }
+        const form = popup.document.createElement("form");
+        form.method = "POST";
+        form.action = origin + "/__editor-preview/session";
+        const field = popup.document.createElement("input");
+        field.type = "hidden";
+        field.name = "ticket";
+        field.value = value.ticket;
+        form.append(field);
+        popup.document.body.append(form);
+        popup.opener = null;
+        form.submit();
+      } catch {
+        popup.close();
+        App.toast(t("preview_unavailable"), true);
+      }
+    }
+    function loadPreview() {
+      if (!hasGrant("capacity.write")) return;
+      void request(base + "/preview", { signal: signal.signal })
+        .then(value => {
+          if (alive()) onPreview(value);
+        })
+        .catch(() => {});
+    }
+
     const actions = [],
       menus = [];
     const signal = new AbortController();
@@ -700,7 +904,20 @@
       changesHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost.dataset.editorRelease = "";
-      body.append(versionHost, releaseTools, changesHost, publicationHost);
+      previewControls = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-3");
+      previewStart = addAction(previewControls, "preview_start", startPreview);
+      previewOpen = addAction(previewControls, "preview_open", openPreview);
+      previewStop = addAction(previewControls, "preview_stop", stopPreview);
+      previewRetry = addAction(previewControls, "preview_retry", startPreview);
+      previewDetails = node("span", "", "text-muted fs-7");
+      previewDetails.dataset.editorPreviewStatus = "";
+      previewDetails.setAttribute("role", "status");
+      previewControls.append(previewDetails);
+      onPreview({});
+      body.append(versionHost, previewControls, releaseTools, changesHost, publicationHost);
+      App.socket?.on("code-editor:preview", onPreview);
+      App.socket?.on("connect", loadPreview);
+      loadPreview();
       const upload = node("div", "", "border rounded p-3 mb-4");
       const fileInput = node("input", "", "form-control");
       fileInput.type = "file";
@@ -1558,7 +1775,7 @@
       await loadChanges().catch(() => {});
       App.toast([t("save_result", { saved, count: files.length }), ...failed].join(" · "), saved !== files.length);
     }
-    async function reviewRelease({ files, baseSha, runtimeSha, retry }, target) {
+    async function reviewRelease({ files, baseSha, runtimeSha, revision, retry }, target) {
       const summary = node("div", "", "text-start text-break");
       const reads = new AbortController();
       const disposeDiffs = [];
@@ -1625,6 +1842,22 @@
         }
         summary.append(details);
       } else {
+        if (previewStatus.revision) {
+          summary.append(
+            node(
+              "p",
+              t(previewStatus.releaseRevision === revision ? "preview_review_match" : "preview_review_stale", {
+                preview: previewStatus.revision.slice(0, 12),
+                release: revision?.slice(0, 12)
+              }),
+              "text-muted"
+            )
+          );
+          if (previewStatus.pending?.length) {
+            summary.append(node("p", t("preview_review_pending"), "fw-semibold"));
+            for (const file of previewStatus.pending) summary.append(node("div", file, "fs-7"));
+          }
+        }
         summary.append(node("p", t("apply_required_tests"), "text-muted mt-3 mb-0"));
       }
       try {
@@ -1692,6 +1925,9 @@
       cleanup() {
         disposed = true;
         App.socket?.off("code-editor:publication", onPublication);
+        App.socket?.off("code-editor:preview", onPreview);
+        App.socket?.off("connect", loadPreview);
+        clearTimeout(previewExpiry);
         App.socket?.off("connect", onPublicationConnect);
         App.socket?.off("disconnect", onPublicationDisconnect);
         generation++;

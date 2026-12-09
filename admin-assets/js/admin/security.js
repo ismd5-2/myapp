@@ -15,7 +15,11 @@
         defense: async () => {
           await ctx.loadScript("/api/admin/assets/js/security-defense.js");
           if (disposed || !ctx.isActive("defense")) return;
-          own(await window.renderSecurityDefense(ctx.panel, ctx.vi));
+          own(
+            await window.renderSecurityDefense(ctx.panel, ctx.vi, () =>
+              ctx.loadScript("/api/admin/assets/js/url-blocklist.js")
+            )
+          );
         },
         core: async () => {
           const selected = new URLSearchParams(location.search).get("coreTab");

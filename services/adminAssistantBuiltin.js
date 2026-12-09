@@ -371,7 +371,7 @@ async function query(req, text, evidence) {
   if (/cache|redis/.test(normalized))
     links.push({ titleKey: "admin_ai.nav_cache", href: "/admin?tab=core&coreTab=cache" });
   if (/job|queue|hang doi/.test(normalized))
-    links.push({ titleKey: "admin_ai.nav_jobs", href: "/admin?tab=core&coreTab=jobs" });
+    links.push({ titleKey: "admin_ai.nav_jobs", href: "/admin?tab=tasks&taskTab=queue" });
   if (/log|loi|error/.test(normalized)) links.push({ titleKey: "admin_ai.nav_logs", href: "/admin?tab=logs" });
   if (/smtp|email|mail|gui thu/.test(normalized))
     links.push({ titleKey: "admin_ai.nav_email", href: "/admin?tab=outbox" });

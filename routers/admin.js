@@ -29,6 +29,7 @@ const adminPermissions = require("../services/adminPermissions");
 const router = express.Router();
 router.use(auth, admin);
 router.use("/nginx", require("./nginx"));
+router.use("/cloudflare-manager", require("./cloudflareManager"));
 router.use("/email-batches", require("./emailBatches"));
 router.get("/permissions", async (req, res) =>
   res.apiSuccess({
@@ -1433,7 +1434,8 @@ router.get("/system/tasks/:id", async (req, res) =>
     await services.tasks.readModel.get({
       user: req.user,
       id: req.params.id,
-      nativeProgress: req.query.nativeProgress === "true"
+      nativeProgress: req.query.nativeProgress === "true",
+      preview: req.query.preview === "true"
     })
   )
 );
@@ -1734,7 +1736,7 @@ router.get(
     if (!require("../services/adminPermissions").can(req.user, "updates.read"))
       throw new AppError(403, "errors.forbidden");
     res.set("Cache-Control", "no-store");
-    return res.apiSuccess(require("../services/ciCoordinator").report());
+    return res.apiSuccess(await require("../services/ciCoordinator").observed());
   }
 );
 router.get(

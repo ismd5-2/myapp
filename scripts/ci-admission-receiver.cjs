@@ -86,7 +86,7 @@ function enqueue(dir, delivery, signature, raw) {
     syncDir(dir);
   }
 }
-function server({ secret, spool, bodyTimeout = 10000 }) {
+function server({ secret, spool, bodyTimeout = 10000, observer = false }) {
   let inflight = 0;
   const s = http.createServer({ maxHeaderSize: 8192, requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
     const reply = (status, message) => {
@@ -133,7 +133,8 @@ function server({ secret, spool, bodyTimeout = 10000 }) {
       } catch {
         return reply(401, "denied");
       }
-      if (req.headers["x-github-event"] !== "workflow_run" || !classify(payload)) return reply(202, "ignored");
+      if (req.headers["x-github-event"] !== "workflow_run" || !classify(payload, { hint: observer }))
+        return reply(202, "ignored");
       try {
         const result = enqueue(spool, delivery, signature, raw);
         reply(result === "conflict" ? 409 : 202, result);
@@ -151,7 +152,8 @@ function main() {
     options: {
       spool: { type: "string" },
       port: { type: "string", default: "43183" },
-      "secret-file": { type: "string" }
+      "secret-file": { type: "string" },
+      "observer-hints": { type: "boolean", default: false }
     }
   });
   if (process.getuid() === 0) throw Error("receiver must not run as root");
@@ -178,7 +180,7 @@ function main() {
   if (secret.length < 32 || secret.length > 256) throw Error("invalid secret");
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 1024 || port > 65535) throw Error("invalid port");
-  server({ secret, spool: values.spool }).listen(port, "127.0.0.1");
+  server({ secret, spool: values.spool, observer: values["observer-hints"] }).listen(port, "127.0.0.1");
 }
 if (require.main === module) {
   try {

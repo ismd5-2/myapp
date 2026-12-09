@@ -9,6 +9,7 @@ const AppError = require("../services/appError");
 
 const router = express.Router();
 router.use(auth, admin);
+router.use("/url-blocklist", require("./urlBlocklist"));
 
 router.get("/", async (req, res) => {
   const dashboard = await services.securityDefense.dashboard({

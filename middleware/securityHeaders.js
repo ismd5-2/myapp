@@ -20,8 +20,12 @@ function buildPolicy({
   captcha = false,
   nonce = "",
   strictScript = false,
+  allowPreview = false,
   reportUri = "/api/security/csp-report"
 } = {}) {
+  const configuredPreview = require("../services/codeEditorPreviewConfig").origin();
+  const previewOrigin =
+    allowPreview && /^https:\/\/[a-z0-9][a-z0-9.-]*\.[a-z]{2,63}$/.test(configuredPreview) ? [configuredPreview] : [];
   const custom = appearance ? globalThis.configs?.appearance_csp || {} : {};
   const sources = key => (Array.isArray(custom[key]) ? custom[key] : []);
   const captchaScript = captcha
@@ -85,7 +89,7 @@ function buildPolicy({
     "manifest-src": ["'self'"],
     "object-src": ["'none'"],
     "base-uri": ["'self'"],
-    "form-action": ["'self'", ...sources("form")],
+    "form-action": ["'self'", ...previewOrigin, ...sources("form")],
     "frame-ancestors": ["'none'"],
     ...(strictScript ? { "script-src-attr": ["'none'"] } : {})
   };
@@ -133,6 +137,7 @@ module.exports = (req, res, next) => {
 
   const policy = buildPolicy({
     appearance: !protectedPage,
+    allowPreview: /^\/admin\/?$/i.test(req.path),
     captcha:
       (supportCaptchaPage || /^\/auth\/(?:login|register|forgot-password|native-captcha)\/?$/i.test(req.path)) &&
       globalThis.configs?.login_captcha_enabled === true,
