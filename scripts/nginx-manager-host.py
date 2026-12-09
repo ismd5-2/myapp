@@ -648,21 +648,31 @@ def blocklist_postflight(candidate):
     probe = blocklist_probe(candidate)
     if not probe:
         return
-    base, resolve, revision = probe
+    _, _, revision = probe
     end, stable = time.monotonic() + 15, 0
     while time.monotonic() < end:
-        common = ['curl', '--silent', '--max-time', '2', '--resolve', resolve, '--dump-header', '-',
-                  '--output', '/dev/null', '--write-out', '\n%{http_code}']
-        ready_code, ready = command(common + [base + '/ready'], timeout=3, okay=True)
-        block_code, blocked = command(common + [base + '/blocked?verify=1'], timeout=3, okay=True)
-        observed = re.findall(r'^X-URL-Blocklist-Revision: ([0-9]+)\s*$', ready, re.I | re.M)
-        verified = (ready_code == block_code == 0 and observed == [revision] and
-                    ready.endswith('\n200') and blocked.endswith('\n403'))
+        worker = blocklist_worker(probe)
+        verified = worker is not None and worker['revision'] == int(revision) and worker['blocked']
         stable = stable + 1 if verified else 0
         if stable >= 3:
             return
         time.sleep(0.25)
     fail('blocklist_postflight_failed')
+
+
+def blocklist_worker(probe):
+    base, resolve, _ = probe
+    common = ['curl', '--silent', '--max-time', '2', '--resolve', resolve, '--dump-header', '-',
+              '--output', '/dev/null', '--write-out', '\n%{http_code}']
+    ready_code, ready = command(common + [base + '/ready'], timeout=3, okay=True)
+    block_code, blocked = command(common + [base + '/blocked?verify=1'], timeout=3, okay=True)
+    if ready_code or block_code:
+        return None
+    observed = re.findall(r'^X-URL-Blocklist-Revision:[ \t]+(0|[1-9][0-9]{0,15})[ \t\r]*$', ready, re.I | re.M)
+    return {
+        'revision': int(observed[0]) if ready.endswith('\n200') and len(observed) == 1 else None,
+        'blocked': blocked.endswith('\n403'),
+    }
 
 
 def blocklist_bootstrap_site():
@@ -759,7 +769,31 @@ def read_blocklist_counter(body):
     site = blocklist_bootstrap_site()
     if not site or body != {'site': site}:
         fail('blocklist_counter_disabled')
-    return blocklist_counter_snapshot(site)
+    try:
+        counter = blocklist_counter_snapshot(site)
+    except (ValueError, OSError):
+        counter = {'asOf': 0, 'hours': {}}
+    configuration = {'state': 'unavailable'}
+    try:
+        path = trusted(blocklist_config_path(site), missing=True)
+        if not path.exists():
+            configuration = {'state': 'missing'}
+        else:
+            content = read(path, 65536)
+            probe = blocklist_probe(content) if content.startswith('# URL Blocklist managed site ' + site + '\n') else None
+            if probe:
+                worker = blocklist_worker(probe)
+                configuration = {
+                    'state': 'observed',
+                    'digest': digest(content),
+                    'revision': int(probe[2]),
+                    'worker': worker,
+                }
+            else:
+                configuration = {'state': 'invalid'}
+    except (ValueError, OSError, subprocess.SubprocessError):
+        pass
+    return {**counter, 'configuration': {**configuration, 'checkedAt': int(time.time())}}
 
 
 def bootstrap_blocklist(body):

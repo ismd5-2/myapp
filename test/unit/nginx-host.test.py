@@ -21,6 +21,33 @@ class NginxHostTest(unittest.TestCase):
         self.assertIsNone(host.blocklist_count_datagram(event, b'0' * 20, now))
         self.assertIsNone(host.blocklist_count_datagram(event, suffix, now + 630))
 
+    def test_blocklist_observation_keeps_counter_separate_from_file_and_worker(self):
+        site = 'example.test'
+        candidate = '# URL Blocklist managed site example.test\n# URL Blocklist revision 10\n'
+        policy = {'urlBlocklistBootstrap': site, 'config': True, 'existingConfig': True,
+                  'probes': [{'url': 'https://example.test/health', 'resolve': 'example.test:443:127.0.0.1'}]}
+        snapshot = {'asOf': 70, 'hours': {'499106': 1}}
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / 'blocklist.conf'
+            with (
+                patch.object(host, 'trusted', side_effect=lambda path, **_: Path(path)),
+                patch.object(host, 'policy', return_value=policy),
+                patch.object(host, 'blocklist_counter_snapshot', return_value=snapshot),
+                patch.object(host, 'blocklist_config_path', return_value=target),
+                patch.object(host, 'command') as command,
+            ):
+                self.assertEqual(host.read_blocklist_counter({'site': site})['configuration']['state'], 'missing')
+                command.assert_not_called()
+                target.write_text(candidate)
+                command.side_effect = [(0, 'X-URL-Blocklist-Revision: 9\r\n\n200'), (0, '\n403')]
+                result = host.dispatch('nginx-blocklist-counts', {'site': site})
+                self.assertEqual(result['hours'], snapshot['hours'])
+                self.assertEqual(result['configuration']['revision'], 10)
+                self.assertEqual(result['configuration']['digest'], host.digest(candidate))
+                self.assertEqual(result['configuration']['worker'], {'revision': 9, 'blocked': True})
+                with self.assertRaisesRegex(ValueError, 'blocklist_counter_disabled'):
+                    host.read_blocklist_counter({'site': 'other.test'})
+
     def test_managed_tls_template_enables_ssl_and_probes_the_named_host(self):
         policy = {'upstreams': {'app': 'http://127.0.0.1:3000'}, 'listenPorts': [443]}
         with (

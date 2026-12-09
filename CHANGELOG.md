@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- URL Blocklist xác minh trực tiếp revision của worker Nginx và dấu kiểm của include. Dashboard hiển thị riêng revision của chính sách, revision đang chạy, tổng lượt chặn trong kỳ và số mốc có dữ liệu.
+
 - Code Editor luôn hiện nút **Xem trước trực tiếp**. Khi cần thiết lập, Admin có thể chạy tự động DNS, HTTPS và gateway cho `preview.quangit.pro` hoặc mở hướng dẫn cấu hình thủ công.
 
 - CI Admission Shadow ghi kết quả đánh giá và lý do trong Summary. Các lượt đang chờ bằng chứng hoặc bỏ qua sự kiện cũ hoàn tất bước báo cáo, còn lỗi đọc hoặc xử lý bằng chứng vẫn làm job thất bại.

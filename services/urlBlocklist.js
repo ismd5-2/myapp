@@ -389,26 +389,29 @@ async function collectHealthEvidence() {
     head(),
     observedNodes(),
     Delivery.find({ site: { $in: managedHosts() } })
-      .select("site layer target verified state")
+      .select("site layer target verified state checkedAt observed pending")
       .limit(101)
       .lean()
       .maxTimeMS(1500),
     signals.snapshot()
   ]);
+  const nginxEvidence = await edgeStatistics.nginxVerifications(delivery);
   const edge = Object.fromEntries(
     ["nginx", "cloudflare"].map(layer => {
       const desired = (current.intents || []).filter(item => item.layer === layer);
       const observations = desired.map(intent =>
         delivery.find(row => row.site === intent.host && row.layer === layer && row.target === intent.target)
       );
+      const currentStates = observations.map((row, index) =>
+        publicDelivery(row, desired[index].revision, nginxEvidence.get(row?._id))
+      );
       return [
         layer,
         {
           targets: desired.length,
-          pending: observations.filter(
-            (row, index) => !row || row.state !== "configured" || row.verified !== desired[index].revision
-          ).length,
-          drift: observations.filter(row => row?.state === "drift").length
+          pending: currentStates.filter(row => !row || row.state !== "configured").length,
+          drift: currentStates.filter(row => row?.state === "drift").length,
+          unconfirmed: currentStates.filter(row => row?.nginxVerification?.state === "unavailable").length
         }
       ];
     })
@@ -443,6 +446,7 @@ async function healthSummary() {
   const warning =
     evidence.fleet.state === "pending" ||
     evidence.edge.nginx.drift ||
+    evidence.edge.nginx.unconfirmed ||
     evidence.edge.cloudflare.drift ||
     evidence.capacity.percent >= 90 ||
     evidence.expiryDue;
@@ -714,11 +718,14 @@ async function dashboard({ includeItems = true } = {}) {
     signals.snapshot()
   ]);
   const queued = (row.intents || []).map(automation.jobKey);
-  const tasks = queued.length
-    ? await CoreJob.find({ dedupeKey: { $in: queued } })
-        .select("dedupeKey status lastError runAt")
-        .lean()
-    : [];
+  const [tasks, nginxEvidence] = await Promise.all([
+    queued.length
+      ? CoreJob.find({ dedupeKey: { $in: queued } })
+          .select("dedupeKey status lastError runAt")
+          .lean()
+      : [],
+    edgeStatistics.nginxVerifications(deliveries)
+  ]);
   const edgeHosts = [...new Set([...hosts, ...deliveries.map(item => item.site)])].sort();
   return {
     revision: row._id,
@@ -744,7 +751,7 @@ async function dashboard({ includeItems = true } = {}) {
     capacityPolicy: row.capacity || { total: null, hosts: [] },
     history,
     providers: Object.fromEntries(
-      edgeHosts.map(host => [host, observedProviders(host, row._id, deliveries, row.intents, tasks)])
+      edgeHosts.map(host => [host, observedProviders(host, row._id, deliveries, row.intents, tasks, nginxEvidence)])
     )
   };
 }
@@ -1439,9 +1446,18 @@ async function ruleEdgeEvidence(id, revision) {
   return { revision: current._id, desired: intent?.revision ?? null, ...observed };
 }
 
-function publicDelivery(row, revision) {
+function publicDelivery(row, revision, nginxVerification) {
   if (!row) return null;
-  const configured = row.state === "configured" && row.verified === revision && !row.pending;
+  let state = row.state === "configured" && row.verified !== revision ? "pending" : row.state;
+  let error = row.error || "";
+  if (nginxVerification?.state === "drift") {
+    state = "drift";
+    error = "nginx_live_drift";
+  } else if (state === "configured" && nginxVerification?.state === "unavailable") {
+    state = "awaiting_verification";
+    error = "nginx_live_unavailable";
+  }
+  const configured = state === "configured" && !row.pending;
   const knownEmpty =
     row.layer === "nginx"
       ? row.observed?.hasRules === false
@@ -1454,15 +1470,16 @@ function publicDelivery(row, revision) {
     checkedAt: row.checkedAt,
     retryAt: row.retryAt,
     taskId: row.taskId,
-    state: row.state === "configured" && row.verified !== revision ? "pending" : row.state,
-    error: row.error || "",
+    state,
+    error,
+    ...(nginxVerification ? { nginxVerification } : {}),
     pending: Boolean(row.pending),
     configEmpty: configured && knownEmpty,
     previousActive: row.verified !== revision && Boolean(row.observed?.hasRules || row.observed?.rules?.length)
   };
 }
 
-function observedProviders(host, revision, deliveries, intents = [], tasks = []) {
+function observedProviders(host, revision, deliveries, intents = [], tasks = [], nginxEvidence = new Map()) {
   const status = edge.status(host);
   const matching = deliveries.filter(row => row.site === host);
   const desired = intents.filter(intent => intent.host === host);
@@ -1474,7 +1491,9 @@ function observedProviders(host, revision, deliveries, intents = [], tasks = [])
     status.cloudflare = { ...status.cloudflare, ...publicDelivery(cloud, revisionFor(cloud)), zone: cloud.target };
   else if (cloudIntent)
     status.cloudflare = { ...status.cloudflare, state: "pending", error: "", desired: cloudIntent.revision };
-  status.nginx.nodes = matching.filter(row => row.layer === "nginx").map(row => publicDelivery(row, revisionFor(row)));
+  status.nginx.nodes = matching
+    .filter(row => row.layer === "nginx")
+    .map(row => publicDelivery(row, revisionFor(row), nginxEvidence.get(row._id)));
   for (const intent of desired.filter(item => item.layer === "nginx")) {
     if (!status.nginx.nodes.some(row => row.target === intent.target))
       status.nginx.nodes.push({ state: "pending", target: intent.target, desired: intent.revision });
@@ -1540,7 +1559,9 @@ async function syncDelivery(req, apply) {
           const error = result?.error || "edge_outcome_unknown";
           throw new AppError(error === "zone_rate_limited" ? 429 : 409, "url_blocklist." + error);
         }
-        return publicDelivery(result, snapshot._id);
+        const evidence =
+          layer === "nginx" && !apply && result ? await edgeStatistics.nginxVerifications([result]) : null;
+        return publicDelivery(result, snapshot._id, evidence?.get(result?._id));
       };
       try {
         if (!apply) return await perform();
