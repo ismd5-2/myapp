@@ -620,7 +620,7 @@ try {
         vpMain();
         exit(0);
     }
-    if (preg_match('/^editor-preview ([a-f0-9]{32}) (config|start|state|sync|stop|provision-check|provision)$/D', $command, $match)) {
+    if (preg_match('/^editor-preview ([a-f0-9]{32}) (config|start|state|sync|stop|provision-check|provision-status|provision)$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-preview.php';
         $raw = file_get_contents('php://stdin', false, null, 0, 18874369);
         if ($raw === false || strlen($raw) > 18874368) throw new RuntimeException('invalid_input');

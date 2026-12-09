@@ -168,7 +168,7 @@ function editorPreviewSync(array $record, array $input): array {
 }
 
 function editorPreview(string $id, string $action, array $input): array {
-    if (in_array($action, ['provision-check', 'provision'], true)) return editorPreviewSetup($action, $input);
+    if (in_array($action, ['provision-check', 'provision-status', 'provision'], true)) return editorPreviewSetup($action, $input);
     $id = aoToken($id);
     $settings = editorPreviewSettings();
     $account = $input['account'] ?? '';

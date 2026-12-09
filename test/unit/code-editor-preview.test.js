@@ -41,6 +41,7 @@ test("automatic preview checks the host before DNS and waits for public resoluti
   const updates = require("../../services/systemUpdates");
   const account = "a".repeat(24);
   const session = "b".repeat(24);
+  const progress = [];
   const changed = [];
   let handler;
   let resolves = false;
@@ -48,6 +49,11 @@ test("automatic preview checks the host before DNS and waits for public resoluti
   let record;
   t.mock.method(provisioningConfig, "automatic", () => true);
   t.mock.method(require("../../services/jobQueue"), "register", (_name, run) => (handler = run));
+  t.mock.method(require("../../models/CoreJob"), "updateOne", async (filter, write) => {
+    assert.equal(filter.runToken, "current-worker");
+    progress.push(write.$set.progress.step);
+    return { matchedCount: 1 };
+  });
   t.mock.method(require("../../models/User"), "findById", () => ({
     lean: async () => ({ _id: account, role: "admin" })
   }));
@@ -79,16 +85,51 @@ test("automatic preview checks the host before DNS and waits for public resoluti
     resolves ? ["192.0.2.1"] : []
   );
   provision.register();
-  const run = () => handler({ account, session, zoneId: "zone" }, { assertLease() {} });
+  const run = () =>
+    handler(
+      { account, session, zoneId: "zone" },
+      { id: "c".repeat(24), attempt: 1, runToken: "current-worker", assertLease() {} }
+    );
   await assert.rejects(run, /preview_setup_host/);
   assert.deepEqual(changed.splice(0), ["provision-check"]);
+  assert.deepEqual(progress.splice(0), ["account", "host"]);
   hostReady = true;
   await assert.rejects(run, /preview_setup_dns_pending/);
   assert.deepEqual(changed.splice(0), ["provision-check", "dns-preview", "dns-confirm"]);
+  assert.deepEqual(progress.splice(0), ["account", "host", "dns", "resolution"]);
   resolves = true;
   assert.deepEqual(await run(), { origin: "https://preview.quangit.pro" });
   assert.deepEqual(changed, ["provision-check", "provision"]);
+  assert.deepEqual(progress, ["account", "host", "dns", "resolution", "images", "access"]);
 });
+
+test(
+  "HTTPS verification retries a connection error and checks private gateway headers",
+  {
+    skip: Boolean(spawnSync("php", ["-v"]).error)
+  },
+  () => {
+    const script = String.raw`
+    require $argv[1];
+    $calls = 0;
+    function aoTry($run) { try { return ['data' => $run()]; } catch (Throwable $error) { return []; } }
+    function aoCommand($args, $timeout) {
+      global $calls;
+      $calls++;
+      if ($calls === 1) throw new RuntimeException('temporary_connect_failure');
+      return "HTTP/2 403 \r\nX-QuangIT-Preview: gateway\r\nCache-Control: private, no-store";
+    }
+    editorPreviewVerifyHttps([]);
+    echo $calls;
+  `;
+    assert.equal(
+      execFileSync("php", ["-r", script, path.resolve(__dirname, "../../scripts/code-editor-preview-setup.php")], {
+        encoding: "utf8"
+      }),
+      "2"
+    );
+  }
+);
 
 test("private preview includes runtime paths and marks infrastructure changes as pending", () => {
   const files = [

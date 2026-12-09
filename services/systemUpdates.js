@@ -83,7 +83,8 @@ async function available() {
 
 const editorSubmission = /^editor-(publish|apply|check) [a-f0-9]{24} [a-f0-9]{40}$/;
 
-const editorPreview = /^editor-preview [a-f0-9]{32} (config|start|state|sync|stop|provision-check|provision)$/;
+const editorPreview =
+  /^editor-preview [a-f0-9]{32} (config|start|state|sync|stop|provision-check|provision-status|provision)$/;
 
 function allowed(command) {
   return (
@@ -519,7 +520,9 @@ async function run(command, input = "") {
     const timeout = setTimeout(
       () => finish(new AppError(504, "errors.timeout")),
       previewsEditor
-        ? 240000
+        ? command.endsWith(" provision-status")
+          ? 8000
+          : 240000
         : command.startsWith("production-setup ") ||
             command.startsWith("production-app ") ||
             command.startsWith("production-profiles ") ||
