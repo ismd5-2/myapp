@@ -64,17 +64,40 @@ function editorPreviewSetup(string $action, array $input): array {
     if (!is_string($account) || !preg_match('/^[a-f0-9]{24}$/D', $account)
         || ($input['origin'] ?? '') !== EDITOR_PREVIEW_ORIGIN || !function_exists('updateRuntimeSha'))
         throw new RuntimeException('preview_setup_forbidden');
+    $job = $input['job'] ?? '';
+    $attempt = $input['attempt'] ?? 0;
+    if ($action !== 'provision-check' && (!is_string($job) || !preg_match('/^[a-f0-9]{24}$/D', $job)
+        || !is_int($attempt) || $attempt < 1 || $attempt > 10))
+        throw new RuntimeException('preview_setup_forbidden');
+    $file = aoState() . '/editor-preview-setup-progress.json';
+    if ($action === 'provision-status') {
+        $receipt = aoRead($file);
+        return ($receipt['job'] ?? '') === $job && ($receipt['account'] ?? '') === $account
+            && ($receipt['attempt'] ?? 0) === $attempt
+            ? array_intersect_key($receipt, array_flip(['step', 'error'])) : [];
+    }
     $lock = fopen(aoState() . '/editor-preview-setup.lock', 'c');
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) throw new RuntimeException('preview_setup_busy');
+    $step = 'host';
+    $report = function (string $next, string $error = '') use ($action, $file, $job, $account, $attempt, &$step): void {
+        $step = $next;
+        if ($action === 'provision') aoWrite($file, compact('job', 'account', 'attempt', 'step', 'error'));
+    };
     try {
-        return editorPreviewConfigure($action, $account);
+        return editorPreviewConfigure($action, $account, $report);
+    } catch (Throwable $error) {
+        $message = $error->getMessage();
+        $code = preg_match('/^preview_setup_(?:conflict|https|nginx|runtime|host|images|certificate|gateway|access)$/D', $message)
+            ? $message : 'preview_setup_' . $step;
+        $report($step, $code);
+        throw new RuntimeException($code);
     } finally {
         flock($lock, LOCK_UN);
         fclose($lock);
     }
 }
 
-function editorPreviewConfigure(string $action, string $account): array {
+function editorPreviewConfigure(string $action, string $account, callable $report): array {
     $gateway = '/etc/systemd/system/quangit-code-editor-preview-gateway.service';
     $reaper = '/etc/systemd/system/quangit-code-editor-preview-reaper';
     $env = '/etc/quangit/code-editor-preview.env';
@@ -102,11 +125,25 @@ function editorPreviewConfigure(string $action, string $account): array {
         . "    location ^~ /.well-known/acme-challenge/ { root " . EDITOR_PREVIEW_WEBROOT . "; }\n"
         . "    location / { return 404; }\n}\n";
     $template = static fn(string $file): string => aoGitFile($sha, 'deploy/' . $file, true)['content'] ?? '';
+    $report('images');
     foreach (['mongo:7', 'redis:8-alpine'] as $image) {
         if (aoTry(fn() => aoCommand(['docker', 'image', 'inspect', $image, '--format', '{{.Id}}'], 8))['state'] !== 'available')
             aoCommand(['docker', 'pull', $image], 45);
     }
-    if (!is_dir(dirname($env)) && !mkdir(dirname($env), 0755)) throw new RuntimeException('preview_setup_host');
+    $report('certificate');
+    $cert = EDITOR_PREVIEW_CERT . '/fullchain.pem';
+    $hasCertificate = is_file($cert) && aoTry(fn() =>
+        aoCommand(['openssl', 'x509', '-in', $cert, '-noout', '-checkend', '86400'], 8))['state'] === 'available';
+    if (!is_file($cert)) editorPreviewNginx($http);
+    if (!$hasCertificate) {
+        editorPreviewAcmeReachable();
+        aoCommand(['/usr/bin/certbot', 'certonly', '--webroot', '-w', EDITOR_PREVIEW_WEBROOT,
+            '--non-interactive', '--agree-tos', '--register-unsafely-without-email', '--cert-name',
+            EDITOR_PREVIEW_DOMAIN, '-d', EDITOR_PREVIEW_DOMAIN, '--keep-until-expiring'], 95);
+    }
+    aoCommand(['openssl', 'x509', '-in', $cert, '-noout', '-checkend', '86400'], 8);
+    $report('gateway');
+    if (!is_dir(dirname($env)) && !mkdir(dirname($env), 0755)) throw new RuntimeException('preview_setup_gateway');
     if (!is_dir(dirname($renewal)) && !mkdir(dirname($renewal), 0755, true)) throw new RuntimeException('preview_setup_host');
     editorPreviewPut($env, EDITOR_PREVIEW_MARKER . "\nEDITOR_PREVIEW_ADMIN_ORIGIN=https://quangit.pro\n"
         . 'EDITOR_PREVIEW_ORIGIN=' . EDITOR_PREVIEW_ORIGIN . "\n", 0600);
@@ -114,21 +151,6 @@ function editorPreviewConfigure(string $action, string $account): array {
         $body = $template(basename($destination) . '.example');
         if ($body === '') throw new RuntimeException('preview_setup_host');
         editorPreviewPut($destination, EDITOR_PREVIEW_MARKER . "\n" . $body);
-    }
-    $cert = EDITOR_PREVIEW_CERT . '/fullchain.pem';
-    $hasCertificate = is_file($cert) && aoTry(fn() =>
-        aoCommand(['openssl', 'x509', '-in', $cert, '-noout', '-checkend', '86400'], 8))['state'] === 'available';
-    if (!is_file($cert)) editorPreviewNginx($http);
-    try {
-        if (!$hasCertificate) {
-            editorPreviewAcmeReachable();
-            aoCommand(['/usr/bin/certbot', 'certonly', '--webroot', '-w', EDITOR_PREVIEW_WEBROOT,
-                '--non-interactive', '--agree-tos', '--register-unsafely-without-email', '--cert-name',
-                EDITOR_PREVIEW_DOMAIN, '-d', EDITOR_PREVIEW_DOMAIN, '--keep-until-expiring'], 95);
-        }
-        aoCommand(['openssl', 'x509', '-in', $cert, '-noout', '-checkend', '86400'], 8);
-    } catch (Throwable $error) {
-        throw new RuntimeException('preview_setup_https');
     }
     $tls = $template('nginx.code-editor-preview.conf.example');
     if ($tls === '' || strpos($tls, 'editor-preview.example.com') === false)
@@ -138,17 +160,27 @@ function editorPreviewConfigure(string $action, string $account): array {
     editorPreviewNginx($http . str_replace('editor-preview.example.com', EDITOR_PREVIEW_DOMAIN, $tls));
     editorPreviewPut($renewal, "#!/bin/sh\n" . EDITOR_PREVIEW_MARKER . "\n"
         . '[ "$RENEWED_LINEAGE" = "' . EDITOR_PREVIEW_CERT . '" ] || exit 0' . "\nnginx -t && systemctl reload nginx\n", 0755);
-    $probe = ['curl', '--noproxy', '*', '--max-time', '8', '-sS', '-D', '-', '-o', '/dev/null'];
-    foreach ([['--resolve', EDITOR_PREVIEW_DOMAIN . ':443:127.0.0.1'], []] as $connection) {
-        $response = aoCommand(array_merge($probe, $connection, [EDITOR_PREVIEW_ORIGIN . '/']), 10);
-        if (!preg_match('~^HTTP/\S+ 403\b~m', $response) || !preg_match('~^x-quangit-preview: gateway\r?$~mi', $response)
-            || !preg_match('~^cache-control: [^\r\n]*\bno-store\b~mi', $response))
-            throw new RuntimeException('preview_setup_https');
-    }
+    $report('https');
+    editorPreviewVerifyHttps(['--resolve', EDITOR_PREVIEW_DOMAIN . ':443:127.0.0.1']);
+    editorPreviewVerifyHttps([]);
+    $report('access');
     $managed = editorPreviewManaged();
     $accounts = array_unique(array_merge($managed['accounts'] ?? [], [$account]));
     aoWrite(aoState() . '/editor-preview-managed.json', ['origin' => EDITOR_PREVIEW_ORIGIN, 'accounts' => array_values($accounts)]);
     return ['ready' => true];
+}
+
+function editorPreviewVerifyHttps(array $connection): void {
+    $command = array_merge(['curl', '--noproxy', '*', '--max-time', '5', '-sS', '-D', '-', '-o', '/dev/null'],
+        $connection, [EDITOR_PREVIEW_ORIGIN . '/']);
+    for ($attempt = 0; $attempt < 4; $attempt++) {
+        $result = aoTry(fn() => aoCommand($command, 6));
+        $headers = $result['data'] ?? '';
+        if (preg_match('~^HTTP/\S+ 403\b~m', $headers) && preg_match('~^x-quangit-preview: gateway\r?$~mi', $headers)
+            && preg_match('~^cache-control: [^\r\n]*\bno-store\b~mi', $headers)) return;
+        if ($attempt < 3) sleep(2);
+    }
+    throw new RuntimeException('preview_setup_https');
 }
 
 function editorPreviewAcmeReachable(): void {

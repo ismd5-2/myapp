@@ -115,6 +115,30 @@
           : "";
     }
     const previewRequest = action => mutate("preview/" + action, {});
+    const previewSetupPath = base + "/preview/setup";
+    const previewSetupSteps = [
+      "account",
+      "host",
+      "dns",
+      "resolution",
+      "images",
+      "certificate",
+      "gateway",
+      "https",
+      "access"
+    ];
+    const previewSetupRunning = setup => ["queued", "running", "retry"].includes(setup.status);
+    async function finishPreviewSetup(notifyReady) {
+      const current = await request(base + "/preview", { signal: signal.signal });
+      if (!alive()) return;
+      onPreview(current);
+      if (!current.enabled) return App.toast(t("preview_setup_saved_unavailable"), true);
+      if (notifyReady) App.toast(t("preview_setup_completed"));
+      else {
+        const next = await previewRequest("start");
+        if (next) onPreview(next);
+      }
+    }
     async function startPreview() {
       const current = await request(base + "/preview", { signal: signal.signal });
       if (!alive()) return;
@@ -124,23 +148,88 @@
       const value = await previewRequest("start");
       if (value) onPreview(value);
     }
-    async function showPreviewSetup() {
-      const setup = await request(base + "/preview/setup", { signal: signal.signal });
+    async function showPreviewSetup(initial) {
+      let setup = initial || (await request(previewSetupPath, { signal: signal.signal }));
       if (!alive()) return;
-      const running = ["queued", "running", "retry"].includes(setup.status);
+      if (setup.status === "completed") return finishPreviewSetup(false);
+      const content = node("div", "", "text-start");
+      const message = node("p", "", "mb-3");
+      message.setAttribute("role", "status");
+      const list = node("ol", "", "ps-5 mb-0");
+      content.append(message, list);
+      let timer;
+      let visible = false;
+      function renderProgress() {
+        const running = previewSetupRunning(setup);
+        message.textContent = t(
+          setup.error ||
+            (running ? "preview_setup_queued" : setup.automatic ? "preview_setup_details" : "preview_setup_dns")
+        );
+        list.replaceChildren();
+        if (!setup.status) return;
+        const current = previewSetupSteps.indexOf(setup.step);
+        previewSetupSteps.forEach((step, index) => {
+          const state =
+            index < current
+              ? "done"
+              : index > current
+                ? "waiting"
+                : setup.status === "failed"
+                  ? "failed"
+                  : setup.status === "retry"
+                    ? "retry"
+                    : "running";
+          const row = node("li", "", "mb-2");
+          row.dataset.previewStep = step;
+          row.dataset.previewStepState = state;
+          row.append(
+            node("span", t("preview_step_" + step)),
+            document.createTextNode(" · "),
+            node("strong", t("preview_step_status_" + state))
+          );
+          list.append(row);
+        });
+      }
+      async function poll() {
+        if (!visible || !alive()) return;
+        try {
+          const value = await request(previewSetupPath, { signal: signal.signal });
+          if (!visible || !alive()) return;
+          setup = value;
+          if (setup.status === "completed") {
+            window.Swal.close();
+            await finishPreviewSetup(true);
+            return;
+          }
+          renderProgress();
+          if (!previewSetupRunning(setup)) {
+            window.Swal.update({ showConfirmButton: setup.automatic });
+            return;
+          }
+        } catch (error) {
+          if (!visible || !alive() || error?.name === "AbortError") return;
+          message.textContent = t("preview_setup_progress_unavailable");
+        }
+        if (visible) timer = setTimeout(poll, 3500);
+      }
+      renderProgress();
       const choice = await window.Swal.fire({
         titleText: t("preview_setup_title"),
-        text: t(
-          running
-            ? "preview_setup_queued"
-            : setup.error || (setup.automatic ? "preview_setup_details" : "preview_setup_dns")
-        ),
-        showConfirmButton: setup.automatic && !running,
+        html: content,
+        showConfirmButton: setup.automatic && !previewSetupRunning(setup),
         confirmButtonText: t("preview_setup_auto"),
         showDenyButton: true,
         denyButtonText: t("preview_setup_manual"),
         showCancelButton: true,
-        cancelButtonText: t("cancel")
+        cancelButtonText: t("preview_setup_cancel"),
+        didOpen() {
+          visible = true;
+          if (previewSetupRunning(setup)) timer = setTimeout(poll, 900);
+        },
+        willClose() {
+          visible = false;
+          clearTimeout(timer);
+        }
       });
       if (!alive()) return;
       if (choice.isDenied) {
@@ -150,11 +239,14 @@
         guide.href = "https://github.com/ismd5-2/myapp/blob/main/DEPLOYMENT.md#code-editor-live-preview";
         guide.target = "_blank";
         guide.rel = "noopener noreferrer";
-        const content = node("div");
-        content.append(steps, guide);
-        await window.Swal.fire({ titleText: t("preview_setup_manual"), html: content });
+        const manual = node("div");
+        manual.append(steps, guide);
+        await window.Swal.fire({ titleText: t("preview_setup_manual"), html: manual });
       }
-      if (choice.isConfirmed && (await previewRequest("setup"))) App.toast(t("preview_setup_queued"));
+      if (choice.isConfirmed) {
+        const next = await previewRequest("setup");
+        if (next && alive()) await showPreviewSetup(next);
+      }
     }
     async function stopPreview() {
       const value = await previewRequest("stop");

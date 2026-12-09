@@ -1036,6 +1036,10 @@ test(
       assert.deepEqual((await api(own.page, "/preview", null, "GET")).json.data, { enabled: false });
       const previewSetup = require("../../services/codeEditorPreviewSetup");
       const originalSetupStatus = previewSetup.status;
+      const originalSetupStart = previewSetup.start;
+      const previewService = require("../../services/codeEditorPreview");
+      const originalSettings = previewService.settings;
+      const originalPreviewStart = previewService.start;
       try {
         previewSetup.status = async () => ({ automatic: true });
         const startButton = '[data-editor-action="preview_start"]';
@@ -1046,8 +1050,33 @@ test(
         await own.page.waitForSelector('.swal2-html-container a[href$="#code-editor-live-preview"]', { visible: true });
         await own.page.click(".swal2-confirm");
         await own.page.waitForSelector(".swal2-popup", { hidden: true });
+
+        let setupState = { automatic: true };
+        previewSetup.status = async () => setupState;
+        previewSetup.start = async () => (setupState = { automatic: true, status: "running", step: "certificate" });
+        await own.page.waitForSelector(startButton + ":enabled", { visible: true });
+        await own.page.click(startButton);
+        await own.page.waitForSelector(".swal2-confirm", { visible: true });
+        await own.page.click(".swal2-confirm");
+        await own.page.waitForSelector('[data-preview-step="certificate"][data-preview-step-state="running"]');
+        setupState = { automatic: true, status: "failed", step: "https", error: "preview_setup_https" };
+        await own.page.waitForSelector('[data-preview-step="https"][data-preview-step-state="failed"]');
+        await own.page.waitForSelector(".swal2-confirm", { visible: true });
+        await own.page.click(".swal2-confirm");
+        await own.page.waitForSelector('[data-preview-step="certificate"][data-preview-step-state="running"]');
+        setupState = { automatic: true, status: "completed", step: "access" };
+        previewService.settings = async () => ({ enabled: true });
+        await own.page.waitForSelector(".swal2-popup", { hidden: true });
+        previewService.start = async () => ({ enabled: true, status: "starting" });
+        await own.page.waitForSelector(startButton + ":enabled", { visible: true });
+        await own.page.click(startButton);
+        await own.page.waitForSelector('[data-editor-action="preview_stop"]', { visible: true });
+        assert.equal(await own.page.$(".swal2-popup"), null);
       } finally {
         previewSetup.status = originalSetupStatus;
+        previewSetup.start = originalSetupStart;
+        previewService.settings = originalSettings;
+        previewService.start = originalPreviewStart;
       }
       const other = await pageFor(1);
       const updates = require("../../services/systemUpdates");
