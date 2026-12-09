@@ -12,6 +12,104 @@ spec.loader.exec_module(host)
 
 
 class NginxHostTest(unittest.TestCase):
+    def test_https_plan_rejects_duplicates_and_generates_isolated_http_and_tls_configs(self):
+        domain = 'other.example.com'
+        item = {'kind': 'system', 'state': 'active', 'capabilities': {'write': True},
+                'test': {'valid': True}, 'binary': '/usr/sbin/nginx', 'config': '/etc/nginx/nginx.conf'}
+        params = {'domain': domain, 'upstream': 'app'}
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(host, 'HTTPS_HOME', Path(directory) / 'acme'),
+            patch.object(host, 'HTTPS_VHOSTS', Path(directory)),
+            patch.object(host, 'trusted', side_effect=lambda path, **_: Path(path)),
+            patch.object(host, 'policy', return_value={'upstreams': {'app': 'http://127.0.0.1:3000'}}),
+            patch.object(host.os, 'access', return_value=True),
+            patch.object(host, 'command', return_value=(0, '# configuration file /etc/nginx/old.conf:\n'
+                         'server { listen 80; server_name example.com; }\n')) as command,
+        ):
+            detail = host.https_plan(item, 'https-issue', params)
+            bootstrap = host.https_config(domain)
+            active = host.https_config(domain, detail['address'])
+            self.assertIn('/.well-known/acme-challenge/', bootstrap)
+            self.assertNotIn('listen 443', bootstrap)
+            self.assertIn('listen 443 ssl;', active)
+            self.assertIn('return 301 https://other.example.com$request_uri;', active)
+            self.assertIn('proxy_pass http://127.0.0.1:3000;', active)
+            command.return_value = (0, '# configuration file /etc/nginx/old.conf:\n'
+                                    'server { listen 80; server_name "OTHER.EXAMPLE.COM"; }\n')
+            with self.assertRaisesRegex(ValueError, 'https_site_exists'):
+                host.https_plan(item, 'https-issue', params)
+            for bad in ('*.example.com', '127.0.0.1', 'a..example.com', 'a.example.com;'):
+                with self.assertRaisesRegex(ValueError, 'https_invalid_domain'):
+                    host.https_plan(item, 'https-issue', {**params, 'domain': bad})
+
+    def test_https_issue_rolls_back_only_its_vhost_and_reuses_the_enrollment_on_retry(self):
+        item = {'id': 'system'}
+        params = {'domain': 'other.example.com', 'upstream': 'app', 'address': 'http://127.0.0.1:3000'}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'sites').mkdir()
+            with (
+                patch.object(host, 'HTTPS_HOME', root),
+                patch.object(host, 'HTTPS_VHOSTS', root),
+                patch.object(host, 'trusted', side_effect=lambda path, **_: Path(path)),
+                patch.object(host, 'https_dirs', return_value=root),
+                patch.object(host, 'https_timer'),
+                patch.object(host, 'https_reload') as reload,
+                patch.object(host, 'https_challenge'),
+                patch.object(host, 'https_certbot', side_effect=ValueError('https_acme_validation_failed')) as certbot,
+                patch.object(host, 'https_certificate', return_value=('a' * 64, 2000000000)),
+                patch.object(host, 'https_verify') as verify,
+            ):
+                record, vhost, _ = host.https_paths(params['domain'])
+                neighbor = root / 'existing.conf'
+                neighbor.write_text('existing')
+                with self.assertRaisesRegex(ValueError, 'https_acme_validation_failed'):
+                    host.https_issue(item, params)
+                self.assertFalse(vhost.exists())
+                self.assertEqual(neighbor.read_text(), 'existing')
+                self.assertEqual(json.loads(record.read_text())['failure'], 'https_acme_validation_failed')
+                self.assertEqual(reload.call_count, 2)
+                certbot.side_effect = None
+                host.https_issue(item, params)
+                self.assertIn('listen 443 ssl;', vhost.read_text())
+                self.assertEqual(json.loads(record.read_text())['result'], 'https_issued')
+                verify.assert_called_once_with(params['domain'], 'a' * 64)
+
+    def test_https_renewal_preserves_last_verified_expiry_until_the_new_certificate_is_served(self):
+        domain = 'other.example.com'
+        row = {'domain': domain, 'upstream': 'app', 'fingerprint': 'a' * 64, 'expiresAt': 2000000000}
+        item = {'id': 'system'}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'sites').mkdir()
+            with (
+                patch.object(host, 'HTTPS_HOME', root),
+                patch.object(host, 'HTTPS_VHOSTS', root),
+                patch.object(host, 'trusted', side_effect=lambda path, **_: Path(path)),
+                patch.object(host, 'https_certbot') as certbot,
+                patch.object(host, 'https_certificate', return_value=(row['fingerprint'], row['expiresAt'])) as cert,
+                patch.object(host, 'https_reload') as reload,
+                patch.object(host, 'https_verify') as verify,
+            ):
+                record, vhost, _ = host.https_paths(domain)
+                vhost.write_text(host.https_config(domain, 'http://127.0.0.1:3000'))
+                host.https_renew_site(item, row)
+                certbot.assert_called_once_with('https-renew', domain)
+                reload.assert_not_called()
+                self.assertEqual(json.loads(record.read_text())['result'], 'https_current')
+                cert.return_value = ('b' * 64, 2100000000)
+                verify.side_effect = ValueError('https_served_certificate_mismatch')
+                with self.assertRaisesRegex(ValueError, 'https_served_certificate_mismatch'):
+                    host.https_renew_site(item, row)
+                failed = json.loads(record.read_text())
+                self.assertEqual(failed['expiresAt'], row['expiresAt'])
+                self.assertEqual(failed['result'], 'https_renewal_failed')
+                verify.side_effect = None
+                host.https_renew_site(item, failed)
+                self.assertEqual(reload.call_count, 2)
+                self.assertEqual(json.loads(record.read_text())['expiresAt'], 2100000000)
+
     def test_blocklist_datagram_counts_owned_time_bucket_without_request_data(self):
         suffix = b'abcdef0123456789abcd'
         event = b'<190>Dec  9 03:42:18 qblock: blocklist_count ' + suffix + b' 1796794838.004'

@@ -88,7 +88,7 @@ const editorPreview =
 
 function allowed(command) {
   return (
-    /^admin-operations nginx-(snapshot|config|sources|logs|preview|execute|receipt|blocklist-bootstrap|blocklist-counts)$/.test(
+    /^admin-operations nginx-(snapshot|config|https|sources|logs|preview|execute|receipt|blocklist-bootstrap|blocklist-counts)$/.test(
       command
     ) ||
     /^admin-operations (snapshot|incident-nginx-check|incident-nginx-apply|capacity-reserve|capacity-release|cleanup-preview|cleanup-execute|branches|compare|staging-start|staging-state|staging-stop|dependency-scan)$/.test(

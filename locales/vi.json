@@ -6547,7 +6547,7 @@
       "check": "Kết quả chỉ thành công khi helper có receipt và kiểm tra sau thao tác đạt.\nKiểm lại trạng thái, phiên bản và website trên đúng máy chủ/instance.\nLog trực tiếp phải dừng khi rời tab; xoay log/mất dữ liệu có thông báo rõ.\nLịch sử giữ mã tác vụ và trạng thái khôi phục/chưa rõ khi có lỗi.\nFile hiện có giữ nguyên quyền/chủ sở hữu; revision cũ bị chặn. Reload đang phục vụ phải có worker mới và website origin đạt ba lần kiểm tra; thất bại khôi phục đúng file trong cùng khóa triển khai.\nKiểm tra cú pháp không thay checksum file live hoặc PID worker; sửa tiếp bản nháp sẽ hủy trạng thái hợp lệ cũ.",
       "fix": "Helper cũ hoặc host offline: cập nhật helper qua deploy và thử đọc lại; không mở shell thay thế.\nKế hoạch hết hạn, drift hoặc release mới: tạo preview mới, không sửa ID để chạy lại.\nKhông có nguồn log: kiểm log bị tắt, syslog và quyền; không coi là Nginx khỏe.\nUnknown: đối soát receipt và kiểm trạng thái qua SSH cứu hộ; không replay transaction gói.\nThiếu gói phục hồi/kho lỗi: chuẩn bị nguồn gói đã duyệt trước nâng cấp.\nChỉ xem: kiểm quyền nginx.config.write và host policy config/existingConfig; điều khiển dịch vụ cần service, cài/nâng cấp cần packages. Thiếu phép kiểm website: root cấu hình probes; helper được cài/cập nhật qua deploy.\nSau deploy vẫn chỉ xem: tải lại snapshot, kiểm quyền Admin và adapter. Cấu hình root đã đặt false được giữ nguyên; autoProvision:false khóa tự cập nhật chính sách. Thiếu gói phục hồi vẫn chặn nâng cấp, dù quyền cài đặt đã mở.\nCú pháp sai: sửa đúng dòng báo lỗi rồi kiểm lại; không dùng Định dạng thay cho nginx -t.\nKhông có namespace: kiểm unshare/mount và root helper; không ghi thử vào file live.\nLog lạ hoặc JSON quá sâu giữ dạng gốc; tải xuống giữ dữ liệu gốc đã che thông tin.\nNếu lưu mã nguồn trả HTML 500 và log Fleet báo Permission denied tại /var/lib/nginx/body, request chưa tới Node.js. Triển khai helper mới để Fleet tắt request buffering, giữ xác thực/CSRF/giới hạn nội dung tại ứng dụng; không chown thư mục dùng chung giữa hai Nginx. error.log hệ thống rỗng thì chọn nguồn Fleet. Cache gói thiếu: kiểm tra kho gói từ SSH rồi làm mới thông tin.",
       "checklist": "Đúng máy chủ và instance; quyền Admin và capability đã được deploy cấp.\nBản nháp có revision mới nhất; giữ nguyên giá trị bí mật không hiển thị.\nNginx -t hợp lệ trên đúng nội dung hiện tại; xem trước và xác nhận trước khi áp dụng.\nTheo dõi Lịch sử, kiểm origin và giữ SSH cứu hộ; đối soát khi mất kết nối.",
-      "warning": "Root policy existingConfig cho phép sửa tất cả file được Nginx hệ thống nạp trong /etc/nginx, gồm nginx.conf, mime.types và site hiện có. Chỉ root bật quyền này; Admin có nginx.config.write mới được sửa. File có giá trị đã che giữ chỉ đọc để tránh ghi đè bí mật. File aaPanel/Fleet dùng controller hiện có. Không thay firewall, gỡ sạch Nginx hay cấp chứng chỉ mới. Stop/restart có thể ngắt đường Admin. Rollback cấu hình không đảm bảo downgrade gói; cần bảo tồn gói cũ và đường cứu hộ. Nhật ký chỉ xuất cửa sổ giới hạn, không phải kho lưu trữ log đầy đủ.\nAlmaLinux giữ SELinux Enforcing với cổng upstream do root duyệt. Gói lỗi cần kiểm tra biên nhận và gói khôi phục qua SSH. Kiểm tra mask tạm của thao tác bị gián đoạn trước khi gỡ.\nCấp quyền khi deploy không tự chạy stop/restart/reload hay cài gói. Rollback release AWS khôi phục chính sách quyền cũ cùng helper.\nĐịnh dạng chỉ đổi khoảng trắng trong editor; không tự áp dụng. Kết quả cú pháp không thay cho kiểm website sau reload. Log đẹp chỉ là trình bày; tải log giữ dạng gốc đã che thông tin.\nKhông nhập nguyên các giá trị minh họa trong ảnh mà chưa kiểm tra tài nguyên. worker_connections còn chịu giới hạn file descriptor. Thay client_body_buffer_size không sửa lỗi quyền thư mục tạm. Bộ xử lý JSON của Node.js chỉ xử lý được request đã tới ứng dụng."
+      "warning": "Root policy existingConfig cho phép sửa tất cả file được Nginx hệ thống nạp trong /etc/nginx, gồm nginx.conf, mime.types và site hiện có. Chỉ root bật quyền này; Admin có nginx.config.write mới được sửa. File có giá trị đã che giữ chỉ đọc để tránh ghi đè bí mật. File aaPanel/Fleet dùng controller hiện có. Tab HTTPS quản lý chứng chỉ Let’s Encrypt cho tên miền mới. Stop/restart có thể ngắt đường Admin. Rollback cấu hình không đảm bảo downgrade gói; cần bảo tồn gói cũ và đường cứu hộ. Nhật ký chỉ xuất cửa sổ giới hạn, không phải kho lưu trữ log đầy đủ.\nAlmaLinux giữ SELinux Enforcing với cổng upstream do root duyệt. Gói lỗi cần kiểm tra biên nhận và gói khôi phục qua SSH. Kiểm tra mask tạm của thao tác bị gián đoạn trước khi gỡ.\nCấp quyền khi deploy không tự chạy stop/restart/reload hay cài gói. Rollback release AWS khôi phục chính sách quyền cũ cùng helper.\nĐịnh dạng chỉ đổi khoảng trắng trong editor; không tự áp dụng. Kết quả cú pháp không thay cho kiểm website sau reload. Log đẹp chỉ là trình bày; tải log giữ dạng gốc đã che thông tin.\nKhông nhập nguyên các giá trị minh họa trong ảnh mà chưa kiểm tra tài nguyên. worker_connections còn chịu giới hạn file descriptor. Thay client_body_buffer_size không sửa lỗi quyền thư mục tạm. Bộ xử lý JSON của Node.js chỉ xử lý được request đã tới ứng dụng."
     },
     "management": {
       "summary": "Theo dõi tiến trình máy chủ và quản lý ba quy tắc tự động hóa có phiên bản.",
@@ -6759,7 +6759,7 @@
       "scenario": "Khi website trả lỗi proxy, quản trị viên chọn primary và system, xem error log đã che query nhạy cảm rồi kiểm cấu hình. Nếu cần sửa site {appName} quản lý, họ lưu nháp, xem khác biệt và xác nhận; helper test cấu hình trước reload và ghi kết quả để tra lại dù Admin mất kết nối.",
       "verification": "Kết quả chỉ thành công khi helper có receipt và kiểm tra sau thao tác đạt.\nKiểm lại trạng thái, phiên bản và website trên đúng máy chủ/instance.\nLog trực tiếp phải dừng khi rời tab; xoay log/mất dữ liệu có thông báo rõ.\nLịch sử giữ mã tác vụ và trạng thái khôi phục/chưa rõ khi có lỗi.\nFile hiện có giữ nguyên quyền/chủ sở hữu; revision cũ bị chặn. Reload đang phục vụ phải có worker mới và website origin đạt ba lần kiểm tra; thất bại khôi phục đúng file trong cùng khóa triển khai.",
       "errors": "Helper cũ hoặc host offline: cập nhật helper qua deploy và thử đọc lại; không mở shell thay thế.\nKế hoạch hết hạn, drift hoặc release mới: tạo preview mới, không sửa ID để chạy lại.\nKhông có nguồn log: kiểm log bị tắt, syslog và quyền; không coi là Nginx khỏe.\nUnknown: đối soát receipt và kiểm trạng thái qua SSH cứu hộ; không replay transaction gói.\nThiếu gói phục hồi/kho lỗi: chuẩn bị nguồn gói đã duyệt trước nâng cấp.\nChỉ xem: kiểm quyền nginx.config.write và host policy config/existingConfig; điều khiển dịch vụ cần service, cài/nâng cấp cần packages. Thiếu phép kiểm website: root cấu hình probes; helper được cài/cập nhật qua deploy.\nSau deploy vẫn chỉ xem: tải lại snapshot, kiểm quyền Admin và adapter. Cấu hình root đã đặt false được giữ nguyên; autoProvision:false khóa tự cập nhật chính sách. Thiếu gói phục hồi vẫn chặn nâng cấp, dù quyền cài đặt đã mở.",
-      "safety": "Root policy existingConfig cho phép sửa tất cả file được Nginx hệ thống nạp trong /etc/nginx, gồm nginx.conf, mime.types và site hiện có. Chỉ root bật quyền này; Admin có nginx.config.write mới được sửa. File có giá trị đã che giữ chỉ đọc để tránh ghi đè bí mật. File aaPanel/Fleet dùng controller hiện có. Không thay firewall, gỡ sạch Nginx hay cấp chứng chỉ mới. Stop/restart có thể ngắt đường Admin. Rollback cấu hình không đảm bảo downgrade gói; cần bảo tồn gói cũ và đường cứu hộ. Nhật ký chỉ xuất cửa sổ giới hạn, không phải kho lưu trữ log đầy đủ.\nAlmaLinux giữ SELinux Enforcing với cổng upstream do root duyệt. Gói lỗi cần kiểm tra biên nhận và gói khôi phục qua SSH. Kiểm tra mask tạm của thao tác bị gián đoạn trước khi gỡ.\nCấp quyền khi deploy không tự chạy stop/restart/reload hay cài gói. Rollback release AWS khôi phục chính sách quyền cũ cùng helper."
+      "safety": "Root policy existingConfig cho phép sửa tất cả file được Nginx hệ thống nạp trong /etc/nginx, gồm nginx.conf, mime.types và site hiện có. Chỉ root bật quyền này; Admin có nginx.config.write mới được sửa. File có giá trị đã che giữ chỉ đọc để tránh ghi đè bí mật. File aaPanel/Fleet dùng controller hiện có. Tab HTTPS quản lý chứng chỉ Let’s Encrypt cho tên miền mới. Stop/restart có thể ngắt đường Admin. Rollback cấu hình không đảm bảo downgrade gói; cần bảo tồn gói cũ và đường cứu hộ. Nhật ký chỉ xuất cửa sổ giới hạn, không phải kho lưu trữ log đầy đủ.\nAlmaLinux giữ SELinux Enforcing với cổng upstream do root duyệt. Gói lỗi cần kiểm tra biên nhận và gói khôi phục qua SSH. Kiểm tra mask tạm của thao tác bị gián đoạn trước khi gỡ.\nCấp quyền khi deploy không tự chạy stop/restart/reload hay cài gói. Rollback release AWS khôi phục chính sách quyền cũ cùng helper."
     }
   },
   "food_order": {
@@ -9294,6 +9294,39 @@
     "desc_orphan_media_cleanup": "Dùng quản lý lưu trữ: ít nhất hai lần quét cách nhau 24 giờ, duyệt danh sách và kiểm tra lại trước khi xóa."
   },
   "nginx_manager": {
+    "https": "HTTPS",
+    "https_title": "Chứng chỉ HTTPS",
+    "https-issue": "Cấp chứng chỉ HTTPS",
+    "https-renew": "Kiểm tra gia hạn",
+    "https_help": "Nhập tên miền riêng hoặc tên miền phụ và chọn ứng dụng. DNS phải dẫn đến VPS này và cổng HTTP 80 phải truy cập công khai để Let’s Encrypt xác minh. Sau khi cấp, Nginx chuyển HTTP sang HTTPS.",
+    "https_empty": "Chưa có tên miền được quản lý qua tab HTTPS.",
+    "https_expires": "Hết hạn",
+    "https_last_check": "Kiểm tra gần nhất",
+    "https_auto_active": "Tự gia hạn đang bật",
+    "https_auto_inactive": "Lịch tự gia hạn cần kiểm tra",
+    "https_invalid_domain": "Nhập tên miền hoặc tên miền phụ hợp lệ, ví dụ example.com.",
+    "https_unavailable": "Cần Nginx hệ thống đang chạy trên VPS hỗ trợ ghi cấu hình.",
+    "https_certbot_required": "VPS cần cài Certbot tại /usr/bin/certbot để cấp và gia hạn chứng chỉ.",
+    "https_not_found": "Tên miền chưa có chứng chỉ do Nginx Manager quản lý.",
+    "https_site_exists": "Tên miền đã có cấu hình Nginx hoặc đã được đăng ký. Kiểm tra cấu hình hiện có hoặc chọn tên miền khác.",
+    "https_site_limit": "VPS đã đạt giới hạn tên miền được quản lý.",
+    "https_state_invalid": "Dữ liệu quản lý chứng chỉ trên VPS cần được kiểm tra.",
+    "https_timer_conflict": "Đã có dịch vụ tự gia hạn trùng tên trên VPS.",
+    "https_configuration_invalid": "Nginx báo cấu hình HTTPS không hợp lệ.",
+    "https_challenge_not_served": "Nginx chưa phục vụ đường dẫn xác minh ACME trên cổng 80.",
+    "https_rate_limited": "Let’s Encrypt đã giới hạn số lượt cấp. Thử lại sau.",
+    "https_acme_validation_failed": "Let’s Encrypt không xác minh được tên miền. Kiểm tra DNS, cổng 80 và đường dẫn ACME.",
+    "https_certbot_failed": "Certbot không hoàn tất. Xem nhật ký Certbot trên VPS.",
+    "https_served_certificate_mismatch": "Nginx chưa phục vụ đúng chứng chỉ cho tên miền.",
+    "https_host_failed": "VPS chưa hoàn tất thao tác chứng chỉ.",
+    "https_issued": "Đã cấp",
+    "https_current": "Chưa đến hạn gia hạn",
+    "https_renewed": "Đã gia hạn",
+    "https_renewal_failed": "Gia hạn thất bại",
+    "https_issue_failed": "Cấp thất bại",
+    "https_pending": "Đang cấp",
+    "https_site_missing": "Cấu hình Nginx của tên miền đã bị thay đổi hoặc bị thiếu.",
+    "https_expired": "Chứng chỉ đã hết hạn",
     "title": "Quản lý Nginx",
     "overview": "Tổng quan",
     "service": "Dịch vụ",

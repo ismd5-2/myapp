@@ -58,7 +58,7 @@ App.socket delivers updates; bounded HTTP snapshots have no browser polling.
 
 Accepted mutation profiles: Ubuntu 24.04, Debian 12, AlmaLinux 9.8. Other versions,
 aaPanel, Fleet and container/controller instances remain read only here; use their
-existing Load Balancing/Docker owner. System raw configuration editing is opt-in as described below. No shell, removal, firewall or new cert issuance.
+existing Load Balancing/Docker owner. System raw configuration editing is opt-in as described below. Certificate enrollment is available for system Nginx through the HTTPS tab.
 
 ## Root activation
 
@@ -83,6 +83,18 @@ AlmaLinux stays SELinux Enforcing. Root selinuxUpstreamPorts permits at most eig
 ports via scoped nginx-manager-upstream module/httpd_t port type. Existing ownership conflict
 blocks; no global boolean or disabling SELinux. The signed transaction prepares
 policycoreutils-python-utils when that root policy is configured.
+
+## Chứng chỉ HTTPS cho tên miền riêng
+
+Chọn **Admin Dashboard → Hệ Thống Nâng Cao → Hạ tầng → Nginx → HTTPS**, rồi chọn VPS và Nginx hệ thống. Tên miền gốc hoặc tên miền phụ đều dùng được. DNS A/AAAA phải đưa lưu lượng đến đúng VPS, hệ thống cần mở HTTP 80 cho xác minh và HTTPS 443 cho người dùng. Tên miền wildcard cần DNS-01. Quản trị viên cần quyền `nginx.config.write` và xác thực gần đây để cấp chứng chỉ hoặc yêu cầu kiểm tra gia hạn.
+
+Cài Certbot từ kho gói của hệ điều hành để có `/usr/bin/certbot` trên từng VPS cần cấp chứng chỉ. Nginx cần nạp `/etc/nginx/conf.d/*.conf` và policy host cần upstream đã duyệt. Trên AlmaLinux tiếp tục dùng policy SELinux cho cổng upstream và nhãn webroot. Đặt `managedHttps: false` trong policy host để chặn thêm tên miền và thao tác gia hạn thủ công. Lịch hiện có tiếp tục gia hạn cho tên miền đã đăng ký.
+
+Nhập tên miền và chọn upstream. Bước xem trước kiểm tra cấu hình đang chạy và báo trùng với tên miền đã khai báo trong Nginx. Sau khi xác nhận, helper mở đường dẫn HTTP-01 cho tên miền, để Let’s Encrypt xác minh rồi bật TLS và chuyển HTTP sang HTTPS. Helper kiểm tra cấu hình và bắt tay TLS theo hostname. Khi cấp thất bại, helper khôi phục vhost trước thao tác. Cấu hình và chứng chỉ do hệ thống khác quản lý tiếp tục theo quy trình hiện có.
+
+Lịch `quangit-nginx-https-renew.timer` kiểm tra hai lần mỗi ngày theo giờ VPS. Certbot quyết định thời điểm gia hạn. Helper nạp lại Nginx khi chứng chỉ đổi và kiểm tra chứng chỉ Nginx đang phục vụ. Tab HTTPS hiển thị hạn dùng, lần kiểm tra gần nhất và lỗi gần nhất. Nút **Kiểm tra gia hạn** dùng cùng quy tắc đến hạn của Certbot.
+
+Giữ trạng thái riêng tại `/etc/letsencrypt/quangit-nginx`, các vhost `/etc/nginx/conf.d/quangit-managed-quangit-https-*.conf` và hai unit `quangit-nginx-https-renew.{service,timer}` khi sao lưu, phục hồi hoặc chuyển VPS. Nhật ký Certbot nằm trong thư mục `logs` dưới vùng riêng. Chỉ root truy cập khóa và thư mục dữ liệu. Sau khi khôi phục, kiểm tra DNS và xác nhận timer đã bật trên VPS đích.
 
 ## Packages and rescue
 

@@ -302,7 +302,7 @@ function aoIncidentNginxApply(array $input, ?callable $run = null, ?array $accou
 }
 
 function aoNginx(string $action, array $input): array {
-    if (!in_array($action, ['nginx-snapshot', 'nginx-config', 'nginx-sources', 'nginx-logs', 'nginx-preview', 'nginx-execute', 'nginx-receipt', 'nginx-blocklist-bootstrap', 'nginx-blocklist-counts'], true)) throw new RuntimeException('command_not_allowed');
+    if (!in_array($action, ['nginx-snapshot', 'nginx-config', 'nginx-https', 'nginx-sources', 'nginx-logs', 'nginx-preview', 'nginx-execute', 'nginx-receipt', 'nginx-blocklist-bootstrap', 'nginx-blocklist-counts'], true)) throw new RuntimeException('command_not_allowed');
     $file = __DIR__ . '/nginx-manager-host.py';
     if (!is_file($file) || is_link($file)) throw new RuntimeException('nginx_helper_required');
     $deadline = $action === 'nginx-blocklist-bootstrap' ? 120 : ($action === 'nginx-preview' ? 60 : ($action === 'nginx-config' && !empty($input['validate']) ? 35 : 14));
