@@ -2,6 +2,66 @@
 
 This is **artifact verification and isolated staging, NOT application installation**. It does **not** start Docker, create users, change `/etc`, change aaPanel/Nginx, install packages, or run scripts obtained from a bundle. Use only on an isolated test VPS or review environment. The existing `install.sh` remains read-only and checks host compatibility separately.
 
+## Cài từ gói offline đã ký
+
+Luồng cài này dùng gói ngoài của `offline_bundle.py` trên Ubuntu 24.04 LTS x86_64
+với Nginx hệ thống. Các lệnh ZIP preview v0.2 bên dưới vẫn dùng để kiểm tra hoặc
+staging riêng. Gói ngoài chứa ZIP phát hành nguyên bản, bằng chứng Sigstore cho
+app và ZIP, ba đồ thị OCI đã ghim digest, các gói Ubuntu và Docker, cùng
+`install.sh` và `client.py`. Chứng chỉ và khóa HTTPS do quản trị viên cấp tại
+máy đích.
+
+### Chuẩn bị trên máy publisher
+
+- Stage bản đã ký và đủ OCI cho app, MongoDB, Redis bằng `--mirror-databases`.
+  Thư mục theo commit sẽ có `oci`, `oci-mongodb` và `oci-redis`.
+- Chuẩn bị thư mục `.deb` từ repository Ubuntu 24.04 và Docker đã xác minh.
+  Lấy Docker Engine, Docker CLI, containerd, Compose, Nginx và đầy đủ gói phụ
+  thuộc còn thiếu so với ảnh Ubuntu dùng làm máy đích.
+- Dùng Sigstore trusted root công khai khớp pin trong client. Lấy bản
+  [trusted root đã ghim](https://tuf-repo-cdn.sigstore.dev/targets/6494e21ea73fa7ee769f85f57d5a3e6a08725eae1e38c755fc3517c9e6bc0b66.trusted_root.json).
+
+```bash
+python3 standalone-installer/offline_bundle.py \
+  --release /path/to/releases/COMMIT \
+  --packages /path/to/ubuntu-24.04-amd64-debs \
+  --trusted-root /path/to/trusted_root.json \
+  --publisher-key /secure/path/publisher.pem \
+  --output /path/to/quangit-standalone-offline.zip
+```
+
+Ghi lại SHA-256 chương trình xuất, rồi chuyển ZIP tới máy đích qua nguồn phát
+hành tin cậy. Có thể dùng cặp script/client đã lấy từ kênh tin cậy trước đó.
+Nếu dùng cặp có trong gói, đối chiếu SHA-256 toàn ZIP theo thông tin publisher
+cung cấp độc lập trước khi tách và chạy script. Nếu gói vượt kích thước cho phép
+của một tài sản GitHub Release, dùng thêm `--parts-dir /path/to/parts` để tách
+thành các tệp dưới giới hạn GitHub. Chuyển đầy đủ thư mục gồm các phần, chữ ký,
+manifest và khóa công khai. Máy đích có thể truyền thư mục đó vào
+`--offline-bundle`. Client xác minh thứ tự, kích thước, checksum từng phần và
+checksum ZIP ghép lại trước khi kiểm tra chữ ký của gói cài.
+
+### Kiểm tra và cài trên máy đích
+
+```bash
+unzip -j quangit-standalone-offline.zip install.sh client.py -d quangit-offline-tools
+bash quangit-offline-tools/install.sh --offline-bundle quangit-standalone-offline.zip --check
+sudo bash quangit-offline-tools/install.sh --offline-bundle quangit-standalone-offline.zip \
+  --domain app.example.com --tls-certificate fullchain.pem --tls-key privkey.pem --tls-ca local-ca.pem
+```
+
+Có thể bỏ `--tls-ca` nếu chứng chỉ đã được CA hệ thống tin cậy. Đặt tên miền
+trong DNS nội bộ hoặc tệp hosts của thiết bị sẽ mở `/setup`. Bộ cài xác minh TLS
+và readiness qua loopback bằng SNI của tên miền. Nginx dùng chứng chỉ cấp sẵn,
+quản trị viên quản lý việc gia hạn. Gói cần Python 3 và OpenSSL có sẵn để bắt đầu
+xác minh. Quá trình cài dùng APT ở chế độ không tải và registry tạm trên loopback
+để nạp đúng các digest đã ký.
+
+Để cập nhật offline, publisher đóng gói bản mới với `--source` trỏ vào checkout
+đúng commit mới và `--previous-commit` là commit hiện cài. Máy đích cần gói cũ
+và gói mới rồi chạy client mới với `--offline-update --offline-bundle NEW.zip
+--previous-bundle OLD.zip --domain app.example.com`. Updater giữ chứng chỉ,
+MongoDB và Redis, đồng thời dùng lại kiểm tra migration, backup và rollback.
+
 ## Choose a source (interactive terminal)
 
 ```bash

@@ -1,3 +1,7 @@
+## Phát hành Standalone qua hai kênh và gói offline
+
+QuangIT Standalone dùng chung bản đã ký cho kênh Cloudflare/GitHub và VPS, và có thể đóng gói để cài hoặc cập nhật offline trên Ubuntu 24.04 x86_64. Xem [hai kênh phát hành](standalone-installer/ONLINE_INSTALL.md#hai-kênh-phân-phối) và [gói offline](standalone-installer/DISTRIBUTION.md#cài-từ-gói-offline-đã-ký).
+
 ## Lab CI trước phát hành — 07/12/2026
 
 PR chạy đầy đủ Lab trên commit cuối cùng trước merge. Sau merge, CI vẫn kiểm tra đúng SHA main; job điều phối phát hành chờ Fast checks và Assistant contract hoàn tất theo phạm vi, rồi xác minh khả năng dùng lại Lab của PR. [Chính sách và điều kiện bằng chứng](docs/CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07).

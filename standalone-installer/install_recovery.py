@@ -15,7 +15,7 @@ import tempfile
 
 import apply_engine
 import deploy_engine
-from distribution import runtime_images
+from distribution import selected_images, DistributionError, OFFLINE_REGISTRY
 from install_session import SessionError
 
 
@@ -79,9 +79,13 @@ def validate(root: Path, domain: str, statement: dict, manifest: dict) -> tuple[
         or manifest["registryImages"] != statement["registryImages"]
     ):
         raise SessionError("Recovery requires the original authenticated release")
-    images = runtime_images(manifest["registryImages"], manifest.get("registryMirrors", {}))
-    if plan["release"]["imageDigests"] != images:
-        raise SessionError("Recovery image digests differ from the authenticated release")
+    try:
+        selected_images(manifest, plan["release"]["imageDigests"])
+    except DistributionError as error:
+        raise SessionError("Recovery image digests differ from the authenticated release") from error
+    recorded_source = plan["release"].get("sourceImageDigests", plan["release"]["imageDigests"])
+    if recorded_source != manifest["registryImages"]:
+        raise SessionError("Recovery source images differ from the authenticated release")
     # Reuse the complete config/secrets validator without accepting extra state
     # files as prepared input or regenerating any secret.
     with tempfile.TemporaryDirectory(prefix="standalone-recovery-check-") as directory:
@@ -161,7 +165,7 @@ def record_recovered_health(
     validate(root, domain, statement, manifest)
 
 
-def resume(statement: dict, manifest: dict, domain: str, *, confirm=input) -> dict:
+def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offline=None) -> dict:
     import https_ingress
 
     root, lock, marker, fixture = apply_engine.lab_paths()
@@ -176,6 +180,13 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input) -> di
     fd = apply_engine.lock_exclusive(lock)
     try:
         owner, plan = validate(root, domain, statement, manifest)
+        local = all(ref.startswith(OFFLINE_REGISTRY + "/") for ref in plan["release"]["imageDigests"].values())
+        if local and offline is None:
+            raise SessionError("Offline recovery requires the original signed bundle and TLS files")
+        if offline is not None:
+            if not local:
+                raise SessionError("Use the online installer to recover an online installation")
+            offline.validate_tls(domain)
         if confirm("Bạn xác nhận tiếp tục cài đặt? [y/n]: ").strip().lower() != "y":
             raise SessionError("Recovery cancelled; existing data retained")
         port = int(plan["appBinding"].rsplit(":", 1)[1])
@@ -237,13 +248,21 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input) -> di
         ):
             raise SessionError("Recovery host checks blocked; existing data retained")
         if not apply_engine.ready(port, owner["commit"]):
-            apply_engine.compose(root, ["up", "-d", "--wait", "--wait-timeout", "240"], timeout=330)
+            pull = []
+            if offline is not None:
+                from install_session import pull_images
+
+                with offline.registry():
+                    pull_images(manifest, OFFLINE_REGISTRY)
+                pull = ["--pull", "never"]
+            apply_engine.compose(root, ["up", "-d", *pull, "--wait", "--wait-timeout", "240"], timeout=330)
             if not apply_engine.ready(port, owner["commit"]):
                 raise SessionError("Application readiness failed; rerun to resume with data retained")
         record_recovered_health(root, domain, owner, plan, statement, manifest)
         print("Tiếp tục cấu hình HTTPS; giữ nguyên dữ liệu và tài khoản...")
+        tls_options = {"local_tls": offline.tls} if offline is not None else {}
         ingress = https_ingress.install(
-            domain, port, owner["commit"], state=https_ingress.STATE, recover=True
+            domain, port, owner["commit"], state=https_ingress.STATE, recover=True, **tls_options
         )
         return {
             "status": "ready-https",

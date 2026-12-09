@@ -173,6 +173,39 @@ def public_root(root):
     return root
 
 
+def stage_verifier(args, work):
+    source = Path(online_install.cosign_verifier(work))
+    tools = args.public_root / "tools"
+    tools.mkdir(mode=0o755, exist_ok=True)
+    if tools.is_symlink() or tools.stat().st_uid != os.geteuid() or tools.stat().st_mode & 0o022:
+        raise RolloutError("Unsafe public Standalone tools directory")
+    target = args.public_root / online_install.COSIGN_MIRROR_PATH
+    if target.is_symlink() or (target.exists() and (
+        not target.is_file() or online_install.sha(target) != online_install.COSIGN_SHA256
+    )):
+        raise RolloutError("Public Sigstore verifier differs from the approved binary")
+    if not target.exists():
+        with tempfile.TemporaryDirectory(prefix=".standalone-verifier-", dir=tools) as temp:
+            staged = Path(temp) / "cosign"
+            shutil.copyfile(source, staged)
+            staged.chmod(0o644)
+            os.link(staged, target)
+    return str(source)
+
+
+def stage_databases(args, statement, work):
+    if not getattr(args, "mirror_databases", False):
+        return
+    for service in ("mongodb", "redis"):
+        reference = statement["registryImages"][service]
+        digest = reference.rsplit("@", 1)[-1]
+        layout = args.public_root / "releases" / statement["commit"] / ("oci-" + service)
+        if not layout.exists():
+            layout = work / ("oci-" + service)
+            oci_mirror.export(oci_mirror.Registry(image=reference), digest, layout)
+        oci_mirror.stage_mirror(layout, digest, statement["commit"], args.public_root, service=service)
+
+
 def stage_release(args):
     sha = current_main()
     require_evidence(sha)
@@ -194,6 +227,9 @@ def stage_release(args):
                 layout = work / "oci"
                 oci_mirror.export(registry, digest, layout)
             oci_mirror.stage_mirror(layout, digest, sha, root)
+            stage_databases(args, statement, work)
+            if statement.get("provenanceProfile"):
+                stage_verifier(args, work)
         return {"status": "already-staged", "commit": sha, "run": build["id"]}
     key = args.publisher_key
     if not key.is_absolute() or key.resolve() != key or key.is_symlink() or key.stat().st_uid != 0 or key.stat().st_mode & 0o077:
@@ -213,7 +249,8 @@ def stage_release(args):
         pin = online_install.TRUSTED_PUBLISHER_KEY_SHA256
         release_publisher.seal(candidate_dir, args.source, sha, signature, public, pin, sealed)
         statement = release_publisher.validate_signed_release(sealed, args.source, sha, pin)
-        if not release_publisher.verify_oci(statement, evidence=sealed):
+        verifier = stage_verifier(args, work) if statement.get("provenanceProfile") else "gh"
+        if not release_publisher.verify_oci(statement, evidence=sealed, gh_binary=verifier):
             raise RolloutError("Independent verification of the ZIP and image failed")
         digest = statement["registryImages"]["app"].rsplit("@", 1)[-1]
         registry = oci_mirror.Registry(os.environ.get("GITHUB_ACTOR"), os.environ.get("GH_TOKEN"))
@@ -230,6 +267,7 @@ def stage_release(args):
             target.chmod(0o644)
         release_candidate.publish_new(serving, destination)
         oci_mirror.stage_mirror(layout, digest, sha, root)
+        stage_databases(args, statement, work)
     return {"status": "signed-candidate-staged", "commit": sha, "run": build["id"]}
 
 
@@ -327,6 +365,62 @@ def poll(args):
     return activate(args)
 
 
+def verify_cloud_assets(release, commit, statement):
+    base = f"https://github.com/{online_install.CLOUD_RELEASE_REPOSITORY}/releases/download/standalone-{commit}"
+    with tempfile.TemporaryDirectory(prefix="standalone-cloud-assets-") as temp:
+        target = Path(temp)
+        for name in online_install.RELEASE_FILES:
+            original = release / name
+            output = target / name
+            online_install.download_file(f"{base}/{name}", output, original.stat().st_size,
+                                         redirects=online_install.ReleaseRedirect)
+            if online_install.sha(output) != online_install.sha(original):
+                raise RolloutError("Public GitHub assets differ from the verified release")
+        digest = statement["registryImages"]["app"].rsplit("@", 1)[1]
+        # Use anonymous auth deliberately to verify that a new user can pull.
+        oci_mirror.Registry().download("manifests", digest, target / "ghcr-manifest")
+
+
+def export_cloud(args):
+    sha = args.commit
+    if not online_install.COMMIT.fullmatch(sha):
+        raise RolloutError("Cloudflare export requires an exact release commit")
+    root = public_root(args.public_root)
+    with tempfile.TemporaryDirectory(prefix="standalone-cloud-") as temp:
+        work = Path(temp)
+        files, statement = candidate(args, sha, work)
+        active = {"schemaVersion": 1, "status": "unavailable"}
+        if args.ready:
+            pointer = root / "latest.json"
+            if pointer.is_symlink() or not pointer.is_file():
+                raise RolloutError("Unsafe active channel pointer")
+            active = json.loads(pointer.read_bytes())
+            if active != {"schemaVersion": 1, "status": "ready", "commit": sha}:
+                raise RolloutError("Cloudflare activation export requires the exact active VPS release")
+            verify_cloud_assets(work, sha, statement)
+        # The cloud channel and immutable GitHub assets are separate deployable
+        # directories. Publish assets first, then deploy the Pages directory.
+        def write(output):
+            pages = output / "pages"
+            client = pages / "quangit-installer"
+            assets = output / f"standalone-{sha}"
+            client.mkdir(parents=True)
+            assets.mkdir()
+            (pages / "install.sh").write_bytes(files["bootstrap.sh"])
+            (client / "client.py").write_bytes(files["online_install.py"])
+            (client / "latest.json").write_text(json.dumps(active, sort_keys=True) + "\n")
+            (pages / "_headers").write_text(
+                "/install.sh\n  Cache-Control: no-store\n"
+                "/quangit-installer/*\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n"
+            )
+            for name in online_install.RELEASE_FILES:
+                shutil.copyfile(work / name, assets / name)
+
+        release_publisher.publish_dir(args.output, write)
+    return {"status": "cloud-exported", "commit": sha, "repository": online_install.CLOUD_RELEASE_REPOSITORY,
+            "releaseTag": f"standalone-{sha}", "appImage": statement["registryImages"]["app"]}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lock", type=Path, required=True)
@@ -339,23 +433,28 @@ def main():
     staging = sub.add_parser("stage-client")
     signed = sub.add_parser("stage-release")
     automated = sub.add_parser("poll")
+    cloud = sub.add_parser("export-cloud")
+    cloud.add_argument("--commit", required=True)
+    cloud.add_argument("--output", type=Path, required=True)
+    cloud.add_argument("--ready", action="store_true", help="verify published GitHub assets and export the ready pointer")
     for command in (signed, automated):
         command.add_argument("--source", type=Path, required=True)
+        command.add_argument("--mirror-databases", action="store_true")
     automated.add_argument("--publisher-key", type=Path, required=True)
     signed.add_argument("--publisher-key", type=Path, required=True)
     for name in ("base-image", "mongodb", "redis"):
         automated.add_argument("--" + name, required=True)
-    for command in (signed, staging, promotion, automated):
+    for command in (signed, staging, promotion, automated, cloud):
         command.add_argument("--public-root", type=Path, required=True)
     for command in (promotion, automated):
         command.add_argument("--qa-domain", required=True)
         command.add_argument("--install-receipt", type=Path, required=True)
-    for command in (release, signed, staging, promotion, automated):
+    for command in (release, signed, staging, promotion, automated, cloud):
         command.add_argument("--distribution-host", choices=HOSTS, required=True)
     args = parser.parse_args()
     with publisher_lock(args.lock):
         actions = {"dispatch": dispatch, "stage-release": stage_release,
-                   "stage-client": stage_client, "activate": activate, "poll": poll}
+                   "stage-client": stage_client, "activate": activate, "poll": poll, "export-cloud": export_cloud}
         print(json.dumps(actions[args.action](args)))
 
 
