@@ -2,6 +2,8 @@
 const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const { createServer } = require("node:http");
+const path = require("node:path");
 const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
 const createApp = require("../../app");
@@ -519,6 +521,120 @@ test(
       if (server?.listening) await new Promise(resolve => server.close(resolve));
       await mongoose.connection.dropDatabase().catch(() => {});
       await mongoose.disconnect();
+    }
+  }
+);
+
+test(
+  "Cloudflare editors review in a single reusable modal and ignore a closed preview",
+  { timeout: 45000 },
+  async t => {
+    const server = createServer((_req, res) => {
+      res.setHeader("Content-Type", "text/html");
+      res.end('<meta name="viewport" content="width=device-width,initial-scale=1"><main id="panel"></main>');
+    });
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    t.after(() => server.close());
+    const browser = await puppeteer.launch({
+      executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+    t.after(() => browser.close());
+    for (const width of [390, 1280]) {
+      const page = await browser.newPage();
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      await page.setViewport({ width, height: 780 });
+      await page.goto("http://127.0.0.1:" + server.address().port);
+      for (const file of ["public/plugins/global/plugins.bundle.css", "public/css/style.bundle.css"])
+        await page.addStyleTag({ path: path.resolve(__dirname, "../..", file) });
+      await page.evaluate(() => {
+        const zone = { id: "a".repeat(32), name: "fixture.example", dnsEnabled: true };
+        const record = { id: "b".repeat(32), name: "www.fixture.example", type: "A", content: "192.0.2.3", ttl: 1 };
+        window.applies = 0;
+        window.App = {
+          t: key => key.split(".").at(-1),
+          toast() {},
+          request: async (url, options = {}) => {
+            if (url.endsWith("/zones")) return { data: { items: [zone] } };
+            if (url.endsWith("/preview")) {
+              await new Promise(resolve => setTimeout(resolve, 250));
+              return {
+                data: { id: "plan", action: options.body.action, before: [record], desired: [options.body.record] }
+              };
+            }
+            if (url.endsWith("/operations/plan")) {
+              window.applies++;
+              return { data: { state: "saved" } };
+            }
+            return { data: { ...zone, overview: { state: "confirmed", value: {} } } };
+          },
+          actionMenu: items => {
+            const menu = document.createElement("div");
+            for (const item of items.filter(entry => entry.action)) {
+              const button = document.createElement("button");
+              button.textContent = item.label;
+              button.onclick = item.action;
+              menu.append(button);
+            }
+            return menu;
+          },
+          ui: {
+            dataTable: ({ target, append }) => {
+              append([record], { target });
+              return { destroy() {}, ready: Promise.resolve(), refresh: async () => {} };
+            }
+          }
+        };
+      });
+      for (const file of [
+        "public/plugins/global/plugins.bundle.js",
+        "public/js/ui-editors.js",
+        "admin-assets/js/admin/cloudflare-manager.js"
+      ])
+        await page.addScriptTag({ path: path.resolve(__dirname, "../..", file) });
+      await page.evaluate(() => {
+        window.unmount = window.mountCloudflareManager(document.querySelector("#panel"), { has: () => true });
+      });
+      const click = async text => {
+        const handle = await page
+          .waitForFunction(
+            label =>
+              Array.from(document.querySelectorAll("button")).find(
+                node => node.textContent === label && !node.disabled && node.checkVisibility()
+              ),
+            { timeout: 4000 },
+            text
+          )
+          .catch(error => {
+            throw new Error("Missing button " + text + ": " + errors.join("; "), { cause: error });
+          });
+        await handle.evaluate(button => button.click());
+      };
+      await click("dns");
+      await click("edit");
+      await page.waitForSelector(".modal.show textarea", { visible: true });
+      assert.equal(await page.$eval(".modal.show textarea", node => node.value), "192.0.2.3");
+      await click("preview");
+      await page.waitForSelector(".modal.show pre", { visible: true });
+      assert.equal(await page.$$(".modal.show").then(list => list.length), 1);
+      await click("review_back");
+      assert.equal(await page.$eval(".modal.show textarea", node => node.value), "192.0.2.3");
+      await click("preview");
+      await page.waitForSelector(".modal.show pre", { visible: true });
+      await click("apply_plan");
+      await page.waitForFunction(() => window.applies === 1 && !document.querySelector(".modal"));
+      await click("add");
+      await click("preview");
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.querySelector(".modal"));
+      await click("subdomain");
+      await page.waitForSelector(".modal.show", { visible: true });
+      await page.evaluate(() => window.unmount());
+      assert.equal(await page.$$(".modal, .modal-backdrop").then(list => list.length), 0);
+      assert.equal(await page.evaluate(() => window.applies), 1);
+      assert.deepEqual(errors, []);
+      await page.close();
     }
   }
 );

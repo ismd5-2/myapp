@@ -16,7 +16,8 @@ window.mountCloudflareManager = (root, { has }) => {
     generation = 0,
     table,
     aborter,
-    disposed = false;
+    disposed = false,
+    activeEditor;
   const heading = el("div", "", "d-flex flex-wrap align-items-center gap-3 mb-5");
   const tabs = el("div", "", "nav nav-tabs mb-5 flex-wrap");
   const body = el("div");
@@ -30,7 +31,7 @@ window.mountCloudflareManager = (root, { has }) => {
     const control = event?.currentTarget;
     if (control instanceof HTMLButtonElement) control.disabled = true;
     try {
-      await work();
+      await work(event);
     } catch (error) {
       if (!disposed && error?.name !== "AbortError") App.toast(errorText(error), true);
     } finally {
@@ -80,6 +81,8 @@ window.mountCloudflareManager = (root, { has }) => {
   };
   const state = item => t(item || "unavailable");
   const display = value => (value === undefined || value === null || value === "" ? "—" : String(value));
+  const taskLink = item =>
+    item.jobId && has("jobs.read") ? "/admin?tab=tasks&taskTab=queue&job=" + encodeURIComponent(item.jobId) : "";
   const summary = entries => {
     const list = el("dl", "", "row g-2");
     for (const [key, value] of entries) {
@@ -105,7 +108,105 @@ window.mountCloudflareManager = (root, { has }) => {
     return values;
   }
 
+  function editor(title, trigger, review, apply) {
+    activeEditor?.dispose();
+    const version = generation;
+    const zoneId = selected?.id;
+    const content = el("div");
+    const values = el("div", "", "row g-4");
+    const details = el("div");
+    const status = el("p", "", "text-danger mb-0 mt-3");
+    status.setAttribute("role", "alert");
+    const actions = el("div", "", "d-flex flex-wrap gap-3 mt-5");
+    let plan;
+    let pending = false;
+    let modal;
+    const current = () =>
+      activeEditor === modal && modal.element.isConnected && isCurrent(version) && selected?.id === zoneId;
+    const showStep = next => {
+      plan = next;
+      values.classList.toggle("d-none", Boolean(next));
+      details.hidden = !next;
+      details.replaceChildren(...(next?.content || []));
+      nextButton.hidden = Boolean(next);
+      back.hidden = applyButton.hidden = !next;
+      status.classList.add("d-none");
+      status.textContent = "";
+      if (next) details.focus();
+    };
+    const run = async (work, onSuccess, onError) => {
+      if (pending || !current()) return;
+      pending = true;
+      for (const control of actions.children) control.disabled = true;
+      status.classList.add("d-none");
+      status.textContent = "";
+      try {
+        const result = await work();
+        if (current()) await onSuccess(result);
+      } catch (error) {
+        if (current()) {
+          onError?.(error);
+          status.classList.remove("d-none");
+          status.textContent = errorText(error);
+          App.toast(errorText(error), true);
+        }
+      } finally {
+        pending = false;
+        for (const control of actions.children) control.disabled = false;
+      }
+    };
+    const nextButton = button("preview", () => run(() => review(zoneId), showStep), true);
+    const back = button("review_back", () => {
+      showStep(null);
+      values.querySelector("input:not([readonly]), select, textarea")?.focus();
+    });
+    const applyButton = button(
+      "apply_plan",
+      () =>
+        run(
+          () => apply(plan.data, zoneId),
+          async finish => {
+            modal.dispose();
+            await finish?.();
+            if (!trigger?.isConnected && isCurrent(version)) body.querySelector("button")?.focus();
+          },
+          error => {
+            if (error.status === 409) showStep(null);
+          }
+        ),
+      true
+    );
+    actions.append(
+      nextButton,
+      back,
+      applyButton,
+      button("cancel", () => modal.dispose())
+    );
+    details.tabIndex = -1;
+    content.append(values, details, status, actions);
+    body.append(content);
+    const passwords = () => content.querySelectorAll('input[type="password"]');
+    modal = App.editors.open(content, {
+      title: [t(title), display(selected?.name)].filter(value => value !== "—").join(" · "),
+      record: true,
+      trigger,
+      onClose: () => {
+        passwords().forEach(control => (control.value = ""));
+        if (activeEditor === modal) activeEditor = null;
+        content.remove();
+      }
+    });
+    activeEditor = modal;
+    showStep(null);
+    queueMicrotask(() => {
+      if (current())
+        values.querySelector("input:not([readonly]):not([type=file]), select, textarea, input[type=file]")?.focus();
+    });
+    return values;
+  }
+
   function clear() {
+    activeEditor?.dispose();
     aborter?.abort();
     aborter = new AbortController();
     table?.destroy();
@@ -132,33 +233,52 @@ window.mountCloudflareManager = (root, { has }) => {
       );
       heading.append(picker, button("refresh", load));
     }
-    if (fullAdmin) heading.append(button("connect", () => zoneEditor(null), true));
+    if (fullAdmin) heading.append(button("connect", event => zoneEditor(null, event.currentTarget), true));
   }
 
-  function zoneEditor(zone) {
+  function zoneEditor(zone, trigger) {
     const controls = {};
-    const box = form("credentials", async () => {
-      const payload = {
-        id: controls.id.value.trim(),
-        revision: zone?.revision || 0,
-        dnsEnabled: controls.dnsEnabled.checked,
-        cacheEnabled: controls.cacheEnabled.checked
-      };
-      for (const key of ["readToken", "dnsToken", "cacheToken"]) {
-        if (controls[key].value.trim()) payload[key] = controls[key].value.trim();
+    const box = editor(
+      zone ? "credentials" : "connect",
+      trigger,
+      () => {
+        const payload = {
+          id: controls.id.value.trim(),
+          revision: zone?.revision || 0,
+          dnsEnabled: controls.dnsEnabled.checked,
+          cacheEnabled: controls.cacheEnabled.checked
+        };
+        for (const key of ["readToken", "dnsToken", "cacheToken"]) {
+          if (controls[key].value.trim()) payload[key] = controls[key].value.trim();
+        }
+        if (!/^[a-f0-9]{32}$/.test(payload.id)) throw new Error(t("invalid"));
+        return {
+          data: payload,
+          content: [
+            summary([
+              ["zone_id", payload.id],
+              ["dnsEnabled", state(payload.dnsEnabled ? "enabled" : "read_only")],
+              ["cacheEnabled", state(payload.cacheEnabled ? "enabled" : "read_only")]
+            ])
+          ]
+        };
+      },
+      async payload => {
+        const item = await request("/zones", { method: "PUT", body: payload });
+        return async () => {
+          selected = item;
+          App.toast(t("saved"));
+          await load();
+        };
       }
-      if (!(await App.confirm(t("apply_settings")))) return;
-      const item = await request("/zones", { method: "PUT", body: payload });
-      for (const key of ["readToken", "dnsToken", "cacheToken"]) controls[key].value = "";
-      selected = item;
-      App.toast(t("saved"));
-      await load();
-    });
+    );
     controls.id = label("zone_id", input("text", zone?.id || ""), box);
     controls.id.readOnly = Boolean(zone);
     for (const key of ["readToken", "dnsToken", "cacheToken"]) {
       controls[key] = label(key, input("password"), box);
       controls[key].autocomplete = "new-password";
+      const stored = { readToken: zone?.hasReader, dnsToken: zone?.hasDnsToken, cacheToken: zone?.hasCacheToken };
+      controls[key].placeholder = t(stored[key] ? "token_configured" : "token_missing");
     }
     controls.dnsEnabled = label("dnsEnabled", check(zone?.dnsEnabled), box);
     controls.cacheEnabled = label("cacheEnabled", check(zone?.cacheEnabled), box);
@@ -305,13 +425,72 @@ window.mountCloudflareManager = (root, { has }) => {
     });
   }
 
-  function recordEditor(record, subdomain) {
+  function recordPlan(title, trigger, input) {
+    return editor(
+      title,
+      trigger,
+      async id => {
+        const plan = await request("/zones/" + id + "/preview", { method: "POST", body: input() });
+        const content = [changeSummary(plan)];
+        if (plan.details?.nginxOperation)
+          content.push(
+            summary(
+              ["name", "host", "instance", "upstream", "certificate"].map((key, index) => [
+                key,
+                plan.details[["hostname", "host", "instance", "upstream", "tlsProfile"][index]]
+              ])
+            )
+          );
+        const confirmation = plan.details?.confirmation;
+        const control = confirmation
+          ? label("confirmation", document.createElement("input"), content[0], "d-block")
+          : null;
+        if (control) {
+          control.className = "form-control";
+          control.placeholder = confirmation;
+        }
+        return { content, data: { plan, control } };
+      },
+      async ({ plan, control }, id) => {
+        if (control && control.value.trim() !== plan.details.confirmation) throw new Error(t("confirmation"));
+        const result = await request("/zones/" + id + "/operations/" + plan.id, {
+          method: "POST",
+          body: { confirmed: true, hostname: control?.value.trim() || "" }
+        });
+        return async () => {
+          App.toast(state(result.state), ["failed", "unknown"].includes(result.state));
+          if (["site", "import"].includes(plan.action) || result.state === "unknown") {
+            tab = "history";
+            await render();
+          } else await table?.refresh();
+        };
+      }
+    );
+  }
+
+  function changeSummary(plan) {
+    const content = el("div");
+    const after = ["saved", "ready"].includes(plan.state) ? plan.after : plan.desired;
+    for (const [key, records] of [
+      ["before", plan.before],
+      ["after", after]
+    ]) {
+      content.append(
+        el("h3", t(key), "fs-6"),
+        el("pre", (records || []).map(formatRecord).join("\n") || "—", "text-wrap text-break")
+      );
+    }
+    return content;
+  }
+
+  function recordEditor(record, subdomain, trigger) {
     let site = null;
-    const box = form(record ? "edit" : subdomain ? "subdomain" : "add", () =>
-      preview({
+    const box = recordPlan(record ? "edit" : subdomain ? "subdomain" : "add", trigger, () => {
+      if (mode?.value === "site" && !site) throw new Error(t("site_configuration"));
+      return {
         action: record ? "edit" : mode?.value === "site" ? "site" : "create",
         ...(record ? { recordId: record.id } : {}),
-        site: mode?.value === "site" ? site?.() || {} : undefined,
+        site: mode?.value === "site" ? site() : undefined,
         record: {
           type: type.value,
           name: name.value.trim(),
@@ -321,8 +500,8 @@ window.mountCloudflareManager = (root, { has }) => {
           priority: priority.value,
           data: { flags: flags.value, tag: caaTag.value.trim(), value: content.value }
         }
-      })
-    );
+      };
+    });
     const type = label(
       "type",
       select(
@@ -371,7 +550,148 @@ window.mountCloudflareManager = (root, { has }) => {
     type.addEventListener("change", sync);
     proxy.addEventListener("change", sync);
     sync();
-    name.focus();
+  }
+
+  async function exportDns() {
+    const name = selected.name;
+    const version = generation;
+    const data = await request(scoped("/export"));
+    if (!isCurrent(version)) return;
+    const href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+    const download = el("a");
+    download.href = href;
+    download.download = "dns-" + name + ".json";
+    download.click();
+    setTimeout(() => URL.revokeObjectURL(href), 1000);
+  }
+
+  function importDns(trigger) {
+    let snapshot;
+    const selectedRows = [];
+    const box = recordPlan("import", trigger, () => {
+      const records = selectedRows.filter(row => row.control.checked).map(row => row.item);
+      if (snapshot?.zone !== selected.id || !records.length || records.length > 25)
+        throw new Error(t("import_selection"));
+      return { action: "import", zone: snapshot.zone, records };
+    });
+    const file = label("import_file", input("file"), box, "col-12");
+    file.accept = ".json,application/json";
+    const description = el("p", t("import_help"), "col-12");
+    const list = el("div", "", "col-12");
+    box.append(description, list);
+    file.addEventListener(
+      "change",
+      action(async () => {
+        const current = file.files[0];
+        list.replaceChildren();
+        selectedRows.length = 0;
+        snapshot = undefined;
+        if (!current) return;
+        if (current.size > 10 * 1024 * 1024) throw new Error(t("invalid"));
+        let data;
+        try {
+          data = JSON.parse(await current.text());
+        } catch {
+          throw new Error(t("invalid"));
+        }
+        if (!file.isConnected || file.files[0] !== current) return;
+        if (
+          data?.version !== 1 ||
+          data.zone !== selected.id ||
+          !Array.isArray(data.records) ||
+          data.records.length > 2000
+        )
+          throw new Error(t("import_selection"));
+        if (
+          data.records.some(
+            item =>
+              !item ||
+              typeof item !== "object" ||
+              !types.includes(item.type) ||
+              typeof item.name !== "string" ||
+              (item.change && !["upsert", "delete"].includes(item.change))
+          )
+        )
+          throw new Error(t("invalid"));
+        snapshot = data;
+        for (const record of data.records) {
+          const item = { ...record, change: record.change || "upsert" };
+          const control = check(false);
+          const row = el("label", "", "d-flex gap-2 align-items-start py-2 border-bottom");
+          row.append(control, el("span", t(item.change) + " · " + formatRecord(item).slice(0, 240), "text-break"));
+          selectedRows.push({ control, item });
+          list.append(row);
+        }
+      })
+    );
+  }
+
+  function detailsDialog(title, trigger, content) {
+    activeEditor?.dispose();
+    body.append(content);
+    const modal = App.editors.open(content, {
+      title: t(title),
+      record: true,
+      trigger,
+      onClose: () => {
+        if (activeEditor === modal) activeEditor = null;
+        content.remove();
+      }
+    });
+    activeEditor = modal;
+  }
+
+  async function dnsDetails(path, item, version, trigger) {
+    const data = await request(path + "/" + item.id + "/diagnostics", { signal: aborter.signal });
+    if (!isCurrent(version)) return;
+    const report = el("div");
+    report.append(
+      summary([
+        ["name", data.record.name],
+        ["value", formatRecord(data.record)],
+        ["time", App.formatDateTime(data.checkedAt)],
+        ["dnssec", data.dnssec.value || state(data.dnssec.state)],
+        ["tls", data.tls.value || state(data.tls.state)]
+      ])
+    );
+    for (const [key, results] of [
+      ["authoritative_dns", data.authoritative],
+      ["public_dns", data.recursive]
+    ]) {
+      report.append(el("h3", t(key), "fs-6"));
+      report.append(
+        results.length
+          ? el(
+              "pre",
+              results
+                .map(
+                  r => r.server + " · " + data.type + " · " + (r.answers ? JSON.stringify(r.answers) : state(r.state))
+                )
+                .join("\n"),
+              "text-wrap text-break"
+            )
+          : el("p", t("unavailable"), "text-muted")
+      );
+    }
+    if (data.web)
+      report.append(
+        summary([
+          ["https_status", data.web.status || state(data.web.state)],
+          ["certificate_expires", data.web.certificateExpires],
+          ["ray", data.web.ray]
+        ])
+      );
+    if (navigator.clipboard?.writeText)
+      report.append(
+        button("copy_result", async () => {
+          const text = report.cloneNode(true);
+          text.lastElementChild.remove();
+          const lines = [...text.querySelectorAll("dt, dd, h3, pre, p")].map(node => node.textContent);
+          await navigator.clipboard.writeText(lines.join("\n"));
+          App.toast(t("copied"));
+        })
+      );
+    detailsDialog("check_dns", trigger, report);
   }
 
   function showDns(version) {
@@ -390,9 +710,11 @@ window.mountCloudflareManager = (root, { has }) => {
     const canWrite = fullAdmin && selected.dnsEnabled;
     if (canWrite)
       controls.append(
-        button("subdomain", () => recordEditor(null, true), true),
-        button("add", () => recordEditor(null, false))
+        button("subdomain", event => recordEditor(null, true, event.currentTarget), true),
+        button("add", event => recordEditor(null, false, event.currentTarget))
       );
+    if (canWrite) controls.append(button("import", event => importDns(event.currentTarget)));
+    if (fullAdmin) controls.append(button("export", exportDns));
     body.append(controls);
     const path = scoped("/records");
     const handle = makeTable({
@@ -412,17 +734,28 @@ window.mountCloudflareManager = (root, { has }) => {
           { signal }
         ),
       row: item => {
-        const actions = [
-          {
-            label: t("check_dns"),
-            action: action(async () => {
-              const observed = await request(path + "/" + item.id + "/observe");
-              if (isCurrent(version)) App.toast(state(observed.state));
-            })
-          }
-        ];
+        const actions = !types.includes(item.type)
+          ? []
+          : [
+              {
+                label: t("check_dns"),
+                action: event =>
+                  dnsDetails(
+                    path,
+                    item,
+                    version,
+                    event?.currentTarget?.closest(".dropdown")?.querySelector(".dropdown-toggle")
+                  ).catch(error => {
+                    if (isCurrent(version)) App.toast(errorText(error), true);
+                  })
+              }
+            ];
         if (canWrite && types.includes(item.type)) {
-          actions.unshift({ label: t("edit"), action: () => recordEditor(item, false) });
+          actions.unshift({
+            label: t("edit"),
+            action: event =>
+              recordEditor(item, false, event?.currentTarget?.closest(".dropdown")?.querySelector(".dropdown-toggle"))
+          });
           if (item.proxiable && types.slice(0, 3).includes(item.type))
             actions.splice(1, 0, {
               label: t(item.proxied ? "disable_proxy" : "enable_proxy"),
@@ -440,7 +773,7 @@ window.mountCloudflareManager = (root, { has }) => {
           item.ttl === 1 ? "Auto" : item.ttl,
           item.priority,
           t(item.proxied ? "proxied" : "dns_only"),
-          App.actionMenu(actions, { label: t("actions") })
+          actions.length ? App.actionMenu(actions, { label: t("actions") }) : "—"
         ]);
       }
     });
@@ -452,52 +785,144 @@ window.mountCloudflareManager = (root, { has }) => {
     return handle.ready;
   }
 
+  function historyDetails(item, trigger) {
+    const report = changeSummary(item);
+    const task = taskLink(item);
+    const nginx = item.progress?.nginx;
+    report.append(
+      summary([
+        ["status", state(item.state)],
+        ["time", App.formatDateTime(item.updatedAt || item.createdAt)],
+        ...(nginx ? [["nginx_status", state(nginx)]] : []),
+        ...(item.error ? [["last_error", state(item.error)]] : [])
+      ])
+    );
+    if (item.action === "purge") {
+      const accepted = item.progress?.accepted || 0;
+      const urls = item.details?.urls || [];
+      report.append(
+        summary([
+          ["accepted", accepted + " / " + urls.length],
+          ["content_status", t("content_unverified")]
+        ])
+      );
+      const batches = item.progress?.observations || [];
+      if (batches.length)
+        report.append(
+          el(
+            "pre",
+            batches
+              .map((batch, i) => i + 1 + " · " + batch.count + " · " + App.formatDateTime(batch.acceptedAt))
+              .join("\n"),
+            "text-wrap"
+          )
+        );
+      if (accepted && has("cloudflare.cache.purge")) {
+        const controls = el("div", "", "row g-3");
+        const url = label("verify_url", select(urls.slice(0, accepted).map(url => [url, url])), controls, "col-12");
+        const etag = label("expected_etag", input("text"), controls, "col-12");
+        const result = el("div", "", "col-12");
+        result.setAttribute("aria-live", "polite");
+        const path = scoped("/operations/" + encodeURIComponent(item.id) + "/verify-cache");
+        controls.append(
+          button("verify_cache", async () => {
+            result.replaceChildren();
+            const expected = etag.value.trim();
+            const data = await request(path, { method: "POST", body: { url: url.value, etag: expected } });
+            if (!report.isConnected) return;
+            result.replaceChildren(
+              summary([
+                ["content_status", state(data.contentVerification)],
+                ["https_status", data.status || state(data.state)],
+                ["expected_etag", expected],
+                ["observed_etag", data.etag],
+                ["cache_header", data.cacheStatus],
+                ["time", App.formatDateTime(data.checkedAt)]
+              ])
+            );
+          }),
+          result
+        );
+        report.append(controls);
+      }
+    }
+    if (item.action === "import" && item.state === "saved") {
+      const output = el("pre", "", "text-wrap text-break mt-3");
+      output.setAttribute("aria-live", "polite");
+      const path = scoped("/operations/" + encodeURIComponent(item.id) + "/verify-dns");
+      report.append(
+        button("public_dns", async () => {
+          const data = await request(path);
+          if (report.isConnected)
+            output.textContent = [
+              App.formatDateTime(data.checkedAt),
+              ...data.rows.map(row =>
+                [row.name, row.type, state(row.state), row.answers ? JSON.stringify(row.answers) : ""]
+                  .filter(Boolean)
+                  .join(" · ")
+              )
+            ].join("\n");
+        }),
+        output
+      );
+    }
+    if (task) report.append(link("task", task));
+    detailsDialog("details", trigger, report);
+  }
+
   function showHistory(version) {
     const path = scoped("/history");
     const stateFilter = select([
       ["", t("all_status")],
       ...["saved", "ready", "queued", "running", "failed", "unknown"].map(key => [key, t(key)])
     ]);
-    stateFilter.classList.add("w-auto", "mb-4");
-    stateFilter.setAttribute("aria-label", t("status"));
-    body.append(stateFilter);
+    const filters = el("div", "", "row g-3 mb-4");
+    label("status", stateFilter, filters, "col-12 col-md-4");
+    const operation = label(
+      "operation",
+      select([
+        ["", t("all_operations")],
+        ...["create", "edit", "proxy", "delete", "restore", "site", "purge", "import"].map(key => [key, t(key)])
+      ]),
+      filters,
+      "col-12 col-md-4"
+    );
+    const hostname = label("name", input("search"), filters, "col-12 col-md-4");
+    const actor = label("actor", input("search"), filters, "col-12 col-md-4");
+    const from = label("date_from", input("date"), filters, "col-6 col-md-4");
+    const until = label("date_until", input("date"), filters, "col-6 col-md-4");
+    filters.append(button("apply_filters", () => handle.reload()));
+    body.append(filters);
     const handle = makeTable({
       id: "admin.cloudflare-history",
       columns: ["time", "actor", "operation", "status", "actions"],
       fetchPage: ({ page, limit, signal }) =>
-        request(path + "?" + new URLSearchParams({ page, perPage: limit, state: stateFilter.value }), { signal }),
+        request(
+          path +
+            "?" +
+            new URLSearchParams({
+              page,
+              perPage: limit,
+              state: stateFilter.value,
+              action: operation.value,
+              hostname: hostname.value,
+              actor: actor.value,
+              from: from.value,
+              until: until.value
+            }),
+          { signal }
+        ),
       row: item => {
         const actions = [
           {
             label: t("details"),
-            action: action(async () => {
-              const oldValues = (item.before || []).map(formatRecord).join("\n");
-              const newValues = (item.after || []).map(formatRecord).join("\n");
-              const urls = (item.details?.urls || []).join("\n");
-              await App.alert(
-                [
-                  t("before") + "\n" + oldValues,
-                  t("after") + "\n" + newValues,
-                  item.action === "purge"
-                    ? t("accepted") +
-                      " " +
-                      (item.progress?.accepted || 0) +
-                      "\n" +
-                      urls +
-                      "\n" +
-                      t("content_unverified")
-                    : "",
-                  item.error ? t(item.error) : "",
-                  item.jobId ? t("task") + " " + item.jobId : ""
-                ]
-                  .filter(Boolean)
-                  .join("\n\n")
-              );
-            })
+            action: event =>
+              historyDetails(item, event?.currentTarget?.closest(".dropdown")?.querySelector(".dropdown-toggle"))
           }
         ];
-        if (item.jobId && has("system.read")) actions.push({ label: t("task"), href: "/admin?tab=tasks" });
-        const dnsOperation = ["create", "edit", "proxy", "delete", "restore"].includes(item.action);
+        const task = taskLink(item);
+        if (task) actions.push({ label: t("task"), href: task });
+        const dnsOperation = ["create", "edit", "proxy", "delete", "restore", "import"].includes(item.action);
         if (fullAdmin && selected.dnsEnabled && dnsOperation && item.state === "saved")
           actions.push({
             label: t("restore"),
@@ -526,10 +951,6 @@ window.mountCloudflareManager = (root, { has }) => {
         ]);
       }
     });
-    stateFilter.addEventListener(
-      "change",
-      action(() => handle.reload())
-    );
     return handle.ready;
   }
 
@@ -613,7 +1034,27 @@ window.mountCloudflareManager = (root, { has }) => {
         return render();
       })
     );
-    if (fullAdmin) controls.append(button("credentials", () => zoneEditor(data)));
+    controls.append(
+      button("check_connection", async event => {
+        const trigger = event.currentTarget;
+        const checked = await request(scoped("/connection"), { signal: aborter.signal });
+        if (!isCurrent(version)) return;
+        detailsDialog(
+          "check_connection",
+          trigger,
+          summary([
+            ["zone", data.name],
+            ["time", App.formatDateTime(checked.checkedAt)],
+            ["status", state(checked.overview.state)],
+            ["dns_read", state(checked.dnsRead.state)],
+            ["dnsToken", state(checked.dnsToken.state)],
+            ["dnsEnabled", state(checked.dnsWrite.state)],
+            ["cacheEnabled", state(checked.cache.state)]
+          ])
+        );
+      })
+    );
+    if (fullAdmin) controls.append(button("credentials", event => zoneEditor(data, event.currentTarget)));
     if (has("backups.read")) controls.append(link("r2", "/admin?tab=backups"));
     body.append(controls);
   }

@@ -105,6 +105,39 @@ test(
     assert.equal(store.get(zoneB).size, 0);
     assert.equal(await ops.countDocuments({ zone: zoneA }), 4);
 
+    const exported = await O.exportDns(zoneA);
+    assert.equal(exported.zone, zoneA);
+    assert.equal(exported.records.length, 1);
+    const bulk = {
+      action: "import",
+      zone: zoneA,
+      records: [
+        { ...exported.records[0], change: "delete" },
+        { change: "upsert", name: "same", type: "A", content: "192.0.2.8" },
+        { change: "upsert", name: "same", type: "A", content: "192.0.2.9" }
+      ]
+    };
+    await assert.rejects(O.preview(req, zoneA, { ...bulk, zone: zoneB }), { statusCode: 400 });
+    const imported = await O.preview(req, zoneA, bulk);
+    await assert.rejects(O.confirm(req, zoneA, imported.id, { confirmed: true }), { statusCode: 400 });
+    timeout = true;
+    const applied = await O.confirm(req, zoneA, imported.id, { confirmed: true, hostname: "a.example.com" });
+    assert.equal(applied.state, "saved");
+    assert.deepEqual(
+      applied.after.map(row => row.content),
+      ["192.0.2.8", "192.0.2.9"]
+    );
+    assert.ok(applied.after.every(row => row.comment === ""));
+    assert.deepEqual(
+      (await O.history(zoneA, { action: "import", hostname: "same" })).items.map(row => row.id),
+      [imported.id]
+    );
+    const undo = await O.preview(req, zoneA, { action: "restore", operation: imported.id });
+    assert.equal(undo.details.confirmation, "a.example.com");
+    assert.equal((await O.confirm(req, zoneA, undo.id, { confirmed: true, hostname: "a.example.com" })).state, "saved");
+    assert.equal(store.get(zoneA).size, 1);
+    assert.equal([...store.get(zoneA).values()][0].comment, "Existing operator comment");
+
     const jobs = require("../../services/jobQueue");
     const User = require("../../models/User");
     const handlers = new Map();

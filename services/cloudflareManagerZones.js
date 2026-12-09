@@ -151,6 +151,8 @@ async function attempt(work) {
     return { state: "confirmed", value: await work(), checkedAt: new Date().toISOString() };
   } catch (error) {
     const status = error.providerStatus;
+    if (["wrong_zone", "read_credentials"].some(key => error.i18nKey === "cloudflare_manager." + key))
+      return { state: error.i18nKey.split(".")[1] };
     return {
       state:
         status === 401
@@ -164,13 +166,37 @@ async function attempt(work) {
   }
 }
 
+async function readZone(zone) {
+  const info = await request(zone, "");
+  if (info?.id !== zone._id) throw D.fail("wrong_zone", 409);
+  return info;
+}
+
+async function connection(id) {
+  const zone = await get(id);
+  const reads = purpose => request(zone, "/dns_records?per_page=1", {}, purpose).then(() => true);
+  const [overview, dnsRead, dnsToken] = await Promise.all([
+    attempt(async () => infoView(await readZone(zone))),
+    attempt(() => reads("readToken")),
+    zone.dnsToken ? attempt(() => reads("dnsToken")) : { state: "token_missing" }
+  ]);
+  return {
+    overview,
+    dnsRead,
+    dnsToken,
+    dnsWrite: { state: zone.dnsEnabled && zone.dnsToken ? "capability_unverified" : "read_only" },
+    cache: { state: zone.cacheEnabled && zone.cacheToken ? "capability_unverified" : "read_only" },
+    checkedAt: new Date().toISOString()
+  };
+}
+
 async function summary(id) {
   const zone = await get(id);
   const legacy = defense.settings();
   const useDefense = legacy.enabled && legacy.zoneId === id;
   const statusRequest = path => (useDefense ? defense.request(zonePath(id, path)) : request(zone, path));
   const [info, tls, attack, waf, desired] = await Promise.all([
-    attempt(async () => infoView(await request(zone, ""))),
+    attempt(async () => infoView(await readZone(zone))),
     attempt(async () => (await statusRequest("/settings/ssl")).value),
     attempt(async () => (await statusRequest("/settings/security_level")).value),
     attempt(async () => {
@@ -230,4 +256,20 @@ async function byId(zone, id) {
   }
 }
 
-module.exports = { allowed, superAdmin, list, get, save, summary, request, locked, wants, records, siblings, byId };
+module.exports = {
+  allowed,
+  superAdmin,
+  list,
+  get,
+  save,
+  summary,
+  connection,
+  attempt,
+  readZone,
+  request,
+  locked,
+  wants,
+  records,
+  siblings,
+  byId
+};

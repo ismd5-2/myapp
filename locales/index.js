@@ -13,6 +13,9 @@ function loadDictionary(lang) {
   dictionary.core_help.cache = cache.core_help.cache;
   Object.assign(dictionary.url_blocklist, blocklist.url_blocklist);
   dictionary.system_guide.defense.steps += `\n${blocklist.guideSteps}`;
+  const cloudflare = read(`cloudflare-manager/${lang}.json`);
+  Object.assign(dictionary.cloudflare_manager, cloudflare.messages);
+  Object.assign(dictionary.core_help.cloudflare, cloudflare.help);
   return dictionary;
 }
 
