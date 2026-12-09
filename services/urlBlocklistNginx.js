@@ -172,7 +172,12 @@ async function sync(req, site, target, snapshot, apply, guard) {
             state: "configured",
             error: "",
             verified: pending.revision,
-            observed: { digest: slot.revision, file: slot.id, hasRules: Boolean(pending.hasRules) }
+            observed: {
+              digest: slot.revision,
+              file: slot.id,
+              hasRules: Boolean(pending.hasRules),
+              effectiveRevision: pending.revision
+            }
           },
           { pending: 1 }
         );
@@ -196,7 +201,12 @@ async function sync(req, site, target, snapshot, apply, guard) {
       Number.isSafeInteger(effectiveRevision) &&
       slot.content === withRevision(effectiveRevision)
     ) {
-      if (row.state === "configured" && row.verified === snapshot._id) return row;
+      if (
+        row.state === "configured" &&
+        row.verified === snapshot._id &&
+        row.observed.effectiveRevision === effectiveRevision
+      )
+        return row;
       return record({
         state: "configured",
         error: "",

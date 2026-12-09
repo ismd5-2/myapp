@@ -11,6 +11,51 @@ const history = require("../../services/urlBlocklistHistory");
 const Snapshot = require("../../models/UrlBlocklistSnapshot");
 const Delivery = require("../../models/UrlBlocklistDelivery");
 
+test("Nginx live verification compares the worker and file with the effective revision and receipt digest", async t => {
+  const bridge = require("../../services/adminHostBridge");
+  const analytics = require("../../services/urlBlocklistEdgeStats");
+  const now = Date.now();
+  const checkedAt = Math.floor(now / 1000);
+  const digest = "a".repeat(64);
+  const rows = ["same_rules", "stale_worker", "changed_file", "missing", "old_helper", "bad_probe", "stale"].map(
+    target => ({
+      _id: target,
+      target,
+      layer: "nginx",
+      site: "verification.example.test",
+      state: "configured",
+      verified: 11,
+      observed: { digest, effectiveRevision: 10 }
+    })
+  );
+  const calls = t.mock.method(bridge, "run", async (target, action, input) => {
+    assert.equal(action, "nginx-blocklist-counts");
+    assert.equal(input.site, "verification.example.test");
+    if (target === "old_helper") return { asOf: checkedAt, hours: {} };
+    return {
+      configuration: {
+        state: target === "missing" ? "missing" : "observed",
+        revision: 10,
+        digest: target === "changed_file" ? "b".repeat(64) : digest,
+        worker: { revision: target === "stale_worker" ? 9 : 10, blocked: target !== "bad_probe" },
+        checkedAt: target === "stale" ? checkedAt - 120 : checkedAt
+      }
+    };
+  });
+  const evidence = await analytics.nginxVerifications(rows);
+  assert.deepEqual(
+    [...evidence.values()].map(value => value.state),
+    ["verified", "drift", "drift", "drift", "unavailable", "drift", "unavailable"]
+  );
+  assert.equal(evidence.get("same_rules").workerRevision, 10);
+  assert.equal(evidence.get("same_rules").effectiveRevision, 10);
+  assert.equal(evidence.get("same_rules").checkedAt.getTime(), checkedAt * 1000);
+  await analytics.nginxVerifications(rows);
+  assert.equal(calls.mock.callCount(), rows.length);
+  const newer = { ...rows[0], checkedAt: new Date(now + 1000) };
+  assert.equal((await analytics.nginxVerifications([newer])).get("same_rules").state, "unavailable");
+});
+
 const host = "fixture.example.test";
 const rule = (id, path, patch = {}) => ({ id, host, path, method: "GET", enabled: true, layers: ["system"], ...patch });
 

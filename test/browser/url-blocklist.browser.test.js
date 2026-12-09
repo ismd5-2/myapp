@@ -212,6 +212,13 @@ test(
             ?.textContent.includes(App.t("url_blocklist.stats_today", { count: 1 }))
         );
         assert.equal(await page.$eval('[data-metric="metric_today"]', el => el.textContent), "1");
+        assert.equal(
+          await page.$eval(
+            '#url-blocklist-pane-summary [data-block-source="system"] strong',
+            el => el.textContent === App.t("url_blocklist.stats_window_count", { count: "1" })
+          ),
+          true
+        );
         await page.waitForSelector("#url-blocklist-pane-summary .apexcharts-svg");
         if (width === 320) {
           const labels = await page.$$eval(
@@ -494,6 +501,34 @@ test(
       confirmed: true
     });
     assert.equal(seed.status, 200);
+    const deliveryRevision = seed.payload.data.revision;
+    const workerRevision = deliveryRevision - 1;
+    const receipt = "a".repeat(64);
+    await require("../../models/UrlBlocklistDelivery").create({
+      _id: "nginx:primary:127.0.0.1",
+      site: "127.0.0.1",
+      target: "primary",
+      layer: "nginx",
+      desired: deliveryRevision,
+      verified: deliveryRevision,
+      state: "configured",
+      observed: { digest: receipt, effectiveRevision: workerRevision }
+    });
+    t.mock.method(require("../../services/adminHostBridge"), "run", async (_target, action) => {
+      assert.equal(action, "nginx-blocklist-counts");
+      const checkedAt = Math.floor(Date.now() / 1000);
+      return {
+        asOf: checkedAt,
+        hours: {},
+        configuration: {
+          state: "observed",
+          digest: receipt,
+          revision: workerRevision,
+          worker: { revision: workerRevision, blocked: true },
+          checkedAt
+        }
+      };
+    });
     const paging = await browser.createBrowserContext();
     try {
       const page = await paging.newPage();
@@ -504,6 +539,20 @@ test(
       await page.waitForSelector("#defense-tab-blocklist");
       await page.click("#defense-tab-blocklist");
       await page.waitForSelector("#url-blocklist-tab-rules");
+      await page.click("#url-blocklist-tab-edge");
+      await page.waitForFunction(
+        (policyRevision, liveRevision) =>
+          [...document.querySelectorAll("#url-blocklist-pane-edge li")].some(row =>
+            [
+              App.t("url_blocklist.nginx_configured"),
+              App.t("url_blocklist.verified_revision", { revision: policyRevision }),
+              App.t("url_blocklist.nginx_worker_revision", { revision: liveRevision })
+            ].every(label => row.textContent.includes(label))
+          ),
+        {},
+        deliveryRevision,
+        workerRevision
+      );
       await page.click("#url-blocklist-tab-rules");
       const table = "#url-blocklist-pane-rules";
       const next = table + ' [data-table-page="next"]';

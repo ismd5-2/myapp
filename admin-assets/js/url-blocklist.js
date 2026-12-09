@@ -651,16 +651,38 @@ window.renderUrlBlocklist = panel => {
       for (const [index, layer] of layers.entries()) {
         const source = sources[layer];
         const state = layer === "system" ? blockedToday.state : source?.state || "unavailable";
-        const current = source?.[range]?.at(-1);
+        const points = source?.[range] || [];
+        const observed = points.filter(point => point.sampled);
+        const current = points.at(-1);
         const value = current?.sampled
           ? formatCount(current.count)
           : t("stats_" + (state === "observed" ? "empty" : state));
-        const item = node("div", "", "col-4");
+        const item = node("div", "", "col-12 col-sm-4");
         const card = node("div", "", "h-100 border-start border-3 px-2 border-" + colors[index]);
         card.append(
           node("span", getLayer(layer), "d-block fs-7 text-break"),
-          node("strong", value, "d-block fs-7 text-break")
+          node(
+            "strong",
+            observed.length
+              ? t("stats_window_count", { count: formatCount(observed.reduce((sum, point) => sum + point.count, 0)) })
+              : value,
+            "d-block fs-7 text-break"
+          )
         );
+        if (observed.length) {
+          card.append(
+            node(
+              "span",
+              t("stats_latest_bucket", { value: current?.sampled ? value : t("stats_empty") }),
+              "d-block text-muted fs-8"
+            ),
+            node(
+              "span",
+              t("stats_bucket_coverage", { observed: observed.length, total: points.length }),
+              "d-block text-muted fs-8"
+            )
+          );
+        }
         if (source?.estimated) card.append(node("span", t("stats_estimated"), "d-block text-muted fs-8"));
         card.dataset.blockSource = layer;
         item.append(card);
@@ -1529,13 +1551,18 @@ window.renderUrlBlocklist = panel => {
 
   function deliveryText(layer, item, host) {
     const configured = layer === "cloudflare" ? "ruleset_configured" : "nginx_configured";
+    const probe = item.nginxVerification;
     return [
       host,
       getLayer(layer),
       item.target || item.zone,
       t(item.state === "configured" ? configured : item.state),
       item.verified == null ? "" : t("verified_revision", { revision: item.verified }),
-      item.checkedAt ? time(item.checkedAt) : "",
+      Number.isSafeInteger(probe?.workerRevision) ? t("nginx_worker_revision", { revision: probe.workerRevision }) : "",
+      Number.isSafeInteger(probe?.fileRevision) && probe.fileRevision !== probe.workerRevision
+        ? t("nginx_file_revision", { revision: probe.fileRevision })
+        : "",
+      probe?.checkedAt ? time(probe.checkedAt) : item.checkedAt && !probe ? time(item.checkedAt) : "",
       item.configEmpty ? t("edge_empty_confirmed") : "",
       item.error ? t(item.error) : "",
       item.retryAt && Date.parse(item.retryAt) > Date.now() ? t("retry_after", { time: time(item.retryAt) }) : "",

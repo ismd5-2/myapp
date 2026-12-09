@@ -5,6 +5,8 @@ const bridge = require("./adminHostBridge");
 const hourMs = 3600000;
 const dayMs = 24 * hourMs;
 const ttl = 5 * 60000;
+const nginxTtl = 30000;
+const nginxFreshnessSeconds = 90;
 const cached = new Map();
 const missing = { state: "unavailable" };
 
@@ -117,11 +119,68 @@ async function cloudflare(hosts, now, period) {
   }
 }
 
-async function nginxBuckets(delivery, window) {
-  const result = await bridge.run(delivery.target, "nginx-blocklist-counts", { site: delivery.site });
+function nginxSample(delivery, now) {
+  const key = JSON.stringify([
+    "nginx",
+    delivery.target,
+    delivery.site,
+    delivery.verified,
+    delivery.observed?.effectiveRevision,
+    delivery.observed?.digest
+  ]);
+  return remember(
+    key,
+    now,
+    () => bridge.run(delivery.target, "nginx-blocklist-counts", { site: delivery.site }),
+    nginxTtl
+  );
+}
+
+async function nginxVerification(delivery, now = Date.now()) {
+  if (delivery.state !== "configured" || delivery.pending) return null;
+  const effectiveRevision = delivery.observed?.effectiveRevision ?? delivery.verified;
+  const unavailable = { state: "unavailable", effectiveRevision };
+  const expectedDigest = delivery.observed?.digest;
+  if (!Number.isSafeInteger(effectiveRevision) || !/^[a-f0-9]{64}$/.test(expectedDigest || "")) return unavailable;
+  const result = (await nginxSample(delivery, now))?.configuration;
+  const checkedAt = result?.checkedAt;
+  const receivedAt = Date.now();
   if (
-    !Number.isSafeInteger(result.asOf) ||
-    Math.abs(Date.now() / 1000 - result.asOf) > 90 ||
+    !Number.isSafeInteger(checkedAt) ||
+    Math.abs(receivedAt / 1000 - checkedAt) > nginxFreshnessSeconds ||
+    (delivery.checkedAt && checkedAt * 1000 + 999 < new Date(delivery.checkedAt).getTime())
+  )
+    return unavailable;
+  const evidence = { effectiveRevision, checkedAt: new Date(checkedAt * 1000) };
+  if (["missing", "invalid"].includes(result.state)) return { ...evidence, state: "drift" };
+  if (result.state !== "observed" || !Number.isSafeInteger(result.revision) || !/^[a-f0-9]{64}$/.test(result.digest))
+    return unavailable;
+  const worker = result.worker;
+  const workerRevision = Number.isSafeInteger(worker?.revision) ? worker.revision : null;
+  const mismatch =
+    result.digest !== expectedDigest ||
+    result.revision !== effectiveRevision ||
+    (typeof worker?.blocked === "boolean" && (!worker.blocked || workerRevision !== effectiveRevision));
+  return {
+    ...evidence,
+    fileRevision: result.revision,
+    workerRevision,
+    state: mismatch ? "drift" : worker?.blocked === true ? "verified" : "unavailable"
+  };
+}
+
+async function nginxVerifications(deliveries) {
+  const targets = deliveries.filter(row => row.layer === "nginx" && row.state === "configured" && !row.pending);
+  if (targets.length > 100) return new Map(targets.map(row => [row._id, { state: "unavailable" }]));
+  const evidence = await Promise.all(targets.map(row => nginxVerification(row)));
+  return new Map(targets.map((row, index) => [row._id, evidence[index]]));
+}
+
+async function nginxBuckets(delivery, window) {
+  const result = await nginxSample(delivery, window.end);
+  if (
+    !Number.isSafeInteger(result?.asOf) ||
+    Math.abs(Date.now() / 1000 - result.asOf) > nginxFreshnessSeconds ||
     !result.hours ||
     typeof result.hours !== "object" ||
     Object.keys(result.hours).length > 168
@@ -142,7 +201,7 @@ async function nginx(hosts, now, period) {
   const window = windowFor(now, period);
   try {
     const deliveries = await Delivery.find({ layer: "nginx", site: { $in: hosts } })
-      .select("target site state pending verified")
+      .select("target site state pending verified observed")
       .limit(101)
       .lean()
       .maxTimeMS(1500);
@@ -150,8 +209,7 @@ async function nginx(hosts, now, period) {
     const sources = await Promise.all(
       deliveries.map(row => {
         if (row.state !== "configured" || row.pending || !Number.isSafeInteger(row.verified)) return null;
-        const key = JSON.stringify(["nginx", row.target, row.site, row.verified, period, window.start]);
-        return remember(key, now, () => nginxBuckets(row, window), 30000);
+        return nginxBuckets(row, window);
       })
     );
     if (sources.some(source => source === null)) return missing;
@@ -162,4 +220,4 @@ async function nginx(hosts, now, period) {
   }
 }
 
-module.exports = { cloudflare, nginx };
+module.exports = { cloudflare, nginx, nginxVerifications };
