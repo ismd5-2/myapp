@@ -45,3 +45,17 @@ test("DR canonical fingerprints preserve arrays and BSON tags while ignoring obj
   assert.notEqual(digest({ $numberLong: "1" }), digest({ $numberInt: "1" }));
   assert.notEqual(digest("AA=="), digest("AP8="));
 });
+
+test("MongoDB driver and backup code can exchange typed BSON values", () => {
+  const { Binary, Decimal128, EJSON, Long, ObjectId } = require("bson");
+  const { BSON } = require("mongoose").mongo;
+  const expected = {
+    _id: new ObjectId("000000000000000000000001"),
+    total: Long.fromString("9223372036854775000"),
+    cost: Decimal128.fromString("17.50"),
+    payload: new Binary(Buffer.from([0, 255]))
+  };
+  const persisted = BSON.serialize(expected);
+  const returned = BSON.deserialize(persisted, { promoteLongs: false });
+  assert.equal(EJSON.stringify(returned, { relaxed: false }), EJSON.stringify(expected, { relaxed: false }));
+});

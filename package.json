@@ -43,7 +43,7 @@
     "@xterm/addon-fit": "0.10.0",
     "@xterm/xterm": "5.5.0",
     "bcrypt": "^6.0.0",
-    "bson": "^6.10.4",
+    "bson": "^7.3.4",
     "ckeditor5": "49.0.1",
     "cookie-parser": "^1.4.7",
     "dom-serializer": "^2.0.0",
