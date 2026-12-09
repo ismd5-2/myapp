@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -16,8 +17,8 @@ import apply_engine
 import deploy_engine
 import https_ingress
 import install_recovery
-from distribution import runtime_images
-from online_install import NoRedirect, REPOSITORY, REPOSITORY_ID
+from distribution import OFFLINE_REGISTRY, runtime_images, selected_images
+from online_install import HOSTS, NoRedirect, REPOSITORY, REPOSITORY_ID
 
 STATE = Path("/var/lib/quangit-standalone-updater")
 UNIT = "quangit-standalone-update"
@@ -103,19 +104,24 @@ def paths(root: Path) -> dict[str, Path]:
             "ingressOwner": ingress / "owner.json", "ingressReceipt": ingress / "receipt.json"}
 
 
-def candidate_documents(before, manifest):
+def candidate_documents(before, manifest, app_image=None):
     old_plan = before["plan"]
     images = runtime_images(manifest["registryImages"], manifest.get("registryMirrors", {}))
+    old_release = old_plan["release"]
+    old_source = old_release.get("sourceImageDigests", old_release["imageDigests"])
     for service in ("mongodb", "redis"):
-        if images[service] != old_plan["release"]["imageDigests"][service]:
+        if manifest["registryImages"][service] != old_source[service]:
             raise UpdateError("Database image changes require a separately verified migration")
+    if app_image is not None:
+        images["app"] = app_image
     sha = manifest["commit"]
     next_docs = copy.deepcopy(before)
     release = next_docs["plan"]["release"]
     release.update(version=manifest["version"], commit=sha, imageDigests={
         **old_plan["release"]["imageDigests"], "app": images["app"]
     })
-    if manifest.get("registryMirrors"):
+    selected_images(manifest, release["imageDigests"])
+    if release["imageDigests"] != manifest["registryImages"]:
         release["sourceImageDigests"] = {**manifest["registryImages"]}
     else:
         release.pop("sourceImageDigests", None)
@@ -178,15 +184,15 @@ def rollback(root, file, tx):
     file.unlink()
 
 
-def update(statement, manifest, domain, distribution_host, prior_release):
+def update(statement, manifest, domain, distribution_host, prior_release, *, offline=None):
     root, _, _, fixture = apply_engine.lab_paths()
     if fixture or os.geteuid() != 0:
         raise UpdateError("Updating a Standalone installation requires root")
     state = local_state()
     settings = state / "enrollment.json"
-    if not settings.exists() or install_recovery.private_json(settings) != {
+    if offline is None and (not settings.exists() or install_recovery.private_json(settings) != {
         "domain": domain, "distributionHost": distribution_host
-    }:
+    }):
         raise UpdateError("This domain and channel are not enrolled for automatic updates")
     journal = state / "transaction.json"
     if journal.exists():
@@ -198,6 +204,11 @@ def update(statement, manifest, domain, distribution_host, prior_release):
         return {"status": "interrupted-update-rolled-back", "commit": tx["before"]["owner"]["commit"]}
 
     owner, checkpoint, plan = install_recovery.identity(root, domain)
+    installed_offline = all(
+        image.startswith(OFFLINE_REGISTRY + "/") for image in plan["release"]["imageDigests"].values()
+    )
+    if (offline is not None) != installed_offline:
+        raise UpdateError("Update transport must match the installed online or offline profile")
     if checkpoint["state"] != "ready-local":
         raise UpdateError("Complete the existing installation before updating")
     current, target = owner["commit"], statement["commit"]
@@ -207,7 +218,10 @@ def update(statement, manifest, domain, distribution_host, prior_release):
         failed = install_recovery.private_json(state / "last-failure.json")
         if failed.get("commit") == target:
             raise UpdateError("A previous attempt failed for this commit; review before retrying")
-    descendant(current, target)
+    if offline is None:
+        descendant(current, target)
+    else:
+        offline.verify_ancestry(current, target)
     old_statement, old_manifest = prior_release(current)
     install_recovery.validate(root, domain, old_statement, old_manifest)
     port = int(plan["appBinding"].rsplit(":", 1)[-1])
@@ -216,12 +230,16 @@ def update(statement, manifest, domain, distribution_host, prior_release):
     if https_ingress.completed(domain, port, current) is None:
         raise UpdateError("The current Standalone HTTPS checkpoint is missing")
     before = {name: install_recovery.private_json(file) for name, file in paths(root).items()}
-    after = candidate_documents(before, manifest)
+    from install_session import pull_images
+
+    candidate_documents(before, manifest)
+    with offline.registry() if offline is not None else contextlib.nullcontext():
+        pulled = pull_images(manifest, distribution_host, ("app",))
+    after = candidate_documents(before, manifest, pulled["app"])
     app = apply_engine.compose(root, ["ps", "-q", "app"]).strip()
     if not re.fullmatch(r"[a-f0-9]{12,64}", app):
         raise UpdateError("The current Standalone app container is unavailable")
     image = after["compose"]["services"]["app"]["image"]
-    apply_engine.docker(["pull", image], timeout=900)
     baseline = json.loads(apply_engine.docker(["exec", app, "node", "-e", MIGRATIONS]))
     candidate = json.loads(apply_engine.docker(
         ["run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL", image, "node", "-e", MIGRATIONS]))
@@ -257,12 +275,16 @@ def enroll(domain, distribution_host, client: Path):
     port = int(plan["appBinding"].rsplit(":", 1)[-1])
     if checkpoint["state"] != "ready-local" or not apply_engine.ready(port, owner["commit"]):
         raise UpdateError("Complete the existing installation before enrolling updates")
+    if any(image.startswith(OFFLINE_REGISTRY + "/") for image in plan["release"]["imageDigests"].values()):
+        raise UpdateError("Use a signed offline update bundle for this installation")
     state = local_state()
     source = state / "client.py"
     settings = state / "enrollment.json"
     enrollment = {"domain": domain, "distributionHost": distribution_host}
-    if settings.exists() and install_recovery.private_json(settings) != enrollment:
-        raise UpdateError("An existing update enrollment uses another domain or channel")
+    if settings.exists():
+        previous = install_recovery.private_json(settings)
+        if previous.get("domain") != domain or previous.get("distributionHost") not in (*HOSTS, "auto"):
+            raise UpdateError("An existing update enrollment uses another domain or unknown channel")
     units = Path("/etc/systemd/system")
     definitions = (
         ("service", f"[Service]\nType=oneshot\nUMask=0077\nTimeoutStartSec=40min\n"

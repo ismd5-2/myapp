@@ -86,6 +86,7 @@
     "standalone-installer/tests/test_certification_matrix.py",
     "standalone-installer/tests/test_channel_rollout.py",
     "standalone-installer/tests/test_ci_backup_acceptance.py",
+    "standalone-installer/tests/test_distribution_channels.py",
     "standalone-installer/tests/test_install_recovery.py",
     "standalone-installer/tests/test_install_session.py",
     "standalone-installer/tests/test_install_update.py",

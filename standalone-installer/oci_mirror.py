@@ -116,14 +116,26 @@ def inspect_layout(root: Path, digest: str) -> dict:
 
 
 class Registry:
-    def __init__(self, actor, credential):
-        if not actor or not credential:
-            raise MirrorError("Configured registry credential required")
-        auth = base64.b64encode((actor + ":" + credential).encode()).decode()
-        query = urllib.parse.urlencode({"service": "ghcr.io", "scope": "repository:" + REPOSITORY + ":pull"})
-        request = urllib.request.Request(
-            "https://ghcr.io/token?" + query, headers={"Authorization": "Basic " + auth}
-        )
+    def __init__(self, actor=None, credential=None, *, image=None):
+        self.repository = REPOSITORY
+        service = self.host = "ghcr.io"
+        token_url = "https://ghcr.io/token"
+        headers = {}
+        if image is not None:
+            match = re.fullmatch(r"(?:docker.io/)?(library/(?:mongo|redis))@sha256:[a-f0-9]{64}", image)
+            if not match:
+                raise MirrorError("Only pinned official MongoDB and Redis images can use the public Docker registry")
+            self.repository = match[1]
+            self.host = "registry-1.docker.io"
+            service = "registry.docker.io"
+            token_url = "https://auth.docker.io/token"
+        elif actor and credential:
+            auth = base64.b64encode((actor + ":" + credential).encode()).decode()
+            headers = {"Authorization": "Basic " + auth}
+        elif actor or credential:
+            raise MirrorError("Registry actor and credential must be configured together")
+        query = urllib.parse.urlencode({"service": service, "scope": f"repository:{self.repository}:pull"})
+        request = urllib.request.Request(token_url + "?" + query, headers=headers)
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=30) as response:
             self.token = json.loads(response.read(65536)).get("token")
         if not self.token:
@@ -132,7 +144,7 @@ class Registry:
     def download(self, kind, digest, destination, expected=None):
         if kind not in ("manifests", "blobs") or not DIGEST.fullmatch(digest):
             raise MirrorError("Invalid registry read")
-        url = "https://ghcr.io/v2/" + REPOSITORY + "/" + kind + "/" + digest
+        url = f"https://{getattr(self, 'host', 'ghcr.io')}/v2/{getattr(self, 'repository', REPOSITORY)}/{kind}/{digest}"
         headers = {"Authorization": "Bearer " + self.token, "Accept": ", ".join(sorted(MANIFEST_TYPES))}
         opener = urllib.request.build_opener(NoRedirect())
         response = None
@@ -228,14 +240,15 @@ def write_archive(layout: Path, destination: Path) -> None:
                 archive.add(file, arcname=str(file.relative_to(layout)), recursive=False)
 
 
-def stage_mirror(layout: Path, digest: str, commit: str, public_root: Path) -> dict:
+def stage_mirror(layout: Path, digest: str, commit: str, public_root: Path, *, service="app") -> dict:
     """Stage a previously approved image; does not enable the installer channel.
 
     The caller verifies the sealed release and both GitHub provenance bundles.
     Only registered, digest-verified content becomes reachable by the reader.
     """
     if (
-        not re.fullmatch(r"[a-f0-9]{40}", commit)
+        service not in {"app", "mongodb", "redis"}
+        or not re.fullmatch(r"[a-f0-9]{40}", commit)
         or public_root.resolve() != public_root
         or public_root.is_symlink()
         or not public_root.is_dir()
@@ -247,7 +260,8 @@ def stage_mirror(layout: Path, digest: str, commit: str, public_root: Path) -> d
     release = public_root / "releases" / commit
     if not release.is_dir() or release.is_symlink() or (public_root / "releases").is_symlink():
         raise MirrorError("Previously verified release directory required")
-    destination = release / "oci"
+    dirname = "oci" if service == "app" else "oci-" + service
+    destination = release / dirname
     lock = os.open(public_root / ".registry-publish.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
@@ -287,7 +301,10 @@ def stage_mirror(layout: Path, digest: str, commit: str, public_root: Path) -> d
             previous = current["blobs"].get(subject)
             if previous and previous.get("size") != item["size"]:
                 raise MirrorError("Existing immutable blob size changed")
-            current["blobs"].setdefault(subject, {"commit": commit, "size": item["size"]})
+            record = {"commit": commit, "size": item["size"]}
+            if service != "app":
+                record["layout"] = dirname
+            current["blobs"].setdefault(subject, record)
         for subject, kind in graph["manifests"].items():
             if subject in current["manifests"] and current["manifests"][subject] != kind:
                 raise MirrorError("Existing immutable manifest type changed")

@@ -10,7 +10,7 @@ const TYPES = new Set([
   "application/vnd.docker.distribution.manifest.v2+json"
 ]);
 
-// Read-only, immutable app mirror. No catalog, tags, pushes or arbitrary paths.
+// Read-only mirror of immutable Standalone images. No catalog, tags, pushes or arbitrary paths.
 // The publication operator validates every blob against the sealed OCI digest.
 function installerRegistryResponse(req, res, pathname, root = ROOT) {
   if (pathname !== "/v2/" && !pathname.startsWith("/v2/quangit-standalone/")) return false;
@@ -43,10 +43,12 @@ function installerRegistryResponse(req, res, pathname, root = ROOT) {
     const graph = JSON.parse(fs.readFileSync(inventory, "utf8"));
     const digest = "sha256:" + match[2];
     const entry = graph.blobs?.[digest];
+    const layout = entry?.layout ?? "oci";
     const mediaType = match[1] === "manifests" ? graph.manifests?.[digest] : "application/octet-stream";
     if (
       graph.schemaVersion !== 1 ||
       !entry ||
+      !["oci", "oci-mongodb", "oci-redis"].includes(layout) ||
       !/^[a-f0-9]{40}$/.test(entry.commit) ||
       !Number.isSafeInteger(entry.size) ||
       entry.size < 1 ||
@@ -56,7 +58,7 @@ function installerRegistryResponse(req, res, pathname, root = ROOT) {
     )
       return reply(404, "MANIFEST_UNKNOWN");
     let file = root;
-    for (const part of ["releases", entry.commit, "oci", "blobs", "sha256", match[2]]) {
+    for (const part of ["releases", entry.commit, layout, "blobs", "sha256", match[2]]) {
       file = path.join(file, part);
       if (fs.lstatSync(file).isSymbolicLink()) return reply(404, "MANIFEST_UNKNOWN");
     }

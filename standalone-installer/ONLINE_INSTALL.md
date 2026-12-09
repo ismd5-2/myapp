@@ -1,3 +1,49 @@
+## Hai kênh phân phối
+
+Khi đưa kênh Cloudflare vào hoạt động, `install.quangit.pro` phục vụ bootstrap,
+client và `latest.json` trên Cloudflare Pages. GitHub Releases tại `ismd5-2/myapp`
+phục vụ tám tệp đã ký từ tag `standalone-<commit>`. Kênh Cloudflare dùng GHCR
+public cho app, còn MongoDB và Redis dùng image ghim digest của Docker Hub.
+Kênh VPS có thể phục vụ cả ba image và bản sao công cụ Cosign đã ghim checksum.
+
+Để chọn trực tiếp kênh Cloudflare sau khi cấu hình tên miền:
+
+```bash
+curl -fsS https://install.quangit.pro/install.sh -o install.sh
+bash install.sh --distribution-host install.quangit.pro
+```
+
+Khi chạy với `--distribution-host auto`, client ưu tiên Cloudflare và thử lần
+lượt `test.quangit.pro`, `lab.quangit.pro` khi nguồn bị gián đoạn. Nếu chưa tải
+được script từ Cloudflare, lấy script từ một VPS đã cập nhật rồi chạy cùng tùy
+chọn `auto`. Khi đã chọn một commit, mọi lần thử lại ZIP, bằng chứng và image đều
+giữ đúng commit và digest đã chọn. Lỗi TLS, chữ ký hoặc checksum làm dừng thao tác.
+
+Các VPS đã đăng ký cập nhật có thể chạy lại `--enroll-updates --domain TEN_MIEN
+--distribution-host auto` với client mới để đổi cấu hình nguồn cho cùng miền.
+Luồng kiểm tra quan hệ commit của cập nhật online tiếp tục xác minh qua GitHub API.
+
+### Chuẩn bị và công bố kênh Cloudflare
+
+1. Dùng publisher hiện có để staging bản đã ký. Bổ sung `--mirror-databases`
+   vào `stage-release` hoặc `poll` để staging cả MongoDB và Redis trên VPS.
+2. Chạy `channel_rollout.py --lock <file> export-cloud --commit <SHA>
+   --public-root <root> --distribution-host <VPS> --output <dir>`. Thư mục
+   `standalone-<SHA>` chứa đúng tài sản cần tải lên GitHub Releases bởi publisher.
+   Tạo release có tag `standalone-<SHA>` trỏ tới cùng commit. Xuất bản package GHCR
+   với quyền đọc public để trình cài tải được ẩn danh.
+3. Sau nghiệm thu và kích hoạt bản trên VPS, chạy lại lệnh xuất với `--ready`
+   và một thư mục đích mới. Lệnh tải lại tài sản GitHub bằng truy cập công khai,
+   đối chiếu checksum và xác minh manifest app từ GHCR ẩn danh theo digest, rồi
+   tạo thư mục `pages` với tệp chỉ phiên bản đã sẵn sàng.
+4. Triển khai thư mục `pages` lên Cloudflare Pages và gắn `install.quangit.pro`.
+   Giữ bản Pages trước và các tag phát hành cũ để khôi phục. Nếu việc công bố
+   Pages thất bại sau khi kênh VPS đã đổi, khôi phục tệp chỉ phiên bản trước trên
+   VPS hoặc hoàn tất triển khai lại cùng commit sau khi xác minh tình trạng cả
+   hai đầu.
+
+Xem [cài từ gói offline](DISTRIBUTION.md#cài-từ-gói-offline-đã-ký).
+
 ## GitHub repository visibility
 
 Standalone release supports both public and private visibility for repository

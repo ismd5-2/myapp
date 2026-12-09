@@ -14,6 +14,8 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import socket
+import ssl
 import subprocess
 import tempfile
 import time
@@ -110,7 +112,7 @@ def nginx_test(binary: str) -> None:
 
 
 def nginx_config(
-    domain: str, port: int, webroot: Path, *, tls: bool, distribution_port=None, hash_bucket=None
+    domain: str, port: int, webroot: Path, *, tls: bool, distribution_port=None, hash_bucket=None, local_tls=False
 ) -> bytes:
     fqdn(domain)
     if (
@@ -138,8 +140,13 @@ def nginx_config(
             + domain
             + ";\n"
         )
-        text += "    ssl_certificate /etc/letsencrypt/live/" + CERT_NAME + "/fullchain.pem;\n"
-        text += "    ssl_certificate_key /etc/letsencrypt/live/" + CERT_NAME + "/privkey.pem;\n"
+        if local_tls:
+            cert_dir = webroot.parent / "private"
+            text += f"    ssl_certificate {cert_dir}/certificate.pem;\n"
+            text += f"    ssl_certificate_key {cert_dir}/key.pem;\n"
+        else:
+            text += "    ssl_certificate /etc/letsencrypt/live/" + CERT_NAME + "/fullchain.pem;\n"
+            text += "    ssl_certificate_key /etc/letsencrypt/live/" + CERT_NAME + "/privkey.pem;\n"
         text += "    ssl_protocols TLSv1.2 TLSv1.3;\n"
         text += "    client_max_body_size 128m;\n"
         if distribution_port is not None:
@@ -292,7 +299,7 @@ def renewal_units(binary: str, certbot: str, hook: Path) -> dict[str, str]:
 
 
 def retry_failed_ingress(
-    state: Path, domain: str, commit: str, site: Path, renewal: Path, units_dir: Path
+    state: Path, domain: str, commit: str, site: Path, renewal: Path, units_dir: Path, *, local_tls=False
 ) -> bool:
     """Archive one verified failed attempt; preserve app data and certificates."""
     from install_recovery import private_json
@@ -375,13 +382,14 @@ def retry_failed_ingress(
     hook = state / "private/renew-hook.sh"
     binary, _ = context()
     certbot = shutil.which("certbot")
-    if not certbot:
+    if not certbot and not local_tls:
         raise SessionError("Certbot is required to verify renewal recovery")
     expected_hook = ("#!/bin/sh\nset -eu\n" + binary + " -t\n" + binary + " -s reload\n").encode()
     if hook.exists() and hook.read_bytes() != expected_hook:
         raise SessionError("Renewal hook was changed; recovery refused")
     owned_units = {}
-    for suffix, data in renewal_units(binary, certbot, hook).items():
+    units = {} if local_tls else renewal_units(binary, certbot, hook)
+    for suffix, data in units.items():
         unit = units_dir / ("quangit-standalone-cert-renew." + suffix)
         if not (unit.exists() or unit.is_symlink()):
             continue
@@ -413,6 +421,34 @@ def retry_failed_ingress(
     return owned_certificate
 
 
+def ready_ingress(domain, commit, state, *, local_tls=False):
+    if local_tls:
+        ca = state / "private/ca.pem"
+        context = ssl.create_default_context(cafile=str(ca) if ca.is_file() else None)
+
+        class LoopbackHTTPS(http.client.HTTPSConnection):
+            def connect(self):
+                sock = socket.create_connection(("127.0.0.1", 443), self.timeout)
+                try:
+                    self.sock = context.wrap_socket(sock, server_hostname=self.host)
+                except Exception:
+                    sock.close()
+                    raise
+
+        class LoopbackHandler(urllib.request.HTTPSHandler):
+            def https_open(self, request):
+                return self.do_open(LoopbackHTTPS, request)
+
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect(), LoopbackHandler())
+    else:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    wait_route(
+        opener,
+        "https://" + domain + "/api/system/ready",
+        lambda status, body: accepted(readiness_summary(status, body, commit)),
+    )
+
+
 def completed(domain: str, port: int, commit: str, *, state=STATE) -> dict | None:
     """Verify a completed owned site without taking it over or rewriting it."""
     from install_recovery import private_json
@@ -438,8 +474,9 @@ def completed(domain: str, port: int, commit: str, *, state=STATE) -> dict | Non
         or site.stat().st_mode & 0o022
     ):
         raise SessionError("Completed HTTPS site has unsafe ownership")
+    local = report.get("caMode") == "supplied"
     candidates = {
-        nginx_config(domain, port, state / "acme", tls=True, hash_bucket=bucket)
+        nginx_config(domain, port, state / "acme", tls=True, hash_bucket=bucket, local_tls=local)
         for bucket in (None, 128, 256, 512)
     }
     # Historical owned sites differ only in this comment; never rewrite them
@@ -451,12 +488,7 @@ def completed(domain: str, port: int, commit: str, *, state=STATE) -> dict | Non
     if site.read_bytes() not in candidates:
         raise SessionError("Completed HTTPS site was changed; recovery refuses to overwrite it")
     nginx_test(binary)
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-    wait_route(
-        opener,
-        "https://" + domain + "/api/system/ready",
-        lambda status, body: accepted(readiness_summary(status, body, commit)),
-    )
+    ready_ingress(domain, commit, state, local_tls=local)
     return {**report, "alreadyInstalled": True}
 
 
@@ -469,6 +501,7 @@ def install(
     renewal_dir=Path("/etc/letsencrypt/renewal"),
     units_dir=Path("/etc/systemd/system"),
     recover=False,
+    local_tls=None,
 ) -> dict:
     domain = fqdn(domain)
     if os.geteuid() != 0 or not PORT_LO <= port <= PORT_HI or not re.fullmatch(r"[a-f0-9]{40}", commit):
@@ -480,8 +513,9 @@ def install(
         if not recover:
             raise SessionError("Existing ingress state requires recovery, never replacement")
         _, folder = context()
+        recovery_options = {"local_tls": True} if local_tls else {}
         owned_certificate = retry_failed_ingress(
-            state, domain, commit, folder / "quangit-standalone.conf", renewal, units_dir
+            state, domain, commit, folder / "quangit-standalone.conf", renewal, units_dir, **recovery_options
         )
     if (renewal.exists() or renewal.is_symlink()) and not owned_certificate:
         raise SessionError("Existing certificate ownership must not be adopted")
@@ -489,7 +523,8 @@ def install(
         unit = units_dir / ("quangit-standalone-cert-renew." + suffix)
         if unit.exists() or unit.is_symlink():
             raise SessionError("Existing renewal unit must not be overwritten")
-    ensure_packages()
+    if not local_tls:
+        ensure_packages()
     binary, folder = context()
     nginx_test(binary)
     effective = run([binary, "-T"], timeout=30).decode(errors="replace")
@@ -515,6 +550,16 @@ def install(
     challenge.chmod(0o755)
     if shutil.which("getenforce") and run(["getenforce"], timeout=10).strip() == b"Enforcing":
         run(["chcon", "-R", "-t", "httpd_sys_content_t", str(webroot)], timeout=30)
+    if local_tls:
+        for name, source in local_tls.items():
+            if name not in {"certificate", "key", "ca"}:
+                raise SessionError("Unknown local TLS file")
+            path = private / (name + ".pem")
+            if path.is_file() and recovering:
+                if path.read_bytes() != source.read_bytes():
+                    raise SessionError("Offline recovery requires the original TLS files")
+            else:
+                private_new(path, source.read_bytes())
     initial = nginx_config(domain, port, webroot, tls=False, hash_bucket=hash_bucket)
     if not recovering:
         private_new(
@@ -526,39 +571,40 @@ def install(
     try:
         nginx_test(binary)
         run([binary, "-s", "reload"], timeout=30)
-        token = secrets.token_hex(24)
-        probe = challenge / ("quangit-" + token)
-        private_new(probe, token.encode(), 0o644)
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
-        try:
-            wait_route(
-                opener,
-                "http://" + domain + "/.well-known/acme-challenge/" + probe.name,
-                lambda status, body: status == 200 and body == token.encode(),
+        if not local_tls:
+            token = secrets.token_hex(24)
+            probe = challenge / ("quangit-" + token)
+            private_new(probe, token.encode(), 0o644)
+            opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+            try:
+                wait_route(
+                    opener,
+                    "http://" + domain + "/.well-known/acme-challenge/" + probe.name,
+                    lambda status, body: status == 200 and body == token.encode(),
+                )
+            finally:
+                probe.unlink()
+            certbot = shutil.which("certbot")
+            run(
+                [
+                    certbot,
+                    "certonly",
+                    "--webroot",
+                    "--webroot-path",
+                    str(webroot),
+                    "--cert-name",
+                    CERT_NAME,
+                    "--domain",
+                    domain,
+                    "--agree-tos",
+                    "--register-unsafely-without-email",
+                    "--non-interactive",
+                    "--keep-until-expiring",
+                ],
+                timeout=240,
             )
-        finally:
-            probe.unlink()
-        certbot = shutil.which("certbot")
-        run(
-            [
-                certbot,
-                "certonly",
-                "--webroot",
-                "--webroot-path",
-                str(webroot),
-                "--cert-name",
-                CERT_NAME,
-                "--domain",
-                domain,
-                "--agree-tos",
-                "--register-unsafely-without-email",
-                "--non-interactive",
-                "--keep-until-expiring",
-            ],
-            timeout=240,
-        )
         selinux_proxy(port)
-        final = nginx_config(domain, port, webroot, tls=True, hash_bucket=hash_bucket)
+        final = nginx_config(domain, port, webroot, tls=True, hash_bucket=hash_bucket, local_tls=bool(local_tls))
         if hashlib.sha256(site.read_bytes()).hexdigest() != owned_hash or site.is_symlink():
             raise SessionError("Owned vhost changed during certificate issuance")
         temporary = folder / ".quangit-standalone-next"
@@ -567,28 +613,26 @@ def install(
         owned_hash = hashlib.sha256(final).hexdigest()
         nginx_test(binary)
         run([binary, "-s", "reload"], timeout=30)
-        wait_route(
-            opener,
-            "https://" + domain + "/api/system/ready",
-            lambda status, body: accepted(readiness_summary(status, body, commit)),
-        )
+        ready_ingress(domain, commit, state, local_tls=bool(local_tls))
         if any(site_hashes(folder, site).get(name) != digest for name, digest in before.items()):
             raise SessionError("An existing Nginx site changed during installation")
-        hook = private / "renew-hook.sh"
-        private_new(
-            hook, ("#!/bin/sh\nset -eu\n" + binary + " -t\n" + binary + " -s reload\n").encode(), 0o700
-        )
-        for suffix, data in renewal_units(binary, certbot, hook).items():
-            private_new(units_dir / ("quangit-standalone-cert-renew." + suffix), data.encode(), 0o644)
-        run(["systemctl", "daemon-reload"], timeout=30)
-        run(["systemctl", "enable", "--now", "quangit-standalone-cert-renew.timer"], timeout=30)
+        if not local_tls:
+            hook = private / "renew-hook.sh"
+            private_new(
+                hook, ("#!/bin/sh\nset -eu\n" + binary + " -t\n" + binary + " -s reload\n").encode(), 0o700
+            )
+            for suffix, data in renewal_units(binary, certbot, hook).items():
+                private_new(units_dir / ("quangit-standalone-cert-renew." + suffix), data.encode(), 0o644)
+            run(["systemctl", "daemon-reload"], timeout=30)
+            run(["systemctl", "enable", "--now", "quangit-standalone-cert-renew.timer"], timeout=30)
         report = {
             "status": "ready-https",
             "domain": domain,
             "commit": commit,
             "existingSitesPreserved": True,
-            "certificateRenewalScheduled": True,
-            "publicExactShaReadiness": True,
+            "certificateRenewalScheduled": not local_tls,
+            "publicExactShaReadiness": not local_tls,
+            **({"caMode": "supplied", "localExactShaReadiness": True} if local_tls else {}),
             "selinuxDisabled": False,
         }
         private_new(private / "receipt.json", json.dumps(report, sort_keys=True).encode())

@@ -301,7 +301,39 @@ def ensure_docker(domain: str) -> None:
         run(["systemctl", "enable", "--now", "docker"], timeout=60)
 
 
-def install(statement: dict, archive: Path, domain: str, *, confirm=input) -> dict:
+def pull_images(manifest, distribution_host, services=None):
+    from distribution import image_locations, OFFLINE_REGISTRY, runtime_images, VPS_MIRRORS
+
+    registry = manifest["registryImages"]
+    original = runtime_images(registry, manifest.get("registryMirrors", {}))
+    if distribution_host == OFFLINE_REGISTRY:
+        sources = [image_locations(registry, OFFLINE_REGISTRY)]
+    elif distribution_host == "auto":
+        sources = [registry, *(image_locations(registry, host) for host in VPS_MIRRORS)]
+    elif distribution_host in VPS_MIRRORS:
+        sources = [image_locations(registry, distribution_host), registry]
+    elif distribution_host == "install.quangit.pro":
+        sources = [registry]
+    else:
+        raise SessionError("Unapproved image distribution source")
+    result = {}
+    for name in services or registry:
+        choices = [source[name] for source in sources]
+        if distribution_host == "auto":
+            choices.append(original[name])
+        for ref in dict.fromkeys(choices):
+            try:
+                apply_engine.docker(["pull", ref], timeout=900)
+                result[name] = ref
+                break
+            except apply_engine.ImageUnavailable:
+                continue
+        else:
+            raise SessionError(f"No registry supplies the verified {name} image")
+    return result
+
+
+def install(statement: dict, archive: Path, domain: str, *, confirm=input, distribution_host=None, offline=None) -> dict:
     if os.geteuid() != 0:
         raise SessionError("Run installation as root")
     if os.environ.get("QUANGIT_INSTALLER_TESTING") or os.environ.get("QUANGIT_INSTALLER_TEST_ROOT"):
@@ -325,12 +357,27 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input) -> di
         raise SessionError(
             "HTTPS resources already belong to an installation; recover its original project instead"
         )
+    if offline is not None:
+        offline.validate_tls(domain)
     phrase = "INSTALL-STANDALONE:" + domain + ":" + statement["commit"]
     if confirm("Bạn xác nhận cài đặt? [y/n]: ").strip().lower() != "y":
         raise SessionError("Installation cancelled before any host changes")
     authorize_local_lab()
     print("Chuẩn bị Docker và Compose...")
-    ensure_docker(domain)
+    if offline is None:
+        ensure_docker(domain)
+    else:
+        offline.provision(domain)
+    if distribution_host is not None:
+        apply_engine.ensure_no_project_resources()
+        from distribution import verify_bundle
+
+        manifest = verify_bundle(archive)
+        if offline is None:
+            options.image_selection = pull_images(manifest, distribution_host)
+        else:
+            with offline.registry():
+                options.image_selection = pull_images(manifest, distribution_host)
     with tempfile.TemporaryDirectory(prefix="quangit-install-session-") as temp:
         options.prepare = True
         options.workspace = Path(temp) / "workspace"
@@ -344,12 +391,16 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input) -> di
                 prepared=options.workspace / "config",
                 experimental_lab=True,
                 confirm=phrase,
+                image_selection=getattr(options, "image_selection", None),
             )
         )
     port = int(result["appBinding"].rsplit(":", 1)[1])
     # Use the application's existing /setup page after verified HTTPS is ready.
     print("Cấu hình HTTPS và kiểm tra ứng dụng...")
-    ingress = https_ingress.install(domain, port, statement["commit"])
+    if offline is None:
+        ingress = https_ingress.install(domain, port, statement["commit"])
+    else:
+        ingress = https_ingress.install(domain, port, statement["commit"], local_tls=offline.tls)
     return {
         **result,
         "status": "ready-https",

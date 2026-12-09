@@ -52,6 +52,10 @@ class ApplyError(Exception):
     pass
 
 
+class ImageUnavailable(ApplyError):
+    pass
+
+
 def lab_paths() -> tuple[Path, Path, Path, bool]:
     """Fixture mode cannot write outside the fixture; real mode uses fixed paths."""
     if os.environ.get("QUANGIT_INSTALLER_TESTING") == "1":
@@ -187,10 +191,22 @@ def docker(args: list[str], *, cwd: Path | None = None, timeout: int = 120) -> s
         local = [] if os.environ.get("QUANGIT_INSTALLER_TESTING") == "1" else ["--host=unix:///var/run/docker.sock"]
         result = subprocess.run([docker_binary(), *local, *args], cwd=cwd, capture_output=True, text=True,
                                 timeout=timeout, check=False)
-    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
-        raise ApplyError("Docker command unavailable or timed out") from exc
+    except subprocess.TimeoutExpired as exc:
+        if args[0] == "pull":
+            raise ImageUnavailable("Docker image source timed out") from exc
+        raise ApplyError("Docker command timed out") from exc
+    except FileNotFoundError as exc:
+        raise ApplyError("Docker command unavailable") from exc
     if result.returncode:
-        # Docker stderr might echo application configuration/secrets; never print it.
+        # Docker stderr might echo credentials. Use it only to distinguish a
+        # missing/unreachable registry from an integrity or daemon error.
+        if args[0] == "pull" and re.search(
+            r"manifest unknown|name unknown|context deadline exceeded|i/o timeout|"
+            r"connection refused|connection reset|network is unreachable|no such host|"
+            r"temporary failure in name resolution|unexpected status.*(?:404|429|50[0234])",
+            result.stderr.lower(),
+        ):
+            raise ImageUnavailable("Docker image is unavailable from the selected registry")
         raise ApplyError("Docker operation failed: " + " ".join(args[:2]))
     return result.stdout.strip()
 
@@ -339,7 +355,8 @@ def apply(args) -> dict:
         if release.get("images"):
             raise ApplyError("Offline docker-save image loading not yet certified; online pinned images only")
         report = inspect_host(domain)
-        plan = make_plan(release, report)
+        selection = getattr(args, "image_selection", None)
+        plan = make_plan(release, report, selection)
         check_prepared(args.prepared, plan)
         ensure_no_project_resources()
         # Validate rendered Compose before creating any installation directories.
@@ -351,7 +368,11 @@ def apply(args) -> dict:
         up_attempted = False
         try:
             journal(install, state="installing", step="pull", install_id=install_id, plan=plan)
-            compose(install, ["pull", "--quiet"], timeout=1200)
+            if selection is None:
+                compose(install, ["pull", "--quiet"], timeout=1200)
+            else:
+                for image in selection.values():
+                    docker(["image", "inspect", image], timeout=30)
             # Socket ownership can change while pulling. Fail before exposing a port.
             fresh_report = inspect_host(domain)
             if (fresh_report["host"]["appPort"] != report["host"]["appPort"]
@@ -361,7 +382,8 @@ def apply(args) -> dict:
             ensure_no_project_resources()
             journal(install, state="installing", step="up", install_id=install_id, plan=plan)
             up_attempted = True
-            compose(install, ["up", "-d", "--wait", "--wait-timeout", "240"], timeout=330)
+            pull = ["--pull", "never"] if selection is not None else []
+            compose(install, ["up", "-d", *pull, "--wait", "--wait-timeout", "240"], timeout=330)
             if not ready(int(report["host"]["appPort"]), args.commit):
                 raise ApplyError("Application local readiness failed")
             journal(install, state="ready-local", step="health", install_id=install_id, plan=plan)
