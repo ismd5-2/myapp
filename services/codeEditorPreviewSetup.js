@@ -18,7 +18,7 @@ const accountControl = require("./accountControl");
 
 const jobName = "code-editor.preview-setup";
 const domain = new URL(config.managedOrigin).hostname;
-const zoneName = "quangit.pro";
+const { zoneName } = config;
 const active = ["queued", "running", "retry"];
 
 function permitted(user) {

@@ -11,6 +11,7 @@ on:
       - "services/codeEditorPreview.js"
       - "services/codeEditorPreviewConfig.js"
       - "services/codeEditorPreviewSetup.js"
+      - "ops/code-editor-preview-target.json"
       - "scripts/code-editor-preview.php"
       - "scripts/code-editor-preview-setup.php"
       - "scripts/code-editor-preview-gateway.cjs"

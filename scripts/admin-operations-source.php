@@ -212,6 +212,8 @@ function aoStageStart(array $input, ?string $previewOrigin = null, array $previe
         mkdir($dir, 0700, true); mkdir($dir . '/source', 0755, true); chmod($dir . '/source', 0755); chmod($dir, 0755);
         $archive = $dir . '/source.tar';
         $paths = ['app.js', 'server.js', 'instrumentation.js', 'package.json', 'package-lock.json', 'services', 'routers', 'middleware', 'models', 'migrations', 'locales', 'public', 'views', 'scripts', 'examples', 'android/native/debug-certificate.json', 'android/native/review-certificate.json'];
+        $previewTarget = 'ops/code-editor-preview-target.json';
+        if (aoGitFile($sha, $previewTarget)['exists']) $paths[] = $previewTarget;
         if ($previewOrigin !== null) $paths = array_merge($paths, ['admin-assets', 'ops/ci-required-suites.json', 'ops/ci-consolidated-suites.json', 'ops/ci-test-registry.json', 'config/task-coverage.json']);
         aoCommand(array_merge(['git', '-C', aoRepo(), 'archive', '--format=tar', '--output=' . $archive, $sha, '--'], $paths), $previewOrigin === null ? 8 : 45);
         // Git snapshot only; no .env, ignored uploads, host keys or writable production mounts.
