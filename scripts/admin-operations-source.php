@@ -165,7 +165,7 @@ function aoStageRemove(array $record): array {
     aoCapacityRelease(['id' => $record['id'], 'owner' => $record['owner']]);
     return ['id' => $record['id'], 'status' => 'stopped', 'stoppedAt' => gmdate('c')];
 }
-function aoStageStart(array $input, ?string $previewOrigin = null): array {
+function aoStageStart(array $input, ?string $previewOrigin = null, array $previewPins = []): array {
     $config = aoConfig();
     if ($previewOrigin === null && ($config['stagingEnabled'] ?? false) !== true) throw new RuntimeException('staging_not_configured');
     $origin = $previewOrigin ?? aoStageOrigin();
@@ -182,7 +182,7 @@ function aoStageStart(array $input, ?string $previewOrigin = null): array {
     }
     $ttl = (int) ($input['ttlSeconds'] ?? 1800);
     if ($ttl < 60 || $ttl > 3600) throw new RuntimeException('invalid_ttl');
-    $image = (string) ($config['stagingImage'] ?? '');
+    $image = (string) ($previewPins['stagingImage'] ?? $config['stagingImage'] ?? '');
     if (!preg_match('/^sha256:[a-f0-9]{64}$/D', $image)) throw new RuntimeException('pinned_staging_image_required');
     $file = aoState() . '/stage-' . $id . '.json';
     $existing = aoRead($file);
@@ -192,7 +192,7 @@ function aoStageStart(array $input, ?string $previewOrigin = null): array {
         return aoStageState($input);
     }
     $lockHash = aoLockDigest(aoGitFile($sha, 'package-lock.json', true)['content']);
-    if ($lockHash !== ($config['stagingLockSha256'] ?? '')) throw new RuntimeException('staging_runtime_dependency_mismatch');
+    if ($lockHash !== ($previewPins['stagingLockSha256'] ?? $config['stagingLockSha256'] ?? '')) throw new RuntimeException('staging_runtime_dependency_mismatch');
     foreach (glob(aoState() . '/stage-*.json') ?: [] as $old) {
         $receipt = aoRead($old);
         if (($receipt['status'] ?? '') === 'stopped' && ($receipt['expiresAtUnix'] ?? 0) < time() - 86400) @unlink($old);
@@ -212,6 +212,8 @@ function aoStageStart(array $input, ?string $previewOrigin = null): array {
         mkdir($dir, 0700, true); mkdir($dir . '/source', 0755, true); chmod($dir . '/source', 0755); chmod($dir, 0755);
         $archive = $dir . '/source.tar';
         $paths = ['app.js', 'server.js', 'instrumentation.js', 'package.json', 'package-lock.json', 'services', 'routers', 'middleware', 'models', 'migrations', 'locales', 'public', 'views', 'scripts', 'examples', 'android/native/debug-certificate.json', 'android/native/review-certificate.json'];
+        $previewTarget = 'ops/code-editor-preview-target.json';
+        if (aoGitFile($sha, $previewTarget)['exists']) $paths[] = $previewTarget;
         if ($previewOrigin !== null) $paths = array_merge($paths, ['admin-assets', 'ops/ci-required-suites.json', 'ops/ci-consolidated-suites.json', 'ops/ci-test-registry.json', 'config/task-coverage.json']);
         aoCommand(array_merge(['git', '-C', aoRepo(), 'archive', '--format=tar', '--output=' . $archive, $sha, '--'], $paths), $previewOrigin === null ? 8 : 45);
         // Git snapshot only; no .env, ignored uploads, host keys or writable production mounts.

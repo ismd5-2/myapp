@@ -461,6 +461,7 @@ function syncRuntime(): void
     foreach ([
         APP_DIR . '/scripts/code-editor-preview-gateway.cjs' => RUNTIME_DIR . '/code-editor-preview-gateway.cjs',
         APP_DIR . '/scripts/code-editor-preview.php' => RUNTIME_DIR . '/code-editor-preview.php',
+        APP_DIR . '/scripts/code-editor-preview-setup.php' => RUNTIME_DIR . '/code-editor-preview-setup.php',
         APP_DIR . '/scripts/code-editor-tools.php' => RUNTIME_DIR . '/code-editor-tools.php',
         APP_DIR . '/scripts/code-editor-publish.php' => RUNTIME_DIR . '/code-editor-publish.php',
         APP_DIR . '/scripts/admin-assistant-patch.php' => RUNTIME_DIR . '/admin-assistant-patch.php',
@@ -619,7 +620,7 @@ try {
         vpMain();
         exit(0);
     }
-    if (preg_match('/^editor-preview ([a-f0-9]{32}) (config|start|state|sync|stop)$/D', $command, $match)) {
+    if (preg_match('/^editor-preview ([a-f0-9]{32}) (config|start|state|sync|stop|provision-check|provision)$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-preview.php';
         $raw = file_get_contents('php://stdin', false, null, 0, 18874369);
         if ($raw === false || strlen($raw) > 18874368) throw new RuntimeException('invalid_input');

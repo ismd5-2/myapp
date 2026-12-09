@@ -574,6 +574,7 @@ if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/admin-operations-agent.php" /www/server/app-update/admin-operations-agent.php
     install -m 0600 "$APP_DIR/scripts/admin-operations-source.php" /www/server/app-update/admin-operations-source.php
     install -m 0600 "$APP_DIR/scripts/code-editor-preview.php" /www/server/app-update/code-editor-preview.php
+    install -m 0600 "$APP_DIR/scripts/code-editor-preview-setup.php" /www/server/app-update/code-editor-preview-setup.php
     install -m 0600 "$APP_DIR/scripts/code-editor-preview-gateway.cjs" /www/server/app-update/code-editor-preview-gateway.cjs
     install -m 0600 "$APP_DIR/scripts/code-editor-tools.php" /www/server/app-update/code-editor-tools.php
     install -m 0600 "$APP_DIR/scripts/code-editor-publish.php" /www/server/app-update/code-editor-publish.php

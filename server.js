@@ -59,6 +59,7 @@ async function bootstrap() {
   await services.sloCapacity.init();
   await services.permissionEngine.init();
   require("./services/cloudflareManagerOperations").register();
+  require("./services/codeEditorPreviewSetup").register();
   if (role === "worker") {
     await services.systemTasks.init();
     await services.tasks.init({ runOnStart: true });
