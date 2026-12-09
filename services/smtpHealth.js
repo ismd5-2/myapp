@@ -134,27 +134,31 @@ async function report({ settings, startedAt = new Date(), error = null, source =
         ? { $cond: [{ $eq: ["$deliveryWarning", correlation] }, "", { $ifNull: ["$deliveryWarning", ""] }] }
         : { $ifNull: ["$deliveryWarning", ""] };
     const healthy = { $cond: [{ $ne: [warningValue, ""] }, "warning", "up"] };
-    await Current.updateOne(query, [
-      {
-        $set: {
-          checkedAt,
-          startedAt: new Date(startedAt),
-          source,
-          latencyMs: value.latencyMs,
-          status: error && !warning ? "down" : { $cond: [recover, healthy, "$status"] },
-          reason:
-            error && !warning
-              ? reason
-              : { $cond: [recover, { $cond: [{ $ne: [warningValue, ""] }, "recipient_rejected", null] }, "$reason"] },
-          deliveryWarning: warningValue,
-          lastSuccessAt: error ? "$lastSuccessAt" : checkedAt,
-          lastFailureAt: error ? checkedAt : "$lastFailureAt",
-          consecutiveFailures: error
-            ? { $add: [{ $ifNull: ["$consecutiveFailures", 0] }, 1] }
-            : { $cond: [recover, 0, "$consecutiveFailures"] }
+    await Current.updateOne(
+      query,
+      [
+        {
+          $set: {
+            checkedAt,
+            startedAt: new Date(startedAt),
+            source,
+            latencyMs: value.latencyMs,
+            status: error && !warning ? "down" : { $cond: [recover, healthy, "$status"] },
+            reason:
+              error && !warning
+                ? reason
+                : { $cond: [recover, { $cond: [{ $ne: [warningValue, ""] }, "recipient_rejected", null] }, "$reason"] },
+            deliveryWarning: warningValue,
+            lastSuccessAt: error ? "$lastSuccessAt" : checkedAt,
+            lastFailureAt: error ? checkedAt : "$lastFailureAt",
+            consecutiveFailures: error
+              ? { $add: [{ $ifNull: ["$consecutiveFailures", 0] }, 1] }
+              : { $cond: [recover, 0, "$consecutiveFailures"] }
+          }
         }
-      }
-    ]);
+      ],
+      { updatePipeline: true }
+    );
     await Sample.create({
       fingerprint: key,
       source,
@@ -257,15 +261,19 @@ async function acknowledge(req) {
         item = await current(settings);
       if (!item.deliveryWarning) return;
       if (connected()) {
-        await Current.updateOne({ _id: "smtp", fingerprint: item.fingerprint, deliveryWarning: item.deliveryWarning }, [
-          {
-            $set: {
-              deliveryWarning: "",
-              status: { $cond: [{ $eq: ["$status", "down"] }, "down", "up"] },
-              reason: { $cond: [{ $eq: ["$status", "down"] }, "$reason", null] }
+        await Current.updateOne(
+          { _id: "smtp", fingerprint: item.fingerprint, deliveryWarning: item.deliveryWarning },
+          [
+            {
+              $set: {
+                deliveryWarning: "",
+                status: { $cond: [{ $eq: ["$status", "down"] }, "down", "up"] },
+                reason: { $cond: [{ $eq: ["$status", "down"] }, "$reason", null] }
+              }
             }
-          }
-        ]);
+          ],
+          { updatePipeline: true }
+        );
         await Sample.create({
           fingerprint: item.fingerprint,
           source: "acknowledge",
