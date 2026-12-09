@@ -124,6 +124,16 @@ function specs(rules) {
   }));
 }
 
+function observedRules(row, managed, checkedAt) {
+  const rules = specs(managed);
+  const identity = items => items.map(rule => [rule.id, rule.ref, rule.expression]).sort();
+  const unchanged =
+    row.state === "configured" &&
+    !row.pending &&
+    JSON.stringify(identity(row.observed?.rules || [])) === JSON.stringify(identity(rules));
+  return { rules, analyticsSince: (unchanged && row.observed?.analyticsSince) || checkedAt };
+}
+
 function converged(plan) {
   return !plan.create.length && !plan.update.length && !plan.remove.length;
 }
@@ -163,7 +173,7 @@ async function observe(site, snapshot, apply, task, expectedZone) {
         { upsert: true, new: true }
       ).lean();
     }
-    if (apply && row.retryAt && new Date(row.retryAt).getTime() > Date.now()) {
+    if (row.retryAt && new Date(row.retryAt).getTime() > Date.now()) {
       const error = fail("zone_rate_limited", 429);
       error.retryDelayMs = new Date(row.retryAt).getTime() - Date.now();
       throw error;
@@ -234,18 +244,18 @@ async function observe(site, snapshot, apply, task, expectedZone) {
           throw error;
         }
       }
-      const verified = changes(await entrypoint(zoneId), row.owner, known, desired, [
-        ...desired,
-        ...(row.pending?.desired || [])
-      ]);
+      const verified = started
+        ? changes(await entrypoint(zoneId), row.owner, known, desired, [...desired, ...(row.pending?.desired || [])])
+        : plan;
       if (!converged(verified)) throw fail("edge_outcome_unknown", 502);
+      const checked = stamp();
       await persist({
         $set: {
-          ...stamp(),
+          ...checked,
           state: "configured",
           error: "",
           verified: snapshot._id,
-          observed: { rules: specs(verified.managed) }
+          observed: observedRules(row, verified.managed, checked.checkedAt)
         },
         $unset: { pending: 1, retryAt: 1 }
       });

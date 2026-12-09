@@ -9,6 +9,7 @@ const config = require("./config");
 const logger = require("./logger");
 const lock = require("./operationLock");
 const matcher = require("./urlBlocklistMatcher");
+const regex = require("./urlBlocklistRegex");
 const revisions = require("./urlBlocklistRevision");
 const signals = require("./urlBlocklistSignals");
 const listing = require("./urlBlocklistListing");
@@ -20,6 +21,7 @@ const history = require("./urlBlocklistHistory");
 const expiry = require("./urlBlocklistExpiry");
 const healthIncidents = require("./urlBlocklistHealthIncidents");
 const fleet = require("./urlBlocklistFleet");
+const flags = require("./featureFlags");
 const edge = require("./urlBlocklistEdge");
 const cloudflareDelivery = require("./urlBlocklistCloudflare");
 const nginxDelivery = require("./urlBlocklistNginx");
@@ -37,6 +39,11 @@ let automatedHosts = new Map();
 let hasAutomationWork = false;
 let hasAutomationSettings = false;
 let automationRun;
+let edgeReviewRun;
+let nextEdgeReview = 0;
+let retentionReview;
+let nextRetentionReview = 0;
+const edgeReviewInterval = 15 * 60000;
 let transitionCursor = 0;
 
 const namespace = "security-url-blocklist";
@@ -60,6 +67,14 @@ let nextExpiryAt = Infinity;
 let healthSample;
 let healthPending;
 
+function configuredSwitch(environment, key) {
+  const value = process.env[environment];
+  return value === undefined ? flags.enabled("url_blocklist." + key) : value === "true";
+}
+
+const advancedPolicyEnabled = () => configuredSwitch("URL_BLOCKLIST_V2_POLICY", "advanced_policy");
+const edgeReviewEnabled = () => configuredSwitch("URL_BLOCKLIST_V2_EDGE_RECONCILE", "edge_reconciliation");
+
 function managedHosts() {
   const hosts = new Set();
   for (const value of [config.get("site_url"), process.env.APP_URL]) {
@@ -80,6 +95,11 @@ function initialRules() {
 }
 
 function extract(raw, selected, preview = false, matchType) {
+  if (matchType === "regex" && !preview) {
+    if (!matcher.validRulePath(raw, matchType)) invalid();
+    if (!managedHosts().includes(selected)) throw new AppError(400, "url_blocklist.host_invalid");
+    return { host: selected, path: raw };
+  }
   if (typeof raw !== "string" || raw.length > 2048 || /[\u0000-\u0020\u007f\\#]/.test(raw)) invalid();
   let host = selected || "";
   let path = raw;
@@ -169,6 +189,7 @@ function ruleIndex(hosts) {
 }
 
 function validate(rules, limits) {
+  if (!regex.withinLimits(rules)) throw new AppError(409, "url_blocklist.regex_limit");
   capacity.validate(rules, limits);
   rules.forEach(ruleIndex(managedHosts()));
 }
@@ -200,7 +221,7 @@ function adopt(row, digest = revisions.digest(row)) {
     row.rules.some(
       rule =>
         !matcher.validRulePath(rule.path, rule.matchType) ||
-        matcher.protectedRule(rule) ||
+        matcher.protectedRule(rule, false) ||
         matcher.hostname(rule.host) !== rule.host ||
         !rule.host ||
         !matcher.methods.includes(rule.method) ||
@@ -322,11 +343,13 @@ async function init() {
     void pollRevision()
       .catch(() => {})
       .then(() => {
-        if (!stopped) return healthIncidents.tick(health);
+        if (!stopped) return healthIncidents.tick(healthSummary);
       })
       .catch(() => {});
     void statistics.flush();
     void tickAutomation();
+    void tickEdgeReview();
+    void tickRetentionReview();
   }, 5000);
   timer.unref();
 }
@@ -339,6 +362,8 @@ async function stop() {
   await revisionPoll?.catch(() => {});
   await checking?.catch(() => {});
   await automationRun?.catch(() => {});
+  await edgeReviewRun?.catch(() => {});
+  await retentionReview?.catch(() => {});
   if (cache.redisStatus().connected) await signals.flush().catch(() => {});
   await statistics.flush();
 }
@@ -347,7 +372,7 @@ function status() {
   return {
     verified: verified < 0 ? null : verified,
     digest: verifiedDigest,
-    capability: 6,
+    capability: 7,
     checkedAt,
     lastError: lastError || (degraded ? "redis_unavailable" : ""),
     required,
@@ -398,6 +423,10 @@ async function collectHealthEvidence() {
   const edge = Object.fromEntries(
     ["nginx", "cloudflare"].map(layer => {
       const desired = (current.intents || []).filter(item => item.layer === layer);
+      for (const row of delivery) {
+        if (row.layer === layer && !desired.some(item => item.host === row.site && item.target === row.target))
+          desired.push({ host: row.site, target: row.target, revision: current._id });
+      }
       const observations = desired.map(intent =>
         delivery.find(row => row.site === intent.host && row.layer === layer && row.target === intent.target)
       );
@@ -410,7 +439,7 @@ async function collectHealthEvidence() {
           targets: desired.length,
           pending: currentStates.filter(row => !row || row.state !== "configured").length,
           drift: currentStates.filter(row => row?.state === "drift").length,
-          unconfirmed: currentStates.filter(row => row?.nginxVerification?.state === "unavailable").length
+          unconfirmed: currentStates.filter(row => row?.state === "awaiting_verification").length
         }
       ];
     })
@@ -447,6 +476,7 @@ async function healthSummary() {
     evidence.edge.nginx.drift ||
     evidence.edge.nginx.unconfirmed ||
     evidence.edge.cloudflare.drift ||
+    evidence.edge.cloudflare.unconfirmed ||
     evidence.capacity.percent >= 90 ||
     evidence.expiryDue;
   return { ...local, status: warning ? "warning" : local.status, evidence };
@@ -730,7 +760,7 @@ async function dashboard({ includeItems = true } = {}) {
   const [tasks, nginxEvidence] = await Promise.all([
     queued.length
       ? CoreJob.find({ dedupeKey: { $in: queued } })
-          .select("dedupeKey status lastError runAt")
+          .select("dedupeKey status lastError runAt attempts maxAttempts leaseUntil")
           .lean()
       : [],
     edgeStatistics.nginxVerifications(deliveries)
@@ -738,7 +768,7 @@ async function dashboard({ includeItems = true } = {}) {
   const edgeHosts = [...new Set([...hosts, ...deliveries.map(item => item.site)])].sort();
   return {
     revision: row._id,
-    advancedPolicy: process.env.URL_BLOCKLIST_V2_POLICY === "true",
+    advancedPolicy: advancedPolicyEnabled(),
     edgeHosts,
     ...(includeItems ? { items: row.rules } : {}),
     automation: (row.automation || []).map(({ actor, ...item }) => item),
@@ -777,7 +807,7 @@ async function assertV2Write(current, next) {
       (rule.layers.includes("cloudflare") && !settings.zone)
     )
       throw new AppError(409, "url_blocklist.configure_edge_first");
-    if (changed && (settings.paused || process.env.URL_BLOCKLIST_V2_EDGE_EXPIRY !== "true"))
+    if (changed && (settings.paused || !configuredSwitch("URL_BLOCKLIST_V2_EDGE_EXPIRY", "edge_expiry")))
       throw new AppError(409, "url_blocklist.edge_expiry_disabled");
     newTimed ||= changed;
   }
@@ -786,14 +816,14 @@ async function assertV2Write(current, next) {
     !automation.same(current.capacity || null, next.capacity || null);
   const largeSnapshot = next.rules.length > capacity.legacySnapshotRuleLimit;
   if (!newTimed && !schemaChanged && !largeSnapshot && !next.rules.some(matcher.v2Only)) return;
-  const partialSnapshot = next.rules.some(matcher.partialWildcard);
+  const advancedMatcher = next.rules.some(rule => rule.matchType === "regex" || matcher.partialWildcard(rule));
   const old = new Map(current.rules.map(rule => [rule.id, rule]));
   const needsV2 = next.rules.some(rule => matcher.v2Only(rule) && !automation.same(rule, old.get(rule.id)));
-  if (!newTimed && !needsV2 && !schemaChanged && !largeSnapshot && !partialSnapshot) return;
+  if (!newTimed && !needsV2 && !schemaChanged && !largeSnapshot && !advancedMatcher) return;
   await requireV2Fleet(
     current,
     reviewCapability({ ...next, automation: next.automation ?? current.automation }),
-    newTimed || needsV2 || schemaChanged || partialSnapshot
+    newTimed || needsV2 || schemaChanged || advancedMatcher
   );
 }
 
@@ -804,6 +834,7 @@ function edgeTimedRules(snapshot) {
 }
 
 function reviewCapability(snapshot) {
+  if (snapshot.rules.some(rule => rule.matchType === "regex")) return 7;
   if (snapshot.rules.some(matcher.partialWildcard)) return 6;
   if (snapshot.rules.length > capacity.legacySnapshotRuleLimit) return 5;
   if (edgeTimedRules(snapshot).length) return 4;
@@ -816,8 +847,7 @@ async function requireV2Fleet(current, minimumCapability, advanced = true) {
     .split(",")
     .map(value => value.trim())
     .filter(Boolean);
-  if (advanced && (process.env.URL_BLOCKLIST_V2_POLICY !== "true" || !expected.length))
-    throw new AppError(409, "url_blocklist.v2_fleet_required");
+  if (advanced && !advancedPolicyEnabled()) throw new AppError(409, "url_blocklist.v2_fleet_required");
   let nodes = await observedNodes();
   if (!expected.length) {
     const identity = require("./runtimeIdentity");
@@ -1467,6 +1497,15 @@ function publicDelivery(row, revision, nginxVerification) {
   } else if (state === "configured" && nginxVerification?.state === "unavailable") {
     state = "awaiting_verification";
     error = "nginx_live_unavailable";
+  } else if (row.layer === "cloudflare" && state === "configured" && edgeReviewEnabled()) {
+    const connection = cfConnection.settings();
+    if (connection.zoneId && row.target !== connection.zoneId) {
+      state = "drift";
+      error = "zone_changed";
+    } else if (Date.now() - new Date(row.checkedAt || 0).getTime() > 2 * edgeReviewInterval) {
+      state = "awaiting_verification";
+      error = "edge_readback_stale";
+    }
   }
   const configured = state === "configured" && !row.pending;
   const knownEmpty =
@@ -1516,6 +1555,7 @@ function observedProviders(host, revision, deliveries, intents = [], tasks = [],
         ? status.cloudflare
         : status.nginx.nodes.find(node => node.target === intent.target);
     if (!job || !item || item.verified === intent.revision) continue;
+    item.job = { status: job.status, attempts: job.attempts, maxAttempts: job.maxAttempts, leaseUntil: job.leaseUntil };
     if (["failed", "cancelled"].includes(job.status) && item.state === "pending") item.state = "failed";
     if (job.status === "retry" && !item.retryAt) item.retryAt = job.runAt;
     if (!item.error && typeof job.lastError === "string" && job.lastError.startsWith("url_blocklist."))
@@ -1960,6 +2000,90 @@ function tickAutomation() {
       automationRun = null;
     });
   return automationRun;
+}
+
+function tickEdgeReview() {
+  if (edgeReviewRun || stopped || !edgeReviewEnabled()) return edgeReviewRun;
+  const now = Date.now();
+  if (now < nextEdgeReview || !cache.redisStatus().connected) return;
+  nextEdgeReview = now + 60000;
+  edgeReviewRun = (async () => {
+    const connection = cfConnection.settings();
+    if (!connection.enabled || !connection.hasToken || !/^[a-f0-9]{32}$/.test(connection.zoneId)) return;
+    // The scheduler lease admits at most one provider read per minute across the Fleet.
+    if (!(await maintenanceSlot("edge-review", 60))) return;
+    await withPublishLock(async guard => {
+      const row = await Delivery.findOne({
+        layer: "cloudflare",
+        site: { $in: managedHosts() },
+        target: connection.zoneId,
+        state: { $in: ["configured", "drift", "failed", "rolled_back"] },
+        pending: null,
+        $and: [
+          { $or: [{ checkedAt: null }, { checkedAt: { $lte: new Date(now - edgeReviewInterval) } }] },
+          { $or: [{ retryAt: null }, { retryAt: { $lte: new Date(now) } }] }
+        ]
+      })
+        .sort({ checkedAt: 1, _id: 1 })
+        .lean()
+        .maxTimeMS(1500);
+      if (!row) return;
+      const current = await head();
+      const revision = current.intents?.find(item => item.layer === "cloudflare" && item.host === row.site)?.revision;
+      guard.assert();
+      await cloudflareDelivery.observe(
+        row.site,
+        {
+          _id: revision ?? current._id,
+          rules: automation.effectiveRules(current.rules, current.holds)
+        },
+        false,
+        undefined,
+        row.target
+      );
+      notify(current._id);
+    });
+  })()
+    .catch(error => {
+      if (!["operation_lock_busy", "CACHE_REDIS_UNAVAILABLE"].includes(error.code))
+        logger.warn("security.url_blocklist_edge_review_failed", { code: error.i18nKey || error.code });
+    })
+    .finally(() => {
+      edgeReviewRun = null;
+    });
+  return edgeReviewRun;
+}
+
+async function maintenanceSlot(name, seconds) {
+  const result = await cache.runSharedScript(
+    namespace,
+    "return redis.call('SET',KEYS[1],'1','NX','EX',tonumber(ARGV[1])) and 1 or 0",
+    [name],
+    [seconds]
+  );
+  return result === 1;
+}
+
+function tickRetentionReview() {
+  if (retentionReview || stopped || !configuredSwitch("URL_BLOCKLIST_V2_RETENTION_PREVIEW", "retention_preview"))
+    return retentionReview;
+  const now = Date.now();
+  if (now < nextRetentionReview || !cache.redisStatus().connected) return;
+  nextRetentionReview = now + 60000;
+  retentionReview = (async () => {
+    if (!(await maintenanceSlot("retention-review", 86400))) return;
+    const plan = await history.retentionPreview(await head(), now);
+    const metadata = { revision: plan.revision, state: plan.state, candidates: plan.candidates.length };
+    const action = "security.url_blocklist_history_preview";
+    await audit.operation({}, { action, resource: "url-blocklist", metadata }, () => metadata);
+  })()
+    .catch(error =>
+      logger.warn("security.url_blocklist_retention_review_failed", { code: error.i18nKey || error.code })
+    )
+    .finally(() => {
+      retentionReview = null;
+    });
+  return retentionReview;
 }
 
 async function runDelivery(intent, job) {

@@ -813,6 +813,7 @@
     "test/unit/ui2-metronic-nav.test.js",
     "test/unit/ui3-table-contract.test.js",
     "test/unit/update-notes.test.js",
+    "test/unit/url-blocklist-collector.test.js",
     "test/unit/url-blocklist-delivery.test.js",
     "test/unit/url-blocklist-v2.test.js",
     "test/unit/url-blocklist.test.js",

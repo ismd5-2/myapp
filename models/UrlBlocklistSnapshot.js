@@ -11,7 +11,7 @@ const rule = new mongoose.Schema(
     enabled: Boolean,
     source: String,
     reason: String,
-    matchType: { type: String, enum: ["exact", "prefix", "wildcard"] },
+    matchType: { type: String, enum: ["exact", "prefix", "wildcard", "regex"] },
     caseSensitive: Boolean,
     expiresAt: Date,
     expiredAt: Date,

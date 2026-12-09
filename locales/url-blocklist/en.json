@@ -1,0 +1,19 @@
+{
+  "url_blocklist": {
+    "stats_partial_count": "{{count}} observed · partial",
+    "stats_partial_coverage": "Some intervals or sources have incomplete coverage.",
+    "stats_data_as_of": "Source data as of {{time}}",
+    "stats_reason_edge_not_configured": "The provider connection is unavailable.",
+    "stats_reason_edge_readback_missing": "No verified Blocklist delivery for the selected source.",
+    "stats_reason_analytics_read_failed": "Cloudflare Analytics did not return usable data. Check Analytics Read and the zone connection.",
+    "stats_reason_collector_unavailable": "The Nginx collector has no current snapshot.",
+    "stats_reason_redis_unavailable": "System statistics could not be read from Redis.",
+    "match_regex": "Regular expression (RE2)",
+    "regex_help": "Select a hostname and start with a literal segment, for example /files/[a-z]+\\.zip. RE2 matches the whole path in the System layer. Each hostname can hold up to 16 expressions.",
+    "regex_limit": "Limit reached: 16 regular expressions per hostname or 128 per snapshot.",
+    "edge_readback_stale": "Cloudflare configuration has not been checked recently",
+    "delivery_attempts": "Delivery attempt {{current}}/{{total}}",
+    "delivery_lease": "Worker lease until {{time}}"
+  },
+  "guideSteps": "For a regular expression, select RE2 and start with a literal segment such as /files/. The System layer matches the full path. Check that all serving nodes report capability 7. In Statistics, partial means some sources or part of the interval could be counted."
+}
