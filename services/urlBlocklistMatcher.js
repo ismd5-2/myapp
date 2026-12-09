@@ -1,3 +1,5 @@
+const regex = require("./urlBlocklistRegex");
+
 const layers = Object.freeze(["system", "nginx", "cloudflare"]);
 const methods = Object.freeze(["*", "GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS", "CONNECT", "TRACE"]);
 const pathPattern = /^\/(?:[A-Za-z0-9._~-]+\/)*[A-Za-z0-9._~-]*$/;
@@ -36,6 +38,7 @@ function requestPath(target) {
 
 const protectedAdvanced =
   /^\/(?:api|addons|account|wallet|checkout|payments?|webhooks?|callbacks?)(?:\/|$)|\/(?:webhooks?|hooks?|callbacks?|ipn)(?:\/|$)/i;
+const nativeShare = /^\/share(?:\/|$)/i;
 
 function v2Only(rule) {
   return !edgeCompatible(rule) || Boolean(rule.expiresAt);
@@ -56,6 +59,7 @@ function partialWildcard(rule) {
 }
 
 function validRulePath(path, matchType) {
+  if (matchType === "regex") return regex.valid(path);
   if (matchType === "wildcard") {
     if (typeof path !== "string") return false;
     const star = path.indexOf("*");
@@ -67,10 +71,10 @@ function validRulePath(path, matchType) {
   return ["exact", "prefix", undefined].includes(matchType) && validPath(path);
 }
 
-function protectedRule(rule) {
+function protectedRule(rule, includeNativeShare = true) {
   if (protectedRoute(rule.path)) return true;
   if (!v2Only(rule)) return false;
-  return protectedAdvanced.test(rule.path);
+  return protectedAdvanced.test(rule.path) || (includeNativeShare && nativeShare.test(rule.path));
 }
 
 function active(rule, now) {
@@ -103,6 +107,7 @@ function appendPartialWildcard(index, path, rule) {
 }
 
 function compile(rules, whitelist = []) {
+  if (!regex.withinLimits(rules)) throw new Error("url_blocklist_regex_limit");
   const hosts = new Map();
   for (const rule of rules) {
     if (!rule.enabled || !rule.layers.includes("system")) continue;
@@ -112,13 +117,16 @@ function compile(rules, whitelist = []) {
       append(host.legacy, rule.path, rule);
       continue;
     }
-    if (!validRulePath(rule.path, rule.matchType) || protectedRule(rule)) continue;
+    const pattern = rule.matchType === "regex" ? regex.compile(rule.path, rule.caseSensitive) : null;
+    if (!(rule.matchType === "regex" ? pattern : validRulePath(rule.path, rule.matchType)) || protectedRule(rule))
+      continue;
     if (!host.advanced) {
       host.advanced = {
         exact: [new Map(), new Map()],
         wildcard: [new Map(), new Map()],
         partial: [new Map(), new Map()],
-        prefix: [new Map(), new Map()]
+        prefix: [new Map(), new Map()],
+        regex: new Map()
       };
     }
     const fold = rule.caseSensitive === false;
@@ -126,7 +134,11 @@ function compile(rules, whitelist = []) {
     if (rule.expiresAt && !Number.isFinite(expiresAt)) continue;
     const key = fold ? rule.path.toLowerCase() : rule.path;
     const compiled = { ...rule, expiresAt };
-    if (partialWildcard(rule)) appendPartialWildcard(host.advanced.partial[Number(fold)], key, compiled);
+    if (pattern) {
+      let scoped = host.advanced.regex.get(pattern.prefix);
+      if (!scoped) host.advanced.regex.set(pattern.prefix, (scoped = []));
+      scoped.push({ rule: compiled, expression: pattern });
+    } else if (partialWildcard(rule)) appendPartialWildcard(host.advanced.partial[Number(fold)], key, compiled);
     else append(host.advanced[rule.matchType || "exact"][Number(fold)], key, compiled);
   }
   for (const exception of whitelist) {
@@ -189,6 +201,17 @@ function matchAdvanced(index, path, method, now) {
       const candidate = withSlash || candidates("prefix", path.slice(0, end), folded.slice(0, end));
       if (candidate) return candidate;
     }
+  }
+  if (index.regex.size) {
+    const end = folded.indexOf("/", 1);
+    const prefix = end === -1 ? "" : folded.slice(1, end);
+    const match = index.regex
+      .get(prefix)
+      ?.find(
+        ({ rule, expression }) =>
+          (rule.method === method || rule.method === "*") && active(rule, now) && expression.test(path)
+      );
+    if (match) return match.rule;
   }
   return null;
 }

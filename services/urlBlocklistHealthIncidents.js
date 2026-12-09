@@ -4,12 +4,15 @@ const Incident = require("../models/Incident");
 const incidents = require("./incidents");
 const lock = require("./operationLock");
 const runtime = require("./runtimeIdentity");
+const flags = require("./featureFlags");
 
 function readings(health) {
   if (health.status === "unknown") return {};
+  const edge = health.evidence?.edge;
   return {
     policy: health.reason || (health.verified == null ? "revision_unavailable" : false),
-    counter: health.counter === "local" ? "local_counter" : health.counter === "redis" ? false : undefined
+    counter: health.counter === "local" ? "local_counter" : health.counter === "redis" ? false : undefined,
+    edge: edge && (edge.nginx.drift || edge.cloudflare.drift ? "edge_drift" : false)
   };
 }
 
@@ -20,7 +23,7 @@ function createObserver(write) {
     if (pending) return pending;
     pending = (async () => {
       const current = readings(health);
-      for (const component of ["policy", "counter"]) {
+      for (const component of ["policy", "counter", "edge"]) {
         const signal = current[component];
         const sample = state.get(component) || { settled: undefined, count: 0 };
         if (signal === undefined || signal === sample.settled) {
@@ -54,11 +57,13 @@ function createObserver(write) {
 
 const titles = {
   policy: "URL Blocklist revision check degraded",
-  counter: "URL Blocklist sensitive-path counter using local fallback"
+  counter: "URL Blocklist sensitive-path counter using local fallback",
+  edge: "URL Blocklist edge configuration drift detected"
 };
 const actions = {
   policy: "Check Fleet revision, Redis connectivity and MongoDB availability in System Health.",
-  counter: "Check Redis connectivity and command timeouts in System Health."
+  counter: "Check Redis connectivity and command timeouts in System Health.",
+  edge: "Compare live Nginx and Cloudflare state in the URL Blocklist edge tab."
 };
 
 async function save(component, signal, revision) {
@@ -99,8 +104,10 @@ async function save(component, signal, revision) {
 }
 
 const observe = createObserver(save);
-function tick(health) {
-  if (process.env.URL_BLOCKLIST_V2_HEALTH_INCIDENTS === "true") return observe(health());
+async function tick(health) {
+  const override = process.env.URL_BLOCKLIST_V2_HEALTH_INCIDENTS;
+  if (override === undefined ? flags.enabled("url_blocklist.health_incidents") : override === "true")
+    return observe(await health());
 }
 
 module.exports = { createObserver, tick };

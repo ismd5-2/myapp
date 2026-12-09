@@ -369,6 +369,7 @@ test("Cloudflare aggregates only owned block IDs and aligns 24h and 7d buckets",
     target: zoneId,
     owner: "managed",
     observed: {
+      analyticsSince: new Date("2026-12-09T02:00:00Z"),
       rules: [
         { id, ref: "managed_1", action: "block" },
         { id: ignore, ref: "manual", action: "block" }
@@ -414,11 +415,86 @@ test("Cloudflare aggregates only owned block IDs and aligns 24h and 7d buckets",
     hourly.hourly.slice(-3).map(point => point.count),
     [0, 6, 5]
   );
+  assert.equal(hourly.hourly.at(-4).count, null);
+  assert.equal(hourly.hourly.at(-3).coverage, "complete");
+  assert.equal(hourly.hourly.at(-1).coverage, "partial");
   await analytics.cloudflare([host], now + 1000, "24h");
   assert.equal(request.mock.callCount(), 1);
   const daily = await analytics.cloudflare([host], now, "7d");
   assert.equal(daily.series.length, 7);
   assert.equal(daily.series.at(-1).count, 11);
+  const combined = await analytics.cloudflare([host, "offline.example.test"], now, "24h");
+  assert.equal(combined.hourly.at(-3).count, null);
+  assert.equal(combined.hourly.at(-2).count, 6);
+  assert.equal(combined.hourly.at(-2).coverage, "partial");
+  assert.equal(combined.expectedSources, 2);
+  delete row.observed.analyticsSince;
+  const olderReceipt = await analytics.cloudflare([host], now, "24h");
+  assert.equal(olderReceipt.hourly.at(-3).count, null);
+  assert.equal(olderReceipt.hourly.at(-2).coverage, "partial");
   row.pending = { revision: 2 };
-  assert.deepEqual(await analytics.cloudflare([host], now, "24h"), { state: "unavailable" });
+  assert.deepEqual(await analytics.cloudflare([host], now, "24h"), {
+    state: "unavailable",
+    reason: "edge_readback_missing"
+  });
+});
+
+test("Nginx fills zeros only for closed intervals with a verified, uninterrupted collector", async t => {
+  const analytics = require("../../services/urlBlocklistEdgeStats");
+  const bridge = require("../../services/adminHostBridge");
+  const now = Date.now();
+  const hour = Math.floor(now / 3600000);
+  const site = "coverage-nginx.example.test";
+  const digest = "d".repeat(64);
+  const row = {
+    site,
+    layer: "nginx",
+    target: "coverage-fixture",
+    state: "configured",
+    verified: 9,
+    checkedAt: new Date((hour - 2) * 3600000),
+    observed: { digest }
+  };
+  t.mock.method(Delivery, "find", () => ({
+    select() {
+      return this;
+    },
+    limit() {
+      return this;
+    },
+    lean() {
+      return this;
+    },
+    async maxTimeMS() {
+      return [row];
+    }
+  }));
+  t.mock.method(bridge, "run", async () => ({
+    asOf: Math.floor(now / 1000),
+    coverageSince: (hour - 2) * 3600,
+    hours: { [hour - 3]: 3 },
+    configuration: {
+      state: "observed",
+      revision: 9,
+      digest,
+      checkedAt: Math.floor(now / 1000),
+      worker: { revision: 9, blocked: true }
+    }
+  }));
+  const result = await analytics.nginx([site], now, "24h");
+  assert.deepEqual(
+    result.hourly.slice(-5).map(point => [point.count, point.coverage]),
+    [
+      [null, "unknown"],
+      [3, "partial"],
+      [0, "complete"],
+      [0, "complete"],
+      [null, "unknown"]
+    ]
+  );
+  const combined = await analytics.nginx([site, "no-collector.example.test"], now, "24h");
+  assert.equal(combined.hourly.at(-2).count, null);
+  assert.equal(combined.hourly.at(-4).count, 3);
+  assert.equal(combined.availableSources, 1);
+  assert.equal(combined.expectedSources, 2);
 });

@@ -17,6 +17,38 @@ const host = "www.example.test";
 const xmlrpc = { host, path: "/xmlrpc.php", method: "*", layers: ["system"], enabled: true };
 const hello = { ...xmlrpc, path: "/api/hello", method: "POST" };
 
+test("RE2 expressions are scoped, anchored, method-aware and resource bounded", () => {
+  const regex = require("../../services/urlBlocklistRegex");
+  const source = String.raw`/files/[a-z]+\.zip`;
+  const broad = { ...xmlrpc, path: "/files/.+", matchType: "regex" };
+  const table = matcher.compile([{ ...xmlrpc, method: "GET", path: source, matchType: "regex", caseSensitive: false }]);
+  assert.equal(matcher.matches(host, "GET", "/FILES/demo.ZIP?view=1", table), true);
+  for (const path of [
+    "/other/demo.zip",
+    "/files/sub/demo.zip",
+    "/files/demo.zip/",
+    "/files/demo.zip.bak",
+    "/files/%61.zip"
+  ])
+    assert.equal(matcher.matches(host, "GET", path, table), false, path);
+  assert.equal(matcher.matches(host, "POST", "/files/demo.zip", table), false);
+  assert.equal(matcher.matches(host, "GET", "/files/hooks/private", matcher.compile([broad])), false);
+  assert.equal(matcher.protectedRule({ ...broad, path: "/share/.+" }), true);
+  assert.equal(matcher.protectedRule({ ...xmlrpc, path: "/share/manual" }), false);
+  for (const path of [
+    "/.*/x",
+    "/files/(?=a)a",
+    String.raw`/files/(a)\1`,
+    "/files/a)|(?:b",
+    "/files/(?i)a",
+    "/files/a{999}"
+  ])
+    assert.equal(matcher.validRulePath(path, "regex"), false, path);
+  const tooMany = Array.from({ length: 17 }, (_, i) => ({ ...broad, path: `/files/item${i}` }));
+  assert.equal(regex.withinLimits(tooMany), false);
+  assert.throws(() => matcher.compile(tooMany), /regex_limit/);
+});
+
 test("exact paths preserve case, escapes and trailing slashes; ports and DNS case are normalized", () => {
   const table = matcher.compile([xmlrpc, hello]);
   for (const target of ["/xmlrpc.php", "/xmlrpc.php?query=1", "http://WWW.EXAMPLE.TEST/xmlrpc.php?q=1"])

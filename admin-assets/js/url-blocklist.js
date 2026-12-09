@@ -684,6 +684,11 @@ window.renderUrlBlocklist = panel => {
           );
         }
         if (source?.estimated) card.append(node("span", t("stats_estimated"), "d-block text-muted fs-8"));
+        if (points.some(point => point.coverage === "partial") || source?.availableSources < source?.expectedSources)
+          card.append(node("span", t("stats_partial_coverage"), "d-block text-muted fs-8"));
+        if (source?.asOf)
+          card.append(node("span", t("stats_data_as_of", { time: time(source.asOf) }), "d-block text-muted fs-8"));
+        if (source?.reason) card.append(node("span", t("stats_reason_" + source.reason), "d-block text-muted fs-8"));
         card.dataset.blockSource = layer;
         item.append(card);
         statsSources.append(item);
@@ -700,7 +705,8 @@ window.renderUrlBlocklist = panel => {
       const points = sources[active[0]][range].map(point => labels.format(new Date(point.hour || point.day)));
       const series = active.map(layer => ({
         name: getLayer(layer),
-        data: sources[layer][range].map(point => (point.sampled ? point.count : null))
+        data: sources[layer][range].map(point => (point.sampled ? point.count : null)),
+        coverage: sources[layer][range].map(point => point.coverage)
       }));
       const table = node("table", "", "table table-sm mb-0");
       const heading = table.createTHead().insertRow();
@@ -711,7 +717,12 @@ window.renderUrlBlocklist = panel => {
         row.insertCell().textContent = point;
         for (const item of series) {
           const value = item.data[index];
-          row.insertCell().textContent = value === null ? t("stats_empty") : formatCount(value);
+          row.insertCell().textContent =
+            value === null
+              ? t("stats_empty")
+              : item.coverage[index] === "partial"
+                ? t("stats_partial_count", { count: formatCount(value) })
+                : formatCount(value);
         }
       });
       statsTable.replaceChildren(table);
@@ -1246,7 +1257,9 @@ window.renderUrlBlocklist = panel => {
       return checkbox;
     });
     const advanced = data.advancedPolicy || rule?.matchType || rule?.caseSensitive === false || rule?.expiresAt;
-    const matchType = select(["exact", "prefix", "wildcard"], rule?.matchType || "exact", key => t("match_" + key));
+    const matchType = select(["exact", "prefix", "wildcard", "regex"], rule?.matchType || "exact", key =>
+      t("match_" + key)
+    );
     const caseSensitive = node("input", "", "form-check-input");
     caseSensitive.type = "checkbox";
     caseSensitive.checked = rule?.caseSensitive !== false;
@@ -1280,12 +1293,17 @@ window.renderUrlBlocklist = panel => {
     );
     if (advanced) {
       const wildcardHelp = node("p", t("wildcard_help"), "text-muted fs-8");
-      const updateWildcardHelp = () => (wildcardHelp.hidden = matchType.value !== "wildcard");
-      matchType.addEventListener("change", updateWildcardHelp);
-      updateWildcardHelp();
+      const regexHelp = node("p", t("regex_help"), "text-muted fs-8");
+      const updateHelp = () => {
+        wildcardHelp.hidden = matchType.value !== "wildcard";
+        regexHelp.hidden = matchType.value !== "regex";
+      };
+      matchType.addEventListener("change", updateHelp);
+      updateHelp();
       body.append(
         field(t("match_type"), matchType),
         wildcardHelp,
+        regexHelp,
         field(t("case_sensitive"), caseSensitive),
         expirationField(expires)
       );
@@ -1606,6 +1624,10 @@ window.renderUrlBlocklist = panel => {
       item.configEmpty ? t("edge_empty_confirmed") : "",
       item.error ? t(item.error) : "",
       item.retryAt && Date.parse(item.retryAt) > Date.now() ? t("retry_after", { time: time(item.retryAt) }) : "",
+      item.job?.maxAttempts ? t("delivery_attempts", { current: item.job.attempts, total: item.job.maxAttempts }) : "",
+      item.job?.status === "running" && item.job.leaseUntil
+        ? t("delivery_lease", { time: time(item.job.leaseUntil) })
+        : "",
       item.state === "unknown" && item.pending
         ? t("may_still_block")
         : item.previousActive

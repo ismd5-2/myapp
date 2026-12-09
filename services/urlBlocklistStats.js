@@ -89,7 +89,8 @@ async function overview(host, now = Date.now(), period = "7d") {
   const edge = { nginx: "unavailable", cloudflare: "unavailable" };
   const local = { lastFlushedAt, dropped, buffered: pending.size };
   if (!enabled()) return { system: { state: "disabled" }, edge };
-  if (!cache.redisStatus().connected) return { system: { state: "unavailable", ...local }, edge };
+  if (!cache.redisStatus().connected)
+    return { system: { state: "unavailable", reason: "redis_unavailable", ...local }, edge };
   const today = Math.floor(now / dayMs);
   const days = Array.from({ length: 7 }, (_, index) => today - 6 + index);
   const hourKeys = period === "24h" ? ["hours-" + (today - 1), "hours-" + today] : [];
@@ -121,7 +122,7 @@ async function overview(host, now = Date.now(), period = "7d") {
         const previous = totals.get(key);
         totals.set(key, { host: itemHost, ruleId, method, count: hits + (previous?.count || 0) });
       }
-      return { day: new Date(day * dayMs).toISOString().slice(0, 10), count, sampled };
+      return { day: new Date(day * dayMs).toISOString().slice(0, 10), count: sampled ? count : null, sampled };
     });
     const top = [...totals.values()].sort((left, right) => right.count - left.count).slice(0, 25);
     const hours = new Map();
@@ -136,12 +137,16 @@ async function overview(host, now = Date.now(), period = "7d") {
     const hourly = hourKeys.length
       ? Array.from({ length: 24 }, (_, index) => {
           const hour = lastHour - 23 + index;
-          return { hour: new Date(hour * hourMs).toISOString(), count: hours.get(hour) || 0, sampled: hours.has(hour) };
+          return {
+            hour: new Date(hour * hourMs).toISOString(),
+            count: hours.get(hour) ?? null,
+            sampled: hours.has(hour)
+          };
         })
       : [];
     return { system: { state: "observed", series, hourly, top, ...local }, edge };
   } catch {
-    return { system: { state: "unavailable", ...local }, edge };
+    return { system: { state: "unavailable", reason: "redis_unavailable", ...local }, edge };
   }
 }
 
