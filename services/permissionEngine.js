@@ -14,6 +14,9 @@ const CORE_GRANTS = [
   "nginx.config.read",
   "nginx.config.write",
   "nginx.install",
+  "cloudflare.read",
+  "cloudflare.dns.write",
+  "cloudflare.cache.purge",
 
   "android.read",
   "android.write",
@@ -353,7 +356,11 @@ function forRequest(req) {
   if (/^\/api\/admin\/vps(?:\/|$)/i.test(url)) return null;
   if (/^\/api\/admin\/core\/operations(?:\/|$)/i.test(url)) return null;
   // These routers authorize each resource/action explicitly; they are not system-wide write APIs.
-  if (/^\/api\/admin\/(?:document-templates|operation-inspector|repair-dispatch|management)(?:\/|$)/i.test(url))
+  if (
+    /^\/api\/admin\/(?:document-templates|studio-transfer|operation-inspector|repair-dispatch|management)(?:\/|$)/i.test(
+      url
+    )
+  )
     return null;
   if (/^\/api\/admin\/system\/health\/smtp\/history$/.test(url)) return "system.read";
   if (/^\/api\/admin\/system\/health\/smtp\/acknowledge$/.test(url)) return "system.write";
@@ -390,6 +397,13 @@ function forRequest(req) {
     return "database.write";
   }
   if (req.method === "POST" && /^\/api\/admin\/system\/logs\/compare\/?$/.test(url)) return "system.read";
+  if (
+    req.method === "POST" &&
+    /^\/api\/admin\/security-defense\/url-blocklist\/(?:preview|edge\/inspect|whitelist\/preview|suggestions\/preview)\/?$/.test(
+      url
+    )
+  )
+    return "security.read";
   if (/\/cron\/preview$/.test(url) && req.method === "POST") return "cron.read";
   if (/\/core\/retention\/[^/]+\/preview$/.test(url) && req.method === "POST") return "retention.read";
   const read =

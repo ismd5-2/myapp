@@ -1,29 +1,6 @@
 "use strict";
 (() => {
-  const ACTIVE_STATUSES = [
-    "scheduled",
-    "queued",
-    "running",
-    "waiting",
-    "blocked",
-    "retrying",
-    "rolling_back",
-    "timed_out",
-    "interrupted",
-    "unknown"
-  ];
-  const STATUS_COLORS = {
-    scheduled: "info",
-    queued: "warning",
-    running: "primary",
-    waiting: "warning",
-    blocked: "danger",
-    retrying: "warning",
-    rolling_back: "info",
-    timed_out: "danger",
-    interrupted: "danger",
-    unknown: "secondary"
-  };
+  const LIMIT = 10;
 
   window.mountTaskCenterHeader = ({ root, hasGrant } = {}) => {
     const App = window.App;
@@ -38,7 +15,7 @@
     const navbar = document.querySelector("#kt_app_header .app-navbar");
     if (!navbar || navbar.querySelector("[data-task-center-header]")) return () => {};
 
-    const t = key => App.t(`frontend.task_center_v2.${key}`);
+    const t = (key, vars) => App.t(`frontend.task_center_v2.${key}`, vars);
     const node = (tag, text = "", className = "") => {
       const element = document.createElement(tag);
       element.textContent = text == null ? "" : String(text);
@@ -68,7 +45,7 @@
     toggle.setAttribute("aria-controls", panel.id);
 
     const panelHeader = node("div", "", "d-flex align-items-start justify-content-between gap-3 p-4 border-bottom");
-    const heading = node("h2", t("title"), "fs-6 fw-bold mb-0");
+    const heading = node("h2", t("running_tasks"), "fs-6 fw-bold mb-0");
     const connection = node("div", "", "d-flex align-items-center gap-2 text-muted fs-8");
     const connectionDot = node("span", "", "bullet bullet-dot bg-warning h-8px w-8px");
     connectionDot.setAttribute("aria-hidden", "true");
@@ -83,38 +60,35 @@
     refreshButton.setAttribute("aria-label", t("refresh"));
     panelHeader.append(headingBlock, refreshButton);
 
-    const metrics = node("div", "", "d-flex flex-wrap gap-4 px-4 py-3 border-bottom");
-    const metricValues = {};
-    for (const key of ["active", "stale", "failed24h"]) {
-      const metric = node("div", "", "d-flex flex-column");
-      const value = node("strong", "—", "fw-bold text-gray-900");
-      value.dataset.taskCenterHeaderMetric = key;
-      const label = node("span", t(key), "text-muted fs-8");
-      metric.append(value, label);
-      metrics.append(metric);
-      metricValues[key] = value;
-    }
-
     const statusMessage = node("div", t("loading"), "px-4 pt-4 text-muted fs-8");
     statusMessage.setAttribute("role", "status");
     statusMessage.setAttribute("aria-live", "polite");
     const list = node("div", "", "list-group list-group-flush task-center-header-list px-3");
+    const listView = node("div");
+    const detailView = node("div", "", "p-4");
+    detailView.hidden = true;
+    detailView.dataset.taskCenterHeaderDetail = "1";
+    const backButton = node("button", t("header_back_to_running"), "btn btn-sm btn-light");
+    backButton.type = "button";
+    backButton.dataset.taskCenterHeaderBack = "1";
+    const detail = node("div", "", "mt-3");
+    detailView.append(backButton, detail);
     const footer = node("div", "", "p-3 border-top");
     const viewAll = node("a", t("header_view_all"), "btn btn-sm btn-light-primary w-100");
     viewAll.href = "/admin?tab=tasks";
     footer.append(viewAll);
-    panel.append(panelHeader, metrics, statusMessage, list, footer);
+    listView.append(list, footer);
+    panel.append(panelHeader, statusMessage, listView, detailView);
     host.append(toggle, panel);
     navbar.prepend(host);
 
     let disposed = false;
-    let connectionState = "offline";
     let liveRelease = null;
-    let requestGeneration = 0;
     let refreshController = null;
     let refreshTimer = null;
-    let pollTimer = null;
     let isOpen = false;
+    let selectedId = "";
+    let selectedLiveOnly = false;
     const active = () => !disposed && root.isConnected && host.isConnected;
     const close = (restoreFocus = false) => {
       if (!isOpen) return;
@@ -122,140 +96,156 @@
       panel.hidden = true;
       toggle.setAttribute("aria-expanded", "false");
       clearTimeout(refreshTimer);
-      clearTimeout(pollTimer);
-      refreshTimer = pollTimer = null;
-      requestGeneration++;
+      refreshTimer = null;
       refreshController?.abort();
       refreshController = null;
+      showList();
+      taskRows.reset();
       if (restoreFocus && active()) toggle.focus({ preventScroll: true });
+      scheduleRefresh();
     };
     const setConnection = state => {
-      connectionState = state;
       const color = state === "online" ? "success" : state === "offline" ? "danger" : "warning";
       connectionDot.className = "bullet bullet-dot bg-" + color + " h-8px w-8px";
       connectionText.textContent = t("connection_" + state);
     };
-    const number = value => {
-      const parsed = Number(value);
-      return Number.isFinite(parsed) ? Math.max(0, Math.floor(parsed)) : 0;
-    };
     const renderSummary = summary => {
-      const values = {
-        active: number(summary?.active),
-        stale: number(summary?.stale),
-        failed24h: number(summary?.failed24h)
-      };
-      for (const [key, value] of Object.entries(values)) metricValues[key].textContent = String(value);
-      badge.textContent = values.active > 99 ? "99+" : String(values.active);
-      badge.hidden = values.active === 0;
-      toggle.setAttribute("aria-label", t("title") + ", " + values.active + " " + t("active").toLowerCase());
+      const running = (Number(summary?.counts?.running) || 0) + (Number(summary?.liveRunning) || 0);
+      badge.textContent = running > 99 ? "99+" : String(running);
+      badge.hidden = running === 0;
+      toggle.setAttribute("aria-label", t("title") + ", " + t("header_running_count", { count: running }));
     };
-    const renderRows = items => {
-      list.replaceChildren();
-      if (!items.length) {
-        list.append(node("div", t("header_no_active"), "py-5 text-center text-muted fs-7"));
-        return;
-      }
-      for (const item of items.slice(0, 5)) {
-        const row = node("a", "", "list-group-item list-group-item-action border-0 px-1 py-3 task-center-header-row");
+    function renderProgress(container, task) {
+      const { phase, value, percent } = window.TaskCenterLive.progressView(task, t);
+      if (phase) container.append(node("span", phase, "d-block text-muted fs-8 mt-1 text-break"));
+      if (value) container.append(node("span", value, "d-block text-muted fs-8 mt-1"));
+      if (percent === null) return;
+      const progress = node("span", "", "progress h-5px mt-2");
+      const bar = node("span", "", "progress-bar bg-primary");
+      bar.style.width = percent + "%";
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-valuenow", String(percent));
+      bar.setAttribute("aria-valuemin", "0");
+      bar.setAttribute("aria-valuemax", "100");
+      bar.setAttribute("aria-label", t("progress"));
+      progress.append(bar);
+      container.append(progress);
+    }
+    const taskRows = window.TaskCenterLive.rowList(
+      list,
+      item => {
+        const row = node(
+          "button",
+          "",
+          "list-group-item list-group-item-action text-start border-0 px-1 py-3 task-center-header-row"
+        );
+        row.type = "button";
         row.dataset.taskCenterHeaderRow = item.id;
-        row.href = "/admin?tab=tasks&task=" + encodeURIComponent(item.id);
-        const top = node("div", "", "d-flex align-items-start justify-content-between gap-2");
-        const title = node("span", item.title || item.kind || t("unknown"), "fw-semibold text-gray-900 text-break");
-        const status = ACTIVE_STATUSES.includes(item.status) ? item.status : "unknown";
-        const color = STATUS_COLORS[status] || "secondary";
-        const statusBadge = node("span", t("status_" + status), "badge badge-light-" + color + " flex-shrink-0");
-        top.append(title, statusBadge);
-        row.append(top);
-        const { phase, value, percent } = window.TaskCenterLive.progressView(item, t);
-        if (phase) row.append(node("div", phase, "text-muted fs-8 mt-1 text-break"));
-        if (value) row.append(node("div", value, "text-muted fs-8 mt-1"));
-        if (percent !== null) {
-          const progress = node("div", "", "progress h-5px mt-2");
-          const bar = node("div", "", "progress-bar bg-" + color);
-          bar.style.width = percent + "%";
-          bar.setAttribute("role", "progressbar");
-          bar.setAttribute("aria-valuenow", String(percent));
-          bar.setAttribute("aria-valuemin", "0");
-          bar.setAttribute("aria-valuemax", "100");
-          bar.setAttribute("aria-label", t("progress"));
-          progress.append(bar);
-          row.append(progress);
-        }
-        row.addEventListener("click", event => {
-          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-          event.preventDefault();
-          close();
-          Promise.resolve(App.navigate(row.href)).catch(() => {});
+        row.append(
+          node("span", window.TaskCenterLive.taskTitle(item, t), "d-block fw-semibold text-gray-900 text-break")
+        );
+        renderProgress(row, item);
+        row.addEventListener("click", () => {
+          selectedId = item.id;
+          selectedLiveOnly = item.liveOnly === true;
+          renderDetail(item);
+          listView.hidden = true;
+          detailView.hidden = false;
+          backButton.focus({ preventScroll: true });
+          void refresh();
         });
-        list.append(row);
+        return row;
+      },
+      () => node("div", t("no_running_tasks"), "py-5 text-center text-muted fs-7")
+    );
+    const renderRows = items => {
+      const focusedId = document.activeElement?.dataset.taskCenterHeaderRow;
+      const rows = items.filter(item => item?.id && item.status === "running" && !item.isTerminal).slice(0, LIMIT);
+      taskRows.reconcile(rows);
+      if (focusedId && !taskRows.get(focusedId)) refreshButton.focus({ preventScroll: true });
+    };
+    function renderDetail(task) {
+      const title = node("h3", window.TaskCenterLive.taskTitle(task, t), "fs-5 fw-bold text-break");
+      const status = node("div", t("status_" + (task.status || "unknown")), "fw-semibold");
+      const fields = node("dl", "", "mt-3 mb-0");
+      const formatDate = value => (value ? App.formatDateTime(value) : "");
+      for (const [key, value] of [
+        ["kind", task.kind],
+        ["source", task.source || task.sourceNamespace],
+        ["native_id", task.sourceId],
+        ["started", formatDate(task.startedAt)],
+        ["heartbeat", formatDate(task.heartbeatAt || task.lastSeenAt)],
+        ["finished", formatDate(task.finishedAt)],
+        ["blocked_reason", task.blockedReason],
+        ["error", task.errorMessage || task.errorCode || (task.stage && task.message)]
+      ]) {
+        if (!value) continue;
+        fields.append(node("dt", t(key), "text-muted fs-8"), node("dd", value, "text-break mb-2"));
       }
-    };
-    const schedulePoll = delay => {
-      clearTimeout(pollTimer);
-      pollTimer = null;
-      if (!active() || !isOpen || document.hidden) return;
-      pollTimer = setTimeout(() => void refresh(), delay);
-    };
-    async function refresh({ includeList = isOpen } = {}) {
+      detail.replaceChildren(title, status);
+      renderProgress(detail, task);
+      detail.append(fields);
+    }
+    function showList({ restoreFocus = false } = {}) {
+      const id = selectedId;
+      selectedId = "";
+      selectedLiveOnly = false;
+      detailView.hidden = true;
+      listView.hidden = false;
+      detail.replaceChildren();
+      if (restoreFocus) (taskRows.get(id) || refreshButton).focus({ preventScroll: true });
+    }
+    async function refresh({ announce = true } = {}) {
       if (!active() || document.hidden) return;
-      const generation = ++requestGeneration;
       refreshController?.abort();
-      refreshController = new AbortController();
-      statusMessage.textContent = t("loading");
-      const params = new URLSearchParams({ status: ACTIVE_STATUSES.join(","), limit: "5" });
-      try {
-        const [summaryResponse, listResponse] = await Promise.all([
-          App.request("/api/admin/system/tasks/summary", { signal: refreshController.signal }),
-          includeList
-            ? App.request("/api/admin/system/tasks/list?" + params.toString(), { signal: refreshController.signal })
-            : Promise.resolve(null)
-        ]);
-        if (!active() || generation !== requestGeneration) return;
-        const summary = summaryResponse?.data || {};
-        renderSummary(summary);
-        if (listResponse) renderRows(Array.isArray(listResponse.data?.items) ? listResponse.data.items : []);
-        statusMessage.textContent = "";
-      } catch (error) {
-        if (!active() || generation !== requestGeneration || error?.name === "AbortError" || App.ui?.isAbort(error))
-          return;
-        statusMessage.textContent = t("load_error");
-      } finally {
-        if (active() && generation === requestGeneration) schedulePoll(connectionState === "online" ? 60000 : 15000);
+      const controller = new AbortController();
+      refreshController = controller;
+      const { signal } = controller;
+      const id = selectedId;
+      if (isOpen && announce) statusMessage.textContent = t("loading");
+      const [summary, content] = await Promise.allSettled([
+        App.request("/api/admin/system/tasks/summary", { signal }),
+        isOpen
+          ? App.request(
+              id
+                ? "/api/admin/system/tasks/" + encodeURIComponent(id) + "?preview=true"
+                : "/api/admin/system/tasks/list?status=running&limit=" + LIMIT + "&live=true",
+              { signal }
+            )
+          : Promise.resolve(null)
+      ]);
+      if (!active() || signal.aborted) return;
+      if (summary.status === "fulfilled") renderSummary(summary.value.data);
+      const finished = selectedLiveOnly && content.status === "rejected" && content.reason?.status === 404;
+      if (finished) {
+        taskRows.remove(id);
+        detail.replaceChildren(node("div", t("live_check_finished"), "text-muted"));
+      } else if (content.status === "rejected" && id) detail.replaceChildren();
+      else if (content.status === "fulfilled" && content.value) {
+        if (id) {
+          const task = content.value.data.task;
+          renderDetail(task);
+          if (task.status !== "running" || task.isTerminal) taskRows.remove(id);
+        } else {
+          const { items = [], liveItems = [] } = content.value.data || {};
+          renderRows([...liveItems, ...items]);
+        }
       }
+      statusMessage.textContent =
+        summary.status === "rejected" || (content.status === "rejected" && !finished) ? t("load_error") : "";
     }
     function scheduleRefresh() {
       if (!active() || document.hidden) return;
       clearTimeout(refreshTimer);
-      refreshTimer = setTimeout(() => void refresh(), 250);
+      refreshTimer = setTimeout(() => void refresh({ announce: false }), 250);
     }
-    const onLiveChanged = () => {
-      if (isOpen) scheduleRefresh();
-    };
-    const onLiveState = state => {
-      if (!active()) return;
-      setConnection(state);
-      if (!isOpen) return;
-      schedulePoll(state === "online" ? 60000 : 15000);
-      if (state === "online") scheduleRefresh();
-    };
-    const onLiveSnapshot = () => {
-      if (!active()) return;
-      setConnection("online");
-      if (isOpen) scheduleRefresh();
-    };
     const onVisibilityChange = () => {
       if (document.hidden) {
-        clearTimeout(pollTimer);
         clearTimeout(refreshTimer);
-        pollTimer = refreshTimer = null;
         refreshController?.abort();
-        refreshController = null;
-        requestGeneration++;
-        setConnection("offline");
         return;
       }
-      if (isOpen) void refresh();
+      scheduleRefresh();
     };
     const onOutsidePointer = event => {
       if (isOpen && !host.contains(event.target)) close();
@@ -278,6 +268,10 @@
       void refresh();
     });
     refreshButton.addEventListener("click", () => void refresh());
+    backButton.addEventListener("click", () => {
+      showList({ restoreFocus: true });
+      void refresh();
+    });
     viewAll.addEventListener("click", event => {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
@@ -288,18 +282,17 @@
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("visibilitychange", onVisibilityChange);
     liveRelease = window.TaskCenterLive?.acquire({
-      onChanged: onLiveChanged,
-      onState: onLiveState,
-      onSnapshot: onLiveSnapshot
+      onChanged: scheduleRefresh,
+      onState: setConnection,
+      onSnapshot: scheduleRefresh
     });
     if (!liveRelease) setConnection("offline");
+    void refresh();
 
     return () => {
       if (disposed) return;
       disposed = true;
-      requestGeneration++;
       clearTimeout(refreshTimer);
-      clearTimeout(pollTimer);
       refreshController?.abort();
       liveRelease?.();
       liveRelease = null;

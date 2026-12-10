@@ -170,8 +170,7 @@ test(
           require("../../middleware/rateLimit").reset();
           const context = await browser.createBrowserContext(),
             page = await context.newPage();
-          const clickCheckout = async () => {
-            const selector = "[data-shop-checkout]";
+          const clickVisibleControl = async selector => {
             await page.waitForFunction(
               sel => {
                 const button = document.querySelector(sel);
@@ -185,6 +184,7 @@ test(
             );
             await page.locator(selector).click();
           };
+          const clickCheckout = () => clickVisibleControl("[data-shop-checkout]");
           const userScripts = new Set();
           page.on("request", request => {
             if (request.resourceType() === "script") userScripts.add(new URL(request.url()).pathname);
@@ -248,11 +248,12 @@ test(
                 el => el.textContent === App.t("wallet.insufficient_balance")
               )
             );
+            await page.waitForSelector("[data-shop-checkout]:not(:disabled)");
             assert.equal(await Order.countDocuments(), 0);
             assert.equal((await page.$(depositLink)) !== null, true);
             const latest = await commerce.adminProduct({ user: users[0] }, p.id);
             await commerce.saveProduct({ user: users[0] }, p.id, { ...latest, price: 100 });
-            await page.locator("[data-shop-refresh]").click();
+            await clickVisibleControl("[data-shop-refresh]");
             await page.waitForFunction(() =>
               document.querySelector(".shop-cart-summary strong")?.textContent.includes("100")
             );
@@ -312,7 +313,7 @@ test(
                 return data;
               };
             });
-          await page.locator("[data-shop-checkout]").click();
+          await clickCheckout();
           await page.locator(".swal2-confirm").click();
           if (lang === "en" && width === 1280) {
             await page.waitForSelector("[data-recent-auth-password]", { visible: true });
@@ -323,11 +324,12 @@ test(
             await page.waitForFunction(() => Object.keys(sessionStorage).some(k => k.startsWith("shop-checkout:")));
             await page.waitForFunction(() => !document.querySelector("[data-shop-checkout]")?.disabled);
             const count = await Order.countDocuments();
+            assert.equal(new URL(page.url()).searchParams.get("tab"), "cart");
             await page.reload({ waitUntil: "domcontentloaded" });
-            await page.waitForSelector('[data-shop-tab="cart"]');
-            await page.locator('[data-shop-tab="cart"]').click();
-            await page.waitForSelector("[data-shop-checkout]");
-            await page.locator("[data-shop-checkout]").click();
+            await page.waitForFunction(
+              () => document.querySelector("[data-shop-checkout]")?.textContent === App.t("shop.retry")
+            );
+            await clickCheckout();
             await page.waitForSelector("[data-shop-order]");
             assert.equal(await Order.countDocuments(), count);
           } else await page.waitForSelector("[data-shop-order]");

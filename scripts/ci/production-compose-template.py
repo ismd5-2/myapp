@@ -47,6 +47,13 @@ TASK_JOURNAL_ENV = {
     "TASK_JOURNAL_HMAC_KEY_FILE": "/run/secrets/task_journal_hmac_key",
     "TASK_JOURNAL_EXTERNAL_VOLUME": "true",
 }
+CRAWLER_CONTROL_SOURCE = "/var/lib/quangit-website-crawler/control"
+CRAWLER_CONTROL_TARGET = "/crawler-control"
+CRAWLER_CONTROL_MOUNT = f"{CRAWLER_CONTROL_SOURCE}:{CRAWLER_CONTROL_TARGET}:ro"
+CRAWLER_ENV_PREFIX = "WEBSITE_CRAWLER_CHROMIUM_"
+CRAWLER_SOCKET_KEY = CRAWLER_ENV_PREFIX + "SOCKET"
+CRAWLER_SOCKET = CRAWLER_CONTROL_TARGET + "/chromium.sock"
+CRAWLER_USERS_KEY = CRAWLER_ENV_PREFIX + "USERS"
 IMAGE_VARS = {
     "app": "${QUANGIT_APP_IMAGE:?required}",
     "vps-manager": "${QUANGIT_APP_IMAGE:?required}",
@@ -108,6 +115,26 @@ def without_task_journal(services: dict) -> dict:
         }
     return result
 
+def without_crawler_pilot(app: dict) -> dict:
+    """Recognize the fixed, app-only Chromium pilot for one account."""
+    variables = app["environment"]
+    mounts = app["volumes"]
+    pilot = {key: value for key, value in variables.items() if key.startswith(CRAWLER_ENV_PREFIX)}
+    if not pilot and CRAWLER_CONTROL_MOUNT not in mounts:
+        return app
+    user = pilot.get(CRAWLER_USERS_KEY)
+    if (set(pilot) != {CRAWLER_SOCKET_KEY, CRAWLER_USERS_KEY}
+            or pilot.get(CRAWLER_SOCKET_KEY) != CRAWLER_SOCKET
+            or not isinstance(user, str) or not re.fullmatch(r"[a-f0-9]{24}", user)
+            or mounts.count(CRAWLER_CONTROL_MOUNT) != 1):
+        raise TemplateError("invalid Website Crawler pilot overlay")
+    return {
+        **app,
+        "environment": {key: value for key, value in variables.items() if key not in pilot},
+        "volumes": [mount for mount in mounts if mount != CRAWLER_CONTROL_MOUNT],
+    }
+
+
 def transform(source: dict) -> dict:
     if not isinstance(source, dict) or set(source) != ALLOWED_TOP_LEVEL:
         raise TemplateError("unexpected Compose top-level keys")
@@ -117,7 +144,7 @@ def transform(source: dict) -> dict:
     if not isinstance(services, dict) or set(services) != set(SERVICES):
         raise TemplateError("unexpected service inventory")
     services = without_task_journal(services)
-    services = {**services, "app": without_ci_observation(services["app"])}
+    services = {**services, "app": without_crawler_pilot(without_ci_observation(services["app"]))}
     source = {**source, "services": services}
     defs = source.get("volumes")
     if not isinstance(defs, dict) or not defs:

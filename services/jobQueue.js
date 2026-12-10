@@ -134,12 +134,15 @@ async function execute(job, guard) {
     succeeded = updated.matchedCount === 1;
     if (succeeded) publish({ id: String(job._id), status: "completed" });
   } catch (error) {
-    const terminal = job.attempts >= job.maxAttempts || error?.code === "job_runtime_timeout";
-    const retryDelay = Math.min(300000, 1000 * 2 ** Math.max(0, job.attempts - 1));
+    const cancelled = job.name === "storage.copy" && error?.code === "task_user_cancelled";
+    const terminal = cancelled || job.attempts >= job.maxAttempts || error?.code === "job_runtime_timeout";
+    const status = cancelled ? "cancelled" : terminal ? "failed" : "retry";
+    const backoff = Math.min(300000, 1000 * 2 ** Math.max(0, job.attempts - 1));
+    const retryDelay = Math.max(backoff, Math.min(30 * 86400000, Number(error?.retryDelayMs) || 0));
     // Token/expiry fencing prevents stale workers from completing or retrying newer runs.
     const updated = await CoreJob.updateOne(guard.filter(), {
       $set: {
-        status: terminal ? "failed" : "retry",
+        status,
         lastError: String(error?.message || error).slice(0, 2000),
         lockedAt: null,
         workerId: "",
@@ -149,7 +152,7 @@ async function execute(job, guard) {
         finishedAt: terminal ? new Date() : null
       }
     });
-    if (updated.matchedCount) publish({ id: String(job._id), status: terminal ? "failed" : "retry" });
+    if (updated.matchedCount) publish({ id: String(job._id), status });
   } finally {
     clearTimeout(deadline);
     guard.signal.removeEventListener("abort", onAbort);
@@ -365,7 +368,7 @@ async function retry(id) {
 
 async function cancel(id) {
   const result = await CoreJob.findOneAndUpdate(
-    { _id: id, status: { $in: ["queued", "retry"] } },
+    { _id: id, status: { $in: ["queued", "retry"] }, archivedAt: null },
     { $set: { status: "cancelled", finishedAt: new Date() } },
     { new: true }
   );

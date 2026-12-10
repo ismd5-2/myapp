@@ -8,18 +8,25 @@ function systemCiFile(): string
     return (getenv('SYSTEM_CI_STATE_FILE') ?: '/www/backup/app-updates/full-ci.json');
 }
 
-function systemCiRead(): array
+function systemCiRead(?array $source = null): array
 {
     $raw = is_file(systemCiFile()) ? file_get_contents(systemCiFile()) : '';
     $data = json_decode((string) $raw, true) ?: [];
     // Identical Git SHAs can exist in another repository; never borrow its cached runs or reservations.
-    $repository = releaseEvidenceRepository();
-    return ($data['repository'] ?? '') === $repository ? $data : [];
+    $source ??= releaseEvidenceSource();
+    return $source['repositoryId'] > 0 && ($data['repository'] ?? '') === $source['repository'] &&
+        ($data['repositoryId'] ?? PRODUCTION_REPOSITORY_ID) === $source['repositoryId'] &&
+        ($data['sourceRevision'] ?? null) === ($source['revision'] ?? null) ? $data : [];
 }
 
-function systemCiWrite(array $data): void
+function systemCiWrite(array $data, ?array $source = null): void
 {
-    $data['repository'] = releaseEvidenceRepository();
+    $current = releaseEvidenceSource();
+    $source ??= $current;
+    if ($source !== $current || $source['repositoryId'] < 1) throw new RuntimeException('current_source_mismatch');
+    $data['repository'] = $source['repository'];
+    $data['repositoryId'] = $source['repositoryId'];
+    $data['sourceRevision'] = $source['revision'] ?? null;
     $file = systemCiFile();
     if (!is_dir(dirname($file))) mkdir(dirname($file), 0700, true);
     $temp = $file . '.next';
@@ -28,9 +35,13 @@ function systemCiWrite(array $data): void
     rename($temp, $file);
 }
 
-function systemCiNormalize(array $runs, string $sha, array $request = [], ?int $now = null): array
+function systemCiNormalize(array $runs, string $sha, array $request = [], ?int $now = null, ?array $source = null): array
 {
     $now ??= time();
+    if ($source !== null) {
+        $runs = array_values(array_filter($runs, static fn (array $run): bool =>
+            ($run['repository']['id'] ?? null) === $source['repositoryId']));
+    }
     $matches = array_values(array_filter($runs, static fn(array $run): bool =>
         ($run['head_branch'] ?? '') === 'main' &&
         ($run['path'] ?? '') === '.github/workflows/full-ci.yml' &&
@@ -46,7 +57,7 @@ function systemCiNormalize(array $runs, string $sha, array $request = [], ?int $
             ? (int) $run['id'] === $request['retryRunId'] &&
                 (int) ($run['run_attempt'] ?? 1) <= $request['previousAttempt']
             : (int) $run['id'] <= (int) ($request['previousRunId'] ?? 0)));
-    $repository = releaseEvidenceRepository();
+    $repository = $source['repository'] ?? releaseEvidenceRepository();
     $base = ['available' => true, 'sha' => $sha, 'repository' => $repository, 'checkedAt' => gmdate('c', $now)];
     if ($pending) {
         return $base + [
@@ -189,14 +200,17 @@ function systemCiPreserveFailures(array $result, array $previous): array
 function systemCiStatus(string $sha, bool $force = false, ?callable $api = null, bool $persist = true): array
 {
     if (!preg_match('/^[0-9a-f]{40}$/', $sha)) throw new RuntimeException('invalid_target');
-    $cache = systemCiRead();
+    $source = releaseEvidenceSource();
+    if ($source['repositoryId'] < 1) return ['available' => false, 'sha' => $sha, 'status' => 'unavailable',
+        'conclusion' => null, 'reason' => 'current_source_mismatch'];
+    $cache = systemCiRead($source);
     if (($cache['sha'] ?? '') !== $sha) $cache = [];
     if (!$force && ($cache['sha'] ?? '') === $sha && time() - (int) ($cache['fetchedAt'] ?? 0) < 15)
         return $cache['result'] ?? [];
-    $api ??= 'releaseEvidenceWorkflowApi';
+    $api ??= static fn (string $path): array => releaseEvidenceWorkflowApi($path, source: $source);
     try {
         $data = $api('/actions/workflows/full-ci.yml/runs?per_page=20');
-        $result = systemCiJobs(systemCiFailures(systemCiNormalize($data['workflow_runs'] ?? [], $sha, $cache), $api), $api);
+        $result = systemCiJobs(systemCiFailures(systemCiNormalize($data['workflow_runs'] ?? [], $sha, $cache, source: $source), $api), $api);
     } catch (Throwable $e) {
         $result = [
             'available' => false, 'sha' => $sha, 'status' => 'unavailable', 'conclusion' => null,
@@ -211,19 +225,23 @@ function systemCiStatus(string $sha, bool $force = false, ?callable $api = null,
             'httpStatus' => $e->getCode()
         ];
     }
+    if ($source !== releaseEvidenceSource()) return ['available' => false, 'sha' => $sha, 'status' => 'unavailable',
+        'conclusion' => null, 'reason' => 'current_source_mismatch'];
     if ($persist) {
         $file = systemCiFile();
         if (!is_dir(dirname($file))) mkdir(dirname($file), 0700, true);
         $lock = fopen($file . '.lock', 'c');
         chmod($file . '.lock', 0600);
         if ($lock && flock($lock, LOCK_EX | LOCK_NB)) {
-            $latest = systemCiRead();
+            $latest = systemCiRead($source);
             if (($latest['sha'] ?? '') === $sha) $cache = $latest;
-            if ($result['available']) $result = systemCiPreserveFailures(systemCiNormalize($data['workflow_runs'] ?? [], $sha, $cache), $result);
-            systemCiWrite(array_merge($cache, ['sha' => $sha, 'fetchedAt' => time(), 'result' => $result]));
+            if ($result['available']) $result = systemCiPreserveFailures(
+                systemCiNormalize($data['workflow_runs'] ?? [], $sha, $cache, source: $source), $result);
+            systemCiWrite(array_merge($cache, ['sha' => $sha, 'fetchedAt' => time(), 'result' => $result]), $source);
             flock($lock, LOCK_UN);
         } elseif ($result['available']) {
-            $result = systemCiPreserveFailures(systemCiNormalize($data['workflow_runs'] ?? [], $sha, systemCiRead()), $result);
+            $result = systemCiPreserveFailures(
+                systemCiNormalize($data['workflow_runs'] ?? [], $sha, systemCiRead($source), source: $source), $result);
         }
         if ($lock) fclose($lock);
     }
@@ -238,7 +256,8 @@ function systemCiDispatch(string $sha, ?callable $api = null, int $retryRun = 0,
     $lock = fopen($file . '.lock', 'c');
     chmod($file . '.lock', 0600);
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) throw new RuntimeException('full_ci_busy');
-    $api ??= 'releaseEvidenceWorkflowApi';
+    $source = releaseEvidenceSource();
+    $api ??= static fn (string $path, ?array $body = null): array => releaseEvidenceWorkflowApi($path, $body, $source);
     try {
         $status = systemCiStatus($sha, true, $api, false);
         if (!$status['available']) throw new RuntimeException($status['reason'], (int) ($status['httpStatus'] ?? 0));
@@ -251,9 +270,10 @@ function systemCiDispatch(string $sha, ?callable $api = null, int $retryRun = 0,
         if ($retryRun > 0 && !$retrySame && !$retryPrevious)
             throw new RuntimeException('full_ci_retry_stale', 409);
         // Reserve before dispatch so an ambiguous HTTP timeout cannot cause an immediate duplicate.
-        $request = ['sha' => $sha, 'requestedAt' => time(), 'previousRunId' => max((int) ($status['runId'] ?? 0), (int) (systemCiRead()['previousRunId'] ?? 0))];
+        $request = ['sha' => $sha, 'requestedAt' => time(), 'previousRunId' => max((int) ($status['runId'] ?? 0),
+            (int) (systemCiRead($source)['previousRunId'] ?? 0))];
         if ($retrySame) $request += ['retryRunId' => $retryRun, 'previousAttempt' => $retryAttempt];
-        systemCiWrite($request);
+        systemCiWrite($request, $source);
         try {
             if ($retrySame) {
                 $api('/actions/runs/' . $retryRun . '/rerun-failed-jobs', ['enable_debug_logging' => false]);
@@ -265,7 +285,7 @@ function systemCiDispatch(string $sha, ?callable $api = null, int $retryRun = 0,
         } catch (Throwable $e) {
             $statusCode = $e->getCode();
             if (in_array($statusCode, [401, 403, 404, 422, 429], true)) {
-                systemCiWrite([]);
+                systemCiWrite([], $source);
                 $reason = match ($statusCode) {
                     401 => 'github_token_invalid', 403 => 'github_permission_denied',
                     404 => 'github_resource_not_found', 422 => 'github_validation_failed', 429 => 'github_rate_limited',
@@ -274,8 +294,8 @@ function systemCiDispatch(string $sha, ?callable $api = null, int $retryRun = 0,
             }
             throw new RuntimeException('full_ci_dispatch_unconfirmed', $statusCode);
         }
-        $result = systemCiNormalize([], $sha, $request);
-        systemCiWrite($request + ['result' => $result, 'fetchedAt' => time()]);
+        $result = systemCiNormalize([], $sha, $request, source: $source);
+        systemCiWrite($request + ['result' => $result, 'fetchedAt' => time()], $source);
         return ['started' => true, 'fullCi' => $result];
     } finally {
         flock($lock, LOCK_UN);

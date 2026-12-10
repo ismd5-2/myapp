@@ -122,10 +122,25 @@ async function runs(read = require("./systemUpdates").run, now = Date.now()) {
 }
 const jobsCache = new Map();
 const inFlight = new Map();
+async function exactRun(id, attempt, read = require("./systemUpdates").run) {
+  if (!/^[1-9]\d{0,14}$/.test(String(id)) || !/^[1-9]\d{0,3}$/.test(String(attempt)))
+    throw Error("ci_run_identity_invalid");
+  const data = await read("ci-economy-run " + id + " " + attempt);
+  if (data?.repositoryId === REPO_ID && data.run === null) return null;
+  if (
+    data?.repositoryId !== REPO_ID ||
+    !validRun(data.run) ||
+    data.run.id !== Number(id) ||
+    data.run.attempt !== Number(attempt)
+  )
+    throw Error("ci_run_identity_mismatch");
+  return data.run;
+}
 async function jobs(run, read = require("./systemUpdates").run) {
   const key = run.id + ":" + run.attempt;
   const old = jobsCache.get(key);
-  if (old && Date.now() - old.at < 300000) return old.data;
+  if (old && (old.terminal || run.status !== "completed") && Date.now() - old.at < (old.terminal ? 300000 : 30000))
+    return old.data;
   if (!inFlight.has(key))
     inFlight.set(
       key,
@@ -139,7 +154,7 @@ async function jobs(run, read = require("./systemUpdates").run) {
           data.jobs.length > 100
         )
           throw Error("ci_jobs_invalid");
-        jobsCache.set(key, { at: Date.now(), data });
+        jobsCache.set(key, { at: Date.now(), data, terminal: (data.status || run.status) === "completed" });
         if (jobsCache.size > 100) jobsCache.delete(jobsCache.keys().next().value);
         return data;
       })().finally(() => inFlight.delete(key))
@@ -349,6 +364,7 @@ module.exports = {
   mode,
   modes,
   runs,
+  exactRun,
   jobs,
   summarize,
   report,

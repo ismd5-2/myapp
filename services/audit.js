@@ -43,6 +43,9 @@ function changed(entry) {
     /* Persisted audit does not depend on socket delivery. */
   }
   require("./journalAlerts").afterAudit(entry);
+  const incidents = require("./defenseIncidents");
+  const signal = incidents.auditSignal(entry);
+  if (signal) void incidents.signal(...signal, entry);
 }
 async function record(req, details, { session = null, strict = false } = {}) {
   try {

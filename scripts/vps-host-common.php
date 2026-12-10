@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+const VF_PEER_READINESS_PORT = 39081;
 function vfError(string $code): void
 {
   throw new RuntimeException($code);
@@ -225,8 +226,41 @@ function vfImageInfo(string $image): array
     "config" => $doc["Config"] ?? [],
   ];
 }
-function vfReady(int $port, string $sha): array
+function vfPrivateReadiness(array $config): bool
 {
+  return ($config["Labels"]["com.quangit.private-readiness"] ?? "") === "1";
+}
+function vfReadinessReason(int $status, $body, $sha): ?string
+{
+  if ($status === 0) return "probe_unreachable";
+  if ($status === 429) return "probe_rate_limited";
+  if ($status === 503) {
+    if (($body["checks"]["mongodb"] ?? "") === "down") return "mongodb_not_ready";
+    if (($body["checks"]["realtime"] ?? "") === "down") return "realtime_not_ready";
+    if (($body["checks"]["node"] ?? "") === "draining") return "node_draining";
+    if (isset($body["checks"]["addons"]) && $body["checks"]["addons"] !== "ready") return "addons_not_ready";
+    return "app_not_ready";
+  }
+  if ($status !== 200 || !is_array($body)) return "probe_invalid_response";
+  if (!is_string($sha) || $sha === "" || ($body["release"]["releaseSha"] ?? "") !== $sha) return "release_sha_mismatch";
+  if (($body["checks"]["addons"] ?? "") !== "ready") return "addons_not_ready";
+  return ($body["ready"] ?? null) === true ? null : "app_not_ready";
+}
+function vfPrivateReadinessResponse(string $container): array
+{
+  $result = vfTry(fn() => vfExec(["docker", "exec", $container, "node", "scripts/internal-readiness.js"], 3, "", 20000));
+  $response = json_decode($result["data"] ?? "", true);
+  return is_array($response) ? $response : [];
+}
+function vfReady(int $port, string $sha, ?string $container = null): array
+{
+  if ($container !== null) {
+    $response = vfPrivateReadinessResponse($container);
+    if (vfReadinessReason((int) ($response["status"] ?? 0), $response["body"] ?? null, $sha) !== null) {
+      vfError("node_not_ready");
+    }
+    return $response["body"];
+  }
   $body = json_decode(
     vfExec(
       [
@@ -244,9 +278,7 @@ function vfReady(int $port, string $sha): array
     true,
   );
   if (
-    empty($body["ready"]) ||
-    ($body["release"]["releaseSha"] ?? "") !== $sha ||
-    ($body["checks"]["addons"] ?? "") !== "ready"
+    vfReadinessReason(200, $body, $sha) !== null
   ) {
     vfError("node_not_ready");
   }

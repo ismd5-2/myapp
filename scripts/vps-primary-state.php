@@ -513,6 +513,7 @@ function vpPeer(array $input): array
     vfError("invalid_port");
   }
   $remotePort = vfPort($input["httpPort"] ?? 39080);
+  if ($remotePort === VF_PEER_READINESS_PORT) vfError("invalid_port");
   $user = vfUser($id);
   $forwardId = vfId($input["forwardId"] ?? $id);
   if (
@@ -574,6 +575,8 @@ function vpPeer(array $input): array
     $port .
     ":127.0.0.1:" .
     $remotePort .
+    " -o StreamLocalBindMask=0177 -o StreamLocalBindUnlink=yes -L " .
+    $root . "/ready.sock:127.0.0.1:" . VF_PEER_READINESS_PORT .
     " " .
     $user .
     "@" .

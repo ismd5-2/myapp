@@ -21,6 +21,8 @@ const storage = require("./adapters/storage");
 const repair = require("./adapters/repair");
 const email = require("./adapters/email");
 const application = require("./adapters/application");
+const androidBatch = require("./adapters/androidBatch");
+const codeEditor = require("./adapters/codeEditor");
 const labDr = require("./adapters/labDr");
 const adapters = new Map(
   [
@@ -39,6 +41,8 @@ const adapters = new Map(
     repair,
     email,
     application,
+    androidBatch,
+    codeEditor,
     labDr
   ].map(adapter => [adapter.id, adapter])
 );
@@ -96,7 +100,7 @@ async function runMode(adapter, mode, guard) {
   const scanStartedAt = cursor ? checkpoint?.[mode + "StartedAt"] : new Date();
   for (let pageNumber = 0; !done && pageNumber < MAX_PAGES_PER_MODE; pageNumber++) {
     guard.assert();
-    const page = await adapter.scan({ cursor, limit: PAGE_SIZE, mode });
+    const page = await adapter.scan({ cursor, limit: PAGE_SIZE, mode, assert: guard.assert });
     guard.assert();
     if (page.available === false)
       return { available: false, reason: page.reason || "adapter_unavailable", seen, applied };
@@ -109,7 +113,7 @@ async function runMode(adapter, mode, guard) {
       try {
         const result = await projector.apply(adapter.id, observation, { correction: true });
         if (adapter.afterApply && result.task) await adapter.afterApply(result.task, observation, guard.assert);
-        if (notificationPolicy?.notificationsEnabled && result.task) {
+        if (notificationPolicy?.notificationsEnabled && result.task && !result.task.deletedAt) {
           // Revisit matching observations even if projection was already applied, so a failed delivery can retry.
           try {
             await notifications.deliver(adapter.id, result.task, observation, notificationPolicy, guard.assert);

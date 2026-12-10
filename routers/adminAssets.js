@@ -2,6 +2,7 @@
 
 const express = require("express");
 const auth = require("../middleware/auth");
+const optionalAuth = require("../middleware/optionalAuth");
 const rateLimit = require("../middleware/rateLimit");
 const permissions = require("../services/adminPermissions");
 const trust = require("../services/adminDeviceTrust");
@@ -15,6 +16,7 @@ router.use((req, res, next) => {
 });
 
 router.use(
+  optionalAuth,
   rateLimit({
     windowMs: 60_000,
     max: 1200,
@@ -35,7 +37,10 @@ router.get("/{*asset}", auth, async (req, res) => {
     return res.apiError(403, "errors.forbidden");
   if (!rule.entry && !(await trust.authorize(req, res))) return res.apiError(403, "admin_device.required");
   return res.sendFile(name, {
-    root: assets.directory,
+    root:
+      process.env.CODE_EDITOR_PREVIEW_SANDBOX === "true" && process.env.STAGING_SANDBOX === "true"
+        ? "/seed/current/admin-assets"
+        : assets.directory,
     dotfiles: "deny",
     cacheControl: false,
     lastModified: false,

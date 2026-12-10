@@ -69,7 +69,7 @@ const snapshot = (f, c = "c".repeat(64)) => ({ pr: f.pr.number, policy: policy(f
 const report = { ready: true, reasons: [], sha, evidence_fingerprint: "d".repeat(64) };
 function apiFor(f) {
   return route => {
-    if (route === "") return identity;
+    if (route === "") return f.pr.head.repo;
     if (route === "pulls/7") return f.pr;
     if (route === "actions/runs/10") return f.fast;
     if (route.startsWith("pulls?")) return [[f.pr]];
@@ -455,4 +455,185 @@ test("cutover preflight rejects mismatched or moving refs and incomplete catalog
   f.routes.set(f.variablesRoute, pages);
   f.routes.set(f.prRoute, [{ ...f.pr, head: { ...f.pr.head, sha: base } }]);
   assert.throws(() => cutoverPreflight(f.api, base, sha), /candidate PR identity changed/);
+});
+
+function observerFixture(repositoryId, visibility) {
+  const f = fixture();
+  const repo = {
+    id: repositoryId,
+    full_name: "quangit-ci-fixture/" + visibility,
+    visibility,
+    private: visibility === "private",
+    owner: { id: 888, login: "quangit-ci-fixture", type: "User" },
+    default_branch: "main",
+    fork: false,
+    archived: false,
+    disabled: false
+  };
+  const context = {
+    version: 1,
+    repositoryId,
+    repository: repo.full_name,
+    visibility,
+    ownerId: 888,
+    ownerType: "User",
+    branch: "main",
+    installationId: "205",
+    appId: "100",
+    appRevision: 3,
+    sourceRevision: 12,
+    botId: 400,
+    botLogin: "quangit-editor[bot]",
+    policyDigest: "b".repeat(64),
+    configDigest: "c".repeat(64),
+    verifiedAt: NOW,
+    passId: "a".repeat(32)
+  };
+  f.payload.repository = f.fast.repository = f.fast.head_repository = f.lab.repository = f.lab.head_repository = repo;
+  f.payload.installation = { id: 205 };
+  f.pr.base.repo = f.pr.head.repo = repo;
+  f.pr.user = repo.owner;
+  return { f, context, repo };
+}
+
+test("same PR and run IDs in applied public and private repositories stay independent", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qit-observer"));
+  const a = observerFixture(3272, "public");
+  const b = observerFixture(1424, "private");
+  const legacyPath = path.join(dir, "legacy.sqlite");
+  const legacy = new Store(legacyPath);
+  const paths = [a, b].map(({ context }) => path.join(dir, `observer-${context.repositoryId}.sqlite`));
+  const stores = [new Store(paths[0], a.context), new Store(paths[1], b.context)];
+  t.after(() => {
+    for (const store of [...stores, legacy]) store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const legacyFiles = fs.readdirSync(dir).filter(name => name.startsWith("legacy.sqlite"));
+  const preserved = () => legacyFiles.map(file => fs.readFileSync(path.join(dir, file)));
+  const legacyBefore = preserved();
+  for (const [index, { f, context }] of [a, b].entries()) {
+    const store = stores[index];
+    const api = apiFor(f);
+    assert.equal(store.activate(context, NOW), 1);
+    assert.equal(verifiedReceipt(api, store, f.payload, NOW, context), "accepted");
+    assert.deepEqual(reconciliation(api, store, context.repository, NOW, context), { changed: 1, retired: 0 });
+    assert.equal(
+      tick(
+        store,
+        task => assess(api, task, context),
+        () => NOW,
+        true
+      ).state,
+      "observed"
+    );
+    assert.equal(JSON.parse(store.status().work[0].observation).ready, true);
+    assert.equal(verifiedReceipt(api, store, f.payload, NOW, context), "duplicate");
+  }
+  assert.deepEqual(preserved(), legacyBefore);
+  assert.throws(() => new Store(paths[0], b.context), /state repository mismatch/);
+  assert.throws(() => new Store(paths[0]), /unknown receipt schema/);
+  assert.throws(() => new Store(legacyPath, a.context), /unknown receipt schema/);
+  assert.equal(stores[0].activate({ ...a.context, configDigest: "e".repeat(64), appRevision: 4 }, NOW + 1), 1);
+  assert.equal(stores[0].status().work[0].state, "observed");
+  assert.equal(stores[0].activate({ ...a.context, sourceRevision: 13 }, NOW + 2), 2);
+  assert.equal(stores[0].status().work[0].observation, null);
+  assert.equal(stores[0].db.prepare("SELECT count(*) AS n FROM observer_history").get().n, 1);
+  assert.equal(stores[0].status().receipts, 1);
+  assert.equal(stores[1].status().work[0].state, "observed");
+});
+
+test("observer accepts only owner or the verified editor bot in the applied repository", () => {
+  const { f, context, repo } = observerFixture(1234, "public");
+  const { eligible } = require("../../scripts/ci-admission-shadow.cjs");
+  assert.equal(eligible(repo.full_name, repo, f.pr, context), true);
+  f.pr.head.repo = { ...repo, id: 1235 };
+  assert.equal(eligible(repo.full_name, repo, f.pr, context), false);
+  f.pr.head.repo = repo;
+  f.pr.user = { id: 401, type: "Bot", login: context.botLogin };
+  f.pr.head.ref = "editor/" + "1".repeat(24);
+  assert.equal(eligible(repo.full_name, repo, f.pr, context), false);
+  f.pr.user.id = context.botId;
+  assert.equal(eligible(repo.full_name, repo, f.pr, context), true);
+  f.pr.head.ref = "arbitrary-branch";
+  assert.equal(eligible(repo.full_name, repo, f.pr, context), false);
+});
+
+test("broker finish failure rolls back Ready and retains the authenticated spool for retry", t => {
+  const { createHmac, randomUUID } = require("node:crypto");
+  const { observerPass, inspect } = require("../../scripts/ci-admission-scheduler.cjs");
+  const { enqueue } = require("../../scripts/ci-admission-receiver.cjs");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qit-observer-fence-"));
+  const spool = path.join(dir, "spool");
+  fs.mkdirSync(spool);
+  const { f, context } = observerFixture(2234, "public");
+  const store = new Store(path.join(dir, "observer.sqlite"), context);
+  t.after(() => {
+    store.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const secret = "long-secret-for-fixture-only".repeat(4);
+  const push = payload => {
+    const raw = Buffer.from(JSON.stringify(payload));
+    enqueue(spool, randomUUID(), "sha256=" + createHmac("sha256", secret).update(raw).digest("hex"), raw);
+  };
+  push(f.payload);
+  push({ ...f.payload, installation: { id: 204 } });
+  const args = { store, spool, uid: process.getuid(), secret, clock: () => NOW, report: {} };
+  const session = {
+    context,
+    api: apiFor(f),
+    finish() {
+      throw Error("changed");
+    }
+  };
+  assert.throws(() => observerPass({ ...args, session }), /changed/);
+  assert.equal(store.status().receipts, 0);
+  assert.deepEqual(store.status().work, []);
+  assert.equal(fs.readdirSync(spool).length, 2);
+  const state = observerPass({ ...args, session: { ...session, finish() {} } });
+  assert.equal(state.queue.receipts, 1);
+  assert.equal(state.queue.work[0].state, "observed");
+  assert.equal(args.report.delivery.wrong_installation, 1);
+  assert.match(fs.readdirSync(spool)[0], /^\.context-/);
+  const snapshot = () => fs.readdirSync(dir).map(file => [file, fs.statSync(path.join(dir, file)).mtimeMs]);
+  const before = snapshot();
+  assert.equal(inspect(dir, () => NOW).queue, null);
+  assert.deepEqual(snapshot(), before);
+});
+
+test("broker client pins host and translates admission reads to bounded operations", () => {
+  const { openSession, sshArguments } = require("../../scripts/ci-observer-client.cjs");
+  const { context, repo } = observerFixture(2234, "public");
+  const calls = [];
+  const channel = {
+    call(request) {
+      calls.push(request);
+      if (request.op === "open") return { context, repository: repo };
+      if (request.op === "finish") return { passId: context.passId, configDigest: context.configDigest };
+      return { data: [] };
+    },
+    close() {}
+  };
+  const ssh = sshArguments({ host: "ci-source.example", port: 22, key: "/ssh/key", knownHosts: "/ssh/pin" }, () => {});
+  assert(ssh.includes("StrictHostKeyChecking=yes"));
+  assert(ssh.includes("UserKnownHostsFile=/ssh/pin"));
+  assert.deepEqual(ssh.slice(-2), ["root@ci-source.example", "quangit-ci-observer-v1"]);
+  const conn = openSession(channel, context.passId);
+  assert.deepEqual(conn.api(""), repo);
+  assert.deepEqual(conn.api("pulls?state=open&base=main&per_page=100", true), [[]]);
+  assert.throws(() => conn.api("actions/runs/1/dispatches"), /observer_operation_denied/);
+  conn.finish();
+  assert.deepEqual(
+    calls.map(x => x.op),
+    ["open", "pulls", "finish"]
+  );
+});
+
+test("observer setup installs a missing SSH identity and preserves working enrollment", t => {
+  if (process.platform !== "linux") return t.skip("OpenSSH provisioning targets Linux hosts");
+  const { spawnSync } = require("node:child_process");
+  const fixture = path.join(__dirname, "../fixtures/ci-observer-ssh-provision.py");
+  const result = spawnSync("python3", ["-B", fixture], { encoding: "utf8", timeout: 15000 });
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stderr || result.stdout);
 });

@@ -1,3 +1,57 @@
+## Hai kênh phân phối
+
+Khi đưa kênh Cloudflare vào hoạt động, `install.quangit.pro` phục vụ bootstrap,
+client và `latest.json` trên Cloudflare Pages. GitHub Releases tại `ismd5-2/myapp`
+phục vụ tám tệp đã ký từ tag `standalone-<commit>`. Kênh Cloudflare dùng GHCR
+public cho app, còn MongoDB và Redis dùng image ghim digest của Docker Hub.
+Kênh VPS có thể phục vụ cả ba image và bản sao công cụ Cosign đã ghim checksum.
+
+Để chọn trực tiếp kênh Cloudflare sau khi cấu hình tên miền:
+
+```bash
+curl -fsS https://install.quangit.pro/install.sh -o install.sh
+bash install.sh --distribution-host install.quangit.pro
+```
+
+Khi chạy với `--distribution-host auto`, client ưu tiên Cloudflare và thử lần
+lượt `test.quangit.pro`, `lab.quangit.pro` khi nguồn bị gián đoạn. Nếu chưa tải
+được script từ Cloudflare, lấy script từ một VPS đã cập nhật rồi chạy cùng tùy
+chọn `auto`. Khi đã chọn một commit, mọi lần thử lại ZIP, bằng chứng và image đều
+giữ đúng commit và digest đã chọn. Lỗi TLS, chữ ký hoặc checksum làm dừng thao tác.
+
+Các VPS đã đăng ký cập nhật có thể chạy lại `--enroll-updates --domain TEN_MIEN
+--distribution-host auto` với client mới để đổi cấu hình nguồn cho cùng miền.
+Luồng kiểm tra quan hệ commit của cập nhật online tiếp tục xác minh qua GitHub API.
+
+### Chuẩn bị và công bố kênh Cloudflare
+
+1. Dùng publisher hiện có để staging bản đã ký. Bổ sung `--mirror-databases`
+   vào `stage-release` hoặc `poll` để staging cả MongoDB và Redis trên VPS.
+2. Chạy `channel_rollout.py --lock <file> export-cloud --commit <SHA>
+   --public-root <root> --distribution-host <VPS> --output <dir>`. Thư mục
+   `standalone-<SHA>` chứa đúng tài sản cần tải lên GitHub Releases bởi publisher.
+   Tạo release có tag `standalone-<SHA>` trỏ tới cùng commit. Xuất bản package GHCR
+   với quyền đọc public để trình cài tải được ẩn danh.
+3. Sau nghiệm thu và kích hoạt bản trên VPS, chạy lại lệnh xuất với `--ready`
+   và một thư mục đích mới. Lệnh tải lại tài sản GitHub bằng truy cập công khai,
+   đối chiếu checksum và xác minh manifest app từ GHCR ẩn danh theo digest, rồi
+   tạo thư mục `pages` với tệp chỉ phiên bản đã sẵn sàng.
+4. Triển khai thư mục `pages` lên Cloudflare Pages và gắn `install.quangit.pro`.
+   Giữ bản Pages trước và các tag phát hành cũ để khôi phục. Nếu việc công bố
+   Pages thất bại sau khi kênh VPS đã đổi, khôi phục tệp chỉ phiên bản trước trên
+   VPS hoặc hoàn tất triển khai lại cùng commit sau khi xác minh tình trạng cả
+   hai đầu.
+
+Xem [cài từ gói offline](DISTRIBUTION.md#cài-từ-gói-offline-đã-ký).
+
+## GitHub repository visibility
+
+Standalone release supports both public and private visibility for repository
+ID `1414460988`. The publisher and online installer still require separate
+Sigstore proofs for the app and ZIP. Current releases use `ismd5-2/myapp`.
+Existing `ismd5/myapp` and `isbase64/myapp` releases keep their original
+issuer. See [evidence transport and publisher setup](GITHUB_PRIVATE_RELEASE.md).
+
 ## Private repository release update — 2026-11-04
 
 The owner keeps the repository private on its current plan. The publication
@@ -15,6 +69,23 @@ and all provenance checks. Signed app mirrors may use either approved host at
 the identical original digest. The standalone read-only distribution service
 has no account/upload/write APIs and the app's existing routes remain separate.
 An unavailable channel still exits before host-service changes.
+
+The **Archive signed Standalone Lab release** workflow stores the existing public
+Lab release and exact OCI graph as a GitHub pre-release. The tag on `main`
+records archive publication. The signed statement records the original source
+commit. The workflow checks
+the publisher signature, signed file hashes and both Sigstore proofs before
+exporting the image by digest. The archive includes the original evidence and
+checksums for recovery. Installation endpoints still require a running registry
+and the signed channel distribution files.
+
+If the GitHub runner cannot retrieve the existing public channel, the owner
+can select `quangpro` in the archive workflow. That runner reads the existing
+public OCI layout from disk and prepares a temporary artifact using read-only
+repository permissions. The GitHub runner independently
+verifies the signed files and OCI graph before it publishes the release.
+If publication fails after the source artifact is uploaded, enter that
+completed run ID in `artifact_run` to verify and publish the existing artifact.
 
 # Public terminal installation
 
@@ -37,7 +108,7 @@ The existing native lab app remains on `6c66c04`, with its two users and nine
 volumes retained; activating the download channel does not upgrade that app.
 See [measured evidence](LAB_ACCEPTANCE_2026-11-10.md).
 
-The repository stays private as `isbase64/myapp`, immutable ID `1414460988`.
+The source repository has immutable ID `1414460988`.
 Publication remains manual/main-only with the independently signed permit and
 separate app/installer Sigstore proofs. The original bootstrap default remains
 `test.quangit.pro`; during its maintenance use the explicit lab transport below.
@@ -70,6 +141,16 @@ can use `sudo bash` for the final step; a root shell needs no sudo package.
 
 Use `--domain app.example.com` to supply the domain in advance. `--check` verifies
 the release without installing; `--dry-run --domain ...` previews the host plan.
+For an existing installation, `--check-update --domain ...` verifies the signed
+channel and compares it with the release reported by the local application's
+readiness probe. Run it as root to read the private installation checkpoint.
+Enroll a healthy VPS once with `--enroll-updates --domain ...`. Its local timer
+checks for signed releases hourly with up to ten minutes of jitter. The updater
+requires a descendant Git commit, an independently verified image, a verified
+backup and compatible database images and migration files. It replaces only the
+app container. An interrupted switch is rolled back on the next run. Review a
+failed release before retrying it. Pause local updates with
+`systemctl disable --now quangit-standalone-update.timer`.
 An unavailable or unverified release exits 3 before host-service changes. Download
 TLS verification is always enabled. The example's aaPanel `ipssl` option is not
 implemented; this installer uses a DNS hostname and a CA-verified certificate.
@@ -188,3 +269,28 @@ exact-head results belong to the PR. Real cold install, HTTPS, full application
 rollback remain separate measured acceptance. This release uses the owner-selected
 Ubuntu 24.04 scope; historical multi-OS results are not relabeled as this release
 passing a full matrix.
+
+## Phát hành từ main và tự cập nhật VPS
+
+Khi biến repo `QUANGIT_STANDALONE_AUTO_RELEASE_ENABLED` được bật, workflow
+**Standalone main release readiness** xác minh Fast CI và Lab của đúng commit.
+Máy publisher dùng lệnh `channel_rollout.py ... poll` dưới khóa riêng để lấy
+yêu cầu đã đạt, cấp permit Ed25519 cục bộ và dispatch workflow phát hành có sẵn.
+Bộ điều phối tải artifact của đúng lượt, đối chiếu bản Git sạch trên publisher,
+xác minh hai chứng thực Sigstore rồi ký và staging ZIP cùng OCI digest. Giữ
+`QUANGIT_STANDALONE_RELEASE_ENABLED` và khóa độc lập của publisher theo chính
+sách phát hành. GitHub Actions chỉ nhận permit ngắn hạn.
+
+Bước kiểm thử cài mới dùng một VPS sạch đã được duyệt. Trên máy thử, chạy
+`install.sh --candidate-commit SHA --experimental-lab --domain TÊN_MIỀN --json`
+theo điều kiện QA hiện có. Lưu JSON của lần cài mới bằng kênh riêng vào tệp
+receipt trên publisher. Lượt `poll` tiếp theo kiểm receipt đúng SHA, HTTPS,
+readiness và biểu mẫu `/setup`, rồi đổi `latest.json` bằng thao tác nguyên tử.
+Giữ lại pointer đã dùng nếu thiếu bằng chứng hoặc có bước lỗi. Có thể dùng các
+lệnh `dispatch`, `stage-release`, `stage-client`, `activate` khi xử lý từng bước.
+
+Máy publisher cần có GitHub CLI với quyền đọc bằng chứng và dispatch workflow,
+khóa công bố đã ghim, checkout sạch của đúng `main` cùng các digest Node,
+MongoDB và Redis đã duyệt. Chạy `poll --help` để xem các tham số. Thư mục chứa
+khóa, lock và receipt QA thuộc root. Lượt phát hành mới vẫn cần VPS canary và
+bằng chứng cài mới của đúng bản đã ký trước khi chuyển kênh.

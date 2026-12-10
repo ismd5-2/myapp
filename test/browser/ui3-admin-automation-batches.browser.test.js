@@ -32,7 +32,18 @@ test(
         { key: "setup_completed", value: true, type: "boolean" },
         { key: "analytics_enabled", value: false, type: "boolean" },
         { key: "single_login_session", value: false, type: "boolean" },
-        { key: "site_url", value: base, type: "string" }
+        { key: "site_url", value: base, type: "string" },
+        {
+          key: "table_presentation",
+          type: "object",
+          value: {
+            tables: {
+              "admin.android-automation-batch-devices": { mode: "scroll", batchSize: 25 },
+              "admin.android-automation-batches": { mode: "scroll", batchSize: 10 },
+              "admin.android-automation-batch-details": { mode: "scroll", batchSize: 10 }
+            }
+          }
+        }
       ]);
       await services.config.load();
       services.realtime.init(server);
@@ -115,8 +126,13 @@ test(
       const devicesRows = "[data-batch-devices] tr";
       const batchRows = "[data-batch-rows] tr";
       const detailsRows = "[data-batch-details] tr";
+      const scrollTable = selector =>
+        page.$eval(selector, row => {
+          const viewport = row.closest(".table-responsive");
+          viewport.scrollTop = viewport.scrollHeight;
+        });
       await page.waitForFunction(
-        (a, b) => document.querySelectorAll(a).length === 20 && document.querySelectorAll(b).length === 10,
+        (a, b) => document.querySelectorAll(a).length === 25 && document.querySelectorAll(b).length === 10,
         { timeout: 30000 },
         devicesRows,
         batchRows
@@ -129,28 +145,22 @@ test(
       assert.ok(requests.some(url => url.includes("/batches")));
       // Retain selected devices through a fresh remote page.
       await page.click(devicesRows + " input");
-      await page.evaluate(() => {
-        const wrap = document.querySelector("[data-batch-devices]").closest(".table-responsive");
-        wrap.scrollIntoView({ block: "center" });
-        wrap.scrollTop = wrap.scrollHeight * 0.82;
-        wrap.dispatchEvent(new Event("scroll", { bubbles: true }));
-      });
-      await page.waitForFunction(sel => document.querySelectorAll(sel).length > 20, { timeout: 18000 }, devicesRows);
-      assert.ok(requests.some(url => url.includes("/android-devices?cursor=")));
-      await page.$eval("[data-batch-rows] tr:last-child", el => el.scrollIntoView({ block: "end" }));
-      for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1200 });
+      await scrollTable(devicesRows);
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length > 25, { timeout: 18000 }, devicesRows);
+      assert.ok(requests.some(url => /\/android-devices\?.*&cursor=/.test(url)));
+      assert.equal(await page.$eval(devicesRows + " input", input => input.checked), true);
+      await scrollTable(batchRows);
       await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, { timeout: 18000 }, batchRows);
-      assert.ok(requests.some(url => url.includes("/batches?cursor=")));
+      assert.ok(requests.some(url => /\/batches\?.*&cursor=/.test(url)));
       // Open Metronic action menu for a batch to load its 25 child device jobs.
       await page.$eval("[data-batch-rows] tr:first-child button", button => button.click());
       const batchDetail = "[data-batch-rows] tr:first-child .dropdown-menu .dropdown-item:first-child";
       await page.waitForSelector(batchDetail, { timeout: 10000 });
       await page.$eval(batchDetail, entry => entry.click());
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, { timeout: 17000 }, detailsRows);
-      await page.$eval(detailsRows + ":last-child", el => el.scrollIntoView({ block: "end" }));
-      for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 950 });
+      await scrollTable(detailsRows);
       await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, { timeout: 17000 }, detailsRows);
-      assert.ok(requests.some(url => /\/batches\/[a-f0-9-]+\?cursor=/.test(url)));
+      assert.ok(requests.some(url => /\/batches\/[a-f0-9-]+\?.*&cursor=/.test(url)));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
       await page.evaluate(() => App.navigate("/profile?tab=profile"));
       await page.waitForFunction(() => !document.querySelector("[data-automation-batches]"), { timeout: 15000 });

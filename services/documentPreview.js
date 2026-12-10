@@ -1,7 +1,8 @@
 "use strict";
 const templates = require("./documentTemplates"),
   html = require("./documentHtml"),
-  config = require("./config");
+  config = require("./config"),
+  noticeEmail = require("./noticeEmail");
 function sample(language = "vi") {
   return {
     name: "Preview",
@@ -20,6 +21,11 @@ function sample(language = "vi") {
     requestId: "preview-request"
   };
 }
+function emailSample(kind, variables) {
+  const language = variables.language || config.get("site_language", "vi");
+  const notice = noticeEmail.sample(kind, language, variables.time);
+  return notice ? { ...variables, notice, message: noticeEmail.details(notice) } : variables;
+}
 function render(id, source, language, { editor = false } = {}) {
   const draft = templates.validate(id, source),
     variables = sample(language);
@@ -36,6 +42,6 @@ function render(id, source, language, { editor = false } = {}) {
           ["body"]
         )
       }
-    : require("./emailTemplates").render(id.slice(6), variables, draft);
+    : require("./emailTemplates").render(id.slice(6), emailSample(id.slice(6), variables), draft);
 }
-module.exports = { sample, render };
+module.exports = { sample, emailSample, render };

@@ -13,7 +13,7 @@ function fixture(middleware) {
     res.apiError = (code, message) => res.status(code).json({ status: false, code, message, data: null });
     next();
   });
-  app.get("/", middleware, (req, res) => res.apiSuccess({ id: req.apiKeyId || null }));
+  app.get("/{*fixturePath}", middleware, (req, res) => res.apiSuccess({ id: req.apiKeyId || null }));
   app.use((err, _req, res, _next) => res.apiError(err.statusCode || 500, err.i18nKey || "errors.internal"));
   return app;
 }
@@ -43,6 +43,75 @@ test("API1 limiter responds with HTTP 429, quota metadata and Retry-After", asyn
     assert.equal((await reply.json()).status, false);
   });
   rateLimit.reset();
+});
+
+test("managed limiters use saved counts and durations without recreating middleware", async () => {
+  const previous = globalThis.configs;
+  const config = (requests, windowMinutes) => {
+    globalThis.configs = {
+      ...previous,
+      security_request_limits: { limits: { dynamic: { requests, windowMinutes } } }
+    };
+  };
+  rateLimit.reset();
+  try {
+    const limit = rateLimit({ scope: "dynamic", managed: true, store: "memory" });
+    await withServer(fixture(limit), async url => {
+      config(2, 1);
+      const first = await fetch(url);
+      assert.equal(first.headers.get("RateLimit-Limit"), "2");
+      config(1, 1);
+      const limited = await fetch(url);
+      assert.equal(limited.status, 429, "changing only the count keeps the current bucket");
+      config(1, 3);
+      const newWindow = await fetch(url);
+      assert.equal(newWindow.status, 200, "the old window does not supply the new window's count");
+      assert.equal(newWindow.headers.get("RateLimit-Limit"), "1");
+      const second = await fetch(url);
+      assert.equal(second.status, 429);
+      assert.ok(Number(second.headers.get("Retry-After")) > 120);
+    });
+  } finally {
+    globalThis.configs = previous;
+    rateLimit.reset();
+  }
+});
+
+test("only verified Admin sessions skip request quotas outside authentication", async () => {
+  const actor = (req, _res, next) => {
+    const fixtureActor = req.get("X-Fixture-Actor");
+    req.user = { role: fixtureActor === "delegated" ? "user" : "admin" };
+    if (fixtureActor === "delegated") req.user.permissions = { admin: ["security.read"] };
+    if (fixtureActor !== "unverified") req.authSessionId = "fixture-session";
+    if (fixtureActor === "api-key") req.apiKeyId = "fixture-key";
+    next();
+  };
+  const limit = rateLimit({ scope: "admin-session-quota-test", max: 1, store: "memory" });
+  rateLimit.reset();
+  try {
+    await withServer(fixture([actor, limit]), async url => {
+      const get = (path, who) => fetch(new URL(path, url), { headers: { "X-Fixture-Actor": who } });
+      assert.equal((await get("/admin", "delegated")).headers.get("RateLimit-Remaining"), "0");
+      assert.equal((await get("/admin", "delegated")).status, 429);
+      assert.equal((await get("/admin", "unverified")).status, 429);
+      assert.equal((await get("/api/core/v1/me", "api-key")).status, 429);
+      const admin = await get("/api/admin/security-defense", "admin");
+      assert.equal(admin.status, 200);
+      assert.equal(admin.headers.has("RateLimit-Limit"), false);
+      for (const path of [
+        "/api/auth/login",
+        "/API/AUTH/LOGIN/2FA/?from=dashboard",
+        "/api/auth/2fa/confirm",
+        "/api/auth/social/google/start",
+        "/api/auth/native/captcha/start",
+        "/api/auth/admin-access/password",
+        "/api/auth/reauthenticate"
+      ])
+        assert.equal((await get(path, "admin")).status, 429, path);
+    });
+  } finally {
+    rateLimit.reset();
+  }
 });
 
 test("API1 shared limiter has explicit fail-closed and legacy fallback policies", async () => {
@@ -89,5 +158,29 @@ test("API1 API keys accept headers, deny URL query credentials, and reject revok
     });
   } finally {
     auth.authenticateApiKey = original;
+  }
+});
+
+test("observation counts proposed excess while the active policy continues to enforce", async () => {
+  const saved = globalThis.configs;
+  globalThis.configs = {
+    ...saved,
+    security_request_limits: {
+      revision: 7,
+      limits: { dynamic: { requests: 2, windowMinutes: 1 } },
+      proposal: { dynamic: { requests: 1, windowMinutes: 3 } }
+    }
+  };
+  rateLimit.reset();
+  try {
+    await withServer(fixture(rateLimit({ scope: "dynamic", managed: true, store: "memory" })), async url => {
+      assert.equal((await fetch(url)).status, 200);
+      assert.equal((await fetch(url)).status, 200);
+      assert.equal((await fetch(url)).status, 429);
+      assert.equal(require("../../services/requestRateLimits").settings().observed.dynamic, 2);
+    });
+  } finally {
+    globalThis.configs = saved;
+    rateLimit.reset();
   }
 });

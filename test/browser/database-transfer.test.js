@@ -114,6 +114,13 @@ test(
             if (!b) throw new Error("missing " + key);
             b.click();
           }, key);
+        const waitForModalAnimation = () =>
+          page.waitForFunction(() => {
+            const popup = document.querySelector(".swal2-popup");
+            return (
+              popup && popup.getAnimations({ subtree: true }).every(animation => animation.playState !== "running")
+            );
+          });
         await click("load_export");
         await page.waitForSelector('[data-transfer-collection="records"]');
         assert.equal(
@@ -130,6 +137,7 @@ test(
           (async () => {
             await click("export");
             await page.waitForSelector(".swal2-confirm", { visible: true });
+            await waitForModalAnimation();
             await page.click(".swal2-confirm");
           })()
         ]);
@@ -156,11 +164,7 @@ test(
         );
         await click("apply");
         await page.waitForSelector(".swal2-input", { visible: true });
-        await page.waitForFunction(() =>
-          [...document.querySelectorAll(".swal2-popup")].every(el =>
-            el.getAnimations({ subtree: true }).every(animation => animation.playState !== "running")
-          )
-        );
+        await waitForModalAnimation();
         await page.click(".swal2-cancel");
         await page.waitForSelector(".swal2-container", { hidden: true });
         await page.waitForFunction(() =>
@@ -175,6 +179,7 @@ test(
             await click("apply");
             await page.waitForSelector(".swal2-input", { visible: true });
             await page.type(".swal2-input", database);
+            await waitForModalAnimation();
             await page.click(".swal2-confirm");
           })()
         ]);

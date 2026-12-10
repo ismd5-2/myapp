@@ -7,7 +7,11 @@ const store = require("../../services/localeStore");
 const queue = require("../../services/jobQueue");
 const template = require("../../services/announcementTemplate");
 
-test("EJS renders i18n, HTML, CSS and JS; plain text is kept outside template mode", async () => {
+const renderTestOptions = { timeout: 30000 };
+
+test("EJS renders i18n, HTML, CSS and JS; plain text is kept outside template mode", renderTestOptions, async t => {
+  // Exercise the real child VM while controlling the parent's IPC deadline.
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const doc = await template.render(
     '<style>.notice{color:red}</style><h3 class="notice"><%=t("site_announcement.close")%></h3><% if (lang === "en") { %><p>English</p><% } %><script>document.body.dataset.executed="yes";</script>',
     "en"
@@ -24,7 +28,15 @@ test("EJS renders i18n, HTML, CSS and JS; plain text is kept outside template mo
   assert.throws(() => template.validate("x".repeat(64001)), { statusCode: 400 });
 });
 
-test("announcement iframe exports only its referenced client translations", async () => {
+test("announcement render rejects when the parent IPC deadline expires", renderTestOptions, async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const rejected = assert.rejects(template.render("<p>IPC deadline fixture</p>"), { statusCode: 400 });
+  t.mock.timers.tick(1500);
+  await rejected;
+});
+
+test("announcement iframe exports only its referenced client translations", renderTestOptions, async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const html = await template.render(
     '<p><%=t("site_announcement.close")%></p><script>window.label=App.t("site_announcement.hide_1_day")</script>',
     "en"
@@ -230,32 +242,37 @@ test("quota pause schedules resume after 24 hours without losing completed trans
   }
 });
 
-test("real announcement fragment renders template in iframe; text stays escaped and visitor cannot preview disabled content", async () => {
-  const fragments = require("../../services/fragments");
-  const previous = globalThis.configs;
-  globalThis.configs = { site_announcement_enabled: false };
-  try {
-    const req = {
-      user: { role: "admin" },
-      lang: "en",
-      t: i18n.translator("en"),
-      body: { preview: true, format: "template", content: '<h3><%= t("site_announcement.close") %></h3>' }
-    };
-    const result = await fragments.modal(req, "site", "announcement");
-    assert.match(result.html, /sandbox="allow-scripts"/);
-    assert.match(result.html, /data-announcement-document=/);
-    assert.match(result.html, /Close/);
-    req.body = { preview: true, format: "text", content: "<script>test()</script>" };
-    assert.match((await fragments.modal(req, "site", "announcement")).html, /&lt;script&gt;/);
-    await assert.rejects(
-      fragments.modal(
-        { lang: "en", body: { preview: true, format: "template", content: "Secret" } },
-        "site",
-        "announcement"
-      ),
-      { statusCode: 404 }
-    );
-  } finally {
-    globalThis.configs = previous;
+test(
+  "real announcement fragment renders template in iframe; text stays escaped and visitor cannot preview disabled content",
+  renderTestOptions,
+  async t => {
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+    const fragments = require("../../services/fragments");
+    const previous = globalThis.configs;
+    globalThis.configs = { site_announcement_enabled: false };
+    try {
+      const req = {
+        user: { role: "admin" },
+        lang: "en",
+        t: i18n.translator("en"),
+        body: { preview: true, format: "template", content: '<h3><%= t("site_announcement.close") %></h3>' }
+      };
+      const result = await fragments.modal(req, "site", "announcement");
+      assert.match(result.html, /sandbox="allow-scripts"/);
+      assert.match(result.html, /data-announcement-document=/);
+      assert.match(result.html, /Close/);
+      req.body = { preview: true, format: "text", content: "<script>test()</script>" };
+      assert.match((await fragments.modal(req, "site", "announcement")).html, /&lt;script&gt;/);
+      await assert.rejects(
+        fragments.modal(
+          { lang: "en", body: { preview: true, format: "template", content: "Secret" } },
+          "site",
+          "announcement"
+        ),
+        { statusCode: 404 }
+      );
+    } finally {
+      globalThis.configs = previous;
+    }
   }
-});
+);

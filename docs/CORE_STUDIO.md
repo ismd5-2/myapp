@@ -20,7 +20,9 @@ Lịch sử lưu trong collection riêng, không bị cắt còn 10 phiên bản
 
 Nháp, xuất bản và lịch sử nằm trong MongoDB; CSS/JS mới được phục vụ từ bản đã xuất bản. CSS/JS trên volume cũ vẫn được đọc làm điểm khởi đầu, không bị ghi đè khi chỉ lưu nháp. Admin dùng giao diện gốc; trang xác thực/bảo trì có phần trình bày riêng trong tab Auth & bảo trì, không nạp CSS/JS công khai. Xem [hướng dẫn](AUTH_SYSTEM_STUDIO.md). Muốn quay về mặc định: **Thao tác bản nháp → Tắt toàn bộ tùy chỉnh → Xuất bản**.
 
-Không áp dụng hạn mức 64 KiB/class của bộ lọc an toàn cho HTML đầy đủ, hoặc hạn mức CSS/JS cũ khi xuất bản bằng Studio. Giới hạn hạ tầng vẫn gồm body/proxy và BSON 16 MiB cho document chứa nháp cùng bản xuất bản. Xem `STUDIO_BODY_LIMIT` trong [DEPLOYMENT.md](../DEPLOYMENT.md).
+Studio cho lưu tối đa 16 MiB UTF-8 cho mỗi trường mã HTML, CSS hoặc JavaScript. HTML Việt/Anh được tính riêng. Các mẫu HTTP và email chỉ hỗ trợ các loại mã mà trình chỉnh sửa của chúng đã cho phép. Trình duyệt chia request lớn thành từng phần dưới 1,1 MiB, gắn với phiên đăng nhập và thao tác đích. Giới hạn JSON của toàn bộ thao tác là 128 MiB.
+
+Các bản nháp hoặc bản xuất bản lớn lưu mã theo phần trong MongoDB và dùng giao dịch của replica set để tham chiếu bản hoàn chỉnh. Kho sao lưu giữ các phần của phiên bản đã lưu. Dữ liệu tải lên tạm tự hết hạn sau 15 phút và được bỏ khỏi bản sao lưu. Khi hạ cấp xuống bản trước tính năng này, khôi phục bản sao lưu trước đợt nâng cấp vì phiên bản cũ chỉ đọc được cấu hình lưu trực tiếp trong tài liệu.
 
 ## Giao quyền quản trị
 

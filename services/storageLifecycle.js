@@ -104,11 +104,14 @@ async function get(id) {
 async function references() {
   return require("./repairTools").referencedMedia();
 }
-async function reconcile(settings, version) {
+async function reconcile(settings, version, task) {
   const files = await io.inventory(settings);
   const refs = await references();
   const local = settings.driver === "s3" ? new Map((await io.localRows(settings)).map(f => [f.url, f])) : new Map();
   const urls = new Set(files.map(f => f.url));
+  const total = files.length;
+  let completed = 0;
+  await task.update({ completed, total, unit: "files", stage: "storage_verifying" });
   for (const file of files) {
     job.check();
     const fallback = local.get(file.url);
@@ -137,6 +140,9 @@ async function reconcile(settings, version) {
       await Observation.deleteMany({ version, url: file.url });
       file.eligible = false;
     }
+    completed++;
+    if (completed % 10 === 0 || completed === total)
+      await task.update({ completed, total, unit: "files", stage: "storage_verifying" });
   }
   for (const url of refs) {
     if (urls.has(url)) continue;
@@ -331,7 +337,8 @@ async function executeImpl({ id, actor, confirmation, manifestHash }) {
             plan.error = "";
             await plan.save();
             if (plan.kind === "scan") {
-              plan.files = await reconcile(s3.unpack(plan.source), plan.sourceVersion);
+              await task.update({ stage: "storage_scanning" });
+              plan.files = await reconcile(s3.unpack(plan.source), plan.sourceVersion, task);
               plan.manifestHash = io.identity(plan.files);
               job.check();
               plan.status = "scanned";
@@ -478,7 +485,7 @@ async function executeTransitionImpl({ id, actor, confirmation, manifestHash, ro
       metadata: { manifest: id }
     },
     async task => {
-      await task.update(10, "verify_source_and_target");
+      await task.update({ stage: "storage_transition_verifying" });
       return transition({ user }, id, { confirmation, manifestHash }, rollback === true);
     }
   );

@@ -200,3 +200,52 @@ test("confirmed ownership lookup also removes duplicate rules from a delayed pri
   assert.equal(owned.size, 0);
   assert.deepEqual(removed.sort(), ["first", "late-duplicate"]);
 });
+
+test("quarantined HTML and API responses correlate with the stored event", async () => {
+  const f = defenseFixture();
+  await f.defense.quarantine("203.0.113.25", { mode: "local", reason: "fixture rule" });
+  for (const language of ["vi", "en"]) {
+    const response = f.request({ language });
+    await response.completed;
+    assert.equal(response.status, 403);
+    assert.ok(Number(response.headers["Retry-After"]) > 0);
+    assert.ok(response.body.includes(language === "vi" ? "Sao chép mã yêu cầu" : "Copy request ID"));
+    const id = response.body.match(/<code id="request-id">([^<]+)<\/code>/)[1];
+    assert.equal(f.events.at(-1).requestId, id);
+    assert.equal(f.events.at(-1).metadata.endpointGroup, "web");
+  }
+  const api = f.request({ path: "/api/fixture" });
+  await api.completed;
+  assert.equal(api.body.key, "security.quarantined");
+  assert.equal(f.events.at(-1).metadata.endpointGroup, "api");
+});
+
+test("Cloudflare connection retains the original zone while URL Blocklist owns rules or an unresolved intent", async () => {
+  const fixture = cloudflareFixture(
+    () => {
+      throw new Error("unneeded provider call");
+    },
+    { blocklistActive: true }
+  );
+  for (const input of [{ enabled: false }, { clearToken: true }, { zoneId: "a".repeat(32) }])
+    await assert.rejects(fixture.cf.update(input), { i18nKey: "security_defense.release_edge_first" });
+});
+
+test("Cloudflare rate limit preserves Retry-After even when the response body is not JSON", async () => {
+  let discarded = false;
+  const fixture = cloudflareFixture(async () => ({
+    ok: false,
+    status: 429,
+    headers: new Map([["retry-after", "17"]]),
+    body: {
+      cancel: async () => {
+        discarded = true;
+      }
+    },
+    json: async () => {
+      throw new Error("limit page was HTML");
+    }
+  }));
+  await assert.rejects(fixture.cf.request("/fixture"), { providerStatus: 429, retryAfterMs: 17000 });
+  assert.equal(discarded, true);
+});

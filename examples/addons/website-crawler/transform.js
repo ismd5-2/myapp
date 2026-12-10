@@ -153,7 +153,24 @@ async function transform(text, kind, base, file, files = null, libraries) {
           : text;
   return { text: output, refs };
 }
-function robotsAllowed(text, url, agent = "quangit-websitecrawler") {
+function matchesRobotsPath(rule, url) {
+  const anchored = rule.endsWith("$");
+  const [prefix, ...parts] = (anchored ? rule.slice(0, -1) : rule).split("*");
+  if (!parts.length) return anchored ? url === prefix : url.startsWith(prefix);
+  if (!url.startsWith(prefix)) return false;
+  const suffix = anchored ? parts.pop() : "";
+  if (!url.endsWith(suffix)) return false;
+  const end = url.length - suffix.length;
+  let position = prefix.length;
+  for (const part of parts) {
+    const next = url.indexOf(part, position);
+    if (next < 0) return false;
+    position = next + part.length;
+    if (position > end) return false;
+  }
+  return position <= end;
+}
+function robotsChecker(text, agent = "quangit-websitecrawler") {
   const groups = [];
   let group = null;
   for (const raw of text.split(/\r?\n/)) {
@@ -171,22 +188,27 @@ function robotsAllowed(text, url, agent = "quangit-websitecrawler") {
     } else if (group && ["allow", "disallow"].includes(key) && value)
       group.rules.push({ allow: key === "allow", path: value });
   }
-  const rank = g => Math.max(-1, ...g.agents.map(a => (a === "*" ? 0 : agent.includes(a) ? a.length : -1)));
-  const best = Math.max(-1, ...groups.map(rank));
-  const target = new URL(url).pathname + new URL(url).search;
-  let match = { length: -1, allow: true };
-  for (const g of groups.filter(x => rank(x) === best && best >= 0))
-    for (const rule of g.rules) {
-      const pattern = rule.path
-        .replace(/[.+?^{}()|[\]\\]/g, "\\$&")
-        .replace(/\*/g, ".*")
-        .replace(/\$(?!$)/g, "\\$");
+  const groupsByRank = groups.map(group => ({
+    rules: group.rules,
+    rank: group.agents.reduce((rank, a) => Math.max(rank, a === "*" ? 0 : agent.includes(a) ? a.length : -1), -1)
+  }));
+  const best = groupsByRank.reduce((rank, group) => Math.max(rank, group.rank), -1);
+  const rules = groupsByRank.filter(x => x.rank === best && best >= 0).flatMap(group => group.rules);
+  return url => {
+    const parsed = new URL(url);
+    const target = parsed.pathname + parsed.search;
+    let match = { length: -1, allow: true };
+    for (const rule of rules) {
       if (
-        new RegExp("^" + pattern).test(target) &&
-        (rule.path.length > match.length || (rule.path.length === match.length && rule.allow))
+        (rule.path.length > match.length || (rule.path.length === match.length && rule.allow)) &&
+        matchesRobotsPath(rule.path, target)
       )
         match = { length: rule.path.length, allow: rule.allow };
     }
-  return match.allow;
+    return match.allow;
+  };
 }
-module.exports = { absolute, relative, transform, robotsAllowed };
+function robotsAllowed(text, url, agent) {
+  return robotsChecker(text, agent)(url);
+}
+module.exports = { absolute, relative, transform, robotsAllowed, robotsChecker, rewriteCss: css };

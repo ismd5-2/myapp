@@ -3,9 +3,9 @@
  *
  * THỨ TỰ MIDDLEWARE rất quan trọng, đọc từ trên xuống chính là đường đi của mỗi request:
  *
- *   1. requestContext   – gắn request id + logger riêng cho từng request (phục vụ debug).
- *   2. securityHeaders  – gắn header bảo mật cho MỌI response, kể cả file tĩnh.
- *   3. cookie/i18n/response – khởi tạo dịch và JSON helper trước cả lỗi body parser.
+ *   1. securityHeaders + URL Blocklist – trả 403 trước khi ghi nhận request.
+ *   2. requestContext   – gắn request id + logger cho request được tiếp tục.
+ *   3. cookie/i18n/response – khởi tạo dịch và JSON helper, rồi chặn IP cách ly và dò đường dẫn nhạy cảm.
  *   4. body parsers     – đọc JSON / form body; menu có nhiều ảnh dùng giới hạn riêng.
  *   5. routers.public   – manifest PWA và service worker: không cần đăng nhập, không bị
  *                         chặn bởi setup/maintenance (trình duyệt gọi chúng rất sớm).
@@ -27,6 +27,7 @@ const AppError = require("./services/appError");
 const rateLimit = require("./middleware/rateLimit");
 const requestContext = require("./middleware/requestContext");
 const securityHeaders = require("./middleware/securityHeaders");
+const urlBlocklist = require("./middleware/urlBlocklist");
 const nodeLifecycle = require("./services/nodeLifecycle");
 const sloCapacity = require("./services/sloCapacity");
 const apiMonitor = require("./services/apiMonitor");
@@ -42,19 +43,32 @@ function createApp() {
   const app = express();
   app.disable("x-powered-by");
   app.set("view engine", "ejs");
-  app.set("views", path.join(__dirname, "views"));
+  const preview = process.env.CODE_EDITOR_PREVIEW_SANDBOX === "true" && process.env.STAGING_SANDBOX === "true";
+  app.set("views", preview ? "/seed/current/views" : path.join(__dirname, "views"));
+  if (preview) app.disable("view cache");
   // Chạy sau đúng 1 lớp reverse proxy (nginx) -> req.ip là IP thật của client.
   app.set("trust proxy", nodeLifecycle.trustProxy());
 
-  // Hai middleware này cố tình đứng trước express.static: trước đây file tĩnh,
-  // /sw.js và manifest được trả về mà KHÔNG có nosniff/X-Frame-Options/HSTS.
-  app.use(requestContext);
+  // Apply the security headers even when the blocklist terminates a request.
   app.use(securityHeaders);
+  app.use(urlBlocklist);
+  app.use(requestContext);
   app.use(nodeLifecycle.middleware);
+
+  app.post("/api/code-editor-preview-access", express.json({ limit: "512b" }), async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    try {
+      const access = await require("./services/codeEditorPreview").authorize(req.body?.kind, req.body?.token);
+      res.json(access);
+    } catch {
+      res.status(403).end();
+    }
+  });
 
   app.use(cookieParser());
   app.use(middleware.i18n);
   app.use(middleware.response);
+  app.use(securityDefense.enforceQuarantine);
   // Reject common secret/source probes before body parsing, static files, analytics and application routes.
   app.use(middleware.sensitivePaths);
   app.use(adminEditorBodyParser);
@@ -72,6 +86,7 @@ function createApp() {
     }
   });
   const json = express.json({ limit: process.env.JSON_BODY_LIMIT || "4mb" });
+  const studioTransferJson = express.json({ limit: "1100kb" });
   const studioJson = express.json({ limit: process.env.STUDIO_BODY_LIMIT || "16mb" });
   const editorJson = express.json({ limit: "20mb" });
   const databaseTransferJson = express.json({ limit: "20mb" });
@@ -87,11 +102,13 @@ function createApp() {
             ? databaseTransferJson
             : req.method === "POST" && req.path === "/api/admin/code-editor/upload"
               ? editorJson
-              : /^\/api\/admin\/(layout|site-assets|code-editor)(?:\/|$)/.test(req.path)
-                ? studioJson
-                : req.method === "PUT" && req.path === "/api/addons/food-order/menu"
-                  ? menuJson
-                  : json;
+              : /^\/api\/admin\/studio-transfer(?:\/|$)/i.test(req.path)
+                ? studioTransferJson
+                : /^\/api\/admin\/(layout|site-assets|code-editor)(?:\/|$)/.test(req.path)
+                  ? studioJson
+                  : req.method === "PUT" && req.path === "/api/addons/food-order/menu"
+                    ? menuJson
+                    : json;
     parser(req, res, next);
   });
   app.use(express.urlencoded({ extended: false, limit: process.env.FORM_BODY_LIMIT || "256kb" }));
@@ -127,7 +144,12 @@ function createApp() {
   app.use(adminAssetsPrefix, adminAssetRoutes);
   // dotfiles: "ignore" (mặc định của Express) im lặng trả 404, nhưng khai báo tường minh
   // để không phụ thuộc hành vi mặc định nếu ai đó truyền thêm option về sau.
-  app.use(express.static(path.join(__dirname, "public"), { maxAge: "5m", dotfiles: "ignore" }));
+  app.use(
+    express.static(preview ? "/seed/current/public" : path.join(__dirname, "public"), {
+      maxAge: preview ? 0 : "5m",
+      dotfiles: "ignore"
+    })
+  );
 
   // P4 SLO/Capacity: chỉ đo request động; static assets đã được trả trước middleware này.
   app.use(sloCapacity.middleware);
@@ -137,20 +159,34 @@ function createApp() {
   middleware(app);
   app.use(
     rateLimit({
-      windowMs: 60_000,
-      max: 360,
       scope: "dynamic",
+      managed: true,
       // Existing deployments remain fail-open. Opt in after shared-store readiness is verified.
       failClosed: process.env.RATE_LIMIT_FAIL_CLOSED === "true"
     })
   );
+  const publicApiLimiter = rateLimit({ scope: "public-api", managed: true, optional: true });
+  const uploadLimiter = rateLimit({ scope: "file-upload", managed: true, optional: true });
+  app.use((req, res, next) => {
+    if (req.method === "POST" && /^\/api\/addons\/file-manager\/files\/upload\/?$/i.test(req.path))
+      return uploadLimiter(req, res, next);
+    if (
+      ["GET", "HEAD"].includes(req.method) &&
+      /^\/api\/(?:core(?:\/(?:openapi\.json|docs))?|system\/(?:config|csrf-token))\/?$/i.test(req.path)
+    )
+      return publicApiLimiter(req, res, next);
+    return next();
+  });
   app.use(apiMonitor.gate);
   app.use(setupGuard);
   app.use("/", setupRoutes);
   routers(app);
 
   // Không route nào khớp -> chuyển sang error handler dưới dạng lỗi 404 chuẩn hoá.
-  app.use((req, res, next) => next(new AppError(404, "errors.page_not_found")));
+  app.use((req, res, next) => {
+    require("./services/urlBlocklist").observeSensitive(req.headers.host, req.url, "approved_unmatched_path");
+    next(new AppError(404, "errors.page_not_found"));
+  });
   middleware.errors(app);
   return app;
 }

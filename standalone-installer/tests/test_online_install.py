@@ -5,6 +5,7 @@ import builtins
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -45,16 +46,17 @@ class OnlineInstallerTest(unittest.TestCase):
         verifier.start()
         self.addCleanup(verifier.stop)
         self.receipt = b"{}"
+        _, app_image = client.issuer_profile(client.REPOSITORY)
         self.statement = {
             "schemaVersion": 2,
             "kind": "quangit-standalone-publisher-v2",
-            "repository": "isbase64/myapp",
+            "repository": client.REPOSITORY,
             "commit": self.commit,
             "zipSha256": hashlib.sha256(self.archive).hexdigest(),
             "imageReceiptSha256": hashlib.sha256(self.receipt).hexdigest(),
         }
         self.statement["registryImages"] = {
-            "app": "ghcr.io/isbase64/quangit-standalone@sha256:" + "a" * 64,
+            "app": app_image + "@sha256:" + "a" * 64,
             "mongodb": "docker.io/library/mongo@sha256:" + "b" * 64,
             "redis": "docker.io/library/redis@sha256:" + "c" * 64,
         }
@@ -65,7 +67,7 @@ class OnlineInstallerTest(unittest.TestCase):
             b'{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[]}'
         )
         self.statement["registryImages"]["app"] = (
-            "ghcr.io/isbase64/quangit-standalone@sha256:" + hashlib.sha256(self.app_manifest).hexdigest()
+            app_image + "@sha256:" + hashlib.sha256(self.app_manifest).hexdigest()
         )
         self.statement.update(
             appManifestSha256=hashlib.sha256(self.app_manifest).hexdigest(),
@@ -111,18 +113,33 @@ class OnlineInstallerTest(unittest.TestCase):
             raise client.InstallError("too large")
         destination.write_bytes(value)
 
-    def verify(self):
+    def verify(self, *, expected_commit=None):
         with patch.object(client, "fetch", side_effect=self.fetch), patch.object(
             client, "TRUSTED_PUBLISHER_KEY_SHA256", self.pin
         ), patch.object(client, "verify_portable_provenance"):
-            return client.verified_release(self.stage)
+            return client.verified_release(self.stage, expected_commit=expected_commit)
 
     def test_real_signature_and_matching_bundle_before_payload_import(self):
         with patch.object(client.importlib, "import_module") as imported:
-            statement, modules = self.verify()
+            statement, modules = self.verify(expected_commit=self.commit)
             imported.assert_not_called()
         self.assertEqual(statement["commit"], self.commit)
         self.assertTrue((modules / "install.sh").is_file())
+
+    def test_wrong_expected_sha_fetches_only_channel_pointer(self):
+        with patch.object(client, "fetch", side_effect=self.fetch) as fetch:
+            with self.assertRaisesRegex(client.InstallError, "independently approved SHA"):
+                client.verified_release(self.stage, expected_commit="b" * 40)
+        self.assertEqual([call.args[0] for call in fetch.call_args_list], ["latest.json"])
+
+    def test_full_services_requires_read_only_action_and_independent_pin(self):
+        base = ["--profile", "full-services", "--domain", "lab.example.com"]
+        with patch.object(client, "verified_release") as verify, patch.object(client.sys, "stderr", io.StringIO()):
+            for options in ([], ["--dry-run"], ["--check", "--expected-commit", self.commit]):
+                with self.subTest(options=options), self.assertRaises(SystemExit) as error:
+                    client.main(base + options)
+                self.assertEqual(error.exception.code, 2)
+            verify.assert_not_called()
 
     def test_unavailable_channel_never_executes_or_changes_host(self):
         self.files["latest.json"] = b'{"schemaVersion":1,"status":"unavailable"}'
@@ -288,6 +305,7 @@ class OnlineInstallerTest(unittest.TestCase):
             "commit": self.commit,
             "registryImages": statement["registryImages"],
         }
+        imported["distribution"].runtime_images.return_value = statement["registryImages"]
         imported["publication_audit"].validate_images.return_value = statement["registryImages"]
         imported["workflow"].build_workflow.return_value = {"changesApplied": False}
         imported["apply_engine"].lab_paths.return_value = (
@@ -309,6 +327,8 @@ class OnlineInstallerTest(unittest.TestCase):
         with patch.object(client.importlib, "import_module", side_effect=imported.__getitem__):
             result = client.execute(statement, modules, self.stage / "release.zip", args)
         self.assertFalse(result["changesApplied"])
+        self.assertEqual(result["zipSha256"], statement["zipSha256"])
+        self.assertEqual(result["runtimeImages"], statement["registryImages"])
         imported["release_publisher"].validated_receipt.assert_called_once()
         imported["release_publisher"].verify_oci.assert_called_once_with(
             statement, evidence=self.stage, gh_binary="/test/checksummed-gh"
@@ -325,11 +345,74 @@ class OnlineInstallerTest(unittest.TestCase):
         imported["workflow"].build_workflow.assert_not_called()
         imported["apply_engine"].apply.assert_not_called()
 
+    def test_check_update_compares_verified_channel_to_healthy_owned_installation(self):
+        statement, modules, args, imported = self.execution()
+        args.check, args.check_update = False, True
+        installed_commit = "c" * 40
+        imported["distribution"].verify_bundle.return_value["version"] = "1.102.0"
+        imported["install_recovery"] = MagicMock()
+        imported["install_recovery"].identity.return_value = (
+            {"commit": installed_commit},
+            {"state": "ready-local"},
+            {"appBinding": "127.0.0.1:39080", "release": {"version": "1.72.3"}},
+        )
+        with patch.object(client.importlib, "import_module", side_effect=imported.__getitem__), patch.object(
+            client.os, "geteuid", return_value=0
+        ):
+            result = client.execute(statement, modules, self.stage / "release.zip", args)
+            self.assertEqual(result["status"], "update-available")
+            self.assertEqual(result["installed"], {"version": "1.72.3", "commit": installed_commit})
+            self.assertEqual(result["available"], {"version": "1.102.0", "commit": self.commit})
+            self.assertFalse(result["changesApplied"])
+            imported["apply_engine"].ready.assert_called_once_with(39080, installed_commit)
+            imported["apply_engine"].ready.return_value = False
+            with self.assertRaisesRegex(client.InstallError, "did not pass readiness"):
+                client.execute(statement, modules, self.stage / "release.zip", args)
+        imported["apply_engine"].apply.assert_not_called()
+
+    def test_signed_issuer_scopes_payload_validation_and_restores_ambient_repository(self):
+        statement, modules, args, imported = self.execution()
+
+        def load_payload_module(name):
+            self.assertEqual(os.environ["GITHUB_REPOSITORY"], statement["repository"])
+            return imported[name]
+
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": "fork/myapp"}), patch.object(
+            client.importlib, "import_module", side_effect=load_payload_module,
+        ):
+            result = client.execute(statement, modules, self.stage / "release.zip", args)
+            self.assertEqual(result["status"], "signed-release-verified")
+            self.assertEqual(os.environ["GITHUB_REPOSITORY"], "fork/myapp")
+            imported["release_publisher"].verify_oci.side_effect = client.InstallError("fixture failure")
+            with self.assertRaises(client.InstallError):
+                client.execute(statement, modules, self.stage / "release.zip", args)
+            self.assertEqual(os.environ["GITHUB_REPOSITORY"], "fork/myapp")
+            with self.assertRaisesRegex(client.InstallError, "Unsupported signed release repository"):
+                client.execute({**statement, "repository": "fork/myapp"}, modules, self.stage / "release.zip", args)
+
     def test_dry_run_never_applies(self):
         statement, modules, args, imported = self.execution(action="dry-run")
         with patch.object(client.importlib, "import_module", side_effect=imported.__getitem__):
             client.execute(statement, modules, self.stage / "release.zip", args)
         imported["workflow"].build_workflow.assert_called_once()
+        imported["apply_engine"].apply.assert_not_called()
+
+    def test_full_services_preview_keeps_worker_enrollment_and_apply_disabled(self):
+        statement, modules, args, imported = self.execution(action="dry-run")
+        args.profile = "full-services"
+        imported["workflow"].build_workflow.return_value = {"applyAllowed": False, "containersStarted": False}
+        with patch.object(client.importlib, "import_module", side_effect=imported.__getitem__):
+            result = client.execute(statement, modules, self.stage / "release.zip", args)
+        self.assertEqual(result["phase"], "full-services-review-no-apply")
+        self.assertFalse(result["applyAllowed"])
+        self.assertFalse(result["containersStarted"])
+        worker = result["components"]["vpsManager"]
+        self.assertEqual(worker["image"], statement["registryImages"]["app"])
+        self.assertFalse(worker["enabled"])
+        self.assertEqual(worker["publishedPorts"], [])
+        self.assertFalse(result["components"]["fleet"]["enrollmentEnabled"])
+        self.assertFalse(result["components"]["fleet"]["productionControllerAllowed"])
+        imported["install_session"].install.assert_not_called()
         imported["apply_engine"].apply.assert_not_called()
 
     def test_normal_install_uses_interactive_session_instead_of_silent_local_apply(self):

@@ -45,7 +45,7 @@ test("core event and persistent job queue expose retryable background foundation
   assert.match(events, /jobDeliveries:/);
   assert.match(read("services/eventDeliveries.js"), /enqueueDurable/);
   assert.match(jobs, /findOneAndUpdate/);
-  assert.match(jobs, /status: terminal \? "failed" : "retry"/);
+  assert.match(jobs, /const status = cancelled \? "cancelled" : terminal \? "failed" : "retry"/);
   assert.match(jobs, /2 \*\* Math\.max/);
   assert.match(jobs, /worker_lease_expired/);
   assert.match(model, /"queued", "running", "retry", "completed", "failed", "cancelled"/);
@@ -143,7 +143,7 @@ test("core administration API is centralized and audited", () => {
 test("Metronic core platform UI exposes managed core tabs with DataTables", async () => {
   const ui = read("admin-assets/js/core-platform.js");
   new vm.Script(ui);
-  for (const id of ["permissions", "jobs", "modules", "cache", "storage", "migrations", "features", "incidents"])
+  for (const id of ["permissions", "modules", "cache", "storage", "migrations", "features", "incidents"])
     assert.ok(ui.includes(`["${id}"`), id);
   assert.ok(read("admin-assets/js/admin.js").includes('["retention"'));
   assert.match(ui, /App\.actionMenu/);
@@ -177,11 +177,11 @@ test("Metronic core platform UI exposes managed core tabs with DataTables", asyn
   assert.match(admin, /loadScript\("\/api\/admin\/assets\/js\/core-platform\.js"\)/);
 });
 
-test("advanced event timeline correlates requests, actors and resources with deep links", () => {
+test("Task Center system event timeline correlates requests, actors and resources with deep links", () => {
   const model = read("models/CoreEvent.js");
   const events = read("services/eventBus.js");
   const context = read("middleware/requestContext.js");
-  const ui = read("admin-assets/js/core-platform.js");
+  const ui = read("admin-assets/js/task-center-operations.js");
   const migration = read("migrations/20261006_001_event_timeline.js");
 
   for (const field of ["requestId", "correlationId", "actor", "resource"]) assert.ok(model.includes(field), field);
@@ -189,7 +189,7 @@ test("advanced event timeline correlates requests, actors and resources with dee
   assert.match(events, /requestScope/);
   assert.match(events, /resourceType/);
   assert.match(events, /retention\.days\("coreEvents"\)/);
-  assert.match(ui, /Event Timeline/);
+  assert.match(ui, /frontend\.core_platform\.event_timeline/);
   assert.match(ui, /requestId/);
   assert.match(ui, /correlationId/);
   assert.match(ui, /resourceType/);

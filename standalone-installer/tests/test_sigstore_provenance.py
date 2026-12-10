@@ -52,7 +52,8 @@ class SigstoreProvenanceTest(unittest.TestCase):
 
     def verify(self):
         return client.verify_sigstore_artifact(
-            str(self.binary), self.artifact, self.bundle, self.sha, "installer-zip", self.checksums
+            str(self.binary), self.artifact, self.bundle, self.sha, "installer-zip", self.checksums,
+            repository=oci_release.REPO,
         )
 
     def test_cli_must_enforce_exact_identity_issuer_source_ref_and_trigger(self):
@@ -60,12 +61,12 @@ class SigstoreProvenanceTest(unittest.TestCase):
             self.verify()
         argv = run.call_args.args[0]
         for flag, expected in {
-            "--certificate-identity": client.SIGNER_IDENTITY,
+            "--certificate-identity": client.issuer_profile(oci_release.REPO)[0],
             "--certificate-oidc-issuer": "https://token.actions.githubusercontent.com",
             "--certificate-github-workflow-sha": self.sha,
             "--certificate-github-workflow-ref": "refs/heads/main",
             "--certificate-github-workflow-trigger": "workflow_dispatch",
-            "--certificate-github-workflow-repository": "isbase64/myapp",
+            "--certificate-github-workflow-repository": oci_release.REPO,
             "--type": "slsaprovenance1",
         }.items():
             self.assertEqual(argv[argv.index(flag) + 1], expected)
@@ -133,14 +134,15 @@ class SigstoreProvenanceTest(unittest.TestCase):
 
     def test_unknown_profile_cannot_select_a_weaker_verifier(self):
         statement = {
+            "repository": client.REPOSITORY,
             "commit": self.sha,
             "registryImages": {
-                "app": "ghcr.io/isbase64/quangit-standalone@sha256:" + client.sha(self.artifact)
+                "app": client.issuer_profile(client.REPOSITORY)[1] + "@sha256:" + client.sha(self.artifact)
             },
             "provenanceProfile": "unverified",
         }
         (self.root / "app-manifest.json").write_bytes(self.artifact.read_bytes())
-        with patch.object(client, "cosign_verifier") as verifier, self.assertRaises(client.InstallError):
+        with patch.object(client, "cosign_verifier") as verifier, self.assertRaisesRegex(client.InstallError, "Unsupported signed provenance profile"):
             client.verify_portable_provenance(statement, self.root)
         verifier.assert_not_called()
 
@@ -173,6 +175,17 @@ class SigstoreProvenanceTest(unittest.TestCase):
             client.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
         ), self.assertRaises(client.InstallError):
             self.verify()
+
+    def test_predicate_preserves_current_and_historical_issuer_id(self):
+        for repository in (client.REPOSITORY, "ismd5/myapp", "isbase64/myapp"):
+            with self.subTest(repository=repository), patch.object(oci_release, "REPO", repository):
+                payload = sigstore_predicate.predicate(self.sha, "installer-zip", self.checksums)
+                signer, image = client.issuer_profile(repository)
+                claims = payload["buildDefinition"]["externalParameters"]
+                self.assertEqual(claims["repository"], repository)
+                self.assertEqual(claims["repositoryId"], "1414460988")
+                self.assertEqual(claims["workflow"], signer)
+                self.assertEqual(image, f"ghcr.io/{repository.split('/')[0]}/quangit-standalone")
 
     def test_historical_statement_cannot_select_another_owners_image(self):
         (self.root / "app-manifest.json").write_bytes(self.artifact.read_bytes())

@@ -53,6 +53,61 @@ must(productionPending($reservation, [])['status'] === 'requested');
 must(productionPending(array_replace($reservation, ['requested' => time() - 900]), [])['status'] === 'dispatch_not_found');
 must(productionPending(array_replace($reservation, ['repository' => 'isrsa/myapp']), []) === null);
 
+$newId = 987654321;
+$metadata = ['id' => $newId, 'full_name' => 'example-owner/release', 'private' => true,
+    'visibility' => 'private', 'default_branch' => 'main', 'fork' => false, 'archived' => false,
+    'owner' => ['id' => 765, 'login' => 'example-owner', 'type' => 'Organization']];
+$identity = releaseEvidenceRepositoryMetadata($metadata);
+$activeProfile = 'QUANGIT_PROD_DDDDDDDDDDDDDDDD_';
+$active = ['activeRepositoryId' => $newId, 'activeRepository' => $metadata['full_name'],
+    'activeProfile' => $activeProfile, 'revision' => 8, 'activeSource' => $identity,
+    'activeConnection' => ['repositoryId' => (string) $newId, 'repository' => $metadata['full_name'],
+        'profile' => $activeProfile, 'revision' => 7, 'connectionSha' => $sha, 'runId' => 624, 'attempt' => 2],
+    'repository' => 'pending-owner/next', 'repositoryId' => 123, 'status' => 'checking'];
+$source = releaseEvidenceSelectSource($active, 'old-owner/myapp');
+must($source === $identity + ['revision' => 7]);
+must(releaseEvidenceSelectSource(array_diff_key($active, ['activeSource' => true]), 'old-owner/myapp')['repositoryId'] === 0);
+must(releaseEvidenceSelectSource(array_replace($active, ['activeConnection' => ['repositoryId' => '1']]), '')['repositoryId'] === 0);
+must(productionRequireRepository($metadata, $source['repository'], source: $source) === false);
+foreach ([true, false] as $private) {
+    $repo = array_replace($metadata, ['private' => $private, 'visibility' => $private ? 'private' : 'public']);
+    $prefix = $private ? $activeProfile : 'QUANGIT_PROD_PUBLIC_DDDDDDDDDDDDDDDD_';
+    $state = array_replace($active, [
+        'status' => 'active', 'repository' => $repo['full_name'], 'repositoryId' => $repo['id'],
+        'activeSource' => releaseEvidenceRepositoryMetadata($repo), 'activeProfile' => $prefix, 'candidate' => $prefix,
+        'activeConnection' => array_replace($active['activeConnection'], ['profile' => $prefix]),
+    ]);
+    $read = static function (string $step, string $method, string $path) use ($repo): array {
+        must($step === 'resolve_repository' && $method === 'GET' && $path === '/repositories/' . $repo['id']);
+        return $repo;
+    };
+    $view = productionSetupEnvelope($state, $read);
+    must($view['identity']['status'] === 'current' && $view['identity']['canonicalName'] === $repo['full_name']);
+    must($view['setup']['activeProfile'] === $prefix && !$view['setup']['canDirectSetup']);
+    $pending = array_replace($state, ['status' => 'checking', 'repositoryId' => 123, 'requested' => time()]);
+    $denied = productionSetupEnvelope($pending, $read);
+    must($denied['setup']['status'] === 'failed' && !$denied['setup']['canActivate']);
+    must($denied['setup']['activationReason'] === 'repository_id_mismatch');
+    $drift = productionSetupEnvelope($state, fn () =>
+        array_replace($repo, ['owner' => array_replace($repo['owner'], ['id' => 88])]));
+    must($drift['identity']['status'] === 'unknown' && $drift['identity']['error']['reason'] === 'current_source_mismatch');
+    $missing = productionSetupEnvelope(array_diff_key($state, ['activeConnection' => true]), static fn () =>
+        throw new LogicException('GitHub must not be queried without active source evidence'));
+    must($missing['identity']['error']['reason'] === 'current_source_mismatch');
+}
+mustFail('current_source_mismatch', static fn () => productionRequireRepository(
+    array_replace($metadata, ['owner' => array_replace($metadata['owner'], ['id' => 77])]), $source['repository'], source: $source));
+mustFail('repository_not_approved', static fn () => productionRequireRepository(
+    array_replace($metadata, ['fork' => true]), $source['repository'], source: $source));
+$newRun = array_replace($run, ['repository' => ['id' => $newId]]);
+$observed = productionRun($newRun, 'deploy', $source['repository'], $newId);
+must($observed['repositoryId'] === $newId);
+must(productionRun($run, 'deploy', $source['repository'], $newId) === null);
+$newReservation = array_replace($reservation, ['repository' => $source['repository'], 'repositoryId' => $newId]);
+must(productionPending($newReservation, [$status], $source)['status'] === 'requested');
+must(productionPending($newReservation, [$observed], $source) === null);
+must(productionPending(array_replace($newReservation, ['repositoryId' => PRODUCTION_REPOSITORY_ID]), [], $source) === null);
+
 $profile = 'QUANGIT_PROD_0123456789ABCDEF_';
 $candidate = ['candidate' => $profile, 'sha' => $sha];
 $connection = array_replace($run, [
@@ -65,6 +120,46 @@ must(productionConnectionRun($operationCandidate,fn()=>[$connection])===null);
 $operationRun=$connection; $operationRun['display_title'].=' '.str_repeat('f',32);
 must(productionConnectionRun($operationCandidate,fn()=>[$operationRun])['id']===124);
 must(productionConnectionRun($candidate, fn () => [array_replace($connection, ['head_sha' => str_repeat('b', 40)])]) === null);
+foreach ([true, false] as $private) {
+    $prefix = $private ? $profile : 'QUANGIT_PROD_PUBLIC_0123456789ABCDEF_';
+    $repo = ['id' => $newId, 'full_name' => $metadata['full_name'], 'private' => $private];
+    $scoped = ['repositoryId' => $newId, 'repository' => $repo['full_name'], 'candidate' => $prefix, 'sha' => $sha,
+        'operationId' => str_repeat('f', 32), 'configDigest' => str_repeat('e', 64)];
+    $exactRun = array_replace($operationRun, ['repository' => $repo, 'head_repository' => $repo,
+        'display_title' => 'Connection check ' . $prefix . ' ' . $sha . ' ' . $scoped['operationId'],
+        'status' => 'completed', 'conclusion' => 'success']);
+    must(productionConnectionRun($scoped, fn () => [$exactRun]) === $exactRun);
+    must(productionConnectionRun(array_diff_key($scoped, ['configDigest' => true]), fn () => [$exactRun]) === null);
+    foreach ([['full_name' => 'example-owner/other'], ['id' => $newId + 1], ['private' => !$private]] as $change) {
+        must(productionConnectionRun($scoped, fn () =>
+            [array_replace($exactRun, ['repository' => array_replace($repo, $change)])]) === null);
+    }
+    must(productionConnectionRun($scoped, fn () =>
+        [array_replace($exactRun, ['head_repository' => ['id' => 123]])]) === null);
+    $step = static fn (string $name): array => ['name' => $name, 'status' => 'completed', 'conclusion' => 'success'];
+    $job = ['run_id' => $exactRun['id'], 'run_attempt' => $exactRun['run_attempt'], 'status' => 'completed',
+        'head_sha' => $sha, 'conclusion' => 'success', 'labels' => ['ubuntu-24.04']];
+    $validate = $job + ['name' => 'validate', 'steps' => [$step('Verify profile and exact workflow source')]];
+    $verify = $job + ['name' => $private ? 'verify' : 'verify-isolated',
+        'steps' => [$step('Verify candidate credential digest'), $step('Verify candidate production SSH key with host pin')]];
+    $path = productionRepoPath($repo['full_name']);
+    $observe = static function (array $jobs) use ($exactRun, $repo, $path, $private): array {
+        $read = static function (string $step, string $method, string $endpoint) use ($jobs, $path, $exactRun): array {
+            must($method === 'GET' && $endpoint === $path . '/actions/runs/' . $exactRun['id'] .
+                '/attempts/' . $exactRun['run_attempt'] . '/jobs?per_page=30');
+            return ['total_count' => count($jobs), 'jobs' => $jobs];
+        };
+        return productionConnectionEvidence($exactRun, $repo['full_name'], $read, $path, !$private);
+    };
+    must($observe([$validate, $verify])['verified']);
+    must(!$observe([$verify])['verified']);
+    must(!$observe([$validate, $validate, $verify])['verified']);
+    must(!$observe([$validate, array_replace($verify, ['steps' => [$verify['steps'][1]]])])['verified']);
+    must(!$observe([$validate, array_replace($verify, ['labels' => ['self-hosted']])])['verified']);
+    must(!$observe([$validate, array_replace($verify, ['head_sha' => str_repeat('8', 40)])])['verified']);
+    $stale = $observe([$validate, array_replace($verify, ['run_attempt' => 1])]);
+    must(!$stale['verified'] && $stale['jobsError']['reason'] === 'connection_attempt_mismatch');
+}
 must(productionRepoPath('issmd5/myapp') === '/repos/issmd5/myapp');
 $candidate = ['id' => PRODUCTION_REPOSITORY_ID, 'private' => true, 'default_branch' => 'main', 'full_name' => 'issmd5/myapp'];
 productionRequireRepository($candidate, 'issmd5/myapp');
@@ -181,6 +276,7 @@ $directory = sys_get_temp_dir() . '/um-v2-' . bin2hex(random_bytes(12));
 mkdir($directory, 0700);
 $prepareCount = $dispatchCount = $variableWrites = 0;
 $lostDispatchResponse = true;
+$lostActivationResponse = false;
 $activeRelease = false;
 $jobsError = false;
 $mismatchAttempt = false;
@@ -188,12 +284,15 @@ $jobsEmpty = false;
 $isolatedJob = false;
 $runState = null;
 $mainSha = $sha;
+$mainReadsBeforeDrift = null;
 $remoteProfile = 'QUANGIT_PROD_AAAAAAAAAAAAAAAA_';
+$checkDigest = false;
 $previousProfile = $remoteProfile;
 $requested = 'old-owner/myapp';
 $api = static function (string $step, string $method, string $path, ?array $body = null) use (
     &$canonical, &$info, &$mainSha, &$runState, &$lostDispatchResponse, &$activeRelease, &$jobsError,
-    &$mismatchAttempt, &$jobsEmpty, &$isolatedJob, &$remoteProfile, &$dispatchCount, &$variableWrites, $environmentApi
+    &$mismatchAttempt, &$jobsEmpty, &$isolatedJob, &$remoteProfile, &$dispatchCount, &$variableWrites, $environmentApi,
+    &$checkDigest, &$mainReadsBeforeDrift, &$lostActivationResponse
 ): array {
     $prefix = '/repos/' . $canonical;
     if ($step === 'verify_public_environment') return $environmentApi($step, $method, $path);
@@ -201,7 +300,10 @@ $api = static function (string $step, string $method, string $path, ?array $body
         return array_replace($info, ['full_name' => $canonical]);
     }
     if ($path === $prefix && $method === 'GET') return array_replace($info, ['full_name' => $canonical]);
-    if ($path === $prefix . '/branches/main' && $method === 'GET') return ['commit' => ['sha' => $mainSha]];
+    if ($path === $prefix . '/branches/main' && $method === 'GET') {
+        $observedSha = $mainReadsBeforeDrift !== null && $mainReadsBeforeDrift-- === 0 ? str_repeat('7', 40) : $mainSha;
+        return ['commit' => ['sha' => $observedSha]];
+    }
     if ($step === 'dispatch_connection_check' && $method === 'POST' &&
         $path === $prefix . '/actions/workflows/production-connection-check.yml/dispatches') {
         ++$dispatchCount;
@@ -225,6 +327,8 @@ $api = static function (string $step, string $method, string $path, ?array $body
             'status' => 'completed', 'conclusion' => 'success',
             'steps' => [['name' => 'Verify candidate production SSH key with host pin',
                 'status' => 'completed', 'conclusion' => 'success']]]];
+        if ($checkDigest && !$jobsEmpty) $jobs[0]['steps'][] = ['name' => 'Verify candidate credential digest',
+            'status' => 'completed', 'conclusion' => 'success'];
         return ['total_count' => count($jobs), 'jobs' => $jobs];
     }
     if ($path === $prefix . '/actions/variables/' . PRODUCTION_PROFILE_VARIABLE) {
@@ -232,6 +336,7 @@ $api = static function (string $step, string $method, string $path, ?array $body
         if ($method === 'PATCH') {
             ++$variableWrites;
             $remoteProfile = $body['value'];
+            if ($lostActivationResponse) throw new ProductionUpdateFailure($step, 'github_unreachable');
             return [];
         }
     }
@@ -254,7 +359,10 @@ $readOnly = static function (string $step, string $method, string $path) use ($a
 
 try {
     $old = ['status' => 'active', 'activeRepository' => $requested,
-        'activeRepositoryId' => PRODUCTION_REPOSITORY_ID, 'activeProfile' => $previousProfile];
+        'activeRepositoryId' => PRODUCTION_REPOSITORY_ID, 'activeProfile' => $previousProfile,
+        'sha' => str_repeat('e', 40), 'runId' => 92, 'attempt' => 1];
+    $oldConnection = productionProvisionActiveConnection($old);
+    must($oldConnection !== null && $oldConnection['runId'] === 92);
     productionWrite(productionProvisionRecord($directory), $old);
     $moved = productionSetupEnvelope(productionReadProvision($directory), $readOnly);
     must($moved['identity']['status'] === 'repository_moved' && $moved['identity']['configuredName'] === $requested);
@@ -283,6 +391,8 @@ try {
     must($stage['setup']['status'] === 'dispatch_pending' && $stage['setup']['activeProfile'] === $previousProfile);
     must($prepareCount === 1 && $dispatchCount === 1);
     $saved = productionReadProvision($directory);
+    must($saved['sha'] !== $oldConnection['connectionSha']);
+    must(productionProvisionActiveConnection($saved) === $oldConnection);
     $saved['requested'] -= 180;
     productionWrite(productionProvisionRecord($directory), $saved);
     foreach ([$requestId, str_repeat('b', 32)] as $duplicate) {
@@ -351,6 +461,7 @@ try {
         }, $directory));
     $uncommitted = productionReadProvision($directory);
     must($variableWrites === 1 && $remoteProfile === $profile && $uncommitted['activeProfile'] === $previousProfile);
+    must(productionProvisionActiveConnection($uncommitted) === $oldConnection && !isset($uncommitted['previousConnection']));
     $reconcile = productionSetupEnvelope($uncommitted, $readOnly);
     must($reconcile['setup']['activationPending'] && $reconcile['setup']['canActivate']);
     must($reconcile['setup']['activationReason'] === 'activation_reconcile_required');
@@ -361,8 +472,13 @@ try {
     must($variableWrites === 1 && $activated['revision'] > $uncommitted['revision']);
     $committed = productionReadProvision($directory);
     must($committed['previousProfile'] === $previousProfile && $committed['previousRepository'] === $requested);
+    must($committed['previousConnection'] === $oldConnection && $committed['previousRetainUntil'] > time());
+    $newConnection = productionProvisionActiveConnection($committed);
+    must($newConnection['connectionSha'] === $saved['sha'] && $newConnection['runId'] === 124 &&
+        $newConnection['attempt'] === 2 && $newConnection['revision'] === $activated['revision']);
     must(!isset($committed['activation']));
     must(productionProvisionActivate($canonical, $profile, $api, $origin, directory: $directory)['revision'] === $activated['revision']);
+    must(productionReadProvision($directory)['previousConnection'] === $oldConnection);
 
     $legacy = array_diff_key($saved, array_flip(['revision', 'phase', 'timeline', 'dispatchAccepted']));
     productionWrite(productionProvisionRecord($directory), $legacy);
@@ -429,6 +545,98 @@ try {
     must($checked['setup']['candidateId']===$publicProfile && $prepareCount===$counts[0] && $dispatchCount===$counts[1]+1);
     must($checked['setup']['operationId']===md5('connection-check'));
 
+    foreach ([false, true] as $isPublic) {
+        $info = $isPublic ? $public : $candidate;
+        $canonical = $info['full_name'];
+        $isolatedJob = $isPublic;
+        $prefix = $isPublic ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'QUANGIT_PROD_';
+        $current = $prefix . str_repeat('B', 16) . '_';
+        $previous = $prefix . str_repeat('C', 16) . '_';
+        $remoteProfile = $current;
+        $oldDigest = str_repeat('c', 64);
+        $newDigest = str_repeat('b', 64);
+        $anchor = ['repository' => $canonical, 'repositoryId' => (string) PRODUCTION_REPOSITORY_ID,
+            'connectionSha' => str_repeat('f', 40), 'runId' => 125, 'attempt' => 1];
+        $known = ['status' => 'active', 'revision' => 20, 'activeRepository' => $canonical,
+            'activeRepositoryId' => PRODUCTION_REPOSITORY_ID, 'activeProfile' => $current,
+            'activeConfigDigest' => $newDigest, 'activeConnection' => $anchor + ['revision' => 20, 'profile' => $current],
+            'previousProfile' => $previous, 'previousConfigDigest' => $oldDigest,
+            'previousConnection' => $anchor + ['revision' => 10, 'profile' => $previous],
+            'previousRetainUntil' => time() + 600];
+        productionWrite(productionProvisionRecord($directory), $known);
+        $request = md5('restore profile' . (int) $isPublic);
+        $stageRestore = static fn (int $revision) => productionProvisionStage($canonical, $request,
+            api: $api, prepare: $prepare, verifyOrigin: $origin, directory: $directory, restoreRevision: $revision);
+        $counts = [$prepareCount, $dispatchCount, $variableWrites];
+        $changedOwner = $isPublic ? array_replace(releaseEvidenceRepositoryMetadata($info), ['ownerId' => 123456]) : null;
+        if ($changedOwner !== null) {
+            productionWrite(productionProvisionRecord($directory),
+                $known + ['activeSource' => $changedOwner, 'previousSource' => $changedOwner]);
+            mustFail('previous_profile_unavailable', static fn () => $stageRestore(10));
+            productionWrite(productionProvisionRecord($directory), $known);
+        }
+        mustFail('previous_profile_unavailable', static fn () => $stageRestore(9));
+        $activeRelease = true;
+        mustFail('operation_in_progress', static fn () => $stageRestore(10));
+        $activeRelease = false;
+        must([$prepareCount, $dispatchCount, $variableWrites] === $counts);
+        $checkDigest = false;
+        $stage = $stageRestore(10);
+        must($stage['setup']['restore'] && $stage['setup']['candidateId'] === $previous && $remoteProfile === $current);
+        must($stage['setup']['restorableProfile']['expiresAt'] === $known['previousRetainUntil']);
+        must($stageRestore(10)['revision'] === $stage['revision']);
+        must([$prepareCount, $dispatchCount, $variableWrites] === [$counts[0], $counts[1] + 1, $counts[2]]);
+        $staged = productionReadProvision($directory);
+        must($staged['configDigest'] === $oldDigest);
+        $runState = [array_replace($connection, [
+            'display_title' => 'Connection check ' . $previous . ' ' . $mainSha . ' ' . $request,
+            'head_sha' => $mainSha, 'status' => 'completed', 'conclusion' => 'success', 'created_at' => gmdate('c'),
+        ])];
+        $activateRestore = static fn (?callable $commit = null) => productionProvisionActivate($canonical, $previous,
+            $api, $origin, $commit, $directory, operation: $request);
+        mustFail('connection_evidence_missing', $activateRestore);
+        $checkDigest = true;
+        if ($changedOwner !== null) {
+            productionWrite(productionProvisionRecord($directory),
+                $staged + ['activeSource' => $changedOwner, 'previousSource' => $changedOwner]);
+            mustFail('previous_profile_unavailable', $activateRestore);
+        }
+        productionWrite(productionProvisionRecord($directory), array_replace($staged, ['previousRetainUntil' => time() - 1]));
+        mustFail('previous_profile_unavailable', $activateRestore);
+        productionWrite(productionProvisionRecord($directory), $staged);
+        $remoteProfile = $prefix . str_repeat('D', 16) . '_';
+        mustFail('activation_variable_changed', $activateRestore);
+        $remoteProfile = $current;
+        $mainReadsBeforeDrift = 1;
+        mustFail('main_sha_changed', $activateRestore);
+        $mainReadsBeforeDrift = null;
+        must($remoteProfile === $current && $variableWrites === $counts[2]);
+        $lostActivationResponse = true;
+        mustFail('github_unreachable', $activateRestore);
+        $lostActivationResponse = false;
+        must($remoteProfile === $previous && $variableWrites === $counts[2] + 1);
+        $pending = productionReadProvision($directory);
+        must($pending['activeProfile'] === $current && $pending['activation']['sha'] === $staged['sha']);
+        $mainSha = str_repeat('8', 40);
+        $runState = [];
+        productionWrite(productionProvisionRecord($directory), array_replace($pending, [
+            'requested' => time() - PRODUCTION_CANDIDATE_TTL - 1, 'previousRetainUntil' => time() - 1,
+        ]));
+        $setup = productionSetupEnvelope(productionReadProvision($directory), $readOnly)['setup'];
+        must($setup['activationPending'] && $setup['canActivate'] && $setup['activationReason'] === 'activation_reconcile_required');
+        $activation = $activateRestore();
+        $restored = productionReadProvision($directory);
+        must($activation['setup']['activeProfile'] === $previous && $restored['activeConfigDigest'] === $oldDigest);
+        must($restored['activeConnection']['connectionSha'] === $staged['sha'] &&
+            $restored['activeConnection']['runId'] === $pending['activation']['runId'] &&
+            $restored['activeConnection']['attempt'] === $pending['activation']['attempt']);
+        must($restored['previousProfile'] === $current && $restored['previousConfigDigest'] === $newDigest);
+        if ($isPublic) {
+            must($restored['activeSource'] === releaseEvidenceRepositoryMetadata($info));
+            must(releaseEvidenceSelectSource($restored, '')['revision'] === $activation['revision']);
+        }
+        must($activateRestore()['revision'] === $activation['revision'] && $variableWrites === $counts[2] + 1);
+    }
 } finally {
     foreach (glob($directory . '/*') as $file) unlink($file);
     rmdir($directory);

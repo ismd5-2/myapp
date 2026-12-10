@@ -13,14 +13,15 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import oci_release as oci
 import release_publisher as publisher
 
 SHA40 = re.compile(r"^[0-9a-f]{40}$")
 SHA64 = re.compile(r"^[0-9a-f]{64}$")
 PINNED = re.compile(r"^[a-z0-9][a-z0-9._/-]+@sha256:([0-9a-f]{64})$")
 IMAGES = ("app", "mongodb", "redis")
-REPO = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp")
-APP_REPO = "ghcr.io/" + REPO.split("/", 1)[0] + "/quangit-standalone"
+REPO = oci.REPO
+APP_REPO = oci.IMAGE_NAME
 APPROVED = {"app": APP_REPO, "mongodb": "docker.io/library/mongo", "redis": "docker.io/library/redis"}
 MAX_OUTPUT = 128 * 1024
 

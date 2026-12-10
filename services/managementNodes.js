@@ -3,7 +3,8 @@ const Model = require("../models/ManagementNode");
 const identity = require("./runtimeIdentity");
 let timer,
   pending,
-  previous = "";
+  previous = "",
+  lastBlocklist = "";
 function fresh(row) {
   const age = Date.now() - new Date(row.lastSeenAt || 0).getTime();
   return age >= -5000 && age < 20000 && !row.draining;
@@ -18,6 +19,22 @@ async function heartbeat() {
     ? await require("../models/VpsNode").findById(identity.nodeId()).lean()
     : null;
   const localCache = require("./cache").stats();
+  const config = require("./config");
+  const policyKeys = [
+    "security_request_limits",
+    "defense_emergency_registration",
+    "defense_emergency_file_upload",
+    "defense_pause_github",
+    "defense_pause_telegram"
+  ];
+  const persisted = await require("../models/Config")
+    .find({ key: { $in: policyKeys } })
+    .select("key value")
+    .lean();
+  const revisionOf = value => (typeof value === "number" ? value : value?.revision || 0);
+  const versions = new Map(persisted.map(doc => [doc.key, revisionOf(doc.value)]));
+  if (policyKeys.some(key => revisionOf(config.get(key)) !== (versions.get(key) || 0))) await config.refresh();
+  const defense = require("./requestRateLimits").settings();
   const row = {
     nodeId: identity.nodeId(),
     host: os.hostname(),
@@ -33,10 +50,23 @@ async function heartbeat() {
       configured: Boolean(localCache.distributed?.configured),
       connected: Boolean(localCache.distributed?.connected)
     },
+    defenseRevision: defense.revision,
+    defenseObserved: defense.observed,
+    urlBlocklist: identity.role() === "worker" ? undefined : require("./urlBlocklist").status(),
     lastSeenAt: new Date(),
     purgeAt: new Date(Date.now() + 7 * 86400000)
   };
   await Model.updateOne({ _id: identity.instanceId }, { $set: row }, { upsert: true });
+  const blocklist = JSON.stringify([
+    row.urlBlocklist?.verified,
+    row.urlBlocklist?.digest,
+    row.urlBlocklist?.lastError,
+    row.draining
+  ]);
+  if (row.urlBlocklist && lastBlocklist !== blocklist) {
+    lastBlocklist = blocklist;
+    require("./realtime").emitLocalPermission("security.read", "security:url-blocklist", {});
+  }
   // Mongo-backed invalidation also reaches web clients when no Redis bridge exists.
   const latestRun = await require("../models/AutomationRun")
     .findOne()

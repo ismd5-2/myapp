@@ -145,6 +145,29 @@ def runtime_images(registry: dict, mirrors: dict) -> dict:
     return result
 
 
+VPS_MIRRORS = ("test.quangit.pro", "lab.quangit.pro")
+OFFLINE_REGISTRY = "127.0.0.1:39100"
+
+
+def image_locations(images: dict, host: str) -> dict:
+    if host not in (*VPS_MIRRORS, OFFLINE_REGISTRY):
+        raise DistributionError("Unapproved Standalone image mirror")
+    return {service: f"{host}/quangit-standalone@{ref.split('@', 1)[1]}" for service, ref in images.items()}
+
+
+def selected_images(manifest: dict, selection=None) -> dict:
+    images = manifest["registryImages"]
+    signed_default = runtime_images(images, manifest.get("registryMirrors", {}))
+    if selection is None:
+        return signed_default
+    choices = [images, signed_default, *(image_locations(images, host) for host in (*VPS_MIRRORS, OFFLINE_REGISTRY))]
+    if not isinstance(selection, dict) or set(selection) != set(images) or any(
+        ref not in {choice[service] for choice in choices} for service, ref in selection.items()
+    ):
+        raise DistributionError("Runtime image differs from the authenticated release digest or registry")
+    return selection
+
+
 def verify_bundle(path: Path) -> dict:
     with zipfile.ZipFile(path, "r", allowZip64=True) as archive:
         manifest, names = manifest_from_zip(archive)

@@ -83,9 +83,14 @@ async function available() {
 
 const editorSubmission = /^editor-(publish|apply|check) [a-f0-9]{24} [a-f0-9]{40}$/;
 
+const editorPreview =
+  /^editor-preview [a-f0-9]{32} (config|start|state|sync|stop|provision-check|provision-status|provision)$/;
+
 function allowed(command) {
   return (
-    /^admin-operations nginx-(snapshot|config|sources|logs|preview|execute|receipt)$/.test(command) ||
+    /^admin-operations nginx-(snapshot|config|https|sources|logs|preview|execute|receipt|blocklist-bootstrap|blocklist-counts)$/.test(
+      command
+    ) ||
     /^admin-operations (snapshot|incident-nginx-check|incident-nginx-apply|capacity-reserve|capacity-release|cleanup-preview|cleanup-execute|branches|compare|staging-start|staging-state|staging-stop|dependency-scan)$/.test(
       command
     ) ||
@@ -94,6 +99,7 @@ function allowed(command) {
     command === "update-email-status" ||
     command === "assistant-status" ||
     editorSubmission.test(command) ||
+    editorPreview.test(command) ||
     /^editor-status [a-f0-9]{24}$/.test(command) ||
     command === "editor-source-head" ||
     /^editor-source [a-f0-9]{40} (0|[1-9][0-9]{0,8})$/.test(command) ||
@@ -123,12 +129,23 @@ function allowed(command) {
     command === "deploy" ||
     command === "ci-status" ||
     command === "ci-economy-runs" ||
+    /^ci-economy-run [1-9][0-9]{0,14} [1-9][0-9]{0,3}$/.test(command) ||
     /^ci-economy-jobs [1-9][0-9]{0,14} [1-9][0-9]{0,3}$/.test(command) ||
     command === "production-status" ||
     /^production-scope-files [a-f0-9]{64} (0|[1-9][0-9]{0,3})$/.test(command) ||
     /^production-scope-table [a-f0-9]{64} (0|[1-9][0-9]{0,6}) [1-9][0-9]{0,2} [A-Za-z0-9_-]{1,534}$/.test(command) ||
     command === "production-setup-status" ||
     /^production-app (status|save|test|apply|restore)$/.test(command) ||
+    /^production-source read [a-f0-9]{24}$/.test(command) ||
+    /^production-source verify-current [a-f0-9]{24} [a-f0-9]{32}$/.test(command) ||
+    /^production-source (prepare-transition|check-destination|check-actions) [a-f0-9]{24} [1-9][0-9]{0,9} [a-f0-9]{32}$/.test(
+      command
+    ) ||
+    /^production-source discard [a-f0-9]{24} (0|[1-9][0-9]{0,9}) [a-f0-9]{32}$/.test(command) ||
+    /^production-source save [a-f0-9]{24} (0|[1-9][0-9]{0,9}) [a-f0-9]{32} (active|draft) [1-9][0-9]{0,15} [a-f0-9]{64}$/.test(
+      command
+    ) ||
+    /^production-repositories (active|draft) [a-f0-9]{24} [1-9][0-9]{0,2}(?: [1-9][0-9]{0,15})?$/.test(command) ||
     /^production-profiles (preview|cleanup)$/.test(command) ||
     /^github-center (branches|commits|issues|pulls|runs|releases|tags|workflows) [1-9][0-9]{0,2}$/.test(command) ||
     command === "github-center-issue" ||
@@ -136,7 +153,13 @@ function allowed(command) {
     command === "github-center-detail" ||
     /^github-center-run [1-9][0-9]{0,14}$/.test(command) ||
     /^production-deploy [a-f0-9]{40}$/.test(command) ||
-    /^production-setup (?:stage|check|replace) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32}$/.test(
+    /^production-setup stage [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32}(?: [a-f0-9]{24} [1-9][0-9]{0,9})?$/.test(
+      command
+    ) ||
+    /^production-setup (?:check|replace) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32}$/.test(
+      command
+    ) ||
+    /^production-setup restore [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32} (0|[1-9][0-9]{0,9})(?: [a-f0-9]{24} [1-9][0-9]{0,9})?$/.test(
       command
     ) ||
     /^production-setup retry [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_ [a-f0-9]{32}$/.test(
@@ -367,7 +390,33 @@ function setupEnvelope(data) {
         item.status === "completed" &&
         item.conclusion === "success"
     );
-  const invalidProof = setup.status === "verified_waiting_activation" && !verified;
+  const sha = match(setup.sha, /^[a-f0-9]{40}$/);
+  const savedRunId = time(setup.runId);
+  const savedAttempt = time(setup.attempt);
+  const reconciled =
+    setup.activationPending === true &&
+    setup.canActivate === true &&
+    setup.activationReason === "activation_reconcile_required" &&
+    !!candidateId &&
+    !!canonicalName &&
+    canonicalName === repository &&
+    !!sha &&
+    !!savedRunId &&
+    !!savedAttempt &&
+    !checkError;
+  const invalidProof = setup.status === "verified_waiting_activation" && !verified && !reconciled;
+  const retained = setup.restorableProfile;
+  const retainedName = match(retained?.repository, repositoryName);
+  const retainedExpiresAt = time(retained?.expiresAt);
+  const restorableProfile =
+    retainedName &&
+    retainedName === configuredName &&
+    Number.isSafeInteger(retained.revision) &&
+    retained.revision >= 0 &&
+    retained.revision < revision &&
+    retainedExpiresAt
+      ? { repository: retainedName, revision: retained.revision, expiresAt: retainedExpiresAt }
+      : null;
   return {
     version: 2,
     revision,
@@ -380,14 +429,17 @@ function setupEnvelope(data) {
       operationId: match(setup.operationId, /^[a-f0-9]{32}$/),
       activeRepository: configuredName,
       activeProfile: match(setup.activeProfile, profileName),
-      sha: match(setup.sha, /^[a-f0-9]{40}$/),
+      sha,
       appConfigured: setup.appConfigured === true,
+      canDirectSetup: setup.canDirectSetup !== false,
+      restorableProfile,
+      restore: setup.restore === true,
       step: step(setup.step),
       requestedAt: time(setup.requestedAt),
       updatedAt: time(setup.updatedAt),
       expiresAt: time(setup.expiresAt),
-      runId: runId || time(setup.runId),
-      attempt: attempt || time(setup.attempt),
+      runId: runId || savedRunId,
+      attempt: attempt || savedAttempt,
       check,
       setupError: error(setup.setupError),
       checkError,
@@ -401,7 +453,7 @@ function setupEnvelope(data) {
         !!canonicalName &&
         canonicalName === repository &&
         !checkError &&
-        verified,
+        (verified || reconciled),
       timeline: (Array.isArray(setup.timeline) ? setup.timeline : [])
         .filter(item => setupStatuses.includes(item?.phase) && time(item.at))
         .slice(-16)
@@ -413,10 +465,12 @@ function setupEnvelope(data) {
 async function run(command, input = "") {
   if (!allowed(command)) throw new AppError(400, "errors.validation");
   const submitsEditor = editorSubmission.test(command);
+  const previewsEditor = editorPreview.test(command);
   if (
     typeof input !== "string" ||
     (input &&
       !submitsEditor &&
+      !previewsEditor &&
       !["github-center-issue", "github-center-action", "github-center-detail"].includes(command) &&
       !command.startsWith("assistant-patch ") &&
       !command.startsWith("editor-tools ") &&
@@ -424,13 +478,15 @@ async function run(command, input = "") {
       !command.startsWith("admin-operations "))
   )
     throw new AppError(400, "errors.validation");
-  const inputLimit = submitsEditor
-    ? require("./adminEditorPolicy").cap(20 * 1024 * 1024)
-    : command.startsWith("editor-tools ")
-      ? 20 * 1024 * 1024
-      : command.startsWith("production-app ")
-        ? 24576
-        : 196608;
+  const inputLimit = previewsEditor
+    ? 18 * 1024 * 1024
+    : submitsEditor
+      ? require("./adminEditorPolicy").cap(20 * 1024 * 1024)
+      : command.startsWith("editor-tools ")
+        ? 20 * 1024 * 1024
+        : command.startsWith("production-app ")
+          ? 24576
+          : 196608;
   if (Buffer.byteLength(input) > inputLimit) {
     if (submitsEditor) throw new AppError(413, "code_editor.release_publish_limit");
     throw new AppError(400, "errors.validation");
@@ -448,6 +504,10 @@ async function run(command, input = "") {
   const config = settings();
   if (!(await available())) throw new AppError(503, "errors.service_unavailable");
   const privateKey = await fs.readFile(config.privateKeyPath, "utf8");
+  const finishCheck =
+    command === "check" || command === "update-email-status"
+      ? await require("./tasks/liveChecks").startUpdateCheck()
+      : null;
 
   return new Promise((resolve, reject) => {
     const client = new Client();
@@ -463,19 +523,27 @@ async function run(command, input = "") {
     };
     const timeout = setTimeout(
       () => finish(new AppError(504, "errors.timeout")),
-      command.startsWith("production-setup ") ||
-        command.startsWith("production-app ") ||
-        command.startsWith("production-profiles ")
-        ? 180000
-        : command === "production-status" || command === "production-setup-status"
-          ? 55000
-          : command === "admin-operations nginx-preview"
-            ? 65000
-            : command === "admin-operations nginx-config"
-              ? 40000
-              : command === "admin-operations incident-nginx-apply"
-                ? 45000
-                : 30000
+      previewsEditor
+        ? command.endsWith(" provision-status")
+          ? 8000
+          : 240000
+        : command.startsWith("production-setup ") ||
+            command.startsWith("production-app ") ||
+            command.startsWith("production-profiles ") ||
+            command.startsWith("production-source ") ||
+            command.startsWith("production-repositories ")
+          ? 180000
+          : command === "production-status" || command === "production-setup-status"
+            ? 55000
+            : command === "admin-operations nginx-blocklist-bootstrap"
+              ? 125000
+              : command === "admin-operations nginx-preview"
+                ? 65000
+                : command === "admin-operations nginx-config"
+                  ? 40000
+                  : command === "admin-operations incident-nginx-apply"
+                    ? 45000
+                    : 30000
     );
     timeout.unref?.();
 
@@ -540,7 +608,7 @@ async function run(command, input = "") {
           return !fingerprintRejected;
         }
       });
-  });
+  }).finally(() => finishCheck?.().catch(() => {}));
 }
 
 function normalized(data) {

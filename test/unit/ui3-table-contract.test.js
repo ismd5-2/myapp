@@ -296,7 +296,7 @@ test("UI3 Admin Tracing uses a cursor owner with signal, realtime reload and tea
 
 test("UI3 Core Jobs, Events and Incidents use isolated remote page owners", () => {
   const src = source("admin-assets/js/core-platform.js");
-  const jobs = src.split("async function renderJobs()")[1].split("async function renderModules")[0];
+  const jobs = source("admin-assets/js/task-center-operations.js");
   const incidents = src.split("async function renderIncidents()")[1].split("async function show(id)")[0];
   assert.match(jobs, /jobInfinite = App\.ui\.dataTable\(/);
   assert.match(jobs, /eventInfinite = App\.ui\.dataTable\(/);
@@ -305,8 +305,8 @@ test("UI3 Core Jobs, Events and Incidents use isolated remote page owners", () =
   assert.match(jobs, /tableId: "admin.events"/);
   assert.match(jobs, /\{ page, limit, query, signal \}/);
   assert.match(jobs, /\{ page, limit, signal \}/);
-  assert.match(jobs, /jobInfinite\?\.destroy\(\)/);
-  assert.match(jobs, /eventInfinite\?\.destroy\(\)/);
+  assert.match(jobs, /jobInfinite\.destroy\(\)/);
+  assert.match(jobs, /eventInfinite\.destroy\(\)/);
   assert.doesNotMatch(jobs, /App\.infiniteTable\(/);
   assert.match(incidents, /pager = App\.ui\.dataTable\(/);
   assert.match(incidents, /const controls = \{ status, severity, assignment, q: search, \.\.\.extra \}/);

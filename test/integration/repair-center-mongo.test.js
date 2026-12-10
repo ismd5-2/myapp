@@ -63,6 +63,9 @@ test(
         assert.equal((await Config.findOne({ key: "smtp_password" })).public, false);
         await center.execute(req, plan.id, { confirmed: true });
         assert.equal(await SystemTask.countDocuments({ "metadata.runId": plan.id }), 1);
+        const task = await SystemTask.findOne({ "metadata.runId": plan.id }).lean();
+        assert.equal(task.stage, "repair_verify");
+        assert.equal(task.progressMode, "indeterminate");
       });
       await t.test("actual index repair preserves extra indexes and changes TTL without dropping", async () => {
         const schema = new mongoose.Schema({ expiresAt: Date, value: String });

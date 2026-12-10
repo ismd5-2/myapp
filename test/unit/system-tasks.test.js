@@ -82,6 +82,7 @@ test("worker reports measured counters, then clears them at the next phase", asy
 test("lease recovery scopes both the scan and write fence to internal tasks", async t => {
   for (const service of ["retentionExecution", "repairCenter", "nginxManager"])
     t.mock.method(require("../../services/" + service), "recoverExpired", async () => {});
+  const finalize = t.mock.method(require("../../services/tasks/deletion"), "finalize", async () => {});
   let query;
   t.mock.method(SystemTask, "find", filter => {
     query = filter;
@@ -97,6 +98,7 @@ test("lease recovery scopes both the scan and write fence to internal tasks", as
   t.mock.method(taskCenter, "notifyAllLocal", async () => {});
   t.mock.method(require("../../services/realtimeCluster"), "publish", async () => {});
   await tasks.recoverExpired();
+  assert.equal(finalize.mock.callCount(), 1);
   const { expectedFilter } = transition.mock.calls[0].arguments[2];
   assert.deepEqual(expectedFilter.$and, query.$and);
   assert.deepEqual(query.$and[1].$or[0], { sourceNamespace: "system-task" });

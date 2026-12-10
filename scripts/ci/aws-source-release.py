@@ -59,8 +59,10 @@ BIND_SOURCES = {
     "/opt/app/mongo-init.js": MONGO_INIT,
 }
 HELPERS = ("verify-release-ci.php", "system-ci.php", "production-updates.php", "production-provision.php", "production-app.php", "production-profiles.php", "quangit-profile-cleanup.service", "quangit-profile-cleanup.timer", "load-balancer-agent.php", "lb-a.php",
+           "production-ci-observer.php", "setup-ci-observer-ssh.py",
            "verify-release-evidence.php", "admin-staging-runtime.cjs", "admin-operations-agent.php",
            "admin-operations-source.php", "code-editor-tools.php", "code-editor-publish.php",
+           "code-editor-preview.php", "code-editor-preview-setup.php", "code-editor-preview-gateway.cjs",
            "admin-assistant-patch.php", "admin-assistant-actions.php", "admin-assistant-status.php",
            "release-scope.php", "update-notes.php", "update-agent.php", "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
            "vps-node-agent.php", "nginx-manager-host.py")
@@ -184,7 +186,7 @@ def contract(raw, blueprint):
     require(template.transform(raw) == blueprint, "active_compose_contract_drift")
     for name, service in raw["services"].items():
         for mount in service.get("volumes", []):
-            if name == "app" and mount == template.OBSERVATION_MOUNT:
+            if name == "app" and mount in (template.OBSERVATION_MOUNT, template.CRAWLER_CONTROL_MOUNT):
                 continue
             if name in template.TASK_JOURNAL_SERVICES and mount in template.TASK_JOURNAL_MOUNTS:
                 continue
@@ -250,8 +252,8 @@ def update_progress(phase, reason=None, result=None):
         event = {"sha": sha, "phase": phase}
         if result is not None:
             event.update(result, version=1, repositoryId=1414460988, runId=int(run),
-                         attempt=int(attempt), environment="production",
-                         observedAt=datetime.datetime.now(datetime.timezone.utc).isoformat())
+                         attempt=int(attempt), environment="production")
+        event["observedAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         if reason and re.fullmatch(r"[A-Za-z0-9_.:-]{1,120}", reason):
             event["reason"] = reason
         try:
@@ -692,10 +694,15 @@ class Production:
             state = json.loads(self.command("docker", "inspect", PROJECT + "-" + service + "-1"))[0]
             if state.get("State", {}).get("Health", {}).get("Status") == "healthy":
                 if service == "app":
-                    code = ('fetch("http://127.0.0.1:3000/api/system/ready").then(async r=>{const j=await r.json();'
-                            'if(!r.ok||!j.ready||j.release?.releaseSha!==process.argv[1])process.exit(1)})'
-                            '.catch(()=>process.exit(1))')
-                    self.command("docker", "exec", PROJECT + "-app-1", "node", "-e", code, sha)
+                    labels = state.get("Config", {}).get("Labels") or {}
+                    if labels.get("com.quangit.private-readiness") == "1":
+                        self.command("docker", "exec", state["Id"], "node", "scripts/internal-readiness.js", sha)
+                    else:
+                        # The recovery journal can still point to a pre-socket image.
+                        code = ('fetch("http://127.0.0.1:3000/api/system/ready").then(async r=>{const j=await r.json();'
+                                'if(!r.ok||!j.ready||j.release?.releaseSha!==process.argv[1])process.exit(1)})'
+                                '.catch(()=>process.exit(1))')
+                        self.command("docker", "exec", state["Id"], "node", "-e", code, sha)
                 return
             time.sleep(2)
         raise Blocked("candidate_readiness_timeout:" + service)

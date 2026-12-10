@@ -12,6 +12,224 @@ spec.loader.exec_module(host)
 
 
 class NginxHostTest(unittest.TestCase):
+    def test_https_plan_rejects_duplicates_and_generates_isolated_http_and_tls_configs(self):
+        domain = 'other.example.com'
+        item = {'kind': 'system', 'state': 'active', 'capabilities': {'write': True},
+                'test': {'valid': True}, 'binary': '/usr/sbin/nginx', 'config': '/etc/nginx/nginx.conf'}
+        params = {'domain': domain, 'upstream': 'app'}
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(host, 'HTTPS_HOME', Path(directory) / 'acme'),
+            patch.object(host, 'HTTPS_VHOSTS', Path(directory)),
+            patch.object(host, 'trusted', side_effect=lambda path, **_: Path(path)),
+            patch.object(host, 'policy', return_value={'upstreams': {'app': 'http://127.0.0.1:3000'}}),
+            patch.object(host.os, 'access', return_value=True),
+            patch.object(host, 'command', return_value=(0, '# configuration file /etc/nginx/old.conf:\n'
+                         'server { listen 80; server_name example.com; }\n')) as command,
+        ):
+            detail = host.https_plan(item, 'https-issue', params)
+            bootstrap = host.https_config(domain)
+            active = host.https_config(domain, detail['address'])
+            self.assertIn('/.well-known/acme-challenge/', bootstrap)
+            self.assertNotIn('listen 443', bootstrap)
+            self.assertIn('listen 443 ssl;', active)
+            self.assertIn('return 301 https://other.example.com$request_uri;', active)
+            self.assertIn('proxy_pass http://127.0.0.1:3000;', active)
+            command.return_value = (0, '# configuration file /etc/nginx/old.conf:\n'
+                                    'server { listen 80; server_name "OTHER.EXAMPLE.COM"; }\n')
+            with self.assertRaisesRegex(ValueError, 'https_site_exists'):
+                host.https_plan(item, 'https-issue', params)
+            for bad in ('*.example.com', '127.0.0.1', 'a..example.com', 'a.example.com;'):
+                with self.assertRaisesRegex(ValueError, 'https_invalid_domain'):
+                    host.https_plan(item, 'https-issue', {**params, 'domain': bad})
+
+    def test_https_issue_rolls_back_only_its_vhost_and_reuses_the_enrollment_on_retry(self):
+        item = {'id': 'system'}
+        params = {'domain': 'other.example.com', 'upstream': 'app', 'address': 'http://127.0.0.1:3000'}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'sites').mkdir()
+            with (
+                patch.object(host, 'HTTPS_HOME', root),
+                patch.object(host, 'HTTPS_VHOSTS', root),
+                patch.object(host, 'trusted', side_effect=lambda path, **_: Path(path)),
+                patch.object(host, 'https_dirs', return_value=root),
+                patch.object(host, 'https_timer'),
+                patch.object(host, 'https_reload') as reload,
+                patch.object(host, 'https_challenge'),
+                patch.object(host, 'https_certbot', side_effect=ValueError('https_acme_validation_failed')) as certbot,
+                patch.object(host, 'https_certificate', return_value=('a' * 64, 2000000000)),
+                patch.object(host, 'https_verify') as verify,
+            ):
+                record, vhost, _ = host.https_paths(params['domain'])
+                neighbor = root / 'existing.conf'
+                neighbor.write_text('existing')
+                with self.assertRaisesRegex(ValueError, 'https_acme_validation_failed'):
+                    host.https_issue(item, params)
+                self.assertFalse(vhost.exists())
+                self.assertEqual(neighbor.read_text(), 'existing')
+                self.assertEqual(json.loads(record.read_text())['failure'], 'https_acme_validation_failed')
+                self.assertEqual(reload.call_count, 2)
+                certbot.side_effect = None
+                host.https_issue(item, params)
+                self.assertIn('listen 443 ssl;', vhost.read_text())
+                self.assertEqual(json.loads(record.read_text())['result'], 'https_issued')
+                verify.assert_called_once_with(params['domain'], 'a' * 64)
+
+    def test_https_renewal_preserves_last_verified_expiry_until_the_new_certificate_is_served(self):
+        domain = 'other.example.com'
+        row = {'domain': domain, 'upstream': 'app', 'fingerprint': 'a' * 64, 'expiresAt': 2000000000}
+        item = {'id': 'system'}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'sites').mkdir()
+            with (
+                patch.object(host, 'HTTPS_HOME', root),
+                patch.object(host, 'HTTPS_VHOSTS', root),
+                patch.object(host, 'trusted', side_effect=lambda path, **_: Path(path)),
+                patch.object(host, 'https_certbot') as certbot,
+                patch.object(host, 'https_certificate', return_value=(row['fingerprint'], row['expiresAt'])) as cert,
+                patch.object(host, 'https_reload') as reload,
+                patch.object(host, 'https_verify') as verify,
+            ):
+                record, vhost, _ = host.https_paths(domain)
+                vhost.write_text(host.https_config(domain, 'http://127.0.0.1:3000'))
+                host.https_renew_site(item, row)
+                certbot.assert_called_once_with('https-renew', domain)
+                reload.assert_not_called()
+                self.assertEqual(json.loads(record.read_text())['result'], 'https_current')
+                cert.return_value = ('b' * 64, 2100000000)
+                verify.side_effect = ValueError('https_served_certificate_mismatch')
+                with self.assertRaisesRegex(ValueError, 'https_served_certificate_mismatch'):
+                    host.https_renew_site(item, row)
+                failed = json.loads(record.read_text())
+                self.assertEqual(failed['expiresAt'], row['expiresAt'])
+                self.assertEqual(failed['result'], 'https_renewal_failed')
+                verify.side_effect = None
+                host.https_renew_site(item, failed)
+                self.assertEqual(reload.call_count, 2)
+                self.assertEqual(json.loads(record.read_text())['expiresAt'], 2100000000)
+
+    def test_blocklist_datagram_counts_owned_time_bucket_without_request_data(self):
+        suffix = b'abcdef0123456789abcd'
+        event = b'<190>Dec  9 03:42:18 qblock: blocklist_count ' + suffix + b' 1796794838.004'
+        now = 1796794840
+        self.assertEqual(host.blocklist_count_datagram(event, suffix, now), 1796794838 // 3600)
+        self.assertIsNone(host.blocklist_count_datagram(event + b' GET /private', suffix, now))
+        self.assertIsNone(host.blocklist_count_datagram(event, b'0' * 20, now))
+        self.assertIsNone(host.blocklist_count_datagram(event, suffix, now + 630))
+
+    def test_blocklist_observation_keeps_counter_separate_from_file_and_worker(self):
+        site = 'example.test'
+        candidate = '# URL Blocklist managed site example.test\n# URL Blocklist revision 10\n'
+        policy = {'urlBlocklistBootstrap': site, 'config': True, 'existingConfig': True,
+                  'probes': [{'url': 'https://example.test/health', 'resolve': 'example.test:443:127.0.0.1'}]}
+        snapshot = {'asOf': 70, 'hours': {'499106': 1}}
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / 'blocklist.conf'
+            with (
+                patch.object(host, 'trusted', side_effect=lambda path, **_: Path(path)),
+                patch.object(host, 'policy', return_value=policy),
+                patch.object(host, 'blocklist_counter_snapshot', return_value=snapshot),
+                patch.object(host, 'blocklist_config_path', return_value=target),
+                patch.object(host, 'command') as command,
+            ):
+                self.assertEqual(host.read_blocklist_counter({'site': site})['configuration']['state'], 'missing')
+                command.assert_not_called()
+                target.write_text(candidate)
+                command.side_effect = [(0, 'X-URL-Blocklist-Revision: 9\r\n\n200'), (0, '\n403')]
+                result = host.dispatch('nginx-blocklist-counts', {'site': site})
+                self.assertEqual(result['hours'], snapshot['hours'])
+                self.assertEqual(result['configuration']['revision'], 10)
+                self.assertEqual(result['configuration']['digest'], host.digest(candidate))
+                self.assertEqual(result['configuration']['worker'], {'revision': 9, 'blocked': True})
+                with self.assertRaisesRegex(ValueError, 'blocklist_counter_disabled'):
+                    host.read_blocklist_counter({'site': 'other.test'})
+
+    def test_managed_tls_template_enables_ssl_and_probes_the_named_host(self):
+        policy = {'upstreams': {'app': 'http://127.0.0.1:3000'}, 'listenPorts': [443]}
+        with (
+            patch.object(host, 'policy', return_value=policy),
+            patch.object(host, 'managed_tls_paths', return_value=['/etc/ssl/site.crt', '/etc/ssl/site.key']),
+        ):
+            _, candidate = host.validate_site({
+                'key': 'cloudflare-site', 'domain': 'site.example.test', 'port': 443,
+                'upstream': 'app', 'tlsProfile': 'fixture',
+            })
+        self.assertIn('listen 443 ssl;\n', candidate)
+        self.assertIn('ssl_certificate /etc/ssl/site.crt;\n', candidate)
+        revision = candidate.split('X-Nginx-Manager-Revision "')[1].split('"')[0]
+        with (
+            patch.object(host, 'command', return_value=(0, 'X-Nginx-Manager-Revision: ' + revision)) as command,
+            patch.object(host.time, 'sleep'),
+        ):
+            host.route_check(candidate)
+        arguments = command.call_args.args[0]
+        self.assertIn('site.example.test:443:127.0.0.1', arguments)
+        self.assertIn('https://site.example.test:443/', arguments)
+
+    def test_bootstrap_recovers_only_the_missing_include_from_a_verified_copy(self):
+        site = 'example.test'
+        release = 'a' * 40
+        contents = '# URL Blocklist managed site example.test\n# URL Blocklist revision 19\n'
+        policy = {'urlBlocklistBootstrap': site, 'config': True, 'existingConfig': True,
+                  'probes': [{'url': 'https://example.test/health', 'resolve': 'example.test:443:127.0.0.1'}]}
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / ('quangit-url-blocklist-' + site + '.conf')
+            item = {'state': 'active', 'capabilities': {'write': True}}
+            def fixture_open(name, *args):
+                if name == '/tmp/quangit-deploy.lock':
+                    name = root / 'deploy.lock'
+                return open(name, *args)
+            with (
+                patch.object(host, 'open', create=True, side_effect=fixture_open),
+                patch.object(host, 'trusted', side_effect=lambda path, **_: Path(path)),
+                patch.object(host.os, 'geteuid', return_value=0),
+                patch.object(host, 'release_sha', return_value=release),
+                patch.object(host, 'policy', return_value=policy),
+                patch.object(host, 'state', return_value=root),
+                patch.object(host, 'blocklist_config_path', return_value=target),
+                patch.object(host, 'instance', return_value=item),
+                patch.object(host, 'blocklist_postflight') as probe,
+                patch.object(host, 'worker_ids', return_value={'7'}),
+                patch.object(host, 'origin_probes'),
+                patch.object(host, 'test_config', return_value={'valid': True}) as syntax,
+                patch.object(host, 'command') as run,
+                patch.object(host, 'config_postflight') as postflight
+            ):
+                def boot():
+                    return host.dispatch('nginx-blocklist-bootstrap', {'release': release})['status']
+                self.assertEqual(boot(), 'unseeded')
+                self.assertFalse(target.exists())
+                target.write_text(contents)
+                self.assertEqual(boot(), 'present')
+                probe.assert_called_once_with(contents)
+                target.write_text('# Existing operator configuration\n')
+                self.assertEqual(boot(), 'present')
+                self.assertEqual(target.read_text(), '# Existing operator configuration\n')
+                run.assert_not_called()
+                target.unlink()
+                self.assertEqual(boot(), 'restored')
+                self.assertEqual(target.read_text(), contents)
+                run.assert_called_once_with(['systemctl', 'reload', 'nginx'])
+                postflight.assert_called_once_with(item, contents, True, {'7'})
+                target.unlink()
+                retained = host.blocklist_copy_path(site)
+                copy = json.loads(retained.read_text())
+                host.save(retained, {**copy, 'digest': 'bad'})
+                with self.assertRaisesRegex(ValueError, 'invalid_blocklist_bootstrap_copy'):
+                    boot()
+                self.assertFalse(target.exists())
+                host.save(retained, copy)
+                syntax.return_value = {'valid': False}
+                with self.assertRaisesRegex(ValueError, 'configuration_test_failed'):
+                    boot()
+                self.assertFalse(target.exists())
+                policy['urlBlocklistBootstrap'] = False
+                self.assertEqual(boot(), 'disabled')
+                self.assertFalse(target.exists())
+
     def test_redaction_preserves_structure_and_removes_control_codes(self):
         text = '\x1b[31mGET /hello?token=private&x=secret HTTP/1.1\x00\nauthorization=Bearer private\nhttps://a:secret@host/'
         cleaned = host.clean(text)

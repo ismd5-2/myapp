@@ -91,7 +91,7 @@ function nativeFields(input = {}) {
   if (input.message !== undefined) sets.message = redaction.safeText(input.message, 500);
   if (input.messageKey !== undefined) sets.messageKey = redaction.safeText(input.messageKey, 120);
   if (input.errorCode !== undefined)
-    sets.errorCode = /^[a-zA-Z0-9_.:-]{1,120}$/.test(String(input.errorCode))
+    sets.errorCode = /^[a-zA-Z0-9_.:-]{0,120}$/.test(String(input.errorCode))
       ? String(input.errorCode)
       : "operation_failed";
   if (input.errorMessage !== undefined) sets.errorMessage = redaction.safeText(input.errorMessage, 1000);
@@ -133,6 +133,7 @@ function nativeFields(input = {}) {
 async function existingIdentity(sourceNamespace, sourceId, safe) {
   const existing = await SystemTask.findOne({ sourceNamespace, sourceId });
   if (!existing) return null;
+  if (existing.erasedAt) return existing;
   if (existing.kind !== safe.kind || (existing.category && existing.category !== safe.category))
     throw taskError("task_native_identity_conflict");
   if (existing.resourceScope && safe.resourceScope && existing.resourceScope !== safe.resourceScope)
@@ -269,12 +270,12 @@ async function recordEvent(taskId, event = {}) {
   const type = /^[a-z][a-z0-9_.:-]{1,59}$/i.test(String(event.type || "")) ? String(event.type) : "task.event";
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     await SystemTask.updateOne(
-      { _id: id, $or: [{ lastSourceSeq: { $exists: false } }, { lastSourceSeq: null }] },
+      { _id: id, erasedAt: null, $or: [{ lastSourceSeq: { $exists: false } }, { lastSourceSeq: null }] },
       { $set: { lastSourceSeq: 0 } },
       { timestamps: false }
     );
     const counter = await SystemTask.findOneAndUpdate(
-      { _id: id },
+      { _id: id, erasedAt: null },
       { $inc: { lastSourceSeq: 1 } },
       { new: true, timestamps: false }
     )
@@ -303,6 +304,12 @@ async function recordEvent(taskId, event = {}) {
     };
     try {
       const doc = await TaskEvent.create(payload);
+      // A deletion may commit after the sequence was allocated but before
+      // the event insert. Remove such late arrivals from the erased task.
+      if ((await SystemTask.findById(id, "erasedAt").lean())?.erasedAt) {
+        await TaskEvent.deleteOne({ _id: doc._id });
+        return { event: null, duplicate: false, deleted: true };
+      }
       if (JOURNALED_EVENTS.has(type)) await journal.supplemental.record(doc);
       return { event: doc, duplicate: false };
     } catch (error) {
@@ -325,11 +332,11 @@ async function transition(taskId, nextStatus, input = {}, options = {}) {
   const sourceNamespace = input.sourceNamespace ? safeIdentity(input.sourceNamespace, 120) : "";
   const sourceEventId = input.sourceEventId ? safeIdentity(input.sourceEventId, 200) : "";
   const duplicateTask = await previouslyAppliedEvent(id, sourceNamespace, sourceEventId);
-  if (duplicateTask) return result(duplicateTask, true);
+  if (duplicateTask) return returnMeta ? { ...result(duplicateTask, true), duplicate: true } : duplicateTask;
   const authoritativeCorrection = input.authoritativeCorrection === true;
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     const current = await SystemTask.findById(id).lean();
-    if (!current) throw new AppError(404, "errors.not_found");
+    if (!current || current.erasedAt) throw new AppError(404, "errors.not_found");
     if (isSourceVersionStale(current, input.sourceVersion, { allowEqual: options.allowEqualSourceVersion === true }))
       return result(current, false, true);
     if (input.expectedFilter && !(await SystemTask.exists({ _id: id, ...input.expectedFilter })))
@@ -393,7 +400,7 @@ async function transition(taskId, nextStatus, input = {}, options = {}) {
       });
     }
     const update = await SystemTask.updateOne(
-      { _id: id, ...versionFilter(current), status: current.status, ...(input.expectedFilter || {}) },
+      { _id: id, erasedAt: null, ...versionFilter(current), status: current.status, ...(input.expectedFilter || {}) },
       { $set: sets }
     );
     if (update.matchedCount !== 1) continue;
@@ -433,7 +440,7 @@ async function update(taskId, patch = {}, event = {}, options = {}) {
   if (duplicateTask) return result(duplicateTask, true);
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     const current = await SystemTask.findById(id).lean();
-    if (!current) throw new AppError(404, "errors.not_found");
+    if (!current || current.erasedAt) throw new AppError(404, "errors.not_found");
     if (isSourceVersionStale(current, patch.sourceVersion, { allowEqual: options.allowEqualSourceVersion === true }))
       return result(current, false, true);
     const sets = nativeFields(patch);
@@ -463,7 +470,10 @@ async function update(taskId, patch = {}, event = {}, options = {}) {
     }
     sets.version = (Number(current.version) || 1) + 1;
     sets.lastSeenAt = new Date();
-    const updateResult = await SystemTask.updateOne({ _id: id, ...versionFilter(current) }, { $set: sets });
+    const updateResult = await SystemTask.updateOne(
+      { _id: id, erasedAt: null, ...versionFilter(current) },
+      { $set: sets }
+    );
     if (updateResult.matchedCount !== 1) continue;
     const updated = await SystemTask.findById(id).lean();
     if (event.type || event.message || event.stage || terminalityChanged) {
@@ -568,13 +578,13 @@ async function linkNative(taskId, input = {}, options = {}) {
   if (!/^[a-zA-Z0-9_.:/-]{1,120}$/.test(namespace)) throw new AppError(400, "errors.validation");
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     const current = await SystemTask.findById(id).lean();
-    if (!current) throw new AppError(404, "errors.not_found");
+    if (!current || current.erasedAt) throw new AppError(404, "errors.not_found");
     if (current.sourceId && (current.sourceId !== sourceId || current.sourceNamespace !== namespace))
       throw taskError("task_native_identity_conflict");
     if (current.sourceId === sourceId && current.sourceNamespace === namespace) return result(current, false);
     const identityFilter = current.sourceId ? { sourceId: current.sourceId } : { sourceId: { $in: ["", null] } };
     const updated = await SystemTask.updateOne(
-      { _id: id, ...versionFilter(current), ...identityFilter },
+      { _id: id, erasedAt: null, ...versionFilter(current), ...identityFilter },
       {
         $set: {
           sourceNamespace: namespace,
@@ -615,7 +625,7 @@ async function reconcile(taskId, observation, options = {}) {
 }
 async function upsertStep(taskId, stepKey, patch = {}) {
   const id = assertTaskId(taskId);
-  if (!(await SystemTask.exists({ _id: id }))) throw new AppError(404, "errors.not_found");
+  if (!(await SystemTask.exists({ _id: id, erasedAt: null }))) throw new AppError(404, "errors.not_found");
   const key = safeIdentity(stepKey, 120);
   const attempt = Math.max(1, Number(patch.attempt) || 1);
   const set = {
@@ -640,13 +650,19 @@ async function upsertStep(taskId, stepKey, patch = {}) {
     { $set: set, $setOnInsert: { taskId: id, stepKey: key, attempt } },
     { upsert: true, new: true, runValidators: true }
   );
-  await recordEvent(id, {
-    type: "task.step." + set.status,
-    level: set.status === "failed" ? "error" : "info",
-    stage: key,
-    safeMessage: set.status,
-    metadataSafe: { stepKey: key, attempt }
-  });
+  try {
+    const event = await recordEvent(id, {
+      type: "task.step." + set.status,
+      level: set.status === "failed" ? "error" : "info",
+      stage: key,
+      safeMessage: set.status,
+      metadataSafe: { stepKey: key, attempt }
+    });
+    if (event.deleted) await TaskStep.deleteOne({ _id: step._id });
+  } catch (error) {
+    if ((await SystemTask.findById(id, "erasedAt").lean())?.erasedAt) await TaskStep.deleteOne({ _id: step._id });
+    throw error;
+  }
   await notify(id, "step");
   return step;
 }

@@ -59,6 +59,55 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   const setupStatus = node("div", "", "text-muted mb-3");
   setupStatus.setAttribute("role", "status");
   const setupDetails = node("div", "", "mb-3");
+  const observerInfo = node("div", "", "mb-3 text-muted text-break");
+  observerInfo.hidden = true;
+  observerInfo.setAttribute("role", "status");
+  let observerRead, observerKey;
+  async function readObserver(key) {
+    if (!has("updates.read") || !active() || key === observerKey) return;
+    observerKey = key;
+    observerRead?.abort();
+    const controller = new AbortController();
+    observerRead = controller;
+    const set = (text, cls = "text-muted") => {
+      if (!active() || controller.signal.aborted) return;
+      observerInfo.textContent = text;
+      observerInfo.className = "mb-3 text-break " + cls;
+      observerInfo.hidden = !text;
+    };
+    const observerText = (name, vars) => App.t(`frontend.admin_updates.ci.${name}`, vars);
+    try {
+      const response = await request("/ci/coordinator", { signal: controller.signal });
+      const state = response?.data || response;
+      if (state.observerSync === "applied" && state.context && state.observerDesired) {
+        const revision = value => [value.sourceRevision, value.appRevision || "—"].join(" / ");
+        set(
+          observerText("observer_revisions", {
+            desired: revision(state.observerDesired),
+            applied: revision(state.context),
+            time: date(new Date(state.context.verifiedAt * 1000).toISOString())
+          })
+        );
+      } else if (state.observerDesired?.available) {
+        set(
+          observerText("observer_sync_pending") +
+            " " +
+            observerText("observer_desired", {
+              repository: state.observerDesired.repository,
+              revision: state.observerDesired.sourceRevision,
+              app: state.observerDesired.appId
+            }),
+          "text-warning"
+        );
+      } else if (state.reason === "observer_context_unavailable")
+        set(observerText("observer_context_unavailable"), "text-warning");
+      else if (state.reason === "stale" && !observerInfo.hidden) set(observerText("snapshot_expired"), "text-warning");
+      else set("");
+    } catch {
+      if (!observerInfo.hidden) set(observerText("coordinator_unavailable"), "text-warning");
+    }
+  }
+
   const setupCard = node("section", "", "card border mb-5");
   const setupBody = node("div", "", "card-body");
   const setupText = (key, vars) => App.t(`update_management.setup.${key}`, vars);
@@ -73,10 +122,452 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   let repositoryEdited = false;
   const setupLabel = node("label", setupText("requested_repository"), "form-label");
   setupLabel.htmlFor = setupRepository.id;
+  const repositoryCatalog = node("details", "", "border rounded p-3 mb-3");
+  const catalogText = key => setupText("catalog_" + key);
+  const catalogConnection = node("select", "", "form-select form-select-sm w-auto");
+  catalogConnection.setAttribute("aria-label", catalogText("connection"));
+  for (const value of canSetup ? ["active", "draft"] : ["active"]) {
+    const option = node("option", catalogText(value));
+    option.value = value;
+    catalogConnection.append(option);
+  }
+  catalogConnection.value = "active";
+  const catalogFilter = node("input", "", "form-control form-control-sm");
+  catalogFilter.type = "search";
+  catalogFilter.placeholder = catalogText("search");
+  catalogFilter.setAttribute("aria-label", catalogText("search"));
+  const catalogVisibility = node("select", "", "form-select form-select-sm w-auto");
+  catalogVisibility.setAttribute("aria-label", catalogText("visibility"));
+  for (const value of ["all", "public", "private"]) {
+    const option = node("option", catalogText(value));
+    option.value = value;
+    catalogVisibility.append(option);
+  }
+  catalogVisibility.value = "all";
+  const catalogList = node("div", "", "d-grid gap-2 my-2");
+  const catalogStatus = node("div", "", "text-muted small text-break");
+  catalogStatus.setAttribute("role", "status");
+  const catalogEvidence = node("div", "", "small my-2 text-break");
+  const sourceCurrent = node("div", "", "small mt-3 text-break");
+  const sourceDraft = node("div", "", "small mt-3 text-break");
+  if (canSetup) {
+    sourceCurrent.setAttribute("role", "status");
+    sourceDraft.setAttribute("role", "status");
+  }
+  const catalogButtons = node("div", "", "d-flex flex-wrap gap-2 mt-2");
+  const catalogPrevious = node("button", catalogText("previous"), "btn btn-sm btn-light");
+  const catalogNext = node("button", catalogText("next"), "btn btn-sm btn-light");
+  const catalogReload = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light");
+  catalogButtons.append(catalogPrevious, catalogNext, catalogReload);
+  const catalogToolbar = node("div", "", "d-flex flex-wrap gap-2 my-2");
+  catalogToolbar.append(catalogConnection, catalogVisibility, catalogFilter);
+  repositoryCatalog.append(
+    node("summary", catalogText("title"), "fw-semibold"),
+    catalogToolbar,
+    catalogStatus,
+    catalogList,
+    catalogButtons,
+    catalogEvidence
+  );
+  if (canSetup) repositoryCatalog.append(sourceCurrent, sourceDraft);
+  let catalogPage = null;
+  let catalogRead = null;
+
+  let sourceState = null;
+  let sourceReader = null;
+  let sourceBusy = false;
+  let sourceAttempt = null;
+
+  function renderSourceApproval(container, approval) {
+    const status = approval?.status;
+    if (!["missing", "invalid", "unavailable", "mismatch", "expired", "verified"].includes(status)) return;
+    container.append(
+      node(
+        "div",
+        catalogText("source_approval_" + status),
+        status === "verified" ? "text-muted mt-2" : "text-warning mt-2"
+      )
+    );
+  }
+
+  function renderCurrentSource() {
+    sourceCurrent.replaceChildren();
+    const current = sourceState?.current;
+    if (!current) return;
+    sourceCurrent.append(
+      node("div", catalogText("current_source"), "fw-semibold"),
+      node(
+        "div",
+        [
+          current.repository,
+          current.visibility && catalogText(current.visibility),
+          catalogText("current_" + current.status)
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      )
+    );
+    if (current.mainSha)
+      sourceCurrent.append(
+        node(
+          "div",
+          catalogText("current_main") +
+            " " +
+            short(current.mainSha) +
+            " · " +
+            date(new Date(current.checkedAt * 1000).toISOString()),
+          "text-muted"
+        )
+      );
+    if (current.connectionSha)
+      sourceCurrent.append(
+        node(
+          "div",
+          catalogText("current_connection") +
+            " " +
+            short(current.connectionSha) +
+            " · #" +
+            current.runId +
+            "/" +
+            current.attempt,
+          "text-muted"
+        )
+      );
+    if (current.failure) sourceCurrent.append(node("div", operationError(current.failure), "text-danger"));
+    if (["unverified", "verified", "stale"].includes(current.status)) {
+      const verify = node("button", catalogText("verify_current"), "btn btn-sm btn-light-primary mt-2");
+      verify.type = "button";
+      verify.disabled = sourceBusy;
+      verify.onclick = () => changeSourceDraft({ action: "verify-current" }, verify);
+      sourceCurrent.append(verify);
+    }
+    const previous = sourceState.previous;
+    if (previous) {
+      const evidence = [
+        previous.repository,
+        previous.connectionSha && short(previous.connectionSha) + " · #" + previous.runId + "/" + previous.attempt,
+        catalogText("previous_" + previous.status)
+      ].filter(Boolean);
+      if (previous.expiresAt)
+        evidence.push(
+          catalogText("previous_retained_until") + " " + date(new Date(previous.expiresAt * 1000).toISOString())
+        );
+      sourceCurrent.append(
+        node("div", catalogText("previous_source"), "fw-semibold mt-3"),
+        node("div", evidence.join(" · "), "text-break")
+      );
+      if (previous.failure) sourceCurrent.append(node("div", operationError(previous.failure), "text-danger"));
+    }
+  }
+
+  function renderSourceDraft() {
+    renderCurrentSource();
+    sourceDraft.replaceChildren();
+    const draft = sourceState?.draft;
+    if (!draft) return;
+    const label = [
+      catalogText("saved_draft"),
+      draft.repository.repository,
+      catalogText(draft.repository.visibility),
+      short(draft.mainSha),
+      draft.stale ? catalogText("draft_stale") : ""
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    sourceDraft.append(node("div", label, "fw-semibold"));
+    const review = node("button", catalogText("review_draft"), "btn btn-sm btn-light-primary mt-2 me-2");
+    review.type = "button";
+    review.disabled = sourceBusy;
+    review.onclick = () => {
+      catalogConnection.value = draft.source;
+      catalogPage = null;
+      return loadCatalog(1, draft.repository.repositoryId);
+    };
+    const discard = node("button", catalogText("discard_draft"), "btn btn-sm btn-light mt-2");
+    discard.type = "button";
+    discard.disabled = sourceBusy;
+    discard.onclick = () => changeSourceDraft({ action: "discard" }, discard);
+    sourceDraft.append(review, discard);
+    if (sourceState.current?.status === "verified" && !draft.stale) {
+      const prepare = node("button", catalogText("prepare_transition"), "btn btn-sm btn-light-primary mt-2 ms-2");
+      prepare.type = "button";
+      prepare.disabled = sourceBusy;
+      prepare.onclick = () => changeSourceDraft({ action: "prepare-transition" }, prepare);
+      sourceDraft.append(prepare);
+    } else {
+      sourceDraft.append(node("div", catalogText("transition_prerequisites"), "text-muted mt-2"));
+    }
+    const transition = sourceState.transition;
+    if (!transition) return;
+    const notes = [
+      catalogText("transition_runtime") + " " + short(transition.runtimeSha),
+      catalogText("transition_target") + " " + short(transition.targetSha),
+      catalogText("transition_" + transition.history),
+      catalogText(transition.githubChecksPassed ? "transition_checks_passed" : "transition_checks_failed"),
+      date(new Date(transition.checkedAt * 1000).toISOString())
+    ];
+    if (transition.stale) notes.push(catalogText("transition_stale"));
+    sourceDraft.append(
+      node("div", notes.join(" · "), "text-break mt-2"),
+      node("div", catalogText("transition_pending"), "text-muted")
+    );
+    if (!transition.stale && transition.githubChecksPassed && ["identical", "ancestor"].includes(transition.history)) {
+      const connect = node("button", catalogText("check_destination"), "btn btn-sm btn-light-primary mt-2");
+      connect.type = "button";
+      connect.disabled = sourceBusy;
+      connect.onclick = () => changeSourceDraft({ action: "check-destination" }, connect);
+      sourceDraft.append(connect);
+    }
+    if (!transition.stale) renderSourceApproval(sourceDraft, transition.sourceApproval);
+    if (transition.connectionCheckedAt) {
+      sourceDraft.append(
+        node(
+          "div",
+          catalogText(
+            transition.gitSshRequired && !transition.gitSsh ? "destination_github_checked" : "destination_checked_at"
+          ) +
+            " · " +
+            date(new Date(transition.connectionCheckedAt * 1000).toISOString()),
+          transition.stale ? "text-warning mt-2" : "text-muted mt-2"
+        )
+      );
+      if (!transition.stale && transition.releasePolicyReason) {
+        sourceDraft.append(
+          node(
+            "div",
+            catalogText("release_policy_blocked") +
+              " " +
+              App.t(`update_management.reasons.${transition.releasePolicyReason}`),
+            "text-warning text-break mt-2"
+          )
+        );
+      }
+      if (!transition.stale && transition.gitSsh) {
+        sourceDraft.append(node("div", catalogText("destination_ssh_verified"), "text-muted mt-2"));
+      }
+      if (transition.canCheckActions === true) {
+        const check = transition.actions;
+        const states = ["queued", "unconfirmed", "running", "verified", "unverified", "failed"];
+        if (states.includes(check?.status)) {
+          const detail = node(
+            "div",
+            catalogText("actions_" + check.status) + (check.runId ? " · #" + check.runId + "/" + check.attempt : ""),
+            ["unconfirmed", "unverified", "failed"].includes(check.status) ? "text-warning mt-2" : "text-muted mt-2"
+          );
+          const repository = draft.repository.repository;
+          const link = githubRunLink({
+            repository,
+            runId: check.runId,
+            url: "https://github.com/" + repository + "/actions/runs/" + check.runId
+          });
+          if (link) detail.append(link);
+          sourceDraft.append(detail);
+        }
+        const actions = node(
+          "button",
+          catalogText(check ? "refresh_actions" : "check_actions"),
+          "btn btn-sm btn-light-primary mt-2 me-2"
+        );
+        actions.type = "button";
+        actions.disabled = sourceBusy;
+        actions.onclick = () => changeSourceDraft({ action: "check-actions" }, actions);
+        sourceDraft.append(actions);
+      }
+      if (transition.canStage === true && !transition.stale && !transition.releasePolicyReason) {
+        const restore = Number.isSafeInteger(transition.restoreRevision);
+        const stage = node(
+          "button",
+          restore ? setupText("restore") : catalogText("stage_verified"),
+          "btn btn-sm btn-light-primary mt-2"
+        );
+        stage.type = "button";
+        stage.disabled = sourceBusy || setupBusy;
+        stage.onclick = () => submitSetup(restore ? "restore" : "stage", stage, sourceState);
+        sourceDraft.append(stage);
+      }
+    }
+  }
+
+  async function readSourceDraft() {
+    if (!canSetup || sourceBusy) return;
+    sourceReader?.abort();
+    const controller = new AbortController();
+    sourceReader = controller;
+    try {
+      const response = await request("/repository-source", { signal: controller.signal });
+      if (active() && !controller.signal.aborted) {
+        sourceState = response?.data || response;
+        renderSourceDraft();
+      }
+    } catch (error) {
+      if (active() && !controller.signal.aborted)
+        sourceDraft.replaceChildren(node("div", error.message, "text-danger"));
+    } finally {
+      if (sourceReader === controller) sourceReader = null;
+    }
+  }
+
+  async function changeSourceDraft(input, button) {
+    if (!canSetup || sourceBusy || !active()) return;
+    sourceBusy = true;
+    button.disabled = true;
+    sourceReader?.abort();
+    try {
+      if (input.action === "discard" && !(await App.confirm(catalogText("confirm_discard")))) return;
+      if (!(await App.ensureRecentAuth()) || !active()) return;
+      if (!Number.isSafeInteger(sourceState?.revision)) {
+        const response = await request("/repository-source");
+        if (!active()) return;
+        sourceState = response?.data || response;
+      }
+      const body = { ...input, revision: sourceState.revision };
+      const signature = JSON.stringify(body);
+      if (sourceAttempt?.signature !== signature)
+        sourceAttempt = { signature, operationId: crypto.randomUUID().replaceAll("-", "") };
+      const response = await request("/repository-source", {
+        method: "POST",
+        body: { ...body, operationId: sourceAttempt.operationId }
+      });
+      if (!active()) return;
+      sourceState = response?.data || response;
+      sourceAttempt = null;
+      const result = {
+        save: "saved",
+        discard: "discarded",
+        "verify-current": "current_verified",
+        "prepare-transition": "transition_recorded",
+        "check-destination": "destination_recorded",
+        "check-actions": "actions_updated"
+      };
+      toast(catalogText(result[input.action]));
+    } catch (error) {
+      toast(error.message, true);
+      if (error.status === 409) sourceState = null;
+    } finally {
+      sourceBusy = false;
+      if (active()) {
+        button.disabled = false;
+        renderSourceDraft();
+        if (!sourceState) void readSourceDraft();
+      }
+    }
+  }
+
+  function renderCatalog() {
+    catalogList.replaceChildren();
+    const search = catalogFilter.value.trim().toLowerCase();
+    const visibility = catalogVisibility.value;
+    for (const repository of catalogPage?.repositories || []) {
+      if (visibility !== "all" && repository.visibility !== visibility) continue;
+      if (!repository.repository.toLowerCase().includes(search)) continue;
+      const button = node("button", repository.repository, "btn btn-sm btn-light text-start text-break");
+      button.type = "button";
+      button.append(node("span", " · " + catalogText(repository.visibility), "text-muted"));
+      button.onclick = () => loadCatalog(1, repository.repositoryId);
+      catalogList.append(button);
+    }
+    if (catalogPage && !catalogList.children.length)
+      catalogList.append(node("div", catalogText("empty"), "text-muted small"));
+    catalogPrevious.disabled = !!catalogRead || !(catalogPage?.page > 1);
+    catalogNext.disabled = !!catalogRead || !catalogPage?.hasNext;
+  }
+
+  async function loadCatalog(page, repositoryId) {
+    catalogRead?.abort();
+    const controller = new AbortController();
+    catalogRead = controller;
+    const source = catalogConnection.value;
+    if (!repositoryId) catalogPage = null;
+    const query = new URLSearchParams({ source, page: String(page) });
+    if (repositoryId) query.set("repositoryId", repositoryId);
+    catalogEvidence.replaceChildren();
+    catalogStatus.textContent = catalogText("loading");
+    renderCatalog();
+    try {
+      const response = await request("/repositories?" + query, { signal: controller.signal });
+      if (!active() || controller.signal.aborted) return;
+      const data = response?.data || response;
+      if (!repositoryId) {
+        catalogPage = data;
+        catalogStatus.textContent =
+          catalogText("page") + " " + data.page + " · " + catalogText("installation") + " #" + data.installationId;
+        return;
+      }
+      const repository = data.repository;
+      catalogStatus.textContent = catalogText("checked");
+      if (source !== "active" || repository.repository !== setupSnapshot?.identity?.canonicalName)
+        catalogEvidence.append(node("div", catalogText("candidate"), "text-muted"));
+      catalogEvidence.append(
+        node("strong", repository.repository + " · " + catalogText(repository.visibility)),
+        node("div", "#" + repository.repositoryId + " · " + repository.owner + " #" + repository.ownerId),
+        node("div", catalogText("branch") + " " + repository.defaultBranch + " · " + short(data.mainSha))
+      );
+      if (repository.blocker) {
+        catalogEvidence.append(node("div", setupReasonText(repository.blocker), "text-danger"));
+        return;
+      }
+      for (const [key, passed] of Object.entries(data.checks || {})) {
+        catalogEvidence.append(
+          node("div", catalogText(key) + " · " + catalogText(passed ? "pass" : "fail"), passed ? "" : "text-warning")
+        );
+      }
+      renderSourceApproval(catalogEvidence, data.sourceApproval);
+      if (canSetup && data.selection) {
+        const save = node("button", catalogText("save_draft"), "btn btn-sm btn-light-primary mt-2 me-2");
+        save.type = "button";
+        save.onclick = () =>
+          changeSourceDraft(
+            { action: "save", source, repositoryId: repository.repositoryId, selection: data.selection },
+            save
+          );
+        catalogEvidence.append(save);
+      }
+      if (
+        canSetup &&
+        source === "active" &&
+        data.checks?.protectedMain &&
+        data.checks.deployWorkflow &&
+        data.checks.connectionWorkflow &&
+        (repository.visibility !== "public" || data.checks.publicEnvironment) &&
+        repository.repository === setupSnapshot?.identity?.canonicalName
+      ) {
+        const use = node("button", catalogText("use"), "btn btn-sm btn-light-primary mt-2");
+        use.type = "button";
+        use.onclick = () => {
+          repositoryEdited = true;
+          setupRepository.value = repository.repository;
+          updateSetupControls();
+        };
+        catalogEvidence.append(use);
+      }
+    } catch (error) {
+      if (active() && !controller.signal.aborted) catalogStatus.textContent = error.message;
+    } finally {
+      if (catalogRead === controller) {
+        catalogRead = null;
+        if (active()) renderCatalog();
+      }
+    }
+  }
+
+  repositoryCatalog.ontoggle = () => {
+    if (repositoryCatalog.open) {
+      if (!catalogPage && !catalogRead) void loadCatalog(1);
+      void readSourceDraft();
+    }
+    if (!repositoryCatalog.open) catalogRead?.abort();
+  };
+  catalogConnection.onchange = () => loadCatalog(1);
+  catalogFilter.oninput = catalogVisibility.onchange = renderCatalog;
+  catalogPrevious.onclick = () => loadCatalog(catalogPage.page - 1);
+  catalogNext.onclick = () => loadCatalog(catalogPage.page + 1);
+  catalogReload.onclick = () => loadCatalog(catalogPage?.page || 1);
+
   const setupStage = node("button", productionLabel("setup_repository"), "btn btn-sm btn-light-primary");
   const setupCheck = node("button", setupText("check"), "btn btn-sm btn-light-primary");
   const setupReplace = node("button", setupText("replace"), "btn btn-sm btn-light-warning");
   const setupActivate = node("button", productionLabel("activate_profile"), "btn btn-sm btn-primary");
+  const setupRestore = node("button", setupText("restore"), "btn btn-sm btn-light-warning");
   const setupRetry = node("button", setupText("retry"), "btn btn-sm btn-light-primary");
   const setupCancel = node("button", setupText("cancel"), "btn btn-sm btn-light-danger");
   const setupRefresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light");
@@ -88,6 +579,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     setupStage,
     setupCheck,
     setupReplace,
+    setupRestore,
     setupActivate,
     setupRetry,
     setupCancel,
@@ -96,7 +588,8 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   ])
     button.type = "button";
   const setupButtons = node("div", "", "d-flex flex-wrap gap-2 my-3");
-  if (canSetup) setupButtons.append(setupStage, setupCheck, setupRetry, setupActivate, setupCancel, setupReplace);
+  if (canSetup)
+    setupButtons.append(setupStage, setupCheck, setupRetry, setupActivate, setupCancel, setupReplace, setupRestore);
   setupButtons.append(setupRefresh);
   setupRepository.readOnly = !canSetup;
   setupBody.append(
@@ -108,7 +601,9 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     setupButtons,
     setupReason,
     setupStatus,
-    setupDetails
+    observerInfo,
+    setupDetails,
+    repositoryCatalog
   );
   setupCard.append(setupBody);
   setupCard.dataset.productionSetup = "1";
@@ -241,6 +736,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
         appPem.value = appFile.value = "";
         appAttempt = null;
         renderApp(response?.data || response);
+        if (["apply", "restore"].includes(action)) void readObserver("app-" + appSnapshot.revision);
         toast(appText("completed"));
       } catch (error) {
         toast(error.message, true);
@@ -329,6 +825,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   let setupRetryAt = 0;
   let setupFailures = 0;
   let setupReadError = false;
+  let setupAttempt = null;
 
   const configPath = "/api/admin/system/updates/github/config";
   const eligibleStatus = [
@@ -346,6 +843,11 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   const expiredSetup = () =>
     setupSnapshot?.setup?.status !== "active" &&
     setupSnapshot?.setup?.status !== "idle" &&
+    !(
+      setupSnapshot?.setup?.activationPending &&
+      setupSnapshot.setup.canActivate &&
+      setupSnapshot.setup.activationReason === "activation_reconcile_required"
+    ) &&
     setupSnapshot?.setup?.expiresAt &&
     setupSnapshot.setup.expiresAt * 1000 <= Date.now();
   const staleSetup = () =>
@@ -389,6 +891,8 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
       else if (setup.activationReason) reason = setupReasonText(setup.activationReason);
       else if (!setup.canActivate) reason = setupReasonText("connection_evidence_unavailable");
     }
+    if (!reason && setup.canDirectSetup === false && !knownCandidate)
+      reason = setupReasonText("source_transition_requires_check");
     setupStatus.classList.toggle("text-warning", knownCandidate && stale);
     setupActivate.disabled =
       !canSetup ||
@@ -404,6 +908,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     setupReason.textContent = reason;
     setupStage.disabled =
       !canSetup ||
+      setup.canDirectSetup === false ||
       setupBusy ||
       stale ||
       !setup.appConfigured ||
@@ -412,9 +917,13 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
       !!knownCandidate ||
       !!setup.activationPending;
     setupCheck.disabled = setupReplace.disabled = setupStage.disabled;
+    setupRestore.hidden = !setup.restorableProfile || setup.restorableProfile.expiresAt * 1000 <= Date.now();
+    setupRestore.disabled =
+      setupRestore.hidden || setupStage.disabled || setup.restorableProfile?.repository !== repository || !!releaseBusy;
     setupRetry.hidden = !knownCandidate || !(setup.status === "failed" || expired || interrupted);
     setupRetry.disabled =
       !canSetup ||
+      setup.canDirectSetup === false ||
       setupBusy ||
       !setup.appConfigured ||
       !sameCandidate ||
@@ -435,6 +944,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     const deadlines = [
       untilFreshness,
       setupSnapshot?.setup?.status === "active" ? 0 : untilExpiry,
+      (setupSnapshot?.setup?.restorableProfile?.expiresAt || 0) * 1000 - Date.now(),
       setupRetryAt - Date.now()
     ].filter(value => value > 0);
     if (deadlines.length)
@@ -591,13 +1101,24 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     }
   }
 
-  const submitSetup = async (action, button) => {
+  const submitSetup = async (action, button, verifiedSource = null) => {
     updateSetupControls();
-    if (!canSetup || button.disabled || !active()) return;
-    const setup = setupSnapshot?.setup;
-    const fresh = ["stage", "check", "replace"].includes(action);
-    const repository = action === "cancel" ? setup.repository : setupRepository.value.trim();
+    if (!canSetup || setupBusy || button.disabled || !active()) return;
+    if (verifiedSource && (sourceBusy || verifiedSource.transition?.canStage !== true)) return;
+    const setup = setupSnapshot?.setup || {};
+    const fresh = ["stage", "check", "replace", "restore"].includes(action);
+    const repository = verifiedSource
+      ? verifiedSource.draft.repository.repository
+      : action === "cancel"
+        ? setup.repository
+        : setupRepository.value.trim();
+    const sourceRevision = verifiedSource?.revision;
     const candidateId = setup.candidateId;
+    const restoreRevision =
+      action === "restore"
+        ? (verifiedSource?.transition?.restoreRevision ?? setup.restorableProfile?.revision)
+        : undefined;
+    if (action === "restore" && !Number.isSafeInteger(restoreRevision)) return;
     setupBusy = true;
     updateSetupControls();
     try {
@@ -605,7 +1126,9 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
         action === "stage"
           ? productionLabel("confirm_setup")
           : action === "activate"
-            ? productionLabel("confirm_activate")
+            ? setup.restore
+              ? setupText("confirm_activate_restore")
+              : productionLabel("confirm_activate")
             : setupText("confirm_" + action);
       if (
         !(await App.confirm(repository + "\n" + confirmation)) ||
@@ -618,7 +1141,17 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
         toast(setupReasonText("candidate_changed"), true);
         return;
       }
-      const requestId = fresh || action === "retry" ? crypto.randomUUID().replaceAll("-", "") : undefined;
+      if (verifiedSource && (sourceBusy || sourceState !== verifiedSource)) {
+        toast(setupReasonText("source_selection_changed"), true);
+        return;
+      }
+      let requestId;
+      if (action === "restore" || verifiedSource) {
+        const signature = JSON.stringify([action, repository, restoreRevision, sourceRevision]);
+        if (setupAttempt?.signature !== signature)
+          setupAttempt = { signature, requestId: crypto.randomUUID().replaceAll("-", "") };
+        requestId = setupAttempt.requestId;
+      } else if (fresh || action === "retry") requestId = crypto.randomUUID().replaceAll("-", "");
       const response = await request("/setup", {
         method: "POST",
         body: {
@@ -626,15 +1159,21 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
           action,
           candidateId,
           requestId,
+          restoreRevision,
+          sourceRevision,
           operationId: setup.operationId || undefined,
           confirm: "PRODUCTION_SETUP"
         }
       });
       if (!active()) return;
+      setupAttempt = null;
       repositoryEdited = false;
       renderSetup(response?.data || response);
       toast(action === "activate" ? productionLabel("profile_activated") : setupText("submitted_" + action));
-      if (action === "activate") onActivated();
+      if (action === "activate") {
+        onActivated();
+        if (repositoryCatalog.open) void readSourceDraft();
+      }
     } catch (error) {
       toast(error.message, true);
     } finally {
@@ -642,6 +1181,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
       if (active()) {
         updateSetupControls();
         void readSetup(true);
+        if (["activate", "restore"].includes(action)) void readObserver(Symbol());
       }
     }
   };
@@ -654,11 +1194,15 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     repositoryEdited = true;
     updateSetupControls();
   };
-  setupRefresh.onclick = () => void readSetup();
+  setupRefresh.onclick = () => {
+    void readSetup();
+    void readObserver(Symbol());
+  };
   for (const [action, button] of [
     ["stage", setupStage],
     ["check", setupCheck],
     ["replace", setupReplace],
+    ["restore", setupRestore],
     ["activate", setupActivate],
     ["retry", setupRetry],
     ["cancel", setupCancel]
@@ -669,6 +1213,10 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
 
   const onAppConfiguration = data => {
     if (!canSetup || !active() || data?.revision === appSnapshot?.revision) return;
+    if (repositoryCatalog.open) {
+      void loadCatalog(1);
+      void readSourceDraft();
+    } else catalogPage = null;
     if (appDirty) appInfo.textContent = appText("remote_changed");
     else void readApp();
     void readSetup(true);
@@ -682,6 +1230,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     if (socket?.connected) socket.emit("system:updates-watch", true, data => onProduction(data?.production));
     void readSetup(true);
     void readApp();
+    void readObserver(Symbol());
   };
   const onVisibility = () => {
     if (document.hidden) {
@@ -704,9 +1253,12 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   return () => {
     disposed = true;
     appRead?.abort();
+    catalogRead?.abort();
+    sourceReader?.abort();
     appAttempt = null;
     appPem.value = appFile.value = "";
     setupRead?.abort();
+    observerRead?.abort();
     clearTimeout(setupTimer);
     clearTimeout(setupFreshTimer);
     socket?.emit("system:updates-watch", false);

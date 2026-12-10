@@ -35,7 +35,8 @@ test(
         { key: "setup_completed", value: true, type: "boolean" },
         { key: "single_login_session", value: false, type: "boolean" },
         { key: "site_url", value: base, type: "string" },
-        { key: "site_language", value: "vi", type: "string" }
+        { key: "site_language", value: "vi", type: "string" },
+        { key: "table_presentation", type: "object", value: { global: { mode: "scroll", batchSize: 10 } } }
       ]);
       await services.config.load();
       services.realtime.init(server);
@@ -49,9 +50,10 @@ test(
       const jobs = await CronJob.insertMany(
         Array.from({ length: 26 }, (_, i) => ({
           name: "UI3 Cron " + String(i + 1).padStart(2, "0"),
-          task: "backup",
+          task: "http",
           enabled: false,
-          schedule: { type: "daily", time: "03:00", timezone: "UTC" }
+          schedule: { type: "interval", intervalSeconds: 60 },
+          request: { url: "https://example.com/fixture", method: "GET" }
         }))
       );
       const now = Date.now();
@@ -59,7 +61,7 @@ test(
         Array.from({ length: 26 }, (_, i) => ({
           job: jobs[0]._id,
           jobName: jobs[0].name,
-          task: "backup",
+          task: "http",
           status: "success",
           startedAt: new Date(now - i * 60000),
           finishedAt: new Date(now - i * 60000 + 300),
@@ -99,42 +101,45 @@ test(
       await page.setViewport({ width: 390, height: 720 });
       const session = await services.auth.createSession(admin, { get: () => "UI3 System fixture", ip: "127.0.0.1" });
       await page.setCookie(...(await sessionCookies(base, session.token)));
-      await page.goto(base + "/admin?tab=cron", { waitUntil: "domcontentloaded" });
-      await page.waitForSelector('table[data-app-infinite-remote="1"] tbody tr', { timeout: 20000 });
+      const cron = "[data-cron-job]";
+      const emails = "[data-email-rows] > tr";
+      const waitRows = (selector, minimum) =>
+        page.waitForFunction(
+          (selector, minimum) => document.querySelectorAll(selector).length >= minimum,
+          { timeout: 20000 },
+          selector,
+          minimum
+        );
+      const loadNext = async (id, selector) => {
+        await page.waitForFunction(
+          (id, selector) => {
+            if (document.querySelectorAll(selector).length > 10) return true;
+            const more = document.querySelector('[data-table-id="' + id + '"] > button:not([hidden]):not(:disabled)');
+            if (!more) return false;
+            more.click();
+            return true;
+          },
+          {},
+          id,
+          selector
+        );
+        await waitRows(selector, 11);
+      };
+      await page.goto(base + "/admin?tab=cron", { waitUntil: "networkidle0" });
+      await waitRows(cron, 10);
       assert.ok(urls.some(url => url.includes("/api/admin/cron?") && url.includes("limit=10")));
-      const first = await page.evaluate(() => ({
-        rows: document.querySelectorAll('table[data-app-infinite-remote="1"] tbody tr').length,
-        owners: document.querySelectorAll('table[data-app-infinite-remote="1"]').length
-      }));
-      assert.equal(first.owners, 1);
-      assert.ok(first.rows >= 10 && first.rows <= 20);
-      await page.$eval('table[data-app-infinite-remote="1"] tbody tr:last-child', el =>
-        el.scrollIntoView({ block: "end" })
-      );
-      await page.mouse.wheel({ deltaY: 1200 });
-      await page.waitForFunction(
-        () => document.querySelectorAll('table[data-app-infinite-remote="1"] tbody tr').length > 10,
-        { timeout: 15000 }
-      );
+      assert.equal(await page.$$eval('[data-table-id="admin.cron"]', nodes => nodes.length), 1);
+      await loadNext("admin.cron", cron);
       assert.ok(urls.some(url => /\/api\/admin\/cron\?.*cursor=/.test(url)));
 
       await page.evaluate(() => App.navigate("/admin?tab=emails"));
 
       await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "emails");
-      await page.waitForSelector('table[data-app-infinite-remote="1"] tbody tr', { timeout: 12000 });
+      await waitRows(emails, 10);
       assert.ok(urls.some(url => url.includes("/api/admin/emails?") && url.includes("limit=10")));
-      assert.equal(
-        await page.evaluate(() => document.querySelectorAll('table[data-app-infinite-remote="1"]').length),
-        1
-      );
-      await page.$eval('table[data-app-infinite-remote="1"] tbody tr:last-child', el =>
-        el.scrollIntoView({ block: "end" })
-      );
-      await page.mouse.wheel({ deltaY: 1200 });
-      await page.waitForFunction(
-        () => document.querySelectorAll('table[data-app-infinite-remote="1"] tbody tr').length > 10,
-        { timeout: 14000 }
-      );
+      assert.equal(await page.$('[data-table-id="admin.cron"]'), null);
+      assert.equal(await page.$$eval('[data-table-id="admin.email-logs"]', nodes => nodes.length), 1);
+      await loadNext("admin.email-logs", emails);
       assert.ok(urls.some(url => /\/api\/admin\/emails\?.*before=/.test(url)));
       await page.evaluate(() => App.navigate("/admin?tab=core&coreTab=docker"));
       await page.waitForFunction(
@@ -145,43 +150,19 @@ test(
       await page.waitForFunction(() => document.querySelectorAll("table[data-ui3-docker-history]").length === 2, {
         timeout: 14000
       });
-      assert.ok(urls.some(url => url.includes("/core/docker/operations?") && url.includes("limit=10")));
-      assert.ok(urls.some(url => url.includes("/core/docker/build/jobs?") && url.includes("limit=10")));
-      for (const [index, endpoint] of [
-        [0, "/core/docker/operations?"],
-        [1, "/core/docker/build/jobs?"]
+      for (const [id, table, endpoint] of [
+        ["admin.docker-operations", 'table[data-ui3-docker-history="operations"] tbody tr', "/core/docker/operations?"],
+        ["admin.docker-builds", 'table[data-ui3-docker-history="build"] tbody tr', "/core/docker/build/jobs?"]
       ]) {
-        await page.waitForFunction(
-          index => document.querySelectorAll("table[data-ui3-docker-history]")[index]?.querySelector("tbody tr"),
-          { timeout: 14000 },
-          index
-        );
-        await page.evaluate(index => {
-          document
-            .querySelectorAll("table[data-ui3-docker-history]")
-            [index].querySelector("tbody tr:last-child")
-            .scrollIntoView({ block: "end" });
-        }, index);
-        for (let scroll = 0; scroll < 3; scroll++) {
-          await page.mouse.wheel({ deltaY: 1200 });
-          await new Promise(resolve => setTimeout(resolve, 260));
-        }
-        await page.waitForFunction(
-          index =>
-            document.querySelectorAll("table[data-ui3-docker-history]")[index]?.querySelectorAll("tbody tr").length >
-            10,
-          { timeout: 14000 },
-          index
-        );
+        await waitRows(table, 10);
+        assert.ok(urls.some(url => url.includes(endpoint) && url.includes("limit=10")));
+        await loadNext(id, table);
         assert.ok(urls.some(url => url.includes(endpoint) && url.includes("cursor=")));
       }
       await page.evaluate(() => App.navigate("/admin?tab=users"));
       await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "users");
-      await page.waitForSelector('table[data-app-infinite-remote="1"]', { timeout: 14000 });
-      assert.equal(
-        await page.evaluate(() => document.querySelectorAll('table[data-app-infinite-remote="1"]').length),
-        1
-      );
+      await page.waitForSelector('[data-table-id="admin.users"]', { timeout: 14000 });
+      assert.equal(await page.$$eval('[data-table-id^="admin.docker-"]', nodes => nodes.length), 0);
       assert.deepEqual(errors, []);
       await page.close();
     } finally {

@@ -97,6 +97,28 @@ class FakeRuntime:
 
 
 class SourceReleaseTests(unittest.TestCase):
+    def test_app_readiness_requires_docker_health_and_never_falls_back_from_the_private_socket(self):
+        runtime = release.Production(NEW)
+        container = "e" * 64
+        state = {"Id": container, "State": {"Health": {"Status": "healthy"}},
+                 "Config": {"Labels": {"com.quangit.private-readiness": "1"}}}
+        with patch.object(runtime, "command", side_effect=[json.dumps([state]), release.Blocked("socket_failed")]) as run:
+            with self.assertRaisesRegex(release.Blocked, "socket_failed"):
+                runtime.ready("app", NEW)
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(run.call_args.args, ("docker", "exec", container, "node", "scripts/internal-readiness.js", NEW))
+
+        state["Config"]["Labels"] = {}
+        with patch.object(runtime, "command", side_effect=[json.dumps([state]), ""]) as run:
+            runtime.ready("app", OLD)
+            self.assertEqual(run.call_args.args[:5], ("docker", "exec", container, "node", "-e"))
+
+        state["State"]["Health"]["Status"] = "unhealthy"
+        with patch.object(runtime, "command", return_value=json.dumps([state])) as run, patch.object(release.time, "sleep"):
+            with self.assertRaisesRegex(release.Blocked, "candidate_readiness_timeout:app"):
+                runtime.ready("app", NEW)
+            self.assertTrue(all(call.args[:2] == ("docker", "inspect") for call in run.call_args_list))
+
     def test_public_fleet_recovery_uses_journal_context_and_restores_baseline_verifier(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
@@ -387,6 +409,50 @@ class SourceReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(Exception, "invalid task journal overlay"):
             release.contract(invalid, blueprint)
 
+    def test_crawler_pilot_preserves_the_fixed_readonly_socket_for_one_app_user(self):
+        raw, blueprint = fixture()
+        template = release.module("production-compose-template")
+        user = "a" * 24
+        app = raw["services"]["app"]
+        app["environment"].update({
+            template.CRAWLER_SOCKET_KEY: template.CRAWLER_SOCKET,
+            template.CRAWLER_USERS_KEY: user,
+        })
+        app["volumes"].append(template.CRAWLER_CONTROL_MOUNT)
+        original = copy.deepcopy(raw)
+        release.contract(raw, blueprint)
+        self.assertEqual(raw, original)
+        proposed = release.candidate(raw, IMAGE)
+        release.scope(raw, proposed, IMAGE)
+        self.assertIn(template.CRAWLER_CONTROL_MOUNT, proposed["services"]["app"]["volumes"])
+        self.assertEqual(proposed["services"]["app"]["environment"][template.CRAWLER_USERS_KEY], user)
+        self.assertNotIn(user, json.dumps(blueprint))
+
+        for key, value in (
+            (template.CRAWLER_SOCKET_KEY, "/tmp/chromium.sock"),
+            (template.CRAWLER_USERS_KEY, user + "," + "b" * 24),
+            (template.CRAWLER_USERS_KEY, None),
+            (template.CRAWLER_ENV_PREFIX + "NODE", "another-node"),
+        ):
+            with self.subTest(key=key, value=value):
+                invalid = copy.deepcopy(raw)
+                invalid["services"]["app"]["environment"][key] = value
+                with self.assertRaisesRegex(Exception, "invalid Website Crawler pilot overlay"):
+                    release.contract(invalid, blueprint)
+        for mount in (None, template.CRAWLER_CONTROL_MOUNT.removesuffix(":ro"),
+                      template.CRAWLER_CONTROL_MOUNT.replace("/var/lib/", "/tmp/")):
+            with self.subTest(mount=mount):
+                invalid = copy.deepcopy(raw)
+                volumes = invalid["services"]["app"]["volumes"]
+                volumes.pop()
+                if mount:
+                    volumes.append(mount)
+                with self.assertRaisesRegex(Exception, "invalid Website Crawler pilot overlay"):
+                    release.contract(invalid, blueprint)
+        raw["services"]["vps-manager"]["volumes"].append(template.CRAWLER_CONTROL_MOUNT)
+        with self.assertRaisesRegex(Exception, "unknown or unsafe production bind target"):
+            release.contract(raw, blueprint)
+
     def test_same_contract_does_not_allow_a_different_host_key_bind(self):
         raw, blueprint = fixture()
         raw["services"]["app"]["volumes"][-1] = "/tmp/attacker:/run/secrets/system_update_key:ro"
@@ -483,7 +549,7 @@ class SourceReleaseTests(unittest.TestCase):
         runtime.start("app")
         self.assertEqual(calls, [("up", "-d", "--no-deps", "--no-build", "--pull", "never", "app")])
 
-    def test_nginx_helper_install_is_bound_to_checked_out_release_and_private(self):
+    def test_host_helper_install_is_bound_to_checked_out_release_and_private(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(release, "APP", ROOT), patch.object(release, "HOST_UPDATE", Path(temporary)), patch.object(release, "SYSTEMD_DIR", Path(temporary) / "systemd"):
             (Path(temporary) / "systemd").mkdir()
             runtime = release.Production(NEW)
@@ -505,6 +571,10 @@ class SourceReleaseTests(unittest.TestCase):
             self.assertEqual(marker.read_text(), NEW + "\n")
             self.assertEqual(helper.stat().st_mode & 0o777, 0o600)
             self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+            for name in ("production-ci-observer.php", "setup-ci-observer-ssh.py"):
+                installed = Path(temporary) / name
+                self.assertEqual(installed.read_bytes(), (ROOT / "scripts" / name).read_bytes())
+                self.assertEqual(installed.stat().st_mode & 0o777, 0o600)
 
     def test_failed_policy_provision_is_not_certified(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(release, "APP", ROOT), patch.object(release, "HOST_UPDATE", Path(temporary)):
@@ -523,10 +593,10 @@ class SourceReleaseTests(unittest.TestCase):
                 runtime.install_helpers()
             self.assertEqual(list(Path(temporary).iterdir()), [])
 
-    def test_nginx_recovery_restores_previous_helper_marker_or_removes_new_ones(self):
+    def test_recovery_restores_previous_host_helpers_or_removes_new_ones(self):
         for previous in ["present", "absent"]:
             with self.subTest(previous=previous):
-                self.real_restore(False, nginx=previous)
+                self.real_restore(False, helper_state=previous)
 
     def test_atomic_compose_is_private_and_refuses_symlinks(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -545,7 +615,9 @@ class SourceReleaseTests(unittest.TestCase):
             release.rollout(runtime, IMAGE, "main")
         self.assertFalse(runtime.events)
 
-    def real_restore(self, incompatible, nginx=None):
+    def real_restore(self, incompatible, helper_state=None):
+        helpers = ("nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json",
+                   "production-ci-observer.php", "setup-ci-observer-ssh.py")
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             directory = root / (NEW + "-" + "0" * 32)
@@ -553,10 +625,10 @@ class SourceReleaseTests(unittest.TestCase):
             (directory / "helpers").mkdir()
             host_update = root / "host-helpers"
             host_update.mkdir()
-            if nginx:
-                for name in ["nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json"]:
+            if helper_state:
+                for name in helpers:
                     (host_update / name).write_bytes(b"candidate")
-                    if nginx == "present":
+                    if helper_state == "present":
                         saved = directory / "helpers" / name
                         saved.write_bytes(b"old-" + name.encode())
                         saved.chmod(0o600)
@@ -570,7 +642,7 @@ class SourceReleaseTests(unittest.TestCase):
             journal = {"directory": str(directory), "old_sha": OLD, "sha": NEW,
                        "old_images": {name: OLD_IMAGE for name in release.APPLICATION},
                        "data_ids": {name: name + "-original" for name in release.DATA},
-                       "helper_absent": ["nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json"] if nginx == "absent" else []}
+                       "helper_absent": list(helpers) if helper_state == "absent" else []}
             events = []
             def compose(*args, **kwargs):
                 events.append(args)
@@ -602,9 +674,9 @@ class SourceReleaseTests(unittest.TestCase):
                     self.assertEqual([e[-1] for e in ups], ["app", "vps-manager"])
                     self.assertTrue(all("--no-build" in e and "--no-deps" in e for e in ups))
                     self.assertIn(("state", "rolled_back"), events)
-                    if nginx:
-                        for name in ["nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json"]:
-                            if nginx == "present":
+                    if helper_state:
+                        for name in helpers:
+                            if helper_state == "present":
                                 self.assertEqual((host_update / name).read_bytes(), b"old-" + name.encode())
                                 self.assertEqual((host_update / name).stat().st_mode & 0o777, 0o600)
                             else:

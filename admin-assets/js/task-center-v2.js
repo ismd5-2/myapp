@@ -3,11 +3,18 @@
 window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   const App = window.App;
   const canDiscard = options.canDiscard === true;
+  const github = options.github === true;
+  const taskGroup = github ? "github" : "system";
+  const focusedTask = options.focusedTask;
+  const focusTask = focusedTask?.id || "";
   let ended = false;
   let pager = null;
   let summaryController = null;
   let insightController = null;
   let detailController = null;
+  let sectionController = null;
+  let opener = null;
+  let openedTaskId = "";
   let insightGeneration = 0;
   let detailGeneration = 0;
   let detailSectionGeneration = 0;
@@ -21,11 +28,14 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   let eventLoading = false;
   let eventItems = [];
   let currentDetail = null;
+  let detailSection = "overview";
+  let detailContent = null;
+  let refreshDetailOnChange = false;
   let bulkBusy = false;
   const selected = new Set();
-  const focusTask = new URLSearchParams(location.search).get("task") || "";
+  const nativePending = new Set();
   const active = () => !ended && panel.isConnected;
-  const t = key => App.t(`frontend.task_center_v2.${key}`);
+  const t = (key, vars) => App.t(`frontend.task_center_v2.${key}`, vars);
   const node = (tag, text = "", className = "") => {
     const element = document.createElement(tag);
     if (text !== "") element.textContent = text;
@@ -33,7 +43,18 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     return element;
   };
   const date = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
+  const ciEta = task =>
+    !task.isTerminal && Date.parse(task.metadata?.ciEstimatedAt) > Date.now() ? date(task.metadata.ciEstimatedAt) : "";
   const statusText = status => t("status_" + String(status || "unknown"));
+  const taskStatusText = task =>
+    task.kind === "update.check" && task.status === "blocked" && task.isTerminal
+      ? t("update_check_release_blocked")
+      : statusText(task.status);
+  const blockedReasonText = task => {
+    if (task.kind !== "update.check" || !task.blockedReason) return task.blockedReason;
+    const reason = App.t(`update_management.reasons.${task.blockedReason}`);
+    return reason === `update_management.reasons.${task.blockedReason}` ? task.blockedReason : reason;
+  };
   const categoryText = category => t("category_" + String(category || "other"));
   const setConnection = state => {
     connection.className =
@@ -186,13 +207,31 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   toolbarBody.append(filterRow);
   const bulkRow = node("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4");
   const bulkHint = node("span", t("selection_help"), "text-muted fs-7");
-  const bulkActions = node("div", "", "d-flex align-items-center gap-3");
+  const bulkActions = node("div", "", "d-flex flex-wrap align-items-center gap-3 mw-100");
   const selectedCount = node("span", "0 " + t("selected"), "text-muted fs-7");
   const bulkButton = node("button", t("archive_selected"), "btn btn-sm btn-light-danger");
   bulkButton.type = "button";
   bulkButton.disabled = true;
   bulkButton.hidden = !canDiscard;
-  bulkActions.append(selectedCount, bulkButton);
+  const deleteSelected = node("button", t("delete_selected"), "btn btn-sm btn-light-danger");
+  deleteSelected.type = "button";
+  deleteSelected.dataset.taskRecordDeleteSelected = "";
+  deleteSelected.hidden = !canDiscard;
+  deleteSelected.disabled = true;
+  const deleteFiltered = node("button", t("delete_filtered"), "btn btn-sm btn-light-danger");
+  deleteFiltered.type = "button";
+  deleteFiltered.hidden = !canDiscard;
+  deleteFiltered.dataset.taskRecordDeleteFiltered = "";
+  const selectPage = node("button", t("select_page"), "btn btn-sm btn-light-secondary");
+  selectPage.type = "button";
+  selectPage.hidden = !canDiscard;
+  selectPage.addEventListener("click", () => {
+    for (const input of panel.querySelectorAll("[data-task-record-selection]")) {
+      selected.add(input.dataset.taskRecordSelection);
+    }
+    updateSelection();
+  });
+  bulkActions.append(selectedCount, selectPage, bulkButton, deleteSelected, deleteFiltered);
   bulkRow.append(bulkHint, bulkActions);
   toolbarBody.append(bulkRow);
   toolbar.append(toolbarBody);
@@ -210,12 +249,14 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   const listCard = node("section", "", "card border shadow-sm");
   const listHeader = node("div", "", "card-header border-0 pt-5");
   const listTitle = node("div", "", "card-title flex-column align-items-start");
-  listTitle.append(node("h3", t("tasks_heading"), "fw-bold mb-0"));
+  listTitle.append(node("h3", t(github ? "tab_github" : "tasks_heading"), "fw-bold mb-0"));
   listHeader.append(listTitle);
   const listBody = node("div", "", "card-body pt-0");
   const list = node("div", "", "d-flex flex-column gap-3");
   list.dataset.taskCenterRows = "1";
-  listBody.append(list);
+  const pinned = node("div", "", "mb-3");
+  pinned.hidden = true;
+  listBody.append(pinned, list);
   listCard.append(listHeader, listBody);
 
   const insights = document.createElement("details");
@@ -251,37 +292,61 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   dialog.style.border = "0";
   dialog.style.borderRadius = "0.625rem";
   dialog.style.boxShadow = "0 1rem 3rem rgba(0,0,0,.25)";
+  if (github) {
+    dialog.dataset.taskCenterFullscreen = "1";
+    Object.assign(dialog.style, {
+      inset: "0",
+      margin: "0",
+      width: "100%",
+      height: "100%",
+      maxWidth: "none",
+      maxHeight: "none",
+      borderRadius: "0"
+    });
+  }
   dialog.setAttribute("aria-label", t("details"));
   dialog.addEventListener("click", event => {
-    if (event.target === dialog) dialog.close();
+    if (!github && event.target === dialog) dialog.close();
   });
   dialog.addEventListener("close", () => {
     detailGeneration++;
     detailSectionGeneration++;
     detailController?.abort();
     detailController = null;
+    sectionController?.abort();
+    sectionController = null;
     currentDetail = null;
     eventCursor = null;
     eventItems = [];
     eventLoading = false;
-    updateTaskUrl("");
+    if (active()) {
+      updateTaskUrl(pinned.hidden ? "" : focusTask);
+      const fallback = panel.querySelector('[data-task-center-view="' + CSS.escape(openedTaskId) + '"]');
+      (opener?.isConnected ? opener : fallback || search).focus({ preventScroll: true });
+    }
+    opener = null;
+    openedTaskId = "";
   });
+  if (github) categoryColumn.hidden = true;
   panel.replaceChildren(
     header,
     restoreWarning,
-    metrics,
-    runningCard,
+    ...(github ? [] : [metrics, runningCard]),
     toolbar,
     telemetryStatus,
     listStatus,
     listCard,
-    insights,
+    ...(github ? [] : [insights]),
     dialog
   );
 
   function updateSelection() {
+    for (const input of panel.querySelectorAll("[data-task-record-selection]"))
+      input.checked = selected.has(input.dataset.taskRecordSelection);
     selectedCount.textContent = selected.size + " " + t("selected");
     bulkButton.disabled = bulkBusy || selected.size === 0 || selected.size > 50;
+    deleteSelected.disabled = bulkBusy || !selected.size;
+    deleteFiltered.disabled = bulkBusy;
     bulkButton.title = selected.size > 50 ? t("selection_limit") : "";
   }
   function updateTaskUrl(id) {
@@ -320,7 +385,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     row.append(wrapper);
   }
   function renderTask(item, isRunningList = false) {
-    const card = node("article", "", "border rounded p-4 task-center-v2-row");
+    const card = node("article", "", "border rounded task-center-v2-row " + (github ? "p-3" : "p-4"));
     if (isRunningList) card.dataset.taskCenterRunningRow = item.id;
     else card.dataset.taskCenterRow = item.id;
     if (focusTask && item.id === focusTask) card.classList.add("border-primary", "bg-light-primary");
@@ -329,41 +394,43 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     main.style.minWidth = "0";
     const titleLine = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-1");
     titleLine.append(
-      node("strong", item.title || item.kind || t("unknown"), "text-gray-900 text-break"),
+      node("strong", window.TaskCenterLive.taskTitle(item, t), "text-gray-900 text-break"),
       node("span", categoryText(item.category), "badge badge-light-secondary"),
-      node("span", statusText(item.status), "badge badge-light-" + statusColor(item.status))
+      node("span", taskStatusText(item), "badge badge-light-" + statusColor(item.status) + " text-wrap text-start")
     );
     const meta = node("div", "", "text-muted fs-7 text-break");
-    meta.append(
-      document.createTextNode(t("kind") + ": " + (item.kind || "—")),
-      document.createTextNode(" · " + t("source") + ": " + (item.source || item.sourceNamespace || "—")),
-      document.createTextNode(" · " + t("created") + ": " + date(item.createdAt))
-    );
+    const attempt = item.metadata?.runAttempt || item.attempt;
+    const context = github
+      ? [attempt && t("run_attempt", { number: attempt }), t("created") + ": " + date(item.createdAt)]
+      : [
+          t("kind") + ": " + (item.kind || "—"),
+          t("source") + ": " + (item.source || item.sourceNamespace || "—"),
+          t("created") + ": " + date(item.createdAt)
+        ];
+    meta.textContent = context.filter(Boolean).join(" · ");
     main.append(titleLine, meta);
     const actions = node("div", "", "d-flex flex-wrap align-items-center gap-2");
-    if (canDiscard && item.capabilities?.archive) {
+    if (canDiscard && (item.capabilities?.archive || item.capabilities?.delete)) {
       const checkbox = document.createElement("input");
       checkbox.type = "checkbox";
       checkbox.className = "form-check-input mt-0";
+      checkbox.dataset.taskRecordSelection = item.id;
       checkbox.setAttribute("aria-label", t("select_task") + " " + (item.title || item.id));
       checkbox.checked = selected.has(item.id);
       checkbox.addEventListener("change", () => {
-        if (checkbox.checked) {
-          if (selected.size >= 50) {
-            checkbox.checked = false;
-            App.toast(t("selection_limit"), true);
-            return;
-          }
-          selected.add(item.id);
-        } else selected.delete(item.id);
+        if (checkbox.checked) selected.add(item.id);
+        else selected.delete(item.id);
         updateSelection();
       });
       actions.append(checkbox);
     }
-    const detailsButton = node("button", t("details"), "btn btn-sm btn-light-primary");
+    const detailsButton = node("button", t(github ? "view_task" : "details"), "btn btn-sm btn-light-primary");
     detailsButton.type = "button";
-    detailsButton.addEventListener("click", () => void openTask(item.id));
+    detailsButton.dataset.taskCenterView = item.id;
+    detailsButton.addEventListener("click", () => void openTask(item.id, detailsButton));
     actions.append(detailsButton);
+    nativeButtons(item, actions);
+    deleteButton(item, actions);
     if (canDiscard && item.capabilities?.archive) {
       const archive = node("button", t("archive"), "btn btn-sm btn-light-danger");
       archive.type = "button";
@@ -373,12 +440,24 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     top.append(main, actions);
     card.append(top);
     renderProgress(card, item);
+    if (item.sourceNamespace === "github-actions" && Object.hasOwn(item.metadata || {}, "ciCurrentStep")) {
+      const estimated = ciEta(item);
+      const times = [
+        item.startedAt && t("ci_started_at", { time: date(item.startedAt) }),
+        estimated && t("ci_eta_at", { time: estimated })
+      ].filter(Boolean);
+      if (times.length) card.append(node("div", times.join(" · "), "text-muted fs-7 mt-2"));
+    }
     const bottom = node("div", "", "d-flex flex-wrap justify-content-between gap-2 mt-2 fs-7");
     bottom.append(
       node("span", window.TaskCenterLive.progressView(item, t).phase, "text-muted text-break"),
       node(
         "span",
-        item.stale ? t("stale_badge") : t("heartbeat") + ": " + date(item.heartbeatAt || item.lastSeenAt),
+        item.stale
+          ? t("stale_badge")
+          : item.sourceNamespace === "github-actions"
+            ? t("native_checked") + ": " + date(item.lastReconciledAt || item.lastSeenAt)
+            : t("heartbeat") + ": " + date(item.heartbeatAt || item.lastSeenAt),
         item.stale ? "text-warning fw-semibold" : "text-muted"
       )
     );
@@ -405,7 +484,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     );
   }
   function queryString(cursor, limit, selection = []) {
-    const params = new URLSearchParams({ limit: String(limit) });
+    const params = new URLSearchParams({ limit: String(limit), taskGroup });
     if (cursor) params.set("cursor", cursor);
     if (statusFilter.value) params.set("status", statusFilter.value);
     if (categoryFilter.value) params.set("category", categoryFilter.value);
@@ -434,7 +513,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       updateSelection();
     }
     if (!validateSearch()) return Promise.resolve();
-    return pager?.reload().catch(error => {
+    const request = resetSelection ? pager?.reload() : pager?.refresh();
+    return request?.catch(error => {
       if (active()) listStatus.textContent = error.message || t("load_error");
     });
   }
@@ -528,7 +608,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   }
   async function refresh() {
     if (!active()) return;
-    await Promise.all([refreshSummary(), reloadList(), runningPager.reload()]);
+    await Promise.all([refreshSummary(), reloadList(), runningPager?.refresh()]);
   }
   function scheduleFallback() {
     clearTimeout(fallbackTimer);
@@ -543,15 +623,22 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       scheduleFallback();
     }, delay);
   }
+  function unpinTask(id) {
+    if (id !== focusTask || pinned.hidden || !active()) return;
+    pinned.hidden = true;
+    pinnedRows.reset();
+    if (!dialog.open) updateTaskUrl("");
+  }
   async function archiveOne(id, button = null) {
     if (!(await App.confirm(t("archive_confirm"))) || !active()) return false;
     if (button) button.disabled = true;
     try {
       await api("/api/admin/system/tasks/" + encodeURIComponent(id) + "/actions/archive", { method: "POST" });
       selected.delete(id);
+      unpinTask(id);
       updateSelection();
       App.toast(t("archive_success"));
-      await Promise.allSettled([refreshSummary(), pager?.reload()]);
+      await Promise.allSettled([refreshSummary(), pager?.refresh()]);
       return true;
     } catch (error) {
       if (active()) App.toast(error.message || t("action_error"), true);
@@ -560,6 +647,132 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       if (button) button.disabled = false;
     }
   }
+  function nativeButtons(item, target) {
+    if (!item.capabilities?.manage) return;
+    for (const verb of ["cancel", "retry"]) {
+      const label = verb === "cancel" && item.capabilities.stopping ? "engine_stopping" : "native_" + verb;
+      const button = node("button", t(label), "btn btn-sm btn-light-" + (verb === "cancel" ? "danger" : "primary"));
+      button.type = "button";
+      const available = item.capabilities?.[verb] === true;
+      button.disabled = !available || nativePending.has(item.id);
+      if (!available) {
+        const wrapper = node("span", "", "d-inline-flex");
+        wrapper.title = t(item.capabilities.reasons?.[verb] || "native_unavailable");
+        button.setAttribute("aria-label", t("native_" + verb) + " · " + wrapper.title);
+        wrapper.append(button);
+        target.append(wrapper);
+        continue;
+      }
+      button.addEventListener("click", async () => {
+        if (!active() || nativePending.has(item.id)) return;
+        nativePending.add(item.id);
+        button.disabled = true;
+        try {
+          const key = item.sourceNamespace === "github-actions" ? "native_" : "engine_";
+          const confirmKey =
+            item.sourceNamespace === "backup-upload" ? "upload_cancel_confirm" : key + verb + "_confirm";
+          if (!(await App.confirm(t(confirmKey))) || !active()) return;
+          await api("/api/admin/system/tasks/" + encodeURIComponent(item.id) + "/actions/" + verb, { method: "POST" });
+          if (!active()) return;
+          App.toast(t(key + verb + "_requested"));
+          nativePending.delete(item.id);
+          await Promise.allSettled([refreshSummary(), pager?.refresh()]);
+        } catch (error) {
+          if (active()) App.toast(error.message || t("action_error"), true);
+        } finally {
+          nativePending.delete(item.id);
+          button.disabled = false;
+        }
+      });
+      target.append(button);
+    }
+  }
+  function deleteButton(item, target) {
+    if (!item.capabilities?.delete) return;
+    const button = node("button", t("delete_record"), "btn btn-sm btn-light-danger");
+    button.type = "button";
+    button.dataset.taskRecordDelete = item.id;
+    button.addEventListener("click", () => void deleteRecords([item.id], button));
+    target.append(button);
+  }
+  async function deleteRecords(ids, button, filters) {
+    if (bulkBusy || (!filters && !ids.length) || !active()) return;
+    bulkBusy = true;
+    button.disabled = true;
+    updateSelection();
+    const totals = { count: 0, pending: 0, unavailable: 0 };
+    try {
+      const scope = [
+        t(github ? "tab_github" : "tasks_heading"),
+        statusFilter.selectedOptions[0]?.textContent,
+        ...(github ? [] : [categoryFilter.selectedOptions[0]?.textContent]),
+        archiveFilter.selectedOptions[0]?.textContent,
+        filters?.q
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const message = filters
+        ? t("delete_filtered_confirm", { scope })
+        : t("delete_confirm").replace("{count}", String(ids.length));
+      if (!(await App.confirm(message)) || !active()) return;
+      bulkHint.textContent = t("delete_progress", totals);
+      let cursor = null;
+      let index = 0;
+      do {
+        const body = filters
+          ? { filters, cursor, confirmation: "DELETE_FILTERED_TASK_RECORDS" }
+          : { ids: ids.slice(index, index + 50), confirmation: "DELETE_TASK_RECORDS" };
+        const result = await api("/api/admin/system/tasks/delete-records", { method: "POST", body }).catch(
+          async error => {
+            if (error.status !== 429 || !error.retryAfterMs) throw error;
+            await new Promise(resolve => setTimeout(resolve, error.retryAfterMs));
+            if (!active()) return null;
+            return api("/api/admin/system/tasks/delete-records", { method: "POST", body });
+          }
+        );
+        if (!result || !active()) return;
+        for (const item of result.results) {
+          if (item.status === "not_available") continue;
+          selected.delete(item.id);
+          unpinTask(item.id);
+          if (item.id === currentDetail?.task?.id) dialog.close();
+        }
+        totals.count += result.deleted + result.deferred;
+        totals.pending += result.deferred;
+        totals.unavailable += result.unavailable;
+        bulkHint.textContent = t("delete_progress", totals);
+        cursor = result.nextCursor;
+        index += 50;
+      } while (active() && (filters ? cursor : index < ids.length));
+      if (active()) {
+        App.toast(
+          t("delete_result")
+            .replace("{count}", totals.count)
+            .replace("{pending}", totals.pending)
+            .replace("{unavailable}", totals.unavailable)
+        );
+      }
+    } catch (error) {
+      if (active())
+        App.toast(
+          totals.count ? t("delete_partial", { count: totals.count }) : error.message || t("action_error"),
+          true
+        );
+    } finally {
+      bulkBusy = false;
+      button.disabled = false;
+      bulkHint.textContent = t("selection_help");
+      updateSelection();
+      if (active() && totals.count) await refresh();
+    }
+  }
+  deleteSelected.addEventListener("click", () => void deleteRecords([...selected], deleteSelected));
+  deleteFiltered.addEventListener("click", () => {
+    if (!validateSearch()) return;
+    const query = new URLSearchParams(queryString(null, 20));
+    query.delete("limit");
+    void deleteRecords([], deleteFiltered, Object.fromEntries(query));
+  });
   bulkButton.addEventListener("click", async () => {
     if (bulkBusy) return;
     const ids = [...selected].slice(0, 50);
@@ -579,8 +792,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         App.toast(t("archive_selection_unverified"), true);
         return;
       }
-      retainEligible(ids, review.archiveEligible);
-      if (ids.some(id => !selected.has(id))) {
+      const allow = new Set(review.archiveEligible);
+      if (ids.some(id => !allow.has(id))) {
         App.toast(t("archive_selection_changed"), true);
         await reloadList();
         return;
@@ -596,7 +809,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
           .replace("{succeeded}", String(result.succeeded || 0))
           .replace("{failed}", String(result.failed || 0))
       );
-      await Promise.allSettled([refreshSummary(), pager?.reload()]);
+      await Promise.allSettled([refreshSummary(), pager?.refresh()]);
     } catch (error) {
       if (active()) App.toast(error.message || t("action_error"), true);
     } finally {
@@ -613,11 +826,15 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
 
   function resetDialog() {
     detailSectionGeneration++;
+    sectionController?.abort();
+    sectionController = null;
     dialog.replaceChildren();
     eventCursor = null;
     eventItems = [];
     eventLoading = false;
     currentDetail = null;
+    detailContent = null;
+    detailSection = "overview";
   }
   function addField(listElement, label, value) {
     if (value == null || value === "") return;
@@ -634,7 +851,11 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     const frame = node("div", "", "bg-body");
     const header = node("div", "", "d-flex justify-content-between align-items-start gap-3 p-4 border-bottom");
     const heading = node("div", "", "min-w-0");
-    const dialogTitle = node("h3", task.title || task.kind || t("details"), "fs-3 fw-bold mb-1 text-break");
+    const dialogTitle = node(
+      "h3",
+      task.kind ? window.TaskCenterLive.taskTitle(task, t) : task.title || t("details"),
+      "fs-3 fw-bold mb-1 text-break"
+    );
     dialogTitle.id = "task-center-dialog-title-" + Math.random().toString(36).slice(2, 9);
     dialog.setAttribute("aria-labelledby", dialogTitle.id);
     dialog.removeAttribute("aria-label");
@@ -645,6 +866,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     header.append(heading, close);
     const controls = node("div", "", "d-flex flex-wrap align-items-center gap-2 p-4 pb-0");
     const content = node("div", "", "p-4");
+    detailContent = content;
     content.id = "task-center-detail-content-" + Math.random().toString(36).slice(2, 9);
     frame.append(header, controls, content);
     dialog.append(frame);
@@ -665,7 +887,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         }
         button.classList.add("active");
         button.setAttribute("aria-pressed", "true");
-        void renderDetailSection(name, content, task);
+        detailSection = name;
+        void renderDetailSection(name, content, currentDetail.task);
       });
       controls.append(button);
       tabs[name] = button;
@@ -676,6 +899,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       download.addEventListener("click", () => void downloadDiagnostics(task.id, download));
       controls.append(download);
     }
+    nativeButtons(task, controls);
+    deleteButton(task, controls);
     if (canDiscard && task.capabilities?.archive) {
       const archive = node("button", t("archive"), "btn btn-sm btn-light-danger");
       archive.type = "button";
@@ -687,19 +912,71 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     }
     return { content, tabs };
   }
-  async function renderDetailSection(name, content, task) {
+  function renderCiJobs(content, task, ci, overview) {
+    if (ci.truncated) content.append(node("div", t("ci_progress_truncated"), "text-muted mb-2"));
+    const jobs = overview ? ci.jobs.filter(job => ["running", "failed"].includes(job.status)) : ci.jobs;
+    for (const job of jobs) {
+      const section = node("section", "", "border rounded p-3 mt-3");
+      section.append(
+        node("h4", job.name || t("ci_job"), "fs-6 fw-bold text-break"),
+        node("span", statusText(job.status), "badge badge-light-" + statusColor(job.status))
+      );
+      if (job.startedAt)
+        section.append(node("div", t("ci_started_at", { time: date(job.startedAt) }), "text-muted fs-7 mt-1"));
+      if (job.finishedAt)
+        section.append(node("div", t("ci_finished_at", { time: date(job.finishedAt) }), "text-muted fs-7 mt-1"));
+      const steps = overview ? job.steps.filter(step => step.status === job.status) : job.steps;
+      for (const step of steps) {
+        const row = node(
+          "div",
+          "",
+          "d-flex flex-wrap justify-content-between align-items-start gap-2 border-top pt-2 mt-2"
+        );
+        const label = node("div", "", "text-break");
+        label.append(node("div", step.name || t("ci_step_number", { number: step.number })));
+        const times = [
+          step.startedAt && t("ci_started_at", { time: date(step.startedAt) }),
+          step.finishedAt && t("ci_finished_at", { time: date(step.finishedAt) })
+        ].filter(Boolean);
+        if (times.length) label.append(node("div", times.join(" · "), "text-muted fs-8"));
+        row.append(label, node("span", statusText(step.status), "badge badge-light-" + statusColor(step.status)));
+        section.append(row);
+      }
+      for (const message of job.errors) {
+        const log = node("pre", message, "bg-light-danger text-danger rounded p-3 mt-2 mb-0 text-break");
+        log.style.whiteSpace = "pre-wrap";
+        section.append(log);
+      }
+      if (ci.repository && Number.isSafeInteger(job.id) && job.id > 0 && Number.isSafeInteger(task.metadata?.runId)) {
+        const link = node("a", t("ci_open_job"), "d-inline-block mt-2");
+        link.href = `https://github.com/${ci.repository}/actions/runs/${task.metadata.runId}/job/${job.id}`;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        section.append(link);
+      }
+      content.append(section);
+    }
+    if (!overview && !jobs.length) content.append(node("div", t("no_steps"), "text-muted"));
+  }
+  async function renderDetailSection(name, content, task, eventMode = "initial") {
     if (!active() || currentDetail?.task?.id !== task.id) return;
-    if (name !== "events") eventLoading = false;
     if (name === "events" && eventLoading) return;
-    if (name === "events") eventLoading = true;
+    eventLoading = name === "events";
+    sectionController?.abort();
+    const controller = new AbortController();
+    sectionController = controller;
     const generation = ++detailSectionGeneration;
-    const isCurrent = () => active() && generation === detailSectionGeneration && currentDetail?.task?.id === task.id;
-    content.replaceChildren(node("div", t("loading"), "text-muted"));
+    const isCurrent = () =>
+      active() &&
+      !controller.signal.aborted &&
+      generation === detailSectionGeneration &&
+      currentDetail?.task?.id === task.id;
+    if (eventMode === "initial") content.replaceChildren(node("div", t("loading"), "text-muted"));
     try {
       if (name === "overview") {
         const details = node("dl", "", "row mb-0");
         for (const [key, label, value] of [
-          ["status", t("status_label"), statusText(task.status)],
+          ["status", t("status_label"), taskStatusText(task)],
           ["kind", t("kind"), task.kind],
           ["category", t("category"), categoryText(task.category)],
           ["source", t("source"), task.source || task.sourceNamespace],
@@ -713,21 +990,47 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
           ["attempt", t("attempt"), task.attempt ? task.attempt + " / " + (task.maxAttempts || task.attempt) : ""],
           ["createdAt", t("created"), date(task.createdAt)],
           ["startedAt", t("started"), date(task.startedAt)],
+          [
+            "estimatedAt",
+            t("ci_estimated_finish"),
+            ciEta(task) || (currentDetail.ciProgress?.jobs && !task.isTerminal ? t("ci_eta_pending") : "")
+          ],
           ["finishedAt", t("finished"), date(task.finishedAt)],
           ["heartbeatAt", t("heartbeat"), date(task.heartbeatAt || task.lastSeenAt)],
           ["errorCode", t("error_code"), task.errorCode],
           ["errorMessage", t("error"), task.errorMessage || task.message],
-          ["blockedReason", t("blocked_reason"), task.blockedReason]
+          ["blockedReason", t("blocked_reason"), blockedReasonText(task)]
         ])
           addField(details, label, value);
         content.replaceChildren(details);
         renderProgress(content, task);
+        const ci = currentDetail?.ciProgress;
+        if (ci?.jobs) renderCiJobs(content, task, ci, true);
+        else if (ci) {
+          const summary = ci.unavailable
+            ? t("ci_progress_unavailable")
+            : t(ci.completeList ? "ci_progress_complete_list" : "ci_progress_observed", ci);
+          content.append(node("div", summary, "text-muted mt-3"));
+          for (const item of ci.running || [])
+            content.append(
+              node("div", t(item.step ? "ci_progress_job_step" : "ci_progress_job_running", item), "text-muted")
+            );
+        }
         if (task.metadata && Object.keys(task.metadata).length) {
           content.append(node("h4", t("safe_metadata"), "fs-6 fw-bold mt-5"));
           const pre = node("pre", JSON.stringify(task.metadata, null, 2), "bg-light rounded p-3 text-wrap");
           pre.style.maxHeight = "240px";
           pre.style.overflow = "auto";
           content.append(pre);
+        }
+        if (
+          options.canReadQueue &&
+          task.sourceNamespace === "core-job" &&
+          /^[a-f0-9]{24}$/i.test(task.sourceId || "")
+        ) {
+          const job = node("a", t("open_queue_job"), "btn btn-sm btn-light-primary mt-3");
+          job.href = "/admin?tab=tasks&taskTab=queue&job=" + encodeURIComponent(task.sourceId);
+          content.append(job);
         }
         if (task.result && Object.keys(task.result).length) {
           content.append(node("h4", t("result"), "fs-6 fw-bold mt-5"));
@@ -744,34 +1047,46 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       }
       if (name === "events") {
         const params = new URLSearchParams({ limit: "50" });
-        if (eventCursor) params.set("cursor", eventCursor);
-        const result = await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "/events?" + params);
+        if (eventMode === "more" && eventCursor) params.set("cursor", eventCursor);
+        const result = await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "/events?" + params, {
+          signal: controller.signal
+        });
         if (!isCurrent()) return;
-        eventItems = eventItems.concat(result.items || []);
-        eventCursor = result.nextCursor || null;
-        const host = node("div", "", "d-flex flex-column gap-3");
-        for (const item of eventItems) {
-          const row = node("article", "", "border rounded p-3");
-          const phase =
-            item.type === "task.recovery_phase" && recoveryPhases.has(item.stage)
-              ? t("recovery_phase_" + item.stage.replace("-", "_"))
-              : null;
-          row.append(node("div", (phase || item.type) + " · " + date(item.occurredAt), "fw-semibold fs-7"));
-          if (item.message || !phase)
-            row.append(node("div", item.message || item.stage || "—", "text-muted text-break mt-1"));
-          host.append(row);
+        const items = result.items || [];
+        if (eventMode === "more") eventItems = eventItems.concat(items);
+        else if (eventMode === "refresh" && eventItems.length && items.some(item => item.seq === eventItems[0].seq)) {
+          const first = eventItems[0].seq;
+          eventItems = items.filter(item => item.seq > first).concat(eventItems);
+        } else {
+          eventItems = items;
+          eventCursor = result.nextCursor || null;
         }
+        if (eventMode === "more") eventCursor = result.nextCursor || null;
+        const host = node("div", "", "d-flex flex-column gap-3");
+        for (const item of eventItems) host.append(renderTimelineEvent(item, task));
         if (eventCursor) {
           const more = node("button", t("load_more"), "btn btn-sm btn-light-primary align-self-start");
           more.type = "button";
-          more.addEventListener("click", () => void renderDetailSection("events", content, task));
+          more.addEventListener("click", () => void renderDetailSection("events", content, task, "more"));
           host.append(more);
         } else if (!eventItems.length) host.append(node("div", t("no_events"), "text-muted"));
+        const ci = currentDetail.ciProgress;
+        if (ci?.jobs?.length) {
+          host.append(node("h4", t("ci_jobs_heading"), "fs-6 fw-bold mt-3 mb-0"));
+          renderCiJobs(host, task, ci, false);
+        }
         content.replaceChildren(host);
         return;
       }
       if (name === "steps") {
-        const result = await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "/steps?limit=100");
+        if (currentDetail.ciProgress?.jobs) {
+          content.replaceChildren();
+          renderCiJobs(content, task, currentDetail.ciProgress, false);
+          return;
+        }
+        const result = await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "/steps?limit=100", {
+          signal: controller.signal
+        });
         if (!isCurrent()) return;
         const host = node("div", "", "d-flex flex-column gap-2");
         for (const item of result.items || []) {
@@ -787,35 +1102,86 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         content.replaceChildren(host);
         return;
       }
-      const relations = await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "/relations");
+      const relations = await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "/relations", {
+        signal: controller.signal
+      });
       if (!isCurrent()) return;
       const host = node("div", "", "d-flex flex-column gap-3");
       const groups = [
         ["parent", relations.parent ? [relations.parent] : []],
         ["children", relations.children || []],
-        ["dependencies", relations.dependencies || []]
+        ["dependencies", relations.dependencies || []],
+        ["related_attempts", relations.attempts || []]
       ];
       for (const [label, items] of groups) {
+        if (!items.length) continue;
         const section = node("section", "", "border rounded p-3");
         section.append(node("h4", t(label), "fs-6 fw-bold mb-2"));
-        if (!items.length) section.append(node("div", "—", "text-muted fs-7"));
         for (const linked of items) {
           const line = node("div", "", "d-flex flex-wrap justify-content-between gap-2 py-1");
-          line.append(
-            node("span", linked.title || linked.id, "text-break"),
-            node("span", statusText(linked.status), "badge badge-light-secondary")
+          const text = linked.title || linked.id;
+          const link = node(
+            "a",
+            linked.attempt ? t("related_attempt", { number: linked.attempt, title: text }) : text,
+            "link-primary text-break"
           );
+          link.href = "/admin?tab=tasks&task=" + encodeURIComponent(linked.id);
+          line.append(link, node("span", statusText(linked.status), "badge badge-light-secondary"));
           section.append(line);
         }
         host.append(section);
       }
+      if (!host.children.length) host.append(node("p", t("no_relations"), "text-muted"));
       if (relations.truncated) host.append(node("div", t("relations_truncated"), "text-warning fs-7"));
       content.replaceChildren(host);
     } catch (error) {
-      if (isCurrent()) detailError(content, error, () => renderDetailSection(name, content, task));
+      if (isCurrent() && eventMode !== "refresh")
+        detailError(content, error, () => renderDetailSection(name, content, task, eventMode));
     } finally {
       if (name === "events" && generation === detailSectionGeneration) eventLoading = false;
     }
+  }
+  function renderTimelineEvent(item, task) {
+    const row = node("article", "", "border rounded p-3");
+    const type = String(item.type || "");
+    const key = "event_" + type.replaceAll(".", "_");
+    const translated = t(key);
+    const recoveryPhase = type === "task.recovery_phase" && recoveryPhases.has(item.stage);
+    const phase = window.TaskCenterLive.phaseLabel(item.stage, t, task.sourceNamespace);
+    const label = recoveryPhase ? phase : translated.endsWith("." + key) ? t("event_generic") : translated;
+    row.append(node("div", label + " · " + date(item.occurredAt || item.receivedAt), "fw-semibold fs-7"));
+    if (phase && phase !== label && phase !== item.message)
+      row.append(node("div", phase, "fw-semibold text-break mt-1"));
+    const status = [item.previousStatus, item.nextStatus].filter(Boolean).map(statusText);
+    if (status.length) row.append(node("div", status.join(" → "), "text-muted mt-1"));
+    const progress = item.metadata?.progress;
+    const measured = window.TaskCenterLive.progressView(
+      {
+        progress,
+        progressMode: "determinate",
+        progressCompleted: item.metadata?.completed,
+        progressTotal: item.metadata?.total,
+        progressUnit: item.metadata?.unit
+      },
+      t
+    ).value;
+    if (measured) row.append(node("div", measured, "text-muted fs-7 mt-1"));
+    if (item.message && item.message !== type && item.message !== label && item.message !== phase) {
+      if (item.message.length > 200 || item.message.includes("\n")) {
+        const details = node("details", "", "mt-2");
+        details.append(
+          node("summary", t("event_log_details"), "text-primary"),
+          node("pre", item.message, "text-wrap text-break mb-0 mt-2")
+        );
+        row.append(details);
+      } else row.append(node("div", item.message, "text-muted text-break mt-1"));
+    }
+    if (type) {
+      const details = node("details", "", "text-muted fs-8 mt-2");
+      details.append(node("summary", t("event_technical_details")), node("code", type, "text-break"));
+      row.append(details);
+    }
+    return row;
   }
   function detailError(content, error, retry) {
     const again = node("button", t("retry_loading"), "btn btn-sm btn-light-primary mt-2");
@@ -866,8 +1232,10 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       button.disabled = false;
     }
   }
-  async function openTask(id) {
+  async function openTask(id, button) {
     if (!active()) return;
+    if (button) opener = button;
+    openedTaskId = id;
     detailController?.abort();
     const controller = new AbortController();
     detailController = controller;
@@ -877,7 +1245,9 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     content.append(node("div", t("loading"), "text-muted"));
     if (!dialog.open) dialog.showModal();
     try {
-      const result = await api("/api/admin/system/tasks/" + encodeURIComponent(id), { signal: controller.signal });
+      const result = await api("/api/admin/system/tasks/" + encodeURIComponent(id) + "?nativeProgress=true", {
+        signal: controller.signal
+      });
       if (!active() || generation !== detailGeneration || controller.signal.aborted) return;
       const frame = createDialogFrame(result.task);
       currentDetail = result;
@@ -886,6 +1256,40 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     } catch (error) {
       if (active() && generation === detailGeneration && !controller.signal.aborted)
         detailError(content, error, () => openTask(id));
+    }
+  }
+  async function refreshOpenDetail() {
+    const task = currentDetail?.task;
+    if (!dialog.open || !task) return;
+    if (task.liveOnly) {
+      try {
+        await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "?preview=true");
+      } catch (error) {
+        if (active() && currentDetail?.task?.id === task.id && error.status === 404) dialog.close();
+      }
+      return;
+    }
+    const content = detailContent;
+    if (!github) {
+      if (detailSection === "events") void renderDetailSection("events", content, task, "refresh");
+      return;
+    }
+    detailController?.abort();
+    const controller = new AbortController();
+    detailController = controller;
+    try {
+      const result = await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "?nativeProgress=true", {
+        signal: controller.signal
+      });
+      if (!active() || controller.signal.aborted || !dialog.open || detailContent !== content) return;
+      if (result.ciProgress?.unavailable && currentDetail.ciProgress?.jobs)
+        result.ciProgress = currentDetail.ciProgress;
+      currentDetail = result;
+      if (detailSection === "events") void renderDetailSection("events", content, result.task, "refresh");
+      else if (["overview", "steps"].includes(detailSection))
+        void renderDetailSection(detailSection, content, result.task);
+    } catch {
+      // Keep the last readable snapshot until the next authorized update.
     }
   }
   async function loadInsight(name) {
@@ -1160,12 +1564,17 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     if (seconds < 60) return seconds + "s";
     return Math.floor(seconds / 60) + "m " + (seconds % 60) + "s";
   }
-  function onChanged() {
+  function onChanged(change = {}) {
     if (!active()) return;
+    refreshDetailOnChange ||= Boolean(change.refresh || change.id === currentDetail?.task?.id);
     clearTimeout(changeTimer);
     changeTimer = setTimeout(() => {
       if (!active()) return;
       void refresh();
+      if (refreshDetailOnChange) {
+        refreshDetailOnChange = false;
+        void refreshOpenDetail();
+      }
     }, 250);
   }
   function onLiveState(state) {
@@ -1186,6 +1595,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     fallbackTimer = null;
     fallbackDelay = 5000;
     void refresh();
+    void refreshOpenDetail();
   }
   statusFilter.addEventListener("change", () => void reloadList(true));
   categoryFilter.addEventListener("change", () => void reloadList(true));
@@ -1194,41 +1604,62 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => void reloadList(true), 300);
   });
-  const runningPager = App.ui.remoteTable({
-    target: runningList,
-    scrollRoot: runningViewport,
-    mode: "cursor",
-    limit: 10,
-    isActive: active,
-    fetchPage: ({ cursor, limit, signal }) => {
-      const query = new URLSearchParams({ status: "running", limit: String(limit) });
-      if (cursor) query.set("cursor", cursor);
-      return api("/api/admin/system/tasks/list?" + query, { signal });
-    },
-    append: items => {
-      for (const item of items) runningList.append(renderTask(item, true));
-    },
-    onEmpty: () => runningList.append(node("p", t("no_running_tasks"), "text-muted mb-0 py-3"))
-  });
+  const historyRows = window.TaskCenterLive.rowList(
+    list,
+    item => renderTask(item),
+    () => node("div", t("no_tasks"), "text-muted py-8 text-center")
+  );
+  const runningRows = window.TaskCenterLive.rowList(
+    runningList,
+    item => renderTask(item, true),
+    () => node("p", t("no_running_tasks"), "text-muted mb-0 py-3")
+  );
+  const pinnedRows = window.TaskCenterLive.rowList(pinned, item => renderTask(item));
+  function renderHistoryRows(items, append) {
+    historyRows.reconcile(
+      items.filter(item => {
+        if (!github || item.id !== focusTask || pinned.hidden) return true;
+        pinnedRows.reconcile([item]);
+        return false;
+      }),
+      append
+    );
+    if (append && focusTask && items.some(item => item.id === focusTask))
+      historyRows.get(focusTask)?.scrollIntoView({ block: "center" });
+  }
+  const runningPager = github
+    ? null
+    : App.ui.remoteTable({
+        target: runningList,
+        scrollRoot: runningViewport,
+        mode: "cursor",
+        limit: 10,
+        isActive: active,
+        fetchPage: async ({ cursor, limit, signal }) => {
+          const query = new URLSearchParams({ status: "running", limit: String(limit), taskGroup, live: "true" });
+          if (cursor) query.set("cursor", cursor);
+          const page = await api("/api/admin/system/tasks/list?" + query, { signal });
+          return { ...page, items: [...(page.liveItems || []), ...page.items] };
+        },
+        append: items => runningRows.reconcile(items, true),
+        reconcile: items => runningRows.reconcile(items),
+        reset: runningRows.reset
+      });
   pager = App.ui.remoteTable({
     target: list,
     mode: "cursor",
     limit: 20,
     isActive: active,
     fetchPage: async ({ cursor, limit, signal }) => {
-      const selection = cursor ? [] : [...selected];
+      const selection = cursor || selected.size > 50 ? [] : [...selected];
       const result = await api("/api/admin/system/tasks/list?" + queryString(cursor, limit, selection), { signal });
-      if (!signal.aborted && active()) retainEligible(selection, result.archiveEligible);
+      if (!signal.aborted && active())
+        retainEligible(selection, [...(result.deleteEligible || []), ...(result.archiveEligible || [])]);
       return result;
     },
-    append: items => {
-      for (const item of items) list.append(renderTask(item));
-      if (focusTask && items.some(item => item.id === focusTask)) {
-        const row = list.querySelector('[data-task-center-row="' + CSS.escape(focusTask) + '"]');
-        row?.scrollIntoView({ block: "center" });
-      }
-    },
-    onEmpty: () => list.append(node("div", t("no_tasks"), "text-muted py-8 text-center")),
+    append: items => renderHistoryRows(items, true),
+    reconcile: items => renderHistoryRows(items, false),
+    reset: historyRows.reset,
     onError: error => {
       if (active()) listStatus.textContent = error.message || t("load_error");
     }
@@ -1244,7 +1675,10 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     scheduleFallback();
   }
   void refreshSummary();
-  if (focusTask) void openTask(focusTask);
+  if (focusTask && github) {
+    pinned.hidden = false;
+    pinnedRows.reconcile([focusedTask]);
+  } else if (focusTask) void openTask(focusTask);
 
   return () => {
     ended = true;
@@ -1254,13 +1688,14 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     summaryController?.abort();
     insightController?.abort();
     detailController?.abort();
+    sectionController?.abort();
     insightGeneration++;
     detailGeneration++;
     detailSectionGeneration++;
     liveRelease?.();
     liveRelease = null;
     pager?.destroy();
-    runningPager.destroy();
+    runningPager?.destroy();
     if (dialog.open) dialog.close();
     dialog.remove();
     panel.replaceChildren();

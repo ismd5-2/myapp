@@ -17,7 +17,7 @@ Phạm vi mã nguồn: `public/js/admin.js` (nhóm `system`), `public/js/admin/s
 | ID | Menu | Renderer/source | Quyền đọc điển hình |
 | --- | --- | --- | --- |
 | `defense` | Phòng vệ bảo mật | `security-defense.js` | `security.read` |
-| `tasks` | Tác vụ hệ thống | `system-tasks.js`, `task-center-v2.js` | `system.read` hoặc `tasks.read` + quyền danh mục tương ứng |
+| `tasks` | Trung tâm tác vụ | `system-tasks.js`, `task-center-v2.js`, `task-center-operations.js` | `system.read` hoặc `tasks.read` + quyền danh mục tương ứng. `jobs.read` mở Hàng đợi và Sự kiện hệ thống. |
 | `docker` | Docker | `admin-docker*.js` | `docker.read` |
 | `updates` | Cập nhật / Full CI | `admin-updates.js` | `updates.read` |
 | `mobileApp` | Mobile App | `admin/mobile-app.js` | `settings.read` |
@@ -37,11 +37,18 @@ Phần Hệ Thống Nâng Cao (`/admin?tab=core`) có trang hướng dẫn **kh�
 
 ### 2.1. Trung tâm tác vụ hợp nhất v2
 
+- **Tác vụ** theo dõi các công việc hệ thống. **Hàng đợi hệ thống** giữ bộ lọc, Test Queue và thao tác CoreJob theo quyền. **Sự kiện hệ thống** tra cứu riêng theo request ID, correlation ID, tài nguyên và thời gian.
+- **GitHub** có danh sách lượt Actions riêng. Chọn **Xem** để mở toàn màn hình, rồi dùng **Các bước** để xem job và lỗi, **Sự kiện** để đọc các mốc vòng đời và log, hoặc **Quan hệ** để tra tác vụ liên kết và lần chạy khác. Bấm **Đóng** hoặc phím Escape để quay lại vị trí đang xem.
+- Lối tắt trên header đọc số đang hoạt động khi vào Admin. Số cập nhật bằng socket khi bảng lối tắt đang đóng. Khi mở bảng, danh sách rút gọn được tải theo quyền hiện hành.
+
 - `system.read` hoặc `tasks.read` cùng quyền category cần thiết mới cho đọc; delegated user chỉ thấy loại được cấp. Event/step cần `system.read` hoặc `tasks.logs.read`; chẩn đoán cần `system.read` hoặc `tasks.diagnostics`; cài đặt cần `system.write` hoặc `tasks.settings`; archive cần `system.write` + `trash.write`.
 - Summary, list, details, event timeline, steps và relations là projection. Adapter đang hoạt động là CoreJob/CronRun; `unavailable` không chứng minh engine không có tác vụ. Luôn đối chiếu với màn hình/engine native. Khi khôi phục Database, Task Center được giữ lại thay vì quay về bản sao lưu; trên Database mới, lịch sử/cài đặt không được nhập. Bản ghi cũ được đánh dấu dữ liệu cũ và cảnh báo kiểm tra vẫn hiện sau rollback; đối chiếu công việc native và tác động bên ngoài. Bảo trì không nhất thiết dừng worker.
 - Lọc theo ID nguồn, task ID, correlation ID, kind; chọn status/category và hiện hành/đã lưu trữ. Cursor list tải 20 dòng. Realtime báo trạng thái stream, không phải health của worker; dùng Refresh và kiểm nguồn gốc khi cần.
 - Details có Overview, Events, Steps, Relations. Các dữ liệu log bị giới hạn bởi quyền; quan hệ được lọc scope. Tiến độ chỉ định lượng khi native engine gửi số đo.
-- Coverage là kiểm kê tĩnh, chưa phải runtime proof. Stuck chỉ liệt kê ứng viên quá hạn; Locks quan sát OperationLock/CoreJob lease và không có waiter telemetry. Không retry, cancel, resume, rollback hoặc force-unlock trong Task Center.
+- Coverage là kiểm kê tĩnh. Stuck liệt kê ứng viên quá hạn. Locks quan sát lease của OperationLock hoặc CoreJob.
+- GitHub được đối soát theo mã lượt chạy và số lần chạy, kể cả khi lượt đã ra khỏi danh sách GitHub gần nhất. **Dừng tác vụ** gửi yêu cầu hủy lượt CI đang hoạt động. **Chạy lại** dùng cho lượt CI đủ điều kiện đã thất bại, hết thời gian hoặc đã hủy. Hai nút áp dụng cho workflow pull request được phép và cần `updates.write` cùng `tasks.actions` hoặc `system.write`. Kiểm tra kết quả và lần chạy mới sau khi GitHub xác nhận.
+- Hai nút điều khiển có trên từng dòng, bật theo quyền, trạng thái và khả năng của engine. Core Jobs dừng công việc còn trong hàng đợi và chạy lại lượt lỗi hoặc đã hủy. Cron chạy lại bằng cấu hình hiện hành. Email Batch dừng phần chưa gửi hoặc thử lại thư lỗi. Android Batch dừng thiết bị đang được điều phối hoặc tạo lô mới theo phiên bản kịch bản đã lưu. Có thể dừng phiên tải backup chưa hoàn tất, chạy lại xác minh bản sao lưu và dừng sao chép Storage giữa hai tệp.
+- **Xóa bản ghi** và **Xóa mục đã chọn** gỡ bản ghi khỏi Trung tâm tác vụ. Sau khi xác nhận, tối đa 50 mục được xử lý mỗi lượt. Tác vụ còn chạy biến mất khỏi danh sách và được dọn dữ liệu sau khi kết thúc. Nút Xóa cần `system.write` và `trash.write`. Lịch sử tại engine và dữ liệu nghiệp vụ tiếp tục được giữ tại nguồn.
 - Settings chỉ lưu các mặc định retention/cooldown được allowlist; không chạy cleanup, auto-purge luôn OFF. Notification delivery vẫn OFF nếu chưa có provider được duyệt; preview là dữ liệu mẫu, không gửi/ghi receipt.
 - Archive chỉ chuyển bản ghi failed đã kết thúc đủ điều kiện vào Trash; không tác động công việc/tài nguyên nguồn. ZIP chẩn đoán chứa projection đã lọc, cap 512 KiB JSON/768 KiB ZIP, được audit, tạo trong RAM và không lưu trên server. File tải xuống do người nhận quản lý.
 - Xác minh kết quả sau thao tác tại module gốc (ví dụ Backups/cron/CoreJob), xem audit/Trash cho archive và kiểm lại settings đã lưu. Không coi trạng thái projected `success`, realtime online hay `queued` là xác nhận end-to-end.

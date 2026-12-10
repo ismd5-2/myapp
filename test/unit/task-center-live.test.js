@@ -52,6 +52,110 @@ function createClient() {
   return { live: window.TaskCenterLive, socket, document, commands };
 }
 
+test("task snapshots keep identical DOM rows and only change rows that were added, updated or removed", () => {
+  const { live } = createClient();
+  const children = [];
+  const target = {
+    get firstElementChild() {
+      return children[0] || null;
+    },
+    insertBefore(row, next) {
+      row.remove();
+      children.splice(next ? children.indexOf(next) : children.length, 0, row);
+    },
+    append: row => children.push(row)
+  };
+  const input = id => ({ id, status: "running" });
+  const rows = live.rowList(target, item => ({
+    id: item.id,
+    get nextElementSibling() {
+      return children[children.indexOf(this) + 1] || null;
+    },
+    contains: () => false,
+    remove() {
+      const index = children.indexOf(this);
+      if (index >= 0) children.splice(index, 1);
+    },
+    replaceWith(row) {
+      children.splice(children.indexOf(this), 1, row);
+    }
+  }));
+  rows.reconcile([input("a"), input("b"), input("c")]);
+  const stable = rows.get("a");
+  const changed = rows.get("b");
+  rows.reconcile([input("d"), input("a"), { id: "b", status: "success" }]);
+  assert.deepEqual(
+    children.map(row => row.id),
+    ["d", "a", "b"]
+  );
+  assert.equal(rows.get("a"), stable);
+  assert.notEqual(rows.get("b"), changed);
+  assert.equal(rows.get("c"), undefined);
+  rows.reconcile([input("a"), input("e")], true);
+  assert.deepEqual(
+    children.map(row => row.id),
+    ["d", "a", "b", "e"]
+  );
+  assert.equal(rows.get("a"), stable);
+});
+
+test("a cursor refresh reconciles the pages already loaded and continues from the new cursor", async () => {
+  class Element {
+    isConnected = true;
+    closest() {
+      return null;
+    }
+    replaceChildren() {
+      assert.fail("incremental refresh cleared all rows");
+    }
+  }
+  const window = {
+    addEventListener() {},
+    App: {
+      infiniteTable: options => ({
+        check: () => options.loadMore(),
+        destroy() {}
+      })
+    }
+  };
+  const document = { readyState: "loading", addEventListener() {}, querySelector: () => null };
+  vm.runInNewContext(fs.readFileSync("public/js/ui-components.js", "utf8"), {
+    window,
+    document,
+    Element,
+    AbortController
+  });
+  let records = ["a", "b", "c", "d", "e", "f"];
+  let displayed = [];
+  let resets = 0;
+  const pager = window.App.ui.remoteTable({
+    target: new Element(),
+    mode: "cursor",
+    limit: 2,
+    fetchPage: async ({ cursor, limit }) => {
+      const start = cursor ? records.indexOf(cursor) + 1 : 0;
+      const items = records.slice(start, start + limit);
+      return { items, nextCursor: start + limit < records.length ? items.at(-1) : null };
+    },
+    append: items => displayed.push(...items),
+    reconcile: items => {
+      displayed = [...items];
+    },
+    reset: () => {
+      resets++;
+    }
+  });
+  await pager.ready;
+  await pager.check();
+  assert.deepEqual(displayed, ["a", "b", "c", "d"]);
+  records = ["new", "a", "c", "d", "e", "f"];
+  await pager.refresh();
+  assert.deepEqual(displayed, ["new", "a", "c", "d"]);
+  assert.equal(resets, 1);
+  await pager.check();
+  assert.deepEqual(displayed, ["new", "a", "c", "d", "e", "f"]);
+});
+
 test("progress view shows a real zero and suppresses a misleading terminal percentage", () => {
   const { live } = createClient();
   const t = key => key;
@@ -70,6 +174,14 @@ test("progress view shows a real zero and suppresses a misleading terminal perce
   assert.match(live.progressView({ ...measured, status: "failed", progress: 41 }, t).value, /^progress_last.*41%$/);
   assert.equal(live.progressView({ status: "running", stage: "backup_verifying" }, t).phase, "phase_backup_verifying");
   assert.equal(live.progressView({ status: "waiting", stage: "wait_runner" }, t).animated, false);
+  const success = live.progressView({ status: "success", stage: "repair_verify" }, t);
+  assert.equal(success.phase, "phase_repair_verify");
+  assert.equal(success.percent, null);
+  assert.equal(success.value, "");
+  assert.match(
+    live.progressView({ ...measured, status: "success", progress: 100, progressCompleted: 10 }, t).value,
+    /^progress_last.*100%$/
+  );
 });
 
 test("shared task realtime store keeps one socket watch for header and inspector consumers", () => {

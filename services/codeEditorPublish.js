@@ -4,6 +4,7 @@ const editor = require("./codeEditor");
 const updates = require("./systemUpdates");
 const realtime = require("./realtime");
 const AppError = require("./appError");
+const taskTelemetry = require("./tasks/adapters/codeEditor");
 const watchers = new Map();
 const active = new Set(["queued", "checking", "pushing", "ci", "merging", "deploying", "unknown"]);
 const streamingSteps = new Set(["runner", "checks", "tests", "build", "rollout", "pushing"]);
@@ -39,6 +40,7 @@ async function reconcile(owner, state) {
         await editor.publicationComplete(owner, { ...state, result });
       await editor.publication(owner, { ...state, result }, state.id);
     }
+    await taskTelemetry.capture(owner, result).catch(() => {});
     return { ...publicState({ ...state, result }), ...(logs ? { logs } : {}) };
   } catch {
     const value = publicState(state);
@@ -205,6 +207,7 @@ async function publish(owner, expected, options = {}) {
           : { ...state.result, status: "unknown", code: "connection" };
     }
     await editor.publication(owner, state, id);
+    await taskTelemetry.capture(owner, state.result).catch(() => {});
     watch(owner, state.result);
     return publicState(state);
   } finally {

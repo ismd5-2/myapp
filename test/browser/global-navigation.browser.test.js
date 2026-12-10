@@ -47,6 +47,31 @@ const server = http.createServer((req, res) => {
     res.end(source);
     return;
   }
+  if (path === "/js/support.js") {
+    res.setHeader("content-type", "application/javascript");
+    res.end(fs.readFileSync(pathModule.join(__dirname, "../../public/js/support.js")));
+    return;
+  }
+  if (path === "/support/access") {
+    res.setHeader("content-type", "text/html");
+    res.end(
+      base
+        .replace(
+          html("home"),
+          '<section data-support-root data-support-mode="guest"><div data-support-content></div></section>'
+        )
+        .replace(
+          "</body>",
+          '<script>window.AuthCaptcha={settingsFrom:()=>({}),mount:()=>({configure(){},dispose(){}})};</script><script src="/js/support.js"></script></body>'
+        )
+    );
+    return;
+  }
+  if (path === "/api/support/guest/session") {
+    res.writeHead(401, { "Content-Type": "application/json" });
+    res.end('{"status":false}');
+    return;
+  }
   if (path === "/auth/login") {
     res.setHeader("content-type", "text/html");
     res.end('<h1 id="loginNative">Login full document</h1>');
@@ -182,6 +207,17 @@ test(
         assert.equal(native, false);
         await page.click("#loginLink");
         await page.waitForSelector("#loginNative");
+        await page.goto("http://127.0.0.1:" + server.address().port + "/support/access");
+        await page.waitForSelector("[data-support-content] input[type=email]");
+        await page.evaluate(() => {
+          location.hash = "token=" + "a".repeat(43);
+        });
+        await page.waitForFunction(
+          () =>
+            document.querySelector("[data-support-content] button[type=submit]")?.textContent === "support.verify_link"
+        );
+        assert.equal(new URL(page.url()).hash, "");
+        assert.equal(hit.filter(x => x.path === "/support/access").length, 1);
         assert.deepEqual(errors, [], JSON.stringify(errors));
         console.log(
           JSON.stringify({

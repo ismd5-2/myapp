@@ -1,4 +1,5 @@
 import hashlib
+import io
 import json
 from pathlib import Path
 import sys
@@ -56,6 +57,18 @@ class MirrorTest(unittest.TestCase):
         self.assertEqual(len(graph["blobs"]), 4)
         self.assertEqual(graph["rootDigest"], self.digest)
         self.assertEqual(mirror.inspect_layout(self.layout, self.digest), graph)
+
+    def test_export_can_verify_graph_without_creating_an_archive(self):
+        out = io.StringIO()
+        argv = ["oci_mirror.py", "--image", mirror.IMAGE + "@" + self.digest, "--output", str(self.layout)]
+        with patch.object(mirror, "Registry", return_value=self.registry), patch.object(
+            mirror.sys, "argv", argv
+        ), patch.object(mirror.sys, "stdout", out), patch.object(mirror.os, "umask"):
+            mirror.main()
+        self.assertEqual(mirror.inspect_layout(self.layout, self.digest)["rootDigest"], self.digest)
+        self.assertEqual(json.loads(out.getvalue())["rootDigest"], self.digest)
+        self.assertNotIn("archiveSha256", json.loads(out.getvalue()))
+        self.assertEqual(list(self.root.iterdir()), [self.layout])
 
     def test_modified_or_missing_blob_is_rejected(self):
         mirror.export(self.registry, self.digest, self.layout)

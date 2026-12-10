@@ -1,5 +1,6 @@
 "use strict";
 (() => {
+  let fieldId = 0;
   window.renderErrorPageManager = async (host, ctx) => {
     const vi = ctx.vi;
     const App = ctx.App;
@@ -30,11 +31,12 @@
       );
       return button;
     };
-    const codes = [400, 401, 403, 404, 429, 500, 502, 503, 504];
+    const codes = [400, 401, 403, "403-defense", 404, 429, 500, 502, 503, 504];
     const names = {
       400: App.t("frontend.error_page_manager.bad_request"),
       401: App.t("frontend.error_page_manager.sign_in_required"),
       403: App.t("frontend.error_page_manager.access_denied"),
+      "403-defense": App.t("frontend.error_page_manager.security_defense_center"),
       404: App.t("frontend.error_page_manager.not_found"),
       429: App.t("frontend.error_page_manager.too_many_requests"),
       500: App.t("frontend.error_page_manager.server_error"),
@@ -42,7 +44,7 @@
       503: App.t("frontend.error_page_manager.unavailable"),
       504: App.t("frontend.error_page_manager.gateway_timeout")
     };
-    let rows = await request("/api/admin/error-pages");
+    let rows = await request("/api/admin/error-pages?summary=1");
     if (!live()) return;
     let selected = 404;
     let lang = vi ? "vi" : "en";
@@ -64,7 +66,7 @@
       App.t("frontend.error_page_manager.refresh"),
       async () => {
         try {
-          rows = await request("/api/admin/error-pages");
+          rows = await request("/api/admin/error-pages?summary=1");
           if (!live()) return;
           renderRows();
           await choose(selected);
@@ -136,7 +138,10 @@
     const controls = el("div", "", "row g-5");
     const field = (title, control, width = "col-12") => {
       const wrap = el("div", "", width);
-      wrap.append(el("label", title, "form-label fw-semibold fs-7"), control);
+      const label = el("label", title, "form-label fw-semibold fs-7");
+      control.id ||= "error-page-field-" + ++fieldId;
+      label.htmlFor = control.id;
+      wrap.append(label, control);
       controls.append(wrap);
     };
     const titleInput = el("input", "", "form-control");
@@ -154,6 +159,10 @@
     accent.disabled = !canEdit;
     field(App.t("frontend.error_page_manager.title"), titleInput);
     field(App.t("frontend.error_page_manager.description"), descInput);
+    const supportInput = el("textarea", "", "form-control");
+    supportInput.maxLength = 1000;
+    supportInput.disabled = !canEdit;
+    field(App.t("frontend.error_page_manager.support_instructions"), supportInput);
     field(App.t("frontend.error_page_manager.accent_color"), accent, "col-6");
     const deepMode = el("input", "", "form-check-input");
     deepMode.type = "checkbox";
@@ -177,6 +186,18 @@
     field(App.t("nc.studio_layout"), layoutMode);
     field(App.t("nc.studio_html"), htmlSource);
     field(App.t("nc.studio_css"), cssSource);
+    const htmlMeter = App.editors?.sourceMeter(htmlSource, () => current?.sourceLimits?.html),
+      cssMeter = App.editors?.sourceMeter(cssSource, () => current?.sourceLimits?.css);
+    if (htmlMeter) htmlSource.after(htmlMeter.output);
+    if (cssMeter) cssSource.after(cssMeter.output);
+    function refreshSourceMeters() {
+      htmlMeter?.refresh();
+      cssMeter?.refresh();
+    }
+    const defenseHint = el("p", App.t("frontend.error_page_manager.defense_html_hint"), "form-text mb-0");
+    const hintColumn = el("div", "", "col-12");
+    hintColumn.append(defenseHint);
+    controls.append(hintColumn);
     const actions = el("div", "", "d-flex flex-wrap align-items-center gap-2 mt-6");
     const save = btn(App.t("frontend.error_page_manager.save_draft"), () => saveDraft(), "btn btn-sm btn-primary");
     const preview = btn(App.t("frontend.error_page_manager.preview"), () => showPreview(), "btn btn-sm btn-light-info");
@@ -220,7 +241,8 @@
     actions.append(save, preview, publish, revision);
     const publicationNote = el("div", "", "form-text mt-4");
     form.append(callout, toggleWrap, langs, controls, publicationReason, actions, publicationNote);
-    form.addEventListener("input", () => {
+    form.addEventListener("input", event => {
+      if (event.target === publicationReason) return;
       dirty = true;
       tools?.pro.record();
     });
@@ -229,13 +251,21 @@
       if (deepMode.checked) {
         for (const language of ["vi", "en"])
           if (!formDraft.html[language]?.trim())
-            formDraft.html[language] = "<main><h1>{{code}} · {{title}}</h1><p>{{description}}</p></main>";
+            formDraft.html[language] =
+              current?.starterHtml?.[language] || "<main><h1>{{code}} · {{title}}</h1><p>{{description}}</p></main>";
         htmlSource.value = formDraft.html[lang];
+        refreshSourceMeters();
         dirty = true;
       }
       tools?.onRender();
     });
     form.addEventListener("submit", event => event.preventDefault());
+    form.addEventListener("keydown", event => {
+      if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== "s" || save.disabled) return;
+      event.preventDefault();
+      event.stopPropagation();
+      save.click();
+    });
     editCard.append(editHeader, form);
     right.append(editCard);
 
@@ -282,7 +312,9 @@
       if (!formDraft) return;
       formDraft.title[lang] = titleInput.value;
       formDraft.description[lang] = descInput.value;
-      formDraft.accent = accent.value;
+      if (formDraft.support) formDraft.support[lang] = supportInput.value;
+      if (formDraft.accentByLanguage) formDraft.accentByLanguage[lang] = accent.value;
+      else formDraft.accent = accent.value;
       formDraft.enabled = enabled.checked;
       formDraft.mode = deepMode.checked ? "full" : "safe";
       formDraft.html ||= { vi: "", en: "" };
@@ -294,11 +326,15 @@
       if (!formDraft) return;
       titleInput.value = formDraft.title[lang] || "";
       descInput.value = formDraft.description[lang] || "";
-      accent.value = formDraft.accent || "#6554f1";
+      hintColumn.hidden = selected !== "403-defense" || !canCode;
+      supportInput.parentElement.hidden = !formDraft.support;
+      supportInput.value = formDraft.support?.[lang] || "";
+      accent.value = formDraft.accentByLanguage?.[lang] || formDraft.accent || "#6554f1";
       enabled.checked = formDraft.enabled;
       deepMode.checked = formDraft.mode === "full";
       htmlSource.value = formDraft.html?.[lang] || "";
       cssSource.value = formDraft.css || "";
+      refreshSourceMeters();
       layoutMode.value = formDraft.layout || "common";
     }
     function renderRows() {
@@ -325,7 +361,7 @@
             const state = item?.published
               ? App.t("frontend.error_page_manager.published")
               : App.t("frontend.error_page_manager.default");
-            tr.append(el("td", String(code), "px-3 fw-bold"), el("td", "", "px-3"), el("td", "", "px-3"));
+            tr.append(el("td", String(code).split("-")[0], "px-3 fw-bold"), el("td", "", "px-3"), el("td", "", "px-3"));
             tr.children[1].append(name);
             tr.children[2].append(
               el("span", state, "badge badge-light-" + (item?.published ? "success" : "secondary"))
@@ -382,7 +418,7 @@
         publicationReason.value = "";
         current = details;
         formDraft = JSON.parse(JSON.stringify(current.draft));
-        heading.textContent = "HTTP " + code + " — " + names[code];
+        heading.textContent = "HTTP " + String(code).split("-")[0] + " — " + names[code];
         kindBadge.textContent = current.static
           ? App.t("frontend.error_page_manager.nginx_offline")
           : App.t("frontend.error_page_manager.node_js_template");
@@ -454,6 +490,7 @@
         fill: fillInputs,
         changed: () => {
           dirty = true;
+          refreshSourceMeters();
         },
         dirty: () => dirty,
         resource: () => "http:" + selected,
@@ -484,14 +521,14 @@
     }
 
     async function mutation(action, extra = {}) {
-      if (!current || busy || !(await App.ensureRecentAuth())) return;
-      if (busy || !live()) return;
-      saveInputs();
+      if (!current || busy || !live()) return false;
       busy = true;
       form.inert = true;
       save.disabled = true;
       publish.disabled = true;
       try {
+        if (!(await App.ensureRecentAuth()) || !live()) return false;
+        saveInputs();
         const result = await request("/api/admin/error-pages/" + selected + "/" + action, {
           method: "POST",
           body: { revision: current.revision, ...(action === "save" ? { draft: formDraft } : {}), ...extra }
@@ -526,7 +563,9 @@
       }
     }
     async function saveDraft() {
+      if (busy) return;
       await tools?.settled();
+      if (busy || !live()) return;
       saveInputs();
       if (!form.checkValidity()) return form.reportValidity();
       await mutation("save");
@@ -553,17 +592,16 @@
       }
     }
     async function publishDraft() {
-      if (!current || !canEdit || publish.disabled) return;
+      if (!current || busy || !canEdit || publish.disabled) return;
       await tools?.settled();
       saveInputs();
       if (!form.checkValidity()) return form.reportValidity();
       const approved = await App.confirm(App.t("frontend.error_page_manager.publish_the_current_draft"));
       if (!approved) return;
-      const saved = await mutation("save");
-      if (saved)
-        await mutation("publish", {
-          note: publicationReason.value || App.t("frontend.error_page_manager.published_from_admin")
-        });
+      if (dirty && !(await mutation("save"))) return;
+      await mutation("publish", {
+        note: publicationReason.value || App.t("frontend.error_page_manager.published_from_admin")
+      });
     }
     renderRows();
     await choose(selected);

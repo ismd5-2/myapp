@@ -1,7 +1,147 @@
-## 1.90.2 — Chuyển backup Local vào thùng rác nhanh hơn
+## Chưa phát hành
 
-- Chuyển thư mục backup cũ vào thùng rác ngay sau khi kiểm tra quyền và các bản được bảo vệ. Xác minh nội dung chạy khi phục hồi dữ liệu hoặc kiểm tra bản thay thế trước khi xóa vĩnh viễn.
-- Tự cập nhật danh sách thùng rác Local đang mở sau khi chuyển và dùng thông báo đã đưa vào thùng rác.
+- Chuyển backup Local cũ vào thùng rác bằng cách đổi tên thư mục sau khi đối chiếu biên nhận xác minh của bản thay thế. Danh sách hiển thị lý do bảo vệ, làm mới thùng rác đang mở và cho hoàn tác theo quyền hiện có.
+
+- Trung tâm tác vụ trên thanh đầu trang chỉ liệt kê tối đa 10 tác vụ đang chạy và mở chi tiết ngay trên trang hiện tại. Có thể xóa mọi bản ghi khớp bộ lọc trong một lần xác nhận. Lượt kiểm tra cập nhật và Cron theo lịch xuất hiện trong thời gian chạy, với kết quả tại màn hình nghiệp vụ tương ứng.
+
+- Standalone bổ sung kênh Cloudflare/GitHub, tự chuyển nguồn tải theo đúng commit và digest, gương MongoDB/Redis trên VPS và gói cài, cập nhật offline có chữ ký cho Ubuntu 24.04 x86_64.
+
+- Standalone hỗ trợ xác minh phát hành từ repo public, kiểm tra bản mới và tự cập nhật app trên VPS đã đăng ký. Kênh tải chỉ chuyển sang bản đã ký sau khi nghiệm thu cài mới.
+- Cập nhật Mongoose, DOMPurify, Sharp và các dependency Engine.IO/WebSocket liên quan theo kết quả audit.
+- Sửa lỗi ghi số lần đăng nhập sai cho CAPTCHA và lưu kết quả kiểm tra SMTP sau khi cập nhật Mongoose.
+
+- Admin → Nginx → HTTPS cấp chứng chỉ Let’s Encrypt cho tên miền riêng trỏ về VPS, tự kiểm tra gia hạn và hiển thị hạn dùng cùng kết quả gần nhất.
+
+- URL Blocklist bổ sung RE2 cho lớp Hệ thống với kiểm tra capability 7, hiển thị độ phủ và thời điểm số liệu Nginx/Cloudflare, bổ sung đối soát Cloudflare chỉ đọc, trạng thái lượt áp dụng và bản xem trước lưu giữ snapshot định kỳ.
+
+- URL Blocklist hỗ trợ wildcard trong một phần của đoạn đường dẫn ở lớp Hệ thống, hiển thị quy tắc khớp mẫu khi xem trước và cảnh báo mức sử dụng hạn mức cùng dung lượng snapshot.
+
+- URL Blocklist xác minh trực tiếp revision của worker Nginx và dấu kiểm của include. Dashboard hiển thị riêng revision của chính sách, revision đang chạy, tổng lượt chặn trong kỳ và số mốc có dữ liệu.
+
+- Code Editor luôn hiện nút **Xem trước trực tiếp**. Khi cần thiết lập, Admin có thể chạy tự động DNS, HTTPS và gateway cho `preview.quangit.pro` hoặc mở hướng dẫn cấu hình thủ công.
+
+- CI Admission Shadow ghi kết quả đánh giá và lý do trong Summary. Các lượt đang chờ bằng chứng hoặc bỏ qua sự kiện cũ hoàn tất bước báo cáo, còn lỗi đọc hoặc xử lý bằng chứng vẫn làm job thất bại.
+
+- Trình bày URL Blocklist V2 bằng tám tab trong Trung tâm phòng thủ. Tổng quan có các thẻ chỉ số, biểu đồ theo thời gian và trạng thái hạ tầng. Thống kê hiển thị riêng số đếm hoặc trạng thái của từng nguồn.
+
+- Kiểm thử cache CC3 và bộ render thông báo dùng đồng hồ kiểm soát. Fixture gói phụ thuộc LDR có tối đa 90 giây để hoàn tất. Ca kiểm thử addon cần phản hồi thành công dùng thời hạn thông thường của runner.
+
+- Chuyển toàn bộ bộ kiểm tra Lab bắt buộc sang runner GitHub-hosted với MongoDB replica set tạm và Chromium thật. Giữ tên check, các bộ test và điều kiện xác minh trước merge và phát hành.
+
+- Đưa đánh giá chỉ đọc CI Admission Shadow của repo public lên GitHub Actions. Lưu bộ cài Standalone Lab đã ký và image OCI theo đúng digest vào GitHub Releases để phục hồi khi đổi máy.
+
+- Thêm Cloudflare tại Hệ Thống Nâng Cao → Hạ tầng. Quản lý DNS nhiều zone, kiểm tra trạng thái phòng thủ, áp dụng cấu hình DNS có xem trước và lịch sử, tạo tên miền phụ có hồ sơ HTTPS Nginx, xóa cache theo URL qua Trung tâm tác vụ.
+
+- CI giữ Lab đầy đủ ở PR và xác minh cây mã, PR cùng lượt chạy/lần thử để dùng lại kết quả sau merge. Chỉ gọi Lab main khi mã hoặc workflow khác, hoặc chưa có bằng chứng hợp lệ; lỗi đọc GitHub và lượt Lab main chưa đạt tiếp tục chặn phát hành. Main CI và các bước xác minh production vẫn giữ. Kiểm thử làm mới cache dùng thời gian được kiểm soát để không phụ thuộc cửa sổ 30 ms trên runner. [Chính sách Lab CI](docs/CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07)
+
+- Danh sách chặn URL có tự đồng bộ với Nginx và Cloudflare khi lưu, tắt, xóa hoặc khôi phục quy tắc. Có công tắc tự thêm đường dẫn nhạy cảm đã duyệt, chọn độc lập từng lớp, ngoại lệ khi xóa và lịch sử áp dụng. [Hướng dẫn](docs/URL_BLOCKLIST.md#tự-động-hóa-theo-hostname)
+
+- Gộp hàng đợi và sự kiện hệ thống vào Trung tâm tác vụ. GitHub có danh sách riêng và mở chi tiết toàn màn hình khi chọn Xem. Bổ sung các lần chạy liên quan, dòng thời gian dùng nhãn vi/en và số tác vụ tự cập nhật trên header Admin.
+
+- Nginx Manager có thể tự nạp lại include URL Blocklist từ bản đã xác minh khi container ứng dụng Production khởi động và tệp quản lý bị thiếu. Tùy chọn được bật theo hostname trong policy của host.
+
+- Thêm tab Danh sách chặn URL, lớp Hệ thống với snapshot MongoDB đồng bộ qua cache QuangIT, bản nháp XML-RPC và cấu hình xem trước cho Nginx/Cloudflare. Bổ sung áp dụng và đối soát qua Nginx Manager trên vhost đã chuẩn bị, cùng đồng bộ rule Cloudflare theo quyền sở hữu và phiên bản. [Hướng dẫn URL Blocklist](docs/URL_BLOCKLIST.md)
+
+## 1.98.1 — Tự động bảo vệ đường dẫn nhạy cảm
+
+- Sau khi bật tự động hóa theo hostname, Danh sách chặn URL nhận đường dẫn nhạy cảm được bộ dò xác nhận ngay cả khi danh mục để trống.
+- Trung tâm phòng thủ cách ly IP 300 phút từ lần dò thứ 11 trong 10 phút. Thẻ Giới hạn request mặc định thu gọn.
+
+## 1.97.0 — Quan sát CI qua GitHub App
+
+- Production có forced command riêng để đọc bằng chứng CI của repository Public hoặc Private đã áp dụng. Phiên broker xác minh App, biên nhận kết nối và danh tính repository, cấp token đọc giới hạn theo đúng ID và giữ token trên máy Production.
+- Scheduler có chế độ GitHub App, cô lập công việc theo repository và chỉ công bố kết quả khi context được broker xác nhận. `status` và `retention-plan` đọc snapshot mà không mở SQLite.
+- Admin hiển thị revision nguồn/App đang áp dụng, revision quangpro đã xác nhận, SHA runtime và trạng thái receiver, scheduler, timer từ snapshot đã ký.
+- Bộ cài tự chuẩn bị khóa SSH chuyên dụng cho observer nếu còn thiếu. Cấu hình được ghi sau khi broker xác nhận kết nối và được giữ khi chạy lại.
+- Pipeline AWS cài broker và bộ cài SSH từ đúng commit phát hành, đồng thời lưu hai tệp trong quy trình phục hồi runtime.
+- Provisioning có thể thêm tuyến HTTPS cho webhook CI vào virtual host Lab hiện có và tự khôi phục nếu kiểm tra Nginx hoặc receiver thất bại.
+- Bộ cài thử lại kiểm tra HTTPS trong thời gian Nginx nạp cấu hình mới, tránh khôi phục tuyến quá sớm.
+
+## 1.96.2 — Tiến độ CI trong Trung tâm tác vụ
+
+- CI, Full CI và Quangpro Lab CI hiển thị job, bước, thời điểm bắt đầu, số bước hoặc job đã xử lý, phần trăm và thời gian dự kiến hoàn thành khi có đủ dữ liệu.
+- Chi tiết tác vụ dẫn tới đúng nhật ký job GitHub và hiển thị thông báo lỗi đã lọc của từng job, gồm tên bài kiểm thử và lỗi assertion khi runner ghi nhận.
+- Sửa các bài kiểm thử hồi quy Full CI, giới hạn thời gian bước kiểm tra trình duyệt Production và hiển thị đúng thời điểm, tiến độ cùng nhật ký lỗi trong Trung tâm tác vụ.
+
+## 1.96.1 — Readiness riêng cho VPS Fleet
+
+- VPS Fleet và bước xác minh phát hành dùng Unix socket riêng để kiểm tra ứng dụng đã nâng cấp. Quota của request web tiếp tục áp dụng cho `/api/system/ready` công khai. Watcher ghi lý do khi trạng thái kiểm tra thay đổi.
+
+## 1.96.0 — Chọn và khôi phục nguồn Production
+
+- Biên nhận kiểm tra Actions tại nguồn đích khớp repository ID, SHA main, run và attempt trước khi cho phép chuẩn bị hồ sơ.
+- GitHub Center, quản lý cập nhật, xác minh CI và Code Editor đối chiếu repository ID từ hồ sơ Production đã kích hoạt. Lượt chạy và yêu cầu cũ giữ danh tính nguồn ban đầu.
+- Repository Production liệt kê các nguồn Public và Private mà GitHub App được cấp quyền. Kiểm tra sơ bộ hiển thị owner, repository ID, main SHA, trạng thái workflow và môi trường phát hành Public. Bản nháp nguồn được lưu riêng cho quản trị viên và được kiểm tra lại qua GitHub trước khi ghi.
+- Có thể xác minh nguồn Production hiện tại và lưu mốc đối chiếu với hồ sơ đang dùng trên GitHub.
+- Kiểm tra chuyển nguồn đối chiếu lịch sử commit của bản nháp với runtime đã xác minh và lưu kết quả theo revision.
+- Khi chuyển sang repository khác ID, kiểm tra kết nối đích phân biệt dữ liệu GitHub API với bằng chứng máy Production đọc đúng SHA main qua SSH bằng deploy key chỉ đọc của đích.
+- Phiếu chuyển nguồn hiển thị lý do chính sách phát hành còn chặn đích đã xác minh kết nối.
+- Repository khác ID được đối chiếu với phê duyệt lưu riêng trên host. Xác minh CI và các lệnh phát hành trên host kiểm tra lại phê duyệt trước khi sử dụng nguồn đó.
+- Chạy và đối soát lượt Actions chỉ đọc ở repository đích với workflow và SHA đã xác minh.
+- Kiểm tra kết nối từ runner đối chiếu repository ID, chế độ hiển thị và SHA main qua API chỉ đọc trước bước SSH. Khi có phạm vi ID đã cấu hình, SHA phải thuộc main đang được bảo vệ.
+- Biên nhận kết nối của repository khác ID cần bước xác minh nguồn và bước SSH hoàn tất trong cùng lượt chạy và lần thử.
+- Gate trên host đối chiếu Deploy của nguồn khác ID với nhánh main được bảo vệ, repository và lần thử chính xác. Khôi phục theo phiếu chuyển nguồn dùng đúng revision hồ sơ trước đã lưu.
+- Repository Production giữ riêng bằng chứng kết nối của nguồn đang dùng và hiển thị bằng chứng cùng hạn giữ hồ sơ của nguồn trước.
+- Trang Repository Production truy vấn theo ID của hồ sơ đang dùng. Ứng viên thuộc repository khác cần kiểm tra chuyển nguồn trước khi thao tác.
+- Dashboard nhận hồ sơ trước còn hạn và biên nhận kích hoạt đã được host đối soát để tiếp tục thao tác sau khi mất phản hồi.
+- Kiểm tra hồ sơ nguồn đã xác minh dùng bản nháp, SHA và hồ sơ đang dùng đã đối chiếu khi tạo ứng viên và kích hoạt.
+- Hồ sơ Production trước còn hạn trên cùng repository có thể được kiểm tra lại và khôi phục bằng nhóm secrets đã lưu.
+- Khi GitHub đã đổi hồ sơ nhưng mất phản hồi, có thể đối soát cùng thao tác và lưu bằng chứng ban đầu. Dọn hồ sơ chỉ xử lý nhóm thuộc đúng repository và môi trường.
+- Bộ xác minh CI trên host đối chiếu lượt Deploy Public với tên, ID repository, SHA và lần thử của nguồn đang dùng. Bằng chứng khôi phục lịch sử vẫn gắn với nguồn đã phát hành.
+
+## 1.95.0 — Studio Giao diện 16 MiB
+
+- Studio phân biệt lỗi nội dung với lỗi vượt dung lượng, hiển thị dung lượng UTF-8 khi nhập mã và hỗ trợ Ctrl/Cmd+S trong trình chỉnh sửa email và trang lỗi.
+- Studio chấp nhận tối đa 16 MiB cho mỗi trường HTML, CSS và JavaScript được hỗ trợ. Nội dung lớn đi qua nhiều request nhỏ và được lưu theo phần để nháp, xuất bản và lịch sử không dùng chung trần BSON.
+- Nội dung mô tả và hướng dẫn hỗ trợ nhiều dòng lưu được trong Studio. Xuất bản trang lỗi đã lưu dùng ngay bản nháp hiện tại.
+- Trang chặn của Trung tâm phòng thủ dùng bố cục khiên 403 với CSS nhúng, hỗ trợ màn hình nhỏ và giao diện tối.
+- Studio có mẫu HTML của trang chặn và báo riêng thẻ bị chặn, lỗi cú pháp và giới hạn HTML/CSS khi lưu hoặc xem trước.
+
+## 1.94.0 — Email hỗ trợ và thông báo cập nhật
+
+- Email mặc định của Trung tâm Hỗ trợ có mẫu Việt–Anh cho xác minh, tiếp nhận, phản hồi, giải quyết và chuyển cấp. Thư nêu mã yêu cầu, danh mục, trạng thái và thời điểm. Trao đổi và ảnh riêng tư được xem trong ticket.
+- Email có bản cập nhật mới và email triển khai thành công trình bày phiên bản, Git SHA, danh sách thay đổi và liên kết quản lý hoặc lượt triển khai. Studio dùng dữ liệu mẫu tương ứng để xem trước.
+- Sửa điều hướng liên kết xác minh khi khách mở lại trên cùng tab “Không đăng nhập được?” để tiếp tục đính kèm ảnh trong phiên hỗ trợ.
+
+## 1.93.0 — Trung tâm phòng thủ
+
+- Studio có trang 403 riêng cho yêu cầu bị cách ly. Mã yêu cầu dùng để tra sự cố trong Dashboard.
+- Cấu hình thêm quota API công khai và upload File Manager. Đánh giá ngưỡng đề xuất trong khi quota hiện hành tiếp tục áp dụng, xem phiên bản từng máy và khôi phục cấu hình trước.
+- Gom lỗi xác thực và API key, hiển thị cảnh báo thay đổi quyền và xử lý theo đúng đối tượng sau xác thực lại.
+- Tạm dừng đăng ký công khai hoặc upload File Manager có thời hạn. Đối chiếu tỷ lệ lỗi với thời điểm triển khai và thay đổi chính sách khi có mẫu.
+
+## 1.92.0 — Cấu hình giới hạn request
+
+- Trung tâm phòng thủ cho phép chỉnh số request và cửa sổ thời gian cho request động, xác thực, 2FA, email xác minh, mã Telegram và Core Open API. Chính sách được áp dụng khi lưu và có nhật ký thao tác.
+- Các API key đã có quota giữ số request đã đặt và dùng cửa sổ thời gian Core Open API hiện hành. Giao diện quản lý hiển thị số request cùng thời gian tương ứng.
+- Phiên có vai trò Admin được miễn quota request ngoài các luồng đăng nhập, xác minh phiên quản trị và 2FA.
+
+## 1.91.2 — Điều khiển tác vụ và xóa lịch sử
+
+- Trung tâm tác vụ hỗ trợ dừng hoặc chạy lại qua các engine đủ điều kiện, với quyền và trạng thái được kiểm tra ở nguồn.
+- Xóa từng bản ghi hoặc nhiều bản ghi khỏi Trung tâm tác vụ. Tác vụ còn chạy được dọn dữ liệu theo dõi sau khi kết thúc.
+
+## 1.91.1 — Đối soát và điều khiển tác vụ GitHub
+
+- Tra cứu đúng lượt GitHub đã rời danh sách gần nhất để cập nhật các tác vụ còn báo đang chạy hoặc đang chờ.
+- Thêm Dừng tác vụ và Chạy lại cho workflow pull request được phép, có kiểm tra commit, số lần chạy và quyền trước khi gửi yêu cầu đến GitHub.
+
+## 1.91.0 — Website Crawler Chromium thử nghiệm
+
+- Bổ sung chế độ render Chromium trong Website Crawler 1.3.0 để thu SPA công khai, lazy loading và tài nguyên phát sinh cùng origin. HTTP tiếp tục là mặc định.
+- ZIP Chromium có bản chụp tĩnh và manifest phạm vi thu thập. Giao diện Việt–Anh hiển thị chế độ, giai đoạn và lý do dừng.
+- Bổ sung worker Chromium cách ly, cổng tải qua HTTP transport hiện có và cấu hình pilot tối đa một tác vụ.
+
+## 1.90.3 — Bổ sung tiến trình từ các engine
+
+- Theo dõi lượt tải tệp backup, kiểm tra và giải nén, thùng rác Local/R2/Media Studio và nhập/xuất Database.
+- Theo dõi bước của Code Editor và Docker, tiến độ gốc của VPS/Fleet, bộ đếm lô email và Android Automation. Dữ liệu tác vụ cá nhân giữ quyền theo chủ tác vụ.
+- Hiển thị các bước sửa chữa, theo dõi sự cố, thực thi Nginx và số tệp đã quét. Kết quả thành công dùng nhãn trạng thái và giữ số đo cuối nếu có.
+
+## 1.90.2 — Đối soát GitHub Actions trong Trung tâm tác vụ
+
+- Chi tiết workflow cho biết số job đã kết thúc và bước GitHub đang chạy theo đúng lần thực hiện.
+- Bổ sung công cụ đối soát có chế độ xem trước cho các bản ghi GitHub từng bị đánh dấu hết lease ngoài ý muốn.
 
 ## 1.90.1 — Tiến độ Trung tâm tác vụ
 

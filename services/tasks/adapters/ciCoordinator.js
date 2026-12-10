@@ -97,8 +97,8 @@ function items(data) {
     ...(data.recovery || []).map(e => map(e, data.observedAt, true))
   ];
 }
-async function scan({ mode = "active", cursor = "", limit = 100 } = {}, read = ci.report) {
-  const data = read();
+async function scan({ mode = "active", cursor = "", limit = 100 } = {}, read = ci.observed) {
+  const data = await read();
   if (!data.available) return { items: [], done: true, available: false, reason: "ci_coordinator_" + data.reason };
   if (cursor) return { items: [], done: true, available: true };
   return {
@@ -110,7 +110,7 @@ async function scan({ mode = "active", cursor = "", limit = 100 } = {}, read = c
   };
 }
 async function get(sourceId) {
-  const data = ci.report();
+  const data = await ci.observed();
   return data.available ? items(data).find(e => e.sourceId === sourceId) || null : null;
 }
 module.exports = {

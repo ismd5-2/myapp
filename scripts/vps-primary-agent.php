@@ -16,7 +16,46 @@ function vpPrimaryProbeSha(array $profile, array $runtime): string
   return is_array($binding) && empty($profile["nodes"]) && vpEditorRuntimeMatches($runtime, $binding)
     ? $binding["sha"] : ($profile["primarySha"] ?? "");
 }
-function vpProbes(array $profile): array
+function vpPrimaryReady(array $runtime): array
+{
+  $app = $runtime["app"];
+  $port = vpHttpPort($runtime);
+  $container = vfPrivateReadiness($app["Config"] ?? []) ? $app["Id"] : null;
+  if ($container !== null && !vpRoutingListener($port)) vfError("node_not_ready");
+  return vfReady($port, $runtime["release"]["sha"], $container);
+}
+function vpRoutingListener(int $port): bool
+{
+  $connection = @fsockopen("127.0.0.1", $port, $errno, $message, 0.3);
+  if (!is_resource($connection)) return false;
+  fclose($connection);
+  return true;
+}
+function vpReadinessHandle(string $id, array $node): CurlHandle
+{
+  $port = vfPort((int) $node["port"]);
+  $curl = curl_init("http://127.0.0.1:" . $port . "/api/system/ready");
+  curl_setopt_array($curl, [
+    CURLOPT_RETURNTRANSFER => true,
+    CURLOPT_TIMEOUT_MS => 1800,
+    CURLOPT_CONNECTTIMEOUT_MS => 500,
+    CURLOPT_PROXY => "",
+  ]);
+  if (!empty($node["privateReadiness"])) {
+    curl_setopt($curl, CURLOPT_UNIX_SOCKET_PATH, vpRoot() . "/peers/" . vfId($id) . "/ready.sock");
+  }
+  return $curl;
+}
+function vpCheckPeer(string $id, array $node, string $sha): void
+{
+  $curl = vpReadinessHandle($id, $node);
+  $body = json_decode((string) curl_exec($curl), true);
+  $reason = vfReadinessReason(curl_getinfo($curl, CURLINFO_HTTP_CODE), $body, $sha);
+  if ($reason !== null || (!empty($node["privateReadiness"]) && !vpRoutingListener((int) $node["port"]))) {
+    vfError("node_not_ready");
+  }
+}
+function vpProbes(array $profile, ?array $runtime = null): array
 {
   if (!function_exists("curl_multi_init")) {
     vfError("php_curl_required");
@@ -24,8 +63,9 @@ function vpProbes(array $profile): array
   $multi = curl_multi_init();
   $handles = [];
   $nodes = $profile["nodes"] ?? [];
-  $runtime = vpRuntime();
+  $runtime ??= vpRuntime();
   $primaryPort = vpHttpPort($runtime);
+  $privatePrimary = vfPrivateReadiness($runtime["app"]["Config"] ?? []);
   $nodes["primary"] = [
     "id" => "primary",
     "port" => $primaryPort,
@@ -34,16 +74,12 @@ function vpProbes(array $profile): array
     "role" => "app",
   ];
   foreach ($nodes as $id => $node) {
-    $curl = curl_init("http://127.0.0.1:" . vfPort((int) $node["port"]) . "/api/system/ready");
-    curl_setopt_array($curl, [
-      CURLOPT_RETURNTRANSFER => true,
-      CURLOPT_TIMEOUT_MS => 1800,
-      CURLOPT_CONNECTTIMEOUT_MS => 500,
-      CURLOPT_PROXY => "",
-    ]);
+    if ($id === "primary" && $privatePrimary) continue;
+    $curl = vpReadinessHandle($id, $node);
     curl_multi_add_handle($multi, $curl);
     $handles[$id] = $curl;
   }
+  $primary = $privatePrimary ? vfPrivateReadinessResponse($runtime["app"]["Id"]) : [];
   do {
     $status = curl_multi_exec($multi, $running);
     if ($running) {
@@ -52,32 +88,38 @@ function vpProbes(array $profile): array
   } while ($running && $status === CURLM_OK);
   $result = [];
   $storagePort = (int) ($profile["ports"]["storage"] ?? 47049);
-  $storage = @fsockopen("127.0.0.1", $storagePort, $errno, $message, 0.3);
-  $storageReady = is_resource($storage);
-  if ($storageReady) {
-    fclose($storage);
-  }
-  foreach ($handles as $id => $curl) {
-    $body = json_decode((string) curl_multi_getcontent($curl), true);
-    $node = $nodes[$id];
-    $healthy =
-      curl_getinfo($curl, CURLINFO_HTTP_CODE) === 200 &&
-      !empty($body["ready"]) &&
-      ($body["release"]["releaseSha"] ?? "") === $node["sha"] &&
-      ($body["checks"]["addons"] ?? "") === "ready";
-    if ($id !== "primary" && !$storageReady) {
-      $healthy = false;
+  $storageReady = vpRoutingListener($storagePort);
+  foreach ($nodes as $id => $node) {
+    $private = $id === "primary" ? $privatePrimary : !empty($node["privateReadiness"]);
+    if (isset($handles[$id])) {
+      $curl = $handles[$id];
+      $response = ["status" => curl_getinfo($curl, CURLINFO_HTTP_CODE),
+        "body" => json_decode((string) curl_multi_getcontent($curl), true)];
+      curl_multi_remove_handle($multi, $curl);
+    } else {
+      $response = $primary;
     }
+    $reason = vfReadinessReason((int) ($response["status"] ?? 0), $response["body"] ?? null, $node["sha"] ?? null);
+    // The socket proves the app response. The public upstream must still have a listener.
+    if ($reason === null && $private && !vpRoutingListener((int) $node["port"])) {
+      $reason = "routing_listener_unreachable";
+    }
+    if ($reason === null && $id !== "primary" && !$storageReady) $reason = "storage_listener_unreachable";
+    $healthy = $reason === null;
     $result[$id] = array_merge($node, [
       "healthy" => $healthy,
       "ready" => $healthy && empty($node["excluded"]) && ($node["role"] ?? "app") === "app",
+      "readinessReason" => $reason,
       "measuredAt" => gmdate("c"),
     ]);
-    curl_multi_remove_handle($multi, $curl);
-    curl_close($curl);
   }
   curl_multi_close($multi);
   return $result;
+}
+function vpRoutingNodes(array $nodes): array
+{
+  foreach ($nodes as &$node) unset($node["measuredAt"], $node["readinessReason"]);
+  return $nodes;
 }
 function vpNginxErrorPageMap(): string
 {
@@ -237,12 +279,8 @@ function vpTickUnlocked(): array
   $nodes = vpProbes($profile);
   $root = vpRoot();
   $before = is_file($root . "/nginx.conf") ? (string) file_get_contents($root . "/nginx.conf") : "";
-  // Measured timestamps are excluded from the membership revision to avoid reloads on every sample.
-  $stable = $nodes;
-  foreach ($stable as &$node) {
-    unset($node["measuredAt"]);
-  }
-  unset($node);
+  // Keep probe diagnostics out of the routing revision.
+  $stable = vpRoutingNodes($nodes);
   $next = vpNginxConfig($stable);
   if ($next !== $before) {
     vfFile($root . "/nginx.conf", $next);
@@ -266,7 +304,14 @@ function vpTickUnlocked(): array
     "checkedAt" => gmdate("c"),
     "ingressActive" => !empty($profile["ingressActive"]),
   ];
+  $last = vfRead($root . "/status.json");
   vfWrite($root . "/status.json", $result);
+  foreach ($nodes as $id => $node) {
+    $reason = $node["readinessReason"];
+    if ($reason !== ($last["nodes"][$id]["readinessReason"] ?? null)) {
+      error_log("fleet.readiness node=" . ($id === "primary" ? $id : vfId($id)) . " reason=" . ($reason ?? "ready"));
+    }
+  }
   return $result;
 }
 function vpPrepareProxy(): void
@@ -278,12 +323,8 @@ function vpPrepareProxy(): void
     $nodes = $probe["data"] ?? [
       "primary" => ["port" => vfRead($root . "/status.json")["nodes"]["primary"]["port"] ?? 3000, "ready" => false],
     ];
-    foreach ($nodes as &$node) {
-      unset($node["measuredAt"]);
-    }
-    unset($node);
     $current = $root . "/nginx.conf";
-    $next = vpNginxConfig($nodes);
+    $next = vpNginxConfig(vpRoutingNodes($nodes));
     $candidate = $root . "/nginx.prestart.conf";
     try {
       vfFile($candidate, $next);
@@ -418,7 +459,7 @@ function vpSharedPrimary(): void
     vfExec(["docker", "compose", "up", "-d", "--no-deps", "--force-recreate", "app"], 120);
     $deadline = time() + 90;
     do {
-      $ready = vfTry(fn() => vfReady(vpHttpPort(vpRuntime()), vpRuntime()["release"]["sha"]));
+      $ready = vfTry(fn() => vpPrimaryReady(vpRuntime()));
       if ($ready["state"] === "available") {
         break;
       }
@@ -464,9 +505,13 @@ function vpMember(array $input): array
     }
     $sha = vfSha($input["sha"] ?? null);
     vpVerified($sha);
+    $candidate = $profile["nodes"][$id];
+    $alreadyPrivate = !empty($candidate["privateReadiness"]);
+    $candidate["privateReadiness"] = ($alreadyPrivate && $sha === $candidate["sha"]) ||
+      ($input["privateReadiness"] ?? $alreadyPrivate) === true;
     $deadline = time() + 30;
     do {
-      $probe = vfTry(fn() => vfReady((int) $profile["nodes"][$id]["port"], $sha));
+      $probe = vfTry(fn() => vpCheckPeer($id, $candidate, $sha));
       if ($probe["state"] === "available") {
         break;
       }
@@ -479,6 +524,7 @@ function vpMember(array $input): array
       vfRemoveForwardUser(vfId($retiredId), "data");
     }
     $profile["nodes"][$id]["sha"] = $sha;
+    $profile["nodes"][$id]["privateReadiness"] = $candidate["privateReadiness"];
     $profile["nodes"][$id]["suspended"] = false;
     $profile["nodes"][$id]["excluded"] = false;
     $profile["nodes"][$id]["weight"] = 1;
@@ -504,7 +550,7 @@ function vpMember(array $input): array
     vpSharedPrimary();
     // A short canary window checks the exact node endpoint before normal weight.
     for ($i = 0; $i < 3; $i++) {
-      vfReady((int) $profile["nodes"][$id]["port"], $profile["nodes"][$id]["sha"]);
+      vpCheckPeer($id, $profile["nodes"][$id], $profile["nodes"][$id]["sha"]);
       usleep(250000);
     }
     $profile = vpProfile();
@@ -718,7 +764,7 @@ function vpRelease(string $action): array
       $profile["primarySha"] = $runtime["release"]["sha"];
       $profile["release"] = $runtime["release"];
     }
-    vfReady(vpHttpPort($runtime), $runtime["release"]["sha"]);
+    vpPrimaryReady($runtime);
     $profile["primaryExcluded"] = false;
   } else {
     vfError("invalid_release_hook");

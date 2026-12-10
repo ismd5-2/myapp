@@ -1,6 +1,7 @@
 const lifecycle = require("../services/storageLifecycle");
 const repairCenter = require("../services/repairCenter");
 const express = require("express");
+const requestRateLimits = require("../services/requestRateLimits");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const services = require("../services");
@@ -29,9 +30,14 @@ router.use("/api-monitor", require("./apiMonitor"));
 require("../services/apiMonitor").addMount("/api/admin/core/api-monitor", [require("./apiMonitor")]);
 
 router.get("/api-management", async (req, res) => res.apiSuccess(await services.apiManagement.list(req.query)));
-router.get("/api-management/scopes", (_req, res) =>
-  res.apiSuccess({ scopes: require("../services/apiScopes").SCOPES })
-);
+router.get("/api-management/scopes", (_req, res) => {
+  const policy = requestRateLimits.get("api-key");
+  return res.apiSuccess({
+    scopes: require("../services/apiScopes").SCOPES,
+    defaultRateLimit: policy.requests,
+    rateLimitWindowMinutes: policy.windowMinutes
+  });
+});
 router.post("/api-management", async (req, res) =>
   res.apiSuccess(await services.apiManagement.create(req, req.body || {}), 201)
 );
@@ -284,7 +290,17 @@ router.get("/database-explorer/transfer/catalog", recentAuth, async (req, res) =
 for (const action of ["export", "preview", "apply"]) {
   router.post("/database-explorer/transfer/" + action, recentAuth, async (req, res) => {
     res.set("Cache-Control", "no-store");
-    res.apiSuccess(await databaseTransfer[action === "export" ? "exportBundle" : action](req));
+    if (action === "preview") return res.apiSuccess(await databaseTransfer.preview(req));
+    const exporting = action === "export";
+    const result = await require("../services/systemTasks").observe(
+      {
+        kind: exporting ? "database.export" : "database.import",
+        title: exporting ? "Database export" : "Database import",
+        actor: req.user._id
+      },
+      report => databaseTransfer[exporting ? "exportBundle" : "apply"](req, undefined, report)
+    );
+    return res.apiSuccess(result);
   });
 }
 

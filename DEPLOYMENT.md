@@ -1,4 +1,22 @@
+## Phát hành Standalone qua hai kênh và gói offline
+
+QuangIT Standalone dùng chung bản đã ký cho kênh Cloudflare/GitHub và VPS, và có thể đóng gói để cài hoặc cập nhật offline trên Ubuntu 24.04 x86_64. Xem [hai kênh phát hành](standalone-installer/ONLINE_INSTALL.md#hai-kênh-phân-phối) và [gói offline](standalone-installer/DISTRIBUTION.md#cài-từ-gói-offline-đã-ký).
+
+## Lab CI trước phát hành — 07/12/2026
+
+PR chạy đầy đủ Lab trên commit cuối cùng trước merge. Sau merge, CI vẫn kiểm tra đúng SHA main; job điều phối phát hành chờ Fast checks và Assistant contract hoàn tất theo phạm vi, rồi xác minh khả năng dùng lại Lab của PR. [Chính sách và điều kiện bằng chứng](docs/CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07).
+
+Lab trên quangpro chạy một job tại một thời điểm, với giới hạn 120 phút cho bộ kiểm thử phát hành.
+
+Chỉ dùng lại khi PR do chủ sở hữu hiện tại tạo trong cùng repository đã merge vào target, Git tree của commit được test trùng target và lượt Lab mới nhất có đúng run ID/attempt, job cùng các bước bắt buộc thành công. Workflow Lab phải giống định nghĩa ở first parent của target. Nếu mã hoặc workflow khác, hoặc thiếu bằng chứng hợp lệ, CI gọi Lab `release` trên đúng main trước deploy. Lượt đầu đưa chính sách này lên main thay đổi workflow nên dự kiến đi qua fallback một lần. Editor App không được mở thêm quyền vào runner; trường hợp không có Lab PR vẫn dùng Lab main.
+
+GitHub API lỗi thì dừng để đối soát hoặc chạy lại CI; không dùng kết quả cũ để tiếp tục. Lượt Lab main đã chạy cho target mà thất bại, bị hủy hoặc chưa hoàn tất không được thay bằng bằng chứng PR. Deploy gate tự xác minh lại main, provenance và bằng chứng Lab; quyết định dùng lại của CI không tự cấp quyền triển khai. Portable GHCR Build tiếp tục gọi cùng gate này.
+
+Giữ tên job `Verify main CI, VPS3 and production release scope` và step `Verify exact commit and tested PR evidence`: verifier trên host và màn hình cập nhật dùng chúng để đối chiếu đúng lượt Deploy. Không cần thêm secret, quyền runner hoặc migration dữ liệu cho cơ chế dùng lại. Build, kiểm tra cấu hình, Fleet, runtime SHA, health/readiness, smoke và rollback tiếp tục theo pipeline hiện có. Full CI chỉ chạy thủ công theo yêu cầu chủ repository.
+
 ## GitHub App và hồ sơ production — 1.84.0, 01/12/2026
+
+**URL Blocklist** · Khi tích hợp lọc access log cho phản hồi Hệ thống, kiểm tra proxy socket peer, ẩn header ở ingress công khai và đối chiếu log tại location cuối cùng theo [hướng dẫn URL Blocklist](docs/URL_BLOCKLIST.md).
 
 Admin → Hệ thống nâng cao → GitHub → Cấu hình GitHub → GitHub App cho phép Lưu nháp, Kiểm tra, Áp dụng và Khôi phục. Đọc cần `updates.read`/`secrets.read`; ghi cần `updates.write`/`secrets.write`, CSRF và xác thực gần đây. Không cần sửa tệp bằng SSH. Xem [quy trình và phục hồi](docs/GITHUB_APP_MANAGEMENT.md).
 
@@ -7,6 +25,32 @@ Host tự tạo `/www/server/app-update/production-vault` ở lần lưu đầu,
 Updater cài thêm `production-app.php`, `production-profiles.php` và bộ `quangit-profile-cleanup.service/timer`; timer chạy mỗi giờ, sau boot và bù lịch bị lỡ. Dọn chỉ nhóm public đã ghi nhận quản lý, trong environment `quangit-production-public`; giữ active, candidate hợp lệ, previous 24 giờ và tạm hoãn khi còn workflow chưa kết thúc hoặc chưa đọc đủ metadata. Private secrets không thuộc thao tác này. Rollback về source không có helper sẽ khiến service được bỏ qua nhờ ConditionPathExists; không tự xóa vault hoặc credential.
 
 Thiết lập lặp cùng cấu hình giữ prefix. Kiểm tra kết nối dùng cùng prefix với operation ID riêng và digest của bộ thông tin kết nối; Kích hoạt chỉ nhận bằng chứng đúng lượt. Tạo hồ sơ thay thế tạo ứng viên riêng, không xoay khóa SSH ngầm. Thay PEM GitHub App thực hiện trong form App, không làm tăng nhóm SSH nếu thông tin kết nối không đổi.
+
+### Kiểm tra sơ bộ nguồn phát hành qua GitHub App
+
+Mở danh sách repository trong Repository Production để kiểm tra nguồn Public hoặc Private qua App đang dùng hoặc App nháp của quản trị viên. Host cần đồng bộ update-agent.php và production-app.php qua pipeline hiện có. Kiểm tra sơ bộ hiển thị danh tính và SHA. Khi lưu nháp, máy chủ kiểm tra lại dữ liệu GitHub và ghi bản nháp theo quản trị viên với mode 0600 trong thư mục trạng thái Production. Lượt kiểm tra và lưu nháp chỉ sử dụng quyền đọc GitHub. [Chi tiết thao tác](docs/GITHUB_APP_MANAGEMENT.md#danh-sách-repository-và-kiểm-tra-sơ-bộ)
+
+Mục **Xác minh nguồn đang dùng** đối chiếu cấu hình active với GitHub App và lưu mốc hồ sơ đang chạy. Mốc gồm SHA của main quan sát từ GitHub cùng SHA, run và attempt của kiểm tra kết nối đã ghi nhận. Runtime SHA vẫn được kiểm riêng sau triển khai.
+
+Mục **Kiểm tra chuyển nguồn** cần mốc nguồn đang dùng đã xác minh và bản nháp còn hiệu lực. Host kiểm tra runtime/Fleet và quan hệ lịch sử giữa SHA đang chạy và SHA main của đích. Nếu chưa đọc được lịch sử, main đích đi lùi hoặc lịch sử phân nhánh, xem lại dữ liệu trước khi thực hiện bước kết nối và phát hành.
+
+Mục **Kiểm tra kết nối đích** đối chiếu lại SHA main sau khi kiểm tra lịch sử commit đạt. Repository khác ID cần phê duyệt trên host và deploy key chỉ đọc riêng để xác minh kết nối SSH từ Production tới GitHub. Thao tác tạm hoãn khi còn lượt triển khai hoặc ghi bằng chứng phát hành đang hoạt động ở một trong hai nguồn.
+
+Với repository được chính sách phát hành hiện hành chấp thuận qua App đang dùng, chọn **Kiểm tra hồ sơ nguồn đã xác minh** để gửi lượt kiểm tra hồ sơ. Máy chủ đối chiếu lại bản nháp, App, SHA runtime, main và hồ sơ đang dùng khi tạo ứng viên và trước khi kích hoạt. Nếu bản nháp hoặc mốc xác minh thay đổi, kiểm tra lại trước khi tạo ứng viên mới.
+
+Repository khác ID cần phê duyệt riêng trong vault trên host. Phê duyệt được đối chiếu với danh tính GitHub, App và SHA main đã kiểm tra. Các cổng CI, Lab và triển khai tiếp tục xác minh bằng chứng của bản phát hành. [Định dạng phê duyệt và cách đối chiếu](docs/GITHUB_APP_MANAGEMENT.md#phê-duyệt-nguồn-trên-host)
+
+Sau khi có phê duyệt và kết nối đích đã được kiểm tra, chọn **Chạy kiểm tra Actions tại đích**. Workflow kiểm tra danh tính và SHA của đích trên runner GitHub-hosted. Host lưu biên nhận theo ID repository, SHA, run và attempt sau khi job trả đúng SHA. Với phiếu cũ chưa đủ phạm vi, làm mới kiểm tra để đọc lại lượt đã ghi. Kiểm tra SSH tới máy Production tiếp tục qua workflow riêng.
+
+Mục **Nguồn Production trước** hiện SHA kết nối, lượt kiểm tra và hạn giữ hồ sơ khi có bằng chứng. Với hồ sơ trước cùng repository và chế độ Public/Private, dùng **Kiểm tra hồ sơ trước** khi còn hạn và có cấu hình đã xác minh, sau đó chọn **Kích hoạt** khi lượt kiểm tra mới đạt. Thao tác dùng lại nhóm secrets đã lưu. Rollback phiên bản đang chạy dùng quy trình phục hồi runtime riêng. Đối soát xong mọi lượt kích hoạt đang chờ trước khi dùng bằng chứng nguồn.
+
+Nếu yêu cầu kích hoạt mất phản hồi và Dashboard hiện cần đối soát, xác nhận lại cùng ứng viên. Host đọc lại biến trên GitHub và dùng biên nhận SHA, run và attempt đã lưu nếu GitHub đã ghi đúng prefix. Nhóm secrets được dọn theo ID repository và môi trường đã ghi trong sổ hồ sơ.
+
+Updater và Code Editor đọc ID repository từ hồ sơ Production đã xác minh trên host. Giữ bản ghi provision cùng vault khi sao lưu hoặc chuyển VPS. Biên nhận nguồn mới phải khớp ID, owner, chế độ hiển thị và kết quả kiểm tra kết nối trước khi dùng để tra CI hoặc phát hành.
+
+Khi workflow kiểm tra kết nối runner dùng phạm vi repository đã cấu hình, `QUANGIT_PRODUCTION_REPOSITORY_ID` là biến GitHub Actions chứa ID đã duyệt. Workflow đối chiếu biến này với `repository_id` trong yêu cầu, danh tính GitHub thực tế, và SHA của nhánh `main` được bảo vệ trước bước SSH. Hồ sơ hiện hành có thể tiếp tục dùng yêu cầu legacy khi biến còn trống. Phê duyệt nguồn và các cổng phát hành được kiểm tra riêng.
+
+Khi kiểm chứng nguồn khác ID, host đọc main được bảo vệ và đối chiếu lượt Deploy theo repository, SHA và lần thử đã chạy gate. Với nguồn Public, host cũng kiểm tra chính sách môi trường riêng. Phiếu chuyển nguồn có thể kiểm lại hồ sơ cũ còn hạn theo đúng revision lưu trữ. Cổng workflow Deploy và thông tin xác thực SSH của nguồn mới vẫn cần nghiệm thu trước khi phát hành.
 
 ## Ghi chú cập nhật — 01/12/2026 / core 1.82.0
 
@@ -19,8 +63,9 @@ Updater host cần đồng bộ `scripts/update-notes.php` cùng `update-agent.p
 Luồng AWS source qua **Deploy Production** hỗ trợ `ismd5-2/myapp` ở chế độ
 Public với ID repository `1414460988` và ID chủ sở hữu `362780920`. PR do chủ sở
 hữu mở trong cùng repository phải qua CI và lab trên đúng SHA. Sau merge,
-quy trình đối chiếu commit hiện tại của `main`, Main CI và lab sau merge trước
-khi gọi máy chủ. Máy chủ kiểm tra thêm ID và attempt của lượt Deploy, kết quả
+quy trình đối chiếu commit hiện tại của `main`, Main CI và bằng chứng Lab đã
+xác minh: dùng lại Lab PR khi đủ điều kiện theo chính sách trên, hoặc chạy
+Lab trên main trước khi gọi máy chủ. Máy chủ kiểm tra thêm ID và attempt của lượt Deploy, kết quả
 gate và SHA trước khi dùng verifier từ Git object đã duyệt.
 
 Máy chủ dùng quyền đọc GitHub đã cài và xác minh verifier mới trước khi thay
@@ -489,7 +534,7 @@ stopped at its Fleet gate without bypass. [Measured evidence](standalone-install
 
 ## AWS production source mode — 2026-11-10
 
-AWS uses the existing active `/srv/quangit-production-candidate/compose.json` contract and the CI-gated App/Manager-only source controller. Do not apply the repository default Compose to this migrated stack. MongoDB 7.0.45, Redis, eight volumes and nofile 65536 remain intact. Use SERVER_USER=ubuntu and the verified ECDSA fingerprint. Fleet gate, exact-main CI/lab, backup/checksum, provider smoke and migration-aware rollback remain required. See [AWS source release and recovery](docs/AWS_SOURCE_RELEASE.md).
+AWS uses the existing active `/srv/quangit-production-candidate/compose.json` contract and the CI-gated App/Manager-only source controller. Do not apply the repository default Compose to this migrated stack. MongoDB 7.0.45, Redis, eight volumes and nofile 65536 remain intact. Use SERVER_USER=ubuntu and the verified ECDSA fingerprint. Fleet gate, exact-main CI, verified Lab evidence under the [PR reuse policy](docs/CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07), backup/checksum, provider smoke and migration-aware rollback remain required. See [AWS source release and recovery](docs/AWS_SOURCE_RELEASE.md).
 
 AWS deploy dùng Repository secret SERVER_USER=ubuntu và khóa đăng nhập ubuntu. Root SSH đang bị ràng buộc lệnh; sudo -n bash của ubuntu đã được xác minh. Các tham số release/host/app-dir được truyền qua positional arguments vào sudo, không phụ thuộc giữ biến môi trường và không thực thi nội dung tham số.
 
@@ -866,6 +911,10 @@ Old-node cleanup upgrades use a small helper-only Docker image derived by the pr
 Use the existing exact-head CI/main deployment pipeline. Enrollment/resume/rebuild now import the verified image and update its fixed helper before configuring SSH/NFS; persisted incomplete plans are reordered without losing successful checkpoints. Removal may import the approved image solely to upgrade an older cleanup helper. Reserve image-transfer disk/RAM as for enrollment; no application is deployed by removal. Keep managed and receipt keys until cleanup completes. Tunnel failures include the owned service state, loopback listeners and bounded SSH journal; mount failures preserve the resource and underlying code. Only outbound SSH to the primary is needed; do not expose Mongo/Redis/NFS ports. An empty, never-mounted installation needs no working NFS link for cleanup, while actual kernel mount inventory, local file/symlink and consumer checks still apply. Stale revision jobs cancel without touching current membership. A first-attempt unsupported-OS/architecture rejection may prove that an original host was never provisioned; unknown/partial histories retain normal cleanup. No new environment variables or data migration. See [VPS lifecycle](docs/VPS_LIFECYCLE_AUTOMATION.md).
 
 ## QUANGIT 1.69.0 — Managed VPS fleet (2026-11-02)
+
+Since 1.96.1, the primary Fleet and release readiness checks read an app-owned Unix socket through `docker exec`. Peer rebuilds reserve `127.0.0.1:39081` on the peer for readiness and add it to the existing pinned SSH key's allowed destinations. The SSH service forwards that destination to a mode-0600 Unix socket on the primary. Public ingress still uses the original HTTP upstream. Keep the Compose health gate and release verification in place.
+
+Existing peers use the previous HTTP probe until their normal rebuild and join. A peer using the private probe is removed from routing if its socket or SSH link fails. A rollback can select the previous probe for the previous verified image. No public port or Compose change is required. For diagnosis, read `nodes.*.readinessReason` in the Fleet status or the `fleet.readiness` transition in the watcher journal. The private listener is recreated after app restart.
 
 Use the existing exact-head CI → merge → Deploy Production pipeline. `deploy.sh` installs the fixed VPS host helpers and starts a separate `vps-manager` container using the verified app image. The web app and manager receive no Docker socket. The manager retains its own Mongo lease and progress journal across web restarts; host mutations go through pinned, fixed-command SSH helpers. No production topology is enabled simply by deploying this release.
 
@@ -1551,6 +1600,8 @@ Cập nhật/rollback thủ công còn cần kiểm tra workflow **CI** (`ci.yml
 
 Không tạo lại/ghi đè khóa nếu đã có updater. Nếu PHP ở đường dẫn khác `/usr/bin/php`, sửa đường dẫn forced-command cho đúng.
 
+Khi cài kênh quan sát CI qua GitHub App, chờ pipeline Production cài broker và bộ cài SSH của đúng commit vào `/www/server/app-update`. Thêm `setup-ci-observer-ssh.py ensure` vào quy trình provisioning sau khi có SSH quản trị đã xác thực cho hai máy. Bước này tạo và cài khóa scheduler nếu thiếu, kiểm tra kết nối rồi lưu cấu hình. Thêm `--https-domain lab.quangit.pro` khi dùng virtual host HTTPS hiện có để nhận webhook. Xem [hướng dẫn observer](docs/CI_OBSERVER_BROKER.md) để cấu hình địa chỉ nội bộ, đóng gói theo source SHA, giữ snapshot SQLite nhất quán và chuyển hoặc khôi phục drop-in systemd.
+
 Sửa `.env`:
 
 ```dotenv
@@ -1825,7 +1876,9 @@ Setup bị ngắt có lease 5 phút và tự thu hồi khi hết hạn, **chỉ 
 
 **Admin → Website → Giao diện** mở Studio: HTML đầy đủ, CSS/JS/head, thiết kế, menu, trang `/p/<slug>`, tài nguyên, nhập/xuất JSON và lịch sử. Admin có toàn quyền; muốn giao việc chọn grant trong Người dùng. `layout.write` sửa nội dung an toàn, `layout.code` cho mã tùy ý khi kèm quyền ghi; chỉ người có quyền code được xuất bản thay đổi mã. Đổi role/grant cần xác thực gần đây, sẽ thu hồi các phiên bị đổi quyền.
 
-Giới hạn body riêng `STUDIO_BODY_LIMIT=16mb` có thể tăng cùng giới hạn Nginx. Một bản nháp và bản xuất bản vẫn phải nằm trong giới hạn BSON 16 MiB của MongoDB; hệ thống báo lỗi rõ thay vì ghi bản quá lớn. HTML đầy đủ không áp dụng bộ lọc/class hay hạn mức 64 KiB của chế độ an toàn. JS chỉ chạy ở trình duyệt; nội dung người nhập không được thực thi thành EJS/Node trên server. Các domain asset ngoài được cấu hình trong Studio và áp dụng khi xuất bản; trang Admin/xác thực giữ giao diện gốc để sửa khi mã tùy chỉnh có lỗi.
+Studio giới hạn từng trường HTML, CSS hoặc JavaScript ở 16 MiB UTF-8. Trình duyệt gửi bản nháp lớn theo từng phần qua `/api/admin/studio-transfer`, với giới hạn 128 MiB JSON cho toàn bộ thao tác và khoảng 1 MiB cho mỗi request tải phần. `STUDIO_BODY_LIMIT` vẫn áp dụng cho các request JSON Studio thông thường. JavaScript của giao diện chạy trong trình duyệt và trình định dạng chỉ kiểm tra mã trên máy chủ. Các domain asset ngoài được cấu hình trong Studio và áp dụng khi xuất bản. Trang Admin và xác thực vẫn có giao diện gốc để sửa khi mã tùy chỉnh gặp lỗi.
+
+Hệ thống ghi phần mã vào collection `studiosnapshotchunks` và chỉ xác nhận tham chiếu cùng bản nháp hoặc bản xuất bản qua giao dịch MongoDB replica set. Backup xuất collection này sau các bản ghi Studio. Collection `studiotransfers` giữ dữ liệu tải lên tạm trong 15 phút và được bỏ khỏi backup. Khi hạ cấp về phiên bản chỉ đọc mã trực tiếp trong BSON, khôi phục bản sao lưu trước đợt nâng cấp.
 
 Hồ sơ → Bảo mật có quản lý API key theo scope, hạn dùng, xoay khóa và thu hồi. API lõi/OpenAPI ở `/api/core/v1` và `/api/core/openapi.json`; dùng header `X-API-Key`, không đưa khóa vào query/link. Xem [hướng dẫn Studio và API](docs/CORE_STUDIO.md).
 
@@ -2205,6 +2258,11 @@ Deploy installs the fixed-action Python helper and exact Git marker. Root policy
 capabilities separately. See [activation and rescue](docs/NGINX_MANAGER.md).
 Retain pinned SSH, CI, Fleet, migration and runtime provenance gates.
 
+Tab **HTTPS** sử dụng Certbot tại `/usr/bin/certbot` trên VPS chạy Nginx hệ thống.
+Mở cổng 80 và 443 cho tên miền được cấp, giữ DNS trỏ đúng VPS và sao lưu
+lineage cùng timer riêng khi chuyển máy. [Cấp và gia hạn chứng chỉ](docs/NGINX_MANAGER.md#chứng-chỉ-https-cho-tên-miền-riêng).
+
+
 The AWS source release controller also installs nginx-manager-host.py and the exact
 Git release marker atomically as private root files; both are journaled and restored
 or removed during rollback. A mismatched source checkout blocks helper installation.
@@ -2289,3 +2347,26 @@ Hệ thống nâng cao → GitHub → Cấu hình GitHub → GitHub App áp dụ
 ## Nhật ký bổ sung của Trung tâm tác vụ
 
 Xem cấu hình vùng lưu trữ, khóa ký và kiểm tra biên nhận ghi tại [Trung tâm tác vụ](docs/unified-task-center/architecture.md#durable-journal-trust-boundary). Trên AWS source runtime, hợp đồng Compose chấp nhận cấu hình này cho cả `app` và `vps-manager`. Mount `/var/lib/quangit-task-journal/events` vào `/run/quangit-task-journal` ở chế độ đọc/ghi. Mount tệp khóa riêng `/var/lib/quangit-task-journal/hmac-key` ở chế độ chỉ đọc tại `/run/secrets/task_journal_hmac_key`. Ba biến môi trường tương ứng là `TASK_JOURNAL_PATH=/run/quangit-task-journal/intents.ndjson`, `TASK_JOURNAL_HMAC_KEY_FILE=/run/secrets/task_journal_hmac_key` và `TASK_JOURNAL_EXTERNAL_VOLUME=true`. Tạo thư mục dữ liệu 0700 với UID của runtime và khóa ngẫu nhiên đọc được bởi runtime trước khi gắn. Lưu bản Compose trước khi áp dụng. Sau khi phiên bản hỗ trợ đã qua các cổng phát hành, xác minh hợp đồng và chỉ tái tạo hai dịch vụ ghi bằng đúng image đang chạy. Kiểm tra readiness và biên nhận nhật ký. Nếu khôi phục cấu hình, giữ lại nhật ký và khóa ký trên host.
+
+
+## Website Crawler Chromium
+
+Addon Website Crawler 1.3.0 có chế độ render Chromium tùy chọn. HTTP là mặc định và chạy với cấu hình hiện hành. Dùng [overlay Compose](deploy/compose.website-crawler.yml) trên một node app chạy vai trò `combined` trong lab. Yêu cầu Docker/host hỗ trợ Chromium sandbox có user namespaces, ít nhất 1,25 GiB RAM khả dụng trước crawl và ít nhất hai slot Core Jobs trên node.
+
+1. Lấy `utils/docker/seccomp_profile.json` từ bản Playwright `v1.64.1` chính thức. Tạo profile worker bằng `python3 deploy/website-crawler/prepare-seccomp.py /path/playwright-seccomp.json > /path/crawler-seccomp.json`. Script xác minh checksum và cho phép lệnh `chroot` mà Chromium dùng trong user namespace. Chỉ định đường dẫn tuyệt đối của profile đã tạo trong `WEBSITE_CRAWLER_CHROMIUM_SECCOMP`. Worker chạy với Chromium sandbox, mạng `none` và toàn bộ Linux capability của container bị loại bỏ.
+2. Đặt `WEBSITE_CRAWLER_CHROMIUM_USERS` thành danh sách ObjectId tài khoản được thử, cách nhau bằng dấu phẩy. Quyền addon của từng tài khoản vẫn được kiểm tra. `WEBSITE_CRAWLER_CHROMIUM_NODE` có thể ghim vào `VPS_NODE_ID` hiện có. Để trống sẽ dùng định danh Core Jobs của chính node gắn socket.
+3. Thêm `-f deploy/compose.website-crawler.yml` vào lệnh Docker Compose vốn dùng để dựng node lab. Chạy `docker compose -f docker-compose.yml -f deploy/compose.website-crawler.yml config --quiet`, sau đó dùng cùng cặp tệp để build và khởi động service `website-crawler-chromium` và `app`. Kiểm tra cấu hình Docker thực tế có `NetworkMode=none`, sandbox hoạt động và app mở được socket Unix do worker tạo.
+4. Cài hoặc nâng cấp gói Website Crawler lên 1.3.0. Chạy fixture Chromium thật và kiểm quyền, hủy, ZIP offline, cách ly egress và tác động lên HTTP. Xem [phạm vi kiểm thử](docs/WEBSITE_CRAWLER.md#chromium-thử-nghiệm).
+5. Để tắt tiếp nhận pilot, bỏ danh sách tài khoản và áp dụng lại cấu hình app. Để gỡ worker, dừng service Chromium và khởi động lại app với bộ Compose ban đầu. Giữ dữ liệu addon để người dùng tải ZIP đã hoàn tất đến khi hết hạn thông thường.
+
+## Code Editor Live Preview
+
+**Xem trước trực tiếp** luôn hiện trong Code Editor. Nếu tài khoản chưa có cấu hình, nút mở hộp thoại **Tự cấu hình** và **Hướng dẫn thủ công**. Luồng tự cấu hình dành cho Production `https://quangit.pro`. Cần zone Cloudflare `quangit.pro` đã bật DNS Write, Nginx nạp `conf.d`, và `certbot.timer` đang hoạt động. Tác vụ tạo CNAME `preview.quangit.pro` theo chế độ proxy của apex, xác minh đường dẫn HTTP-01, cấp chứng chỉ riêng qua Certbot, cài gateway và timer dọn phiên. Sau khi kiểm HTTPS và phản hồi từ chối truy cập ẩn danh, tác vụ chỉ cấp quyền cho Admin đã yêu cầu. Bấm lại nút để kiểm tra kết quả. Giữ đường dẫn HTTP-01 truy cập được và cache CDN tắt cho vhost xem trước.
+
+Tác vụ từ chối bản ghi DNS hoặc tệp cấu hình đang thuộc quy trình khác. Hộp thoại cập nhật theo từng bước và đóng sau khi máy chủ xác nhận tài khoản đã có quyền mở phiên. Khi một bước thất bại, xem bước được đánh dấu lỗi trước khi thử lại. Kiểm tra HTTPS thử lại các lỗi kết nối ngắn khi Nginx hoặc gateway vừa nạp cấu hình. Với cài đặt tự động, các tài khoản được cấp lưu ở `/www/backup/app-updates/admin-operations/editor-preview-managed.json`. Để ngừng cấp phiên mới, bỏ tài khoản khỏi tệp này sau khi đã dừng phiên; giữ nguyên cấu hình DNS và chứng chỉ nếu còn người dùng.
+
+Tính năng mặc định tắt. Triển khai mã qua CI/CD, VPS Lab, Fleet và Production như các thay đổi core khác. Sau nghiệm thu Lab, chuẩn bị một vhost HTTPS riêng và cài mẫu `deploy/quangit-code-editor-preview-gateway.service.example` cùng `deploy/nginx.code-editor-preview.conf.example`. Cổng gateway chỉ lắng nghe `127.0.0.1:3417`, gọi app chính qua cổng loopback 3000. Giữ cổng Docker của preview trong mạng riêng.
+
+Trong cấu hình environment của app chính, đặt `CODE_EDITOR_PREVIEW_ORIGIN` là origin preview, và dùng cùng giá trị `editorPreviewOrigin` ở cấu hình host. Cấu hình môi trường systemd tại `/etc/quangit/code-editor-preview.env` với `EDITOR_PREVIEW_ORIGIN` trùng origin preview và `EDITOR_PREVIEW_ADMIN_ORIGIN` là origin Admin chính. Gateway code được cài cùng nhóm helper, systemd đọc entrypoint qua LoadCredential để tránh mở quyền thư mục host. Tắt cache CDN cho vhost preview. Cài hai mẫu `deploy/quangit-code-editor-preview-reaper.*.example` nếu host chưa có timer Private Staging. Dùng một timer cho cùng reaper; chạy `nginx -t`, kiểm thử dọn lease hết hạn và từ chối người truy cập chưa có vé trước khi bật `editorPreviewEnabled` cho tài khoản thử.
+
+Khi đóng tính năng, dừng các phiên đang dùng từ Code Editor, tắt `editorPreviewEnabled` và dừng gateway, rồi gỡ vhost xem trước theo quy trình quản trị Nginx. Reaper dọn lease hết hạn theo nhãn. Với lỗi phát hành core, dùng quy trình rollback bản đã xác minh đang có.

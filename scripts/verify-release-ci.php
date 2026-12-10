@@ -27,60 +27,95 @@ function releaseCiUsesGithubApp(): bool
     return false;
 }
 
-function releaseCiApprovedPublicRepository(array $info): bool
+// Legacy public proofs retain the repository and owner recorded at issuance.
+const RELEASE_CI_LEGACY_PUBLIC_SOURCE = [
+    'repository' => 'ismd5-2/myapp', 'repositoryId' => PRODUCTION_REPOSITORY_ID,
+    'visibility' => 'public', 'ownerId' => 362780920, 'ownerType' => 'User',
+];
+
+function releaseCiApprovedPublicRepository(array $info, ?array $source = null): bool
 {
-    return ($info['id'] ?? null) === PRODUCTION_REPOSITORY_ID &&
-        ($info['full_name'] ?? null) === 'ismd5-2/myapp' &&
-        ($info['private'] ?? null) === false &&
-        ($info['visibility'] ?? null) === 'public' &&
-        ($info['default_branch'] ?? null) === 'main' &&
-        ($info['fork'] ?? null) === false &&
-        ($info['archived'] ?? null) === false &&
-        ($info['owner']['id'] ?? null) === 362780920 &&
-        ($info['owner']['login'] ?? null) === 'ismd5-2' &&
-        ($info['owner']['type'] ?? null) === 'User';
+    if (($info['private'] ?? null) !== false || ($info['visibility'] ?? null) !== 'public' ||
+        ($info['default_branch'] ?? null) !== 'main' ||
+        ($info['fork'] ?? null) !== false || ($info['archived'] ?? null) !== false ||
+        ($info['disabled'] ?? false) !== false) {
+        return false;
+    }
+    if ($source === null || ($source['repositoryId'] ?? null) === PRODUCTION_REPOSITORY_ID) {
+        $legacy = RELEASE_CI_LEGACY_PUBLIC_SOURCE;
+        return ($info['id'] ?? null) === $legacy['repositoryId'] &&
+            ($info['full_name'] ?? null) === $legacy['repository'] &&
+            ($info['owner']['id'] ?? null) === $legacy['ownerId'] &&
+            ($info['owner']['login'] ?? null) === explode('/', $legacy['repository'], 2)[0] &&
+            ($info['owner']['type'] ?? null) === $legacy['ownerType'];
+    }
+    $identity = function_exists('releaseEvidenceRepositoryMetadata') ? releaseEvidenceRepositoryMetadata($info) : null;
+    if ($identity === null) return false;
+    foreach ($identity as $key => $value) {
+        if (($source[$key] ?? null) !== $value) return false;
+    }
+    return true;
 }
 
-function releaseCiPublicRunMatches(array $run, string $sha, string $id, string $attempt): bool
+function releaseCiDeployRunMatches(array $run, string $sha, string $id, string $attempt, array $source): bool
 {
-    return (string) ($run['id'] ?? '') === $id && (string) ($run['run_attempt'] ?? '') === $attempt &&
-        ($run['repository']['id'] ?? null) === PRODUCTION_REPOSITORY_ID &&
-        ($run['repository']['full_name'] ?? null) === 'ismd5-2/myapp' &&
+    $repoId = $source['repositoryId'] ?? 0;
+    $repository = $source['repository'] ?? '';
+    $visibility = $source['visibility'] ?? null;
+    return is_int($repoId) && $repoId > 0 && is_string($repository) && $repository !== '' &&
+        (string) ($run['id'] ?? '') === $id && (string) ($run['run_attempt'] ?? '') === $attempt &&
+        ($run['repository']['id'] ?? null) === $repoId &&
+        ($run['repository']['full_name'] ?? null) === $repository &&
+        ($repoId === PRODUCTION_REPOSITORY_ID ||
+            (in_array($visibility, ['public', 'private'], true) &&
+                ($run['repository']['private'] ?? null) === ($visibility === 'private') &&
+                ($run['head_repository']['id'] ?? null) === $repoId)) &&
         ($run['path'] ?? '') === '.github/workflows/deploy.yml' &&
         ($run['event'] ?? '') === 'workflow_dispatch' && ($run['head_branch'] ?? '') === 'main' &&
         ($run['head_sha'] ?? '') === $sha;
 }
 
-function releaseCiPublicJobPassed(array $jobs, string $id, string $attempt, string $name, string $stepName): bool
+function releaseCiPublicRunMatches(array $run, string $sha, string $id, string $attempt, ?array $source = null): bool
+{
+    $source ??= RELEASE_CI_LEGACY_PUBLIC_SOURCE;
+    return (($source['repositoryId'] ?? null) === PRODUCTION_REPOSITORY_ID || ($source['visibility'] ?? null) === 'public') &&
+        releaseCiDeployRunMatches($run, $sha, $id, $attempt, $source);
+}
+
+function releaseCiDeployJobPassed(array $jobs, string $id, string $attempt, string $name, string $stepName,
+    ?string $sha = null): bool
 {
     $matches = array_values(array_filter($jobs, static fn(array $job): bool => ($job['name'] ?? '') === $name));
     if (count($matches) !== 1) return false;
     $job = $matches[0];
     if ((string) ($job['run_id'] ?? '') !== $id || (string) ($job['run_attempt'] ?? '') !== $attempt ||
-        ($job['status'] ?? '') !== 'completed' || ($job['conclusion'] ?? '') !== 'success') {
+        ($job['status'] ?? '') !== 'completed' || ($job['conclusion'] ?? '') !== 'success' ||
+        ($sha !== null && (($job['head_sha'] ?? null) !== $sha || ($job['labels'] ?? null) !== ['ubuntu-24.04']))) {
         return false;
     }
     return count(array_filter($job['steps'] ?? [], static fn(array $step): bool =>
-        ($step['name'] ?? '') === $stepName &&
-        ($step['conclusion'] ?? '') === 'success')) === 1;
+        ($step['name'] ?? '') === $stepName && ($step['conclusion'] ?? '') === 'success' &&
+        ($sha === null || ($step['status'] ?? '') === 'completed'))) === 1;
 }
 
-function releaseCiVerifiedPublicRun(array $run, array $jobs, string $sha, string $id, string $attempt): bool
+function releaseCiVerifiedPublicRun(array $run, array $jobs, string $sha, string $id, string $attempt,
+    ?array $source = null): bool
 {
-    return releaseCiPublicRunMatches($run, $sha, $id, $attempt) &&
+    return releaseCiPublicRunMatches($run, $sha, $id, $attempt, $source) &&
         ($run['status'] ?? '') === 'in_progress' &&
-        releaseCiPublicJobPassed($jobs, $id, $attempt, 'Verify main CI, VPS3 and production release scope',
-            'Verify exact commit and tested PR evidence');
+        releaseCiDeployJobPassed($jobs, $id, $attempt, 'Verify main CI, VPS3 and production release scope',
+            'Verify exact commit and tested PR evidence',
+            $source !== null && $source['repositoryId'] !== PRODUCTION_REPOSITORY_ID ? $sha : null);
 }
 
 function releaseCiVerifiedPublicRecovery(array $run, array $jobs, string $sha, string $id, string $attempt): bool
 {
     return releaseCiPublicRunMatches($run, $sha, $id, $attempt) &&
         ($run['status'] ?? '') === 'completed' && ($run['conclusion'] ?? '') === 'success' &&
-        releaseCiPublicJobPassed($jobs, $id, $attempt, 'Verify main CI, VPS3 and production release scope',
+        releaseCiDeployJobPassed($jobs, $id, $attempt, 'Verify main CI, VPS3 and production release scope',
             'Verify exact commit and tested PR evidence') &&
-        (releaseCiPublicJobPassed($jobs, $id, $attempt, 'Deploy to production', 'Deploy verified commit') ||
-         releaseCiPublicJobPassed($jobs, $id, $attempt, 'Deploy to production (isolated)', 'Deploy verified commit'));
+        (releaseCiDeployJobPassed($jobs, $id, $attempt, 'Deploy to production', 'Deploy verified commit') ||
+         releaseCiDeployJobPassed($jobs, $id, $attempt, 'Deploy to production (isolated)', 'Deploy verified commit'));
 }
 
 function releaseCiRecoveryJournalMatches(array $journal, string $sha, string $target): bool
@@ -96,7 +131,7 @@ function releaseCiRecoveryJournalMatches(array $journal, string $sha, string $ta
 function releaseCiPublicRecoveryAllowed(string $sha, string $target, string $source): bool
 {
     if (PHP_SAPI !== 'cli' || !function_exists('posix_geteuid') || posix_geteuid() !== 0 ||
-        getenv('UPDATE_GITHUB_REPOSITORY') !== 'ismd5-2/myapp' ||
+        getenv('UPDATE_GITHUB_REPOSITORY') !== RELEASE_CI_LEGACY_PUBLIC_SOURCE['repository'] ||
         !preg_match('/^[0-9a-f]{40}$/D', $target) || !preg_match('/^[0-9a-f]{40}$/D', $source) ||
         explode('.', gethostname() ?: '', 2)[0] !== 'ip-172-31-31-107') {
         return false;
@@ -127,14 +162,53 @@ function releaseCiHistoricalDeploy(string $token, string $repoPath, string $sha)
     return false;
 }
 
-function releaseCiLatestMainRun(?array $data, string $sha): ?array
+function releaseCiLatestMainRun(?array $data, string $sha, ?int $repositoryId = null): ?array
 {
     if (!is_array($data['workflow_runs'] ?? null)) return null;
     $runs = array_values(array_filter($data['workflow_runs'], static fn($run): bool =>
         is_array($run) && ($run['head_sha'] ?? '') === $sha && ($run['head_branch'] ?? '') === 'main' &&
+        ($repositoryId === null || ($run['repository']['id'] ?? null) === $repositoryId) &&
         ($run['event'] ?? '') !== 'pull_request' && ($run['conclusion'] ?? '') !== 'cancelled'));
     usort($runs, static fn(array $a, array $b): int => ($b['id'] ?? 0) <=> ($a['id'] ?? 0));
     return $runs[0] ?? null;
+}
+
+// The caller resolves the active source on the host and checks its approval
+// before minting the repository-scoped read token used by this verifier.
+function releaseCiRequireScopedDeployment(array $source, string $sha, callable $read,
+    ?string $runId = null, ?string $attempt = null): void
+{
+    $path = productionRepoPath($source['repository']);
+    $identity = $read('verify_repository', 'GET', $path);
+    $public = ($source['visibility'] ?? null) === 'public';
+    if ($public) {
+        if (!releaseCiApprovedPublicRepository($identity, $source)) {
+            throw new ProductionUpdateFailure('verify_repository', 'public_source_repository_rejected', 409);
+        }
+        productionCheckPublicEnvironment($read, $path);
+    } else {
+        productionRequireRepository($identity, $source['repository'], false, $source);
+    }
+    if (productionSetupMainSha($read, $path, true) !== $sha) {
+        throw new ProductionUpdateFailure('check_deploy_sha', 'main_sha_changed', 409);
+    }
+    if ($runId === null && $attempt === null) return;
+    $unverified = $public ? 'public_source_run_unverified' : 'source_workflow_unverified';
+    if (!preg_match('/^[1-9][0-9]{0,15}$/D', $runId ?? '') || !preg_match('/^[1-9][0-9]{0,3}$/D', $attempt ?? '')) {
+        throw new ProductionUpdateFailure('verify_deploy_run', $unverified, 409);
+    }
+    $attemptPath = $path . '/actions/runs/' . $runId . '/attempts/' . $attempt;
+    $run = $read('verify_deploy_run', 'GET', $attemptPath);
+    if (!releaseCiDeployRunMatches($run, $sha, $runId, $attempt, $source) || ($run['status'] ?? null) !== 'in_progress') {
+        throw new ProductionUpdateFailure('verify_deploy_run', $unverified, 409);
+    }
+    $result = $read('verify_deploy_gate', 'GET', $attemptPath . '/jobs?per_page=100');
+    $jobs = $result['jobs'] ?? null;
+    if (!is_array($jobs) || ($result['total_count'] ?? null) !== count($jobs) ||
+        !releaseCiDeployJobPassed($jobs, $runId, $attempt, 'Verify main CI, VPS3 and production release scope',
+            'Verify exact commit and tested PR evidence', $sha)) {
+        throw new ProductionUpdateFailure('verify_deploy_gate', $unverified, 409);
+    }
 }
 
 function releaseCiStatus(string $sha, bool $forDispatch = false): array
@@ -152,15 +226,32 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
     if ($publicRecovery && !releaseCiPublicRecoveryAllowed($sha, $recoveryTarget, $recoverySource)) {
         return ['verified' => false, 'reason' => 'public_recovery_context_rejected'];
     }
-    if ($publicSource && !$publicRecovery && (PHP_SAPI !== 'cli' || getenv('QUANGIT_DEPLOY_WORKFLOW') !== '1' ||
-        getenv('UPDATE_GITHUB_REPOSITORY') !== 'ismd5-2/myapp' ||
+    // The initial AWS rollout can stage this verifier while the installed
+    // evidence library still only knows the original repository.
+    $hasSourceResolver = function_exists('releaseEvidenceSource');
+    $source = match (true) {
+        $publicRecovery, $publicSource && !$hasSourceResolver => RELEASE_CI_LEGACY_PUBLIC_SOURCE,
+        $hasSourceResolver => releaseEvidenceSource(),
+        default => ['repository' => releaseEvidenceRepository(), 'repositoryId' => PRODUCTION_REPOSITORY_ID],
+    };
+    $repository = $source['repository'];
+    $legacy = $source['repositoryId'] === PRODUCTION_REPOSITORY_ID;
+    $scopedExecution = !$legacy && !$forDispatch;
+    if (($scopedExecution || ($publicSource && !$publicRecovery)) &&
+        (PHP_SAPI !== 'cli' || getenv('QUANGIT_DEPLOY_WORKFLOW') !== '1' ||
+        getenv('UPDATE_GITHUB_REPOSITORY') !== $repository ||
         getenv('QUANGIT_CI_VERIFIED_SHA') !== $sha ||
         !preg_match('/^[1-9][0-9]{0,15}$/D', $runId) || !preg_match('/^[1-9][0-9]{0,3}$/D', $attempt) ||
         explode('.', gethostname() ?: '', 2)[0] !== 'ip-172-31-31-107')) {
-        return ['verified' => false, 'reason' => 'public_source_context_rejected'];
+        return ['verified' => false, 'reason' => $publicSource ? 'public_source_context_rejected' : 'source_workflow_unverified'];
     }
     $public = $publicSource || $publicRecovery;
-    $repository = $public ? 'ismd5-2/myapp' : releaseEvidenceRepository(true);
+    $publicIdentity = $legacy ? $repository === RELEASE_CI_LEGACY_PUBLIC_SOURCE['repository']
+        : ($source['visibility'] ?? null) === 'public';
+    if ($source['repositoryId'] < 1 || ($public && !$publicIdentity) ||
+        ($scopedExecution && $publicIdentity !== $publicSource)) {
+        return ['verified' => false, 'reason' => 'public_source_repository_rejected'];
+    }
     $app = releaseCiUsesGithubApp();
     if ($app || $public) {
         $provision = '/www/server/app-update/production-provision.php';
@@ -169,8 +260,22 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
             return ['verified' => false, 'reason' => 'github_ci_unavailable'];
         }
         require_once $provision;
+        if (!$hasSourceResolver && !$publicRecovery &&
+            (productionReadProvision()['activeRepositoryId'] ?? PRODUCTION_REPOSITORY_ID) !== PRODUCTION_REPOSITORY_ID) {
+            return ['verified' => false, 'reason' => 'current_source_mismatch'];
+        }
+        if ($hasSourceResolver && !$publicRecovery) {
+            require_once dirname($provision) . '/production-app.php';
+            try {
+                productionRequireActiveSourceApproval($source);
+            } catch (ProductionUpdateFailure $error) {
+                return ['verified' => false, 'reason' => $error->reason];
+            }
+        }
     }
     if (!$app) {
+        if ($source['repositoryId'] !== PRODUCTION_REPOSITORY_ID)
+            return ['verified' => false, 'reason' => 'github_ci_unavailable'];
         $tokenFile = getenv('UPDATE_GITHUB_TOKEN_FILE') ?: '/www/server/app-update/github-token';
         $token = is_file($tokenFile) ? trim((string) file_get_contents($tokenFile)) : '';
         if ($token === '' || preg_match('/[^\x21-\x7e]/', $token)) {
@@ -184,40 +289,60 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
     $runPath = $repoPath . '/actions/workflows/ci.yml/runs?head_sha=' . $sha . '&per_page=100';
     if ($app || $public) {
         try {
-            if ($app) $token = productionInstallationToken(['actions' => 'read']);
-            $identity = productionAppRequest('verify_repository', $token, 'GET', $repoPath);
-            // Dashboard dispatch only reads CI readiness. The AWS execution
-            // path still verifies the exact running Deploy workflow attempt.
-            if ($public || ($forDispatch && ($identity['private'] ?? null) === false)) {
-                if (!releaseCiApprovedPublicRepository($identity)) {
-                    return ['verified' => false, 'reason' => 'public_source_repository_rejected'];
-                }
-                $main = productionAppRequest('check_deploy_sha', $token, 'GET', $repoPath . '/branches/main');
-                if (($main['commit']['sha'] ?? '') !== ($publicRecovery ? $recoverySource : $sha)) {
-                    return ['verified' => false, 'reason' => 'main_sha_changed'];
-                }
-                if ($publicRecovery) {
-                    $sourceCi = productionAppRequest('read_recovery_source_ci', $token, 'GET',
-                        $repoPath . '/actions/workflows/ci.yml/runs?head_sha=' . $recoverySource . '&per_page=100');
-                    $sourceRun = releaseCiLatestMainRun($sourceCi, $recoverySource);
-                    if (($sourceRun['status'] ?? '') !== 'completed' || ($sourceRun['conclusion'] ?? '') !== 'success') {
-                        return ['verified' => false, 'reason' => 'public_recovery_source_ci_unverified'];
-                    }
-                    if (!releaseCiHistoricalDeploy($token, $repoPath, $sha)) {
-                        return ['verified' => false, 'reason' => 'public_recovery_deploy_unverified'];
-                    }
-                } elseif ($publicSource) {
-                    $attemptPath = $repoPath . '/actions/runs/' . $runId . '/attempts/' . $attempt;
-                    $run = productionAppRequest('verify_deploy_run', $token, 'GET', $attemptPath);
-                    $jobs = productionAppRequest('verify_deploy_gate', $token, 'GET', $attemptPath . '/jobs?per_page=100');
-                    if (!releaseCiVerifiedPublicRun($run, $jobs['jobs'] ?? [], $sha, $runId, $attempt)) {
-                        return ['verified' => false, 'reason' => 'public_source_run_unverified'];
-                    }
-                }
+            if ($app) {
+                $scope = productionReleasePermissions('read');
+                if (!$legacy && $publicIdentity) $scope['environments'] = 'read';
+                $token = productionInstallationToken($scope, $source['repositoryId']);
+            }
+            if (!$legacy) {
+                $read = static fn (string $step, string $method, string $path): array =>
+                    productionAppRequest($step, $token, $method, $path);
+                releaseCiRequireScopedDeployment($source, $sha, $read,
+                    $scopedExecution ? $runId : null, $scopedExecution ? $attempt : null);
             } else {
-                productionRequireRepository($identity, $repository, false);
+                $identity = productionAppRequest('verify_repository', $token, 'GET', $repoPath);
+                // Dashboard dispatch only reads CI readiness. The AWS execution
+                // path still verifies the exact running Deploy workflow attempt.
+                if ($public || ($forDispatch && ($identity['private'] ?? null) === false)) {
+                    if (!releaseCiApprovedPublicRepository($identity, $source)) {
+                        return ['verified' => false, 'reason' => 'public_source_repository_rejected'];
+                    }
+                    $main = productionAppRequest('check_deploy_sha', $token, 'GET', $repoPath . '/branches/main');
+                    if (($main['commit']['sha'] ?? '') !== ($publicRecovery ? $recoverySource : $sha)) {
+                        return ['verified' => false, 'reason' => 'main_sha_changed'];
+                    }
+                    if ($publicRecovery) {
+                        $sourceCi = productionAppRequest('read_recovery_source_ci', $token, 'GET',
+                            $repoPath . '/actions/workflows/ci.yml/runs?head_sha=' . $recoverySource . '&per_page=100');
+                        $sourceRun = releaseCiLatestMainRun($sourceCi, $recoverySource, $source['repositoryId']);
+                        if (($sourceRun['status'] ?? '') !== 'completed' || ($sourceRun['conclusion'] ?? '') !== 'success') {
+                            return ['verified' => false, 'reason' => 'public_recovery_source_ci_unverified'];
+                        }
+                        if (!releaseCiHistoricalDeploy($token, $repoPath, $sha)) {
+                            return ['verified' => false, 'reason' => 'public_recovery_deploy_unverified'];
+                        }
+                    } elseif ($publicSource) {
+                        $attemptPath = $repoPath . '/actions/runs/' . $runId . '/attempts/' . $attempt;
+                        $run = productionAppRequest('verify_deploy_run', $token, 'GET', $attemptPath);
+                        $jobs = productionAppRequest('verify_deploy_gate', $token, 'GET', $attemptPath . '/jobs?per_page=100');
+                        if (!is_array($jobs['jobs'] ?? null) || ($jobs['total_count'] ?? null) !== count($jobs['jobs']) ||
+                            !releaseCiVerifiedPublicRun($run, $jobs['jobs'], $sha, $runId, $attempt, $source)) {
+                            return ['verified' => false, 'reason' => 'public_source_run_unverified'];
+                        }
+                    }
+                } elseif ($hasSourceResolver) {
+                    productionRequireRepository($identity, $repository, false, $source);
+                } else {
+                    productionRequireRepository($identity, $repository, false);
+                }
             }
             $data = productionAppRequest('read_ci', $token, 'GET', $runPath);
+        } catch (ProductionUpdateFailure $error) {
+            return ['verified' => false, 'reason' => in_array($error->reason, [
+                'public_environment_policy_required', 'public_source_repository_rejected', 'public_source_run_unverified',
+                'source_workflow_unverified',
+                'main_sha_changed', 'source_selection_changed', 'current_source_mismatch', 'repository_id_mismatch',
+            ], true) ? $error->reason : 'github_ci_unavailable'];
         } catch (RuntimeException|TypeError) {
             return ['verified' => false, 'reason' => 'github_ci_unavailable'];
         }
@@ -233,8 +358,15 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
     if (!is_array($data['workflow_runs'] ?? null)) {
         return ['verified' => false, 'reason' => 'github_ci_unavailable'];
     }
-    $run = releaseCiLatestMainRun($data, $sha);
+    $run = releaseCiLatestMainRun($data, $sha, $source['repositoryId']);
     $verified = ($run['status'] ?? '') === 'completed' && ($run['conclusion'] ?? '') === 'success';
+    if ($verified && ($app || $public) && $hasSourceResolver && !$publicRecovery) {
+        try {
+            productionRequireActiveSourceApproval($source);
+        } catch (ProductionUpdateFailure $error) {
+            return ['verified' => false, 'reason' => $error->reason];
+        }
+    }
     return ['verified' => $verified, 'reason' => $verified ? 'passed' : 'ci_not_passed', 'sha' => $sha, 'url' => $run['html_url'] ?? null];
 }
 if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {

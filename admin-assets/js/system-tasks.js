@@ -308,25 +308,115 @@ window.renderLegacySystemTasks = (panel, vi, { canDiscard = false } = {}) => {
   };
 };
 
-window.renderSystemTasks = (panel, vi, options = {}) => {
+window.renderSystemTasks = (panel, vi, options) => {
   const App = window.App;
-  if (!options.canReadV2 || typeof window.renderUnifiedTaskCenterV2 !== "function") {
-    if (options.canReadLegacy) return window.renderLegacySystemTasks(panel, vi, options);
-    panel.replaceChildren();
-    const unavailable = document.createElement("div");
-    unavailable.className = "alert alert-warning";
-    unavailable.setAttribute("role", "status");
-    unavailable.textContent = App.t("frontend.task_center_v2.unavailable");
-    panel.append(unavailable);
-    return () => panel.replaceChildren();
+  const { node, loadScript, canReadQueue, canReadGithub, canReadV2 } = options;
+  const t = key => App.t(`frontend.task_center_v2.${key}`);
+  const params = new URLSearchParams(location.search);
+  const taskId = params.get("task");
+  const nav = node("nav", "", "nav nav-tabs nav-line-tabs mb-5 flex-wrap");
+  nav.setAttribute("aria-label", t("title"));
+  const host = node("div", "", "task-center-v2");
+  panel.replaceChildren(nav, host);
+  const controller = new AbortController();
+  const active = () => !controller.signal.aborted && host.isConnected;
+  let disposeView;
+  let requested = params.get("taskTab");
+  if (!canReadV2) requested = requested === "events" && canReadQueue ? "events" : "queue";
+  const href = section => "/admin?tab=tasks" + (section ? "&taskTab=" + section : "");
+  const tabLink = (label, section, selected, cls = "nav-link") => {
+    const link = node("a", label, cls + (selected ? " active" : ""));
+    link.href = href(section);
+    if (selected) link.setAttribute("aria-current", "page");
+    return link;
+  };
+  async function mount() {
+    let focusedTask;
+    let focusError;
+    if (taskId && canReadV2 && !["queue", "events"].includes(requested)) {
+      try {
+        const response = await App.request("/api/admin/system/tasks/" + encodeURIComponent(taskId) + "?preview=true", {
+          signal: controller.signal
+        });
+        focusedTask = response.data.task;
+        requested =
+          focusedTask.sourceNamespace === "github-actions" ||
+          (!focusedTask.sourceNamespace && focusedTask.kind === "github.workflow.run")
+            ? "github"
+            : null;
+      } catch (error) {
+        if (!controller.signal.aborted) focusError = error.message || t("detail_error");
+      }
+    }
+    if (!active()) return;
+    const section =
+      (requested === "github" && canReadGithub) || (["queue", "events"].includes(requested) && canReadQueue)
+        ? requested
+        : "";
+    if (focusedTask && section === "github" && params.get("taskTab") !== "github") {
+      const url = new URL(location.href);
+      url.searchParams.set("taskTab", "github");
+      history.replaceState(history.state, "", url);
+    }
+    if (canReadV2 || canReadQueue)
+      nav.append(tabLink(t("tab_tasks"), canReadV2 ? "" : "queue", !section || section === "queue"));
+    if (canReadGithub) nav.append(tabLink(t("tab_github"), "github", section === "github"));
+    if (canReadQueue) nav.append(tabLink(t("tab_system_events"), "events", section === "events"));
+    if (canReadQueue && canReadV2 && (!section || section === "queue")) {
+      const views = node("div", "", "nav nav-pills gap-2 my-4");
+      views.append(tabLink(t("tasks_heading"), "", !section), tabLink(t("tab_queue"), "queue", section === "queue"));
+      host.before(views);
+    }
+    if (focusError) {
+      const alert = node("p", focusError, "text-danger mb-3");
+      alert.setAttribute("role", "status");
+      host.before(alert);
+    }
+
+    if (section === "queue" || section === "events") {
+      await loadScript("/api/admin/assets/js/task-center-operations.js");
+      if (active()) {
+        host.replaceChildren();
+        disposeView = window.renderTaskCenterOperations(host, section, vi, {
+          canWrite: options.canWriteJobs,
+          params,
+          node
+        });
+      }
+      return;
+    }
+    if (!canReadV2) return;
+    try {
+      await Promise.all([
+        loadScript("/api/admin/assets/js/task-center-live.js"),
+        loadScript("/api/admin/assets/js/task-center-v2.js")
+      ]);
+    } catch (error) {
+      if (active() && options.canReadLegacy && !section)
+        disposeView = window.renderLegacySystemTasks(host, vi, options);
+      else throw error;
+      return;
+    }
+    if (active())
+      disposeView = window.renderUnifiedTaskCenterV2(host, vi, {
+        ...options,
+        github: section === "github",
+        focusedTask
+      });
   }
-  panel.replaceChildren();
-  const unifiedHost = document.createElement("section");
-  unifiedHost.className = "task-center-v2";
-  panel.append(unifiedHost);
-  const cleanupUnified = window.renderUnifiedTaskCenterV2(unifiedHost, vi, options);
+  const loading = node("p", t("loading"), "text-muted");
+  loading.setAttribute("role", "status");
+  host.append(loading);
+  void mount().catch(error => {
+    if (!active()) return;
+    const retry = node("button", t("retry_loading"), "btn btn-sm btn-light-primary");
+    retry.type = "button";
+    retry.addEventListener("click", () => location.reload());
+    host.replaceChildren(node("p", error.message || t("unavailable"), "text-danger"), retry);
+  });
   return () => {
-    cleanupUnified?.();
+    controller.abort();
+    disposeView?.();
     panel.replaceChildren();
   };
 };

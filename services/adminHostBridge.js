@@ -10,11 +10,13 @@ const AppError = require("./appError");
 const ACTIONS = new Set([
   "nginx-snapshot",
   "nginx-config",
+  "nginx-https",
   "nginx-sources",
   "nginx-logs",
   "nginx-preview",
   "nginx-execute",
   "nginx-receipt",
+  "nginx-blocklist-counts",
 
   "snapshot",
   "incident-nginx-check",

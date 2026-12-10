@@ -59,6 +59,7 @@ module.exports = app => {
   app.use("/api/bff/v1", bffRoutes);
 
   app.use("/api/admin/languages", require("./languages"));
+  app.use("/api/admin/studio-transfer", require("./studioTransfer"));
   app.use("/api/admin/layout", require("./siteLayout"));
   app.use("/api/admin/code-editor", require("./codeEditor"));
   app.use("/api/admin/vps", require("./vpsFleet"));

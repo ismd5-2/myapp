@@ -397,11 +397,19 @@ $branch='editor/'.str_repeat('a',24);
 $run['head_branch']=$branch; $run['run_attempt']=2;
 $repo='issbase64/myapp'; $base=str_repeat('b',40);
 $repository=['id'=>1414460988,'private'=>true,'full_name'=>$repo];
-$identity=['botId'=>1234,'botLogin'=>'fixture-app[bot]'];
+$identity=['botId'=>1234,'botLogin'=>'fixture-app[bot]','repositoryId'=>1414460988];
 $pr=['user'=>['id'=>1234,'login'=>'fixture-app[bot]','type'=>'Bot'],'state'=>'open','draft'=>false,
     'head'=>['ref'=>$branch,'sha'=>$sha,'repo'=>$repository],
     'base'=>['ref'=>'main','sha'=>$base,'repo'=>$repository]];
 check(editorAppPr($pr,$repo,$branch,$sha,$base,$identity));
+$newIdentity=array_replace($identity,['repositoryId'=>987654321]);
+$newPr=$pr;
+$newPr['head']['repo']['id']=$newPr['base']['repo']['id']=987654321;
+check(editorAppPr($newPr,$repo,$branch,$sha,$base,$newIdentity));
+check(!editorAppPr($newPr,$repo,$branch,$sha,$base,$identity));
+$newCi=$run+['repository'=>['id'=>987654321]];
+check(editorChecks(['total_count'=>1,'workflow_runs'=>[$newCi]],$sha,$branch,987654321)['ready']);
+reject(fn()=>editorChecks(['total_count'=>1,'workflow_runs'=>[$newCi]],$sha,$branch,1414460988));
 $calls=[];
 $readExisting=function($repository,$step,$path) use (&$calls,$pr) {
     $calls[]=$step;
@@ -477,6 +485,9 @@ $active=$deploy; $active['id']=11; $active['status']='in_progress'; $active['con
 check(!editorDeployment(['total_count'=>2,'workflow_runs'=>[$deploy,$active]],$sha));
 $good=$active; $good['status']='completed'; $good['conclusion']='success';
 check(editorDeployment(['total_count'=>2,'workflow_runs'=>[$deploy,$good]],$sha));
+$newDeploy=$good+['repository'=>['id'=>987654321]];
+check(editorDeployment(['total_count'=>1,'workflow_runs'=>[$newDeploy]],$sha,987654321)===$newDeploy);
+reject(fn()=>editorDeployment(['total_count'=>1,'workflow_runs'=>[$newDeploy]],$sha,1414460988));
 $deploy['id']=12;
 check(editorDeployment(['total_count'=>2,'workflow_runs'=>[$good,$deploy]],$sha));
 $bad=$good; $bad['conclusion']='failure';

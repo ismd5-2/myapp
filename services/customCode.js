@@ -5,7 +5,7 @@ const editorPolicy = require("./adminEditorPolicy");
  */
 const fs = require("fs/promises");
 const path = require("path");
-const prettier = require("prettier");
+const { format: formatSource } = require("./studioFormat");
 const config = require("./config");
 const AppError = require("./appError");
 
@@ -53,21 +53,26 @@ async function read(type) {
   return fs.readFile(target, "utf8");
 }
 
-async function format(type, source, { limit = true } = {}) {
+async function format(type, source, { limit = true, checkOnly = false } = {}) {
   const item = definition(type);
   const input = String(source ?? "").replace(/\r\n?/g, "\n");
   if (limit) validateSize(input);
   try {
-    return await prettier.format(input, {
-      parser: item.parser,
-      tabWidth: 2,
-      useTabs: false,
-      semi: true,
-      singleQuote: false,
-      trailingComma: "es5",
-      printWidth: 100
-    });
+    return await formatSource(
+      input,
+      {
+        parser: item.parser,
+        tabWidth: 2,
+        useTabs: false,
+        semi: true,
+        singleQuote: false,
+        trailingComma: "es5",
+        printWidth: 100
+      },
+      { checkOnly }
+    );
   } catch (error) {
+    if (error instanceof AppError) throw error;
     const appError = new AppError(400, "admin.custom_code_invalid");
     appError.cause = error;
     throw appError;

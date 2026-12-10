@@ -25,6 +25,7 @@ const coreJobSchema = new mongoose.Schema(
     leaseUntil: { type: Date, default: null },
     lastError: { type: String, default: "", maxlength: 2000 },
     result: { type: mongoose.Schema.Types.Mixed, default: null },
+    progress: { type: mongoose.Schema.Types.Mixed, default: undefined },
     finishedAt: { type: Date, default: null },
     archivedAt: { type: Date, default: null },
     archivedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },

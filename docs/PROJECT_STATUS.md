@@ -1,3 +1,25 @@
+## Trình quản lý Cloudflare
+
+Quản lý theo zone trong mục Hạ tầng, có trạng thái đọc, DNS có lịch sử và khôi phục, luồng HTTPS với chứng chỉ đã có, và xóa cache theo URL. Xác minh gói, quyền API, điều kiện Nginx và kết quả production theo SHA phát hành. [Hướng dẫn](CLOUDFLARE_MANAGER.md)
+
+## Dùng lại Lab CI của PR — 2026-12-07
+
+Đợt thay đổi này giữ Lab đầy đủ trước merge và bổ sung xác minh sau merge để dùng lại kết quả khi cây mã PR trùng main, danh tính PR/owner/repository và lượt Lab mới nhất cùng run ID/attempt hợp lệ. Mã khác, workflow Lab đổi so với first parent hoặc thiếu bằng chứng thì chạy Lab main. Lỗi API chặn điều phối; không dùng kết quả PR để che lượt Lab main đã thất bại. Main Fast CI và Full CI thủ công giữ chính sách hiện có. [Điều kiện vận hành](CI_POLICY.md#dùng-lại-lab-ci-của-pr-sau-merge--2026-12-07).
+
+Nghiệm thu của đợt này cần ghi kết quả test, PR/head, run/attempt Lab, SHA merge, Deploy và runtime thực tế trong PR phát hành. Phần trạng thái này chưa xác nhận CI hoặc production đã đạt. Lượt đầu thay workflow Lab dự kiến chạy fallback main; kiểm chứng nhánh dùng lại bằng bằng chứng có workflow không đổi, riêng với việc nghiệm thu fallback.
+
+## Trung tâm phòng thủ · Danh sách chặn URL
+
+Lớp Hệ thống có phiên bản MongoDB, bộ so khớp trong RAM, đồng bộ node, giao diện Việt–Anh và audit. Nginx có áp dụng cấu hình và probe qua Nginx Manager cho vhost đủ điều kiện. Cloudflare đối soát và đồng bộ các rule WAF do Blocklist quản lý. Nghiệm thu lưu lượng trên node và zone triển khai được ghi riêng. Tài liệu ghi phạm vi theo từng đường vào và cách thử. [URL Blocklist](URL_BLOCKLIST.md)
+
+Tự động hóa theo hostname bổ sung đồng bộ nền Nginx/WAF khi lưu, tắt, xóa và khôi phục quy tắc. Quản trị viên có thể bật riêng việc tự thêm đường dẫn nhạy cảm đã duyệt và chọn một hoặc nhiều lớp. Khi chuyển lớp, QuangIT giữ cấu hình cũ đến khi có bằng chứng thay thế. [Quy trình Việt–Anh](URL_BLOCKLIST.md#tự-động-hóa-theo-hostname)
+
+Tổng quan V2 bố trí các thẻ chỉ số, biểu đồ 7 ngày hoặc 24 giờ và trạng thái hạ tầng ngay trong Trung tâm phòng thủ. Tám tab nhóm các thao tác hiện có trong cùng giao diện. Lượt chặn lớp Hệ thống đến từ Redis khi thu thập được bật. Số đếm Nginx và Cloudflare còn thiếu nguồn tổng hợp được xác minh. [Hướng dẫn](URL_BLOCKLIST.md)
+
+## Website Crawler · Chromium 1.3.0
+
+Thay đổi thêm chế độ Chromium tùy chọn cho website công khai, thu SPA và lazy loading, kết xuất snapshot tĩnh và dùng lại Core Jobs cùng Socket.IO theo owner. Worker cách ly bằng mạng Docker `none` và chuyển request qua HTTP transport của addon. Phép đo VPS, kiểm sandbox, Fast CI và xác minh triển khai ghi theo phiên bản phát hành. [Website Crawler](WEBSITE_CRAWLER.md)
+
 ## Database Workbench query pagination
 
 The Admin Workbench uses opaque, scoped cursors for ID order. Other sorts retain offset pagination. Query reads have a 2 MiB result budget and two active requests per account per web process. Numbered pages keep their existing offset and filtered count.
@@ -5,6 +27,16 @@ The Admin Workbench uses opaque, scoped cursors for ID order. Other sorts retain
 ## Code Editor và Cấu hình GitHub — 2026-12-01
 
 Repository production, GitHub App và hồ sơ dùng chung cấu hình đang kích hoạt. Code Editor xem trước đích và diff, giữ biên nhận phát hành và tiếp tục bước tạo PR trên nhánh đã xác minh. Xem [hướng dẫn phát hành](CODE_EDITOR_PUBLISH.md) và [cấu hình App](GITHUB_APP_MANAGEMENT.md). Kết quả kiểm thử và phát hành được ghi theo SHA.
+
+PR #538 bổ sung bản nháp nguồn, kiểm tra main và kết nối đích, chuẩn bị hồ sơ ứng viên mà nguồn đang dùng vẫn hoạt động, và đối soát khi yêu cầu kích hoạt mất phản hồi. Phiếu chuyển nguồn ghi rõ khi ID hoặc chủ sở hữu đích chưa khớp chính sách phát hành. Kết quả triển khai và nghiệm thu thực tế sẽ được ghi trên PR theo SHA.
+
+Các thao tác trên host dùng danh tính đã lưu trong hồ sơ Production để giới hạn token, xác minh repository của run và biên nhận, và chặn tiếp tục Push GitHub khi revision nguồn đã đổi.
+
+Một đích được chính sách hiện hành chấp thuận có thể tạo lượt kiểm tra hồ sơ từ bản nháp đã xác minh. Host đối chiếu lại revision, App, runtime và hồ sơ active trước khi kích hoạt. Khôi phục đối chiếu danh tính hồ sơ trước. Nếu khác repository ID, host kiểm tra phiếu chuyển nguồn và revision hồ sơ còn hạn.
+
+Nguồn khác ID có phê duyệt độc lập trong vault, gắn với repository, chủ sở hữu, chế độ hiển thị, GitHub App và SHA đã kiểm tra. Dashboard hiển thị kết quả đối chiếu. Host yêu cầu phê duyệt còn hiệu lực khi xác minh CI hoặc gửi thao tác phát hành cho nguồn khác ID đang active.
+
+Với nguồn khác ID, máy Production đối chiếu deploy key chỉ đọc của đích và kiểm tra SHA main qua SSH. Phiếu tách bằng chứng SSH khỏi kết quả GitHub API. Sau đó, host có thể chạy kiểm tra Actions chỉ đọc và đối chiếu nội dung workflow, SHA, run, attempt cùng App bot. Kết nối từ runner vào Production và quyền triển khai tiếp tục dùng các cổng phát hành hiện hành.
 
 ## Giám sát & sự cố — 2026-12-01
 

@@ -9,6 +9,7 @@ const storage = require("./storage");
 const config = require("./config");
 const AppError = require("./appError");
 const cache = require("./cache");
+const studioSnapshots = require("./studioSnapshots");
 
 const GRACE_MS = 24 * 60 * 60 * 1000;
 const CACHE_MS = 10000;
@@ -274,6 +275,19 @@ function collectUrls(value, output) {
   }
 }
 
+async function collectSnapshotUrls(value, output, seen = new Set()) {
+  if (studioSnapshots.isStored(value)) {
+    if (!seen.has(value.bundle)) {
+      collectUrls(await studioSnapshots.open(value), output);
+      seen.add(value.bundle);
+    }
+  } else if (value && typeof value === "object") {
+    for (const item of Object.values(value)) await collectSnapshotUrls(item, output, seen);
+  } else {
+    collectUrls(value, output);
+  }
+}
+
 async function referencedMedia() {
   const refs = new Set();
   const [users, configs, layout, versions] = await Promise.all([
@@ -284,10 +298,11 @@ async function referencedMedia() {
     SiteLayout.find({}).select("draft published history -_id").lean(),
     SiteLayoutVersion.find({}).select("layout -_id").lean()
   ]);
+  const seen = new Set();
   for (const item of users) collectUrls(item.avatar, refs);
-  for (const item of configs) collectUrls(item.value, refs);
-  for (const item of layout) collectUrls(item, refs);
-  for (const item of versions) collectUrls(item.layout, refs);
+  for (const item of configs) await collectSnapshotUrls(item.value, refs, seen);
+  for (const item of layout) await collectSnapshotUrls(item, refs, seen);
+  for (const item of versions) await collectSnapshotUrls(item.layout, refs, seen);
   return refs;
 }
 
@@ -536,6 +551,12 @@ async function cleanupOrphans() {
   throw new AppError(409, "storage.manifest_required");
 }
 
+function taskProgress(stage) {
+  if (stage.startsWith("cleanup_")) return { stage: "repair_cleanup" };
+  if (stage.startsWith("indexes_")) return { stage: "repair_indexes" };
+  return { stage: "repair_" + stage };
+}
+
 async function run(id, { progress = async () => {}, assert = () => {}, plan } = {}) {
   assert();
   const definition = tool(id);
@@ -567,7 +588,9 @@ module.exports = {
   expiredModels,
   inspectExpired,
   run,
+  taskProgress,
   referencedMedia,
   collectUrls,
+  collectSnapshotUrls,
   valueMatchesType
 };

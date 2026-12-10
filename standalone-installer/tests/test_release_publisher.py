@@ -42,7 +42,7 @@ class ReleasePublisherTest(unittest.TestCase):
             f.parent.mkdir(parents=True, exist_ok=True)
             f.write_text(body)
         cli("git", "init", "-q", str(self.repo))
-        cli("git", "-C", str(self.repo), "remote", "add", "origin", "https://github.com/isbase64/myapp.git")
+        cli("git", "-C", str(self.repo), "remote", "add", "origin", f"https://github.com/{pub.REPO}.git")
         cli("git", "-C", str(self.repo), "add", ".")
         cli(
             "git",

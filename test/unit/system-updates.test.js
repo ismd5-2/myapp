@@ -67,6 +67,15 @@ test("system updater exposes only a strict forced-command SSH surface", () => {
   assert.equal(service.allowed("production-setup-status"), true);
   assert.equal(service.allowed("production-deploy " + "a".repeat(40)), true);
   assert.equal(service.allowed("production-setup stage issha4/myapp " + "a".repeat(32)), true);
+  const verifiedStage = "production-setup stage issha4/myapp " + "a".repeat(32) + " " + "b".repeat(24);
+  assert.equal(service.allowed(verifiedStage + " 12"), true);
+  assert.equal(service.allowed(verifiedStage + " 0"), false);
+  assert.equal(service.allowed(verifiedStage.replace(" stage ", " retry ") + " 12"), false);
+  const restore = "production-setup restore isha/myapp " + "a".repeat(32);
+  assert.equal(service.allowed(restore + " 0"), true);
+  assert.equal(service.allowed(restore + " 123"), true);
+  assert.equal(service.allowed(restore), false);
+  assert.equal(service.allowed(restore + " 123;id"), false);
   assert.equal(service.allowed("production-setup activate issha4/myapp QUANGIT_PROD_AAAAAAAAAAAAAAAA_"), true);
   assert.equal(service.allowed("production-setup activate ismd5-2/myapp QUANGIT_PROD_PUBLIC_AAAAAAAAAAAAAAAA_"), true);
   assert.equal(
@@ -201,12 +210,107 @@ test("admin update API requires explicit deploy and rollback confirmations", () 
   assert.match(router, /\^\[0-9a-f\]\{40\}\$\/i/);
 });
 
+test("connection workflow verifies repository scope and exact main before the SSH jobs", async t => {
+  const workflow = read(".github/workflows/production-connection-check.yml");
+  const validation = workflow.match(/\n        run: \|\n([\s\S]+?)\n  verify:/)?.[1];
+  assert.ok(validation, "workflow validation step is required");
+  assert.match(workflow, /\npermissions:\n  contents: read\n\njobs:/);
+  assert.match(workflow, /\n  verify:\n    needs: validate/);
+  assert.match(workflow, /\n  verify-isolated:\n    needs: validate[\s\S]+?environment: quangit-production-public\n/);
+  const fakeGh = `
+    gh() {
+      [[ "$1" == api && "$3" == --jq && "$#" == 4 ]] || return 2
+      case "$2" in
+        repos/example/approved-source) jq -r "$4" <<< "$MOCK_REPO" ;;
+        repos/example/approved-source/branches/main) jq -r "$4" <<< "$MOCK_BRANCH" ;;
+        repos/example/approved-source/git/ref/heads/main) jq -r "$4" <<< "$MOCK_REF" ;;
+        *) return 2 ;;
+      esac
+    }
+  `;
+  const sha = "a".repeat(40);
+  const repository = "example/approved-source";
+  const scopedId = "76543210";
+  const legacyId = "1414460988";
+  for (const privateRepo of [true, false]) {
+    const scopedRepo = { id: Number(scopedId), full_name: repository, private: privateRepo };
+    const branch = { name: "main", protected: true, commit: { sha } };
+    const env = {
+      PATH: process.env.PATH,
+      GITHUB_EVENT_NAME: "workflow_dispatch",
+      GITHUB_REF: "refs/heads/main",
+      GITHUB_REPOSITORY_ID: scopedId,
+      GITHUB_REPOSITORY: repository,
+      APPROVED_REPOSITORY_ID: scopedId,
+      REQUESTED_REPOSITORY_ID: scopedId,
+      PRIVATE_REPOSITORY: String(privateRepo),
+      CANDIDATE: "QUANGIT_PROD_" + (privateRepo ? "" : "PUBLIC_") + "A".repeat(16) + "_",
+      GITHUB_SHA: sha,
+      TARGET_SHA: sha,
+      OPERATION_ID: "b".repeat(32),
+      CREDENTIAL_DIGEST: "c".repeat(64),
+      MOCK_REPO: JSON.stringify(scopedRepo),
+      MOCK_BRANCH: JSON.stringify(branch),
+      MOCK_REF: JSON.stringify({ object: { sha } })
+    };
+    const legacy = {
+      APPROVED_REPOSITORY_ID: "",
+      REQUESTED_REPOSITORY_ID: "",
+      GITHUB_REPOSITORY_ID: legacyId,
+      MOCK_REPO: JSON.stringify({ ...scopedRepo, id: Number(legacyId) })
+    };
+    const cases = [
+      ["approved exact main", {}, true],
+      ["legacy exact main", legacy, true],
+      ["unapproved repo", { APPROVED_REPOSITORY_ID: "", REQUESTED_REPOSITORY_ID: "" }, false],
+      ["missing requested ID", { REQUESTED_REPOSITORY_ID: "" }, false],
+      ["wrong requested ID", { REQUESTED_REPOSITORY_ID: legacyId }, false],
+      ["copied scope", { APPROVED_REPOSITORY_ID: legacyId }, false],
+      ["wrong API ID", { MOCK_REPO: legacy.MOCK_REPO }, false],
+      ["wrong API name", { MOCK_REPO: JSON.stringify({ ...scopedRepo, full_name: "example/other" }) }, false],
+      ["visibility changed", { MOCK_REPO: JSON.stringify({ ...scopedRepo, private: !privateRepo }) }, false],
+      ["unprotected main", { MOCK_BRANCH: JSON.stringify({ ...branch, protected: false }) }, false],
+      ["main advanced", { MOCK_BRANCH: JSON.stringify({ ...branch, commit: { sha: "d".repeat(40) } }) }, false],
+      ["workflow SHA differs", { GITHUB_SHA: "d".repeat(40) }, false],
+      ["feature branch", { GITHUB_REF: "refs/heads/test" }, false],
+      ["wrong event", { GITHUB_EVENT_NAME: "push" }, false],
+      ["no operation digest", { CREDENTIAL_DIGEST: "" }, false]
+    ];
+    for (const [name, overrides, expected] of cases) {
+      await t.test((privateRepo ? "Private" : "Public") + " · " + name, () => {
+        const result = spawnSync("bash", ["-c", fakeGh + validation], {
+          env: { ...env, ...overrides },
+          encoding: "utf8",
+          timeout: 3000
+        });
+        assert.ifError(result.error);
+        assert.equal(result.status === 0, expected, result.stderr);
+      });
+    }
+  }
+});
+
 test("production updates correlate requests, verify the candidate, and accept current GitHub installation tokens", t => {
   const { spawnSync } = require("node:child_process");
   if (spawnSync("php", ["-v"]).status !== 0) return t.skip("PHP CLI is unavailable");
   const result = spawnSync("php", ["test/fixtures/production-updates.php"], { cwd: root, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.match(result.stdout, /production update assertions passed/);
+});
+
+test("Production CI observer binds public and private evidence to the applied App context", t => {
+  if (spawnSync("php", ["-v"]).status !== 0) return t.skip("PHP CLI is unavailable");
+  const result = spawnSync("php", ["test/fixtures/production-ci-observer.php"], { cwd: root, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.match(result.stdout, /production CI observer public\/private assertions passed/);
+
+  const denied = spawnSync("php", ["scripts/production-ci-observer.php"], {
+    cwd: root,
+    env: { ...process.env, SSH_ORIGINAL_COMMAND: "deploy" },
+    encoding: "utf8"
+  });
+  assert.equal(denied.status, 2, denied.stderr);
+  assert.equal(JSON.parse(denied.stdout).error.reason, "observer_command_denied");
 });
 
 test("production setup errors retain the failing detail without returning raw host diagnostics", () => {
@@ -351,7 +455,9 @@ test("real SSH wrapper preserves a partial history error while setup reads and r
     runs: [],
     error: { step: "read_deploy", reason: "repository_moved", httpStatus: 301 }
   };
-  const { service, commands } = loadWithSsh([{ body: history }, { body: setupFixture() }]);
+  const resolved = setupFixture();
+  resolved.setup.canDirectSetup = false;
+  const { service, commands } = loadWithSsh([{ body: history }, { body: resolved }]);
   const [receivedHistory, setup, sharedSetup] = await Promise.all([
     service.run("production-status"),
     service.readSetup(),
@@ -359,6 +465,7 @@ test("real SSH wrapper preserves a partial history error while setup reads and r
   ]);
   assert.equal(receivedHistory.error.httpStatus, 301);
   assert.strictEqual(setup, sharedSetup);
+  assert.equal(setup.setup.canDirectSetup, false);
   assert.equal(setup.setup.canActivate, true);
   assert.equal(setup.setup.check.url, "https://github.com/" + canonical + "/actions/runs/23");
   assert.equal(setup.setup.check.steps.length, 1);
@@ -366,6 +473,42 @@ test("real SSH wrapper preserves a partial history error while setup reads and r
   assert.doesNotMatch(JSON.stringify(setup), /private-fixture-value|untrusted/);
   assert.equal(commands.filter(command => command === "production-setup-status").length, 1);
   assert.strictEqual(await service.readSetup(), setup);
+});
+
+test("setup read preserves a retained profile and the host-confirmed activation receipt", async () => {
+  const fixture = {
+    ...setupFixture(5),
+    identity: { status: "current", configuredName: canonical, canonicalName: canonical }
+  };
+  const previous = { repository: canonical, revision: 4, expiresAt: 9000 };
+  Object.assign(fixture.setup, {
+    sha: "e".repeat(40),
+    runId: 23,
+    attempt: 2,
+    check: null,
+    restorableProfile: { ...previous, secret: "not-public" },
+    restore: true,
+    activationPending: true,
+    activationReason: "activation_reconcile_required"
+  });
+  const { service } = loadWithSsh([{ body: fixture }]);
+  const { setup } = await service.readSetup();
+  assert.equal(setup.status, "verified_waiting_activation");
+  assert.equal(setup.canActivate, true);
+  assert.equal(setup.restore, true);
+  assert.deepEqual({ ...setup.restorableProfile }, previous);
+  assert.equal(setup.runId, 23);
+  assert.equal(setup.attempt, 2);
+
+  const invalid = {
+    ...fixture,
+    setup: { ...fixture.setup, attempt: null, restorableProfile: { ...previous, repository: oldRepository } }
+  };
+  const { service: rejected } = loadWithSsh([{ body: invalid }]);
+  const observation = (await rejected.readSetup()).setup;
+  assert.equal(observation.canActivate, false);
+  assert.equal(observation.status, "running");
+  assert.equal(observation.restorableProfile, null);
 });
 
 test("SSH transport rejects nonzero exits, invalid envelopes and errors on mutations", async () => {
@@ -446,12 +589,22 @@ test("setup API requires recent authentication, both write grants and a bounded 
   };
 
   let commands = 0;
+  const actor = "a".repeat(24);
+  const stageRequest = "b".repeat(32);
   t.mock.method(permissions, "can", (user, grant) => user.grants.includes(grant));
   t.mock.method(services.audit, "record", async () => true);
   t.mock.method(services.systemUpdates, "productionAction", async command => {
     commands++;
-    assert.equal(command, "production-setup activate " + canonical + " " + candidateId);
-    return setupFixture(2, "active");
+    if (command.startsWith("production-setup activate ")) {
+      assert.equal(command, "production-setup activate " + canonical + " " + candidateId);
+      return setupFixture(2, "active");
+    }
+    if (command.startsWith("production-setup restore ")) {
+      assert.equal(command, "production-setup restore fixture-lab/retained " + stageRequest + " 8 " + actor + " 5");
+      return setupFixture(4, "dispatch_pending");
+    }
+    assert.equal(command, "production-setup stage " + canonical + " " + stageRequest + " " + actor + " 5");
+    return setupFixture(3, "dispatch_pending");
   });
   t.mock.method(services.systemUpdates, "readSetup", async () => ({ version: 2, setup: null }));
   t.mock.method(require("../../services/adminDeviceTrust"), "authorize", async () => true);
@@ -502,6 +655,35 @@ test("setup API requires recent authentication, both write grants and a bounded 
   await call(post, { ...writeRequest, user }, result);
   assert.equal(result.value.setup.status, "active");
   assert.equal(commands, 1);
+  const verifiedIp = "192.0.2.22";
+  const verifiedBody = { ...body, action: "stage", requestId: stageRequest, sourceRevision: 5, actor: "c".repeat(24) };
+  const verifiedUser = { ...user, _id: actor };
+  await assert.rejects(
+    call(
+      post,
+      { ...writeRequest, ip: verifiedIp, user: verifiedUser, body: { ...verifiedBody, action: "replace" } },
+      response()
+    ),
+    error => error.statusCode === 400
+  );
+  await assert.rejects(
+    call(
+      post,
+      { ...writeRequest, ip: verifiedIp, user: verifiedUser, body: { ...verifiedBody, sourceRevision: "5" } },
+      response()
+    ),
+    error => error.statusCode === 400
+  );
+  const staged = response();
+  await call(post, { ...writeRequest, ip: verifiedIp, user: verifiedUser, body: verifiedBody }, staged);
+  assert.equal(staged.value.setup.status, "dispatch_pending");
+  assert.equal(staged.code, 202);
+  const restoring = response();
+  const restoreBody = { ...verifiedBody, action: "restore", restoreRevision: 8, repository: "fixture-lab/retained" };
+  await call(post, { ...writeRequest, ip: verifiedIp, user: verifiedUser, body: restoreBody }, restoring);
+  assert.equal(restoring.value.setup.status, "dispatch_pending");
+  assert.equal(restoring.code, 202);
+  assert.equal(commands, 3);
 });
 
 test("GitHub App configuration validates writes and strips credential values from read state", () => {
@@ -536,13 +718,34 @@ test("GitHub App configuration validates writes and strips credential values fro
     "production-app apply",
     "production-app restore",
     "production-profiles preview",
-    "production-profiles cleanup"
+    "production-profiles cleanup",
+    "production-setup restore lab/retained " + "b".repeat(32) + " 8 " + "a".repeat(24) + " 5",
+    "production-source read " + "a".repeat(24),
+    "production-source verify-current " + "a".repeat(24) + " " + "b".repeat(32),
+    "production-source prepare-transition " + "a".repeat(24) + " 1 " + "b".repeat(32),
+    "production-source check-destination " + "a".repeat(24) + " 1 " + "b".repeat(32),
+    "production-source check-actions " + "a".repeat(24) + " 1 " + "b".repeat(32),
+    "production-source discard " + "a".repeat(24) + " 0 " + "c".repeat(32),
+    "production-source save " + "a".repeat(24) + " 0 " + "c".repeat(32) + " draft 456 " + "f".repeat(64),
+    "production-repositories active " + "a".repeat(24) + " 1",
+    "production-repositories draft " + "a".repeat(24) + " 1 987654321"
   ])
     assert.equal(host.allowed(command), true);
   for (const command of [
     "production-app read /etc/passwd",
     "production-app save;id",
-    "production-profiles cleanup all"
+    "production-profiles cleanup all",
+    "production-setup restore lab/retained " + "b".repeat(32) + " 8 " + "a".repeat(24) + " 0",
+    "production-source activate " + "a".repeat(24) + " 0 " + "c".repeat(32),
+    "production-source verify-current " + "a".repeat(24) + " " + "b".repeat(32) + " extra",
+    "production-source prepare-transition " + "a".repeat(24) + " 0 " + "b".repeat(32),
+    "production-source check-destination " + "a".repeat(24) + " 0 " + "b".repeat(32),
+    "production-source check-actions " + "a".repeat(24) + " 0 " + "b".repeat(32),
+    "production-source check-actions " + "a".repeat(24) + " 1 " + "b".repeat(32) + " 908",
+    "production-source save " + "a".repeat(24) + " 0 " + "c".repeat(32) + " active 456",
+    "production-source discard " + "a".repeat(24) + " 0 " + "c".repeat(32) + " active 456 " + "f".repeat(64),
+    "production-repositories legacy " + "a".repeat(24) + " 1",
+    "production-repositories draft " + "a".repeat(24) + " 1 123;id"
   ])
     assert.equal(host.allowed(command), false);
 });
@@ -553,4 +756,26 @@ test("GitHub App vault uses atomic revisions and protected profile cleanup survi
   const result = spawnSync("php", ["test/fixtures/production-app-profiles.php"], { cwd: root, encoding: "utf8" });
   assert.equal(result.status, 0, result.stderr || result.stdout);
   assert.ok(JSON.parse(result.stdout).assertions >= 30);
+});
+
+test("a Public destination accepts only its approved repository, SHA, runner scope and Actions operation", t => {
+  if (spawnSync("php", ["-v"]).status !== 0) return t.skip("PHP CLI is unavailable");
+  const result = spawnSync("php", ["test/fixtures/production-app-profiles.php", "--public-destination"], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 15000
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout || result.error?.message);
+  assert.ok(JSON.parse(result.stdout).assertions >= 30);
+});
+
+test("approved Public and Private sources are fenced at activation, restore and the host Deploy gate", t => {
+  if (spawnSync("php", ["-v"]).status !== 0) return t.skip("PHP CLI is unavailable");
+  const result = spawnSync("php", ["test/fixtures/production-scoped-release.php"], {
+    cwd: root,
+    encoding: "utf8",
+    timeout: 15000
+  });
+  assert.equal(result.status, 0, result.stderr || result.stdout || result.error?.message);
+  assert.ok(JSON.parse(result.stdout).assertions >= 80);
 });

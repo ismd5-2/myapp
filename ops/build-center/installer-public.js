@@ -41,6 +41,8 @@ function installerPublicResponse(req, res, pathname, root = ROOT) {
   let relative;
   if (pathname === "/install.sh") relative = "bootstrap.sh";
   else if (pathname === "/quangit-installer/client.py") relative = "online_install.py";
+  else if (/^\/quangit-installer\/tools\/cosign-\d{1,3}\.\d{1,3}\.\d{1,3}-linux-amd64$/.test(pathname))
+    relative = pathname.slice("/quangit-installer/".length);
   else if (pathname === "/quangit-installer/latest.json") relative = "latest.json";
   else {
     const match = /^\/quangit-installer\/releases\/([a-f0-9]{40})\/([a-zA-Z.-]+)$/.exec(pathname);
@@ -59,13 +61,18 @@ function installerPublicResponse(req, res, pathname, root = ROOT) {
     }
     fd = fs.openSync(current, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
     const info = fs.fstatSync(fd);
-    const limit = relative.endsWith(".zip") ? 12 * 1024 ** 3 : 4 * 1024 * 1024;
+    const limit = relative.startsWith("tools/")
+      ? 192 * 1024 * 1024
+      : relative.endsWith(".zip")
+        ? 12 * 1024 ** 3
+        : 4 * 1024 * 1024;
     if (!info.isFile() || info.size < 1 || info.size > limit) {
       fs.closeSync(fd);
       return reply(404, "Installer file not found\n");
     }
     res.setHeader("Content-Length", info.size);
     if (relative.endsWith(".zip")) res.setHeader("Content-Type", "application/zip");
+    if (relative.startsWith("tools/")) res.setHeader("Content-Type", "application/octet-stream");
     res.writeHead(200);
     if (req.method === "HEAD") {
       fs.closeSync(fd);

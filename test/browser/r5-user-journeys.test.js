@@ -155,6 +155,7 @@ test(
           await services.config.set("require_email_verification", true, "boolean");
           const registrationContext = await browser.createBrowserContext();
           const registration = await registrationContext.newPage();
+          await registration.setCookie({ name: "qit_cookie_consent", value: "v1_necessary", url: base });
           registration.on("pageerror", error => errors.push(error.message));
           await registration.setViewport({ width: 390, height: 844 });
           const input = (selector, value) =>
@@ -174,11 +175,12 @@ test(
             await input('[name="password"]', password);
             await input('[name="confirm-password"]', password);
             await registration.locator('[name="privacyConsent"]').click();
-            const registered = registration.waitForResponse(response => response.url().endsWith("/api/auth/register"));
-            const navigation = registration.waitForNavigation({ waitUntil: "domcontentloaded" });
-            await registration.locator('#kt_sign_up_form [type="submit"]').click();
-            assert.equal((await registered).status(), 201);
-            await navigation;
+            const [registered] = await Promise.all([
+              registration.waitForResponse(response => response.url().endsWith("/api/auth/register")),
+              registration.waitForNavigation({ waitUntil: "domcontentloaded" }),
+              registration.locator('#kt_sign_up_form [type="submit"]').click()
+            ]);
+            assert.equal(registered.status(), 201);
             assert.equal(new URL(registration.url()).pathname, "/auth/verify-email");
             const link = delivery.find(item => item.kind === "verification").variables.link;
             const verified = registration.waitForResponse(response =>
@@ -348,11 +350,11 @@ test(
           const adminPage = await adminContext.newPage();
           adminPage.on("pageerror", error => errors.push(error.message));
           const session = await services.auth.createSession(admin, { ip: "127.0.0.1", get: () => "R5 Admin browser" });
-          await adminPage.setCookie(...(await sessionCookies(base, session.token)), {
-            name: "lang",
-            value: "en",
-            url: base
-          });
+          await adminPage.setCookie(
+            ...(await sessionCookies(base, session.token)),
+            { name: "lang", value: "en", url: base },
+            { name: "qit_cookie_consent", value: "v1_necessary", url: base }
+          );
           await adminPage.setRequestInterception(true);
           const mutations = [];
           adminPage.on("request", request => {
@@ -400,16 +402,19 @@ test(
               await adminPage.evaluate(() => document.body.scrollWidth <= document.documentElement.clientWidth + 1)
             );
             const menuAction = async key => {
-              await adminPage.mouse.move(0, 0);
-              await adminPage.locator("[data-admin-panel] .dropdown-toggle").click();
-              const label = await adminPage.evaluate(key => App.t(key), key);
-              await adminPage
-                .locator(
-                  'xpath///*[@data-admin-panel]//*[contains(@class,"dropdown-item") and normalize-space(.)=' +
-                    JSON.stringify(label) +
-                    "]"
-                )
-                .click();
+              await adminPage.$eval("[data-admin-panel] .dropdown-toggle", button => button.click());
+              await adminPage.waitForFunction(
+                key => {
+                  const entry = [...document.querySelectorAll(".dropdown-menu.show .dropdown-item")].find(
+                    item => item.textContent.trim() === App.t(key)
+                  );
+                  if (!entry || entry.closest("[inert]")) return false;
+                  entry.click();
+                  return true;
+                },
+                {},
+                key
+              );
             };
             await menuAction("frontend.admin_operations.view_email_details");
             await adminPage.waitForSelector("#email-outbox-detail-modal.show");

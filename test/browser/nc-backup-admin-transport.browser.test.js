@@ -8,7 +8,7 @@ const test = require("node:test"),
   puppeteer = require("puppeteer-core");
 const { sessionCookies } = require("../helpers/core-client");
 test(
-  "real Admin 260 MiB upload keeps CSRF/device/permission gates and resumes after the actual dynamic quota",
+  "real 260 MiB backup upload with delegated access keeps CSRF/device/permission gates and resumes after the dynamic quota",
   { timeout: 420000 },
   async () => {
     assert.equal(process.env.MONGO_URI, "mongodb://127.0.0.1:27017/app_ci");
@@ -39,11 +39,12 @@ test(
       ]);
       await services.config.load();
       const user = await User.create({
-        username: "nc_admin_transfer",
-        name: "Admin upload fixture",
-        email: "nc-admin-transfer@example.invalid",
+        username: "nc_backup_operator",
+        name: "Backup operator fixture",
+        email: "nc-backup-operator@example.invalid",
         passwordHash: "unused",
-        role: "admin",
+        role: "user",
+        permissions: { admin: ["backups.read", "backups.upload"] },
         settings: { loginAlerts: false }
       });
       const session = await services.auth.createSession(user, {
@@ -118,7 +119,7 @@ test(
       );
       assert.deepEqual(errors, []);
       const report = {
-        scope: "real-admin-browser-csrf-device-grants-and-quota",
+        scope: "real-backup-operator-browser-csrf-device-grants-and-quota",
         bytes,
         creates: created,
         acknowledgedBytes: finalOffset,

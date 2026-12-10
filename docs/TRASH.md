@@ -67,9 +67,10 @@ Chỉ admin với xác thực gần đây có thể đưa vai trò không phải
 
 ## Khu cách ly backup Local (TR7)
 
-- Trong Admin → Sao lưu, thao tác đưa backup Local vào thùng rác đổi tên cả thư mục trên cùng filesystem. Tệp và manifest được giữ nguyên. Hệ thống kiểm ID thư mục, giữ lại bản mới nhất, bản Local có kết quả xác minh gần nhất và bản đang được recovery job bảo vệ. Request yêu cầu xác thực gần đây cùng quyền `backups.delete` và `trash.write`.
-- Khôi phục từ thùng rác yêu cầu `backups.restore` và `trash.write`, kiểm tra trùng ID rồi chuyển thư mục về danh sách. Kiểm tra toàn vẹn chạy khi dùng backup để phục hồi dữ liệu.
-- Xóa vĩnh viễn Local thủ công sau ít nhất 30 ngày yêu cầu xác thực gần đây, `backups.delete`, `trash.write` và xác nhận handle. Hệ thống kiểm lại bản mới hơn đã qua xác minh độc lập, recovery job đang bảo vệ và ID trùng. Hệ thống ghi audit rồi đổi tên thư mục sang `.backup-purging-` trước khi xóa. Bản bị gián đoạn ở bước này vẫn hiện trạng thái chờ xóa vĩnh viễn. Retention backup đang hoạt động bỏ qua các thư mục cách ly.
+- Trong **Admin → Sao lưu**, từng dòng hiển thị lý do bảo vệ bản mới nhất, bản Local được xác minh gần nhất và bản đang dùng cho tác vụ phục hồi. **Xác minh bản sao lưu thay thế** chạy xác minh cách ly cho bản mới nhất qua Trung tâm tác vụ. Biên nhận cũ thiếu dấu nhận dạng tệp hoặc có tệp đã thay đổi cần được xác minh lại.
+- **Chuyển vào thùng rác** yêu cầu xác thực gần đây, `backups.delete` và `trash.write`. Trong khóa thao tác backup, máy chủ đối chiếu biên nhận có chữ ký và metadata tệp của bản thay thế rồi đổi tên thư mục trên cùng filesystem. Kiểm tra metadata phát hiện thay đổi tệp quan sát được. Việc xác minh nội dung dùng quy trình kiểm tra đầy đủ.
+- Thùng rác đang mở tự cập nhật. **Hoàn tác** và **Khôi phục** đưa thư mục về danh sách Local sau khi kiểm tra trùng ID và toàn vẹn. Hai thao tác yêu cầu xác thực gần đây, `backups.restore` và `trash.write`. Phục hồi cơ sở dữ liệu và mã nguồn dùng quy trình Backup Recovery riêng.
+- Xóa vĩnh viễn Local thủ công sau ít nhất 30 ngày yêu cầu xác thực gần đây, `backups.delete`, `trash.write` và xác nhận handle. Hệ thống kiểm tra đầy đủ bản thay thế và biên nhận, rồi ghi audit trước khi đổi tên sang `.backup-purging-` và xóa. Bản bị gián đoạn ở bước này vẫn hiện trạng thái chờ xóa vĩnh viễn. Retention backup đang hoạt động bỏ qua thư mục cách ly.
 
 
 ## Khu cách ly Cloudflare R2

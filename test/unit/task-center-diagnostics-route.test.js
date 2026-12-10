@@ -8,9 +8,9 @@ const router = fs.readFileSync("routers/admin.js", "utf8");
 
 test("diagnostics ZIP route generates per request, audits before response, and disables caching", () => {
   const start = router.indexOf('router.get("/system/tasks/:id/diagnostics.zip"');
-  const end = router.indexOf('\nrouter.post("/system/tasks/:id/actions/:action"', start);
-  assert.ok(start >= 0 && end > start, "ZIP route must be explicit and bounded by its next route");
-  const handler = router.slice(start, end);
+  const nextRoute = router.slice(start).search(/\nrouter\.post\(\s*"\/system\/tasks\/:id\/actions\/:action"/);
+  assert.ok(start >= 0 && nextRoute > 0, "ZIP route must be explicit and bounded by its next route");
+  const handler = router.slice(start, start + nextRoute);
   assert.match(handler, /readModel\.diagnostics\(\{ user: req\.user, id: req\.params\.id \}\)/);
   assert.match(handler, /diagnosticsArchive\.build\(result\)/);
   assert.match(handler, /services\.audit\.record\(req/);

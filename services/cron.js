@@ -10,6 +10,7 @@ const tmproxy = require("./tmproxy");
 const schedule = require("./cronSchedule");
 const logger = require("./logger");
 const systemTasks = require("./systemTasks");
+const liveChecks = require("./tasks/liveChecks");
 const retention = require("./retention");
 let timer = null;
 let ticking = false;
@@ -65,7 +66,8 @@ async function recoverExpired() {
           startedAt: job.runStartedAt || job.updatedAt || now,
           finishedAt: now,
           durationMs: Math.max(0, now - (job.runStartedAt || job.updatedAt || now))
-        }
+        },
+        $unset: { taskCenterProgress: "" }
       },
       { upsert: true }
     );
@@ -85,9 +87,11 @@ async function recoverExpired() {
           status: "interrupted",
           finishedAt: now,
           message: "Completion evidence unavailable; inspect linked system task"
-        }
+        },
+        $unset: { taskCenterProgress: "" }
       }
     );
+    if (run.trigger === "scheduled") liveChecks.notify("live_cron_finished");
   }
 }
 
@@ -219,23 +223,29 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
       snapshot: { schedule: locked.schedule, cleanup: locked.cleanup, misfirePolicy: locked.misfirePolicy }
     });
     try {
-      taskHandle = await systemTasks.start({
-        kind: "cron",
-        title: locked.name,
-        actor: request?.user?._id || null,
-        metadata: { jobId: String(locked._id), runId, task: locked.task }
-      });
-      await CronRun.updateOne({ _id: history._id }, { $set: { systemTaskId: taskHandle.id } });
-      onStarted?.({ runId, taskId: taskHandle.id, jobId: String(locked._id), status: "running" });
+      if (scheduled) liveChecks.notify("live_cron_started");
+      else {
+        taskHandle = await systemTasks.start({
+          kind: "cron",
+          title: locked.name,
+          actor: request?.user?._id || null,
+          metadata: { jobId: String(locked._id), runId, task: locked.task }
+        });
+        await CronRun.updateOne({ _id: history._id }, { $set: { systemTaskId: taskHandle.id } });
+      }
+      const displayedTask = taskHandle || liveChecks.scheduledRun(history._id);
+      onStarted?.({ runId, taskId: displayedTask.id, jobId: String(locked._id), status: "running" });
       assertLease();
       if (locked.task === "disaster_recovery_drill") {
         const source = require("./backupOffsite").settings().enabled ? "offsite" : "local";
         response = JSON.stringify(await require("./disasterRecovery").drill({ source, scheduled: true }));
       } else if (locked.task === "backup_verify") {
+        await displayedTask.update({ stage: "backup_verifying" });
         const latest = (await backup.list())[0];
         if (!latest) throw new Error("No backup available to verify");
         response = JSON.stringify(await require("./backupVerification").verify(latest.id));
       } else if (locked.task === "backup") {
+        await displayedTask.update({ stage: "backup_exporting" });
         await backup.create({ cronJobId: String(locked._id), request });
         locked.lastHttpStatus = null;
       } else if (locked.task === "http") {
@@ -250,9 +260,10 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
           locked.task
         )
       ) {
+        await displayedTask.update({ stage: "retention_running" });
         const result = await retention.runByTask(locked.task, {
           assert: assertLease,
-          taskId: taskHandle.id,
+          taskId: displayedTask.id,
           actor: request?.user?._id
         });
         locked.cleanup = locked.cleanup || {};
@@ -260,9 +271,11 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
         locked.lastHttpStatus = null;
         response = JSON.stringify(result);
       } else if (locked.task === "retention_cleanup") {
+        await displayedTask.update({ stage: "retention_running" });
         const result = await retention.runCore({
           assert: assertLease,
-          taskId: taskHandle.id,
+          report: progress => displayedTask.update(progress),
+          taskId: displayedTask.id,
           actor: request?.user?._id
         });
         locked.lastHttpStatus = null;
@@ -349,9 +362,11 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
             response: response.slice(0, 1048576),
             startedAt,
             finishedAt: locked.lastRunAt
-          }
+          },
+          $unset: { taskCenterProgress: "" }
         }
       );
+      if (scheduled) liveChecks.notify("live_cron_finished");
       await require("./cronHistory").prune(locked._id);
     } catch (historyError) {
       logger.error("cron.history_failed", { jobId: String(locked._id), error: historyError.message });

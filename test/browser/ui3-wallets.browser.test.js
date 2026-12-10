@@ -31,7 +31,12 @@ test(
         { key: "analytics_enabled", value: false, type: "boolean" },
         { key: "single_login_session", value: false, type: "boolean" },
         { key: "site_url", value: base, type: "string" },
-        { key: "site_language", value: "vi", type: "string" }
+        { key: "site_language", value: "vi", type: "string" },
+        {
+          key: "table_presentation",
+          value: { tables: { "admin.wallets": { mode: "scroll", batchSize: 10 } } },
+          type: "object"
+        }
       ]);
       await services.config.load();
       services.realtime.init(server);
@@ -76,21 +81,20 @@ test(
       const first = await page.evaluate(
         sel => ({
           count: document.querySelectorAll(sel).length,
-          remote: document.querySelector(sel).closest("table").dataset.appInfiniteRemote,
-          ui: typeof App.ui.remoteTable
+          managed: !!document.querySelector('[data-table-id="admin.wallets"]'),
+          ui: typeof App.ui.dataTable
         }),
         row
       );
       assert.equal(first.ui, "function");
-      assert.equal(first.remote, "1");
+      assert.equal(first.managed, true);
       assert.ok(first.count >= 10 && first.count <= 20, "initial viewport auto-prefetch may start second page");
       assert.ok(requests.some(url => url.includes("page=1") && url.includes("limit=10")));
 
-      for (let tries = 0; tries < 3; tries++) {
-        await page.$eval(row, element => element.scrollIntoView({ block: "end" }));
-        await page.mouse.wheel({ deltaY: 1300 });
-        await new Promise(resolve => setTimeout(resolve, 350));
-      }
+      await page.$eval(row, element => {
+        const viewport = element.closest(".table-responsive");
+        viewport.scrollTop = viewport.scrollHeight;
+      });
       await page.waitForFunction(() => document.querySelectorAll("[data-wallet-user]").length > 10, { timeout: 14000 });
       assert.ok(
         requests.some(url => url.includes("page=2")),
@@ -113,11 +117,11 @@ test(
       assert.ok(requests.some(url => url.includes("page=1") && url.includes("search=ui3_wallet_26")));
       const final = await page.evaluate(() => ({
         count: document.querySelectorAll("[data-wallet-user]").length,
-        remote: document.querySelector("[data-wallet-user]").closest("table").dataset.appInfiniteRemote,
+        managed: !!document.querySelector('[data-table-id="admin.wallets"]'),
         overflow: document.documentElement.scrollWidth > innerWidth + 1
       }));
       assert.equal(final.count, 1);
-      assert.equal(final.remote, "1");
+      assert.equal(final.managed, true);
       assert.equal(final.overflow, false);
       assert.deepEqual(errors, []);
       await page.close();

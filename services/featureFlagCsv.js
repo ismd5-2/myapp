@@ -3,7 +3,7 @@
 const AppError = require("./appError");
 const headers = ["key", "name", "description", "enabled", "rollout"];
 
-function parse(source, maxBytes, maxRows) {
+function parseRows(source, maxBytes, maxRows) {
   if (typeof source !== "string" || Buffer.byteLength(source) > maxBytes) throw new AppError(413, "errors.validation");
   const csv = source.replace(/^\uFEFF/, "").replace(/\r\n?/g, "\n");
   const rows = [];
@@ -44,6 +44,13 @@ function parse(source, maxBytes, maxRows) {
   }
   if (quoting) return { rows: [], errors: [{ row, error: "csv_syntax" }] };
   pushRow();
+  return { rows, errors: [] };
+}
+
+function parse(source, maxBytes, maxRows) {
+  const parsed = parseRows(source, maxBytes, maxRows);
+  if (parsed.errors.length) return parsed;
+  const { rows } = parsed;
   const header = rows.shift();
   if (header?.values.length !== headers.length || !headers.every((value, i) => value === header.values[i].trim()))
     return { rows: [], errors: [{ row: header?.row ?? 1, error: "csv_header" }] };
@@ -69,4 +76,4 @@ function parse(source, maxBytes, maxRows) {
   return { rows: valid, errors };
 }
 
-module.exports = { parse };
+module.exports = { parse, parseRows };

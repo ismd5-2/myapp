@@ -5,7 +5,7 @@ const smoke = require("../services/releaseSmoke");
 const identity = require("../services/releaseIdentity");
 const cache = require("../services/cache");
 const realtimeCluster = require("../services/realtimeCluster");
-const { requestJson } = require("../services/authHttp");
+const internalReadiness = require("../services/internalReadiness");
 
 function arg(name) {
   const index = process.argv.indexOf(name);
@@ -28,9 +28,7 @@ async function main() {
 
   if (command === "deploy-check") {
     identity.assertExpected(arg("--sha"));
-    const { data } = await requestJson("http://127.0.0.1:3000/api/system/ready");
-    if (!data.ready || data.release?.releaseSha !== identity.current().releaseSha)
-      throw new Error("release_readiness_mismatch");
+    await internalReadiness.assertReady(identity.current().releaseSha);
     const result = await smoke.runRequired();
     process.stdout.write(
       JSON.stringify({ ...result, state: result.status === "pass" ? "awaiting_browser" : "failed" }) + "\n"

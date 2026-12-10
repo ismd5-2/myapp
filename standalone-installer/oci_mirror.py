@@ -12,6 +12,7 @@ import os
 from pathlib import Path
 import re
 import tarfile
+import tempfile
 import urllib.parse
 import urllib.request
 import urllib.error
@@ -19,9 +20,9 @@ import sys
 import fcntl
 import secrets
 
-_OWNER = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp").split("/", 1)[0]
-IMAGE = "ghcr.io/" + _OWNER + "/quangit-standalone"
-REPOSITORY = _OWNER + "/quangit-standalone"
+from oci_release import IMAGE_NAME as IMAGE
+
+REPOSITORY = IMAGE.removeprefix("ghcr.io/")
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 MANIFEST_TYPES = {
     "application/vnd.oci.image.index.v1+json",
@@ -115,14 +116,26 @@ def inspect_layout(root: Path, digest: str) -> dict:
 
 
 class Registry:
-    def __init__(self, actor, credential):
-        if not actor or not credential:
-            raise MirrorError("Configured registry credential required")
-        auth = base64.b64encode((actor + ":" + credential).encode()).decode()
-        query = urllib.parse.urlencode({"service": "ghcr.io", "scope": "repository:" + REPOSITORY + ":pull"})
-        request = urllib.request.Request(
-            "https://ghcr.io/token?" + query, headers={"Authorization": "Basic " + auth}
-        )
+    def __init__(self, actor=None, credential=None, *, image=None):
+        self.repository = REPOSITORY
+        service = self.host = "ghcr.io"
+        token_url = "https://ghcr.io/token"
+        headers = {}
+        if image is not None:
+            match = re.fullmatch(r"(?:docker.io/)?(library/(?:mongo|redis))@sha256:[a-f0-9]{64}", image)
+            if not match:
+                raise MirrorError("Only pinned official MongoDB and Redis images can use the public Docker registry")
+            self.repository = match[1]
+            self.host = "registry-1.docker.io"
+            service = "registry.docker.io"
+            token_url = "https://auth.docker.io/token"
+        elif actor and credential:
+            auth = base64.b64encode((actor + ":" + credential).encode()).decode()
+            headers = {"Authorization": "Basic " + auth}
+        elif actor or credential:
+            raise MirrorError("Registry actor and credential must be configured together")
+        query = urllib.parse.urlencode({"service": service, "scope": f"repository:{self.repository}:pull"})
+        request = urllib.request.Request(token_url + "?" + query, headers=headers)
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=30) as response:
             self.token = json.loads(response.read(65536)).get("token")
         if not self.token:
@@ -131,7 +144,7 @@ class Registry:
     def download(self, kind, digest, destination, expected=None):
         if kind not in ("manifests", "blobs") or not DIGEST.fullmatch(digest):
             raise MirrorError("Invalid registry read")
-        url = "https://ghcr.io/v2/" + REPOSITORY + "/" + kind + "/" + digest
+        url = f"https://{getattr(self, 'host', 'ghcr.io')}/v2/{getattr(self, 'repository', REPOSITORY)}/{kind}/{digest}"
         headers = {"Authorization": "Bearer " + self.token, "Accept": ", ".join(sorted(MANIFEST_TYPES))}
         opener = urllib.request.build_opener(NoRedirect())
         response = None
@@ -220,14 +233,22 @@ def export(registry, digest: str, output: Path) -> dict:
     return report
 
 
-def stage_mirror(layout: Path, digest: str, commit: str, public_root: Path) -> dict:
+def write_archive(layout: Path, destination: Path) -> None:
+    with tarfile.open(destination, "x:gz", compresslevel=1) as archive:
+        for file in sorted(layout.rglob("*")):
+            if file.is_file():
+                archive.add(file, arcname=str(file.relative_to(layout)), recursive=False)
+
+
+def stage_mirror(layout: Path, digest: str, commit: str, public_root: Path, *, service="app") -> dict:
     """Stage a previously approved image; does not enable the installer channel.
 
     The caller verifies the sealed release and both GitHub provenance bundles.
     Only registered, digest-verified content becomes reachable by the reader.
     """
     if (
-        not re.fullmatch(r"[a-f0-9]{40}", commit)
+        service not in {"app", "mongodb", "redis"}
+        or not re.fullmatch(r"[a-f0-9]{40}", commit)
         or public_root.resolve() != public_root
         or public_root.is_symlink()
         or not public_root.is_dir()
@@ -239,23 +260,29 @@ def stage_mirror(layout: Path, digest: str, commit: str, public_root: Path) -> d
     release = public_root / "releases" / commit
     if not release.is_dir() or release.is_symlink() or (public_root / "releases").is_symlink():
         raise MirrorError("Previously verified release directory required")
-    destination = release / "oci"
-    destination.mkdir(mode=0o755)
-    destination.chmod(0o755)
-    blobs = destination / "blobs/sha256"
-    blobs.mkdir(parents=True, mode=0o755)
-    (destination / "blobs").chmod(0o755)
-    blobs.chmod(0o755)
-    for subject in graph["blobs"]:
-        name = subject.split(":", 1)[1]
-        with (layout / "blobs/sha256" / name).open("rb") as source, (blobs / name).open("xb") as output:
-            for chunk in iter(lambda: source.read(1024 * 1024), b""):
-                output.write(chunk)
-            os.fchmod(output.fileno(), 0o644)
-    inspect_layout(destination, digest)  # verify copied bytes before registration
+    dirname = "oci" if service == "app" else "oci-" + service
+    destination = release / dirname
     lock = os.open(public_root / ".registry-publish.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
     try:
         fcntl.flock(lock, fcntl.LOCK_EX)
+        if destination.is_symlink():
+            raise MirrorError("Registry release layout symlink rejected")
+        if not destination.exists():
+            with tempfile.TemporaryDirectory(prefix=".oci-stage-", dir=release) as work:
+                stage = Path(work) / "oci"
+                blobs = stage / "blobs/sha256"
+                blobs.mkdir(parents=True, mode=0o755)
+                for directory in (stage, stage / "blobs", blobs):
+                    directory.chmod(0o755)
+                for subject in graph["blobs"]:
+                    name = subject.split(":", 1)[1]
+                    with (layout / "blobs/sha256" / name).open("rb") as source, (blobs / name).open("xb") as output:
+                        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                            output.write(chunk)
+                        os.fchmod(output.fileno(), 0o644)
+                inspect_layout(stage, digest)
+                stage.rename(destination)
+        inspect_layout(destination, digest)
         target = public_root / "registry.json"
         if target.is_symlink():
             raise MirrorError("Registry inventory symlink rejected")
@@ -274,7 +301,10 @@ def stage_mirror(layout: Path, digest: str, commit: str, public_root: Path) -> d
             previous = current["blobs"].get(subject)
             if previous and previous.get("size") != item["size"]:
                 raise MirrorError("Existing immutable blob size changed")
-            current["blobs"].setdefault(subject, {"commit": commit, "size": item["size"]})
+            record = {"commit": commit, "size": item["size"]}
+            if service != "app":
+                record["layout"] = dirname
+            current["blobs"].setdefault(subject, record)
         for subject, kind in graph["manifests"].items():
             if subject in current["manifests"] and current["manifests"][subject] != kind:
                 raise MirrorError("Existing immutable manifest type changed")
@@ -300,35 +330,21 @@ def main():
     parser = argparse.ArgumentParser(description="Read-only export of exact attested Application image")
     parser.add_argument("--image", required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument("--archive", type=Path, help="Also write a new gzip archive of the verified OCI graph")
     args = parser.parse_args()
     os.umask(0o077)
     if not args.image.startswith(IMAGE + "@") or not DIGEST.fullmatch(args.image[len(IMAGE) + 1 :]):
         raise MirrorError("Only the approved immutable app repository may be exported")
-    if (
-        not args.output.is_absolute()
-        or args.output.resolve() != args.output
-        or args.output.exists()
-        or args.archive.exists()
-    ):
+    paths = [args.output] if args.archive is None else [args.output, args.archive]
+    if any(not path.is_absolute() or path.resolve() != path or path.exists() for path in paths):
         raise MirrorError("Export paths must be new and absolute")
     registry = Registry(os.environ.get("GITHUB_ACTOR"), os.environ.get("GH_TOKEN"))
     report = export(registry, args.image.split("@", 1)[1], args.output)
-    with tarfile.open(args.archive, "x:gz", compresslevel=1) as archive:
-        for p in sorted(args.output.rglob("*")):
-            if p.is_file():
-                archive.add(p, arcname=str(p.relative_to(args.output)), recursive=False)
-    report["archiveSha256"] = sha_file(args.archive)
-    print(
-        json.dumps(
-            {
-                "rootDigest": report["rootDigest"],
-                "totalBytes": report["totalBytes"],
-                "archiveSha256": report["archiveSha256"],
-            },
-            sort_keys=True,
-        )
-    )
+    result = {"rootDigest": report["rootDigest"], "totalBytes": report["totalBytes"]}
+    if args.archive is not None:
+        write_archive(args.output, args.archive)
+        result["archiveSha256"] = sha_file(args.archive)
+    print(json.dumps(result, sort_keys=True))
 
 
 if __name__ == "__main__":

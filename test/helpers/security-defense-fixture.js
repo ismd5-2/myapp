@@ -60,6 +60,7 @@ function defenseFixture(values = {}, database) {
     }
   });
   const Q = {
+    db: { readyState: 1 },
     find: filter => query(() => [...rows.values()].filter(x => match(x, filter))),
     findOne: filter => query(() => [...rows.values()].find(x => match(x, filter))),
     async create(item) {
@@ -113,6 +114,9 @@ function defenseFixture(values = {}, database) {
     clearInterval() {},
     require(id) {
       if (id.startsWith("node:")) return require(id);
+      if (id === "./defenseIncidents") return { fromResponse() {} };
+      if (id === "./errorPages") return { runtime: async () => null };
+      if (id === "./defenseBlockPage") return require("../../services/defenseBlockPage");
       if (id === "./config") return config;
       if (id === "./operationLock") return locksValue;
       if (id === "./cache")
@@ -120,6 +124,7 @@ function defenseFixture(values = {}, database) {
       if (id === "./appError") return AppError;
       if (id === "./logger") return { clean: x => x, warn() {}, error() {} };
       if (id === "../models/SecurityQuarantine") return Q;
+      if (id === "./sensitivePathCounter") return { hit: async () => false, status: () => ({ source: "unmeasured" }) };
       if (id === "../models/SecurityDefenseEvent") return { create: async x => events.push(x) };
       if (id === "./cloudflareDefense") return cf;
       if (id === "./realtime") return { emitLocalPermission() {} };
@@ -133,7 +138,7 @@ function defenseFixture(values = {}, database) {
     context
   );
   const defense = context.module.exports;
-  function request({ ip = "203.0.113.25", status = 200, path = "/fixture", deferred = false } = {}) {
+  function request({ ip = "203.0.113.25", status = 200, path = "/fixture", deferred = false, language = "vi" } = {}) {
     let next = false,
       finish;
     const headers = {};
@@ -143,7 +148,11 @@ function defenseFixture(values = {}, database) {
         headers[key] = value;
         return this;
       },
-      apiError(code) {
+      get(key) {
+        return headers[key];
+      },
+      apiError(code, key) {
+        this.body = { code, key };
         this.statusCode = code;
         return this;
       },
@@ -154,22 +163,30 @@ function defenseFixture(values = {}, database) {
       type() {
         return this;
       },
-      send() {
+      send(body) {
+        this.body = body;
         return this;
       },
       once: (_event, fn) => {
         finish = fn;
       }
     };
-    defense.middleware({ ip, path, get: () => "" }, res, () => {
-      next = true;
-    });
+    const req = { ip, path, id: "fixture-request", language, get: () => "" };
+    const completed = defense.enforceQuarantine(req, res, () =>
+      defense.middleware(req, res, () => {
+        next = true;
+      })
+    );
     if (next && !deferred) finish?.();
     return {
       get status() {
         return res.statusCode;
       },
       next,
+      completed,
+      get body() {
+        return res.body;
+      },
       headers,
       finish
     };
@@ -189,7 +206,7 @@ function defenseFixture(values = {}, database) {
     }
   };
 }
-function cloudflareFixture(fetcher) {
+function cloudflareFixture(fetcher, { blocklistActive = false } = {}) {
   const config = configFixture({
     security_cloudflare_enabled: true,
     security_cloudflare_zone_id: "f".repeat(32),
@@ -219,6 +236,7 @@ function cloudflareFixture(fetcher) {
       if (id === "./appError") return AppError;
       if (id === "./operationLock") return lockValue;
       if (id === "../models/SecurityQuarantine") return { exists: async () => null };
+      if (id === "../models/UrlBlocklistDelivery") return { exists: async () => blocklistActive };
       if (id === "../models/Config") return { updateOne: async () => {} };
       throw Error(id);
     }

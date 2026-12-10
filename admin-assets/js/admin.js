@@ -457,7 +457,7 @@
             : id === "core"
               ? corePlatformGrants().some(hasGrant)
               : id === "tasks"
-                ? hasGrant("system.read") || hasGrant("tasks.read")
+                ? hasGrant("system.read") || hasGrant("tasks.read") || hasGrant("jobs.read")
                 : hasGrant(viewGrant[id] || "system.read");
     const parentTab = value => {
       const moved = window.AdminNavigation?.area(value === "core" ? window.AdminNavigation.selected() : value);
@@ -739,10 +739,7 @@
         : canView("overview")
           ? "overview"
           : Object.keys(viewModules).find(canView);
-    const initialView = show(initial || "layout", false);
-    void Promise.resolve(initialView)
-      .catch(() => {})
-      .then(loadTaskCenterHeader)
-      .catch(() => {});
+    void loadTaskCenterHeader();
+    void Promise.resolve(show(initial || "layout", false)).catch(() => {});
   };
 })();

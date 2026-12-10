@@ -164,7 +164,12 @@ test(
             await admin
               .locator('[data-deposit-form="settings"] [name="instructions"]')
               .fill("Verified bank payment instructions");
-            await admin.locator('[data-deposit-form="settings"] [data-deposit-submit]').click();
+            const saveSettings = admin.waitForResponse(
+              response =>
+                response.request().method() === "PUT" && response.url().endsWith("/api/admin/deposits/settings")
+            );
+            await approveButton(admin, '[data-deposit-form="settings"] [data-deposit-submit]');
+            assert.equal((await saveSettings).status(), 200);
             await admin.waitForFunction(
               () => !document.querySelector('[data-deposit-form="settings"] [data-deposit-submit]').disabled
             );

@@ -44,7 +44,7 @@ async function failed(identifier, req) {
             }
           }
         ],
-        { upsert: true }
+        { upsert: true, updatePipeline: true }
       );
     } catch (error) {
       if (error.code !== 11000) throw error;

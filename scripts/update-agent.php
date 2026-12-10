@@ -56,15 +56,17 @@ function command(array $parts, ?string &$stderr = null): string
     return $result;
 }
 
-function updateRuntimeSha(): string
+function updateRuntimeSha(bool $includeSource = false): string
 {
     $compose = ['docker', 'compose'];
     if (explode('.', gethostname() ?: '')[0] === 'ip-172-31-31-107') {
         array_push($compose, '-p', 'quangitpro', '-f', '/srv/quangit-production-candidate/compose.json',
             '--profile', 'cutover', '--profile', 'worker');
     }
-    return command(array_merge($compose, ['exec', '-T', 'app', 'node', '-e',
-        'process.stdout.write(require("./services/releaseIdentity").current().releaseSha)']));
+    $probe = $includeSource
+        ? 'process.stdout.write(JSON.stringify(require("./services/releaseIdentity").current()))'
+        : 'process.stdout.write(require("./services/releaseIdentity").current().releaseSha)';
+    return command(array_merge($compose, ['exec', '-T', 'app', 'node', '-e', $probe]));
 }
 
 function git(array $args): string
@@ -180,6 +182,17 @@ function isAncestor(string $ancestor, string $descendant): bool
     return $code === 0;
 }
 
+function observeSourceTransitionRuntime(): array
+{
+    try {
+        [$status, $dirty] = releaseScopeGit(APP_DIR, ['status', '--porcelain', '--untracked-files=no']);
+        if ($status === 0 && $dirty === '') return releaseScopeRuntime(git(['rev-parse', 'HEAD']), __DIR__);
+    } catch (Throwable) {
+        // A runtime that cannot be observed must not be used as a transition base.
+    }
+    return ['state' => 'UNKNOWN'];
+}
+
 function updateReleaseState(bool $force = false): array
 {
     require_once __DIR__ . '/production-updates.php';
@@ -192,16 +205,19 @@ function updateReleaseState(bool $force = false): array
         return array_replace($unknown, ['reason' => 'release_analysis_in_progress']);
     }
     try {
-        $repo = productionRepository();
+        $source = releaseEvidenceSource();
+        $repo = $source['repository'];
+        $repositoryId = $source['repositoryId'];
+        if ($repositoryId < 1) return array_replace($unknown, ['state' => 'BLOCKED', 'reason' => 'current_source_mismatch']);
         $profile = productionRead(PRODUCTION_UPDATE_STATE . '/provision.json');
-        $generation = hash('sha256', implode(':', [$repo, $profile['activeProfile'] ?? '',
+        $generation = hash('sha256', implode(':', [$repo, $repositoryId, $profile['activeProfile'] ?? '',
             $profile['revision'] ?? 0, releaseScopePolicy()]));
         $now = time();
         $previous = productionRead($file);
         if (($previous['generation'] ?? '') !== $generation) $previous = [];
         if (!$force && ($previous['nextReadAt'] ?? 0) > $now) return $previous;
 
-        $result = $unknown + ['version' => 1, 'repository' => $repo, 'repositoryId' => PRODUCTION_REPOSITORY_ID,
+        $result = $unknown + ['version' => 1, 'repository' => $repo, 'repositoryId' => $repositoryId,
             'environment' => 'production', 'generation' => $generation];
         $result['checkedAt'] = gmdate('c');
         $origin = git(['remote', 'get-url', 'origin']);
@@ -227,7 +243,7 @@ function updateReleaseState(bool $force = false): array
                 $result['state'] = $runtime['state'];
                 $result['reason'] = $runtime['reason'];
             } else {
-                $analysis = releaseScopeAnalyze(APP_DIR, $runtime['deployedSha'], $target, PRODUCTION_REPOSITORY_ID);
+                $analysis = releaseScopeAnalyze(APP_DIR, $runtime['deployedSha'], $target, $repositoryId, approvedRepositoryId: $repositoryId);
                 $result['state'] = $analysis['state'];
                 $result['reason'] = $analysis['reason'];
                 $result['analysis'] = $analysis;
@@ -246,7 +262,7 @@ function updateReleaseState(bool $force = false): array
         }
         // A rotation or concurrent fetch invalidates the observation before it is published.
         $latestProfile = productionRead(PRODUCTION_UPDATE_STATE . '/provision.json');
-        if ($repo !== productionRepository() || $profile !== $latestProfile ||
+        if ($source !== releaseEvidenceSource() || $profile !== $latestProfile ||
             ($result['remoteSha'] !== null && $result['remoteSha'] !== git(['rev-parse', 'refs/remotes/origin/main'])) ||
             (isset($baseline) && $baseline !== git(['rev-parse', 'HEAD']))) {
             return array_replace($unknown, ['reason' => 'release_observation_changed']);
@@ -279,7 +295,11 @@ function updateReleaseFiles(string $hash, int $offset, ?array $table = null): ar
         ($table === null && $offset >= ($current['fileCount'] ?? 0))) {
         throw new ProductionUpdateFailure('read_release_scope', 'release_observation_changed', 409);
     }
-    $page = releaseScopeAnalyze(APP_DIR, $current['baselineSha'], $current['targetSha'], PRODUCTION_REPOSITORY_ID, $offset, $table);
+    $source = releaseEvidenceSource();
+    if (($release['repository'] ?? null) !== $source['repository'])
+        throw new ProductionUpdateFailure('read_release_scope', 'release_observation_changed', 409);
+    $page = releaseScopeAnalyze(APP_DIR, $current['baselineSha'], $current['targetSha'], $current['repositoryId'], $offset, $table,
+        $source['repositoryId']);
     if (empty($page['complete']) || ($page['analysisHash'] ?? '') !== $hash) {
         throw new ProductionUpdateFailure('read_release_scope', 'release_observation_changed', 409);
     }
@@ -439,6 +459,9 @@ function runDeploy(string $target, string $logFile): void
 function syncRuntime(): void
 {
     foreach ([
+        APP_DIR . '/scripts/code-editor-preview-gateway.cjs' => RUNTIME_DIR . '/code-editor-preview-gateway.cjs',
+        APP_DIR . '/scripts/code-editor-preview.php' => RUNTIME_DIR . '/code-editor-preview.php',
+        APP_DIR . '/scripts/code-editor-preview-setup.php' => RUNTIME_DIR . '/code-editor-preview-setup.php',
         APP_DIR . '/scripts/code-editor-tools.php' => RUNTIME_DIR . '/code-editor-tools.php',
         APP_DIR . '/scripts/code-editor-publish.php' => RUNTIME_DIR . '/code-editor-publish.php',
         APP_DIR . '/scripts/admin-assistant-patch.php' => RUNTIME_DIR . '/admin-assistant-patch.php',
@@ -450,6 +473,8 @@ function syncRuntime(): void
         APP_DIR . '/scripts/production-updates.php' => RUNTIME_DIR . '/production-updates.php',
         APP_DIR . '/scripts/production-provision.php' => RUNTIME_DIR . '/production-provision.php',
         APP_DIR . '/scripts/production-app.php' => RUNTIME_DIR . '/production-app.php',
+        APP_DIR . '/scripts/production-ci-observer.php' => RUNTIME_DIR . '/production-ci-observer.php',
+        APP_DIR . '/scripts/setup-ci-observer-ssh.py' => RUNTIME_DIR . '/setup-ci-observer-ssh.py',
         APP_DIR . '/scripts/production-profiles.php' => RUNTIME_DIR . '/production-profiles.php',
         APP_DIR . '/scripts/load-balancer-agent.php' => RUNTIME_DIR . '/load-balancer-agent.php',
         APP_DIR . '/scripts/lb-a.php' => RUNTIME_DIR . '/lb-a.php',
@@ -595,6 +620,14 @@ try {
         vpMain();
         exit(0);
     }
+    if (preg_match('/^editor-preview ([a-f0-9]{32}) (config|start|state|sync|stop|provision-check|provision-status|provision)$/D', $command, $match)) {
+        require_once __DIR__ . '/code-editor-preview.php';
+        $raw = file_get_contents('php://stdin', false, null, 0, 18874369);
+        if ($raw === false || strlen($raw) > 18874368) throw new RuntimeException('invalid_input');
+        $input = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+        if (!is_array($input)) throw new RuntimeException('invalid_input');
+        outputJson(editorPreview($match[1], $match[2], $input));
+    }
     if (preg_match('/^editor-tools ([a-f0-9]{24}) (start|state|input|resize|interrupt|debug|file|stop)$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-tools.php';
         $input = file_get_contents('php://stdin', false, null, 0, 20971521);
@@ -707,7 +740,10 @@ try {
     }
     if ($command === 'github-center-issue') {
         require_once __DIR__ . '/production-updates.php';
-        outputJson(githubCenterIssue((string) file_get_contents('php://stdin', false, null, 0, 2049)));
+        $lock = productionLock('provision');
+        try { $result = githubCenterIssue((string) file_get_contents('php://stdin', false, null, 0, 2049)); }
+        finally { fclose($lock); }
+        outputJson($result);
     }
     if ($command === 'github-center-detail') {
         require_once __DIR__ . '/production-updates.php';
@@ -718,7 +754,10 @@ try {
     }
     if ($command === 'github-center-action') {
         require_once __DIR__ . '/production-updates.php';
-        outputJson(githubCenterWrite((string) file_get_contents('php://stdin', false, null, 0, 8193)));
+        $lock = productionLock('provision');
+        try { $result = githubCenterWrite((string) file_get_contents('php://stdin', false, null, 0, 8193)); }
+        finally { fclose($lock); }
+        outputJson($result);
     }
     if (preg_match('/^github-center-run ([1-9][0-9]{0,14})$/D', $command, $match)) {
         require_once __DIR__ . '/production-updates.php';
@@ -729,13 +768,50 @@ try {
         $ci = systemCiRead()['result'] ?? [];
         outputJson(productionStatus($ci));
     }
+    if (preg_match('/^production-source read ([a-f0-9]{24})$/D', $command, $match)) {
+        require_once __DIR__ . '/production-app.php';
+        outputJson(productionSourceStatus($match[1]));
+    }
+    if (preg_match('/^production-source verify-current ([a-f0-9]{24}) ([a-f0-9]{32})$/D', $command, $match)) {
+        require_once __DIR__ . '/production-app.php';
+        outputJson(productionVerifyCurrentSource($match[1], $match[2]));
+    }
+    if (preg_match('/^production-source prepare-transition ([a-f0-9]{24}) ([1-9][0-9]{0,9}) ([a-f0-9]{32})$/D',
+        $command, $match)) {
+        require_once __DIR__ . '/production-app.php';
+        outputJson(productionPrepareSourceTransition($match[1], (int) $match[2], $match[3], 'observeSourceTransitionRuntime'));
+    }
+    if (preg_match('/^production-source check-destination ([a-f0-9]{24}) ([1-9][0-9]{0,9}) ([a-f0-9]{32})$/D',
+        $command, $match)) {
+        require_once __DIR__ . '/production-app.php';
+        outputJson(productionCheckSourceDestination($match[1], (int) $match[2], $match[3], 'observeSourceTransitionRuntime'));
+    }
+    if (preg_match('/^production-source check-actions ([a-f0-9]{24}) ([1-9][0-9]{0,9}) ([a-f0-9]{32})$/D',
+        $command, $match)) {
+        require_once __DIR__ . '/production-app.php';
+        outputJson(productionCheckSourceActions($match[1], (int) $match[2], $match[3]));
+    }
+    if (preg_match('/^production-source (save|discard) ([a-f0-9]{24}) (0|[1-9][0-9]{0,9}) ([a-f0-9]{32})(?: (active|draft) ([1-9][0-9]{0,15}) ([a-f0-9]{64}))?$/D',
+        $command, $match) && (($match[1] === 'save') === isset($match[5]))) {
+        require_once __DIR__ . '/production-app.php';
+        $input = ['action' => $match[1], 'revision' => (int) $match[3], 'operationId' => $match[4]];
+        if (isset($match[5])) $input += ['source' => $match[5], 'repositoryId' => (int) $match[6], 'selection' => $match[7]];
+        outputJson(productionSourceDraft($match[2], $input));
+    }
+    if (preg_match('/^production-repositories (active|draft) ([a-f0-9]{24}) ([1-9][0-9]{0,2})(?: ([1-9][0-9]{0,15}))?$/D',
+        $command, $match)) {
+        require_once __DIR__ . '/production-app.php';
+        outputJson(productionAppRepositoryCatalog($match[1], $match[2], (int) $match[3],
+            isset($match[4]) ? (int) $match[4] : null));
+    }
     if (preg_match('/^production-app (status|save|test|apply|restore)$/D', $command, $match)) {
         require_once __DIR__ . '/production-app.php';
-        if ($match[1] === 'status') outputJson(productionAppStatus());
+        require_once __DIR__ . '/production-ci-observer.php';
+        if ($match[1] === 'status') outputJson(productionAppStatus() + ['observerDesired' => ciObserverDesired()]);
         $raw = file_get_contents('php://stdin', false, null, 0, 24577);
         $input = is_string($raw) && strlen($raw) <= 24576 ? json_decode($raw, true) : null;
         if (!is_array($input)) throw new ProductionUpdateFailure('validate_github_app', 'github_app_config_invalid', 422);
-        outputJson(productionAppOperation($match[1], $input));
+        outputJson(productionAppOperation($match[1], $input) + ['observerDesired' => ciObserverDesired()]);
     }
     if (preg_match('/^production-profiles (preview|cleanup)$/D', $command, $match)) {
         require_once __DIR__ . '/production-profiles.php';
@@ -755,9 +831,17 @@ try {
         require_once __DIR__ . '/production-provision.php';
         outputJson(productionProvisionStage($match[2], $match[3], forceCheck: true, replace: $match[1] === 'replace'));
     }
-    if (preg_match('~^production-setup stage ' . $repoPattern . ' ([a-f0-9]{32})$~D', $command, $match)) {
+    if (preg_match('~^production-setup restore ' . $repoPattern . ' ([a-f0-9]{32}) (0|[1-9][0-9]{0,9})(?: ([a-f0-9]{24}) ([1-9][0-9]{0,9}))?$~D',
+        $command, $match)) {
         require_once __DIR__ . '/production-provision.php';
-        outputJson(productionProvisionStage($match[1], $match[2]));
+        $selection = isset($match[4]) ? ['actor' => $match[4], 'revision' => (int) $match[5]] : null;
+        outputJson(productionProvisionStage($match[1], $match[2], restoreRevision: (int) $match[3], sourceVerification: $selection));
+    }
+    if (preg_match('~^production-setup stage ' . $repoPattern . ' ([a-f0-9]{32})(?: ([a-f0-9]{24}) ([1-9][0-9]{0,9}))?$~D',
+        $command, $match)) {
+        require_once __DIR__ . '/production-provision.php';
+        $selection = isset($match[3]) ? ['actor' => $match[3], 'revision' => (int) $match[4]] : null;
+        outputJson(productionProvisionStage($match[1], $match[2], sourceVerification: $selection));
     }
     if (preg_match('~^production-setup retry ' . $repoPattern . ' ' . $profilePattern . ' ([a-f0-9]{32})$~D', $command, $match)) {
         require_once __DIR__ . '/production-provision.php';
@@ -819,6 +903,10 @@ try {
     if ($command === 'ci-economy-runs') {
         require_once __DIR__ . '/production-updates.php';
         outputJson(ciEconomyRuns());
+    }
+    if (preg_match('/^ci-economy-run ([1-9][0-9]{0,14}) ([1-9][0-9]{0,3})$/D', $command, $match)) {
+        require_once __DIR__ . '/production-updates.php';
+        outputJson(ciEconomyExactRun((int) $match[1], (int) $match[2]));
     }
     if (preg_match('/^ci-economy-jobs ([1-9][0-9]{0,14}) ([1-9][0-9]{0,3})$/D', $command, $match)) {
         require_once __DIR__ . '/production-updates.php';

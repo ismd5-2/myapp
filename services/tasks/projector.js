@@ -64,6 +64,7 @@ function normalizeObservation(adapterId, raw) {
     finishedAt: dateValue(raw.finishedAt),
     stage: redaction.safeText(raw.stage || "", 120),
     progress,
+    progressUnit: redaction.safeText(raw.progressUnit || "", 40),
     message: redaction.safeText(raw.message || "", 500),
     errorCode: redaction.safeText(raw.errorCode || "", 120),
     errorMessage: redaction.safeText(raw.errorMessage || "", 1000),
@@ -104,6 +105,7 @@ function assertIdentityCompatible(task, observation) {
 async function apply(adapterId, observation, { correction = false } = {}) {
   const normalized = normalizeObservation(adapterId, observation);
   const linkedTask = normalized.linkTaskId ? await SystemTask.findById(normalized.linkTaskId) : null;
+  if (linkedTask?.erasedAt) return { task: null, applied: false, deleted: true };
   const cronObservation =
     adapterId === "cron-run" && normalized.kind === "cron.run" && normalized.sourceNamespace === "cron-run";
   if (normalized.linkTaskId && !linkedTask) {
@@ -120,6 +122,7 @@ async function apply(adapterId, observation, { correction = false } = {}) {
     sourceNamespace: normalized.sourceNamespace,
     sourceId: normalized.sourceId
   });
+  if (identityTask?.erasedAt) return { task: null, applied: false, deleted: true };
   if (linkedTask && identityTask && String(linkedTask._id) !== String(identityTask._id))
     throw Object.assign(new Error("task_native_identity_conflict"), { code: "task_native_identity_conflict" });
   const legacy = linkedTask?.toObject ? linkedTask.toObject() : linkedTask;
@@ -173,6 +176,7 @@ async function apply(adapterId, observation, { correction = false } = {}) {
         durable: observation.durable === true
       });
       task = created.task;
+      if (task?.erasedAt) return { task: null, applied: false, deleted: true };
       if (created.created) {
         await registry.recordEvent(task._id, {
           type: "task.native_observed",
@@ -194,6 +198,7 @@ async function apply(adapterId, observation, { correction = false } = {}) {
     }
   }
   const existing = task.toObject ? task.toObject() : task;
+  if (existing.erasedAt) return { task: null, applied: false, deleted: true };
   const existingTerminal = existing.isTerminal === true || stateMachine.isTerminal(existing.status);
   const allowEqualSourceVersion =
     newlyLinked ||

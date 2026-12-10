@@ -29,8 +29,9 @@ const RELEASE_SCOPE_INDEPENDENT_PIPELINE = [
 ];
 // The Docker build files are part of the reviewed docs/test exclusion contract.
 const RELEASE_SCOPE_DOCKER_CONTRACT = [
-    'Dockerfile' => '8a68445b62d3aed0e5f778b1a73bd4f0547923e7',
-    '.dockerignore' => 'edceca4161d93a94042f0b8da94bc3b76633a184',
+    ['8a68445b62d3aed0e5f778b1a73bd4f0547923e7', 'edceca4161d93a94042f0b8da94bc3b76633a184'],
+    // Same build exclusions and a private-readiness capability label in the image.
+    ['7150a5899602286bea9820354289d2d318054820', 'edceca4161d93a94042f0b8da94bc3b76633a184'],
 ];
 const RELEASE_SCOPE_FILE_LIMIT = 5000;
 const RELEASE_SCOPE_PREVIEW_LIMIT = 40;
@@ -86,16 +87,19 @@ function releaseScopeDockerContract(string $root, string $baseline, string $targ
 {
     $refs = [];
     foreach ([$baseline, $target] as $revision) {
-        foreach (array_keys(RELEASE_SCOPE_DOCKER_CONTRACT) as $path) {
+        foreach (['Dockerfile', '.dockerignore'] as $path) {
             $refs[] = $revision . ':' . $path;
         }
     }
     [$status, $objects] = releaseScopeGit($root, ['rev-parse', ...$refs]);
-    $expected = array_values(RELEASE_SCOPE_DOCKER_CONTRACT);
-    return $status === 0 && explode("\n", trim($objects)) === [...$expected, ...$expected];
+    if ($status !== 0) return false;
+    $ids = explode("\n", trim($objects));
+    $contract = array_slice($ids, 0, 2);
+    return in_array($contract, RELEASE_SCOPE_DOCKER_CONTRACT, true) && $ids === [...$contract, ...$contract];
 }
 
-function releaseScopeAnalyze(string $root, string $baseline, string $target, int $repositoryId, int $offset = 0, ?array $table = null): array
+function releaseScopeAnalyze(string $root, string $baseline, string $target, int $repositoryId, int $offset = 0,
+    ?array $table = null, int $approvedRepositoryId = 1414460988): array
 {
     $result = [
         'version' => 1, 'repositoryId' => $repositoryId, 'environment' => 'production',
@@ -106,7 +110,7 @@ function releaseScopeAnalyze(string $root, string $baseline, string $target, int
     ];
     $size = $table['limit'] ?? RELEASE_SCOPE_PREVIEW_LIMIT;
     $search = $table['q'] ?? '';
-    if ($repositoryId !== 1414460988 || !releaseScopeSha($baseline) || !releaseScopeSha($target) ||
+    if ($repositoryId < 1 || $repositoryId !== $approvedRepositoryId || !releaseScopeSha($baseline) || !releaseScopeSha($target) ||
         $offset < 0 || ($table === null && ($offset >= RELEASE_SCOPE_FILE_LIMIT || $offset % RELEASE_SCOPE_PREVIEW_LIMIT !== 0)) ||
         !is_int($size) || $size < 1 || $size > 100 || !is_string($search) || strlen($search) > 400) return $result;
     $result['reason'] = 'git_history_unavailable';
@@ -199,10 +203,13 @@ function releaseScopeRuntime(string $baseline, string $hostHelpers): array
         if ($activeFleet && empty($profile['proxyStarted'])) {
             return array_replace($evidence, ['state' => 'DRIFT', 'reason' => 'fleet_runtime_drift']);
         }
-        $probes = vpProbes($profile);
+        $probes = vpProbes($profile, $runtime);
         $primary = $probes['primary'] ?? [];
         if (empty($primary['ready']) || $sha !== ($primary['sha'] ?? '') ||
             ($app['State']['Health']['Status'] ?? '') !== 'healthy') {
+            if (isset($primary['readinessReason'])) $evidence['nodes']['primary'] = [
+                'expectedSha' => $primary['sha'], 'observedSha' => null, 'healthy' => false,
+                'readinessReason' => $primary['readinessReason']];
             return array_replace($evidence, ['state' => 'DRIFT', 'reason' => 'primary_runtime_unhealthy']);
         }
         $evidence['deployedSha'] = $sha;
@@ -226,6 +233,7 @@ function releaseScopeRuntime(string $baseline, string $hostHelpers): array
             $ready = !empty($node['ready']);
             $evidence['nodes'][$id] = ['expectedSha' => $expected, 'observedSha' => $ready ? $expected : null,
                 'healthy' => $ready];
+            if (isset($node['readinessReason'])) $evidence['nodes'][$id]['readinessReason'] = $node['readinessReason'];
             $allReady = $allReady && $ready && $expected === $sha;
         }
         if (!$allReady || ($activeFleet && count($probes) > 30)) {

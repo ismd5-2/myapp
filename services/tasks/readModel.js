@@ -17,6 +17,7 @@ const analytics = require("./analytics");
 const reconcile = require("./reconcile");
 const settings = require("./settings");
 const journal = require("./journal");
+const liveChecks = require("./liveChecks");
 const PAGE_MAX = 100;
 function pickList(value, allowed, { maximum = 20, maxLength = 60 } = {}) {
   if (value == null || value === "") return [];
@@ -40,6 +41,12 @@ function objectId(value) {
 }
 function combine(...parts) {
   return { $and: parts.filter(item => item && Object.keys(item).length) };
+}
+const githubRunFilter = {
+  $or: [{ sourceNamespace: "github-actions" }, { sourceNamespace: { $in: ["", null] }, kind: "github.workflow.run" }]
+};
+function isGithubRun(task) {
+  return task.sourceNamespace === "github-actions" || (!task.sourceNamespace && task.kind === "github.workflow.run");
 }
 function filterTask({ user, query = {} }) {
   if (!access.canRead(user)) throw new AppError(403, "errors.forbidden");
@@ -115,6 +122,11 @@ function filterTask({ user, query = {} }) {
     filter.archivedAt = null;
     filter._trash = { $exists: false };
   }
+  if (query.taskGroup !== undefined) {
+    if (!["github", "system"].includes(query.taskGroup)) throw new AppError(400, "errors.validation");
+    filter.$and ||= [];
+    filter.$and.push(query.taskGroup === "github" ? githubRunFilter : { $nor: githubRunFilter.$or });
+  }
   if (query.q !== undefined) {
     const q = String(query.q);
     if (q.length < 2 || q.length > 80 || /[\u0000-\u001f]/.test(q)) throw new AppError(400, "errors.validation");
@@ -138,8 +150,16 @@ function filterTask({ user, query = {} }) {
 }
 function serialized(doc, user) {
   const result = redaction.serializeTask(doc, { includeActor: require("../adminPermissions").can(user, "users.read") });
+  delete result.metadata.ciSnapshot;
   result.category = require("./kinds").categoryForTask(result);
   result.isTerminal = doc.isTerminal === true || state.isTerminal(result.status);
+  const githubActions =
+    doc.sourceNamespace === "github-actions" &&
+    doc.kind === "github.workflow.run" &&
+    !doc._trash &&
+    doc.archivedAt == null &&
+    access.canActOnGithub(user);
+  const controls = require("./nativeActions").control(doc, user);
   result.capabilities = {
     ...(result.capabilities || {}),
     archive:
@@ -149,8 +169,24 @@ function serialized(doc, user) {
       Boolean(result.finishedAt) &&
       require("../adminPermissions").can(user, "system.write") &&
       require("../adminPermissions").can(user, "trash.write"),
-    cancel: false,
-    retry: false,
+    manage: access.canAct(user),
+    reasons:
+      doc.sourceNamespace === "github-actions"
+        ? {
+            cancel: githubActions ? "native_source_guard" : "native_unavailable",
+            retry: githubActions ? "native_source_guard" : "native_unavailable"
+          }
+        : controls.reasons,
+    stopping: !result.isTerminal && Boolean(doc.cancelRequestedAt || doc.nativeStatus === "stopping"),
+    delete: access.canDelete(user),
+    cancel: controls.cancel || (githubActions && !result.isTerminal && doc.capabilities?.cancel === true),
+    retry:
+      controls.retry ||
+      (githubActions &&
+        result.isTerminal &&
+        doc.capabilities?.retry === true &&
+        !doc.githubRerunSuperseded &&
+        !(doc.githubRerunWatchUntil && new Date(doc.githubRerunWatchUntil).getTime() > Date.now())),
     resume: false,
     viewLogs: access.canReadLogs(user, doc)
   };
@@ -164,7 +200,7 @@ async function list({ user, query = {} } = {}) {
   const selected = query.selected == null ? null : String(query.selected).split(",");
   if (selected && (selected.length > 50 || selected.some(id => !/^[a-f0-9]{24}$/i.test(id))))
     throw new AppError(400, "errors.validation");
-  const [rows, selectedRows] = await Promise.all([
+  const [rows, selectedRows, liveItems] = await Promise.all([
     SystemTask.find(combine(scope, filter, cursorFilter))
       .select("+_trash")
       .sort({ createdAt: -1, _id: -1 })
@@ -175,6 +211,9 @@ async function list({ user, query = {} } = {}) {
       ? SystemTask.find(combine(scope, filter, { _id: { $in: selected } }))
           .select("+_trash")
           .lean()
+      : [],
+    !cursor && query.live === "true" && query.status === "running" && query.taskGroup !== "github"
+      ? liveChecks.list(user, limit)
       : []
   ]);
   const items = rows
@@ -184,6 +223,7 @@ async function list({ user, query = {} } = {}) {
   const nextCursor = rows.length > limit ? pagination.makeCursor(rows[limit - 1], fingerprint, "createdAt") : null;
   return {
     items,
+    ...(liveItems.length && { liveItems }),
     nextCursor,
     limit,
     filterHash: fingerprint,
@@ -191,7 +231,10 @@ async function list({ user, query = {} } = {}) {
       ? {
           archiveEligible: selectedRows
             .filter(row => access.canReadTask(user, row) && serialized(row, user).capabilities.archive)
-            .map(row => String(row._id))
+            .map(row => String(row._id)),
+          deleteEligible: access.canDelete(user)
+            ? selectedRows.filter(row => access.canReadTask(user, row)).map(row => String(row._id))
+            : []
         }
       : {})
   };
@@ -202,7 +245,7 @@ async function summary({ user } = {}) {
   const recent = new Date(Date.now() - 86400000);
   const canSeeSystemTelemetry = require("../adminPermissions").can(user, "system.read");
   const canSeeCron = require("../adminPermissions").can(user, "cron.read");
-  const [grouped, failed24h, stale, activeCount, cron, reconciliation, restoreNotice, journalStatus] =
+  const [grouped, failed24h, stale, activeCount, cron, reconciliation, restoreNotice, journalStatus, liveCount] =
     await Promise.all([
       SystemTask.aggregate([{ $match: scope }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
       SystemTask.countDocuments(combine(scope, { status: "failed", createdAt: { $gte: recent } })),
@@ -216,15 +259,18 @@ async function summary({ user } = {}) {
       canSeeCron ? CronRun.countDocuments({ status: "running" }).catch(() => 0) : Promise.resolve(null),
       canSeeSystemTelemetry ? reconcile.status().catch(() => ({ adapters: [] })) : Promise.resolve(null),
       restoreReview.notice(),
-      canSeeSystemTelemetry ? journal.supplemental.status() : null
+      canSeeSystemTelemetry ? journal.supplemental.status() : null,
+      liveChecks.count(user)
     ]);
   const counts = Object.fromEntries(state.STATUSES.map(status => [status, 0]));
   for (const row of grouped) if (Object.hasOwn(counts, row._id)) counts[row._id] = row.count;
-  const active = activeCount;
+  const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const active = activeCount + liveCount;
   return {
     checkedAt: new Date().toISOString(),
-    total: Object.values(counts).reduce((sum, count) => sum + count, 0),
+    total,
     counts,
+    liveRunning: liveCount,
     active,
     stale,
     failed24h,
@@ -250,15 +296,61 @@ async function summary({ user } = {}) {
       : { restricted: true }
   };
 }
-async function get({ user, id }) {
-  const task = await SystemTask.findById(objectId(id)).select("+_trash").populate("actor", "name email").lean();
-  if (!task || !access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
-  const [eventCount, stepsCount, lock] = await Promise.all([
+async function getVisibleTask({ user, id, includeActor = false }) {
+  const query = SystemTask.findById(objectId(id)).select("+_trash");
+  if (includeActor) query.populate("actor", "name email");
+  const task = await query.lean();
+  if (!access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
+  return task;
+}
+async function get({ user, id, nativeProgress = false, preview = false }) {
+  let task;
+  try {
+    task = await getVisibleTask({ user, id, includeActor: !preview });
+  } catch (error) {
+    if (error.statusCode !== 404) throw error;
+    const liveTask = await liveChecks.get(user, id);
+    if (!liveTask) throw error;
+    return { task: liveTask };
+  }
+  if (preview) return { task: serialized(task, user) };
+  const github = nativeProgress && task.sourceNamespace === "github-actions" && require("./adapters/githubActions");
+  const shouldReadExact =
+    github &&
+    !task._trash &&
+    task.archivedAt == null &&
+    access.canActOnGithub(user) &&
+    ["failed", "cancelled", "running", "queued", "waiting"].includes(task.status) &&
+    !task.capabilities?.cancel &&
+    !task.capabilities?.retry;
+  const [eventCount, stepsCount, lock, ciProgress, exact] = await Promise.all([
     access.canReadLogs(user, task) ? TaskEvent.countDocuments({ taskId: task._id }) : Promise.resolve(null),
     access.canReadLogs(user, task) ? TaskStep.countDocuments({ taskId: task._id }) : Promise.resolve(null),
-    permissionsForLocks(user) ? locks.inspectTaskLock(task).catch(() => ({ unavailable: true })) : Promise.resolve(null)
+    permissionsForLocks(user)
+      ? locks.inspectTaskLock(task).catch(() => ({ unavailable: true }))
+      : Promise.resolve(null),
+    github
+      ? github.jobProgress(task, { includeErrors: access.canReadLogs(user, task) }).catch(() => ({ unavailable: true }))
+      : null,
+    shouldReadExact ? github.get(task.sourceId).catch(() => null) : null
   ]);
-  return { task: serialized(task, user), eventCount, stepsCount, lock };
+  const observed =
+    exact && exact.metadata.sha === task.metadata?.sha && exact.status === task.status
+      ? { ...task, capabilities: exact.capabilities }
+      : task;
+  const result = serialized(observed, user);
+  if (ciProgress?.progress) {
+    const { percent, mode, completed, total } = ciProgress.progress;
+    result.progress = percent;
+    result.progressMode = mode;
+    result.progressCompleted = completed;
+    result.progressTotal = total;
+    result.progressUnit = ciProgress.unit;
+    result.startedAt = ciProgress.startedAt || result.startedAt;
+    result.metadata.ciCurrentStep = ciProgress.currentStep;
+    result.metadata.ciEstimatedAt = ciProgress.estimatedAt;
+  }
+  return { task: result, eventCount, stepsCount, lock, ...(ciProgress && { ciProgress }) };
 }
 function permissionsForLocks(user) {
   const p = require("../adminPermissions");
@@ -320,33 +412,51 @@ async function steps({ user, id, query = {} }) {
   };
 }
 async function relations({ user, id }) {
-  const task = await SystemTask.findById(objectId(id)).lean();
-  if (!task || !access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
-  const graph = await dependencies.relations(task._id);
+  const task = await getVisibleTask({ user, id });
+  const scope = access.queryScope(user);
+  const graph = await dependencies.relations(task._id, { scope });
   const ids = [...new Set([graph.parent, ...graph.children, ...graph.dependencies].filter(Boolean))].map(objectId);
-  const rows = await SystemTask.find({ _id: { $in: ids }, ...access.queryScope(user) })
-    .select("_id kind category title status parentTaskId createdAt")
-    .lean();
-  const visible = new Map(
-    rows
-      .filter(row => access.canReadTask(user, row))
-      .map(row => [
-        String(row._id),
-        {
-          id: String(row._id),
-          kind: row.kind,
-          category: row.category,
-          title: redaction.safeText(row.title, 180),
-          status: row.status,
-          parentTaskId: row.parentTaskId ? String(row.parentTaskId) : null
-        }
-      ])
-  );
+  const key = isGithubRun(task) && /^([1-9]\d{0,19}):([1-9]\d{0,19}):[1-9]\d{0,5}$/.exec(task.sourceId || "");
+  const fields = "_id kind category title status parentTaskId sourceNamespace sourceId actor deletedAt";
+  const [rows, attemptRows] = await Promise.all([
+    SystemTask.find(combine(scope, { _id: { $in: ids } }))
+      .select(fields)
+      .lean(),
+    key
+      ? SystemTask.find(
+          combine(scope, githubRunFilter, {
+            sourceId: new RegExp("^" + key[1] + ":" + key[2] + ":[1-9]\\d{0,5}$"),
+            _id: { $ne: task._id }
+          })
+        )
+          .select(fields)
+          .sort({ sourceId: 1, _id: 1 })
+          .limit(dependencies.MAX_NODES + 1)
+          .lean()
+      : []
+  ]);
+  const link = row => ({
+    id: String(row._id),
+    kind: row.kind,
+    category: row.category,
+    title: redaction.safeText(row.title, 180),
+    status: row.status,
+    parentTaskId: row.parentTaskId && String(row.parentTaskId) === String(task._id) ? String(task._id) : null
+  });
+  const visible = new Map(rows.filter(row => access.canReadTask(user, row)).map(row => [String(row._id), link(row)]));
+  const attempts = new Map();
+  for (const row of attemptRows.slice(0, dependencies.MAX_NODES)) {
+    if (!access.canReadTask(user, row)) continue;
+    const attempt = Number(row.sourceId.split(":")[2]);
+    if (attempt === Number(task.sourceId.split(":")[2]) || attempts.has(attempt)) continue;
+    attempts.set(attempt, { ...link(row), attempt });
+  }
   return {
-    parent: graph.parent && visible.has(graph.parent) ? visible.get(graph.parent) : null,
+    parent: visible.get(graph.parent) || null,
     children: graph.children.map(id => visible.get(id)).filter(Boolean),
     dependencies: graph.dependencies.map(id => visible.get(id)).filter(Boolean),
-    truncated: graph.truncated
+    ...(key && { attempts: [...attempts.values()].sort((a, b) => a.attempt - b.attempt) }),
+    truncated: graph.truncated || attemptRows.length > dependencies.MAX_NODES
   };
 }
 async function diagnostics({ user, id }) {
@@ -414,6 +524,7 @@ module.exports = {
   list,
   summary,
   get,
+  getVisibleTask,
   events,
   steps,
   relations,

@@ -20,7 +20,7 @@ import sys
 import tempfile
 
 from distribution import (COMMIT_RE, DistributionError, IMAGE_NAMES,
-                          OCI_REF_RE, SHA_RE, reject_unsafe_target, runtime_images)
+                          OCI_REF_RE, SHA_RE, reject_unsafe_target, runtime_images, selected_images)
 
 PROJECT = "quangit-standalone"
 PORT_LO = 39080
@@ -132,15 +132,16 @@ def inspect_host(domain: str) -> dict:
     return report
 
 
-def make_plan(manifest: dict, report: dict) -> dict:
+def make_plan(manifest: dict, report: dict, image_selection=None) -> dict:
     host = report["host"]
+    images = selected_images(manifest, image_selection)
     return {
         "schemaVersion": 1,
         "phase": "configuration-preview-no-apply",
         "project": PROJECT,
         "release": {"version": manifest["version"], "commit": manifest["commit"],
-                    "imageDigests": runtime_images(manifest["registryImages"], manifest.get("registryMirrors", {})),
-                    **({"sourceImageDigests": manifest["registryImages"]} if manifest.get("registryMirrors") else {})},
+                    "imageDigests": images,
+                    **({"sourceImageDigests": manifest["registryImages"]} if images != manifest["registryImages"] else {})},
         "host": {"os": host["os"], "version": host["version"], "arch": host["arch"],
                  "aaPanel": host["aaPanel"], "nginx": host["nginx"]},
         "domain": report["domain"],

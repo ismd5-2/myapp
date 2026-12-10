@@ -29,6 +29,7 @@ const adminPermissions = require("../services/adminPermissions");
 const router = express.Router();
 router.use(auth, admin);
 router.use("/nginx", require("./nginx"));
+router.use("/cloudflare-manager", require("./cloudflareManager"));
 router.use("/email-batches", require("./emailBatches"));
 router.get("/permissions", async (req, res) =>
   res.apiSuccess({
@@ -863,7 +864,12 @@ router.post("/backups/:id/offsite", async (req, res) => {
 });
 router.post("/backups/:id/verify", async (req, res) => {
   const result = await services.systemTasks.run(
-    { kind: "backup_verify", title: "Verify backup " + req.params.id, actor: req.user._id },
+    {
+      kind: "backup_verify",
+      title: "Verify backup " + req.params.id,
+      actor: req.user._id,
+      metadata: { backupId: req.params.id }
+    },
     async task => {
       await task.update({ stage: "backup_verifying" });
       return services.backupVerification.verify(req.params.id);
@@ -893,7 +899,10 @@ router.get("/backups", async (req, res) => {
     throw new AppError(400, "errors.validation");
   const offset = tablePresentation.offset(req.query, limit);
   const pattern = tablePresentation.pattern(req.query.q);
-  return res.apiSuccess(await services.backup.page({ limit, cursor, offset, pattern }));
+  const result = await services.backup.page({ limit, cursor, offset, pattern });
+  if (req.query.trashAvailability === "1")
+    result.items = await require("../services/backupTrash").archiveAvailability(req, result.items);
+  return res.apiSuccess(result);
 });
 router.get("/backups/:id/download", async (req, res) => {
   const archive = await services.backup.archive(req.params.id);
@@ -1300,7 +1309,8 @@ router.post("/email-templates/:kind/preview", (req, res) => {
         stack: "ExampleError: diagnostic preview at handler (/app/example.js:10:2)"
       }
     };
-  return res.apiSuccess(services.emailTemplates.render(req.params.kind, sample, req.body));
+  const variables = require("../services/documentPreview").emailSample(req.params.kind, sample);
+  return res.apiSuccess(services.emailTemplates.render(req.params.kind, variables, req.body));
 });
 router.get("/system/preflight", async (req, res) => res.apiSuccess(await require("../services/preflight").run()));
 router.get("/system/diagnostics", async (req, res) => {
@@ -1394,6 +1404,16 @@ router.post("/system/tasks/bulk-actions", async (req, res) => {
   });
   return res.apiSuccess(result);
 });
+router.post(
+  "/system/tasks/delete-records",
+  recentAuth,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 10, scope: "task-center-delete" }),
+  async (req, res) => {
+    const { ids, filters, cursor, confirmation } = req.body || {};
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.tasks.actions.deleteMany({ req, ids, filters, cursor, confirmation }));
+  }
+);
 router.get("/system/tasks/history", async (req, res) => {
   if (!services.permissionEngine.can(req.user, "system.read")) throw new AppError(403, "errors.forbidden");
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
@@ -1413,7 +1433,14 @@ router.get("/system/tasks/:id/relations", async (req, res) =>
   res.apiSuccess(await services.tasks.readModel.relations({ user: req.user, id: req.params.id }))
 );
 router.get("/system/tasks/:id", async (req, res) =>
-  res.apiSuccess(await services.tasks.readModel.get({ user: req.user, id: req.params.id }))
+  res.apiSuccess(
+    await services.tasks.readModel.get({
+      user: req.user,
+      id: req.params.id,
+      nativeProgress: req.query.nativeProgress === "true",
+      preview: req.query.preview === "true"
+    })
+  )
 );
 router.post("/system/tasks/:id/diagnostics", async (req, res) => {
   const result = await services.tasks.readModel.diagnostics({ user: req.user, id: req.params.id });
@@ -1458,21 +1485,32 @@ router.get("/system/tasks/:id/diagnostics.zip", async (req, res) => {
   });
   return res.send(archive);
 });
-router.post("/system/tasks/:id/actions/:action", async (req, res) => {
-  const result = await services.tasks.readModel.get({ user: req.user, id: req.params.id });
-  const action = await services.tasks.actions.execute({
-    req,
-    task: { ...result.task, _id: result.task.id },
-    action: req.params.action
-  });
-  await services.audit.record(req, {
-    action: "task_center.action." + req.params.action,
-    resource: "system-task",
-    target: req.params.id,
-    metadata: { status: action.status }
-  });
-  return res.apiSuccess(action);
+const taskNativeRate = require("../middleware/rateLimit")({
+  windowMs: 60000,
+  max: 8,
+  scope: "task-center-native-action"
 });
+const nativeTaskVerb = req => ["cancel", "retry"].includes(req.params.action);
+router.post(
+  "/system/tasks/:id/actions/:action",
+  (req, res, next) => (nativeTaskVerb(req) ? recentAuth(req, res, next) : next()),
+  (req, res, next) => (nativeTaskVerb(req) ? taskNativeRate(req, res, next) : next()),
+  async (req, res) => {
+    const task = await services.tasks.readModel.getVisibleTask({ user: req.user, id: req.params.id });
+    const action = await services.tasks.actions.execute({
+      req,
+      task,
+      action: req.params.action
+    });
+    await services.audit.record(req, {
+      action: "task_center.action." + req.params.action,
+      resource: "system-task",
+      target: req.params.id,
+      metadata: { status: action.status }
+    });
+    return res.apiSuccess(action, action.nativeAction ? 202 : 200);
+  }
+);
 router.delete("/system/tasks/:id", async (req, res) => {
   const permissions = require("../services/adminPermissions");
   if (!permissions.can(req.user, "system.write") || !permissions.can(req.user, "trash.write"))
@@ -1701,7 +1739,7 @@ router.get(
     if (!require("../services/adminPermissions").can(req.user, "updates.read"))
       throw new AppError(403, "errors.forbidden");
     res.set("Cache-Control", "no-store");
-    return res.apiSuccess(require("../services/ciCoordinator").report());
+    return res.apiSuccess(await require("../services/ciCoordinator").observed());
   }
 );
 router.get(
@@ -1762,6 +1800,105 @@ router.get("/system/updates/github-app", async (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.apiSuccess(await require("../services/githubAppConfig").read());
 });
+router.get(
+  "/system/updates/repositories",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 20, scope: "admin-production-repositories" }),
+  async (req, res) => {
+    const permissions = require("../services/adminPermissions");
+    if (!permissions.can(req.user, "updates.read") || !permissions.can(req.user, "secrets.read"))
+      throw new AppError(403, "errors.forbidden");
+    const { source = "active", page = "1", repositoryId } = req.query;
+    const actor = String(req.user._id);
+    if (
+      !["active", "draft"].includes(source) ||
+      !/^[a-f0-9]{24}$/.test(actor) ||
+      typeof page !== "string" ||
+      !/^[1-9][0-9]{0,2}$/.test(page) ||
+      (repositoryId !== undefined &&
+        (page !== "1" || typeof repositoryId !== "string" || !/^[1-9][0-9]{0,15}$/.test(repositoryId)))
+    )
+      throw new AppError(400, "errors.validation");
+    if (
+      source === "draft" &&
+      (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
+    )
+      throw new AppError(403, "errors.forbidden");
+    const command = ["production-repositories", source, actor, page];
+    if (repositoryId) command.push(repositoryId);
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.systemUpdates.run(command.join(" ")));
+  }
+);
+router.get("/system/updates/repository-source", async (req, res) => {
+  const permissions = require("../services/adminPermissions");
+  if (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
+    throw new AppError(403, "errors.forbidden");
+  const actor = String(req.user._id);
+  if (!/^[a-f0-9]{24}$/.test(actor)) throw new AppError(400, "errors.validation");
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.systemUpdates.run("production-source read " + actor));
+});
+router.post(
+  "/system/updates/repository-source",
+  recentAuth,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "admin-production-repository-source" }),
+  async (req, res) => {
+    const permissions = require("../services/adminPermissions");
+    if (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
+      throw new AppError(403, "errors.forbidden");
+    const { action, operationId, revision, source, repositoryId, selection } = req.body || {};
+    const actor = String(req.user._id);
+    if (
+      !/^[a-f0-9]{24}$/.test(actor) ||
+      !["save", "discard", "verify-current", "prepare-transition", "check-destination", "check-actions"].includes(
+        action
+      ) ||
+      typeof operationId !== "string" ||
+      !/^[a-f0-9]{32}$/.test(operationId) ||
+      !Number.isSafeInteger(revision) ||
+      revision < 0 ||
+      revision > 9999999999 ||
+      (["prepare-transition", "check-destination", "check-actions"].includes(action) && revision < 1)
+    )
+      throw new AppError(400, "errors.validation");
+
+    const command =
+      action === "verify-current"
+        ? ["production-source", action, actor, operationId]
+        : ["production-source", action, actor, revision, operationId];
+    if (action === "save") {
+      if (
+        !["active", "draft"].includes(source) ||
+        typeof repositoryId !== "string" ||
+        !/^[1-9][0-9]{0,15}$/.test(repositoryId) ||
+        typeof selection !== "string" ||
+        !/^[a-f0-9]{64}$/.test(selection)
+      )
+        throw new AppError(400, "errors.validation");
+      command.push(source, repositoryId, selection);
+    }
+    const recorded = await services.audit.record(req, {
+      action: "system.repository_source_requested",
+      resource: "system",
+      target: operationId,
+      metadata: { operation: action, ...(action === "save" ? { repositoryId } : {}), revision }
+    });
+    if (!recorded) throw new AppError(503, "errors.service_unavailable");
+    const result = await services.systemUpdates.run(command.join(" "));
+    await services.audit.record(req, {
+      action: "system.repository_source_completed",
+      resource: "system",
+      target: operationId,
+      metadata: {
+        operation: action,
+        revision: result.revision,
+        ...(action === "check-actions" ? { actionsStatus: result.transition?.actions?.status || null } : {})
+      }
+    });
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(result);
+  }
+);
 router.post(
   "/system/updates/github-app",
   recentAuth,
@@ -1819,16 +1956,26 @@ router.post(
     const permissions = require("../services/adminPermissions");
     if (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
       throw new AppError(403, "errors.forbidden");
-    const { repository, action, confirm, candidateId, requestId, operationId } = req.body || {};
-    const fresh = ["stage", "check", "replace"].includes(action);
+    const { repository, action, confirm, candidateId, requestId, operationId, restoreRevision, sourceRevision } =
+      req.body || {};
+    const actor = String(req.user._id);
+    const fresh = ["stage", "check", "replace", "restore"].includes(action);
     const dispatch = fresh || action === "retry";
     if (
       typeof repository !== "string" ||
       !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repository) ||
-      !["stage", "check", "replace", "retry", "activate", "cancel"].includes(action) ||
+      !["stage", "check", "replace", "restore", "retry", "activate", "cancel"].includes(action) ||
       (!fresh && (typeof candidateId !== "string" || !/^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/.test(candidateId))) ||
       (operationId !== undefined && (typeof operationId !== "string" || !/^[a-f0-9]{32}$/.test(operationId))) ||
       (dispatch && (typeof requestId !== "string" || !/^[a-f0-9]{32}$/.test(requestId))) ||
+      (action === "restore" &&
+        (!Number.isSafeInteger(restoreRevision) || restoreRevision < 0 || restoreRevision > 9999999999)) ||
+      (sourceRevision !== undefined &&
+        (!["stage", "restore"].includes(action) ||
+          !/^[a-f0-9]{24}$/.test(actor) ||
+          !Number.isSafeInteger(sourceRevision) ||
+          sourceRevision < 1 ||
+          sourceRevision > 9999999999)) ||
       confirm !== "PRODUCTION_SETUP"
     )
       throw new AppError(400, "errors.validation");
@@ -1839,7 +1986,9 @@ router.post(
       metadata: {
         operation: action,
         candidateId: fresh ? null : candidateId,
-        requestId: dispatch ? requestId : null
+        requestId: dispatch ? requestId : null,
+        ...(action === "restore" ? { restoreRevision } : {}),
+        ...(sourceRevision !== undefined ? { sourceRevision } : {})
       }
     });
     if (!recorded) throw new AppError(503, "errors.service_unavailable");
@@ -1847,6 +1996,8 @@ router.post(
     if (!fresh) command.push(candidateId);
     if (dispatch) command.push(requestId);
     else if (operationId) command.push(operationId);
+    if (action === "restore") command.push(restoreRevision);
+    if (sourceRevision !== undefined) command.push(actor, sourceRevision);
     const started = Date.now();
     let result;
     try {

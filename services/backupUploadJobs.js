@@ -54,13 +54,15 @@ async function processOne({ id, actor }, lease) {
   try {
     await require("./systemTasks").run(
       { kind: "backup_import", title: "Validate uploaded backup", actor },
-      async () => {
+      async task => {
+        await task.update({ stage: "backup_verifying" });
         // Record the result before systemTasks.run() records task success.
         // That journal update can itself fail after finish() published a point.
         result = await transfer.finish(id, actor, {
           assert,
           onStage: async directory => {
             assert();
+            await task.update({ stage: "backup_unpacking" });
             stage = path.basename(directory);
             await transfer.journal(id, actor, async item => {
               assert();

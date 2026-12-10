@@ -3,50 +3,108 @@ declare(strict_types=1);
 const PRODUCTION_REPOSITORY_ID = 1414460988;
 const PRODUCTION_REPOSITORY_BOOTSTRAP = 'issmd5/myapp';
 
-/**
- * An activated, verified production repository overrides stale host variables.
- * The active repository (pinned by the immutable repository ID) is authoritative
- * across owner transfers. Any well-formed configured repository is accepted so a
- * transfer does not require code changes; the bootstrap name is used only before
- * the first activation is recorded.
- */
+function releaseEvidenceRepositoryMetadata(array $info): ?array
+{
+    $owner = $info['owner'] ?? [];
+    $repository = $info['full_name'] ?? null;
+    $visibility = $info['visibility'] ?? null;
+    if (!is_int($info['id'] ?? null) || $info['id'] < 1 ||
+        !is_string($repository) || !releaseEvidenceRepositoryName($repository) ||
+        !is_int($owner['id'] ?? null) || $owner['id'] < 1 || !is_string($owner['login'] ?? null) ||
+        explode('/', $repository, 2)[0] !== $owner['login'] ||
+        !in_array($owner['type'] ?? null, ['User', 'Organization'], true) ||
+        !in_array($visibility, ['public', 'private'], true) || ($info['private'] ?? null) !== ($visibility === 'private')) {
+        return null;
+    }
+    return ['repository' => $repository, 'repositoryId' => $info['id'], 'visibility' => $visibility,
+        'ownerId' => $owner['id'], 'ownerType' => $owner['type']];
+}
+
+function releaseEvidenceRepositoryName(string $name): bool
+{
+    return preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $name) === 1;
+}
+
+function releaseEvidenceSelectSource(array $record, string $configured): array
+{
+    $fallback = releaseEvidenceRepositoryName($configured) ? $configured : PRODUCTION_REPOSITORY_BOOTSTRAP;
+    $name = $record['activeRepository'] ?? null;
+    $id = $record['activeRepositoryId'] ?? null;
+    $identity = $record['activeSource'] ?? null;
+    if ($identity === null && ($id === PRODUCTION_REPOSITORY_ID || $id === null)) {
+        $repository = $id !== null && is_string($name) && releaseEvidenceRepositoryName($name) ? $name : $fallback;
+        return ['repository' => $repository, 'repositoryId' => PRODUCTION_REPOSITORY_ID];
+    }
+    $connection = $record['activeConnection'] ?? [];
+    $profile = $record['activeProfile'] ?? null;
+    if (!is_array($identity) || !is_string($name) || !releaseEvidenceRepositoryName($name) ||
+        !is_int($id) || $id < 1 || ($identity['repository'] ?? null) !== $name ||
+        ($identity['repositoryId'] ?? null) !== $id || !is_int($identity['ownerId'] ?? null) || $identity['ownerId'] < 1 ||
+        !in_array($identity['ownerType'] ?? null, ['User', 'Organization'], true) ||
+        !in_array($identity['visibility'] ?? null, ['public', 'private'], true) ||
+        !is_string($profile) || !preg_match('/^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/D', $profile) ||
+        str_starts_with($profile, 'QUANGIT_PROD_PUBLIC_') !== ($identity['visibility'] === 'public') ||
+        ($connection['profile'] ?? null) !== $profile || ($connection['repository'] ?? null) !== $name ||
+        ($connection['repositoryId'] ?? null) !== (string) $id ||
+        !is_int($connection['revision'] ?? null) || $connection['revision'] < 1 ||
+        !is_int($record['revision'] ?? null) || $connection['revision'] > $record['revision'] ||
+        !is_int($connection['runId'] ?? null) || $connection['runId'] < 1 ||
+        !is_int($connection['attempt'] ?? null) || $connection['attempt'] < 1 ||
+        !is_string($connection['connectionSha'] ?? null) || !preg_match('/^[a-f0-9]{40}$/D', $connection['connectionSha'])) {
+        return ['repository' => $fallback, 'repositoryId' => 0];
+    }
+    return array_intersect_key($identity, array_flip(['repository', 'repositoryId', 'visibility', 'ownerId', 'ownerType'])) +
+        ['revision' => $connection['revision']];
+}
+
 function releaseEvidenceSelectRepository(array $record, string $configured): string
 {
-    $active = $record['activeRepository'] ?? null;
-    if (($record['activeRepositoryId'] ?? 0) === PRODUCTION_REPOSITORY_ID &&
-        is_string($active) &&
-        preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $active)) {
-        return $active;
+    return releaseEvidenceSelectSource($record, $configured)['repository'];
+}
+
+function releaseEvidenceSource(): array
+{
+    $file = '/www/backup/app-updates/production/provision.json';
+    $record = [];
+    if (file_exists($file) || is_link($file)) {
+        $directory = dirname($file);
+        $raw = is_dir($directory) && !is_link($directory) && fileowner($directory) === 0 && !(fileperms($directory) & 0022) &&
+            is_file($file) && !is_link($file) && fileowner($file) === 0 && !(fileperms($file) & 0077)
+            ? @file_get_contents($file, false, null, 0, 262145) : false;
+        $record = is_string($raw) && strlen($raw) <= 262144 ? json_decode($raw, true) : null;
+        if (!is_array($record)) $record = ['activeRepositoryId' => 0];
     }
-    if (preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $configured)) {
-        return $configured;
-    }
-    // Bootstrap only; activeRepository remains authoritative for later transfers.
-    return PRODUCTION_REPOSITORY_BOOTSTRAP;
+    return releaseEvidenceSelectSource($record, (string) (getenv('UPDATE_GITHUB_REPOSITORY') ?: ''));
 }
 
 function releaseEvidenceRepository(bool $preferActive = false): string
 {
-    $file = '/www/backup/app-updates/production/provision.json';
-    $record = [];
-    if (is_file($file) && !is_link($file) && fileowner($file) === 0 && !(fileperms($file) & 0077)) {
-        $record = json_decode((string) @file_get_contents($file, false, null, 0, 262144), true) ?: [];
-    }
-    return releaseEvidenceSelectRepository($record, (string) (getenv('UPDATE_GITHUB_REPOSITORY') ?: ''));
+    return releaseEvidenceSource()['repository'];
 }
 
 /**
  * Full CI and release evidence use the installed GitHub App when provisioned.
  * The older read-token path is retained only for non-App installations.
  */
-function releaseEvidenceWorkflowApi(string $path, ?array $body = null): array
+function releaseEvidenceWorkflowApi(string $path, ?array $body = null, ?array $source = null): array
 {
     require_once __DIR__ . '/verify-release-ci.php';
+    $source ??= releaseEvidenceSource();
+    if ($body !== null && $source !== releaseEvidenceSource())
+        throw new RuntimeException('current_source_mismatch');
     if (releaseCiUsesGithubApp()) {
         require_once __DIR__ . '/production-updates.php';
-        return productionReleaseApi('release_evidence', $path, $body);
+        if ($body !== null) {
+            if ($source['repositoryId'] !== PRODUCTION_REPOSITORY_ID) {
+                require_once __DIR__ . '/production-app.php';
+                productionRequireActiveSourceApproval($source);
+            }
+            productionRequireRepository(productionReleaseApi('verify_repository', '', source: $source),
+                $source['repository'], source: $source);
+        }
+        return productionReleaseApi('release_evidence', $path, $body, $source);
     }
-    return releaseEvidenceApi($path, $body);
+    return releaseEvidenceApi($path, $body, source: $source);
 }
 
 function releaseEvidenceReadToken(): string
@@ -60,10 +118,11 @@ function releaseEvidenceReadToken(): string
 }
 
 /** Host-only GitHub verification. No provider credentials or GitHub token leave the VPS. */
-function releaseEvidenceApi(string $path, ?array $body = null, ?string $method = null): array
+function releaseEvidenceApi(string $path, ?array $body = null, ?string $method = null, ?array $source = null): array
 {
-    $repository = releaseEvidenceRepository();
-    if (!preg_match('~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~', $repository)) {
+    $source ??= releaseEvidenceSource();
+    $repository = $source['repository'];
+    if ($source['repositoryId'] !== PRODUCTION_REPOSITORY_ID || !releaseEvidenceRepositoryName($repository)) {
         throw new RuntimeException('invalid_repository');
     }
     $token = releaseEvidenceReadToken();
@@ -106,13 +165,15 @@ function releaseEvidenceRunJobs(int $runId, callable $api): array
     throw new RuntimeException('incomplete_job_evidence');
 }
 
-function verifyReleaseEvidence(array $run, array $jobs, string $sha, string $repository, int $now): array
+function verifyReleaseEvidence(array $run, array $jobs, string $sha, string $repository, int $now,
+    int $repositoryId = PRODUCTION_REPOSITORY_ID): array
 {
     if (!preg_match('/^[0-9a-f]{40}$/', $sha) ||
         ($run['display_title'] ?? '') !== 'Full CI ' . $sha ||
         ($run['path'] ?? '') !== '.github/workflows/full-ci.yml' ||
         ($run['head_branch'] ?? '') !== 'main' ||
         ($run['repository']['full_name'] ?? '') !== $repository ||
+        ($run['repository']['id'] ?? null) !== $repositoryId ||
         !in_array($run['event'] ?? '', ['workflow_run', 'workflow_dispatch', 'schedule'], true) ||
         ($run['status'] ?? '') !== 'completed') {
         throw new RuntimeException('unrelated_or_incomplete_full_ci');
@@ -175,10 +236,13 @@ function releaseEvidenceCommand(array $parts): string
 function releaseEvidenceMain(array $argv): void
 {
     $mode = $argv[1] ?? '';
+    $source = releaseEvidenceSource();
+    if ($source['repositoryId'] < 1) throw new RuntimeException('unknown_production_identity');
+    $api = static fn(string $path, ?array $body = null): array => releaseEvidenceWorkflowApi($path, $body, $source);
     if ($mode === 'dispatch') {
         $sha = $argv[2] ?? '';
         if (!preg_match('/^[0-9a-f]{40}$/', $sha)) throw new RuntimeException('invalid_release_sha');
-        releaseEvidenceWorkflowApi('/actions/workflows/full-ci.yml/dispatches', ['ref' => 'main', 'inputs' => ['sha' => $sha]]);
+        $api('/actions/workflows/full-ci.yml/dispatches', ['ref' => 'main', 'inputs' => ['sha' => $sha]]);
         echo json_encode(['state' => 'awaiting_browser', 'releaseSha' => $sha]) . PHP_EOL;
         return;
     }
@@ -193,26 +257,27 @@ function releaseEvidenceMain(array $argv): void
     // Only a completed run can supply evidence; never trust an in-progress success claim.
     $deadline = time() + 60;
     do {
-        $run = releaseEvidenceWorkflowApi('/actions/runs/' . $id);
+        $run = $api('/actions/runs/' . $id);
         if (($run['status'] ?? '') === 'completed') break;
         if (time() >= $deadline) throw new RuntimeException('full_ci_completion_timeout');
         sleep(2);
     } while (true);
     $attempt = (int) ($run['run_attempt'] ?? 0);
     if ($attempt < 1) throw new RuntimeException('invalid_run_attempt');
-    $jobs = ($run['conclusion'] ?? '') === 'success' ? releaseEvidenceRunJobs((int) $id, 'releaseEvidenceWorkflowApi') : [];
-    $repository = releaseEvidenceRepository();
-    $evidence = verifyReleaseEvidence($run, $jobs, $sha, $repository, time());
-    $runs = releaseEvidenceWorkflowApi('/actions/workflows/full-ci.yml/runs?per_page=20');
+    $jobs = ($run['conclusion'] ?? '') === 'success' ? releaseEvidenceRunJobs((int) $id, $api) : [];
+    $evidence = verifyReleaseEvidence($run, $jobs, $sha, $source['repository'], time(), $source['repositoryId']);
+    $runs = $api('/actions/workflows/full-ci.yml/runs?per_page=20');
     $found = false;
     foreach ($runs['workflow_runs'] ?? [] as $candidate) {
-        if (($candidate['display_title'] ?? '') === 'Full CI ' . $sha) {
+        if (($candidate['repository']['id'] ?? null) === $source['repositoryId'] &&
+            ($candidate['display_title'] ?? '') === 'Full CI ' . $sha) {
             $found = true;
             if ((string) $candidate['id'] !== $id) throw new RuntimeException('superseded_full_ci');
             break;
         }
     }
     if (!$found) throw new RuntimeException('missing_latest_run_evidence');
+    if ($source !== releaseEvidenceSource()) throw new RuntimeException('unknown_production_identity');
     echo releaseEvidenceCommand(['docker', 'compose', 'exec', '-T', 'app', 'node', 'scripts/release-smoke.js',
         'record-verified-run', '--sha', $sha, '--run-id', $id, '--attempt', (string) $attempt,
         '--status', $evidence['status'], '--completed-at', $run['updated_at']]) . PHP_EOL;

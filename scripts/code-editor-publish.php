@@ -289,12 +289,16 @@ function editorCommand(array $args, string $cwd, int $seconds = 60, ?string $rec
 }
 function editorObserveReviewedPr(array $state): array {
     require_once __DIR__ . '/production-app.php';
-    $repository = productionRepository();
-    if ($repository !== ($state['repository'] ?? null) || !is_int($state['prNumber'] ?? null)) return $state;
-    $pr = editorGithubApi($repository, 'read_editor_pr', '/pulls/' . $state['prNumber']);
+    $source = releaseEvidenceSource();
+    $repository = $source['repository'];
+    if ($repository !== ($state['repository'] ?? null) || !is_int($state['prNumber'] ?? null) ||
+        ($state['repositoryId'] ?? PRODUCTION_REPOSITORY_ID) !== $source['repositoryId']) return $state;
+    $pr = editorGithubApi($repository, 'read_editor_pr', '/pulls/' . $state['prNumber'], source: $source);
     if (($pr['head']['sha'] ?? '') !== ($state['sha'] ?? '') ||
         ($pr['head']['ref'] ?? '') !== ($state['branch'] ?? '') ||
         ($pr['base']['ref'] ?? '') !== 'main' || ($pr['base']['repo']['full_name'] ?? '') !== $repository ||
+        ($pr['base']['repo']['id'] ?? null) !== $source['repositoryId'] ||
+        ($pr['head']['repo']['id'] ?? null) !== $source['repositoryId'] ||
         ($pr['user']['id'] ?? null) !== ($state['botId'] ?? -1) || ($pr['state'] ?? '') !== 'closed') return $state;
     if (($pr['merged'] ?? false) !== true) {
         $state['status'] = 'review_closed';
@@ -340,49 +344,68 @@ function editorSquashPayload(string $sha, ?array $details): array {
     }
     return $payload;
 }
-function editorGithubToken(bool $workflows = false): string {
+function editorGithubToken(bool $workflows = false, ?array $source = null): string {
     static $tokens = [], $refreshAt = [];
+    $current = releaseEvidenceSource();
+    $source ??= $current;
+    if ($source !== $current || $source['repositoryId'] < 1)
+        throw new ProductionUpdateFailure('verify_repository', 'current_source_mismatch', 409);
+    $id = $source['repositoryId'];
+    if ($id !== PRODUCTION_REPOSITORY_ID) {
+        require_once __DIR__ . '/production-app.php';
+        productionRequireActiveSourceApproval($source);
+    }
     $scope = $workflows ? 'workflows' : 'contents';
-    if (time() >= ($refreshAt[$scope] ?? 0)) {
+    if (time() >= ($refreshAt[$id][$scope] ?? 0)) {
         try {
             $permissions = ['contents' => 'write', 'pull_requests' => 'write', 'actions' => 'read'];
             if ($workflows) $permissions['workflows'] = 'write';
-            $tokens[$scope] = productionInstallationToken($permissions);
+            $tokens[$id][$scope] = productionInstallationToken($permissions, $id);
         } catch (ProductionUpdateFailure $error) {
             if ($error->getCode() === 422) throw new RuntimeException('github_app_permissions', 422, $error);
             throw $error;
         }
         // GitHub installation tokens last an hour. CI plus deploy can take longer.
-        $refreshAt[$scope] = time() + 3000;
+        $refreshAt[$id][$scope] = time() + 3000;
     }
-    return $tokens[$scope];
+    return $tokens[$id][$scope];
 }
 
-function editorGithubContext(string $base, ?string $expectedRepository = null): array {
+function editorGithubContext(string $base, ?string $expectedRepository = null, ?int $expectedRepositoryId = null,
+                             ?int $expectedRevision = null): array {
     require_once __DIR__ . '/production-app.php';
-    $repository = productionRepository();
+    $source = releaseEvidenceSource();
+    $repository = $source['repository'];
     if ($expectedRepository !== null && $expectedRepository !== $repository)
         throw new ProductionUpdateFailure('verify_repository', 'repository_name_mismatch', 409);
+    if ($expectedRepositoryId !== null && $source['repositoryId'] !== $expectedRepositoryId)
+        throw new ProductionUpdateFailure('verify_repository', 'repository_id_mismatch', 409);
+    if ($expectedRevision !== null && ($source['revision'] ?? null) !== $expectedRevision)
+        throw new ProductionUpdateFailure('verify_repository', 'current_source_mismatch', 409);
     $credentials = productionAppCredentials();
     if ($credentials === [])
         throw new ProductionUpdateFailure('connect_github_app', 'github_app_required', 422);
-    $identity = productionAppInspect($credentials, required: ['contents', 'pull_requests']);
+    $identity = productionAppInspect($credentials, required: ['contents', 'pull_requests'], source: $source);
     if (!in_array($identity['permissions']['actions'] ?? '', ['read', 'write'], true))
         throw new ProductionUpdateFailure('verify_github_installation', 'github_app_permissions_missing', 403);
     if ($identity['repository'] !== $repository)
         throw new ProductionUpdateFailure('verify_repository', 'repository_name_mismatch', 409);
-    $public = productionRequireRepository(editorGithubApi($repository, 'verify_repository', ''), $repository);
-    editorGithubCheckMain($repository, $base);
-    return [$repository, $identity, $public];
+    $public = productionRequireRepository(editorGithubApi($repository, 'verify_repository', '', source: $source), $repository, source: $source);
+    editorGithubCheckMain($repository, $base, $source);
+    return [$repository, $identity, $public, $source];
 }
 
-function editorGithubApi(string $repository, string $step, string $path, ?array $body = null, ?string $method = null): array {
-    return productionAppRequest($step, editorGithubToken(), $method ?? ($body === null ? 'GET' : 'POST'),
+function editorGithubApi(string $repository, string $step, string $path, ?array $body = null, ?string $method = null,
+                         ?array $source = null): array {
+    $source ??= releaseEvidenceSource();
+    if ($source['repository'] !== $repository)
+        throw new ProductionUpdateFailure('verify_repository', 'repository_name_mismatch', 409);
+    return productionAppRequest($step, editorGithubToken(source: $source), $method ?? ($body === null ? 'GET' : 'POST'),
         productionRepoPath($repository) . $path, $body);
 }
 
-function editorGithubCheckMain(string $repository, string $base): void {
-    $ref = editorGithubApi($repository, 'read_editor_main', '/git/ref/heads/main');
+function editorGithubCheckMain(string $repository, string $base, ?array $source = null): void {
+    $ref = editorGithubApi($repository, 'read_editor_main', '/git/ref/heads/main', source: $source);
     if (($ref['ref'] ?? null) !== 'refs/heads/main' || ($ref['object']['sha'] ?? null) !== $base)
         throw new RuntimeException('publish_stale');
 }
@@ -422,13 +445,14 @@ CREDENTIAL;
 }
 
 function editorAppPr(array $pr, string $repository, string $branch, string $sha, string $base, array $identity, bool $public = false): bool {
-    return is_int($identity['botId'] ?? null) && ($pr['user']['id'] ?? null) === $identity['botId']
+    $id = $identity['repositoryId'] ?? 0;
+    return is_int($id) && $id > 0 && is_int($identity['botId'] ?? null) && ($pr['user']['id'] ?? null) === $identity['botId']
         && is_string($identity['botLogin'] ?? null) && str_ends_with($identity['botLogin'], '[bot]')
         && ($pr['user']['login'] ?? null) === $identity['botLogin'] && ($pr['user']['type'] ?? '') === 'Bot'
         && preg_match('~^editor/[a-f0-9]{24}$~D', $branch)
         && ($pr['head']['ref'] ?? '') === $branch && ($pr['base']['ref'] ?? '') === 'main'
         && ($pr['head']['sha'] ?? '') === $sha && ($pr['base']['sha'] ?? '') === $base
-        && ($pr['head']['repo']['id'] ?? null) === 1414460988 && ($pr['base']['repo']['id'] ?? null) === 1414460988
+        && ($pr['head']['repo']['id'] ?? null) === $id && ($pr['base']['repo']['id'] ?? null) === $id
         && ($pr['head']['repo']['private'] ?? null) === !$public
         && ($pr['base']['repo']['private'] ?? null) === !$public
         && ($pr['head']['repo']['full_name'] ?? '') === $repository && ($pr['base']['repo']['full_name'] ?? '') === $repository
@@ -454,12 +478,13 @@ function editorOpenPr(string $repository, string $branch, string $sha, string $b
             : 'User submitted saved source changes using Push GitHub. Offline source checks passed. Wait for exact-head GitHub CI before automatic merge; production uses the existing main deployment pipeline. No Full CI requested.'),
     ]);
 }
-function editorChecks(array $data, string $sha, ?string $verifiedEditorBranch = null): array {
+function editorChecks(array $data, string $sha, ?string $verifiedEditorBranch = null, ?int $repositoryId = null): array {
     if (($data['total_count'] ?? 0) !== count($data['workflow_runs'] ?? []) || count($data['workflow_runs'] ?? []) > 100)
         throw new RuntimeException('ci_incomplete');
     $latest = [];
     foreach ($data['workflow_runs'] ?? [] as $run) {
         if (($run['head_sha'] ?? '') !== $sha || ($run['event'] ?? '') !== 'pull_request') continue;
+        if ($repositoryId !== null && ($run['repository']['id'] ?? null) !== $repositoryId) throw new RuntimeException('ci_incomplete');
         if ($verifiedEditorBranch !== null && ($run['head_branch'] ?? '') !== $verifiedEditorBranch) throw new RuntimeException('ci_incomplete');
         $key = $run['path'] ?? '';
         if (!isset($latest[$key]) || $run['id'] > $latest[$key]['id']) $latest[$key] = $run;
@@ -509,12 +534,13 @@ function editorCiJobEvidence(array $run, array $data, string $sha, string $branc
         : $passed('Native contract tests', []);
     return $passed('Fast checks', $steps) && $routing;
 }
-function editorDeployment(array $data, string $sha): ?array {
+function editorDeployment(array $data, string $sha, ?int $repositoryId = null): ?array {
     if (($data['total_count'] ?? 0) !== count($data['workflow_runs'] ?? []))
         throw new RuntimeException('deploy_failed');
     $latest = null;
     foreach ($data['workflow_runs'] ?? [] as $run) {
         if (($run['head_sha'] ?? '') !== $sha || ($run['head_branch'] ?? '') !== 'main') continue;
+        if ($repositoryId !== null && ($run['repository']['id'] ?? null) !== $repositoryId) throw new RuntimeException('deploy_failed');
         // A cancelled CI can emit a skipped deployment before its replacement completes.
         if (in_array($run['conclusion'] ?? '', ['skipped', 'cancelled'], true)) continue;
         if (!$latest || $run['id'] > $latest['id']) $latest = $run;
@@ -523,9 +549,9 @@ function editorDeployment(array $data, string $sha): ?array {
     if (($latest['conclusion'] ?? '') !== 'success') throw new RuntimeException('deploy_failed');
     return $latest;
 }
-function editorNoAppChangeReceipt(array $receipt, array $run, string $sha, string $repository): bool {
+function editorNoAppChangeReceipt(array $receipt, array $run, string $sha, string $repository, int $repositoryId = PRODUCTION_REPOSITORY_ID): bool {
     return ($receipt['version'] ?? null) === 1
-        && ($receipt['repositoryId'] ?? null) === 1414460988
+        && ($receipt['repositoryId'] ?? null) === $repositoryId
         && ($receipt['environment'] ?? '') === 'production'
         && ($receipt['repository'] ?? '') === $repository
         && ($receipt['phase'] ?? '') === 'no_app_changes'
@@ -537,13 +563,13 @@ function editorNoAppChangeReceipt(array $receipt, array $run, string $sha, strin
         && ($receipt['runtime']['deployedSha'] ?? '') === ($receipt['baselineSha'] ?? null)
         && preg_match('/^[a-f0-9]{40}$/D', $receipt['baselineSha'] ?? '');
 }
-function editorNoAppChange(array $run, string $sha, string $repository): bool {
+function editorNoAppChange(array $run, string $sha, string $repository, int $repositoryId): bool {
     $id = $run['id'] ?? null; $attempt = $run['run_attempt'] ?? null;
     if (!is_int($id) || $id < 1 || !is_int($attempt) || $attempt < 1) return false;
     $file = STATE_DIR . '/production/runs/' . $id . '-' . $attempt . '.json';
     if (is_link($file) || !is_file($file) || fileowner($file) !== 0 || (fileperms($file) & 0077)) return false;
     $receipt = json_decode((string) file_get_contents($file, false, null, 0, 65536), true);
-    return is_array($receipt) && editorNoAppChangeReceipt($receipt, $run, $sha, $repository);
+    return is_array($receipt) && editorNoAppChangeReceipt($receipt, $run, $sha, $repository, $repositoryId);
 }
 function editorReady(array $ready, array $health, string $sha): bool {
     return ($ready['ready'] ?? false) === true && ($health['status'] ?? '') === 'ok'
@@ -583,6 +609,12 @@ function editorStart(string $id, string $sha, string $input, string $mode = 'pus
                 $decoded = array_replace($decoded, $details);
                 $state['customCommit'] = true;
             }
+            if ($mode === 'push') {
+                $source = releaseEvidenceSource();
+                $state['repository'] = $source['repository'];
+                $state['repositoryId'] = $source['repositoryId'];
+                $state['sourceRevision'] = $source['revision'] ?? null;
+            }
             if (in_array($mode, ['apply', 'check'], true)) {
                 if (!is_bool($decoded['runTests'] ?? null) || !preg_match('/^[a-f0-9]{40}$/D', $decoded['runtimeSha'] ?? '')
                     || !preg_match('/^[a-f0-9]{24}$/D', $decoded['owner'] ?? '')) throw new RuntimeException('publish_path');
@@ -607,7 +639,7 @@ function editorLaunchWorker(string $id, string $sha): void {
         escapeshellarg($id) . ' ' . escapeshellarg($sha) . ' >/dev/null 2>&1 </dev/null &';
     exec($cmd);
 }
-function editorApply(string $tree, array $files): void {
+function editorApply(string $tree, array $files, bool $atomic = false): void {
     if (realpath($tree) !== $tree) throw new RuntimeException('publish_path');
     foreach ($files as $file) {
         if (!editorPath($file['path'])) throw new RuntimeException('publish_path');
@@ -628,8 +660,15 @@ function editorApply(string $tree, array $files): void {
         if ($file['base64'] === null) unlink($target);
         else {
             $mode = $file['mode'] ?? (is_executable($target) ? '100755' : '100644');
-            file_put_contents($target, base64_decode($file['base64'], true));
-            chmod($target, $mode === '100755' ? 0755 : 0644);
+            $destination = $atomic ? tempnam($parent, '.preview-') : $target;
+            if ($destination === false) throw new RuntimeException('publish_stage_write');
+            try {
+                if (file_put_contents($destination, base64_decode($file['base64'], true)) === false ||
+                    !chmod($destination, $mode === '100755' ? 0755 : 0644) ||
+                    ($atomic && !rename($destination, $target))) throw new RuntimeException('publish_stage_write');
+            } finally {
+                if ($atomic && is_file($destination)) unlink($destination);
+            }
         }
     }
 }
@@ -653,7 +692,8 @@ function editorPendingPaths(array $paths): array {
         'scripts/production-profiles.php', 'scripts/quangit-profile-cleanup.service', 'scripts/quangit-profile-cleanup.timer',
         'scripts/load-balancer-agent.php', 'scripts/lb-a.php', 'scripts/verify-release-evidence.php',
         'scripts/admin-staging-runtime.cjs', 'scripts/admin-operations-agent.php', 'scripts/admin-operations-source.php',
-        'scripts/code-editor-tools.php', 'scripts/code-editor-publish.php', 'scripts/admin-assistant-patch.php',
+        'scripts/code-editor-tools.php', 'scripts/code-editor-publish.php',
+        'scripts/code-editor-preview.php', 'scripts/code-editor-preview-setup.php', 'scripts/code-editor-preview-gateway.cjs', 'scripts/admin-assistant-patch.php',
         'scripts/admin-assistant-actions.php', 'scripts/admin-assistant-status.php', 'scripts/release-scope.php',
         'scripts/update-notes.php', 'scripts/update-agent.php', 'scripts/vps-host-common.php',
         'scripts/vps-primary-state.php', 'scripts/vps-primary-agent.php', 'scripts/vps-node-agent.php',
@@ -718,9 +758,10 @@ function editorWorker(string $id, string $base): void {
         $details = null;
         if (($state['resume'] ?? false) === true) {
             $set('checking', ['step' => 'create_pr']);
-            [$repository, $identity, $public] = editorGithubContext($base, $state['repository']);
+            [$repository, $identity, $public, $source] = editorGithubContext($base, $state['repository'],
+                $state['repositoryId'] ?? PRODUCTION_REPOSITORY_ID, $state['sourceRevision'] ?? null);
             $sha = $state['sha'];
-            $ref = editorGithubApi($repository, 'read_editor_branch', '/git/ref/heads/' . $branch);
+            $ref = editorGithubApi($repository, 'read_editor_branch', '/git/ref/heads/' . $branch, source: $source);
             if (($ref['ref'] ?? '') !== 'refs/heads/' . $branch || ($ref['object']['sha'] ?? '') !== $sha)
                 throw new RuntimeException('publish_stale');
             if (($state['customCommit'] ?? false) === true) {
@@ -751,8 +792,11 @@ function editorWorker(string $id, string $base): void {
                         throw new RuntimeException('publish_stale');
                     editorGit(['worktree', 'add', '--detach', $tree, $base]);
                 } else {
-                    [$repository, $identity, $public] = editorGithubContext($base, $submission['repository'] ?? null);
-                    $set('checking', ['step' => 'preparing', 'repository' => $repository, 'branch' => $branch]);
+                    [$repository, $identity, $public, $source] = editorGithubContext($base,
+                        $submission['repository'] ?? $state['repository'] ?? null, $state['repositoryId'] ?? PRODUCTION_REPOSITORY_ID,
+                        $state['sourceRevision'] ?? null);
+                    $set('checking', ['step' => 'preparing', 'repository' => $repository,
+                        'repositoryId' => $source['repositoryId'], 'sourceRevision' => $source['revision'] ?? null, 'branch' => $branch]);
                     editorGit(['worktree', 'add', '-b', $branch, $tree, $base]);
                 }
                 editorApply($tree, $files);
@@ -852,15 +896,15 @@ PYTHON;
                 return;
             }
             $set('pushing', ['step' => 'pushing']);
-            if (productionRepository() !== $repository)
-                throw new ProductionUpdateFailure('verify_repository', 'repository_name_mismatch', 409);
-            editorGithubCheckMain($repository, $base);
-            $token = editorGithubToken(editorNeedsWorkflowWrite($paths));
+            editorGithubCheckMain($repository, $base, $source);
+            $token = editorGithubToken(editorNeedsWorkflowWrite($paths), $source);
             editorPush($tree, $id, $repository, $token);
             unset($token);
         }
         $set('pushing', ['step' => 'create_pr']);
-        $pr = editorOpenPr($repository, $branch, $sha, $base, $identity, $public, details: $details,
+        $github = static fn (string $repo, string $step, string $path, ?array $body = null, ?string $method = null): array =>
+            editorGithubApi($repo, $step, $path, $body, $method, $source);
+        $pr = editorOpenPr($repository, $branch, $sha, $base, $identity, $public, $github, details: $details,
             review: ($state['reviewGateFiles'] ?? false) === true);
         if (!is_int($pr['number'] ?? null) || !editorAppPr($pr, $repository, $branch, $sha, $base, $identity, $public)) throw new RuntimeException('github_permission');
         if (($state['reviewGateFiles'] ?? false) === true) {
@@ -873,18 +917,19 @@ PYTHON;
         $deadline = time() + 2700;
         $earliestMerge = time() + 60;
         do {
-            $current = editorGithubApi($repository, 'read_editor_pr', '/pulls/' . $pr['number']);
+            $current = $github($repository, 'read_editor_pr', '/pulls/' . $pr['number']);
             if (!editorAppPr($current, $repository, $branch, $sha, $base, $identity, $public)) throw new RuntimeException('publish_stale');
-            $checks = editorChecks(editorGithubApi($repository, 'list_editor_ci', '/actions/runs?event=pull_request&head_sha=' . $sha . '&per_page=100'), $sha, $branch);
+            $checks = editorChecks($github($repository, 'list_editor_ci', '/actions/runs?event=pull_request&head_sha=' . $sha . '&per_page=100'),
+                $sha, $branch, $source['repositoryId']);
             if ($checks['ready'] && time() >= $earliestMerge) {
                 $run = $checks['run'];
                 if (!is_int($run['id'] ?? null) || !is_int($run['run_attempt'] ?? null) || $run['run_attempt'] < 1)
                     throw new RuntimeException('ci_incomplete');
-                $jobs = editorGithubApi($repository, 'read_editor_ci_jobs',
+                $jobs = $github($repository, 'read_editor_ci_jobs',
                     '/actions/runs/' . $run['id'] . '/attempts/' . $run['run_attempt'] . '/jobs?per_page=100');
                 $set('ci', ['ciUrl' => $run['html_url']]);
                 // Re-read head, base, labels and eligibility immediately before a SHA-guarded merge.
-                $fresh = editorGithubApi($repository, 'read_editor_pr', '/pulls/' . $pr['number']);
+                $fresh = $github($repository, 'read_editor_pr', '/pulls/' . $pr['number']);
                 if (!editorAppPr($fresh, $repository, $branch, $sha, $base, $identity, $public)
                     || array_column($current['labels'] ?? [], 'name') !== array_column($fresh['labels'] ?? [], 'name'))
                     throw new RuntimeException('publish_stale');
@@ -892,7 +937,7 @@ PYTHON;
                 if (!editorCiJobEvidence($run, $jobs, $sha, $branch, $labels))
                     throw new RuntimeException('ci_incomplete');
                 $set('merging', ['step' => 'merge']);
-                $merged = editorGithubApi($repository, 'merge_editor_pr', '/pulls/' . $pr['number'] . '/merge',
+                $merged = $github($repository, 'merge_editor_pr', '/pulls/' . $pr['number'] . '/merge',
                     editorSquashPayload($sha, $details), 'PUT');
                 if (($merged['merged'] ?? false) !== true || !preg_match('/^[a-f0-9]{40}$/D', $merged['sha'] ?? ''))
                     throw new RuntimeException('merge_blocked');
@@ -904,9 +949,9 @@ PYTHON;
         if (!isset($state['mergeSha'])) throw new RuntimeException('ci_timeout');
         $deadline = time() + 1800;
         do {
-            $runs = editorGithubApi($repository, 'list_editor_deploy', '/actions/workflows/deploy.yml/runs?branch=main&head_sha=' . $state['mergeSha'] . '&per_page=100');
-            if (($run = editorDeployment($runs, $state['mergeSha'])) !== null) {
-                if (editorNoAppChange($run, $state['mergeSha'], $repository)) {
+            $runs = $github($repository, 'list_editor_deploy', '/actions/workflows/deploy.yml/runs?branch=main&head_sha=' . $state['mergeSha'] . '&per_page=100');
+            if (($run = editorDeployment($runs, $state['mergeSha'], $source['repositoryId'])) !== null) {
+                if (editorNoAppChange($run, $state['mergeSha'], $repository, $source['repositoryId'])) {
                     $set('published'); break;
                 }
                 $context = stream_context_create(['http' => ['timeout' => 10, 'ignore_errors' => true],

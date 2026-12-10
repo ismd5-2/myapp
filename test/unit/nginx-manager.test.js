@@ -38,6 +38,16 @@ test("site schemas reject unknown directives, paths and invalid values before re
       error => error.statusCode === 400
     );
 });
+test("HTTPS enrollment accepts independent DNS names and rejects URLs and wildcard names", () => {
+  assert.deepEqual(manager.httpsInput("https-issue", { domain: " MÉO.example.org. ", upstream: "app" }), {
+    domain: "xn--mo-bja.example.org",
+    upstream: "app"
+  });
+  assert.deepEqual(manager.httpsInput("https-renew", { domain: "www.example.org" }), { domain: "www.example.org" });
+  for (const domain of ["*.example.org", "192.0.2.1", "https://example.org", "example.org/path", "a..example.org"])
+    assert.throws(() => manager.httpsInput("https-issue", { domain, upstream: "app" }), /https_invalid_domain/);
+  assert.throws(() => manager.httpsInput("https-renew", { domain: "example.org", force: true }), /validation/);
+});
 test("log requests accept bounded literal search and file cursors, never paths or regular expressions", () => {
   const source = "a".repeat(24);
   assert.equal(manager.logInput({ instance: "system", source, query: ".*" }).query, ".*");
@@ -76,7 +86,7 @@ test("live streams require current device proof, session, expiry and log grants"
 
 test("primary SSH admits fixed Nginx commands and sanitized host failures", () => {
   const updates = require("../../services/systemUpdates");
-  for (const action of ["snapshot", "config", "sources", "logs", "preview", "execute", "receipt"])
+  for (const action of ["snapshot", "config", "https", "sources", "logs", "preview", "execute", "receipt"])
     assert.equal(updates.allowed("admin-operations nginx-" + action), true);
   for (const command of [
     "admin-operations nginx-shell",

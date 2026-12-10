@@ -137,7 +137,14 @@ class TestStandaloneLabAcceptance(unittest.TestCase):
         self.run_check()
         after={x.relative_to(self.root):x.read_bytes() for x in self.root.rglob('*') if x.is_file()}
         self.assertEqual(before,after)
-        self.assertFalse(any('pull' in str(x) or 'up' in str(x) or 'stop' in str(x) for x in self.docker_mock.call_args_list))
+        for call in self.docker_mock.call_args_list:
+            args = call.args[2]
+            command = tuple(args[:2])
+            if args[0] == 'compose':
+                command = ('compose', args[5])
+            elif args[0] == 'inspect':
+                command = ('inspect',)
+            self.assertIn(command, {('compose', 'ps'), ('compose', 'exec'), ('inspect',), ('image', 'inspect')})
 
     def test_lab_marker_required(self):
         self.marker.unlink()

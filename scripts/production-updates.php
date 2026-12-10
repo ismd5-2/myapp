@@ -24,16 +24,20 @@ function productionRepository(): string
     return releaseEvidenceRepository();
 }
 
-function productionRequireRepository(array $info, string $requested, bool $allowPublic = true): bool
+function productionRequireRepository(array $info, string $requested, bool $allowPublic = true, ?array $source = null): bool
 {
+    $repositoryId = $source['repositoryId'] ?? PRODUCTION_REPOSITORY_ID;
     $public = ($info['private'] ?? null) === false;
     if ($public && $allowPublic) require_once __DIR__ . '/verify-release-ci.php';
     $reason = match (true) {
-        ($info['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID => 'repository_id_mismatch',
+        $repositoryId < 1 || ($info['id'] ?? 0) !== $repositoryId => 'repository_id_mismatch',
         ($info['full_name'] ?? '') !== $requested => 'repository_name_mismatch',
         ($info['default_branch'] ?? '') !== 'main' => 'repository_default_branch_mismatch',
+        ($info['fork'] ?? false) || ($info['archived'] ?? false) || ($info['disabled'] ?? false) => 'repository_not_approved',
+        isset($source['ownerId']) && releaseEvidenceRepositoryMetadata($info) != array_diff_key($source, ['revision' => true])
+            => 'current_source_mismatch',
         !$allowPublic && ($info['private'] ?? null) !== true => 'repository_not_private',
-        ($info['private'] ?? null) !== true && (!$public || !releaseCiApprovedPublicRepository($info))
+        ($info['private'] ?? null) !== true && (!$public || !releaseCiApprovedPublicRepository($info, $source))
             => 'repository_not_approved',
         default => null,
     };
@@ -103,21 +107,22 @@ function productionGithubReason(Throwable $error): string
     };
 }
 
-function productionApi(string $step, string $path, ?array $body = null, ?string $method = null): array
+function productionApi(string $step, string $path, ?array $body = null, ?string $method = null, ?array $source = null): array
 {
     // The GitHub Center needs repository Contents, Issues, Pull requests and
     // Actions access. Its previous read-token API returned 404 after owner transfer.
     require_once __DIR__ . '/verify-release-ci.php';
+    $source ??= releaseEvidenceSource();
     if (releaseCiUsesGithubApp()) {
         require_once __DIR__ . '/production-provision.php';
-        static $installationToken = null;
-        $installationToken ??= productionInstallationToken();
-        return productionAppRequest($step, $installationToken, $method ?? ($body === null ? 'GET' : 'POST'),
-            productionRepoPath(productionRepository()) . $path, $body);
+        static $tokens = [];
+        $id = $source['repositoryId'];
+        return productionAppRequest($step, $tokens[$id] ??= productionInstallationToken(repositoryId: $id),
+            $method ?? ($body === null ? 'GET' : 'POST'), productionRepoPath($source['repository']) . $path, $body);
     }
 
     try {
-        return releaseEvidenceApi($path, $body, $method);
+        return releaseEvidenceApi($path, $body, $method, $source);
     } catch (RuntimeException $error) {
         throw new ProductionUpdateFailure($step, productionGithubReason($error), $error->getCode());
     }
@@ -133,17 +138,25 @@ function productionReleasePermissions(string $access): array
     return ['actions' => $access, 'contents' => 'read'];
 }
 
-function productionReleaseApi(string $step, string $path, ?array $body = null): array
+function productionReleaseApi(string $step, string $path, ?array $body = null, ?array $source = null): array
 {
     require_once __DIR__ . '/verify-release-ci.php';
-    if (!releaseCiUsesGithubApp()) return productionApi($step, $path, $body);
+    $source ??= releaseEvidenceSource();
+    if (!releaseCiUsesGithubApp()) return productionApi($step, $path, $body, source: $source);
 
     require_once __DIR__ . '/production-provision.php';
     static $tokens = [];
     $access = $body === null ? 'read' : 'write';
-    $token = $tokens[$access] ??= productionInstallationToken(productionReleasePermissions($access));
+    $id = $source['repositoryId'];
+    $token = $tokens[$id][$access] ??= productionInstallationToken(productionReleasePermissions($access), $id);
     return productionAppRequest($step, $token, $body === null ? 'GET' : 'POST',
-        productionRepoPath(productionRepository()) . $path, $body);
+        productionRepoPath($source['repository']) . $path, $body);
+}
+
+function productionCenterApi(array $source): Closure
+{
+    return static fn (string $step, string $path, ?array $body = null, ?string $method = null): array =>
+        productionApi($step, $path, $body, $method, $source);
 }
 
 function githubCenterPage(string $kind, int $page): array
@@ -159,10 +172,12 @@ function githubCenterPage(string $kind, int $page): array
         'workflows' => '/actions/workflows'
     ];
     if (!isset($paths[$kind]) || $page < 1 || $page > 100) throw new RuntimeException('github_request_invalid');
-    $repo = productionRepository();
-    $info = productionApi('verify_repository', '');
-    productionRequireRepository($info, $repo);
-    $items = productionApi('read_repository', $paths[$kind] . '?per_page=15&page=' . $page
+    $source = releaseEvidenceSource();
+    $repo = $source['repository'];
+    $api = productionCenterApi($source);
+    $info = $api('verify_repository', '');
+    productionRequireRepository($info, $repo, source: $source);
+    $items = $api('read_repository', $paths[$kind] . '?per_page=15&page=' . $page
         . (in_array($kind, ['issues', 'pulls'], true) ? '&state=all' : ''));
     if ($kind === 'runs') $items = $items['workflow_runs'] ?? [];
     if ($kind === 'workflows') $items = $items['workflows'] ?? [];
@@ -205,9 +220,11 @@ function githubCenterIssue(string $input): array
     $data = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
     $title = $data['title'] ?? '';
     if (!is_string($title) || trim($title) === '' || strlen($title) > 240) throw new RuntimeException('github_request_invalid');
-    $repo = productionRepository();
-    productionRequireRepository(productionApi('verify_repository', ''), $repo);
-    $issue = productionApi('create_issue', '/issues', ['title' => trim($title)]);
+    $source = releaseEvidenceSource();
+    $repo = $source['repository'];
+    $api = productionCenterApi($source);
+    productionRequireRepository($api('verify_repository', ''), $repo, source: $source);
+    $issue = $api('create_issue', '/issues', ['title' => trim($title)]);
     $number = $issue['number'] ?? null;
     if (!is_int($number) || $number < 1) throw new RuntimeException('github_request_failed');
     return ['number' => $number, 'url' => 'https://github.com/' . $repo . '/issues/' . $number];
@@ -254,13 +271,14 @@ function githubCenterFiles(array $items): array
 
 function githubCenterDetail(array $input, ?callable $api = null): array
 {
-    $api ??= 'productionApi';
-    $repo = productionRepository();
+    $source = releaseEvidenceSource();
+    $api ??= productionCenterApi($source);
+    $repo = $source['repository'];
     $kind = $input['kind'] ?? '';
     if ($kind === 'compare') {
         $base = githubCenterBranch($input['base'] ?? null);
         $head = githubCenterBranch($input['head'] ?? null);
-        productionRequireRepository($api('verify_repository', ''), $repo);
+        productionRequireRepository($api('verify_repository', ''), $repo, source: $source);
         $path = '/compare/' . rawurlencode($base) . '...' . rawurlencode($head);
         $result = $api('compare_refs', $path . '?per_page=15&page=1');
         $commits = [];
@@ -284,20 +302,21 @@ function githubCenterDetail(array $input, ?callable $api = null): array
         || !is_int($page) || $page < 1 || $page > 150
         || !is_string($revision) || ($revision !== '' && !productionSha($revision)))
         throw new RuntimeException('github_request_invalid');
-    productionRequireRepository($api('verify_repository', ''), $repo);
+    productionRequireRepository($api('verify_repository', ''), $repo, source: $source);
     $path = '/pulls/' . $number;
     $pull = $api('read_pull_request', $path);
     $baseSha = $pull['base']['sha'] ?? '';
     $headSha = $pull['head']['sha'] ?? '';
-    if (($pull['number'] ?? 0) !== $number || ($pull['base']['repo']['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID
+    if (($pull['number'] ?? 0) !== $number || ($pull['base']['repo']['id'] ?? 0) !== $source['repositoryId']
         || !productionSha($baseSha) || !productionSha($headSha))
         throw new RuntimeException('github_request_invalid');
-    $key = sha1($baseSha . ':' . $headSha);
+    $key = sha1($source['repositoryId'] . ':' . $baseSha . ':' . $headSha);
     if ($revision !== '' && !hash_equals($key, $revision))
         throw new ProductionUpdateFailure('read_pull_request', 'github_pull_changed', 409);
     $files = $api('read_pull_files', $path . '/files?per_page=20&page=' . $page);
     $fresh = $api('read_pull_request', $path);
-    if (($fresh['base']['sha'] ?? '') !== $baseSha || ($fresh['head']['sha'] ?? '') !== $headSha)
+    if (($fresh['base']['repo']['id'] ?? 0) !== $source['repositoryId'] ||
+        ($fresh['base']['sha'] ?? '') !== $baseSha || ($fresh['head']['sha'] ?? '') !== $headSha)
         throw new ProductionUpdateFailure('read_pull_request', 'github_pull_changed', 409);
     $total = (int) ($pull['changed_files'] ?? 0);
     return ['revision' => $key, 'head' => $headSha, 'base' => $baseSha, 'total' => $total,
@@ -319,12 +338,13 @@ function githubCenterControllableRun(array $run): bool
 function githubCenterRun(int $runId, ?callable $api = null): array
 {
     if ($runId < 1) throw new RuntimeException('github_request_invalid');
-    $api ??= 'productionApi';
-    $repo = productionRepository();
-    productionRequireRepository($api('verify_repository', ''), $repo);
+    $source = releaseEvidenceSource();
+    $api ??= productionCenterApi($source);
+    $repo = $source['repository'];
+    productionRequireRepository($api('verify_repository', ''), $repo, source: $source);
     $url = 'https://github.com/' . $repo . '/actions/runs/' . $runId;
     $run = $api('read_workflow_run', '/actions/runs/' . $runId);
-    if (($run['id'] ?? 0) !== $runId || ($run['repository']['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID)
+    if (($run['id'] ?? 0) !== $runId || ($run['repository']['id'] ?? 0) !== $source['repositoryId'])
         throw new RuntimeException('github_request_invalid');
     $response = $api('read_workflow_jobs', '/actions/runs/' . $runId . '/jobs?per_page=20');
     $jobs = [];
@@ -343,23 +363,34 @@ function githubCenterRun(int $runId, ?callable $api = null): array
 
 function githubCenterWrite(string $input, ?callable $api = null): array
 {
-    $api ??= 'productionApi';
+    $source = releaseEvidenceSource();
+    $api ??= productionCenterApi($source);
     $data = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
     $action = $data['action'] ?? '';
-    $repo = productionRepository();
-    productionRequireRepository($api('verify_repository', ''), $repo);
-    if (in_array($action, ['run_rerun_failed', 'run_cancel'], true)) {
+    $repo = $source['repository'];
+    productionRequireRepository($api('verify_repository', ''), $repo, source: $source);
+    if (in_array($action, ['run_rerun_failed', 'run_rerun', 'run_cancel'], true)) {
         $runId = $data['runId'] ?? null;
         if (!is_int($runId) || $runId < 1) throw new RuntimeException('github_request_invalid');
+        $bound = $action === 'run_rerun' || array_key_exists('runAttempt', $data) || array_key_exists('runSha', $data);
+        if ($bound && (!is_int($data['runAttempt'] ?? null) || $data['runAttempt'] < 1 ||
+            $data['runAttempt'] > 9999 || !is_string($data['runSha'] ?? null) || !productionSha($data['runSha'])))
+            throw new RuntimeException('github_request_invalid');
         $path = '/actions/runs/' . $runId;
         $run = $api('read_workflow_run', $path);
-        if (($run['id'] ?? 0) !== $runId || ($run['repository']['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID
+        if (($run['id'] ?? 0) !== $runId || ($run['repository']['id'] ?? 0) !== $source['repositoryId']
             || !githubCenterControllableRun($run))
             throw new RuntimeException('github_workflow_not_allowed');
+        if ($bound && (($run['run_attempt'] ?? 0) !== $data['runAttempt'] || ($run['head_sha'] ?? '') !== $data['runSha']))
+            throw new RuntimeException('github_workflow_state_changed');
         if ($action === 'run_rerun_failed') {
             if (($run['status'] ?? '') !== 'completed' || !in_array($run['conclusion'] ?? '', ['failure', 'timed_out'], true))
                 throw new RuntimeException('github_workflow_state_changed');
             $api('rerun_workflow_jobs', $path . '/rerun-failed-jobs', []);
+        } elseif ($action === 'run_rerun') {
+            if (($run['status'] ?? '') !== 'completed' || !in_array($run['conclusion'] ?? '', ['failure', 'timed_out', 'cancelled'], true))
+                throw new RuntimeException('github_workflow_state_changed');
+            $api('rerun_workflow_run', $path . '/rerun', []);
         } else {
             if (!in_array($run['status'] ?? '', ['queued', 'in_progress', 'waiting', 'pending'], true))
                 throw new RuntimeException('github_workflow_state_changed');
@@ -418,9 +449,9 @@ function githubCenterWrite(string $input, ?callable $api = null): array
     return ['number' => $number, 'state' => $state];
 }
 
-function productionWorkflowRuns(string $workflow, ?callable $api = null): array
+function productionWorkflowRuns(string $workflow, ?callable $api = null, ?array $source = null): array
 {
-    $api ??= 'productionReleaseApi';
+    $api ??= static fn (string $step, string $path): array => productionReleaseApi($step, $path, source: $source);
     return $api('read_' . $workflow, '/actions/workflows/' . $workflow . '.yml/runs?branch=main&event=workflow_dispatch&per_page=20')['workflow_runs'] ?? [];
 }
 
@@ -429,14 +460,14 @@ function productionActive(string $status): bool
     return in_array($status, ['requested', 'queued', 'in_progress', 'waiting', 'pending', 'requested_unconfirmed'], true);
 }
 
-function productionRun(array $run, string $workflow, string $repo): ?array
+function productionRun(array $run, string $workflow, string $repo, int $repositoryId = PRODUCTION_REPOSITORY_ID): ?array
 {
     $id = (int) ($run['id'] ?? 0);
     $attempt = (int) ($run['run_attempt'] ?? 0);
     $path = '.github/workflows/' . $workflow . '.yml';
-    if ($id < 1 || $attempt < 1 || ($run['path'] ?? '') !== $path || ($run['head_branch'] ?? '') !== 'main' ||
+    if ($repositoryId < 1 || $id < 1 || $attempt < 1 || ($run['path'] ?? '') !== $path || ($run['head_branch'] ?? '') !== 'main' ||
         ($run['event'] ?? '') !== 'workflow_dispatch' ||
-        (int) ($run['repository']['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID) {
+        ($run['repository']['id'] ?? null) !== $repositoryId) {
         return null;
     }
     $title = (string) ($run['display_title'] ?? '');
@@ -460,7 +491,7 @@ function productionRun(array $run, string $workflow, string $repo): ?array
         $correlation = $parts[1];
     }
     return [
-        'repository' => $repo, 'repositoryId' => PRODUCTION_REPOSITORY_ID,
+        'repository' => $repo, 'repositoryId' => $repositoryId,
         'runId' => $id, 'attempt' => $attempt, 'sha' => $target, 'source' => $source,
         'correlation' => $correlation, 'githubActor' => $actor, 'status' => (string) ($run['status'] ?? ''),
         'conclusion' => $run['conclusion'] ?? null,
@@ -474,7 +505,7 @@ function productionRunResult(array $run, array $event, array $release = []): arr
     if (($event['sha'] ?? null) !== $run['sha'] ||
         !preg_match('/^[a-z0-9_:-]{3,100}$/D', (string) ($event['phase'] ?? ''))) return $run;
     if (isset($event['version']) && (($event['version'] ?? 0) !== 1 ||
-        ($event['repositoryId'] ?? 0) !== PRODUCTION_REPOSITORY_ID ||
+        ($event['repositoryId'] ?? 0) !== ($run['repositoryId'] ?? PRODUCTION_REPOSITORY_ID) ||
         ($event['repository'] ?? '') !== $run['repository'] ||
         ($event['runId'] ?? 0) !== $run['runId'] || ($event['attempt'] ?? 0) !== $run['attempt'] ||
         ($event['environment'] ?? '') !== 'production' || ($event['targetSha'] ?? '') !== $run['sha'] ||
@@ -573,11 +604,15 @@ function productionObserveRuns(array $snapshot): array
     return $snapshot;
 }
 
-function productionPending(array $reservation, array $runs): ?array
+function productionPending(array $reservation, array $runs, ?array $source = null): ?array
 {
-    if (!isset($reservation['correlation']) || ($reservation['repository'] ?? '') !== productionRepository()) return null;
+    $source ??= releaseEvidenceSource();
+    if ($source['repositoryId'] < 1 || !isset($reservation['correlation']) ||
+        ($reservation['repository'] ?? '') !== $source['repository'] ||
+        ($reservation['repositoryId'] ?? PRODUCTION_REPOSITORY_ID) !== $source['repositoryId']) return null;
     foreach ($runs as $run) {
-        if (($run['correlation'] ?? '') === $reservation['correlation'] && $run['sha'] === $reservation['sha']) return null;
+        if (($run['correlation'] ?? '') === $reservation['correlation'] && $run['sha'] === $reservation['sha'] &&
+            ($run['repositoryId'] ?? PRODUCTION_REPOSITORY_ID) === $source['repositoryId']) return null;
     }
     $age = time() - (int) $reservation['requested'];
     return $reservation + [
@@ -589,24 +624,26 @@ function productionPending(array $reservation, array $runs): ?array
 
 function productionStatus(?array $fullCi = null): array
 {
-    $repo = productionRepository();
+    $source = releaseEvidenceSource();
+    $repo = $source['repository'];
+    $id = $source['repositoryId'];
     $profileFile = PRODUCTION_UPDATE_STATE . '/provision.json';
     $profile = productionRead($profileFile);
-    $generation = hash('sha256', implode(':', [$repo, $profile['activeProfile'] ?? '', $profile['revision'] ?? 0]));
+    $generation = hash('sha256', implode(':', [$repo, $id, $profile['activeProfile'] ?? '', $profile['revision'] ?? 0]));
     $cacheFile = PRODUCTION_UPDATE_STATE . '/status.json';
     $cache = productionRead($cacheFile);
     if (($cache['generation'] ?? null) !== $generation || ($cache['fullCiRun'] ?? null) !== ($fullCi['runId'] ?? null)) $cache = [];
     $now = time();
     if (($cache['fetched'] ?? 0) > $now - 12 || ($cache['historyNextReadAt'] ?? 0) > $now)
         return productionObserveRuns($cache);
-    $base = ['version' => 2, 'repository' => $repo, 'generation' => $generation,
+    $base = ['version' => 2, 'repository' => $repo, 'repositoryId' => $id, 'generation' => $generation,
         'fullCiRun' => $fullCi['runId'] ?? null, 'fetched' => $now];
     try {
         $runs = array_values(array_filter(array_map(
-            fn ($run) => productionRun($run, 'deploy', $repo),
-            productionWorkflowRuns('deploy')
+            fn ($run) => productionRun($run, 'deploy', $repo, $id),
+            productionWorkflowRuns('deploy', source: $source)
         )));
-        $pending = productionPending(productionRead(PRODUCTION_UPDATE_STATE . '/dispatch.json'), $runs);
+        $pending = productionPending(productionRead(PRODUCTION_UPDATE_STATE . '/dispatch.json'), $runs, $source);
         usort($runs, static fn($a, $b) =>
             ((int) productionActive($b['status']) <=> (int) productionActive($a['status'])) ?: ($b['runId'] <=> $a['runId']));
         $base['runs'] = array_slice($runs, 0, 6);
@@ -639,8 +676,8 @@ function productionStatus(?array $fullCi = null): array
     }
     if (!empty($fullCi['runId'])) {
         try {
-            foreach (productionWorkflowRuns('release-evidence') as $candidate) {
-                $run = productionRun($candidate, 'release-evidence', $repo);
+            foreach (productionWorkflowRuns('release-evidence', source: $source) as $candidate) {
+                $run = productionRun($candidate, 'release-evidence', $repo, $id);
                 if ($run && $run['correlation'] === (string) $fullCi['runId']) {
                     $base['evidence'] = productionSteps($run, 'release-evidence');
                     break;
@@ -653,7 +690,7 @@ function productionStatus(?array $fullCi = null): array
             $base['evidenceObservedAt'] = $cache['evidenceObservedAt'] ?? null;
         }
     }
-    if ($profile !== productionRead($profileFile) || $repo !== productionRepository()) {
+    if ($profile !== productionRead($profileFile) || $source !== releaseEvidenceSource()) {
         return ['version' => 2, 'repository' => $repo, 'runs' => [],
             'error' => ['step' => 'read_release_history', 'reason' => 'release_observation_changed']];
     }
@@ -666,12 +703,16 @@ function productionDispatch(string $target, callable $releaseState): array
     if (!productionSha($target)) throw new ProductionUpdateFailure('check_deploy_sha', 'release_identity_mismatch');
     $lock = productionLock('dispatch_deploy');
     try {
-        $repo = productionRepository();
-        productionRequireRepository(productionReleaseApi('verify_repository', ''), $repo);
-        $main = productionReleaseApi('check_deploy_sha', '/branches/main');
+        $source = releaseEvidenceSource();
+        $repo = $source['repository'];
+        $id = $source['repositoryId'];
+        require_once __DIR__ . '/production-app.php';
+        productionRequireActiveSourceApproval($source);
+        productionRequireRepository(productionReleaseApi('verify_repository', '', source: $source), $repo, source: $source);
+        $main = productionReleaseApi('check_deploy_sha', '/branches/main', source: $source);
         if (($main['commit']['sha'] ?? '') !== $target) throw new ProductionUpdateFailure('check_deploy_sha', 'main_sha_changed');
         $release = $releaseState();
-        if (($release['remoteSha'] ?? '') !== $target) {
+        if (($release['repositoryId'] ?? PRODUCTION_REPOSITORY_ID) !== $id || ($release['remoteSha'] ?? '') !== $target) {
             throw new ProductionUpdateFailure('check_deploy_sha', $release['reason'] ?? 'main_sha_changed', 409);
         }
         if (in_array($release['state'], ['UP_TO_DATE', 'NO_APP_CHANGES'], true)) {
@@ -683,26 +724,28 @@ function productionDispatch(string $target, callable $releaseState): array
         if (!releaseCiStatus($target, forDispatch: true)['verified']) {
             throw new ProductionUpdateFailure('check_deploy_sha', 'target_ci_not_passed', 409);
         }
-        $runs = array_values(array_filter(array_map(fn ($run) => productionRun($run, 'deploy', $repo), productionWorkflowRuns('deploy'))));
+        $runs = array_values(array_filter(array_map(fn ($run) => productionRun($run, 'deploy', $repo, $id),
+            productionWorkflowRuns('deploy', source: $source))));
         foreach ($runs as $run) {
             if (productionActive($run['status'])) {
                 return ['started' => false, 'reason' => 'already_running', 'job' => $run];
             }
         }
         $file = PRODUCTION_UPDATE_STATE . '/dispatch.json';
-        $pending = productionPending(productionRead($file), $runs);
+        $pending = productionPending(productionRead($file), $runs, $source);
         if ($pending && $pending['requested'] > time() - 600) {
             return ['started' => false, 'reason' => $pending['status'], 'job' => $pending];
         }
+        productionRequireActiveSourceApproval($source);
         $reservation = [
-            'repository' => $repo, 'repositoryId' => PRODUCTION_REPOSITORY_ID, 'sha' => $target,
+            'repository' => $repo, 'repositoryId' => $id, 'sha' => $target,
             'requested' => time(), 'correlation' => bin2hex(random_bytes(12)),
         ];
         productionWrite($file, $reservation);
         try {
             productionReleaseApi('dispatch_deploy', '/actions/workflows/deploy.yml/dispatches', [
                 'ref' => 'main', 'inputs' => ['sha' => $target, 'source' => 'admin', 'request_id' => $reservation['correlation']],
-            ]);
+            ], $source);
         } catch (ProductionUpdateFailure $error) {
             if (in_array($error->getCode(), [401, 403, 404, 409, 422, 429], true)) {
                 productionWrite($file, []);
@@ -713,41 +756,85 @@ function productionDispatch(string $target, callable $releaseState): array
         } finally {
             @unlink(PRODUCTION_UPDATE_STATE . '/status.json');
         }
-        return ['started' => true, 'job' => productionPending($reservation, [])];
+        return ['started' => true, 'job' => productionPending($reservation, [], $source)];
     } finally {
         fclose($lock);
     }
 }
 
-// Bounded, read-only CI metadata. No logs, titles, token, runner name or arbitrary URL.
+// Bounded, read-only CI metadata. No raw logs, credentials or runner names.
+function ciEconomyRunRow(array $run, int $repositoryId): ?array
+{
+    if (($run['repository']['id'] ?? 0) !== $repositoryId ||
+        !is_int($run['id'] ?? null) || $run['id'] < 1 ||
+        !is_int($run['run_attempt'] ?? null) || $run['run_attempt'] < 1 ||
+        !productionSha((string) ($run['head_sha'] ?? '')) ||
+        !preg_match('~^\.github/workflows/[a-zA-Z0-9_.-]+\.yml$~D', (string) ($run['path'] ?? ''))) return null;
+    return ['id'=>$run['id'], 'attempt'=>$run['run_attempt'], 'path'=>$run['path'], 'sha'=>$run['head_sha'],
+        'controllable'=>githubCenterControllableRun($run),
+        'status'=>(string) ($run['status'] ?? 'unknown'), 'conclusion'=>$run['conclusion'] ?? null,
+        'createdAt'=>$run['created_at'] ?? null, 'updatedAt'=>$run['updated_at'] ?? null,
+        'startedAt'=>$run['run_started_at'] ?? null];
+}
+
 function ciEconomyRuns(?callable $api = null): array
 {
-    $api ??= 'productionReleaseApi';
-    $repo = productionRepository();
-    productionRequireRepository($api('verify_repository', ''), $repo);
+    $source = releaseEvidenceSource();
+    $id = $source['repositoryId'];
+    $repo = $source['repository'];
+    $api ??= static fn (string $step, string $path): array => productionReleaseApi($step, $path, source: $source);
+    productionRequireRepository($api('verify_repository', ''), $repo, source: $source);
     $data = $api('read_ci_runs', '/actions/runs?per_page=30');
     $rows = [];
     foreach (array_slice($data['workflow_runs'] ?? [], 0, 30) as $run) {
-        if (($run['repository']['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID ||
-            !is_int($run['id'] ?? null) || $run['id'] < 1 ||
-            !is_int($run['run_attempt'] ?? null) || $run['run_attempt'] < 1 ||
-            !productionSha((string) ($run['head_sha'] ?? '')) ||
-            !preg_match('~^\.github/workflows/[a-zA-Z0-9_.-]+\.yml$~D', (string) ($run['path'] ?? ''))) continue;
-        $rows[] = ['id'=>$run['id'], 'attempt'=>$run['run_attempt'], 'path'=>$run['path'], 'sha'=>$run['head_sha'],
-            'status'=>(string) ($run['status'] ?? 'unknown'), 'conclusion'=>$run['conclusion'] ?? null,
-            'createdAt'=>$run['created_at'] ?? null, 'updatedAt'=>$run['updated_at'] ?? null,
-            'startedAt'=>$run['run_started_at'] ?? null];
+        $row = is_array($run) ? ciEconomyRunRow($run, $id) : null;
+        if ($row !== null) $rows[] = $row;
     }
-    return ['repositoryId'=>PRODUCTION_REPOSITORY_ID, 'repository'=>$repo, 'checkedAt'=>gmdate('c'),
+    return ['repositoryId'=>$id, 'repository'=>$repo, 'checkedAt'=>gmdate('c'),
         'runs'=>$rows, 'truncated'=>(int) ($data['total_count'] ?? 0) > count($rows)];
 }
-function ciEconomyJobs(int $id, int $attempt, ?callable $api = null): array
+function ciEconomyExactRun(int $id, int $attempt, ?callable $api = null): array
 {
     if ($id < 1 || $attempt < 1 || $attempt > 9999) throw new RuntimeException('github_request_invalid');
-    $api ??= 'productionReleaseApi';
-    $repo = productionRepository();
-    productionRequireRepository($api('verify_repository', ''), $repo);
+    $source = releaseEvidenceSource();
+    $repositoryId = $source['repositoryId'];
+    $api ??= static fn (string $step, string $path): array => productionReleaseApi($step, $path, source: $source);
+    productionRequireRepository($api('verify_repository', ''), $source['repository'], source: $source);
+    try {
+        $run = ciEconomyRunRow($api('read_ci_run', '/actions/runs/'.$id.'/attempts/'.$attempt), $repositoryId);
+    } catch (ProductionUpdateFailure $error) {
+        if ($error->getCode() === 404) return ['repositoryId'=>$repositoryId, 'run'=>null];
+        throw $error;
+    }
+    if (($run['id'] ?? null) !== $id || ($run['attempt'] ?? null) !== $attempt) {
+        throw new RuntimeException('ci_run_identity_mismatch');
+    }
+    return ['repositoryId'=>$repositoryId, 'run'=>$run];
+}
+
+function ciProgressText(mixed $value, int $max): string
+{
+    if (!is_string($value)) return '';
+    // Cut by bytes while keeping valid UTF-8 for the host-agent JSON transport.
+    $value = preg_replace('/[\x00-\x08\x0B-\x1F\x7F]/u', '', $value) ?? '';
+    return preg_match('/^.{0,'.$max.'}/su', $value, $match) ? trim($match[0]) : '';
+}
+
+function ciEconomyJobs(int $id, int $attempt, ?callable $api = null, ?callable $annotations = null): array
+{
+    if ($id < 1 || $attempt < 1 || $attempt > 9999) throw new RuntimeException('github_request_invalid');
+    $source = releaseEvidenceSource();
+    $repo = $source['repository'];
+    $annotations ??= $api ?? productionCenterApi($source);
+    $api ??= static fn (string $step, string $path): array => productionReleaseApi($step, $path, source: $source);
+    productionRequireRepository($api('verify_repository', ''), $repo, source: $source);
+    $run = $api('read_ci_run', '/actions/runs/'.$id.'/attempts/'.$attempt);
+    if (($run['id'] ?? 0) !== $id || ($run['run_attempt'] ?? 0) !== $attempt ||
+        ($run['repository']['id'] ?? 0) !== $source['repositoryId']) throw new RuntimeException('github_request_invalid');
     $data = $api('read_ci_jobs', '/actions/runs/'.$id.'/attempts/'.$attempt.'/jobs?per_page=100');
+    $detailed = in_array($run['path'] ?? '', array_map(static fn ($name) => '.github/workflows/'.$name,
+        ['ci.yml', 'full-ci.yml', 'quangpro-lab-ci.yml']), true);
+    $annotationBudget = 3;
     $rows = [];
     foreach (array_slice($data['jobs'] ?? [], 0, 100) as $job) {
         if (($job['run_id'] ?? 0) !== $id || ($job['run_attempt'] ?? 0) !== $attempt || !is_int($job['id'] ?? null)) continue;
@@ -756,9 +843,44 @@ function ciEconomyJobs(int $id, int $attempt, ?callable $api = null): array
         if ($runner === 'unknown') foreach ($labels as $label) {
             if (is_string($label) && preg_match('/^(ubuntu|windows|macos)-(latest|[0-9.]+)(?:-arm64)?$/D', $label)) $runner = 'hosted';
         }
-        $rows[] = ['id'=>$job['id'], 'runner'=>$runner, 'status'=>(string) ($job['status'] ?? 'unknown'),
-            'conclusion'=>$job['conclusion'] ?? null, 'startedAt'=>$job['started_at'] ?? null, 'finishedAt'=>$job['completed_at'] ?? null];
+        $activeStep = null;
+        $steps = [];
+        $jobSteps = is_array($job['steps'] ?? null) ? $job['steps'] : [];
+        $includeSteps = $detailed && count($rows) < 12;
+        foreach (array_slice($jobSteps, 0, $includeSteps ? 32 : 120) as $step) {
+            if (!is_int($step['number'] ?? null) || $step['number'] < 1) continue;
+            if (($step['status'] ?? null) === 'in_progress') $activeStep ??= $step['number'];
+            if ($includeSteps) $steps[] = ['number'=>$step['number'], 'name'=>ciProgressText($step['name'] ?? null, 100),
+                'status'=>$step['status'] ?? null, 'conclusion'=>$step['conclusion'] ?? null,
+                'startedAt'=>$step['started_at'] ?? null, 'finishedAt'=>$step['completed_at'] ?? null];
+        }
+        $row = ['id'=>$job['id'], 'runner'=>$runner, 'status'=>(string) ($job['status'] ?? 'unknown'),
+            'conclusion'=>$job['conclusion'] ?? null, 'startedAt'=>$job['started_at'] ?? null,
+            'finishedAt'=>$job['completed_at'] ?? null, 'activeStep'=>$activeStep];
+        if ($includeSteps) {
+            $row += ['name'=>ciProgressText($job['name'] ?? null, 100), 'steps'=>$steps,
+                'stepsTruncated'=>count($jobSteps) > count($steps), 'errors'=>[]];
+            if ($annotationBudget > 0 && $job['id'] > 0 && in_array($row['conclusion'],
+                ['failure', 'timed_out', 'startup_failure', 'action_required'], true)) {
+                $annotationBudget--;
+                try {
+                    $notes = $annotations('read_ci_annotations', '/check-runs/'.$job['id'].'/annotations?per_page=10');
+                    foreach (array_slice($notes, 0, 10) as $note) {
+                        if (($note['annotation_level'] ?? null) !== 'failure') continue;
+                        $message = ciProgressText($note['message'] ?? null, 1000);
+                        if ($message !== '') $row['errors'][] = $message;
+                        if (count($row['errors']) >= 3) break;
+                    }
+                } catch (RuntimeException) {
+                    // A Checks permission or API error leaves the job and failed step available.
+                }
+            }
+        }
+        $rows[] = $row;
     }
-    return ['repositoryId'=>PRODUCTION_REPOSITORY_ID,'runId'=>$id,'attempt'=>$attempt,
-        'jobs'=>$rows,'truncated'=>(int) ($data['total_count'] ?? 0) > count($rows)];
+    return ['repositoryId'=>$source['repositoryId'],'runId'=>$id,'attempt'=>$attempt,
+        'jobs'=>$rows,'truncated'=>(int) ($data['total_count'] ?? 0) > count($rows),
+        'detailed'=>$detailed,'detailsTruncated'=>$detailed && count($rows) > 12,
+        'sha'=>$run['head_sha'] ?? null,'repository'=>$repo,'status'=>$run['status'] ?? null,
+        'startedAt'=>$run['run_started_at'] ?? null];
 }

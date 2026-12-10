@@ -19,6 +19,14 @@
       core: true
     },
     {
+      id: "cloudflare",
+      area: "core",
+      group: "infrastructure",
+      label: "cloudflare_manager.title",
+      grant: "cloudflare.read",
+      core: true
+    },
+    {
       id: "vpsCapacity",
       area: "core",
       group: "infrastructure",
@@ -85,14 +93,6 @@
       core: false
     },
     { id: "tasks", area: "system", group: "tasks", label: "admin.tasks", grant: "system.read", core: false },
-    {
-      id: "jobs",
-      area: "system",
-      group: "tasks",
-      label: "frontend.core_platform.jobs_events",
-      grant: "jobs.read",
-      core: true
-    },
     { id: "cron", area: "system", group: "tasks", label: "admin_navigation.cron", grant: "cron.read", core: false },
     { id: "emails", area: "system", group: "email", label: "admin.emails", grant: "email.read", core: false },
     {
@@ -317,7 +317,7 @@
         !item.aliasOf &&
         (item.id !== "ssh" || has("*")) &&
         (item.id !== "assistant" || role === "admin") &&
-        (has(item.grant) || (item.id === "tasks" && has("tasks.read")))
+        (has(item.grant) || (item.id === "tasks" && (has("tasks.read") || has("jobs.read"))))
     );
   const plainClick = event =>
     event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
@@ -701,6 +701,19 @@
 
   function initialRedirect(requested, has, role) {
     const items = available(has, role);
+    const query = new URLSearchParams(location.search);
+    if (
+      has("jobs.read") &&
+      (requested === "jobs" ||
+        (requested === "core" &&
+          (query.get("coreTab") === "jobs" || (query.get("coreTab") === "guide" && query.get("guide") === "jobs"))))
+    ) {
+      if (query.get("coreTab") === "guide") return "/admin?tab=systemGuide&guide=tasks";
+      query.set("tab", "tasks");
+      query.set("taskTab", "queue");
+      query.delete("coreTab");
+      return "/admin?" + query.toString();
+    }
     if (requested === "nginx" && has("nginx.read")) return url(entries.find(item => item.id === "nginx"));
     if (
       requested === "systemGuide" &&
@@ -716,7 +729,7 @@
           : requested === "core" && !selected() && !items.some(item => item.area === "core")
             ? items.find(item => item.core)
             : null;
-    return first?.core ? url(first) : null;
+    return first?.core || (first?.id === "tasks" && has("jobs.read")) ? url(first) : null;
   }
   window.AdminNavigation = {
     initialRedirect,
