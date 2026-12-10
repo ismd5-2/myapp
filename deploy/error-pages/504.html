@@ -37,7 +37,7 @@ html[data-theme=dark]{--bg:#0c1025;--paper:#171d38;--ink:#f6f5ff;--muted:#b7c0d6
       <span class="eyebrow">HTTP 504</span>
       <div class="code" aria-hidden="true">504</div>
       <h1 id="headline" data-i18n="title">Máy chủ phản hồi quá chậm</h1>
-      <p data-i18n="description">Yêu cầu mất nhiều thời gian hơn dự kiến. Bạn có thể thử lại sau ít phút.</p>
+      <p data-i18n="description">Có lỗi xảy ra khi xử lý yêu cầu của bạn, vui lòng thử lại sau.</p>
       <div class="actions"><button type="button" id="retry" class="btn primary" data-i18n="retry">↻ Thử lại</button><a class="btn" href="/" data-i18n="home">⌂ Về trang chủ</a></div>
       <div class="status" id="status" role="status" aria-live="polite" data-i18n="checking">Hệ thống sẽ kiểm tra kết nối định kỳ.</div>
     </div>
@@ -48,8 +48,8 @@ html[data-theme=dark]{--bg:#0c1025;--paper:#171d38;--ink:#f6f5ff;--muted:#b7c0d6
 (function(){
 "use strict";
 var messages={
- vi:{title:"Máy chủ phản hồi quá chậm",description:"Yêu cầu mất nhiều thời gian hơn dự kiến. Bạn có thể thử lại sau ít phút.",retry:"↻ Thử lại",home:"⌂ Về trang chủ",checking:"Hệ thống sẽ kiểm tra kết nối định kỳ.",restored:"Kết nối có vẻ đã phục hồi. Bạn có thể thử lại.",waiting:"Máy chủ chưa phản hồi. Vui lòng thử lại sau.",footer:"QuangIT · Dịch vụ tạm thời gián đoạn"},
- en:{title:"Server response timed out",description:"Your request is taking longer than expected. Please try again in a few minutes.",retry:"↻ Try again",home:"⌂ Back to home",checking:"Checking the server periodically.",restored:"Connection appears to be restored. You can try again.",waiting:"The server is not responding yet. Please try again later.",footer:"QuangIT · Temporary service interruption"}
+ vi:{title:"Máy chủ phản hồi quá chậm",description:"Có lỗi xảy ra khi xử lý yêu cầu của bạn, vui lòng thử lại sau.",retry:"↻ Thử lại",home:"⌂ Về trang chủ",checking:"Hệ thống sẽ kiểm tra kết nối định kỳ.",restored:"Kết nối có vẻ đã phục hồi. Bạn có thể thử lại.",waiting:"Máy chủ chưa phản hồi. Vui lòng thử lại sau.",footer:"QuangIT · Dịch vụ tạm thời gián đoạn"},
+ en:{title:"Server response timed out",description:"An error occurred while processing your request. Please try again later.",retry:"↻ Try again",home:"⌂ Back to home",checking:"Checking the server periodically.",restored:"Connection appears to be restored. You can try again.",waiting:"The server is not responding yet. Please try again later.",footer:"QuangIT · Temporary service interruption"}
 };
 var lang=(navigator.language||"vi").toLowerCase().indexOf("en")===0?"en":"vi";
 var status=document.getElementById("status");var langBtn=document.getElementById("lang");

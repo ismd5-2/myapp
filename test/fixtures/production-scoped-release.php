@@ -511,6 +511,44 @@ function fixtureScope(bool $publicTarget, string $directory, string $vault, bool
     if ($operatorProfile) unlink($grantPath);
 }
 
+function fixtureHistoricalRollback(bool $public): void
+{
+    $sha = str_repeat('a', 40);
+    $repo = fixtureRepository(778899, 'rollback-source', $public);
+    $source = releaseEvidenceRepositoryMetadata($repo);
+    $ci = ['repository' => $repo, 'head_sha' => $sha, 'head_branch' => 'main',
+        'event' => 'workflow_dispatch', 'id' => 700, 'status' => 'completed', 'conclusion' => 'success'];
+    $deploy = $ci + ['path' => '.github/workflows/deploy.yml', 'run_attempt' => 2, 'head_repository' => $repo];
+    $job = ['run_id' => 700, 'run_attempt' => 2, 'status' => 'completed', 'conclusion' => 'success'];
+    $jobs = [
+        $job + ['name' => 'Verify main CI, VPS3 and production release scope',
+            'steps' => [['name' => 'Verify exact commit and tested PR evidence', 'conclusion' => 'success']]],
+        $job + ['name' => $public ? 'Deploy to production (isolated)' : 'Deploy to production',
+            'steps' => [['name' => 'Deploy verified commit', 'conclusion' => 'success']]],
+    ];
+    $status = 'success';
+    $attempt = 2;
+    $read = static function (string $step, string $path) use ($repo, $ci, $deploy, $jobs, &$status, &$attempt): array {
+        return match ($step) {
+            'verify_repository' => $repo,
+            'read_ci' => ['workflow_runs' => [array_replace($ci, ['conclusion' => $status, 'status' =>
+                $status === 'pending' ? 'in_progress' : 'completed'])]],
+            'read_recovery_runs' => ['workflow_runs' => [$deploy]],
+            'verify_recovery_run' => array_replace($deploy, ['run_attempt' => $attempt]),
+            'verify_recovery_jobs' => ['jobs' => $jobs, 'total_count' => count($jobs)],
+            default => throw new RuntimeException('Unexpected request ' . $step),
+        };
+    };
+    releaseRollbackEvidence($sha, $source, $read);
+    $status = 'failure';
+    expectFailure('ci_not_passed', fn () => releaseRollbackEvidence($sha, $source, $read));
+    $status = 'pending';
+    expectFailure('rollback_ci_pending', fn () => releaseRollbackEvidence($sha, $source, $read));
+    $status = 'success';
+    $attempt = 1;
+    expectFailure('rollback_deploy_evidence_missing', fn () => releaseRollbackEvidence($sha, $source, $read));
+}
+
 $assertions = 0;
 $root = sys_get_temp_dir() . '/production-scoped-release-' . bin2hex(random_bytes(10));
 mkdir($root, 0700);
@@ -524,6 +562,8 @@ try {
     fixtureScope(false, $root . '/private', $vault);
     fixtureScope(true, $root . '/operator-public', $vault, true);
     fixtureScope(false, $root . '/operator-private', $vault, true);
+    fixtureHistoricalRollback(true);
+    fixtureHistoricalRollback(false);
     echo json_encode(['assertions' => $assertions], JSON_THROW_ON_ERROR) . PHP_EOL;
 } finally {
     $entries = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root, FilesystemIterator::SKIP_DOTS),

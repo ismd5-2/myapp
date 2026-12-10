@@ -531,6 +531,10 @@ function productionRunResult(array $run, array $event, array $release = []): arr
     $run['host'] = $event;
     $run['outcome'] = match (true) {
         in_array($phase, ['rolled_back', 'recovery_required', 'scope_blocked'], true) => $phase,
+        isset($event['version']) && $hasOutcome && $run['status'] === 'completed' &&
+            $run['conclusion'] !== 'success' &&
+            in_array($event['recoveryCoordinator']['state'] ?? '', ['syncing', 'failed'], true)
+            => 'recovery_coordinator_pending',
         $run['status'] !== 'completed' || $run['conclusion'] !== 'success' => null,
         !isset($event['version']) => 'success_unverified',
         $phase === 'post_verification_pending' && $observedAt !== false && $verifiedAt !== false &&
@@ -580,7 +584,7 @@ function productionObserveRun(array $run, bool $withJournal = false): array
     if (!isset($run['runId'], $run['attempt'])) return $run;
     $file = PRODUCTION_UPDATE_STATE . '/runs/' . $run['runId'] . '-' . $run['attempt'];
     if (productionActive($run['status']) || !isset($run['outcome']) ||
-        in_array($run['outcome'], ['success_unverified', 'post_verification_pending'], true)) {
+        in_array($run['outcome'], ['success_unverified', 'post_verification_pending', 'recovery_coordinator_pending'], true)) {
         $event = productionRead($file . '.json');
         $release = ($event['phase'] ?? '') === 'post_verification_pending' && function_exists('updateReleaseState')
             ? updateReleaseState() : [];

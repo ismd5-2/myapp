@@ -9,6 +9,7 @@ class AppError extends Error {
     this.i18nKey = i18nKey;
     this.vars = vars || {};
     this.expose = options.expose !== false;
+    if (options.diagnosticCode) this.diagnosticCode = options.diagnosticCode;
     if (options.cause) this.cause = options.cause;
   }
 }

@@ -477,7 +477,11 @@ async function createMissingIndexes(progress, { assert, plan: approved } = {}) {
     if (approved?.indexes) {
       const target = approved.indexes.find(item => item.name === name);
       plan.missing = plan.missing.filter(item =>
-        target?.missingDetails?.some(value => JSON.stringify(value) === JSON.stringify(item))
+        target?.missingDetails?.some(
+          value =>
+            JSON.stringify(value.keys) === JSON.stringify(item.keys) &&
+            JSON.stringify(value.options ?? {}) === JSON.stringify(item.options ?? {})
+        )
       );
       plan.ttlDrift = plan.ttlDrift.filter(item =>
         target?.ttlDetails?.some(value => JSON.stringify(value) === JSON.stringify(item))

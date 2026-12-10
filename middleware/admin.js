@@ -23,6 +23,7 @@ module.exports = async (req, res, next) => {
     // HTML serves the entry verification card; all Admin APIs enforce the same gate.
     if (api && !(await require("../services/adminDeviceTrust").authorize(req, res)))
       throw new AppError(403, "admin_device.required");
+    res.locals.adminErrorDetails = true;
     require("../services/adminEditorPolicy").run(req.user, next);
   } catch (error) {
     next(error);

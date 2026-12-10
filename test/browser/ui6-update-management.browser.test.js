@@ -267,6 +267,9 @@ async function fixture() {
       });
       return json(res, state.config, body.action === "stage" ? 202 : 200);
     }
+    if (/^\/api\/admin\/system\/updates\/rollback\/[a-f0-9]{40}\/check$/.test(url.pathname)) {
+      return json(res, { eligible: true, target: url.pathname.split("/").at(-2) });
+    }
     if (url.pathname === "/api/admin/system/updates/rollback" && req.method === "POST") {
       const body = JSON.parse(await Array.fromAsync(req).then(parts => Buffer.concat(parts).toString("utf8")));
       state.rollbacks.push(body);

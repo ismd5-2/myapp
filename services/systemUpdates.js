@@ -171,11 +171,11 @@ function allowed(command) {
     command === "lb-status" ||
     /^lb-control [A-Za-z0-9_-]{1,2048}$/.test(command) ||
     /^ci-run [0-9a-f]{40}(?: [1-9][0-9]{0,14} [1-9][0-9]{0,3})?$/.test(command) ||
-    /^rollback [0-9a-f]{40}$/i.test(command)
+    /^rollback(?:-check)? [0-9a-f]{40}$/i.test(command)
   );
 }
 
-function productionError(failure = {}) {
+function productionError(failure = {}, diagnosticCode) {
   const { step = "host_agent", reason = "host_operation_failed", httpStatus = 0 } = failure;
   const reasonKey = /^[a-z0-9_-]{1,95}$/.test(reason) ? reason : "host_operation_failed";
   const stepKey = /^[a-z0-9_.-]{1,95}$/.test(step) ? step : "host_agent";
@@ -190,7 +190,8 @@ function productionError(failure = {}) {
       step: stepLabel,
       reason: reasonLabel,
       http: status >= 100 && status <= 599 ? " (HTTP " + status + ")" : ""
-    }
+    },
+    { diagnosticCode }
   );
 }
 
@@ -206,6 +207,23 @@ function productionTransport(error, step = "host_agent") {
 }
 
 function hostFailure(command, reason, failure) {
+  if (/^rollback(?:-check)? /.test(command)) {
+    const known = require("../locales/en.json").update_management;
+    const legacy = {
+      target_ci_not_passed: "ci_not_passed",
+      command_not_allowed: "host_helper_update_required"
+    };
+    const reported = failure?.reason || legacy[reason] || reason;
+    const code = Object.hasOwn(known.reasons, reported) ? reported : "host_operation_failed";
+    return productionError(
+      {
+        step: Object.hasOwn(known.steps, failure?.step) ? failure.step : "verify_recovery_run",
+        reason: code,
+        httpStatus: Number(failure?.httpStatus) === 409 || code === "ci_not_passed" ? 409 : 503
+      },
+      code.toUpperCase()
+    );
+  }
   if (command === "production-setup-status" || command.startsWith("production-setup ")) {
     const known = require("../locales/en.json").update_management;
     if (failure) {
@@ -533,7 +551,9 @@ async function run(command, input = "") {
             command.startsWith("production-source ") ||
             command.startsWith("production-repositories ")
           ? 180000
-          : command === "production-status" || command === "production-setup-status"
+          : command === "production-status" ||
+              command === "production-setup-status" ||
+              /^rollback(?:-check)? /.test(command)
             ? 55000
             : command === "admin-operations nginx-blocklist-bootstrap"
               ? 125000
@@ -893,9 +913,19 @@ async function trigger(action, target = "") {
   }
   if (action !== "rollback") throw new AppError(400, "errors.validation");
   const command = "rollback " + String(target).toLowerCase();
-  const data = await run(command);
+  const data = await run(command).catch(error => {
+    throw productionTransport(error, "verify_recovery_run");
+  });
   await refreshAndPublish().catch(() => {});
   return data;
+}
+
+async function checkRollback(target) {
+  try {
+    return await run("rollback-check " + target);
+  } catch (error) {
+    throw productionTransport(error, "verify_recovery_run");
+  }
 }
 
 async function refreshAndPublish() {
@@ -1009,6 +1039,7 @@ module.exports = {
   run,
   status,
   check,
+  checkRollback,
   trigger,
   ciStatus,
   ciTrigger,

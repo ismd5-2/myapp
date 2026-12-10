@@ -227,6 +227,24 @@ jobs:
             trap 'rm -f "$DEPLOY_SCRIPT" "$MODE_GUARD"' EXIT
             git show "$QUANGIT_CI_VERIFIED_SHA:deploy.sh" > "$DEPLOY_SCRIPT"
             chmod 700 "$DEPLOY_SCRIPT"
+            EXPECTED_SOURCE="$(php -r 'require "/www/server/app-update/verify-release-evidence.php";
+              echo json_encode(releaseEvidenceSource(), JSON_THROW_ON_ERROR);')"
+            coordinator_progress() {
+              local file
+              file="$(mktemp "${RECEIPT%/*}/.coordinator-XXXXXXXX")"
+              if jq -e --arg sha "$QUANGIT_CI_VERIFIED_SHA" --arg repo "$UPDATE_GITHUB_REPOSITORY" \
+                --arg run "$QUANGIT_PRODUCTION_RUN_ID" --arg attempt "$QUANGIT_PRODUCTION_RUN_ATTEMPT" \
+                --arg state "$1" --arg reason "${2:-}" \
+                'select(.sha == $sha and .repository == $repo and
+                  (.runId | tostring) == $run and (.attempt | tostring) == $attempt) |
+                 .recoveryCoordinator = {state: $state, reason: $reason, observedAt: (now | todateiso8601)}' \
+                 "$RECEIPT" > "$file"; then
+                mv -fT "$file" "$RECEIPT"
+              else
+                rm -f -- "$file"
+                return 1
+              fi
+            }
             sync_recovery() {
               # All controller dependencies come from the exact verified Git
               # object, in a tree with the paths expected by the coordinator.
@@ -242,15 +260,26 @@ jobs:
                 ops/production/aws-source-compose.json; do
                 install -d -m 0700 "$RECOVERY_INSTALL_DIR/$(dirname "$RECOVERY_FILE")"
                 git show "$QUANGIT_CI_VERIFIED_SHA:$RECOVERY_FILE" > "$RECOVERY_INSTALL_DIR/$RECOVERY_FILE" || {
-                  progress deployment_failed recovery_coordinator_sync_failed
+                  coordinator_progress failed recovery_coordinator_bundle_failed
                   return 1
                 }
               done
-              if ! python3 "$RECOVERY_INSTALL_DIR/scripts/backup-recovery-host.py" --install; then
-                progress deployment_failed recovery_coordinator_sync_failed
-                echo "ERROR: Recovery Coordinator failed to sync after deploy"
-                return 1
+              local rc=0 reason
+              if python3 "$RECOVERY_INSTALL_DIR/scripts/backup-recovery-host.py" --install \
+                --expected-release "$QUANGIT_CI_VERIFIED_SHA" --expected-source "$EXPECTED_SOURCE"; then
+                coordinator_progress synced
+                return
+              else
+                rc=$?
               fi
+              case "$rc" in
+                75) reason=recovery_coordinator_lock_timeout ;;
+                76) reason=recovery_coordinator_release_changed ;;
+                *) reason=recovery_coordinator_sync_failed ;;
+              esac
+              coordinator_progress failed "$reason"
+              echo "ERROR: $reason"
+              return 1
             }
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"
             RECEIPT="/www/backup/app-updates/production/runs/$QUANGIT_PRODUCTION_RUN_ID-$QUANGIT_PRODUCTION_RUN_ATTEMPT.json"
@@ -262,8 +291,9 @@ jobs:
               no_app_changes)
                 echo "No application release required since the verified runtime baseline" ;;
               up_to_date|deployed|post_verification_pending)
-                # Recover the original terminal result after coordinator sync.
-                # The sync can report its own failure through the same receipt.
+                # A retry for an active SHA reaches up_to_date without a rebuild.
+                # Preserve the host's runtime and Fleet evidence if sync fails.
+                coordinator_progress syncing
                 sync_recovery
                 ;;
               *) echo "ERROR: Missing verified deployment outcome"; exit 1 ;;

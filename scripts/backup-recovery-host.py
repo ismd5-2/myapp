@@ -506,9 +506,14 @@ def confined(root, uid, gid, operation, relative="", value=None, source=None):
     if not response.get("ok"): raise RuntimeError("recovery_volume_io_failed")
     return response.get("value")
 
-def install():
+def install(expected_sha=None, expected_source=None):
     release = module()
     runtime = release.Production(release.Production("").git("rev-parse", "HEAD"))
+    if expected_sha is not None:
+        source = json.loads(runtime.command("php", "-r",
+            'require "/www/server/app-update/verify-release-evidence.php"; echo json_encode(releaseEvidenceSource());'))
+        if runtime.sha != expected_sha or source != expected_source or source["repository"] != runtime.repository:
+            return False
     runtime.preflight()
     # Invoked after source activation/readiness by the existing release pipeline.
     state = json.loads(runtime.command("docker", "inspect", release.PROJECT + "-app-1"))[0]
@@ -600,6 +605,20 @@ WantedBy=multi-user.target
     subprocess.run(["systemctl", "enable", "quangit-backup-recovery.service"], check=True)
     subprocess.run(["systemctl", "restart", "quangit-backup-recovery.service"], check=True)
     subprocess.run(["systemctl", "is-active", "--quiet", "quangit-backup-recovery.service"], check=True)
+    return True
+
+
+def wait_for_install_lock(lease, seconds=90):
+    deadline = time.monotonic() + seconds
+    while True:
+        try:
+            fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return False
+            time.sleep(min(1, remaining))
 
 class Driver:
     def __init__(self, release, config):
@@ -1527,15 +1546,24 @@ def serve(recover=None):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--install", action="store_true")
+    parser.add_argument("--expected-release")
+    parser.add_argument("--expected-source")
     parser.add_argument("--serve", action="store_true")
     parser.add_argument("--recover")
     options = parser.parse_args()
     if os.geteuid() != 0: raise RuntimeError("root_required")
     if options.install:
+        if bool(options.expected_release) != bool(options.expected_source):
+            parser.error("--expected-release and --expected-source must be used together")
+        expected_source = json.loads(options.expected_source) if options.expected_source else None
         fd = os.open("/tmp/quangit-deploy.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "r+") as lease:
             if os.fstat(lease.fileno()).st_uid != 0: raise RuntimeError("deployment_lock_owner")
-            fcntl.flock(lease, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            install()
+            if not wait_for_install_lock(lease):
+                print("recovery_coordinator_lock_timeout")
+                raise SystemExit(75)
+            if not install(options.expected_release, expected_source):
+                print("recovery_coordinator_release_changed")
+                raise SystemExit(76)
     elif options.serve or options.recover: serve(options.recover)
     else: parser.error("choose --install, --serve or --recover")

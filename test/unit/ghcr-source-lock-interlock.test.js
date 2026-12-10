@@ -98,8 +98,9 @@ test("GHCR transaction holding same lock serializes and permanently blocks old p
 });
 test("legacy updater delegates to the same locked deploy.sh entrypoint", () => {
   const update = fs.readFileSync(path.join(root, "scripts/update-agent.php"), "utf8");
-  assert.match(update, /function runDeploy\(string \$target, string \$logFile\)/);
+  assert.match(update, /function runDeploy\(string \$target, string \$logFile, array \$rollback = \[\]\)/);
   assert.match(update, /RUNTIME_DIR \. '\/deploy\.sh'/);
+  assert.match(update, /--rollback-from/);
   assert.match(deployed, /GHCR_MODE_MARKER="\/www\/server\/app-update\/ghcr-production-mode\.json"/);
 });
 test("GitHub outer guard remains, no production GHCR activation added", () => {

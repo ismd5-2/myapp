@@ -23,7 +23,10 @@
           <div class="ep-tag"><i class="fa-solid fa-server error-icon ep-muted-icon" aria-hidden="true"></i><span><%= lang === "en" ? "System issue" : "Sự cố hệ thống" %></span></div>
           <div class="ep-code" aria-hidden="true"><span>500</span> <span class="fs-6 fw-bold">HTTP</span></div>
           <h1 class="ep-title" id="ep-heading"><%= (typeof custom !== "undefined" && custom?.enabled) ? custom.title[lang] : t("http_error.500.title") %></h1>
-          <p class="ep-description"><%= (typeof custom !== "undefined" && custom?.enabled) ? custom.description[lang] : t("http_error.500.description") %></p>
+          <p class="ep-description"><%= typeof adminFailure !== "undefined" && adminFailure ? adminFailure.message : (typeof custom !== "undefined" && custom?.enabled) ? custom.description[lang] : t("http_error.500.description") %></p>
+          <% if (typeof adminFailure !== "undefined" && adminFailure?.details?.requestId) { %>
+            <p><%= t("errors.request_reference", { id: adminFailure.details.requestId }) %></p>
+          <% } %>
           <nav class="ep-actions" aria-label="<%= lang === 'en' ? 'Navigation' : 'Điều hướng' %>"><button type="button" class="btn btn-primary" id="error-retry"><i class="fa-solid fa-rotate-right me-2" aria-hidden="true"></i><%= lang === "en" ? "Try again" : "Thử lại" %></button><a href="/" class="btn btn-light"><%= t("common.back_home") %></a></nav>
         </div>
         <div class="ep-visual" aria-hidden="true"><div class="ep-visual-back"></div><svg viewBox="0 0 360 280" aria-hidden="true"><ellipse cx="173" cy="261" rx="141" ry="10" fill="#c84d71" opacity=".15"/><rect x="42" y="56" width="276" height="176" rx="20" fill="#787ca7"/><rect x="65" y="75" width="230" height="41" rx="9" fill="#bdc2e0"/><rect x="65" y="127" width="230" height="41" rx="9" fill="#bdc2e0"/><rect x="65" y="179" width="230" height="34" rx="9" fill="#bdc2e0"/><g fill="#54d6ad"><circle cx="88" cy="95" r="7"/><circle cx="88" cy="146" r="7"/></g><path d="M125 95h130m-130 52h111" stroke="#8d94c5" stroke-width="9" stroke-linecap="round"/><path d="M210 46 151 146h46l-17 94 74-119h-52Z" fill="#ec507c" stroke="#ffbbce" stroke-width="5"/></svg></div>

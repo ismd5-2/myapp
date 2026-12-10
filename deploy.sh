@@ -18,6 +18,8 @@ MONGO_WAIT_ATTEMPTS=30
 MONGO_WAIT_DELAY=2
 TARGET_COMMIT=""
 AWS_PREFLIGHT=false
+ROLLBACK_FROM=""
+ROLLBACK_SOURCE=""
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
@@ -27,6 +29,14 @@ while [ "$#" -gt 0 ]; do
             ;;
         --target)
             TARGET_COMMIT="${2:-}"
+            shift 2
+            ;;
+        --rollback-from)
+            ROLLBACK_FROM="${2:-}"
+            shift 2
+            ;;
+        --rollback-source)
+            ROLLBACK_SOURCE="${2:-}"
             shift 2
             ;;
         *)
@@ -39,6 +49,28 @@ done
 if [ -n "$TARGET_COMMIT" ] && ! [[ "$TARGET_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]]; then
     echo "ERROR: --target must be a full 40-character Git commit SHA."
     exit 2
+fi
+
+if [ -n "$ROLLBACK_FROM$ROLLBACK_SOURCE" ]; then
+    [[ "$(hostname -s)" = ip-172-31-31-107 && "$EUID" = 0 && "$AWS_PREFLIGHT" = false &&
+        "$ROLLBACK_FROM" =~ ^[a-f0-9]{40}$ && "$TARGET_COMMIT" =~ ^[a-f0-9]{40}$ &&
+        -n "$ROLLBACK_SOURCE" && "${QUANGIT_DEPLOY_WORKFLOW:-}" != 1 ]] || exit 2
+    cd "$APP_DIR"
+    [[ "$(git rev-parse HEAD)" = "$ROLLBACK_FROM" ]] || exit 2
+    UPDATE_GITHUB_REPOSITORY="$(php -r 'require $argv[1]; echo releaseEvidenceRepository(true);' \
+        /www/server/app-update/verify-release-evidence.php)"
+    export UPDATE_GITHUB_REPOSITORY
+    git fetch origin main
+    AWS_BUNDLE="$(mktemp -d /tmp/quangit-aws-rollback.XXXXXXXX)"
+    trap 'rm -rf -- "$AWS_BUNDLE"' EXIT
+    # Keep the installed controller contract from the running, verified baseline.
+    git archive "$ROLLBACK_FROM" \
+        scripts/ci/aws-source-release.py scripts/ci/production-compose-template.py \
+        scripts/ci/production-target-compose-guard.py ops/production/aws-source-compose.json \
+        scripts/code-editor-baseline-migrate.js scripts/release-scope.php | tar -xf - -C "$AWS_BUNDLE"
+    python3 "$AWS_BUNDLE/scripts/ci/aws-source-release.py" --target "$TARGET_COMMIT" \
+        --rollback-from "$ROLLBACK_FROM" --rollback-source "$ROLLBACK_SOURCE"
+    exit $?
 fi
 
 # AWS uses the audited active Compose file, preserving its database containers.

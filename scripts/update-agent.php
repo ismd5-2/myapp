@@ -24,12 +24,16 @@ function outputJson(array $value, int $exitCode = 0): void
 
 function writeJson(string $file, array $value): void
 {
-    file_put_contents(
-        $file,
-        json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . PHP_EOL,
-        LOCK_EX
-    );
-    chmod($file, 0600);
+    $data = json_encode($value, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . PHP_EOL;
+    $temporary = tempnam(dirname($file), '.job-');
+    if ($temporary === false) throw new RuntimeException('state_unwritable');
+    try {
+        if (file_put_contents($temporary, $data) !== strlen($data) || !rename($temporary, $file)) {
+            throw new RuntimeException('state_unwritable');
+        }
+    } finally {
+        if (is_file($temporary)) unlink($temporary);
+    }
 }
 
 function readJson(string $file): ?array
@@ -373,7 +377,50 @@ function ensureTarget(string $target): string
 
 function startJob(string $action, string $target): array
 {
-    if (!releaseCiStatus($target)['verified']) throw new RuntimeException('target_ci_not_passed');
+    $context = [];
+    if ($action === 'rollback' && awsUpdateHost()) {
+        $context = rollbackContext($target);
+    } elseif (!releaseCiStatus($target)['verified']) {
+        throw new RuntimeException('target_ci_not_passed');
+    }
+    $lock = fopen(STATE_DIR . '/job.lock', 'ce');
+    if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) throw new RuntimeException('update_busy');
+    try {
+        return queueUpdateJob($action, $target, $context);
+    } finally {
+        fclose($lock);
+    }
+}
+
+function awsUpdateHost(): bool
+{
+    return explode('.', gethostname() ?: '')[0] === 'ip-172-31-31-107';
+}
+
+function rollbackContext(string $target): array
+{
+    require_once __DIR__ . '/production-updates.php';
+    $source = releaseEvidenceSource();
+    $baseline = updateRuntimeSha();
+    if (!preg_match('/^[a-f0-9]{40}$/D', $baseline) || git(['rev-parse', 'HEAD']) !== $baseline) {
+        throw new ProductionUpdateFailure('verify_runtime', 'rollback_runtime_unknown', 409);
+    }
+    if ($baseline !== $target && !isAncestor($target, $baseline)) {
+        throw new ProductionUpdateFailure('verify_recovery_run', 'rollback_target_not_ancestor', 409);
+    }
+    releaseRollbackStatus($target, $source);
+    if ($baseline !== $target) {
+        try {
+            releaseRollbackStatus($baseline, $source);
+        } catch (ProductionUpdateFailure $error) {
+            throw new ProductionUpdateFailure('verify_rollback_baseline', $error->reason, $error->getCode());
+        }
+    }
+    return ['baselineSha' => $baseline, 'source' => $source];
+}
+
+function queueUpdateJob(string $action, string $target, array $context): array
+{
     $existing = refreshState();
     if ($existing && in_array($existing['status'] ?? '', ['queued', 'running'], true)) {
         throw new RuntimeException('update_busy');
@@ -390,7 +437,7 @@ function startJob(string $action, string $target): array
         'startedAt' => gmdate('c'),
         'logFile' => $logFile
     ];
-    writeJson(STATE_FILE, $state);
+    writeJson(STATE_FILE, $state + ['rollbackContext' => $context]);
     $cmd = 'nohup ' . escapeshellarg(PHP_BINARY)
         . ' ' . escapeshellarg(RUNTIME_DIR . '/update-agent.php')
         . ' --worker ' . escapeshellarg($id)
@@ -445,13 +492,20 @@ NODE;
     return $id;
 }
 
-function runDeploy(string $target, string $logFile): void
+function runDeploy(string $target, string $logFile, array $rollback = []): void
 {
-    $cmd = '/bin/bash ' . escapeshellarg(RUNTIME_DIR . '/deploy.sh')
-        . ' --target ' . escapeshellarg($target)
-        . ' >> ' . escapeshellarg($logFile) . ' 2>&1';
+    $cmd = '/bin/bash ' . escapeshellarg(RUNTIME_DIR . '/deploy.sh') . ' --target ' . escapeshellarg($target);
+    if ($rollback !== []) {
+        $cmd .= ' --rollback-from ' . escapeshellarg($rollback['baselineSha'])
+            . ' --rollback-source ' . escapeshellarg(json_encode($rollback['source'], JSON_THROW_ON_ERROR));
+    }
+    $cmd .= ' >> ' . escapeshellarg($logFile) . ' 2>&1';
     exec($cmd, $lines, $exitCode);
     if ($exitCode !== 0) {
+        if ($rollback !== [] && preg_match_all('/^BLOCKED: AWS source release: (rollback_[a-z_]+)$/m',
+            tailFile($logFile), $matches)) {
+            throw new RuntimeException(end($matches[1]));
+        }
         throw new RuntimeException('deploy_exit_' . $exitCode);
     }
 }
@@ -504,11 +558,16 @@ function runWorker(array $argv): void
 
     $started = microtime(true);
     $startedAt = gmdate('c');
-    $fromCommit = git(['rev-parse', 'HEAD']);
+    $queued = readJson(STATE_FILE);
+    if (($queued['id'] ?? '') !== $id || ($queued['status'] ?? '') !== 'queued' ||
+        ($queued['action'] ?? '') !== $action || ($queued['target'] ?? '') !== $target) exit(2);
+    $rollback = $queued['rollbackContext'] ?? [];
+    $fromCommit = '';
     $backupId = '';
     $logFile = STATE_DIR . '/' . $id . '.log';
 
     try {
+        $fromCommit = git(['rev-parse', 'HEAD']);
         writeState($id, $action, $target, $fromCommit, $backupId, [
             'startedAt' => $startedAt,
             'status' => 'running',
@@ -520,12 +579,20 @@ function runWorker(array $argv): void
             if (!preg_match('/^[0-9a-f]{40}$/', $fromCommit)) {
                 throw new RuntimeException('rollback_runtime_unknown');
             }
-            $backupId = makeBackup();
+            if (awsUpdateHost()) {
+                if (($rollback['baselineSha'] ?? '') !== $fromCommit ||
+                    ($rollback['source'] ?? null) !== releaseEvidenceSource()) {
+                    throw new RuntimeException('rollback_context_changed');
+                }
+                // The AWS transaction takes and verifies the backup under the deployment lock.
+            } else {
+                $backupId = makeBackup();
+            }
             writeState($id, $action, $target, $fromCommit, $backupId, [
                 'startedAt' => $startedAt,
                 'status' => 'running',
                 'progress' => 15,
-                'message' => 'backup_completed'
+                'message' => $backupId !== '' ? 'backup_completed' : 'rollback_preflight'
             ]);
         }
         writeState($id, $action, $target, $fromCommit, $backupId, [
@@ -534,7 +601,14 @@ function runWorker(array $argv): void
             'progress' => 20,
             'message' => $action === 'rollback' ? 'rolling_back' : 'deploying'
         ]);
-        runDeploy($target, $logFile);
+        runDeploy($target, $logFile, $rollback);
+        if ($rollback !== []) {
+            $receipt = readJson('/var/lib/quangit-release/aws-source/state.json');
+            if (($receipt['rollback'] ?? false) === true && ($receipt['state'] ?? '') === 'active' &&
+                ($receipt['sha'] ?? '') === $target && ($receipt['old_sha'] ?? '') === $fromCommit) {
+                $backupId = (string) ($receipt['backup']['id'] ?? '');
+            }
+        }
         if ($action === 'deploy') {
             syncRuntime();
         }
@@ -571,7 +645,10 @@ function runWorker(array $argv): void
             'durationMs' => (int) round((microtime(true) - $started) * 1000)
         ]);
     } catch (Throwable $error) {
-        $message = substr($error->getMessage(), 0, 500);
+        $message = $action === 'rollback'
+            ? (preg_match('/^(rollback_[a-z_]+|deploy_exit_[0-9]+|pre_rollback_backup_[a-z_]+)$/D', $error->getMessage())
+                ? $error->getMessage() : 'rollback_failed')
+            : substr($error->getMessage(), 0, 500);
         $toCommit = '';
         try {
             $toCommit = git(['rev-parse', 'HEAD']);
@@ -931,6 +1008,12 @@ try {
         }
         outputJson(['started' => true, 'job' => startJob('rollback', $target)]);
     }
+    if (preg_match('/^rollback-check ([0-9a-f]{40})$/D', $command, $match)) {
+        $target = ensureTarget($match[1]);
+        if (awsUpdateHost()) rollbackContext($target);
+        elseif (!releaseCiStatus($target)['verified']) throw new RuntimeException('target_ci_not_passed');
+        outputJson(['eligible' => true, 'target' => $target]);
+    }
     throw new RuntimeException('command_not_allowed');
 } catch (Throwable $error) {
     if ($error instanceof ProductionUpdateFailure) {
@@ -938,6 +1021,15 @@ try {
     }
     if (str_starts_with($command ?? '', 'production-')) {
         outputJson(['error' => 'host_operation_failed', 'failure' => ['step' => 'host_agent', 'reason' => 'host_operation_failed']], 1);
+    }
+    if (preg_match('/^rollback(?:-check)? /', $command ?? '')) {
+        $reason = $error->getMessage();
+        if (!in_array($reason, ['invalid_target', 'target_not_in_main_history',
+            'target_not_in_recent_main_history', 'target_ci_not_passed', 'update_busy'], true)) {
+            $reason = 'host_operation_failed';
+        }
+        outputJson(['error' => $reason, 'failure' => ['step' => 'verify_recovery_run',
+            'reason' => $reason, 'httpStatus' => $reason === 'host_operation_failed' ? 503 : 409]], 1);
     }
     outputJson(['error' => substr($error->getMessage(), 0, 200)], 1);
 }

@@ -7,14 +7,11 @@
 const { renderPage, commonData } = require("../services/view");
 const logger = require("../services/logger");
 const errorPages = require("../services/errorPages");
+const requestFailure = require("../services/requestFailure");
 
 function isApiRequest(req) {
   return req.path === "/api" || req.path.startsWith("/api/");
 }
-function isAjaxPage(req) {
-  return req.get("X-Requested-Page") === "ajax";
-}
-
 module.exports = async (error, req, res, next) => {
   if (res.headersSent) return next(error);
   const log = req.log || logger;
@@ -39,7 +36,12 @@ module.exports = async (error, req, res, next) => {
     vars = { fields: Object.keys(error.keyPattern || {}).join(", ") };
   }
   if (!key) key = statusCode === 404 ? "errors.page_not_found" : "errors.internal";
-  if (statusCode >= 500) log.error("request.failed", { error, statusCode, alert: true });
+  if (statusCode >= 500) {
+    key = requestFailure.serverErrorKey(error, key);
+    if (error.expose === false) vars = {};
+  }
+  if (statusCode >= 500)
+    log.error("request.failed", { error, statusCode, diagnosticCode: error.diagnosticCode, alert: true });
   else if (statusCode !== 404 && statusCode !== 429) log.warn("request.rejected", { statusCode, key });
 
   if (key === "update_management.action_error") {
@@ -47,7 +49,8 @@ module.exports = async (error, req, res, next) => {
     for (const name of ["step", "reason"])
       if (String(vars[name]).startsWith("update_management.")) vars[name] = req.t(vars[name]);
   }
-  if (isApiRequest(req)) return res.apiError(statusCode, key, vars);
+  if (isApiRequest(req)) return res.apiError(statusCode, key, vars, error.diagnosticCode);
+  const failure = requestFailure.describe(req, res, statusCode, key, vars, error.diagnosticCode);
 
   // EP2: six independently designed Metronic pages; retain legacy HTTP fallback for the other codes.
   const pageName = [400, 401, 403, 404, 429, 500].includes(statusCode) ? `error/${statusCode}` : "error/http";
@@ -60,18 +63,21 @@ module.exports = async (error, req, res, next) => {
         title: req.t(statusCode === 404 ? "pages.error_404_title" : `http_error.${errorKey}.title`),
         errorKey,
         statusCode,
+        adminFailure: statusCode >= 500 && res.locals?.adminErrorDetails === true ? failure : null,
         error: statusCode === 500 && process.env.NODE_ENV !== "production" ? error : null
       },
       statusCode === 404 ? "error/404" : "error/500"
     );
     if ([400, 401, 403, 404, 429, 500].includes(statusCode)) data.custom = await errorPages.runtime(statusCode);
-    const customHtml = errorPages.fullDocument(
-      statusCode,
-      data.custom,
-      req.language || req.lang || "vi",
-      undefined,
-      req.id || req.requestId || ""
-    );
+    const customHtml =
+      !data.adminFailure &&
+      errorPages.fullDocument(
+        statusCode,
+        data.custom,
+        req.language || req.lang || "vi",
+        undefined,
+        req.id || req.requestId || ""
+      );
     if (customHtml) res.set("Content-Security-Policy", require("../services/documentHtml").csp);
     const html = customHtml || (await renderPage(pageName, data));
     // Error documents should not be cached or mistaken for successful AJAX fragments.
@@ -80,6 +86,10 @@ module.exports = async (error, req, res, next) => {
     log.error("request.error_page_render_failed", { error: renderError });
     return res
       .status(statusCode)
-      .send(req.t(statusCode === 404 ? "pages.error_404_title" : `http_error.${errorKey}.title`));
+      .send(
+        statusCode >= 500
+          ? failure.message
+          : req.t(statusCode === 404 ? "pages.error_404_title" : `http_error.${errorKey}.title`)
+      );
   }
 };

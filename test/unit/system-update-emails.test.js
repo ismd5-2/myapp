@@ -154,10 +154,12 @@ test("disabled alerts and a current SHA produce no email and a failed queue rema
   assert.equal(queue.mock.calls[0].arguments[1].requestKey, queue.mock.calls[1].arguments[1].requestKey);
 });
 
-test("the production workflow records a completed deployment after the recovery coordinator sync", () => {
+test("a coordinator sync failure preserves the production runtime receipt", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../../.github/workflows/deploy.yml"), "utf8");
   assert.match(workflow, /up_to_date\|deployed\|post_verification_pending\)[\s\S]*?sync_recovery/);
-  assert.match(workflow, /progress deployment_failed recovery_coordinator_sync_failed/);
+  assert.match(workflow, /\.recoveryCoordinator = \{state:/);
+  assert.match(workflow, /75\) reason=recovery_coordinator_lock_timeout/);
+  assert.doesNotMatch(workflow, /progress deployment_failed recovery_coordinator/);
 });
 
 test("no-op and unknown scope do not queue an Admin update email", async t => {

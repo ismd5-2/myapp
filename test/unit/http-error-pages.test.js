@@ -13,6 +13,13 @@ test("page errors render localized status-specific HTML and API errors remain JS
   app.use(require("../../middleware/response"));
   app.get("/errors/:status", (req, res, next) => next(new AppError(Number(req.params.status), "errors.internal")));
   app.get("/api/errors/:status", (req, res, next) => next(new AppError(Number(req.params.status), "errors.internal")));
+  app.get("/api/failure/:role", (req, res, next) => {
+    res.locals.adminErrorDetails = req.params.role === "admitted-admin";
+    req.id = "test-request";
+    const error = new Error("mongodb://user:password@secret");
+    error.name = "MongoServerSelectionError";
+    next(error);
+  });
   app.use(require("../../middleware/errorHandler"));
   const server = app.listen(0, "127.0.0.1");
   await new Promise(resolve => server.once("listening", resolve));
@@ -38,4 +45,14 @@ test("page errors render localized status-specific HTML and API errors remain JS
   assert.equal(denied.status, 403);
   assert.match(denied.headers.get("content-type"), /application\/json/);
   assert.equal((await denied.json()).code, 403);
+  const request = role =>
+    fetch(`${base}/api/failure/${role}`, { headers: { "accept-language": "vi", cookie: "lang=vi" } });
+  const publicError = await (await request("public")).json();
+  assert.equal(publicError.message, "Có lỗi xảy ra khi xử lý yêu cầu của bạn, vui lòng thử lại sau.");
+  assert.equal(publicError.requestId, undefined);
+  const adminError = await (await request("admitted-admin")).json();
+  assert.equal(adminError.code, 500);
+  assert.equal(adminError.messageKey, "errors.admin_database_unavailable");
+  assert.equal(adminError.requestId, "test-request");
+  assert.doesNotMatch(JSON.stringify(adminError), /password|mongodb:\/\//);
 });

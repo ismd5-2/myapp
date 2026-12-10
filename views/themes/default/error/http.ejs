@@ -96,7 +96,10 @@
           <div class="error-copy">
             <div class="error-kicker"><%=statusCode%> · HTTP</div>
             <h1 class="error-title"><%=t(`http_error.${errorKey}.title`)%></h1>
-            <p class="error-description"><%=t(`http_error.${errorKey}.description`)%></p>
+            <p class="error-description"><%= typeof adminFailure !== "undefined" && adminFailure ? adminFailure.message : t(`http_error.${errorKey}.description`) %></p>
+            <% if (typeof adminFailure !== "undefined" && adminFailure?.details?.requestId) { %>
+              <p><%= t("errors.request_reference", { id: adminFailure.details.requestId }) %></p>
+            <% } %>
             <a href="/" class="btn btn-primary error-action"><%=t("common.back_home")%></a>
           </div>
           <div class="error-visual" aria-hidden="true">

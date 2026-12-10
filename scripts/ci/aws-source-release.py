@@ -313,6 +313,10 @@ def rollout(runtime, image, sha):
     update_progress("verified_backup_and_journal")
     print("AWS_SOURCE_PHASE verified_backup_and_journal", flush=True)
     journal = runtime.prepare_journal(image, sha)
+    if getattr(runtime, "rollback_from", None):
+        runtime.verify_rollback_migrations()
+        journal["rollback"] = True
+        journal["rollbackSource"] = json.loads(runtime.rollback_source)
     began = False
     try:
         # The durable recovery fence precedes the first Fleet/container mutation.
@@ -337,9 +341,13 @@ def rollout(runtime, image, sha):
         update_progress("provider_smoke_and_commit")
         print("AWS_SOURCE_PHASE provider_smoke_and_commit", flush=True)
         runtime.smoke(sha)
-        if not getattr(runtime, "editor", None):
+        if getattr(runtime, "rollback_from", None):
+            runtime.fleet("end")
             runtime.install_helpers()
-        runtime.fleet("end")
+        else:
+            if not getattr(runtime, "editor", None):
+                runtime.install_helpers()
+            runtime.fleet("end")
         runtime.mark(journal, "active")
         return journal
     except Exception:
@@ -370,6 +378,8 @@ class Production:
         self.previous_editor = None
         self.running_sha = None
         self.public_recovery_source = None
+        self.rollback_from = None
+        self.rollback_source = None
 
     def command(self, *args, data=None, timeout=60, visible=False, raw=False, extra_env=None):
         # Never include stderr/arguments in an error: Compose/env/backup may be private.
@@ -414,6 +424,10 @@ class Production:
         self.old = self.git("rev-parse", "HEAD")
         if self.editor:
             require(self.old == self.sha, "editor_base_changed")
+        elif self.rollback_from:
+            require(self.old == self.rollback_from and self.sha != self.old, "rollback_context_changed")
+            self.git("merge-base", "--is-ancestor", self.sha, self.old)
+            self.git("merge-base", "--is-ancestor", self.old, "origin/main")
         else:
             require(self.git("rev-parse", "origin/main") == self.sha, "target_not_current_main")
             self.git("merge-base", "--is-ancestor", self.old, self.sha)
@@ -454,7 +468,9 @@ class Production:
             require(env.get("RELEASE_SHA") == self.running_sha, "runtime_source_sha_mismatch")
             require(env.get("SOURCE_EDITOR_DIGEST", "") == (previous["digest"] if previous else ""),
                     "editor_runtime_digest_mismatch")
-        if self.editor:
+        if self.rollback_from:
+            require(not previous, "rollback_editor_runtime_active")
+        elif self.editor:
             require(self.editor["runtimeSha"] == self.running_sha, "editor_runtime_changed")
             require(not previous or previous["owner"] == self.editor["owner"], "editor_other_workspace_active")
         elif previous:
@@ -470,6 +486,11 @@ class Production:
         self.fleet_gate()
         if self.editor:
             require(self.git("rev-parse", "HEAD") == self.sha, "editor_base_changed")
+        elif self.rollback_from:
+            require(self.git("rev-parse", "HEAD") == self.rollback_from, "rollback_context_changed")
+            self.git("fetch", "origin", "main")
+            self.git("merge-base", "--is-ancestor", self.rollback_from, "origin/main")
+            self.verify_rollback_source(self.sha)
         else:
             self.git("fetch", "origin", "main")
             require(self.git("rev-parse", "origin/main") == self.sha, "main_changed_before_activation")
@@ -611,13 +632,7 @@ class Production:
         directory = STATE / (sha + "-" + uuid.uuid4().hex)
         directory.mkdir(mode=0o700)
         atomic(directory / "compose.before.json", COMPOSE.read_bytes())
-        manifest = []
-        for file in self.git("ls-tree", "-r", "--name-only", self.old, "migrations").splitlines():
-            name = Path(file).stem
-            if re.fullmatch(r"\d{8}[_-][a-zA-Z0-9_-]+", name) and file.endswith(".js"):
-                raw = self.command("git", "-C", str(APP), "show", self.old + ":" + file, raw=True)
-                manifest.append(name + " " + hashlib.sha256(raw).hexdigest())
-        atomic(directory / "migrations.before", ("\n".join(manifest) + "\n").encode(), 0o644)
+        atomic(directory / "migrations.before", self.migration_manifest(self.old), 0o644)
         control = directory / "controller"
         for relative in ("scripts/ci/aws-source-release.py", "scripts/ci/production-compose-template.py",
                          "scripts/ci/production-target-compose-guard.py", "scripts/code-editor-baseline-migrate.js",
@@ -653,7 +668,37 @@ class Production:
         print("AWS_SOURCE_RELEASE_STATE " + state)
 
     def fleet(self, action):
-        self.command("php", str(FLEET), "--release", action, timeout=120)
+        mode = ("historical",) if self.rollback_from and action == "end" else ()
+        self.command("php", str(FLEET), "--release", action, *mode, timeout=120)
+
+    def migration_manifest(self, sha):
+        manifest = []
+        for file in self.git("ls-tree", "-r", "--name-only", sha, "migrations").splitlines():
+            name = Path(file).stem
+            if re.fullmatch(r"\d{8}[_-][a-zA-Z0-9_-]+", name) and file.endswith(".js"):
+                raw = self.command("git", "-C", str(APP), "show", sha + ":" + file, raw=True)
+                manifest.append(name + " " + hashlib.sha256(raw).hexdigest())
+        return ("\n".join(manifest) + "\n").encode()
+
+    def verify_rollback_source(self, sha):
+        result = self.command("php", "-r", '''
+            require $argv[1];
+            try {
+                $source = json_decode($argv[3], true, 16, JSON_THROW_ON_ERROR);
+                releaseRollbackStatus($argv[2], $source);
+                echo "passed";
+            } catch (ProductionUpdateFailure $error) {
+                echo $error->reason;
+            }
+            ''', str(HOST_UPDATE / "verify-release-ci.php"), sha, self.rollback_source, timeout=60)
+        require(result == "passed", "rollback_evidence_changed")
+
+    def verify_rollback_migrations(self):
+        try:
+            self.compose("exec", "-T", "app", "node", "scripts/check-migration-rollback.js", "/dev/stdin",
+                         data=self.migration_manifest(self.sha), timeout=90)
+        except Blocked as exc:
+            raise Blocked("rollback_migration_incompatible") from exc
 
     def stop_worker(self):
         self.compose("stop", "vps-manager")
@@ -884,10 +929,13 @@ def main():
     modes.add_argument("--preflight", action="store_true")
     modes.add_argument("--editor-local", metavar="RECEIPT")
     modes.add_argument("--recover", action="store_true", help="Restore only the root-owned interrupted release")
+    modes.add_argument("--rollback-from", metavar="RUNTIME_SHA")
+    parser.add_argument("--rollback-source")
     parser.add_argument("--public-recovery-source", metavar="MAIN_SHA",
                         help="Verified current main SHA supplying this Public recovery controller")
     args = parser.parse_args()
     require(args.public_recovery_source is None or args.recover, "public_recovery_context_rejected")
+    require(bool(args.rollback_from) == bool(args.rollback_source), "rollback_context_changed")
     os.umask(0o077)
     require(bool(SHA.fullmatch(args.target)), "target_sha_invalid")
     lock_fd = os.open("/tmp/quangit-deploy.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
@@ -898,6 +946,20 @@ def main():
         except BlockingIOError as exc:
             raise Blocked("deployment_already_running") from exc
         runtime = Production(args.target)
+        if args.rollback_from:
+            runtime.rollback_from = args.rollback_from
+            runtime.rollback_source = args.rollback_source
+            runtime.preflight()
+            runtime.verify_rollback_source(runtime.rollback_from)
+            runtime.verify_rollback_source(args.target)
+            runtime.fleet_gate()
+            try:
+                runtime.reserve()
+                rollout(runtime, runtime.image(), args.target)
+            finally:
+                runtime.release_capacity()
+            print("AWS_SOURCE_ROLLBACK_PASS " + args.target)
+            return
         if args.recover:
             require(os.geteuid() == 0 and socket.gethostname().split(".")[0] == HOST,
                     "approved_root_aws_target_required")
@@ -916,7 +978,13 @@ def main():
             for service in DATA:
                 c = json.loads(runtime.command("docker", "inspect", PROJECT + "-" + service + "-1"))[0]
                 require(c["Id"] == journal["data_ids"][service], "recovery_data_changed")
-            if args.public_recovery_source:
+            if journal.get("rollback") is True:
+                require(not args.public_recovery_source and isinstance(journal.get("rollbackSource"), dict)
+                        and journal.get("old_runtime_sha") == journal["old_sha"], "rollback_context_changed")
+                runtime.rollback_from = journal["old_sha"]
+                runtime.rollback_source = json.dumps(journal["rollbackSource"])
+                runtime.verify_rollback_source(runtime.rollback_from)
+            elif args.public_recovery_source:
                 runtime.prepare_public_recovery(args.public_recovery_source, journal)
             runtime.restore(journal)
             runtime.lease = journal.get("lease")
