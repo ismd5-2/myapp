@@ -1214,6 +1214,47 @@
       );
       refresh.dataset.backupRefresh = "1";
       toolbar.append(refresh);
+      const trashNotice = node("div", "", "d-flex flex-wrap align-items-center gap-2");
+      panel.append(trashNotice);
+      const canRestoreTrash = hasGrant("backups.restore") && hasGrant("trash.write");
+      let refreshLocalTrash = () => {};
+      async function restoreLocalBackup(handle, control) {
+        control.disabled = true;
+        try {
+          if (
+            !(await App.confirm(App.t("frontend.trash.local_backup_restore_confirm"))) ||
+            !(await App.ensureRecentAuth()) ||
+            !active()
+          )
+            return;
+          await request("/api/admin/backups/trash/" + encodeURIComponent(handle) + "/restore", {
+            method: "POST",
+            body: {}
+          });
+          if (!active()) return;
+          trashNotice.replaceChildren();
+          note(App.t("frontend.trash.local_backup_returned"));
+          refreshLocalTrash();
+          await backupInfinite.refresh();
+        } catch (error) {
+          if (active()) note(error.message, true);
+        } finally {
+          control.disabled = false;
+        }
+      }
+      async function verifyLocalBackup(id, control) {
+        control.disabled = true;
+        try {
+          await request("/api/admin/backups/" + encodeURIComponent(id) + "/verify", { method: "POST", body: {} });
+          if (!active()) return;
+          App.toast(App.t("frontend.system.mongodb_source_and_runtime_archives_verified_successfully_in_isol"));
+          await backupInfinite.refresh();
+        } catch (error) {
+          if (active()) App.toast(error.message, true);
+        } finally {
+          control.disabled = false;
+        }
+      }
       if (hasGrant("trash.read")) {
         const trashSection = node("details", "", "card border p-4 mb-4");
         trashSection.dataset.localBackupTrash = "";
@@ -1225,17 +1266,21 @@
           "btn btn-sm btn-light-primary mt-2"
         );
         let trashCursor = null,
-          trashLoading = false,
+          trashRequest = null,
           trashLoaded = false;
         async function loadTrash(reset) {
-          if (trashLoading || !active()) return;
-          trashLoading = true;
+          if (!active() || (trashRequest && !reset)) return;
+          trashRequest?.abort();
+          const loading = new AbortController();
+          trashRequest = loading;
           trashMore.disabled = true;
           try {
             const data = await read(
               "/api/admin/backups/trash?" +
-                new URLSearchParams({ limit: "10", ...(!reset && trashCursor ? { cursor: trashCursor } : {}) })
+                new URLSearchParams({ limit: "10", ...(!reset && trashCursor ? { cursor: trashCursor } : {}) }),
+              { signal: AbortSignal.any([controller.signal, loading.signal]) }
             );
+            if (loading.signal.aborted) return;
             if (reset) trashList.replaceChildren();
             trashLoaded = true;
             trashCursor = data.nextCursor;
@@ -1246,26 +1291,10 @@
                 "d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2"
               );
               row.append(node("span", item.id + " · " + formatted(item.deletedAt), "text-break"));
-              if (!item.purgePending && hasGrant("backups.restore") && hasGrant("trash.write")) {
+              if (!item.purgePending && canRestoreTrash) {
                 const restoreButton = button(
                   App.t("admin.restore"),
-                  async () => {
-                    if (
-                      !(await App.confirm(App.t("frontend.trash.local_backup_restore_confirm"))) ||
-                      !(await App.ensureRecentAuth()) ||
-                      !active()
-                    )
-                      return;
-                    try {
-                      await request("/api/admin/backups/trash/" + encodeURIComponent(item.handle) + "/restore", {
-                        method: "POST",
-                        body: {}
-                      });
-                      if (active()) await backups();
-                    } catch (error) {
-                      if (active()) note(error.message, true);
-                    }
-                  },
+                  () => restoreLocalBackup(item.handle, restoreButton),
                   "btn btn-sm btn-light-primary"
                 );
                 restoreButton.dataset.localBackupRestore = "";
@@ -1314,12 +1343,19 @@
               );
             trashMore.textContent = App.t(trashCursor ? "frontend.trash.local_backup_more" : "login_security.refresh");
           } catch (error) {
-            if (active()) note(error.message, true);
+            if (active() && !loading.signal.aborted) note(error.message, true);
           } finally {
-            trashLoading = false;
-            trashMore.disabled = false;
+            if (trashRequest === loading) {
+              trashRequest = null;
+              trashMore.disabled = false;
+            }
           }
         }
+        refreshLocalTrash = () => {
+          trashLoaded = false;
+          if (trashSection.open) void loadTrash(true);
+          else trashRequest?.abort();
+        };
         trashMore.onclick = () => void loadTrash(!trashCursor);
         trashSection.addEventListener("toggle", () => {
           if (trashSection.open && !trashLoaded) void loadTrash(true);
@@ -1381,6 +1417,13 @@
         .catch(error => {
           if (active()) note(error.message, true);
         });
+      const archiveLabels = {
+        newest: App.t("frontend.trash.local_backup_protected_newest"),
+        verified: App.t("frontend.trash.local_backup_protected_verified"),
+        recoveryJob: App.t("frontend.trash.local_backup_protected_recovery"),
+        verification: App.t("frontend.trash.local_backup_replacement_unverified"),
+        cluster: App.t("admin.backup_single_node_required")
+      };
       const appendItems = (items, { target }) => {
         for (const item of items) {
           const row = document.createElement("tr");
@@ -1394,6 +1437,12 @@
             ),
             node("div", item.reason || item.id, "text-muted fs-8 text-break")
           );
+          const archiveBlock = item.archiveBlock;
+          if (archiveBlock) {
+            const protection = node("div", archiveLabels[archiveBlock.reason], "text-muted fs-8");
+            protection.dataset.localBackupProtection = "";
+            identity.append(protection);
+          }
           cell(row, identity).dataset.tableExport = item.id;
           cell(row, formatted(item.createdAt)).dataset.tableExport = item.createdAt || "";
           cell(row, formatBytes(item.sizeBytes)).dataset.tableExport = String(item.sizeBytes ?? "");
@@ -1467,20 +1516,7 @@
               {
                 grant: "backups.verify",
                 label: App.t("frontend.system.verify_isolated_restore"),
-                action: async () => {
-                  try {
-                    await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/verify", {
-                      method: "POST",
-                      body: {}
-                    });
-                    if (active())
-                      App.toast(
-                        App.t("frontend.system.mongodb_source_and_runtime_archives_verified_successfully_in_isol")
-                      );
-                  } catch (error) {
-                    if (active()) App.toast(error.message, true);
-                  }
-                }
+                action: (_event, control) => verifyLocalBackup(item.id, control)
               },
               {
                 label: App.t("frontend.system.upload_offsite"),
@@ -1503,31 +1539,58 @@
                 download: true
               },
               { divider: true },
-              {
+              archiveBlock?.verifyId && {
+                label: App.t("frontend.trash.local_backup_verify_replacement"),
+                grant: "backups.verify",
+                trashRequired: true,
+                action: (_event, control) => verifyLocalBackup(archiveBlock.verifyId, control)
+              },
+              !archiveBlock && {
                 label: App.t("frontend.trash.local_backup_move"),
                 grant: "backups.delete",
                 trashRequired: true,
                 danger: true,
-                action: async () => {
-                  if (
-                    !hasGrant("trash.write") ||
-                    !(await App.confirm(App.t("frontend.trash.local_backup_confirm") + "\n" + item.id)) ||
-                    !(await App.ensureRecentAuth())
-                  )
-                    return;
-                  perform(
-                    async () => {
-                      await request("/api/admin/backups/" + encodeURIComponent(item.id), { method: "DELETE" });
-                      if (!active()) return;
+                action: async (_event, control) => {
+                  control.disabled = true;
+                  try {
+                    if (
+                      !hasGrant("trash.write") ||
+                      !(await App.confirm(App.t("frontend.trash.local_backup_confirm") + "\n" + item.id)) ||
+                      !(await App.ensureRecentAuth()) ||
+                      !active()
+                    )
+                      return;
+                    const result = await request("/api/admin/backups/" + encodeURIComponent(item.id), {
+                      method: "DELETE"
+                    });
+                    if (!active()) return;
+                    const message = node("span", App.t("frontend.trash.moved_to_trash") + " · " + item.id);
+                    message.setAttribute("role", "status");
+                    trashNotice.replaceChildren(message);
+                    if (canRestoreTrash) {
+                      const undo = button(
+                        App.t("frontend.trash.local_backup_undo"),
+                        () => restoreLocalBackup(result.handle, undo),
+                        "btn btn-sm btn-light-primary"
+                      );
+                      undo.dataset.localBackupUndo = "";
+                      trashNotice.append(undo);
+                    }
+                    refreshLocalTrash();
+                    await backupInfinite.refresh();
+                  } catch (error) {
+                    if (active()) {
+                      note(error.message, true);
                       await backupInfinite.refresh();
-                    },
-                    words.removed,
-                    actions
-                  );
+                    }
+                  } finally {
+                    control.disabled = false;
+                  }
                 }
               }
             ].filter(
               item =>
+                item &&
                 (!item.trashRequired || hasGrant("trash.write")) &&
                 (canWrite || item.readOnly || (item.grant && hasGrant(item.grant)))
             ),
@@ -1553,7 +1616,7 @@
         mode: "cursor",
         isActive: active,
         fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) => {
-          const query = new URLSearchParams({ limit, q: filters.q || "" });
+          const query = new URLSearchParams({ limit, q: filters.q || "", trashAvailability: "1" });
           if (numbered) query.set("page", page);
           else if (cursor) query.set("cursor", cursor);
           return read("/api/admin/backups?" + query, { signal });

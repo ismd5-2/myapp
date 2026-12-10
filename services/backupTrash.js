@@ -100,6 +100,13 @@ function createStore(root) {
 const backup = () => require("./backup");
 const store = () => createStore(backup().BACKUP_ROOT);
 const permissions = require("./adminPermissions");
+const archiveReasons = {
+  newest: "frontend.trash.local_backup_protected_newest",
+  verified: "frontend.trash.local_backup_protected_verified",
+  recoveryJob: "frontend.trash.local_backup_protected_recovery",
+  verification: "frontend.trash.local_backup_replacement_unverified",
+  cluster: "admin.backup_single_node_required"
+};
 function authorize(req, grant, trashGrant) {
   if (!permissions.can(req.user, grant) || !permissions.can(req.user, trashGrant))
     throw new AppError(403, "errors.forbidden");
@@ -107,6 +114,40 @@ function authorize(req, grant, trashGrant) {
 function singleNode() {
   if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) !== 1)
     throw new AppError(409, "admin.backup_single_node_required");
+}
+async function archivePolicy() {
+  const control = require("./backupControl");
+  const entries = await fs.readdir(backup().BACKUP_ROOT, { withFileTypes: true });
+  const newest = entries
+    .filter(entry => entry.isDirectory() && safeBackupId(entry.name))
+    .map(entry => entry.name)
+    .sort((a, b) => b.localeCompare(a))[0];
+  const verified = require("./config").get("backup_last_verification", null);
+  const [protectedIds, replacementVerified] = await Promise.all([
+    control.protectedBackupIds(),
+    newest ? control.canReplaceArchivedBackup(newest) : false
+  ]);
+  return {
+    newest,
+    lastVerified: verified?.success === true && verified.source !== "offsite" ? verified.id : null,
+    protectedIds,
+    replacementVerified
+  };
+}
+function archiveBlock(id, { newest, lastVerified, protectedIds, replacementVerified }) {
+  if (!newest || id.localeCompare(newest) >= 0) return { reason: "newest" };
+  if (protectedIds.has(id)) return { reason: "recoveryJob" };
+  if (id === lastVerified) return { reason: "verified" };
+  if (!replacementVerified) return { reason: "verification", verifyId: newest };
+  return null;
+}
+async function archiveAvailability(req, items) {
+  if (!items.length || !permissions.can(req.user, "backups.delete") || !permissions.can(req.user, "trash.write"))
+    return items;
+  if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) !== 1)
+    return items.map(item => ({ ...item, archiveBlock: { reason: "cluster" } }));
+  const policy = await archivePolicy();
+  return items.map(item => ({ ...item, archiveBlock: archiveBlock(item.id, policy) }));
 }
 async function list(req, query = {}) {
   authorize(req, "backups.read", "trash.read");
@@ -121,33 +162,19 @@ async function archive(req, id) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   const run = () =>
     require("./operationLock").run("backup-trash", async lease => {
-      const control = require("./backupControl");
-      const { items } = await backup().page({ limit: 1 });
-      const newest = items[0];
-      const verified = require("./config").get("backup_last_verification", null);
-      if (
-        !newest ||
-        newest.id === id ||
-        !safeBackupId(newest.id) ||
-        (verified?.success === true && verified.source !== "offsite" && verified.id === id) ||
-        (await control.protectedBackup(id))
-      )
-        throw new AppError(409, "admin.backup_busy");
-      // Fail closed unless a different, newest backup has verified integrity
-      // and a successful isolated recovery check.
-      const alternative = await backup().inspect(newest.id);
-      const evidence = await control.verification(newest.id);
-      if (!alternative.recoveryReady || evidence?.result?.success !== true)
-        throw new AppError(409, "admin.backup_not_restorable");
-      const source = await backup().inspect(id);
-      if (!source.exists) throw new AppError(404, "admin.backup_not_found");
-      if (!source.recoveryReady) throw new AppError(409, "admin.backup_not_restorable");
-      const record = await store().move(id, lease.assert);
+      const inventory = store();
+      const policy = await archivePolicy().catch(error => {
+        if (error.code === "ENOENT") throw new AppError(404, "admin.backup_not_found");
+        throw error;
+      });
+      const block = archiveBlock(id, policy);
+      if (block) throw new AppError(409, archiveReasons[block.reason]);
+      const record = await inventory.move(id, lease.assert);
       await require("./audit").record(req, {
         action: "backup.trash_archive",
         resource: "backup",
         target: id,
-        metadata: { handle: record.handle }
+        metadata: { handle: record.handle, verifiedAlternative: policy.newest }
       });
       return record;
     });
@@ -244,4 +271,4 @@ async function purgeInternal(req, handle, automatic = null) {
 }
 const retentionPurge = (row, assert) => purgeInternal(null, row.handle, { assert });
 const retentionPage = options => store().list(options);
-module.exports = { list, archive, recover, purge, createStore, retentionPage, retentionPurge };
+module.exports = { list, archive, archiveAvailability, recover, purge, createStore, retentionPage, retentionPurge };

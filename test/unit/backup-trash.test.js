@@ -4,7 +4,11 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const os = require("node:os");
-const { createStore } = require("../../services/backupTrash");
+const fixtureRoot = require("node:fs").mkdtempSync(path.join(os.tmpdir(), "qit-backup-trash-policy-"));
+process.env.BACKUP_ROOT = fixtureRoot;
+test.after(() => fs.rm(fixtureRoot, { recursive: true, force: true }));
+const trash = require("../../services/backupTrash");
+const { createStore } = trash;
 
 test("local backup quarantine preserves fixture bytes, refuses collisions and invalid verification", async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "qit-backup-trash-fixture-"));
@@ -86,4 +90,77 @@ test("local purge requires grace and guard; pending deletion is visible and cann
   });
   assert.deepEqual((await store.list()).items, []);
   await assert.rejects(() => store.purge(aged, guard), { statusCode: 404 });
+});
+
+test("fast archive requires signed, current recovery evidence and keeps protected backups in inventory", async t => {
+  const backup = require("../../services/backup");
+  const control = require("../../services/backupControl");
+  const ids = Array.from({ length: 4 }, (_, i) => "2044-01-0" + (i + 1) + "T00-00-00-000Z");
+  const [oldest, recovering, lastVerified, newest] = ids;
+  const req = { user: { role: "admin", _id: "fixture" } };
+  t.mock.method(require("../../services/secretKeyring"), "legacy", () => Buffer.alloc(32, 42));
+  t.mock.method(require("../../services/config"), "get", () => ({ id: lastVerified, success: true, source: "local" }));
+  t.mock.method(require("../../services/operationLock"), "run", (_kind, work) => work({ assert() {} }));
+  t.mock.method(require("../../services/systemTasks"), "observe", (_meta, work) => work());
+  const audit = t.mock.method(require("../../services/audit"), "record", async () => {});
+  for (const id of ids) await fs.mkdir(backup.backupDirectory(id));
+  const sparse = await fs.open(path.join(backup.backupDirectory(oldest), "files.tar.gz"), "w");
+  await sparse.truncate(1024 ** 3);
+  await sparse.close();
+  const replacement = backup.backupDirectory(newest);
+  const artifact = path.join(replacement, "mongodb", "fixture.ndjson");
+  await fs.mkdir(path.dirname(artifact));
+  await fs.writeFile(path.join(replacement, "backup.json"), "{}");
+  await fs.writeFile(path.join(replacement, "mongodb", "manifest.json"), "{}");
+  await fs.writeFile(artifact, "{}\n");
+  const inspection = t.mock.method(backup, "inspect", async id => {
+    assert.equal(id, newest);
+    return { restorable: true, recoveryReady: true, collections: [{ name: "fixture" }] };
+  });
+  const checksums = t.mock.method(backup, "checksumFile", backup.checksumFile);
+  await control.atomic(path.join(control.root(), "jobs", "a".repeat(32) + ".json"), {
+    backupId: recovering,
+    status: "queued"
+  });
+
+  const missingReceipt = { reason: "verification", verifyId: newest };
+  const unverifiedError = { statusCode: 409, i18nKey: "frontend.trash.local_backup_replacement_unverified" };
+  const available = async id => (await trash.archiveAvailability(req, [{ id }]))[0].archiveBlock;
+  assert.deepEqual(await available(oldest), missingReceipt);
+  await assert.rejects(() => trash.archive(req, oldest), unverifiedError);
+  await control.recordVerification(newest, { success: true, recoveryReady: false });
+  assert.deepEqual(await available(oldest), missingReceipt);
+  await control.recordVerification(newest, { success: true, recoveryReady: true });
+  assert.equal(await available(oldest), null);
+  assert.equal((await available(recovering)).reason, "recoveryJob");
+  assert.equal((await available(lastVerified)).reason, "verified");
+  assert.equal((await available(newest)).reason, "newest");
+  await assert.rejects(() => trash.archive(req, recovering), {
+    statusCode: 409,
+    i18nKey: "frontend.trash.local_backup_protected_recovery"
+  });
+
+  await fs.writeFile(artifact, "[]\n");
+  assert.deepEqual(await available(oldest), missingReceipt);
+  await assert.rejects(() => trash.archive(req, oldest), unverifiedError);
+  const signed = await control.recordVerification(newest, { success: true, recoveryReady: true });
+  const receiptPath = path.join(control.root(), "verified", newest + ".json");
+  const receipt = JSON.parse(await fs.readFile(receiptPath, "utf8"));
+  await fs.writeFile(receiptPath, JSON.stringify({ ...receipt, archiveFingerprint: "0".repeat(64) }));
+  assert.deepEqual(await available(oldest), missingReceipt);
+  await fs.writeFile(receiptPath, JSON.stringify(receipt));
+  assert.equal(receipt.archiveFingerprint, signed.archiveFingerprint);
+
+  const previousInspections = inspection.mock.callCount();
+  const previousChecksums = checksums.mock.callCount();
+  const started = performance.now();
+  const record = await trash.archive(req, oldest);
+  t.diagnostic(`Moved a 1 GiB sparse file in ${(performance.now() - started).toFixed(1)} ms`);
+  assert.equal(record.id, oldest);
+  assert.equal(await fs.stat(backup.backupDirectory(oldest)).catch(() => null), null);
+  const archived = path.join(fixtureRoot, ".backup-trash-" + record.handle, "files.tar.gz");
+  assert.equal((await fs.stat(archived)).size, 1024 ** 3);
+  assert.equal(inspection.mock.callCount(), previousInspections);
+  assert.equal(checksums.mock.callCount(), previousChecksums);
+  assert.equal(audit.mock.calls[0].arguments[1].metadata.verifiedAlternative, newest);
 });

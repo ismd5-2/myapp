@@ -51,6 +51,9 @@ async function provenance(directory) {
   }
 }
 async function digest(id) {
+  return (await digestWithReadiness(id)).value;
+}
+async function digestWithReadiness(id) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   const info = await backup().inspect(id);
   if (!info.restorable) throw new AppError(409, "admin.backup_not_restorable");
@@ -71,7 +74,7 @@ async function digest(id) {
   for (const item of [...info.collections].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
     collections.push([item.name, await checksum("mongodb/" + item.name + ".ndjson")]);
   }
-  return crypto
+  const value = crypto
     .createHash("sha256")
     .update(
       JSON.stringify({
@@ -86,9 +89,35 @@ async function digest(id) {
       })
     )
     .digest("hex");
+  return { value, recoveryReady: info.recoveryReady === true };
+}
+async function archiveFingerprint(id) {
+  const directory = backup().backupDirectory(id);
+  const fingerprint = crypto.createHash("sha256");
+  // Check storage metadata only. Full content validation still runs during verification and recovery.
+  async function visit(relative) {
+    const file = path.join(directory, relative);
+    const info = await fs.lstat(file, { bigint: true });
+    if (!(info.isDirectory() || (relative && info.isFile()))) throw new Error("invalid_backup_artifact");
+    fingerprint.update(
+      JSON.stringify([relative, info.dev, info.ino, info.mode, info.size, info.mtimeNs, info.ctimeNs].map(String))
+    );
+    if (info.isDirectory()) {
+      for (const name of (await fs.readdir(file)).sort()) await visit(path.join(relative, name));
+    }
+  }
+  try {
+    await visit("");
+    return fingerprint.digest("hex");
+  } catch {
+    return null;
+  }
 }
 async function recordVerification(id, result) {
-  const value = { id, digest: await digest(id), checkedAt: new Date().toISOString(), result };
+  const before = result.success === true && result.recoveryReady === true ? await archiveFingerprint(id) : null;
+  const { value: checkedDigest, recoveryReady } = await digestWithReadiness(id);
+  const value = { id, digest: checkedDigest, checkedAt: new Date().toISOString(), result };
+  if (before && recoveryReady && before === (await archiveFingerprint(id))) value.archiveFingerprint = before;
   await atomic(path.join(root(), "verified", id + ".json"), { ...value, signature: mac(JSON.stringify(value)) });
   return value;
 }
@@ -110,6 +139,14 @@ async function verification(id) {
   } catch {
     return null;
   }
+}
+async function canReplaceArchivedBackup(id) {
+  const receipt = await verificationReceipt(id);
+  return (
+    receipt?.result?.success === true &&
+    typeof receipt.archiveFingerprint === "string" &&
+    receipt.archiveFingerprint === (await archiveFingerprint(id))
+  );
 }
 async function jobs() {
   const directory = path.join(root(), "jobs");
@@ -163,9 +200,11 @@ async function history({ limit = 10, cursor = null, offset = null, pattern = nul
   };
 }
 async function protectedBackup(id) {
-  return (await jobs()).some(
-    job => !["success", "rolled_back", "rejected"].includes(job.status) && [job.backupId, job.rollbackId].includes(id)
-  );
+  return (await protectedBackupIds()).has(id);
+}
+async function protectedBackupIds() {
+  const active = (await jobs()).filter(job => !["success", "rolled_back", "rejected"].includes(job.status));
+  return new Set(active.flatMap(job => [job.backupId, job.rollbackId]));
 }
 function selection(scope, components = null) {
   const valid = ["code", "database", "runtime-files"];
@@ -426,11 +465,13 @@ module.exports = {
   recordVerification,
   verificationReceipt,
   verification,
+  canReplaceArchivedBackup,
   selection,
   plan,
   enqueue,
   jobs,
   protectedBackup,
+  protectedBackupIds,
   useRecoveryEnvelope,
   readRequest,
   diagnostics

@@ -38,7 +38,8 @@ test(
     }
     let browser,
       server,
-      drills = 0;
+      drills = 0,
+      replacementVerified = false;
     const previousUrl = process.env.APP_URL;
     const ids = Array.from(
       { length: 27 },
@@ -55,16 +56,26 @@ test(
       drills++;
       return { durationMs: 1000 };
     });
-    t.mock.method(backup, "inspect", async id => ({
+    const inspect = t.mock.method(backup, "inspect", async id => ({
       exists: true,
       restorable: true,
       recoveryReady: true,
       collections: [{ name: "fixture_collection", documents: 3 }],
       confirmation: "RESTORE " + id
     }));
-    t.mock.method(require("../../services/backupControl"), "verification", async id =>
+    const verify = t.mock.method(require("../../services/backupControl"), "verification", async id =>
       id === ids[0] ? { result: { success: true } } : null
     );
+    t.mock.method(
+      require("../../services/backupControl"),
+      "canReplaceArchivedBackup",
+      async id => id === ids[0] && replacementVerified
+    );
+    t.mock.method(services.backupVerification, "verify", async id => {
+      assert.equal(id, ids[0]);
+      replacementVerified = true;
+      return { id, success: true, recoveryReady: true };
+    });
     t.mock.method(backup, "inspectDirectory", async dir => ({
       recoveryReady: (await fs.readFile(path.join(dir, "payload.txt"), "utf8")) === "UI3_BACKUP_FIXTURE"
     }));
@@ -378,6 +389,26 @@ test(
       await page.waitForSelector(".app-editor-modal", { hidden: true });
       const archiveAction = "frontend.trash.local_backup_move";
       const second = '[data-backup-item="' + ids[1] + '"] .dropdown-item';
+      const protection = '[data-backup-item="' + ids[1] + '"] [data-local-backup-protection]';
+      await page.waitForSelector(protection);
+      const protectionKey = "frontend.trash.local_backup_replacement_unverified";
+      const protectionLabel = await page.evaluate(key => App.t(key), protectionKey);
+      assert.notEqual(protectionLabel, protectionKey);
+      assert.equal(await page.$eval(protection, el => el.textContent), protectionLabel);
+      const verifiedResponse = page.waitForResponse(response => {
+        return (
+          response.request().method() === "POST" &&
+          new URL(response.url()).pathname === "/api/admin/backups/" + ids[0] + "/verify"
+        );
+      });
+      await click(page, second, "frontend.trash.local_backup_verify_replacement");
+      assert.equal((await verifiedResponse).status(), 200);
+      await page.waitForFunction(
+        (selector, key) => [...document.querySelectorAll(selector)].some(el => el.textContent === App.t(key)),
+        {},
+        second,
+        archiveAction
+      );
       await click(page, second, archiveAction);
       assert.ok(await fs.stat(path.join(backup.BACKUP_ROOT, ids[1])));
       await page.evaluate(() => {
@@ -385,6 +416,31 @@ test(
         App.ensureRecentAuth = async () => true;
       });
       assert.equal((await client.request("/api/admin/backups/" + ids[0], "DELETE", {})).status, 409);
+      let enterRecovery, releaseRecovery;
+      const recoveryEntered = new Promise(resolve => (enterRecovery = resolve));
+      const recoveryHold = new Promise(resolve => (releaseRecovery = resolve));
+      const concurrentRecovery = require("../../services/operationLock").run("recovery", async () => {
+        enterRecovery();
+        await recoveryHold;
+      });
+      try {
+        await Promise.race([recoveryEntered, concurrentRecovery]);
+        assert.equal((await client.request("/api/admin/backups/" + ids[1], "DELETE", {})).status, 409);
+        assert.ok(await fs.stat(path.join(backup.BACKUP_ROOT, ids[1])));
+      } finally {
+        releaseRecovery();
+        await concurrentRecovery;
+      }
+      const openTrash = "[data-local-backup-trash][open]";
+      const restoreButton = openTrash + " [data-local-backup-restore]";
+      const emptyTrash = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return url.pathname === "/api/admin/backups/trash" && response.request().method() === "GET";
+      });
+      await page.evaluate(() => document.querySelector("[data-local-backup-trash] summary").click());
+      assert.deepEqual((await (await emptyTrash).json()).data.items, []);
+      const inspections = inspect.mock.callCount();
+      const verifications = verify.mock.callCount();
       await click(page, second, archiveAction);
       await page.waitForFunction(
         id =>
@@ -393,6 +449,9 @@ test(
         {},
         ids[1]
       );
+      await page.waitForSelector(restoreButton, { visible: true });
+      assert.equal(inspect.mock.callCount(), inspections);
+      assert.equal(verify.mock.callCount(), verifications);
       assert.equal(
         await fs.readFile(path.join(backup.BACKUP_ROOT, ids[0], "payload.txt"), "utf8"),
         "UI3_BACKUP_FIXTURE"
@@ -400,10 +459,6 @@ test(
       const archived = (await client.request("/api/admin/backups/trash")).payload.data.items;
       assert.equal(archived.length, 1);
       assert.equal(archived[0].id, ids[1]);
-      const openTrash = "[data-local-backup-trash][open]";
-      const restoreButton = openTrash + " [data-local-backup-restore]";
-      await page.evaluate(() => document.querySelector("[data-local-backup-trash] summary").click());
-      await page.waitForSelector(restoreButton, { visible: true });
       const restoreResponse = page.waitForResponse(response => {
         const url = new URL(response.url());
         return (
@@ -412,7 +467,8 @@ test(
           url.pathname.endsWith("/restore")
         );
       });
-      await page.$eval(restoreButton, el => el.click());
+      const undo = await page.waitForSelector("[data-local-backup-undo]", { visible: true });
+      await undo.evaluate(el => el.click());
       assert.equal((await restoreResponse).status(), 200, "the trash restore request must succeed");
       try {
         await page.waitForSelector('[data-backup-item="' + ids[1] + '"]');

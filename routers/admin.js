@@ -899,7 +899,10 @@ router.get("/backups", async (req, res) => {
     throw new AppError(400, "errors.validation");
   const offset = tablePresentation.offset(req.query, limit);
   const pattern = tablePresentation.pattern(req.query.q);
-  return res.apiSuccess(await services.backup.page({ limit, cursor, offset, pattern }));
+  const result = await services.backup.page({ limit, cursor, offset, pattern });
+  if (req.query.trashAvailability === "1")
+    result.items = await require("../services/backupTrash").archiveAvailability(req, result.items);
+  return res.apiSuccess(result);
 });
 router.get("/backups/:id/download", async (req, res) => {
   const archive = await services.backup.archive(req.params.id);
