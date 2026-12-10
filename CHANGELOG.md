@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- Backup Recovery xác minh CI và bằng chứng phát hành của commit khôi phục qua GitHub App đang dùng, kể cả repository public. Lịch sử khôi phục mở trực tiếp tiến trình và nhật ký theo từng lượt trên điện thoại.
+
 - Chuyển backup Local cũ vào thùng rác bằng cách đổi tên thư mục sau khi đối chiếu biên nhận xác minh của bản thay thế. Danh sách hiển thị lý do bảo vệ, làm mới thùng rác đang mở và cho hoàn tác theo quyền hiện có.
 
 - Trung tâm tác vụ trên thanh đầu trang chỉ liệt kê tối đa 10 tác vụ đang chạy và mở chi tiết ngay trên trang hiện tại. Có thể xóa mọi bản ghi khớp bộ lọc trong một lần xác nhận. Lượt kiểm tra cập nhật và Cron theo lịch xuất hiện trong thời gian chạy, với kết quả tại màn hình nghiệp vụ tương ứng.

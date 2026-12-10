@@ -87,14 +87,14 @@ def command_error(args, error):
     if tuple(args) == ("php", str(FLEET), "--gate", "editor-local"):
         name, field, allowed = contexts[("php", str(FLEET), "--gate")]
         context = (name, field, allowed | {"editor_local_requires_single_primary"})
-    if len(args) == 4 and tuple(args[:3]) == ("php", str(FLEET), "--release") and args[3] in ("begin", "end"):
+    if len(args) in (4, 5) and tuple(args[:3]) == ("php", str(FLEET), "--release") and args[3] in ("begin", "end"):
         context = ("fleet_release_" + args[3], "error", frozenset((
             "exact_release_ci_required", "editor_local_requires_single_primary", "editor_local_release_invalid",
             "fleet_operation_in_progress", "fleet_auto_update_paused", "fleet_rollout_incomplete",
             "fleet_policy_unavailable", "healthy_peer_required", "host_operation_busy", "routing_reload_not_verified",
             "editor_local_primary_not_routed", "node_not_ready", "php_curl_required",
         )))
-    if len(args) == 3 and args[0] == "php" and args[1] in (
+    if len(args) in (3, 4) and args[0] == "php" and args[1] in (
         str(HOST_UPDATE / "verify-release-ci.php"), str(ROOT / "scripts/verify-release-ci.php"),
     ):
         context = ("release_ci", "reason", frozenset((
@@ -104,6 +104,14 @@ def command_error(args, error):
             "public_recovery_context_rejected", "public_recovery_deploy_unverified",
             "public_recovery_source_ci_unverified",
         )))
+        if args[3:] == ("--backup-recovery",):
+            name, field, allowed = context
+            context = (name, field, allowed | {
+                "backup_recovery_context_rejected", "rollback_ci_missing", "rollback_ci_pending",
+                "rollback_deploy_evidence_missing", "current_source_mismatch", "repository_id_mismatch",
+                "repository_name_mismatch", "repository_not_approved", "repository_default_branch_mismatch",
+                "source_approval_required", "github_app_installation_mismatch", "github_app_permissions_missing",
+            })
     if (len(args) == 4 and tuple(args[:3]) == ("php", str(ADMIN_OPERATIONS), "admin-operations")
             and args[3] in ("capacity-reserve", "capacity-release")):
         context = (args[3].replace("-", "_"), "error", frozenset((

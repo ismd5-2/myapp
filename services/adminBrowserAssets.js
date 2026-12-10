@@ -65,7 +65,7 @@ const files = {
   },
   "js/admin-github-center.js": { grants: ["updates.read"] },
   "js/admin-github-configuration.js": { grants: ["updates.read"] },
-  "js/admin-release-progress.js": { grants: ["layout.code", "updates.read"] },
+  "js/admin-release-progress.js": { grants: ["layout.code", "updates.read", "backups.read"] },
   "js/admin-updates.js": {
     grants: ["updates.read"]
   },

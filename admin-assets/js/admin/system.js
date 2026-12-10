@@ -2355,7 +2355,11 @@
         },
         cron,
         backups: async () => {
-          await loadScripts(["/api/admin/assets/js/admin-operations.js", "/api/admin/assets/js/backup-recovery.js"]);
+          await loadScripts([
+            "/api/admin/assets/js/admin-operations.js",
+            "/api/admin/assets/js/admin-release-progress.js",
+            "/api/admin/assets/js/backup-recovery.js"
+          ]);
           return backups();
         },
         audit: async () => {
