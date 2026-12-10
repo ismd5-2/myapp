@@ -377,6 +377,10 @@ migration checks. MongoDB/Redis containers and their volume/mount contracts stay
 unchanged. A failed/interrupted recovery leaves a durable deployment fence and
 maintenance; use the explicit SSH rescue command in
 [Backup recovery](docs/BACKUP_RECOVERY.md), never delete journals to bypass it.
+Since 1.103.3, install the coordinator and host verifiers from the same release
+through the pipeline. The active GitHub App needs read access to the exact
+target's CI and, for public or scoped repositories, Production deployment evidence.
+If Fleet is configured, it rechecks the fenced runtime before restoring routing.
 Code-only restores require compatible current migrations; full restores verify
 the recovered migration history before starting the selected code. After success
 or rollback, sign in through /login?admin=1, validate business data/files and only

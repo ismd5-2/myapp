@@ -166,10 +166,10 @@ function releaseCiHistoricalDeploy(string $token, string $repoPath, string $sha,
     return false;
 }
 
-function releaseRollbackEvidence(string $sha, array $source, callable $read): void
+function releaseRollbackEvidence(string $sha, array $source, callable $read, bool $backupRecovery = false): void
 {
     $repo = productionRepoPath($source['repository']);
-    productionRequireRepository($read('verify_repository', $repo), $source['repository'], source: $source);
+    $public = productionRequireRepository($read('verify_repository', $repo), $source['repository'], source: $source);
     $ci = $read('read_ci', $repo . '/actions/workflows/ci.yml/runs?head_sha=' . $sha . '&per_page=100');
     if (!is_array($ci['workflow_runs'] ?? null)) {
         throw new ProductionUpdateFailure('read_ci', 'github_ci_unavailable', 503);
@@ -180,12 +180,13 @@ function releaseRollbackEvidence(string $sha, array $source, callable $read): vo
         throw new ProductionUpdateFailure('read_ci', 'rollback_ci_pending', 409);
     }
     if (($run['conclusion'] ?? '') !== 'success') throw new ProductionUpdateFailure('read_ci', 'ci_not_passed', 409);
-    if (!releaseCiHistoricalDeploy('', $repo, $sha, $source, $read)) {
+    if ((!$backupRecovery || $public || $source['repositoryId'] !== PRODUCTION_REPOSITORY_ID) &&
+        !releaseCiHistoricalDeploy('', $repo, $sha, $source, $read)) {
         throw new ProductionUpdateFailure('verify_recovery_run', 'rollback_deploy_evidence_missing', 409);
     }
 }
 
-function releaseRollbackStatus(string $sha, array $source): void
+function releaseRollbackStatus(string $sha, array $source, bool $backupRecovery = false): void
 {
     require_once __DIR__ . '/production-provision.php';
     require_once __DIR__ . '/production-app.php';
@@ -195,8 +196,24 @@ function releaseRollbackStatus(string $sha, array $source): void
     if (!releaseCiUsesGithubApp()) throw new ProductionUpdateFailure('read_ci', 'github_app_required_for_rollback', 503);
     $token = productionInstallationToken(productionReleasePermissions('read'), $source['repositoryId']);
     $read = static fn(string $step, string $path): array => productionAppRequest($step, $token, 'GET', $path);
-    releaseRollbackEvidence($sha, $source, $read);
+    releaseRollbackEvidence($sha, $source, $read, $backupRecovery);
     if (releaseEvidenceSource() !== $source) throw new ProductionUpdateFailure('verify_repository', 'current_source_mismatch', 409);
+}
+
+function releaseBackupRecoveryStatus(string $sha): array
+{
+    if (PHP_SAPI !== 'cli' || !function_exists('posix_geteuid') || posix_geteuid() !== 0) {
+        return ['verified' => false, 'reason' => 'backup_recovery_context_rejected'];
+    }
+    if (!releaseCiUsesGithubApp()) return releaseCiStatus($sha);
+    try {
+        releaseRollbackStatus($sha, releaseEvidenceSource(), backupRecovery: true);
+        return ['verified' => true, 'reason' => 'passed', 'sha' => $sha];
+    } catch (ProductionUpdateFailure $error) {
+        return ['verified' => false, 'reason' => $error->reason];
+    } catch (RuntimeException|TypeError) {
+        return ['verified' => false, 'reason' => 'github_ci_unavailable'];
+    }
 }
 
 function releaseCiLatestMainRun(?array $data, string $sha, ?int $repositoryId = null): ?array
@@ -407,7 +424,9 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
     return ['verified' => $verified, 'reason' => $verified ? 'passed' : 'ci_not_passed', 'sha' => $sha, 'url' => $run['html_url'] ?? null];
 }
 if (isset($_SERVER['SCRIPT_FILENAME']) && realpath($_SERVER['SCRIPT_FILENAME']) === __FILE__) {
-    $result = releaseCiStatus($argv[1] ?? '');
+    $result = ($argv[2] ?? '') === '--backup-recovery'
+        ? releaseBackupRecoveryStatus($argv[1] ?? '')
+        : releaseCiStatus($argv[1] ?? '');
     echo json_encode($result, JSON_UNESCAPED_SLASHES) . PHP_EOL;
     exit($result['verified'] ? 0 : 1);
 }

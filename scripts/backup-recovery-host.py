@@ -1094,14 +1094,16 @@ class Driver:
         target = request["targetSha"]
         r.require(bool(r.SHA.fullmatch(target)) and (selected["code"] or target == current),
                   "recovery_source_identity_invalid")
-        # Verify CI, source ancestry and the data-plane contract before a build.
-        runtime.command("php", str(r.HOST_UPDATE / "verify-release-ci.php"), target)
+        # Use the active profile's historical evidence for this recovery.
+        self.mark(job, phase="release_evidence", progress=2, targetSha=target)
+        runtime.command("php", str(r.HOST_UPDATE / "verify-release-ci.php"), target, "--backup-recovery")
         runtime.git("merge-base", "--is-ancestor", target, current)
         runtime.git("diff", "--quiet", target, current, "--", "docker-compose.yml", "deploy/mongo-init.js")
 
         # Copy untrusted volume bytes without host privileges. From here until
         # cutover every tool uses only the root-owned read-only snapshot and the
         # original authenticated request, not mutable app-owned files.
+        self.mark(job, phase="backup_integrity", progress=4)
         directory = self.freeze_for_job(job, request["backupId"], result["envelope"], result.get("snapshot"))
         frozen = self.tools("inspect", job)
         r.require(frozen.get("request") == request and frozen.get("envelope") == result["envelope"]
@@ -1112,6 +1114,7 @@ class Driver:
         r.require(frozen.get("request") == request and frozen.get("envelope") == result["envelope"], "backup_changed")
         bind_plan(frozen)
         plan = frozen["plan"]
+        self.mark(job, phase="target_image", progress=7)
         if selected["code"]:
             # The compressed source checksum and verified source inventory are
             # distinct and must never be substituted for each other.
@@ -1170,7 +1173,8 @@ class Driver:
         return self.journal
     def transition(self, job, journal):
         r, runtime = self.release, self.runtime
-        atomic(r.STATE / "state.json", {"state": "backup_recovery_required", "sha": journal["current"], "recoveryJob": job})
+        atomic(r.STATE / "state.json", {"state": "backup_recovery_required", "sha": journal["current"],
+                                      "recoveryJob": job, "recoveryRuntimeSha": journal["target"]})
         self.tools("maintenance", job)
         runtime.fleet("begin")
         runtime.compose("stop", "vps-manager", "app")
@@ -1181,7 +1185,7 @@ class Driver:
             self.check_migration_compat(job, journal["target"], "backup")
         elif journal["target"] != journal["current"]:
             self.check_migration_compat(job, journal["target"], "live")
-        self.mark(job, phase="checkpoint")
+        self.mark(job, phase="checkpoint", progress=20)
         self.capture_source(job, journal["oldImages"]["app"])
         checkpoint = self.tools("checkpoint", job, journal["current"])
         rollback_id, digest = checkpoint.get("rollbackId"), checkpoint.get("digest")
@@ -1203,7 +1207,7 @@ class Driver:
             started = [*journal["startedComponents"], component]
             atomic(BASE / "jobs" / job / "journal.json", {**journal, "startedComponents": started})
             journal["startedComponents"] = started
-            self.mark(job, phase=component)
+            self.mark(job, phase=component, progress=35 if component == "database" else 50)
             try:
                 self.tools("apply", job, rollback_id, [component])
             except Exception as error:
@@ -1213,19 +1217,22 @@ class Driver:
         runtime.checkout(journal["target"])
         runtime.activate_compose(journal["image"])
         self.migrations(journal["target"])
+        self.mark(job, phase="restart_services", progress=75)
         runtime.start("app")
         runtime.ready("app", journal["target"])
         runtime.start("vps-manager")
         runtime.ready("vps-manager", journal["target"])
-        self.mark(job, phase="readiness")
+        self.mark(job, phase="readiness", progress=90)
         self.verify_application(journal, journal["target"], {name: journal["image"] for name in r.APPLICATION})
         self.unchanged_data(journal)
         runtime.smoke(journal["target"])
-        runtime.fleet("end")
+        self.finish_fleet()
         # The durable AWS release pointer must reflect the actual active source after recovery.
         atomic(r.STATE / "state.json", {"state": "active", "sha": journal["target"],
             "image": journal["image"], "recoveryJob": job})
         self.mark(job, status="success", progress=100, step="complete", maintenance=True)
+    def finish_fleet(self):
+        self.runtime.command("php", str(self.release.FLEET), "--release", "end", "backup-recovery", timeout=120)
     def capture_source(self, job, image):
         directory = BASE / "jobs" / job / "source"
         directory.mkdir(mode=0o700, exist_ok=False)
@@ -1357,8 +1364,9 @@ class Driver:
         # A failure can occur after the success pointer was written but before
         # the job mirror completed. Re-establish the deployment fence before
         # stopping or restoring anything, so another release cannot race rescue.
-        atomic(r.STATE / "state.json", {"state": "backup_recovery_required", "sha": journal["current"], "recoveryJob": job})
-        self.mark(job, status="rolling_back", step="rollback", progress=85)
+        atomic(r.STATE / "state.json", {"state": "backup_recovery_required", "sha": journal["current"],
+                                      "recoveryJob": job, "recoveryRuntimeSha": journal["current"]})
+        self.mark(job, status="rolling_back", step="rollback")
         runtime.compose("stop", "vps-manager", "app")
         if started:
             # Reopen both root-owned inputs after a coordinator crash. The
@@ -1378,13 +1386,15 @@ class Driver:
         runtime.checkout(journal["current"])
         r.atomic(r.COMPOSE, (BASE / "jobs" / job / "compose.before.json").read_bytes())
         self.migrations(journal["current"])
+        self.mark(job, phase="rollback_restart")
         runtime.start("app")
         runtime.ready("app", journal["current"])
         runtime.start("vps-manager")
         runtime.ready("vps-manager", journal["current"])
+        self.mark(job, phase="rollback_readiness")
         self.verify_application(journal, journal["current"], journal["oldImages"])
         self.unchanged_data(journal)
-        runtime.fleet("end")
+        self.finish_fleet()
         atomic(r.STATE / "state.json", {"state": "active", "sha": journal["current"],
             "image": journal["oldImages"]["app"], "recoveryJob": job})
         self.mark(job, status="rolled_back", progress=100, step="rollback_complete", maintenance=True)
@@ -1400,7 +1410,8 @@ def execute(driver, job):
         # write is best-effort: a diagnostics-store failure must never mask the
         # original recovery failure or rollback.
         current_step = getattr(driver, "job", None)
-        step = current_step.get("step") if isinstance(current_step, dict) else "preflight"
+        timeline = current_step.get("timeline", []) if isinstance(current_step, dict) else []
+        step = timeline[-1]["phase"] if timeline else (current_step or {}).get("step", "preflight")
         diagnostic = {"code": code, "step": step}
         try:
             if journal:
@@ -1411,7 +1422,7 @@ def execute(driver, job):
                     driver.mark(job, status="recovery_required", step="manual_recovery", error=code)
             else:
                 diagnostic["step"] = step
-                driver.mark(job, status="rejected", progress=100, step="preflight", error=code)
+                driver.mark(job, status="rejected", step="preflight", phase=step, error=code)
         finally:
             try:
                 atomic(BASE / "jobs" / job / "diagnostics.json", diagnostic)

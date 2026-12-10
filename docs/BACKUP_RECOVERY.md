@@ -370,6 +370,22 @@ multipart resume. A connection test checks listing only, not write permissions.
 
 ## Recovery timeline and review
 
+In **System → Backups**, expand a recovery in **Recovery history** for its
+progress, steps and host journal. The same entry shows the backup ID, target
+commit, checkpoint and failure details when available. Use **Jump to latest**
+to follow log entries. If the connection drops during the service restart,
+the page synchronizes when Socket.IO reconnects or when you select Refresh.
+Older records display the steps and timestamps recorded at the time.
+
+The privileged coordinator verifies the exact target SHA using the active
+GitHub App profile. Public and scoped repositories also require evidence of a
+successful production deployment for that SHA. The legacy private CI gate
+remains available for existing private installations. Unavailable evidence,
+a missing successful run, or a mismatched repository blocks recovery before
+isolation. With a Fleet profile, returning the recovered node to routing
+checks the runtime SHA against the host recovery fence and verifies its
+evidence again.
+
 The Task Center projects one read-only task per host recovery job. The Events
 tab shows preflight, isolation, checkpoint, runtime and database stages,
 readiness and completed rollback phases. The host retains the bounded native

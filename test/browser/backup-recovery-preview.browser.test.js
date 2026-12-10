@@ -16,6 +16,7 @@ test("recovery component dialogs bind the visible preview to the submitted selec
   app.use("/plugins", express.static(path.join(root, "public/plugins")));
   app.use("/css", express.static(path.join(root, "public/css")));
   app.get("/feedback.js", (_req, res) => res.sendFile(path.join(root, "public/js/ui-feedback.js")));
+  app.get("/progress.js", (_req, res) => res.sendFile(path.join(root, "admin-assets/js/admin-release-progress.js")));
   app.get("/recovery.js", (_req, res) => res.sendFile(path.join(root, "admin-assets/js/backup-recovery.js")));
   app.get("/", (req, res) => {
     const lang = req.query.lang === "en" ? "en" : "vi";
@@ -25,8 +26,9 @@ test("recovery component dialogs bind the visible preview to the submitted selec
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css">
       </head><body><main id="fixture"></main><script src="/plugins/global/plugins.bundle.js"></script>
-      <script>const dictionary=${translations};window.App={t:key=>key.split('.').reduce((value,part)=>value?.[part],dictionary)||key,
-        ensureRecentAuth:async()=>true};</script><script src="/feedback.js"></script><script src="/recovery.js"></script></body></html>`);
+      <script>const dictionary=${translations};window.App={t:(key,vars={})=>(key.split('.').reduce((value,part)=>value?.[part],dictionary)||key)
+        .replace(/\\{\\{(\\w+)\\}\\}/g,(_,name)=>vars[name]??""),
+        ensureRecentAuth:async()=>true};</script><script src="/feedback.js"></script><script src="/progress.js"></script><script src="/recovery.js"></script></body></html>`);
   });
   const server = app.listen(0, "127.0.0.1");
   await new Promise(resolve => server.once("listening", resolve));
@@ -155,65 +157,101 @@ test("recovery component dialogs bind the visible preview to the submitted selec
       blocked.calls.map(item => item.body),
       [{ scope: "runtime-files" }]
     );
+    await page.setViewport({ width: 320, height: 844 });
     await page.evaluate(() => {
       const states = ["rejected", "rolled_back", "recovery_required", "applying"];
-      const records = states.map(status => ({
+      const records = states.map((status, index) => ({
         id: status,
         scope: "database",
-        backupId: "fixture",
+        backupId: "2026-12-10T20-13-52-010Z-600024",
         status,
         step: "preflight",
-        progress: status === "applying" ? 35 : 100
+        createdAt: "2026-12-10T20:28:47.451Z",
+        updatedAt: "2026-12-10T20:30:17Z",
+        progress: status === "applying" ? 35 : 100,
+        timeline:
+          index === 3
+            ? [
+                { phase: "preflight", at: "2026-12-10T20:28:48Z" },
+                { phase: "database", at: "2026-12-10T20:30:17Z" }
+              ]
+            : undefined
       }));
+      window.App.socket = {
+        on(event, listener) {
+          if (event === "backup:changed") window.onRecoveryChanged = listener;
+        },
+        off() {}
+      };
+      window.updateRecoveryFixture = () => {
+        const record = records.at(-1);
+        record.progress = 75;
+        record.timeline.push({ phase: "restart_services", at: "2026-12-10T20:30:18Z" });
+        onRecoveryChanged();
+      };
       window.App.ui = {
         dataTable(options) {
-          options.append(records, { target: options.target });
-          return { ready: Promise.resolve(), destroy() {} };
+          const render = () => {
+            options.beforeRender();
+            options.target.replaceChildren();
+            options.append(records, { target: options.target });
+            options.afterRender();
+          };
+          render();
+          return { ready: Promise.resolve(), refresh: render, destroy() {} };
         }
       };
       window.renderBackupRecovery(document.querySelector("#fixture"), {
         active: () => true,
         request: path =>
-          new Promise(resolve => {
-            window.finishDiagnostics = () =>
-              resolve(
-                path.includes("recovery_required")
-                  ? { step: "isolation", code: "insufficient_capacity", rollback: "checkpoint_invalid" }
-                  : null
-              );
-          })
+          Promise.resolve(
+            path.includes("recovery_required")
+              ? { step: "isolation", code: "insufficient_capacity", rollback: "checkpoint_invalid" }
+              : null
+          )
       });
     });
     const list = "[data-backup-recovery-items]";
-    await page.waitForSelector(list + " button");
-    const rowText = await page.$$eval(list + " tr", rows => rows.map(row => row.textContent));
+    await page.waitForSelector(list + " summary");
+    const rowText = await page.$$eval(list + " summary", summaries => summaries.map(row => row.textContent));
     for (const [index, key] of ["blocked_before_apply", "rolled_back", "recovery_required"].entries()) {
       assert.ok(rowText[index].includes(labels.en.backup_recovery[key]));
       assert.doesNotMatch(rowText[index], /100%/);
     }
     assert.match(rowText[3], /35%/);
-    const recoveryTrigger = list + " tr:nth-child(3) button";
+    const recoveryTrigger = list + " tr:nth-child(3) summary";
     await page.focus(recoveryTrigger);
     await page.keyboard.press("Enter");
-    await page.waitForSelector("dialog[open]");
-    assert.ok((await page.$eval("dialog[open]", el => el.textContent)).includes(labels.en.common.loading));
-    await page.evaluate(() => finishDiagnostics());
     await page.waitForFunction(() =>
-      document.querySelector("dialog[open]")?.textContent.includes("checkpoint_invalid")
+      document.querySelector("details[open]")?.textContent.includes("checkpoint_invalid")
     );
-    await page.keyboard.press("Escape");
-    await page.waitForFunction(
-      selector =>
-        !document.querySelector("#recovery-log-title") && document.activeElement === document.querySelector(selector),
-      {},
-      recoveryTrigger
-    );
-    await page.focus(list + " tr:first-child button");
+    const activeRow = list + " tr:nth-child(4) summary";
+    await page.focus(activeRow);
     await page.keyboard.press("Enter");
-    await page.waitForSelector("dialog[open]");
-    await page.evaluate(() => finishDiagnostics());
+    await page.waitForSelector('details[open] [data-release-step="database"][data-state="running"]');
+    await page.evaluate(() => updateRecoveryFixture());
+    await page.waitForSelector('details[open] [data-release-step="restart_services"][data-state="running"]');
+    assert.equal(
+      await page.$eval('details[open] [role="progressbar"]', bar => bar.getAttribute("aria-valuenow")),
+      "75"
+    );
+    assert.ok(
+      (await page.$eval("details[open] pre", log => log.textContent)).includes(
+        labels.en.backup_recovery.restart_services
+      )
+    );
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+    assert.equal(
+      await page.$eval(list, rows => {
+        const viewport = rows.closest(".table-responsive");
+        return viewport.scrollWidth > viewport.clientWidth + 1;
+      }),
+      false
+    );
+    await page.focus(list + " tr:first-child summary");
+    await page.keyboard.press("Enter");
     await page.waitForFunction(
-      text => document.querySelector("dialog[open]")?.textContent.includes(text),
+      text => document.querySelector("details[open]")?.textContent.includes(text),
       {},
       labels.en.backup_recovery.diagnostics_missing
     );

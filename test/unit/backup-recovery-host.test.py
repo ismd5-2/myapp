@@ -370,7 +370,7 @@ class PreviewBinding(unittest.TestCase):
         driver.volume = lambda *args: {"status": "queued"}
         driver.preflight_tool_image = lambda: events.append("repair")
         driver.ensure_tool_protocol = lambda job: events.append("protocol")
-        driver.mark = lambda job, **patch: events.append(patch["step"])
+        driver.mark = lambda job, **patch: events.append(patch.get("step") or patch["phase"])
         def inspect(action, *args):
             events.append(action)
             if action == "verify-snapshot": return {"verified": True}
@@ -386,7 +386,7 @@ class PreviewBinding(unittest.TestCase):
             return current if args[0] == "rev-parse" else ""
         driver.runtime = SimpleNamespace(git=git, preflight=lambda: events.append("preflight"),
             recheck=lambda: events.append("recheck"),
-            command=lambda *args, **kw: events.append("ci"))
+            command=lambda *args, **kw: events.append(("ci", args)))
         def resolve(job, sha, backup_id, checksum, provenance):
             events.append("resolve")
             self.assertEqual((sha, checksum, provenance), (target, "a" * 64, True))
@@ -396,7 +396,8 @@ class PreviewBinding(unittest.TestCase):
             driver.prepare("a" * 32)
         self.assertLess(events.index("repair"), events.index("protocol"))
         self.assertLess(events.index("protocol"), events.index("inspect"))
-        self.assertLess(events.index("ci"), events.index("resolve"))
+        self.assertLess(events.index(("ci", ("php", str(r.HOST_UPDATE / "verify-release-ci.php"), target, "--backup-recovery"))),
+                        events.index("resolve"))
         self.assertLess(events.index("git:merge-base"), events.index("resolve"))
 
     def test_changed_approved_backup_or_target_is_rejected_before_preflight(self):

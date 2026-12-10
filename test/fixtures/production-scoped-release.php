@@ -540,6 +540,7 @@ function fixtureHistoricalRollback(bool $public): void
         };
     };
     releaseRollbackEvidence($sha, $source, $read);
+    releaseRollbackEvidence($sha, $source, $read, backupRecovery: true);
     $status = 'failure';
     expectFailure('ci_not_passed', fn () => releaseRollbackEvidence($sha, $source, $read));
     $status = 'pending';
@@ -547,6 +548,8 @@ function fixtureHistoricalRollback(bool $public): void
     $status = 'success';
     $attempt = 1;
     expectFailure('rollback_deploy_evidence_missing', fn () => releaseRollbackEvidence($sha, $source, $read));
+    expectFailure('rollback_deploy_evidence_missing',
+        fn () => releaseRollbackEvidence($sha, $source, $read, backupRecovery: true));
 }
 
 $assertions = 0;

@@ -18,19 +18,73 @@
       if (text !== undefined) el.textContent = text;
       return el;
     };
-    const hasProgress = item =>
-      ["preflight", "running", "applying", "rolling_back"].includes(item.status) && Number.isFinite(item.progress);
-    const progressText = item => (hasProgress(item) ? item.progress + "%" : "");
-    const statusText = status => (status === "rejected" ? t("blocked_before_apply") : t(status));
+    const ui = window.AdminReleaseProgress;
+    const activeStatuses = ["queued", "preflight", "running", "applying", "rolling_back"];
+    const tones = { success: "done", rejected: "failed", rolled_back: "failed", recovery_required: "failed" };
+    const preflightPhases = ["release_evidence", "backup_integrity", "target_image"];
+    const phases = [
+      "preflight",
+      ...preflightPhases,
+      "isolation",
+      "checkpoint",
+      "database_and_files",
+      "database",
+      "runtime-files",
+      "code",
+      "restart_services",
+      "readiness",
+      "complete"
+    ];
+    const rollbackPhases = [
+      "rollback",
+      "rollback_database",
+      "rollback_runtime_files",
+      "rollback_restart",
+      "rollback_readiness",
+      "rollback_complete"
+    ];
+    const componentsFor = {
+      full: ["database", "runtime-files"],
+      database: ["database"],
+      "runtime-files": ["runtime-files"]
+    };
+    const components = { code: "component_code", database: "component_database", "runtime-files": "component_runtime" };
+    const phaseLabel = phase =>
+      t(
+        { database: components.database, "runtime-files": components["runtime-files"], code: "activate_release" }[
+          phase
+        ] || phase
+      );
+    const statusText = status => t(status === "rejected" ? "blocked_before_apply" : status);
+    const reason = code => {
+      if (!code) return "";
+      if (code.startsWith("release_ci_blocked:")) {
+        const reasonCode = code.slice("release_ci_blocked:".length);
+        const label = App.t(`update_management.reasons.${reasonCode}`);
+        if (label !== "update_management.reasons." + reasonCode) return label;
+        const gate = App.t(`update_management.reasons.release_ci_blocked_${reasonCode}`);
+        if (gate !== "update_management.reasons.release_ci_blocked_" + reasonCode) return gate;
+        return App.t("update_management.reasons.release_ci_blocked");
+      }
+      return t(code);
+    };
+    const clock = new Intl.DateTimeFormat(document.documentElement.lang || "vi", {
+      dateStyle: "short",
+      timeStyle: "medium"
+    });
+    const date = value => (Number.isFinite(Date.parse(value)) ? clock.format(new Date(value)) : "");
     const card = node("section", undefined, "card border border-gray-200 mb-6");
     const body = node("div", undefined, "card-body");
     body.append(node("h3", t("title"), "card-title"), node("p", t("description"), "text-muted"));
     const history = node("div", undefined, "table-responsive");
-    const table = node("table", undefined, "table table-row-bordered align-middle");
+    const table = node("table", undefined, "table table-row-bordered align-middle w-100");
+    table.style.tableLayout = "fixed";
     const head = node("thead"),
-      row = node("tr");
-    ["time", "backup", "scope", "status", "step", "view_logs"].forEach(key => row.append(node("th", t(key))));
-    head.append(row);
+      heading = node("tr");
+    const column = node("th", t("history"), "fw-bold");
+    column.scope = "col";
+    heading.append(column);
+    head.append(heading);
     const rows = node("tbody");
     rows.dataset.backupRecoveryItems = "1";
     table.append(head, rows);
@@ -38,9 +92,146 @@
     const retry = node("button", t("refresh"), "btn btn-sm btn-light-primary mb-3");
     retry.type = "button";
     let pager = null,
-      jobDialog = null,
+      expanded = null,
+      focused = null,
       uploadCleanup,
       refreshImports = async () => {};
+
+    function showProgress(item, view, events, percent, tone) {
+      const selected = item.scope === "custom" ? item.components || [] : componentsFor[item.scope] || [];
+      const current = events.at(-1)?.phase;
+      const attemptedRollback = events.some(event => rollbackPhases.includes(event.phase));
+      const observed = new Set(events.map(event => event.phase));
+      const failed = new Set(events.filter(event => event.error).map(event => event.phase));
+      const steps = [...phases, ...(attemptedRollback ? rollbackPhases : [])]
+        .filter(phase => {
+          if (phase === "database_and_files" && selected.some(component => observed.has(component))) return false;
+          if (observed.has(phase)) return true;
+          if (phase === "database_and_files") return false;
+          if (preflightPhases.includes(phase) || phase === "restart_services")
+            return activeStatuses.includes(item.status);
+          if (phase === "database" || phase === "runtime-files") return selected.includes(phase);
+          return !rollbackPhases.includes(phase) || ["rollback", "rollback_complete"].includes(phase);
+        })
+        .map(phase => {
+          let status = "waiting";
+          if (failed.has(phase) || (phase === current && tone === "failed" && item.status !== "rolled_back"))
+            status = "failed";
+          else if (observed.has(phase))
+            status = phase === current && activeStatuses.includes(item.status) ? "running" : "done";
+          return { id: phase, label: phaseLabel(phase), status };
+        });
+      view.timeline.render({ status: tone, summary: statusText(item.status), steps, percent });
+      const at = date(item.createdAt);
+      const log = [
+        [at, t("queued")].filter(Boolean).join(" · "),
+        ...events.map(event =>
+          [date(event.at), phaseLabel(event.phase), reason(event.error)].filter(Boolean).join(" · ")
+        ),
+        item.status === "recovery_required" ? statusText(item.status) : ""
+      ].filter(Boolean);
+      view.log.update(log.join("\n"));
+      view.metadata.replaceChildren(
+        ...[
+          [t("backup"), item.backupId],
+          [t("operation_id"), item.id],
+          [t("target"), item.targetSha],
+          [t("checkpoint"), item.rollbackId]
+        ]
+          .filter(([, value]) => value)
+          .map(([label, value]) => node("div", label + " · " + value))
+      );
+
+      if (activeStatuses.includes(item.status) || view.loading || view.loaded) return;
+      const controller = new AbortController();
+      view.loading = controller;
+      view.diagnostics.textContent = App.t("common.loading");
+      void request("/api/admin/backups/recovery/" + encodeURIComponent(item.id) + "/diagnostics", {
+        signal: controller.signal
+      })
+        .then(data => {
+          if (controller.signal.aborted || !alive()) return;
+          const fields = [
+            data?.step && data?.code ? t("stopped_at") + " · " + phaseLabel(data.step) : "",
+            data?.code ? reason(data.code) + " · " + tCode(data.code) : item.error ? reason(item.error) : "",
+            data?.rollback ? t("rollback_error") + " · " + tCode(data.rollback) : ""
+          ].filter(Boolean);
+          view.loaded = Boolean(data);
+          view.diagnostics.replaceChildren(
+            ...(fields.length ? fields : [t("diagnostics_missing")]).map(value => node("div", value))
+          );
+        })
+        .catch(() => {
+          if (!controller.signal.aborted && alive()) view.diagnostics.textContent = t("diagnostics_unreadable");
+        })
+        .finally(() => {
+          if (view.loading === controller) view.loading = null;
+        });
+    }
+
+    function tCode(code) {
+      return App.t("backup_recovery.error_code", { code });
+    }
+
+    function renderRow(item) {
+      const events = item.timeline?.filter(event => event?.phase) || [];
+      if (!events.length && item.step && item.step !== "queued")
+        events.push({ phase: item.step, at: item.updatedAt || item.createdAt, error: item.error });
+      const tone = tones[item.status] || (item.status === "queued" ? "waiting" : "running");
+      const percent = tone === "done" ? 100 : Math.max(0, Math.min(99, Number(item.progress) || 0));
+      const row = node("tr");
+      const cell = node("td", undefined, "w-100");
+      const entry = node("details");
+      entry.dataset.recoveryJob = item.id;
+      const summary = node("summary", undefined, "cursor-pointer fw-semibold text-break");
+      const color = tone === "done" ? "text-success-emphasis" : tone === "failed" ? "text-danger-emphasis" : "";
+      const scope =
+        item.scope === "custom" && item.components?.length
+          ? item.components.map(value => t(components[value] || value)).join(", ")
+          : t(item.scope === "runtime-files" ? "runtime_files" : item.scope);
+      const elapsed = Date.parse(item.updatedAt) - Date.parse(item.createdAt);
+      const duration =
+        Number.isFinite(elapsed) && elapsed >= 0
+          ? App.t("admin_p0.elapsed_seconds", { seconds: Math.round(elapsed / 1000) })
+          : "";
+      const meta = [scope, date(item.createdAt), duration].filter(Boolean).join(" · ");
+      summary.append(node("span", statusText(item.status), color));
+      if (meta) summary.append(" · " + meta);
+      if (tone === "done" || activeStatuses.includes(item.status))
+        summary.append(node("span", percent + "%", "ms-2 me-2 fw-bold"));
+      else summary.append(" ");
+      entry.open = expanded?.id === item.id;
+      ui.addToggleLabel(entry, summary);
+      const content = node("div", undefined, "mt-3");
+      entry.append(summary, content);
+      const paint = () => {
+        content.append(expanded.timeline.element, expanded.metadata, expanded.diagnostics, expanded.log.element);
+        showProgress(item, expanded, events, tone === "failed" && percent === 99 ? undefined : percent, tone);
+      };
+      if (entry.open) paint();
+      summary.addEventListener("click", event => {
+        event.preventDefault();
+        const open = !entry.open;
+        for (const sibling of rows.querySelectorAll("details[open]")) sibling.open = false;
+        expanded?.loading?.abort();
+        expanded = null;
+        if (!open) return;
+        entry.open = true;
+        expanded = {
+          id: item.id,
+          timeline: ui.createTimeline(t("recovery_progress")),
+          log: ui.createLog(App.t("release_progress.journal")),
+          metadata: node("div", undefined, "my-3 text-muted small text-break"),
+          diagnostics: node("div", undefined, "my-3 text-break")
+        };
+        expanded.diagnostics.setAttribute("role", "status");
+        paint();
+      });
+      cell.append(entry);
+      row.append(cell);
+      return row;
+    }
+
     async function refresh() {
       if (!alive()) return;
       if (reading) {
@@ -50,7 +241,9 @@
       reading = true;
       try {
         if (pager) {
+          const top = history.scrollTop;
           await pager.refresh();
+          if (alive()) history.scrollTop = top;
           return;
         }
         pager = App.ui.dataTable({
@@ -65,46 +258,24 @@
             else if (cursor) query.set("cursor", cursor);
             return request("/api/admin/backups/recovery?" + query, { signal });
           },
+          emptyLabel: t("empty"),
+          beforeRender() {
+            const element = document.activeElement;
+            const id = element?.closest("[data-recovery-job]")?.dataset.recoveryJob;
+            if (id && rows.contains(element)) focused ??= { id, element };
+          },
+          afterRender() {
+            if (!focused) return;
+            const target = focused.element.isConnected
+              ? focused.element
+              : [...rows.querySelectorAll("[data-recovery-job]")]
+                  .find(row => row.dataset.recoveryJob === focused.id)
+                  ?.querySelector("summary");
+            target?.focus({ preventScroll: true });
+            focused = null;
+          },
           append: (items, { target }) => {
-            for (const item of items) {
-              const tr = node("tr");
-              const link = node("button", t("view_logs"), "btn btn-sm btn-light-primary");
-              link.type = "button";
-              link.setAttribute("aria-label", t("view_logs") + " · " + item.id);
-              link.addEventListener("click", () => void openJobLogs(item, link));
-              tr.append(node("td", item.createdAt + " · " + item.id, "text-break"));
-              [
-                item.backupId,
-                item.scope === "custom" && Array.isArray(item.components)
-                  ? item.components
-                      .map(value =>
-                        t(
-                          {
-                            code: "component_code",
-                            database: "component_database",
-                            "runtime-files": "component_runtime"
-                          }[value] || value
-                        )
-                      )
-                      .join(", ")
-                  : t(item.scope === "runtime-files" ? "runtime_files" : item.scope),
-                statusText(item.status),
-                [
-                  t(item.step || "queued"),
-                  item.error ? t(item.error) : "",
-                  progressText(item),
-                  item.rollbackId ? t("checkpoint") + ": " + item.rollbackId : ""
-                ]
-                  .filter(Boolean)
-                  .join(" · ")
-              ].forEach(text => {
-                tr.append(node("td", text, "text-break"));
-              });
-              const actions = node("td");
-              actions.append(link);
-              tr.append(actions);
-              target.append(tr);
-            }
+            for (const item of items) target.append(renderRow(item));
           }
         });
         await pager.ready;
@@ -121,77 +292,6 @@
     retry.addEventListener("click", refresh);
     body.append(retry, history);
 
-    // BK6: log-detail modal & timeline for a recovery job. Fetches the job
-    // diagnostics and renders a chronological timeline with the failure code.
-    async function openJobLogs(item, trigger) {
-      if (!alive()) return;
-      jobDialog?.close();
-      const dialog = node("dialog", undefined, "border rounded bg-body text-body p-4");
-      dialog.style.width = "min(40rem, calc(100% - 2rem))";
-      const title = node("h4", t("log_detail") + " · " + item.id, "fs-5 text-break mb-0");
-      title.id = "recovery-log-title";
-      dialog.setAttribute("aria-labelledby", title.id);
-      const close = node("button", App.t("common.close"), "btn btn-sm btn-light");
-      close.type = "button";
-      close.addEventListener("click", () => dialog.close());
-      const header = node("div", undefined, "d-flex align-items-start justify-content-between gap-3 mb-4");
-      header.append(title, close);
-      const controller = new AbortController();
-      dialog.addEventListener(
-        "close",
-        () => {
-          controller.abort();
-          dialog.remove();
-          if (jobDialog === dialog) {
-            jobDialog = null;
-            if (trigger.isConnected) trigger.focus({ preventScroll: true });
-          }
-        },
-        { once: true }
-      );
-      const timeline = node("div", undefined, "timeline timeline-left mb-0");
-      const entries = [{ at: item.createdAt, label: t("queued"), detail: t(item.scope) }];
-      if (item.step)
-        entries.push({ at: item.updatedAt || item.createdAt, label: t(item.step), detail: progressText(item) });
-      if (item.error) entries.push({ at: item.updatedAt || item.createdAt, label: t("error"), detail: t(item.error) });
-      entries.push({ at: item.updatedAt || item.createdAt, label: statusText(item.status) });
-      if (item.rollbackId)
-        entries.push({ at: item.updatedAt || item.createdAt, label: t("checkpoint"), detail: item.rollbackId });
-      for (const entry of entries) {
-        const item_el = node("div", undefined, "timeline-item mb-3");
-        const dot = node("div", undefined, "timeline-marker bg-primary");
-        const content = node("div", undefined, "timeline-content");
-        content.append(
-          node("div", entry.label, "fw-bold"),
-          node("div", [entry.at, entry.detail].filter(Boolean).join(" · "), "text-muted small")
-        );
-        item_el.append(dot, content);
-        timeline.append(item_el);
-      }
-      const diagnostics = node("div", App.t("common.loading"), "mt-3 text-break");
-      diagnostics.setAttribute("role", "status");
-      dialog.append(header, timeline, diagnostics);
-      jobDialog = dialog;
-      card.append(dialog);
-      dialog.showModal();
-      close.focus();
-      // Fetch sanitized diagnostics if available (BK5).
-      try {
-        const data = await request("/api/admin/backups/recovery/" + item.id + "/diagnostics", {
-          signal: controller.signal
-        });
-        if (!dialog.open || !alive()) return;
-        const fields = [
-          data?.step ? t("stopped_at") + ": " + t(data.step) : "",
-          data?.code ? t("error") + ": " + t(data.code) : "",
-          data?.rollback ? t("rollback_error") + ": " + data.rollback : ""
-        ].filter(Boolean);
-        if (fields.length) diagnostics.replaceChildren(...fields.map(value => node("p", value, "mb-1")));
-        else diagnostics.textContent = t("diagnostics_missing");
-      } catch {
-        if (dialog.open && alive()) diagnostics.textContent = t("diagnostics_unreadable");
-      }
-    }
     if (canUpload) {
       // Literal keys are included in the page-scoped translation bundle even
       // though the durable worker returns the selected key dynamically.
@@ -485,7 +585,7 @@
     void refreshImports();
     return () => {
       disposed = true;
-      jobDialog?.close();
+      expanded?.loading?.abort();
       uploadCleanup?.();
       pager?.destroy();
       App.socket?.off("backup:changed", changed);
