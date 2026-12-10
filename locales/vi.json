@@ -606,6 +606,7 @@
       "deployed": "Triển khai thành công",
       "up_to_date": "Production đang ở đúng bản phát hành",
       "post_verification_pending": "Đang chờ xác minh runtime",
+      "recovery_coordinator_pending": "Bản Production đang chạy. Đồng bộ bộ điều phối khôi phục chưa hoàn tất.",
       "scope_blocked": "Phạm vi bị chặn",
       "no_app_changes": "Ứng dụng không có thay đổi cần triển khai",
       "failure": "Thất bại",
@@ -620,6 +621,10 @@
       "deploy_failure_details_unavailable": "Chưa có thông tin về nguyên nhân cụ thể. Mở nhật ký GitHub Actions của lượt này để xem chi tiết bước lỗi."
     },
     "steps": {
+      "read_ci": "Đọc bằng chứng CI trên GitHub",
+      "verify_recovery_run": "Xác minh bằng chứng bản rollback",
+      "verify_rollback_baseline": "Xác minh bằng chứng bản đang chạy",
+      "verify_runtime": "Xác minh bản đang chạy",
       "check_source_destination": "Kiểm tra kết nối máy chủ tới repository đích",
       "check_source_actions": "Xác minh Actions tại repository đích",
       "prepare_repository_transition": "Kiểm tra điều kiện chuyển repository",
@@ -707,6 +712,24 @@
       "cleanup_profiles": "Dọn hồ sơ hết sử dụng"
     },
     "reasons": {
+      "recovery_coordinator_bundle_failed": "Không chuẩn bị được gói bộ điều phối từ commit đã xác minh.",
+      "recovery_coordinator_lock_timeout": "Một tác vụ vẫn giữ khóa triển khai. Chạy lại job lỗi sau khi tác vụ đó kết thúc.",
+      "recovery_coordinator_release_changed": "Bản đang chạy hoặc nguồn Production đã đổi. Hãy làm mới trạng thái.",
+      "rollback_ci_missing": "Chưa tìm thấy lượt CI trên main cho commit rollback.",
+      "rollback_ci_pending": "CI của commit rollback chưa hoàn tất.",
+      "ci_not_passed": "Commit rollback chưa đạt CI trên main.",
+      "rollback_deploy_evidence_missing": "Chưa xác minh được lượt deploy Production thành công cho commit này.",
+      "rollback_runtime_unknown": "Không đọc được SHA đang chạy hoặc SHA không khớp với checkout Production.",
+      "rollback_target_not_ancestor": "Commit rollback nằm ngoài lịch sử của bản đang chạy.",
+      "target_not_in_main_history": "Commit đã chọn nằm ngoài lịch sử main.",
+      "target_not_in_recent_main_history": "Commit nằm ngoài phạm vi lịch sử hỗ trợ rollback.",
+      "invalid_target": "Mã commit rollback không hợp lệ.",
+      "update_busy": "Đang có tác vụ cập nhật hoặc rollback.",
+      "github_app_required_for_rollback": "Kết nối nguồn Production qua GitHub App để xác minh bản rollback.",
+      "github_ci_unavailable": "Production chưa đọc được bằng chứng CI từ GitHub.",
+      "rollback_context_changed": "Bản đang chạy hoặc nguồn Production đã đổi sau khi xác nhận.",
+      "rollback_evidence_changed": "Máy chủ không thể xác minh lại bằng chứng của bản rollback.",
+      "rollback_migration_incompatible": "Migration hiện tại không tương thích với bản đã chọn.",
       "source_transition_requires_check": "Kiểm tra lại việc chuyển nguồn. Main của bản nháp cần chứa commit đang chạy và qua kiểm tra GitHub.",
       "current_source_requires_verification": "Xác minh nguồn Production đang dùng trước khi kiểm tra chuyển nguồn.",
       "current_source_missing": "Chưa tìm thấy nguồn đang dùng có bằng chứng kiểm tra kết nối.",
@@ -1073,7 +1096,7 @@
     },
     "500": {
       "title": "Đã xảy ra lỗi máy chủ",
-      "description": "Máy chủ gặp sự cố khi xử lý yêu cầu. Vui lòng thử lại sau."
+      "description": "Có lỗi xảy ra khi xử lý yêu cầu của bạn, vui lòng thử lại sau."
     },
     "501": {
       "title": "Chức năng chưa được hỗ trợ",
@@ -1081,15 +1104,15 @@
     },
     "502": {
       "title": "Không thể kết nối dịch vụ",
-      "description": "Vui lòng thử lại sau."
+      "description": "Có lỗi xảy ra khi xử lý yêu cầu của bạn, vui lòng thử lại sau."
     },
     "503": {
       "title": "Dịch vụ tạm thời không khả dụng",
-      "description": "Vui lòng thử lại sau."
+      "description": "Có lỗi xảy ra khi xử lý yêu cầu của bạn, vui lòng thử lại sau."
     },
     "504": {
       "title": "Dịch vụ phản hồi quá chậm",
-      "description": "Vui lòng thử lại sau."
+      "description": "Có lỗi xảy ra khi xử lý yêu cầu của bạn, vui lòng thử lại sau."
     },
     "client": {
       "title": "Không thể xử lý yêu cầu",
@@ -1097,7 +1120,7 @@
     },
     "server": {
       "title": "Đã xảy ra lỗi máy chủ",
-      "description": "Vui lòng thử lại sau."
+      "description": "Có lỗi xảy ra khi xử lý yêu cầu của bạn, vui lòng thử lại sau."
     }
   },
   "admin_journals": {
@@ -1415,7 +1438,10 @@
     "monitor_busy": "Monitor đang được kiểm tra. Hãy thử lại sau."
   },
   "errors": {
-    "internal": "Lỗi máy chủ nội bộ",
+    "internal": "Có lỗi xảy ra khi xử lý yêu cầu của bạn, vui lòng thử lại sau.",
+    "admin_request_failed": "Không thể hoàn tất thao tác. Tra mã yêu cầu trong Nhật ký hệ thống để xem nguyên nhân.",
+    "admin_database_unavailable": "Thao tác không kết nối được cơ sở dữ liệu. Kiểm tra trạng thái trước khi thử lại.",
+    "request_reference": "Mã yêu cầu {{id}}",
     "bad_request": "Yêu cầu không hợp lệ",
     "unauthorized": "Bạn chưa đăng nhập",
     "forbidden": "Bạn không có quyền thực hiện thao tác này",

@@ -59,6 +59,18 @@ class ErrorCodes(unittest.TestCase):
                          "recovery_failed")
         self.assertEqual(host.error_code(RuntimeError("")), "recovery_failed")
 
+    def test_install_waits_for_a_busy_deployment_lock(self):
+        with mock.patch.object(host.fcntl, "flock", side_effect=[BlockingIOError, None]) as lock, \
+             mock.patch.object(host.time, "sleep") as sleep:
+            self.assertTrue(host.wait_for_install_lock(object(), 5))
+        self.assertEqual(lock.call_count, 2)
+        sleep.assert_called_once()
+
+    def test_install_reports_a_lock_that_never_clears(self):
+        with mock.patch.object(host.fcntl, "flock", side_effect=BlockingIOError), \
+             mock.patch.object(host.time, "monotonic", side_effect=[10, 15]):
+            self.assertFalse(host.wait_for_install_lock(object(), 5))
+
 
 class LabRunnerCapacity(unittest.TestCase):
     def setUp(self):

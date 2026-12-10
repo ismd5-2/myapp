@@ -459,7 +459,7 @@ router.put("/retention/:key", async (req, res) => {
     target: req.params.key,
     metadata: { days: req.body.days }
   });
-  if (!audited) throw new AppError(503, "errors.internal");
+  if (!audited) throw new AppError(503, "errors.audit_unavailable");
   const item = await services.retention.save(req.params.key, req.body?.days, {
     expectedDays: req.body?.expectedDays,
     expectedRevision: req.body?.expectedRevision

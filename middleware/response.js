@@ -7,6 +7,7 @@
 const i18n = require("../services/i18n");
 const navigation = require("../services/pageNavigation");
 const frontendI18n = require("../services/frontendI18n");
+const requestFailure = require("../services/requestFailure");
 
 module.exports = (req, res, next) => {
   const send = res.send;
@@ -25,14 +26,17 @@ module.exports = (req, res, next) => {
   res.apiSuccess = (data = null, code = 200, message = "common.success", vars = {}) =>
     res.status(code).json({ status: true, code, message: localize(message, vars), data });
 
-  res.apiError = (code = 500, error = "errors.internal", vars = {}) =>
-    res.status(code).json({
+  res.apiError = (code = 500, error = "errors.internal", vars = {}, diagnosticCode) => {
+    const failure = requestFailure.describe(req, res, code, error, vars, diagnosticCode);
+    return res.status(code).json({
       status: false,
       code,
-      message: localize(error, vars),
-      messageKey: i18n.has(req.lang, error) ? error : null,
-      data: null
+      message: failure.message,
+      messageKey: failure.key,
+      data: null,
+      ...failure.details
     });
+  };
 
   navigation.middleware(req, res, next);
 };

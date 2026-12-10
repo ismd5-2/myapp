@@ -530,6 +530,16 @@ class SourceReleaseTests(unittest.TestCase):
             self.assertNotIn("stop_both_writers", runtime.events)
             self.assertEqual(runtime.source, OLD)
 
+    def test_historical_rollback_checks_migrations_before_any_fleet_mutation(self):
+        runtime = FakeRuntime(fail="migration_history")
+        runtime.rollback_from = OLD
+        runtime.rollback_source = "{}"
+        runtime.verify_rollback_migrations = lambda: runtime.event("migration_history")
+        with self.assertRaisesRegex(release.Blocked, "injected_migration_history"):
+            release.rollout(runtime, IMAGE, NEW)
+        self.assertEqual(runtime.events, ["recheck", "backup", "migration_history"])
+        self.assertEqual(runtime.source, OLD)
+
     def test_incompatible_migration_keeps_old_writers_stopped(self):
         runtime = FakeRuntime(fail="smoke", incompatible=True)
         with self.assertRaisesRegex(release.Blocked, "migration_incompatible"):

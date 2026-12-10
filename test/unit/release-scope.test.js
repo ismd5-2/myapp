@@ -234,6 +234,16 @@ test("versioned deployment evidence is bound to the run and verifies delayed Fle
   const runtime = { ...event.runtime, deployedSha: target, verifiedAt: "2026-11-28T01:00:45Z" };
   assert.equal(project(run, pending).outcome, "post_verification_pending");
   assert.equal(project(run, pending, { repository: run.repository, runtime }).outcome, "deployed");
+  const partial = {
+    ...pending,
+    phase: "deployed",
+    runtime,
+    recoveryCoordinator: { state: "failed", reason: "recovery_coordinator_lock_timeout" }
+  };
+  const failure = { ...run, conclusion: "failure" };
+  assert.equal(project(failure, partial).outcome, "recovery_coordinator_pending");
+  assert.equal(project(failure, partial).host.runtime.deployedSha, target);
+  assert.equal(project(failure, { ...partial, attempt: 2 }).outcome, undefined);
   assert.equal(
     project(run, pending, { repository: run.repository, runtime: { ...runtime, verifiedAt: undefined } }).outcome,
     "post_verification_pending"

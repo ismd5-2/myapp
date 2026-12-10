@@ -1218,7 +1218,7 @@ router.post("/cron/:id/run", async (req, res) => {
       target: job._id,
       metadata: { name: job.name }
     });
-    if (!audited) throw new AppError(503, "errors.internal");
+    if (!audited) throw new AppError(503, "errors.audit_unavailable");
     return res.apiSuccess(await services.cron.enqueue(job, { request: req }), 202);
   }
   const result = await services.cron.execute(job, { request: req });
@@ -1782,7 +1782,7 @@ router.post(
       target: releaseIdentity.current().releaseSha || "",
       metadata: { confirmation: "FULL_CI", ...(retry ? { retryRunId: retry.runId, retryAttempt: retry.attempt } : {}) }
     });
-    if (!confirmed) throw new AppError(503, "errors.service_unavailable");
+    if (!confirmed) throw new AppError(503, "errors.audit_unavailable");
     const result = await services.systemUpdates.ciTrigger({ retry });
     await services.audit.record(req, {
       action: "system.full_ci_requested",
@@ -2069,11 +2069,23 @@ router.post(
     return res.apiSuccess(result, result?.started === true ? 202 : 200);
   }
 );
+router.get(
+  "/system/updates/rollback/:commit/check",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "admin-updates-rollback-check" }),
+  async (req, res) => {
+    if (!adminPermissions.can(req.user, "updates.write")) throw new AppError(403, "errors.forbidden");
+    const commit = (req.params.commit || "").toLowerCase();
+    if (!/^[a-f0-9]{40}$/.test(commit)) throw new AppError(400, "errors.validation");
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.systemUpdates.checkRollback(commit));
+  }
+);
 router.post(
   "/system/updates/rollback",
   require("../middleware/recentAuth"),
   require("../middleware/rateLimit")({ windowMs: 60000, max: 2, scope: "admin-updates-rollback" }),
   async (req, res) => {
+    if (!adminPermissions.can(req.user, "updates.write")) throw new AppError(403, "errors.forbidden");
     const commit = validation.text(req.body?.commit, { min: 40, max: 40 });
     if (!commit || !/^[0-9a-f]{40}$/i.test(commit) || req.body?.confirm !== "ROLLBACK")
       throw new AppError(400, "errors.validation");
@@ -2084,7 +2096,18 @@ router.post(
       metadata: { baselineSha: releaseIdentity.current().releaseSha }
     });
     if (!confirmed) throw new AppError(503, "errors.service_unavailable");
-    const result = await services.systemUpdates.trigger("rollback", commit);
+    let result;
+    try {
+      result = await services.systemUpdates.trigger("rollback", commit);
+    } catch (error) {
+      await services.audit.record(req, {
+        action: "system.rollback_blocked",
+        resource: "system",
+        target: commit.toLowerCase(),
+        metadata: { admissionId: String(confirmed._id), reason: error.diagnosticCode || "HOST_OPERATION_FAILED" }
+      });
+      throw error;
+    }
     await services.audit.record(req, {
       action: "system.rollback_requested",
       resource: "system",

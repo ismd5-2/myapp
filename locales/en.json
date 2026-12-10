@@ -606,6 +606,7 @@
       "deployed": "Deployment successful",
       "up_to_date": "Already on the target release",
       "post_verification_pending": "Waiting for runtime verification",
+      "recovery_coordinator_pending": "Production runtime is active. Recovery Coordinator sync is pending.",
       "scope_blocked": "Scope blocked",
       "no_app_changes": "No app update needed",
       "failure": "Failed",
@@ -620,6 +621,10 @@
       "deploy_failure_details_unavailable": "The exact cause is unavailable. Open this run’s GitHub Actions log to inspect the failing step."
     },
     "steps": {
+      "read_ci": "Read CI evidence on GitHub",
+      "verify_recovery_run": "Verify rollback release evidence",
+      "verify_rollback_baseline": "Verify evidence for the currently running release",
+      "verify_runtime": "Verify the running release",
       "check_source_destination": "Check host connectivity to the destination",
       "check_source_actions": "Verify Actions at the destination",
       "prepare_repository_transition": "Check the repository transition",
@@ -707,6 +712,24 @@
       "cleanup_profiles": "Clean unused profiles"
     },
     "reasons": {
+      "recovery_coordinator_bundle_failed": "Could not stage the coordinator bundle from the verified commit.",
+      "recovery_coordinator_lock_timeout": "Another operation still holds the deployment lock. Rerun the failed job after it finishes.",
+      "recovery_coordinator_release_changed": "The running release or Production source changed. Refresh the status.",
+      "rollback_ci_missing": "No main CI run was found for the rollback commit.",
+      "rollback_ci_pending": "CI for the rollback commit is still running.",
+      "ci_not_passed": "The rollback commit did not pass main CI.",
+      "rollback_deploy_evidence_missing": "No successful Production deployment could be verified for this commit.",
+      "rollback_runtime_unknown": "The running SHA is unavailable or differs from the Production checkout.",
+      "rollback_target_not_ancestor": "The rollback commit is outside the running release’s history.",
+      "target_not_in_main_history": "The selected commit is outside main history.",
+      "target_not_in_recent_main_history": "The selected commit is outside the supported rollback history.",
+      "invalid_target": "The rollback commit identifier is invalid.",
+      "update_busy": "An update or rollback is already running.",
+      "github_app_required_for_rollback": "Connect the Production source through the GitHub App to verify rollback evidence.",
+      "github_ci_unavailable": "Production could not read CI evidence from GitHub.",
+      "rollback_context_changed": "The running release or Production source changed after confirmation.",
+      "rollback_evidence_changed": "The host could not revalidate rollback evidence.",
+      "rollback_migration_incompatible": "Current database migrations are incompatible with the selected release.",
       "source_transition_requires_check": "Check the transition again. The draft must contain the running commit and pass GitHub preflight.",
       "current_source_requires_verification": "Verify the current Production source before checking the transition.",
       "current_source_missing": "No active source with recorded connection evidence was found.",
@@ -1073,7 +1096,7 @@
     },
     "500": {
       "title": "A server error occurred",
-      "description": "The server could not process your request. Please try again later."
+      "description": "An error occurred while processing your request. Please try again later."
     },
     "501": {
       "title": "Not supported",
@@ -1081,15 +1104,15 @@
     },
     "502": {
       "title": "Unable to reach the service",
-      "description": "Please try again later."
+      "description": "An error occurred while processing your request. Please try again later."
     },
     "503": {
       "title": "Service temporarily unavailable",
-      "description": "Please try again later."
+      "description": "An error occurred while processing your request. Please try again later."
     },
     "504": {
       "title": "Service timed out",
-      "description": "Please try again later."
+      "description": "An error occurred while processing your request. Please try again later."
     },
     "client": {
       "title": "Unable to process the request",
@@ -1097,7 +1120,7 @@
     },
     "server": {
       "title": "A server error occurred",
-      "description": "Please try again later."
+      "description": "An error occurred while processing your request. Please try again later."
     }
   },
   "admin_journals": {
@@ -1415,7 +1438,10 @@
     "monitor_busy": "This monitor is already being checked. Try again shortly."
   },
   "errors": {
-    "internal": "Internal Server Error",
+    "internal": "An error occurred while processing your request. Please try again later.",
+    "admin_request_failed": "The operation could not be completed. Look up the request in System Logs.",
+    "admin_database_unavailable": "The operation could not reach the database. Check its health before retrying.",
+    "request_reference": "Request ID {{id}}",
     "bad_request": "Bad request",
     "unauthorized": "Unauthorized",
     "forbidden": "Forbidden",

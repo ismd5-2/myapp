@@ -734,7 +734,31 @@ function vpDeployGate(bool $editorLocal = false): array
   }
   return ["allowed" => true];
 }
-function vpRelease(string $action): array
+function vpVerifyHistoricalRuntime(string $sha): void
+{
+  require_once __DIR__ . "/verify-release-ci.php";
+  $path = "/var/lib/quangit-release/aws-source/state.json";
+  $info = @lstat($path);
+  if (!$info || $info["uid"] !== 0 || ($info["mode"] & 0170077) !== 0100000 || $info["size"] > 262144) {
+    vfError("exact_release_ci_required");
+  }
+  $journal = json_decode((string) file_get_contents($path, false, null, 0, 262145), true);
+  if (($journal["rollback"] ?? false) !== true ||
+      !in_array($journal["state"] ?? "", ["transitioning", "recovery_required"], true) ||
+      $sha !== ($journal[$journal["state"] === "transitioning" ? "sha" : "old_runtime_sha"] ?? null) ||
+      ($journal["backup"]["checksummed"] ?? false) !== true ||
+      ($journal["backup"]["filesVerified"] ?? false) !== true ||
+      !is_array($journal["rollbackSource"] ?? null)) {
+    vfError("exact_release_ci_required");
+  }
+  try {
+    releaseRollbackStatus($sha, $journal["rollbackSource"]);
+  } catch (Throwable $error) {
+    vfError("exact_release_ci_required");
+  }
+}
+
+function vpRelease(string $action, bool $historical = false): array
 {
   $profile = vpProfile();
   // Prepared clusters must follow successful primary deploys before first join.
@@ -759,7 +783,8 @@ function vpRelease(string $action): array
       vpEditorSolo($profile);
       $profile["editorLocal"] = vpEditorRelease($runtime);
     } else {
-      vpVerified($runtime["release"]["sha"]);
+      if ($historical) vpVerifyHistoricalRuntime($runtime["release"]["sha"]);
+      else vpVerified($runtime["release"]["sha"]);
       unset($profile["editorLocal"]);
       $profile["primarySha"] = $runtime["release"]["sha"];
       $profile["release"] = $runtime["release"];
@@ -1127,7 +1152,12 @@ function vpMain(): void
     return;
   }
   if (!getenv("SSH_ORIGINAL_COMMAND") && $arg === "--release") {
-    echo json_encode(vfLocked(vpRoot() . "/operation.lock", fn() => vpRelease($GLOBALS["argv"][2] ?? ""))) . "\n";
+    $action = $GLOBALS["argv"][2] ?? "";
+    $mode = $GLOBALS["argv"][3] ?? "";
+    if ($mode !== "" && ($mode !== "historical" || $action !== "end" || posix_geteuid() !== 0)) {
+      vfError("command_not_allowed");
+    }
+    echo json_encode(vfLocked(vpRoot() . "/operation.lock", fn() => vpRelease($action, $mode === "historical"))) . "\n";
     return;
   }
   $command = trim((string) getenv("SSH_ORIGINAL_COMMAND"));

@@ -19,8 +19,13 @@ test("rollback worker requires the selected checkout and runtime to agree before
   for (const mode of ["verified", "mismatch"]) {
     const fixture = `<?php
 const STATE_DIR = '/unused-fixture';
+const STATE_FILE = STATE_DIR . '/current.json';
 $checkout = $runtime = '${original}';
 $states = $history = $events = [];
+function readJson(string $file): array {
+    return ['id' => 'test-12345678', 'status' => 'queued', 'action' => 'rollback', 'target' => '${target}'];
+}
+function awsUpdateHost(): bool { return false; }
 function git(array $args): string { return $GLOBALS['checkout']; }
 function updateRuntimeSha(): string { $GLOBALS['events'][] = 'runtime'; return $GLOBALS['runtime']; }
 function makeBackup(): string { $GLOBALS['events'][] = 'backup'; return 'test-backup'; }
@@ -86,6 +91,8 @@ test("system updater exposes only a strict forced-command SSH surface", () => {
   assert.equal(service.allowed("production-setup activate issha4/myapp"), false);
   assert.equal(service.allowed("production-setup stage issha4/myapp;id"), false);
   assert.equal(service.allowed("rollback " + "a".repeat(40)), true);
+  assert.equal(service.allowed("rollback-check " + "a".repeat(40)), true);
+  assert.equal(service.allowed("rollback-check HEAD"), false);
   for (const value of [
     "bash",
     "deploy; id",
@@ -114,7 +121,12 @@ test("host updater validates commands and rollback targets against recent origin
 test("host updater creates a data backup before rollback and preserves runtime across source rollback", () => {
   const agent = read("scripts/update-agent.php");
   assert.match(agent, /pre-version-rollback/);
-  assert.ok(agent.indexOf("$backupId = makeBackup();") < agent.indexOf("runDeploy($target, $logFile);"));
+  assert.ok(agent.indexOf("$backupId = makeBackup();") < agent.indexOf("runDeploy($target, $logFile, $rollback);"));
+  const aws = read("scripts/ci/aws-source-release.py");
+  assert.match(
+    aws,
+    /journal = runtime\.prepare_journal\(image, sha\)[\s\S]+?runtime\.verify_rollback_migrations\(\)[\s\S]+?runtime\.mark\(journal, "transitioning"\)/
+  );
   assert.match(agent, /RUNTIME_DIR \. '\/deploy\.sh'/);
   assert.match(agent, /if \(\$action === 'deploy'\) \{\s*syncRuntime\(\);/);
   assert.match(agent, /APP_DIR \. '\/scripts\/update-agent\.php'/);
@@ -566,6 +578,7 @@ test("setup API requires recent authentication, both write grants and a bounded 
   const writePath = "/system/updates/setup";
   const route = path => router.stack.find(layer => layer.route?.path === path).route.stack;
   const response = () => ({
+    locals: {},
     headers: {},
     set(name, value) {
       this.headers[name] = value;

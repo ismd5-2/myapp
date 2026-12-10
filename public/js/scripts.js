@@ -12,9 +12,20 @@
   };
   const parse = async response => {
     const type = response.headers.get("content-type") || "";
-    const body = type.includes("application/json") ? await response.json() : await response.text();
+    const body = type.includes("application/json")
+      ? await response.json().catch(error => {
+          if (response.ok) throw error;
+          return null;
+        })
+      : await response.text();
     if (!response.ok) {
-      const error = new Error(body?.message || `HTTP ${response.status}`);
+      const requestId = typeof body?.requestId === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(body.requestId);
+      const message =
+        (typeof body?.message === "string" && (response.status < 500 || requestId) && body.message) ||
+        (response.status >= 500 ? App.t("errors.internal") : `HTTP ${response.status}`);
+      const reference = requestId ? App.t("errors.request_reference", { id: body.requestId }) : "";
+      const code = requestId && /^[A-Z][A-Z0-9_]{1,95}$/.test(body.errorCode || "") ? body.errorCode : "";
+      const error = new Error([message, code, reference].filter(Boolean).join(" · "));
       error.status = response.status;
       error.data = body;
       const retryAfter = response.headers.get("retry-after");
@@ -233,7 +244,14 @@
         ({ body, transfer: studioUpload } = await encodeStudioBody(url, method, body, options.signal));
       }
       try {
-        return await parse(await fetch(url, { ...options, method, headers, body, credentials: "same-origin" }));
+        let response;
+        try {
+          response = await fetch(url, { ...options, method, headers, body, credentials: "same-origin" });
+        } catch (error) {
+          if (error.name === "AbortError") throw error;
+          throw new Error(App.t("errors.internal"), { cause: error });
+        }
+        return await parse(response);
       } catch (error) {
         if (studioUpload)
           await request("/api/admin/studio-transfer/cancel", {

@@ -85,7 +85,7 @@ async function enqueue(req, key, id) {
     target: key,
     metadata: { runId: String(row._id), days: row.days, before: row.before }
   });
-  if (!audited) throw new AppError(503, "errors.internal");
+  if (!audited) throw new AppError(503, "errors.audit_unavailable");
   const claimed = await Run.findOneAndUpdate(
     { _id: row._id, status: "preview", expiresAt: { $gt: new Date() } },
     { $set: { status: "queued" } },

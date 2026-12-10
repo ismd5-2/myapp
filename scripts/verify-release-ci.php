@@ -108,9 +108,10 @@ function releaseCiVerifiedPublicRun(array $run, array $jobs, string $sha, string
             $source !== null && $source['repositoryId'] !== PRODUCTION_REPOSITORY_ID ? $sha : null);
 }
 
-function releaseCiVerifiedPublicRecovery(array $run, array $jobs, string $sha, string $id, string $attempt): bool
+function releaseCiVerifiedPublicRecovery(array $run, array $jobs, string $sha, string $id, string $attempt,
+    ?array $source = null): bool
 {
-    return releaseCiPublicRunMatches($run, $sha, $id, $attempt) &&
+    return releaseCiDeployRunMatches($run, $sha, $id, $attempt, $source ?? RELEASE_CI_LEGACY_PUBLIC_SOURCE) &&
         ($run['status'] ?? '') === 'completed' && ($run['conclusion'] ?? '') === 'success' &&
         releaseCiDeployJobPassed($jobs, $id, $attempt, 'Verify main CI, VPS3 and production release scope',
             'Verify exact commit and tested PR evidence') &&
@@ -143,23 +144,59 @@ function releaseCiPublicRecoveryAllowed(string $sha, string $target, string $sou
     return is_array($journal) && releaseCiRecoveryJournalMatches($journal, $sha, $target);
 }
 
-function releaseCiHistoricalDeploy(string $token, string $repoPath, string $sha): bool
+function releaseCiHistoricalDeploy(string $token, string $repoPath, string $sha, ?array $source = null,
+    ?callable $read = null): bool
 {
+    $read ??= static fn(string $step, string $path): array => productionAppRequest($step, $token, 'GET', $path);
+    $identity = $source ?? RELEASE_CI_LEGACY_PUBLIC_SOURCE;
     $root = $repoPath . '/actions/';
-    $data = productionAppRequest('read_recovery_runs', $token, 'GET',
+    $data = $read('read_recovery_runs',
         $root . 'workflows/deploy.yml/runs?head_sha=' . $sha . '&per_page=100');
     foreach ($data['workflow_runs'] ?? [] as $run) {
         if (!is_array($run) || ($run['conclusion'] ?? '') !== 'success') continue;
         $id = (string) ($run['id'] ?? '');
         $attempt = (string) ($run['run_attempt'] ?? '');
         if (!preg_match('/^[1-9][0-9]{0,15}$/D', $id) || !preg_match('/^[1-9][0-9]{0,3}$/D', $attempt) ||
-            !releaseCiPublicRunMatches($run, $sha, $id, $attempt)) continue;
+            !releaseCiDeployRunMatches($run, $sha, $id, $attempt, $identity)) continue;
         $path = $root . 'runs/' . $id . '/attempts/' . $attempt;
-        $verified = productionAppRequest('verify_recovery_run', $token, 'GET', $path);
-        $jobs = productionAppRequest('verify_recovery_jobs', $token, 'GET', $path . '/jobs?per_page=100');
-        if (releaseCiVerifiedPublicRecovery($verified, $jobs['jobs'] ?? [], $sha, $id, $attempt)) return true;
+        $verified = $read('verify_recovery_run', $path);
+        $jobs = $read('verify_recovery_jobs', $path . '/jobs?per_page=100');
+        if (releaseCiVerifiedPublicRecovery($verified, $jobs['jobs'] ?? [], $sha, $id, $attempt, $identity)) return true;
     }
     return false;
+}
+
+function releaseRollbackEvidence(string $sha, array $source, callable $read): void
+{
+    $repo = productionRepoPath($source['repository']);
+    productionRequireRepository($read('verify_repository', $repo), $source['repository'], source: $source);
+    $ci = $read('read_ci', $repo . '/actions/workflows/ci.yml/runs?head_sha=' . $sha . '&per_page=100');
+    if (!is_array($ci['workflow_runs'] ?? null)) {
+        throw new ProductionUpdateFailure('read_ci', 'github_ci_unavailable', 503);
+    }
+    $run = releaseCiLatestMainRun($ci, $sha, $source['repositoryId']);
+    if ($run === null) throw new ProductionUpdateFailure('read_ci', 'rollback_ci_missing', 409);
+    if (($run['status'] ?? '') !== 'completed') {
+        throw new ProductionUpdateFailure('read_ci', 'rollback_ci_pending', 409);
+    }
+    if (($run['conclusion'] ?? '') !== 'success') throw new ProductionUpdateFailure('read_ci', 'ci_not_passed', 409);
+    if (!releaseCiHistoricalDeploy('', $repo, $sha, $source, $read)) {
+        throw new ProductionUpdateFailure('verify_recovery_run', 'rollback_deploy_evidence_missing', 409);
+    }
+}
+
+function releaseRollbackStatus(string $sha, array $source): void
+{
+    require_once __DIR__ . '/production-provision.php';
+    require_once __DIR__ . '/production-app.php';
+    if (!productionSha($sha)) throw new ProductionUpdateFailure('read_ci', 'invalid_target', 409);
+    productionRequireActiveSourceApproval($source);
+    if (releaseEvidenceSource() !== $source) throw new ProductionUpdateFailure('verify_repository', 'current_source_mismatch', 409);
+    if (!releaseCiUsesGithubApp()) throw new ProductionUpdateFailure('read_ci', 'github_app_required_for_rollback', 503);
+    $token = productionInstallationToken(productionReleasePermissions('read'), $source['repositoryId']);
+    $read = static fn(string $step, string $path): array => productionAppRequest($step, $token, 'GET', $path);
+    releaseRollbackEvidence($sha, $source, $read);
+    if (releaseEvidenceSource() !== $source) throw new ProductionUpdateFailure('verify_repository', 'current_source_mismatch', 409);
 }
 
 function releaseCiLatestMainRun(?array $data, string $sha, ?int $repositoryId = null): ?array

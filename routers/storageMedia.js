@@ -7,7 +7,7 @@ router.use(async (req, res, next) => {
   try {
     storage.assertTopology();
   } catch {
-    return res.sendStatus(503);
+    return res.status(503).type("text/plain").send(req.t("errors.internal"));
   }
   if (!["GET", "HEAD"].includes(req.method) || storage.driver() === "local") return next();
   let parsed;
@@ -45,7 +45,8 @@ router.use(async (req, res, next) => {
   } catch (error) {
     if (res.headersSent) return res.destroy();
     const code = error?.$metadata?.httpStatusCode;
-    res.sendStatus(code === 304 ? 304 : code === 416 ? 416 : 503);
+    if (code === 304 || code === 416) return res.sendStatus(code);
+    return res.status(503).type("text/plain").send(req.t("errors.internal"));
   }
 });
 router.use((req, res, next) => express.static(storage.localRoot(), { maxAge: "5m", dotfiles: "deny" })(req, res, next));

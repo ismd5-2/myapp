@@ -117,6 +117,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         "cancelled",
         "rolled_back",
         "post_verification_pending",
+        "recovery_coordinator_pending",
         "scope_blocked"
       ]
     ],
@@ -174,7 +175,12 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     "recovery_required",
     "scope_blocked"
   ]);
-  const warningStatuses = new Set(["success_unverified", "post_verification_pending", "dispatch_not_found"]);
+  const warningStatuses = new Set([
+    "success_unverified",
+    "post_verification_pending",
+    "recovery_coordinator_pending",
+    "dispatch_not_found"
+  ]);
   const deploymentStepKeys = new Map([
     ["Run actions/checkout@v4", "deploy_checkout"],
     ["Verify exact commit and tested PR evidence", "deploy_verify_ci"],
@@ -426,6 +432,16 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       } else {
         if (phaseLabel && (phase !== status || status === "deployed"))
           content.append(node("div", phaseLabel, "text-muted text-break"));
+        if (status === "recovery_coordinator_pending") {
+          const reason = deploymentReason(run.host?.recoveryCoordinator?.reason);
+          content.append(
+            node(
+              "div",
+              reason || App.t("update_management.reasons.recovery_coordinator_sync_failed"),
+              "text-warning-emphasis text-break"
+            )
+          );
+        }
         if (status === "post_verification_pending") {
           const reason = deploymentReason(run.host?.runtime?.reason || run.host?.reason);
           if (reason) content.append(node("div", reason, "text-warning-emphasis text-break"));
@@ -1317,6 +1333,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     actionBusy = true;
     updateControls();
     try {
+      await request("/rollback/" + item.sha + "/check");
+      if (!active()) return;
       if (
         !(await App.confirm(
           App.t("frontend.admin_updates.roll_back_source_to_a_data_backup_will_be_created_first_and_servi", {
@@ -1482,6 +1500,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       ? App.t("frontend.admin_updates.rollback_runtime_unverified")
       : rollback
         ? rollbackMessages.get(job.message) ||
+          deploymentReason(job.message) ||
           (job.status === "failed" ? App.t("frontend.admin_updates.rollback_failed") : "")
         : job.message || "";
     if (rollback && !unverified && job.status === "success" && /^[a-f0-9]{40}$/.test(job.runtimeSha || ""))
