@@ -1,5 +1,7 @@
 ## Chưa phát hành
 
+- Modal chuẩn bị khôi phục chuyển sang bước chuẩn bị thông tin xác nhận ngay khi kiểm tra cách ly hoàn tất, trong lúc máy chủ tính phương án khôi phục.
+
 - Backup Recovery xác minh CI và bằng chứng phát hành của commit khôi phục qua GitHub App đang dùng, kể cả repository public. Lịch sử khôi phục mở trực tiếp tiến trình và nhật ký theo từng lượt trên điện thoại.
 
 - Chuyển backup Local cũ vào thùng rác bằng cách đổi tên thư mục sau khi đối chiếu biên nhận xác minh của bản thay thế. Danh sách hiển thị lý do bảo vệ, làm mới thùng rác đang mở và cho hoàn tác theo quyền hiện có.

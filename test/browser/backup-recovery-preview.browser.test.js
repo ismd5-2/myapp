@@ -41,23 +41,36 @@ test("recovery component dialogs bind the visible preview to the submitted selec
         window.fixtureCalls = [];
         window.fixtureDone = false;
         window.fixtureError = null;
+        const previewReady = new Promise(resolve => (window.finishRecoveryPreview = resolve));
         const taskId = "1".repeat(24);
         let selection;
         let checks = 0;
+        const verified = { stage: "backup_verifying", at: "2026-12-11T03:00:00Z" };
+        const preparing = { stage: "backup_prepare_preview", at: "2026-12-11T03:00:01Z" };
         const request = async (url, options) => {
           if (url.endsWith("/prepare")) {
             selection = options.body;
             fixtureCalls.push({ url, body: JSON.parse(JSON.stringify(selection)) });
             return { id: taskId };
           }
-          if (url.endsWith("?preview=true")) {
+          if (url.endsWith("/prepare/" + taskId)) {
             if (checks++ === 0)
               return {
                 id: taskId,
                 status: "running",
                 stage: "backup_verifying",
-                events: [{ stage: "backup_verifying", at: "2026-12-11T03:00:00Z" }]
+                events: [verified]
               };
+            return {
+              id: taskId,
+              status: "success",
+              stage: "completed",
+              isTerminal: true,
+              events: [verified, preparing]
+            };
+          }
+          if (url.endsWith("?preview=true")) {
+            await previewReady;
             return {
               id: taskId,
               status: "success",
@@ -128,6 +141,9 @@ test("recovery component dialogs bind the visible preview to the submitted selec
           await page.click(".swal2-confirm");
           await page.waitForSelector('[data-release-step="backup_verifying"][data-state="running"]');
           assert.equal(await page.evaluate(() => fixtureCalls.filter(call => call.url.endsWith("/recover")).length), 0);
+          await page.waitForSelector('[data-release-step="backup_prepare_preview"][data-state="running"]');
+          assert.equal(await page.$('.swal2-input[type="text"]:not([style*="display: none"])'), null);
+          await page.evaluate(() => window.finishRecoveryPreview());
           await page.waitForSelector('.swal2-input[type="text"]');
           const summary = await page.$eval(".swal2-html-container", el => el.textContent);
           assert.ok(summary.includes(labels[lang].backup_recovery.component_database));
@@ -173,6 +189,8 @@ test("recovery component dialogs bind the visible preview to the submitted selec
     await start(page, false);
     await page.select(".swal2-select", "runtime-files");
     await page.click(".swal2-confirm");
+    await page.waitForSelector('[data-release-step="backup_prepare_preview"][data-state="running"]');
+    await page.evaluate(() => window.finishRecoveryPreview());
     await page.waitForFunction(
       text => document.querySelector(".swal2-html-container")?.textContent.includes(text),
       {},
