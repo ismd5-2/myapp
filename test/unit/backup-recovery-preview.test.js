@@ -94,10 +94,12 @@ function fixture(mode, selected = [], allowed = true) {
     confirmation: "YES",
     capacity: { requiredBytes: 2 * 1024 ** 3, availableBytes: 4 * 1024 ** 3 }
   };
+  const taskId = "1".repeat(24);
   async function request(url, options) {
-    if (url.endsWith("?preview=true")) return { id: "1".repeat(24), status: "success", plan };
+    if (url.endsWith("/prepare/" + taskId)) return { id: taskId, status: "success" };
+    if (url.endsWith("?preview=true")) return { id: taskId, status: "success", plan };
     calls.push({ url, body: options.body });
-    return calls.length === 1 ? { id: "1".repeat(24) } : { status: "queued" };
+    return calls.length === 1 ? { id: taskId } : { status: "queued" };
   }
   return { window, request, calls, messages, alerts, prompts, plan };
 }
