@@ -87,6 +87,14 @@ function load() {
       telemetryMode: "operation"
     },
     {
+      id: "BACKUP-PREPARE",
+      kind: "backup_prepare",
+      category: "backup",
+      priority: "P1",
+      riskLevel: "low",
+      telemetryMode: "operation"
+    },
+    {
       id: "LEGACY-BACKUP-OFFSITE",
       kind: "backup_offsite",
       category: "backup",

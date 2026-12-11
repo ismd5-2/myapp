@@ -23,17 +23,33 @@ function fixture(mode, selected = [], allowed = true) {
     }
   };
   let dialog = 0;
+  let close;
+  let activeBody;
   const Swal = {
     async fire(options) {
       dialog++;
       if (dialog === 1) return { isConfirmed: true, value: mode };
+      if (options.html && typeof options.html !== "string") {
+        activeBody = options.html;
+        return new Promise(resolve => (close = resolve));
+      }
+      if (options.input === "text") {
+        prompts.push(options.text);
+        assert.ok(options.inputValidator(""));
+        assert.ok(options.inputValidator("MAYBE"));
+        assert.equal(options.inputValidator("YES"), undefined);
+        return { isConfirmed: true, value: "YES" };
+      }
       options.didOpen();
       assert.equal(options.preConfirm(), false, "an empty custom scope is rejected");
       for (const input of inputs) input.checked = selected.includes(input.value);
       return { isConfirmed: true, value: options.preConfirm() };
     },
+    close() {
+      close();
+    },
     getHtmlContainer() {
-      return { querySelector: () => container };
+      return { querySelector: () => container, contains: element => element === activeBody };
     },
     showValidationMessage(message) {
       messages.push(message);
@@ -45,16 +61,26 @@ function fixture(mode, selected = [], allowed = true) {
     async alert(value) {
       alerts.push(value);
     },
-    async prompt(value) {
-      prompts.push(value);
-      return "RESTORE ID CUSTOM";
-    },
     async ensureRecentAuth() {
       return true;
     }
   };
-  const window = { Swal, App };
-  vm.runInNewContext(source, { window, document });
+  const window = {
+    Swal,
+    App,
+    AdminReleaseProgress: {
+      createTimeline: () => ({ element: {}, render() {} }),
+      createLog: () => ({ element: {}, update() {} }),
+      orderedSteps: () => []
+    }
+  };
+  vm.runInNewContext(source, {
+    window,
+    document,
+    location: { pathname: "/admin" },
+    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    AbortController
+  });
   const plan = {
     allowed,
     blockers: allowed ? [] : ["insufficient_capacity"],
@@ -65,12 +91,13 @@ function fixture(mode, selected = [], allowed = true) {
     target: { release: { releaseSha: "b".repeat(40) } },
     digest: "d".repeat(64),
     previewToken: "e".repeat(64),
-    confirmation: "RESTORE ID CUSTOM",
+    confirmation: "YES",
     capacity: { requiredBytes: 2 * 1024 ** 3, availableBytes: 4 * 1024 ** 3 }
   };
   async function request(url, options) {
+    if (url.endsWith("?preview=true")) return { id: "1".repeat(24), status: "success", plan };
     calls.push({ url, body: options.body });
-    return calls.length === 1 ? plan : { status: "queued" };
+    return calls.length === 1 ? { id: "1".repeat(24) } : { status: "queued" };
   }
   return { window, request, calls, messages, alerts, prompts, plan };
 }

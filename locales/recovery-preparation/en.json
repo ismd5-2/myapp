@@ -1,0 +1,21 @@
+{
+  "recovery": {
+    "prepare_title": "Preparing recovery",
+    "prepare_log": "Preparation log",
+    "prepare_failed": "Recovery preparation failed.",
+    "prepare_backup_prepare_check": "Check the backup",
+    "prepare_backup_verifying": "Restore and verify in isolation",
+    "prepare_backup_prepare_reused": "Reused valid isolated verification",
+    "prepare_backup_prepare_preview": "Prepare the confirmation",
+    "restore_yes_no": "Enter YES to restore or NO to cancel."
+  },
+  "statuses": {
+    "phase_backup_prepare_check": "Check the backup",
+    "phase_backup_prepare_reused": "Reused valid isolated verification",
+    "phase_backup_prepare_preview": "Prepare the confirmation"
+  },
+  "errors": {
+    "backup_prepare_failed": "Recovery preparation failed."
+  },
+  "backupGuide": "Select Restore and choose a scope. The system runs isolated restore verification when no valid result exists. Follow the steps and log in the dialog. When checks pass, review the scope and enter YES to confirm or NO to cancel."
+}

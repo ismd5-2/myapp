@@ -353,7 +353,7 @@ test(
       );
       const openedId = await page.$eval(headerRows, row => row.dataset.taskCenterHeaderRow);
       const [detailResponse] = await Promise.all([
-        page.waitForResponse(response => response.url().endsWith(`/system/tasks/${openedId}?preview=true`)),
+        page.waitForResponse(response => response.url().endsWith(`/system/tasks/${openedId}?nativeProgress=true`)),
         page.click(headerRows)
       ]);
       assert.equal(detailResponse.status(), 200);
@@ -368,7 +368,9 @@ test(
         { timeout: 12000 },
         headerDetail
       );
-      await page.click("[data-task-center-header-back]");
+      assert.ok(await page.$(headerDetail + ' [aria-pressed="true"]'));
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(headerDetail + "[open]", { hidden: true });
       await page.waitForFunction(id => !document.querySelector(`[data-task-center-header-row="${id}"]`), {}, openedId);
       assert.equal(page.url(), usersUrl);
       assert.deepEqual(errors, []);

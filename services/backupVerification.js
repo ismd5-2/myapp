@@ -178,7 +178,13 @@ async function perform(
 }
 
 async function verify(id, options = {}) {
-  return operationLock.run("verify", lease => perform(id, options, lease));
+  return operationLock.run("verify", async lease => {
+    if (options.reuse) {
+      const receipt = await require("./backupControl").verification(id);
+      if (receipt?.result?.success) return receipt.result;
+    }
+    return perform(id, options, lease);
+  });
 }
 
 module.exports = { verify, perform, checkSecrets };

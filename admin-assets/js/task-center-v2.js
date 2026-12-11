@@ -320,6 +320,12 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     eventItems = [];
     eventLoading = false;
     if (active()) {
+      if (options.detailOnly) {
+        options.restoreFocus?.(opener, openedTaskId);
+        opener = null;
+        openedTaskId = "";
+        return;
+      }
       updateTaskUrl(pinned.hidden ? "" : focusTask);
       const fallback = panel.querySelector('[data-task-center-view="' + CSS.escape(openedTaskId) + '"]');
       (opener?.isConnected ? opener : fallback || search).focus({ preventScroll: true });
@@ -850,6 +856,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     resetDialog();
     const frame = node("div", "", "bg-body");
     const header = node("div", "", "d-flex justify-content-between align-items-start gap-3 p-4 border-bottom");
+    if (options.detailOnly) header.classList.add("sticky-top", "bg-body");
     const heading = node("div", "", "min-w-0");
     const dialogTitle = node(
       "h3",
@@ -868,7 +875,14 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     const content = node("div", "", "p-4");
     detailContent = content;
     content.id = "task-center-detail-content-" + Math.random().toString(36).slice(2, 9);
-    frame.append(header, controls, content);
+    frame.append(header, controls);
+    if (options.detailOnly) {
+      const status = node("div", "", "px-4");
+      status.dataset.taskDetailConnection = "";
+      status.setAttribute("aria-live", "polite");
+      frame.append(status);
+    }
+    frame.append(content);
     dialog.append(frame);
     close.focus({ preventScroll: true });
     if (loading) return { content };
@@ -1240,7 +1254,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     const controller = new AbortController();
     detailController = controller;
     const generation = ++detailGeneration;
-    updateTaskUrl(id);
+    if (!options.detailOnly) updateTaskUrl(id);
     const { content } = createDialogFrame({ id }, true);
     content.append(node("div", t("loading"), "text-muted"));
     if (!dialog.open) dialog.showModal();
@@ -1256,24 +1270,34 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     } catch (error) {
       if (active() && generation === detailGeneration && !controller.signal.aborted)
         detailError(content, error, () => openTask(id));
+    } finally {
+      if (detailController === controller) detailController = null;
     }
   }
   async function refreshOpenDetail() {
     const task = currentDetail?.task;
-    if (!dialog.open || !task) return;
+    if (!dialog.open || !task || (options.detailOnly && task.isTerminal)) return;
     if (task.liveOnly) {
       try {
         await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "?preview=true");
       } catch (error) {
-        if (active() && currentDetail?.task?.id === task.id && error.status === 404) dialog.close();
+        if (active() && currentDetail?.task?.id === task.id && error.status === 404) {
+          if (!options.detailOnly) dialog.close();
+          else {
+            currentDetail.task = { ...task, isTerminal: true };
+            const status = dialog.querySelector("[data-task-detail-connection]");
+            status?.replaceChildren(node("p", t("live_check_finished"), "text-muted"));
+          }
+        }
       }
       return;
     }
     const content = detailContent;
-    if (!github) {
+    if (!github && !options.detailOnly) {
       if (detailSection === "events") void renderDetailSection("events", content, task, "refresh");
       return;
     }
+    if (options.detailOnly && detailController) return;
     detailController?.abort();
     const controller = new AbortController();
     detailController = controller;
@@ -1285,11 +1309,23 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       if (result.ciProgress?.unavailable && currentDetail.ciProgress?.jobs)
         result.ciProgress = currentDetail.ciProgress;
       currentDetail = result;
+      dialog.querySelector("[data-task-detail-connection]")?.replaceChildren();
       if (detailSection === "events") void renderDetailSection("events", content, result.task, "refresh");
       else if (["overview", "steps"].includes(detailSection))
         void renderDetailSection(detailSection, content, result.task);
-    } catch {
-      // Keep the last readable snapshot until the next authorized update.
+    } catch (error) {
+      if (options.detailOnly && active() && !controller.signal.aborted && dialog.open && detailContent === content) {
+        const status = dialog.querySelector("[data-task-detail-connection]");
+        if (status) {
+          status.replaceChildren(node("span", error.message || t("load_error"), "text-danger"));
+          const retry = node("button", t("refresh"), "btn btn-sm btn-light-primary ms-2");
+          retry.type = "button";
+          retry.addEventListener("click", () => void refreshOpenDetail());
+          status.append(retry);
+        }
+      }
+    } finally {
+      if (detailController === controller) detailController = null;
     }
   }
   async function loadInsight(name) {
@@ -1596,6 +1632,21 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     fallbackDelay = 5000;
     void refresh();
     void refreshOpenDetail();
+  }
+  if (options.detailOnly) {
+    dialog.dataset.taskCenterHeaderDetail = "1";
+    panel.replaceChildren(dialog);
+    return {
+      open: openTask,
+      refresh: refreshOpenDetail,
+      destroy() {
+        ended = true;
+        detailController?.abort();
+        sectionController?.abort();
+        if (dialog.open) dialog.close();
+        dialog.remove();
+      }
+    };
   }
   statusFilter.addEventListener("change", () => void reloadList(true));
   categoryFilter.addEventListener("change", () => void reloadList(true));
