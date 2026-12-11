@@ -592,6 +592,96 @@
       App.socket?.off("connect", changed);
     };
   };
+  async function prepareRestore(endpoint, id, selection, request, active, t) {
+    const ui = window.AdminReleaseProgress;
+    const timeline = ui.createTimeline(t("prepare_title"));
+    const log = ui.createLog(t("prepare_log"));
+    const taskLabel = document.createElement("p");
+    taskLabel.className = "text-muted text-break mt-3";
+    const message = document.createElement("p");
+    message.className = "text-danger text-break";
+    const body = document.createElement("div");
+    body.className = "text-start";
+    body.append(timeline.element, taskLabel, log.element, message);
+    const stages = ["backup_prepare_check", "backup_verifying", "backup_prepare_preview"];
+    const phase = key => t("prepare_" + key);
+    let closed = false;
+    const controller = new AbortController();
+    const render = (task = {}, status = "running") => {
+      const reused = task.events?.some(event => event.stage === "backup_prepare_reused");
+      timeline.render({
+        status,
+        steps: ui.orderedSteps(stages, phase, {
+          step: task.stage === "backup_prepare_reused" ? "backup_prepare_preview" : task.stage || stages[0],
+          status,
+          skip: reused ? ["backup_verifying"] : []
+        })
+      });
+      taskLabel.textContent = task.id ? id + " · " + task.id : id;
+      log.update(
+        (task.events || []).map(event => window.App.formatDateTime(event.at) + " · " + phase(event.stage)).join("\n")
+      );
+    };
+    render();
+    const modal = window.Swal.fire({
+      title: t("prepare_title"),
+      html: body,
+      width: "min(94vw, 48rem)",
+      showConfirmButton: false,
+      showCloseButton: true,
+      didDestroy() {
+        closed = true;
+        controller.abort();
+      }
+    });
+    const isActive = () => active() && !closed && window.Swal.getHtmlContainer()?.contains(body);
+    const key = "backup-restore-prepare:" + JSON.stringify([location.pathname, id, selection]);
+    const send = (url, options) => request(url, { ...options, signal: controller.signal });
+    let task = {};
+    try {
+      const saved = sessionStorage.getItem(key);
+      if (saved && /^[a-f0-9]{24}$/.test(saved)) {
+        task = await send(endpoint + "/prepare/" + saved).catch(error => {
+          if (error.status === 404) return {};
+          throw error;
+        });
+      }
+      if (!task.id || (task.isTerminal && task.status !== "success")) {
+        task = await send(endpoint + "/prepare", { method: "POST", body: selection });
+        if (isActive()) sessionStorage.setItem(key, task.id);
+      }
+      const statusUrl = endpoint + "/prepare/" + task.id;
+      while (isActive()) {
+        task = await send(statusUrl + "?preview=true");
+        if (!isActive()) return null;
+        if (task.status === "success") {
+          render(task, task.plan?.allowed ? "done" : "failed");
+          sessionStorage.removeItem(key);
+          window.Swal.close();
+          await modal;
+          return task;
+        }
+        if (task.isTerminal) {
+          render(task, "failed");
+          sessionStorage.removeItem(key);
+          message.textContent =
+            (task.errorKey ? window.App.t(task.errorKey) : t("prepare_failed")) +
+            (task.errorCode ? " · " + task.errorCode : "");
+          break;
+        }
+        render(task);
+        await new Promise(resolve => setTimeout(resolve, 1500));
+      }
+    } catch (error) {
+      if (isActive()) {
+        if ([404, 409].includes(error.status)) sessionStorage.removeItem(key);
+        render(task, "failed");
+        message.textContent = error.message || t("prepare_failed");
+      }
+    }
+    await modal;
+    return null;
+  }
   window.openBackupRestore = async function (id, { request, active }) {
     const App = window.App,
       t = key => App.t(["backup_recovery", key].join("."));
@@ -645,17 +735,17 @@
       components = choice.value;
     }
     const selection = { scope: mode.value, ...(components ? { components } : {}) };
-    const plan = await request("/api/admin/backups/" + encodeURIComponent(id) + "/plan", {
-      method: "POST",
-      body: selection
-    });
-    if (!active()) return;
+    const endpoint = "/api/admin/backups/" + encodeURIComponent(id);
+    const preparation = await prepareRestore(endpoint, id, selection, request, active, t);
+    if (!preparation || !active()) return;
+    const plan = preparation.plan;
     const selectedText = plan.components?.length
       ? plan.components.map(value => componentLabels[value] || value).join(", ")
       : mode.value === "full"
         ? t("full")
         : labels[mode.value] || mode.value;
     const summary = [
+      t("backup") + ": " + id,
       t("scope") + ": " + selectedText,
       t("current") + ": " + (plan.current?.releaseSha || "—"),
       t("target") + ": " + (plan.target?.release?.releaseSha || "—"),
@@ -706,27 +796,46 @@
       await App.alert(summary.concat(plan.blockers.map(t)).join("\n"));
       return;
     }
-    const confirmation = await App.prompt(summary.join("\n") + "\n" + plan.confirmation);
-    if (confirmation !== plan.confirmation || !active()) return;
+    const result = await window.Swal.fire({
+      title: t("restore"),
+      text: summary.join("\n"),
+      input: "text",
+      inputLabel: t("restore_yes_no"),
+      inputAttributes: { maxlength: "3", autocomplete: "off", autocapitalize: "characters" },
+      showCancelButton: true,
+      didOpen() {
+        const content = window.Swal.getHtmlContainer();
+        Object.assign(content.style, {
+          whiteSpace: "pre-line",
+          overflowWrap: "anywhere",
+          maxHeight: "45vh",
+          overflowY: "auto"
+        });
+      },
+      inputValidator(value) {
+        return ["YES", "NO"].includes(value.trim().toUpperCase()) ? undefined : t("restore_yes_no");
+      }
+    });
+    if (!result.isConfirmed || result.value.trim().toUpperCase() !== "YES" || !active()) return;
     if (!(await App.ensureRecentAuth()) || !active()) return;
-    const endpoint = "/api/admin/backups/" + encodeURIComponent(id) + "/recover";
     const submission = {
       method: "POST",
       body: {
         ...selection,
-        confirmation,
+        confirmation: "YES",
         digest: plan.digest,
         currentSha: plan.current.releaseSha,
         previewToken: plan.previewToken,
-        requestKey: plan.requestKey
+        requestKey: plan.requestKey,
+        expiresAt: plan.expiresAt
       }
     };
     let job;
     try {
-      job = await request(endpoint, submission);
+      job = await request(endpoint + "/recover", submission);
     } catch (error) {
       if (!plan.requestKey || !(error instanceof TypeError) || !active()) throw error;
-      job = await request(endpoint, submission);
+      job = await request(endpoint + "/recover", submission);
     }
     if (active()) App.toast(t(job?.status && job.status !== "queued" ? "request_already_received" : "queued"));
   };

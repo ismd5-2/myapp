@@ -234,7 +234,7 @@ function selection(scope, components = null) {
     files: scope === "full" || scope === "runtime-files"
   };
 }
-function previewPayload(plan) {
+function previewPayload(plan, approval = null) {
   return JSON.stringify({
     purpose: "recovery-preview-v2",
     backupId: plan.backupId,
@@ -243,7 +243,8 @@ function previewPayload(plan) {
     databaseRestorePolicy: plan.databaseRestorePolicy,
     digest: plan.digest,
     currentSha: plan.current.releaseSha,
-    targetSha: plan.target?.release?.releaseSha || ""
+    targetSha: plan.target?.release?.releaseSha || "",
+    ...(approval && { approval })
   });
 }
 async function plan(id, scope = "full", components = null) {
@@ -293,6 +294,8 @@ async function plan(id, scope = "full", components = null) {
   // Host telemetry is advisory. Only a known incompatible migration or
   // insufficient measured capacity may make the preview more restrictive.
   blockers.push(...host.blockers);
+  const currentDigest = info.restorable ? await digest(id) : null;
+  if (verified?.result?.success && currentDigest !== verified.digest) blockers.push("isolated_verification_required");
   const result = {
     backupId: id,
     scope: selected.scope,
@@ -312,11 +315,20 @@ async function plan(id, scope = "full", components = null) {
     current,
     provenanceTrusted: info.provenance?.trusted === true,
     confirmation: `RESTORE ${id} ${selected.scope.toUpperCase()}`,
-    digest: info.restorable ? await digest(id) : null
+    digest: currentDigest
   };
   result.previewToken = result.allowed ? mac(previewPayload(result)) : null;
   result.requestKey = result.allowed ? crypto.randomBytes(16).toString("hex") : null;
   return result;
+}
+function prepareApproval(plan, actor, task) {
+  if (!plan.allowed) return plan;
+  const expiresAt = new Date(task.finishedAt).getTime() + 15 * 60 * 1000;
+  if (!Number.isSafeInteger(expiresAt) || expiresAt <= Date.now())
+    throw new AppError(409, "admin.backup_preview_changed");
+  const requestKey = mac("recovery-approval:" + String(task._id)).slice(0, 32);
+  const approval = { actor: String(actor), expiresAt, requestKey };
+  return { ...plan, confirmation: "YES", expiresAt, requestKey, previewToken: mac(previewPayload(plan, approval)) };
 }
 async function enqueue(id, scope, confirmation, actor, preview = null, components = null) {
   const requestKey = preview?.requestKey;
@@ -352,7 +364,7 @@ async function enqueue(id, scope, confirmation, actor, preview = null, component
         previous.digest !== preview.digest ||
         previous.currentSha !== preview.currentSha ||
         previous.previewProofHash !== previewProofHash ||
-        confirmation !== `RESTORE ${id} ${selected.scope.toUpperCase()}`
+        confirmation !== (previous.confirmation || `RESTORE ${id} ${selected.scope.toUpperCase()}`)
       )
         throw new AppError(409, "admin.backup_preview_changed");
       try {
@@ -367,12 +379,18 @@ async function enqueue(id, scope, confirmation, actor, preview = null, component
     }
   }
   const result = await plan(id, scope, components);
-  if (!result.allowed || confirmation !== result.confirmation) throw new AppError(409, "admin.backup_not_restorable");
+  const shortConfirmation = confirmation === "YES";
+  if (!result.allowed || (!shortConfirmation && confirmation !== result.confirmation))
+    throw new AppError(409, "admin.backup_not_restorable");
+  const expiresAt = preview?.expiresAt;
+  if (shortConfirmation && (!requestKey || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()))
+    throw new AppError(409, "admin.backup_preview_changed");
+  const approval = shortConfirmation ? { actor: String(actor), expiresAt, requestKey } : null;
   if (
     !preview ||
     preview.digest !== result.digest ||
     preview.currentSha !== result.current.releaseSha ||
-    !authentic(previewPayload(result), preview.token)
+    !authentic(previewPayload(result, approval), preview.token)
   )
     throw new AppError(409, "admin.backup_preview_changed");
   const existing = (await jobs()).find(job => !["success", "rolled_back", "rejected"].includes(job.status));
@@ -383,6 +401,7 @@ async function enqueue(id, scope, confirmation, actor, preview = null, component
     throw new AppError(409, "admin.backup_host_unavailable");
   const request = previous || {
     version: 1,
+    ...(shortConfirmation && { confirmation }),
     id: jobId,
     backupId: id,
     scope: result.scope,
@@ -468,6 +487,7 @@ module.exports = {
   canReplaceArchivedBackup,
   selection,
   plan,
+  prepareApproval,
   enqueue,
   jobs,
   protectedBackup,

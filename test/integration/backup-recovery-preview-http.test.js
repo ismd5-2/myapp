@@ -261,9 +261,34 @@ test(
         }
       }
       await uploadJobs.stop();
-      assert.equal((await services.backupVerification.verify(backupId)).success, true);
       const selection = { scope: "custom", components: ["database", "runtime-files"] };
       const endpoint = "/api/admin/backups/" + backupId;
+      assert.equal((await actors.reader.client.request(endpoint + "/prepare", "POST", selection)).status, 403);
+      const prepare = await actors.restorer.client.request(endpoint + "/prepare", "POST", selection);
+      assert.equal(prepare.status, 202, JSON.stringify(prepare.payload));
+      const taskId = prepare.payload.data.id;
+      const prepareStatus = endpoint + "/prepare/" + taskId + "?preview=true";
+      assert.equal((await actors.reader.client.request(prepareStatus)).status, 403);
+      assert.equal((await actors.writer.client.request(prepareStatus)).status, 404);
+      let recoveryPreparation;
+      for (let attempt = 0; attempt < 120; attempt++) {
+        const response = await actors.restorer.client.request(prepareStatus);
+        assert.equal(response.status, 200, JSON.stringify(response.payload));
+        recoveryPreparation = response.payload.data;
+        if (recoveryPreparation.isTerminal) break;
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      assert.equal(recoveryPreparation?.status, "success", JSON.stringify(recoveryPreparation));
+      assert.ok(recoveryPreparation.events.some(event => event.stage === "backup_verifying"));
+      assert.ok((await control.verification(backupId))?.result?.success);
+      assert.deepEqual(await control.jobs(), [], "verification cannot enqueue recovery");
+      const shortPlan = recoveryPreparation.plan;
+      assert.equal(shortPlan.confirmation, "YES");
+      assert.equal(
+        (await actors.restorer.client.request(prepareStatus)).payload.data.plan.requestKey,
+        shortPlan.requestKey,
+        "reading the same finished preparation identifies the same approval"
+      );
       assert.equal((await actors.reader.client.request(endpoint + "/plan", "POST", selection)).status, 403);
       const preview = await actors.restorer.client.request(endpoint + "/plan", "POST", selection);
       assert.equal(preview.status, 200, JSON.stringify(preview.payload));
@@ -275,17 +300,28 @@ test(
       assert.match(plan.requestKey, /^[a-f0-9]{32}$/);
       const recovery = {
         ...selection,
-        confirmation: plan.confirmation,
-        digest: plan.digest,
-        currentSha: plan.current.releaseSha,
-        previewToken: plan.previewToken,
-        requestKey: plan.requestKey
+        confirmation: shortPlan.confirmation,
+        digest: shortPlan.digest,
+        currentSha: shortPlan.current.releaseSha,
+        previewToken: shortPlan.previewToken,
+        requestKey: shortPlan.requestKey,
+        expiresAt: shortPlan.expiresAt
       };
       const altered = await actors.restorer.client.request(endpoint + "/recover", "POST", {
         ...recovery,
         components: ["database"]
       });
       assert.equal(altered.status, 409, "a token cannot authorize a different selection");
+      assert.equal(
+        (await actors.restorer.client.request(endpoint + "/recover", "POST", { ...recovery, confirmation: "NO" }))
+          .status,
+        409
+      );
+      assert.equal(
+        (await actors.writer.client.request(endpoint + "/recover", "POST", recovery)).status,
+        409,
+        "a signed preview is bound to the authenticated operator"
+      );
       assert.deepEqual(await control.jobs(), []);
       await control.atomic(path.join(control.root(), "host.json"), { at: new Date().toISOString() });
       const queued = await actors.restorer.client.request(endpoint + "/recover", "POST", recovery);

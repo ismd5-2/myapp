@@ -16,6 +16,11 @@ function loadDictionary(lang) {
   const cloudflare = read(`cloudflare-manager/${lang}.json`);
   Object.assign(dictionary.cloudflare_manager, cloudflare.messages);
   Object.assign(dictionary.core_help.cloudflare, cloudflare.help);
+  const recovery = read(`recovery-preparation/${lang}.json`);
+  Object.assign(dictionary.backup_recovery, recovery.recovery);
+  Object.assign(dictionary.frontend.task_center_v2, recovery.statuses);
+  Object.assign(dictionary.admin, recovery.errors);
+  dictionary.system_guide.backups.steps += `\n${recovery.backupGuide}`;
   return dictionary;
 }
 

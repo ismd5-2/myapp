@@ -1,0 +1,21 @@
+{
+  "recovery": {
+    "prepare_title": "Đang chuẩn bị khôi phục",
+    "prepare_log": "Nhật ký chuẩn bị",
+    "prepare_failed": "Không thể chuẩn bị khôi phục.",
+    "prepare_backup_prepare_check": "Kiểm tra bản sao lưu",
+    "prepare_backup_verifying": "Phục hồi và xác minh trong môi trường cách ly",
+    "prepare_backup_prepare_reused": "Dùng lại kết quả kiểm tra cách ly còn hiệu lực",
+    "prepare_backup_prepare_preview": "Chuẩn bị thông tin xác nhận",
+    "restore_yes_no": "Nhập YES để khôi phục hoặc NO để hủy."
+  },
+  "statuses": {
+    "phase_backup_prepare_check": "Kiểm tra bản sao lưu",
+    "phase_backup_prepare_reused": "Dùng lại kết quả kiểm tra cách ly còn hiệu lực",
+    "phase_backup_prepare_preview": "Chuẩn bị thông tin xác nhận"
+  },
+  "errors": {
+    "backup_prepare_failed": "Không thể chuẩn bị khôi phục."
+  },
+  "backupGuide": "Bấm Khôi phục và chọn phạm vi. Hệ thống tự kiểm tra phục hồi cách ly nếu thiếu kết quả còn hiệu lực. Xem các bước và nhật ký trong modal. Khi kiểm tra đạt, đọc phạm vi và nhập YES để xác nhận hoặc NO để hủy."
+}

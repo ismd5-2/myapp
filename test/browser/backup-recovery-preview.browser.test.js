@@ -11,7 +11,8 @@ const express = require("express");
 // involved; the request fixture cannot initiate a real recovery.
 test("recovery component dialogs bind the visible preview to the submitted selection", { timeout: 180000 }, async t => {
   const root = path.resolve(__dirname, "../..");
-  const labels = { vi: require("../../locales/vi.json"), en: require("../../locales/en.json") };
+  const loadDictionary = require("../../locales");
+  const labels = { vi: loadDictionary("vi"), en: loadDictionary("en") };
   const app = express();
   app.use("/plugins", express.static(path.join(root, "public/plugins")));
   app.use("/css", express.static(path.join(root, "public/css")));
@@ -28,7 +29,7 @@ test("recovery component dialogs bind the visible preview to the submitted selec
       </head><body><main id="fixture"></main><script src="/plugins/global/plugins.bundle.js"></script>
       <script>const dictionary=${translations};window.App={t:(key,vars={})=>(key.split('.').reduce((value,part)=>value?.[part],dictionary)||key)
         .replace(/\\{\\{(\\w+)\\}\\}/g,(_,name)=>vars[name]??""),
-        ensureRecentAuth:async()=>true};</script><script src="/feedback.js"></script><script src="/progress.js"></script><script src="/recovery.js"></script></body></html>`);
+        ensureRecentAuth:async()=>true,formatDateTime:value=>String(value||"")};</script><script src="/feedback.js"></script><script src="/progress.js"></script><script src="/recovery.js"></script></body></html>`);
   });
   const server = app.listen(0, "127.0.0.1");
   await new Promise(resolve => server.once("listening", resolve));
@@ -40,26 +41,47 @@ test("recovery component dialogs bind the visible preview to the submitted selec
         window.fixtureCalls = [];
         window.fixtureDone = false;
         window.fixtureError = null;
+        const taskId = "1".repeat(24);
+        let selection;
+        let checks = 0;
         const request = async (url, options) => {
-          fixtureCalls.push({ url, body: JSON.parse(JSON.stringify(options.body)) });
-          if (url.endsWith("/plan"))
+          if (url.endsWith("/prepare")) {
+            selection = options.body;
+            fixtureCalls.push({ url, body: JSON.parse(JSON.stringify(selection)) });
+            return { id: taskId };
+          }
+          if (url.endsWith("?preview=true")) {
+            if (checks++ === 0)
+              return {
+                id: taskId,
+                status: "running",
+                stage: "backup_verifying",
+                events: [{ stage: "backup_verifying", at: "2026-12-11T03:00:00Z" }]
+              };
             return {
-              allowed,
-              blockers: allowed ? [] : ["insufficient_capacity"],
-              components: options.body.components || null,
-              databaseRestorePolicy:
-                ["full", "database"].includes(options.body.scope) || options.body.components?.includes("database")
-                  ? "preserve-live-task-center-v1"
-                  : null,
-              current: { releaseSha: "a".repeat(40) },
-              target: { release: { releaseSha: "b".repeat(40) } },
-              capacity: { requiredBytes: 2 * 1024 ** 3, availableBytes: 4 * 1024 ** 3 },
-              digest: "d".repeat(64),
-              previewToken: "e".repeat(64),
-              requestKey: "f".repeat(32),
-              confirmation: "RESTORE fixture CUSTOM"
+              id: taskId,
+              status: "success",
+              plan: {
+                allowed,
+                blockers: allowed ? [] : ["insufficient_capacity"],
+                components: selection.components || null,
+                databaseRestorePolicy:
+                  ["full", "database"].includes(selection.scope) || selection.components?.includes("database")
+                    ? "preserve-live-task-center-v1"
+                    : null,
+                current: { releaseSha: "a".repeat(40) },
+                target: { release: { releaseSha: "b".repeat(40) } },
+                capacity: { requiredBytes: 2 * 1024 ** 3, availableBytes: 4 * 1024 ** 3 },
+                digest: "d".repeat(64),
+                previewToken: "e".repeat(64),
+                requestKey: "f".repeat(32),
+                expiresAt: Date.now() + 60_000,
+                confirmation: "YES"
+              }
             };
+          }
           if (url.endsWith("/recover")) {
+            fixtureCalls.push({ url, body: JSON.parse(JSON.stringify(options.body)) });
             if (loseFirstReply && fixtureCalls.length === 2) throw new TypeError("Network response lost");
             return { status: loseFirstReply ? "applying" : "queued" };
           }
@@ -104,6 +126,8 @@ test("recovery component dialogs bind the visible preview to the submitted selec
           await page.click('.recovery-components input[value="database"]');
           await page.click('.recovery-components input[value="runtime-files"]');
           await page.click(".swal2-confirm");
+          await page.waitForSelector('[data-release-step="backup_verifying"][data-state="running"]');
+          assert.equal(await page.evaluate(() => fixtureCalls.filter(call => call.url.endsWith("/recover")).length), 0);
           await page.waitForSelector('.swal2-input[type="text"]');
           const summary = await page.$eval(".swal2-html-container", el => el.textContent);
           assert.ok(summary.includes(labels[lang].backup_recovery.component_database));
@@ -116,17 +140,22 @@ test("recovery component dialogs bind the visible preview to the submitted selec
             false,
             `${lang}/${theme}/${width} overflow`
           );
-          await page.type('.swal2-input[type="text"]', "RESTORE fixture CUSTOM");
+          const cancelWithNo = lang === "vi" && theme === "dark" && width === 320;
+          await page.type('.swal2-input[type="text"]', cancelWithNo ? "NO" : "YES");
           await page.click(".swal2-confirm");
           await page.waitForFunction(() => fixtureDone);
           const result = await page.evaluate(() => ({ calls: fixtureCalls, error: fixtureError }));
           assert.equal(result.error, null);
-          assert.equal(result.calls.length, loseFirstReply ? 3 : 2);
+          assert.equal(result.calls.length, cancelWithNo ? 1 : loseFirstReply ? 3 : 2);
+          if (cancelWithNo) {
+            await page.close();
+            continue;
+          }
           assert.deepEqual(result.calls[0].body, { scope: "custom", components: ["database", "runtime-files"] });
           assert.deepEqual(result.calls[1].body.components, result.calls[0].body.components);
           assert.equal(result.calls[1].body.previewToken, "e".repeat(64));
           assert.equal(result.calls[1].body.requestKey, "f".repeat(32));
-          assert.equal(result.calls[1].body.confirmation, "RESTORE fixture CUSTOM");
+          assert.equal(result.calls[1].body.confirmation, "YES");
           if (loseFirstReply) {
             assert.deepEqual(result.calls[2], result.calls[1]);
             await page.waitForFunction(

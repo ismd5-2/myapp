@@ -574,6 +574,12 @@ router.post("/backups/:id/plan", async (req, res) =>
     )
   )
 );
+router.post("/backups/:id/prepare", async (req, res) =>
+  res.apiSuccess(await require("../services/backupPreparation").start(req), 202)
+);
+router.get("/backups/:id/prepare/:taskId", async (req, res) =>
+  res.apiSuccess(await require("../services/backupPreparation").status(req))
+);
 // Resolve and hash a source reference without creating a backup. The digest
 // is not a provenance proof and this endpoint cannot authorize deployment.
 router.post("/backups/source-resolve", recentAuth, async (req, res) => {
@@ -638,7 +644,8 @@ router.post("/backups/:id/recover", recentAuth, async (req, res) => {
         digest: req.body.digest,
         currentSha: req.body.currentSha,
         token: req.body.previewToken,
-        requestKey: req.body.requestKey
+        requestKey: req.body.requestKey,
+        expiresAt: req.body.expiresAt
       },
       req.body.components ?? null
     );
