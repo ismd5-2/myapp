@@ -652,14 +652,18 @@
       }
       const statusUrl = endpoint + "/prepare/" + task.id;
       while (isActive()) {
-        task = await send(statusUrl + "?preview=true");
+        task = await send(statusUrl);
         if (!isActive()) return null;
         if (task.status === "success") {
-          render(task, task.plan?.allowed ? "done" : "failed");
+          task = { ...task, stage: "backup_prepare_preview" };
+          render(task);
+          const preview = await send(statusUrl + "?preview=true");
+          if (!isActive()) return null;
+          render(task, preview.plan?.allowed ? "done" : "failed");
           sessionStorage.removeItem(key);
           window.Swal.close();
           await modal;
-          return task;
+          return preview;
         }
         if (task.isTerminal) {
           render(task, "failed");
