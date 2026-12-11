@@ -677,7 +677,7 @@
         await loadScript("/api/admin/assets/js/task-center-live.js");
         await loadScript("/api/admin/assets/js/task-center-header.js");
         if (disposed || !root.isConnected) return;
-        headerTaskCleanup = window.mountTaskCenterHeader?.({ root, hasGrant });
+        headerTaskCleanup = window.mountTaskCenterHeader?.({ root, hasGrant, loadScript });
       } catch {
         // The global monitor is additive; it must not prevent the Admin workspace from loading.
       }

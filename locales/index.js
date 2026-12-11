@@ -21,6 +21,8 @@ function loadDictionary(lang) {
   Object.assign(dictionary.frontend.task_center_v2, recovery.statuses);
   Object.assign(dictionary.admin, recovery.errors);
   dictionary.system_guide.backups.steps += `\n${recovery.backupGuide}`;
+  const taskHeader = read(`task-center-header/${lang}.json`);
+  dictionary.system_guide.tasks.controls += `\n${taskHeader.controls}`;
   return dictionary;
 }
 
