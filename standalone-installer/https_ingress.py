@@ -21,6 +21,7 @@ import tempfile
 import time
 import urllib.request
 
+import cloudflare_real_ip
 from deploy_engine import fqdn, PORT_LO, PORT_HI
 from install_session import SessionError, run
 from runtime_probe import NoRedirect, readiness_summary, accepted
@@ -112,7 +113,8 @@ def nginx_test(binary: str) -> None:
 
 
 def nginx_config(
-    domain: str, port: int, webroot: Path, *, tls: bool, distribution_port=None, hash_bucket=None, local_tls=False
+    domain: str, port: int, webroot: Path, *, tls: bool, distribution_port=None, hash_bucket=None, local_tls=False,
+    cloudflare_real_ip_enabled=False,
 ) -> bytes:
     fqdn(domain)
     if (
@@ -149,6 +151,8 @@ def nginx_config(
             text += "    ssl_certificate_key /etc/letsencrypt/live/" + CERT_NAME + "/privkey.pem;\n"
         text += "    ssl_protocols TLSv1.2 TLSv1.3;\n"
         text += "    client_max_body_size 128m;\n"
+        if cloudflare_real_ip_enabled:
+            text += f"    include {webroot / cloudflare_real_ip.INCLUDE};\n"
         if distribution_port is not None:
             for route in ("= /install.sh", "^~ /quangit-installer/", "= /v2/", "^~ /v2/quangit-standalone/"):
                 text += (
@@ -159,7 +163,8 @@ def nginx_config(
         text += "    location / {\n"
         text += "        proxy_pass http://127.0.0.1:" + str(port) + ";\n"
         text += "        proxy_http_version 1.1;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n"
-        text += "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto https;\n"
+        forwarded_for = "$remote_addr" if cloudflare_real_ip_enabled else "$proxy_add_x_forwarded_for"
+        text += f"        proxy_set_header X-Forwarded-For {forwarded_for};\n        proxy_set_header X-Forwarded-Proto https;\n"
         text += '        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection "upgrade";\n'
         text += "        proxy_read_timeout 600s;\n    }\n}\n"
     else:
@@ -476,7 +481,10 @@ def completed(domain: str, port: int, commit: str, *, state=STATE) -> dict | Non
         raise SessionError("Completed HTTPS site has unsafe ownership")
     local = report.get("caMode") == "supplied"
     candidates = {
-        nginx_config(domain, port, state / "acme", tls=True, hash_bucket=bucket, local_tls=local)
+        nginx_config(
+            domain, port, state / "acme", tls=True, hash_bucket=bucket, local_tls=local,
+            cloudflare_real_ip_enabled="cloudflareRealIp" in report,
+        )
         for bucket in (None, 128, 256, 512)
     }
     # Historical owned sites differ only in this comment; never rewrite them
@@ -524,6 +532,11 @@ def install(
         if unit.exists() or unit.is_symlink():
             raise SessionError("Existing renewal unit must not be overwritten")
     if not local_tls:
+        if not recovering and any(
+            os.path.lexists(units_dir / f"{cloudflare_real_ip.SERVICE}.{suffix}")
+            for suffix in ("service", "timer")
+        ):
+            raise SessionError("Existing Cloudflare Real IP unit must not be overwritten")
         ensure_packages()
     binary, folder = context()
     nginx_test(binary)
@@ -548,7 +561,8 @@ def install(
     challenge.mkdir(parents=True, mode=0o755, exist_ok=recovering)
     challenge.parent.chmod(0o755)
     challenge.chmod(0o755)
-    if shutil.which("getenforce") and run(["getenforce"], timeout=10).strip() == b"Enforcing":
+    enforcing = shutil.which("getenforce") and run(["getenforce"], timeout=10).strip() == b"Enforcing"
+    if enforcing:
         run(["chcon", "-R", "-t", "httpd_sys_content_t", str(webroot)], timeout=30)
     if local_tls:
         for name, source in local_tls.items():
@@ -604,7 +618,17 @@ def install(
                 timeout=240,
             )
         selinux_proxy(port)
-        final = nginx_config(domain, port, webroot, tls=True, hash_bucket=hash_bucket, local_tls=bool(local_tls))
+        if not local_tls:
+            include = webroot / cloudflare_real_ip.INCLUDE
+            cloudflare_real_ip.create_owned(
+                include, cloudflare_real_ip.EMPTY_CONFIG, private_new, retry=recovering, mode=0o644,
+            )
+            if enforcing:
+                run(["chcon", "--reference=" + str(webroot), str(include)], timeout=30)
+        final = nginx_config(
+            domain, port, webroot, tls=True, hash_bucket=hash_bucket, local_tls=bool(local_tls),
+            cloudflare_real_ip_enabled=not local_tls,
+        )
         if hashlib.sha256(site.read_bytes()).hexdigest() != owned_hash or site.is_symlink():
             raise SessionError("Owned vhost changed during certificate issuance")
         temporary = folder / ".quangit-standalone-next"
@@ -623,8 +647,18 @@ def install(
             )
             for suffix, data in renewal_units(binary, certbot, hook).items():
                 private_new(units_dir / ("quangit-standalone-cert-renew." + suffix), data.encode(), 0o644)
+            worker = private / "cloudflare_real_ip.py"
+            cloudflare_real_ip.create_owned(
+                worker, Path(cloudflare_real_ip.__file__).read_bytes(), private_new, retry=recovering,
+            )
+            for suffix, data in cloudflare_real_ip.unit_contents(worker).items():
+                cloudflare_real_ip.create_owned(
+                    units_dir / f"{cloudflare_real_ip.SERVICE}.{suffix}",
+                    data, private_new, retry=recovering, mode=0o644,
+                )
             run(["systemctl", "daemon-reload"], timeout=30)
             run(["systemctl", "enable", "--now", "quangit-standalone-cert-renew.timer"], timeout=30)
+            run(["systemctl", "enable", "--now", cloudflare_real_ip.SERVICE + ".timer"], timeout=30)
         report = {
             "status": "ready-https",
             "domain": domain,
@@ -633,6 +667,7 @@ def install(
             "certificateRenewalScheduled": not local_tls,
             "publicExactShaReadiness": not local_tls,
             **({"caMode": "supplied", "localExactShaReadiness": True} if local_tls else {}),
+            **({} if local_tls else {"cloudflareRealIp": {"binary": binary, "siteSha256": owned_hash}}),
             "selinuxDisabled": False,
         }
         private_new(private / "receipt.json", json.dumps(report, sort_keys=True).encode())

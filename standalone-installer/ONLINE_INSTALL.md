@@ -180,6 +180,11 @@ It collects no administrator fields or password. The session then:
    challenge and obtains a certificate using Certbot webroot.
 5. Validates Nginx before reload and verifies public HTTPS at the exact app SHA.
    Creates scoped certificate-renewal units and preserves all existing sites.
+   The managed HTTPS vhost also gets a Cloudflare client-IP timer. It checks
+   the app hostname and the public Cloudflare IPv4/IPv6 list after installation
+   and every six hours. For a hostname resolving entirely to Cloudflare, Nginx
+   uses `CF-Connecting-IP` only from those proxy networks and passes the
+   resolved client IP to QuangIT. Direct DNS uses the connection address.
 6. Prints the HTTPS `/setup` URL. The user creates the first administrator in
    the browser, using the existing form, CSRF/origin checks and setup protections.
 
