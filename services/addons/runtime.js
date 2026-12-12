@@ -7,6 +7,7 @@ const logger = require("../logger");
 const pkg = require("./package");
 const publicShares = require("./publicShares");
 const governance = require("./governance");
+const editorContent = require("./editorContent");
 let active = 0;
 const counts = new Map();
 const DEFAULT_STORAGE_BYTES = 64 * 1024;
@@ -49,6 +50,10 @@ async function storage(addon, owner, action, key, value, quotaBytes = DEFAULT_ST
 async function hostCall(definition, user, method, args, state = {}) {
   const permissions = new Set(definition.permissions);
   const limits = governance.budget(definition, user);
+  if (method === "noteContent" && definition.id === "personal-notes" && permissions.has("storage:own") && user?.id) {
+    const max = limits.noteBodyChars ?? 10000;
+    return editorContent(args[0], max || Infinity, () => new Error("INVALID_TEXT"));
+  }
   if (["get", "set", "remove", "list"].includes(method) && permissions.has("storage:own") && user?.id) {
     const quotaBytes = limits.storageBytes;
     const [key, value] = args;

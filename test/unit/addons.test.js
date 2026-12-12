@@ -33,7 +33,7 @@ test("example ZIP can be inspected without executing uploaded code", async () =>
     "server.js": "throw new Error('must not execute')",
     "ui.js": ""
   });
-  assert.equal((await pkg.inspect(archive)).manifest.version, "2.5.0");
+  assert.equal((await pkg.inspect(archive)).manifest.version, manifest.version);
   const shortener = await pkg.inspect(await require("../../services/addons/example")("url-shortener"));
   assert.equal(shortener.manifest.id, "url-shortener");
   assert.equal(shortener.manifest.version, "1.3.0");

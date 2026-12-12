@@ -57,6 +57,9 @@ function context(doc, directory) {
     mongoose,
     nodeId: require("../runtimeIdentity").nodeId(),
     libraries: {
+      get editorContent() {
+        return require("./editorContent");
+      },
       get htmlparser2() {
         return require("htmlparser2");
       },

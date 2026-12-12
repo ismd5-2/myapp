@@ -43,7 +43,7 @@ module.exports = host => {
   }
 
   function downloadLimit(value, fallback = null) {
-    if (value === null || value === "" || value === 0 || value === "0") return fallback;
+    if (value == null || value === "" || value === 0 || value === "0") return fallback;
     const number = Number(value);
     if (!Number.isInteger(number) || number < 1 || number > (host.limits?.upper("shareDownloadCount", 10000) ?? 10000))
       throw new AppError(400, "errors.validation");
@@ -82,6 +82,7 @@ module.exports = host => {
       kind: item.kind,
       title: item.title,
       text: item.kind === "file" ? "" : item.text,
+      html: item.kind === "text" ? item.html || "" : "",
       language: item.language,
       filename: item.filename,
       mime: item.mime,
@@ -156,13 +157,18 @@ module.exports = host => {
   async function createText(owner, input = {}) {
     await quota(owner);
     const kind = addon === "pastebin" ? "paste" : "text";
-    const text = String(input.text || "");
-    if (!text || text.length > maxText()) throw new AppError(400, "errors.validation");
+    const invalid = () => new AppError(400, "errors.validation");
+    const { text, html } =
+      kind === "text" && input.html !== undefined
+        ? host.libraries.editorContent(input.html, maxText(), invalid)
+        : { text: String(input.text || ""), html: "" };
+    if (!text || text.length > maxText()) throw invalid();
     const item = await ShareItem.create({
       owner,
       kind,
       title: cleanTitle(input.title, kind === "paste" ? "Paste" : "Clipboard"),
       text,
+      html,
       language: kind === "paste" ? cleanLanguage(input.language) : "text",
       expiresAt: expiry(input.expiresMinutes, kind === "paste" ? 0 : 60),
       maxDownloads: null,

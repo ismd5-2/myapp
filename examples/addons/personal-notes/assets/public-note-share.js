@@ -31,6 +31,14 @@
     let current = null;
     let allowEdit = false;
     let editorImages = [];
+    let editorLifetime;
+    let rich;
+    const closeEditor = () => {
+      editorLifetime?.abort();
+      App.editors.close(editor);
+      editor.classList.add("d-none");
+    };
+    window.addEventListener("app:page-unloading", closeEditor, { once: true });
 
     function csrf() {
       return document.querySelector('meta[name="csrf-token"]')?.content || "";
@@ -84,12 +92,13 @@
     function render() {
       if (!current) return;
       titleNode.textContent = current.title || tr("Ghi chú", "Note");
-      textNode.textContent = current.text || "";
+      if (window.AddonContentEditors) window.AddonContentEditors.render(textNode, current);
+      else textNode.textContent = current.text || "";
       renderImages(current.images || [], imageHost);
       content.classList.remove("d-none");
       unlockForm.classList.add("d-none");
       editToggle.classList.toggle("d-none", !allowEdit);
-      editor.classList.add("d-none");
+      closeEditor();
     }
 
     async function unlock(password) {
@@ -190,24 +199,21 @@
         if (Number.isFinite(max) && max <= 2147483647) input.maxLength = max;
         else input.removeAttribute("maxlength");
       }
+      editorLifetime?.abort();
+      editorLifetime = new AbortController();
       editTitle.value = current.title || "";
       editText.value = current.text || "";
       editorImages = [...(current.images || [])];
       renderEditorImages();
       editor.classList.remove("d-none");
+      rich = window.AddonContentEditors?.rich(editText, current.html, editorLifetime.signal);
       App.editors.open(editor, {
         title: App.t("admin.edit"),
-        onClose: () => {
-          App.editors.close(editor);
-          editor.classList.add("d-none");
-        }
+        onClose: closeEditor
       });
     });
 
-    root.querySelector("[data-edit-cancel]").addEventListener("click", () => {
-      App.editors.close(editor);
-      editor.classList.add("d-none");
-    });
+    root.querySelector("[data-edit-cancel]").addEventListener("click", closeEditor);
 
     editFiles.addEventListener("change", async () => {
       const files = Array.from(editFiles.files || []);
@@ -236,7 +242,7 @@
         const result = await post("/share/notes/" + encodeURIComponent(slug) + "/edit", {
           password: currentPassword,
           title: editTitle.value.trim(),
-          text: editText.value,
+          ...(rich?.payload() || { text: editText.value }),
           images: editorImages
         });
         if (result?.error) {

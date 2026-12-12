@@ -1,6 +1,7 @@
 /** Host-owned public shares: password hashing, custom slugs and bounded public snapshots. */
 const bcrypt = require("bcrypt");
 const AddonPublicShare = require("../../models/AddonPublicShare");
+const editorContent = require("./editorContent");
 
 const MAX_SHARE_BYTES = 2 * 1024 * 1024;
 
@@ -72,6 +73,7 @@ function cleanData(value) {
     images,
     noteUpdatedAt: typeof value.noteUpdatedAt === "string" ? value.noteUpdatedAt : ""
   };
+  if (value.html) data.html = editorContent(value.html, Infinity, () => new Error("INVALID_SHARE_DATA")).html;
   const json = JSON.stringify(data);
   if (Buffer.byteLength(json) > MAX_SHARE_BYTES) throw new Error("SHARE_TOO_LARGE");
   return data;
