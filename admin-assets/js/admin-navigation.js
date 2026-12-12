@@ -319,6 +319,11 @@
         (item.id !== "assistant" || role === "admin") &&
         (has(item.grant) || (item.id === "tasks" && (has("tasks.read") || has("jobs.read"))))
     );
+  if (typeof module === "object" && module.exports) {
+    module.exports = { entries, url, available };
+    return;
+  }
+
   const plainClick = event =>
     event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
   const areaLabel = id => App.t(["admin", id].join("."));

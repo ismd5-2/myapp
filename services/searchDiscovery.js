@@ -1,16 +1,18 @@
 /**
  * Zero-config catalog: derive searchable destinations from existing SSR links,
- * page GET routes and the Admin UI's own tab definitions.
+ * page GET routes and the Admin UI's own navigation and tab definitions.
  * No separate search registry or manual reindex step.
  */
 const fs = require("node:fs");
 const path = require("node:path");
+const adminNavigation = require("../admin-assets/js/admin-navigation");
 const permissions = require("./permissionEngine");
 
 const ROOT = path.resolve(__dirname, "..");
 const THEME = path.join(ROOT, "views/themes/default");
 const ADMIN_SCRIPT = path.join(ROOT, "admin-assets/js/admin.js");
 const PAGE_ROUTES = path.join(ROOT, "routers/pages.js");
+const registeredAdminViews = new Set(adminNavigation.entries.map(item => item.id));
 const REFRESH_MS = 30_000;
 let snapshot = null;
 let nextRefresh = 0;
@@ -126,10 +128,7 @@ function discoverAdmin() {
   )) {
     labels.set(match[1], match[2]);
   }
-  const coreGrants = [
-    ...(script.match(/const corePlatformGrants\s*=\s*\[([\s\S]*?)\]/)?.[1] || "").matchAll(/["']([\w.-]+)["']/g)
-  ].map(m => m[1]);
-  return { modules, grants, labels, coreGrants };
+  return { modules, grants, labels };
 }
 
 function catalog() {
@@ -189,20 +188,12 @@ function coreItems(user, t) {
     });
   }
   if (isAdmin) {
-    for (const id of admin.modules) {
-      // Mirror the permissions already applied by the Admin UI, including its special cases.
-      const grant = admin.grants.get(id) || "system.read";
-      const allowed =
-        id === "ssh"
-          ? user?.role === "admin"
-          : id === "core"
-            ? admin.coreGrants.some(value => permissions.can(user, value))
-            : permissions.can(user, grant);
-      if (!allowed) continue;
-      const href = "/admin?tab=" + encodeURIComponent(id);
+    const hasGrant = grant => (grant === "*" ? user.role === "admin" : permissions.can(user, grant));
+    const menu = adminNavigation.available(hasGrant, user.role);
+    const addView = (id, href, titleKey) => {
       found.set(href, {
         id: "admin-" + id,
-        title: label(t, admin.labels.get(id) || "admin." + id, readable(id)),
+        title: label(t, titleKey, readable(id)),
         description: "",
         href,
         kind: "admin",
@@ -210,6 +201,17 @@ function coreItems(user, t) {
         icon: "ki-setting-2",
         keywords: ""
       });
+    };
+
+    for (const item of menu) addView(item.id, adminNavigation.url(item), item.label);
+    for (const id of admin.modules) {
+      if (registeredAdminViews.has(id)) continue;
+      const allowed =
+        id === "core"
+          ? menu.some(item => item.core)
+          : id === "overview" || hasGrant(admin.grants.get(id) || "system.read");
+      if (!allowed) continue;
+      addView(id, "/admin?tab=" + encodeURIComponent(id), admin.labels.get(id) || "admin." + id);
     }
   }
   return [...found.values()];
