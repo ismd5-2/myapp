@@ -15,18 +15,18 @@ const {
 } = require("../../scripts/ci-admission-receipts.cjs");
 const { classify } = require("../../scripts/ci-admission-event.cjs");
 const { assess, cutoverPreflight } = require("../../scripts/ci-admission-reconcile.cjs");
-const repo = "issrsa/myapp",
+const repo = "ismd5-1/myapp",
   sha = "a".repeat(40),
   base = "b".repeat(40),
   NOW = 1800000000;
-const identity = { id: 1414460988, private: true, full_name: repo, default_branch: "main", owner: { id: 361655344 } };
+const identity = { id: 1414460988, private: true, full_name: repo, default_branch: "main", owner: { id: 362346202 } };
 function fixture() {
   const pr = {
     number: 7,
     state: "open",
     draft: false,
     changed_files: 1,
-    user: { id: 361655344, login: "issrsa" },
+    user: { id: 362346202, login: "ismd5-1" },
     head: { sha, ref: "feature", repo: identity },
     base: { sha: base, ref: "main", repo: identity },
     labels: []
@@ -344,9 +344,9 @@ test("host preflight fences canonical ownership and requires every read catalog"
   const identity = {
     id: 1414460988,
     private: true,
-    full_name: "issrsa/myapp",
+    full_name: "ismd5-1/myapp",
     default_branch: "main",
-    owner: { id: 361655344 }
+    owner: { id: 362346202 }
   };
   const routes = new Map([
     ["", identity],
@@ -361,15 +361,20 @@ test("host preflight fences canonical ownership and requires every read catalog"
   routes.set("actions/variables?per_page=1", { total_count: 1, variables: [] });
   assert.throws(() => verifyAccess(route => routes.get(route)), /permission catalog/);
   routes.set("actions/variables?per_page=1", { total_count: 0, variables: [] });
-  routes.set("", { ...identity, owner: { id: 361284320 } });
-  assert.throws(() => verifyAccess(route => routes.get(route)), /canonical private repository/);
+  for (const wrongIdentity of [
+    { ...identity, owner: { id: 361655344 } },
+    { ...identity, full_name: "issrsa/myapp" }
+  ]) {
+    routes.set("", wrongIdentity);
+    assert.throws(() => verifyAccess(route => routes.get(route)), /canonical private repository/);
+  }
 });
 
 function cutoverFixture() {
   const branch = "ci/joint-ci-ldr-candidate";
   const candidateRoute = "branches/ci%2Fjoint-ci-ldr-candidate";
   const comparisonRoute = `compare/${base}...${sha}?per_page=1`;
-  const prRoute = "pulls?state=open&base=main&head=issrsa%3Aci%2Fjoint-ci-ldr-candidate&per_page=2";
+  const prRoute = "pulls?state=open&base=main&head=ismd5-1%3Aci%2Fjoint-ci-ldr-candidate&per_page=2";
   const variablesRoute = "actions/variables?per_page=100";
   const routes = new Map([
     ["", identity],
