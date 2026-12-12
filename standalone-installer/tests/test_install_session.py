@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import gzip
+import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
@@ -19,6 +20,7 @@ from unittest.mock import patch, MagicMock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import install_session as session
 import https_ingress as ingress
+import cloudflare_real_ip as real_ip
 
 SHA = "a" * 40
 
@@ -334,10 +336,85 @@ class IngressTest(unittest.TestCase):
                 self.assertTrue(report["publicExactShaReadiness"])
                 self.assertTrue((self.units / "quangit-standalone-cert-renew.timer").is_file())
                 self.assertEqual((self.state / "acme").stat().st_mode & 0o777, 0o755)
+                site = self.configs / "quangit-standalone.conf"
+                self.assertIn(b"include " + os.fsencode(self.state / "acme" / real_ip.INCLUDE) + b";", site.read_bytes())
+                self.assertIn(b"proxy_set_header X-Forwarded-For $remote_addr;", site.read_bytes())
+                with patch.object(ingress.os, "geteuid", return_value=os.getuid()):
+                    completed = ingress.completed("lab.example.com", 39080, SHA, state=self.state)
+                self.assertTrue(completed["alreadyInstalled"])
+                timer = real_ip.SERVICE + ".timer"
+                self.assertIn(["systemctl", "enable", "--now", timer], commands)
+                self.assertIn(b"OnCalendar=*-*-* 00/6:00:00", (self.units / timer).read_bytes())
+                self.assertEqual(
+                    (self.state / "private/cloudflare_real_ip.py").read_bytes(),
+                    Path(real_ip.__file__).read_bytes(),
+                )
         self.assertEqual(self.original.read_bytes(), b"existing website must not change")
         self.assertFalse(
             any("--nginx" in command or "setenforce" in command or "prune" in command for command in commands)
         )
+
+
+class CloudflareRealIpTest(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory(prefix="standalone-real-ip-test-")
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.state = root / "state"
+        self.site = root / "quangit-standalone.conf"
+        self.private = self.state / "private"
+        self.private.mkdir(parents=True, mode=0o700)
+        self.include = self.state / "acme" / real_ip.INCLUDE
+        self.include.parent.mkdir()
+        self.include.write_bytes(real_ip.EMPTY_CONFIG)
+        self.site.write_text("owned vhost\n")
+        owner = {"domain": "app.example.com", "commit": SHA, "site": str(self.site)}
+        receipt = {
+            **owner,
+            "status": "ready-https",
+            "cloudflareRealIp": {
+                "binary": "/usr/sbin/nginx",
+                "siteSha256": hashlib.sha256(self.site.read_bytes()).hexdigest(),
+            },
+        }
+        for name, data in (("owner", owner), ("receipt", receipt)):
+            ingress.private_new(self.private / (name + ".json"), json.dumps(data).encode())
+        self.feed = {"success": True, "result": {"ipv4_cidrs": ["104.16.0.0/13"], "ipv6_cidrs": ["2606:4700::/32"]}}
+        sites = patch.dict(real_ip.SITES, {"/usr/sbin/nginx": self.site})
+        sites.start()
+        self.addCleanup(sites.stop)
+
+    def refresh(self, addresses, reload_nginx):
+        answers = [(None, None, None, None, (address, 443)) for address in addresses]
+        with patch.object(real_ip, "fetch_networks", return_value=real_ip.parse_feed(json.dumps(self.feed))), patch.object(
+            real_ip.socket, "getaddrinfo", return_value=answers
+        ), patch.object(real_ip, "nginx", reload_nginx):
+            return real_ip.refresh(self.state)
+
+    def test_cloudflare_dns_enables_exact_trust_and_direct_dns_removes_it(self):
+        reload_nginx = MagicMock()
+        addresses = ("104.17.0.1", "2606:4700::1")
+        self.assertEqual(self.refresh(addresses, reload_nginx), "active")
+        self.assertIn(b"real_ip_header CF-Connecting-IP;", self.include.read_bytes())
+        self.assertIn(b"set_real_ip_from 2606:4700::/32;", self.include.read_bytes())
+        self.assertEqual(self.refresh(addresses, reload_nginx), "unchanged")
+        self.assertEqual(reload_nginx.call_count, 2)
+        self.assertEqual(self.refresh(("104.17.0.1", "1.1.1.1"), reload_nginx), "direct")
+        self.assertEqual(self.include.read_bytes(), real_ip.EMPTY_CONFIG)
+        self.site.write_text("changed by operator\n")
+        with self.assertRaisesRegex(ValueError, "ownership changed"):
+            self.refresh(addresses, reload_nginx)
+        self.assertEqual(reload_nginx.call_count, 4)
+
+    def test_rejects_unsafe_provider_feed_and_restores_include_on_reload_failure(self):
+        unsafe = {"success": True, "result": {**self.feed["result"], "ipv4_cidrs": ["0.0.0.0/0"]}}
+        with self.assertRaisesRegex(ValueError, "Unsafe Cloudflare network"):
+            real_ip.parse_feed(json.dumps(unsafe))
+        reload_nginx = MagicMock(side_effect=[None, subprocess.CalledProcessError(1, "nginx"), None, None])
+        with self.assertRaises(subprocess.CalledProcessError):
+            self.refresh(("104.17.0.1",), reload_nginx)
+        self.assertEqual(self.include.read_bytes(), real_ip.EMPTY_CONFIG)
+        self.assertFalse((self.private / "cloudflare-real-ip.applied").exists())
 
 
 class NginxHostnameHashTest(unittest.TestCase):
