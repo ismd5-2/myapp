@@ -206,6 +206,25 @@ private mode 0600 outside the checkout. AWS journal capture and rollback preserv
 the policy or its prior absence. Actual install/upgrade still requires a bound preview,
 maintenance approval, signed packages and the existing recovery checks.
 
+## Cloudflare visitor IP on a managed vhost
+
+A root-owned host policy can select one existing QuangIT reverse proxy using
+`"cloudflareRealIp": {"domain":"example.com","file":"/etc/nginx/conf.d/example.conf"}`.
+The file must already be loaded by system Nginx, inside an approved config root,
+and contain one matching server with a single server-level forwarded IP header.
+Provisioning enables `quangit-nginx-cloudflare-real-ip.timer`. The root-only helper
+refreshes the public IPv4 and IPv6 ranges from the Cloudflare IPs API every six
+hours. An operator can run the timer's service once for immediate refresh and
+inspect its status with systemd.
+
+The selected vhost only accepts CF-Connecting-IP from a TCP peer in those ranges.
+It sends the resulting client address to QuangIT in X-Forwarded-For. The app
+expects the local Nginx hop to be trusted. A request from a direct peer uses its
+connection address. The helper runs the existing origin probes, checks Nginx
+syntax, and verifies the new workers after reload. It restores the prior vhost
+and include if postflight fails. Timeout or invalid provider data leaves the
+last validated list on disk.
+
 ## Draft formatting and syntax checks (1.79.0)
 
 Canonical destination: /admin?tab=core&coreTab=nginx. Legacy /admin?tab=nginx redirects.

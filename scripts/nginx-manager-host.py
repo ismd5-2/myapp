@@ -5,6 +5,7 @@ import contextlib
 import datetime
 import fcntl
 import hashlib
+import ipaddress
 import json
 import os
 import re
@@ -17,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import urllib.request
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -36,6 +38,9 @@ HTTPS_UNIT = 'quangit-nginx-https-renew'
 HTTPS_MARKER = '# QUANGIT NGINX MANAGER HTTPS v1'
 CERTBOT = '/usr/bin/certbot'
 HTTPS_LIMIT = 40
+CLOUDFLARE_IPS = 'https://api.cloudflare.com/client/v4/ips'
+CLOUDFLARE_REAL_IP_UNIT = 'quangit-nginx-cloudflare-real-ip'
+CLOUDFLARE_REAL_IP_MARKER = '# QuangIT managed Cloudflare client IP'
 
 
 def fail(code):
@@ -1250,6 +1255,173 @@ def origin_probes():
     fail('configuration_postflight_failed')
 
 
+def cloudflare_real_ip_policy(cfg):
+    value = cfg.get('cloudflareRealIp')
+    if value is None or value is False:
+        return None
+    if (not isinstance(value, dict) or set(value) != {'domain', 'file'}
+            or not isinstance(value['file'], str) or len(value['file']) > 512
+            or not re.fullmatch(r'/[a-zA-Z0-9._/-]+\.conf', value['file'])
+            or cfg.get('existingConfig') is not True or cfg.get('config') is not True):
+        fail('cloudflare_real_ip_policy_invalid')
+    return https_domain(value['domain']), Path(value['file'])
+
+
+def cloudflare_real_ip_include(payload):
+    if not isinstance(payload, dict) or payload.get('success') is not True or not isinstance(payload.get('result'), dict):
+        fail('cloudflare_ip_feed_invalid')
+    ranges = []
+    for version in (4, 6):
+        values = payload['result'].get(f'ipv{version}_cidrs')
+        if not isinstance(values, list) or not 1 <= len(values) <= 256:
+            fail('cloudflare_ip_feed_invalid')
+        try:
+            networks = [ipaddress.ip_network(line) for line in values if isinstance(line, str)]
+        except ValueError:
+            fail('cloudflare_ip_feed_invalid')
+        if len(networks) != len(values) or any(
+                n.version != version or not n.is_global or n.prefixlen < (8 if version == 4 else 16) for n in networks):
+            fail('cloudflare_ip_feed_invalid')
+        ranges.extend(sorted(set(networks)))
+    return (CLOUDFLARE_REAL_IP_MARKER + '\n' + ''.join(f'set_real_ip_from {n};\n' for n in ranges)
+            + 'real_ip_header CF-Connecting-IP;\nreal_ip_recursive off;\n')
+
+
+def fetch_cloudflare_real_ip_include():
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        with opener.open(CLOUDFLARE_IPS, timeout=8) as response:
+            if response.geturl() != CLOUDFLARE_IPS:
+                fail('cloudflare_ip_feed_redirect')
+            raw = response.read(16385)
+        if len(raw) > 16384:
+            fail('cloudflare_ip_feed_invalid')
+        return cloudflare_real_ip_include(json.loads(raw))
+    except (OSError, json.JSONDecodeError, UnicodeError):
+        fail('cloudflare_ip_feed_unavailable')
+
+
+def cloudflare_real_ip_vhost(content, domain, include):
+    # Recognize the standalone and migrated vhost layout. Leave ambiguous,
+    # shared or custom proxy policies to Nginx Manager's normal config workflow.
+    blocks = []
+    for opening in re.finditer(r'(?m)^server[ \t]*\{[ \t]*\n', content):
+        closing = re.search(r'(?m)^\}[ \t]*(?:#.*)?$', content[opening.end():])
+        if not closing:
+            fail('cloudflare_real_ip_vhost_unsupported')
+        end = opening.end() + closing.start()
+        block = content[opening.end():end]
+        names = re.findall(r'(?m)^([ \t]+)server_name[ \t]+([^;\n]+);', block)
+        if any(domain in name.split() for _, name in names) and re.search(r'\bproxy_pass[ \t]+', block):
+            if len(names) != 1 or names[0][1].strip() != domain:
+                fail('cloudflare_real_ip_vhost_unsupported')
+            blocks.append((opening.end(), end, block, names[0][0]))
+    if len(blocks) != 1:
+        fail('cloudflare_real_ip_vhost_unsupported')
+    start, end, block, indent = blocks[0]
+    forwarded = list(re.finditer(r'(?im)^([ \t]+)proxy_set_header[ \t]+X-Forwarded-For[ \t]+([^;\n]+);[ \t]*$', block))
+    if (len(forwarded) != 1 or forwarded[0][1] != indent
+            or forwarded[0][2].strip() not in ('$proxy_add_x_forwarded_for', '$remote_addr')
+            or re.search(r'(?m)^[ \t]*(?:set_real_ip_from|real_ip_header|real_ip_recursive)[ \t]+', block)):
+        fail('cloudflare_real_ip_vhost_conflict')
+    header = forwarded[0]
+    managed = f'{indent}include {include};\n'
+    if block.count(managed) > 1 or (str(include) in block and managed not in block):
+        fail('cloudflare_real_ip_vhost_conflict')
+    prefix = '' if managed in block else managed
+    block = block[:header.start()] + prefix + indent + 'proxy_set_header X-Forwarded-For $remote_addr;' + block[header.end():]
+    return content[:start] + block + content[end:]
+
+
+def apply_cloudflare_real_ip(item, domain, vhost, include, receipt):
+    _, dump = command([item['binary'], '-T', '-c', item['config']], limit=1048576)
+    if f'# configuration file {vhost}:' not in dump.splitlines():
+        fail('cloudflare_real_ip_vhost_not_loaded')
+    old_config = read(vhost, 65536)
+    new_config = cloudflare_real_ip_vhost(old_config, domain, include)
+    old_ranges = read(include, 16384) if include.exists() else None
+    if old_ranges is not None and not old_ranges.startswith(CLOUDFLARE_REAL_IP_MARKER + '\n'):
+        fail('cloudflare_real_ip_include_conflict')
+    new_ranges = fetch_cloudflare_real_ip_include()
+    digests = {'site': domain, 'vhost': digest(new_config), 'ranges': digest(new_ranges)}
+    if old_config == new_config and old_ranges == new_ranges and receipt.exists() and json.loads(read(receipt)) == digests:
+        return 'current'
+    previous_workers = worker_ids(item)
+    if not previous_workers:
+        fail('configuration_postflight_failed')
+    origin_probes()
+    try:
+        if old_ranges != new_ranges:
+            write_config(include, new_ranges)
+        if old_config != new_config:
+            write_config(vhost, new_config)
+        if not test_config(item)['valid']:
+            fail('configuration_test_failed')
+        command(['systemctl', 'reload', 'nginx'])
+        config_postflight(item, new_config, True, previous_workers)
+        save(receipt, digests)
+    except Exception:
+        if old_config != new_config:
+            write_config(vhost, old_config)
+        if old_ranges is None:
+            include.unlink(missing_ok=True)
+        elif old_ranges != new_ranges:
+            write_config(include, old_ranges)
+        if test_config(item)['valid']:
+            command(['systemctl', 'reload', 'nginx'])
+        raise
+    return 'applied'
+
+
+def refresh_cloudflare_real_ip():
+    if os.geteuid() != 0 or Path(__file__).resolve() != INSTALLED:
+        fail('cloudflare_real_ip_requires_installed_helper')
+    trusted(INSTALLED)
+    selection = cloudflare_real_ip_policy(policy())
+    if selection is None:
+        return 'disabled'
+    path = '/tmp/quangit-deploy.lock'
+    with os.fdopen(os.open(path, os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600), 'a') as deploy_lock:
+        stat_info = os.fstat(deploy_lock.fileno())
+        if stat_info.st_uid != 0 or not stat.S_ISREG(stat_info.st_mode):
+            fail('cloudflare_real_ip_invalid_lock')
+        fcntl.flock(deploy_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        with open(trusted(state() / 'mutation.lock', missing=True), 'a') as mutation:
+            fcntl.flock(mutation, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            if selection != cloudflare_real_ip_policy(policy()):
+                fail('cloudflare_real_ip_policy_changed')
+            domain, vhost = selection
+            item = instance('system')
+            if item['state'] != 'active' or not item['capabilities'].get('write'):
+                fail('cloudflare_real_ip_unavailable')
+            config_target({'path': str(vhost), 'existingConfig': True}, item)
+            key = digest(domain)[:20]
+            include = trusted(Path('/etc/nginx') / f'quangit-cloudflare-real-ip-{key}.inc', missing=True)
+            receipt = trusted(state() / f'cloudflare-real-ip-{key}.applied', missing=True)
+            return apply_cloudflare_real_ip(item, domain, vhost, include, receipt)
+
+
+def cloudflare_real_ip_timer():
+    service = (CLOUDFLARE_REAL_IP_MARKER + '\n[Unit]\nDescription=Refresh Cloudflare client IP trust for QuangIT Nginx\n'
+               'After=network-online.target nginx.service\nWants=network-online.target\n\n[Service]\n'
+               f'Type=oneshot\nUMask=0077\nTimeoutStartSec=90\nExecStart=/usr/bin/python3 {INSTALLED} --cloudflare-real-ip\n')
+    timer = (CLOUDFLARE_REAL_IP_MARKER + '\n[Unit]\nDescription=Refresh QuangIT Cloudflare IP ranges\n\n'
+             '[Timer]\nOnActiveSec=2min\nOnCalendar=*-*-* 0/6:00:00\nPersistent=true\n\n'
+             '[Install]\nWantedBy=timers.target\n')
+    changed = False
+    for suffix, content in (('.service', service), ('.timer', timer)):
+        path = trusted(HTTPS_UNITS / (CLOUDFLARE_REAL_IP_UNIT + suffix), missing=True)
+        current = read(path) if path.exists() else None
+        if current is not None and not current.startswith(CLOUDFLARE_REAL_IP_MARKER + '\n'):
+            fail('cloudflare_real_ip_unit_conflict')
+        if current != content:
+            write_config(path, content)
+            changed = True
+    if changed:
+        command(['systemctl', 'daemon-reload'])
+    command(['systemctl', 'enable', '--now', CLOUDFLARE_REAL_IP_UNIT + '.timer'])
+
+
 def dnf_packages(item, action):
     try:
         import dnf
@@ -2013,6 +2185,8 @@ def provision():
     if len(json.dumps(cfg).encode()) > 32768:
         fail('provision_policy_budget')
     changed = cfg != before
+    if cloudflare_real_ip_policy(cfg):
+        cloudflare_real_ip_timer()
     if changed:
         save(POLICY, cfg)
     return {'version': VERSION, 'status': 'provisioned', 'changed': changed,
@@ -2042,6 +2216,16 @@ def main():
                 return int(https_renew_all() != 0)
             except Exception:
                 print('https_renewal_unavailable', file=sys.stderr)
+                return 1
+        if len(sys.argv) == 2 and sys.argv[1] == '--cloudflare-real-ip':
+            try:
+                print(json.dumps({'status': refresh_cloudflare_real_ip()}))
+                return 0
+            except BlockingIOError:
+                print(json.dumps({'status': 'busy'}))
+                return 0
+            except Exception as error:
+                print(json.dumps({'error': str(error) if isinstance(error, ValueError) else 'cloudflare_real_ip_failed'}))
                 return 1
         if len(sys.argv) == 2 and sys.argv[1] == '--blocklist-counter':
             collect_blocklist()
