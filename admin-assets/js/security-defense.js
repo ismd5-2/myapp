@@ -51,6 +51,8 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   const readController = new AbortController();
   const request = async (url, options = {}) => {
     const read = ["GET", "HEAD"].includes(String(options.method || "GET").toUpperCase());
+    if (!read && (!(await App.ensureRecentAuth({ sensitive: true, signal: readController.signal })) || destroyed))
+      throw new DOMException("Cancelled", "AbortError");
     const data = (
       await App.request(
         url,
@@ -275,11 +277,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
             const minutes = Number(value);
             if (!Number.isInteger(minutes) || minutes > 1440 || minutes < (gate.active ? 0 : 1))
               throw Error(App.t("errors.validation"));
-            if (
-              !(await App.confirm([label, button.textContent, minutes ? minutes + " min" : ""].join(" "))) ||
-              !(await App.ensureRecentAuth())
-            )
-              return;
+            if (!(await App.confirm([label, button.textContent, minutes ? minutes + " min" : ""].join(" ")))) return;
             await request("/api/admin/security-defense/emergency/" + gate.feature, {
               method: "PUT",
               body: { minutes, revision: gate.revision }
@@ -287,7 +285,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
             notify(label + " · " + button.textContent);
             await load();
           } catch (error) {
-            notify(error.message, true);
+            if (error.name !== "AbortError") notify(error.message, true);
           }
         };
         row.append(button);
@@ -743,11 +741,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
                 label: App.t("frontend.security_defense.release"),
                 action: async () => {
                   try {
-                    if (
-                      !(await App.confirm(App.t("frontend.security_defense.release") + " · " + item.ip)) ||
-                      !(await App.ensureRecentAuth())
-                    )
-                      return;
+                    if (!(await App.confirm(App.t("frontend.security_defense.release") + " · " + item.ip))) return;
                     await request("/api/admin/security-defense/quarantine/release", {
                       method: "POST",
                       body: { ip: item.ip, expectedId: String(item._id), expectedRevision: item.revision || 0 }
@@ -755,7 +749,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
                     notify(App.t("frontend.security_defense.ip_released"));
                     await refreshAll(false);
                   } catch (error) {
-                    notify(error.message, true);
+                    if (error.name !== "AbortError") notify(error.message, true);
                   }
                 }
               }
@@ -824,12 +818,12 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
           try {
             const url = "/api/admin/security-defense/events/" + item._id + "/action";
             const scope = await request(url);
-            if (!(await App.confirm(label + " · " + scope.target)) || !(await App.ensureRecentAuth())) return;
+            if (!(await App.confirm(label + " · " + scope.target))) return;
             await request(url, { method: "POST", body: scope });
             notify(label + " · " + scope.target);
             await refreshAll(false);
           } catch (error) {
-            notify(error.message, true);
+            if (error.name !== "AbortError") notify(error.message, true);
           } finally {
             button.disabled = false;
           }
@@ -933,7 +927,6 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     limitsGrid.querySelectorAll("input").forEach(control => (control.readOnly = true));
     try {
       if (previousPolicy.value && !(await App.confirm(previousPolicy.selectedOptions[0].textContent))) return;
-      if (!(await App.ensureRecentAuth())) return;
       const settings = await request("/api/admin/security-defense/request-limits", {
         method: "PUT",
         body: {
@@ -948,7 +941,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
       App.editors.close(limitsForm);
       notify(App.t("security_defense.request_limits_saved"));
     } catch (error) {
-      notify(error.message, true);
+      if (error.name !== "AbortError") notify(error.message, true);
     } finally {
       saveLimits.disabled = false;
       defaultsButton.disabled = false;
@@ -979,7 +972,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
       notify(App.t("frontend.security_defense.defense_policy_saved"));
       await refreshAll(true);
     } catch (error) {
-      notify(error.message, true);
+      if (error.name !== "AbortError") notify(error.message, true);
     } finally {
       saveLocal.disabled = false;
     }
@@ -992,7 +985,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
       notify(App.t("frontend.security_defense.traffic_baseline_reset"));
       await refreshAll(false);
     } catch (error) {
-      notify(error.message, true);
+      if (error.name !== "AbortError") notify(error.message, true);
     }
   });
 
@@ -1019,7 +1012,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
       notify(App.t("frontend.security_defense.cloudflare_settings_saved"));
       await refreshAll(true);
     } catch (error) {
-      notify(error.message, true);
+      if (error.name !== "AbortError") notify(error.message, true);
     } finally {
       saveCf.disabled = false;
     }
@@ -1031,7 +1024,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
       const result = await request("/api/admin/security-defense/cloudflare/test", { method: "POST", body: {} });
       notify(App.t("frontend.security_defense.cloudflare_connected_security_level") + result.securityLevel);
     } catch (error) {
-      notify(error.message, true);
+      if (error.name !== "AbortError") notify(error.message, true);
     } finally {
       testCf.disabled = false;
     }
@@ -1063,7 +1056,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
       );
       await refreshAll(true);
     } catch (error) {
-      notify(error.message, true);
+      if (error.name !== "AbortError") notify(error.message, true);
     } finally {
       if (current) updateProvider(current.cloudflare);
     }
@@ -1088,7 +1081,7 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
       notify(App.t("frontend.security_defense.ip_quarantined"));
       await refreshAll(false);
     } catch (error) {
-      notify(error.message, true);
+      if (error.name !== "AbortError") notify(error.message, true);
     } finally {
       submitQ.disabled = false;
     }

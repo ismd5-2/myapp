@@ -6,7 +6,133 @@
     n.className = cls;
     return n;
   };
-  window.ensureRecentAdminAuth = async () => {
+  let pendingAction;
+  async function verifyAction(signal) {
+    const api = async (path, body) =>
+      (
+        await App.request("/api/auth/admin-access/action/" + path, {
+          method: body ? "POST" : "GET",
+          body,
+          signal
+        })
+      ).data;
+    const status = await api("status");
+    if (signal?.aborted) return false;
+    if (status.recent) return true;
+    const passkey = status.passkey && window.isSecureContext && window.SimpleWebAuthnBrowser?.browserSupportsWebAuthn();
+    if (!passkey && !status.twoFactor) {
+      App.toast(App.t("admin_device.action_setup"), true);
+      return false;
+    }
+    const form = node("div", "", "text-start");
+    const password = node("input", "", "form-control mb-3");
+    const code = node("input", "", "form-control");
+    const methods = node("select", "", "form-select mb-4");
+    const fields = node("div");
+    form.append(node("p", App.t("admin_device.action_hint")));
+    if (passkey) methods.append(new Option(App.t("admin_device.passkey"), "passkey"));
+    if (status.twoFactor) {
+      methods.append(new Option(App.t("admin_device.action_totp"), "totp"));
+      password.type = "password";
+      password.autocomplete = "current-password";
+      password.maxLength = 128;
+      code.autocomplete = "one-time-code";
+      code.inputMode = "numeric";
+      code.maxLength = 6;
+      for (const [control, title] of [
+        [password, App.t("password")],
+        [code, App.t("auth.reauth_code")]
+      ]) {
+        const label = node("label", title, "form-label d-block");
+        label.append(control);
+        fields.append(label);
+      }
+    }
+    if (methods.options.length > 1) {
+      methods.setAttribute("aria-label", App.t("admin_device.action_method"));
+      form.append(methods);
+    }
+    const sync = () => {
+      fields.hidden = methods.value !== "totp";
+      password.value = code.value = "";
+    };
+    sync();
+    methods.addEventListener("change", sync);
+    form.append(fields);
+    const close = () => {
+      if (Swal.getPopup()?.contains(form)) Swal.close();
+    };
+    signal?.addEventListener("abort", close, { once: true });
+    const off = App.onPageCleanup?.(close);
+    try {
+      let verified = false;
+      let dismiss;
+      const dismissed = new Promise(resolve => {
+        dismiss = () => resolve({ isConfirmed: false });
+      });
+      const answer = await Promise.race([
+        Swal.fire({
+          willClose: () => {
+            if (!verified) dismiss();
+          },
+          title: App.t("frontend.admin_operations.confirm_your_identity"),
+          html: form,
+          target: document.querySelector(".modal.show") || document.body,
+          heightAuto: false,
+          allowOutsideClick: false,
+          showCancelButton: true,
+          showLoaderOnConfirm: true,
+          buttonsStyling: false,
+          customClass: { confirmButton: "btn btn-primary", cancelButton: "btn btn-light" },
+          confirmButtonText: App.t("admin_device.verify"),
+          cancelButtonText: App.t("common.cancel"),
+          preConfirm: async () => {
+            const active = () => !signal?.aborted && Swal.getPopup()?.contains(form);
+            try {
+              const method = methods.value;
+              let proof;
+              if (method === "passkey") {
+                const options = await api("passkey/options", {});
+                if (!active()) return false;
+                const response = await SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: options.options });
+                proof = { method, challengeId: options.challengeId, response };
+              } else proof = { method, currentPassword: password.value, code: code.value.trim() };
+              if (!active()) return false;
+              const result = await api("verify", proof);
+              verified = active() && result.recent === true;
+              return verified;
+            } catch (error) {
+              if (active()) {
+                Swal.showValidationMessage(" ");
+                Swal.getValidationMessage().textContent = error.status
+                  ? error.message
+                  : App.t("admin_device.passkey_failed");
+              }
+              return false;
+            }
+          }
+        }),
+        dismissed
+      ]);
+      return !signal?.aborted && answer.isConfirmed && answer.value === true;
+    } finally {
+      password.value = code.value = "";
+      signal?.removeEventListener("abort", close);
+      off?.();
+    }
+  }
+  window.ensureRecentAdminAuth = async ({ sensitive = false, signal } = {}) => {
+    if (signal?.aborted) return false;
+    if (sensitive) {
+      // A second action must be initiated again, not dispatched by another dialog.
+      if (pendingAction) return false;
+      try {
+        pendingAction = verifyAction(signal);
+        return await pendingAction;
+      } finally {
+        pendingAction = null;
+      }
+    }
     const { data } = await App.request("/api/auth/admin-access/status");
     if (data.verified) return true;
     App.toast(App.t("admin_device.required"), true);

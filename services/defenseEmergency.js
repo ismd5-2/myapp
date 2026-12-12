@@ -25,30 +25,30 @@ async function change(req) {
   )
     throw new AppError(400, "errors.validation");
   const until = minutes ? Date.now() + minutes * 60000 : 0;
-  return audit.operation(
+  await audit.transaction(
     req,
     {
       action: minutes ? "security.emergency_pause" : "security.emergency_resume",
       resource: "security",
       target: feature,
-      metadata: { until, revision }
+      metadata: { until, revision, outcome: "succeeded" }
     },
-    async () => {
+    async ({ session, afterCommit }) => {
       try {
         const result = await Config.updateOne(
           { key: key(feature), "value.revision": revision || { $exists: false } },
           { $set: { value: { revision: revision + 1, until }, type: "object", public: false }, $inc: { revision: 1 } },
-          { upsert: revision === 0 }
+          { upsert: revision === 0, session }
         );
         if (!result.matchedCount && !result.upsertedCount) throw new AppError(409, "errors.conflict");
       } catch (error) {
         if (error.code === 11000) throw new AppError(409, "errors.conflict");
         throw error;
       }
-      await config.refresh();
-      return state(feature);
+      afterCommit(() => config.refresh());
     }
   );
+  return state(feature);
 }
 function comparison(history, markers) {
   const samples = history.filter(s => Number.isFinite(s.errorRate) && s.requests > 0);

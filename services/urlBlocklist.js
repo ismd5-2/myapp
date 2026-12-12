@@ -43,7 +43,7 @@ let edgeReviewRun;
 let nextEdgeReview = 0;
 let retentionReview;
 let nextRetentionReview = 0;
-const edgeReviewInterval = 15 * 60000;
+const edgeReviewInterval = edge.reviewInterval;
 let transitionCursor = 0;
 
 const namespace = "security-url-blocklist";
@@ -1497,12 +1497,12 @@ function publicDelivery(row, revision, nginxVerification) {
   } else if (state === "configured" && nginxVerification?.state === "unavailable") {
     state = "awaiting_verification";
     error = "nginx_live_unavailable";
-  } else if (row.layer === "cloudflare" && state === "configured" && edgeReviewEnabled()) {
+  } else if (row.layer === "cloudflare" && state === "configured") {
     const connection = cfConnection.settings();
     if (connection.zoneId && row.target !== connection.zoneId) {
       state = "drift";
       error = "zone_changed";
-    } else if (Date.now() - new Date(row.checkedAt || 0).getTime() > 2 * edgeReviewInterval) {
+    } else if (edge.readbackStale(row.checkedAt)) {
       state = "awaiting_verification";
       error = "edge_readback_stale";
     }

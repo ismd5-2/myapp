@@ -95,7 +95,7 @@ function settings() {
   };
 }
 
-async function updateSettings(input = {}) {
+async function updateSettings(input = {}, tx = null) {
   const current = settings();
   const next = {
     enabled: input.enabled === undefined ? current.enabled : input.enabled === true,
@@ -136,20 +136,23 @@ async function updateSettings(input = {}) {
   if (next.allowlist.length > 200 || next.allowlist.some(value => !net.isIP(value)))
     throw new AppError(400, "errors.validation");
 
-  await config.setMany([
-    { key: "security_defense_enabled", value: next.enabled, type: "boolean" },
-    { key: "security_defense_auto_local", value: next.autoLocal, type: "boolean" },
-    { key: "security_defense_per_ip_rps", value: next.perIpRps, type: "number" },
-    { key: "security_defense_global_rps", value: next.globalRps, type: "number" },
-    { key: "security_defense_quarantine_minutes", value: next.quarantineMinutes, type: "number" },
-    { key: "security_defense_recovery_minutes", value: next.recoveryMinutes, type: "number" },
-    { key: "security_defense_suspicious_score", value: next.suspiciousScore, type: "number" },
-    { key: "security_defense_throttle_score", value: next.throttleScore, type: "number" },
-    { key: "security_defense_quarantine_score", value: next.quarantineScore, type: "number" },
-    { key: "security_defense_critical_score", value: next.criticalScore, type: "number" },
-    { key: "security_defense_allowlist", value: next.allowlist, type: "array" }
-  ]);
-  return settings();
+  await config.setMany(
+    [
+      { key: "security_defense_enabled", value: next.enabled, type: "boolean" },
+      { key: "security_defense_auto_local", value: next.autoLocal, type: "boolean" },
+      { key: "security_defense_per_ip_rps", value: next.perIpRps, type: "number" },
+      { key: "security_defense_global_rps", value: next.globalRps, type: "number" },
+      { key: "security_defense_quarantine_minutes", value: next.quarantineMinutes, type: "number" },
+      { key: "security_defense_recovery_minutes", value: next.recoveryMinutes, type: "number" },
+      { key: "security_defense_suspicious_score", value: next.suspiciousScore, type: "number" },
+      { key: "security_defense_throttle_score", value: next.throttleScore, type: "number" },
+      { key: "security_defense_quarantine_score", value: next.quarantineScore, type: "number" },
+      { key: "security_defense_critical_score", value: next.criticalScore, type: "number" },
+      { key: "security_defense_allowlist", value: next.allowlist, type: "array" }
+    ],
+    tx
+  );
+  return tx ? next : settings();
 }
 
 function normalizeIp(value) {

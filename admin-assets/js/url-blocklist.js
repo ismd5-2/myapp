@@ -26,8 +26,23 @@ window.renderUrlBlocklist = panel => {
     element.className = className;
     return element;
   };
-  const request = async (path = "", method = "GET", body, signal = life.signal) =>
-    (await App.request(endpoint + path, { method, body, signal })).data;
+  const request = async (path = "", method = "GET", body, signal = life.signal) => {
+    const preview = [
+      "/preview",
+      "/whitelist/preview",
+      "/bulk/preview",
+      "/import/preview",
+      "/suggestions/preview",
+      "/edge/inspect"
+    ].includes(path);
+    if (
+      method !== "GET" &&
+      !preview &&
+      (!(await App.ensureRecentAuth({ sensitive: true, signal })) || life.signal.aborted)
+    )
+      throw new DOMException("Cancelled", "AbortError");
+    return (await App.request(endpoint + path, { method, body, signal })).data;
+  };
   const report = error => {
     if (!life.signal.aborted && error?.name !== "AbortError") App.toast(error.message, true);
   };
@@ -458,7 +473,7 @@ window.renderUrlBlocklist = panel => {
 
   async function mutate(path, method, body, revision = data?.revision) {
     try {
-      if (!data || !(await App.ensureRecentAuth()) || life.signal.aborted) return;
+      if (!data || life.signal.aborted) return;
       const result = await request(path, method, { ...body, revision });
       App.toast(t(result?.revision ? "saved_autosync" : "saved"));
       await load();
@@ -596,6 +611,7 @@ window.renderUrlBlocklist = panel => {
       const summary = states.map(state =>
         t(state === "configured" ? (layer === "nginx" ? "nginx_configured" : "ruleset_configured") : state)
       );
+      if (entries.some(item => item.error === "edge_readback_stale")) summary.push(t("edge_readback_stale"));
       statusRow(
         getLayer(layer),
         summary.join(" · ") || t("dashboard_not_configured"),
@@ -1731,12 +1747,7 @@ window.renderUrlBlocklist = panel => {
       }
       const { site, revision } = viewed;
       const target = layer === "nginx" ? nodes.value : undefined;
-      if (
-        apply &&
-        (!(await App.confirm(t("confirm_edge", { layer: getLayer(layer), host: site, revision }))) ||
-          !(await App.ensureRecentAuth()))
-      )
-        return;
+      if (apply && !(await App.confirm(t("confirm_edge", { layer: getLayer(layer), host: site, revision })))) return;
       try {
         const item = await request("/edge/" + (apply ? "apply" : "check"), "POST", {
           site,

@@ -90,13 +90,15 @@ test(
       for (const lang of ["vi", "en"])
         for (const theme of ["light", "dark"])
           for (const width of [320, 390, 1280]) {
+            // Stop the previous authenticated page's polling before switching sessions.
+            await page.goto("about:blank");
             limiter.reset();
             const cookies = await page.cookies(base);
             for (const cookie of cookies.filter(item => item.name.startsWith("admin_device_")))
               await page.deleteCookie({ name: cookie.name, url: base });
             await page.setCookie({ name: "lang", value: lang, url: base });
             await page.evaluateOnNewDocument(mode => {
-              if (window === window.top) localStorage.setItem("data-bs-theme", mode);
+              if (window === window.top && location.href !== "about:blank") localStorage.setItem("data-bs-theme", mode);
             }, theme);
             await page.setViewport({ width, height: 850 });
             await login();
@@ -450,6 +452,16 @@ test(
       await page.$eval('[data-admin-access] button[type="button"]', button => button.click());
       await page.waitForSelector("[data-ui3-tracing-alerts]");
       assert.equal(await page.$("#admin-device-password"), null);
+      // Device enrollment alone cannot authorize a sensitive action.
+      const actionStatus = () =>
+        page.evaluate(async () => (await App.request("/api/auth/admin-access/action/status")).data);
+      assert.equal((await actionStatus()).recent, false);
+      const verification = page.evaluate(() => App.ensureRecentAuth({ sensitive: true }));
+      await page.waitForSelector(".swal2-confirm", { visible: true });
+      await page.click(".swal2-confirm");
+      assert.equal(await verification, true);
+      assert.equal((await actionStatus()).recent, true);
+      await page.waitForSelector(".swal2-popup", { hidden: true });
       await page.click("[data-admin-forget]");
       await page.waitForSelector(".swal2-confirm");
       await page.click(".swal2-confirm");

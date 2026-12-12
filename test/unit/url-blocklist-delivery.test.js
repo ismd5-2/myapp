@@ -12,6 +12,14 @@ const updates = require("../../services/systemUpdates");
 const realtime = require("../../services/realtime");
 const permissions = require("../../services/permissionEngine");
 
+test("Cloudflare readback must be valid and at most 30 minutes old even without auto reconciliation", () => {
+  const now = Date.UTC(2026, 11, 12);
+  const limit = now - 30 * 60000;
+  assert.equal(edge.readbackStale(new Date(limit), now), false);
+  for (const value of [new Date(limit - 1), null, undefined, "invalid", new Date(now + 1)])
+    assert.equal(edge.readbackStale(value, now), true);
+});
+
 const host = "www.example.test";
 const zone = "1".repeat(32);
 const root = "/zones/" + zone;

@@ -10,9 +10,9 @@
     if (!root.isConnected || root.dataset.ready) return;
     window.__adminPageCleanup?.();
     const previousAuth = App.ensureRecentAuth;
-    const adminAuth = async () => {
+    const adminAuth = async options => {
       await loadScript("/api/admin/assets/js/admin-operations.js");
-      return window.ensureRecentAdminAuth();
+      return window.ensureRecentAdminAuth(options);
     };
     App.ensureRecentAuth = adminAuth;
     root.dataset.ready = "1";

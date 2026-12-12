@@ -75,7 +75,7 @@ function settings() {
   };
 }
 
-async function update({ limits, revision, mode = "enforce", restoreRevision }) {
+async function update({ limits, revision, mode = "enforce", restoreRevision }, tx = null) {
   const saved = config.get(CONFIG_KEY) || {};
   if (!["enforce", "observe"].includes(mode)) throw new AppError(400, "errors.validation");
   if (restoreRevision !== undefined) {
@@ -123,12 +123,16 @@ async function update({ limits, revision, mode = "enforce", restoreRevision }) {
         $set: { value: nextValue, type: "object", public: false },
         $inc: { revision: 1 }
       },
-      { upsert: revision === 0, runValidators: true }
+      { upsert: revision === 0, runValidators: true, ...(tx && { session: tx.session }) }
     );
     if (!matchedCount && !upsertedCount) throw conflict();
   } catch (error) {
     if (error.code === 11000) throw conflict();
     throw error;
+  }
+  if (tx) {
+    tx.afterCommit(() => config.refresh());
+    return nextValue;
   }
   await config.refresh();
   return settings();

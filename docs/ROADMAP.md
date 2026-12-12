@@ -1,3 +1,7 @@
+## Nghiệm thu 1.106.5 · 13/12/2026
+
+Sau phát hành, kiểm tra SHA, health, readiness và trạng thái tác nhân. Dùng tài khoản thử đã có phương thức xác minh để kiểm tra Hủy, hết hạn và đổi phiên. Đối chiếu bản ghi yêu cầu và kết quả khi thao tác bên ngoài. Nếu chỉ có bản ghi yêu cầu, kiểm tra trạng thái đích trước khi quyết định thử lại. Kiểm tra phương án đăng nhập dự phòng trước khi thu hồi thiết bị cũ. Thống nhất thời hạn lưu ba nhóm nhật ký trước khi đổi cấu hình.
+
 ## Nghiệm thu 1.106.2 · 12/12/2026
 
 Cập nhật đồng bộ dịch vụ ứng dụng và tác nhân máy chủ để cùng đọc được phiên bản cấu hình. Đối chiếu nguồn CI, SHA của ứng dụng, lịch sử tác vụ và biên nhận thư sau triển khai. Nếu thiếu bằng chứng nguồn, kiểm tra trạng thái GitHub App và tác nhân. Giữ nguyên dữ liệu lịch sử, tránh phát lại hàng đợi thư. Không đổi repository hoặc quyền hiển thị trên Production để thử.

@@ -11,6 +11,13 @@ const router = express.Router();
 router.use(auth, admin);
 router.use("/url-blocklist", require("./urlBlocklist"));
 
+router.use((req, res, next) => {
+  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
+  if (!require("../services/adminPermissions").can(req.user, "security.write"))
+    throw new AppError(403, "errors.forbidden");
+  return require("../middleware/adminAction").requireAction(req, res, next);
+});
+
 router.get("/", async (req, res) => {
   const dashboard = await services.securityDefense.dashboard({
     limit: req.query.limit,
@@ -40,22 +47,25 @@ router.get("/", async (req, res) => {
   });
 });
 
-router.put("/emergency/:feature", require("../middleware/recentAuth"), async (req, res) => {
+router.put("/emergency/:feature", async (req, res) => {
   if (!require("../services/adminPermissions").can(req.user, "settings.write"))
     throw new AppError(403, "errors.forbidden");
   return res.apiSuccess(await require("../services/defenseEmergency").change(req));
 });
 
-router.put("/request-limits", require("../middleware/recentAuth"), async (req, res) => {
+router.put("/request-limits", async (req, res) => {
   const before = requestRateLimits.settings();
-  const settings = await requestRateLimits.update(req.body || {});
-  await services.audit.record(req, {
-    action: "security.request_limits_updated",
-    resource: "security",
-    before,
-    after: settings
-  });
-  return res.apiSuccess(settings);
+  await services.audit.transaction(
+    req,
+    after => ({
+      action: "security.request_limits_updated",
+      resource: "security",
+      before,
+      after
+    }),
+    tx => requestRateLimits.update(req.body || {}, tx)
+  );
+  return res.apiSuccess(requestRateLimits.settings());
 });
 
 for (const kind of ["quarantines", "events"]) {
@@ -74,54 +84,50 @@ for (const kind of ["quarantines", "events"]) {
 router.get("/events/:id/action", async (req, res) =>
   res.apiSuccess(await require("../services/defenseIncidents").action(req, false))
 );
-router.post("/events/:id/action", require("../middleware/recentAuth"), async (req, res) =>
+router.post("/events/:id/action", async (req, res) =>
   res.apiSuccess(await require("../services/defenseIncidents").action(req, true))
 );
 
 router.put("/settings", async (req, res) => {
   const before = services.securityDefense.settings();
-  const settings = await services.securityDefense.updateSettings(req.body || {});
-  await services.audit.record(req, {
-    action: "security.defense_settings",
-    resource: "security",
-    before,
-    after: settings
-  });
+  const settings = await services.audit.transaction(
+    req,
+    after => ({
+      action: "security.defense_settings",
+      resource: "security",
+      before,
+      after
+    }),
+    tx => services.securityDefense.updateSettings(req.body || {}, tx)
+  );
   return res.apiSuccess(settings);
 });
 
 router.put("/cloudflare", async (req, res) => {
-  const before = services.cloudflareDefense.settings();
-  const settings = await services.cloudflareDefense.update(req.body || {});
-  await services.audit.record(req, {
-    action: "security.cloudflare_settings",
-    resource: "security",
-    before,
-    after: settings,
-    metadata: { tokenUpdated: Boolean(req.body?.apiToken), tokenCleared: req.body?.clearToken === true }
-  });
-  return res.apiSuccess(settings);
+  return res.apiSuccess(await services.cloudflareDefense.update(req.body || {}, req));
 });
 
 router.post("/cloudflare/test", async (req, res) => {
-  const result = await services.cloudflareDefense.test();
-  await services.audit.record(req, {
-    action: "security.cloudflare_test",
-    resource: "security",
-    metadata: result
-  });
-  return res.apiSuccess(result);
+  return res.apiSuccess(
+    await services.audit.operation(req, { action: "security.cloudflare_test", resource: "security" }, () =>
+      services.cloudflareDefense.test()
+    )
+  );
 });
 
 router.post("/cloudflare/under-attack", async (req, res) => {
   if (typeof req.body?.enabled !== "boolean") throw new AppError(400, "errors.validation");
-  const result = await services.cloudflareDefense.setUnderAttack(req.body.enabled);
-  await services.audit.record(req, {
-    action: req.body.enabled ? "security.under_attack_enable" : "security.under_attack_disable",
-    resource: "security",
-    metadata: result
-  });
-  return res.apiSuccess(result);
+  const enabled = req.body.enabled;
+  return res.apiSuccess(
+    await services.audit.operation(
+      req,
+      {
+        action: enabled ? "security.under_attack_enable" : "security.under_attack_disable",
+        resource: "security"
+      },
+      () => services.cloudflareDefense.setUnderAttack(enabled)
+    )
+  );
 });
 
 router.post("/quarantine", async (req, res) => {
@@ -130,46 +136,54 @@ router.post("/quarantine", async (req, res) => {
   const minutes = Number(req.body?.minutes || 30);
   if (!Number.isFinite(minutes) || minutes < 1 || minutes > 1440) throw new AppError(400, "errors.validation");
   const mode = ["local", "managed_challenge", "block"].includes(req.body?.mode) ? req.body.mode : "local";
-  const item = await services.securityDefense.quarantine(ip, {
-    minutes,
-    mode,
-    reason: String(req.body?.reason || "Manual administrator quarantine").slice(0, 500),
-    source: "manual",
-    actor: req.user._id
-  });
-  await services.audit.record(req, {
-    action: "security.ip_quarantine",
-    resource: "security",
-    target: ip,
-    metadata: { minutes, mode: item.mode }
-  });
+  const item = await services.audit.operation(
+    req,
+    {
+      action: "security.ip_quarantine",
+      resource: "security",
+      target: ip,
+      metadata: { minutes, mode }
+    },
+    () =>
+      services.securityDefense.quarantine(ip, {
+        minutes,
+        mode,
+        reason: String(req.body?.reason || "Manual administrator quarantine").slice(0, 500),
+        source: "manual",
+        actor: req.user._id
+      })
+  );
   return res.apiSuccess(item, 201);
 });
 
-router.post("/quarantine/release", require("../middleware/recentAuth"), async (req, res) => {
+router.post("/quarantine/release", async (req, res) => {
   const ip = String(req.body?.ip || "").trim();
   if (!net.isIP(ip)) throw new AppError(400, "errors.validation");
-  const item = await services.securityDefense.release(ip, {
-    actor: req.user._id,
-    expectedId: req.body?.expectedId,
-    expectedRevision: req.body?.expectedRevision
-  });
-  if (!item) throw new AppError(404, "errors.not_found");
-  await services.audit.record(req, {
-    action: "security.ip_release",
-    resource: "security",
-    target: ip
-  });
+  await services.audit.operation(
+    req,
+    {
+      action: "security.ip_release",
+      resource: "security",
+      target: ip
+    },
+    async () => {
+      const item = await services.securityDefense.release(ip, {
+        actor: req.user._id,
+        expectedId: req.body?.expectedId,
+        expectedRevision: req.body?.expectedRevision
+      });
+      if (!item) throw new AppError(404, "errors.not_found");
+    }
+  );
   return res.apiSuccess({ ip });
 });
 
 router.post("/baseline/reset", async (req, res) => {
-  const result = await services.securityDefense.resetBaseline();
-  await services.audit.record(req, {
-    action: "security.baseline_reset",
-    resource: "security"
-  });
-  return res.apiSuccess(result);
+  return res.apiSuccess(
+    await services.audit.operation(req, { action: "security.baseline_reset", resource: "security" }, () =>
+      services.securityDefense.resetBaseline()
+    )
+  );
 });
 
 module.exports = router;

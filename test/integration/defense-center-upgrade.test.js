@@ -46,10 +46,82 @@ test(
     const session = user => services.auth.createSession(user, { get: () => "synthetic", ip: "127.0.0.1" });
     const auth = await session(admin);
     const api = await httpClient(base, auth.token);
+    await require("../helpers/admin-action")(auth.token);
     async function call(path, method, body) {
       const result = await api.request("/api/admin/" + path, method, body);
       assert.ok(result.status < 300, path + ": " + JSON.stringify(result.payload));
       return result.payload.data;
+    }
+    // Inject an unavailable journal. Neither a DB update nor an external request can escape.
+    const Audit = require("../../models/AuditLog");
+    const Config = require("../../models/Config");
+    const original = Audit.create;
+    const cf = services.cloudflareDefense;
+    const setUnderAttack = cf.setUnderAttack;
+    const editor = require("../../services/codeEditor");
+    const archive = editor.archive;
+    let exportsStarted = 0;
+    editor.archive = async () => {
+      exportsStarted++;
+      return Buffer.alloc(0);
+    };
+    let calls = 0;
+    cf.setUnderAttack = async () => {
+      calls++;
+      return { ok: true };
+    };
+    const before = await Config.findOne({ key: "security_defense_enabled" }).lean();
+    try {
+      Audit.create = async () => {
+        throw new Error("fixture audit failure");
+      };
+      const url = "/api/admin/security-defense";
+      assert.equal((await api.request(url + "/settings", "PUT", { enabled: false })).status, 503);
+      assert.deepEqual(await Config.findOne({ key: "security_defense_enabled" }).lean(), before);
+      assert.equal((await api.request(url + "/cloudflare/under-attack", "POST", { enabled: true })).status, 503);
+      assert.equal(calls, 0);
+      assert.equal((await api.request(url + "/cloudflare", "PUT", { escalationThreshold: 71 })).status, 503);
+      assert.equal(await Config.exists({ key: "security_cloudflare_escalation_threshold" }), null);
+      assert.equal((await api.request("/api/admin/code-editor/export")).status, 503);
+      assert.equal(exportsStarted, 0);
+      Audit.create = async function (row, ...args) {
+        if (row.action?.endsWith(".result")) throw new Error("fixture completion failure");
+        return original.call(this, row, ...args);
+      };
+      assert.equal((await api.request(url + "/cloudflare/under-attack", "POST", { enabled: true })).status, 200);
+      assert.equal(calls, 1);
+      assert.ok(await Audit.exists({ action: "security.under_attack_enable", "metadata.outcome": "admitted" }));
+    } finally {
+      editor.archive = archive;
+      Audit.create = original;
+      cf.setUnderAttack = setUnderAttack;
+    }
+    const edgeConfig = { escalationThreshold: 72, escalationMinutes: 120, escalateBlockedRequests: false };
+    await call("security-defense/cloudflare", "PUT", edgeConfig);
+    const recorded = await Audit.findOne({ action: "security.cloudflare_settings" }).lean();
+    for (const [field, value] of Object.entries(edgeConfig)) assert.equal(recorded.after[field], value);
+    assert.equal(recorded.before.escalationThreshold, 50);
+    const retention = require("../../services/retention");
+    const cleanup = require("../../services/retentionExecution");
+    for (const name of ["securityDefense", "systemLogs", "audit"]) {
+      const item = retention.DEFINITIONS[name];
+      const model = item.model();
+      const now = Date.now(),
+        expired = new Date(now - (item.defaultDays + 1) * 86400000);
+      const docs = [
+        { [item.field]: expired },
+        { [item.field]: expired, evidenceHoldUntil: new Date(now + 60000) },
+        { [item.field]: new Date(now - 3600000) }
+      ];
+      const ids = Object.values((await model.collection.insertMany(docs)).insertedIds);
+      const selection = retention.collectionFilter(item);
+      assert.deepEqual(
+        (await model.find({ ...selection, _id: { $in: ids } }).lean()).map(x => String(x._id)),
+        [String(ids[0])]
+      );
+      await cleanup.remove(model, { ...selection, _id: { $in: ids } }, () => {});
+      assert.equal(await model.countDocuments({ _id: { $in: ids } }), 2);
+      await model.deleteMany({ _id: { $in: ids } });
     }
     const studio = "error-pages/403-defense";
     const center = "security-defense";
@@ -214,7 +286,7 @@ test(
     }
     assert.ok(
       await require("../../models/AuditLog").exists({
-        action: "security.emergency_resume.result",
+        action: "security.emergency_resume",
         "metadata.outcome": "succeeded"
       })
     );

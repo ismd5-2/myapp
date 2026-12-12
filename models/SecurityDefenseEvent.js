@@ -19,6 +19,7 @@ const schema = new mongoose.Schema(
     path: { type: String, default: "", maxlength: 500 },
     score: { type: Number, default: 0 },
     message: { type: String, default: "", maxlength: 500 },
+    evidenceHoldUntil: { type: Date, default: null },
     metadata: { type: mongoose.Schema.Types.Mixed, default: {} }
   },
   { timestamps: true, versionKey: false }

@@ -171,7 +171,7 @@ async function set(key, value, type = "string", description = "", isPublic = fal
   return config;
 }
 
-async function setMany(entries = []) {
+async function setMany(entries = [], tx = null) {
   const normalized = [];
   for (const item of entries) {
     const key = normalizeKey(item.key);
@@ -200,10 +200,18 @@ async function setMany(entries = []) {
         },
         upsert: true
       }
-    }))
+    })),
+    tx ? { session: tx.session } : {}
   );
-  await refresh();
-  notifyCredentials(normalized.map(item => item.key));
+  const publish = async () => {
+    await refresh();
+    notifyCredentials(normalized.map(item => item.key));
+  };
+  if (tx) {
+    tx.afterCommit(publish);
+    return;
+  }
+  await publish();
   return Config.find({ key: { $in: normalized.map(item => item.key) } }).lean();
 }
 

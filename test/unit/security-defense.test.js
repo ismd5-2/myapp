@@ -94,7 +94,9 @@ test("security admin API is permission-gated and auditable", () => {
     'router.post("/baseline/reset"'
   ])
     assert.ok(router.includes(fragment), fragment);
-  assert.match(router, /services\.audit\.record/);
+  assert.match(router, /services\.audit\.transaction/);
+  assert.match(router, /services\.audit\.operation/);
+  assert.match(router, /requireAction/);
 });
 
 test("Metronic admin exposes the defense center and automatic cleanup", () => {
