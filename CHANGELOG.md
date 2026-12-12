@@ -1,3 +1,7 @@
+## 1.106.3 — 2026-12-12
+
+- Thêm `install.sh` ở thư mục gốc để cài từ mã nguồn GitHub trên Ubuntu 22.04/24.04 x86_64. Bộ cài chuẩn bị Docker và khóa cho bản cài mới, build ứng dụng, khởi động MongoDB và Redis nội bộ rồi xác nhận hệ thống sẵn sàng tới bước thiết lập quản trị viên.
+
 ## 1.106.2 — 2026-12-12
 
 - CI, Trung tâm tác vụ và email cập nhật kiểm tra repository và phiên bản cấu hình từ máy chủ. Các repository có cùng mã lượt chạy được theo dõi riêng. Khi không xác nhận được nguồn, hệ thống dừng ghi nhận kết quả mới cho nguồn đó.
