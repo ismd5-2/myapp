@@ -84,11 +84,17 @@ test("local purge requires grace and guard; pending deletion is visible and cann
   assert.equal(pending.purgePending, true);
   assert.equal(pending.purgeAllowed, true);
   await assert.rejects(() => store.recover(aged, async () => true), { statusCode: 404 });
+  const old = path.join(root, id + ".download.tar.gz");
+  const other = path.join(root, id + "1.download.tar.gz");
+  await fs.writeFile(old, "old");
+  await fs.writeFile(other, "other");
   await store.purge(aged, async (record, retry) => {
     assert.equal(retry, true);
     assert.equal(record.id, id);
   });
   assert.deepEqual((await store.list()).items, []);
+  await assert.rejects(fs.stat(old), { code: "ENOENT" });
+  assert.equal(await fs.readFile(other, "utf8"), "other");
   await assert.rejects(() => store.purge(aged, guard), { statusCode: 404 });
 });
 
@@ -98,7 +104,7 @@ test("fast archive requires signed, current recovery evidence and keeps protecte
   const ids = Array.from({ length: 4 }, (_, i) => "2044-01-0" + (i + 1) + "T00-00-00-000Z");
   const [oldest, recovering, lastVerified, newest] = ids;
   t.after(async () => {
-    for(const id of ids) await fs.rm(backup.backupDirectory(id),{recursive:true,force:true});
+    for (const id of ids) await fs.rm(backup.backupDirectory(id), { recursive: true, force: true });
   });
   const req = { user: { role: "admin", _id: "fixture" } };
   t.mock.method(require("../../services/secretKeyring"), "legacy", () => Buffer.alloc(32, 42));
@@ -172,31 +178,101 @@ test("both retention paths protect the last local recovery point after an offsit
   const backup = require("../../services/backup");
   const control = require("../../services/backupControl");
   const config = require("../../services/config");
-  const [old, good, broken] = [1,2,3].map(day => "2050-01-0"+day+"T00-00-00-000Z");
-  const database = {formatVersion:2, encoding:"mongodb-ejson", collections:[]};
-  const createdAt="2020-01-01T00:00:00Z";
-  for (const id of [old,good,broken]) {
-    const dir=backup.backupDirectory(id);
-    await fs.mkdir(path.join(dir,"mongodb"),{recursive:true});
-    await fs.writeFile(path.join(dir,"backup.json"),JSON.stringify({id,createdAt,database:id===broken?{}:database}));
-    await fs.writeFile(path.join(dir,"mongodb","manifest.json"), JSON.stringify(id===broken?{}:database));
+  const [old, good, broken] = [1, 2, 3].map(day => "2050-01-0" + day + "T00-00-00-000Z");
+  const database = { formatVersion: 2, encoding: "mongodb-ejson", collections: [] };
+  const createdAt = "2020-01-01T00:00:00Z";
+  for (const id of [old, good, broken]) {
+    const dir = backup.backupDirectory(id);
+    await fs.mkdir(path.join(dir, "mongodb"), { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "backup.json"),
+      JSON.stringify({ id, createdAt, database: id === broken ? {} : database })
+    );
+    await fs.writeFile(path.join(dir, "mongodb", "manifest.json"), JSON.stringify(id === broken ? {} : database));
   }
-  t.after(async()=>{ for(const id of [old,good,broken])await fs.rm(backup.backupDirectory(id), {recursive:true,force:true}); });
-  t.mock.method(config,"get",key=>key==="backup_last_verification"?{success:true,source:"offsite",id:broken}:null);
-  t.mock.method(require("../../services/operationLock"), "run", (_kind, work)=>work({assert(){}}));
-  t.mock.method(control,"canReplaceArchivedBackup", async id=>id===good);
-  t.mock.method(control,"verification",async id=> id===good?{result:{success:true,recoveryReady:true}}:null);
-  assert.equal((await backup.inspect(good)).restorable,true);
-  assert.deepEqual(backup.cleanupCandidates([{id:broken,createdAt},{id:good,createdAt,database},{id:old,createdAt,database}],Date.now()).map(x=>x.id), [old]);
-  const plan=await backup.cleanupPlan({before:Date.now(),keep:1});
-  assert.deepEqual(plan.candidates.map(x=>x.id),[old]);
-  let checks=0;
-  control.canReplaceArchivedBackup.mock.mockImplementation(async id=>id===good && ++checks===1);
-  await assert.rejects(backup.prune(1), {statusCode:409});
-  assert.equal((await backup.inspect(old)).exists,true);
-  control.canReplaceArchivedBackup.mock.mockImplementation(async id=>id===good);
-  assert.deepEqual((await backup.removeOlderThan(30)).ids,[old]);
-  assert.deepEqual(await backup.prune(1),[]);
-  assert.equal((await backup.inspect(good)).restorable,true);
-  assert.equal((await backup.inspect(broken)).exists,true);
+  t.after(async () => {
+    for (const id of [old, good, broken]) await fs.rm(backup.backupDirectory(id), { recursive: true, force: true });
+  });
+  t.mock.method(config, "get", key =>
+    key === "backup_last_verification" ? { success: true, source: "offsite", id: broken } : null
+  );
+  t.mock.method(require("../../services/operationLock"), "run", (_kind, work) => work({ assert() {} }));
+  t.mock.method(control, "canReplaceArchivedBackup", async id => id === good);
+  t.mock.method(control, "verification", async id =>
+    id === good ? { result: { success: true, recoveryReady: true } } : null
+  );
+  assert.equal((await backup.inspect(good)).restorable, true);
+  assert.deepEqual(
+    backup
+      .cleanupCandidates(
+        [
+          { id: broken, createdAt },
+          { id: good, createdAt, database },
+          { id: old, createdAt, database }
+        ],
+        Date.now()
+      )
+      .map(x => x.id),
+    [old]
+  );
+  const plan = await backup.cleanupPlan({ before: Date.now(), keep: 1 });
+  assert.deepEqual(
+    plan.candidates.map(x => x.id),
+    [old]
+  );
+  let checks = 0;
+  control.canReplaceArchivedBackup.mock.mockImplementation(async id => id === good && ++checks === 1);
+  await assert.rejects(backup.prune(1), { statusCode: 409 });
+  assert.equal((await backup.inspect(old)).exists, true);
+  control.canReplaceArchivedBackup.mock.mockImplementation(async id => id === good);
+  assert.deepEqual((await backup.removeOlderThan(30)).ids, [old]);
+  assert.deepEqual(await backup.prune(1), []);
+  assert.equal((await backup.inspect(good)).restorable, true);
+  assert.equal((await backup.inspect(broken)).exists, true);
+});
+
+test("undo restores checksummed database-only backups and refuses lost original components", async t => {
+  const backup = require("../../services/backup");
+  const id = "2051-01-01T00-00-00-000Z";
+  const dir = backup.backupDirectory(id);
+  const req = { user: { role: "admin", _id: "fixture" } };
+  t.mock.method(require("../../services/operationLock"), "run", (_kind, work) => work({ assert() {} }));
+  t.mock.method(require("../../services/systemTasks"), "observe", (_meta, work) => work());
+  t.mock.method(require("../../services/audit"), "record", async () => {});
+  const data = '{"_id":1}\n';
+  const database = {
+    formatVersion: 2,
+    encoding: "mongodb-ejson",
+    checksumAlgorithm: "sha256",
+    collections: [
+      {
+        name: "test",
+        documents: 1,
+        bytes: data.length,
+        sha256: require("node:crypto").createHash("sha256").update(data).digest("hex")
+      }
+    ]
+  };
+  await fs.mkdir(path.join(dir, "mongodb"), { recursive: true });
+  await fs.writeFile(path.join(dir, "backup.json"), JSON.stringify({ id, database }));
+  await fs.writeFile(path.join(dir, "mongodb", "manifest.json"), JSON.stringify(database));
+  await fs.writeFile(path.join(dir, "mongodb", "test.ndjson"), data);
+  const store = createStore(fixtureRoot);
+  t.mock.method(require("../../services/backupTransfer"), "reservedBytes", async () => 0);
+  const archive1 = await backup.archiveUnlocked(id);
+  const archive2 = await backup.archiveUnlocked(id);
+  assert.notEqual(archive1.path, archive2.path);
+  await archive1.cleanup();
+  await archive1.cleanup();
+  await assert.rejects(fs.stat(archive1.path), { code: "ENOENT" });
+  assert.ok((await fs.stat(archive2.path)).size > 0);
+  await archive2.cleanup();
+  const moved = await store.move(id);
+  const record = await trash.recover(req, moved.handle);
+  assert.equal(record.id, id);
+  assert.equal((await backup.inspect(id)).recoveryReady, false);
+  await fs.writeFile(path.join(dir, "files.tar.gz"), "file");
+  const next = await store.move(id);
+  await fs.unlink(path.join(fixtureRoot, ".backup-trash-" + next.handle, "files.tar.gz"));
+  await assert.rejects(trash.recover(req, next.handle), { statusCode: 409 });
 });

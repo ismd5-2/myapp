@@ -914,12 +914,26 @@ router.get("/backups", async (req, res) => {
 router.get("/backups/:id/download", async (req, res) => {
   const archive = await services.backup.archive(req.params.id);
   if (!archive) throw new AppError(404, "admin.backup_not_found");
-  await services.audit.record(req, {
-    action: "backup.download",
-    resource: "backup",
-    target: archive.id
-  });
-  return res.download(archive.path, archive.filename);
+  try {
+    await services.audit.record(req, { action: "backup.download", resource: "backup", target: archive.id });
+    if (res.destroyed) return;
+    await new Promise((resolve, reject) => {
+      const done = error => {
+        res.off("close", closed);
+        if (error) reject(error);
+        else resolve();
+      };
+      const closed = () => done();
+      res.once("close", closed);
+      res.download(archive.path, archive.filename, done);
+    });
+  } finally {
+    await archive
+      .cleanup()
+      .catch(error =>
+        services.logger.warn("backup.download_cleanup_failed", { backupId: archive.id, code: error.code })
+      );
+  }
 });
 router.delete("/backups/:id", recentAuth, async (req, res) =>
   res.apiSuccess(await require("../services/backupTrash").archive(req, req.params.id))
@@ -962,9 +976,13 @@ router.post("/backups", async (req, res) => {
 router.post("/backups/prune", async (req, res) => {
   const keep = validation.integer(req.body.keep, { min: 1, max: 365, fallback: null });
   if (!keep) throw new AppError(400, "errors.validation");
-  const {removed,retained,replacement} = await services.backup.pruneDetails(keep);
-  await services.audit.record(req, { action: "backup.prune", resource: "backup", metadata: { keep, removed, retained, replacement } });
-  return res.apiSuccess({ removed,retained,replacement });
+  const { removed, retained, replacement } = await services.backup.pruneDetails(keep);
+  await services.audit.record(req, {
+    action: "backup.prune",
+    resource: "backup",
+    metadata: { keep, removed, retained, replacement }
+  });
+  return res.apiSuccess({ removed, retained, replacement });
 });
 
 const CRON_TASKS = [
