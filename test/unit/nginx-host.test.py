@@ -12,6 +12,61 @@ spec.loader.exec_module(host)
 
 
 class NginxHostTest(unittest.TestCase):
+    def test_cloudflare_trust_scope_and_forwarded_header_are_idempotent(self):
+        path = '/etc/nginx/quangit-cloudflare-real-ip-fixture.inc'
+        redirect = 'server {\n    listen 80;\n    server_name example.com;\n    return 301 https://example.com;\n}\n'
+        proxy = ('server {\n    listen 443 ssl;\n    server_name example.com;\n'
+                 '    proxy_set_header X-Real-IP $remote_addr;\n'
+                 '    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n'
+                 '    location / { proxy_pass http://127.0.0.1:3000; }\n}\n')
+        neighbor = proxy.replace('example.com', 'neighbor.example')
+        original = redirect + proxy + neighbor
+        updated = host.cloudflare_real_ip_vhost(original, 'example.com', path)
+        self.assertTrue(updated.startswith(redirect))
+        self.assertTrue(updated.endswith(neighbor))
+        self.assertIn(f'    include {path};\n    proxy_set_header X-Forwarded-For $remote_addr;', updated)
+        self.assertEqual(host.cloudflare_real_ip_vhost(updated, 'example.com', path), updated)
+        for bad in (
+            original.replace('server_name example.com;', 'server_name example.com other.example;'),
+            original.replace('    proxy_set_header X-Real-IP', '    real_ip_header X-Real-IP;\n    proxy_set_header X-Real-IP'),
+            original.replace('location / {', '    proxy_set_header X-Forwarded-For $remote_addr;\n    location / {'),
+        ):
+            with self.assertRaisesRegex(ValueError, 'cloudflare_real_ip_vhost_'):
+                host.cloudflare_real_ip_vhost(bad, 'example.com', path)
+
+    def test_cloudflare_list_requires_valid_public_ipv4_and_ipv6_cidrs(self):
+        result = {'ipv4_cidrs': ['104.16.0.0/13'], 'ipv6_cidrs': ['2606:4700::/32']}
+        rendered = host.cloudflare_real_ip_include({'success': True, 'result': result})
+        self.assertIn('set_real_ip_from 104.16.0.0/13;', rendered)
+        self.assertIn('set_real_ip_from 2606:4700::/32;', rendered)
+        self.assertIn('real_ip_header CF-Connecting-IP;\nreal_ip_recursive off;', rendered)
+        for bad in (['0.0.0.0/0'], ['10.0.0.0/8'], ['104.16.0.1/13'], ['2606:4700::/32'], []):
+            with self.assertRaisesRegex(ValueError, 'cloudflare_ip_feed_invalid'):
+                host.cloudflare_real_ip_include({'success': True, 'result': {**result, 'ipv4_cidrs': bad}})
+
+    def test_cloudflare_real_ip_rolls_back_vhost_and_trust_list_if_reload_postflight_fails(self):
+        original = ('server {\n    server_name example.com;\n'
+                    '    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n'
+                    '    location / { proxy_pass http://127.0.0.1:3000; }\n}\n')
+        with tempfile.TemporaryDirectory() as directory:
+            vhost, include, receipt = (Path(directory) / name for name in ('site.conf', 'real-ip.inc', 'receipt'))
+            vhost.write_text(original)
+            before = {'binary': '/usr/sbin/nginx', 'config': '/etc/nginx/nginx.conf'}
+            with (
+                patch.object(host, 'trusted', side_effect=lambda path, **_: Path(path)),
+                patch.object(host, 'command', return_value=(0, f'# configuration file {vhost}:\n')),
+                patch.object(host, 'fetch_cloudflare_real_ip_include', return_value='candidate\n'),
+                patch.object(host, 'test_config', return_value={'valid': True}),
+                patch.object(host, 'worker_ids', return_value={'123'}),
+                patch.object(host, 'origin_probes'),
+                patch.object(host, 'config_postflight', side_effect=ValueError('configuration_postflight_failed')),
+            ):
+                with self.assertRaisesRegex(ValueError, 'configuration_postflight_failed'):
+                    host.apply_cloudflare_real_ip(before, 'example.com', vhost, include, receipt)
+                self.assertEqual(vhost.read_text(), original)
+                self.assertFalse(include.exists())
+                self.assertFalse(receipt.exists())
+
     def test_https_plan_rejects_duplicates_and_generates_isolated_http_and_tls_configs(self):
         domain = 'other.example.com'
         item = {'kind': 'system', 'state': 'active', 'capabilities': {'write': True},
