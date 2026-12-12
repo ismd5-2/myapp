@@ -461,6 +461,7 @@
         "services/migrations.js",
         "services/moduleAutoRecovery.js",
         "test/**/incident-center*.js",
+        "test/browser/ui3-core-jobs-incidents.browser.test.js",
         "test/unit/ci-consolidated-scope.test.js"
       ],
       "scoped": false,

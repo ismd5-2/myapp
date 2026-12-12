@@ -164,7 +164,7 @@ async function notify(resource, item, req, action, target) {
   if (item.ownerField) realtime.emitLocalUser(String(req.user._id), "account:trash", {});
   else realtime.emitLocalPermission(item.readGrant, "core:trash", {});
 }
-async function discard(resource, filter, req, own = false, options = {}) {
+async function ensureProvider(resource) {
   if (
     [
       "core.features",
@@ -181,7 +181,11 @@ async function discard(resource, filter, req, own = false, options = {}) {
     !providers.has(resource)
   )
     await init();
-  const item = providers.get(resource);
+  return providers.get(resource);
+}
+
+async function discard(resource, filter, req, own = false, options = {}) {
+  const item = await ensureProvider(resource);
   if (!item) throw new AppError(409, "errors.validation");
   if (!allowed(item, req, true, own)) throw new AppError(403, "errors.forbidden");
   if (
@@ -579,6 +583,7 @@ module.exports = {
   register,
   release,
   activeFilter,
+  ensureProvider,
   discard,
   list,
   act,

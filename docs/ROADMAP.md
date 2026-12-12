@@ -1,3 +1,7 @@
+## Sự cố hàng loạt và tải file qua Fleet — 12/12/2026
+
+Nghiệm thu trên bản phát hành đã đối chiếu SHA: thử xóa và khôi phục một sự cố kiểm thử trong Admin, rồi tải trọn vẹn file chia sẻ lớn qua HTTPS và đối chiếu số byte với Content-Length. Xem nhật ký proxy Fleet khi tải.
+
 ## Trình quản lý Cloudflare · nghiệm thu
 
 Đối chiếu hai zone độc lập, nghiệm thu DNS, khôi phục, Nginx/HTTPS và xóa cache bằng hostname thử. Mở production theo quyền sau khi đạt các phép kiểm tra. [Điều kiện nghiệm thu](CLOUDFLARE_MANAGER.md)

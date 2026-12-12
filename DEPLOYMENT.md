@@ -1,3 +1,9 @@
+## Fleet: tải file lớn qua proxy — 12/12/2026
+
+Fleet sinh `proxy_max_temp_file_size 0` cho Nginx trung gian. Phản hồi lớn dùng bộ đệm RAM có giới hạn và backpressure, không ghi tệp tạm vào thư mục proxy dùng chung của Nginx ngoài. Giữ nguyên upstream, phân quyền, giới hạn addon, xác thực, timeout và trang lỗi. Không sửa quyền rộng cho `/var/lib/nginx/proxy`.
+
+Sau khi cập nhật host helper qua pipeline, Fleet đối soát lại cấu hình, chạy `nginx -t` trước reload và giữ cấu hình trước nếu kiểm tra thất bại. Kiểm tra bằng file chia sẻ lớn: số byte tải qua ứng dụng, Fleet và HTTPS phải bằng `Content-Length`; đối chiếu `proxy-error.log` không còn `Permission denied` khi ghi proxy temp. Không dùng HTTP 200 đơn lẻ để xác nhận lượt tải hoàn chỉnh. Khi rollback helper, đối chiếu lại cấu hình Fleet trước khi thử tải file lớn.
+
 ## Phát hành Standalone qua hai kênh và gói offline
 
 QuangIT Standalone dùng chung bản đã ký cho kênh Cloudflare/GitHub và VPS, và có thể đóng gói để cài hoặc cập nhật offline trên Ubuntu 24.04 x86_64. Xem [hai kênh phát hành](standalone-installer/ONLINE_INSTALL.md#hai-kênh-phân-phối) và [gói offline](standalone-installer/DISTRIBUTION.md#cài-từ-gói-offline-đã-ký).
