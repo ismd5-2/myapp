@@ -125,7 +125,18 @@ function defenseFixture(values = {}, database) {
       if (id === "./logger") return { clean: x => x, warn() {}, error() {} };
       if (id === "../models/SecurityQuarantine") return Q;
       if (id === "./sensitivePathCounter") return { hit: async () => false, status: () => ({ source: "unmeasured" }) };
-      if (id === "../models/SecurityDefenseEvent") return { create: async x => events.push(x) };
+      if (id === "./quarantineEvents") {
+        const buffer = require("../../services/quarantineEvents");
+        return {
+          ...buffer,
+          writeBatch: async (_collection, batch) => {
+            for (const item of batch)
+              events.push({ type: "quarantine.request", requestId: item.requestId, metadata: item.metadata });
+          }
+        };
+      }
+      if (id === "./quarantineEscalation") return require("../../services/quarantineEscalation");
+      if (id === "../models/SecurityDefenseEvent") return { db: { readyState: 1 }, create: async x => events.push(x) };
       if (id === "./cloudflareDefense") return cf;
       if (id === "./realtime") return { emitLocalPermission() {} };
       throw Error(id);
@@ -134,7 +145,7 @@ function defenseFixture(values = {}, database) {
   const locksValue = locks();
   vm.runInNewContext(
     source("securityDefense.js") +
-      "\nmodule.exports.testState = { evaluateGlobal, tick, loadQuarantines, ipWindows, window: () => globalWindow };",
+      "\nmodule.exports.testState = { evaluateGlobal, tick, loadQuarantines, promoteQuarantine, cleanupExpired, ipWindows, window: () => globalWindow };",
     context
   );
   const defense = context.module.exports;

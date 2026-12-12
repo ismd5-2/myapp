@@ -211,11 +211,15 @@ test("quarantined HTML and API responses correlate with the stored event", async
     assert.ok(Number(response.headers["Retry-After"]) > 0);
     assert.ok(response.body.includes(language === "vi" ? "Sao chép mã yêu cầu" : "Copy request ID"));
     const id = response.body.match(/<code id="request-id">([^<]+)<\/code>/)[1];
+    const prior = f.events.length;
+    await f.defense.flushQuarantineEvents();
+    assert.equal(f.events.length, prior + 1);
     assert.equal(f.events.at(-1).requestId, id);
     assert.equal(f.events.at(-1).metadata.endpointGroup, "web");
   }
   const api = f.request({ path: "/api/fixture" });
   await api.completed;
+  await f.defense.flushQuarantineEvents();
   assert.equal(api.body.key, "security.quarantined");
   assert.equal(f.events.at(-1).metadata.endpointGroup, "api");
 });
@@ -229,6 +233,49 @@ test("Cloudflare connection retains the original zone while URL Blocklist owns r
   );
   for (const input of [{ enabled: false }, { clearToken: true }, { zoneId: "a".repeat(32) }])
     await assert.rejects(fixture.cf.update(input), { i18nKey: "security_defense.release_edge_first" });
+});
+
+test("repeat hits promote the current episode and expire its edge rule independently of local quarantine", async () => {
+  const f = defenseFixture();
+  const ip = "203.0.113.25";
+  const zoneId = "a".repeat(32);
+  const original = await f.defense.quarantine(ip, { mode: "local", minutes: 60 });
+  const group = "quarantine.request:" + original._id + ":" + original.revision + ":" + zoneId;
+  let created = 0;
+  const deleted = [];
+  Object.assign(f.cf, {
+    settings: () => ({
+      enabled: true,
+      hasToken: true,
+      zoneId,
+      escalateBlockedRequests: true,
+      escalationThreshold: 50,
+      escalationMinutes: 5
+    }),
+    findIpRules: async () => [],
+    createIpRule: async (_ip, mode) => {
+      assert.equal(mode, "block");
+      created++;
+      return { id: "owned-edge-rule" };
+    },
+    deleteIpRule: async id => deleted.push(id)
+  });
+  const { promoteQuarantine, cleanupExpired } = f.defense.testState;
+  assert.equal(await promoteQuarantine(ip, group, zoneId, 49), false);
+  assert.equal(created, 0);
+  assert.equal(await promoteQuarantine(ip, group, zoneId, 50), true);
+  assert.equal(await promoteQuarantine(ip, group, zoneId, 51), true);
+  assert.equal(created, 1);
+  const promoted = f.rows.get(ip);
+  assert.equal(promoted.revision, original.revision);
+  assert.equal(promoted.mode, "block");
+  assert.equal(+promoted.expiresAt, +original.expiresAt);
+  f.advance(5 * 60_000);
+  await cleanupExpired();
+  assert.deepEqual(deleted, ["owned-edge-rule"]);
+  assert.equal(f.rows.get(ip).mode, "local");
+  await promoteQuarantine(ip, group, zoneId, 52);
+  assert.equal(created, 1);
 });
 
 test("Cloudflare rate limit preserves Retry-After even when the response body is not JSON", async () => {

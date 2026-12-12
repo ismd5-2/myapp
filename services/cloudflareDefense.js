@@ -23,12 +23,19 @@ function transition() {
 
 function settings() {
   const action = transition();
+  const integer = (key, fallback, max) => {
+    const value = config.get(key, fallback);
+    return Number.isSafeInteger(value) && value >= 1 && value <= max ? value : fallback;
+  };
   return {
     enabled: config.get("security_cloudflare_enabled", false) === true,
     zoneId: String(config.get("security_cloudflare_zone_id", "") || "").trim(),
     hasToken: Boolean(config.get("security_cloudflare_api_token", "")),
     autoUnderAttack: config.get("security_cloudflare_auto_under_attack", false) === true,
     edgeQuarantine: config.get("security_cloudflare_edge_quarantine", false) === true,
+    escalateBlockedRequests: config.get("security_cloudflare_escalate_blocked_requests", false) === true,
+    escalationThreshold: integer("security_cloudflare_escalation_threshold", 50, 10000),
+    escalationMinutes: integer("security_cloudflare_escalation_minutes", 300, 1440),
     edgeMode: ["managed_challenge", "block"].includes(config.get("security_cloudflare_edge_mode"))
       ? config.get("security_cloudflare_edge_mode")
       : "managed_challenge",
@@ -73,6 +80,21 @@ async function update(input = {}) {
     const autoUnderAttack =
       input.autoUnderAttack === undefined ? current.autoUnderAttack : input.autoUnderAttack === true;
     const edgeQuarantine = input.edgeQuarantine === undefined ? current.edgeQuarantine : input.edgeQuarantine === true;
+    const escalateBlockedRequests =
+      input.escalateBlockedRequests === undefined
+        ? current.escalateBlockedRequests
+        : input.escalateBlockedRequests === true;
+    const escalationThreshold = input.escalationThreshold ?? current.escalationThreshold;
+    const escalationMinutes = input.escalationMinutes ?? current.escalationMinutes;
+    if (
+      !Number.isSafeInteger(escalationThreshold) ||
+      escalationThreshold < 1 ||
+      escalationThreshold > 10000 ||
+      !Number.isSafeInteger(escalationMinutes) ||
+      escalationMinutes < 1 ||
+      escalationMinutes > 1440
+    )
+      throw new AppError(400, "errors.validation");
     const edgeMode = String(input.edgeMode ?? current.edgeMode);
     if (!["managed_challenge", "block"].includes(edgeMode)) throw new AppError(400, "errors.validation");
 
@@ -93,6 +115,9 @@ async function update(input = {}) {
       { key: "security_cloudflare_zone_id", value: zoneId, type: "string" },
       { key: "security_cloudflare_auto_under_attack", value: autoUnderAttack, type: "boolean" },
       { key: "security_cloudflare_edge_quarantine", value: edgeQuarantine, type: "boolean" },
+      { key: "security_cloudflare_escalate_blocked_requests", value: escalateBlockedRequests, type: "boolean" },
+      { key: "security_cloudflare_escalation_threshold", value: escalationThreshold, type: "number" },
+      { key: "security_cloudflare_escalation_minutes", value: escalationMinutes, type: "number" },
       { key: "security_cloudflare_edge_mode", value: edgeMode, type: "string" }
     ];
     if (input.clearToken === true) {

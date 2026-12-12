@@ -85,6 +85,9 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
       "quarantine.request": App.t("frontend.security_defense.quarantined_request"),
       "ip.quarantined": App.t("frontend.security_defense.ip_quarantined"),
       "ip.released": App.t("frontend.security_defense.ip_released"),
+      "ip.edge_pending": App.t("frontend.security_defense.edge_escalation_pending"),
+      "ip.edge_confirmed": App.t("frontend.security_defense.edge_escalation_confirmed"),
+      "ip.edge_expired": App.t("frontend.security_defense.edge_escalation_expired"),
       "attack.critical": App.t("frontend.security_defense.attack_critical"),
       "attack.detected": App.t("frontend.security_defense.attack_detected"),
       "traffic.suspicious": App.t("frontend.security_defense.traffic_suspicious"),
@@ -394,6 +397,15 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   const cfEnabled = switchControl(App.t("frontend.security_defense.enable_cloudflare_integration"));
   const cfAuto = switchControl(App.t("frontend.security_defense.auto_enable_under_attack_on_critical"));
   const cfEdge = switchControl(App.t("frontend.security_defense.mirror_quarantined_ips_to_cloudflare"));
+  const cfEscalate = switchControl(App.t("frontend.security_defense.edge_escalation_enabled"));
+  const escalationThreshold = input("", "number");
+  escalationThreshold.min = "1";
+  escalationThreshold.max = "10000";
+  escalationThreshold.required = true;
+  const escalationMinutes = input("", "number");
+  escalationMinutes.min = "1";
+  escalationMinutes.max = "1440";
+  escalationMinutes.required = true;
   const zoneId = input();
   zoneId.placeholder = App.t("frontend.security_defense.32_character_zone_id");
   const apiToken = input("", "password");
@@ -412,12 +424,15 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
   cfForm.dataset.defenseCloudflare = "1";
   const cfGrid = node("div", "", "row g-4");
   const cfSwitches = node("div", "", "col-12 d-flex flex-column gap-3");
-  cfSwitches.append(cfEnabled.wrap, cfAuto.wrap, cfEdge.wrap);
+  cfSwitches.append(cfEnabled.wrap, cfAuto.wrap, cfEdge.wrap, cfEscalate.wrap);
   cfGrid.append(
     cfSwitches,
     field(App.t("frontend.security_defense.zone_id"), zoneId, "col-12"),
     field(App.t("frontend.security_defense.api_token"), apiToken, "col-12"),
-    field(App.t("frontend.security_defense.ip_action"), edgeMode, "col-12")
+    field(App.t("frontend.security_defense.ip_action"), edgeMode, "col-12"),
+    field(App.t("frontend.security_defense.edge_escalation_threshold"), escalationThreshold, "col-md-6"),
+    field(App.t("frontend.security_defense.edge_escalation_minutes"), escalationMinutes, "col-md-6"),
+    node("div", App.t("frontend.security_defense.edge_escalation_zone_scope"), "col-12 form-text")
   );
   const saveCf = node("button", App.t("frontend.security_defense.save_cloudflare"), "btn btn-sm btn-primary");
   saveCf.type = "submit";
@@ -584,6 +599,14 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     stateHost.append(scoreCard);
 
     alertHost.replaceChildren();
+    if (
+      data.state.quarantineEvents?.dropped ||
+      data.state.quarantineEscalation?.degraded ||
+      data.state.quarantineEscalation?.dropped
+    )
+      alertHost.append(
+        node("div", App.t("frontend.security_defense.quarantine_counters_degraded"), "alert alert-light-warning mb-0")
+      );
     if (mode !== "disabled" && !data.state.cloudflareProxyObserved) {
       const alert = node(
         "div",
@@ -642,6 +665,9 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
     cfEnabled.check.checked = cf.enabled;
     cfAuto.check.checked = cf.autoUnderAttack;
     cfEdge.check.checked = cf.edgeQuarantine;
+    cfEscalate.check.checked = cf.escalateBlockedRequests;
+    escalationThreshold.value = cf.escalationThreshold;
+    escalationMinutes.value = cf.escalationMinutes;
     zoneId.value = cf.zoneId || "";
     edgeMode.value = cf.edgeMode || "managed_challenge";
     apiToken.placeholder = cf.hasToken
@@ -772,6 +798,10 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
       );
       const cell = tr.children[4];
       if (item.occurrences) cell.append(node("div", "× " + item.occurrences));
+      if (item.lastSeenAt && item.lastSeenAt !== item.createdAt)
+        cell.append(
+          node("div", App.t("frontend.security_defense.quarantine_last_seen") + " · " + fmt(item.lastSeenAt))
+        );
       const targetKind =
         item.type === "quarantine.request" && item.metadata?.quarantineId ? "quarantine" : item.metadata?.kind;
       const grant = {
@@ -979,6 +1009,9 @@ window.renderSecurityDefense = (container, vi, loadBlocklist) => {
           apiToken: apiToken.value.trim() || undefined,
           autoUnderAttack: cfAuto.check.checked,
           edgeQuarantine: cfEdge.check.checked,
+          escalateBlockedRequests: cfEscalate.check.checked,
+          escalationThreshold: Number(escalationThreshold.value),
+          escalationMinutes: Number(escalationMinutes.value),
           edgeMode: edgeMode.value
         }
       });
