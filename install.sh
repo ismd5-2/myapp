@@ -45,7 +45,8 @@ fi
 
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 cd -- "$root"
-for file in Dockerfile docker-compose.yml package-lock.json .env.example deploy/mongo-init.js; do
+install_compose=ops/source-install/compose.yml
+for file in Dockerfile docker-compose.yml "$install_compose" package-lock.json .env.example deploy/mongo-init.js; do
   [[ -f $file ]] || fail "Thiếu $file. Hãy giải nén đầy đủ mã nguồn GitHub."
 done
 [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || fail 'Bộ cài nguồn yêu cầu Linux x86_64.'
@@ -120,10 +121,13 @@ ensure_docker() {
 
 ensure_docker
 compose() {
-  docker_local compose --project-directory "$root" --env-file "$root/.env" -f "$root/docker-compose.yml" "$@"
+  docker_local compose --project-directory "$root" --env-file "$root/.env" \
+    -f "$root/docker-compose.yml" -f "$root/$install_compose" "$@"
 }
-compose_help=$(docker_local compose up --help)
-[[ $compose_help == *--wait-timeout* ]] || fail 'Cần phiên bản Docker Compose v2 hỗ trợ up --wait.'
+compose_version=$(docker_local compose version --short)
+if ! printf '2.24.4\n%s\n' "${compose_version#v}" | sort -V -C; then
+  fail 'Bộ cài cần Docker Compose 2.24.4 trở lên. Hãy cập nhật plugin Docker Compose.'
+fi
 
 if [[ ! -e .env && ! -L .env ]]; then
   port=${port:-3000}
@@ -153,7 +157,8 @@ if [[ ! -e .env && ! -L .env ]]; then
       esac
       printf '%s\n' "$line"
     done < .env.example > "$staged"
-    printf '\nCOMPOSE_PROJECT_NAME=%s\nAPP_HOST_PORT=%s\n' "$project" "$port" >> "$staged"
+    printf '\nCOMPOSE_FILE=docker-compose.yml:%s\nCOMPOSE_PROJECT_NAME=%s\nAPP_HOST_PORT=%s\n' \
+      "$install_compose" "$project" "$port" >> "$staged"
     [[ ! -L .env.install-updater-key ]] || fail 'Đường dẫn tệp updater dự phòng không hợp lệ.'
     if [[ ! -e .env.install-updater-key ]]; then
       (set -o noclobber; : > .env.install-updater-key)
@@ -202,7 +207,8 @@ if [[ -z $(compose images -q app) ]]; then build=(--build); fi
 printf 'Đang chuẩn bị và khởi động QuangIT, MongoDB và Redis…\n'
 if ! compose up -d "${build[@]}" --wait --wait-timeout 300 app; then
   compose ps -a
-  fail 'Ứng dụng chưa sẵn sàng. Xem docker compose logs --tail=80 app mongodb redis rồi chạy lại bộ cài.'
+  printf 'Xem nhật ký bằng docker compose -f docker-compose.yml -f %s logs --tail=80 app mongodb redis\n' "$install_compose" >&2
+  fail 'Ứng dụng chưa sẵn sàng. Chạy lại bộ cài sau khi xử lý lỗi.'
 fi
 [[ $(compose exec -T redis redis-cli ping) == PONG ]] || fail 'Redis chưa phản hồi.'
 local_url="http://127.0.0.1:${config[0]}"
