@@ -1,5 +1,9 @@
 {
   "recovery": {
+    "prepare_expired": "Tác vụ chuẩn bị đã mất quyền thực thi. Có thể chuẩn bị lại. Việc khôi phục vẫn cần xác nhận riêng.",
+    "prepare_wait": "Chưa xác nhận được kết quả. Tác vụ có thể vẫn đang chạy.",
+    "prepare_retry": "Chuẩn bị lại",
+    "prepare_recheck": "Kiểm tra lại",
     "prepare_title": "Đang chuẩn bị khôi phục",
     "prepare_log": "Nhật ký chuẩn bị",
     "prepare_failed": "Không thể chuẩn bị khôi phục.",

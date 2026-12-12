@@ -636,7 +636,37 @@
     });
     const isActive = () => active() && !closed && window.Swal.getHtmlContainer()?.contains(body);
     const key = "backup-restore-prepare:" + JSON.stringify([location.pathname, id, selection]);
-    const send = (url, options) => request(url, { ...options, signal: controller.signal });
+    let repeat = false;
+    const start = Date.now();
+    const waitLimit = 180000;
+    const send = async (url, options) => {
+      const timeout = setTimeout(() => controller.abort(), Math.max(1, waitLimit - (Date.now() - start)));
+      try {
+        return await request(url, { ...options, signal: controller.signal });
+      } finally {
+        clearTimeout(timeout);
+      }
+    };
+    const forget = () => {
+      if (task.id && sessionStorage.getItem(key) === task.id) sessionStorage.removeItem(key);
+    };
+    const pause = reason => {
+      const retry = task.status === "unknown" && task.retryAllowed === true;
+      const last = task.events?.at(-1)?.stage || task.stage;
+      render({ ...task, stage: last }, "failed");
+      message.textContent = reason + (last && stages.includes(last) ? " · " + phase(last) : "");
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "btn btn-primary";
+      button.textContent = t(retry ? "prepare_retry" : "prepare_recheck");
+      button.onclick = () => {
+        if (!isActive() || repeat) return;
+        if (retry) forget();
+        repeat = true;
+        window.Swal.close();
+      };
+      body.append(button);
+    };
     let task = {};
     try {
       const saved = sessionStorage.getItem(key);
@@ -646,12 +676,17 @@
           throw error;
         });
       }
-      if (!task.id || (task.isTerminal && task.status !== "success")) {
+      if (!isActive()) return null;
+      if (!task.id || (task.status !== "unknown" && task.isTerminal && task.status !== "success")) {
         task = await send(endpoint + "/prepare", { method: "POST", body: selection });
         if (isActive()) sessionStorage.setItem(key, task.id);
       }
       const statusUrl = endpoint + "/prepare/" + task.id;
       while (isActive()) {
+        if (task.status === "unknown" || Date.now() - start >= waitLimit) {
+          pause(t(task.retryAllowed ? "prepare_expired" : "prepare_wait"));
+          break;
+        }
         task = await send(statusUrl);
         if (!isActive()) return null;
         if (task.status === "success") {
@@ -660,14 +695,15 @@
           const preview = await send(statusUrl + "?preview=true");
           if (!isActive()) return null;
           render(task, preview.plan?.allowed ? "done" : "failed");
-          sessionStorage.removeItem(key);
+          forget();
           window.Swal.close();
           await modal;
           return preview;
         }
+        if (task.status === "unknown") continue;
         if (task.isTerminal) {
           render(task, "failed");
-          sessionStorage.removeItem(key);
+          forget();
           message.textContent =
             (task.errorKey ? window.App.t(task.errorKey) : t("prepare_failed")) +
             (task.errorCode ? " · " + task.errorCode : "");
@@ -678,12 +714,12 @@
       }
     } catch (error) {
       if (isActive()) {
-        if ([404, 409].includes(error.status)) sessionStorage.removeItem(key);
-        render(task, "failed");
-        message.textContent = error.message || t("prepare_failed");
+        if (error.status === 404) forget();
+        pause(controller.signal.aborted ? t("prepare_wait") : error.message || t("prepare_failed"));
       }
     }
     await modal;
+    if (repeat && active()) return prepareRestore(endpoint, id, selection, request, active, t);
     return null;
   }
   window.openBackupRestore = async function (id, { request, active }) {
