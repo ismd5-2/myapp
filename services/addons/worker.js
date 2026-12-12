@@ -34,6 +34,7 @@ const api = Object.freeze({
     set: (slug, key, value, options = {}) => rpc("publicShareSet", [slug, key, value, options]),
     remove: (slug, key) => rpc("publicShareRemove", [slug, key])
   }),
+  content: Object.freeze({ note: html => rpc("noteContent", [html]) }),
   notify: (title, message) => rpc("notify", [title, message]),
   network: Object.freeze({
     request: options => rpc("networkRequest", [options])

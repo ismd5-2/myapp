@@ -6,6 +6,7 @@ module.exports = host => {
       kind: { type: String, enum: ["text", "file", "paste"], required: true, index: true },
       title: { type: String, default: "", maxlength: 160 },
       text: { type: String, default: "" },
+      html: { type: String, default: "" },
       language: { type: String, default: "text", maxlength: 40 },
       filename: { type: String, default: "", maxlength: 180 },
       mime: { type: String, default: "application/octet-stream", maxlength: 120 },

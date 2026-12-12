@@ -155,9 +155,8 @@ async function getRecord(api, id) {
 }
 
 function payload(record, pass) {
-  if (!record.locked) return { text: String(record.body || ""), images: normalizeImages(record) };
-  const value = decrypt(record.secret || {}, pass);
-  return { text: String(value.body || ""), images: normalizeImages(value) };
+  const value = record.locked ? decrypt(record.secret || {}, pass) : record;
+  return { text: String(value.body || ""), html: value.html || "", images: normalizeImages(value) };
 }
 
 function meta(record) {
@@ -183,6 +182,7 @@ function publicSnapshot(record, notePayload) {
     kind: "note",
     title: record.title,
     text: notePayload.text,
+    html: notePayload.html,
     images: notePayload.images,
     noteUpdatedAt: record.updatedAt
   };
@@ -203,11 +203,16 @@ async function syncShare(api, record, notePayload) {
   });
 }
 
+async function noteContent(input, api) {
+  if (input.html !== undefined) return api.content.note(input.html);
+  return { text: text(input.text ?? "", MAX_BODY, "INVALID_TEXT"), html: "" };
+}
+
 async function save(request, api) {
   const body = request.body || {};
   const index = await loadIndex(api, request.settings.heading);
   const title = text(body.title, MAX_TITLE, "INVALID_TITLE", false).trim();
-  const noteBody = text(body.text ?? "", MAX_BODY, "INVALID_TEXT");
+  const { text: noteBody, html } = await noteContent(body, api);
   const noteImages = images(body.images ?? (body.image ? [body.image] : []));
   const timestamp = now();
   const existingId = body.id ? noteId(body.id) : "";
@@ -247,7 +252,7 @@ async function save(request, api) {
       shareAllowEdit: false,
       hasImage: noteImages.length > 0,
       imageCount: noteImages.length,
-      secret: encrypt({ body: noteBody, images: noteImages }, newPassword)
+      secret: encrypt({ body: noteBody, html, images: noteImages }, newPassword)
     };
   } else if (existing?.locked && mode === "keep") {
     record = {
@@ -256,15 +261,15 @@ async function save(request, api) {
       shareAllowEdit: false,
       hasImage: noteImages.length > 0,
       imageCount: noteImages.length,
-      secret: encrypt({ body: noteBody, images: noteImages }, currentPassword)
+      secret: encrypt({ body: noteBody, html, images: noteImages }, currentPassword)
     };
   } else {
-    record = { ...base, locked: false, body: noteBody, images: noteImages };
+    record = { ...base, locked: false, body: noteBody, html, images: noteImages };
   }
 
   await api.data.set(noteKey(id), record);
   await persistIndex(api, index, record);
-  await syncShare(api, record, { text: noteBody, images: noteImages });
+  await syncShare(api, record, { text: noteBody, html, images: noteImages });
   return meta(record);
 }
 
@@ -329,18 +334,19 @@ async function publicEdit(request, api) {
   if (!record.shareAllowEdit || record.shareSlug !== request.body.slug) throw new Error("SHARE_EDIT_DISABLED");
 
   const title = text(request.body.title, MAX_TITLE, "INVALID_TITLE", false).trim();
-  const noteBody = text(request.body.text ?? "", MAX_BODY, "INVALID_TEXT");
+  const { text: noteBody, html } = await noteContent(request.body, api);
   const noteImages = images(request.body.images);
   record.title = title;
   record.body = noteBody;
+  record.html = html;
   record.images = noteImages;
   record.updatedAt = now();
 
   await api.data.set(noteKey(id), record);
   const index = await loadIndex(api, request.settings.heading);
   await persistIndex(api, index, record);
-  await syncShare(api, record, { text: noteBody, images: noteImages });
-  return { ...meta(record), text: noteBody, images: noteImages };
+  await syncShare(api, record, { text: noteBody, html, images: noteImages });
+  return { ...meta(record), text: noteBody, html, images: noteImages };
 }
 
 async function remove(request, api) {

@@ -1,5 +1,5 @@
 <section class="container-xxl py-8 py-lg-12" data-public-share-item
-  data-addon="<%=addon.id%>" data-slug="<%=share.slug%>" data-protected="<%=share.protected ? "true" : "false"%>">
+  data-addon="<%=share.addon || addon.id%>" data-slug="<%=share.slug%>" data-protected="<%=share.protected ? "true" : "false"%>">
   <div class="card shadow-sm mw-1000px mx-auto">
     <div class="card-header align-items-center">
       <div class="card-title flex-column align-items-start gap-1">
@@ -27,7 +27,8 @@
         </div>
 
         <div class="d-none" data-text-wrap>
-          <pre class="bg-light rounded p-4 mb-0 text-break" style="white-space:pre-wrap;"><code data-text></code></pre>
+          <div class="d-none text-break" data-rich-text></div>
+          <pre data-plain-text class="bg-light rounded p-4 mb-0 text-break" style="white-space:pre-wrap;"><code data-text></code></pre>
         </div>
 
         <div class="d-none" data-file-wrap>

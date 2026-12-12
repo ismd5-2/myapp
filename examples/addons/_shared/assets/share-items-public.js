@@ -15,6 +15,8 @@
     const kind = root.querySelector("[data-kind]");
     const textWrap = root.querySelector("[data-text-wrap]");
     const textNode = root.querySelector("[data-text]");
+    const plainText = root.querySelector("[data-plain-text]");
+    const richText = root.querySelector("[data-rich-text]");
     const fileWrap = root.querySelector("[data-file-wrap]");
     const filename = root.querySelector("[data-filename]");
     const fileMeta = root.querySelector("[data-file-meta]");
@@ -91,7 +93,11 @@
       } else {
         fileWrap.classList.add("d-none");
         textWrap.classList.remove("d-none");
-        appendHighlighted(textNode, data.text, data.language);
+        const rich = data.kind === "text" && data.html && window.AddonContentEditors && richText;
+        plainText?.classList.toggle("d-none", Boolean(rich));
+        richText?.classList.toggle("d-none", !rich);
+        if (rich) window.AddonContentEditors.render(richText, data);
+        else appendHighlighted(textNode, data.text, data.language);
       }
 
       unlockForm.classList.add("d-none");

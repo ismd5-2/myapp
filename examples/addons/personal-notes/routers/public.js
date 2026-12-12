@@ -93,6 +93,7 @@ module.exports = host => {
           slug: share.slug,
           title: req.body?.title,
           text: req.body?.text,
+          html: req.body?.html,
           images: req.body?.images
         },
         user: { id: String(share.owner), role: owner.role },

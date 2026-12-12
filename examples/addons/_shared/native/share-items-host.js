@@ -127,6 +127,7 @@ module.exports = host => {
       return view.page("addons/public-share", publicData?.title || doc.manifest.name, {
         addon: { id: doc._id, name: doc.manifest.name },
         share: {
+          addon: host.id,
           slug: share.slug,
           protected: protectedShare,
           updatedAt: share.updatedAt

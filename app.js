@@ -128,6 +128,15 @@ function createApp() {
       const directory = await require("./services/studioEditorVendor").ensure();
       res.sendFile("ckeditor." + type, { root: directory, maxAge: "5m" });
     });
+  const codeVendor = require("./services/codeEditorVendor");
+  app.use(
+    "/js/vendor/addon-monaco",
+    async (_req, _res, next) => {
+      await codeVendor.ensure();
+      next();
+    },
+    express.static(codeVendor.directory, { dotfiles: "deny", fallthrough: false, index: false, maxAge: "5m" })
+  );
   for (const type of ["css", "js"])
     app.get("/custom/custom." + type, async (req, res, next) => {
       try {

@@ -65,6 +65,12 @@
     const editorHost = document.createElement("div");
     editorHost.className = "mt-5";
     host.replaceChildren(heading, notice, list, editorHost);
+    let editorLifetime;
+    function closeEditor() {
+      editorLifetime?.abort();
+      editorHost.replaceChildren();
+    }
+    window.addEventListener("app:page-unloading", closeEditor, { once: true });
 
     function showNotice(message, danger = false) {
       return App.toast(message, danger);
@@ -438,7 +444,7 @@
       clearNotice();
       try {
         await call({ action: "delete", id: meta.id, password: pass });
-        editorHost.replaceChildren();
+        closeEditor();
         showNotice(tr("Đã xóa ghi chú.", "Note deleted."));
         await refresh();
       } catch (error) {
@@ -448,7 +454,8 @@
 
     function renderEditor(note = null, currentPassword = "") {
       clearNotice();
-      editorHost.replaceChildren();
+      closeEditor();
+      editorLifetime = new AbortController();
 
       let imageData = Array.isArray(note?.images) ? [...note.images] : [];
       const card = document.createElement("div");
@@ -494,6 +501,7 @@
       const bodyLimit = App.addonLimit(root, "noteBodyChars", 10000);
       if (bodyLimit <= 2147483647) textInput.maxLength = bodyLimit;
       textInput.value = note?.text || "";
+      textInput.setAttribute("aria-label", textLabel.textContent);
       textCol.append(textLabel, textInput);
 
       const imageCol = document.createElement("div");
@@ -610,7 +618,7 @@
       saveButton.type = "submit";
       saveButton.className = "btn btn-sm btn-primary";
       saveButton.textContent = tr("Lưu ghi chú", "Save note");
-      const cancelButton = button(tr("Đóng", "Close"), "btn btn-sm btn-light", () => editorHost.replaceChildren());
+      const cancelButton = button(tr("Đóng", "Close"), "btn btn-sm btn-light", closeEditor);
       actions.append(saveButton, cancelButton);
 
       if (note) {
@@ -626,8 +634,9 @@
       body.append(form);
       card.append(header, body);
       editorHost.append(card);
+      const rich = window.AddonContentEditors?.rich(textInput, note?.html, editorLifetime.signal);
       titleInput.focus();
-      App.editors.open(card, { title: App.t("admin.edit"), onClose: () => editorHost.replaceChildren() });
+      App.editors.open(card, { title: App.t("admin.edit"), onClose: closeEditor });
 
       form.addEventListener("submit", async event => {
         event.preventDefault();
@@ -642,13 +651,13 @@
             action: "save",
             id: note?.id || undefined,
             title: titleInput.value.trim(),
-            text: textInput.value,
+            ...(rich?.payload() || { text: textInput.value }),
             images: imageData,
             currentPassword,
             passwordMode,
             newPassword: passwordInput.value
           });
-          editorHost.replaceChildren();
+          closeEditor();
           showNotice(tr("Đã lưu ghi chú.", "Note saved."));
           await refresh();
         } catch (error) {

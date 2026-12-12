@@ -1,3 +1,7 @@
+## 1.106.0 — 2026-12-12
+
+- Ghi chú cá nhân và Quick Share Clipboard dùng CKEditor cho nội dung định dạng. Quick Share hỗ trợ chọn hoặc kéo thả tệp bằng DropzoneJS, chấp nhận mọi phần mở rộng trong hạn mức dung lượng và tải xuống dưới dạng tệp đính kèm. Pastebin dùng Monaco để soạn mã theo ngôn ngữ và nhập tệp văn bản UTF-8.
+
 ## 1.105.1 — 2026-12-12
 
 - Tìm kiếm trên header tự lấy tên, đường dẫn và quyền từ menu Admin. Tìm Cloudflare mở thẳng trang quản lý trong Hệ thống nâng cao. Mục mới trong menu tự xuất hiện theo quyền của tài khoản.

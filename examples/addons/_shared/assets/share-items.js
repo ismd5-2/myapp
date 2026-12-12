@@ -93,9 +93,23 @@
       addon === "pastebin" ? 200000 : 50000
     );
     if (textMax <= 2147483647) textInput.maxLength = textMax;
+    const lifetime = new AbortController();
     const fileInput = document.createElement("input");
     fileInput.type = "file";
     fileInput.className = "form-control form-control-sm";
+    const fileLabel = t("File", "File");
+    fileInput.setAttribute("aria-label", fileLabel);
+    const fileZone = node("div");
+    fileZone.append(fileInput);
+    const fileField = node("div");
+    fileField.append(node("label", fileLabel, "form-label fw-semibold"), fileZone);
+    const contentLabel = t("Nội dung", "Content");
+    const codeLabel = t("Code / Text", "Code / Text");
+    textInput.setAttribute("aria-label", addon === "pastebin" ? codeLabel : contentLabel);
+    const textField = node("div");
+    textField.append(node("label", contentLabel, "form-label fw-semibold"), textInput);
+    let languageInput;
+    let code;
     const mode = document.createElement("select");
     mode.className = "form-select form-select-sm";
     mode.innerHTML =
@@ -110,12 +124,14 @@
       modeWrap.append(node("label", t("Loại nội dung", "Content type"), "form-label fw-semibold"), mode);
       fields.append(modeWrap);
       contentWrap.className = "col-12 col-md-8";
-      contentWrap.append(node("label", t("Nội dung", "Content"), "form-label fw-semibold"), textInput);
+      contentWrap.append(textField, fileField);
     } else if (addon === "temporary-file-share") {
-      contentWrap.append(node("label", t("File", "File"), "form-label fw-semibold"), fileInput);
+      contentWrap.append(fileField);
     } else {
       const languageWrap = node("div", "", "col-12 col-md-4");
       const language = document.createElement("input");
+      languageInput = language;
+      language.setAttribute("aria-label", t("Ngôn ngữ", "Language"));
       language.className = "form-control form-control-sm";
       language.value = "text";
       language.maxLength = 40;
@@ -123,9 +139,31 @@
       languageWrap.append(node("label", t("Ngôn ngữ", "Language"), "form-label fw-semibold"), language);
       languageWrap.dataset.languageWrap = "1";
       fields.append(languageWrap);
-      contentWrap.append(node("label", t("Code / Text", "Code / Text"), "form-label fw-semibold"), textInput);
-      contentWrap.dataset.languageInput = "1";
-      contentWrap._language = language;
+      const importFile = document.createElement("input");
+      importFile.type = "file";
+      importFile.className = "form-control form-control-sm";
+      const importLabel = node("label", t("Nhập tệp UTF-8", "Import UTF-8 file"), "form-label fw-semibold d-block");
+      importLabel.append(importFile);
+      importFile.addEventListener("change", async () => {
+        const file = importFile.files[0];
+        importFile.value = "";
+        if (!file) return;
+        const invalid = t(
+          "Tệp phải là văn bản UTF-8 trong giới hạn ký tự.",
+          "Choose a UTF-8 text file within the character limit."
+        );
+        try {
+          if (file.size > textMax * 4 + 3) throw new Error(invalid);
+          const value = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
+          if (lifetime.signal.aborted) return;
+          if (value.includes("\0") || value.length > textMax) throw new Error(invalid);
+          if (code) code.write(value);
+          else textInput.value = value;
+        } catch {
+          App.toast(invalid, true);
+        }
+      });
+      contentWrap.append(importLabel, node("label", codeLabel, "form-label fw-semibold"), textInput);
     }
 
     const options = node("div", "", "row g-4 mt-0");
@@ -213,14 +251,27 @@
 
     let editing = null;
     let editingItem = null;
+    const rich = addon === "share-clipboard" ? window.AddonContentEditors?.rich(textInput, "", lifetime.signal) : null;
+    if (languageInput) code = window.AddonContentEditors?.code(textInput, languageInput, lifetime.signal);
+    const tempFile = addon === "temporary-file-share";
+    const maxBytes = Math.min(
+      App.addonLimit(root, tempFile ? "temporaryFileBytes" : "clipboardFileBytes", tempFile ? 10485760 : 2097152),
+      App.addonLimit(root, "uploadBytes", 32 * 1024 * 1024)
+    );
+    const uploader =
+      addon === "pastebin"
+        ? null
+        : App.media?.upload(fileZone, {
+            input: fileInput,
+            maxFiles: 1,
+            maxBytes: Number.isFinite(maxBytes) ? maxBytes : 0
+          });
 
     function setClipboardMode() {
       if (addon !== "share-clipboard") return;
       const file = mode.value === "file";
-      contentWrap.replaceChildren(
-        node("label", file ? t("File", "File") : t("Nội dung", "Content"), "form-label fw-semibold"),
-        file ? fileInput : textInput
-      );
+      textField.hidden = file;
+      fileField.hidden = !file;
     }
     mode.addEventListener("change", setClipboardMode);
     setClipboardMode();
@@ -232,12 +283,17 @@
       title.value = "";
       slug.value = "";
       textInput.value = "";
+      rich?.reset();
+      uploader?.clear();
       fileInput.value = "";
       password.value = "";
       maxDownloads.value = addon === "temporary-file-share" ? "10" : "";
       expiry.value = addon === "temporary-file-share" ? "1440" : addon === "pastebin" ? "0" : "60";
       isPublic.checked = true;
-      if (contentWrap._language) contentWrap._language.value = "text";
+      if (languageInput) {
+        languageInput.value = "text";
+        code?.write("");
+      }
       save.textContent = addon === "pastebin" ? t("Lưu paste", "Save paste") : t("Tạo link", "Create share");
       cancel.classList.add("d-none");
     }
@@ -284,19 +340,20 @@
         if (addon === "pastebin") {
           const payload = {
             ...base,
-            text: textInput.value,
-            language: contentWrap._language.value.trim()
+            text: code?.read() ?? textInput.value,
+            language: languageInput.value.trim()
           };
           if (editing) await request("/items/" + encodeURIComponent(editing), { method: "PATCH", body: payload });
           else await request("/items", { method: "POST", body: payload });
         } else if (addon === "share-clipboard" && mode.value === "text") {
           await request("/items", {
             method: "POST",
-            body: { ...base, text: textInput.value, isPublic: true }
+            body: { ...base, ...(rich?.payload() || { text: textInput.value }), isPublic: true }
           });
         } else {
-          const file = fileInput.files?.[0];
+          const file = uploader ? uploader.files()[0] : fileInput.files?.[0];
           if (!file) throw new Error(t("Hãy chọn file.", "Choose a file."));
+          fileInput.disabled = true;
           uploaded = await upload(file);
           await request("/items/" + encodeURIComponent(uploaded.id), {
             method: "PATCH",
@@ -307,9 +364,11 @@
         reset();
         await load();
       } catch (error) {
-        if (uploaded?.id) request("/items/" + encodeURIComponent(uploaded.id), { method: "DELETE" }).catch(() => {});
+        if (uploaded?.id)
+          await request("/items/" + encodeURIComponent(uploaded.id), { method: "DELETE" }).catch(() => {});
         App.toast(error.message, true);
       } finally {
+        fileInput.disabled = false;
         save.disabled = false;
       }
     });
@@ -334,7 +393,8 @@
       title.value = item.title || "";
       slug.value = item.slug || "";
       textInput.value = item.text || "";
-      contentWrap._language.value = item.language || "text";
+      languageInput.value = item.language || "text";
+      code?.write(textInput.value);
       isPublic.checked = item.isPublic !== false;
       expiry.value = item.expiresAt ? "1440" : "0";
       password.value = "";
@@ -451,6 +511,8 @@
       }
     });
     const cleanup = () => {
+      lifetime.abort();
+      uploader?.destroy();
       pager.destroy();
       window.removeEventListener("app:page-unloading", cleanup);
       observer.disconnect();

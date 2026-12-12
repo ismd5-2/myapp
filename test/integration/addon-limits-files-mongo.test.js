@@ -358,7 +358,77 @@ test(
       });
       assert.equal(unlocked.status, 200);
       assert.equal(unlocked.data.limits.noteBodyChars, 10000);
+      assert.equal(unlocked.data.data.text, "fixture");
+      const noteEdit = await call("/share/notes/limits-protected-note/edit", {
+        method: "POST",
+        body: {
+          password: "fixture-share-password",
+          title: "Edited note",
+          html: '<p><strong>Formatted</strong><img src="/image" alt="External image"><br>Second line</p>'
+        }
+      });
+      assert.equal(noteEdit.status, 200);
+      assert.equal(noteEdit.data.data.html, "<p><strong>Formatted</strong><br />Second line</p>");
+      assert.equal(noteEdit.data.data.text, "Formatted\nSecond line");
+      const reopened = await call("/api/addons/personal-notes/run", {
+        role: "user",
+        method: "POST",
+        body: { action: "get", id: notes[0].id }
+      });
+      assert.equal(reopened.data.html, noteEdit.data.data.html);
+
       await installOfficial("quick-share");
+      const clipboard = await call("/api/addons/quick-share/share-clipboard/items", {
+        role: "user",
+        method: "POST",
+        body: { slug: "limits-rich-clipboard", html: "<p><em>Clipboard</em></p>" }
+      });
+      assert.equal(clipboard.status, 201);
+      const clipboardPage = await fetch(base + "/share/clipboard/limits-rich-clipboard").then(response =>
+        response.text()
+      );
+      assert.match(clipboardPage, /data-addon="share-clipboard"/);
+      const sharedClipboard = await call("/share/clipboard/limits-rich-clipboard/unlock", {
+        method: "POST",
+        body: {}
+      });
+      assert.equal(sharedClipboard.status, 200);
+      assert.equal(sharedClipboard.data.data.html, "<p><em>Clipboard</em></p>");
+      assert.equal(sharedClipboard.data.data.text, "Clipboard");
+      const upload = await fetch(base + "/api/addons/quick-share/temporary-file-share/upload", {
+        method: "POST",
+        headers: {
+          authorization: "Bearer " + tokens.user,
+          "content-type": "application/octet-stream",
+          "x-file-name": "fixture.unlisted-extension"
+        },
+        body: "file fixture"
+      });
+      assert.equal(upload.status, 201);
+      const sharedUpload = (await upload.json()).data;
+      assert.equal(sharedUpload.maxDownloads, 10);
+      const sharedFile = await call("/api/addons/quick-share/temporary-file-share/items/" + sharedUpload.id, {
+        role: "user",
+        method: "PATCH",
+        body: { slug: "limits-arbitrary-extension", isPublic: true }
+      });
+      assert.equal(sharedFile.status, 200);
+      const fileUrl = base + "/share/temp-file/limits-arbitrary-extension";
+      const filePage = await fetch(fileUrl);
+      assert.equal(filePage.status, 200);
+      const csrfCookie = filePage.headers
+        .getSetCookie()
+        .find(cookie => cookie.startsWith("csrf_token="))
+        .split(";")[0];
+      await filePage.body.cancel();
+      const sharedDownload = await fetch(fileUrl + "/download", {
+        method: "POST",
+        headers: { cookie: csrfCookie, "x-csrf-token": csrfCookie.slice("csrf_token=".length) }
+      });
+      assert.equal(sharedDownload.status, 200);
+      assert.equal(sharedDownload.headers.get("content-type"), "application/octet-stream");
+      assert.match(sharedDownload.headers.get("content-disposition"), /^attachment;.*fixture\.unlisted-extension/);
+      assert.equal(await sharedDownload.text(), "file fixture");
       assert.equal(
         (
           await call("/api/admin/addons/limit-policies/quick-share", {
