@@ -122,14 +122,14 @@ async function archivePolicy() {
     .filter(entry => entry.isDirectory() && safeBackupId(entry.name))
     .map(entry => entry.name)
     .sort((a, b) => b.localeCompare(a))[0];
-  const verified = require("./config").get("backup_last_verification", null);
+  const lastVerified = control.lastVerifiedLocal();
   const [protectedIds, replacementVerified] = await Promise.all([
     control.protectedBackupIds(),
     newest ? control.canReplaceArchivedBackup(newest) : false
   ]);
   return {
     newest,
-    lastVerified: verified?.success === true && verified.source !== "offsite" ? verified.id : null,
+    lastVerified,
     protectedIds,
     replacementVerified
   };
@@ -232,13 +232,13 @@ async function purgeInternal(req, handle, automatic = null) {
           if (pending) throw new AppError(409, "admin.backup_busy");
           assert();
         }
-        const verified = require("./config").get("backup_last_verification", null);
+        const lastVerified = control.lastVerifiedLocal();
         const newest = (await backup().page({ limit: 1 })).items[0];
         if (
           !newest ||
           !safeBackupId(newest.id) ||
           newest.id <= record.id ||
-          (verified?.success === true && verified.source !== "offsite" && verified.id === record.id) ||
+          lastVerified === record.id ||
           (await control.protectedBackup(record.id))
         )
           throw new AppError(409, "admin.backup_busy");

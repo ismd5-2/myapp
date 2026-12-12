@@ -962,9 +962,9 @@ router.post("/backups", async (req, res) => {
 router.post("/backups/prune", async (req, res) => {
   const keep = validation.integer(req.body.keep, { min: 1, max: 365, fallback: null });
   if (!keep) throw new AppError(400, "errors.validation");
-  const removed = await services.backup.prune(keep);
-  await services.audit.record(req, { action: "backup.prune", resource: "backup", metadata: { keep, removed } });
-  return res.apiSuccess({ removed });
+  const {removed,retained,replacement} = await services.backup.pruneDetails(keep);
+  await services.audit.record(req, { action: "backup.prune", resource: "backup", metadata: { keep, removed, retained, replacement } });
+  return res.apiSuccess({ removed,retained,replacement });
 });
 
 const CRON_TASKS = [
