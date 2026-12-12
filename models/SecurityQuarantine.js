@@ -14,6 +14,8 @@ const schema = new mongoose.Schema(
     edgeOperationId: { type: String, default: "", maxlength: 36 },
     edgePending: { type: Boolean, default: false },
     edgeRetryAt: { type: Date, default: null },
+    edgeEscalationMinutes: { type: Number, default: 0, min: 0, max: 1440 },
+    edgeExpiresAt: { type: Date, default: null, index: { sparse: true } },
     edgeError: { type: String, default: "", maxlength: 120 },
     cloudflareRuleId: { type: String, default: "", maxlength: 80 },
     expiresAt: { type: Date, required: true, index: true },

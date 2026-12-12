@@ -101,9 +101,15 @@ test(
     assert.ok(Number(response.headers.get("retry-after")) > 0);
     const html = await response.text();
     assert.ok(html.includes(id) && html.includes("Fixture publication"));
+    await services.securityDefense.flushQuarantineEvents();
     const result = await call(center + "/events?q=" + encodeURIComponent(id));
-    const event = result.items.find(item => item.requestId === id);
+    const events = result.items.filter(item => item.type === "quarantine.request");
+    assert.equal(events.length, 1);
+    const [event] = events;
     assert.ok(event?.metadata.host);
+    assert.equal(event.occurrences, 2);
+    assert.ok(event.lastSeenAt >= event.createdAt);
+    assert.equal(event.quarantineBatches, undefined);
     const browser = await puppeteer.launch({
       executablePath: process.env.CHROME_PATH || process.env.PASSKEY_BROWSER_BIN,
       args: ["--no-sandbox", "--disable-dev-shm-usage"]

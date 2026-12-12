@@ -730,6 +730,7 @@
     "test/unit/search-discovery.test.js",
     "test/unit/secret-keyring.test.js",
     "test/unit/security-defense-behavior.test.js",
+    "test/unit/security-defense-quarantine-events.test.js",
     "test/unit/security-defense.test.js",
     "test/unit/security-hardening-2.test.js",
     "test/unit/security-hardening.test.js",

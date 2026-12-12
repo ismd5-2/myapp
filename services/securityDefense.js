@@ -9,10 +9,13 @@ const AppError = require("./appError");
 const sensitiveCounter = require("./sensitivePathCounter");
 const Quarantine = require("../models/SecurityQuarantine");
 const DefenseEvent = require("../models/SecurityDefenseEvent");
+const quarantineEvents = require("./quarantineEvents");
+const { INTERVAL_MS, createEscalationQueue } = require("./quarantineEscalation");
 
 const WINDOW_MS = 10_000;
 const PROBE_QUARANTINE_MINUTES = 300;
 const HISTORY_LIMIT = 120;
+const NODE_HOST = os.hostname();
 const AUTH_PATH = /\/(?:auth\/login|login|2fa|forgot|reset|login-approvals)(?:\/|$)/i;
 
 const ipWindows = new Map();
@@ -32,9 +35,33 @@ let level = "normal";
 let previousLevel = "normal";
 let stableSince = 0;
 let timer = null;
+let eventTimer = null;
+let escalationTimer = null;
+let escalationEnabled = false;
+let escalationZoneId = "";
+let escalationFlushing = false;
+let escalationPending = null;
+let escalationRetryAt = 0;
 let cleanupPending = false;
 let lastCriticalAction = 0;
 let cloudflareObservedAt = 0;
+const blockedEvents = quarantineEvents.createBuffer({
+  write: batch => quarantineEvents.writeBatch(DefenseEvent.collection, batch)
+});
+const escalationQueue = createEscalationQueue(
+  (...args) => cache.runSharedScript(...args),
+  () => require("./cloudflareDefense").settings().escalationThreshold
+);
+
+async function flushQuarantineEvents() {
+  if (DefenseEvent.db?.readyState !== 1) return;
+  try {
+    if (await blockedEvents.flush())
+      require("./realtime").emitLocalPermission?.("security.read", "security:defense", { type: "quarantine.request" });
+  } catch (error) {
+    logger.warn("security.event_store_failed", { error });
+  }
+}
 
 function freshWindow(now = Date.now()) {
   return {
@@ -262,7 +289,8 @@ function quarantineValue(item) {
     score: item.score,
     mode: item.mode,
     reason: item.reason,
-    edgePending: item.edgePending === true
+    edgePending: item.edgePending === true,
+    escalated: item.edgeEscalationMinutes > 0
   };
 }
 
@@ -318,6 +346,7 @@ async function syncEdge(item, guard) {
       await cf.deleteIpRule(duplicate.id, options);
     }
     guard.assert();
+    const edgeExpiry = item.edgeEscalationMinutes ? new Date(Date.now() + item.edgeEscalationMinutes * 60_000) : null;
     const changed = await Quarantine.findOneAndUpdate(
       revisionFilter(item),
       {
@@ -326,7 +355,10 @@ async function syncEdge(item, guard) {
           mode: item.desiredMode,
           edgePending: false,
           edgeError: "",
-          edgeRetryAt: null
+          edgeRetryAt: null,
+          ...(edgeExpiry
+            ? { edgeExpiresAt: edgeExpiry, expiresAt: new Date(Math.max(+new Date(item.expiresAt), +edgeExpiry)) }
+            : {})
         }
       },
       { new: true }
@@ -337,7 +369,10 @@ async function syncEdge(item, guard) {
     guard.assert();
     if (error.statusCode === 409 && error.i18nKey === "errors.conflict") throw error;
     await Quarantine.updateOne(revisionFilter(item), {
-      $set: { edgeError: "cloudflare_unconfirmed", edgeRetryAt: new Date(Date.now() + 60000) }
+      $set: {
+        edgeError: "cloudflare_unconfirmed",
+        edgeRetryAt: new Date(Date.now() + Math.max(60_000, error.retryAfterMs || 0))
+      }
     });
     logger.warn("security.cloudflare_ip_rule_pending", { ip: item.ip, error });
     return { ...item, edgeError: "cloudflare_unconfirmed" };
@@ -396,6 +431,9 @@ async function quarantine(
         cloudflareZoneId: edge ? cfSettings.zoneId : "",
         edgeOperationId: edge ? crypto.randomUUID() : "",
         edgePending: Boolean(edge),
+        edgeEscalationMinutes: 0,
+        edgeExpiresAt: null,
+        edgeRetryAt: null,
         edgeError: selectedMode !== "local" && !edge ? "cloudflare_not_configured" : "",
         expiresAt,
         createdBy: actor || null
@@ -588,20 +626,9 @@ async function enforceQuarantine(req, res, next) {
         : isApi
           ? "api"
           : "web";
-  await DefenseEvent.create({
-    type: "quarantine.request",
-    level: "suspicious",
-    ip,
-    requestId: req.id,
-    message: quarantined.reason,
-    metadata: {
-      endpointGroup,
-      rule: quarantined.mode,
-      host: os.hostname(),
-      quarantineId: quarantined.id,
-      revision: quarantined.revision
-    }
-  }).catch(error => logger.warn("security.event_store_failed", { requestId: req.id, error }));
+  blockedEvents.hit({ ip, quarantine: quarantined, requestId: req.id, endpointGroup, host: NODE_HOST });
+  if (escalationEnabled && quarantined.mode === "local" && !quarantined.edgePending && !quarantined.escalated)
+    escalationQueue.hit({ ip, quarantine: quarantined, scope: escalationZoneId });
   res.set("Retry-After", String(Math.max(1, Math.ceil((quarantined.expiresAt - Date.now()) / 1000))));
   if (isApi && res.apiError) return res.apiError(403, "security.quarantined");
   const pages = require("./errorPages");
@@ -788,6 +815,141 @@ async function evaluateGlobal() {
   stableSince = 0;
 }
 
+function canEscalate(policy) {
+  return policy.enabled && policy.hasToken && policy.zoneId && policy.escalateBlockedRequests && settings().enabled;
+}
+
+async function promoteQuarantine(ip, group, zoneId, count) {
+  const cf = require("./cloudflareDefense");
+  return withIpLock(ip, ipGuard =>
+    cf.withZoneLock(async edgeGuard => {
+      const policy = cf.settings();
+      if (policy.zoneId !== zoneId) return true;
+      if (!canEscalate(policy) || count < policy.escalationThreshold) return false;
+      const item = await Quarantine.findOne({ ip }).lean();
+      if (
+        !item ||
+        group !== "quarantine.request:" + item._id + ":" + (item.revision || 0) + ":" + zoneId ||
+        +new Date(item.expiresAt) <= Date.now() ||
+        allowed(ip) ||
+        item.mode !== "local" ||
+        item.edgePending ||
+        item.edgeEscalationMinutes > 0
+      )
+        return true;
+      const guard = {
+        assert: () => {
+          ipGuard.assert();
+          edgeGuard.assert();
+        }
+      };
+      guard.assert();
+      const claimed = await Quarantine.findOneAndUpdate(
+        revisionFilter(item),
+        {
+          $set: {
+            desiredMode: "block",
+            cloudflareZoneId: policy.zoneId,
+            edgeOperationId: crypto.randomUUID(),
+            edgePending: true,
+            edgeRetryAt: null,
+            edgeError: "",
+            edgeEscalationMinutes: policy.escalationMinutes
+          }
+        },
+        { new: true }
+      ).lean();
+      if (!claimed) return false;
+      changedQuarantine(ip, claimed);
+      const changed = await syncEdge(claimed, guard);
+      changedQuarantine(ip, changed);
+      await record(changed.edgePending ? "ip.edge_pending" : "ip.edge_confirmed", {
+        ip,
+        level: "attack",
+        message: changed.edgePending ? "Cloudflare quarantine pending" : "Cloudflare quarantine verified",
+        metadata: { mode: "block", occurrences: count, expiresAt: changed.edgeExpiresAt || null }
+      });
+      return true;
+    })
+  );
+}
+
+function processEscalations() {
+  if (escalationPending) return escalationPending;
+  if (!escalationEnabled || Date.now() < escalationRetryAt) return Promise.resolve();
+  escalationPending = (async () => {
+    for (const member of await escalationQueue.list()) {
+      const [ip, group, zoneId] = JSON.parse(member);
+      const count = await escalationQueue.check(member, group);
+      if (!count) continue;
+      try {
+        if (await promoteQuarantine(ip, group, zoneId, count)) await escalationQueue.ack(member);
+      } catch (error) {
+        if (error.statusCode !== 409) throw error;
+      }
+    }
+  })()
+    .catch(error => {
+      escalationRetryAt = Date.now() + 5000;
+      logger.warn("security.quarantine_escalation_failed", { code: error.code });
+    })
+    .finally(() => {
+      escalationPending = null;
+    });
+  return escalationPending;
+}
+
+async function tickEscalation() {
+  const policy = require("./cloudflareDefense").settings();
+  escalationEnabled = Boolean(canEscalate(policy));
+  escalationZoneId = escalationEnabled ? policy.zoneId : "";
+  if (!escalationEnabled || escalationFlushing || Date.now() < escalationRetryAt) return;
+  escalationFlushing = true;
+  try {
+    if (await escalationQueue.flush()) void processEscalations();
+  } catch (error) {
+    escalationRetryAt = Date.now() + 5000;
+    logger.warn("security.quarantine_escalation_failed", { code: error.code });
+  } finally {
+    escalationFlushing = false;
+  }
+}
+
+async function expireEscalatedEdge(candidate) {
+  const cf = require("./cloudflareDefense");
+  return withIpLock(candidate.ip, ipGuard =>
+    cf.withZoneLock(async edgeGuard => {
+      const item = await Quarantine.findOne(revisionFilter(candidate)).lean();
+      if (!item?.edgeExpiresAt || +new Date(item.edgeExpiresAt) > Date.now()) return;
+      const guard = {
+        assert: () => {
+          ipGuard.assert();
+          edgeGuard.assert();
+        }
+      };
+      await removeEdge(item, guard);
+      guard.assert();
+      const changed = await Quarantine.findOneAndUpdate(
+        revisionFilter(item),
+        {
+          $set: {
+            mode: "local",
+            desiredMode: "local",
+            cloudflareRuleId: "",
+            cloudflareZoneId: "",
+            edgeOperationId: "",
+            edgeExpiresAt: null
+          }
+        },
+        { new: true }
+      ).lean();
+      if (!changed) return;
+      changedQuarantine(item.ip, changed);
+      await record("ip.edge_expired", { ip: item.ip, level: "recovery", message: "Cloudflare quarantine expired" });
+    })
+  );
+}
+
 async function cleanupExpired() {
   if (cleanupPending) return;
   cleanupPending = true;
@@ -797,6 +959,14 @@ async function cleanupExpired() {
       .lean();
     for (const item of expired) {
       await release(item.ip, { automatic: true }).catch(error => {
+        if (error.statusCode !== 409) logger.warn("security.cleanup_failed", { error });
+      });
+    }
+    const expiredEdges = await Quarantine.find({ edgeExpiresAt: { $lte: new Date() }, expiresAt: { $gt: new Date() } })
+      .limit(10)
+      .lean();
+    for (const item of expiredEdges) {
+      await expireEscalatedEdge(item).catch(error => {
         if (error.statusCode !== 409) logger.warn("security.cleanup_failed", { error });
       });
     }
@@ -814,7 +984,7 @@ async function cleanupExpired() {
           revision: candidate.revision,
           edgePending: true
         }).lean();
-        if (!item) return;
+        if (!item || +new Date(item.expiresAt) <= Date.now()) return;
         return require("./cloudflareDefense").withZoneLock(async edgeGuard => {
           const guard = {
             assert: () => {
@@ -851,6 +1021,7 @@ async function tick() {
   await quarantinePollPending;
   if (tickPending) return tickPending;
   tickPending = (async () => {
+    void processEscalations();
     await require("./cloudflareDefense")
       .reconcile()
       .catch(error => {
@@ -868,14 +1039,25 @@ async function tick() {
 async function init() {
   await loadQuarantines();
   if (timer) clearInterval(timer);
+  if (eventTimer) clearInterval(eventTimer);
+  if (escalationTimer) clearInterval(escalationTimer);
   timer = setInterval(() => tick().catch(error => logger.warn("security.evaluate_failed", { error })), 5000);
   timer.unref?.();
+  eventTimer = setInterval(() => void flushQuarantineEvents(), quarantineEvents.FLUSH_MS);
+  eventTimer.unref?.();
+  escalationTimer = setInterval(() => void tickEscalation(), INTERVAL_MS);
+  escalationTimer.unref?.();
 }
 
 async function stop() {
   if (timer) clearInterval(timer);
+  if (eventTimer) clearInterval(eventTimer);
+  if (escalationTimer) clearInterval(escalationTimer);
   timer = null;
-  await Promise.all([quarantinePollPending, tickPending]);
+  eventTimer = null;
+  escalationTimer = null;
+  escalationEnabled = false;
+  await Promise.all([quarantinePollPending, tickPending, escalationPending, flushQuarantineEvents()]);
 }
 
 function quarantineStatus(now = Date.now()) {
@@ -900,6 +1082,8 @@ function snapshot() {
       nodeId: os.hostname(),
       quarantineSyncedAt: quarantine.checkedAt?.toISOString() || null,
       quarantineSyncStatus: quarantine.state,
+      quarantineEvents: blockedEvents.status(),
+      quarantineEscalation: { ...escalationQueue.status(), degraded: escalationRetryAt > Date.now() },
       score: metrics.score,
       previousLevel,
       stableSince: stableSince ? new Date(stableSince).toISOString() : null,
@@ -944,7 +1128,9 @@ async function page(kind, query = {}) {
   const tablePresentation = require("./tablePresentation");
   const match = tablePresentation.pattern(query.q);
   if (match) {
-    const fields = quarantines ? ["ip", "reason", "mode"] : ["ip", "type", "level", "message", "requestId"];
+    const fields = quarantines
+      ? ["ip", "reason", "mode"]
+      : ["ip", "type", "level", "message", "requestId", "requestIds"];
     filter.$or = fields.map(field => ({ [field]: match }));
   }
   return tablePresentation.mongoPage(model, filter, query, { limit });
@@ -968,6 +1154,7 @@ module.exports = {
   stop,
   middleware,
   enforceQuarantine,
+  flushQuarantineEvents,
   observeSensitivePath,
   sensitiveCounterStatus: sensitiveCounter.status,
   quarantineStatus,
