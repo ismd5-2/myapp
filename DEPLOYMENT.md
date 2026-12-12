@@ -1287,6 +1287,22 @@ Không có env/key mới. Lease 120 giây, heartbeat 20 giây; đồng bộ đ�
 
 Trước rollback source cũ, dừng/drain worker và kiểm job đang chạy; không chạy mixed-version nhiều node vì source cũ còn global startup reset. R0 chưa tự bật load balancing. Xem [ASYNC_OWNERSHIP.md](docs/ASYNC_OWNERSHIP.md).
 
+## Cài từ mã nguồn bằng một lệnh
+
+Sau khi clone repository hoặc giải nén **Download ZIP** từ GitHub, mở thư mục chứa `install.sh` trên VPS Ubuntu 22.04/24.04 x86_64 có AVX và chạy:
+
+```bash
+sudo bash install.sh
+```
+
+Bộ cài dùng Docker, Buildx và Compose có sẵn hoặc cài chúng từ kho Docker chính thức. Nó tạo `.env` và khóa riêng cho lần cài đầu, build ứng dụng từ lockfile, khởi chạy MongoDB và Redis nội bộ rồi xác minh Redis, health và readiness. Node.js, Chromium, PHP và các phụ thuộc ứng dụng nằm trong image. Nếu tài khoản đã có quyền Docker và đủ công cụ, chạy `bash install.sh` trực tiếp.
+
+- **Thiết lập từ xa.** App mặc định ở `127.0.0.1:3000`. Từ máy cá nhân, chạy `ssh -L 3000:127.0.0.1:3000 user@vps` rồi mở `http://localhost:3000/setup` để tạo tài khoản quản trị đầu tiên. Đổi cổng bằng `--port 3100` khi cài mới và dùng cổng tương ứng cho đường hầm.
+- **Tên miền.** Với reverse proxy HTTPS đã cấu hình, chạy `sudo bash install.sh --url https://app.example.com` và trỏ upstream tới cổng loopback. Phần 6 hướng dẫn thiết lập reverse proxy và HTTPS.
+- **Chạy lại.** Giữ thư mục cài và tệp `.env` hiện tại để dùng đúng khóa và volume. Sau khi sửa lỗi tải gói hoặc cổng bận, chạy lại cùng lệnh để tiếp tục với image đã build. Cài từ Git ghi commit vào image. Với ZIP nguồn, release identity mặc định là `unknown`.
+
+Quy trình này dành cho bản cài mới từ source. Với VPS đang chuyển dữ liệu, dùng phần 8. Với các cụm production đã triển khai qua CI, dùng quy trình cập nhật ở phần 7.
+
 ## 1. Cần chuẩn bị
 
 | Hạng mục | Chuẩn bị |
@@ -1467,7 +1483,7 @@ Image production loại `test/` và `docs/` theo `.dockerignore`, vì vậy khô
 
 ```bash
 docker compose build --pull
-docker compose up -d
+docker compose up -d app
 docker compose ps -a
 docker compose logs --tail=100 app mongodb redis
 docker compose exec -T redis redis-cli ping
