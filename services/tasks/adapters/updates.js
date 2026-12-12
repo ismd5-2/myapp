@@ -3,7 +3,7 @@
 const updates = require("../../systemUpdates");
 const TaskEvent = require("../../../models/TaskEvent");
 const Incident = require("../../../models/Incident");
-const { REPO_ID } = require("../../ciEconomy");
+const ci = require("../../ciEconomy");
 const id = "updates";
 const sha = /^[a-f0-9]{40}$/;
 const hash = /^[a-f0-9]{64}$/;
@@ -19,9 +19,11 @@ const statuses = {
   scope_blocked: "blocked"
 };
 
-function map(run) {
+function map(run, snapshot) {
   if (
-    run.repositoryId !== REPO_ID ||
+    !Number.isSafeInteger(run.repositoryId) ||
+    run.repositoryId < 1 ||
+    (snapshot && (run.repositoryId !== snapshot.repositoryId || run.repository !== snapshot.repository)) ||
     !Number.isSafeInteger(run.runId) ||
     run.runId < 1 ||
     !Number.isSafeInteger(run.attempt) ||
@@ -36,7 +38,7 @@ function map(run) {
     : run.status === "in_progress"
       ? "running"
       : "queued";
-  const sourceId = REPO_ID + ":" + run.runId + ":" + run.attempt;
+  const sourceId = run.repositoryId + ":" + run.runId + ":" + run.attempt;
   const hostAt = run.host?.sha === run.sha ? Date.parse(run.host.observedAt) : NaN;
   const observedAt = Math.max(Date.parse(run.updatedAt), Number.isFinite(hostAt) ? hostAt : 0);
   const version = observedAt * 4 + (status === "success" ? 3 : completed ? 2 : 1);
@@ -61,9 +63,9 @@ function map(run) {
     errorCode: status === "failed" ? reason || "deployment_failed" : "",
     attempt: run.attempt,
     maxAttempts: run.attempt,
-    resource: { type: "production-deployment", scope: String(REPO_ID), id: String(run.runId) },
+    resource: { type: "production-deployment", scope: String(run.repositoryId), id: String(run.runId) },
     metadata: {
-      repositoryId: REPO_ID,
+      repositoryId: run.repositoryId,
       runId: run.runId,
       runAttempt: run.attempt,
       sha: run.sha,
@@ -126,9 +128,10 @@ async function hostRollbacks() {
   }
 }
 
-async function observeReleaseIncident(release, assert) {
+async function observeReleaseIncident(release, assert, source) {
   if (
-    release?.repositoryId !== REPO_ID ||
+    release?.repositoryId !== source.repositoryId ||
+    release.repository !== source.repository ||
     !hash.test(release.transitionId || "") ||
     !Number.isSafeInteger(release.stateVersion) ||
     !["DRIFT", "UNKNOWN"].includes(release.state) ||
@@ -136,7 +139,7 @@ async function observeReleaseIncident(release, assert) {
     !(Date.now() - Date.parse(release.transitionAt) > 120000)
   )
     return;
-  const releaseCheckId = "analysis:" + release.transitionId + ":" + release.stateVersion;
+  const releaseCheckId = "analysis:" + source.repositoryId + ":" + release.transitionId + ":" + release.stateVersion;
   const incidents = require("../../incidents");
   const incident = {
     level: "warn",
@@ -156,6 +159,8 @@ async function observeReleaseIncident(release, assert) {
   )
     return;
   assert();
+  await ci.assertCurrent(source);
+  assert();
   await incidents.capture(incident);
 }
 
@@ -163,16 +168,21 @@ async function scan({ mode = "active", cursor = "", limit = 100, assert = () => 
   if (cursor) return { items: [], done: true, available: true };
   try {
     if (mode === "active") {
-      const [snapshot, rollbacks] = await Promise.all([updates.readProduction(), hostRollbacks()]);
-      if (snapshot?.transportError || snapshot?.error) throw new Error("release_history_unavailable");
+      const [snapshot, rollbacks] = await Promise.all([updates.readProduction(true), hostRollbacks()]);
+      ci.sourceKey(snapshot);
+      if (
+        snapshot.runs?.some(run => run.repositoryId !== snapshot.repositoryId || run.repository !== snapshot.repository)
+      )
+        throw Error("production_run_source_mismatch");
       return {
-        items: [...rollbacks, ...(snapshot?.runs || []).map(map).filter(Boolean)].slice(0, limit),
+        items: [...rollbacks, ...(snapshot?.runs || []).map(run => map(run, snapshot)).filter(Boolean)].slice(0, limit),
         done: true,
         available: true
       };
     }
     const candidate = await updates.run("update-email-status");
-    await observeReleaseIncident(candidate?.release, assert);
+    await ci.assertCurrent(candidate?.source);
+    await observeReleaseIncident(candidate?.release, assert, candidate.source);
     return { items: [], done: true, available: true };
   } catch {
     return { items: [], done: true, available: false, reason: "release_observation_unavailable" };
@@ -182,9 +192,9 @@ async function scan({ mode = "active", cursor = "", limit = 100, assert = () => 
 async function get(sourceId) {
   if (sourceId.startsWith("rollback:")) return (await hostRollbacks()).find(row => row.sourceId === sourceId) || null;
   if (sourceId.startsWith("analysis:")) return null;
-  const snapshot = await updates.readProduction();
-  if (snapshot?.transportError || snapshot?.error) return null;
-  return (snapshot?.runs || []).map(map).find(row => row?.sourceId === sourceId) || null;
+  const snapshot = await updates.readProduction(true);
+  ci.sourceKey(snapshot);
+  return (snapshot?.runs || []).map(run => map(run, snapshot)).find(row => row?.sourceId === sourceId) || null;
 }
 
 module.exports = {

@@ -12,6 +12,7 @@ let lastPublished = null;
 let busy = false;
 let productionTimer = null;
 let cachedProduction = null;
+let profileEpoch = 0;
 let pendingProduction = null;
 let productionReadAt = 0;
 let cachedSetup = null;
@@ -669,16 +670,19 @@ async function readProduction(force = false) {
   if (pendingProduction) return pendingProduction;
   const interval = productionRunning(cachedProduction) ? 1500 : 10000;
   if (!force && cachedProduction && Date.now() - productionReadAt < interval) return cachedProduction;
+  const epoch = profileEpoch;
   pendingProduction = (async () => {
+    let result;
     try {
-      cachedProduction = await run("production-status");
+      result = await run("production-status");
     } catch (error) {
-      cachedProduction = { ...cachedProduction, transportError: productionTransport(error).vars };
-    } finally {
-      productionReadAt = Date.now();
-      pendingProduction = null;
+      result = { ...cachedProduction, transportError: productionTransport(error).vars };
     }
-    return cachedProduction;
+    if (epoch !== profileEpoch) throw Error("production_source_changed");
+    cachedProduction = result;
+    productionReadAt = Date.now();
+    pendingProduction = null;
+    return result;
   })();
   return pendingProduction;
 }
@@ -1054,7 +1058,13 @@ module.exports = {
   readProduction,
   readSetup,
   productionAction,
-  notifyAppConfiguration: revision => emitAll("system:updates:github-app", { revision }),
+  notifyAppConfiguration: revision => {
+    profileEpoch++;
+    pendingProduction = null;
+    cachedProduction = null;
+    productionReadAt = 0;
+    emitAll("system:updates:github-app", { revision });
+  },
   metaPayload,
   statePayload,
   logPatch,

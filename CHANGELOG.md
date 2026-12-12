@@ -1,3 +1,7 @@
+## 1.106.2 — 2026-12-12
+
+- CI, Trung tâm tác vụ và email cập nhật kiểm tra repository và phiên bản cấu hình từ máy chủ. Các repository có cùng mã lượt chạy được theo dõi riêng. Khi không xác nhận được nguồn, hệ thống dừng ghi nhận kết quả mới cho nguồn đó.
+
 ## 1.106.1 — 2026-12-12
 
 - Dọn backup theo tuổi và số lượng giữ điểm phục hồi Local đã xác minh. Hoàn tác trong thùng rác kiểm tra thành phần gốc, kể cả bản chỉ có MongoDB. Mỗi lượt tải và mã hóa Offsite có gói tạm riêng.

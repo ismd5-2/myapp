@@ -14,15 +14,17 @@ const checkInterval = 120000;
 const hasDetails = path => detailedWorkflows.has(path?.split("/").at(-1));
 function identity(sourceId) {
   const [repo, id, attempt, extra] = String(sourceId || "").split(":");
-  return repo === String(ci.REPO_ID) &&
+  return /^[1-9]\d{0,15}$/.test(repo) &&
+    Number.isSafeInteger(Number(repo)) &&
     /^[1-9]\d{0,14}$/.test(id || "") &&
     /^[1-9]\d{0,3}$/.test(attempt || "") &&
     extra === undefined
-    ? { id: Number(id), attempt: Number(attempt) }
+    ? { repositoryId: Number(repo), id: Number(id), attempt: Number(attempt) }
     : null;
 }
 function map(run) {
-  if (!ci.validRun(run)) throw Error("ci_run_invalid");
+  if (!ci.validRun(run) || !Number.isSafeInteger(run.repositoryId) || run.repositoryId < 1)
+    throw Error("ci_run_invalid");
   const terminal = run.status === "completed";
   const status = terminal
     ? {
@@ -49,7 +51,7 @@ function map(run) {
     title: "GitHub Actions: " + run.path.split("/").at(-1),
     source: "github",
     sourceNamespace: "github-actions",
-    sourceId: String(ci.REPO_ID) + ":" + id,
+    sourceId: String(run.repositoryId) + ":" + id,
     nativeStatus: terminal ? String(run.conclusion || "unknown") : run.status,
     status,
     isTerminal: terminal,
@@ -71,8 +73,14 @@ function map(run) {
     attempt: run.attempt,
     maxAttempts: run.attempt,
     engine: "github-actions",
-    resource: { type: "github-workflow-run", id, scope: String(ci.REPO_ID) },
-    metadata: { repositoryId: ci.REPO_ID, runId: run.id, runAttempt: run.attempt, workflow: run.path, sha: run.sha },
+    resource: { type: "github-workflow-run", id, scope: String(run.repositoryId) },
+    metadata: {
+      repositoryId: run.repositoryId,
+      runId: run.id,
+      runAttempt: run.attempt,
+      workflow: run.path,
+      sha: run.sha
+    },
     capabilities: {
       cancel: run.controllable === true && trackedStatuses.includes(status),
       retry: run.controllable === true && terminal && rerunConclusions.includes(run.conclusion),
@@ -81,9 +89,11 @@ function map(run) {
     }
   };
 }
-async function trackedPage({ cursor, excluded, limit }) {
+async function trackedPage({ cursor, excluded, limit, repositoryId }) {
   if (cursor && !identity(cursor)) throw Error("reconcile_cursor_invalid");
+  if (cursor && identity(cursor).repositoryId !== repositoryId) cursor = "";
   const rows = await SystemTask.find({
+    "metadata.repositoryId": repositoryId,
     sourceNamespace: "github-actions",
     kind: "github.workflow.run",
     archivedAt: null,
@@ -108,7 +118,7 @@ async function trackedPage({ cursor, excluded, limit }) {
   for (const row of rows) {
     const watch = row.githubRerunWatchUntil && new Date(row.githubRerunWatchUntil).getTime() > Date.now();
     const prior = watch && identity(row.sourceId);
-    const next = prior && prior.attempt < 9999 ? String(ci.REPO_ID) + ":" + prior.id + ":" + (prior.attempt + 1) : "";
+    const next = prior && prior.attempt < 9999 ? String(repositoryId) + ":" + prior.id + ":" + (prior.attempt + 1) : "";
     const item = await get(next || row.sourceId);
     if (item && item.status !== "unknown" && (!row.metadata?.sha || row.metadata.sha === item.metadata.sha)) {
       if (next) item.rerunOf = row.sourceId;
@@ -124,6 +134,7 @@ async function trackedPage({ cursor, excluded, limit }) {
 async function scan({ mode = "active", cursor = "", limit = 100 } = {}) {
   try {
     const data = await ci.runs();
+    ci.sourceKey(data);
     if (mode === "recent" && process.env.CI_ECONOMY_AUTO_SAMPLE === "true") {
       await ci.collectRecent(data).catch(() => {});
     }
@@ -135,14 +146,19 @@ async function scan({ mode = "active", cursor = "", limit = 100 } = {}) {
         ...map(run),
         checkJobs: hasDetails(run.path) && run.status !== "queued" && progressBudget-- > 0
       }));
-    if (mode === "recent") return { items: recent, nextCursor: null, done: true, available: true };
+    if (mode === "recent") {
+      await ci.assertCurrent(data);
+      return { items: recent, nextCursor: null, done: true, available: true };
+    }
     // The GitHub run list is a discovery window. An older active row can
     // only be closed by looking up the exact run and attempt recorded here.
     const page = await trackedPage({
+      repositoryId: data.repositoryId,
       cursor,
-      excluded: data.runs.map(run => String(ci.REPO_ID) + ":" + run.id + ":" + run.attempt),
+      excluded: data.runs.map(run => String(data.repositoryId) + ":" + run.id + ":" + run.attempt),
       limit: Math.min(exactPageSize, limit)
     });
+    await ci.assertCurrent(data);
     return {
       items: cursor ? page.items : [...recent, ...page.items],
       nextCursor: page.nextCursor,
@@ -220,7 +236,7 @@ async function afterApply(task, observation, assert) {
 }
 async function get(sourceId) {
   const run = identity(sourceId);
-  const exact = run ? await ci.exactRun(run.id, run.attempt) : null;
+  const exact = run ? await ci.exactRun(run.id, run.attempt, undefined, run.repositoryId) : null;
   return exact ? map(exact) : null;
 }
 function stageStatus(row) {
@@ -312,7 +328,8 @@ function timeline(task, data, includeErrors, now = Date.now()) {
 }
 async function jobProgress(task, { includeErrors = true } = {}) {
   const run = identity(task.sourceId);
-  if (task.sourceNamespace !== "github-actions" || !run) return null;
+  if (task.sourceNamespace !== "github-actions" || !run || task.metadata?.repositoryId !== run.repositoryId)
+    return null;
   const data = await ci.jobs({ ...run, status: task.isTerminal ? "completed" : task.status });
   if (data.detailed) {
     if (!task.metadata?.sha || data.sha !== task.metadata.sha) throw Error("ci_jobs_sha_mismatch");

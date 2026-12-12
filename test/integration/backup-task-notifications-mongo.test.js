@@ -32,7 +32,7 @@ test(
     const updates = require("../../services/tasks/adapters/updates");
     const projector = require("../../services/tasks/projector");
     const realtime = require("../../services/realtime");
-    const { REPO_ID } = require("../../services/ciEconomy");
+    const REPO_ID = 10142;
     t.mock.method(realtime, "emit", async () => {});
     await mongoose.connect(uri, { dbName: "app_ci_task_notice_" + process.pid, serverSelectionTimeoutMS: 5000 });
     t.after(async () => {

@@ -28,10 +28,28 @@ test("serving release stays known when a newer deployment fails or history is un
     throw new Error("Host history unavailable");
   });
   const production = {
+    repository: "fixture/app",
+    repositoryId: 1414460988,
     historyObservedAt: 1,
     runs: [
-      { repositoryId: 1414460988, runId: 7, attempt: 1, sha: servingSha, outcome: "deployed", startedAt: "2026-11-28" },
-      { repositoryId: 1414460988, runId: 9, attempt: 2, sha: candidateSha, outcome: "failure", startedAt: "2026-11-29" }
+      {
+        repository: "fixture/app",
+        repositoryId: 1414460988,
+        runId: 7,
+        attempt: 1,
+        sha: servingSha,
+        outcome: "deployed",
+        startedAt: "2026-11-28"
+      },
+      {
+        repository: "fixture/app",
+        repositoryId: 1414460988,
+        runId: 9,
+        attempt: 2,
+        sha: candidateSha,
+        outcome: "failure",
+        startedAt: "2026-11-29"
+      }
     ]
   };
   t.mock.method(updates, "readProduction", async () => production);

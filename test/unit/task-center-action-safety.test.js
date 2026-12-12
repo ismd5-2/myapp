@@ -97,7 +97,7 @@ test("GitHub controls require native authorization and send the exact run identi
     status: "running",
     sourceNamespace: "github-actions",
     sourceId: "1414460988:123:2",
-    metadata: { sha: "a".repeat(40) }
+    metadata: { repositoryId: 1414460988, sha: "a".repeat(40) }
   };
   const SystemTask = require("../../models/SystemTask");
   const find = t.mock.method(SystemTask, "findById", () => ({ select: () => ({ lean: async () => task }) }));
@@ -105,6 +105,8 @@ test("GitHub controls require native authorization and send the exact run identi
   t.mock.method(require("../../services/backgroundWrites"), "run", async work => work({ assertLease() {} }));
   t.mock.method(require("../../services/operationLock"), "run", async (_kind, work) => work({ assert() {} }));
   const audit = t.mock.method(require("../../services/audit"), "record", async () => true);
+  const active = { repository: "fixture/app", repositoryId: task.metadata.repositoryId, generation: "a".repeat(64) };
+  t.mock.method(require("../../services/systemUpdates"), "readProduction", async () => active);
   const host = t.mock.method(require("../../services/systemUpdates"), "run", async () => ({
     runId: 123,
     accepted: true
@@ -126,6 +128,9 @@ test("GitHub controls require native authorization and send the exact run identi
   assert.equal(command, "github-center-action");
   assert.deepEqual(JSON.parse(json), { action: "run_cancel", runId: 123, runAttempt: 2, runSha: task.metadata.sha });
   assert.equal(task.status, "running");
+  active.repositoryId++;
+  await assert.rejects(actions.execute({ req, task, action: "cancel" }), { statusCode: 409 });
+  active.repositoryId--;
   await assert.rejects(actions.execute({ req, task, action: "retry" }), { statusCode: 409 });
   assert.equal(host.mock.callCount(), 1);
   task.status = "cancelled";

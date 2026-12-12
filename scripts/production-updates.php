@@ -626,6 +626,17 @@ function productionPending(array $reservation, array $runs, ?array $source = nul
     ];
 }
 
+function productionSourceIdentity(array $source, ?array $profile = null): array
+{
+    $profile ??= productionRead(PRODUCTION_UPDATE_STATE . '/provision.json');
+    if ($source['repositoryId'] < 1 || $source !== releaseEvidenceSource()) {
+        throw new RuntimeException('production_source_changed');
+    }
+    $generation = hash('sha256', implode(':', [$source['repository'], $source['repositoryId'],
+        $profile['activeProfile'] ?? '', $profile['revision'] ?? 0]));
+    return ['repositoryId' => $source['repositoryId'], 'repository' => $source['repository'], 'generation' => $generation];
+}
+
 function productionStatus(?array $fullCi = null): array
 {
     $source = releaseEvidenceSource();
@@ -633,7 +644,7 @@ function productionStatus(?array $fullCi = null): array
     $id = $source['repositoryId'];
     $profileFile = PRODUCTION_UPDATE_STATE . '/provision.json';
     $profile = productionRead($profileFile);
-    $generation = hash('sha256', implode(':', [$repo, $id, $profile['activeProfile'] ?? '', $profile['revision'] ?? 0]));
+    $generation = productionSourceIdentity($source, $profile)['generation'];
     $cacheFile = PRODUCTION_UPDATE_STATE . '/status.json';
     $cache = productionRead($cacheFile);
     if (($cache['generation'] ?? null) !== $generation || ($cache['fullCiRun'] ?? null) !== ($fullCi['runId'] ?? null)) $cache = [];
@@ -794,7 +805,7 @@ function ciEconomyRuns(?callable $api = null): array
         $row = is_array($run) ? ciEconomyRunRow($run, $id) : null;
         if ($row !== null) $rows[] = $row;
     }
-    return ['repositoryId'=>$id, 'repository'=>$repo, 'checkedAt'=>gmdate('c'),
+    return productionSourceIdentity($source) + ['checkedAt'=>gmdate('c'),
         'runs'=>$rows, 'truncated'=>(int) ($data['total_count'] ?? 0) > count($rows)];
 }
 function ciEconomyExactRun(int $id, int $attempt, ?callable $api = null): array
@@ -807,13 +818,13 @@ function ciEconomyExactRun(int $id, int $attempt, ?callable $api = null): array
     try {
         $run = ciEconomyRunRow($api('read_ci_run', '/actions/runs/'.$id.'/attempts/'.$attempt), $repositoryId);
     } catch (ProductionUpdateFailure $error) {
-        if ($error->getCode() === 404) return ['repositoryId'=>$repositoryId, 'run'=>null];
+        if ($error->getCode() === 404) return productionSourceIdentity($source) + ['run'=>null];
         throw $error;
     }
     if (($run['id'] ?? null) !== $id || ($run['attempt'] ?? null) !== $attempt) {
         throw new RuntimeException('ci_run_identity_mismatch');
     }
-    return ['repositoryId'=>$repositoryId, 'run'=>$run];
+    return productionSourceIdentity($source) + ['run'=>$run];
 }
 
 function ciProgressText(mixed $value, int $max): string
@@ -882,7 +893,7 @@ function ciEconomyJobs(int $id, int $attempt, ?callable $api = null, ?callable $
         }
         $rows[] = $row;
     }
-    return ['repositoryId'=>$source['repositoryId'],'runId'=>$id,'attempt'=>$attempt,
+    return productionSourceIdentity($source) + ['runId'=>$id,'attempt'=>$attempt,
         'jobs'=>$rows,'truncated'=>(int) ($data['total_count'] ?? 0) > count($rows),
         'detailed'=>$detailed,'detailsTruncated'=>$detailed && count($rows) > 12,
         'sha'=>$run['head_sha'] ?? null,'repository'=>$repo,'status'=>$run['status'] ?? null,

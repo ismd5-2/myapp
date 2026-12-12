@@ -7,7 +7,13 @@ const { spawnSync } = require("node:child_process");
 const ci = require("../../services/ciEconomy");
 const adapter = require("../../services/tasks/adapters/githubActions");
 const root = path.join(__dirname, "../..");
+const source = { repositoryId: 1414460988, repository: "fixture/app", generation: "a".repeat(64) };
+const updates = require("../../services/systemUpdates");
+test.beforeEach(t => {
+  t.mock.method(updates, "readProduction", async () => source);
+});
 const run = {
+  ...source,
   id: 123,
   attempt: 2,
   path: ".github/workflows/ci.yml",
@@ -111,6 +117,9 @@ echo json_encode([ciEconomyRuns($api),ciEconomyJobs(123,2,$api),ciEconomyExactRu
   assert.equal(result.status, 0, result.stderr);
   assert.doesNotMatch(result.stdout, /secret-name|secret-runner|Ignore this warning/);
   const [runs, jobs, exact] = JSON.parse(result.stdout);
+  assert.match(runs.generation, /^[a-f0-9]{64}$/);
+  ci.requireSource(runs, jobs);
+  ci.requireSource(runs, exact);
   assert.equal(runs.runs.length, 1);
   assert.equal(jobs.jobs.length, 2);
   assert.equal(jobs.jobs[0].runner, "hosted");
@@ -130,21 +139,26 @@ test("exact lookup and progress are bounded to the same repository and run attem
     (
       await ci.exactRun(123, 2, async cmd => {
         assert.equal(cmd, "ci-economy-run 123 2");
-        return { repositoryId: ci.REPO_ID, run: identity };
+        return { ...source, run: identity };
       })
     ).attempt,
     2
   );
   await assert.rejects(
-    ci.exactRun(123, 2, async () => ({ repositoryId: ci.REPO_ID, run: { ...identity, attempt: 1 } })),
+    ci.exactRun(123, 2, async () => ({ ...source, run: { ...identity, attempt: 1 } })),
     /ci_run_identity_mismatch/
   );
-  assert.equal(await ci.exactRun(123, 2, async () => ({ repositoryId: ci.REPO_ID, run: null })), null);
+  assert.equal(await ci.exactRun(123, 2, async () => ({ ...source, run: null })), null);
   const jobs = t.mock.method(ci, "jobs", async request => {
     assert.equal(request.attempt, 2);
     return { jobs: [{ status: "completed" }, { status: "in_progress", activeStep: 3 }], truncated: false };
   });
-  const task = { sourceNamespace: "github-actions", sourceId: ci.REPO_ID + ":123:2", status: "running" };
+  const task = {
+    metadata: { repositoryId: source.repositoryId },
+    sourceNamespace: "github-actions",
+    sourceId: source.repositoryId + ":123:2",
+    status: "running"
+  };
   assert.deepEqual(await adapter.jobProgress(task), {
     seen: 2,
     completed: 1,
@@ -273,7 +287,7 @@ test("persisted monthly observations use unique run attempt identity, reject par
   const now = new Date("2026-11-27T00:00:00Z");
   await ci.recordMetrics(
     [
-      { run, data: { jobs: [job] } },
+      { run, data: { ...source, sha: run.sha, runId: run.id, attempt: run.attempt, jobs: [job] } },
       { run: { ...run, id: 124 }, data: { jobs: [job], truncated: true } }
     ],
     model,
@@ -302,7 +316,7 @@ test("task scan fails closed on unavailable host and retains separate rerun iden
   t.mock.method(SystemTask, "find", () => chain);
   const original = ci.runs;
   try {
-    ci.runs = async () => ({ runs: [run, { ...run, attempt: 3, status: "in_progress", conclusion: null }] });
+    ci.runs = async () => ({ ...source, runs: [run, { ...run, attempt: 3, status: "in_progress", conclusion: null }] });
     const active = await adapter.scan({ mode: "active" });
     const recent = await adapter.scan({ mode: "recent" });
     assert.equal(active.items.length, 1);
@@ -322,6 +336,7 @@ test("GitHub reconciliation checks active records outside the recent window by e
   const github = require("../../services/tasks/adapters/githubActions");
   const SystemTask = require("../../models/SystemTask");
   const base = {
+    ...source,
     path: ".github/workflows/ci.yml",
     sha: "a".repeat(40),
     status: "in_progress",
@@ -330,9 +345,9 @@ test("GitHub reconciliation checks active records outside the recent window by e
     updatedAt: "2026-12-02T12:30:00Z",
     startedAt: "2026-12-02T12:01:00Z"
   };
-  t.mock.method(ci, "runs", async () => ({ runs: [{ ...base, id: 300, attempt: 1 }] }));
+  t.mock.method(ci, "runs", async () => ({ ...source, runs: [{ ...base, id: 300, attempt: 1 }] }));
   const old = [101, 102, 103, 104].map(id => ({
-    sourceId: ci.REPO_ID + ":" + id + ":2",
+    sourceId: source.repositoryId + ":" + id + ":2",
     metadata: { sha: base.sha }
   }));
   const chain = {
@@ -356,9 +371,12 @@ test("GitHub reconciliation checks active records outside the recent window by e
         }
   );
   const page = await github.scan({ mode: "active" });
-  assert.equal(find.mock.calls[0].arguments[0].$or[0].sourceId.$nin[0], ci.REPO_ID + ":300:1");
+  assert.equal(find.mock.calls[0].arguments[0].$or[0].sourceId.$nin[0], source.repositoryId + ":300:1");
   assert.deepEqual(
-    exact.mock.calls.map(call => call.arguments),
+    exact.mock.calls.map(call => {
+      assert.equal(call.arguments[3], source.repositoryId);
+      return call.arguments.slice(0, 2);
+    }),
     [
       [101, 2],
       [102, 2],
@@ -379,7 +397,52 @@ test("GitHub reconciliation checks active records outside the recent window by e
   old[0].githubRerunWatchUntil = new Date(Date.now() + 60000);
   const rerun = await github.scan({ mode: "active", cursor: page.nextCursor });
   assert.equal(find.mock.calls[1].arguments[0].sourceId.$gt, page.nextCursor);
-  assert.deepEqual(exact.mock.calls.at(-1).arguments, [104, 3]);
-  assert.equal(rerun.items[0].sourceId, ci.REPO_ID + ":104:3");
+  assert.deepEqual(exact.mock.calls.at(-1).arguments, [104, 3, undefined, source.repositoryId]);
+  assert.equal(rerun.items[0].sourceId, source.repositoryId + ":104:3");
   assert.equal(rerun.items[0].rerunOf, oldSource);
+});
+
+test("source changes isolate identical run numbers and reject delayed or mismatched observations", async () => {
+  const a = { ...source, repositoryId: 741, repository: "fixture/a", generation: "1".repeat(64) };
+  const b = { ...source, repositoryId: 742, repository: "fixture/b", generation: "2".repeat(64) };
+  let active = a;
+  updates.readProduction.mock.mockImplementation(async () => active);
+  let unblock, started;
+  const ready = new Promise(resolve => {
+    started = resolve;
+  });
+  const delayed = ci.runs(async () => {
+    started();
+    return new Promise(resolve => {
+      unblock = resolve;
+    });
+  });
+  await ready;
+  active = b;
+  const read = async () => ({ ...active, runs: [{ ...run, ...active }] });
+  const fresh = await ci.runs(read);
+  assert.equal(adapter.map(fresh.runs[0]).sourceId, "742:123:2");
+  unblock({ ...a, runs: [{ ...run, ...a }] });
+  await assert.rejects(delayed, /source_changed/);
+  assert.equal(await ci.exactRun(123, 2, read, a.repositoryId), null);
+  active = { ...a, generation: "3".repeat(64) };
+  await assert.rejects(
+    ci.runs(async () => ({ ...a, runs: [] })),
+    /source_changed/
+  );
+  const again = await ci.runs(read);
+  assert.equal(adapter.map(again.runs[0]).sourceId, "741:123:2");
+  await assert.rejects(
+    ci.jobs(again.runs[0], async () => ({
+      ...active,
+      repository: "fixture/wrong",
+      runId: 123,
+      attempt: 2,
+      sha: run.sha,
+      jobs: []
+    })),
+    /source_changed/
+  );
+  active = { ...active, transportError: {} };
+  await assert.rejects(ci.runs(read), /source_unverified/);
 });

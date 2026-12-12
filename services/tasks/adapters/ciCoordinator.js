@@ -2,7 +2,8 @@
 const ci = require("../../ciCoordinator");
 const namespace = "ci-coordinator";
 const caps = { cancel: false, retry: false, resume: false, archive: false, viewLogs: false };
-function map(e, observedAt, recovery = false) {
+function map(e, observedAt, recovery = false, repositoryId = e.repositoryId) {
+  if (!Number.isSafeInteger(repositoryId) || repositoryId < 1) throw Error("coordinator_repository_unverified");
   const date = new Date(observedAt * 1000).toISOString();
   let status,
     nativeStatus,
@@ -13,14 +14,14 @@ function map(e, observedAt, recovery = false) {
   if (recovery) {
     kind = "ci.coordinator.recovery";
     title = "CI recovery recommendation: " + e.role;
-    sourceId = ci.REPO_ID + ":recovery:" + e.run + ":" + e.attempt + ":" + e.issuedAt;
+    sourceId = repositoryId + ":recovery:" + e.run + ":" + e.attempt + ":" + e.issuedAt;
     status = observedAt >= e.expiresAt ? "skipped" : "blocked";
     nativeStatus = observedAt >= e.expiresAt ? "plan_expired" : "operator_review";
     outcome = status === "skipped" ? "plan_expired" : "";
   } else {
     kind = "ci.coordinator.reservation";
     title = "CI runner reservation: " + e.role;
-    sourceId = ci.REPO_ID + ":reservation:" + e.key + ":" + e.createdAt;
+    sourceId = repositoryId + ":reservation:" + e.key + ":" + e.createdAt;
     nativeStatus = e.phase;
     status =
       {
@@ -78,10 +79,10 @@ function map(e, observedAt, recovery = false) {
     resource: {
       type: recovery ? "ci-recovery-plan" : "ci-runner-reservation",
       id: String(e.run) + ":" + e.attempt,
-      scope: String(ci.REPO_ID)
+      scope: String(repositoryId)
     },
     metadata: {
-      repositoryId: ci.REPO_ID,
+      repositoryId,
       pr: e.pr,
       runId: e.run,
       runAttempt: e.attempt,
@@ -93,8 +94,8 @@ function map(e, observedAt, recovery = false) {
 }
 function items(data) {
   return [
-    ...data.queue.map(e => map(e, data.observedAt)),
-    ...(data.recovery || []).map(e => map(e, data.observedAt, true))
+    ...data.queue.map(e => map(e, data.observedAt, false, data.repositoryId)),
+    ...(data.recovery || []).map(e => map(e, data.observedAt, true, data.repositoryId))
   ];
 }
 async function scan({ mode = "active", cursor = "", limit = 100 } = {}, read = ci.observed) {

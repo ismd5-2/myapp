@@ -202,6 +202,9 @@ const definitions = {
         updates.readProduction().catch(() => null)
       ]);
       const historyAvailable = Boolean(
+        Number.isSafeInteger(production?.repositoryId) &&
+        production.repositoryId > 0 &&
+        typeof production.repository === "string" &&
         Array.isArray(production?.runs) &&
         production.historyObservedAt &&
         !production.error &&
@@ -209,7 +212,13 @@ const definitions = {
       );
       const latest = historyAvailable
         ? production.runs
-            .filter(run => Number.isSafeInteger(run?.runId) && run.runId > 0)
+            .filter(
+              run =>
+                Number.isSafeInteger(run?.runId) &&
+                run.runId > 0 &&
+                run.repositoryId === production.repositoryId &&
+                run.repository === production.repository
+            )
             .sort(
               (left, right) =>
                 (Date.parse(right.startedAt) || 0) - (Date.parse(left.startedAt) || 0) || right.runId - left.runId
@@ -224,7 +233,8 @@ const definitions = {
               latest.status,
             startedAt: latest.startedAt,
             runKey:
-              latest.repositoryId === require("./ciEconomy").REPO_ID &&
+              Number.isSafeInteger(production.repositoryId) &&
+              production.repositoryId > 0 &&
               Number.isSafeInteger(latest.attempt) &&
               latest.attempt > 0
                 ? latest.runId + "-" + latest.attempt

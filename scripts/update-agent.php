@@ -945,7 +945,11 @@ try {
         outputJson(updateChangeSummary($match[1], $match[2], 'git'));
     }
     if ($command === 'update-email-status') {
-        outputJson(updateCandidate());
+        require_once __DIR__ . '/production-updates.php';
+        $identity = productionSourceIdentity(releaseEvidenceSource());
+        $candidate = updateCandidate();
+        if ($identity !== productionSourceIdentity(releaseEvidenceSource())) throw new RuntimeException('production_source_changed');
+        outputJson($candidate + ['source' => $identity]);
     }
     if (preg_match('/^production-scope-files ([a-f0-9]{64}) (0|[1-9][0-9]{0,3})$/D', $command, $match)) {
         outputJson(updateReleaseFiles($match[1], (int) $match[2]));
