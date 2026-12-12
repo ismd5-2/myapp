@@ -51,6 +51,27 @@ test(
     const find = id => collection.findOne({ _id: documents.decodeId(id) });
     try {
       await connection.dropDatabase();
+      const clear=require("../../services/databaseCollectionClear");
+      const clearCol=connection.db.collection("review_clear");
+      await clearCol.insertOne({_id:1,v:1});
+      const req={user:{_id:actor,role:"admin"},authSessionId:String(new ObjectId()),query:{...scope,collection:"review_clear"}};
+      process.env.JWT_SECRET ||= require("node:crypto").randomBytes(32).toString("hex");
+      const fs=require("node:fs/promises");
+      const path=require("node:path");
+      const backupRoot=await fs.mkdtemp(path.join(require("node:os").tmpdir(),"review-clear-"));
+      try{
+        for (const next of [{_id:2,v:1},{_id:2,v:2}]){
+          const review=await clear.preview(req,connection);
+          req.body={...req.query,confirmCollection:"review_clear",expectedCount:1,backup:true,receipt:review.receipt};
+          await clearCol.deleteMany({});
+          await clearCol.insertOne(next);
+          await assert.rejects(clear.execute(req,connection,{backupRoot}),{statusCode:409});
+          assert.deepEqual(await clearCol.findOne({}),next);
+        }
+        req.body.receipt=(await clear.preview(req,connection)).receipt;
+        assert.equal((await clear.execute(req,connection,{backupRoot})).deletedCount,1);
+      }finally{await fs.rm(backupRoot,{recursive:true,force:true});}
+
       await collection.insertOne({
         _id: new ObjectId(),
         name: "Before",

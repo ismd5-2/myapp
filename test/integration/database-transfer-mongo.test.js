@@ -175,6 +175,9 @@ test(
         backup: true
       });
       await custom.insertOne({ _id: "mutable", label: "archived", sequence: Long.fromNumber(7) });
+      clearRequest.authSessionId = String(new ObjectId());
+      clearRequest.query = { database: db.databaseName, collection: custom.collectionName };
+      clearRequest.body.receipt = (await clear.preview(clearRequest, c)).receipt;
       const originalAuditUpdate = Audit.updateOne;
       Audit.updateOne = async function (filter, update, options) {
         const recorded = await originalAuditUpdate.call(this, filter, update, options);

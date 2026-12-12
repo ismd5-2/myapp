@@ -6040,6 +6040,8 @@
     "requires_document_grant": "database.documents.read permission is required to view document contents.",
     "protected_collection": "Direct editing of this system collection requires the full Admin role.",
     "clear_all": "Clear all documents",
+    "clear_partial": "Stopped after deleting {count} records. Backup ID is {backup}.",
+    "clear_recheck": "The data or confirmation has changed. Check the audit log and the number processed before reviewing again.",
     "clear_preview": "About to delete {count} documents from {database}.{collection}. A full backup will be completed before deletion; indexes remain unchanged. Events added after the backup are preserved. Continue?",
     "clear_type_collection": "Type the exact collection name {collection} to confirm.",
     "clear_final_confirm": "FINAL confirmation: delete the backed-up documents? There is no instant undo; recovery requires the backup archive.",
