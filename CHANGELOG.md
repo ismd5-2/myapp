@@ -1,3 +1,7 @@
+## 1.106.4 — 2026-12-12
+
+- Giữ cổng tùy chọn của `install.sh` trong tệp Compose riêng của bộ cài. Tệp Compose dùng để kiểm tra thay đổi hạ tầng production khớp với bản đang triển khai.
+
 ## 1.106.3 — 2026-12-12
 
 - Thêm `install.sh` ở thư mục gốc để cài từ mã nguồn GitHub trên Ubuntu 22.04/24.04 x86_64. Bộ cài chuẩn bị Docker và khóa cho bản cài mới, build ứng dụng, khởi động MongoDB và Redis nội bộ rồi xác nhận hệ thống sẵn sàng tới bước thiết lập quản trị viên.
