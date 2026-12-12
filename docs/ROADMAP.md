@@ -1,3 +1,7 @@
+## Nghiệm thu 1.106.2 · 12/12/2026
+
+Cập nhật đồng bộ dịch vụ ứng dụng và tác nhân máy chủ để cùng đọc được phiên bản cấu hình. Đối chiếu nguồn CI, SHA của ứng dụng, lịch sử tác vụ và biên nhận thư sau triển khai. Nếu thiếu bằng chứng nguồn, kiểm tra trạng thái GitHub App và tác nhân. Giữ nguyên dữ liệu lịch sử, tránh phát lại hàng đợi thư. Không đổi repository hoặc quyền hiển thị trên Production để thử.
+
 ## Nghiệm thu 1.106.1 · 12/12/2026
 
 Đối chiếu SHA triển khai, health, readiness và Fleet. Trên dữ liệu thử, đối chiếu danh sách dọn với biên nhận Local, xem lại collection sau khi thay đổi, thử khôi phục bản MongoDB từ thùng rác, ngắt tải và chuẩn bị lại. Nâng File Manager lên 1.4.2 trên bản cài thử, giữ dữ liệu chủ sở hữu và đối chiếu byte tải qua Fleet. Tách việc đổi nguồn CI thành đợt độc lập.

@@ -1,3 +1,7 @@
+## Nguồn dữ liệu CI và thông báo · 1.106.2 · 12/12/2026
+
+Đã gắn danh tính repository với danh sách CI, chi tiết lượt chạy, số liệu, tác vụ và biên nhận email. Kiểm tra lại cấu hình trước khi nhận các phản hồi đến muộn. Dùng lại chỉ mục và biên nhận theo ID nên việc đổi chế độ hiển thị của cùng repository không tạo bản ghi gửi lặp. Kiểm thử dùng hồ sơ và hàng đợi thư giả lập, MongoDB cách ly. Chưa thay đổi hồ sơ Production thực tế.
+
 ## Bảo toàn backup và dữ liệu quản trị · 1.106.1 · 12/12/2026
 
 Đã bổ sung chính sách giữ chung cho hai cách dọn, kiểm tra thành phần khi hoàn tác, giới hạn chờ chuẩn bị và tách gói tải tạm. Xóa collection yêu cầu biên nhận gắn với nội dung, tài khoản và phiên. Các lô đã ghi thành công vẫn có hiệu lực nếu lô tiếp theo dừng. Tìm số đã xử lý và mã bản sao trong bản ghi kiểm toán. Đã thử bằng MongoDB cách ly. Chưa xác nhận phiên bản addon đã cài hoặc SHA chạy thật.

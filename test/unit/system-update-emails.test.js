@@ -10,10 +10,10 @@ const outbox = require("../../services/emailOutbox");
 const updates = require("../../services/systemUpdates");
 const lock = require("../../services/operationLock");
 const notices = require("../../services/systemUpdateEmails");
-const { REPO_ID } = require("../../services/ciEconomy");
+const REPO_ID = 711;
 
 const sha = "a".repeat(40);
-const repository = "quangit/myapp";
+const repository = "fixture/app";
 
 function setup(t) {
   const previous = process.env.NODE_ENV;
@@ -24,10 +24,12 @@ function setup(t) {
   });
 
   const now = new Date(Date.now() - 60_000).toISOString();
+  const source = { repository, repositoryId: REPO_ID, generation: "a".repeat(64) };
   const candidate = {
+    source,
     checkedAt: now,
     updateAvailable: true,
-    release: { state: "UPDATE_AVAILABLE", remoteSha: sha },
+    release: { ...source, state: "UPDATE_AVAILABLE", remoteSha: sha },
     current: { sha: "b".repeat(40) },
     latest: { sha, version: "1.82.0" },
     changeSummary: {
@@ -56,7 +58,7 @@ function setup(t) {
     return candidate;
   });
   const production = t.mock.method(updates, "readProduction", async () => ({
-    repository,
+    ...source,
     runs: [
       { ...run, runId: 1001, outcome: "up_to_date" },
       { ...run, runId: 1002, conclusion: "failure" },
@@ -123,7 +125,13 @@ test("candidate errors and stale production status do not suppress the other not
     ["update_deployed"]
   );
 
-  production.mock.mockImplementationOnce(async () => ({ repository, runs: [run], error: {} }));
+  production.mock.mockImplementationOnce(async () => ({
+    repository,
+    repositoryId: REPO_ID,
+    generation: "a".repeat(64),
+    runs: [run],
+    error: {}
+  }));
   await notices.check();
   assert.deepEqual(
     queue.mock.calls.map(call => call.arguments[1].kind),
@@ -139,7 +147,7 @@ test("disabled alerts and a current SHA produce no email and a failed queue rema
 
   settings.enabled = true;
   candidate.current.sha = candidate.latest.sha;
-  production.mock.mockImplementation(async () => ({ repository, runs: [] }));
+  production.mock.mockImplementation(async () => ({ ...candidate.source, runs: [] }));
   await notices.check();
   assert.equal(queue.mock.callCount(), 0);
 
@@ -164,7 +172,12 @@ test("a coordinator sync failure preserves the production runtime receipt", () =
 
 test("no-op and unknown scope do not queue an Admin update email", async t => {
   const { candidate, production, queue } = setup(t);
-  production.mock.mockImplementation(async () => ({ repository, runs: [] }));
+  production.mock.mockImplementation(async () => ({
+    repository,
+    repositoryId: REPO_ID,
+    generation: "a".repeat(64),
+    runs: []
+  }));
   for (const state of ["NO_APP_CHANGES", "UNKNOWN", "DRIFT"]) {
     candidate.release.state = state;
     await notices.check();
@@ -177,7 +190,12 @@ test("deployed emails fetch their verified baseline range and reject notes for a
   candidate.updateAvailable = false;
   const baseline = "c".repeat(40);
   run.host = { baselineSha: baseline };
-  production.mock.mockImplementation(async () => ({ repository, runs: [run] }));
+  production.mock.mockImplementation(async () => ({
+    repository,
+    repositoryId: REPO_ID,
+    generation: "a".repeat(64),
+    runs: [run]
+  }));
   read.mock.mockImplementation(async command => {
     if (command === "update-email-status") return candidate;
     assert.equal(command, "update-notes " + baseline + " " + sha);
@@ -196,7 +214,12 @@ test("deployed emails fetch their verified baseline range and reject notes for a
 
 test("a mismatched candidate summary is reported unavailable and still queues the notification", async t => {
   const { candidate, production, queue } = setup(t);
-  production.mock.mockImplementation(async () => ({ repository, runs: [] }));
+  production.mock.mockImplementation(async () => ({
+    repository,
+    repositoryId: REPO_ID,
+    generation: "a".repeat(64),
+    runs: []
+  }));
   candidate.changeSummary.targetSha = "d".repeat(40);
   await notices.check();
   assert.equal(queue.mock.callCount(), 1);
@@ -206,7 +229,12 @@ test("a mismatched candidate summary is reported unavailable and still queues th
 
 test("Vietnamese update email includes the same change summary", async t => {
   const { production, queue } = setup(t);
-  production.mock.mockImplementation(async () => ({ repository, runs: [] }));
+  production.mock.mockImplementation(async () => ({
+    repository,
+    repositoryId: REPO_ID,
+    generation: "a".repeat(64),
+    runs: []
+  }));
   const get = config.get;
   t.mock.method(config, "get", (key, fallback) => (key === "site_language" ? "vi" : get(key, fallback)));
   await notices.check();
@@ -217,7 +245,12 @@ test("Vietnamese update email includes the same change summary", async t => {
 
 test("available email compares against the deployed runtime when the host checkout has moved", async t => {
   const { candidate, production, queue } = setup(t);
-  production.mock.mockImplementation(async () => ({ repository, runs: [] }));
+  production.mock.mockImplementation(async () => ({
+    repository,
+    repositoryId: REPO_ID,
+    generation: "a".repeat(64),
+    runs: []
+  }));
   candidate.release.runtime = { deployedSha: candidate.current.sha };
   candidate.current.sha = sha;
   await notices.check();
@@ -230,7 +263,12 @@ test("failed deployment-note reads still send a truthful deployment email", asyn
   const { candidate, run, read, production, queue } = setup(t);
   candidate.updateAvailable = false;
   run.host = { baselineSha: "c".repeat(40) };
-  production.mock.mockImplementation(async () => ({ repository, runs: [run] }));
+  production.mock.mockImplementation(async () => ({
+    repository,
+    repositoryId: REPO_ID,
+    generation: "a".repeat(64),
+    runs: [run]
+  }));
   read.mock.mockImplementation(async command => {
     if (command === "update-email-status") return candidate;
     throw Error("notes unavailable");
@@ -240,4 +278,26 @@ test("failed deployment-note reads still send a truthful deployment email", asyn
   assert.match(queue.mock.calls[0].arguments[0].subject, /Update deployed successfully/);
   assert.match(queue.mock.calls[0].arguments[0].text, /Change details are unavailable/);
   assert.doesNotMatch(queue.mock.calls[0].arguments[0].text, /Fix mobile layout/);
+});
+
+test("a repository switch isolates notice receipts and ignores stale deployment rows", async t => {
+  const { candidate, production, queue, run } = setup(t);
+  await notices.check();
+  const other = { repository: "fixture/two", repositoryId: 712, generation: "b".repeat(64) };
+  production.mock.mockImplementation(async () => ({ ...other, runs: [run, { ...run, ...other }] }));
+  await notices.check();
+  assert.equal(queue.mock.callCount(), 3);
+  assert.equal(queue.mock.calls.at(-1).arguments[1].requestKey, "system-update:712:update_deployed:1000:2");
+  candidate.source = other;
+  candidate.release = { ...candidate.release, ...other };
+  await notices.check();
+  assert.equal(queue.mock.callCount(), 4);
+  assert.equal(queue.mock.calls.at(-1).arguments[1].requestKey, "system-update:712:update_available:" + sha);
+  production.mock.mockImplementation(async () => ({
+    ...other,
+    generation: "c".repeat(64),
+    runs: [{ ...run, ...other }]
+  }));
+  await notices.check();
+  assert.equal(queue.mock.callCount(), 4);
 });

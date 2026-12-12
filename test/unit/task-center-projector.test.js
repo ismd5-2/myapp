@@ -119,8 +119,10 @@ test("a newer deploy host phase advances the projection even when the GitHub tim
 test("routine release checks are observed without projecting completed Task Center rows", async t => {
   const adapter = require("../../services/tasks/adapters/updates");
   const updates = require("../../services/systemUpdates");
-  let release = { state: "UP_TO_DATE" };
-  const calls = t.mock.method(updates, "run", async () => ({ release }));
+  const source = { repository: "fixture/app", repositoryId: 1414460988, generation: "a".repeat(64) };
+  t.mock.method(updates, "readProduction", async () => source);
+  let release = { ...source, state: "UP_TO_DATE" };
+  const calls = t.mock.method(updates, "run", async () => ({ release, source }));
   assert.deepEqual(await adapter.scan({ mode: "recent" }), { items: [], done: true, available: true });
   assert.deepEqual(
     calls.mock.calls.map(call => call.arguments),
@@ -129,6 +131,7 @@ test("routine release checks are observed without projecting completed Task Cent
   assert.equal(await adapter.get("analysis:" + "a".repeat(64) + ":4"), null);
   assert.equal(calls.mock.callCount(), 1);
   release = {
+    repository: source.repository,
     repositoryId: 1414460988,
     state: "DRIFT",
     reason: "primary_runtime_unhealthy",
@@ -218,4 +221,25 @@ test("projector rejects unregistered identities and kinds instead of guessing", 
     () => projector.normalizeObservation("core-job", { kind: "core.job", sourceId: "" }),
     /task_observation_identity_invalid/
   );
+});
+
+test("deployment projection partitions the same run and attempt by verified repository", async t => {
+  const adapter = require("../../services/tasks/adapters/updates");
+  const updates = require("../../services/systemUpdates");
+  let active = { repository: "fixture/a", repositoryId: 741, generation: "a".repeat(64) };
+  const deploy = {
+    runId: 123,
+    attempt: 2,
+    sha: "c".repeat(40),
+    status: "completed",
+    outcome: "deployed",
+    updatedAt: new Date().toISOString()
+  };
+  const read = t.mock.method(updates, "readProduction", async () => ({ ...active, runs: [{ ...deploy, ...active }] }));
+  t.mock.method(updates, "run", async () => ({ history: [] }));
+  assert.equal((await adapter.scan()).items[0].sourceId, "741:123:2");
+  active = { repository: "fixture/b", repositoryId: 742, generation: "b".repeat(64) };
+  assert.equal((await adapter.scan()).items[0].sourceId, "742:123:2");
+  read.mock.mockImplementationOnce(async () => ({ ...active, runs: [{ ...deploy, ...active, repositoryId: 741 }] }));
+  assert.equal((await adapter.scan()).available, false);
 });

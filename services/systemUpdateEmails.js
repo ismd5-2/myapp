@@ -8,7 +8,7 @@ const logger = require("./logger");
 const updates = require("./systemUpdates");
 const operationLock = require("./operationLock");
 const noticeEmail = require("./noticeEmail");
-const { REPO_ID } = require("./ciEconomy");
+const ci = require("./ciEconomy");
 
 const INTERVAL = 60_000;
 const DEPLOY_LOOKBACK = 24 * 60 * 60 * 1000;
@@ -21,6 +21,9 @@ function availableNotice(candidate) {
   const baselineSha = candidate?.release?.runtime?.deployedSha || candidate?.current?.sha;
   if (
     candidate?.updateAvailable !== true ||
+    !candidate.source ||
+    candidate.release?.repositoryId !== candidate.source.repositoryId ||
+    candidate.release?.repository !== candidate.source.repository ||
     candidate.release?.state !== "UPDATE_AVAILABLE" ||
     candidate.release.remoteSha !== candidate.latest?.sha ||
     !shaPattern.test(candidate.latest?.sha || "") ||
@@ -31,6 +34,7 @@ function availableNotice(candidate) {
 
   const { sha, version } = candidate.latest;
   return {
+    source: candidate.source,
     kind: "update_available",
     key: sha,
     sha,
@@ -58,7 +62,7 @@ function deployedNotices(production, release, now) {
         run.status === "completed" &&
         run.conclusion === "success" &&
         run.outcome === "deployed" &&
-        run.repositoryId === REPO_ID &&
+        run.repositoryId === production.repositoryId &&
         run.repository === production.repository &&
         Number.isSafeInteger(run.runId) &&
         run.runId > 0 &&
@@ -71,6 +75,7 @@ function deployedNotices(production, release, now) {
     })
     .sort((a, b) => a.runId - b.runId || a.attempt - b.attempt)
     .map(run => ({
+      source: production,
       kind: "update_deployed",
       key: run.runId + ":" + run.attempt,
       sha: run.sha,
@@ -90,7 +95,8 @@ function alertRecipient() {
 }
 
 async function queue(notice, assert) {
-  const id = "system-update:" + REPO_ID + ":" + notice.kind + ":" + notice.key;
+  ci.sourceKey(notice.source);
+  const id = "system-update:" + notice.source.repositoryId + ":" + notice.kind + ":" + notice.key;
   if (await Receipt.exists({ _id: id })) return;
   const recipient = alertRecipient();
   if (!recipient) return;
@@ -132,6 +138,7 @@ async function queue(notice, assert) {
     truncated: Boolean(matched && (summary.truncated || items.length > 12)),
     run: notice.run
   });
+  await ci.assertCurrent(notice.source);
   assert();
   await templates.send(
     notice.kind,
@@ -151,7 +158,7 @@ async function queue(notice, assert) {
 async function observe({ assert }) {
   const [candidate, production] = await Promise.allSettled([
     updates.run("update-email-status"),
-    updates.readProduction()
+    updates.readProduction(true)
   ]);
   const available = candidate.status === "fulfilled" && availableNotice(candidate.value);
   const deployed =

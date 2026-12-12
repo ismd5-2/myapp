@@ -11,6 +11,7 @@ const exporter = require("../../scripts/ci-coordinator-export.cjs");
 const adapter = require("../../services/tasks/adapters/ciCoordinator");
 const NOW = 1800000000;
 const row = {
+  repositoryId: 1414460988,
   key: "123:2",
   role: "ui",
   pr: 7,
@@ -22,6 +23,7 @@ const row = {
   conclusion: null
 };
 const recovery = {
+  repositoryId: 1414460988,
   role: "admission",
   pr: 8,
   run: 124,
@@ -98,6 +100,8 @@ test("heartbeat staleness independent of export time and absent sources unknown"
 test("queue projection and recovery recommendations never authorize actions", () => {
   const a = adapter.map(row, NOW),
     b = adapter.map(recovery, NOW, true);
+  assert.equal(adapter.map(row, NOW, false, 481).sourceId.startsWith("481:"), true);
+  assert.throws(() => adapter.map({ ...row, repositoryId: undefined }, NOW), /repository_unverified/);
   assert.equal(a.status, "running");
   assert.equal(b.status, "blocked");
   assert.equal(adapter.map(recovery, NOW + 60, true).status, "skipped");

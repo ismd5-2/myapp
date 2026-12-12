@@ -10,7 +10,8 @@ async function githubAction(req, task, verb, writer) {
   if (!access.canActOnGithub(req.user)) throw new AppError(403, "errors.forbidden");
   const source = require("./adapters/githubActions").identity(task.sourceId);
   const runSha = task.metadata?.sha;
-  if (!source || !/^[0-9a-f]{40}$/.test(runSha || "")) throw conflict();
+  if (!source || task.metadata?.repositoryId !== source.repositoryId || !/^[0-9a-f]{40}$/.test(runSha || ""))
+    throw conflict();
   return require("../operationLock").run(
     "task-github-action",
     async guard => {
@@ -25,6 +26,7 @@ async function githubAction(req, task, verb, writer) {
         current.sourceId !== task.sourceId ||
         current.kind !== "github.workflow.run" ||
         current.metadata?.sha !== runSha ||
+        current.metadata?.repositoryId !== source.repositoryId ||
         (verb === "retry"
           ? !["failed", "cancelled"].includes(current.status) ||
             source.attempt >= 9999 ||
@@ -39,12 +41,15 @@ async function githubAction(req, task, verb, writer) {
         guard.assert();
       };
       assert();
+      const ci = require("../ciEconomy");
+      const active = await ci.currentSource();
+      if (active.repositoryId !== source.repositoryId) throw conflict();
       const action = verb === "cancel" ? "run_cancel" : "run_rerun";
       const recorded = await require("../audit").record(req, {
         action: "task_center.action_requested." + verb,
         resource: "system-task",
         target: String(current._id),
-        metadata: { provider: "github", runId: source.id, attempt: source.attempt }
+        metadata: { provider: "github", repositoryId: source.repositoryId, runId: source.id, attempt: source.attempt }
       });
       if (!recorded) throw new AppError(503, "errors.service_unavailable");
       const watched = verb === "retry" ? new Date(Date.now() + 15 * 60000) : null;
@@ -64,6 +69,8 @@ async function githubAction(req, task, verb, writer) {
         if (!saved.matchedCount) throw conflict();
       }
       try {
+        assert();
+        await ci.assertCurrent(active);
         assert();
         const result = await require("../systemUpdates").run(
           "github-center-action",
@@ -85,7 +92,10 @@ async function githubAction(req, task, verb, writer) {
       }
       return { action: verb, status: "requested", nativeAction: true };
     },
-    { key: "task-github-action:" + source.id, busyMessage: "frontend.task_center_v2.github_task_action_conflict" }
+    {
+      key: "task-github-action:" + source.repositoryId + ":" + source.id,
+      busyMessage: "frontend.task_center_v2.github_task_action_conflict"
+    }
   );
 }
 async function execute({ req, task, action }) {

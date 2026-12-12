@@ -16,7 +16,9 @@ const coordinator = require("../../services/ciCoordinator");
 const coordinatorAdapter = require("../../services/tasks/adapters/ciCoordinator");
 const labDrAdapter = require("../../services/tasks/adapters/labDr");
 
-test("isolated Mongo persists metrics and separate CI attempts, rejects stale observation", async () => {
+test("isolated Mongo persists metrics and separate CI attempts, rejects stale observation", async t => {
+  const source = { repositoryId: 1042, repository: "fixture/app", generation: "a".repeat(64) };
+  t.mock.method(require("../../services/systemUpdates"), "readProduction", async () => source);
   const uri = process.env.MONGO_URI;
   assert.match(uri || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
   await mongoose.connect(uri, { dbName: "app_ci_ci_economy", serverSelectionTimeoutMS: 5000 });
@@ -27,6 +29,7 @@ test("isolated Mongo persists metrics and separate CI attempts, rejects stale ob
     const before = new Date(now - 120000).toISOString();
     const after = new Date(now - 60000).toISOString();
     const run = {
+      ...source,
       id: 123456,
       attempt: 1,
       path: ".github/workflows/ci.yml",
@@ -49,6 +52,10 @@ test("isolated Mongo persists metrics and separate CI attempts, rejects stale ob
     const sample = {
       run: completed,
       data: {
+        ...source,
+        runId: run.id,
+        attempt: run.attempt,
+        sha: run.sha,
         jobs: [
           { id: 9, runner: "hosted", status: "completed", conclusion: "failure", startedAt: before, finishedAt: after }
         ],
@@ -62,6 +69,11 @@ test("isolated Mongo persists metrics and separate CI attempts, rejects stale ob
     assert.equal(month.observedAttempts, 1);
     assert.equal(month.hostedMinutes, 1);
     assert.equal(month.billingVerified, false);
+    source.repositoryId = 1043;
+    source.generation = "b".repeat(64);
+    await ci.recordMetrics([{ run: { ...completed, ...source }, data: { ...sample.data, ...source } }], Metric, now);
+    assert.equal(await Metric.countDocuments(), 2);
+    assert.equal((await ci.monthMetrics(1000, Metric, now)).observedAttempts, 1);
     assert.ok((await Event.countDocuments({ taskId: queued.task._id })) >= 2);
   } finally {
     await mongoose.connection.dropDatabase();
