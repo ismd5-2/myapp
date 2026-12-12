@@ -2,6 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const navigation = require("../../admin-assets/js/admin-navigation");
 const discovery = require("../../services/searchDiscovery");
 const search = require("../../services/globalSearch");
 const siteLayout = require("../../services/siteLayout");
@@ -36,6 +37,19 @@ test("admin search mirrors view permission grants, including moderator boundarie
   assert.ok(!items.some(item => item.href === "/admin?tab=logs"));
   assert.ok(!items.some(item => item.href === "/admin?tab=ssh"));
   assert.ok(!search.coreItems({ role: "user" }, t).some(item => item.href.startsWith("/admin")));
+});
+
+test("search includes every visible Admin menu destination at its canonical URL", () => {
+  const urls = search.coreItems({ role: "admin" }, t).map(item => item.href);
+  for (const item of navigation.available(() => true, "admin")) {
+    assert.ok(urls.includes(navigation.url(item)), item.id);
+    if (item.core) assert.ok(!urls.includes("/admin?tab=" + item.id), item.id);
+  }
+
+  const jobs = search.coreItems({ role: "moderator", permissions: { admin: ["jobs.read"] } }, t);
+  assert.ok(jobs.some(item => item.href === "/admin?tab=tasks"));
+  const system = search.coreItems({ role: "moderator", permissions: { admin: ["system.read"] } }, t);
+  assert.ok(!system.some(item => item.id === "admin-assistant" || item.id === "admin-ssh"));
 });
 
 test("automatic navigation index excludes API, unsafe redirects and authentication URLs", () => {

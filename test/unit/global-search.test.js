@@ -4,7 +4,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const ejs = require("ejs");
 const Addon = require("../../models/Addon");
+const loadDictionary = require("../../locales");
 const search = require("../../services/globalSearch");
+const siteLayout = require("../../services/siteLayout");
 
 const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
@@ -68,6 +70,26 @@ test("core search destinations are role-scoped", () => {
   );
   assert.ok(adminItems.some(item => item.href === "/admin?tab=health"));
   assert.ok(adminItems.some(item => item.href === "/admin?tab=updates"));
+});
+
+test("header search finds the localized Cloudflare manager only with the Cloudflare grant", async context => {
+  context.mock.method(siteLayout, "publicProject", async () => ({ pages: [] }));
+  context.mock.method(Addon, "find", () => ({ select: () => ({ lean: async () => [] }) }));
+  const href = "/admin?tab=core&coreTab=cloudflare";
+
+  for (const lang of ["vi", "en"]) {
+    const dictionary = loadDictionary(lang);
+    const translate = key => key.split(".").reduce((node, part) => node?.[part], dictionary) || key;
+    for (const user of [{ role: "admin" }, { role: "moderator", permissions: { admin: ["cloudflare.read"] } }]) {
+      const results = await search.search(user, translate, "Cloudflare");
+      assert.equal(results[0]?.href, href);
+      assert.equal(results[0]?.title, dictionary.cloudflare_manager.title);
+    }
+    for (const user of [{ role: "user" }, { role: "moderator", permissions: { admin: ["system.read"] } }]) {
+      const results = await search.search(user, translate, "Cloudflare");
+      assert.ok(!results.some(item => item.href === href));
+    }
+  }
 });
 
 test("addon search index includes only enabled utilities allowed for the current role", async () => {
