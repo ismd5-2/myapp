@@ -10,7 +10,7 @@ const test = require("node:test"),
   puppeteer = require("puppeteer-core");
 const { sessionCookies, deviceFetch } = require("../helpers/core-client");
 test(
-  "installed File Manager 1.4.0 to 1.4.1 preserves owner data and upgraded uploads across the responsive matrix",
+  "installed File Manager 1.4.0 to 1.4.2 preserves owner data and upgraded uploads across the responsive matrix",
   { timeout: 240000 },
   async () => {
     assert.equal(process.env.MONGO_URI, "mongodb://127.0.0.1:27017/app_ci");
@@ -80,7 +80,7 @@ test(
       const saved = (await response.json()).data;
       const archive = await example("file-manager"),
         parsed = await pkg.inspect(archive);
-      assert.equal(parsed.manifest.version, "1.4.1");
+      assert.equal(parsed.manifest.version, "1.4.2");
       assert.equal((await governance.trustStatus(parsed)).source, "official");
       const upgraded = await manager.install({ archive: archive.toString("base64"), digest: parsed.digest }, admin._id);
       assert.equal(upgraded.enabled, true);
@@ -178,7 +178,7 @@ test(
             await context.close();
             console.log(`Installed File Manager ${lang}/${theme}/${width} PASS`);
           }
-      assert.equal((await Addon.findById("file-manager")).manifest.version, "1.4.1");
+      assert.equal((await Addon.findById("file-manager")).manifest.version, "1.4.2");
       await assert.rejects(manager.install({ archive: oldArchive.toString("base64"), digest: old.digest }, admin._id), {
         statusCode: 409
       });

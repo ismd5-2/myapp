@@ -1,3 +1,10 @@
+## 1.106.1 — 2026-12-12
+
+- Dọn backup theo tuổi và số lượng giữ điểm phục hồi Local đã xác minh. Hoàn tác trong thùng rác kiểm tra thành phần gốc, kể cả bản chỉ có MongoDB. Mỗi lượt tải và mã hóa Offsite có gói tạm riêng.
+- Backup Recovery cho phép kiểm tra lại khi chờ lâu. Khi máy chủ xác nhận tiến trình cũ mất quyền thực thi, có thể chuẩn bị lại với cùng lựa chọn. Khôi phục vẫn cần xác nhận riêng.
+- Quản lý dữ liệu ràng buộc thao tác xóa collection với bản xem trước trong 10 phút. Khi có thay đổi, hãy xem lại số bản ghi và bản sao trong nhật ký. ID số 0 và chuỗi rỗng được giữ đúng kiểu.
+- File Manager 1.4.2 kiểm tra lại hạn upload, tham chiếu và cả hai khóa trước khi dọn. Bản đang cài cần nâng cấp gói riêng.
+
 ## 1.106.0 — 2026-12-12
 
 - Ghi chú cá nhân và Quick Share Clipboard dùng CKEditor cho nội dung định dạng. Quick Share hỗ trợ chọn hoặc kéo thả tệp bằng DropzoneJS, chấp nhận mọi phần mở rộng trong hạn mức dung lượng và tải xuống dưới dạng tệp đính kèm. Pastebin dùng Monaco để soạn mã theo ngôn ngữ và nhập tệp văn bản UTF-8.

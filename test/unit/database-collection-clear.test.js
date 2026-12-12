@@ -1,6 +1,7 @@
 "use strict";
 
 const test = require("node:test");
+process.env.JWT_SECRET ||= require("node:crypto").randomBytes(32).toString("hex");
 const assert = require("node:assert/strict");
 const os = require("node:os");
 const path = require("node:path");
@@ -47,11 +48,18 @@ test("collection clear has separate read/delete grants, admin guard and core col
 test("collection clear preview uses supported MongoDB db.command instead of removed collection.stats", async () => {
   const originalTarget = documents.target;
   const col = {
+    find: () => ({
+      async *[Symbol.asyncIterator]() {
+        for (let i = 0; i < 3; i++) yield { _id: i };
+      },
+      close: async () => {}
+    }),
     countDocuments: async () => 3
     // Deliberately no stats() method: MongoDB Node driver 6+ removed it.
   };
   documents.target = async input => ({ name: input.database, collection: input.collection, col });
   const req = {
+    authSessionId: "session-1",
     user: { role: "admin", _id: "507f1f77bcf86cd799439011" },
     query: { database: "testdb", collection: "vpsevents" }
   };
@@ -189,6 +197,7 @@ test("collection clear backs up exact docs, deletes matching IDs, preserves late
   };
   const scope = { database: "testdb", collection: "vpsevents" };
   const req = {
+    authSessionId: "session-1",
     user: { role: "admin", _id: "507f1f77bcf86cd799439011" },
     id: "req-db-clear",
     query: scope,
@@ -198,6 +207,7 @@ test("collection clear backs up exact docs, deletes matching IDs, preserves late
     const review = await clear.preview(req, connection);
     assert.equal(review.allowed, true);
     assert.equal(review.count, 2);
+    Object.assign(req.body, { receipt: review.receipt, cutoff: review.cutoff });
     const result = await clear.execute(req, connection, { backupRoot: directory });
     assert.equal(result.deletedCount, 2);
     assert.deepEqual(
@@ -262,6 +272,11 @@ test("collection clear does not delete when pre-audit fails", async () => {
     })
   };
   documents.target = async input => ({ name: input.database, collection: input.collection, col });
+  const identity = { user: { role: "admin", _id: "507f1f77bcf86cd799439011" }, authSessionId: "session-1" };
+  const review = await clear.preview(
+    { ...identity, query: { database: "testdb", collection: "vpsevents" } },
+    connection
+  );
   Audit.create = async () => {
     throw new Error("audit unavailable");
   };
@@ -269,13 +284,15 @@ test("collection clear does not delete when pre-audit fails", async () => {
     await assert.rejects(
       clear.execute(
         {
+          authSessionId: "session-1",
           user: { role: "admin", _id: "507f1f77bcf86cd799439011" },
           body: {
             database: "testdb",
             collection: "vpsevents",
             confirmCollection: "vpsevents",
             expectedCount: 1,
-            cutoff: new Date().toISOString(),
+            cutoff: review.cutoff,
+            receipt: review.receipt,
             backup: true
           }
         },
@@ -290,4 +307,62 @@ test("collection clear does not delete when pre-audit fails", async () => {
     Audit.create = originalCreate;
     await fs.rm(directory, { recursive: true, force: true });
   }
+});
+
+test("clear binds an ordinary collection to the reviewed IDs, BSON values, session and expiration", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "review-clear-"));
+  t.after(() => fs.rm(dir, { force: true, recursive: true }));
+  let doc = { _id: 1, v: "initial" },
+    deleted = 0;
+  const col = {
+    countDocuments: async () => 1,
+    find: () => ({
+      async *[Symbol.asyncIterator]() {
+        yield doc;
+      },
+      close: async () => {}
+    }),
+    deleteMany: async () => {
+      deleted++;
+      return { deletedCount: 1 };
+    }
+  };
+  const locks = { insertOne: async () => {}, deleteOne: async () => {}, updateOne: async () => ({ matchedCount: 1 }) };
+  const connection = {
+    getClient: () => ({ db: () => ({ collection: () => locks }) }),
+    startSession: async () => ({ withTransaction: async cb => cb(), endSession: async () => {} })
+  };
+  const query = { database: "db", collection: "records" };
+  t.mock.method(documents, "target", async () => ({ name: "db", collection: "records", col }));
+  const used = new Set();
+  t.mock.method(Audit, "create", async row => {
+    if (used.has(String(row._id))) throw Object.assign(new Error("duplicate"), { code: 11000 });
+    used.add(String(row._id));
+    return row;
+  });
+  t.mock.method(Audit, "updateOne", async () => ({ matchedCount: 1 }));
+  const req = { user: { role: "admin", _id: "507f1f77bcf86cd799439011" }, authSessionId: "s", query };
+  const prepare = async () => {
+    const review = await clear.preview(req, connection);
+    req.body = { ...query, confirmCollection: "records", expectedCount: 1, backup: true, receipt: review.receipt };
+  };
+  const execute = () => clear.execute(req, connection, { backupRoot: dir });
+  await prepare();
+  doc = { _id: 2, v: "initial" };
+  await assert.rejects(execute(), { statusCode: 409 });
+  await prepare();
+  doc.v = "changed";
+  await assert.rejects(execute(), { statusCode: 409 });
+  await prepare();
+  req.authSessionId = "other";
+  await assert.rejects(execute(), { statusCode: 409 });
+  req.authSessionId = "s";
+  const clock = t.mock.method(Date, "now", () => Number(new Date()) + 610000);
+  await assert.rejects(execute(), { statusCode: 409 });
+  clock.mock.restore();
+  assert.equal(deleted, 0);
+  await prepare();
+  assert.equal((await execute()).deletedCount, 1);
+  await assert.rejects(execute(), { statusCode: 409 });
+  assert.equal(deleted, 1);
 });

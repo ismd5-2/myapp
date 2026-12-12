@@ -288,10 +288,10 @@ async function directoryBytes(dir) {
 
 async function backupEstimate(at = cutoff("backups")) {
   const before = at.getTime();
-  const items = backup.cleanupCandidates(await backup.list(), before);
+  const { candidates: items, retained, replacement } = await backup.cleanupPlan({ before });
   let estimatedBytes = 0;
   for (const item of items) estimatedBytes += await directoryBytes(path.join(backup.BACKUP_ROOT, item.id));
-  return { candidateCount: items.length, estimatedBytes };
+  return { candidateCount: items.length, estimatedBytes, retained, replacement };
 }
 
 async function estimate(key, before = cutoff(key)) {

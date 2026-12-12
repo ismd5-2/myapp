@@ -43,6 +43,81 @@ test("File Manager public routes keep private and public downloads separated", (
 
 test("File Manager sample declares sharing and orphan cleanup without broad storage access", () => {
   const manifest = JSON.parse(read("examples/addons/file-manager/addon.json"));
-  assert.equal(manifest.version, "1.4.1");
+  assert.equal(manifest.version, "1.4.2");
   assert.deepEqual(manifest.permissions, ["public:share", "cron:manage"]);
+});
+
+test("orphan cleanup checks both leases and rechecks expiry before deleting a blob", async () => {
+  const rows = Array.from({ length: 103 }, (_, i) => ({ _id: i, blob: i, owner: i }));
+  const deleted = [],
+    chunks = [],
+    files = [];
+  let valid = true,
+    lostAt = -1;
+  const task = {
+    assertLease() {
+      if (!valid) throw new Error("expired timer");
+    }
+  };
+  const api = require("../../examples/addons/file-manager/services/uploads")({
+    services: {
+      manager: {
+        async withDataLock(_, owner, fn) {
+          if (owner === 0) throw Object.assign(new Error(), { statusCode: 409, i18nKey: "addons.busy" });
+          await fn({
+            assert() {
+              if (owner === lostAt) throw new Error("lost owner");
+            }
+          });
+        }
+      }
+    },
+    models: {
+      ManagedUpload: {
+        find() {
+          return { limit: n => ({ lean: () => rows.slice(0, n) }) };
+        },
+        exists: q => q._id !== 1 && q.expiresAt.$lte instanceof Date,
+        deleteOne(q) {
+          deleted.push(q._id);
+          rows.splice(
+            rows.findIndex(r => r._id === q._id),
+            1
+          );
+        }
+      },
+      ManagedFile: { exists: q => q.blob === 2 }
+    },
+    mongoose: {
+      connection: {
+        db: {
+          collection: () => ({
+            deleteMany(q) {
+              chunks.push(q.files_id);
+              if (q.files_id === 4 && chunks.length === 2) valid = false;
+            },
+            deleteOne(q) {
+              files.push(q._id);
+            }
+          })
+        }
+      }
+    }
+  });
+  await assert.rejects(api.cleanup(task), /expired timer/);
+  assert.deepEqual(deleted, [2, 3]);
+  assert.deepEqual(files, [3]);
+  assert.deepEqual(chunks, [3, 4]);
+  valid = true;
+  lostAt = 4;
+  await assert.rejects(api.cleanup(task), /lost owner/);
+  lostAt = -1;
+  await api.cleanup(task);
+  await api.cleanup(task);
+  assert.deepEqual(
+    rows.map(r => r._id),
+    [0, 1]
+  );
+  assert.equal(files.length, 100);
+  assert.equal(new Set(files).size, 100);
 });

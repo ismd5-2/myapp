@@ -1,3 +1,7 @@
+## Nghiệm thu 1.106.1 · 12/12/2026
+
+Đối chiếu SHA triển khai, health, readiness và Fleet. Trên dữ liệu thử, đối chiếu danh sách dọn với biên nhận Local, xem lại collection sau khi thay đổi, thử khôi phục bản MongoDB từ thùng rác, ngắt tải và chuẩn bị lại. Nâng File Manager lên 1.4.2 trên bản cài thử, giữ dữ liệu chủ sở hữu và đối chiếu byte tải qua Fleet. Tách việc đổi nguồn CI thành đợt độc lập.
+
 ## Sự cố hàng loạt và tải file qua Fleet — 12/12/2026
 
 Nghiệm thu trên bản phát hành đã đối chiếu SHA: thử xóa và khôi phục một sự cố kiểm thử trong Admin, rồi tải trọn vẹn file chia sẻ lớn qua HTTPS và đối chiếu số byte với Content-Length. Xem nhật ký proxy Fleet khi tải.

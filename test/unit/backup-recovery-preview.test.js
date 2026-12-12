@@ -8,7 +8,7 @@ const vm = require("node:vm");
 
 const source = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/backup-recovery.js"), "utf8");
 
-function fixture(mode, selected = [], allowed = true) {
+function fixture(mode, selected = [], allowed = true, interruption = null) {
   const inputs = [],
     calls = [],
     messages = [],
@@ -17,7 +17,17 @@ function fixture(mode, selected = [], allowed = true) {
   const container = { append() {} };
   const document = {
     createElement(tag) {
-      const element = { tag, checked: false, append() {} };
+      const element = {
+        tag,
+        checked: false,
+        append(...children) {
+          for (const child of children)
+            if (child.tag === "button" && child.onclick) {
+              messages.push(child.textContent);
+              queueMicrotask(child.onclick);
+            }
+        }
+      };
       if (tag === "input") inputs.push(element);
       return element;
     }
@@ -74,11 +84,18 @@ function fixture(mode, selected = [], allowed = true) {
       orderedSteps: () => []
     }
   };
+  const storage = new Map();
   vm.runInNewContext(source, {
+    setTimeout,
+    clearTimeout,
     window,
     document,
     location: { pathname: "/admin" },
-    sessionStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    sessionStorage: {
+      getItem: key => storage.get(key),
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: key => storage.delete(key)
+    },
     AbortController
   });
   const plan = {
@@ -96,10 +113,15 @@ function fixture(mode, selected = [], allowed = true) {
   };
   const taskId = "1".repeat(24);
   async function request(url, options) {
+    if (url.endsWith("/prepare/" + taskId) && interruption) {
+      const retryAllowed = interruption === "expired";
+      interruption = null;
+      return { id: taskId, status: "unknown", retryAllowed };
+    }
     if (url.endsWith("/prepare/" + taskId)) return { id: taskId, status: "success" };
     if (url.endsWith("?preview=true")) return { id: taskId, status: "success", plan };
     calls.push({ url, body: options.body });
-    return calls.length === 1 ? { id: taskId } : { status: "queued" };
+    return url.endsWith("/prepare") ? { id: taskId } : { status: "queued" };
   }
   return { window, request, calls, messages, alerts, prompts, plan };
 }
@@ -164,4 +186,18 @@ test("a blocked runtime-only preview never sends a recovery request", async () =
   assert.equal(f.calls[0].body.scope, "runtime-files");
   assert.equal(f.prompts.length, 0);
   assert.match(f.alerts[0], /insufficient_capacity/);
+});
+
+test("unknown preparation only restarts after acknowledged worker loss and explicit retry", async () => {
+  for (const state of ["expired", "unconfirmed"]) {
+    const f = fixture("custom", ["database"], false, state);
+    await f.window.openBackupRestore("ID", { request: f.request, active: () => true });
+    assert.equal(f.calls.length, state === "expired" ? 2 : 1);
+    assert.ok(f.messages.at(-1).endsWith(state === "expired" ? "prepare_retry" : "prepare_recheck"));
+    for (const call of f.calls) {
+      assert.match(call.url, /\/prepare$/);
+      assert.deepEqual([...call.body.components], ["database"]);
+    }
+    assert.equal(f.prompts.length, 0);
+  }
 });

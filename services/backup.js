@@ -336,6 +336,8 @@ async function list({ readOnly = false, includeSize = true } = {}) {
     let item;
     try {
       item = JSON.parse(await fs.readFile(path.join(dir, "backup.json"), "utf8"));
+      if (!item || (item.id && item.id !== entry.name)) throw new Error("backup_id_mismatch");
+      item.id = entry.name;
     } catch {
       item = { id: entry.name };
     }
@@ -375,17 +377,15 @@ async function pruneUnlocked(
   keep = Number(process.env.BACKUP_RETENTION_COUNT || DEFAULT_RETENTION),
   assert = () => {}
 ) {
-  const items = await list();
   const safeKeep = Number.isInteger(keep) && keep >= 1 ? keep : DEFAULT_RETENTION;
-  const removed = [];
-  for (const item of items.slice(safeKeep)) {
-    assert();
-    const id = safeBackupId(item.id);
-    if (!id) continue;
-    if (await removeUnlocked(id, assert)) removed.push(id);
-  }
-  if (removed.length) logger.info("backup.pruned", { count: removed.length });
-  return removed;
+  const result = await cleanLocal({ keep: safeKeep, assert });
+  if (result.removed.length || result.retained.length)
+    logger.info("backup.pruned", {
+      count: result.removed.length,
+      retained: result.retained.length,
+      replacement: result.replacement
+    });
+  return result;
 }
 
 async function removeUnlocked(value, assert = () => {}) {
@@ -400,45 +400,95 @@ async function removeUnlocked(value, assert = () => {}) {
     return false;
   }
   assert();
+  await fs.rm(path.join(BACKUP_ROOT, id + ".download.tar.gz"), { force: true });
+  assert();
   await fs.rm(dir, { recursive: true, force: true });
-  await fs.rm(path.join(BACKUP_ROOT, id + ".download.tar.gz"), { force: true }).catch(() => {});
   logger.info("backup.deleted", { backupId: id });
   return true;
 }
 
-function cleanupCandidates(items, before, keep = 1) {
-  const preserved = new Set(items.slice(0, Math.max(1, keep)).map(item => item.id));
-  const restorable = items.find(item => validateManifest(item).restorable);
-  if (restorable) preserved.add(restorable.id);
-  const verified = require("./config").get("backup_last_verification", null);
-  if (verified?.success === true && verified.source !== "offsite") preserved.add(verified.id);
-  return items.filter(
-    item =>
-      !preserved.has(item.id) &&
-      Number.isFinite(new Date(item.createdAt || 0).getTime()) &&
-      new Date(item.createdAt || 0).getTime() < before
+function retentionPolicy(items, before, keep) {
+  const protectedIds = new Map(items.slice(0, keep).map(item => [item.id, "newest"]));
+  const restorable = items.find(item => validateManifest(item.database).restorable);
+  if (restorable) protectedIds.set(restorable.id, "restorable");
+  const last = require("./backupControl").lastVerifiedLocal();
+  if (last) protectedIds.set(last, "verified");
+  const eligible = items.filter(
+    item => before === null || (item.createdAt && new Date(item.createdAt).getTime() < before)
   );
+  return { protectedIds, eligible };
+}
+
+function cleanupCandidates(items, before, keep = 1) {
+  const { protectedIds, eligible } = retentionPolicy(items, before, Math.max(1, keep));
+  return eligible.filter(item => !protectedIds.has(item.id));
+}
+
+// Choose the newest proven replacement once. A freshly published but unverified
+// backup must not displace yesterday's recovery point. Recheck before each removal.
+async function cleanupPlan({ before = null, keep = 1, assert = () => {} } = {}) {
+  const control = require("./backupControl");
+  const items = await list({ readOnly: true, includeSize: false });
+  for (const item of items) {
+    if (!item.database?.collections) {
+      try {
+        item.database = JSON.parse(
+          await fs.readFile(path.join(backupDirectory(item.id), "mongodb", "manifest.json"), "utf8")
+        );
+      } catch {
+        /* No usable fallback manifest. */
+      }
+    }
+  }
+  const { protectedIds, eligible } = retentionPolicy(items, before, Math.max(1, keep));
+  for (const id of await control.protectedBackupIds()) protectedIds.set(id, "recoveryJob");
+  let replacement = null;
+  if (eligible.some(item => !protectedIds.has(item.id))) {
+    for (const item of items) {
+      assert();
+      if (!(await control.canReplaceArchivedBackup(item.id))) continue;
+      const proof = await control.verification(item.id);
+      if (proof?.result?.success && proof.result.recoveryReady) {
+        replacement = item.id;
+        break;
+      }
+    }
+  }
+  const candidates = [],
+    retained = [];
+  const kept = new Set(items.slice(0, keep).map(item => item.id));
+  for (const item of eligible) {
+    const reason = protectedIds.get(item.id) || (!replacement || item.id >= replacement ? "verification" : null);
+    if (!reason) candidates.push(item);
+    else if (!kept.has(item.id)) retained.push({ id: item.id, reason });
+  }
+  return { candidates, retained, replacement };
+}
+
+async function cleanLocal({ before = null, keep, assert, limit = Infinity }) {
+  const control = require("./backupControl");
+  const { candidates, retained, replacement } = await cleanupPlan({ before, keep, assert });
+  const removed = [];
+  for (const { id } of candidates.slice(0, limit)) {
+    assert();
+    if (id === control.lastVerifiedLocal() || !(await control.canReplaceArchivedBackup(replacement)))
+      throw new (require("./appError"))(409, "admin.backup_not_restorable");
+    if (await removeUnlocked(id, assert)) removed.push(id);
+    else retained.push({ id, reason: "busy" });
+  }
+  return {
+    removed,
+    retained,
+    replacement,
+    remaining: Math.max(0, candidates.length - limit),
+    skipped: Math.min(limit, candidates.length) - removed.length
+  };
 }
 async function removeOlderThanUnlocked(days = 30, { before: fixedBefore, assert = () => {}, keep = 1 } = {}) {
   const safeDays = Number.isInteger(Number(days)) && Number(days) >= 1 && Number(days) <= 3650 ? Number(days) : 30;
   const before = fixedBefore ? new Date(fixedBefore).getTime() : Date.now() - safeDays * 24 * 60 * 60 * 1000;
-  const items = await list();
-  const removed = [];
-  const candidates = cleanupCandidates(items, before, keep);
-  for (const item of candidates.slice(0, 100)) {
-    assert();
-    const created = new Date(item.createdAt || 0).getTime();
-    if (!Number.isFinite(created) || created >= before) continue;
-    if (await removeUnlocked(item.id, assert)) removed.push(item.id);
-  }
-  return {
-    deleted: removed.length,
-    ids: removed,
-    retentionDays: safeDays,
-    before: new Date(before),
-    remaining: Math.max(0, candidates.length - removed.length),
-    skipped: candidates.slice(0, 100).length - removed.length
-  };
+  const { removed, ...details } = await cleanLocal({ before, keep, assert, limit: 100 });
+  return { ...details, deleted: removed.length, ids: removed, retentionDays: safeDays, before: new Date(before) };
 }
 
 function tarBackup(output, id, assert = () => {}) {
@@ -452,18 +502,17 @@ async function archiveUnlocked(value, { assert = () => {} } = {}) {
   const check = await inspect(id);
   if (!check.exists) return null;
   await cleanupBackupStaging(assert);
-  const output = path.join(BACKUP_ROOT, id + ".download.tar.gz");
+  const output = path.join(BACKUP_ROOT, id + ".download." + crypto.randomUUID() + ".tar.gz");
   const temporary = path.join(BACKUP_ROOT, ".archive-" + crypto.randomUUID() + ".tmp");
   try {
     await tarBackup(temporary, id, assert);
     assert();
-    // Do not truncate an archive already being downloaded. Open readers retain
-    // the old inode while new readers see only the complete replacement.
+    // Private downloads outlive the staging lease and are released by their own consumer.
     await fs.rename(temporary, output);
   } finally {
     await fs.rm(temporary, { force: true });
   }
-  return { id, path: output, filename: "backup-" + id + ".tar.gz" };
+  return { id, path: output, filename: "backup-" + id + ".tar.gz", cleanup: () => fs.rm(output, { force: true }) };
 }
 
 // Called only while holding the shared backup/restore lease. A killed process
@@ -1402,7 +1451,8 @@ async function restore(id, confirmation, options = {}) {
     return result;
   });
 }
-const prune = keep => operationLock.run("prune", lease => pruneUnlocked(keep, lease.assert));
+const pruneDetails = keep => operationLock.run("prune", lease => pruneUnlocked(keep, lease.assert));
+const prune = async keep => (await pruneDetails(keep)).removed;
 const remove = id => operationLock.run("remove", lease => removeUnlocked(id, lease.assert));
 const removeOlderThan = (days, options) =>
   operationLock.run("prune", guard =>
@@ -1426,6 +1476,8 @@ module.exports = {
   remove,
   removeOlderThan,
   cleanupCandidates,
+  cleanupPlan,
+  pruneDetails,
   archive,
   archiveUnlocked,
   archiveSourceDirectory,

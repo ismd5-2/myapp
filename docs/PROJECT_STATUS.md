@@ -1,3 +1,7 @@
+## Bảo toàn backup và dữ liệu quản trị · 1.106.1 · 12/12/2026
+
+Đã bổ sung chính sách giữ chung cho hai cách dọn, kiểm tra thành phần khi hoàn tác, giới hạn chờ chuẩn bị và tách gói tải tạm. Xóa collection yêu cầu biên nhận gắn với nội dung, tài khoản và phiên. Các lô đã ghi thành công vẫn có hiệu lực nếu lô tiếp theo dừng. Tìm số đã xử lý và mã bản sao trong bản ghi kiểm toán. Đã thử bằng MongoDB cách ly. Chưa xác nhận phiên bản addon đã cài hoặc SHA chạy thật.
+
 ## Sự cố hàng loạt và tải file qua Fleet — 12/12/2026
 
 Đã thêm chuyển sự cố đã xử lý vào thùng rác theo lựa chọn hoặc bộ lọc, chia lô 100 hồ sơ và tiếp tục từ lô đã xác nhận. Kiểm thử MongoDB với 5.103 hồ sơ xác nhận chạy lại sau mất phản hồi và hoàn tác lô khi ghi kiểm toán lỗi. Kiểm thử Fleet qua Nginx cách ly tái hiện lượt tải bị ngắt do thư mục proxy tạm thiếu quyền ghi, sau đó tải đủ 10 MiB và khớp SHA-256 với bản sửa.

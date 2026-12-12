@@ -76,13 +76,15 @@ test(
       replacementVerified = true;
       return { id, success: true, recoveryReady: true };
     });
-    t.mock.method(backup, "inspectDirectory", async dir => ({
-      recoveryReady: (await fs.readFile(path.join(dir, "payload.txt"), "utf8")) === "UI3_BACKUP_FIXTURE"
-    }));
+    t.mock.method(backup, "inspectDirectory", async dir => {
+      const valid = (await fs.readFile(path.join(dir, "payload.txt"), "utf8")) === "UI3_BACKUP_FIXTURE";
+      return { restorable: valid, recoveryReady: valid };
+    });
     t.mock.method(backup, "archive", async id => ({
       id,
       path: path.join(backup.BACKUP_ROOT, id, "payload.txt"),
-      filename: id + ".txt"
+      filename: id + ".txt",
+      async cleanup() {}
     }));
     try {
       await mongoose.connection.dropDatabase();

@@ -7,7 +7,7 @@ module.exports = host => {
   return {
     ...routes,
     init() {
-      cleaner = host.services.cron.every(300, () => host.uploads.cleanup());
+      cleaner = host.services.cron.every(300, task => host.uploads.cleanup(task));
     },
     stop() {
       if (cleaner) host.services.cron.clear(cleaner);

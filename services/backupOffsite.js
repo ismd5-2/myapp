@@ -384,12 +384,14 @@ async function uploadUnlocked(id, { task, assertLease = () => {} } = {}) {
   });
   if (!archive) throw new AppError(404, "admin.backup_not_found");
   const output = archive.path + "." + crypto.randomUUID() + ".enc";
-  const destination = settings({ secrets: true });
-  const s3 = client(destination);
+  let destination, s3;
   try {
+    destination = settings({ secrets: true });
+    s3 = client(destination);
     await r2Trash.assertActive(s3, destination, id);
     await task?.update({ stage: "backup_encrypting" });
     await encrypt(archive.path, output);
+    await archive.cleanup();
     let last = -1;
     await require("./backupMultipart").uploadFile(
       s3,
@@ -421,8 +423,11 @@ async function uploadUnlocked(id, { task, assertLease = () => {} } = {}) {
     if (JSON.stringify(destination) === JSON.stringify(settings({ secrets: true })))
       await config.set("backup_offsite_last_success", new Date().toISOString(), "string");
   } finally {
-    s3.destroy();
-    await fs.rm(output, { force: true });
+    try {
+      s3?.destroy();
+    } finally {
+      await Promise.all([fs.rm(output, { force: true }), archive.cleanup()]);
+    }
   }
 
   const retention = await (

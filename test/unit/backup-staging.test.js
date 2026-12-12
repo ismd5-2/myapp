@@ -103,13 +103,18 @@ test("capture stages are private, orphan cleanup is scoped, and downloads publis
   const reader = await fs.open(first.path, "r");
   try {
     const oldInode = (await reader.stat()).ino;
-    await backup.archiveUnlocked(item.id);
-    assert.notEqual((await fs.stat(first.path)).ino, oldInode, "open downloads must retain their old inode");
+    const second = await backup.archiveUnlocked(item.id);
+    assert.notEqual(first.path, second.path);
+    assert.notEqual((await fs.stat(second.path)).ino, oldInode);
+    assert.equal((await fs.stat(first.path)).ino, oldInode, "open downloads must retain their old inode");
+    await second.cleanup();
+    await assert.rejects(fs.stat(second.path), { code: "ENOENT" });
     assert.deepEqual(await reader.readFile(), original);
   } finally {
     await reader.close();
   }
   const replacement = await fs.readFile(first.path);
+  assert.deepEqual(replacement, original);
   failCapacity = true;
   await assert.rejects(backup.archiveUnlocked(item.id), /synthetic_capacity/);
   assert.deepEqual(await fs.readFile(first.path), replacement, "a failed archive must not truncate the published one");
@@ -313,6 +318,12 @@ test("age-based retention rechecks the lease immediately before deleting a candi
         if (lost) throw new Error("retention_fence_lost");
       }
     })
+  );
+  const control = require("../../services/backupControl");
+  assert.equal((await backup.removeOlderThan(30)).deleted, 0, "an unverified replacement cannot authorize deletion");
+  t.mock.method(control, "canReplaceArchivedBackup", async id => id === newest);
+  t.mock.method(control, "verification", async id =>
+    id === newest ? { result: { success: true, recoveryReady: true } } : null
   );
   const access = fs.access.bind(fs);
   t.mock.method(fs, "access", async file => {

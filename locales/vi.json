@@ -6040,6 +6040,8 @@
     "requires_document_grant": "Cần quyền database.documents.read để xem nội dung document.",
     "protected_collection": "Bảng hệ thống này chỉ cho phép tài khoản Admin chỉnh sửa trực tiếp.",
     "clear_all": "Xóa toàn bộ dữ liệu",
+    "clear_partial": "Đã dừng sau khi xóa {count} bản ghi. Mã bản sao là {backup}.",
+    "clear_recheck": "Dữ liệu hoặc xác nhận đã thay đổi. Hãy kiểm tra nhật ký và số bản ghi đã xử lý trước khi xem lại danh sách.",
     "clear_preview": "Sắp xóa {count} bản ghi trong {database}.{collection}. Hệ thống sẽ sao lưu toàn bộ dữ liệu trước khi xóa và giữ nguyên indexes. Các sự kiện mới phát sinh sau bản sao không bị xóa. Tiếp tục?",
     "clear_type_collection": "Nhập chính xác tên collection {collection} để xác nhận.",
     "clear_final_confirm": "Xác nhận LẦN CUỐI: xóa các bản ghi đã sao lưu? Không thể hoàn tác tức thì; phục hồi phải dùng tệp backup.",

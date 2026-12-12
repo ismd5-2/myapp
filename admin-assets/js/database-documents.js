@@ -559,7 +559,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       return;
     }
     try {
-      const review = await get("collection-clear/preview", scope());
+      const review = await get("collection-clear/preview", { ...scope(), eligibilityOnly: "1" });
       showClearAccess(review);
     } catch (_) {
       // API errors are handled inline (not a second toast), so the operator
@@ -595,6 +595,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
             ...scope(),
             confirmCollection: typed,
             expectedCount: review.count,
+            receipt: review.receipt,
             cutoff: review.cutoff,
             backup: true
           }
@@ -612,7 +613,11 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       await pager.reload();
       await refreshClearAccess();
     } catch (error) {
-      if (live()) App.toast(error.message, true);
+      if (live())
+        App.toast(
+          error.status === 409 ? [error.message, t("clear_recheck")].filter(Boolean).join(" ") : error.message,
+          true
+        );
     } finally {
       clearAll.disabled = false;
     }
