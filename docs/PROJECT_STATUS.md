@@ -1,3 +1,7 @@
+## Sự cố hàng loạt và tải file qua Fleet — 12/12/2026
+
+Đã thêm chuyển sự cố đã xử lý vào thùng rác theo lựa chọn hoặc bộ lọc, chia lô 100 hồ sơ và tiếp tục từ lô đã xác nhận. Kiểm thử MongoDB với 5.103 hồ sơ xác nhận chạy lại sau mất phản hồi và hoàn tác lô khi ghi kiểm toán lỗi. Kiểm thử Fleet qua Nginx cách ly tái hiện lượt tải bị ngắt do thư mục proxy tạm thiếu quyền ghi, sau đó tải đủ 10 MiB và khớp SHA-256 với bản sửa.
+
 ## Trình quản lý Cloudflare
 
 Quản lý theo zone trong mục Hạ tầng, có trạng thái đọc, DNS có lịch sử và khôi phục, luồng HTTPS với chứng chỉ đã có, và xóa cache theo URL. Xác minh gói, quyền API, điều kiện Nginx và kết quả production theo SHA phát hành. [Hướng dẫn](CLOUDFLARE_MANAGER.md)

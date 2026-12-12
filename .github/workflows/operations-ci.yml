@@ -111,6 +111,7 @@ on:
     - test/browser/document-studio.browser.test.js
     - test/browser/nc-*.browser.test.js
     - test/browser/ui3-configs.browser.test.js
+    - test/browser/ui3-core-jobs-incidents.browser.test.js
     - test/helpers/backup-import-worker.cjs
     - test/helpers/key-rotation-worker.cjs
     - test/helpers/repair-node-worker.cjs
@@ -188,9 +189,9 @@ jobs:
     - name: Incident and Nginx guard regressions
       run: node --test test/unit/incident-center.test.js
     - name: Actual HTTP and MongoDB recovery
-      run: node --test --test-concurrency=1 test/integration/incident-center-mongo.test.js test/integration/incident-center-startup-mongo.test.js test/integration/module-auto-recovery-mongo.test.js
+      run: node --test --test-concurrency=1 test/integration/incident-center-mongo.test.js test/integration/incident-center-startup-mongo.test.js test/integration/module-auto-recovery-mongo.test.js test/integration/incident-center-bulk-trash-mongo.test.js
     - name: Browser vi en light dark 320 390 1280
-      run: PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test test/browser/incident-center.test.js
+      run: PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/incident-center.test.js test/browser/ui3-core-jobs-incidents.browser.test.js
     - name: Remove owned fixture
       if: always()
       run: docker rm -f -v incident-mongo || true

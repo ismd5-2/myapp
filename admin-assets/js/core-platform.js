@@ -2674,13 +2674,36 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     if (writable) {
       controlsHost.append(proposal, selectPage, selectAll, clear, statusTarget, apply, counter);
     }
+    const incidentActive = () => !destroyed && current === "incidents" && controlsHost.isConnected;
+    let bulkBusy = false;
+    let pendingBatch;
+    try {
+      pendingBatch = JSON.parse(sessionStorage.getItem("admin.incidents.batch") || "null");
+    } catch {}
+    const trashSelected = node("button", t("bulk_trash"), "btn btn-sm btn-light-danger");
+    trashSelected.dataset.incidentTrash = "1";
+    const resumeBatch = node("button", t("bulk_resume"), "btn btn-sm btn-light-primary");
+    if (writable && has("trash.write")) controlsHost.append(trashSelected);
+    if (writable) controlsHost.append(resumeBatch);
+    const rememberBatch = value => {
+      pendingBatch = value;
+      try {
+        if (value) sessionStorage.setItem("admin.incidents.batch", JSON.stringify(value));
+        else sessionStorage.removeItem("admin.incidents.batch");
+      } catch {}
+    };
     const syncSelection = () => {
       const count = allResults ? total : selected.size;
-      counter.textContent = t("selected_count", { count });
-      apply.disabled = !count;
-      clear.disabled = !count;
-      selectPage.disabled = !visiblePage.length;
-      selectAll.disabled = !total;
+      counter.textContent = pendingBatch
+        ? t("bulk_progress", { count: pendingBatch.processed || 0, total: pendingBatch.total })
+        : t("selected_count", { count });
+      apply.disabled = bulkBusy || Boolean(pendingBatch) || !count;
+      trashSelected.disabled = apply.disabled;
+      resumeBatch.hidden = !pendingBatch;
+      resumeBatch.disabled = bulkBusy;
+      clear.disabled = bulkBusy || !count;
+      selectPage.disabled = bulkBusy || !visiblePage.length;
+      selectAll.disabled = bulkBusy || !total;
       for (const check of shell.body.querySelectorAll("[data-incident-select]"))
         check.checked = allResults || selected.has(check.value);
     };
@@ -2699,14 +2722,40 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       syncSelection();
     });
     clear.addEventListener("click", clearSelection);
-    apply.addEventListener("click", async () => {
-      apply.disabled = true;
+    async function runBatch() {
+      while (pendingBatch && incidentActive()) {
+        const result = await request(api + "/bulk/" + pendingBatch.id + "/apply", {
+          method: "POST",
+          body: { step: pendingBatch.step || 0 }
+        });
+        if (result.done !== false) {
+          App.toast(t("bulk_result", result));
+          rememberBatch(null);
+          if (incidentActive()) {
+            clearSelection();
+            await reload();
+          }
+          return;
+        }
+        rememberBatch({
+          ...pendingBatch,
+          step: result.step,
+          processed: result.updated + result.skipped + result.unchanged
+        });
+        if (incidentActive()) syncSelection();
+      }
+    }
+    async function bulkAction(action) {
+      if (bulkBusy) return;
+      bulkBusy = true;
+      syncSelection();
       try {
-        const note = await App.prompt(t("bulk_note"), "");
+        const note = action === "trash" ? "" : await App.prompt(t("bulk_note"), "");
         if (typeof note !== "string" || destroyed || current !== "incidents") return;
         const data = await request(api + "/bulk/preview", {
           method: "POST",
           body: {
+            action,
             ids: [...selected],
             all: allResults,
             filters: { ...filters(), group },
@@ -2714,22 +2763,35 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
             note
           }
         });
-        const statusLabel = App.t(`incidents_v2.status_${data.status}`);
-        if (
-          !(await App.confirm(t("bulk_confirm", { count: data.total, status: statusLabel }))) ||
-          !(await App.ensureRecentAuth()) ||
-          destroyed ||
-          current !== "incidents"
-        )
+        const message =
+          action === "trash"
+            ? t("bulk_trash_confirm", { count: data.total })
+            : t("bulk_confirm", { count: data.total, status: App.t(`incidents_v2.status_${data.status}`) });
+        if (!(await App.confirm(message)) || !(await App.ensureRecentAuth()) || destroyed || current !== "incidents")
           return;
-        const result = await request(api + "/bulk/" + data.id + "/apply", { method: "POST" });
-        App.toast(t("bulk_result", result));
-        clearSelection();
-        await reload();
+        rememberBatch({ id: data.id, step: data.step || 0, total: data.total });
+        await runBatch();
       } catch (error) {
         App.toast(error.message, true);
       } finally {
-        if (!destroyed && current === "incidents") syncSelection();
+        bulkBusy = false;
+        if (incidentActive()) syncSelection();
+      }
+    }
+    apply.addEventListener("click", () => bulkAction("status"));
+    trashSelected.addEventListener("click", () => bulkAction("trash"));
+    resumeBatch.addEventListener("click", async () => {
+      if (bulkBusy || !pendingBatch) return;
+      bulkBusy = true;
+      syncSelection();
+      try {
+        if (await App.ensureRecentAuth()) await runBatch();
+      } catch (error) {
+        if ([403, 404, 409].includes(error.status || error.statusCode)) rememberBatch(null);
+        App.toast(error.message, true);
+      } finally {
+        bulkBusy = false;
+        if (incidentActive()) syncSelection();
       }
     });
     proposal.addEventListener("click", async () => {

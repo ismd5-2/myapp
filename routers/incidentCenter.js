@@ -25,7 +25,7 @@ router.delete("/grouping/:key", recentAuth, async (req, res) =>
 );
 router.post("/bulk/preview", async (req, res) => res.apiSuccess(await workspace.previewBatch(req, req.body)));
 router.post("/bulk/:id/apply", recentAuth, async (req, res) =>
-  res.apiSuccess(await workspace.applyBatch(req, req.params.id))
+  res.apiSuccess(await workspace.applyBatch(req, req.params.id, req.body || {}))
 );
 router.get("/assignees", async (req, res) => res.apiSuccess(await assignment.candidates(req, req.query.q)));
 router.put("/:id/assignment", recentAuth, async (req, res) =>

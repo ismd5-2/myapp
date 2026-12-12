@@ -270,6 +270,63 @@ test(
       assert.equal(response.status(), 200);
       assert.deepEqual((await response.json()).data, { updated: 2, skipped: 0, unchanged: 0 });
       assert.equal(await Incident.countDocuments({ _id: { $in: selected }, status: "investigating" }), 2);
+      const selectIncidents = async state => {
+        await page.waitForFunction(
+          (ids, state) =>
+            ids.every(id =>
+              document
+                .querySelector('[data-incident-id="' + id + '"]')
+                ?.textContent.includes(App.t("incidents_v2.status_" + state))
+            ),
+          {},
+          selected,
+          state
+        );
+        await page.$$eval(
+          "[data-incident-select]",
+          (fields, ids) => fields.filter(field => ids.includes(field.value)).forEach(field => field.click()),
+          selected
+        );
+      };
+      // Trash preserves the current filter and requires an explicit confirmation.
+      await page.select(
+        'select[aria-label="' + (await page.evaluate(() => App.t("admin_roadmap.bulk_status"))) + '"]',
+        "resolved"
+      );
+      await selectIncidents("investigating");
+      await page.$eval("[data-incident-bulk]", button => button.click());
+      await page.waitForSelector(".swal2-input", { visible: true });
+      await page.click(".swal2-confirm");
+      await page.waitForFunction(() =>
+        document.querySelector(".swal2-html-container")?.textContent.includes(App.t("incidents_v2.status_resolved"))
+      );
+      const resolved = page.waitForResponse(
+        response => response.url().includes("/bulk/") && response.url().endsWith("/apply")
+      );
+      await page.click(".swal2-confirm");
+      assert.equal((await resolved).status(), 200);
+      await page.waitForFunction(() => !sessionStorage.getItem("admin.incidents.batch"));
+      await selectIncidents("resolved");
+      const openTrashConfirmation = async () => {
+        await page.$eval("[data-incident-trash]", button => button.click());
+        await page.waitForFunction(() =>
+          document
+            .querySelector(".swal2-html-container")
+            ?.textContent.includes(App.t("admin_roadmap.bulk_trash_confirm", { count: 2 }))
+        );
+      };
+      await openTrashConfirmation();
+      await page.click(".swal2-cancel");
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      assert.equal(await Incident.countDocuments({ _id: { $in: selected }, _trash: { $exists: true } }), 0);
+      await openTrashConfirmation();
+      const trashed = page.waitForResponse(
+        response => response.url().includes("/bulk/") && response.url().endsWith("/apply")
+      );
+      await page.click(".swal2-confirm");
+      assert.equal((await trashed).status(), 200);
+      await page.waitForFunction(() => !sessionStorage.getItem("admin.incidents.batch"));
+      assert.equal(await Incident.countDocuments({ _id: { $in: selected }, _trash: { $exists: true } }), 2);
       const payload = id => ({
         host: "browser-group-host",
         message: "security.sensitive_path_probe",

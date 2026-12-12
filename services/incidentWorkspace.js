@@ -8,6 +8,7 @@ const Event = require("../models/IncidentEvent");
 const Attempt = require("../models/IncidentAttempt");
 const AppError = require("./appError");
 const audit = require("./audit");
+const trashService = require("./trash");
 
 const { incidentSummary } = require("./incidentSummary");
 
@@ -232,7 +233,14 @@ async function alertMuted(sample, now = new Date()) {
 
 async function previewBatch(req, input = {}) {
   allowed(req);
-  if (!STATUSES.has(input.status) || typeof (input.note ?? "") !== "string" || (input.note?.length || 0) > 500)
+  const trash = input.action === "trash";
+  if (input.action !== undefined && !["trash", "status"].includes(input.action)) throw invalid();
+  if (trash) allowed(req, "trash.write");
+  if (
+    (!trash && !STATUSES.has(input.status)) ||
+    typeof (input.note ?? "") !== "string" ||
+    (input.note?.length || 0) > 500
+  )
     throw invalid();
   let filter;
   if (input.all === true) filter = filterFrom(input.filters || {}, req.user._id);
@@ -241,12 +249,28 @@ async function previewBatch(req, input = {}) {
     for (const id of input.ids) require("./validation").objectId(id);
     filter = { _trash: { $exists: false }, _id: { $in: [...new Set(input.ids)] } };
   }
-  const rows = await Incident.find(filter)
-    .limit(MAX_SELECTION + 1)
-    .select("status count episode updatedAt")
-    .lean();
-  if (!rows.length) throw invalid();
-  if (rows.length > MAX_SELECTION) throw new AppError(413, "admin_roadmap.selection_limit");
+  const cutoff = new Date();
+  const scope = { $and: [filter, { updatedAt: { $lte: cutoff } }] };
+  if (trash) scope.$and.push({ status: "resolved", resolvedAt: { $type: "date" } });
+  const last = await Incident.findOne(scope).sort({ _id: -1 }).select("_id").lean();
+  if (last) scope.$and.push({ _id: { $lte: last._id } });
+  const total = await Incident.countDocuments(scope);
+  if (!total) throw new AppError(400, trash ? "admin_roadmap.trash_empty" : "errors.validation");
+  // Large selections keep a server-built scope, not an unbounded BSON array.
+  if (trash || total > MAX_SELECTION) {
+    const batch = await Batch.create({
+      actor: req.user._id,
+      target: trash ? "trash" : input.status,
+      note: require("./logger").clean(input.note || ""),
+      scope,
+      cutoff,
+      total,
+      result: { updated: 0, skipped: 0, unchanged: 0 },
+      expiresAt: new Date(Date.now() + DATE_TTL)
+    });
+    return { id: String(batch._id), total, status: batch.target, chunked: true, step: 0 };
+  }
+  const rows = await Incident.find(scope).select("status count episode updatedAt").lean();
   const batch = await Batch.create({
     actor: req.user._id,
     target: input.status,
@@ -257,12 +281,13 @@ async function previewBatch(req, input = {}) {
   return { id: String(batch._id), total: rows.length, status: batch.target };
 }
 
-async function applyBatch(req, id) {
+async function applyBatch(req, id, input = {}) {
   allowed(req);
   require("./validation").objectId(id);
   const selector = { _id: id, actor: req.user._id, expiresAt: { $gt: new Date() } };
-  const prior = await Batch.findOne(selector).select("result").lean();
+  const prior = await Batch.findOne(selector).select("result scope target").lean();
   if (!prior) throw conflict();
+  if (prior.scope) return applyScopedBatch(req, selector, prior.target, input);
   if (prior.result?.updated !== undefined) return prior.result;
   return audit.transaction(
     req,
@@ -326,6 +351,117 @@ async function applyBatch(req, id) {
       );
       if (updates.length) afterCommit(() => require("./incidents").publish({ type: "bulk_status", batchId: id }));
       return result;
+    }
+  );
+}
+
+async function applyScopedBatch(req, selector, target, input) {
+  if (!Number.isSafeInteger(input.step) || input.step < 0) throw invalid();
+  const trash = target === "trash";
+  if (trash) {
+    allowed(req, "trash.write");
+    // Provider registration creates indexes and must finish before the transaction reads incidents.
+    await trashService.ensureProvider("core.incidents");
+  }
+  return audit.transaction(
+    req,
+    result => ({
+      action: "incident.bulk_apply",
+      resource: "incident_batch",
+      target: String(selector._id),
+      metadata: result
+    }),
+    async ({ session, afterCommit }) => {
+      const batch = await Batch.findOne(selector).session(session).lean();
+      if (!batch) throw conflict();
+      const reply = () => ({ ...batch.result, done: batch.done, step: batch.step, total: batch.total });
+      // Replaying an acknowledged or lost chunk returns its durable progress.
+      if (batch.done || input.step < batch.step) return reply();
+      if (input.step !== batch.step) throw conflict();
+      const filter = { $and: [batch.scope, ...(batch.cursor ? [{ _id: { $gt: batch.cursor } }] : [])] };
+      const rows = await Incident.find(filter).sort({ _id: 1 }).limit(100).session(session).lean();
+      const busy = new Set(
+        (
+          await Attempt.distinct("incident", {
+            incident: { $in: rows.map(row => row._id) },
+            status: { $in: TERMINAL_REPAIR }
+          }).session(session)
+        ).map(String)
+      );
+      const now = new Date();
+      let updated = 0,
+        skipped = 0,
+        unchanged = 0;
+      for (const row of rows) {
+        if (busy.has(String(row._id))) {
+          skipped++;
+          continue;
+        }
+        if (trash) {
+          await trashService.discard("core.incidents", { _id: row._id, updatedAt: row.updatedAt }, req, false, {
+            session,
+            afterCommit
+          });
+          updated++;
+        } else if (row.status === batch.target) unchanged++;
+        else {
+          await Incident.updateOne(
+            { _id: row._id, updatedAt: row.updatedAt },
+            {
+              $set: {
+                status: batch.target,
+                resolvedAt: batch.target === "resolved" ? now : null,
+                resolvedBy: batch.target === "resolved" ? req.user._id : null
+              }
+            },
+            { session }
+          );
+          await Event.create(
+            [
+              {
+                _id: String(row._id) + ":bulk:" + String(batch._id),
+                incident: row._id,
+                episode: row.episode || 1,
+                type: "status",
+                actor: req.user._id,
+                data: { status: batch.target, previous: row.status, note: batch.note, batchId: String(batch._id) },
+                createdAt: now
+              }
+            ],
+            { session }
+          );
+          updated++;
+        }
+      }
+      batch.processed += rows.length;
+      if (rows.length) batch.cursor = rows.at(-1)._id;
+      const more =
+        rows.length === 100 &&
+        (await Incident.exists({ $and: [batch.scope, { _id: { $gt: batch.cursor } }] }).session(session));
+      batch.done = !more;
+      batch.step++;
+      batch.result = {
+        updated: batch.result.updated + updated,
+        unchanged: batch.result.unchanged + unchanged,
+        skipped: batch.result.skipped + skipped + (batch.done ? Math.max(0, batch.total - batch.processed) : 0)
+      };
+      await Batch.updateOne(
+        { _id: batch._id },
+        {
+          $set: {
+            cursor: batch.cursor,
+            processed: batch.processed,
+            done: batch.done,
+            step: batch.step,
+            result: batch.result,
+            expiresAt: new Date(Date.now() + 86400_000)
+          }
+        },
+        { session }
+      );
+      if (updated)
+        afterCommit(() => require("./incidents").publish({ type: "bulk_status", batchId: String(batch._id) }));
+      return reply();
     }
   );
 }

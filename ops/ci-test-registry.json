@@ -326,6 +326,7 @@
     "test/integration/error-pages-static-mongo.test.js",
     "test/integration/event-timeline-mongo.test.js",
     "test/integration/http.test.js",
+    "test/integration/incident-center-bulk-trash-mongo.test.js",
     "test/integration/incident-center-mongo.test.js",
     "test/integration/incident-center-startup-mongo.test.js",
     "test/integration/key-rotation-mongo.test.js",

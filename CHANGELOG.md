@@ -1,3 +1,8 @@
+## 1.105.0 — 2026-12-12
+
+- Sự cố: đưa các hồ sơ đã xử lý vào thùng rác theo lựa chọn hoặc toàn bộ bộ lọc; chia lô, hiển thị tiến độ, tiếp tục sau mất kết nối và hỗ trợ trên 5.000 hồ sơ khi đổi trạng thái. Giữ hồ sơ thay đổi sau xem trước và lượt sửa chữa chưa kết thúc, kiểm quyền/xác thực gần đây và lưu kiểm toán cùng giao dịch.
+- Fleet: ngăn phản hồi lớn ghi tệp proxy tạm vào thư mục dùng chung không có quyền ghi; khắc phục tải file chia sẻ bị ngắt giữa chừng dù ứng dụng đã trả đủ dữ liệu.
+
 ## Chưa phát hành
 
 - Modal chuẩn bị khôi phục chuyển sang bước chuẩn bị thông tin xác nhận ngay khi kiểm tra cách ly hoàn tất, trong lúc máy chủ tính phương án khôi phục.
