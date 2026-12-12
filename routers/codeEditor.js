@@ -5,6 +5,7 @@ const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const permissions = require("../services/adminPermissions");
 const recentAuth = require("../middleware/recentAuth");
+const { requireAction } = require("../middleware/adminAction");
 const rateLimit = require("../middleware/rateLimit");
 const editor = require("../services/codeEditor");
 const publisher = require("../services/codeEditorPublish");
@@ -99,12 +100,18 @@ router.get("/download", async (req, res) => {
   const bytes = await editor.download(owner(req), req.query.path);
   res.attachment(path.basename(req.query.path)).type("application/octet-stream").send(bytes);
 });
-router.get("/export", async (req, res) =>
-  res
-    .attachment("code-workspace.zip")
-    .type("application/zip")
-    .send(await editor.archive(owner(req)))
-);
+router.get("/export", requireAction, async (req, res) => {
+  const archive = await audit.operation(
+    req,
+    {
+      action: "code-editor.export",
+      resource: "code-editor",
+      target: owner(req)
+    },
+    () => editor.archive(owner(req))
+  );
+  res.attachment("code-workspace.zip").type("application/zip").send(archive);
+});
 for (const action of ["check", "format"])
   router.post("/" + action, async (req, res) => res.apiSuccess(await editor.analyze(req.body, action === "format")));
 router.use(recentAuth);
@@ -122,23 +129,27 @@ router.post("/preview/:action", async (req, res) => {
   const run = action === "setup" ? previewSetup.start : preview[action];
   res.apiSuccess(await run(req.user, req.authSessionId));
 });
-router.post("/tools", async (req, res) => {
-  if (!permissions.can(req.user, "system.write")) return res.apiError(403, "errors.forbidden");
-  const data = req.body || {};
-  if (!["start", "input", "interrupt", "debug", "import", "stop"].includes(data.action))
-    throw new AppError(400, "errors.validation");
-  const receipt = await audit.record(req, {
-    action: "code-editor.tools." + data.action + ".requested",
-    resource: "code-editor",
-    target: owner(req),
-    metadata: { path: typeof data.path === "string" ? data.path.slice(0, 500) : "" }
-  });
-  if (!receipt) throw new AppError(503, "code_editor.audit_failed");
-  const result = await tools.action(owner(req), data);
-  if (data.action === "import") preview.changed(req.user, req.authSessionId);
-  res.apiSuccess(result);
-});
-router.post("/publish", async (req, res) => {
+router.post(
+  "/tools",
+  (req, res, next) => (["stop", "interrupt"].includes(req.body?.action) ? next() : requireAction(req, res, next)),
+  async (req, res) => {
+    if (!permissions.can(req.user, "system.write")) return res.apiError(403, "errors.forbidden");
+    const data = req.body || {};
+    if (!["start", "input", "interrupt", "debug", "import", "stop"].includes(data.action))
+      throw new AppError(400, "errors.validation");
+    const receipt = await audit.record(req, {
+      action: "code-editor.tools." + data.action + ".requested",
+      resource: "code-editor",
+      target: owner(req),
+      metadata: { path: typeof data.path === "string" ? data.path.slice(0, 500) : "" }
+    });
+    if (!receipt) throw new AppError(503, "code_editor.audit_failed");
+    const result = await tools.action(owner(req), data);
+    if (data.action === "import") preview.changed(req.user, req.authSessionId);
+    res.apiSuccess(result);
+  }
+);
+router.post("/publish", requireAction, async (req, res) => {
   if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");
   const receipt = await audit.record(req, {
     action: "code-editor.publish.requested",
@@ -150,7 +161,7 @@ router.post("/publish", async (req, res) => {
   const { revision, repository, commitMessage, commitDescription } = req.body ?? {};
   res.apiSuccess(await publisher.publish(owner(req), revision, { repository, commitMessage, commitDescription }));
 });
-router.post("/apply", async (req, res) => {
+router.post("/apply", requireAction, async (req, res) => {
   if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");
   if (req.body?.runTests !== undefined && typeof req.body.runTests !== "boolean")
     return res.apiError(400, "errors.bad_request");

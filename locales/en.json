@@ -7910,6 +7910,10 @@
     "label_externalRuntimeMs": "External API runtime"
   },
   "admin_device": {
+    "action_hint": "Use a passkey or your password and an authenticator code. Approval lasts five minutes on this device and session.",
+    "action_setup": "Register a passkey or enable two-factor authentication in Account Security before continuing.",
+    "action_totp": "Password and authenticator code",
+    "action_method": "Verification method",
     "title": "Verify this device for Admin",
     "description": "This device is not trusted yet. Verify your identity once before entering Admin.",
     "duration": "Trusted devices remain familiar for 90 days of active use. Security changes or forgetting trusted devices require verification again.",
@@ -8521,6 +8525,7 @@
     "content_too_large": "The email is too large for the outbox. Shorten the HTML or link to longer content."
   },
   "url_blocklist": {
+    "edge_readback_stale": "No valid Cloudflare check within the last 30 minutes.",
     "dashboard_title": "URL Blocklist V2",
     "dashboard_overview": "Overview",
     "dashboard_rules": "Blocklist",

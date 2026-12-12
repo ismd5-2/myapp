@@ -5,6 +5,8 @@ const passkeys = require("../services/passkeys");
 const auth = require("../services/auth");
 const audit = require("../services/audit");
 const AppError = require("../services/appError");
+const AuthSession = require("../models/AuthSession");
+const { fresh } = require("../middleware/adminAction");
 const rateLimit = require("../middleware/rateLimit");
 
 router.use((req, res, next) => {
@@ -33,6 +35,59 @@ router.get("/status", async (req, res) => {
     passkey: Boolean(data?.available && data.items.length),
     twoFactor: req.user.settings?.f2a?.active === true
   });
+});
+// Step-up is separate from device enrollment and never rotates the device cookie.
+router.use("/action", async (req, res, next) => {
+  if (!(await trust.authorize(req, res)) || !req.adminActionContext) throw new AppError(403, "admin_device.required");
+  next();
+});
+router.get("/action/status", async (req, res) => {
+  if (fresh(req)) return res.apiSuccess({ recent: true });
+  const data = await passkeys.list(req.user._id);
+  res.apiSuccess({
+    recent: false,
+    passkey: Boolean(data.available && data.items.length),
+    twoFactor: req.user.settings?.f2a?.active === true
+  });
+});
+router.post("/action/passkey/options", async (req, res) =>
+  res.apiSuccess(await passkeys.adminOptions(req, "admin-action"))
+);
+router.post("/action/verify", async (req, res) => {
+  const { device, version } = req.adminActionContext;
+  const method = req.body?.method;
+  if (method === "passkey") {
+    await passkeys.authenticate(req.body, req, true, "admin-action");
+  } else if (
+    method === "totp" &&
+    req.user.settings?.f2a?.active &&
+    typeof req.body?.code === "string" &&
+    /^[0-9]{6}$/.test(req.body.code)
+  ) {
+    const user = await auth.reauthenticate(req.user._id, req.body);
+    if (!user.settings?.f2a?.active) throw new AppError(403, "auth.reauthentication_required");
+  } else throw new AppError(403, "auth.reauthentication_required");
+  const verifiedAt = new Date();
+  await audit.transaction(
+    req,
+    { action: "admin.action_verified", resource: "auth", target: String(req.authSessionId), metadata: { method } },
+    async ({ session }) => {
+      const result = await AuthSession.updateOne(
+        {
+          _id: req.authSessionId,
+          user: req.user._id,
+          revokedAt: null,
+          expiresAt: { $gt: new Date() },
+          adminDevice: device,
+          adminTrustVersion: version === undefined ? { $exists: false } : version
+        },
+        { $set: { adminActionAt: verifiedAt } },
+        { session }
+      );
+      if (result.matchedCount !== 1) throw new AppError(403, "admin_device.required");
+    }
+  );
+  res.apiSuccess({ recent: true });
 });
 async function complete(req, res, method) {
   const receipt = await audit.record(req, {

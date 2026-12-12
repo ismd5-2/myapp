@@ -1,3 +1,9 @@
+## Xác minh thao tác quản trị · 1.106.5 · 13/12/2026
+
+Trạng thái xác minh thao tác gắn với phiên và thiết bị quản trị. Tách thử thách Passkey khỏi đăng nhập và ghi nhớ thiết bị. Terminal, nhập thay đổi từ môi trường chạy, xuất toàn bộ mã, Push, Apply và các thay đổi chính sách phòng thủ dùng chung thời hạn 5 phút. Vẫn có thể dừng công cụ sau khi hết hạn. Khi kiểm toán không ghi được, giao dịch cấu hình bị hủy và yêu cầu gửi ra ngoài bị chặn trước khi bắt đầu.
+
+Đã thử bằng dữ liệu cách ly với MongoDB replica set và Chrome. Giữ nguyên thời hạn lưu của hệ thống, danh sách thiết bị và chính sách Cloudflare hiện hành.
+
 ## Nguồn dữ liệu CI và thông báo · 1.106.2 · 12/12/2026
 
 Đã gắn danh tính repository với danh sách CI, chi tiết lượt chạy, số liệu, tác vụ và biên nhận email. Kiểm tra lại cấu hình trước khi nhận các phản hồi đến muộn. Dùng lại chỉ mục và biên nhận theo ID nên việc đổi chế độ hiển thị của cùng repository không tạo bản ghi gửi lặp. Kiểm thử dùng hồ sơ và hàng đợi thư giả lập, MongoDB cách ly. Chưa thay đổi hồ sơ Production thực tế.

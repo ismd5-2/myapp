@@ -1,5 +1,9 @@
 # Code Editor: Git, terminal and Node.js debugger
 
+## Sensitive actions from 1.106.5
+
+Starting a terminal or debugger, sending terminal input, importing sandbox changes, exporting the whole workspace, publishing and applying require verification in the last five minutes on this session and trusted Admin device. Use a Passkey with user verification or a password with an active authenticator code. Set up a method in your account first if neither is available. A cancelled prompt sends no command. Stop and interrupt remain available after the verification expires. Saving a draft does not renew verification.
+
 Save remains draft-only; Push GitHub remains one explicit batch. Git adds readonly Monaco diffs against the deployed baseline, confirmed per-file discard and the latest 20 commits from the deployed Git SHA. Discard of an added file deletes its saved draft after confirmation. Export/copy anything needed first. Authenticated branch/PR/checks/merge/deployment remain in the existing batch publisher.
 
 ## Terminal and debugger

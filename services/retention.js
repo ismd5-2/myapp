@@ -215,7 +215,7 @@ function journalFilter(field, before, now = new Date()) {
 }
 
 function collectionFilter(item, before = cutoff(item.key)) {
-  if (["audit", "systemLogs"].includes(item.key)) return journalFilter(item.field, before);
+  if (["audit", "systemLogs", "securityDefense"].includes(item.key)) return journalFilter(item.field, before);
   if (item.key === "systemTasks")
     return {
       _trash: { $exists: false },
@@ -243,7 +243,7 @@ async function collectionEstimate(item, before) {
       estimatedBytes = Math.round(logicalBytes * Math.min(1, candidateCount / totalCount));
     } catch {}
   }
-  const heldCount = ["audit", "systemLogs"].includes(item.key)
+  const heldCount = ["audit", "systemLogs", "securityDefense"].includes(item.key)
     ? await Model.countDocuments({ [item.field]: { $lt: before }, evidenceHoldUntil: { $gt: new Date() } })
     : 0;
   return { candidateCount, estimatedBytes, heldCount };

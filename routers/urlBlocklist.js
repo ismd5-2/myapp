@@ -1,5 +1,5 @@
 const express = require("express");
-const recentAuth = require("../middleware/recentAuth");
+const { requireAction } = require("../middleware/adminAction");
 const permissions = require("../services/adminPermissions");
 const AppError = require("../services/appError");
 const policy = require("../services/urlBlocklist");
@@ -20,13 +20,13 @@ router.get("/stats", grant("security.read"), async (req, res) => res.apiSuccess(
 router.get("/history/retention-preview", grant("security.read"), async (_req, res) =>
   res.apiSuccess(await policy.retentionPreview())
 );
-router.post("/history/retention", grant("security.write"), recentAuth, async (req, res) =>
+router.post("/history/retention", grant("security.write"), requireAction, async (req, res) =>
   res.apiSuccess(await policy.applyRetention(req))
 );
 router.get("/history/:revision/diff", grant("security.read"), async (req, res) =>
   res.apiSuccess(await policy.revisionDiff(req.params.revision))
 );
-router.put("/history/:revision/pin", grant("security.write"), recentAuth, async (req, res) =>
+router.put("/history/:revision/pin", grant("security.write"), requireAction, async (req, res) =>
   res.apiSuccess(await policy.pinSnapshot(req, req.params.revision))
 );
 router.get("/suggestions", grant("security.read"), async (req, res) =>
@@ -35,7 +35,7 @@ router.get("/suggestions", grant("security.read"), async (req, res) =>
 router.post("/suggestions/preview", grant("security.read"), async (req, res) =>
   res.apiSuccess(await policy.previewSuggestion(req.body || {}))
 );
-router.post("/suggestions/apply", grant("security.write"), recentAuth, async (req, res) =>
+router.post("/suggestions/apply", grant("security.write"), requireAction, async (req, res) =>
   res.apiSuccess(await policy.applySuggestion(req))
 );
 router.get("/rules", grant("security.read"), async (req, res) => res.apiSuccess(await policy.listRules(req.query)));
@@ -45,7 +45,7 @@ router.get("/rules/:id/evidence", grant("security.read"), async (req, res) =>
 router.get("/signals/review", grant("security.read"), async (_req, res) =>
   res.apiSuccess(await policy.listSignalReviews())
 );
-router.post("/signals/:id/review", grant("security.write"), recentAuth, async (req, res) =>
+router.post("/signals/:id/review", grant("security.write"), requireAction, async (req, res) =>
   res.apiSuccess(await policy.reviewSignal(req, req.params.id))
 );
 // Read-only simulation uses the same CSRF-protected request flow as other Admin forms.
@@ -57,41 +57,41 @@ router.get("/edge", async (req, res) => res.apiSuccess(await policy.edgePreview(
 router.post("/edge/inspect", grant("security.read"), async (req, res) =>
   res.apiSuccess(await policy.inspectEdge(req.body?.host))
 );
-router.post("/edge/check", async (req, res) => res.apiSuccess(await policy.syncDelivery(req, false)));
-router.post("/edge/apply", recentAuth, async (req, res) => res.apiSuccess(await policy.syncDelivery(req, true)));
-router.put("/automation", recentAuth, async (req, res) => res.apiSuccess(await policy.configureAutomation(req)));
+router.post("/edge/check", requireAction, async (req, res) => res.apiSuccess(await policy.syncDelivery(req, false)));
+router.post("/edge/apply", requireAction, async (req, res) => res.apiSuccess(await policy.syncDelivery(req, true)));
+router.put("/automation", requireAction, async (req, res) => res.apiSuccess(await policy.configureAutomation(req)));
 router.post("/bulk/preview", grant("security.write"), async (req, res) =>
   res.apiSuccess(await policy.batch(req, false))
 );
-router.post("/bulk", grant("security.write"), recentAuth, async (req, res) =>
+router.post("/bulk", grant("security.write"), requireAction, async (req, res) =>
   res.apiSuccess(await policy.batch(req, true))
 );
 router.get("/export", grant("security.read"), async (req, res) => res.apiSuccess(await policy.exportRules(req.query)));
 router.post("/import/preview", grant("security.write"), async (req, res) =>
   res.apiSuccess(await policy.importRules(req, false))
 );
-router.post("/import", grant("security.write"), recentAuth, async (req, res) =>
+router.post("/import", grant("security.write"), requireAction, async (req, res) =>
   res.apiSuccess(await policy.importRules(req, true))
 );
-router.put("/capacity", recentAuth, async (req, res) => res.apiSuccess(await policy.updateCapacity(req)));
+router.put("/capacity", requireAction, async (req, res) => res.apiSuccess(await policy.updateCapacity(req)));
 router.post("/whitelist/preview", grant("security.read"), async (req, res) =>
   res.apiSuccess(await policy.previewWhitelist(req.body || {}))
 );
-router.post("/whitelist", recentAuth, async (req, res) => res.apiSuccess(await policy.updateWhitelist(req)));
-router.put("/whitelist/:id", recentAuth, async (req, res) =>
+router.post("/whitelist", requireAction, async (req, res) => res.apiSuccess(await policy.updateWhitelist(req)));
+router.put("/whitelist/:id", requireAction, async (req, res) =>
   res.apiSuccess(await policy.updateWhitelist(req, req.params.id))
 );
-router.delete("/whitelist/:id", recentAuth, async (req, res) =>
+router.delete("/whitelist/:id", requireAction, async (req, res) =>
   res.apiSuccess(await policy.updateWhitelist(req, req.params.id, true))
 );
-router.post("/rules", recentAuth, async (req, res) => res.apiSuccess(await policy.publish(req, "create")));
-router.put("/rules/:id", recentAuth, async (req, res) =>
+router.post("/rules", requireAction, async (req, res) => res.apiSuccess(await policy.publish(req, "create")));
+router.put("/rules/:id", requireAction, async (req, res) =>
   res.apiSuccess(await policy.publish(req, "edit", req.params.id))
 );
-router.delete("/rules/:id", recentAuth, async (req, res) =>
+router.delete("/rules/:id", requireAction, async (req, res) =>
   res.apiSuccess(await policy.publish(req, "remove", req.params.id))
 );
-router.post("/restore", recentAuth, async (req, res) => res.apiSuccess(await policy.publish(req, "restore")));
-router.post("/retry", recentAuth, async (req, res) => res.apiSuccess(await policy.retry(req)));
+router.post("/restore", requireAction, async (req, res) => res.apiSuccess(await policy.publish(req, "restore")));
+router.post("/retry", requireAction, async (req, res) => res.apiSuccess(await policy.retry(req)));
 
 module.exports = router;

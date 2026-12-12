@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 
 const schema = new mongoose.Schema(
   {
-    type: { type: String, enum: ["registration", "authentication", "admin"], required: true },
+    type: { type: String, enum: ["registration", "authentication", "admin", "admin-action"], required: true },
     user: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     session: { type: mongoose.Schema.Types.ObjectId, ref: "AuthSession", default: null },
     challenge: { type: String, required: true, select: false },

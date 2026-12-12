@@ -250,7 +250,7 @@ async function authenticationOptions(req) {
   return challenge("authentication", options, req);
 }
 
-async function adminOptions(req) {
+async function adminOptions(req, purpose = "admin") {
   const rp = relyingParty(req);
   const credentials = await Passkey.find({ user: req.user._id, rpID: rp.rpID }).select("+credentialID").lean();
   if (!credentials.length) throw new AppError(400, "passkey.invalid");
@@ -262,13 +262,13 @@ async function adminOptions(req) {
     userVerification: "required",
     allowCredentials: credentials.map(item => ({ id: item.credentialID, transports: item.transports }))
   });
-  return challenge("admin", options, req, { user: user._id, session: req.authSessionId, authState: authState(user) });
+  return challenge(purpose, options, req, { user: user._id, session: req.authSessionId, authState: authState(user) });
 }
 
-async function authenticate(input, req, admin = false) {
+async function authenticate(input, req, admin = false, purpose = "admin") {
   const response = readResponse(input?.response);
   const item = await consume(
-    admin ? "admin" : "authentication",
+    admin ? purpose : "authentication",
     input?.challengeId,
     req,
     admin ? { user: req.user._id, session: req.authSessionId } : {}

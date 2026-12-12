@@ -97,6 +97,8 @@ test(
       services.realtime.init(server);
       const auth = await services.auth.createSession(admin, { get: () => "UI3 Defense", ip: "127.0.0.1" });
       const client = await httpClient(base, auth.token);
+      await require("../helpers/admin-action")(auth.token);
+
       for (const kind of ["quarantines", "events"]) {
         const ids = [];
         let cursor;
@@ -369,6 +371,23 @@ test(
             t.diagnostic(lang + "/" + theme + "/" + width + " PASS");
           }
       require("../../middleware/rateLimit").reset();
+      await require("../../models/AuthSession").updateOne(
+        { _id: (await require("../../services/auth").verifySession(auth.token)).sessionId },
+        { $set: { adminActionAt: new Date(Date.now() - 300001) } }
+      );
+      const password = "ui-fixture-" + require("node:crypto").randomUUID();
+      const totp = require("../../services/totp");
+      const secret = totp.generateSecret();
+      await User.updateOne(
+        { _id: admin._id },
+        {
+          $set: {
+            passwordHash: await require("bcrypt").hash(password, 8),
+            "settings.f2a.active": true,
+            "settings.f2a.secret": require("../../services/secretCrypto").encrypt(secret)
+          }
+        }
+      );
       const page = await browser.newPage();
       await page.setCookie(...(await sessionCookies(base, auth.token)));
       await page.goto(base + "/admin?tab=defense", { waitUntil: "networkidle0" });
@@ -377,6 +396,18 @@ test(
         el.value = "18";
         el.closest("form").requestSubmit();
       });
+      await page.waitForSelector('.swal2-popup input[autocomplete="one-time-code"]', { visible: true });
+      await page.click(".swal2-cancel");
+      await page.waitForSelector(".swal2-popup", { hidden: true });
+      assert.notEqual(defense.settings().perIpRps, 18);
+      await page.$eval("[data-defense-settings] input[type=number]", el => {
+        el.value = "18";
+        el.closest("form").requestSubmit();
+      });
+      await page.waitForSelector('.swal2-popup input[autocomplete="one-time-code"]', { visible: true });
+      await page.type('.swal2-popup input[type="password"]', password);
+      await page.type('.swal2-popup input[autocomplete="one-time-code"]', totp.totpAt(secret, Date.now()));
+      await page.click(".swal2-confirm");
       await until(() => defense.settings().perIpRps === 18);
       await page.waitForNetworkIdle({ idleTime: 200 });
       await page.$eval("[data-defense-manual]", form => {
@@ -408,6 +439,9 @@ test(
       await page.waitForNetworkIdle({ idleTime: 200 });
       assert.equal(await page.$eval('[data-defense-cloudflare] input[type="password"]', el => el.value), "");
       assert.equal(JSON.stringify(defense.snapshot()).includes("ui3-cloudflare-fixture-token"), false);
+      const entry = await require("../../models/AuditLog").findOne({ action: "security.cloudflare_settings" }).lean();
+      assert.ok(entry?.metadata?.tokenUpdated);
+      assert.equal(JSON.stringify(entry).includes("ui3-cloudflare-fixture-token"), false);
       await press(page, "[data-defense-cloudflare] button", "frontend.admin_operations.test_connection");
       await until(() => cfChecks === 1);
       await page.evaluate(() => {

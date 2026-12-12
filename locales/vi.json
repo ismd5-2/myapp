@@ -7910,6 +7910,10 @@
     "label_externalRuntimeMs": "Thời gian API tích hợp"
   },
   "admin_device": {
+    "action_hint": "Xác nhận bằng Passkey hoặc mật khẩu kèm mã xác thực. Xác nhận có hiệu lực 5 phút trên phiên và thiết bị này.",
+    "action_setup": "Hãy đăng ký Passkey hoặc bật xác thực hai bước trong Bảo mật tài khoản trước khi thao tác.",
+    "action_totp": "Mật khẩu và mã xác thực",
+    "action_method": "Phương thức xác nhận",
     "title": "Xác minh thiết bị để vào Admin",
     "description": "Thiết bị này chưa được tin tưởng. Xác minh danh tính một lần trước khi vào trang quản trị.",
     "duration": "Thiết bị được ghi nhớ trong 90 ngày sử dụng liên tục. Thay đổi bảo mật hoặc quên thiết bị tin cậy sẽ yêu cầu xác minh lại.",
@@ -8521,6 +8525,7 @@
     "content_too_large": "Email quá lớn để đưa vào hàng đợi. Hãy rút gọn HTML hoặc liên kết đến nội dung dài."
   },
   "url_blocklist": {
+    "edge_readback_stale": "Chưa có kết quả đối chiếu Cloudflare hợp lệ trong 30 phút qua.",
     "dashboard_title": "URL Blocklist V2",
     "dashboard_overview": "Tổng quan",
     "dashboard_rules": "Danh sách chặn",

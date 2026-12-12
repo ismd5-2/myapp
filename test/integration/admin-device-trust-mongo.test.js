@@ -30,6 +30,9 @@ test(
       analytics_enabled: false,
       single_login_session: false
     });
+    await require("../../models/Config").create(
+      Object.entries(globalThis.configs).map(([key, value]) => ({ key, value, type: "boolean" }))
+    );
     const previousUrl = process.env.APP_URL;
     const server = createApp().listen(0, "127.0.0.1");
     const sockets = [];
@@ -244,7 +247,52 @@ test(
         "challenge is single-use"
       );
       assert.equal((await stranger.request(path + "/status")).payload.data.verified, true);
+      // Trust and password-only recency must not authorize privileged mutations.
+      limiter.reset();
+      const step = path + "/action";
+      const status = async () => (await stranger.request(step + "/status")).payload.data;
+      const settings = "/api/admin/security-defense/settings";
+      const verify = input => stranger.request(step + "/verify", "POST", { method: "passkey", ...input });
+      assert.equal((await status()).recent, false);
+      assert.equal((await status()).passkey, true);
+      assert.equal(
+        (
+          await stranger.request(step + "/verify", "POST", {
+            currentPassword: password,
+            method: "totp",
+            code: "123456"
+          })
+        ).status,
+        403
+      );
+      for (const [url, method] of [
+        [settings, "PUT"],
+        ["/api/admin/code-editor/export", "GET"],
+        ["/api/admin/code-editor/tools", "POST"],
+        ["/api/admin/code-editor/apply", "POST"],
+        ["/api/admin/code-editor/publish", "POST"],
+        ["/api/admin/security-defense/url-blocklist/rules", "POST"]
+      ]) {
+        const response = await stranger.request(url, method, method === "GET" ? undefined : { action: "start" });
+        assert.equal(response.status, 403, url);
+        assert.equal(response.payload.messageKey, "auth.reauthentication_required", url);
+      }
+      const prompt = (await stranger.request(step + "/passkey/options", "POST", {})).payload.data;
+      const actionProof = { challengeId: prompt.challengeId, response: key.assert(prompt.options, base) };
+      assert.equal((await stranger.request(path + "/passkey/verify", "POST", actionProof)).status, 401);
+      assert.equal((await verify(actionProof)).status, 200);
+      assert.equal((await verify(actionProof)).status, 401);
+      assert.equal((await status()).recent, true);
+      assert.equal((await stranger.request(settings, "PUT", { enabled: true })).status, 200);
+      await Session.updateOne(
+        { _id: stranger.sessionId },
+        { $set: { adminActionAt: new Date(Date.now() - 300000), reauthenticatedAt: new Date() } }
+      );
+      assert.equal((await status()).recent, false);
+      assert.equal((await stranger.request(settings, "PUT", { enabled: false })).status, 403);
+      assert.equal((await stranger.request(path + "/status")).payload.data.verified, true);
       await require("../../services/accountControl").revokeSessions(admin._id, stranger.sessionId);
+      assert.equal((await Session.findById(stranger.sessionId)).adminActionAt, null);
       assert.equal(
         (await stranger.request(path + "/status")).payload.data.verified,
         false,
@@ -275,6 +323,12 @@ test(
         "password plus real TOTP verifies device"
       );
       limiter.reset();
+      const approve = code =>
+        twoFactor.request(path + "/action/verify", "POST", { method: "totp", currentPassword: password, code });
+      assert.equal((await approve(code)).status, 400, "the entry TOTP cannot be reused");
+      const freshCode = require("../../services/totp").totpAt(secret, Date.now() + 30000);
+      assert.equal((await approve(freshCode)).status, 200);
+      assert.equal((await twoFactor.request(path + "/action/status")).payload.data.recent, true);
       const originalReauthenticate = auth.reauthenticate;
       auth.reauthenticate = async (...args) => {
         const user = await originalReauthenticate(...args);

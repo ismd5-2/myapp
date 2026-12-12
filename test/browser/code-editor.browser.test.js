@@ -63,6 +63,7 @@ test(
         )
       );
       for (const session of sessions) await sessionCookies(base, session.token);
+      await require("../helpers/admin-action")(sessions[0].token);
       browser = await puppeteer.launch({
         executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
         headless: true,

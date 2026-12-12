@@ -183,4 +183,10 @@ function managedNginx(host, rules, revision) {
   };
 }
 
-module.exports = { expressions, inspect, inspectZone, managedNginx, nginx, status };
+const reviewInterval = 15 * 60000;
+function readbackStale(checkedAt, now = Date.now()) {
+  const age = now - new Date(checkedAt || 0).getTime();
+  return !checkedAt || !Number.isFinite(age) || age < 0 || age > 2 * reviewInterval;
+}
+
+module.exports = { reviewInterval, readbackStale, expressions, inspect, inspectZone, managedNginx, nginx, status };

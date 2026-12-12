@@ -33,7 +33,7 @@ async function bind(req, device, session) {
       $or: [{ adminDevice: session.adminDevice || null }, { adminDevice: device._id }],
       adminTrustVersion: session.adminTrustVersion === undefined ? { $exists: false } : session.adminTrustVersion
     },
-    { $set: { adminDevice: device._id } }
+    { $set: { adminDevice: device._id, adminActionAt: null } }
   );
   return result.matchedCount === 1;
 }
@@ -111,6 +111,12 @@ async function authorize(req, res) {
       if (typeof proof === "string" && /^[a-f0-9]{64}$/.test(proof) && (fromCookie || hash(proof) === device.tokenHash))
         res?.cookie(cookieName(req.user), proof, { ...cookieOptions(), expires: expiresAt });
     }
+    // A cookie rebind never transfers approval from another browser.
+    req.adminActionContext = {
+      device: device._id,
+      version: session.adminTrustVersion,
+      at: fromCookie ? null : session.adminActionAt
+    };
     req.adminAccessVerified = true;
     return true;
   }
@@ -123,7 +129,7 @@ async function revokeAll(userId) {
   // Retained sessions must verify again too, including the session changing a password.
   await AuthSession.updateMany(
     { user: userId },
-    { $set: { credentialVerifiedAt: null }, $inc: { adminTrustVersion: 1 } }
+    { $set: { credentialVerifiedAt: null, adminActionAt: null }, $inc: { adminTrustVersion: 1 } }
   );
   require("./realtime").invalidateAdminAccess(String(userId));
 }

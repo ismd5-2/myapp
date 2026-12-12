@@ -322,7 +322,10 @@
     }
     async function mutate(action, payload) {
       if (!hasGrant("layout.code") || !alive()) return null;
-      if (!(await App.ensureRecentAuth()) || !alive()) return null;
+      const sensitive =
+        ["publish", "apply"].includes(action) ||
+        (action === "tools" && !["stop", "interrupt"].includes(payload?.action));
+      if (!(await App.ensureRecentAuth({ sensitive, signal: signal.signal })) || !alive()) return null;
       return request(base + "/" + action, { method: "POST", body: payload });
     }
     function addAction(host, key, action, cls) {
@@ -723,6 +726,8 @@
     }
     async function download(filename) {
       try {
+        if (!filename && (!(await App.ensureRecentAuth({ sensitive: true, signal: signal.signal })) || !alive()))
+          return false;
         const response = await fetch(base + (filename ? "/download?path=" + encodeURIComponent(filename) : "/export"), {
           credentials: "same-origin",
           signal: signal.signal

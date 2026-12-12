@@ -99,6 +99,7 @@ test(
     assert.deepEqual(emptyReviews.payload.data.items, []);
     assert.equal((await readOnly.request(endpoint + "/signals/" + "a".repeat(64) + "/review", "POST", {})).status, 403);
     const adminCookies = await sessionCookies(base, adminToken);
+    await require("../helpers/admin-action")(adminToken);
     const cookie = adminCookies.map(({ name, value }) => name + "=" + value).join("; ");
     assert.equal(
       (

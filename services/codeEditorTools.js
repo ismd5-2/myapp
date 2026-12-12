@@ -134,12 +134,10 @@ async function terminalInput(socket, input) {
     !permissions.can(data.user, "system.write")
   )
     throw new AppError(403, "errors.forbidden");
-  if (
-    !(await require("./adminDeviceTrust").authorize(
-      require("./adminDeviceTrust").socketRequest(data.user, data.authSessionId, socket)
-    ))
-  )
-    throw new AppError(403, "admin_device.required");
+  const trust = require("./adminDeviceTrust");
+  const req = trust.socketRequest(data.user, data.authSessionId, socket);
+  if (!(await trust.authorize(req))) throw new AppError(403, "admin_device.required");
+  if (!require("../middleware/adminAction").fresh(req)) throw new AppError(403, "auth.reauthentication_required");
   if (!input || !["input", "resize"].includes(input.action)) throw new AppError(400, "errors.validation");
   if (input.action === "input" && (typeof input.text !== "string" || Buffer.byteLength(input.text) > 8192))
     throw new AppError(400, "errors.validation");
@@ -167,6 +165,7 @@ async function terminalInput(socket, input) {
       !permissions.can(data.user, "system.write")
     )
       throw new AppError(403, "errors.forbidden");
+    if (!require("../middleware/adminAction").fresh(req)) throw new AppError(403, "auth.reauthentication_required");
     const result = await updates.run("editor-tools " + current.id + " " + input.action, JSON.stringify(input));
     if (!result.ok) fail("tools_command_failed");
     // Once the host accepted bytes, never report a retryable busy response for

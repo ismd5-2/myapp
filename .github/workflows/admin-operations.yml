@@ -57,13 +57,6 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 15
     services:
-      mongodb:
-        image: mongo:8
-        ports: ['27017:27017']
-        options: >-
-          --ulimit nofile=64000:64000
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
-          --health-interval 5s --health-timeout 5s --health-retries 12
       redis:
         image: redis:8-alpine
         ports: ['6379:6379']
@@ -88,6 +81,10 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - name: Prepare disposable MongoDB and verify transaction rollback
+        run: bash scripts/full-ci-mongo.sh
+        env:
+          FULL_CI_MONGO_IMAGE: mongo:8
       - run: npm ci --ignore-scripts --prefer-offline --no-audit
       - run: npm run build:editor && npm run build:studio
       - name: Host worker and editor contracts
@@ -110,6 +107,9 @@ jobs:
           STUDIO_BROWSER_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_studio_professional_browser_20261101
           AD_OPERATIONS_SCREENSHOT_DIR: /tmp/admin-operations-proof
           STUDIO_SCREENSHOT_DIR: /tmp/studio-professional-proof
+      - name: Remove test replica
+        if: always()
+        run: docker rm -fv quangit-full-ci-mongo || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

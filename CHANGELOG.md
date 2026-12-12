@@ -1,3 +1,8 @@
+## 1.106.5 — 2026-12-13
+
+- Trung tâm phòng thủ và Code Editor yêu cầu xác minh trong 5 phút gần nhất bằng Passkey hoặc mật khẩu kèm mã TOTP trước thao tác nhạy cảm. Đọc dữ liệu và lưu bản nháp vẫn dùng quy trình cũ.
+- Ghi kiểm toán cùng giao dịch cấu hình phòng thủ, ghi nhận yêu cầu trước khi tác động ra ngoài và giữ sự kiện đang được bảo toàn khi dọn dữ liệu. Hiển thị cảnh báo khi kết quả đối chiếu danh sách chặn trên Cloudflare đã quá 30 phút.
+
 ## 1.106.4 — 2026-12-12
 
 - Giữ cổng tùy chọn của `install.sh` trong tệp Compose riêng của bộ cài. Tệp Compose dùng để kiểm tra thay đổi hạ tầng production khớp với bản đang triển khai.

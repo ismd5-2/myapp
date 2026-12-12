@@ -71,7 +71,7 @@ async function withZoneLock(work) {
   }
 }
 
-async function update(input = {}) {
+async function update(input = {}, req = null) {
   return withZoneLock(async guard => {
     const current = settings();
     const enabled = input.enabled === undefined ? current.enabled : input.enabled === true;
@@ -132,7 +132,41 @@ async function update(input = {}) {
     }
     if (zoneId !== current.zoneId) rows.push({ key: "security_cloudflare_transition", value: {}, type: "object" });
     guard.assert();
-    await config.setMany(rows);
+    if (req) {
+      const after = {
+        enabled,
+        zoneId,
+        autoUnderAttack,
+        edgeQuarantine,
+        escalateBlockedRequests,
+        escalationThreshold,
+        escalationMinutes,
+        edgeMode,
+        hasToken:
+          input.clearToken === true
+            ? false
+            : Boolean((typeof input.apiToken === "string" && input.apiToken.trim()) || current.hasToken)
+      };
+      await require("./audit").transaction(
+        req,
+        {
+          action: "security.cloudflare_settings",
+          resource: "security",
+          before: Object.fromEntries(Object.keys(after).map(key => [key, current[key]])),
+          after,
+          metadata: {
+            tokenUpdated:
+              input.clearToken !== true && typeof input.apiToken === "string" && Boolean(input.apiToken.trim()),
+            tokenCleared: input.clearToken === true
+          }
+        },
+        async tx => {
+          guard.assert();
+          await config.setMany(rows, tx);
+          guard.assert();
+        }
+      );
+    } else await config.setMany(rows);
     return settings();
   });
 }
