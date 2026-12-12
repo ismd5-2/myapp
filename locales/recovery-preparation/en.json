@@ -1,5 +1,9 @@
 {
   "recovery": {
+    "prepare_expired": "The preparation worker lease expired. Retrying preparation does not start a restore.",
+    "prepare_wait": "The result is unconfirmed. Preparation may still be running.",
+    "prepare_retry": "Prepare again",
+    "prepare_recheck": "Check again",
     "prepare_title": "Preparing recovery",
     "prepare_log": "Preparation log",
     "prepare_failed": "Recovery preparation failed.",

@@ -166,7 +166,10 @@ async function perform(
     result.success = true;
     result.checkedAt = new Date().toISOString();
     result.durationMs = Date.now() - started;
-    if (source === "local") await require("./backupControl").recordVerification(id, result);
+    if (source === "local") {
+      await require("./backupControl").recordVerification(id, result);
+      await config.set("backup_local_last_verification", result, "object", "Last verified local backup");
+    }
     await config.set("backup_last_verification", result, "object", "Isolated restore verification");
     if (source === "offsite")
       await config.set("backup_offsite_last_verification", result, "object", "Offsite isolated restore verification");

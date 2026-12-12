@@ -8,10 +8,12 @@ module.exports = host => {
       bucketName: "managedfileblobs",
       chunkSizeBytes: 255 * 1024
     });
-  const discard = async blob => {
+  const discard = async (blob, check = () => {}) => {
     // delete() can reject when an interrupted stream never wrote its files metadata.
     const db = host.mongoose.connection.db;
+    check();
     await db.collection("managedfileblobs.chunks").deleteMany({ files_id: blob });
+    check();
     await db.collection("managedfileblobs.files").deleteOne({ _id: blob });
   };
   async function upload(user, input, request, guard = { assertLease() {} }) {
@@ -128,20 +130,29 @@ module.exports = host => {
       response.off("close", closed);
     }
   }
-  async function cleanup() {
+  async function cleanup(task) {
     const rows = await Upload.find({ expiresAt: { $lte: new Date() } })
       .limit(100)
       .lean();
     for (const row of rows) {
+      task.assertLease();
+      let acquired = false;
       try {
         await manager.withDataLock("file-manager", row.owner, async guard => {
-          guard.assert();
-          guard.assertLease();
-          if (!(await File.exists({ blob: row.blob }))) await discard(row.blob);
-          await Upload.deleteOne({ _id: row._id });
+          acquired = true;
+          const check = () => {
+            task.assertLease();
+            guard.assert();
+          };
+          check();
+          const expired = { _id: row._id, owner: row.owner, blob: row.blob, expiresAt: { $lte: new Date() } };
+          if (!(await Upload.exists(expired))) return;
+          if (!(await File.exists({ blob: row.blob }))) await discard(row.blob, check);
+          check();
+          await Upload.deleteOne(expired);
         });
       } catch (error) {
-        if (error.statusCode !== 409) throw error;
+        if (acquired || error.statusCode !== 409 || error.i18nKey !== "addons.busy") throw error;
       }
     }
   }

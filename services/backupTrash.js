@@ -27,7 +27,33 @@ async function directory(file) {
   const info = await stat(file);
   if (!info?.isDirectory() || info.isSymbolicLink()) throw new AppError(404, "admin.backup_not_found");
 }
+// Record only the small manifests and the component inventory. Reading the
+// multi-GB archives is deferred to the integrity check on recovery.
+async function inventoryDigest(dir) {
+  const digest = crypto.createHash("sha256");
+  for (const name of ["backup.json", "mongodb/manifest.json", "recovery.json", "source.tar.gz", "files.tar.gz"]) {
+    const file = path.join(dir, name);
+    if (name.startsWith("mongodb/") && (await stat(path.join(dir, "mongodb")))?.isSymbolicLink())
+      throw new AppError(409, "errors.validation");
+    const entry = await stat(file);
+    if (entry && !entry.isFile()) throw new AppError(409, "errors.validation");
+    digest.update(JSON.stringify([name, entry?.size ?? null]));
+    if (entry && name.endsWith(".json")) digest.update(await fs.readFile(file));
+  }
+  return digest.digest("hex");
+}
+async function validOriginal(dir, id) {
+  const check = await backup().inspectDirectory(dir, id);
+  if (!check.restorable) return false;
+  if (check.recoveryReady) return true;
+  const original = JSON.parse(await fs.readFile(path.join(dir, "backup.json"), "utf8"));
+  if (original.recoveryManifest || check.recovery || (await stat(path.join(dir, "recovery.json")))) return false;
+  if ((check.files || (await stat(path.join(dir, "files.tar.gz")))) && !check.filesRestorable) return false;
+  if ((check.source || (await stat(path.join(dir, "source.tar.gz")))) && !check.sourceRestorable) return false;
+  return check.checksummed === true;
+}
 function createStore(root) {
+  const evidence = handle => path.join(root, ".backup-origin-" + parse(handle).handle);
   const target = id => path.join(root, id);
   const archived = handle => path.join(root, PREFIX + parse(handle).handle);
   const purging = handle => path.join(root, PURGING + parse(handle).handle);
@@ -64,7 +90,16 @@ function createStore(root) {
     const destination = archived(record.handle);
     if (await stat(destination)) throw new AppError(409, "errors.validation");
     assert();
-    await fs.rename(target(id), destination);
+    const digest = await inventoryDigest(target(id));
+    assert();
+    await fs.writeFile(evidence(record.handle), digest, { flag: "wx", mode: 0o600 });
+    try {
+      assert();
+      await fs.rename(target(id), destination);
+    } catch (error) {
+      await fs.rm(evidence(record.handle), { force: true });
+      throw error;
+    }
     return record;
   }
   async function recover(handle, verify, assert = () => {}) {
@@ -72,9 +107,14 @@ function createStore(root) {
     const source = archived(handle);
     await directory(source);
     if (await stat(target(record.id))) throw new AppError(409, "errors.validation");
+    const digest = await inventoryDigest(source);
+    const marker = await stat(evidence(handle));
+    if (marker && (!marker.isFile() || (await fs.readFile(evidence(handle), "utf8")) !== digest))
+      throw new AppError(409, "admin.backup_not_restorable");
     if (!(await verify(source, record.id))) throw new AppError(409, "admin.backup_not_restorable");
     assert();
     await fs.rename(source, target(record.id));
+    await fs.rm(evidence(handle), { force: true }).catch(() => {});
     return record;
   }
   async function purge(handle, guard, assert = () => {}) {
@@ -91,6 +131,10 @@ function createStore(root) {
     await guard(record, !!pendingInfo);
     assert();
     if (!pendingInfo) await fs.rename(source, pending);
+    assert();
+    await fs.rm(path.join(root, record.id + ".download.tar.gz"), { force: true });
+    assert();
+    await fs.rm(evidence(handle), { force: true });
     assert();
     await fs.rm(pending, { recursive: true, force: false });
     return record;
@@ -122,14 +166,14 @@ async function archivePolicy() {
     .filter(entry => entry.isDirectory() && safeBackupId(entry.name))
     .map(entry => entry.name)
     .sort((a, b) => b.localeCompare(a))[0];
-  const verified = require("./config").get("backup_last_verification", null);
+  const lastVerified = control.lastVerifiedLocal();
   const [protectedIds, replacementVerified] = await Promise.all([
     control.protectedBackupIds(),
     newest ? control.canReplaceArchivedBackup(newest) : false
   ]);
   return {
     newest,
-    lastVerified: verified?.success === true && verified.source !== "offsite" ? verified.id : null,
+    lastVerified,
     protectedIds,
     replacementVerified
   };
@@ -188,11 +232,7 @@ async function recover(req, handle) {
   singleNode();
   const run = () =>
     require("./operationLock").run("backup-trash-restore", async lease => {
-      const record = await store().recover(
-        handle,
-        async (dir, id) => (await backup().inspectDirectory(dir, id)).recoveryReady,
-        lease.assert
-      );
+      const record = await store().recover(handle, validOriginal, lease.assert);
       await require("./audit").record(req, {
         action: "backup.trash_restore",
         resource: "backup",
@@ -232,13 +272,13 @@ async function purgeInternal(req, handle, automatic = null) {
           if (pending) throw new AppError(409, "admin.backup_busy");
           assert();
         }
-        const verified = require("./config").get("backup_last_verification", null);
+        const lastVerified = control.lastVerifiedLocal();
         const newest = (await backup().page({ limit: 1 })).items[0];
         if (
           !newest ||
           !safeBackupId(newest.id) ||
           newest.id <= record.id ||
-          (verified?.success === true && verified.source !== "offsite" && verified.id === record.id) ||
+          lastVerified === record.id ||
           (await control.protectedBackup(record.id))
         )
           throw new AppError(409, "admin.backup_busy");

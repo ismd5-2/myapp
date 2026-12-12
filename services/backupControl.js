@@ -113,6 +113,14 @@ async function archiveFingerprint(id) {
     return null;
   }
 }
+function lastVerifiedLocal() {
+  const config = require("./config");
+  for (const name of ["backup_local_last_verification", "backup_last_verification"]) {
+    const row = config.get(name, null);
+    if (row?.success === true && row.source !== "offsite" && row.id) return row.id;
+  }
+  return null;
+}
 async function recordVerification(id, result) {
   const before = result.success === true && result.recoveryReady === true ? await archiveFingerprint(id) : null;
   const { value: checkedDigest, recoveryReady } = await digestWithReadiness(id);
@@ -481,6 +489,7 @@ module.exports = {
   signBackup,
   provenance,
   digest,
+  lastVerifiedLocal,
   recordVerification,
   verificationReceipt,
   verification,

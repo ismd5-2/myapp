@@ -277,7 +277,9 @@ async function mutateInternal(req, action, connection, completeTransaction) {
   const change = action === "update" ? patchBody(body) : null;
   const createDoc = action === "create" ? payload(body.document) : null;
   if (createDoc && !("_id" in createDoc)) createDoc._id = new ObjectId();
+  const id = createDoc ? createDoc._id : requestedId;
   if (createDoc) {
+    decodeId(idString(id));
     paths(
       Object.fromEntries(
         Object.keys(createDoc)
@@ -297,7 +299,6 @@ async function mutateInternal(req, action, connection, completeTransaction) {
   let outcome;
   try {
     await session.withTransaction(async () => {
-      const id = createDoc?._id || requestedId;
       const before = await col.findOne({ _id: id }, { session, maxTimeMS: TIMEOUT_MS });
       if (action === "create" ? !!before : version(before) !== expected) {
         const error = new AppError(409, "errors.conflict");
@@ -380,14 +381,14 @@ async function mutateInternal(req, action, connection, completeTransaction) {
   if (editorPolicy.unlimited()) {
     try {
       if (collection.toLowerCase() === "users") {
-        require("./user").remove(String(requestedId || createDoc?._id));
-        require("./realtime").invalidateUserSessions(String(requestedId || createDoc?._id));
+        require("./user").remove(String(id));
+        require("./realtime").invalidateUserSessions(String(id));
       }
       if (collection.toLowerCase() === "configs") await require("./config").load();
       if (collection.toLowerCase() === "addonlimitpolicies") {
         await require("./addons/limits").refresh();
         require("./realtime").emitLocalRoles(["admin", "moderator", "user"], "addons:limits-changed", {
-          id: String(requestedId || createDoc?._id)
+          id: String(id)
         });
       }
     } catch (error) {

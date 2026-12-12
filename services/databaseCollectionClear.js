@@ -48,6 +48,44 @@ async function scope(req, input, connection = mongoose.connection) {
   if (result.name === "admin" || result.name === "config" || result.name === "local") fail(403, "errors.forbidden");
   return result;
 }
+const PREVIEW_TTL = 10 * 60 * 1000;
+function signature(req, scope, stamp) {
+  if (!req.authSessionId || !req.user?._id || !process.env.JWT_SECRET) fail(403, "errors.forbidden");
+  return crypto
+    .createHmac("sha256", process.env.JWT_SECRET)
+    .update(JSON.stringify(["collection-clear-v1", String(req.user._id), String(req.authSessionId), ...scope, stamp]))
+    .digest("hex");
+}
+function verifyReceipt(req, scope) {
+  const value = req.body.receipt;
+  if (typeof value !== "string" || !/^[a-f0-9]{24}\.[0-9]{13}\.[a-f0-9]{64}\.[a-f0-9]{64}$/.test(value))
+    fail(409, "errors.conflict");
+  const [id, expires, digest, mac] = value.split(".");
+  if (
+    Number(expires) <= Date.now() ||
+    !crypto.timingSafeEqual(
+      Buffer.from(mac, "hex"),
+      Buffer.from(signature(req, scope, [id, expires, digest].join(".")), "hex")
+    )
+  )
+    fail(409, "errors.conflict");
+  return { id, expires: Number(expires), digest };
+}
+async function* reviewedLines(col, filter) {
+  const cursor = col.find(filter, { sort: { _id: 1 }, batchSize: 100, maxTimeMS: 30000, promoteValues: false });
+  let bytes = 0,
+    count = 0;
+  try {
+    for await (const doc of cursor) {
+      const line = EJSON.stringify(doc, { relaxed: false }) + "\n";
+      bytes += Buffer.byteLength(line);
+      if (++count > MAX_DOCUMENTS || bytes > MAX_UNCOMPRESSED_BYTES) fail(413, "errors.validation");
+      yield { doc, line };
+    }
+  } finally {
+    await cursor.close();
+  }
+}
 async function preview(req, connection = mongoose.connection) {
   // Preview returns a reason instead of HTTP 403 for protected collections.
   // This is READ-ONLY metadata; execute still checks admin, recentAuth and eligibility.
@@ -88,7 +126,20 @@ async function preview(req, connection = mongoose.connection) {
         : estimatedDataBytes !== null && estimatedDataBytes > MAX_UNCOMPRESSED_BYTES
           ? "too_large"
           : null;
+  let receipt = null;
+  if (!reason && req.query.eligibilityOnly !== "1") {
+    const hash = crypto.createHash("sha256");
+    let seen = 0;
+    for await (const { line } of reviewedLines(col, filter)) {
+      hash.update(line);
+      seen++;
+    }
+    if (seen !== count) fail(409, "errors.conflict");
+    const stamp = [new mongoose.Types.ObjectId().toHexString(), Date.now() + PREVIEW_TTL, hash.digest("hex")].join(".");
+    receipt = stamp + "." + signature(req, [name, collection, count, cutoff?.toISOString() || null], stamp);
+  }
   return {
+    receipt,
     database: name,
     collection,
     count,
@@ -114,19 +165,13 @@ async function archive(col, filename, filter = {}) {
   const snapshots = [];
   let bytes = 0;
   const hash = crypto.createHash("sha256");
+  const contentHash = crypto.createHash("sha256");
   async function* documentsToArchive() {
-    const cursor = col.find(filter, { sort: { _id: 1 }, batchSize: 100, maxTimeMS: 30000, promoteValues: false });
-    try {
-      for await (const doc of cursor) {
-        if (snapshots.length >= MAX_DOCUMENTS) fail(413, "errors.validation");
-        const line = EJSON.stringify(doc, { relaxed: false }) + "\n";
-        bytes += Buffer.byteLength(line);
-        if (bytes > MAX_UNCOMPRESSED_BYTES) fail(413, "errors.validation");
-        snapshots.push({ id: doc._id, hash: crypto.createHash("sha256").update(line).digest("hex") });
-        yield line;
-      }
-    } finally {
-      await cursor.close();
+    for await (const { doc, line } of reviewedLines(col, filter)) {
+      bytes += Buffer.byteLength(line);
+      contentHash.update(line);
+      snapshots.push({ id: doc._id, hash: crypto.createHash("sha256").update(line).digest("hex") });
+      yield line;
     }
   }
   await pipeline(
@@ -144,7 +189,13 @@ async function archive(col, filename, filter = {}) {
     }
   }
   for await (const chunk of fs.createReadStream(filename)) hash.update(chunk);
-  return { snapshots, bytes, sha256: hash.digest("hex"), size: (await fsp.stat(filename)).size };
+  return {
+    snapshots,
+    bytes,
+    digest: contentHash.digest("hex"),
+    sha256: hash.digest("hex"),
+    size: (await fsp.stat(filename)).size
+  };
 }
 async function acquireLock(connection, name, collection, token) {
   const locks = connection.getClient().db(name).collection("database_collection_clear_locks");
@@ -211,6 +262,7 @@ async function execute(req, connection = mongoose.connection, options = {}) {
       fail(409, "errors.conflict");
     filter = { at: { $lte: cutoff } };
   }
+  const approval = verifyReceipt(req, [name, collection, body.expectedCount, filter.at?.$lte.toISOString() || null]);
   const beforeCount = await col.countDocuments(filter, { maxTimeMS: 20000, limit: MAX_DOCUMENTS + 1 });
   if (!beforeCount || beforeCount > MAX_DOCUMENTS || beforeCount !== body.expectedCount) fail(409, "errors.conflict");
   const token = crypto.randomUUID();
@@ -222,19 +274,26 @@ async function execute(req, connection = mongoose.connection, options = {}) {
   try {
     await backupDirectory(options);
     // Audit precondition: if the audit cannot be written, not a single document may be deleted.
+    // The signed preview nonce is also the audit primary key. Mongo admits it once across processes.
     record = await Audit.create({
+      _id: new mongoose.Types.ObjectId(approval.id),
       actor: req.user._id,
       requestId: String(req.id || "").slice(0, 160),
       action: "database.collection_clear",
       resource: "database",
       target: name + "." + collection,
       metadata: { status: "preparing", expectedCount: beforeCount, backupId: token }
+    }).catch(error => {
+      if (error.code === 11000) fail(409, "errors.conflict");
+      throw error;
     });
-    result = await archive(col, filename, filter);
+    const saved = await archive(col, filename, filter);
+    if (saved.digest !== approval.digest || approval.expires <= Date.now()) fail(409, "errors.conflict");
+    result = saved;
     // Stop on collection drift. New records are never implicitly included in a prior confirmation.
     const latest = await col.countDocuments(filter, { maxTimeMS: 20000, limit: MAX_DOCUMENTS + 1 });
     if (result.snapshots.length !== beforeCount || latest !== beforeCount) fail(409, "errors.conflict");
-    await Audit.updateOne(
+    const ready = await Audit.updateOne(
       { _id: record._id },
       {
         $set: {
@@ -250,6 +309,7 @@ async function execute(req, connection = mongoose.connection, options = {}) {
         }
       }
     );
+    if (ready.matchedCount !== 1 || approval.expires <= Date.now()) fail(409, "errors.conflict");
     // Snapshot reads plus transaction write-conflict detection protect against updates during deletion.
     const session = await connection.startSession();
     try {
@@ -302,6 +362,9 @@ async function execute(req, connection = mongoose.connection, options = {}) {
       ).catch(() => {});
     }
     if (!result) await fsp.rm(filename, { force: true }).catch(() => {});
+    if (deleted > 0 && result && !error.hasErrorLabel?.("UnknownTransactionCommitResult")) {
+      throw new AppError(409, "database_explorer.clear_partial", { count: deleted, backup: token });
+    }
     throw error;
   } finally {
     // The archive remains durable even if a later deletion or audit step fails.

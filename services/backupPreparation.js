@@ -105,6 +105,11 @@ async function status(req) {
     status: task.status,
     stage: task.stage,
     isTerminal: task.isTerminal,
+    retryAllowed:
+      task.status === "unknown" &&
+      task.errorCode === "worker_lease_expired" &&
+      task.stale === true &&
+      task.leaseUntil == null,
     errorKey: task.status === "failed" ? task.errorMessage : "",
     errorCode: task.errorCode
   };
