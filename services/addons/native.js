@@ -75,6 +75,9 @@ function context(doc, directory) {
       get puppeteer() {
         return require("puppeteer-core");
       },
+      get sharp() {
+        return require("sharp");
+      },
       get yazl() {
         return require("yazl");
       },

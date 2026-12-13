@@ -1,3 +1,7 @@
+## 1.108.0 — 2026-12-13
+
+- Thư viện tiện ích có Album ảnh 1.0.0. Tạo album riêng, đặt URL chia sẻ và mật khẩu, xem bằng Viewer.js trên cùng trang, tải ảnh gốc hoặc cả album dạng ZIP.
+
 ## 1.107.0 — 2026-12-13
 
 - Tổng quan Admin hiển thị tên sự cố bằng tiếng Việt hoặc tiếng Anh, gồm đối chiếu tác vụ, đồng bộ danh sách URL chặn và các ngưỡng SLO.

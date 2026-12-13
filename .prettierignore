@@ -27,3 +27,7 @@ examples/addons/developer-toolbox/assets/p2-oui-data.js
 # Reproducible offline compressed password dictionaries.
 examples/addons/developer-toolbox/assets/p2-strength-data-a.js
 examples/addons/developer-toolbox/assets/p2-strength-data-b.js
+
+# Preserve the upstream Viewer.js distribution bundled with Photo Album.
+examples/addons/photo-album/assets/viewer.min.js
+examples/addons/photo-album/assets/viewer.min.css
