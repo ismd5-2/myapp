@@ -53,9 +53,9 @@ async function legacyBundle(id) {
     createdAt: historicTime,
     updatedAt: historicTime
   };
-  // Real old v2 bundles could contain these five, but never the two names that
-  // historical manifest validation already rejected. The archive's documents
-  // and indexes deliberately differ from the live ones.
+  // Older v2 bundles could contain preserved Task Center data. Include a
+  // Worker record too to verify that an imported archive cannot overwrite
+  // live presence. Manifest validation rejects operationlocks and systemtasks.
   const migrationId = "20261125_001_unified_task_center";
   const migrationPath = path.resolve(__dirname, "../../migrations", migrationId + ".js");
   const checksum = crypto
@@ -167,6 +167,14 @@ test(
       await db.collection("tasknotificationreceipts").createIndex({ dedupeKey: 1 }, { unique: true });
       await db.collection("tasknotificationreceipts").insertOne({ taskId, dedupeKey: "live-receipt", status: "sent" });
       await db.collection("taskcentersettings").insertOne({ _id: "default", version: 3, successRetentionDays: 90 });
+      const WorkerPresence = require("../../models/WorkerPresence");
+      await WorkerPresence.createIndexes();
+      await WorkerPresence.create({
+        _id: "live-worker",
+        kind: "core",
+        lastSeenAt: new Date(),
+        purgeAt: new Date(Date.now() + 86400000)
+      });
       // This is the actual pre-Unified-Task-Center shape: no source identity
       // fields, but a matching CronRun link and independent native metadata.
       await db.collection("systemtasks").insertOne({

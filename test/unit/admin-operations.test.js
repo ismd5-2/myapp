@@ -280,3 +280,30 @@ test("three-way resolution is draft-only and checks base, runtime and draft CAS"
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("worker inventory filters Fleet data and clears activities from offline workers", t => {
+  const workers = require("../../services/workerOverview");
+  t.mock.method(permission, "can", (actor, grant) => actor.grants.includes(grant));
+  const core = { _id: "core-one", kind: "core", state: "offline", activity: [{ name: "core.echo" }] };
+  const fleet = { _id: "fleet-one", kind: "fleet", state: "busy", activity: [{ name: "inspect" }] };
+  const data = {
+    core: [core],
+    fleet: [fleet],
+    counts: [
+      { _id: { kind: "core", state: "offline" }, count: 1 },
+      { _id: { kind: "fleet", state: "busy" }, count: 1 }
+    ]
+  };
+  assert.equal(workers.view(data, { grants: ["loadbalancer.read"] }), null);
+  const queueReader = workers.view(data, { grants: ["jobs.read"] });
+  assert.equal(queueReader.total, 1);
+  assert.equal(queueReader.counts.busy, 0);
+  assert.deepEqual(
+    queueReader.items.map(row => [row.id, row.activity]),
+    [["core-one", []]]
+  );
+  const operator = workers.view(data, { grants: ["jobs.read", "loadbalancer.read"] });
+  assert.equal(operator.total, 2);
+  assert.equal(operator.counts.busy, 1);
+  assert.deepEqual(operator.items[1].activity, fleet.activity);
+});

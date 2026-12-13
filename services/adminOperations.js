@@ -80,6 +80,14 @@ const definitions = {
     unit: "count",
     read: () => require("./jobQueue").health()
   },
+  workers: {
+    grant: "jobs.read",
+    intervalMs: 5000,
+    scope: "service",
+    source: "workerPresence",
+    unit: "count",
+    read: async () => require("./workerOverview").collect()
+  },
   failedJobs: {
     grant: "jobs.read",
     intervalMs: 30000,
@@ -535,6 +543,13 @@ function sectionData(name, value) {
     };
   return value;
 }
+function workersSnapshot(user) {
+  if (!permissions.can(user, "jobs.read")) return null;
+  return {
+    state: meta("workers").state,
+    data: require("./workerOverview").view(sources.get("workers")?.value, user)
+  };
+}
 function snapshot(user, input = {}) {
   const filters = filterOptions(input),
     sections = {},
@@ -542,7 +557,7 @@ function snapshot(user, input = {}) {
     can = grant => permissions.can(user, grant);
   const matching = ["local", nodeId].includes(filters.node) && filters.environment === release().environment;
   for (const [name, definition] of Object.entries(definitions)) {
-    if (!can(definition.grant)) continue;
+    if (name === "workers" || !can(definition.grant)) continue;
     const metadata = meta(name);
     sections[name] = {
       ...metadata,
@@ -740,10 +755,17 @@ async function sample() {
         watchers.delete(socket);
         continue;
       }
-      socket.emit("admin-operations:update", {
-        generation: options.generation,
-        ...snapshot(socket.data.user || { role: socket.data.role }, options)
-      });
+      const user = socket.data.user || { role: socket.data.role };
+      if (options.workersOnly) {
+        const workers = workersSnapshot(user);
+        if (!workers) watchers.delete(socket);
+        else socket.emit("admin-operations:update", { generation: options.generation, workers });
+      } else {
+        socket.emit("admin-operations:update", {
+          generation: options.generation,
+          ...snapshot(user, options)
+        });
+      }
     }
   })().finally(() => {
     pending = null;
@@ -756,13 +778,16 @@ function subscribe(socket, input = {}) {
     unsubscribe(socket);
     return { watching: false, generation: input.generation };
   }
-  const options = { ...filterOptions(input), generation: String(input.generation || "").slice(0, 80) };
-  watchers.set(socket, options);
-  return {
-    watching: true,
-    generation: options.generation,
-    ...snapshot(socket.data.user || { role: socket.data.role }, options)
+  const options = {
+    ...filterOptions(input),
+    generation: String(input.generation || "").slice(0, 80),
+    workersOnly: input.workersOnly === true
   };
+  const user = socket.data.user || { role: socket.data.role };
+  const data = options.workersOnly ? { workers: workersSnapshot(user) } : snapshot(user, options);
+  if (options.workersOnly && !data.workers) throw new AppError(403, "errors.forbidden");
+  watchers.set(socket, options);
+  return { watching: true, generation: options.generation, ...data };
 }
 function unsubscribe(socket) {
   watchers.delete(socket);
@@ -791,6 +816,7 @@ module.exports = {
   stop,
   sample,
   snapshot,
+  workersSnapshot,
   subscribe,
   unsubscribe,
   allowed,

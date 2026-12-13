@@ -28,7 +28,7 @@ test("restore confirmation is explicit and backup-specific", () => {
   assert.equal(confirmationFor("2026-09-27T01-02-03"), "RESTORE 2026-09-27T01-02-03");
 });
 
-test("the complete operational Task Center boundary matches the actual model collections", () => {
+test("the operational restore boundary matches the actual model collections", () => {
   const models = [
     "OperationLock",
     "SystemTask",
@@ -36,7 +36,8 @@ test("the complete operational Task Center boundary matches the actual model col
     "TaskStep",
     "TaskReconcileCheckpoint",
     "TaskNotificationReceipt",
-    "TaskCenterSettings"
+    "TaskCenterSettings",
+    "WorkerPresence"
   ];
   const names = models.map(name => require("../../models/" + name).collection.name);
   assert.deepEqual([...PRESERVED_COLLECTIONS].sort(), names.sort());

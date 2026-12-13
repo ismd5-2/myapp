@@ -39,7 +39,26 @@
     "request.rejected": "request_rejected",
     "security.sensitive_path_probe": "sensitive_path_probe",
     "task_center.reconcile_failed": "task_reconcile_failed",
-    "tracing.slow_api": "slow_api"
+    "tracing.slow_api": "slow_api",
+    "system_updates.status_failed": "update_status_failed",
+    "security.url_blocklist_sync_failed": "url_blocklist_sync_failed",
+    "worker_overview.heartbeat_failed": "worker_heartbeat_failed",
+    "processCpuPct.breach": "process_cpu_breach",
+    "processRssMb.breach": "process_memory_breach",
+    "requestRps.breach": "request_rate_breach",
+    "jobBacklog.breach": "job_backlog_breach",
+    "webhookBacklog.breach": "webhook_backlog_breach",
+    "socketConnections.breach": "socket_connections_breach",
+    "eventLoopP95Ms.breach": "event_loop_breach",
+    "mongoLatencyMs.breach": "mongo_latency_breach",
+    "redisLatencyMs.breach": "redis_latency_breach",
+    "cluster.degraded.breach": "cluster_degraded",
+    "slo.auth.breach": "slo_auth_breach",
+    "slo.api.breach": "slo_api_breach",
+    "slo.adminApi.breach": "slo_admin_api_breach",
+    "slo.bffWeb.breach": "slo_web_breach",
+    "slo.bffMobile.breach": "slo_mobile_breach",
+    "slo.bffAdmin.breach": "slo_admin_dashboard_breach"
   };
   const auditEvents = {
     "user.email_change": "audit_user_email_changed",
@@ -111,8 +130,26 @@
 
   function translate(log, t) {
     if (log.message === "cache.initialized" && log.level === "error") return t("cache_failed");
-    const event = Object.hasOwn(events, log.message) && events[log.message];
+    const message = String(log.message).replace(/^capacity\./, "");
+    const event = Object.hasOwn(events, message) && events[message];
     return event ? t(event) : log.message;
+  }
+
+  function incidentTitle(item, t) {
+    const message = item.title || "";
+    const translated = key => {
+      const label = t(key);
+      return typeof label === "string" && label !== key && !label.includes("{{") ? label : "";
+    };
+    const title = translate(
+      { message, level: item.severity === "warning" ? "warn" : "error" },
+      key => translated("log_format." + key) || message
+    );
+    if (title !== message) return title;
+    if (!message || message === "System incident") return t("incidents_v2.system_incident");
+    if (/^[a-z][a-z0-9]*(?:[._:-][a-z0-9_]+)+$/i.test(message))
+      return translated(message) || t("incidents_v2.system_incident");
+    return message;
   }
 
   function auditAction(action, t) {
@@ -171,5 +208,5 @@
     if (details) line.append(element("span", "(" + details + ")", "text-muted fs-7 text-break"));
     return line;
   }
-  window.QuangLogFormatter = Object.freeze({ parse, time, translate, auditAction, summary, row });
+  window.QuangLogFormatter = Object.freeze({ parse, time, translate, incidentTitle, auditAction, summary, row });
 })();

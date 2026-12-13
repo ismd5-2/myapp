@@ -322,7 +322,8 @@ window.renderSystemTasks = (panel, vi, options) => {
   const active = () => !controller.signal.aborted && host.isConnected;
   let disposeView;
   let requested = params.get("taskTab");
-  if (!canReadV2) requested = requested === "events" && canReadQueue ? "events" : "queue";
+  const queueTabs = ["queue", "events", "workers"];
+  if (!canReadV2 && !queueTabs.includes(requested)) requested = "queue";
   const href = section => "/admin?tab=tasks" + (section ? "&taskTab=" + section : "");
   const tabLink = (label, section, selected, cls = "nav-link") => {
     const link = node("a", label, cls + (selected ? " active" : ""));
@@ -333,7 +334,7 @@ window.renderSystemTasks = (panel, vi, options) => {
   async function mount() {
     let focusedTask;
     let focusError;
-    if (taskId && canReadV2 && !["queue", "events"].includes(requested)) {
+    if (taskId && canReadV2 && !queueTabs.includes(requested)) {
       try {
         const response = await App.request("/api/admin/system/tasks/" + encodeURIComponent(taskId) + "?preview=true", {
           signal: controller.signal
@@ -350,9 +351,7 @@ window.renderSystemTasks = (panel, vi, options) => {
     }
     if (!active()) return;
     const section =
-      (requested === "github" && canReadGithub) || (["queue", "events"].includes(requested) && canReadQueue)
-        ? requested
-        : "";
+      (requested === "github" && canReadGithub) || (queueTabs.includes(requested) && canReadQueue) ? requested : "";
     if (focusedTask && section === "github" && params.get("taskTab") !== "github") {
       const url = new URL(location.href);
       url.searchParams.set("taskTab", "github");
@@ -361,7 +360,10 @@ window.renderSystemTasks = (panel, vi, options) => {
     if (canReadV2 || canReadQueue)
       nav.append(tabLink(t("tab_tasks"), canReadV2 ? "" : "queue", !section || section === "queue"));
     if (canReadGithub) nav.append(tabLink(t("tab_github"), "github", section === "github"));
-    if (canReadQueue) nav.append(tabLink(t("tab_system_events"), "events", section === "events"));
+    if (canReadQueue) {
+      nav.append(tabLink(t("tab_system_events"), "events", section === "events"));
+      nav.append(tabLink(App.t("worker_overview.title"), "workers", section === "workers"));
+    }
     if (canReadQueue && canReadV2 && (!section || section === "queue")) {
       const views = node("div", "", "nav nav-pills gap-2 my-4");
       views.append(tabLink(t("tasks_heading"), "", !section), tabLink(t("tab_queue"), "queue", section === "queue"));
@@ -373,6 +375,11 @@ window.renderSystemTasks = (panel, vi, options) => {
       host.before(alert);
     }
 
+    if (section === "workers") {
+      await loadScript("/api/admin/assets/js/admin-workers.js");
+      if (active()) disposeView = window.renderAdminWorkers(host, node);
+      return;
+    }
     if (section === "queue" || section === "events") {
       await loadScript("/api/admin/assets/js/task-center-operations.js");
       if (active()) {

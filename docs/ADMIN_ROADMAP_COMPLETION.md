@@ -18,7 +18,7 @@ Trong tab **Search Console**, xem lượt nhấp, hiển thị, CTR, vị trí v
 
 ## Vận hành, quyền và Cửa hàng
 
-- **Tổng quan** có hồ sơ SHA đang chạy, lịch sử deploy và quay lui theo dữ liệu có sẵn, biên nhận trình soạn mã của chính người xem và lối mở log. Trạng thái nhà cung cấp, SMTP, TLS, kho sao lưu và đường triển khai dùng các nguồn kiểm tra hiện có. Việc cần xử lý hiển thị tín hiệu theo quyền.
+- **Tổng quan** có hồ sơ SHA đang chạy, lịch sử deploy và quay lui theo dữ liệu có sẵn, biên nhận trình soạn mã của chính người xem và lối mở log. Trạng thái nhà cung cấp, SMTP, TLS, kho sao lưu và đường triển khai dùng các nguồn kiểm tra hiện có. Việc cần xử lý hiển thị tên sự cố theo ngôn ngữ và quyền của người xem. Mở **Trung tâm tác vụ → Quản lý Worker** để xem trạng thái và công việc của các tiến trình hàng đợi. Người có quyền đọc VPS Fleet cũng thấy worker Fleet. Tiến trình mất nhịp trên 30 giây hiện là mất kết nối, còn bản ghi được giữ 24 giờ để đối chiếu.
 - **Máy chủ và tự động hóa** xem quy tắc, máy mục tiêu, việc chờ và việc đang chạy trước khi đổi trạng thái tạm dừng. Biên nhận gắn tài khoản, phiên, revision, cấu hình và thời hạn. Lịch sử ghi lý do và trạng thái đích.
 - **Người dùng** có hồ sơ liên quan của phiên, ticket, đơn, giao dịch ví và quyền Addon theo quyền đọc. Xem nguồn quyền hiệu lực và các quyền thêm hoặc bỏ trước khi lưu.
 - **Trung tâm cấu hình** hiển thị giá trị trước/sau đã che theo quy tắc hiện có. Khôi phục cả bản thay đổi qua quy trình xem trước và so sánh revision.

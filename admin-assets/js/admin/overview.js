@@ -68,6 +68,8 @@
       card.value.classList.toggle("text-warning", metric.state !== "available");
     }
     async function overview() {
+      await ctx.loadScript("/api/admin/assets/js/log-formatter.js");
+      if (disposed) return;
       panel.replaceChildren();
       const workspace = node("div");
       workspace.dataset.operationOverview = "1";
@@ -85,7 +87,13 @@
         connection.classList.toggle("badge-light-warning", state !== "live");
       };
       connectionStatus("connecting");
-      heading.append(node("h2", t("title"), "fs-2 fw-bold me-auto mb-0"), connection);
+      heading.append(node("h2", t("title"), "fs-2 fw-bold me-auto mb-0"));
+      if (hasGrant("jobs.read")) {
+        const workers = node("a", App.t("worker_overview.title"), "btn btn-sm btn-light-primary");
+        workers.href = "/admin?tab=tasks&taskTab=workers";
+        heading.append(workers);
+      }
+      heading.append(connection);
       workspace.append(heading, release);
       const nodeFilter = ctx.select(["local"], "local"),
         windowFilter = ctx.select(["15", "60", "1440"], "15");
@@ -144,6 +152,7 @@
       const attention = node("section", "", "col-12 col-xl-6");
       const attentionCard = node("div", "", "card card-bordered h-100 p-4");
       const attentionRows = node("ul", "", "list-unstyled mb-0");
+      attentionRows.dataset.operationAttention = "1";
       attentionCard.append(node("h3", t("attention"), "fs-4"), attentionRows);
       attention.append(attentionCard);
       const chartColumn = node("section", "", attentionVisible ? "col-12 col-xl-6" : "col-12");
@@ -487,7 +496,7 @@
         }
         for (const item of incidentItems) {
           const row = node("li", "", "border-top py-2");
-          const link = node("a", item.title, "fw-semibold text-break");
+          const link = node("a", window.QuangLogFormatter.incidentTitle(item, App.t), "fw-semibold text-break");
           link.href =
             incidentUrl +
             "&status=active&" +
@@ -594,7 +603,8 @@
           add("Runtime SHA", data.local?.release?.releaseSha);
           add(t("nodes"), data.nodes?.length);
         } else if (name === "worker") {
-          add(t("status"), data.state);
+          const state = data.state === "up" ? t("available") : t("unavailable");
+          add(t("status"), state);
           add(t("active"), data.active);
         } else if (name === "release") {
           add(t("version"), data.runtime?.coreVersion);

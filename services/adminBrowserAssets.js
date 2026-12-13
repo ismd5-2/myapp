@@ -228,6 +228,7 @@ const files = {
   "js/system-tasks.js": {
     grants: ["system.read", "tasks.read", "jobs.read"]
   },
+  "js/admin-workers.js": { grants: ["jobs.read"] },
   "js/task-center-operations.js": {
     grants: ["jobs.read"]
   },
