@@ -1,3 +1,9 @@
+## Quản lý Worker · 1.108.1 · 13/12/2026
+
+Trung tâm tác vụ xóa các dòng Worker khi thu hồi quyền hoặc thay phiên. Nếu không có mẫu mới sau ba chu kỳ, trang cảnh báo dữ liệu cũ. Khi đồng bộ HTTP gặp lỗi tạm thời, trình duyệt vẫn đăng ký lại Socket.IO. Trang giữ giới hạn 100 dòng mỗi nhóm và ưu tiên tiến trình bận hoặc đang dừng.
+
+Core và Fleet xóa danh sách tác vụ sau khi dừng sạch. Khi tiến trình bị ngắt đột ngột, thời gian chờ vẫn là 30 giây kể từ nhịp cuối, cộng độ trễ lấy mẫu. Số Worker bận và số tác vụ đang chạy có thể khác nhau.
+
 ## Xác minh thao tác quản trị · 1.106.5 · 13/12/2026
 
 Trạng thái xác minh thao tác gắn với phiên và thiết bị quản trị. Tách thử thách Passkey khỏi đăng nhập và ghi nhớ thiết bị. Terminal, nhập thay đổi từ môi trường chạy, xuất toàn bộ mã, Push, Apply và các thay đổi chính sách phòng thủ dùng chung thời hạn 5 phút. Vẫn có thể dừng công cụ sau khi hết hạn. Khi kiểm toán không ghi được, giao dịch cấu hình bị hủy và yêu cầu gửi ra ngoài bị chặn trước khi bắt đầu.

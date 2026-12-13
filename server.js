@@ -237,6 +237,7 @@ async function shutdown(signal) {
       services.moduleAutoRecovery.stop();
       services.webhooks.stop();
       await services.jobQueue.drain({ timeoutMs: 3000 });
+      await require("./services/workerOverview").finish();
       await services.addons.stop();
       await require("./services/addonTimer").stop();
       await services.systemTasks.stop({ timeoutMs: 1000 });

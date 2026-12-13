@@ -10,9 +10,10 @@ let worker,
 async function stop() {
   if (stopping) return;
   stopping = true;
-  clearInterval(heartbeat);
   if (worker) await overview.record("fleet", worker.workerActivity(), true);
   await worker?.stop();
+  clearInterval(heartbeat);
+  if (worker) await overview.finish();
   await cluster.stop();
   await mongoose.disconnect();
   process.exit(0);
@@ -32,7 +33,7 @@ async function start() {
       mode: 0o600
     });
     if (!presence)
-      presence = overview.record("fleet", worker.workerActivity()).finally(() => {
+      presence = overview.record("fleet", worker.workerActivity(), stopping).finally(() => {
         presence = null;
       });
   };

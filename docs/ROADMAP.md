@@ -1,3 +1,7 @@
+## Nghiệm thu Quản lý Worker · 1.108.1 · 13/12/2026
+
+Sau triển khai, đối chiếu SHA của ứng dụng, Core và Fleet với bản phát hành. Kiểm tra nhịp, trạng thái và số tác vụ trên từng tiến trình. Khi cần thử rút quyền, ngắt kết nối hoặc dừng tiến trình, dùng dữ liệu và dịch vụ cách ly. Chỉ cân nhắc phân trang khi cần tra cứu ngoài giới hạn 100 dòng mỗi nhóm.
+
 ## Nghiệm thu 1.106.5 · 13/12/2026
 
 Sau phát hành, kiểm tra SHA, health, readiness và trạng thái tác nhân. Dùng tài khoản thử đã có phương thức xác minh để kiểm tra Hủy, hết hạn và đổi phiên. Đối chiếu bản ghi yêu cầu và kết quả khi thao tác bên ngoài. Nếu chỉ có bản ghi yêu cầu, kiểm tra trạng thái đích trước khi quyết định thử lại. Kiểm tra phương án đăng nhập dự phòng trước khi thu hồi thiết bị cũ. Thống nhất thời hạn lưu ba nhóm nhật ký trước khi đổi cấu hình.

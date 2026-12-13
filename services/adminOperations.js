@@ -545,8 +545,12 @@ function sectionData(name, value) {
 }
 function workersSnapshot(user) {
   if (!permissions.can(user, "jobs.read")) return null;
+  const { state, measuredAt, intervalMs } = meta("workers");
   return {
-    state: meta("workers").state,
+    state,
+    measuredAt,
+    intervalMs,
+    ageMs: measuredAt ? Math.max(0, Date.now() - Date.parse(measuredAt)) : null,
     data: require("./workerOverview").view(sources.get("workers")?.value, user)
   };
 }
