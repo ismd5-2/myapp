@@ -178,7 +178,7 @@ function drain() {
           active.delete(work);
           schedule(0);
         });
-      active.set(work, guard);
+      active.set(work, { guard, job });
       if (stopped) guard.abort("worker_shutdown");
     }
   })().finally(() => {
@@ -215,7 +215,7 @@ async function waitForActive({ timeoutMs = 5000 } = {}) {
   } finally {
     clearTimeout(timeout);
   }
-  for (const guard of active.values()) guard.abort("worker_shutdown");
+  for (const { guard } of active.values()) guard.abort("worker_shutdown");
   await Promise.allSettled([...active.keys()]);
 }
 
@@ -409,6 +409,19 @@ function registered() {
   return [...handlers.keys()].sort();
 }
 
+function health() {
+  return {
+    state: stopped
+      ? "stopped"
+      : lastHeartbeatAt && Date.now() - Date.parse(lastHeartbeatAt) < 15000
+        ? "up"
+        : "unavailable",
+    measuredAt: lastHeartbeatAt,
+    scope: "process",
+    active: active.size
+  };
+}
+
 module.exports = {
   init,
   stop,
@@ -418,15 +431,16 @@ module.exports = {
   unregister,
   registered,
   archive,
-  health: () => ({
-    state: stopped
-      ? "stopped"
-      : lastHeartbeatAt && Date.now() - Date.parse(lastHeartbeatAt) < 15000
-        ? "up"
-        : "unavailable",
-    measuredAt: lastHeartbeatAt,
-    scope: "process",
-    active: active.size
+  health,
+  workerActivity: () => ({
+    health: health().state,
+    concurrency: CONCURRENCY,
+    activity: [...active.values()].map(({ job }) => ({
+      id: String(job._id),
+      name: job.name,
+      startedAt: job.lockedAt,
+      attempt: job.attempts
+    }))
   }),
   enqueue,
   enqueueDurable,

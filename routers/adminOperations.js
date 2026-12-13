@@ -28,6 +28,9 @@ router.get("/release-dossier", check("updates.read"), async (req, res) =>
 router.get("/history", check("system.read"), async (req, res) =>
   res.apiSuccess(await require("../services/adminOperationHistory").page(req.query))
 );
+router.get("/workers", check("jobs.read"), (req, res) =>
+  res.apiSuccess(require("../services/adminOperations").workersSnapshot(req.user))
+);
 router.get("/capacity", check("capacity.read"), async (req, res) => res.apiSuccess(await capacity.snapshot()));
 router.get("/hosts", check("capacity.read"), async (req, res) => res.apiSuccess({ items: await bridge.list() }));
 router.post("/hosts", check("capacity.write"), async (req, res) => {

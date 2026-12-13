@@ -18,7 +18,8 @@ const PRESERVED_COLLECTIONS = Object.freeze([
   "tasksteps",
   "taskreconcilecheckpoints",
   "tasknotificationreceipts",
-  "taskcentersettings"
+  "taskcentersettings",
+  "workerpresences"
 ]);
 const DATABASE_RESTORE_POLICY = "preserve-live-task-center-v1";
 // A separate document in the preserved settings collection is a durable,

@@ -6,17 +6,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
       const label = App.t(`log_format.${key}`);
       return label === "log_format." + key ? message : label;
     });
-  const displayTitle = item => {
-    const message = item.title || "";
-    const title = logTitle(message, item.severity === "warning" ? "warn" : "error");
-    if (title !== message) return title;
-    if (!message || message === "System incident") return t("system_incident");
-    if (/^[a-z][a-z0-9]*(?:[._][a-z0-9_]+)+$/i.test(message)) {
-      const label = App.t(message);
-      return label !== message && !label.includes("{{") ? label : t("system_incident");
-    }
-    return message;
-  };
+  const displayTitle = item => window.QuangLogFormatter.incidentTitle(item, App.t);
   const el = (tag, text = "", cls = "") => {
     const n = document.createElement(tag);
     n.textContent = text;

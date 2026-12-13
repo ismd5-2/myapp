@@ -57,6 +57,7 @@ async function heartbeat() {
     purgeAt: new Date(Date.now() + 7 * 86400000)
   };
   await Model.updateOne({ _id: identity.instanceId }, { $set: row }, { upsert: true });
+  await reportWorker(row.draining);
   const blocklist = JSON.stringify([
     row.urlBlocklist?.verified,
     row.urlBlocklist?.digest,
@@ -149,6 +150,9 @@ async function queueHealth() {
   });
   return { ...result, backlog, state: result.state === "up" && backlog > 100 ? "backlogged" : result.state };
 }
+function reportWorker(draining) {
+  return require("./workerOverview").record("core", require("./jobQueue").workerActivity(), draining);
+}
 function tick() {
   if (!pending)
     pending = heartbeat().finally(() => {
@@ -169,6 +173,7 @@ async function stop() {
   clearInterval(timer);
   timer = null;
   await pending;
+  await reportWorker(true);
   await Model.updateOne(
     { _id: identity.instanceId },
     { $set: { draining: true, lastSeenAt: new Date(), queue: require("./jobQueue").health() } }

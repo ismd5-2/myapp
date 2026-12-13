@@ -41,7 +41,7 @@ test(
         settings: { loginAlerts: false }
       });
       await require("../../models/Incident").create([
-        { fingerprint: marker + "_active", title: "Overview active fixture", status: "investigating" },
+        { fingerprint: marker + "_active", title: "task_center.reconcile_failed", status: "investigating" },
         { fingerprint: marker + "_resolved", title: "Overview resolved fixture", status: "resolved" }
       ]);
       await require("../../models/CoreJob").create([
@@ -108,6 +108,11 @@ test(
             assert.equal(await page.$$eval("[data-operation-kpi]", elements => elements.length), 8);
             assert.equal(await page.$eval("[data-admin-business-summary]", el => el.open), false);
             assert.equal(await page.$eval("[data-admin-root]", el => el.dataset.lang), lang);
+            await page.waitForFunction(() =>
+              [...document.querySelectorAll("[data-operation-attention] a")].some(
+                a => a.textContent === App.t("log_format.task_reconcile_failed")
+              )
+            );
             assert.equal(
               await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
               true,
@@ -145,7 +150,7 @@ test(
               assert.equal(new URL(page.url()).searchParams.get("status"), "active");
               assert.deepEqual(
                 await page.$$eval("[data-incident-id] td:first-child button", rows => rows.map(row => row.textContent)),
-                ["Overview active fixture"]
+                [require("../../locales/" + lang + ".json").log_format.task_reconcile_failed]
               );
               const row = "[data-incident-id] td:first-child button";
               await page.locator(row).click();
@@ -160,6 +165,50 @@ test(
               const jobs = await page.$eval("[data-ui3-core-jobs] tbody", el => el.textContent);
               assert.match(jobs, /overview\.failed\.fixture/);
               assert.doesNotMatch(jobs, /overview\.completed\.fixture/);
+            }
+            if (width === 390 && theme === "light") {
+              const Worker = require("../../models/WorkerPresence");
+              const now = Date.now();
+              const fixture = {
+                kind: "core",
+                role: "worker",
+                environment: require("../../services/releaseIdentity").current().environment,
+                concurrency: 2,
+                health: "up",
+                lastSeenAt: new Date(now)
+              };
+              await Worker.deleteMany({ _id: { $in: ["fixture-busy", "fixture-idle", "fixture-stale"] } });
+              await Worker.create([
+                {
+                  _id: "fixture-busy",
+                  host: "queue-worker",
+                  ...fixture,
+                  activity: [{ id: "0123456789abcdef01234567", name: "core.echo", attempt: 1 }]
+                },
+                { _id: "fixture-idle", host: "idle-worker", ...fixture },
+                { _id: "fixture-stale", host: "old-worker", ...fixture, lastSeenAt: new Date(now - 40000) }
+              ]);
+              await open(page, "/admin?tab=tasks&taskTab=workers&lang=" + lang, '[data-worker-id="fixture-busy"]');
+              await page.waitForFunction(() => {
+                const state = id => document.querySelector('[data-worker-id="fixture-' + id + '"] .badge')?.textContent;
+                return (
+                  state("busy") === App.t("worker_overview.busy") &&
+                  state("idle") === App.t("worker_overview.idle") &&
+                  state("stale") === App.t("worker_overview.offline")
+                );
+              });
+              await page.locator('[data-worker-id="fixture-busy"] summary').click();
+              await page.waitForFunction(() => {
+                const link = document.querySelector('[data-worker-id="fixture-busy"][open] a');
+                return link?.textContent === App.t("worker_overview.jobs.core_echo");
+              });
+              assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+              await Worker.updateOne({ _id: "fixture-busy" }, { $set: { activity: [], lastSeenAt: new Date() } });
+              await page.waitForFunction(
+                () =>
+                  document.querySelector('[data-worker-id="fixture-busy"][open] .badge')?.textContent ===
+                  App.t("worker_overview.idle")
+              );
             }
             for (const [tab, selector] of [
               ["vpsCapacity", "[data-operations-tool=capacity]"],

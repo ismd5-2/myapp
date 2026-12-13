@@ -1155,6 +1155,7 @@ async function reconcileRouting() {
 function createWorker() {
   let stopped = false,
     running = null,
+    activity = [],
     lastCheck = 0;
   return {
     async tick() {
@@ -1165,12 +1166,20 @@ function createWorker() {
           await reconcileRelease().catch(() => {});
         }
         const next = await claim();
-        if (next) await runClaim(next);
+        if (next) {
+          const { job } = next;
+          activity = [
+            { id: String(job._id), name: job.action, startedAt: job.startedAt || new Date(), attempt: job.attempt }
+          ];
+          await runClaim(next);
+        }
       })().finally(() => {
+        activity = [];
         running = null;
       });
       return running;
     },
+    workerActivity: () => ({ health: stopped ? "stopped" : "up", concurrency: 1, activity }),
     async stop() {
       stopped = true;
       await running;

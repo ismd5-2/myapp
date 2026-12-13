@@ -2,11 +2,16 @@
 const mongoose = require("mongoose");
 const cluster = require("../services/realtimeCluster");
 const { createWorker } = require("../services/vpsWorker");
+const overview = require("../services/workerOverview");
 let worker,
+  heartbeat,
+  presence,
   stopping = false;
 async function stop() {
   if (stopping) return;
   stopping = true;
+  clearInterval(heartbeat);
+  if (worker) await overview.record("fleet", worker.workerActivity(), true);
   await worker?.stop();
   await cluster.stop();
   await mongoose.disconnect();
@@ -22,13 +27,17 @@ async function start() {
   ]);
   await cluster.init({ onMessage: () => {} });
   worker = createWorker();
-  const heartbeat = setInterval(
-    () =>
-      require("node:fs").writeFileSync("/tmp/quangit-fleet-worker.json", JSON.stringify({ at: Date.now() }), {
-        mode: 0o600
-      }),
-    10000
-  );
+  const tickPresence = () => {
+    require("node:fs").writeFileSync("/tmp/quangit-fleet-worker.json", JSON.stringify({ at: Date.now() }), {
+      mode: 0o600
+    });
+    if (!presence)
+      presence = overview.record("fleet", worker.workerActivity()).finally(() => {
+        presence = null;
+      });
+  };
+  tickPresence();
+  heartbeat = setInterval(tickPresence, 10000);
   heartbeat.unref();
   while (!stopping) {
     await worker.tick();

@@ -168,6 +168,10 @@ test("incident titles and recorded causes are readable in both admin languages",
       ["request.rejected", "request_rejected"],
       ["security.sensitive_path_probe", "sensitive_path_probe"],
       ["task_center.reconcile_failed", "task_reconcile_failed"],
+      ["processCpuPct.breach", "process_cpu_breach"],
+      ["capacity.processCpuPct.breach", "process_cpu_breach"],
+      ["system_updates.status_failed", "update_status_failed"],
+      ["security.url_blocklist_sync_failed", "url_blocklist_sync_failed"],
       ["tracing.slow_api", "slow_api"]
     ])
       assert.equal(center.displayTitle({ title }), dictionary.log_format[key]);

@@ -1,3 +1,8 @@
+## 1.107.0 — 2026-12-13
+
+- Tổng quan Admin hiển thị tên sự cố bằng tiếng Việt hoặc tiếng Anh, gồm đối chiếu tác vụ, đồng bộ danh sách URL chặn và các ngưỡng SLO.
+- Thêm Quản lý Worker trong Trung tâm tác vụ để xem trạng thái, công việc đang xử lý, nhịp báo, số suất xử lý và phiên bản của từng tiến trình hàng đợi và VPS Fleet theo quyền.
+
 ## 1.106.5 — 2026-12-13
 
 - Trung tâm phòng thủ và Code Editor yêu cầu xác minh trong 5 phút gần nhất bằng Passkey hoặc mật khẩu kèm mã TOTP trước thao tác nhạy cảm. Đọc dữ liệu và lưu bản nháp vẫn dùng quy trình cũ.
