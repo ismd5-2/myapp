@@ -350,6 +350,7 @@
     "test/integration/page-navigation-mongo.test.js",
     "test/integration/passkeys-mongo.test.js",
     "test/integration/personal-profile-mongo.test.js",
+    "test/integration/photo-album.test.js",
     "test/integration/pwa.test.js",
     "test/integration/quangit-audit-mongo.test.js",
     "test/integration/quangit-release-addons.test.js",

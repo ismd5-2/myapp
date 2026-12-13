@@ -1,0 +1,32 @@
+<link rel="stylesheet" href="/api/addons/photo-album/assets/assets/viewer.min.css">
+<link rel="stylesheet" href="/api/addons/photo-album/assets/assets/album.css">
+<main class="container-xxl py-6 py-lg-10" data-album-public data-path="<%= sharePath %>"
+  data-download-photo="<%= tAddon("downloadPhoto") %>" data-close="<%= tAddon("closeViewer") %>"
+  data-empty="<%= tAddon("empty") %>" data-count="<%= tAddon("count") %>">
+  <section class="card shadow-sm">
+    <div class="card-body p-5 p-lg-9">
+      <h1 class="h2 text-break" data-album-title><%= album?.title || tAddon("sharedTitle") %></h1>
+      <% if (!album) { %>
+        <form class="mw-450px mt-5" method="post" action="<%= sharePath %>/unlock" data-album-unlock>
+          <input type="hidden" name="_csrf" value="<%= csrfToken %>">
+          <label class="form-label" for="photo-album-unlock"><%= tAddon("password") %></label>
+          <div class="input-group">
+            <input class="form-control" id="photo-album-unlock" name="password" type="password"
+              maxlength="128" autocomplete="current-password" required>
+            <button class="btn btn-primary" type="submit"><%= tAddon("unlock") %></button>
+          </div>
+        </form>
+      <% } %>
+      <section data-album-content hidden>
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5">
+          <div class="text-muted" data-album-count></div>
+          <a class="btn btn-light-primary" href="<%= sharePath %>/download" data-album-zip download><%= tAddon("downloadZip") %></a>
+        </div>
+        <div class="photo-album-grid" data-album-grid></div>
+      </section>
+    </div>
+  </section>
+  <script type="application/json" data-album-initial><%- JSON.stringify(album).replace(/</g, "\\u003c") %></script>
+</main>
+<script src="/api/addons/photo-album/assets/assets/viewer.min.js" defer></script>
+<script src="/api/addons/photo-album/assets/assets/album.js" defer></script>

@@ -7,6 +7,7 @@ const PUBLIC_EXAMPLES = new Set([
   "ai-voice-studio",
   "osint",
   "personal-notes",
+  "photo-album",
   "personal-profile",
   "url-shortener",
   "file-manager",
