@@ -38,6 +38,31 @@ function record(kind, observation, draining = false) {
   return pending;
 }
 
+// Only the process which drained its own queue can confirm a clean exit.
+// Preserve the last heartbeat and TTL. A crash still uses the 30 s timeout.
+function finish() {
+  if (Worker.db.readyState !== 1) return Promise.resolve();
+  pending = pending
+    .then(() =>
+      Worker.updateOne(
+        { _id: identity.instanceId },
+        { $set: { health: "exited", draining: false, activity: [] } },
+        { timeoutMS: 1000 }
+      )
+    )
+    .catch(() => require("./logger").warn("worker_overview.exit_failed"));
+  return pending;
+}
+
+function details(kind) {
+  return [
+    { $match: { kind } },
+    { $sort: { priority: -1, lastSeenAt: -1, _id: 1 } },
+    { $limit: 100 },
+    { $unset: "priority" }
+  ];
+}
+
 async function collect() {
   const now = Date.now();
   const [data] = await Worker.aggregate([
@@ -47,7 +72,9 @@ async function collect() {
         state: {
           $switch: {
             branches: [
+              { case: { $eq: ["$health", "exited"] }, then: "offline" },
               { case: { $lt: ["$lastSeenAt", new Date(now - offlineAfterMs)] }, then: "offline" },
+              { case: { $gt: ["$lastSeenAt", new Date(now + 5000)] }, then: "unavailable" },
               { case: "$draining", then: "draining" },
               { case: { $gt: [{ $size: { $ifNull: ["$activity", []] } }, 0] }, then: "busy" },
               { case: { $eq: ["$health", "up"] }, then: "idle" }
@@ -58,10 +85,15 @@ async function collect() {
       }
     },
     {
+      $set: {
+        priority: { $indexOfArray: [["offline", "idle", "unavailable", "draining", "busy"], "$state"] }
+      }
+    },
+    {
       $facet: {
         counts: [{ $group: { _id: { kind: "$kind", state: "$state" }, count: { $sum: 1 } } }],
-        core: [{ $match: { kind: "core" } }, { $sort: { lastSeenAt: -1, _id: 1 } }, { $limit: 100 }],
-        fleet: [{ $match: { kind: "fleet" } }, { $sort: { lastSeenAt: -1, _id: 1 } }, { $limit: 100 }]
+        core: details("core"),
+        fleet: details("fleet")
       }
     }
   ]).option({ maxTimeMS: 1500 });
@@ -71,6 +103,7 @@ async function collect() {
 function view(data, actor) {
   if (!data || !permissions.can(actor, "jobs.read")) return null;
   const fleet = permissions.can(actor, "loadbalancer.read");
+  const currentSha = releaseIdentity.current().releaseSha;
   const counts = Object.fromEntries(states.map(state => [state, 0]));
   for (const row of data.counts) {
     if (row._id.kind === "core" || fleet) counts[row._id.state] += row.count;
@@ -85,14 +118,15 @@ function view(data, actor) {
       pid,
       version,
       releaseSha,
+      differentRelease: Boolean(currentSha && releaseSha && releaseSha !== currentSha),
       lastSeenAt,
       state,
       concurrency,
-      activity: state === "offline" ? [] : activity || []
+      activity: state === "busy" || state === "draining" ? activity || [] : []
     })
   );
   const total = Object.values(counts).reduce((sum, count) => sum + count, 0);
   return { items, counts, total };
 }
 
-module.exports = { record, collect, view };
+module.exports = { record, finish, collect, view };

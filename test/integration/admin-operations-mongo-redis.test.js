@@ -397,3 +397,46 @@ test(
     }
   }
 );
+
+test("worker presence keeps a busy row at the detail limit and retires a drained process", async () => {
+  assert.equal(process.env.MONGO_URI, "mongodb://127.0.0.1:27017/app_ci");
+  const dbName = "app_ci_worker_overview_" + crypto.randomBytes(6).toString("hex");
+  const Worker = require("../../models/WorkerPresence");
+  const overview = require("../../services/workerOverview");
+  const environment = require("../../services/releaseIdentity").current().environment;
+  const reader = { permissions: { admin: ["jobs.read"] } };
+  const read = async () => overview.view(await overview.collect(), reader);
+  await mongoose.connect(process.env.MONGO_URI, { dbName });
+  try {
+    const activity = [{ id: "fixture", name: "core.echo", attempt: 1 }];
+    await overview.record("core", { health: "up", concurrency: 2, activity });
+    const now = Date.now();
+    const idle = { kind: "core", environment, health: "up", lastSeenAt: new Date(now) };
+    await Worker.insertMany([
+      ...Array.from({ length: 100 }, (_, i) => ({ ...idle, _id: "idle-" + i })),
+      { ...idle, _id: "future", lastSeenAt: new Date(now + 600000) },
+      { ...idle, _id: "old", lastSeenAt: new Date(now - 31000), activity },
+      { ...idle, _id: "expired", lastSeenAt: new Date(now - 86400001) },
+      { ...idle, _id: "fleet", kind: "fleet", activity }
+    ]);
+    const view = await read();
+    assert.equal(view.total, 103);
+    assert.equal(view.items.length, 100);
+    assert.equal(view.counts.offline, 1);
+    assert.equal(view.counts.unavailable, 1);
+    assert.equal(view.counts.busy, 1);
+    assert.equal(view.items[0].activity[0].id, "fixture");
+    assert.ok(view.items.every(row => row.kind === "core"));
+    await overview.record("core", { health: "stopped", concurrency: 2, activity }, true);
+    assert.equal((await read()).counts.draining, 1);
+    await overview.finish();
+    const ended = await read();
+    assert.equal(ended.counts.offline, 2);
+    assert.equal(ended.counts.draining, 0);
+    assert.equal(ended.counts.busy, 0);
+    assert.deepEqual((await Worker.findById(view.items[0].id).lean()).activity, []);
+  } finally {
+    if (mongoose.connection.name === dbName) await mongoose.connection.dropDatabase();
+    await mongoose.disconnect();
+  }
+});

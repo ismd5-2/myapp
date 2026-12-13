@@ -209,6 +209,28 @@ test(
                   document.querySelector('[data-worker-id="fixture-busy"][open] .badge')?.textContent ===
                   App.t("worker_overview.idle")
               );
+              if (lang === "vi") {
+                const socketId = await page.evaluate(() => App.socket.id);
+                const peer = services.realtime.io.sockets.sockets.get(socketId);
+                const path = "/api/admin/core/operations/workers";
+                const intercept = req =>
+                  new URL(req.url()).pathname === path
+                    ? req.respond({ status: 403, contentType: "application/json", body: "{}" })
+                    : req.continue();
+                await page.setRequestInterception(true);
+                page.on("request", intercept);
+                try {
+                  const denied = page.waitForResponse(r => new URL(r.url()).pathname === path && r.status() === 403);
+                  peer.emit("permissions:changed", { grants: [] });
+                  await denied;
+                  await page.waitForFunction(() => !document.querySelector("[data-worker-id]"));
+                } finally {
+                  await page.setRequestInterception(false);
+                  page.off("request", intercept);
+                }
+                peer.emit("permissions:changed", { grants: ["*"] });
+                await page.waitForSelector('[data-worker-id="fixture-busy"]');
+              }
             }
             for (const [tab, selector] of [
               ["vpsCapacity", "[data-operations-tool=capacity]"],

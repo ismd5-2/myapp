@@ -1,3 +1,8 @@
+## 1.108.1 — 2026-12-13
+
+- Quản lý Worker xóa dữ liệu cũ khi mất quyền, cảnh báo khi ngừng nhận cập nhật và đăng ký lại Socket.IO ngay cả khi yêu cầu đồng bộ tạm thời gặp lỗi.
+- Core và Fleet dọn danh sách tác vụ khi dừng xong. Fleet tiếp tục báo nhịp trong lúc chờ. Danh sách ưu tiên Worker bận và đang dừng, đánh dấu tiến trình khác bản phát hành và nhận diện nhịp báo lệch giờ.
+
 ## 1.108.0 — 2026-12-13
 
 - Thư viện tiện ích có Album ảnh 1.0.0. Tạo album riêng, đặt URL chia sẻ và mật khẩu, xem bằng Viewer.js trên cùng trang, tải ảnh gốc hoặc cả album dạng ZIP.
