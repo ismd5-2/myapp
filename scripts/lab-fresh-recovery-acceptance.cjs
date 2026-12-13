@@ -6,7 +6,7 @@ const fs = require("node:fs/promises"),
   crypto = require("node:crypto");
 async function main() {
   const root = process.argv[2];
-  assert.match(root || "", /^\/srv\/quangit-ci\/nc-fresh-recovery-\d{8}$/);
+  assert.match(root || "", /^\/srv\/ismd5-ci\/nc-fresh-recovery-\d{8}$/);
   const folder = path.join(root, "transfer"),
     fixture = JSON.parse(await fs.readFile(path.join(folder, "fixture-private.json"), "utf8")),
     spki = (await fs.readFile(path.join(folder, "fixture-spki.txt"), "utf8")).trim();

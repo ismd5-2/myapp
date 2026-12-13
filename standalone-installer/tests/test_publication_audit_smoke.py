@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 prior = types.ModuleType("release_publisher")
-prior.KIND = "quangit-standalone-publisher-v2"
+prior.KIND = "ismd5-standalone-publisher-v2"
 prior.PublisherError = type("PublisherError", (Exception,), {})
 prior.rc = types.SimpleNamespace(ReleaseError=type("ReleaseError", (Exception,), {}))
 prior.oci = types.SimpleNamespace(ReleaseGateError=type("ReleaseGateError", (Exception,), {}))

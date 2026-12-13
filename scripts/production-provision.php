@@ -4,12 +4,16 @@ declare(strict_types=1);
 require_once __DIR__ . '/production-updates.php';
 
 const PRODUCTION_PROFILE_VARIABLE = 'PRODUCTION_CREDENTIAL_PREFIX';
-const PRODUCTION_PUBLIC_PROFILE_PREFIX = 'QUANGIT_PROD_PUBLIC_';
-const PRODUCTION_PUBLIC_ENVIRONMENT = 'quangit-production-public';
+const PRODUCTION_PUBLIC_PROFILE_PREFIX = 'ISMD5_PROD_PUBLIC_';
+// A protected existing environment must be used until its secrets and
+// branch policy have been migrated together.
+define('PRODUCTION_PUBLIC_ENVIRONMENT', getenv('ISMD5_PUBLIC_ENVIRONMENT') === 'quangit-production-public' ||
+    str_starts_with(releaseEvidenceRecord(PRODUCTION_PROVISION_RECORD)['activeProfile'] ?? '', 'QUANGIT_PROD_PUBLIC_')
+    ? 'quangit-production-public' : 'ismd5-production-public');
 const PRODUCTION_CANDIDATE_TTL = 3600;
 const PRODUCTION_SETUP_CACHE_TTL = 12;
 // Exact reviewed connection workflow, including the host pin and credential-digest check.
-const PRODUCTION_CONNECTION_WORKFLOW_SHA256 = '2e320c9c80fb48c9c1d1ecd91c4497df8f57785eee9b9a9c981f7d0d3986e62d';
+const PRODUCTION_CONNECTION_WORKFLOW_SHA256 = '3a2d3ca6907b8bf67bdd2c6aefe9608af2f6d119a0b2f070a7a23cb5b6cfa9fc';
 
 function productionVaultRead(string $name, bool $required = true, string $vault = PRODUCTION_UPDATE_VAULT): string
 {
@@ -35,7 +39,7 @@ function productionAppRequest(string $step, string $token, string $method, strin
 {
     $context = stream_context_create(['http' => [
         'method' => $method, 'timeout' => 8, 'ignore_errors' => true, 'follow_location' => 0,
-        'header' => "Accept: application/vnd.github+json\r\nUser-Agent: QuangIT-Update-Management\r\n" .
+        'header' => "Accept: application/vnd.github+json\r\nUser-Agent: ISMD5-Update-Management\r\n" .
             "Authorization: Bearer " . $token . "\r\nX-GitHub-Api-Version: 2022-11-28\r\nContent-Type: application/json\r\n",
         'content' => $body === null ? '' : json_encode((object) $body, JSON_THROW_ON_ERROR),
     ], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
@@ -167,7 +171,7 @@ function productionServerCredential(bool $isolated = false): array
 {
     $managed = productionVaultRead('managed-ssh', false) === 'true';
     $name = $isolated ? 'PUBLIC_SERVER_SSH_KEY' : 'SERVER_SSH_KEY';
-    $label = $isolated ? 'quangit-actions-production-public' : 'quangit-actions-production';
+    $label = $isolated ? 'ismd5-actions-production-public' : 'ismd5-actions-production';
     $file = PRODUCTION_UPDATE_VAULT . '/' . $name;
     $secret = productionVaultRead($name, !$managed);
     if ($managed && $secret === '') {
@@ -255,7 +259,7 @@ function productionRegisterDeployKey(string $token, string $path, string $public
         if (str_starts_with(($key['key'] ?? '') . ' ', $prefix . ' ')) return $fingerprint;
     }
     productionAppRequest('register_deploy_key', $token, 'POST', $path . '/keys', [
-        'title' => 'QuangIT production read-only', 'key' => $prefix, 'read_only' => true,
+        'title' => 'ISMD5 production read-only', 'key' => $prefix, 'read_only' => true,
     ]);
     return $fingerprint;
 }
@@ -381,7 +385,7 @@ function productionReadProvision(string $directory = PRODUCTION_UPDATE_STATE): a
 
 function productionProfile(string $value): bool
 {
-    return preg_match('/^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/D', $value) === 1;
+    return preg_match('/^(?:ISMD5|QUANGIT)_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/D', $value) === 1;
 }
 
 function productionProvisionConnection(array $record): ?array
@@ -434,15 +438,15 @@ function productionRestorableProfile(array $state, int $now, ?array $destination
     if ($previous['repositoryId'] === $active['repositoryId']) {
         if ($previous['repository'] !== $active['repository'] || $previous['profile'] === $active['profile'] ||
             (isset($state['previousSource']) && $state['previousSource'] !== ($state['activeSource'] ?? null)) ||
-            str_starts_with($previous['profile'], PRODUCTION_PUBLIC_PROFILE_PREFIX) !==
-                str_starts_with($active['profile'], PRODUCTION_PUBLIC_PROFILE_PREFIX)) return null;
+            productionPublicProfile($previous['profile']) !==
+                productionPublicProfile($active['profile'])) return null;
         if ($destination === null && $previous['repositoryId'] === (string) PRODUCTION_REPOSITORY_ID) return $previous;
     }
     if ($destination === null || ($state['previousSource'] ?? null) !== $destination ||
         ($destination['repository'] ?? null) !== $previous['repository'] ||
         (string) ($destination['repositoryId'] ?? '') !== $previous['repositoryId'] ||
         ($destination['visibility'] ?? null) !==
-            (str_starts_with($previous['profile'], PRODUCTION_PUBLIC_PROFILE_PREFIX) ? 'public' : 'private')) return null;
+            (productionPublicProfile($previous['profile']) ? 'public' : 'private')) return null;
     return $previous;
 }
 
@@ -502,7 +506,7 @@ function productionConnectionRun(array $state, callable $list): ?array
         !preg_match('/^[a-f0-9]{64}$/D', (string) ($state['configDigest'] ?? '')))) {
         return null;
     }
-    $private = !str_starts_with($state['candidate'], PRODUCTION_PUBLIC_PROFILE_PREFIX);
+    $private = !productionPublicProfile($state['candidate']);
     $latest = null;
     $expectedActor = $state['destinationConnectionActor'] ?? null;
     foreach ($list() as $run) {
@@ -551,7 +555,16 @@ function productionLatestConnection(array $state, callable $api, string $path): 
 function productionRequireConnectionScope(callable $api, string $path, int $repositoryId): void
 {
     if ($repositoryId === PRODUCTION_REPOSITORY_ID) return;
-    $scope = $api('check_source_actions', 'GET', $path . '/actions/variables/QUANGIT_PRODUCTION_REPOSITORY_ID');
+    // Older installations may still have a second, explicit Actions pin.
+    // New workflows bind the event to GitHub's repository_id directly.
+    try {
+        $scope = $api('check_source_actions', 'GET', $path . '/actions/variables/ISMD5_PRODUCTION_REPOSITORY_ID');
+    } catch (ProductionUpdateFailure $error) {
+        if ($error->getCode() !== 404) throw $error;
+        $repo = $api('verify_repository', 'GET', $path);
+        if (($repo['id'] ?? null) === $repositoryId && ($repo['full_name'] ?? '') === substr($path, 7)) return;
+        throw new ProductionUpdateFailure('verify_repository', 'repository_id_mismatch', 409);
+    }
     if (($scope['value'] ?? null) !== (string) $repositoryId) {
         throw new ProductionUpdateFailure('check_source_actions', 'source_workflow_unverified', 409);
     }
@@ -723,7 +736,7 @@ function productionSetupObservation(array $state, int $now, callable $api, strin
     $result = [];
     if ($run !== null) {
         $check = productionConnectionEvidence($run, $canonical, $api, $path,
-            str_starts_with($state['candidate'], PRODUCTION_PUBLIC_PROFILE_PREFIX), !empty($state['configDigest']));
+            productionPublicProfile($state['candidate']), !empty($state['configDigest']));
         $result = ['check' => $check, 'runId' => $run['id'], 'attempt' => $run['run_attempt']];
     }
     if (productionSetupMainSha($api, $path) !== $state['sha']) {
@@ -867,7 +880,8 @@ function productionStageCredentials(string $path, string $candidate, callable $s
     foreach (['SERVER_HOST', 'SERVER_USER', 'SERVER_PORT'] as $name) {
         $values[$name] = productionVaultRead($name);
     }
-    if (!$public) $values['QUANGIT_UPDATE_GITHUB_TOKEN'] = productionVaultRead('QUANGIT_UPDATE_GITHUB_TOKEN', false);
+    if (!$public) $values['ISMD5_UPDATE_GITHUB_TOKEN'] = productionVaultRead('ISMD5_UPDATE_GITHUB_TOKEN', false)
+        ?: productionVaultRead('QUANGIT_UPDATE_GITHUB_TOKEN', false);
     $save('prepare_server_ssh');
     [$values['SERVER_SSH_KEY']] = productionServerCredential($public);
     if (!$public) {
@@ -901,7 +915,7 @@ function productionDestinationProfileApproval(array $source, string $vault): arr
         array_diff_key($approval, $binding + array_fill_keys(['operationId', 'profile', 'configDigest', 'expiresAt'], true)) !== [] ||
         !is_string($approval['operationId'] ?? null) || !preg_match('/^[a-f0-9]{32}$/D', $approval['operationId']) ||
         !is_string($profile) || !productionProfile($profile) ||
-        str_starts_with($profile, PRODUCTION_PUBLIC_PROFILE_PREFIX) !== ($identity['visibility'] === 'public') ||
+        productionPublicProfile($profile) !== ($identity['visibility'] === 'public') ||
         !is_string($approval['configDigest'] ?? null) || !preg_match('/^[a-f0-9]{64}$/D', $approval['configDigest']) ||
         !is_int($approval['expiresAt'] ?? null) || $approval['expiresAt'] <= time()) {
         throw new ProductionUpdateFailure('prepare_destination_profile', 'source_approval_required', 409);
@@ -1002,7 +1016,7 @@ function productionProvisionStage(string $requested, string $requestId, string $
             $restore = productionRestorableProfile($previous, time(), $expected);
             if (($restore['revision'] ?? null) !== $restoreRevision || $restore['repository'] !== $requested ||
                 (isset($previous['previousSource']) && $previous['previousSource'] !== $identity) ||
-                str_starts_with($restore['profile'], PRODUCTION_PUBLIC_PROFILE_PREFIX) !== $public) {
+                productionPublicProfile($restore['profile']) !== $public) {
                 throw new ProductionUpdateFailure('restore_profile', 'previous_profile_unavailable', 409);
             }
             $expectedProfile = $crossing ? $restore['profile'] : $previous['activeProfile'];
@@ -1043,16 +1057,16 @@ function productionProvisionStage(string $requested, string $requestId, string $
         $digest = $restore === null ? ($approval['configDigest'] ?? $fingerprint($public)) : $previous['previousConfigDigest'];
         $reuse = $restore === null && !$replace && $digest !== '' && ($previous['activeRepositoryId'] ?? null) === $repositoryId &&
             productionProfile((string) ($previous['activeProfile'] ?? '')) &&
-            str_starts_with($previous['activeProfile'], PRODUCTION_PUBLIC_PROFILE_PREFIX) === $public &&
+            productionPublicProfile($previous['activeProfile']) === $public &&
             (($previous['activeConfigDigest'] ?? $digest) === $digest) &&
             productionActivationValue($read, $path) === $previous['activeProfile'];
         if ($reuse && !$forceCheck && $source === null && ($previous['status'] ?? '') === 'active' &&
             ($previous['activeConfigDigest'] ?? null) === $digest) return productionSetupEnvelope($previous, read: false);
         $profile = $restore['profile'] ?? $approval['profile'] ?? ($reuse ? $previous['activeProfile'] :
             ($retry !== '' && !$replace ? $retry :
-                ($public ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'QUANGIT_PROD_') . strtoupper(bin2hex(random_bytes(8))) . '_'));
+                ($public ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'ISMD5_PROD_') . strtoupper(bin2hex(random_bytes(8))) . '_'));
         $state = array_intersect_key($previous, array_flip([
-            'revision', 'activeProfile', 'activeRepository', 'activeRepositoryId', 'previousRepository', 'previousProfile',
+            'revision', 'activeProfile', 'activeRepository', 'activeRepositoryId', 'bootstrapRepositoryId', 'previousRepository', 'previousProfile',
             'activeConfigDigest', 'activeSource', 'previousSource', 'previousRetainUntil', 'previousConnection', 'previousConfigDigest',
         ])) + [
             'repository' => $requested, 'repositoryId' => $repositoryId, 'candidate' => $profile, 'sha' => $sha,
@@ -1223,6 +1237,7 @@ function productionFinalizeActivation(array $state, array $receipt, ?callable $c
     $state['activeProfile'] = $candidate;
     $state['activeRepository'] = $requested;
     $state['activeRepositoryId'] = $receipt['repositoryId'];
+    $state['bootstrapRepositoryId'] = PRODUCTION_REPOSITORY_ID;
     if (is_array($receipt['identity'] ?? null)) $state['activeSource'] = $receipt['identity'];
     else unset($state['activeSource']);
     $state['checkedAt'] = gmdate('c');
@@ -1272,7 +1287,7 @@ function productionProvisionActivate(string $requested, string $candidate, ?call
         [$path, $public, $repositoryId, $identity] = productionVerifySetupRepository($api, $requested, $expected);
         if ($recordedId !== $repositoryId)
             throw new ProductionUpdateFailure('verify_repository', 'repository_id_mismatch', 409);
-        if ($public !== str_starts_with($candidate, PRODUCTION_PUBLIC_PROFILE_PREFIX)) {
+        if ($public !== productionPublicProfile($candidate)) {
             throw new ProductionUpdateFailure('verify_repository', 'repository_visibility_changed', 409);
         }
         if ((isset($state['candidateSource']) && $state['candidateSource'] !== $identity) ||

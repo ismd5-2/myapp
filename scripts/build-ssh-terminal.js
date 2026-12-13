@@ -12,11 +12,13 @@ esbuild.buildSync({
   bundle: true,
   platform: "browser",
   format: "iife",
-  globalName: "QuangitTerminalVendor",
+  globalName: "ISMD5TerminalVendor",
   minify: true,
   target: ["es2020"],
   legalComments: "none"
 });
 const css = require.resolve("@xterm/xterm/css/xterm.css");
-fs.copyFileSync(css, path.join(outDir, "xterm.css"));
+const stylesheet = path.join(outDir, "xterm.css");
+fs.copyFileSync(css, stylesheet);
+fs.chmodSync(stylesheet, 0o644);
 console.log("Built self-hosted SSH terminal vendor assets.");

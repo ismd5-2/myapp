@@ -7,6 +7,8 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
+import repository_fixture  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import apply_engine
 import distribution
@@ -34,8 +36,8 @@ class DistributionChannelsTest(unittest.TestCase):
             self.assertFalse(destination.exists())
             destination.write_bytes(b"signed release")
 
-        cloud = f"https://{online_install.CLOUD_HOST}/quangit-installer"
-        vps = f"https://{online_install.VPS_HOSTS[0]}/quangit-installer"
+        cloud = f"https://{online_install.CLOUD_HOST}/ismd5-installer"
+        vps = f"https://{online_install.VPS_HOSTS[0]}/ismd5-installer"
         with (
             patch.object(online_install, "BASE_URL", cloud),
             patch.object(online_install, "FALLBACK_URLS", (vps,)),
@@ -46,9 +48,29 @@ class DistributionChannelsTest(unittest.TestCase):
         self.assertEqual(calls[1], f"{vps}/{path}")
         self.assertEqual((self.work / "release.zip").read_bytes(), b"signed release")
 
+    def test_only_immutable_releases_can_use_the_previous_vps_route(self):
+        calls = []
+        def download(url, destination, limit, **kwargs):
+            calls.append(url)
+            if "/ismd5-installer/" in url:
+                raise online_install.SourceUnavailable("unavailable")
+            destination.write_bytes(b"publisher-confirmed release")
+        with (
+            patch.object(online_install, "BASE_URL", f"https://{online_install.VPS_HOSTS[0]}/ismd5-installer"),
+            patch.object(online_install, "FALLBACK_URLS", ()),
+            patch.object(online_install, "download_file", side_effect=download),
+        ):
+            with self.assertRaises(online_install.SourceUnavailable):
+                online_install.fetch("latest.json", self.work / "latest.json", 512)
+            self.assertEqual(len(calls), 1)
+            relative = f"releases/{self.commit}/release.zip"
+            online_install.fetch(relative, self.work / "release.zip", 512)
+            self.assertEqual(len(calls), 3)
+            self.assertTrue(calls[-1].endswith("/quangit-installer/" + relative))
+
     def test_transport_integrity_error_does_not_try_another_source(self):
         with (
-            patch.object(online_install, "FALLBACK_URLS", ("https://lab.quangit.pro/quangit-installer",)),
+            patch.object(online_install, "FALLBACK_URLS", ("https://lab.quangit.pro/ismd5-installer",)),
             patch.object(online_install, "download_file", side_effect=online_install.InstallError("TLS rejected")) as call,
         ):
             with self.assertRaisesRegex(online_install.InstallError, "TLS rejected"):
@@ -57,13 +79,13 @@ class DistributionChannelsTest(unittest.TestCase):
 
     def test_registry_fallback_keeps_the_authentic_digest(self):
         digest = "sha256:" + "a" * 64
-        canonical = f"ghcr.io/ismd5-2/quangit-standalone@{digest}"
+        canonical = f"ghcr.io/sample-team/ismd5-standalone@{digest}"
         manifest = {"registryImages": {"app": canonical}}
-        mirror = f"unapproved.example/quangit-standalone@{digest}"
+        mirror = f"unapproved.example/ismd5-standalone@{digest}"
         with patch.object(apply_engine, "docker", side_effect=[apply_engine.ImageUnavailable("unavailable"), ""]) as call:
             selection = install_session.pull_images(manifest, "auto")
         self.assertEqual(call.call_args_list[0].args[0], ["pull", canonical])
-        self.assertEqual(selection["app"], f"test.quangit.pro/quangit-standalone@{digest}")
+        self.assertEqual(selection["app"], f"test.quangit.pro/ismd5-standalone@{digest}")
         self.assertEqual(distribution.selected_images(manifest, selection), selection)
         with self.assertRaises(distribution.DistributionError):
             distribution.selected_images(manifest, {"app": mirror})

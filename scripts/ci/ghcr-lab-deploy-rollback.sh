@@ -10,14 +10,14 @@ die() { printf 'GHCR disposable lab: %s\n' "$*" >&2; exit 1; }
 [[ "$#" == 2 && "$1" == "--digest" ]] || die "Usage: $0 --digest sha256:<64-hex>"
 digest="$2"
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || die "Invalid immutable digest"
-image="ghcr.io/${GITHUB_REPOSITORY:-isbase64/myapp}@$digest"
+image="ghcr.io/${GITHUB_REPOSITORY,,}@$digest"
 [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$GITHUB_REF" == "refs/heads/main" ]] ||
   die "Only trusted main GitHub Actions jobs may run this lab"
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ &&
    "$GITHUB_SHA" == "${TARGET_SHA:-}" &&
    "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]] ||
   die "Missing or inconsistent trusted release identifiers"
-[[ "$(id -un)" == "quangit-builder" ]] ||
+[[ "$(id -un)" == "ismd5-builder" ]] ||
   die "Dedicated Docker-privileged builder account required"
 command -v docker >/dev/null || die "Docker missing"
 command -v openssl >/dev/null || die "OpenSSL missing"
@@ -63,7 +63,7 @@ trap cleanup EXIT
 {
   printf 'JWT_SECRET=%s\n' "$(openssl rand -hex 32)"
   printf 'TOTP_ENCRYPTION_KEY=%s\n' "$(openssl rand -hex 32)"
-  printf '%s\n' 'APP_NAME=QuangIT isolated release lab'
+  printf '%s\n' 'APP_NAME=ISMD5 isolated release lab'
   printf '%s\n' 'APP_URL=http://127.0.0.1:3000'
   printf '%s\n' 'NODE_ENV=production' 'HOST=0.0.0.0' 'PORT=3000'
   printf '%s\n' 'MONGO_URI=mongodb://mongodb:27017/ghcr_release_lab?replicaSet=app-rs'

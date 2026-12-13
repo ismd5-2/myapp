@@ -262,7 +262,7 @@ def ensure_docker(domain: str) -> None:
             )
         else:
             run(["dnf", "install", "-y", "gnupg2", "ca-certificates"])
-    with tempfile.TemporaryDirectory(prefix="quangit-docker-key-") as temp:
+    with tempfile.TemporaryDirectory(prefix="ismd5-docker-key-") as temp:
         key = Path(temp) / "docker.asc"
         key.write_bytes(
             get_https("https://download.docker.com/linux/" + report["host"]["dockerRepo"] + "/gpg", 65536)
@@ -336,7 +336,7 @@ def pull_images(manifest, distribution_host, services=None):
 def install(statement: dict, archive: Path, domain: str, *, confirm=input, distribution_host=None, offline=None) -> dict:
     if os.geteuid() != 0:
         raise SessionError("Run installation as root")
-    if os.environ.get("QUANGIT_INSTALLER_TESTING") or os.environ.get("QUANGIT_INSTALLER_TEST_ROOT"):
+    if os.environ.get("ISMD5_INSTALLER_TESTING") or os.environ.get("ISMD5_INSTALLER_TEST_ROOT"):
         raise SessionError("Public installation refuses test-fixture environment variables")
     domain = fqdn(domain)
     options = argparse.Namespace(
@@ -378,7 +378,7 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, distr
         else:
             with offline.registry():
                 options.image_selection = pull_images(manifest, distribution_host)
-    with tempfile.TemporaryDirectory(prefix="quangit-install-session-") as temp:
+    with tempfile.TemporaryDirectory(prefix="ismd5-install-session-") as temp:
         options.prepare = True
         options.workspace = Path(temp) / "workspace"
         workflow.build_workflow(options)

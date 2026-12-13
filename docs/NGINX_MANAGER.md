@@ -74,7 +74,7 @@ Deploy now creates missing policy automatically (1.79.0). Example of an operator
 Enable packages separately after signed sources/recovery artifacts are prepared.
 Fleet/container configuration changes still belong to their controller. Fleet helper-only updates include Python but stay read only.
 
-Templates touch only /etc/nginx/conf.d/quangit-managed-KEY.conf with its ownership marker.
+Templates touch only /etc/nginx/conf.d/ismd5-managed-KEY.conf with its ownership marker.
 Root policy fixes upstreams/listen ports. Revision headers and three stable probes prevent old
 workers from certifying a failed reload. Failure restores only the owned file and tests/reloads/
 verifies it. Raw backups and receipts remain private outside Mongo.
@@ -92,9 +92,9 @@ Cài Certbot từ kho gói của hệ điều hành để có `/usr/bin/certbot`
 
 Nhập tên miền và chọn upstream. Bước xem trước kiểm tra cấu hình đang chạy và báo trùng với tên miền đã khai báo trong Nginx. Sau khi xác nhận, helper mở đường dẫn HTTP-01 cho tên miền, để Let’s Encrypt xác minh rồi bật TLS và chuyển HTTP sang HTTPS. Helper kiểm tra cấu hình và bắt tay TLS theo hostname. Khi cấp thất bại, helper khôi phục vhost trước thao tác. Cấu hình và chứng chỉ do hệ thống khác quản lý tiếp tục theo quy trình hiện có.
 
-Lịch `quangit-nginx-https-renew.timer` kiểm tra hai lần mỗi ngày theo giờ VPS. Certbot quyết định thời điểm gia hạn. Helper nạp lại Nginx khi chứng chỉ đổi và kiểm tra chứng chỉ Nginx đang phục vụ. Tab HTTPS hiển thị hạn dùng, lần kiểm tra gần nhất và lỗi gần nhất. Nút **Kiểm tra gia hạn** dùng cùng quy tắc đến hạn của Certbot.
+Lịch `ismd5-nginx-https-renew.timer` kiểm tra hai lần mỗi ngày theo giờ VPS. Certbot quyết định thời điểm gia hạn. Helper nạp lại Nginx khi chứng chỉ đổi và kiểm tra chứng chỉ Nginx đang phục vụ. Tab HTTPS hiển thị hạn dùng, lần kiểm tra gần nhất và lỗi gần nhất. Nút **Kiểm tra gia hạn** dùng cùng quy tắc đến hạn của Certbot.
 
-Giữ trạng thái riêng tại `/etc/letsencrypt/quangit-nginx`, các vhost `/etc/nginx/conf.d/quangit-managed-quangit-https-*.conf` và hai unit `quangit-nginx-https-renew.{service,timer}` khi sao lưu, phục hồi hoặc chuyển VPS. Nhật ký Certbot nằm trong thư mục `logs` dưới vùng riêng. Chỉ root truy cập khóa và thư mục dữ liệu. Sau khi khôi phục, kiểm tra DNS và xác nhận timer đã bật trên VPS đích.
+Giữ trạng thái riêng tại `/etc/letsencrypt/ismd5-nginx`, các vhost `/etc/nginx/conf.d/ismd5-managed-ismd5-https-*.conf` và hai unit `ismd5-nginx-https-renew.{service,timer}` khi sao lưu, phục hồi hoặc chuyển VPS. Nhật ký Certbot nằm trong thư mục `logs` dưới vùng riêng. Chỉ root truy cập khóa và thư mục dữ liệu. Sau khi khôi phục, kiểm tra DNS và xác nhận timer đã bật trên VPS đích.
 
 ## Packages and rescue
 
@@ -111,7 +111,7 @@ rollback is distinct from package downgrade. Unknown requires inspecting dpkg/dn
 and receipt via SSH before repair; never replay an uncertain transaction.
 
 Receipts: /www/backup/app-updates/nginx-manager/OPERATION.json.
-Workers: quangit-nginx-OPERATION.service. Verify the exact worker inactive before rescue.
+Workers: ismd5-nginx-OPERATION.service. Verify the exact worker inactive before rescue.
 Review /run/systemd/system/nginx.service against its owning receipt before removing a leftover
 /dev/null mask; preserve unrelated overrides. Host workers durably release capacity and reconcile
 interruptions. Shared deploy lock excludes deployment/Incident repair; backup admission remains.
@@ -208,17 +208,17 @@ maintenance approval, signed packages and the existing recovery checks.
 
 ## Cloudflare visitor IP on a managed vhost
 
-A root-owned host policy can select one existing QuangIT reverse proxy using
+A root-owned host policy can select one existing ISMD5 reverse proxy using
 `"cloudflareRealIp": {"domain":"example.com","file":"/etc/nginx/conf.d/example.conf"}`.
 The file must already be loaded by system Nginx, inside an approved config root,
 and contain one matching server with a single server-level forwarded IP header.
-Provisioning enables `quangit-nginx-cloudflare-real-ip.timer`. The root-only helper
+Provisioning enables `ismd5-nginx-cloudflare-real-ip.timer`. The root-only helper
 refreshes the public IPv4 and IPv6 ranges from the Cloudflare IPs API every six
 hours. An operator can run the timer's service once for immediate refresh and
 inspect its status with systemd.
 
 The selected vhost only accepts CF-Connecting-IP from a TCP peer in those ranges.
-It sends the resulting client address to QuangIT in X-Forwarded-For. The app
+It sends the resulting client address to ISMD5 in X-Forwarded-For. The app
 expects the local Nginx hop to be trusted. A request from a direct peer uses its
 connection address. The helper runs the existing origin probes, checks Nginx
 syntax, and verifies the new workers after reload. It restores the prior vhost

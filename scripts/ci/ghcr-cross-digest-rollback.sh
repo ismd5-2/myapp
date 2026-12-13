@@ -13,7 +13,7 @@ old_sha="$2"; old_digest="$4"; new_sha="$6"; new_digest="$8"
    "$new_digest" =~ ^sha256:[0-9a-f]{64}$ &&
    "$old_sha" != "$new_sha" && "$old_digest" != "$new_digest" ]] ||
   die "Requires two distinct trusted SHA/digest pairs"
-[[ "$(id -un)" == quangit-builder ]] || die "Dedicated quangit-builder required"
+[[ "$(id -un)" == ismd5-builder ]] || die "Dedicated ismd5-builder required"
 if [[ -n "$(printenv GITHUB_ACTIONS 2>/dev/null || true)" ]]; then
   [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$GITHUB_REF" == refs/heads/main &&
      "$GITHUB_SHA" == "$new_sha" && "$TARGET_SHA" == "$new_sha" ]] ||
@@ -27,11 +27,11 @@ mem_kib="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
   die "Need >=12GiB disk and >=3GiB free RAM"
 
 # Historical rollback content did not move with the Git repository.
-[[ "$old_sha" == b851379fa3f09b6f9eca0d05b477e61dd34b7aea &&
-   "$old_digest" == sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660 ]] ||
+source "$(dirname "${BASH_SOURCE[0]}")/ghcr-rollback-source.sh"
+[[ "$old_sha" == "$previous_sha" && "$old_digest" == "$previous_digest" ]] ||
   die "Unreviewed legacy rollback identity"
-old="ghcr.io/ismd5/myapp@$old_digest"
-new="ghcr.io/${GITHUB_REPOSITORY:-isbase64/myapp}@$new_digest"
+old="ghcr.io/${rollback_repository,,}@$old_digest"
+new="ghcr.io/${GITHUB_REPOSITORY,,}@$new_digest"
 verify() {
   local img="$1" sha="$2" source="$3"
   [[ "$(docker image inspect "$img" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" == "$sha" &&
@@ -39,8 +39,8 @@ verify() {
      "$(docker image inspect "$img" --format '{{.Os}}/{{.Architecture}}')" == linux/amd64 ]] ||
     die "Untrusted/missing locally pulled digest $img"
 }
-verify "$old" "$old_sha" https://github.com/ismd5/myapp
-verify "$new" "$new_sha" "https://github.com/${GITHUB_REPOSITORY:-isbase64/myapp}"
+verify "$old" "$old_sha" "https://github.com/$rollback_repository"
+verify "$new" "$new_sha" "https://github.com/${GITHUB_REPOSITORY:?GitHub repository required}"
 # Docker images are already pulled and authenticated by the trusted caller.
 # This script never pulls mutable tags or deletes registry/cache images.
 
@@ -73,7 +73,7 @@ trap cleanup EXIT
   printf 'JWT_SECRET=%s\n' "$(openssl rand -hex 32)"
   printf 'TOTP_ENCRYPTION_KEY=%s\n' "$(openssl rand -hex 32)"
   printf '%s\n' 'NODE_ENV=production' 'HOST=0.0.0.0' 'PORT=3000'
-  printf '%s\n' 'APP_URL=http://127.0.0.1:3000' 'APP_NAME=QuangIT E2 lab'
+  printf '%s\n' 'APP_URL=http://127.0.0.1:3000' 'APP_NAME=ISMD5 E2 lab'
   printf '%s\n' 'MONGO_URI=mongodb://mongodb:27017/ghcr_e2?replicaSet=app-rs'
   printf '%s\n' 'REDIS_URL=redis://redis:6379' 'RATE_LIMIT_STORE=redis'
   printf '%s\n' 'CACHE_DRIVER=redis' 'REALTIME_DRIVER=redis'

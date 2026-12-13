@@ -171,7 +171,7 @@ module.exports = request => {
       const connected = authenticated(result, session, payload);
       success(
         await post(settings, payload, connected.session, "/authen-service/v1/api-3009", 3009, {
-          browserName: "QuangIT"
+          browserName: "ISMD5"
         })
       );
       return connected;

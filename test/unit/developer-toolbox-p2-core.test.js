@@ -29,7 +29,7 @@ test("P2 color conversion includes accurate hex/rgb/hsl", () => {
 test("P2 text encodings and Vietnamese slug", () => {
   eq(c.caseConvert("Hello World", "camel"), "helloWorld");
   eq(c.caseConvert("Hello World", "snake"), "hello_world");
-  eq(c.slugify("Tiếng Việt Hà Tĩnh – QuangIT"), "tieng-viet-ha-tinh-quangit");
+  eq(c.slugify("Tiếng Việt Hà Tĩnh – ISMD5"), "tieng-viet-ha-tinh-ismd5");
   eq(c.nato("AB 2").includes("Alfa Bravo"), true);
   const input = "Xin chào 🐈";
   eq(c.binary(c.binary(input), "decode"), input);
@@ -90,9 +90,9 @@ test("P2 ETA, percentage and temperature correctness", () => {
 test("P2 Lorem Ipsum, text stats, ROT13, numeronym, ASCII art and emoji", () => {
   assert.equal(m.lorem("2").split("\n\n").length, 2);
   assert.equal(m.stats("Xin chào Việt Nam.").words, 4);
-  eq(m.rot13(m.rot13("Hello QuangIT!")), "Hello QuangIT!");
+  eq(m.rot13(m.rot13("Hello ISMD5!")), "Hello ISMD5!");
   eq(m.numeronym("internationalization"), "i18n");
-  assert.equal(m.ascii("QUANGIT").split("\n").length, 3);
+  assert.equal(m.ascii("ISMD5").split("\n").length, 3);
   assert.ok(m.emojis("heart").some(x => x.emoji === "❤️"));
   assert.throws(() => m.lorem("100"), /Paragraph/);
 });

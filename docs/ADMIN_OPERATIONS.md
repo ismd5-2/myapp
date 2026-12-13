@@ -1,4 +1,4 @@
-# Admin Operations — QUANGIT 1.68.0
+# Admin Operations — ISMD5 1.68.0
 
 AD1–AD6 implement the owner-approved batch from PR #290. Development is isolated on VPS2. Merge/deployment evidence belongs to the release PR; local fixtures do not certify production or HA. The Android applications and Leader Scanner source are excluded.
 

@@ -1,4 +1,4 @@
-# QuangIT Unified Task Center v2.0 — implementation notes
+# ISMD5 Unified Task Center v2.0 — implementation notes
 
 ## Scope implemented in this branch
 

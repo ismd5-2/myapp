@@ -1,0 +1,11 @@
+[Unit]
+Description=ISMD5 CI bounded reconciliation timer (candidate)
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=2min
+AccuracySec=15s
+Unit=ismd5-ci-event-scheduler.service
+
+[Install]
+WantedBy=timers.target

@@ -11,7 +11,7 @@ test("R2 uses its canonical account endpoint and auto region without exposing ke
   globalThis.configs = {
     backup_s3_endpoint: endpoint + "/",
     backup_s3_region: "us-east-1",
-    backup_s3_bucket: "quangit-backups",
+    backup_s3_bucket: "ismd5-backups",
     backup_s3_prefix: "prod/",
     backup_s3_access_key: "fixture-access",
     backup_s3_secret_key: "fixture-secret"
@@ -28,7 +28,7 @@ test("R2 uses its canonical account endpoint and auto region without exposing ke
   t.mock.method(S3Client.prototype, "send", async function (command) {
     assert.equal(await this.config.region(), "auto");
     assert.equal(command.constructor.name, "ListObjectsV2Command");
-    assert.deepEqual(command.input, { Bucket: "quangit-backups", Prefix: "prod/", MaxKeys: 1 });
+    assert.deepEqual(command.input, { Bucket: "ismd5-backups", Prefix: "prod/", MaxKeys: 1 });
     return {};
   });
   assert.deepEqual(await offsite.test(), { connected: true });
@@ -38,7 +38,7 @@ test("R2 settings reject invalid endpoints and credential reuse across endpoints
   const previous = globalThis.configs;
   globalThis.configs = {
     backup_s3_endpoint: "https://s3.example.org",
-    backup_s3_bucket: "quangit-backups",
+    backup_s3_bucket: "ismd5-backups",
     backup_s3_access_key: "old-access",
     backup_s3_secret_key: "old-secret"
   };

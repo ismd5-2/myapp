@@ -142,7 +142,7 @@ function fixtureVerifiedSetupWrites(array $source, array $target, array $old, st
     $intent = 'dispatch';
     $path = productionRepoPath($target['full_name']);
     $connection = $path . '/actions/workflows/production-connection-check.yml/dispatches';
-    $profile = ($target['private'] ? 'QUANGIT_PROD_' : PRODUCTION_PUBLIC_PROFILE_PREFIX) . 'BBBBBBBBBBBBBBBB_';
+    $profile = ($target['private'] ? 'ISMD5_PROD_' : PRODUCTION_PUBLIC_PROFILE_PREFIX) . 'BBBBBBBBBBBBBBBB_';
     $dispatchBody = ['ref' => 'main', 'inputs' => [
         'profile' => $profile, 'sha' => $source['sha'], 'operation_id' => str_repeat('b', 32),
         'credential_digest' => str_repeat('c', 64), 'repository_id' => (string) $target['id'],
@@ -192,7 +192,7 @@ function fixtureScope(bool $publicTarget, string $directory, string $vault, bool
 {
     $old = fixtureRepository(32001, 'active-source', !$publicTarget);
     $target = fixtureRepository(32002, 'target-source', $publicTarget);
-    $activeProfile = ($old['private'] ? 'QUANGIT_PROD_' : PRODUCTION_PUBLIC_PROFILE_PREFIX) . 'AAAAAAAAAAAAAAAA_';
+    $activeProfile = ($old['private'] ? 'ISMD5_PROD_' : PRODUCTION_PUBLIC_PROFILE_PREFIX) . 'AAAAAAAAAAAAAAAA_';
     $sha = str_repeat('a', 40);
     $observedSha = $sha;
     $actor = str_repeat('1', 24);
@@ -239,7 +239,7 @@ function fixtureScope(bool $publicTarget, string $directory, string $vault, bool
             if (str_starts_with($route, '/environments/' . PRODUCTION_PUBLIC_ENVIRONMENT . '/deployment-branch-policies')) {
                 return ['total_count' => 1, 'branch_policies' => [['name' => 'main', 'type' => 'branch']]];
             }
-            if ($route === '/actions/variables/QUANGIT_PRODUCTION_REPOSITORY_ID' && $method === 'GET') {
+            if ($route === '/actions/variables/ISMD5_PRODUCTION_REPOSITORY_ID' && $method === 'GET') {
                 return ['value' => $runnerScope[$id]];
             }
             if ($route === '/actions/variables/' . PRODUCTION_PROFILE_VARIABLE && $method === 'GET') {
@@ -352,7 +352,7 @@ function fixtureScope(bool $publicTarget, string $directory, string $vault, bool
             'sha' => $sha, 'app' => $verifiedSource['app'], 'selection' => $verifiedSource['selection'],
             'anchorDigest' => productionSourceCurrentDigest($verifiedSource['anchor']),
             'operationId' => str_repeat('d', 32),
-            'profile' => ($publicTarget ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'QUANGIT_PROD_') . 'CCCCCCCCCCCCCCCC_',
+            'profile' => ($publicTarget ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'ISMD5_PROD_') . 'CCCCCCCCCCCCCCCC_',
             'configDigest' => str_repeat('e', 64), 'expiresAt' => time() + 600];
         foreach ([
             ['identity' => array_replace($grant['identity'], ['repositoryId' => $old['id']])],
@@ -419,7 +419,7 @@ function fixtureScope(bool $publicTarget, string $directory, string $vault, bool
     expectFailure('activation_reconcile_required', fn () =>
         productionRequireActiveSourceApproval(releaseEvidenceSelectSource($journal, ''), $vault, $directory));
     expectFailure('activation_reconcile_required', fn () =>
-        productionRequireActiveSourceApproval(RELEASE_CI_LEGACY_PUBLIC_SOURCE, $vault, $directory));
+        productionRequireActiveSourceApproval(releaseCiBootstrapSource(), $vault, $directory));
     $approvalPath = $vault . '/repository-approval-' . $target['id'] . '.json';
     $approval = productionRead($approvalPath);
     productionWrite($approvalPath, array_replace($approval, ['installationId' => '999']));
@@ -431,7 +431,7 @@ function fixtureScope(bool $publicTarget, string $directory, string $vault, bool
     $source = releaseEvidenceSelectSource($active, '');
     productionRequireActiveSourceApproval($source, $vault, $directory);
     expectFailure('current_source_mismatch', fn () =>
-        productionRequireActiveSourceApproval(RELEASE_CI_LEGACY_PUBLIC_SOURCE, $vault, $directory));
+        productionRequireActiveSourceApproval(releaseCiBootstrapSource(), $vault, $directory));
     expect($source['repositoryId'] === $target['id'] && $active['previousConnection']['repositoryId'] === (string) $old['id'],
         'Activation retains the previous repository proof');
     $verifyDeploy = static fn () => releaseCiRequireScopedDeployment($source, $sha, $api, '700', '2');
@@ -464,7 +464,7 @@ function fixtureScope(bool $publicTarget, string $directory, string $vault, bool
     productionWrite(productionProvisionRecord($directory), array_replace($active, ['previousRetainUntil' => time() - 1]));
     expectFailure('previous_profile_unavailable', $restore);
     productionWrite(productionProvisionRecord($directory), $active);
-    $vars[$old['id']] = 'QUANGIT_PROD_DDDDDDDDDDDDDDDD_';
+    $vars[$old['id']] = 'ISMD5_PROD_DDDDDDDDDDDDDDDD_';
     expectFailure('activation_variable_changed', $restore);
     $vars[$old['id']] = $activeProfile;
     expect($restore()['setup']['candidateId'] === $activeProfile && $prepares === $expectedPrepares,

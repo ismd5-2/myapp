@@ -18,20 +18,20 @@ const digest = "sha256:" + "b".repeat(64);
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qit-e3b4-"));
   t.after(() => fs.rmSync(dir, { force: true, recursive: true }));
-  const img = "ghcr.io/isbase64/myapp@" + digest;
+  const img = "ghcr.io/example-dev/widget@" + digest;
   const base = {
     name: "quangitpro",
     services: {
       app: {
         image: "quangitpro-app",
         build: { context: root },
-        volumes: [{ type: "volume", source: "quangitpro_uploads", target: "/app/public/uploads" }],
+        volumes: [{ type: "volume", source: "ismd5pro_uploads", target: "/app/public/uploads" }],
         ports: [{ host_ip: "127.0.0.1", published: "3000", target: 3000 }],
         environment: { JWT_SECRET: "SENSITIVE_DO_NOT_PRINT" }
       },
       "addon-permissions": {
         build: { context: root },
-        volumes: [{ type: "volume", source: "quangitpro_uploads", target: "/app/public/uploads" }]
+        volumes: [{ type: "volume", source: "ismd5pro_uploads", target: "/app/public/uploads" }]
       },
       "vps-manager": {
         image: "quangitpro-app",
@@ -39,17 +39,17 @@ function fixture(t) {
       },
       mongodb: {
         image: "mongo:8",
-        volumes: [{ type: "volume", source: "quangitpro_db", target: "/data/db" }]
+        volumes: [{ type: "volume", source: "ismd5pro_db", target: "/data/db" }]
       },
-      redis: { image: "redis:8-alpine", volumes: [{ type: "volume", source: "quangitpro_redis", target: "/data" }] },
+      redis: { image: "redis:8-alpine", volumes: [{ type: "volume", source: "ismd5pro_redis", target: "/data" }] },
       "telemetry-tunnel": { image: "busybox:latest", profiles: ["telemetry"] }
     },
     volumes: {
-      quangitpro_db: { name: "quangitpro_db" },
-      quangitpro_redis: { name: "quangitpro_redis" },
-      quangitpro_uploads: { name: "quangitpro_uploads" }
+      ismd5pro_db: { name: "ismd5pro_db" },
+      ismd5pro_redis: { name: "ismd5pro_redis" },
+      ismd5pro_uploads: { name: "ismd5pro_uploads" }
     },
-    networks: { default: { name: "quangitpro_default" } }
+    networks: { default: { name: "ismd5pro_default" } }
   };
   const next = structuredClone(base);
   for (const service of ["app", "addon-permissions", "vps-manager"]) {
@@ -69,7 +69,7 @@ function fixture(t) {
       "--candidate": write("candidate.json", edited.candidate || next),
       "--sha": args.sha || sha,
       "--digest": args.digest || digest,
-      "--repository": args.repository || "isbase64/myapp"
+      "--repository": args.repository || "example-dev/widget"
     };
     return spawnSync("node", [contract, ...Object.entries(files).flat()], { encoding: "utf8" });
   }
@@ -98,7 +98,7 @@ test("E3B4 fail closes on unsafe Compose / mutable images / database drift", t =
     [
       "untrusted image",
       x => {
-        x.services.app.image = "ghcr.io/isbase64/myapp:latest";
+        x.services.app.image = "ghcr.io/example-dev/widget:latest";
       }
     ],
     [
@@ -128,7 +128,7 @@ test("E3B4 fail closes on unsafe Compose / mutable images / database drift", t =
     [
       "MongoDB persistent volume changed",
       x => {
-        x.services.mongodb.volumes[0].source = "quangitpro_new_db";
+        x.services.mongodb.volumes[0].source = "ismd5pro_new_db";
       }
     ],
     [
@@ -191,10 +191,10 @@ test("E3B4 fail closes on unsafe Compose / mutable images / database drift", t =
 test("E3B4 rejects topology or project name change without leaking secrets", t => {
   const f = fixture(t);
   const modified = structuredClone(f.next);
-  modified.name = "quangit-new";
+  modified.name = "ismd5-new";
   assert.notEqual(f.run({ candidate: modified }).status, 0);
   modified.name = f.next.name;
-  modified.volumes.quangitpro_db.name = "quangitpro_other_db";
+  modified.volumes.ismd5pro_db.name = "ismd5pro_other_db";
   assert.notEqual(f.run({ candidate: modified }).status, 0);
 });
 
@@ -235,10 +235,10 @@ test("real repository Docker Compose overlay passes E3B4 data-plane contract wit
   fs.writeFileSync(
     env,
     [
-      "MONGO_URI=mongodb://mongodb:27017/quangit?replicaSet=app-rs",
+      "MONGO_URI=mongodb://mongodb:27017/ismd5?replicaSet=app-rs",
       "JWT_SECRET=not-real",
       "TOTP_ENCRYPTION_KEY=not-real",
-      "APP_NAME=QuangIT Lab",
+      "APP_NAME=ISMD5 Lab",
       "APP_URL=http://127.0.0.1:3000",
       "COMPOSE_PROJECT_NAME=quangitpro",
       "UPDATE_SSH_KEY_PATH=/tmp/pretend-only-not-a-real-key",
@@ -247,7 +247,7 @@ test("real repository Docker Compose overlay passes E3B4 data-plane contract wit
   );
   const o = spawnSync("bash", [override, "--sha", sha, "--digest", digest, "--output", overlay], {
     encoding: "utf8",
-    env: { ...process.env, GITHUB_REPOSITORY: "isbase64/myapp" }
+    env: { ...process.env, GITHUB_REPOSITORY: "example-dev/widget" }
   });
   assert.equal(o.status, 0, o.stderr);
   const basePath = path.join(root, "docker-compose.yml");

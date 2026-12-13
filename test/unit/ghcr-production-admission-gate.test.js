@@ -26,7 +26,7 @@ if(args[0]==="api"){
   fs.writeFileSync(process.env.MOCK_COUNTER,String(counter+1));
   const pending=(mode==="pendingonce"&&counter===0)||mode==="pendingalways";
   out({workflow_runs:mode==="missing"?[]:[{
-   id:889900,head_sha:mode==="wrongsha"?"f".repeat(40):sha,
+   id:889900,repository:{id:78102345,full_name:"example-dev/widget"},head_repository:{id:78102345},head_sha:mode==="wrongsha"?"f".repeat(40):sha,
    head_branch:mode==="wrongbranch"?"feature":"main",
    event:"workflow_dispatch",display_title:"GHCR Production Certificate Preflight",
    actor:{login:mode==="actor"?"untrusted":"github-actions[bot]"},
@@ -77,7 +77,8 @@ function fixture(t) {
         env: {
           ...process.env,
           PATH: bin + path.delimiter + process.env.PATH,
-          GITHUB_REPOSITORY: "isbase64/myapp",
+          GITHUB_REPOSITORY: "example-dev/widget",
+          GITHUB_REPOSITORY_ID: "78102345",
           TARGET_SHA: sha,
           GHCR_VERIFIED_DIGEST: digest,
           GHCR_VERIFIED_BUILD_RUN_ID: "12345",
@@ -103,7 +104,7 @@ test("E3B4B admission syntax and run-id proof never touches production resources
   assert.equal(spawnSync("bash", ["-n", script]).status, 0);
   const source = fs.readFileSync(script, "utf8");
   assert.match(source, /ghcr-production-certificate\.yml\/runs/);
-  assert.match(source, /quangit-ghcr-preactivation-\$sha/);
+  assert.match(source, /ismd5-ghcr-preactivation-\$sha/);
   assert.match(source, /production_activated == false/);
   assert.match(source, /activation_authorized=false/);
   assert.doesNotMatch(

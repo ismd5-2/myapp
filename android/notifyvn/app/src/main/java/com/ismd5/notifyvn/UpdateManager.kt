@@ -17,7 +17,7 @@ import org.json.JSONObject
 data class UpdateResult(val message: String, val ready: Boolean = false)
 
 object UpdateManager {
-    const val DEFAULT_FEED = "https://test.quangit.pro/api/updates/notifyvn/latest.json"
+    const val DEFAULT_FEED = BuildConfig.UPDATE_ORIGIN + "/api/updates/notifyvn/latest.json"
     const val AUTO_CHECK = "update_auto_check"
     const val AUTO_DOWNLOAD = "update_auto_download"
     private const val JOB_ID = 150600

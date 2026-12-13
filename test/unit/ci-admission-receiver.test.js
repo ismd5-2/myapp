@@ -1,4 +1,6 @@
 "use strict";
+process.env.UPDATE_GITHUB_REPOSITORY = "sample-org/widget";
+process.env.UPDATE_GITHUB_REPOSITORY_OWNER_ID = "540989";
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { spawn } = require("node:child_process");
@@ -23,18 +25,18 @@ function fixture(t) {
     fs.rmSync(dir, { recursive: true, force: true });
   });
   const repo = {
-    id: 1414460988,
+    id: 78102345,
     private: true,
-    full_name: "issrsa/myapp",
+    full_name: "sample-org/widget",
     default_branch: "main",
-    owner: { id: 361655344 }
+    owner: { id: 540989, login: "sample-org", type: "User" }
   };
   const pr = {
     number: 7,
     state: "open",
     draft: false,
     changed_files: 1,
-    user: { id: 361655344, login: "issrsa" },
+    user: { id: 540989, login: "sample-org" },
     head: { sha: "a".repeat(40), ref: "feature", repo },
     base: { sha: "b".repeat(40), ref: "main", repo },
     labels: []

@@ -7,12 +7,12 @@ const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
-const entry = process.env.QUANGIT_OS_TEST_ENTRY || path.resolve(__dirname, "../../standalone-installer/install.sh");
+const entry = process.env.ISMD5_OS_TEST_ENTRY || path.resolve(__dirname, "../../standalone-installer/install.sh");
 const provision =
-  process.env.QUANGIT_OS_DEPENDENCIES_ENTRY || path.resolve(__dirname, "../../standalone-installer/os_dependencies.py");
+  process.env.ISMD5_OS_DEPENDENCIES_ENTRY || path.resolve(__dirname, "../../standalone-installer/os_dependencies.py");
 
 function fixture(t, id, version, options = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-os-profile-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ismd5-os-profile-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   function write(name, value) {
     const dest = path.join(root, name);
@@ -22,13 +22,13 @@ function fixture(t, id, version, options = {}) {
   }
   write("etc/os-release", `ID=${id}\nVERSION_ID="${version}"\nID_LIKE="debian ubuntu rhel"\n`);
   write("proc/meminfo", "MemAvailable: 4194304 kB\n");
-  write("tmp/quangit-installer-fixture/disk-kb", "16777216\n");
-  write("tmp/quangit-installer-fixture/arch", options.arch || "x86_64");
-  write("tmp/quangit-installer-fixture/sockets", "");
-  if (options.selinux) write("tmp/quangit-installer-fixture/selinux", options.selinux);
-  if (options.docker) write("tmp/quangit-installer-fixture/docker-present", "yes");
-  if (options.compose) write("tmp/quangit-installer-fixture/compose-present", "yes");
-  const env = { ...process.env, QUANGIT_INSTALLER_TESTING: "1", QUANGIT_INSTALLER_TEST_ROOT: root };
+  write("tmp/ismd5-installer-fixture/disk-kb", "16777216\n");
+  write("tmp/ismd5-installer-fixture/arch", options.arch || "x86_64");
+  write("tmp/ismd5-installer-fixture/sockets", "");
+  if (options.selinux) write("tmp/ismd5-installer-fixture/selinux", options.selinux);
+  if (options.docker) write("tmp/ismd5-installer-fixture/docker-present", "yes");
+  if (options.compose) write("tmp/ismd5-installer-fixture/compose-present", "yes");
+  const env = { ...process.env, ISMD5_INSTALLER_TESTING: "1", ISMD5_INSTALLER_TEST_ROOT: root };
   function run(args = ["--dry-run", "--json", "--domain", "lab.example.com"]) {
     return spawnSync("bash", [entry, ...args], { encoding: "utf8", env });
   }
@@ -62,7 +62,7 @@ for (const [id, version, family, manager, codename, dockerRepo] of [
     assert.equal(j.host.dockerRepo, dockerRepo);
     assert.equal(j.host.os, id);
     assert.equal(j.changesApplied, false);
-    assert.match(j.proposedActions.join(" "), /quangit-standalone/);
+    assert.match(j.proposedActions.join(" "), /ismd5-standalone/);
     const dep = a.deps();
     assert.equal(dep.status, 0, dep.stderr);
     const plan = JSON.parse(dep.stdout);
@@ -105,7 +105,7 @@ test("AlmaLinux enforces known SELinux status without turning SELinux off", t =>
   const result = a.run();
   assert.equal(result.status, 3);
   assert.match(result.stdout, /Cannot determine AlmaLinux SELinux status/);
-  a.write("tmp/quangit-installer-fixture/selinux", "Enforcing");
+  a.write("tmp/ismd5-installer-fixture/selinux", "Enforcing");
   const ok = a.run();
   assert.equal(ok.status, 0, ok.stderr);
   assert.equal(JSON.parse(ok.stdout).host.selinux, "Enforcing");
@@ -116,7 +116,7 @@ test("AlmaLinux httpd listener blocks competing Nginx even when binary is instal
   const a = fixture(t, "almalinux", "9.8");
   a.write("usr/sbin/httpd", "binary");
   fs.chmodSync(path.join(a.root, "usr/sbin/httpd"), 0o755);
-  a.write("tmp/quangit-installer-fixture/sockets", 'LISTEN 0 512 *:80 *:* users:(("httpd",pid=4))\n');
+  a.write("tmp/ismd5-installer-fixture/sockets", 'LISTEN 0 512 *:80 *:* users:(("httpd",pid=4))\n');
   const result = a.run();
   assert.equal(result.status, 3);
   assert.match(result.stdout, /Port 80 is owned by Apache/);
@@ -154,12 +154,21 @@ test("Docker without Compose requires manual plugin review and is not replaced",
 
 test("existing Fleet blocks distro installer even on supported AlmaLinux", t => {
   const a = fixture(t, "almalinux", "9.8");
-  a.write("tmp/quangit-installer-fixture/existing-fleet", "old managed container\n");
+  a.write("tmp/ismd5-installer-fixture/existing-fleet", "old managed container\n");
   const result = a.deps();
   assert.equal(result.status, 3);
   assert.match(JSON.parse(result.stdout).blockers.join(" "), /Fleet/);
 });
 
+test("a prior fleet unit or standalone installation blocks a second project", t => {
+  for (const file of ["etc/systemd/system/quangit-fleet-watch.service", "srv/quangit-standalone/owner.json"]) {
+    const a = fixture(t, "debian", "12");
+    a.write(file, "existing fixture");
+    const result = a.deps();
+    assert.equal(result.status, 3, file);
+    assert.match(JSON.parse(result.stdout).blockers.join(" "), /Fleet|existing|Standalone/i);
+  }
+});
 test("invalid domain, apply attempt, unknown option blocked before host modifications", t => {
   const a = fixture(t, "ubuntu", "24.04");
   for (const args of [
@@ -169,7 +178,7 @@ test("invalid domain, apply attempt, unknown option blocked before host modifica
   ]) {
     const result = spawnSync("python3", [provision, ...args], {
       encoding: "utf8",
-      env: { ...process.env, QUANGIT_INSTALLER_TESTING: "1", QUANGIT_INSTALLER_TEST_ROOT: a.root }
+      env: { ...process.env, ISMD5_INSTALLER_TESTING: "1", ISMD5_INSTALLER_TEST_ROOT: a.root }
     });
     assert.notEqual(result.status, 0);
   }

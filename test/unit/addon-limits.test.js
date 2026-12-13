@@ -154,7 +154,7 @@ test("new quota-aware packages read legacy data and block unsafe rollback to tru
     assert.equal(governance.migrationCompatibility(legacy, current).compatible, true);
     assert.equal(governance.migrationCompatibility(current, legacy).compatible, false);
   }
-  const rollout = require("../../scripts/quangit-addon-limits-release");
+  const rollout = require("../../scripts/ismd5-addon-limits-release");
   const before = { ...(await example.manifest("file-manager")), dataVersion: 1, permissions: ["public:share"] };
   assert.equal(
     rollout.reviewed("file-manager", governance.capabilityDiff(before, await example.manifest("file-manager"))),

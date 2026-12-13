@@ -6,7 +6,7 @@ This supersedes the pending unattended smoke in ANDROID_A4_EMULATOR.md. Those ea
 
 ## Reproducible QA environment
 
-VPS2 quangit2, isolated worktree native-a4-emulator-20261024. Official AOSP API35 x86_64 image revision2, Emulator37.2.12, KVM, display320×640 at160dpi. A new disposable AVD avoids reusing the old unstable data image. Two virtual CPUs, software graphics, guest Vulkan disabled and30Hz vsync. Requested2048MiB is raised by the emulator to **2560MiB actual guest RAM**. The configured2G data partition becomes **5.8G actual guest /data**; it is not a2G measurement. The default10G partition could not reserve space on this host. No native Gradle build ran alongside the smoke.
+VPS2 ismd52, isolated worktree native-a4-emulator-20261024. Official AOSP API35 x86_64 image revision2, Emulator37.2.12, KVM, display320×640 at160dpi. A new disposable AVD avoids reusing the old unstable data image. Two virtual CPUs, software graphics, guest Vulkan disabled and30Hz vsync. Requested2048MiB is raised by the emulator to **2560MiB actual guest RAM**. The configured2G data partition becomes **5.8G actual guest /data**; it is not a2G measurement. The default10G partition could not reserve space on this host. No native Gradle build ran alongside the smoke.
 
 ```bash
 printf 'no\n' | /opt/android-sdk/cmdline-tools/latest/bin/avdmanager create avd \

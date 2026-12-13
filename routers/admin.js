@@ -1990,7 +1990,8 @@ router.post(
       typeof repository !== "string" ||
       !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repository) ||
       !["stage", "check", "replace", "restore", "retry", "activate", "cancel"].includes(action) ||
-      (!fresh && (typeof candidateId !== "string" || !/^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/.test(candidateId))) ||
+      (!fresh &&
+        (typeof candidateId !== "string" || !/^(?:ISMD5|QUANGIT)_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/.test(candidateId))) ||
       (operationId !== undefined && (typeof operationId !== "string" || !/^[a-f0-9]{32}$/.test(operationId))) ||
       (dispatch && (typeof requestId !== "string" || !/^[a-f0-9]{32}$/.test(requestId))) ||
       (action === "restore" &&

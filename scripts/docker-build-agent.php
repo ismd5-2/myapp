@@ -20,6 +20,15 @@ function d4Run(array $args, string $cwd = ''): string {
     if ($exit !== 0) throw new RuntimeException('build_preflight_unavailable');
     return trim(implode("\n", $lines));
 }
+// Existing approvals refer to a canonical project directory. Never change
+// that directory merely because the product display name changed.
+function d4ProjectRoot(string $project): string {
+    $current = '/opt/ismd5-docker-builds/' . $project;
+    $previous = '/opt/quangit-docker-builds/' . $project;
+    if ((file_exists($previous) || is_link($previous)) && (file_exists($current) || is_link($current)))
+        throw new RuntimeException('source_not_canonical');
+    return is_dir($previous) ? $previous : $current;
+}
 function d4Policy(string $project, string $service, string $mode): array {
     d4Valid($project, $service, $mode);
     $file = d4Dir() . '/policy.json';
@@ -47,7 +56,7 @@ function d4Policy(string $project, string $service, string $mode): array {
         if (!$real || $real !== $dir || is_link($dir)) throw new RuntimeException('source_not_canonical');
         // Production app modifications are exclusively handled by the established deploy pipeline.
         if ($real === APP_DIR && $mode === 'update') throw new RuntimeException('use_existing_release_pipeline');
-        if ($real !== APP_DIR && strpos($real, '/opt/quangit-docker-builds/') !== 0 &&
+        if ($real !== APP_DIR && strpos($real, '/opt/ismd5-docker-builds/') !== 0 && $real !== d4ProjectRoot($project) &&
             !(defined('D4_TEST_ROOT') && strpos($real, D4_TEST_ROOT . '/') === 0))
             throw new RuntimeException('source_root_not_allowlisted');
         if ($real === APP_DIR && ($entry['allowProductionBuild'] ?? false) !== true)
@@ -69,7 +78,7 @@ function d4ManagedSource(string $project, string $service, string $mode): array 
     if ($project === 'quangitpro' ||
         preg_match('/(?:^|[-_])(app|mongo|redis|mysql|postgres|database|cache|proxy|nginx|traefik|gateway|storage|backup|agent|init|permissions)(?:[-_]|$)/i', $service))
         throw new RuntimeException('critical_build_blocked');
-    $root = defined('D4_TEST_ROOT') ? D4_TEST_ROOT . '/source' : '/opt/quangit-docker-builds/' . $project;
+    $root = defined('D4_TEST_ROOT') ? D4_TEST_ROOT . '/source' : d4ProjectRoot($project);
     if (!is_dir($root) || realpath($root) !== $root || is_link($root))
         throw new RuntimeException('managed_build_source_unavailable');
     $compose = $root . '/compose.yml';

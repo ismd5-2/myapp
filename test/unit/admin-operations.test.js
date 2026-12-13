@@ -29,12 +29,12 @@ test("serving release stays known when a newer deployment fails or history is un
   });
   const production = {
     repository: "fixture/app",
-    repositoryId: 1414460988,
+    repositoryId: 78102345,
     historyObservedAt: 1,
     runs: [
       {
         repository: "fixture/app",
-        repositoryId: 1414460988,
+        repositoryId: 78102345,
         runId: 7,
         attempt: 1,
         sha: servingSha,
@@ -43,7 +43,7 @@ test("serving release stays known when a newer deployment fails or history is un
       },
       {
         repository: "fixture/app",
-        repositoryId: 1414460988,
+        repositoryId: 78102345,
         runId: 9,
         attempt: 2,
         sha: candidateSha,
@@ -244,7 +244,7 @@ test("host registry accepts pinned SSH endpoints and rejects command/path inject
 });
 
 test("three-way resolution is draft-only and checks base, runtime and draft CAS", async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), "quangit-ad-merge-test-"));
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "ismd5-ad-merge-test-"));
   const oldSha = process.env.RELEASE_SHA,
     owner = "a".repeat(24);
   const editor = require("../../services/codeEditor").createService(path.join(root, "drafts"));

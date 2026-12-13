@@ -8,7 +8,7 @@ const { openEnvelope } = require("../services/labDisasterRecovery");
 const { identity } = require("./ci-lab-r2.cjs");
 const { readPrivate, privateDir } = require("./ci-lab-r2-cli.cjs");
 const { acquireLock } = require("./ci-lab-observer-lock.cjs");
-const REPO = 1414460988;
+const {repositoryId: REPO} = require("./ci-repository.cjs").repositoryContext();
 const MAX_AGE = 5 * 60 * 1000;
 const EPOCH = "1970-01-01T00:00:00.000Z";
 function check(ok, code) {

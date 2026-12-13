@@ -4,10 +4,10 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 android {
-    namespace 'pro.quangit.buildersmoke'
+    namespace 'pro.ismd5.buildersmoke'
     compileSdk 36
     defaultConfig {
-        applicationId 'pro.quangit.buildersmoke'
+        applicationId 'pro.ismd5.buildersmoke'
         minSdk 24
         targetSdk 36
         versionCode 1

@@ -126,7 +126,7 @@ class FakeSystem:
 
         def make(manifest, report):
             s.plan_calls += 1
-            return {"schemaVersion": 1, "project": "quangit-standalone",
+            return {"schemaVersion": 1, "project": "ismd5-standalone",
                     "appBinding": "127.0.0.1:" + report["host"]["appPort"],
                     "domain": report["domain"], "host": report["host"],
                     "ingress": {"kind": "system-nginx-preview", "writesExistingSites": False},
@@ -152,7 +152,7 @@ class FakeSystem:
 def load_workflow(fake):
     dist, deploy = fake.fake_modules()
     with patch.dict(sys.modules, {"distribution": dist, "deploy_engine": deploy}):
-        spec = importlib.util.spec_from_file_location("quangit_workflow_under_test", HERE / "workflow.py")
+        spec = importlib.util.spec_from_file_location("ismd5_workflow_under_test", HERE / "workflow.py")
         module = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(module)
         yield module
@@ -170,7 +170,7 @@ def make_zip(path, *, commit=COMMIT, registry=True, images=False, payload=b"vali
 
 class WorkflowFixtures(unittest.TestCase):
     def setUp(self):
-        self.sandbox = tempfile.TemporaryDirectory(prefix="quangit-wf-tests-")
+        self.sandbox = tempfile.TemporaryDirectory(prefix="ismd5-wf-tests-")
         self.addCleanup(self.sandbox.cleanup)
         self.root = Path(self.sandbox.name)
         self.parent = self.root / "private"
@@ -193,7 +193,7 @@ class WorkflowFixtures(unittest.TestCase):
             self.assertFalse(result["prepared"])
             self.assertTrue(result["readyForComposePreview"])
             self.assertEqual(result["zipSha256"], self.pin)
-            self.assertEqual(result["project"], "quangit-standalone")
+            self.assertEqual(result["project"], "ismd5-standalone")
             self.assertFalse(result["packagesInstalled"])
             self.assertFalse(result["productionCertified"])
             self.assertEqual(sorted(self.parent.iterdir()), before)
@@ -301,7 +301,7 @@ class WorkflowFixtures(unittest.TestCase):
         self.fake.online_payload = self.bundle.read_bytes()
         with load_workflow(self.fake) as wf:
             result = wf.build_workflow(self.args(source="online", bundle=None,
-                                                url="https://releases.example.org/quangit.zip"))
+                                                url="https://releases.example.org/ismd5.zip"))
             self.assertEqual(result["source"], "online")
             self.assertEqual(self.fake.download_calls, 1)
             with self.assertRaisesRegex(Exception, "HTTPS"):

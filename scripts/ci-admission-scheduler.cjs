@@ -377,8 +377,8 @@ function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      "state-dir": { type: "string", default: "/var/lib/quangit-ci-admission/receipts" },
-      spool: { type: "string", default: "/var/lib/quangit-ci-webhook/spool" },
+      "state-dir": { type: "string", default: "/var/lib/ismd5-ci-admission/receipts" },
+      spool: { type: "string", default: "/var/lib/ismd5-ci-webhook/spool" },
       "receiver-uid": { type: "string" },
       "receiver-user": { type: "string" },
       "credential-file": { type: "string" },

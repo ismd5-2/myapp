@@ -1,6 +1,6 @@
 # Quy chuẩn bắt buộc: Hướng dẫn Hệ Thống và Hệ Thống Nâng Cao
 
-**Hiệu lực:** Tất cả thay đổi tiếp theo trên repository `isbase64/myapp` có tác động đến Admin Dashboard → **Hệ Thống** hoặc **Hệ Thống Nâng Cao**.
+**Hiệu lực:** Tất cả thay đổi tiếp theo trên repository đang dùng có tác động đến Admin Dashboard → **Hệ Thống** hoặc **Hệ Thống Nâng Cao**.
 
 ## 1. Nguyên tắc không ngoại lệ
 
@@ -35,7 +35,7 @@ Hệ Thống — `locales/vi.json` và `locales/en.json`, namespace `system_guid
 | `prerequisites` | Quyền đọc/ghi, hệ thống phụ thuộc, cấu hình trước khi thao tác |
 | `controls` | **Mỗi nút, tùy chọn, trường nhập, thao tác có tác động** và công dụng |
 | `steps` | Ít nhất 6 bước từ A–Z, đúng thứ tự theo UI thực tế |
-| `scenario` | Tình huống sử dụng thực tế trong QuangIT |
+| `scenario` | Tình huống sử dụng thực tế trong ISMD5 |
 | `verification` | Ít nhất 3 cách xác minh status **cuối**, kết quả runtime thực |
 | `errors` | Ít nhất 3 lỗi thường gặp, dấu hiệu và xử lý |
 | `safety` | Rủi ro, backup/rollback, quyền/bảo mật và giới hạn không thể bảo đảm |
@@ -49,7 +49,7 @@ Hệ Thống Nâng Cao — namespace `core_help.<id>`:
 | `controls` | Giải thích các nút và trường nhập (ít nhất 4) |
 | `states` | Ý nghĩa các trạng thái, điều kiện đủ/chưa đủ (ít nhất 4) |
 | `steps` | Thao tác theo thứ tự, ít nhất 8 bước |
-| `scenario` | Kịch bản thực tiễn áp dụng QuangIT |
+| `scenario` | Kịch bản thực tiễn áp dụng ISMD5 |
 | `check` | Đối chiếu trạng thái/kết quả sau thao tác |
 | `fix` | Ít nhất 3 tình huống lỗi và khắc phục |
 | `checklist` | Ít nhất 4 câu hỏi/kiểm tra nghiệm thu |

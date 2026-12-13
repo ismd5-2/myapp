@@ -11,6 +11,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import repository_fixture  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import online_install as client
 import sigstore_predicate
@@ -102,10 +104,10 @@ class SigstoreProvenanceTest(unittest.TestCase):
             ("commit", "f" * 40),
             ("artifactKind", "app-manifest"),
             ("runnerEnvironment", "self-hosted"),
-            ("repository", "fork/myapp"),
-            ("repository", "issha-1/myapp"),
-            ("repositoryId", "1414460989"),
-            ("repositoryId", 1414460988),
+            ("repository", "fork/widget"),
+            ("repository", "prior-org/widget"),
+            ("repositoryId", "78102346"),
+            ("repositoryId", 78102345),
             ("sourceChecksums", {}),
         ]:
             self.payload = copy.deepcopy(original)
@@ -150,7 +152,7 @@ class SigstoreProvenanceTest(unittest.TestCase):
         self.assertEqual(set(client.BUILD_SOURCES), set(oci_release.REQUIRED_SOURCES))
 
     def test_historical_issuer_is_verified_as_itself_without_relabeling(self):
-        repository = "ismd5/myapp"
+        repository = "previous-team/widget"
         signer, image = client.issuer_profile(repository)
         definition = self.payload["predicate"]["buildDefinition"]["externalParameters"]
         definition.update(repository=repository, workflow=signer)
@@ -169,7 +171,7 @@ class SigstoreProvenanceTest(unittest.TestCase):
         argv = run.call_args.args[0]
         self.assertEqual(argv[argv.index("--certificate-identity") + 1], signer)
         self.assertEqual(argv[argv.index("--certificate-github-workflow-repository") + 1], repository)
-        self.assertEqual(image, "ghcr.io/ismd5/quangit-standalone")
+        self.assertEqual(image, "ghcr.io/previous-team/widget-standalone")
         # The same legacy payload cannot authorize a new-owner publication.
         with patch.object(
             client.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
@@ -177,29 +179,29 @@ class SigstoreProvenanceTest(unittest.TestCase):
             self.verify()
 
     def test_predicate_preserves_current_and_historical_issuer_id(self):
-        for repository in (client.REPOSITORY, "ismd5/myapp", "isbase64/myapp"):
+        for repository in (client.REPOSITORY, "previous-team/widget", "example-dev/widget"):
             with self.subTest(repository=repository), patch.object(oci_release, "REPO", repository):
                 payload = sigstore_predicate.predicate(self.sha, "installer-zip", self.checksums)
                 signer, image = client.issuer_profile(repository)
                 claims = payload["buildDefinition"]["externalParameters"]
                 self.assertEqual(claims["repository"], repository)
-                self.assertEqual(claims["repositoryId"], "1414460988")
+                self.assertEqual(claims["repositoryId"], "78102345")
                 self.assertEqual(claims["workflow"], signer)
-                self.assertEqual(image, f"ghcr.io/{repository.split('/')[0]}/quangit-standalone")
+                self.assertEqual(image, f"ghcr.io/{repository.lower()}-standalone")
 
     def test_historical_statement_cannot_select_another_owners_image(self):
         (self.root / "app-manifest.json").write_bytes(self.artifact.read_bytes())
         statement = {
-            "repository": "ismd5/myapp",
+            "repository": "previous-team/widget",
             "commit": self.sha,
             "registryImages": {
-                "app": "ghcr.io/isbase64/quangit-standalone@sha256:" + client.sha(self.artifact)
+                "app": "ghcr.io/example-dev/ismd5-standalone@sha256:" + client.sha(self.artifact)
             },
         }
         with patch.object(client, "provenance_verifier") as verifier, self.assertRaises(client.InstallError):
             client.verify_portable_provenance(statement, self.root)
         verifier.assert_not_called()
-        for unknown in (None, "fork/myapp", "issha-1/myapp", "isbase64/other"):
+        for unknown in (None, "fork/../widget", "/widget", "example-dev/widget?ref=other"):
             with self.subTest(repository=unknown), self.assertRaises(client.InstallError):
                 client.issuer_profile(unknown)
 

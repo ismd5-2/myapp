@@ -82,7 +82,7 @@ def serve_registry(directory, graphs):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            match = re.fullmatch(r"/v2/quangit-standalone/(manifests|blobs)/(sha256:[0-9a-f]{64})", self.path)
+            match = re.fullmatch(r"/v2/ismd5-standalone/(manifests|blobs)/(sha256:[0-9a-f]{64})", self.path)
             asset = assets.get(match.groups()) if match else None
             if asset is None:
                 self.send_error(404)

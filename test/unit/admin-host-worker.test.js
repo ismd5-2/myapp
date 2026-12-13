@@ -13,7 +13,7 @@ test(
   "host worker capacity lease is atomic across processes, owner scoped and idempotent",
   { skip: !phpAvailable && skipMessage },
   async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "quangit-capacity-test-"));
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ismd5-capacity-test-"));
     const state = path.join(dir, "state"),
       config = path.join(dir, "config.json");
     await fs.writeFile(config, JSON.stringify({ diskReserveBytes: 1073741824, memoryReserveBytes: 268435456 }));
@@ -86,7 +86,7 @@ test(
   "Git comparison keeps exact newlines and rejects symlinks, traversal and invalid SHA",
   { skip: !phpAvailable && skipMessage },
   async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "quangit-git-compare-test-"));
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "ismd5-git-compare-test-"));
     const repo = path.join(dir, "repo");
     await fs.mkdir(repo);
     const git = (...args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" }).trim();

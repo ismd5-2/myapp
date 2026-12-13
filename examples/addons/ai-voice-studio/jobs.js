@@ -161,7 +161,7 @@ module.exports = (host, endpoints, upstream, error) => {
           signal: AbortSignal.any([controller.signal, AbortSignal.timeout(600000)])
         });
         res.set("Cache-Control", "private, no-store");
-        res.set("Content-Disposition", 'attachment; filename="quangit-voice.' + row.response_format + '"');
+        res.set("Content-Disposition", 'attachment; filename="ismd5-voice.' + row.response_format + '"');
         res.type(row.response_format === "mp3" ? "audio/mpeg" : "audio/wav");
         await pipeline(Readable.fromWeb(response.body), res, { signal: controller.signal });
       } finally {

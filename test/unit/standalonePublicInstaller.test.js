@@ -39,7 +39,7 @@ test("installer script and client are public; account, catalogs, uploads remain 
   assert.equal(script.headers.get("x-content-type-options"), "nosniff");
   assert.equal(script.headers.get("cache-control"), "no-store");
   assert.equal((await request("/install.sh", { method: "HEAD" })).body, "");
-  assert.equal((await request("/quangit-installer/client.py")).status, 200);
+  assert.equal((await request("/ismd5-installer/client.py")).status, 200);
   for (const route of ["/", "/builds.json", "/downloads/private.zip", "/api/files/upload", "/password"]) {
     assert.equal((await request(route)).status, 401, route);
   }
@@ -52,11 +52,11 @@ test("installer script and client are public; account, catalogs, uploads remain 
 
 test("unpublished channel reports unavailable; no fake installable release", async t => {
   const { request } = await fixture(t);
-  const response = await request("/quangit-installer/latest.json");
+  const response = await request("/ismd5-installer/latest.json");
   assert.equal(response.status, 200);
   assert.equal(JSON.parse(response.body).status, "unavailable");
   assert.equal((await request("/install.sh", { method: "POST" })).status, 405);
-  assert.equal((await request("/quangit-installer/latest.json", { method: "HEAD" })).body, "");
+  assert.equal((await request("/ismd5-installer/latest.json", { method: "HEAD" })).body, "");
 });
 
 test("public file inventory rejects private names, traversal, directories and symlinks", async t => {
@@ -66,7 +66,7 @@ test("public file inventory rejects private names, traversal, directories and sy
   fs.mkdirSync(release, { recursive: true });
   fs.writeFileSync(path.join(release, "statement.json"), '{"commit":"test"}');
   fs.writeFileSync(path.join(release, "private.pem"), "never public");
-  const prefix = `/quangit-installer/releases/${sha}/`;
+  const prefix = `/ismd5-installer/releases/${sha}/`;
   assert.equal((await request(prefix + "statement.json")).status, 200);
   for (const name of ["private.pem", "auth.json", "..%2Fprivate.pem", "", "release.zip/extra"]) {
     assert.equal((await request(prefix + name)).status, 404, name);
@@ -94,12 +94,12 @@ test("bootstrap pins its actual client, rejects changed download before executio
     const fake = path.join(tmp, downloader);
     fs.writeFileSync(
       fake,
-      '#!/bin/bash\nprintf \'%s\' "$*" > "$QUANGIT_TEST_CAPTURE"\nwhile (($#)); do\ncase $1 in\n--output) target=$2; shift 2;;\n--output-document=*) target=${1#*=}; shift;;\n*) shift;;\nesac\ndone\nprintf \'%s\' \'raise Exception("SHOULD_NOT_EXECUTE")\' > "$target"\n',
+      '#!/bin/bash\nprintf \'%s\' "$*" > "$ISMD5_TEST_CAPTURE"\nwhile (($#)); do\ncase $1 in\n--output) target=$2; shift 2;;\n--output-document=*) target=${1#*=}; shift;;\n*) shift;;\nesac\ndone\nprintf \'%s\' \'raise Exception("SHOULD_NOT_EXECUTE")\' > "$target"\n',
       { mode: 0o700 }
     );
     const result = spawnSync("bash", ["standalone-installer/bootstrap.sh", "--check"], {
       cwd: root,
-      env: { ...process.env, PATH: tmp, QUANGIT_TEST_CAPTURE: path.join(tmp, "capture") },
+      env: { ...process.env, PATH: tmp, ISMD5_TEST_CAPTURE: path.join(tmp, "capture") },
       encoding: "utf8",
       timeout: 15000
     });
@@ -108,14 +108,14 @@ test("bootstrap pins its actual client, rejects changed download before executio
     assert.doesNotMatch(result.stderr, /Traceback|SHOULD_NOT_EXECUTE/);
     assert.match(
       fs.readFileSync(path.join(tmp, "capture"), "utf8"),
-      /https:\/\/test\.quangit\.pro\/quangit-installer\/client\.py/
+      /https:\/\/test\.quangit\.pro\/ismd5-installer\/client\.py/
     );
     const lab = spawnSync(
       "bash",
       ["standalone-installer/bootstrap.sh", "--distribution-host", "lab.quangit.pro", "--check"],
       {
         cwd: root,
-        env: { ...process.env, PATH: tmp, QUANGIT_TEST_CAPTURE: path.join(tmp, "capture") },
+        env: { ...process.env, PATH: tmp, ISMD5_TEST_CAPTURE: path.join(tmp, "capture") },
         encoding: "utf8",
         timeout: 15000
       }
@@ -124,7 +124,7 @@ test("bootstrap pins its actual client, rejects changed download before executio
     assert.match(lab.stderr, /checksum mismatch/);
     assert.match(
       fs.readFileSync(path.join(tmp, "capture"), "utf8"),
-      /https:\/\/lab\.quangit\.pro\/quangit-installer\/client\.py/
+      /https:\/\/lab\.quangit\.pro\/ismd5-installer\/client\.py/
     );
     fs.unlinkSync(path.join(tmp, "capture"));
     const blocked = spawnSync(
@@ -132,7 +132,7 @@ test("bootstrap pins its actual client, rejects changed download before executio
       ["standalone-installer/bootstrap.sh", "--distribution-host", "evil.example", "--check"],
       {
         cwd: root,
-        env: { ...process.env, PATH: tmp, QUANGIT_TEST_CAPTURE: path.join(tmp, "capture") },
+        env: { ...process.env, PATH: tmp, ISMD5_TEST_CAPTURE: path.join(tmp, "capture") },
         encoding: "utf8",
         timeout: 15000
       }
@@ -152,7 +152,7 @@ test("online installer signature, archive and no-mutation regression suite", () 
       cwd: path.resolve(__dirname, "../.."),
       encoding: "utf8",
       timeout: 90000,
-      env: { ...process.env, GITHUB_REPOSITORY: "isbase64/myapp" }
+      env: { ...process.env, GITHUB_REPOSITORY: "example-dev/widget" }
     }
   );
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);

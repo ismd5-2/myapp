@@ -1,4 +1,4 @@
-# QuangIT Standalone — Draft PR #310 build-only preview
+# ISMD5 Standalone — Draft PR #310 build-only preview
 
 **Status: independent build validation only; no deployment, no OCI release and no registry publication.**
 
@@ -20,7 +20,7 @@ The index's `linux/amd64` child manifest was `sha256:025b8e975a61d94e33abeafaad1
 
 ## Actual runtime-layer test on `quangpro`
 
-The authentic `Dockerfile.release` prefix (through `WORKDIR`) was copied into a private review test under `/tmp/quangit-standalone-readonly-lab-20261104`, combined with read-only executable/version probes, and built from the pinned Node base on `linux/amd64` using `docker build --pull --no-cache`. This tested the actual Alpine package-install command:
+The authentic `Dockerfile.release` prefix (through `WORKDIR`) was copied into a private review test under `/tmp/ismd5-standalone-readonly-lab-20261104`, combined with read-only executable/version probes, and built from the pinned Node base on `linux/amd64` using `docker build --pull --no-cache`. This tested the actual Alpine package-install command:
 
 ```dockerfile
 RUN apk add --no-cache chromium git bash nano python3 php84 php84-cli \
@@ -33,7 +33,7 @@ The image build **passed**, installing ~824.4 MiB of container packages. The sec
 - PHP 8.4.27; Python 3.14.10; Git 2.54.0
 - `/usr/bin/chromium-browser` installed and executable; browser rendering itself was **not** exercised.
 
-The initial post-build inspection used an unsupported `.Config.User` template key and aborted before the container smoke. A later corrected inspection and smoke succeeded. Only the named local probe image was removed; no broad `docker image prune` or host cleanup was executed. The final Docker inventory showed **0 containers, 0 volumes, and 0 tagged images** (BuildKit may retain cache). **No private QuangIT source/image, MongoDB, Redis, HTTPS or backup operation was run on the lab**.
+The initial post-build inspection used an unsupported `.Config.User` template key and aborted before the container smoke. A later corrected inspection and smoke succeeded. Only the named local probe image was removed; no broad `docker image prune` or host cleanup was executed. The final Docker inventory showed **0 containers, 0 volumes, and 0 tagged images** (BuildKit may retain cache). **No private ISMD5 source/image, MongoDB, Redis, HTTPS or backup operation was run on the lab**.
 
 ## Verification and remaining gates
 
@@ -47,4 +47,4 @@ Before building a release for actual `quangpro` deployment: capture a **successf
 
 ## Phase 17 change — isolated real app runtime on GitHub runner
 
-**Supersedes the earlier `load:false` build-only description:** The same protected Draft-branch workflow now performs a **full app integration smoke solely inside a disposable GitHub-hosted runner**, using `load:true` to place the exact SHA-tagged app image into the runner's private Docker daemon. It still has **`push:false`**, no GHCR login, no image artifact and no production credentials or trigger. A new generated private CI-only Compose project `qit-pr310-runtime-ci` uses official digest-pinned Mongo/Redis and the generated frontend bridge plus an internal DB backend, then checks replica bootstrap, actual QuangIT readiness and HTTP localhost. The runtime test must finish green independently of image build; otherwise the application acceptance gate stays blocked. All containers run only in ephemeral CI; the Phase 16 `quangpro` Mongo/Redis lab and volumes are never contacted or altered. See [CI_RUNTIME_SMOKE.md](CI_RUNTIME_SMOKE.md).
+**Supersedes the earlier `load:false` build-only description:** The same protected Draft-branch workflow now performs a **full app integration smoke solely inside a disposable GitHub-hosted runner**, using `load:true` to place the exact SHA-tagged app image into the runner's private Docker daemon. It still has **`push:false`**, no GHCR login, no image artifact and no production credentials or trigger. A new generated private CI-only Compose project `qit-pr310-runtime-ci` uses official digest-pinned Mongo/Redis and the generated frontend bridge plus an internal DB backend, then checks replica bootstrap, actual ISMD5 readiness and HTTP localhost. The runtime test must finish green independently of image build; otherwise the application acceptance gate stays blocked. All containers run only in ephemeral CI; the Phase 16 `quangpro` Mongo/Redis lab and volumes are never contacted or altered. See [CI_RUNTIME_SMOKE.md](CI_RUNTIME_SMOKE.md).

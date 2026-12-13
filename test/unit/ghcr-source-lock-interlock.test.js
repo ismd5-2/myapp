@@ -105,7 +105,7 @@ test("legacy updater delegates to the same locked deploy.sh entrypoint", () => {
 });
 test("GitHub outer guard remains, no production GHCR activation added", () => {
   assert.match(workflow, /bash "\$MODE_GUARD" --source/);
-  assert.match(workflow, /git show "\$QUANGIT_CI_VERIFIED_SHA:scripts\/ci\/ghcr-production-mode-guard\.sh"/);
-  assert.match(workflow, /"\$DEPLOY_SCRIPT" --target "\$QUANGIT_CI_VERIFIED_SHA"/);
+  assert.match(workflow, /git show "\$ISMD5_CI_VERIFIED_SHA:scripts\/ci\/ghcr-production-mode-guard\.sh"/);
+  assert.match(workflow, /"\$DEPLOY_SCRIPT" --target "\$ISMD5_CI_VERIFIED_SHA"/);
   assert.doesNotMatch(deployed, /GHCR_ACTIVATE_NOW|--ghcr-activate|ghcr-pull-verified\.sh/);
 });

@@ -6,7 +6,7 @@ const RFC_SECRET_ASCII = "12345678901234567890";
 const RFC_SECRET_BASE32 = base32Encode(Buffer.from(RFC_SECRET_ASCII));
 
 test("base32 round-trips bytes and accepts separators/padding", () => {
-  const raw = Buffer.from("QuangIT base32 test\0\xff", "utf8");
+  const raw = Buffer.from("ISMD5 base32 test\0\xff", "utf8");
   const encoded = base32Encode(raw);
   assert.deepEqual(base32Decode(encoded), raw);
   assert.deepEqual(base32Decode(`${encoded.slice(0, 8)}-${encoded.slice(8)}===`), raw);

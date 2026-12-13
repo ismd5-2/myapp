@@ -40,7 +40,7 @@ async function runTool(action, request, components) {
   };
   const process = {
     argv: ["node", "tool", action, "a".repeat(32), checkpoint, components],
-    env: { MONGO_URI: "unused", QUANGIT_RECOVERY_CHECKPOINT_ID: checkpoint },
+    env: { MONGO_URI: "unused", ISMD5_RECOVERY_CHECKPOINT_ID: checkpoint },
     stdout: { write: text => output.push(text) },
     exitCode: 0,
     exit: code => resolveExit(code)

@@ -4,7 +4,7 @@ const fs = require("node:fs/promises");
 const { constants } = require("node:fs");
 const { createPublicKey, verify } = require("node:crypto");
 const { catalogPlan } = require("../scripts/ci-lab-policy.cjs");
-const REPO_ID = 1414460988;
+const repositories = require("./githubRepository");
 const MAX = 256 * 1024;
 const FRESH_MS = 15 * 60 * 1000;
 const OPS = Object.freeze({
@@ -103,12 +103,14 @@ function validTask(t, reportTime) {
     ((t.status !== "failed" && t.status !== "blocked") || t.code !== "none")
   );
 }
-function verifyReport(raw, key, now = Date.now()) {
+function verifyReport(raw, key, now = Date.now(), repositoryId = repositories.configured()?.repositoryId) {
   const r = openEnvelope(raw, key);
   check(
     exact(r, ["schema", "repositoryId", "generatedAt", "labStatus", "points", "tasks"]) &&
       r.schema === 1 &&
-      r.repositoryId === REPO_ID &&
+      Number.isSafeInteger(repositoryId) &&
+      repositoryId > 0 &&
+      r.repositoryId === repositoryId &&
       ["online", "offline", "unknown"].includes(r.labStatus),
     "ldr_report_invalid"
   );
@@ -123,9 +125,14 @@ function verifyReport(raw, key, now = Date.now()) {
       new Set(r.tasks.map(t => t.id + ":" + t.attempt)).size === r.tasks.length,
     "ldr_report_records_invalid"
   );
-  const plan = catalogPlan(r.points, now);
+  const plan = catalogPlan(r.points, now, repositoryId);
   // A signed but incomplete or malformed catalog is degraded, not a recovery point.
-  return { generatedAt: r.generatedAt, labStatus: r.labStatus, tasks: r.tasks, plan };
+  return {
+    generatedAt: r.generatedAt,
+    labStatus: r.labStatus,
+    tasks: r.tasks.map(task => ({ ...task, repositoryId })),
+    plan
+  };
 }
 function healthFrom(r) {
   const plan = r.plan;
@@ -150,7 +157,9 @@ function healthFrom(r) {
   };
 }
 function map(t) {
-  const id = String(REPO_ID) + ":" + t.id + ":" + t.attempt;
+  const repositoryId = t.repositoryId ?? repositories.configured()?.repositoryId;
+  check(Number.isSafeInteger(repositoryId) && repositoryId > 0, "ldr_report_invalid");
+  const id = String(repositoryId) + ":" + t.id + ":" + t.attempt;
   return {
     kind: OPS[t.operation],
     title: TITLES[t.operation],
@@ -174,8 +183,8 @@ function map(t) {
     durable: true,
     retryable: false,
     engine: "lab-dr-observer",
-    resource: { type: "lab-dr-operation", id, scope: String(REPO_ID) },
-    metadata: { repositoryId: REPO_ID, result: t.result, attested: true, readinessAuthorized: false },
+    resource: { type: "lab-dr-operation", id, scope: String(repositoryId) },
+    metadata: { repositoryId, result: t.result, attested: true, readinessAuthorized: false },
     capabilities: { cancel: false, retry: false, resume: false, viewLogs: false }
   };
 }
@@ -211,7 +220,9 @@ async function readReport(env = process.env, now = Date.now()) {
     }
     const end = await fd.stat();
     check(used === stat.size && end.size === stat.size && end.mtimeMs === stat.mtimeMs, "ldr_report_changed");
-    return verifyReport(buf.subarray(0, used), env.LDR_OBSERVER_PUBLIC_KEY, now);
+    const source = await repositories.current(env);
+    check(source, "ldr_observer_unconfigured");
+    return verifyReport(buf.subarray(0, used), env.LDR_OBSERVER_PUBLIC_KEY, now, source.repositoryId);
   } finally {
     await fd.close();
   }

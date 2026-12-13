@@ -3,7 +3,7 @@ const schema = new mongoose.Schema(
   {
     owner: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true, index: true },
     source: {
-      issueUrl: { type: String, maxlength: 150 },
+      issueUrl: { type: String, maxlength: 177 },
       title: { type: String, required: true, maxlength: 200 },
       kind: { type: String, enum: ["bug", "enhancement"], required: true },
       description: { type: String, required: true, maxlength: 8000 },

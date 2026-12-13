@@ -9,13 +9,28 @@ const assert = require("node:assert/strict");
 
 const ROOT = path.resolve(__dirname, "..");
 const TWA = path.join(ROOT, "android/twa/twa-manifest.json");
-const HOST = "https://quangit.pro";
+const DNS_HOST = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
+function manifest(hostname) {
+  const twa = JSON.parse(fs.readFileSync(TWA, "utf8"));
+  const host = (hostname || twa.host).toLowerCase();
+  assert.ok(host.length <= 253 && DNS_HOST.test(host), "Invalid ISMD5_SITE_HOST");
+  if (host !== twa.host) {
+    for (const key of ["fullScopeUrl", "webManifestUrl", "iconUrl", "maskableIconUrl"]) {
+      const url = new URL(twa[key]);
+      assert.equal(url.origin, "https://" + twa.host);
+      url.hostname = host;
+      twa[key] = url.href;
+    }
+    twa.host = host;
+  }
+  return twa;
+}
 const FINGERPRINT = /^(?:[A-F\d]{2}:){31}[A-F\d]{2}$/;
 
-function checkSource() {
-  const twa = JSON.parse(fs.readFileSync(TWA, "utf8"));
+function checkSource(hostname = process.env.ISMD5_SITE_HOST) {
+  const twa = manifest(hostname);
+  const HOST = "https://" + twa.host;
   assert.equal(twa.packageId, "pro.quangit.app");
-  assert.equal(twa.host, "quangit.pro");
   assert.equal(twa.startUrl, "/app");
   assert.equal(twa.fullScopeUrl, HOST + "/");
   assert.equal(twa.webManifestUrl, HOST + "/manifest.webmanifest");
@@ -45,6 +60,7 @@ async function get(url) {
 }
 
 async function checkLive({ requireTrust = false } = {}) {
+  const HOST = "https://" + checkSource().host;
   const manifestResponse = await get(HOST + "/manifest.webmanifest");
   assert.equal(manifestResponse.status, 200, "manifest status");
   assert.match(manifestResponse.headers.get("content-type") || "", /manifest|json/);
@@ -87,7 +103,7 @@ async function checkLive({ requireTrust = false } = {}) {
 }
 
 async function run(args = process.argv.slice(2)) {
-  const allowed = ["--live", "--require-trust"];
+  const allowed = ["--live", "--require-trust", "--prepare-build"];
   assert.ok(
     args.every(a => allowed.includes(a)),
     "Unknown option"
@@ -96,6 +112,8 @@ async function run(args = process.argv.slice(2)) {
   const twa = checkSource();
   let live;
   if (args.includes("--live")) live = await checkLive({ requireTrust: args.includes("--require-trust") });
+  if (args.includes("--prepare-build") && process.env.ISMD5_SITE_HOST)
+    fs.writeFileSync(TWA, JSON.stringify(twa, null, 2) + "\n");
   console.log(
     JSON.stringify({
       status: "PASS",

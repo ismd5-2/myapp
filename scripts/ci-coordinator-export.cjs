@@ -5,8 +5,9 @@ const fs = require("node:fs"),
   crypto = require("node:crypto");
 const { DatabaseSync } = require("node:sqlite");
 const { execFileSync } = require("node:child_process");
-const { normalize, REPO_ID } = require("../services/ciCoordinator");
-const ROOT = "/var/lib/quangit-ci-admission";
+const { normalize } = require("../services/ciCoordinator");
+const { repositoryContext } = require("./ci-repository.cjs");
+const ROOT = "/var/lib/ismd5-ci-admission";
 function json(file, max = 262144) {
   try {
     const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
@@ -79,22 +80,16 @@ function collectObserver(root, heartbeat, now, unit, properties) {
       return {};
     }
   };
-  const scheduler = readUnit(
-    "quangit-ci-event-scheduler.service",
-    "ActiveState",
-    "SubState",
-    "Result",
-    "ExecMainStatus"
-  );
-  const timer = readUnit("quangit-ci-event-scheduler.timer", "ActiveState", "SubState", "UnitFileState");
+  const scheduler = readUnit("ismd5-ci-event-scheduler.service", "ActiveState", "SubState", "Result", "ExecMainStatus");
+  const timer = readUnit("ismd5-ci-event-scheduler.timer", "ActiveState", "SubState", "UnitFileState");
   let receiver = "unknown";
   try {
-    receiver = unit("quangit-ci-event-receiver.service");
+    receiver = unit("ismd5-ci-event-receiver.service");
   } catch {}
   return normalize(
     {
       schema: 2,
-      source: "quangit-ci-coordinator",
+      source: "ismd5-ci-coordinator",
       observedAt: now,
       repositoryId: heartbeat.context?.repositoryId ?? null,
       context: heartbeat.context ? { available: true, ...heartbeat.context } : null,
@@ -139,6 +134,8 @@ function collect(
   if (heartbeat && (heartbeat.schema !== 1 || heartbeat.source !== "ci-admission-scheduler"))
     throw Error("invalid heartbeat");
   if (heartbeat?.provider === "github_app") return collectObserver(root, heartbeat, now, unit, properties);
+  const { repositoryId } = repositoryContext();
+  if (!repositoryId) throw Error("repository scope unavailable");
   const queue = json(path.join(root, "queue/queue.json"));
   const state = json(path.join(root, "lifecycle/state.json"));
   const receipts = dbRead(path.join(root, "receipts/receipts.sqlite"), db => {
@@ -174,7 +171,7 @@ function collect(
   );
   let vm = null;
   try {
-    const status = unit("quangit-ci-admission.service");
+    const status = unit("ismd5-ci-admission.service");
     vm = {
       state:
         status === "active" && state
@@ -193,15 +190,15 @@ function collect(
   } catch {}
   let receiver = "unknown";
   try {
-    const state = unit("quangit-ci-event-receiver.service");
+    const state = unit("ismd5-ci-event-receiver.service");
     if (["active", "inactive"].includes(state)) receiver = state;
   } catch {}
   // Empty queue/recovery is only asserted when the local source exists.
   if (!queue || queue.schema !== 1 || !Array.isArray(queue.entries)) throw Error("queue source unavailable");
   const snapshot = {
     schema: 1,
-    repositoryId: REPO_ID,
-    source: "quangit-ci-coordinator",
+    repositoryId,
+    source: "ismd5-ci-coordinator",
     observedAt: now,
     queue: queue.entries.map(e => ({
       key: e.key,
@@ -227,7 +224,7 @@ function collect(
       : null,
     receipts
   };
-  return normalize(snapshot, now);
+  return normalize(snapshot, now, repositoryId);
 }
 function sign(snapshot, key) {
   const privateKey = crypto.createPrivateKey(key);

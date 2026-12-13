@@ -33,7 +33,7 @@ function publicContactEmail(input) {
 }
 
 function get() {
-  const appName = String(value("app_name", process.env.APP_NAME || "Application") || "").trim() || "Application";
+  const appName = String(value("app_name", process.env.APP_NAME || "ISMD5") || "").trim() || "Application";
   return {
     appName,
     description: String(value("siteDescription", value("site_description", appName)) || ""),

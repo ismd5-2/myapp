@@ -116,7 +116,7 @@
     }
     if (tool === "json-minify") {
       title.textContent = "JSON Minify";
-      const input = field(t("JSON đầu vào", "Input JSON"), "textarea", '{"hello":"QuangIT", "items":[1,2]}', 12);
+      const input = field(t("JSON đầu vào", "Input JSON"), "textarea", '{"hello":"ISMD5", "items":[1,2]}', 12);
       button("Minify", async () => {
         resetStatus();
         try {
@@ -135,10 +135,10 @@
     }
     if (tool === "json-diff") {
       title.textContent = "JSON Diff";
-      const left = field(t("JSON trước", "Before JSON"), "textarea", '{"name":"QuangIT","enabled":true}', 9);
-      const right = field(t("JSON sau", "After JSON"), "textarea", '{"name":"QuangIT","enabled":false}', 9);
-      left.value = '{"name":"QuangIT","enabled":true}';
-      right.value = '{"name":"QuangIT","enabled":false}';
+      const left = field(t("JSON trước", "Before JSON"), "textarea", '{"name":"ISMD5","enabled":true}', 9);
+      const right = field(t("JSON sau", "After JSON"), "textarea", '{"name":"ISMD5","enabled":false}', 9);
+      left.value = '{"name":"ISMD5","enabled":true}';
+      right.value = '{"name":"ISMD5","enabled":false}';
       const outputMode = create("select", undefined, "form-select form-select-sm");
       for (const [value, label] of [
         ["summary", t("Chi tiết thay đổi", "Change details")],
@@ -285,7 +285,7 @@
       const pattern = field("Regular expression", "input", "(?<word>[a-z]+)");
       const flags = field("Flags", "input", "gi");
       flags.value = "gi";
-      const input = field(t("Văn bản kiểm tra", "Test text"), "textarea", "QuangIT hello", 9);
+      const input = field(t("Văn bản kiểm tra", "Test text"), "textarea", "ISMD5 hello", 9);
       const replace = field(t("Chuỗi thay thế", "Replacement"), "input", "$1");
       const casesInput = field(
         t(
@@ -293,7 +293,7 @@
           "Test cases: + must match, - must not match (one per line)"
         ),
         "textarea",
-        "+ QuangIT\\n- 123",
+        "+ ISMD5\\n- 123",
         4
       );
       casesInput.value = "";

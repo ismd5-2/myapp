@@ -14,7 +14,7 @@ Verified artifacts/helpers precede storage in new and recovered enrollment plans
 
 Tests cover real TCP listener readiness/failure diagnostics, persisted plan ordering, Mongo-backed stale removal isolation and pre-mutation rejection versus partial-install cleanup. Exact-head CI and production recovery results belong to the release PR; the original timeout root cause remains unconfirmed until target-side diagnostics are read.
 
-# Tự động quản lý vòng đời VPS QuangIT — AD2-P
+# Tự động quản lý vòng đời VPS ISMD5 — AD2-P
 
 Ngày yêu cầu: 02/11/2026 (Asia/Ho_Chi_Minh). Trạng thái: **IMPLEMENTED1.69.0 — nghiệm thu cách ly PASS; CI và production theo PR phát hành**.
 
@@ -53,7 +53,7 @@ Hỗ trợ VPS đã tồn tại với OS/architecture đã được nghiệm thu
 ## 2. Thêm — tự bootstrap đến khi nhận traffic
 
 1. Lưu desired configuration, hostId và job receipt; kiểm tra SSH fingerprint/auth/root-or-sudo, OS/arch, dung lượng/RAM/inode, port xung đột, quyền và network reachability. Phát hiện máy đã thuộc một node khác để chống đăng ký trùng.
-2. Tạo resource plan và capacity reservation trên host liên quan; chụp inventory/config cần rollback. Chỉ thao tác thư mục/project/service gắn nhãn QuangIT; giữ aaPanel, site/service khác và firewall rules ngoài phạm vi.
+2. Tạo resource plan và capacity reservation trên host liên quan; chụp inventory/config cần rollback. Chỉ thao tác thư mục/project/service gắn nhãn ISMD5; giữ aaPanel, site/service khác và firewall rules ngoài phạm vi.
 3. Tự cài dependency còn thiếu theo profile đã pin: Docker/Compose, Git/curl/PHP/helper và công cụ vận hành cần thiết. Node/npm/build dependencies nằm trong image/build profile khi thích hợp; không cài trùng host runtime không cần thiết.
 4. Cài managed SSH key/helper/supervisor/timer và root configuration. Bootstrap credential không trở thành shell credential mặc định của web app. Các bước đã hoàn tất có receipt để không cài lại sau reconnect.
 5. Thiết lập mạng cụm: ưu tiên private network đã kết nối; nếu cần, controller cấu hình managed private tunnel, phân IP và firewall theo profile được hỗ trợ. Không tự public Mongo/Redis/management ports. Quy tắc firewall tại nhà cung cấp chỉ tự sửa được khi đã có provider API quyền phù hợp; thiếu quyền/khả năng thì báo điều kiện không đạt, không đưa node vào traffic.
@@ -105,20 +105,20 @@ Nêu rõ SSH reachable khác với app ready, LB routing healthy và shared stat
 
 ## 6. Xóa — drain, gỡ node và cleanup tự động
 
-Nút Xóa mở một preview/confirmation duy nhất: node/host fingerprint, desired revision, traffic hiện tại, tài nguyên QuangIT sẽ xóa, tài nguyên giữ lại và các blocker. Sau xác nhận, hệ thống tự chạy:
+Nút Xóa mở một preview/confirmation duy nhất: node/host fingerprint, desired revision, traffic hiện tại, tài nguyên ISMD5 sẽ xóa, tài nguyên giữ lại và các blocker. Sau xác nhận, hệ thống tự chạy:
 
 1. Khóa lifecycle trên host/cụm; kiểm tra số node còn sẵn sàng và đường quản trị. Primary/bootstrap controller cuối cùng không bị xóa làm mất quyền điều phối; phải chuyển control role và kiểm chứng node thay trước.
 2. Drain traffic và background claims; chờ/di chuyển công việc có checkpoint, giữ trạng thái mutation unknown đúng semantics. Validate/reload upstream và xác minh node đã ra khỏi routing.
 3. Kiểm tra local-only files, uploads/addon data, backup, build receipts và consumers khác. Dữ liệu duy nhất còn cần phải được chuyển/backup theo policy và kiểm checksum/đọc lại trước cleanup.
-4. Dừng/gỡ đúng project containers, QuangIT source/release/worktree, node-local config/cache/temp, helper/service/timer, managed firewall/tunnel và managed volumes đủ điều kiện, theo ownership manifest/exact IDs.
+4. Dừng/gỡ đúng project containers, ISMD5 source/release/worktree, node-local config/cache/temp, helper/service/timer, managed firewall/tunnel và managed volumes đủ điều kiện, theo ownership manifest/exact IDs.
 5. Thu hồi node enrollment, app/service credentials theo scope, shared-membership và SSH managed key tại đúng giai đoạn. Giữ cleanup transport riêng tới khi xác minh gỡ xong; không xóa key trước khi cần dùng để uninstall.
 6. Xóa active host registration/slot, giải phóng reserve; giữ tombstone/audit/task receipt và backup retention để truy vết. Kiểm chứng peer/cluster vẫn healthy rồi kết thúc Removed.
 
-Chỉ gỡ tài nguyên do QuangIT quản lý và không còn consumer; không rm toàn bộ /www, xóa dịch vụ khác, shared DB/Redis, shared media hay backup còn retention. Shared pool connection/membership theo node được gỡ; không xóa dữ liệu chung mà node khác đang dùng.
+Chỉ gỡ tài nguyên do ISMD5 quản lý và không còn consumer; không rm toàn bộ /www, xóa dịch vụ khác, shared DB/Redis, shared media hay backup còn retention. Shared pool connection/membership theo node được gỡ; không xóa dữ liệu chung mà node khác đang dùng.
 
 Host unreachable: gỡ traffic và revoke access theo khả năng có thể thực hiện từ controller; remote cleanup được giữ **cleanup_pending/unreachable**, không báo Removed sạch. Retry/reconciler tiếp tục khi có kết nối và đúng pinned identity; nếu host identity khác thì dừng để tránh xóa nhầm máy tái cấp phát.
 
-Phạm vi mặc định là decommission QuangIT trên VPS đang có. Việc hủy VM/thuê bao tại nhà cung cấp là integration riêng cần provider API và lựa chọn explicit, không suy ra từ nút gỡ app node.
+Phạm vi mặc định là decommission ISMD5 trên VPS đang có. Việc hủy VM/thuê bao tại nhà cung cấp là integration riêng cần provider API và lựa chọn explicit, không suy ra từ nút gỡ app node.
 
 ## 7. Job engine, an toàn thao tác và UI
 

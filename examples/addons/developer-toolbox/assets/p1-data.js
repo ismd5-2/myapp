@@ -184,11 +184,11 @@
           throw new Error("Unsupported XML node type: " + node.nodeType);
       }
     }
-    return { $format: "quangit-xml-ast-v1", declaration, nodes: [...doc.childNodes].map(n => walk(n, 0)) };
+    return { $format: "ismd5-xml-ast-v1", declaration, nodes: [...doc.childNodes].map(n => walk(n, 0)) };
   }
   function astToXml(value) {
-    if (!object(value) || value.$format !== "quangit-xml-ast-v1" || !Array.isArray(value.nodes))
-      throw new Error("Expected QuangIT XML AST v1 JSON.");
+    if (!object(value) || value.$format !== "ismd5-xml-ast-v1" || !Array.isArray(value.nodes))
+      throw new Error("Expected ISMD5 XML AST v1 JSON.");
     if (typeof global.DOMParser !== "function" || typeof global.XMLSerializer !== "function")
       throw new Error("Browser XML DOM APIs required.");
     const doc = new global.DOMParser().parseFromString("<_placeholder/>", "application/xml");

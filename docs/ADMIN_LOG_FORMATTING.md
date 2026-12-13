@@ -1,4 +1,4 @@
-# QuangIT Admin — Log dễ đọc (vi/en)
+# ISMD5 Admin — Log dễ đọc (vi/en)
 
 ## Phạm vi
 

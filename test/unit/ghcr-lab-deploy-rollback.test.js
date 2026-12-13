@@ -12,7 +12,7 @@ const root = path.resolve(__dirname, "../..");
 const file = path.join(root, "scripts/ci/ghcr-lab-deploy-rollback.sh");
 const workflow = path.join(root, ".github/workflows/portable-build-ghcr.yml");
 const digest = "sha256:" + "a".repeat(64);
-const image = "ghcr.io/isbase64/myapp@" + digest;
+const image = "ghcr.io/example-dev/widget@" + digest;
 const read = p => fs.readFileSync(p, "utf8");
 
 test("lab rollback script is valid bash and refuses to run outside trusted builder", () => {
@@ -25,11 +25,11 @@ test("lab rollback script is valid bash and refuses to run outside trusted build
   assert.notEqual(invalid.status, 0);
   const untrusted = spawnSync("bash", [file, "--digest", digest], {
     encoding: "utf8",
-    env: { ...process.env, GITHUB_REPOSITORY: "fork/myapp", GITHUB_REF: "refs/heads/main" }
+    env: { ...process.env, GITHUB_REPOSITORY: "fork/widget", GITHUB_REF: "refs/heads/main" }
   });
   assert.notEqual(untrusted.status, 0);
   const code = read(file);
-  assert.match(code, /id -un.*quangit-builder/);
+  assert.match(code, /id -un.*ismd5-builder/);
   assert.match(code, /GITHUB_SHA.*TARGET_SHA/);
   assert.match(code, /GITHUB_REF.*refs\/heads\/main/);
   assert.doesNotMatch(code, /SERVER_SSH_KEY|production\.env|docker system prune|docker buildx build|--privileged/);
@@ -106,7 +106,7 @@ test("GHCR build only runs Stage C after actual SHA/digest/cache proofs", () => 
   assert.ok(cache > 0 && drill > cache);
   assert.match(workflowSource, /bash scripts\/ci\/ghcr-lab-deploy-rollback\.sh --digest "\$IMAGE_DIGEST"/);
   assert.match(workflowSource, /packages: write/);
-  assert.match(workflowSource, /quangit-builder/);
+  assert.match(workflowSource, /ismd5-builder/);
   assert.doesNotMatch(workflowSource, /gh workflow run deploy\.yml/);
 });
 

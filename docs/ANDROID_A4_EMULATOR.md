@@ -4,7 +4,7 @@ Historical assisted runs. The new unattended 12/12 PASS, current runner behavior
 
 ## Environment / Môi trường
 
-VPS2 quangit2, isolated branch test/native-a4-20261024. Android Emulator37.2.12.0 (build16428233), official AOSP API35 x86_64 image revision2, KVM acceleration. AVD native-a4-api35 at /opt/ismd5/native-a4/avd/api35; display320×640 at160dpi. One requested virtual CPU; emulator raised guest RAM to2560MiB despite the1024MiB request. Stop the disposable emulator after acceptance to release host memory.
+VPS2 ismd52, isolated branch test/native-a4-20261024. Android Emulator37.2.12.0 (build16428233), official AOSP API35 x86_64 image revision2, KVM acceleration. AVD native-a4-api35 at /opt/ismd5/native-a4/avd/api35; display320×640 at160dpi. One requested virtual CPU; emulator raised guest RAM to2560MiB despite the1024MiB request. Stop the disposable emulator after acceptance to release host memory.
 
 APK: com.ismd5.app, 0.5.1-Morphe, code13, 11,441,455 bytes. SHA-256 d3b187d6abc12bc67c52e40b08738a32ee81e3eb00c9ff476cfdd2a557ed0f16. Signer 8D:85:DB:A6:96:24:48:7C:8E:F8:6B:84:9B:4C:58:F5:1F:72:38:83:31:08:06:2E:EB:89:C5:96:0D:6C:38:60. This patch changes tooling and website DAL only, so it uses the existing byte-verified APK and does not invent a new APK version.
 

@@ -4,7 +4,7 @@ const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const { once } = require("node:events");
 const { execFileSync, spawnSync } = require("node:child_process");
-const { mkdtempSync, rmSync, writeFileSync } = require("node:fs");
+const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require("node:fs");
 const { tmpdir } = require("node:os");
 const path = require("node:path");
 const http = require("node:http");
@@ -12,6 +12,23 @@ const preview = require("../../services/codeEditorPreview");
 const provision = require("../../services/codeEditorPreviewSetup");
 const provisioningConfig = require("../../services/codeEditorPreviewConfig");
 const { createGateway, isSandboxAddress } = require("../../scripts/code-editor-preview-gateway.cjs");
+
+test("host and web preview setup use the same DNS constraints", () => {
+  const target = {
+    adminOrigin: "https://example.org",
+    managedOrigin: "https://preview.example.org",
+    zoneName: "example.org"
+  };
+  assert.equal(provisioningConfig.validTarget(target), true);
+  for (const change of [
+    { managedOrigin: "https://preview.other.org" },
+    { managedOrigin: "https://user@preview.example.org" },
+    { managedOrigin: "http://preview.example.org" },
+    { zoneName: "other.org" },
+    { adminOrigin: "https://example.org/path" }
+  ])
+    assert.equal(provisioningConfig.validTarget({ ...target, ...change }), false);
+});
 
 test("automatic preview DNS is scoped to Production and never overwrites a conflicting record", () => {
   const prod = { NODE_ENV: "production", APP_URL: "https://quangit.pro/" };
@@ -117,7 +134,7 @@ test(
       global $calls;
       $calls++;
       if ($calls === 1) throw new RuntimeException('temporary_connect_failure');
-      return "HTTP/2 403 \r\nX-QuangIT-Preview: gateway\r\nCache-Control: private, no-store";
+      return "HTTP/2 403 \r\nX-ISMD5-Preview: gateway\r\nCache-Control: private, no-store";
     }
     editorPreviewVerifyHttps([]);
     echo $calls;
@@ -168,6 +185,15 @@ test(
         ["-C", dir, "-c", "user.name=Preview test", "-c", "user.email=preview@example.test", ...args],
         { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }
       ).trim();
+    mkdirSync(path.join(dir, "ops"));
+    writeFileSync(
+      path.join(dir, "ops/code-editor-preview-target.json"),
+      JSON.stringify({
+        adminOrigin: "https://example.org",
+        managedOrigin: "https://preview.example.org",
+        zoneName: "example.org"
+      })
+    );
     git("init", "--quiet");
     git("commit", "--quiet", "--allow-empty", "-m", "Preview base");
     const baseSha = git("rev-parse", "HEAD");

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Headless native build smoke; never mounts the release signing directory.
 set -euo pipefail
-ROOT="${ANDROID_BUILDER_ROOT:-/opt/quangit-android}"
+ROOT="${ANDROID_BUILDER_ROOT:-/opt/ismd5-android}"
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMAGE="eclipse-temurin@sha256:5d6042fb8cdc14d614e4e421f52e3211fc5aeadddce44cbf9de8ed37c791f824"
 GRADLE_SHA=20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78
@@ -22,7 +22,7 @@ if (( free_kb < minimum_kb )); then echo "Insufficient free builder disk" >&2; e
 run_java() {
   timeout 1800 docker run --rm --init --cpus 1.5 --memory 2g --memory-swap 3g --pids-limit 256 \
     --cap-drop ALL --security-opt no-new-privileges \
-    -e ANDROID_HOME=/android-sdk -e ANDROID_SDK_ROOT=/android-sdk \
+    -e ISMD5_SITE_HOST -e ISMD5_UPDATE_HOST -e ANDROID_HOME=/android-sdk -e ANDROID_SDK_ROOT=/android-sdk \
     -e GRADLE_USER_HOME=/gradle-cache \
     -v "$ROOT/sdk:/android-sdk:z" -v "$ROOT/gradle-8.13:/gradle:ro,z" \
     -v "$ROOT/debug-home:/root/.android:z" \
@@ -75,8 +75,8 @@ case "${1:-}" in
       /android-sdk/cmdline-tools/latest/bin/apkanalyzer manifest application-id "$apk"
       /android-sdk/cmdline-tools/latest/bin/apkanalyzer manifest min-sdk "$apk"
       /android-sdk/cmdline-tools/latest/bin/apkanalyzer manifest target-sdk "$apk"
-      cp "$apk" /builder/out/quangit-builder-smoke-debug.apk
-      sha256sum /builder/out/quangit-builder-smoke-debug.apk
+      cp "$apk" /builder/out/ismd5-builder-smoke-debug.apk
+      sha256sum /builder/out/ismd5-builder-smoke-debug.apk
       echo "SMOKE_PASS project=$1"' _ "$relative"
     ;;
   native|native-probe)

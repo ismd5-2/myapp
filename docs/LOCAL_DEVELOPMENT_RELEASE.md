@@ -1,4 +1,4 @@
-# Tự sửa mã và phát hành QuangIT
+# Tự sửa mã và phát hành ISMD5
 
 ## Trình chỉnh sửa trong Admin
 
@@ -29,17 +29,17 @@ Tạo một khóa Ed25519 cho máy build và sao chép khóa **công khai** sang
 
 ```bash
 umask 077
-openssl genpkey -algorithm Ed25519 -out /secure/quangit-builder.pem
-openssl pkey -in /secure/quangit-builder.pem -pubout -out /secure/quangit-builder.pub
+openssl genpkey -algorithm Ed25519 -out /secure/ismd5-builder.pem
+openssl pkey -in /secure/ismd5-builder.pem -pubout -out /secure/ismd5-builder.pub
 ```
 
 Commit các thay đổi rồi build. Dùng SHA đầy đủ của bản gốc đã biết; nếu chỉ có
 một commit, truyền SHA của HEAD để chạy nhóm kiểm tra chuẩn.
 
 ```bash
-node scripts/local-release.js build "$(git rev-parse HEAD^)" /srv/quangit-release /secure/quangit-builder.pem
-node scripts/local-release.js verify /srv/quangit-release /secure/quangit-builder.pub
-node scripts/local-release.js load /srv/quangit-release /secure/quangit-builder.pub
+node scripts/local-release.js build "$(git rev-parse HEAD^)" /srv/ismd5-release /secure/ismd5-builder.pem
+node scripts/local-release.js verify /srv/ismd5-release /secure/ismd5-builder.pub
+node scripts/local-release.js load /srv/ismd5-release /secure/ismd5-builder.pub
 ```
 
 Thêm `--clean` cho lần dựng không dùng build cache. Luồng lấy đúng mã đã commit,
@@ -52,15 +52,15 @@ image; dùng quy trình deploy hiện có để thay thế ứng dụng.
 
 ## Kiểm tra qua SSH khi Admin gián đoạn
 
-Chạy từ thư mục Docker Compose của QuangIT. Có thể đặt `QUANGIT_COMPOSE_DIR` nếu
+Chạy từ thư mục Docker Compose của ISMD5. Có thể đặt `ISMD5_COMPOSE_DIR` nếu
 script nằm ở checkout riêng đã xác minh. Với bản cài dùng `compose.json`, đặt
-`QUANGIT_COMPOSE_FILE=compose.json` và truyền `COMPOSE_PROJECT_NAME` nếu dự án
+`ISMD5_COMPOSE_FILE=compose.json` và truyền `COMPOSE_PROJECT_NAME` nếu dự án
 được đặt tên riêng khi cài.
 
 ```bash
-node /opt/quangit/scripts/local-ops.js status
-node /opt/quangit/scripts/local-ops.js ready
-node /opt/quangit/scripts/local-ops.js logs vps-manager 80
+node /opt/ismd5/scripts/local-ops.js status
+node /opt/ismd5/scripts/local-ops.js ready
+node /opt/ismd5/scripts/local-ops.js logs vps-manager 80
 ```
 
 `ready` nhận SHA dự kiến để trả mã lỗi khi bản thực tế lệch. `logs` nhận

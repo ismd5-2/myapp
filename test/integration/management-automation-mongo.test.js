@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 const crypto = require("node:crypto");
-const uri = process.env.QUANGIT_MANAGEMENT_MONGO_URI;
+const uri = process.env.ISMD5_MANAGEMENT_MONGO_URI;
 test(
   "Q1-Q4: scoped leases, durable dispatch, stale targets, immutable rules and uncertain effects",
   { skip: !uri, timeout: 180000 },

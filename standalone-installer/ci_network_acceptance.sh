@@ -4,14 +4,14 @@
 set -Eeuo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 [[ "${GITHUB_REPOSITORY:-}" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$ ]]
-test "${GITHUB_REPOSITORY_ID:-}" = 1414460988
+[[ "${GITHUB_REPOSITORY_ID:-}" =~ ^[1-9][0-9]{0,15}$ ]]
 case "${GITHUB_REF:-}" in
   refs/heads/feat/standalone-installer-core-dryrun|refs/heads/feat/standalone-complete-install|refs/heads/feat/standalone-private-release-permit|refs/heads/feat/standalone-setup-recovery|refs/heads/feat/standalone-private-evidence-transport|refs/heads/feat/standalone-recovery-checkpoint) ;;
   *) exit 3 ;;
 esac
 test "${SOURCE_SHA:-}" = "${GITHUB_SHA:-}"
 [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
-test "$APP_IMAGE" = "quangit-pr310-ci:$SOURCE_SHA"
+test "$APP_IMAGE" = "ismd5-pr310-ci:$SOURCE_SHA"
 test -n "${RUNNER_TEMP:-}"
 legacy=qit-pr310-net-ci-internal
 frontend=qit-pr310-net-ci-frontend

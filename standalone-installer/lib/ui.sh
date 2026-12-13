@@ -9,7 +9,7 @@ show_intro() {
 
 print_plan() {
   local item
-  printf '\n=== QUANGIT STANDALONE · DRY RUN ONLY ===\n'
+  printf '\n=== ISMD5 STANDALONE · DRY RUN ONLY ===\n'
   if ((${#BLOCKERS[@]})); then printf 'Result: BLOCKED\n'; else printf 'Result: PASS\n'; fi
   printf 'Mode: Docker Compose | Domain: %s\n' "$domain"
   printf 'Host: %s %s / %s | aaPanel: %s | Nginx: %s\n' "$OS_ID" "$OS_VERSION" "$ARCH" "$AAPANEL" "$NGINX_KIND"

@@ -10,6 +10,7 @@ const hostKey = ssh.keypair(),
 let server, address, fingerprint;
 const compressionHandshakes = [],
   transferPayload = Buffer.from("verified immutable helper bytes\n".repeat(32768));
+const legacyReads = [];
 const password = "ephemeral-test-secret";
 test.before(async () => {
   server = new Server(
@@ -46,11 +47,20 @@ test.before(async () => {
               stream.write("a".repeat(32) + "\n");
               stream.exit(0);
               stream.end();
-            } else if (info.command === "quangit-fleet inspect") {
+            } else if (info.command === "ismd5-fleet inspect") {
               stream.on("data", () => {});
               stream.on("end", () => {
                 stream.write(JSON.stringify({ machineId: "identity", ready: true }) + "\n");
                 stream.exit(0);
+                stream.end();
+              });
+            } else if (info.command.endsWith(" legacy-read")) {
+              legacyReads.push(info.command);
+              const old = info.command === "quangit-fleet legacy-read";
+              stream.on("data", () => {});
+              stream.on("end", () => {
+                stream.write(JSON.stringify(old ? { ready: true } : { error: { code: "command_not_allowed" } }) + "\n");
+                stream.exit(old ? 0 : 1);
                 stream.end();
               });
             } else if (info.command === "timeout") {
@@ -116,6 +126,13 @@ test("read-only machine preflight precedes installation and structured failures 
   );
   assert.equal((await ssh.call(connection, "inspect")).ready, true);
   await assert.rejects(ssh.call(connection, "invalid"), { code: "host_identity_changed" });
+});
+test("fleet negotiation retains a legacy command only on the verified connection", async () => {
+  const connection = { ...address, fingerprint };
+  for (let i = 0; i < 2; i++) assert.equal((await ssh.call(connection, "legacy-read")).ready, true);
+  assert.deepEqual(legacyReads, ["ismd5-fleet legacy-read", "quangit-fleet legacy-read", "quangit-fleet legacy-read"]);
+  assert.equal(ssh.fleetCommand(connection, "inspect"), "quangit-fleet inspect");
+  assert.equal(ssh.fleetCommand({ ...connection }, "inspect"), "ismd5-fleet inspect");
 });
 test("SSH commands have a deadline, output budget and abort semantics", async () => {
   const client = await ssh.connect({ ...address, fingerprint });

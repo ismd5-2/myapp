@@ -44,11 +44,11 @@ test("mobile branding renders the configured logo, name and translated greeting"
     t: key => key,
     systemData: {
       loggedin: true,
-      dynamicConfig: { site_logo: "/pwa/icon-192.png", site_name: "QuangIT" }
+      dynamicConfig: { site_logo: "/pwa/icon-192.png", site_name: "ISMD5" }
     }
   });
   assert.match(html, /mobile.welcome/);
-  assert.match(html, /QuangIT/);
+  assert.match(html, /ISMD5/);
   assert.match(html, /mobile.more/);
   assert.match(html, /kt_app_sidebar_mobile_toggle/);
   assert.match(html, /type="button"/);

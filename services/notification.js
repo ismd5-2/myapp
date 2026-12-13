@@ -65,7 +65,7 @@ function serialize(item, lang = "vi") {
           }
         : {
             type: "system",
-            name: String(globalThis.configs?.app_name || process.env.APP_NAME || "Application"),
+            name: String(globalThis.configs?.app_name || process.env.APP_NAME || "ISMD5"),
             avatar: globalThis.configs?.site_logo || "/media/logos/logo-2.svg"
           },
     title: item.title || i18n.translate(lang, item.titleKey, item.params),

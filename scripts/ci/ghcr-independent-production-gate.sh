@@ -2,6 +2,7 @@
 # Independent read-only verification of hosted GHCR certificate.
 # No Docker, credentials transport, SSH or production side effects.
 set -Eeuo pipefail
+source "$(dirname "$0")/ghcr-run-context.sh"
 set +x
 umask 077
 die() { echo "GHCR independent production gate BLOCKED: $*" >&2; exit 1; }
@@ -40,12 +41,11 @@ selected=""
 for (( attempt=1; attempt<=polls; attempt++ )); do
   runs="$(gh api "repos/$repo/actions/workflows/ghcr-release-evidence.yml/runs?event=workflow_dispatch&head_sha=$sha&per_page=100")" ||
     die "Independent workflow run discovery failed"
-  selected="$(jq -c --arg sha "$sha" --arg expected "$expected_consumer" --arg owner "${repo%%/*}" '
+  selected="$(jq -c --arg sha "$sha" --arg expected "$expected_consumer" '
     [.workflow_runs[] | select(
       .head_sha == $sha and .head_branch == "main" and
       .event == "workflow_dispatch" and
       .display_title == "GHCR Release Evidence Consumer" and
-      (.actor.login == "github-actions[bot]" or .actor.login == $owner) and
       .status == "completed" and .conclusion == "success" and
       ($expected == "" or (.id | tostring) == $expected)
     )] | sort_by(.id) | last // empty
@@ -54,6 +54,7 @@ for (( attempt=1; attempt<=polls; attempt++ )); do
   if (( attempt < polls )); then sleep "$interval"; fi
 done
 [[ -n "$selected" ]] || die "No completed successful trusted independent consumer"
+ghcr_authorized_run "$repo" "$selected" || die "unverified_actor_or_repository"
 consumer_id="$(jq -r '.id' <<< "$selected")"
 [[ "$consumer_id" =~ ^[1-9][0-9]{0,18}$ ]] || die "Invalid consumer run identity"
 
@@ -72,15 +73,15 @@ jq -e '
   )] | length == 1
 ' <<< "$jobs" >/dev/null || die "Required independent verification steps missing"
 
-proof_dir="$(mktemp -d /tmp/quangit-ghcr-independent-proof.XXXXXXXX)"
+proof_dir="$(mktemp -d /tmp/ismd5-ghcr-independent-proof.XXXXXXXX)"
 chmod 0700 "$proof_dir"
 trap 'rm -rf -- "$proof_dir"' EXIT
-artifact="quangit-ghcr-independent-$sha"
-if ! gh run download "$consumer_id" --repo "$repo" --name "$artifact" --dir "$proof_dir" >/dev/null 2>&1; then
+artifact="ismd5-ghcr-independent-$sha"
+if ! manifest="$(ghcr_download_manifest "$consumer_id" "$repo" "$artifact" "$proof_dir" "ismd5-ghcr-independent.json")"; then
   python3 "$(dirname "$0")/private-release-evidence.py" fetch --kind independent --sha "$sha" \
-    --run-id "$consumer_id" --output "$proof_dir/quangit-ghcr-independent.json" || die "Independent certificate artifact unavailable"
+    --run-id "$consumer_id" --output "$proof_dir/ismd5-ghcr-independent.json" || die "Independent certificate artifact unavailable"
+  manifest="$proof_dir/ismd5-ghcr-independent.json"
 fi
-manifest="$proof_dir/quangit-ghcr-independent.json"
 [[ -f "$manifest" && ! -L "$manifest" ]] || die "Independent certificate file missing"
 jq -e --arg sha "$sha" --arg digest "$digest" \
   --argjson build_id "$build_id" --argjson consumer_id "$consumer_id" '

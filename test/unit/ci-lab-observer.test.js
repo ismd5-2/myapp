@@ -20,7 +20,7 @@ function envelope(value, privateKey = pair.privateKey) {
 function report(changes = {}) {
   return {
     schema: 1,
-    repositoryId: 1414460988,
+    repositoryId: 78102345,
     generatedAt: at,
     labStatus: "offline",
     points: [],
@@ -76,7 +76,7 @@ test("task idempotency and progress projection are stable and bounded", () => {
   const a = ldr.map(item),
     b = ldr.map(item);
   assert.deepEqual(a, b);
-  assert.equal(a.sourceId, "1414460988:drill-1:1");
+  assert.equal(a.sourceId, "78102345:drill-1:1");
   assert.deepEqual(a.progress, { mode: "determinate", completed: 50, total: 100 });
 });
 test("observer disabled or inaccessible is not an optimistic health result", async () => {

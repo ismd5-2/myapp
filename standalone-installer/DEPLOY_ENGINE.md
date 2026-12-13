@@ -1,4 +1,4 @@
-# QuangIT Standalone — Docker Deployment Engine v0.3 Preview
+# ISMD5 Standalone — Docker Deployment Engine v0.3 Preview
 
 **Status: configuration generator and safety gates only. Not an installer. No `--apply`.**
 
@@ -59,7 +59,7 @@ All generated files are `0600`; output directory is `0700`. The tool refuses exi
 
 ### Standalone separation
 
-- Compose project is `quangit-standalone`. Runtime services are `app`, `mongodb`, `mongo-init`, `redis`; there is no `vps-manager`, Fleet agent, update SSH bridge, NFS mount or LB proxy. App binds only to loopback (`127.0.0.1:39080–39099`) in the proposed Compose. MongoDB/Redis are on an internal Docker network with no host-published ports.
+- Compose project is `ismd5-standalone`. Runtime services are `app`, `mongodb`, `mongo-init`, `redis`; there is no `vps-manager`, Fleet agent, update SSH bridge, NFS mount or LB proxy. App binds only to loopback (`127.0.0.1:39080–39099`) in the proposed Compose. MongoDB/Redis are on an internal Docker network with no host-published ports.
 - MongoDB candidate uses keyfile-based replica-set access and separate application credentials. Redis candidate uses an ACL hash and disables the default account. Secrets are unique per preview and must never be committed or included in downloadable ZIPs.
 - aaPanel/Nginx integration remains **preview only**, including port selection. It creates no server blocks or certificates. The included HTTP vhost snippet is **not ready for public authentication traffic**; a later phase must obtain and validate TLS and use create-only aaPanel-compatible integrations with backup, diff, `nginx -t`, reload, and rollback.
 - Named database, upload, addon, custom-code, Redis and backup volumes are isolated. Data rollback must be assessed separately from application image rollback, especially after schema migration.

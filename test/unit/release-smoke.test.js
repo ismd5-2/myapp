@@ -93,6 +93,9 @@ test("P7 release identity and Admin UI are wired into deploy/runtime", () => {
   assert.match(read("package.json"), /release:browser-smoke/);
   assert.match(read(".github/workflows/full-ci.yml"), /Run production public browser smoke/);
   assert.match(read(".github/workflows/full-ci.yml"), /node scripts\/ci-live-reporter\.js browser/);
-  assert.match(read("scripts/ci-live-reporter.js"), /PUBLIC_SMOKE_ORIGIN=https:\/\/quangit\.pro/);
+  assert.match(
+    read("scripts/ci-live-reporter.js"),
+    /PUBLIC_SMOKE_ORIGIN=.*PUBLIC_SMOKE_ORIGIN:\?Production origin required/
+  );
   assert.match(read("scripts/release-smoke.js"), /record-browser-public/);
 });

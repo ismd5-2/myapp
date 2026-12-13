@@ -6,7 +6,7 @@ const { execFileSync } = require("node:child_process");
 const { verifySource } = require("./ci-lab-bootstrap.cjs");
 const cli = require("./ci-lab-r2-cli.cjs");
 const r2 = require("./ci-lab-r2.cjs");
-const REPO_ID = 1414460988;
+const {repositoryId: REPO_ID} = require("./ci-repository.cjs").repositoryContext();
 function check(ok, code) {
   if (!ok) throw Error(code);
 }

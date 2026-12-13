@@ -89,7 +89,7 @@ test(
         const report = async () => {
           const { stdout } = await promisify(execFile)(
             process.execPath,
-            [path.resolve(__dirname, "../../scripts/preflight.js"), "--json", "--env=/tmp/quangit-test-unused-env"],
+            [path.resolve(__dirname, "../../scripts/preflight.js"), "--json", "--env=/tmp/ismd5-test-unused-env"],
             { env: environment }
           );
           return JSON.parse(stdout);

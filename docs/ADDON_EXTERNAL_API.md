@@ -1,10 +1,10 @@
 # API Key cá nhân dành cho addon
 
-Ngày 2026-10-11; phát hành dự kiến QuangIT 1.50.8.
+Ngày 2026-10-11; phát hành dự kiến ISMD5 1.50.8.
 
 ## Quyền truy cập và cách dùng
 
-Tận dụng hệ thống API Key hiện hữu của QuangIT, không tạo kho secrets thứ hai. Người dùng vào **Hồ sơ → Bảo mật → API Keys**, tạo key với scope `addons.invoke`. Mỗi key chỉ được xem **một lần**, có thể xoay/thu hồi; khóa của tài khoản bị khóa cũng bị từ chối.
+Tận dụng hệ thống API Key hiện hữu của ISMD5, không tạo kho secrets thứ hai. Người dùng vào **Hồ sơ → Bảo mật → API Keys**, tạo key với scope `addons.invoke`. Mỗi key chỉ được xem **một lần**, có thể xoay/thu hồi; khóa của tài khoản bị khóa cũng bị từ chối.
 
 Mỗi lần gọi API phải có header `X-API-Key: qit_...`; không đặt key trong query URL. Các tuyến ngoài trình duyệt được bảo vệ đồng thời bởi 4 lớp:
 
@@ -30,7 +30,7 @@ Tạo MP3:
 curl -X POST https://quangit.pro/api/core/v1/addons/ai-voice-studio/speech \
   -H "X-API-Key: qit_YOUR_SECRET" \
   -H "Content-Type: application/json" \
-  -d '{"input":"Xin chào từ QuangIT.","voice":"diem_trinh","speed":1,"response_format":"mp3"}' \
+  -d '{"input":"Xin chào từ ISMD5.","voice":"diem_trinh","speed":1,"response_format":"mp3"}' \
   --output voice.mp3
 ```
 
@@ -44,7 +44,7 @@ OpenAPI tổng hợp: `GET /api/core/openapi.json`.
 
 ## Deploy và kiểm chứng
 
-- VPS2: cập nhật `/opt/quangit-tts/api.py` theo `ops/kokoro-vi/api.py`, rebuild riêng `docker compose up -d --build api`; xác nhận tạo MP3/WAV dài qua tunnel, rollback được bản file cũ.
+- VPS2: cập nhật `/opt/ismd5-tts/api.py` theo `ops/kokoro-vi/api.py`, rebuild riêng `docker compose up -d --build api`; xác nhận tạo MP3/WAV dài qua tunnel, rollback được bản file cũ.
 - VPS1: triển khai core mới qua Fast CI + release pipeline theo SHA, không chạy Full CI trừ khi chủ repo yêu cầu.
 - Addon `ai-voice-studio` cần được nâng từ 1.0.0 lên 1.1.0 qua installer chuẩn từ ZIP ví dụ, không sửa trực tiếp package immutable trong Mongo.
 - Smoke trên API key thật: scope thiếu 403, key sai 401, chưa bật addon 403, role không đủ 404, tạo âm thanh 200, thoát user disabled; UI Metronic trên mobile.

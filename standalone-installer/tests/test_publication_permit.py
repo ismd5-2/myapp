@@ -10,6 +10,8 @@ import sys
 import tempfile
 import unittest
 
+import repository_fixture  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import publication_permit as permit
 
@@ -65,9 +67,9 @@ class PublicationPermitTest(unittest.TestCase):
 
     def test_prior_slug_or_different_repository_id_cannot_reuse_a_real_signature(self):
         for key, value in (
-            ("repository", "issha-1/myapp"),
-            ("repositoryId", "1414460989"),
-            ("repositoryId", 1414460988),
+            ("repository", "prior-org/widget"),
+            ("repositoryId", "78102346"),
+            ("repositoryId", 78102345),
         ):
             with self.subTest(key=key, value=value), self.assertRaises(permit.PermitError):
                 self.verify(self.envelope({**self.statement, key: value}))
@@ -84,7 +86,7 @@ class PublicationPermitTest(unittest.TestCase):
             ("baseImage", self.inputs[1][:-1] + "e"),
             ("mongodb", self.inputs[2][:-1] + "e"),
             ("redis", self.inputs[3][:-1] + "e"),
-            ("repository", "fork/myapp"),
+            ("repository", "fork/widget"),
             ("distributionHost", "lab.quangit.pro"),
             ("workflow", permit.WORKFLOW.replace("main", "other")),
         ]:

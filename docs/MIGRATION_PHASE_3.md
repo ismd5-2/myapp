@@ -9,7 +9,7 @@ Pages / Content / Section / Modal / AJAX navigation.
 - Added fragment registry/allowlist for sections and modals.
 - Added `/api/fragments/section/:type/:action` and `/api/fragments/modal/:type/:action` GET endpoints.
 - Added POST compatibility endpoints `/api/fragments/section` and `/api/fragments/modal` for old-style calls/payloads.
-- Added frontend `QuangIT.loadSection()` and `QuangIT.loadModal()`.
+- Added frontend `ISMD5.loadSection()` and `ISMD5.loadModal()`.
 - Added legacy aliases `App.loadPage`, `App.loadHtml`, `App.loadModal` to ease migration of old views.
 - Dynamic modals are mounted in `#app-modal-host` and removed after close.
 - Fragment POSTs use Phase 2 CSRF protection through `apiFetch`.

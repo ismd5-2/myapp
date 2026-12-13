@@ -17,6 +17,8 @@ import unittest
 import urllib.request
 from unittest.mock import patch, MagicMock
 
+import repository_fixture  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import install_session as session
 import https_ingress as ingress
@@ -27,7 +29,7 @@ SHA = "a" * 40
 
 class SessionTest(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="quangit-session-test-")
+        self.temp = tempfile.TemporaryDirectory(prefix="ismd5-session-test-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.statement = {"commit": SHA, "zipSha256": "b" * 64}
@@ -71,7 +73,7 @@ class SessionTest(unittest.TestCase):
         with patch.object(session.os, "geteuid", return_value=1000), self.assertRaises(session.SessionError):
             session.install(self.statement, self.archive, "lab.example.com")
         with patch.object(session.os, "geteuid", return_value=0), patch.dict(
-            os.environ, {"QUANGIT_INSTALLER_TESTING": "1"}
+            os.environ, {"ISMD5_INSTALLER_TESTING": "1"}
         ), self.assertRaises(session.SessionError):
             session.install(self.statement, self.archive, "lab.example.com")
 
@@ -181,7 +183,7 @@ class SessionTest(unittest.TestCase):
         get.assert_called_once()
 
     def test_created_marker_is_private_and_conflicting_marker_is_preserved(self):
-        parent = self.root / "etc/quangit"
+        parent = self.root / "etc/ismd5"
         parent.parent.mkdir()
         marker = parent / "standalone-lab.marker"
         with patch.object(
@@ -199,7 +201,7 @@ class SessionTest(unittest.TestCase):
 
 class IngressTest(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="quangit-ingress-test-")
+        self.temp = tempfile.TemporaryDirectory(prefix="ismd5-ingress-test-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
         self.configs, self.units, self.renewal = (self.root / name for name in ("conf", "units", "renewal"))
@@ -248,7 +250,7 @@ class IngressTest(unittest.TestCase):
             ingress.domain_is_owned("lab.example.com", "server_name ~^.+\\.example\\.com$;")
 
     def test_conflicting_site_is_never_replaced(self):
-        site = self.configs / "quangit-standalone.conf"
+        site = self.configs / "ismd5-standalone.conf"
         site.write_bytes(b"other owner")
         with patch.object(ingress.os, "geteuid", return_value=0), patch.object(
             ingress, "ensure_packages"
@@ -329,14 +331,14 @@ class IngressTest(unittest.TestCase):
             if fail:
                 with self.assertRaises(session.SessionError):
                     self.install()
-                self.assertFalse((self.configs / "quangit-standalone.conf").exists())
+                self.assertFalse((self.configs / "ismd5-standalone.conf").exists())
                 self.assertTrue((self.state / "private/failure.json").exists())
             else:
                 report = self.install()
                 self.assertTrue(report["publicExactShaReadiness"])
-                self.assertTrue((self.units / "quangit-standalone-cert-renew.timer").is_file())
+                self.assertTrue((self.units / "ismd5-standalone-cert-renew.timer").is_file())
                 self.assertEqual((self.state / "acme").stat().st_mode & 0o777, 0o755)
-                site = self.configs / "quangit-standalone.conf"
+                site = self.configs / "ismd5-standalone.conf"
                 self.assertIn(b"include " + os.fsencode(self.state / "acme" / real_ip.INCLUDE) + b";", site.read_bytes())
                 self.assertIn(b"proxy_set_header X-Forwarded-For $remote_addr;", site.read_bytes())
                 with patch.object(ingress.os, "geteuid", return_value=os.getuid()):
@@ -361,7 +363,7 @@ class CloudflareRealIpTest(unittest.TestCase):
         self.addCleanup(temp.cleanup)
         root = Path(temp.name)
         self.state = root / "state"
-        self.site = root / "quangit-standalone.conf"
+        self.site = root / "ismd5-standalone.conf"
         self.private = self.state / "private"
         self.private.mkdir(parents=True, mode=0o700)
         self.include = self.state / "acme" / real_ip.INCLUDE
@@ -493,7 +495,7 @@ class SelinuxPolicyTest(unittest.TestCase):
                 declaration = source.read_text().split(";", 1)[0].split()
                 self.assertEqual(declaration, ["module", Path(args[-2]).stem, "1.0"])
                 policy = source.read_text()
-                self.assertIn("allow httpd_t quangit_standalone_port_t:tcp_socket name_connect;", policy)
+                self.assertIn("allow httpd_t ismd5_standalone_port_t:tcp_socket name_connect;", policy)
                 self.assertNotIn("unreserved_port_t", policy)
             return b""
 
@@ -506,7 +508,7 @@ class SelinuxPolicyTest(unittest.TestCase):
             ["getenforce", "semodule", "checkmodule", "semodule_package", "semodule", "semanage"],
         )
         self.assertEqual(
-            commands[-1], ["semanage", "port", "-a", "-t", "quangit_standalone_port_t", "-p", "tcp", "39080"]
+            commands[-1], ["semanage", "port", "-a", "-t", "ismd5_standalone_port_t", "-p", "tcp", "39080"]
         )
         self.assertFalse(any(a[0] in ("setenforce", "setsebool") for a in commands))
 

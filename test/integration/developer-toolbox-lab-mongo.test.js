@@ -8,7 +8,7 @@ const mongoose = require("mongoose");
 const { ZipFile } = require("yazl");
 const uri = process.env.TOOLBOX_LAB_MONGO_URI || "";
 const isolated =
-  /^mongodb:\/\/127\.0\.0\.1:37439\/quangit_toolbox_lab\?replicaSet=qit-toolbox-rs&directConnection=true$/.test(uri);
+  /^mongodb:\/\/127\.0\.0\.1:37439\/ismd5_toolbox_lab\?replicaSet=qit-toolbox-rs&directConnection=true$/.test(uri);
 
 async function updateArchive(parsed) {
   const zip = new ZipFile();

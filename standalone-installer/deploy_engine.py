@@ -22,7 +22,26 @@ import tempfile
 from distribution import (COMMIT_RE, DistributionError, IMAGE_NAMES,
                           OCI_REF_RE, SHA_RE, reject_unsafe_target, runtime_images, selected_images)
 
-PROJECT = "quangit-standalone"
+PROJECT = "ismd5-standalone"
+LEGACY_PROJECT = "quangit-standalone"
+PROJECTS = (PROJECT, LEGACY_PROJECT)
+
+
+def installed_project(root=Path("/")):
+    """Keep existing project names, volumes and database accounts together."""
+    found = [name for name in PROJECTS if os.path.lexists(root / "srv" / name)]
+    if len(found) > 1:
+        raise DeployPlanError("Two Standalone installation roots exist; select the original before recovery")
+    return found[0] if found else PROJECT
+
+
+def project_name(plan):
+    name = plan.get("project", PROJECT)
+    if name not in PROJECTS:
+        raise DeployPlanError("Unknown Standalone project")
+    return name
+
+
 PORT_LO = 39080
 PORT_HI = 39099
 FQDN_RE = re.compile(r"^[a-z0-9.-]{1,253}$")
@@ -179,43 +198,46 @@ server {
 """ % (domain, port)
 
 
-def mongo_bootstrap() -> str:
+def mongo_bootstrap(project=PROJECT) -> str:
+    namespace = project_name({"project": project}).split("-", 1)[0]
     return """// Preview only: one-node replica set initialization, requires smoke test on a fresh isolated Docker host.
 const admin = db.getSiblingDB('admin');
 if (!admin.auth('root', process.env.QIT_MONGO_ROOT_PASSWORD)) throw Error('Mongo root authentication failed');
 const hello = admin.hello();
-if (hello.setName && hello.setName !== 'quangit-standalone-rs') throw Error('Unexpected replica set');
+if (hello.setName && hello.setName !== 'ismd5-standalone-rs') throw Error('Unexpected replica set');
 try {
   const result = admin.runCommand({ replSetGetStatus: 1 });
-  if (!result.ok && result.code === 94) rs.initiate({ _id: 'quangit-standalone-rs', members: [{ _id: 0, host: 'mongodb:27017' }] });
+  if (!result.ok && result.code === 94) rs.initiate({ _id: 'ismd5-standalone-rs', members: [{ _id: 0, host: 'mongodb:27017' }] });
   else if (!result.ok) throw Error('Unexpected replica-set status');
 } catch (e) {
   if (e.code !== 94) throw e;
-  rs.initiate({ _id: 'quangit-standalone-rs', members: [{ _id: 0, host: 'mongodb:27017' }] });
+  rs.initiate({ _id: 'ismd5-standalone-rs', members: [{ _id: 0, host: 'mongodb:27017' }] });
 }
 for (let i=0; i<60 && !admin.hello().isWritablePrimary; i++) sleep(1000);
 if (!admin.hello().isWritablePrimary) throw Error('Mongo primary not ready');
-const appDb = db.getSiblingDB('quangit');
-if (!appDb.getUser('quangit')) {
-  appDb.createUser({ user: 'quangit', pwd: process.env.QIT_MONGO_APP_PASSWORD,
-                    roles: [{ role: 'readWrite', db: 'quangit' }, { role: 'dbAdmin', db: 'quangit' }] });
+const appDb = db.getSiblingDB('ismd5');
+if (!appDb.getUser('ismd5')) {
+  appDb.createUser({ user: 'ismd5', pwd: process.env.QIT_MONGO_APP_PASSWORD,
+                    roles: [{ role: 'readWrite', db: 'ismd5' }, { role: 'dbAdmin', db: 'ismd5' }] });
 }
 print('Standalone Mongo bootstrap completed');
-"""
+""".replace("ismd5", namespace)
 
 
 def build_compose(plan: dict) -> dict:
     images = plan["release"]["imageDigests"]
     port = plan["appBinding"].split(":")[-1]
     log = {"driver": "json-file", "options": {"max-size": "10m", "max-file": "3"}}
+    project = project_name(plan)
+    namespace = project.split("-", 1)[0]
     return {
-        "name": PROJECT,
+        "name": project,
         "services": {
             "mongodb": {
                 "image": images["mongodb"], "restart": "unless-stopped", "logging": log,
                 "entrypoint": ["/bin/bash", "-ec"],
-                "command": ["cp /run/secrets/mongo-keyfile /data/configdb/standalone-keyfile && chown mongodb:mongodb /data/configdb/standalone-keyfile && chmod 400 /data/configdb/standalone-keyfile && cp /run/secrets/mongo-root-password /run/quangit-mongo-secrets/root-password && chown mongodb:mongodb /run/quangit-mongo-secrets /run/quangit-mongo-secrets/root-password && chmod 0700 /run/quangit-mongo-secrets && chmod 0400 /run/quangit-mongo-secrets/root-password && export MONGO_INITDB_ROOT_PASSWORD_FILE=/run/quangit-mongo-secrets/root-password && exec docker-entrypoint.sh mongod --replSet quangit-standalone-rs --bind_ip_all --keyFile /data/configdb/standalone-keyfile"],
-                "tmpfs": ["/run/quangit-mongo-secrets:rw,noexec,nosuid,nodev,mode=0700,size=65536"],
+                "command": ["cp /run/secrets/mongo-keyfile /data/configdb/standalone-keyfile && chown mongodb:mongodb /data/configdb/standalone-keyfile && chmod 400 /data/configdb/standalone-keyfile && cp /run/secrets/mongo-root-password /run/ismd5-mongo-secrets/root-password && chown mongodb:mongodb /run/ismd5-mongo-secrets /run/ismd5-mongo-secrets/root-password && chmod 0700 /run/ismd5-mongo-secrets && chmod 0400 /run/ismd5-mongo-secrets/root-password && export MONGO_INITDB_ROOT_PASSWORD_FILE=/run/ismd5-mongo-secrets/root-password && exec docker-entrypoint.sh mongod --replSet ismd5-standalone-rs --bind_ip_all --keyFile /data/configdb/standalone-keyfile".replace("ismd5", namespace)],
+                "tmpfs": ["/run/ismd5-mongo-secrets:rw,noexec,nosuid,nodev,mode=0700,size=65536".replace("ismd5", namespace)],
                 "environment": {"MONGO_INITDB_ROOT_USERNAME": "root", "MONGO_INITDB_ROOT_PASSWORD_FILE": "/run/secrets/mongo-root-password"},
                 "volumes": ["mongo_data:/data/db", "mongo_config:/data/configdb"],
                 "secrets": ["mongo-keyfile", "mongo-root-password"],
@@ -226,8 +248,8 @@ def build_compose(plan: dict) -> dict:
             "mongo-init": {
                 "image": images["mongodb"], "restart": "no", "logging": log,
                 "entrypoint": ["/bin/bash", "-ec"],
-                "command": ["export QIT_MONGO_ROOT_PASSWORD=\"$(cat /run/secrets/mongo-root-password)\" QIT_MONGO_APP_PASSWORD=\"$(cat /run/secrets/mongo-app-password)\"; for i in $$(seq 1 40); do if mongosh --norc --quiet --host mongodb /opt/quangit/mongo-bootstrap.js; then exit 0; fi; sleep 2; done; exit 1"],
-                "volumes": ["./mongo-bootstrap.js:/opt/quangit/mongo-bootstrap.js:ro"],
+                "command": ["export QIT_MONGO_ROOT_PASSWORD=\"$(cat /run/secrets/mongo-root-password)\" QIT_MONGO_APP_PASSWORD=\"$(cat /run/secrets/mongo-app-password)\"; for i in $$(seq 1 40); do if mongosh --norc --quiet --host mongodb /opt/ismd5/mongo-bootstrap.js; then exit 0; fi; sleep 2; done; exit 1".replace("ismd5", namespace)],
+                "volumes": ["./mongo-bootstrap.js:/opt/ismd5/mongo-bootstrap.js:ro".replace("ismd5", namespace)],
                 "secrets": ["mongo-root-password", "mongo-app-password"], "networks": ["backend"],
                 "depends_on": {"mongodb": {"condition": "service_healthy"}},
                 "security_opt": ["no-new-privileges:true"]
@@ -241,7 +263,7 @@ def build_compose(plan: dict) -> dict:
                 "command": ["chown redis:redis /data && chmod 0700 /data && cp /run/secrets/redis-acl /data/standalone-redis.acl && chown redis:redis /data/standalone-redis.acl && chmod 600 /data/standalone-redis.acl && exec docker-entrypoint.sh redis-server --appendonly yes --aclfile /data/standalone-redis.acl"],
                 "secrets": ["redis-acl", "redis-password"], "volumes": ["redis_data:/data"], "networks": ["backend"],
                 "security_opt": ["no-new-privileges:true"],
-                "healthcheck": {"test": ["CMD-SHELL", "redis-cli --no-auth-warning --user quangit -a \"$$(cat /run/secrets/redis-password)\" ping | grep -qx PONG"],
+                "healthcheck": {"test": ["CMD-SHELL", "redis-cli --no-auth-warning --user ismd5 -a \"$$(cat /run/secrets/redis-password)\" ping | grep -qx PONG".replace("ismd5", namespace)],
                                 "interval": "10s", "timeout": "5s", "retries": 6}
             },
             "app": {
@@ -279,13 +301,13 @@ def generate_secrets(domain: str) -> dict[str, bytes]:
     redis_hash = hashlib.sha256(redis_password.encode()).hexdigest()
     # URL-safe secrets need no percent escaping in Mongo/Redis URLs.
     app_env = {
-        "NODE_ENV": "production", "HOST": "0.0.0.0", "PORT": "3000", "APP_NAME": "Application",
+        "NODE_ENV": "production", "HOST": "0.0.0.0", "PORT": "3000", "APP_NAME": "ISMD5",
         "APP_URL": "https://" + domain, "TRUST_PROXY": "1", "VPS_FLEET_PRIMARY": "false",
         "CLUSTER_EXPECTED_NODES": "1", "CACHE_DRIVER": "redis", "REALTIME_DRIVER": "redis",
         "RATE_LIMIT_STORE": "redis", "RATE_LIMIT_FAIL_CLOSED": "true",
-        "MONGO_URI": f"mongodb://quangit:{app_password}@mongodb:27017/quangit?authSource=quangit&replicaSet=quangit-standalone-rs",
-        "REDIS_URL": f"redis://quangit:{redis_password}@redis:6379",
-        "REDIS_PREFIX": "quangit-standalone", "JWT_SECRET": secrets.token_urlsafe(48),
+        "MONGO_URI": f"mongodb://ismd5:{app_password}@mongodb:27017/ismd5?authSource=ismd5&replicaSet=ismd5-standalone-rs",
+        "REDIS_URL": f"redis://ismd5:{redis_password}@redis:6379",
+        "REDIS_PREFIX": "ismd5-standalone", "JWT_SECRET": secrets.token_urlsafe(48),
         "TOTP_ENCRYPTION_KEY": secrets.token_hex(32)
     }
     return {
@@ -294,7 +316,7 @@ def generate_secrets(domain: str) -> dict[str, bytes]:
         "secrets/mongo-app-password": app_password.encode(),
         "secrets/mongo-keyfile": base64.b64encode(secrets.token_bytes(96)),
         "secrets/redis-password": redis_password.encode(),
-        "secrets/redis.acl": f"user default off\nuser quangit on #{redis_hash} ~* resetchannels &quangit-standalone:realtime:cluster +@all\n".encode()
+        "secrets/redis.acl": f"user default off\nuser ismd5 on #{redis_hash} ~* resetchannels &ismd5-standalone:realtime:cluster +@all\n".encode()
     }
 
 
@@ -302,7 +324,7 @@ def prepare(plan: dict, output: Path) -> None:
     reject_unsafe_target(output)
     if output.parent.stat().st_mode & 0o002:
         raise DeployPlanError("World-writable parent directory is not permitted")
-    with tempfile.TemporaryDirectory(prefix=".quangit-compose-", dir=output.parent) as temp:
+    with tempfile.TemporaryDirectory(prefix=".ismd5-compose-", dir=output.parent) as temp:
         work = Path(temp) / "payload"
         work.mkdir(mode=0o700)
         contents = {

@@ -21,11 +21,11 @@ staged=$(mktemp -d "$dest_parent/.ci-observer-bundle.XXXXXX")
 trap 'rm -rf -- "$staged"' EXIT
 files=(
   ops/ci-required-suites.json
-  ops/systemd/ci-admission/quangit-ci-event-receiver.service
-  ops/systemd/ci-admission/quangit-ci-event-scheduler.service
-  ops/systemd/ci-admission/quangit-ci-event-scheduler.timer
-  ops/systemd/ci-admission/observer/quangit-ci-event-receiver.service.d/observer.conf
-  ops/systemd/ci-admission/observer/quangit-ci-event-scheduler.service.d/observer.conf
+  ops/systemd/ci-admission/ismd5-ci-event-receiver.service
+  ops/systemd/ci-admission/ismd5-ci-event-scheduler.service
+  ops/systemd/ci-admission/ismd5-ci-event-scheduler.timer
+  ops/systemd/ci-admission/observer/ismd5-ci-event-receiver.service.d/observer.conf
+  ops/systemd/ci-admission/observer/ismd5-ci-event-scheduler.service.d/observer.conf
   scripts/ci-admission-event.cjs
   scripts/ci-admission-receiver.cjs
   scripts/ci-admission-receipts.cjs
@@ -39,6 +39,7 @@ files=(
   scripts/ci-observer-context.cjs
   scripts/setup-ci-observer-ssh.py
   scripts/ci-public-source.cjs
+  scripts/ci-repository.cjs
   scripts/ci-required-suites.cjs
   scripts/ci-workflow-scope.js
   scripts/production-app.php
@@ -47,6 +48,7 @@ files=(
   scripts/production-updates.php
   scripts/verify-release-evidence.php
   services/ciCoordinator.js
+  services/githubRepository.js
 )
 git -C "$repo" archive "$sha" -- "${files[@]}" | tar -x --no-same-owner --no-same-permissions -C "$staged"
 printf '%s\n' "$sha" > "$staged/source-sha"

@@ -133,7 +133,7 @@ test("fresh signed CI and LDR observations persist independently and stale files
   const iso = new Date(now * 1000).toISOString();
   const report = {
     schema: 1,
-    repositoryId: 1414460988,
+    repositoryId: 78102345,
     generatedAt: iso,
     labStatus: "offline",
     points: [],
@@ -153,9 +153,9 @@ test("fresh signed CI and LDR observations persist independently and stale files
   };
   const snapshot = {
     schema: 1,
-    repositoryId: 1414460988,
+    repositoryId: 78102345,
     observedAt: now,
-    source: "quangit-ci-coordinator",
+    source: "ismd5-ci-coordinator",
     queue: [
       {
         key: "123:2",

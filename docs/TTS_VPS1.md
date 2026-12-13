@@ -1,13 +1,13 @@
-# Kokoro cùng máy QuangIT
+# Kokoro cùng máy ISMD5
 
 Ngày 2026-10-11; core 1.50.10 / AI Voice Studio 1.2.1. VPS1 103.173.226.136 có khoảng 1,8 GiB RAM; provider CPU/ONNX trước đây chạy trên VPS2 160.250.180.38. Không liên quan R8/HA.
 
 ## Cấu hình
 
-Dùng Compose riêng từ ops/kokoro-vi tại /opt/quangit-tts, giữ vendor, cache, jobs, .env và RELEASE_SHA. Không commit token/model/audio. Trên máy ít RAM, thêm swap riêng 2 GiB (chmod 600, mkswap/swapon, khai báo /etc/fstab), kiểm free/df trước; swap giảm nguy cơ OOM nhưng không thay RAM cho throughput. Profile VPS1 trong .env provider:
+Dùng Compose riêng từ ops/kokoro-vi tại /opt/ismd5-tts, giữ vendor, cache, jobs, .env và RELEASE_SHA. Không commit token/model/audio. Trên máy ít RAM, thêm swap riêng 2 GiB (chmod 600, mkswap/swapon, khai báo /etc/fstab), kiểm free/df trước; swap giảm nguy cơ OOM nhưng không thay RAM cho throughput. Profile VPS1 trong .env provider:
 
 ```dotenv
-KOKORO_IMAGE=quangit-kokoro-vi-api:1.50.10
+KOKORO_IMAGE=ismd5-kokoro-vi-api:1.50.10
 KOKORO_BIND=172.17.0.1
 KOKORO_PORT=18988
 KOKORO_CPUS=0.75
@@ -17,7 +17,7 @@ KOKORO_MEMSWAP_LIMIT=2400m
 KOKORO_API_TOKEN=<giữ token cũ>
 ```
 
-Kiểm Docker host gateway thực tế trước khi chọn bind; không bind 0.0.0.0. App .env giữ KOKORO_VI_URL=http://host.docker.internal:18988 và token cũ, không cần đổi owner mappings MongoDB. Base Compose mặc định localhost:8888, 2 CPU, 2700m RAM/swap cho máy riêng; không mặc định dùng profile VPS1 khi cài máy khác. Sau khi chuyển thành công, disable quangit-kokoro-tunnel.service.
+Kiểm Docker host gateway thực tế trước khi chọn bind; không bind 0.0.0.0. App .env giữ KOKORO_VI_URL=http://host.docker.internal:18988 và token cũ, không cần đổi owner mappings MongoDB. Base Compose mặc định localhost:8888, 2 CPU, 2700m RAM/swap cho máy riêng; không mặc định dùng profile VPS1 khi cài máy khác. Sau khi chuyển thành công, disable ismd5-kokoro-tunnel.service.
 
 Image phải có api.py/jobs.py đúng bản release; có thể docker save/load image đã kiểm chứng từ máy cũ và tag 1.50.10, hoặc build từ source/vendor tương ứng. Chạy docker compose up -d --no-build api để tránh build nặng đồng thời với core deploy. Giới hạn log 3 x 10 MB, graceful stop 30 giây.
 

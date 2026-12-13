@@ -127,9 +127,9 @@ test("production workflow is dispatched once after Quangpro for the exact verifi
   assert.equal(queue.split("gh workflow run deploy.yml").length, 2);
   assert.ok(queue.includes('-f sha="$TARGET_SHA" -f source=auto'));
   assert.ok(queue.includes("needs: lab"));
-  assert.match(workflow, /git show "\$QUANGIT_CI_VERIFIED_SHA:deploy\.sh"/);
-  assert.match(workflow, /--target "\$QUANGIT_CI_VERIFIED_SHA"/);
-  assert.match(workflow, /mktemp \/tmp\/quangit-deploy/);
+  assert.match(workflow, /git show "\$ISMD5_CI_VERIFIED_SHA:deploy\.sh"/);
+  assert.match(workflow, /--target "\$ISMD5_CI_VERIFIED_SHA"/);
+  assert.match(workflow, /mktemp \/tmp\/ismd5-deploy/);
   assert.doesNotMatch(workflow, /git reset --hard origin\/main/);
 });
 

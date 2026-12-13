@@ -9,7 +9,7 @@ const r2 = require("./ci-lab-r2.cjs");
 const cli = require("./ci-lab-r2-cli.cjs");
 const { catalogPlan } = require("./ci-lab-policy.cjs");
 const { acquireLock } = require("./ci-lab-observer-lock.cjs");
-const REPO = 1414460988;
+const {repositoryId: REPO} = require("./ci-repository.cjs").repositoryContext();
 const MAX_AGE = 5 * 60 * 1000;
 function check(ok, code) {
   if (!ok) throw Error(code);

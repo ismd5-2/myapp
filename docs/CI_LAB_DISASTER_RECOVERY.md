@@ -36,7 +36,7 @@ Observed on quangpro 2026-11-27 ICT: Ubuntu 24.04.5 LTS x86_64, 6 vCPU,
 7951 MiB RAM, about 5126 MiB available, 74 GiB reported free disk. These are
 point-in-time observations, not a capacity reservation. Admission lifecycle
 status: inactive, no overlay, no journal. Existing runner services and
-quangit-ci-mongo-fixture.service are enabled. Their service names still
+ismd5-ci-mongo-fixture.service are enabled. Their service names still
 contain an earlier repository owner; do not hardcode these names in recovery.
 Desktop Commander, Docker and lab standalone certificate renewal also appear
 in service inventory.
@@ -44,12 +44,12 @@ in service inventory.
 | Observed location / asset | Approximate size | Recovery disposition |
 | --- | --- | --- |
 | GitHub candidate: 744 Test Registry paths | tracked source | exact commit + registry validation |
-| /opt/quangit-ci | 203 MiB | reproducible toolchains + version/checksum manifest |
-| /srv/quangit-ci | 3.9 GiB | inspect/classify approved configuration, evidence and fixtures; no blind archive |
-| /var/lib/quangit-ci-admission | 2.3 GiB | reproducible base/ISO, proxy, cloud-init templates, lifecycle; exclude keys and transient state |
-| /home/quangit-runner/browsers | 263 MiB | pinned browser download and checksum; optional cache |
-| /home/quangit-runner/ci-lifecycle-validation.lKpdum | 241 MiB | tracked source is rebuildable; logs only if explicitly retained |
-| /srv/quangit-repo-ci-fix-20261124 | 151 MiB | audit branch/commit/untracked state before classifying; no automatic upload |
+| /opt/ismd5-ci | 203 MiB | reproducible toolchains + version/checksum manifest |
+| /srv/ismd5-ci | 3.9 GiB | inspect/classify approved configuration, evidence and fixtures; no blind archive |
+| /var/lib/ismd5-ci-admission | 2.3 GiB | reproducible base/ISO, proxy, cloud-init templates, lifecycle; exclude keys and transient state |
+| /home/ismd5-runner/browsers | 263 MiB | pinned browser download and checksum; optional cache |
+| /home/ismd5-runner/ci-lifecycle-validation.lKpdum | 241 MiB | tracked source is rebuildable; logs only if explicitly retained |
+| /srv/ismd5-repo-ci-fix-20261124 | 151 MiB | audit branch/commit/untracked state before classifying; no automatic upload |
 | Docker lab containers and volumes | not measured | inventory per fixture, rebuild disposable fixtures; logical backup only for approved persistent data |
 
 Current Docker inventory includes shared Mongo/Redis test fixtures and older
@@ -135,9 +135,9 @@ no production side effects. No force override of CI or deployment gates.
 
 ## 6. Activation dependency and rollout order
 
-1. Freeze all new readiness flags at absent/false: QUANGIT_ADMISSION_RUNNER_READY,
-   QUANGIT_UI_LAB_READY, QUANGIT_ISOLATED_FULL_CI_READY and
-   QUANGIT_ADMISSION_SHADOW_READY. Existing runner and production behavior
+1. Freeze all new readiness flags at absent/false: ISMD5_ADMISSION_RUNNER_READY,
+   ISMD5_UI_LAB_READY, ISMD5_ISOLATED_FULL_CI_READY and
+   ISMD5_ADMISSION_SHADOW_READY. Existing runner and production behavior
    unchanged. A GitHub Free private repo lacks enforceable branch protection;
    do not claim an internal gate prevents all administrative merges.
 2. Implement LDR-01..07 and finish existing Admission lifecycle registration

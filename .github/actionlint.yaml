@@ -1,0 +1,6 @@
+self-hosted-runner:
+  labels:
+    - ismd5-admission-isolated
+    - ismd5-builder
+    - ismd5-full-ci-isolated
+    - ismd5-ui-isolated

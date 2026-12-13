@@ -32,14 +32,14 @@ esac
 set -eu
 test "$1" = /www/server/app-update/verify-release-ci.php
 test "$2" = "$MIGRATION_TEST_SHA"
-test "$UPDATE_GITHUB_REPOSITORY" = ismd5/myapp
+test "$UPDATE_GITHUB_REPOSITORY" = previous-team/widget
 test "$(cat "$UPDATE_GITHUB_TOKEN_FILE")" = fixture-token-kept-private
 printf '%s\\n' verifier >> "$MIGRATION_TEST_LOG"
 test "${"${MIGRATION_TEST_CI_FAIL:-0}"}" = 0
 `,
     python3: `#!/bin/bash
 set -eu
-test "$UPDATE_GITHUB_REPOSITORY" = ismd5/myapp
+test "$UPDATE_GITHUB_REPOSITORY" = previous-team/widget
 test "$4" = --preflight
 printf '%s\\n' controller >> "$MIGRATION_TEST_LOG"
 `
@@ -59,7 +59,7 @@ printf '%s\\n' controller >> "$MIGRATION_TEST_LOG"
       env: {
         ...process.env,
         PATH: bin + path.delimiter + process.env.PATH,
-        UPDATE_GITHUB_REPOSITORY: "ismd5/myapp",
+        UPDATE_GITHUB_REPOSITORY: "previous-team/widget",
         UPDATE_GITHUB_TOKEN_FILE: tokenFile,
         MIGRATION_TEST_SHA: sha,
         MIGRATION_TEST_LOG: log,
@@ -84,29 +84,30 @@ test("reviewed deployment migrates only the exact legacy SSH origin and preserve
     return r.stdout.trim();
   }
   git("init", "-q");
-  git("remote", "add", "origin", "git@github-quangit-aws:ismd5/myapp.git");
-  const target = "git@github-quangit-aws:issha4/myapp.git";
+  git("remote", "add", "origin", "git@github-quangit-aws:previous-team/widget.git");
+  const target = "git@github-quangit-aws:previous-user/widget.git";
   const script = migration.replace("/www/backup/app-updates/production/provision.json", "./provision.fixture.json");
+  fs.writeFileSync(
+    path.join(dir, "provision.fixture.json"),
+    JSON.stringify({ activeRepositoryId: 78102345, previousRepository: "previous-team/widget" })
+  );
   for (const origin of [
-    "git@github-quangit-aws:ismd5/myapp.git",
-    "git@github-quangit-aws:isbase64/myapp.git",
-    "git@github-quangit-aws:isrsa/myapp.git",
-    "git@github-quangit-aws:issha-1/myapp.git",
-    "git@github-quangit-aws:issha2/myapp.git",
-    "git@github-quangit-aws:issha3/myapp.git",
+    "git@github-quangit-aws:previous-team/widget.git",
+    "git@github-quangit-aws:example-dev/widget.git",
+    "git@github-quangit-aws:other/widget.git",
+    "git@github-quangit-aws:previous-team/other.git",
     target,
-    "git@github-quangit-aws:attacker/myapp.git",
-    "https://github.com/issha-1/myapp.git"
+    "git@github-quangit-aws:attacker/widget.git",
+    "https://github.com/previous-team/widget.git"
   ]) {
     git("remote", "set-url", "origin", origin);
     const r = spawnSync("bash", ["-euc", script], {
       cwd: dir,
       encoding: "utf8",
-      env: { ...process.env, UPDATE_GITHUB_REPOSITORY: "issha4/myapp" }
+      env: { ...process.env, UPDATE_GITHUB_REPOSITORY: "previous-user/widget" }
     });
-    // Any previously approved owner for this repository on the trusted SSH
-    // host is migrated (transfer-agnostic); non-git or other hosts fail.
-    if (origin === target || /^git@github-quangit-aws:[^/]+\/myapp\.git$/.test(origin)) {
+    // Require the exact protected source record even on the trusted host.
+    if (origin === target || origin === "git@github-quangit-aws:previous-team/widget.git") {
       assert.equal(r.status, 0, r.stderr);
       assert.equal(git("remote", "get-url", "origin"), target);
     } else {
@@ -118,24 +119,35 @@ test("reviewed deployment migrates only the exact legacy SSH origin and preserve
 
 test("new image publication leaves the certified historical rollback namespace intact", () => {
   const portable = fs.readFileSync(path.join(root, ".github/workflows/portable-build-ghcr.yml"), "utf8");
-  assert.match(portable, /IMAGE: ghcr\.io\/\$\{\{ github\.repository_owner \}\}\/myapp/);
+  assert.match(portable, /IMAGE=ghcr\.io\/%s/);
+  assert.match(portable, /vars\.GHCR_ROLLBACK_REPOSITORY/);
+  const certificate = fs.readFileSync(path.join(root, "scripts/ci/ghcr-rollback-source.sh"), "utf8");
+  assert.match(certificate, /GHCR_ROLLBACK_REPOSITORY:-\$\{GITHUB_REPOSITORY/);
   assert.ok(
     portable.indexOf("Verify historical rollback image access") <
       portable.indexOf("Build and push immutable release image and portable cache")
   );
-  assert.equal((portable.match(/docker image inspect "ghcr\.io\/ismd5\/myapp@\$previous_digest"/g) || []).length, 3);
+  assert.equal(
+    (portable.match(/docker image inspect "ghcr\.io\/\$\{rollback_repository,,\}@\$previous_digest"/g) || []).length,
+    3
+  );
   for (const name of [
     "ghcr-cross-digest-rollback.sh",
     "ghcr-app-worker-rollback-lab.sh",
     "ghcr-source-to-digest-cutover-lab.sh"
   ]) {
     const source = fs.readFileSync(path.join(root, "scripts/ci", name), "utf8");
-    assert.ok(source.includes('old="ghcr.io/ismd5/myapp@$old_digest"'));
-    assert.ok(source.includes('new="ghcr.io/${GITHUB_REPOSITORY:-isbase64/myapp}@$new_digest"'));
-    assert.ok(source.includes('verify "$old" "$old_sha" https://github.com/ismd5/myapp'));
-    assert.ok(source.includes('verify "$new" "$new_sha" "https://github.com/${GITHUB_REPOSITORY:-isbase64/myapp}"'));
-    assert.ok(source.includes("b851379fa3f09b6f9eca0d05b477e61dd34b7aea"));
-    assert.ok(source.includes("sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660"));
+    assert.ok(source.includes('old="ghcr.io/${rollback_repository,,}@$old_digest"'));
+    assert.ok(source.includes('new="ghcr.io/${GITHUB_REPOSITORY,,}@$new_digest"'));
+    assert.ok(source.includes('verify "$old" "$old_sha" "https://github.com/$rollback_repository"'));
+    assert.ok(
+      source.includes('verify "$new" "$new_sha" "https://github.com/${GITHUB_REPOSITORY:?GitHub repository required}"')
+    );
+    assert.match(source, /ghcr-rollback-source\.sh/);
+    assert.match(source, /old_sha" == "\$previous_sha"/);
+    assert.match(source, /old_digest" == "\$previous_digest"/);
+    assert.ok(certificate.includes("b851379fa3f09b6f9eca0d05b477e61dd34b7aea"));
+    assert.ok(certificate.includes("sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660"));
   }
 });
 
@@ -162,7 +174,7 @@ esac
     php: `#!/bin/bash
 set -eu
 if [ "$1" = -r ]; then
-  [ "$4" = issmd5/myapp ]
+  [ "$4" = old-user/widget ]
   [ "$(umask)" = 0077 ]
   printf '%s\\n' mint >> "$MIGRATION_TEST_LOG"
   [ "$MIGRATION_TEST_APP_FAIL" = 0 ] || exit 1
@@ -201,8 +213,8 @@ printf '%s\\n' controller >> "$MIGRATION_TEST_LOG"
       env: {
         ...process.env,
         PATH: bin + path.delimiter + process.env.PATH,
-        UPDATE_GITHUB_REPOSITORY: "issmd5/myapp",
-        QUANGIT_DEPLOY_WORKFLOW: "1",
+        UPDATE_GITHUB_REPOSITORY: "old-user/widget",
+        ISMD5_DEPLOY_WORKFLOW: "1",
         UPDATE_GITHUB_TOKEN_FILE: token,
         MIGRATION_TEST_SHA: sha,
         MIGRATION_TEST_LOG: log,

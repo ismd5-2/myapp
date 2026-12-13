@@ -15,10 +15,10 @@ import re
 import stat
 import subprocess
 import sys
-from online_install import REPOSITORY, REPOSITORY_ID, TRUSTED_RELEASE_REPOSITORIES
+from online_install import REPOSITORY, REPOSITORY_ID, REPO_SLUG, REPO_ID
 
 REPO = os.environ.get("GITHUB_REPOSITORY", REPOSITORY)
-IMAGE_NAME = "ghcr.io/" + REPO.split("/", 1)[0] + "/quangit-standalone"
+IMAGE_NAME = "ghcr.io/" + REPO.lower() + "-standalone"
 SIGNER = REPO + "/.github/workflows/standalone-image-release.yml"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
@@ -50,9 +50,9 @@ def file_sha(path: Path) -> str:
 
 
 def validate_pins(args: argparse.Namespace) -> None:
-    if REPO not in TRUSTED_RELEASE_REPOSITORIES or args.repository != REPO or args.github_repository != REPO:
+    if not REPO_SLUG.fullmatch(REPO) or ".." in REPO or args.repository != REPO or args.github_repository != REPO:
         raise ReleaseGateError("Release is restricted to the approved source repository")
-    if getattr(args, "github_repository_id", None) != REPOSITORY_ID:
+    if not REPO_ID.fullmatch(REPOSITORY_ID) or getattr(args, "github_repository_id", None) != REPOSITORY_ID:
         raise ReleaseGateError("Release requires the approved immutable repository ID")
     if args.github_ref != "refs/heads/main" or args.github_event != "workflow_dispatch":
         raise ReleaseGateError("Only manual dispatch on the main branch is eligible")

@@ -59,7 +59,7 @@ Không nói các cặp native “chưa hoạt động” nếu bảo mật yêu 
 
 ## Evidence đã chạy
 
-Môi trường: VPS1 isolated worktree /tmp/quangit-navigation-n1; Node22 image quangitpro-app:latest, network none, một CPU, RAM512–640MiB. Dùng dependency của image (host node_modules thiếu AWS SDK); không mount env/DB/socket/writable production volume. Browser HTTP chỉ loopback trong container.
+Môi trường: VPS1 isolated worktree /tmp/ismd5-navigation-n1; Node22 image quangitpro-app:latest, network none, một CPU, RAM512–640MiB. Dùng dependency của image (host node_modules thiếu AWS SDK); không mount env/DB/socket/writable production volume. Browser HTTP chỉ loopback trong container.
 
 - Targeted: 8 unit files + test/integration/http.test.js, **47 PASS / 0 FAIL / 0 SKIP**.
 - Baseline Chromium test/browser/global-navigation.browser.test.js: **1 PASS / 0 FAIL / 0 SKIP**, hai viewport390/1280; anchor/policy/history/title/hash/races/native exclusions và chrome-preserving loader.

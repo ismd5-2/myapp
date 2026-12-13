@@ -325,7 +325,7 @@ async function crawl(
     await fs.writeFile(destination, output, { mode: 0o600 });
   }
   const manifest = {
-    format: "quangit-website-crawl-v1",
+    format: "ismd5-website-crawl-v1",
     createdAt: new Date().toISOString(),
     complete: !aborted && !limited && !records.some(x => x.error),
     limited,

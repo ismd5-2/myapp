@@ -198,14 +198,14 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
     version: 2,
     revision: 1,
     observedAt: Date.now(),
-    identity: { configuredName: "issmd5/myapp", canonicalName: "issmd5/myapp", status: "current" },
+    identity: { configuredName: "old-user/widget", canonicalName: "old-user/widget", status: "current" },
     setup: {
-      repository: "issmd5/myapp",
-      activeRepository: "issmd5/myapp",
+      repository: "old-user/widget",
+      activeRepository: "old-user/widget",
       status: "active",
       appConfigured: true,
       restorableProfile: {
-        repository: "issmd5/myapp",
+        repository: "old-user/widget",
         revision: 7,
         expiresAt: Math.floor(Date.now() / 1000) + 3600
       }
@@ -214,17 +214,17 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   const repositories = [
     {
       repositoryId: "123",
-      repository: "issmd5/myapp",
+      repository: "old-user/widget",
       visibility: "private",
-      owner: "issmd5",
+      owner: "old-user",
       ownerId: "381",
       defaultBranch: "main"
     },
     {
       repositoryId: "456",
-      repository: "issmd5/public-stage",
+      repository: "old-user/public-stage",
       visibility: "public",
-      owner: "issmd5",
+      owner: "old-user",
       ownerId: "381",
       defaultBranch: "main"
     }
@@ -232,10 +232,10 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   let sourceDraft = {
     revision: 0,
     draft: null,
-    current: { status: "unverified", repository: "issmd5/myapp" },
+    current: { status: "unverified", repository: "old-user/widget" },
     previous: {
       status: "recorded",
-      repository: "issmd5/previous",
+      repository: "old-user/previous",
       connectionSha: "f".repeat(40),
       runId: 92,
       attempt: 1,
@@ -255,7 +255,7 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
       if (url === "/api/admin/system/updates/github/config") return { data: configuration };
       if (url === "/api/admin/system/updates/github-app") return { data: { revision: 1, hasKey: true } };
       if (url.startsWith("/api/admin/system/updates/github?"))
-        return { data: { repository: "issmd5/myapp", branch: "main", rows: [], next: false } };
+        return { data: { repository: "old-user/widget", branch: "main", rows: [], next: false } };
       if (url === "/api/admin/system/updates/repositories?source=active&page=1")
         return { data: { installationId: "24", page: 1, hasNext: true, repositories } };
       if (url === "/api/admin/system/updates/repositories?source=active&page=1&repositoryId=456")
@@ -275,7 +275,7 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
           if (options.body.action === "verify-current") {
             sourceDraft.current = {
               status: "verified",
-              repository: "issmd5/myapp",
+              repository: "old-user/widget",
               visibility: "private",
               mainSha: "b".repeat(40),
               connectionSha: "c".repeat(40),
@@ -335,10 +335,10 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
           observedAt: Date.now(),
           setup: {
             repository: options.body.repository,
-            activeRepository: "issmd5/myapp",
+            activeRepository: "old-user/widget",
             appConfigured: true,
             status: "verified_waiting_activation",
-            candidateId: "QUANGIT_PROD_AAAAAAAAAAAAAAAA_",
+            candidateId: "ISMD5_PROD_AAAAAAAAAAAAAAAA_",
             expiresAt: Math.floor(Date.now() / 1000) + 3600,
             canActivate: true,
             restore: options.body.action === "restore"
@@ -378,8 +378,8 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   assert.ok(field);
   assert.equal(field.value, "", "no legacy repository can be shown before API response");
   await new Promise(resolve => setImmediate(resolve));
-  assert.equal(field.value, "issmd5/myapp");
-  const activeLink = elements.find(el => el.tag === "a" && el.href === "https://github.com/issmd5/myapp");
+  assert.equal(field.value, "old-user/widget");
+  const activeLink = elements.find(el => el.tag === "a" && el.href === "https://github.com/old-user/widget");
   assert.ok(activeLink, "link must match the active production repository");
   const catalog = elements.find(
     el => el.tag === "details" && el.children[0]?.textContent === "update_management.setup.catalog_title"
@@ -387,11 +387,11 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   catalog.open = true;
   catalog.ontoggle();
   await new Promise(resolve => setImmediate(resolve));
-  assert.ok(elements.find(el => el.tag === "button" && el.textContent === "issmd5/myapp"));
-  await elements.find(el => el.tag === "button" && el.textContent === "issmd5/public-stage").onclick();
+  assert.ok(elements.find(el => el.tag === "button" && el.textContent === "old-user/widget"));
+  await elements.find(el => el.tag === "button" && el.textContent === "old-user/public-stage").onclick();
   assert.ok(elements.find(el => el.textContent === "update_management.setup.catalog_candidate"));
   assert.ok(elements.find(el => el.textContent === "update_management.setup.catalog_source_approval_missing"));
-  assert.equal(field.value, "issmd5/myapp", "a different repository's preflight does not change the setup field");
+  assert.equal(field.value, "old-user/widget", "a different repository's preflight does not change the setup field");
   assert.equal(
     calls.some(call => call.options.method === "POST"),
     false
@@ -403,7 +403,7 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_current_verified")));
   assert.ok(elements.find(el => el.textContent?.includes("cccccccc · #123/2")));
   assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_previous_source")));
-  assert.ok(elements.find(el => el.textContent?.includes("issmd5/previous · ffffffff · #92/1")));
+  assert.ok(elements.find(el => el.textContent?.includes("old-user/previous · ffffffff · #92/1")));
   assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_previous_recorded")));
   assert.equal(sourceDraft.revision, 0, "verifying the current source does not change the draft revision");
   const saveSource = elements.find(
@@ -436,7 +436,7 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   const refreshActions = elements.find(el => el.textContent === "update_management.setup.catalog_refresh_actions");
   await refreshActions.onclick();
   assert.ok(elements.find(el => el.textContent?.includes("update_management.setup.catalog_actions_verified · #908/1")));
-  assert.ok(elements.find(el => el.href === "https://github.com/issmd5/public-stage/actions/runs/908"));
+  assert.ok(elements.find(el => el.href === "https://github.com/old-user/public-stage/actions/runs/908"));
   assert.equal(calls.filter(call => call.options.body?.action === "check-actions").length, 2);
   const stageLabel = "update_management.setup.catalog_stage_verified";
   assert.ok(!elements.some(el => el.tag === "button" && el.textContent === stageLabel));
@@ -446,7 +446,7 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   );
   await discardSource.onclick();
   assert.equal(sourceDraft.draft, null);
-  assert.equal(field.value, "issmd5/myapp", "source drafts do not mutate the running production selection");
+  assert.equal(field.value, "old-user/widget", "source drafts do not mutate the running production selection");
   const restore = elements.find(el => el.dataset.setupAction === "restore");
   assert.equal(restore.disabled, false);
   restore.onclick();
@@ -454,7 +454,7 @@ test("GitHub Center loads the active repository without a legacy-name flash and 
   const submit = calls.filter(call => call.url === "/api/admin/system/updates/setup");
   assert.equal(submit.length, 1);
   assert.equal(submit[0].options.body.action, "restore");
-  assert.equal(submit[0].options.body.repository, "issmd5/myapp");
+  assert.equal(submit[0].options.body.repository, "old-user/widget");
   assert.equal(submit[0].options.body.restoreRevision, 7);
   assert.match(submit[0].options.body.requestId, /^[0-9a-f]{32}$/);
   assert.equal(submit[0].options.body.confirm, "PRODUCTION_SETUP");

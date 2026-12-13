@@ -1,8 +1,8 @@
 "use strict";
 // Lab-only R2 transport. No production settings, ambient credential chain or delete API.
 const { createHash } = require("node:crypto");
-const REPO_ID = 1414460988;
-const BUCKET = "quangit-ci-lab-dr";
+const {repositoryId: REPO_ID} = require("./ci-repository.cjs").repositoryContext();
+const BUCKET = "ismd5-ci-lab-dr";
 const MAX = 67 * 1024 * 1024;
 const SMALL = 16 * 1024;
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
@@ -22,6 +22,7 @@ function identity(id) {
       validHash(id.sha256),
     "ldr_identity_invalid"
   );
+  check(REPO_ID, "ldr_repository_missing");
   return "lab-dr/v1/" + REPO_ID + "/" + id.sourceSha + "/" + id.backupId + "/";
 }
 function receipt(id, bytes) {
@@ -122,7 +123,7 @@ function buildR2({ accountId, bucket, purpose, accessKeyId, secretAccessKey, app
   });
   function validKey(key) {
     check(
-      /^lab-dr\/v1\/1414460988\/[a-f0-9]{40}\/[A-Za-z0-9-]{1,80}\/(?:backup\.age|receipt\.json|complete\.json)$/.test(
+      !!REPO_ID && key.startsWith("lab-dr/v1/" + REPO_ID + "/") && /^lab-dr\/v1\/[1-9][0-9]*\/[a-f0-9]{40}\/[A-Za-z0-9-]{1,80}\/(?:backup\.age|receipt\.json|complete\.json)$/.test(
         key
       ),
       "ldr_key_invalid"

@@ -19,7 +19,7 @@ for (const [label, file] of [
         cwd: path.resolve(__dirname, "../.."),
         encoding: "utf8",
         timeout: 60000,
-        env: { ...process.env, GITHUB_REPOSITORY: "isbase64/myapp" }
+        env: { ...process.env, GITHUB_REPOSITORY: "example-dev/widget" }
       }
     );
     assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -28,7 +28,7 @@ for (const [label, file] of [
 }
 
 test("dedicated lab distribution serves only the existing public read-only handlers", async t => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-distribution-test-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ismd5-distribution-test-"));
   const server = createServer(root);
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   t.after(async () => {
@@ -36,10 +36,21 @@ test("dedicated lab distribution serves only the existing public read-only handl
     fs.rmSync(root, { recursive: true, force: true });
   });
   const base = "http://127.0.0.1:" + server.address().port;
-  const channel = await fetch(base + "/quangit-installer/latest.json");
+  const channel = await fetch(base + "/ismd5-installer/latest.json");
   assert.equal(channel.status, 200);
   assert.equal((await channel.json()).status, "unavailable");
   assert.equal((await fetch(base + "/v2/")).status, 200);
+  const previous = await fetch(base + "/quangit-installer/latest.json");
+  assert.equal(previous.status, 200);
+  assert.equal((await previous.json()).status, "unavailable");
+  assert.equal((await fetch(base + "/quangit-installer/publisher-private.pem")).status, 404);
+  assert.equal((await fetch(base + "/v2/quangit-standalone/tags/list")).status, 404);
+  const { distributionRoot } = require("../../ops/build-center/installer-public");
+  assert.equal(distributionRoot(root), path.join(root, "ismd5-standalone-public"));
+  fs.mkdirSync(path.join(root, "quangit-standalone-public"));
+  assert.equal(distributionRoot(root), path.join(root, "quangit-standalone-public"));
+  fs.mkdirSync(path.join(root, "ismd5-standalone-public"));
+  assert.throws(() => distributionRoot(root), /Ambiguous/);
   assert.equal((await fetch(base + "/install.sh", { method: "POST" })).status, 405);
   for (const route of [
     "/",
@@ -47,7 +58,7 @@ test("dedicated lab distribution serves only the existing public read-only handl
     "/builds.json",
     "/api/files/upload",
     "/publisher-private.pem",
-    "/v2/quangit-standalone/tags/list"
+    "/v2/ismd5-standalone/tags/list"
   ]) {
     assert.equal((await fetch(base + route)).status, 404, route);
   }

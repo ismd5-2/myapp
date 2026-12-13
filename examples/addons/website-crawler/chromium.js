@@ -15,7 +15,7 @@ const LIMITS = { pages: 10, depth: 2, bytes: 25 * MIB, file: 5 * MIB, runtime: 1
 const pageMs = 20000;
 const maxRequests = 300;
 const maxDisk = 128 * MIB;
-const agent = "QuangIT-WebsiteCrawler/1.0";
+const agent = "ISMD5-WebsiteCrawler/1.0";
 const redirects = new Set([301, 302, 303, 307, 308]);
 const allowResponse = [
   "content-type",
@@ -473,7 +473,7 @@ async function crawlChromium(config, directory, options) {
       entries.push("site/" + file);
     }
     const manifest = {
-      format: "quangit-website-crawl-chromium-v1",
+      format: "ismd5-website-crawl-chromium-v1",
       engine: "chromium",
       captureMode: "static_snapshot",
       complete: !cancelled && !incomplete,

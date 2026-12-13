@@ -30,7 +30,7 @@ function config(c) {
   check(
     c &&
       c.schema === 1 &&
-      c.repositoryId === 1414460988 &&
+      c.repositoryId === require("./ci-repository.cjs").repositoryContext().repositoryId &&
       typeof c.enabled === "boolean" &&
       ["lab", "observer"].includes(c.role),
     "ldr_schedule_config"

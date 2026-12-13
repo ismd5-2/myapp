@@ -37,24 +37,13 @@ function aoGitFile(string $sha, string $path, bool $unlimited = false): array {
 }
 function aoGithubRead(string $endpoint): array {
     if (!in_array($endpoint, ['/pulls?state=open&per_page=30', '/actions/runs?event=pull_request&per_page=30'], true)) throw new RuntimeException('github_endpoint');
-    static $repository = null;
-    if ($repository === null) {
-        $candidate = releaseEvidenceRepository();
-        $info = releaseEvidenceApi('');
-        if (($info['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID || ($info['full_name'] ?? '') !== $candidate
-            || ($info['private'] ?? false) !== true) throw new RuntimeException('github_unverified_repository');
-        $repository = $candidate;
-    }
-    $file = getenv('UPDATE_GITHUB_TOKEN_FILE') ?: '/www/server/app-update/github-token';
-    $token = is_file($file) ? trim((string) file_get_contents($file)) : '';
-    if ($token === '' || preg_match('/[\r\n]/', $token)) throw new RuntimeException('github_not_configured');
-    $context = stream_context_create(['http' => ['method' => 'GET', 'timeout' => 3, 'ignore_errors' => true,
-        'header' => "Accept: application/vnd.github+json\r\nUser-Agent: Admin-Operations\r\nAuthorization: Bearer " . $token . "\r\n"],
-        'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
-    $raw = @file_get_contents('https://api.github.com/repos/' . $repository . $endpoint, false, $context, 0, 1048577);
-    if ($raw === false || strlen($raw) > 1048576 || !preg_match('~^HTTP/\S+ 200~', $http_response_header[0] ?? '')) throw new RuntimeException('github_unavailable');
-    $value = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
-    if (!is_array($value)) throw new RuntimeException('github_invalid_response');
+    require_once __DIR__ . '/production-updates.php';
+    $source = releaseEvidenceSource();
+    if ($source['repositoryId'] < 1) throw new RuntimeException('github_not_configured');
+    $info = productionApi('verify_repository', '', null, 'GET', $source);
+    productionRequireRepository($info, $source['repository'], true, $source);
+    $value = productionApi('read_repository', $endpoint, null, 'GET', $source);
+    if ($source !== releaseEvidenceSource()) throw new RuntimeException('current_source_mismatch');
     return $value;
 }
 function aoBranches(): array {
@@ -106,18 +95,18 @@ function aoStageOrigin(): string {
     return $origin;
 }
 function aoStageBase(): string {
-    $dir = defined('AO_STAGING_DIR') ? AO_STAGING_DIR : '/var/lib/quangit-staging';
+    $dir = defined('AO_STAGING_DIR') ? AO_STAGING_DIR : '/var/lib/ismd5-staging';
     if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) throw new RuntimeException('staging_state_unavailable');
     return $dir;
 }
 function aoStageNames(string $id): array {
-    $id = aoToken($id); $name = 'quangit-stage-' . $id;
+    $id = aoToken($id); $name = 'ismd5-stage-' . $id;
     return ['app' => $name . '-app', 'mongo' => $name . '-mongo', 'redis' => $name . '-redis', 'network' => $name . '-net', 'data' => $name . '-data', 'uploads' => $name . '-uploads', 'addons' => $name . '-addons'];
 }
 function aoStagePreviewFirewall(string $id, string $operation): void {
     $interface = 'qed' . substr(aoToken($id), 0, 12);
     $rule = ['INPUT', '-i', $interface, '-m', 'conntrack', '!', '--ctstate', 'ESTABLISHED,RELATED',
-        '-m', 'comment', '--comment', 'quangit-editor-preview-' . $id, '-j', 'DROP'];
+        '-m', 'comment', '--comment', 'ismd5-editor-preview-' . $id, '-j', 'DROP'];
     $current = aoTry(fn() => aoCommand(array_merge(['iptables', '-w', '3', '-C'], $rule), 5));
     if ($operation === 'apply' && $current['state'] !== 'available')
         aoCommand(array_merge(['iptables', '-w', '3', '-I'], $rule), 5);
@@ -133,7 +122,7 @@ function aoStageRemove(array $record): array {
     foreach (['app', 'mongo', 'redis'] as $kind) {
         try {
             $raw = json_decode(aoCommand(['docker', 'inspect', $names[$kind]], 2), true)[0] ?? [];
-            if (($raw['Config']['Labels']['quangit.operations.stage'] ?? '') !== $record['id']) throw new RuntimeException('staging_identity_mismatch');
+            if (($raw['Config']['Labels']['ismd5.operations.stage'] ?? '') !== $record['id']) throw new RuntimeException('staging_identity_mismatch');
             aoCommand(['docker', 'rm', '-f', $names[$kind]], $preview ? 15 : 5);
         } catch (Throwable $error) {
             $exists = aoTry(fn() => aoCommand(['docker', 'inspect', $names[$kind]], 2));
@@ -143,17 +132,17 @@ function aoStageRemove(array $record): array {
     foreach (['data', 'uploads', 'addons'] as $kind) {
         $volume = aoTry(fn() => json_decode(aoCommand(['docker', 'volume', 'inspect', $names[$kind]], 2), true)[0]);
         if ($volume['state'] === 'available') {
-            if (($volume['data']['Labels']['quangit.operations.stage'] ?? '') !== $record['id']) throw new RuntimeException('staging_identity_mismatch');
+            if (($volume['data']['Labels']['ismd5.operations.stage'] ?? '') !== $record['id']) throw new RuntimeException('staging_identity_mismatch');
             aoCommand(['docker', 'volume', 'rm', $names[$kind]], $preview ? 10 : 3);
         }
     }
     $net = aoTry(fn() => json_decode(aoCommand(['docker', 'network', 'inspect', $names['network']], 2), true)[0]);
     if ($net['state'] === 'available') {
-        if (($net['data']['Labels']['quangit.operations.stage'] ?? '') !== $record['id']) throw new RuntimeException('staging_identity_mismatch');
+        if (($net['data']['Labels']['ismd5.operations.stage'] ?? '') !== $record['id']) throw new RuntimeException('staging_identity_mismatch');
         aoCommand(['docker', 'network', 'rm', $names['network']], $preview ? 10 : 3);
     }
     if ($preview) {
-        $label = 'label=quangit.operations.stage=' . $record['id'];
+        $label = 'label=ismd5.operations.stage=' . $record['id'];
         foreach ([['ps', '-aq'], ['volume', 'ls', '-q'], ['network', 'ls', '-q']] as $listing) {
             if (aoCommand(array_merge(['docker'], $listing, ['--filter', $label]), 10) !== '')
                 throw new RuntimeException('staging_cleanup_incomplete');
@@ -236,20 +225,20 @@ function aoStageStart(array $input, ?string $previewOrigin = null, array $previe
             chmod($seed, 0755);
         }
         $record['phase'] = 'network'; aoWrite($file, $record);
-        $networkArgs = ['docker', 'network', 'create', '--internal', '--label', 'quangit.operations.stage=' . $id];
+        $networkArgs = ['docker', 'network', 'create', '--internal', '--label', 'ismd5.operations.stage=' . $id];
         if ($previewOrigin !== null) {
             $networkArgs = array_merge($networkArgs, ['--ipv6=false', '--opt', 'com.docker.network.bridge.name=qed' . substr($id, 0, 12)]);
             aoStagePreviewFirewall($id, 'apply');
         }
         aoCommand(array_merge($networkArgs, [$names['network']]), $allocateTimeout);
         $record['phase'] = 'volumes'; aoWrite($file, $record);
-        foreach (['data' => '384m', 'uploads' => '192m', 'addons' => '64m'] as $kind => $size) aoCommand(['docker', 'volume', 'create', '--label', 'quangit.operations.stage=' . $id, '--driver', 'local', '--opt', 'type=tmpfs', '--opt', 'device=tmpfs', '--opt', 'o=size=' . $size . ',uid=1000,gid=1000', $names[$kind]], $allocateTimeout);
-        $base = ['docker', 'run', '-d', '--pull=never', '--label', 'quangit.operations.managed=true', '--label', 'quangit.operations.stage=' . $id, '--network', $names['network'], '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pids-limit=128', '--log-opt=max-size=1m', '--log-opt=max-file=1'];
+        foreach (['data' => '384m', 'uploads' => '192m', 'addons' => '64m'] as $kind => $size) aoCommand(['docker', 'volume', 'create', '--label', 'ismd5.operations.stage=' . $id, '--driver', 'local', '--opt', 'type=tmpfs', '--opt', 'device=tmpfs', '--opt', 'o=size=' . $size . ',uid=1000,gid=1000', $names[$kind]], $allocateTimeout);
+        $base = ['docker', 'run', '-d', '--pull=never', '--label', 'ismd5.operations.managed=true', '--label', 'ismd5.operations.stage=' . $id, '--network', $names['network'], '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pids-limit=128', '--log-opt=max-size=1m', '--log-opt=max-file=1'];
         $record['phase'] = 'mongodb'; aoWrite($file, $record);
         aoCommand(array_merge($base, ['--name', $names['mongo'], '--user=1000:1000', '--memory=512m', '--cpus=0.5', '--ulimit', 'nofile=64000:64000', '--read-only', '--tmpfs', '/tmp:rw,nosuid,nodev,size=16m', '--tmpfs', '/data/configdb:rw,nosuid,nodev,size=16m,uid=1000,gid=1000', '-v', $names['data'] . ':/data/db', 'mongo:7', 'mongod', '--bind_ip_all', '--wiredTigerCacheSizeGB', '0.25']), $launchTimeout);
         $record['phase'] = 'redis'; aoWrite($file, $record);
         aoCommand(array_merge($base, ['--name', $names['redis'], '--user=1000:1000', '--memory=64m', '--cpus=0.25', '--read-only', '--tmpfs', '/data:rw,nosuid,nodev,size=16m,uid=1000,gid=1000', 'redis:8-alpine', 'redis-server', '--save', '', '--appendonly', 'no', '--maxmemory', '32mb', '--maxmemory-policy', 'allkeys-lru']), $launchTimeout);
-        $env = ['NODE_ENV=production', 'HOST=0.0.0.0', 'PORT=3000', 'APP_URL=' . $origin, 'APP_NAME=QuangIT private staging', 'MONGO_URI=mongodb://' . $names['mongo'] . ':27017/staging_' . $id,
+        $env = ['NODE_ENV=production', 'HOST=0.0.0.0', 'PORT=3000', 'APP_URL=' . $origin, 'APP_NAME=ISMD5 private staging', 'MONGO_URI=mongodb://' . $names['mongo'] . ':27017/staging_' . $id,
             'REDIS_URL=redis://' . $names['redis'] . ':6379', 'CACHE_DRIVER=redis', 'REDIS_PREFIX=stage_' . $id, 'SESSION_SECRET=' . bin2hex(random_bytes(32)), 'JWT_SECRET=' . bin2hex(random_bytes(32)),
             'TOTP_ENCRYPTION_KEY=' . bin2hex(random_bytes(32)), 'RELEASE_SHA=' . $sha, 'ADMIN_OPERATIONS_ENABLED=false', 'BANKING_BROWSER_MODE=disabled', 'DISABLE_ANDROID_AUTOMATION=true',
             'STAGING_SANDBOX=true', 'NODE_OPTIONS=--max-old-space-size=256'];

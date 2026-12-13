@@ -86,7 +86,7 @@ test("fresh install is explicitly scoped to the native package and a repeat cann
   assert.equal(f.run("--fresh-install").status, 0);
   assert.match(f.calls(), /-s emulator-5554 uninstall com\.ismd5\.app/);
   assert.match(f.calls(), /-s emulator-5554 install -r/);
-  assert.doesNotMatch(f.calls(), /com\.ismd5\.agent|pro\.quangit\.app/);
+  assert.doesNotMatch(f.calls(), /com\.ismd5\.agent|pro\.ismd5\.app/);
   const before = f.calls();
   assert.equal(f.run("--fresh-install").status, 2);
   assert.equal(f.calls(), before);

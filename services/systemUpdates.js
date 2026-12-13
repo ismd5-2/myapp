@@ -19,7 +19,7 @@ let cachedSetup = null;
 let pendingSetup = null;
 let setupReadAt = 0;
 const repositoryName = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/;
-const profileName = /^QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/;
+const profileName = /^(?:ISMD5|QUANGIT)_PROD_(?:PUBLIC_)?[A-F0-9]{16}_$/;
 const setupStatuses = [
   "idle",
   "validating",
@@ -163,10 +163,10 @@ function allowed(command) {
     /^production-setup restore [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} [a-f0-9]{32} (0|[1-9][0-9]{0,9})(?: [a-f0-9]{24} [1-9][0-9]{0,9})?$/.test(
       command
     ) ||
-    /^production-setup retry [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_ [a-f0-9]{32}$/.test(
+    /^production-setup retry [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} (?:ISMD5|QUANGIT)_PROD_(?:PUBLIC_)?[A-F0-9]{16}_ [a-f0-9]{32}$/.test(
       command
     ) ||
-    /^production-setup (activate|cancel) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_(?: [a-f0-9]{32})?$/.test(
+    /^production-setup (activate|cancel) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100} (?:ISMD5|QUANGIT)_PROD_(?:PUBLIC_)?[A-F0-9]{16}_(?: [a-f0-9]{32})?$/.test(
       command
     ) ||
     command === "lb-status" ||

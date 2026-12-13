@@ -134,11 +134,25 @@ async function execute(client, command, input = "", { signal, onRecord, timeoutM
     stream.end(input);
   });
 }
+// A rejected command has not executed. Never retry a timeout or a transport
+// failure, and do not persist this transient capability in connection secrets.
+const legacyFleet = new WeakSet();
+function fleetCommand(connection, action) {
+  return (legacyFleet.has(connection) ? "quangit-fleet " : "ismd5-fleet ") + action;
+}
 async function call(connection, action, input = {}, options = {}) {
   if (!/^[a-z-]{3,32}$/.test(action)) throw fail("invalid_action");
   const client = await connect(connection, options);
   try {
-    return await execute(client, "quangit-fleet " + action, JSON.stringify(input), options);
+    const data = JSON.stringify(input);
+    try {
+      return await execute(client, fleetCommand(connection, action), data, options);
+    } catch (error) {
+      if (error.code !== "command_not_allowed" || legacyFleet.has(connection)) throw error;
+      const response = await execute(client, "quangit-fleet " + action, data, options);
+      legacyFleet.add(connection);
+      return response;
+    }
   } finally {
     client.end();
   }
@@ -173,9 +187,9 @@ async function bootstrap(connection, input, options = {}) {
   const client = await connect(connection, options);
   let dir = "";
   try {
-    const preflight = await execute(client, "umask 077; mktemp -d /tmp/quangit-enroll.XXXXXXXXXXXX", "", options);
+    const preflight = await execute(client, "umask 077; mktemp -d /tmp/ismd5-enroll.XXXXXXXXXXXX", "", options);
     dir = String(preflight);
-    if (!/^\/tmp\/quangit-enroll\.[a-zA-Z0-9]{12}$/.test(dir)) throw fail("bootstrap_directory_invalid");
+    if (!/^\/tmp\/ismd5-enroll\.[a-zA-Z0-9]{12}$/.test(dir)) throw fail("bootstrap_directory_invalid");
     for (const [name, source] of [
       ["install.sh", "vps-bootstrap.sh"],
       ["agent.php", "vps-node-agent.php"],
@@ -259,6 +273,7 @@ module.exports = {
   observe,
   execute,
   call,
+  fleetCommand,
   bootstrapIdentity,
   bootstrap,
   transfer,

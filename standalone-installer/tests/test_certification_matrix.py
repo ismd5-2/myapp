@@ -10,6 +10,8 @@ import sys
 import tempfile
 import unittest
 
+import repository_fixture  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import certification_matrix as matrix  # noqa: E402
 
@@ -35,7 +37,7 @@ class MatrixEvidenceTest(unittest.TestCase):
             "pkey", "-pubin", "-in", str(self.packet / "reviewer-public.pem"), "-outform", "DER"])).hexdigest()
         self.commit = "a" * 40
         self.manifest = {
-            "schemaVersion": 1, "kind": "quangit-phase13-lab-evidence-v1",
+            "schemaVersion": 1, "kind": "ismd5-phase13-lab-evidence-v1",
             "repository": matrix.REPO, "project": matrix.PROJECT,
             "commit": self.commit, "synthetic": False,
             "productionCertified": False, "readyToDeploy": False,

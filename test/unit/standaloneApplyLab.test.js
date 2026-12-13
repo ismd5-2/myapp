@@ -13,7 +13,7 @@ const prepareScript = path.join(root, "deploy_engine.py");
 const applyScript = path.join(root, "apply_engine.py");
 const commit = "a".repeat(40);
 const pinned = {
-  app: "ghcr.io/example/quangit@sha256:" + "a".repeat(64),
+  app: "ghcr.io/example/ismd5@sha256:" + "a".repeat(64),
   mongodb: "docker.io/library/mongo@sha256:" + "b".repeat(64),
   redis: "docker.io/library/redis@sha256:" + "c".repeat(64)
 };
@@ -25,7 +25,7 @@ function fixture(t, { aaPanel = false, invalidOS = false } = {}) {
   const host = path.join(base, "host");
   const stage = path.join(base, "release");
   const prepared = path.join(base, "prepared");
-  const install = path.join(host, "srv/quangit-standalone");
+  const install = path.join(host, "srv/ismd5-standalone");
   const bin = path.join(base, "bin");
   const log = path.join(base, "docker.log");
   fs.mkdirSync(host);
@@ -40,19 +40,15 @@ function fixture(t, { aaPanel = false, invalidOS = false } = {}) {
   };
   write(host, "etc/os-release", `ID=ubuntu\nVERSION_ID=\"${invalidOS ? "20.04" : "24.04"}\"\n`);
   write(host, "proc/meminfo", "MemAvailable: 4194304 kB\n");
-  write(host, "tmp/quangit-installer-fixture/disk-kb", "16777216\n");
-  write(host, "tmp/quangit-installer-fixture/arch", "x86_64\n");
-  write(host, "tmp/quangit-installer-fixture/sockets", "");
+  write(host, "tmp/ismd5-installer-fixture/disk-kb", "16777216\n");
+  write(host, "tmp/ismd5-installer-fixture/arch", "x86_64\n");
+  write(host, "tmp/ismd5-installer-fixture/sockets", "");
   fs.mkdirSync(path.join(host, "run/lock"), { recursive: true });
   fs.mkdirSync(path.join(host, "srv"), { recursive: true });
   if (aaPanel) {
     write(host, "www/server/panel/data/port.pl", "8888\n");
     write(host, "www/server/nginx/sbin/nginx", "#!/bin/sh\n", 0o755);
-    write(
-      host,
-      "tmp/quangit-installer-fixture/sockets",
-      'LISTEN 0 512 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=12))\n'
-    );
+    write(host, "tmp/ismd5-installer-fixture/sockets", 'LISTEN 0 512 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=12))\n');
   }
   const rel = "standalone-installer/install.sh";
   const payload = Buffer.from("#!/bin/sh\necho preview\n");
@@ -68,38 +64,38 @@ function fixture(t, { aaPanel = false, invalidOS = false } = {}) {
   const saveManifest = () => write(stage, "release-manifest.json", JSON.stringify(manifest));
   saveManifest();
   const fake = `#!/bin/sh
-printf '%s\\n' "$*" >> "$QUANGIT_TEST_DOCKER_LOG"
+printf '%s\\n' "$*" >> "$ISMD5_TEST_DOCKER_LOG"
 case "$*" in
-  *"ps -a"*) if [ "$QUANGIT_FAKE_EXIST" = containers ]; then echo taken; fi ;;
-  *"network ls"*) if [ "$QUANGIT_FAKE_EXIST" = networks ]; then echo taken; fi ;;
-  *"volume ls"*) if [ "$QUANGIT_FAKE_EXIST" = volumes ]; then echo taken; fi ;;
+  *"ps -a"*) if [ "$ISMD5_FAKE_EXIST" = containers ]; then echo taken; fi ;;
+  *"network ls"*) if [ "$ISMD5_FAKE_EXIST" = networks ]; then echo taken; fi ;;
+  *"volume ls"*) if [ "$ISMD5_FAKE_EXIST" = volumes ]; then echo taken; fi ;;
 esac
 case "$*" in
-  *"ps -a --format"*) if [ "$QUANGIT_FAKE_UNLABELED" = containers ]; then echo quangit-standalone-app-1; fi ;;
-  *"network ls --format"*) if [ "$QUANGIT_FAKE_UNLABELED" = networks ]; then echo quangit-standalone_backend; fi ;;
-  *"volume ls --format"*) if [ "$QUANGIT_FAKE_UNLABELED" = volumes ]; then echo quangit-standalone_mongo_data; fi ;;
+  *"ps -a --format"*) if [ "$ISMD5_FAKE_UNLABELED" = containers ]; then echo ismd5-standalone-app-1; fi ;;
+  *"network ls --format"*) if [ "$ISMD5_FAKE_UNLABELED" = networks ]; then echo ismd5-standalone_backend; fi ;;
+  *"volume ls --format"*) if [ "$ISMD5_FAKE_UNLABELED" = volumes ]; then echo ismd5-standalone_mongo_data; fi ;;
 esac
 case "$*" in
-  *" info "*|"info "*) if [ "$QUANGIT_FAKE_FAIL" = info ]; then exit 7; fi ;;
-  *" config --quiet"*) if [ "$QUANGIT_FAKE_FAIL" = config ]; then exit 7; fi ;;
+  *" info "*|"info "*) if [ "$ISMD5_FAKE_FAIL" = info ]; then exit 7; fi ;;
+  *" config --quiet"*) if [ "$ISMD5_FAKE_FAIL" = config ]; then exit 7; fi ;;
   *" pull --quiet"*)
-    if [ "$QUANGIT_FAKE_RACE" = port ]; then
-      printf 'LISTEN 0 512 127.0.0.1:39080 0.0.0.0:*\\n' > "$QUANGIT_TEST_SOCKETS"
+    if [ "$ISMD5_FAKE_RACE" = port ]; then
+      printf 'LISTEN 0 512 127.0.0.1:39080 0.0.0.0:*\\n' > "$ISMD5_TEST_SOCKETS"
     fi
-    if [ "$QUANGIT_FAKE_FAIL" = pull ]; then exit 7; fi ;;
-  *" up -d --wait"*) if [ "$QUANGIT_FAKE_FAIL" = up ]; then exit 7; fi ;;
+    if [ "$ISMD5_FAKE_FAIL" = pull ]; then exit 7; fi ;;
+  *" up -d --wait"*) if [ "$ISMD5_FAKE_FAIL" = up ]; then exit 7; fi ;;
 esac
 exit 0
 `;
   write(bin, "docker", fake, 0o755);
-  const marker = write(host, "etc/quangit/standalone-lab.marker", "QUANGIT_STANDALONE_LAB_ONLY=1\n", 0o600);
+  const marker = write(host, "etc/ismd5/standalone-lab.marker", "ISMD5_STANDALONE_LAB_ONLY=1\n", 0o600);
   const env = {
     ...process.env,
     PATH: bin + path.delimiter + process.env.PATH,
-    QUANGIT_INSTALLER_TESTING: "1",
-    QUANGIT_INSTALLER_TEST_ROOT: host,
-    QUANGIT_TEST_DOCKER_LOG: log,
-    QUANGIT_TEST_SOCKETS: path.join(host, "tmp/quangit-installer-fixture/sockets")
+    ISMD5_INSTALLER_TESTING: "1",
+    ISMD5_INSTALLER_TEST_ROOT: host,
+    ISMD5_TEST_DOCKER_LOG: log,
+    ISMD5_TEST_SOCKETS: path.join(host, "tmp/ismd5-installer-fixture/sockets")
   };
   function runPrep() {
     return spawnSync(
@@ -176,13 +172,13 @@ test("lab apply succeeds in isolated fixture and records first-install ownership
   assert.equal(result.ingress, "not-configured");
   assert.equal(result.fleetUsed, false);
   const state = JSON.parse(fs.readFileSync(path.join(a.install, "state.json")));
-  assert.equal(state.owner, "quangit-standalone-installer");
+  assert.equal(state.owner, "ismd5-standalone-installer");
   assert.equal(state.state, "ready-local");
   assert.equal(state.ingress, "pending-manual-review");
   assert.equal(fs.statSync(a.install).mode & 0o777, 0o700);
   assert.equal(fs.statSync(path.join(a.install, "secrets/app.env")).mode & 0o777, 0o600);
-  assert.match(a.dockerLog(), /compose -p quangit-standalone -f compose\.json pull --quiet/);
-  assert.match(a.dockerLog(), /compose -p quangit-standalone -f compose\.json up -d --wait/);
+  assert.match(a.dockerLog(), /compose -p ismd5-standalone -f compose\.json pull --quiet/);
+  assert.match(a.dockerLog(), /compose -p ismd5-standalone -f compose\.json up -d --wait/);
   assert.doesNotMatch(a.dockerLog(), /prune|down|--volumes|systemctl|nginx|fleet/);
 });
 
@@ -334,7 +330,7 @@ test("post-preparation release mutation blocks", t => {
 for (const kind of ["containers", "networks", "volumes"]) {
   test(`preexisting Compose ${kind} blocks resource takeover`, t => {
     const a = fixture(t);
-    const r = a.runApply({ extraEnv: { QUANGIT_FAKE_EXIST: kind } });
+    const r = a.runApply({ extraEnv: { ISMD5_FAKE_EXIST: kind } });
     assert.equal(r.status, 3);
     assert.match(r.stderr, new RegExp("Existing standalone " + kind));
     assert.equal(fs.existsSync(a.install), false);
@@ -343,7 +339,7 @@ for (const kind of ["containers", "networks", "volumes"]) {
 
 test("Docker config syntax check fails before any install directory creation", t => {
   const a = fixture(t);
-  const r = a.runApply({ extraEnv: { QUANGIT_FAKE_FAIL: "config" } });
+  const r = a.runApply({ extraEnv: { ISMD5_FAKE_FAIL: "config" } });
   assert.equal(r.status, 3);
   assert.match(r.stderr, /Docker operation failed/);
   assert.equal(fs.existsSync(a.install), false);
@@ -351,7 +347,7 @@ test("Docker config syntax check fails before any install directory creation", t
 
 test("failed Docker pull retains owner journal without stopping unrelated services", t => {
   const a = fixture(t);
-  const r = a.runApply({ extraEnv: { QUANGIT_FAKE_FAIL: "pull" } });
+  const r = a.runApply({ extraEnv: { ISMD5_FAKE_FAIL: "pull" } });
   assert.equal(r.status, 3);
   assert.match(r.stderr, /manual recovery/);
   const st = JSON.parse(fs.readFileSync(path.join(a.install, "state.json")));
@@ -361,7 +357,7 @@ test("failed Docker pull retains owner journal without stopping unrelated servic
 
 test("failed up stops only standalone service names and preserves volumes", t => {
   const a = fixture(t);
-  const r = a.runApply({ extraEnv: { QUANGIT_FAKE_FAIL: "up" } });
+  const r = a.runApply({ extraEnv: { ISMD5_FAKE_FAIL: "up" } });
   assert.equal(r.status, 3);
   const log = a.dockerLog();
   assert.match(log, / up -d --wait/);
@@ -382,7 +378,7 @@ test("failed app readiness stops only owned services and retains state", t => {
 
 test("port changes during Docker pull abort before containers start", t => {
   const a = fixture(t);
-  const r = a.runApply({ extraEnv: { QUANGIT_FAKE_RACE: "port" } });
+  const r = a.runApply({ extraEnv: { ISMD5_FAKE_RACE: "port" } });
   assert.equal(r.status, 3);
   assert.match(r.stderr, /manual recovery/);
   assert.doesNotMatch(a.dockerLog(), / up -d --wait/);
@@ -476,7 +472,7 @@ test("atomic directory publish never replaces an existing empty directory", t =>
 for (const kind of ["containers", "networks", "volumes"]) {
   test(`pre-existing unlabeled standalone ${kind} prevents unsafe adoption`, t => {
     const a = fixture(t);
-    const r = a.runApply({ extraEnv: { QUANGIT_FAKE_UNLABELED: kind } });
+    const r = a.runApply({ extraEnv: { ISMD5_FAKE_UNLABELED: kind } });
     assert.equal(r.status, 3);
     assert.match(r.stderr, /without verified ownership/);
     assert.equal(fs.existsSync(a.install), false);

@@ -10,6 +10,8 @@ import textwrap
 import unittest
 from unittest import mock
 
+import repository_fixture  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import oci_release as r
 
@@ -87,14 +89,14 @@ class OCIReleaseTests(unittest.TestCase):
             self.run_gate(github_repository="ismd5/other")
 
     def test_same_name_with_wrong_missing_id_or_prior_slug_is_rejected(self):
-        for value in (None, "0", "1414460989", 1414460988):
+        for value in (None, "0", "78102346", 78102345):
             with self.subTest(identifier=value), self.assertRaises(r.ReleaseGateError):
                 self.run_gate(github_repository_id=value)
         self.args.github_repository_id = r.REPOSITORY_ID
         with self.assertRaises(r.ReleaseGateError):
-            self.run_gate(github_repository="issha-1/myapp")
+            self.run_gate(github_repository="prior-org/widget")
         with self.assertRaises(r.ReleaseGateError):
-            self.run_gate(github_repository="ismd5/myapp")
+            self.run_gate(github_repository="previous-team/widget")
 
     def test_rejects_wrong_requested_sha(self):
         with self.assertRaises(r.ReleaseGateError):
@@ -220,8 +222,8 @@ class OCIReleaseTests(unittest.TestCase):
         data = workflow.read_text()
         self.assertRegex(data, r"(?m)^on:\s*\n\s+workflow_dispatch:")
         self.assertNotRegex(data, r"(?m)^\s+(?:pull_request|push|schedule|workflow_run):\s*$")
-        self.assertNotIn("environment: quangit-standalone-release", data)
-        self.assertIn("vars.QUANGIT_STANDALONE_RELEASE_ENABLED == 'true'", data)
+        self.assertNotIn("environment: ismd5-standalone-release", data)
+        self.assertIn("(vars.ISMD5_STANDALONE_RELEASE_ENABLED || vars.QUANGIT_STANDALONE_RELEASE_ENABLED) == 'true'", data)
         self.assertIn("steps.build.outputs.digest", data)
         self.assertIn("publication_permit.py --action verify", data)
         self.assertIn("cosign attest-blob", data)
@@ -254,14 +256,14 @@ python3() { printf '%s\n' "$1" >> "$RUNNER_TEMP/verification"; }
             ("private", "private-draft-release", r.REPOSITORY_ID, r.REPO, True),
             ("public", "private-draft-release", r.REPOSITORY_ID, r.REPO, False),
             ("internal", "actions", r.REPOSITORY_ID, r.REPO, False),
-            ("public", "actions", "1414460989", r.REPO, False),
-            ("public", "actions", r.REPOSITORY_ID, "fork/myapp", False),
+            ("public", "actions", "78102346", r.REPO, False),
+            ("public", "actions", r.REPOSITORY_ID, "fork/widget", False),
         ):
             with self.subTest(visibility=visibility, transport=transport, repo_id=repo_id, repo=repo), tempfile.TemporaryDirectory() as folder:
                 env = {
                     **os.environ, "RUNNER_TEMP": folder, "GITHUB_OUTPUT": str(Path(folder) / "outputs"),
                     "RUNNER_ENVIRONMENT": "github-hosted", "GITHUB_REPOSITORY": r.REPO,
-                    "GITHUB_REPOSITORY_ID": r.REPOSITORY_ID, "GITHUB_WORKSPACE": str(self.root),
+                    "GITHUB_ENV": os.devnull, "GITHUB_REPOSITORY_ID": r.REPOSITORY_ID, "GITHUB_WORKSPACE": str(self.root),
                     "GITHUB_REF": "refs/heads/main", "GITHUB_EVENT_NAME": "workflow_dispatch",
                     "GITHUB_SHA": self.head, "RELEASE_SHA": self.head,
                     "APPROVAL": self.args.approval, "PUBLISH_ENABLED": "true",
@@ -288,7 +290,7 @@ python3() { printf '%s\n' "$1" >> "$RUNNER_TEMP/verification"; }
         data = workflow.read_text()
         public = data.split("- name: Upload portable evidence for a public repository", 1)[1].split("- name:", 1)[0]
         self.assertIn("steps.release_gate.outputs.visibility == 'public'", public)
-        paths = [line.split("/quangit-image-release/", 1)[1] for line in public.splitlines() if "/quangit-image-release/" in line]
+        paths = [line.split("/ismd5-image-release/", 1)[1] for line in public.splitlines() if "/ismd5-image-release/" in line]
         self.assertCountEqual(paths, [
             "release.zip", "image-receipt.json", "app-manifest.json", "attestation.jsonl", "installer-attestation.jsonl",
         ])

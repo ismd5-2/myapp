@@ -42,7 +42,7 @@ test("consumer binds artifact to exact dispatcher-provided build ID", () => {
   assert.match(workflow, /bash scripts\/ci\/ghcr-release-gate\.sh/);
   assert.match(workflow, /\[\[ "\$APPROVED_BUILD_RUN_ID" == "\$EXPECTED_BUILD_RUN_ID" \]\]/);
   assert.match(workflow, /\[\[ "\$APPROVED" == true && "\$APPROVED_SHA" == "\$EXPECTED_SHA" \]\]/);
-  assert.match(workflow, /quangit-ghcr-independent/);
+  assert.match(workflow, /ismd5-ghcr-independent/);
 });
 
 test("consumer cannot build, deploy or access production secrets", () => {

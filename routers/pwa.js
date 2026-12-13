@@ -80,7 +80,7 @@ router.get("/api/mobile/version", (req, res) => {
 // Public installation metadata must not depend on a login session.
 router.get("/manifest.webmanifest", (req, res) => {
   const c = globalThis.configs || {};
-  const name = String(c.app_name || process.env.APP_NAME || "Application").trim();
+  const name = String(c.app_name || process.env.APP_NAME || "ISMD5").trim();
   const version = Number(c.pwa_icon_version || 1) || 1;
   res.set("Cache-Control", "no-cache");
   res.type("application/manifest+json").send({

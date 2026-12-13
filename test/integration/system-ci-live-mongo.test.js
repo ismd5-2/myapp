@@ -33,9 +33,9 @@ test("CI OIDC callback rejects unrelated runs, persists bounded tails and fences
       : fetchOriginal(url, ...args);
   const token = jwt.sign(
     {
-      repository: "issrsa/myapp",
-      repository_id: "1414460988",
-      workflow_ref: "issrsa/myapp/.github/workflows/full-ci.yml@refs/heads/main",
+      repository: "sample-org/widget",
+      repository_id: "78102345",
+      workflow_ref: "sample-org/widget/.github/workflows/full-ci.yml@refs/heads/main",
       ref: "refs/heads/main",
       event_name: "workflow_dispatch",
       sha,
@@ -61,11 +61,11 @@ test("CI OIDC callback rejects unrelated runs, persists bounded tails and fences
     assert.equal((await post({}, "bad")).status, 401);
     const invalidClaims = [
       {
-        repository: "unrelated-owner/myapp",
-        repository_id: "1414460989",
-        workflow_ref: "unrelated-owner/myapp/.github/workflows/full-ci.yml@refs/heads/main"
+        repository: "unrelated-owner/widget",
+        repository_id: "78102346",
+        workflow_ref: "unrelated-owner/widget/.github/workflows/full-ci.yml@refs/heads/main"
       },
-      { workflow_ref: "issrsa/myapp/.github/workflows/ci.yml@refs/heads/main" }
+      { workflow_ref: "sample-org/widget/.github/workflows/ci.yml@refs/heads/main" }
     ];
     for (const override of invalidClaims) {
       const { iat, exp, ...payload } = jwt.decode(token);

@@ -16,7 +16,11 @@ import subprocess
 import time
 import shutil
 
-REPO=1414460988
+# Also used as a standalone tool in an offline guest.
+_repository_id = os.environ.get("GITHUB_REPOSITORY_ID") or os.environ.get("UPDATE_GITHUB_REPOSITORY_ID", "")
+if not (_repository_id.isascii() and _repository_id.isdecimal() and 0 < len(_repository_id) <= 16 and not _repository_id.startswith("0")):
+    raise ValueError("ldr_repository_context_required")
+REPO = int(_repository_id)
 REQUIRED={"docker-ce","docker-ce-cli","containerd.io","docker-buildx-plugin","docker-compose-plugin"}
 ENV={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","LANG":"C.UTF-8","HOME":"/nonexistent","DEBIAN_FRONTEND":"noninteractive"}
 def check(ok,code):
@@ -60,7 +64,7 @@ def validate(root,lock,expected):
     return paths
 def guest_guard(nonce):
     check(os.geteuid()==0 and re.fullmatch(r"[a-f0-9]{32}",nonce),"ldr_docker_guest_root")
-    for file,value in (("/etc/quangit-ci-isolated-runner","full-ci\n"),("/etc/quangit-ci-ldr-disposable",nonce+"\n")):
+    for file,value in (("/etc/ismd5-ci-isolated-runner","full-ci\n"),("/etc/ismd5-ci-ldr-disposable",nonce+"\n")):
         p=Path(file);s=p.lstat()
         check(stat.S_ISREG(s.st_mode) and s.st_uid==0 and not s.st_mode&0o022 and p.read_text()==value,"ldr_docker_guest_marker")
     check(command(["systemd-detect-virt","--vm"]) in ("kvm","qemu"),"ldr_docker_vm_required")

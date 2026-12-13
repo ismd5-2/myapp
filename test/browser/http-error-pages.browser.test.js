@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, "../..");
 
 test("EP2 400/401/403/404/429/500 have distinct layouts in VI/EN and mobile/desktop", { timeout: 120000 }, async t => {
   const old = globalThis.configs;
-  globalThis.configs = { setup_completed: true, analytics_enabled: false, site_url: "", app_name: "QuangIT" };
+  globalThis.configs = { setup_completed: true, analytics_enabled: false, site_url: "", app_name: "ISMD5" };
   const app = express();
   app.use(require("../../middleware/securityHeaders"));
   app.use(require("../../middleware/i18n"));

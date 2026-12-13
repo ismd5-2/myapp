@@ -8,7 +8,7 @@ const { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } = require(
 const { tmpdir } = require("node:os");
 const path = require("node:path");
 
-const imageName = process.env.QUANGIT_PREVIEW_TEST_IMAGE;
+const imageName = process.env.ISMD5_PREVIEW_TEST_IMAGE;
 
 test(
   "private staging applies frontend and backend revisions and removes its resources",
@@ -26,11 +26,11 @@ test(
       }).trim();
     const root = path.resolve(__dirname, "../..");
     const sha = execute("git", ["-C", root, "rev-parse", "HEAD"]);
-    const dir = mkdtempSync(path.join(tmpdir(), "quangit-preview-test-"));
+    const dir = mkdtempSync(path.join(tmpdir(), "ismd5-preview-test-"));
     const id = randomBytes(16).toString("hex");
     const owner = randomBytes(16).toString("hex");
     const account = randomBytes(12).toString("hex");
-    const stageName = "quangit-stage-" + id + "-app";
+    const stageName = "ismd5-stage-" + id + "-app";
     const origin = "https://preview.example.com";
     const sha256 = value => createHash("sha256").update(value).digest("hex");
     const defines = {
@@ -124,13 +124,13 @@ test(
     assert.equal(initial.status, "ready");
     assert.equal(execute("docker", ["port", stageName]), "");
     assert.equal(
-      execute("docker", ["network", "inspect", "quangit-stage-" + id + "-net", "--format", "{{.Internal}}"]),
+      execute("docker", ["network", "inspect", "ismd5-stage-" + id + "-net", "--format", "{{.Internal}}"]),
       "true"
     );
     assert.throws(() => host("state", { owner: "0".repeat(32) }), /staging_owner/);
     const pidBefore = pid(initial);
     const containerPid = execute("docker", ["inspect", stageName, "--format", "{{.State.Pid}}"]);
-    const marker = "quangit-preview-" + id;
+    const marker = "ismd5-preview-" + id;
     const frontend = [
       encoder("public/css/preview-fixture.css", "." + marker + " { color: red }"),
       encoder("public/js/preview-fixture.js", "console.log('" + marker + "');"),
@@ -172,7 +172,7 @@ test(
     assert.equal(host("state").revision, serverChanged.revision);
     assert.equal(host("stop").status, "stopped");
     started = false;
-    assert.equal(execute("docker", ["ps", "-aq", "--filter", "label=quangit.operations.stage=" + id]), "");
-    assert.equal(execute("docker", ["network", "ls", "-q", "--filter", "label=quangit.operations.stage=" + id]), "");
+    assert.equal(execute("docker", ["ps", "-aq", "--filter", "label=ismd5.operations.stage=" + id]), "");
+    assert.equal(execute("docker", ["network", "ls", "-q", "--filter", "label=ismd5.operations.stage=" + id]), "");
   }
 );

@@ -1,6 +1,6 @@
 name: Deploy Production
 env:
-  QUANGIT_EDITOR_APP_IDENTITY: ${{ vars.QUANGIT_EDITOR_APP_IDENTITY }}
+  ISMD5_EDITOR_APP_IDENTITY: ${{ (vars.ISMD5_EDITOR_APP_IDENTITY || vars.QUANGIT_EDITOR_APP_IDENTITY) }}
 run-name: Deploy ${{ inputs.sha }} · ${{ inputs.source }}${{ inputs.request_id && format(' · {0}', inputs.request_id) || '' }}
 
 on:
@@ -34,7 +34,7 @@ concurrency:
 jobs:
   release-gate:
     name: Verify main CI, VPS3 and production release scope
-    if: github.event_name == 'workflow_dispatch' && github.repository_id == '1414460988' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -55,17 +55,20 @@ jobs:
           TARGET_SHA: ${{ inputs.sha }}
           PROFILE: ${{ vars.PRODUCTION_CREDENTIAL_PREFIX }}
           PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
+          PUBLIC_ENVIRONMENT: ${{ vars.ISMD5_PUBLIC_ENVIRONMENT }}
         shell: bash
         run: |
           set -Eeuo pipefail
           [[ "$TARGET_SHA" == "$GITHUB_SHA" ]]
-          if [[ "${PROFILE^^}" == QUANGIT_PROD_PUBLIC_* ]]; then
-            [[ "$PRIVATE_REPOSITORY" == false && "$PROFILE" =~ ^QUANGIT_PROD_PUBLIC_[A-F0-9]{16}_$ ]]
+          if [[ "$PRIVATE_REPOSITORY" == false ]]; then
+            [[ "$PRIVATE_REPOSITORY" == false && "$PROFILE" =~ ^(ISMD5|QUANGIT)_PROD_PUBLIC_[A-F0-9]{16}_$ ]]
             repo="repos/$GITHUB_REPOSITORY"
-            environment="$repo/environments/quangit-production-public"
+            name=ismd5-production-public
+            if [[ "$PROFILE" == QUANGIT_PROD_PUBLIC_* || "$PUBLIC_ENVIRONMENT" == quangit-production-public ]]; then name=quangit-production-public; fi
+            environment="$repo/environments/$name"
             gh api "$repo/branches/main" | jq -e '.protected == true' >/dev/null
-            gh api "$environment" | jq -e '
-              .name == "quangit-production-public" and
+            gh api "$environment" | jq -e --arg name "$name" '
+              .name == $name and
               .deployment_branch_policy == {protected_branches:false,custom_branch_policies:true}
             ' >/dev/null
             gh api "$environment/deployment-branch-policies?per_page=2" | jq -e '
@@ -80,15 +83,15 @@ jobs:
   deploy:
     name: Deploy to production
     needs: release-gate
-    if: needs.release-gate.outputs.deploy == 'true' && !startsWith(needs.release-gate.outputs.profile, 'QUANGIT_PROD_PUBLIC_')
+    if: needs.release-gate.outputs.deploy == 'true' && github.event.repository.private == true && !(startsWith(needs.release-gate.outputs.profile, 'ISMD5_PROD_PUBLIC_') || startsWith(needs.release-gate.outputs.profile, 'QUANGIT_PROD_PUBLIC_'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env: &deploy_env
-      QUANGIT_DEPLOY_WORKFLOW: "1"
-      QUANGIT_CI_VERIFIED_SHA: ${{ needs.release-gate.outputs.sha }}
-      QUANGIT_EXPECTED_DEPLOY_HOSTNAME: ip-172-31-31-107
-      QUANGIT_PRODUCTION_APP_DIR: /www/wwwroot/quangit.pro
-      QUANGIT_AWS_SSH_FINGERPRINT: SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo
+      ISMD5_DEPLOY_WORKFLOW: "1"
+      ISMD5_CI_VERIFIED_SHA: ${{ needs.release-gate.outputs.sha }}
+      ISMD5_EXPECTED_DEPLOY_HOSTNAME: ip-172-31-31-107
+      ISMD5_PRODUCTION_APP_DIR: /www/wwwroot/quangit.pro
+      ISMD5_AWS_SSH_FINGERPRINT: SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo
     steps: &deploy_steps
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -104,7 +107,7 @@ jobs:
         id: ci_credential
         if: needs.release-gate.outputs.public_source != 'true'
         env:
-          QUANGIT_UPDATE_GITHUB_TOKEN: ${{ secrets[format('{0}QUANGIT_UPDATE_GITHUB_TOKEN', needs.release-gate.outputs.profile)] }}
+          ISMD5_UPDATE_GITHUB_TOKEN: ${{ secrets[format('{0}ISMD5_UPDATE_GITHUB_TOKEN', needs.release-gate.outputs.profile)] || secrets[format('{0}QUANGIT_UPDATE_GITHUB_TOKEN', needs.release-gate.outputs.profile)] }}
           SERVER_HOST: ${{ secrets[format('{0}SERVER_HOST', needs.release-gate.outputs.profile)] }}
           SERVER_USER: ${{ secrets[format('{0}SERVER_USER', needs.release-gate.outputs.profile)] }}
           SERVER_PORT: ${{ secrets[format('{0}SERVER_PORT', needs.release-gate.outputs.profile)] }}
@@ -113,50 +116,53 @@ jobs:
 
       - name: Deploy verified commit
         env:
-          QUANGIT_CI_CREDENTIAL_PATH: ${{ steps.ci_credential.outputs.path }}
-          QUANGIT_PRODUCTION_RUN_ID: ${{ github.run_id }}
-          QUANGIT_PRODUCTION_RUN_ATTEMPT: ${{ github.run_attempt }}
-          QUANGIT_PRODUCTION_REPOSITORY: ${{ github.repository }}
-          QUANGIT_CI_PUBLIC_SOURCE: ${{ needs.release-gate.outputs.public_source }}
+          ISMD5_CI_CREDENTIAL_PATH: ${{ steps.ci_credential.outputs.path }}
+          ISMD5_PRODUCTION_RUN_ID: ${{ github.run_id }}
+          ISMD5_PRODUCTION_RUN_ATTEMPT: ${{ github.run_attempt }}
+          ISMD5_PRODUCTION_REPOSITORY: ${{ github.repository }}
+          UPDATE_GITHUB_REPOSITORY_ID: ${{ github.repository_id }}
+          ISMD5_CI_PUBLIC_SOURCE: ${{ needs.release-gate.outputs.public_source }}
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         with:
           host: ${{ secrets[format('{0}SERVER_HOST', needs.release-gate.outputs.profile)] }}
           username: ${{ secrets[format('{0}SERVER_USER', needs.release-gate.outputs.profile)] }}
           key: ${{ secrets[format('{0}SERVER_SSH_KEY', needs.release-gate.outputs.profile)] }}
           port: ${{ secrets[format('{0}SERVER_PORT', needs.release-gate.outputs.profile)] }}
-          fingerprint: ${{ env.QUANGIT_AWS_SSH_FINGERPRINT }}
-          envs: QUANGIT_CI_VERIFIED_SHA,QUANGIT_DEPLOY_WORKFLOW,QUANGIT_EXPECTED_DEPLOY_HOSTNAME,QUANGIT_PRODUCTION_APP_DIR,QUANGIT_CI_CREDENTIAL_PATH,QUANGIT_PRODUCTION_RUN_ID,QUANGIT_PRODUCTION_RUN_ATTEMPT,QUANGIT_PRODUCTION_REPOSITORY,QUANGIT_CI_PUBLIC_SOURCE
+          fingerprint: ${{ env.ISMD5_AWS_SSH_FINGERPRINT }}
+          envs: ISMD5_CI_VERIFIED_SHA,ISMD5_DEPLOY_WORKFLOW,ISMD5_EXPECTED_DEPLOY_HOSTNAME,ISMD5_PRODUCTION_APP_DIR,ISMD5_CI_CREDENTIAL_PATH,ISMD5_PRODUCTION_RUN_ID,ISMD5_PRODUCTION_RUN_ATTEMPT,ISMD5_PRODUCTION_REPOSITORY,ISMD5_CI_PUBLIC_SOURCE,UPDATE_GITHUB_REPOSITORY_ID
           command_timeout: 15m
           script: |
             set -Eeuo pipefail
-            sudo -n bash -s -- "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" "${QUANGIT_CI_CREDENTIAL_PATH:-}" "$QUANGIT_PRODUCTION_RUN_ID" "$QUANGIT_PRODUCTION_RUN_ATTEMPT" "$QUANGIT_PRODUCTION_REPOSITORY" "$QUANGIT_CI_PUBLIC_SOURCE" <<'DEPLOY_ROOT'
+            sudo -n bash -s -- "$ISMD5_CI_VERIFIED_SHA" "$ISMD5_EXPECTED_DEPLOY_HOSTNAME" "$ISMD5_PRODUCTION_APP_DIR" "${ISMD5_CI_CREDENTIAL_PATH:-}" "$ISMD5_PRODUCTION_RUN_ID" "$ISMD5_PRODUCTION_RUN_ATTEMPT" "$ISMD5_PRODUCTION_REPOSITORY" "$ISMD5_CI_PUBLIC_SOURCE" "$UPDATE_GITHUB_REPOSITORY_ID" <<'DEPLOY_ROOT'
             set -Eeuo pipefail
-            export QUANGIT_CI_VERIFIED_SHA="$1"
-            export QUANGIT_EXPECTED_DEPLOY_HOSTNAME="$2"
-            export QUANGIT_PRODUCTION_APP_DIR="$3"
-            export QUANGIT_DEPLOY_WORKFLOW=1
-            export QUANGIT_PRODUCTION_RUN_ID="$5"
-            export QUANGIT_PRODUCTION_RUN_ATTEMPT="$6"
+            export ISMD5_CI_VERIFIED_SHA="$1"
+            export ISMD5_EXPECTED_DEPLOY_HOSTNAME="$2"
+            export ISMD5_PRODUCTION_APP_DIR="$3"
+            export ISMD5_DEPLOY_WORKFLOW=1
+            export ISMD5_PRODUCTION_RUN_ID="$5"
+            export ISMD5_PRODUCTION_RUN_ATTEMPT="$6"
             export UPDATE_GITHUB_REPOSITORY="$7"
-            [[ "$8" == false || ( "$8" == true && "$7" == "ismd5-2/myapp" && -z "$4" ) ]] || exit 1
-            export QUANGIT_CI_PUBLIC_SOURCE="$8"
+            [[ "$9" =~ ^[1-9][0-9]{0,15}$ ]] || exit 1
+            export UPDATE_GITHUB_REPOSITORY_ID="$9"
+            [[ "$8" == false || ( "$8" == true && -z "$4" ) ]] || exit 1
+            export ISMD5_CI_PUBLIC_SOURCE="$8"
             [[ "$7" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$ ]] || exit 1
             [[ "$5" =~ ^[1-9][0-9]{0,15}$ && "$6" =~ ^[1-9][0-9]{0,3}$ ]] || exit 1
-            [[ "$QUANGIT_CI_VERIFIED_SHA" =~ ^[a-f0-9]{40}$ ]] || exit 1
+            [[ "$ISMD5_CI_VERIFIED_SHA" =~ ^[a-f0-9]{40}$ ]] || exit 1
             progress() {
               local dir=/www/backup/app-updates/production/runs file
               install -d -m 0700 /www/backup/app-updates/production "$dir"
               file="$(mktemp "$dir/.run-XXXXXXXX")"
-              printf '{"sha":"%s","phase":"%s","reason":"%s"}\n' "$QUANGIT_CI_VERIFIED_SHA" "$1" "${2:-}" > "$file"
-              mv -fT "$file" "$dir/$QUANGIT_PRODUCTION_RUN_ID-$QUANGIT_PRODUCTION_RUN_ATTEMPT.json"
+              printf '{"sha":"%s","phase":"%s","reason":"%s"}\n' "$ISMD5_CI_VERIFIED_SHA" "$1" "${2:-}" > "$file"
+              mv -fT "$file" "$dir/$ISMD5_PRODUCTION_RUN_ID-$ISMD5_PRODUCTION_RUN_ATTEMPT.json"
             }
             # Parse the complete script before running children that can read stdin.
             {
-            [ "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" = "ip-172-31-31-107" ] &&
-            [ "$(hostname -s)" = "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" ] || {
+            [ "$ISMD5_EXPECTED_DEPLOY_HOSTNAME" = "ip-172-31-31-107" ] &&
+            [ "$(hostname -s)" = "$ISMD5_EXPECTED_DEPLOY_HOSTNAME" ] || {
               echo "ERROR: Refusing deployment to an unexpected host"; exit 1;
             }
-            [ "$QUANGIT_PRODUCTION_APP_DIR" = "/www/wwwroot/quangit.pro" ] || exit 1
+            [ "$ISMD5_PRODUCTION_APP_DIR" = "/www/wwwroot/quangit.pro" ] || exit 1
             progress checking_host
             docker_root="$(docker info --format '{{.DockerRootDir}}')"
             [ -d "$docker_root" ] || { echo "ERROR: Docker storage missing"; exit 1; }
@@ -167,34 +173,34 @@ jobs:
               progress deployment_failed insufficient_docker_storage
               echo "ERROR: Production lacks >=4 GiB free Docker filesystem space"; exit 1;
             }
-            cd "$QUANGIT_PRODUCTION_APP_DIR"
-            case "$QUANGIT_CI_VERIFIED_SHA" in
+            cd "$ISMD5_PRODUCTION_APP_DIR"
+            case "$ISMD5_CI_VERIFIED_SHA" in
               ''|*[!0-9a-f]*) exit 1 ;;
             esac
-            [ "${#QUANGIT_CI_VERIFIED_SHA}" -eq 40 ] || exit 1
+            [ "${#ISMD5_CI_VERIFIED_SHA}" -eq 40 ] || exit 1
             # The release gate binds the checkout name to the approved immutable GitHub ID.
             # Keep the existing authorized SSH alias and only migrate previously approved origins.
             TARGET_ORIGIN="git@github-quangit-aws:$UPDATE_GITHUB_REPOSITORY.git"
-            PREVIOUS_REPOSITORY="$(jq -r 'select(.activeRepositoryId == 1414460988) | .previousRepository // .activeRepository // empty' /www/backup/app-updates/production/provision.json 2>/dev/null || true)"
+            PREVIOUS_REPOSITORY="$(jq -r --argjson id "$UPDATE_GITHUB_REPOSITORY_ID" 'select(.activeRepositoryId == $id) | .previousRepository // .activeRepository // empty' /www/backup/app-updates/production/provision.json 2>/dev/null || true)"
             if [[ ! "$PREVIOUS_REPOSITORY" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$ ]]; then PREVIOUS_REPOSITORY="$UPDATE_GITHUB_REPOSITORY"; fi
             case "$(git remote get-url origin)" in
               "$TARGET_ORIGIN") ;;
               # Any previously approved owner for this repository on the trusted
               # SSH host may be migrated; the owner name is not hardcoded so
               # transfers do not require code changes.
-              git@github-quangit-aws:*/myapp.git|"git@github-quangit-aws:$PREVIOUS_REPOSITORY.git")
+              "git@github-quangit-aws:$PREVIOUS_REPOSITORY.git")
                 git remote set-url origin "$TARGET_ORIGIN" ;;
               *) progress deployment_failed production_git_origin_mismatch
                  echo "ERROR: Unexpected production Git origin"; exit 1 ;;
             esac
             git fetch origin main
-            [ "$QUANGIT_CI_VERIFIED_SHA" = "$(git rev-parse origin/main)" ] || {
+            [ "$ISMD5_CI_VERIFIED_SHA" = "$(git rev-parse origin/main)" ] || {
               progress deployment_failed main_sha_changed
               echo "ERROR: Target is no longer the tip of main"; exit 1;
             }
             DEPLOYED_SHA="$(git rev-parse HEAD)"
             # Data-plane source changes require separate migration admission.
-            git diff --quiet "$DEPLOYED_SHA" "$QUANGIT_CI_VERIFIED_SHA" -- docker-compose.yml deploy/mongo-init.js || {
+            git diff --quiet "$DEPLOYED_SHA" "$ISMD5_CI_VERIFIED_SHA" -- docker-compose.yml deploy/mongo-init.js || {
               progress deployment_failed production_compose_admission_required
               echo "ERROR: Production Compose migration requires issue #356 admission"; exit 1;
             }
@@ -204,9 +210,9 @@ jobs:
             # Source-build and GHCR mode may NEVER run concurrently.
             # Read the guard from the exact verified main Git object even
             # when the live production checkout is an older source release.
-            MODE_GUARD="$(mktemp /tmp/quangit-ghcr-mode-guard.XXXXXXXX)"
+            MODE_GUARD="$(mktemp /tmp/ismd5-ghcr-mode-guard.XXXXXXXX)"
             trap 'rm -f "$MODE_GUARD"' EXIT
-            git show "$QUANGIT_CI_VERIFIED_SHA:scripts/ci/ghcr-production-mode-guard.sh" > "$MODE_GUARD" || {
+            git show "$ISMD5_CI_VERIFIED_SHA:scripts/ci/ghcr-production-mode-guard.sh" > "$MODE_GUARD" || {
               echo "ERROR: Verified source/registry mode guard is unavailable"; exit 1;
             }
             chmod 0700 "$MODE_GUARD"
@@ -216,24 +222,24 @@ jobs:
               exit 1;
             }
             if [ -n "$4" ]; then
-              TOKEN_INSTALLER="$(mktemp /tmp/quangit-github-credential.XXXXXXXX.py)"
+              TOKEN_INSTALLER="$(mktemp /tmp/ismd5-github-credential.XXXXXXXX.py)"
               trap 'rm -f -- "$MODE_GUARD" "$TOKEN_INSTALLER"' EXIT
-              git show "$QUANGIT_CI_VERIFIED_SHA:scripts/ci/install-github-read-token.py" > "$TOKEN_INSTALLER"
+              git show "$ISMD5_CI_VERIFIED_SHA:scripts/ci/install-github-read-token.py" > "$TOKEN_INSTALLER"
               chmod 0700 "$TOKEN_INSTALLER"
-              python3 "$TOKEN_INSTALLER" --input "$4" --sha "$QUANGIT_CI_VERIFIED_SHA"
+              python3 "$TOKEN_INSTALLER" --input "$4" --sha "$ISMD5_CI_VERIFIED_SHA"
               rm -f -- "$TOKEN_INSTALLER"
             fi
-            DEPLOY_SCRIPT="$(mktemp /tmp/quangit-deploy.XXXXXX)"
+            DEPLOY_SCRIPT="$(mktemp /tmp/ismd5-deploy.XXXXXX)"
             trap 'rm -f "$DEPLOY_SCRIPT" "$MODE_GUARD"' EXIT
-            git show "$QUANGIT_CI_VERIFIED_SHA:deploy.sh" > "$DEPLOY_SCRIPT"
+            git show "$ISMD5_CI_VERIFIED_SHA:deploy.sh" > "$DEPLOY_SCRIPT"
             chmod 700 "$DEPLOY_SCRIPT"
             EXPECTED_SOURCE="$(php -r 'require "/www/server/app-update/verify-release-evidence.php";
               echo json_encode(releaseEvidenceSource(), JSON_THROW_ON_ERROR);')"
             coordinator_progress() {
               local file
               file="$(mktemp "${RECEIPT%/*}/.coordinator-XXXXXXXX")"
-              if jq -e --arg sha "$QUANGIT_CI_VERIFIED_SHA" --arg repo "$UPDATE_GITHUB_REPOSITORY" \
-                --arg run "$QUANGIT_PRODUCTION_RUN_ID" --arg attempt "$QUANGIT_PRODUCTION_RUN_ATTEMPT" \
+              if jq -e --arg sha "$ISMD5_CI_VERIFIED_SHA" --arg repo "$UPDATE_GITHUB_REPOSITORY" \
+                --arg run "$ISMD5_PRODUCTION_RUN_ID" --arg attempt "$ISMD5_PRODUCTION_RUN_ATTEMPT" \
                 --arg state "$1" --arg reason "${2:-}" \
                 'select(.sha == $sha and .repository == $repo and
                   (.runId | tostring) == $run and (.attempt | tostring) == $attempt) |
@@ -248,7 +254,7 @@ jobs:
             sync_recovery() {
               # All controller dependencies come from the exact verified Git
               # object, in a tree with the paths expected by the coordinator.
-              RECOVERY_INSTALL_DIR="$(mktemp -d /tmp/quangit-recovery-install.XXXXXXXX)"
+              RECOVERY_INSTALL_DIR="$(mktemp -d /tmp/ismd5-recovery-install.XXXXXXXX)"
               trap 'rm -f -- "$DEPLOY_SCRIPT" "$MODE_GUARD"; rm -rf -- "$RECOVERY_INSTALL_DIR"' EXIT
               for RECOVERY_FILE in \
                 scripts/backup-recovery-host.py \
@@ -259,14 +265,14 @@ jobs:
                 scripts/release-scope.php \
                 ops/production/aws-source-compose.json; do
                 install -d -m 0700 "$RECOVERY_INSTALL_DIR/$(dirname "$RECOVERY_FILE")"
-                git show "$QUANGIT_CI_VERIFIED_SHA:$RECOVERY_FILE" > "$RECOVERY_INSTALL_DIR/$RECOVERY_FILE" || {
+                git show "$ISMD5_CI_VERIFIED_SHA:$RECOVERY_FILE" > "$RECOVERY_INSTALL_DIR/$RECOVERY_FILE" || {
                   coordinator_progress failed recovery_coordinator_bundle_failed
                   return 1
                 }
               done
               local rc=0 reason
               if python3 "$RECOVERY_INSTALL_DIR/scripts/backup-recovery-host.py" --install \
-                --expected-release "$QUANGIT_CI_VERIFIED_SHA" --expected-source "$EXPECTED_SOURCE"; then
+                --expected-release "$ISMD5_CI_VERIFIED_SHA" --expected-source "$EXPECTED_SOURCE"; then
                 coordinator_progress synced
                 return
               else
@@ -281,11 +287,11 @@ jobs:
               echo "ERROR: $reason"
               return 1
             }
-            "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"
-            RECEIPT="/www/backup/app-updates/production/runs/$QUANGIT_PRODUCTION_RUN_ID-$QUANGIT_PRODUCTION_RUN_ATTEMPT.json"
-            phase="$(jq -er --arg sha "$QUANGIT_CI_VERIFIED_SHA" --arg run "$QUANGIT_PRODUCTION_RUN_ID" \
-              --arg attempt "$QUANGIT_PRODUCTION_RUN_ATTEMPT" \
-              'select(.sha == $sha and .version == 1 and .repositoryId == 1414460988 and
+            "$DEPLOY_SCRIPT" --target "$ISMD5_CI_VERIFIED_SHA"
+            RECEIPT="/www/backup/app-updates/production/runs/$ISMD5_PRODUCTION_RUN_ID-$ISMD5_PRODUCTION_RUN_ATTEMPT.json"
+            phase="$(jq -er --arg sha "$ISMD5_CI_VERIFIED_SHA" --arg run "$ISMD5_PRODUCTION_RUN_ID" \
+              --arg attempt "$ISMD5_PRODUCTION_RUN_ATTEMPT" \
+              --argjson id "$UPDATE_GITHUB_REPOSITORY_ID" 'select(.sha == $sha and .version == 1 and .repositoryId == $id and
                 (.runId | tostring) == $run and (.attempt | tostring) == $attempt) | .phase' "$RECEIPT")"
             case "$phase" in
               no_app_changes)
@@ -304,7 +310,7 @@ jobs:
       - name: Remove staged host credential
         if: always()
         env:
-          QUANGIT_CI_CREDENTIAL_PATH: ${{ steps.ci_credential.outputs.path }}
+          ISMD5_CI_CREDENTIAL_PATH: ${{ steps.ci_credential.outputs.path }}
           SERVER_HOST: ${{ secrets[format('{0}SERVER_HOST', needs.release-gate.outputs.profile)] }}
           SERVER_USER: ${{ secrets[format('{0}SERVER_USER', needs.release-gate.outputs.profile)] }}
           SERVER_PORT: ${{ secrets[format('{0}SERVER_PORT', needs.release-gate.outputs.profile)] }}
@@ -316,9 +322,9 @@ jobs:
     needs: release-gate
     if: >-
       needs.release-gate.outputs.deploy == 'true' && needs.release-gate.outputs.public_source == 'true' &&
-      startsWith(needs.release-gate.outputs.profile, 'QUANGIT_PROD_PUBLIC_')
+      (startsWith(needs.release-gate.outputs.profile, 'ISMD5_PROD_PUBLIC_') || startsWith(needs.release-gate.outputs.profile, 'QUANGIT_PROD_PUBLIC_'))
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    environment: quangit-production-public
+    environment: ${{ (startsWith(needs.release-gate.outputs.profile, 'QUANGIT_PROD_PUBLIC_') || vars.ISMD5_PUBLIC_ENVIRONMENT == 'quangit-production-public') && 'quangit-production-public' || 'ismd5-production-public' }}
     env: *deploy_env
     steps: *deploy_steps

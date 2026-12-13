@@ -108,7 +108,7 @@ This document is a detailed engineering status, not production authorization.
 - P0/P1/P2 core/advanced and addon unit tests: **55/55 PASS on Node 22.23.4**.
   Workbench + addon lifecycle browser tests: **3/3 PASS** on Node 22.
 - Added test/integration/developer-toolbox-lab-mongo.test.js, gated to the
-  disposable loopback-only MongoDB 127.0.0.1:37439/quangit_toolbox_lab.
+  disposable loopback-only MongoDB 127.0.0.1:37439/ismd5_toolbox_lab.
   It installs Developer Toolbox 2.6.0 through the addon manager with a test
   admin actor, enables it, changes access to admin, upgrades a fixture archive
   to 2.6.1, verifies preserved access/enabled state/history, and checks the
@@ -276,7 +276,7 @@ This document is a detailed engineering status, not production authorization.
 ## Final lab verification after TOTP/Base32 hardening
 
 - Authenticated Chromium install/enable/P2 flow and synthetic ZIP upgrade:
-  **1/1 PASS** against an isolated full QuangIT app and disposable
+  **1/1 PASS** against an isolated full ISMD5 app and disposable
   loopback MongoDB. The same test checks a masked TOTP seed, generated
   six-digit code, no matching test secret in exercised requests or browser
   local/session storage, and blanked seed after leaving the panel.

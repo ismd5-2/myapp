@@ -9,11 +9,11 @@ const { createRealtimeCluster } = require("../services/realtimeCluster");
 
 let stage = "guards";
 async function run() {
-  assert.equal(process.env.QUANGIT_DISPOSABLE_CI, "true");
+  assert.equal(process.env.ISMD5_DISPOSABLE_CI, "true");
   assert.match(process.env.CI_SOURCE_SHA || "", /^[a-f0-9]{40}$/);
   assert.equal(process.env.RELEASE_SHA, process.env.CI_SOURCE_SHA);
   assert.equal(new URL(process.env.REDIS_URL).hostname, "redis");
-  assert.equal(process.env.REDIS_PREFIX, "quangit-standalone");
+  assert.equal(process.env.REDIS_PREFIX, "ismd5-standalone");
   const control = createClient({
     url: process.env.REDIS_URL,
     disableOfflineQueue: true,
@@ -23,7 +23,7 @@ async function run() {
   const first = createRealtimeCluster();
   const second = createRealtimeCluster();
   const legacyUser = "ci-legacy-" + crypto.randomUUID();
-  const channel = "quangit-standalone:realtime:cluster";
+  const channel = "ismd5-standalone:realtime:cluster";
   let legacyCreated = false;
   try {
     stage = "connect";
@@ -52,10 +52,10 @@ async function run() {
     );
     console.log("REDIS_LEGACY_ACL_CHANNEL_DENIAL_REPRODUCED");
     stage = "current-policy";
-    assert.equal(await control.sendCommand(["ACL", "DRYRUN", "quangit", "SUBSCRIBE", channel]), "OK");
-    assert.equal(await control.sendCommand(["ACL", "DRYRUN", "quangit", "PUBLISH", channel, "probe"]), "OK");
+    assert.equal(await control.sendCommand(["ACL", "DRYRUN", "ismd5", "SUBSCRIBE", channel]), "OK");
+    assert.equal(await control.sendCommand(["ACL", "DRYRUN", "ismd5", "PUBLISH", channel, "probe"]), "OK");
     assert.match(
-      await control.sendCommand(["ACL", "DRYRUN", "quangit", "SUBSCRIBE", "unrelated-ci-channel"]),
+      await control.sendCommand(["ACL", "DRYRUN", "ismd5", "SUBSCRIBE", "unrelated-ci-channel"]),
       /channel|permission|NOPERM/i
     );
 
@@ -88,7 +88,7 @@ async function run() {
     assert.equal(one?.count, 1);
     assert.equal(two?.count, 2);
     assert.equal(one.resetAt, two.resetAt);
-    console.log("QUANGIT_REDIS_PUBSUB_RATE_LIMIT_PASS");
+    console.log("ISMD5_REDIS_PUBSUB_RATE_LIMIT_PASS");
   } finally {
     await Promise.allSettled([first.stop(), second.stop()]);
     if (legacyCreated) await control.sendCommand(["ACL", "DELUSER", legacyUser]);

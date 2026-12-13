@@ -11,19 +11,19 @@
     "integer-base": "11111111",
     "roman-numeral": "2026",
     "color-converter": "#2563EB",
-    "case-converter": "Hello QuangIT Developer Toolbox",
-    "nato-alphabet": "QuangIT 2026",
+    "case-converter": "Hello ISMD5 Developer Toolbox",
+    "nato-alphabet": "ISMD5 2026",
     "text-to-binary": "Xin chào!",
     "text-to-unicode": "Hà Tĩnh ❤️",
-    "markdown-to-html": "# Hello QuangIT\n\n**Bold** and [safe link](https://example.com).",
+    "markdown-to-html": "# Hello ISMD5\n\n**Bold** and [safe link](https://example.com).",
     "html-entities": "<h1>Hello & welcome</h1>",
     "meta-tag-generator":
-      '{"title":"QuangIT Developer Toolbox","description":"Local developer tools.","url":"https://quangit.pro"}',
+      '{"title":"ISMD5 Developer Toolbox","description":"Local developer tools.","url":"https://example.com"}',
     "mime-types": "example.pdf",
     slugify: "Tiếng Việt Hà Tĩnh – Developer Toolbox",
     "html-editor": "<h2>Local HTML editor</h2><p>Scripts and remote resources are blocked.</p>",
     "safelink-decoder": "https://nam01.safelinks.protection.outlook.com/?url=https%3A%2F%2Fexample.com%2Fdocs",
-    "svg-placeholder": '{"width":640,"height":360,"bg":"#e5e7eb","fg":"#374151","text":"QuangIT"}',
+    "svg-placeholder": '{"width":640,"height":360,"bg":"#e5e7eb","fg":"#374151","text":"ISMD5"}',
     "random-port": "49152-65535",
     "email-normalizer": "User.Name@example.COM",
     "math-evaluator": "sqrt(16)+2^3",
@@ -31,11 +31,11 @@
     "percentage-calculator": '{"part":25,"total":200,"before":100,"after":125}',
     "temperature-converter": "36.6 C",
     "lorem-ipsum": "2",
-    "text-statistics": "Xin chào Hà Tĩnh!\nThis is QuangIT.",
+    "text-statistics": "Xin chào Hà Tĩnh!\nThis is ISMD5.",
     "emoji-explorer": "heart",
     "string-obfuscator": "Hello World",
     numeronym: "internationalization",
-    "ascii-art": "QUANGIT",
+    "ascii-art": "ISMD5",
     "iban-validator": "GB82 WEST 1234 5698 7654 32",
     "keycode-tester": ""
   };
@@ -383,7 +383,7 @@
       const blob = new Blob([output.value], { type }),
         url = URL.createObjectURL(blob),
         link = create("a");
-      link.download = "quangit-" + id + (id === "svg-placeholder" ? ".svg" : ".txt");
+      link.download = "ismd5-" + id + (id === "svg-placeholder" ? ".svg" : ".txt");
       link.href = url;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1500);

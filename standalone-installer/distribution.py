@@ -136,8 +136,8 @@ def runtime_images(registry: dict, mirrors: dict) -> dict:
         original = registry.get("app", "")
         if not isinstance(original, str) or "@sha256:" not in original:
             raise DistributionError("App mirror has no original immutable image")
-        expected = {host + "/quangit-standalone@" + original.split("@", 1)[1]
-                    for host in ("test.quangit.pro", "lab.quangit.pro")}
+        expected = {host + "/" + package + "@" + original.split("@", 1)[1]
+                    for host in VPS_MIRRORS for package in ("ismd5-standalone", "quangit-standalone")}
         candidate = mirrors["app"]
         if not isinstance(candidate, str) or candidate not in expected or not OCI_REF_RE.fullmatch(candidate):
             raise DistributionError("App mirror changes the approved registry or image digest")
@@ -152,7 +152,7 @@ OFFLINE_REGISTRY = "127.0.0.1:39100"
 def image_locations(images: dict, host: str) -> dict:
     if host not in (*VPS_MIRRORS, OFFLINE_REGISTRY):
         raise DistributionError("Unapproved Standalone image mirror")
-    return {service: f"{host}/quangit-standalone@{ref.split('@', 1)[1]}" for service, ref in images.items()}
+    return {service: f"{host}/ismd5-standalone@{ref.split('@', 1)[1]}" for service, ref in images.items()}
 
 
 def selected_images(manifest: dict, selection=None) -> dict:
@@ -201,7 +201,7 @@ def reject_unsafe_target(target: Path) -> None:
 def prepare_bundle(path: Path, target: Path) -> dict:
     reject_unsafe_target(target)
     manifest = verify_bundle(path)
-    with tempfile.TemporaryDirectory(prefix=".quangit-staging-", dir=target.parent) as tmp:
+    with tempfile.TemporaryDirectory(prefix=".ismd5-staging-", dir=target.parent) as tmp:
         staging = Path(tmp) / "payload"
         staging.mkdir(mode=0o700)
         with zipfile.ZipFile(path, "r") as archive:
@@ -252,7 +252,7 @@ def download(url: str, destination: Path) -> None:
 def prepare_online(url: str, expected_sha: str, target: Path | None) -> dict:
     if not SHA_RE.fullmatch(expected_sha):
         raise DistributionError("Online source requires independently pinned 64-character SHA-256")
-    with tempfile.TemporaryDirectory(prefix="quangit-transport-") as temp:
+    with tempfile.TemporaryDirectory(prefix="ismd5-transport-") as temp:
         download(url, Path(temp) / "bundle.zip")
         archive = Path(temp) / "bundle.zip"
         if digest_file(archive) != expected_sha:
@@ -287,7 +287,7 @@ def prepare_developer(repo: str, commit: str, target: Path | None) -> dict:
         raise DistributionError("Developer source requires exact 40-character commit SHA")
     if target:
         reject_unsafe_target(target)
-    with tempfile.TemporaryDirectory(prefix="quangit-git-") as temp:
+    with tempfile.TemporaryDirectory(prefix="ismd5-git-") as temp:
         checkout = Path(temp) / "checkout"
         git(["init", "--quiet", str(checkout)])
         git(["remote", "add", "origin", repo], checkout)
@@ -305,7 +305,7 @@ def prepare_developer(repo: str, commit: str, target: Path | None) -> dict:
             # Do not retain credentials in .git/config, or Git metadata at all.
             (checkout / ".git").rename(Path(temp) / ".git-discarded")
             reject_unsafe_target(target)
-            with tempfile.TemporaryDirectory(prefix=".quangit-git-stage-", dir=target.parent) as stage:
+            with tempfile.TemporaryDirectory(prefix=".ismd5-git-stage-", dir=target.parent) as stage:
                 stage_dir = Path(stage) / "source"
                 shutil.copytree(checkout, stage_dir, symlinks=False)
                 reject_unsafe_target(target)

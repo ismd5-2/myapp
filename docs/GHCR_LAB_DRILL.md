@@ -4,7 +4,7 @@ Stage C is a lab-only verification step in `.github/workflows/portable-build-ghc
 
 ## Execution boundary
 
-The stage is invoked only from a successful, exact-main, trusted GHCR Build job, **after** existing Main CI, post-merge VPS3 lab tests, immutable digest publish, private digest pull and remote-cache proof. It runs as the dedicated `quangit-builder` user on any VPS registered with that role. The test never depends on hostname or public IP.
+The stage is invoked only from a successful, exact-main, trusted GHCR Build job, **after** existing Main CI, post-merge VPS3 lab tests, immutable digest publish, private digest pull and remote-cache proof. It runs as the dedicated `ismd5-builder` user on any VPS registered with that role. The test never depends on hostname or public IP.
 
 `scripts/ci/ghcr-lab-deploy-rollback.sh --digest sha256:<64-hex>` verifies repository, main SHA, runner identity, Docker free disk (at least 12 GiB), available memory (at least 3 GiB) and image source/revision/linux-amd64. It **fails closed** if a prior project with the same run-scoped ID exists.
 

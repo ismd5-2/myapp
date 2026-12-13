@@ -87,8 +87,9 @@ function productionAppTokenScope(int $repositoryId, array $permissions): array
 }
 
 function productionAppToken(array $credentials, array $permissions = [], ?callable $request = null,
-    int $repositoryId = PRODUCTION_REPOSITORY_ID): string
+    ?int $repositoryId = null): string
 {
+    $repositoryId ??= $credentials['repositoryId'] ?? PRODUCTION_REPOSITORY_ID;
     return productionAppIssueToken($credentials, productionAppTokenScope($repositoryId, $permissions),
         $request ?? 'productionAppRequest');
 }
@@ -136,17 +137,42 @@ function productionAppInspect(array $credentials, ?callable $request = null,
             throw new ProductionUpdateFailure('verify_github_installation', 'github_app_permissions_missing', 403);
         }
     }
-    $repositoryId = $source['repositoryId'] ?? PRODUCTION_REPOSITORY_ID;
+    $selected = releaseEvidenceSource();
+    if ($source === null && $selected['repositoryId'] > 0 && isset($credentials['repositoryId']) &&
+        $credentials['repositoryId'] !== $selected['repositoryId']) {
+        throw new ProductionUpdateFailure('verify_repository', 'current_source_mismatch', 409);
+    }
+    $repositoryId = $source['repositoryId'] ?? ($selected['repositoryId'] ?: ($credentials['repositoryId'] ?? 0));
+    if (!is_int($repositoryId) || $repositoryId < 0 || ($source !== null && $repositoryId === 0))
+        throw new ProductionUpdateFailure('verify_repository', 'invalid_repository', 422);
+    if ($repositoryId < 1) {
+        // An installation can grant access to many repositories. Only a
+        // single result is unambiguous. Otherwise use the Admin selection.
+        $catalogToken = productionAppIssueToken($credentials, ['permissions' => ['metadata' => 'read']], $request);
+        $page = $request('read_repository_catalog', $catalogToken, 'GET', '/installation/repositories?per_page=2&page=1');
+        if (($page['total_count'] ?? null) !== 1 || !is_array($page['repositories'] ?? null) ||
+            count($page['repositories']) !== 1 || !is_array($page['repositories'][0] ?? null))
+            throw new ProductionUpdateFailure('read_repository_catalog', 'repository_selection_required', 409);
+        $row = productionAppRepositoryMetadata($page['repositories'][0], $installation);
+        if ($row['blocker'] !== null) throw new ProductionUpdateFailure('verify_repository', $row['blocker'], 409);
+        $repositoryId = (int) $row['repositoryId'];
+    }
     $token = productionAppToken($credentials, ['contents' => 'read'], $request, $repositoryId);
     $repo = $request('verify_repository', $token, 'GET', '/repositories/' . $repositoryId);
     $name = (string) ($repo['full_name'] ?? '');
     productionRepoPath($name);
-    productionRequireRepository($repo, $source['repository'] ?? $name, source: $source);
+    $identity = releaseEvidenceRepositoryMetadata($repo);
+    if (($repo['id'] ?? null) !== $repositoryId || $identity === null ||
+        ($installation['account']['id'] ?? null) !== $identity['ownerId'] ||
+        (isset($installation['account']['type']) && $installation['account']['type'] !== $identity['ownerType']) ||
+        (isset($installation['account']['login']) && $installation['account']['login'] !== $repo['owner']['login']))
+        throw new ProductionUpdateFailure('verify_repository', 'github_app_installation_mismatch', 409);
+    productionRequireRepository($repo, $source['repository'] ?? $name, source: $source ?? $identity);
     $bot = productionAppBot($app, $token, $request);
     $permissions = array_intersect_key($installation['permissions'] ?? [], array_flip([
         'contents', 'pull_requests', 'actions', 'actions_variables', 'administration', 'environments', 'secrets', 'metadata',
     ]));
-    return $bot + ['repository' => $name, 'repositoryId' => $repositoryId,
+    return $bot + $identity + ['defaultBranch' => $repo['default_branch'],
         'public' => ($repo['private'] ?? null) === false, 'permissions' => $permissions, 'verifiedAt' => time()];
 }
 
@@ -485,7 +511,7 @@ function productionVerifyCurrentSource(string $actor, string $operationId, ?call
     $repository = $observation['repository'];
     $recorded = releaseEvidenceSelectSource(productionReadProvision($directory), '');
     $matches = $repository['repository'] === $anchor['repository'] &&
-        ($repository['visibility'] === 'public') === str_starts_with($anchor['profile'], PRODUCTION_PUBLIC_PROFILE_PREFIX) &&
+        ($repository['visibility'] === 'public') === productionPublicProfile($anchor['profile']) &&
         (!isset($recorded['ownerId']) || ((string) $recorded['ownerId'] === $repository['ownerId'] &&
             $recorded['ownerType'] === $repository['ownerType'] && $recorded['visibility'] === $repository['visibility'])) &&
         isset($observation['selection']) &&
@@ -1191,6 +1217,7 @@ function productionAppPublic(array $value): array
 {
     return array_intersect_key($value, array_flip([
         'appId', 'installationId', 'keyFingerprint', 'botId', 'botLogin', 'repository', 'repositoryId', 'permissions', 'verifiedAt',
+        'ownerId', 'ownerType', 'visibility', 'defaultBranch',
     ]));
 }
 
@@ -1213,10 +1240,10 @@ function productionAppStatus(string $vault = PRODUCTION_UPDATE_VAULT): array
 function productionAppPublishIdentity(array $candidate, int $revision, ?callable $request = null): void
 {
     $request ??= 'productionAppRequest';
-    $token = productionAppToken($candidate, ['actions_variables' => 'write'], $request);
+    $token = productionAppToken($candidate, ['actions_variables' => 'write'], $request, $candidate['repositoryId']);
     $path = productionRepoPath($candidate['repository']) . '/actions/variables';
-    $name = 'QUANGIT_EDITOR_APP_IDENTITY';
-    $value = json_encode(['repositoryId' => PRODUCTION_REPOSITORY_ID, 'appId' => $candidate['appId'],
+    $name = 'ISMD5_EDITOR_APP_IDENTITY';
+    $value = json_encode(['repositoryId' => $candidate['repositoryId'], 'appId' => $candidate['appId'],
         'botId' => $candidate['botId'], 'botLogin' => $candidate['botLogin'], 'revision' => $revision], JSON_THROW_ON_ERROR);
     try {
         $request('apply_github_app', $token, 'GET', $path . '/' . $name);
@@ -1286,12 +1313,27 @@ function productionAppOperation(string $action, array $input, ?callable $inspect
             if ($candidate === [] || ($action !== 'restore' && ($candidate['owner'] ?? '') !== $input['owner'])) {
                 throw new ProductionUpdateFailure('save_github_app', 'github_app_draft_missing', 409);
             }
+            if ($action === 'test' && array_key_exists('repositoryId', $input)) {
+                if (!is_int($input['repositoryId']) || $input['repositoryId'] < 1 ||
+                    (releaseEvidenceSource()['repositoryId'] > 0 && releaseEvidenceSource()['repositoryId'] !== $input['repositoryId']))
+                    throw new ProductionUpdateFailure('verify_repository', 'current_source_mismatch', 409);
+                $candidate['repositoryId'] = $input['repositoryId'];
+            }
+            $expectedId = $candidate['repositoryId'] ?? null;
             $candidate = productionAppValidate($candidate) + ($inspect ?? 'productionAppInspect')($candidate);
+            if (!is_int($candidate['repositoryId'] ?? null) || $candidate['repositoryId'] < 1 ||
+                ($expectedId !== null && $expectedId !== $candidate['repositoryId']))
+                throw new ProductionUpdateFailure('verify_repository', 'current_source_mismatch', 409);
             if ($action === 'test') $state['draft'] = $candidate + ['owner' => $input['owner']];
             else {
                 $locks[] = productionLock('provision', $directory);
                 $locks[] = productionLock('dispatch_deploy', $directory);
                 $provision = productionReadProvision($directory);
+                // The selection may change while the remote App is being tested.
+                // Recheck the protected record under the same lock used by activation.
+                if (array_key_exists('activeRepositoryId', $provision) &&
+                    releaseEvidenceSelectSource($provision, '')['repositoryId'] !== $candidate['repositoryId'])
+                    throw new ProductionUpdateFailure('apply_github_app', 'current_source_mismatch', 409);
                 if (isset($provision['activation']) || (($provision['status'] ?? '') === 'checking' &&
                     ($provision['phase'] ?? '') !== 'idle' && ($provision['requested'] ?? 0) + PRODUCTION_CANDIDATE_TTL > time())) {
                     throw new ProductionUpdateFailure('apply_github_app', 'operation_in_progress', 409);

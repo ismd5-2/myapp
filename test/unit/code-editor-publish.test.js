@@ -30,12 +30,12 @@ test(
     echo "syntax ok\nAuthorization: Bearer test-token\n-----BEGIN PRIVATE KEY-----\nprivate-fixture-body\n";
     flush();
     while (!file_exists($argv[1])) { clearstatcache(); usleep(50000); }
-    fwrite(STDERR, "-----END PRIVATE KEY-----\nQUANGIT_EDITOR_CHECK_PHASE tests\nTest 1 passed\n");
+    fwrite(STDERR, "-----END PRIVATE KEY-----\nISMD5_EDITOR_CHECK_PHASE tests\nTest 1 passed\n");
     exit(3);
     CHILD;
     try {
       editorCommand([PHP_BINARY, '-r', $command, STATE_DIR . '/continue'], STATE_DIR, 5, "$dir/$id.checks.log",
-        switchPhase: fn ($line) => $line === 'QUANGIT_EDITOR_CHECK_PHASE tests' ? "$dir/$id.tests.log" : null);
+        switchPhase: fn ($line) => $line === 'ISMD5_EDITOR_CHECK_PHASE tests' ? "$dir/$id.tests.log" : null);
     } catch (EditorCommandError $error) {
       echo json_encode(['exit' => $error->exitStatus, 'logs' => editorLiveStatus($id)['logs']]);
     }
@@ -67,7 +67,7 @@ test(
 test("publisher normalizes commit details and keeps them bound to the already-pushed branch on retry", async () => {
   const filename = path.resolve(__dirname, "../../services/codeEditorPublish.js");
   const localRequire = createRequire(filename);
-  const repository = "ismd5-2/myapp";
+  const repository = "sample-team/widget";
   const snapshot = { baseSha: "a".repeat(40), files: [{ path: "worker.js", base64: "eA==" }] };
   const submissions = [];
   let state = {};
@@ -311,12 +311,12 @@ test(
 set -eu
 for arg in "$@"; do
     case "$arg" in
-        *"$QUANGIT_EDITOR_GITHUB_TOKEN"*) exit 1 ;;
+        *"$ISMD5_EDITOR_GITHUB_TOKEN"*) exit 1 ;;
         credential.helper=!*) helper=$arg ;;
         credential.useHttpPath=true) use_path=$arg ;;
         http.followRedirects=false) redirects_disabled=1 ;;
         push) push=1 ;;
-        https://github.com/owner/myapp.git) remote=1 ;;
+        https://github.com/owner/widget.git) remote=1 ;;
         HEAD:refs/heads/editor/dddddddddddddddddddddddd) branch=1 ;;
     esac
 done
@@ -325,18 +325,18 @@ read_credential() {
     printf 'protocol=%s\nhost=%s\npath=%s\n\n' "$1" "$2" "$3" |
         "$EDITOR_TEST_GIT" -c "$helper" -c "$use_path" credential fill
 }
-credential=$(read_credential https github.com owner/myapp.git)
+credential=$(read_credential https github.com owner/widget.git)
 printf '%s\n' "$credential" | grep -qx 'username=x-access-token'
 printf '%s\n' "$credential" | grep -qx 'password=ghs_editor_installation_fixture'
 if read_credential https github.com owner/elsewhere.git >/dev/null 2>&1; then exit 1; fi
-if read_credential https unrelated.invalid owner/myapp.git >/dev/null 2>&1; then exit 1; fi
-if read_credential http github.com owner/myapp.git >/dev/null 2>&1; then exit 1; fi
+if read_credential https unrelated.invalid owner/widget.git >/dev/null 2>&1; then exit 1; fi
+if read_credential http github.com owner/widget.git >/dev/null 2>&1; then exit 1; fi
 `,
       { mode: 0o700 }
     );
     const script = `require 'scripts/code-editor-publish.php';
 define('STATE_DIR', getenv('EDITOR_TEST_STATE'));
-editorPush(STATE_DIR, str_repeat('d', 24), 'owner/myapp', 'ghs_editor_installation_fixture');`;
+editorPush(STATE_DIR, str_repeat('d', 24), 'owner/widget', 'ghs_editor_installation_fixture');`;
     execFileSync("php", ["-r", script], {
       cwd: path.resolve(__dirname, "../.."),
       env: {
@@ -395,9 +395,9 @@ reject(fn()=>editorChecks(['total_count'=>2,'workflow_runs'=>[$run,$bad]],$sha))
 reject(fn()=>editorChecks(['total_count'=>2,'workflow_runs'=>[$run]],$sha));
 $branch='editor/'.str_repeat('a',24);
 $run['head_branch']=$branch; $run['run_attempt']=2;
-$repo='issbase64/myapp'; $base=str_repeat('b',40);
-$repository=['id'=>1414460988,'private'=>true,'full_name'=>$repo];
-$identity=['botId'=>1234,'botLogin'=>'fixture-app[bot]','repositoryId'=>1414460988];
+$repo='sample-lab/widget'; $base=str_repeat('b',40);
+$repository=['id'=>78102345,'private'=>true,'full_name'=>$repo];
+$identity=['botId'=>1234,'botLogin'=>'fixture-app[bot]','repositoryId'=>78102345];
 $pr=['user'=>['id'=>1234,'login'=>'fixture-app[bot]','type'=>'Bot'],'state'=>'open','draft'=>false,
     'head'=>['ref'=>$branch,'sha'=>$sha,'repo'=>$repository],
     'base'=>['ref'=>'main','sha'=>$base,'repo'=>$repository]];
@@ -409,11 +409,11 @@ check(editorAppPr($newPr,$repo,$branch,$sha,$base,$newIdentity));
 check(!editorAppPr($newPr,$repo,$branch,$sha,$base,$identity));
 $newCi=$run+['repository'=>['id'=>987654321]];
 check(editorChecks(['total_count'=>1,'workflow_runs'=>[$newCi]],$sha,$branch,987654321)['ready']);
-reject(fn()=>editorChecks(['total_count'=>1,'workflow_runs'=>[$newCi]],$sha,$branch,1414460988));
+reject(fn()=>editorChecks(['total_count'=>1,'workflow_runs'=>[$newCi]],$sha,$branch,78102345));
 $calls=[];
 $readExisting=function($repository,$step,$path) use (&$calls,$pr) {
     $calls[]=$step;
-    check(str_contains($path,'head=issbase64%3Aeditor%2F'));
+    check(str_contains($path,'head=sample-lab%3Aeditor%2F'));
     return [$pr];
 };
 check(editorOpenPr($repo,$branch,$sha,$base,$identity,false,$readExisting)===$pr);
@@ -452,7 +452,7 @@ $bad=$pr; $bad['head']['repo']['private']=false; check(!editorAppPr($bad,$repo,$
 $public=$pr; $public['head']['repo']['private']=$public['base']['repo']['private']=false;
 check(editorAppPr($public,$repo,$branch,$sha,$base,$identity,true));
 $bad=$public; $bad['base']['repo']['id']=42; check(!editorAppPr($bad,$repo,$branch,$sha,$base,$identity,true));
-$bad=$public; $bad['head']['repo']['full_name']='fork/myapp'; check(!editorAppPr($bad,$repo,$branch,$sha,$base,$identity,true));
+$bad=$public; $bad['head']['repo']['full_name']='fork/widget'; check(!editorAppPr($bad,$repo,$branch,$sha,$base,$identity,true));
 $lab=$run; $lab['id']=2; $lab['path']='.github/workflows/quangpro-lab-ci.yml'; $lab['conclusion']='skipped';
 check(editorChecks(['total_count'=>2,'workflow_runs'=>[$run,$lab]],$sha,$branch)['ready']);
 reject(fn()=>editorChecks(['total_count'=>2,'workflow_runs'=>[$run,$lab]],$sha));
@@ -487,7 +487,7 @@ $good=$active; $good['status']='completed'; $good['conclusion']='success';
 check(editorDeployment(['total_count'=>2,'workflow_runs'=>[$deploy,$good]],$sha));
 $newDeploy=$good+['repository'=>['id'=>987654321]];
 check(editorDeployment(['total_count'=>1,'workflow_runs'=>[$newDeploy]],$sha,987654321)===$newDeploy);
-reject(fn()=>editorDeployment(['total_count'=>1,'workflow_runs'=>[$newDeploy]],$sha,1414460988));
+reject(fn()=>editorDeployment(['total_count'=>1,'workflow_runs'=>[$newDeploy]],$sha,78102345));
 $deploy['id']=12;
 check(editorDeployment(['total_count'=>2,'workflow_runs'=>[$good,$deploy]],$sha));
 $bad=$good; $bad['conclusion']='failure';
@@ -499,12 +499,12 @@ check(!editorDeployment(['total_count'=>1,'workflow_runs'=>[$bad]],$sha));
 reject(fn()=>editorDeployment(['total_count'=>2,'workflow_runs'=>[$good]],$sha));
 $runtimeSha=str_repeat('b',40);
 $good['run_attempt']=2;
-$noApp=['version'=>1,'repositoryId'=>1414460988,'environment'=>'production','repository'=>'ismd5-2/myapp',
+$noApp=['version'=>1,'repositoryId'=>78102345,'environment'=>'production','repository'=>'sample-team/widget',
     'phase'=>'no_app_changes','sha'=>$sha,'targetSha'=>$sha,'runId'=>$good['id'],'attempt'=>2,
     'deploymentPerformed'=>false,'baselineSha'=>$runtimeSha,'runtime'=>['state'=>'VERIFIED','deployedSha'=>$runtimeSha]];
-check(editorNoAppChangeReceipt($noApp,$good,$sha,'ismd5-2/myapp'));
+check(editorNoAppChangeReceipt($noApp,$good,$sha,'sample-team/widget'));
 foreach (['attempt'=>3,'phase'=>'deployed','targetSha'=>$runtimeSha,'deploymentPerformed'=>true,'baselineSha'=>$sha] as $key=>$value)
-    check(!editorNoAppChangeReceipt(array_replace($noApp,[$key=>$value]),$good,$sha,'ismd5-2/myapp'));
+    check(!editorNoAppChangeReceipt(array_replace($noApp,[$key=>$value]),$good,$sha,'sample-team/widget'));
 $ready=['ready'=>true,'release'=>['releaseSha'=>$sha]]; $health=['status'=>'ok','release'=>['releaseSha'=>$sha]];
 check(editorReady($ready,$health,$sha));
 $health['release']['releaseSha']=str_repeat('b',40); check(!editorReady($ready,$health,$sha));

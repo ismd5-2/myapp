@@ -40,7 +40,7 @@ test(
     timeout: 90000
   },
   async () => {
-    const root = await fs.mkdtemp(path.join(os.tmpdir(), "quangit-r1-"));
+    const root = await fs.mkdtemp(path.join(os.tmpdir(), "ismd5-r1-"));
     const repo = path.resolve(__dirname, "../..");
     const dbUri = uri.replace(/app_ci$/, "app_ci_r1_" + crypto.randomUUID().replaceAll("-", ""));
     const children = [];

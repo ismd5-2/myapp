@@ -3,10 +3,15 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 const bcrypt = require("bcrypt");
-const createApp = require("../../app");
-const User = require("../../models/User");
 const fs = require("fs/promises");
 const path = require("path");
+// Keep retention fixtures separate from any real backup and other test runs.
+// The backup service resolves its root once when the app is imported.
+const backupRoot = require("node:fs").mkdtempSync(path.join(require("node:os").tmpdir(), "admin-backups-"));
+process.env.BACKUP_ROOT = backupRoot;
+test.after(() => fs.rm(backupRoot, { recursive: true, force: true }));
+const createApp = require("../../app");
+const User = require("../../models/User");
 const backupService = require("../../services/backup");
 const CronRun = require("../../models/CronRun");
 const Visit = require("../../models/Visit");
@@ -29,7 +34,7 @@ const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
 test(
   "Mongo-backed admin login, CSRF, config CRUD and logout",
   { skip: !isolated && "requires the disposable app_ci MongoDB" },
-  async () => {
+  async t => {
     const previousLocaleDir = process.env.LOCALES_RUNTIME_DIR;
     const localeDir = await fs.mkdtemp(path.join(require("os").tmpdir(), "locales-admin-"));
     process.env.LOCALES_RUNTIME_DIR = localeDir;
@@ -1020,7 +1025,10 @@ test(
         { method: "DELETE", headers: authorized }
       );
       assert.equal(deleteWithoutVerifiedReplacement.status, 409);
-      assert.equal((await deleteWithoutVerifiedReplacement.json()).messageKey, "admin.backup_not_restorable");
+      assert.equal(
+        (await deleteWithoutVerifiedReplacement.json()).messageKey,
+        "frontend.trash.local_backup_replacement_unverified"
+      );
       const retainedBackup = await fetch(base + "/api/admin/backups/" + encodeURIComponent(backupId) + "/inspect", {
         headers: authorized
       });
@@ -1248,8 +1256,7 @@ test(
         })
       );
 
-      // Retention always preserves the newest backup, even when it is old.
-      // Seed a recent witness so this test is independent of leftovers from other runs.
+      // A newer backup by itself does not authorize deletion of the old one.
       const freshBackupId = new Date().toISOString().replace(/[:.]/g, "-") + "-999999";
       const freshBackupDir = path.join(backupService.BACKUP_ROOT, freshBackupId);
       await fs.mkdir(freshBackupDir, { recursive: true });
@@ -1277,6 +1284,30 @@ test(
       });
       assert.equal(backupCleanupRun.status, 200);
       assert.equal((await backupCleanupRun.json()).data.lastStatus, "success");
+      await fs.access(oldBackupDir);
+      await fs.access(freshBackupDir);
+      const plan = await backupService.cleanupPlan({ before: Date.now() - 30 * 86400000 });
+      assert.ok(plan.retained.some(item => item.id === oldBackupId && item.reason === "verification"));
+      assert.equal(plan.replacement, null);
+
+      // Exercise the same cron path with a verified replacement. Only the
+      // verification service is simulated, never the deletion or the cron job.
+      const control = require("../../services/backupControl");
+      const canReplace = t.mock.method(control, "canReplaceArchivedBackup", async id => id === freshBackupId);
+      const proof = t.mock.method(control, "verification", async id =>
+        id === freshBackupId ? { result: { success: true, recoveryReady: true } } : null
+      );
+      try {
+        const verifiedRun = await fetch(base + "/api/admin/cron/" + backupCleanupJob._id + "/run", {
+          method: "POST",
+          headers: authorized
+        });
+        assert.equal(verifiedRun.status, 200);
+        assert.equal((await verifiedRun.json()).data.lastStatus, "success");
+      } finally {
+        proof.mock.restore();
+        canReplace.mock.restore();
+      }
       await assert.rejects(fs.access(oldBackupDir), { code: "ENOENT" });
       await fs.access(freshBackupDir);
       await fs.rm(freshBackupDir, { recursive: true, force: true });

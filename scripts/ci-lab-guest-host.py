@@ -8,10 +8,10 @@ import signal
 import stat
 import subprocess
 
-LIFE = Path("/var/lib/quangit-ci-admission/lifecycle")
-VM = Path("/var/lib/quangit-ci-admission/vm")
-UNITS = ("quangit-ci-admission.service", "quangit-ci-admission-vm.service",
-         "quangit-ci-admission-queue-worker.service")
+LIFE = Path("/var/lib/ismd5-ci-admission/lifecycle")
+VM = Path("/var/lib/ismd5-ci-admission/vm")
+UNITS = ("ismd5-ci-admission.service", "ismd5-ci-admission-vm.service",
+         "ismd5-ci-admission-queue-worker.service")
 SERIAL_LIMIT = 8 * 1024**2
 ROOT_UID = 0
 

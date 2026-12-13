@@ -28,7 +28,7 @@ def main():
     if socket.gethostname() != "quangpro" or os.geteuid() != 0:
         raise RuntimeError("isolated_lab_only")
     source = Path(args.source).resolve()
-    if source != Path("/srv/quangit-ci/src/backups-sl-20261112"):
+    if source != Path("/srv/ismd5-ci/src/backups-sl-20261112"):
         raise RuntimeError("disposable_worktree_required")
     project = "qitsl" + uuid.uuid4().hex[:10]
     directory = Path(tempfile.mkdtemp(prefix="qit-backup-recovery-lab-", dir="/srv"))
@@ -44,25 +44,25 @@ def main():
     host.BASE = directory / "control"
     host.BASE.mkdir(mode=0o700)
     host.ROOT = source
-    git = lambda *args: run("runuser", "-u", "quangit-ci", "--", "git", "-C", str(source), *args)
+    git = lambda *args: run("runuser", "-u", "ismd5-ci", "--", "git", "-C", str(source), *args)
     if (source / "sl-lab-code-marker.txt").exists():
         if git("log", "-1", "--format=%s") != "test: disposable second code version": raise RuntimeError("unexpected_lab_worktree")
         git("reset", "--hard", "HEAD^")
     git("add", "--all")
-    git("-c", "user.name=QuangIT", "-c", "user.email=lab@example.invalid", "commit", "--allow-empty", "-m", "test: recovery candidate mount and lifecycle fixes")
+    git("-c", "user.name=ISMD5", "-c", "user.email=lab@example.invalid", "commit", "--allow-empty", "-m", "test: recovery candidate mount and lifecycle fixes")
     target = git("rev-parse", "HEAD")
     build = directory / "image-a"
     build.mkdir()
     (build / "Dockerfile").write_text("FROM qit-backups-sl-lab:20261112\nENV RELEASE_SHA=" + target +
         "\nLABEL org.opencontainers.image.revision=" + target +
-        "\nLABEL org.opencontainers.image.source=https://github.com/isbase64/myapp\n")
+        "\nLABEL org.opencontainers.image.source=https://github.com/example-dev/widget\n")
     run("docker", "build", "-t", project + ":a", str(build))
     image_a = json.loads(run("docker", "image", "inspect", project + ":a"))[0]["Id"]
     marker = source / "sl-lab-code-marker.txt"
     marker.write_text("candidate-B")
     os.chown(marker, (source / "package.json").stat().st_uid, (source / "package.json").stat().st_gid)
     git("add", marker.name)
-    git("-c", "user.name=QuangIT", "-c", "user.email=lab@example.invalid", "commit", "-m", "test: disposable second code version")
+    git("-c", "user.name=ISMD5", "-c", "user.email=lab@example.invalid", "commit", "-m", "test: disposable second code version")
     current = git("rev-parse", "HEAD")
     build_b = directory / "image-b"
     build_b.mkdir()
@@ -74,7 +74,7 @@ def main():
     image_b = json.loads(run("docker", "image", "inspect", project + ":b"))[0]["Id"]
     env = {"APP_NAME": "Backup recovery isolated lab", "APP_URL": "https://backup-lab.invalid",
         "HOST": "0.0.0.0", "PORT": "3000", "NODE_ENV": "production",
-        "MONGO_URI": "mongodb://mongodb:27017/quangit?replicaSet=app-rs",
+        "MONGO_URI": "mongodb://mongodb:27017/ismd5?replicaSet=app-rs",
         "REDIS_URL": "redis://redis:6379", "REDIS_PREFIX": project + ":",
         "JWT_SECRET": secrets.token_hex(32), "TOTP_ENCRYPTION_KEY": secrets.token_hex(32),
         "BACKUP_ENCRYPTION_KEY": secrets.token_hex(32), "CACHE_DRIVER": "redis",
@@ -156,7 +156,7 @@ def main():
             def fleet(self, action): print("LAB_FLEET_HOOK " + action, flush=True)
             def command(self, *args, **kwargs):
                 if args[0] == "git":
-                    args = ("runuser", "-u", "quangit-ci", "--", *args)
+                    args = ("runuser", "-u", "ismd5-ci", "--", *args)
                 if args[0] == "php":
                     # This fixture has no production Fleet or GitHub secrets; those remain separate rollout gates.
                     print("LAB_EXTERNAL_GATE_BOUNDARY", flush=True)

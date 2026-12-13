@@ -1,4 +1,4 @@
-# Kiến trúc QuangIT hỗ trợ Load Balancing
+# Kiến trúc ISMD5 hỗ trợ Load Balancing
 
 ## Thực thi R8 LB-A — core 1.48.0
 
@@ -20,8 +20,8 @@ Giữ một codebase Node.js/Express và router/service tập trung, triển kha
 ```mermaid
 flowchart TD
     LB["Nginx / Load balancer"]
-    A["QuangIT instance A"]
-    B["QuangIT instance B"]
+    A["ISMD5 instance A"]
+    B["ISMD5 instance B"]
     DB["MongoDB dùng chung"]
     R["Redis dùng chung"]
     S["Storage dùng chung"]
@@ -111,7 +111,7 @@ Chỉ lập sizing và triển khai theo nhu cầu sau: dự phòng load balance
 ## Tài liệu chính thức tham khảo
 
 - Socket.IO multiple nodes: https://socket.io/docs/v4/using-multiple-nodes/
-- Socket.IO Redis adapter (tham khảo semantics; QuangIT hiện dùng bridge P1 riêng): https://socket.io/docs/v4/redis-adapter/
+- Socket.IO Redis adapter (tham khảo semantics; ISMD5 hiện dùng bridge P1 riêng): https://socket.io/docs/v4/redis-adapter/
 - Nginx load balancing: https://nginx.org/en/docs/http/load_balancing.html
 - Nginx WebSocket proxying: https://nginx.org/en/docs/http/websocket.html
 

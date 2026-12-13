@@ -1,0 +1,10 @@
+[Unit]
+Description=ISMD5 LDR lab periodic cycle (install only after review)
+ConditionPathExists=/etc/ismd5-ldr/enable-lab
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=ismd5-ldr-lab.service
+[Install]
+WantedBy=timers.target

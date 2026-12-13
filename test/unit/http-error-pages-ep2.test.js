@@ -43,7 +43,7 @@ test("EP2 has six distinct Metronic templates and custom illustrations", () => {
 
 test("EP2 retains VI/EN HTTP, JSON API and AJAX contracts", async t => {
   const old = globalThis.configs;
-  globalThis.configs = { setup_completed: true, analytics_enabled: false, app_name: "QuangIT" };
+  globalThis.configs = { setup_completed: true, analytics_enabled: false, app_name: "ISMD5" };
   const app = express();
   app.use(require("../../middleware/securityHeaders"));
   app.use(require("../../middleware/i18n"));

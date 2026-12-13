@@ -109,7 +109,7 @@ jobs:
           STUDIO_SCREENSHOT_DIR: /tmp/studio-professional-proof
       - name: Remove test replica
         if: always()
-        run: docker rm -fv quangit-full-ci-mongo || true
+        run: docker rm -fv ismd5-full-ci-mongo || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:

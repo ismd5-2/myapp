@@ -34,7 +34,7 @@ helper="$script_dir/ghcr-compose-override.sh"
 command -v docker >/dev/null || die "Docker is not installed"
 
 # Docker CLI auth files are transient, never written to $HOME/.docker.
-auth_dir="$(mktemp -d /tmp/quangit-ghcr-auth.XXXXXXXX)" || die "Cannot allocate temporary Docker config"
+auth_dir="$(mktemp -d /tmp/ismd5-ghcr-auth.XXXXXXXX)" || die "Cannot allocate temporary Docker config"
 chmod 0700 "$auth_dir"
 cleanup() {
   rm -f -- "$auth_dir/config.json" || true
@@ -54,8 +54,8 @@ if ! printf '%s\n' "$token" |
 fi
 unset token
 
-repository="${GITHUB_REPOSITORY:-isbase64/myapp}"
-image="ghcr.io/$repository@$digest"
+repository="${GITHUB_REPOSITORY:?GitHub repository required}"
+image="ghcr.io/${repository,,}@$digest"
 docker --config "$auth_dir" pull --platform linux/amd64 "$image" >/dev/null ||
   die "Verified image digest cannot be pulled"
 # The image must come from the exact tested main revision and trusted source.

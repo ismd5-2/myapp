@@ -81,7 +81,7 @@ function documentHtml(req) {
     req.cspNonce +
     '">window.config={analytics:{enabled:false},site:{theme:"' +
     theme +
-    '",name:"QuangIT"}};window.boot=Math.random();window.mountRoots=[];window.cleanupRoots=[];window.live=0;' +
+    '",name:"ISMD5"}};window.boot=Math.random();window.mountRoots=[];window.cleanupRoots=[];window.live=0;' +
     "window.ticks=0;window.pings=0;window.aborts=0;window.events=[];window.violations=[];window.listeners=new Set();window.instanceCounter=0;window.tickMap={};window.disposedTicks=[];" +
     "window.App={t:k=>window.messages[k]||k,refreshTranslations:async()=>{},confirm:async()=>true,escapeHtml:s=>s," +
     "socket:{on:(event,fn)=>listeners.add(fn),off:(event,fn)=>listeners.delete(fn)}};" +

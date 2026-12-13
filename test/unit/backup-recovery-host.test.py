@@ -81,7 +81,7 @@ class LabRunnerCapacity(unittest.TestCase):
 
     def test_only_the_disposable_hosted_runner_is_admitted(self):
         lab = self.lab
-        env = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted", "QUANGIT_RECOVERY_DOCKER_LAB": "1"}
+        env = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted", "ISMD5_RECOVERY_DOCKER_LAB": "1"}
         with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(lab.os, "geteuid", return_value=0) as uid, \
              mock.patch.object(lab, "Path") as paths:
             production = paths.return_value
@@ -89,7 +89,7 @@ class LabRunnerCapacity(unittest.TestCase):
             production.is_symlink.return_value = False
             lab.require_disposable_runner()
             for key, invalid in (("RUNNER_ENVIRONMENT", "self-hosted"), ("GITHUB_ACTIONS", "false"),
-                                 ("QUANGIT_RECOVERY_DOCKER_LAB", "0")):
+                                 ("ISMD5_RECOVERY_DOCKER_LAB", "0")):
                 previous = os.environ[key]
                 os.environ[key] = invalid
                 with self.assertRaisesRegex(RuntimeError, "disposable_github_hosted_lab_required"):
@@ -469,7 +469,7 @@ class PreviewBinding(unittest.TestCase):
             preflight=lambda: None, recheck=lambda: None,
             command=lambda *args, **kwargs: json.dumps({"sha256": "f" * 64}) if args[0] == "docker" else "")
         def resolve(*args):
-            driver.rebuilt_image = (target, "quangit-recovery:test", "sha256:" + "1" * 64)
+            driver.rebuilt_image = (target, "ismd5-recovery:test", "sha256:" + "1" * 64)
             return driver.rebuilt_image[-1]
         driver.resolve_image = resolve
         driver.push_recovery_image = mock.Mock()
@@ -509,13 +509,13 @@ class PreviewBinding(unittest.TestCase):
                 recheck=lambda: None,
                 command=lambda *args, **kwargs: json.dumps({"sha256": "e" * 64}) if args[0] == "docker" else "")
             def resolve(*args):
-                driver.rebuilt_image = (target, "quangit-recovery:test", image)
+                driver.rebuilt_image = (target, "ismd5-recovery:test", image)
                 return image
             driver.resolve_image = resolve
             driver.mark = mock.Mock()
             def push(*args):
                 self.assertTrue((Path(directory) / "jobs" / job / "journal.json").is_file())
-                self.assertEqual(args, (job, target, "quangit-recovery:test", image))
+                self.assertEqual(args, (job, target, "ismd5-recovery:test", image))
             driver.push_recovery_image = mock.Mock(side_effect=push)
             driver.prepare(job)
             driver.ensure_application_protocol.assert_called_once_with(image)
@@ -712,6 +712,18 @@ class ScopeAndMigration(unittest.TestCase):
 
 
 class ToolResult(unittest.TestCase):
+    def test_recovery_coordinator_reuses_existing_unit_and_rejects_duplicates(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            new = host.recovery_unit(root)
+            self.assertEqual(new.name, "ismd5-backup-recovery.service")
+            legacy = root / "quangit-backup-recovery.service"
+            legacy.touch()
+            self.assertEqual(host.recovery_unit(root), legacy)
+            new.touch()
+            with self.assertRaisesRegex(RuntimeError, "ambiguous_recovery_service"):
+                host.recovery_unit(root)
+
     def test_result_marker_excludes_application_logs(self):
         driver = object.__new__(host.Driver)
         driver.release = SimpleNamespace(PROJECT="synthetic")
@@ -727,7 +739,7 @@ class ToolResult(unittest.TestCase):
 
     def test_activated_image_must_advertise_the_same_policy_in_an_isolated_probe(self):
         driver = object.__new__(host.Driver)
-        good = {"protocol": "quangit-backup-recovery", "version": 4,
+        good = {"protocol": "ismd5-backup-recovery", "version": 4,
                 "frozenInput": True, "frozenCheckpoint": True,
                 "databaseRestorePolicy": "preserve-live-task-center-v1"}
         image = "sha256:" + "1" * 64
@@ -754,12 +766,13 @@ class ToolResult(unittest.TestCase):
     def test_old_or_incomplete_tool_protocol_is_never_accepted(self):
         driver = object.__new__(host.Driver)
         job = "a" * 32
-        good = {"protocol": "quangit-backup-recovery", "version": 4,
+        good = {"protocol": "ismd5-backup-recovery", "version": 4,
                 "frozenInput": True, "frozenCheckpoint": True,
                 "databaseRestorePolicy": "preserve-live-task-center-v1"}
         driver.tools = lambda *args: good
         driver.ensure_tool_protocol(job)
-        for value in ({}, {**good, "version": 3}, {**good, "version": 4.0},
+        self.assertTrue(driver.supported_protocol({**good, "protocol": "quangit-backup-recovery"}))
+        for value in ({}, {**good, "protocol": "other"}, {**good, "version": 3}, {**good, "version": 4.0},
                       {**good, "frozenInput": 1}, {**good, "frozenCheckpoint": False},
                       {**good, "databaseRestorePolicy": "old"}):
             driver.tools = lambda *args, value=value: value
@@ -786,7 +799,7 @@ class Installer(unittest.TestCase):
             path.write_bytes(self.files[name])
         self.compose = base / "compose.json"
         self.compose.write_text(json.dumps({"services": {"app": {"image": self.image}}}))
-        self.runtime = SimpleNamespace(sha=self.sha, repository="issbase64/myapp", git=lambda *args: self.sha,
+        self.runtime = SimpleNamespace(sha=self.sha, repository="sample-lab/widget", git=lambda *args: self.sha,
                                        preflight=lambda: None, command=self.command)
         self.release = host.module()
         self.release.COMPOSE = self.compose
@@ -820,7 +833,7 @@ class Installer(unittest.TestCase):
         self.assertTrue((self.control / "controller").is_symlink())
         for name, content in self.files.items():
             self.assertEqual((self.control / "controller" / name).read_bytes(), content)
-        self.assertIn("Environment=UPDATE_GITHUB_REPOSITORY=issbase64/myapp", self.unit.read_text())
+        self.assertIn("Environment=UPDATE_GITHUB_REPOSITORY=sample-lab/widget", self.unit.read_text())
         self.assertEqual(json.loads((self.control / "config.json").read_text())["toolImage"], self.image)
         self.assertEqual(json.loads((self.control / "tools.json").read_text())["services"]["app"]["image"], self.image)
         commands = [call.args[0][1] for call in self.systemctl.call_args_list]
@@ -843,7 +856,7 @@ class Installer(unittest.TestCase):
     def test_workflow_stages_the_same_dependencies_and_retries_installer_on_up_to_date(self):
         workflow = (Path(__file__).parents[2] / ".github/workflows/deploy.yml").read_text()
         for name in host.CONTROLLER_FILES: self.assertIn(name, workflow)
-        self.assertIn('git show "$QUANGIT_CI_VERIFIED_SHA:$RECOVERY_FILE"', workflow)
+        self.assertIn('git show "$ISMD5_CI_VERIFIED_SHA:$RECOVERY_FILE"', workflow)
         already_current = workflow.split("up_to_date|deployed|post_verification_pending)", 1)[1]
         self.assertIn("sync_recovery", already_current.split(";;", 1)[0])
         no_op = workflow.split("no_app_changes)", 1)[1].split(";;", 1)[0]
@@ -920,12 +933,12 @@ class ImageRecovery(unittest.TestCase):
             sha = "b" * 40
             info = {"Id": self.image, "Architecture": "amd64", "Os": "linux", "Config": {
                 "Labels": {"org.opencontainers.image.revision": sha,
-                           "org.opencontainers.image.source": "https://github.com/issbase64/myapp"},
+                           "org.opencontainers.image.source": "https://github.com/sample-lab/widget"},
                 "Env": ["RELEASE_SHA=" + sha], "User": "node"}}
             def command(*args, **kwargs):
                 calls.append(args)
                 return json.dumps([info]) if args[:3] == ("docker", "image", "inspect") else ""
-            self.driver.runtime = SimpleNamespace(command=command, repository="issbase64/myapp")
+            self.driver.runtime = SimpleNamespace(command=command, repository="sample-lab/widget")
             self.driver.verified_snapshot_source = mock.Mock(return_value=Path(path) / "frozen.tar.gz")
             with mock.patch.object(host, "extract_verified_source"), \
                  mock.patch.object(host, "verify_source_against_git") as verify:
@@ -936,7 +949,7 @@ class ImageRecovery(unittest.TestCase):
             git_index = next(i for i, args in enumerate(calls) if args[:1] == ("git",))
             build_index = next(i for i, args in enumerate(calls) if args[:2] == ("docker", "build"))
             self.assertLess(git_index, build_index)
-            self.assertIn("org.opencontainers.image.source=https://github.com/issbase64/myapp", calls[build_index])
+            self.assertIn("org.opencontainers.image.source=https://github.com/sample-lab/widget", calls[build_index])
             self.assertTrue(calls[build_index][-1].endswith("/canonical-source"))
 
 
@@ -963,7 +976,7 @@ class ToolImageRepair(unittest.TestCase):
         self.driver.runtime = SimpleNamespace(git=lambda *args: self.sha, command=self.command)
         self.driver.image_info = lambda image: None if image == self.old else {
             "Config": {"Labels": {"org.opencontainers.image.revision": self.sha,
-                                  "org.opencontainers.image.source": "https://github.com/issbase64/myapp"}}}
+                                  "org.opencontainers.image.source": "https://github.com/sample-lab/widget"}}}
         host.atomic(self.base / "config.json", {"toolImage": self.old})
         host.atomic(self.base / "tools.json", {"services": {"app": {"image": self.old}}})
     def command(self, *args, **kwargs):

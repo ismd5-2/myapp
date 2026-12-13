@@ -31,7 +31,7 @@ test("no legacy visual brand is baked into Android runtime sources or locale str
   assert.ok(files.length >= 10);
   for (const file of files) {
     const relative = path.relative(root, file);
-    assert.doesNotMatch(fs.readFileSync(file, "utf8"), /QuangIT|Quangit|QUANGIT/, relative);
+    assert.doesNotMatch(fs.readFileSync(file, "utf8"), /quangit/i, relative);
   }
   const vm = read("android/native/app/src/main/java/com/ismd5/app/MainActivity.kt");
   assert.match(vm, /siteName: String = ""/);
@@ -42,7 +42,7 @@ test("no legacy visual brand is baked into Android runtime sources or locale str
 test("the web locale uses the already-supported runtime appName placeholder", () => {
   for (const lang of ["vi", "en"]) {
     const locale = read("locales/" + lang + ".json");
-    assert.doesNotMatch(locale, /QuangIT|Quangit|QUANGIT/);
+    assert.doesNotMatch(locale, /quangit(?!-release\/)/i);
     assert.match(locale, /{{appName}}/);
   }
   assert.match(read("services/i18n.js"), /appName: String\(globalThis\.configs\?\.app_name/);

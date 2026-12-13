@@ -209,7 +209,7 @@ async function main(args) {
     tls = credentials(tlsDir);
   if (op === "send") {
     check(
-      Object.keys(c).length === 4 && c.schema === 1 && c.repositoryId === 1414460988 && typeof c.host === "string",
+      Object.keys(c).length === 4 && c.schema === 1 && c.repositoryId === require("./ci-repository.cjs").repositoryContext().repositoryId && typeof c.host === "string",
       "ldr_transport_config"
     );
     return send({ host: c.host, port: c.port, tls, body: readPrivate(location, MAX) });
@@ -217,7 +217,7 @@ async function main(args) {
   check(
     Object.keys(c).length === 6 &&
       c.schema === 1 &&
-      c.repositoryId === 1414460988 &&
+      c.repositoryId === require("./ci-repository.cjs").repositoryContext().repositoryId &&
       privateAddress(c.bind) &&
       Number.isInteger(c.port) &&
       c.port >= 1024 &&

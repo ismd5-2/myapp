@@ -61,7 +61,7 @@ async function bundle(doc, lang) {
 async function translator(doc, lang) {
   const messages = await bundle(doc, lang);
   const shared = {
-    appName: String(globalThis.configs?.app_name || process.env.APP_NAME || "Application"),
+    appName: String(globalThis.configs?.app_name || process.env.APP_NAME || "ISMD5"),
     addonName: String(doc.manifest?.name || doc._id)
   };
   return (key, vars = {}) =>

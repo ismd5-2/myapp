@@ -421,7 +421,7 @@ function siteUrl() {
   return String(process.env.APP_URL || globalThis.configs?.site_url || "").replace(/\/$/, "");
 }
 function appName() {
-  return String(globalThis.configs?.app_name || process.env.APP_NAME || "Application").trim() || "Application";
+  return String(globalThis.configs?.app_name || process.env.APP_NAME || "ISMD5").trim() || "ISMD5";
 }
 
 async function sendVerificationEmail(user) {

@@ -95,7 +95,7 @@ function proofFixture(f, change = {}) {
     JSON.stringify({
       schema: 1,
       type: "lab-dr-restore-verification",
-      repositoryId: 1414460988,
+      repositoryId: 78102345,
       bucket: r2.BUCKET,
       backupId: f.id.backupId,
       sourceSha: f.id.sourceSha,

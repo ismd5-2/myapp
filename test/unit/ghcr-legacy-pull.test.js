@@ -7,7 +7,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const script = path.resolve(__dirname, "../../scripts/ci/ghcr-legacy-pull.sh");
 const secret = "fixture-private-legacy-token-do-not-log";
-const image = "ghcr.io/ismd5/myapp@sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660";
+const image = "ghcr.io/previous-team/widget@sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660";
 const revision = "b851379fa3f09b6f9eca0d05b477e61dd34b7aea";
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "legacy-registry-"));
@@ -21,7 +21,7 @@ function fixture(t) {
   fs.writeFileSync(log, "");
   const stubs = {
     hostname: '#!/bin/sh\nprintf "%s\\n" "${LEGACY_TEST_HOST:-quangpro}"\n',
-    id: '#!/bin/sh\nprintf "%s\\n" "${LEGACY_TEST_USER:-quangit-builder}"\n',
+    id: '#!/bin/sh\nprintf "%s\\n" "${LEGACY_TEST_USER:-ismd5-builder}"\n',
     docker: `#!/usr/bin/env node
 const fs=require("node:fs");const a=process.argv.slice(2);const mode=process.env.LEGACY_TEST_MODE;
 fs.appendFileSync(process.env.LEGACY_TEST_LOG,JSON.stringify(a)+"\\n");
@@ -29,7 +29,7 @@ const config=a[a.indexOf("--config")+1];
 if(!a.includes("--host=unix:///var/run/docker.sock") || !config)process.exit(90);
 if(a.includes("login")){
  const input=fs.readFileSync(0,"utf8").trim();
- if(input!==process.env.LEGACY_TEST_SECRET || a[a.indexOf("--username")+1]!=="ismd5" || !a.includes("--password-stdin"))process.exit(91);
+ if(input!==process.env.LEGACY_TEST_SECRET || a[a.indexOf("--username")+1]!=="previous-team" || !a.includes("--password-stdin"))process.exit(91);
  fs.writeFileSync(config+"/config.json",input,{mode:0o600});
  if(mode==="login-fail"){process.stderr.write(input);process.exit(8);}
 }else if(a.includes("pull")){
@@ -38,7 +38,7 @@ if(a.includes("login")){
 }else if(a.includes("inspect")){
  const fmt=a[a.indexOf("--format")+1];
  if(fmt.includes("revision"))process.stdout.write(mode==="wrong-revision"?"f".repeat(40):process.env.LEGACY_TEST_REVISION);
- else if(fmt.includes("source"))process.stdout.write(mode==="wrong-source"?"https://github.com/isbase64/myapp":"https://github.com/ismd5/myapp");
+ else if(fmt.includes("source"))process.stdout.write(mode==="wrong-source"?"https://github.com/example-dev/widget":"https://github.com/previous-team/widget");
  else process.stdout.write(mode==="wrong-platform"?"linux/arm64":"linux/amd64");
 }else process.exit(93);
 `
@@ -52,8 +52,9 @@ if(a.includes("login")){
         PATH: bin + path.delimiter + process.env.PATH,
         DOCKER_CONFIG: original,
         RUNNER_TEMP: dir,
-        GITHUB_REPOSITORY: "isbase64/myapp",
-        GITHUB_REPOSITORY_ID: "1414460988",
+        GITHUB_REPOSITORY: "example-dev/widget",
+        GHCR_ROLLBACK_REPOSITORY: "previous-team/widget",
+        GITHUB_REPOSITORY_ID: "78102345",
         GITHUB_REF: "refs/heads/main",
         GITHUB_SHA: "a".repeat(40),
         TARGET_SHA: "a".repeat(40),
@@ -86,14 +87,45 @@ test("legacy pull uses stdin-only read credential, fixed digest and temporary co
   assert.equal(r.calls.filter(a => a.includes("inspect")).length, 3);
   assert.match(r.stdout, /original source identity verified/);
 });
+test("an explicitly pinned previous release is checked as one immutable pair", t => {
+  const { run } = fixture(t);
+  const sha = "b".repeat(40),
+    digest = "sha256:" + "c".repeat(64);
+  const complete = {
+    GHCR_ROLLBACK_SHA: sha,
+    GHCR_ROLLBACK_DIGEST: digest,
+    LEGACY_TEST_REVISION: sha,
+    LEGACY_TEST_IMAGE: image.split("@")[0] + "@" + digest
+  };
+  const result = run(complete);
+  assert.equal(result.status, 0, result.stderr);
+  for (const change of [
+    { GHCR_ROLLBACK_SHA: "" },
+    { GHCR_ROLLBACK_DIGEST: "" },
+    { GHCR_ROLLBACK_REPOSITORY: "org/.." },
+    { GHCR_ROLLBACK_DIGEST: "latest" },
+    { GHCR_ROLLBACK_SHA: "a".repeat(40) }
+  ]) {
+    const failure = run({ ...complete, ...change });
+    assert.notEqual(failure.status, 0);
+    assert.equal(failure.calls.length, 0);
+  }
+});
+test("an initial image without a previous release cannot issue release evidence", () => {
+  const wf = fs.readFileSync(path.resolve(__dirname, "../../.github/workflows/portable-build-ghcr.yml"), "utf8");
+  assert.match(wf, /id: baseline\n\s+if: env.GHCR_ROLLBACK_REPOSITORY/);
+  assert.match(wf, /id: manifest\n\s+if: steps.baseline.outcome == 'success'/);
+  assert.match(wf, /needs.build.outputs.certified == 'true'/);
+  assert.equal(wf.match(/if: steps.baseline.outcome == 'success'/g).length, 4);
+});
 test("missing legacy secret, wrong runner and wrong repository or SHA fail before registry access", t => {
   const f = fixture(t);
   for (const change of [
     { GHCR_LEGACY_READ_TOKEN: "" },
     { GHCR_LEGACY_READ_TOKEN: "unsafe\nvalue" },
-    { LEGACY_TEST_USER: "quangit-runner" },
+    { LEGACY_TEST_USER: "ismd5-runner" },
     { LEGACY_TEST_HOST: "production" },
-    { GITHUB_REPOSITORY_ID: "1414460989" },
+    { GITHUB_REPOSITORY_ID: "invalid" },
     { GITHUB_REF: "refs/heads/feature" },
     { TARGET_SHA: "b".repeat(40) }
   ]) {

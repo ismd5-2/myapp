@@ -17,13 +17,13 @@ import re
 import stat
 import sys
 
-REPO = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp")
-PROJECT = "quangit-standalone"
-KIND = "quangit-standalone-restore-rehearsal-v1"
+REPO = os.environ.get("GITHUB_REPOSITORY") or os.environ.get("UPDATE_GITHUB_REPOSITORY", "")
+PROJECT = "ismd5-standalone"
+KIND = "ismd5-standalone-restore-rehearsal-v1"
 HASH = re.compile(r"^[0-9a-f]{64}$")
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 DOMAIN = re.compile(r"^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
-RESTORE = re.compile(r"^quangit-dr-([a-f0-9]{12})$")
+RESTORE = re.compile(r"^ismd5-dr-([a-f0-9]{12})$")
 COLLECTION = re.compile(r"^[a-zA-Z0-9_-]{1,96}$")
 BACKUPS = {"mongo": "mongo.archive.gz", "redis": "redis.rdb"}
 SNAPSHOTS = {"before": "source-before.json", "restored": "restore-target.json",
@@ -110,12 +110,12 @@ def volume_ids(value: object) -> dict:
 
 def validate_snapshot(data: dict, commit: str, domain: str, *, expected_role: str) -> dict:
     exact_keys(data, {"schemaVersion", "kind", "commit", "domain", "role", "mongo", "redis", "volumeIds"}, "snapshot")
-    if (data["schemaVersion"] != 1 or data["kind"] != "quangit-dr-logical-fingerprint-v1"
+    if (data["schemaVersion"] != 1 or data["kind"] != "ismd5-dr-logical-fingerprint-v1"
             or data["commit"] != commit or data["domain"] != domain or data["role"] != expected_role):
         raise RehearsalError("Snapshot belongs to another release, domain or role")
     mongo = exact_keys(data["mongo"], {"database", "collections", "totalDocuments", "datasetDigest"}, "MongoDB")
     collections = mongo["collections"]
-    if (mongo["database"] != "quangit" or not isinstance(collections, dict)
+    if (mongo["database"] != "ismd5" or not isinstance(collections, dict)
             or not collections or len(collections) > 200 or "qit_dr_sentinel" not in collections):
         raise RehearsalError("Missing expected MongoDB lab collection inventory")
     total = 0
@@ -155,7 +155,8 @@ def audit(folder: Path, commit: str, domain: str, trusted_sha: str) -> dict:
                           "restoreProject", "labMarkerVerified", "fleetResourcesDetected", "sourceVolumes",
                           "restoreVolumes", "archives", "snapshots", "restoreAssertions", "productionCertified"}, "manifest")
     restore_project = manifest["restoreProject"]
-    if (manifest["schemaVersion"] != 1 or manifest["kind"] != KIND or manifest["repository"] not in (REPO, "ismd5/myapp")
+    if (manifest["schemaVersion"] != 1 or manifest["kind"] != KIND or not isinstance(manifest["repository"], str)
+            or not re.fullmatch("[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", manifest["repository"])
             or manifest["commit"] != commit or manifest["domain"] != domain or manifest["sourceProject"] != PROJECT
             or not isinstance(restore_project, str) or not RESTORE.fullmatch(restore_project)
             or manifest["labMarkerVerified"] is not True or manifest["fleetResourcesDetected"] is not False
@@ -229,7 +230,7 @@ def plan(commit: str, domain: str) -> dict:
     return {"schemaVersion": 1, "phase": "phase14-backup-restore-rehearsal-plan",
             "commit": commit, "domain": domain, "sourceProject": PROJECT,
             "requiredBackups": BACKUPS, "requiredSnapshots": SNAPSHOTS,
-            "sampleProjectPrefix": "quangit-dr-", "restoreMustHaveNoPublishedPorts": True,
+            "sampleProjectPrefix": "ismd5-dr-", "restoreMustHaveNoPublishedPorts": True,
             "restoreMustUseNewVolumes": True, "neverRestoreToSource": True,
             "neverPruneOrDeleteDataVolumes": True, "requiresDisposableAuthorizedLab": True,
             "productionCertified": False, "readyToDeploy": False}

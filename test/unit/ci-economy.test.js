@@ -7,7 +7,7 @@ const { spawnSync } = require("node:child_process");
 const ci = require("../../services/ciEconomy");
 const adapter = require("../../services/tasks/adapters/githubActions");
 const root = path.join(__dirname, "../..");
-const source = { repositoryId: 1414460988, repository: "fixture/app", generation: "a".repeat(64) };
+const source = { repositoryId: 78102345, repository: "fixture/app", generation: "a".repeat(64) };
 const updates = require("../../services/systemUpdates");
 test.beforeEach(t => {
   t.mock.method(updates, "readProduction", async () => source);
@@ -87,7 +87,7 @@ test("task observation preserves attempt identity, terminal failure and no contr
   const a = adapter.map(run),
     b = adapter.map({ ...run, attempt: 3, conclusion: "timed_out" });
   assert.notEqual(a.sourceId, b.sourceId);
-  assert.equal(a.sourceId, "1414460988:123:2");
+  assert.equal(a.sourceId, "78102345:123:2");
   assert.equal(a.status, "success");
   assert.equal(b.status, "failed");
   assert.equal(b.nativeStatus, "timed_out");
@@ -101,11 +101,11 @@ test("task observation preserves attempt identity, terminal failure and no contr
 test("host read-only API returns bounded canonical metadata, rejects mismatched run attempts and redacts fields", () => {
   const script = path.join(root, "scripts/production-updates.php");
   const code = `require ${JSON.stringify(script)};
-putenv("UPDATE_GITHUB_REPOSITORY=issbase64/myapp");
-$run=["repository"=>["id"=>1414460988],"id"=>123,"run_attempt"=>2,"path"=>".github/workflows/ci.yml","head_sha"=>str_repeat("a",40),"status"=>"completed","conclusion"=>"success","created_at"=>"2026-11-26T00:00:00Z","updated_at"=>"2026-11-26T00:01:00Z","name"=>"secret-name"];
+putenv("UPDATE_GITHUB_REPOSITORY=sample-lab/widget");
+$run=["repository"=>["id"=>78102345],"id"=>123,"run_attempt"=>2,"path"=>".github/workflows/ci.yml","head_sha"=>str_repeat("a",40),"status"=>"completed","conclusion"=>"success","created_at"=>"2026-11-26T00:00:00Z","updated_at"=>"2026-11-26T00:01:00Z","name"=>"secret-name"];
 $job=["id"=>7,"run_id"=>123,"run_attempt"=>2,"name"=>"Fast checks","labels"=>["ubuntu-24.04"],"status"=>"in_progress","started_at"=>"2026-11-26T00:00:00Z","runner_name"=>"secret-runner","steps"=>[["name"=>"Install dependencies","number"=>3,"status"=>"in_progress"]]];
 $api=function($step,$path) use($run,$job) {
- if($path==="")return ["id"=>1414460988,"private"=>true,"full_name"=>"issbase64/myapp","default_branch"=>"main"];
+ if($path==="")return ["id"=>78102345,"private"=>true,"full_name"=>"sample-lab/widget","default_branch"=>"main"];
  if($path==="/actions/runs?per_page=30")return ["total_count"=>2,"workflow_runs"=>[$run,array_merge($run,["repository"=>["id"=>1]])]];
  if($path==="/actions/runs/123/attempts/2")return $run;
  if($path==="/actions/runs/123/attempts/2/jobs?per_page=100")return ["total_count"=>3,"jobs"=>[$job,array_merge($job,["id"=>8,"run_attempt"=>1]),array_merge($job,["id"=>9,"labels"=>["self-hosted","ubuntu-24.04"],"status"=>"completed","conclusion"=>"failure"])]];
@@ -279,7 +279,7 @@ test("persisted monthly observations use unique run attempt identity, reject par
       writes.push({ filter, update, options });
     },
     async aggregate(pipeline) {
-      assert.equal(pipeline[0].$match.repositoryId, 1414460988);
+      assert.equal(pipeline[0].$match.repositoryId, 78102345);
       assert.equal(pipeline[0].$match.completedAt.$gte.toISOString(), "2026-11-01T00:00:00.000Z");
       return [{ runs: 2, hostedSeconds: 96, selfHostedSeconds: 42, unknownSeconds: 6 }];
     }
@@ -294,7 +294,7 @@ test("persisted monthly observations use unique run attempt identity, reject par
     now
   );
   assert.equal(writes.length, 1);
-  assert.deepEqual(writes[0].filter, { repositoryId: 1414460988, runId: 123, attempt: 2 });
+  assert.deepEqual(writes[0].filter, { repositoryId: 78102345, runId: 123, attempt: 2 });
   assert.equal(writes[0].update.$set.hostedSeconds, 120);
   assert.equal(writes[0].options.upsert, true);
   assert.ok(writes[0].update.$set.expiresAt > now);

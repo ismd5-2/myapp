@@ -134,7 +134,7 @@ test(
       display_title: "Full CI " + sha,
       path: ".github/workflows/full-ci.yml",
       head_branch: "main",
-      repository: { full_name: "issha4/myapp", id: 1414460988 },
+      repository: { full_name: "previous-user/widget", id: 78102345 },
       event: "workflow_dispatch",
       status: "completed",
       conclusion: "success",
@@ -161,7 +161,7 @@ test(
         "php",
         [
           "-r",
-          'require "scripts/verify-release-evidence.php"; $x=json_decode(stream_get_contents(STDIN),true); echo json_encode(verifyReleaseEvidence($x["run"],$x["jobs"],$x["sha"],"issha4/myapp",$x["now"]));'
+          'require "scripts/verify-release-evidence.php"; $x=json_decode(stream_get_contents(STDIN),true); echo json_encode(verifyReleaseEvidence($x["run"],$x["jobs"],$x["sha"],"previous-user/widget",$x["now"]));'
         ],
         {
           cwd: require("node:path").resolve(__dirname, "../.."),
@@ -203,8 +203,8 @@ test(
       { status: "in_progress" },
       { path: ".github/workflows/ci.yml" },
       { head_branch: "feature" },
-      { repository: { full_name: "someone/myapp" } },
-      { repository: { full_name: "isrsa/myapp" } },
+      { repository: { full_name: "someone/widget" } },
+      { repository: { full_name: "past-team/widget" } },
       { updated_at: new Date((now - 8 * 86400) * 1000).toISOString() }
     ])
       assert.notEqual(verify({ ...run, ...patch }, jobs).status, 0);
@@ -242,7 +242,7 @@ test("routine deploy retains identity/provider checks without Full CI dispatch",
       ],
       {
         encoding: "utf8",
-        env: { ...process.env, QUANGIT_DEPLOY_WORKFLOW: workflow }
+        env: { ...process.env, ISMD5_DEPLOY_WORKFLOW: workflow }
       }
     );
   }
@@ -266,8 +266,8 @@ test(
       encoding: "utf8",
       env: {
         ...process.env,
-        UPDATE_GITHUB_TOKEN_FILE: "/tmp/nonexistent-quangit-test-token",
-        QUANGIT_EVIDENCE_GITHUB_TOKEN: ""
+        UPDATE_GITHUB_TOKEN_FILE: "/tmp/nonexistent-ismd5-test-token",
+        ISMD5_EVIDENCE_GITHUB_TOKEN: ""
       }
     });
     assert.notEqual(result.status, 0);

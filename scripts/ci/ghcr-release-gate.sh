@@ -3,6 +3,7 @@
 # portable GHCR build and the independent fresh-Builder cache/digest checks.
 # This script is NOT a production deployment entry point.
 set -Eeuo pipefail
+source "$(dirname "$0")/ghcr-run-context.sh"
 : "${GITHUB_REPOSITORY:?}"
 : "${TARGET_SHA:?}"
 : "${GH_TOKEN:?}"
@@ -29,14 +30,14 @@ interval="${GHCR_GATE_POLL_INTERVAL_SEC:-12}"
 
 for (( i=1; i<=polls; i++ )); do
   runs="$(gh api "repos/$repo/actions/workflows/portable-build-ghcr.yml/runs?event=workflow_dispatch&head_sha=$sha&per_page=100")"
-  found="$(jq -c --arg sha "$sha" --arg expected "$expected_run_id" --arg owner "${repo%%/*}" '
+  found="$(jq -c --arg sha "$sha" --arg expected "$expected_run_id" '
     [.workflow_runs[] | select(
       .head_sha == $sha and .head_branch == "main" and
       .event == "workflow_dispatch" and .display_title == ("Build image for " + $sha) and
-      (.actor.login == "github-actions[bot]" or .actor.login == $owner) and
       ($expected == "" or ((.id | tostring) == $expected))
     )] | sort_by(.id) | last // empty' <<< "$runs")"
   if [[ -n "$found" ]]; then
+    ghcr_authorized_run "$repo" "$found" || { echo "Unverified build actor or repository" >&2; exit 1; }
     status="$(jq -r '.status' <<< "$found")"
     result="$(jq -r '.conclusion // empty' <<< "$found")"
     run_id="$(jq -r '.id' <<< "$found")"
@@ -74,15 +75,15 @@ for (( i=1; i<=polls; i++ )); do
       # The approved immutable digest is retrieved from an artifact attached
       # to THIS successful verified run. Never trust the mutable SHA image tag
       # as a substitute for the run's actual published digest.
-      proof_dir="$(mktemp -d /tmp/quangit-ghcr-proof.XXXXXXXX)"
+      proof_dir="$(mktemp -d /tmp/ismd5-ghcr-proof.XXXXXXXX)"
       trap 'rm -rf -- "$proof_dir"' EXIT
-      artifact="quangit-ghcr-release-$sha"
-      if ! gh run download "$run_id" --repo "$repo" --name "$artifact" --dir "$proof_dir" >/dev/null 2>&1; then
+      artifact="ismd5-ghcr-release-$sha"
+      if ! manifest="$(ghcr_download_manifest "$run_id" "$repo" "$artifact" "$proof_dir" "ismd5-ghcr-release.json")"; then
         python3 "$(dirname "$0")/private-release-evidence.py" fetch --kind build --sha "$sha" \
-          --run-id "$run_id" --output "$proof_dir/quangit-ghcr-release.json" ||
+          --run-id "$run_id" --output "$proof_dir/ismd5-ghcr-release.json" ||
           { echo "Verified GHCR release manifest is unavailable" >&2; exit 1; }
+        manifest="$proof_dir/ismd5-ghcr-release.json"
       fi
-      manifest="$proof_dir/quangit-ghcr-release.json"
       [[ -f "$manifest" && ! -L "$manifest" ]] ||
         { echo "GHCR release manifest missing" >&2; exit 1; }
       jq -e --arg sha "$sha" --argjson run_id "$run_id" '

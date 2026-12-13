@@ -17,7 +17,11 @@ import subprocess
 import time
 import uuid
 
-REPO=1414460988
+# Also used as a standalone tool in an offline guest.
+_repository_id = os.environ.get("GITHUB_REPOSITORY_ID") or os.environ.get("UPDATE_GITHUB_REPOSITORY_ID", "")
+if not (_repository_id.isascii() and _repository_id.isdecimal() and 0 < len(_repository_id) <= 16 and not _repository_id.startswith("0")):
+    raise ValueError("ldr_repository_context_required")
+REPO = int(_repository_id)
 NAMES=("mongod","mongosh","redis-server","redis-cli")
 ENV={"PATH":"/usr/bin:/bin","LANG":"C.UTF-8","HOME":"/nonexistent"}
 
@@ -64,7 +68,7 @@ def verified_binaries(root,lock,expected):
 
 def guest_guard():
     check(os.geteuid()!=0,"ldr_fixture_nonroot")
-    marker=Path("/etc/quangit-ci-isolated-runner")
+    marker=Path("/etc/ismd5-ci-isolated-runner")
     s=marker.lstat()
     check(stat.S_ISREG(s.st_mode) and s.st_uid==0 and not s.st_mode&0o022
           and marker.read_text()=="ui\n","ldr_fixture_ui_guest_required")

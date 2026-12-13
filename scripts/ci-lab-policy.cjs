@@ -1,9 +1,9 @@
 "use strict";
 // Advisory LDR planner: no provisioning, upload, deletion or readiness changes.
-const REPO_ID = 1414460988;
+const {repositoryId: REPO_ID} = require("./ci-repository.cjs").repositoryContext();
 const PROFILES = Object.freeze({
   admission: {
-    label: "quangit-admission-isolated",
+    label: "ismd5-admission-isolated",
     cpu: 2,
     ram: 2048,
     disk: 20,
@@ -11,7 +11,7 @@ const PROFILES = Object.freeze({
     inputs: ["ubuntu", "runner", "node", "gh"]
   },
   ui: {
-    label: "quangit-ui-isolated",
+    label: "ismd5-ui-isolated",
     cpu: 2,
     ram: 3072,
     disk: 30,
@@ -19,7 +19,7 @@ const PROFILES = Object.freeze({
     inputs: ["ubuntu", "runner", "node", "browser", "mongo", "redis"]
   },
   "full-ci": {
-    label: "quangit-full-ci-isolated",
+    label: "ismd5-full-ci-isolated",
     cpu: 4,
     ram: 6144,
     disk: 50,
@@ -97,7 +97,7 @@ function rolePlan(role, lock, host, sha) {
     rows = lock?.inputs;
   const validLock =
     lock?.schema === 1 &&
-    lock.repositoryId === REPO_ID &&
+    !!REPO_ID && lock.repositoryId === REPO_ID &&
     lock.sourceSha === sha &&
     Array.isArray(rows) &&
     rows.length <= 32 &&
@@ -136,11 +136,11 @@ function rolePlan(role, lock, host, sha) {
   };
 }
 
-function validPoint(p, now) {
+function validPoint(p, now, repositoryId = REPO_ID) {
   if (
     !p ||
     p.schema !== 1 ||
-    p.repositoryId !== REPO_ID ||
+    !repositoryId || p.repositoryId !== repositoryId ||
     !isId(p.backupId) ||
     !isSha(p.sourceSha) ||
     !isHash(p.cipherSha256) ||
@@ -174,12 +174,12 @@ function week(ms) {
   return d.toISOString().slice(0, 10);
 }
 
-function catalogPlan(points, now) {
+function catalogPlan(points, now, repositoryId = REPO_ID) {
   check(Array.isArray(points) && points.length <= 10000 && Number.isFinite(now), "invalid catalog input");
   const counts = new Map();
   for (const p of points) if (isId(p?.backupId)) counts.set(p.backupId, (counts.get(p.backupId) || 0) + 1);
   const valid = points
-    .filter(p => validPoint(p, now) && counts.get(p.backupId) === 1)
+    .filter(p => validPoint(p, now, repositoryId) && counts.get(p.backupId) === 1)
     .sort((a, b) => Date.parse(b.createdUtc) - Date.parse(a.createdUtc) || a.backupId.localeCompare(b.backupId));
   const retain = new Set();
   if (valid.length) retain.add(valid[0].backupId);

@@ -97,7 +97,7 @@ test("CI and required lab completion events wake the strict merger; legacy files
   const auto = fs.readFileSync(path.join(root, ".github/workflows/auto-merge.yml"), "utf8");
   assert.match(
     auto,
-    /workflows:\n      - CI\n      - QuangIT lab CI \(quangpro\)\n      - Backup recovery HTTP and browser lab\n      - Backup recovery image lab\n    types:/
+    /workflows:\n      - CI\n      - ISMD5 lab CI \(quangpro\)\n      - Backup recovery HTTP and browser lab\n      - Backup recovery image lab\n    types:/
   );
   for (const file of ["ci.yml", "quangpro-lab-ci.yml", "backup-recovery-acceptance.yml", "backup-rebuild-lab.yml"])
     assert.ok(auto.includes("github.event.workflow_run.path == '.github/workflows/" + file + "'"));
@@ -113,16 +113,16 @@ test("CI and required lab completion events wake the strict merger; legacy files
 
 test("optional runner routes never silently replace hosted evidence", () => {
   const ui = fs.readFileSync(path.join(root, ".github/workflows/ui-ci.yml"), "utf8");
-  assert.match(ui, /vars\.QUANGIT_UI_LAB_READY == 'true'/);
+  assert.match(ui, /vars\.ISMD5_UI_LAB_READY \|\| vars\.QUANGIT_UI_LAB_READY\) == 'true'/);
   assert.match(ui, /github\.event\.pull_request\.user\.login == github\.repository_owner/);
-  assert.match(ui, /quangit-ui-isolated/);
+  assert.match(ui, /ismd5-ui-isolated/);
   assert.match(ui, /needs: \[scope, lab\]/);
   assert.match(ui, /needs\.lab\.result == 'success' \|\| needs\.lab\.result == 'skipped'/);
   assert.match(ui, /UI_LAB_PASSED: \$\{\{ needs\.lab\.result == 'success' \}\}/);
   const full = fs.readFileSync(path.join(root, ".github/workflows/full-ci.yml"), "utf8");
   assert.match(full, /default: hosted/);
-  assert.match(full, /vars\.QUANGIT_ISOLATED_FULL_CI_READY == 'true'/);
-  assert.match(full, /quangit-full-ci-isolated/);
+  assert.match(full, /vars\.ISMD5_ISOLATED_FULL_CI_READY \|\| vars\.QUANGIT_ISOLATED_FULL_CI_READY\) == 'true'/);
+  assert.match(full, /ismd5-full-ci-isolated/);
   assert.match(full, /test "\$TARGET" = "\$GITHUB_SHA"/);
   assert.match(full, /test "\$PRODUCTION" = false/);
 });

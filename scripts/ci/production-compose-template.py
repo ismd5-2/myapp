@@ -24,30 +24,30 @@ ALLOWED_SERVICE_KEYS = frozenset((
     "security_opt", "ulimits", "volumes",
 ))
 BIND_TARGETS = {
-    "/app/nginx-error-pages": ("${QUANGIT_APP_ROOT:?required}/error-pages", True),
-    "/app/locales/runtime": ("${QUANGIT_APP_ROOT:?required}/locales/runtime", False),
-    "/run/secrets/system_update_key": ("${QUANGIT_UPDATE_KEY_FILE:?required}", True),
-    "/opt/app/mongo-init.js": ("${QUANGIT_MONGO_INIT_FILE:?required}", True),
+    "/app/nginx-error-pages": ("${ISMD5_APP_ROOT:?required}/error-pages", True),
+    "/app/locales/runtime": ("${ISMD5_APP_ROOT:?required}/locales/runtime", False),
+    "/run/secrets/system_update_key": ("${ISMD5_UPDATE_KEY_FILE:?required}", True),
+    "/opt/app/mongo-init.js": ("${ISMD5_MONGO_INIT_FILE:?required}", True),
 }
-OBSERVATION_TARGET = "/run/quangit-ci-observation"
-OBSERVATION_MOUNT = "/var/lib/quangit-ci-observation:" + OBSERVATION_TARGET + ":ro"
+OBSERVATION_TARGET = "/run/ismd5-ci-observation"
+OBSERVATION_MOUNT = "/var/lib/ismd5-ci-observation:" + OBSERVATION_TARGET + ":ro"
 OBSERVATION_ENV = {
     "CI_COORDINATOR_OBSERVE": "true",
     "CI_COORDINATOR_SNAPSHOT": OBSERVATION_TARGET + "/snapshot.json",
     "CI_COORDINATOR_PUBLIC_KEY": OBSERVATION_TARGET + "/coordinator.pub",
 }
-TASK_JOURNAL_TARGET = "/run/quangit-task-journal"
+TASK_JOURNAL_TARGET = "/run/ismd5-task-journal"
 TASK_JOURNAL_SERVICES = ("app", "vps-manager")
 TASK_JOURNAL_MOUNTS = (
-    "/var/lib/quangit-task-journal/events:" + TASK_JOURNAL_TARGET + ":rw",
-    "/var/lib/quangit-task-journal/hmac-key:/run/secrets/task_journal_hmac_key:ro",
+    "/var/lib/ismd5-task-journal/events:" + TASK_JOURNAL_TARGET + ":rw",
+    "/var/lib/ismd5-task-journal/hmac-key:/run/secrets/task_journal_hmac_key:ro",
 )
 TASK_JOURNAL_ENV = {
     "TASK_JOURNAL_PATH": TASK_JOURNAL_TARGET + "/intents.ndjson",
     "TASK_JOURNAL_HMAC_KEY_FILE": "/run/secrets/task_journal_hmac_key",
     "TASK_JOURNAL_EXTERNAL_VOLUME": "true",
 }
-CRAWLER_CONTROL_SOURCE = "/var/lib/quangit-website-crawler/control"
+CRAWLER_CONTROL_SOURCE = "/var/lib/ismd5-website-crawler/control"
 CRAWLER_CONTROL_TARGET = "/crawler-control"
 CRAWLER_CONTROL_MOUNT = f"{CRAWLER_CONTROL_SOURCE}:{CRAWLER_CONTROL_TARGET}:ro"
 CRAWLER_ENV_PREFIX = "WEBSITE_CRAWLER_CHROMIUM_"
@@ -55,10 +55,10 @@ CRAWLER_SOCKET_KEY = CRAWLER_ENV_PREFIX + "SOCKET"
 CRAWLER_SOCKET = CRAWLER_CONTROL_TARGET + "/chromium.sock"
 CRAWLER_USERS_KEY = CRAWLER_ENV_PREFIX + "USERS"
 IMAGE_VARS = {
-    "app": "${QUANGIT_APP_IMAGE:?required}",
-    "vps-manager": "${QUANGIT_APP_IMAGE:?required}",
-    "mongodb": "${QUANGIT_MONGO_IMAGE:?required}",
-    "redis": "${QUANGIT_REDIS_IMAGE:?required}",
+    "app": "${ISMD5_APP_IMAGE:?required}",
+    "vps-manager": "${ISMD5_APP_IMAGE:?required}",
+    "mongodb": "${ISMD5_MONGO_IMAGE:?required}",
+    "redis": "${ISMD5_REDIS_IMAGE:?required}",
 }
 ALLOWED_TOP_LEVEL = {"name", "services", "volumes"}
 
@@ -82,6 +82,32 @@ def without_ci_observation(app: dict) -> dict:
         "environment": {key: value for key, value in variables.items() if key not in OBSERVATION_ENV},
         "volumes": [mount for mount in mounts if mount != OBSERVATION_MOUNT],
     }
+
+
+def canonical_overlays(services: dict) -> dict:
+    """Validate old installations without rewriting their live bind mounts."""
+    result = copy.deepcopy(services)
+    for writers, mounts, variables in (
+        (("app",), (OBSERVATION_MOUNT,), OBSERVATION_ENV),
+        (TASK_JOURNAL_SERVICES, TASK_JOURNAL_MOUNTS, TASK_JOURNAL_ENV),
+        (("app",), (CRAWLER_CONTROL_MOUNT,), {}),
+    ):
+        mapped = {value.replace("ismd5", "quangit"): value for value in mounts}
+        legacy = {key: val.replace("ismd5", "quangit") for key, val in variables.items()}
+        if not any(isinstance(result[name].get("volumes"), list) and
+                   any(old in result[name]["volumes"] for old in mapped) for name in writers):
+            continue
+        for name in writers:
+            service = result[name]
+            volumes = service.get("volumes")
+            env = service.get("environment")
+            if (not isinstance(volumes, list) or not isinstance(env, dict)
+                    or any(volumes.count(old) != 1 or new in volumes for old, new in mapped.items())
+                    or any(env.get(key) != val for key, val in legacy.items())):
+                raise TemplateError("mixed or incomplete legacy overlay")
+            service["volumes"] = [mapped.get(v, v) if isinstance(v, str) else v for v in volumes]
+            env.update(variables)
+    return result
 
 
 def without_task_journal(services: dict) -> dict:
@@ -143,7 +169,7 @@ def transform(source: dict) -> dict:
     services = source.get("services")
     if not isinstance(services, dict) or set(services) != set(SERVICES):
         raise TemplateError("unexpected service inventory")
-    services = without_task_journal(services)
+    services = without_task_journal(canonical_overlays(services))
     services = {**services, "app": without_crawler_pilot(without_ci_observation(services["app"]))}
     source = {**source, "services": services}
     defs = source.get("volumes")

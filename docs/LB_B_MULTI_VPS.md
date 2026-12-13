@@ -33,7 +33,7 @@ Kiểm /proc/mounts có nfs4 và kiểm file ở hai đầu trước khi bật s
 
 ## Manifest và thực thi
 
-Dùng schema manifest ở [LB_A_ROLLING_DEPLOYMENT.md](LB_A_ROLLING_DEPLOYMENT.md), environment=staging, project=quangit-r8-multi, stateDir=/tmp/r8-multi-state, port=13000, nodes a/b ports 13001/13002. B thêm `dockerHost: ssh://root@<IPv4-VPS-2>` và `envFile: /tmp/r8-multi-state/b.env`. A dùng a.env và LB_SHARED_ROOT=/tmp/r8-multi-shared; B dùng /tmp/r8-multi-export. Chỉ chấp nhận SSH username/IPv4 và optional port, immutable image, SHA 40 hex, core version chính xác.
+Dùng schema manifest ở [LB_A_ROLLING_DEPLOYMENT.md](LB_A_ROLLING_DEPLOYMENT.md), environment=staging, project=ismd5-r8-multi, stateDir=/tmp/r8-multi-state, port=13000, nodes a/b ports 13001/13002. B thêm `dockerHost: ssh://root@<IPv4-VPS-2>` và `envFile: /tmp/r8-multi-state/b.env`. A dùng a.env và LB_SHARED_ROOT=/tmp/r8-multi-shared; B dùng /tmp/r8-multi-export. Chỉ chấp nhận SSH username/IPv4 và optional port, immutable image, SHA 40 hex, core version chính xác.
 
 Image ID có thể khác giữa Docker 25 classic store và Docker 29 containerd dù RootFS/config/release giống nhau; inspect và pin tại mỗi daemon. Test replacement cũng inspect riêng từng host. RELEASE_SHA chỉ là admission; không chứng minh source provenance hoặc thay chứng nhận CI. Build thật phải từ checkout sạch/exact SHA. Admin inventory không tự tạo tunnel, storage hay VPS; không đổi production manifest để trỏ staging.
 
@@ -57,4 +57,4 @@ Evidence staging lưu acceptance.log/acceptance.json, observer.json, socket-resu
 
 ## Kết thúc staging
 
-Dừng watch thuộc manifest này, rồi `php scripts/lb-a.php <manifest> stop` để dừng Nginx staging riêng. Down app A bằng daemon local/a.env và B cùng Mongo/Redis bằng daemon SSH/b.env, project quangit-r8-multi; chỉ xóa volumes test đã xác nhận. Giữ mount/tunnel tới khi container dừng; operator umount sau đó đóng SSH control socket. Không stop/reload Nginx aaPanel chung, không prune Docker hoặc xóa p4-ci-redis. Với quyền công cụ chặn mount/umount, operator chạy bước đó trực tiếp.
+Dừng watch thuộc manifest này, rồi `php scripts/lb-a.php <manifest> stop` để dừng Nginx staging riêng. Down app A bằng daemon local/a.env và B cùng Mongo/Redis bằng daemon SSH/b.env, project ismd5-r8-multi; chỉ xóa volumes test đã xác nhận. Giữ mount/tunnel tới khi container dừng; operator umount sau đó đóng SSH control socket. Không stop/reload Nginx aaPanel chung, không prune Docker hoặc xóa p4-ci-redis. Với quyền công cụ chặn mount/umount, operator chạy bước đó trực tiếp.

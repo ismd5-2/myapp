@@ -20,7 +20,11 @@ import tempfile
 import time
 import uuid
 
-REPO=1414460988
+# Also used as a standalone tool in an offline guest.
+_repository_id = os.environ.get("GITHUB_REPOSITORY_ID") or os.environ.get("UPDATE_GITHUB_REPOSITORY_ID", "")
+if not (_repository_id.isascii() and _repository_id.isdecimal() and 0 < len(_repository_id) <= 16 and not _repository_id.startswith("0")):
+    raise ValueError("ldr_repository_context_required")
+REPO = int(_repository_id)
 KEYRING="/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg"
 IMAGE="ubuntu-24.04-server-cloudimg-amd64.img"
 RELEASE_CHANGELOG = re.compile(
@@ -138,7 +142,7 @@ set -euo pipefail
 umask 077
 exec 3>/dev/ttyS0
 trap 'echo LDR_OFFLINE_FAILURE >&3; systemctl poweroff --no-block || true' ERR
-test "$(cat /etc/quangit-ci-isolated-runner)" = ROLE
+test "$(cat /etc/ismd5-ci-isolated-runner)" = ROLE
 test "$(id -u ldr-runner)" != 0
 test -z "$(ip -o link show | grep -v ' lo:' || true)"
 test ! -S /var/run/docker.sock
@@ -201,11 +205,12 @@ python3 -B /mnt/ldrtools/ci-lab-guest-docker.py --lock /mnt/ldrtools/docker/mani
 echo LDR_GUEST_DOCKER_SMOKE_PASS >&3
 """.replace("EXPECTED",expected).replace("NONCE",nonce)
     script=script.replace("NONCE",nonce).replace("EXPECTED",expected).replace("ROLE",role).replace("UI_CHECK",ui_check).replace("FIXTURE_CHECK",fixture_check).replace("DOCKER_CHECK",docker_check)
+    script = script.replace("python3 -B /mnt/ldrtools/", f"env UPDATE_GITHUB_REPOSITORY_ID={REPO} python3 -B /mnt/ldrtools/")
     return {"users":[{"name":"ldr-runner","lock_passwd":True,"shell":"/bin/bash","sudo":False}],
             "disable_root":True,"ssh_pwauth":False,"ssh_deletekeys":True,
             "package_update":False,"package_upgrade":False,
-            "write_files":[{"path":"/etc/quangit-ci-isolated-runner","permissions":"0644","content":role+"\n"},
-                           {"path":"/usr/local/sbin/ldr-offline-probe","permissions":"0700","content":script}]+([{"path":"/etc/quangit-ci-ldr-disposable","permissions":"0600","content":nonce+"\n"}] if docker else []),
+            "write_files":[{"path":"/etc/ismd5-ci-isolated-runner","permissions":"0644","content":role+"\n"},
+                           {"path":"/usr/local/sbin/ldr-offline-probe","permissions":"0700","content":script}]+([{"path":"/etc/ismd5-ci-ldr-disposable","permissions":"0600","content":nonce+"\n"}] if docker else []),
             "runcmd":[["/usr/local/sbin/ldr-offline-probe"]]}
 
 def probe(args):

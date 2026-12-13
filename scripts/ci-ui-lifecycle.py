@@ -50,7 +50,7 @@ class UIVM(BASE_VM):
 def main():
     life.VM = UIVM
     life.PREFIX = "qit-ui-"
-    life.LABEL = "quangit-ui-isolated"
+    life.LABEL = "ismd5-ui-isolated"
     # The common lifecycle accepts a queue key only for an explicit matching role.
     life.main()
 

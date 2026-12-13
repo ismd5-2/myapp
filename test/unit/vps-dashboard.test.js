@@ -193,7 +193,7 @@ test(
           env: {
             ...process.env,
             PATH: dir + path.delimiter + process.env.PATH,
-            SSH_ORIGINAL_COMMAND: "quangit-fleet snapshot"
+            SSH_ORIGINAL_COMMAND: "ismd5-fleet snapshot"
           }
         })
       );

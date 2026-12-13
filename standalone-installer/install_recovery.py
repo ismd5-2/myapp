@@ -44,8 +44,9 @@ def identity(root: Path, domain: str) -> tuple[dict, dict, dict]:
         raise SessionError("Recovery directory must be owner-private")
     owner, state, plan = (private_json(root / n) for n in ("owner.json", "state.json", "plan.json"))
     if (
-        owner.get("owner") != "quangit-standalone-installer"
-        or owner.get("project") != deploy_engine.PROJECT
+        owner.get("project") not in deploy_engine.PROJECTS
+        or owner.get("owner") != owner["project"] + "-installer"
+        or (owner["project"] == deploy_engine.LEGACY_PROJECT) != (root.name == deploy_engine.LEGACY_PROJECT)
         or not re.fullmatch("[a-f0-9]{32}", str(owner.get("installId", "")))
         or not re.fullmatch("[a-f0-9]{40}", str(owner.get("commit", "")))
         or any(state.get(k) != owner[k] for k in ("owner", "project", "installId", "commit"))
@@ -107,14 +108,14 @@ def validate(root: Path, domain: str, statement: dict, manifest: dict) -> tuple[
     for category, names in (("volume", expected["volumes"]), ("network", expected["networks"])):
         listing = apply_engine.docker([category, "ls", "--format", "{{.Name}}"]).splitlines()
         for name in listing:
-            if not name.startswith(deploy_engine.PROJECT + "_"):
+            if not name.startswith(plan["project"] + "_"):
                 continue
-            key = name[len(deploy_engine.PROJECT) + 1 :]
+            key = name[len(plan["project"]) + 1 :]
             if key not in names:
                 raise SessionError("Unrecognized project resource; recovery refused")
             item = json.loads(apply_engine.docker([category, "inspect", name]))[0]
             labels = item.get("Labels") or {}
-            if labels.get("com.docker.compose.project") != deploy_engine.PROJECT:
+            if labels.get("com.docker.compose.project") != plan["project"]:
                 raise SessionError("Foreign project resource; recovery refused")
             if category == "volume":
                 if labels.get("com.docker.compose.volume") != key:
@@ -135,13 +136,13 @@ def validate(root: Path, domain: str, statement: dict, manifest: dict) -> tuple[
         raise SessionError(
             "An installed data volume is missing; recovery will not create an empty replacement"
         )
-    ids = apply_engine.docker(["ps", "-aq", "--filter", "name=^/" + deploy_engine.PROJECT + "-"]).splitlines()
+    ids = apply_engine.docker(["ps", "-aq", "--filter", "name=^/" + plan["project"] + "-"]).splitlines()
     for cid in ids:
         item = json.loads(apply_engine.docker(["inspect", cid]))[0]
         labels = item["Config"].get("Labels") or {}
         service = labels.get("com.docker.compose.service")
         if (
-            labels.get("com.docker.compose.project") != deploy_engine.PROJECT
+            labels.get("com.docker.compose.project") != plan["project"]
             or service not in expected["services"]
             or item["Config"]["Image"] != expected["services"][service]["image"]
             or labels.get("com.docker.compose.project.working_dir") != str(root)
@@ -172,8 +173,8 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input, offli
     if (
         os.geteuid() != 0
         or fixture
-        or os.environ.get("QUANGIT_INSTALLER_TESTING")
-        or os.environ.get("QUANGIT_INSTALLER_TEST_ROOT")
+        or os.environ.get("ISMD5_INSTALLER_TESTING")
+        or os.environ.get("ISMD5_INSTALLER_TEST_ROOT")
     ):
         raise SessionError("Recovery requires the real root-owned installation")
     apply_engine.check_lab_marker(marker, False)

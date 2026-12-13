@@ -3,7 +3,15 @@
 const fs = require("node:fs");
 const path = require("node:path");
 
-const ROOT = "/srv/quangit-standalone-public";
+// Keep an existing signed channel on its original storage. Aliases below
+// only route the fixed public inventory and never expose another directory.
+function distributionRoot(base = "/srv") {
+  const roots = ["ismd5-standalone-public", "quangit-standalone-public"].map(name => path.join(base, name));
+  const present = roots.filter(dir => fs.existsSync(dir));
+  if (present.length > 1) throw Error("Ambiguous Standalone public directories");
+  return present[0] || roots[0];
+}
+const ROOT = distributionRoot();
 const FILES = new Set([
   "statement.json",
   "publisher.sig",
@@ -24,7 +32,8 @@ const UNAVAILABLE =
 // This route has its own directory and inventory. Never expose Build Center
 // uploads, account records, private signing material or arbitrary filenames.
 function installerPublicResponse(req, res, pathname, root = ROOT) {
-  if (pathname !== "/install.sh" && !pathname.startsWith("/quangit-installer/")) return false;
+  pathname = pathname.replace(/^\/quangit-installer\//, "/ismd5-installer/");
+  if (pathname !== "/install.sh" && !pathname.startsWith("/ismd5-installer/")) return false;
   const reply = (status, body) => {
     res.writeHead(status);
     res.end(req.method === "HEAD" ? "" : body);
@@ -40,12 +49,12 @@ function installerPublicResponse(req, res, pathname, root = ROOT) {
   }
   let relative;
   if (pathname === "/install.sh") relative = "bootstrap.sh";
-  else if (pathname === "/quangit-installer/client.py") relative = "online_install.py";
-  else if (/^\/quangit-installer\/tools\/cosign-\d{1,3}\.\d{1,3}\.\d{1,3}-linux-amd64$/.test(pathname))
-    relative = pathname.slice("/quangit-installer/".length);
-  else if (pathname === "/quangit-installer/latest.json") relative = "latest.json";
+  else if (pathname === "/ismd5-installer/client.py") relative = "online_install.py";
+  else if (/^\/ismd5-installer\/tools\/cosign-\d{1,3}\.\d{1,3}\.\d{1,3}-linux-amd64$/.test(pathname))
+    relative = pathname.slice("/ismd5-installer/".length);
+  else if (pathname === "/ismd5-installer/latest.json") relative = "latest.json";
   else {
-    const match = /^\/quangit-installer\/releases\/([a-f0-9]{40})\/([a-zA-Z.-]+)$/.exec(pathname);
+    const match = /^\/ismd5-installer\/releases\/([a-f0-9]{40})\/([a-zA-Z.-]+)$/.exec(pathname);
     if (!match || !FILES.has(match[2])) return reply(404, "Installer file not found\n");
     relative = path.join("releases", match[1], match[2]);
   }
@@ -91,4 +100,4 @@ function installerPublicResponse(req, res, pathname, root = ROOT) {
   }
 }
 
-module.exports = { installerPublicResponse };
+module.exports = { installerPublicResponse, distributionRoot };

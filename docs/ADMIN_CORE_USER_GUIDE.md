@@ -2,7 +2,7 @@
 
 # Hướng dẫn sử dụng chi tiết — Hệ Thống Nâng Cao
 
-Cập nhật: 15/10/2026. Áp dụng cho repository `isbase64/myapp`, Admin Dashboard → **Hệ Thống Nâng Cao** (`/admin?tab=core`). Nội dung lấy từ cùng từ điển vi/en dùng trên giao diện, phản ánh các renderer và chức năng thực tế có trong mã nguồn tại thời điểm rà soát.
+Cập nhật: 15/10/2026. Áp dụng cho Admin Dashboard → **Hệ Thống Nâng Cao** (`/admin?tab=core`). Nội dung lấy từ cùng từ điển vi/en dùng trên giao diện, phản ánh các renderer và chức năng thực tế có trong mã nguồn tại thời điểm rà soát.
 
 ## Truy cập
 
@@ -221,7 +221,7 @@ Quản lý các thông tin xác thực và bí mật dùng bởi những module 
 4. Lưu cấu hình theo quyền cho phép; giá trị bị che sẽ không được suy đoán.
 5. Kiểm tra kết nối dịch vụ sử dụng credential nếu có chức năng kiểm tra.
 6. Thay khóa theo quy trình xoay khóa của nhà cung cấp khi hết hạn hoặc nghi ngờ lộ.
-7. Phân biệt credential quản lý bởi QuangIT và credential môi trường không thể sửa tại đây.
+7. Phân biệt credential quản lý bởi ISMD5 và credential môi trường không thể sửa tại đây.
 8. Với mục bị đánh dấu Legacy Plaintext, xem hậu quả và yêu cầu khóa mã hóa trước khi bấm Encrypt Legacy.
 9. Khi thay khóa, ghi lại thời điểm thay và module bị ảnh hưởng để dễ tra Audit/Logs.
 10. Nếu provider hỗ trợ xoay khóa chồng lấn, thử token mới trước khi thu hồi token cũ để giảm gián đoạn.
@@ -377,7 +377,7 @@ Nhập và xuất dữ liệu qua giao diện quản trị, theo các phạm vi 
 
 ### Ví dụ vận hành
 
-Ví dụ: chuyển danh sách feature flags từ môi trường thử sang QuangIT. Chỉ chọn Feature Flags để export; kiểm JSON, import vào đích, bấm Validate Preview. Nếu thấy cờ quyền nhạy cảm bị Update, kiểm lại scope trước khi Apply. Sau hoàn tất, xác minh từng cờ và người dùng thử, không bật rollout 100% ngay.
+Ví dụ: chuyển danh sách feature flags từ môi trường thử sang ISMD5. Chỉ chọn Feature Flags để export; kiểm JSON, import vào đích, bấm Validate Preview. Nếu thấy cờ quyền nhạy cảm bị Update, kiểm lại scope trước khi Apply. Sau hoàn tất, xác minh từng cờ và người dùng thử, không bật rollout 100% ngay.
 
 
 ### Xác minh kết quả
@@ -562,7 +562,7 @@ Ví dụ: tích hợp bot báo cáo chỉ xem sức khỏe hệ thống. Tạo k
  
 ### Mục đích và phạm vi
 
-Cấu hình việc gửi hoặc tiếp nhận sự kiện qua Webhook mà QuangIT hỗ trợ.
+Cấu hình việc gửi hoặc tiếp nhận sự kiện qua Webhook mà ISMD5 hỗ trợ.
 
 
 ### Điều kiện chuẩn bị và quyền

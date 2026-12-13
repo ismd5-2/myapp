@@ -50,8 +50,8 @@ test(
     fs.writeFileSync(keyFile, publicKey.export({ type: "spki", format: "pem" }), { mode: 0o600 });
     const desired = {
       available: true,
-      repository: "quangit-fixture/public-source",
-      repositoryId: 1414460988,
+      repository: "ismd5-fixture/public-source",
+      repositoryId: 78102345,
       ownerId: 123,
       ownerType: "Organization",
       visibility: "public",
@@ -72,7 +72,7 @@ test(
         schema: 2,
         repositoryId: desired.repositoryId,
         context: { ...desired, sourceRevision, verifiedAt: observedAt },
-        source: "quangit-ci-coordinator",
+        source: "ismd5-ci-coordinator",
         observedAt,
         receiver: "active",
         scheduler: {

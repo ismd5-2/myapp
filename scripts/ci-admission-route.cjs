@@ -2,12 +2,12 @@
 const fs = require("node:fs");
 const SHA = /^[a-f0-9]{40}$/;
 const ID = /^[1-9][0-9]{0,15}$/;
-const LABEL = "quangit-admission-isolated";
+const LABEL = "ismd5-admission-isolated";
 // A lease is an operator reservation, not proof that the runner is still online.
 // The default is hosted. A stale global boolean can never select an isolated job.
 function selectBackend(env, now = Math.floor(Date.now() / 1000), role = "admission") {
   if (!["admission", "ui"].includes(role)) return "hosted";
-  const label = role === "ui" ? "quangit-ui-isolated" : LABEL;
+  const label = role === "ui" ? "ismd5-ui-isolated" : LABEL;
   if (env.ISOLATED !== "true" || env.DR_READY !== "true") return "hosted";
   if (
     !SHA.test(env.EXPECTED_HEAD || "") ||
@@ -22,7 +22,7 @@ function selectBackend(env, now = Math.floor(Date.now() / 1000), role = "admissi
     if (
       !lease ||
       lease.schema !== 1 ||
-      lease.repository_id !== 1414460988 ||
+      !Number.isSafeInteger(lease.repository_id) || lease.repository_id !== require("./ci-repository.cjs").repositoryContext().repositoryId ||
       lease.label !== label ||
       lease.pr !== env.PR_NUMBER ||
       lease.sha !== env.EXPECTED_HEAD ||

@@ -13,7 +13,7 @@ const root = path.resolve(__dirname, "..");
 const shaPattern = /^[a-f0-9]{40}$/;
 const digestPattern = /^[a-f0-9]{64}$/;
 const imagePattern = /^sha256:[a-f0-9]{64}$/;
-const format = "quangit-local-release-v1";
+const format = "ismd5-local-release-v1";
 const mongoImage = "mongo:8";
 const redisImage = "redis:8-alpine";
 
@@ -102,7 +102,7 @@ async function smoke(imageId, sha, mongoId, redisId) {
     await until("MongoDB primary", () => mongosh("quit(db.hello().isWritablePrimary ? 0 : 1)").status === 0);
     start(redis, "redis", ["--memory", "128m", "--tmpfs", "/data:size=64m"], redisId);
     const env = {
-      APP_NAME: "QuangIT release check",
+      APP_NAME: "ISMD5 release check",
       APP_URL: "http://localhost:3000",
       MONGO_URI: "mongodb://mongodb:27017/portable_smoke?replicaSet=lab-rs",
       REDIS_URL: "redis://redis:6379",
@@ -129,7 +129,7 @@ async function smoke(imageId, sha, mongoId, redisId) {
         process.exit(page.ok && asset.ok && /javascript/.test(asset.headers.get("content-type") || "") ? 0 : 1);
       })().catch(() => process.exit(1));
     `;
-    await until("QuangIT readiness and assets", () => {
+    await until("ISMD5 readiness and assets", () => {
       assert.equal(docker("inspect", "--format", "{{.State.Running}}", app), "true", "The app exited during startup");
       return invoke("docker", ["exec", app, "node", "-e", probe, sha], { timeout: 8000 }).status === 0;
     });
@@ -170,7 +170,7 @@ async function build(base, destination, keyFile, cleanBuild = false) {
   run("npm", ["run", "check:deploy"], { stdio: "inherit" });
   checkClean(sha);
 
-  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-build-"));
+  const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "ismd5-build-"));
   let staging;
   try {
     const context = path.join(scratch, "source.tar");
@@ -202,7 +202,7 @@ async function build(base, destination, keyFile, cleanBuild = false) {
     progress("Starting isolated MongoDB, Redis and app");
     await smoke(image.Id, sha, mongo.Id, redis.Id);
 
-    staging = fs.mkdtempSync(path.join(path.dirname(publicDirectory), ".quangit-release-"));
+    staging = fs.mkdtempSync(path.join(path.dirname(publicDirectory), ".ismd5-release-"));
     const archive = path.join(staging, "image.tar");
     run("docker", ["image", "save", "--output", archive, image.Id], { timeout: 900_000 });
     const manifest = Buffer.from(

@@ -4,7 +4,7 @@ Tracking: [Issue #337](https://github.com/ismd5/myapp/issues/337).
 
 ## Real isolated lab acceptance — 7 November 2026
 
-Executed the lab script `scripts/ci/ghcr-app-worker-rollback-lab.sh` on VPS3 `quangpro` under the dedicated `quangit-builder` account. It used two actual authenticated, locally cached and immutable GHCR images:
+Executed the lab script `scripts/ci/ghcr-app-worker-rollback-lab.sh` on VPS3 `quangpro` under the dedicated `ismd5-builder` account. It used two actual authenticated, locally cached and immutable GHCR images:
 
 | Role | OCI revision | Digest |
 | --- | --- | --- |

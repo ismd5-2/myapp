@@ -82,7 +82,7 @@ test("feature flag review substitutes the actual values in both browser language
     const labels = require("../../locales/" + lang + ".json").admin_roadmap;
     const messages = Object.fromEntries(Object.keys(cases).map(key => ["admin_roadmap." + key, labels[key]]));
     const window = { __appI18nBootstrap: { lang, messages } };
-    vm.runInNewContext(i18n, { window, document: { title: "QuangIT", documentElement: { lang } } });
+    vm.runInNewContext(i18n, { window, document: { title: "ISMD5", documentElement: { lang } } });
     for (const [key, vars] of Object.entries(cases)) {
       const label = window.App.t("admin_roadmap." + key, vars);
       assert.doesNotMatch(label, /[{}]/);

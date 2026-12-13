@@ -127,7 +127,7 @@ Nghiệm thu AD2: hai host có bằng chứng thực tế, thiếu quyền/offli
 - [x] AD2-P4: edit/move/rebuild an toàn, drain/leave, data transfer/ownership manifest, managed cleanup/revocation và unreachable reconciliation.
 - [x] AD2-P5: guides vi/en, Metronic/browser matrix, fresh-host/failure/real-two-VPS tests, exact-head CI và rollout/health/readiness/evidence.
 
-Không yêu cầu người dùng chép key/helper/.env/Nginx sau form. Node không đạt được giữ ngoài traffic; không báo success từ API202, heartbeat hoặc app process đang chạy. Không tự triển khai feature hoặc thay topology production từ lần cập nhật roadmap; không đánh dấu HA/PITR hoàn tất. Phạm vi mặc định là gỡ QuangIT khỏi VPS đã có, hủy VM tại provider là integration explicit riêng.
+Không yêu cầu người dùng chép key/helper/.env/Nginx sau form. Node không đạt được giữ ngoài traffic; không báo success từ API202, heartbeat hoặc app process đang chạy. Không tự triển khai feature hoặc thay topology production từ lần cập nhật roadmap; không đánh dấu HA/PITR hoàn tất. Phạm vi mặc định là gỡ ISMD5 khỏi VPS đã có, hủy VM tại provider là integration explicit riêng.
 
 ### AD3 — Redis Inspector và hiệu năng cache
 

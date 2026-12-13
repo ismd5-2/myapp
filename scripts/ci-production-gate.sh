@@ -17,21 +17,32 @@ fi
 
 echo "deploy=false" >> "$GITHUB_OUTPUT"
 identity="$(gh api "repos/$repo")"
-public_source="$(printf '%s' "$identity" | jq -er --arg repo "$repo" '
-  select(.id == 1414460988 and .full_name == $repo) |
-  if .private == true then "false"
-  elif .private == false and .visibility == "public" and $repo == "ismd5-2/myapp"
-    and .owner.id == 362780920 and .owner.login == "ismd5-2" and .owner.type == "User"
-    and .default_branch == "main" and .fork == false and .archived == false then "true"
+repo_id="${GITHUB_REPOSITORY_ID:-}"
+[[ "$repo_id" =~ ^[1-9][0-9]{0,15}$ ]] || { echo "Missing repository identity" >&2; exit 1; }
+public_source="$(printf '%s' "$identity" | jq -er --arg repo "$repo" --argjson id "$repo_id" '
+  select(.id == $id and .full_name == $repo and .owner.login == ($repo | split("/")[0]) and
+    (.owner.type == "User" or .owner.type == "Organization") and .default_branch == "main" and
+    .fork == false and .archived == false and .disabled != true) |
+  if .private == true and .visibility == "private" then "false"
+  elif .private == false and .visibility == "public" then "true"
   else empty end')" || {
   echo "Canonical release repository identity rejected" >&2; exit 1;
 }
+owner_type="$(jq -r '.owner.type' <<<"$identity")"
 # Use the current owner ID from the verified repository, never a mutable login.
 # Missing or malformed identity is not evidence of an authorized owner.
 owner_id="$(printf '%s' "$identity" | jq -er \
   '.owner.id | select(type == "number" and . > 0 and . == floor and . <= 9007199254740991)')" || {
   echo "Repository owner ID missing or invalid" >&2; exit 1;
 }
+if [[ -n "${GITHUB_REPOSITORY_OWNER_ID:-}" && "$owner_id" != "$GITHUB_REPOSITORY_OWNER_ID" ]]; then
+  echo "Repository owner changed" >&2; exit 1
+fi
+if [[ "${GITHUB_EVENT_NAME:-}" == workflow_dispatch && "${GITHUB_ACTOR:-}" != 'github-actions[bot]' ]]; then
+  [[ "$GITHUB_ACTOR" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$ && "$GITHUB_ACTOR_ID" =~ ^[1-9][0-9]{0,15}$ ]] || exit 1
+  gh api "repos/$repo/collaborators/$GITHUB_ACTOR/permission" | jq -e --argjson id "$GITHUB_ACTOR_ID" '
+    .user.id == $id and (.permission == "admin" or .permission == "write")' >/dev/null
+fi
 main_sha="$(gh api "repos/$repo/branches/main" --jq '.commit.sha')"
 if [[ "$main_sha" != "$sha" ]]; then
   echo "Refusing stale main commit; expected $main_sha" >&2
@@ -78,19 +89,26 @@ if ! printf '%s' "$ci_jobs" | jq -e \
   exit 1
 fi
 
-# GitHub retains repository and user IDs across owner transfers. In addition to
-# the verified current owner, accept the former release owners issha4
-# (359439210) and issmd5 (360131300), even after their logins change.
+# An owner transfer does not confer indefinite access on former users.
+# Verify the current repository permissions for non-owner authors.
 editor_bot_id="$(node -e 'const p=require(require("node:path").resolve(process.argv[1]));console.log(p.editorIdentity()?.botId || 0)' "$(dirname "$0")/ci-editor-policy.cjs")"
 approved_merge() {
-  jq -c --arg sha "$sha" --arg repo "$repo" --argjson owner_id "$owner_id" --argjson public "$public_source" --argjson editor_id "$editor_bot_id" '
+  local candidate author permission
+  candidate="$(jq -c --arg sha "$sha" --arg repo "$repo" --argjson repo_id "$repo_id" --argjson public "$public_source" --argjson editor_id "$editor_bot_id" '
     [.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and
-      .base.repo.id == 1414460988 and .head.repo.id == 1414460988 and
-      ((.user.id == $editor_id and .user.type == "Bot" and (.head.ref | test("^editor/[a-f0-9]{24}$"))) or
-       (if $public then .user.id == $owner_id and .user.type == "User" and
-          .base.repo.full_name == $repo and .head.repo.full_name == $repo
-        else .user.id == 359439210 or .user.id == 360131300 or .user.id == $owner_id end)))] |
-    if length == 1 then .[0] elif length > 1 then error("Ambiguous approved PR provenance") else empty end'
+      .base.repo.id == $repo_id and .head.repo.id == $repo_id and
+      (($public | not) or (.base.repo.full_name == $repo and .head.repo.full_name == $repo)) and
+      ((.user.id == $editor_id and $editor_id > 0 and .user.type == "Bot" and (.head.ref | test("^editor/[a-f0-9]{24}$"))) or
+        (.user.type == "User" and (.user.id | type) == "number" and .user.id > 0)))] |
+    if length == 1 then .[0] elif length > 1 then error("Ambiguous approved PR provenance") else empty end')" || return 1
+  [[ -n "$candidate" ]] || return 0
+  if ! jq -e --argjson owner_id "$owner_id" '.user.type == "Bot" or .user.id == $owner_id' <<<"$candidate" >/dev/null; then
+    author="$(jq -er '.user.login | select(test("^[A-Za-z0-9-]+$"))' <<<"$candidate")" || return 1
+    permission="$(gh api "repos/$repo/collaborators/$author/permission")" || return 0
+    jq -e --argjson id "$(jq '.user.id' <<<"$candidate")" \
+      '.user.id == $id and (.permission == "admin" or .permission == "write")' <<<"$permission" >/dev/null || return 0
+  fi
+  printf '%s\n' "$candidate"
 }
 
 # Try the closed PR records if GitHub's commit-to-PR association index lags.
@@ -115,10 +133,10 @@ fi
 latest_main_lab() {
   local runs
   runs="$(gh api "repos/$repo/actions/workflows/quangpro-lab-ci.yml/runs?event=workflow_dispatch&head_sha=$sha&per_page=100")" || return 1
-  printf '%s' "$runs" | jq -c --arg sha "$sha" --argjson owner_id "$owner_id" \
+  printf '%s' "$runs" | jq -c --arg sha "$sha" --argjson owner_id "$owner_id" --arg owner_type "$owner_type" \
     '[.workflow_runs[] | select(.head_sha == $sha and
       .head_branch == "main" and .event == "workflow_dispatch" and
-      (.actor.login == "github-actions[bot]" or .actor.id == $owner_id) and
+      (.actor.login == "github-actions[bot]" or .actor.id == $owner_id or ($owner_type == "Organization" and .actor.type == "User")) and
       .display_title == ("Lab CI " + $sha))] | sort_by(.id) | last // empty'
 }
 

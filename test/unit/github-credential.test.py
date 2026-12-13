@@ -24,7 +24,7 @@ stage = module("stage-github-read-token")
 guard = module("production-aws-target-guard")
 TOKEN = "github_pat_" + "x" * 40
 SHA = "a" * 40
-REMOTE = "/tmp/quangit-ci-token.ABCD1234/token"
+REMOTE = "/tmp/ismd5-ci-token.ABCD1234/token"
 
 
 class CredentialTests(unittest.TestCase):
@@ -41,15 +41,15 @@ class CredentialTests(unittest.TestCase):
         self.target.chmod(0o600)
         self.backups = self.root / "backups"
         self.records = {
-            "user": {"id": install.OWNER_ID, "login": "issha4"},
-            "repos/" + install.REPO: {"id": install.REPO_ID, "private": True, "full_name": install.REPO},
+            "user": {"id": 540991, "login": "previous-user"},
+            "repos/" + install.REPO: {"id": install.REPO_ID, "private": True, "visibility": "private", "full_name": install.REPO, "owner": {"id":540991, "login":"previous-user"}},
             "repos/" + install.REPO + "/git/ref/heads/main": {"object": {"sha": SHA}},
         }
         self.requests = []
         self.env = dict(
             guard.EXPECTED,
             SERVER_SSH_KEY="fixture-ssh-private-key",
-            QUANGIT_UPDATE_GITHUB_TOKEN=TOKEN,
+            ISMD5_UPDATE_GITHUB_TOKEN=TOKEN,
             GITHUB_OUTPUT=str(self.root / "output"),
         )
 
@@ -70,11 +70,13 @@ class CredentialTests(unittest.TestCase):
         self.assertEqual(len(self.requests), 3)
         self.assertEqual(self.target.read_bytes(), b"previous-private-fixture\n")
 
-    def test_accepts_pinned_github_credential_owners(self):
-        for user_id, login in install.ALLOWED_TOKEN_USERS.items():
-            with self.subTest(login=login):
+    def test_repository_admin_can_verify_a_public_or_private_installation(self):
+        for private in (True, False):
+            with self.subTest(private=private):
                 self.requests.clear()
-                self.records["user"] = {"id": user_id, "login": login}
+                self.records["user"] = {"id": 7890, "login": "team-admin"}
+                self.records["repos/" + install.REPO].update(
+                    permissions={"admin": True}, private=private, visibility="private" if private else "public")
                 install.verify_access(TOKEN, self.source, SHA, self.request, self.run_ci)
                 self.assertEqual(len(self.requests), 3)
                 self.assertEqual(self.target.read_bytes(), b"previous-private-fixture\n")
@@ -84,12 +86,12 @@ class CredentialTests(unittest.TestCase):
             ("user", "id", 1),
             ("user", "login", "unknown-account"),
             ("user", "login", "ismd5"),
-            ("user", "login", "isrsa"),
-            ("user", "login", "isbase64"),
-            ("user", "id", 349183249),
-            ("repos/" + install.REPO, "id", 1414460989),
+            ("user", "login", "past-team"),
+            ("user", "login", "example-dev"),
+            ("user", "id", 98000006),
+            ("repos/" + install.REPO, "id", 78102346),
             ("repos/" + install.REPO, "private", False),
-            ("repos/" + install.REPO, "full_name", "ismd5/myapp"),
+            ("repos/" + install.REPO, "full_name", "previous-team/widget"),
         ]
         original = copy.deepcopy(self.records)
         for path, field, value in changes:
@@ -200,11 +202,11 @@ class CredentialTests(unittest.TestCase):
         self.assertNotIn("fixture-ssh-private-key", repr(args))
         self.assertEqual(kwargs["input"], TOKEN.encode())
         self.assertNotIn("SERVER_SSH_KEY", kwargs["env"])
-        self.assertNotIn("QUANGIT_UPDATE_GITHUB_TOKEN", kwargs["env"])
+        self.assertNotIn("ISMD5_UPDATE_GITHUB_TOKEN", kwargs["env"])
         self.assertIn("StrictHostKeyChecking=yes", args)
         self.assertIn("HostKeyAlgorithms=ecdsa-sha2-nistp256", args)
         self.assertIn("ubuntu@54.251.95.15", args)
-        self.assertIn("mktemp -d /tmp/quangit-ci-token.XXXXXXXX", args[-1])
+        self.assertIn("mktemp -d /tmp/ismd5-ci-token.XXXXXXXX", args[-1])
         self.key_path = Path(args[args.index("-i") + 1])
         self.assertEqual(self.key_path.stat().st_mode & 0o777, 0o600)
         self.assertEqual(self.key_path.read_text(), "fixture-ssh-private-key\n")
@@ -222,7 +224,7 @@ class CredentialTests(unittest.TestCase):
         def forbidden(*args, **kwargs):
             self.fail("unexpected SSH call")
 
-        env = {**self.env, "QUANGIT_UPDATE_GITHUB_TOKEN": ""}
+        env = {**self.env, "ISMD5_UPDATE_GITHUB_TOKEN": ""}
         self.assertEqual(stage.transfer(env, run=forbidden), "")
         self.assertEqual(stage.transfer(env, cleanup=True, run=forbidden), "")
 
@@ -235,10 +237,10 @@ class CredentialTests(unittest.TestCase):
         for path in (
             "/tmp/foreign",
             REMOTE + ";touch /tmp/foreign",
-            "/tmp/quangit-ci-token.ABCD1234/../token",
+            "/tmp/ismd5-ci-token.ABCD1234/../token",
         ):
             with self.assertRaises(stage.Blocked):
-                stage.transfer({**self.env, "QUANGIT_CI_CREDENTIAL_PATH": path}, cleanup=True, run=forbidden)
+                stage.transfer({**self.env, "ISMD5_CI_CREDENTIAL_PATH": path}, cleanup=True, run=forbidden)
 
     def test_ssh_error_does_not_publish_unknown_path_or_expose_diagnostics(self):
         def failed(args, **kwargs):
@@ -261,7 +263,7 @@ class CredentialTests(unittest.TestCase):
             self.assertNotIn("rm -rf", args[-1])
             return subprocess.CompletedProcess(args, 0, b"", b"")
 
-        env = {**self.env, "QUANGIT_CI_CREDENTIAL_PATH": REMOTE}
+        env = {**self.env, "ISMD5_CI_CREDENTIAL_PATH": REMOTE}
         self.assertEqual(stage.transfer(env, cleanup=True, run=cleanup), REMOTE)
 
 

@@ -20,7 +20,7 @@ for tool in os.environ.get("OSINT_SMOKE_TOOLS", "sherlock,spiderfoot,theharveste
     except urllib.error.HTTPError as error:
         assert error.code == 400
     try:
-        result = request(tool,"run",{"id":{"sherlock":"a","spiderfoot":"b","theharvester":"c","amass":"d"}[tool]*24,"kind":"username" if tool=="sherlock" else "domain","target":"quangit_osint_probe_20261010" if tool=="sherlock" else "quangit.pro"})
+        result = request(tool,"run",{"id":{"sherlock":"a","spiderfoot":"b","theharvester":"c","amass":"d"}[tool]*24,"kind":"username" if tool=="sherlock" else "domain","target":"ismd5_osint_probe_20261010" if tool=="sherlock" else "quangit.pro"})
         assert result["tool"] == tool and isinstance(result["entries"],list)
         print(tool + " live CLI result PASS entries=" + str(len(result["entries"])), flush=True)
     except urllib.error.HTTPError as error:

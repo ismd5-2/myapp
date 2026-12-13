@@ -18,7 +18,8 @@ const RELEASE_SCOPE_INDEPENDENT_PIPELINE = [
     '.github/workflows/ghcr-production-certificate.yml', '.github/workflows/ghcr-production-admission.yml',
     'scripts/ci/portable-builder-bootstrap.sh', 'scripts/ci/ghcr-lab-deploy-rollback.sh',
     'scripts/ci/ghcr-compose-override.sh', 'scripts/ci/ghcr-pull-verified.sh', 'scripts/ci/ghcr-release-gate.sh',
-    'scripts/ci/ghcr-cross-digest-rollback.sh', 'scripts/ci/ghcr-production-preflight.sh',
+    'scripts/ci/ghcr-rollback-source.sh', 'scripts/ci/ghcr-legacy-pull.sh',
+    'scripts/ci/ghcr-run-context.sh', 'scripts/ci/ghcr-cross-digest-rollback.sh', 'scripts/ci/ghcr-production-preflight.sh',
     'scripts/ci/ghcr-independent-production-gate.sh', 'scripts/ci/ghcr-app-worker-rollback-lab.sh',
     'scripts/ci/ghcr-source-to-digest-cutover-lab.sh', 'scripts/ci/ghcr-production-plan.sh',
     'scripts/ci/ghcr-production-compose-contract.cjs', 'scripts/ci/ghcr-production-admission-gate.sh',
@@ -29,6 +30,8 @@ const RELEASE_SCOPE_INDEPENDENT_PIPELINE = [
 ];
 // The Docker build files are part of the reviewed docs/test exclusion contract.
 const RELEASE_SCOPE_DOCKER_CONTRACT = [
+    // Same build inputs, new product label.
+    ['7490d8983156c8d13db9005449489aebc50da581', 'edceca4161d93a94042f0b8da94bc3b76633a184'],
     ['8a68445b62d3aed0e5f778b1a73bd4f0547923e7', 'edceca4161d93a94042f0b8da94bc3b76633a184'],
     // Same build exclusions and a private-readiness capability label in the image.
     ['7150a5899602286bea9820354289d2d318054820', 'edceca4161d93a94042f0b8da94bc3b76633a184'],
@@ -99,8 +102,12 @@ function releaseScopeDockerContract(string $root, string $baseline, string $targ
 }
 
 function releaseScopeAnalyze(string $root, string $baseline, string $target, int $repositoryId, int $offset = 0,
-    ?array $table = null, int $approvedRepositoryId = 1414460988): array
+    ?array $table = null, ?int $approvedRepositoryId = null): array
 {
+    if ($approvedRepositoryId === null) {
+        require_once __DIR__ . '/verify-release-evidence.php';
+        $approvedRepositoryId = releaseEvidenceSource()['repositoryId'];
+    }
     $result = [
         'version' => 1, 'repositoryId' => $repositoryId, 'environment' => 'production',
         'baselineSha' => $baseline, 'targetSha' => $target, 'policyVersion' => releaseScopePolicy(),

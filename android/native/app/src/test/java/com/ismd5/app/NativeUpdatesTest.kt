@@ -21,7 +21,7 @@ class NativeUpdatesTest {
     private val bytes="fake-apk-content-for-transport-contract".toByteArray()
     private val digest get()=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {"%02x".format(it)}
     private fun manifest(hash: String=digest)=
-        """{"schemaVersion":1,"packageName":"com.ismd5.app","versionCode":13,"versionName":"0.5.1","apkUrl":"https://test.quangit.pro/api/updates/native/ismd5-native-0.5.1-morphe-debug.apk","sha256":"$hash","sizeBytes":${bytes.size}}"""
+        """{"schemaVersion":1,"packageName":"com.ismd5.app","versionCode":13,"versionName":"0.5.1","apkUrl":"${BuildConfig.UPDATE_ORIGIN}/api/updates/native/ismd5-native-0.5.1-morphe-debug.apk","sha256":"$hash","sizeBytes":${bytes.size}}"""
     private class Connection(private val bytes: ByteArray): HttpsURLConnection(URL(NativeUpdateManager.FEED)) {
         var closed=false
         override fun connect() {}

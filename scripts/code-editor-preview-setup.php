@@ -1,12 +1,28 @@
 <?php
 declare(strict_types=1);
 
-const EDITOR_PREVIEW_DOMAIN = 'preview.quangit.pro';
-const EDITOR_PREVIEW_ORIGIN = 'https://' . EDITOR_PREVIEW_DOMAIN;
-const EDITOR_PREVIEW_MARKER = '# Managed by QuangIT Code Editor Preview';
-const EDITOR_PREVIEW_VHOST = '/etc/nginx/conf.d/quangit-code-editor-preview.conf';
-const EDITOR_PREVIEW_WEBROOT = '/var/lib/quangit-code-editor-acme';
-const EDITOR_PREVIEW_CERT = '/etc/letsencrypt/live/' . EDITOR_PREVIEW_DOMAIN;
+// The host and the web container must provision the same reviewed DNS zone.
+function editorPreviewTarget(string $file): array {
+    $target = !is_link($file) && is_file($file) ? json_decode((string)file_get_contents($file, false, null, 0, 4097), true) : null;
+    $zone = $target['zoneName'] ?? '';
+    $origin = $target['managedOrigin'] ?? '';
+    $host = is_string($origin) ? substr($origin, 8) : '';
+    if (!is_string($zone) || !is_string($origin) || !str_starts_with($origin, 'https://') ||
+        strlen($host) > 253 || !preg_match('~^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$~D', $host) ||
+        !str_contains($zone, '.') || !str_ends_with($host, '.' . $zone) ||
+        ($target['adminOrigin'] ?? null) !== 'https://' . $zone) throw new RuntimeException('preview_setup_host');
+    return $target;
+}
+$previewTarget = editorPreviewTarget((defined('APP_DIR') ? APP_DIR : dirname(__DIR__)) . '/ops/code-editor-preview-target.json');
+define('EDITOR_PREVIEW_DOMAIN', substr($previewTarget['managedOrigin'], 8));
+define('EDITOR_PREVIEW_ORIGIN', $previewTarget['managedOrigin']);
+define('EDITOR_PREVIEW_ADMIN_ORIGIN', $previewTarget['adminOrigin']);
+unset($previewTarget);
+const EDITOR_PREVIEW_MARKER = '# Managed by ISMD5 Code Editor Preview';
+define('EDITOR_PREVIEW_NAMESPACE', is_file('/etc/nginx/conf.d/quangit-code-editor-preview.conf') ? 'quangit' : 'ismd5');
+define('EDITOR_PREVIEW_VHOST', '/etc/nginx/conf.d/' . EDITOR_PREVIEW_NAMESPACE . '-code-editor-preview.conf');
+define('EDITOR_PREVIEW_WEBROOT', '/var/lib/' . EDITOR_PREVIEW_NAMESPACE . '-code-editor-acme');
+define('EDITOR_PREVIEW_CERT', '/etc/letsencrypt/live/' . EDITOR_PREVIEW_DOMAIN);
 
 function editorPreviewManaged(): array {
     return aoRead(aoState() . '/editor-preview-managed.json');
@@ -29,12 +45,12 @@ function editorPreviewPins(string $sha): array {
 
 function editorPreviewOwn(string $file): void {
     if (is_link($file) || (file_exists($file) && (!is_file($file) || fileowner($file) !== 0
-        || strpos((string) file_get_contents($file, false, null, 0, 100), EDITOR_PREVIEW_MARKER) === false)))
+        || !preg_match('/^# Managed by (?:ISMD5|QuangIT) Code Editor Preview$/m', (string) file_get_contents($file, false, null, 0, 100)))))
         throw new RuntimeException('preview_setup_conflict');
 }
 
 function editorPreviewPut(string $file, string $content, int $mode = 0644): void {
-    $new = tempnam(dirname($file), '.quangit-preview-');
+    $new = tempnam(dirname($file), '.ismd5-preview-');
     if ($new === false) throw new RuntimeException('preview_setup_host');
     try {
         if (!chmod($new, $mode) || file_put_contents($new, $content) === false || !rename($new, $file))
@@ -98,10 +114,10 @@ function editorPreviewSetup(string $action, array $input): array {
 }
 
 function editorPreviewConfigure(string $action, string $account, callable $report): array {
-    $gateway = '/etc/systemd/system/quangit-code-editor-preview-gateway.service';
-    $reaper = '/etc/systemd/system/quangit-code-editor-preview-reaper';
-    $env = '/etc/quangit/code-editor-preview.env';
-    $renewal = '/etc/letsencrypt/renewal-hooks/deploy/quangit-code-editor-preview';
+    $gateway = '/etc/systemd/system/' . EDITOR_PREVIEW_NAMESPACE . '-code-editor-preview-gateway.service';
+    $reaper = '/etc/systemd/system/' . EDITOR_PREVIEW_NAMESPACE . '-code-editor-preview-reaper';
+    $env = '/etc/' . EDITOR_PREVIEW_NAMESPACE . '/code-editor-preview.env';
+    $renewal = '/etc/letsencrypt/renewal-hooks/deploy/' . EDITOR_PREVIEW_NAMESPACE . '-code-editor-preview';
     foreach ([EDITOR_PREVIEW_VHOST, $env, $gateway, $reaper . '.service', $reaper . '.timer', $renewal] as $file)
         editorPreviewOwn($file);
     $nginx = aoCommand(['nginx', '-T'], 12, 2097152);
@@ -145,10 +161,12 @@ function editorPreviewConfigure(string $action, string $account, callable $repor
     $report('gateway');
     if (!is_dir(dirname($env)) && !mkdir(dirname($env), 0755)) throw new RuntimeException('preview_setup_gateway');
     if (!is_dir(dirname($renewal)) && !mkdir(dirname($renewal), 0755, true)) throw new RuntimeException('preview_setup_host');
-    editorPreviewPut($env, EDITOR_PREVIEW_MARKER . "\nEDITOR_PREVIEW_ADMIN_ORIGIN=https://quangit.pro\n"
+    editorPreviewPut($env, EDITOR_PREVIEW_MARKER . "\nEDITOR_PREVIEW_ADMIN_ORIGIN=" . EDITOR_PREVIEW_ADMIN_ORIGIN . "\n"
         . 'EDITOR_PREVIEW_ORIGIN=' . EDITOR_PREVIEW_ORIGIN . "\n", 0600);
     foreach ([$gateway, $reaper . '.service', $reaper . '.timer'] as $destination) {
-        $body = $template(basename($destination) . '.example');
+        $templateName = preg_replace('/^quangit-/', 'ismd5-', basename($destination));
+        $body = $template($templateName . '.example');
+        if (EDITOR_PREVIEW_NAMESPACE !== 'ismd5') $body = str_replace('ismd5', EDITOR_PREVIEW_NAMESPACE, $body);
         if ($body === '') throw new RuntimeException('preview_setup_host');
         editorPreviewPut($destination, EDITOR_PREVIEW_MARKER . "\n" . $body);
     }
@@ -176,7 +194,7 @@ function editorPreviewVerifyHttps(array $connection): void {
     for ($attempt = 0; $attempt < 4; $attempt++) {
         $result = aoTry(fn() => aoCommand($command, 6));
         $headers = $result['data'] ?? '';
-        if (preg_match('~^HTTP/\S+ 403\b~m', $headers) && preg_match('~^x-quangit-preview: gateway\r?$~mi', $headers)
+        if (preg_match('~^HTTP/\S+ 403\b~m', $headers) && preg_match('~^x-(?:ismd5|quangit)-preview: gateway\r?$~mi', $headers)
             && preg_match('~^cache-control: [^\r\n]*\bno-store\b~mi', $headers)) return;
         if ($attempt < 3) sleep(2);
     }

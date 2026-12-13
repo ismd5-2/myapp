@@ -1,4 +1,4 @@
-# QuangIT Mobile M3.2 — 2026-10-14
+# ISMD5 Mobile M3.2 — 2026-10-14
 
 ## Mục tiêu
 

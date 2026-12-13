@@ -17,10 +17,10 @@ import tempfile
 import time
 
 from oci_release import REPO
-from online_install import TRUSTED_PUBLISHER_KEY_SHA256, REPOSITORY_ID, TRUSTED_RELEASE_REPOSITORIES
+from online_install import TRUSTED_PUBLISHER_KEY_SHA256, REPOSITORY_ID, REPO_SLUG, REPO_ID
 
 WORKFLOW = REPO + "/.github/workflows/standalone-image-release.yml@refs/heads/main"
-KIND = "quangit-standalone-publication-permit-v1"
+KIND = "ismd5-standalone-publication-permit-v1"
 MAX_TTL = 7200
 
 
@@ -33,7 +33,7 @@ def canonical(value):
 
 
 def expected_inputs(commit, base_image, mongodb, redis, *, distribution_host="test.quangit.pro"):
-    if REPO not in TRUSTED_RELEASE_REPOSITORIES:
+    if not REPO_SLUG.fullmatch(REPO) or ".." in REPO or not REPO_ID.fullmatch(REPOSITORY_ID):
         raise PermitError("Permit requires the approved source repository")
     if (
         not re.fullmatch("[a-f0-9]{40}", commit)
@@ -97,7 +97,7 @@ def verify(envelope, expected, *, now=None, pin=TRUSTED_PUBLISHER_KEY_SHA256):
         public = envelope["publicKey"].encode("ascii")
         if len(signature) != 64 or not 1 <= len(public) <= 16384:
             raise ValueError("Invalid signature/key length")
-        with tempfile.TemporaryDirectory(prefix="quangit-permit-") as folder:
+        with tempfile.TemporaryDirectory(prefix="ismd5-permit-") as folder:
             root = Path(folder)
             key = root / "publisher.pem"
             key.write_bytes(public)
@@ -171,7 +171,7 @@ def main():
             output.write(canonical(statement))
         print(json.dumps({"unsignedStatementPrepared": True, "publicationApproved": False}))
     else:
-        raw = os.environ.get("QUANGIT_PUBLICATION_PERMIT", "")
+        raw = os.environ.get("ISMD5_PUBLICATION_PERMIT", "")
         if not 1 <= len(raw) <= 20000:
             raise PermitError("External signed publication permit is required")
         print(json.dumps(verify(json.loads(raw), expected), sort_keys=True))

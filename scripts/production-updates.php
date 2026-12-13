@@ -33,9 +33,13 @@ function productionRequireRepository(array $info, string $requested, bool $allow
         $repositoryId < 1 || ($info['id'] ?? 0) !== $repositoryId => 'repository_id_mismatch',
         ($info['full_name'] ?? '') !== $requested => 'repository_name_mismatch',
         ($info['default_branch'] ?? '') !== 'main' => 'repository_default_branch_mismatch',
+        isset($info['visibility']) && (!in_array($info['visibility'], ['private', 'public'], true) ||
+            ($info['private'] ?? null) !== ($info['visibility'] === 'private')) => 'repository_not_approved',
         ($info['fork'] ?? false) || ($info['archived'] ?? false) || ($info['disabled'] ?? false) => 'repository_not_approved',
-        isset($source['ownerId']) && releaseEvidenceRepositoryMetadata($info) != array_diff_key($source, ['revision' => true])
+        isset($source['ownerType']) && releaseEvidenceRepositoryMetadata($info) !=
+            array_intersect_key($source, array_flip(['repository','repositoryId','ownerId','ownerType','visibility']))
             => 'current_source_mismatch',
+        isset($source['ownerId'], $info['owner']['id']) && $source['ownerId'] !== $info['owner']['id'] => 'current_source_mismatch',
         !$allowPublic && ($info['private'] ?? null) !== true => 'repository_not_private',
         ($info['private'] ?? null) !== true && (!$public || !releaseCiApprovedPublicRepository($info, $source))
             => 'repository_not_approved',

@@ -9,6 +9,7 @@ const zones = require("./cloudflareManagerZones");
 const operations = require("./cloudflareManagerOperations");
 const dnsRecords = require("./cloudflareManagerDns");
 const updates = require("./systemUpdates");
+const repositories = require("./githubRepository");
 const jobs = require("./jobQueue");
 const Job = require("../models/CoreJob");
 const User = require("../models/User");
@@ -47,7 +48,9 @@ function requestHost(action, account, job, attempt) {
 }
 
 async function status(user) {
-  if (!permitted(user)) return { automatic: false };
+  const source = await repositories.current();
+  const guide = source?.repository ? { repository: source.repository } : {};
+  if (!permitted(user)) return { automatic: false, ...guide };
   const [zone, job] = await Promise.all([findZone(user), findJob(user)]);
   let step = job?.progress?.step;
   const attempt = job?.attempts;
@@ -57,6 +60,7 @@ async function status(user) {
   }
   const error = knownErrors.exec(job?.lastError || "");
   return {
+    ...guide,
     automatic: Boolean(zone),
     status: job?.status,
     step: jobSteps.includes(step) ? step : undefined,

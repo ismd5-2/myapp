@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer-core");
 async function main() {
   const origin = new URL(process.argv[2]).origin;
-  assert.equal(origin, "https://quangit.pro", "This production canary is restricted to QuangIT");
+  assert.equal(origin, "https://quangit.pro", "This production canary is restricted to ISMD5");
   const browser = await puppeteer.launch({
     executablePath: process.env.CHROME_PATH || "/usr/bin/chromium",
     headless: true,

@@ -14,6 +14,8 @@ import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
 
+import repository_fixture  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import apply_engine
 import deploy_engine
@@ -31,7 +33,7 @@ class RecoveryTest(unittest.TestCase):
         self.domain = "app.example.com"
         self.sha = "a" * 40
         images = {
-            "app": "ghcr.io/isbase64/quangit-standalone@sha256:" + "1" * 64,
+            "app": "ghcr.io/example-dev/ismd5-standalone@sha256:" + "1" * 64,
             "mongodb": "docker.io/library/mongo@sha256:" + "2" * 64,
             "redis": "docker.io/library/redis@sha256:" + "3" * 64,
         }
@@ -52,8 +54,8 @@ class RecoveryTest(unittest.TestCase):
         deploy_engine.prepare(self.plan, self.root)
         self.owner = {
             "schemaVersion": 1,
-            "owner": "quangit-standalone-installer",
-            "project": "quangit-standalone",
+            "owner": "ismd5-standalone-installer",
+            "project": "ismd5-standalone",
             "commit": self.sha,
             "installId": "b" * 32,
         }
@@ -131,7 +133,7 @@ class RecoveryTest(unittest.TestCase):
     def test_foreign_project_volume_is_never_adopted(self):
         def docker(args, **kwargs):
             if args[:2] == ["volume", "ls"]:
-                return "quangit-standalone_mongo_data"
+                return "ismd5-standalone_mongo_data"
             if args[:2] == ["volume", "inspect"]:
                 return json.dumps([{"Labels": {"com.docker.compose.project": "foreign"}}])
             return ""
@@ -142,7 +144,7 @@ class RecoveryTest(unittest.TestCase):
     def test_unknown_prefixed_volume_is_rejected(self):
         with self.assertRaises(SessionError):
             self.validate(
-                docker=lambda args, **kw: "quangit-standalone_foreign" if args[:2] == ["volume", "ls"] else ""
+                docker=lambda args, **kw: "ismd5-standalone_foreign" if args[:2] == ["volume", "ls"] else ""
             )
 
     @contextmanager
@@ -315,15 +317,15 @@ class RecoveryTest(unittest.TestCase):
 
         def docker(args, **kwargs):
             if args[:2] == ["volume", "ls"]:
-                return "\n".join("quangit-standalone_" + key for key in keys)
+                return "\n".join("ismd5-standalone_" + key for key in keys)
             if args[:2] == ["volume", "inspect"]:
-                key = args[2].removeprefix("quangit-standalone_")
+                key = args[2].removeprefix("ismd5-standalone_")
                 return json.dumps(
                     [
                         {
                             "CreatedAt": created,
                             "Labels": {
-                                "com.docker.compose.project": "quangit-standalone",
+                                "com.docker.compose.project": "ismd5-standalone",
                                 "com.docker.compose.volume": key,
                             },
                         }
@@ -375,7 +377,7 @@ class RecoveryTest(unittest.TestCase):
         state = self.parent / "completed-state"
         private = state / "private"
         private.mkdir(mode=0o700, parents=True)
-        site = self.parent / "quangit-standalone.conf"
+        site = self.parent / "ismd5-standalone.conf"
         metadata = {
             "owner.json": {"domain": self.domain, "commit": self.sha, "site": str(site)},
             "receipt.json": {"domain": self.domain, "commit": self.sha, "status": "ready-https"},
@@ -394,7 +396,7 @@ class RecoveryTest(unittest.TestCase):
                     self.domain, 39080, state / "acme", tls=True, hash_bucket=bucket
                 )
                 if legacy:
-                    data = data.replace(b"Owned by Application Standalone.", b"Owned by QuangIT Standalone.")
+                    data = data.replace(b"Owned by Application Standalone.", b"Owned by ISMD5 Standalone.")
                 site.write_bytes(data)
                 site.chmod(0o644)
                 before = site.stat().st_mtime_ns
@@ -447,9 +449,9 @@ class RecoveryTest(unittest.TestCase):
 
     def certificate(self, state, *, hostname=None):
         ssl = self.parent / "letsencrypt"
-        archive = ssl / "archive/quangit-standalone"
-        live = ssl / "live/quangit-standalone"
-        renewal = ssl / "renewal/quangit-standalone.conf"
+        archive = ssl / "archive/ismd5-standalone"
+        live = ssl / "live/ismd5-standalone"
+        renewal = ssl / "renewal/ismd5-standalone.conf"
         archive.mkdir(parents=True)
         live.mkdir(parents=True)
         renewal.parent.mkdir()
@@ -521,8 +523,8 @@ class RecoveryTest(unittest.TestCase):
         expected = https_ingress.renewal_units("/usr/sbin/nginx", "/usr/bin/certbot", hook)
         originals = {}
         for suffix, data in expected.items():
-            p = units / ("quangit-standalone-cert-renew." + suffix)
-            p.write_text(data.replace("Application", "QuangIT"))
+            p = units / ("ismd5-standalone-cert-renew." + suffix)
+            p.write_text(data.replace("Application", "ISMD5"))
             originals[p.name] = p.read_bytes()
         foreign = units / "unrelated.service"
         foreign.write_bytes(b"foreign unit must remain")
@@ -542,12 +544,12 @@ class RecoveryTest(unittest.TestCase):
         )
         self.assertEqual(foreign.read_bytes(), b"foreign unit must remain")
         run.assert_any_call(
-            ["systemctl", "disable", "--now", "quangit-standalone-cert-renew.timer"], timeout=30
+            ["systemctl", "disable", "--now", "ismd5-standalone-cert-renew.timer"], timeout=30
         )
 
     def test_modified_partial_unit_is_not_disabled_or_removed(self):
         state, site, renewal, units = self.failed_https()
-        unit = units / "quangit-standalone-cert-renew.service"
+        unit = units / "ismd5-standalone-cert-renew.service"
         unit.write_text("[Service]\nExecStart=/foreign-command\n")
         with patch.object(
             https_ingress, "context", return_value=("/usr/sbin/nginx", self.parent)
@@ -566,7 +568,7 @@ class RecoveryTest(unittest.TestCase):
 
         def compile_policy(base, policy):
             self.assertNotIn(b"unreserved_port_t", policy)
-            p = base / "quangit_standalone.pp"
+            p = base / "ismd5_standalone.pp"
             p.write_bytes(b"compiled-scoped-policy")
             return p
 
@@ -575,15 +577,15 @@ class RecoveryTest(unittest.TestCase):
             if args == ["getenforce"]:
                 return b"Enforcing"
             if args == ["semodule", "-l"]:
-                return b"quangit_standalone\n"
+                return b"ismd5_standalone\n"
             if args == ["semodule", "-lfull"]:
-                return (priority + " quangit_standalone pp\n").encode()
+                return (priority + " ismd5_standalone pp\n").encode()
             if args[:2] == ["semodule", "--hll"]:
-                (kwargs["cwd"] / "quangit_standalone.pp").write_bytes(
+                (kwargs["cwd"] / "ismd5_standalone.pp").write_bytes(
                     b"foreign-policy" if package_changed else b"compiled-scoped-policy"
                 )
             if args == ["semanage", "port", "-l"]:
-                return ("quangit_standalone_port_t tcp " + mapping + "\n").encode()
+                return ("ismd5_standalone_port_t tcp " + mapping + "\n").encode()
             return b""
 
         with patch.object(https_ingress.shutil, "which", return_value="/trusted/tool"), patch.object(

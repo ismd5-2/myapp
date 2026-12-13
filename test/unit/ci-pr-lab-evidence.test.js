@@ -8,7 +8,7 @@ const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 const { verifyPrLabEvidence } = require("../../scripts/ci-pr-lab-evidence.cjs");
 
-const repo = "ismd5-2/myapp";
+const repo = "sample-team/widget";
 const targetSha = "a".repeat(40);
 const headSha = "b".repeat(40);
 const parentSha = "c".repeat(40);
@@ -32,9 +32,9 @@ const requiredSteps = [
 ];
 
 function fixture() {
-  const owner = { id: 362780920, login: "ismd5-2", type: "User" };
+  const owner = { id: 540987, login: "sample-team", type: "User" };
   const identity = {
-    id: 1414460988,
+    id: 78102345,
     full_name: repo,
     owner,
     private: false,
@@ -207,7 +207,7 @@ test("changed final source or changed Lab policy requires fresh release evidence
 test("reuse stays bound to the canonical active repository and exact current main", () => {
   for (const mutate of [
     s => (s.identity.id = 99),
-    s => (s.identity.full_name = "other/myapp"),
+    s => (s.identity.full_name = "other/widget"),
     s => (s.identity.fork = true),
     s => (s.identity.archived = true),
     s => (s.identity.default_branch = "develop"),
@@ -256,7 +256,7 @@ test("reuse requires a unique merged PR from the current owner in the canonical 
   for (const mutate of [
     s => (s.pr.user = { id: 99, login: "other", type: "User" }),
     s => (s.pr.user = { ...s.pr.user, type: "Bot" }),
-    s => (s.pr.head.repo = { ...s.identity, id: 99, full_name: "other/myapp" }),
+    s => (s.pr.head.repo = { ...s.identity, id: 99, full_name: "other/widget" }),
     s => (s.pr.base.repo = { ...s.identity, id: 99 }),
     s => (s.pr.merge_commit_sha = "3".repeat(40)),
     s => (s.pr.merged = false),

@@ -1,0 +1,10 @@
+[Unit]
+Description=ISMD5 LDR observer periodic cycle (install only after review)
+ConditionPathExists=/etc/ismd5-ldr/enable-observer
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=ismd5-ldr-observer.service
+[Install]
+WantedBy=timers.target

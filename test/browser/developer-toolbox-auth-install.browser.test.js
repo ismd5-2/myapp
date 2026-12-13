@@ -9,7 +9,7 @@ const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
 const { ZipFile } = require("yazl");
 const uri = process.env.TOOLBOX_BROWSER_MONGO_URI || "";
-const isolated = uri === "mongodb://127.0.0.1:37441/quangit_toolbox_browser?replicaSet=dt-ui-rs&directConnection=true";
+const isolated = uri === "mongodb://127.0.0.1:37441/ismd5_toolbox_browser?replicaSet=dt-ui-rs&directConnection=true";
 
 async function fixtureUpgradeArchive() {
   const pkg = require("../../services/addons/package");

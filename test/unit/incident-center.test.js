@@ -50,7 +50,7 @@ test(
     $account=['uid'=>${fs.statSync(tmp).uid},'gid'=>${fs.statSync(tmp).gid}];
     $before=aoIncidentNginxCheck($run,$account);$result=aoIncidentNginxApply(['revision'=>$before['revision']],$run,$account);
     $stale=false;try{aoIncidentNginxApply(['revision'=>$before['revision']],$run,$account);}catch(Throwable $e){$stale=true;}
-    $file=AO_INCIDENT_ROOT.'/etc/nginx/conf.d/quangit-edge-temp.conf';$saved=file_get_contents($file);file_put_contents($file,'unmanaged');$unsupported=!aoIncidentNginxCheck($run,$account)['supported'];file_put_contents($file,$saved);
+    $file=AO_INCIDENT_ROOT.'/etc/nginx/conf.d/ismd5-edge-temp.conf';$saved=file_get_contents($file);file_put_contents($file,'unmanaged');$unsupported=!aoIncidentNginxCheck($run,$account)['supported'];file_put_contents($file,$saved);
     $revision=aoIncidentNginxCheck($run,$account)['revision'];$calls=0;$fail=function($parts,$seconds=3,$max=131072)use(&$calls,$run){if($parts[0]==='/usr/sbin/nginx'&&++$calls===2)throw new RuntimeException('syntax');return $run($parts,$seconds,$max);};
     $rollback=false;try{aoIncidentNginxApply(['revision'=>$revision],$fail,$account);}catch(Throwable $e){$rollback=$e->getMessage()==='nginx_rolled_back'&&file_get_contents($file)===$saved;}
     echo json_encode(['verified'=>$result['verified'],'stale'=>$stale,'unsupported'=>$unsupported,'rollback'=>$rollback]);`;

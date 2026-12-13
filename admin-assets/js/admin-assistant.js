@@ -146,7 +146,7 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
         control.append(option);
       }
     } else {
-      control.maxLength = { issueUrl: 150, title: 200, description: 8000, expected: 2000, actual: 2000 }[name];
+      control.maxLength = { issueUrl: 177, title: 200, description: 8000, expected: 2000, actual: 2000 }[name];
       control.required = name === "title" || name === "description";
       if (control.tagName === "TEXTAREA") control.rows = name === "description" ? 4 : 2;
     }

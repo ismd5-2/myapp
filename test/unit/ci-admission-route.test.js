@@ -8,8 +8,8 @@ const now = 1800000000;
 const sha = "a".repeat(40);
 const lease = {
   schema: 1,
-  repository_id: 1414460988,
-  label: "quangit-admission-isolated",
+  repository_id: 78102345,
+  label: "ismd5-admission-isolated",
   pr: "7",
   sha,
   base_sha: "b".repeat(40),
@@ -57,7 +57,7 @@ test("only a current exact-run lease with DR and readiness can choose isolated a
 test("all new automatic routing is fenced by disaster recovery signoff", () => {
   for (const file of ["ci.yml", "ui-ci.yml", "full-ci.yml", "admission-shadow.yml"]) {
     const s = fs.readFileSync(path.join(__dirname, "../../.github/workflows", file), "utf8");
-    assert.match(s, /QUANGIT_LAB_DR_READY/);
+    assert.match(s, /ISMD5_LAB_DR_READY/);
   }
 });
 
@@ -77,7 +77,7 @@ test("actual isolated job must run on the reserved runner and exact attempt", ()
     runner_id: 24,
     runner_name: "qit-admission-test",
     status: "in_progress",
-    labels: ["quangit-admission-isolated"]
+    labels: ["ismd5-admission-isolated"]
   };
   assert.equal(reservedJob(e, [{ total_count: 1, jobs: [j] }]), true);
   for (const patch of [

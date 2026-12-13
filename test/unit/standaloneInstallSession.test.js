@@ -45,7 +45,7 @@ test("dedicated installer runtime never publishes or uses production credentials
 });
 
 test("network acceptance permits dedicated isolated branches and rejects other contexts before Docker", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-network-guard-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ismd5-network-guard-"));
   const marker = path.join(dir, "docker-called");
   const sha = "a".repeat(40);
   const script = path.resolve(__dirname, "../../standalone-installer/ci_network_acceptance.sh");
@@ -58,11 +58,11 @@ test("network acceptance permits dedicated isolated branches and rejects other c
       PATH: dir + path.delimiter + process.env.PATH,
       GUARD_MARKER: marker,
       GITHUB_ACTIONS: "true",
-      GITHUB_REPOSITORY: "isbase64/myapp",
-      GITHUB_REPOSITORY_ID: "1414460988",
+      GITHUB_REPOSITORY: "example-dev/widget",
+      GITHUB_REPOSITORY_ID: "78102345",
       GITHUB_SHA: sha,
       SOURCE_SHA: sha,
-      APP_IMAGE: "quangit-pr310-ci:" + sha,
+      APP_IMAGE: "ismd5-pr310-ci:" + sha,
       RUNNER_TEMP: dir
     };
     for (const branch of [
@@ -86,8 +86,9 @@ test("network acceptance permits dedicated isolated branches and rejects other c
       { GITHUB_REF: "refs/heads/main" },
       { GITHUB_REF: "refs/heads/feat/unrelated" },
       { GITHUB_REPOSITORY: "fork" },
-      { GITHUB_REPOSITORY: "issha-1" },
-      { GITHUB_REPOSITORY_ID: "1414460989" },
+      { GITHUB_REPOSITORY: "prior-org" },
+      { GITHUB_REPOSITORY_ID: "0" },
+      { GITHUB_REPOSITORY_ID: "1+2" },
       { GITHUB_ACTIONS: "false" },
       { SOURCE_SHA: "b".repeat(40) },
       { APP_IMAGE: "some-other-image:" + sha }

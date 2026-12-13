@@ -1,0 +1,12 @@
+[Unit]
+Description=Check ISMD5 production profile retention hourly
+
+[Timer]
+OnBootSec=5min
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=60
+Unit=ismd5-profile-cleanup.service
+
+[Install]
+WantedBy=timers.target

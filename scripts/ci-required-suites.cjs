@@ -5,6 +5,7 @@ const fs = require("node:fs"),
   { execFileSync } = require("node:child_process");
 const scope = require("./ci-workflow-scope");
 const { editorAuthor, editorPath } = require("./ci-editor-policy.cjs");
+const { authorizedAuthor, matchesIdentity } = require("./ci-repository.cjs");
 const { approvedPublicSource, ownedPublicSourcePr } = require("./ci-public-source.cjs");
 const { identityMatches, trustedPr, observerEditor } = require("./ci-observer-context.cjs");
 const manifest = require("../ops/ci-required-suites.json");
@@ -53,25 +54,31 @@ function main({ strict = false, apiOverride, context = null } = {}) {
   if (
     context
       ? !identityMatches(context, identity)
-      : String(identity.id) !== "1414460988" ||
-        identity.full_name !== repo ||
-        (identity.private !== true && !publicSource)
+      : !matchesIdentity(identity, repo) || (identity.private !== true && !publicSource)
   )
     throw Error("repository identity mismatch");
   const pr = api("pulls/" + number);
   const author = row => (context ? observerEditor(row, context) : editorAuthor(row));
   const editor = author(pr);
-  if (
-    (context
-      ? !trustedPr(context, pr)
-      : pr.state !== "open" ||
-        pr.draft ||
-        pr.base.ref !== "main" ||
-        (publicSource && !ownedPublicSourcePr(pr) && !editor) ||
-        (!editor && pr.user.login !== repo.split("/")[0]) ||
-        pr.head.repo?.full_name !== repo) ||
-    (process.env.CI_EXPECTED_HEAD && pr.head.sha !== process.env.CI_EXPECTED_HEAD)
-  )
+  const owner = { login: repo.split("/")[0], ...identity.owner };
+  const eligible = row => {
+    if (context) return trustedPr(context, row);
+    if (row.state !== "open" || row.draft || row.base?.ref !== "main" || row.head?.repo?.full_name !== repo)
+      return false;
+    if (
+      [row.base?.repo, row.head.repo].some(
+        source =>
+          source &&
+          ((source.id != null && source.id !== identity.id) ||
+            (source.full_name != null && source.full_name !== repo) ||
+            (source.private != null && source.private !== identity.private))
+      )
+    )
+      return false;
+    if (editor) return author(row);
+    return publicSource ? ownedPublicSourcePr(row, owner) : authorizedAuthor(row, owner);
+  };
+  if (!eligible(pr) || (process.env.CI_EXPECTED_HEAD && pr.head.sha !== process.env.CI_EXPECTED_HEAD))
     throw Error("ineligible PR");
   const pages = apiOverride
     ? api("pulls/" + number + "/files?per_page=100", true)
@@ -120,6 +127,9 @@ function main({ strict = false, apiOverride, context = null } = {}) {
     const runs = exactRuns.filter(
       r =>
         r.path === ".github/workflows/" + suite.workflow &&
+        [r.repository, r.head_repository].every(
+          source => !source || (source.id === identity.id && source.full_name === repo)
+        ) &&
         r.head_sha === pr.head.sha &&
         r.head_branch === pr.head.ref &&
         r.event === "pull_request"
@@ -166,9 +176,8 @@ function main({ strict = false, apiOverride, context = null } = {}) {
   const now = api("pulls/" + number);
   if (
     now.head.sha !== pr.head.sha ||
-    now.draft ||
-    now.state !== "open" ||
-    (context ? !trustedPr(context, now) : publicSource && !ownedPublicSourcePr(now) && !author(now)) ||
+    !eligible(now) ||
+    now.user?.id !== pr.user?.id ||
     (strict &&
       (now.base.sha !== pr.base.sha ||
         now.base.ref !== "main" ||

@@ -4,7 +4,7 @@ const mongoose = require("mongoose");
 const fs = require("node:fs/promises");
 const os = require("node:os");
 const path = require("node:path");
-const uri = process.env.QUANGIT_MANAGEMENT_BACKUP_URI;
+const uri = process.env.ISMD5_MANAGEMENT_BACKUP_URI;
 test(
   "Q4: real code/database backup, same-window dedupe, verification and lost-ack reconciliation",
   { skip: !uri, timeout: 240000 },

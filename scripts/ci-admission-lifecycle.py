@@ -17,12 +17,18 @@ import time
 import urllib.error
 import urllib.request
 
-REPO = "issrsa/myapp"
-REPO_ID = 1414460988
-OWNER_ID = 361655344
-LABEL = "quangit-admission-isolated"
-ROOT = Path("/var/lib/quangit-ci-admission")
-UNIT = "quangit-ci-admission"
+# Use names and IDs from a single source, even with partial configuration.
+_PREFIX = "" if any(key in os.environ for key in (
+    "GITHUB_REPOSITORY", "GITHUB_REPOSITORY_ID", "GITHUB_REPOSITORY_OWNER_ID"
+)) else "UPDATE_"
+REPO = os.environ.get(_PREFIX + "GITHUB_REPOSITORY", "")
+repository_id = os.environ.get(_PREFIX + "GITHUB_REPOSITORY_ID", "")
+owner_id = os.environ.get(_PREFIX + "GITHUB_REPOSITORY_OWNER_ID", "")
+REPO_ID = int(repository_id) if re.fullmatch("[1-9][0-9]{0,15}", repository_id) else None
+OWNER_ID = int(owner_id) if re.fullmatch("[1-9][0-9]{0,15}", owner_id) else None
+LABEL = "ismd5-admission-isolated"
+ROOT = Path("/var/lib/ismd5-ci-admission")
+UNIT = "ismd5-ci-admission"
 PREFIX = "qit-admission-"
 PROXY = "http://10.0.2.100:3128"
 
@@ -88,6 +94,8 @@ class GitHub:
         self.token = token
 
     def api(self, path="", method="GET", payload=None, missing_ok=False):
+        require(REPO_ID and re.fullmatch("[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", REPO),
+                "repository scope required")
         url = "https://api.github.com/repos/" + REPO + path
         request = urllib.request.Request(url, method=method,
             data=json.dumps(payload).encode() if payload is not None else None,
@@ -112,9 +120,10 @@ class GitHub:
 
     def identity(self):
         r = self.api()
-        require(r.get("id") == REPO_ID and r.get("private") is True and r.get("full_name") == REPO
-                and r.get("default_branch") == "main" and (r.get("owner") or {}).get("id") == OWNER_ID,
-                "canonical private repository required")
+        require(REPO_ID and r.get("id") == REPO_ID and type(r.get("private")) is bool and r.get("full_name") == REPO
+                and (r["private"] or r.get("visibility") == "public") and not r.get("fork") and not r.get("archived")
+                and r.get("default_branch") == "main" and (r.get("owner") or {}).get("id") and (not OWNER_ID or r["owner"]["id"] == OWNER_ID),
+                "verified repository required")
 
     def runners(self):
         rows = []
@@ -232,7 +241,7 @@ class VM:
         data, n = re.subn(pattern, "      - " + self.key.with_suffix(".pub").read_text().strip(), data)
         require(n == 1, "unexpected cloud-init template")
         (self.life / "user-data").write_text(data)
-        (self.life / "meta-data").write_text(f"instance-id: {name}\nlocal-hostname: quangit-ci-admission\n")
+        (self.life / "meta-data").write_text(f"instance-id: {name}\nlocal-hostname: ismd5-ci-admission\n")
         command("cloud-localds", "-N", str(self.admin / "network-config"), str(self.seed),
                 str(self.life / "user-data"), str(self.life / "meta-data"))
         command("qemu-img", "create", "-q", "-f", "qcow2", "-F", "qcow2", "-b",
@@ -430,7 +439,7 @@ def main():
     require(10 <= a.wait_seconds <= 1800, "wait must be 10..1800 seconds")
     require(a.queue_key is None or a.mode == "run", "queue key only for managed run")
     require((a.queue_key is None) == (a.queue_role is None), "queue key and role must be supplied together")
-    require(a.queue_key is None or LABEL == "quangit-" + a.queue_role + "-isolated", "queue role does not match lifecycle")
+    require(a.queue_key is None or LABEL == "ismd5-" + a.queue_role + "-isolated", "queue role does not match lifecycle")
     os.umask(0o077)
     vm = VM()
     with lifecycle_lock(vm):

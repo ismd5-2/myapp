@@ -52,7 +52,7 @@ function editorPreviewSwitch(string $seed, string $target): void {
 function editorPreviewApp(array $record): array {
     $name = aoStageNames($record['id'])['app'];
     $app = json_decode(aoCommand(['docker', 'inspect', $name], 25, 262144), true)[0] ?? [];
-    if (($app['Config']['Labels']['quangit.operations.stage'] ?? '') !== $record['id']
+    if (($app['Config']['Labels']['ismd5.operations.stage'] ?? '') !== $record['id']
         || (($app['NetworkSettings']['Networks'] ?? [])[aoStageNames($record['id'])['network']]['IPAddress'] ?? '') !== $record['address']) {
         throw new RuntimeException('preview_identity_changed');
     }

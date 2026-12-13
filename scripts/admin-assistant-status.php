@@ -17,7 +17,7 @@ function adminAssistantHostStatus(): array
             'status' => substr((string) ($item['Status'] ?? ''), 0, 200)
         ];
     }
-    $target = 'quangit-kokoro-vi-api';
+    $target = 'ismd5-kokoro-vi-api';
     $tts = null;
     foreach ($containers as $item) {
         if ($item['name'] === $target && strpos($item['image'], $target . ':') === 0) $tts = $item;

@@ -61,7 +61,7 @@ Mỗi topic trong `system_guide.<id>` có tám phần:
 2. `prerequisites` — quyền truy cập, thông số, backup/host/credential cần có.
 3. `controls` — các nút, biểu mẫu, trạng thái và cách hiểu đúng.
 4. `steps` — quy trình A–Z theo thứ tự; văn bản mỗi dòng là một bước.
-5. `scenario` — ví dụ sát hệ thống QuangIT và tình huống thực tế.
+5. `scenario` — ví dụ sát hệ thống ISMD5 và tình huống thực tế.
 6. `verification` — cách đối chiếu kết quả thật qua task, host, health, log.
 7. `errors` — cách xử lý khi host offline, quyền thiếu, lỗi SMTP/CI/Docker...
 8. `safety` — cảnh báo về ngắt dịch vụ, quyền, dữ liệu và an ninh.

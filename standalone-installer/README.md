@@ -8,9 +8,8 @@ Nginx/aaPanel sites, secrets, named volumes and migration/readiness gates are
 preserved. Native/ARM installation remains outside this Docker/x86_64 scope.
 
 See [ONLINE_INSTALL.md](ONLINE_INSTALL.md) for commands and
-[GITHUB_PRIVATE_RELEASE.md](GITHUB_PRIVATE_RELEASE.md) for operator setup on
-`isbase64/myapp` (repository ID1414460988). The active lab transport is
-`lab.quangit.pro` while quangit2 is maintained. **The lab download channel is
+[GITHUB_PRIVATE_RELEASE.md](GITHUB_PRIVATE_RELEASE.md) for operator setup with a verified public or private repository. The active lab transport is
+`lab.quangit.pro` while ismd52 is maintained. **The lab download channel is
 active on signed source `b86cf76334dcf05e128007b7035eeab832ebba88` (core 1.72.3).**
 The current owner-authorized acceptance scope is **Ubuntu 24.04 LTS x86_64,
 clean host with system Nginx on quangpro only**. It does not claim a new twelve-OS

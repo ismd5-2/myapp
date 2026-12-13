@@ -22,7 +22,7 @@ test("P2 security RNG token returns expected entropy, never Math.random", () => 
   assert.throws(() => s.token(1), /8–256/);
 });
 test("P2 AES-GCM PBKDF2 roundtrip, wrong key and modified ciphertext rejected", async () => {
-  const payload = "Xin chào QuangIT 😀";
+  const payload = "Xin chào ISMD5 😀";
   const blob = await s.encrypt(payload, "test-only-passphrase123");
   const parsed = JSON.parse(blob);
   assert.equal(parsed.alg, "AES-256-GCM");
@@ -158,8 +158,8 @@ test("P2 QR and WiFi QR encode locally and phone VN parser is grounded", async (
   const svg = await media.qrSvg("https://quangit.pro", { size: 160 });
   assert.match(svg, /<svg/);
   assert.doesNotMatch(svg, /<script/);
-  const wifi = media.wifiPayload({ ssid: "QuangIT;Home", password: "a:b", auth: "WPA", hidden: true });
-  assert.match(wifi, /QuangIT\\;Home/);
+  const wifi = media.wifiPayload({ ssid: "ISMD5;Home", password: "a:b", auth: "WPA", hidden: true });
+  assert.match(wifi, /ISMD5\\;Home/);
   assert.match(wifi, /a\\:b/);
   const qr = await media.qrSvg(wifi);
   assert.match(qr, /<svg/);

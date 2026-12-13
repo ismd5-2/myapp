@@ -1,4 +1,4 @@
-# Rà soát và nâng cấp nhật ký quản trị QuangIT
+# Rà soát và nâng cấp nhật ký quản trị ISMD5
 
 Đối chiếu ngày 01/12/2026 với `ismd5-2/myapp` tại `8c17e72`. Phạm vi gồm hai mục trong Admin → Hệ thống → Nhật ký.
 

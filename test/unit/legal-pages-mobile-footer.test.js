@@ -20,7 +20,7 @@ function locals(lang) {
     currentPath: "/privacy",
     i18n: { language: lang },
     t: key => key.split(".").reduce((value, part) => value?.[part], translations) || key,
-    systemData: { dynamicConfig: { site_name: "QuangIT", site_copyright: "QuangIT" } }
+    systemData: { dynamicConfig: { site_name: "ISMD5", site_copyright: "ISMD5" } }
   };
 }
 for (const lang of ["vi", "en"]) {

@@ -1,0 +1,10 @@
+[Unit]
+Description=Schedule cleanup of expired ISMD5 private staging sessions
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

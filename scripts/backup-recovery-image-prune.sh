@@ -8,7 +8,7 @@
 # images and is the only prune command operators should schedule.
 #
 # Protected images (never pruned):
-#   - Any image carrying the `io.quangit.recovery=true` label (built by the
+#   - Any image carrying the `io.ismd5.recovery=true` label (built by the
 #     Recovery Coordinator from backup source, BK12).
 #   - Any image referenced by a live container or the active Compose project
 #     (`quangitpro`), including the Recovery Tool Image.
@@ -18,8 +18,8 @@
 # Usage: sudo scripts/backup-recovery-image-prune.sh [--dry-run]
 set -Eeuo pipefail
 
-PROJECT="${QUANGIT_PROJECT:-quangitpro}"
-STATE_DIR="${QUANGIT_RELEASE_STATE:-/var/lib/quangit-release/aws-source}"
+PROJECT="${ISMD5_PROJECT:-quangitpro}"
+STATE_DIR="${ISMD5_RELEASE_STATE:-/var/lib/quangit-release/aws-source}"
 DRY_RUN=0
 [[ "${1:-}" == "--dry-run" ]] && DRY_RUN=1
 
@@ -39,7 +39,7 @@ collect_protected() {
   while read -r id; do
     add_protected "$id"
   done < <(docker image ls --format '{{.ID}} {{.Labels}}' 2>/dev/null \
-            | awk '$0 ~ /io\.quangit\.recovery=true/ {print $1}')
+            | awk '$0 ~ /io\.(ismd5|quangit)\.recovery=true/ {print $1}')
 
   # 2. Images used by live containers of the project.
   for cid in $(docker ps -aq --filter "label=com.docker.compose.project=${PROJECT}" 2>/dev/null); do
@@ -62,10 +62,10 @@ collect_protected() {
 prune_one() {
   local label="$1" filter="$2"
   if [[ "$DRY_RUN" -eq 1 ]]; then
-    echo "[dry-run] docker image prune --all --force --filter '$filter' --filter 'label!=$label'"
+    echo "[dry-run] docker image prune --all --force --filter '$filter' --filter 'label!=$label' --filter 'label!=io.quangit.recovery'"
     return
   fi
-  docker image prune --all --force --filter "$filter" --filter "label!=$label"
+  docker image prune --all --force --filter "$filter" --filter "label!=$label" --filter "label!=io.quangit.recovery"
 }
 
 require_root
@@ -87,7 +87,7 @@ echo "Protected image IDs:${normalized:- (none)}"
 before_protected="$normalized"
 
 # Prune dangling + unused, but never images carrying the recovery label.
-prune_one "io.quangit.recovery" "until=72h"
+prune_one "io.ismd5.recovery" "until=72h"
 
 # Re-check: if any protected image no longer exists, that is a policy violation.
 missing=""

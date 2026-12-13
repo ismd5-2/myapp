@@ -1,5 +1,5 @@
 {
-  "name": "quangit-toolbox-p2-render",
+  "name": "ismd5-toolbox-p2-render",
   "version": "1.0.0",
   "private": true,
   "description": "Pinned local Markdown renderer and HTML sanitizer",

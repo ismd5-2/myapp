@@ -20,7 +20,7 @@ async function main() {
   // Checkpoints and control files continue to use the ordinary backup volume.
   if (action === "protocol") {
     output({
-      protocol: "quangit-backup-recovery",
+      protocol: "ismd5-backup-recovery",
       version: 4,
       frozenInput: true,
       frozenCheckpoint: true,
@@ -28,12 +28,14 @@ async function main() {
     });
     return;
   }
-  if (process.env.QUANGIT_RECOVERY_SNAPSHOT_ID) {
-    backup.useRecoverySnapshot(process.env.QUANGIT_RECOVERY_SNAPSHOT_ID);
+  const snapshotId = process.env.ISMD5_RECOVERY_SNAPSHOT_ID || process.env.QUANGIT_RECOVERY_SNAPSHOT_ID;
+  if (snapshotId) {
+    backup.useRecoverySnapshot(snapshotId);
     control.useRecoveryEnvelope();
   }
-  if (process.env.QUANGIT_RECOVERY_CHECKPOINT_ID) {
-    backup.useRecoveryCheckpoint(process.env.QUANGIT_RECOVERY_CHECKPOINT_ID);
+  const checkpointId = process.env.ISMD5_RECOVERY_CHECKPOINT_ID || process.env.QUANGIT_RECOVERY_CHECKPOINT_ID;
+  if (checkpointId) {
+    backup.useRecoveryCheckpoint(checkpointId);
   }
   await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false });
   await require("../services/config").load();
@@ -48,7 +50,7 @@ async function main() {
   }
   const request = await control.readRequest(id, { verifyDigest: action !== "rollback" });
   if (action === "verify-snapshot") {
-    if (process.env.QUANGIT_RECOVERY_SNAPSHOT_ID !== request.backupId) throw new Error("recovery_snapshot_required");
+    if (snapshotId !== request.backupId) throw new Error("recovery_snapshot_required");
     const result = await require("../services/backupVerification").verify(request.backupId);
     if (!result.success) throw new Error("recovery_verification_failed");
     output({ verified: true });
@@ -59,7 +61,7 @@ async function main() {
     const sourceArchive = path.join(control.root(), "source", id + ".tar.gz");
     const source = await backup.verifyArchive(sourceArchive, { kind: "source", extract: true });
     const application = {
-      name: process.env.APP_NAME || "Application",
+      name: process.env.APP_NAME || "ISMD5",
       version: source.applicationVersion,
       node: process.version,
       release: {
@@ -86,8 +88,7 @@ async function main() {
     return;
   }
   if (action === "verify-checkpoint") {
-    if (!rollbackId || process.env.QUANGIT_RECOVERY_CHECKPOINT_ID !== rollbackId)
-      throw new Error("recovery_checkpoint_snapshot_required");
+    if (!rollbackId || checkpointId !== rollbackId) throw new Error("recovery_checkpoint_snapshot_required");
     const check = await backup.inspect(rollbackId);
     if (
       !check.recoveryReady ||
@@ -104,7 +105,7 @@ async function main() {
   }
   if (action === "apply" || action === "rollback") {
     const applying = action === "apply";
-    if (!rollbackId || process.env.QUANGIT_RECOVERY_CHECKPOINT_ID !== rollbackId)
+    if (!rollbackId || checkpointId !== rollbackId)
       throw new Error(applying ? "recovery_checkpoint_snapshot_required" : "rollback_invalid");
     if (!applying) {
       const check = await backup.inspect(rollbackId);

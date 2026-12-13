@@ -1,9 +1,9 @@
 # Quangpro standalone acceptance — 2026-11-05
 
-This record describes measured lab operations for the existing QuangIT installer.
+This record describes measured lab operations for the existing ISMD5 installer.
 The private canonical repository is `ismd5/myapp`, immutable ID `1414460988`.
 The owner authorized the normal merge pipeline, signed publication and lab
-installation. quangit2/test.quangit.pro remains under maintenance. No manual
+installation. ismd52/test.quangit.pro remains under maintenance. No manual
 production, Fleet or Load Balance changes are part of this acceptance.
 
 ## Release identity and actual CI
@@ -104,13 +104,13 @@ historical records and are never counted toward the final-source matrix.
 
 Actual vendor aaPanel and vendor Nginx are installed in each aaPanel guest.
 The panel database owns a pre-existing canary site; its configuration bytes and
-HTTP body are compared immediately before and after QuangIT installation.
+HTTP body are compared immediately before and after ISMD5 installation.
 AlmaLinux remains SELinux Enforcing with active auditd, enabled kernel audit,
-zero lost records and zero QuangIT/Docker/runtime AVC denials. The actual
+zero lost records and zero ISMD5/Docker/runtime AVC denials. The actual
 pre-installer audit inode and prefix bytes must remain intact.
 
 In the completed AlmaLinux aaPanel case, vendor `site_total` had 204 pre-existing
-execute-denial events before QuangIT and 65 later events with the exact same
+execute-denial events before ISMD5 and 65 later events with the exact same
 signature. No new foreign signature was accepted and no global SELinux
 relaxation was applied. This is not a claim of zero foreign AVCs or acceptance
 of every aaPanel component.
@@ -118,7 +118,7 @@ of every aaPanel component.
 ## Private evidence and retained data
 
 Receipts and raw logs remain root-private on quangpro under
-`/var/lib/quangit-installer-matrix/`. Every completed case retains its 13 raw
+`/var/lib/ismd5-installer-matrix/`. Every completed case retains its 13 raw
 files: the real Phase 5 report and twelve named check logs, each SHA-256 bound
 to its case receipt. Guest identities, terminal transcript hashes, vendor
 receipts and source/restore-target volume identities remain available.
@@ -146,7 +146,7 @@ The old local image and rollback Compose remain retained. Migration tree SHA-256
 `363ce7e8b0cae5dece732c62ef7bb410368d3cafb8a8a69fcdae2e0885f53040`.
 Existing-admin login, explicit browser password verification, exact-SHA public
 HTTPS and compatible migrations passed after upgrade. Stable private config and
-backup/receipt are under `/srv/quangit-lab-live`, outside temporary storage.
+backup/receipt are under `/srv/ismd5-lab-live`, outside temporary storage.
 
 The extra fresh Ubuntu 24.04 normal-public case passed all the same runtime,
 data/restore/negative-control/two-signed-image rollback checks. Its actual command

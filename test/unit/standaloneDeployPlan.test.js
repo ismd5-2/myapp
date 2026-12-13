@@ -10,11 +10,11 @@ const vm = require("node:vm");
 const { spawnSync } = require("node:child_process");
 
 const engine =
-  process.env.QUANGIT_OS_DEPLOY_TEST_ENTRY || path.resolve(__dirname, "../../standalone-installer/deploy_engine.py");
+  process.env.ISMD5_OS_DEPLOY_TEST_ENTRY || path.resolve(__dirname, "../../standalone-installer/deploy_engine.py");
 const commit = "a".repeat(40);
 const sha = "a".repeat(64);
 const pinnedImages = {
-  app: `ghcr.io/example/quangit@sha256:${sha}`,
+  app: `ghcr.io/example/ismd5@sha256:${sha}`,
   mongodb: `docker.io/library/mongo@sha256:${"b".repeat(64)}`,
   redis: `docker.io/library/redis@sha256:${"c".repeat(64)}`
 };
@@ -37,14 +37,14 @@ function setup(t, opts = {}) {
   }
   write(host, "etc/os-release", `ID=${opts.osId || "ubuntu"}\nVERSION_ID=\"${opts.osVersion || "24.04"}\"\n`);
   write(host, "proc/meminfo", "MemAvailable: 4194304 kB\n");
-  write(host, "tmp/quangit-installer-fixture/disk-kb", "16777216\n");
-  write(host, "tmp/quangit-installer-fixture/arch", "x86_64\n");
-  if (opts.selinux) write(host, "tmp/quangit-installer-fixture/selinux", opts.selinux);
-  write(host, "tmp/quangit-installer-fixture/sockets", "");
+  write(host, "tmp/ismd5-installer-fixture/disk-kb", "16777216\n");
+  write(host, "tmp/ismd5-installer-fixture/arch", "x86_64\n");
+  if (opts.selinux) write(host, "tmp/ismd5-installer-fixture/selinux", opts.selinux);
+  write(host, "tmp/ismd5-installer-fixture/sockets", "");
   if (opts.aaPanel) {
     write(host, "www/server/panel/data/port.pl", "8888\n");
     write(host, "www/server/nginx/sbin/nginx", "#!/bin/sh\n", 0o755);
-    write(host, "tmp/quangit-installer-fixture/sockets", 'LISTEN 0 512 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=2))\n');
+    write(host, "tmp/ismd5-installer-fixture/sockets", 'LISTEN 0 512 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=2))\n');
   }
   if (opts.occupied) write(host, "etc/nginx/sites-enabled/my-site.conf", "server_name app.example.com;\n");
   const rel = "standalone-installer/install.sh";
@@ -66,7 +66,7 @@ function setup(t, opts = {}) {
       [engine, "--stage", stage, "--commit", commit, "--domain", "app.example.com", ...args],
       {
         encoding: "utf8",
-        env: { ...process.env, QUANGIT_INSTALLER_TESTING: "1", QUANGIT_INSTALLER_TEST_ROOT: host }
+        env: { ...process.env, ISMD5_INSTALLER_TESTING: "1", ISMD5_INSTALLER_TEST_ROOT: host }
       }
     );
   }
@@ -83,7 +83,7 @@ test("read-only dry-run proposes isolated pinned Compose deployment", t => {
   const before = fs.readdirSync(a.base);
   const r = planJson(a.run());
   assert.equal(r.phase, "configuration-preview-no-apply");
-  assert.equal(r.project, "quangit-standalone");
+  assert.equal(r.project, "ismd5-standalone");
   assert.equal(r.release.commit, commit);
   assert.deepEqual(r.release.imageDigests, pinnedImages);
   assert.equal(r.appBinding, "127.0.0.1:39080");
@@ -114,7 +114,7 @@ test("Compose retains strict image pins, separate project, no Mongo/Redis publis
   const a = setup(t);
   planJson(a.run(["--prepare", "--output", a.output]));
   const c = JSON.parse(fs.readFileSync(path.join(a.output, "compose.json")));
-  assert.equal(c.name, "quangit-standalone");
+  assert.equal(c.name, "ismd5-standalone");
   assert.deepEqual(Object.keys(c.services).sort(), ["app", "mongo-init", "mongodb", "redis"]);
   assert.deepEqual(c.services.app.ports, ["127.0.0.1:39080:3000"]);
   assert.equal(c.services.mongodb.ports, undefined);
@@ -152,14 +152,14 @@ test("MongoDB initialization password has private tmpfs access for downgraded mo
   planJson(a.run(["--prepare", "--output", a.output]));
   const c = JSON.parse(fs.readFileSync(path.join(a.output, "compose.json"), "utf8"));
   const mongo = c.services.mongodb;
-  assert.deepEqual(mongo.tmpfs, ["/run/quangit-mongo-secrets:rw,noexec,nosuid,nodev,mode=0700,size=65536"]);
-  assert.match(mongo.command[0], /cp \/run\/secrets\/mongo-root-password \/run\/quangit-mongo-secrets\/root-password/);
-  assert.match(mongo.command[0], /chown mongodb:mongodb \/run\/quangit-mongo-secrets/);
-  assert.match(mongo.command[0], /chmod 0400 \/run\/quangit-mongo-secrets\/root-password/);
-  assert.match(mongo.command[0], /export MONGO_INITDB_ROOT_PASSWORD_FILE=\/run\/quangit-mongo-secrets\/root-password/);
+  assert.deepEqual(mongo.tmpfs, ["/run/ismd5-mongo-secrets:rw,noexec,nosuid,nodev,mode=0700,size=65536"]);
+  assert.match(mongo.command[0], /cp \/run\/secrets\/mongo-root-password \/run\/ismd5-mongo-secrets\/root-password/);
+  assert.match(mongo.command[0], /chown mongodb:mongodb \/run\/ismd5-mongo-secrets/);
+  assert.match(mongo.command[0], /chmod 0400 \/run\/ismd5-mongo-secrets\/root-password/);
+  assert.match(mongo.command[0], /export MONGO_INITDB_ROOT_PASSWORD_FILE=\/run\/ismd5-mongo-secrets\/root-password/);
   assert.equal(mongo.secrets.includes("mongo-root-password"), true);
   assert.equal(
-    mongo.volumes.some(v => v.includes("/run/quangit-mongo-secrets")),
+    mongo.volumes.some(v => v.includes("/run/ismd5-mongo-secrets")),
     false
   );
 });
@@ -238,7 +238,7 @@ test("missing registry digests block Compose creation even with image TARs", t =
 
 test("mutable registry tag is not accepted", t => {
   const a = setup(t);
-  a.manifest.registryImages.app = "ghcr.io/example/quangit:latest";
+  a.manifest.registryImages.app = "ghcr.io/example/ismd5:latest";
   a.saveManifest();
   assert.equal(a.run().status, 3);
 });
@@ -250,7 +250,7 @@ test("wrong independently pinned commit is rejected", t => {
     [engine, "--stage", a.stage, "--commit", "f".repeat(40), "--domain", "app.example.com", "--dry-run"],
     {
       encoding: "utf8",
-      env: { ...process.env, QUANGIT_INSTALLER_TESTING: "1", QUANGIT_INSTALLER_TEST_ROOT: a.host }
+      env: { ...process.env, ISMD5_INSTALLER_TESTING: "1", ISMD5_INSTALLER_TEST_ROOT: a.host }
     }
   );
   assert.equal(r.status, 3);
@@ -328,7 +328,7 @@ test("private redis ACL uses a hash and grants only the app's realtime channel",
   const pass = fs.readFileSync(path.join(a.output, "secrets/redis-password"), "utf8");
   assert.match(
     acl,
-    /^user default off\nuser quangit on #[a-f0-9]{64} ~\* resetchannels &quangit-standalone:realtime:cluster \+@all\n$/
+    /^user default off\nuser ismd5 on #[a-f0-9]{64} ~\* resetchannels &ismd5-standalone:realtime:cluster \+@all\n$/
   );
   assert.ok(!acl.includes(pass));
 });
@@ -338,7 +338,7 @@ test("Debian 12 accepts isolated Docker plan", t => {
   const p = planJson(a.run(["--dry-run"]));
   assert.equal(p.host.os, "debian");
   assert.equal(p.host.version, "12");
-  assert.equal(p.project, "quangit-standalone");
+  assert.equal(p.project, "ismd5-standalone");
 });
 test("Debian 13 accepts isolated Docker plan", t => {
   const a = setup(t, { osId: "debian", osVersion: "13" });

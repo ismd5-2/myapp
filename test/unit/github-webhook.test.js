@@ -10,7 +10,7 @@ const webhook = require("../../services/githubWebhook");
 test("GitHub webhook authenticates the original bytes and records a delivery only once", async t => {
   const key = "github-webhook-fixture";
   const id = "1d6f577c-7d4e-4a22-b49a-5fa602292b03";
-  const rawBody = Buffer.from('{ "repository": { "id": 1414460988 }, "action": "opened", "issue": { "number": 7 } }');
+  const rawBody = Buffer.from('{ "repository": { "id": 78102345 }, "action": "opened", "issue": { "number": 7 } }');
   const mac = raw => "sha256=" + createHmac("sha256", key).update(raw).digest("hex");
   const request = (raw, event, deliveryId = id, signature = mac(raw)) => ({
     rawBody: raw,
@@ -38,7 +38,15 @@ test("GitHub webhook authenticates the original bytes and records a delivery onl
     duplicate: true
   });
   const record = saved.get(id);
-  assert.deepEqual(Object.keys(record).sort(), ["_id", "action", "event", "expiresAt", "number", "receivedAt"]);
+  assert.deepEqual(Object.keys(record).sort(), [
+    "_id",
+    "action",
+    "event",
+    "expiresAt",
+    "number",
+    "receivedAt",
+    "repositoryId"
+  ]);
   assert.deepEqual([record.event, record.action, record.number], ["issues", "opened", 7]);
   assert.equal(record.expiresAt.getTime() - record.receivedAt.getTime(), 14 * 24 * 60 * 60 * 1000);
 

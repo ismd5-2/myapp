@@ -1,6 +1,6 @@
 # Webhook Platform
 
-Quản lý tại **Admin → Hệ Thống Nâng Cao → Webhooks**. Quyền riêng: `webhooks.read` và `webhooks.write`; quyền ghi bao gồm quyền đọc. Đây là outbound webhook: gửi sự kiện QuangIT tới dịch vụ bên ngoài.
+Quản lý tại **Admin → Hệ Thống Nâng Cao → Webhooks**. Quyền riêng: `webhooks.read` và `webhooks.write`; quyền ghi bao gồm quyền đọc. Đây là outbound webhook: gửi sự kiện ISMD5 tới dịch vụ bên ngoài.
 
 ## Đăng ký endpoint
 
@@ -31,7 +31,7 @@ Header:
 - `X-Webhook-Signature`: `sha256=<hex HMAC-SHA256(secret, timestamp + "." + rawBody)>`.
 - `Content-Type: application/json`.
 
-Bên nhận phải xác minh trên **raw body**, dùng so sánh constant-time, giới hạn chênh lệch timestamp (ví dụ 5 phút) và chống xử lý trùng bằng `id` của sự kiện. Không JSON.parse/stringify lại trước khi xác minh. Retry có thể xảy ra dù bên nhận đã xử lý nhưng QuangIT chưa nhận được phản hồi. Chỉ HTTP 2xx được tính thành công. HTTP 3xx không được theo chuyển hướng.
+Bên nhận phải xác minh trên **raw body**, dùng so sánh constant-time, giới hạn chênh lệch timestamp (ví dụ 5 phút) và chống xử lý trùng bằng `id` của sự kiện. Không JSON.parse/stringify lại trước khi xác minh. Retry có thể xảy ra dù bên nhận đã xử lý nhưng ISMD5 chưa nhận được phản hồi. Chỉ HTTP 2xx được tính thành công. HTTP 3xx không được theo chuyển hướng.
 
 Ví dụ Node.js bên nhận:
 

@@ -7,7 +7,7 @@ test("email templates escape account data and preserve reset link", () => {
   const rendered = templates.render(
     "reset",
     {
-      appName: "QuangIT",
+      appName: "ISMD5",
       name: "<script>alert(1)</script>",
       link: "https://example.com/reset?token=abc&admin=1",
       expiry: "30 phút"

@@ -14,7 +14,7 @@ usage() {
 sha="$2"
 digest="$4"
 [[ "$sha" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || usage
-repo="${GITHUB_REPOSITORY:-isbase64/myapp}"
+repo="${GITHUB_REPOSITORY:?GitHub repository required}"
 [[ "$repo" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$ ]] || die "invalid_repository"
 
 app_dir="/www/wwwroot/quangit.pro"

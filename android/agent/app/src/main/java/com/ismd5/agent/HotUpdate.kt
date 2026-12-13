@@ -13,7 +13,7 @@ import javax.net.ssl.HttpsURLConnection
 /** Signed declarative configuration only. This class never loads code, scripts, dex or APKs. */
 object HotUpdate {
     private const val STORE="hot_update_v1"
-    private const val ROOT="https://test.quangit.pro/api/hot-updates/"
+    private const val ROOT=BuildConfig.UPDATE_ORIGIN + "/api/hot-updates/"
     private const val PUBLIC_KEY="MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEmN9yyat/iEPx5TiE4O7MpVlF0+27PECilyXmjBd0G7k3YuI/OCBxh4pwkyuvYbTgOBDTdMSzfm6Toa3f7frETQ=="
     private const val PERIOD=6L*60*60*1000
     private fun prefs(context: Context)=context.getSharedPreferences(STORE,Context.MODE_PRIVATE)

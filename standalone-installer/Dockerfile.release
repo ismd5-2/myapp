@@ -1,10 +1,10 @@
-# Isolated QuangIT Standalone release image, not used by production deploy.sh.
+# Isolated ISMD5 Standalone release image, not used by production deploy.sh.
 # CI must pass an independently reviewed official Node image digest.
 ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 
 ARG RELEASE_SHA
-ARG REPOSITORY=issmd5/myapp
+ARG REPOSITORY
 LABEL org.opencontainers.image.source=\"https://github.com/${REPOSITORY}\"
 ENV NODE_ENV=production
 ENV RELEASE_SHA=${RELEASE_SHA}

@@ -17,7 +17,7 @@ import org.json.JSONObject
 data class AgentUpdateResult(val message: String, val ready: Boolean = false)
 
 object AgentUpdateManager {
-    const val DEFAULT_FEED = "https://test.quangit.pro/api/updates/android-agent/latest.json"
+    const val DEFAULT_FEED = BuildConfig.UPDATE_ORIGIN + "/api/updates/android-agent/latest.json"
     const val AUTO_CHECK = "update_auto_check"
     const val AUTO_DOWNLOAD = "update_auto_download"
     private const val JOB_ID = 160700

@@ -51,13 +51,13 @@ permissions:
   contents: read
 
 concurrency:
-  group: quangit-standalone-oci-release
+  group: ismd5-standalone-oci-release
   cancel-in-progress: false
 
 jobs:
   release:
     name: Externally approved main-only build and public Sigstore provenance
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository_id == '1414460988' && vars.QUANGIT_STANDALONE_RELEASE_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.repository.id == github.repository_id && github.event.repository.fork == false && (vars.ISMD5_STANDALONE_RELEASE_ENABLED || vars.QUANGIT_STANDALONE_RELEASE_ENABLED) == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # Private Free/Pro/Team repos lack Required reviewers and GitHub attestations.
@@ -71,13 +71,12 @@ jobs:
       packages: write
       id-token: write
     env:
-      IMAGE_NAME: ghcr.io/${{ github.repository_owner }}/quangit-standalone
       RELEASE_SHA: ${{ inputs.commit_sha }}
       APPROVAL: ${{ inputs.confirmation }}
       BASE_IMAGE: ${{ inputs.base_image }}
       MONGODB_IMAGE: ${{ inputs.mongodb_image }}
       REDIS_IMAGE: ${{ inputs.redis_image }}
-      PUBLISH_ENABLED: ${{ vars.QUANGIT_STANDALONE_RELEASE_ENABLED }}
+      PUBLISH_ENABLED: ${{ (vars.ISMD5_STANDALONE_RELEASE_ENABLED || vars.QUANGIT_STANDALONE_RELEASE_ENABLED) }}
       DISTRIBUTION_HOST: ${{ inputs.distribution_host }}
       PYTHONDONTWRITEBYTECODE: "1"
 
@@ -94,28 +93,29 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          QUANGIT_PUBLICATION_PERMIT: ${{ inputs.publication_permit }}
+          ISMD5_PUBLICATION_PERMIT: ${{ inputs.publication_permit }}
           EVIDENCE_TRANSPORT: ${{ inputs.evidence_transport }}
         run: |
           set -Eeuo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           repo="$(gh api "repos/$GITHUB_REPOSITORY" --jq '[.id, .full_name, .visibility] | @tsv')"
           IFS=$'\t' read -r repo_id repo_name visibility <<< "$repo"
-          test "$repo_id" = 1414460988
+          test "$repo_id" = "$GITHUB_REPOSITORY_ID"
           test "$repo_name" = "$GITHUB_REPOSITORY"
+          printf 'IMAGE_NAME=ghcr.io/%s-standalone\n' "${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
           case "$visibility/$EVIDENCE_TRANSPORT" in
             public/actions|private/actions|private/private-draft-release) ;;
             *) echo 'Unsupported evidence transport for repository visibility' >&2; exit 3 ;;
           esac
           test "$(git rev-parse HEAD)" = "$(gh api repos/$GITHUB_REPOSITORY/git/ref/heads/main --jq .object.sha)"
-          mkdir -m 700 "$RUNNER_TEMP/quangit-image-release"
+          mkdir -m 700 "$RUNNER_TEMP/ismd5-image-release"
           python3 standalone-installer/oci_release.py \
             --action gate --github-repository "$GITHUB_REPOSITORY" --github-repository-id "$GITHUB_REPOSITORY_ID" \
             --github-ref "$GITHUB_REF" --github-event "$GITHUB_EVENT_NAME" \
             --github-sha "$GITHUB_SHA" --commit "$RELEASE_SHA" \
             --approval "$APPROVAL" --enabled "$PUBLISH_ENABLED" \
             --base-image "$BASE_IMAGE" --mongodb "$MONGODB_IMAGE" \
-            --redis "$REDIS_IMAGE" --source-root "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/quangit-release-gate.json"
+            --redis "$REDIS_IMAGE" --source-root "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/ismd5-release-gate.json"
           python3 standalone-installer/publication_permit.py --action verify \
             --commit "$RELEASE_SHA" --base-image "$BASE_IMAGE" \
             --mongodb "$MONGODB_IMAGE" --redis "$REDIS_IMAGE" --distribution-host "$DISTRIBUTION_HOST"
@@ -131,7 +131,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          target="$RUNNER_TEMP/quangit-cosign"
+          target="$RUNNER_TEMP/ismd5-cosign"
           mkdir -m 700 "$target"
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
             --max-filesize 201326592 \
@@ -150,14 +150,14 @@ jobs:
             --kind preflight --source-root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/preflight-predicate.json"
           cosign attest-blob --yes --type slsaprovenance1 \
             --predicate "$RUNNER_TEMP/preflight-predicate.json" \
-            --bundle "$RUNNER_TEMP/preflight.sigstore.json" "$RUNNER_TEMP/quangit-release-gate.json"
+            --bundle "$RUNNER_TEMP/preflight.sigstore.json" "$RUNNER_TEMP/ismd5-release-gate.json"
           python3 - <<'PY'
           import json,os,pathlib,shutil,sys
           sys.path.insert(0,'standalone-installer')
           import online_install as c
           root=pathlib.Path(os.environ['RUNNER_TEMP'])
-          gate=json.loads((root/'quangit-release-gate.json').read_bytes())
-          c.verify_sigstore_artifact(shutil.which('cosign'),root/'quangit-release-gate.json',
+          gate=json.loads((root/'ismd5-release-gate.json').read_bytes())
+          c.verify_sigstore_artifact(shutil.which('cosign'),root/'ismd5-release-gate.json',
             root/'preflight.sigstore.json',os.environ['RELEASE_SHA'],'preflight',gate['sourceChecksums'],
             repository=gate['repository'])
           print('SIGSTORE_HOSTED_MAIN_IDENTITY_PREFLIGHT_PASS')
@@ -167,11 +167,11 @@ jobs:
         if: always() && steps.identity_preflight.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
-          name: quangit-preflight-proof-${{ inputs.commit_sha }}-${{ github.run_attempt }}
+          name: ismd5-preflight-proof-${{ inputs.commit_sha }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/preflight.sigstore.json
             ${{ runner.temp }}/preflight-predicate.json
-            ${{ runner.temp }}/quangit-release-gate.json
+            ${{ runner.temp }}/ismd5-release-gate.json
           if-no-files-found: ignore
           retention-days: 7
 
@@ -194,7 +194,7 @@ jobs:
           platforms: linux/amd64
           pull: true
           push: true
-          tags: ghcr.io/${{ github.repository_owner }}/quangit-standalone:sha-${{ inputs.commit_sha }}
+          tags: ${{ env.IMAGE_NAME }}:sha-${{ inputs.commit_sha }}
           build-args: |
             RELEASE_SHA=${{ inputs.commit_sha }}
             BASE_IMAGE=${{ inputs.base_image }}
@@ -213,7 +213,7 @@ jobs:
           REPOSITORY_VISIBILITY: ${{ steps.release_gate.outputs.visibility }}
         run: |
           set -Eeuo pipefail
-          evidence="$RUNNER_TEMP/quangit-image-release"
+          evidence="$RUNNER_TEMP/ismd5-image-release"
           docker buildx imagetools inspect --raw "$IMAGE_NAME@$PUBLISHED_DIGEST" > "$evidence/app-manifest.json"
           python3 standalone-installer/sigstore_predicate.py --commit "$RELEASE_SHA" \
             --kind app-manifest --source-root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/app-predicate.json"
@@ -223,8 +223,8 @@ jobs:
           import json,os,pathlib,shutil,sys,hashlib
           sys.path.insert(0,'standalone-installer')
           import online_install as c
-          root=pathlib.Path(os.environ['RUNNER_TEMP']);evidence=root/'quangit-image-release'
-          gate=json.loads((root/'quangit-release-gate.json').read_bytes())
+          root=pathlib.Path(os.environ['RUNNER_TEMP']);evidence=root/'ismd5-image-release'
+          gate=json.loads((root/'ismd5-release-gate.json').read_bytes())
           digest=os.environ['PUBLISHED_DIGEST']
           assert digest=='sha256:'+hashlib.sha256((evidence/'app-manifest.json').read_bytes()).hexdigest()
           c.verify_sigstore_artifact(shutil.which('cosign'),evidence/'app-manifest.json',evidence/'attestation.jsonl',
@@ -267,8 +267,8 @@ jobs:
             --version "$(node -p 'require("./package.json").version')" --commit "$RELEASE_SHA" \
             --registry-app "$IMAGE_NAME@$PUBLISHED_DIGEST" \
             --registry-mongodb "$MONGODB_IMAGE" --registry-redis "$REDIS_IMAGE" \
-            --app-mirror "$DISTRIBUTION_HOST/quangit-standalone@$PUBLISHED_DIGEST" \
-            --output "$RUNNER_TEMP/quangit-image-release/release.zip"
+            --app-mirror "$DISTRIBUTION_HOST/ismd5-standalone@$PUBLISHED_DIGEST" \
+            --output "$RUNNER_TEMP/ismd5-image-release/release.zip"
 
       - name: Attest exact installer ZIP and bind evidence checksums
         shell: bash
@@ -276,7 +276,7 @@ jobs:
           REPOSITORY_VISIBILITY: ${{ steps.release_gate.outputs.visibility }}
         run: |
           set -Eeuo pipefail
-          evidence="$RUNNER_TEMP/quangit-image-release"
+          evidence="$RUNNER_TEMP/ismd5-image-release"
           python3 standalone-installer/sigstore_predicate.py --commit "$RELEASE_SHA" \
             --kind installer-zip --source-root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/zip-predicate.json"
           cosign attest-blob --yes --type slsaprovenance1 --predicate "$RUNNER_TEMP/zip-predicate.json" \
@@ -285,13 +285,13 @@ jobs:
           import json,os,pathlib,shutil,sys
           sys.path.insert(0,'standalone-installer')
           import online_install as c
-          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'quangit-image-release'
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'ismd5-image-release'
           receipt=json.loads((root/'image-receipt.json').read_bytes())
           c.verify_sigstore_artifact(shutil.which('cosign'),root/'release.zip',root/'installer-attestation.jsonl',
             os.environ['RELEASE_SHA'],'installer-zip',receipt['sourceChecksums'],repository=receipt['repository'])
           PY
           if [[ "$REPOSITORY_VISIBILITY" == private ]]; then
-            snapshot="$RUNNER_TEMP/quangit-release-source"
+            snapshot="$RUNNER_TEMP/ismd5-release-source"
             git clone --quiet --no-hardlinks --depth=1 "file://$GITHUB_WORKSPACE" "$snapshot"
             git -C "$snapshot" remote set-url origin "https://github.com/$GITHUB_REPOSITORY.git"
             test "$(git -C "$snapshot" rev-parse HEAD)" = "$RELEASE_SHA"
@@ -300,7 +300,7 @@ jobs:
           fi
           python3 - <<'PY'
           import os,pathlib,json,hashlib
-          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'quangit-image-release'
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'ismd5-image-release'
           p=root/'image-receipt.json';receipt=json.loads(p.read_bytes())
           checksums=[('installer-attestation.jsonl','installerAttestationBundleSha256')]
           if os.environ['REPOSITORY_VISIBILITY']=='private':
@@ -323,20 +323,20 @@ jobs:
           set -Eeuo pipefail
           repo="$(gh api "repos/$GITHUB_REPOSITORY" --jq '[.id, .visibility] | @tsv')"
           IFS=$'\t' read -r repo_id visibility <<< "$repo"
-          test "$repo_id" = 1414460988
+          test "$repo_id" = "$GITHUB_REPOSITORY_ID"
           test "$visibility" = "$REPOSITORY_VISIBILITY"
 
       - name: Upload portable evidence for a public repository
         if: inputs.evidence_transport == 'actions' && steps.release_gate.outputs.visibility == 'public'
         uses: actions/upload-artifact@v4
         with:
-          name: quangit-standalone-image-receipt-${{ inputs.commit_sha }}
+          name: ismd5-standalone-image-receipt-${{ inputs.commit_sha }}
           path: |
-            ${{ runner.temp }}/quangit-image-release/release.zip
-            ${{ runner.temp }}/quangit-image-release/image-receipt.json
-            ${{ runner.temp }}/quangit-image-release/app-manifest.json
-            ${{ runner.temp }}/quangit-image-release/attestation.jsonl
-            ${{ runner.temp }}/quangit-image-release/installer-attestation.jsonl
+            ${{ runner.temp }}/ismd5-image-release/release.zip
+            ${{ runner.temp }}/ismd5-image-release/image-receipt.json
+            ${{ runner.temp }}/ismd5-image-release/app-manifest.json
+            ${{ runner.temp }}/ismd5-image-release/attestation.jsonl
+            ${{ runner.temp }}/ismd5-image-release/installer-attestation.jsonl
           if-no-files-found: error
           retention-days: 30
 
@@ -344,8 +344,8 @@ jobs:
         if: inputs.evidence_transport == 'actions' && steps.release_gate.outputs.visibility == 'private'
         uses: actions/upload-artifact@v4
         with:
-          name: quangit-standalone-image-receipt-${{ inputs.commit_sha }}
-          path: ${{ runner.temp }}/quangit-image-release/
+          name: ismd5-standalone-image-receipt-${{ inputs.commit_sha }}
+          path: ${{ runner.temp }}/ismd5-image-release/
           if-no-files-found: error
           retention-days: 30
 
@@ -357,7 +357,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           python3 standalone-installer/private_evidence.py \
-            --directory "$RUNNER_TEMP/quangit-image-release" --commit "$RELEASE_SHA" \
+            --directory "$RUNNER_TEMP/ismd5-image-release" --commit "$RELEASE_SHA" \
             | tee "$RUNNER_TEMP/private-evidence-transport.json"
           printf '\nPrivate signed evidence transport (independent sealing still required):\n\n' >> "$GITHUB_STEP_SUMMARY"
           cat "$RUNNER_TEMP/private-evidence-transport.json" >> "$GITHUB_STEP_SUMMARY"

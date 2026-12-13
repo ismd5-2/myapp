@@ -96,7 +96,7 @@ def build_workflow(args: argparse.Namespace) -> dict:
     exact_source(args)
     # Host check before download, clone or staging; Fleet & vhost blockers fail closed.
     first = inspect_host(args.domain)
-    with tempfile.TemporaryDirectory(prefix=".quangit-workflow-",
+    with tempfile.TemporaryDirectory(prefix=".ismd5-workflow-",
                                      dir=args.workspace.parent if args.prepare else None) as tmp:
         temp = Path(tmp)
         work = temp / "workspace"

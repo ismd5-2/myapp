@@ -4,7 +4,7 @@ const ID = /^[1-9][0-9]{0,15}$/;
 function reservedJob(env, pages, role = "admission") {
   if (!["admission", "ui"].includes(role)) return false;
   const jobName = role === "ui" ? "UI isolated lab checks" : "Exact-head feature admission (isolated)";
-  const label = role === "ui" ? "quangit-ui-isolated" : "quangit-admission-isolated";
+  const label = role === "ui" ? "ismd5-ui-isolated" : "ismd5-admission-isolated";
   if (![env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT, env.EXPECTED_RUNNER_ID].every(v => ID.test(v || ""))) return false;
   const jobs = pages.flatMap(p => p.jobs || []);
   if (pages[0]?.total_count !== jobs.length || new Set(jobs.map(j => j.id)).size !== jobs.length) return false;

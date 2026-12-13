@@ -903,7 +903,7 @@ try {
         outputJson(productionDispatch($match[1], static fn () => updateReleaseState(true)));
     }
     $repoPattern = '([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100})';
-    $profilePattern = '(QUANGIT_PROD_(?:PUBLIC_)?[A-F0-9]{16}_)';
+    $profilePattern = '((?:ISMD5|QUANGIT)_PROD_(?:PUBLIC_)?[A-F0-9]{16}_)';
     if (preg_match('~^production-setup (check|replace) ' . $repoPattern . ' ([a-f0-9]{32})$~D', $command, $match)) {
         require_once __DIR__ . '/production-provision.php';
         outputJson(productionProvisionStage($match[2], $match[3], forceCheck: true, replace: $match[1] === 'replace'));

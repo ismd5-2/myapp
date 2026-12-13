@@ -8,7 +8,7 @@ function vpOptions(): array
   );
   return array_merge(
     [
-      "root" => "/var/lib/quangit-fleet/primary",
+      "root" => "/var/lib/" . VF_FLEET . "/primary",
       "container" => "quangitpro-app-1",
       "repository" => "/www/wwwroot/quangit.pro",
       "environment" => "production",
@@ -183,14 +183,14 @@ function vpPrivatePorts(array $app): array
     if (!preg_match('/^[a-zA-Z0-9_.-]+$/D', $host) || $port < 1 || $port > 65535) {
       vfError("shared_endpoint_profile_unsupported");
     }
-    $container = "quangit-fleet-" . $name . "-bridge";
+    $container = VF_FLEET . "-" . $name . "-bridge";
     $exists = vfTry(fn() => json_decode(vfExec(["docker", "inspect", $container]), true)[0]);
     if ($exists["state"] === "available") {
-      if (($exists["data"]["Config"]["Labels"]["quangit.fleet.service"] ?? "") !== $name) {
+      if (($exists["data"]["Config"]["Labels"][VF_LABEL . "service"] ?? "") !== $name) {
         vfError("unowned_bridge_container");
       }
     } else {
-      // Reuse the verified QuangIT image and built-in Node TCP forwarding; no extra image/secret is needed.
+      // Reuse the verified ISMD5 image and built-in Node TCP forwarding; no extra image/secret is needed.
       $script =
         'const net=require("net");net.createServer(c=>{const r=net.connect(' .
         $port .
@@ -208,7 +208,7 @@ function vpPrivatePorts(array $app): array
         "--name",
         $container,
         "--label",
-        "quangit.fleet.service=" . $name,
+        VF_LABEL . "service=" . $name,
         "--restart",
         "unless-stopped",
         "--read-only",
@@ -293,7 +293,7 @@ function vpStorage(array $app, string $cluster): array
       $resources[$name] = [
         "source" => $source,
         "destination" => $mount["Destination"],
-        "pseudo" => "/quangit/" . $cluster . "/" . $name,
+        "pseudo" => "/" . VF_BRAND . "/" . $cluster . "/" . $name,
       ];
     }
   }
@@ -308,10 +308,10 @@ function vpStorage(array $app, string $cluster): array
   $resources["probe"] = [
     "source" => $root . "/probe",
     "destination" => "probe",
-    "pseudo" => "/quangit/" . $cluster . "/probe",
+    "pseudo" => "/" . VF_BRAND . "/" . $cluster . "/probe",
   ];
   ksort($resources);
-  $tag = "quangit-fleet-storage:" . substr(hash_file("sha256", __DIR__ . "/fleet-storage.Dockerfile"), 0, 16);
+  $tag = VF_FLEET . "-storage:" . substr(hash_file("sha256", __DIR__ . "/fleet-storage.Dockerfile"), 0, 16);
   $found = vfTry(fn() => vfExec(["docker", "image", "inspect", $tag, "--format", "{{.Id}}"]));
   if ($found["state"] !== "available") {
     $context = $root . "/storage-build";
@@ -330,21 +330,21 @@ function vpStorage(array $app, string $cluster): array
     vfFile($root . "/ganesha.conf", $config);
   }
   vfDir($root . "/ganesha-state", 0755);
-  $existing = vfTry(fn() => json_decode(vfExec(["docker", "inspect", "quangit-fleet-storage"]), true)[0]);
+  $existing = vfTry(fn() => json_decode(vfExec(["docker", "inspect", VF_FLEET . "-storage"]), true)[0]);
   if (
     $existing["state"] === "available" &&
-    ($existing["data"]["Config"]["Labels"]["quangit.fleet.service"] ?? "") !== "storage"
+    ($existing["data"]["Config"]["Labels"][VF_LABEL . "service"] ?? "") !== "storage"
   ) {
     vfError("unowned_storage_container");
   }
   if (
     $existing["state"] === "available" &&
     (($existing["data"]["Image"] ?? "") !== $image ||
-      ($existing["data"]["Config"]["Labels"]["quangit.fleet.contract"] ?? "") !== $contract ||
+      ($existing["data"]["Config"]["Labels"][VF_LABEL . "contract"] ?? "") !== $contract ||
       ($existing["data"]["State"]["Status"] ?? "") !== "running")
   ) {
-    vfExec(["docker", "stop", "--time", "10", "quangit-fleet-storage"], 20);
-    vfExec(["docker", "rm", "quangit-fleet-storage"]);
+    vfExec(["docker", "stop", "--time", "10", VF_FLEET . "-storage"], 20);
+    vfExec(["docker", "rm", VF_FLEET . "-storage"]);
     $existing = ["state" => "unavailable"];
   }
   if ($existing["state"] !== "available") {
@@ -353,11 +353,11 @@ function vpStorage(array $app, string $cluster): array
       "run",
       "-d",
       "--name",
-      "quangit-fleet-storage",
+      VF_FLEET . "-storage",
       "--label",
-      "quangit.fleet.service=storage",
+      VF_LABEL . "service=storage",
       "--label",
-      "quangit.fleet.contract=" . $contract,
+      VF_LABEL . "contract=" . $contract,
       "--restart",
       "unless-stopped",
       "--network",
@@ -527,7 +527,7 @@ function vpPeer(array $input): array
     $forwardUser,
     vfPublic($input["forwardPublicKey"] ?? null),
     array_values($profile["ports"]),
-    "quangit-fleet-data-" . $forwardId,
+    VF_FLEET . "-data-" . $forwardId,
   );
 
   if (!empty($input["prepareOnly"])) {
@@ -582,7 +582,7 @@ function vpPeer(array $input): array
     "@" .
     $address;
   vfService(
-    "quangit-fleet-peer-" . $id,
+    VF_FLEET . "-peer-" . $id,
     "[Unit]\nAfter=network-online.target\nWants=network-online.target\n[Service]\nExecStart=$ssh\nRestart=always\nRestartSec=3\n[Install]\nWantedBy=multi-user.target\n",
   );
   $profile["nodes"][$id] = array_merge($current, [

@@ -16,7 +16,7 @@ The lab uses a **disposable** MongoDB replica set stored on tmpfs, Redis, an int
 
 ### Real lab execution
 
-- Device: `quangpro`, under `quangit-builder`.
+- Device: `quangpro`, under `ismd5-builder`.
 - Source-like previous image **content**: SHA `b851379fa3f09b6f9eca0d05b477e61dd34b7aea`; OCI digest `sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660`. After validation it was referenced by **local Docker image ID only**.
 - Candidate: SHA `01fce65e659cb24c3ab734a8b1defa65c9efef27`; GHCR digest `sha256:a169a7f4b496f979164dcc203a68c82bb925d645c6b921c54f73299dc5744edd`.
 - Output: `Previous source-style App and VPS Manager image IDs READY`, `New GHCR App and VPS Manager digest READY`, `INCOMPATIBLE_SCHEMA_BLOCKED`, **`STAGE_E3B3_LOCAL_IMAGE_TO_GHCR_ROLLBACK_PASS`**.

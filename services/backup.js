@@ -33,8 +33,14 @@ const RUNTIME_DIRS = ["public/uploads", "public/custom", "addon-data", "locales/
 const RECOVERY_MANIFEST_VERSION = 1;
 // Only host one-shot tools opt into these fixed, read-only binds. Normal
 // backup creation and the app-owned control volume remain unchanged.
-const RECOVERY_SNAPSHOT = "/run/quangit-recovery/input";
-const RECOVERY_CHECKPOINT = "/run/quangit-recovery/checkpoint";
+const RECOVERY_SNAPSHOT =
+  !fsSync.existsSync("/run/ismd5-recovery/input") && fsSync.existsSync("/run/quangit-recovery/input")
+    ? "/run/quangit-recovery/input"
+    : "/run/ismd5-recovery/input";
+const RECOVERY_CHECKPOINT =
+  !fsSync.existsSync("/run/ismd5-recovery/checkpoint") && fsSync.existsSync("/run/quangit-recovery/checkpoint")
+    ? "/run/quangit-recovery/checkpoint"
+    : "/run/ismd5-recovery/checkpoint";
 let recoverySnapshotId = null;
 let recoveryCheckpointId = null;
 function useRecoverySnapshot(value) {
@@ -1030,7 +1036,7 @@ async function writeRecoveryManifest(dir, info, application = null, assert = () 
     backupId: info.id,
     createdAt: info.createdAt,
     application: application || {
-      name: String(process.env.APP_NAME || "Application"),
+      name: String(process.env.APP_NAME || "ISMD5"),
       version: require("../package.json").version,
       release: require("./releaseIdentity").current(),
       node: process.version

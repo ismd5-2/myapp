@@ -1,6 +1,6 @@
-# QUANGIT API/cache completion — 1.67.0
+# ISMD5 API/cache completion — 1.67.0
 
-Requested as one combined follow-up to the two video review. Baseline main/production d688a0d304b315a6bf573c9a07488fb894646077 (1.66.0). Scope is QUANGIT; Leader Scanner and Android application sources are excluded.
+Requested as one combined follow-up to the two video review. Baseline main/production d688a0d304b315a6bf573c9a07488fb894646077 (1.66.0). Scope is ISMD5; Leader Scanner and Android application sources are excluded.
 
 ## Changes and rationale
 

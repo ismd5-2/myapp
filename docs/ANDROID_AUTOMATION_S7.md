@@ -24,6 +24,6 @@ Active records have null expiry; finished batch/run metadata has seven-day TTL. 
 
 ## Acceptance
 
-VPS2 quangit02 uses isolated worktrees and a disposable Mongo8 container on 127.0.0.1. New unit tests cross the old60-step/CPU/runtime/sleep limits and cancel forever JSON/CPU JavaScript loops. Real Mongo/HTTP/Socket fixtures cover idempotency, cross-process claim races, parallelism, expiry/unknown recovery, two agents, offline wait/skip, next connection, continuous Stop, CSRF/grants/ownership and revoked authorization. Chromium uses the actual vi/en Admin UI at390/1280 and both themes, create/Stop confirm-cancel, details, read-only grants and existing S3–S6 regressions.
+VPS2 ismd502 uses isolated worktrees and a disposable Mongo8 container on 127.0.0.1. New unit tests cross the old60-step/CPU/runtime/sleep limits and cancel forever JSON/CPU JavaScript loops. Real Mongo/HTTP/Socket fixtures cover idempotency, cross-process claim races, parallelism, expiry/unknown recovery, two agents, offline wait/skip, next connection, continuous Stop, CSRF/grants/ownership and revoked authorization. Chromium uses the actual vi/en Admin UI at390/1280 and both themes, create/Stop confirm-cancel, details, read-only grants and existing S3–S6 regressions.
 
 Fixtures are not physical-phone acceptance. CI, deployed SHA, health/readiness and real-device evidence are recorded in the S7 PR. No Full CI is implied.

@@ -10,7 +10,7 @@ minimum to Android 7.0; it does not affect web/PWA users or update policy.
 
 QA rerun must be a **new manual workflow dispatch** from the merged `main` commit,
 not a rerun of the failing commit. The APK artifact is not yet confirmed.
-# QuangIT Mobile M4 — Android packaging và nghiệm thu (2026-10-14)
+# ISMD5 Mobile M4 — Android packaging và nghiệm thu (2026-10-14)
 
 ## Phạm vi hiện tại
 
@@ -56,13 +56,13 @@ Hướng dẫn riêng cho VPS 3: [ANDROID_KEYSTORE_VPS3.md](ANDROID_KEYSTORE_VPS
 GitHub Actions → **Android TWA Package (manual)** → Run workflow.
 Workflow **không** chạy cùng CI/merge/deploy và **không** publish Play Store.
 
-- `qa_debug`: tạo APK debug có thể cài thử, artifact `quangit-twa-qa-debug`
+- `qa_debug`: tạo APK debug có thể cài thử, artifact `ismd5-twa-qa-debug`
   lưu 7 ngày. Debug keystore của runner tạm thời nên **không xác thực Digital Asset
   Links**, chỉ test trải nghiệm Android/browser/fallback; không dùng làm bản phát hành.
 - `release_signed`: yêu cầu ba repository Actions secrets:
   `ANDROID_TWA_KEYSTORE_BASE64`, `ANDROID_TWA_KEYSTORE_PASSWORD`,
   `ANDROID_TWA_KEY_PASSWORD`; key phải có alias `android`.
-  Output `quangit-twa-signed`: `app-release-signed.apk` và
+  Output `ismd5-twa-signed`: `app-release-signed.apk` và
   `app-release-bundle.aab`. Không đưa keystore hoặc mật khẩu vào artifact.
 - Đặt đúng appVersionCode tăng dần khi phát hành **native** mới.
   Cập nhật web bình thường không cần tăng versionCode hay phát hành APK mới.
@@ -95,7 +95,7 @@ Workflow **không** chạy cùng CI/merge/deploy và **không** publish Play Sto
 ## Release signed #6 — Android SDK layout compatibility (2026-10-14)
 
 Workflow #6 (`38461072693`) was **release_signed**. QA Debug #5
-(`38460302995`) **PASS** and produced `quangit-twa-qa-debug` artifact.
+(`38460302995`) **PASS** and produced `ismd5-twa-qa-debug` artifact.
 In #6, setup-android, Bubblewrap installation, TWA/PWA preflight and
 project generation all passed. The release signing step failed:
 

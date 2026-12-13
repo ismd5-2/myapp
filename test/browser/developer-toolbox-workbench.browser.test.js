@@ -82,7 +82,7 @@ test(
       if (req.url === "/" || req.url.startsWith("/?lang=")) {
         const lang = new URL(req.url, "http://127.0.0.1").searchParams.get("lang") === "en" ? "en" : "vi";
         res.setHeader("content-type", "text/html;charset=utf-8");
-        // Mirror QuangIT's enforced production CSP for this isolated Workbench fixture.
+        // Mirror ISMD5's enforced production CSP for this isolated Workbench fixture.
         res.setHeader(
           "content-security-policy",
           "default-src 'self'; script-src 'self' 'unsafe-inline' 'report-sample'; " +
@@ -132,13 +132,13 @@ test(
       await page.goto("http://127.0.0.1:" + server.address().port, { waitUntil: "networkidle0" });
       await page.waitForFunction(() => document.querySelectorAll('[role="tab"][data-tool-id]').length === 89);
       await select(page, "json-minify");
-      await setField(page, "json-minify", 0, ' { "hello": "QuangIT" } ');
+      await setField(page, "json-minify", 0, ' { "hello": "ISMD5" } ');
       await page.click('[data-addon-page="json-minify"] .btn-primary');
       await page.waitForFunction(
         () => document.querySelector('[data-addon-page="json-minify"] textarea[readonly]')?.value.length > 0,
         { timeout: 7000 }
       );
-      assert.equal(await output(page, "json-minify"), '{"hello":"QuangIT"}');
+      assert.equal(await output(page, "json-minify"), '{"hello":"ISMD5"}');
       await select(page, "json-diff");
       await page.click('[data-addon-page="json-diff"] .btn-primary');
       await page.waitForFunction(
@@ -155,8 +155,8 @@ test(
       assert.match(await output(page, "jwt-decoder"), /NOT VERIFIED/);
       await select(page, "regex-tester");
       await setField(page, "regex-tester", 0, "(?<name>Quang)");
-      await setField(page, "regex-tester", 2, "QuangIT");
-      await setField(page, "regex-tester", 4, "+ QuangIT\n- 123");
+      await setField(page, "regex-tester", 2, "ISMD5");
+      await setField(page, "regex-tester", 4, "+ ISMD5\n- 123");
       await page.click('[data-addon-page="regex-tester"] .btn-primary');
       await page.waitForFunction(
         () =>
@@ -406,12 +406,10 @@ test(
       );
       await page.click('[data-addon-page="xml-to-json"] .btn-primary');
       await page.waitForFunction(() =>
-        document
-          .querySelector('[data-addon-page="xml-to-json"] textarea[readonly]')
-          ?.value.includes("quangit-xml-ast-v1")
+        document.querySelector('[data-addon-page="xml-to-json"] textarea[readonly]')?.value.includes("ismd5-xml-ast-v1")
       );
       const ast = JSON.parse(await output(page, "xml-to-json"));
-      assert.equal(ast.$format, "quangit-xml-ast-v1");
+      assert.equal(ast.$format, "ismd5-xml-ast-v1");
       assert.ok(JSON.stringify(ast).includes("comment"));
       assert.ok(JSON.stringify(ast).includes("cdata"));
       await select(page, "json-to-xml");

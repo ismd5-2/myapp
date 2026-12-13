@@ -88,7 +88,7 @@ or differs. The helper never accepts a token and never authenticates.
 
 ## Security and operations
 
-- Builder VPS can be replaced with another registered `quangit-builder` role.
+- Builder VPS can be replaced with another registered `ismd5-builder` role.
   GHCR stores immutable release images and the reusable registry cache.
 - VPS1 still needs space for the pulled **running** image and at least the
   previous known-good rollback image; zero VPS1 build cache is the goal.
@@ -118,8 +118,8 @@ run `docker compose up --build` against all profiles in registry mode.
 
 - The GHCR builder first completes private digest pull, source revision
   verification and a fresh-BuildKit remote cache proof. Only then does it
-  create `quangit-ghcr-release.json` with `{sha, digest, run_id}` and upload
-  a run-scoped GitHub Actions artifact named `quangit-ghcr-release-<sha>`.
+  create `ismd5-ghcr-release.json` with `{sha, digest, run_id}` and upload
+  a run-scoped GitHub Actions artifact named `ismd5-ghcr-release-<sha>`.
 - `scripts/ci/ghcr-release-gate.sh` checks the current main SHA, identifies
   the matching trusted `workflow_dispatch` run and verifies its required
   publish, digest, cache, manifest-creation and artifact-upload steps PASS.
@@ -206,7 +206,7 @@ SHA and runs `ghcr-release-gate.sh` with
 `GHCR_GATE_EXPECTED_RUN_ID`. This prevents silently selecting a newer,
 unrelated successful build for the same SHA. The gate checks the current exact
 main, builder verification steps, and the manifest downloaded from the original
-run, then emits an independent `quangit-ghcr-independent-<sha>` artifact
+run, then emits an independent `ismd5-ghcr-independent-<sha>` artifact
 containing SHA, digest, originating build run ID and consumer run ID.
 
 The consumer has `contents: read` and `actions: read`; it does **not**

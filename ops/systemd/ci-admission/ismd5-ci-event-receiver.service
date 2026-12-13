@@ -1,0 +1,31 @@
+[Unit]
+Description=ISMD5 CI signed event receiver (candidate)
+After=network.target
+ConditionPathExists=/etc/ismd5-ci-webhook/secret
+
+[Service]
+Type=simple
+User=qit-ci-webhook
+Group=qit-ci-webhook
+UMask=0077
+ExecStart=/opt/ismd5-ci/toolchains/node22/bin/node /opt/ismd5-ci/event-candidate/scripts/ci-admission-receiver.cjs --spool /var/lib/ismd5-ci-webhook/spool --secret-file /etc/ismd5-ci-webhook/secret --port 43183
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+ReadWritePaths=/var/lib/ismd5-ci-webhook/spool
+MemoryMax=192M
+TasksMax=24
+
+[Install]
+WantedBy=multi-user.target

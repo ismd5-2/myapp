@@ -11,7 +11,7 @@ spec.loader.exec_module(m)
 NOW=1800000000
 S={"pr":7,"run":123,"sha":"a"*40,"base":"b"*40,"branch":"feature","labels":[],
    "attempt":2,"status":"in_progress","conclusion":None}
-L={"schema":1,"repository_id":1414460988,"label":"quangit-admission-isolated","pr":"7",
+L={"schema":1,"repository_id":78102345,"label":"ismd5-admission-isolated","pr":"7",
    "run_id":"123","attempt":"2","sha":S["sha"],"base_sha":S["base"],"runner_id":25,
    "issued_at":NOW-300,"expires_at":NOW+600}
 E={"role":"admission","snapshot":{**S,"attempt":1,"status":"completed","conclusion":"failure"},
@@ -66,7 +66,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(plan(s=s,jobs=[{**j,"steps":[{"name":"test"}]},H])["action"],"none")
 
     def test_ui_role_requires_own_identity(self):
-        lease={**L,"label":"quangit-ui-isolated"}
+        lease={**L,"label":"ismd5-ui-isolated"}
         e={**E,"role":"ui","lease":lease}
         j={**J,"name":"UI isolated lab checks"}
         r={**R,"name":"qit-ui-"+"a"*16,"labels":[{"name":lease["label"]}]}

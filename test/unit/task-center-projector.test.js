@@ -93,7 +93,7 @@ test("owner-scoped adapters keep native identity, handle indefinite runs, and om
 test("a newer deploy host phase advances the projection even when the GitHub timestamp is unchanged", () => {
   const adapter = require("../../services/tasks/adapters/updates");
   const run = {
-    repositoryId: 1414460988,
+    repositoryId: 78102345,
     runId: 1,
     attempt: 1,
     source: "auto",
@@ -119,7 +119,7 @@ test("a newer deploy host phase advances the projection even when the GitHub tim
 test("routine release checks are observed without projecting completed Task Center rows", async t => {
   const adapter = require("../../services/tasks/adapters/updates");
   const updates = require("../../services/systemUpdates");
-  const source = { repository: "fixture/app", repositoryId: 1414460988, generation: "a".repeat(64) };
+  const source = { repository: "fixture/app", repositoryId: 78102345, generation: "a".repeat(64) };
   t.mock.method(updates, "readProduction", async () => source);
   let release = { ...source, state: "UP_TO_DATE" };
   const calls = t.mock.method(updates, "run", async () => ({ release, source }));
@@ -132,7 +132,7 @@ test("routine release checks are observed without projecting completed Task Cent
   assert.equal(calls.mock.callCount(), 1);
   release = {
     repository: source.repository,
-    repositoryId: 1414460988,
+    repositoryId: 78102345,
     state: "DRIFT",
     reason: "primary_runtime_unhealthy",
     transitionId: "a".repeat(64),

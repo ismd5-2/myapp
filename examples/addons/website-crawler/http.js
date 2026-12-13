@@ -168,7 +168,7 @@ async function requestOnce(url, options, resolver = resolvePublic) {
         lookup: (_name, _options, callback) =>
           _options?.all ? callback(null, [target]) : callback(null, target.address, target.family),
         headers: {
-          "user-agent": "QuangIT-WebsiteCrawler/1.0",
+          "user-agent": "ISMD5-WebsiteCrawler/1.0",
           accept: "*/*",
           ...options.headers,
           "accept-encoding": "gzip, deflate, br"

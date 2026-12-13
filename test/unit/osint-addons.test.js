@@ -10,7 +10,7 @@ const pkg = require("../../services/addons/package");
 
 test("OSINT input cannot become options, commands, URLs or private domain targets", () => {
   assert.equal(osint.validateTarget("sherlock", "username", "quang_it"), "quang_it");
-  assert.equal(osint.validateTarget("amass", "domain", "QuangIT.pro"), "quangit.pro");
+  assert.equal(osint.validateTarget("amass", "domain", "ExAMple.org"), "example.org");
   assert.equal(osint.validateTarget("epieos", "phone", "+84901234567"), "+84901234567");
   for (const target of [
     "--help",

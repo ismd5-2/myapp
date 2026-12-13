@@ -4,13 +4,17 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
+import os
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
     "private_evidence", ROOT / "scripts/ci/private-release-evidence.py"
 )
 evidence = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(evidence)
+with patch.dict(os.environ, {"GITHUB_REPOSITORY": "Sample-Org/widget", "GITHUB_REPOSITORY_ID": "78102345",
+                             "GITHUB_REPOSITORY_OWNER_ID": "540987"}):
+    spec.loader.exec_module(evidence)
 SHA = "a" * 40
 RUN = 910
 DIGEST = "sha256:" + "b" * 64
@@ -30,9 +34,12 @@ def manifest(kind):
 class Api:
     def __init__(self, kind):
         self.kind = kind
-        self.repo = {"id": evidence.REPO_ID, "private": True}
+        self.repo = {"id": evidence.REPO_ID, "private": True, "visibility": "private", "full_name": evidence.REPO}
+        self.repo["owner"] = {"id": 540987, "login": "Sample-Org", "type": "Organization"}
+        self.access = {"permission": "write", "user": {"id": 621}}
         self.main = SHA
         self.run = {
+            "repository": {"id": evidence.REPO_ID}, "head_repository": {"id": evidence.REPO_ID},
             "id": RUN,
             "head_sha": SHA,
             "head_branch": "main",
@@ -99,6 +106,8 @@ class Api:
             self.set_asset()
             return {}
         path = args[1]
+        if path.endswith("/collaborators/authorized-user/permission"):
+            return self.access
         if path.endswith("/git/ref/heads/main"):
             return {"object": {"sha": self.main}}
         if path.endswith("/actions/runs/910"):
@@ -163,6 +172,47 @@ class PrivateEvidenceTests(unittest.TestCase):
                 self.assertEqual(result["transport"], "private-draft-release")
                 self.assertTrue(call.release["draft"])
                 self.fetch(call)
+
+    def test_public_receipts_round_trip_without_reading_or_creating_drafts(self):
+        for kind in evidence.KINDS:
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
+                call = Api(kind)
+                call.repo.update(private=False, visibility="public")
+                result = evidence.publish(kind, SHA, self.env(kind, tmp), call=call)
+                self.assertEqual(result["transport"], "actions-log")
+                self.assertEqual(json.loads(result["manifest"]), manifest(kind))
+                call.logs = self.log(result)
+                call.raw = result["manifest"].encode()
+                self.fetch(call)
+                self.assertFalse(any("release" == args[0] or "/releases" in args[1] for args in call.calls))
+
+    def test_repository_owner_transfer_and_actor_permissions_are_checked_for_both_visibilities(self):
+        for private in (True, False):
+            call = Api("build")
+            call.repo.update(private=private, visibility="private" if private else "public")
+            call.run["actor"] = {"login": "authorized-user", "id": 621}
+            def check():
+                return evidence.identity("build", SHA, RUN, finished=True, call=call)
+            self.assertEqual(check()[0], private)
+            call.access["permission"] = "read"
+            with self.assertRaises(evidence.EvidenceError):
+                check()
+            call.repo["owner"]["type"] = "User"
+            call.run["actor"] = {"login": "Sample-Org", "id": 540987}
+            self.assertEqual(check()[0], private)
+            call.run["actor"]["id"] += 1
+            with self.assertRaises(evidence.EvidenceError):
+                check()
+            call.repo["owner"]["id"] += 1
+            with self.assertRaisesRegex(evidence.EvidenceError, "repository_owner_mismatch"):
+                check()
+
+    def test_actions_metadata_never_inherits_a_host_repository_id(self):
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": "fresh/widget",
+                                     "UPDATE_GITHUB_REPOSITORY_ID": "123456"}, clear=True):
+            other = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(other)
+            self.assertIsNone(other.REPO_ID)
 
     def test_docker_builder_or_untrusted_event_cannot_publish(self):
         for key, value in [

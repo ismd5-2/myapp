@@ -43,9 +43,9 @@ test("Preview Docker Buildx loads only to ephemeral runner and never publishes i
   assert.match(workflow, /platforms: linux\/amd64/);
   assert.match(workflow, /GH_TOKEN: \$\{\{ github\.token \}\}/);
   assert.match(workflow, /No registry login, image artifact, GitHub Release, SSH or production deploy/);
-  assert.match(workflow, /tags: quangit-pr310-ci:\$\{\{ github.sha \}\}/);
+  assert.match(workflow, /tags: ismd5-pr310-ci:\$\{\{ github.sha \}\}/);
   assert.match(workflow, /project=qit-pr310-runtime-ci/);
-  assert.match(workflow, /QUANGIT_REAL_APP_MONGO_REDIS_LOCAL_READY_PASS/);
+  assert.match(workflow, /ISMD5_REAL_APP_MONGO_REDIS_LOCAL_READY_PASS/);
   assert.match(workflow, /assert c\['networks'\]\['frontend'\]==\{\}/);
   assert.doesNotMatch(workflow, /c\['networks'\]\['frontend'\]\['internal'\]\s*=/);
   assert.match(workflow, /bash standalone-installer\/ci_network_acceptance\.sh/);
@@ -68,7 +68,7 @@ test("Hosted preview requires dependency audit and a separate synthetic restore 
     /python3 standalone-installer\/ci_backup_acceptance\.py "\$RUNNER_TEMP\/qit-pr310-ci\/stage\/compose\.json"/
   );
   assert.ok(
-    workflow.indexOf("QUANGIT_REAL_APP_MONGO_REDIS_LOCAL_READY_PASS") <
+    workflow.indexOf("ISMD5_REAL_APP_MONGO_REDIS_LOCAL_READY_PASS") <
       workflow.indexOf("python3 standalone-installer/ci_backup_acceptance.py")
   );
 });

@@ -65,7 +65,7 @@ async function fingerprint(db, redis) {
 }
 
 async function main() {
-  assert.equal(process.env.QUANGIT_DISPOSABLE_CI, "true");
+  assert.equal(process.env.ISMD5_DISPOSABLE_CI, "true");
   assert.match(process.env.CI_SOURCE_SHA || "", /^[a-f0-9]{40}$/);
   assert.equal(process.env.RELEASE_SHA, process.env.CI_SOURCE_SHA);
   assert.equal(new URL(process.env.MONGO_URI).hostname, "mongodb");
@@ -81,7 +81,7 @@ async function main() {
   try {
     await mongo.connect();
     await redis.connect();
-    const db = mongo.db("quangit");
+    const db = mongo.db("ismd5");
     if (action === "empty" || action === "seed") {
       assert.equal((await db.listCollections().toArray()).length, 0);
       assert.equal(await redis.dbSize(), 0);

@@ -54,7 +54,7 @@ Nếu deploy app trước agent, các endpoint thao tác phải trả unavailabl
 ## Nghiệm thu, kết quả và giới hạn
 
 - Node/PHP fixture với host fake: policy deny, full-ID, audit fail closed, owner, confirm/recent-auth, replay/receipt interrupted, kiểm khóa và state.
-- **Real Docker acceptance trên VPS1 (chỉ container test cô lập):** Tạo `quangit-d3-acceptance-20261015` từ image Redis đã có, không network/ports/volume, RAM 64MiB/CPU 0.2, nhãn project `d3-sandbox` service `worker`, policy test và receipt trong /tmp riêng. Dùng **source D3 host worker thật** với wrapper cho phép đúng immutable ID test, kết quả Start → running PASS, Restart → running PASS, Stop → exited PASS; receipt đọc lại sau Start PASS. Container/temporary policy/receipts đã xóa; Docker production không bị thay đổi.
+- **Real Docker acceptance trên VPS1 (chỉ container test cô lập):** Tạo `ismd5-d3-acceptance-20261015` từ image Redis đã có, không network/ports/volume, RAM 64MiB/CPU 0.2, nhãn project `d3-sandbox` service `worker`, policy test và receipt trong /tmp riêng. Dùng **source D3 host worker thật** với wrapper cho phép đúng immutable ID test, kết quả Start → running PASS, Restart → running PASS, Stop → exited PASS; receipt đọc lại sau Start PASS. Container/temporary policy/receipts đã xóa; Docker production không bị thay đổi.
 - Regression riêng restart TTS chưa được thử với thao tác trên production vì không được phép; lệnh và file TTS cũ không sửa. Browser vi/en desktop/mobile, self-app restart recovery và GitHub Fast CI exact-head phải kiểm trước khi đánh dấu nghiệm thu toàn bộ/DEPLOYED.
 - Nghiệp vụ D4 build/rebuild và D5 multi-host chưa triển khai. Không tự cho phép thao tác phá hoại (rm/prune/volume cleanup).
 

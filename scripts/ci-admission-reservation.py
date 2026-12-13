@@ -19,12 +19,12 @@ SHA = re.compile(r"^[a-f0-9]{40}$")
 # Only roles with live non-main guest acceptance are supported.
 ROLES = {
     "admission": {"workflow": ".github/workflows/ci.yml", "prefix": "qit-admission-",
-                  "label": "quangit-admission-isolated", "ready": "QUANGIT_ADMISSION_RUNNER_READY",
-                  "lease_var": "QUANGIT_ADMISSION_RUNNER_LEASE",
+                  "label": "ismd5-admission-isolated", "ready": "ISMD5_ADMISSION_RUNNER_READY",
+                  "lease_var": "ISMD5_ADMISSION_RUNNER_LEASE",
                   "job": "Exact-head feature admission (isolated)", "script": "ci-admission-lifecycle.py"},
     "ui": {"workflow": ".github/workflows/ui-ci.yml", "prefix": "qit-ui-",
-           "label": "quangit-ui-isolated", "ready": "QUANGIT_UI_LAB_READY",
-           "lease_var": "QUANGIT_UI_RUNNER_LEASE",
+           "label": "ismd5-ui-isolated", "ready": "ISMD5_UI_LAB_READY",
+           "lease_var": "ISMD5_UI_RUNNER_LEASE",
            "job": "UI isolated lab checks", "script": "ci-ui-lifecycle.py"},
 }
 

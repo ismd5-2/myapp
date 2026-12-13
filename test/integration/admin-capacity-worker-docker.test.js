@@ -48,9 +48,9 @@ test(
         "build",
         "--quiet",
         "--label",
-        "quangit.operations.managed=true",
+        "ismd5.operations.managed=true",
         "--label",
-        "quangit.operations.fixture=" + id,
+        "ismd5.operations.fixture=" + id,
         dir
       );
       assert.match(image, /^sha256:[a-f0-9]{64}$/);

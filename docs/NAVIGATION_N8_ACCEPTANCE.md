@@ -18,7 +18,7 @@ Issue [#48](https://github.com/isbase64/myapp/issues/48), Epic [#40](https://git
 
 PRs and issues are linked in Epic #40. N1/N2 issue metadata was reconciled in N8 after checking their existing merge/CI/deployment evidence; their work was not reimplemented.
 
-VPS2 (quangit) is offline. The permitted isolated alternative runs on VPS1: separate worktree, disposable app_ci_* Mongo, bounded containers (Mongo 512 MiB, Node/Chromium 640 MiB, one CPU each), no published test ports and no production DB/volume. Jobs run serially. Two unused older dangling build images were removed to recover disk; active images, the previous image and all production volumes were retained. VPS3 availability is not Android-device acceptance.
+VPS2 (ismd5) is offline. The permitted isolated alternative runs on VPS1: separate worktree, disposable app_ci_* Mongo, bounded containers (Mongo 512 MiB, Node/Chromium 640 MiB, one CPU each), no published test ports and no production DB/volume. Jobs run serially. Two unused older dangling build images were removed to recover disk; active images, the previous image and all production volumes were retained. VPS3 availability is not Android-device acceptance.
 
 ## Coverage matrix
 

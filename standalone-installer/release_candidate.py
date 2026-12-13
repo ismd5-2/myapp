@@ -179,7 +179,7 @@ def expected_statement(bundle: Path, root: Path, repo: str, commit: str) -> dict
         raise ReleaseError("40-character commit SHA required")
     evidence = verified_bundle(bundle, commit)
     sources = source_evidence(root, repo, commit)
-    return {"schemaVersion": 1, "kind": "quangit-standalone-signed-release-candidate-v1",
+    return {"schemaVersion": 1, "kind": "ismd5-standalone-signed-release-candidate-v1",
             "repository": repo, "commit": commit, "version": evidence["version"],
             "zipSha256": evidence["zipSha256"], "zipManifestSha256": evidence["zipManifestSha256"],
             "registryImages": evidence["registryImages"], "sourceChecksums": sources,
@@ -222,7 +222,7 @@ def write_new(path: Path, data: bytes) -> None:
 def prepare(bundle: Path, root: Path, repo: str, commit: str, out: Path) -> dict:
     refuse_output(out)
     stmt = expected_statement(bundle, root, repo, commit)
-    with tempfile.TemporaryDirectory(prefix=".quangit-release-evidence-", dir=out.parent) as tmp:
+    with tempfile.TemporaryDirectory(prefix=".ismd5-release-evidence-", dir=out.parent) as tmp:
         candidate = Path(tmp) / "candidate"
         candidate.mkdir(mode=0o700)
         write_new(candidate / "statement.json", canonical(stmt))

@@ -9,11 +9,11 @@ function vnRoot(): string
 {
   $c = vnConfig();
   $id = vfId($c["nodeId"] ?? null);
-  return (defined("VF_NODE_STATE_ROOT") ? VF_NODE_STATE_ROOT : "/var/lib/quangit-fleet/nodes") . "/" . $id;
+  return (defined("VF_NODE_STATE_ROOT") ? VF_NODE_STATE_ROOT : "/var/lib/" . VF_FLEET . "/nodes") . "/" . $id;
 }
 function vnReady(array $release, ?string $sha = null): array
 {
-  $container = !empty($release["privateReadiness"]) ? "quangit-fleet-" . vfId(vnConfig()["nodeId"]) : null;
+  $container = !empty($release["privateReadiness"]) ? VF_FLEET . "-" . vfId(vnConfig()["nodeId"]) : null;
   return vfReady((int) ($release["port"] ?? 39080), $sha ?? $release["sha"], $container);
 }
 function vnStatus(): array
@@ -45,7 +45,7 @@ function vnStatus(): array
 function vnLinkDiagnostics(array $ports = ["mongo" => 47017, "redis" => 47379, "storage" => 47049]): array
 {
   $config = vnConfig();
-  $unit = "quangit-fleet-link-" . vfId($config["nodeId"] ?? null) . ".service";
+  $unit = VF_FLEET . "-link-" . vfId($config["nodeId"] ?? null) . ".service";
   $enrolled = strtotime($config["enrolledAt"] ?? "") ?: 0;
   $listeners = [];
   foreach ($ports as $name => $port) {
@@ -91,7 +91,7 @@ function vnLinkDiagnostics(array $ports = ["mongo" => 47017, "redis" => 47379, "
 }
 function vnWaitForLink(array $ports, int $seconds = 20): void
 {
-  $unit = "quangit-fleet-link-" . vfId(vnConfig()["nodeId"] ?? null) . ".service";
+  $unit = VF_FLEET . "-link-" . vfId(vnConfig()["nodeId"] ?? null) . ".service";
   $deadline = microtime(true) + $seconds;
   $since = null;
   do {
@@ -130,17 +130,17 @@ function vnEnroll(array $input): array
     vfError("host_identity_changed");
   }
   $key = vfPublic($input["publicKey"] ?? null);
-  $root = "/var/lib/quangit-fleet/nodes/" . $id;
+  $root = "/var/lib/" . VF_FLEET . "/nodes/" . $id;
   vfDir($root);
   vfWrite("/www/server/app-update/vps-node.json", [
     "nodeId" => $id,
     "machineId" => vfMachine(),
-    "managedBy" => "quangit-fleet",
+    "managedBy" => VF_FLEET,
     "enrolledAt" => $old["enrolledAt"] ?? gmdate("c"),
   ]);
   vfAuthKey(
     "/root/.ssh/authorized_keys",
-    "quangit-fleet-control-" . $id,
+    VF_FLEET . "-control-" . $id,
     'restrict,command="/usr/bin/timeout --signal=TERM --kill-after=5 1200 /usr/bin/php /www/server/app-update/vps-node-agent.php" ' .
       $key,
   );
@@ -275,7 +275,7 @@ function vnSshPreflight(): array
   // RHEL SELinux transitions the shell to initrc_t, which may execute ssh.
   // Direct init_t -> ssh_exec_t execution is denied even with the right label.
   // Use the same positional-argument launcher in this probe and the link unit.
-  $unit = "quangit-fleet-ssh-preflight-" . bin2hex(random_bytes(8)) . ".service";
+  $unit = VF_FLEET . "-ssh-preflight-" . bin2hex(random_bytes(8)) . ".service";
   try {
     vfExec(
       [
@@ -287,7 +287,7 @@ function vnSshPreflight(): array
         "/bin/sh",
         "-c",
         'exec "$@"',
-        "quangit-fleet-ssh",
+        VF_FLEET . "-ssh",
         $real,
         "-V",
       ],
@@ -321,7 +321,7 @@ function vnLinkUnit(string $command): string
   // Restart on failure only, with a bounded restart budget: a tunnel that
   // cannot start must surface as a failed unit instead of restarting forever.
   // systemd needs $$ for a literal $, while sh receives arguments unchanged.
-  $launcher = "/bin/sh -c 'exec \"\$\$@\"' quangit-fleet-ssh ";
+  $launcher = "/bin/sh -c 'exec \"\$\$@\"' " . VF_FLEET . "-ssh ";
   return "[Unit]\nAfter=network-online.target\nWants=network-online.target\nStartLimitIntervalSec=300\nStartLimitBurst=5\n[Service]\nExecStart=$launcher$command\nRestart=on-failure\nRestartSec=3\n[Install]\nWantedBy=multi-user.target\n";
 }
 function vnNetwork(array $input): array
@@ -363,25 +363,25 @@ function vnNetwork(array $input): array
   // broken client fails here with a specific cause instead of looping the
   // service forever.
   $preflight = vnSshPreflight();
-  vfService("quangit-fleet-link-" . $id, vnLinkUnit($ssh . " " . $user . "@" . $address));
+  vfService(VF_FLEET . "-link-" . $id, vnLinkUnit($ssh . " " . $user . "@" . $address));
   try {
     vnWaitForLink($ports);
   } catch (Throwable $e) {
     // A failed install must not leave a tunnel service restarting forever.
     // The next attempt recreates and enables the unit from scratch.
-    vfTry(fn() => vfExec(["systemctl", "disable", "--now", "quangit-fleet-link-" . $id . ".service"]));
+    vfTry(fn() => vfExec(["systemctl", "disable", "--now", VF_FLEET . "-link-" . $id . ".service"]));
     throw $e;
   }
   $httpPort = vfPort($input["httpPort"] ?? null);
   if ($httpPort === VF_PEER_READINESS_PORT) vfError("invalid_port");
-  vfForwardUser(vfUser($id), vfPublic($input["httpPublicKey"] ?? null), [$httpPort, VF_PEER_READINESS_PORT], "quangit-fleet-http-" . $id);
+  vfForwardUser(vfUser($id), vfPublic($input["httpPublicKey"] ?? null), [$httpPort, VF_PEER_READINESS_PORT], VF_FLEET . "-http-" . $id);
   $resources = $input["resources"] ?? [];
   if (!$resources || count($resources) > 12) {
     vfError("shared_resources_required");
   }
   $fstab = (string) file_get_contents("/etc/fstab");
-  $begin = "# BEGIN quangit-fleet-" . $id;
-  $end = "# END quangit-fleet-" . $id;
+  $begin = "# BEGIN " . VF_FLEET . "-" . $id;
+  $end = "# END " . VF_FLEET . "-" . $id;
   $fstab = preg_replace('/\n' . preg_quote($begin, "/") . '\n[\s\S]*?' . preg_quote($end, "/") . '\n/', "\n", $fstab);
   $rows = [];
   $mounts = [];
@@ -390,7 +390,7 @@ function vnNetwork(array $input): array
       vfError("invalid_resource");
     }
     $pseudo = $spec["pseudo"] ?? "";
-    if (!preg_match('~^/quangit/[a-f0-9]{24}/[a-z-]+$~D', $pseudo)) {
+    if (!preg_match('~^/(?:ismd5|quangit)/[a-f0-9]{24}/[a-z-]+$~D', $pseudo)) {
       vfError("invalid_export");
     }
     $local = $root . "/shared/" . $name;
@@ -399,7 +399,7 @@ function vnNetwork(array $input): array
     $options =
       "vers=4.1,port=" .
       $ports["storage"] .
-      ",proto=tcp,hard,timeo=30,retrans=2,_netdev,nofail,x-systemd.requires=quangit-fleet-link-" .
+      ",proto=tcp,hard,timeo=30,retrans=2,_netdev,nofail,x-systemd.requires=" . VF_FLEET . "-link-" .
       $id .
       ".service,x-systemd.mount-timeout=30";
     $rows[] = $source . " " . $local . " nfs4 " . $options . " 0 0";
@@ -527,13 +527,13 @@ function vnArtifact(array $input): array
 {
   $root = vnRoot();
   $sha = vfSha($input["sha"] ?? null);
-  $tag = "quangit-fleet:" . $sha;
+  $tag = VF_FLEET . ":" . $sha;
   $owned = vfTry(
     fn() => vfExec([
       "docker",
       "image",
       "inspect",
-      "quangit-fleet-node-" . vnConfig()["nodeId"] . ":" . $sha,
+      VF_FLEET . "-node-" . vnConfig()["nodeId"] . ":" . $sha,
       "--format",
       "{{.Id}}",
     ]),
@@ -567,7 +567,7 @@ function vnArtifact(array $input): array
   ) {
     vfError("artifact_content_mismatch");
   }
-  vfExec(["docker", "image", "tag", $image["id"], "quangit-fleet-node-" . vnConfig()["nodeId"] . ":" . $sha]);
+  vfExec(["docker", "image", "tag", $image["id"], VF_FLEET . "-node-" . vnConfig()["nodeId"] . ":" . $sha]);
   vfTry(fn() => vfExec(["docker", "image", "rm", $tag]));
   vfWrite($root . "/artifact.json", [
     "image" => $image["id"],
@@ -611,13 +611,13 @@ function vnHelperUpdate(array $input): array
   vfDir($versions);
   $staging = $versions . "/.install-" . bin2hex(random_bytes(8));
   vfDir($staging);
-  $container = "quangit-fleet-helper-" . vnConfig()["nodeId"];
+  $container = VF_FLEET . "-helper-" . vnConfig()["nodeId"];
   $created = false;
   try {
     $old = vfTry(fn() => json_decode(vfExec(["docker", "inspect", $container]), true)[0]);
     if ($old["state"] === "available") {
       if (
-        ($old["data"]["Config"]["Labels"]["quangit.fleet.node"] ?? "") !== vnConfig()["nodeId"] ||
+        ($old["data"]["Config"]["Labels"][VF_LABEL . "node"] ?? "") !== vnConfig()["nodeId"] ||
         ($old["data"]["Config"]["Entrypoint"] ?? []) !== ["/bin/true"] ||
         !empty($old["data"]["State"]["Running"])
       ) {
@@ -631,7 +631,7 @@ function vnHelperUpdate(array $input): array
       "--name",
       $container,
       "--label",
-      "quangit.fleet.node=" . vnConfig()["nodeId"],
+      VF_LABEL . "node=" . vnConfig()["nodeId"],
       "--network=none",
       "--entrypoint=/bin/true",
       $image["id"],
@@ -715,18 +715,18 @@ function vnAppUnit(): void
 {
   $root = vnRoot();
   $id = vnConfig()["nodeId"];
-  $name = "quangit-fleet-" . $id;
+  $name = VF_FLEET . "-" . $id;
   $paths = implode(" ", array_column(vfRead($root . "/mounts.json"), "path"));
   vfService(
-    "quangit-fleet-app-" . $id,
-    "[Unit]\nAfter=docker.service quangit-fleet-link-$id.service\nRequires=docker.service quangit-fleet-link-$id.service\nRequiresMountsFor=$paths\n[Service]\nType=simple\nExecStartPre=/usr/bin/php /www/server/app-update/vps-node-agent.php --mount-check\nExecStart=/usr/bin/docker start -a $name\nExecStop=/usr/bin/docker stop --time 30 $name\nTimeoutStopSec=40\nRestart=always\nRestartSec=5\n[Install]\nWantedBy=multi-user.target\n",
+    VF_FLEET . "-app-" . $id,
+    "[Unit]\nAfter=docker.service " . VF_FLEET . "-link-$id.service\nRequires=docker.service " . VF_FLEET . "-link-$id.service\nRequiresMountsFor=$paths\n[Service]\nType=simple\nExecStartPre=/usr/bin/php /www/server/app-update/vps-node-agent.php --mount-check\nExecStart=/usr/bin/docker start -a $name\nExecStop=/usr/bin/docker stop --time 30 $name\nTimeoutStopSec=40\nRestart=always\nRestartSec=5\n[Install]\nWantedBy=multi-user.target\n",
   );
 }
 function vnStopApp(): void
 {
   $id = vnConfig()["nodeId"];
-  if (is_file("/etc/systemd/system/quangit-fleet-app-" . $id . ".service")) {
-    vfExec(["systemctl", "stop", "quangit-fleet-app-" . $id . ".service"], 50);
+  if (is_file("/etc/systemd/system/" . VF_FLEET . "-app-" . $id . ".service")) {
+    vfExec(["systemctl", "stop", VF_FLEET . "-app-" . $id . ".service"], 50);
   }
 }
 function vnDataProof(): array
@@ -739,7 +739,7 @@ function vnDataProof(): array
   $ids = preg_split("/\s+/", vfExec(["docker", "ps", "-aq"]), -1, PREG_SPLIT_NO_EMPTY);
   foreach ($ids as $container) {
     $doc = json_decode(vfExec(["docker", "inspect", $container]), true)[0];
-    $owned = ($doc["Config"]["Labels"]["quangit.fleet.node"] ?? "") === $id;
+    $owned = ($doc["Config"]["Labels"][VF_LABEL . "node"] ?? "") === $id;
     foreach ($doc["Mounts"] ?? [] as $mount) {
       if (strpos($mount["Source"] ?? "", $root . "/") === 0 && !$owned) {
         vfError("resource_has_other_consumers");
@@ -758,7 +758,7 @@ function vnDataProof(): array
           }
         }
       }
-      // QuangIT only writes runtime scratch to /tmp. Persistent data must use the recorded shared mounts.
+      // ISMD5 only writes runtime scratch to /tmp. Persistent data must use the recorded shared mounts.
       $diff = vfExec(["docker", "diff", $container]);
       foreach (preg_split("/\R/", $diff, -1, PREG_SPLIT_NO_EMPTY) as $row) {
         $path = substr($row, 2);
@@ -820,7 +820,7 @@ function vnReceiptKey(array $input): array
   $key = vfPublic($input["publicKey"] ?? null);
   vfAuthKey(
     "/root/.ssh/authorized_keys",
-    "quangit-fleet-receipt-" . $id,
+    VF_FLEET . "-receipt-" . $id,
     'restrict,command="/usr/bin/php /www/server/app-update/vps-node-agent.php --receipt ' . $id . '" ' . $key,
   );
   return ["registered" => true];
@@ -828,22 +828,22 @@ function vnReceiptKey(array $input): array
 function vnReceipt(string $id, string $command): array
 {
   vfId($id);
-  if (!in_array($command, ["quangit-fleet receipt", "quangit-fleet receipt-ack"], true)) {
+  if (!preg_match('/^(?:ismd5|quangit)-fleet receipt(?:-ack)?$/D', $command)) {
     vfError("command_not_allowed");
   }
-  $path = "/var/lib/quangit-fleet/receipts/" . $id . ".json";
+  $path = "/var/lib/" . VF_FLEET . "/receipts/" . $id . ".json";
   $receipt = vfRead($path);
   if (!$receipt) {
     vfError("removal_not_verified");
   }
-  if (is_dir("/var/lib/quangit-fleet/nodes/" . $id) || is_file("/www/server/app-update/vps-node.json")) {
+  if (is_dir("/var/lib/" . VF_FLEET . "/nodes/" . $id) || is_file("/www/server/app-update/vps-node.json")) {
     vfError("cleanup_not_complete");
   }
-  vfAuthKey("/root/.ssh/authorized_keys", "quangit-fleet-control-" . $id, "");
-  if ($command === "quangit-fleet receipt-ack") {
-    vfAuthKey("/root/.ssh/authorized_keys", "quangit-fleet-receipt-" . $id, "");
+  vfAuthKey("/root/.ssh/authorized_keys", VF_FLEET . "-control-" . $id, "");
+  if (str_ends_with($command, " receipt-ack")) {
+    vfAuthKey("/root/.ssh/authorized_keys", VF_FLEET . "-receipt-" . $id, "");
     @unlink($path);
-    if (!is_file("/www/server/app-update/vps-node.json") && !glob("/var/lib/quangit-fleet/receipts/*.json")) {
+    if (!is_file("/www/server/app-update/vps-node.json") && !glob("/var/lib/" . VF_FLEET . "/receipts/*.json")) {
       @unlink("/www/server/app-update/vps-node-agent.php");
       if (!is_file("/www/server/app-update/vps-primary-agent.php")) {
         @unlink("/www/server/app-update/vps-host-common.php");
@@ -894,12 +894,12 @@ function vnDeploy(array $input): array
     vfError("desired_artifact_mismatch");
   }
   $image = vfImage($artifact["image"]);
-  $name = "quangit-fleet-" . $id;
+  $name = VF_FLEET . "-" . $id;
   $desired["privateReadiness"] = vfPrivateReadiness(vfImageInfo($image)["config"]);
   $current = vfTry(fn() => json_decode(vfExec(["docker", "inspect", $name]), true)[0]);
   if ($current["state"] === "available") {
     $labels = $current["data"]["Config"]["Labels"] ?? [];
-    if (($labels["quangit.fleet.node"] ?? "") !== $id) {
+    if (($labels[VF_LABEL . "node"] ?? "") !== $id) {
       vfError("container_not_owned");
     }
     $live = vfTry(fn() => vnReady($desired, $sha));
@@ -921,11 +921,11 @@ function vnDeploy(array $input): array
     "--name",
     $name,
     "--label",
-    "quangit.fleet.managed=true",
+    VF_LABEL . "managed=true",
     "--label",
-    "quangit.fleet.node=" . $id,
+    VF_LABEL . "node=" . $id,
     "--label",
-    "quangit.fleet.operation=" . vfId($input["operation"]),
+    VF_LABEL . "operation=" . vfId($input["operation"]),
     "--restart",
     "no",
     "--init",
@@ -987,7 +987,7 @@ function vnDeploy(array $input): array
 function vnDrain(): array
 {
   $id = vnConfig()["nodeId"];
-  $name = "quangit-fleet-" . $id;
+  $name = VF_FLEET . "-" . $id;
   $record = vfRead(vnRoot() . "/release.json");
   if (!$record) {
     return ["drained" => true, "notRunning" => true];
@@ -997,7 +997,7 @@ function vnDrain(): array
     return ["drained" => true, "notRunning" => true];
   }
   $info = $found["data"];
-  if (($info["Config"]["Labels"]["quangit.fleet.node"] ?? "") !== $id) {
+  if (($info["Config"]["Labels"][VF_LABEL . "node"] ?? "") !== $id) {
     vfError("container_not_owned");
   }
   if (empty($info["State"]["Running"])) {
@@ -1006,10 +1006,7 @@ function vnDrain(): array
   vfExec(["docker", "kill", "--signal=SIGUSR2", $name]);
   $deadline = microtime(true) + 120;
   do {
-    $result = vfTry(
-      fn() => json_decode(vfExec(["docker", "exec", $name, "cat", "/tmp/quangit-node-drain.json"], 5), true),
-    );
-    $report = $result["data"] ?? [];
+    $report = vfDrainReport($name);
     if (
       !empty($report["complete"]) &&
       ($report["sha"] ?? "") === ($record["sha"] ?? "") &&
@@ -1049,7 +1046,7 @@ function vnVerify(array $input): array
     vfError("storage_cross_host_probe_failed");
   }
   $echo = bin2hex(random_bytes(32));
-  $dependencies = vfDependencyProbe("quangit-fleet-" . vnConfig()["nodeId"], [
+  $dependencies = vfDependencyProbe(VF_FLEET . "-" . vnConfig()["nodeId"], [
     "action" => "verify",
     "operation" => vfId($input["operation"]),
     "nonce" => $nonce,
@@ -1120,7 +1117,7 @@ function vnRollback(array $input): array
   );
   vnDrain();
   vnStopApp();
-  vfTry(fn() => vfExec(["docker", "rm", "quangit-fleet-" . vnConfig()["nodeId"]]));
+  vfTry(fn() => vfExec(["docker", "rm", VF_FLEET . "-" . vnConfig()["nodeId"]]));
   copy($root . "/previous.env", $root . "/runtime.env");
   vfWrite($root . "/desired.json", $old);
   vfWrite($root . "/artifact.json", $old);
@@ -1171,7 +1168,7 @@ function vnLocalStorageGuard(): void
 function vnCleanupNetwork(): array
 {
   $id = vnConfig()["nodeId"];
-  $unit = "/etc/systemd/system/quangit-fleet-link-" . $id . ".service";
+  $unit = "/etc/systemd/system/" . VF_FLEET . "-link-" . $id . ".service";
   // Restarting the tunnel stops dependent mount units. Prevent the app's
   // restart policy from racing cleanup and requesting those mounts again.
   vnStopApp();
@@ -1187,7 +1184,7 @@ function vnCleanupNetwork(): array
   $body = (string) file_get_contents($unit);
   $next = preg_replace('/ -L 127\.0\.0\.1:(47017|47379):127\.0\.0\.1:\1/', "", $body);
   if ($next !== $body) {
-    vfService("quangit-fleet-link-" . $id, $next);
+    vfService(VF_FLEET . "-link-" . $id, $next);
   }
   $deadline = microtime(true) + 15;
   $ready = false;
@@ -1239,7 +1236,7 @@ function vnCleanup(array $input): array
   vnReleaseCapacity();
   $load = vfRead($root . "/image-load.json");
   if ($load) {
-    $tag = "quangit-fleet:" . vfSha($load["sha"] ?? null);
+    $tag = VF_FLEET . ":" . vfSha($load["sha"] ?? null);
     $loaded = vfTry(fn() => vfImageInfo(vfExec(["docker", "image", "inspect", $tag, "--format", "{{.Id}}"])));
     if ($loaded["state"] === "available") {
       if (
@@ -1257,7 +1254,7 @@ function vnCleanup(array $input): array
     vfWrite($root . "/cleanup-proof.json", ["operation" => $input["operation"], "at" => gmdate("c")]);
   }
   vnStopApp();
-  $containers = trim(vfExec(["docker", "ps", "-aq", "--filter", "label=quangit.fleet.node=" . $id]));
+  $containers = trim(vfExec(["docker", "ps", "-aq", "--filter", "label=" . VF_LABEL . "node=" . $id]));
   foreach (preg_split("/\s+/", $containers, -1, PREG_SPLIT_NO_EMPTY) as $container) {
     vfExec(["docker", "stop", "--time", "20", $container], 30);
     vfExec(["docker", "rm", $container]);
@@ -1280,36 +1277,36 @@ function vnCleanup(array $input): array
   $file = "/etc/fstab";
   $text = (string) file_get_contents($file);
   $text = preg_replace(
-    '/\n# BEGIN quangit-fleet-' .
+    '/\n# BEGIN ' . VF_FLEET . '-' .
       preg_quote($id, "/") .
-      '\n[\s\S]*?# END quangit-fleet-' .
+      '\n[\s\S]*?# END ' . VF_FLEET . '-' .
       preg_quote($id, "/") .
       '\n/',
     "\n",
     $text,
   );
   vfFile($file, $text, 0644);
-  vfTry(fn() => vfExec(["systemctl", "disable", "--now", "quangit-fleet-app-" . $id . ".service"]));
-  @unlink("/etc/systemd/system/quangit-fleet-app-" . $id . ".service");
-  if (is_file("/etc/systemd/system/quangit-fleet-link-" . $id . ".service")) {
-    vfExec(["systemctl", "disable", "--now", "quangit-fleet-link-" . $id . ".service"]);
+  vfTry(fn() => vfExec(["systemctl", "disable", "--now", VF_FLEET . "-app-" . $id . ".service"]));
+  @unlink("/etc/systemd/system/" . VF_FLEET . "-app-" . $id . ".service");
+  if (is_file("/etc/systemd/system/" . VF_FLEET . "-link-" . $id . ".service")) {
+    vfExec(["systemctl", "disable", "--now", VF_FLEET . "-link-" . $id . ".service"]);
   }
-  @unlink("/etc/systemd/system/quangit-fleet-link-" . $id . ".service");
+  @unlink("/etc/systemd/system/" . VF_FLEET . "-link-" . $id . ".service");
   vfExec(["systemctl", "daemon-reload"]);
   $user = vfUser($id);
   $account = vfTry(fn() => vfExec(["getent", "passwd", $user]));
   $home = explode(":", $account["data"] ?? "")[5] ?? "";
   if ($home !== "") {
-    vfAuthKey($home . "/.ssh/authorized_keys", "quangit-fleet-http-" . $id, "");
+    vfAuthKey($home . "/.ssh/authorized_keys", VF_FLEET . "-http-" . $id, "");
   }
   $tags = preg_split(
     "/\R/",
-    vfExec(["docker", "image", "ls", "--format", "{{.Repository}}:{{.Tag}}", "quangit-fleet-node-" . $id]),
+    vfExec(["docker", "image", "ls", "--format", "{{.Repository}}:{{.Tag}}", VF_FLEET . "-node-" . $id]),
     -1,
     PREG_SPLIT_NO_EMPTY,
   );
   foreach ($tags as $tag) {
-    if (!preg_match("/^quangit-fleet-node-" . preg_quote($id, "/") . ':[a-f0-9]{40}$/D', $tag)) {
+    if (!preg_match("/^" . VF_FLEET . "-node-" . preg_quote($id, "/") . ':[a-f0-9]{40}$/D', $tag)) {
       vfError("unowned_image_tag");
     }
     vfExec(["docker", "image", "rm", $tag]);
@@ -1339,11 +1336,11 @@ function vnRevoke(array $input): array
     "at" => gmdate("c"),
     "sharedDataDeleted" => false,
   ];
-  vfDir("/var/lib/quangit-fleet/receipts");
-  vfWrite("/var/lib/quangit-fleet/receipts/" . $id . ".json", $receipt);
+  vfDir("/var/lib/" . VF_FLEET . "/receipts");
+  vfWrite("/var/lib/" . VF_FLEET . "/receipts/" . $id . ".json", $receipt);
   vfExec(["rm", "-rf", "--", $root]);
   @unlink("/www/server/app-update/vps-node.json");
-  vfAuthKey("/root/.ssh/authorized_keys", "quangit-fleet-control-" . $id, "");
+  vfAuthKey("/root/.ssh/authorized_keys", VF_FLEET . "-control-" . $id, "");
   return ["removed" => true, "nodeId" => $id];
 }
 function vnMain(): void
@@ -1362,7 +1359,7 @@ function vnMain(): void
     echo json_encode(vnEnroll($input ?: [])) . "\n";
     return;
   }
-  if (!preg_match('/^quangit-fleet ([a-z-]{3,32})(?: ([a-f0-9]{24}) ([0-9]{1,15}))?$/D', $command, $match)) {
+  if (!preg_match('/^(?:ismd5|quangit)-fleet ([a-z-]{3,32})(?: ([a-f0-9]{24}) ([0-9]{1,15}))?$/D', $command, $match)) {
     vfError("command_not_allowed");
   }
   $action = $match[1];

@@ -219,7 +219,7 @@ def main():
     )
     if hashlib.sha256(output).digest() != hashlib.sha256(sentinel.encode()).digest():
         raise RuntimeError("FIRST_ADMIN_UPLOAD_NOT_RETAINED")
-    print("QUANGIT_CI_FIRST_ADMIN_LOGIN_UPLOAD_RESTART_PASS", flush=True)
+    print("ISMD5_CI_FIRST_ADMIN_LOGIN_UPLOAD_RESTART_PASS", flush=True)
 
 
 if __name__ == "__main__":

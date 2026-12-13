@@ -155,7 +155,7 @@ Canonical final statement SHA-256:
 signature-file SHA-256:
 `6ad4e92e06c4b93af8b8089ae624159750bf5ca01248e804b5f7b1713bd29671`.
 Private root evidence remains under
-`/var/lib/quangit-setup-recovery-qa/ubuntu24-173/ubuntu24-delivery-b86cf76334dcf05e128007b7035eeab832ebba88`.
+`/var/lib/ismd5-setup-recovery-qa/ubuntu24-173/ubuntu24-delivery-b86cf76334dcf05e128007b7035eeab832ebba88`.
 This packet preserves the initial browser-observer failures and clarifies their
 split observations instead of claiming the original scripts ran uninterrupted.
 
@@ -172,7 +172,7 @@ The b86 ordinary production attempt
 [42840995568](https://github.com/ismd5/myapp/actions/runs/42840995568) stopped at
 the existing Fleet gate: `Fleet deploy gate remains blocked; source was not changed.`
 It was not bypassed. This describes that exact release attempt, not subsequent
-unrelated main pipelines. quangit2/test.quangit.pro remains under owner maintenance.
+unrelated main pipelines. ismd52/test.quangit.pro remains under owner maintenance.
 No manual VPS1/2, production, Fleet or Load Balance operation was performed.
 
 ## Try the public installer
@@ -205,6 +205,6 @@ identities, native ingress, Phase16 volumes/database starts, host private keys,
 the signed release and the public channel. Logs, receipts, signatures,
 screenshots and application backup evidence remain. The cleanup receipt and
 per-file journal are retained privately under
-`/var/lib/quangit-setup-recovery-qa/vm-cleanup-2026-11-10/`.
+`/var/lib/ismd5-setup-recovery-qa/vm-cleanup-2026-11-10/`.
 This housekeeping does not revoke historical execution evidence, create another
 OS test, rerun acceptance or rebuild signed b86.

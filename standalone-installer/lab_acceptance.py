@@ -20,8 +20,11 @@ import urllib.request
 
 from runtime_probe import accepted, readiness_summary
 
-PROJECT = "quangit-standalone"
-MARKER_TEXT = "QUANGIT_STANDALONE_LAB_ONLY=1\n"
+from deploy_engine import installed_project
+
+PROJECT = installed_project()
+NAMESPACE = PROJECT.split("-", 1)[0]
+MARKER_TEXT = NAMESPACE.upper() + "_STANDALONE_LAB_ONLY=1\n"
 SERVICES = {"app", "mongodb", "redis", "mongo-init"}
 HEALTHY = {"app", "mongodb", "redis"}
 IMAGE_KEYS = {"app", "mongodb", "redis"}
@@ -37,10 +40,10 @@ const admin=db.getSiblingDB('admin');
 const auth=admin.auth('root',fs.readFileSync('/run/secrets/mongo-root-password','utf8').trim());
 if (auth!==1 && (!auth || auth.ok!==1)) quit(21);
 const hello=admin.hello();
-if(hello.setName!=='quangit-standalone-rs'||hello.isWritablePrimary!==true) quit(22);
+if(hello.setName!=='ismd5-standalone-rs'||hello.isWritablePrimary!==true) quit(22);
 if(admin.runCommand({replSetGetStatus:1}).ok!==1) quit(23);
-print('QIT_MONGO_READY_OK');"""
-REDIS_PROBE = 'REDISCLI_AUTH="$(cat /run/secrets/redis-password)" redis-cli --no-auth-warning --user quangit ping'
+print('QIT_MONGO_READY_OK');""".replace("ismd5-standalone", PROJECT)
+REDIS_PROBE = 'REDISCLI_AUTH="$(cat /run/secrets/redis-password)" redis-cli --no-auth-warning --user ismd5 ping'.replace('ismd5', NAMESPACE)
 
 
 class LabError(Exception):
@@ -48,16 +51,16 @@ class LabError(Exception):
 
 
 def paths() -> tuple[Path, Path, bool]:
-    if os.environ.get("QUANGIT_INSTALLER_TESTING") == "1":
-        raw = os.environ.get("QUANGIT_INSTALLER_TEST_ROOT", "")
+    if os.environ.get("ISMD5_INSTALLER_TESTING") == "1":
+        raw = os.environ.get("ISMD5_INSTALLER_TEST_ROOT", "")
         root = Path(raw)
         if (not raw or not root.is_absolute() or not root.is_dir() or root.is_symlink()
                 or root.resolve() != root or root == Path("/")):
             raise LabError("Invalid isolated test fixture root")
-        return root / "srv/quangit-standalone", root / "etc/quangit/standalone-lab.marker", True
-    if os.environ.get("QUANGIT_INSTALLER_TEST_ROOT"):
+        return root / "srv" / PROJECT, root / "etc" / NAMESPACE / "standalone-lab.marker", True
+    if os.environ.get("ISMD5_INSTALLER_TEST_ROOT"):
         raise LabError("Fixture root is permitted in test mode only")
-    return Path("/srv/quangit-standalone"), Path("/etc/quangit/standalone-lab.marker"), False
+    return Path("/srv") / PROJECT, Path("/etc") / NAMESPACE / "standalone-lab.marker", False
 
 
 def authorize(marker: Path, fixture: bool) -> None:
@@ -77,7 +80,7 @@ def safe_tree(root: Path, fixture: bool) -> None:
     if (not root.is_absolute() or not root.is_dir() or root.is_symlink()
             or root.resolve() != root or stat.S_IMODE(root.stat().st_mode) & 0o077):
         raise LabError("Standalone install root must be a private real directory")
-    if not fixture and (root != Path("/srv/quangit-standalone") or root.stat().st_uid != 0):
+    if not fixture and (root != Path("/srv") / PROJECT or root.stat().st_uid != 0):
         raise LabError("Unexpected or non-root-owned installation directory")
     actual = set()
     for item in root.rglob("*"):
@@ -114,7 +117,7 @@ def load_installation(root: Path, expected_domain: str, expected_commit: str) ->
         env = (root / "secrets/app.env").read_text(encoding="utf-8")
     except (OSError, ValueError, UnicodeError) as exc:
         raise LabError("Installation metadata cannot be read or parsed") from exc
-    if any(x.get("owner") != "quangit-standalone-installer" or x.get("project") != PROJECT
+    if any(x.get("owner") != PROJECT + "-installer" or x.get("project") != PROJECT
            or x.get("installId") != owner.get("installId") for x in (owner, state)):
         raise LabError("Installation owner/journal identity mismatch")
     if (owner.get("commit") != expected_commit or state.get("commit") != expected_commit
@@ -176,7 +179,7 @@ def docker_cli(fixture: bool) -> str:
         binary = shutil.which("docker")
         if not binary:
             raise LabError("Isolated mock Docker CLI missing")
-        root = Path(os.environ["QUANGIT_INSTALLER_TEST_ROOT"])
+        root = Path(os.environ["ISMD5_INSTALLER_TEST_ROOT"])
         if Path(binary).resolve().parent != root.parent / "bin":
             raise LabError("Docker test binary outside fixture tools")
         return binary
@@ -314,7 +317,7 @@ def static_site_review(site: Path, domain: str, port: int, aapanel: bool, fixtur
     prefixes = (["/www/server/panel/vhost/nginx"] if aapanel
                 else ["/etc/nginx/sites-enabled", "/etc/nginx/sites-available", "/etc/nginx/conf.d"])
     if fixture:
-        root = Path(os.environ["QUANGIT_INSTALLER_TEST_ROOT"])
+        root = Path(os.environ["ISMD5_INSTALLER_TEST_ROOT"])
         prefixes = [str(root / p.lstrip("/")) for p in prefixes]
     if (not site.is_absolute() or site.is_symlink() or site.resolve() != site
             or site.suffix != ".conf" or not site.is_file()

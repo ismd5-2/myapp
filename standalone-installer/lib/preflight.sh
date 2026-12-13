@@ -55,7 +55,7 @@ run_preflight() {
   fi
   ACTIONS+=("Prepare Docker Engine and Compose using $OS_PACKAGE_MANAGER ($OS_DOCKER_REPO repository); never replace an existing Docker installation")
   ACTIONS+=("Reuse existing Docker only when Compose plugin and daemon checks pass; never prune or restart unrelated containers")
-  ACTIONS+=("Create standalone Compose project quangit-standalone, isolated network and named volumes")
+  ACTIONS+=("Create standalone Compose project ismd5-standalone, isolated network and named volumes")
   ACTIONS+=("Publish Application app only on 127.0.0.1:${APP_PORT}; MongoDB and Redis remain private")
   ACTIONS+=("Validate exact pinned application release, secrets, HTTPS and backup prerequisites")
   ACTIONS+=("Validate Nginx configuration before reload; never replace existing virtual hosts")

@@ -19,7 +19,7 @@ async function main() {
     const result = await service.create(req, {
       title: "<img src=x onerror=alert(1)>",
       kind: "bug",
-      issueUrl: "https://github.com/isrsa/myapp/issues/241",
+      issueUrl: "https://github.com/sample-team/widget/issues/241",
       description: "Steps Authorization: Bearer secret123 person@example.com",
       expected: "Success",
       actual: "Failure"

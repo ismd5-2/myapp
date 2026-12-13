@@ -1,7 +1,7 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
-const ROOT = "/srv/quangit-standalone-public";
+const ROOT = require("./installer-public").distributionRoot();
 const HEX = /^[a-f0-9]{64}$/;
 const TYPES = new Set([
   "application/vnd.oci.image.index.v1+json",
@@ -13,7 +13,8 @@ const TYPES = new Set([
 // Read-only mirror of immutable Standalone images. No catalog, tags, pushes or arbitrary paths.
 // The publication operator validates every blob against the sealed OCI digest.
 function installerRegistryResponse(req, res, pathname, root = ROOT) {
-  if (pathname !== "/v2/" && !pathname.startsWith("/v2/quangit-standalone/")) return false;
+  pathname = pathname.replace(/^\/v2\/quangit-standalone\//, "/v2/ismd5-standalone/");
+  if (pathname !== "/v2/" && !pathname.startsWith("/v2/ismd5-standalone/")) return false;
   res.setHeader("Docker-Distribution-API-Version", "registry/2.0");
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "no-store");
@@ -32,7 +33,7 @@ function installerRegistryResponse(req, res, pathname, root = ROOT) {
     return reply(405, "UNSUPPORTED");
   }
   if (pathname === "/v2/") return reply(200);
-  const match = /^\/v2\/quangit-standalone\/(manifests|blobs)\/sha256:([a-f0-9]{64})$/.exec(pathname);
+  const match = /^\/v2\/ismd5-standalone\/(manifests|blobs)\/sha256:([a-f0-9]{64})$/.exec(pathname);
   if (!match) return reply(404, "MANIFEST_UNKNOWN");
   let fd;
   try {

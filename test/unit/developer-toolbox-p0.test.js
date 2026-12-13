@@ -10,7 +10,7 @@ const DOCKER = require(path.join(dir, "docker-convert.js"));
 const JWT = require(path.join(dir, "jwt-verifier.js"));
 const b64 = b => Buffer.from(b).toString("base64url");
 const enc = v => b64(JSON.stringify(v));
-const payload = { sub: "quangit", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 };
+const payload = { sub: "ismd5", iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 };
 async function tokenFor(alg, privateKey, signAlgorithm) {
   const head = enc({ alg, typ: "JWT" }),
     body = enc(payload),
@@ -84,7 +84,7 @@ test("JWT decoder reports unverified and validates signature / time claims", asy
   );
   const token = await tokenFor("HS256", key, { name: "HMAC" });
   const decoded = JWT.decode(token);
-  assert.equal(decoded.payload.sub, "quangit");
+  assert.equal(decoded.payload.sub, "ismd5");
   assert.equal(decoded.verified, false);
   const result = await JWT.verify(token, "example-dev-secret-12345", { expectedAlg: "HS256" });
   assert.equal(result.verified, true);

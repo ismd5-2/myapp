@@ -26,7 +26,7 @@ function adminAssistantRestartTts(string $id, string $sha, string $containerId):
         if (git(['rev-parse', 'HEAD']) !== $sha) {
             return ['status' => 'failed', 'code' => 'release_changed'];
         }
-        $target = 'quangit-kokoro-vi-api';
+        $target = 'ismd5-kokoro-vi-api';
         $actualId = command(['timeout', '3', 'docker', 'inspect', '--format', '{{.Id}}', $target]);
         if (substr($actualId, 0, 12) !== $containerId) return ['status' => 'failed', 'code' => 'target_changed'];
         $state = json_decode(command(['timeout', '3', 'docker', 'inspect', '--format',

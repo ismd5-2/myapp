@@ -13,7 +13,7 @@ spec.loader.exec_module(host)
 
 class NginxHostTest(unittest.TestCase):
     def test_cloudflare_trust_scope_and_forwarded_header_are_idempotent(self):
-        path = '/etc/nginx/quangit-cloudflare-real-ip-fixture.inc'
+        path = '/etc/nginx/ismd5-cloudflare-real-ip-fixture.inc'
         redirect = 'server {\n    listen 80;\n    server_name example.com;\n    return 301 https://example.com;\n}\n'
         proxy = ('server {\n    listen 443 ssl;\n    server_name example.com;\n'
                  '    proxy_set_header X-Real-IP $remote_addr;\n'
@@ -231,7 +231,7 @@ class NginxHostTest(unittest.TestCase):
                   'probes': [{'url': 'https://example.test/health', 'resolve': 'example.test:443:127.0.0.1'}]}
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            target = root / ('quangit-url-blocklist-' + site + '.conf')
+            target = root / ('ismd5-url-blocklist-' + site + '.conf')
             item = {'state': 'active', 'capabilities': {'write': True}}
             def fixture_open(name, *args):
                 if name == '/tmp/quangit-deploy.lock':
@@ -365,7 +365,7 @@ class NginxHostTest(unittest.TestCase):
         valid = {'key': 'hello', 'domain': 'example.invalid', 'upstream': 'app', 'port': 8089, 'timeout': 30, 'maxBodyMiB': 8}
         with patch.object(host, 'policy', return_value=policy):
             path, text = host.validate_site(valid)
-            self.assertEqual(path, Path('/etc/nginx/conf.d/quangit-managed-hello.conf'))
+            self.assertEqual(path, Path('/etc/nginx/conf.d/ismd5-managed-hello.conf'))
             self.assertTrue(text.startswith(host.MARKER))
             for key, value in [('key', '../escape'), ('domain', 'x;load_module /tmp/a;'), ('upstream', 'http://evil'), ('port', 80), ('timeout', True)]:
                 with self.subTest(key=key), self.assertRaises(ValueError):
@@ -605,11 +605,11 @@ class NginxHostTest(unittest.TestCase):
                 self.assertEqual(host.provision_roots(dump,[]),[])
 
     def test_provision_selects_three_pinned_origin_checks_without_disabling_tls(self):
-        dump='server_name quangit.invalid;\n'
+        dump='server_name ismd5.invalid;\n'
         with patch.object(host,'command',return_value=(0,'200')) as run:
             probes=host.provision_probes(dump)
             self.assertEqual(len(probes),3)
-            self.assertTrue(all(p['resolve']=='quangit.invalid:443:127.0.0.1' for p in probes))
+            self.assertTrue(all(p['resolve']=='ismd5.invalid:443:127.0.0.1' for p in probes))
             self.assertTrue(all('--insecure' not in c.args[0] and '--resolve' in c.args[0] for c in run.call_args_list))
         with patch.object(host,'command',return_value=(22,'503')):
             self.assertEqual(host.provision_probes(dump),['http://127.0.0.1:80/'])

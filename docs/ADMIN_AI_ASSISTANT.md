@@ -80,9 +80,9 @@ phát hành. Giai đoạn 3 foundation không cần key xem mục dưới; AI/pa
 ## Hỗ trợ phát triển khi chưa có API key
 
 Panel Hỗ trợ phát triển nằm cùng trang Trợ lý AI. Nhập loại bug/enhancement, tiêu đề,
-mô tả/các bước tái hiện, kết quả hiện tại/mong đợi; tùy chọn URL issue thuộc
-https://github.com/isbase64/myapp/issues/<number> hoặc repository cũ ismd5/myapp. URL là tham chiếu do admin nhập:
-backend không truy cập URL, không đồng bộ/trích xuất nội dung GitHub.
+mô tả, các bước tái hiện và kết quả hiện tại, mong đợi. Có thể nhập liên kết
+`https://github.com/<owner>/<repo>/issues/<number>` để tham khảo. Backend không
+truy cập URL này. Việc chọn nguồn mã vẫn tuân theo [cấu hình GitHub App](ISMD5_REPOSITORY.md).
 
 Bấm Lập hồ sơ công việc để lưu hồ sơ theo mẫu (manual_template), không phải phân tích
 AI hoặc bản vá. Backend không gọi OpenAI, shell, GitHub, test runner hoặc deploy.
@@ -166,7 +166,7 @@ Syntax/Prettier/static/hygiene/unit checks phải đạt. Kiểm main còn đún
 
 PR chỉ được mở sau checks PASS; GitHub Fast CI exact head mới merge, main CI/pipeline
 mới deploy. Không tự dispatch Full CI. Token host thêm Pull requests read/write trên
-isbase64/myapp để tạo PR; Contents read và Actions read/write vẫn giữ, push dùng Deploy
+repo đã xác minh để tạo PR. Giữ Contents read, Actions read/write và dùng Deploy
 key riêng hiện có. PR API lỗi/không đủ quyền => branch_pushed, mở liên kết compare để
 tạo PR thủ công; không giả vờ đã merge/deploy. Published chỉ nghĩa PR đã mở.
 

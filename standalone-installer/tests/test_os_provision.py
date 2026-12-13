@@ -25,10 +25,10 @@ class ProvisionFixture(unittest.TestCase):
         self.root = Path(self.tmp.name)
         self.write('etc/os-release', 'ID=ubuntu\nVERSION_ID="24.04"\n')
         self.write('proc/meminfo', 'MemAvailable: 4194304 kB\n')
-        self.write('tmp/quangit-installer-fixture/disk-kb', '16777216\n')
-        self.write('tmp/quangit-installer-fixture/arch', 'x86_64\n')
-        self.write('tmp/quangit-installer-fixture/sockets', '')
-        self.write('etc/quangit/standalone-lab.marker', 'QUANGIT_STANDALONE_LAB_ONLY=1\n').chmod(0o600)
+        self.write('tmp/ismd5-installer-fixture/disk-kb', '16777216\n')
+        self.write('tmp/ismd5-installer-fixture/arch', 'x86_64\n')
+        self.write('tmp/ismd5-installer-fixture/sockets', '')
+        self.write('etc/ismd5/standalone-lab.marker', 'ISMD5_STANDALONE_LAB_ONLY=1\n').chmod(0o600)
         self.write('run/lock/.keep', '')
         self.write('var/lib/.keep', '')
         self.write('etc/apt/keyrings/.keep', '')
@@ -38,8 +38,8 @@ class ProvisionFixture(unittest.TestCase):
         self.write('trusted/docker-key', b'FAKE DOCKER TEST KEY\n' * 50).chmod(0o600)
         self.key = self.root / 'trusted/docker-key'
         self.digest = hashlib.sha256(self.key.read_bytes()).hexdigest()
-        self.env = {**os.environ, 'QUANGIT_INSTALLER_TESTING': '1',
-                    'QUANGIT_INSTALLER_TEST_ROOT': str(self.root)}
+        self.env = {**os.environ, 'ISMD5_INSTALLER_TESTING': '1',
+                    'ISMD5_INSTALLER_TEST_ROOT': str(self.root)}
 
     def write(self, file, content):
         path = self.root / file
@@ -50,9 +50,9 @@ class ProvisionFixture(unittest.TestCase):
     def host(self, os_id='ubuntu', version='24.04', *, docker=False, compose=False):
         self.write('etc/os-release', f'ID={os_id}\nVERSION_ID="{version}"\n')
         if docker:
-            self.write('tmp/quangit-installer-fixture/docker-present', 'yes')
+            self.write('tmp/ismd5-installer-fixture/docker-present', 'yes')
         if compose:
-            self.write('tmp/quangit-installer-fixture/compose-present', 'yes')
+            self.write('tmp/ismd5-installer-fixture/compose-present', 'yes')
 
     def run_cli(self, *args):
         return subprocess.run([sys.executable, str(ENTRY), '--domain', 'lab.example.com',
@@ -106,31 +106,31 @@ class ProvisionFixture(unittest.TestCase):
         r = self.apply_cli('5:29.8.2-1~ubuntu.24.04~noble')
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads(r.stdout)['status'], 'fixture-simulated')
-        self.assertEqual((self.root/'etc/apt/sources.list.d/quangit-docker.sources').read_text().splitlines()[2], 'Suites: noble')
-        key = self.root/'etc/apt/keyrings/quangit-docker.asc'
+        self.assertEqual((self.root/'etc/apt/sources.list.d/ismd5-docker.sources').read_text().splitlines()[2], 'Suites: noble')
+        key = self.root/'etc/apt/keyrings/ismd5-docker.asc'
         self.assertEqual(key.read_bytes(), self.key.read_bytes())
         self.assertEqual(key.stat().st_mode & 0o777, 0o644)
-        self.assertEqual(json.loads((self.root/'var/lib/quangit-standalone-provision/state.json').read_text())['state'], 'fixture-simulated')
+        self.assertEqual(json.loads((self.root/'var/lib/ismd5-standalone-provision/state.json').read_text())['state'], 'fixture-simulated')
         self.assertFalse((self.root/'var/lib/docker').exists())
         self.assertEqual(self.apply_cli('5:29.8.2-1~ubuntu.24.04~noble').returncode, 3)
 
     def test_mock_dnf_first_install_preserves_selinux(self):
         self.host('almalinux', '9.8')
-        self.write('tmp/quangit-installer-fixture/selinux', 'Enforcing')
+        self.write('tmp/ismd5-installer-fixture/selinux', 'Enforcing')
         r = self.apply_cli("3:29.8.2-1.el9", cli_version="1:29.8.2-1.el9")
         self.assertEqual(r.returncode, 0, r.stderr)
-        repo = (self.root/'etc/yum.repos.d/quangit-docker.repo').read_text()
+        repo = (self.root/'etc/yum.repos.d/ismd5-docker.repo').read_text()
         self.assertIn('gpgcheck=1', repo)
-        self.assertIn('gpgkey=file:///etc/pki/rpm-gpg/QUANGIT-DOCKER-KEY', repo)
-        self.assertEqual((self.root/'tmp/quangit-installer-fixture/selinux').read_text(), 'Enforcing')
+        self.assertIn('gpgkey=file:///etc/pki/rpm-gpg/ISMD5-DOCKER-KEY', repo)
+        self.assertEqual((self.root/'tmp/ismd5-installer-fixture/selinux').read_text(), 'Enforcing')
 
     def test_dnf_missing_cli_pin_fails_before_repository_write(self):
         self.host("almalinux", "9.8")
         result = self.apply_cli("3:29.9.3-1.el9")
         self.assertEqual(result.returncode, 3)
         self.assertIn("CLI", result.stderr)
-        self.assertFalse((self.root / "etc/yum.repos.d/quangit-docker.repo").exists())
-        self.assertFalse((self.root / "var/lib/quangit-standalone-provision").exists())
+        self.assertFalse((self.root / "etc/yum.repos.d/ismd5-docker.repo").exists())
+        self.assertFalse((self.root / "var/lib/ismd5-standalone-provision").exists())
 
     def test_cli_pin_is_bound_to_plan_and_commands_preserve_epochs(self):
         report = {
@@ -165,13 +165,13 @@ class ProvisionFixture(unittest.TestCase):
         r = self.apply_cli('5:29.8.2-1~ubuntu.24.04~noble', planhash='f'*64)
         self.assertEqual(r.returncode, 3)
         self.assertIn('digest', r.stderr.lower())
-        self.assertFalse((self.root/'var/lib/quangit-standalone-provision').exists())
+        self.assertFalse((self.root/'var/lib/ismd5-standalone-provision').exists())
 
     def test_bad_key_pin_blocks_before_repo_created(self):
         bad = 'f'*64
         r = self.apply_cli('5:29.8.2-1~ubuntu.24.04~noble', keyhash=bad)
         self.assertEqual(r.returncode, 3)
-        self.assertFalse((self.root/'etc/apt/keyrings/quangit-docker.asc').exists())
+        self.assertFalse((self.root/'etc/apt/keyrings/ismd5-docker.asc').exists())
 
     def test_does_not_adopt_existing_docker_data(self):
         self.write('var/lib/docker/important', 'do not touch')
@@ -191,14 +191,14 @@ class ProvisionFixture(unittest.TestCase):
         self.assertEqual(self.apply_cli('5:29.8.2-1~debian.12~bookworm').returncode, 3)
 
     def test_existing_fleet_blocks_before_package_changes(self):
-        self.write('tmp/quangit-installer-fixture/existing-fleet', 'present')
+        self.write('tmp/ismd5-installer-fixture/existing-fleet', 'present')
         r = self.run_cli('--apply', '--experimental-lab', '--engine-version', '5:29.8.2-1~ubuntu.24.04~noble')
         self.assertEqual(r.returncode, 3)
-        self.assertFalse((self.root/'var/lib/quangit-standalone-provision').exists())
+        self.assertFalse((self.root/'var/lib/ismd5-standalone-provision').exists())
 
     def test_malicious_version_and_no_marker_fail_closed(self):
         self.assertEqual(self.run_cli('--dry-run', '--engine-version', '5:29.8;rm -rf /').returncode, 3)
-        (self.root/'etc/quangit/standalone-lab.marker').unlink()
+        (self.root/'etc/ismd5/standalone-lab.marker').unlink()
         r = self.apply_cli('5:29.8.2-1~ubuntu.24.04~noble')
         self.assertEqual(r.returncode, 3)
 
@@ -213,12 +213,12 @@ class ProvisionFixture(unittest.TestCase):
     def test_distro_repo_scoped_to_own_key(self):
         key, src, data = p.repo_files('apt', 'debian', 'trixie')
         self.assertIn('Signed-By: ' + key, data)
-        self.assertTrue(src.endswith('quangit-docker.sources'))
+        self.assertTrue(src.endswith('ismd5-docker.sources'))
         key, src, data = p.repo_files('dnf', 'centos', 'el9')
         self.assertIn('gpgcheck=1', data)
         self.assertNotIn('gpgcheck=0', data)
         self.assertIn('gpgkey=file://' + key, data)
-        self.assertTrue(src.endswith('quangit-docker.repo'))
+        self.assertTrue(src.endswith('ismd5-docker.repo'))
 
     def test_preexisting_repo_is_never_overwritten(self):
         self.write('etc/apt/sources.list.d/docker.sources', 'keep me')
@@ -242,12 +242,12 @@ class ProvisionFixture(unittest.TestCase):
                 self.assertEqual(p.profile_plan(report, None, None)["action"], "install-after-approval")
 
     def test_missing_lab_marker_fails_with_controlled_error_no_traceback(self):
-        (self.root / "etc/quangit/standalone-lab.marker").unlink()
+        (self.root / "etc/ismd5/standalone-lab.marker").unlink()
         result = self.apply_cli("5:29.8.2-1~ubuntu.24.04~noble")
         self.assertEqual(result.returncode, 3)
         self.assertIn("marker", result.stderr.lower())
         self.assertNotIn("Traceback", result.stderr)
-        self.assertFalse((self.root / "var/lib/quangit-standalone-provision").exists())
+        self.assertFalse((self.root / "var/lib/ismd5-standalone-provision").exists())
 
     def test_command_argv_are_literal_no_shell(self):
         plan = p.profile_plan({'status':'pass', 'domain':'lab.example.com',

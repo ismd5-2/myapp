@@ -16,7 +16,7 @@ function command(array $parts): string {
         return 'target';
     }
     if (in_array('{{.Id}}', $parts, true)) return str_repeat('1', 64);
-    if (in_array('{{.Config.Image}}', $parts, true)) return 'quangit-kokoro-vi-api:fixture';
+    if (in_array('{{.Config.Image}}', $parts, true)) return 'ismd5-kokoro-vi-api:fixture';
     return json_encode(['Running' => true, 'Status' => 'running', 'Health' => ['Status' => 'starting']]);
 }
 function check(bool $condition): void { if (!$condition) throw new RuntimeException('assertion_failed'); }

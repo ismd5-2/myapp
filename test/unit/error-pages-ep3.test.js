@@ -99,7 +99,7 @@ test("EP3 EJS escapes customized text on all six Express error pages", async () 
       cspNonce: "nonce-test",
       statusCode: code,
       systemData: {
-        dynamicConfig: { site_name: "QuangIT", site_shortcut_icon: "/favicon.ico", site_url: "", site_theme: "system" }
+        dynamicConfig: { site_name: "ISMD5", site_shortcut_icon: "/favicon.ico", site_url: "", site_theme: "system" }
       },
       t: key => key,
       custom: {

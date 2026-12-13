@@ -15,14 +15,18 @@ import sys
 import tempfile
 import urllib.request
 
-SERVICE = "quangit-standalone-cloudflare-real-ip"
-INCLUDE = "quangit-cloudflare-real-ip.inc"
+# This worker is copied to the host and cannot import the installer modules.
+if os.path.lexists("/srv/quangit-standalone") and os.path.lexists("/srv/ismd5-standalone"):
+    raise RuntimeError("Ambiguous Standalone roots")
+NAMESPACE = "quangit" if os.path.lexists("/srv/quangit-standalone") else "ismd5"
+SERVICE = NAMESPACE + "-standalone-cloudflare-real-ip"
+INCLUDE = NAMESPACE + "-cloudflare-real-ip.inc"
 EMPTY_CONFIG = b"# Managed by Application Standalone.\n"
 API = "https://api.cloudflare.com/client/v4/ips"
 MAX_FEED = 65536
 SITES = {
-    "/usr/sbin/nginx": Path("/etc/nginx/conf.d/quangit-standalone.conf"),
-    "/www/server/nginx/sbin/nginx": Path("/www/server/panel/vhost/nginx/quangit-standalone.conf"),
+    "/usr/sbin/nginx": Path(f"/etc/nginx/conf.d/{NAMESPACE}-standalone.conf"),
+    "/www/server/nginx/sbin/nginx": Path(f"/www/server/panel/vhost/nginx/{NAMESPACE}-standalone.conf"),
 }
 
 

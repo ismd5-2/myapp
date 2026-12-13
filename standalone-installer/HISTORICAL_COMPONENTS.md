@@ -12,7 +12,7 @@ current online flow and delivery record above for actual release availability.
 
 This is a **standalone, read-only Docker Compose installation planner**, entirely separate from the production `deploy.sh`, `scripts/vps-bootstrap.sh`, VPS fleet manager, Load Balance, and existing aaPanel websites.
 
-**Phase 1 does not install QuangIT.** It never runs package installers, starts/stops containers, changes Nginx, edits aaPanel sites, opens ports, edits files, or connects to a production database. The interactive terminal menu only previews a proposed deployment. Native installation is intentionally disabled.
+**Phase 1 does not install ISMD5.** It never runs package installers, starts/stops containers, changes Nginx, edits aaPanel sites, opens ports, edits files, or connects to a production database. The interactive terminal menu only previews a proposed deployment. Native installation is intentionally disabled.
 
 ## Usage
 
@@ -35,9 +35,9 @@ Exit codes: `0` = dry-run has no detected blockers; `2` = invalid/unsupported in
 ## Scope and non-interference
 
 - Supported for initial preflight: Ubuntu 22.04 or 24.04, x86_64. Other operating systems fail closed.
-- Detects aaPanel directory, aaPanel Nginx executable, system Nginx, alternative HTTP server, HTTP/HTTPS listener owners, conflicting Nginx domain files, existing QuangIT paths, Docker Compose project name, available memory/disk, and first free app port from 39080–39099.
-- aaPanel Nginx is reused **only after a future, explicit change approval**; no vhost is created in Phase 1. If Apache/OpenLiteSpeed, an unidentified listener, an occupied domain, an existing QuangIT deployment, or unreadable service inventories are found, the plan blocks.
-- Planned Docker project name is `quangit-standalone`; application port binds only `127.0.0.1:<selected-port>`. MongoDB/Redis are private, with separate volumes. These resources are *not* created in Phase 1.
+- Detects aaPanel directory, aaPanel Nginx executable, system Nginx, alternative HTTP server, HTTP/HTTPS listener owners, conflicting Nginx domain files, existing ISMD5 paths, Docker Compose project name, available memory/disk, and first free app port from 39080–39099.
+- aaPanel Nginx is reused **only after a future, explicit change approval**; no vhost is created in Phase 1. If Apache/OpenLiteSpeed, an unidentified listener, an occupied domain, an existing ISMD5 deployment, or unreadable service inventories are found, the plan blocks.
+- Planned Docker project name is `ismd5-standalone`; application port binds only `127.0.0.1:<selected-port>`. MongoDB/Redis are private, with separate volumes. These resources are *not* created in Phase 1.
 - Inspecting `ss -ltnp` and Docker objects may require privileges on certain hosts. Missing visibility **blocks** rather than guessing compatibility.
 - No automatic load-balancer enrollment, no fleet agent, no primary/replica synchronization, and no modifications to existing aaPanel/production deployments.
 
@@ -75,7 +75,7 @@ SELinux remains unchanged on AlmaLinux. See [OS_SUPPORT.md](OS_SUPPORT.md).
 
 ## Phase 7 — guarded Docker package provisioning (disposable lab only)
 
-The new `os_provision.py` can **prepare and, with explicit lab authorization only, provision** a missing Docker Engine and Compose plugin on approved Ubuntu, Debian or AlmaLinux profiles. It requires a trusted local signing key + independently pinned SHA-256, verifies the Docker primary GPG fingerprint, pins Docker CE and CLI package versions, rechecks the host under lock, and creates only its own repository/key paths. Existing Docker or Fleet-related data **blocks**, never triggers uninstall or takeover. It does not install QuangIT, modify Nginx/aaPanel, configure TLS or certify production. Read [PROVISION_ENGINE.md](PROVISION_ENGINE.md) before trying it.
+The new `os_provision.py` can **prepare and, with explicit lab authorization only, provision** a missing Docker Engine and Compose plugin on approved Ubuntu, Debian or AlmaLinux profiles. It requires a trusted local signing key + independently pinned SHA-256, verifies the Docker primary GPG fingerprint, pins Docker CE and CLI package versions, rechecks the host under lock, and creates only its own repository/key paths. Existing Docker or Fleet-related data **blocks**, never triggers uninstall or takeover. It does not install ISMD5, modify Nginx/aaPanel, configure TLS or certify production. Read [PROVISION_ENGINE.md](PROVISION_ENGINE.md) before trying it.
 
 ## Phase 8 — single review workflow (no installation)
 

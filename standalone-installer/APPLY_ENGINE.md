@@ -11,21 +11,21 @@
 3. Rehashes the entire release and checks the exact commit/digest-pinned images; reruns the host/aaPanel/Nginx and port preflight.
 4. Compares the candidate Compose/plan/Mongo bootstrap/Nginx preview with the trusted generators. Rejects unexpected files, symlinks, permissive file modes, conflicting database passwords, changed ACLs, non-isolated ingress or enabled Fleet mode.
 5. Requires Docker Engine + Compose plugin already installed; validates Compose syntax (`config --quiet`). **It does not install Docker, Nginx, aaPanel or packages.**
-6. Creates `/srv/quangit-standalone` as a private, create-only installation tree, with owner manifest and atomic install journal. Pulls only three immutable image references; rechecks host ports/project ownership; invokes Compose `up -d --wait`.
+6. Creates `/srv/ismd5-standalone` as a private, create-only installation tree, with owner manifest and atomic install journal. Pulls only three immutable image references; rechecks host ports/project ownership; invokes Compose `up -d --wait`.
 7. Checks local readiness on `127.0.0.1:<chosen-port>/api/system/ready`; on post-create failure stops **only** the four named standalone services, retains all named volumes, credentials, journal and containers for recovery.
 
 **No Nginx changes, HTTPS issuance, public domain activation, Docker prune/down/volume deletion, automatic update, database rollback, or VPS Fleet orchestration occur.** The generated Nginx snippet is review-only. Successful local readiness does **not** mean public HTTPS or end-to-end production certification.
 
 ## Manual use on an isolated disposable lab VPS only
 
-Prerequisites: Ubuntu 22.04/24.04/26.04, Debian 12/13 or AlmaLinux 9.x x86_64 (preflight-supported, lab-only, not real-runtime certified), adequate memory/storage, no existing standalone application, Docker Engine with Compose already available, an approved release ZIP whose SHA-256 was independently verified and the application/MongoDB/Redis OCI images independently built and pinned by digest. Phase 2 staging and Phase 3 `--prepare` must have succeeded; refer to `DISTRIBUTION.md` and `DEPLOY_ENGINE.md`. **Do not use existing QuangIT production VPS or any production aaPanel host.**
+Prerequisites: Ubuntu 22.04/24.04/26.04, Debian 12/13 or AlmaLinux 9.x x86_64 (preflight-supported, lab-only, not real-runtime certified), adequate memory/storage, no existing standalone application, Docker Engine with Compose already available, an approved release ZIP whose SHA-256 was independently verified and the application/MongoDB/Redis OCI images independently built and pinned by digest. Phase 2 staging and Phase 3 `--prepare` must have succeeded; refer to `DISTRIBUTION.md` and `DEPLOY_ENGINE.md`. **Do not use existing ISMD5 production VPS or any production aaPanel host.**
 
 After operator review, create an explicit lab marker on **the lab VPS only**:
 
 ```bash
-sudo install -d -m 0700 /etc/quangit
-printf 'QUANGIT_STANDALONE_LAB_ONLY=1\n' | sudo tee /etc/quangit/standalone-lab.marker >/dev/null
-sudo chmod 0600 /etc/quangit/standalone-lab.marker
+sudo install -d -m 0700 /etc/ismd5
+printf 'ISMD5_STANDALONE_LAB_ONLY=1\n' | sudo tee /etc/ismd5/standalone-lab.marker >/dev/null
+sudo chmod 0600 /etc/ismd5/standalone-lab.marker
 ```
 
 Invoke the lab executor using the independently trusted 40-character release SHA. Replace the example domain and paths:
@@ -44,10 +44,10 @@ The operator must verify the Compose application image really came from the inte
 
 ## State and recovery
 
-- `/srv/quangit-standalone/owner.json`: installation identity, project, release SHA.
-- `/srv/quangit-standalone/state.json`: `prepared`, `installing`, `ready-local` or `failed`, step and generic error code. Never contains passwords/JWT.
-- `/srv/quangit-standalone/compose.json`: pinned Compose, secrets under mode `0600`, directories mode `0700`.
-- `/srv/quangit-standalone/nginx/review-only.conf`: **not activated**.
+- `/srv/ismd5-standalone/owner.json`: installation identity, project, release SHA.
+- `/srv/ismd5-standalone/state.json`: `prepared`, `installing`, `ready-local` or `failed`, step and generic error code. Never contains passwords/JWT.
+- `/srv/ismd5-standalone/compose.json`: pinned Compose, secrets under mode `0600`, directories mode `0700`.
+- `/srv/ismd5-standalone/nginx/review-only.conf`: **not activated**.
 
 A failed install **never automatically destroys Mongo/Redis/runtime volumes**. Do not remove a failed directory and rerun as an implicit migration; review Docker logs and the journal in isolation, take backups and use a separate reviewed recovery procedure. No automatic `--resume` / data rollback is claimed.
 

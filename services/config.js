@@ -94,7 +94,9 @@ async function load() {
   for (const item of documents) {
     if (localeStore.isLegacyKey(item.key)) continue;
     if (!/^(?:email_template_|document_template_)/.test(item.key) || !studio.isStored(item.value)) {
-      configs[item.key] = item.value;
+      configs[item.key] = ["app_name", "site_name", "site_title"].includes(item.key)
+        ? require("./brand").displayName(item.value)
+        : item.value;
       continue;
     }
     liveStudio.add(item.key);

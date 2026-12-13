@@ -3,7 +3,7 @@ const http = require("node:http");
 const { installerPublicResponse } = require("../build-center/installer-public");
 const { installerRegistryResponse } = require("../build-center/installer-registry");
 
-function createServer(root = "/srv/quangit-standalone-public") {
+function createServer(root) {
   return http.createServer({ maxHeaderSize: 8192 }, (req, res) => {
     let pathname;
     try {

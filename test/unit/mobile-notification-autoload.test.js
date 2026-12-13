@@ -22,7 +22,7 @@ test("M3.2 dashboard descriptions wrap instead of truncating long text", () => {
 test("notification UI has no manual Load more button and accessible loading status", async () => {
   const template = await ejs.renderFile(path.join(base, "views/themes/default/header/notifications.ejs"), {
     t: key => key,
-    systemData: { dynamicConfig: { site_name: "QuangIT", site_logo: "/logo.svg" } }
+    systemData: { dynamicConfig: { site_name: "ISMD5", site_logo: "/logo.svg" } }
   });
   assert.doesNotMatch(template, /data-notification-more/);
   assert.match(template, /data-notification-loading/);

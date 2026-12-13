@@ -20,7 +20,7 @@ function fixture(t) {
     restore = generateKeyPairSync("ed25519").privateKey;
   const cfg = {
     schema: 1,
-    repositoryId: 1414460988,
+    repositoryId: 78102345,
     labId: "lab1",
     heartbeatPublicKey: h.keyDer(key),
     observerPublicKey: h.keyDer(observer),
@@ -34,7 +34,7 @@ function fixture(t) {
   };
   const c = {
     schema: 1,
-    repositoryId: 1414460988,
+    repositoryId: 78102345,
     enabled: true,
     role: "observer",
     stateDir: dirs.state,
@@ -84,7 +84,7 @@ test("lab cycle requires acknowledged transport and never fabricates delivery", 
   const f = fixture(t),
     c = {
       schema: 1,
-      repositoryId: 1414460988,
+      repositoryId: 78102345,
       role: "lab",
       enabled: true,
       stateDir: f.dirs.state,

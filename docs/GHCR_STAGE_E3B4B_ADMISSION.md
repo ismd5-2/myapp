@@ -13,7 +13,7 @@ The prior E3B4A read-only cutover plan is merged. The **next mandatory security 
 - Checks artifact fields `sha`, `digest`, `build_run_id`, `consumer_run_id`, `preflight_run_id` and **`production_activated:false`** against the independently verified inputs. Rechecks current main at the end; any discrepancy blocks.
 - Emits `admitted=true` only after full verification, and **always emits `activation_authorized=false`**. Does not touch Docker, SSH, Fleet, credentials, production disk, backups or database.
 
-The new GitHub-hosted `ghcr-production-admission.yml` workflow repeats independent exact-main Builder + Consumer verification, checks the **pinned preactivation run**, and uploads `quangit-ghcr-admission-<sha>` artifact containing `admitted:true`, `activation_authorized:false`, `production_activated:false`. It has only `contents: read` and `actions: read` permissions.
+The new GitHub-hosted `ghcr-production-admission.yml` workflow repeats independent exact-main Builder + Consumer verification, checks the **pinned preactivation run**, and uploads `ismd5-ghcr-admission-<sha>` artifact containing `admitted:true`, `activation_authorized:false`, `production_activated:false`. It has only `contents: read` and `actions: read` permissions.
 
 The existing `ghcr-production-certificate.yml` gains a **separate post-success dispatch job** with only `actions: write`. It dispatches this new read-only admission with the exact certificate run ID. The original verifier remains `contents: read` + `actions: read` and is not given write permissions. Neither workflow is attached to `deploy.yml`. The script is excluded from the ordinary source-build changed-file classifier.
 

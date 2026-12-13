@@ -7,6 +7,8 @@ import tempfile
 import unittest
 import zipfile
 
+import repository_fixture  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import private_evidence as evidence
 
@@ -16,7 +18,7 @@ class PrivateEvidenceTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        self.directory = self.root / "quangit-image-release"
+        self.directory = self.root / "ismd5-image-release"
         self.directory.mkdir(mode=0o700)
         self.commit = "a" * 40
         self.env = {

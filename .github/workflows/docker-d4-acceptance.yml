@@ -46,7 +46,7 @@ jobs:
           MONGO_URI: mongodb://127.0.0.1:27017/app_ci
           JWT_SECRET: docker-browser-ci-isolated-secret-only-not-prod
           TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-          APP_NAME: QuangIT Browser Acceptance
+          APP_NAME: ISMD5 Browser Acceptance
           APP_URL: http://localhost:3000
           DOCKER_BROWSER_SCREENSHOTS: "1"
         run: |

@@ -1,4 +1,4 @@
-# Full Admin editors — QUANGIT 1.64.1
+# Full Admin editors — ISMD5 1.64.1
 
 Full Admin is the server-verified `admin` role. Request-local policy removes application content-size/count ceilings from source workspaces and publication batches, custom CSS/JS, safe HTML/layouts/assets, SEO imports/metadata, translations, website/announcement/email/notification text, data-transfer bundles and database document editing. The request context is isolated across users. Delegated accounts retain their previous limits and grants. Admin JSON/form bodies authenticate before the application accepts an unbounded editor payload; CSRF, permissions and recent authentication still apply at the normal routes.
 

@@ -16,20 +16,20 @@ import tempfile
 import time
 
 
-LAB_DIR = Path('/etc/quangit-ci-admission')
+LAB_DIR = Path('/etc/ismd5-ci-admission')
 PROD_KEYS = Path('/root/.ssh/authorized_keys')
 HOST_KEY = Path('/etc/ssh/ssh_host_ed25519_key.pub')
 PROD_HELPER = '/www/server/app-update/setup-ci-observer-ssh.py'
-LAB_HELPER = '/opt/quangit-ci/event-observer/scripts/setup-ci-observer-ssh.py'
+LAB_HELPER = '/opt/ismd5-ci/event-observer/scripts/setup-ci-observer-ssh.py'
 FORCED = ('restrict,command="/usr/bin/timeout --kill-after=5s 185s /usr/bin/php '
           '-d display_errors=0 -d log_errors=0 /www/server/app-update/production-ci-observer.php"')
-MARKER = 'quangit-ci-observer'
-COMMAND = 'quangit-ci-observer-v1'
+MARKER = 'ismd5-ci-observer'
+COMMAND = 'ismd5-ci-observer-v1'
 MAX_INPUT = 4096
 HOST = r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}'
-NGINX_SITE = Path('/etc/nginx/conf.d/quangit-standalone.conf')
+NGINX_SITE = Path('/etc/nginx/conf.d/ismd5-standalone.conf')
 WEBHOOK_PATH = '/github/workflow'
-HTTPS_LOCATION = '''    # QuangIT CI observer webhook
+HTTPS_LOCATION = '''    # ISMD5 CI observer webhook
     location = /github/workflow {
         if ($request_method != POST) { return 405; }
         client_max_body_size 256k;
@@ -286,7 +286,7 @@ def https_ingress(domain, site=NGINX_SITE, activate=reload_nginx, probe=probe_ht
     domain = domain.lower()
     directory(site.parent)
     anchor = 'server {\n    listen 443 ssl;\n    server_name ' + domain + ';\n'
-    with lock(site.parent / '.quangit-ci-observer-nginx.lock'):
+    with lock(site.parent / '.ismd5-ci-observer-nginx.lock'):
         previous = read(site, 65536, forbidden=0o022)
         if previous.count(anchor) != 1:
             raise ValueError('observer_ingress_site_mismatch')

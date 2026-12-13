@@ -1,7 +1,7 @@
 ## Hai kênh phân phối
 
 Khi đưa kênh Cloudflare vào hoạt động, `install.quangit.pro` phục vụ bootstrap,
-client và `latest.json` trên Cloudflare Pages. GitHub Releases tại `ismd5-2/myapp`
+client và `latest.json` trên Cloudflare Pages. GitHub Releases của repo được phép công bố
 phục vụ tám tệp đã ký từ tag `standalone-<commit>`. Kênh Cloudflare dùng GHCR
 public cho app, còn MongoDB và Redis dùng image ghim digest của Docker Hub.
 Kênh VPS có thể phục vụ cả ba image và bản sao công cụ Cosign đã ghim checksum.
@@ -46,16 +46,14 @@ Xem [cài từ gói offline](DISTRIBUTION.md#cài-từ-gói-offline-đã-ký).
 
 ## GitHub repository visibility
 
-Standalone release supports both public and private visibility for repository
-ID `1414460988`. The publisher and online installer still require separate
-Sigstore proofs for the app and ZIP. Current releases use `ismd5-2/myapp`.
-Existing `ismd5/myapp` and `isbase64/myapp` releases keep their original
-issuer. See [evidence transport and publisher setup](GITHUB_PRIVATE_RELEASE.md).
+Standalone works with public and private repositories. The authenticated publisher
+statement and the two Sigstore proofs establish the repository identity and exact
+artifacts independently of the machine running the installer. Keep existing
+issuer names in historical evidence. See [publisher setup](GITHUB_PRIVATE_RELEASE.md).
 
-## Private repository release update — 2026-11-04
+## Release verification
 
-The owner keeps the repository private on its current plan. The publication
-candidate uses externally signed short-lived permits and public Sigstore
+The publication candidate uses externally signed short-lived permits and public Sigstore
 image/ZIP provenance; private-repository Required reviewers and GitHub artifact
 attestation APIs are not required. The original administrative enable,
 manual/current-main, exact-source and independent publisher checks remain.
@@ -63,7 +61,7 @@ See [GitHub configuration](GITHUB_PRIVATE_RELEASE.md). Historical references
 below to the unavailable environment-review lane describe the earlier design.
 
 Use `--distribution-host lab.quangit.pro` for the reviewed lab transport during
-quangit2 maintenance. The bootstrap and Python client accept only that host or
+ismd52 maintenance. The bootstrap and Python client accept only that host or
 the default `test.quangit.pro`; both retain the same independently pinned key
 and all provenance checks. Signed app mirrors may use either approved host at
 the identical original digest. The standalone read-only distribution service
@@ -90,7 +88,7 @@ completed run ID in `artifact_run` to verify and publish the existing artifact.
 # Public terminal installation
 
 The active lab entry point is `https://lab.quangit.pro/install.sh` while
-quangit2/test.quangit.pro is under maintenance. Select this transport explicitly
+ismd52/test.quangit.pro is under maintenance. Select this transport explicitly
 with `--distribution-host lab.quangit.pro`. The user
 downloads one small script and runs it; no Git checkout or manual ZIP extraction
 is required. The bootstrap downloads a checksum-pinned client, verifies the
@@ -108,7 +106,7 @@ The existing native lab app remains on `6c66c04`, with its two users and nine
 volumes retained; activating the download channel does not upgrade that app.
 See [measured evidence](LAB_ACCEPTANCE_2026-11-10.md).
 
-The source repository has immutable ID `1414460988`.
+The release is bound to the immutable repository ID supplied by GitHub.
 Publication remains manual/main-only with the independently signed permit and
 separate app/installer Sigstore proofs. The original bootstrap default remains
 `test.quangit.pro`; during its maintenance use the explicit lab transport below.
@@ -150,7 +148,7 @@ requires a descendant Git commit, an independently verified image, a verified
 backup and compatible database images and migration files. It replaces only the
 app container. An interrupted switch is rolled back on the next run. Review a
 failed release before retrying it. Pause local updates with
-`systemctl disable --now quangit-standalone-update.timer`.
+`systemctl disable --now ismd5-standalone-update.timer`.
 An unavailable or unverified release exits 3 before host-service changes. Download
 TLS verification is always enabled. The example's aaPanel `ipssl` option is not
 implemented; this installer uses a DNS hostname and a CA-verified certificate.
@@ -184,7 +182,7 @@ It collects no administrator fields or password. The session then:
    the app hostname and the public Cloudflare IPv4/IPv6 list after installation
    and every six hours. For a hostname resolving entirely to Cloudflare, Nginx
    uses `CF-Connecting-IP` only from those proxy networks and passes the
-   resolved client IP to QuangIT. Direct DNS uses the connection address.
+   resolved client IP to ISMD5. Direct DNS uses the connection address.
 6. Prints the HTTPS `/setup` URL. The user creates the first administrator in
    the browser, using the existing form, CSRF/origin checks and setup protections.
 
@@ -211,9 +209,9 @@ paths and these release files below a 40-character commit path:
 - image-receipt.json, release.zip;
 - app-manifest.json, attestation.jsonl, installer-attestation.jsonl.
 
-Root: `/srv/quangit-standalone-public`, root-owned 0755 with public files 0644.
+Root: `/srv/ismd5-standalone-public`, root-owned 0755 with public files 0644.
 The separate digest-only registry supports GET/HEAD for `/v2/` and
-`/v2/quangit-standalone/{manifests,blobs}/sha256:<64hex>`. It reads only registered,
+`/v2/ismd5-standalone/{manifests,blobs}/sha256:<64hex>`. It reads only registered,
 fully hash-verified OCI content. No catalog, tag listing, writes, arbitrary paths,
 symlinks, account data or private signing files are exposed. Existing Build
 Center accounts, APKs, uploads, catalogs and private downloads keep their auth.
@@ -232,7 +230,7 @@ portable provenance bundles. The verifier enforces repo, signer workflow,
 source commit, main ref, private GitHub Sigstore trust and GitHub-hosted runner.
 
 The dedicated signer lives at
-`quangpro:/var/lib/quangit-standalone-publisher/signing-v1/`.
+`quangpro:/var/lib/ismd5-standalone-publisher/signing-v1/`.
 Private key remains 0600, outside Git, CI, packages and public storage. Initial
 DER SPKI pin, obtained through the separate management channel:
 
@@ -277,13 +275,13 @@ passing a full matrix.
 
 ## Phát hành từ main và tự cập nhật VPS
 
-Khi biến repo `QUANGIT_STANDALONE_AUTO_RELEASE_ENABLED` được bật, workflow
+Khi biến repo `ISMD5_STANDALONE_AUTO_RELEASE_ENABLED` được bật, workflow
 **Standalone main release readiness** xác minh Fast CI và Lab của đúng commit.
 Máy publisher dùng lệnh `channel_rollout.py ... poll` dưới khóa riêng để lấy
 yêu cầu đã đạt, cấp permit Ed25519 cục bộ và dispatch workflow phát hành có sẵn.
 Bộ điều phối tải artifact của đúng lượt, đối chiếu bản Git sạch trên publisher,
 xác minh hai chứng thực Sigstore rồi ký và staging ZIP cùng OCI digest. Giữ
-`QUANGIT_STANDALONE_RELEASE_ENABLED` và khóa độc lập của publisher theo chính
+`ISMD5_STANDALONE_RELEASE_ENABLED` và khóa độc lập của publisher theo chính
 sách phát hành. GitHub Actions chỉ nhận permit ngắn hạn.
 
 Bước kiểm thử cài mới dùng một VPS sạch đã được duyệt. Trên máy thử, chạy

@@ -37,13 +37,13 @@ jobs:
   validate:
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-      github.repository_id == (vars.QUANGIT_PRODUCTION_REPOSITORY_ID || '1414460988')
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
       - name: Verify profile and exact workflow source
         env:
-          APPROVED_REPOSITORY_ID: ${{ vars.QUANGIT_PRODUCTION_REPOSITORY_ID }}
+          APPROVED_REPOSITORY_ID: ${{ (vars.ISMD5_PRODUCTION_REPOSITORY_ID || vars.QUANGIT_PRODUCTION_REPOSITORY_ID) }}
           REQUESTED_REPOSITORY_ID: ${{ inputs.repository_id }}
           CANDIDATE: ${{ inputs.profile }}
           TARGET_SHA: ${{ inputs.sha }}
@@ -60,12 +60,13 @@ jobs:
               "$REQUESTED_REPOSITORY_ID" == "$APPROVED_REPOSITORY_ID" &&
               -n "$OPERATION_ID" ]]
           else
-            [[ "$GITHUB_REPOSITORY_ID" == 1414460988 && -z "$REQUESTED_REPOSITORY_ID" ]]
+            [[ "$GITHUB_REPOSITORY_ID" =~ ^[1-9][0-9]{0,15}$ &&
+              ( -z "$REQUESTED_REPOSITORY_ID" || ( "$REQUESTED_REPOSITORY_ID" == "$GITHUB_REPOSITORY_ID" && -n "$OPERATION_ID" ) ) ]]
           fi
           if [[ "$PRIVATE_REPOSITORY" == true ]]; then
-            [[ "$CANDIDATE" =~ ^QUANGIT_PROD_[A-F0-9]{16}_$ ]]
+            [[ "$CANDIDATE" =~ ^(ISMD5|QUANGIT)_PROD_[A-F0-9]{16}_$ ]]
           else
-            [[ "$PRIVATE_REPOSITORY" == false && "$CANDIDATE" =~ ^QUANGIT_PROD_PUBLIC_[A-F0-9]{16}_$ ]]
+            [[ "$PRIVATE_REPOSITORY" == false && "$CANDIDATE" =~ ^(ISMD5|QUANGIT)_PROD_PUBLIC_[A-F0-9]{16}_$ ]]
           fi
           if [[ -n "$OPERATION_ID" ]]; then
             [[ "$OPERATION_ID" =~ ^[a-f0-9]{32}$ && "$CREDENTIAL_DIGEST" =~ ^[a-f0-9]{64}$ ]]
@@ -76,7 +77,7 @@ jobs:
           repo="repos/$GITHUB_REPOSITORY"
           observed=$(gh api "$repo" --jq '[.id, .full_name, .private] | @tsv')
           [[ "$observed" == "$GITHUB_REPOSITORY_ID"$'\t'"$GITHUB_REPOSITORY"$'\t'"$PRIVATE_REPOSITORY" ]]
-          if [[ -n "$APPROVED_REPOSITORY_ID" ]]; then
+          if [[ -n "$APPROVED_REPOSITORY_ID" || -n "$REQUESTED_REPOSITORY_ID" ]]; then
             main_sha=$(gh api "$repo/branches/main" --jq 'select(.name == "main" and .protected == true) | .commit.sha')
           else
             main_sha=$(gh api "$repo/git/ref/heads/main" --jq .object.sha)
@@ -89,9 +90,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     env: &connection_env
-      QUANGIT_EXPECTED_DEPLOY_HOSTNAME: ip-172-31-31-107
-      QUANGIT_PRODUCTION_APP_DIR: /www/wwwroot/quangit.pro
-      QUANGIT_AWS_SSH_FINGERPRINT: SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo
+      ISMD5_EXPECTED_DEPLOY_HOSTNAME: ip-172-31-31-107
+      ISMD5_PRODUCTION_APP_DIR: /www/wwwroot/quangit.pro
+      ISMD5_AWS_SSH_FINGERPRINT: SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo
     steps: &connection_steps
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -132,7 +133,7 @@ jobs:
           username: ${{ secrets[format('{0}SERVER_USER', inputs.profile)] }}
           key: ${{ secrets[format('{0}SERVER_SSH_KEY', inputs.profile)] }}
           port: ${{ secrets[format('{0}SERVER_PORT', inputs.profile)] }}
-          fingerprint: ${{ env.QUANGIT_AWS_SSH_FINGERPRINT }}
+          fingerprint: ${{ env.ISMD5_AWS_SSH_FINGERPRINT }}
           command_timeout: 15s
           script: |
             set -eu
@@ -144,6 +145,6 @@ jobs:
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 4
-    environment: quangit-production-public
+    environment: ${{ (startsWith(inputs.profile, 'QUANGIT_PROD_PUBLIC_') || vars.ISMD5_PUBLIC_ENVIRONMENT == 'quangit-production-public') && 'quangit-production-public' || 'ismd5-production-public' }}
     env: *connection_env
     steps: *connection_steps

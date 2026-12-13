@@ -102,8 +102,8 @@ function patchWorker(string $id): void {
     $lock = fopen(patchDir() . '/worker.lock', 'c'); chmod(patchDir() . '/worker.lock', 0600);
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) throw new RuntimeException('patch_busy');
     $deployLock = fopen(defined('PATCH_DEPLOY_LOCK') ? PATCH_DEPLOY_LOCK : '/tmp/quangit-deploy.lock', 'c');
-    $dir = patchDir() . '/' . $id; $tree = $dir . '/worktree'; $container = 'quangit-ai-patch-' . $id;
-    $image = 'quangit-ai-patch-runner:' . $id; $baseTag = 'quangit-ai-patch-base:' . $id;
+    $dir = patchDir() . '/' . $id; $tree = $dir . '/worktree'; $container = 'ismd5-ai-patch-' . $id;
+    $image = 'ismd5-ai-patch-runner:' . $id; $baseTag = 'ismd5-ai-patch-base:' . $id;
     $log = patchDir() . '/' . $id . '.checks.log'; $branch = 'ai/repair-' . $id;
     try {
         if (!$deployLock || !flock($deployLock, LOCK_EX | LOCK_NB)) throw new RuntimeException('patch_deploy_busy');
@@ -123,7 +123,7 @@ function patchWorker(string $id): void {
         patchCommand(array_merge($git, ['diff', '--check']), $tree);
         $names = array_column($body['files'], 'path');
         patchCommand(array_merge($git, ['add', '--'], $names), $tree);
-        patchCommand(array_merge($git, ['-c', 'user.name=QuangIT AI', '-c', 'user.email=ai@localhost',
+        patchCommand(array_merge($git, ['-c', 'user.name=ISMD5 AI', '-c', 'user.email=ai@localhost',
             'commit', '-m', 'fix: AI repair ' . $id]), $tree);
         $head = patchCommand(array_merge($git, ['rev-parse', 'HEAD']), $tree);
         $state['headSha'] = $head; $state['branch'] = $branch; patchWrite($receipt, $state);
@@ -137,7 +137,7 @@ function patchWorker(string $id): void {
         patchCommand(['timeout', '600', 'docker', 'build', '--memory=512m', '-t', $image, $dir . '/runner'], APP_DIR, $log);
         $syntax = implode(' && ', array_map(static function (string $name): string { return 'node --check ' . escapeshellarg($name); }, $names));
         $format = 'node /app/node_modules/prettier/bin/prettier.cjs --check ' . implode(' ', array_map('escapeshellarg', $names));
-        $boundary = 'set -eu; test "$(id -u)" = 1000; test ! -S /var/run/docker.sock; test ! -e /run/secrets/system_update_key; test ! -e /www/server/app-update/github-token; if touch /app/.quangit-ai-write-probe 2>/dev/null; then exit 1; fi; node -e ' . escapeshellarg('if(Object.keys(require("os").networkInterfaces()).some(x=>x!=="lo"))process.exit(1)') . '; echo PATCH_SANDBOX_BOUNDARIES_PASS; ';
+        $boundary = 'set -eu; test "$(id -u)" = 1000; test ! -S /var/run/docker.sock; test ! -e /run/secrets/system_update_key; test ! -e /www/server/app-update/github-token; if touch /app/.ismd5-ai-write-probe 2>/dev/null; then exit 1; fi; node -e ' . escapeshellarg('if(Object.keys(require("os").networkInterfaces()).some(x=>x!=="lo"))process.exit(1)') . '; echo PATCH_SANDBOX_BOUNDARIES_PASS; ';
         $script = $boundary . 'cp -R /source/. /workspace/; rm -f /workspace/.git; ln -s /app/node_modules /workspace/node_modules; cd /workspace; git init -q; git config user.name Fixture; git config user.email fixture@localhost; git add -A; git commit -qm snapshot; ' . $syntax . '; ' . $format . '; node scripts/check-project.js; node scripts/release-hygiene.js; node --test --test-concurrency=1 test/unit/*.test.js';
         patchCommand(['timeout', '600', 'docker', 'run', '--rm', '--name', $container, '--network=none', '--read-only',
             '--user=1000:1000', '--log-driver=none', '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pids-limit=128',

@@ -8,7 +8,7 @@ const ISSUER = "https://token.actions.githubusercontent.com";
 const AUDIENCE =
   process.env.CI_LIVE_AUDIENCE ||
   new URL("/api/system/ci-progress", process.env.APP_URL || "http://localhost:3000").href;
-const REPOSITORY_ID = "1414460988";
+const repositories = require("./githubRepository");
 let cache = null;
 let keyRequest = null;
 async function keys() {
@@ -31,7 +31,7 @@ async function keys() {
     });
   return keyRequest;
 }
-function claims(token, jwks, sha) {
+function claims(token, jwks, sha, source = repositories.configured()) {
   if (typeof token !== "string" || token.length > 16384) throw Error("invalid_oidc");
   const header = jwt.decode(token, { complete: true })?.header;
   if (header?.alg !== "RS256" || typeof header.kid !== "string") throw Error("invalid_oidc");
@@ -49,7 +49,10 @@ function claims(token, jwks, sha) {
     !Number.isFinite(value.iat) ||
     typeof value.repository !== "string" ||
     !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(value.repository) ||
-    value.repository_id !== REPOSITORY_ID ||
+    !source ||
+    value.repository_id !== String(source.repositoryId) ||
+    (source.ownerId && value.repository_owner_id !== String(source.ownerId)) ||
+    (source.visibility && value.repository_visibility !== source.visibility) ||
     value.workflow_ref !== value.repository + "/.github/workflows/full-ci.yml@refs/heads/main" ||
     value.ref !== "refs/heads/main" ||
     value.event_name !== "workflow_dispatch" ||
@@ -97,12 +100,22 @@ async function receive(req) {
   if (!/^Bearer [A-Za-z0-9_.-]+$/.test(req.get("authorization") || "")) throw new AppError(401, "errors.unauthorized");
   let signed;
   try {
-    signed = claims(String(req.get("authorization") || "").replace(/^Bearer /, ""), await keys(), sha);
+    signed = claims(
+      String(req.get("authorization") || "").replace(/^Bearer /, ""),
+      await keys(),
+      sha,
+      await repositories.current()
+    );
   } catch {
     throw new AppError(401, "errors.unauthorized");
   }
   await Model.init();
-  const query = { sha, runId: signed.run_id, attempt: Number(signed.run_attempt) };
+  const query = {
+    repositoryId: Number(signed.repository_id),
+    sha,
+    runId: signed.run_id,
+    attempt: Number(signed.run_attempt)
+  };
   try {
     await Model.updateOne(
       query,
@@ -142,7 +155,10 @@ async function receive(req) {
 }
 async function snapshot(fullCi) {
   if (!fullCi?.runId || !fullCi.sha) return null;
+  const source = await repositories.current();
+  if (!source || (fullCi.repositoryId && Number(fullCi.repositoryId) !== source.repositoryId)) return null;
   const data = await Model.findOne({
+    repositoryId: source.repositoryId,
     sha: fullCi.sha,
     runId: String(fullCi.runId),
     attempt: fullCi.attempt || 1,

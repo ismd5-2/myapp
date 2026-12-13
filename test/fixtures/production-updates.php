@@ -29,8 +29,8 @@ function mustFail(string $reason, callable $call): void
     }
 }
 
-putenv('UPDATE_GITHUB_REPOSITORY=issha3/myapp');
-must(productionRepository() === 'issha3/myapp');
+putenv('UPDATE_GITHUB_REPOSITORY=former-dev/widget');
+must(productionRepository() === 'former-dev/widget');
 putenv('UPDATE_GITHUB_REPOSITORY');
 
 $sha = str_repeat('a', 40);
@@ -42,36 +42,36 @@ $run = [
     'head_sha' => str_repeat('b', 40), 'status' => 'in_progress', 'conclusion' => null,
     'created_at' => '2026-01-01T12:00:00Z', 'run_started_at' => '2026-01-01T12:01:00Z',
 ];
-$status = productionRun($run, 'deploy', 'issmd5/myapp');
+$status = productionRun($run, 'deploy', 'sample-team/widget');
 must($status['sha'] === $sha && $status['correlation'] === $request && $status['attempt'] === 2);
 must($status['startedAt'] === $run['run_started_at']);
-must(productionRun(array_replace($run, ['repository' => ['id' => 9]]), 'deploy', 'issmd5/myapp') === null);
-must(productionRun(array_replace($run, ['head_branch' => 'test']), 'deploy', 'issmd5/myapp') === null);
-$reservation = ['correlation' => $request, 'sha' => $sha, 'repository' => 'issmd5/myapp', 'requested' => time()];
+must(productionRun(array_replace($run, ['repository' => ['id' => 9]]), 'deploy', 'sample-team/widget') === null);
+must(productionRun(array_replace($run, ['head_branch' => 'test']), 'deploy', 'sample-team/widget') === null);
+$reservation = ['correlation' => $request, 'sha' => $sha, 'repository' => 'sample-team/widget', 'requested' => time()];
 must(productionPending($reservation, [$status]) === null);
 must(productionPending($reservation, [])['status'] === 'requested');
 must(productionPending(array_replace($reservation, ['requested' => time() - 900]), [])['status'] === 'dispatch_not_found');
-must(productionPending(array_replace($reservation, ['repository' => 'isrsa/myapp']), []) === null);
+must(productionPending(array_replace($reservation, ['repository' => 'past-team/widget']), []) === null);
 
 $newId = 987654321;
 $metadata = ['id' => $newId, 'full_name' => 'example-owner/release', 'private' => true,
     'visibility' => 'private', 'default_branch' => 'main', 'fork' => false, 'archived' => false,
     'owner' => ['id' => 765, 'login' => 'example-owner', 'type' => 'Organization']];
 $identity = releaseEvidenceRepositoryMetadata($metadata);
-$activeProfile = 'QUANGIT_PROD_DDDDDDDDDDDDDDDD_';
+$activeProfile = 'ISMD5_PROD_DDDDDDDDDDDDDDDD_';
 $active = ['activeRepositoryId' => $newId, 'activeRepository' => $metadata['full_name'],
     'activeProfile' => $activeProfile, 'revision' => 8, 'activeSource' => $identity,
     'activeConnection' => ['repositoryId' => (string) $newId, 'repository' => $metadata['full_name'],
         'profile' => $activeProfile, 'revision' => 7, 'connectionSha' => $sha, 'runId' => 624, 'attempt' => 2],
     'repository' => 'pending-owner/next', 'repositoryId' => 123, 'status' => 'checking'];
-$source = releaseEvidenceSelectSource($active, 'old-owner/myapp');
+$source = releaseEvidenceSelectSource($active, 'old-owner/widget');
 must($source === $identity + ['revision' => 7]);
-must(releaseEvidenceSelectSource(array_diff_key($active, ['activeSource' => true]), 'old-owner/myapp')['repositoryId'] === 0);
+must(releaseEvidenceSelectSource(array_diff_key($active, ['activeSource' => true]), 'old-owner/widget')['repositoryId'] === 0);
 must(releaseEvidenceSelectSource(array_replace($active, ['activeConnection' => ['repositoryId' => '1']]), '')['repositoryId'] === 0);
 must(productionRequireRepository($metadata, $source['repository'], source: $source) === false);
 foreach ([true, false] as $private) {
     $repo = array_replace($metadata, ['private' => $private, 'visibility' => $private ? 'private' : 'public']);
-    $prefix = $private ? $activeProfile : 'QUANGIT_PROD_PUBLIC_DDDDDDDDDDDDDDDD_';
+    $prefix = $private ? $activeProfile : 'ISMD5_PROD_PUBLIC_DDDDDDDDDDDDDDDD_';
     $state = array_replace($active, [
         'status' => 'active', 'repository' => $repo['full_name'], 'repositoryId' => $repo['id'],
         'activeSource' => releaseEvidenceRepositoryMetadata($repo), 'activeProfile' => $prefix, 'candidate' => $prefix,
@@ -108,7 +108,7 @@ must(productionPending($newReservation, [$status], $source)['status'] === 'reque
 must(productionPending($newReservation, [$observed], $source) === null);
 must(productionPending(array_replace($newReservation, ['repositoryId' => PRODUCTION_REPOSITORY_ID]), [], $source) === null);
 
-$profile = 'QUANGIT_PROD_0123456789ABCDEF_';
+$profile = 'ISMD5_PROD_0123456789ABCDEF_';
 $candidate = ['candidate' => $profile, 'sha' => $sha];
 $connection = array_replace($run, [
     'display_title' => 'Connection check ' . $profile . ' ' . $sha,
@@ -121,7 +121,7 @@ $operationRun=$connection; $operationRun['display_title'].=' '.str_repeat('f',32
 must(productionConnectionRun($operationCandidate,fn()=>[$operationRun])['id']===124);
 must(productionConnectionRun($candidate, fn () => [array_replace($connection, ['head_sha' => str_repeat('b', 40)])]) === null);
 foreach ([true, false] as $private) {
-    $prefix = $private ? $profile : 'QUANGIT_PROD_PUBLIC_0123456789ABCDEF_';
+    $prefix = $private ? $profile : 'ISMD5_PROD_PUBLIC_0123456789ABCDEF_';
     $repo = ['id' => $newId, 'full_name' => $metadata['full_name'], 'private' => $private];
     $scoped = ['repositoryId' => $newId, 'repository' => $repo['full_name'], 'candidate' => $prefix, 'sha' => $sha,
         'operationId' => str_repeat('f', 32), 'configDigest' => str_repeat('e', 64)];
@@ -160,61 +160,61 @@ foreach ([true, false] as $private) {
     $stale = $observe([$validate, array_replace($verify, ['run_attempt' => 1])]);
     must(!$stale['verified'] && $stale['jobsError']['reason'] === 'connection_attempt_mismatch');
 }
-must(productionRepoPath('issmd5/myapp') === '/repos/issmd5/myapp');
-$candidate = ['id' => PRODUCTION_REPOSITORY_ID, 'private' => true, 'default_branch' => 'main', 'full_name' => 'issmd5/myapp'];
-productionRequireRepository($candidate, 'issmd5/myapp');
+must(productionRepoPath('sample-team/widget') === '/repos/sample-team/widget');
+$candidate = ['id' => PRODUCTION_REPOSITORY_ID, 'private' => true, 'default_branch' => 'main', 'full_name' => 'sample-team/widget'];
+productionRequireRepository($candidate, 'sample-team/widget');
 $renamed = array_replace($candidate, ['full_name' => 'new-owner/renamed']);
 must(productionRepoPath('new-owner/renamed') === '/repos/new-owner/renamed');
 productionRequireRepository($renamed, 'new-owner/renamed');
 $public = [
     'id' => PRODUCTION_REPOSITORY_ID, 'private' => false, 'visibility' => 'public',
-    'default_branch' => 'main', 'full_name' => 'ismd5-2/myapp', 'fork' => false, 'archived' => false,
-    'owner' => ['id' => 362780920, 'login' => 'ismd5-2', 'type' => 'User'],
+    'default_branch' => 'main', 'full_name' => 'sample-team/widget', 'fork' => false, 'archived' => false,
+    'owner' => ['id' => 540987, 'login' => 'sample-team', 'type' => 'User'],
 ];
-must(productionRequireRepository($public, 'ismd5-2/myapp'));
-mustFail('repository_not_private', fn () => productionRequireRepository($public, 'ismd5-2/myapp', false));
+must(productionRequireRepository($public, 'sample-team/widget'));
+mustFail('repository_not_private', fn () => productionRequireRepository($public, 'sample-team/widget', false));
 foreach ([['fork' => true], ['archived' => true], ['visibility' => 'internal'], ['owner' => ['id' => 42]]] as $change) {
-    mustFail('repository_not_approved', fn () => productionRequireRepository(array_replace($public, $change), 'ismd5-2/myapp'));
+    mustFail('repository_not_approved', fn () => productionRequireRepository(array_replace($public, $change), 'sample-team/widget'));
 }
-must(productionCanonicalRepository(fn () => $public) === 'ismd5-2/myapp');
-must(productionProfile('QUANGIT_PROD_PUBLIC_0123456789ABCDEF_'));
-must(!productionProfile('QUANGIT_PROD_PUBLIC_0123456789abcdef_'));
+must(productionCanonicalRepository(fn () => $public) === 'sample-team/widget');
+must(productionProfile('ISMD5_PROD_PUBLIC_0123456789ABCDEF_'));
+must(!productionProfile('ISMD5_PROD_PUBLIC_0123456789abcdef_'));
 $mainProtected = true;
 $branchPolicy = ['name' => 'main', 'type' => 'branch'];
 $environmentApi = static function (string $step, string $method, string $path) use (&$mainProtected, &$branchPolicy): array {
     must($step === 'verify_public_environment' && $method === 'GET');
     return match ($path) {
-        '/repos/ismd5-2/myapp/environments/quangit-production-public' => [
+        '/repos/sample-team/widget/environments/ismd5-production-public' => [
             'name' => PRODUCTION_PUBLIC_ENVIRONMENT,
             'deployment_branch_policy' => ['protected_branches' => false, 'custom_branch_policies' => true],
         ],
-        '/repos/ismd5-2/myapp/environments/quangit-production-public/deployment-branch-policies?per_page=2' =>
+        '/repos/sample-team/widget/environments/ismd5-production-public/deployment-branch-policies?per_page=2' =>
             ['total_count' => 1, 'branch_policies' => [$branchPolicy]],
-        '/repos/ismd5-2/myapp/branches/main' => ['protected' => $mainProtected],
+        '/repos/sample-team/widget/branches/main' => ['protected' => $mainProtected],
         default => throw new LogicException('Unexpected environment request'),
     };
 };
-productionCheckPublicEnvironment($environmentApi, '/repos/ismd5-2/myapp');
+productionCheckPublicEnvironment($environmentApi, '/repos/sample-team/widget');
 $mainProtected = false;
-mustFail('public_environment_policy_required', fn () => productionCheckPublicEnvironment($environmentApi, '/repos/ismd5-2/myapp'));
+mustFail('public_environment_policy_required', fn () => productionCheckPublicEnvironment($environmentApi, '/repos/sample-team/widget'));
 $mainProtected = true;
 $branchPolicy['type'] = 'tag';
-mustFail('public_environment_policy_required', fn () => productionCheckPublicEnvironment($environmentApi, '/repos/ismd5-2/myapp'));
+mustFail('public_environment_policy_required', fn () => productionCheckPublicEnvironment($environmentApi, '/repos/sample-team/widget'));
 foreach ([
     [['id' => 9], 'repository_id_mismatch'],
     [['private' => false], 'repository_not_approved'],
-    [['full_name' => 'old-owner/myapp'], 'repository_name_mismatch'],
+    [['full_name' => 'old-owner/widget'], 'repository_name_mismatch'],
     [['default_branch' => 'develop'], 'repository_default_branch_mismatch'],
 ] as [$change, $reason]) {
     try {
-        productionRequireRepository(array_replace($candidate, $change), 'issmd5/myapp');
+        productionRequireRepository(array_replace($candidate, $change), 'sample-team/widget');
         throw new LogicException('Wrong production repository accepted');
     } catch (ProductionUpdateFailure $error) {
         must($error->step === 'verify_repository' && $error->reason === $reason);
     }
 }
 try {
-    productionRepoPath('other/myapp?private=true');
+    productionRepoPath('other/widget?private=true');
     throw new LogicException('Unapproved repository accepted');
 } catch (ProductionUpdateFailure $error) {
     must($error->step === 'verify_repository' && $error->reason === 'invalid_repository');
@@ -245,7 +245,7 @@ try {
     must($error->getMessage() === 'invalid_release_actions_access');
 }
 
-$canonical = 'new-owner/myapp';
+$canonical = 'new-owner/widget';
 $expectedRepo = $canonical;
 $info = ['id' => PRODUCTION_REPOSITORY_ID, 'private' => true, 'default_branch' => 'main', 'full_name' => $canonical];
 foreach ([
@@ -258,8 +258,8 @@ foreach ([
     unset($change['reason']);
     mustFail($reason, static fn () => productionCanonicalRepository(static fn () => array_replace($info, $change)));
 }
-must(productionGithubEndpoint('/repositories/1414460988') === 'https://api.github.com/repositories/1414460988');
-mustFail('invalid_repository', static fn () => productionGithubEndpoint('//untrusted.invalid/repositories/1414460988'));
+must(productionGithubEndpoint('/repositories/78102345') === 'https://api.github.com/repositories/78102345');
+mustFail('invalid_repository', static fn () => productionGithubEndpoint('//untrusted.invalid/repositories/78102345'));
 mustFail('repository_name_mismatch', static fn () => productionGithubResponse(
     'verify_repository', 301, '{"location":"https://untrusted.invalid"}'
 ));
@@ -285,10 +285,10 @@ $isolatedJob = false;
 $runState = null;
 $mainSha = $sha;
 $mainReadsBeforeDrift = null;
-$remoteProfile = 'QUANGIT_PROD_AAAAAAAAAAAAAAAA_';
+$remoteProfile = 'ISMD5_PROD_AAAAAAAAAAAAAAAA_';
 $checkDigest = false;
 $previousProfile = $remoteProfile;
-$requested = 'old-owner/myapp';
+$requested = 'old-owner/widget';
 $api = static function (string $step, string $method, string $path, ?array $body = null) use (
     &$canonical, &$info, &$mainSha, &$runState, &$lostDispatchResponse, &$activeRelease, &$jobsError,
     &$mismatchAttempt, &$jobsEmpty, &$isolatedJob, &$remoteProfile, &$dispatchCount, &$variableWrites, $environmentApi,
@@ -449,7 +449,7 @@ try {
     $expired = array_replace($saved, ['requested' => time() - PRODUCTION_CANDIDATE_TTL]);
     must(productionSetupEnvelope($expired, $readOnly)['setup']['status'] === 'expired');
     must(productionSetupEnvelope($expired, $readOnly)['setup']['activeProfile'] === $previousProfile);
-    $canonical = 'moved-again/myapp';
+    $canonical = 'moved-again/widget';
     must(productionSetupEnvelope($saved, $readOnly)['setup']['activationReason'] === 'repository_name_mismatch');
     mustFail('repository_name_mismatch', static fn () => productionProvisionActivate($expectedRepo, $profile, $api, $origin,
         directory: $directory));
@@ -525,6 +525,7 @@ try {
         $canonical, $publicProfile, $api, $origin, directory: $directory));
     $isolatedJob = true;
     $info['private'] = true;
+    $info['visibility'] = 'private';
     mustFail('repository_visibility_changed', static fn () => productionProvisionActivate(
         $canonical, $publicProfile, $api, $origin, directory: $directory));
     $info = $public;
@@ -549,7 +550,7 @@ try {
         $info = $isPublic ? $public : $candidate;
         $canonical = $info['full_name'];
         $isolatedJob = $isPublic;
-        $prefix = $isPublic ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'QUANGIT_PROD_';
+        $prefix = $isPublic ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'ISMD5_PROD_';
         $current = $prefix . str_repeat('B', 16) . '_';
         $previous = $prefix . str_repeat('C', 16) . '_';
         $remoteProfile = $current;

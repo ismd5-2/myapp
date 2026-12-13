@@ -17,7 +17,11 @@ import shutil
 import subprocess
 import tempfile
 
-REPO=1414460988
+# Also used as a standalone tool in an offline guest.
+_repository_id = os.environ.get("GITHUB_REPOSITORY_ID") or os.environ.get("UPDATE_GITHUB_REPOSITORY_ID", "")
+if not (_repository_id.isascii() and _repository_id.isdecimal() and 0 < len(_repository_id) <= 16 and not _repository_id.startswith("0")):
+    raise ValueError("ldr_repository_context_required")
+REPO = int(_repository_id)
 REPOS={
  "mongo":("https://repo.mongodb.org/apt/ubuntu/","dists/noble/mongodb-org/8.0/","multiverse/binary-amd64/Packages.gz","detached"),
  "redis":("https://packages.redis.io/deb/","dists/noble/","main/binary-amd64/Packages.gz","inline"),

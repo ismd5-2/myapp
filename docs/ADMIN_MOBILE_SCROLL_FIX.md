@@ -1,4 +1,4 @@
-# QuangIT Admin mobile responsive / infinite-scroll 80% (2026-10-14)
+# ISMD5 Admin mobile responsive / infinite-scroll 80% (2026-10-14)
 
 ## Các sửa đổi
 

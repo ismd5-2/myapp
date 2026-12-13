@@ -11,8 +11,8 @@ const sha = "a".repeat(40),
   now = 1800000000;
 const lease = {
   schema: 1,
-  repository_id: 1414460988,
-  label: "quangit-ui-isolated",
+  repository_id: 78102345,
+  label: "ismd5-ui-isolated",
   pr: "7",
   sha,
   base_sha: base,
@@ -45,7 +45,7 @@ test("UI requires a role-specific exact lease; an Admission lease or missing DR 
     assert.equal(selectBackend({ ...env, ...patch }, now, "ui"), "hosted");
   assert.equal(
     selectBackend(
-      { ...env, ADMISSION_LEASE: JSON.stringify({ ...lease, label: "quangit-admission-isolated" }) },
+      { ...env, ADMISSION_LEASE: JSON.stringify({ ...lease, label: "ismd5-admission-isolated" }) },
       now,
       "ui"
     ),
@@ -62,13 +62,13 @@ test("actual UI job matches reserved runner and role, not the Admission job", ()
     runner_id: 26,
     runner_name: e.RUNNER_NAME,
     status: "in_progress",
-    labels: ["quangit-ui-isolated"]
+    labels: ["ismd5-ui-isolated"]
   };
   assert.equal(reservedJob(e, [{ total_count: 1, jobs: [job] }], "ui"), true);
   assert.equal(reservedJob(e, [{ total_count: 1, jobs: [job] }]), false);
   assert.equal(reservedJob(e, [{ total_count: 1, jobs: [{ ...job, runner_id: 25 }] }], "ui"), false);
   assert.equal(
-    reservedJob(e, [{ total_count: 1, jobs: [{ ...job, labels: ["quangit-admission-isolated"] }] }], "ui"),
+    reservedJob(e, [{ total_count: 1, jobs: [{ ...job, labels: ["ismd5-admission-isolated"] }] }], "ui"),
     false
   );
 });
@@ -91,9 +91,9 @@ test("UI preserves hosted DB coverage and runs only seven distinct browser files
   ]);
   assert.deepEqual([...after].sort(), [...before].sort());
   const workflow = fs.readFileSync(path.join(__dirname, "../../.github/workflows/ui-ci.yml"), "utf8");
-  assert.match(workflow, /QUANGIT_UI_RUNNER_LEASE/);
+  assert.match(workflow, /ISMD5_UI_RUNNER_LEASE/);
   assert.match(workflow, /npm ci --offline/);
-  assert.match(workflow, /cat \/etc\/quangit-ci-ui-lock.sha256/);
+  assert.match(workflow, /cat \/etc\/ismd5-ci-ui-lock.sha256/);
   assert.match(workflow, /Verify reserved UI runner identity/);
   assert.match(workflow, /test ! -S \/var\/run\/docker.sock/);
 });

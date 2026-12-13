@@ -13,6 +13,10 @@ permissions:
 concurrency:
   group: android-agent-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
+env:
+  ISMD5_UPDATE_HOST: ${{ vars.ISMD5_UPDATE_HOST }}
+  ISMD5_SITE_HOST: ${{ vars.ISMD5_SITE_HOST }}
+
 jobs:
   transport:
     if: github.event_name == 'workflow_dispatch'

@@ -22,7 +22,7 @@ const base =
   "</div></main>" +
   '<footer data-mobile-bottom-nav style="position:fixed;bottom:0;height:60px;left:0;right:0;background:teal;z-index:200">Footer</footer>' +
   '<div class="page-loader" style="display:none"><div class="app-skeleton-page"><div class="app-skeleton-header"></div><div class="app-skeleton-shell"><div class="app-skeleton-sidebar"></div><div class="app-skeleton-main"></div></div></div></div>' +
-  '<script>window.config={analytics:{enabled:false},site:{theme:"light",name:"QuangIT"}};window.App={t:k=>k,refreshTranslations:async()=>{},confirm:async()=>true,escapeHtml:s=>s};</script><script src="/js/scripts.js"></script></body></html>';
+  '<script>window.config={analytics:{enabled:false},site:{theme:"light",name:"ISMD5"}};window.App={t:k=>k,refreshTranslations:async()=>{},confirm:async()=>true,escapeHtml:s=>s};</script><script src="/js/scripts.js"></script></body></html>';
 const server = http.createServer((req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
   const ajax = req.headers["x-requested-page"] === "ajax";

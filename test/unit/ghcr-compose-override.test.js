@@ -12,17 +12,17 @@ const root = path.resolve(__dirname, "../..");
 const script = path.join(root, "scripts/ci/ghcr-compose-override.sh");
 const sha = "04cd53c5f35562cbe1e31ffc375c37abdd8ba50d";
 const digest = "sha256:f479e144d6da6a53727c486fe2d695e657eab7e94707d981241d36687eccfc90";
-const image = "ghcr.io/isbase64/myapp@" + digest;
+const image = "ghcr.io/example-dev/widget@" + digest;
 
 const run = args =>
   spawnSync("bash", [script, ...args], {
     encoding: "utf8",
-    env: { ...process.env, GITHUB_REPOSITORY: "isbase64/myapp" }
+    env: { ...process.env, GITHUB_REPOSITORY: "example-dev/widget" }
   });
 const goodArgs = out => ["--sha", sha, "--digest", digest, "--output", out];
 
 function withTemp(fn) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-ghcr-overlay-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ismd5-ghcr-overlay-"));
   try {
     return fn(dir);
   } finally {
@@ -47,7 +47,7 @@ test("override pins exactly three application services to the same digest", () =
     assert.equal(fs.statSync(file).mode & 0o777, 0o600);
     const yaml = fs.readFileSync(file, "utf8");
     assert.equal((yaml.match(/build: !reset null/g) || []).length, 2);
-    assert.equal((yaml.match(/    image: ghcr\.io\/isbase64\/myapp@sha256:/g) || []).length, 3);
+    assert.equal((yaml.match(/    image: ghcr\.io\/example-dev\/widget@sha256:/g) || []).length, 3);
     assert.match(yaml, new RegExp(sha));
     assert.match(yaml, /addon-permissions:/);
     assert.match(yaml, /app:/);

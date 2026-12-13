@@ -1,6 +1,6 @@
 # Module Registry / Dependency Health
 
-Module Registry là lớp quan sát runtime chung của QuangIT. Registry không tự restart, enable/disable hay repair module; nhiệm vụ của nó là trả lời nhanh module nào đang hoạt động, module nào bị tắt, module nào degraded và dependency nào gây ra vấn đề.
+Module Registry là lớp quan sát runtime chung của ISMD5. Registry không tự restart, enable/disable hay repair module; nhiệm vụ của nó là trả lời nhanh module nào đang hoạt động, module nào bị tắt, module nào degraded và dependency nào gây ra vấn đề.
 
 ## Trạng thái
 

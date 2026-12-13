@@ -17,8 +17,8 @@ import subprocess
 import sys
 
 SCHEMA = 1
-REPO = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp")
-PROJECT = "quangit-standalone"
+REPO = os.environ.get("GITHUB_REPOSITORY") or os.environ.get("UPDATE_GITHUB_REPOSITORY", "")
+PROJECT = "ismd5-standalone"
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 DOMAIN = re.compile(r"^(?=.{4,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$")
@@ -192,7 +192,7 @@ def verify_evidence(folder: Path, commit: str, key_pin: str) -> dict:
         raise MatrixError("Invalid signed attestation JSON") from exc
     if not isinstance(statement, dict) or data != canonical(statement):
         raise MatrixError("Attestation must use exact canonical JSON bytes")
-    if (statement.get("schemaVersion") != SCHEMA or statement.get("kind") != "quangit-phase13-lab-evidence-v1"
+    if (statement.get("schemaVersion") != SCHEMA or statement.get("kind") != "ismd5-phase13-lab-evidence-v1"
             or statement.get("repository") != REPO or statement.get("commit") != commit
             or statement.get("project") != PROJECT or statement.get("synthetic") is not False
             or statement.get("productionCertified") is not False or statement.get("readyToDeploy") is not False):

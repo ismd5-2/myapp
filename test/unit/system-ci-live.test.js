@@ -9,9 +9,9 @@ test("CI progress verifies RSA signature, audience, expiry, repo/workflow/ref/ru
   const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
   const key = { ...publicKey.export({ format: "jwk" }), kid: "fixture" };
   const values = {
-    repository: "issha4/myapp",
-    repository_id: "1414460988",
-    workflow_ref: "issha4/myapp/.github/workflows/full-ci.yml@refs/heads/main",
+    repository: "previous-user/widget",
+    repository_id: "78102345",
+    workflow_ref: "previous-user/widget/.github/workflows/full-ci.yml@refs/heads/main",
     ref: "refs/heads/main",
     event_name: "workflow_dispatch",
     sha,
@@ -42,9 +42,9 @@ test("CI progress verifies RSA signature, audience, expiry, repo/workflow/ref/ru
   assert.throws(() =>
     live.claims(
       sign({
-        repository: "other/myapp",
+        repository: "other/widget",
         repository_id: "123",
-        workflow_ref: "other/myapp/.github/workflows/full-ci.yml@refs/heads/main"
+        workflow_ref: "other/widget/.github/workflows/full-ci.yml@refs/heads/main"
       }),
       [key],
       sha
@@ -79,4 +79,18 @@ test("CI log packets are bounded, filtered and redact credential-bearing test li
   );
   assert.match(output, /ok 1/);
   assert.doesNotMatch(output, /app private|secret=value|fixture-env-value/);
+});
+
+test("CI progress only goes to the configured HTTPS origin", () => {
+  const origin = "https://ci.example.org",
+    audience = origin + "/api/system/ci-progress";
+  assert.equal(reporter.liveEndpoint(origin, audience), true);
+  for (const value of [
+    undefined,
+    "http://localhost",
+    "https://user@ci.example.org",
+    origin + "/x",
+    "https://other.example.org"
+  ])
+    assert.equal(reporter.liveEndpoint(value, audience), false);
 });

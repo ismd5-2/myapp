@@ -5,8 +5,8 @@ const path = require("node:path");
 
 const services = new Set(["app", "vps-manager", "mongodb", "redis"]);
 const help = "Usage: node scripts/local-ops.js status | ready [EXPECTED_SHA] | logs SERVICE [LINES]";
-const project = path.resolve(process.env.QUANGIT_COMPOSE_DIR || process.cwd());
-const composeFile = process.env.QUANGIT_COMPOSE_FILE;
+const project = path.resolve(process.env.ISMD5_COMPOSE_DIR || process.cwd());
+const composeFile = process.env.ISMD5_COMPOSE_FILE;
 const selection = composeFile ? ["--file", path.resolve(project, composeFile)] : [];
 
 function compose(args) {

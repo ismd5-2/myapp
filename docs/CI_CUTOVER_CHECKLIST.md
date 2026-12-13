@@ -1,5 +1,7 @@
 # CI completion candidate and activation checklist
 
+> Historical record. Names, IDs and visibility below describe the installation at the time of the checks. For a new setup or transfer follow [the current GitHub App guide](ISMD5_REPOSITORY.md).
+
 Baseline: ci/lab-disaster-recovery-plan at 343f96d7fd193bd51e9a7a68968b1798bcca337b.
 LDR is a separate workstream per owner direction. No LDR implementation, R2
 upload, official runner activation, merge to main or production deployment is
@@ -14,7 +16,7 @@ any new automatic routing.
 - `main` tại `e041a9bcd58177173b77551a782db97fd1edf71f`, tree `8e1f65cfaac496308f249f5fe5990258a91ee432`, khác biệt `1/23` commit so với nhánh bàn giao. Phần mới riêng trên main là PR #475 ở `services/systemUpdates.js` và `test/unit/system-updates.test.js`. Đã đối chiếu CI, lab, deploy và build image hiện có của main, cùng attempt 1 và kết luận `success`. [CI](https://github.com/issrsa/myapp/actions/runs/45952987573) · [Lab](https://github.com/issrsa/myapp/actions/runs/45953239263) · [Deploy](https://github.com/issrsa/myapp/actions/runs/45953241953) · [Build image](https://github.com/issrsa/myapp/actions/runs/45953244442)
 - VPS3 `quangpro` còn đủ thư mục migration, final review, validation và Full. `git write-tree` từ index validation ra `c4f8a60d6e1afab2ff66d3c1b03cdb8b951e56b0`. GitHub trả 404 khi đọc tree đó và trả 200 với tree migration `f8a9b36dacad70325fcf905ffb39ade25498e9e2`. Log lịch sử trên VPS xác nhận 211 test, 210 PASS, 1 SKIP, 0 FAIL.
 - So sánh SHA-256 cho thấy lifecycle, queue, reservation, receiver, scheduler và recovery planner trùng bản đã commit. Candidate final review có các thay đổi riêng về xác minh job/runner, scope, manifest và tài liệu migration. Full là nhánh mã riêng. Repo đã đổi owner và các script lifecycle, reconcile, scheduler vẫn ghim slug lịch sử `issbase64/myapp`. Cần đối chiếu canonical binding trước nghiệm thu API và routing mới.
-- Đã lưu bản chụp cục bộ chỉ gồm source trong Git index của final review, các file source CI được chọn của migration/Full và phần tổng kết regression tại `/root/quangit-ci-handover-source.TKNE1A` trên VPS3. Đọc được các archive và `sha256sum -c SHA256SUMS` exit 0. Các thư mục candidate gốc vẫn tồn tại. Bản chụp này phục vụ rà soát source trên VPS3.
+- Đã lưu bản chụp cục bộ chỉ gồm source trong Git index của final review, các file source CI được chọn của migration/Full và phần tổng kết regression tại `/root/ismd5-ci-handover-source.TKNE1A` trên VPS3. Đọc được các archive và `sha256sum -c SHA256SUMS` exit 0. Các thư mục candidate gốc vẫn tồn tại. Bản chụp này phục vụ rà soát source trên VPS3.
 
 ### CI-F02–F04 · Thay đổi đã kiểm thử bằng fixture
 
@@ -24,7 +26,7 @@ any new automatic routing.
 | CI-F03 | So sánh nội dung envelope cùng delivery ID đang chờ. HTTP 409 cho xung đột, giới hạn đọc/body và deadline. Scheduler xác minh chữ ký đối với tên đã publish nếu còn hard link tạm và cách ly envelope lỗi. Fixture loopback và SQLite đã kiểm bad signature, body lỗi/quá cỡ, timeout, spool đầy, symlink, tamper, replay, xung đột và orphan. | Xung đột được đối chiếu khi envelope còn trong spool. Sau khi ack, dedup theo identity receipt. Orphan/quarantine vẫn tính vào sức chứa và cần quy trình retention có review. Cần nghiệm thu service và giao nhận thật. |
 | CI-F04 | Mô phỏng các bước clear lease, chờ huỷ, rerun all jobs và xác minh đúng next attempt đi hosted. Fixture kiểm duyệt gắn với hash của plan, hết hạn, dữ liệu thay đổi và write không rõ kết quả. Checkpoint mô phỏng chặn phát lại intent. CLI tiếp tục là planner chỉ đọc. | Cần quyết định riêng về executor thật, lưu checkpoint bền vững, quyền, race của API run-scoped và bằng chứng runtime. |
 
-Source được áp dụng vào checkout thử nghiệm tách biệt trên VPS3 với base `c4f8a60d6e1afab2ff66d3c1b03cdb8b951e56b0`, ra tree kiểm thử `7b2a45b88f3dbf3856520166247b3df77d8dcb1a`. Chạy bằng user `quangit-runner`, HOME riêng, Node 22.23.4, PHP 8.3.6 và cache dependency có lockfile trùng. Lệnh hồi quy ở mục 16 của tài liệu bàn giao exit 0 với **213 PASS, 1 SKIP, 0 FAIL**. Fixture exporter cần root được chạy riêng bằng `node --test --test-name-pattern='exporter reads private fixture' test/unit/ci-coordinator.test.js`, exit 0, **1 PASS**. Log ở `/root/quangit-ci-codex-evidence.gCDVYU`.
+Source được áp dụng vào checkout thử nghiệm tách biệt trên VPS3 với base `c4f8a60d6e1afab2ff66d3c1b03cdb8b951e56b0`, ra tree kiểm thử `7b2a45b88f3dbf3856520166247b3df77d8dcb1a`. Chạy bằng user `ismd5-runner`, HOME riêng, Node 22.23.4, PHP 8.3.6 và cache dependency có lockfile trùng. Lệnh hồi quy ở mục 16 của tài liệu bàn giao exit 0 với **213 PASS, 1 SKIP, 0 FAIL**. Fixture exporter cần root được chạy riêng bằng `node --test --test-name-pattern='exporter reads private fixture' test/unit/ci-coordinator.test.js`, exit 0, **1 PASS**. Log ở `/root/ismd5-ci-codex-evidence.gCDVYU`.
 
 `check-project.js`, `release-hygiene.js`, `ci-test-registry.js --check` (759 file), `ci-legacy-migration-audit.py --check` (13/13) và `systemd-analyze --man=no verify` cho ba unit receiver/scheduler exit 0. Lần đầu kiểm hygiene báo mode file khác index trong thư mục thử nghiệm. Kết quả ghi tại `hygiene-normalized.log` sau khi khôi phục đúng mode của index và xác minh tree giữ nguyên. Trên checkout nhánh bàn giao, nhóm test CI tập trung exit 0 với **55 PASS, 1 SKIP, 0 FAIL**, registry 758 file. Đây là các bộ hồi quy theo phạm vi.
 
@@ -53,7 +55,7 @@ Source được áp dụng vào checkout thử nghiệm tách biệt trên VPS3 
 ### CI-F05 · Preflight trực tiếp trên VPS3
 
 Lần thử đầu ngày 27/11/2026 ICT, VPS3 `quangpro`. File token
-`/root/quangit-admission-read.token` là file thường root:root 0600 với một
+`/root/ismd5-admission-read.token` là file thường root:root 0600 với một
 hard link. Phép thử HTTPS GET bằng token này chỉ ghi mã trạng thái và xác
 minh kiểu catalog. Metadata xác nhận repo private `issrsa/myapp`, ID
 `1414460988`, owner ID `361655344`, nhánh mặc định `main`.
@@ -67,7 +69,7 @@ minh kiểu catalog. Metadata xác nhận repo private `issrsa/myapp`, ID
 | Pull requests | HTTP 200, catalog hợp lệ |
 
 Đã cài riêng binary `gh` 2.106.0 root:root 0755 tại
-`/opt/quangit-ci/toolchains/gh/bin/gh` từ archive đã đối chiếu. SHA-256
+`/opt/ismd5-ci/toolchains/gh/bin/gh` từ archive đã đối chiếu. SHA-256
 archive là `a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033`
 và binary là `8b9e0e460b7373a42296b83d2683b12af7f2c6e0c7007d01252fc066acbf83cb`.
 Receiver service, scheduler service và timer đều ở trạng thái
@@ -187,7 +189,7 @@ to be moved behind the guest-identity check before isolated routing.
   offline lifecycle fixtures. The owner subsequently supplied the dedicated host-only credential;
   managed registration and teardown passed in PR #473 (see evidence below).
 - New route: one immutable snapshot per CI attempt. Isolated Admission requires
-  both readiness and QUANGIT_LAB_DR_READY plus a short-lived lease for exact
+  both readiness and ISMD5_LAB_DR_READY plus a short-lived lease for exact
   repo ID, PR number, head and base SHA, CI run ID, attempt and runner ID.
   Otherwise the hosted step runs. No lease is created automatically.
 - Read-only reservation planner (scripts/ci-admission-reservation.py) validates
@@ -206,7 +208,7 @@ to be moved behind the guest-identity check before isolated routing.
   hosted feature-admission step, native job and stronger profile labels.
   Full CI label is not silently downgraded by the editor. PR eligibility and
   production deployment authority are not expanded.
-- UI and Full CI new routing require QUANGIT_LAB_DR_READY in addition to their
+- UI and Full CI new routing require ISMD5_LAB_DR_READY in addition to their
   role readiness flags; automatic Admission Shadow also requires this flag.
   Owner manual read-only shadow assessment is still possible after the workflow
   exists on trusted main. The flag is a sign-off control, not independent proof
@@ -233,12 +235,12 @@ reviewed lifecycle and reservation scripts. Use a separate scoped credential
 file (0600/0400) with Administration read, Actions read and Pull requests read,
 restricted to this private repo. Do not print credentials or pass them in argv.
 
-    python3 ci-admission-reservation.py --credential-file /root/quangit-admission-read.token --pr <PR> --run-id <COMPLETED_CI_RUN>
+    python3 ci-admission-reservation.py --credential-file /root/ismd5-admission-read.token --pr <PR> --run-id <COMPLETED_CI_RUN>
 
 This prints only a non-secret JSON lease. It must be produced during a live
 managed registration (the lifecycle journal has phase registered). It does not
 write repository variables. After LDR sign-off and explicit approval, an owner
-can set QUANGIT_ADMISSION_RUNNER_LEASE to that JSON, enable the two readiness
+can set ISMD5_ADMISSION_RUNNER_LEASE to that JSON, enable the two readiness
 flags, and rerun all jobs of the exact CI run before expiry. GitHub run attempt
 increments; a partial rerun might retain old route output and is not accepted
 as a reservation procedure. Clear lease after job completion; if the runner
@@ -308,7 +310,7 @@ checklist is the CI handoff, not authorization to activate or deploy.
 ## Queue Coordinator & Watchdog candidate
 
 The bounded coordinator is scripts/ci-admission-queue.py. It uses a durable
-root-only FIFO journal under /var/lib/quangit-ci-admission/queue, with a maximum
+root-only FIFO journal under /var/lib/ismd5-ci-admission/queue, with a maximum
 of 32 requests, one VM slot, one hour per request, and idempotency by CI run ID
 and next attempt. Only an explicitly enqueued completed unsuccessful owner
 PR CI run is eligible. It does not scan or enqueue arbitrary PRs. Enqueueing
@@ -346,10 +348,10 @@ does not mean a failed assertion should be retried automatically.
 
 Candidate CLI (root-only; reviewed files must be colocated):
   python3 ci-admission-queue.py status
-  python3 ci-admission-queue.py enqueue --credential-file /root/quangit-admission-read.token --pr PR --run-id RUN
-  python3 ci-admission-queue.py tick --credential-file /root/quangit-admission-read.token
-  python3 ci-admission-queue.py provision --credential-file /root/quangit-admission-read.token --management-file /root/quangit-admission-admin.token --key RUN:ATTEMPT
-  python3 ci-admission-queue.py ack --credential-file /root/quangit-admission-read.token --key RUN:ATTEMPT
+  python3 ci-admission-queue.py enqueue --credential-file /root/ismd5-admission-read.token --pr PR --run-id RUN
+  python3 ci-admission-queue.py tick --credential-file /root/ismd5-admission-read.token
+  python3 ci-admission-queue.py provision --credential-file /root/ismd5-admission-read.token --management-file /root/ismd5-admission-admin.token --key RUN:ATTEMPT
+  python3 ci-admission-queue.py ack --credential-file /root/ismd5-admission-read.token --key RUN:ATTEMPT
 
 The read credential needs Metadata, Administration, Actions, Pull requests
 and Variables read for the single private repository; do not grant write
@@ -361,7 +363,7 @@ credentials. LDR implementation and live queue activation remain separate.
 ## Code Editor GitHub App compatibility candidate
 
 Read-only historical GitHub evidence: PR #460 and #461 were created by
-quangit-production-updates[bot], stable user ID 359040838, same private repo ID
+ismd5-production-updates[bot], stable user ID 359040838, same private repo ID
 1414460988, editor/<24 lowercase hex> branches. PR #461 CI run 45350576936
 attempt 1 failed specifically at Verify required exact-head feature suites;
 the native and Assistant jobs succeeded, and shared lab run 45350577028 was
@@ -467,9 +469,9 @@ If a completed workflow had no selected isolated test, a lease may be
 unused; no test coverage or billing claim follows from queue completion.
 
 Example after review, LDR and permission acceptance:
-  python3 ci-admission-queue.py enqueue --role ui --credential-file /root/quangit-admission-read.token --pr PR --run-id RUN
-  python3 ci-admission-queue.py tick --credential-file /root/quangit-admission-read.token
-  python3 ci-admission-reservation.py --role ui --credential-file /root/quangit-admission-read.token --pr PR --run-id RUN
+  python3 ci-admission-queue.py enqueue --role ui --credential-file /root/ismd5-admission-read.token --pr PR --run-id RUN
+  python3 ci-admission-queue.py tick --credential-file /root/ismd5-admission-read.token
+  python3 ci-admission-reservation.py --role ui --credential-file /root/ismd5-admission-read.token --pr PR --run-id RUN
 
 All examples are operator-invoked; provisioning is still separately
 authorized by exact FIFO key. Read-only token permissions remain Metadata,
@@ -479,7 +481,7 @@ at the expected VPS path during this work, so real queue observation and
 reservation against GitHub are not accepted. No production token is used.
 
 The prior Full CI candidate remains only at
-/tmp/quangit-ci-full.kAC4JT on VPS3 because its GitHub tree creation was
+/tmp/ismd5-ci-full.kAC4JT on VPS3 because its GitHub tree creation was
 blocked. It is not superseded by this branch; independently review and
 preserve that work. Full CI RAM and guest Docker acceptance remain open.
 
@@ -562,11 +564,11 @@ are stored, not raw payloads, credentials or logs.
 
 Operator CLI (reviewed trusted files, root-owned private state and credential):
   node scripts/ci-admission-reconcile.cjs status
-  node scripts/ci-admission-reconcile.cjs ingest --event-file /root/verified-event.json --credential-file /root/quangit-admission-read.token
-  node scripts/ci-admission-reconcile.cjs reconcile --credential-file /root/quangit-admission-read.token
-  node scripts/ci-admission-reconcile.cjs tick --credential-file /root/quangit-admission-read.token
+  node scripts/ci-admission-reconcile.cjs ingest --event-file /root/verified-event.json --credential-file /root/ismd5-admission-read.token
+  node scripts/ci-admission-reconcile.cjs reconcile --credential-file /root/ismd5-admission-read.token
+  node scripts/ci-admission-reconcile.cjs tick --credential-file /root/ismd5-admission-read.token
 
-Default state directory /var/lib/quangit-ci-admission/receipts (0700);
+Default state directory /var/lib/ismd5-ci-admission/receipts (0700);
 database 0600, do not archive live WAL files by raw copy or include
 credentials. A future service must use trusted reviewed code, a dedicated
 read-only repository credential and verified gh CLI in the root-controlled
@@ -607,15 +609,15 @@ runs two minutes after boot and two minutes after previous completion;
 Manual concurrent invocation is not supported. Receiver is a dedicated
 unprivileged qit-ci-webhook account; scheduler is root with a separate
 read-only GitHub credential. The root-controlled trusted code path is
-/opt/quangit-ci/event-candidate. Required spool directory
-/var/lib/quangit-ci-webhook/spool must be owned by receiver with mode 0700
+/opt/ismd5-ci/event-candidate. Required spool directory
+/var/lib/ismd5-ci-webhook/spool must be owned by receiver with mode 0700
 under a root-controlled traversable parent; receipt state remains private
-under /var/lib/quangit-ci-admission/receipts. Provision two private copies
+under /var/lib/ismd5-ci-admission/receipts. Provision two private copies
 of the same dedicated webhook secret: receiver-owned
-/etc/quangit-ci-webhook/secret and root-owned
-/etc/quangit-ci-admission/webhook-secret. Neither secret nor read token
+/etc/ismd5-ci-webhook/secret and root-owned
+/etc/ismd5-ci-admission/webhook-secret. Neither secret nor read token
 belongs in Git. Existing read-only credential path is
-/root/quangit-admission-read.token. Verified gh CLI and scoped permissions
+/root/ismd5-admission-read.token. Verified gh CLI and scoped permissions
 are still required. No user creation, secrets, units, timer, reverse proxy
 or webhook installation performed.
 
@@ -661,7 +663,7 @@ manual assessment. Do not relax those checks without live evidence.
 A plan is valid for at most 120 seconds, includes exact IDs, policy and
 evidence digests and intended next attempt. It is a recommendation, not
 an approval or atomic GitHub attempt lock. Root-only SQLite ledger under
-/var/lib/quangit-ci-admission/recovery/plans.sqlite records at most one
+/var/lib/ismd5-ci-admission/recovery/plans.sqlite records at most one
 recommendation per repo/PR/head/role; identical unexpired replay does not
 extend expiry. Maximum 4096 records; no automatic purge or reset. Budget
 is consumed when recommending, not when running a mutation. This
@@ -916,7 +918,7 @@ readiness variables, and rechecks both refs before printing the result.
 ```bash
 node scripts/ci-admission-reconcile.cjs cutover-preflight \
   --state-dir /root/private-cutover-state \
-  --credential-file /root/quangit-admission-read.token \
+  --credential-file /root/ismd5-admission-read.token \
   --expected-main "$MAIN_SHA" --expected-candidate "$CANDIDATE_SHA"
 ```
 

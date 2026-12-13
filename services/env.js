@@ -20,7 +20,7 @@ function isValidTotpKey(value) {
 function validate() {
   const errors = [];
   if (!process.env.MONGO_URI) errors.push("MONGO_URI is required");
-  if (!String(process.env.APP_NAME || "").trim()) errors.push("APP_NAME is required");
+  if (process.env.APP_NAME !== undefined && !process.env.APP_NAME.trim()) errors.push("APP_NAME cannot be blank");
   if (!String(process.env.APP_URL || "").trim()) errors.push("APP_URL is required");
   const cacheDriver = String(process.env.CACHE_DRIVER || "memory")
     .trim()

@@ -3,7 +3,7 @@
   "use strict";
 
   const EXAMPLE =
-    '{"project":"QuangIT","enabled":true,"members":[{"id":1,"role":"admin"},{"id":2,"role":"user"}],"settings":{"theme":"dark","retry":3}}';
+    '{"project":"ISMD5","enabled":true,"members":[{"id":1,"role":"admin"},{"id":2,"role":"user"}],"settings":{"theme":"dark","retry":3}}';
   const MAX_TREE_ITEMS = 150;
 
   function repairJson(source) {

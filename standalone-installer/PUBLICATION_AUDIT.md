@@ -1,4 +1,4 @@
-# QuangIT Standalone — Phase 12 publication audit (review-only)
+# ISMD5 Standalone — Phase 12 publication audit (review-only)
 
 The publication audit reads a sealed Phase 11 release and an independently pinned Ed25519 publisher public-key hash. It NEVER publishes a GitHub Release, offers an installer URL, runs Docker or edits a VPS. The repository PR #310 must remain Draft. VPS3 was deleted and VPS1/2 are not lab hosts.
 
@@ -7,8 +7,8 @@ The publication audit reads a sealed Phase 11 release and an independently pinne
 Run this from the independently checked out repository with a complete Phase 11 sealed release folder and a clean exact source commit.
 
     python3 standalone-installer/publication_audit.py --offline \
-      --sealed /home/release/quangit-sealed \
-      --source-root /home/release/quangit-source \
+      --sealed /home/release/ismd5-sealed \
+      --source-root /home/release/ismd5-source \
       --commit FULL_40_CHARACTER_SHA \
       --trusted-key-sha256 INDEPENDENT_ED25519_PUBLIC_KEY_DER_SHA256 --json
 
@@ -19,8 +19,8 @@ The offline check uses the existing Phase 11 real Ed25519 signature verification
 On a separately trusted release-review machine, configure GitHub CLI (gh) for the private repository and authenticated GHCR, and a reviewed crane CLI with GHCR/Docker Hub read access. This check is not run by default.
 
     python3 standalone-installer/publication_audit.py --online \
-      --sealed /home/release/quangit-sealed \
-      --source-root /home/release/quangit-source \
+      --sealed /home/release/ismd5-sealed \
+      --source-root /home/release/ismd5-source \
       --commit FULL_40_CHARACTER_SHA \
       --trusted-key-sha256 INDEPENDENT_ED25519_PUBLIC_KEY_DER_SHA256 \
       --receipt /home/release/phase12-audit.json --json

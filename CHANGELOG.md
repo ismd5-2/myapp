@@ -1,3 +1,9 @@
+## 1.109.0 — 2026-12-13
+
+- Hỗ trợ repository public và private của tài khoản cá nhân hoặc tổ chức. Admin nhận danh sách từ GitHub App và cho phép chọn nguồn khi App truy cập nhiều repo.
+- Code Editor, webhook, tiến độ CI, sao lưu và phát hành dùng nguồn đã xác minh. GitHub Actions lấy thông tin từ lần chạy. Khi chưa cấu hình GitHub, ứng dụng vẫn khởi động và ẩn liên kết cần tên repo.
+- Dùng ISMD5 làm tên mặc định cho giao diện, bộ cài và ứng dụng di động. Giữ tên do quản trị viên đặt, dữ liệu đang dùng và danh tính của bản đã ký. Xem [hướng dẫn nâng cấp](docs/ISMD5_REPOSITORY.md).
+
 ## 1.108.1 — 2026-12-13
 
 - Quản lý Worker xóa dữ liệu cũ khi mất quyền, cảnh báo khi ngừng nhận cập nhật và đăng ký lại Socket.IO ngay cả khi yêu cầu đồng bộ tạm thời gặp lỗi.
@@ -95,7 +101,7 @@
 
 - Nginx Manager có thể tự nạp lại include URL Blocklist từ bản đã xác minh khi container ứng dụng Production khởi động và tệp quản lý bị thiếu. Tùy chọn được bật theo hostname trong policy của host.
 
-- Thêm tab Danh sách chặn URL, lớp Hệ thống với snapshot MongoDB đồng bộ qua cache QuangIT, bản nháp XML-RPC và cấu hình xem trước cho Nginx/Cloudflare. Bổ sung áp dụng và đối soát qua Nginx Manager trên vhost đã chuẩn bị, cùng đồng bộ rule Cloudflare theo quyền sở hữu và phiên bản. [Hướng dẫn URL Blocklist](docs/URL_BLOCKLIST.md)
+- Thêm tab Danh sách chặn URL, lớp Hệ thống với snapshot MongoDB đồng bộ qua cache ISMD5, bản nháp XML-RPC và cấu hình xem trước cho Nginx/Cloudflare. Bổ sung áp dụng và đối soát qua Nginx Manager trên vhost đã chuẩn bị, cùng đồng bộ rule Cloudflare theo quyền sở hữu và phiên bản. [Hướng dẫn URL Blocklist](docs/URL_BLOCKLIST.md)
 
 ## 1.98.1 — Tự động bảo vệ đường dẫn nhạy cảm
 
@@ -277,13 +283,13 @@
 - Nhật ký hệ thống có phân trang phía máy chủ, tìm kiếm và lọc theo mã yêu cầu hoặc mã truy vết. Mốc trên bảng và bộ lọc theo múi giờ trình duyệt.
 - Hai nhật ký tải chi tiết khi mở, liên kết theo mã yêu cầu và báo dữ liệu mới trong lúc người quản trị đọc. Nhật ký quản trị tìm thêm theo IP, email và tên đăng nhập đã lưu, che giá trị nhạy cảm trong diff cũ.
 
-## Core QuangIT — hoàn tác, tệp và Studio
+## Core ISMD5 — hoàn tác, tệp và Studio
 
 - Hoàn tác từ Quản lý cập nhật ghi nhận bản đang chạy và chỉ báo thành công khi runtime khớp SHA được yêu cầu.
 - Nhập CSV cờ tính năng có xem trước, lỗi theo dòng và xác nhận. Xuất JSON chọn các bản ghi khớp tìm kiếm trên bảng cờ.
 - Studio tách quyền xem trước, soạn và xuất bản. Xem trước trang pháp lý dùng mẫu công khai theo ngôn ngữ đã chọn. Email dùng cùng ngôn ngữ cho tiêu đề, nội dung và nút hành động. Cài đặt Website có email liên hệ công khai ở chân trang.
 
-## Core QuangIT — kết quả tác vụ
+## Core ISMD5 — kết quả tác vụ
 
 - Hộp thông báo có bộ lọc chưa đọc. Trung tâm tác vụ có tùy chọn gửi kết quả khôi phục và triển khai thủ công trong ứng dụng cho người yêu cầu còn quyền xem.
 - Hộp thông báo gộp lượt quét lại theo mã tác vụ và kết quả. Liên kết mở thẳng hồ sơ trên Trung tâm tác vụ.
@@ -313,18 +319,18 @@
 - Khôi phục CAPTCHA sau lỗi tải hoặc xác minh ngay trong biểu mẫu. reCAPTCHA v3 hiện trạng thái xác minh và tạo token mới mỗi lần gửi. Trình duyệt thử tên miền reCAPTCHA dự phòng khi không tải được từ Google.
 - Xác minh CAPTCHA khi gửi liên kết đặt lại mật khẩu hoặc liên kết hỗ trợ Không thể đăng nhập, theo nhà cung cấp đang bật trong cấu hình. Android native dùng luồng xác minh qua trình duyệt hiện có cho yêu cầu quên mật khẩu.
 
-## Core QuangIT — phiên đăng nhập và phục hồi
+## Core ISMD5 — phiên đăng nhập và phục hồi
 
 - Hồ sơ → Bảo mật hiển thị lần hoạt động gần nhất của mỗi phiên. Danh sách cập nhật khi đăng nhập hoặc thu hồi phiên trên thiết bị khác.
 - Lịch sử bảo mật lưu mã yêu cầu để đối chiếu với nhật ký vận hành.
 - Khi mất phản hồi lúc gửi yêu cầu khôi phục, gửi lại cùng lượt đã xem trước sẽ trả về tác vụ hiện có. Nhật ký quản trị liên kết yêu cầu với mã tác vụ.
 
-## Core QuangIT — xem trước Cờ tính năng
+## Core ISMD5 — xem trước Cờ tính năng
 
 - Xem phạm vi triển khai trước khi lưu. Phiên bản đã cũ hoặc khóa đã tồn tại báo xung đột để anh mở bản mới và đối chiếu lại.
 - Nhật ký thao tác lưu cấu hình trước và sau khi áp dụng.
 
-## Core QuangIT — việc cần xử lý
+## Core ISMD5 — việc cần xử lý
 
 - Tổng quan dẫn tới bản sao cục bộ mới nhất cần biên nhận xác minh và hiển thị đúng trạng thái lượt triển khai cần xử lý.
 
@@ -544,7 +550,7 @@ The Outbox/Audit regression now navigates directly through the existing System s
 - Persist event delivery obligations atomically, deduplicate dispatched jobs, and retain uncertain action receipts.
 - Add opt-in independent workers, heartbeat-based server status and a scoped Admin automation dashboard.
 - Add overdue-backup verification, process-local Redis recovery and diagnostic-only Fleet release rules; defaults remain off.
-- See docs/QUANGIT_MANAGEMENT_AUTOMATION.md for role configuration, mixed-version pause/drain and validation. Release evidence is tracked on the implementation PR.
+- See docs/ISMD5_MANAGEMENT_AUTOMATION.md for role configuration, mixed-version pause/drain and validation. Release evidence is tracked on the implementation PR.
 
 ## Full CI loader browser follow-up — 2026-11-15
 
@@ -923,7 +929,7 @@ Targeted/Fast CI and production rollout evidence are verified separately.
 ## Transferred-owner host CI credential — 2026-11-11
 
 The normal AWS pipeline can consume optional repository secret
-`QUANGIT_UPDATE_GITHUB_TOKEN` when the existing host credential cannot read the
+`ISMD5_UPDATE_GITHUB_TOKEN` when the existing host credential cannot read the
 transferred repository. It stages the candidate through strictly pinned ECDSA
 SSH stdin into a private Ubuntu-owned temporary directory; no secret value is
 passed in argv, remote environment or logs. A verified-main helper, under the
@@ -1104,13 +1110,13 @@ The lab channel uses the actual tested source even after documentation-only merg
 Run in a root shell on a new supported server with its own new app hostname:
 
 ```bash
-curl -fsS https://lab.quangit.pro/install.sh -o quangit-install.sh && bash quangit-install.sh --distribution-host lab.quangit.pro
+curl -fsS https://lab.quangit.pro/install.sh -o ismd5-install.sh && bash ismd5-install.sh --distribution-host lab.quangit.pro
 ```
 
 No GitHub login/source checkout is required. Existing/partial projects require
 explicit recovery; the fresh installer never replaces their data. The private
 GitHub variable is already enabled; signing/identity/readiness/migration gates
-remain required. quangit2 stays under maintenance. The normal `6c66c04` production
+remain required. ismd52 stays under maintenance. The normal `6c66c04` production
 attempt is separately blocked by `fleet_rollout_incomplete`; no manual Fleet or
 Load Balance repair was performed and no production certification is claimed.
 
@@ -1233,38 +1239,38 @@ readiness/migrations and existing-host ownership guards remain mandatory.
 - 40/40 isolated Python fixtures + 1/1 Node test PASS with synthetic—not real—archives. **No actual database backup, restore, GitHub release, VPS or production modification**. Phase 13 signed acceptance and independent real lab confirmation remain mandatory.
 - Keep Draft PR #310 open and unmerged.
 
-## QuangIT Standalone Installer 0.13.0 — Signed lab matrix preview (2026-11-04; NOT DEPLOYED)
+## ISMD5 Standalone Installer 0.13.0 — Signed lab matrix preview (2026-11-04; NOT DEPLOYED)
 
 - Add 12-scenario distro/ingress acceptance plan and Ed25519-signed evidence integrity audit. Tests: Python 29/29 and Node wrapper 1/1 in isolated fixtures.
 - Strictly block missing backup/restore, TLS, authenticated Mongo/Redis, Nginx effective config, rollback, Fleet isolation evidence; signed assertions are not proof of live operations and never certify production.
 - No VPS3 access (deleted), VPS1/2 or production changes. Keep Draft PR #310 unmerged; actual lab acceptance pending.
 
-## QuangIT Standalone Installer 0.11.0 — signed local release publisher preview (2026-11-04, NOT DEPLOYED)
+## ISMD5 Standalone Installer 0.11.0 — signed local release publisher preview (2026-11-04, NOT DEPLOYED)
 
 - Add canonical v2 release publication candidate binding protected OCI receipt, verified ZIP, immutable app/MongoDB/Redis refs, Git SHA and standalone Dockerfile; external Ed25519 signing, SHA256SUMS sealing and independently pinned-key validation.
 - Explicitly separate untrusted receipt JSON from optional live GH app attestation recheck. No GitHub Release, image build, URL publication or prod install occurs. Upstream OCI provenance and real runtime gates remain open.
 - Isolated **24/24 Python fixture tests**, **1/1 Node wrapper** PASS; PR #310 remains Draft/unmerged. VPS 3 has been deleted; production VPS1/2 untouched.
 
-## QuangIT Standalone Installer 0.10.0 — OCI release gate preview (2026-11-04, NOT deployed)
+## ISMD5 Standalone Installer 0.10.0 — OCI release gate preview (2026-11-04, NOT deployed)
 
 - Add a **manual-only** GitHub Actions GHCR application image build with exact commit/base digest, Buildx SBOM/provenance, GitHub attestation and independent `gh attestation verify` receipt. Separate release Dockerfile; no modification to the production Dockerfile/deploy pipeline.
 - Operator must configure protected environment, admin enable variable and independently reviewed digest pins. Private GitHub attestation eligibility is not guaranteed. No live image/registry/build test performed.
 - Local 20 Python fixtures + 1 Node wrapper pass; ZIP signing, upstream Mongo/Redis verification, runtime/HTTPS and backup/restore still pending. Draft PR remains unmerged.
 
-## QuangIT Standalone Installer 0.9.0 — release evidence preview (2026-11-04, NOT deployed)
+## ISMD5 Standalone Installer 0.9.0 — release evidence preview (2026-11-04, NOT deployed)
 
 - Add signed-release candidate statement and Ed25519 publisher-signature verification, binding the clean Git source SHA/origin, Dockerfile/package-lock hashes, complete ZIP content and three pinned image digest refs.
 - Local tests exercise real ephemeral signing keys and fail-closed tampering; 21/21 Python fixture tests and Node wrapper 1/1 PASS in an isolated container.
 - **No published release, actual image build, registry provenance validation, runtime acceptance, VPS change or production merge.** Draft PR #310 remains open.
 
-## QuangIT Standalone Installer 0.7.0 lab-only Docker provisioning preview — 2026-11-04 (NOT DEPLOYED)
+## ISMD5 Standalone Installer 0.7.0 lab-only Docker provisioning preview — 2026-11-04 (NOT DEPLOYED)
 
 - Add root/marker/plan-hash-gated Docker first-install package provisioning for
   Ubuntu, Debian and AlmaLinux with signing-key verification, exact CE/CLI
   package version pinning, exclusive repository ownership, no package removal,
   and a retained recovery journal. Existing Docker/Fleet state fails closed.
 - Local stub-backed provisioning tests 15/15 and Node wrapper 1/1 PASS; tests on
-  real fresh OS hosts, GitHub CI and QuangIT image deployment remain pending.
+  real fresh OS hosts, GitHub CI and ISMD5 image deployment remain pending.
   VPS 3 was **not** modified. Draft PR #310 stays unmerged.
 
 ## Standalone Installer 0.6.0 OS adapter preview — 2026-11-04 (NOT deployed)
@@ -1281,13 +1287,13 @@ readiness/migrations and existing-host ownership guards remain mandatory.
 - Add read-only, marker-gated Docker/MongoDB/Redis and optional aaPanel/Nginx/HTTPS acceptance checker and 24 isolated fixture tests. No backup/restore execution, no public release, no production VPS modifications and no Fleet/Load Balance integration.
 - GitHub Draft PR #310 remains unmerged. Real disposable VPS end-to-end and exact-head CI evidence are still required.
 
-## QuangIT Standalone Installer 0.4.0 lab preview — 2026-11-03 (NOT deployed)
+## ISMD5 Standalone Installer 0.4.0 lab preview — 2026-11-03 (NOT deployed)
 
 - Add opt-in, lab-only Docker Apply Engine with explicit confirmation + root-only marker, exclusive lock, exact SHA and image digest verification, resource-ownership checks including unlabeled names, private state journal and atomic no-overwrite installation directory.
 - Docker pull/up/health with data-retaining, standalone-only service stop on failed attempt. No Nginx/aaPanel edits, no TLS, no volume deletion/prune, no Fleet or Load Balance integration.
 - Four fixture test groups: 81/81 PASS locally (14 core, 18 distribution, 17 plan, 32 apply); real Docker, GitHub CI and production certification remain pending. PR stays Draft.
 
-## QuangIT Standalone Installer 0.3.0 preview — 2026-11-03 (NOT deployed)
+## ISMD5 Standalone Installer 0.3.0 preview — 2026-11-03 (NOT deployed)
 
 - A standalone Docker configuration engine now verifies staged artifact digests/commit and host preflight before generating a private, isolated Compose candidate and security/ingress preview. It never installs Docker, pulls/loads images, starts containers, writes aaPanel/Nginx configs, issues TLS certificates, changes production or executes load-balance agents.
 - New fixture tests cover release tampering, immutable image digests, Mongo/Redis isolation/secrets, aaPanel conflicts, safe staging targets and no-apply guard. Actual Docker/HTTPS/restore certification remains pending.
@@ -1300,7 +1306,7 @@ readiness/migrations and existing-host ownership guards remain mandatory.
 ## Standalone Installer v0.1.0 preview — 2026-11-03 (not deployed)
 
 - Introduces a separate read-only Docker Compose dry-run planner/TUI for a clean Ubuntu host or aaPanel-managed Nginx; preflight, domain/port conflict blockers, JSON output, isolated tests.
-- Does not install QuangIT, mutate aaPanel/Nginx/Docker, or reuse Fleet/Load Balance enrollment. Native and apply remain disabled; production workflows unchanged.
+- Does not install ISMD5, mutate aaPanel/Nginx/Docker, or reuse Fleet/Load Balance enrollment. Native and apply remain disabled; production workflows unchanged.
 
 ## 1.70.1 — 2026-11-04 — Sửa Trung tâm phòng thủ
 
@@ -1428,11 +1434,11 @@ readiness/migrations and existing-host ownership guards remain mandatory.
 - Restore Code Editor to its inline workspace; other editors remain modal. Extend the authenticated transport, host publisher/import path and bilingual guidance accordingly.
 - Release native addon request tracking when a client disconnects during authentication/loading, so unlimited Admin requests cannot block addon shutdown.
 
-## 1.64.0 — 2026-10-29 — Dropzone, giới hạn addon và modal QUANGIT
+## 1.64.0 — 2026-10-29 — Dropzone, giới hạn addon và modal ISMD5
 
 - File Manager 1.4.0: Dropzone nhiều file, tiến độ/hủy/thử lại, upload/download streaming qua GridFS, đọc file cũ và cleanup upload dở. Admin mặc định không quota file/tổng dung lượng/số mục; giữ kiểm tra owner và quota người dùng thường.
 - Admin chỉnh giới hạn engine và giới hạn SDK của addon trong modal, theo nhóm tài khoản, mặc định chung và addon chưa cài. Chính sách bền vững, recent-auth/CSRF/audit/CAS và đồng bộ qua socket.
-- Đưa các luồng sửa và workspace QUANGIT vào modal Metronic, giữ draft/preview/publish và cleanup component. Không thay Leader Scanner hoặc mã APK.
+- Đưa các luồng sửa và workspace ISMD5 vào modal Metronic, giữ draft/preview/publish và cleanup component. Không thay Leader Scanner hoặc mã APK.
 - Nâng phiên bản gói addon bị ảnh hưởng; dataVersion 2 cho File Manager/Notes/URL Shortener để chặn rollback làm mất khả năng đọc dữ liệu. Bổ sung helper rollout exact-release, cấu hình Nginx streaming và thời hạn đọc body phân biệt với upload lớn.
 - Chi tiết và giới hạn thực tế: [docs/ADDON_LIMITS_AND_MODALS.md](docs/ADDON_LIMITS_AND_MODALS.md).
 
@@ -1443,14 +1449,14 @@ readiness/migrations and existing-host ownership guards remain mandatory.
 - Thêm helper nâng cấp các addon bị ảnh hưởng qua vòng đời tin cậy, giữ dữ liệu/quyền/cấu hình và ghi audit theo đúng release SHA.
 - Sửa điều kiện chờ trong fixture terminal/trình duyệt và batch Mongo: đợi trạng thái thực sự được ghi thay vì giả định tác vụ bất đồng bộ đã xong.
 
-## 1.63.3 — 2026-10-28 — Rà soát QUANGIT
+## 1.63.3 — 2026-10-28 — Rà soát ISMD5
 
 - Chặn tài khoản được ủy quyền sửa mật khẩu/2FA của Admin; yêu cầu xác thực gần đây cho các thao tác quản lý phiên và thông tin đăng nhập. Chuẩn hóa kiểm tra quyền URL không phân biệt hoa/thường.
 - Database Workbench giữ các collection do ứng dụng quản lý ở chế độ chỉ đọc, ngăn sửa vai trò và sổ cái qua CRUD tổng quát.
 - Giới hạn mật khẩu mới theo 72 byte UTF-8 của bcrypt; bắt buộc fingerprint SHA-256 khi mở SSH.
 - Bổ sung chờ tác vụ nền trước backup/restore một node; gia hạn lease addon, tách khóa dữ liệu File Manager theo chủ sở hữu, khôi phục khóa bản dịch hết hạn an toàn.
 - Giảm đọc filesystem khi đếm backup và dịch giao diện; tái dùng xác thực trong request; sửa retry hộp thoại và nhãn đăng nhập. Web Inspector hủy transport khi hết thời gian/dung lượng.
-- Cập nhật dependency và lockfile; còn cảnh báo DOMPurify được đóng gói trong Monaco upstream. Chi tiết, giới hạn và kiểm thử: [docs/QUANGIT_AUDIT_FIXES.md](docs/QUANGIT_AUDIT_FIXES.md).
+- Cập nhật dependency và lockfile; còn cảnh báo DOMPurify được đóng gói trong Monaco upstream. Chi tiết, giới hạn và kiểm thử: [docs/ISMD5_AUDIT_FIXES.md](docs/ISMD5_AUDIT_FIXES.md).
 
 ## 2026-10-28 — Trang lỗi HTTP
 
@@ -1709,14 +1715,14 @@ DB4 adds a Metronic v8.2.1 database governance panel: read-only existing backup 
 - Retry transient first-connection authorization with the same saved key before dispatch; persistent rejection remains explicit.
 - Detach the fixed Agent server from the ADB shell, allow slow first attachment and keep launch/cancel replay fences.
 - Distinguish successful saved pairing from subsequent server-start failure and show fixed startup-stage diagnoses. Reuse the existing encrypted ADB identity and the existing APK signing certificate.
-- Test/build APKs on VPS2 quangit02. Physical-device acceptance is recorded separately after installation.
+- Test/build APKs on VPS2 ismd502. Physical-device acceptance is recorded separately after installation.
 
 ## Unreleased — Android Automation S7
 
 - Add selected-device batches, per-device progress, offline policies, next-connection starts and explicit Stop through the existing S2 command/receipt transport.
 - Add continuous execution without total duration, step, cycle or sleep quotas; JSON forever loops and JavaScript remain supervised and cancellable. Existing direct Run keeps its bounded behavior.
 - Persist idempotency, atomic parallelism claims and interruption/unknown outcomes; renew live authorization and device leases without replaying uncertain commands.
-- Add vi/en Metronic controls, cursor/80% lazy lists and owner-only Socket.IO metadata updates. Development/test and APK builds move to VPS2 quangit02.
+- Add vi/en Metronic controls, cursor/80% lazy lists and owner-only Socket.IO metadata updates. Development/test and APK builds move to VPS2 ismd502.
 
 ## Android Automation S6 — package library · 2026-10-21
 
@@ -1942,7 +1948,7 @@ Issue #46: additive authorized route metadata, owned App.mountAddon lifecycle an
 ## Android QA Debug first-run Bubblewrap fix (2026-10-14)
 
 - Fix failed QA Debug #3: `bubblewrap updateConfig` waited interactively to install JDK, exited 130. Seed standard Bubblewrap config non-interactively from GitHub JDK+SDK before update.
-- Add tests and VPS 3 (quangit3) Docker-JDK17 guide for stable keystore + SHA256 + GitHub Secrets. No key generated or accessed. No Full CI.
+- Add tests and VPS 3 (ismd53) Docker-JDK17 guide for stable keystore + SHA256 + GitHub Secrets. No key generated or accessed. No Full CI.
 
 ## Admin Mobile & infinite-scroll hotfix — 2026-10-14
 
@@ -1957,7 +1963,7 @@ Issue #46: additive authorized route metadata, owned App.mountAddon lifecycle an
 - Notifications: thu gọn nút bật/tắt Push, đặt cạnh Đọc tất cả, sử dụng text i18n ngắn trên màn hình nhỏ.
 - Hướng dẫn tạo keystore cố định, GitHub Secrets, SHA-256 Digital Asset Links: docs/ANDROID_SIGNING_KEY_SETUP.md. Không Full CI.
 
-## QuangIT Mobile M4 preparation — 2026-10-14
+## ISMD5 Mobile M4 preparation — 2026-10-14
 
 - Nút bật Push chuyển lên đầu hộp thư; fix double active bottom tabs do touch hover/focus.
 - Thêm kiểm tra TWA source/live, Nginx SW no-cache snippet và GitHub manual Android QA APK/signed APK+AAB workflow.
@@ -1969,21 +1975,21 @@ Issue #46: additive authorized route metadata, owned App.mountAddon lifecycle an
 - Notifications: bỏ nút Xem thêm, tự tải theo cursor khi cuộn qua 80%, chặn request trùng, có trạng thái tải vi/en.
 - Dùng version release SHA cho notifications.js, bảo đảm cập nhật PWA/TWA khi mở lại. Không sửa backend.
 
-## QuangIT Mobile M3.2 — 2026-10-14
+## ISMD5 Mobile M3.2 — 2026-10-14
 
 - Thêm giao diện Tiện ích mobile: tìm kiếm không phân biệt dấu, lọc danh mục, tất cả/đã bật/đã ghim, ghim yêu thích và mở gần đây.
 - Thêm thuộc tính UserAddon.pinned và API user pin được bảo vệ bằng auth + policy, dùng dữ liệu thật.
 - Dashboard ưu tiên tiện ích ghim; desktop giữ nguyên trình quản lý cũ.
 - Chromium 320/390/1280, unit và tài liệu docs/MOBILE_M32.md. Không Full CI.
 
-## QuangIT Mobile M3.1 — 2026-10-14
+## ISMD5 Mobile M3.1 — 2026-10-14
 
 - Khắc phục wrapper Metronic thu hẹp/lệch trên mobile, footer 4 tab user và 5 tab admin.
 - Dùng Font Awesome có sẵn để hiển thị icon ví/cart/affiliate/addon, thay glyph KeenIcons trống.
 - Notification overlay trên footer, bấm tab để toggle, bỏ nút Đóng, desktop không đổi.
 - Test 320/390/1280 và tài liệu docs/MOBILE_M31.md; không chạy Full CI.
 
-## QuangIT Mobile M2 — 2026-10-13
+## ISMD5 Mobile M2 — 2026-10-13
 
 - Nâng trang /app thành dashboard Metronic bằng dữ liệu thật từ wallet, cart, affiliate, addons (AJAX, partial failure không giả balance=0).
 - Mobile <992px: ẩn chuông header, bottom Notifications mở inbox fullscreen dùng lại notification center và Web Push; nút đóng, Esc/keyboard, safe-area, đồng bộ badge. Desktop giữ dropdown cũ.
@@ -1995,7 +2001,7 @@ Issue #46: additive authorized route metadata, owned App.mountAddon lifecycle an
 - Bottom nav Home, logo mobile và PWA/TWA start URL dùng `/app`; sidebar desktop vẫn trỏ `/`.
 - Bảo vệ route bằng pageAuth, CSP nghiêm ngặt và SEO noindex; chỉ trang mới, không thay API/dữ liệu.
 
-## QuangIT Mobile M1 – 2026-10-13
+## ISMD5 Mobile M1 – 2026-10-13
 
 - Thêm mobile header/brand Metronic và bottom navigation 4 mục cho tài khoản hợp lệ dưới 992px, hỗ trợ safe-area và responsive 320/390px.
 - Đồng bộ active tab với AJAX/history/profile tabs, tái sử dụng drawer và theme light/dark/system hiện có.
@@ -2997,7 +3003,7 @@ Avoid duplicate credential browser runners on Full CI PRs and auto-merge runners
 - Added production deployment/rollback guidance for aaPanel, Nginx and Docker Compose.
 - Added backup format regression tests and restore safety rules.
 
-All notable changes to QuangIT are recorded here. Releases use Semantic Versioning and Git tags (`vMAJOR.MINOR.PATCH`).
+All notable changes to ISMD5 are recorded here. Releases use Semantic Versioning and Git tags (`vMAJOR.MINOR.PATCH`).
 
 ## [Unreleased]
 

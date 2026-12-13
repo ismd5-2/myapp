@@ -19,7 +19,11 @@ from urllib.parse import urlsplit
 
 spec=importlib.util.spec_from_file_location("toolchain",Path(__file__).with_name("ci-lab-toolchain.py"))
 tool=importlib.util.module_from_spec(spec);spec.loader.exec_module(tool)
-REPO=1414460988
+# Also used as a standalone tool in an offline guest.
+_repository_id = os.environ.get("GITHUB_REPOSITORY_ID") or os.environ.get("UPDATE_GITHUB_REPOSITORY_ID", "")
+if not (_repository_id.isascii() and _repository_id.isdecimal() and 0 < len(_repository_id) <= 16 and not _repository_id.startswith("0")):
+    raise ValueError("ldr_repository_context_required")
+REPO = int(_repository_id)
 MAX=512*1024**2
 HOSTS={"github.com","release-assets.githubusercontent.com","objects.githubusercontent.com","nodejs.org","storage.googleapis.com"}
 def check(ok,code):
@@ -36,7 +40,7 @@ class Redirect(urllib.request.HTTPRedirectHandler):
 def download(url,target,expected,limit=MAX):
     safe_url(url)
     opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),Redirect(),urllib.request.HTTPSHandler(context=ssl.create_default_context()))
-    request=urllib.request.Request(url,headers={"User-Agent":"QuangIT-LDR/1","Accept-Encoding":"identity"})
+    request=urllib.request.Request(url,headers={"User-Agent":"ISMD5-LDR/1","Accept-Encoding":"identity"})
     started=time.monotonic();n=0;h=hashlib.sha256()
     with opener.open(request,timeout=30) as response,target.open("xb") as out:
         safe_url(response.geturl())

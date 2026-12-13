@@ -12,27 +12,34 @@ test(
   { skip: !enabled, timeout: 180000 },
   () => {
     const root = path.resolve(__dirname, "../.."),
-      dir = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-helper-derived-"));
+      dir = fs.mkdtempSync(path.join(os.tmpdir(), "ismd5-helper-derived-"));
     const suffix = crypto.randomBytes(6).toString("hex"),
-      parent = "quangit-helper-parent-test-" + suffix,
-      extracted = "quangit-helper-extract-test-" + suffix,
+      parent = "ismd5-helper-parent-test-" + suffix,
+      extracted = "ismd5-helper-extract-test-" + suffix,
       sha = crypto.randomBytes(20).toString("hex"),
-      tag = "quangit-fleet-helper:" + sha;
+      tag = "ismd5-fleet-helper:" + sha;
     const docker = args =>
       cp.execFileSync("docker", args, { encoding: "utf8", timeout: 90000, maxBuffer: 1048576 }).trim();
     let parentId, mini;
     const quote = value => value.replaceAll("\\", "\\\\").replaceAll("'", "\\'");
     try {
+      const helpers = [
+        "vps-host-common.php",
+        "vps-node-agent.php",
+        "admin-operations-agent.php",
+        "nginx-manager-host.py"
+      ];
       const base = process.env.VPS_HELPER_TEST_BASE || "node:22-alpine";
       docker(["image", "inspect", base, "--format", "{{.Id}}"]);
-      for (const name of ["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php"])
-        fs.copyFileSync(path.join(root, "scripts", name), path.join(dir, name));
+      for (const name of helpers) fs.copyFileSync(path.join(root, "scripts", name), path.join(dir, name));
       fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ version: "1.69.2" }));
       fs.writeFileSync(
         path.join(dir, "Dockerfile"),
-        "ARG TEST_BASE\nFROM ${TEST_BASE}\nWORKDIR /app\nENV RELEASE_SHA=" +
+        "ARG TEST_BASE=node:22-alpine\nFROM ${TEST_BASE}\nWORKDIR /app\nENV RELEASE_SHA=" +
           sha +
-          "\nLABEL quangit.test=vps-helper-artifact\nCOPY package.json ./\nCOPY vps-host-common.php vps-node-agent.php admin-operations-agent.php ./scripts/\n"
+          "\nLABEL ismd5.test=vps-helper-artifact\nCOPY package.json ./\nCOPY " +
+          helpers.join(" ") +
+          " ./scripts/\n"
       );
       docker(["build", "--build-arg", "TEST_BASE=" + base, "--tag", parent + ":fixture", dir]);
       parentId = docker(["image", "inspect", parent + ":fixture", "--format", "{{.Id}}"]);
@@ -45,7 +52,7 @@ test(
         "--memory=64m",
         "--cpus=0.25",
         "--label",
-        "quangit.test=vps-helper-artifact",
+        "ismd5.test=vps-helper-artifact",
         "--entrypoint=node",
         parentId,
         "-e",
@@ -87,6 +94,7 @@ test(
       const imageConfig = JSON.parse(docker(["image", "inspect", mini.image]))[0].Config;
       assert.equal(imageConfig.User, "0:0");
       assert.equal(imageConfig.WorkingDir, "/app");
+      assert.deepEqual(Object.keys(mini.files).sort(), [...helpers].sort());
       assert.ok(mini.sizeBytes < 200000);
       assert.deepEqual(invoke(sha), mini, "reuse must preserve the immutable image identity");
       assert.equal(invoke("e".repeat(40)).error, "helper_source_release_changed");
@@ -95,10 +103,10 @@ test(
       docker([
         "create",
         "--name",
-        "quangit-fleet-helper-export-" + operation,
+        "ismd5-fleet-helper-export-" + operation,
         "--network=none",
         "--label",
-        "quangit.fleet.helper-export=true",
+        "ismd5.fleet.helper-export=true",
         "--entrypoint=/bin/true",
         parentId
       ]);
@@ -111,11 +119,11 @@ test(
         extracted,
         "--network=none",
         "--label",
-        "quangit.test=vps-helper-artifact",
+        "ismd5.test=vps-helper-artifact",
         "--entrypoint=/bin/true",
         mini.image
       ]);
-      for (const name of ["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php"]) {
+      for (const name of helpers) {
         const file = path.join(dir, "extracted-" + name);
         docker(["cp", extracted + ":/app/scripts/" + name, file]);
         const expected = fs.readFileSync(path.join(root, "scripts", name));
@@ -135,7 +143,7 @@ test(
       assert.equal(invoke(sha).error, "helper_artifact_changed");
     } finally {
       for (const name of [extracted, parent]) {
-        const owner = cp.spawnSync("docker", ["inspect", name, "--format", '{{index .Config.Labels "quangit.test"}}'], {
+        const owner = cp.spawnSync("docker", ["inspect", name, "--format", '{{index .Config.Labels "ismd5.test"}}'], {
           encoding: "utf8"
         });
         if (owner.status === 0 && owner.stdout.trim() === "vps-helper-artifact")
@@ -144,7 +152,7 @@ test(
       if (parentId) {
         const owner = cp.spawnSync(
           "docker",
-          ["image", "inspect", tag, "--format", '{{index .Config.Labels "quangit.fleet.source-image"}}'],
+          ["image", "inspect", tag, "--format", '{{index .Config.Labels "ismd5.fleet.source-image"}}'],
           { encoding: "utf8" }
         );
         if (owner.status === 0 && owner.stdout.trim() === parentId)

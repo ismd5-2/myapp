@@ -43,7 +43,9 @@ jobs:
           packages: "platform-tools"
 
       - name: Verify TWA/PWA endpoints and update policy
-        run: node scripts/mobile-twa-check.js --live
+        env:
+          ISMD5_SITE_HOST: ${{ vars.ISMD5_SITE_HOST }}
+        run: node scripts/mobile-twa-check.js --live --prepare-build
 
       - name: Install isolated Bubblewrap CLI
         run: npm install --prefix "$RUNNER_TEMP/mobile-bubblewrap" --no-audit --no-fund @bubblewrap/cli@1.27.0
@@ -100,7 +102,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: inputs.build_mode == 'qa_debug'
         with:
-          name: quangit-twa-qa-debug
+          name: ismd5-twa-qa-debug
           path: android/twa/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 7
           if-no-files-found: error
@@ -108,7 +110,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: inputs.build_mode == 'release_signed'
         with:
-          name: quangit-twa-signed
+          name: ismd5-twa-signed
           path: |
             android/twa/app-release-signed.apk
             android/twa/app-release-bundle.aab

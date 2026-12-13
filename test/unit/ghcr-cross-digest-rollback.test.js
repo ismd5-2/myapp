@@ -30,7 +30,7 @@ test("Stage E2 script is valid Bash and rejects unsafe, identical or missing inp
     const result = spawnSync("bash", [script, ...args], { encoding: "utf8" });
     assert.notEqual(result.status, 0);
   }
-  assert.match(source, /id -un.*quangit-builder/);
+  assert.match(source, /id -un.*ismd5-builder/);
   assert.match(source, /GITHUB_REF.*refs\/heads\/main/);
   assert.match(source, /GITHUB_SHA.*new_sha/);
   assert.match(source, /org\.opencontainers\.image\.revision/);
@@ -87,7 +87,11 @@ test("Stage E2 is required before release evidence and cannot rebuild production
   const artifact = workflow.indexOf("Export verified GHCR release manifest");
   assert.ok(stageE2 > stageD && artifact > stageE2);
   assert.match(workflow, /bash scripts\/ci\/ghcr-cross-digest-rollback\.sh/);
-  assert.match(workflow, /sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660/);
+  assert.match(workflow, /source scripts\/ci\/ghcr-rollback-source\.sh/);
+  assert.match(
+    fs.readFileSync(path.join(root, "scripts/ci/ghcr-rollback-source.sh"), "utf8"),
+    /sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660/
+  );
   assert.match(gate, /Certify migration-safe cross-digest GHCR rollback/);
   assert.equal(isSourceExcluded("scripts/ci/ghcr-cross-digest-rollback.sh"), true);
   assert.equal(isSourceExcluded("app.js"), false);

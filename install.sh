@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Bootstrap QuangIT from this source tree using the stock Docker Compose project.
+# Bootstrap ISMD5 from this source tree using the stock Docker Compose project.
 set -Eeuo pipefail
 
 fail() { printf 'Lỗi: %s\n' "$*" >&2; exit 1; }
 
 usage() {
   cat <<'HELP'
-Cài QuangIT từ mã nguồn trên máy Linux x86_64.
+Cài ISMD5 từ mã nguồn trên máy Linux x86_64.
 
   sudo bash install.sh
   sudo bash install.sh --port 3100
@@ -107,9 +107,9 @@ ensure_docker() {
       fingerprint=$(gpg --batch --show-keys --with-colons "$key" | awk -F: '$1 == "fpr" && !seen++ {print $10}')
       [[ $fingerprint == 9DC858229FC7DD38854AE2D88D81803C0EBFCD88 ]] || fail 'Khóa kho Docker không khớp fingerprint.'
       install -d -m 0755 /etc/apt/keyrings
-      install -m 0644 "$key" /etc/apt/keyrings/quangit-docker.asc
-      printf 'Types: deb\nURIs: https://download.docker.com/linux/ubuntu\nSuites: %s\nComponents: stable\nArchitectures: %s\nSigned-By: /etc/apt/keyrings/quangit-docker.asc\n' \
-        "$codename" "$architecture" > /etc/apt/sources.list.d/quangit-docker.sources
+      install -m 0644 "$key" /etc/apt/keyrings/ismd5-docker.asc
+      printf 'Types: deb\nURIs: https://download.docker.com/linux/ubuntu\nSuites: %s\nComponents: stable\nArchitectures: %s\nSigned-By: /etc/apt/keyrings/ismd5-docker.asc\n' \
+        "$codename" "$architecture" > /etc/apt/sources.list.d/ismd5-docker.sources
     )
     apt-get update
   fi
@@ -133,10 +133,13 @@ if [[ ! -e .env && ! -L .env ]]; then
   port=${port:-3000}
   app_url=${app_url:-http://localhost:$port}
   project_hash=$(printf '%s' "$root" | sha256sum)
-  project="quangit-${project_hash:0:12}"
-  project_label="label=com.docker.compose.project=$project"
-  [[ -z $(docker_local volume ls -q --filter "$project_label") &&
-     -z $(docker_local ps -aq --filter "$project_label") ]] || fail 'Đã có dữ liệu của bản cài này. Khôi phục .env gốc trước khi chạy tiếp.'
+  project="ismd5-${project_hash:0:12}"
+  # Refuse a second project if the original .env disappeared.
+  for candidate in "$project" "quangit-${project_hash:0:12}"; do
+    project_label="label=com.docker.compose.project=$candidate"
+    [[ -z $(docker_local volume ls -q --filter "$project_label") &&
+       -z $(docker_local ps -aq --filter "$project_label") ]] || fail 'Đã có dữ liệu của bản cài này. Khôi phục .env gốc trước khi chạy tiếp.'
+  done
 
   (
     umask 077
@@ -148,7 +151,7 @@ if [[ ! -e .env && ! -L .env ]]; then
     if [[ $app_url == https://* ]]; then trust_proxy=1; fi
     while IFS= read -r line || [[ $line ]]; do
       case "$line" in
-        APP_NAME=*) line=APP_NAME=QuangIT ;;
+        APP_NAME=*) line=APP_NAME=ISMD5 ;;
         APP_URL=*) line="APP_URL=$app_url" ;;
         JWT_SECRET=*) line="JWT_SECRET=$jwt" ;;
         TOTP_ENCRYPTION_KEY=*) line="TOTP_ENCRYPTION_KEY=$totp" ;;
@@ -204,7 +207,7 @@ mapfile -t config <<< "$settings"
 
 build=()
 if [[ -z $(compose images -q app) ]]; then build=(--build); fi
-printf 'Đang chuẩn bị và khởi động QuangIT, MongoDB và Redis…\n'
+printf 'Đang chuẩn bị và khởi động ISMD5, MongoDB và Redis…\n'
 if ! compose up -d "${build[@]}" --wait --wait-timeout 300 app; then
   compose ps -a
   printf 'Xem nhật ký bằng docker compose -f docker-compose.yml -f %s logs --tail=80 app mongodb redis\n' "$install_compose" >&2
@@ -218,7 +221,7 @@ for endpoint in health ready; do
 done
 setup_status=$(curl --noproxy '*' -fsS --max-time 10 -o /dev/null -w '%{http_code}' "$local_url/setup")
 case "$setup_status" in
-  200) printf 'QuangIT đã sẵn sàng. Trang thiết lập lần đầu: %s/setup\n' "${config[1]}" ;;
-  3??) printf 'QuangIT đã sẵn sàng: %s\n' "${config[1]}" ;;
+  200) printf 'ISMD5 đã sẵn sàng. Trang thiết lập lần đầu: %s/setup\n' "${config[1]}" ;;
+  3??) printf 'ISMD5 đã sẵn sàng: %s\n' "${config[1]}" ;;
   *) fail 'Trang thiết lập chưa sẵn sàng.' ;;
 esac

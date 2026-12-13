@@ -16,8 +16,8 @@ function setup(t) {
   fs.mkdirSync(workRoot, { mode: 0o700 });
   const c = {
     schema: 1,
-    repositoryId: 1414460988,
-    expected: { repositoryId: 1414460988, sha: "a".repeat(40) },
+    repositoryId: 78102345,
+    expected: { repositoryId: 78102345, sha: "a".repeat(40) },
     recipient: "age1" + "a".repeat(58),
     checkout: path.join(root, "source"),
     stageDir,

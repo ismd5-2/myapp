@@ -19,7 +19,7 @@ test(
       database = c.db.databaseName;
     let browser, server;
     const oldUrl = process.env.APP_URL;
-    const file = "/tmp/quangit-database-transfer-browser-fixture.json";
+    const file = "/tmp/ismd5-database-transfer-browser-fixture.json";
     try {
       await c.dropDatabase();
       await c.db

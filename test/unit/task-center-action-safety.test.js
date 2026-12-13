@@ -96,8 +96,8 @@ test("GitHub controls require native authorization and send the exact run identi
     category: "update",
     status: "running",
     sourceNamespace: "github-actions",
-    sourceId: "1414460988:123:2",
-    metadata: { repositoryId: 1414460988, sha: "a".repeat(40) }
+    sourceId: "78102345:123:2",
+    metadata: { repositoryId: 78102345, sha: "a".repeat(40) }
   };
   const SystemTask = require("../../models/SystemTask");
   const find = t.mock.method(SystemTask, "findById", () => ({ select: () => ({ lean: async () => task }) }));

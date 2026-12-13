@@ -1,4 +1,4 @@
-> Provider hiện chạy cùng máy QuangIT trên VPS1; đường dẫn /opt/quangit-tts và volume jobs/cache giữ nguyên. Xem [TTS_VPS1.md](TTS_VPS1.md) khi chuyển queue hoặc rollback về VPS2.
+> Provider hiện chạy cùng máy ISMD5 trên VPS1; đường dẫn /opt/ismd5-tts và volume jobs/cache giữ nguyên. Xem [TTS_VPS1.md](TTS_VPS1.md) khi chuyển queue hoặc rollback về VPS2.
 
 # TTS async jobs — Issue #241
 
@@ -33,7 +33,7 @@ Giao diện Metronic i18n vi/en dùng App.socket, sự kiện addon:ai-voice-stu
 ## Triển khai và rollback
 
 1. Đợi Fast CI exact head PASS, merge, deploy core bằng pipeline/deploy.sh exact merged SHA.
-2. Trên VPS2 sao chép ops/kokoro-vi/api.py, jobs.py, Dockerfile, docker-compose.yml từ đúng SHA vào /opt/quangit-tts; giữ .env, vendor, cache. Tạo jobs/ mode 700, mount ./jobs:/data/jobs. KOKORO_JOB_ROOT mặc định /data/jobs. Build và restart api; giữ một uvicorn worker.
+2. Trên VPS2 sao chép ops/kokoro-vi/api.py, jobs.py, Dockerfile, docker-compose.yml từ đúng SHA vào /opt/ismd5-tts; giữ .env, vendor, cache. Tạo jobs/ mode 700, mount ./jobs:/data/jobs. KOKORO_JOB_ROOT mặc định /data/jobs. Build và restart api; giữ một uvicorn worker.
 3. Cập nhật riêng AI Voice Studio lên 1.2.1 từ example ZIP bằng manager; capability approval cron:manage theo fingerprint đã kiểm, không bulk-update addon khác. Mapping model mới additive; không thay collection cũ.
 4. Kiểm model loaded, core health/readiness/runtime SHA, provider smoke SMTP/reCAPTCHA và authenticated TTS jobs/audio/owner isolation/browser.
 5. Rollback core/addon bằng backup manager và core SHA trước; giữ jobs volume/SQLite để có thể tiếp tục khi phục hồi provider mới. Provider cũ không xử lý job async; không xóa volume. Stop admission trước khi đổi topology. Không coi evidence cũ là chứng nhận SHA mới.
@@ -44,4 +44,4 @@ Node targeted và Python queue tests, real Mongo/provider staging và benchmark 
 
 ### Evidence staging 2026-10-11
 
-Node 7/7; Python 6/6; browser vi/en, 390/1280, cancel-confirm và socket cleanup PASS. Real Mongo/provider: owner 404, >20k admission/cancel và WAV/MP3 PASS. Benchmark 972 ký tự/5 đoạn sau SIGKILL đoạn 1: 81,86 giây, WAV 3.184.878 byte, peak RAM sample 1.117,18 MiB/CPU 154,84% (container budget 1,5 CPU). Không phải stress test tối đa hay chứng nhận mọi giọng. Lệnh benchmark trên staging: python3 ops/kokoro-vi/benchmark_jobs.py --url http://127.0.0.1:18889 --token-file /tmp/issue241-staging.env --restart-container quangit-tts-241-staging. Không dùng restart-container với production.
+Node 7/7; Python 6/6; browser vi/en, 390/1280, cancel-confirm và socket cleanup PASS. Real Mongo/provider: owner 404, >20k admission/cancel và WAV/MP3 PASS. Benchmark 972 ký tự/5 đoạn sau SIGKILL đoạn 1: 81,86 giây, WAV 3.184.878 byte, peak RAM sample 1.117,18 MiB/CPU 154,84% (container budget 1,5 CPU). Không phải stress test tối đa hay chứng nhận mọi giọng. Lệnh benchmark trên staging: python3 ops/kokoro-vi/benchmark_jobs.py --url http://127.0.0.1:18889 --token-file /tmp/issue241-staging.env --restart-container ismd5-tts-241-staging. Không dùng restart-container với production.

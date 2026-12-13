@@ -1,5 +1,5 @@
 <!-- N3–N7 approval/merge batch: PR #52–#56, owner approval 2026-10-15; runtime evidence is tracked separately. -->
-# Roadmap N1–N8: Chuẩn hóa điều hướng toàn bộ QuangIT
+# Roadmap N1–N8: Chuẩn hóa điều hướng toàn bộ ISMD5
 
 **Ngày lập:** 2026-10-14 · **Trạng thái:** N1–N7 DEPLOYED; N8 WEB_ACCEPTED / ANDROID_SEPARATE · **Repository:** [isbase64/myapp](https://github.com/isbase64/myapp) · **Codex Epic:** [#40](https://github.com/isbase64/myapp/issues/40)
 
@@ -7,7 +7,7 @@
 
 ## Vì sao cần chuẩn hóa?
 
-QuangIT đã có router `App.navigate()/App.loadPage()` từ PR #35. Tuy nhiên trang chủ `/` hiện có thể được addon **Personal Profile** render bằng standalone HTML shell, không tự tải `scripts.js` và không có `#kt_app_content_container`. Ngoài ra hệ thống có các nhóm CSP `protected` / `profile` / `appearance`.
+ISMD5 đã có router `App.navigate()/App.loadPage()` từ PR #35. Tuy nhiên trang chủ `/` hiện có thể được addon **Personal Profile** render bằng standalone HTML shell, không tự tải `scripts.js` và không có `#kt_app_content_container`. Ngoài ra hệ thống có các nhóm CSP `protected` / `profile` / `appearance`.
 
 **Nguyên tắc thiết kế:** dùng AJAX khi same-origin, cùng shell/CSP tương thích và server trả HTML fragment hợp lệ; giữ native navigation khi không tương thích (CSP/layout khác, auth/OAuth, tải file, API, redirect hoặc trang độc lập). Không dùng `innerHTML` chéo scope hoặc giảm bảo mật để giả lập SPA "100%".
 

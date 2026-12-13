@@ -1,0 +1,25 @@
+[Unit]
+Description=ISMD5 CI read-only event reconciliation (candidate)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/root/ismd5-admission-read.token
+ConditionPathExists=/etc/ismd5-ci-admission/webhook-secret
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=/opt/ismd5-ci/toolchains/node22/bin/node /opt/ismd5-ci/event-candidate/scripts/ci-admission-scheduler.cjs run --receiver-user qit-ci-webhook --credential-file /root/ismd5-admission-read.token --secret-file /etc/ismd5-ci-admission/webhook-secret
+TimeoutStartSec=240
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/ismd5-ci-admission/receipts /var/lib/ismd5-ci-webhook/spool
+MemoryMax=512M
+TasksMax=32
