@@ -3,7 +3,7 @@ env:
   ISMD5_EDITOR_APP_IDENTITY: ${{ (vars.ISMD5_EDITOR_APP_IDENTITY || vars.QUANGIT_EDITOR_APP_IDENTITY) }}
 run-name: Build image for ${{ inputs.sha }}
 
-# Opt-in while the new builder and GHCR registry are certified. This workflow
+# Hosted Linux VM per verified release. This workflow
 # must never run for pull_request or execute untrusted source on Docker.
 on:
   workflow_dispatch:
@@ -18,7 +18,12 @@ permissions:
 
 concurrency:
   group: ismd5-portable-build
-  cancel-in-progress: false
+  # A new canonical release supersedes obsolete images, including legacy queued builders.
+  # Manual requests must not interrupt an active publisher.
+  cancel-in-progress: >-
+    ${{ github.actor == 'github-actions[bot]' && github.ref == 'refs/heads/main' &&
+        inputs.sha == github.sha && github.event.repository.fork == false &&
+        github.event.repository.id == github.repository_id }}
 
 jobs:
   verify-release:
@@ -59,7 +64,7 @@ jobs:
     name: Build signed-source image and portable registry cache
     needs: verify-release
     if: needs.verify-release.outputs.verified == 'true'
-    runs-on: [self-hosted, Linux, X64, ismd5-builder]
+    runs-on: ubuntu-24.04
     timeout-minutes: 65
     permissions:
       contents: read
@@ -68,13 +73,20 @@ jobs:
       GHCR_ROLLBACK_REPOSITORY: ${{ vars.GHCR_ROLLBACK_REPOSITORY }}
       GHCR_ROLLBACK_SHA: ${{ vars.GHCR_ROLLBACK_SHA }}
       GHCR_ROLLBACK_DIGEST: ${{ vars.GHCR_ROLLBACK_DIGEST }}
-      ISMD5_BUILDER_HOST: ${{ vars.ISMD5_BUILDER_HOST }}
       TARGET_SHA: ${{ inputs.sha }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.sha }}
+          fetch-depth: 1
+
       - name: Verify isolated builder role and free capacity
         run: |
           set -euo pipefail
-          test "$(id -un)" = ismd5-builder
+          source scripts/ci/ghcr-hosted-builder.sh
+          ghcr_hosted_builder
+          test "$RUNNER_ENVIRONMENT" = github-hosted
           id -nG | tr ' ' '\n' | grep -Fx docker
           test ! -r /home/ismd5-ci/.ssh/id_ed25519
           test ! -r /www/wwwroot/quangit.pro/.env
@@ -86,17 +98,14 @@ jobs:
             exit 1
           }
 
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-          ref: ${{ inputs.sha }}
-          fetch-depth: 1
-
       - name: Verify immutable checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$TARGET_SHA"
           test "$TARGET_SHA" = "${{ github.sha }}"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$TARGET_SHA"
           [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$ ]]
           if [[ -z "$GHCR_ROLLBACK_REPOSITORY$GHCR_ROLLBACK_SHA$GHCR_ROLLBACK_DIGEST" ]]; then
             echo "Initial image only. Cross-digest rollback and release certification require a verified previous image." >> "$GITHUB_STEP_SUMMARY"
@@ -168,7 +177,8 @@ jobs:
           set -Eeuo pipefail
           [[ "$TARGET_SHA" =~ ^[a-f0-9]{40}$ ]]
           [[ "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
-          test "$(id -un)" = ismd5-builder
+          source scripts/ci/ghcr-hosted-builder.sh
+          ghcr_hosted_builder
 
           # Pull by digest using short-lived GITHUB_TOKEN, not PAT or prod secrets.
           docker pull --platform linux/amd64 "$IMAGE@$IMAGE_DIGEST"
@@ -234,7 +244,8 @@ jobs:
         run: |
           set +x
           set -Eeuo pipefail
-          test "$(id -un)" = ismd5-builder
+          source scripts/ci/ghcr-hosted-builder.sh
+          ghcr_hosted_builder
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
           test -n "$GHCR_READ_TOKEN"
@@ -279,7 +290,8 @@ jobs:
           set -Eeuo pipefail
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          test "$(id -un)" = ismd5-builder
+          source scripts/ci/ghcr-hosted-builder.sh
+          ghcr_hosted_builder
 
           # Independently certified prior image; never use a mutable tag.
           die() { echo "$1" >&2; exit 1; }
@@ -299,7 +311,8 @@ jobs:
           set -Eeuo pipefail
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          test "$(id -un)" = ismd5-builder
+          source scripts/ci/ghcr-hosted-builder.sh
+          ghcr_hosted_builder
           # The old immutable image has already been certified and is retained.
           die() { echo "$1" >&2; exit 1; }
           source scripts/ci/ghcr-rollback-source.sh
@@ -318,7 +331,8 @@ jobs:
           set -Eeuo pipefail
           [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
-          test "$(id -un)" = ismd5-builder
+          source scripts/ci/ghcr-hosted-builder.sh
+          ghcr_hosted_builder
           # Certified previous image content, deliberately referenced only by
           # its local Docker image ID inside the disposable cutover lab.
           die() { echo "$1" >&2; exit 1; }

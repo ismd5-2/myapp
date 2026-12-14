@@ -17,7 +17,8 @@ image="ghcr.io/${GITHUB_REPOSITORY,,}@$digest"
    "$GITHUB_SHA" == "${TARGET_SHA:-}" &&
    "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]] ||
   die "Missing or inconsistent trusted release identifiers"
-[[ "$(id -un)" == "ismd5-builder" ]] ||
+source "$(dirname "${BASH_SOURCE[0]}")/ghcr-hosted-builder.sh"
+[[ "$(id -un)" == "ismd5-builder" ]] || ghcr_hosted_builder ||
   die "Dedicated Docker-privileged builder account required"
 command -v docker >/dev/null || die "Docker missing"
 command -v openssl >/dev/null || die "OpenSSL missing"
