@@ -854,6 +854,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
 
   async function renderPermissions() {
     const state = await request("/api/admin/core/permissions");
+    const delegable = new Set(state.delegableGrants);
+    const canDelegate = role => role.grants.every(grant => delegable.has(grant));
     if (destroyed || current !== "permissions") return;
 
     host.append(
@@ -897,7 +899,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       form.append(grid, node("div", App.t("frontend.core_platform.role_grants"), "fw-bold mt-5 mb-3"));
 
       const grantsGrid = node("div", "", "row g-2");
-      for (const grant of state.grants) {
+      for (const grant of delegable) {
         const col = node("div", "", "col-md-6 col-xl-4");
         const wrap = node("label", "", "form-check form-check-custom form-check-solid p-2 rounded bg-light");
         const check = input("checkbox");
@@ -948,6 +950,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         event.preventDefault();
         save.disabled = true;
         try {
+          if (!(await App.ensureRecentAuth()) || destroyed || current !== "permissions") return;
           const payload = {
             key: keyInput.value.trim(),
             name: nameInput.value.trim(),
@@ -991,7 +994,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       grantsCell.append(badge(String(role.grants?.length || 0), "info"));
       tr.append(grantsCell);
       const actions = node("td");
-      if (has("permissions.write")) {
+      if (has("permissions.write") && canDelegate(role) && !state.effective.roles.includes(role.key)) {
         actions.append(
           App.actionMenu(
             [
@@ -1062,6 +1065,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       select.append(node("option", App.t("frontend.core_platform.choose_user")));
       select.firstElementChild.value = "";
       for (const user of usersResult.items) {
+        if (user._id === root.dataset.adminUserId) continue;
         const option = node("option", (user.name || user.username || user.email) + " · " + user.email);
         option.value = user._id;
         option.dataset.roles = JSON.stringify(user.permissions?.roles || []);
@@ -1077,6 +1081,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       for (const role of state.roles) {
         const option = node("option", role.name + " · " + role.key);
         option.value = role.key;
+        option.disabled = !canDelegate(role);
         roleSelect.append(option);
       }
       rolesWrap.append(
@@ -1098,6 +1103,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         event.preventDefault();
         save.disabled = true;
         try {
+          if (!(await App.ensureRecentAuth()) || destroyed || current !== "permissions") return;
           await request("/api/admin/core/permissions/users/" + encodeURIComponent(select.value), {
             method: "PATCH",
             body: { roles: [...roleSelect.selectedOptions].map(option => option.value) }

@@ -1,3 +1,7 @@
+## Nghiệm thu quyền quản trị · 1.111.1 · 14/12/2026
+
+Đối chiếu kết quả kiểm thử với SHA của PR trước khi duyệt. Khi có lịch nâng cấp, xác nhận danh sách vai trò cần tải bản sao, quy trình tự cấp khóa của chủ tài khoản và khả năng xác thực lại của người vận hành theo [hướng dẫn nâng cấp](../DEPLOYMENT.md).
+
 ## Nghiệm thu CI/CD · 1.111.0 · 14/12/2026
 
 Sau khi xác nhận đúng SHA trên máy chủ, kiểm tra luồng sửa nháp và xem lần chạy trên điện thoại thật. Đo số yêu cầu GitHub, kiểm tra phục hồi kết nối và diễn tập khôi phục trong môi trường riêng trước khi mở thêm quyền. Xem [quy trình](WORKFLOW_STUDIO.md).

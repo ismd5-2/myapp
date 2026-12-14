@@ -1,3 +1,7 @@
+## Kiểm soát thao tác quản trị · 1.111.1 · 14/12/2026
+
+Thay đổi phạm vi cấp vai trò, chủ sở hữu khóa API, quyền tải sao lưu, xác thực thao tác tiện ích và xử lý dữ liệu xác minh email. Kiểm thử hồi quy chính nằm trong `test/unit/admin-credential-policy.test.js` và `test/integration/admin-credential-policy-mongo.test.js`. Chờ duyệt PR. Chưa triển khai.
+
 ## Quản lý CI/CD · 1.111.0 · 14/12/2026
 
 Mã nguồn bổ sung trình sửa workflow, kiểm tra phía máy chủ, liên kết Code Editor và Trung tâm tác vụ, theo dõi phát hành và ngân sách ước tính. Đổi trạng thái chỉ áp dụng cho hai workflow tùy chọn. Lab và build GHCR vẫn yêu cầu đúng danh tính trên GitHub. Xem [phạm vi và hướng dẫn](WORKFLOW_STUDIO.md).

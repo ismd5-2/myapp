@@ -582,7 +582,7 @@ test(
           statuses.push((await client.request(url, method, method === "GET" ? undefined : {})).status);
         assert.deepEqual(
           statuses,
-          user === reader ? [200, 200, 403, 403, 403, 403, 403] : [403, 403, 403, 403, 403, 403, 403]
+          user === reader ? [200, 403, 403, 403, 403, 403, 403] : [403, 403, 403, 403, 403, 403, 403]
         );
         if (user === reader) {
           const page = await browser.newPage();
@@ -594,9 +594,15 @@ test(
           assert.equal(await page.$$eval("[data-backup-dr] .dropdown", els => els.length), 0);
           assert.equal(
             await page.$$eval("[data-backup-item] .dropdown-item", els =>
-              els.every(el => el.hasAttribute("download") || el.textContent === App.t("admin.inspect"))
+              els.every(el => el.textContent === App.t("admin.inspect"))
             ),
             true
+          );
+          assert.equal(
+            await page.$$eval("[data-backup-item] button", els =>
+              els.some(el => el.textContent === App.t("addons.public_note_download"))
+            ),
+            false
           );
           assert.equal(await page.$$eval('input[id^="offsite-"]', els => els.every(el => el.disabled)), true);
           await page.close();

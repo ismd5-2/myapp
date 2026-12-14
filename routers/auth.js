@@ -20,6 +20,7 @@ const registration = require("../services/registrationPolicy");
 const middleware = require("../middleware");
 const { getAuthToken, SESSION_COOKIE, LEGACY_SESSION_COOKIE } = require("../middleware/token");
 const rateLimit = require("../middleware/rateLimit");
+const recentAuth = require("../middleware/recentAuth");
 const maintenancePolicy = services.maintenancePolicy;
 const emailTemplates = services.emailTemplates;
 const logger = services.logger;
@@ -219,16 +220,10 @@ router.post("/social/:provider/start", authLimiter, async (req, res) => {
   res.set("Cache-Control", "no-store");
   res.apiSuccess(await services.socialLogin.start(req.params.provider, req, res));
 });
-router.post(
-  "/social/:provider/link",
-  middleware.auth,
-  require("../middleware/recentAuth"),
-  sensitiveLimiter,
-  async (req, res) => {
-    res.set("Cache-Control", "no-store");
-    res.apiSuccess(await services.socialLogin.start(req.params.provider, req, res, true));
-  }
-);
+router.post("/social/:provider/link", middleware.auth, recentAuth, sensitiveLimiter, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.apiSuccess(await services.socialLogin.start(req.params.provider, req, res, true));
+});
 router.get("/social/:provider/callback", async (req, res) => {
   res.set("Cache-Control", "no-store");
   res.set("Referrer-Policy", "no-referrer");
@@ -268,16 +263,10 @@ router.get("/social", middleware.auth, async (req, res) => {
   res.set("Cache-Control", "no-store");
   res.apiSuccess({ items: await services.socialLogin.list(req.user._id) });
 });
-router.delete(
-  "/social/:provider",
-  middleware.auth,
-  require("../middleware/recentAuth"),
-  sensitiveLimiter,
-  async (req, res) => {
-    await services.socialLogin.remove(req.user._id, req.params.provider, req);
-    res.apiSuccess(null);
-  }
-);
+router.delete("/social/:provider", middleware.auth, recentAuth, sensitiveLimiter, async (req, res) => {
+  await services.socialLogin.remove(req.user._id, req.params.provider, req);
+  res.apiSuccess(null);
+});
 const telegramOtpLimiter = rateLimit({
   scope: "telegram-otp-account",
   managed: true,
@@ -305,17 +294,11 @@ router.get("/telegram", middleware.auth, async (req, res) => {
   res.set("Cache-Control", "no-store");
   res.apiSuccess(await services.telegramLogin.status(req.user._id));
 });
-router.post(
-  "/telegram/link",
-  middleware.auth,
-  require("../middleware/recentAuth"),
-  sensitiveLimiter,
-  async (req, res) => {
-    res.set("Cache-Control", "no-store");
-    res.apiSuccess(await services.telegramLogin.link(req.user._id, req));
-  }
-);
-router.delete("/telegram", middleware.auth, require("../middleware/recentAuth"), sensitiveLimiter, async (req, res) => {
+router.post("/telegram/link", middleware.auth, recentAuth, sensitiveLimiter, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.apiSuccess(await services.telegramLogin.link(req.user._id, req));
+});
+router.delete("/telegram", middleware.auth, recentAuth, sensitiveLimiter, async (req, res) => {
   await services.telegramLogin.unlink(req.user._id, req);
   res.apiSuccess(null);
 });
@@ -505,13 +488,13 @@ router.get("/reauth-status", middleware.auth, async (req, res) => {
       revokedAt: null,
       expiresAt: { $gt: new Date() }
     })
-      .select("createdAt reauthenticatedAt")
+      .select("credentialVerifiedAt reauthenticatedAt")
       .lean(),
     User.findById(req.user._id).select("passwordSet settings.f2a.active").lean()
   ]);
   if (!session || !user) return res.apiError(401, "errors.invalid_token");
   res.apiSuccess({
-    recent: Date.now() - new Date(session.reauthenticatedAt || session.createdAt).getTime() < 5 * 60000,
+    recent: recentAuth.isRecent(session),
     passwordAvailable: user.passwordSet !== false,
     twoFactorRequired: user.settings?.f2a?.active === true
   });
@@ -539,7 +522,8 @@ router.get("/api-keys/:id/usage", middleware.auth, async (req, res) => {
 });
 
 // POST /api/auth/api-keys — phát hành API key mới (giá trị thô chỉ hiển thị đúng một lần).
-router.post("/api-keys", middleware.auth, sensitiveLimiter, async (req, res, next) => {
+router.post("/api-keys", middleware.auth, recentAuth, sensitiveLimiter, async (req, res, next) => {
+  res.set("Cache-Control", "no-store");
   try {
     const name = validation.text(req.body?.name, { max: 100 }) || undefined;
     const result = await authService.createApiKey(req.user._id, name, {
@@ -559,9 +543,10 @@ router.get("/api-key-scopes", middleware.auth, (req, res) =>
     require("../services/apiScopes").SCOPES.filter(scope => require("../services/apiScopes").allowed(req.user, [scope]))
   )
 );
-router.post("/api-keys/:id/rotate", middleware.auth, sensitiveLimiter, async (req, res) => {
+router.post("/api-keys/:id/rotate", middleware.auth, recentAuth, sensitiveLimiter, async (req, res) => {
+  res.set("Cache-Control", "no-store");
   validation.objectId(req.params.id);
-  const next = await services.apiManagement.rotate(req, req.params.id, req.body || {}, true);
+  const next = await services.apiManagement.rotate(req, req.params.id, req.body || {});
   res.apiSuccess(next, 201);
 });
 
@@ -779,7 +764,7 @@ router.delete("/sessions", middleware.auth, sensitiveLimiter, async (req, res) =
   return res.apiSuccess({ ...result, current: true }, 200, "login_security.all_signed_out");
 });
 
-router.patch("/email", middleware.auth, sensitiveLimiter, require("../middleware/recentAuth"), async (req, res) => {
+router.patch("/email", middleware.auth, sensitiveLimiter, recentAuth, async (req, res) => {
   const user = await require("../services/adminEmail").change(req, req.user._id, req.body?.email);
   return res.apiSuccess({ user }, 200, "profile.email_updated");
 });

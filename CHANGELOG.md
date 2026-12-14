@@ -1,3 +1,10 @@
+## 1.111.1 — 2026-12-14
+
+- Tạo, sửa và gán vai trò yêu cầu xác thực gần đây. Người quản trị chỉ được cấp quyền mình đang có, không được tự gán hoặc sửa vai trò đang dùng.
+- Chỉ chủ tài khoản được tạo và xoay khóa API của mình. Người dùng cần xác thực gần đây khi tạo hoặc xoay khóa, duyệt gói, cài đặt, bật/tắt, quay lui hoặc gỡ tiện ích.
+- Tách quyền tải bản sao lưu thành `backups.download`. Ghi nhật ký trước khi tạo tệp tải và giới hạn ba lượt mỗi phút cho mỗi tài khoản, kể cả quản trị viên.
+- Thiết bị đã tin cậy vẫn cần bằng chứng xác thực trong vòng năm phút cho thao tác có yêu cầu này. Trang xác minh email kiểm tra định dạng mã và mã hóa dữ liệu nhúng trong script.
+
 ## 1.111.0 — 2026-12-14
 
 - Thêm Quản lý CI/CD trong Hệ thống nâng cao → GitHub. Admin có thể chỉnh workflow bằng sơ đồ, biểu mẫu hoặc YAML, mô phỏng sự kiện và xem những dòng thay đổi trước khi lưu nháp.

@@ -145,11 +145,20 @@ test(
         "copied session cannot subscribe without device proof"
       );
       const familiar = await login(admin);
+      await Session.updateOne(
+        { _id: familiar.sessionId },
+        { $set: { credentialVerifiedAt: null, reauthenticatedAt: null } }
+      );
       familiar.jar[trust.cookieName(admin)] = proof;
       const statuses = await Promise.all([familiar.request(path + "/status"), familiar.request(path + "/status")]);
       assert.ok(
         statuses.every(result => result.payload.data.verified),
         "concurrent familiar-device entry is idempotent"
+      );
+      assert.equal(
+        (await familiar.request("/api/auth/reauth-status")).payload.data.recent,
+        false,
+        "binding a trusted device cannot refresh a credential"
       );
       const stranger = await login(admin);
       assert.equal((await stranger.request(path + "/status")).payload.data.verified, false);
@@ -293,6 +302,7 @@ test(
       assert.equal((await stranger.request(path + "/status")).payload.data.verified, true);
       await require("../../services/accountControl").revokeSessions(admin._id, stranger.sessionId);
       assert.equal((await Session.findById(stranger.sessionId)).adminActionAt, null);
+      assert.equal((await stranger.request("/api/auth/reauth-status")).payload.data.recent, false);
       assert.equal(
         (await stranger.request(path + "/status")).payload.data.verified,
         false,

@@ -38,7 +38,9 @@ test(
           username: "api_" + name,
           email: name + "@example.invalid",
           passwordHash: "unused",
-          permissions: { admin: name === "manager" ? ["api.write"] : name === "reader" ? ["api.read"] : [] },
+          permissions: {
+            admin: ["manager", "owner"].includes(name) ? ["api.write"] : name === "reader" ? ["api.read"] : []
+          },
           settings: { loginAlerts: false }
         }))
       );
@@ -61,7 +63,11 @@ test(
       );
       assert.equal((await admin.request(path, "POST", { rateLimit: 0 })).status, 400);
       assert.equal((await admin.request(path, "POST", { expiresAt: "invalid" })).status, 400);
-      const created = await admin.request(path, "POST", {
+      const denied = await admin.request(path, "POST", { user: String(owner._id), scopes: ["profile.read"] });
+      assert.equal(denied.status, 403);
+      assert.equal(denied.payload.data?.key, undefined);
+      assert.equal(await ApiKey.countDocuments(), 0);
+      const created = await own.request(path, "POST", {
         name: "External app",
         user: String(owner._id),
         scopes: ["profile.read"],
@@ -105,7 +111,12 @@ test(
       const metric = (await read.request(path)).payload.data.items[0].usage;
       assert.equal(metric.requests, 6);
       assert.equal(metric.limited, 4);
-      const second = await services.auth.createApiKey(owner._id, "Independent quota", {
+      const before = await ApiKey.findById(credential.id).lean();
+      const forbidden = await admin.request(path + "/" + credential.id + "/rotate", "POST", {});
+      assert.equal(forbidden.status, 404);
+      assert.equal(forbidden.payload.data?.key, undefined);
+      assert.equal((await ApiKey.findById(credential.id).lean()).keyHash, before.keyHash);
+      const second = await services.auth.createApiKey(manager._id, "Independent quota", {
         scopes: ["notifications.read"]
       });
       assert.equal((await call(second.key, "/notifications")).status, 200);
