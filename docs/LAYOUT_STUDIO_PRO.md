@@ -16,6 +16,10 @@ The lifecycle remains **draft → preview → explicit publish**. Applying rich 
 
 The Studio uses `layout.read` for preview, `layout.write` for saving a draft and `layout.publish` for publication. A delegated editor needs the independent publish grant to publish. A reviewer with read and publish can publish the saved draft. Executable changes still use `layout.code`. About, Terms and Privacy previews render the public template in the selected language. An empty override displays the built-in content for that language. Website Settings can publish a contact email in the footer alongside the existing display name and logo.
 
+## Consecutive edits
+
+After saving or publishing, keep editing the same page or menu without reloading. The page title, description, visibility, content mode and menu fields always update the current draft. Removing a page from the draft takes effect on the website only after publication.
+
 ## Build and recovery
 
 Run `npm ci`, `npm run build:editor`, then `npm run build:studio`; Docker runs both builds. CKEditor assets live under `node_modules/.studio-editor-vendor` (override with `STUDIO_VENDOR_ROOT` when a writable local build cache is needed). A receipt ties the entry/build source, lockfile, pinned versions and every emitted artifact hash together. A stale/missing build is prepared atomically before authorized reads; original upstream trees and a CDN are not served. Keep GPL/license notices with the emitted assets. Non-Docker builds require the configured output path to be writable during preparation.
