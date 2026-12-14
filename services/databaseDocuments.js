@@ -115,6 +115,7 @@ function safeCollection(value, writing = false) {
     ["__proto__", "constructor", "prototype"].includes(value)
   )
     fail();
+  if (explorer.privateCollection(value)) fail(403, "errors.forbidden");
   if (writing && protectedCollection(value) && !editorPolicy.unlimited()) fail(403, "errors.forbidden");
   return value;
 }

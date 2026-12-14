@@ -27,6 +27,9 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * vì vậy bắt buộc CSRF ở đây chỉ làm tính năng chết chứ không tăng an toàn.
  */
 const CSRF_EXEMPT_PATHS = [
+  // Exact machine endpoints authenticate exclusively by OAuth credentials.
+  // Registration, consent and switch operations remain on the protected Admin API.
+  /^\/mcp(?:\/oauth\/(?:token|revoke))?$/,
   /^\/api\/integrations\/github\/webhook\/?$/i,
   /^\/api\/android-automation\/hooks\/[a-f0-9]{24}\/?$/i,
   /^\/share\/telegram-bot\/webhook\/?$/,

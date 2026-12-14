@@ -37,6 +37,7 @@ module.exports = app => {
   // API
   // ================================
 
+  app.use(require("./mcp"));
   const addons = require("./addons");
   app.use("/api/addons", addons.assets);
   app.use(require("../services/addons/native").middleware);

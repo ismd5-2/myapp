@@ -113,7 +113,7 @@ function protectedRoute(route) {
     /^\/api\/system\/(?:health|ready|csrf-token)(?:\/|$)/i.test(route) ||
     /^\/api\/auth(?:\/|$)/i.test(route) ||
     /^\/api\/setup(?:\/|$)/i.test(route) ||
-    /^\/api\/admin\/core\/(?:load-balancer|api-management|permissions)(?:\/|$)/i.test(route)
+    /^\/api\/admin\/core\/(?:load-balancer|api-management|mcp|permissions)(?:\/|$)/i.test(route)
   );
 }
 function routeFor(method, path) {
@@ -146,7 +146,7 @@ const CATEGORIES = [
   ["affiliate", /^\/api\/(?:admin\/)?affiliate(?:\/|$)/i],
   ["notifications", /^\/api\/(?:core\/v1\/)?notifications(?:\/|$)/i],
   ["bff", /^\/api\/bff(?:\/|$)/i],
-  ["integrations", /^\/api\/(?:integrations|admin\/core\/(?:webhooks|api-management|credentials))(?:\/|$)/i],
+  ["integrations", /^\/api\/(?:integrations|admin\/core\/(?:webhooks|api-management|mcp|credentials))(?:\/|$)/i],
   ["admin", /^\/api\/admin(?:\/|$)/i],
   ["system", /^\/api\/(?:system|setup)(?:\/|$)/i],
   ["core", /^\/api\/core(?:\/|$)/i]
@@ -260,6 +260,7 @@ function middleware(req, res, next) {
     // Express has already serialized the response here: capture what was sent
     // without serializing a potentially large object a second time.
     if (
+      !res.locals?.mcpPrivate &&
       (policy.record || apiMonitorWatching()) &&
       /(?:application\/json|\+json)\b/i.test(String(res.get("content-type") || "")) &&
       (typeof body === "string" || Buffer.isBuffer(body))

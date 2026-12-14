@@ -66,6 +66,13 @@
       "name": "API and cache acceptance",
       "paths": [
         ".github/workflows/api-cache-acceptance.yml",
+        "services/mcp/**",
+        "models/Mcp.js",
+        "routers/mcp*.js",
+        "admin-assets/js/mcp.js",
+        "test/unit/mcp.test.js",
+        "test/integration/mcp-mongo.test.js",
+        "test/browser/mcp.browser.test.js",
         "services/cache*.js",
         "services/api4Bff.js",
         "services/addons/catalog.js",

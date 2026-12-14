@@ -91,7 +91,25 @@ function createApp() {
   const editorJson = express.json({ limit: "20mb" });
   const databaseTransferJson = express.json({ limit: "20mb" });
   const menuJson = express.json({ limit: process.env.FOOD_MENU_BODY_LIMIT || "16mb" });
+  const mcpJson = express.json({ limit: "16kb", inflate: false });
+  const mcpForm = express.urlencoded({ extended: false, limit: "4kb", inflate: false, parameterLimit: 12 });
   app.use((req, res, next) => {
+    if (req.method === "POST" && /^\/mcp(?:\/oauth\/(?:token|revoke))?$/.test(req.path)) {
+      const protocol = req.path === "/mcp";
+      if (
+        !req.is(protocol ? "application/json" : "application/x-www-form-urlencoded") &&
+        req.headers["content-length"] !== "0" &&
+        (req.headers["content-length"] || req.headers["transfer-encoding"])
+      )
+        return res.status(415).end();
+      return (protocol ? mcpJson : mcpForm)(req, res, error => {
+        if (!error) return next();
+        res
+          .set("Cache-Control", "no-store")
+          .status(error.status === 413 ? 413 : 400)
+          .json({ error: "invalid_request" });
+      });
+    }
     const parser =
       req.method === "POST" && /^\/api\/integrations\/github\/webhook\/?$/i.test(req.path)
         ? githubHookJson

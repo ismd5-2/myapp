@@ -10,6 +10,9 @@ module.exports = async (req, res, next) => {
   req.user = null;
   res.locals.user = null;
 
+  // An MCP bearer is not a web session. Never inherit or clear an ambient
+  // Admin session when an independent OAuth client contacts these endpoints.
+  if (/^\/mcp(?:\/oauth\/(?:authorize|token|revoke))?$/.test(req.path)) return next();
   const token = getAuthToken(req);
   if (!token) {
     if (req.cookies?.qvps_admin) res.clearCookie("qvps_admin", { path: "/" });

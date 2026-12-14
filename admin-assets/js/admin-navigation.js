@@ -67,6 +67,7 @@
       grant: "system.read",
       core: true
     },
+    { id: "mcp", area: "core", group: "integrations", label: "mcp.title", grant: "mcp.read", core: true },
     {
       id: "apiMonitor",
       area: "core",

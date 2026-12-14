@@ -1,0 +1,81 @@
+"use strict";
+const mongoose = require("mongoose");
+const { Schema } = mongoose;
+const id = Schema.Types.ObjectId;
+const options = { timestamps: true, versionKey: false };
+
+// Every server switch creates a new generation. A later re-enable never
+// restores old grants, authorization codes or in-flight consent requests.
+const policy = new Schema(
+  {
+    _id: String,
+    enabled: { type: Boolean, default: false },
+    revision: { type: String, required: true }
+  },
+  options
+);
+
+const grant = new Schema(
+  {
+    revision: String,
+    session: id,
+    device: id,
+    trustVersion: Number,
+    accessHash: String,
+    accessUntil: Date,
+    refreshHash: String,
+    refreshUntil: Date,
+    usedRefresh: [String],
+    codeHash: String
+  },
+  { _id: false }
+);
+
+const client = new Schema(
+  {
+    _id: String,
+    owner: { type: id, required: true, ref: "User" },
+    slot: { type: Number, required: true, min: 0, max: 11 },
+    name: { type: String, required: true, maxlength: 64 },
+    origin: { type: String, required: true },
+    redirectUri: { type: String, required: true, maxlength: 512 },
+    tool: { type: String, enum: ["task_status", "system_health"], required: true },
+    taskId: id,
+    binding: { type: String, select: false },
+    generation: { type: String, required: true },
+    grant: { type: grant, select: false },
+    requests: { type: [Date], default: [], select: false },
+    lastUsedAt: Date,
+    calls: { type: Number, default: 0 }
+  },
+  options
+);
+client.index({ owner: 1, slot: 1 }, { unique: true });
+
+client.index({ "grant.accessHash": 1 }, { unique: true, sparse: true });
+
+// The browser receives only an opaque, single-use request handle. Never
+// persist a bearer token, authorization code, verifier or browser cookie.
+const flow = new Schema(
+  {
+    _id: String,
+    client: { type: String, required: true, index: true },
+    generation: String,
+    revision: String,
+    state: { type: String, select: false },
+    challenge: String,
+    codeHash: { type: String, select: false },
+    session: id,
+    device: id,
+    trustVersion: Number,
+    expiresAt: { type: Date, required: true }
+  },
+  options
+);
+flow.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
+flow.index({ client: 1, codeHash: 1 });
+module.exports = {
+  Policy: mongoose.model("McpPolicy", policy),
+  Client: mongoose.model("McpClient", client),
+  Flow: mongoose.model("McpFlow", flow)
+};

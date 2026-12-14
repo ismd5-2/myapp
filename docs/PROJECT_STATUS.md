@@ -1,3 +1,7 @@
+## MCP Server chỉ đọc · 1.110.0 · 14/12/2026
+
+Mã nguồn gồm hai công cụ giới hạn theo chủ tài khoản, ứng dụng OAuth dùng PKCE S256, duyệt bằng thiết bị Admin, giao diện vi/en và hướng dẫn theo quyền. Mặc định tắt. Kiểm thử dùng tác vụ mẫu và callback cục bộ. Xem [phạm vi hoạt động và tiêu chí nghiệm thu](MCP_SERVER.md). Trạng thái triển khai phụ thuộc SHA và bằng chứng thực tế từ CI, Lab, Deploy và kiểm tra sau triển khai.
+
 ## Mô tả công khai khi nâng cấp · 1.109.1 · 14/12/2026
 
 Tên hiển thị và mô tả dùng chung quy tắc chuyển đổi khi đọc cấu hình. Với hai khóa `siteDescription` và `site_description`, chỉ thay tên cũ khi giá trị khớp toàn bộ mẫu mặc định. Kiểm thử bằng dữ liệu chỉ đọc bao gồm giao diện, manifest PWA, cấu hình công khai và các trường cần giữ nguyên.

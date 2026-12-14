@@ -113,7 +113,11 @@ async function catalog(req, connection = mongoose.connection) {
   authorize(req, "export");
   const db = await databaseTarget(req.query.database, connection);
   const names = (await db.listCollections({}, { nameOnly: true, maxTimeMS: 2500 }).toArray()).filter(
-    item => item.type !== "view" && !item.name.startsWith("system.") && item.name !== "databasetransferpreviews"
+    item =>
+      !explorer.privateCollection(item.name) &&
+      item.type !== "view" &&
+      !item.name.startsWith("system.") &&
+      item.name !== "databasetransferpreviews"
   );
   if (names.length > MAX_COLLECTIONS) fail(413, "database_transfer.too_large");
   const collections = [];
