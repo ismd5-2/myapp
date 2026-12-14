@@ -1,3 +1,7 @@
+## Nghiệm thu MCP Server · 1.110.0 · 14/12/2026
+
+Đối chiếu SHA, health, readiness, metadata OAuth, chặn truy cập ẩn danh và quyền Admin theo [hướng dẫn MCP](MCP_SERVER.md). Thử kết nối được phê duyệt trên môi trường có tài khoản được phép. Theo dõi tỷ lệ từ chối và thời gian đọc trước khi tăng số ứng dụng. Tách quyết định phát triển MCP Client, tác vụ theo lịch, trợ lý AI và công cụ ghi có duyệt khỏi bản chỉ đọc.
+
 ## Nghiệm thu mô tả công khai · 1.109.1 · 14/12/2026
 
 Sau triển khai, đối chiếu SHA ở health, readiness và API di động. Kiểm tra tên và mô tả trong manifest PWA, trang đăng nhập và đăng ký. Đối chiếu tiêu đề riêng, các liên kết và biểu tượng với bản trước.

@@ -7,6 +7,9 @@ const MAX_PAGE = 50;
 const COMMAND_MS = 2500;
 const SYSTEM_DATABASES = new Set(["admin", "config", "local"]);
 
+// Short-lived authorization state and grants must stay behind the MCP
+// management service, including for users who can export other collections.
+const privateCollection = name => /^(?:mcpflows|mcpclients|mcppolicies)$/i.test(name);
 function page(query = {}) {
   const rawLimit = query.limit === undefined ? 20 : String(query.limit);
   const rawCursor = query.cursor === undefined ? "0" : String(query.cursor);
@@ -96,7 +99,7 @@ async function collections(query = {}, connection = mongoose.connection) {
     names = (await db.listCollections({}, { nameOnly: true, maxTimeMS: COMMAND_MS }).toArray())
       .filter(item => typeof item.name === "string")
       .map(item => item.name)
-      .filter(name => name.toLocaleLowerCase().includes(q))
+      .filter(name => !privateCollection(name) && name.toLocaleLowerCase().includes(q))
       .sort((a, b) => a.localeCompare(b));
   } catch (error) {
     if (error?.code === 13) throw new AppError(403, "errors.forbidden");
@@ -161,4 +164,4 @@ async function collections(query = {}, connection = mongoose.connection) {
   };
 }
 
-module.exports = { databases, collections, validateDatabase, page, available };
+module.exports = { databases, collections, validateDatabase, page, available, privateCollection };

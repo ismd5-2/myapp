@@ -1,0 +1,107 @@
+"use strict";
+const { createHash, randomBytes, randomUUID } = require("node:crypto");
+const { Policy, Client } = require("../../models/Mcp");
+const User = require("../../models/User");
+const Session = require("../../models/AuthSession");
+const Device = require("../../models/AdminTrustedDevice");
+const account = require("../accountControl");
+const permissions = require("../adminPermissions");
+const audit = require("../audit");
+const catalog = require("./catalog");
+const AppError = require("../appError");
+const nonce = () => randomBytes(32).toString("base64url");
+const hash = value => createHash("sha256").update(value).digest("hex");
+const isClient = value => typeof value === "string" && /^mcpc_[\w-]{43}$/.test(value);
+const key = "mcp";
+const scoped = (user, grant = "mcp.write") => permissions.can(user, grant);
+function requireGrant(user, grant) {
+  if (!scoped(user, grant)) throw new AppError(403, "errors.forbidden");
+}
+function origin() {
+  const value = require("../loginMethodsSettings").origin();
+  const u = new URL(value);
+  if (u.protocol !== "https:" && !["127.0.0.1", "[::1]", "localhost"].includes(u.hostname))
+    throw new AppError(400, "login_methods.origin_invalid");
+  return value;
+}
+async function policy() {
+  const p = await Policy.findById(key).lean();
+  return { enabled: p?.enabled === true, revision: p?.revision || "off" };
+}
+async function receipt(req, action, client, decision, reason, extra = {}) {
+  // Never forward the caller's headers, query, arguments, state, callback,
+  // untrusted request identifiers, task text, diagnostics or provider errors.
+  const user = client?.owner || req.user?._id;
+  const ref = client ? hash(client._id).slice(0, 16) : "";
+  const actor = { id: req.mcpRequestId || (req.mcpRequestId = randomUUID()), user: user ? { _id: user } : null };
+  await audit.record(
+    actor,
+    {
+      action: "mcp." + action,
+      resource: "mcp",
+      target: ref,
+      metadata: { decision, reason, tool: client?.tool, ...extra }
+    },
+    { strict: true }
+  );
+}
+function changed(owner) {
+  const realtime = require("../realtime");
+  if (owner) realtime.emitLocalUser(String(owner), "mcp:changed", {});
+  else realtime.emitLocalPermission("mcp.read", "mcp:changed", {});
+}
+async function principal(client, grant) {
+  if (!grant?.session || !grant.device) return null;
+  const active = { user: client.owner, revokedAt: null, expiresAt: { $gt: new Date() } };
+  const [session, device, user] = await Promise.all([
+    Session.findOne({ ...active, _id: grant.session, adminDevice: grant.device, adminTrustVersion: grant.trustVersion })
+      .select("expiresAt")
+      .lean(),
+    Device.findOne({ ...active, _id: grant.device, verificationVersion: 1 })
+      .select("expiresAt")
+      .lean(),
+    User.findById(client.owner)
+      .select("role permissions active status archivedAt accountControl emailVerification +activeSessionId")
+      .lean()
+  ]);
+  if (!user || !session || !device) return null;
+  if (
+    require("../sessionPolicy").singleSession() &&
+    user.activeSessionId &&
+    String(user.activeSessionId) !== String(grant.session)
+  )
+    return null;
+  try {
+    account.assertAccess(user);
+  } catch {
+    return null;
+  }
+  if (!(await catalog.authorized(user, client))) return null;
+  return { user, until: Math.min(session.expiresAt.getTime(), device.expiresAt.getTime()) };
+}
+async function current(client, revision) {
+  const p = await policy();
+  return p.enabled && p.revision === revision && client.origin === origin();
+}
+async function disconnect(filter) {
+  return Client.findOneAndUpdate(
+    filter,
+    { $unset: { grant: 1 }, $set: { generation: nonce() } },
+    { returnDocument: "before" }
+  ).lean();
+}
+module.exports = {
+  nonce,
+  hash,
+  isClient,
+  key,
+  scoped,
+  requireGrant,
+  origin,
+  policy,
+  receipt,
+  changed,
+  principal,
+  current,
+  disconnect
+};

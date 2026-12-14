@@ -1,3 +1,9 @@
+## 1.110.0 — 2026-12-14
+
+- Thêm **MCP Server** trong Hệ thống nâng cao → API & kết nối, mặc định tắt. Quản trị viên có thể đăng ký ứng dụng, kiểm tra yêu cầu OAuth, cho phép đọc, thu hồi từng kết nối hoặc ngắt toàn bộ.
+- Mỗi ứng dụng chỉ đọc trạng thái của một tác vụ được phép hoặc mức sẵn sàng của hệ thống. QuangIT kiểm tra lại quyền, phiên và thiết bị, giới hạn lượt đọc và ghi nhật ký rút gọn.
+- Bổ sung SDK MCP, hướng dẫn vi/en và kiểm thử MongoDB, Chromium. Khi nâng cấp, xem [cấu hình HTTPS, kiểm tra và quay lui](docs/MCP_SERVER.md).
+
 ## 1.109.1 — 2026-12-14
 
 - Trang đăng nhập, đăng ký, mô tả cài đặt PWA và API cấu hình công khai dùng ISMD5 khi bản cài còn lưu mẫu mô tả mặc định cũ. Giữ nguyên mô tả riêng, tên miền và dữ liệu đã lưu.

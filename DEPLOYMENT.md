@@ -1,3 +1,7 @@
+## MCP Server · 1.110.0 · 14/12/2026
+
+Chạy cùng ứng dụng và MongoDB hiện có, không thêm cổng hay khóa dùng chung. Cập nhật theo lockfile. Giữ HTTPS và URL chính xác trong cấu hình website. Proxy cần chuyển tiếp Host, giao thức gốc, Authorization, các header MCP, đường dẫn `/mcp`, `/mcp/oauth/*` và hai địa chỉ metadata trong [hướng dẫn vận hành MCP](docs/MCP_SERVER.md). Tắt bộ nhớ đệm cho MCP. Không ghi nội dung yêu cầu hoặc chuỗi truy vấn OAuth tại proxy. MCP mặc định tắt. Trước phục hồi hoặc hạ phiên bản, ngắt toàn bộ và kiểm tra lại trạng thái sau khi phục hồi, trước khi cho phép truy cập từ ngoài.
+
 ## ISMD5 1.109.0 · Nguồn GitHub và nâng cấp máy chủ
 
 [Dùng GitHub App với repo public hoặc private](docs/ISMD5_REPOSITORY.md) là hướng dẫn hiện hành cho CI, triển khai, phát hành và nâng cấp. Tên tài khoản, URL, ID trong dẫn chứng và máy thử cũ chỉ dùng để tra cứu lịch sử.

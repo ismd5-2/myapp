@@ -54,6 +54,7 @@ function shouldTrack(req) {
   const path = String(req.path || "/");
   if (
     /\.(?:css|js|png|jpg|jpeg|gif|webp|svg|ico|woff2?|ttf|mp3|mp4|wav|map)$/i.test(path) ||
+    /^\/(?:mcp(?:\/|$)|\.well-known\/oauth-)/.test(path) ||
     path.startsWith("/api/") ||
     path.startsWith("/admin") ||
     path.startsWith("/setup") ||

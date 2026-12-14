@@ -1,0 +1,209 @@
+"use strict";
+const { Client } = require("../../models/Mcp");
+const access = require("./policy");
+const catalog = require("./catalog");
+const { metadataPath } = require("./oauth");
+const version = require("../../package.json").version;
+const methods = new Set([
+  "server/discover",
+  "tools/list",
+  "tools/call",
+  "initialize",
+  "notifications/initialized",
+  "ping"
+]);
+const invalid = (code = -32602) => ({ code, message: "Invalid MCP request" });
+const error = (status, reason, headers = {}) => ({ status, reason, headers });
+
+async function reserve(client, digest) {
+  // One atomic sliding window per registration, shared across all instances,
+  // token rotations and reconnects. A lost response never refunds a slot.
+  const recent = {
+    $filter: {
+      input: { $ifNull: ["$requests", []] },
+      as: "time",
+      cond: { $gt: ["$$time", { $subtract: ["$$NOW", 60000] }] }
+    }
+  };
+  const result = await Client.updateOne(
+    { _id: client._id, "grant.accessHash": digest, $expr: { $lt: [{ $size: recent }, 30] } },
+    [
+      {
+        $set: {
+          requests: { $concatArrays: [recent, ["$$NOW"]] },
+          lastUsedAt: "$$NOW",
+          calls: { $add: [{ $ifNull: ["$calls", 0] }, 1] }
+        }
+      }
+    ],
+    { updatePipeline: true }
+  );
+  return result.matchedCount === 1;
+}
+async function authenticate(digest, origin) {
+  const server = await access.policy();
+  if (!server.enabled) return null;
+  return Client.findOne({
+    origin,
+    "grant.revision": server.revision,
+    "grant.accessHash": digest,
+    "grant.accessUntil": { $gt: new Date() }
+  })
+    .select("+grant +binding")
+    .lean();
+}
+async function sdk(req, origin, actor, client, signal) {
+  // Keep the SDK and its dependency tree out of normal page startup.
+  const {
+    McpServer,
+    createMcpHandler,
+    isLegacyRequest,
+    WebStandardStreamableHTTPServerTransport,
+    ProtocolErrorCode
+  } = require("@modelcontextprotocol/server");
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(req.headers)) {
+    if (name === "accept" || name === "content-type" || name.startsWith("mcp-")) headers.set(name, value);
+  }
+  const body = req.body;
+  const request = new Request(origin + "/mcp", { method: "POST", headers, signal, body: JSON.stringify(body) });
+  const factory = () => {
+    const server = new McpServer(
+      { name: "ismd5-mcp", version },
+      { capabilities: { tools: { listChanged: false } }, logger: {} }
+    );
+    catalog.register(server, actor.user, client);
+    return server;
+  };
+  let close;
+  try {
+    let response;
+    if (await isLegacyRequest(request, body)) {
+      // Legacy peers still negotiate with initialize. No sessions or SSE
+      // channels persist between requests, and the same registry applies.
+      const server = factory();
+      const transport = new WebStandardStreamableHTTPServerTransport({
+        sessionIdGenerator: undefined,
+        enableJsonResponse: true
+      });
+      close = () => server.close();
+      await server.connect(transport);
+      response = await transport.handleRequest(request, { parsedBody: body });
+    } else {
+      const handler = createMcpHandler(factory, {
+        legacy: "reject",
+        responseMode: "json",
+        maxRequestBodySize: 16384,
+        logger: {}
+      });
+      close = () => handler.close();
+      response = await handler.fetch(request, { parsedBody: body });
+    }
+    const result = { status: response.status, reason: "ok" };
+    if (!response.body) return result;
+    const data = await response.json();
+    if (data.error) {
+      const code = data.error.code;
+      const supported = code === ProtocolErrorCode.UnsupportedProtocolVersion ? data.error.data?.supported : null;
+      data.error = invalid(code);
+      if (Array.isArray(supported)) data.error.data = { supported };
+      result.reason = "protocol";
+    } else if (data.result?.isError) {
+      data.result = { isError: true, content: [{ type: "text", text: "unavailable" }] };
+      result.reason = "unavailable";
+    } else if (body.method === "tools/call" && !data.result?.structuredContent) return error(403, "denied");
+    return { ...result, data };
+  } finally {
+    await close?.();
+  }
+}
+async function dispatch(req, origin, signal) {
+  const challenge = error(401, "unauthorized", {
+    "WWW-Authenticate": 'Bearer resource_metadata="' + origin + metadataPath + '"'
+  });
+  const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(req.get("authorization") || "")?.[1];
+  if (!token || req.headersDistinct.authorization?.length !== 1) return challenge;
+  const digest = access.hash(token);
+  const client = await authenticate(digest, origin);
+  if (!client) return challenge;
+  const body = req.body;
+  const method = typeof body?.method === "string" && methods.has(body.method) ? body.method : null;
+  const admitted = Date.now();
+  const record = (decision, reason) =>
+    access.receipt(req, "request", client, decision, reason, {
+      method: method || "other",
+      durationMs: Math.max(0, Date.now() - admitted),
+      version
+    });
+  async function run() {
+    if (req.originalUrl !== "/mcp" || !req.is("application/json")) return error(415, "content_type");
+    const accept = (req.get("accept") || "").split(",").map(v => v.split(";")[0].trim().toLowerCase());
+    if (!accept.includes("application/json") || !accept.includes("text/event-stream")) return error(406, "accept");
+    if (
+      !body ||
+      Array.isArray(body) ||
+      body.jsonrpc !== "2.0" ||
+      (method !== "notifications/initialized" &&
+        !Number.isSafeInteger(body.id) &&
+        !(typeof body.id === "string" && body.id.length <= 128))
+    )
+      return error(400, "malformed");
+    if (!method)
+      return { status: 404, reason: "method", data: { jsonrpc: "2.0", id: body.id, error: invalid(-32601) } };
+    if (method === "tools/call") {
+      if (!(await reserve(client, digest))) return error(429, "quota", { "Retry-After": "60" });
+      if (body.params?.name !== client.tool || body.params?.task !== undefined)
+        return { status: 200, reason: "unknown_tool", data: { jsonrpc: "2.0", id: body.id, error: invalid() } };
+    }
+    const actor = await access.principal(client, client.grant);
+    if (!actor) {
+      await access.disconnect({ _id: client._id, "grant.accessHash": digest });
+      access.changed(client.owner);
+      return error(403, "forbidden");
+    }
+    if (signal.aborted) return error(503, "timeout");
+    return sdk(req, origin, actor, client, signal);
+  }
+  let result;
+  try {
+    result = await run();
+  } catch {
+    result = error(503, "unavailable");
+  }
+  await record(result.reason === "ok" ? "allow" : "deny", result.reason);
+  if (result.reason === "ok") {
+    // An audit receipt is necessary but insufficient. Check revocation, the
+    // device, account and task one last time after every asynchronous write.
+    const fresh = await authenticate(digest, origin);
+    if (!fresh || !(await access.principal(fresh, fresh.grant))) {
+      if (fresh) {
+        await access.disconnect({ _id: client._id, "grant.accessHash": digest });
+        access.changed(client.owner);
+      }
+      await record("deny", "revoked");
+      return fresh ? error(403, "forbidden") : challenge;
+    }
+    if (method === "tools/call") access.changed(client.owner);
+  }
+  return result;
+}
+async function serve(req, res, origin) {
+  const controller = new AbortController();
+  let timer;
+  const timeout = new Promise(resolve => {
+    timer = setTimeout(() => {
+      controller.abort();
+      resolve(error(503, "timeout"));
+    }, 3000);
+  });
+  res.once("close", () => controller.abort());
+  try {
+    const result = await Promise.race([dispatch(req, origin, controller.signal), timeout]);
+    res.status(result.status).set(result.headers || {});
+    if (result.data) res.json(result.data);
+    else res.end();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+module.exports = { serve };

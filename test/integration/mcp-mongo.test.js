@@ -1,0 +1,409 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createHash, randomBytes } = require("node:crypto");
+const mongoose = require("mongoose");
+const { Client, StreamableHTTPClientTransport } = require("@modelcontextprotocol/client");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const Task = require("../../models/SystemTask");
+const Audit = require("../../models/AuditLog");
+const { Client: Registration, Flow, Policy } = require("../../models/Mcp");
+const services = require("../../services");
+const audit = require("../../services/audit");
+const Session = require("../../models/AuthSession");
+const Device = require("../../models/AdminTrustedDevice");
+const { httpClient, socketClient, until } = require("../helpers/core-client");
+const approve = require("../helpers/admin-action");
+const oauth = require("../../services/mcp/oauth");
+
+const admin = "/api/admin/core/mcp";
+const callback = "https://app.example.invalid/callback";
+const secret = () => randomBytes(32).toString("base64url");
+const otherId = () => new mongoose.Types.ObjectId().toString();
+const name = "Private client";
+const post = (url, fields) => fetch(url, { method: "POST", body: new URLSearchParams(fields), redirect: "manual" });
+
+async function connect(endpoint, access) {
+  const client = new Client(
+    { name: "ismd5-test", version: "1.0.0" },
+    { versionNegotiation: { mode: { pin: "2026-07-28" } }, logger: {} }
+  );
+  const transport = new StreamableHTTPClientTransport(new URL(endpoint), {
+    requestInit: { headers: { Authorization: "Bearer " + access } },
+    fetch: (url, init) => {
+      assert.equal(String(url), endpoint);
+      return fetch(url, { ...init, redirect: "error" });
+    }
+  });
+  await client.connect(transport, { timeout: 5000 });
+  return client;
+}
+function rpc(endpoint, token, method, params = {}, headers = {}) {
+  return fetch(endpoint, {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + token,
+      accept: "application/json, text/event-stream",
+      "content-type": "application/json",
+      "mcp-protocol-version": "2025-11-25",
+      ...headers
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
+  });
+}
+test(
+  "MCP enforces device-bound consent, per-task grants, read-only tools, rotation and redacted audit",
+  {
+    timeout: 90000,
+    skip: process.env.MONGO_URI !== "mongodb://127.0.0.1:27017/app_ci" && "requires disposable app_ci MongoDB"
+  },
+  async () => {
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_mcp" });
+    await mongoose.connection.dropDatabase();
+    globalThis.configs = Object.freeze({
+      setup_completed: true,
+      analytics_enabled: false,
+      single_login_session: false
+    });
+    const server = createApp().listen(0, "127.0.0.1");
+    services.realtime.init(server);
+    const sockets = [];
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      await Promise.all([Registration.init(), Policy.init(), Flow.init()]);
+      const base = "http://127.0.0.1:" + server.address().port;
+      globalThis.configs = Object.freeze({ ...globalThis.configs, site_url: base });
+      const endpoint = base + "/mcp";
+      const anonymous = await rpc(endpoint, "invalid", "tools/list");
+      assert.equal(anonymous.status, 401);
+      assert.ok(anonymous.headers.get("www-authenticate").includes(base + oauth.metadataPath));
+      const metadata = await (await fetch(base + oauth.metadataPath)).json();
+      assert.equal(metadata.resource, endpoint);
+      const issuer = await (await fetch(base + oauth.authorizationPath)).json();
+      assert.deepEqual(issuer.code_challenge_methods_supported, ["S256"]);
+      assert.equal(issuer.issuer, base);
+      assert.equal((await fetch(endpoint)).status, 405);
+      assert.equal(
+        (await rpc(endpoint, secret(), "tools/list", {}, { origin: "https://foreign.invalid" })).status,
+        403
+      );
+      assert.equal(
+        (
+          await fetch(endpoint, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ a: "x".repeat(16500) })
+          })
+        ).status,
+        413
+      );
+
+      const roles = {
+        owner: ["mcp.write", "tasks.read", "jobs.read"],
+        reader: ["mcp.read"],
+        operator: ["mcp.write", "system.write"],
+        none: []
+      };
+      const people = {};
+      for (const [username, grants] of Object.entries(roles)) {
+        const user = await User.create({
+          name: username,
+          username: "mcp_" + username,
+          email: username + "@example.invalid",
+          passwordHash: "unused",
+          permissions: { admin: grants },
+          settings: { loginAlerts: false }
+        });
+        const { token } = await services.auth.createSession(user, { ip: "127.0.0.1", get: () => "MCP test" });
+        const { request } = await httpClient(base, token);
+        people[username] = { user, token, call: (path = "", method, body) => request(admin + path, method, body) };
+      }
+      const { owner, reader, operator, none } = people;
+      assert.equal((await none.call()).status, 403);
+      assert.equal((await reader.call()).payload.data.canManage, false);
+      assert.equal((await reader.call("/clients", "POST", {})).status, 403);
+      const {
+        payload: { data: initial }
+      } = await operator.call();
+      assert.equal(initial.enabled, false);
+      assert.equal(initial.endpoint, endpoint);
+      const enable = { enabled: true, revision: initial.revision };
+      assert.equal((await operator.call("/policy", "PUT", enable)).status, 403);
+      for (const p of [owner, operator]) await approve(p.token);
+      assert.equal((await owner.call("/policy", "PUT", enable)).status, 403);
+      const socket = await socketClient(base, reader.token, services.realtime);
+      sockets.push(socket);
+      assert.equal((await operator.call("/policy", "PUT", enable)).status, 200);
+      await until(() => socket.events.some(([event]) => event === "mcp:changed"));
+      assert.equal((await operator.call("/policy", "PUT", enable)).status, 409);
+      const id = otherId();
+      const task = await Task.create({
+        actor: owner.user._id,
+        category: "application",
+        kind: "core.job",
+        source: "core-job",
+        sourceNamespace: "core-job",
+        sourceId: id,
+        resourceType: "core-job",
+        resourceId: id,
+        title: "PRIVATE_TASK_TITLE",
+        errorMessage: "PRIVATE_TASK_ERROR",
+        metadata: { email: "sensitive@example.invalid" },
+        status: "running",
+        progress: 60,
+        progressMode: "determinate",
+        isTerminal: false,
+        stale: false
+      });
+      const taskId = String(task._id);
+      const fields = { name, redirectUri: callback, tool: "task_status", taskId };
+      const system = { name, redirectUri: callback, tool: "system_health" };
+      const register = (person, data) => person.call("/clients", "POST", data);
+      assert.equal((await register(owner, { ...fields, taskId: otherId() })).status, 404);
+      assert.equal((await register(owner, system)).status, 403);
+      assert.equal((await register(owner, { ...fields, redirectUri: "http://example.invalid/callback" })).status, 400);
+      const created = await register(owner, fields);
+      assert.equal(created.status, 201);
+      const app = created.payload.data;
+      assert.equal((await operator.call()).payload.data.clients.length, 0);
+      assert.equal((await operator.call("/clients/" + app.id + "/revoke", "POST", {})).status, 404);
+      assert.equal((await owner.call()).payload.data.clients[0].taskId, taskId);
+
+      const authorize = async (client = app, overrides = {}) => {
+        const verifier = secret(),
+          state = secret();
+        const query = {
+          response_type: "code",
+          client_id: client.id,
+          redirect_uri: callback,
+          scope: client.scope,
+          resource: endpoint,
+          code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+          code_challenge_method: "S256",
+          state,
+          ...overrides
+        };
+        const response = await fetch(issuer.authorization_endpoint + "?" + new URLSearchParams(query), {
+          redirect: "manual"
+        });
+        return {
+          verifier,
+          state,
+          request: response.headers.get("location")?.split("#mcp-request=")[1],
+          status: response.status
+        };
+      };
+      assert.equal((await authorize(app, { redirect_uri: "https://other.invalid/" })).status, 400);
+      assert.equal((await authorize(app, { scope: "mcp.system.health.read" })).status, 400);
+      assert.equal((await authorize(app, { resource: base })).status, 400);
+      const decide = (person, request, accept) => person.call("/consent/decide", "POST", { request, accept });
+      const declined = await authorize();
+      assert.equal(declined.status, 303);
+      assert.equal((await decide(operator, declined.request, true)).status, 404);
+      const refusal = await decide(owner, declined.request, false);
+      assert.equal(new URL(refusal.payload.data.redirect).searchParams.get("error"), "access_denied");
+      assert.equal((await decide(owner, declined.request, true)).status, 404);
+
+      async function issue(person = owner, client = app) {
+        const { verifier, state, request } = await authorize(client);
+        const info = await person.call("/consent/inspect", "POST", { request });
+        assert.equal(info.payload.data.client.id, client.id);
+        const approved = await decide(person, request, true);
+        assert.equal(approved.status, 200);
+        const dest = new URL(approved.payload.data.redirect);
+        assert.equal(dest.origin + dest.pathname, callback);
+        assert.equal(dest.searchParams.get("state"), state);
+        assert.equal(dest.searchParams.get("iss"), base);
+        const exchange = {
+          grant_type: "authorization_code",
+          code: dest.searchParams.get("code"),
+          client_id: client.id,
+          redirect_uri: callback,
+          code_verifier: verifier,
+          resource: endpoint
+        };
+        assert.equal((await post(issuer.token_endpoint, { ...exchange, code_verifier: secret() })).status, 400);
+        const response = await post(issuer.token_endpoint, exchange);
+        assert.equal(response.status, 200);
+        const data = await response.json();
+        assert.equal(data.expires_in, 300);
+        assert.equal(data.scope, client.scope);
+        return { ...data, exchange };
+      }
+      const cookies = await httpClient(base, owner.token);
+      const ambient = {
+        cookie: Object.entries(cookies.jar)
+          .map(([k, v]) => k + "=" + v)
+          .join("; "),
+        "content-type": "application/json"
+      };
+      assert.equal((await fetch(endpoint, { method: "POST", headers: ambient, body: "{}" })).status, 401);
+      assert.equal(
+        (await fetch(base + admin + "/clients", { method: "POST", headers: ambient, body: JSON.stringify(fields) }))
+          .status,
+        403
+      );
+      const first = await issue();
+      const call = (token, method, params) => rpc(endpoint, token, method, params);
+      const sdk = await connect(endpoint, first.access_token);
+      try {
+        const { tools } = await sdk.listTools();
+        assert.deepEqual(
+          tools.map(t => t.name),
+          ["task_status"]
+        );
+        assert.equal(tools[0].annotations.readOnlyHint, true);
+        const output = await sdk.callTool({ name: app.tool, arguments: { taskId } });
+        assert.deepEqual(Object.keys(output.structuredContent).sort(), [
+          "isTerminal",
+          "progress",
+          "stale",
+          "status",
+          "taskId",
+          "updatedAt"
+        ]);
+        assert.equal(output.structuredContent.progress, 60);
+        assert.doesNotMatch(JSON.stringify(output), /PRIVATE_|sensitive@/);
+      } finally {
+        await sdk.close();
+      }
+      const legacyInit = await call(first.access_token, "initialize", {
+        clientInfo: { name: "fixture", version: "1" },
+        capabilities: {},
+        protocolVersion: "2025-11-25"
+      });
+      assert.equal((await legacyInit.json()).result.protocolVersion, "2025-11-25");
+      const legacy = await call(first.access_token, "tools/list");
+      assert.equal(legacy.status, 200);
+      assert.deepEqual(
+        (await legacy.json()).result.tools.map(t => t.name),
+        ["task_status"]
+      );
+      for (const params of [
+        { name: "task_cancel", arguments: { taskId } },
+        { name: app.tool, arguments: { taskId: otherId() } },
+        { name: app.tool, arguments: { taskId, extra: "PRIVATE_DATA" } }
+      ]) {
+        const data = await (await call(first.access_token, "tools/call", params)).json();
+        assert.ok(data.error || data.result?.isError);
+        assert.doesNotMatch(JSON.stringify(data), /PRIVATE_|structuredContent/);
+      }
+      assert.equal((await post(issuer.token_endpoint, first.exchange)).status, 400);
+      assert.equal((await call(first.access_token, "tools/list")).status, 401);
+      const second = await issue();
+      const refresh = {
+        grant_type: "refresh_token",
+        refresh_token: second.refresh_token,
+        client_id: app.id,
+        resource: endpoint
+      };
+      const renewed = await post(issuer.token_endpoint, refresh);
+      assert.equal(renewed.status, 200);
+      const current = await renewed.json();
+      assert.equal((await call(second.access_token, "tools/list")).status, 401);
+      assert.equal((await call(current.access_token, "tools/list")).status, 200);
+      assert.equal((await post(issuer.token_endpoint, refresh)).status, 400);
+      assert.equal((await call(current.access_token, "tools/list")).status, 401);
+      const third = await issue();
+      await User.updateOne({ _id: owner.user._id }, { $set: { "permissions.admin": ["mcp.write", "tasks.read"] } });
+      assert.equal((await call(third.access_token, "tools/list")).status, 403);
+      await User.updateOne({ _id: owner.user._id }, { $set: { "permissions.admin": roles.owner } });
+      assert.equal((await call(third.access_token, "tools/list")).status, 401);
+      const replaced = await issue();
+      await Task.updateOne({ _id: task._id }, { $set: { sourceId: otherId() } });
+      assert.equal((await call(replaced.access_token, "tools/list")).status, 403);
+      await Task.updateOne({ _id: task._id }, { $set: { sourceId: id } });
+      const fourth = await issue();
+      const ownerSession = await services.auth.verifySession(owner.token);
+      await Session.updateOne({ _id: ownerSession.sessionId }, { $set: { revokedAt: new Date() } });
+      assert.equal((await call(fourth.access_token, "tools/list")).status, 403);
+      const monitor = (await register(operator, system)).payload.data;
+      const health = await issue(operator, monitor);
+      const tool = { name: "system_health", arguments: {} };
+      const ready = await call(health.access_token, "tools/call", tool);
+      assert.equal(ready.status, 200);
+      assert.deepEqual(Object.keys((await ready.json()).result.structuredContent).sort(), [
+        "observedAt",
+        "ready",
+        "stale"
+      ]);
+      const probe = token => call(token, "tools/call", tool);
+      const record = audit.record;
+      // Fail closed even with a valid token when the durable receipt cannot be saved.
+      try {
+        audit.record = async () => {
+          throw new Error("PRIVATE_AUDIT_ERROR");
+        };
+        const unavailable = await probe(health.access_token);
+        assert.equal(unavailable.status, 503);
+        assert.doesNotMatch(await unavailable.text(), /ready|PRIVATE_/);
+      } finally {
+        audit.record = record;
+      }
+      // Revoke during receipt persistence, after the tool read but before delivery.
+      try {
+        audit.record = async (req, entry, options) => {
+          if (entry.action === "mcp.request" && entry.metadata.decision === "allow")
+            await Registration.updateOne({ _id: monitor.id }, { $unset: { grant: 1 } });
+          return record(req, entry, options);
+        };
+        const rejected = await probe(health.access_token);
+        assert.equal(rejected.status, 401);
+        assert.doesNotMatch(await rejected.text(), /ready/);
+      } finally {
+        audit.record = record;
+      }
+      const quota = await issue(operator, monitor);
+      await Registration.updateOne(
+        { _id: monitor.id },
+        { $set: { requests: Array.from({ length: 28 }, () => new Date()) } }
+      );
+      const concurrent = await Promise.all(Array.from({ length: 5 }, () => probe(quota.access_token)));
+      assert.equal(concurrent.filter(r => r.status === 200).length, 2);
+      assert.equal(concurrent.filter(r => r.status === 429 && r.headers.get("retry-after") === "60").length, 3);
+      const rotation = await post(issuer.token_endpoint, {
+        ...refresh,
+        client_id: monitor.id,
+        refresh_token: quota.refresh_token
+      });
+      assert.equal(rotation.status, 200);
+      const nextGrant = await rotation.json();
+      assert.equal((await probe(nextGrant.access_token)).status, 429);
+      assert.equal(
+        (await post(issuer.revocation_endpoint, { client_id: monitor.id, token: nextGrant.refresh_token })).status,
+        200
+      );
+      assert.equal((await call(nextGrant.access_token, "tools/list")).status, 401);
+      const reconnect = await issue(operator, monitor);
+      const pending = await authorize(monitor);
+      async function toggle(enabled) {
+        const { revision } = (await operator.call()).payload.data;
+        assert.equal((await operator.call("/policy", "PUT", { enabled, revision })).status, 200);
+      }
+      await toggle(false);
+      await toggle(true);
+      assert.equal((await call(reconnect.access_token, "tools/list")).status, 401);
+      assert.equal((await decide(operator, pending.request, true)).status, 404);
+      const finalGrant = await issue(operator, monitor);
+      const verified = await services.auth.verifySession(operator.token);
+      const device = (await Session.findById(verified.sessionId).lean()).adminDevice;
+      await Device.updateOne({ _id: device }, { $set: { revokedAt: new Date() } });
+      assert.equal((await call(finalGrant.access_token, "tools/list")).status, 403);
+      assert.equal((await operator.call("/clients/" + monitor.id, "DELETE")).status, 403);
+      const logs = await Audit.find({ resource: "mcp" }).lean();
+      assert.ok(logs.some(e => e.action === "mcp.request"));
+      const serialized = JSON.stringify([logs, (await operator.call()).payload]);
+      assert.doesNotMatch(serialized, /PRIVATE_|sensitive@|accessHash|refreshHash|codeHash|code_verifier|usedRefresh/);
+      for (const value of [health.access_token, health.refresh_token, health.exchange.code, pending.request])
+        assert.ok(!serialized.includes(value));
+      assert.equal(await Registration.countDocuments({ _id: monitor.id }), 1);
+    } finally {
+      sockets.forEach(s => s.ws.close());
+      services.realtime.close();
+      await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);

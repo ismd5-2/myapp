@@ -5,6 +5,13 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/api-cache-acceptance.yml'
+      - 'services/mcp/**'
+      - 'models/Mcp.js'
+      - 'routers/mcp*.js'
+      - 'admin-assets/js/mcp.js'
+      - 'test/unit/mcp.test.js'
+      - 'test/integration/mcp-mongo.test.js'
+      - 'test/browser/mcp.browser.test.js'
       - 'services/cache*.js'
       - 'services/api4Bff.js'
       - 'services/addons/catalog.js'
@@ -69,7 +76,7 @@ jobs:
       - name: Mongo cursor and job compatibility plus two-node shared quota
         run: |
           set -o pipefail
-          node --test --test-concurrency=1 test/integration/api2-cursor-mongo.test.js test/integration/api3-jobs-mongo.test.js test/integration/api-monitor-mongo.test.js test/integration/realtime-cluster-nodes-mongo.test.js 2>&1 | tee api-cache-mongo.log
+          node --test --test-concurrency=1 test/integration/api2-cursor-mongo.test.js test/integration/api3-jobs-mongo.test.js test/integration/api-monitor-mongo.test.js test/integration/realtime-cluster-nodes-mongo.test.js test/integration/mcp-mongo.test.js 2>&1 | tee api-cache-mongo.log
         env:
           NODE_ENV: test
           MONGO_URI: mongodb://127.0.0.1:27017/app_ci
@@ -84,7 +91,7 @@ jobs:
       - name: Real authenticated web and Admin browser matrix
         run: |
           set -o pipefail
-          if PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/api-monitor.browser.test.js test/browser/api-cache-completion.browser.test.js 2>&1 | tee api-cache-browser.log; then
+          if PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/api-monitor.browser.test.js test/browser/api-cache-completion.browser.test.js test/browser/mcp.browser.test.js 2>&1 | tee api-cache-browser.log; then
             :
           else
             status=$?
@@ -97,6 +104,7 @@ jobs:
           fi
         env:
           NODE_ENV: test
+          MONGO_URI: mongodb://127.0.0.1:27017/app_ci
           API_CACHE_TEST_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_api_cache_20261101
           JWT_SECRET: ci-only-long-random-secret-value-not-for-production
           TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
