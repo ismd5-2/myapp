@@ -1,3 +1,31 @@
+## Đối chiếu 502 và 503 trên máy chính · 1.114.0 · 15/12/2026
+
+Đồng bộ ứng dụng và agent từ cùng bản phát hành. Dữ liệu Docker cần bộ thu thập ở mục dưới. Đối chiếu chỉ chạy khi người quản trị yêu cầu, sau khi kiểm tra quyền Docker, Sự cố và từng nguồn dữ liệu phụ. Áp dụng giới hạn 6 lần mỗi phút cho mỗi tài khoản và 2 lần đồng thời mỗi tiến trình. Không có thao tác tự phục hồi hoặc gửi thông báo từ yêu cầu đọc này.
+
+- Trong Chi tiết Docker, chọn thời điểm theo múi giờ trên trình duyệt và phiên bản Nginx cần xem. Phạm vi gồm 5 phút trước và 5 phút sau, giới hạn ở thời điểm hiện tại. Khi chưa đủ 5 phút sau sự cố, kiểm tra lại sau. Máy và container phải đúng với sự cố đang điều tra.
+- Đọc qua kênh chính, lấy tối đa một nguồn truy cập và một nguồn lỗi của Nginx đã chọn. Danh sách có thể thiếu dữ liệu do xoay log, nhiều website, giới hạn đọc hoặc thiếu quyền. Bằng chứng Nginx là tín hiệu cấp máy. Không gán tín hiệu cho một URL chỉ bằng thời điểm. Không gửi dòng log, địa chỉ IP hoặc chuỗi truy vấn về trình duyệt qua màn hình này.
+- Đối chiếu tối đa 50 lần triển khai hoặc hoàn tác gần đây, 10 thay đổi cấu hình Nginx thành công trong khoảng và nhịp mới nhất của Worker khớp tên máy nếu có. Nhịp mới nhất không thay thế được lịch sử nhịp. Trong cửa sổ này Docker lọc theo đúng ID và dùng tối đa 100 sự kiện gần nhất của khung thời gian đã đọc.
+- Khi nghiệm thu cần đối chiếu với nguồn gốc trên cùng máy. Mã thoát 137 riêng lẻ chưa xác nhận hết bộ nhớ. Ba lượt Restart trong 5 phút có thể do bảo trì. Chỉ gom các tín hiệu để hiển thị. Chưa tạo sự cố dài hạn, cảnh báo hay hành động tự động. Muốn hoàn tác, đưa ứng dụng và helper về bản tương thích trước đó.
+
+## Lịch sử Docker cục bộ · 1.114.0 · 15/12/2026
+
+Triển khai trên máy chính theo luồng phát hành hiện có. Tính năng bổ sung này mặc định tắt. Bảng container, số đo tức thời và log vẫn hoạt động khi thiếu lịch sử. Chưa có cơ chế tự cài timer.
+
+1. Đối chiếu SHA của agent và ứng dụng. Cần Linux, systemd, Docker CLI tại `/usr/bin/docker`, Python 3 có SQLite và dung lượng trống cho dữ liệu cùng nhật ký giao dịch. Dành tối thiểu 400 MiB khi thử. Chỉ tiến trình trên máy chủ dùng Docker. Không cấp thêm quyền cho ứng dụng.
+2. Khi triển khai đã được duyệt, đồng bộ `scripts/update-agent.php` và `scripts/docker-monitor.py` tới `/www/server/app-update/` từ cùng bản phát hành. Giữ khóa ép lệnh và các kiểm tra hiện hành. Tạo `/www/backup/app-updates/docker-monitor` thuộc root, mode 0700. Đặt hai tệp `scripts/docker-monitor.service` và `scripts/docker-monitor.timer` vào `/etc/systemd/system/` dưới quyền root, tránh cho người dùng web ghi vào mã và dữ liệu. Kiểm tra từng đường dẫn theo cấu hình máy.
+3. Xác minh hai unit với `systemd-analyze verify`, nạp lại cấu hình systemd, chạy thử service trong môi trường cách ly. Đọc lại một ID hợp lệ qua agent rồi kiểm tra trạng thái, tải máy, độ trễ, khoảng trống và dung lượng SQLite. Chỉ bật timer sau nghiệm thu. Đo ít nhất hai chu kỳ để có tốc độ mạng và đĩa. Không dùng số đo của ID cũ cho container mới.
+4. Chu kỳ dự kiến 30 giây, tối đa 256 ID chạy trong một lô. Giữ số liệu gốc 2 giờ, trung bình và đỉnh theo mốc 5 phút trong 24 giờ và 30 phút trong 7 ngày. Có thể giữ thêm một mốc ở biên. Số liệu từ Docker CLI có làm tròn. Tổng dung lượng tệp SQLite giới hạn 192 MiB, tách riêng phần dự phòng cho giao dịch. Khi đầy hoặc bị gián đoạn, cảnh báo dữ liệu cũ, kiểm tra dịch vụ và dung lượng trước khi tăng tải.
+5. Đọc sự kiện vòng đời và sức khỏe bằng khoảng thời gian chồng lấn, khử trùng theo ID, thời điểm và hành động. Lần đầu lấy tối đa 60 giây trước đó. Khi phục hồi chỉ đọc lại tối đa 15 phút và còn phụ thuộc bộ đệm Docker. Giữ khoảng 20.000 sự kiện trong 7 ngày. Chi tiết giới hạn 100 sự kiện mới nhất trên một ID và khoảng đã chọn. Không lưu log, biến môi trường hay toàn bộ nhãn. Kiểm tra đồng bộ giờ trên máy.
+6. Khi cần hoàn tác, tắt timer, chờ service đang chạy kết thúc rồi đưa ứng dụng và agent về cùng phiên bản trước. Giữ kho số liệu và biên nhận để đối soát. Không dừng Docker, không khởi động lại dịch vụ người dùng.
+
+## Xác minh dịch vụ Docker sau Start và Restart · 1.114.0 · 15/12/2026
+
+Đồng bộ `scripts/docker-operation.php` với agent trên từng máy theo quy trình triển khai hiện có. Giữ quyền, khóa và kho biên nhận cũ. Xác minh mã helper thực tế trước khi mở tính năng. Không cần thêm lệnh SSH, biến môi trường hay quyền Docker. Agent cũ chỉ xác nhận lệnh nên giao diện có thể báo chưa xác minh được dịch vụ.
+
+Lệnh hoàn tất khi đúng container trở về trạng thái mong đợi. Bước kiểm tra sau đó đọc healthcheck Docker của lần khởi động đó. App cần phép thử `/api/system/ready`. VPS Manager cần phép thử `vps-worker-health.js` sau khi qua thời gian hiệu lực của nhịp cũ. Kết quả này chỉ áp dụng cho dịch vụ tại máy đích. Kiểm tra riêng đường dẫn công khai và mã phiên bản khi nghiệm thu Production.
+
+Thời hạn kiểm tra dựa trên healthcheck, trong khoảng 60 đến 600 giây. Mất phản hồi thì đối soát biên nhận trên máy ban đầu, tuyệt đối không gửi lại lệnh. Nếu cần quay lại, dừng mở thao tác mới, đối soát tác vụ đang chờ rồi khôi phục ứng dụng và helper tương thích. Giữ dữ liệu và lịch sử hiện có.
+
 ## CI/CD và kiểm tra khôi phục GHCR · 1.112.2 · 15/12/2026
 
 Không cần đổi quyền trên VPS. Trên runner, chỉ tệp danh sách migration được gắn đọc bằng `:ro` với quyền `0444` trong thư mục `0700`. Giữ nguyên quyền các tệp môi trường. Xác nhận log `STAGE_C_GHCR_LAB_PASS`, kiểm tra kéo ảnh theo digest và trạng thái riêng của các bước cần ảnh đối chiếu. Một lần dựng thành công chưa đủ chứng nhận khôi phục giữa hai ảnh.

@@ -76,6 +76,248 @@ window.renderDockerDetail = (panel, id, options = {}) => {
   }
   body.append(top, metrics, status, toolbar, warning, logBox);
 
+  // History and live logs have separate lifetimes. Missing samples break the line.
+  const history = el("section", "", "border rounded p-4 mb-5");
+  const tools = el("div", "", "d-flex flex-wrap gap-3 align-items-center mb-3");
+  const measure = el("select", "", "form-select form-select-sm w-auto mw-100");
+  const fields = ["cpu", "memory", "net_in", "net_out", "disk_read", "disk_write"];
+  measure.setAttribute("aria-label", t("metric"));
+  for (const key of fields) {
+    const option = el("option", t(key));
+    option.value = key;
+    measure.append(option);
+  }
+  const period = el("select", "", "form-select form-select-sm w-auto");
+  period.setAttribute("aria-label", t("period"));
+  for (const key of ["1h", "24h", "7d"]) {
+    const option = el("option", t("period_" + key));
+    option.value = key;
+    period.append(option);
+  }
+  tools.append(el("h4", t("history"), "fs-5 me-auto mb-0"), measure, period);
+  const summary = el("div", "", "text-muted fs-7 mb-3");
+  summary.setAttribute("role", "status");
+  const chart = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  chart.setAttribute("viewBox", "0 0 600 135");
+  chart.setAttribute("role", "img");
+  chart.setAttribute("width", "100%");
+  chart.style.maxHeight = "220px";
+  const labels = el("div", "", "d-flex justify-content-between gap-3 flex-wrap fs-8 text-muted");
+  history.append(tools, summary, chart, labels);
+  metrics.after(history);
+  const eventSection = el("details", "", "border rounded p-4 mb-5");
+  const eventHeader = el("summary", t("events"), "fw-semibold cursor-pointer");
+  const eventNote = el("div", "", "text-muted fs-7 my-3");
+  const eventList = el("ol", "", "overflow-auto fs-7");
+  eventList.style.maxHeight = "260px";
+  eventSection.append(eventHeader, eventNote, eventList);
+  history.after(eventSection);
+  // Diagnostics load only when requested. Use local time for input and epoch seconds on the wire.
+  const diagnostics = el("details", "", "border rounded p-4 mb-5");
+  const diagnosticTools = el("div", "", "d-flex align-items-end flex-wrap gap-3 my-3");
+  const diagnosticAt = el("input", "", "form-control form-control-sm mw-100");
+  diagnosticAt.type = "datetime-local";
+  diagnosticAt.step = "1";
+  diagnosticAt.style.minWidth = "0";
+  const now = new Date();
+  diagnosticAt.value = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 19);
+  const dateLabel = el("label", t("diagnostic_time"), "mw-100");
+  dateLabel.append(diagnosticAt);
+  const instance = el("select", "", "form-select form-select-sm w-auto mw-100");
+  instance.setAttribute("aria-label", t("diagnostic_proxy"));
+  for (const key of ["system", "aapanel"]) {
+    const option = el("option", t("diagnostic_" + key));
+    option.value = key;
+    instance.append(option);
+  }
+  const analyze = el("button", t("diagnostic_check"), "btn btn-sm btn-light-primary");
+  analyze.type = "button";
+  diagnosticTools.append(dateLabel, instance, analyze);
+  const diagnosticSummary = el("div", "", "small text-muted text-break");
+  diagnosticSummary.setAttribute("role", "status");
+  const diagnosticRows = el("ol", "", "overflow-auto fs-7 my-3");
+  diagnosticRows.style.maxHeight = "320px";
+  const diagnosticCoverage = el("div", "", "text-muted fs-8 text-break");
+  diagnostics.append(
+    el("summary", t("diagnostic_title"), "fw-semibold cursor-pointer"),
+    el("div", t("diagnostic_scope"), "text-muted fs-7 mt-3"),
+    diagnosticTools,
+    diagnosticSummary,
+    diagnosticRows,
+    diagnosticCoverage
+  );
+  eventSection.after(diagnostics);
+  let diagnosticRequest = null;
+  function resetDiagnosis() {
+    diagnosticRequest?.abort();
+    analyze.disabled = false;
+    diagnosticRows.replaceChildren();
+    diagnosticSummary.textContent = diagnosticCoverage.textContent = "";
+  }
+  async function diagnose() {
+    resetDiagnosis();
+    const at = Math.floor(new Date(diagnosticAt.value).getTime() / 1000);
+    if (!Number.isSafeInteger(at) || at > Date.now() / 1000 || at < Date.now() / 1000 - 604500) {
+      diagnosticSummary.textContent = t("diagnostic_invalid");
+      return;
+    }
+    const controller = new AbortController();
+    diagnosticRequest = controller;
+    analyze.disabled = true;
+    diagnosticSummary.textContent = t("loading");
+    try {
+      const url = "/api/admin/core/docker/containers/" + id + "/diagnostics?at=" + at + "&instance=" + instance.value;
+      const data = (await App.request(url, { signal: controller.signal })).data;
+      if (!active() || controller.signal.aborted) return;
+      if (
+        data?.host !== "primary" ||
+        data?.containerId !== id ||
+        data?.range?.at !== at ||
+        data?.instance !== instance.value ||
+        !Array.isArray(data.items)
+      )
+        throw new Error();
+      const stamp = value => App.formatDateTime(new Date(value * 1000).toISOString());
+      const notes = [stamp(data.range.since) + " – " + stamp(data.range.until)];
+      if (data.range.pending) notes.push(t("diagnostic_pending"));
+      if (!data.items.length) notes.push(t("diagnostic_empty"));
+      if (data.truncated) notes.push(t("diagnostic_limit"));
+      diagnosticSummary.textContent = notes.join(" · ");
+      diagnosticCoverage.textContent = Object.entries(data.coverage)
+        .map(([key, state]) => [t("source_" + key), t("coverage_" + state)].join(" — "))
+        .join(" · ");
+      for (const row of data.items) {
+        const labels = [stamp(row.at), t("source_" + row.source), t("event_" + row.kind)];
+        if (row.exitCode != null) labels.push(t("event_exit") + " " + row.exitCode);
+        if (row.count > 1) labels.push("×" + row.count, stamp(row.lastAt));
+        diagnosticRows.append(el("li", labels.join(" · "), "text-break my-1"));
+      }
+    } catch {
+      if (active() && !controller.signal.aborted) diagnosticSummary.textContent = t("diagnostic_error");
+    } finally {
+      if (active() && !controller.signal.aborted) analyze.disabled = false;
+    }
+  }
+  analyze.addEventListener("click", diagnose);
+  diagnosticAt.addEventListener("input", resetDiagnosis);
+  instance.addEventListener("change", resetDiagnosis);
+  function drawEvents() {
+    eventList.replaceChildren();
+    eventNote.textContent = t("loading");
+    if (!dataset) return;
+    const notes = [];
+    if (dataset.eventsStale) notes.push(t("events_stale"));
+    if (dataset.eventGap) notes.push(t("events_gap"));
+    if (dataset.eventsLimited) notes.push(t("events_limited"));
+    if (!notes.length) notes.push(t(dataset.events.length ? "events_local" : "events_empty"));
+    eventNote.textContent = notes.join(" · ");
+    for (const row of dataset.events) {
+      const action = t("event_" + row.action.replace("health_status: ", ""));
+      const title = [App.formatDateTime(new Date(row.at).toISOString()), row.project, row.service, action];
+      if (row.exitCode != null) title.push(t("event_exit") + " " + row.exitCode);
+      eventList.append(el("li", title.filter(Boolean).join(" · "), "my-1 text-break"));
+    }
+  }
+  let historyRequest = null,
+    dataset = null;
+  function drawHistory() {
+    chart.replaceChildren();
+    labels.replaceChildren();
+    chart.style.display = "none";
+    const index = fields.indexOf(measure.value);
+    if (!dataset || index < 0) return;
+    const intervals = { "1h": 3600, "24h": 86400, "7d": 604800 };
+    const span = intervals[dataset.period];
+    const origin = Math.floor((dataset.now - span) / dataset.step) * dataset.step;
+    const points = dataset.samples.filter(point => point.avg[index] != null && point.peak[index] != null);
+    const warnings = [dataset.stale ? t("stale") : "", dataset.limited ? t("limited") : ""].filter(Boolean);
+    if (!points.length) {
+      summary.textContent = [t("insufficient"), ...warnings].join(" · ");
+      return;
+    }
+    const fmt = value =>
+      index === 0
+        ? value.toFixed(1) + "%"
+        : index === 1
+          ? formatBytes(value)
+          : (value / 1024).toLocaleString(undefined, { maximumFractionDigits: 2 }) + " KiB/s";
+    const peak = Math.max(...points.map(row => row.peak[index]));
+    const last = points.at(-1);
+    if (dataset.now - last.at > dataset.step + 90 || points.some((p, i) => i && p.at - points[i - 1].at > dataset.step))
+      warnings.push(t("gap"));
+    const caption = [
+      t(measure.value),
+      t("last_avg") + " " + fmt(last.avg[index]),
+      t("peak") + " " + fmt(peak),
+      ...warnings
+    ].join(" · ");
+    summary.textContent = caption;
+    chart.setAttribute("aria-label", caption);
+    chart.style.display = "block";
+    const svg = (tag, attrs) => {
+      const node = document.createElementNS(chart.namespaceURI, tag);
+      for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, String(value));
+      chart.append(node);
+      return node;
+    };
+    for (const y of [6, 66, 126]) svg("line", { x1: 4, x2: 596, y1: y, y2: y, stroke: "currentColor", opacity: 0.15 });
+    for (const [field, color] of [
+      ["peak", "var(--bs-warning, #d68d00)"],
+      ["avg", "var(--bs-primary, #0678d8)"]
+    ]) {
+      let path = "",
+        previous = null;
+      for (const point of points) {
+        const x = 4 + (592 * (point.at - origin)) / span;
+        const y = 126 - (120 * point[field][index]) / (peak || 1);
+        const start = !previous || point.at - previous > dataset.step;
+        path += (start ? "M" : "L") + x.toFixed(2) + " " + y.toFixed(2) + " ";
+        if (start || point === last) svg("circle", { cx: x, cy: y, r: 3, fill: color });
+        previous = point.at;
+      }
+      svg("path", { d: path, stroke: color, "stroke-width": 2.5, fill: "none", "stroke-linejoin": "round" });
+    }
+    const at = stamp => App.formatDateTime(new Date(stamp * 1000).toISOString());
+    labels.append(
+      el("span", at(origin)),
+      el("span", t("average"), "text-primary"),
+      el("span", t("peak"), "text-warning"),
+      el("span", at(origin + span))
+    );
+  }
+  async function loadHistory() {
+    historyRequest?.abort();
+    const controller = new AbortController();
+    historyRequest = controller;
+    dataset = null;
+    drawEvents();
+    drawHistory();
+    summary.textContent = t("loading");
+    try {
+      const res = await App.request("/api/admin/core/docker/containers/" + id + "/metrics?period=" + period.value, {
+        signal: controller.signal
+      });
+      if (!active() || controller.signal.aborted) return;
+      if (
+        res.data?.containerId !== id ||
+        res.data?.period !== period.value ||
+        !Array.isArray(res.data?.samples) ||
+        !Array.isArray(res.data?.events)
+      )
+        throw new Error();
+      dataset = res.data;
+      drawEvents();
+      drawHistory();
+    } catch {
+      if (active() && !controller.signal.aborted) {
+        eventNote.textContent = summary.textContent = t("no_history");
+      }
+    }
+  }
+  measure.addEventListener("change", drawHistory);
+  period.addEventListener("change", loadHistory);
+  void loadHistory();
+
   function downloadLink() {
     download.href = "/api/admin/core/docker/containers/" + id + "/download?tail=" + tail.value;
   }
@@ -183,6 +425,7 @@ window.renderDockerDetail = (panel, id, options = {}) => {
     if (!paused) watch();
   }
   function refreshAll() {
+    void loadHistory();
     void loadDetail();
     if (!paused) watch();
   }
@@ -214,6 +457,13 @@ window.renderDockerDetail = (panel, id, options = {}) => {
 
   return () => {
     disposed = true;
+    diagnosticRequest?.abort();
+    analyze.removeEventListener("click", diagnose);
+    diagnosticAt.removeEventListener("input", resetDiagnosis);
+    instance.removeEventListener("change", resetDiagnosis);
+    historyRequest?.abort();
+    measure.removeEventListener("change", drawHistory);
+    period.removeEventListener("change", loadHistory);
     generation++;
     unsubscribe();
     socket?.off("connect", connected);

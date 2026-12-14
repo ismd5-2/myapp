@@ -1,5 +1,5 @@
 "use strict";
-/** D1 read-only Metronic Docker inventory; no commands that change container state. */
+/** Inventory owns the live view. Operations and builds have independent grants. */
 window.renderDockerInventory = (panel, options = {}) => {
   const socket = window.App?.socket;
   const t = key => App.t(`docker_inventory.${key}`);
@@ -15,6 +15,14 @@ window.renderDockerInventory = (panel, options = {}) => {
   let infinite = null;
   const active = () => !disposed && panel.isConnected;
   let detailCleanup = null;
+  let selection = null;
+  let watchEpoch = 0;
+  let disconnected = false;
+  let latest = 0;
+  let expected = 0;
+  let updating = null;
+  let queued = false;
+  const confirming = new Set();
   const detailHost = el("div");
   const operationHost = el("div");
   let operationUI = null;
@@ -23,9 +31,10 @@ window.renderDockerInventory = (panel, options = {}) => {
 
   const heading = el("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-4 mb-5");
   const title = el("div");
-  title.append(el("h2", t("title"), "fs-2 fw-bold mb-1"), el("p", t("read_only"), "text-muted mb-0"));
+  title.append(el("h2", t("title"), "fs-2 fw-bold mb-1"));
   const actions = el("div", "", "d-flex align-items-center gap-3");
   const live = el("span", t("connecting"), "badge badge-light-warning");
+  live.setAttribute("role", "status");
   const refresh = el("button", t("refresh"), "btn btn-sm btn-light-primary");
   refresh.type = "button";
   refresh.setAttribute("aria-label", t("refresh"));
@@ -38,14 +47,52 @@ window.renderDockerInventory = (panel, options = {}) => {
   const host = el("div", "", "text-muted text-break");
   const updated = el("div", "", "text-muted fs-7");
   infoBody.append(summary, host, updated);
-  info.append(infoBody);
+  const metrics = el("div", "", "row g-3 px-4 pb-4");
+  const indicators = new Map();
+  for (const key of ["all", "running", "exited", "attention"]) {
+    const column = el("div", "", "col-6 col-lg-3");
+    const button = el("button", "", "btn btn-light w-100 h-100 text-start px-4 py-3");
+    button.type = "button";
+    button.dataset.dockerFilter = key;
+    button.disabled = true;
+    const number = el("span", "—", "d-block fs-2 fw-bold");
+    button.append(number, el("span", t(key === "all" ? "total" : key), "fs-7 text-break"));
+    button.onclick = () => {
+      clearTimeout(searchTimer);
+      search.value = "";
+      project.value = "all";
+      state.value = key;
+      void filter();
+      card.scrollIntoView({ block: "nearest" });
+    };
+    indicators.set(key, { button, number });
+    column.append(button);
+    metrics.append(column);
+  }
+  const nav = el("nav", "", "nav nav-pills flex-wrap gap-2 mb-4");
+  nav.setAttribute("aria-label", t("title"));
+  const section = (name, target) => {
+    const button = el("button", t(name), "nav-link btn btn-sm");
+    button.type = "button";
+    button.onclick = () => {
+      for (const entry of nav.children) entry.classList.toggle("active", entry === button);
+      target.scrollIntoView({ block: "start" });
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+    };
+    nav.append(button);
+    return button;
+  };
+  info.append(infoBody, metrics);
+  title.append(nav);
+  section("overview", info).classList.add("active");
 
   const card = el("section", "", "card border");
   const body = el("div", "", "card-body p-4 p-lg-6");
   const filters = el("div", "", "row g-3 mb-5");
   const makeField = (name, control) => {
     const wrap = el("div", "", "col-12 col-md-4");
-    const label = el("label", name, "form-label fw-semibold fs-7");
+    const label = el("label", name, "form-label fw-semibold fs-7 w-100");
     label.append(control);
     wrap.append(label);
     filters.append(wrap);
@@ -53,6 +100,7 @@ window.renderDockerInventory = (panel, options = {}) => {
   };
   const search = el("input", "", "form-control form-control-sm mt-2");
   search.type = "search";
+  search.maxLength = 100;
   search.placeholder = t("search");
   makeField(t("search"), search);
   const state = el("select", "", "form-select form-select-sm mt-2");
@@ -60,6 +108,11 @@ window.renderDockerInventory = (panel, options = {}) => {
   makeField(t("state"), state);
   makeField(t("project"), project);
 
+  fillSelect(
+    state,
+    ["all", "running", "exited", "attention"].map(key => [key, t(key)])
+  );
+  fillSelect(project, [["all", t("all")]]);
   const count = el("p", "", "text-muted fs-7");
   const scroll = el("div", "", "table-responsive");
   const table = el("table", "", "table table-row-dashed align-middle gy-4");
@@ -67,8 +120,17 @@ window.renderDockerInventory = (panel, options = {}) => {
   table.dataset.ui3DockerInventory = "1";
   const head = el("thead");
   const headers = el("tr", "", "fw-bold text-muted");
-  for (const key of ["name", "image", "state", "health", "uptime", "ports", "project", "group"]) {
-    headers.append(el("th", t(key), "min-w-100px"));
+  const columns = ["name", "image", "state", "health", "uptime", "ports", "project", "group"];
+  if (typeof window.renderDockerDetail === "function") columns.push("actions");
+  const columnClass = key => {
+    if (key === "actions") return "text-end text-nowrap ps-2";
+    if (key === "name" || key === "state") return "text-break";
+    return "d-none d-md-table-cell min-w-100px";
+  };
+  for (const key of columns) {
+    const th = el("th", key === "actions" ? App.t("docker_operate.actions") : t(key), columnClass(key));
+    th.scope = "col";
+    headers.append(th);
   }
   head.append(headers);
   const rows = el("tbody");
@@ -77,21 +139,78 @@ window.renderDockerInventory = (panel, options = {}) => {
   const warning = el("p", "", "text-warning fs-7 mt-3 d-none");
   body.append(filters, count, scroll, warning);
   card.append(body);
-  panel.replaceChildren(heading, info, card, operationHost, buildHost, detailHost);
+  const settings = el("section", "", "card border mt-6");
+  const permissions = el("div", "", "card-body p-4");
+  permissions.append(el("h3", t("configuration"), "fs-4 fw-bold"), el("p", t("scope"), "text-muted mb-3"));
+  for (const [key, enabled] of [
+    ["read", true],
+    ["logs", options.canLogs],
+    ["operate", options.canOperate],
+    ["deploy", options.canDeploy]
+  ]) {
+    if (enabled) permissions.append(el("span", t(key), "badge badge-light-primary me-2 mb-2"));
+  }
+  settings.append(permissions);
+  section("containers", card);
+  const monitor = section("monitoring", detailHost);
+  monitor.hidden = true;
+  if (options.canOperate || options.canDeploy) section("history", options.canOperate ? operationHost : buildHost);
+  section("configuration", settings);
+  panel.replaceChildren(heading, info, card, detailHost, operationHost, buildHost, settings);
+  function currentTarget(item, preview) {
+    const valid =
+      !disconnected &&
+      inventory?.status === "online" &&
+      inventory.host === item.host &&
+      !item.invalid &&
+      (!preview ||
+        (preview.host === item.host &&
+          (!preview.containerId || preview.containerId === item.containerId) &&
+          (!preview.beforeContainer || preview.beforeContainer === item.containerId)));
+    if (!valid && active()) App.toast(t("target_changed"), true);
+    return valid;
+  }
+  async function guard(item, action) {
+    if (!currentTarget(item)) return;
+    // Invalidating a pending confirmation must not poison the retained row after reconnect.
+    const target = { ...item };
+    confirming.add(target);
+    try {
+      await action(target);
+    } finally {
+      confirming.delete(target);
+    }
+  }
+  function clearDetail() {
+    detailCleanup?.();
+    detailCleanup = null;
+    selection = null;
+    monitor.hidden = true;
+    detailHost.replaceChildren();
+  }
   if (options.canOperate && typeof window.renderDockerOperations === "function") {
-    operationUI = window.renderDockerOperations(operationHost, () => reload());
+    operationUI = window.renderDockerOperations(operationHost, () => reload(), currentTarget);
   }
   if (options.canDeploy && typeof window.renderDockerBuild === "function") {
-    buildUI = window.renderDockerBuild(buildHost, () => reload());
+    buildUI = window.renderDockerBuild(buildHost, () => reload(), currentTarget);
   }
-  function openDetail(id, logs) {
-    detailCleanup?.();
+  function openDetail(item, logs) {
+    if (!currentTarget(item)) return;
+    clearDetail();
+    selection = item;
+    monitor.hidden = false;
+    const id = item.containerId;
     detailCleanup = window.renderDockerDetail(detailHost, id, { logs, canLogs: Boolean(options.canLogs) });
     detailHost.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 
   function fillSelect(control, options) {
     const old = control.value;
+    if (
+      options.length === control.options.length &&
+      options.every(([value], index) => control.options[index].value === value)
+    )
+      return;
     control.replaceChildren();
     for (const [value, label] of options) {
       const option = el("option", label);
@@ -101,10 +220,12 @@ window.renderDockerInventory = (panel, options = {}) => {
     if (options.some(([value]) => value === old)) control.value = old;
   }
 
-  function appendPage(items, target) {
+  function appendPage(items, target, host) {
     if (!active()) return;
-    for (const item of items) {
+    for (const raw of items) {
+      const item = { ...raw, host };
       const tr = el("tr");
+      tr.dataset.dockerContainer = item.containerId;
       const stateBadge = el(
         "span",
         t(item.state === "running" ? "running" : item.state === "exited" ? "exited" : "other"),
@@ -131,23 +252,24 @@ window.renderDockerInventory = (panel, options = {}) => {
         el("span", t(item.group?.replace("-", "_") || "external"))
       ];
       if (typeof window.renderDockerDetail === "function") {
-        const actions = [{ label: App.t("docker_observe.details"), action: () => openDetail(item.containerId, false) }];
+        const actions = [{ label: App.t("docker_observe.details"), action: () => openDetail(item, false) }];
         if (options.canLogs)
-          actions.push({ label: App.t("docker_observe.logs"), action: () => openDetail(item.containerId, true) });
-        if (operationUI) {
+          actions.push({ label: App.t("docker_observe.logs"), action: () => openDetail(item, true) });
+        if (operationUI && item.group !== "one-shot") {
           const critical =
+            item.group === "production" ||
             item.project === "quangitpro" ||
             /(?:^|[-_])(mongo|redis|mysql|postgres|database|cache|app|proxy|nginx|traefik|gateway|storage|backup|agent)(?:[-_]|$)/i.test(
               item.service
             );
-          if (critical && item.project && item.service && item.group !== "one-shot") {
+          if (critical && item.project && item.service) {
             actions.push({
               label: App.t("docker_operate.approve"),
-              action: () => operationUI.approval(item, "grant")
+              action: () => guard(item, target => operationUI.approval(target, "grant"))
             });
             actions.push({
               label: App.t("docker_operate.revoke"),
-              action: () => operationUI.approval(item, "revoke")
+              action: () => guard(item, target => operationUI.approval(target, "revoke"))
             });
           }
           const allowedActions =
@@ -159,7 +281,7 @@ window.renderDockerInventory = (panel, options = {}) => {
           for (const action of allowedActions)
             actions.push({
               label: App.t(`docker_operate.${action}`),
-              action: () => operationUI.run(item, action)
+              action: () => guard(item, target => operationUI.run(target, action))
             });
         }
         if (
@@ -167,6 +289,7 @@ window.renderDockerInventory = (panel, options = {}) => {
           item.project &&
           item.service &&
           item.group !== "one-shot" &&
+          item.group !== "production" &&
           item.project !== "quangitpro" &&
           !/(?:^|[-_])(app|mongo|redis|mysql|postgres|database|cache|proxy|nginx|traefik|gateway|storage|backup|agent|init|permissions)(?:[-_]|$)/i.test(
             item.service
@@ -174,35 +297,37 @@ window.renderDockerInventory = (panel, options = {}) => {
         ) {
           actions.push({
             label: App.t("docker_build.approve_build"),
-            action: () => buildUI.approval(item, "build", "grant")
+            action: () => guard(item, target => buildUI.approval(target, "build", "grant"))
           });
           actions.push({
             label: App.t("docker_build.approve_update"),
-            action: () => buildUI.approval(item, "update", "grant")
+            action: () => guard(item, target => buildUI.approval(target, "update", "grant"))
           });
           actions.push({
             label: App.t("docker_build.revoke_build"),
-            action: () => buildUI.approval(item, "build", "revoke")
+            action: () => guard(item, target => buildUI.approval(target, "build", "revoke"))
           });
           actions.push({
             label: App.t("docker_build.revoke_update"),
-            action: () => buildUI.approval(item, "update", "revoke")
+            action: () => guard(item, target => buildUI.approval(target, "update", "revoke"))
           });
           actions.push({
             label: App.t("docker_build.build"),
-            action: () => buildUI.run(item, "build")
+            action: () => guard(item, target => buildUI.run(target, "build"))
           });
           if (item.state === "running")
             actions.push({
               label: App.t("docker_build.update"),
-              action: () => buildUI.run(item, "update")
+              action: () => guard(item, target => buildUI.run(target, "update"))
             });
         }
-        const menu = App.actionMenu(actions, { label: App.t("login_security.actions") });
-        cells[0].append(menu);
+        const menu = App.actionMenu(actions, { label: App.t("docker_operate.actions"), fixed: true });
+        menu.querySelector("button")?.classList.add("min-h-40px", "min-w-40px");
+        cells.push(menu);
       }
-      cells.forEach(content => {
-        const td = el("td", "", "fs-7");
+      cells.forEach((content, index) => {
+        const td = el("td", "", "fs-7 " + columnClass(columns[index]));
+        if (columns[index] === "actions") td.dataset.dockerActions = "1";
         td.append(content);
         tr.append(td);
       });
@@ -221,35 +346,76 @@ window.renderDockerInventory = (panel, options = {}) => {
 
   function updateMetadata(data) {
     if (!active()) return;
-    inventory = data?.status === "online" ? data : { status: "offline", total: 0, projects: [] };
-    live.textContent = t(inventory.status);
-    live.className = "badge badge-light-" + (inventory.status === "online" ? "success" : "danger");
-    summary.textContent = inventory.status === "online" ? t("total") + ": " + inventory.total : t("offline_detail");
-    host.textContent = inventory.status === "online" ? t("host") + ": " + (inventory.host || "—") : "";
-    updated.textContent = inventory.collectedAt ? App.formatDateTime(inventory.collectedAt) : "";
+    const online = !disconnected && data?.status === "online";
+    inventory = online ? data : { status: "offline" };
+    live.textContent = t(disconnected ? "disconnected" : inventory.status);
+    live.className = "badge badge-light-" + (online ? "success" : "danger");
+    summary.textContent = online ? t("sample") : t(disconnected ? "stale" : "offline_detail");
+    host.textContent = online ? t("host") + ": " + (data.host || "—") : "";
+    updated.textContent = online && data.collectedAt ? App.formatDateTime(data.collectedAt) : "";
     warning.classList.toggle("d-none", !inventory.hasMore);
     warning.textContent = inventory.hasMore ? t("limited") : "";
-    fillSelect(state, [
-      ["all", t("all")],
-      ["running", t("running")],
-      ["exited", t("exited")]
-    ]);
-    fillSelect(project, [["all", t("all")], ...(inventory.projects || []).map(value => [value, value])]);
-  }
-
-  function render(data) {
-    updateMetadata(data);
-    void filter().catch(() => {});
-  }
-
-  async function reload() {
-    if (!active()) return;
-    refresh.disabled = true;
-    try {
-      await filter();
-    } finally {
-      if (active()) refresh.disabled = false;
+    for (const [key, { button, number }] of indicators) {
+      const value = inventory.counts?.[key];
+      button.disabled = !Number.isInteger(value);
+      number.textContent = String(value ?? "—");
+      button.setAttribute("aria-pressed", String(state.value === key && project.value === "all" && !search.value));
+      number.classList.toggle("text-danger", key === "attention" && value > 0);
     }
+    if (online) {
+      const projects = [...(data.projects || [])];
+      if (project.value && project.value !== "all" && !projects.includes(project.value)) projects.push(project.value);
+      fillSelect(project, [["all", t("all")], ...projects.map(value => [value, value])]);
+    }
+    count.textContent = online ? t("showing") + " " + data.filteredTotal + " / " + data.hostTotal : summary.textContent;
+    scroll.classList.toggle("opacity-50", !online);
+    scroll.inert = !online;
+    for (const item of [...confirming, selection].filter(Boolean)) {
+      if (
+        !online ||
+        item.host !== data.host ||
+        (data.tracked?.includes(item.containerId) && !data.present?.includes(item.containerId))
+      ) {
+        if (confirming.has(item)) item.invalid = true;
+        if (item === selection && !disconnected) {
+          clearDetail();
+          if (online) App.toast(t("target_changed"), true);
+        }
+      }
+    }
+  }
+
+  function version(data) {
+    return Number(data?.snapshotId) || Date.parse(data?.collectedAt) || 0;
+  }
+  function render(data) {
+    if (!active() || document.hidden || disconnected) return;
+    const stamp = version(data);
+    if (stamp && stamp < Math.max(latest, expected)) return;
+    if (stamp) expected = stamp;
+    if (data?.status === "offline") updateMetadata(null);
+    void reload();
+  }
+
+  function reload() {
+    if (!active() || !infinite) return Promise.resolve();
+    if (updating) {
+      queued = true;
+      return updating;
+    }
+    refresh.disabled = true;
+    updating = (async () => {
+      do {
+        queued = false;
+        await infinite.refresh();
+      } while (queued && active() && !document.hidden && !disconnected);
+    })()
+      .catch(() => {})
+      .finally(() => {
+        updating = null;
+        if (active()) refresh.disabled = false;
+      });
+    return updating;
   }
 
   infinite = App.ui.dataTable({
@@ -257,6 +423,24 @@ window.renderDockerInventory = (panel, options = {}) => {
     target: rows,
     mode: "cursor",
     isActive: active,
+    rowKey: (item, result) => JSON.stringify([result.host, item.containerId]),
+    rowVersion: item =>
+      JSON.stringify([
+        item.name,
+        item.image,
+        item.state,
+        item.health,
+        item.ports,
+        item.project,
+        item.service,
+        item.group,
+        item.exitCode,
+        item.uptimeSeconds == null ? null : Math.floor(item.uptimeSeconds / 3600)
+      ]),
+    onSnapshot: result => {
+      latest = Math.max(latest, version(result));
+      updateMetadata(result);
+    },
     fetchPage: async ({ page, cursor, limit, query, signal, numbered }) => {
       const params = new URLSearchParams({
         limit: String(limit),
@@ -266,43 +450,55 @@ window.renderDockerInventory = (panel, options = {}) => {
       });
       if (numbered) params.set("page", page);
       else if (cursor) params.set("cursor", cursor);
+      const tracked = [
+        ...new Set(
+          [...confirming, selection]
+            .filter(Boolean)
+            .map(item => item.containerId)
+            .filter(id => /^[a-f0-9]{64}$/.test(id))
+        )
+      ];
+      if (tracked.length) params.set("track", tracked.join(","));
       const data = (await App.request("/api/admin/core/docker/inventory?" + params, { signal })).data;
-      return numbered
-        ? { ...data, hostTotal: data.total, total: data.filteredTotal, recordsTotal: data.catalogTotal }
-        : data;
+      const stamp = version(data);
+      if (signal.aborted || (stamp && stamp < Math.max(latest, expected)))
+        throw new DOMException("Stale", "AbortError");
+      return { ...data, tracked, hostTotal: data.total, total: data.filteredTotal, recordsTotal: data.catalogTotal };
     },
-    append: (items, { result, target }) => {
-      const metadata = result.hostTotal === undefined ? result : { ...result, total: result.hostTotal };
-      updateMetadata(metadata);
-      appendPage(items, target);
-      count.textContent =
-        result.status === "online"
-          ? t("showing") + " " + result.filteredTotal + " / " + metadata.total
-          : t("offline_detail");
-    },
-    onError: error => App.toast(error.message, true)
+    append: (items, { result, target }) => appendPage(items, target, result.host),
+    onError: error => {
+      updateMetadata(null);
+      App.toast(error.message, true);
+    }
   });
   void infinite.ready.catch(() => {});
-  function watch() {
-    if (!active() || !socket?.connected || document.hidden) return;
+  function watch(resync = false) {
+    if (!active() || document.hidden) return;
+    const epoch = ++watchEpoch;
+    disconnected = false;
+    if (resync) void reload();
+    if (!socket?.connected) return;
     socket.emit("system:docker-inventory-watch", "summary", response => {
-      if (!active()) return;
-      if (response?.error === "busy") return;
-      if (!response || response.error) render(null);
-      else if (inventory && (inventory.status !== response.status || inventory.collectedAt !== response.collectedAt))
-        render(response);
-      else updateMetadata(response);
+      if (!active() || document.hidden || epoch !== watchEpoch || response?.error === "busy") return;
+      // Delegated readers use the authenticated HTTP view when socket access is unavailable.
+      if (!response || response.error || resync) return;
+      if (inventory && version(response) > latest) render(response);
     });
   }
+  function reconnect() {
+    watch(true);
+  }
   function disconnect() {
-    if (active()) render(null);
+    if (!active()) return;
+    watchEpoch++;
+    disconnected = true;
+    updateMetadata(null);
   }
   function visibility() {
-    if (document.hidden) socket?.emit("system:docker-inventory-watch", false);
-    else {
-      void reload();
-      watch();
-    }
+    if (document.hidden) {
+      watchEpoch++;
+      if (socket?.connected) socket.emit("system:docker-inventory-watch", false);
+    } else watch(true);
   }
   refresh.addEventListener("click", reload);
   const searchChanged = () => {
@@ -312,7 +508,7 @@ window.renderDockerInventory = (panel, options = {}) => {
   search.addEventListener("input", searchChanged);
   state.addEventListener("change", filter);
   project.addEventListener("change", filter);
-  socket?.on("connect", watch);
+  socket?.on("connect", reconnect);
   socket?.on("disconnect", disconnect);
   socket?.on("system:docker-inventory", render);
   document.addEventListener("visibilitychange", visibility);
@@ -329,7 +525,7 @@ window.renderDockerInventory = (panel, options = {}) => {
     infinite?.destroy();
     clearTimeout(searchTimer);
     socket?.emit("system:docker-inventory-watch", false);
-    socket?.off("connect", watch);
+    socket?.off("connect", reconnect);
     socket?.off("disconnect", disconnect);
     socket?.off("system:docker-inventory", render);
     document.removeEventListener("visibilitychange", visibility);

@@ -767,6 +767,16 @@ try {
         require_once __DIR__ . '/docker-inventory.php';
         outputJson(dockerInventoryHost((int) $match[1]));
     }
+    if (preg_match('/^docker-history ([a-f0-9]{64}) (1h|24h|7d)$/D', $command, $match)) {
+        $json = command(['timeout', '8', 'python3', '-I', __DIR__ . '/docker-monitor.py', 'read',
+            STATE_DIR . '/docker-monitor', $match[1], $match[2]]);
+        $data = json_decode($json, true, 16, JSON_THROW_ON_ERROR);
+        if (($data['containerId'] ?? '') !== $match[1] || ($data['period'] ?? '') !== $match[2]) {
+            throw new RuntimeException('docker_metrics_unavailable');
+        }
+        $data['host'] = substr((string) gethostname(), 0, 160);
+        outputJson($data);
+    }
     if (preg_match('/^docker-detail ([a-f0-9]{64})$/', $command, $match)) {
         require_once __DIR__ . '/docker-observe.php';
         outputJson(dockerObserveDetail($match[1]));
