@@ -27,3 +27,7 @@ Run `npm ci`, `npm run build:editor`, then `npm run build:studio`; Docker runs b
 The browser loads the rich bundle only on CKEditor entry. Lifecycle cleanup destroys the editor, uploads/listeners and navigation guards. Existing draft/published data does not need a migration. To recover a design, use persisted history to restore as a draft, preview and explicitly publish. To roll back code, use the verified prior image/source through the deployment pipeline while preserving site uploads/configuration and layout data.
 
 Local acceptance includes HTTP ACL/revision/sandbox/variable tests and twelve real-browser locale/theme/viewport cases covering CKEditor typing/apply, undo/redo, save, literal Canvas variables, inline workspaces and absence of Admin maxlength quotas. The release PR records final exact-head CI and deployed runtime evidence; those gates are not implied by a local fixture.
+
+## Inserting website blocks (1.113.2)
+
+The preset menu and block library share one insertion path. Code replaces the current selection or inserts at the caret. Canvas appends the block to the editable document and keeps template variables intact. One Undo removes just the insertion. With uncommitted CKEditor changes, confirm Apply to continue in Code or cancel to keep editing. Save and publish remain separate actions.

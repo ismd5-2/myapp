@@ -273,6 +273,63 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       assert.equal((await shortcutSaved).status(), 200);
       await ready();
     });
+    await t.test("Canvas and Code insert blocks into the active document as single history steps", async () => {
+      const action = async key => {
+        await page.$eval('[data-studio-action="' + key + '"]', el => el.click());
+        await ready();
+      };
+      const read = () => page.$eval("[data-studio-source]", el => el.value);
+      await action("library");
+      const before = await read();
+      await action("block_cta");
+      const inserted = await read();
+      assert.match(inserted, /{{siteName}}/);
+      assert.equal(
+        await page.$eval("[data-studio-primary-preview]", frame =>
+          frame.contentDocument.querySelector("#appearance-preview-content").textContent.includes("{{siteName}}")
+        ),
+        true
+      );
+      await action("undo");
+      assert.equal(await read(), before);
+      await action("redo");
+      assert.equal(await read(), inserted);
+      await page.$eval('[data-studio-mode="canvas"]', el => el.click());
+      await page.waitForFunction(
+        () =>
+          document
+            .querySelector("[data-studio-primary-preview]")
+            .contentDocument?.querySelector("#appearance-preview-content")?.isContentEditable
+      );
+      await page.$eval("#studio-main-panel", panel =>
+        [...panel.querySelectorAll(".dropdown-item")].find(el => el.textContent.trim() === "footer").click()
+      );
+      await ready();
+      const saved = page.waitForResponse(r => r.url().endsWith("/layout/save"));
+      await draftAction("Lưu nháp");
+      assert.equal((await saved).status(), 200);
+      await ready();
+      const html = (await layout.get()).draft.homepage.html;
+      assert.match(html, /Visually updated heading/);
+      assert.match(html, /{{siteDescription}}/);
+      assert.match(html, /<footer[^>]*>.*{{year}}/);
+      assert.doesNotMatch(html, /draggable=|contenteditable=|data-q-studio-selected-/);
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await ready();
+      assert.equal(await read(), html);
+      await action("library");
+      await page.$eval("[data-studio-source]", el => {
+        el.value = "<div>replace</div>";
+        el.setSelectionRange(5, 12);
+        el.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await action("block_cta");
+      assert.match(await read(), /^<div><section.*{{siteName}}.*<\/section><\/div>$/);
+      await action("undo");
+      assert.equal(await read(), "<div>replace</div>");
+      await action("redo");
+      assert.doesNotMatch(await read(), /replace/);
+    });
     await t.test("JavaScript preview runs in an opaque sandbox and cannot access the admin page", async () => {
       await click("JavaScript");
       await page.$eval("[data-studio-source]", source => {

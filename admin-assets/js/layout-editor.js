@@ -156,7 +156,7 @@
       changed();
     };
     const syncVisual = () => {
-      if (!canvas || runScripts.checked) return;
+      if (!canvas) return;
       const root = frame.contentDocument?.querySelector("#appearance-preview-content");
       if (root) {
         const clone = root.cloneNode(true);
@@ -234,6 +234,43 @@
       App.toast(App.t("frontend.layout_editor.draft_saved_2"));
       return true;
     }
+    function enableDragging(root) {
+      for (const n of root.children) {
+        if (dragAttributes.has(n)) continue;
+        dragAttributes.set(n, n.getAttribute("draggable"));
+        n.draggable = true;
+        n.ondragstart = () => {
+          selected = n;
+        };
+        n.ondragover = event => event.preventDefault();
+        n.ondrop = event => {
+          event.preventDefault();
+          if (selected && selected !== n && selected.parentElement === root) {
+            root.insertBefore(selected, n);
+            syncVisual();
+          }
+        };
+      }
+    }
+    async function insertBlock(html, activate) {
+      if (!allowed("layout.write") || !isHtml() || !(await pro.prepareBlock())) return false;
+      const root = canvas && frame.contentDocument?.querySelector("#appearance-preview-content");
+      if (canvas && !root?.isContentEditable) throw new Error(App.t("studio_pro.preview_required"));
+      syncVisual();
+      pro.flushHistory();
+      activate?.();
+      if (root) {
+        // Insert in the sandbox so the next visual sync includes the new block.
+        root.insertAdjacentHTML("beforeend", html);
+        enableDragging(root);
+        syncVisual();
+      } else {
+        source.setRangeText(html, source.selectionStart, source.selectionEnd, "end");
+        setSource(source.value);
+      }
+      pro.flushHistory();
+      return true;
+    }
     async function showPreview(edit = false, forceSafe = false) {
       syncVisual();
       canvas = edit;
@@ -260,21 +297,7 @@
           selected = event.target === root ? null : event.target;
         };
         pro?.onCanvas(root);
-        for (const n of root.children) {
-          dragAttributes.set(n, n.getAttribute("draggable"));
-          n.draggable = true;
-          n.ondragstart = () => {
-            selected = n;
-          };
-          n.ondragover = event => event.preventDefault();
-          n.ondrop = event => {
-            event.preventDefault();
-            if (selected && selected !== n && selected.parentElement === root) {
-              root.insertBefore(selected, n);
-              syncVisual();
-            }
-          };
-        }
+        enableDragging(root);
       };
       frame.src = result.url;
       preview.hidden = false;
@@ -524,21 +547,23 @@
       if (isHtml() || ["css", "js", "head"].includes(slot)) {
         if (isHtml() && allowed("layout.write")) {
           // Save and publish replace the draft while these controls stay mounted.
-          field(
-            App.t("frontend.layout_editor.enable_custom_content"),
-            input(section().enabled, value => (section().enabled = value), "checkbox")
-          );
-          if (allowed("layout.code"))
+          const enabled = input(section().enabled, value => (section().enabled = value), "checkbox");
+          enabled.dataset.studioEnabled = "1";
+          field(App.t("frontend.layout_editor.enable_custom_content"), enabled);
+          if (allowed("layout.code")) {
+            const full = input(
+              section().mode === "full",
+              value => {
+                section().mode = value ? "full" : "safe";
+              },
+              "checkbox"
+            );
+            full.dataset.studioFull = "1";
             field(
               App.t("frontend.layout_editor.full_html_scripts_frames_forms_svg_arbitrary_classes_and_styles"),
-              input(
-                section().mode === "full",
-                value => {
-                  section().mode = value ? "full" : "safe";
-                },
-                "checkbox"
-              )
+              full
             );
+          }
           if (slot.startsWith("page:")) {
             field(
               App.t("addons.public_note_title"),
@@ -615,11 +640,8 @@
                 box.remove();
               };
               actions.append(
-                button(App.t("ui_media.insert"), () => {
-                  if (!rich.value.trim()) return;
-                  setSource(getSource() + "\n<section>" + rich.value + "</section>");
-                  source.value = getSource();
-                  close();
+                button(App.t("ui_media.insert"), async () => {
+                  if (rich.value.trim() && (await insertBlock("<section>" + rich.value + "</section>"))) close();
                 }),
                 button(App.t("ui_media.cancel"), close, "light")
               );
@@ -637,12 +659,17 @@
           const templates = App.actionMenu(
             Object.entries(BLOCKS).map(([name, html]) => ({
               label: name,
-              action: () => {
-                section().enabled = true;
-                if (allowed("layout.code")) section().mode = "full";
-                setSource(getSource() + "\n" + html);
-                source.value = getSource();
-              }
+              action: () =>
+                run(() =>
+                  insertBlock(html, () => {
+                    section().enabled = true;
+                    content.querySelector("[data-studio-enabled]").checked = true;
+                    if (allowed("layout.code")) {
+                      section().mode = "full";
+                      content.querySelector("[data-studio-full]").checked = true;
+                    }
+                  })
+                )
             })),
             { label: App.t("frontend.layout_editor.insert_block") }
           );
@@ -1399,6 +1426,7 @@
       getState: () => state,
       getSource,
       setSource,
+      insertBlock: html => run(() => insertBlock(html)),
       isHtml,
       getSlot: () => slot,
       changed,

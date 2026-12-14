@@ -637,6 +637,7 @@
           "block_" + key,
           async () => {
             if (!ctx.isHtml()) throw new Error(t("choose_html"));
+            if (ctx.insertBlock) return ctx.insertBlock(html);
             if (ctx.appendBlock) ctx.appendBlock(html);
             else ctx.setSource(ctx.getSource() + "\n" + html);
             source.value = ctx.getSource();
@@ -804,6 +805,12 @@
       onRender,
       serialize,
       onCanvas,
+      async prepareBlock() {
+        if (richDirty && !(await applyRich())) return false;
+        if (mode === "rich") await setMode("code");
+        if (mode === "canvas") await waitFrame();
+        return active();
+      },
       setMode,
       undo: () => applyHistory("undo"),
       redo: () => applyHistory("redo"),
