@@ -125,7 +125,14 @@ router.get("/version", async (req, res) =>
 router.get("/search", async (req, res) => {
   const mode = req.query.mode ?? "content";
   if (!["content", "path"].includes(mode)) return res.apiError(400, "errors.bad_request");
-  res.apiSuccess(await editor.search(owner(req), req.query.q, mode));
+  if (req.query.matchCase !== undefined && !["0", "1"].includes(req.query.matchCase))
+    return res.apiError(400, "errors.bad_request");
+  res.apiSuccess(
+    await editor.search(owner(req), req.query.q, mode, {
+      matchCase: req.query.matchCase === "1",
+      cursor: req.query.cursor
+    })
+  );
 });
 router.get("/metadata", async (req, res) => res.apiSuccess(await editor.metadata(owner(req), req.query.path)));
 router.get("/download", async (req, res) => {

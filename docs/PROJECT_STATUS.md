@@ -1,3 +1,7 @@
+## Tìm và thay trong Code Editor · 1.113.3 · 15/12/2026
+
+Vị trí được xác định trên nội dung đã lưu kèm phiên bản của từng tệp. Admin có thể xem tiếp từng trang kết quả. Phần thay thế một tệp kiểm tra lại phiên bản khi lưu, từ chối bản xem trước đã cũ. Nhiều tệp tạm ở chế độ xem trước.
+
 ## Bảo vệ tab Code Editor · 1.112.4 · 15/12/2026
 
 Xử lý xung đột chỉ cập nhật tab của tệp đã chọn. Khi có thay đổi trong lúc chờ, giữ nguyên nội dung, tạm dừng tự lưu và mở so sánh. Bài kiểm tra trình duyệt sử dụng năm tab, nguồn thử tạm và máy chủ ứng dụng với MongoDB riêng.

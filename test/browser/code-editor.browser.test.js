@@ -115,6 +115,8 @@ test(
       }
       stage = "sync resolution with unsaved siblings and in-flight edits";
       await require("../helpers/editor-sync-tabs")({ directory, owner: String(owner._id), pageFor });
+      stage = "case matching, range preview and replacement";
+      await require("../helpers/editor-search")({ directory, owner: String(owner._id), pageFor });
       for (const lang of ["vi", "en"])
         for (const mode of ["light", "dark"])
           for (const width of [320, 390, 1280]) {
