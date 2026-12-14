@@ -1,4 +1,4 @@
-# QuangIT Mobile M3.1 — 2026-10-14
+# ISMD5 Mobile M3.1 — 2026-10-14
 
 M3.1 khắc phục giao diện Mobile Shell của M1/M2 dựa theo ảnh Android, không sửa backend, database hay API.
 

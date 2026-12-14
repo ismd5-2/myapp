@@ -2,6 +2,7 @@
 """Guest-only A4 UI checks on a disposable emulator; no credentials or form submissions."""
 import argparse
 import hashlib
+import os
 import json
 from pathlib import Path
 import re
@@ -10,6 +11,11 @@ import time
 import xml.etree.ElementTree as ET
 
 PACKAGE = "com.ismd5.app"
+DEFAULTS = Path(__file__).resolve().parents[1] / "android/native/gradle.properties"
+SITE_HOST = os.environ.get("ISMD5_SITE_HOST") or re.search(
+    r"^defaultSiteHost=(.+)$", DEFAULTS.read_text(), re.MULTILINE).group(1)
+if not re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", SITE_HOST):
+    raise ValueError("Invalid ISMD5_SITE_HOST")
 CHECKS = {"en-light-cold-start", "keyboard", "keyboard-back", "forgot", "back-to-login",
           "en-dark", "vi-dark", "vi-landscape-top", "vi-landscape-scroll",
           "guest-process-restart", "offline", "retry-reconnected"}
@@ -126,7 +132,7 @@ class Smoke:
         while time.monotonic() < deadline:
             # This disposable project's origin answers ICMP; this is not a general HTTP health assertion.
             try:
-                if "1 received" in self.shell("ping", "-c", "1", "-W", "2", "quangit.pro"):
+                if "1 received" in self.shell("ping", "-c", "1", "-W", "2", SITE_HOST):
                     return
             except RuntimeError:
                 pass

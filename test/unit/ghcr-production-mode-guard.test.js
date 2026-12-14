@@ -115,7 +115,7 @@ test("rollback overlay requires only local image IDs and does not overwrite file
   assert.equal(spawnSync("bash", ["-n", rollback]).status, 0);
   const args = ["--app-id", appId, "--worker-id", workerId, "--output", out];
   for (const x of [
-    ["--app-id", "myapp:latest", "--worker-id", workerId, "--output", out],
+    ["--app-id", "widget:latest", "--worker-id", workerId, "--output", out],
     ["--app-id", appId, "--worker-id", "sha256:bad", "--output", out],
     ["--app-id", appId, "--worker-id", workerId, "--output", "relative.yml"]
   ])
@@ -185,9 +185,9 @@ test("source-production dispatch checks guard before evaluating changed files", 
   const s = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
   const shaGate = s.indexOf("Target is no longer the tip of main");
   const guardGate = s.indexOf('bash "$MODE_GUARD" --source');
-  const changed = s.indexOf('"$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"');
+  const changed = s.indexOf('"$DEPLOY_SCRIPT" --target "$ISMD5_CI_VERIFIED_SHA"');
   assert.ok(shaGate >= 0 && guardGate > shaGate && changed > guardGate);
-  assert.match(s, /git show "\$QUANGIT_CI_VERIFIED_SHA:scripts\/ci\/ghcr-production-mode-guard\.sh"/);
+  assert.match(s, /git show "\$ISMD5_CI_VERIFIED_SHA:scripts\/ci\/ghcr-production-mode-guard\.sh"/);
   for (const p of [
     "scripts/ci/ghcr-production-mode-guard.sh",
     "scripts/ci/ghcr-local-rollback-override.sh",

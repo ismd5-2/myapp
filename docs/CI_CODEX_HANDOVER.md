@@ -1,4 +1,4 @@
-# QuangIT — CI Economy / Isolated Runner: bàn giao đầy đủ cho Codex
+# ISMD5 — CI Economy / Isolated Runner: bàn giao đầy đủ cho Codex
 
 **Ngày chốt: 27/11/2026, giờ Việt Nam.** Đây là tài liệu bàn giao kỹ thuật độc lập, dành cho Codex không có lịch sử chat. Đọc hết tài liệu trước khi sửa. Không coi trạng thái lịch sử là trạng thái runtime hiện tại. Tài liệu không cấp quyền merge, deploy, thay đổi production, bật readiness hoặc xóa workflow.
 
@@ -18,7 +18,7 @@ CI-F12 đã kiểm thử preflight chỉ đọc trên VPS3, gồm đối chiếu
 
 ## 1. Mục tiêu, phạm vi, nguyên tắc
 
-QuangIT là hệ thống web Node.js (repo private, PHP bridge quản trị host, MongoDB/Redis, Docker, Admin Dashboard). Mục tiêu CI Economy: giảm thời gian GitHub-hosted, đưa những kiểm tra phù hợp sang runner KVM ephemeral trên VPS lab, hợp nhất workflow, tăng quan sát chi phí và trạng thái. Không hy sinh test, release evidence hoặc an toàn production. Mục tiêu tiết kiệm 70–90% chỉ là mục tiêu ban đầu, chưa có số liệu billing thực tế. Không dùng số file workflow hoặc thời gian job để suy ra tiền tiết kiệm.
+ISMD5 là hệ thống web Node.js (repo private, PHP bridge quản trị host, MongoDB/Redis, Docker, Admin Dashboard). Mục tiêu CI Economy: giảm thời gian GitHub-hosted, đưa những kiểm tra phù hợp sang runner KVM ephemeral trên VPS lab, hợp nhất workflow, tăng quan sát chi phí và trạng thái. Không hy sinh test, release evidence hoặc an toàn production. Mục tiêu tiết kiệm 70–90% chỉ là mục tiêu ban đầu, chưa có số liệu billing thực tế. Không dùng số file workflow hoặc thời gian job để suy ra tiền tiết kiệm.
 
 - Giữ hosted làm mặc định/fallback. Không bỏ test bắt buộc để đạt tiết kiệm.
 - Giữ exact repository, owner, PR head/base SHA, workflow run ID, run attempt, job/step evidence. Không dùng kết quả cũ khi rerun hoặc PR thay đổi.
@@ -42,10 +42,10 @@ Repository hiện được xác nhận: **issbase64/myapp**, ID bất biến 141
 ### Candidate chưa commit (rất quan trọng)
 
 Đã xác nhận thư mục tồn tại ngày bàn giao:
-- /tmp/quangit-ci-migration.ZgozX1 — 12 file thay đổi so với observability; git tree f8a9b36dacad70325fcf905ffb39ade25498e9e2 đã tạo và khớp trên GitHub nhưng thao tác tạo commit bị công cụ từ chối. Không có branch ci/legacy-migration đã xác nhận. Không retry/chuyển công cụ để né chặn.
-- /tmp/quangit-ci-final-review.GDqUWR — candidate mới nhất ở VPS3, kế thừa migration; có docs/CI_FINAL_ACCEPTANCE.md và docs/CI_CUTOVER_CHECKLIST.md cập nhật.
-- /home/quangit-runner/ci-final-review-validation.drQbYv — bản kiểm thử với Git index, tree **c4f8a60d6e1afab2ff66d3c1b03cdb8b951e56b0** (xác nhận lại hôm nay bằng git write-tree dưới user quangit-runner). Log /tmp/qit-ci-final-review-regression.log: 211 test, 210 PASS, 1 SKIP root-only, 0 fail; 23.524s. Static/hygiene/registry PASS; registry 759 file. Đây là tree LOCAL, không phải commit GitHub.
-- /tmp/quangit-ci-full.kAC4JT — Full CI candidate riêng, không nằm trong lineage observability; có source chưa được commit. Một số thao tác Full CI đã bị chặn (guest Docker install/integration/tree creation); không tái thực hiện hay chuyển công cụ để né chặn. Chỉ nghiên cứu phần đã được phép và báo thiếu bằng chứng.
+- /tmp/ismd5-ci-migration.ZgozX1 — 12 file thay đổi so với observability; git tree f8a9b36dacad70325fcf905ffb39ade25498e9e2 đã tạo và khớp trên GitHub nhưng thao tác tạo commit bị công cụ từ chối. Không có branch ci/legacy-migration đã xác nhận. Không retry/chuyển công cụ để né chặn.
+- /tmp/ismd5-ci-final-review.GDqUWR — candidate mới nhất ở VPS3, kế thừa migration; có docs/CI_FINAL_ACCEPTANCE.md và docs/CI_CUTOVER_CHECKLIST.md cập nhật.
+- /home/ismd5-runner/ci-final-review-validation.drQbYv — bản kiểm thử với Git index, tree **c4f8a60d6e1afab2ff66d3c1b03cdb8b951e56b0** (xác nhận lại hôm nay bằng git write-tree dưới user ismd5-runner). Log /tmp/qit-ci-final-review-regression.log: 211 test, 210 PASS, 1 SKIP root-only, 0 fail; 23.524s. Static/hygiene/registry PASS; registry 759 file. Đây là tree LOCAL, không phải commit GitHub.
+- /tmp/ismd5-ci-full.kAC4JT — Full CI candidate riêng, không nằm trong lineage observability; có source chưa được commit. Một số thao tác Full CI đã bị chặn (guest Docker install/integration/tree creation); không tái thực hiện hay chuyển công cụ để né chặn. Chỉ nghiên cứu phần đã được phép và báo thiếu bằng chứng.
 - Các đường dẫn /tmp có thể bị cleanup sau bàn giao. Ưu tiên bảo toàn snapshot source và log đã lọc, không copy credential/VM overlay/DB production. Không tự động dọn dẹp các thư mục này.
 
 ## 3. Tiến độ (ước lượng, không phải số liệu tự động)
@@ -101,11 +101,11 @@ Các commit lịch sử chưa được truy vấn lại trong lượt bàn giao 
 
 ## 5. Hạ tầng và điều kiện hiện tại
 
-- Production đã chuyển sang AWS EC2 (Ubuntu); không can thiệp ở workstream này. VPS2 quangit2 dành test/build APK. VPS3 quangpro là lab/CI, RDC kết nối. Dùng quyền tối thiểu, không giả định Codex có RDC.
+- Production đã chuyển sang AWS EC2 (Ubuntu); không can thiệp ở workstream này. VPS2 ismd52 dành test/build APK. VPS3 quangpro là lab/CI, RDC kết nối. Dùng quyền tối thiểu, không giả định Codex có RDC.
 - Quan sát hôm nay: 7951 MiB RAM tổng, 5123 MiB available (~5 GiB), không swap, 60 GiB disk available. Full gate cần **8192 MiB available**, 4 CPU, KVM, disk 48 GiB. RAM vật lý 12–16 GiB được đề xuất, không tự ý nâng cấp.
-- /root/quangit-admission-read.token chưa có ở thời điểm đọc. gh chưa có trong PATH hệ thống. Chủ repo cần cung cấp token riêng fine-grained cho đúng repo: Metadata, Administration, Actions, Pull requests, Variables read. Không dùng management PAT thay cho read token hoặc tăng quyền ngoài nhu cầu.
-- PAT management trước kia có Administration write + Metadata read, hết hạn 7 ngày, file /root/quangit-admission-admin.token mode 0600; không đọc/in giá trị, xác minh expiry/rotate/revoke khi xong. Token đăng ký runner ngắn hạn chỉ truyền SSH stdin, không argv/log.
-- Existing installed lifecycle /var/lib/quangit-ci-admission/admin/lifecycle.py; UI candidate cùng thư mục admin/ui-candidate; queue-candidate là bản riêng. Không coi source branch đã được cài đặt. Lần kiểm tra trước VM active=false, overlay=false, state=null; Runner.Listener cũ PIDs 911924/911928 vẫn tồn tại. PID là lịch sử, không dùng để kill.
+- /root/ismd5-admission-read.token chưa có ở thời điểm đọc. gh chưa có trong PATH hệ thống. Chủ repo cần cung cấp token riêng fine-grained cho đúng repo: Metadata, Administration, Actions, Pull requests, Variables read. Không dùng management PAT thay cho read token hoặc tăng quyền ngoài nhu cầu.
+- PAT management trước kia có Administration write + Metadata read, hết hạn 7 ngày, file /root/ismd5-admission-admin.token mode 0600; không đọc/in giá trị, xác minh expiry/rotate/revoke khi xong. Token đăng ký runner ngắn hạn chỉ truyền SSH stdin, không argv/log.
+- Existing installed lifecycle /var/lib/ismd5-ci-admission/admin/lifecycle.py; UI candidate cùng thư mục admin/ui-candidate; queue-candidate là bản riêng. Không coi source branch đã được cài đặt. Lần kiểm tra trước VM active=false, overlay=false, state=null; Runner.Listener cũ PIDs 911924/911928 vẫn tồn tại. PID là lịch sử, không dùng để kill.
 - Các dịch vụ runner builder/shared lab, RDC, Docker, Mongo fixture và dữ liệu hiện có không được dừng hoặc dọn tùy tiện.
 
 ## 6. Kiến trúc CI cần giữ
@@ -118,10 +118,10 @@ CI Cost Monitor: models/CiRunMetric.js, services/ciEconomy.js, /api/admin/system
 
 ## 7. Admission lifecycle / reservation / queue
 
-scripts/ci-admission-lifecycle.py, ci-admission-reservation.py, ci-admission-queue.py, ci-ui-lifecycle.py, ci-admission-route.cjs, ci-admission-job.cjs. Root-managed state, root-only token, shared FIFO/slot, atomic journal + flock. Queue key run_id:nextAttempt, role admission/ui, max32, deadline 1h. Reservation TTL tối đa 1800s, exact PR repo/head/base/labels/current attempt, one idle matching runner. Không tự tạo lease GitHub, dispatch hoặc rerun. Gate role-specific readiness + QUANGIT_LAB_DR_READY. Đối chiếu tên biến workflow với ROLES trước dùng.
+scripts/ci-admission-lifecycle.py, ci-admission-reservation.py, ci-admission-queue.py, ci-ui-lifecycle.py, ci-admission-route.cjs, ci-admission-job.cjs. Root-managed state, root-only token, shared FIFO/slot, atomic journal + flock. Queue key run_id:nextAttempt, role admission/ui, max32, deadline 1h. Reservation TTL tối đa 1800s, exact PR repo/head/base/labels/current attempt, one idle matching runner. Không tự tạo lease GitHub, dispatch hoặc rerun. Gate role-specific readiness + ISMD5_LAB_DR_READY. Đối chiếu tên biến workflow với ROLES trước dùng.
 
-- Admission: quangit-admission-isolated, qit-admission- + 16hex, workflow ci.yml, job Exact-head feature admission (isolated), QUANGIT_ADMISSION_RUNNER_READY / QUANGIT_ADMISSION_RUNNER_LEASE.
-- UI: quangit-ui-isolated, qit-ui- + 16hex, ui-ci.yml, job UI isolated lab checks, QUANGIT_UI_LAB_READY / QUANGIT_UI_RUNNER_LEASE.
+- Admission: ismd5-admission-isolated, qit-admission- + 16hex, workflow ci.yml, job Exact-head feature admission (isolated), ISMD5_ADMISSION_RUNNER_READY / ISMD5_ADMISSION_RUNNER_LEASE.
+- UI: ismd5-ui-isolated, qit-ui- + 16hex, ui-ci.yml, job UI isolated lab checks, ISMD5_UI_LAB_READY / ISMD5_UI_RUNNER_LEASE.
 - Full không được phép đi qua multi-role queue.
 - VM admission 2 vCPU/2 GiB guest, memory limit2800MiB, disk16GiB; UI 3GiB guest/3800MiB host limit, >=4800MiB free, chung slot/port 43182. QEMU account riêng, KVM, restricted SLIRP/CONNECT GitHub allowlist, readonly media, root marker; qitrunner không sudo, qitadmin SSH key riêng. No host shares or Docker socket.
 - Watchdog: queued stall 120s -> fallback_required chỉ recommendation, active job không cancel vì lease hết hạn, lost runner/mismatch -> review; finished dựa conclusion thật. Ack terminal và cleanup; cần thêm remote lease fence.
@@ -134,7 +134,7 @@ Admission real PR473 (non-main base, closed unmerged): run 45876868737 attempt1 
 
 UI real PR474 (closed unmerged): run 45881309312 attempt1 job 140121049715 runner26 qit-ui-65edfc850d20431a, 7/7 steps 133s, lifecycle 266.92s PASS, actual 7 browser files fail0 skip0. Hai run đầu zero-job validation fail do duplicate proxy env; đã sửa và kiểm thử thành công. Code commit 4c310a69c395fe516a08e3110f03259649c1bc2c, docs commit 9bb0407. Không dùng probe để tuyên bố official reserved identity mới PASS.
 
-UI media: Chrome for Testing 154.0.8037.57, authenticated APT packages (70 deb), offline npm cache 670 packages, media manifest ops/ci-ui-media.sha256; ISO /var/lib/quangit-ci-admission/vm/ui-tools.iso SHA256 cbc78cea3d4120839b3e7715fd7b93ad9c7a4def016212367afe96d7e9a3c999. Local pins không tương đương vendor signature. UI guest dùng dpkg-deb extraction + missing DSOs isolated path, không thay core libs, DOM smoke. Không dùng APT trusted=yes hoặc bỏ verification.
+UI media: Chrome for Testing 154.0.8037.57, authenticated APT packages (70 deb), offline npm cache 670 packages, media manifest ops/ci-ui-media.sha256; ISO /var/lib/ismd5-ci-admission/vm/ui-tools.iso SHA256 cbc78cea3d4120839b3e7715fd7b93ad9c7a4def016212367afe96d7e9a3c999. Local pins không tương đương vendor signature. UI guest dùng dpkg-deb extraction + missing DSOs isolated path, không thay core libs, DOM smoke. Không dùng APT trusted=yes hoặc bỏ verification.
 
 ## 8. Full CI (chưa tích hợp)
 
@@ -149,9 +149,9 @@ scripts/ci-editor-policy.cjs, ci-required-suites.cjs, scripts/production-updates
 ## 10. Event-driven / receipts / receiver
 
 - scripts/ci-admission-event.cjs + ci-admission-shadow.cjs: workflow_run chỉ wake-up hint, canonical private repo, unique attached PR, exact run ID/attempt/current API, title Lab CI <head> cho synthetic merge SHA. Stable event key và catalog SHA256 fingerprint. Re-read run/PR/catalog trước Ready. Invalid/stale/ambiguous fail closed. Shadow read-only; auto-merge caller vẫn strict evaluator. Không atomic merge lock.
-- scripts/ci-admission-receipts.cjs, ci-admission-reconcile.cjs: node:sqlite (Node22.23.x experimental), WAL synchronous FULL, durable receipt repo/run/attempt/PR, generation fencing, transactional claim random ID 300s, exponential backoff30–900s, reconcile policy/catalog/PR list + local revision, refresh15min. Max4096 receipts,128 work incl retired,16 eligible PR per batch,1000 runs,120 API CLI calls/180s. Retention chưa tự xóa. CLI status/ingest/reconcile/tick. Root state /var/lib/quangit-ci-admission/receipts 0700, SQLite0600. Read-only GitHub token path mục 5. 12/12 offline, real process-exit recovery.
+- scripts/ci-admission-receipts.cjs, ci-admission-reconcile.cjs: node:sqlite (Node22.23.x experimental), WAL synchronous FULL, durable receipt repo/run/attempt/PR, generation fencing, transactional claim random ID 300s, exponential backoff30–900s, reconcile policy/catalog/PR list + local revision, refresh15min. Max4096 receipts,128 work incl retired,16 eligible PR per batch,1000 runs,120 API CLI calls/180s. Retention chưa tự xóa. CLI status/ingest/reconcile/tick. Root state /var/lib/ismd5-ci-admission/receipts 0700, SQLite0600. Read-only GitHub token path mục 5. 12/12 offline, real process-exit recovery.
 - scripts/ci-admission-receiver.cjs + ci-admission-scheduler.cjs: POST /github/workflow loopback127.0.0.1:43183, HMAC-SHA256 raw bytes, no GitHub token in receiver, spool UUID/exclusive fsync, max256 files/256KiB body/8 requests/16 connections. Scheduler verifies HMAC and fresh API, drain4/pass, then reconcile + one evaluation. Ack after transaction; retry leaves spool. Invalid quarantine, stale heartbeat300s, retention dry-run30d, no destructive purge. systemd candidate 3 files in ops/systemd/ci-admission/, receiver nonroot qit-ci-webhook 192MiB, scheduler root 512MiB, oneshot timeout240s, timer2min after completion. No installation/enable.
-- Spool /var/lib/quangit-ci-webhook/spool; separate copies of dedicated secret /etc/quangit-ci-webhook/secret and /etc/quangit-ci-admission/webhook-secret; never put values in Git. Trusted code path proposed /opt/quangit-ci/event-candidate.
+- Spool /var/lib/ismd5-ci-webhook/spool; separate copies of dedicated secret /etc/ismd5-ci-webhook/secret and /etc/ismd5-ci-admission/webhook-secret; never put values in Git. Trusted code path proposed /opt/ismd5-ci/event-candidate.
 - 5/5 local loopback+SQLite tests. Additional security-test command blocked; signature rejection, malformed/oversize, spool full, tamper/symlink, runtime isolation not accepted. Duplicate delivery ID currently filename only, must compare signed content; crash before temp unlink orphan; manual concurrent scheduler unsupported. No actual webhook, service, timer or credentials. Don't retry denied tool action. Further security review and allowed tests required.
 - Need durable replay/reconcile of missed events, independent monitoring, bounds/retention strategy, API budget/large PR catalog, no lost final event. Don't remove polling until measured equivalent.
 
@@ -201,7 +201,7 @@ Start with F01–F04 and allowed local F08 fixtures, not a new broad feature. Bl
 
 ## 16. Kiểm thử và cách báo cáo
 
-Use Node22 (/opt/quangit-ci/toolchains/node22/bin on lab), Python3, PHP, PyYAML for offline migration audit. For new checkout use npm ci --ignore-scripts with lockfile and authorized isolated runner. Prior dependency cache /home/quangit-runner/ci-phase3-validation.q7tGGP/node_modules only reusable with exact package-lock SHA; never include cache/credentials in Git. Run unprivileged test user with isolated HOME and NODE_ENV=test, no production env, no host DB.
+Use Node22 (/opt/ismd5-ci/toolchains/node22/bin on lab), Python3, PHP, PyYAML for offline migration audit. For new checkout use npm ci --ignore-scripts with lockfile and authorized isolated runner. Prior dependency cache /home/ismd5-runner/ci-phase3-validation.q7tGGP/node_modules only reusable with exact package-lock SHA; never include cache/credentials in Git. Run unprivileged test user with isolated HOME and NODE_ENV=test, no production env, no host DB.
 
     node --require ./test/helpers/env.js --test --test-concurrency=2 test/unit/ci-*.test.js test/unit/task-center-*.test.js test/unit/system-ci*.test.js test/unit/system-updates.test.js test/unit/github-center-operations.test.js test/unit/code-editor-publish.test.js test/unit/release-evidence.test.js
     npm run check:static
@@ -214,4 +214,4 @@ Each milestone report: task IDs, base/head/tree, files changed, commands and exi
 
 ## 17. Prompt khởi đầu dành cho Codex
 
-"Đọc docs/CI_CODEX_HANDOVER.md và docs/CI_CUTOVER_CHECKLIST.md. Đây là repo QuangIT, hãy xác minh main và branch CI, kiểm tra local candidate nếu có quyền, thực hiện CI-F01 rồi tiếp tục CI-F02/F03/F04 theo thứ tự phù hợp. Đối chiếu mã thật trước khi sửa, không tái tạo phần đã hoàn thành. Hoàn thiện tối đa phần không phụ thuộc credential/host mới. Kiểm thử và cập nhật bảng tiến độ với bằng chứng. Giữ nguyên release gate, hosted fallback, LDR, production; chưa merge/deploy, xóa workflow hoặc tự cancel/rerun. Không lách thao tác bị từ chối. Nếu thiếu candidate local, quyền truy cập hoặc credential, ghi blocker rõ và làm phần độc lập có thể kiểm chứng trên checkout đã commit."
+"Đọc docs/CI_CODEX_HANDOVER.md và docs/CI_CUTOVER_CHECKLIST.md. Đây là repo ISMD5, hãy xác minh main và branch CI, kiểm tra local candidate nếu có quyền, thực hiện CI-F01 rồi tiếp tục CI-F02/F03/F04 theo thứ tự phù hợp. Đối chiếu mã thật trước khi sửa, không tái tạo phần đã hoàn thành. Hoàn thiện tối đa phần không phụ thuộc credential/host mới. Kiểm thử và cập nhật bảng tiến độ với bằng chứng. Giữ nguyên release gate, hosted fallback, LDR, production; chưa merge/deploy, xóa workflow hoặc tự cancel/rerun. Không lách thao tác bị từ chối. Nếu thiếu candidate local, quyền truy cập hoặc credential, ghi blocker rõ và làm phần độc lập có thể kiểm chứng trên checkout đã commit."

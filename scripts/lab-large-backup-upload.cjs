@@ -93,7 +93,7 @@ async function main() {
   if (
     process.env.NC_LARGE_BACKUP_LAB !== "YES" ||
     process.env.MONGO_URI !== "mongodb://127.0.0.1:37187/app_ci_nc_large" ||
-    !process.env.BACKUP_ROOT?.startsWith("/srv/quangit-ci/nc-large-data-")
+    !process.env.BACKUP_ROOT?.startsWith("/srv/ismd5-ci/nc-large-data-")
   )
     throw Error("explicit_disposable_lab_required");
   const started = Date.now(),

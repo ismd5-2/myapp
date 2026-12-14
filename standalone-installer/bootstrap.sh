@@ -32,7 +32,7 @@ for dependency in python3 openssl; do
   }
 done
 
-work=$(mktemp -d /tmp/quangit-bootstrap.XXXXXXXX)
+work=$(mktemp -d /tmp/ismd5-bootstrap.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 client="$work/online_install.py"
 distribution_host='test.quangit.pro'
@@ -54,7 +54,7 @@ case "$distribution_host" in
   auto) hosts=(install.quangit.pro test.quangit.pro lab.quangit.pro) ;;
   *) echo 'ERROR: Unapproved distribution hostname.' >&2; exit 3 ;;
 esac
-client_sha256='ce19200b43c1af8602740552ebd9f30820464dd1f7c22b5e50396f76f3e2c12d'
+client_sha256='fb77bcce51fea9fefe11f5a5d185bf8c7cfda9c2fed35b539d5adf8f76e663b0'
 run_client() {
   local actual_sha256
   actual_sha256=$(python3 -I -c 'import hashlib,sys;print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$client")
@@ -70,7 +70,7 @@ if [[ $offline == true ]]; then
   exit
 fi
 for host in "${hosts[@]}"; do
-  client_url="https://$host/quangit-installer/client.py"
+  client_url="https://$host/ismd5-installer/client.py"
   if command -v curl >/dev/null 2>&1; then
     if curl --fail --silent --proto '=https' --tlsv1.2 --connect-timeout 15 --max-time 90 \
       --max-filesize 1048576 --output "$client" -- "$client_url"; then

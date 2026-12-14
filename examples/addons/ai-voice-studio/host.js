@@ -71,7 +71,7 @@ module.exports = host => {
       const audio = Buffer.from(await response.arrayBuffer());
       if (audio.length > 40000000) return error(res, 502, "tts_too_large");
       res.set("Cache-Control", "private, no-store");
-      res.set("Content-Disposition", 'attachment; filename="quangit-voice.' + format + '"');
+      res.set("Content-Disposition", 'attachment; filename="ismd5-voice.' + format + '"');
       res.type(format === "mp3" ? "audio/mpeg" : "audio/wav").send(audio);
     } catch (e) {
       error(res, e.status || 503, "tts_unavailable");

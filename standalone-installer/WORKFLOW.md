@@ -1,4 +1,4 @@
-# QuangIT Standalone — unified release-to-Compose workflow (Phase 8 Preview)
+# ISMD5 Standalone — unified release-to-Compose workflow (Phase 8 Preview)
 
 **Status: `--dry-run` / `--prepare` only. No `--apply`, Docker pull/up, package installation, Nginx/aaPanel changes or HTTPS issuance.** Work stays on Draft PR #310. VPS 3 was deleted by the owner and is **not** a test target. VPS 1/2 and production are untouched.
 
@@ -18,7 +18,7 @@ Offline ZIP, preview only (ZIP and exact SHA must be supplied separately):
 
 ```bash
 python3 standalone-installer/workflow.py \
-  --source offline --bundle /home/operator/verified-quangit.zip \
+  --source offline --bundle /home/operator/verified-ismd5.zip \
   --sha256 '<trusted-64-hex-zip-sha256>' \
   --commit '<trusted-40-hex-release-commit>' \
   --domain lab.example.com --dry-run --json
@@ -28,7 +28,7 @@ Offline ZIP, create review workspace (no packages or services started):
 
 ```bash
 python3 standalone-installer/workflow.py \
-  --source offline --bundle /home/operator/verified-quangit.zip \
+  --source offline --bundle /home/operator/verified-ismd5.zip \
   --sha256 '<trusted-64-hex-zip-sha256>' \
   --commit '<trusted-40-hex-release-commit>' \
   --domain lab.example.com --prepare \
@@ -39,7 +39,7 @@ Online HTTPS ZIP with independently trusted ZIP hash:
 
 ```bash
 python3 standalone-installer/workflow.py \
-  --source online --url 'https://releases.example.org/quangit-release.zip' \
+  --source online --url 'https://releases.example.org/ismd5-release.zip' \
   --sha256 '<trusted-64-hex-zip-sha256>' \
   --commit '<trusted-40-hex-release-commit>' \
   --domain lab.example.com --dry-run
@@ -92,7 +92,7 @@ python3 -m unittest discover -s standalone-installer/tests -p test_workflow.py
 node --test test/unit/standaloneWorkflow.test.js
 ```
 
-The next independent-lab gate is to obtain a real signed/pinned QuangIT OCI release and verify a clean VM's Docker Compose start, MongoDB replica set and Redis authentication, HTTP readiness, Nginx/aaPanel behavior and backup/restore. Never use a deleted VPS or production VPS as a substitute.
+The next independent-lab gate is to obtain a real signed/pinned ISMD5 OCI release and verify a clean VM's Docker Compose start, MongoDB replica set and Redis authentication, HTTP readiness, Nginx/aaPanel behavior and backup/restore. Never use a deleted VPS or production VPS as a substitute.
 
 ## Phase 9 signed release evidence
 

@@ -22,12 +22,12 @@ import time
 import urllib.request
 
 import cloudflare_real_ip
-from deploy_engine import fqdn, PORT_LO, PORT_HI
+from deploy_engine import fqdn, installed_project, PORT_LO, PORT_HI
 from install_session import SessionError, run
 from runtime_probe import NoRedirect, readiness_summary, accepted
 
-STATE = Path("/var/lib/quangit-standalone-ingress")
-CERT_NAME = "quangit-standalone"
+CERT_NAME = installed_project()
+STATE = Path("/var/lib") / (CERT_NAME + "-ingress")
 
 
 def wait_route(opener, url, accept_response, *, timeout=30):
@@ -154,7 +154,8 @@ def nginx_config(
         if cloudflare_real_ip_enabled:
             text += f"    include {webroot / cloudflare_real_ip.INCLUDE};\n"
         if distribution_port is not None:
-            for route in ("= /install.sh", "^~ /quangit-installer/", "= /v2/", "^~ /v2/quangit-standalone/"):
+            for route in ("= /install.sh", "^~ /ismd5-installer/", "^~ /quangit-installer/", "= /v2/",
+                          "^~ /v2/ismd5-standalone/", "^~ /v2/quangit-standalone/"):
                 text += (
                     "    location "
                     + route
@@ -232,9 +233,9 @@ def selinux_proxy(port: int) -> None:
     # global httpd networking boolean or disable SELinux.
     if not all(shutil.which(tool) for tool in ("semanage", "checkmodule", "semodule_package", "semodule")):
         run(["dnf", "install", "-y", "policycoreutils-python-utils", "checkpolicy", "policycoreutils"])
-    existing = b"quangit_standalone" in run(["semodule", "-l"], timeout=30)
-    policy = b"module quangit_standalone 1.0;\nrequire { type httpd_t; attribute port_type; class tcp_socket name_connect; }\ntype quangit_standalone_port_t, port_type;\nallow httpd_t quangit_standalone_port_t:tcp_socket name_connect;\n"
-    with tempfile.TemporaryDirectory(prefix="quangit-selinux-") as temp:
+    existing = b"ismd5_standalone" in run(["semodule", "-l"], timeout=30)
+    policy = b"module ismd5_standalone 1.0;\nrequire { type httpd_t; attribute port_type; class tcp_socket name_connect; }\ntype ismd5_standalone_port_t, port_type;\nallow httpd_t ismd5_standalone_port_t:tcp_socket name_connect;\n"
+    with tempfile.TemporaryDirectory(prefix="ismd5-selinux-") as temp:
         base = Path(temp)
         package = compile_selinux_policy(base, policy)
         if existing:
@@ -243,22 +244,22 @@ def selinux_proxy(port: int) -> None:
             entries = [
                 line.split()
                 for line in run(["semodule", "-lfull"], timeout=30).decode().splitlines()
-                if "quangit_standalone" in line.split()
+                if "ismd5_standalone" in line.split()
             ]
             if (
                 len(entries) != 1
-                or entries[0][:3] != ["400", "quangit_standalone", "pp"]
+                or entries[0][:3] != ["400", "ismd5_standalone", "pp"]
                 or "disabled" in entries[0]
             ):
                 raise SessionError("Existing standalone SELinux module requires ownership review")
             exported = base / "installed"
             exported.mkdir(mode=0o700)
             run(
-                ["semodule", "--hll", "-X", "400", "--extract", "quangit_standalone"],
+                ["semodule", "--hll", "-X", "400", "--extract", "ismd5_standalone"],
                 cwd=exported,
                 timeout=30,
             )
-            installed = exported / "quangit_standalone.pp"
+            installed = exported / "ismd5_standalone.pp"
             if (
                 installed.is_symlink()
                 or not installed.is_file()
@@ -268,21 +269,21 @@ def selinux_proxy(port: int) -> None:
             labels = [
                 line.split()
                 for line in run(["semanage", "port", "-l"], timeout=30).decode().splitlines()
-                if line.split() and line.split()[0] == "quangit_standalone_port_t"
+                if line.split() and line.split()[0] == "ismd5_standalone_port_t"
             ]
-            if labels == [["quangit_standalone_port_t", "tcp", str(port)]]:
+            if labels == [["ismd5_standalone_port_t", "tcp", str(port)]]:
                 return
             if labels:
                 raise SessionError("Existing SELinux port mapping is not owned by this listener")
         else:
             run(["semodule", "-i", str(package)], timeout=60)
         # -a deliberately fails if another owner already labels this exact port.
-        run(["semanage", "port", "-a", "-t", "quangit_standalone_port_t", "-p", "tcp", str(port)], timeout=30)
+        run(["semanage", "port", "-a", "-t", "ismd5_standalone_port_t", "-p", "tcp", str(port)], timeout=30)
 
 
 def compile_selinux_policy(base: Path, policy: bytes) -> Path:
     # checkmodule requires the output basename to match the declared module.
-    source, compiled, package = (base / ("quangit_standalone" + suffix) for suffix in (".te", ".mod", ".pp"))
+    source, compiled, package = (base / ("ismd5_standalone" + suffix) for suffix in (".te", ".mod", ".pp"))
     source.write_bytes(policy)
     run(["checkmodule", "-M", "-m", "-o", str(compiled), str(source)], timeout=30)
     run(["semodule_package", "-o", str(package), "-m", str(compiled)], timeout=30)
@@ -395,7 +396,7 @@ def retry_failed_ingress(
     owned_units = {}
     units = {} if local_tls else renewal_units(binary, certbot, hook)
     for suffix, data in units.items():
-        unit = units_dir / ("quangit-standalone-cert-renew." + suffix)
+        unit = units_dir / (CERT_NAME + "-cert-renew." + suffix)
         if not (unit.exists() or unit.is_symlink()):
             continue
         info = unit.lstat()
@@ -403,7 +404,7 @@ def retry_failed_ingress(
             unit.is_symlink()
             or info.st_uid != os.geteuid()
             or info.st_mode & 0o022
-            or unit.read_bytes() not in {data.encode(), data.replace("Application", "QuangIT").encode()}
+            or unit.read_bytes() not in {data.encode(), data.replace("Application", "ISMD5").encode(), data.replace("Application", "QuangIT").encode()}
             or not hook.is_file()
         ):
             raise SessionError("Renewal unit is not owned by this failed installation")
@@ -414,7 +415,7 @@ def retry_failed_ingress(
         private_new(history / name, (state / "private" / name).read_bytes())
     if any(unit.suffix == ".timer" for unit in owned_units):
         run(["systemctl", "daemon-reload"], timeout=30)
-        run(["systemctl", "disable", "--now", "quangit-standalone-cert-renew.timer"], timeout=30)
+        run(["systemctl", "disable", "--now", CERT_NAME + "-cert-renew.timer"], timeout=30)
     for unit, data in owned_units.items():
         if unit.is_symlink() or unit.read_bytes() != data:
             raise SessionError("Renewal unit changed during recovery")
@@ -462,7 +463,7 @@ def completed(domain: str, port: int, commit: str, *, state=STATE) -> dict | Non
     if not receipt.exists():
         return None
     binary, folder = context()
-    site = folder / "quangit-standalone.conf"
+    site = folder / (CERT_NAME + ".conf")
     owner = private_json(state / "private/owner.json")
     report = private_json(receipt)
     if (
@@ -490,7 +491,7 @@ def completed(domain: str, port: int, commit: str, *, state=STATE) -> dict | Non
     # Historical owned sites differ only in this comment; never rewrite them
     # merely to recognize an already completed installation.
     candidates |= {
-        data.replace(b"Owned by Application Standalone.", b"Owned by QuangIT Standalone.", 1)
+        data.replace(b"Owned by Application Standalone.", b"Owned by ISMD5 Standalone.", 1)
         for data in candidates
     }
     if site.read_bytes() not in candidates:
@@ -523,12 +524,12 @@ def install(
         _, folder = context()
         recovery_options = {"local_tls": True} if local_tls else {}
         owned_certificate = retry_failed_ingress(
-            state, domain, commit, folder / "quangit-standalone.conf", renewal, units_dir, **recovery_options
+            state, domain, commit, folder / (CERT_NAME + ".conf"), renewal, units_dir, **recovery_options
         )
     if (renewal.exists() or renewal.is_symlink()) and not owned_certificate:
         raise SessionError("Existing certificate ownership must not be adopted")
     for suffix in ("service", "timer"):
-        unit = units_dir / ("quangit-standalone-cert-renew." + suffix)
+        unit = units_dir / (CERT_NAME + "-cert-renew." + suffix)
         if unit.exists() or unit.is_symlink():
             raise SessionError("Existing renewal unit must not be overwritten")
     if not local_tls:
@@ -543,7 +544,7 @@ def install(
     effective = run([binary, "-T"], timeout=30).decode(errors="replace")
     if domain_is_owned(domain, effective):
         raise SessionError("Domain already belongs to an existing Nginx site")
-    site = folder / "quangit-standalone.conf"
+    site = folder / (CERT_NAME + ".conf")
     if site.exists() or site.is_symlink():
         raise SessionError("Standalone vhost name is already owned")
     hash_bucket = nginx_hash_bucket(domain, effective)
@@ -587,7 +588,7 @@ def install(
         run([binary, "-s", "reload"], timeout=30)
         if not local_tls:
             token = secrets.token_hex(24)
-            probe = challenge / ("quangit-" + token)
+            probe = challenge / ("ismd5-" + token)
             private_new(probe, token.encode(), 0o644)
             opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
             try:
@@ -631,7 +632,7 @@ def install(
         )
         if hashlib.sha256(site.read_bytes()).hexdigest() != owned_hash or site.is_symlink():
             raise SessionError("Owned vhost changed during certificate issuance")
-        temporary = folder / ".quangit-standalone-next"
+        temporary = folder / ".ismd5-standalone-next"
         private_new(temporary, final, 0o644)
         os.replace(temporary, site)
         owned_hash = hashlib.sha256(final).hexdigest()
@@ -646,7 +647,7 @@ def install(
                 hook, ("#!/bin/sh\nset -eu\n" + binary + " -t\n" + binary + " -s reload\n").encode(), 0o700
             )
             for suffix, data in renewal_units(binary, certbot, hook).items():
-                private_new(units_dir / ("quangit-standalone-cert-renew." + suffix), data.encode(), 0o644)
+                private_new(units_dir / (CERT_NAME + "-cert-renew." + suffix), data.encode(), 0o644)
             worker = private / "cloudflare_real_ip.py"
             cloudflare_real_ip.create_owned(
                 worker, Path(cloudflare_real_ip.__file__).read_bytes(), private_new, retry=recovering,
@@ -657,7 +658,7 @@ def install(
                     data, private_new, retry=recovering, mode=0o644,
                 )
             run(["systemctl", "daemon-reload"], timeout=30)
-            run(["systemctl", "enable", "--now", "quangit-standalone-cert-renew.timer"], timeout=30)
+            run(["systemctl", "enable", "--now", CERT_NAME + "-cert-renew.timer"], timeout=30)
             run(["systemctl", "enable", "--now", cloudflare_real_ip.SERVICE + ".timer"], timeout=30)
         report = {
             "status": "ready-https",

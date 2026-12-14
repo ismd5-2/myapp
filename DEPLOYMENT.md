@@ -1,3 +1,7 @@
+## ISMD5 1.109.0 · Nguồn GitHub và nâng cấp máy chủ
+
+[Dùng GitHub App với repo public hoặc private](docs/ISMD5_REPOSITORY.md) là hướng dẫn hiện hành cho CI, triển khai, phát hành và nâng cấp. Tên tài khoản, URL, ID trong dẫn chứng và máy thử cũ chỉ dùng để tra cứu lịch sử.
+
 ## Fleet: tải file lớn qua proxy — 12/12/2026
 
 Fleet sinh `proxy_max_temp_file_size 0` cho Nginx trung gian. Phản hồi lớn dùng bộ đệm RAM có giới hạn và backpressure, không ghi tệp tạm vào thư mục proxy dùng chung của Nginx ngoài. Giữ nguyên upstream, phân quyền, giới hạn addon, xác thực, timeout và trang lỗi. Không sửa quyền rộng cho `/var/lib/nginx/proxy`.
@@ -6,7 +10,7 @@ Sau khi cập nhật host helper qua pipeline, Fleet đối soát lại cấu h�
 
 ## Phát hành Standalone qua hai kênh và gói offline
 
-QuangIT Standalone dùng chung bản đã ký cho kênh Cloudflare/GitHub và VPS, và có thể đóng gói để cài hoặc cập nhật offline trên Ubuntu 24.04 x86_64. Xem [hai kênh phát hành](standalone-installer/ONLINE_INSTALL.md#hai-kênh-phân-phối) và [gói offline](standalone-installer/DISTRIBUTION.md#cài-từ-gói-offline-đã-ký).
+ISMD5 Standalone dùng chung bản đã ký cho kênh Cloudflare/GitHub và VPS, và có thể đóng gói để cài hoặc cập nhật offline trên Ubuntu 24.04 x86_64. Xem [hai kênh phát hành](standalone-installer/ONLINE_INSTALL.md#hai-kênh-phân-phối) và [gói offline](standalone-installer/DISTRIBUTION.md#cài-từ-gói-offline-đã-ký).
 
 ## Lab CI trước phát hành — 07/12/2026
 
@@ -14,7 +18,7 @@ PR chạy đầy đủ Lab trên commit cuối cùng trước merge. Sau merge, 
 
 Lab trên quangpro chạy một job tại một thời điểm, với giới hạn 120 phút cho bộ kiểm thử phát hành.
 
-Chỉ dùng lại khi PR do chủ sở hữu hiện tại tạo trong cùng repository đã merge vào target, Git tree của commit được test trùng target và lượt Lab mới nhất có đúng run ID/attempt, job cùng các bước bắt buộc thành công. Workflow Lab phải giống định nghĩa ở first parent của target. Nếu mã hoặc workflow khác, hoặc thiếu bằng chứng hợp lệ, CI gọi Lab `release` trên đúng main trước deploy. Lượt đầu đưa chính sách này lên main thay đổi workflow nên dự kiến đi qua fallback một lần. Editor App không được mở thêm quyền vào runner; trường hợp không có Lab PR vẫn dùng Lab main.
+Chỉ dùng lại khi PR đủ quyền trong cùng repository đã merge vào target, Git tree của commit được test trùng target và lượt Lab mới nhất có đúng run ID/attempt, job cùng các bước bắt buộc thành công. Workflow Lab phải giống định nghĩa ở first parent của target. Nếu mã hoặc workflow khác, hoặc thiếu bằng chứng hợp lệ, CI gọi Lab `release` trên đúng main trước deploy. Lượt đầu đưa chính sách này lên main thay đổi workflow nên dự kiến đi qua fallback một lần. Editor App không được mở thêm quyền vào runner; trường hợp không có Lab PR vẫn dùng Lab main.
 
 GitHub API lỗi thì dừng để đối soát hoặc chạy lại CI; không dùng kết quả cũ để tiếp tục. Lượt Lab main đã chạy cho target mà thất bại, bị hủy hoặc chưa hoàn tất không được thay bằng bằng chứng PR. Deploy gate tự xác minh lại main, provenance và bằng chứng Lab; quyết định dùng lại của CI không tự cấp quyền triển khai. Portable GHCR Build tiếp tục gọi cùng gate này.
 
@@ -28,7 +32,7 @@ Admin → Hệ thống nâng cao → GitHub → Cấu hình GitHub → GitHub Ap
 
 Host tự tạo `/www/server/app-update/production-vault` ở lần lưu đầu, root:root 0700. Bộ App ID, Installation ID, PEM và metadata được lưu nguyên tử trong `github-app-state.json` 0600, có revision, draft và previous. Không sửa hoặc sao chép record này vào container, Git, log hay bản sao lưu công khai. Backup host được bảo vệ cần giữ record và các khóa hiện có. Nếu chưa có record mới, reader vẫn dùng `github-app.json` và `github-app.pem`; hai tệp legacy được giữ để tương thích phục hồi. Sai owner/permission/symlink bị từ chối.
 
-Updater cài thêm `production-app.php`, `production-profiles.php` và bộ `quangit-profile-cleanup.service/timer`; timer chạy mỗi giờ, sau boot và bù lịch bị lỡ. Dọn chỉ nhóm public đã ghi nhận quản lý, trong environment `quangit-production-public`; giữ active, candidate hợp lệ, previous 24 giờ và tạm hoãn khi còn workflow chưa kết thúc hoặc chưa đọc đủ metadata. Private secrets không thuộc thao tác này. Rollback về source không có helper sẽ khiến service được bỏ qua nhờ ConditionPathExists; không tự xóa vault hoặc credential.
+Updater cài thêm `production-app.php`, `production-profiles.php` và bộ `ismd5-profile-cleanup.service/timer`; timer chạy mỗi giờ, sau boot và bù lịch bị lỡ. Dọn chỉ nhóm public đã ghi nhận quản lý, trong environment `ismd5-production-public`; giữ active, candidate hợp lệ, previous 24 giờ và tạm hoãn khi còn workflow chưa kết thúc hoặc chưa đọc đủ metadata. Private secrets không thuộc thao tác này. Rollback về source không có helper sẽ khiến service được bỏ qua nhờ ConditionPathExists; không tự xóa vault hoặc credential.
 
 Thiết lập lặp cùng cấu hình giữ prefix. Kiểm tra kết nối dùng cùng prefix với operation ID riêng và digest của bộ thông tin kết nối; Kích hoạt chỉ nhận bằng chứng đúng lượt. Tạo hồ sơ thay thế tạo ứng viên riêng, không xoay khóa SSH ngầm. Thay PEM GitHub App thực hiện trong form App, không làm tăng nhóm SSH nếu thông tin kết nối không đổi.
 
@@ -54,7 +58,7 @@ Nếu yêu cầu kích hoạt mất phản hồi và Dashboard hiện cần đ�
 
 Updater và Code Editor đọc ID repository từ hồ sơ Production đã xác minh trên host. Giữ bản ghi provision cùng vault khi sao lưu hoặc chuyển VPS. Biên nhận nguồn mới phải khớp ID, owner, chế độ hiển thị và kết quả kiểm tra kết nối trước khi dùng để tra CI hoặc phát hành.
 
-Khi workflow kiểm tra kết nối runner dùng phạm vi repository đã cấu hình, `QUANGIT_PRODUCTION_REPOSITORY_ID` là biến GitHub Actions chứa ID đã duyệt. Workflow đối chiếu biến này với `repository_id` trong yêu cầu, danh tính GitHub thực tế, và SHA của nhánh `main` được bảo vệ trước bước SSH. Hồ sơ hiện hành có thể tiếp tục dùng yêu cầu legacy khi biến còn trống. Phê duyệt nguồn và các cổng phát hành được kiểm tra riêng.
+Workflow kiểm tra kết nối dùng ID và tên repo do GitHub cung cấp rồi đối chiếu với API và SHA của nhánh `main` được bảo vệ trước bước SSH. Biến `ISMD5_PRODUCTION_REPOSITORY_ID` trên bản cũ là tùy chọn. Nếu còn đặt, ID phải khớp. Phê duyệt nguồn và các cổng phát hành được kiểm tra riêng.
 
 Khi kiểm chứng nguồn khác ID, host đọc main được bảo vệ và đối chiếu lượt Deploy theo repository, SHA và lần thử đã chạy gate. Với nguồn Public, host cũng kiểm tra chính sách môi trường riêng. Phiếu chuyển nguồn có thể kiểm lại hồ sơ cũ còn hạn theo đúng revision lưu trữ. Cổng workflow Deploy và thông tin xác thực SSH của nguồn mới vẫn cần nghiệm thu trước khi phát hành.
 
@@ -66,25 +70,9 @@ Updater host cần đồng bộ `scripts/update-notes.php` cùng `update-agent.p
 
 ## Nguồn phát hành AWS từ GitHub Public — 2026-11-30
 
-Luồng AWS source qua **Deploy Production** hỗ trợ `ismd5-2/myapp` ở chế độ
-Public với ID repository `1414460988` và ID chủ sở hữu `362780920`. PR do chủ sở
-hữu mở trong cùng repository phải qua CI và lab trên đúng SHA. Sau merge,
-quy trình đối chiếu commit hiện tại của `main`, Main CI và bằng chứng Lab đã
-xác minh: dùng lại Lab PR khi đủ điều kiện theo chính sách trên, hoặc chạy
-Lab trên main trước khi gọi máy chủ. Máy chủ kiểm tra thêm ID và attempt của lượt Deploy, kết quả
-gate và SHA trước khi dùng verifier từ Git object đã duyệt.
+**Deploy Production** kiểm tra định danh do GitHub cấp, nguồn đã kích hoạt, nhánh, SHA và lần chạy. Với repo public, đặt bí mật triển khai trong Environment được giới hạn ở nhánh chính. Với repo private, dùng hồ sơ private của chính repo đó. Xác minh lại kết nối khi đổi chế độ hiển thị.
 
-Máy chủ dùng quyền đọc GitHub đã cài và xác minh verifier mới trước khi thay
-bản đang dùng dưới khóa triển khai. Khi quá trình dừng trước khi rollout hoàn
-tất, quy trình khôi phục verifier trước đó. Luồng lưu bằng chứng GHCR, cấp mới
-credential trên host và phát hành qua Trình chỉnh sửa giữ yêu cầu Private.
-
-Luồng merge tự động chỉ nhận bằng chứng kiểm tra Public từ runner GitHub-hosted
-và dùng chính sách đã được xét duyệt trên `main`. Chủ repository cần xét duyệt
-PR chính sách đầu tiên cùng CI và lab trên đúng head vì quy tắc đang có trên
-`main` chỉ chấp nhận Private. Sau khi chính sách được chấp thuận, triển khai
-SHA mới nhất đã qua các kiểm tra bắt buộc và đối chiếu health, readiness và
-runtime SHA.
+Quy trình chỉ dùng lại Lab của PR khi đủ bằng chứng trên đúng mã nguồn. Khi cần, chạy Lab cho SHA trên main. Máy chủ đối chiếu lần chạy Deploy, bước kiểm tra CI và SHA trước khi đưa mã vào sử dụng. Sau khi triển khai, đối chiếu health, readiness và SHA đang chạy.
 
 ## Kiểm tra và diễn tập khôi phục — 2026-11-28
 
@@ -123,10 +111,9 @@ The new editor **Apply** action is supported on the approved AWS source-build ta
 
 ## Update management and GitHub App credentials — 2026-11-20
 
-The production source pipeline validates the private repository `issha4/myapp`
-with immutable ID `1414460988`. Enter its current GitHub name in Update
-management after a transfer. The GitHub App installation must cover that
-repository. Setup checks the candidate and activation records the verified name.
+The production source pipeline resolves the GitHub App installation and
+the selected repository's ID, full name, owner and visibility. Recheck the
+installation and activate the verified connection after a transfer.
 Deploy Update dispatches the approved workflow for the confirmed main SHA.
 For an approved Public source, the Dashboard reads CI readiness for the
 exact main SHA before dispatch. The workflow and AWS host verify the
@@ -145,7 +132,7 @@ Create the VPS directory `/www/server/app-update/production-vault` as root, mode
 `github-app.pem` and its numeric `appId` and `installationId` in
 `github-app.json`. Store the approved values in files named `SERVER_HOST`,
 `SERVER_USER`, `SERVER_PORT`, and `SERVER_SSH_KEY`. Include
-`QUANGIT_UPDATE_GITHUB_TOKEN` for a separately authorized host PAT rotation
+`ISMD5_UPDATE_GITHUB_TOKEN` for a separately authorized host PAT rotation
 and `github-deploy.pub` to register the key selected by the VPS SSH alias.
 Retain the existing host token for workflow polling and dispatch.
 
@@ -176,12 +163,10 @@ In a no-op, the workflow records the analyzed target and the healthy baseline wi
 
 ### Update Management V2 repository transfer
 
-Open **Admin → System → Updates → Production repository**. The installed
-GitHub App (or an existing host read token) looks up repository ID
-`1414460988` at `GET https://api.github.com/repositories/1414460988`.
-The Dashboard shows the active name and profile alongside GitHub's
-current name. The lookup accepts the canonical Private repository or the
-approved Public source `ismd5-2/myapp` owned by GitHub user ID `362780920`.
+Open **Admin → System → Updates → Production repository**. The GitHub App
+retrieves the selected repository with `GET /repositories/{repository_id}`.
+The Dashboard shows the active name and profile alongside GitHub's current
+name. Both public and private repositories are eligible.
 Both require default branch `main`. The transport refuses redirects. GitHub Center browses the
 active configuration and may report a moved repository until activation.
 CI and release-evidence endpoints continue to require their configured
@@ -208,7 +193,7 @@ root-only vault. An HTTP 401, 403, 404 or 422 during setup is shown with the
 failing step. Use the read-only **Refresh** control after correcting access.
 
 For a Public repository, configure the GitHub environment
-`quangit-production-public` with one branch-type deployment policy for
+`ismd5-production-public` with one branch-type deployment policy for
 `main`, and protect `main` with the required CI and VPS3 Lab checks. The
 updater provisions an isolated profile with its own managed SSH key and
 writes secrets only to this environment. The GitHub App needs environment
@@ -249,7 +234,7 @@ only when its change is part of the incident.
 
 The default `node server.js` retains combined behavior. On matching source/release and existing application keys/MongoDB, `APP_PROCESS_ROLE=web node server.js` keeps HTTP and legacy host-local services, while `node worker.js` runs automation without HTTP. Set `VPS_NODE_ID` to the stable Fleet identity and `APP_WORKER_NODE_ID` on a web process when its designated worker is on another node. Only set `APP_BACKUP_OWNER=true` on a process with the correct source/runtime files and backup storage. This does not move stored data or bypass the single-node backup constraint.
 
-Pause old automatic recovery during mixed-version rollout; drain leases before switching Redis ownership. Rules are disabled until explicitly configured in Admin. Returning to combined mode requires pausing triggers, draining workers and reconciling Unknown effects first. Preserve keys, backup history and additive migration records. Existing release, provenance, Fleet and readiness gates remain mandatory; deployment retains disabled automation policies until an administrator configures them. See [the complete runbook](docs/QUANGIT_MANAGEMENT_AUTOMATION.md).
+Pause old automatic recovery during mixed-version rollout; drain leases before switching Redis ownership. Rules are disabled until explicitly configured in Admin. Returning to combined mode requires pausing triggers, draining workers and reconciling Unknown effects first. Preserve keys, backup history and additive migration records. Existing release, provenance, Fleet and readiness gates remain mandatory; deployment retains disabled automation policies until an administrator configures them. See [the complete runbook](docs/ISMD5_MANAGEMENT_AUTOMATION.md).
 
 ## Preserve early API errors through Fleet — 1.81.1, 2026-11-14
 
@@ -371,7 +356,7 @@ its frozen root coordinator on the approved AWS host:
 
 ```sh
 sudo python3 /www/wwwroot/quangit.pro/scripts/backup-recovery-host.py --install
-sudo systemctl status quangit-backup-recovery.service --no-pager
+sudo systemctl status ismd5-backup-recovery.service --no-pager
 ```
 
 The Dashboard refuses to queue recovery without a recent host heartbeat. Preserve
@@ -419,7 +404,7 @@ owning component grant, recent auth and a fresh 90-second preview. Interruption
 is Unknown: inspect actual state before further action. No arbitrary replay.
 
 Nginx host remediation is manual and restricted to primary Ubuntu system Nginx,
-www-data and the exact owned `/etc/nginx/conf.d/quangit-edge-temp.conf` template.
+www-data and the exact owned `/etc/nginx/conf.d/ismd5-edge-temp.conf` template.
 Other OS/aaPanel/custom configurations are reported unsupported. It uses the
 source-deploy flock and capacity fence; config writes are atomic, retained
 backup and rollback are required. It never changes Fleet routing or readiness.
@@ -438,56 +423,13 @@ A required-verification account may complete login but cannot use protected
 features until email confirmation; it is redirected to `/auth/verify-email`.
 No data migration, new secret, SMTP configuration or deployment flag is needed.
 
-## Transferred-owner host CI credential — 2026-11-11
+## Host CI credentials and GHCR after an ownership transfer
 
-The normal AWS pipeline can consume optional repository secret
-`QUANGIT_UPDATE_GITHUB_TOKEN` when the existing host credential cannot read the
-transferred repository. It stages the candidate through strictly pinned ECDSA
-SSH stdin into a private Ubuntu-owned temporary directory; no secret value is
-passed in argv, remote environment or logs. A verified-main helper, under the
-existing deployment lock, checks token owner `isbase64`, private repo ID1414460988,
-current main and the same installed exact-CI verifier before atomic rotation.
-The old credential remains in a root-private backup; same-token retries preserve
-inode/mtime. An always-run pinned cleanup removes only the validated owned
-candidate. Missing/invalid credentials keep the existing CI gate blocked; Fleet,
-readiness/migrations, source/GHCR and data-plane gates remain unchanged.
-
-## Cross-owner legacy GHCR read access — 2026-11-11
-
-A transferred repository's GITHUB_TOKEN can publish/pull new `isbase64` images
-but may be rejected by the old private `ismd5` package installation. Before any
-build, the trusted lab builder now pulls the fixed historical rollback digest
-using repository secret `GHCR_LEGACY_READ_TOKEN`: an old-owner classic PAT with
-read:packages only. Credential input uses login stdin and a temporary private
-Docker config, removed on success/failure; the job's write-token config remains
-unchanged. All three rollback labs use that verified local digest and retain
-original SHA/source-label/platform checks. Missing credentials or a failed raw
-access step block evidence publication; nothing is skipped or made public.
-This does not change the signed standalone b86 artifact or production runtime.
-
-## Existing host CI context after transfer — 2026-11-11
-
-The AWS entry point explicitly exports the canonical `isbase64/myapp` context
-before invoking an already installed CI verifier. That verifier can predate the
-owner transfer; its default must not send the host gate to the old repository.
-The controller inherits the same context. The host token file, failed-gate exit,
-Fleet policy, exact-main readiness/migrations and all data-plane gates remain
-unchanged. No credential is replaced or printed. Related Ubuntu regression
-exercises both the successful preflight and a rejected CI gate.
-
-## GitHub owner transfer — 2026-11-11
-
-The existing private repository is now `isbase64/myapp`, unchanged ID
-`1414460988`. Current CI/PR author/manual actor, live CI links, source labels and
-future image/evidence publication bind the new owner. Historical signed releases
-retain their original issuer. The public b86/core1.72.3 installer and native lab
-data remain unchanged; no b86 rebuild or new OS/VM acceptance is performed.
-New regular GHCR images use `isbase64`; certified legacy rollback stays `ismd5`
-with its original immutable SHA/digest/source label. Production Git origin
-migration uses only the existing reviewed CI/deploy path and preserves all gates.
-Owner transfer is verified; test/merge/runtime certification must use exact new
-run results recorded in the migration PR, not the previous owner's Billing-failed
-run. [Operations](docs/GITHUB_OWNER_TRANSFER.md).
+Check the new installation and the repository ID returned by GitHub. Existing host
+credentials may be scoped to the previous owner. Verify read access before activation.
+Retain the previous connection and package for rollback. See
+[transfer and recovery](docs/ISMD5_REPOSITORY.md) for the current workflow and
+[the historical transfer report](docs/GITHUB_OWNER_TRANSFER.md) for prior evidence.
 
 ## GHCR retention log decoding — 2026-11-10
 
@@ -632,13 +574,13 @@ The lab channel uses the actual tested source even after documentation-only merg
 Run in a root shell on a new supported server with its own new app hostname:
 
 ```bash
-curl -fsS https://lab.quangit.pro/install.sh -o quangit-install.sh && bash quangit-install.sh --distribution-host lab.quangit.pro
+curl -fsS https://lab.quangit.pro/install.sh -o ismd5-install.sh && bash ismd5-install.sh --distribution-host lab.quangit.pro
 ```
 
 No GitHub login/source checkout is required. Existing/partial projects require
 explicit recovery; the fresh installer never replaces their data. The private
 GitHub variable is already enabled; signing/identity/readiness/migration gates
-remain required. quangit2 stays under maintenance. The normal `6c66c04` production
+remain required. ismd52 stays under maintenance. The normal `6c66c04` production
 attempt is separately blocked by `fleet_rollout_incomplete`; no manual Fleet or
 Load Balance repair was performed and no production certification is claimed.
 
@@ -646,18 +588,10 @@ Load Balance repair was performed and no production certification is claimed.
 
 Earlier entries preserve prior source states and superseded blockers.
 
-## 1.71.1 — canonical GitHub identity, 2026-11-05
+## 1.71.1 — historical GitHub transfer, 2026-11-05
 
-The owner confirmed transfer of the same private repository to `ismd5/myapp`,
-immutable repository ID `1414460988`, and resolved Actions Billing availability.
-Current CI, GHCR namespace, publication permits and signed SLSA inputs now bind
-that canonical identity and ID. The publisher key/pin and immutable upstream
-Node/Mongo/Redis approvals stay unchanged. Historical issha-1 release evidence
-keeps its original issuer; new builds do not accept an arbitrary old-name signer.
-GitHub app integrations use the new name, normalize the explicitly configured
-old alias, and reject cached old-repository PASS. Readiness/migrations remain
-mandatory. The completed final-source delivery is recorded in the newer lab
-entry above; earlier pending/Billing entries below are historical.
+The transfer kept the repository ID. Retain the original issuer in historical
+proofs, the approved publisher key and pinned infrastructure image digests.
 
 ## Standalone long hostnames — 2026-11-05
 
@@ -671,7 +605,7 @@ setup keeps app/database volumes and its private recovery state.
 
 ## Standalone SELinux module build — 2026-11-05
 
-AlmaLinux Enforcing uses the dedicated `quangit_standalone` SELinux module for
+AlmaLinux Enforcing uses the dedicated `ismd5_standalone` SELinux module for
 only the chosen app listener. Its policy artifacts use the same module basename
 required by checkmodule. The runtime CI compiles/packages the actual module
 without installing it on the runner. No global httpd networking boolean or
@@ -731,18 +665,18 @@ retaining all cryptographic, source, purpose, digest and transparency checks.
 Failed identity preflight retains only public proof/predicate/gate metadata for
 independent diagnostics; it never enables image publication after failure.
 
-Keep `issha-1/myapp` private. The standalone manual release lane uses a pinned
+The standalone manual release lane supports both visibilities and uses a pinned
 external Ed25519 publication permit and public Sigstore provenance, replacing
 private-repository Required reviewers/attestation APIs unavailable on Free,
 Pro and Team. Source SHA, immutable images, permit expiry and selected mirror
 host are checked before registry login. Real keyless identity must pass before
 image publication; separate image/ZIP proofs are mandatory before payload code.
 Repository/workflow/SHA/digest metadata is recorded in public transparency logs;
-the GitHub repository remains private. Read
+the source repository retains the visibility chosen by its owner. Read
 [GitHub setup](standalone-installer/GITHUB_PRIVATE_RELEASE.md) before enabling
 the repository variable or running a release. The private key stays on quangpro.
 
-During quangit2 maintenance, the approved `lab.quangit.pro` distribution host can
+During ismd52 maintenance, the approved `lab.quangit.pro` distribution host can
 serve signed files and digest-identical app images. Bootstrap/client host
 selection is restricted to the two reviewed domains. An optional owned Nginx
 integration forwards only installer/registry routes to the loopback read-only
@@ -767,7 +701,7 @@ acceptance are complete; code/fixture PASS is not a successful installation.
 Installer and image GitHub provenance are checked before importing package code;
 the public installer uses exported cryptographic bundles and a checksum-pinned
 temporary verifier. A narrowly scoped, read-only app registry under
-`test.quangit.pro/v2/quangit-standalone/` serves only registered immutable blobs,
+`test.quangit.pro/v2/ismd5-standalone/` serves only registered immutable blobs,
 retaining the exact original GHCR image digest. It cannot push/list tags or
 expose account files. Existing Build Center catalog/account/upload/download/OTA
 routes retain their authentication and behavior.
@@ -782,7 +716,7 @@ SELinux Enforcing remains enabled; labels affect only the new private install
 tree and a dedicated proxy port policy. Firewall settings remain unchanged.
 
 Publisher profile initialized privately on quangpro:
-`/var/lib/quangit-standalone-publisher/publisher.json`; the Ed25519 private key
+`/var/lib/ismd5-standalone-publisher/publisher.json`; the Ed25519 private key
 stays outside source, CI, packages and public directories. DER SPKI pin:
 `d4e94f7f9171b5f7a90fcd4be8784ea4e49e8122963afaae2eaa588288b45448`.
 The initial signer healthcheck is not a release or independent acceptance.
@@ -822,31 +756,31 @@ remain mandatory; merge approval does not certify those results.
 
 ## Standalone Draft PR #310 — runtime validation follow-up (2026-11-04)
 
-The standalone candidate remains separate from production deployment. Its generated Redis ACL must explicitly grant `&quangit-standalone:realtime:cluster` after `resetchannels`; key access `~*` alone does not permit Redis 7+ Pub/Sub. Keep the default user disabled and the rate limiter fail-closed. The independent apply validator must match this exact policy and the Mongo keyfile generator's 128-character standard Base64 format. Do not rewrite existing lab secrets or restart the retained Phase 16 database project as part of a source change.
+The standalone candidate remains separate from production deployment. Its generated Redis ACL must explicitly grant `&ismd5-standalone:realtime:cluster` after `resetchannels`; key access `~*` alone does not permit Redis 7+ Pub/Sub. Keep the default user disabled and the rate limiter fail-closed. The independent apply validator must match this exact policy and the Mongo keyfile generator's 128-character standard Base64 format. Do not rewrite existing lab secrets or restart the retained Phase 16 database project as part of a source change.
 
 Preserve the generated normal frontend bridge and the internal DB backend; forcing the frontend internal suppresses loopback publishing. The Draft-only preview validates that network regression, real Pub/Sub/shared rate-limit counters and exact-SHA HTTP 200 readiness on a disposable GitHub runner. Redirects, non-boolean readiness, incompatible migrations, missing gates and wrong release identity fail acceptance. See [standalone CI runtime evidence](standalone-installer/CI_RUNTIME_SMOKE.md) and PR #310 for the current run outcome. This is not approval to publish an image or install the application on a VPS; keep `qit-phase16-db-lab` and its three data volumes unchanged.
 
-## QuangIT Standalone Phase 14 — offline backup/restore evidence audit (2026-11-04; Draft PR #310)
+## ISMD5 Standalone Phase 14 — offline backup/restore evidence audit (2026-11-04; Draft PR #310)
 
 A read-only `standalone-installer/backup_rehearsal.py` can validate SHA-256 of preexisting synthetic lab Mongo archive/Redis RDB, source and restored Mongo/Redis logical fingerprints, isolated project and volume IDs, and operator rollback assertions without invoking Docker or database commands. The code **does not create backups, restore Mongo/Redis, test a real lab, prove operator assertions, or authorize production**. Actual restore scripts/snapshot collectors, independently confirmed registry images and a new authorized disposable VPS are still required. No use of VPS 3 (deleted) or production VPS1/2; keep PR #310 Draft. See `standalone-installer/BACKUP_REHEARSAL.md`.
 
-## QuangIT Standalone Phase 13 — Independent signed lab evidence matrix (2026-11-04; Draft PR #310)
+## ISMD5 Standalone Phase 13 — Independent signed lab evidence matrix (2026-11-04; Draft PR #310)
 
 A new offline `standalone-installer/certification_matrix.py` defines 12 Ubuntu/Debian/AlmaLinux clean/aaPanel lab scenarios and audits their separately signed Ed25519 evidence packets with strict file inventory, SHA-256, Phase 5 readiness/HTTPS reports and independent backup/restore/rollback assertions. A signed packet does **not** prove tests happened; `productionCertified=false`, `readyToDeploy=false`, `manualAcceptanceRequired=true` are unconditional. No real VPS or live Docker tests happened in Phase 13. VPS3 is deleted, VPS1/2 and Fleet/Load Balance untouched; no GitHub releases, merge or deployment. See `standalone-installer/CERTIFICATION_MATRIX.md`.
 
-## QuangIT Standalone Phase 11 — local signed release publication candidate (2026-11-04)
+## ISMD5 Standalone Phase 11 — local signed release publication candidate (2026-11-04)
 
 `standalone-installer/release_publisher.py` connects the Phase 10 image receipt, an independently verified release ZIP and a clean Git source checkout into a signed/immutable **local** release directory. It binds `standalone-installer/Dockerfile.release` and all required source checksums, requires an external Ed25519 signature with independently pinned public-key fingerprint, and can reverify app GHCR attestation through `gh`. The saved OCI receipt alone is untrusted. It **never** uploads ZIP, creates a GitHub Release or changes Docker, Nginx, aaPanel, Fleet, VPS 1/2 or the deleted VPS 3. MongoDB/Redis upstream provenance and real Docker/TLS/backup-restore acceptance remain pending, so public release/production readiness is always false. See `standalone-installer/PUBLISHER.md`. Keep PR #310 Draft.
 
-## QuangIT Standalone Phase 10 — manually approved OCI image release lane (2026-11-04)
+## ISMD5 Standalone Phase 10 — manually approved OCI image release lane (2026-11-04)
 
-The Draft-only `.github/workflows/standalone-image-release.yml` can **in principle**, only after separate protected environment/repository configuration and owner approval, build and push a digest-addressed QuangIT Standalone application image to GHCR from the exact approved `main` commit, with Buildx SBOM/provenance and GitHub OIDC/Sigstore attestation. `standalone-installer/oci_release.py` validates immutable Node/Mongo/Redis pins, exact Git origin/clean HEAD, source hashes and verifies GitHub attestation signature/identity/source-ref/commit for the app before emitting an immutable-digest receipt. The workflow does not start/restart VPS, touch Fleet/Load Balance, change Nginx, publish ZIP/signing key, run deployment or certify production. **No image has actually been built or published**; private-repo attestations/environment reviewers depend on plan and admin settings. The current repository auto-deploys after merging to main, so PR #310 remains Draft and unmerged. VPS 3 was deleted; VPS 1/2 remain untouched. See `standalone-installer/OCI_RELEASE.md`.
+The Draft-only `.github/workflows/standalone-image-release.yml` can **in principle**, only after separate protected environment/repository configuration and owner approval, build and push a digest-addressed ISMD5 Standalone application image to GHCR from the exact approved `main` commit, with Buildx SBOM/provenance and GitHub OIDC/Sigstore attestation. `standalone-installer/oci_release.py` validates immutable Node/Mongo/Redis pins, exact Git origin/clean HEAD, source hashes and verifies GitHub attestation signature/identity/source-ref/commit for the app before emitting an immutable-digest receipt. The workflow does not start/restart VPS, touch Fleet/Load Balance, change Nginx, publish ZIP/signing key, run deployment or certify production. **No image has actually been built or published**; private-repo attestations/environment reviewers depend on plan and admin settings. The current repository auto-deploys after merging to main, so PR #310 remains Draft and unmerged. VPS 3 was deleted; VPS 1/2 remain untouched. See `standalone-installer/OCI_RELEASE.md`.
 
-## QuangIT Standalone Phase 9 — signed release evidence verification (2026-11-04, Draft PR #310)
+## ISMD5 Standalone Phase 9 — signed release evidence verification (2026-11-04, Draft PR #310)
 
 The separate `standalone-installer/release_candidate.py` now supports preparing canonical, signable evidence for a clean exact-source-commit Git checkout, full release ZIP hash and all three digest-pinned app/Mongo/Redis OCI references, and **verifying a real Ed25519 signature** against an independently approved public-key DER SHA-256. This is **not** actual publication/build provenance, GitHub CI acceptance, registry digest verification or production install; `readyToDeploy=false` and `productionCertified=false` remain explicit. There is no signing key, signed release or public installer URL published by this PR. VPS 3 is deleted, VPS 1/2 and Fleet remain untouched. Keep PR Draft and do not run deploy actions. See `standalone-installer/RELEASE_EVIDENCE.md`.
 
-## QuangIT Standalone Docker dependency provisioning — lab-only (2026-11-04)
+## ISMD5 Standalone Docker dependency provisioning — lab-only (2026-11-04)
 
 On the separate Draft PR #310 branch, a new `standalone-installer/os_provision.py`
 can install missing Docker/Compose *only on an explicitly approved disposable
@@ -859,7 +793,7 @@ firewall, application data or production. Full real-host installation acceptance
 is **not** complete, and VPS 3 was not provisioned because Docker exists.
 See `standalone-installer/PROVISION_ENGINE.md` for safe usage.
 
-## QuangIT Standalone OS adapters — Ubuntu, Debian, AlmaLinux (2026-11-04; Draft PR #310)
+## ISMD5 Standalone OS adapters — Ubuntu, Debian, AlmaLinux (2026-11-04; Draft PR #310)
 
 Standalone Installer preflight profiles now cover Ubuntu 22.04/24.04/26.04,
 Debian 12/13, AlmaLinux 9.x (x86_64). The installer detects apt/dnf, Docker
@@ -872,55 +806,55 @@ VPS 3 AlmaLinux 9.8 passed read-only preflight and real Docker Compose
 container started. Production and aaPanel/TLS/restore acceptance remain pending.
 See `standalone-installer/OS_SUPPORT.md`; do not merge Draft PR #310.
 
-## QuangIT Standalone Phase 5 — lab acceptance harness preview (2026-11-03)
+## ISMD5 Standalone Phase 5 — lab acceptance harness preview (2026-11-03)
 
 `standalone-installer/lab_acceptance.py` performs **read-only checks only on an explicitly marked disposable lab installation**: matching standalone owner/commit/domain, Docker Compose container ownership/health, digest-pinned images, authenticated MongoDB replica-set/Redis checks and local readiness. Optional static aaPanel/Nginx site review and optional certificate-verified HTTPS GET do not modify configs or issue certificates. Neither real Docker/aaPanel lab verification nor independent database/volumes backup/restore has been completed; these are **pending** and production certification is always false. Draft PR #310 must not merge/deploy; no VPS Fleet/Load Balance linkage. See `standalone-installer/LAB_ACCEPTANCE.md`.
 
-## QuangIT Standalone Docker Apply Engine — lab preview (2026-11-03, Draft PR #310)
+## ISMD5 Standalone Docker Apply Engine — lab preview (2026-11-03, Draft PR #310)
 
 The independent standalone-installer/apply_engine.py now supports a **strictly lab-only opt-in** initial Docker Compose execution on a disposable Docker-ready Ubuntu test host. An exact domain/commit confirmation, private root-owned marker, lock, validated digest-pinned stage, trusted prepared config, dual port/aaPanel preflight, standalone-only Docker resource inventory, atomic no-overwrite filesystem publication and recovery journal are required. On failure it stops only named standalone services and retains volumes/data. It does NOT install Docker, modify aaPanel/Nginx, issue HTTPS, invoke Load Balance/Fleet helpers or certify production. This PR stays Draft; no production deployment was performed. See standalone-installer/APPLY_ENGINE.md for lab use and pending real Docker/aaPanel/backup/TLS acceptance.
 
-## QuangIT Standalone Docker Engine v0.3 preview — 2026-11-03
+## ISMD5 Standalone Docker Engine v0.3 preview — 2026-11-03
 
 Standalone standalone-installer/deploy_engine.py adds a **read-only deployment plan** and an optional **private configuration staging output**. It re-verifies a staged release and pinned image digests, rechecks aaPanel/Nginx/port ownership, then generates a separate Compose JSON, MongoDB/Redis candidate secrets/config, review-only reverse-proxy block and rollback notes. Neither --apply nor host changes are implemented. This change is confined to Draft PR #310 and does not use Fleet/Load Balance deploy/bootstrap agents. See standalone-installer/DEPLOY_ENGINE.md. Existing production deployment instructions below remain unchanged.
 
-## QuangIT Standalone distribution preview (2026-11-03, Draft PR #310)
+## ISMD5 Standalone distribution preview (2026-11-03, Draft PR #310)
 
 The independent `standalone-installer/launcher.sh` now supports authenticated online HTTPS ZIP (independent SHA-256 pin), offline ZIP and GitHub exact-commit source *verification/staging only*. `standalone-installer/package.py` produces deterministic ZIP artifacts, with optional Docker image archives and OCI digest-pinned metadata. This is **not** a deployment tool yet: no release is published, no `--apply`, no Docker/Nginx modifications, no aaPanel site writes, and no VPS Fleet connection. For usage, limitations and tests see `standalone-installer/DISTRIBUTION.md`. Leave this PR Draft to prevent the repo's automatic deploy pipeline.
 
-## QuangIT Standalone Installer — preflight/dry-run (2026-11-03)
+## ISMD5 Standalone Installer — preflight/dry-run (2026-11-03)
 
 A separate, read-only Phase 1 planner lives in `standalone-installer/` (`bash standalone-installer/install.sh --dry-run --mode docker --domain new.example.com`). It detects aaPanel/Nginx and conflicts but **never installs services or modifies a VPS**. It is NOT `scripts/vps-bootstrap.sh`, does not enroll VPS Fleet/Load Balance nodes, and does not call the production `deploy.sh`. Native/apply mode is deliberately disabled. See `standalone-installer/README.md`; retain the existing production deployment instructions below.
 
-## QUANGIT 1.70.1 — Security Defense repair (2026-11-04)
+## ISMD5 1.70.1 — Security Defense repair (2026-11-04)
 
 Deploy via the normal exact-head CI/main pipeline; no dependency/env changes. Existing defense/Cloudflare enable flags stay unchanged. Additive quarantine defaults retain revision, zone and provider intent for recovery. All serving workers must run this version before certifying distributed quarantine behavior. Resolve pending edge/Under Attack operations before disabling integration, changing zone, clearing token or downgrading. Redis invalidation plus five-second server reconciliation converges quarantine caches; process RPS is not a cluster total. See [Security Defense repair](docs/SECURITY_DEFENSE_REPAIR.md). Real Cloudflare activation/enforcement is a separate administrator action.
 
-## QUANGIT 1.69.6 — Cold VPS readiness (2026-11-03)
+## ISMD5 1.69.6 — Cold VPS readiness (2026-11-03)
 
 Each managed node now binds its own root-owned-node-directory package cache at `/app/addon-data/packages`, over the shared addon-data parent. The cache is owned by application UID1000, rejects symlink roots and is disposable during exact node cleanup. Existing replica hydration verifies trusted archives/digests from Mongo; mutable addon data/native files stay shared on NFS. This avoids full-package verification over NFS making the15-second addon readiness lease stale.
 
 The enrollment/rebuild readiness budget is ten minutes. VPS3's real cold addon scan over NFS took about 333 seconds before listening; the previous two-minute budget falsely blocked an otherwise healthy startup. Lease renewal and cancellation checks continue during the bounded wait; all shared-state, private-listener and routing admission checks remain mandatory. No new environment variable or migration. Use the normal exact-head CI/deployment pipeline.
 
-## QUANGIT 1.69.5 — SELinux SSH service launch (2026-11-03)
+## ISMD5 1.69.5 — SELinux SSH service launch (2026-11-03)
 
 Deploy through the existing exact-head CI/main pipeline. The managed helper starts SSH through `/bin/sh` with positional arguments and `exec`, both in its systemd probe and the persistent link unit. On AlmaLinux 9 Enforcing, this uses the normal `initrc_t` service transition instead of the denied direct `init_t → ssh_exec_t` execution. Keep SELinux Enforcing and the standard `ssh_exec_t` binary label; no boolean, custom allow policy or global relabel is required. The unit escapes the literal dollar sign for systemd and does not evaluate SSH argument values as shell code.
 
 Existing blocked enrollment can use its normal Retry after the approved image/helper is available. Preserve managed credentials/checkpoints; no database or environment migration. Preflight failures retain a unique transient-unit name and a bounded journal. Transfer events report actual stream bytes and the separately named image size; Docker's image Size is not the archive's total length. See [VPS lifecycle](docs/VPS_LIFECYCLE_AUTOMATION.md).
 
-## QUANGIT 1.69.3 — Retained network diagnostics (2026-11-02)
+## ISMD5 1.69.3 — Retained network diagnostics (2026-11-02)
 
 No dependency, environment or database migration change. Removal captures a bounded redacted network snapshot as a primitive text field accepted by the event journal and retains it on the node after credentials are purged. Historical null snapshots cannot be reconstructed automatically. Normal exact-head CI/deployment gates apply.
 
-## QUANGIT 1.69.2 — Small helper artifacts (2026-11-02)
+## ISMD5 1.69.2 — Small helper artifacts (2026-11-02)
 
 Old-node cleanup upgrades use a small helper-only Docker image derived by the primary from the fixed two PHP files in its current CI-verified running image. Docker and GNU tar are required on the primary (already present in the supported profile). The receipt binds source image ID, release SHA, layer/config digests and file hashes. Only that derived image is exported for helper-only requests; no app is deployed by removal. General app image streams negotiate SSH compression on dedicated connections and retain raw-byte progress. Existing normal CI/deploy/capacity guards remain required; do not bypass them on a slow link. No new environment variables or database migration.
 
-## QUANGIT 1.69.1 — VPS network recovery (2026-11-02)
+## ISMD5 1.69.1 — VPS network recovery (2026-11-02)
 
 Use the existing exact-head CI/main deployment pipeline. Enrollment/resume/rebuild now import the verified image and update its fixed helper before configuring SSH/NFS; persisted incomplete plans are reordered without losing successful checkpoints. Removal may import the approved image solely to upgrade an older cleanup helper. Reserve image-transfer disk/RAM as for enrollment; no application is deployed by removal. Keep managed and receipt keys until cleanup completes. Tunnel failures include the owned service state, loopback listeners and bounded SSH journal; mount failures preserve the resource and underlying code. Only outbound SSH to the primary is needed; do not expose Mongo/Redis/NFS ports. An empty, never-mounted installation needs no working NFS link for cleanup, while actual kernel mount inventory, local file/symlink and consumer checks still apply. Stale revision jobs cancel without touching current membership. A first-attempt unsupported-OS/architecture rejection may prove that an original host was never provisioned; unknown/partial histories retain normal cleanup. No new environment variables or data migration. See [VPS lifecycle](docs/VPS_LIFECYCLE_AUTOMATION.md).
 
-## QUANGIT 1.69.0 — Managed VPS fleet (2026-11-02)
+## ISMD5 1.69.0 — Managed VPS fleet (2026-11-02)
 
 Since 1.96.1, the primary Fleet and release readiness checks read an app-owned Unix socket through `docker exec`. Peer rebuilds reserve `127.0.0.1:39081` on the peer for readiness and add it to the existing pinned SSH key's allowed destinations. The SSH service forwards that destination to a mode-0600 Unix socket on the primary. Public ingress still uses the original HTTP upstream. Keep the Compose health gate and release verification in place.
 
@@ -936,7 +870,7 @@ Automatic updates follow approved GitHub main using the existing deploy workflow
 
 Removal withdraws routing, drains work, checks unique data and other consumers, and removes only owned node resources. An unreachable host remains cleanup_pending and retains a separate cleanup transport. Receipt-based confirmation handles loss of the final SSH response. Provider VM/subscription deletion is outside this action. Primary/shared infrastructure is still a single point of failure, and the existing single-node backup/restore gate remains; infrastructure HA/PITR is not certified by fleet admission.
 
-## QUANGIT 1.68.0 — Admin Operations / Studio (2026-11-01)
+## ISMD5 1.68.0 — Admin Operations / Studio (2026-11-01)
 
 Use exact-head related/Fast CI and the existing main deployment pipeline. Preserve the verified recovery checkpoint and previous application image. This release adds no business-data migration; the new Mongo collections/history are additive. Recovery/PITR and R8/HA remain separately blocked/paused. See [ADMIN_OPERATIONS.md](docs/ADMIN_OPERATIONS.md) and [LAYOUT_STUDIO_PRO.md](docs/LAYOUT_STUDIO_PRO.md).
 
@@ -951,45 +885,45 @@ Primary-host reads reuse the existing fixed-command update SSH bridge. Register 
 Private staging is opt-in per host. It requires a root-configured repository, pinned application image and dependency-graph pin, locally available Mongo7/Redis8 images, at least 1 GiB reserved disk/960 MiB promised RAM plus safety reserves, and the independent expiry timer. It uses an internal Docker network without published ports, separate tmpfs data/public/addon volumes, an immutable Git snapshot and fresh generated credentials. Access through an operator's SSH tunnel; no production data/credential import. Keep the prior runtime image pinned until all consumers/leases are gone. Explicit full-service restore/PITR evidence is not supplied by staging.
 
 <!-- Admin navigation 1.66.0: frontend-only grouping; no new env, host helper or data migration. Preserve verified checkpoint and previous app image; deploy via exact-head CI and existing pipeline. -->
-## QUANGIT 1.65.0 — Admin device trust / Docker / Tracing (2026-10-29)
+## ISMD5 1.65.0 — Admin device trust / Docker / Tracing (2026-10-29)
 
 Preserve a verified recovery checkpoint and previous image, then use exact-head related/Fast CI and the existing merge/deploy pipeline. Docker moves to Advanced System with legacy bookmark redirects. Admin verifies unknown devices at entry; existing unverified sessions will verify once. Password plus enabled 2FA or enrolled Passkey is supported, and account login alone does not enroll an unfamiliar browser (superseded by the isolation repair above). Secure account-specific cookies and the additive `admintrusteddevices` collection/session fields retain trust for 90 days of active use. Include that collection in consistent backup/migration; security changes, revocation and Forget trusted devices reset trust. No new env/helper/addon upgrade is required. Runbook, checks and rollback behavior: [ADMIN_DEVICE_TRUST.md](docs/ADMIN_DEVICE_TRUST.md). Full CI only on explicit owner request.
 
-## QUANGIT 1.64.2 — Table record modals (2026-10-29)
+## ISMD5 1.64.2 — Table record modals (2026-10-29)
 
 Preserve a complete verified recovery point and the current image, then use exact-head related/Fast CI and the existing merge/deploy pipeline. This UI patch restores inline settings/workspaces and reserves editor modals for Table-record actions. Existing addon markup/API calls render inline through the compatibility controller; no package upgrade, data/schema rewrite or Nginx change is required. Keep the Admin parser, limits and proxy configuration from 1.64.1. Verify runtime SHA, readiness/provider smoke, inline profile/SEO/layout/language/addon forms and an actual Table record edit. See docs/TABLE_RECORD_EDITORS.md. No Full CI is dispatched.
 
 Older rollback images can be retained as verified compressed Docker archives under the host release directory; load an archive with `gzip -dc <archive.tar.gz> | docker image load` before selecting it for recovery. Keep the current and immediately previous image ready locally.
 
-## QUANGIT 1.64.1 — full Admin editors (2026-10-29)
+## ISMD5 1.64.1 — full Admin editors (2026-10-29)
 
 Retain a complete pre-release recovery point and the previous image. Full Admin direct database editing now includes application-owned/account/financial collections, per the owner's explicit authorization; snapshots/CAS/audit remain. See docs/ADMIN_EDITOR_POLICY.md. No data rewrite or addon upgrade is required.
 
-After exact-head CI and deployment, install `ops/nginx/admin-editors.conf` as `/www/server/panel/vhost/nginx/proxy/quangit.pro/quangit-admin-editors.conf`, keeping the File Manager upload snippet. Test `/www/server/nginx/sbin/nginx -t` before reload. The app authenticates full Admin before unlimited JSON/form allocation; other roles retain bounded parsers. Keep idle/header timeouts and operational monitoring.
+After exact-head CI and deployment, install `ops/nginx/admin-editors.conf` as `/www/server/panel/vhost/nginx/proxy/quangit.pro/ismd5-admin-editors.conf`, keeping the File Manager upload snippet. Test `/www/server/nginx/sbin/nginx -t` before reload. The app authenticates full Admin before unlimited JSON/form allocation; other roles retain bounded parsers. Keep idle/header timeouts and operational monitoring.
 
 Synchronize the verified `scripts/update-agent.php`, `scripts/code-editor-publish.php` and `scripts/code-editor-tools.php` with `/www/server/app-update/` using the existing host bundle update path. The publisher accepts the server-supplied Admin policy; delegated publication limits and all path/secret/CI checks remain. Preserve credentials, SSH restrictions and deployment locking. Verify runtime SHA, local/public readiness/provider evidence, inline Code Editor, protected-document edits on controlled verification records and removal of verification accounts/workspaces. No Full CI is dispatched.
 
-## QUANGIT 1.64 — File Manager, addon limits and modal rollout (2026-10-29)
+## ISMD5 1.64 — File Manager, addon limits and modal rollout (2026-10-29)
 
 1. Take and inspect a complete MongoDB + runtime/addon backup before the change and retain the old application image. Confirm the backup gate drains writers. GridFS `.files`/`.chunks` collections are part of the standard Mongo EJSON backup; never exclude them when moving servers.
 2. Run relevant tests and exact-head Fast CI, merge using branch protection, deploy the verified main SHA through the existing pipeline, then verify health/readiness/runtime SHA/provider smoke. No Full CI is dispatched by this release.
-3. Nginx must permit the upload size **on the File Manager upload route**. Include `ops/nginx/file-manager-upload.conf` inside the application's `server {}` block; adjust its loopback upstream port if needed. It sets `client_max_body_size 0`, disables proxy request buffering and keeps idle/upstream timeouts. Other routes retain their limits. On the current aaPanel installation place the snippet in `/www/server/panel/vhost/nginx/proxy/quangit.pro/quangit-file-manager-upload.conf`, test with `/www/server/nginx/sbin/nginx -t`, then reload with `/www/server/nginx/sbin/nginx -s reload`. Keep a copy of any replaced snippet and restore it if validation fails. A CDN/load balancer in front must also accept the intended request size.
+3. Nginx must permit the upload size **on the File Manager upload route**. Include `ops/nginx/file-manager-upload.conf` inside the application's `server {}` block; adjust its loopback upstream port if needed. It sets `client_max_body_size 0`, disables proxy request buffering and keeps idle/upstream timeouts. Other routes retain their limits. On the current aaPanel installation place the snippet in `/www/server/panel/vhost/nginx/proxy/quangit.pro/ismd5-file-manager-upload.conf`, test with `/www/server/nginx/sbin/nginx -t`, then reload with `/www/server/nginx/sbin/nginx -s reload`. Keep a copy of any replaced snippet and restore it if validation fails. A CDN/load balancer in front must also accept the intended request size.
 4. `server.js` configures finite header/idle timeouts and retains a five-minute total body deadline for ordinary requests. Authenticated File Manager octet-stream uploads are exempt from that total deadline; account quota and the addon runtime policy still apply. Raw upload remains a stream rather than a JSON/form allocation.
-5. Preview the installed-package plan: `docker compose exec -T app node scripts/quangit-addon-limits-release.js`. Apply with `--apply --expected-release <full-running-SHA>`. This host-operator helper requires the exact release, official installed packages, matching reviewed versions, audit intent and normal trusted installation/snapshots. It permits only the reviewed File Manager cron permission plus the version-1 → version-2 transitions for File Manager, Notes and URL Shortener; unexpected capability changes or custom packages stop the rollout for source review. It preserves enabled/access/homepage/settings/presentation, registers as a background writer and never installs missing addons. Rerunning current versions is a no-op.
+5. Preview the installed-package plan: `docker compose exec -T app node scripts/ismd5-addon-limits-release.js`. Apply with `--apply --expected-release <full-running-SHA>`. This host-operator helper requires the exact release, official installed packages, matching reviewed versions, audit intent and normal trusted installation/snapshots. It permits only the reviewed File Manager cron permission plus the version-1 → version-2 transitions for File Manager, Notes and URL Shortener; unexpected capability changes or custom packages stop the rollout for source review. It preserves enabled/access/homepage/settings/presentation, registers as a background writer and never installs missing addons. Rerunning current versions is a no-op.
 6. Verify installed versions/digests, health/readiness and a real authenticated large upload/download through the public proxy, then remove the verification data. Admin File Manager defaults have no application file/total/item/runtime quota; standard defaults remain 10 MiB/file, 100 MiB/account and 200 items. Quota zero means unlimited, blank inherits; policy persists separately in `addonlimitpolicies`. Other execution modes and SDK-specific limits are documented in [docs/ADDON_LIMITS_AND_MODALS.md](docs/ADDON_LIMITS_AND_MODALS.md).
 7. File Manager/Notes/URL Shortener dataVersion 2 reads legacy data. Older packages may not read GridFS and can truncate indexes, so code-only package rollback to dataVersion 1 is refused. For recovery to old core/packages, restore their matching complete pre-release database/runtime backup and old image, or roll forward with a fix. Writes after that backup require their own recovery decision; an earlier snapshot does not include them. Never restore only metadata while keeping a mismatched GridFS chunk set.
 
-## QUANGIT audit release completion — 2026-10-28
+## ISMD5 audit release completion — 2026-10-28
 
 Monaco 0.57.0 is rebuilt from its published ESM sources using pinned esbuild 0.28.2 and DOMPurify 3.4.17. The resolver replaces Monaco's embedded sanitizer source before compilation; the npm override aligns dependency metadata with the actual browser build. Original min/dev/ESM npm trees are never served. JavaScript/JSON/CSS/HTML/editor workers and linked license notices are included. `npm audit` reports zero vulnerabilities at this release.
 
 Docker runs `npm run build:editor` after copying source. Artifacts live under `node_modules/.code-editor-vendor`, outside writable user data; a receipt ties source/lockfile, installed versions and every artifact hash together. Non-Docker installs also run the command after `npm ci`. Missing/stale artifacts are prepared before authorized vendor reads and fail closed if compilation fails. Preserve the protected asset route and the existing self/blob worker CSP; no CDN or new public port is needed.
 
-After deploying the verified main SHA, preview `docker compose exec -T app node scripts/quangit-audit-addons.js`. Apply using `--apply --expected-release <full-running-SHA>`. The helper targets only installed File Manager, Website Inspector and five legacy inspector components, is restricted to operators with container-exec access, records a system actor instead of impersonating a user, rejects unexpected capabilities/data migrations, records audit intent and uses normal trusted lifecycle/owner leases and snapshots. It preserves enabled/access/settings/owner data; rerunning current versions is a no-op. It registers as a background writer to coordinate with backup. Verify the running app reconciles the resulting digests and stays ready. Retain the pre-release database/files recovery point and old application image for rollback.
+After deploying the verified main SHA, preview `docker compose exec -T app node scripts/ismd5-audit-addons.js`. Apply using `--apply --expected-release <full-running-SHA>`. The helper targets only installed File Manager, Website Inspector and five legacy inspector components, is restricted to operators with container-exec access, records a system actor instead of impersonating a user, rejects unexpected capabilities/data migrations, records audit intent and uses normal trusted lifecycle/owner leases and snapshots. It preserves enabled/access/settings/owner data; rerunning current versions is a no-op. It registers as a background writer to coordinate with backup. Verify the running app reconciles the resulting digests and stays ready. Retain the pre-release database/files recovery point and old application image for rollback.
 
 Production topology was checked as one application node. The single-node backup boundary remains enforced. Distributed backup/PITR is outside this in-app snapshot contract; do not claim a multi-node recovery guarantee from the current release.
 
-## QUANGIT 1.63.3 — 2026-10-28
+## ISMD5 1.63.3 — 2026-10-28
 
 Use the committed npm 10-compatible lockfile with `npm ci`; `proper-lockfile` is a new runtime dependency. No new public port or writable production mount is required. This source change does not certify deployment.
 
@@ -1004,7 +938,7 @@ Use the committed npm 10-compatible lockfile with `npm ci`; `proper-lockfile` is
 
 ## GitHub repository — 2026-10-28
 
-Active repository: `issha-1/myapp`. Both VPS Git remotes must point to this repository and have access. The host updater GitHub token must have access to this repository and Actions read/write; pull request creation also requires pull requests write. Keep the token in `/www/server/app-update/github-token`, outside Git. Host copies of the updater PHP scripts must be synchronized through the established release procedure.
+Both VPS Git remotes must point to the selected repository and have access. The host updater GitHub token must have access to this repository and Actions read/write; pull request creation also requires pull requests write. Keep the token in `/www/server/app-update/github-token`, outside Git. Host copies of the updater PHP scripts must be synchronized through the established release procedure.
 
 ## Code editor publication — 2026-10-27
 
@@ -1024,7 +958,7 @@ The owner accepts a clean native installation. Deploy the additive Morphe DAL fi
 
 ## Native A3 builder restored on VPS2 — 2026-10-23
 
-The current native project is com.ismd5.app; the active repository is issha-1/myapp. Use the existing VPS2 Java17/Gradle8.13/SDK36 toolchain through scripts/android-native-vps2.sh doctor/build with the explicit review profile while the original A3 private key is unavailable. The default a3 profile fails closed. Preserve /opt/ismd5/signing/native-review and its local backup outside Git; a same-host copy is not offsite recovery. Original A3/TWA/Agent keys are distinct. Current procedures, source/signing receipts, restoration and limits: [ANDROID_A3_RECOVERY.md](docs/ANDROID_A3_RECOVERY.md).
+The current native project is com.ismd5.app; use the repository selected in the GitHub App. Use the existing VPS2 Java17/Gradle8.13/SDK36 toolchain through scripts/android-native-vps2.sh doctor/build with the explicit review profile while the original A3 private key is unavailable. The default a3 profile fails closed. Preserve /opt/ismd5/signing/native-review and its local backup outside Git; a same-host copy is not offsite recovery. Original A3/TWA/Agent keys are distinct. Current procedures, source/signing receipts, restoration and limits: [ANDROID_A3_RECOVERY.md](docs/ANDROID_A3_RECOVERY.md).
 
 ## Native APK update feed — 2026-10-23
 
@@ -1034,7 +968,7 @@ The VPS2 Build Center service can serve native APK updates using the versioned s
 
 The build verifies upstream libadb3.1.1 AAR SHA-256 e6fcb495a20a507ca4a125afc9c554e838a84b3a15fbcc29f7deafd0f88bbb58, removes exactly its AdbConnection and nested Builder classes and compiles the patched source. Do not restore the upstream class alongside it. OPEN waits use acknowledgement state and a10s deadline; license notices remain in APK assets.
 
-Build/test in /opt/ismd5/worktrees/agent-adb-stream-eof on VPS2 quangit02 with Java17, SDK35/Build Tools35.0.0 and Gradle8.9. Preserve the existing private signing certificate, compare it against0.6.3/0.6.4, verify package com.ismd5.agent/version0.6.5/code12 and SHA-256. The interactive shell remains open only through the bounded Binder attachment wait and closes in finally; the detached bridge uses the same fixed command and no extra permission.
+Build/test in /opt/ismd5/worktrees/agent-adb-stream-eof on VPS2 ismd502 with Java17, SDK35/Build Tools35.0.0 and Gradle8.9. Preserve the existing private signing certificate, compare it against0.6.3/0.6.4, verify package com.ismd5.agent/version0.6.5/code12 and SHA-256. The interactive shell remains open only through the bounded Binder attachment wait and closes in finally; the detached bridge uses the same fixed command and no extra permission.
 
 After exact-head CI gates, place the signed APK directly under /opt/ismd5/artifacts/ and run ismd5-publish-apks.service. Verify /srv/ismd5-build-center/public/builds.json and downloads file checksums; anonymous HTTPS APK download must remain401. New APKs belong to https://test.quangit.pro, not production /custom/. Keep Build Center credentials and signing files outside Git/output.
 
@@ -1042,13 +976,13 @@ Install the same-certificate update over0.6.4 without clearing data. Enable Wire
 
 ## Android Agent0.6.4 / VPS2 — 2026-10-21
 
-Build and native tests run on quangit02 in /opt/ismd5/worktrees/agent-pair-start using Java17, SDK35/Build Tools35.0.0 and Gradle8.9. Private Agent signing files stay under /opt/ismd5/signing/android-agent with directory0700/files0600, outside Git. Preserve this certificate for APK updates; compare it against0.6.3 before publishing. APK delivery has moved to the authenticated https://test.quangit.pro Build Center; the old /custom/ flow is historical.
+Build and native tests run on ismd502 in /opt/ismd5/worktrees/agent-pair-start using Java17, SDK35/Build Tools35.0.0 and Gradle8.9. Private Agent signing files stay under /opt/ismd5/signing/android-agent with directory0700/files0600, outside Git. Preserve this certificate for APK updates; compare it against0.6.3 before publishing. APK delivery has moved to the authenticated https://test.quangit.pro Build Center; the old /custom/ flow is historical.
 
 The Android11+ system starter uses nohup/setsid before the fixed app_process entrypoint. No new Android permissions or external Shizuku installation is required. Install0.6.4 over0.6.3, retaining data and Android paired-device entry. Re-enable Wireless debugging if Android turned it off, then Start server. Pair again only for revoked/lost identity. Notification warning/settings use the existing channel and respect user/OEM settings; OEM-only popup switches are not fully observable.
 
 ## Android Automation S7 / VPS2 development — 2026-10-21
 
-Test/build host: quangit02 (VPS2), source /opt/ismd5/src/myapp, isolated worktrees /opt/ismd5/worktrees. Production stays on VPS1. Use disposable Mongo bound to loopback and test-only keys; never restore production data into acceptance fixtures. Java17, Android SDK35/Build Tools35.0.0 and Gradle8.9 are available on VPS2. Keep Agent signing identity outside Git.
+Test/build host: ismd502 (VPS2), use the selected source checkout and isolated worktrees /opt/ismd5/worktrees. Production stays on VPS1. Use disposable Mongo bound to loopback and test-only keys; never restore production data into acceptance fixtures. Java17, Android SDK35/Build Tools35.0.0 and Gradle8.9 are available on VPS2. Keep Agent signing identity outside Git.
 
 S7 initializes AndroidAutomationBatch indexes with application startup. Active batches have no TTL; terminal batches retain metadata for seven days. Live session/grants/script revision and renewable leases fence each execution. Graceful shutdown cancels supervised workers; an expired in-flight job lease becomes UNKNOWN and is never replayed. Continuous operation requires an available server/device, valid authorization and Android control. Restart from a new explicit batch after resolving unknown outcomes. Rollback stops S7 scheduling; retained batch receipts must not be deleted to force a retry. See docs/ANDROID_AUTOMATION_S7.md. No new env variables or public ports.
 
@@ -1062,7 +996,7 @@ Agent0.2/0.3 temporary debug signing key was lost; export old config before unin
 
 Deploy backend through the existing CI/deploy pipeline. A2 adds NativeCaptcha hash/state records with unique idHash and TTL expiresAt; no user-schema migration, new secret/env, port or production writable volume. Error responses add messageKey for known i18n keys while keeping the existing envelope. HTTPS assetlinks merges a separate native development certificate with existing TWA bindings; verify the public response after deploy. No host updater-script synchronization is needed.
 
-On the Android builder, preserve /opt/quangit-android/debug-home/debug.keystore (directory700/key600), separate from the existing release key. Native builds compare the resulting APK certificate with android/native/debug-certificate.json and fail on mismatch. Restore the preserved native-dev key when moving builders; do not generate over the release key or claim TWA update compatibility. App versionCode2/package pro.quangit.app.native.dev is development-only; release variant remains disabled.
+On the Android builder, preserve /opt/ismd5-android/debug-home/debug.keystore (directory700/key600), separate from the existing release key. Native builds compare the resulting APK certificate with android/native/debug-certificate.json and fail on mismatch. Restore the preserved native-dev key when moving builders; do not generate over the release key or claim TWA update compatibility. App versionCode2/package pro.quangit.app.native.dev is development-only; release variant remains disabled.
 
 Rollback to the prior backend/source through the usual verified pipeline; retain DB/signing data. The old backend ignores NativeCaptcha records and a new client must fail closed if handoff endpoints are absent. Production reCAPTCHA v2 stays enabled; doubles are not live-provider evidence. Android Keystore, verified App Links and physical-phone acceptance are A4 gates. See docs/ANDROID_A2_AUTH.md and docs/ANDROID_NATIVE_BUILDER.md. No Full CI.
 
@@ -1133,7 +1067,7 @@ cố định; generated code chạy sandbox không mạng và không secret, use
 VPS cần >=3 GiB trống trước nhận job, Git/Docker/PHP CLI/timeout, mạng ra registry/npm
 khi build trusted test runner. Một job một lúc, test không song song với deploy.
 
-Host token /www/server/app-update/github-token: isbase64/myapp, Contents read,
+Legacy host token /www/server/app-update/github-token for the selected repository needs Contents read,
 Actions read/write và thêm Pull requests read/write nếu muốn tự mở PR; file mode600.
 Push vẫn dùng khóa Deploy key VPS→GitHub. Không sao chép/in token. Token thiếu quyền
 PR giữ nhánh đã kiểm thử và trả compare link để tạo PR thủ công, không bypass CI.
@@ -1150,22 +1084,8 @@ gate CI, runtime SHA hay certification của pipeline. Xem docs/ADMIN_AI_ASSISTA
 
 ## Chuyển repository — 2026-10-11, core 1.53.1
 
-Repository hiện tại: isbase64/myapp (private). Đã sao chép 226 nhánh với exact SHA từ
-repository cũ; issues, PR discussion, Actions runs/secrets và cấu hình bảo vệ nhánh
-không được sao chép bằng git push. Giữ repository cũ để đọc lịch sử, không xóa.
-Work đang chờ từ PR cũ #248 được mở lại thành PR mới #1 (draft, core 1.54.0).
+Ở lần chuyển này, 226 nhánh được sao chép theo SHA. Git không sao chép issues, thảo luận PR, lượt chạy Actions, bí mật và cấu hình bảo vệ nhánh. Giữ remote cũ để tra cứu lịch sử. Đối chiếu quyền truy cập của GitHub App trước khi kích hoạt nguồn mới. Dữ liệu CI thiếu danh tính hoặc thuộc repo khác không được dùng để xác nhận kết quả hay giữ chỗ.
 
-VPS1 đã dùng origin git@github-quangit-isbase64:isbase64/myapp.git và khóa riêng
-/root/.ssh/quangit_isbase64_ed25519, Deploy key có write để làm/push trên VPS.
-legacy-ismd5 giữ remote cũ. Không thay khóa SSH chung hoặc khóa updater.
-Core 1.53.1 mặc định host verifier/CI API vào repository mới; nếu host đặt
-UPDATE_GITHUB_REPOSITORY riêng thì phải cập nhật override tương ứng.
-Cache Full CI cũ thiếu repository hoặc khác repository bị bỏ qua, không dùng làm
-PASS/reservation. Không chạy Full CI chỉ để migration.
-
-Tạo fine-grained token bằng tài khoản isbase64, chỉ myapp: Contents read và Actions
-read/write. Thay token bằng editor tại /www/server/app-update/github-token, mode 600;
-không sao chép/in token, không thêm vào source/.env. Token cũ không tự có quyền repo mới.
 Nếu muốn deploy tự động, cấu hình SERVER_HOST, SERVER_USER, SERVER_PORT và
 SERVER_SSH_KEY tại Actions secrets repository mới theo phần 7.1. Secret cũ không thể
 đọc ngược bằng API để copy; nhập lại giá trị từ nguồn quản trị hoặc dùng khóa mới.
@@ -1191,9 +1111,9 @@ Deploy đồng bộ admin-assistant-actions.php/status.php/update-agent.php qua 
 
 Cấu hình tại /admin?tab=core&coreTab=assistant, mặc định tắt. API key mã hóa bằng TOTP_ENCRYPTION_KEY hiện có; giữ khóa này và Mongo khi chuyển VPS/restore. Không cần Docker socket, service mới hoặc public port. Deploy đồng bộ admin-assistant-status.php và update-agent.php vào forced-command host agent; assistant-status chỉ đọc tên/image/trạng thái 30 container, timeout 6s. Chỉ gửi dữ liệu chẩn đoán đã chọn; OpenAI API cần key/model access/billing. Xem docs/ADMIN_AI_ASSISTANT.md.
 
-## TTS cùng máy QuangIT — 2026-10-11
+## TTS cùng máy ISMD5 — 2026-10-11
 
-Theo yêu cầu chuyển TTS từ VPS2 sang VPS1, dùng Compose riêng tại /opt/quangit-tts trên VPS1; giữ core 1.50.10 / addon 1.2.1. URL app giữ http://host.docker.internal:18988 nhưng đích là container local bind Docker gateway, thay SSH tunnel. Hướng dẫn tài nguyên, chuyển queue nhất quán và rollback: [docs/TTS_VPS1.md](docs/TTS_VPS1.md). R8/HA giữ PAUSED; không Full CI.
+Theo yêu cầu chuyển TTS từ VPS2 sang VPS1, dùng Compose riêng tại /opt/ismd5-tts trên VPS1; giữ core 1.50.10 / addon 1.2.1. URL app giữ http://host.docker.internal:18988 nhưng đích là container local bind Docker gateway, thay SSH tunnel. Hướng dẫn tài nguyên, chuyển queue nhất quán và rollback: [docs/TTS_VPS1.md](docs/TTS_VPS1.md). R8/HA giữ PAUSED; không Full CI.
 
 ## API Key cho addon và Kokoro 1.1.0 — core 1.50.8, 2026-10-11
 
@@ -1201,7 +1121,7 @@ Addon gateway dùng chung API Key hash sẵn có, scope addons.invoke; không th
 
 ## Kokoro-Vietnamese / AI Voice Studio — core 1.50.7, 2026-10-11
 
-TTS chạy riêng bằng Docker trên VPS2 (CPU/ONNX, private loopback 8888). Khi cài addon AI Voice Studio, cấu hình KOKORO_VI_URL/KOKORO_VI_TOKEN trong .env của QuangIT, dùng SSH tunnel từ VPS1; giữ token, model cache và known_hosts khi chuyển máy. Xem [docs/KOKORO_TTS_VPS2.md](docs/KOKORO_TTS_VPS2.md) về cài mới, rollback, private bridge và smoke. Không công khai API 8888. Chưa bật addon production khi chưa đủ Fast CI, bridge/health và exact-SHA. Không chạy Full CI, R8 không liên quan.
+TTS chạy riêng bằng Docker trên VPS2 (CPU/ONNX, private loopback 8888). Khi cài addon AI Voice Studio, cấu hình KOKORO_VI_URL/KOKORO_VI_TOKEN trong .env của ISMD5, dùng SSH tunnel từ VPS1; giữ token, model cache và known_hosts khi chuyển máy. Xem [docs/KOKORO_TTS_VPS2.md](docs/KOKORO_TTS_VPS2.md) về cài mới, rollback, private bridge và smoke. Không công khai API 8888. Chưa bật addon production khi chưa đủ Fast CI, bridge/health và exact-SHA. Không chạy Full CI, R8 không liên quan.
 
 ## Thông báo template / dịch tự động — core 1.50.3, 2026-10-10
 
@@ -1219,7 +1139,7 @@ Không thêm env/service/volume/dependency hoặc migration. Giữ Config/Notifi
 
 Optional OSINT CLI containers are deployed separately from core, with no public ports or Docker socket. See [docs/OSINT_ADDONS.md](docs/OSINT_ADDONS.md) for key/network/resource configuration and Epieos API limitations. Preserve the worker key when moving VPS; addon encrypted credentials still need the core TOTP_ENCRYPTION_KEY. Workers and the four upstream tools have their own licenses; source URLs/version pins are in ops/osint/Dockerfile.*.
 
-# Cài đặt và chuyển QuangIT sang VPS mới
+# Cài đặt và chuyển ISMD5 sang VPS mới
 
 ## R8 LB-A — core 1.48.0
 
@@ -1256,7 +1176,7 @@ Hướng dẫn cấu hình token và sử dụng nút: [CAUHINHFULLCI.MD](docs/C
 
 Khi Full CI FAIL, thẻ CI hiển thị job và bước thất bại, lý do thất bại/hết thời gian/hủy và link log của job. Chi tiết gắn đúng lượt chạy và lần chạy lại (attempt), không mượn lỗi cũ. Nếu GitHub chưa trả được bước lỗi, giữ kết quả FAIL và hướng dẫn mở log. Nội dung exception và stack trace đầy đủ xem trong log GitHub; không tải raw log vào ứng dụng.
 
-Hệ thống nâng cao → Quản lý cập nhật → Chạy Full CI kiểm SHA đang chạy, không deploy. Cần updater SSH theo phần 7 và host token GitHub fine-grained cho repository isbase64/myapp, quyền Actions đọc/ghi (Contents đọc để updater kiểm version). Dùng trình soạn thảo lưu token tại /www/server/app-update/github-token, chmod 600; không nhập token vào shell history, Git hoặc .env của container. Nếu đang dùng UPDATE_GITHUB_TOKEN_FILE, giữ đường dẫn đó trong môi trường host forced-command.
+Hệ thống nâng cao → Quản lý cập nhật → Chạy Full CI kiểm SHA đang chạy, không deploy. Cần updater SSH theo phần 7 và GitHub App hoặc token của host cấp cho repo đã chọn, quyền Actions đọc/ghi (Contents đọc để updater kiểm version). Dùng trình soạn thảo lưu token tại /www/server/app-update/github-token, chmod 600; không nhập token vào shell history, Git hoặc .env của container. Nếu đang dùng UPDATE_GITHUB_TOKEN_FILE, giữ đường dẫn đó trong môi trường host forced-command.
 
 Thiếu token thì nút báo chưa cấu hình; link Mở GitHub Actions vẫn dùng được khi đăng nhập GitHub. Chỉ token Actions đọc không đủ để dispatch. Trạng thái Requested/Unknown/Skipped không phải PASS; chứng nhận release phải qua recorder xác minh đúng SHA. deploy.sh đồng bộ system-ci.php và verify-release-evidence.php vào host runtime; không mount Docker socket hoặc GitHub token vào app. Trạng thái tự đẩy qua Socket.IO khi CI đang chạy và trang đang mở; có nút cập nhật thủ công.
 
@@ -1271,7 +1191,7 @@ Thiếu token thì nút báo chưa cấu hình; link Mở GitHub Actions vẫn d
 - Deploy thường không gọi Full CI. Health/readiness có thể PASS khi certification awaiting_evidence; không mượn evidence SHA cũ. Không có lịch Full CI tự động.
 
 
-Đây là hướng dẫn cài **hệ thống lõi QuangIT** từ repository [isbase64/myapp](https://github.com/isbase64/myapp). Addon được cài riêng sau khi hệ thống hoạt động.
+Đây là hướng dẫn cài **hệ thống lõi ISMD5** từ repository đã chọn. Có thể dùng bộ cài Standalone đã ký để cài độc lập mà không cần kết nối GitHub App. Addon được cài riêng sau khi hệ thống hoạt động.
 
 **Đối chiếu R3 recovery operations và CI cadence:** 2026-10-08, core **1.42.2** (các bước nền giữ cấu hình Node/Mongo/Redis hiện có). Cấu hình chuẩn: Node.js 22 trong Docker, MongoDB 8, Redis 8, Docker Compose v2 và Nginx/aaPanel phía trước ứng dụng.
 
@@ -1311,7 +1231,7 @@ Quy trình này dành cho bản cài mới từ source. Với VPS đang chuyển
 | VPS | Khuyến nghị Ubuntu 24.04 LTS hoặc 22.04 LTS, x86_64 có AVX đáp ứng yêu cầu MongoDB 8, 2 vCPU, RAM 4 GB, SSD 30 GB trở lên. Đây là mức khởi điểm, tăng theo dữ liệu/lưu lượng; cần thêm dung lượng để giữ backup và build image. |
 | Quyền máy chủ | SSH bằng root hoặc tài khoản sudo; biết cổng SSH thực tế. |
 | Tên miền | Ví dụ `quangit.pro`, quyền chỉnh DNS và cấp chứng chỉ HTTPS. |
-| GitHub | Quyền đọc repository riêng tư `isbase64/myapp` và thêm Deploy key. Quyền quản lý Actions secrets nếu bật triển khai tự động. |
+| GitHub | Quyền đọc repo được chọn. Với repo private, xác thực Git bằng khóa triển khai hoặc cơ chế được cấp quyền. Quyền quản lý Actions secrets nếu bật triển khai tự động. |
 | Email | SMTP và địa chỉ gửi nếu dùng xác minh email, quên mật khẩu hoặc mã phê duyệt đăng nhập. |
 | Khi chuyển VPS | Backup MongoDB, các volume file, `.env` cũ, commit đang chạy và phương án quay lại VPS cũ. |
 
@@ -1359,8 +1279,8 @@ Repository riêng tư cần xác thực. Cách đề xuất: tạo **Deploy key 
 
 ```bash
 install -d -m 0700 /root/.ssh
-ssh-keygen -t ed25519 -C "quangit-vps-github" -f /root/.ssh/quangit_github -N ""
-cat /root/.ssh/quangit_github.pub
+ssh-keygen -t ed25519 -C "ismd5-vps-github" -f /root/.ssh/ismd5_github -N ""
+cat /root/.ssh/ismd5_github.pub
 ```
 
 Chạy bước tạo khóa một lần; nếu file đã tồn tại, kiểm tra và dùng khóa hiện có thay vì ghi đè. Thêm **khóa công khai** vừa in vào GitHub → repository → **Settings → Deploy keys → Add deploy key**, không chọn quyền ghi.
@@ -1368,23 +1288,24 @@ Chạy bước tạo khóa một lần; nếu file đã tồn tại, kiểm tra 
 Mở `nano /root/.ssh/config`, thêm cấu hình SSH sau và giữ các cấu hình khác nếu đã có:
 
 ```sshconfig
-Host github-quangit
+Host github-ismd5
     HostName github.com
     User git
-    IdentityFile /root/.ssh/quangit_github
+    IdentityFile /root/.ssh/ismd5_github
     IdentitiesOnly yes
 ```
 
 ```bash
 chmod 600 /root/.ssh/config
-ssh -T git@github-quangit
+ssh -T git@github-ismd5
 ```
 
 Lần đầu kết nối, đối chiếu fingerprint với [khóa SSH GitHub chính thức](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/githubs-ssh-key-fingerprints). Thông báo “successfully authenticated, but GitHub does not provide shell access” là thành công; lệnh này có thể trả mã thoát 1.
 
 ```bash
 install -d -m 0755 /www/wwwroot
-git clone git@github-quangit:isbase64/myapp.git /www/wwwroot/quangit.pro
+# GITHUB_REPOSITORY là tên đầy đủ do GitHub trả về khi chọn repo.
+git clone "git@github-ismd5:${GITHUB_REPOSITORY:?Chưa chọn repository}.git" /www/wwwroot/quangit.pro
 cd /www/wwwroot/quangit.pro
 git switch main
 git rev-parse HEAD
@@ -1426,7 +1347,7 @@ Các giá trị phải đúng:
 | Biến | Giá trị/cách dùng |
 | --- | --- |
 | `MONGO_URI` | Giữ `mongodb://mongodb:27017/app` khi dùng MongoDB trong Compose. `mongodb` là tên service, không dùng `localhost` trong container app. |
-| `APP_NAME` | Tên hệ thống, ví dụ `QuangIT`. |
+| `APP_NAME` | Tên hệ thống, ví dụ `ISMD5`. |
 | `APP_URL` | URL HTTPS chính xác sẽ truy cập, ví dụ `https://quangit.pro`; không thêm đường dẫn. Origin này dùng cho passkey và liên kết hệ thống. |
 | `JWT_SECRET` | Khóa ngẫu nhiên riêng của hệ thống, tối thiểu 32 ký tự; đoạn Python đã sinh 48 byte dưới dạng hex. |
 | `TOTP_ENCRYPTION_KEY` | Đúng 64 ký tự hex (32 byte); đoạn Python đã sinh. Lưu bản sao an toàn cùng backup. |
@@ -1468,10 +1389,10 @@ docker run --rm \
   --mount "type=bind,src=$(pwd),dst=/workspace" \
   --workdir /workspace \
   --env NODE_ENV=test \
-  --env MONGO_URI=mongodb://127.0.0.1:27017/quangit_release_check \
+  --env MONGO_URI=mongodb://127.0.0.1:27017/ismd5_release_check \
   --env JWT_SECRET="$(openssl rand -hex 48)" \
   --env TOTP_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
-  --env APP_NAME="QuangIT release check" \
+  --env APP_NAME="ISMD5 release check" \
   --env APP_URL=http://localhost:3000 \
   node:22 sh -ec 'npm ci --ignore-scripts && npm run release:check'
 ```
@@ -1505,13 +1426,13 @@ Hai endpoint phải trả HTTP 200. Trước khi có admin, trang chính chuyể
 - Cấu hình hiện tại tin đúng một lớp reverse proxy (Nginx); nếu thêm CDN/proxy khác, phải đối chiếu lại chuỗi proxy/IP client.
 - **Giới hạn truy cập theo IP của bạn cho tới khi tạo xong admin đầu tiên**, vì `/setup` trên database rỗng cho phép tạo chủ hệ thống.
 
-**Nếu dùng aaPanel:** tạo website cho tên miền, cấp SSL và bật chuyển HTTP sang HTTPS. Thêm reverse proxy theo [mẫu Nginx](deploy/nginx.quangit.conf.example) vào vhost aaPanel. Thêm `client_max_body_size 20m;` ở cấp `server` nếu cần tải nội dung ảnh; thêm tạm `allow IP_CUA_BAN; deny all;` trong location proxy. Kiểm tra và reload Nginx bằng aaPanel.
+**Nếu dùng aaPanel:** tạo website cho tên miền, cấp SSL và bật chuyển HTTP sang HTTPS. Thêm reverse proxy theo [mẫu Nginx](deploy/nginx.ismd5.conf.example) vào vhost aaPanel. Thêm `client_max_body_size 20m;` ở cấp `server` nếu cần tải nội dung ảnh; thêm tạm `allow IP_CUA_BAN; deny all;` trong location proxy. Kiểm tra và reload Nginx bằng aaPanel.
 
 **Nếu dùng Nginx độc lập trên Ubuntu:** bỏ qua phần này khi đã dùng Nginx aaPanel.
 
 ```bash
 apt-get install -y nginx certbot python3-certbot-nginx
-nano /etc/nginx/sites-available/quangit
+nano /etc/nginx/sites-available/ismd5
 ```
 
 Mẫu HTTP ban đầu; thay tên miền và `203.0.113.20` bằng IP công khai của máy bạn đang dùng để truy cập:
@@ -1540,7 +1461,7 @@ server {
 ```
 
 ```bash
-ln -s /etc/nginx/sites-available/quangit /etc/nginx/sites-enabled/quangit
+ln -s /etc/nginx/sites-available/ismd5 /etc/nginx/sites-enabled/ismd5
 nginx -t
 systemctl reload nginx
 certbot --nginx -d quangit.pro --redirect
@@ -1606,7 +1527,7 @@ done
 install -m 0600 deploy/Dockerfile.fleet-storage /www/server/app-update/fleet-storage.Dockerfile
 install -m 0700 deploy.sh /www/server/app-update/deploy.sh
 
-ssh-keygen -t ed25519 -C "quangit-internal-updater" \
+ssh-keygen -t ed25519 -C "ismd5-internal-updater" \
   -f /www/server/app-update/id_ed25519 -N ""
 
 install -d -m 0700 /root/.ssh
@@ -1623,7 +1544,7 @@ chmod 0400 /www/server/app-update/id_ed25519
 ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub -E sha256
 ```
 
-Cập nhật/rollback thủ công còn cần kiểm tra workflow **CI** (`ci.yml`, hiện là kiểm tra nhanh) cho đúng commit trong repository riêng tư. Tạo GitHub fine-grained token chỉ đọc repository `isbase64/myapp`, quyền **Actions: read** và **Contents: read**; lưu bằng trình soạn thảo vào `/www/server/app-update/github-token`, rồi `chmod 600 /www/server/app-update/github-token`. Token nằm trên host, không mount vào container app, không đưa vào `.env`, shell history hoặc Git. Giữ token còn hiệu lực; agent chặn cập nhật nếu thiếu token, GitHub không truy cập được hoặc CI chưa pass. GitHub Actions tự động truyền SHA đã được xác nhận nên không cần token host này. Có thể đổi đường dẫn bằng `UPDATE_GITHUB_TOKEN_FILE` trong môi trường **host agent**.
+Cập nhật/rollback thủ công còn cần kiểm tra workflow **CI** (`ci.yml`, hiện là kiểm tra nhanh) cho đúng commit trong repository đã chọn. Ưu tiên GitHub App. Nếu dùng kết nối cũ trên host thì cấp token cho chính repository này với quyền **Actions: read** và **Contents: read**; lưu bằng trình soạn thảo vào `/www/server/app-update/github-token`, rồi `chmod 600 /www/server/app-update/github-token`. Token nằm trên host, không mount vào container app, không đưa vào `.env`, shell history hoặc Git. Giữ token còn hiệu lực; agent chặn cập nhật nếu thiếu token, GitHub không truy cập được hoặc CI chưa pass. GitHub Actions tự động truyền SHA đã được xác nhận nên không cần token host này. Có thể đổi đường dẫn bằng `UPDATE_GITHUB_TOKEN_FILE` trong môi trường **host agent**.
 
 Không tạo lại/ghi đè khóa nếu đã có updater. Nếu PHP ở đường dẫn khác `/usr/bin/php`, sửa đường dẫn forced-command cho đúng.
 
@@ -1663,10 +1584,10 @@ git fetch origin main
 
 (
   set -e
-  QUANGIT_DEPLOY_SCRIPT="$(mktemp /tmp/quangit-deploy.XXXXXX)"
-  trap 'rm -f "$QUANGIT_DEPLOY_SCRIPT"' EXIT
-  git show origin/main:deploy.sh > "$QUANGIT_DEPLOY_SCRIPT"
-  bash "$QUANGIT_DEPLOY_SCRIPT"
+  ISMD5_DEPLOY_SCRIPT="$(mktemp /tmp/ismd5-deploy.XXXXXX)"
+  trap 'rm -f "$ISMD5_DEPLOY_SCRIPT"' EXIT
+  git show origin/main:deploy.sh > "$ISMD5_DEPLOY_SCRIPT"
+  bash "$ISMD5_DEPLOY_SCRIPT"
 )
 ```
 
@@ -1721,22 +1642,22 @@ Các lệnh giả định DB tên **`app`** như `.env.example`. Nếu đang dù
 set -euo pipefail
 cd /www/wwwroot/quangit.pro
 umask 077
-QUANGIT_BACKUP_DIR="/root/quangit-migration-$(date -u +%Y%m%d-%H%M%S)"
-install -d -m 0700 "$QUANGIT_BACKUP_DIR"
-git rev-parse HEAD > "$QUANGIT_BACKUP_DIR/source-commit.txt"
-cp .env "$QUANGIT_BACKUP_DIR/.env"
-chmod 600 "$QUANGIT_BACKUP_DIR/.env"
+ISMD5_BACKUP_DIR="/root/ismd5-migration-$(date -u +%Y%m%d-%H%M%S)"
+install -d -m 0700 "$ISMD5_BACKUP_DIR"
+git rev-parse HEAD > "$ISMD5_BACKUP_DIR/source-commit.txt"
+cp .env "$ISMD5_BACKUP_DIR/.env"
+chmod 600 "$ISMD5_BACKUP_DIR/.env"
 
 docker compose stop app
 docker compose exec -T mongodb mongodump \
-  --db app --archive --gzip > "$QUANGIT_BACKUP_DIR/mongodb.archive.gz"
+  --db app --archive --gzip > "$ISMD5_BACKUP_DIR/mongodb.archive.gz"
 
 docker compose run --rm -T --no-deps --user 0 --entrypoint tar app \
   -czf - -C /app backups public/uploads/avatars public/uploads/site \
-  public/custom addon-data > "$QUANGIT_BACKUP_DIR/files.tar.gz"
+  public/custom addon-data > "$ISMD5_BACKUP_DIR/files.tar.gz"
 
 (
-  cd "$QUANGIT_BACKUP_DIR"
+  cd "$ISMD5_BACKUP_DIR"
   sha256sum .env source-commit.txt mongodb.archive.gz files.tar.gz > SHA256SUMS
   sha256sum -c SHA256SUMS
 )
@@ -1747,8 +1668,8 @@ Chỉ tiếp tục nếu tất cả lệnh sao lưu thành công; không dùng a
 Chuyển thư mục qua SSH, thay địa chỉ VPS mới:
 
 ```bash
-QUANGIT_NEW_VPS="root@203.0.113.10"
-scp -r "$QUANGIT_BACKUP_DIR" "$QUANGIT_NEW_VPS:/root/"
+ISMD5_NEW_VPS="root@203.0.113.10"
+scp -r "$ISMD5_BACKUP_DIR" "$ISMD5_NEW_VPS:/root/"
 ```
 
 Dùng `scp -P CONG_SSH` nếu cổng khác 22. Để app cũ dừng trong suốt quá trình chuyển; chạy đồng thời hai bản app trên hai DB riêng có thể tạo dữ liệu lệch và tác vụ trùng.
@@ -1762,16 +1683,16 @@ Nếu máy cũ không có quyền SSH trực tiếp sang máy mới, dùng máy 
 ```bash
 set -euo pipefail
 cd /www/wwwroot/quangit.pro
-QUANGIT_BACKUP_DIR="/root/quangit-migration-YYYYMMDD-HHMMSS"
+ISMD5_BACKUP_DIR="/root/ismd5-migration-YYYYMMDD-HHMMSS"
 (
-  cd "$QUANGIT_BACKUP_DIR"
+  cd "$ISMD5_BACKUP_DIR"
   sha256sum -c SHA256SUMS
 )
 
 git fetch origin main --tags
-QUANGIT_SOURCE_COMMIT="$(cat "$QUANGIT_BACKUP_DIR/source-commit.txt")"
-git checkout --detach "$QUANGIT_SOURCE_COMMIT"
-install -m 0600 "$QUANGIT_BACKUP_DIR/.env" .env
+ISMD5_SOURCE_COMMIT="$(cat "$ISMD5_BACKUP_DIR/source-commit.txt")"
+git checkout --detach "$ISMD5_SOURCE_COMMIT"
+install -m 0600 "$ISMD5_BACKUP_DIR/.env" .env
 nano .env
 ```
 
@@ -1800,10 +1721,10 @@ Chờ MongoDB `healthy` và lệnh ping trả `1` rồi khôi phục. Luồng n�
 ```bash
 docker compose exec -T mongodb mongorestore \
   --archive --gzip --drop --nsInclude='app.*' \
-  < "$QUANGIT_BACKUP_DIR/mongodb.archive.gz"
+  < "$ISMD5_BACKUP_DIR/mongodb.archive.gz"
 
 docker compose run --rm -T --no-deps --user 0 --entrypoint tar app \
-  -xzf - -C /app < "$QUANGIT_BACKUP_DIR/files.tar.gz"
+  -xzf - -C /app < "$ISMD5_BACKUP_DIR/files.tar.gz"
 
 # Sửa quyền ghi file bằng service có sẵn rồi mới chạy app.
 docker compose run --rm --no-deps addon-permissions
@@ -1937,7 +1858,7 @@ Các nguồn phải đối chiếu:
 - [.env.example](.env.example), [kiểm tra env](services/env.js): cấu hình bắt buộc và định dạng khóa.
 - [setup](services/setup.js), [backup/restore](services/backup.js), [passkey](docs/PASSKEYS.md): khởi tạo, dữ liệu và yêu cầu xác thực.
 - [deploy.sh](deploy.sh), [update-agent.php](scripts/update-agent.php), [workflow triển khai](.github/workflows/deploy.yml), [CI nhanh](.github/workflows/ci.yml), [Full CI](.github/workflows/full-ci.yml): cập nhật, rollback và kiểm tra bắt buộc.
-- [mẫu Nginx](deploy/nginx.quangit.conf.example), [RELEASE.md](RELEASE.md): proxy và quy trình phát hành.
+- [mẫu Nginx](deploy/nginx.ismd5.conf.example), [RELEASE.md](RELEASE.md): proxy và quy trình phát hành.
 
 Không đưa cấu hình bí mật thực tế vào tài liệu. Các hướng dẫn phase/migration cũ là lịch sử; dùng file này làm điểm bắt đầu cho cài VPS mới.
 
@@ -2247,13 +2168,13 @@ A prepared fleet profile follows each successful primary deploy even before firs
 
 Adding a managed VPS automatically adds it to Overview's environment-scoped node selector. No second host registration or key installation is needed. Initial telemetry can be unavailable until bootstrap and the approved helper update complete; ongoing samples use the shared60-second host collector, not viewer polling. Registration/name/removal events invalidate the Overview catalog for the next shared5-second update. Completed deregistration removes the row; pending cleanup is not reported as removal.
 
-The existing pinned managed SSH transport accepts a bounded read-only `quangit-fleet snapshot` action outside the provisioning fence. The approved helper artifact now includes `admin-operations-agent.php` and reuses its sanitized host collector with heavy attribution disabled. This does not expose capacity/cleanup/source mutations through the fleet key. Manual Capacity Center credentials, actions and fixed history slots retain their existing contract; automatically discovered VPS rows do not consume or overwrite those slots.
+The existing pinned managed SSH transport accepts a bounded read-only `ismd5-fleet snapshot` action outside the provisioning fence. The approved helper artifact now includes `admin-operations-agent.php` and reuses its sanitized host collector with heavy attribution disabled. This does not expose capacity/cleanup/source mutations through the fleet key. Manual Capacity Center credentials, actions and fixed history slots retain their existing contract; automatically discovered VPS rows do not consume or overwrite those slots.
 
 Only the primary/standalone host starts the fleet host collector; managed app peers do not duplicate SSH telemetry. Collector ticks coalesce into one run, preserving the two-connection bound even if a fleet pass exceeds its interval.
 
 Managed helper upgrades use two idempotent passes under the same artifact SHA/config/fence: the installed helper updates the entrypoint, then the freshly installed helper reconciles its complete companion manifest. This delivers telemetry to previously enrolled nodes without a manual helper copy or second rebuild. Artifact integrity, cancellation and admission guards remain unchanged.
 
-## QuangIT Standalone Phase 12 publication audit — 2026-11-04
+## ISMD5 Standalone Phase 12 publication audit — 2026-11-04
 
 The Draft PR includes a read-only offline Ed25519 sealed release verifier and opt-in online GHCR/Docker Hub digest+linux/amd64 inspection. No URL, GitHub Release, Docker image build or VPS changes; not production-certified. VPS3 deleted, VPS1/2/Fleet untouched. See standalone-installer/PUBLICATION_AUDIT.md.
 ## Standalone Installer Draft follow-up — 2026-11-04
@@ -2369,11 +2290,11 @@ phát hành tương ứng. Gói cục bộ có quy trình xác minh riêng trư�
 image; Fleet vẫn phát hành theo quy trình đã cấp quyền cho cụm.
 ## GitHub App và danh tính CI — 01/12/2026
 
-Hệ thống nâng cao → GitHub → Cấu hình GitHub → GitHub App áp dụng cấu hình vault và đồng bộ biến repository `QUANGIT_EDITOR_APP_IDENTITY` chứa App ID, bot ID/login, repository ID và revision công khai. Workflows lấy biến từ `vars`; không đặt nó từ PR input. Không có biến thì dùng bot legacy đã ghim, biến không hợp lệ chặn App PR. Không sửa biến để bỏ qua xác minh. Mất phản hồi khi áp dụng/khôi phục giữ dấu tác vụ trong vault và chặn dùng credential cho tới khi form tiếp tục đúng operation ID và xác minh lại biến. Giữ nguyên các gate CI, Lab, Fleet và Production. Chi tiết: `docs/GITHUB_APP_MANAGEMENT.md`.
+Hệ thống nâng cao → GitHub → Cấu hình GitHub → GitHub App áp dụng cấu hình vault và đồng bộ biến repository `ISMD5_EDITOR_APP_IDENTITY` chứa App ID, bot ID/login, repository ID và revision công khai. Workflows lấy biến từ `vars`; không đặt nó từ PR input. Không có biến thì dùng bot legacy đã ghim, biến không hợp lệ chặn App PR. Không sửa biến để bỏ qua xác minh. Mất phản hồi khi áp dụng/khôi phục giữ dấu tác vụ trong vault và chặn dùng credential cho tới khi form tiếp tục đúng operation ID và xác minh lại biến. Giữ nguyên các gate CI, Lab, Fleet và Production. Chi tiết: `docs/GITHUB_APP_MANAGEMENT.md`.
 
 ## Nhật ký bổ sung của Trung tâm tác vụ
 
-Xem cấu hình vùng lưu trữ, khóa ký và kiểm tra biên nhận ghi tại [Trung tâm tác vụ](docs/unified-task-center/architecture.md#durable-journal-trust-boundary). Trên AWS source runtime, hợp đồng Compose chấp nhận cấu hình này cho cả `app` và `vps-manager`. Mount `/var/lib/quangit-task-journal/events` vào `/run/quangit-task-journal` ở chế độ đọc/ghi. Mount tệp khóa riêng `/var/lib/quangit-task-journal/hmac-key` ở chế độ chỉ đọc tại `/run/secrets/task_journal_hmac_key`. Ba biến môi trường tương ứng là `TASK_JOURNAL_PATH=/run/quangit-task-journal/intents.ndjson`, `TASK_JOURNAL_HMAC_KEY_FILE=/run/secrets/task_journal_hmac_key` và `TASK_JOURNAL_EXTERNAL_VOLUME=true`. Tạo thư mục dữ liệu 0700 với UID của runtime và khóa ngẫu nhiên đọc được bởi runtime trước khi gắn. Lưu bản Compose trước khi áp dụng. Sau khi phiên bản hỗ trợ đã qua các cổng phát hành, xác minh hợp đồng và chỉ tái tạo hai dịch vụ ghi bằng đúng image đang chạy. Kiểm tra readiness và biên nhận nhật ký. Nếu khôi phục cấu hình, giữ lại nhật ký và khóa ký trên host.
+Xem cấu hình vùng lưu trữ, khóa ký và kiểm tra biên nhận ghi tại [Trung tâm tác vụ](docs/unified-task-center/architecture.md#durable-journal-trust-boundary). Trên AWS source runtime, hợp đồng Compose chấp nhận cấu hình này cho cả `app` và `vps-manager`. Mount `/var/lib/ismd5-task-journal/events` vào `/run/ismd5-task-journal` ở chế độ đọc/ghi. Mount tệp khóa riêng `/var/lib/ismd5-task-journal/hmac-key` ở chế độ chỉ đọc tại `/run/secrets/task_journal_hmac_key`. Ba biến môi trường tương ứng là `TASK_JOURNAL_PATH=/run/ismd5-task-journal/intents.ndjson`, `TASK_JOURNAL_HMAC_KEY_FILE=/run/secrets/task_journal_hmac_key` và `TASK_JOURNAL_EXTERNAL_VOLUME=true`. Tạo thư mục dữ liệu 0700 với UID của runtime và khóa ngẫu nhiên đọc được bởi runtime trước khi gắn. Lưu bản Compose trước khi áp dụng. Sau khi phiên bản hỗ trợ đã qua các cổng phát hành, xác minh hợp đồng và chỉ tái tạo hai dịch vụ ghi bằng đúng image đang chạy. Kiểm tra readiness và biên nhận nhật ký. Nếu khôi phục cấu hình, giữ lại nhật ký và khóa ký trên host.
 
 
 ## Website Crawler Chromium
@@ -2392,8 +2313,8 @@ Addon Website Crawler 1.3.0 có chế độ render Chromium tùy chọn. HTTP l�
 
 Tác vụ từ chối bản ghi DNS hoặc tệp cấu hình đang thuộc quy trình khác. Hộp thoại cập nhật theo từng bước và đóng sau khi máy chủ xác nhận tài khoản đã có quyền mở phiên. Khi một bước thất bại, xem bước được đánh dấu lỗi trước khi thử lại. Kiểm tra HTTPS thử lại các lỗi kết nối ngắn khi Nginx hoặc gateway vừa nạp cấu hình. Với cài đặt tự động, các tài khoản được cấp lưu ở `/www/backup/app-updates/admin-operations/editor-preview-managed.json`. Để ngừng cấp phiên mới, bỏ tài khoản khỏi tệp này sau khi đã dừng phiên; giữ nguyên cấu hình DNS và chứng chỉ nếu còn người dùng.
 
-Tính năng mặc định tắt. Triển khai mã qua CI/CD, VPS Lab, Fleet và Production như các thay đổi core khác. Sau nghiệm thu Lab, chuẩn bị một vhost HTTPS riêng và cài mẫu `deploy/quangit-code-editor-preview-gateway.service.example` cùng `deploy/nginx.code-editor-preview.conf.example`. Cổng gateway chỉ lắng nghe `127.0.0.1:3417`, gọi app chính qua cổng loopback 3000. Giữ cổng Docker của preview trong mạng riêng.
+Tính năng mặc định tắt. Triển khai mã qua CI/CD, VPS Lab, Fleet và Production như các thay đổi core khác. Sau nghiệm thu Lab, chuẩn bị một vhost HTTPS riêng và cài mẫu `deploy/ismd5-code-editor-preview-gateway.service.example` cùng `deploy/nginx.code-editor-preview.conf.example`. Cổng gateway chỉ lắng nghe `127.0.0.1:3417`, gọi app chính qua cổng loopback 3000. Giữ cổng Docker của preview trong mạng riêng.
 
-Trong cấu hình environment của app chính, đặt `CODE_EDITOR_PREVIEW_ORIGIN` là origin preview, và dùng cùng giá trị `editorPreviewOrigin` ở cấu hình host. Cấu hình môi trường systemd tại `/etc/quangit/code-editor-preview.env` với `EDITOR_PREVIEW_ORIGIN` trùng origin preview và `EDITOR_PREVIEW_ADMIN_ORIGIN` là origin Admin chính. Gateway code được cài cùng nhóm helper, systemd đọc entrypoint qua LoadCredential để tránh mở quyền thư mục host. Tắt cache CDN cho vhost preview. Cài hai mẫu `deploy/quangit-code-editor-preview-reaper.*.example` nếu host chưa có timer Private Staging. Dùng một timer cho cùng reaper; chạy `nginx -t`, kiểm thử dọn lease hết hạn và từ chối người truy cập chưa có vé trước khi bật `editorPreviewEnabled` cho tài khoản thử.
+Trong cấu hình environment của app chính, đặt `CODE_EDITOR_PREVIEW_ORIGIN` là origin preview, và dùng cùng giá trị `editorPreviewOrigin` ở cấu hình host. Cấu hình môi trường systemd tại `/etc/ismd5/code-editor-preview.env` với `EDITOR_PREVIEW_ORIGIN` trùng origin preview và `EDITOR_PREVIEW_ADMIN_ORIGIN` là origin Admin chính. Gateway code được cài cùng nhóm helper, systemd đọc entrypoint qua LoadCredential để tránh mở quyền thư mục host. Tắt cache CDN cho vhost preview. Cài hai mẫu `deploy/ismd5-code-editor-preview-reaper.*.example` nếu host chưa có timer Private Staging. Dùng một timer cho cùng reaper; chạy `nginx -t`, kiểm thử dọn lease hết hạn và từ chối người truy cập chưa có vé trước khi bật `editorPreviewEnabled` cho tài khoản thử.
 
 Khi đóng tính năng, dừng các phiên đang dùng từ Code Editor, tắt `editorPreviewEnabled` và dừng gateway, rồi gỡ vhost xem trước theo quy trình quản trị Nginx. Reaper dọn lease hết hạn theo nhãn. Với lỗi phát hành core, dùng quy trình rollback bản đã xác minh đang có.

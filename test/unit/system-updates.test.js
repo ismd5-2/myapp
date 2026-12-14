@@ -1,3 +1,4 @@
+require("../helpers/repository-env");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -71,25 +72,28 @@ test("system updater exposes only a strict forced-command SSH surface", () => {
   assert.equal(service.allowed("production-status"), true);
   assert.equal(service.allowed("production-setup-status"), true);
   assert.equal(service.allowed("production-deploy " + "a".repeat(40)), true);
-  assert.equal(service.allowed("production-setup stage issha4/myapp " + "a".repeat(32)), true);
-  const verifiedStage = "production-setup stage issha4/myapp " + "a".repeat(32) + " " + "b".repeat(24);
+  assert.equal(service.allowed("production-setup stage previous-user/widget " + "a".repeat(32)), true);
+  const verifiedStage = "production-setup stage previous-user/widget " + "a".repeat(32) + " " + "b".repeat(24);
   assert.equal(service.allowed(verifiedStage + " 12"), true);
   assert.equal(service.allowed(verifiedStage + " 0"), false);
   assert.equal(service.allowed(verifiedStage.replace(" stage ", " retry ") + " 12"), false);
-  const restore = "production-setup restore isha/myapp " + "a".repeat(32);
+  const restore = "production-setup restore earlier-org/widget " + "a".repeat(32);
   assert.equal(service.allowed(restore + " 0"), true);
   assert.equal(service.allowed(restore + " 123"), true);
   assert.equal(service.allowed(restore), false);
   assert.equal(service.allowed(restore + " 123;id"), false);
-  assert.equal(service.allowed("production-setup activate issha4/myapp QUANGIT_PROD_AAAAAAAAAAAAAAAA_"), true);
-  assert.equal(service.allowed("production-setup activate ismd5-2/myapp QUANGIT_PROD_PUBLIC_AAAAAAAAAAAAAAAA_"), true);
+  assert.equal(service.allowed("production-setup activate previous-user/widget ISMD5_PROD_AAAAAAAAAAAAAAAA_"), true);
   assert.equal(
-    service.allowed("production-setup retry issha4/myapp QUANGIT_PROD_AAAAAAAAAAAAAAAA_ " + "a".repeat(32)),
+    service.allowed("production-setup activate sample-team/widget ISMD5_PROD_PUBLIC_AAAAAAAAAAAAAAAA_"),
     true
   );
-  assert.equal(service.allowed("production-setup cancel issha4/myapp QUANGIT_PROD_AAAAAAAAAAAAAAAA_"), true);
-  assert.equal(service.allowed("production-setup activate issha4/myapp"), false);
-  assert.equal(service.allowed("production-setup stage issha4/myapp;id"), false);
+  assert.equal(
+    service.allowed("production-setup retry previous-user/widget ISMD5_PROD_AAAAAAAAAAAAAAAA_ " + "a".repeat(32)),
+    true
+  );
+  assert.equal(service.allowed("production-setup cancel previous-user/widget ISMD5_PROD_AAAAAAAAAAAAAAAA_"), true);
+  assert.equal(service.allowed("production-setup activate previous-user/widget"), false);
+  assert.equal(service.allowed("production-setup stage previous-user/widget;id"), false);
   assert.equal(service.allowed("rollback " + "a".repeat(40)), true);
   assert.equal(service.allowed("rollback-check " + "a".repeat(40)), true);
   assert.equal(service.allowed("rollback-check HEAD"), false);
@@ -228,7 +232,10 @@ test("connection workflow verifies repository scope and exact main before the SS
   assert.ok(validation, "workflow validation step is required");
   assert.match(workflow, /\npermissions:\n  contents: read\n\njobs:/);
   assert.match(workflow, /\n  verify:\n    needs: validate/);
-  assert.match(workflow, /\n  verify-isolated:\n    needs: validate[\s\S]+?environment: quangit-production-public\n/);
+  assert.match(
+    workflow,
+    /\n  verify-isolated:\n    needs: validate[\s\S]+?environment: .*'quangit-production-public' \|\| 'ismd5-production-public' \}\}\n/
+  );
   const fakeGh = `
     gh() {
       [[ "$1" == api && "$3" == --jq && "$#" == 4 ]] || return 2
@@ -243,7 +250,7 @@ test("connection workflow verifies repository scope and exact main before the SS
   const sha = "a".repeat(40);
   const repository = "example/approved-source";
   const scopedId = "76543210";
-  const legacyId = "1414460988";
+  const legacyId = "78102345";
   for (const privateRepo of [true, false]) {
     const scopedRepo = { id: Number(scopedId), full_name: repository, private: privateRepo };
     const branch = { name: "main", protected: true, commit: { sha } };
@@ -256,7 +263,7 @@ test("connection workflow verifies repository scope and exact main before the SS
       APPROVED_REPOSITORY_ID: scopedId,
       REQUESTED_REPOSITORY_ID: scopedId,
       PRIVATE_REPOSITORY: String(privateRepo),
-      CANDIDATE: "QUANGIT_PROD_" + (privateRepo ? "" : "PUBLIC_") + "A".repeat(16) + "_",
+      CANDIDATE: "ISMD5_PROD_" + (privateRepo ? "" : "PUBLIC_") + "A".repeat(16) + "_",
       GITHUB_SHA: sha,
       TARGET_SHA: sha,
       OPERATION_ID: "b".repeat(32),
@@ -274,7 +281,13 @@ test("connection workflow verifies repository scope and exact main before the SS
     const cases = [
       ["approved exact main", {}, true],
       ["legacy exact main", legacy, true],
-      ["unapproved repo", { APPROVED_REPOSITORY_ID: "", REQUESTED_REPOSITORY_ID: "" }, false],
+      ["GitHub identity without a manual pin", { APPROVED_REPOSITORY_ID: "", REQUESTED_REPOSITORY_ID: "" }, true],
+      ["App selection without a manual pin", { APPROVED_REPOSITORY_ID: "" }, true],
+      [
+        "wrong App selection without a manual pin",
+        { APPROVED_REPOSITORY_ID: "", REQUESTED_REPOSITORY_ID: legacyId },
+        false
+      ],
       ["missing requested ID", { REQUESTED_REPOSITORY_ID: "" }, false],
       ["wrong requested ID", { REQUESTED_REPOSITORY_ID: legacyId }, false],
       ["copied scope", { APPROVED_REPOSITORY_ID: legacyId }, false],
@@ -327,7 +340,7 @@ test("Production CI observer binds public and private evidence to the applied Ap
 
 test("production setup errors retain the failing detail without returning raw host diagnostics", () => {
   const service = require("../../services/systemUpdates");
-  const err = service.hostFailure("production-setup stage issha4/myapp", "private token", {
+  const err = service.hostFailure("production-setup stage previous-user/widget", "private token", {
     step: "write_server_ssh_key",
     reason: "github_permission_denied",
     httpStatus: 403
@@ -345,11 +358,11 @@ test("production setup errors retain the failing detail without returning raw ho
 test("production status keeps candidate checks when deployment history returns a repository redirect", () => {
   const { hostResponseFailed } = require("../../services/systemUpdates");
   const snapshot = {
-    repository: "old-owner/myapp",
+    repository: "old-owner/widget",
     runs: [],
     error: { step: "read_deploy", reason: "github_unreachable", httpStatus: 301 },
     setup: {
-      repository: "new-owner/myapp",
+      repository: "new-owner/widget",
       status: "checking",
       check: { status: "completed", conclusion: "success" }
     }
@@ -360,13 +373,13 @@ test("production status keeps candidate checks when deployment history returns a
   assert.equal(hostResponseFailed("production-status", { ...snapshot, failure: snapshot.error }, 0), true);
   assert.equal(hostResponseFailed("production-status", { ...snapshot, setup: undefined }, 0), true);
   assert.equal(hostResponseFailed("production-status", { error: "fatal" }, 0), true);
-  assert.equal(hostResponseFailed("production-setup activate new-owner/myapp", snapshot, 0), true);
-  assert.equal(hostResponseFailed("production-status", { repository: "new-owner/myapp" }, 0), false);
+  assert.equal(hostResponseFailed("production-setup activate new-owner/widget", snapshot, 0), true);
+  assert.equal(hostResponseFailed("production-status", { repository: "new-owner/widget" }, 0), false);
 });
 
-const oldRepository = "old-owner/myapp";
-const canonical = "new-owner/myapp";
-const candidateId = "QUANGIT_PROD_AAAAAAAAAAAAAAAA_";
+const oldRepository = "old-owner/widget";
+const canonical = "new-owner/widget";
+const candidateId = "ISMD5_PROD_AAAAAAAAAAAAAAAA_";
 const knownPinStep = "verify / Verify candidate production SSH key with host pin";
 
 function setupFixture(revision = 1, status = "verified_waiting_activation") {

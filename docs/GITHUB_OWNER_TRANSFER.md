@@ -1,5 +1,7 @@
 # Private repository ownership transfer — 2026-11-11
 
+> Historical record. Names, IDs and visibility below describe the installation at the time of the checks. For a new setup or transfer follow [the current GitHub App guide](ISMD5_REPOSITORY.md).
+
 The owner transferred **ismd5/myapp → isbase64/myapp**, retaining private visibility
 and repository ID **1414460988**. The connected account is `isbase64`, user
 ID341030988. Main before migration is `6020875e6ad8d50bbc88b88cd4b4cf74fc23b722`.
@@ -41,8 +43,8 @@ Phase16's three database volumes and all private signing/host keys are preserved
 ## Runner, package and quota checks
 
 - Existing runner registrations are repository-ID bound. Keep their accounts,
-  labels and role isolation: `quangit-runner` cannot access Docker/deploy keys;
-  `quangit-builder` is the separate Docker-privileged builder. Their old systemd
+  labels and role isolation: `ismd5-runner` cannot access Docker/deploy keys;
+  `ismd5-builder` is the separate Docker-privileged builder. Their old systemd
   service names and saved GitHub URL are historical identifiers, not grounds to
   delete or re-register working runners. Require actual successful scheduling.
 - GitHub repository secrets/variables travel with the repository, but owner-level
@@ -55,11 +57,11 @@ Phase16's three database volumes and all private signing/host keys are preserved
   [repository variables](https://github.com/isbase64/myapp/settings/variables/actions),
   [secrets](https://github.com/isbase64/myapp/settings/secrets/actions) and the new
   owner's Billing/Actions budget if a real job reports a configuration blocker.
-  Preserve `QUANGIT_STANDALONE_RELEASE_ENABLED=true` and existing reviewed release
+  Preserve `ISMD5_STANDALONE_RELEASE_ENABLED=true` and existing reviewed release
   controls. This migration does not dispatch a standalone release or rebuild b86.
 - GHCR packages do **not** move namespace automatically. Future regular image and
   cache publication uses `ghcr.io/isbase64/myapp`; future standalone releases use
-  `ghcr.io/isbase64/quangit-standalone`. Verify real push/private digest pull.
+  `ghcr.io/isbase64/ismd5-standalone`. Verify real push/private digest pull.
   The old certified regular rollback pair remains
   `b851379fa3f09b6f9eca0d05b477e61dd34b7aea` /
   `ghcr.io/ismd5/myapp@sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660`,
@@ -93,7 +95,7 @@ continue using the short-lived new-owner job token. Keep the old package private
 If the installed host verifier still reports `github_ci_unavailable` with the
 canonical new repository context, create a fine-grained token as `isbase64`,
 resource owner `isbase64`, selected repository `myapp`, Contents read and Actions
-read. Store it through repository Settings as **QUANGIT_UPDATE_GITHUB_TOKEN**;
+read. Store it through repository Settings as **ISMD5_UPDATE_GITHUB_TOKEN**;
 the source GitHub App cannot create Secrets. The credential check itself never
 dispatches Full CI. The existing owner-triggered Admin Full CI dispatch needs
 Actions read/write if that separate feature is used.

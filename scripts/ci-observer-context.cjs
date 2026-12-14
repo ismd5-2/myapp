@@ -66,10 +66,12 @@ function trustedPr(context, pr) {
     pr.head.ref &&
     (observerEditor(pr, context) ||
       (!/^editor\/[a-f0-9]{24}$/.test(pr.head.ref) &&
-        context.ownerType === "User" &&
         pr.user?.type === "User" &&
-        pr.user.id === context.ownerId &&
-        pr.user.login === context.repository.split("/")[0]))
+        require("./ci-repository.cjs").authorizedAuthor(pr, {
+          type: context.ownerType,
+          id: context.ownerId,
+          login: context.repository.split("/")[0]
+        })))
   );
 }
 

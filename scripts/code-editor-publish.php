@@ -30,7 +30,7 @@ final class EditorCommandError extends RuntimeException {
 }
 
 const EDITOR_LOG_LIMIT = 262144;
-const EDITOR_LOG_TRUNCATED = "QUANGIT_LOG_TRUNCATED\n";
+const EDITOR_LOG_TRUNCATED = "ISMD5_LOG_TRUNCATED\n";
 const EDITOR_LOG_KINDS = ['runner', 'checks', 'tests', 'build', 'rollout', 'push'];
 
 function editorRedactLog(string $line, bool &$inKey): string {
@@ -331,7 +331,7 @@ function editorCommitDetails(array $input): ?array {
     return ['commitMessage' => $title, 'commitDescription' => $body];
 }
 function editorCommit(string $tree, string $id, ?array $details): void {
-    $args = ['-c', 'user.name=QuangIT Code Editor', '-c', 'user.email=editor@localhost',
+    $args = ['-c', 'user.name=ISMD5 Code Editor', '-c', 'user.email=editor@localhost',
         'commit', '--cleanup=verbatim', '-m', $details['commitMessage'] ?? 'feat: publish editor changes ' . $id];
     if (($details['commitDescription'] ?? '') !== '') array_push($args, '-m', $details['commitDescription']);
     editorGit($args, $tree);
@@ -424,8 +424,8 @@ function editorPush(string $tree, string $id, string $repository, string $token)
         esac
     done
     [ "$protocol" = https ] && [ "$host" = github.com ] &&
-        [ "$path" = "$QUANGIT_EDITOR_GITHUB_PATH" ] || return 0
-    printf 'username=x-access-token\npassword=%s\n\n' "$QUANGIT_EDITOR_GITHUB_TOKEN"
+        [ "$path" = "$ISMD5_EDITOR_GITHUB_PATH" ] || return 0
+    printf 'username=x-access-token\npassword=%s\n\n' "$ISMD5_EDITOR_GITHUB_TOKEN"
 }; f
 CREDENTIAL;
     $environment = array_replace(getenv(), [
@@ -435,8 +435,8 @@ CREDENTIAL;
         'GIT_CONFIG_NOSYSTEM' => '1',
         'GIT_TRACE_CURL' => '0',
         'GIT_CURL_VERBOSE' => '0',
-        'QUANGIT_EDITOR_GITHUB_PATH' => $repository . '.git',
-        'QUANGIT_EDITOR_GITHUB_TOKEN' => $token,
+        'ISMD5_EDITOR_GITHUB_PATH' => $repository . '.git',
+        'ISMD5_EDITOR_GITHUB_TOKEN' => $token,
     ]);
     editorCommand(['git', '-c', 'core.hooksPath=/dev/null', '-c', 'credential.helper=',
         '-c', 'credential.helper=' . $helper, '-c', 'credential.useHttpPath=true', '-c', 'http.followRedirects=false',
@@ -689,7 +689,7 @@ function editorPendingPaths(array $paths): array {
     // Keep the helper names aligned with HELPERS in scripts/ci/aws-source-release.py.
     $hostFiles = ['deploy.sh', 'scripts/verify-release-ci.php', 'scripts/system-ci.php',
         'scripts/production-updates.php', 'scripts/production-provision.php', 'scripts/production-app.php',
-        'scripts/production-profiles.php', 'scripts/quangit-profile-cleanup.service', 'scripts/quangit-profile-cleanup.timer',
+        'scripts/production-profiles.php', 'scripts/ismd5-profile-cleanup.service', 'scripts/ismd5-profile-cleanup.timer',
         'scripts/load-balancer-agent.php', 'scripts/lb-a.php', 'scripts/verify-release-evidence.php',
         'scripts/admin-staging-runtime.cjs', 'scripts/admin-operations-agent.php', 'scripts/admin-operations-source.php',
         'scripts/code-editor-tools.php', 'scripts/code-editor-publish.php',
@@ -809,7 +809,7 @@ function editorWorker(string $id, string $base): void {
                 'reviewGateFiles' => $mode === 'push' && editorChangesReleaseGate($paths)]);
             $set('checking', ['step' => 'runner']);
             // Candidate tests cannot access host GitHub/SSH credentials, network, Docker socket or production writes.
-            $runner = 'quangit-editor-checks:' . $id;
+            $runner = 'ismd5-editor-checks:' . $id;
             $runnerDir = editorDir() . '/runner-' . $id;
             mkdir($runnerDir, 0700, true);
             $dependencyRef = $sha;
@@ -863,16 +863,16 @@ PYTHON;
                 '--tmpfs', '/tmp:rw,exec,nosuid,nodev,size=768m,uid=1000,gid=1000',
                 '-v', $tree . ':/source:ro', '-v', $trusted . ':/trusted:ro', '-e', 'EDITOR_CHECK_SYNTAX=' . $syntax,
                 '-e', 'NODE_ENV=test', '-e', 'CACHE_DRIVER=memory',
-                '-e', 'CI=true', '-e', 'QUANGIT_TEST_CONCURRENCY=2',
-                '-e', 'QUANGIT_EDITOR_CHECK_PHASES=1',
-                '-e', 'QUANGIT_EDITOR_REQUIRE_TESTS=1',
+                '-e', 'CI=true', '-e', 'ISMD5_TEST_CONCURRENCY=2',
+                '-e', 'ISMD5_EDITOR_CHECK_PHASES=1',
+                '-e', 'ISMD5_EDITOR_REQUIRE_TESTS=1',
                 '-e', 'CI_CHANGED_FILES=' . implode("\n", $paths),
                 '-e', 'JWT_SECRET=ci-only-long-random-secret-value-not-for-production',
                 '-e', 'TOTP_ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
                 '-e', 'APP_NAME=Test Application', '-e', 'APP_URL=http://localhost:3000',
                 '--entrypoint', 'sh', $runner, '-c', $script], APP_DIR, 900, editorDir() . '/' . $id . '.checks.log',
                 switchPhase: function (string $line) use ($id, $set, &$state): ?string {
-                    if (($state['step'] ?? '') !== 'checks' || $line !== 'QUANGIT_EDITOR_CHECK_PHASE tests') return null;
+                    if (($state['step'] ?? '') !== 'checks' || $line !== 'ISMD5_EDITOR_CHECK_PHASE tests') return null;
                     $set('checking', ['step' => 'tests']);
                     return editorDir() . '/' . $id . '.tests.log';
                 });

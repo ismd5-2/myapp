@@ -29,7 +29,7 @@ test(
       analytics_enabled: false,
       single_login_session: false,
       maintenance: false,
-      app_name: "QuangIT"
+      app_name: "ISMD5"
     };
     const people = await User.create(
       [

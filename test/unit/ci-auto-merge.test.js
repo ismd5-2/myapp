@@ -21,7 +21,7 @@ test("auto merge dispatches main CI so GITHUB_TOKEN merges still deploy", () => 
 test("all PRs require a successful exact-head system Lab gate", () => {
   const merge = read(".github/workflows/auto-merge.yml");
   const lab = read(".github/workflows/quangpro-lab-ci.yml");
-  assert.ok(merge.includes("QuangIT lab CI (quangpro)"));
+  assert.ok(merge.includes("ISMD5 lab CI (quangpro)"));
   assert.ok(merge.includes("LAB_RUNS="));
   assert.ok(merge.includes('("Lab CI " + $sha)'));
   assert.ok(merge.includes("Quangpro system validation"));
@@ -30,11 +30,12 @@ test("all PRs require a successful exact-head system Lab gate", () => {
   assert.match(lab, /pull_request:/);
   assert.match(lab, /github.event.pull_request.head.sha/);
   assert.match(lab, /github.event.pull_request.head.repo.full_name == github.repository/);
-  assert.match(lab, /github.event.pull_request.user.login == github.repository_owner/);
+  assert.match(lab, /github.event.pull_request.user.id == github.repository_owner_id/);
+  assert.match(lab, /github.event.pull_request.author_association == 'MEMBER'/);
   assert.match(lab, /persist-credentials: false/);
   assert.match(lab, /runs-on: ubuntu-24\.04/);
   assert.match(lab, /RUNNER_ENVIRONMENT" = github-hosted/);
-  assert.doesNotMatch(lab, /runs-on:.*self-hosted|\/opt\/quangit-ci|\/home\/quangit-runner/);
+  assert.doesNotMatch(lab, /runs-on:.*self-hosted|\/opt\/ismd5-ci|\/home\/ismd5-runner/);
   assert.match(lab, /docker run -d --name required-lab-mongo/);
   assert.match(lab, /db\.hello\(\)\.isWritablePrimary/);
   assert.match(lab, /command -v google-chrome \|\| command -v chromium/);
@@ -93,7 +94,7 @@ test("deploy requires main CI and verified full Lab evidence, never a pull-reque
   const triggers = deploy.split("on:\n")[1].split("permissions:")[0];
   assert.match(triggers, /workflow_dispatch:/);
   assert.doesNotMatch(triggers, /workflow_run:/);
-  assert.match(deploy, /QUANGIT_CI_VERIFIED_SHA/);
+  assert.match(deploy, /ISMD5_CI_VERIFIED_SHA/);
   assert.match(deploy, /needs: release-gate/);
   assert.match(deploy, /ci-production-gate/);
   const queue = read(".github/workflows/quangpro-lab-ci.yml").split("  queue-production:")[1];
@@ -174,7 +175,7 @@ test("main release routing dispatches deploy only for reusable proof and Lab oth
         ...process.env,
         PATH: dir + path.delimiter + process.env.PATH,
         GITHUB_SHA: sha,
-        GITHUB_REPOSITORY: "ismd5-2/myapp",
+        GITHUB_REPOSITORY: "sample-team/widget",
         GITHUB_STEP_SUMMARY: summary,
         MOCK_EVIDENCE: evidence,
         MOCK_MAIN_SHA: sha,
@@ -188,7 +189,7 @@ test("main release routing dispatches deploy only for reusable proof and Lab oth
   assert.equal(reused.status, 0, reused.stderr);
   assert.equal(
     reused.dispatched.trim(),
-    `workflow run deploy.yml --repo ismd5-2/myapp --ref main -f sha=${sha} -f source=auto`
+    `workflow run deploy.yml --repo sample-team/widget --ref main -f sha=${sha} -f source=auto`
   );
   assert.match(reused.summary, /actions\/runs\/43\/attempts\/2/);
   assert.match(reused.summary, /Tested PR commit/);
@@ -196,7 +197,7 @@ test("main release routing dispatches deploy only for reusable proof and Lab oth
   assert.equal(fallback.status, 0, fallback.stderr);
   assert.equal(
     fallback.dispatched.trim(),
-    `workflow run quangpro-lab-ci.yml --repo ismd5-2/myapp --ref main -f suite=release -f sha=${sha} -f auto_deploy=true`
+    `workflow run quangpro-lab-ci.yml --repo sample-team/widget --ref main -f suite=release -f sha=${sha} -f auto_deploy=true`
   );
   assert.match(fallback.summary, /source_tree_changed/);
   for (const evidence of ["{", "null", '{"reusable":"true"}']) {
@@ -291,12 +292,9 @@ test("CI efficiency preserves mandatory release gates", () => {
   );
   assert.ok(merge.includes("github.event.workflow_run.pull_requests[0].number != null"));
   assert.ok(merge.includes("github.event.workflow_run.pull_requests[1].number == null"));
-  assert.ok(merge.includes(".user.login == $owner"));
-  assert.ok(merge.includes("github.repository_id == '1414460988'"));
-  // Owner allowlist is dynamic (transfer-agnostic); no hardcoded slugs.
-  for (const owner of ["issha-1", "ismd5", "isbase64", "issha2", "isrsa"]) {
-    assert.ok(!merge.includes('.user.login == "' + owner + '"'), owner + " must not be hardcoded");
-  }
+  assert.ok(merge.includes("repos/$REPO/collaborators/$author/permission"));
+  assert.ok(merge.includes("github.event.repository.id == github.repository_id"));
+  assert.doesNotMatch(merge, /github\.repository_id\s*==\s*['"]?\d+|\.user\.login == "[^"]+"/);
   const full = read(".github/workflows/full-ci.yml");
   assert.ok(full.includes("cancel-in-progress: true"));
   const credential = read(".github/workflows/credentials-browser.yml");
@@ -339,7 +337,7 @@ test("auto merge requires a complete paginated file catalog", () => {
         "-c",
         `set -euo pipefail
           gh() {
-            [ "$1 $2 $3" = "api --paginate repos/owner/myapp/pulls/478/files?per_page=100" ]
+            [ "$1 $2 $3" = "api --paginate repos/owner/widget/pulls/478/files?per_page=100" ]
             cat
           }
           ${scope}`
@@ -349,7 +347,7 @@ test("auto merge requires a complete paginated file catalog", () => {
         input: pages.map(page => JSON.stringify(page)).join("\n"),
         env: {
           ...process.env,
-          REPO: "owner/myapp",
+          REPO: "owner/widget",
           PR_NUMBER: "478",
           PR_REMOTE: JSON.stringify({ changed_files: expected })
         }
@@ -382,7 +380,7 @@ test("editor publication branches are never merged by the general Fast CI workfl
     .join("\n");
   fs.writeFileSync(
     executable,
-    '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$MERGE_TEST_LOG"\ncase "$1 $2" in\n  \'pr view\') printf \'%s\\n\' "$PR_STUB_JSON";;\n  \'api repos/example/test/pulls/123\') printf \'%s\\n\' \'{"user":{"login":"example"},"head":{"repo":{"full_name":"example/test"},"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"base":{"ref":"main"},"labels":[]}\';;\n  \'api \'*) printf \'%s\\n\' \'{"workflow_runs":[]}\';;\n  *) exit 95;;\nesac\n',
+    '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$MERGE_TEST_LOG"\ncase "$1 $2" in\n  \'pr view\') printf \'%s\\n\' "$PR_STUB_JSON";;\n  \'api repos/example/test/pulls/123\') printf \'%s\\n\' \'{"user":{"login":"example","type":"User"},"head":{"repo":{"id":78102345,"full_name":"example/test"},"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"base":{"ref":"main","repo":{"id":78102345}},"labels":[]}\';;\n  \'api repos/example/test/collaborators/example/permission\') printf \'%s\\n\' \'{"permission":"write"}\';;\n  \'api \'*) printf \'%s\\n\' \'{"workflow_runs":[]}\';;\n  *) exit 95;;\nesac\n',
     { mode: 0o755 }
   );
   const run = branch => {
@@ -403,7 +401,8 @@ test("editor publication branches are never merged by the general Fast CI workfl
         MERGE_TEST_LOG: log,
         PR_STUB_JSON: JSON.stringify(pr),
         PR_NUMBER: "123",
-        REPO: "example/test"
+        REPO: "example/test",
+        GITHUB_REPOSITORY_ID: "78102345"
       }
     });
     assert.equal(result.status, 0, result.stderr);
@@ -443,7 +442,7 @@ test("PR Fast success fences feature suites even under the legacy default-branch
   );
   const merge = read(".github/workflows/auto-merge.yml");
   assert.match(merge, /- CI/);
-  assert.match(merge, /- QuangIT lab CI \(quangpro\)/);
+  assert.match(merge, /- ISMD5 lab CI \(quangpro\)/);
   assert.match(merge, /- Backup recovery HTTP and browser lab/);
   assert.match(merge, /- Backup recovery image lab/);
   assert.match(ci, /timeout-minutes: 60/);

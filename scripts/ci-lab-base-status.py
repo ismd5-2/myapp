@@ -9,6 +9,11 @@ import hashlib
 import importlib.util
 import json
 import os
+# Also used as a standalone tool in an offline guest.
+_repository_id = os.environ.get("GITHUB_REPOSITORY_ID") or os.environ.get("UPDATE_GITHUB_REPOSITORY_ID", "")
+if not (_repository_id.isascii() and _repository_id.isdecimal() and 0 < len(_repository_id) <= 16 and not _repository_id.startswith("0")):
+    raise ValueError("ldr_repository_context_required")
+REPO = int(_repository_id)
 from pathlib import Path
 import re
 import shutil
@@ -86,7 +91,7 @@ def probe(a):
         check(code==0,"ldr_status_guest_exit")
         payload = parse(g.host.read_evidence(work, "snapshot.log", 6 * 1024**2), nonce)
         with (work/"base-status").open("xb") as f:f.write(payload);f.flush();os.fsync(f.fileno())
-        result={"schema":1,"repositoryId":1414460988,"status":"offline-signed-image-boot-status-exported","imageSha256":a.digest,"release":a.release,"statusSha256":hashlib.sha256(payload).hexdigest(),"statusBytes":len(payload),"elapsedSeconds":round(time.monotonic()-started,2),"independentHost":False,"readinessAuthorized":False}
+        result={"schema":1,"repositoryId":REPO,"status":"offline-signed-image-boot-status-exported","imageSha256":a.digest,"release":a.release,"statusSha256":hashlib.sha256(payload).hexdigest(),"statusBytes":len(payload),"elapsedSeconds":round(time.monotonic()-started,2),"independentHost":False,"readinessAuthorized":False}
         with (work/"receipt.json").open("x") as f:
             f.write(json.dumps(result,indent=2)+"\n")
         return result

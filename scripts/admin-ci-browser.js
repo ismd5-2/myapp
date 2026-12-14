@@ -115,14 +115,14 @@ async function main() {
                 sha,
                 status: "completed",
                 conclusion: "failure",
-                repository: "isrsa/myapp",
-                url: "https://github.com/isrsa/myapp/actions/runs/12",
+                repository: "sample-team/widget",
+                url: "https://github.com/sample-team/widget/actions/runs/12",
                 failures: [
                   {
                     job: "job",
                     step: "<img src=x onerror=window.injected=true>",
                     conclusion: "failure",
-                    url: "https://github.com/isrsa/myapp/actions/runs/12/job/100"
+                    url: "https://github.com/sample-team/widget/actions/runs/12/job/100"
                   }
                 ]
               }
@@ -136,7 +136,7 @@ async function main() {
           "Full CI layout must fit viewport"
         );
         const hrefs = await page.$$eval("a", els => els.map(el => el.href));
-        assert(hrefs.includes("https://github.com/isrsa/myapp/actions/runs/12/job/100"));
+        assert(hrefs.includes("https://github.com/sample-team/widget/actions/runs/12/job/100"));
         await page.evaluate(() => cleanupCI());
         assert.equal(await page.evaluate(() => App.socket.listeners.size), 0);
         await page.close();

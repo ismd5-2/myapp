@@ -16,6 +16,20 @@ const run = body =>
     )
     .trim();
 const { phpAvailable, skipMessage } = require("../helpers/php");
+test("repeated upgrades retain fleet state and reject two roots", { skip: !phpAvailable && skipMessage }, t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fleet-migration-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const brand = () =>
+    run("try { echo vfFleetBrand('" + phpString(dir) + "'); } catch (RuntimeException $e) { echo $e->getMessage(); }");
+  assert.equal(brand(), "ismd5");
+  const legacy = path.join(dir, "quangit-fleet");
+  fs.mkdirSync(legacy);
+  fs.writeFileSync(path.join(legacy, "volume"), "existing");
+  for (let i = 0; i < 2; i++) assert.equal(brand(), "quangit");
+  fs.mkdirSync(path.join(dir, "ismd5-fleet"));
+  assert.equal(brand(), "ambiguous_fleet_state");
+  assert.equal(fs.readFileSync(path.join(legacy, "volume"), "utf8"), "existing");
+});
 test(
   "a local editor release routes only the matching single primary and rollback binds the preceding image",
   { skip: !phpAvailable && skipMessage },
@@ -153,10 +167,7 @@ test(
       fs.symlinkSync(dir, path.join(shared, "unexpected"));
       assert.equal(check(), "unique_data_requires_backup");
       fs.unlinkSync(path.join(shared, "unexpected"));
-      fs.writeFileSync(
-        mountinfo,
-        "23 20 0:1 / " + path.join(shared, "site") + " rw - nfs4 127.0.0.1:/quangit/site rw\n"
-      );
+      fs.writeFileSync(mountinfo, "23 20 0:1 / " + path.join(shared, "site") + " rw - nfs4 127.0.0.1:/ismd5/site rw\n");
       assert.equal(check(), "unrecorded_storage_mount");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
@@ -260,7 +271,7 @@ test(
       assert.equal((output.match(/hash \$qvf_affinity consistent;/g) || []).length, 2);
       assert.match(output, /server 127\.0\.0\.1:34000 weight=10 down;/);
       assert.match(output, /location \^~ \/api\/admin\//);
-      assert.match(output, /upstream quangit_control/);
+      assert.match(output, /upstream ismd5_control/);
       assert.match(output, /proxy_next_upstream off;/);
       assert.match(
         output,
@@ -323,8 +334,8 @@ test(
   () => {
     const header = "require '" + phpString(path.join(root, "scripts/vps-primary-state.php")) + "';";
     const resources = {
-      site: { pseudo: "/quangit/" + "a".repeat(24) + "/site" },
-      custom: { pseudo: "/quangit/" + "a".repeat(24) + "/custom" }
+      site: { pseudo: "/ismd5/" + "a".repeat(24) + "/site" },
+      custom: { pseudo: "/ismd5/" + "a".repeat(24) + "/custom" }
     };
     const render = value =>
       cp.execFileSync(
@@ -334,7 +345,7 @@ test(
       );
     const before = render(resources);
     assert.equal(before, render(Object.fromEntries(Object.entries(resources).reverse())));
-    const after = render({ media: { pseudo: "/quangit/" + "a".repeat(24) + "/media" }, ...resources });
+    const after = render({ media: { pseudo: "/ismd5/" + "a".repeat(24) + "/media" }, ...resources });
     for (const line of before.split("\n").filter(x => x.startsWith("EXPORT"))) assert.ok(after.includes(line));
     assert.match(after, /fsid_device = true/);
     assert.match(after, /Squash = All_Squash/);
@@ -502,7 +513,7 @@ test(
       fs.writeFileSync(path.join(dir, "getenforce"), "#!/bin/sh\necho 'Disabled'\n", { mode: 0o700 });
       fs.writeFileSync(
         path.join(dir, "systemd-run"),
-        '#!/bin/sh\nwhile [ "${1#--}" != "$1" ]; do shift; done\n[ "$1" = /bin/sh ] && [ "$2" = -c ] && [ "$3" = \'exec "$@"\' ] && [ "$4" = quangit-fleet-ssh ] || exit 64\nexec "$@"\n',
+        '#!/bin/sh\nwhile [ "${1#--}" != "$1" ]; do shift; done\n[ "$1" = /bin/sh ] && [ "$2" = -c ] && [ "$3" = \'exec "$@"\' ] && [ "$4" = ismd5-fleet-ssh ] || exit 64\nexec "$@"\n',
         { mode: 0o700 }
       );
       const header =
@@ -521,7 +532,7 @@ test(
         ["-r", header + "echo vnLinkUnit('/usr/bin/ssh -N -T qvf0123456789abcdef0123@192.0.2.1');"],
         { env }
       );
-      assert.ok(unit.stdout.includes("ExecStart=/bin/sh -c 'exec \"$$@\"' quangit-fleet-ssh /usr/bin/ssh -N -T"));
+      assert.ok(unit.stdout.includes("ExecStart=/bin/sh -c 'exec \"$$@\"' ismd5-fleet-ssh /usr/bin/ssh -N -T"));
       assert.match(unit.stdout, /qvf0123456789abcdef0123@192\.0\.2\.1/);
       assert.match(unit.stdout, /Restart=on-failure/);
       assert.match(unit.stdout, /StartLimitIntervalSec=300/);
@@ -595,7 +606,7 @@ test(
     const spawn = await failure((dir, ssh) => {
       fs.writeFileSync(
         path.join(dir, "journalctl"),
-        "#!/bin/sh\ncase \"$1:$2:$3:$4:$5\" in\n  --unit:quangit-fleet-ssh-preflight-*.service:--no-pager:--output=cat:--lines=8) ;;\n  *) exit 64 ;;\nesac\necho 'Failed at step EXEC spawning /usr/bin/ssh: Permission denied'\n",
+        "#!/bin/sh\ncase \"$1:$2:$3:$4:$5\" in\n  --unit:ismd5-fleet-ssh-preflight-*.service:--no-pager:--output=cat:--lines=8) ;;\n  *) exit 64 ;;\nesac\necho 'Failed at step EXEC spawning /usr/bin/ssh: Permission denied'\n",
         { mode: 0o700 }
       );
       fs.writeFileSync(ssh, "#!/bin/sh\necho 'OpenSSH_9.9p1' >&2\n", { mode: 0o755 });
@@ -607,7 +618,7 @@ test(
     });
     assert.equal(spawn.code, "ssh_systemd_spawn_failed");
     assert.match(spawn.detail.cause, /Failed to start transient service unit/);
-    assert.match(spawn.detail.unit, /^quangit-fleet-ssh-preflight-[a-f0-9]{16}\.service$/);
+    assert.match(spawn.detail.unit, /^ismd5-fleet-ssh-preflight-[a-f0-9]{16}\.service$/);
     assert.equal(spawn.detail.journal.state, "available");
     assert.match(spawn.detail.journal.data, /Failed at step EXEC spawning .*Permission denied/);
   }

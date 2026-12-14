@@ -11,7 +11,7 @@ The UI lifecycle reuses the already-proven single Admission host slot, lock,
 read-only base and restricted GitHub proxy, but creates a fresh writable guest
 and SSH key. It changes the guest role marker to ui only after browser smoke
 succeeds and registers a unique qit-ui-<16 hex> ephemeral runner with the
-quangit-ui-isolated label. The Admission queue cannot launch it. The role
+ismd5-ui-isolated label. The Admission queue cannot launch it. The role
 shares the systemd slot: concurrent UI/Admission guests are not supported.
 2 vCPU, 3072 MiB guest RAM, 3800 MiB host memory limit, 16 GiB writable virtual
 disk; requires at least 4800 MiB available host RAM before boot and 20 GiB
@@ -20,11 +20,11 @@ free disk. These are candidate limits, not a full CI capacity guarantee.
 ## Offline UI media
 
 On VPS3, root-only preparation directory:
- /var/lib/quangit-ci-admission/admin/ui-candidate
+ /var/lib/ismd5-ci-admission/admin/ui-candidate
 Read-only QEMU ISO:
- /var/lib/quangit-ci-admission/vm/ui-tools.iso
+ /var/lib/ismd5-ci-admission/vm/ui-tools.iso
 Root-owned 0600 expected ISO SHA file:
- /var/lib/quangit-ci-admission/admin/ui-candidate/ui-tools.sha256
+ /var/lib/ismd5-ci-admission/admin/ui-candidate/ui-tools.sha256
 
 Chrome for Testing headless shell 154.0.8037.57, official HTTPS download:
 https://storage.googleapis.com/chrome-for-testing-public/154.0.8037.57/linux64/chrome-headless-shell-linux64.zip
@@ -52,8 +52,8 @@ locally prepared candidate and is not yet an independently restored LDR asset.
 
 ## Routing and activation
 
-The UI scope job requires both QUANGIT_UI_LAB_READY and QUANGIT_LAB_DR_READY,
-plus QUANGIT_UI_RUNNER_LEASE bound to the exact PR/head/base/run/attempt and
+The UI scope job requires both ISMD5_UI_LAB_READY and ISMD5_LAB_DR_READY,
+plus ISMD5_UI_RUNNER_LEASE bound to the exact PR/head/base/run/attempt and
 UI runner ID. Admission leases do not match UI. The isolated job verifies
 the actual assigned runner metadata, role, KVM, no Docker socket or host
 shares, no sudo, and exact locked dependencies. Missing/expired lease defaults
@@ -65,9 +65,9 @@ work. No readiness flag or lease has been set.
 
 Root-only candidate CLI (three scripts colocated with ci-admission-lifecycle.py):
  python3 ci-ui-lifecycle.py probe
- python3 ci-ui-lifecycle.py run --credential-file /root/quangit-admission-admin.token
+ python3 ci-ui-lifecycle.py run --credential-file /root/ismd5-admission-admin.token
  python3 ci-ui-lifecycle.py status
- python3 ci-ui-lifecycle.py recover --credential-file /root/quangit-admission-admin.token
+ python3 ci-ui-lifecycle.py recover --credential-file /root/ismd5-admission-admin.token
 
 Never copy old credentials or writable VM disks. The owner-managed token is
 used only by the Lifecycle host API; the guest gets a short-lived registration

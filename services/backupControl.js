@@ -452,7 +452,16 @@ async function diagnostics(id) {
 }
 async function readRequest(id, { verifyDigest = true, envelope: returnEnvelope = false } = {}) {
   if (!/^[a-f0-9]{32}$/.test(id)) throw new Error("invalid_recovery_job");
-  const file = recoveryEnvelope ? "/run/quangit-recovery/request.json" : path.join(root(), "requests", id + ".json");
+  let file = path.join(root(), "requests", id + ".json");
+  if (recoveryEnvelope) {
+    file = "/run/ismd5-recovery/request.json";
+    try {
+      await fs.lstat(file);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      file = "/run/quangit-recovery/request.json";
+    }
+  }
   const envelope = JSON.parse(await fs.readFile(file, "utf8"));
   if (!authentic(JSON.stringify(envelope.request), envelope.signature) || envelope.request.id !== id)
     throw new Error("invalid_recovery_signature");

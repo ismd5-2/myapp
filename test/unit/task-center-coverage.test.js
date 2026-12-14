@@ -13,8 +13,8 @@ test("coverage manifest accounts for BK01–OT12 exactly once and validates its 
     assert.ok(manifest.activities.some(item => item.id.startsWith(prefix)));
   assert.equal(manifest.runtimeVerified, false);
   assert.equal(manifest.auditCompleteness, "partial-static-only");
-  assert.equal(result.pathAudit.resolvedPathCount, 128);
-  assert.equal(result.pathAudit.referencesChecked, 1484);
+  assert.equal(result.pathAudit.resolvedPathCount, 141);
+  assert.equal(result.pathAudit.referencesChecked, 1498);
   assert.deepEqual(result.pathAudit.missingResolvedPaths, []);
   assert.deepEqual(result.pathAudit.unaccountedSourceRefs, []);
   assert.deepEqual(result.pathAudit.unresolvedReferences, [

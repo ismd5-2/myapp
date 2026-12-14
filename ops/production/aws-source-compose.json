@@ -101,7 +101,7 @@
         ],
         "timeout": "5s"
       },
-      "image": "${QUANGIT_APP_IMAGE:?required}",
+      "image": "${ISMD5_APP_IMAGE:?required}",
       "init": true,
       "logging": {
         "driver": "json-file",
@@ -126,9 +126,9 @@
         "site_uploads_data:/app/public/uploads/site",
         "custom_code_data:/app/public/custom",
         "backups_data:/app/backups",
-        "${QUANGIT_APP_ROOT:?required}/error-pages:/app/nginx-error-pages:ro",
-        "${QUANGIT_APP_ROOT:?required}/locales/runtime:/app/locales/runtime",
-        "${QUANGIT_UPDATE_KEY_FILE:?required}:/run/secrets/system_update_key:ro"
+        "${ISMD5_APP_ROOT:?required}/error-pages:/app/nginx-error-pages:ro",
+        "${ISMD5_APP_ROOT:?required}/locales/runtime:/app/locales/runtime",
+        "${ISMD5_UPDATE_KEY_FILE:?required}:/run/secrets/system_update_key:ro"
       ]
     },
     "mongodb": {
@@ -152,7 +152,7 @@
         ],
         "timeout": "5s"
       },
-      "image": "${QUANGIT_MONGO_IMAGE:?required}",
+      "image": "${ISMD5_MONGO_IMAGE:?required}",
       "restart": "unless-stopped",
       "ulimits": {
         "nofile": {
@@ -163,7 +163,7 @@
       "volumes": [
         "mongodb_data:/data/db",
         "mongo_config_data:/data/configdb",
-        "${QUANGIT_MONGO_INIT_FILE:?required}:/opt/app/mongo-init.js:ro"
+        "${ISMD5_MONGO_INIT_FILE:?required}:/opt/app/mongo-init.js:ro"
       ]
     },
     "redis": {
@@ -185,7 +185,7 @@
         ],
         "timeout": "5s"
       },
-      "image": "${QUANGIT_REDIS_IMAGE:?required}",
+      "image": "${ISMD5_REDIS_IMAGE:?required}",
       "restart": "unless-stopped",
       "volumes": [
         "redis_data:/data"
@@ -288,7 +288,7 @@
         ],
         "timeout": "10s"
       },
-      "image": "${QUANGIT_APP_IMAGE:?required}",
+      "image": "${ISMD5_APP_IMAGE:?required}",
       "init": true,
       "logging": {
         "driver": "json-file",
@@ -305,7 +305,7 @@
         "no-new-privileges:true"
       ],
       "volumes": [
-        "${QUANGIT_UPDATE_KEY_FILE:?required}:/run/secrets/system_update_key:ro"
+        "${ISMD5_UPDATE_KEY_FILE:?required}:/run/secrets/system_update_key:ro"
       ]
     }
   },

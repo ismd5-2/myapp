@@ -31,17 +31,17 @@ IDS = {x: str(i) * 64 for i, x in enumerate(SERVICES, start=1)}
 
 class TestStandaloneLabAcceptance(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix='quangit-lab-')
+        self.tmp = tempfile.TemporaryDirectory(prefix='ismd5-lab-')
         self.addCleanup(self.tmp.cleanup)
         self.base = Path(self.tmp.name)
         self.host = self.base / 'host'
-        self.root = self.host / 'srv/quangit-standalone'
+        self.root = self.host / 'srv/ismd5-standalone'
         self.root.mkdir(parents=True, mode=0o700)
-        self.marker = self.host / 'etc/quangit/standalone-lab.marker'
+        self.marker = self.host / 'etc/ismd5/standalone-lab.marker'
         self._write(self.marker, lab.MARKER_TEXT)
-        self._write(self.root / 'owner.json', json.dumps({'owner': 'quangit-standalone-installer',
+        self._write(self.root / 'owner.json', json.dumps({'owner': 'ismd5-standalone-installer',
                     'project':lab.PROJECT, 'installId':'1'*32,'commit':SHA}))
-        self._write(self.root / 'state.json', json.dumps({'owner': 'quangit-standalone-installer',
+        self._write(self.root / 'state.json', json.dumps({'owner': 'ismd5-standalone-installer',
                     'project':lab.PROJECT,'installId':'1'*32,'commit':SHA,
                     'domain':'app.example.com','state':'ready-local','step':'health',
                     'appBinding':'127.0.0.1:39080','ingress':'pending-manual-review',
@@ -61,8 +61,8 @@ class TestStandaloneLabAcceptance(unittest.TestCase):
         for rel in lab.MANAGED_FILES:
             if not (self.root/rel).exists():
                 self._write(self.root/rel, 'fixture')
-        self.env_patch=patch.dict('os.environ', {'QUANGIT_INSTALLER_TESTING':'1',
-                                               'QUANGIT_INSTALLER_TEST_ROOT':str(self.host)})
+        self.env_patch=patch.dict('os.environ', {'ISMD5_INSTALLER_TESTING':'1',
+                                               'ISMD5_INSTALLER_TEST_ROOT':str(self.host)})
         self.env_patch.start(); self.addCleanup(self.env_patch.stop)
         self.paths_patch=patch.object(lab,'paths',return_value=(self.root,self.marker,True))
         self.paths_patch.start(); self.addCleanup(self.paths_patch.stop)
@@ -257,9 +257,9 @@ class TestStandaloneLabAcceptance(unittest.TestCase):
                     lab.image_digests(self.root, True, {"mongodb": DIGESTS["mongodb"]})
 
     def test_private_app_registry_digest_is_not_normalized_to_docker_hub(self):
-        value = "ghcr.io/isbase64/quangit-standalone@sha256:" + "a" * 64
+        value = "ghcr.io/example-dev/ismd5-standalone@sha256:" + "a" * 64
         self.assertEqual(lab.canonical_repo_digest(value), value)
-        with patch.object(lab, "docker", return_value=json.dumps(["quangit-standalone@sha256:" + "a" * 64])):
+        with patch.object(lab, "docker", return_value=json.dumps(["ismd5-standalone@sha256:" + "a" * 64])):
             with self.assertRaises(lab.LabError):
                 lab.image_digests(self.root, True, {"app": value})
 

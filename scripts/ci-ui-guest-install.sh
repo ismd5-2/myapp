@@ -4,7 +4,7 @@ set -Eeuo pipefail
 umask 022
 test "$(id -u)" = 0
 test "$(systemd-detect-virt)" = kvm
-grep -qx admission /etc/quangit-ci-isolated-runner
+grep -qx admission /etc/ismd5-ci-isolated-runner
 test ! -e /home/qitrunner/actions-runner/.runner
 test ! -S /var/run/docker.sock
 install -d -m 0755 /mnt/qitui
@@ -51,10 +51,10 @@ chmod 0755 /usr/local/bin/chromium
 install -d -m 0700 -o qitrunner -g qitrunner /home/qitrunner/.npm
 tar -xzf npm-cache.tar.gz -C /home/qitrunner/.npm --no-same-owner
 chown -R qitrunner:qitrunner /home/qitrunner/.npm
-install -m 0644 lock.sha256 /etc/quangit-ci-ui-lock.sha256
+install -m 0644 lock.sha256 /etc/ismd5-ci-ui-lock.sha256
 runuser -u qitrunner -- /usr/local/bin/chromium --version
 runuser -u qitrunner -- timeout 20 /usr/local/bin/chromium --no-sandbox --disable-dev-shm-usage --dump-dom 'data:text/html,<h1>UI_GUEST_BROWSER_PASS</h1>' 2>/dev/null | grep -F UI_GUEST_BROWSER_PASS
-printf 'ui\n' > /etc/quangit-ci-isolated-runner
-chown root:root /etc/quangit-ci-isolated-runner
-chmod 0644 /etc/quangit-ci-isolated-runner
+printf 'ui\n' > /etc/ismd5-ci-isolated-runner
+chown root:root /etc/ismd5-ci-isolated-runner
+chmod 0644 /etc/ismd5-ci-isolated-runner
 echo UI_GUEST_TOOLS_PASS

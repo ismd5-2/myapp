@@ -150,7 +150,7 @@ test("D4 returned host logs are bounded, redacted and rendered only as text", ()
 });
 
 test("D4 host defaults deny absent policy without ever invoking Docker or mutating containers", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-d4-acceptance-unit-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ismd5-d4-acceptance-unit-"));
   fs.mkdirSync(path.join(root, "source"));
   try {
     assert.throws(() =>

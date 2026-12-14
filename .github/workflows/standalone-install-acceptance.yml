@@ -37,7 +37,7 @@ jobs:
     name: Build and smoke standalone app only on disposable GitHub runner
     if: >-
       github.event_name == 'push' &&
-      github.repository_id == '1414460988' &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
       (github.ref == 'refs/heads/feat/standalone-complete-install' ||
        github.ref == 'refs/heads/feat/standalone-private-release-permit' ||
        github.ref == 'refs/heads/feat/standalone-setup-recovery' || github.ref == 'refs/heads/feat/standalone-private-evidence-transport' ||
@@ -47,7 +47,7 @@ jobs:
     env:
       SOURCE_SHA: ${{ github.sha }}
       BASE_IMAGE: docker.io/library/node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
-      APP_IMAGE: quangit-pr310-ci:${{ github.sha }}
+      APP_IMAGE: ismd5-pr310-ci:${{ github.sha }}
       DOCKER_BUILD_RECORD_UPLOAD: "false"
       PYTHONDONTWRITEBYTECODE: "1"
 
@@ -59,12 +59,12 @@ jobs:
         run: |
           set -Eeuo pipefail
           gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME&state=open" | jq -e \
-            --arg repo "$GITHUB_REPOSITORY" \
+            --arg repo "$GITHUB_REPOSITORY" --argjson repo_id "$GITHUB_REPOSITORY_ID" \
             --arg sha "$SOURCE_SHA" --arg branch "$GITHUB_REF_NAME" \
-            'length == 1 and .[0].head.repo.full_name == $repo and .[0].head.repo.id == 1414460988 and
+            'length == 1 and .[0].head.repo.full_name == $repo and .[0].head.repo.id == $repo_id and
              .[0].head.ref == $branch and .[0].head.sha == $sha' >/dev/null
 
-      - name: Check out exact private PR SHA without retained Git credentials
+      - name: Check out exact PR SHA without retained Git credentials
         uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
@@ -128,7 +128,7 @@ jobs:
           with socket.socket() as probe:
               probe.bind(('127.0.0.1', 0))
               listener = '127.0.0.1:' + str(probe.getsockname()[1])
-          with tempfile.TemporaryDirectory(prefix='quangit-nginx-compile-') as work:
+          with tempfile.TemporaryDirectory(prefix='ismd5-nginx-compile-') as work:
               root = pathlib.Path(work)
               config = root / 'nginx.conf'
               def compile_site(site, explicit=''):
@@ -166,7 +166,7 @@ jobs:
           platforms: linux/amd64
           pull: true
           no-cache: true
-          tags: quangit-pr310-ci:${{ github.sha }}
+          tags: ismd5-pr310-ci:${{ github.sha }}
           push: false
           load: true
           provenance: false
@@ -195,7 +195,7 @@ jobs:
             *) exit 3 ;;
           esac
           [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
-          test "$GITHUB_REPOSITORY_ID" = 1414460988
+          [[ "$GITHUB_REPOSITORY_ID" =~ ^[1-9][0-9]{0,15}$ ]]
           test "$GITHUB_ACTIONS" = 'true'
           test "$SOURCE_SHA" = "$GITHUB_SHA"
           test -n "$RUNNER_TEMP"
@@ -212,14 +212,14 @@ jobs:
           assert re.fullmatch(r'[a-f0-9]{40}',sha)
           assert os.environ['GITHUB_REF'] in {'refs/heads/feat/standalone-complete-install','refs/heads/feat/standalone-private-release-permit','refs/heads/feat/standalone-setup-recovery','refs/heads/feat/standalone-private-evidence-transport','refs/heads/feat/standalone-recovery-checkpoint'}
           assert re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', os.environ['GITHUB_REPOSITORY'])
-          assert os.environ['GITHUB_REPOSITORY_ID']=='1414460988'
+          assert re.fullmatch(r'[1-9][0-9]{0,15}', os.environ['GITHUB_REPOSITORY_ID'])
           assert os.environ['GITHUB_ACTIONS']=='true'
           out=pathlib.Path(os.environ['OUT'])
           assert out.is_absolute() and not out.exists()
           report=d.inspect_host('lab.example.com')
           assert str(report['host']['appPort'])=='39080', 'loopback port must be free'
           manifest={'version':'CI-ONLY-NOT-A-RELEASE','commit':sha,'registryImages':{
-            'app':'ghcr.io/'+os.environ['GITHUB_REPOSITORY_OWNER']+'/quangit-standalone@sha256:'+'0'*64,
+            'app':'ghcr.io/'+os.environ['GITHUB_REPOSITORY_OWNER']+'/ismd5-standalone@sha256:'+'0'*64,
             'mongodb':'docker.io/library/mongo@sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4',
             'redis':'docker.io/library/redis@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537'}}
           plan=d.make_plan(manifest,report)
@@ -231,13 +231,13 @@ jobs:
           password.write_text('-'+password.read_text())
           file=out/'compose.json'
           c=json.loads(file.read_text())
-          assert c['name']=='quangit-standalone'
+          assert c['name']=='ismd5-standalone'
           assert set(c['services'])=={'app','mongodb','redis','mongo-init'}
           assert c['networks']['backend']['internal'] is True
           assert all('ports' not in c['services'][x] for x in ('mongodb','redis','mongo-init'))
           assert c['services']['app']['ports']==['127.0.0.1:39080:3000']
           c['name']='qit-pr310-runtime-ci'
-          c['services']['app']['image']='quangit-pr310-ci:'+sha
+          c['services']['app']['image']='ismd5-pr310-ci:'+sha
           for s in c['services'].values(): s['restart']='no'
           # Preserve the generator's frontend bridge: internal=true suppresses
           # host port publishing. Only the database backend is internal.
@@ -285,7 +285,7 @@ jobs:
           docker compose -p "$project" -f "$config" up -d app
           app="$(docker compose -p "$project" -f "$config" ps -q app)"
           test -n "$app"
-          docker exec -e QUANGIT_DISPOSABLE_CI=true -e CI_SOURCE_SHA="$SOURCE_SHA" "$app" \
+          docker exec -e ISMD5_DISPOSABLE_CI=true -e CI_SOURCE_SHA="$SOURCE_SHA" "$app" \
             node /app/standalone-installer/ci_redis_acceptance.js
           success=0
           for i in $(seq 1 100); do
@@ -295,7 +295,7 @@ jobs:
             fi
             if test "$state" = running:healthy; then
               if python3 standalone-installer/runtime_probe.py "$app" --check; then
-                echo QUANGIT_REAL_APP_MONGO_REDIS_LOCAL_READY_PASS
+                echo ISMD5_REAL_APP_MONGO_REDIS_LOCAL_READY_PASS
                 success=1
                 break
               fi

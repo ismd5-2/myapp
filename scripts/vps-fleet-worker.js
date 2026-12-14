@@ -29,7 +29,7 @@ async function start() {
   await cluster.init({ onMessage: () => {} });
   worker = createWorker();
   const tickPresence = () => {
-    require("node:fs").writeFileSync("/tmp/quangit-fleet-worker.json", JSON.stringify({ at: Date.now() }), {
+    require("node:fs").writeFileSync("/tmp/ismd5-fleet-worker.json", JSON.stringify({ at: Date.now() }), {
       mode: 0o600
     });
     if (!presence)

@@ -325,8 +325,8 @@ test(
         );
     } catch (error) {
       if (lastPage && !lastPage.isClosed()) {
-        await fs.mkdir("/tmp/quangit-studio-proof", { recursive: true });
-        await lastPage.screenshot({ path: "/tmp/quangit-studio-proof/failure.png", fullPage: true });
+        await fs.mkdir("/tmp/ismd5-studio-proof", { recursive: true });
+        await lastPage.screenshot({ path: "/tmp/ismd5-studio-proof/failure.png", fullPage: true });
         process.stdout.write(
           JSON.stringify({
             errors,

@@ -1,4 +1,4 @@
-# QuangIT Standalone — Phase 11 local release publisher (review-only)
+# ISMD5 Standalone — Phase 11 local release publisher (review-only)
 
 **Status: implemented and tested with isolated fixtures. No release has been uploaded or published.** This workflow ties together the exact Git source SHA, ZIP payload, separately GHCR-attested app image receipt, the upstream MongoDB/Redis digest *references*, a human-controlled Ed25519 signature and independently distributed public-key fingerprint. It is entirely separate from the production `deploy.sh`, Fleet and Load Balance.
 
@@ -6,7 +6,7 @@
 
 ## 1. Inputs — all separately approved
 
-A clean, exact Git checkout of `issha-1/myapp`; a ZIP produced by `standalone-installer/package.py` containing exactly the approved release commit and all three immutable OCI references; and the **actual** `image-receipt.json` from the protected Phase 10 OCI workflow run. The OCI receipt must refer to the same app digest, MongoDB/Redis references, and current checksums of `standalone-installer/Dockerfile.release`, `Dockerfile`, `.dockerignore`, `package.json` and `package-lock.json`. The app digest must reside at `ghcr.io/issha-1/quangit-standalone@sha256:...`; MongoDB/Redis must use their official Docker Hub repository names.
+A clean, exact Git checkout of the [verified release source](../docs/ISMD5_REPOSITORY.md); a ZIP produced by `standalone-installer/package.py` containing exactly the approved release commit and all three immutable OCI references; and the **actual** `image-receipt.json` from the protected Phase 10 OCI workflow run. The OCI receipt must refer to the same app digest, MongoDB/Redis references, and current checksums of `standalone-installer/Dockerfile.release`, `Dockerfile`, `.dockerignore`, `package.json` and `package-lock.json`. The app digest must reside at `ghcr.io/issha-1/ismd5-standalone@sha256:...`; MongoDB/Redis must use their official Docker Hub repository names.
 
 The archived ZIP checksum and image digest references are not proof that a registry currently serves those exact images or that they came from the claimed source. The verifier must use real GitHub attestation and future upstream-image checks before public release can be authorized. **Do not substitute synthetic digests in a real release.**
 
@@ -14,11 +14,11 @@ The archived ZIP checksum and image digest references are not proof that a regis
 
 ```bash
 python3 standalone-installer/release_publisher.py --prepare \
-  --source-root /home/release/quangit-clean-git \
+  --source-root /home/release/ismd5-clean-git \
   --commit 'FULL_40_CHARACTER_MAIN_COMMIT' \
-  --bundle /home/release/quangit-release.zip \
+  --bundle /home/release/ismd5-release.zip \
   --image-receipt /home/release/image-receipt.json \
-  --output /home/release/quangit-publisher-candidate
+  --output /home/release/ismd5-publisher-candidate
 ```
 
 The output is a new, private directory containing `release.zip`, `image-receipt.json`, a canonical `statement.json` (schema v2, explicitly binding `standalone-installer/Dockerfile.release`) and `SHA256SUMS`. The statement is **unsigned** and not trusted at this point. The candidate must be produced only from real, approved artifacts and exact source commit. No host service, package manager, Docker engine or registry is touched.
@@ -30,7 +30,7 @@ Sign the **exact bytes** of `statement.json` on a separately controlled signing 
 ```bash
 openssl pkeyutl -sign \
   -inkey /secure/approved-ed25519-private.pem -rawin \
-  -in /home/release/quangit-publisher-candidate/statement.json \
+  -in /home/release/ismd5-publisher-candidate/statement.json \
   -out /home/release/publisher.sig
 
 openssl pkey -in /secure/approved-ed25519-private.pem -pubout \
@@ -44,13 +44,13 @@ Approve the public key's canonical **DER SPKI SHA-256** through a separate trust
 
 ```bash
 python3 standalone-installer/release_publisher.py --seal \
-  --source-root /home/release/quangit-clean-git \
+  --source-root /home/release/ismd5-clean-git \
   --commit 'FULL_40_CHARACTER_MAIN_COMMIT' \
-  --candidate /home/release/quangit-publisher-candidate \
+  --candidate /home/release/ismd5-publisher-candidate \
   --signature /home/release/publisher.sig \
   --public-key /home/release/publisher-public.pem \
   --trusted-key-sha256 'INDEPENDENT_ED25519_DER_SHA256' \
-  --output /home/release/quangit-sealed-not-published
+  --output /home/release/ismd5-sealed-not-published
 ```
 
 The sealed directory includes the full ZIP, receipt, canonical signed v2 statement, signature, public key, a `seal-report.json` explicitly indicating no publication, and SHA256SUMS covering every other file. All copies are checked and the Ed25519 signature is **reverified** before the directory is atomically published with no overwrite. No network access is needed to seal a *candidate*.
@@ -59,17 +59,17 @@ The sealed directory includes the full ZIP, receipt, canonical signed v2 stateme
 
 ```bash
 python3 standalone-installer/release_publisher.py --verify \
-  --source-root /home/release/quangit-clean-git \
+  --source-root /home/release/ismd5-clean-git \
   --commit 'FULL_40_CHARACTER_MAIN_COMMIT' \
-  --sealed /home/release/quangit-sealed-not-published \
+  --sealed /home/release/ismd5-sealed-not-published \
   --trusted-key-sha256 'INDEPENDENT_ED25519_DER_SHA256'
 
 # For live GitHub/Sigstore OCI attestation re-verification, with trusted gh CLI
 # and GitHub access correctly configured; this fails closed if missing/invalid:
 python3 standalone-installer/release_publisher.py --verify --require-oci \
-  --source-root /home/release/quangit-clean-git \
+  --source-root /home/release/ismd5-clean-git \
   --commit 'FULL_40_CHARACTER_MAIN_COMMIT' \
-  --sealed /home/release/quangit-sealed-not-published \
+  --sealed /home/release/ismd5-sealed-not-published \
   --trusted-key-sha256 'INDEPENDENT_ED25519_DER_SHA256'
 ```
 

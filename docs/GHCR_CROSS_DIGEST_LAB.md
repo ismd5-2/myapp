@@ -14,7 +14,7 @@ switching VPS1 to GHCR pull-only mode.
 
 ## Prerequisites
 
-- Dedicated `quangit-builder` account on a disposable builder/lab host.
+- Dedicated `ismd5-builder` account on a disposable builder/lab host.
 - Docker and Compose; minimum 12 GiB free Docker filesystem and 3 GiB
   available RAM.
 - Both images already privately pulled by immutable digest, with trusted

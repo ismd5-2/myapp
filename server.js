@@ -1,3 +1,5 @@
+const { displayName } = require("./services/brand");
+process.env.APP_NAME = displayName(process.env.APP_NAME);
 const http = require("http");
 const mongoose = require("mongoose");
 const createApp = require("./app");
@@ -174,7 +176,7 @@ function beginDrain() {
       outbox: Number(outboxPending)
     };
     try {
-      const path = "/tmp/quangit-node-drain.json";
+      const path = "/tmp/ismd5-node-drain.json";
       fs.writeFileSync(
         path + ".tmp",
         JSON.stringify({

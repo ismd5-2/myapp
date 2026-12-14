@@ -19,7 +19,7 @@ class PullRequestContextTests(unittest.TestCase):
         branch = "feat/standalone-private-release-permit"
         pull = {
             "head": {
-                "repo": {"full_name": "isbase64/myapp", "id": 1414460988},
+                "repo": {"full_name": "example-dev/widget", "id": 78102345},
                 "ref": branch,
                 "sha": sha,
             }
@@ -27,7 +27,7 @@ class PullRequestContextTests(unittest.TestCase):
 
         def check(payload):
             result = subprocess.run(
-                ["jq", "-e", "--arg", "repo", "isbase64/myapp", "--arg", "sha", sha, "--arg", "branch", branch, predicate],
+                ["jq", "-e", "--argjson","repo_id","78102345","--arg", "repo", "example-dev/widget", "--arg", "sha", sha, "--arg", "branch", branch, predicate],
                 input=json.dumps(payload),
                 text=True,
                 capture_output=True,
@@ -43,9 +43,9 @@ class PullRequestContextTests(unittest.TestCase):
         for field, value in (
             ("sha", "b" * 40),
             ("ref", "main"),
-            ("repo", {"full_name": "issha-1/myapp", "id": 1414460988}),
-            ("repo", {"full_name": "isbase64/myapp", "id": 1414460989}),
-            ("repo", {"full_name": "fork/myapp", "id": 1414460988}),
+            ("repo", {"full_name": "prior-org/widget", "id": 78102345}),
+            ("repo", {"full_name": "example-dev/widget", "id": 78102346}),
+            ("repo", {"full_name": "fork/widget", "id": 78102345}),
         ):
             with self.subTest(field=field, value=value):
                 invalid = copy.deepcopy(pull)

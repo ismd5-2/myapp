@@ -1,6 +1,22 @@
 <?php
 declare(strict_types=1);
 const VF_PEER_READINESS_PORT = 39081;
+
+// Existing fleets own named volumes, mount markers and systemd units. Resolve
+// them as a set. Never create a second empty fleet alongside an existing one.
+function vfFleetBrand(string $stateRoot): string
+{
+  $current = $stateRoot . "/ismd5-fleet";
+  $legacy = $stateRoot . "/quangit-fleet";
+  if (is_link($current) || is_link($legacy) || (file_exists($current) && file_exists($legacy))) {
+    vfError("ambiguous_fleet_state");
+  }
+  return is_dir($legacy) ? "quangit" : "ismd5";
+}
+define("VF_BRAND", vfFleetBrand("/var/lib"));
+define("VF_FLEET", VF_BRAND . "-fleet");
+define("VF_LABEL", VF_BRAND . ".fleet.");
+
 function vfError(string $code): void
 {
   throw new RuntimeException($code);
@@ -228,7 +244,7 @@ function vfImageInfo(string $image): array
 }
 function vfPrivateReadiness(array $config): bool
 {
-  return ($config["Labels"]["com.quangit.private-readiness"] ?? "") === "1";
+  return ($config["Labels"]["com.ismd5.private-readiness"] ?? $config["Labels"]["com.quangit.private-readiness"] ?? "") === "1";
 }
 function vfReadinessReason(int $status, $body, $sha): ?string
 {
@@ -286,7 +302,7 @@ function vfReady(int $port, string $sha, ?string $container = null): array
 }
 function vfAuthKey(string $file, string $marker, string $line): void
 {
-  if (!preg_match('/^quangit-fleet-[a-z-]+-[a-f0-9]{24}$/D', $marker)) {
+  if (!preg_match('/^(?:ismd5|quangit)-fleet-[a-z-]+-[a-f0-9]{24}$/D', $marker)) {
     vfError("invalid_key_marker");
   }
   $rows = is_file($file) ? preg_split("/\R/", (string) file_get_contents($file)) : [];
@@ -348,7 +364,7 @@ function vfRemoveForwardUser(string $id, string $kind): void
   if (!in_array($kind, ["http", "data"], true)) {
     vfError("invalid_forward_role");
   }
-  $marker = "quangit-fleet-" . $kind . "-" . $id;
+  $marker = VF_FLEET . "-" . $kind . "-" . $id;
   $user = vfUser($id);
   $account = vfTry(fn() => vfExec(["getent", "passwd", $user]));
   if ($account["state"] === "available") {
@@ -396,7 +412,7 @@ function vfRemoveForwardUser(string $id, string $kind): void
 }
 function vfService(string $name, string $body): void
 {
-  if (!preg_match('/^quangit-fleet-[a-z-]+(?:-[a-f0-9]{24})?$/D', $name)) {
+  if (!preg_match('/^(?:ismd5|quangit)-fleet-[a-z-]+(?:-[a-f0-9]{24})?$/D', $name)) {
     vfError("invalid_service");
   }
   $path = "/etc/systemd/system/" . $name . ".service";
@@ -447,6 +463,15 @@ function vfFence(string $path, array $input): void
   });
 }
 
+function vfDrainReport(string $name): array
+{
+  foreach (["/tmp/ismd5-node-drain.json", "/tmp/quangit-node-drain.json"] as $file) {
+    $result = vfTry(fn() => json_decode(vfExec(["docker", "exec", $name, "cat", $file], 5), true));
+    if (is_array($result["data"] ?? null)) return $result["data"];
+  }
+  return [];
+}
+
 /** Stop accepting work and wait for the application to prove its in-flight work has completed. */
 function vfDrainContainer(string $name, string $sha): array
 {
@@ -457,10 +482,7 @@ function vfDrainContainer(string $name, string $sha): array
   vfExec(["docker", "kill", "--signal=SIGUSR2", $name]);
   $deadline = microtime(true) + 120;
   do {
-    $result = vfTry(
-      fn() => json_decode(vfExec(["docker", "exec", $name, "cat", "/tmp/quangit-node-drain.json"], 5), true),
-    );
-    $report = $result["data"] ?? [];
+    $report = vfDrainReport($name);
     if (!empty($report["complete"]) && ($report["sha"] ?? "") === $sha && ($report["at"] ?? 0) > 1000 * (time() - 5)) {
       return ["drained" => true, "counts" => $report["counts"], "at" => gmdate("c")];
     }

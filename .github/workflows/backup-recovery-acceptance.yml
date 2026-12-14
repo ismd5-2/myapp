@@ -55,7 +55,7 @@ concurrency:
 jobs:
   acceptance:
     name: Disposable MongoDB 7 recovery HTTP and browser
-    if: github.repository_id == '1414460988' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    if: github.event.repository.id == github.repository_id && github.event.repository.fork == false && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:

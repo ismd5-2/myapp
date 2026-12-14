@@ -1,3 +1,4 @@
+require("../helpers/repository-env");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -129,7 +130,7 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     emit() {}
   };
   const state = {
-    fullCi: { available: true, sha, repository: "issmd5/myapp", status: "not_run" }
+    fullCi: { available: true, sha, repository: "old-user/widget", status: "not_run" }
   };
   const App = {
     ...require("../helpers/frontend-i18n").frontendApp,
@@ -153,7 +154,9 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(githubLink.hidden, false);
   assert.ok(
-    elements.some(el => el.tag === "a" && el.href === "https://github.com/issmd5/myapp/actions/workflows/full-ci.yml")
+    elements.some(
+      el => el.tag === "a" && el.href === "https://github.com/old-user/widget/actions/workflows/full-ci.yml"
+    )
   );
   const run = elements.find(el => el.tag === "button" && el.textContent === "Chạy Full CI");
   assert.ok(run);
@@ -176,24 +179,24 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
       sha,
       status: "completed",
       conclusion: "failure",
-      repository: "issmd5/myapp",
+      repository: "old-user/widget",
       retryable: true,
       runId: 12,
       attempt: 2,
-      url: "https://github.com/issmd5/myapp/actions/runs/12",
+      url: "https://github.com/old-user/widget/actions/runs/12",
       failures: [
         {
           job: "Full regression checks",
           step: "<script>Run full checks</script>",
           conclusion: "failure",
-          url: "https://github.com/issmd5/myapp/actions/runs/12/job/100"
+          url: "https://github.com/old-user/widget/actions/runs/12/job/100"
         }
       ]
     }
   });
   const errors = elements.find(el => el.className === "text-danger fs-7 mt-3 text-break");
   assert.match(errors.children[0].children[0].textContent, /<script>Run full checks<\/script> · Thất bại/);
-  assert.equal(errors.children[0].children[1].href, "https://github.com/issmd5/myapp/actions/runs/12/job/100");
+  assert.equal(errors.children[0].children[1].href, "https://github.com/old-user/widget/actions/runs/12/job/100");
   const retry = elements.find(el => el.tag === "button" && el.textContent === "Chạy lại job lỗi");
   assert.ok(retry);
   assert.equal(retry.disabled, false);
@@ -217,13 +220,13 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
       sha,
       status: "completed",
       conclusion: "failure",
-      url: "https://github.com/isrsa/myapp/actions/runs/12",
+      url: "https://github.com/past-team/widget/actions/runs/12",
       failures: [
         {
           job: "Old repository",
           step: "Old run",
           conclusion: "failure",
-          url: "https://github.com/isrsa/myapp/actions/runs/12/job/100"
+          url: "https://github.com/past-team/widget/actions/runs/12/job/100"
         }
       ]
     }
@@ -248,8 +251,8 @@ test("Full CI only reuses verified successful suites with unchanged inputs for a
   const env = {
     TARGET_SHA: target,
     RESUME_RUN: "12",
-    GITHUB_REPOSITORY: "ismd5-2/myapp",
-    GITHUB_REPOSITORY_ID: "1414460988",
+    GITHUB_REPOSITORY: "sample-team/widget",
+    GITHUB_REPOSITORY_ID: "78102345",
     GITHUB_SHA: target,
     GITHUB_REF: "refs/heads/main",
     GITHUB_RUN_ID: "13",
@@ -267,7 +270,7 @@ test("Full CI only reuses verified successful suites with unchanged inputs for a
     updated_at: new Date().toISOString(),
     head_sha: sha,
     display_title: "Full CI " + sha,
-    repository: { id: 1414460988 }
+    repository: { id: 78102345 }
   };
   const job = (suite, conclusion, attempt, step = "Execute checks") => ({
     name: "Full CI / " + suite,

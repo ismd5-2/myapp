@@ -15,7 +15,7 @@ CONFIG = ROOT / "ops/error-pages/nginx-smoke.conf"
 PAGES = ROOT / "deploy/error-pages"
 PORT = 18752
 SLOW_PORT = 18753
-NAME = "quangit-ep1-nginx-smoke-" + str(os.getpid())
+NAME = "ismd5-ep1-nginx-smoke-" + str(os.getpid())
 
 
 class SlowHandler(http.server.BaseHTTPRequestHandler):
@@ -69,7 +69,7 @@ def main():
             assert status == code, (code, status)
             assert "text/html" in headers.get("Content-Type", ""), (code, headers)
             assert 'data-error-code="' + str(code) + '"' in body, (code, body[:250])
-            assert "QuangIT" in body and "<style>" in body and "<svg" in body, code
+            assert "ISMD5" in body and "<style>" in body and "<svg" in body, code
             assert "no-store" in headers.get("Cache-Control", ""), (code, headers)
             print("PASS HTTP", code, "offline HTML (" + str(len(body)) + " chars)")
         status, _, _ = request("/502.html")

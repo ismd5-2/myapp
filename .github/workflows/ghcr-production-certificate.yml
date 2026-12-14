@@ -24,10 +24,10 @@ jobs:
       evidence: ${{ steps.export.outputs.evidence }}
     name: Verify immutable GHCR builder and independent consumer evidence
     if: >-
-      github.repository_id == '1414460988' &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha &&
-      (github.actor == github.repository_owner || github.actor == 'github-actions[bot]')
+      ((github.actor_id == github.repository_owner_id || (github.event_name == 'workflow_dispatch' && github.event.repository.owner.type == 'Organization' && github.event.sender.id == github.actor_id)) || github.actor == 'github-actions[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -92,7 +92,7 @@ jobs:
     needs: verify-independent-production-certificate
     if: >-
       needs.verify-independent-production-certificate.result == 'success' &&
-      github.repository_id == '1414460988' &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
       github.ref == 'refs/heads/main' && inputs.sha == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -118,10 +118,10 @@ jobs:
     if: >-
       needs.verify-independent-production-certificate.result == 'success' &&
       needs.retain-evidence.result == 'success' &&
-      github.repository_id == '1414460988' &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha &&
-      (github.actor == github.repository_owner || github.actor == 'github-actions[bot]')
+      ((github.actor_id == github.repository_owner_id || (github.event_name == 'workflow_dispatch' && github.event.repository.owner.type == 'Organization' && github.event.sender.id == github.actor_id)) || github.actor == 'github-actions[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     permissions:

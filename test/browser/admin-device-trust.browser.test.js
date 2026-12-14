@@ -379,7 +379,7 @@ test(
           production: {
             runs: [124, 123].map(runId => ({
               runId,
-              repository: "issha4/myapp",
+              repository: "previous-user/widget",
               attempt: 1,
               sha,
               status: "completed",
@@ -387,7 +387,7 @@ test(
               source: runId === 124 ? "auto" : "admin",
               startedAt: "2026-01-01T12:00:00Z",
               updatedAt: "2026-01-01T12:01:00Z",
-              url: "https://github.com/issha4/myapp/actions/runs/" + runId,
+              url: "https://github.com/previous-user/widget/actions/runs/" + runId,
               steps: [{ name: "P0 deployment step", status: "completed", conclusion: "success" }]
             }))
           }
@@ -407,7 +407,7 @@ test(
           assert.match(await record.$eval(older, el => el.textContent), /P0 deployment step/);
           assert.equal(
             await record.$eval(older + " a", el => el.href),
-            "https://github.com/issha4/myapp/actions/runs/123"
+            "https://github.com/previous-user/widget/actions/runs/123"
           );
         } finally {
           updates.status = originalStatus;

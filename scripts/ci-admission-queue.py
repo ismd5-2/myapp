@@ -21,7 +21,7 @@ MAX_QUEUE = 32
 MAX_WAIT = 3600
 QUEUE_STALL = 120
 JOB_LIMIT = 25 * 60
-WORKER = "quangit-ci-admission-queue-worker"
+WORKER = "ismd5-ci-admission-queue-worker"
 JOB_NAME = "Exact-head feature admission (isolated)"
 TERMINAL = {"success", "failure", "cancelled", "timed_out", "action_required", "startup_failure", "skipped", "neutral", "stale"}
 
@@ -187,7 +187,7 @@ def approved(api, role="admission"):
     spec = reservation.role_spec(role)
     # A denied/absent variable is not permission to provision. This helper only reads.
     try:
-        a = api.api("/actions/variables/QUANGIT_LAB_DR_READY")
+        a = api.api("/actions/variables/ISMD5_LAB_DR_READY")
         b = api.api("/actions/variables/" + spec["ready"])
         return a["value"] == "true" and b["value"] == "true"
     except Exception:

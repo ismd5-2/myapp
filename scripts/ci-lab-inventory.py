@@ -7,12 +7,12 @@ from pathlib import Path
 import pwd
 import subprocess
 
-ROOTS = ("/srv", "/opt", "/home/quangit-runner")
+ROOTS = ("/srv", "/opt", "/home/ismd5-runner")
 KNOWN = {
-    "/opt/quangit-ci": ("B", "rebuild pinned toolchains"),
-    "/srv/quangit-ci": ("UNCLASSIFIED", "review fixture/evidence/patch owners before backup"),
-    "/var/lib/quangit-ci-admission": ("B/D/E", "rebuild base; discard transient state; exclude credentials"),
-    "/home/quangit-runner/browsers": ("B/D", "rebuild pinned browser; optional cache"),
+    "/opt/ismd5-ci": ("B", "rebuild pinned toolchains"),
+    "/srv/ismd5-ci": ("UNCLASSIFIED", "review fixture/evidence/patch owners before backup"),
+    "/var/lib/ismd5-ci-admission": ("B/D/E", "rebuild base; discard transient state; exclude credentials"),
+    "/home/ismd5-runner/browsers": ("B/D", "rebuild pinned browser; optional cache"),
 }
 SKIP = {".git", "node_modules", ".cache", ".gradle", ".npm", ".local", "browsers", "_work"}
 
@@ -75,7 +75,7 @@ def inventory(detail=False):
     units = [] if services is None else [
         line.split()[0].decode(errors="replace") for line in services.splitlines()
         if line.split() and line.split()[0].endswith((b".service", b".timer"))
-        and any(word in line.split()[0] for word in (b"quangit", b"actions.runner", b"docker", b"desktop-commander"))
+        and any(word in line.split()[0] for word in (b"ismd5", b"actions.runner", b"docker", b"desktop-commander"))
     ]
     containers = command(["docker", "ps", "-a", "--format", "{{.Status}}"])
     volumes = command(["docker", "volume", "ls", "-q"])

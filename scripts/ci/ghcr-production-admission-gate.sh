@@ -2,6 +2,7 @@
 # Stage E3B4B hosted read-only admission of exact, independent GHCR proofs.
 # No Docker, production SSH, registry token or production activation.
 set -Eeuo pipefail
+source "$(dirname "$0")/ghcr-run-context.sh"
 set +x
 umask 077
 die() { printf 'GHCR E3B4B admission BLOCKED: %s\n' "$*" >&2; exit 1; }
@@ -33,12 +34,11 @@ selected=""
 for (( i=1; i<=attempts; i++ )); do
   runs="$(gh api "repos/$repo/actions/workflows/ghcr-production-certificate.yml/runs?event=workflow_dispatch&head_sha=$sha&per_page=100")" ||
     die "certificate_discovery_failed"
-  selected="$(jq -c --arg sha "$sha" --arg expected "$expected" --arg owner "${repo%%/*}" '
+  selected="$(jq -c --arg sha "$sha" --arg expected "$expected" '
     [.workflow_runs[] | select(
       .head_sha == $sha and .head_branch == "main" and
       .event == "workflow_dispatch" and
       .display_title == "GHCR Production Certificate Preflight" and
-      (.actor.login == "github-actions[bot]" or .actor.login == $owner) and
       .status == "completed" and .conclusion == "success" and
       ($expected == "" or (.id | tostring) == $expected)
     )] | sort_by(.id) | last // empty
@@ -47,6 +47,7 @@ for (( i=1; i<=attempts; i++ )); do
   if (( i < attempts )); then sleep "$interval"; fi
 done
 [[ -n "$selected" ]] || die "completed_successful_certificate_missing"
+ghcr_authorized_run "$repo" "$selected" || die "unverified_actor_or_repository"
 cert_id="$(jq -r '.id' <<< "$selected")"
 [[ "$cert_id" =~ ^[1-9][0-9]{0,18}$ ]] || die "invalid_certificate_run_id"
 
@@ -68,11 +69,11 @@ jq -e '
 dir="$(mktemp -d /tmp/qit-ghcr-e3b4b-admission.XXXXXXXX)" || die "cannot_allocate_proof_dir"
 chmod 0700 "$dir"
 trap 'rm -rf -- "$dir"' EXIT
-if ! gh run download "$cert_id" --repo "$repo" --name "quangit-ghcr-preactivation-$sha" --dir "$dir" >/dev/null 2>&1; then
+if ! manifest="$(ghcr_download_manifest "$cert_id" "$repo" "ismd5-ghcr-preactivation-$sha" "$dir" "ghcr-preactivation-proof.json")"; then
   python3 "$(dirname "$0")/private-release-evidence.py" fetch --kind preactivation --sha "$sha" \
     --run-id "$cert_id" --output "$dir/ghcr-preactivation-proof.json" || die "preactivation_artifact_missing"
+  manifest="$dir/ghcr-preactivation-proof.json"
 fi
-manifest="$dir/ghcr-preactivation-proof.json"
 [[ -f "$manifest" && ! -L "$manifest" &&
    "$(stat -c '%s' "$manifest")" -lt 4096 ]] || die "invalid_certificate_artifact"
 jq -e --arg sha "$sha" --arg digest "$digest" --argjson build "$build" \

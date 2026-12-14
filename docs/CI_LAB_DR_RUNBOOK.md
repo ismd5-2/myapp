@@ -26,8 +26,13 @@ existing services to gain capacity.
 
 ## 2. Verify a fresh source tree and pinned inputs
 
-Obtain the canonical private repository identity (ID 1414460988), approved
-commit SHA, Git tree SHA and registry blob SHA independently from GitHub.
+Verify the selected repository's full name, numeric ID and visibility against
+GitHub. Verify the approved commit SHA, Git tree SHA and registry blob SHA
+independently. On the lab host, supply `UPDATE_GITHUB_REPOSITORY` and
+`UPDATE_GITHUB_REPOSITORY_ID` from the verified GitHub App selection. In Actions,
+use `GITHUB_REPOSITORY` and `GITHUB_REPOSITORY_ID` from the same run.
+Each `<repository-id>` below is that numeric ID. Keep private archives and
+credentials restricted for both public and private repositories.
 Clone through an approved read-only credential on the clean host. Do not
 reuse runner registration, lifecycle admin or production deployment credentials.
 The local source verifier requires an exact clean checkout, including no
@@ -38,7 +43,7 @@ ignored or untracked files; run it before installing dependencies.
     node scripts/ci-lab-policy.cjs role-plan /private/role-plan.json
 
 Source input: checkout path; expected object containing repositoryId,
-repository (current canonical owner/myapp), sha, tree, registryBlob.
+repository (verified `owner/repository`), sha, tree, registryBlob.
 Input check: artifactDir, expectedSha, lock (schema:1, repositoryId, sourceSha,
 inputs array with id/version/sha256/source). See ops/ci-lab-inputs-observed.json
 for partial observed public pins, not an approved lock. Fill missing Ubuntu,
@@ -150,7 +155,7 @@ No real UI/fixture guest run has been accepted yet.
 
 ## 3. Approved archive and R2 transport
 
-Create a dedicated private bucket named quangit-ci-lab-dr only after owner
+Create a dedicated private bucket named ismd5-ci-lab-dr only after owner
 approval; no production backup credential or prefix reuse. Scope separate
 upload and read-only restore identities to that destination. Real provider
 permissions, endpoint and conditional writes must be tested. Keep the age
@@ -162,7 +167,7 @@ Never paste keys into chat, store them in Git or use secrets in arguments.
 
 The Cloudflare account that already hosts production R2 can also host the
 lab bucket. In **R2 Object Storage** choose **Create bucket**. Use
-`quangit-ci-lab-dr`, Standard storage and the default jurisdiction, which
+`ismd5-ci-lab-dr`, Standard storage and the default jurisdiction, which
 matches the endpoint used by the transport. Keep public access disabled
 and leave the production bucket and its configuration untouched.
 [Cloudflare bucket setup](https://developers.cloudflare.com/r2/buckets/create-buckets/)
@@ -175,7 +180,7 @@ and the same bucket scope. Save each token's S3 **Access Key ID** and
 from the R2 S3 endpoint `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`.
 [Cloudflare R2 tokens](https://developers.cloudflare.com/r2/api/tokens/)
 
-For the approved synthetic readback, prepare `/root/quangit-ci-lab-dr-r2`
+For the approved synthetic readback, prepare `/root/ismd5-ci-lab-dr-r2`
 on VPS3 with mode `0700` and create `upload.json` and `restore.json` there
 using a private editor with `umask 077`. Each file must have mode `0600`,
 be owned by the account that runs the CLI and have no symlink in its path.
@@ -187,7 +192,7 @@ with the distinct read-only values in the second file. Set `approved` to
 {
   "schema": 1,
   "accountId": "<32-character Cloudflare account ID>",
-  "bucket": "quangit-ci-lab-dr",
+  "bucket": "ismd5-ci-lab-dr",
   "purpose": "upload",
   "approved": true,
   "accessKeyId": "<S3 access key ID>",
@@ -252,7 +257,7 @@ Restore remains staging-only: no automatic publish into a running service.
 For complete marker, the independent verifier prepares a signed envelope
 (schema:1, payload:base64 of exact JSON bytes, signature:base64 Ed25519
 signature of those bytes). Proof payload fields: schema:1,
-type:lab-dr-restore-verification, repositoryId:1414460988, bucket,
+type:lab-dr-restore-verification, `repositoryId:<repository-id>`, bucket,
 backupId, sourceSha, cipherSha256, bytes, createdUtc, uploadVerifiedUtc,
 restoreVerifiedUtc (UTC ISO with millisecond precision), manifestVerified,
 fixtureVerified, fromOffsite, independentHost (all true only after actual proof).
@@ -270,7 +275,7 @@ and --apply, then repeat archive decryption/fixture checks.
 ## 4. Scheduling, retry and catalog
 
 The scheduler supports daily UTC IDs and owner-selected prechange IDs.
-A private config includes schema:1, repositoryId:1414460988, expected
+A private config includes schema:1, `repositoryId:<repository-id>`, expected
 (source-check expected object), checkout, stageDir, allowlistFile, workRoot,
 uploadConfig, restoreConfig (absolute private paths), public age recipient,
 maxLocalBytes (explicit approved budget) and enabled:false initially.
@@ -306,7 +311,7 @@ with the old lab. Set LDR_OBSERVER_ENABLED=true, LDR_OBSERVER_REPORT_FILE
 (absolute local file), and LDR_OBSERVER_PUBLIC_KEY (pinned base64 SPKI DER)
 only after review and application integration acceptance. The report envelope
 uses the same signature format as above, with payload fields schema:1,
-repositoryId:1414460988, generatedAt (UTC ISO milliseconds), labStatus
+`repositoryId:<repository-id>`, generatedAt (UTC ISO milliseconds), labStatus
 (online/offline/unknown), points, tasks. See services/labDisasterRecovery.js
 for strict task/result enum. Limit 100 records per group, heartbeat <=15 min.
 Report unavailable/stale is unknown, offline is warning. No arbitrary
@@ -316,7 +321,7 @@ A candidate one-shot independent publisher is now available:
     node scripts/ci-lab-observer-publish.cjs /private/input.json /private/observer-key.pem /private/restore-public.txt /private/restore.json /private/report-output --apply
 
 Inputs must be private, output directory 0700 and separate from keys.
-Input schema:1, repositoryId:1414460988, observedAt (ISO UTC milliseconds),
+Input schema:1, `repositoryId:<repository-id>`, observedAt (ISO UTC milliseconds),
 labStatus, backups (up to 10 independently expected backupId/sourceSha/sha256
 identities), tasks (only unverified results, no caller-supplied success).
 Use "-" instead of restore config only for an empty backup list.
@@ -379,7 +384,7 @@ source SHA; observations are not approval to install. No host DB use.
 For a Full CI offline plan, the standalone Docker inputs can be checked
 with --role full-ci, --docker-bundle and --docker-manifest. An apply
 requires the assembled dependency bundle and current patch review below.
-Manifest schema:1, repositoryId:1414460988, sourceSha, packages array
+Manifest schema:1, `repositoryId:<repository-id>`, sourceSha, packages array
 with file/package/version/arch/sha256/bytes/source/depends. The five
 observed Docker packages and their fresh signed-index verification
 are recorded in ops/ci-lab-docker-packages-signed-observed.json.
@@ -400,7 +405,7 @@ Heartbeat collector (one-shot, not yet deployed):
 - Prepare owner-only output/inbox directories; deliver heartbeat.json
   atomically to an independently operated inbox over an approved
   authenticated transport. Transport and timer are not provided here.
-- Collector config schema:1, repositoryId:1414460988, labId,
+- Collector config schema:1, `repositoryId:<repository-id>`, labId,
   heartbeatPublicKey, observerPublicKey, restorePublicKey (base64 DER
   SPKI), backups (approved expected backup identity array).
 - Commands, on the correct respective machines only:
@@ -451,10 +456,10 @@ exact-head inputs and run actual guest provisioning before acceptance.
 
 Heartbeat transport uses private network mTLS with separate TLS client/
 server keys and CA; do not reuse heartbeat/observer/restore signing keys.
-Receiver config contains schema:1, repositoryId:1414460988, bind (private
+Receiver config contains schema:1, `repositoryId:<repository-id>`, bind (private
 IPv4 or loopback), port, clientFingerprint (uppercase SHA256 hex without
 colons), collector (previous heartbeat config). Sender config contains
-schema:1, repositoryId:1414460988, host, port. Each TLS directory holds
+schema:1, `repositoryId:<repository-id>`, host, port. Each TLS directory holds
 owner-only key.pem, cert.pem, ca.pem. Review certificate identity and
 firewall before deployment; use a dedicated CA, authenticated private
 route, and controlled certificate rotation. Test commands:

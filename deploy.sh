@@ -54,14 +54,18 @@ fi
 if [ -n "$ROLLBACK_FROM$ROLLBACK_SOURCE" ]; then
     [[ "$(hostname -s)" = ip-172-31-31-107 && "$EUID" = 0 && "$AWS_PREFLIGHT" = false &&
         "$ROLLBACK_FROM" =~ ^[a-f0-9]{40}$ && "$TARGET_COMMIT" =~ ^[a-f0-9]{40}$ &&
-        -n "$ROLLBACK_SOURCE" && "${QUANGIT_DEPLOY_WORKFLOW:-}" != 1 ]] || exit 2
+        -n "$ROLLBACK_SOURCE" && "${ISMD5_DEPLOY_WORKFLOW:-}" != 1 ]] || exit 2
     cd "$APP_DIR"
     [[ "$(git rev-parse HEAD)" = "$ROLLBACK_FROM" ]] || exit 2
     UPDATE_GITHUB_REPOSITORY="$(php -r 'require $argv[1]; echo releaseEvidenceRepository(true);' \
         /www/server/app-update/verify-release-evidence.php)"
     export UPDATE_GITHUB_REPOSITORY
+    if [ -z "${UPDATE_GITHUB_REPOSITORY_ID:-}" ]; then
+        UPDATE_GITHUB_REPOSITORY_ID="$(php -r 'require $argv[1]; echo releaseEvidenceSource()["repositoryId"];' /www/server/app-update/verify-release-evidence.php)"
+    fi
+    export UPDATE_GITHUB_REPOSITORY_ID
     git fetch origin main
-    AWS_BUNDLE="$(mktemp -d /tmp/quangit-aws-rollback.XXXXXXXX)"
+    AWS_BUNDLE="$(mktemp -d /tmp/ismd5-aws-rollback.XXXXXXXX)"
     trap 'rm -rf -- "$AWS_BUNDLE"' EXIT
     # Keep the installed controller contract from the running, verified baseline.
     git archive "$ROLLBACK_FROM" \
@@ -82,7 +86,7 @@ if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
     # follow the active repository selected in production provisioning. The
     # active repository (pinned by the immutable repository ID) is authoritative
     # across owner transfers, so no transfer-specific default is hardcoded.
-    if [ "${QUANGIT_DEPLOY_WORKFLOW:-}" != 1 ]; then
+    if [ "${ISMD5_DEPLOY_WORKFLOW:-}" != 1 ]; then
         if [ -f /www/server/app-update/verify-release-evidence.php ]; then
             UPDATE_GITHUB_REPOSITORY="$(php -r 'require $argv[1]; echo releaseEvidenceRepository(true);' \
                 /www/server/app-update/verify-release-evidence.php)"
@@ -90,20 +94,24 @@ if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
     fi
     [ -n "${UPDATE_GITHUB_REPOSITORY:-}" ] || { echo "ERROR: UPDATE_GITHUB_REPOSITORY is not configured"; exit 1; }
     export UPDATE_GITHUB_REPOSITORY
+    if [ -z "${UPDATE_GITHUB_REPOSITORY_ID:-}" ]; then
+        UPDATE_GITHUB_REPOSITORY_ID="$(php -r 'require $argv[1]; echo releaseEvidenceSource()["repositoryId"];' /www/server/app-update/verify-release-evidence.php)"
+    fi
+    export UPDATE_GITHUB_REPOSITORY_ID
     git fetch origin main
     AWS_TARGET="${TARGET_COMMIT:-$(git rev-parse origin/main)}"
     [ "$AWS_TARGET" = "$(git rev-parse origin/main)" ] || {
         echo "ERROR: AWS source release requires the current main SHA"; exit 1;
     }
-    AWS_BUNDLE="$(mktemp -d /tmp/quangit-aws-source.XXXXXXXX)"
+    AWS_BUNDLE="$(mktemp -d /tmp/ismd5-aws-source.XXXXXXXX)"
     trap 'rm -rf -- "$AWS_BUNDLE"' EXIT
     # During the first rollout the installed verifier still requires a token
     # file. Use the configured App until the release installs its verifier.
     vault=/www/server/app-update/production-vault
-    if [ "${QUANGIT_CI_PUBLIC_SOURCE:-false}" = true ]; then
-        [ "${QUANGIT_DEPLOY_WORKFLOW:-}" = 1 ] &&
-        [ "$UPDATE_GITHUB_REPOSITORY" = "ismd5-2/myapp" ] &&
-        [ "${QUANGIT_CI_VERIFIED_SHA:-}" = "$AWS_TARGET" ] || {
+    if [ "${ISMD5_CI_PUBLIC_SOURCE:-false}" = true ]; then
+        [ "${ISMD5_DEPLOY_WORKFLOW:-}" = 1 ] &&
+        [ -n "${UPDATE_GITHUB_REPOSITORY_ID:-}" ] &&
+        [ "${ISMD5_CI_VERIFIED_SHA:-}" = "$AWS_TARGET" ] || {
             echo "ERROR: Public source requires the verified AWS workflow and exact main SHA." >&2
             exit 1
         }
@@ -128,7 +136,7 @@ if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
             exit 1
         }
     fi
-    if [ "${QUANGIT_CI_PUBLIC_SOURCE:-false}" != true ]; then
+    if [ "${ISMD5_CI_PUBLIC_SOURCE:-false}" != true ]; then
         php /www/server/app-update/verify-release-ci.php "$AWS_TARGET" || exit 1
     fi
     git archive "$AWS_TARGET" \
@@ -194,7 +202,7 @@ verify_production_target() {
     if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
         # Keep the migration's data-plane admission on direct/forced-command entry too.
         # This guard is read-only and comes from the exact CI-verified target object.
-        TARGET_GUARD="$(mktemp /tmp/quangit-target-compose.XXXXXXXX.py)"
+        TARGET_GUARD="$(mktemp /tmp/ismd5-target-compose.XXXXXXXX.py)"
         if ! git diff --quiet "$OLD_COMMIT" "$NEW_COMMIT" -- docker-compose.yml deploy/mongo-init.js ||
            ! git show "$NEW_COMMIT:scripts/ci/production-target-compose-guard.py" > "$TARGET_GUARD" ||
            ! python3 "$TARGET_GUARD" --app-dir "$APP_DIR"; then
@@ -471,7 +479,7 @@ rollback() {
     # A failed/partial/newer migration requires operator recovery, never automatic old-source startup.
     docker compose stop "$SERVICE" || return 1
     local manifest file hash check_status=0
-    manifest="$(mktemp /tmp/quangit-migration-rollback.XXXXXX)" || return 1
+    manifest="$(mktemp /tmp/ismd5-migration-rollback.XXXXXX)" || return 1
     if ! git ls-tree -r --name-only "$OLD_COMMIT" migrations | while IFS= read -r file; do
         case "$file" in
             migrations/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_*.js|migrations/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]-*.js)
@@ -519,7 +527,7 @@ rollback() {
 }
 
 echo "======================================"
-echo " QuangIT Production Deployment"
+echo " ISMD5 Production Deployment"
 echo "======================================"
 echo "Current commit: $OLD_COMMIT"
 
@@ -556,9 +564,9 @@ if [ "$OLD_COMMIT" = "$NEW_COMMIT" ]; then
     exit 0
 fi
 
-if [ "${QUANGIT_CI_VERIFIED_SHA:-}" != "$NEW_COMMIT" ]; then
+if [ "${ISMD5_CI_VERIFIED_SHA:-}" != "$NEW_COMMIT" ]; then
     echo "Checking CI for requested commit..."
-    CI_HELPER="$(mktemp /tmp/quangit-ci.XXXXXX.php)"
+    CI_HELPER="$(mktemp /tmp/ismd5-ci.XXXXXX.php)"
     if ! git show "origin/$BRANCH:scripts/verify-release-ci.php" > "$CI_HELPER" || ! php "$CI_HELPER" "$NEW_COMMIT"; then
         rm -f "$CI_HELPER"
         echo "ERROR: CI has not passed for this exact commit."
@@ -591,10 +599,17 @@ if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/production-ci-observer.php" /www/server/app-update/production-ci-observer.php
     install -m 0600 "$APP_DIR/scripts/setup-ci-observer-ssh.py" /www/server/app-update/setup-ci-observer-ssh.py
     install -m 0600 "$APP_DIR/scripts/production-profiles.php" /www/server/app-update/production-profiles.php
-    install -m 0644 "$APP_DIR/scripts/quangit-profile-cleanup.service" /etc/systemd/system/quangit-profile-cleanup.service
-    install -m 0644 "$APP_DIR/scripts/quangit-profile-cleanup.timer" /etc/systemd/system/quangit-profile-cleanup.timer
+    profile_unit=ismd5-profile-cleanup
+    if [[ -f /etc/systemd/system/quangit-profile-cleanup.timer ]]; then
+        [[ ! -e /etc/systemd/system/ismd5-profile-cleanup.timer ]] || { echo "Ambiguous profile timer" >&2; exit 1; }
+        profile_unit=quangit-profile-cleanup
+    fi
+    install -m 0644 "$APP_DIR/scripts/ismd5-profile-cleanup.service" "/etc/systemd/system/$profile_unit.service"
+    sed "s/^Unit=ismd5-profile-cleanup.service$/Unit=$profile_unit.service/" "$APP_DIR/scripts/ismd5-profile-cleanup.timer" > "/www/server/app-update/$profile_unit.timer.new"
+    install -m 0644 "/www/server/app-update/$profile_unit.timer.new" "/etc/systemd/system/$profile_unit.timer"
+    rm -f "/www/server/app-update/$profile_unit.timer.new"
     systemctl daemon-reload
-    systemctl enable --now quangit-profile-cleanup.timer
+    systemctl enable --now "$profile_unit.timer"
     install -m 0600 "$APP_DIR/scripts/load-balancer-agent.php" /www/server/app-update/load-balancer-agent.php
     install -m 0600 "$APP_DIR/scripts/lb-a.php" /www/server/app-update/lb-a.php
     install -m 0600 "$APP_DIR/scripts/verify-release-evidence.php" /www/server/app-update/verify-release-evidence.php
@@ -620,8 +635,10 @@ if [ -d /www/server/app-update ]; then
         install -m 0600 "$APP_DIR/scripts/$fleet_helper" "/www/server/app-update/$fleet_helper"
     done
     install -m 0600 "$APP_DIR/deploy/Dockerfile.fleet-storage" /www/server/app-update/fleet-storage.Dockerfile
-    if systemctl is-active --quiet quangit-fleet-watch.service; then
-        systemctl restart quangit-fleet-watch.service
+    fleet_watch=ismd5-fleet-watch.service
+    if [ -d /var/lib/quangit-fleet ]; then fleet_watch=quangit-fleet-watch.service; fi
+    if systemctl is-active --quiet "$fleet_watch"; then
+        systemctl restart "$fleet_watch"
     fi
     install -m 0700 "$APP_DIR/deploy.sh" /www/server/app-update/deploy.sh
 fi

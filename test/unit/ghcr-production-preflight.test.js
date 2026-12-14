@@ -14,7 +14,7 @@ const helper = path.join(root, "scripts/ci/ghcr-compose-override.sh");
 const source = fs.readFileSync(preflight, "utf8");
 const sha = "b8eed9f9ed3a18f30abdd937ce1e0485be9911ae";
 const digest = "sha256:" + "a".repeat(64);
-const image = "ghcr.io/isbase64/myapp@" + digest;
+const image = "ghcr.io/example-dev/widget@" + digest;
 
 test("E3 production preflight parses and rejects malformed or missing inputs", () => {
   const syntax = spawnSync("bash", ["-n", preflight], { encoding: "utf8" });
@@ -61,7 +61,7 @@ test("E3 no-build plan overlays all three app services and leaves DB images in p
     const output = path.join(dir, "override.yml");
     const created = spawnSync("bash", [helper, "--sha", sha, "--digest", digest, "--output", output], {
       encoding: "utf8",
-      env: { ...process.env, GITHUB_REPOSITORY: "isbase64/myapp" }
+      env: { ...process.env, GITHUB_REPOSITORY: "example-dev/widget" }
     });
     assert.equal(created.status, 0, created.stderr);
     const secrets = path.join(dir, ".env");

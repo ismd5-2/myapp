@@ -61,7 +61,7 @@ test("async TTS UI localizes, reconciles socket events and releases listeners on
         await page.addScriptTag({ path: path.join(directory, "assets/voice-studio.js") });
         await page.evaluate(() => QuangVoiceStudio.init(document.querySelector('[data-addon-page="ai-voice-studio"]')));
         await page.waitForFunction(() => document.querySelector('select[name="voice"]').value === "diem_trinh");
-        await page.type('textarea[name="input"]', "Xin chào QuangIT");
+        await page.type('textarea[name="input"]', "Xin chào ISMD5");
         await page.click('button[type="submit"]');
         await page.waitForFunction(() => document.querySelector("[data-voice-jobs]").children.length === 1);
         assert((await page.$eval("[data-voice-jobs]", node => node.textContent)).includes(t("jobs.queued")));

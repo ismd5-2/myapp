@@ -1,3 +1,7 @@
+## GHCR cho repo public và private · 1.109.0
+
+Dùng [cấu hình GitHub App và Actions](ISMD5_REPOSITORY.md) để chọn nguồn, xác định image theo repo hiện tại, đặt cặp SHA/digest để kiểm tra rollback và chọn kênh lưu minh chứng theo visibility. Lần build đầu chưa có cặp rollback không cấp chứng nhận để triển khai.
+
 ## GHCR retention log decoding — 2026-11-10
 
 GitHub CLI rejects Actions logs containing terminal color escapes, including when stdout is captured. The receipt reader enables `--allow-escape-sequences` only for the authenticated hosted retention log download, then parses the bytes privately; it never prints or strips the log. Exact timestamped receipt, source/run/attempt/job identity, asset hash/schema and inactive-production checks stay enforced. ANSI-prefixed or malformed receipt records remain invalid. No verifier permissions change; AWS remains in source deployment mode.
@@ -13,9 +17,9 @@ The authenticated receipt is read only from the producer run's completed Ubuntu 
 The GHCR build and certificate chain use a separate `retain-evidence` job on
 Ubuntu 24.04 to store small run-bound JSON manifests in a **private Draft
 Release**. This avoids exhausted Actions Artifact storage without deleting
-historical evidence or changing account budgets. The repository remains private
-`ismd5/myapp`, ID `1414460988`; no private signing key or production credential
-is supplied to the retention job.
+historical evidence or changing account budgets. This draft transport applies
+to private repositories. A public repository uses a restricted receipt in the
+hosted Actions log. Neither flow receives a private signing key or production credential.
 
 Only the hosted retention job has `contents: write` and `actions: read`. The
 Docker builder retains Packages write without repository write, and independent
@@ -24,8 +28,8 @@ runtime/cache/rollback/export check precede retention. Downstream dispatch waits
 for both verification and retention success.
 
 `scripts/ci/private-release-evidence.py` checks exact current main, canonical
-private repo, trusted manual workflow, run ID/attempt and required successful
-producer steps. It creates one draft per kind/SHA/run/attempt, never overwrites
+repository ID and name, trusted manual workflow, run ID/attempt and required successful
+producer steps. For a private source it creates one draft per kind/SHA/run/attempt, never overwrites
 an asset or publishes the GitHub release. Consumers retrieve that exact draft,
 verify uploader/filename/size/API SHA-256 before parsing its strict JSON shape,
 and repeat the existing SHA/digest/run and activation-denial checks. Legacy
@@ -37,12 +41,12 @@ retain `production_activated=false` and, where applicable,
 `activation_authorized=false`. This is metadata retention, not production
 activation or a change to the signed standalone b86 installer channel.
 
-# QuangIT Portable Build & CI — GHCR
+# ISMD5 Portable Build & CI — GHCR
 
 ## Mục tiêu
 
 VPS3 chỉ là máy **thực thi**; không phải nơi duy nhất lưu Docker image hoặc BuildKit cache.
-Khi chuyển VPS, chạy lại bootstrap, đăng ký runner mới với role `quangit-builder`
+Khi chuyển VPS, chạy lại bootstrap, đăng ký runner mới với role `ismd5-builder`
 và tiếp tục sử dụng image/cache đã lưu trên GHCR. Không hardcode IP hoặc hostname VPS3.
 
 **Trạng thái ban đầu:** Đây là giai đoạn chứng nhận build. Chưa đổi `deploy.sh`,
@@ -55,10 +59,10 @@ thử trên lab và kiểm tra rollback.
 - Workflow `.github/workflows/portable-build-ghcr.yml` chỉ cho phép
   `workflow_dispatch` trên HEAD `main` có SHA đầy đủ, qua release gate.
 - Job build chạy trên runner **riêng** với labels
-  `[self-hosted, Linux, X64, quangit-builder]`.
-- GHCR lưu image `ghcr.io/ismd5/myapp:sha-<40-char-commit>` và
-  cache `ghcr.io/ismd5/myapp:buildcache-main`.
-- Image phải được pull theo digest `ghcr.io/ismd5/myapp@sha256:<64-hex>`,
+  `[self-hosted, Linux, X64, ismd5-builder]`.
+- GHCR lưu image `ghcr.io/<owner>/<repo>:sha-<40-char-commit>` và
+  cache `ghcr.io/<owner>/<repo>:buildcache-main`.
+- Image phải được pull theo digest `ghcr.io/<owner>/<repo>@sha256:<64-hex>`,
   không triển khai bằng tag trôi nổi `latest`.
 - Cache BuildKit registry `mode=max` sử dụng lại sau khi thay VPS.
   Cache tag có thể được cập nhật trong mỗi build; các image release theo SHA
@@ -80,10 +84,10 @@ sudo bash scripts/ci/portable-builder-bootstrap.sh --prepare
 sudo bash scripts/ci/portable-builder-bootstrap.sh --register
 ```
 
-`--prepare` tự tạo tài khoản `quangit-builder` riêng với runner kiểm thử
-`quangit-runner`, tải GitHub runner chính thức và **bắt buộc kiểm tra SHA256**.
+`--prepare` tự tạo tài khoản `ismd5-builder` riêng với runner kiểm thử
+`ismd5-runner`, tải GitHub runner chính thức và **bắt buộc kiểm tra SHA256**.
 `--register` nhận registration token một lần từ
-`https://github.com/ismd5/myapp/settings/actions/runners`, nhập kín tại terminal.
+`https://github.com/<owner>/<repo>/settings/actions/runners`, nhập kín tại terminal.
 Token có thời hạn; KHÔNG gửi qua chat, commit, log hoặc .env.
 Đây là bước xác thực thủ công cần làm trên mỗi VPS mới nếu GitHub API
 không được ủy quyền để phát token đăng ký runner.
@@ -95,7 +99,7 @@ Tài khoản runner kiểm thử đang dùng phải tiếp tục **không** thu�
 
 ## Chứng nhận GHCR
 
-1. Kiểm tra runner `quangit-builder-<hostname>` online trong GitHub Actions.
+1. Kiểm tra runner `ismd5-builder-<hostname>` online trong GitHub Actions.
 2. Chạy thủ công workflow `Portable Docker Build (GHCR)` trên `main`,
    nhập đúng 40-char HEAD SHA (không phải commit đã cũ).
 3. Đảm bảo release gate PASS, Buildx build + GHCR push PASS và log có
@@ -107,15 +111,14 @@ Tài khoản runner kiểm thử đang dùng phải tiếp tục **không** thu�
 6. Chỉ sau đó tạo PR riêng để chuyển `deploy.sh` sang `docker compose pull`
    bằng digest, giữ migration, Fleet, rollback và readiness nguyên vẹn.
 
-GHCR có thể yêu cầu kiểm tra quyền của GitHub Packages với repository
-`ismd5/myapp` khi lần đầu publish. Workflow dùng token ngắn hạn
+GHCR có thể yêu cầu kiểm tra quyền của GitHub Packages với repo đã chọn khi xuất bản lần đầu. Workflow dùng token ngắn hạn
 `GITHUB_TOKEN` với quyền `packages:write`, không lưu PAT cố định.
 
 ## Thay VPS3
 
 1. Xác định runner cũ đã offline, gỡ/disable đúng runner ở GitHub.
 2. Chuẩn bị VPS mới bằng 3 lệnh bootstrap ở trên; đăng ký cùng role
-   `quangit-builder`, không cần cập nhật IP trong workflows.
+   `ismd5-builder`, không cần cập nhật IP trong workflows.
 3. Nếu VPS mới cũng chạy CI hệ thống, cần bootstrap **lab runner riêng**
    và MongoDB/Chromium fixture. Không tái sử dụng tài khoản builder cho lab.
 4. Khi kiểm thử và GHCR pull thành công, runner mới nhận job build.

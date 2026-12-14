@@ -1,3 +1,4 @@
+require("../helpers/repository-env");
 const assert = require("node:assert/strict");
 const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -30,7 +31,7 @@ function fixture(t) {
   for (const name of ["Dockerfile", ".dockerignore"]) write(name, fs.readFileSync(path.join(repo, name)));
   write("app.js", "baseline");
   const base = commit("baseline");
-  const analyze = (target, baseline = base, id = 1414460988, directory = root) =>
+  const analyze = (target, baseline = base, id = 78102345, directory = root) =>
     JSON.parse(execFileSync("php", [helper, "analyze", directory, baseline, target, String(id)], { encoding: "utf8" }));
   return { analyze, base, commit, git, root, write };
 }
@@ -86,10 +87,39 @@ test(
 
     const shallow = path.join(root, "shallow");
     execFileSync("git", ["clone", "-q", "--depth=2", "file://" + root, shallow]);
-    assert.equal(analyze(next, base, 1414460988, shallow).state, "UNKNOWN");
-    assert.equal(analyze(next, base, 1414460988, shallow).complete, false);
+    assert.equal(analyze(next, base, 78102345, shallow).state, "UNKNOWN");
+    assert.equal(analyze(next, base, 78102345, shallow).complete, false);
   }
 );
+
+test("staged AWS scope checks the installed source before replacing host helpers", { skip: !php }, t => {
+  const { root, base, commit, write } = fixture(t);
+  write("app.js", "release");
+  const target = commit("runtime");
+  const stage = fs.mkdtempSync(path.join(os.tmpdir(), "aws-scope-"));
+  t.after(() => fs.rmSync(stage, { recursive: true, force: true }));
+  const script = path.join(stage, "release-scope.php");
+  const installed = path.join(stage, "host", "verify-release-evidence.php");
+  fs.mkdirSync(path.dirname(installed));
+  fs.writeFileSync(
+    script,
+    fs.readFileSync(helper, "utf8").replace("/www/server/app-update/verify-release-evidence.php", installed)
+  );
+  const analyze = id =>
+    JSON.parse(execFileSync("php", [script, "analyze", root, base, target, String(id)], { encoding: "utf8" }));
+  // A release checkout cannot choose the trusted identity for its own deployment.
+  write("scripts/verify-release-evidence.php", '<?php throw new Exception("untrusted checkout");');
+  assert.equal(analyze(78102345).reason, "invalid_release_identity");
+  fs.writeFileSync(installed, '<?php function releaseEvidenceSource() { return ["repositoryId" => 864201]; }');
+  fs.chmodSync(installed, 0o600);
+  assert.equal(analyze(78102345).reason, "invalid_release_identity");
+  assert.equal(analyze(864201).state, "UPDATE_AVAILABLE");
+  fs.chmodSync(installed, 0o666);
+  assert.equal(analyze(864201).reason, "invalid_release_identity");
+  fs.unlinkSync(installed);
+  fs.symlinkSync(path.join(root, "scripts/verify-release-evidence.php"), installed);
+  assert.equal(analyze(864201).reason, "invalid_release_identity");
+});
 
 test("scope file search and direct paging preserve the verification hash and full counts", { skip: !php }, t => {
   const { analyze, base, commit, root, write } = fixture(t);
@@ -102,7 +132,7 @@ test("scope file search and direct paging preserve the verification hash and ful
       "php",
       [
         "-r",
-        'require $argv[1]; echo json_encode(releaseScopeAnalyze($argv[2], $argv[3], $argv[4], 1414460988, 20, ["limit" => 10, "q" => "README"]));',
+        'require $argv[1]; echo json_encode(releaseScopeAnalyze($argv[2], $argv[3], $argv[4], 78102345, 20, ["limit" => 10, "q" => "README"]));',
         helper,
         root,
         base,
@@ -184,7 +214,7 @@ test("versioned deployment evidence is bound to the run and verifies delayed Fle
   const target = "2".repeat(40);
   const policy = "3".repeat(64);
   const run = {
-    repository: "issrsa/myapp",
+    repository: "sample-org/widget",
     runId: 42,
     attempt: 1,
     sha: target,
@@ -194,7 +224,7 @@ test("versioned deployment evidence is bound to the run and verifies delayed Fle
   const at = "2026-11-28T01:00:30Z";
   const event = {
     version: 1,
-    repositoryId: 1414460988,
+    repositoryId: 78102345,
     repository: run.repository,
     runId: run.runId,
     attempt: 1,
@@ -228,7 +258,7 @@ test("versioned deployment evidence is bound to the run and verifies delayed Fle
   assert.equal(project(run, { ...event, phase: "up_to_date" }).outcome, undefined);
   assert.equal(project(run, { ...event, runtime: { ...event.runtime, image: "unknown" } }).outcome, undefined);
   assert.equal(project(run, { ...event, attempt: 2 }).outcome, undefined);
-  assert.equal(project(run, { ...event, repository: "old-owner/myapp" }).outcome, undefined);
+  assert.equal(project(run, { ...event, repository: "old-owner/widget" }).outcome, undefined);
   assert.equal(project(run, { ...event, runtime: { ...event.runtime, state: "DRIFT" } }).outcome, undefined);
   const pending = { ...event, phase: "post_verification_pending", deploymentPerformed: true };
   const runtime = { ...event.runtime, deployedSha: target, verifiedAt: "2026-11-28T01:00:45Z" };
@@ -262,9 +292,13 @@ test("oversized Git diffs fail closed and a policy change changes the evidence h
   const target = commit("docs");
   const initial = analyze(target);
   const adjusted = path.join(root, "another-policy.php");
+  fs.copyFileSync(
+    path.join(path.dirname(helper), "verify-release-evidence.php"),
+    path.join(root, "verify-release-evidence.php")
+  );
   fs.writeFileSync(adjusted, fs.readFileSync(helper, "utf8") + "\n// Revised review policy\n");
   const next = JSON.parse(
-    execFileSync("php", [adjusted, "analyze", root, base, target, "1414460988"], { encoding: "utf8" })
+    execFileSync("php", [adjusted, "analyze", root, base, target, "78102345"], { encoding: "utf8" })
   );
   assert.notEqual(initial.policyVersion, next.policyVersion);
   assert.notEqual(initial.analysisHash, next.analysisHash);
@@ -358,7 +392,7 @@ test("release file pages retain the same decision and full counts", { skip: !php
   const target = commit("paginated change");
   const first = analyze(target);
   const last = JSON.parse(
-    execFileSync("php", [helper, "analyze", root, base, target, "1414460988", "80"], { encoding: "utf8" })
+    execFileSync("php", [helper, "analyze", root, base, target, "78102345", "80"], { encoding: "utf8" })
   );
   assert.equal(first.files.length, 40);
   assert.equal(last.files.length, 5);

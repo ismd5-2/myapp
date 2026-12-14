@@ -1,8 +1,8 @@
-# Rà soát QuangIT sau P0–P7 — 08/10/2026
+# Rà soát ISMD5 sau P0–P7 — 08/10/2026
 
 ## Kết luận
 
-QuangIT đã có đủ nền tảng lõi để chuyển sang giai đoạn củng cố vận hành. Không nên xây lại các trung tâm đã có. Ưu tiên tiếp theo là làm tác vụ nền, migration và release evidence an toàn khi restart hoặc chạy nhiều instance; sau đó hoàn thiện phục hồi, quan sát và các luồng người dùng.
+ISMD5 đã có đủ nền tảng lõi để chuyển sang giai đoạn củng cố vận hành. Không nên xây lại các trung tâm đã có. Ưu tiên tiếp theo là làm tác vụ nền, migration và release evidence an toàn khi restart hoặc chạy nhiều instance; sau đó hoàn thiện phục hồi, quan sát và các luồng người dùng.
 
 Đây là rà soát source theo ranh giới kiến trúc và kiểm tra HTTP chỉ đọc, không phải chứng nhận toàn bộ production hoặc kiểm thử xâm nhập. Những điểm dưới đây phân biệt rõ hành vi xác nhận từ source, tác động suy luận và trạng thái chưa kiểm chứng.
 

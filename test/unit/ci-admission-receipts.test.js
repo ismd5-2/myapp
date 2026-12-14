@@ -1,4 +1,7 @@
 "use strict";
+require("../helpers/repository-env");
+process.env.UPDATE_GITHUB_REPOSITORY = "sample-org/widget";
+process.env.UPDATE_GITHUB_REPOSITORY_OWNER_ID = "540989";
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const fs = require("node:fs"),
@@ -15,18 +18,24 @@ const {
 } = require("../../scripts/ci-admission-receipts.cjs");
 const { classify } = require("../../scripts/ci-admission-event.cjs");
 const { assess, cutoverPreflight } = require("../../scripts/ci-admission-reconcile.cjs");
-const repo = "issrsa/myapp",
+const repo = "sample-org/widget",
   sha = "a".repeat(40),
   base = "b".repeat(40),
   NOW = 1800000000;
-const identity = { id: 1414460988, private: true, full_name: repo, default_branch: "main", owner: { id: 361655344 } };
+const identity = {
+  id: 78102345,
+  private: true,
+  full_name: repo,
+  default_branch: "main",
+  owner: { id: 540989, login: "sample-org", type: "User" }
+};
 function fixture() {
   const pr = {
     number: 7,
     state: "open",
     draft: false,
     changed_files: 1,
-    user: { id: 361655344, login: "issrsa" },
+    user: { id: 540989, login: "sample-org" },
     head: { sha, ref: "feature", repo: identity },
     base: { sha: base, ref: "main", repo: identity },
     labels: []
@@ -342,11 +351,11 @@ test("a real worker process exiting without finish leaves a reclaimable durable 
 test("host preflight fences canonical ownership and requires every read catalog", () => {
   const { verifyAccess } = require("../../scripts/ci-admission-reconcile.cjs");
   const identity = {
-    id: 1414460988,
+    id: 78102345,
     private: true,
-    full_name: "issrsa/myapp",
+    full_name: "sample-org/widget",
     default_branch: "main",
-    owner: { id: 361655344 }
+    owner: { id: 540989, login: "sample-org", type: "User" }
   };
   const routes = new Map([
     ["", identity],
@@ -361,15 +370,15 @@ test("host preflight fences canonical ownership and requires every read catalog"
   routes.set("actions/variables?per_page=1", { total_count: 1, variables: [] });
   assert.throws(() => verifyAccess(route => routes.get(route)), /permission catalog/);
   routes.set("actions/variables?per_page=1", { total_count: 0, variables: [] });
-  routes.set("", { ...identity, owner: { id: 361284320 } });
-  assert.throws(() => verifyAccess(route => routes.get(route)), /canonical private repository/);
+  routes.set("", { ...identity, owner: { id: 540990 } });
+  assert.throws(() => verifyAccess(route => routes.get(route)), /verified repository/);
 });
 
 function cutoverFixture() {
   const branch = "ci/joint-ci-ldr-candidate";
   const candidateRoute = "branches/ci%2Fjoint-ci-ldr-candidate";
   const comparisonRoute = `compare/${base}...${sha}?per_page=1`;
-  const prRoute = "pulls?state=open&base=main&head=issrsa%3Aci%2Fjoint-ci-ldr-candidate&per_page=2";
+  const prRoute = "pulls?state=open&base=main&head=sample-org%3Aci%2Fjoint-ci-ldr-candidate&per_page=2";
   const variablesRoute = "actions/variables?per_page=100";
   const routes = new Map([
     ["", identity],
@@ -379,12 +388,12 @@ function cutoverFixture() {
     [
       variablesRoute,
       [
-        { total_count: 3, variables: [{ name: "QUANGIT_LAB_DR_READY", value: "TRUE" }] },
+        { total_count: 3, variables: [{ name: "ISMD5_LAB_DR_READY", value: "TRUE" }] },
         {
           total_count: 3,
           variables: [
-            { name: "QUANGIT_ADMISSION_RUNNER_READY", value: "false" },
-            { name: "QUANGIT_UI_LAB_READY", value: "__proto__" }
+            { name: "ISMD5_ADMISSION_RUNNER_READY", value: "false" },
+            { name: "ISMD5_UI_LAB_READY", value: "__proto__" }
           ]
         }
       ]
@@ -411,10 +420,10 @@ test("cutover preflight reports exact refs, ancestry, observed repository flags 
   assert.equal(report.includesMain, true);
   assert.equal(report.candidatePr, null);
   assert.equal(report.readinessAuthorized, false);
-  assert.equal(report.repositoryReadinessFlags.QUANGIT_LAB_DR_READY, "enabled");
-  assert.equal(report.repositoryReadinessFlags.QUANGIT_ADMISSION_RUNNER_READY, "disabled");
-  assert.equal(report.repositoryReadinessFlags.QUANGIT_UI_LAB_READY, "unexpected");
-  assert.equal(report.repositoryReadinessFlags.QUANGIT_ISOLATED_FULL_CI_READY, "absent");
+  assert.equal(report.repositoryReadinessFlags.ISMD5_LAB_DR_READY, "enabled");
+  assert.equal(report.repositoryReadinessFlags.ISMD5_ADMISSION_RUNNER_READY, "disabled");
+  assert.equal(report.repositoryReadinessFlags.ISMD5_UI_LAB_READY, "unexpected");
+  assert.equal(report.repositoryReadinessFlags.ISMD5_ISOLATED_FULL_CI_READY, "absent");
   assert.deepEqual(f.calls.slice(-2), [f.candidateRoute, "branches/main"]);
 
   f.routes.set(f.prRoute, [{ ...f.pr, draft: true }]);
@@ -461,10 +470,10 @@ function observerFixture(repositoryId, visibility) {
   const f = fixture();
   const repo = {
     id: repositoryId,
-    full_name: "quangit-ci-fixture/" + visibility,
+    full_name: "ismd5-ci-fixture/" + visibility,
     visibility,
     private: visibility === "private",
-    owner: { id: 888, login: "quangit-ci-fixture", type: "User" },
+    owner: { id: 888, login: "ismd5-ci-fixture", type: "User" },
     default_branch: "main",
     fork: false,
     archived: false,
@@ -483,7 +492,7 @@ function observerFixture(repositoryId, visibility) {
     appRevision: 3,
     sourceRevision: 12,
     botId: 400,
-    botLogin: "quangit-editor[bot]",
+    botLogin: "ismd5-editor[bot]",
     policyDigest: "b".repeat(64),
     configDigest: "c".repeat(64),
     verifiedAt: NOW,
@@ -617,7 +626,7 @@ test("broker client pins host and translates admission reads to bounded operatio
   const ssh = sshArguments({ host: "ci-source.example", port: 22, key: "/ssh/key", knownHosts: "/ssh/pin" }, () => {});
   assert(ssh.includes("StrictHostKeyChecking=yes"));
   assert(ssh.includes("UserKnownHostsFile=/ssh/pin"));
-  assert.deepEqual(ssh.slice(-2), ["root@ci-source.example", "quangit-ci-observer-v1"]);
+  assert.deepEqual(ssh.slice(-2), ["root@ci-source.example", "ismd5-ci-observer-v1"]);
   const conn = openSession(channel, context.passId);
   assert.deepEqual(conn.api(""), repo);
   assert.deepEqual(conn.api("pulls?state=open&base=main&per_page=100", true), [[]]);

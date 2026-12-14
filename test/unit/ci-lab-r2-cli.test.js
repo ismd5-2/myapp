@@ -17,7 +17,7 @@ test("operator config file must be private, exact purpose and not a symlink", t 
   const value = {
     schema: 1,
     accountId: "a".repeat(32),
-    bucket: "quangit-ci-lab-dr",
+    bucket: "ismd5-ci-lab-dr",
     purpose: "restore",
     approved: true,
     accessKeyId: "synthetic-only",

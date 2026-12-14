@@ -1,6 +1,6 @@
 # Core Caching Layer
 
-Core Cache là lớp cache dùng chung của QuangIT. Từ core 1.29.0, lớp này dùng kiến trúc hai tầng để giữ API hiện tại dễ debug nhưng vẫn hỗ trợ nhiều Node instance.
+Core Cache là lớp cache dùng chung của ISMD5. Từ core 1.29.0, lớp này dùng kiến trúc hai tầng để giữ API hiện tại dễ debug nhưng vẫn hỗ trợ nhiều Node instance.
 
 ## Kiến trúc
 

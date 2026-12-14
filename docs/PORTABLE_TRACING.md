@@ -1,4 +1,4 @@
-# Portable Trace ID & Observability (QuangIT / ismd5)
+# Portable Trace ID & Observability (ISMD5 / ismd5)
 
 ## Goal
 All tracing components are shipped with the same repository and Docker Compose deployment. There is no need to manually install OpenTelemetry, Tempo or Grafana on a new VPS. Docker Engine and the Compose plugin must exist on the host; the application still needs its normal .env, secrets, DNS/proxy and data restoration.

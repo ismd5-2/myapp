@@ -5,6 +5,7 @@ const mongoose = require("mongoose");
 const schema = new mongoose.Schema(
   {
     _id: { type: String, required: true },
+    repositoryId: { type: Number, default: null },
     event: { type: String, required: true },
     action: { type: String, default: "" },
     number: { type: Number, default: null },

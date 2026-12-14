@@ -30,7 +30,7 @@ function relyingParty(req) {
     return {
       origin: require("./nativePasskeyOrigin").origin(req, url.origin),
       rpID: url.hostname,
-      rpName: String(process.env.APP_NAME || globalThis.configs?.site_name || "Application").slice(0, 100)
+      rpName: String(process.env.APP_NAME || globalThis.configs?.site_name || "ISMD5").slice(0, 100)
     };
   } catch (_) {
     throw new AppError(503, "passkey.unavailable");

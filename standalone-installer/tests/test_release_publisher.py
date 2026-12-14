@@ -12,6 +12,8 @@ import unittest
 from unittest.mock import patch
 import zipfile
 
+import repository_fixture  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import release_publisher as pub
 import release_candidate as rc

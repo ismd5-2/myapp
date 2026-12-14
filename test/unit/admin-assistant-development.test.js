@@ -12,12 +12,21 @@ const realtime = require("../../services/realtime");
 const input = { title: "Issue title", description: "Steps", kind: "bug" };
 test("brief rejects arbitrary URLs, shell fields and unbounded input", () => {
   assert.equal(service.validate(input).issueUrl, "");
+  const longest = "https://github.com/" + "a".repeat(39) + "/" + "b".repeat(100) + "/issues/1234567890";
+  assert.equal(service.validate({ ...input, issueUrl: longest }).issueUrl, longest);
+  assert.equal(Brief.schema.path("source.issueUrl").options.maxlength, longest.length);
   assert.equal(
-    service.validate({ ...input, issueUrl: "https://github.com/isrsa/myapp/issues/241" }).title,
+    service.validate({ ...input, issueUrl: "https://github.com/past-team/widget/issues/241" }).title,
     input.title
   );
-  assert.equal(service.validate({ ...input, issueUrl: "https://github.com/isrsa/myapp/issues/1" }).title, input.title);
-  assert.equal(service.validate({ ...input, issueUrl: "https://github.com/issha2/myapp/issues/1" }).title, input.title);
+  assert.equal(
+    service.validate({ ...input, issueUrl: "https://github.com/past-team/widget/issues/1" }).title,
+    input.title
+  );
+  assert.equal(
+    service.validate({ ...input, issueUrl: "https://github.com/past-author/widget/issues/1" }).title,
+    input.title
+  );
   for (const value of [
     null,
     [],
@@ -26,9 +35,11 @@ test("brief rejects arbitrary URLs, shell fields and unbounded input", () => {
     { ...input, title: "" },
     { ...input, description: "x".repeat(8001) },
     { ...input, issueUrl: "http://127.0.0.1/private" },
-    { ...input, issueUrl: "https://github.com/other/myapp/issues/241/extra" },
-    { ...input, issueUrl: "https://github.com/isrsa/myapp/issues/241?token=private" },
-    { ...input, issueUrl: "https://github.com/isrsa/myapp/issues/1?token=private" },
+    { ...input, issueUrl: "https://github.com/owner/../issues/7" },
+    { ...input, issueUrl: "https://github.com/owner/" + "b".repeat(101) + "/issues/1" },
+    { ...input, issueUrl: "https://github.com/other/widget/issues/241/extra" },
+    { ...input, issueUrl: "https://github.com/past-team/widget/issues/241?token=private" },
+    { ...input, issueUrl: "https://github.com/past-team/widget/issues/1?token=private" },
     { ...input, title: 123 }
   ])
     assert.throws(

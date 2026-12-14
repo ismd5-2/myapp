@@ -1,4 +1,5 @@
 "use strict";
+require("../helpers/repository-env");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -14,7 +15,7 @@ function fixture() {
   const observer = generateKeyPairSync("ed25519"),
     restore = generateKeyPairSync("ed25519");
   const restorePublicKey = restore.publicKey.export({ type: "spki", format: "der" }).toString("base64");
-  const input = { schema: 1, repositoryId: 1414460988, observedAt: at, labStatus: "offline", backups: [], tasks: [] };
+  const input = { schema: 1, repositoryId: 78102345, observedAt: at, labStatus: "offline", backups: [], tasks: [] };
   return { input, key: observer.privateKey, restorePublicKey, restore, now };
 }
 test("offline report remains visible; empty catalog never authorizes readiness", async () => {
@@ -52,7 +53,7 @@ function staged(f) {
   const p = {
     schema: 1,
     type: "lab-dr-restore-verification",
-    repositoryId: 1414460988,
+    repositoryId: 78102345,
     bucket: r2.BUCKET,
     backupId: id.backupId,
     sourceSha: id.sourceSha,

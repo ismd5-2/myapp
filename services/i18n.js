@@ -141,7 +141,7 @@ function has(lang, key) {
 
 function translate(lang, key, vars = {}) {
   const value = resolve(lang, key);
-  vars = { appName: String(globalThis.configs?.app_name || process.env.APP_NAME || "Application"), ...vars };
+  vars = { appName: String(globalThis.configs?.app_name || process.env.APP_NAME || "ISMD5"), ...vars };
   if (value === undefined) {
     if (process.env.NODE_ENV !== "production") logger.warn("i18n.missing_key", { key, lang: normalize(lang) });
     return String(key);
@@ -180,7 +180,7 @@ function translator(lang) {
         getPath(dictionaries[DEFAULT], key) ??
         getPath(dictionaries[FALLBACK], key));
     return interpolate(value === undefined ? key : value, {
-      appName: String(globalThis.configs?.app_name || process.env.APP_NAME || "Application"),
+      appName: String(globalThis.configs?.app_name || process.env.APP_NAME || "ISMD5"),
       ...vars
     });
   };

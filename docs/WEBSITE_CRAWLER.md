@@ -21,7 +21,7 @@ Thiết lập và tắt pilot theo [hướng dẫn triển khai](../DEPLOYMENT.m
 1. Nhập URL bắt đầu; GET mặc định, POST và body chỉ áp dụng request trang đầu.
 2. Headers là JSON object các giá trị string; Cookie là chuỗi name=value; Basic Auth/Bearer dùng thông tin tài khoản có quyền trên website đích. Tùy chọn request đăng nhập trước crawl nhận URL cùng origin, GET/POST, headers/body; giữ Set-Cookie theo path/secure/expiry trong tác vụ. Request đăng nhập/body có thể cần Content-Type, CSRF token hoặc cookie do người dùng cung cấp. Không tự suy đoán form đăng nhập, xử lý CAPTCHA/MFA/WAF hay nâng quyền tài khoản. HTTP200 không chứng nhận đăng nhập thành công.
 3. Chọn số trang/độ sâu/tài nguyên/dung lượng/khoảng nghỉ; tiền tố loại trừ mỗi dòng một mục. Không tự gửi form trên trang; trang con chỉ GET. GET có thể có tác dụng phụ ở website thiết kế không chuẩn; mặc định loại /logout và /signout, có thể bổ sung tiền tố khác.
-4. Bắt đầu, theo dõi Socket.IO chung, dừng nếu cần và tải ZIP từ menu. Danh sách tải bằng HTTP ban đầu/khi kết nối lại/nhấn Tải lại; không polling trình duyệt. Xóa tác vụ xóa file. ZIP chỉ là attachment; không thực thi source tải về trong QuangIT.
+4. Bắt đầu, theo dõi Socket.IO chung, dừng nếu cần và tải ZIP từ menu. Danh sách tải bằng HTTP ban đầu/khi kết nối lại/nhấn Tải lại; không polling trình duyệt. Xóa tác vụ xóa file. ZIP chỉ là attachment; không thực thi source tải về trong ISMD5.
 
 ## Kết quả và phạm vi
 

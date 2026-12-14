@@ -52,7 +52,7 @@ async function run(target) {
   const head = relative => send(HeadObjectCommand, relative);
   const read = async relative =>
     Buffer.from(await (await send(GetObjectCommand, relative)).Body.transformToByteArray());
-  const data = Buffer.from("QuangIT synthetic acceptance fixture " + crypto.randomUUID());
+  const data = Buffer.from("ISMD5 synthetic acceptance fixture " + crypto.randomUUID());
   const old = new Date(Date.now() - 31 * 86400000).toISOString();
   const rejected = error => [409, 412].includes(error?.$metadata?.httpStatusCode);
   try {

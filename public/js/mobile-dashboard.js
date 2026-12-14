@@ -1,8 +1,8 @@
 "use strict";
 /** Read-only web/PWA dashboard, one BFF request with independent card results. */
 (() => {
-  if (window.__quangitMobileDashboard) return;
-  window.__quangitMobileDashboard = true;
+  if (window.__ismd5MobileDashboard) return;
+  window.__ismd5MobileDashboard = true;
   const t = (key, vars) => App.t(["mobile", key].join("."), vars);
   const money = value =>
     new Intl.NumberFormat(document.documentElement.lang || "vi", {

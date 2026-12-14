@@ -56,7 +56,7 @@ test("transition begins blocked to source mode, with retained prior local IDs an
 test("wrong exact release, old-image ID, missing or forged admission are always rejected", () => {
   for (const values of [
     { sha: "bad" },
-    { digest: "ghcr.io/isbase64/myapp:latest" },
+    { digest: "ghcr.io/example-dev/widget:latest" },
     { old_app_id: "quangitpro-app" },
     { old_worker_id: "sha256:bad" },
     { nonce: "not-hex" },

@@ -1,8 +1,8 @@
 <?php
 declare(strict_types=1);
-/** D4 host worker smoke limited to disposable /tmp/quangit-d4-acceptance-* source. */
+/** D4 host worker smoke limited to disposable /tmp/ismd5-d4-acceptance-* source. */
 $root = (string) getenv('D4_SANDBOX_ROOT');
-if (!preg_match('#^/tmp/quangit-d4-acceptance-[a-z0-9-]+$#', $root) || !is_dir($root . '/source'))
+if (!preg_match('#^/tmp/ismd5-d4-acceptance-[a-z0-9-]+$#', $root) || !is_dir($root . '/source'))
     throw new RuntimeException('isolated_context_required');
 define('APP_DIR', '/www/wwwroot/quangit.pro');
 define('STATE_DIR', $root . '/state');

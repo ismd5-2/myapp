@@ -48,7 +48,7 @@ function configStage($path, $fn) {
 }
 $path=$argv[1] ?? '';
 $c=lbValidate(json_decode(file_get_contents($path),true));
-check($c['environment']==='staging' && $c['project']==='quangit-r8-stage','disposable_staging_project_required');
+check($c['environment']==='staging' && $c['project']==='ismd5-r8-stage','disposable_staging_project_required');
 $root=dirname(__DIR__,2);
 $base='http://127.0.0.1:'.$c['port'];
 $s=$c['stateDir'];
@@ -160,7 +160,7 @@ try {
     lbCompose($c,['up','-d','--no-deps','app-a']);
     waitStage(function()use($c){return lbProbe($c['nodes']['a']);},45);
     $report('Abrupt node loss removed within bounded probe window; peer serves API/media; restart recovers');
-    $after=trim(lbCommand(['docker','image','inspect','--format','{{.Id}}','quangit-r8-stage:after']));
+    $after=trim(lbCommand(['docker','image','inspect','--format','{{.Id}}','ismd5-r8-stage:after']));
     // Concurrent light HTTP observer measures availability during sequential replace and rollback.
     $observe=proc_open(['php',__DIR__.'/../helpers/lb-a-observer.php',$base,$s.'/observer-stop',$s.'/observer.json'],
       [0=>['file','/dev/null','r'],1=>['file',$s.'/observer.log','w'],2=>['file',$s.'/observer.log','a']],$pipes);

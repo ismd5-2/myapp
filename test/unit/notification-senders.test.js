@@ -26,10 +26,10 @@ test("user notifications expose only sender name/avatar, including a deleted-use
 
 test("system and legacy notifications use the currently configured site logo/name", () => {
   const previous = globalThis.configs;
-  globalThis.configs = { app_name: "QuangIT", site_logo: "/uploads/site/logo.png" };
+  globalThis.configs = { app_name: "ISMD5", site_logo: "/uploads/site/logo.png" };
   try {
     const item = serialize({ title: "System", message: "Message" });
-    assert.deepEqual(item.sender, { type: "system", name: "QuangIT", avatar: "/uploads/site/logo.png" });
+    assert.deepEqual(item.sender, { type: "system", name: "ISMD5", avatar: "/uploads/site/logo.png" });
     globalThis.configs.site_logo = "/uploads/site/new-logo.png";
     assert.equal(serialize({ source: "system" }).sender.avatar, "/uploads/site/new-logo.png");
   } finally {

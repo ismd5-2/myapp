@@ -32,10 +32,10 @@ permissions:
 jobs:
   prepare:
     if: >-
-      github.repository_id == '1414460988' && github.ref == 'refs/heads/main' &&
-      github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' && (github.actor_id == github.repository_owner_id || (github.event_name == 'workflow_dispatch' && github.event.repository.owner.type == 'Organization' && github.event.sender.id == github.actor_id)) &&
       inputs.source == 'quangpro' && inputs.artifact_run == ''
-    runs-on: [self-hosted, Linux, X64, quangit-builder]
+    runs-on: [self-hosted, Linux, X64, ismd5-builder]
     timeout-minutes: 35
     permissions:
       contents: read
@@ -46,7 +46,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(hostname -s)" = quangpro
-          test "$(id -un)" = quangit-builder
+          test "$(id -un)" = ismd5-builder
           [[ "$ARCHIVE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
       - uses: actions/checkout@v4
         with:
@@ -56,7 +56,7 @@ jobs:
         run: |
           python3 standalone-installer/archive_lab_release.py \
             --commit "$ARCHIVE_COMMIT" --output "$RUNNER_TEMP/standalone-lab-archive" \
-            --source-layout "/srv/quangit-standalone-public/releases/$ARCHIVE_COMMIT/oci"
+            --source-layout "/srv/ismd5-standalone-public/releases/$ARCHIVE_COMMIT/oci"
       - uses: actions/upload-artifact@v4
         with:
           name: standalone-lab-source-${{ github.run_attempt }}
@@ -69,9 +69,9 @@ jobs:
     needs: prepare
     if: >-
       !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') &&
-      github.repository_id == '1414460988' &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner) ||
+      ((github.event_name == 'workflow_dispatch' && (github.actor_id == github.repository_owner_id || (github.event_name == 'workflow_dispatch' && github.event.repository.owner.type == 'Organization' && github.event.sender.id == github.actor_id))) ||
        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.head_repository.id == github.event.repository.id &&
         github.event.workflow_run.head_branch == 'main' &&
@@ -102,11 +102,11 @@ jobs:
           if [[ -n "$ARCHIVE_RUN" ]]; then
             [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$ARCHIVE_RUN" =~ ^[1-9][0-9]*$ ]]
             attempt="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$ARCHIVE_RUN" |
-              jq -er --arg owner "$REPO_OWNER" '
-                select(.repository.id == 1414460988 and .head_repository.id == 1414460988 and
+              jq -er --arg owner "$REPO_OWNER" --arg actor "$GITHUB_ACTOR" --argjson repo_id "$GITHUB_REPOSITORY_ID" '
+                select(.repository.id == $repo_id and .head_repository.id == $repo_id and
                   .path == ".github/workflows/standalone-lab-archive.yml" and
                   .event == "workflow_dispatch" and .head_branch == "main" and
-                  .actor.login == $owner and .status == "completed") | .run_attempt')"
+                  (.actor.login == $owner or .actor.login == $actor) and .status == "completed") | .run_attempt')"
             [[ "$attempt" =~ ^[1-9][0-9]*$ ]]
             echo "artifact_attempt=$attempt" >> "$GITHUB_OUTPUT"
           fi

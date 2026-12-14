@@ -1,4 +1,4 @@
-# EP3 — QuangIT HTTP error page manager
+# EP3 — ISMD5 HTTP error page manager
 
 Scope: Admin → Website → Trang lỗi HTTP (Metronic 8.2.1). Built on EP1/EP2/CC4 main commit 95c2be5. No production or aaPanel changes in this PR.
 

@@ -9,7 +9,7 @@ const audit = require("./audit");
 const realtime = require("./realtime");
 const AppError = require("./appError");
 const workflow = Object.freeze(["review", "reproduce", "patch", "test", "rollback", "ci", "deploy", "verify"]);
-const limits = { issueUrl: 150, title: 200, description: 8000, expected: 2000, actual: 2000 };
+const limits = { issueUrl: 177, title: 200, description: 8000, expected: 2000, actual: 2000 };
 function validate(body) {
   if (
     !body ||
@@ -26,13 +26,11 @@ function validate(body) {
   }
   if (!result.title || !result.description || !["bug", "enhancement"].includes(body.kind))
     throw new AppError(400, "admin_ai.invalid_brief");
-  // References are supplied by the administrator, not fetched or verified.
-  // Accept any well-formed GitHub issue URL so owner/repository transfers do
-  // not require code changes; the server validates the active repository when
-  // the reference is consumed.
+  // This is an optional reference provided by the administrator. The URL
+  // cannot select or authorize a repository for source operations.
   if (
     result.issueUrl &&
-    !/^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}\/issues\/[1-9][0-9]{0,9}$/.test(
+    !/^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}\/)[A-Za-z0-9_.-]{1,100}\/issues\/[1-9][0-9]{0,9}$/.test(
       result.issueUrl
     )
   )

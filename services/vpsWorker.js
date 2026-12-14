@@ -424,7 +424,7 @@ async function runClaim({ job, fence }) {
       const source = await primaryConnection();
       await ssh.transfer(source, managed, {
         sourceCommand: "vps-primary image-export",
-        targetCommand: "quangit-fleet image-load " + id + " " + fence,
+        targetCommand: ssh.fleetCommand(managed, "image-load " + id + " " + fence),
         sourceInput: {
           ...input,
           sha: artifactRelease.sha,

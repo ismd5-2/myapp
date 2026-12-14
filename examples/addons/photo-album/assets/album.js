@@ -97,7 +97,7 @@
     };
   }
 
-  window.QuangITPhotoAlbum = { gallery };
+  window.ISMD5PhotoAlbum = { gallery };
 
   const root = document.querySelector("[data-album-public]");
   if (!root || root.dataset.ready) return;

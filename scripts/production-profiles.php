@@ -24,7 +24,7 @@ function productionProfileManaged(mixed $record, int $repositoryId): bool
 function productionProfileTrack(string $profile, string $repository, string $directory, ?int $retireAt = null,
     int $repositoryId = PRODUCTION_REPOSITORY_ID): void
 {
-    if (!str_starts_with($profile, PRODUCTION_PUBLIC_PROFILE_PREFIX) || !productionProfile($profile)) return;
+    if (!productionPublicProfile($profile) || !productionProfile($profile)) return;
     $file = $directory . '/profiles.json';
     $ledger = productionRead($file);
     $ledger['profiles'][$profile] ??= ['repositoryId' => $repositoryId, 'createdAt' => time()];
@@ -106,7 +106,7 @@ function productionProfiles(string $action = 'preview', ?callable $api = null,
         $busy = productionProfileBusy($api, $path);
         $groups = [];
         foreach (array_keys($names) as $name) {
-            if (!preg_match('/^(QUANGIT_PROD_PUBLIC_[A-F0-9]{16}_)(SERVER_HOST|SERVER_USER|SERVER_PORT|SERVER_SSH_KEY)$/D', $name, $m)) continue;
+            if (!preg_match('/^((?:ISMD5|QUANGIT)_PROD_PUBLIC_[A-F0-9]{16}_)(SERVER_HOST|SERVER_USER|SERVER_PORT|SERVER_SSH_KEY)$/D', $name, $m)) continue;
             $groups[$m[1]][] = $name;
         }
         $result = ['profiles' => [], 'deferred' => $busy ? 'operation_in_progress' : null, 'deleted' => 0];
@@ -153,7 +153,9 @@ function productionProfilesSchedule(): void
         if (($ledger['scheduledAt'] ?? 0) + 3600 > time()) return;
         $ledger['scheduledAt'] = time();
         productionWrite(PRODUCTION_UPDATE_STATE . '/profile-schedule.json', $ledger);
-        $process = proc_open(['/usr/bin/systemctl', '--no-block', 'start', 'quangit-profile-cleanup.service'],
+        $service = is_file('/etc/systemd/system/quangit-profile-cleanup.timer')
+            ? 'quangit-profile-cleanup.service' : 'ismd5-profile-cleanup.service';
+        $process = proc_open(['/usr/bin/systemctl', '--no-block', 'start', $service],
             [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
         if (is_resource($process)) proc_close($process);
     } finally { fclose($lock); }

@@ -779,7 +779,7 @@ test(
           return req.respond({
             status: 200,
             contentType: "application/json",
-            body: JSON.stringify({ success: true, data: { repository: "ismd5-2/myapp", branch: "main" } })
+            body: JSON.stringify({ success: true, data: { repository: "sample-team/widget", branch: "main" } })
           });
         }
         if (req.url().includes("/code-editor/git/diff?path=server.js")) {
@@ -833,7 +833,7 @@ test(
             contentType: "application/json",
             body: JSON.stringify({
               success: true,
-              data: { id: "a".repeat(24), status: "ci", url: "https://github.com/isrsa/myapp/pull/123" }
+              data: { id: "a".repeat(24), status: "ci", url: "https://github.com/past-team/widget/pull/123" }
             })
           });
         }
@@ -995,7 +995,7 @@ test(
       stage = "explicit batch Push GitHub";
       await own.page.$eval('[data-editor-action="publish"]', e => e.click());
       await own.page.waitForFunction(() =>
-        document.querySelector(".swal2-popup")?.textContent.includes("ismd5-2/myapp")
+        document.querySelector(".swal2-popup")?.textContent.includes("sample-team/widget")
       );
       assert.deepEqual(pushed, [], "the repository preview does not submit a push");
       const message = ".swal2-popup #code-editor-commit-message";
@@ -1016,7 +1016,7 @@ test(
         [
           {
             revision: "a".repeat(64),
-            repository: "ismd5-2/myapp",
+            repository: "sample-team/widget",
             commitMessage: "Fix worker logging",
             commitDescription: "Remove temporary logs.\nKeep error logs."
           }
@@ -1042,21 +1042,26 @@ test(
       const originalSettings = previewService.settings;
       const originalPreviewStart = previewService.start;
       try {
-        previewSetup.status = async () => ({ automatic: true });
         const startButton = '[data-editor-action="preview_start"]';
-        await own.page.waitForSelector(startButton, { visible: true });
-        await own.page.click(startButton);
-        await own.page.waitForSelector(".swal2-confirm", { visible: true });
-        await own.page.click(".swal2-deny");
-        await own.page.waitForSelector('.swal2-html-container a[href$="#code-editor-live-preview"]', { visible: true });
-        await own.page.click(".swal2-confirm");
-        await own.page.waitForSelector(".swal2-popup", { hidden: true });
+        for (const repository of [null, "another-org/new-repository"]) {
+          previewSetup.status = async () => ({ automatic: true, repository });
+          await own.page.locator(startButton + ":enabled").click();
+          await own.page.waitForSelector(".swal2-deny", { visible: true });
+          await own.page.click(".swal2-deny");
+          await own.page.waitForSelector(".swal2-html-container ol", { visible: true });
+          const guides = await own.page.$$eval(".swal2-html-container a", links => links.map(link => link.href));
+          assert.deepEqual(
+            guides,
+            repository ? ["https://github.com/" + repository + "/blob/main/DEPLOYMENT.md#code-editor-live-preview"] : []
+          );
+          await own.page.click(".swal2-confirm");
+          await own.page.waitForSelector(".swal2-popup", { hidden: true });
+        }
 
         let setupState = { automatic: true };
         previewSetup.status = async () => setupState;
         previewSetup.start = async () => (setupState = { automatic: true, status: "running", step: "certificate" });
-        await own.page.waitForSelector(startButton + ":enabled", { visible: true });
-        await own.page.click(startButton);
+        await own.page.locator(startButton + ":enabled").click();
         await own.page.waitForSelector(".swal2-confirm", { visible: true });
         await own.page.click(".swal2-confirm");
         await own.page.waitForSelector('[data-preview-step="certificate"][data-preview-step-state="running"]');
@@ -1069,8 +1074,7 @@ test(
         previewService.settings = async () => ({ enabled: true });
         await own.page.waitForSelector(".swal2-popup", { hidden: true });
         previewService.start = async () => ({ enabled: true, status: "starting" });
-        await own.page.waitForSelector(startButton + ":enabled", { visible: true });
-        await own.page.click(startButton);
+        await own.page.locator(startButton + ":enabled").click();
         await own.page.waitForSelector('[data-editor-action="preview_stop"]', { visible: true });
         assert.equal(await own.page.$(".swal2-popup"), null);
       } finally {

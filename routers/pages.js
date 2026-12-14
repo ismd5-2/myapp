@@ -73,7 +73,7 @@ router.get("/auth/native-captcha", async (req, res) => {
   res.send(await view.renderPage("auth/native-captcha", view.commonData(req)));
 });
 
-const appName = () => process.env.APP_NAME || "Application";
+const appName = () => process.env.APP_NAME || "ISMD5";
 const title = (req, key) => `${req.t(key)} - ${appName()}`;
 
 /**

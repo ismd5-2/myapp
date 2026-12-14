@@ -4,7 +4,7 @@ on:
   workflow_run:
     workflows:
       - CI
-      - QuangIT lab CI (quangpro)
+      - ISMD5 lab CI (quangpro)
       - Backup recovery HTTP and browser lab
       - Backup recovery image lab
     types:
@@ -25,7 +25,8 @@ jobs:
   merge:
     name: Merge after Fast CI and system Lab validation
     if: >-
-      github.repository_id == '1414460988'
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false
+      && github.event.workflow_run.head_repository.id == github.repository_id
       && github.event.workflow_run.conclusion == 'success'
       && github.event.workflow_run.event == 'pull_request'
       && github.event.workflow_run.pull_requests[0].number != null
@@ -77,9 +78,12 @@ jobs:
 
           HEAD_SHA="$(printf '%s' "$PR_JSON" | jq -r '.headRefOid')"
           PR_REMOTE="$(gh api "repos/$REPO/pulls/$PR_NUMBER")"
-          # The privileged merger only accepts same-repository PRs owned by the
-          # repository owner.
-          if ! printf '%s' "$PR_REMOTE" | jq -e --arg repo "$REPO" --arg owner "${REPO%%/*}" --arg sha "$HEAD_SHA"              '(.user.login == $owner) and .head.repo.full_name == $repo and .head.sha == $sha and .base.ref == "main"' >/dev/null; then
+          # A same-repository PR must still be owned by a writer. Check the
+          # current permission with GitHub, including organization members.
+          author="$(jq -er '.user.login | select(test("^[A-Za-z0-9-]+$"))' <<<"$PR_REMOTE")"
+          if ! gh api "repos/$REPO/collaborators/$author/permission" | jq -e '.permission == "admin" or .permission == "write"' >/dev/null ||
+            ! jq -e --arg repo "$REPO" --argjson id "$GITHUB_REPOSITORY_ID" --arg sha "$HEAD_SHA"               '.user.type == "User" and .base.repo.id == $id and .head.repo.id == $id and
+               .head.repo.full_name == $repo and .head.sha == $sha and .base.ref == "main"' <<<"$PR_REMOTE" >/dev/null; then
             echo "PR source, author or exact head is not eligible for automatic merge."
             exit 0
           fi
@@ -171,7 +175,7 @@ jobs:
           # A label or base update can strengthen requirements without changing head SHA.
           # Compare the current PR against the original canonical REST snapshot.
           FRESH_PR="$(gh api "repos/$REPO/pulls/$PR_NUMBER")"
-          FENCE_FILTER='{head: .head.sha, base: .base.sha, baseRef: .base.ref, headRepo: .head.repo.full_name, author: .user.login, state: .state, draft: .draft, labels: ([.labels[].name] | sort)}'
+          FENCE_FILTER='{head: .head.sha, base: .base.sha, baseRef: .base.ref, headRepo: .head.repo.full_name, author: .user.login, authorId: .user.id, headRepoId: .head.repo.id, state: .state, draft: .draft, labels: ([.labels[].name] | sort)}'
           if [ "$(printf '%s' "$PR_REMOTE" | jq -cS "$FENCE_FILTER")" != "$(printf '%s' "$FRESH_PR" | jq -cS "$FENCE_FILTER")" ]; then
             echo "PR head, base, labels or eligibility changed during admission; retry required."
             exit 0

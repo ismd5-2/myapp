@@ -6,7 +6,7 @@ const { randomUUID, createHash } = require("node:crypto");
 const events = require("./ci-admission-event.cjs");
 const shadow = require("./ci-admission-shadow.cjs");
 const { identityMatches, repositoryMatches } = require("./ci-observer-context.cjs");
-const REPO_ID = 1414460988;
+const {repositoryId: REPO_ID} = require("./ci-repository.cjs").repositoryContext();
 const MAX_RECEIPTS = 4096,
   MAX_PRS = 128,
   LEASE = 300,
@@ -306,7 +306,7 @@ function reconciliation(api, store, repo, now, context = null) {
     context
       ? !identityMatches(context, identity)
       : identity.id !== REPO_ID ||
-        identity.private !== true ||
+        !REPO_ID || (identity.private !== true && !require("./ci-public-source.cjs").approvedPublicSource(identity, repo)) ||
         identity.full_name !== repo ||
         identity.default_branch !== "main"
   )

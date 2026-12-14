@@ -235,12 +235,18 @@
       if (choice.isDenied) {
         const steps = node("ol", "", "text-start");
         for (const step of ["dns", "host", "verify"]) steps.append(node("li", t("preview_manual_" + step)));
-        const guide = node("a", t("preview_manual_guide"));
-        guide.href = "https://github.com/ismd5-2/myapp/blob/main/DEPLOYMENT.md#code-editor-live-preview";
-        guide.target = "_blank";
-        guide.rel = "noopener noreferrer";
         const manual = node("div");
-        manual.append(steps, guide);
+        manual.append(steps);
+        if (
+          typeof setup.repository === "string" &&
+          /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/.test(setup.repository)
+        ) {
+          const guide = node("a", t("preview_manual_guide"));
+          guide.href = "https://github.com/" + setup.repository + "/blob/main/DEPLOYMENT.md#code-editor-live-preview";
+          guide.target = "_blank";
+          guide.rel = "noopener noreferrer";
+          manual.append(guide);
+        }
         await window.Swal.fire({ titleText: t("preview_setup_manual"), html: manual });
       }
       if (choice.isConfirmed) {
@@ -827,10 +833,12 @@
       changesHost?.replaceChildren();
       App.toast(t("clear_done", { count: result.removed }));
     }
-    const preferenceKey = "quangit.code-editor.preferences";
+    const preferenceKey = "ismd5.code-editor.preferences";
     let preferences = { fontSize: 14, wrap: true, minimap: false };
     try {
-      const stored = JSON.parse(window.localStorage.getItem(preferenceKey));
+      const stored = JSON.parse(
+        window.localStorage.getItem(preferenceKey) ?? window.localStorage.getItem("quangit.code-editor.preferences")
+      );
       if (Number.isInteger(stored?.fontSize)) preferences.fontSize = Math.min(24, Math.max(11, stored.fontSize));
       if (typeof stored?.wrap === "boolean") preferences.wrap = stored.wrap;
       if (typeof stored?.minimap === "boolean") preferences.minimap = stored.minimap;

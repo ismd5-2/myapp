@@ -140,7 +140,7 @@ function normalize(input, section) {
 function variables(html, project, context = {}) {
   const c = globalThis.configs || {};
   const values = {
-    siteName: c.app_name || process.env.APP_NAME || "Application",
+    siteName: c.app_name || process.env.APP_NAME || "ISMD5",
     siteDescription: c.siteDescription || "",
     year: new Date().getFullYear(),
     logo: c.site_logo || "/media/logos/logo-2.svg",

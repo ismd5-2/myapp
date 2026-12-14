@@ -14,8 +14,8 @@ from lab_acceptance import (
     docker, local_ready, remote_https, safe_tree,
 )
 
-ROOT = Path("/srv/quangit-standalone")
-MARKER = Path("/etc/quangit/standalone-lab.marker")
+ROOT = Path("/srv/ismd5-standalone")
+MARKER = Path("/etc/ismd5/standalone-lab.marker")
 DATA = {"mongodb", "redis"}
 RUNTIME_VOLUMES = {
     "mongo_data", "mongo_config", "redis_data", "avatars_data", "site_uploads_data",
@@ -53,7 +53,7 @@ def capture(args) -> dict:
     state = private_json(ROOT / "state.json")
     install_id = owner.get("installId", "")
     if (
-        owner.get("owner") != "quangit-standalone-installer"
+        owner.get("owner") != "ismd5-standalone-installer"
         or owner.get("project") != PROJECT
         or owner.get("commit") != args.commit
         or not re.fullmatch(r"[a-f0-9]{32}", install_id)

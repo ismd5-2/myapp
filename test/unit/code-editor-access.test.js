@@ -144,7 +144,11 @@ test("batch publish needs both grants, recent auth and a persisted audit intent 
     assert.deepEqual(submissions, [{ owner: actors.release._id, revision: "c".repeat(64) }]);
     assert.equal(intents.at(-1).action, "code-editor.publish.requested");
     const recent = { "x-recent": "yes" };
-    const details = { repository: "ismd5-2/myapp", commitMessage: "Sửa worker", commitDescription: "Dòng 1\nDòng 2" };
+    const details = {
+      repository: "sample-team/widget",
+      commitMessage: "Sửa worker",
+      commitDescription: "Dòng 1\nDòng 2"
+    };
     assert.equal((await send("release", recent, "publish", details)).status, 200);
     assert.deepEqual(submissions.at(-1), { owner: actors.release._id, revision: "c".repeat(64), ...details });
     assert.deepEqual({ ...intents.at(-1).metadata }, { revision: "c".repeat(64) });

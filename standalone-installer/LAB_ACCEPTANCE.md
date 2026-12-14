@@ -1,4 +1,4 @@
-# QuangIT Standalone Installer — Phase 5 isolated lab acceptance
+# ISMD5 Standalone Installer — Phase 5 isolated lab acceptance
 
 **Status:** read-only lab acceptance harness, **not** production certification or production deployment. This is separate from the VPS Fleet/Load Balance bootstrap and must not run on an existing production VPS. Draft PR #310 is deliberately not merged.
 
@@ -17,7 +17,7 @@ sudo python3 standalone-installer/lab_acceptance.py \
   --json
 ```
 
-This tool requires the existing private, root-owned `/etc/quangit/standalone-lab.marker` containing exactly `QUANGIT_STANDALONE_LAB_ONLY=1` and an existing, root-owned private `/srv/quangit-standalone` installation tree. It checks the exact commit and domain against `owner.json`, `state.json`, `plan.json`, Compose, and app environment. It will *never create that marker or installation*.
+This tool requires the existing private, root-owned `/etc/ismd5/standalone-lab.marker` containing exactly `ISMD5_STANDALONE_LAB_ONLY=1` and an existing, root-owned private `/srv/ismd5-standalone` installation tree. It checks the exact commit and domain against `owner.json`, `state.json`, `plan.json`, Compose, and app environment. It will *never create that marker or installation*.
 
 ### Checks performed
 
@@ -84,9 +84,9 @@ All unit tests use temporary fixture directories and a fake Docker command layer
 
 ## VPS 3 actual read-only preflight receipt — 2026-11-03
 
-Target: authorized Desktop Commander device `quangit3` (AlmaLinux 9.8 x86_64, SELinux Enforcing). Read-only inventory found Docker 29.9.2 / Compose v5.7.0, ~7.7 GiB available RAM, ~171 GiB disk free, no aaPanel/Nginx or HTTP/HTTPS listeners. One exited Docker container carried `quangit.fleet.managed=true` and Compose project `quangitpro`, with two failed `quangit-fleet-*` systemd services and eight container mounts; these belong to the separate Fleet/Load Balance project and MUST NOT be stopped, pruned, adopted, or removed.
+Target: authorized Desktop Commander device `ismd53` (AlmaLinux 9.8 x86_64, SELinux Enforcing). Read-only inventory found Docker 29.9.2 / Compose v5.7.0, ~7.7 GiB available RAM, ~171 GiB disk free, no aaPanel/Nginx or HTTP/HTTPS listeners. One exited Docker container carried `ismd5.fleet.managed=true` and Compose project `quangitpro`, with two failed `ismd5-fleet-*` systemd services and eight container mounts; these belong to the separate Fleet/Load Balance project and MUST NOT be stopped, pruned, adopted, or removed.
 
-Test-only Bash scripts copied to `/tmp/quangit-standalone-lab-vps3-20261103/`; syntax gate PASS, isolated Node fixture tests **16/16 PASS**. The revised real-host `bash install.sh --dry-run --non-interactive --mode docker --domain lab3.example.com --json` returned **3/BLOCKED** for `Unsupported OS: almalinux 9.8` and `VPS Fleet/Load Balance managed resources detected`; `fleetResourcesDetected=true`, `changesApplied=false`. Post-check Docker container remained exited, Fleet units remained failed, and `/srv/quangit-standalone` remained absent. **No Compose apply, Docker image pull, Nginx installation, service restart, data mutation, TLS issuance, backup or restore test took place.**
+Test-only Bash scripts copied to `/tmp/ismd5-standalone-lab-vps3-20261103/`; syntax gate PASS, isolated Node fixture tests **16/16 PASS**. The revised real-host `bash install.sh --dry-run --non-interactive --mode docker --domain lab3.example.com --json` returned **3/BLOCKED** for `Unsupported OS: almalinux 9.8` and `VPS Fleet/Load Balance managed resources detected`; `fleetResourcesDetected=true`, `changesApplied=false`. Post-check Docker container remained exited, Fleet units remained failed, and `/srv/ismd5-standalone` remained absent. **No Compose apply, Docker image pull, Nginx installation, service restart, data mutation, TLS issuance, backup or restore test took place.**
 
 AlmaLinux is not yet part of the supported apply matrix. Existing Fleet artifacts on VPS 3 are a separate independent hard blocker. A disposable, Fleet-free AlmaLinux lab machine with SELinux policy validation and a separately pinned real application release is required before attempting non-mock Compose apply. This receipt is not production certification.
 
@@ -118,8 +118,8 @@ authentication, SELinux container mounts, TLS or restore.
 
 ## Actual Docker/Compose lab smoke — 2026-11-04
 
-A newly authorized disposable VPS `quangpro` (Ubuntu 24.04.5 x86_64) passed **real** Docker Compose config validation using the generator's synthetic, private output, and a real offline `FROM scratch` BusyBox container run as non-root with no network/caps and a read-only root filesystem. The smoke image was deleted; 0 containers/volumes/images remain. **This does not validate QuangIT/MongoDB/Redis images or backups**. Anonymous GHCR access to the hypothetical main-SHA app tag returned 403 (not evidence of a missing package), so real app deployment is blocked pending independently verified OCI provenance. Full details: [LAB_DOCKER_SMOKE_2026-11-04.md](LAB_DOCKER_SMOKE_2026-11-04.md). Draft PR #310 stays unmerged.
+A newly authorized disposable VPS `quangpro` (Ubuntu 24.04.5 x86_64) passed **real** Docker Compose config validation using the generator's synthetic, private output, and a real offline `FROM scratch` BusyBox container run as non-root with no network/caps and a read-only root filesystem. The smoke image was deleted; 0 containers/volumes/images remain. **This does not validate ISMD5/MongoDB/Redis images or backups**. Anonymous GHCR access to the hypothetical main-SHA app tag returned 403 (not evidence of a missing package), so real app deployment is blocked pending independently verified OCI provenance. Full details: [LAB_DOCKER_SMOKE_2026-11-04.md](LAB_DOCKER_SMOKE_2026-11-04.md). Draft PR #310 stays unmerged.
 
 ## Real Phase 16 MongoDB/Redis auth smoke (2026-11-04)
 
-Authorized lab `quangpro`: official image digests pinned; isolated project `qit-phase16-db-lab`, MongoDB and Redis **healthy**, replica bootstrap success, authenticated Mongo app canary write/read and Redis ACL canary verified; no host-published DB ports. Three live-discovered Installer bugs have been fixed in `deploy_engine.py` and isolated tests expanded to 23/23. This **does not** imply the real QuangIT app is running, a valid release is signed, backups are restorable, or production is ready. Keep all three owned lab volumes for future backup and restore verification. See [LAB_DB_SMOKE_2026-11-04.md](LAB_DB_SMOKE_2026-11-04.md).
+Authorized lab `quangpro`: official image digests pinned; isolated project `qit-phase16-db-lab`, MongoDB and Redis **healthy**, replica bootstrap success, authenticated Mongo app canary write/read and Redis ACL canary verified; no host-published DB ports. Three live-discovered Installer bugs have been fixed in `deploy_engine.py` and isolated tests expanded to 23/23. This **does not** imply the real ISMD5 app is running, a valid release is signed, backups are restorable, or production is ready. Keep all three owned lab volumes for future backup and restore verification. See [LAB_DB_SMOKE_2026-11-04.md](LAB_DB_SMOKE_2026-11-04.md).

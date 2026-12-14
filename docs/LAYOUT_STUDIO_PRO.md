@@ -1,4 +1,4 @@
-# Layout Studio — QUANGIT 1.68.0
+# Layout Studio — ISMD5 1.68.0
 
 Open `/admin?tab=layout`. The Studio workspace and source editors stay inline. Only Table-record editors use modals. Existing Layout grants, trusted-device entry, CSRF, revision conflicts and audit remain enforced. Full Admin has no new application content-size quota.
 

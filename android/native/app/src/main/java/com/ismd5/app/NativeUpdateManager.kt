@@ -16,7 +16,7 @@ internal data class NativeUpdateState(
 )
 
 internal object NativeUpdateManager {
-    const val FEED="https://test.quangit.pro/api/updates/native/latest.json"
+    const val FEED=BuildConfig.UPDATE_ORIGIN + "/api/updates/native/latest.json"
     private const val STORE="native_updates"
     private const val INTERVAL=6L*60*60*1000
     private val active=AtomicBoolean(false)

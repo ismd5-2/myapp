@@ -18,7 +18,7 @@ const { phpAvailable, skipMessage } = require("../helpers/php");
 function sandbox(fn) {
   const root = path.join(
     os.tmpdir(),
-    "quangit-d4-acceptance-approval-" + require("node:crypto").randomBytes(8).toString("hex")
+    "ismd5-d4-acceptance-approval-" + require("node:crypto").randomBytes(8).toString("hex")
   );
   fs.mkdirSync(root);
   const source = path.join(root, "source");

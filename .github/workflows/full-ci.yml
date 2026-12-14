@@ -37,7 +37,7 @@ concurrency:
 jobs:
   reject-invalid-isolated:
     name: Reject unavailable isolated Full CI backend
-    if: github.event_name == 'workflow_dispatch' && inputs.runner == 'isolated-lab' && !(vars.QUANGIT_ISOLATED_FULL_CI_READY == 'true' && vars.QUANGIT_LAB_DR_READY == 'true' && github.event.repository.private == true && github.repository_id == '1414460988' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && (inputs.sha == '' || inputs.sha == github.sha) && !inputs.production)
+    if: github.event_name == 'workflow_dispatch' && inputs.runner == 'isolated-lab' && !((vars.ISMD5_ISOLATED_FULL_CI_READY || vars.QUANGIT_ISOLATED_FULL_CI_READY) == 'true' && (vars.ISMD5_LAB_DR_READY || vars.QUANGIT_LAB_DR_READY) == 'true' && github.event.repository.private == true && github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && (inputs.sha == '' || inputs.sha == github.sha) && !inputs.production)
     runs-on: ubuntu-24.04
     timeout-minutes: 1
     permissions: {}
@@ -47,7 +47,7 @@ jobs:
           exit 1
 
   plan:
-    if: github.event_name == 'workflow_dispatch' && (inputs.runner != 'isolated-lab' || (vars.QUANGIT_ISOLATED_FULL_CI_READY == 'true' && vars.QUANGIT_LAB_DR_READY == 'true' && github.event.repository.private == true && github.repository_id == '1414460988' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && (inputs.sha == '' || inputs.sha == github.sha) && !inputs.production))
+    if: github.event_name == 'workflow_dispatch' && (inputs.runner != 'isolated-lab' || ((vars.ISMD5_ISOLATED_FULL_CI_READY || vars.QUANGIT_ISOLATED_FULL_CI_READY) == 'true' && (vars.ISMD5_LAB_DR_READY || vars.QUANGIT_LAB_DR_READY) == 'true' && github.event.repository.private == true && github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && (inputs.sha == '' || inputs.sha == github.sha) && !inputs.production))
     name: Plan Full CI
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -77,7 +77,7 @@ jobs:
       max-parallel: 1
       matrix:
         suite: ${{ fromJSON(needs.plan.outputs.suites) }}
-    runs-on: ${{ inputs.runner == 'isolated-lab' && fromJSON('["self-hosted","Linux","X64","quangit-full-ci-isolated"]') || fromJSON('["ubuntu-latest"]') }}
+    runs-on: ${{ inputs.runner == 'isolated-lab' && fromJSON('["self-hosted","Linux","X64","ismd5-full-ci-isolated"]') || fromJSON('["ubuntu-latest"]') }}
     timeout-minutes: 360
 
     permissions:
@@ -87,7 +87,8 @@ jobs:
       SUITE: ${{ matrix.suite }}
       BASELINE_RUNNER: ${{ fromJSON(needs.plan.outputs.reuse)[matrix.suite] }}
       CI_LIVE_PRODUCTION: ${{ inputs.production }}
-      CI_LIVE_AUDIENCE: https://quangit.pro/api/system/ci-progress
+      PUBLIC_SMOKE_ORIGIN: ${{ vars.ISMD5_PUBLIC_ORIGIN }}
+      CI_LIVE_AUDIENCE: ${{ vars.ISMD5_PUBLIC_ORIGIN && format('{0}/api/system/ci-progress', vars.ISMD5_PUBLIC_ORIGIN) || '' }}
       NODE_ENV: test
       MONGO_URI: mongodb://127.0.0.1:27017/app_ci
       WALLET_MONGO_URI: mongodb://127.0.0.1:27018/app_ci_wallet
@@ -101,7 +102,7 @@ jobs:
         if: inputs.runner == 'isolated-lab'
         env:
           REQUESTED: ${{ inputs.runner }}
-          READY: ${{ vars.QUANGIT_ISOLATED_FULL_CI_READY }}
+          READY: ${{ (vars.ISMD5_ISOLATED_FULL_CI_READY || vars.QUANGIT_ISOLATED_FULL_CI_READY) }}
           OWNER: ${{ github.repository_owner }}
           TARGET: ${{ inputs.sha || github.sha }}
           PRODUCTION: ${{ inputs.production }}
@@ -115,11 +116,11 @@ jobs:
             test "$PRODUCTION" = false
             test "$RUNNER_ENVIRONMENT" = self-hosted
             test "$(systemd-detect-virt)" = kvm
-            test -f /etc/quangit-ci-isolated-runner
-            test "$(stat -c %u /etc/quangit-ci-isolated-runner)" = 0
-            test ! -w /etc/quangit-ci-isolated-runner
-            grep -qx full-ci /etc/quangit-ci-isolated-runner
-            test ! -e /home/quangit-ci
+            test -f /etc/ismd5-ci-isolated-runner
+            test "$(stat -c %u /etc/ismd5-ci-isolated-runner)" = 0
+            test ! -w /etc/ismd5-ci-isolated-runner
+            grep -qx full-ci /etc/ismd5-ci-isolated-runner
+            test ! -e /home/ismd5-ci
             test ! -e /www/server/app-update
           fi
       - uses: actions/checkout@v4
@@ -184,12 +185,12 @@ jobs:
           FULL_CI_REDIS_IMAGE: ${{ steps.runtime.outputs.redis }}
         run: |
           set -euo pipefail
-          docker run -d --rm --name "quangit-full-ci-redis-${GITHUB_RUN_ID}" -p 127.0.0.1:6379:6379 "${FULL_CI_REDIS_IMAGE:-redis:8-alpine}"
+          docker run -d --rm --name "ismd5-full-ci-redis-${GITHUB_RUN_ID}" -p 127.0.0.1:6379:6379 "${FULL_CI_REDIS_IMAGE:-redis:8-alpine}"
           for attempt in {1..12}; do
-            if docker exec "quangit-full-ci-redis-${GITHUB_RUN_ID}" redis-cli ping; then break; fi
+            if docker exec "ismd5-full-ci-redis-${GITHUB_RUN_ID}" redis-cli ping; then break; fi
             sleep 5
           done
-          docker exec "quangit-full-ci-redis-${GITHUB_RUN_ID}" redis-cli ping | grep -qx PONG
+          docker exec "ismd5-full-ci-redis-${GITHUB_RUN_ID}" redis-cli ping | grep -qx PONG
           git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" \
             fetch --no-tags --depth=1 origin 03e219bc1a815be049eed006374db27c5252f35d
           bash scripts/full-ci-mongo.sh
@@ -228,14 +229,14 @@ jobs:
             node scripts/ci-live-reporter.js browser
           else
             set -o pipefail
-            PUBLIC_SMOKE_ORIGIN=https://quangit.pro PUBLIC_SMOKE_SHA="$(git rev-parse HEAD)" \
+            PUBLIC_SMOKE_ORIGIN="${PUBLIC_SMOKE_ORIGIN:?Set ISMD5_PUBLIC_ORIGIN in GitHub Actions}" PUBLIC_SMOKE_SHA="$(git rev-parse HEAD)" \
               PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" npm run release:browser-smoke 2>&1 | tee public-browser-smoke.log
           fi
 
       - name: Capture disposable database diagnostics
         if: always() && steps.runtime.outputs.reuse != 'true' && matrix.suite != 'production-smoke'
         run: |
-          for container in quangit-full-ci-mongo quangit-wallet-ci; do
+          for container in ismd5-full-ci-mongo ismd5-wallet-ci; do
             docker inspect --format '{{.Name}} running={{.State.Running}} oom={{.State.OOMKilled}} exit={{.State.ExitCode}}' "$container" >> mongo-fixtures.log 2>&1 || true
             docker logs --tail 80 "$container" >> mongo-fixtures.log 2>&1 || true
           done
@@ -255,7 +256,7 @@ jobs:
 
       - name: Remove disposable replicas
         if: always() && steps.runtime.outputs.reuse != 'true' && matrix.suite != 'production-smoke'
-        run: docker rm -f quangit-full-ci-mongo quangit-wallet-ci "quangit-full-ci-redis-${GITHUB_RUN_ID}"
+        run: docker rm -f ismd5-full-ci-mongo ismd5-wallet-ci "ismd5-full-ci-redis-${GITHUB_RUN_ID}"
 
   full:
     name: Full regression checks

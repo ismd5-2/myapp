@@ -23,7 +23,7 @@ function validate(source) {
 function render(source, lang = "vi") {
   validate(source);
   const messages = i18n.bundle(lang);
-  const site = { name: String(globalThis.configs?.app_name || process.env.APP_NAME || "Application") };
+  const site = { name: String(globalThis.configs?.app_name || process.env.APP_NAME || "ISMD5") };
   const key = crypto
     .createHash("sha256")
     .update(JSON.stringify({ source, lang, messages, site, unlimited: editorPolicy.unlimited() }))

@@ -1,7 +1,7 @@
-name: quangit-osint
+name: ismd5-osint
 services:
   osint-sherlock:
-    image: quangit-osint-sherlock:1.0.0
+    image: ismd5-osint-sherlock:1.0.0
     build:
       context: .
       dockerfile: Dockerfile.sherlock
@@ -20,7 +20,7 @@ services:
       driver: json-file
       options: {max-size: 5m, max-file: "2"}
   osint-spiderfoot:
-    image: quangit-osint-spiderfoot:1.0.0
+    image: ismd5-osint-spiderfoot:1.0.0
     build:
       context: .
       dockerfile: Dockerfile.spiderfoot
@@ -39,7 +39,7 @@ services:
       driver: json-file
       options: {max-size: 5m, max-file: "2"}
   osint-theharvester:
-    image: quangit-osint-theharvester:1.0.0
+    image: ismd5-osint-theharvester:1.0.0
     build:
       context: .
       dockerfile: Dockerfile.theharvester
@@ -58,7 +58,7 @@ services:
       driver: json-file
       options: {max-size: 5m, max-file: "2"}
   osint-amass:
-    image: quangit-osint-amass:1.0.0
+    image: ismd5-osint-amass:1.0.0
     build:
       context: .
       dockerfile: Dockerfile.amass
@@ -82,4 +82,4 @@ secrets:
 networks:
   app:
     external: true
-    name: ${OSINT_APP_NETWORK:-quangitpro_default}
+    name: ${OSINT_APP_NETWORK:-ismd5pro_default}

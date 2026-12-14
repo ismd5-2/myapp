@@ -1,4 +1,5 @@
 "use strict";
+require("../helpers/repository-env");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
@@ -8,15 +9,15 @@ const path = require("node:path");
 const { evaluate, admissionProof } = require("../../scripts/ci-admission-shadow.cjs");
 const sha = "a".repeat(40),
   base = "b".repeat(40),
-  repo = "issbase64/myapp";
+  repo = "sample-lab/widget";
 function fixture() {
   const pr = {
     number: 7,
     state: "open",
     draft: false,
-    base: { ref: "main", sha: base, repo: { id: 1414460988 } },
-    head: { sha, ref: "feature", repo: { full_name: repo, id: 1414460988, private: true } },
-    user: { login: "issbase64", id: 361284320 },
+    base: { ref: "main", sha: base, repo: { id: 78102345 } },
+    head: { sha, ref: "feature", repo: { full_name: repo, id: 78102345, private: true } },
+    user: { login: "sample-lab", id: 540990 },
     labels: []
   };
   const fast = {
@@ -62,7 +63,7 @@ function fixture() {
   ];
   return {
     repo,
-    identity: { id: 1414460988, private: true, full_name: repo, default_branch: "main", owner: { id: 361284320 } },
+    identity: { id: 78102345, private: true, full_name: repo, default_branch: "main", owner: { id: 540990 } },
     pr,
     files: ["services/auth.js"],
     fastRuns: [fast],
@@ -100,7 +101,7 @@ test("missing or stale job attempt and skipped step block readiness", () => {
 test("draft, fork, wrong repository, editor and non-owner cannot use shadow readiness", () => {
   for (const alter of [
     f => (f.pr.draft = true),
-    f => (f.pr.head.repo.full_name = "other/myapp"),
+    f => (f.pr.head.repo.full_name = "other/widget"),
     f => (f.identity.id = 2),
     f => (f.pr.head.ref = "editor/" + "a".repeat(24)),
     f => (f.pr.user.login = "other")
@@ -136,7 +137,7 @@ test("shadow workflow includes every current required-suite completion and has n
   const workflow = fs.readFileSync(path.join(__dirname, "../../.github/workflows/admission-shadow.yml"), "utf8");
   for (const suite of require("../../ops/ci-required-suites.json").suites)
     assert.ok(workflow.includes("- " + suite.name), suite.name);
-  assert.match(workflow, /QUANGIT_ADMISSION_SHADOW_READY == 'true'/);
+  assert.match(workflow, /ISMD5_ADMISSION_SHADOW_READY \|\| vars\.QUANGIT_ADMISSION_SHADOW_READY\) == 'true'/);
   assert.match(workflow, /ref: \$\{\{ github.sha \}\}/);
   assert.doesNotMatch(workflow, /\b(?:contents|actions|pull-requests|statuses|checks): write/);
   assert.doesNotMatch(workflow, /gh pr merge|gh workflow run|pull_request_target:/);
@@ -180,7 +181,7 @@ test("shadow CLI reports skipped events while strict mode and evaluation errors 
 test("auto merge routes dynamic lab run names by stable workflow path and fences the final PR policy", () => {
   const workflow = fs.readFileSync(path.join(__dirname, "../../.github/workflows/auto-merge.yml"), "utf8");
   assert.match(workflow, /github\.event\.workflow_run\.path == '\.github\/workflows\/quangpro-lab-ci\.yml'/);
-  assert.doesNotMatch(workflow, /github\.event\.workflow_run\.name == 'QuangIT lab CI/);
+  assert.doesNotMatch(workflow, /github\.event\.workflow_run\.name == 'ISMD5 lab CI/);
   assert.match(workflow, /CI_EXPECTED_HEAD="\$HEAD_SHA" node scripts\/ci-required-suites\.cjs/);
   assert.match(workflow, /FRESH_PR=/);
   assert.ok(workflow.indexOf("FRESH_PR=") < workflow.indexOf("gh pr merge"));

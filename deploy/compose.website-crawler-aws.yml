@@ -1,8 +1,8 @@
 # Standalone worker project for AWS source production.
-name: quangit-website-crawler
+name: ismd5-website-crawler
 services:
   chromium:
-    image: ${QUANGIT_CRAWLER_WORKER_IMAGE:?Set the local worker image ID}
+    image: ${ISMD5_CRAWLER_WORKER_IMAGE:?Set the local worker image ID}
     pull_policy: never
     restart: unless-stopped
     init: true
@@ -11,7 +11,7 @@ services:
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
-      - seccomp:/var/lib/quangit-website-crawler/seccomp.json
+      - seccomp:/var/lib/ismd5-website-crawler/seccomp.json
     mem_limit: 768m
     cpus: 1.0
     pids_limit: 192
@@ -20,7 +20,7 @@ services:
       - /tmp:size=128m,mode=1777
     volumes:
       - type: bind
-        source: /var/lib/quangit-website-crawler/control
+        source: /var/lib/ismd5-website-crawler/control
         target: /crawler-control
         bind:
           create_host_path: false

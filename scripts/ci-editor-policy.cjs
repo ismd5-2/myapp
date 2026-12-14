@@ -1,12 +1,11 @@
 "use strict";
 // The host publishes verified App metadata to a repository variable. Workflows
 // pass it through vars, never through PR-controlled inputs or files.
-const APP_ID = 359040838;
-const REPO_ID = 1414460988;
+const { repositoryId: REPO_ID } = require("./ci-repository.cjs").repositoryContext();
 const BRANCH = /^editor\/[a-f0-9]{24}$/;
 const SHA = /^[a-f0-9]{40}$/;
-function editorIdentity(raw = process.env.QUANGIT_EDITOR_APP_IDENTITY || "") {
-  if (!raw) return { botId: APP_ID };
+function editorIdentity(raw = process.env.ISMD5_EDITOR_APP_IDENTITY || process.env.QUANGIT_EDITOR_APP_IDENTITY || "") {
+  if (!raw || !REPO_ID) return null;
   try {
     const value = JSON.parse(raw);
     if (
@@ -31,8 +30,8 @@ function editorAuthor(pr, identity = editorIdentity(), matchesRepository = null,
   const publicSource =
     head?.private === false &&
     base?.private === false &&
-    head.full_name === "ismd5-2/myapp" &&
-    base.full_name === "ismd5-2/myapp";
+    head.full_name === require("./ci-repository.cjs").repositoryContext().repository &&
+    base.full_name === head.full_name;
   return (
     identity !== null &&
     pr.user?.id === identity.botId &&
@@ -41,7 +40,7 @@ function editorAuthor(pr, identity = editorIdentity(), matchesRepository = null,
     BRANCH.test(pr.head?.ref || "") &&
     (matchesRepository
       ? matchesRepository(head) && matchesRepository(base)
-      : head?.id === REPO_ID && base?.id === REPO_ID && (privateSource || publicSource)) &&
+      : !!REPO_ID && head?.id === REPO_ID && base?.id === REPO_ID && (privateSource || publicSource)) &&
     (!head.full_name || !base.full_name || head.full_name === base.full_name) &&
     pr.base?.ref === branch &&
     SHA.test(pr.head?.sha || "") &&
@@ -84,7 +83,7 @@ function editorReleaseGatePath(name) {
     name
   );
 }
-module.exports = { APP_ID, REPO_ID, editorIdentity, editorAuthor, editorPath };
+module.exports = { REPO_ID, editorIdentity, editorAuthor, editorPath };
 
 // Merged editor PRs get a narrower provenance contract than human owners.
 // This is read-only evidence; exact-main CI and verified release Lab evidence

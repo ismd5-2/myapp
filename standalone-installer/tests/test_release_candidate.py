@@ -38,19 +38,19 @@ class ReleaseCandidateTest(unittest.TestCase):
         (self.source / "package-lock.json").write_text('{"lockfileVersion":3}\n', encoding="utf-8")
         command("git", "init", "-q", str(self.source))
         command(
-            "git", "-C", str(self.source), "remote", "add", "origin", "https://github.com/isbase64/myapp.git"
+            "git", "-C", str(self.source), "remote", "add", "origin", "https://github.com/example-dev/widget.git"
         )
         command("git", "-C", str(self.source), "add", ".")
         command("git", "-C", str(self.source), "-c", "user.name=Fixture",
                 "-c", "user.email=fixture@example.test", "commit", "-qm", "Original checkout")
         self.commit = command("git", "-C", str(self.source), "rev-parse", "HEAD").decode().strip()
         self.images = {
-            "app": "ghcr.io/example/quangit@sha256:" + "a" * 64,
+            "app": "ghcr.io/example/ismd5@sha256:" + "a" * 64,
             "mongodb": "docker.io/library/mongo@sha256:" + "b" * 64,
             "redis": "docker.io/library/redis@sha256:" + "c" * 64
         }
         self.zip = self.base / "release.zip"
-        self.payload = b"quangit installer fixture, no executable code\n"
+        self.payload = b"ismd5 installer fixture, no executable code\n"
         self.create_zip()
         self.private = self.base / "private.pem"
         self.public = self.base / "public.pem"
@@ -74,7 +74,7 @@ class ReleaseCandidateTest(unittest.TestCase):
 
     def prepare(self):
         target = self.base / "candidate"
-        report = rc.prepare(self.zip, self.source, "isbase64/myapp", self.commit, target)
+        report = rc.prepare(self.zip, self.source, "example-dev/widget", self.commit, target)
         self.assertTrue(report["prepared"])
         self.assertFalse(report["readyToDeploy"])
         return target
@@ -87,7 +87,7 @@ class ReleaseCandidateTest(unittest.TestCase):
         return rc.verify(
             self.zip,
             self.source,
-            "isbase64/myapp",
+            "example-dev/widget",
             self.commit,
             statement,
             self.signature,
@@ -132,7 +132,7 @@ class ReleaseCandidateTest(unittest.TestCase):
             rc.verify(
                 self.zip,
                 self.source,
-                "isbase64/myapp",
+                "example-dev/widget",
                 self.commit,
                 statement,
                 self.signature,
@@ -151,7 +151,7 @@ class ReleaseCandidateTest(unittest.TestCase):
             rc.verify(
                 self.zip,
                 self.source,
-                "isbase64/myapp",
+                "example-dev/widget",
                 self.commit,
                 statement,
                 self.signature,
@@ -181,10 +181,10 @@ class ReleaseCandidateTest(unittest.TestCase):
 
     def test_09_wrong_commit_rejected(self):
         with self.assertRaises(rc.ReleaseError):
-            rc.prepare(self.zip, self.source, "isbase64/myapp", "f" * 40, self.base / "candidate")
+            rc.prepare(self.zip, self.source, "example-dev/widget", "f" * 40, self.base / "candidate")
 
     def test_10_mutable_registry_ref_rejected(self):
-        images = {**self.images, "app": "ghcr.io/example/quangit:latest"}
+        images = {**self.images, "app": "ghcr.io/example/ismd5:latest"}
         self.create_zip(images=images)
         with self.assertRaisesRegex(rc.ReleaseError, "immutable"):
             self.prepare()
@@ -259,7 +259,7 @@ class ReleaseCandidateTest(unittest.TestCase):
         indirect = self.base / "link.zip"
         indirect.symlink_to(self.zip)
         with self.assertRaisesRegex(rc.ReleaseError, "non-symlink"):
-            rc.prepare(indirect, self.source, "isbase64/myapp", self.commit, self.base / "candidate")
+            rc.prepare(indirect, self.source, "example-dev/widget", self.commit, self.base / "candidate")
 
 
 if __name__ == "__main__":

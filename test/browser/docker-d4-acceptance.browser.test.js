@@ -20,7 +20,7 @@ const screenshotDir = path.join(__dirname, "../../test-results");
 const target = {
   containerId,
   name: "qa-worker",
-  image: "quangit-qa-worker:test",
+  image: "ismd5-qa-worker:test",
   state: "running",
   health: "healthy",
   uptimeSeconds: 120,
@@ -81,7 +81,7 @@ test(
             service: "worker",
             mode: command.split(" ").at(-1),
             sourceSha,
-            imageRef: "quangit-qa-worker:test",
+            imageRef: "ismd5-qa-worker:test",
             beforeImage: oldImage,
             beforeContainer: containerId,
             rollbackEligible: true,

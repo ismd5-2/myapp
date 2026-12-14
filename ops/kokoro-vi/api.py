@@ -1,4 +1,4 @@
-"""Private Vietnamese TTS service for QuangIT (CPU ONNX)."""
+"""Private Vietnamese TTS service for ISMD5 (CPU ONNX)."""
 import hmac
 import io
 import os
@@ -18,7 +18,7 @@ from kokoro_vietnamese.core import DEFAULT_HF_REPO_ID, SAMPLE_RATE, VOICES, merg
 from kokoro_vietnamese.onnx_cli import KokoroVietnameseONNX
 from pydantic import BaseModel, Field
 
-app = FastAPI(title='QuangIT Kokoro Vietnamese', docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title='ISMD5 Kokoro Vietnamese', docs_url=None, redoc_url=None, openapi_url=None)
 _lock = threading.Lock()
 _engine = None
 _engine_error = None
@@ -115,7 +115,7 @@ def speech(payload: SpeechRequest):
             )
             raw = process.stdout
         ext = payload.response_format
-        return Response(raw, media_type='audio/mpeg' if ext == 'mp3' else 'audio/wav', headers={'Content-Disposition': f'inline; filename="quangit-voice.{ext}"'})
+        return Response(raw, media_type='audio/mpeg' if ext == 'mp3' else 'audio/wav', headers={'Content-Disposition': f'inline; filename="ismd5-voice.{ext}"'})
     except HTTPException:
         raise
     except Exception as exc:

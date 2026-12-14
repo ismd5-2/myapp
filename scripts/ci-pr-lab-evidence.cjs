@@ -4,7 +4,7 @@
 // The PR run keeps its original SHA/run/attempt; no synthetic main check is made.
 const { execFileSync } = require("node:child_process");
 
-const REPOSITORY_ID = 1414460988;
+const {repositoryId: REPOSITORY_ID} = require("./ci-repository.cjs").repositoryContext();
 const LAB_PATH = ".github/workflows/quangpro-lab-ci.yml";
 const SHA = /^[a-f0-9]{40}$/;
 const REQUIRED_STEPS = [
@@ -77,22 +77,10 @@ function listPages(api, route, key = null) {
   throw new Error("GitHub evidence catalog exceeds bounded pagination: " + route);
 }
 
+const { authorizedAuthor, matchesIdentity } = require("./ci-repository.cjs");
 function approvedRepository(identity, repo) {
-  return Boolean(
-    identity?.id === REPOSITORY_ID &&
-    identity.full_name === repo &&
-    identity.default_branch === "main" &&
-    identity.fork === false &&
-    identity.archived === false &&
-    id(identity.owner?.id) &&
-    identity.owner.type === "User" &&
-    identity.owner.login === repo.split("/")[0] &&
-    (identity.private === true ||
-      (identity.private === false &&
-        identity.visibility === "public" &&
-        repo === "ismd5-2/myapp" &&
-        identity.owner.id === 362780920))
-  );
+  return Boolean(identity?.fork === false && identity.archived === false &&
+    (identity.private === true || identity.visibility === "public") && matchesIdentity(identity, repo));
 }
 
 function sameRepository(repository, repo) {
@@ -117,13 +105,13 @@ function approvedPr(pr, identity, repo, targetSha) {
     pr.head.ref.length <= 255 &&
     !/[\x00-\x20\x7f]/.test(pr.head.ref) &&
     !/^editor\/[a-f0-9]{24}$/.test(pr.head.ref) &&
-    pr.user?.id === identity.owner.id &&
-    pr.user.type === "User" &&
-    pr.user.login === identity.owner.login
+    pr.user?.type === "User" &&
+    authorizedAuthor(pr, identity.owner)
   );
 }
 
-function trustedActor(actor, identity) {
+function trustedActor(actor, identity, pr) {
+  if (identity.owner.type === "Organization") return actor?.id === pr.user.id && actor.type === "User" && actor.login === pr.user.login;
   return actor?.id === identity.owner.id && actor.type === "User" && actor.login === identity.owner.login;
 }
 
@@ -139,8 +127,8 @@ function labRunMatches(run, pr, identity, repo) {
     run.display_title === "Lab CI " + pr.head.sha &&
     sameRepository(run.repository, repo) &&
     sameRepository(run.head_repository, repo) &&
-    trustedActor(run.actor, identity) &&
-    trustedActor(run.triggering_actor, identity) &&
+    trustedActor(run.actor, identity, pr) &&
+    trustedActor(run.triggering_actor, identity, pr) &&
     Array.isArray(run.pull_requests) &&
     // GitHub clears this association after merge. The merged PR, immutable
     // head and tree comparison remain authoritative; contradictory links do not.

@@ -20,14 +20,14 @@ class Blocked(Exception):
 
 
 def checked_path(path):
-    if not re.fullmatch(r"/tmp/quangit-ci-token\.[A-Za-z0-9]{8}/token", path):
+    if not re.fullmatch(r"/tmp/ismd5-ci-token\.[A-Za-z0-9]{8}/token", path):
         raise Blocked("credential_stage_path_rejected")
     return path
 
 
 def transfer(env, *, cleanup=False, run=subprocess.run):
-    token = env.get("QUANGIT_UPDATE_GITHUB_TOKEN", "")
-    path = env.get("QUANGIT_CI_CREDENTIAL_PATH", "") if cleanup else ""
+    token = env.get("ISMD5_UPDATE_GITHUB_TOKEN", "")
+    path = env.get("ISMD5_CI_CREDENTIAL_PATH", "") if cleanup else ""
     if (cleanup and not path) or (not cleanup and not token):
         return ""
     if not cleanup:
@@ -46,7 +46,7 @@ def transfer(env, *, cleanup=False, run=subprocess.run):
     fingerprint = "SHA256:" + base64.b64encode(
         hashlib.sha256(base64.b64decode(public[1], validate=True)).digest()
     ).decode().rstrip("=")
-    if public[0] != "ecdsa-sha2-nistp256" or fingerprint != guard.EXPECTED["QUANGIT_AWS_SSH_FINGERPRINT"]:
+    if public[0] != "ecdsa-sha2-nistp256" or fingerprint != guard.EXPECTED["ISMD5_AWS_SSH_FINGERPRINT"]:
         raise Blocked("pinned_public_key_mismatch")
     if not env.get("SERVER_SSH_KEY", "").strip():
         raise Blocked("ssh_credential_missing")
@@ -57,7 +57,7 @@ def transfer(env, *, cleanup=False, run=subprocess.run):
         hosts = directory / "known_hosts"
         key.write_text(env["SERVER_SSH_KEY"].strip() + "\n")
         key.chmod(0o600)
-        hosts.write_text("quangit-aws-ci-pinned " + " ".join(public[:2]) + "\n")
+        hosts.write_text("ismd5-aws-ci-pinned " + " ".join(public[:2]) + "\n")
         hosts.chmod(0o600)
         args = [
             "ssh",
@@ -77,7 +77,7 @@ def transfer(env, *, cleanup=False, run=subprocess.run):
             "-o",
             "HostKeyAlgorithms=ecdsa-sha2-nistp256",
             "-o",
-            "HostKeyAlias=quangit-aws-ci-pinned",
+            "HostKeyAlias=ismd5-aws-ci-pinned",
             "-o",
             "UserKnownHostsFile=" + str(hosts),
             "-o",
@@ -99,7 +99,7 @@ def transfer(env, *, cleanup=False, run=subprocess.run):
             remove
             if cleanup
             else (
-                check + "set -eu; umask 077; d=$(mktemp -d /tmp/quangit-ci-token.XXXXXXXX); "
+                check + "set -eu; umask 077; d=$(mktemp -d /tmp/ismd5-ci-token.XXXXXXXX); "
                 'trap \'rm -f -- "$d/token"; rmdir -- "$d"\' EXIT; '
                 "trap 'exit 1' HUP INT TERM; "
                 'cat > "$d/token"; chmod 600 "$d/token"; printf \'%s\\n\' "$d/token"; '
@@ -109,7 +109,7 @@ def transfer(env, *, cleanup=False, run=subprocess.run):
         ssh_env = {
             key: value
             for key, value in env.items()
-            if key not in ("SERVER_SSH_KEY", "QUANGIT_UPDATE_GITHUB_TOKEN")
+            if key not in ("SERVER_SSH_KEY", "ISMD5_UPDATE_GITHUB_TOKEN")
         }
         try:
             result = run(

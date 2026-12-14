@@ -35,7 +35,7 @@ Chọn Thêm tên miền phụ → Tạo DNS + Nginx/HTTPS, chọn đích Nginx 
       }
     }
 
-Đường dẫn và đích của symlink phải hợp lệ với chính sách tệp của host. Giữ reload sau gia hạn như cấu hình đích. Trên zone proxied, chứng chỉ edge phải phủ tên miền mới. Sau khi Nginx Manager xác nhận định tuyến cục bộ và chứng chỉ, QuangIT tạo DNS rồi kiểm tra công khai HTTPS bằng dấu nhận diện vhost. Chế độ SSL/TLS của Cloudflare được đọc để chẩn đoán.
+Đường dẫn và đích của symlink phải hợp lệ với chính sách tệp của host. Giữ reload sau gia hạn như cấu hình đích. Trên zone proxied, chứng chỉ edge phải phủ tên miền mới. Sau khi Nginx Manager xác nhận định tuyến cục bộ và chứng chỉ, ISMD5 tạo DNS rồi kiểm tra công khai HTTPS bằng dấu nhận diện vhost. Chế độ SSL/TLS của Cloudflare được đọc để chẩn đoán.
 
 Khi Nginx thất bại, mở Nginx Manager để xem biên nhận và trạng thái hoàn tác. Nếu DNS đã xuất bản nhưng HTTPS còn chờ, kiểm tra cache phân giải, chứng chỉ edge và đích của bản ghi. Lịch sử giữ trạng thái đang chờ hoặc lỗi, cùng mã tác vụ. Khi cần gỡ cấu hình đã áp dụng, xác minh quyền sở hữu và dùng biên nhận Nginx Manager để khôi phục sau khi cập nhật DNS thích hợp.
 

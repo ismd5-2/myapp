@@ -1,4 +1,4 @@
-# QuangIT Standalone — Online / Offline / Developer transport (v0.2 preview)
+# ISMD5 Standalone — Online / Offline / Developer transport (v0.2 preview)
 
 This is **artifact verification and isolated staging, NOT application installation**. It does **not** start Docker, create users, change `/etc`, change aaPanel/Nginx, install packages, or run scripts obtained from a bundle. Use only on an isolated test VPS or review environment. The existing `install.sh` remains read-only and checks host compatibility separately.
 
@@ -27,7 +27,7 @@ python3 standalone-installer/offline_bundle.py \
   --packages /path/to/ubuntu-24.04-amd64-debs \
   --trusted-root /path/to/trusted_root.json \
   --publisher-key /secure/path/publisher.pem \
-  --output /path/to/quangit-standalone-offline.zip
+  --output /path/to/ismd5-standalone-offline.zip
 ```
 
 Ghi lại SHA-256 chương trình xuất, rồi chuyển ZIP tới máy đích qua nguồn phát
@@ -43,9 +43,9 @@ checksum ZIP ghép lại trước khi kiểm tra chữ ký của gói cài.
 ### Kiểm tra và cài trên máy đích
 
 ```bash
-unzip -j quangit-standalone-offline.zip install.sh client.py -d quangit-offline-tools
-bash quangit-offline-tools/install.sh --offline-bundle quangit-standalone-offline.zip --check
-sudo bash quangit-offline-tools/install.sh --offline-bundle quangit-standalone-offline.zip \
+unzip -j ismd5-standalone-offline.zip install.sh client.py -d ismd5-offline-tools
+bash ismd5-offline-tools/install.sh --offline-bundle ismd5-standalone-offline.zip --check
+sudo bash ismd5-offline-tools/install.sh --offline-bundle ismd5-standalone-offline.zip \
   --domain app.example.com --tls-certificate fullchain.pem --tls-key privkey.pem --tls-ca local-ca.pem
 ```
 
@@ -76,14 +76,14 @@ The public release service must publish an immutable ZIP and an independently tr
 
 ```bash
 python3 standalone-installer/distribution.py --source online \
-  --url https://releases.example.com/quangit-standalone-1.69.7.zip \
+  --url https://releases.example.com/ismd5-standalone-1.69.7.zip \
   --sha256 <64-character-trusted-sha256> --verify
 
 # Stages files to a fresh directory, NEVER executes them:
 python3 standalone-installer/distribution.py --source online \
-  --url https://releases.example.com/quangit-standalone-1.69.7.zip \
+  --url https://releases.example.com/ismd5-standalone-1.69.7.zip \
   --sha256 <64-character-trusted-sha256> \
-  --prepare --target /tmp/quangit-test-stage-1697
+  --prepare --target /tmp/ismd5-test-stage-1697
 ```
 
 The `releases.example.com` URL is illustrative and is not currently hosted. Only HTTPS downloads and HTTPS redirects are accepted; every bundle file is checked against the manifest's SHA-256. This preview uses downloaded temporary files during verification but changes no system configuration.
@@ -92,24 +92,26 @@ The `releases.example.com` URL is illustrative and is not currently hosted. Only
 
 ```bash
 python3 standalone-installer/distribution.py --source offline \
-  --bundle /home/ubuntu/quangit-standalone-1.69.7.zip --verify
+  --bundle /home/ubuntu/ismd5-standalone-1.69.7.zip --verify
 
 python3 standalone-installer/distribution.py --source offline \
-  --bundle /home/ubuntu/quangit-standalone-1.69.7.zip \
-  --prepare --target /home/ubuntu/quangit-staged
+  --bundle /home/ubuntu/ismd5-standalone-1.69.7.zip \
+  --prepare --target /home/ubuntu/ismd5-staged
 ```
 
 Offline staging does not require Internet, Docker, Node.js, MongoDB, or Nginx. The ZIP must contain `manifest.json` with hashes for every file. Archives are rejected on path traversal, symlink entries, duplicates, unsupported compression, missing data, hash mismatch, excessive size, or target overwrite.
 
-**A ZIP containing only installer scripts is not a fully offline application distribution.** A complete offline payload needs three verified image archives (QuangIT App, MongoDB, Redis), compatible with the target machine. The tool reports `offlinePayloadComplete=true` only when all three archives are *present and checksum-verified*. This is an archive-content signal, **not** proof that Docker image loading or the application deployment works. It does not run `docker image load`.
+**A ZIP containing only installer scripts is not a fully offline application distribution.** A complete offline payload needs three verified image archives (ISMD5 App, MongoDB, Redis), compatible with the target machine. The tool reports `offlinePayloadComplete=true` only when all three archives are *present and checksum-verified*. This is an archive-content signal, **not** proof that Docker image loading or the application deployment works. It does not run `docker image load`.
 
 ## Developer GitHub (exact commit)
 
+Use `GITHUB_REPOSITORY` and `GITHUB_SHA` from the same trusted run. Outside Actions, supply the selected repository’s verified full name and exact commit SHA.
+
 ```bash
 python3 standalone-installer/distribution.py --source developer \
-  --repo git@github.com:issha-1/myapp.git \
-  --commit <exact-40-character-sha> \
-  --prepare --target /home/ubuntu/quangit-source-preview
+  --repo "git@github.com:${GITHUB_REPOSITORY:?}.git" \
+  --commit "${GITHUB_SHA:?}" \
+  --prepare --target /home/ubuntu/ismd5-source-preview
 ```
 
 This fetches a pinned commit into a temporary Git checkout, confirms the commit identity, and creates a non-executable snapshot in a **new** destination. `.git` metadata and remote credentials are not copied. It does not run source code, `npm`, or Docker. `--verify` fetches and checks in temporary storage without retaining a checkout.
@@ -122,16 +124,16 @@ Run from a checked-out, CI-reviewed application commit. The packaging script doe
 python3 standalone-installer/package.py \
   --root . --version 1.69.7 \
   --commit <exact-40-character-git-sha> \
-  --output /tmp/quangit-installer-preview.zip
+  --output /tmp/ismd5-installer-preview.zip
 
 # To include independently verified image archives for eventual offline deployment:
 python3 standalone-installer/package.py \
   --root . --version 1.69.7 \
   --commit <exact-40-character-git-sha> \
-  --app /tmp/quangit-app.tar \
+  --app /tmp/ismd5-app.tar \
   --mongodb /tmp/mongodb.tar \
   --redis /tmp/redis.tar \
-  --output /tmp/quangit-complete-preview.zip
+  --output /tmp/ismd5-complete-preview.zip
 ```
 
 The packager produces reproducible ZIP entry names, ordering and timestamps. It prints the release ZIP SHA-256 and size to stdout. The release publisher must verify exact-head CI status, record pinned Docker image digests, publish an authenticated signed release, and distribute the artifact checksum via a trusted channel. This separate step is **not implemented** in v0.2.
@@ -160,10 +162,10 @@ The release builder can record immutable image digests for all three services. D
 ```bash
 python3 standalone-installer/package.py \
   --root . --version 1.69.7 --commit <exact-40-character-sha> \
-  --registry-app ghcr.io/owner/quangit@sha256:<64-hex-image-digest> \
+  --registry-app "ghcr.io/<owner>/<repository>-standalone@sha256:<64-hex-image-digest>" \
   --registry-mongodb docker.io/library/mongo@sha256:<64-hex-image-digest> \
   --registry-redis docker.io/library/redis@sha256:<64-hex-image-digest> \
-  --output /tmp/quangit-online-preview.zip
+  --output /tmp/ismd5-online-preview.zip
 ```
 
 An online bundle may include registry image references without offline image TAR archives; `registryImagesPinned` reports whether every service reference is immutable. An offline bundle must include the archive bytes for deployment without network access. Credentials for private registries stay in the operator's Docker credential store; never place them in the manifest.

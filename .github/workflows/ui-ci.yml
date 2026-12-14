@@ -171,9 +171,9 @@ jobs:
       run: node scripts/ci-consolidated-scope.js ui "$EVENT_NAME" "$BASE_SHA" "$HEAD_SHA"
     - id: route
       env:
-        ISOLATED: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.repository.private == true && github.event.pull_request.head.repo.private == true && github.repository_id == '1414460988' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner && vars.QUANGIT_UI_LAB_READY == 'true' }}
-        DR_READY: ${{ vars.QUANGIT_LAB_DR_READY }}
-        ADMISSION_LEASE: ${{ vars.QUANGIT_UI_RUNNER_LEASE }}
+        ISOLATED: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.repository.private == true && github.event.pull_request.head.repo.private == true && github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner && (vars.ISMD5_UI_LAB_READY || vars.QUANGIT_UI_LAB_READY) == 'true' }}
+        DR_READY: ${{ (vars.ISMD5_LAB_DR_READY || vars.QUANGIT_LAB_DR_READY) }}
+        ADMISSION_LEASE: ${{ (vars.ISMD5_UI_RUNNER_LEASE || vars.QUANGIT_UI_RUNNER_LEASE) }}
         EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
         PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -287,11 +287,11 @@ jobs:
     name: UI isolated lab checks
     needs: scope
     if: >-
-      vars.QUANGIT_UI_LAB_READY == 'true' && vars.QUANGIT_LAB_DR_READY == 'true' &&
+      (vars.ISMD5_UI_LAB_READY || vars.QUANGIT_UI_LAB_READY) == 'true' && (vars.ISMD5_LAB_DR_READY || vars.QUANGIT_LAB_DR_READY) == 'true' &&
       github.event.repository.private == true &&
       needs.scope.outputs.any == 'true' &&
       needs.scope.outputs.isolated == 'true' &&
-      github.repository_id == '1414460988' &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
       ((github.event_name == 'pull_request' &&
         !github.event.pull_request.draft &&
         github.event.pull_request.head.repo.full_name == github.repository &&
@@ -299,7 +299,7 @@ jobs:
        (github.event_name == 'workflow_dispatch' &&
         github.actor == github.repository_owner &&
         github.ref == 'refs/heads/main'))
-    runs-on: [self-hosted, Linux, X64, quangit-ui-isolated]
+    runs-on: [self-hosted, Linux, X64, ismd5-ui-isolated]
     timeout-minutes: 15
     permissions:
       contents: read
@@ -310,15 +310,15 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = self-hosted
           test "$(systemd-detect-virt)" = kvm
-          test -f /etc/quangit-ci-isolated-runner
-          test "$(stat -c %u /etc/quangit-ci-isolated-runner)" = 0
-          test ! -w /etc/quangit-ci-isolated-runner
-          grep -qx ui /etc/quangit-ci-isolated-runner
+          test -f /etc/ismd5-ci-isolated-runner
+          test "$(stat -c %u /etc/ismd5-ci-isolated-runner)" = 0
+          test ! -w /etc/ismd5-ci-isolated-runner
+          grep -qx ui /etc/ismd5-ci-isolated-runner
           test ! -S /var/run/docker.sock
           mount_types=$(findmnt -rn -o FSTYPE)
           if grep -Eq "^(9p|virtiofs)$" <<< "$mount_types"; then exit 1; fi
           if sudo -n true; then exit 1; fi
-          test ! -e /home/quangit-ci
+          test ! -e /home/ismd5-ci
           test ! -e /www/server/app-update
           test "$(node -p 'process.versions.node.split(".")[0]')" = 22
       - uses: actions/checkout@v4
@@ -332,7 +332,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          test "$(sha256sum package-lock.json | cut -d' ' -f1)" = "$(cat /etc/quangit-ci-ui-lock.sha256)"
+          test "$(sha256sum package-lock.json | cut -d' ' -f1)" = "$(cat /etc/ismd5-ci-ui-lock.sha256)"
           npm ci --offline --ignore-scripts --no-audit --no-fund
       - name: Verify reserved UI runner identity
         env:

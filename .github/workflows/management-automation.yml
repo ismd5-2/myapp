@@ -66,10 +66,10 @@ jobs:
           timeout 480 node --test --test-concurrency=1 test/integration/incident-center-mongo.test.js test/integration/management-automation-mongo.test.js test/integration/management-backup-mongo.test.js test/integration/management-process-mongo.test.js test/integration/management-redis-mongo.test.js 2>&1 | tee management-integration.log
         env:
           MONGO_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement
-          QUANGIT_MANAGEMENT_MONGO_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement
-          QUANGIT_MANAGEMENT_BACKUP_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_backup
-          QUANGIT_MANAGEMENT_PROCESS_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_process
-          QUANGIT_MANAGEMENT_REDIS_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_redis
+          ISMD5_MANAGEMENT_MONGO_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement
+          ISMD5_MANAGEMENT_BACKUP_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_backup
+          ISMD5_MANAGEMENT_PROCESS_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_process
+          ISMD5_MANAGEMENT_REDIS_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_redis
           QIT_TEST_REDIS_CONTAINER: qit-q1q4-redis-20261115
       - name: Authenticated Management browser matrix
         if: ${{ !cancelled() }}
@@ -80,7 +80,7 @@ jobs:
           PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" timeout 300 node --test test/browser/management.browser.test.js 2>&1 | tee management-browser.log
         env:
           MONGO_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_browser
-          QUANGIT_MANAGEMENT_BROWSER_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_browser
+          ISMD5_MANAGEMENT_BROWSER_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_browser
       - name: Collect formatting patch
         if: ${{ !cancelled() }}
         run: |

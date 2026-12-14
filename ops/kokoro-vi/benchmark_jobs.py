@@ -28,7 +28,7 @@ def sample():
     if match:
         peak_memory = max(peak_memory, float(match[1]) * {'MiB': 1, 'GiB': 1024, 'KiB': 1/1024, 'B': 1/1048576}[match[2]])
     peak_cpu = max(peak_cpu, float(stat['CPUPerc'].rstrip('%')))
-text = 'Xin chào QuangIT. Đây là kiểm thử phục hồi văn bản dài với hàng đợi bất đồng bộ. ' * 12
+text = 'Xin chào ISMD5. Đây là kiểm thử phục hồi văn bản dài với hàng đợi bất đồng bộ. ' * 12
 start = time.monotonic()
 job = call('/v1/jobs', dict(input=text, voice='diem_trinh', speed=1, response_format='wav'))
 ident = job['id']

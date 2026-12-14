@@ -104,7 +104,7 @@ async function main(args) {
     writeNew(path.join(dir, "receipt.json"), result.localReceipt);
     return {
       status: result.status,
-      repositoryId: 1414460988,
+      repositoryId: require("./ci-repository.cjs").repositoryContext().repositoryId,
       backupId: id.backupId,
       sourceSha: id.sourceSha,
       cipherSha256: id.sha256,

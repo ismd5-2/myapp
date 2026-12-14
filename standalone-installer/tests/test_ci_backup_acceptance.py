@@ -28,14 +28,14 @@ class CIBackupSafetyTests(unittest.TestCase):
         self.env = {
             "GITHUB_ACTIONS": "true",
             "RUNNER_ENVIRONMENT": "github-hosted",
-            "GITHUB_REPOSITORY": "isbase64/myapp",
-            "GITHUB_REPOSITORY_ID": "1414460988",
+            "GITHUB_REPOSITORY": "example-dev/widget",
+            "GITHUB_REPOSITORY_ID": "78102345",
             "GITHUB_REF": "refs/heads/feat/standalone-installer-core-dryrun",
             "GITHUB_SHA": self.sha,
             "SOURCE_SHA": self.sha,
             "RUNNER_TEMP": str(self.root),
         }
-        images = {"app": "quangit-pr310-ci:" + self.sha,
+        images = {"app": "ismd5-pr310-ci:" + self.sha,
                   "mongodb": "docker.io/library/mongo@sha256:" + "1" * 64,
                   "redis": "docker.io/library/redis@sha256:" + "2" * 64}
         self.config = deploy.build_compose({"release": {"imageDigests": images}, "appBinding": "127.0.0.1:39080"})
@@ -155,7 +155,7 @@ class CIBackupSafetyTests(unittest.TestCase):
             dr.guarded_config(self.path, self.env)
 
     def test_clone_uses_only_new_project_volumes_and_internal_network(self):
-        clone = dr.clone_config(self.config, "quangit-dr-" + "a" * 12, self.stage, target=True)
+        clone = dr.clone_config(self.config, "ismd5-dr-" + "a" * 12, self.stage, target=True)
         self.assertNotIn("app", clone["services"])
         self.assertEqual(clone["networks"], {"backend": {"internal": True}})
         self.assertEqual(clone["volumes"], {v: {} for v in ("mongo_data", "mongo_config", "redis_data")})
@@ -167,9 +167,9 @@ class CIBackupSafetyTests(unittest.TestCase):
     def test_project_collision_stops_before_compose_or_file_write(self):
         with patch.object(dr, "docker", return_value=b"existing-owned-resource") as docker:
             with self.assertRaises(dr.AcceptanceError):
-                dr.Project("quangit-dr-" + "b" * 12, {}, self.root)
+                dr.Project("ismd5-dr-" + "b" * 12, {}, self.root)
             self.assertEqual(docker.call_count, 1)
-            self.assertFalse((self.root / ("quangit-dr-" + "b" * 12 + ".json")).exists())
+            self.assertFalse((self.root / ("ismd5-dr-" + "b" * 12 + ".json")).exists())
 
     def test_docker_forces_local_socket_even_with_remote_context(self):
         with patch.object(dr, "command", return_value=b"ok") as command:
@@ -201,10 +201,10 @@ class CIBackupSafetyTests(unittest.TestCase):
         self.assertIn("gh api repos/$GITHUB_REPOSITORY/git/ref/heads/main --jq .object.sha", gate)
         self.assertIn("--approval", gate)
         self.assertIn("publication_permit.py --action verify", gate)
-        self.assertIn("QUANGIT_PUBLICATION_PERMIT: ${{ inputs.publication_permit }}", gate)
+        self.assertIn("ISMD5_PUBLICATION_PERMIT: ${{ inputs.publication_permit }}", gate)
 
     def test_unused_target_redis_volume_is_created_with_exact_ownership(self):
-        project = "quangit-dr-" + "a" * 12
+        project = "ismd5-dr-" + "a" * 12
         volume = project + "_redis_data"
         info = [{"Name": volume, "Labels": {"com.docker.compose.project": project,
                                              "com.docker.compose.volume": "redis_data"}}]
@@ -215,7 +215,7 @@ class CIBackupSafetyTests(unittest.TestCase):
                 "--label", "com.docker.compose.volume=redis_data", volume))
 
     def test_compose_created_target_volume_is_not_recreated(self):
-        project = "quangit-dr-" + "b" * 12
+        project = "ismd5-dr-" + "b" * 12
         volume = project + "_redis_data"
         info = [{"Name": volume, "Labels": {"com.docker.compose.project": project,
                                              "com.docker.compose.volume": "redis_data"}}]
@@ -228,7 +228,7 @@ class CIBackupSafetyTests(unittest.TestCase):
             dr.target_redis_volume("qit-phase16-db-lab")
         with patch.object(dr, "docker", side_effect=[b"exists", b'[{"Name":"wrong","Labels":{}}]']):
             with self.assertRaisesRegex(dr.AcceptanceError, "OWNERSHIP_MISMATCH"):
-                dr.target_redis_volume("quangit-dr-" + "c" * 12)
+                dr.target_redis_volume("ismd5-dr-" + "c" * 12)
 
     def test_failed_comparison_exposes_only_allowlisted_gate_and_booleans(self):
         stream = io.StringIO()

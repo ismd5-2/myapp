@@ -41,7 +41,7 @@ SYSTEMD_DIR = Path("/etc/systemd/system")
 FLEET = HOST_UPDATE / "vps-primary-agent.php"
 ADMIN_OPERATIONS = HOST_UPDATE / "admin-operations-agent.php"
 MODE = Path("/www/server/app-update/ghcr-production-mode.json")
-CONTRACT_HASH = "3984c77b8f95a19f763eb5e467ad4aa333b06fb3eae9f17cc617713f2fe52ce0"
+CONTRACT_HASH = "0da9aa6c7fe5b592186d555d0f645a74ca71e3831e478c6d20ab1b1cadc75ef8"
 SHA = re.compile(r"^[a-f0-9]{40}$")
 IMAGE = re.compile(r"^sha256:[a-f0-9]{64}$")
 APPLICATION = ("app", "vps-manager")
@@ -58,7 +58,7 @@ BIND_SOURCES = {
     "/run/secrets/system_update_key": "/www/server/app-update/id_ed25519",
     "/opt/app/mongo-init.js": MONGO_INIT,
 }
-HELPERS = ("verify-release-ci.php", "system-ci.php", "production-updates.php", "production-provision.php", "production-app.php", "production-profiles.php", "quangit-profile-cleanup.service", "quangit-profile-cleanup.timer", "load-balancer-agent.php", "lb-a.php",
+HELPERS = ("verify-release-ci.php", "system-ci.php", "production-updates.php", "production-provision.php", "production-app.php", "production-profiles.php", "ismd5-profile-cleanup.service", "ismd5-profile-cleanup.timer", "load-balancer-agent.php", "lb-a.php",
            "production-ci-observer.php", "setup-ci-observer-ssh.py",
            "verify-release-evidence.php", "admin-staging-runtime.cjs", "admin-operations-agent.php",
            "admin-operations-source.php", "code-editor-tools.php", "code-editor-publish.php",
@@ -68,7 +68,7 @@ HELPERS = ("verify-release-ci.php", "system-ci.php", "production-updates.php", "
            "vps-node-agent.php", "nginx-manager-host.py")
 PROGRESS = Path("/www/backup/app-updates/production/runs")
 HELPER_STATE = ("deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release", "nginx-manager.json")
-BACKUP_RECEIPT_PREFIX = "QUANGIT_VERIFIED_BACKUP "
+BACKUP_RECEIPT_PREFIX = "ISMD5_VERIFIED_BACKUP "
 
 
 class Blocked(Exception):
@@ -192,7 +192,7 @@ def contract(raw, blueprint):
             "unreviewed_compose_blueprint")
     template = module("production-compose-template")
     require(template.transform(raw) == blueprint, "active_compose_contract_drift")
-    for name, service in raw["services"].items():
+    for name, service in template.canonical_overlays(raw["services"]).items():
         for mount in service.get("volumes", []):
             if name == "app" and mount in (template.OBSERVATION_MOUNT, template.CRAWLER_CONTROL_MOUNT):
                 continue
@@ -223,9 +223,9 @@ def runtime_semantics(resolved, states):
 
 
 def progress_receipt():
-    run = os.environ.get("QUANGIT_PRODUCTION_RUN_ID", "")
-    attempt = os.environ.get("QUANGIT_PRODUCTION_RUN_ATTEMPT", "")
-    sha = os.environ.get("QUANGIT_CI_VERIFIED_SHA", "")
+    run = os.environ.get("ISMD5_PRODUCTION_RUN_ID", "")
+    attempt = os.environ.get("ISMD5_PRODUCTION_RUN_ATTEMPT", "")
+    sha = os.environ.get("ISMD5_CI_VERIFIED_SHA", "")
     if not (re.fullmatch(r"[1-9][0-9]{0,15}", run)
             and re.fullmatch(r"[1-9][0-9]{0,3}", attempt) and SHA.fullmatch(sha)):
         return None
@@ -251,6 +251,13 @@ def append_progress(receipt, sha, entry):
     atomic(journal, json.dumps({"sha": sha, "entries": (entries + [entry])[-100:]}).encode())
 
 
+def repository_id():
+    prefix = "UPDATE_" if "UPDATE_GITHUB_REPOSITORY" in os.environ or "UPDATE_GITHUB_REPOSITORY_ID" in os.environ else ""
+    value = os.environ.get(prefix + "GITHUB_REPOSITORY_ID", "")
+    require(re.fullmatch(r"[1-9][0-9]{0,15}", value), "production_repository_invalid")
+    return int(value)
+
+
 def update_progress(phase, reason=None, result=None):
     try:
         location = progress_receipt()
@@ -259,7 +266,7 @@ def update_progress(phase, reason=None, result=None):
         receipt, sha, run, attempt = location
         event = {"sha": sha, "phase": phase}
         if result is not None:
-            event.update(result, version=1, repositoryId=1414460988, runId=int(run),
+            event.update(result, version=1, repositoryId=repository_id(), runId=int(run),
                          attempt=int(attempt), environment="production")
         event["observedAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         if reason and re.fullmatch(r"[A-Za-z0-9_.:-]{1,120}", reason):
@@ -369,11 +376,8 @@ class Production:
         self.sha = sha
         # Prefer the explicit update repository, then the Actions repository
         # context. Never hardcode a transfer-specific owner.
-        repository = (
-            os.environ.get("UPDATE_GITHUB_REPOSITORY")
-            or os.environ.get("GITHUB_REPOSITORY")
-            or ""
-        )
+        prefix = "UPDATE_" if "UPDATE_GITHUB_REPOSITORY" in os.environ or "UPDATE_GITHUB_REPOSITORY_ID" in os.environ else ""
+        repository = os.environ.get(prefix + "GITHUB_REPOSITORY")
         require(repository, "production_repository_missing")
         require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", repository),
                 "production_repository_invalid")
@@ -532,7 +536,7 @@ class Production:
             print("WARN: build capacity cleanup failed; lease expires automatically", file=sys.stderr)
 
     def image(self):
-        tag = "quangit-aws-source:" + self.sha
+        tag = "ismd5-aws-source:" + self.sha
         found = self.command("docker", "image", "ls", "--quiet", tag)
         if not found:
             source = STATE / ("source-" + self.sha)
@@ -590,11 +594,11 @@ class Production:
             self.command("tar", "-xf", str(archive), "-C", str(source))
             (source / ".editor-base.json").write_text(json.dumps(self.editor["originals"]))
             (source / ".editor-base.json").chmod(0o644)
-            tag = "quangit-editor-local:" + sha
+            tag = "ismd5-editor-local:" + sha
             self.command("docker", "build", "--progress=plain", "--build-arg", "RELEASE_SHA=" + sha,
                          "--build-arg", "SOURCE_EDITOR_BASE_SHA=" + self.sha,
                          "--build-arg", "SOURCE_EDITOR_DIGEST=" + digest,
-                         "--label", "io.quangit.editor.source=" + digest, "-t", tag, str(source),
+                         "--label", "io.ismd5.editor.source=" + digest, "-t", tag, str(source),
                          timeout=1200, visible=True)
             info = json.loads(self.command("docker", "image", "inspect", tag))[0]
             env = dict(item.split("=", 1) for item in info["Config"]["Env"])
@@ -606,7 +610,7 @@ class Production:
             self.command("docker", "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
                          "--security-opt", "no-new-privileges", "--memory", "512m", image,
                          "npm", "run", "check:deploy", timeout=120, visible=True)
-            self.git("update-ref", "refs/quangit/editor/" + receipt, sha)
+            self.git("update-ref", "refs/ismd5/editor/" + receipt, sha)
             return image
 
     def prepare_journal(self, image, sha):
@@ -748,7 +752,7 @@ class Production:
             if state.get("State", {}).get("Health", {}).get("Status") == "healthy":
                 if service == "app":
                     labels = state.get("Config", {}).get("Labels") or {}
-                    if labels.get("com.quangit.private-readiness") == "1":
+                    if labels.get("com.ismd5.private-readiness", labels.get("com.quangit.private-readiness")) == "1":
                         self.command("docker", "exec", state["Id"], "node", "scripts/internal-readiness.js", sha)
                     else:
                         # The recovery journal can still point to a pre-socket image.
@@ -787,7 +791,7 @@ class Production:
     def release_scope(self):
         return json.loads(self.command(
             "php", str(ROOT / "scripts/release-scope.php"), "analyze",
-            str(APP), self.old, self.sha, "1414460988", timeout=28))
+            str(APP), self.old, self.sha, str(repository_id()), timeout=28))
 
     def scope_runtime(self, sha):
         return json.loads(self.command(
@@ -808,8 +812,8 @@ class Production:
         print("PASS: runtime and required live provider smoke")
 
     def stage_public_ci_verifier(self, cleanup):
-        require(self.repository == "ismd5-2/myapp" and os.environ.get("QUANGIT_DEPLOY_WORKFLOW") == "1"
-                and os.environ.get("QUANGIT_CI_VERIFIED_SHA") == self.sha,
+        require(self.repository == os.environ.get("UPDATE_GITHUB_REPOSITORY") and repository_id() > 0 and os.environ.get("ISMD5_DEPLOY_WORKFLOW") == "1"
+                and os.environ.get("ISMD5_CI_VERIFIED_SHA") == self.sha,
                 "public_source_context_rejected")
         self.switch_ci_verifier(cleanup, verify_sha=self.sha)
         self.public_recovery_source = self.sha
@@ -829,12 +833,12 @@ class Production:
 
     def public_recovery_env(self, journal):
         return {
-            "QUANGIT_PUBLIC_RECOVERY_TARGET": journal["sha"],
-            "QUANGIT_PUBLIC_RECOVERY_SOURCE": self.public_recovery_source,
+            "ISMD5_PUBLIC_RECOVERY_TARGET": journal["sha"],
+            "ISMD5_PUBLIC_RECOVERY_SOURCE": self.public_recovery_source,
         }
 
     def prepare_public_recovery(self, source_sha, journal):
-        require(self.repository == "ismd5-2/myapp" and bool(SHA.fullmatch(source_sha))
+        require(self.repository == os.environ.get("UPDATE_GITHUB_REPOSITORY") and repository_id() > 0 and bool(SHA.fullmatch(source_sha))
                 and self.git("rev-parse", "origin/main") == source_sha,
                 "public_recovery_context_rejected")
         for relative in ("scripts/ci/aws-source-release.py", "scripts/ci/production-target-compose-guard.py",
@@ -876,16 +880,23 @@ class Production:
                                          "--provision", timeout=120))
         require(result.get("version") == 1 and result.get("status") in ("provisioned", "disabled"),
                 "nginx_policy_provision_failed")
-        for unit in ("quangit-profile-cleanup.service", "quangit-profile-cleanup.timer"):
-            atomic(SYSTEMD_DIR / unit, (APP / "scripts" / unit).read_bytes(), 0o644)
+        prefix = "ismd5-profile-cleanup"
+        legacy = "quangit-profile-cleanup"
+        if (SYSTEMD_DIR / (legacy + ".timer")).is_file():
+            require(not (SYSTEMD_DIR / (prefix + ".timer")).exists(), "ambiguous_profile_timer")
+            prefix = legacy
+        for suffix in (".service", ".timer"):
+            content = (APP / "scripts" / ("ismd5-profile-cleanup" + suffix)).read_bytes()
+            atomic(SYSTEMD_DIR / (prefix + suffix), content.replace(b"ismd5-profile-cleanup.", prefix.encode() + b"."), 0o644)
         self.command("systemctl", "daemon-reload")
-        self.command("systemctl", "enable", "--now", "quangit-profile-cleanup.timer")
+        self.command("systemctl", "enable", "--now", prefix + ".timer")
         self.restart_watch()
 
     def restart_watch(self):
-        if subprocess.run(["systemctl", "is-active", "--quiet", "quangit-fleet-watch.service"],
+        watch = "quangit-fleet-watch.service" if Path("/var/lib/quangit-fleet").is_dir() else "ismd5-fleet-watch.service"
+        if subprocess.run(["systemctl", "is-active", "--quiet", watch],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
-            self.command("systemctl", "restart", "quangit-fleet-watch.service")
+            self.command("systemctl", "restart", watch)
 
     def restore(self, journal):
         self.mark(journal, "recovery_required")
@@ -1033,7 +1044,7 @@ def main():
         runtime.preflight()
         if args.preflight:
             return
-        if os.environ.get("QUANGIT_CI_PUBLIC_SOURCE") == "true":
+        if os.environ.get("ISMD5_CI_PUBLIC_SOURCE") == "true":
             runtime.stage_public_ci_verifier(cleanup)
         runtime.command("php", str(HOST_UPDATE / "verify-release-ci.php"), args.target)
         analysis = runtime.release_scope()
@@ -1089,7 +1100,7 @@ if __name__ == "__main__":
         phase = "deployment_failed"
         try:
             receipt = json.loads((STATE / "state.json").read_text())
-            if receipt.get("sha") == os.environ.get("QUANGIT_CI_VERIFIED_SHA") and receipt.get("state") in (
+            if receipt.get("sha") == os.environ.get("ISMD5_CI_VERIFIED_SHA") and receipt.get("state") in (
                     "rolled_back", "recovery_required"):
                 phase = receipt["state"]
         except (OSError, ValueError):

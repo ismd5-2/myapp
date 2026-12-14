@@ -51,10 +51,10 @@ test("safe legal changes do not require executable layout.code access", () => {
   const before = layout.normalize(layout.defaults());
   const after = layout.normalize({
     ...before,
-    legalPages: { ...before.legalPages, about: { vi: "<h2>QuangIT</h2>", en: "<p>About</p>" } }
+    legalPages: { ...before.legalPages, about: { vi: "<h2>ISMD5</h2>", en: "<p>About</p>" } }
   });
   assert.equal(appearance.codeChanged(after, before), false);
-  assert.equal(after.legalPages.about.vi, "<h2>QuangIT</h2>");
+  assert.equal(after.legalPages.about.vi, "<h2>ISMD5</h2>");
 });
 
 test("Studio exposes CKEditor, safe draft preview, and user-visible translations", () => {

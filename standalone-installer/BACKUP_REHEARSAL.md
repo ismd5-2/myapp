@@ -1,4 +1,4 @@
-# QuangIT Standalone — Phase 14: Backup/Restore Evidence Audit
+# ISMD5 Standalone — Phase 14: Backup/Restore Evidence Audit
 
 **2026-11-04 follow-up:** the separate `ci_backup_acceptance.py` now executes
 real synthetic Mongo/Redis backup/restore and database restart recovery on
@@ -13,11 +13,11 @@ No Docker commands, application writes, network requests, external registry, Ngi
 
 ## Scope and trust boundary
 
-The goal is to verify an operator's **pre-/post-restore evidence** without ever restoring a database into the original QuangIT service. `backup_rehearsal.py` reads a pre-existing private evidence folder and compares:
+The goal is to verify an operator's **pre-/post-restore evidence** without ever restoring a database into the original ISMD5 service. `backup_rehearsal.py` reads a pre-existing private evidence folder and compares:
 
 - A separately trusted SHA-256 pin of the canonical `rehearsal.json` manifest.
 - The byte-level SHA-256 and size of MongoDB `mongo.archive.gz` and Redis `redis.rdb` artifacts. Checks the `REDIS` + four-digit RDB version header (this does **not** prove a Redis RDB is otherwise valid).
-- Normalized MongoDB database `quangit`: collection names, exact collection document counts, content digests and total document count. Requires a nonempty `qit_dr_sentinel` collection.
+- Normalized MongoDB database `ismd5`: collection names, exact collection document counts, content digests and total document count. Requires a nonempty `qit_dr_sentinel` collection.
 - Normalized Redis DB 0: key count, dataset digest and a present lab-only sentinel.
 - Separate Docker volume identities for source and restore, and unchanged original volume identities and logical fingerprints after the rehearsal.
 - Explicit operator attestations that clone was empty, `noPublishedPorts=true`, a separate Docker network was used, source containers did not restart, volume deletion did not occur, rollback preserved all volumes, both restore commands returned exit code 0, and a quiesced test fixture was used.
@@ -36,7 +36,7 @@ Output is a read-only schema summary; it doesn't create files, volumes or contai
 
 ## Step 2 — Conduct the actual restore on a NEW disposable lab VPS (future, separately authorized)
 
-First validate the lab marker, independent signed QuangIT release, source Compose ownership and application readiness using `lab_acceptance.py`. Use **only synthetic seed datasets**, never production personal data. Prepare a consistent backup during a quiesced lab-write window, then create a **new** `quangit-dr-<12 lower hex>` rehearsal project, with its own Docker network and volumes and **no published ports**. Restore the MongoDB archive and Redis RDB only there; compare dataset fingerprints. Prove the original service and volumes remain intact before and after rehearsal. Preserve all backup/clone volumes and review any later cleanup separately; `docker compose down -v`, `docker volume prune` and restore into the original project are prohibited.
+First validate the lab marker, independent signed ISMD5 release, source Compose ownership and application readiness using `lab_acceptance.py`. Use **only synthetic seed datasets**, never production personal data. Prepare a consistent backup during a quiesced lab-write window, then create a **new** `ismd5-dr-<12 lower hex>` rehearsal project, with its own Docker network and volumes and **no published ports**. Restore the MongoDB archive and Redis RDB only there; compare dataset fingerprints. Prove the original service and volumes remain intact before and after rehearsal. Preserve all backup/clone volumes and review any later cleanup separately; `docker compose down -v`, `docker volume prune` and restore into the original project are prohibited.
 
 The precise command-level backup and isolated-restore procedure must be reviewed and dry-run on the approved lab host before live execution. This Phase 14 code never invokes such commands; treat this step as pending, not completed.
 
@@ -54,9 +54,9 @@ private-rehearsal/
 └── source-after.json
 ```
 
-`rehearsal.json` must be canonical ASCII JSON with sorted keys, no extra whitespace, and one trailing newline. It must specify `schemaVersion=1`, `kind=quangit-standalone-restore-rehearsal-v1`, `repository=issha-1/myapp`, exact commit and lab domain, `sourceProject=quangit-standalone`, `restoreProject=quangit-dr-<12 hex>`, `labMarkerVerified=true`, `fleetResourcesDetected=false`, `productionCertified=false`. It contains `sourceVolumes` and `restoreVolumes` maps with exactly `mongo_data`, `mongo_config`, `redis_data` mapped to their respective `<project>_<volume>` names. It contains `archives.mongo`/`archives.redis` entries with exactly `file`, `sha256`, `bytes`, and `snapshots.before`/`snapshots.restored`/`snapshots.after` with `file`, `sha256`. `restoreAssertions` includes all nine explicitly named boolean/integer fields in source code.
+`rehearsal.json` must be canonical ASCII JSON with sorted keys, no extra whitespace, and one trailing newline. It must specify `schemaVersion=1`, `kind=ismd5-standalone-restore-rehearsal-v1`, `repository` matching the verified source `owner/repository`, exact commit and lab domain, `sourceProject=ismd5-standalone`, `restoreProject=ismd5-dr-<12 hex>`, `labMarkerVerified=true`, `fleetResourcesDetected=false`, `productionCertified=false`. It contains `sourceVolumes` and `restoreVolumes` maps with exactly `mongo_data`, `mongo_config`, `redis_data` mapped to their respective `<project>_<volume>` names. It contains `archives.mongo`/`archives.redis` entries with exactly `file`, `sha256`, `bytes`, and `snapshots.before`/`snapshots.restored`/`snapshots.after` with `file`, `sha256`. `restoreAssertions` includes all nine explicitly named boolean/integer fields in source code.
 
-Snapshot JSON files are canonical and hold only **digests, counts and synthetic sentinel presence**, never secret passwords or raw customer data. They contain `schemaVersion=1`, `kind=quangit-dr-logical-fingerprint-v1`, `commit`, `domain`, `role` (`source` or `target`), `mongo`, `redis`, `volumeIds` (SHA-256-style volume identity fingerprints). Mongo `collections` maps each name to `count` and `sha256`; `datasetDigest` and `totalDocuments` cover all collections. Redis includes `database=0`, `keys`, `datasetDigest`, `sentinelPresent=true`. Original source volume IDs before and after must match; restore IDs must differ.
+Snapshot JSON files are canonical and hold only **digests, counts and synthetic sentinel presence**, never secret passwords or raw customer data. They contain `schemaVersion=1`, `kind=ismd5-dr-logical-fingerprint-v1`, `commit`, `domain`, `role` (`source` or `target`), `mongo`, `redis`, `volumeIds` (SHA-256-style volume identity fingerprints). Mongo `collections` maps each name to `count` and `sha256`; `datasetDigest` and `totalDocuments` cover all collections. Redis includes `database=0`, `keys`, `datasetDigest`, `sentinelPresent=true`. Original source volume IDs before and after must match; restore IDs must differ.
 
 **Evidence is an operator claim**, not independently measured live state. The checksum pin for `rehearsal.json` must be approved through a separate trusted channel, not copied from an untrusted packet itself. An independently signed Phase 13 reviewer packet is required for further acceptance; this Phase 14 format is *not* signed on its own.
 

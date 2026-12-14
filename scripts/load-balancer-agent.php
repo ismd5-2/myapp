@@ -2,6 +2,7 @@
 declare(strict_types=1);
 // Fixed host binding: the browser never supplies executable paths, secrets or shell commands.
 require_once __DIR__.'/lb-a.php';
+require_once __DIR__.'/vps-host-common.php';
 function lbPanelRead(string $file): array {
     $v=json_decode(@file_get_contents($file) ?: '{}', true);
     return is_array($v) ? $v : [];
@@ -65,7 +66,7 @@ function lbPanelStatus(string $path): array {
         'job'=>lbPanelJob(lbPanelRead($c['stateDir'].'/panel-current.json')) ?: null];
 }
 function lbPanelRequest(string $path, string $encoded): array {
-    $managed=lbPanelRead('/var/lib/quangit-fleet/primary/profile.json');
+    $managed=lbPanelRead('/var/lib/' . VF_FLEET . '/primary/profile.json');
     if(!empty($managed['ingressActive']))throw new RuntimeException('managed_fleet_active');
     $payload=lbPanelPayload($encoded);
     $c=lbValidate(lbPanelRead($path));

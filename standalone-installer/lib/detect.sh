@@ -17,14 +17,14 @@ validate_domain() {
 init_detection() {
   DETECT_ROOT=/
   TEST_MODE=false
-  if [[ ${QUANGIT_INSTALLER_TESTING:-} == 1 ]]; then
-    [[ -n ${QUANGIT_INSTALLER_TEST_ROOT:-} && -d ${QUANGIT_INSTALLER_TEST_ROOT:-} ]] || {
+  if [[ ${ISMD5_INSTALLER_TESTING:-} == 1 ]]; then
+    [[ -n ${ISMD5_INSTALLER_TEST_ROOT:-} && -d ${ISMD5_INSTALLER_TEST_ROOT:-} ]] || {
       echo 'ERROR: Test fixture root is missing' >&2; exit 2;
     }
-    DETECT_ROOT="$(cd -- "$QUANGIT_INSTALLER_TEST_ROOT" && pwd -P)"
+    DETECT_ROOT="$(cd -- "$ISMD5_INSTALLER_TEST_ROOT" && pwd -P)"
     [[ $DETECT_ROOT != / ]] || { echo 'ERROR: Test root cannot be /' >&2; exit 2; }
     TEST_MODE=true
-  elif [[ -n ${QUANGIT_INSTALLER_TEST_ROOT:-} ]]; then
+  elif [[ -n ${ISMD5_INSTALLER_TEST_ROOT:-} ]]; then
     echo 'ERROR: Fixture root is test-only' >&2
     exit 2
   fi
@@ -58,7 +58,7 @@ inspect_ports() {
   PORT_LISTENERS=''
   if [[ $TEST_MODE == true ]]; then
     local fixture
-    fixture="$(host_path /tmp/quangit-installer-fixture/sockets)"
+    fixture="$(host_path /tmp/ismd5-installer-fixture/sockets)"
     if [[ -f $fixture ]]; then
       PORT_LISTENERS="$(cat -- "$fixture")"
       PORT_SOURCE=fixture
@@ -115,7 +115,7 @@ inspect_host() {
   resolve_os_profile
   detect_selinux
   if [[ $TEST_MODE == true ]]; then
-    arch_file="$(host_path /tmp/quangit-installer-fixture/arch)"
+    arch_file="$(host_path /tmp/ismd5-installer-fixture/arch)"
     ARCH="$(cat "$arch_file" 2>/dev/null || printf unknown)"
   else
     ARCH="$(uname -m)"
@@ -138,42 +138,43 @@ inspect_host() {
     DOCKER_STATUS=not-installed
   fi
   if [[ $TEST_MODE == true ]]; then
-    if [[ -f $(host_path /tmp/quangit-installer-fixture/docker-present) ]]; then DOCKER_STATUS=installed; fi
-    if [[ -f $(host_path /tmp/quangit-installer-fixture/compose-present) ]]; then DOCKER_COMPOSE_STATUS=installed; fi
+    if [[ -f $(host_path /tmp/ismd5-installer-fixture/docker-present) ]]; then DOCKER_STATUS=installed; fi
+    if [[ -f $(host_path /tmp/ismd5-installer-fixture/compose-present) ]]; then DOCKER_COMPOSE_STATUS=installed; fi
   fi
   inspect_ports
   if nginx_domain_exists "$domain"; then DOMAIN_CONFLICT=true; fi
-  for dir in /etc/quangit/standalone.json /opt/quangit-standalone /var/lib/quangit-standalone /www/wwwroot/quangit.pro; do
+  for dir in /etc/{ismd5,quangit}/standalone.json /srv/quangit-standalone /{opt,var/lib}/{ismd5,quangit}-standalone /www/wwwroot/quangit.pro; do
     if [[ -e $(host_path "$dir") ]]; then EXISTING_INSTALL=true; break; fi
   done
   if [[ $TEST_MODE == true ]]; then
-    if [[ -f $(host_path /tmp/quangit-installer-fixture/existing-docker) ]]; then EXISTING_INSTALL=true; fi
-    if [[ -f $(host_path /tmp/quangit-installer-fixture/existing-fleet) ]]; then FLEET_DETECTED=true; fi
+    if [[ -f $(host_path /tmp/ismd5-installer-fixture/existing-docker) ]]; then EXISTING_INSTALL=true; fi
+    if [[ -f $(host_path /tmp/ismd5-installer-fixture/existing-fleet) ]]; then FLEET_DETECTED=true; fi
   elif [[ $DOCKER_STATUS == installed ]]; then
-    local names
-    if names="$(docker ps -a --filter label=com.docker.compose.project=quangit-standalone --format '{{.Names}}' 2>/dev/null)"; then
-      if [[ -n $names ]]; then EXISTING_INSTALL=true; fi
-    else
-      DOCKER_AUDIT_OK=false
-    fi
-    # A separate Fleet service must never be adopted or modified by Standalone.
-    # Even an exited agent with a managed label is an ownership collision.
-    if names="$(docker ps -a --filter label=quangit.fleet.managed=true --format '{{.Names}}' 2>/dev/null)"; then
-      [[ -z $names ]] || FLEET_DETECTED=true
-    else
-      DOCKER_AUDIT_OK=false
-    fi
+    local names brand
+    for brand in ismd5 quangit; do
+      if names="$(docker ps -a --filter "label=com.docker.compose.project=$brand-standalone" --format '{{.Names}}' 2>/dev/null)"; then
+        [[ -z $names ]] || EXISTING_INSTALL=true
+      else
+        DOCKER_AUDIT_OK=false
+      fi
+      # Never adopt an exited managed container from either Fleet generation.
+      if names="$(docker ps -a --filter "label=$brand.fleet.managed=true" --format '{{.Names}}' 2>/dev/null)"; then
+        [[ -z $names ]] || FLEET_DETECTED=true
+      else
+        DOCKER_AUDIT_OK=false
+      fi
+    done
   fi
   # Inspect unit names only; never start, stop, reset or reload Fleet services.
   local unit
-  for unit in "$(host_path /etc/systemd/system/quangit-fleet-)"*.service; do
+  for unit in "$(host_path /etc/systemd/system/ismd5-fleet-)"*.service "$(host_path /etc/systemd/system/quangit-fleet-)"*.service; do
     if [[ -e $unit || -L $unit ]]; then FLEET_DETECTED=true; break; fi
   done
   mem_file="$(host_path /proc/meminfo)"
   MEM_AVAILABLE_KB="$(awk '/^MemAvailable:/ {print $2;exit}' "$mem_file" 2>/dev/null || true)"
   [[ $MEM_AVAILABLE_KB =~ ^[0-9]+$ ]] || MEM_AVAILABLE_KB=0
   if [[ $TEST_MODE == true ]]; then
-    disk_file="$(host_path /tmp/quangit-installer-fixture/disk-kb)"
+    disk_file="$(host_path /tmp/ismd5-installer-fixture/disk-kb)"
     DISK_AVAILABLE_KB="$(cat "$disk_file" 2>/dev/null || printf 0)"
   else
     DISK_AVAILABLE_KB="$(df -Pk / 2>/dev/null | awk 'NR==2 {print $4}' || true)"

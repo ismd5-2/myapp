@@ -80,7 +80,7 @@ test("native CAPTCHA proof handoff and maintenance auth on disposable Mongo", { 
           method: body ? "POST" : "GET",
           headers: {
             "content-type": "application/json",
-            "user-agent": "QuangIT-Native/0.2 Android",
+            "user-agent": "ISMD5-Native/0.2 Android",
             cookie: Object.entries(jar)
               .map(([key, value]) => key + "=" + value)
               .join("; "),

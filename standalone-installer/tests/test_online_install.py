@@ -14,6 +14,8 @@ import unittest
 from unittest.mock import MagicMock, patch
 import zipfile
 
+import repository_fixture  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import online_install as client
 
@@ -49,7 +51,7 @@ class OnlineInstallerTest(unittest.TestCase):
         _, app_image = client.issuer_profile(client.REPOSITORY)
         self.statement = {
             "schemaVersion": 2,
-            "kind": "quangit-standalone-publisher-v2",
+            "kind": "ismd5-standalone-publisher-v2",
             "repository": client.REPOSITORY,
             "commit": self.commit,
             "zipSha256": hashlib.sha256(self.archive).hexdigest(),
@@ -377,18 +379,18 @@ class OnlineInstallerTest(unittest.TestCase):
             self.assertEqual(os.environ["GITHUB_REPOSITORY"], statement["repository"])
             return imported[name]
 
-        with patch.dict(os.environ, {"GITHUB_REPOSITORY": "fork/myapp"}), patch.object(
+        with patch.dict(os.environ, {"GITHUB_REPOSITORY": "fork/widget"}), patch.object(
             client.importlib, "import_module", side_effect=load_payload_module,
         ):
             result = client.execute(statement, modules, self.stage / "release.zip", args)
             self.assertEqual(result["status"], "signed-release-verified")
-            self.assertEqual(os.environ["GITHUB_REPOSITORY"], "fork/myapp")
+            self.assertEqual(os.environ["GITHUB_REPOSITORY"], "fork/widget")
             imported["release_publisher"].verify_oci.side_effect = client.InstallError("fixture failure")
             with self.assertRaises(client.InstallError):
                 client.execute(statement, modules, self.stage / "release.zip", args)
-            self.assertEqual(os.environ["GITHUB_REPOSITORY"], "fork/myapp")
+            self.assertEqual(os.environ["GITHUB_REPOSITORY"], "fork/widget")
             with self.assertRaisesRegex(client.InstallError, "Unsupported signed release repository"):
-                client.execute({**statement, "repository": "fork/myapp"}, modules, self.stage / "release.zip", args)
+                client.execute({**statement, "repository": "bad/../repo"}, modules, self.stage / "release.zip", args)
 
     def test_dry_run_never_applies(self):
         statement, modules, args, imported = self.execution(action="dry-run")
@@ -440,7 +442,7 @@ class OnlineInstallerTest(unittest.TestCase):
         self.assertIn("https://app.example.com/setup", output.getvalue())
         self.assertNotIn("{", output.getvalue())
         self.assertNotIn("INSTALL-STANDALONE", output.getvalue())
-        self.assertNotIn("QuangIT", output.getvalue())
+        self.assertNotIn("ISMD5", output.getvalue())
 
     def test_json_output_requires_explicit_option(self):
         output = io.StringIO()

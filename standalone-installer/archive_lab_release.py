@@ -40,7 +40,7 @@ class LabRegistry:
         if expected is not None:
             limit = min(limit, expected)
         request = urllib.request.Request(
-            f"{LAB_HOST}/v2/quangit-standalone/{kind}/{digest}",
+            f"{LAB_HOST}/v2/ismd5-standalone/{kind}/{digest}",
             headers={"Accept": ", ".join(sorted(oci_mirror.MANIFEST_TYPES))},
         )
         opener = urllib.request.build_opener(oci_mirror.NoRedirect())
@@ -79,9 +79,9 @@ def verify_release(directory, download):
 
 
 def archive_release(output: Path, expected_commit: str, source_layout: Path | None = None) -> None:
-    online_install.BASE_URL = LAB_HOST + "/quangit-installer"
+    online_install.BASE_URL = LAB_HOST + "/ismd5-installer"
     output.mkdir(mode=0o700)
-    with tempfile.TemporaryDirectory(prefix="quangit-standalone-archive-") as directory:
+    with tempfile.TemporaryDirectory(prefix="ismd5-standalone-archive-") as directory:
         work = Path(directory).resolve()
         fetch = online_install.fetch
 
@@ -124,7 +124,7 @@ def verify_archive(directory: Path, commit: str) -> None:
     bundle = directory / "app-oci.tar.gz"
     if bundle.stat().st_size > MAX_RELEASE_ASSET_BYTES:
         raise oci_mirror.MirrorError("OCI archive exceeds GitHub Release asset limit")
-    with tempfile.TemporaryDirectory(prefix="quangit-standalone-verify-") as temporary:
+    with tempfile.TemporaryDirectory(prefix="ismd5-standalone-verify-") as temporary:
         work = Path(temporary).resolve()
 
         def read_archived(relative, destination, limit):

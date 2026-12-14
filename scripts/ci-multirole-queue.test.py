@@ -22,8 +22,8 @@ U={**S,"run":124}
 UI_NAME="qit-ui-"+"b"*16
 UI_J={"id":26,"name":UI_NAME,"phase":"registered","queue_key":"124:2"}
 UI_R={"id":26,"name":UI_NAME,"status":"online","busy":False,
-      "labels":[{"name":"quangit-ui-isolated"}]}
-UI_L={**old.L,"run_id":"124","label":"quangit-ui-isolated","runner_id":26}
+      "labels":[{"name":"ismd5-ui-isolated"}]}
+UI_L={**old.L,"run_id":"124","label":"ismd5-ui-isolated","runner_id":26}
 
 def ui_entry(lease=None):
     rows=[]
@@ -59,7 +59,7 @@ class Tests(unittest.TestCase):
     def test_readiness_is_role_specific(self):
         class API:
             def api(self,p):
-                return {"value":"true" if p.endswith(("QUANGIT_LAB_DR_READY","QUANGIT_ADMISSION_RUNNER_READY")) else "false"}
+                return {"value":"true" if p.endswith(("ISMD5_LAB_DR_READY","ISMD5_ADMISSION_RUNNER_READY")) else "false"}
         self.assertTrue(q.approved(API(),"admission"))
         self.assertFalse(q.approved(API(),"ui"))
 

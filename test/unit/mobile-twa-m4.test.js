@@ -15,6 +15,15 @@ test("TWA M4 source checks hold package, launch and offline policy constant", ()
   assert.equal(twa.fullScopeUrl, "https://quangit.pro/");
 });
 
+test("TWA URLs share one validated build hostname, preserving the signed package", () => {
+  const custom = preflight.checkSource("MySite.example.org");
+  assert.equal(custom.packageId, preflight.checkSource().packageId);
+  for (const key of ["webManifestUrl", "fullScopeUrl", "iconUrl", "maskableIconUrl"])
+    assert.equal(new URL(custom[key]).origin, "https://mysite.example.org");
+  for (const bad of ["https://evil.example", "user@site.example", "host:443", "site.example/path", "not a host"])
+    assert.throws(() => preflight.checkSource(bad));
+});
+
 test("Android TWA workflow is manual and separates QA debug from release signing", () => {
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/android-twa.yml"), "utf8");
   assert.match(workflow, /workflow_dispatch:/);

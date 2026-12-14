@@ -41,11 +41,13 @@ test(
     const secret = crypto.randomBytes(20).toString("base64url");
     let child,
       tail = "";
-    const services = require("../../services");
     try {
       console.log("RECOVERY source initialization");
       await mongoose.connect(source);
+      // Importing the service registry registers Mongoose models, which
+      // auto-create collections as soon as their connection is open.
       assert.equal((await mongoose.connection.db.listCollections().toArray()).length, 0);
+      const services = require("../../services");
       await require("../../models/Config").insertMany([
         { key: "setup_completed", value: true, type: "boolean" },
         { key: "site_url", value: origin, type: "string" },
@@ -75,7 +77,7 @@ test(
       services.migrations.stop();
       await services.config.load();
       await fs.mkdir(path.dirname(asset), { recursive: true });
-      await fs.writeFile(asset, "quangit-restored-runtime-fixture\n");
+      await fs.writeFile(asset, "ismd5-restored-runtime-fixture\n");
       console.log("RECOVERY snapshot creation");
       const backup = await services.backup.create({ pruneAfter: false, reason: "admin-roadmap-isolated-rehearsal" });
       const point = await services.backup.inspect(backup.id);
@@ -91,13 +93,13 @@ test(
       const activate = [
         'const assert = require("node:assert/strict")',
         'const mongoose = require("mongoose")',
-        'const services = require("./services")',
         "const backupId = process.argv[1]",
         "async function main() {",
         '  assert.equal(process.env.MONGO_URI, "mongodb://127.0.0.1:37318/app_ci_roadmap_recovery_target")',
         '  assert.equal(process.env.ADMIN_ROADMAP_RECOVERY_LAB,"1")',
         "  await mongoose.connect(process.env.MONGO_URI)",
         "  assert.equal((await mongoose.connection.db.listCollections().toArray()).length,0)",
+        '  const services = require("./services")',
         "  await services.config.load()",
         '  await services.backup.restore(backupId, require("./services/backupFormat").confirmationFor(backupId))',
         '  console.log("target credentials")',
@@ -117,7 +119,7 @@ test(
       for (const name of ["source.tar.gz", "files.tar.gz"])
         execFileSync("tar", ["-xzf", path.join(backupFolder, name), "-C", targetRoot], { timeout: 25000 });
       await fs.symlink(await fs.realpath(path.join(root, "node_modules")), path.join(targetRoot, "node_modules"));
-      assert.equal(await fs.readFile(path.join(targetRoot, relAsset), "utf8"), "quangit-restored-runtime-fixture\n");
+      assert.equal(await fs.readFile(path.join(targetRoot, relAsset), "utf8"), "ismd5-restored-runtime-fixture\n");
       console.log("RECOVERY start restored service");
       child = spawn(process.execPath, ["server.js"], {
         cwd: targetRoot,

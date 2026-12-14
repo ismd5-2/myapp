@@ -10,7 +10,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val updateHost = providers.gradleProperty("ISMD5_UPDATE_HOST")
+    .orElse(providers.environmentVariable("ISMD5_UPDATE_HOST").filter { it.isNotBlank() })
+    .orElse(providers.gradleProperty("defaultUpdateHost")).get().lowercase()
+require(updateHost.length <= 253 && Regex("""(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}""").matches(updateHost)) {
+    "ISMD5_UPDATE_HOST must be a DNS host without a scheme, port or path"
+}
+
 android {
+    buildFeatures { buildConfig = true; aidl = true }
     namespace = "com.ismd5.agent"
     compileSdk = 35
 
@@ -18,11 +26,11 @@ android {
         applicationId = "com.ismd5.agent"
         minSdk = 30 // Android 11+: Shizuku can start by wireless debugging, no USB cable
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.6.20"
+        versionCode = 28
+        versionName = "0.6.21"
+        buildConfigField("String", "UPDATE_ORIGIN", "\"https://$updateHost\"")
     }
 
-    buildFeatures { aidl = true }
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {

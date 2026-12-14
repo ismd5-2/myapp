@@ -92,7 +92,7 @@
     }
     const rowOptions = make("div", undefined, "d-flex gap-3 flex-wrap mt-3");
     if (id === "qr-code") {
-      input.value = "https://quangit.pro";
+      input.value = "https://example.com";
       notice.textContent = t(
         "Tạo mã QR ngoại tuyến từ văn bản hoặc URL; giới hạn 2.000 ký tự.",
         "Generate QR Code locally from text or a URL; max 2,000 characters."
@@ -119,7 +119,7 @@
       );
       const ssid = make("input", undefined, "form-control"),
         password = make("input", undefined, "form-control");
-      ssid.value = "QuangIT-WiFi";
+      ssid.value = "ISMD5-WiFi";
       password.type = "password";
       password.autocomplete = "off";
       const ssidLabel = make("label", "SSID", "form-label d-block"),
@@ -278,13 +278,13 @@
         const href = URL.createObjectURL(blob),
           a = make("a");
         a.href = href;
-        a.download = "quangit-camera.webm";
+        a.download = "ismd5-camera.webm";
         a.click();
         setTimeout(() => URL.revokeObjectURL(href), 2000);
       } else {
         const a = make("a");
         a.href = uri;
-        a.download = download.dataset.filename || "quangit-qr.svg";
+        a.download = download.dataset.filename || "ismd5-qr.svg";
         a.click();
       }
     });

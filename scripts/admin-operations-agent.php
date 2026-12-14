@@ -83,7 +83,7 @@ function aoAttribution(): array {
     $paths = [
         'uploads' => '/www/wwwroot/quangit.pro/public/uploads', 'addons' => '/www/wwwroot/quangit.pro/addons',
         'backup' => '/www/backup/app-updates', 'docker' => '/var/lib/docker', 'source' => '/www/wwwroot/quangit.pro',
-        'worktrees' => '/opt/ismd5/worktrees', 'staging' => '/var/lib/quangit-staging'
+        'worktrees' => '/opt/ismd5/worktrees', 'staging' => '/var/lib/ismd5-staging'
     ];
     $items = [];
     foreach ($paths as $owner => $path) {
@@ -143,7 +143,7 @@ function aoLeases(): array {
         // Expiry is not teardown. Keep promised capacity until managed
         // containers are removed by the expiry worker.
         try {
-            $ids = aoCommand(['docker', 'ps', '-aq', '--filter', 'label=quangit.operations.stage=' . $lease['id']], 2);
+            $ids = aoCommand(['docker', 'ps', '-aq', '--filter', 'label=ismd5.operations.stage=' . $lease['id']], 2);
             return $ids !== '';
         } catch (Throwable $error) { return true; }
     });
@@ -183,7 +183,7 @@ function aoCapacityRelease(array $input): array {
     });
 }
 function aoCleanupCandidates(): array {
-    $raw = aoCommand(['docker', 'image', 'ls', '-q', '--no-trunc', '--filter', 'dangling=true', '--filter', 'label=quangit.operations.managed=true']);
+    $raw = aoCommand(['docker', 'image', 'ls', '-q', '--no-trunc', '--filter', 'dangling=true', '--filter', 'label=ismd5.operations.managed=true']);
     $ids = array_slice(array_values(array_unique(array_filter(preg_split('/\R/', $raw)))), 0, 50);
     $running = aoContainers(); $referenced = array_merge(array_column($running['items'], 'image'), [aoConfig()['stagingImage'] ?? ''], aoConfig()['protectedImages'] ?? []);
     $items = [];
@@ -246,9 +246,9 @@ function aoIncidentNginxCheck(?callable $run = null, ?array $account = null): ar
     $run = $run ?: 'aoCommand';
     $root = defined('AO_INCIDENT_ROOT') ? AO_INCIDENT_ROOT : '';
     $main = $root . '/etc/nginx/nginx.conf';
-    $managed = $root . '/etc/nginx/conf.d/quangit-edge-temp.conf';
-    $target = $root . '/var/cache/nginx/quangit-edge-proxy';
-    $content = "# Isolate public nginx buffering from Fleet nginx (different worker users).\nproxy_temp_path /var/cache/nginx/quangit-edge-proxy 1 2;\n";
+    $managed = $root . '/etc/nginx/conf.d/ismd5-edge-temp.conf';
+    $target = $root . '/var/cache/nginx/ismd5-edge-proxy';
+    $content = "# Isolate public nginx buffering from Fleet nginx (different worker users).\nproxy_temp_path /var/cache/nginx/ismd5-edge-proxy 1 2;\n";
     $source = aoFile($main);
     $existing = is_file($managed) ? (string) file_get_contents($managed) : '';
     $supported = !is_link($main) && !is_link($managed) && is_dir($root . '/etc/nginx/conf.d') && !is_link($root . '/etc/nginx/conf.d') && preg_match('/^\s*user\s+www-data\s*;/m', $source) === 1 && ($existing === '' || $existing === $content);
@@ -272,13 +272,13 @@ function aoIncidentNginxApply(array $input, ?callable $run = null, ?array $accou
             if (aoLeases()) throw new RuntimeException('capacity_lease_active');
             $before = aoIncidentNginxCheck($run, $account);
             if (!$before['supported'] || !is_string($input['revision'] ?? null) || !hash_equals($before['revision'], $input['revision'])) throw new RuntimeException('nginx_plan_changed');
-            $target = $root . '/var/cache/nginx/quangit-edge-proxy';
-            $file = $root . '/etc/nginx/conf.d/quangit-edge-temp.conf';
+            $target = $root . '/var/cache/nginx/ismd5-edge-proxy';
+            $file = $root . '/etc/nginx/conf.d/ismd5-edge-temp.conf';
             $old = is_file($file) ? (string) file_get_contents($file) : null;
             $oldMode = is_file($file) ? (fileperms($file) & 0777) : 0644;
             $owner = $account ?: aoIncidentAccount();
             $oldDirectory = is_dir($target) ? ['uid'=>fileowner($target),'gid'=>filegroup($target),'mode'=>fileperms($target)&0777] : null;
-            $content = "# Isolate public nginx buffering from Fleet nginx (different worker users).\nproxy_temp_path /var/cache/nginx/quangit-edge-proxy 1 2;\n";
+            $content = "# Isolate public nginx buffering from Fleet nginx (different worker users).\nproxy_temp_path /var/cache/nginx/ismd5-edge-proxy 1 2;\n";
             $backup = aoState() . '/incident-nginx-' . gmdate('YmdHis') . '-' . bin2hex(random_bytes(6)) . '.json';
             aoWrite($backup, ['path' => $file, 'previous' => $old, 'mode' => $oldMode, 'directory' => $oldDirectory, 'createdAt' => gmdate('c')]);
             try {

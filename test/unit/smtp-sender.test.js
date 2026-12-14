@@ -7,15 +7,15 @@ const nodemailer = require("nodemailer");
 const EmailLog = require("../../models/EmailLog");
 
 test("SMTP sender supports separate display name and email with legacy compatibility", async () => {
-  assert.deepEqual(email.parseFrom("QuangIT <noreply@quangit.pro>"), {
-    name: "QuangIT",
+  assert.deepEqual(email.parseFrom("ISMD5 <noreply@quangit.pro>"), {
+    name: "ISMD5",
     email: "noreply@quangit.pro"
   });
   assert.deepEqual(email.parseFrom("noreply@quangit.pro"), {
     name: "",
     email: "noreply@quangit.pro"
   });
-  assert.equal(email.formatFrom("QuangIT", "noreply@quangit.pro"), "QuangIT <noreply@quangit.pro>");
+  assert.equal(email.formatFrom("ISMD5", "noreply@quangit.pro"), "ISMD5 <noreply@quangit.pro>");
 
   const originalGet = config.get;
   const originalSetMany = config.setMany;
@@ -35,15 +35,15 @@ test("SMTP sender supports separate display name and email with legacy compatibi
     assert.equal(current.fromEmail, "legacy@example.invalid");
 
     current = await email.updateSmtp({
-      fromName: "QuangIT",
+      fromName: "ISMD5",
       fromEmail: "noreply@quangit.pro"
     });
-    assert.equal(current.fromName, "QuangIT");
+    assert.equal(current.fromName, "ISMD5");
     assert.equal(current.fromEmail, "noreply@quangit.pro");
-    assert.equal(current.from, "QuangIT <noreply@quangit.pro>");
-    assert.equal(settings.smtp_from_name, "QuangIT");
+    assert.equal(current.from, "ISMD5 <noreply@quangit.pro>");
+    assert.equal(settings.smtp_from_name, "ISMD5");
     assert.equal(settings.smtp_from_email, "noreply@quangit.pro");
-    assert.equal(settings.smtp_from, "QuangIT <noreply@quangit.pro>");
+    assert.equal(settings.smtp_from, "ISMD5 <noreply@quangit.pro>");
 
     current = await email.updateSmtp({ from: "Support <support@quangit.pro>" });
     assert.equal(current.fromName, "Support");
@@ -62,7 +62,7 @@ test("SMTP delivery passes sender name and address separately to Nodemailer", as
   const settings = {
     smtp_host: "smtp.example.invalid",
     smtp_port: 587,
-    smtp_from_name: "QuangIT",
+    smtp_from_name: "ISMD5",
     smtp_from_email: "noreply@quangit.pro"
   };
   config.get = (key, fallback) => settings[key] ?? fallback;
@@ -81,7 +81,7 @@ test("SMTP delivery passes sender name and address separately to Nodemailer", as
       text: "Hello"
     });
     assert.deepEqual(sent[0].from, {
-      name: "QuangIT",
+      name: "ISMD5",
       address: "noreply@quangit.pro"
     });
   } finally {

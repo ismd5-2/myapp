@@ -28,12 +28,12 @@ import urllib.request
 import uuid
 
 from deploy_engine import (
-    PROJECT, DeployPlanError, build_compose, fqdn, inspect_host,
+    PROJECT, PROJECTS, LEGACY_PROJECT, installed_project, project_name, DeployPlanError, build_compose, fqdn, inspect_host,
     make_plan, mongo_bootstrap, nginx_preview, validate_staged_release,
 )
 from runtime_probe import NoRedirect, accepted, readiness_summary
 
-LAB_MARKER = "QUANGIT_STANDALONE_LAB_ONLY=1\n"
+LAB_MARKER = "ISMD5_STANDALONE_LAB_ONLY=1\n"
 EXPECTED_FILES = {
     "compose.json", "plan.json", "mongo-bootstrap.js", "ROLLBACK.txt",
     "nginx/review-only.conf", "secrets/app.env", "secrets/mongo-keyfile",
@@ -58,15 +58,17 @@ class ImageUnavailable(ApplyError):
 
 def lab_paths() -> tuple[Path, Path, Path, bool]:
     """Fixture mode cannot write outside the fixture; real mode uses fixed paths."""
-    if os.environ.get("QUANGIT_INSTALLER_TESTING") == "1":
-        root_arg = os.environ.get("QUANGIT_INSTALLER_TEST_ROOT", "")
+    if os.environ.get("ISMD5_INSTALLER_TESTING") == "1":
+        root_arg = os.environ.get("ISMD5_INSTALLER_TEST_ROOT", "")
         root = Path(root_arg)
         if not root_arg or not root.is_absolute() or not root.is_dir() or root.is_symlink() or root.resolve() != root or root == Path("/"):
             raise ApplyError("Invalid isolated test fixture root")
-        return (root / "srv/quangit-standalone", root / "run/lock/quangit-standalone.lock",
-                root / "etc/quangit/standalone-lab.marker", True)
-    return (Path("/srv/quangit-standalone"), Path("/run/lock/quangit-standalone.lock"),
-            Path("/etc/quangit/standalone-lab.marker"), False)
+        fixture = True
+    else:
+        root, fixture = Path("/"), False
+    project = installed_project(root)
+    return (root / "srv" / project, root / "run/lock" / (project + ".lock"),
+            root / "etc" / project.split("-", 1)[0] / "standalone-lab.marker", fixture)
 
 
 def check_lab_marker(marker: Path, fixture: bool) -> None:
@@ -76,7 +78,8 @@ def check_lab_marker(marker: Path, fixture: bool) -> None:
             raise ApplyError("Lab authorization marker must be a private regular file")
         if not fixture and (os.geteuid() != 0 or info.st_uid != 0):
             raise ApplyError("Lab apply requires root-owned authorization marker and root process")
-        if marker.read_text(encoding="ascii") != LAB_MARKER:
+        expected = "QUANGIT_STANDALONE_LAB_ONLY=1\n" if marker.parent.name == "quangit" else LAB_MARKER
+        if marker.read_text(encoding="ascii") != expected:
             raise ApplyError("Lab authorization marker has unexpected content")
     except FileNotFoundError as exc:
         raise ApplyError("Lab authorization marker missing; apply is disabled by default") from exc
@@ -124,7 +127,9 @@ def check_prepared(directory: Path, plan: dict) -> dict[str, str]:
         raise ApplyError("Prepared plan or Compose config invalid") from exc
     if prepared_plan != plan or compose != build_compose(plan):
         raise ApplyError("Prepared plan differs from freshly verified host and release plan")
-    if (directory / "mongo-bootstrap.js").read_text() != mongo_bootstrap():
+    project = project_name(plan)
+    namespace = project.split("-", 1)[0]
+    if (directory / "mongo-bootstrap.js").read_text() != mongo_bootstrap(project):
         raise ApplyError("Mongo bootstrap source differs from trusted generator")
     if (directory / "nginx/review-only.conf").read_text() != nginx_preview(plan["domain"], plan["appBinding"].rsplit(":", 1)[-1]):
         raise ApplyError("Nginx preview differs from trusted generator")
@@ -135,10 +140,11 @@ def check_prepared(directory: Path, plan: dict) -> dict[str, str]:
         "TRUST_PROXY": "1", "VPS_FLEET_PRIMARY": "false",
         "CLUSTER_EXPECTED_NODES": "1", "CACHE_DRIVER": "redis", "REALTIME_DRIVER": "redis",
         "RATE_LIMIT_STORE": "redis", "RATE_LIMIT_FAIL_CLOSED": "true",
-        "REDIS_PREFIX": "quangit-standalone"
+        "REDIS_PREFIX": project
     }.items()):
         raise ApplyError("Prepared environment violates standalone safety policy")
-    if env["APP_NAME"] not in {"Application", "QuangIT"}:
+    if env["APP_NAME"] not in {"Application", "ISMD5"} and not (
+            project == LEGACY_PROJECT and env["APP_NAME"].lower() == "quangit"):
         raise ApplyError("Unexpected application name")
     mongo_pass = (directory / "secrets/mongo-app-password").read_text()
     redis_pass = (directory / "secrets/redis-password").read_text()
@@ -151,11 +157,11 @@ def check_prepared(directory: Path, plan: dict) -> dict[str, str]:
     # Match the generator's 96-byte / 128-character format without padding.
     if not re.fullmatch(r"[A-Za-z0-9+/]{128}", keyfile):
         raise ApplyError("Prepared Mongo keyfile malformed")
-    if (env["MONGO_URI"] != f"mongodb://quangit:{mongo_pass}@mongodb:27017/quangit?authSource=quangit&replicaSet=quangit-standalone-rs"
-            or env["REDIS_URL"] != f"redis://quangit:{redis_pass}@redis:6379"):
+    if (env["MONGO_URI"] != f"mongodb://{namespace}:{mongo_pass}@mongodb:27017/{namespace}?authSource={namespace}&replicaSet={project}-rs"
+            or env["REDIS_URL"] != f"redis://{namespace}:{redis_pass}@redis:6379"):
         raise ApplyError("Prepared database credentials mismatch")
     acl = (directory / "secrets/redis.acl").read_text()
-    if acl != "user default off\nuser quangit on #" + hashlib.sha256(redis_pass.encode()).hexdigest() + " ~* resetchannels &quangit-standalone:realtime:cluster +@all\n":
+    if acl != f"user default off\nuser {namespace} on #" + hashlib.sha256(redis_pass.encode()).hexdigest() + f" ~* resetchannels &{project}:realtime:cluster +@all\n":
         raise ApplyError("Prepared Redis ACL and secret mismatch")
     if len(env["JWT_SECRET"]) < 43 or not re.fullmatch(r"[A-Za-z0-9_-]+", env["JWT_SECRET"]):
         raise ApplyError("JWT secret invalid")
@@ -165,13 +171,13 @@ def check_prepared(directory: Path, plan: dict) -> dict[str, str]:
 
 
 def docker_binary() -> str:
-    if os.environ.get("QUANGIT_INSTALLER_TESTING") == "1":
+    if os.environ.get("ISMD5_INSTALLER_TESTING") == "1":
         # Mock Docker is used only with an explicit, path-isolated fixture root.
         lab_paths()
         executable = shutil.which("docker")
         if not executable:
             raise ApplyError("Docker test binary is missing")
-        fixture_root = Path(os.environ["QUANGIT_INSTALLER_TEST_ROOT"])
+        fixture_root = Path(os.environ["ISMD5_INSTALLER_TEST_ROOT"])
         if Path(executable).resolve().parent != fixture_root.parent / "bin":
             raise ApplyError("Docker test binary must be in a dedicated fixture tool directory")
         return executable
@@ -188,7 +194,7 @@ def docker_binary() -> str:
 
 def docker(args: list[str], *, cwd: Path | None = None, timeout: int = 120) -> str:
     try:
-        local = [] if os.environ.get("QUANGIT_INSTALLER_TESTING") == "1" else ["--host=unix:///var/run/docker.sock"]
+        local = [] if os.environ.get("ISMD5_INSTALLER_TESTING") == "1" else ["--host=unix:///var/run/docker.sock"]
         result = subprocess.run([docker_binary(), *local, *args], cwd=cwd, capture_output=True, text=True,
                                 timeout=timeout, check=False)
     except subprocess.TimeoutExpired as exc:
@@ -214,7 +220,12 @@ def docker(args: list[str], *, cwd: Path | None = None, timeout: int = 120) -> s
 def ensure_no_project_resources() -> None:
     docker(["info", "--format", "{{.ServerVersion}}"], timeout=20)
     docker(["compose", "version"], timeout=20)
-    filter_label = "label=com.docker.compose.project=" + PROJECT
+    for project in PROJECTS:
+        ensure_no_resources_named(project)
+
+
+def ensure_no_resources_named(project: str) -> None:
+    filter_label = "label=com.docker.compose.project=" + project
     for category, args in (
         ("containers", ["ps", "-a", "--filter", filter_label, "--format", "{{.ID}}"]),
         ("networks", ["network", "ls", "--filter", filter_label, "--format", "{{.ID}}"]),
@@ -225,12 +236,12 @@ def ensure_no_project_resources() -> None:
     # Docker resources may be pre-created manually without Compose labels. Compose
     # can otherwise adopt their project-prefixed names and overwrite their data.
     for category, args, prefix in (
-        ("containers", ["ps", "-a", "--format", "{{.Names}}"], PROJECT + "-"),
-        ("networks", ["network", "ls", "--format", "{{.Name}}"], PROJECT + "_"),
-        ("volumes", ["volume", "ls", "--format", "{{.Name}}"], PROJECT + "_"),
+        ("containers", ["ps", "-a", "--format", "{{.Names}}"], project + "-"),
+        ("networks", ["network", "ls", "--format", "{{.Name}}"], project + "_"),
+        ("volumes", ["volume", "ls", "--format", "{{.Name}}"], project + "_"),
     ):
         names = docker(args, timeout=20).splitlines()
-        if any(name == PROJECT or name.startswith(prefix) for name in names):
+        if any(name == project or name.startswith(prefix) for name in names):
             raise ApplyError("Existing standalone " + category + " name detected without verified ownership")
 
 
@@ -241,8 +252,8 @@ def ensure_install_path(path: Path, fixture: bool) -> None:
         raise ApplyError("Installation parent must be a real existing directory")
     if path.parent.stat().st_mode & 0o022:
         raise ApplyError("Installation parent must not be group/world writable")
-    if not fixture and path != Path("/srv/quangit-standalone"):
-        raise ApplyError("Live installer path must be /srv/quangit-standalone")
+    if not fixture and path != Path("/srv/ismd5-standalone"):
+        raise ApplyError("Live installer path must be /srv/ismd5-standalone")
 
 
 def lock_exclusive(path: Path):
@@ -263,11 +274,12 @@ def lock_exclusive(path: Path):
 
 
 def journal(root: Path, *, state: str, step: str, install_id: str, plan: dict, error: str | None = None) -> None:
-    data = {"schemaVersion": 1, "owner": "quangit-standalone-installer", "project": PROJECT,
+    project = project_name(plan)
+    data = {"schemaVersion": 1, "owner": project + "-installer", "project": project,
             "installId": install_id, "state": state, "step": step,
             "commit": plan["release"]["commit"], "domain": plan["domain"],
             "appBinding": plan["appBinding"], "ingress": "pending-manual-review",
-            "managedResources": ["compose-project:" + PROJECT], "volumeDeletionAllowed": False}
+            "managedResources": ["compose-project:" + project], "volumeDeletionAllowed": False}
     if error:
         data["errorCode"] = error
     temp = root / "state.json.tmp"
@@ -297,7 +309,7 @@ def publish_no_replace(source: Path, destination: Path) -> None:
 
 
 def installation_copy(prepared: Path, destination: Path, plan: dict, install_id: str) -> None:
-    with tempfile.TemporaryDirectory(prefix=".quangit-standalone-", dir=destination.parent) as tmp:
+    with tempfile.TemporaryDirectory(prefix=".ismd5-standalone-", dir=destination.parent) as tmp:
         stage = Path(tmp) / "root"
         stage.mkdir(mode=0o700)
         for name in sorted(EXPECTED_FILES):
@@ -307,14 +319,14 @@ def installation_copy(prepared: Path, destination: Path, plan: dict, install_id:
             with source.open("rb") as inp, target.open("xb") as out:
                 shutil.copyfileobj(inp, out, 1024 * 1024)
             target.chmod(0o600)
-        (stage / "owner.json").write_text(json.dumps({"schemaVersion": 1, "owner": "quangit-standalone-installer",
+        (stage / "owner.json").write_text(json.dumps({"schemaVersion": 1, "owner": "ismd5-standalone-installer",
                                                     "project": PROJECT, "installId": install_id,
                                                     "commit": plan["release"]["commit"]}, sort_keys=True) + "\n")
         (stage / "owner.json").chmod(0o600)
         journal(stage, state="prepared", step="files", install_id=install_id, plan=plan)
         # Docker secrets are bind-mounted from this newly owned private tree.
         # On enforcing hosts label only this new tree, never any source DB volume.
-        if os.environ.get("QUANGIT_INSTALLER_TESTING") != "1" and shutil.which("getenforce"):
+        if os.environ.get("ISMD5_INSTALLER_TESTING") != "1" and shutil.which("getenforce"):
             try:
                 enforcement = subprocess.run(["getenforce"], capture_output=True, check=True, timeout=10).stdout.strip()
                 if enforcement == b"Enforcing":
@@ -326,7 +338,8 @@ def installation_copy(prepared: Path, destination: Path, plan: dict, install_id:
 
 
 def compose(root: Path, args: list[str], timeout: int = 240) -> str:
-    return docker(["compose", "-p", PROJECT, "-f", "compose.json", *args], cwd=root, timeout=timeout)
+    project = LEGACY_PROJECT if root.name == LEGACY_PROJECT else PROJECT
+    return docker(["compose", "-p", project, "-f", "compose.json", *args], cwd=root, timeout=timeout)
 
 
 def ready(port: int, expected_sha: str, *, timeout: int = 10) -> bool:

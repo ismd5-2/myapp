@@ -31,10 +31,10 @@ jobs:
       evidence: ${{ steps.export.outputs.evidence }}
     name: Independently verify exact GHCR release artifact
     if: >-
-      github.repository_id == '1414460988' &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha &&
-      (github.actor == 'github-actions[bot]' || github.actor == github.repository_owner)
+      (github.actor == 'github-actions[bot]' || (github.actor_id == github.repository_owner_id || (github.event_name == 'workflow_dispatch' && github.event.repository.owner.type == 'Organization' && github.event.sender.id == github.actor_id)))
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -44,11 +44,14 @@ jobs:
           RUN_ID: ${{ inputs.build_run_id }}
           RUN_ACTOR: ${{ github.actor }}
           RUN_OWNER: ${{ github.repository_owner }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
           [[ "$RUN_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$RUN_ID" =~ ^[1-9][0-9]{0,18}$ ]]
-          [[ "$RUN_ACTOR" == 'github-actions[bot]' || "$RUN_ACTOR" == "$RUN_OWNER" ]]
+          if [[ "$RUN_ACTOR" != 'github-actions[bot]' && "$RUN_ACTOR" != "$RUN_OWNER" ]]; then
+            gh api "repos/$GITHUB_REPOSITORY/collaborators/$RUN_ACTOR/permission" | jq -e '.permission == "admin" or .permission == "write"' >/dev/null
+          fi
 
       - uses: actions/checkout@v4
         with:
@@ -86,9 +89,9 @@ jobs:
             --argjson build_run_id "$APPROVED_BUILD_RUN_ID" \
             --argjson consumer_run_id "$GITHUB_RUN_ID" \
             '{sha: $sha, digest: $digest, build_run_id: $build_run_id, consumer_run_id: $consumer_run_id}' \
-            > "$RUNNER_TEMP/quangit-ghcr-independent.json"
-          chmod 0600 "$RUNNER_TEMP/quangit-ghcr-independent.json"
-          printf 'evidence=%s\n' "$(jq -c . "$RUNNER_TEMP/quangit-ghcr-independent.json")" >> "$GITHUB_OUTPUT"
+            > "$RUNNER_TEMP/ismd5-ghcr-independent.json"
+          chmod 0600 "$RUNNER_TEMP/ismd5-ghcr-independent.json"
+          printf 'evidence=%s\n' "$(jq -c . "$RUNNER_TEMP/ismd5-ghcr-independent.json")" >> "$GITHUB_OUTPUT"
           echo "Verified exact-main release digest against GitHub API and the original build artifact." >> "$GITHUB_STEP_SUMMARY"
           printf "SHA: %s\n" "$APPROVED_SHA" >> "$GITHUB_STEP_SUMMARY"
           printf "Digest: %s\n" "$APPROVED_DIGEST" >> "$GITHUB_STEP_SUMMARY"
@@ -103,7 +106,7 @@ jobs:
     needs: verify-release-proof
     if: >-
       needs.verify-release-proof.result == 'success' &&
-      github.repository_id == '1414460988' &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
       github.ref == 'refs/heads/main' && inputs.sha == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -129,7 +132,7 @@ jobs:
     if: >-
       needs.verify-release-proof.result == 'success' &&
       needs.retain-evidence.result == 'success' &&
-      github.repository_id == '1414460988' &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha
     runs-on: ubuntu-24.04

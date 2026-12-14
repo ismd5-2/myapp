@@ -11,14 +11,14 @@ const diff = require("../../services/backupVersionDiff");
 const { evaluateRestore } = require("../../services/migrationCompatibility");
 
 test("BK10: source reference parsing accepts owner/repo, @ref, and URL forms", () => {
-  const a = resolver.parseReference("issmd5/myapp");
-  assert.deepEqual(a, { owner: "issmd5", repo: "myapp", ref: "" });
-  const b = resolver.parseReference("issmd5/myapp@main");
-  assert.deepEqual(b, { owner: "issmd5", repo: "myapp", ref: "main" });
-  const c = resolver.parseReference("https://github.com/issmd5/myapp/tree/v1.2.3");
-  assert.deepEqual(c, { owner: "issmd5", repo: "myapp", ref: "v1.2.3" });
-  const d = resolver.parseReference("https://github.com/issmd5/myapp.git");
-  assert.deepEqual(d, { owner: "issmd5", repo: "myapp", ref: "" });
+  const a = resolver.parseReference("old-user/widget");
+  assert.deepEqual(a, { owner: "old-user", repo: "widget", ref: "" });
+  const b = resolver.parseReference("old-user/widget@main");
+  assert.deepEqual(b, { owner: "old-user", repo: "widget", ref: "main" });
+  const c = resolver.parseReference("https://github.com/old-user/widget/tree/v1.2.3");
+  assert.deepEqual(c, { owner: "old-user", repo: "widget", ref: "v1.2.3" });
+  const d = resolver.parseReference("https://github.com/old-user/widget.git");
+  assert.deepEqual(d, { owner: "old-user", repo: "widget", ref: "" });
 });
 
 test("BK10: source reference parsing rejects invalid forms", () => {
@@ -28,10 +28,10 @@ test("BK10: source reference parsing rejects invalid forms", () => {
 });
 
 test("BK10: archive URL is constructed from the parsed reference", () => {
-  const url = resolver.archiveUrl({ owner: "issmd5", repo: "myapp", ref: "main" });
-  assert.equal(url, "https://codeload.github.com/issmd5/myapp/tar.gz/main");
-  const url2 = resolver.archiveUrl({ owner: "issmd5", repo: "myapp", ref: "" });
-  assert.equal(url2, "https://codeload.github.com/issmd5/myapp/tar.gz");
+  const url = resolver.archiveUrl({ owner: "old-user", repo: "widget", ref: "main" });
+  assert.equal(url, "https://codeload.github.com/old-user/widget/tar.gz/main");
+  const url2 = resolver.archiveUrl({ owner: "old-user", repo: "widget", ref: "" });
+  assert.equal(url2, "https://codeload.github.com/old-user/widget/tar.gz");
 });
 
 test("BK15: version diff summarizes changed files by category", () => {

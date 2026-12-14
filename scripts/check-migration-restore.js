@@ -32,7 +32,7 @@ async function main() {
   if (mode === "backup") {
     const backup = require("../services/backup");
     const control = require("../services/backupControl");
-    const snapshotId = process.env.QUANGIT_RECOVERY_SNAPSHOT_ID;
+    const snapshotId = process.env.ISMD5_RECOVERY_SNAPSHOT_ID || process.env.QUANGIT_RECOVERY_SNAPSHOT_ID;
     if (!snapshotId) throw new Error("recovery_snapshot_required");
     backup.useRecoverySnapshot(snapshotId);
     control.useRecoveryEnvelope();

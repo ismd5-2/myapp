@@ -2,15 +2,24 @@ plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+val updateHost = providers.gradleProperty("ISMD5_UPDATE_HOST")
+    .orElse(providers.environmentVariable("ISMD5_UPDATE_HOST").filter { it.isNotBlank() })
+    .orElse(providers.gradleProperty("defaultUpdateHost")).get().lowercase()
+require(updateHost.length <= 253 && Regex("""(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}""").matches(updateHost)) {
+    "ISMD5_UPDATE_HOST must be a DNS host without a scheme, port or path"
+}
+
 android {
+    buildFeatures { buildConfig = true }
     namespace = "com.ismd5.notifyvn"
     compileSdk = 35
     defaultConfig {
         applicationId = "com.ismd5.notifyvn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 18
-        versionName = "0.1.17"
+        versionCode = 19
+        versionName = "0.1.18"
+        buildConfigField("String", "UPDATE_ORIGIN", "\"https://$updateHost\"")
     }
     buildTypes {
         release { isMinifyEnabled = false }

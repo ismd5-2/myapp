@@ -4,7 +4,7 @@ const mongoose = require("mongoose");
 const { fork } = require("node:child_process");
 const path = require("node:path");
 const { until } = require("../helpers/core-client");
-const uri = process.env.QUANGIT_MANAGEMENT_PROCESS_URI;
+const uri = process.env.ISMD5_MANAGEMENT_PROCESS_URI;
 test(
   "Q2/Q3: actual worker restart after effect and two workers retain one operation across web restart",
   { skip: !uri, timeout: 120000 },

@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import repository_fixture  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import deploy_engine
 import install_update as updater
@@ -17,7 +19,7 @@ class InstallUpdateTest(unittest.TestCase):
         self.target = "b" * 40
         self.domain = "standalone.example.com"
         self.images = {
-            "app": "ghcr.io/ismd5-2/quangit-standalone@sha256:" + "1" * 64,
+            "app": "ghcr.io/sample-team/ismd5-standalone@sha256:" + "1" * 64,
             "mongodb": "docker.io/library/mongo@sha256:" + "2" * 64,
             "redis": "docker.io/library/redis@sha256:" + "3" * 64,
         }
@@ -41,6 +43,51 @@ class InstallUpdateTest(unittest.TestCase):
         self.assertEqual(after["compose"]["services"]["app"]["image"], self.manifest["registryImages"]["app"])
         self.assertEqual(self.before["owner"]["commit"], self.current)
 
+    def test_two_updates_and_rollback_preserve_both_installation_layouts(self):
+        for project in deploy_engine.PROJECTS:
+            with self.subTest(project=project), tempfile.TemporaryDirectory() as temp:
+                root = Path(temp)
+                self.assertEqual(deploy_engine.installed_project(root), deploy_engine.PROJECT)
+                (root / "srv" / project).mkdir(parents=True)
+                plan = {**self.plan, "project": project}
+                initial = {**self.before, "plan": plan, "compose": deploy_engine.build_compose(plan)}
+                paths = {name: root / f"{name}.json" for name in initial}
+                for name, value in initial.items():
+                    updater.save(paths[name], value)
+                data = {"mongodb": "mongo-original", "redis": "redis-original"}
+                def read():
+                    return {key: json.loads(path.read_text()) for key, path in paths.items()}
+                with (
+                    patch.object(updater, "paths", return_value=paths),
+                    patch.object(updater, "start_app"),
+                    patch.object(updater, "probe"),
+                    patch.object(updater, "resources", return_value=data),
+                ):
+                    transactions = []
+                    for sha, digest in (("b", "4"), ("c", "5")):
+                        self.assertEqual(deploy_engine.installed_project(root), project)
+                        before = read()
+                        manifest = {**self.manifest, "commit": sha * 40, "registryImages": {
+                            **self.images, "app": self.images["app"][:-64] + digest * 64}}
+                        after = updater.candidate_documents(before, manifest)
+                        updater.write_docs(root, after, before)
+                        transactions.append({"before": before, "after": after, "resources": data})
+                        updated = read()["compose"]
+                        self.assertEqual(updated["name"], project)
+                        self.assertEqual(updated["volumes"], initial["compose"]["volumes"])
+                        for service in data:
+                            self.assertEqual(updated["services"][service], initial["compose"]["services"][service])
+                    for transaction in reversed(transactions):
+                        journal = root / "transaction.json"
+                        updater.save(journal, transaction)
+                        updater.rollback(root, journal, transaction)
+                        self.assertEqual(read(), transaction["before"])
+                    self.assertEqual(read(), initial)
+                for name in deploy_engine.PROJECTS:
+                    (root / "srv" / name).mkdir(exist_ok=True)
+                with self.assertRaises(deploy_engine.DeployPlanError):
+                    deploy_engine.installed_project(root)
+
     def test_candidate_blocks_database_image_change(self):
         incompatible = {**self.manifest, "registryImages": {
             **self.manifest["registryImages"], "mongodb": self.images["mongodb"][:-64] + "4" * 64,
@@ -61,6 +108,18 @@ class InstallUpdateTest(unittest.TestCase):
                 identity, {"status": "ahead", "merge_base_commit": {"sha": self.current}}
             )]
             updater.descendant(self.current, self.target)
+
+    def test_signed_private_history_needs_no_github_access(self):
+        statement = {"repository": "NewOwner/NewProject", "repositoryId": "778866",
+                     "commit": self.target, "firstParentHistory": ["c"*40, self.current]}
+        with patch.object(updater.urllib.request, "build_opener") as connection:
+            updater.descendant(self.current, self.target, statement)
+            for change in ({"firstParentHistory": ["d"*40]}, {"firstParentHistory": [self.target, self.current]},
+                           {"firstParentHistory": [self.current, None]}, {"commit": "c"*40},
+                           {"repositoryId": "0"}, {"repository": "../untrusted"}):
+                with self.assertRaises(updater.UpdateError):
+                    updater.descendant(self.current, self.target, {**statement, **change})
+            connection.assert_not_called()
 
     def test_transaction_never_overwrites_unrecognized_configuration(self):
         after = updater.candidate_documents(self.before, self.manifest)

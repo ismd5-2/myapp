@@ -4,7 +4,7 @@ const { createHash } = require("node:crypto");
 const manifest = require("../ops/ci-required-suites.json");
 const { publicSourceIdentity, ownedPublicSourcePr } = require("./ci-public-source.cjs");
 const { repositoryMatches } = require("./ci-observer-context.cjs");
-const REPO_ID = 1414460988;
+const {repositoryId: REPO_ID} = require("./ci-repository.cjs").repositoryContext();
 const SHA = /^[a-f0-9]{40}$/;
 const isSha = value => typeof value === "string" && SHA.test(value);
 const paths = new Set([

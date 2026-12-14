@@ -1,10 +1,14 @@
+## Nguồn CI từ GitHub App · 1.109.0
+
+CI đối chiếu ID repo, nhánh và SHA theo GitHub, hỗ trợ repo public và private của cá nhân hoặc tổ chức. Chỉ dùng runner nội bộ cho luồng đã được cấp quyền. Xem [nguồn, quyền và đường chạy](ISMD5_REPOSITORY.md).
+
 ## Dùng lại Lab CI của PR sau merge — 2026-12-07
 
 Theo quyết định của chủ repository, PR tiếp tục chạy đầy đủ Lab bắt buộc trên đúng commit cuối cùng: static, release hygiene, unit, MongoDB integration và Chromium. Thiếu bài kiểm tra bắt buộc phải thất bại; không dùng nhánh bỏ qua bài test để tạo kết quả thành công. Các điều kiện Fast CI, feature suites và Auto Merge trước merge vẫn áp dụng.
 
 Lab dùng runner Ubuntu 24.04 do GitHub cấp, giới hạn 35 phút và giữ nguyên các bộ kiểm tra. Node.js 22 được cài bằng Setup Node. Mỗi job cần kiểm thử database dùng một MongoDB replica set riêng trên loopback và Chrome/Chromium trên runner. PR mới cập nhật chỉ hủy lượt cũ của chính PR đó. Lượt release và dispatch thủ công chạy độc lập.
 
-Giữ nguyên tên workflow `QuangIT lab CI (quangpro)`, tên check `Quangpro system validation` và đường dẫn `quangpro-lab-ci.yml` để các quy tắc bảo vệ nhánh và công cụ theo dõi nhận đúng check. Bằng chứng mới được xác minh bằng nhãn GitHub-hosted `ubuntu-24.04` và các bước kiểm tra bắt buộc. Full CI vẫn chỉ chạy thủ công theo yêu cầu.
+Giữ nguyên tên workflow `ISMD5 lab CI (quangpro)`, tên check `Quangpro system validation` và đường dẫn `quangpro-lab-ci.yml` để các quy tắc bảo vệ nhánh và công cụ theo dõi nhận đúng check. Bằng chứng mới được xác minh bằng nhãn GitHub-hosted `ubuntu-24.04` và các bước kiểm tra bắt buộc. Full CI vẫn chỉ chạy thủ công theo yêu cầu.
 
 Với repository public, **CI Admission Shadow** tự đánh giá bằng chứng của PR đủ điều kiện khi workflow kiểm tra hoàn tất. Job chỉ đọc GitHub API trên runner GitHub. Bảng Theo dõi điều phối trong Admin vẫn đọc snapshot đã ký theo [quy trình observer](CI_OBSERVER_BROKER.md).
 
@@ -12,7 +16,7 @@ Mở **Summary** của CI Admission Shadow để xem trạng thái `Ready`, `Not
 
 Sau merge, `ci.yml` vẫn kiểm tra commit thực tế trên `main`. Job điều phối phát hành chỉ bắt đầu khi Fast checks đạt và Assistant contract đã đạt hoặc được bỏ qua đúng phạm vi. Job này xác minh bằng chứng Lab của PR trước khi chọn một trong hai đường:
 
-- **Dùng lại:** PR đã merge vào đúng target, do chủ sở hữu hiện tại tạo trong cùng repository; commit PR được Lab kiểm tra có Git tree giống target main. Lượt Lab mới nhất phải khớp workflow, repository, branch, commit, run ID và attempt; job Lab cùng mọi bước bắt buộc phải hoàn tất thành công. Bằng chứng chỉ được dùng sau khi đọc lại trạng thái hiện tại, không dùng lượt thành công cũ thay cho lần chạy mới đang chờ hoặc thất bại.
+- **Dùng lại:** PR đã merge vào đúng target, do tác giả đủ quyền tạo trong cùng repository; commit PR được Lab kiểm tra có Git tree giống target main. Lượt Lab mới nhất phải khớp workflow, repository, branch, commit, run ID và attempt; job Lab cùng mọi bước bắt buộc phải hoàn tất thành công. Bằng chứng chỉ được dùng sau khi đọc lại trạng thái hiện tại, không dùng lượt thành công cũ thay cho lần chạy mới đang chờ hoặc thất bại.
 - **Chạy Lab trên main:** cây mã khác, thiếu hoặc không đủ bằng chứng PR, hoặc định nghĩa workflow Lab thay đổi so với first parent thực tế của target main. Lab chạy `suite=release` trên đúng target và chỉ gọi Deploy Production sau khi đạt. PR do Code Editor App tạo vẫn tuân theo giới hạn runner hiện có; nếu không có Lab PR hợp lệ thì dùng đường này.
 
 So sánh Git tree bao gồm nội dung và chế độ tệp được Git quản lý; SHA commit khác do squash merge không tự làm mất khả năng dùng lại. Riêng thay đổi workflow Lab phải đi qua lượt Lab main để xác minh chính sách mới. Vì đợt triển khai cơ chế này sửa workflow Lab, lượt phát hành đầu tiên dự kiến chạy fallback một lần; những PR sau có workflow không đổi mới có thể dùng lại bằng chứng theo điều kiện trên.

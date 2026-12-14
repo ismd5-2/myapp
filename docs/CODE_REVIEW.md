@@ -177,7 +177,7 @@ if (!/^[a-f0-9]{64}$/i.test(String(process.env.TOTP_ENCRYPTION_KEY || "")))
 
 | # | Vấn đề | Vị trí |
 |---|--------|--------|
-| 3.1 | File zip 16 MB `quangit.v1.2.0.zip` được commit vào repo; cũng không có trong `.dockerignore` → phình repo và image | root |
+| 3.1 | File zip 16 MB `ismd5.v1.2.0.zip` được commit vào repo; cũng không có trong `.dockerignore` → phình repo và image | root |
 | 3.2 | Duplicate index cảnh báo khi boot: `expiresAt: { index: true }` + `schema.index({expiresAt:1},{expireAfterSeconds:0})` | `models/AuthToken.js:23,36`, `models/AuthSession.js:29,45` |
 | 3.3 | `unique: true` kèm `index: true` là thừa (unique đã tạo index) | `models/AuthToken.js`, `models/AuthSession.js`, `models/User.js` |
 | 3.4 | `Dockerfile` chạy bằng root, không `USER node`, không `NODE_ENV=production`, `COPY . .` kéo cả zip/docs/test | `Dockerfile` |

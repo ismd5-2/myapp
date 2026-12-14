@@ -10,6 +10,8 @@ import sys
 import tempfile
 import unittest
 
+import repository_fixture  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import backup_rehearsal as br  # noqa: E402
 
@@ -27,7 +29,7 @@ class BackupRehearsalTest(unittest.TestCase):
         self.folder.mkdir(mode=0o700)
         self.commit = "a" * 40
         self.domain = "lab14.example.test"
-        self.project = "quangit-dr-" + "b" * 12
+        self.project = "ismd5-dr-" + "b" * 12
         mongo_file = b"synthetic-not-an-actual-mongodump-archive\n" * 8
         redis_file = b"REDIS0009" + b"synthetic-not-real-data" * 8
         (self.folder / "mongo.archive.gz").write_bytes(mongo_file)
@@ -35,7 +37,7 @@ class BackupRehearsalTest(unittest.TestCase):
         source_vol = {k: sha(("source/" + k).encode()) for k in br.VOLUME_KEYS}
         dest_vol = {k: sha(("target/" + k).encode()) for k in br.VOLUME_KEYS}
         contents = {
-            "mongo": {"database": "quangit", "collections": {
+            "mongo": {"database": "ismd5", "collections": {
                 "qit_dr_sentinel": {"count": 1, "sha256": sha(b"mongo sentinel")},
                 "events": {"count": 12, "sha256": sha(b"mongo documents")}},
                 "totalDocuments": 13, "datasetDigest": sha(b"mongo overall")},
@@ -43,7 +45,7 @@ class BackupRehearsalTest(unittest.TestCase):
         }
         self.snapshots = {}
         for role, fname in br.SNAPSHOTS.items():
-            packet = {"schemaVersion": 1, "kind": "quangit-dr-logical-fingerprint-v1",
+            packet = {"schemaVersion": 1, "kind": "ismd5-dr-logical-fingerprint-v1",
                       "commit": self.commit, "domain": self.domain,
                       "role": "target" if role == "restored" else "source",
                       **copy.deepcopy(contents),
@@ -108,10 +110,10 @@ class BackupRehearsalTest(unittest.TestCase):
         self.denied()
 
     def test_original_owner_backup_keeps_its_identity_and_checksum_gate(self):
-        self.manifest["repository"] = "ismd5/myapp"
+        self.manifest["repository"] = "previous-team/widget"
         self.approve()
         self.assertTrue(self.result()["backupSha256Verified"])
-        self.assertEqual(self.manifest["repository"], "ismd5/myapp")
+        self.assertEqual(self.manifest["repository"], "previous-team/widget")
         (self.folder / "redis.rdb").write_bytes(b"changed")
         self.denied()
 
@@ -126,7 +128,7 @@ class BackupRehearsalTest(unittest.TestCase):
         self.denied()
 
     def test_wrong_source_project(self):
-        self.manifest["sourceProject"] = "quangit-fleet"
+        self.manifest["sourceProject"] = "ismd5-fleet"
         self.approve()
         self.denied()
 

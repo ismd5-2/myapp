@@ -1,4 +1,4 @@
-# QuangIT Standalone — Phase 13: signed lab acceptance evidence matrix
+# ISMD5 Standalone — Phase 13: signed lab acceptance evidence matrix
 
 **Status: offline review tooling only (not production certification).** This phase
 adds `certification_matrix.py` to define and evaluate an acceptance contract for
@@ -84,8 +84,8 @@ lab-evidence/
 
 `attestation.json` is canonical, ASCII JSON (sorted keys, no insignificant
 spaces, trailing newline), with `schemaVersion:1`,
-`kind:"quangit-phase13-lab-evidence-v1"`, the exact Git commit, project
-`quangit-standalone`, `repository:"issha-1/myapp"`, `synthetic:false`,
+`kind:"ismd5-phase13-lab-evidence-v1"`, the exact Git commit, project
+`ismd5-standalone`, `repository` matching the verified `GITHUB_REPOSITORY` or `UPDATE_GITHUB_REPOSITORY`, `synthetic:false`,
 `productionCertified:false`, `readyToDeploy:false` and a `cases` array.
 
 Each case contains exact keys `case`, `os`, `version`, `ingress`, `selinux`,

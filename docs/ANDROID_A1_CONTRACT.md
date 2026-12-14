@@ -82,7 +82,7 @@ bash scripts/android-native-builder.sh native
 bash scripts/android-native-builder.sh native-probe
 ```
 
-Builder giữ giới hạn tài nguyên/lock hiện có; native chạy core:test + app:assembleDebug + app:lintDebug, xác minh chữ ký/package; output /opt/quangit-android/out/quangit-native-debug.apk. Không tự chạy probe production trong native/default CI.
+Builder giữ giới hạn tài nguyên/lock hiện có; native chạy core:test + app:assembleDebug + app:lintDebug, xác minh chữ ký/package; output /opt/ismd5-android/out/ismd5-native-debug.apk. Không tự chạy probe production trong native/default CI.
 
 ## Nghiệm thu A1 — 16/10/2026
 
@@ -90,5 +90,5 @@ Builder giữ giới hạn tài nguyên/lock hiện có; native chạy core:test
 - VPS3 native: BUILD SUCCESSFUL in 3m40s, 52 tasks; assembleDebug/lintDebug/signature v2/package PASS. Lint 0 lỗi/4 GradleDependency warnings do phiên bản pin. Các cảnh báo SDK XML/Gradle deprecation/strip .so tương tự builder đã ghi trước.
 - APK SHA-256: f32d6c8485cf24979fc7ce9d301528bc51cc932960701763543dab68fd1d5136.
 - Client Kotlin probe thật PASS: csrf cookie/body, login methods và me401; không gửi credential, không tạo/thu hồi phiên hoặc thao tác dữ liệu nghiệp vụ production.
-- Log tại /opt/quangit-android/logs/a1-native-20261016.log và a1-probe-20261016.log; XML test/lint trong native.vQf9gG/build và các module build tương ứng.
+- Log tại /opt/ismd5-android/logs/a1-native-20261016.log và a1-probe-20261016.log; XML test/lint trong native.vQf9gG/build và các module build tương ứng.
 - VPS Fast CI/static/hygiene/auth và CI-policy regression PASS; kết quả cuối tại PR. CI thêm Native contract tests chạy Kotlin/JVM trước Fast checks, nên main dispatch/deploy không đi trước kiểm thử native. CI này không chạy probe production, emulator hoặc Full CI. Exact-head GitHub/main/deploy được ghi ở PR. Không Full CI. UI/instrumentation/Android thật và các luồng auth có database nằm ở A2–A4; fixture A1 không chứng nhận chúng.

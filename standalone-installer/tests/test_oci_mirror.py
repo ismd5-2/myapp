@@ -8,6 +8,8 @@ import unittest
 from unittest.mock import patch
 import urllib.error
 
+import repository_fixture  # noqa: F401
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import oci_mirror as mirror
 from distribution import runtime_images, DistributionError
@@ -101,8 +103,8 @@ class MirrorTest(unittest.TestCase):
         self.assertEqual(inventory["blobs"][self.digest]["commit"], commit)
 
     def test_mirror_may_not_change_image_digest_or_host(self):
-        images = {"app": "ghcr.io/isbase64/quangit-standalone@" + self.digest}
-        good = "test.quangit.pro/quangit-standalone@" + self.digest
+        images = {"app": "ghcr.io/example-dev/ismd5-standalone@" + self.digest}
+        good = "test.quangit.pro/ismd5-standalone@" + self.digest
         self.assertEqual(runtime_images(images, {"app": good})["app"], good)
         lab = good.replace("test.quangit.pro", "lab.quangit.pro")
         self.assertEqual(runtime_images(images, {"app": lab})["app"], lab)

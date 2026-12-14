@@ -9,7 +9,7 @@ For a new VPS, host migration, updates and recovery, follow [DEPLOYMENT.md](DEPL
 ```bash
 git init
 git add .
-git commit -m "chore: import QuangIT phase 12"
+git commit -m "chore: import ISMD5 phase 12"
 git branch -M main
 ```
 
@@ -26,7 +26,7 @@ git commit -m "release: phase 12"
 git tag phase-12
 ```
 
-For the final release use an annotated semantic tag such as `git tag -a v1.0.0 -m "QuangIT v1.0.0"`.
+For the final release use an annotated semantic tag such as `git tag -a v1.0.0 -m "ISMD5 v1.0.0"`.
 
 ## Rules
 

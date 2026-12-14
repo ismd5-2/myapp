@@ -18,10 +18,10 @@ import deploy_engine
 import https_ingress
 import install_recovery
 from distribution import OFFLINE_REGISTRY, runtime_images, selected_images
-from online_install import HOSTS, NoRedirect, REPOSITORY, REPOSITORY_ID
+from online_install import HOSTS, NoRedirect, REPOSITORY, REPOSITORY_ID, REPO_SLUG, REPO_ID
 
-STATE = Path("/var/lib/quangit-standalone-updater")
-UNIT = "quangit-standalone-update"
+UNIT = deploy_engine.installed_project() + "-update"
+STATE = Path("/var/lib") / (UNIT + "r")
 
 MIGRATIONS = r"""const f=require('node:fs'), c=require('node:crypto');
 console.log(JSON.stringify(f.readdirSync('/app/migrations').filter(n=>/^\d{8}[_-].+\.js$/.test(n)).sort()
@@ -77,16 +77,35 @@ def local_state() -> Path:
     return STATE
 
 
-def descendant(previous: str, target: str):
+def descendant(previous: str, target: str, statement=None):
     if previous == target or any(not re.fullmatch(r"[a-f0-9]{40}", sha) for sha in (previous, target)):
         raise UpdateError("Invalid Standalone update history")
-    base = f"https://api.github.com/repos/{REPOSITORY}"
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "quangit-standalone-updater"}
+    statement = statement or {}
+    repository = statement.get("repository", REPOSITORY)
+    repository_id = statement.get("repositoryId", REPOSITORY_ID)
+    if (not isinstance(repository, str) or not REPO_SLUG.fullmatch(repository) or ".." in repository
+            or not isinstance(repository_id, str) or not REPO_ID.fullmatch(repository_id)
+            or statement.get("commit", target) != target):
+        raise UpdateError("Unexpected Standalone release repository")
+    if "firstParentHistory" in statement:
+        history = statement["firstParentHistory"]
+        if (not isinstance(history, list) or len(history) > 512 or target in history
+                or any(not isinstance(sha, str) or not re.fullmatch(r"[0-9a-f]{40}", sha) for sha in history)
+                or len(set(history)) != len(history)):
+            raise UpdateError("Invalid signed update history")
+        if previous in history:
+            return
+        # Do not silently accept an unrelated release. For older installs
+        # outside this window, the public API can independently prove ancestry.
+        if len(history) < 512:
+            raise UpdateError("The release is not a verified descendant of the installed commit")
+    base = f"https://api.github.com/repos/{repository}"
+    headers = {"Accept": "application/vnd.github+json", "User-Agent": "ismd5-standalone-updater"}
     opener = urllib.request.build_opener(NoRedirect())
     try:
         with opener.open(urllib.request.Request(base, headers=headers), timeout=15) as response:
             source = json.loads(response.read(128 * 1024))
-        if str(source.get("id")) != REPOSITORY_ID or source.get("full_name") != REPOSITORY:
+        if str(source.get("id")) != repository_id or source.get("full_name") != repository:
             raise UpdateError("Unexpected Standalone release repository")
         request = urllib.request.Request(f"{base}/compare/{previous}...{target}?per_page=1", headers=headers)
         with opener.open(request, timeout=15) as response:
@@ -218,11 +237,13 @@ def update(statement, manifest, domain, distribution_host, prior_release, *, off
         failed = install_recovery.private_json(state / "last-failure.json")
         if failed.get("commit") == target:
             raise UpdateError("A previous attempt failed for this commit; review before retrying")
+    old_statement, old_manifest = prior_release(current)
+    if "repositoryId" in old_statement and old_statement["repositoryId"] != statement.get("repositoryId"):
+        raise UpdateError("Standalone update repository changed")
     if offline is None:
-        descendant(current, target)
+        descendant(current, target, statement)
     else:
         offline.verify_ancestry(current, target)
-    old_statement, old_manifest = prior_release(current)
     install_recovery.validate(root, domain, old_statement, old_manifest)
     port = int(plan["appBinding"].rsplit(":", 1)[-1])
     if not apply_engine.ready(port, current):
@@ -294,12 +315,12 @@ def enroll(domain, distribution_host, client: Path):
     )
     for suffix, _ in definitions:
         path = units / (UNIT + "." + suffix)
-        if path.is_symlink() or (path.exists() and not path.read_bytes().startswith(b"# QuangIT Standalone updater\n")):
+        if path.is_symlink() or (path.exists() and not path.read_bytes().startswith((b"# ISMD5 Standalone updater\n", b"# QuangIT Standalone updater\n"))):
             raise UpdateError("An unrelated service is using the Standalone updater's name")
     atomic_write(source, client.read_bytes())
     save(settings, enrollment)
     for suffix, content in definitions:
-        atomic_write(units / (UNIT + "." + suffix), ("# QuangIT Standalone updater\n" + content).encode(), 0o644)
+        atomic_write(units / (UNIT + "." + suffix), ("# ISMD5 Standalone updater\n" + content).encode(), 0o644)
     https_ingress.run(["systemctl", "daemon-reload"], timeout=30)
     https_ingress.run(["systemctl", "enable", "--now", UNIT + ".timer"], timeout=30)
     return {"status": "updates-enrolled"}

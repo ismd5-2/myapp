@@ -64,7 +64,7 @@ pre-existing vendor AVC signatures are not called zero foreign AVCs.
 
 The authorized normal production attempt for `6c66c04` stopped at
 `fleet_rollout_incomplete` in [42020710134](https://github.com/ismd5/myapp/actions/runs/42020710134).
-It was not bypassed. quangit2/test.quangit.pro remains under owner maintenance;
+It was not bypassed. ismd52/test.quangit.pro remains under owner maintenance;
 no manual production/Fleet/Load Balance changes were performed. Lab success is
 not production-rollout certification or independent human acceptance. The signed
 lab packet retains `productionCertified=false` and `readyToDeploy=false`.

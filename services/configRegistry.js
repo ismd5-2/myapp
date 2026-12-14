@@ -9,7 +9,7 @@ const prefixes = {
     "^(?!(smtp_|email_|backup_|registration_|require_email|single_login|security_|auth_|site_|app_|pwa_|maintenance$))"
 };
 const definitions = {
-  app_name: { type: "string", default: "Application", env: "APP_NAME", max: 120 },
+  app_name: { type: "string", default: "ISMD5", env: "APP_NAME", max: 120 },
   site_theme: { type: "string", default: "system", options: ["system", "light", "dark"] },
   site_language: { type: "string", default: "vi", options: ["vi", "en"] },
   site_url: { type: "string", default: "", env: "APP_URL" },
@@ -79,7 +79,7 @@ function definition(key) {
 function fallback(key) {
   const meta = definition(key);
   if (meta.env && process.env[meta.env] !== undefined) {
-    const raw = process.env[meta.env];
+    const raw = key === "app_name" ? require("./brand").displayName(process.env[meta.env]) : process.env[meta.env];
     const value = meta.type === "number" ? Number(raw) : raw;
     if (
       meta.type !== "number" ||

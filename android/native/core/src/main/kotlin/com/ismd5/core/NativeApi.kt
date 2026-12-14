@@ -48,7 +48,7 @@ internal class SessionCookies(private val origin: HttpUrl) : CookieJar {
 }
 
 class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, private val vault: SessionVault? = null) {
-    constructor(vault: SessionVault? = null) : this("https://quangit.pro/", OkHttpClient(), vault)
+    constructor(origin: String, vault: SessionVault? = null) : this(origin, OkHttpClient(), vault)
     private val base = origin.toHttpUrl().also {
         require(it.scheme == "https" && it.username.isEmpty() && it.password.isEmpty() &&
             it.encodedPath == "/" && it.query == null && it.fragment == null)

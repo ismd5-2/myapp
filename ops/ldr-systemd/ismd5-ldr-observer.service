@@ -1,0 +1,25 @@
+[Unit]
+Description=ISMD5 LDR observer one-shot cycle (explicit opt-in)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/ismd5-ldr/enable-observer
+[Service]
+Type=oneshot
+User=ismd5-ldr
+Group=ismd5-ldr
+UMask=0077
+WorkingDirectory=/opt/ismd5-ldr
+Environment=NODE_ENV=production
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/ismd5-ldr
+ExecStart=/usr/bin/node /opt/ismd5-ldr/scripts/ci-lab-observer-cycle.cjs /etc/ismd5-ldr/observer-cycle.json --apply
+TimeoutStartSec=180s

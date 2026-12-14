@@ -18,7 +18,7 @@ test("local release verifies archive bytes and requires the configured signer", 
   const archive = path.join(directory, "image.tar");
   const bytes = Buffer.from("archive bytes");
   const manifest = {
-    format: "quangit-local-release-v1",
+    format: "ismd5-local-release-v1",
     sourceSha: "e".repeat(40),
     baseSha: "b".repeat(40),
     imageId: "sha256:" + "a".repeat(64),

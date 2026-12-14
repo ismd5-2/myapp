@@ -34,7 +34,7 @@ if [[ "$verify_local" == true ]]; then
 fi
 # All three app-image services must NEVER trigger a local Docker build when
 # a rollback is requested. The old source-build image often has no OCI labels.
-tmp="$(mktemp "$(dirname "$output")/.quangit-ghcr-rollback.XXXXXX")"
+tmp="$(mktemp "$(dirname "$output")/.ismd5-ghcr-rollback.XXXXXX")"
 trap 'rm -f "$tmp"' EXIT
 cat > "$tmp" <<EOF
 # Known-good local image ID recovery. Never pull or build.

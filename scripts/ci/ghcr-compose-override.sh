@@ -31,8 +31,8 @@ done
   exit 1
 }
 
-repository="${GITHUB_REPOSITORY:-isbase64/myapp}"
-image="ghcr.io/$repository@$digest"
+repository="${GITHUB_REPOSITORY:?GitHub repository required}"
+image="ghcr.io/${repository,,}@$digest"
 if [[ "$verify_local" == true ]]; then
   command -v docker >/dev/null || { echo "Docker is required" >&2; exit 1; }
   docker image inspect "$image" >/dev/null || {

@@ -28,15 +28,15 @@ HEX64 = re.compile(r"[a-f0-9]{64}\Z")
 VERSION = re.compile(r"[0-9]{1,2}:[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}-[A-Za-z0-9.+_~:-]{1,100}\Z")
 CONFLICT_PKGS = ("docker.io", "docker-compose", "docker-doc", "podman-docker",
                  "containerd", "runc", "moby-engine", "docker", "docker-engine")
-RECEIPT = "/var/lib/quangit-standalone-provision"
-LOCK_NAME = "/run/lock/quangit-standalone-provision.lock"
+RECEIPT = "/var/lib/ismd5-standalone-provision"
+LOCK_NAME = "/run/lock/ismd5-standalone-provision.lock"
 GUARD_PATHS = (
     "/var/lib/docker", "/var/lib/containerd", "/etc/docker", "/etc/containerd",
-    "/var/lib/quangit-fleet",
+    "/var/lib/ismd5-fleet",
     "/etc/apt/sources.list.d/docker.sources", "/etc/apt/keyrings/docker.asc",
-    "/etc/apt/sources.list.d/quangit-docker.sources", "/etc/apt/keyrings/quangit-docker.asc",
-    "/etc/yum.repos.d/docker-ce.repo", "/etc/yum.repos.d/quangit-docker.repo",
-    "/etc/pki/rpm-gpg/QUANGIT-DOCKER-KEY", RECEIPT,
+    "/etc/apt/sources.list.d/ismd5-docker.sources", "/etc/apt/keyrings/ismd5-docker.asc",
+    "/etc/yum.repos.d/docker-ce.repo", "/etc/yum.repos.d/ismd5-docker.repo",
+    "/etc/pki/rpm-gpg/ISMD5-DOCKER-KEY", RECEIPT,
 )
 
 
@@ -112,15 +112,15 @@ def profile_plan(
 
 def repo_files(manager: str, repo: str, codename: str) -> tuple[str, str, str]:
     if manager == "apt":
-        key = "/etc/apt/keyrings/quangit-docker.asc"
-        config = "/etc/apt/sources.list.d/quangit-docker.sources"
+        key = "/etc/apt/keyrings/ismd5-docker.asc"
+        config = "/etc/apt/sources.list.d/ismd5-docker.sources"
         content = ("Types: deb\nURIs: https://download.docker.com/linux/" + repo
                    + "\nSuites: " + codename + "\nComponents: stable\nArchitectures: amd64\n"
                    + "Signed-By: " + key + "\n")
     elif manager == "dnf":
-        key = "/etc/pki/rpm-gpg/QUANGIT-DOCKER-KEY"
-        config = "/etc/yum.repos.d/quangit-docker.repo"
-        content = ("[quangit-docker-ce-stable]\nname=Docker CE Stable - x86_64\n"
+        key = "/etc/pki/rpm-gpg/ISMD5-DOCKER-KEY"
+        config = "/etc/yum.repos.d/ismd5-docker.repo"
+        content = ("[ismd5-docker-ce-stable]\nname=Docker CE Stable - x86_64\n"
                    "baseurl=https://download.docker.com/linux/centos/9/$basearch/stable\n"
                    "enabled=1\ngpgcheck=1\ngpgkey=file://" + key + "\n")
     else:
@@ -227,7 +227,7 @@ def exclusive_write(path: Path, data: bytes, mode: int) -> None:
 
 def record(root: Path | None, plan: dict, state: str, count: int) -> None:
     base = at(root, RECEIPT)
-    data = {"schemaVersion": 1, "owner": "quangit-standalone-os-provisioner",
+    data = {"schemaVersion": 1, "owner": "ismd5-standalone-os-provisioner",
             "planDigest": plan["approvalDigest"], "state": state,
             "os": plan["os"], "version": plan["version"],
             "commandsAttempted": count, "automatedPackageRollback": False}
@@ -265,7 +265,7 @@ def commands_for(plan: dict) -> list[list[str]]:
             ],
         ]
     return [
-        ["/usr/bin/rpm", "--import", "/etc/pki/rpm-gpg/QUANGIT-DOCKER-KEY"],
+        ["/usr/bin/rpm", "--import", "/etc/pki/rpm-gpg/ISMD5-DOCKER-KEY"],
         [
             "/usr/bin/dnf",
             "install",
@@ -304,11 +304,11 @@ def apply(args: argparse.Namespace, plan: dict) -> dict:
     if args.confirm != "INSTALL-DOCKER-LAB:" + plan["os"] + ":" + plan["version"] + ":" + plan["domain"]:
         raise ProvisionError("Exact lab confirmation phrase required")
     _, _, marker, fixture = lab_paths()
-    root = Path(os.environ["QUANGIT_INSTALLER_TEST_ROOT"]) if fixture else None
+    root = Path(os.environ["ISMD5_INSTALLER_TEST_ROOT"]) if fixture else None
     check_lab_marker(marker, fixture)
     if not fixture and os.geteuid() != 0:
         raise ProvisionError("Root is required to provision packages")
-    lockfile = at(root, "/run/lock/quangit-standalone-provision.lock")
+    lockfile = at(root, "/run/lock/ismd5-standalone-provision.lock")
     if not lockfile.parent.is_dir() or lockfile.is_symlink():
         raise ProvisionError("Trusted lock directory missing")
     fd = os.open(lockfile, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)

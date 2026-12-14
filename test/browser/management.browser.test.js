@@ -4,7 +4,7 @@ const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
 const services = require("../../services");
 const { sessionCookies, httpClient } = require("../helpers/core-client");
-const uri = process.env.QUANGIT_MANAGEMENT_BROWSER_URI;
+const uri = process.env.ISMD5_MANAGEMENT_BROWSER_URI;
 test(
   "Management: authenticated API, reader permissions, vi/en light/dark 320/390/1280 and modal lifecycle",
   { skip: !uri, timeout: 240000 },

@@ -9,7 +9,7 @@ const root = path.join(__dirname, "../..");
 test("push notification controls are above status and list, only once", async () => {
   const html = await ejs.renderFile(path.join(root, "views/themes/default/header/notifications.ejs"), {
     t: key => key,
-    systemData: { dynamicConfig: { site_name: "QuangIT", site_logo: "/logo.png" } }
+    systemData: { dynamicConfig: { site_name: "ISMD5", site_logo: "/logo.png" } }
   });
   const positions = [
     "data-notification-read-all",

@@ -80,7 +80,7 @@ services:
 networks:
   default:
     external: true
-    name: quangit-r8-multi_default
+    name: ismd5-r8-multi_default
 volumes:
   mongo:
   redis:

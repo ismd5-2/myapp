@@ -137,7 +137,7 @@
       find("[data-album-share-state]").textContent = t(
         album.slug ? (album.protected ? "protected" : "linkAccess") : "private"
       );
-      disposeGallery = window.QuangITPhotoAlbum.gallery(grid, album, base + path(), names, photo =>
+      disposeGallery = window.ISMD5PhotoAlbum.gallery(grid, album, base + path(), names, photo =>
         run(async () => {
           if (!(await App.confirm(t("confirmPhoto", { name: photo.name }))) || !ctx.isActive()) return;
           draw(await request(path() + "/photos/" + photo.id, { method: "DELETE" }));
@@ -179,7 +179,7 @@
 
     ctx.onCleanup(() => disposeGallery?.());
     try {
-      if (!loaded && (!window.Viewer || !window.QuangITPhotoAlbum)) {
+      if (!loaded && (!window.Viewer || !window.ISMD5PhotoAlbum)) {
         await load("viewer.min.js");
         await load("album.js");
       }

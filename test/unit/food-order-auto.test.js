@@ -357,7 +357,7 @@ test("feedback sits below statistics and its pagination leaves report cards inta
 test("QR generation remains available to staff inside restaurant settings", async () => {
   const ui = await setup(async url => {
     if (url.includes("/table-qr"))
-      return { table: "B1", url: "https://quangit.test/addons/restaurant/B1", image: "data:image/png;base64,test" };
+      return { table: "B1", url: "https://ismd5.test/addons/restaurant/B1", image: "data:image/png;base64,test" };
     return { items: [], total: 0, page: 1, pages: 1 };
   });
   await ui.menu.listeners.click();

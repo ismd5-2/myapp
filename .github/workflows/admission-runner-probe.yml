@@ -11,14 +11,14 @@ jobs:
   probe:
     name: Isolated admission runner acceptance
     if: >-
-      github.repository_id == '1414460988' &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
       github.event.repository.private == true &&
-      github.event.pull_request.head.repo.id == 1414460988 &&
+      github.event.pull_request.head.repo.id == github.repository_id &&
       github.event.pull_request.head.repo.private == true &&
-      github.event.pull_request.user.id == 361284320 &&
+      github.event.pull_request.user.id == github.repository_owner_id &&
       github.event.pull_request.head.ref == 'ci/admission-runner-probe' &&
       !github.event.pull_request.draft
-    runs-on: [self-hosted, Linux, X64, quangit-admission-isolated]
+    runs-on: [self-hosted, Linux, X64, ismd5-admission-isolated]
     timeout-minutes: 5
     steps:
       - name: Verify dedicated VM identity and tools
@@ -28,10 +28,10 @@ jobs:
           test "$RUNNER_ENVIRONMENT" = self-hosted
           test "$(systemd-detect-virt)" = kvm
           test "$(id -un)" = qitrunner
-          test "$(stat -c %u:%a /etc/quangit-ci-isolated-runner)" = 0:644
-          grep -qx admission /etc/quangit-ci-isolated-runner
-          test ! -w /etc/quangit-ci-isolated-runner
-          test ! -e /home/quangit-ci
+          test "$(stat -c %u:%a /etc/ismd5-ci-isolated-runner)" = 0:644
+          grep -qx admission /etc/ismd5-ci-isolated-runner
+          test ! -w /etc/ismd5-ci-isolated-runner
+          test ! -e /home/ismd5-ci
           test ! -e /www/server/app-update
           test ! -S /var/run/docker.sock
           mount_types=$(findmnt -rn -o FSTYPE)
@@ -54,7 +54,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          gh api "repos/$GITHUB_REPOSITORY" --jq '[.id == 1414460988, .private == true] | all' | grep -qx true
+          gh api "repos/$GITHUB_REPOSITORY" | jq -e --argjson id "$GITHUB_REPOSITORY_ID" '.id == $id and .private == true' >/dev/null
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha' | grep -Fx "$EXPECTED_SHA"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=1" --jq '.total_count' | grep -Ex '[0-9]+'
           node --test test/unit/ci-free-cutover.test.js

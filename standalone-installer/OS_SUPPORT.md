@@ -78,7 +78,7 @@ and experimental apply documents describe internal components; they do not
 replace the current public installation flow or its acceptance gates.
 
 The deleted historical VPS3 is not a test target. The active authorized lab is
-quangpro / `lab.quangit.pro`; quangit2 remains under maintenance. Preserve
+quangpro / `lab.quangit.pro`; ismd52 remains under maintenance. Preserve
 existing lab users/nine volumes and the three separate Phase16 database volumes.
 
 Official Docker references: [Ubuntu](https://docs.docker.com/engine/install/ubuntu/),

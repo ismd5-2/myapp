@@ -27,20 +27,20 @@ POLICY = Path('/www/server/app-update/nginx-manager.json')
 STATE = Path('/www/backup/app-updates/nginx-manager')
 INSTALLED = Path('/www/server/app-update/nginx-manager-host.py')
 MAX = 196608
-MARKER = '# QUANGIT NGINX MANAGER v1\n'
+MARKER = '# ISMD5 NGINX MANAGER v1\n'
 SERVICE_ACTIONS = {'start', 'stop', 'restart', 'reload', 'enable', 'disable'}
 HTTPS_ACTIONS = {'https-issue', 'https-renew'}
-HTTPS_HOME = Path('/etc/letsencrypt/quangit-nginx')
-HTTPS_WEBROOT = Path('/var/www/html/quangit-nginx-acme')
+HTTPS_HOME = Path('/etc/letsencrypt/ismd5-nginx')
+HTTPS_WEBROOT = Path('/var/www/html/ismd5-nginx-acme')
 HTTPS_VHOSTS = Path('/etc/nginx/conf.d')
 HTTPS_UNITS = Path('/etc/systemd/system')
-HTTPS_UNIT = 'quangit-nginx-https-renew'
-HTTPS_MARKER = '# QUANGIT NGINX MANAGER HTTPS v1'
+HTTPS_UNIT = 'ismd5-nginx-https-renew'
+HTTPS_MARKER = '# ISMD5 NGINX MANAGER HTTPS v1'
 CERTBOT = '/usr/bin/certbot'
 HTTPS_LIMIT = 40
 CLOUDFLARE_IPS = 'https://api.cloudflare.com/client/v4/ips'
-CLOUDFLARE_REAL_IP_UNIT = 'quangit-nginx-cloudflare-real-ip'
-CLOUDFLARE_REAL_IP_MARKER = '# QuangIT managed Cloudflare client IP'
+CLOUDFLARE_REAL_IP_UNIT = 'ismd5-nginx-cloudflare-real-ip'
+CLOUDFLARE_REAL_IP_MARKER = '# ISMD5 managed Cloudflare client IP'
 
 
 def fail(code):
@@ -258,7 +258,7 @@ def instances():
             for line in output.splitlines()[:32]:
                 parts = line.split(' ', 2)
                 if len(parts) == 3 and 'nginx' in parts[2].lower():
-                    result.append({'id': 'container-' + parts[0], 'kind': 'controller' if 'quangit' in parts[1] else 'container',
+                    result.append({'id': 'container-' + parts[0], 'kind': 'controller' if 'ismd5' in parts[1] else 'container',
                         'label': parts[1], 'state': 'running', 'capabilities': {'logs': False, 'config': False, 'service': False, 'write': False, 'install': False},
                         'reason': 'use_existing_controller'})
     return result
@@ -286,7 +286,7 @@ def config_files(item):
         if s.st_uid != 0 or s.st_mode & 0o022:
             continue
         content = read(path)
-        owned = str(path.parent) == '/etc/nginx/conf.d' and path.name.startswith('quangit-managed-') and content.startswith(MARKER)
+        owned = str(path.parent) == '/etc/nginx/conf.d' and path.name.startswith('ismd5-managed-') and content.startswith(MARKER)
         existing = item['kind'] == 'system' and policy().get('existingConfig') is True
         # Certificate vhosts are owned by the HTTPS enrollment and scheduler.
         managed_https = content.startswith(HTTPS_MARKER + ' ')
@@ -304,7 +304,7 @@ def sources(item):
     found = ([{'id': digest([item['id'], 'journal'])[:24], 'kind': 'service', 'label': 'nginx.service', '_journal': True}]
              if item['id'] == 'system' and item.get('state') != 'not_installed' else [])
     # Fleet is a separate process with its own error log; the system log can be empty.
-    fleet = Path('/var/lib/quangit-fleet/primary/proxy-error.log')
+    fleet = Path('/var/lib/ismd5-fleet/primary/proxy-error.log')
     if item['id'] == 'system' and fleet.is_file():
         try:
             trusted(fleet)
@@ -562,7 +562,7 @@ def validate_site(data):
         certificate, private_key = managed_tls_paths(cfg, data['tlsProfile'], domain)
         content = content.replace('    listen 443;\n',
             '    listen 443 ssl;\n    ssl_certificate ' + certificate + ';\n    ssl_certificate_key ' + private_key + ';\n', 1)
-    return Path('/etc/nginx/conf.d/quangit-managed-' + key + '.conf'), content
+    return Path('/etc/nginx/conf.d/ismd5-managed-' + key + '.conf'), content
 
 
 
@@ -575,13 +575,13 @@ def https_domain(value):
 
 
 def https_name(domain):
-    return 'quangit-https-' + digest(https_domain(domain))[:24]
+    return 'ismd5-https-' + digest(https_domain(domain))[:24]
 
 
 def https_paths(domain):
     name = https_name(domain)
     return (HTTPS_HOME / 'sites' / (name + '.json'),
-            HTTPS_VHOSTS / ('quangit-managed-' + name + '.conf'),
+            HTTPS_VHOSTS / ('ismd5-managed-' + name + '.conf'),
             HTTPS_HOME / 'config' / 'live' / name)
 
 
@@ -591,7 +591,7 @@ def https_rows():
         return []
     trusted(folder)
     rows = []
-    for path in sorted(folder.glob('quangit-https-*.json')):
+    for path in sorted(folder.glob('ismd5-https-*.json')):
         if len(rows) >= HTTPS_LIMIT:
             fail('https_site_limit')
         row = json.loads(read(trusted(path), 8192))
@@ -753,7 +753,7 @@ def https_certbot(action, domain):
     config = HTTPS_HOME / 'cli.ini'
     trusted(config, missing=True)
     if not config.exists():
-        write_config(config, '# Managed by QuangIT Nginx Manager\n')
+        write_config(config, '# Managed by ISMD5 Nginx Manager\n')
     args = [CERTBOT, 'certonly' if action == 'https-issue' else 'renew', '--non-interactive',
             '--config', str(config), '--config-dir', str(HTTPS_HOME / 'config'),
             '--work-dir', str(HTTPS_HOME / 'work'), '--logs-dir', str(HTTPS_HOME / 'logs'),
@@ -940,7 +940,7 @@ def config_target(data, item):
         if not target.is_absolute() or not any(target.is_relative_to(root) for root in config_roots(item)) or target.resolve() != target:
             fail('configuration_not_owned')
         trusted(target)
-    elif target.parent != Path('/etc/nginx/conf.d') or not target.name.startswith('quangit-managed-'):
+    elif target.parent != Path('/etc/nginx/conf.d') or not target.name.startswith('ismd5-managed-'):
         fail('configuration_not_owned')
     return target
 
@@ -1050,7 +1050,7 @@ def blocklist_bootstrap_site():
 
 
 def blocklist_config_path(site):
-    return Path('/etc/nginx/conf.d') / ('quangit-url-blocklist-' + site + '.conf')
+    return Path('/etc/nginx/conf.d') / ('ismd5-url-blocklist-' + site + '.conf')
 
 
 def blocklist_copy_path(site):
@@ -1063,7 +1063,7 @@ def blocklist_content_for(site, content):
 
 
 def retain_blocklist(target, candidate):
-    if not target.name.startswith('quangit-url-blocklist-'):
+    if not target.name.startswith('ismd5-url-blocklist-'):
         return
     site = blocklist_bootstrap_site()
     if not site or target != blocklist_config_path(site):
@@ -1396,16 +1396,16 @@ def refresh_cloudflare_real_ip():
                 fail('cloudflare_real_ip_unavailable')
             config_target({'path': str(vhost), 'existingConfig': True}, item)
             key = digest(domain)[:20]
-            include = trusted(Path('/etc/nginx') / f'quangit-cloudflare-real-ip-{key}.inc', missing=True)
+            include = trusted(Path('/etc/nginx') / f'ismd5-cloudflare-real-ip-{key}.inc', missing=True)
             receipt = trusted(state() / f'cloudflare-real-ip-{key}.applied', missing=True)
             return apply_cloudflare_real_ip(item, domain, vhost, include, receipt)
 
 
 def cloudflare_real_ip_timer():
-    service = (CLOUDFLARE_REAL_IP_MARKER + '\n[Unit]\nDescription=Refresh Cloudflare client IP trust for QuangIT Nginx\n'
+    service = (CLOUDFLARE_REAL_IP_MARKER + '\n[Unit]\nDescription=Refresh Cloudflare client IP trust for ISMD5 Nginx\n'
                'After=network-online.target nginx.service\nWants=network-online.target\n\n[Service]\n'
                f'Type=oneshot\nUMask=0077\nTimeoutStartSec=90\nExecStart=/usr/bin/python3 {INSTALLED} --cloudflare-real-ip\n')
-    timer = (CLOUDFLARE_REAL_IP_MARKER + '\n[Unit]\nDescription=Refresh QuangIT Cloudflare IP ranges\n\n'
+    timer = (CLOUDFLARE_REAL_IP_MARKER + '\n[Unit]\nDescription=Refresh ISMD5 Cloudflare IP ranges\n\n'
              '[Timer]\nOnActiveSec=2min\nOnCalendar=*-*-* 0/6:00:00\nPersistent=true\n\n'
              '[Install]\nWantedBy=timers.target\n')
     changed = False
@@ -1607,7 +1607,7 @@ def preview(body):
             if old.get('instance') != item['id'] or old.get('status') not in ('success', 'rolled_back', 'unknown') or not old.get('backup'):
                 fail('backup_not_found')
             if old.get('status') == 'unknown':
-                _, active = command(['systemctl', 'is-active', 'quangit-nginx-' + old['id'] + '.service'], okay=True)
+                _, active = command(['systemctl', 'is-active', 'ismd5-nginx-' + old['id'] + '.service'], okay=True)
                 if active in ('active', 'activating'):
                     fail('operation_active')
             detail = old['backup']
@@ -1693,7 +1693,7 @@ def execute(body):
         plan.update(status='queued', progress=1)
         save(state() / (key + '.json'), plan)
         try:
-            command(['systemd-run', '--quiet', '--collect', '--unit=quangit-nginx-' + key,
+            command(['systemd-run', '--quiet', '--collect', '--unit=ismd5-nginx-' + key,
                      '--property=RuntimeMaxSec=1200', '--property=UMask=0077',
                      '/usr/bin/python3', str(INSTALLED), '--worker', key])
         except Exception:
@@ -1707,7 +1707,7 @@ def write_config(path, text):
     trusted(path.parent)
     if path.exists():
         trusted(path)
-    fd, temp = tempfile.mkstemp(dir=path.parent, prefix='.quangit-nginx-')
+    fd, temp = tempfile.mkstemp(dir=path.parent, prefix='.ismd5-nginx-')
     try:
         with os.fdopen(fd, 'w') as f:
             f.write(text)
@@ -1981,12 +1981,12 @@ def dispatch(action, body):
         if plan['actor'] != body.get('actor'):
             fail('operation_actor_mismatch')
         if plan['status'] in ('queued', 'running') and time.time() - plan.get('startedAt', plan['createdAt']) > 20:
-            code, active = command(['systemctl', 'is-active', 'quangit-nginx-' + plan['id'] + '.service'], okay=True)
+            code, active = command(['systemctl', 'is-active', 'ismd5-nginx-' + plan['id'] + '.service'], okay=True)
             if active not in ('active', 'activating'):
                 plan.update(status='unknown', error='worker_interrupted', finishedAt=time.time())
                 save(state() / (plan['id'] + '.json'), plan)
         if plan.get('capacityReleasePending') or plan['status'] == 'unknown':
-            _, active = command(['systemctl', 'is-active', 'quangit-nginx-' + plan['id'] + '.service'], okay=True)
+            _, active = command(['systemctl', 'is-active', 'ismd5-nginx-' + plan['id'] + '.service'], okay=True)
             if active not in ('active', 'activating'):
                 try:
                     release_capacity(plan)

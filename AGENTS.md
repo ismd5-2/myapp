@@ -2,17 +2,19 @@
 
 Theo yêu cầu của chủ repository, test Android là bước thủ công. Đối với PR và CI chung, thực hiện build APK Agent và lint theo phạm vi đường dẫn hiện có. Các hướng dẫn Android cũ yêu cầu tự chạy test trước mọi lần merge đã được cập nhật bằng chính sách trong `docs/CI_POLICY.md`. Khi phát hành APK, áp dụng quy trình ký và kiểm tra bản phát hành của ứng dụng.
 
-## Canonical GitHub repository — 2026-11-21
+## GitHub repository selection — 2026-12-13
 
-The owner directed ongoing work to **issha4/myapp**. GitHub confirms the same
-private repository with immutable ID **1414460988**. Source CI, AWS source
-deployments and updater credentials use this canonical repository and ID.
+The application supports public and private repositories. Resolve the current
+source from the verified GitHub App selection or the trusted Actions run.
+Recheck the installation before accepting a transfer. See
+[the migration guide](docs/ISMD5_REPOSITORY.md). Repository-specific approval
+remains limited to its original scope.
 Preserve existing certified registry namespaces and the approved external publisher
 key/pin, exact-main/manual publication, image/source checks, transparency,
 readiness and migration gates. Historical releases keep their historical issuer;
 never relabel old proofs. Owner authorized ordinary merges after required CI and
 the existing production pipeline. Full CI still requires explicit owner request.
-Quangpro is the active standalone lab; quangit2 is maintained by the owner.
+Quangpro is the active standalone lab; ismd52 is maintained by the owner.
 Preserve Phase16 volumes and existing lab users/nine volumes. No agents requested.
 
 ## Archify — 2026-10-24
@@ -25,7 +27,7 @@ Owner accepts fresh installation without retaining old native app data. Continue
 
 ## Native A3 — môi trường khôi phục trên VPS2 (2026-10-24)
 
-Áp dụng riêng `com.ismd5.app`, khác Android Agent/TWA. Repo `issha-1/myapp`; phát triển trong worktree riêng trên VPS2. Toolchain hiện có: JDK17, Gradle8.13, SDK36, Build Tools35.0.0 và adb. Quy trình: `bash scripts/android-native-vps2.sh doctor review` rồi `bash scripts/android-native-vps2.sh build review`. Helper tạo source snapshot/log/receipt ở `/opt/ismd5/native-work`, chạy core/app tests + assemble/lint và kiểm package/chữ ký; không tự publish. Tham khảo [docs/ANDROID_A3_RECOVERY.md](docs/ANDROID_A3_RECOVERY.md).
+Áp dụng riêng `com.ismd5.app`, khác Android Agent/TWA. Phát triển trong worktree riêng trên VPS2. Toolchain hiện có: JDK17, Gradle8.13, SDK36, Build Tools35.0.0 và adb. Quy trình: `bash scripts/android-native-vps2.sh doctor review` rồi `bash scripts/android-native-vps2.sh build review`. Helper tạo source snapshot/log/receipt ở `/opt/ismd5/native-work`, chạy core/app tests + assemble/lint và kiểm package/chữ ký; không tự publish. Tham khảo [docs/ANDROID_A3_RECOVERY.md](docs/ANDROID_A3_RECOVERY.md).
 
 Profile mặc định `a3` chỉ dùng khóa gốc khớp `android/native/debug-certificate.json`; hiện private key A3 cũ chưa khôi phục. Thiếu/sai khóa phải dừng, không tự sinh khóa hoặc sửa pin/assetlinks để làm test qua. Profile `review` phải chọn rõ, dùng khóa Morphe đã bảo tồn tại `/opt/ismd5/signing/native-review/debug.keystore`, fingerprint công khai riêng trong `review-certificate.json`; bản sao cùng máy ở `/opt/ismd5/backups/signing/native-review` chưa là offsite backup. Không commit/in khóa hoặc mật khẩu, không dùng khóa Agent/TWA thay native. Giữ quy trình GitHub CI trước merge; không chạy Full CI khi chưa được yêu cầu. Không tự áp dụng timer/pipeline Agent cho Native. Chưa có khóa A3 thì vẫn phát triển/test được bằng review, nhưng không chứng nhận cài đè A3 cũ hoặc nghiệm thu điện thoại thật.
 
@@ -53,9 +55,9 @@ Tài liệu chi tiết: [docs/ANDROID_AGENT_POSTMAN_RECORDER.md](docs/ANDROID_AG
 
 ## Android Agent — build/ký/phát hành tự động trên VPS2 (2026-10-24)
 
-Áp dụng mặc định cho **Android Agent** (`com.ismd5.agent`) ở repository `issha-1/myapp`. Sau khi sửa APK, dùng branch/worktree riêng, chạy test liên quan + Fast CI và **Android Agent CI** cho head PR, sau đó merge vào `main` đúng quy trình. **Không chạy Full CI** nếu chủ repository chưa yêu cầu.
+Áp dụng mặc định cho **Android Agent** (`com.ismd5.agent`) ở repository đã chọn. Sau khi sửa APK, dùng branch/worktree riêng, chạy test liên quan + Fast CI và **Android Agent CI** cho head PR, sau đó merge vào `main` đúng quy trình. **Không chạy Full CI** nếu chủ repository chưa yêu cầu.
 
-- **VPS build/phát hành**: VPS2 `quangit2`; worktree phát hành riêng `/opt/ismd5/worktrees/agent-release-main` đồng bộ `origin/main`. Không sửa source trực tiếp trong worktree này, không ghi đè các nhánh APK khác đang làm song song.
+- **VPS build/phát hành**: VPS2 `ismd52`; worktree phát hành riêng `/opt/ismd5/worktrees/agent-release-main` đồng bộ `origin/main`. Không sửa source trực tiếp trong worktree này, không ghi đè các nhánh APK khác đang làm song song.
 - **Pipeline đã cài**: `ismd5-android-agent-release.service` và `ismd5-android-agent-release.timer` (systemd, kiểm tra khoảng **2 giờ/lần**). Script chuẩn: `scripts/android-agent-release.cjs`, cấu hình versioned: `ops/android-agent-release/`. Khi cần phát hành ngay: `systemctl start ismd5-android-agent-release.service`; theo dõi `journalctl -u ismd5-android-agent-release.service -n 100 --no-pager`.
 - **Điều kiện phát hành**: chỉ build mã Android Agent trên `main`, không có khác biệt nguồn; yêu cầu `versionCode` tăng; Gradle `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug` PASS. Xác minh package/version và chữ ký rồi mới cập nhật kho. Nếu cùng phiên bản đã được phát hành hợp lệ thì bỏ qua, không build/ký lặp.
 - **Khóa ký**: ưu tiên giữ chứng chỉ đang dùng, SHA-256 fingerprint `bf4eefeb8c705aed4c474c4d5722208484ae92cc1ac7dc1a73dbef3f200880fd` (khớp APK v0.6.9, v0.6.10 và v0.6.11). Khóa riêng chỉ nằm trên VPS2 tại `/opt/ismd5/signing/android-agent/`; không commit, xuất ra chat hay truyền sang GitHub. **Không đổi khóa ký** nếu chưa có kế hoạch chuyển đổi tương thích, vì APK khác chữ ký không thể cài đè bản đã cài.
@@ -66,7 +68,7 @@ Tài liệu chi tiết: [docs/ANDROID_AGENT_POSTMAN_RECORDER.md](docs/ANDROID_AG
 
 ## Quy tắc UI mới — Web Metronic 8.2.1 & Android Morphe (2026-10-24)
 
-**Áp dụng mặc định** cho các giao diện mới và khi chỉnh sửa giao diện hiện có: Website/Admin dùng **Metronic v8.2.1**; ứng dụng Android native (**Android Agent**, **Trợ lý thông báo/NotifyVN**, **ismd5/QuangIT Native**) dùng **Morphe-inspired UI** đã duyệt. Hai hệ thống giao diện riêng: không dùng HTML/Bootstrap Metronic cho Android native, không thay hàng loạt component Metronic website bằng Morphe. Giữ nguyên backend, phân quyền, chức năng, dữ liệu và luồng điều hướng.
+**Áp dụng mặc định** cho các giao diện mới và khi chỉnh sửa giao diện hiện có: Website/Admin dùng **Metronic v8.2.1**; ứng dụng Android native (**Android Agent**, **Trợ lý thông báo/NotifyVN**, **ismd5/ISMD5 Native**) dùng **Morphe-inspired UI** đã duyệt. Hai hệ thống giao diện riêng: không dùng HTML/Bootstrap Metronic cho Android native, không thay hàng loạt component Metronic website bằng Morphe. Giữ nguyên backend, phân quyền, chức năng, dữ liệu và luồng điều hướng.
 
 ### Web/Admin — ưu tiên component và plugin Metronic chính thức
 
@@ -191,11 +193,11 @@ AI chọn tối đa 5 file JavaScript hiện có trong phạm vi cho phép, đ�
 
 Bổ sung lịch sử tiến độ do admin tự ghi nhận cho từng bước của hồ sơ, dùng không cần API key. Bản ghi append-only, owner/expiry, CAS revision chống lưu trùng hoặc ghi đè, audit trước cập nhật, che thông tin nhạy cảm và socket invalidation. Trạng thái reported_complete cần SHA 40hex và ghi chú; không là chứng nhận test/CI/deploy. Baseline vẫn giữ nguyên, không tự chạy provider/shell. Head đã cập nhật từ main 1.53.1: VPS targeted 29 PASS; Mongo thật owner/expiry/concurrent CAS/history PASS; browser vi/en 390/1280 có/không key PASS. Local Fast CI 596 PASS, 0 FAIL, 0 SKIP với PHP 8.4 riêng. GitHub CI/deploy/runtime đúng SHA phải kiểm trước báo deployed. Full CI không được yêu cầu; R8/HA PAUSED. [Runbook](ADMIN_AI_ASSISTANT.md).
 
-## Chuyển GitHub sang isbase64/myapp — core 1.53.1, 2026-10-11
+## Lịch sử chuyển GitHub — core 1.53.1, 2026-10-11
 
-Mã/lịch sử và 226 nhánh đã sao chép sang repository private isbase64/myapp, origin VPS dùng khóa riêng qua alias github-quangit-isbase64; legacy-ismd5 giữ repository cũ. Main migration baseline 3971c769 (1.53.1); tiến độ phát triển 1.54.0 ở PR #1; rollout xác nhận từ GitHub CI/pipeline và runtime exact SHA. Bản 1.53.1 đổi host CI verifier và liên kết Admin CI sang repository mới, cách ly cache/reservation theo repository. Issue URL chấp nhận repository mới và cũ để giữ hồ sơ lịch sử, không fetch. VPS targeted 26 PASS, local Fast CI 593 PASS/0 FAIL/0 SKIP (PHP 8.4 riêng). Migration đã hoàn tất: PR #2, main/runtime 3971c769d36b11402f66f10d228d94a5dd88bf06, main CI 38151534232 PASS và Deploy Production 38151562754 attempt 2 PASS; token host/Actions SSH hoạt động, health/readiness/SMTP/reCAPTCHA PASS. Full CI không chạy; R8/HA PAUSED.
+Lần chuyển này đã sao chép mã, lịch sử và 226 nhánh. Giữ nguyên remote lưu trữ và quyền truy cập lịch sử. Nguồn cho lần chạy hiện tại do GitHub xác nhận.
 
-# Quy tắc làm việc với QuangIT
+# Quy tắc làm việc với ISMD5
 
 ## Full CI chỉ theo yêu cầu — 2026-10-09
 

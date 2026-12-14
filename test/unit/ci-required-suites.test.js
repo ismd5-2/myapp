@@ -1,3 +1,4 @@
+require("../helpers/repository-env");
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const gate = require("../../scripts/ci-required-suites.cjs");
@@ -106,17 +107,17 @@ const recovery = mode.startsWith("recovery_"), strict = mode.startsWith("recover
 const changedFiles = [{filename:"docs/ONLY.md"},{filename:".github/workflows/nc-operational-upgrades.yml"}];
 if (recovery) changedFiles.push({filename:".github/workflows/backup-rebuild-lab.yml"}, {filename:".github/workflows/backup-recovery-acceptance.yml"});
 const publicSource = mode.startsWith("approved_public");
-const repo = publicSource ? "ismd5-2/myapp" : "issha4/myapp";
+const repo = publicSource ? "sample-team/widget" : "previous-user/widget";
 const root = "repos/" + repo;
 const history = fs.existsSync(process.env.ADMISSION_FIXTURE_CALLS) ? fs.readFileSync(process.env.ADMISSION_FIXTURE_CALLS,"utf8").trim().split("\\n").filter(Boolean).map(JSON.parse) : [];
 fs.appendFileSync(process.env.ADMISSION_FIXTURE_CALLS, JSON.stringify(route)+"\\n");
 let response;
 if (args[0] !== "api") throw Error("Unexpected CLI command");
-if (route === root) response = {id: mode === "wrong_repository" ? 42 : 1414460988, private: !publicSource && mode !== "public_repository", full_name: repo, visibility: publicSource ? "public" : undefined, default_branch:"main",fork:false,archived:false,owner:{id:mode==="approved_public_wrong_owner"?362780921:362780920,login:repo.split("/")[0],type:"User"}};
+if (route === root) response = {id: mode === "wrong_repository" ? 42 : 78102345, private: !publicSource && mode !== "public_repository", full_name: repo, visibility: publicSource || mode==="private_visibility_changed" ? "public" : "private", default_branch:"main",fork:mode==="private_fork",archived:mode==="private_archived",owner:{id:mode.endsWith("_wrong_owner")?540988:540987,login:mode==="private_wrong_login"?"elsewhere":repo.split("/")[0],type:"User"}};
 else if (route === root+"/pulls/399") {
   const changed = mode === "head_moved" && history.includes(route);
   const wrongAuthor = mode === "approved_public_wrong_author" || (mode === "approved_public_author_changed" && history.includes(route));
-  response = {state:"open",draft:false,changed_files:changedFiles.length,base:{ref:"main",sha:"c".repeat(40),repo:{full_name:repo,id:1414460988,private:!publicSource}},user:{login:mode.startsWith("owner_")?mode.slice(6):repo.split("/")[0],id:wrongAuthor?1:362780920,type:"User"},head:{sha:(changed?"b":"a").repeat(40),ref:"feature",repo:{full_name:mode==="fork"?"other/fork":repo,id:mode==="approved_public_fork"?42:1414460988,private:!publicSource}}};
+  response = {state:"open",draft:false,changed_files:changedFiles.length,base:{ref:"main",sha:"c".repeat(40),repo:{full_name:repo,id:78102345,private:!publicSource}},user:{login:mode.startsWith("owner_")?mode.slice(6):repo.split("/")[0],id:wrongAuthor?1:540987,type:"User"},head:{sha:(changed?"b":"a").repeat(40),ref:"feature",repo:{full_name:mode==="fork"?"other/fork":repo,id:mode==="approved_public_fork"?42:78102345,private:!publicSource}}};
 } else if (route === root+"/pulls/399/files?per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
   response = [changedFiles.slice(0,1),changedFiles.slice(1)];
 } else if (route === root+"/actions/runs?event=pull_request&head_sha="+"a".repeat(40)+"&per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
@@ -151,12 +152,14 @@ process.stdout.write(JSON.stringify(response));
     fs.writeFileSync(path.join(temporary, "gh"), fixture, { mode: 0o700 });
     for (const [mode, expected] of [
       ["success", 0],
-      ["owner_issha4", 0],
-      ["owner_issha-1", 2],
-      ["owner_ismd5", 2],
-      ["owner_isbase64", 2],
-      ["owner_issha2", 2],
-      ["owner_isrsa", 2],
+      ["owner_previous-user", 0],
+      ["owner_example-dev", 2],
+      ["private_wrong_owner", 2],
+      ["private_archived", 2],
+      ["private_fork", 2],
+      ["private_visibility_changed", 2],
+      ["private_wrong_login", 2],
+      ["private_wrong_context", 2],
       ["owner_attacker", 2],
       ["newer_failure", 2],
       ["skipped_job", 2],
@@ -178,13 +181,14 @@ process.stdout.write(JSON.stringify(response));
       ["approved_public_fork", 2],
       ["fork", 2]
     ]) {
-      const repository = mode.startsWith("approved_public") ? "ismd5-2/myapp" : "issha4/myapp";
+      const repository = mode.startsWith("approved_public") ? "sample-team/widget" : "previous-user/widget";
       fs.writeFileSync(calls, "");
       const result = spawnSync(process.execPath, [path.resolve(__dirname, "../../scripts/ci-required-suites.cjs")], {
         env: {
           ...process.env,
           PATH: temporary + path.delimiter + process.env.PATH,
           REPO: repository,
+          UPDATE_GITHUB_REPOSITORY: mode === "private_wrong_context" ? "elsewhere/widget" : repository,
           PR_NUMBER: "399",
           CI_EXPECTED_HEAD: mode === "wrong_expected_head" ? "b".repeat(40) : "a".repeat(40),
           CI_STRICT_EVIDENCE: String(mode.startsWith("recovery_strict_")),
@@ -204,7 +208,8 @@ process.stdout.write(JSON.stringify(response));
               ...process.env,
               PATH: temporary + path.delimiter + process.env.PATH,
               CI_FAIL_FAST: "true",
-              REPO: "issha4/myapp",
+              REPO: "previous-user/widget",
+              UPDATE_GITHUB_REPOSITORY: repository,
               PR_NUMBER: "399",
               ADMISSION_FIXTURE_MODE: mode,
               ADMISSION_FIXTURE_CALLS: calls
@@ -221,7 +226,9 @@ process.stdout.write(JSON.stringify(response));
         requested.every(route => !route.includes("/actions/workflows/")),
         "new PR workflows use the paginated run catalog"
       );
-      if (["success", "owner_issha4", "recovery_pass", "recovery_strict_pass", "approved_public"].includes(mode)) {
+      if (
+        ["success", "owner_previous-user", "recovery_pass", "recovery_strict_pass", "approved_public"].includes(mode)
+      ) {
         assert.match(result.stdout, /PASS operations-ci.yml 123/);
         assert.equal(requested.filter(route => route.includes("/actions/runs?")).length, 1);
       }
@@ -230,7 +237,7 @@ process.stdout.write(JSON.stringify(response));
         assert.match(result.stdout, /PASS backup-recovery-acceptance.yml 126/);
         const attempt = mode === "recovery_strict_pass" ? "/attempts/2" : "";
         for (const id of [123, 125, 126])
-          assert.ok(requested.includes(`repos/issha4/myapp/actions/runs/${id}${attempt}/jobs?per_page=100`));
+          assert.ok(requested.includes(`repos/previous-user/widget/actions/runs/${id}${attempt}/jobs?per_page=100`));
       }
       if (["recovery_pending", "recovery_failure", "recovery_strict_cancelled"].includes(mode))
         assert.ok(
@@ -240,7 +247,7 @@ process.stdout.write(JSON.stringify(response));
       if (
         [
           "success",
-          "owner_issha4",
+          "owner_previous-user",
           "recovery_pending",
           "recovery_failure",
           "recovery_pass",

@@ -530,8 +530,8 @@ test(
             }))
           ) + "\n"
         );
-        await fs.mkdir("/tmp/quangit-ad-browser-proof", { recursive: true });
-        await currentPage.screenshot({ path: "/tmp/quangit-ad-browser-proof/failure.png", fullPage: true });
+        await fs.mkdir("/tmp/ismd5-ad-browser-proof", { recursive: true });
+        await currentPage.screenshot({ path: "/tmp/ismd5-ad-browser-proof/failure.png", fullPage: true });
       }
       process.stdout.write(JSON.stringify(errors) + "\n");
       throw error;

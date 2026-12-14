@@ -3,8 +3,8 @@ declare(strict_types=1);
 // The approved public AWS workflow stages the exact-main verifier in a private
 // bundle before changing the installed helper. Use its existing host library.
 $releaseCiEvidence = __DIR__ . '/verify-release-evidence.php';
-require_once ((getenv('QUANGIT_CI_PUBLIC_SOURCE') === 'true' ||
-    getenv('QUANGIT_PUBLIC_RECOVERY_TARGET') !== false) && !is_file($releaseCiEvidence)
+require_once ((getenv('ISMD5_CI_PUBLIC_SOURCE') === 'true' ||
+    getenv('ISMD5_PUBLIC_RECOVERY_TARGET') !== false) && !is_file($releaseCiEvidence)
     ? '/www/server/app-update/verify-release-evidence.php'
     : $releaseCiEvidence);
 unset($releaseCiEvidence);
@@ -27,11 +27,12 @@ function releaseCiUsesGithubApp(): bool
     return false;
 }
 
-// Legacy public proofs retain the repository and owner recorded at issuance.
-const RELEASE_CI_LEGACY_PUBLIC_SOURCE = [
-    'repository' => 'ismd5-2/myapp', 'repositoryId' => PRODUCTION_REPOSITORY_ID,
-    'visibility' => 'public', 'ownerId' => 362780920, 'ownerType' => 'User',
-];
+// Never take the expected issuer from a run or an unverified callback.
+function releaseCiBootstrapSource(): array
+{
+    return defined('PRODUCTION_BOOTSTRAP_SOURCE') ? PRODUCTION_BOOTSTRAP_SOURCE :
+        ['repository' => releaseEvidenceRepository(), 'repositoryId' => PRODUCTION_REPOSITORY_ID];
+}
 
 function releaseCiApprovedPublicRepository(array $info, ?array $source = null): bool
 {
@@ -41,18 +42,15 @@ function releaseCiApprovedPublicRepository(array $info, ?array $source = null): 
         ($info['disabled'] ?? false) !== false) {
         return false;
     }
-    if ($source === null || ($source['repositoryId'] ?? null) === PRODUCTION_REPOSITORY_ID) {
-        $legacy = RELEASE_CI_LEGACY_PUBLIC_SOURCE;
-        return ($info['id'] ?? null) === $legacy['repositoryId'] &&
-            ($info['full_name'] ?? null) === $legacy['repository'] &&
-            ($info['owner']['id'] ?? null) === $legacy['ownerId'] &&
-            ($info['owner']['login'] ?? null) === explode('/', $legacy['repository'], 2)[0] &&
-            ($info['owner']['type'] ?? null) === $legacy['ownerType'];
-    }
+    $source ??= releaseCiBootstrapSource();
     $identity = function_exists('releaseEvidenceRepositoryMetadata') ? releaseEvidenceRepositoryMetadata($info) : null;
-    if ($identity === null) return false;
-    foreach ($identity as $key => $value) {
-        if (($source[$key] ?? null) !== $value) return false;
+    if ($identity === null || ($source['repositoryId'] ?? 0) !== $identity['repositoryId'] ||
+        ($source['repository'] ?? '') !== $identity['repository']) return false;
+    if (!isset($source['ownerId']) && ($owner = getenv('UPDATE_GITHUB_REPOSITORY_OWNER_ID')) !== false &&
+        $owner !== '' && (string) $identity['ownerId'] !== $owner) return false;
+    foreach (['ownerId', 'ownerType', 'visibility'] as $key) {
+        if ((isset($source[$key]) || $identity['repositoryId'] !== PRODUCTION_REPOSITORY_ID) &&
+            ($source[$key] ?? null) !== $identity[$key]) return false;
     }
     return true;
 }
@@ -77,7 +75,7 @@ function releaseCiDeployRunMatches(array $run, string $sha, string $id, string $
 
 function releaseCiPublicRunMatches(array $run, string $sha, string $id, string $attempt, ?array $source = null): bool
 {
-    $source ??= RELEASE_CI_LEGACY_PUBLIC_SOURCE;
+    $source ??= releaseCiBootstrapSource();
     return (($source['repositoryId'] ?? null) === PRODUCTION_REPOSITORY_ID || ($source['visibility'] ?? null) === 'public') &&
         releaseCiDeployRunMatches($run, $sha, $id, $attempt, $source);
 }
@@ -111,7 +109,7 @@ function releaseCiVerifiedPublicRun(array $run, array $jobs, string $sha, string
 function releaseCiVerifiedPublicRecovery(array $run, array $jobs, string $sha, string $id, string $attempt,
     ?array $source = null): bool
 {
-    return releaseCiDeployRunMatches($run, $sha, $id, $attempt, $source ?? RELEASE_CI_LEGACY_PUBLIC_SOURCE) &&
+    return releaseCiDeployRunMatches($run, $sha, $id, $attempt, $source ?? releaseCiBootstrapSource()) &&
         ($run['status'] ?? '') === 'completed' && ($run['conclusion'] ?? '') === 'success' &&
         releaseCiDeployJobPassed($jobs, $id, $attempt, 'Verify main CI, VPS3 and production release scope',
             'Verify exact commit and tested PR evidence') &&
@@ -132,7 +130,7 @@ function releaseCiRecoveryJournalMatches(array $journal, string $sha, string $ta
 function releaseCiPublicRecoveryAllowed(string $sha, string $target, string $source): bool
 {
     if (PHP_SAPI !== 'cli' || !function_exists('posix_geteuid') || posix_geteuid() !== 0 ||
-        getenv('UPDATE_GITHUB_REPOSITORY') !== RELEASE_CI_LEGACY_PUBLIC_SOURCE['repository'] ||
+        getenv('UPDATE_GITHUB_REPOSITORY') !== releaseCiBootstrapSource()['repository'] ||
         !preg_match('/^[0-9a-f]{40}$/D', $target) || !preg_match('/^[0-9a-f]{40}$/D', $source) ||
         explode('.', gethostname() ?: '', 2)[0] !== 'ip-172-31-31-107') {
         return false;
@@ -148,7 +146,7 @@ function releaseCiHistoricalDeploy(string $token, string $repoPath, string $sha,
     ?callable $read = null): bool
 {
     $read ??= static fn(string $step, string $path): array => productionAppRequest($step, $token, 'GET', $path);
-    $identity = $source ?? RELEASE_CI_LEGACY_PUBLIC_SOURCE;
+    $identity = $source ?? releaseCiBootstrapSource();
     $root = $repoPath . '/actions/';
     $data = $read('read_recovery_runs',
         $root . 'workflows/deploy.yml/runs?head_sha=' . $sha . '&per_page=100');
@@ -271,12 +269,12 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
         return ['verified' => false, 'reason' => 'invalid_target'];
     }
     $sha = strtolower($sha);
-    $publicSource = getenv('QUANGIT_CI_PUBLIC_SOURCE') === 'true';
-    $recoveryTarget = getenv('QUANGIT_PUBLIC_RECOVERY_TARGET');
-    $recoverySource = (string) getenv('QUANGIT_PUBLIC_RECOVERY_SOURCE');
+    $publicSource = getenv('ISMD5_CI_PUBLIC_SOURCE') === 'true';
+    $recoveryTarget = getenv('ISMD5_PUBLIC_RECOVERY_TARGET');
+    $recoverySource = (string) getenv('ISMD5_PUBLIC_RECOVERY_SOURCE');
     $publicRecovery = $recoveryTarget !== false;
-    $runId = (string) getenv('QUANGIT_PRODUCTION_RUN_ID');
-    $attempt = (string) getenv('QUANGIT_PRODUCTION_RUN_ATTEMPT');
+    $runId = (string) getenv('ISMD5_PRODUCTION_RUN_ID');
+    $attempt = (string) getenv('ISMD5_PRODUCTION_RUN_ATTEMPT');
     if ($publicRecovery && !releaseCiPublicRecoveryAllowed($sha, $recoveryTarget, $recoverySource)) {
         return ['verified' => false, 'reason' => 'public_recovery_context_rejected'];
     }
@@ -284,7 +282,7 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
     // evidence library still only knows the original repository.
     $hasSourceResolver = function_exists('releaseEvidenceSource');
     $source = match (true) {
-        $publicRecovery, $publicSource && !$hasSourceResolver => RELEASE_CI_LEGACY_PUBLIC_SOURCE,
+        $publicRecovery, $publicSource && !$hasSourceResolver => releaseCiBootstrapSource(),
         $hasSourceResolver => releaseEvidenceSource(),
         default => ['repository' => releaseEvidenceRepository(), 'repositoryId' => PRODUCTION_REPOSITORY_ID],
     };
@@ -292,15 +290,15 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
     $legacy = $source['repositoryId'] === PRODUCTION_REPOSITORY_ID;
     $scopedExecution = !$legacy && !$forDispatch;
     if (($scopedExecution || ($publicSource && !$publicRecovery)) &&
-        (PHP_SAPI !== 'cli' || getenv('QUANGIT_DEPLOY_WORKFLOW') !== '1' ||
+        (PHP_SAPI !== 'cli' || getenv('ISMD5_DEPLOY_WORKFLOW') !== '1' ||
         getenv('UPDATE_GITHUB_REPOSITORY') !== $repository ||
-        getenv('QUANGIT_CI_VERIFIED_SHA') !== $sha ||
+        getenv('ISMD5_CI_VERIFIED_SHA') !== $sha ||
         !preg_match('/^[1-9][0-9]{0,15}$/D', $runId) || !preg_match('/^[1-9][0-9]{0,3}$/D', $attempt) ||
         explode('.', gethostname() ?: '', 2)[0] !== 'ip-172-31-31-107')) {
         return ['verified' => false, 'reason' => $publicSource ? 'public_source_context_rejected' : 'source_workflow_unverified'];
     }
     $public = $publicSource || $publicRecovery;
-    $publicIdentity = $legacy ? $repository === RELEASE_CI_LEGACY_PUBLIC_SOURCE['repository']
+    $publicIdentity = $legacy ? ($source['visibility'] ?? 'public') === 'public'
         : ($source['visibility'] ?? null) === 'public';
     if ($source['repositoryId'] < 1 || ($public && !$publicIdentity) ||
         ($scopedExecution && $publicIdentity !== $publicSource)) {
@@ -403,7 +401,7 @@ function releaseCiStatus(string $sha, bool $forDispatch = false): array
     } else {
         $context = stream_context_create(['http' => [
             'method' => 'GET', 'timeout' => 10, 'ignore_errors' => true, 'follow_location' => 0,
-            'header' => "Accept: application/vnd.github+json\r\nUser-Agent: QuangIT-Release\r\nAuthorization: Bearer " . $token . "\r\n"
+            'header' => "Accept: application/vnd.github+json\r\nUser-Agent: ISMD5-Release\r\nAuthorization: Bearer " . $token . "\r\n"
         ], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
         $response = @file_get_contents('https://api.github.com' . $runPath, false, $context);
         $data = $response !== false && preg_match('~^HTTP/\S+ 2[0-9]{2}~', $http_response_header[0] ?? '')

@@ -110,7 +110,7 @@ test("Kokoro addon private TTS proxy returns audio without exposing token", asyn
   try {
     const out = response();
     await endpoints.routes["POST /speech"](
-      { body: { input: "Xin chào QuangIT!", voice: "diem_trinh", speed: 1, response_format: "wav" } },
+      { body: { input: "Xin chào ISMD5!", voice: "diem_trinh", speed: 1, response_format: "wav" } },
       out
     );
     assert.equal(out.code, 200);

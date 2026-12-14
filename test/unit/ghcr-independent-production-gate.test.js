@@ -26,7 +26,7 @@ if(args[0]==="api"){
     fs.writeFileSync(process.env.MOCK_COUNTER_FILE,String(count+1));
     const pending=(mode==="pendingonce"&&count===0)||mode==="pendingalways";
     out({workflow_runs:mode==="missing"?[]:[{
-      id:99887,head_sha:mode==="wrongsha"?"a".repeat(40):sha,
+      id:99887,repository:{id:78102345,full_name:"example-dev/widget"},head_repository:{id:78102345},head_sha:mode==="wrongsha"?"a".repeat(40):sha,
       head_branch:mode==="wrongbranch"?"dev":"main",
       event:"workflow_dispatch",display_title:"GHCR Release Evidence Consumer",
       actor:{login:mode==="actor"?"stranger":"github-actions[bot]"},
@@ -55,12 +55,12 @@ if(args[0]==="api"){
     build_run_id:mode==="badbuilder"?12346:12345,
     consumer_run_id:mode==="badconsumer"?99888:99887
   };
-  fs.writeFileSync(path.join(dir,"quangit-ghcr-independent.json"),JSON.stringify(obj));
+  fs.writeFileSync(path.join(dir,"ismd5-ghcr-independent.json"),JSON.stringify(obj));
 }else process.exit(73);
 `;
 
 function fixture(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-e3b-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ismd5-e3b-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const bin = path.join(dir, "bin");
   fs.mkdirSync(bin);
@@ -77,7 +77,8 @@ function fixture(t) {
           ...process.env,
           PATH: bin + path.delimiter + process.env.PATH,
           GH_TOKEN: "test-only",
-          GITHUB_REPOSITORY: "isbase64/myapp",
+          GITHUB_REPOSITORY: "example-dev/widget",
+          GITHUB_REPOSITORY_ID: "78102345",
           TARGET_SHA: sha,
           GITHUB_OUTPUT: output,
           GHCR_VERIFIED_DIGEST: digest,
@@ -102,7 +103,7 @@ test("independent certificate gate is valid Bash and never contacts production",
   const source = fs.readFileSync(script, "utf8");
   assert.match(source, /ghcr-release-evidence\.yml\/runs/);
   assert.match(source, /Independently validate exact-main run and downloaded digest artifact/);
-  assert.match(source, /quangit-ghcr-independent-\$sha/);
+  assert.match(source, /ismd5-ghcr-independent-\$sha/);
   assert.doesNotMatch(source, /docker |ssh |SERVER_SSH_KEY|packages: write|gh workflow run|gh api .*secrets/);
 });
 

@@ -125,8 +125,8 @@ function vpNginxErrorPageMap(): string
 {
   return <<<'NGINX'
 map $uri $qvf_error_prefix {
-    ~^/(?:api(?:/|$)|socket[.]io/) /_quangit/api-error-;
-    default /_quangit/http-error-;
+    ~^/(?:api(?:/|$)|socket[.]io/) /_ismd5/api-error-;
+    default /_ismd5/http-error-;
 }
 NGINX;
 }
@@ -149,7 +149,7 @@ function vpNginxErrorPages(): string
     // Prefer the Admin publication. The packaged default is independent of the app.
     $config .= strtr(<<<'NGINX'
 error_page @code@ ${qvf_error_prefix}@code@;
-location = /_quangit/http-error-@code@ {
+location = /_ismd5/http-error-@code@ {
     internal;
     root @repository@;
     default_type text/html;
@@ -160,7 +160,7 @@ location = /_quangit/http-error-@code@ {
     add_header X-Content-Type-Options "nosniff" always;
     add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
 }
-location = /_quangit/api-error-@code@ {
+location = /_ismd5/api-error-@code@ {
     internal;
     default_type application/json;
     add_header Cache-Control "no-store" always;
@@ -192,7 +192,7 @@ function vpNginxConfig(array $nodes): string
   }
   $primary = $nodes["primary"]["port"] ?? 3000;
   $revision = hash("sha256", json_encode($nodes));
-  return "worker_processes 1;\npid $root/nginx.pid;\nerror_log $root/proxy-error.log warn;\nevents { worker_connections 2048; }\nhttp { access_log off;\n" . vpNginxErrorPageMap() . "\nmap \$http_upgrade \$qvf_connection { default upgrade; '' ''; }\nmap \$http_x_forwarded_proto \$qvf_scheme { default \$scheme; https https; }\nmap \$cookie_auth_token \$qvf_affinity { '' \$binary_remote_addr; default \$cookie_auth_token; }\nmap \$cookie_qvps_admin \$qvf_socket_pool { default quangit_socket; 1 quangit_control; }\nmap \$cookie_qvps_admin \$qvf_http_pool { default quangit_http; 1 quangit_control; }\nupstream quangit_http { hash \$qvf_affinity consistent;\n$members}\nupstream quangit_socket { hash \$qvf_affinity consistent;\n$members}\nupstream quangit_control { server 127.0.0.1:$primary; }\nserver { listen unix:$root/control.sock; location = /membership { return 200 \"$revision\"; } }\nserver { listen 127.0.0.1:$port; server_name _; client_max_body_size 0;\nset_real_ip_from 127.0.0.1; real_ip_header X-Forwarded-For; real_ip_recursive on;\nproxy_http_version 1.1; proxy_set_header Host \$http_host; proxy_set_header X-Forwarded-For \$remote_addr; proxy_set_header X-Real-IP \$remote_addr; proxy_set_header X-Forwarded-Proto \$qvf_scheme; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$qvf_connection; proxy_read_timeout 75s; proxy_send_timeout 75s; proxy_next_upstream off; proxy_request_buffering off; proxy_max_temp_file_size 0;\n" . vpNginxErrorPages() . "\nlocation /socket.io/ { proxy_pass http://\$qvf_socket_pool; }\nlocation ^~ /api/admin/ { proxy_pass http://quangit_control; }\nlocation ^~ /api/bff/v1/admin { proxy_pass http://quangit_control; }\nlocation ^~ /admin { proxy_pass http://quangit_control; }\nlocation = /api/fragments/modal { proxy_pass http://quangit_control; }\nlocation / { " .
+  return "worker_processes 1;\npid $root/nginx.pid;\nerror_log $root/proxy-error.log warn;\nevents { worker_connections 2048; }\nhttp { access_log off;\n" . vpNginxErrorPageMap() . "\nmap \$http_upgrade \$qvf_connection { default upgrade; '' ''; }\nmap \$http_x_forwarded_proto \$qvf_scheme { default \$scheme; https https; }\nmap \$cookie_auth_token \$qvf_affinity { '' \$binary_remote_addr; default \$cookie_auth_token; }\nmap \$cookie_qvps_admin \$qvf_socket_pool { default ismd5_socket; 1 ismd5_control; }\nmap \$cookie_qvps_admin \$qvf_http_pool { default ismd5_http; 1 ismd5_control; }\nupstream ismd5_http { hash \$qvf_affinity consistent;\n$members}\nupstream ismd5_socket { hash \$qvf_affinity consistent;\n$members}\nupstream ismd5_control { server 127.0.0.1:$primary; }\nserver { listen unix:$root/control.sock; location = /membership { return 200 \"$revision\"; } }\nserver { listen 127.0.0.1:$port; server_name _; client_max_body_size 0;\nset_real_ip_from 127.0.0.1; real_ip_header X-Forwarded-For; real_ip_recursive on;\nproxy_http_version 1.1; proxy_set_header Host \$http_host; proxy_set_header X-Forwarded-For \$remote_addr; proxy_set_header X-Real-IP \$remote_addr; proxy_set_header X-Forwarded-Proto \$qvf_scheme; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$qvf_connection; proxy_read_timeout 75s; proxy_send_timeout 75s; proxy_next_upstream off; proxy_request_buffering off; proxy_max_temp_file_size 0;\n" . vpNginxErrorPages() . "\nlocation /socket.io/ { proxy_pass http://\$qvf_socket_pool; }\nlocation ^~ /api/admin/ { proxy_pass http://ismd5_control; }\nlocation ^~ /api/bff/v1/admin { proxy_pass http://ismd5_control; }\nlocation ^~ /admin { proxy_pass http://ismd5_control; }\nlocation = /api/fragments/modal { proxy_pass http://ismd5_control; }\nlocation / { " .
     ($available ? "" : "return 503; ") .
     "proxy_pass http://\$qvf_http_pool; }\n} }\n";
 }
@@ -350,14 +350,14 @@ function vpStartProxy(): void
   }
   vpPrepareProxy();
   vfService(
-    "quangit-fleet-proxy",
+    VF_FLEET . "-proxy",
     "[Unit]\nAfter=network-online.target docker.service\n[Service]\nType=forking\nPIDFile=$root/nginx.pid\nExecStartPre=/usr/bin/php $agent --prepare-proxy\nExecStart=$nginx -p $root/ -c $root/nginx.conf\nExecReload=$nginx -p $root/ -c $root/nginx.conf -s reload\nExecStop=$nginx -p $root/ -c $root/nginx.conf -s quit\nRestart=on-failure\n[Install]\nWantedBy=multi-user.target\n",
   );
   $profile["proxyStarted"] = true;
   vfWrite($root . "/profile.json", $profile);
   vfService(
-    "quangit-fleet-watch",
-    "[Unit]\nAfter=quangit-fleet-proxy.service\n[Service]\nExecStart=/usr/bin/php $agent --watch\nRestart=always\nRestartSec=3\n[Install]\nWantedBy=multi-user.target\n",
+    VF_FLEET . "-watch",
+    "[Unit]\nAfter=" . VF_FLEET . "-proxy.service\n[Service]\nExecStart=/usr/bin/php $agent --watch\nRestart=always\nRestartSec=3\n[Install]\nWantedBy=multi-user.target\n",
   );
 }
 function vpIngress(bool $activate): array
@@ -568,11 +568,11 @@ function vpRevoke(array $input): array
   if (isset($profile["nodes"][$id]) && empty($profile["nodes"][$id]["excluded"])) {
     vfError("routing_must_be_removed");
   }
-  if (is_file("/etc/systemd/system/quangit-fleet-peer-" . $id . ".service")) {
-    vfExec(["systemctl", "disable", "--now", "quangit-fleet-peer-" . $id . ".service"]);
+  if (is_file("/etc/systemd/system/" . VF_FLEET . "-peer-" . $id . ".service")) {
+    vfExec(["systemctl", "disable", "--now", VF_FLEET . "-peer-" . $id . ".service"]);
   }
-  @unlink("/etc/systemd/system/quangit-fleet-peer-" . $id . ".service");
-  vfAuthKey("/root/.ssh/authorized_keys", "quangit-fleet-app-" . $id, "");
+  @unlink("/etc/systemd/system/" . VF_FLEET . "-peer-" . $id . ".service");
+  vfAuthKey("/root/.ssh/authorized_keys", VF_FLEET . "-app-" . $id, "");
   foreach (vpForwardIds($id, $profile["nodes"][$id] ?? []) as $forwardId) {
     vfRemoveForwardUser($forwardId, "data");
   }
@@ -623,7 +623,7 @@ function vpSuspend(array $input): array
   if (empty($profile["nodes"][$id]["excluded"])) {
     vfError("routing_must_be_removed");
   }
-  vfAuthKey("/root/.ssh/authorized_keys", "quangit-fleet-app-" . $id, "");
+  vfAuthKey("/root/.ssh/authorized_keys", VF_FLEET . "-app-" . $id, "");
   foreach (vpForwardIds($id, $profile["nodes"][$id]) as $forwardId) {
     vfRemoveForwardUser($forwardId, "data");
   }
@@ -658,7 +658,7 @@ function vpCleanupAccess(array $input): array
     vfUser($forwardId),
     vfPublic($input["forwardPublicKey"] ?? null),
     [(int) $profile["ports"]["storage"]],
-    "quangit-fleet-data-" . $forwardId,
+    VF_FLEET . "-data-" . $forwardId,
   );
   return ["storageOnly" => true];
 }
@@ -839,7 +839,7 @@ function vpGithub(string $method, string $suffix, array $body = []): array
   if ($token === "" || preg_match('/[\r\n]/', $token)) {
     vfError("github_ci_token_missing");
   }
-  $headers = "Accept: application/vnd.github+json\r\nUser-Agent: QuangIT-Fleet\r\nAuthorization: Bearer $token\r\nContent-Type: application/json\r\n";
+  $headers = "Accept: application/vnd.github+json\r\nUser-Agent: ISMD5-Fleet\r\nAuthorization: Bearer $token\r\nContent-Type: application/json\r\n";
   $options = ["method" => $method, "timeout" => 10, "ignore_errors" => true, "header" => $headers];
   if ($method === "POST") {
     $options["content"] = json_encode($body);
@@ -1046,13 +1046,13 @@ function vpHelperArtifact(array $input): array
     }
     return $receipt;
   }
-  $tag = "quangit-fleet-helper:" . $sha;
+  $tag = VF_FLEET . "-helper:" . $sha;
   $existing = vfTry(fn() => vfExec(["docker", "image", "inspect", $tag, "--format", "{{.Id}}"]));
   if ($existing["state"] === "available") {
     $partial = vfImageInfo($existing["data"]);
     if (
-      ($partial["config"]["Labels"]["quangit.fleet.helper-only"] ?? "") !== "true" ||
-      ($partial["config"]["Labels"]["quangit.fleet.source-image"] ?? "") !== $runtime["image"] ||
+      ($partial["config"]["Labels"][VF_LABEL . "helper-only"] ?? "") !== "true" ||
+      ($partial["config"]["Labels"][VF_LABEL . "source-image"] ?? "") !== $runtime["image"] ||
       $partial["sha"] !== $sha
     ) {
       vfError("helper_artifact_receipt_required");
@@ -1063,13 +1063,13 @@ function vpHelperArtifact(array $input): array
   }
   $staging = $root . "/.build-" . bin2hex(random_bytes(12));
   vfDir($staging . "/app/scripts");
-  $container = "quangit-fleet-helper-export-" . vfId($input["operation"] ?? null);
+  $container = VF_FLEET . "-helper-export-" . vfId($input["operation"] ?? null);
   $created = false;
   try {
     $old = vfTry(fn() => json_decode(vfExec(["docker", "inspect", $container]), true)[0]);
     if ($old["state"] === "available") {
       if (
-        ($old["data"]["Config"]["Labels"]["quangit.fleet.helper-export"] ?? "") !== "true" ||
+        ($old["data"]["Config"]["Labels"][VF_LABEL . "helper-export"] ?? "") !== "true" ||
         ($old["data"]["Image"] ?? "") !== $runtime["image"] ||
         !empty($old["data"]["State"]["Running"])
       ) {
@@ -1084,7 +1084,7 @@ function vpHelperArtifact(array $input): array
       $container,
       "--network=none",
       "--label",
-      "quangit.fleet.helper-export=true",
+      VF_LABEL . "helper-export=true",
       "--entrypoint=/bin/true",
       vfImage($runtime["image"]),
     ]);
@@ -1113,9 +1113,9 @@ function vpHelperArtifact(array $input): array
           "--change",
           "WORKDIR /app",
           "--change",
-          "LABEL quangit.fleet.helper-only=true",
+          "LABEL " . VF_LABEL . "helper-only=true",
           "--change",
-          "LABEL quangit.fleet.source-image=" . $runtime["image"],
+          "LABEL " . VF_LABEL . "source-image=" . $runtime["image"],
           $staging . "/helpers.tar",
           $tag,
         ],
@@ -1208,7 +1208,7 @@ function vpMain(): void
         vfError("helper_artifact_changed");
       }
     }
-    $tag = "quangit-fleet:" . $sha;
+    $tag = VF_FLEET . ":" . $sha;
     vfExec(["docker", "image", "tag", $image["id"], $tag]);
     $p = proc_open(
       ["timeout", "900", "docker", "image", "save", $tag],

@@ -10,7 +10,7 @@ const py = process.env.PYTHON || "python3";
 const COMMIT = "a".repeat(40);
 
 function fixture(t) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-bundle-test-"));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "ismd5-bundle-test-"));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const source = path.join(root, "repo");
   fs.mkdirSync(path.join(source, "standalone-installer"), { recursive: true });
@@ -201,7 +201,7 @@ test("no overwriting ZIP during release packaging", t => {
 test("reject writing to a protected system directory even in prepare mode", t => {
   const x = fixture(t);
   x.pack();
-  const r = x.invoke(["--source", "offline", "--bundle", x.zip, "--prepare", "--target", "/etc/quangit-test-fixture"]);
+  const r = x.invoke(["--source", "offline", "--bundle", x.zip, "--prepare", "--target", "/etc/ismd5-test-fixture"]);
   assert.equal(r.status, 3);
   assert.match(r.stderr, /disabled/);
 });
@@ -237,7 +237,7 @@ test("OCI registry image references require immutable digest pins for all servic
   const digest = "a".repeat(64);
   const refs = [
     "--registry-app",
-    `ghcr.io/ismd5/quangit@sha256:${digest}`,
+    `ghcr.io/ismd5/ismd5@sha256:${digest}`,
     "--registry-mongodb",
     `docker.io/library/mongo@sha256:${digest}`,
     "--registry-redis",
@@ -264,10 +264,10 @@ test("OCI registry image references require immutable digest pins for all servic
 test("mutable Docker image tags and partial registries are rejected", t => {
   const x = fixture(t);
   const base = ["--root", x.source, "--version", "1.69.7", "--commit", COMMIT, "--output", x.zip];
-  const one = x.run("package.py", [...base, "--registry-app", "ghcr.io/ismd5/quangit:latest"]);
+  const one = x.run("package.py", [...base, "--registry-app", "ghcr.io/ismd5/ismd5:latest"]);
   assert.equal(one.status, 3);
   assert.match(one.stderr, /sha256/);
-  const two = x.run("package.py", [...base, "--registry-app", `ghcr.io/ismd5/quangit@sha256:${"a".repeat(64)}`]);
+  const two = x.run("package.py", [...base, "--registry-app", `ghcr.io/ismd5/ismd5@sha256:${"a".repeat(64)}`]);
   assert.equal(two.status, 3);
   assert.match(two.stderr, /three OCI/);
 });

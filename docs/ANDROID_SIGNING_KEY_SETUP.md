@@ -1,6 +1,6 @@
-# QuangIT Android TWA — khóa ký cố định (2026-10-14)
+# ISMD5 Android TWA — khóa ký cố định (2026-10-14)
 
-QuangIT Android package ID: `pro.quangit.app`, signing alias phải là `android`.
+ISMD5 Android package ID: `pro.quangit.app`, signing alias phải là `android`.
 Tất cả APK phát hành trực tiếp phải dùng **cùng một keystore**. Không tạo key mới
 ở mỗi lần GitHub Actions chạy; không commit vào repo và không gửi key/password
 qua tin nhắn.
@@ -12,12 +12,12 @@ Thực hiện trên máy riêng tin cậy (hoặc VPS phụ, **không cần VPS 
 
 ```bash
 umask 077
-mkdir -p "$HOME/quangit-android-signing"
+mkdir -p "$HOME/ismd5-android-signing"
 keytool -genkeypair \
-  -keystore "$HOME/quangit-android-signing/quangit-release.jks" \
+  -keystore "$HOME/ismd5-android-signing/ismd5-release.jks" \
   -storetype PKCS12 -alias android -keyalg RSA -keysize 3072 \
-  -validity 10000 -dname "CN=QuangIT, OU=Mobile, O=QuangIT, C=VN"
-chmod 600 "$HOME/quangit-android-signing/quangit-release.jks"
+  -validity 10000 -dname "CN=ISMD5, OU=Mobile, O=ISMD5, C=VN"
+chmod 600 "$HOME/ismd5-android-signing/ismd5-release.jks"
 ```
 
 Lệnh sẽ hỏi mật khẩu keystore tương tác; **không** ghi mật khẩu trong command line,
@@ -31,7 +31,7 @@ bên ngoài Google Play, người dùng có thể không cập nhật được p
 ## Bước 2. Đọc fingerprint SHA-256 để xác thực TWA fullscreen
 
 ```bash
-keytool -list -v -keystore "$HOME/quangit-android-signing/quangit-release.jks" -alias android
+keytool -list -v -keystore "$HOME/ismd5-android-signing/ismd5-release.jks" -alias android
 ```
 
 Sao chép **SHA256** (64 chữ số HEX phân cách bởi dấu hai chấm). Đăng nhập
@@ -49,7 +49,7 @@ xác thực thành công; APK debug có key tạm chỉ để thử ứng dụng
 
 ## Bước 3. Thêm ba GitHub Actions Secrets
 
-Trong repository `isbase64/myapp`, mở:
+Mở phần cài đặt của repository đã chọn trong GitHub App.
 Settings → Secrets and variables → Actions → New repository secret.
 
 Thêm:
@@ -61,7 +61,7 @@ Thêm:
 Để lấy chuỗi Base64 trên Linux:
 
 ```bash
-base64 -w 0 "$HOME/quangit-android-signing/quangit-release.jks"
+base64 -w 0 "$HOME/ismd5-android-signing/ismd5-release.jks"
 ```
 
 Copy toàn bộ kết quả vào secret đầu tiên. Không commit kết quả ra file,
@@ -73,7 +73,7 @@ secrets, GitHub Actions runner sẽ giải mã key vào file tạm và ký bản
 GitHub → Actions → Android TWA Package (manual) → Run workflow
 → branch `main`, chọn `release_signed` → Run workflow.
 
-Sau khi PASS, tải artifact `quangit-twa-signed` gồm APK và AAB. Kiểm tra
+Sau khi PASS, tải artifact `ismd5-twa-signed` gồm APK và AAB. Kiểm tra
 chữ ký APK bằng apksigner và kiểm SHA-256 key matches website.
 Không publish Play Store tự động. Mỗi lần thay đổi **native** cần tăng
 `appVersionCode` trong `android/twa/twa-manifest.json` trước khi phát

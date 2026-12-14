@@ -18,7 +18,7 @@ class CheckpointTest(unittest.TestCase):
             "installId": "unique-installation",
             "bootId": "boot-a",
             "commit": "a" * 40,
-            "volumes": {"mongo_data": {"name": "quangit-standalone_mongo_data", "createdAt": "volume-time"}},
+            "volumes": {"mongo_data": {"name": "ismd5-standalone_mongo_data", "createdAt": "volume-time"}},
             "containers": {
                 name: {"image": "image-a", "startedAt": "start-a", "id": name}
                 for name in ("app", "mongodb", "mongo-init", "redis", "vps-manager")

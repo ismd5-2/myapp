@@ -2,8 +2,10 @@
 // Read-only signed telemetry. Never an input to CI routing, merge or release gates.
 const fs = require("node:fs");
 const crypto = require("node:crypto");
-const REPO_ID = 1414460988;
-const SNAPSHOT_SOURCE = "quangit-ci-coordinator";
+const repositories = require("./githubRepository");
+const SNAPSHOT_SOURCE = "ismd5-ci-coordinator";
+const LEGACY_SNAPSHOT_SOURCE = "quangit-ci-coordinator";
+const knownSource = value => value === SNAPSHOT_SOURCE || value === LEGACY_SNAPSHOT_SOURCE;
 const MAX_AGE = 300;
 const phases = new Set([
   "queued",
@@ -85,7 +87,7 @@ function receiptCounts(receipts) {
 const unitStatus = new Set(["active", "inactive", "failed", "activating", "deactivating", "reloading", "unknown"]);
 const code = value => typeof value === "string" && /^[a-z][a-z0-9_-]{0,79}$/.test(value);
 function normalizeObserver(x, now) {
-  assert(x.source === SNAPSHOT_SOURCE && timestamp(x.observedAt, now));
+  assert(knownSource(x.source) && timestamp(x.observedAt, now));
   assert(unitStatus.has(x.receiver));
   const context = observerState(x.context);
   assert(
@@ -158,9 +160,15 @@ function normalizeObserver(x, now) {
   };
 }
 
-function normalize(x, now = Math.floor(Date.now() / 1000)) {
+function normalize(x, now = Math.floor(Date.now() / 1000), repositoryId = repositories.configured()?.repositoryId) {
   if (x?.schema === 2) return normalizeObserver(x, now);
-  assert(x?.schema === 1 && x.repositoryId === REPO_ID && x.source === SNAPSHOT_SOURCE && timestamp(x.observedAt, now));
+  assert(
+    x?.schema === 1 &&
+      id(repositoryId) &&
+      x.repositoryId === repositoryId &&
+      knownSource(x.source) &&
+      timestamp(x.observedAt, now)
+  );
   assert(
     Array.isArray(x.queue) &&
       x.queue.length <= 32 &&
@@ -229,7 +237,7 @@ function normalize(x, now = Math.floor(Date.now() / 1000)) {
   );
   return {
     schema: 1,
-    repositoryId: REPO_ID,
+    repositoryId,
     source: SNAPSHOT_SOURCE,
     observedAt: x.observedAt,
     queue,
@@ -248,7 +256,7 @@ function normalize(x, now = Math.floor(Date.now() / 1000)) {
     receipts: receiptCounts(x.receipts)
   };
 }
-function signedPayload(envelope, key, now) {
+function signedPayload(envelope, key, now, repositoryId) {
   assert(
     envelope?.schema === 1 &&
       typeof envelope.payload === "string" &&
@@ -264,7 +272,7 @@ function signedPayload(envelope, key, now) {
   );
   const pub = crypto.createPublicKey(key);
   assert(pub.asymmetricKeyType === "ed25519" && crypto.verify(null, payload, pub, signature));
-  return normalize(JSON.parse(payload.toString("utf8")), now);
+  return normalize(JSON.parse(payload.toString("utf8")), now, repositoryId);
 }
 function boundedFile(file, max) {
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
@@ -294,7 +302,8 @@ function report({ env = process.env, now = Math.floor(Date.now() / 1000), desire
     const snapshot = signedPayload(
       JSON.parse(boundedFile(env.CI_COORDINATOR_SNAPSHOT, 100000)),
       boundedFile(env.CI_COORDINATOR_PUBLIC_KEY, 8192),
-      now
+      now,
+      repositories.configured(env)?.repositoryId
     );
     if (now - snapshot.observedAt > MAX_AGE) return unavailable("stale");
     if (snapshot.schema === 2) {
@@ -352,4 +361,4 @@ async function observed(options = {}, load = () => require("./githubAppConfig").
     return report({ ...options, desired: { available: false, reason: "observer_desired_unavailable" } });
   }
 }
-module.exports = { normalize, signedPayload, report, observed, observerState, REPO_ID, MAX_AGE };
+module.exports = { normalize, signedPayload, report, observed, observerState, MAX_AGE };

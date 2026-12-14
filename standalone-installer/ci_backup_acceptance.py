@@ -51,9 +51,9 @@ def guarded_config(path: Path, env: dict) -> dict:
     required = {
         "GITHUB_ACTIONS": "true",
         "RUNNER_ENVIRONMENT": "github-hosted",
-        "GITHUB_REPOSITORY_ID": "1414460988",
+
     }
-    if (any(env.get(key) != value for key, value in required.items())
+    if (not re.fullmatch("[1-9][0-9]{0,15}", env.get("GITHUB_REPOSITORY_ID", "")) or any(env.get(key) != value for key, value in required.items())
             or env.get("GITHUB_REF") not in {
                 "refs/heads/feat/standalone-installer-core-dryrun",
                 "refs/heads/feat/standalone-complete-install",
@@ -75,7 +75,7 @@ def guarded_config(path: Path, env: dict) -> dict:
             set(config.get("services", {})) != {"app", "mongodb", "mongo-init", "redis"} or
             config.get("networks", {}).get("backend") != {"internal": True}):
         raise AcceptanceError("CI_DR_UNEXPECTED_COMPOSE")
-    if config["services"]["app"]["image"] != "quangit-pr310-ci:" + sha:
+    if config["services"]["app"]["image"] != "ismd5-pr310-ci:" + sha:
         raise AcceptanceError("CI_DR_WRONG_IMAGE")
     images = {key: config["services"][key]["image"] for key in ("app", "mongodb", "redis")}
     for service, upstream in (("mongodb", "mongo"), ("redis", "redis")):
@@ -102,7 +102,7 @@ def clone_config(config: dict, project: str, stage: Path, *, target=False) -> di
     result["networks"] = {"backend": {"internal": True}}
     for secret in result["secrets"].values():
         secret["file"] = str(stage / secret["file"])
-    result["services"]["mongo-init"]["volumes"] = [str(stage / "mongo-bootstrap.js") + ":/opt/quangit/mongo-bootstrap.js:ro"]
+    result["services"]["mongo-init"]["volumes"] = [str(stage / "mongo-bootstrap.js") + ":/opt/ismd5/mongo-bootstrap.js:ro"]
     if target:
         # A fresh target loads the restored RDB. An empty newly generated AOF
         # would otherwise take precedence over that snapshot.
@@ -129,7 +129,7 @@ def require_equal(source, restored, *, gate="logical_data"):
 
 
 def target_redis_volume(project: str) -> str:
-    if not re.fullmatch(r"quangit-dr-[a-f0-9]{12}", project):
+    if not re.fullmatch(r"ismd5-dr-[a-f0-9]{12}", project):
         raise AcceptanceError("CI_DR_TARGET_PROJECT_REJECTED")
     volume = project + "_redis_data"
     # Compose versions can omit unused volumes when only Mongo is selected.
@@ -197,7 +197,7 @@ class Project:
         result = docker("run", "--rm", "--network", self.name + "_backend",
                         "--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
                         "--env-file", str(stage / "secrets/app.env"),
-                        "-e", "QUANGIT_DISPOSABLE_CI=true", "-e", "CI_SOURCE_SHA=" + sha,
+                        "-e", "ISMD5_DISPOSABLE_CI=true", "-e", "CI_SOURCE_SHA=" + sha,
                         image, "node", "/app/standalone-installer/ci_dr_fixture.js", action)
         data = json.loads(result)
         if set(data) != {"mongo", "redis"}:
@@ -228,12 +228,12 @@ def run(path: Path):
     folder.mkdir(mode=0o700)  # no overwrite/reuse
     suffix = os.urandom(6).hex()
     sha = os.environ["SOURCE_SHA"]
-    image = "quangit-pr310-ci:" + sha
+    image = "ismd5-pr310-ci:" + sha
     projects = []
     try:
         source = Project("qit-ci-dr-src-" + suffix, clone_config(config, "qit-ci-dr-src-" + suffix, stage), folder)
         projects.append(source)
-        target = Project("quangit-dr-" + suffix, clone_config(config, "quangit-dr-" + suffix, stage, target=True), folder)
+        target = Project("ismd5-dr-" + suffix, clone_config(config, "ismd5-dr-" + suffix, stage, target=True), folder)
         projects.append(target)
         print("CI_DR_STAGE=source-start", flush=True)
         source.start()
@@ -241,14 +241,14 @@ def run(path: Path):
         identity = source.identities()
         print("CI_DR_STAGE=backup", flush=True)
         mongo = docker("exec", source.cid("mongodb"), "bash", "-ec",
-                       "exec mongodump" + MONGO_AUTH + " --db quangit --archive --gzip")
+                       "exec mongodump" + MONGO_AUTH + " --db ismd5 --archive --gzip")
         archive = folder / "mongo.archive.gz"
         archive.write_bytes(mongo)
         archive.chmod(0o600)
         if not mongo.startswith(b"\x1f\x8b"):
             raise AcceptanceError("CI_DR_INVALID_MONGO_ARCHIVE")
         docker("exec", source.cid("redis"), "sh", "-ec",
-               'REDISCLI_AUTH="$(cat /run/secrets/redis-password)" redis-cli --user quangit SAVE')
+               'REDISCLI_AUTH="$(cat /run/secrets/redis-password)" redis-cli --user ismd5 SAVE')
         rdb = folder / "redis.rdb"
         docker("cp", source.cid("redis") + ":/data/dump.rdb", str(rdb))
         rdb.chmod(0o600)
@@ -265,10 +265,10 @@ def run(path: Path):
                'test -z "$(ls -A /restore)"; cp /backup.rdb /restore/dump.rdb; chown redis:redis /restore/dump.rdb; chmod 600 /restore/dump.rdb')
         # Independent Mongo emptiness check before restore, using root auth.
         docker("exec", target.cid("mongodb"), "bash", "-ec",
-               'exec mongosh --quiet' + MONGO_AUTH + ' --eval \'if(db.getSiblingDB("quangit").getCollectionNames().length !== 0) quit(3)\'')
+               'exec mongosh --quiet' + MONGO_AUTH + ' --eval \'if(db.getSiblingDB("ismd5").getCollectionNames().length !== 0) quit(3)\'')
         print("CI_DR_STAGE=restore", flush=True)
         docker("exec", "-i", target.cid("mongodb"), "bash", "-ec",
-               "exec mongorestore" + MONGO_AUTH + " --nsInclude='quangit.*' --archive --gzip", stdin=archive.read_bytes())
+               "exec mongorestore" + MONGO_AUTH + " --nsInclude='ismd5.*' --archive --gzip", stdin=archive.read_bytes())
         target.compose("up", "-d", "--no-deps", "redis")
         target.healthy("redis")
         require_equal(before, target.snapshot("snapshot", stage, image, sha), gate="restored_data")
@@ -294,7 +294,7 @@ def run(path: Path):
         require_equal(target_identity["volumes"], target.identities()["volumes"], gate="target_volumes")
         require_equal(before, source.snapshot("snapshot", stage, image, sha), gate="source_data")
         require_equal(identity, source.identities(), gate="source_identity")
-        print("QUANGIT_CI_BACKUP_RESTORE_PASS=" + json.dumps({
+        print("ISMD5_CI_BACKUP_RESTORE_PASS=" + json.dumps({
             "sourceSha": sha, "mongoArchiveSha256": hashlib.sha256(mongo).hexdigest(),
             "redisArchiveSha256": hashlib.sha256(rdb.read_bytes()).hexdigest(),
             "logicalDataMatched": True, "indexesMatched": True,

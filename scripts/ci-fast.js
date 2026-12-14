@@ -6,7 +6,7 @@ const { execFileSync, spawnSync } = require("child_process");
 const root = path.resolve(__dirname, "..");
 const baseSha = process.env.CI_BASE_SHA || process.argv[2] || "origin/main";
 const headSha = process.env.CI_HEAD_SHA || process.argv[3] || "HEAD";
-const { QUANGIT_EDITOR_REQUIRE_TESTS: requireEditorTests, ...childEnv } = process.env;
+const { ISMD5_EDITOR_REQUIRE_TESTS: requireEditorTests, ...childEnv } = process.env;
 const editorRequiresTests = requireEditorTests === "1";
 
 function run(command, args, label) {
@@ -20,7 +20,7 @@ function run(command, args, label) {
 }
 
 function runTests(command, args, label) {
-  if (process.env.QUANGIT_EDITOR_CHECK_PHASES === "1") process.stdout.write("QUANGIT_EDITOR_CHECK_PHASE tests\n");
+  if (process.env.ISMD5_EDITOR_CHECK_PHASES === "1") process.stdout.write("ISMD5_EDITOR_CHECK_PHASE tests\n");
   run(command, args, label);
 }
 

@@ -11,7 +11,7 @@ const sha = "a".repeat(40);
 const digest = "sha256:" + "b".repeat(64);
 const oldId = "sha256:" + "1".repeat(64);
 const newId = "sha256:" + "2".repeat(64);
-const release = { sha, digest, repository: "isbase64/myapp" };
+const release = { sha, digest, repository: "example-dev/widget" };
 const validProof = {
   sha,
   digest,
@@ -81,7 +81,7 @@ function harness(opts = {}) {
     pullVerifiedDigest: step("pullVerifiedDigest", {
       id: newId,
       revision: sha,
-      source: "https://github.com/isbase64/myapp",
+      source: "https://github.com/example-dev/widget",
       platform: "linux/amd64"
     }),
     measureDockerCapacity: step("measureDockerCapacity", {

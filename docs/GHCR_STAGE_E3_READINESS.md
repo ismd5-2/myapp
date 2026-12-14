@@ -12,7 +12,7 @@ sha256:f46fc75f9b6507ba8006dca05d89bfeb1c64acd363b7422b527ef36929644b9f
 
 Independent release evidence consumer 42351161310 succeeded.
 Its non-expired certificate artifact ID is 13565277601; certificate
-name quangit-ghcr-independent-b8eed9f9ed3a18f30abdd937ce1e0485be9911ae.
+name ismd5-ghcr-independent-b8eed9f9ed3a18f30abdd937ce1e0485be9911ae.
 
 ## Actual VPS1 checks
 

@@ -39,7 +39,7 @@ function editorTools(string $id, string $action, string $input): array {
         try {
             // Start is idempotent: never reuse an existing runtime with another snapshot.
             if (is_dir($dir)) throw new RuntimeException('publish_busy');
-            $running = trim(editorCommand(['docker', 'ps', '-q', '--filter', 'label=quangit.editor.tools=1'], APP_DIR));
+            $running = trim(editorCommand(['docker', 'ps', '-q', '--filter', 'label=ismd5.editor.tools=1'], APP_DIR));
             if ($running !== '' && count(explode("\n", $running)) >= 2) throw new RuntimeException('publish_busy');
             mkdir($dir, 0755);
             foreach ($files as $file) {
@@ -52,7 +52,7 @@ function editorTools(string $id, string $action, string $input): array {
             $image = editorCommand(['docker', 'inspect', '--format', '{{.Image}}', $app], APP_DIR);
             if (!preg_match('/^sha256:[a-f0-9]{64}$/D', $image)) throw new RuntimeException('publish_command');
             editorCommand(['docker', 'run', '-d', '--rm', '--init', '--name', $name,
-                '--label', 'quangit.editor.tools=1', '--network=none', '--read-only', '--user=1000:1000',
+                '--label', 'ismd5.editor.tools=1', '--network=none', '--read-only', '--user=1000:1000',
                 '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pids-limit=64',
                 '--memory=384m', '--cpus=0.5', '--log-driver=none',
                 '--tmpfs', '/workspace:rw,exec,nosuid,nodev,size=128m,uid=1000,gid=1000',

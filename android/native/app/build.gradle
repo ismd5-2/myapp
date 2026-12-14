@@ -10,8 +10,11 @@ android {
         applicationId 'com.ismd5.app'
         minSdk 24
         targetSdk 36
-        versionCode 15
-        versionName '0.6.0-Morphe'
+        versionCode 16
+        versionName '0.6.1-Morphe'
+        manifestPlaceholders = [siteHost: rootProject.siteHost]
+        buildConfigField 'String', 'SITE_HOST', '"' + rootProject.siteHost + '"'
+        buildConfigField 'String', 'UPDATE_ORIGIN', '"https://' + rootProject.updateHost + '"'
     }
     // Optional preserved key selected by the VPS2 build helper; never create a replacement key.
     if (System.getenv('NATIVE_KEYSTORE_FILE')) {
@@ -25,7 +28,7 @@ android {
         }
     }
     buildTypes { debug {} }
-    buildFeatures { compose true }
+    buildFeatures { compose true; buildConfig true }
     testOptions {
         unitTests.includeAndroidResources = true
         unitTests.returnDefaultValues = true

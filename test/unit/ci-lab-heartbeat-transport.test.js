@@ -1,4 +1,5 @@
 "use strict";
+require("../helpers/repository-env");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   fs = require("node:fs"),
@@ -18,7 +19,7 @@ function fixture(t) {
   const key = generateKeyPairSync("ed25519").privateKey;
   const config = {
     schema: 1,
-    repositoryId: 1414460988,
+    repositoryId: 78102345,
     labId: "lab1",
     heartbeatPublicKey: h.keyDer(key),
     observerPublicKey: h.keyDer(generateKeyPairSync("ed25519").privateKey),

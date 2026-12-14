@@ -69,7 +69,7 @@ fresh matrix is still pending; older-SHA results remain historical evidence.
 ## Standalone native SELinux compilation — 2026-11-05
 
 Real Alma9+aaPanel recovery testing obtained its CA certificate, then exposed
-checkmodule's required output-basename match: module quangit_standalone cannot
+checkmodule's required output-basename match: module ismd5_standalone cannot
 be compiled as policy.mod. Match the .te/.mod/.pp filenames and add a real
 native compilation gate on the disposable CI runner, without loading any host
 policy. Regression tests preserve the one-port allow rule and reject failed
@@ -211,7 +211,7 @@ and live lab upgrade remain pending; retain original failed disks and data.
 ## 0.17.0-preview — 2026-11-04
 
 - Upgrade strictly guarded Draft PR branch-only Docker preview from build-only to **local-runner-only** real app integration: Buildx `load:true`, `push:false`, exact SHA local tag, no artifact and no registry publication.
-- Run the actual `deploy_engine` generator to create a private CI Compose project, MongoDB/Redis pinned digest startup, `mongo-init` and QuangIT app `/api/system/ready` over localhost. Both CI networks internal, database ports private, restart disabled and targeted cleanup. PR #310 remains Draft/unmerged.
+- Run the actual `deploy_engine` generator to create a private CI Compose project, MongoDB/Redis pinned digest startup, `mongo-init` and ISMD5 app `/api/system/ready` over localhost. Both CI networks internal, database ports private, restart disabled and targeted cleanup. PR #310 remains Draft/unmerged.
 - This change has **not yet established success of the real runtime integration step** until the exact-head GitHub run passes. Existing `quangpro` lab containers and 3 volumes retained unchanged. External OCI provenance, signed release, production, HTTPS and backup/restore gates remain pending.
 
 ## 0.17.1-lab-migrationfix — 2026-11-04

@@ -189,7 +189,7 @@ function render(kind, variables = {}, override = null) {
     subject: base.subjects?.[selectedLanguage] || base.subject,
     body: base.bodies?.[selectedLanguage] || base.body
   };
-  const values = { appName: String(config.get("app_name", process.env.APP_NAME || "Application")), ...variables };
+  const values = { appName: String(config.get("app_name", process.env.APP_NAME || "ISMD5")), ...variables };
   const replace = value => value.replace(/\{\{([a-zA-Z]+)\}\}/g, (_, field) => String(values[field] ?? ""));
   const subject = replace(template.subject).replace(/[\r\n]/g, " ");
   const link = String(values.link || "");

@@ -22,7 +22,7 @@ import oci_release as oci
 import release_candidate as rc
 
 REPO = oci.REPO
-KIND = "quangit-standalone-publisher-v2"
+KIND = "ismd5-standalone-publisher-v2"
 CANDIDATE_FILES = frozenset(("statement.json", "release.zip", "image-receipt.json", "SHA256SUMS"))
 SEALED_FILES = CANDIDATE_FILES | {"publisher.sig", "publisher-public.pem", "seal-report.json"}
 CHUNK = 1024 * 1024
@@ -135,6 +135,8 @@ def validated_receipt(receipt: dict, commit: str, images: dict, hashes_actual: d
 def expected_statement(bundle: Path, receipt_path: Path, source: Path, commit: str) -> dict:
     if not rc.COMMIT_RE.fullmatch(commit):
         raise PublisherError("Exact source commit must be 40 lowercase hex")
+    if not oci.REPO_ID.fullmatch(oci.REPOSITORY_ID):
+        raise PublisherError("GitHub repository identity unavailable")
     evidence = rc.verified_bundle(bundle, commit)
     if set(evidence["registryImages"]) != set(rc.IMAGES):
         raise PublisherError("Three image digests are required")
@@ -144,6 +146,12 @@ def expected_statement(bundle: Path, receipt_path: Path, source: Path, commit: s
     if not images["mongodb"].startswith("docker.io/library/mongo@sha256:") or not images["redis"].startswith("docker.io/library/redis@sha256:"):
         raise PublisherError("MongoDB and Redis must use approved upstream image names")
     rc.source_evidence(source, REPO, commit)
+    # The publisher authenticates a bounded first-parent history from its
+    # verified checkout. Private installations need no GitHub credentials.
+    history = rc.run(["git", "--no-replace-objects", "-C", str(source), "rev-list",
+                      "--first-parent", "--max-count=513", commit]).decode("ascii").splitlines()
+    if not history or history[0] != commit or any(not rc.COMMIT_RE.fullmatch(sha) for sha in history):
+        raise PublisherError("Invalid source history")
     source_checksums = {}
     for name in oci.REQUIRED_SOURCES:
         file = source / name
@@ -168,8 +176,8 @@ def expected_statement(bundle: Path, receipt_path: Path, source: Path, commit: s
     if extra and extra["appManifestSha256"] != images["app"].rsplit(":", 1)[-1]:
         raise PublisherError("App manifest bytes do not match the attested image digest")
     return {
-        "schemaVersion": 2, "kind": KIND, "repository": REPO,
-        "commit": commit, "version": evidence["version"],
+        "schemaVersion": 2, "kind": KIND, "repository": REPO, "repositoryId": oci.REPOSITORY_ID,
+        "commit": commit, "version": evidence["version"], "firstParentHistory": history[1:],
         "zipSha256": evidence["zipSha256"],
         "zipManifestSha256": evidence["zipManifestSha256"],
         "imageReceiptSha256": rc.sha_file(receipt_path),
@@ -281,7 +289,7 @@ def verify_oci(statement: dict, *, evidence: Path | None = None, gh_binary="gh")
             raise PublisherError("Sigstore release requires both portable provenance bundles")
         import online_install
         try:
-            with tempfile.TemporaryDirectory(prefix="quangit-publisher-verifier-") as cache:
+            with tempfile.TemporaryDirectory(prefix="ismd5-publisher-verifier-") as cache:
                 verifier = gh_binary if gh_binary != "gh" else online_install.cosign_verifier(Path(cache))
                 online_install.verify_portable_provenance(statement, evidence, verifier=verifier)
         except online_install.InstallError as error:

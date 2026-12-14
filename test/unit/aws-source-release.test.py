@@ -22,7 +22,8 @@ OLD_IMAGE = "sha256:" + "d" * 64
 
 # The release coordinator derives its repository from the environment (never a
 # hardcoded transfer-specific owner); give the fixture a valid one.
-os.environ.setdefault("UPDATE_GITHUB_REPOSITORY", "issha4/myapp")
+os.environ["UPDATE_GITHUB_REPOSITORY"] = "previous-user/widget"
+os.environ["UPDATE_GITHUB_REPOSITORY_ID"] = "78102345"
 
 
 def fixture():
@@ -34,9 +35,9 @@ def fixture():
             service["environment"][key] = "synthetic-value"
         volumes = []
         for mount in service.get("volumes", []):
-            for variable, value in (("QUANGIT_APP_ROOT", "/www/wwwroot/quangit.pro"),
-                                    ("QUANGIT_UPDATE_KEY_FILE", "/www/server/app-update/id_ed25519"),
-                                    ("QUANGIT_MONGO_INIT_FILE", release.MONGO_INIT)):
+            for variable, value in (("ISMD5_APP_ROOT", "/www/wwwroot/quangit.pro"),
+                                    ("ISMD5_UPDATE_KEY_FILE", "/www/server/app-update/id_ed25519"),
+                                    ("ISMD5_MONGO_INIT_FILE", release.MONGO_INIT)):
                 mount = mount.replace("${" + variable + ":?required}", value)
             volumes.append(mount)
         service["volumes"] = volumes
@@ -101,7 +102,7 @@ class SourceReleaseTests(unittest.TestCase):
         runtime = release.Production(NEW)
         container = "e" * 64
         state = {"Id": container, "State": {"Health": {"Status": "healthy"}},
-                 "Config": {"Labels": {"com.quangit.private-readiness": "1"}}}
+                 "Config": {"Labels": {"com.ismd5.private-readiness": "1"}}}
         with patch.object(runtime, "command", side_effect=[json.dumps([state]), release.Blocked("socket_failed")]) as run:
             with self.assertRaisesRegex(release.Blocked, "socket_failed"):
                 runtime.ready("app", NEW)
@@ -132,7 +133,7 @@ class SourceReleaseTests(unittest.TestCase):
             runtime = release.Production(OLD)
             runtime.public_recovery_source = NEW
             journal = {"sha": OLD}
-            expected_env = {"QUANGIT_PUBLIC_RECOVERY_TARGET": OLD, "QUANGIT_PUBLIC_RECOVERY_SOURCE": NEW}
+            expected_env = {"ISMD5_PUBLIC_RECOVERY_TARGET": OLD, "ISMD5_PUBLIC_RECOVERY_SOURCE": NEW}
             def fleet_end(*args, **kwargs):
                 self.assertEqual(args, ("php", str(release.FLEET), "--release", "end"))
                 self.assertEqual(kwargs["extra_env"], expected_env)
@@ -158,8 +159,8 @@ class SourceReleaseTests(unittest.TestCase):
             helper.write_bytes(b"previous verifier")
             helper.chmod(0o600)
             candidate.write_bytes(b"verified candidate")
-            env = {"UPDATE_GITHUB_REPOSITORY": "ismd5-2/myapp",
-                   "QUANGIT_DEPLOY_WORKFLOW": "1", "QUANGIT_CI_VERIFIED_SHA": NEW}
+            env = {"UPDATE_GITHUB_REPOSITORY": "sample-team/widget",
+                   "ISMD5_DEPLOY_WORKFLOW": "1", "ISMD5_CI_VERIFIED_SHA": NEW}
             with patch.dict(os.environ, env), patch.object(release, "HOST_UPDATE", helper.parent), \
                     patch.object(release, "ROOT", directory):
                 runtime = release.Production(NEW)
@@ -177,7 +178,7 @@ class SourceReleaseTests(unittest.TestCase):
                         runtime.stage_public_ci_verifier(stack)
                         stack.pop_all()
                     self.assertEqual(helper.read_bytes(), b"verified candidate")
-                with patch.dict(os.environ, {"QUANGIT_CI_VERIFIED_SHA": OLD}), ExitStack() as stack:
+                with patch.dict(os.environ, {"ISMD5_CI_VERIFIED_SHA": OLD}), ExitStack() as stack:
                     with self.assertRaisesRegex(release.Blocked, "public_source_context_rejected"):
                         runtime.stage_public_ci_verifier(stack)
 
@@ -311,10 +312,10 @@ class SourceReleaseTests(unittest.TestCase):
                 self.assertTrue(run.call_args.kwargs["check"])
 
     def test_local_subprocess_does_not_inherit_forced_ssh_command(self):
-        with patch.dict(os.environ, {"SSH_ORIGINAL_COMMAND": "editor-apply fixture", "QUANGIT_CHILD_FIXTURE": "kept"}):
+        with patch.dict(os.environ, {"SSH_ORIGINAL_COMMAND": "editor-apply fixture", "ISMD5_CHILD_FIXTURE": "kept"}):
             output = release.Production(NEW).command(
                 sys.executable, "-c",
-                "import os; print('SSH_ORIGINAL_COMMAND' in os.environ, os.environ['QUANGIT_CHILD_FIXTURE'])",
+                "import os; print('SSH_ORIGINAL_COMMAND' in os.environ, os.environ['ISMD5_CHILD_FIXTURE'])",
             )
             self.assertEqual(output, "False kept")
             self.assertEqual(os.environ["SSH_ORIGINAL_COMMAND"], "editor-apply fixture")
@@ -382,6 +383,29 @@ class SourceReleaseTests(unittest.TestCase):
         raw["services"]["vps-manager"]["volumes"].append(template.OBSERVATION_MOUNT)
         with self.assertRaisesRegex(Exception, "unknown or unsafe production bind target"):
             release.contract(raw, blueprint)
+
+    def test_legacy_overlays_are_recognized_as_complete_sets_but_never_rewritten(self):
+        raw, blueprint = fixture()
+        template = release.module("production-compose-template")
+        app = raw["services"]["app"]
+        app["environment"].update(template.OBSERVATION_ENV)
+        app["environment"].update({template.CRAWLER_SOCKET_KEY: template.CRAWLER_SOCKET,
+                                   template.CRAWLER_USERS_KEY: "a" * 24})
+        app["volumes"].extend([template.OBSERVATION_MOUNT, template.CRAWLER_CONTROL_MOUNT])
+        for name in template.TASK_JOURNAL_SERVICES:
+            service = raw["services"][name]
+            service["environment"].update(template.TASK_JOURNAL_ENV)
+            service["volumes"].extend(template.TASK_JOURNAL_MOUNTS)
+        old = json.loads(json.dumps(raw).replace("/ismd5-", "/quangit-"))
+        original = copy.deepcopy(old)
+        release.contract(old, blueprint)
+        release.scope(old, release.candidate(old, IMAGE), IMAGE)
+        self.assertEqual(original, old)
+        for service, field in (("app", "volumes"), ("vps-manager", "environment")):
+            inconsistent = copy.deepcopy(old)
+            inconsistent["services"][service][field] = raw["services"][service][field]
+            with self.assertRaisesRegex(Exception, "mixed or incomplete legacy overlay"):
+                release.contract(inconsistent, blueprint)
 
     def test_task_journal_overlay_requires_both_writers_and_exact_mounts(self):
         raw, blueprint = fixture()
@@ -474,7 +498,7 @@ class SourceReleaseTests(unittest.TestCase):
         self.assertEqual(raw, fixture()[0])
 
     def test_mutable_image_is_rejected(self):
-        for value in ("latest", "mongo:8", "sha256:abc", "ghcr.io/isbase64/myapp:main"):
+        for value in ("latest", "mongo:8", "sha256:abc", "ghcr.io/example-dev/widget:main"):
             with self.subTest(value=value), self.assertRaises(release.Blocked):
                 release.candidate(fixture()[0], value)
 
@@ -559,6 +583,21 @@ class SourceReleaseTests(unittest.TestCase):
         runtime.start("app")
         self.assertEqual(calls, [("up", "-d", "--no-deps", "--no-build", "--pull", "never", "app")])
 
+    def test_existing_timer_does_not_gain_a_second_schedule(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(release, "APP", ROOT), patch.object(
+            release, "HOST_UPDATE", Path(temporary)), patch.object(release, "SYSTEMD_DIR", Path(temporary) / "systemd"):
+            release.SYSTEMD_DIR.mkdir()
+            timer = release.SYSTEMD_DIR / "quangit-profile-cleanup.timer"
+            timer.touch()
+            runtime = release.Production(NEW)
+            runtime.git = lambda *args: NEW
+            runtime.restart_watch = lambda: None
+            runtime.command = lambda *args, **kwargs: json.dumps({"version": 1, "status": "provisioned"})
+            for _ in range(2):
+                runtime.install_helpers()
+                self.assertEqual(list(release.SYSTEMD_DIR.glob("*.timer")), [timer])
+                self.assertIn("Unit=quangit-profile-cleanup.service", timer.read_text())
+
     def test_host_helper_install_is_bound_to_checked_out_release_and_private(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(release, "APP", ROOT), patch.object(release, "HOST_UPDATE", Path(temporary)), patch.object(release, "SYSTEMD_DIR", Path(temporary) / "systemd"):
             (Path(temporary) / "systemd").mkdir()
@@ -570,8 +609,8 @@ class SourceReleaseTests(unittest.TestCase):
             runtime.install_helpers()
             self.assertEqual(calls, [("/usr/bin/python3", str(Path(temporary) / "nginx-manager-host.py"), "--provision"),
                                      ("systemctl", "daemon-reload"),
-                                     ("systemctl", "enable", "--now", "quangit-profile-cleanup.timer")])
-            for unit in ("quangit-profile-cleanup.service", "quangit-profile-cleanup.timer"):
+                                     ("systemctl", "enable", "--now", "ismd5-profile-cleanup.timer")])
+            for unit in ("ismd5-profile-cleanup.service", "ismd5-profile-cleanup.timer"):
                 installed = Path(temporary) / "systemd" / unit
                 self.assertEqual(installed.read_bytes(), (ROOT / "scripts" / unit).read_bytes())
                 self.assertEqual(installed.stat().st_mode & 0o777, 0o644)
@@ -704,10 +743,10 @@ class SourceReleaseTests(unittest.TestCase):
     def semantics_fixture(self):
         expected = {"command": ["node", "server.js"], "environment": {"JWT_SECRET": "keep-private"},
                     "networks": {"default": {}}, "ports": [{"target": 3000, "published": "3000", "host_ip": "127.0.0.1"}]}
-        resolved = {"services": {"app": expected}, "networks": {"default": {"name": "quangitpro_default"}}}
+        resolved = {"services": {"app": expected}, "networks": {"default": {"name": "ismd5pro_default"}}}
         states = {"app": {"Config": {"Cmd": ["node", "server.js"], "Env": ["JWT_SECRET=keep-private"]},
                           "HostConfig": {"PortBindings": {"3000/tcp": [{"HostIp": "127.0.0.1", "HostPort": "3000"}]}},
-                          "NetworkSettings": {"Networks": {"quangitpro_default": {}}}}}
+                          "NetworkSettings": {"Networks": {"ismd5pro_default": {}}}}}
         return resolved, states
 
     def test_actual_runtime_semantics_match_without_logging_secrets(self):

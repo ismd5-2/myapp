@@ -38,7 +38,7 @@ def require_disposable_runner():
     production = Path("/www/wwwroot/quangit.pro")
     if (os.geteuid() != 0 or os.environ.get("GITHUB_ACTIONS") != "true"
             or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"
-            or os.environ.get("QUANGIT_RECOVERY_DOCKER_LAB") != "1"
+            or os.environ.get("ISMD5_RECOVERY_DOCKER_LAB") != "1"
             or production.exists() or production.is_symlink()):
         raise RuntimeError("disposable_github_hosted_lab_required")
 
@@ -230,9 +230,9 @@ def main():
     if run("git", "-C", str(source), "rev-parse", "HEAD") != expected:
         raise RuntimeError("lab_checkout_sha_mismatch")
     provision_runner_disk()
-    os.environ["UPDATE_GITHUB_REPOSITORY"] = "issbase64/myapp"
+    os.environ["UPDATE_GITHUB_REPOSITORY"] = "sample-lab/widget"
     project = "qitrecovery" + uuid.uuid4().hex[:12]
-    directory = Path(tempfile.mkdtemp(prefix="quangit-recovery-lab-", dir="/var/lib"))
+    directory = Path(tempfile.mkdtemp(prefix="ismd5-recovery-lab-", dir="/var/lib"))
     os.chmod(directory, 0o700)
     clone = directory / "source"
     host = load("recovery_lab_host", source / "scripts/backup-recovery-host.py")
@@ -282,8 +282,8 @@ def main():
         tags.append(tag)
         run("docker", "build", "--build-arg", "RELEASE_SHA=" + sha,
             "--label", "org.opencontainers.image.revision=" + sha,
-            "--label", "org.opencontainers.image.source=https://github.com/issbase64/myapp",
-            "--label", "io.quangit.lab=" + project + "-" + suffix, "-t", tag, str(context), timeout=1800)
+            "--label", "org.opencontainers.image.source=https://github.com/sample-lab/widget",
+            "--label", "io.ismd5.lab=" + project + "-" + suffix, "-t", tag, str(context), timeout=1800)
         shutil.rmtree(context)
         archive.unlink()
         return json.loads(run("docker", "image", "inspect", tag))[0]["Id"]
@@ -308,7 +308,7 @@ def main():
 
         env = {"APP_NAME": "Recovery isolated lab", "APP_URL": "https://recovery-lab.invalid",
             "HOST": "0.0.0.0", "PORT": "3000", "NODE_ENV": "production",
-            "MONGO_URI": "mongodb://mongodb:27017/quangit?replicaSet=app-rs",
+            "MONGO_URI": "mongodb://mongodb:27017/ismd5?replicaSet=app-rs",
             "REDIS_URL": "redis://redis:6379", "REDIS_PREFIX": project + ":",
             "JWT_SECRET": secrets.token_hex(32), "TOTP_ENCRYPTION_KEY": secrets.token_hex(32),
             "BACKUP_ENCRYPTION_KEY": secrets.token_hex(32), "CACHE_DRIVER": "redis",
@@ -427,7 +427,7 @@ def main():
         # Use the normalized point for the later real pruned-image rebuild, so
         # the host's independent Git and image inventory checks must also pass.
         github_archive = directory / "github-source.tar.gz"
-        git("archive", "--format=tar.gz", "--prefix=myapp-" + target + "/",
+        git("archive", "--format=tar.gz", "--prefix=widget-" + target + "/",
             "--output=" + str(github_archive), target)
         run("docker", "cp", str(github_archive), project + "-app-1:/tmp/lab-github-source.tar.gz")
         snapshot = js('const fs=require("fs"),p=require("path"),api=require("./services/backup");'
@@ -584,7 +584,7 @@ def main():
         (protocol_context / "Dockerfile").write_text(
             "FROM " + project + ":b\nCOPY old-protocol.js /app/scripts/backup-recovery.js\n")
         (protocol_context / "old-protocol.js").write_text(
-            'console.log("BACKUP_RECOVERY_RESULT "+JSON.stringify({protocol:"quangit-backup-recovery",'
+            'console.log("BACKUP_RECOVERY_RESULT "+JSON.stringify({protocol:"ismd5-backup-recovery",'
             'version:2,frozenInput:true,frozenCheckpoint:true}));\n')
         old_protocol_tag = project + ":old-protocol"
         tags.append(old_protocol_tag)
@@ -853,7 +853,7 @@ def main():
             subprocess.run(["docker", "compose", "-p", project, "-f", str(release.COMPOSE),
                             "--profile", "cutover", "--profile", "worker", "down", "--volumes", "--remove-orphans"],
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
-        for tag in tags + ["quangit-recovery:" + expected]:
+        for tag in tags + ["ismd5-recovery:" + expected]:
             subprocess.run(["docker", "image", "rm", tag], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         if run("docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=" + project):
             raise RuntimeError("lab_container_cleanup_failed")

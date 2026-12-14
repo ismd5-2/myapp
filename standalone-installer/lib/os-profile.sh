@@ -22,7 +22,7 @@ detect_selinux() {
   SELINUX_MODE=unknown
   if [[ $TEST_MODE == true ]]; then
     local fixture
-    fixture="$(host_path /tmp/quangit-installer-fixture/selinux)"
+    fixture="$(host_path /tmp/ismd5-installer-fixture/selinux)"
     if [[ -f $fixture ]]; then
       SELINUX_MODE="$(cat -- "$fixture")"
     elif [[ $OS_ID == almalinux ]]; then

@@ -9,18 +9,17 @@ const { createHash } = require("node:crypto");
 const receipts = require("./ci-admission-receipts.cjs");
 const shadow = require("./ci-admission-shadow.cjs");
 const required = require("./ci-required-suites.cjs");
-const REPO = "issrsa/myapp";
-const REPO_ID = 1414460988;
-const OWNER_ID = 361655344;
-const GH = "/opt/quangit-ci/toolchains/gh/bin/gh";
+const { matchesIdentity, repositoryContext } = require("./ci-repository.cjs");
+const { repository: REPO, repositoryId: REPO_ID, ownerId: OWNER_ID } = repositoryContext();
+const GH = "/opt/ismd5-ci/toolchains/gh/bin/gh";
 const GH_SHA256 = "8b9e0e460b7373a42296b83d2683b12af7f2c6e0c7007d01252fc066acbf83cb";
 const CUTOVER_BRANCH = "ci/joint-ci-ldr-candidate";
 const CUTOVER_FLAGS = [
-  "QUANGIT_LAB_DR_READY",
-  "QUANGIT_ADMISSION_RUNNER_READY",
-  "QUANGIT_ADMISSION_SHADOW_READY",
-  "QUANGIT_UI_LAB_READY",
-  "QUANGIT_ISOLATED_FULL_CI_READY"
+  "ISMD5_LAB_DR_READY",
+  "ISMD5_ADMISSION_RUNNER_READY",
+  "ISMD5_ADMISSION_SHADOW_READY",
+  "ISMD5_UI_LAB_READY",
+  "ISMD5_ISOLATED_FULL_CI_READY"
 ];
 const SHA = /^[a-f0-9]{40}$/;
 
@@ -68,14 +67,7 @@ function stateDirectory(dir, checkDatabase = true) {
   return dir;
 }
 function canonicalIdentity(row) {
-  if (
-    row?.id !== REPO_ID ||
-    row?.private !== true ||
-    row?.full_name !== REPO ||
-    row?.default_branch !== "main" ||
-    row?.owner?.id !== OWNER_ID
-  )
-    throw Error("canonical private repository required");
+  if (!REPO || !matchesIdentity(row, REPO)) throw Error("verified repository required");
   return row;
 }
 function verifyGh() {
@@ -181,6 +173,7 @@ function verifyAccess(api) {
   const prs = api("pulls?state=open&per_page=1");
   if (!Array.isArray(prs) || prs.length > 1) throw Error("PR catalog unavailable");
   return {
+    matchesIdentity,
     repository: REPO,
     repositoryId: REPO_ID,
     ownerId: OWNER_ID,
@@ -239,7 +232,9 @@ function cutoverPreflight(api, expectedMain, expectedCandidate) {
     })
   );
 
-  const prs = api("pulls?state=open&base=main&head=" + encodeURIComponent("issrsa:" + CUTOVER_BRANCH) + "&per_page=2");
+  const prs = api(
+    "pulls?state=open&base=main&head=" + encodeURIComponent(REPO.split("/")[0] + ":" + CUTOVER_BRANCH) + "&per_page=2"
+  );
   if (!Array.isArray(prs) || prs.length > 1) throw Error("candidate PR catalog ambiguous");
   const pr = prs[0];
   if (
@@ -260,6 +255,7 @@ function cutoverPreflight(api, expectedMain, expectedCandidate) {
   ref("main", expectedMain);
   return {
     schema: 1,
+    matchesIdentity,
     repository: REPO,
     repositoryId: REPO_ID,
     observedAt: new Date().toISOString(),
@@ -303,7 +299,7 @@ function main() {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      "state-dir": { type: "string", default: "/var/lib/quangit-ci-admission/receipts" },
+      "state-dir": { type: "string", default: "/var/lib/ismd5-ci-admission/receipts" },
       "credential-file": { type: "string" },
       "event-file": { type: "string" },
       "expected-main": { type: "string" },

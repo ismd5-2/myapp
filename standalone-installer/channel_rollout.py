@@ -26,8 +26,8 @@ import release_publisher
 from install_update import atomic_write
 from runtime_probe import accepted, readiness_summary
 
-REPO = "ismd5-2/myapp"
-REPOSITORY_ID = 1414460988
+REPO = online_install.REPOSITORY
+REPOSITORY_ID = int(online_install.REPOSITORY_ID) if online_install.REPO_ID.fullmatch(online_install.REPOSITORY_ID) else None
 REQUEST = "standalone-main-release.yml"
 RELEASE = "standalone-image-release.yml"
 HOSTS = ("lab.quangit.pro", "test.quangit.pro")
@@ -50,6 +50,8 @@ def api(path):
 
 
 def current_main():
+    if not online_install.REPO_SLUG.fullmatch(REPO) or not REPOSITORY_ID:
+        raise RolloutError("Verified GitHub repository context required")
     repository = api("")
     if repository.get("id") != REPOSITORY_ID or repository.get("full_name") != REPO:
         raise RolloutError("Unexpected canonical repository")
@@ -238,7 +240,7 @@ def stage_release(args):
         work = Path(temp)
         artifacts = work / "artifacts"
         gh("run", "download", str(build["id"]), "--repo", REPO, "--name",
-           f"quangit-standalone-image-receipt-{sha}", "--dir", str(artifacts))
+           f"ismd5-standalone-image-receipt-{sha}", "--dir", str(artifacts))
         candidate_dir, sealed = work / "candidate", work / "sealed"
         release_publisher.prepare(artifacts / "release.zip", artifacts / "image-receipt.json", args.source, sha, candidate_dir)
         signature = work / "publisher.sig"
@@ -273,7 +275,7 @@ def stage_release(args):
 
 def candidate(args, sha, directory):
     completed_build(sha)
-    online_install.BASE_URL = f"https://{args.distribution_host}/quangit-installer"
+    online_install.BASE_URL = f"https://{args.distribution_host}/ismd5-installer"
     verified, _ = online_install.verified_release(directory, sha)
     if verified.get("repository") != REPO or verified.get("commit") != sha:
         raise RolloutError("Signed candidate differs from current main")
@@ -335,7 +337,7 @@ def activate(args):
     previous = channel.read_bytes() if channel.exists() else None
     if previous is not None:
         atomic_write(args.lock.parent / "previous-latest.json", previous)
-    value = {"schemaVersion": 1, "status": "ready", "commit": sha}
+    value = {"schemaVersion": 1, "status": "ready", "commit": sha, "repository": REPO}
     atomic_write(channel, (json.dumps(value, sort_keys=True) + "\n").encode(), 0o644)
     return {"status": "channel-activated", "commit": sha, "evidenceRun": request}
 
@@ -402,7 +404,7 @@ def export_cloud(args):
         # directories. Publish assets first, then deploy the Pages directory.
         def write(output):
             pages = output / "pages"
-            client = pages / "quangit-installer"
+            client = pages / "ismd5-installer"
             assets = output / f"standalone-{sha}"
             client.mkdir(parents=True)
             assets.mkdir()
@@ -411,7 +413,7 @@ def export_cloud(args):
             (client / "latest.json").write_text(json.dumps(active, sort_keys=True) + "\n")
             (pages / "_headers").write_text(
                 "/install.sh\n  Cache-Control: no-store\n"
-                "/quangit-installer/*\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n"
+                "/ismd5-installer/*\n  Cache-Control: no-store\n  X-Content-Type-Options: nosniff\n"
             )
             for name in online_install.RELEASE_FILES:
                 shutil.copyfile(work / name, assets / name)

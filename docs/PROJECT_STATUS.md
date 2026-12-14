@@ -1,3 +1,9 @@
+## GitHub App và tên mặc định ISMD5 · 1.109.0 · 13/12/2026
+
+Đã chuyển nguồn repo sang GitHub App, ngữ cảnh Actions hoặc metadata phát hành đã xác minh. Thử cục bộ qua HTTP, Chromium và GitHub API mô phỏng với hai visibility, owner cá nhân và tổ chức, đổi tên, chuyển owner, đổi ID, thiếu quyền và mất kết nối. Kiểm tra bản cài mới và khả năng đọc dữ liệu cũ theo [hướng dẫn nâng cấp](ISMD5_REPOSITORY.md).
+
+Chưa xác nhận trên installation GitHub thật hoặc triển khai production cho phiên bản này. Giữ các miền đang vận hành và bằng chứng lịch sử đến khi có đợt chuyển đổi riêng.
+
 ## Quản lý Worker · 1.108.1 · 13/12/2026
 
 Trung tâm tác vụ xóa các dòng Worker khi thu hồi quyền hoặc thay phiên. Nếu không có mẫu mới sau ba chu kỳ, trang cảnh báo dữ liệu cũ. Khi đồng bộ HTTP gặp lỗi tạm thời, trình duyệt vẫn đăng ký lại Socket.IO. Trang giữ giới hạn 100 dòng mỗi nhóm và ưu tiên tiến trình bận hoặc đang dừng.
@@ -36,7 +42,7 @@ Nghiệm thu của đợt này cần ghi kết quả test, PR/head, run/attempt 
 
 Lớp Hệ thống có phiên bản MongoDB, bộ so khớp trong RAM, đồng bộ node, giao diện Việt–Anh và audit. Nginx có áp dụng cấu hình và probe qua Nginx Manager cho vhost đủ điều kiện. Cloudflare đối soát và đồng bộ các rule WAF do Blocklist quản lý. Nghiệm thu lưu lượng trên node và zone triển khai được ghi riêng. Tài liệu ghi phạm vi theo từng đường vào và cách thử. [URL Blocklist](URL_BLOCKLIST.md)
 
-Tự động hóa theo hostname bổ sung đồng bộ nền Nginx/WAF khi lưu, tắt, xóa và khôi phục quy tắc. Quản trị viên có thể bật riêng việc tự thêm đường dẫn nhạy cảm đã duyệt và chọn một hoặc nhiều lớp. Khi chuyển lớp, QuangIT giữ cấu hình cũ đến khi có bằng chứng thay thế. [Quy trình Việt–Anh](URL_BLOCKLIST.md#tự-động-hóa-theo-hostname)
+Tự động hóa theo hostname bổ sung đồng bộ nền Nginx/WAF khi lưu, tắt, xóa và khôi phục quy tắc. Quản trị viên có thể bật riêng việc tự thêm đường dẫn nhạy cảm đã duyệt và chọn một hoặc nhiều lớp. Khi chuyển lớp, ISMD5 giữ cấu hình cũ đến khi có bằng chứng thay thế. [Quy trình Việt–Anh](URL_BLOCKLIST.md#tự-động-hóa-theo-hostname)
 
 Tổng quan V2 bố trí các thẻ chỉ số, biểu đồ 7 ngày hoặc 24 giờ và trạng thái hạ tầng ngay trong Trung tâm phòng thủ. Tám tab nhóm các thao tác hiện có trong cùng giao diện. Lượt chặn lớp Hệ thống đến từ Redis khi thu thập được bật. Số đếm Nginx và Cloudflare còn thiếu nguồn tổng hợp được xác minh. [Hướng dẫn](URL_BLOCKLIST.md)
 
@@ -100,7 +106,7 @@ API trạng thái xác thực trả thêm khả năng dùng mật khẩu và yê
 
 Nghiệm thu dùng Mongo/Chromium cách ly trên Quangpro, tiếng Việt/Anh, sáng/tối và 320/390/1280. Kết quả thực thi, CI đúng commit và runtime production được ghi riêng tại PR phát hành; không dùng trạng thái của bản trước làm bằng chứng cho thay đổi này. Không chạy Full CI tự động.
 
-## Core QuangIT C0–C2 — 2026-11-30
+## Core ISMD5 C0–C2 — 2026-11-30
 
 Đã đối chiếu `ismd5-2/myapp` với ID kho `1414460988` và mốc khảo sát `main@5b019f3`. Readiness production trả về sẵn sàng với cùng SHA tại thời điểm khảo sát. Phát triển và kiểm thử Core dùng checkout riêng trên Quangpro.
 
@@ -202,7 +208,7 @@ The Outbox/Audit regression now navigates directly through the existing System s
 
 The implementation branch adds final-sample incident verification, node/process recovery ownership and token fencing; atomic event delivery obligations with deduplicated jobs; independent automation workers, node heartbeats and the Servers & automation dashboard; and three opt-in rules for overdue backups, process-local Redis recovery and diagnostic-only Fleet drift. Existing combined installations remain the default. Mixed-version recovery rollout must pause old automatic writers before switching ownership.
 
-Checkpoint lab evidence includes the real Mongo lease/delivery matrix and incident recurrence/final-sample regression. Final source acceptance is recorded on the implementation PR, separately from the planning-only Draft PR #406. Dedicated tests cover real backup verification, Redis outages, actual worker/web restart and the vi/en light/dark browser matrix. A read-only GitHub workflow collects this evidence even while the implementation PR remains Draft. Skipped/missing runs are not PASS. Merge and production release require successful exact-head tests and the existing pipeline. No Full CI was requested. See [operations and validation](QUANGIT_MANAGEMENT_AUTOMATION.md).
+Checkpoint lab evidence includes the real Mongo lease/delivery matrix and incident recurrence/final-sample regression. Final source acceptance is recorded on the implementation PR, separately from the planning-only Draft PR #406. Dedicated tests cover real backup verification, Redis outages, actual worker/web restart and the vi/en light/dark browser matrix. A read-only GitHub workflow collects this evidence even while the implementation PR remains Draft. Skipped/missing runs are not PASS. Merge and production release require successful exact-head tests and the existing pipeline. No Full CI was requested. See [operations and validation](ISMD5_MANAGEMENT_AUTOMATION.md).
 
 ## Full CI loader browser follow-up — 2026-11-15
 
@@ -617,7 +623,7 @@ Targeted/Fast CI and production rollout evidence are verified separately.
 ## Transferred-owner host CI credential — 2026-11-11
 
 The normal AWS pipeline can consume optional repository secret
-`QUANGIT_UPDATE_GITHUB_TOKEN` when the existing host credential cannot read the
+`ISMD5_UPDATE_GITHUB_TOKEN` when the existing host credential cannot read the
 transferred repository. It stages the candidate through strictly pinned ECDSA
 SSH stdin into a private Ubuntu-owned temporary directory; no secret value is
 passed in argv, remote environment or logs. A verified-main helper, under the
@@ -823,13 +829,13 @@ The lab channel uses the actual tested source even after documentation-only merg
 Run in a root shell on a new supported server with its own new app hostname:
 
 ```bash
-curl -fsS https://lab.quangit.pro/install.sh -o quangit-install.sh && bash quangit-install.sh --distribution-host lab.quangit.pro
+curl -fsS https://lab.quangit.pro/install.sh -o ismd5-install.sh && bash ismd5-install.sh --distribution-host lab.quangit.pro
 ```
 
 No GitHub login/source checkout is required. Existing/partial projects require
 explicit recovery; the fresh installer never replaces their data. The private
 GitHub variable is already enabled; signing/identity/readiness/migration gates
-remain required. quangit2 stays under maintenance. The normal `6c66c04` production
+remain required. ismd52 stays under maintenance. The normal `6c66c04` production
 attempt is separately blocked by `fleet_rollout_incomplete`; no manual Fleet or
 Load Balance repair was performed and no production certification is claimed.
 
@@ -877,7 +883,7 @@ fresh matrix is still pending; older-SHA results remain historical evidence.
 ## Standalone native SELinux compilation — 2026-11-05
 
 Real Alma9+aaPanel recovery testing obtained its CA certificate, then exposed
-checkmodule's required output-basename match: module quangit_standalone cannot
+checkmodule's required output-basename match: module ismd5_standalone cannot
 be compiled as policy.mod. Match the .te/.mod/.pp filenames and add a real
 native compilation gate on the disposable CI runner, without loading any host
 policy. Regression tests preserve the one-port allow rule and reject failed
@@ -1029,7 +1035,7 @@ PR304/main74ad0a29 deployed successfully as1.69.5. Actual VPS3 now runs the SSH 
 
 ## VPS SELinux execution repair — 1.69.5, 2026-11-03
 
-Real VPS3 `quangit3` (AlmaLinux9.8, SELinux Enforcing) reproduced `203/EXEC`: the audit record denies `init_t` execution of the correctly labelled `ssh_exec_t` binary. A transient shell/positional launcher and an actual temporary systemd unit both ran SSH successfully through the standard `initrc_t` transition, retaining Enforcing. Source applies that launcher consistently to probe/tunnel, retains bounded per-probe journal and distinguishes stream bytes from image Size. VPS1 Fast CI:1284PASS/0FAIL/0SKIP; isolated real-Mongo coordinator:16PASS/0FAIL/0SKIP. Exact-head GitHub CI, rollout and actual enrollment remain gates recorded in the release PR; manual probe success alone does not certify fleet admission.
+Real VPS3 `ismd53` (AlmaLinux9.8, SELinux Enforcing) reproduced `203/EXEC`: the audit record denies `init_t` execution of the correctly labelled `ssh_exec_t` binary. A transient shell/positional launcher and an actual temporary systemd unit both ran SSH successfully through the standard `initrc_t` transition, retaining Enforcing. Source applies that launcher consistently to probe/tunnel, retains bounded per-probe journal and distinguishes stream bytes from image Size. VPS1 Fast CI:1284PASS/0FAIL/0SKIP; isolated real-Mongo coordinator:16PASS/0FAIL/0SKIP. Exact-head GitHub CI, rollout and actual enrollment remain gates recorded in the release PR; manual probe success alone does not certify fleet admission.
 
 ## VPS cleanup and diagnostic retention — 1.69.3
 
@@ -1053,7 +1059,7 @@ Source reviewed at issha-1/myapp main 4e62c5ab719b580be0293b9991c5e406463a498c /
 
 Owner now requests automatic Add → install/build/configure/verify/join LB, Edit & Rebuild, Detail/connection checks and Delete → drain/leave/exact cleanup. Added [VPS_LIFECYCLE_AUTOMATION.md](VPS_LIFECYCLE_AUTOMATION.md) and AD2-P1–P5 follow-up to both roadmaps. This update records requirements only; no provisioning/controller/runtime implementation or host deletion occurs. AD1–AD6 implementation/checklists remain preserved; all AD2-P items are PLANNED. Shared-state/addon/socket/worker compatibility, immutable release identity and real two-VPS tests gate admission. Unreachable cleanup stays pending; app-node balancing is separate from infrastructure HA/PITR. No Full CI requested.
 
-## QUANGIT 1.68.0 — Admin Operations và Studio, 2026-11-01
+## ISMD5 1.68.0 — Admin Operations và Studio, 2026-11-01
 
 Đợt triển khai theo yêu cầu làm AD1–AD6 cùng Studio Giao diện/CKEditor. Mã đang qua gate nghiệm thu trên worktree VPS2; chỉ gọi deployed sau exact-head CI, merge thường và kiểm runtime production. Runbook và phạm vi thực tế: [ADMIN_OPERATIONS.md](ADMIN_OPERATIONS.md), [LAYOUT_STUDIO_PRO.md](LAYOUT_STUDIO_PRO.md).
 
@@ -1091,13 +1097,13 @@ Restore page layouts for settings, profile/security/notification forms, language
 
 Remove application content quotas for full Admin editors and restore only Code Editor to an inline workspace. The owner explicitly authorized direct full-Admin editing of protected system collections; delegated restrictions, snapshots, CAS, audit and masking remain. See [ADMIN_EDITOR_POLICY.md](ADMIN_EDITOR_POLICY.md). Exact-head CI and production verification are required release gates; no Full CI requested. Local VPS Node 22/PHP validation: Fast CI 1121 PASS/0 FAIL/0 SKIP; protected-document/large-upload Chromium test PASS across twelve layouts. Existing Code Editor Chromium regression also passes twelve layouts. GitHub and production evidence is recorded in the release PR. Native addon teardown also covers clients that disconnect before response listeners are attached; the real-Mongo regression explicitly exercises that race.
 
-## QUANGIT 1.64 — 2026-10-29
+## ISMD5 1.64 — 2026-10-29
 
-Dropzone/File Manager streaming, Admin default unlimited application storage quotas, durable per-addon/per-role limits and QUANGIT modal editors are implemented. See [ADDON_LIMITS_AND_MODALS.md](ADDON_LIMITS_AND_MODALS.md) for SDK contracts, data-version boundaries and test scope. Exact-head Fast CI, immutable installed-addon rollout, Nginx configuration and runtime verification are release gates. Leader Scanner and Android applications remain excluded; no Full CI requested.
+Dropzone/File Manager streaming, Admin default unlimited application storage quotas, durable per-addon/per-role limits and ISMD5 modal editors are implemented. See [ADDON_LIMITS_AND_MODALS.md](ADDON_LIMITS_AND_MODALS.md) for SDK contracts, data-version boundaries and test scope. Exact-head Fast CI, immutable installed-addon rollout, Nginx configuration and runtime verification are release gates. Leader Scanner and Android applications remain excluded; no Full CI requested.
 
-## QUANGIT audit fixes — 2026-10-28
+## ISMD5 audit fixes — 2026-10-28
 
-Version 1.63.3 addresses the QUANGIT security, concurrency, performance and UI findings. Scope excludes Leader Scanner and Android app changes. The implementation, patched Monaco ESM build, single-node backup restriction and operator recovery steps are recorded in [QUANGIT_AUDIT_FIXES.md](QUANGIT_AUDIT_FIXES.md) and DEPLOYMENT.md. VPS isolated Mongo/HTTP checks, Chromium fixtures and exact-head Fast CI remain separate evidence; a pushed branch is not deployment acceptance. No Full CI requested.
+Version 1.63.3 addresses the ISMD5 security, concurrency, performance and UI findings. Scope excludes Leader Scanner and Android app changes. The implementation, patched Monaco ESM build, single-node backup restriction and operator recovery steps are recorded in [ISMD5_AUDIT_FIXES.md](ISMD5_AUDIT_FIXES.md) and DEPLOYMENT.md. VPS isolated Mongo/HTTP checks, Chromium fixtures and exact-head Fast CI remain separate evidence; a pushed branch is not deployment acceptance. No Full CI requested.
 
 ## UI8 — visual and performance · 2026-10-27
 
@@ -1363,13 +1369,13 @@ Removes the always-visible Pairing notifications button. The ADB dialog checks n
 
 Pre-dispatch authentication rejection now retries the same saved identity up to three times, covering a possible post-pair authorization race without pairing again; persistent rejection remains explicit. The fixed app_process starter now uses Android system nohup/setsid and redirects standard descriptors, keeping the bridge separate from the short-lived ADB shell. The first attachment can take up to15s, with one launch only; no replay follows an uncertain launch. Saved encrypted RSA identity is reused. A post-pair startup failure explicitly says pairing/key storage succeeded and directs the user to Start server without another code. Local fixed diagnoses distinguish discovery, connection, authorization rejection, launch and attachment without exposing exception text or secrets.
 
-VPS2 quangit02 builds/tests the APK with Java17/SDK35/Gradle8.9. Native acceptance includes49 tests, encrypted-identity/TLS regressions, first-start delay/cancellation/no-replay and conditional settings UI. Exact-head build/lint/Fast CI, signing/HTTPS checksum and runtime evidence belong to the Agent PR. Physical-phone initial pairing, stop/start without a new code, OEM heads-up and ui.inspect remain pending until the signed0.6.4 is installed. No Full CI. S7 source merged separately in #149.
+VPS2 ismd502 builds/tests the APK with Java17/SDK35/Gradle8.9. Native acceptance includes49 tests, encrypted-identity/TLS regressions, first-start delay/cancellation/no-replay and conditional settings UI. Exact-head build/lint/Fast CI, signing/HTTPS checksum and runtime evidence belong to the Agent PR. Physical-phone initial pairing, stop/start without a new code, OEM heads-up and ui.inspect remain pending until the signed0.6.4 is installed. No Full CI. S7 source merged separately in #149.
 
 ## Android Automation S7 — continuous batches · 2026-10-21
 
 Adds owner/session-bound batches for selected registered devices, pinned enabled script revisions, parallelism 1–3, offline wait/skip, next-connection starts, per-device metadata and explicit Stop. The supervised continuous runner removes total runtime, step, repeat and sleep quotas, including QuickJS CPU duration. It renews leases and remains cancellable; expired/revoked sessions, changed/disabled scripts and unknown device outcomes terminate affected work without replay. Legacy direct Run remains bounded; choose the batch runner for continuous execution. Server/process restarts mark interrupted in-flight jobs UNKNOWN. Queued jobs may continue only while the original authorization is valid.
 
-Development/test and APK builds now use VPS2 quangit02, isolated worktree and disposable loopback Mongo. S6 merged at 767027a; S7 local/CI/runtime release evidence belongs to the S7 PR. Agent 0.6.3 pairing/startup and conditional heads-up settings repair remain the next authorized task. No Full CI. Runbook: docs/ANDROID_AUTOMATION_S7.md.
+Development/test and APK builds now use VPS2 ismd502, isolated worktree and disposable loopback Mongo. S6 merged at 767027a; S7 local/CI/runtime release evidence belongs to the S7 PR. Agent 0.6.3 pairing/startup and conditional heads-up settings repair remain the next authorized task. No Full CI. Runbook: docs/ANDROID_AUTOMATION_S7.md.
 
 ## Android Automation S6 — package library · 2026-10-21
 
@@ -1451,7 +1457,7 @@ Issue #104: source-first inventory at [TABLE_PAGINATION_PHASE2.md](TABLE_PAGINAT
 
 ## Android auth UI refinement — 2026-10-17
 
-Native 0.2.1-A2 (versionCode3) replaces default Material colors and stacked equal-weight buttons with a navy/teal light/dark palette, QuangIT wordmark, readable page headings, a bounded 480dp form card, rounded inputs and distinct primary/secondary actions. Password visibility toggles are localized, do not persist state and remain disabled during mutations. Remember-session has a single full-row checkbox semantics target; recovery is adjacent. Secondary verification/session tools are expandable. CAPTCHA remains available when enabled by the server; no provider/session/backend policy changes. Font scaling, keyboard/insets and long content use flexible dimensions and scrolling; physical Android visual/accessibility acceptance remains pending.
+Native 0.2.1-A2 (versionCode3) replaces default Material colors and stacked equal-weight buttons with a navy/teal light/dark palette, ISMD5 wordmark, readable page headings, a bounded 480dp form card, rounded inputs and distinct primary/secondary actions. Password visibility toggles are localized, do not persist state and remain disabled during mutations. Remember-session has a single full-row checkbox semantics target; recovery is adjacent. Secondary verification/session tools are expandable. CAPTCHA remains available when enabled by the server; no provider/session/backend policy changes. Font scaling, keyboard/insets and long content use flexible dimensions and scrolling; physical Android visual/accessibility acceptance remains pending.
 
 Native build/lint/test/signature evidence is recorded at the release PR and docs/ANDROID_A2_AUTH.md. A3 Admin Dashboard and A4 physical-device/live-provider acceptance remain separate. No Full CI.
 
@@ -1580,15 +1586,15 @@ Sửa push control ở đầu Thông báo, fix double-active footer khi đóng o
 
 Mô tả tiện ích Dashboard xuống dòng, notification cursor paging tự động sau 80% scroll; không còn nút Xem thêm. Test 320/390/1280 và Fast CI/PR theo docs/MOBILE_NOTIFICATION_SCROLL_WRAP.md. Không Full CI.
 
-## QuangIT Mobile M3.2 — 2026-10-14
+## ISMD5 Mobile M3.2 — 2026-10-14
 
 M3.2 xây UI khám phá addon mobile trên /addons/manage; tìm kiếm, lọc nhóm, ghim theo tài khoản, recent theo lastOpenedAt và Dashboard ưu tiên ghim. Không thay desktop hay core addon. Kiểm thử + deploy xác nhận theo PR. R8/HA PAUSED, M4 Android QA vẫn chờ APK ký.
 
-## QuangIT Mobile M3.1 — 2026-10-14
+## ISMD5 Mobile M3.1 — 2026-10-14
 
 Bản vá responsive Metronic dashboard; icon trong bundle sẵn có; footer user 4/admin 5; Notifications giữ footer và toggle bằng tab, không close button. Unit/Chromium trên worktree và CI/deploy theo PR. Không Full CI. M3.2 addon discovery/pin/history vẫn chưa làm.
 
-## QuangIT Mobile M2 — 2026-10-13
+## ISMD5 Mobile M2 — 2026-10-13
 
 Dashboard /app hiển thị dữ liệu ví/cart/referral/addon đã bật từ API hiện có, từng widget có trạng thái lỗi độc lập. Thông báo fullscreen mobile qua reparent inbox gốc, ẩn chuông header mobile; desktop không thay đổi. Unit/Fast CI, GitHub merge/deploy cần đối chiếu PR. M3 addons nâng cao và Android device test chưa hoàn thành. R8 vẫn PAUSED.
 
@@ -1596,7 +1602,7 @@ Dashboard /app hiển thị dữ liệu ví/cart/referral/addon đã bật từ 
 
 Phát hiện trang `/` production do profile/custom standalone render nên Mobile Shell không có ở root. Bổ sung `/app` authenticated trên Metronic, PWA/TWA start tại `/app`, bottom Home trỏ đúng trang; giữ trang `/` công khai và menu desktop. CSP/noindex/private, kiểm thử và CI theo PR tiếp theo. M2 dashboard dữ liệu thật chưa thực hiện.
 
-## QuangIT Mobile M1 – 2026-10-13
+## ISMD5 Mobile M1 – 2026-10-13
 
 Đã xây mã giao diện Metronic Mobile Shell: header gọn, bottom nav Home/Addons/Notifications/Account; giữ AJAX hiện có, cập nhật active theo history/profile tab; scope logged-in trên màn hình dưới 992px, safe-area/dark-light/i18n, desktop và backend không đổi. Acceptance/CI/deploy cần đối chiếu SHA trên PR. M2 Dashboard chưa triển khai, R8 PAUSED, không Full CI. Runbook MOBILE_LAYOUT_M1.md.
 
@@ -1708,7 +1714,7 @@ Bổ sung lịch sử tiến độ do admin tự ghi nhận cho từng bước c
 
 ## Chuyển GitHub sang isbase64/myapp — core 1.53.1, 2026-10-11
 
-Mã/lịch sử và 226 nhánh đã sao chép sang repository private isbase64/myapp, origin VPS dùng khóa riêng qua alias github-quangit-isbase64; legacy-ismd5 giữ repository cũ. Main migration baseline 3971c769 (1.53.1); tiến độ phát triển 1.54.0 ở PR #1; rollout xác nhận từ GitHub CI/pipeline và runtime exact SHA. Bản 1.53.1 đổi host CI verifier và liên kết Admin CI sang repository mới, cách ly cache/reservation theo repository. Issue URL chấp nhận repository mới và cũ để giữ hồ sơ lịch sử, không fetch. VPS targeted 26 PASS, local Fast CI 593 PASS/0 FAIL/0 SKIP (PHP 8.4 riêng). Migration đã hoàn tất: PR #2, main/runtime 3971c769d36b11402f66f10d228d94a5dd88bf06, main CI 38151534232 PASS và Deploy Production 38151562754 attempt 2 PASS; token host/Actions SSH hoạt động, health/readiness/SMTP/reCAPTCHA PASS. Full CI không chạy; R8/HA PAUSED.
+Mã/lịch sử và 226 nhánh đã sao chép sang repository private isbase64/myapp, origin VPS dùng khóa riêng qua alias github-ismd5-isbase64; legacy-ismd5 giữ repository cũ. Main migration baseline 3971c769 (1.53.1); tiến độ phát triển 1.54.0 ở PR #1; rollout xác nhận từ GitHub CI/pipeline và runtime exact SHA. Bản 1.53.1 đổi host CI verifier và liên kết Admin CI sang repository mới, cách ly cache/reservation theo repository. Issue URL chấp nhận repository mới và cũ để giữ hồ sơ lịch sử, không fetch. VPS targeted 26 PASS, local Fast CI 593 PASS/0 FAIL/0 SKIP (PHP 8.4 riêng). Migration đã hoàn tất: PR #2, main/runtime 3971c769d36b11402f66f10d228d94a5dd88bf06, main CI 38151534232 PASS và Deploy Production 38151562754 attempt 2 PASS; token host/Actions SSH hoạt động, health/readiness/SMTP/reCAPTCHA PASS. Full CI không chạy; R8/HA PAUSED.
 
 ## Hỗ trợ phát triển không cần API key — core 1.53.0, 2026-10-11
 
@@ -1722,9 +1728,9 @@ Giai đoạn 2: proposal-only function, preview/confirmation riêng, allowlist c
 
 Implementation giai đoạn 1 DONE: admin-only, health/tài nguyên/log và Docker inventory fixed-command, OpenAI Responses không tools/store, key mã hóa, history owner/TTL và lease chống request trùng. VPS targeted 8 unit PASS; Mongo acceptance/vi-en 390-1280 browser/PHP syntax và host Docker read PASS. Local Fast CI 578 PASS, 0 FAIL, 5 SKIP môi trường (không tính là PASS). CI/merge/deploy exact SHA và health/readiness được đối chiếu tại PR phát hành trước khi gọi deployed. OpenAI live PENDING khi chưa có API key; giai đoạn 2 xem mục hiện tại; giai đoạn 3 PENDING, chờ chủ repository báo tiếp tục. Không Full CI; R8/HA PAUSED. [Runbook](ADMIN_AI_ASSISTANT.md).
 
-## TTS cùng máy QuangIT — 2026-10-11
+## TTS cùng máy ISMD5 — 2026-10-11
 
-Theo yêu cầu chuyển TTS từ VPS2 sang VPS1, dùng Compose riêng tại /opt/quangit-tts trên VPS1; giữ core 1.50.10 / addon 1.2.1. URL app giữ http://host.docker.internal:18988 nhưng đích là container local bind Docker gateway, thay SSH tunnel. Hướng dẫn tài nguyên, chuyển queue nhất quán và rollback: [TTS_VPS1.md](TTS_VPS1.md). R8/HA giữ PAUSED; không Full CI.
+Theo yêu cầu chuyển TTS từ VPS2 sang VPS1, dùng Compose riêng tại /opt/ismd5-tts trên VPS1; giữ core 1.50.10 / addon 1.2.1. URL app giữ http://host.docker.internal:18988 nhưng đích là container local bind Docker gateway, thay SSH tunnel. Hướng dẫn tài nguyên, chuyển queue nhất quán và rollback: [TTS_VPS1.md](TTS_VPS1.md). R8/HA giữ PAUSED; không Full CI.
 
 ## TTS lifecycle follow-up — core 1.50.10 / addon 1.2.1
 
@@ -1774,7 +1780,7 @@ Hai app trên hai VPS với Mongo/Redis staging chung qua SSH và NFSv4 đã ki�
 
 Thêm 5 gói độc lập 1.0.0, worker CLI riêng, hàng đợi scoped, lịch sử theo owner và socket, i18n Metronic. Phạm vi/giới hạn và vận hành: [OSINT_ADDONS.md](OSINT_ADDONS.md). Epieos chờ API chính thức, không chứng nhận tra cứu thật. CI/deploy/runtime cần exact-SHA; Full CI không được yêu cầu. Không thay trạng thái R8/LB-B/HA.
 
-# Trạng thái dự án QuangIT
+# Trạng thái dự án ISMD5
 
 ## Admin Load Balancing — core 1.49.0, 2026-10-09
 
@@ -2143,7 +2149,7 @@ S2 server #139 and signed Agent 0.6.2 #140 are merged/deployed; physical read-on
 ## Private installer publication candidate — 2026-11-04
 
 The owner keeps the source private on the current GitHub plan and authorizes
-quangpro testing while quangit2 is maintained. The private publication candidate
+quangpro testing while ismd52 is maintained. The private publication candidate
 uses external signed permits and public Sigstore identity/provenance rather
 than unavailable paid environment/attestation features. See
 `standalone-installer/GITHUB_PRIVATE_RELEASE.md`. Live release and public-channel

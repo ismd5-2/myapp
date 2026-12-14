@@ -360,14 +360,14 @@ window.renderSshTerminal = (panel, vi) => {
     else terminal.textContent = "";
   };
   const loadVendor = () => {
-    if (window.QuangitTerminalVendor) return Promise.resolve(window.QuangitTerminalVendor);
+    if (window.ISMD5TerminalVendor) return Promise.resolve(window.ISMD5TerminalVendor);
     if (window.__adminSshVendorPromise) return window.__adminSshVendorPromise;
     window.__adminSshVendorPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
       script.src = "/plugins/ssh-terminal/ssh-terminal.min.js";
       script.async = true;
       script.onload = () =>
-        window.QuangitTerminalVendor ? resolve(window.QuangitTerminalVendor) : reject(new Error("xterm_missing"));
+        window.ISMD5TerminalVendor ? resolve(window.ISMD5TerminalVendor) : reject(new Error("xterm_missing"));
       script.onerror = () => reject(new Error("xterm_load_failed"));
       document.head.append(script);
     }).catch(error => {

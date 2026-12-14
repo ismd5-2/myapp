@@ -35,14 +35,14 @@ test("anonymous registry serves only registered immutable content and cannot exp
   let response = await request("/v2/");
   assert.equal(response.status, 200);
   await response.text();
-  response = await request(`/v2/quangit-standalone/blobs/sha256:${digest}`);
+  response = await request(`/v2/ismd5-standalone/blobs/sha256:${digest}`);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("docker-content-digest"), "sha256:" + digest);
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), body);
   for (const route of [
-    "/v2/quangit-standalone/tags/list",
-    "/v2/quangit-standalone/blobs/sha256:" + "b".repeat(64),
-    "/v2/quangit-standalone/manifests/sha256:" + digest
+    "/v2/ismd5-standalone/tags/list",
+    "/v2/ismd5-standalone/blobs/sha256:" + "b".repeat(64),
+    "/v2/ismd5-standalone/manifests/sha256:" + digest
   ]) {
     response = await request(route);
     assert.equal(response.status, 404);
@@ -53,10 +53,10 @@ test("anonymous registry serves only registered immutable content and cannot exp
   await response.text();
   fs.unlinkSync(path.join(folder, digest));
   fs.symlinkSync("/etc/passwd", path.join(folder, digest));
-  response = await request(`/v2/quangit-standalone/blobs/sha256:${digest}`);
+  response = await request(`/v2/ismd5-standalone/blobs/sha256:${digest}`);
   assert.equal(response.status, 404);
   await response.text();
-  response = await fetch(`http://127.0.0.1:${server.address().port}/v2/quangit-standalone/blobs/sha256:${digest}`, {
+  response = await fetch(`http://127.0.0.1:${server.address().port}/v2/ismd5-standalone/blobs/sha256:${digest}`, {
     method: "PUT",
     body: "never upload"
   });

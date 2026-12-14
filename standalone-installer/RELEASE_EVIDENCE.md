@@ -1,4 +1,4 @@
-# QuangIT Standalone Phase 9 — signed release evidence (preview)
+# ISMD5 Standalone Phase 9 — signed release evidence (preview)
 
 **Scope:** Prepare an immutable, signable evidence statement for a prospective standalone release, then independently verify a real **Ed25519** publisher signature. This is **not** a Docker image build, GitHub Release publication, OCI registry verification, install, or deploy workflow. There is no public installer URL or approved production artifact yet.
 
@@ -16,16 +16,16 @@ The output is a **candidate assertion** until a publisher signs the exact `state
 
 ## 1. Prepare an unsigned candidate
 
-Start with a **clean, exact-commit checkout** of `issha-1/myapp`, an independently checked release ZIP built using `standalone-installer/package.py`, and **three actual digest references** for an eventual release (no made-up digests). Do not use this procedure on VPS 1, VPS 2 or the deleted VPS 3.
+Start with a **clean, exact-commit checkout** of the verified repository (`GITHUB_REPOSITORY` in Actions), an independently checked release ZIP built using `standalone-installer/package.py`, and **three actual digest references** for an eventual release (no made-up digests). Do not use this procedure on VPS 1, VPS 2 or the deleted VPS 3.
 
 ```bash
 python3 standalone-installer/release_candidate.py \
-  --repository issha-1/myapp \
+  --repository "$GITHUB_REPOSITORY" \
   --commit 'FULL_40_CHARACTER_GIT_SHA' \
-  --source-root /home/operator/quangit-clean-checkout \
+  --source-root /home/operator/ismd5-clean-checkout \
   --bundle /home/operator/verified-standalone.zip \
   --prepare \
-  --output /home/operator/quangit-evidence-candidate
+  --output /home/operator/ismd5-evidence-candidate
 ```
 
 `--output` must be a new directory under an existing private parent. No file is overwritten; publication uses Linux `renameat2(RENAME_NOREPLACE)`. The output contains owner-private `statement.json` and `receipt.json`; receipt reports `readyToDeploy=false` and `signaturePresent=false`. It does not sign, publish, build, pull images or contact any server.
@@ -37,7 +37,7 @@ Release maintainers must use a separately controlled, audited publisher signing 
 ```bash
 # ONLY on an isolated signer, using an approved Ed25519 private signing key:
 openssl pkeyutl -sign -inkey /secure/publisher-ed25519-private.pem -rawin \
-  -in /home/operator/quangit-evidence-candidate/statement.json \
+  -in /home/operator/ismd5-evidence-candidate/statement.json \
   -out /home/operator/statement.sig
 
 # Export only the corresponding PUBLIC key (the private key must remain private).
@@ -55,12 +55,12 @@ The public-key digest must be independently approved. **Do not** obtain both the
 
 ```bash
 python3 standalone-installer/release_candidate.py \
-  --repository issha-1/myapp \
+  --repository "$GITHUB_REPOSITORY" \
   --commit 'FULL_40_CHARACTER_GIT_SHA' \
-  --source-root /home/operator/quangit-clean-checkout \
+  --source-root /home/operator/ismd5-clean-checkout \
   --bundle /home/operator/verified-standalone.zip \
   --verify \
-  --statement /home/operator/quangit-evidence-candidate/statement.json \
+  --statement /home/operator/ismd5-evidence-candidate/statement.json \
   --signature /home/operator/statement.sig \
   --public-key /home/operator/publisher-ed25519-public.pem \
   --trusted-key-sha256 'INDEPENDENT_ED25519_PUBLIC_KEY_DER_SHA256' \

@@ -2,7 +2,7 @@ const assert = require("node:assert/strict"),
   express = require("express"),
   fs = require("fs"),
   ejs = require("ejs");
-globalThis.configs = { setup_completed: true, analytics_enabled: false, app_name: "QuangIT", site_url: "" };
+globalThis.configs = { setup_completed: true, analytics_enabled: false, app_name: "ISMD5", site_url: "" };
 const layout = require("../../services/siteLayout");
 layout.published = async () => ({});
 const app = express();

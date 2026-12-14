@@ -144,7 +144,7 @@ test(
     const info = {
       Id: container,
       Image: image,
-      Config: { Env: ["RELEASE_SHA=" + sha], Labels: { "com.quangit.private-readiness": "1" } },
+      Config: { Env: ["RELEASE_SHA=" + sha], Labels: { "com.ismd5.private-readiness": "1" } },
       State: { Health: { Status: "healthy" } },
       NetworkSettings: { Ports: { "3000/tcp": [{ HostPort: String(port) }] } }
     };
@@ -252,7 +252,7 @@ esac
     assert.equal((await evaluate()).nodes.primary.readinessReason, "probe_unreachable");
 
     // An old image still goes through the strict legacy probe, including HTTP 429 as a failure.
-    delete info.Config.Labels["com.quangit.private-readiness"];
+    delete info.Config.Labels["com.ismd5.private-readiness"];
     await fs.writeFile(inspection, JSON.stringify([info]));
     assert.equal((await evaluate()).nodes.primary.readinessReason, "probe_rate_limited");
   }

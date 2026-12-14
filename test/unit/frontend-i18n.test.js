@@ -21,7 +21,7 @@ const files = fs
 function setup(bundle, fetch, storage) {
   const window = { localStorage: storage, __appI18nBootstrap: bundle };
   const document = {
-    title: "QuangIT",
+    title: "ISMD5",
     documentElement: { lang: bundle?.lang || "vi" }
   };
   vm.runInNewContext(source, { window, document, fetch });

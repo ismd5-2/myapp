@@ -6,7 +6,7 @@ const os = require("node:os");
 const path = require("node:path");
 
 const originalRoot = process.env.STORAGE_ROOT;
-const tempRoot = path.join(os.tmpdir(), "quangit-storage-" + process.pid + "-" + Date.now());
+const tempRoot = path.join(os.tmpdir(), "ismd5-storage-" + process.pid + "-" + Date.now());
 process.env.STORAGE_ROOT = tempRoot;
 const storage = require("../../services/storage");
 

@@ -4,11 +4,11 @@ Settings, profile forms, addon/card editors and workspaces are inline again. Onl
 
 ## Update 1.64.1
 
-Code Editor is inline again; all other QUANGIT editors retain modals. Full Admin editor content limits and protected-document editing are described in [ADMIN_EDITOR_POLICY.md](ADMIN_EDITOR_POLICY.md).
+Code Editor is inline again; all other ISMD5 editors retain modals. Full Admin editor content limits and protected-document editing are described in [ADMIN_EDITOR_POLICY.md](ADMIN_EDITOR_POLICY.md).
 
-# QUANGIT 1.64 — Addon limits, File Manager and modal editors
+# ISMD5 1.64 — Addon limits, File Manager and modal editors
 
-Scope: QUANGIT web/core and bundled addons. Leader Scanner and Android application source/builds are excluded. Existing authentication, owner isolation and draft → preview → publish workflows remain authoritative.
+Scope: ISMD5 web/core and bundled addons. Leader Scanner and Android application source/builds are excluded. Existing authentication, owner isolation and draft → preview → publish workflows remain authoritative.
 
 ## Tiếng Việt
 
@@ -32,7 +32,7 @@ Chính sách lưu riêng trong `addonlimitpolicies`, không bị gói ZIP hoặc
 
 Các nhóm hạn mức engine gồm upload/JSON/response, runtime, bộ nhớ worker, đồng thời, số host/network call, kho JSON, rate limit, cron và background job. Tùy chế độ worker/process/native, một số trường không được engine đó sử dụng. Giới hạn riêng như số ghi chú/link, file QR, chia sẻ, crawler, formatter, kết quả web/mạng và xử lý file trình duyệt được khai báo trong manifest của các gói đã nâng cấp. **Khóa tự thêm chỉ có tác dụng khi addon đọc khóa đó qua SDK**; hệ thống không tự viết lại mã của addon bên thứ ba. Quyền mạng, chống SSRF, loại file, đường dẫn, mật khẩu và bất biến nghiệp vụ không bị biến thành quota có thể tắt.
 
-### Modal toàn QUANGIT
+### Modal toàn ISMD5
 
 Helper `App.editors` dùng Bootstrap/Metronic và giữ nguyên node DOM, listener, selector theo chủ sở hữu. Các luồng sửa người dùng, cấu hình, cron, retention, role/feature, credential, API key, webhook, dữ liệu, sản phẩm, affiliate, ngôn ngữ, hồ sơ/cài đặt tài khoản và addon dùng modal. Layout Studio, SEO Studio và trình sửa workflow mở cả workspace trong modal để giữ các nút lưu nháp/xem trước/xuất bản cùng nhau. Các thao tác tìm kiếm, chạy tác vụ, thanh toán, xác nhận nguy hiểm và đăng nhập giữ luồng thao tác tương ứng.
 
@@ -52,7 +52,7 @@ Admin → Addons exposes a policy modal per installed addon, global defaults for
 
 Engine controls apply where supported by the execution mode. Feature-specific limits are declared by upgraded bundled packages. A custom key requires addon SDK consumption; arbitrary third-party constants cannot be rewritten automatically. Permission, SSRF, path, MIME/password and business-integrity validation remain independent. JSON owner storage still uses MongoDB documents and has its physical BSON limit; use File Manager/GridFS for large binary objects. Raising one feature quota may require adjusting its request, response and storage budgets as well.
 
-Record/settings editors across QUANGIT use `App.editors`, retaining real nodes, scoped selectors, existing listeners, draft behavior and backend authorization. Layout/SEO/workflow workspaces open as a unit so their save/preview/publish controls remain together. Search, execution, payment and authentication actions keep their existing interaction flows. Closing a modal does not undo a submitted write. Modal/plugin ownership is cleaned up on navigation or owner replacement.
+Record/settings editors across ISMD5 use `App.editors`, retaining real nodes, scoped selectors, existing listeners, draft behavior and backend authorization. Layout/SEO/workflow workspaces open as a unit so their save/preview/publish controls remain together. Search, execution, payment and authentication actions keep their existing interaction flows. Closing a modal does not undo a submitted write. Modal/plugin ownership is cleaned up on navigation or owner replacement.
 
 File Manager, Notes and URL Shortener use dataVersion 2 with legacy read compatibility. Older packages may fail to read GridFS or truncate indexes, so rollback to version 1 is refused. Keep a complete pre-release Mongo/runtime backup plus the previous image; recovery to old code requires its matching data point. See DEPLOYMENT for the exact rollout. Tests cover real 160 MiB streaming/hash integrity, owner isolation, both role quotas, chunked overflow, retry, cancellation, CSRF/CAS/legacy reads and a twelve-case browser matrix. Exact-head CI and production receipts belong to the release; Full CI is not implied.
 

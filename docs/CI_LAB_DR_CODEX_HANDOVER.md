@@ -1,4 +1,4 @@
-# QUANGIT — Lab Disaster Recovery: Codex handover, execution plan and progress
+# ISMD5 — Lab Disaster Recovery: Codex handover, execution plan and progress
 
 **Date:** 2026-11-27 ICT. **Status:** active implementation candidate; NOT accepted for cutover.
 **Audience:** a fresh Codex session with no previous ChatGPT conversation or access to its tools.
@@ -43,7 +43,7 @@ durable recovery access after VPS3 loss still needs to be proven.
 
 ## 1. Identity, source and task
 
-The owner is maintaining QuangIT, a private application repository with Node.js, MongoDB, Redis, admin UI and GitHub Actions, including isolated runner lifecycle, shared lab/builder services and production deployment. The objective is to survive COMPLETE loss of the old lab VPS, including disks, local worktrees, runner credentials, guests, services, fixtures and caches. Rebuild from GitHub plus independently accessible approved offsite material. No dependency on the lost host, its DNS, credentials, Docker daemon or data.
+The owner is maintaining ISMD5, a private application repository with Node.js, MongoDB, Redis, admin UI and GitHub Actions, including isolated runner lifecycle, shared lab/builder services and production deployment. The objective is to survive COMPLETE loss of the old lab VPS, including disks, local worktrees, runner credentials, guests, services, fixtures and caches. Rebuild from GitHub plus independently accessible approved offsite material. No dependency on the lost host, its DNS, credentials, Docker daemon or data.
 
 - Canonical repository at handover: issbase64/myapp; immutable GitHub repository ID 1414460988. Owner/repo name has changed in the past; verify ID and access, not an old name. Private GitHub Free remains a constraint; do not claim enforceable branch protection.
 - Work ONLY on ci/lab-disaster-recovery or a separately named non-main candidate based on it, after verifying remote head. Implementation checkpoint 23b9c6ad5eb519720f740c8a4f9da0ba3f90d550. Documentation-only commits after this checkpoint are expected. Main observed 2c6576da700d9636ff71773e736501bd1d24b104. Recheck both; never reset, rebase or overwrite remote changes automatically.
@@ -62,7 +62,7 @@ The owner is maintaining QuangIT, a private application repository with Node.js,
 
 ## 2. Non-negotiable safety / operational boundaries
 
-- Keep QUANGIT_ADMISSION_RUNNER_READY, QUANGIT_UI_LAB_READY, QUANGIT_ISOLATED_FULL_CI_READY, QUANGIT_ADMISSION_SHADOW_READY and QUANGIT_LAB_DR_READY absent/false. Do NOT write any readiness variable, fake evidence, disable required checks, force merge or trigger deployment. Read-only recheck where authorized; historical LDR runs did not continuously re-read all remote flags.
+- Keep ISMD5_ADMISSION_RUNNER_READY, ISMD5_UI_LAB_READY, ISMD5_ISOLATED_FULL_CI_READY, ISMD5_ADMISSION_SHADOW_READY and ISMD5_LAB_DR_READY absent/false. Do NOT write any readiness variable, fake evidence, disable required checks, force merge or trigger deployment. Read-only recheck where authorized; historical LDR runs did not continuously re-read all remote flags.
 - All LDR outputs must remain fail-closed; readinessAuthorized:false is not a successful cutover. Dry-run, unit, synthetic, same-host VM, solver and actual independent-host acceptance are distinct evidence levels. A local signature proves integrity of a report, not truth of an unverified claim. Exact-head job evidence must come from the actual intended commit.
 - Production EC2 is out of bounds: do not connect, change data, restart, install, deploy, copy credentials or run experiments there. No production credentials, database dump, host socket, or R2 credentials. Existing quangpro runner services, fixtures, volumes and unrelated worktrees are protected; no stop/delete/cleanup to make RAM available. Never stop a service or remove data because a test requires more capacity.
 - Do not paste secrets into chat, Git, logs, shell argv, evidence or archives. Private key paths are examples only. Fresh runner registration keys, age recovery identity, restore proof key, heartbeat signing key, observer signing key and mTLS keys have separate custody. Old runner .runner/.credentials, cloud-init seeds, SSH keys, .env, raw logs, snapshots of VM memory and production data are prohibited.
@@ -76,11 +76,11 @@ The owner is maintaining QuangIT, a private application repository with Node.js,
 quangpro is existing lab (VPS3), not independent disaster replacement. Production migrated to EC2; do not touch. VPS2 is unrelated test/build APK unless separately authorized. Historical Desktop Commander access was used in ChatGPT; Codex does not inherit it. Use only actual authorized lab access available in Codex. Never search for stored tokens or reuse production auth to clone.
 
 Latest host observation after solver and scoped regression: Ubuntu 24.04.5 LTS x86_64; 6 vCPU previously observed, 7951 MiB total RAM, 5054 MiB available, 60 GiB free. No swap. RAM is volatile; some probes were marginally above 5120, later below. Existing two runners and shared Mongo fixture active:
-- actions.runner.ismd5-myapp.quangit-builder-quangpro.service
+- actions.runner.ismd5-myapp.ismd5-builder-quangpro.service
 - actions.runner.ismd5-myapp.quangpro-ci-01.service
-- quangit-ci-mongo-fixture.service
+- ismd5-ci-mongo-fixture.service
 
-Names include old owner; do not hardcode for portable recovery. Admission VM service quangit-ci-admission-vm.service was inactive; lifecycle lock path /var/lib/quangit-ci-admission/lifecycle/lock; existing lifecycle directory had only lock at last export. Existing VM root /var/lib/quangit-ci-admission/vm. Preserve existing base/ISO/seed and services; never reuse old seed or registration material. QEMU dedicated probe UID/GID 64931 is a temporary candidate, check unused before each execution, do not create a persistent user without review. KVM API 12 and HTTPS/NTP previously passed. Host Node 24.22.2, Python 3.12.3, QEMU 8.2.2 observed (not guaranteed live).
+Names include old owner; do not hardcode for portable recovery. Admission VM service ismd5-ci-admission-vm.service was inactive; lifecycle lock path /var/lib/ismd5-ci-admission/lifecycle/lock; existing lifecycle directory had only lock at last export. Existing VM root /var/lib/ismd5-ci-admission/vm. Preserve existing base/ISO/seed and services; never reuse old seed or registration material. QEMU dedicated probe UID/GID 64931 is a temporary candidate, check unused before each execution, do not create a persistent user without review. KVM API 12 and HTTPS/NTP previously passed. Host Node 24.22.2, Python 3.12.3, QEMU 8.2.2 observed (not guaranteed live).
 
 | Role | vCPU | Guest RAM MiB | Reserved host RAM MiB | Available threshold MiB | Free disk GiB |
 |---|---:|---:|---:|---:|---:|
@@ -98,18 +98,18 @@ These directories are on quangpro, not GitHub, not available in Codex by default
 
 | Path | Purpose |
 |---|---|
-| /tmp/quangit-ldr2.omDPa1 | selected committed source/test blob rehearsal, not whole checkout |
-| /tmp/quangit-ldr.KFKl3U/age-tool/usr/bin | temporary age 1.1.1 verified package, not host installation |
-| /tmp/quangit-ldr-guest.NPfZwZ | signed Ubuntu image and public browser/Docker inputs |
-| /tmp/quangit-ldr-ui.aVBvOx | old 70-deb browser bundle and observed lock; **not** final bundle |
-| /tmp/quangit-ldr-native.eef2Yp | four native packages, extracted binary pins, vendor metadata |
-| /tmp/quangit-ldr-closure.KWxyJk | earlier signed repository fetch receipts; temporary raw image not a backup |
-| /tmp/quangit-ldr-status.tYRJJZ/base-status | actual exported clean guest dpkg status |
-| /tmp/quangit-ldr-status.tYRJJZ/receipt.json | same-host export receipt; overlay removed |
-| /tmp/quangit-ldr-archive-fetch.Z03gFn/verified | four freshly downloaded pinned archives |
-| /tmp/quangit-ldr-actual-closure.TNlrHg | three actual solver candidate sets and evidence |
-| /tmp/quangit-ldr-minimal-fetch.6F43fv/out/verified | 26 re-fetched signed Ubuntu packages |
-| /tmp/quangit-ldr-index.4k8kIN | signed Ubuntu indexes used for 26 package provenance |
+| /tmp/ismd5-ldr2.omDPa1 | selected committed source/test blob rehearsal, not whole checkout |
+| /tmp/ismd5-ldr.KFKl3U/age-tool/usr/bin | temporary age 1.1.1 verified package, not host installation |
+| /tmp/ismd5-ldr-guest.NPfZwZ | signed Ubuntu image and public browser/Docker inputs |
+| /tmp/ismd5-ldr-ui.aVBvOx | old 70-deb browser bundle and observed lock; **not** final bundle |
+| /tmp/ismd5-ldr-native.eef2Yp | four native packages, extracted binary pins, vendor metadata |
+| /tmp/ismd5-ldr-closure.KWxyJk | earlier signed repository fetch receipts; temporary raw image not a backup |
+| /tmp/ismd5-ldr-status.tYRJJZ/base-status | actual exported clean guest dpkg status |
+| /tmp/ismd5-ldr-status.tYRJJZ/receipt.json | same-host export receipt; overlay removed |
+| /tmp/ismd5-ldr-archive-fetch.Z03gFn/verified | four freshly downloaded pinned archives |
+| /tmp/ismd5-ldr-actual-closure.TNlrHg | three actual solver candidate sets and evidence |
+| /tmp/ismd5-ldr-minimal-fetch.6F43fv/out/verified | 26 re-fetched signed Ubuntu packages |
+| /tmp/ismd5-ldr-index.4k8kIN | signed Ubuntu indexes used for 26 package provenance |
 
 Selected files were transferred with GitHub connector and hashes checked. Direct private git ls-remote from lab once failed with exit 128. No authenticated complete checkout or full tree/registry regeneration was obtained. If Codex has a complete clone, use that to resolve this blocker. All evidence is dated; verify availability before use. Do not commit the raw dpkg status, raw images, logs or archives automatically.
 
@@ -171,7 +171,7 @@ Read current files for exact CLI/fields; this table is a navigation aid, not aut
 
 ### Recovery/storage contract
 
-Candidate fixed R2 bucket quangit-ci-lab-dr (not approved/created by LDR) and prefix lab-dr/v1/1414460988/<sourceSha>/<backupId>/; backup.age, receipt.json, complete.json. Stage conditional create, 412 only idempotent identical readback, uploaded-readback-only is not a recovery point. Independent restore proof key pinned separately; actual independent host restore, ciphertext/readback/hash/manifest/fixture checks and exact identity before complete marker. No Delete implementation or destructive retention. Upload token actual capability may still include delete; inspect scope with owner. Age private recovery identity remains independent/offline; only public recipient belongs on backup host. Never upload blind worktrees or volumes. Report 15-minute freshness; heartbeat 5-minute freshness. Unknown on missing/stale/error; never infer physical shutdown or runner readiness from liveness alone. Real R2 catalog readback may exceed 180s cycle service timeout; design budget/cadence or separate bounded refresh without fabricating fresh evidence.
+Candidate fixed R2 bucket ismd5-ci-lab-dr (not approved/created by LDR) and prefix lab-dr/v1/1414460988/<sourceSha>/<backupId>/; backup.age, receipt.json, complete.json. Stage conditional create, 412 only idempotent identical readback, uploaded-readback-only is not a recovery point. Independent restore proof key pinned separately; actual independent host restore, ciphertext/readback/hash/manifest/fixture checks and exact identity before complete marker. No Delete implementation or destructive retention. Upload token actual capability may still include delete; inspect scope with owner. Age private recovery identity remains independent/offline; only public recipient belongs on backup host. Never upload blind worktrees or volumes. Report 15-minute freshness; heartbeat 5-minute freshness. Unknown on missing/stale/error; never infer physical shutdown or runner readiness from liveness alone. Real R2 catalog readback may exceed 180s cycle service timeout; design budget/cadence or separate bounded refresh without fabricating fresh evidence.
 
 ## 6. Latest reproducibility and evidence details
 

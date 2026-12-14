@@ -34,7 +34,7 @@ Marker path is **fixed** at `/www/server/app-update/ghcr-production-mode.json`; 
 ## Acceptance observed on VPS3 `quangpro`
 
 - **25/25** combined unit/security/real Docker Compose contract tests PASS: marker absent/valid/invalid/symlink/malformed; old local image IDs and no-build plans; GHCR admission and E3B4A data-plane invariants.
-- Real Docker image-ID check with `--verify-local` under `quangit-builder` succeeded on two previously certified, locally cached images: `sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660` and `sha256:a169a7f4b496f979164dcc203a68c82bb925d645c6b921c54f73299dc5744edd`. Rendering the **actual repo Compose** with dummy credentials confirmed App/Addons pin old ID, VPS Manager pins the other old ID, no build contexts, unchanged database services and localhost-only App port. Marker: `E3B4B_VPS3_ACTUAL_DOCKER_ID_PASS`; exit 0. No app containers, persistent volumes or networks were changed in this test.
+- Real Docker image-ID check with `--verify-local` under `ismd5-builder` succeeded on two previously certified, locally cached images: `sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660` and `sha256:a169a7f4b496f979164dcc203a68c82bb925d645c6b921c54f73299dc5744edd`. Rendering the **actual repo Compose** with dummy credentials confirmed App/Addons pin old ID, VPS Manager pins the other old ID, no build contexts, unchanged database services and localhost-only App port. Marker: `E3B4B_VPS3_ACTUAL_DOCKER_ID_PASS`; exit 0. No app containers, persistent volumes or networks were changed in this test.
 - Bash syntax, workflow YAML parse and Prettier also passed.
 
 ## Remaining before GHCR production activation (E3B4B/2B onward)

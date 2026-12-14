@@ -19,15 +19,16 @@ concurrency:
 
 jobs:
   evidence:
-    if: github.repository_id == '1414460988' && github.ref == 'refs/heads/main' && !startsWith(vars.PRODUCTION_CREDENTIAL_PREFIX, 'QUANGIT_PROD_PUBLIC_')
+    if: github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.ref == 'refs/heads/main' && github.event.repository.private == true && !(startsWith(vars.PRODUCTION_CREDENTIAL_PREFIX, 'ISMD5_PROD_PUBLIC_') || startsWith(vars.PRODUCTION_CREDENTIAL_PREFIX, 'QUANGIT_PROD_PUBLIC_'))
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps: &evidence_steps
       - name: Verify completed Full CI on VPS and record release evidence
         uses: appleboy/ssh-action@7eaf76671a0d7eec5d98ee897acda4f968735a17 # v1.2.0
         env:
-          QUANGIT_EVIDENCE_GITHUB_TOKEN: ${{ github.token }}
-          QUANGIT_FULL_CI_RUN: ${{ inputs.run_id }}
+          ISMD5_EVIDENCE_GITHUB_TOKEN: ${{ github.token }}
+          ISMD5_FULL_CI_RUN: ${{ inputs.run_id }}
+          UPDATE_GITHUB_REPOSITORY_ID: ${{ github.repository_id }}
           UPDATE_GITHUB_REPOSITORY: ${{ github.repository }}
         with:
           host: ${{ secrets[format('{0}SERVER_HOST', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
@@ -35,18 +36,18 @@ jobs:
           key: ${{ secrets[format('{0}SERVER_SSH_KEY', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
           fingerprint: SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo
           port: ${{ secrets[format('{0}SERVER_PORT', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
-          envs: QUANGIT_FULL_CI_RUN,QUANGIT_EVIDENCE_GITHUB_TOKEN,UPDATE_GITHUB_REPOSITORY
+          envs: ISMD5_FULL_CI_RUN,ISMD5_EVIDENCE_GITHUB_TOKEN,UPDATE_GITHUB_REPOSITORY,UPDATE_GITHUB_REPOSITORY_ID
           command_timeout: 3m
           script: |
             set -Eeuo pipefail
             cd /www/wwwroot/quangit.pro
-            php scripts/verify-release-evidence.php record "$QUANGIT_FULL_CI_RUN"
+            php scripts/verify-release-evidence.php record "$ISMD5_FULL_CI_RUN"
 
   evidence-isolated:
     if: >-
-      github.repository_id == '1414460988' && github.ref == 'refs/heads/main' &&
-      github.event.repository.private == false && startsWith(vars.PRODUCTION_CREDENTIAL_PREFIX, 'QUANGIT_PROD_PUBLIC_')
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.ref == 'refs/heads/main' &&
+      github.event.repository.private == false && (startsWith(vars.PRODUCTION_CREDENTIAL_PREFIX, 'ISMD5_PROD_PUBLIC_') || startsWith(vars.PRODUCTION_CREDENTIAL_PREFIX, 'QUANGIT_PROD_PUBLIC_'))
     runs-on: ubuntu-latest
     timeout-minutes: 4
-    environment: quangit-production-public
+    environment: ${{ (startsWith(vars.PRODUCTION_CREDENTIAL_PREFIX, 'QUANGIT_PROD_PUBLIC_') || vars.ISMD5_PUBLIC_ENVIRONMENT == 'quangit-production-public') && 'quangit-production-public' || 'ismd5-production-public' }}
     steps: *evidence_steps

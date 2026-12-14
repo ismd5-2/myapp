@@ -4,7 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/production-app.php';
 
 const CI_OBSERVER_VERSION = 1;
-const CI_OBSERVER_COMMAND = 'quangit-ci-observer-v1';
+const CI_OBSERVER_COMMAND = 'ismd5-ci-observer-v1';
 const CI_OBSERVER_PERMISSIONS = [
     'metadata' => 'read', 'pull_requests' => 'read', 'contents' => 'read', 'actions' => 'read',
 ];
@@ -151,7 +151,7 @@ function ciObserverGithubTransport(int $deadline): Closure
             CURLOPT_CUSTOMREQUEST => $method, CURLOPT_FOLLOWLOCATION => false, CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
             CURLOPT_SSL_VERIFYPEER => true, CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_TIMEOUT_MS => $time,
             CURLOPT_CONNECTTIMEOUT_MS => min(4000, $time), CURLOPT_HTTPHEADER => [
-                'Accept: application/vnd.github+json', 'User-Agent: QuangIT-CI-Observer',
+                'Accept: application/vnd.github+json', 'User-Agent: ISMD5-CI-Observer',
                 'Authorization: Bearer ' . $token, 'X-GitHub-Api-Version: 2022-11-28', 'Content-Type: application/json',
             ],
             CURLOPT_WRITEFUNCTION => static function ($handle, string $data) use (&$raw, &$sizeExceeded, $limit): int {

@@ -27,7 +27,7 @@ function csrfStage($base,$token='') {
 }
 function fixtureStage($c, $action, $args=[]) {
     $root=dirname(__DIR__,2);
-    $out=lbCommand(array_merge(['docker','run','--rm','--user','0','--network','quangit-r8-multi_default',
+    $out=lbCommand(array_merge(['docker','run','--rm','--user','0','--network','ismd5-r8-multi_default',
       '--add-host','mongo:172.30.89.1','--add-host','redis:172.30.89.1','--memory=256m','--cpus=.5','--env-file',$c['envFile'],
       '-e','MONGO_URI=mongodb://mongo:27017/app_lb_a','-e','REDIS_URL=redis://redis:6379','-e','REDIS_PREFIX=lb-a',
       '-e','CACHE_DRIVER=redis','-e','REALTIME_DRIVER=redis','-e','ADDON_SHARED_STORAGE=true',
@@ -47,7 +47,7 @@ function configStage($path, $fn) {
 }
 $path=$argv[1] ?? '';
 $c=lbValidate(json_decode(file_get_contents($path),true));
-check($c['environment']==='staging' && $c['project']==='quangit-r8-multi' && !empty($c['nodes']['b']['dockerHost']),'disposable_staging_project_required');
+check($c['environment']==='staging' && $c['project']==='ismd5-r8-multi' && !empty($c['nodes']['b']['dockerHost']),'disposable_staging_project_required');
 check(preg_match('~^[^ ]+ /tmp/r8-multi-shared nfs4? ~m',file_get_contents('/proc/mounts'))===1,'verified_cross_host_NFS_mount_required');
 $root=dirname(__DIR__,2);
 $base='http://127.0.0.1:'.$c['port'];
@@ -161,7 +161,7 @@ try {
     waitStage(function()use($c){return lbProbe($c['nodes']['a']);},45);
     $report('Abrupt node loss removed within bounded probe window; peer serves API/media; restart recovers');
     $after=[];
-    foreach(['a','b'] as $id)$after[$id]=trim(lbDocker($c,$id,['image','inspect','--format','{{.Id}}','quangit-r8-multi:after']));
+    foreach(['a','b'] as $id)$after[$id]=trim(lbDocker($c,$id,['image','inspect','--format','{{.Id}}','ismd5-r8-multi:after']));
     // Concurrent light HTTP observer measures availability during sequential replace and rollback.
     $observe=proc_open(['php',__DIR__.'/../helpers/lb-a-observer.php',$base,$s.'/observer-stop',$s.'/observer.json'],
       [0=>['file','/dev/null','r'],1=>['file',$s.'/observer.log','w'],2=>['file',$s.'/observer.log','a']],$pipes);

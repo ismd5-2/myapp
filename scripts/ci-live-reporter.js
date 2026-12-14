@@ -16,7 +16,7 @@ const commands = {
   integration: "set -o pipefail; npm run test:integration 2>&1 | tee check.log",
   "browser-suite": "set -o pipefail; npm run test:passkey-browser 2>&1 | tee check.log",
   browser:
-    'set -o pipefail; PUBLIC_SMOKE_ORIGIN=https://quangit.pro PUBLIC_SMOKE_SHA="$(git rev-parse HEAD)" PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" npm run release:browser-smoke 2>&1 | tee public-browser-smoke.log'
+    'set -o pipefail; PUBLIC_SMOKE_ORIGIN="${PUBLIC_SMOKE_ORIGIN:?Production origin required}" PUBLIC_SMOKE_SHA="$(git rev-parse HEAD)" PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" npm run release:browser-smoke 2>&1 | tee public-browser-smoke.log'
 };
 function filter(text, env = process.env) {
   const secrets = Object.entries(env)
@@ -37,6 +37,20 @@ function filter(text, env = process.env) {
       .join("\n")
   ).slice(-12000);
 }
+function liveEndpoint(origin, audience) {
+  try {
+    const url = new URL(origin);
+    return (
+      url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      url.origin === origin &&
+      audience === url.origin + "/api/system/ci-progress"
+    );
+  } catch {
+    return false;
+  }
+}
 async function main() {
   if (!commands[phase]) throw Error("invalid_phase");
   const sha = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" }).trim();
@@ -51,6 +65,7 @@ async function main() {
     if (busy || process.env.CI_LIVE_PRODUCTION !== "true") return;
     busy = true;
     try {
+      if (!liveEndpoint(process.env.PUBLIC_SMOKE_ORIGIN, AUDIENCE)) throw Error("live_origin_unavailable");
       let raw = "";
       const handle = await fs.open(file, "r").catch(() => null);
       if (handle) {
@@ -119,4 +134,4 @@ if (require.main === module)
     console.error("CI reporter failed");
     process.exitCode = 1;
   });
-module.exports = { filter };
+module.exports = { filter, liveEndpoint };

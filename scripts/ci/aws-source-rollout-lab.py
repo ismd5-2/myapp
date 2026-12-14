@@ -28,7 +28,7 @@ def main():
     if socket.gethostname().split(".")[0] != "quangpro" or os.geteuid() != 0:
         raise RuntimeError("isolated_Ubuntu_lab_only")
     source = Path(args.source).resolve()
-    if not str(source).startswith("/home/quangit-runner/aws-source-release-"):
+    if not str(source).startswith("/home/ismd5-runner/aws-source-release-"):
         raise RuntimeError("owned_lab_source_required")
     if len(args.sha) != 40 or any(c not in "0123456789abcdef" for c in args.sha):
         raise RuntimeError("exact_lab_commit_required")
@@ -93,10 +93,10 @@ def main():
                     output = next((c for c in cmd if c.startswith("--output=")), None)
                     if output:
                         safe = tuple(c for c in cmd if c != output)
-                        contents = super().command("runuser", "-u", "quangit-runner", "--", *safe, raw=True)
+                        contents = super().command("runuser", "-u", "ismd5-runner", "--", *safe, raw=True)
                         release.atomic(Path(output.removeprefix("--output=")), contents)
                         return ""
-                    cmd = ("runuser", "-u", "quangit-runner", "--", *cmd)
+                    cmd = ("runuser", "-u", "ismd5-runner", "--", *cmd)
                 return super().command(*cmd, **kwargs)
             def inspect_services(self):
                 values = {n: json.loads(run("docker", "inspect", project + "-" + n + "-1"))[0]
@@ -121,7 +121,7 @@ def main():
                     raise release.Blocked("injected_after_candidate_ready")
             def verify_data(self):
                 m = run("docker", "exec", project + "-mongodb-1", "mongosh", "--quiet", "--eval",
-                        'db.getSiblingDB("quangit").aws_source_markers.findOne({_id:"preserve"}).value')
+                        'db.getSiblingDB("ismd5").aws_source_markers.findOne({_id:"preserve"}).value')
                 if m != "synthetic-persisted":
                     raise RuntimeError("lab_mongodb_marker_lost")
                 r = run("docker", "exec", project + "-redis-1", "redis-cli", "GET", project + ":marker")
@@ -145,7 +145,7 @@ def main():
         run("docker", "buildx", "rm", "--force", builder)
         env = {"APP_NAME": "AWS source release acceptance", "APP_URL": "https://aws-source.invalid",
                "HOST": "0.0.0.0", "PORT": "3000", "NODE_ENV": "production",
-               "MONGO_URI": "mongodb://mongodb:27017/quangit?replicaSet=app-rs",
+               "MONGO_URI": "mongodb://mongodb:27017/ismd5?replicaSet=app-rs",
                "REDIS_URL": "redis://redis:6379", "REDIS_PREFIX": project + ":",
                "JWT_SECRET": secrets.token_hex(32), "TOTP_ENCRYPTION_KEY": secrets.token_hex(32),
                "BACKUP_ENCRYPTION_KEY": secrets.token_hex(32), "CACHE_DRIVER": "redis",
@@ -196,7 +196,7 @@ def main():
         runtime.start("vps-manager")
         runtime.ready("vps-manager", base_sha)
         run("docker", "exec", project + "-mongodb-1", "mongosh", "--quiet", "--eval",
-            'db.getSiblingDB("quangit").aws_source_markers.insertOne({_id:"preserve",value:"synthetic-persisted"})')
+            'db.getSiblingDB("ismd5").aws_source_markers.insertOne({_id:"preserve",value:"synthetic-persisted"})')
         run("docker", "exec", project + "-redis-1", "redis-cli", "SET", project + ":marker", "synthetic-persisted")
         code = 'const f=require("fs");for(const p of process.argv.slice(1))f.writeFileSync("/app/"+p+"/aws-source-synthetic.txt","synthetic-persisted")'
         run("docker", "exec", project + "-app-1", "node", "-e", code,
@@ -234,7 +234,7 @@ def main():
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
         subprocess.run(["docker", "buildx", "rm", "--force", builder],
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        run("runuser", "-u", "quangit-runner", "--", "git", "-C", str(source), "reset", "--hard", args.sha)
+        run("runuser", "-u", "ismd5-runner", "--", "git", "-C", str(source), "reset", "--hard", args.sha)
         if run("docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=" + project):
             raise RuntimeError("lab_container_cleanup_failed")
         if run("docker", "volume", "ls", "-q", "--filter", "label=com.docker.compose.project=" + project):

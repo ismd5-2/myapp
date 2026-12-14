@@ -38,8 +38,8 @@ Các giá trị memory nhỏ trên chỉ cho kiểm thử nhẹ, không phải s
 Profile mount chung media, custom, addon mutable state, locales/runtime và backups trên cùng host, nên shared flags là xác nhận topology thực này. Không suy ra shared filesystem xuyên VPS từ flags. R7 generation dưới public/uploads được giữ trong media volume.
 
 ```bash
-docker compose --project-name quangit-r8-stage --env-file /tmp/r8-stage.env \
-  -f /tmp/quangit-r8/deploy/compose.lb-a.yml --profile lb-a up -d
+docker compose --project-name ismd5-r8-stage --env-file /tmp/r8-stage.env \
+  -f /tmp/ismd5-r8/deploy/compose.lb-a.yml --profile lb-a up -d
 ```
 
 permissions service chạy một lần để chown các volume mới; app chạy user node, command trực tiếp node server.js dưới init/Tini để SIGUSR2 tới Node.
@@ -51,9 +51,9 @@ Host cần Linux /proc đọc được, PHP CLI, curl, Docker Compose v2 và Ngi
 ```json
 {
   "environment": "staging",
-  "project": "quangit-r8-stage",
+  "project": "ismd5-r8-stage",
   "stateDir": "/tmp/r8-lb-state",
-  "composeFile": "/tmp/quangit-r8/deploy/compose.lb-a.yml",
+  "composeFile": "/tmp/ismd5-r8/deploy/compose.lb-a.yml",
   "envFile": "/tmp/r8-stage.env",
   "nginx": "/www/server/nginx/sbin/nginx",
   "port": 13000,
@@ -82,7 +82,7 @@ Replace yêu cầu healthy peer, kiểm baked RELEASE_SHA của image, loại no
 
 ```bash
 php scripts/lb-a.php /tmp/r8-lb.json stop
-docker compose --project-name quangit-r8-stage --env-file /tmp/r8-stage.env \
+docker compose --project-name ismd5-r8-stage --env-file /tmp/r8-stage.env \
   -f deploy/compose.lb-a.yml --profile lb-a down -v
 ```
 

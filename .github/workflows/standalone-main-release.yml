@@ -2,7 +2,7 @@ name: Standalone main release readiness
 
 on:
   workflow_run:
-    workflows: ["CI", "QuangIT lab CI (quangpro)"]
+    workflows: ["CI", "ISMD5 lab CI (quangpro)"]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -20,8 +20,8 @@ jobs:
   readiness:
     name: Verify exact CI and Lab for Standalone publication
     if: >-
-      github.repository_id == '1414460988' && github.ref == 'refs/heads/main' &&
-      vars.QUANGIT_STANDALONE_AUTO_RELEASE_ENABLED == 'true' &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.ref == 'refs/heads/main' &&
+      (vars.ISMD5_STANDALONE_AUTO_RELEASE_ENABLED || vars.QUANGIT_STANDALONE_AUTO_RELEASE_ENABLED) == 'true' &&
       (github.event_name == 'workflow_dispatch' ||
        (github.event.workflow_run.conclusion == 'success' &&
         github.event.workflow_run.head_repository.id == github.repository_id &&

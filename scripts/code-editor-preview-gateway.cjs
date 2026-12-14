@@ -5,7 +5,7 @@ const { isIPv4 } = require("node:net");
 const { randomBytes } = require("node:crypto");
 
 const prefix = "/__editor-preview/";
-const cookieName = "__Host-quangit-editor-preview";
+const cookieName = "__Host-ismd5-editor-preview";
 const hex = /^[a-f0-9]{64}$/;
 const isSandboxAddress = address =>
   isIPv4(address) && /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2[0-9]|3[01])\.)/.test(address);
@@ -37,7 +37,7 @@ document.querySelector("button").addEventListener("click", () => {
 
 function documentPage(body, script) {
   return (
-    '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QuangIT · Xem trước</title>' +
+    '<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ISMD5 · Xem trước</title>' +
     body +
     '<script src="' +
     prefix +
@@ -54,7 +54,7 @@ function renderView(res) {
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   return res.end(
     documentPage(
-      '<body style="margin:0"><button>Tải lại / Reload</button><p role="status" hidden>Phiên đã hết hạn / Preview expired</p><iframe style="display:block;width:100%;height:calc(100dvh - 30px);border:0" title="QuangIT preview"></iframe></body>',
+      '<body style="margin:0"><button>Tải lại / Reload</button><p role="status" hidden>Phiên đã hết hạn / Preview expired</p><iframe style="display:block;width:100%;height:calc(100dvh - 30px);border:0" title="ISMD5 preview"></iframe></body>',
       "view.js"
     )
   );
@@ -125,7 +125,7 @@ function createGateway({ adminOrigin, previewOrigin, control }) {
             res.setHeader(name, policy.replace(/frame-ancestors[^;]*/g, "frame-ancestors 'self'"));
         }
         const cookies = (reply.headers["set-cookie"] || []).filter(
-          value => !/^__Host-quangit-editor-preview=/i.test(value) && !/;\s*domain\s*=/i.test(value)
+          value => !/^__Host-ismd5-editor-preview=/i.test(value) && !/;\s*domain\s*=/i.test(value)
         );
         if (cookies.length) res.setHeader("Set-Cookie", cookies);
         if (reply.headers.location) {
@@ -161,7 +161,7 @@ function createGateway({ adminOrigin, previewOrigin, control }) {
     try {
       if (req.headers.host !== new URL(previewOrigin).host || !req.url.startsWith("/") || req.url.startsWith("//"))
         return res.writeHead(404).end();
-      res.setHeader("X-QuangIT-Preview", "gateway");
+      res.setHeader("X-ISMD5-Preview", "gateway");
       const url = new URL(req.url, previewOrigin);
       const route = url.pathname;
       if (url.origin !== previewOrigin || req.headers["service-worker"] === "script") return res.writeHead(403).end();

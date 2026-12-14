@@ -84,14 +84,14 @@ jobs:
           APP_NAME: Test Application
           APP_URL: http://localhost:3000
       - name: Private preview on Docker
-        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner
+        if: github.event.pull_request.head.repo.full_name == github.repository && (github.event.pull_request.user.id == github.repository_owner_id || (github.event.repository.owner.type == 'Organization' && (github.event.pull_request.author_association == 'MEMBER' || github.event.pull_request.author_association == 'COLLABORATOR')))
         run: |
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           docker pull mongo:7
           docker pull redis:8-alpine
-          docker build --tag quangit-code-editor-preview:ci .
-          sudo env "PATH=$PATH" QUANGIT_PREVIEW_TEST_IMAGE=quangit-code-editor-preview:ci \
+          docker build --tag ismd5-code-editor-preview:ci .
+          sudo env "PATH=$PATH" ISMD5_PREVIEW_TEST_IMAGE=ismd5-code-editor-preview:ci \
             node --test test/integration/code-editor-preview-docker.test.js 2>&1 | tee code-editor-preview-docker.log
       - uses: actions/upload-artifact@v4
         if: always()

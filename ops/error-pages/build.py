@@ -36,7 +36,7 @@ TEMPLATE = r"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="color-scheme" content="light dark">
-<title>__STATUS__ · __TITLE_VI__ · QuangIT</title>
+<title>__STATUS__ · __TITLE_VI__ · ISMD5</title>
 <style>
 :root{--accent:__ACCENT__;--accent2:__ACCENT2__;--bg:#f6f7fd;--paper:#fff;--ink:#161d39;--muted:#64708e;--line:#e7e9f4;--shadow:0 24px 66px #34365b12}
 *{box-sizing:border-box}html{font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
@@ -61,7 +61,7 @@ html[data-theme=dark]{--bg:#0c1025;--paper:#171d38;--ink:#f6f5ff;--muted:#b7c0d6
 </head>
 <body>
 <div class="wrap">
-  <header class="header"><a href="/" class="brand"><span class="mark" aria-hidden="true">Q</span><span>QuangIT</span></a><div class="tools"><button class="small-btn" id="lang" type="button" aria-label="Change language">EN</button><button class="small-btn" id="theme" type="button" aria-label="Đổi giao diện">◐</button></div></header>
+  <header class="header"><a href="/" class="brand"><span class="mark" aria-hidden="true">I</span><span>ISMD5</span></a><div class="tools"><button class="small-btn" id="lang" type="button" aria-label="Change language">EN</button><button class="small-btn" id="theme" type="button" aria-label="Đổi giao diện">◐</button></div></header>
   <main class="main"><section class="panel" aria-labelledby="headline">
     <div class="graphic">__SVG__</div>
     <div class="content">
@@ -73,23 +73,23 @@ html[data-theme=dark]{--bg:#0c1025;--paper:#171d38;--ink:#f6f5ff;--muted:#b7c0d6
       <div class="status" id="status" role="status" aria-live="polite" data-i18n="checking">Hệ thống sẽ kiểm tra kết nối định kỳ.</div>
     </div>
   </section></main>
-  <footer class="footer"><span data-i18n="footer">QuangIT · Đã xảy ra lỗi kết nối tạm thời</span><span>HTTP __STATUS__</span></footer>
+  <footer class="footer"><span data-i18n="footer">ISMD5 · Đã xảy ra lỗi kết nối tạm thời</span><span>HTTP __STATUS__</span></footer>
 </div>
 <script>
 (function(){
 "use strict";
 var messages={
- vi:{title:"__TITLE_VI__",description:"__DESCRIPTION_VI__",retry:"↻ Thử lại",home:"⌂ Về trang chủ",checking:"Hệ thống sẽ kiểm tra kết nối định kỳ.",restored:"Kết nối có vẻ đã phục hồi. Bạn có thể thử lại.",waiting:"Máy chủ chưa phản hồi. Vui lòng thử lại sau.",footer:"QuangIT · Dịch vụ tạm thời gián đoạn"},
- en:{title:"__TITLE_EN__",description:"__DESCRIPTION_EN__",retry:"↻ Try again",home:"⌂ Back to home",checking:"Checking the server periodically.",restored:"Connection appears to be restored. You can try again.",waiting:"The server is not responding yet. Please try again later.",footer:"QuangIT · Temporary service interruption"}
+ vi:{title:"__TITLE_VI__",description:"__DESCRIPTION_VI__",retry:"↻ Thử lại",home:"⌂ Về trang chủ",checking:"Hệ thống sẽ kiểm tra kết nối định kỳ.",restored:"Kết nối có vẻ đã phục hồi. Bạn có thể thử lại.",waiting:"Máy chủ chưa phản hồi. Vui lòng thử lại sau.",footer:"ISMD5 · Dịch vụ tạm thời gián đoạn"},
+ en:{title:"__TITLE_EN__",description:"__DESCRIPTION_EN__",retry:"↻ Try again",home:"⌂ Back to home",checking:"Checking the server periodically.",restored:"Connection appears to be restored. You can try again.",waiting:"The server is not responding yet. Please try again later.",footer:"ISMD5 · Temporary service interruption"}
 };
 var lang=(navigator.language||"vi").toLowerCase().indexOf("en")===0?"en":"vi";
 var status=document.getElementById("status");var langBtn=document.getElementById("lang");
 var statusKey="checking";
-function translate(){document.documentElement.lang=lang;document.querySelectorAll("[data-i18n]").forEach(function(el){el.textContent=messages[lang][el.getAttribute("data-i18n")]});status.textContent=messages[lang][statusKey];langBtn.textContent=lang==="vi"?"EN":"VI";document.title="__STATUS__ · "+messages[lang].title+" · QuangIT";}
+function translate(){document.documentElement.lang=lang;document.querySelectorAll("[data-i18n]").forEach(function(el){el.textContent=messages[lang][el.getAttribute("data-i18n")]});status.textContent=messages[lang][statusKey];langBtn.textContent=lang==="vi"?"EN":"VI";document.title="__STATUS__ · "+messages[lang].title+" · ISMD5";}
 document.getElementById("lang").addEventListener("click",function(){lang=lang==="vi"?"en":"vi";translate()});
-var theme="system";try{theme=localStorage.getItem("quangit_error_theme")||"system"}catch(e){}
+var theme="system";try{theme=localStorage.getItem("ismd5_error_theme")||localStorage.getItem("quangit_error_theme")||"system"}catch(e){}
 if(theme!=="system"){document.documentElement.dataset.theme=theme}
-document.getElementById("theme").addEventListener("click",function(){var dark=document.documentElement.dataset.theme==="dark"||(!document.documentElement.dataset.theme&&matchMedia("(prefers-color-scheme: dark)").matches);theme=dark?"light":"dark";document.documentElement.dataset.theme=theme;try{localStorage.setItem("quangit_error_theme",theme)}catch(e){}});
+document.getElementById("theme").addEventListener("click",function(){var dark=document.documentElement.dataset.theme==="dark"||(!document.documentElement.dataset.theme&&matchMedia("(prefers-color-scheme: dark)").matches);theme=dark?"light":"dark";document.documentElement.dataset.theme=theme;try{localStorage.setItem("ismd5_error_theme",theme)}catch(e){}});
 document.getElementById("retry").addEventListener("click",function(){location.reload()});
 translate();
 var attempts=0,maxAttempts=12,period=15000;

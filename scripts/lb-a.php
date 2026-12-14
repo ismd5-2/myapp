@@ -59,7 +59,7 @@ function lbConfig($c, $ready) {
     return "worker_processes 1;\npid $s/nginx.pid;\nerror_log $s/error.log warn;\nevents { worker_connections 512; }\n".
         "http { access_log $s/access.log;\nmap \$http_upgrade \$connection_upgrade { default upgrade; '' close; }\n".
         "map \$http_x_forwarded_proto \$lb_scheme { default \$scheme; https https; }\n".
-        "upstream quangit_http {\n".$members()."}\nupstream quangit_socket { ip_hash;\n".$members()."}\n".
+        "upstream ismd5_http {\n".$members()."}\nupstream ismd5_socket { ip_hash;\n".$members()."}\n".
         "server { listen unix:$s/control.sock; location = /membership { return 200 \"$revision\"; }}\n".
         "server { listen 127.0.0.1:".$c['port']."; server_name _;\n".
         "set_real_ip_from 127.0.0.1; real_ip_header X-Forwarded-For; real_ip_recursive on;\n".
@@ -70,8 +70,8 @@ function lbConfig($c, $ready) {
         "proxy_set_header X-Real-IP \$remote_addr; proxy_set_header Upgrade \$http_upgrade;\n".
         "proxy_set_header Connection \$connection_upgrade; proxy_read_timeout 75s; proxy_send_timeout 75s;\n".
         "proxy_next_upstream off;\n".
-        "location /socket.io/ { proxy_pass http://quangit_socket; }\n".
-        "location / { proxy_pass http://quangit_http; }\n}}\n";
+        "location /socket.io/ { proxy_pass http://ismd5_socket; }\n".
+        "location / { proxy_pass http://ismd5_http; }\n}}\n";
 }
 function lbNginx($c, $op) {
     $args = [$c['nginx'], '-p', $c['stateDir'].'/', '-c', $c['stateDir'].'/nginx.conf'];

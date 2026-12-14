@@ -123,6 +123,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   const setupLabel = node("label", setupText("requested_repository"), "form-label");
   setupLabel.htmlFor = setupRepository.id;
   const repositoryCatalog = node("details", "", "border rounded p-3 mb-3");
+  repositoryCatalog.dataset.repositoryCatalog = "1";
   const catalogText = key => setupText("catalog_" + key);
   const catalogConnection = node("select", "", "form-select form-select-sm w-auto");
   catalogConnection.setAttribute("aria-label", catalogText("connection"));
@@ -463,6 +464,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
       const button = node("button", repository.repository, "btn btn-sm btn-light text-start text-break");
       button.type = "button";
       button.append(node("span", " · " + catalogText(repository.visibility), "text-muted"));
+      button.dataset.repositoryId = repository.repositoryId;
       button.onclick = () => loadCatalog(1, repository.repositoryId);
       catalogList.append(button);
     }
@@ -472,11 +474,18 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     catalogNext.disabled = !!catalogRead || !catalogPage?.hasNext;
   }
 
+  let appSelection;
   async function loadCatalog(page, repositoryId) {
+    if (appBusy) return;
+    const revision = appSnapshot?.revision;
+    appSelection = null;
     catalogRead?.abort();
     const controller = new AbortController();
     catalogRead = controller;
     const source = catalogConnection.value;
+    if (repositoryId && source === "draft" && !appSnapshot?.active?.repositoryId && appSnapshot?.draft)
+      appSelection = { revision, repositoryId: Number(repositoryId), ready: false };
+    appControls();
     if (!repositoryId) catalogPage = null;
     const query = new URLSearchParams({ source, page: String(page) });
     if (repositoryId) query.set("repositoryId", repositoryId);
@@ -485,7 +494,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     renderCatalog();
     try {
       const response = await request("/repositories?" + query, { signal: controller.signal });
-      if (!active() || controller.signal.aborted) return;
+      if (!active() || controller.signal.aborted || (source === "draft" && revision !== appSnapshot?.revision)) return;
       const data = response?.data || response;
       if (!repositoryId) {
         catalogPage = data;
@@ -506,6 +515,15 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
         catalogEvidence.append(node("div", setupReasonText(repository.blocker), "text-danger"));
         return;
       }
+      if (
+        appSelection &&
+        data.source === source &&
+        data.installationId === appSnapshot?.draft?.installationId &&
+        Number(repository.repositoryId) === appSelection.repositoryId &&
+        Number.isSafeInteger(appSelection.repositoryId) &&
+        appSelection.repositoryId > 0
+      )
+        appSelection.ready = true;
       for (const [key, passed] of Object.entries(data.checks || {})) {
         catalogEvidence.append(
           node("div", catalogText(key) + " · " + catalogText(passed ? "pass" : "fail"), passed ? "" : "text-warning")
@@ -545,7 +563,10 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     } finally {
       if (catalogRead === controller) {
         catalogRead = null;
-        if (active()) renderCatalog();
+        if (active()) {
+          renderCatalog();
+          appControls();
+        }
       }
     }
   }
@@ -646,6 +667,8 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
   let appDirty = false;
   let appAttempt = null;
   const appControls = () => {
+    const selection = appSelection?.revision === appSnapshot?.revision ? appSelection : null;
+    catalogConnection.disabled = appBusy;
     for (const input of [appId, installationId, appPem, appFile]) input.disabled = appBusy || !!appSnapshot?.pending;
     for (const [action, button] of Object.entries(appActions))
       button.disabled =
@@ -653,11 +676,15 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
         (!!appSnapshot?.pending && action !== "refresh" && action !== appSnapshot.pending.action) ||
         (action !== "refresh" && !appSnapshot) ||
         (["test", "apply"].includes(action) && !appSnapshot?.draft) ||
-        (action === "apply" && !appSnapshot?.draft?.verifiedAt) ||
+        (["test", "apply"].includes(action) && selection && !selection.ready) ||
+        (action === "apply" &&
+          (!appSnapshot?.draft?.verifiedAt ||
+            (selection && selection.repositoryId !== Number(appSnapshot.draft.repositoryId)))) ||
         (action === "restore" && !appSnapshot?.canRestore);
   };
   const renderApp = data => {
     if (!data || (appSnapshot && data.revision < appSnapshot.revision)) return;
+    if (appSelection && appSelection.revision !== data.revision) appSelection = null;
     appSnapshot = data;
     const value = data.draft || data.active || {};
     if (!appDirty) {
@@ -666,6 +693,7 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
     }
     appInfo.textContent =
       appText(data.hasKey ? "configured" : "missing") +
+      (value.repository ? " · " + value.repository : "") +
       (value.keyFingerprint ? " · " + value.keyFingerprint : "") +
       (data.draft ? " · " + appText(data.draft.verifiedAt ? "verified" : "draft") : "") +
       (data.pending ? " · " + App.t("update_management.reasons.activation_reconcile_required") : "") +
@@ -716,6 +744,13 @@ window.renderGithubConfiguration = (host, { vi, has, onActivated }) => {
           return;
         if (!(await App.ensureRecentAuth()) || !active()) return;
         const body = { action, revision: appSnapshot.revision };
+        if (
+          action === "test" &&
+          appSelection?.ready &&
+          appSelection.revision === appSnapshot.revision &&
+          catalogConnection.value === "draft"
+        )
+          body.repositoryId = appSelection.repositoryId;
         if (action === "save")
           Object.assign(body, {
             appId: appId.value.trim(),

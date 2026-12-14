@@ -35,8 +35,16 @@ import zipfile
 VPS_HOSTS = ("test.quangit.pro", "lab.quangit.pro")
 CLOUD_HOST = "install.quangit.pro"
 HOSTS = (*VPS_HOSTS, CLOUD_HOST)
-CLOUD_RELEASE_REPOSITORY = "ismd5-2/myapp"
-BASE_URL = f"https://{VPS_HOSTS[0]}/quangit-installer"
+REPO_SLUG = re.compile(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_.-]{1,100}")
+REPO_ID = re.compile(r"[1-9][0-9]{0,15}")
+# Use names and IDs from a single source, even with partial configuration.
+_PREFIX = "" if any(key in os.environ for key in (
+    "GITHUB_REPOSITORY", "GITHUB_REPOSITORY_ID", "GITHUB_REPOSITORY_OWNER_ID"
+)) else "UPDATE_"
+REPOSITORY = os.environ.get(_PREFIX + "GITHUB_REPOSITORY", "")
+REPOSITORY_ID = os.environ.get(_PREFIX + "GITHUB_REPOSITORY_ID", "")
+CLOUD_RELEASE_REPOSITORY = os.environ.get("ISMD5_RELEASE_REPOSITORY") or REPOSITORY
+BASE_URL = f"https://{VPS_HOSTS[0]}/ismd5-installer"
 FALLBACK_URLS = ()
 RELEASE_FILES = (
     "statement.json", "publisher-public.pem", "publisher.sig", "release.zip",
@@ -47,10 +55,8 @@ COSIGN_VERSION = "3.1.4"
 COSIGN_MIRROR_PATH = f"tools/cosign-{COSIGN_VERSION}-linux-amd64"
 COSIGN_SHA256 = "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa"
 SIGSTORE_PROFILE = "sigstore-public-v1"
-REPOSITORY = "ismd5-2/myapp"
-REPOSITORY_ID = "1414460988"
-TRUSTED_RELEASE_REPOSITORIES = (REPOSITORY, "ismd5/myapp", "isbase64/myapp")
-BUILD_TYPE = "https://quangit.pro/build/standalone/v1"
+BUILD_TYPE = "urn:ismd5:build:standalone:v1"
+LEGACY_BUILD_TYPE = "https://quangit.pro/build/standalone/v1"
 BUILD_SOURCES = (
     "standalone-installer/Dockerfile.release",
     "Dockerfile",
@@ -86,17 +92,22 @@ def distribution_hosts(selection):
 def issuer_profile(repository):
     # Called on the pinned-publisher-authenticated statement. Never infer the
     # issuer from latest.json, a redirect, or an unauthenticated bundle payload.
-    if repository not in TRUSTED_RELEASE_REPOSITORIES:
+    if not isinstance(repository, str) or not REPO_SLUG.fullmatch(repository) or ".." in repository:
         raise InstallError("Unsupported signed release repository")
     return (
         f"https://github.com/{repository}/.github/workflows/standalone-image-release.yml@refs/heads/main",
-        "ghcr.io/" + repository.split("/", 1)[0] + "/quangit-standalone",
+        "ghcr.io/" + repository.lower() + "-standalone",
     )
 
 
 @contextlib.contextmanager
-def installation_lock(path=Path("/run/lock/quangit-standalone-session.lock")):
+def installation_lock(path=None):
     """Serialize the full session, including HTTPS and recovery, on this host."""
+    if path is None:
+        # Coordinate with earlier clients even while installing the new one.
+        path = Path("/run/lock/quangit-standalone-session.lock") if (
+            os.path.lexists("/srv/quangit-standalone") or os.path.lexists("/run/lock/quangit-standalone-session.lock")
+        ) else Path("/run/lock/ismd5-standalone-session.lock")
     fd = None
     try:
         fd = os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
@@ -177,12 +188,27 @@ def fetch(relative: str, destination: Path, limit: int) -> None:
     match = re.fullmatch(r"releases/([a-f0-9]{40})/([a-zA-Z.-]+)", relative)
     if relative != "latest.json" and (not match or match[2] not in RELEASE_FILES):
         raise InstallError("Invalid installer URL")
-    for base in (BASE_URL, *FALLBACK_URLS):
+    sources = (BASE_URL, *FALLBACK_URLS)
+    # Only exact release files may fall back to the previous directory.
+    # Never bring back a retired channel through an old latest.json pointer.
+    if match:
+        sources += tuple(base.removesuffix("/ismd5-installer") + "/quangit-installer" for base in sources
+                         if base.endswith("/ismd5-installer") and urllib.parse.urlsplit(base).hostname in VPS_HOSTS)
+    for base in sources:
         try:
             with tempfile.TemporaryDirectory(prefix=".download-", dir=destination.parent) as work:
                 staged = Path(work) / "file"
                 if match and urllib.parse.urlsplit(base).hostname == CLOUD_HOST:
-                    url = f"https://github.com/{CLOUD_RELEASE_REPOSITORY}/releases/download/standalone-{match[1]}/{match[2]}"
+                    # A channel pointer may locate public assets on github.com.
+                    # Only the independently signed statement can identify their issuer.
+                    repository = CLOUD_RELEASE_REPOSITORY or os.environ.get("GITHUB_REPOSITORY", "")
+                    pointer = destination.parent / "latest.json"
+                    if not repository and pointer.is_file() and not pointer.is_symlink():
+                        repository = load_json(pointer).get("repository")
+                    if (not isinstance(repository, str) or not REPO_SLUG.fullmatch(repository)
+                            or repository.split("/")[1] in (".", "..")):
+                        raise SourceUnavailable("Release repository is not configured")
+                    url = f"https://github.com/{repository}/releases/download/standalone-{match[1]}/{match[2]}"
                     download_file(url, staged, limit, redirects=ReleaseRedirect)
                 else:
                     download_file(base + "/" + relative, staged, limit)
@@ -296,7 +322,7 @@ def cosign_verifier(directory: Path) -> str:
 
 
 def verify_sigstore_artifact(
-    verifier, artifact, bundle, commit, kind, source_checksums, *, repository=REPOSITORY, trusted_root=None
+    verifier, artifact, bundle, commit, kind, source_checksums, *, repository=REPOSITORY, repository_id=None, trusted_root=None
 ):
     signer, _ = issuer_profile(repository)
     if not COMMIT.fullmatch(commit) or sha(Path(verifier)) != COSIGN_SHA256:
@@ -336,9 +362,15 @@ def verify_sigstore_artifact(
         payload = json.loads(base64.b64decode(proof["dsseEnvelope"]["payload"], validate=True))
         predicate = payload["predicate"]
         definition = predicate["buildDefinition"]
+        # The publisher statement is authoritative. For archived v2 bundles
+        # the verified Sigstore predicate was the only record of this ID.
+        if repository_id is None:
+            repository_id = REPOSITORY_ID or definition["externalParameters"]["repositoryId"]
+        if not isinstance(repository_id, str) or not REPO_ID.fullmatch(repository_id):
+            raise InstallError("Missing verified release repository ID")
         expected = {
             "repository": repository,
-            "repositoryId": REPOSITORY_ID,
+            "repositoryId": repository_id,
             "commit": commit,
             "workflow": signer,
             "artifactKind": kind,
@@ -355,7 +387,7 @@ def verify_sigstore_artifact(
             "subject-digest": isinstance(subjects, list)
             and len(subjects) == 1
             and subjects[0].get("digest") == {"sha256": sha(Path(artifact))},
-            "build-type": definition.get("buildType") == BUILD_TYPE,
+            "build-type": definition.get("buildType") in (BUILD_TYPE, LEGACY_BUILD_TYPE),
             "build-inputs": definition.get("externalParameters") == expected,
             "builder-identity": predicate.get("runDetails", {}).get("builder", {}).get("id") == signer,
             "transparency-entry": bool(proof.get("verificationMaterial", {}).get("tlogEntries")),
@@ -363,6 +395,7 @@ def verify_sigstore_artifact(
         failed = [name for name, valid in checks.items() if not valid]
         if failed:
             raise InstallError("Sigstore provenance differs from the approved build: " + ",".join(failed))
+        return repository_id
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as error:
         raise InstallError("Sigstore provenance failed before executing installer payload") from error
 
@@ -371,6 +404,15 @@ def verify_portable_provenance(statement: dict, directory: Path, *, verifier=Non
     repository = statement.get("repository")
     _, image_name = issuer_profile(repository)
     image = statement.get("registryImages", {}).get("app", "")
+    repository_id = statement.get("repositoryId")
+    if "repositoryId" in statement:
+        if not isinstance(repository_id, str) or not REPO_ID.fullmatch(repository_id):
+            raise InstallError("Invalid signed release repository ID")
+    else:
+        # Older publisher-signed statements used an owner-scoped package.
+        original = "ghcr.io/" + repository.split("/", 1)[0].lower() + "/quangit-standalone"
+        if image.startswith(original + "@"):
+            image_name = original
     if (
         not re.fullmatch(re.escape(image_name) + r"@sha256:[a-f0-9]{64}", image)
         or sha(directory / "app-manifest.json") != image.rsplit(":", 1)[1]
@@ -387,14 +429,14 @@ def verify_portable_provenance(statement: dict, directory: Path, *, verifier=Non
             ("app-manifest.json", "attestation.jsonl", "app-manifest"),
             ("release.zip", "installer-attestation.jsonl", "installer-zip"),
         ):
-            verify_sigstore_artifact(
+            repository_id = verify_sigstore_artifact(
                 verifier,
                 directory / artifact,
                 directory / bundle,
                 statement["commit"],
                 kind,
                 statement["sourceChecksums"],
-                repository=repository,
+                repository=repository, repository_id=repository_id,
                 **({"trusted_root": trusted_root} if trusted_root is not None else {}),
             )
         return
@@ -436,7 +478,11 @@ def verify_portable_provenance(statement: dict, directory: Path, *, verifier=Non
             ) from exc
 
 
-def candidate_authorization(marker=Path("/etc/quangit/standalone-lab.marker")) -> None:
+def candidate_authorization(marker=None) -> None:
+    if marker is None:
+        namespace = "quangit" if os.path.lexists("/srv/quangit-standalone") else "ismd5"
+        marker = Path("/etc") / namespace / "standalone-lab.marker"
+    expected = "QUANGIT_STANDALONE_LAB_ONLY=1\n" if marker.parent.name == "quangit" else "ISMD5_STANDALONE_LAB_ONLY=1\n"
     try:
         info = marker.lstat()
         if (
@@ -444,7 +490,7 @@ def candidate_authorization(marker=Path("/etc/quangit/standalone-lab.marker")) -
             or not stat.S_ISREG(info.st_mode)
             or info.st_uid != 0
             or info.st_mode & 0o077
-            or marker.read_text() != "QUANGIT_STANDALONE_LAB_ONLY=1\n"
+            or marker.read_text() != expected
         ):
             raise InstallError("Candidate installation requires the existing private root-owned lab marker")
     except OSError as exc:
@@ -634,8 +680,8 @@ def verified_release(directory: Path, candidate_commit=None, *, expected_commit=
     statement = load_json(directory / "statement.json")
     if (
         statement.get("schemaVersion") != 2
-        or statement.get("kind") != "quangit-standalone-publisher-v2"
-        or statement.get("repository") not in TRUSTED_RELEASE_REPOSITORIES
+        or statement.get("kind") not in {"ismd5-standalone-publisher-v2", "quangit-standalone-publisher-v2"}
+        or not isinstance(statement.get("repository"), str) or not REPO_SLUG.fullmatch(statement["repository"])
         or statement.get("commit") != commit
     ):
         raise InstallError("Signed statement does not match the requested release")
@@ -719,15 +765,24 @@ def full_services_review(preview: dict, app_image: str) -> dict:
 
 
 @contextlib.contextmanager
-def payload_repository(repository: str):
+def payload_repository(repository: str, repository_id=None):
     # Older signed ZIPs read GITHUB_REPOSITORY at import time. Use the already
     # authenticated issuer for their checks, then restore the host environment.
     issuer_profile(repository)
     previous = os.environ.get("GITHUB_REPOSITORY")
+    previous_id = os.environ.get("GITHUB_REPOSITORY_ID")
+    if repository_id is not None:
+        if not isinstance(repository_id, str) or not REPO_ID.fullmatch(repository_id):
+            raise InstallError("Invalid signed release repository ID")
+        os.environ["GITHUB_REPOSITORY_ID"] = repository_id
     os.environ["GITHUB_REPOSITORY"] = repository
     try:
         yield
     finally:
+        if previous_id is None:
+            os.environ.pop("GITHUB_REPOSITORY_ID", None)
+        else:
+            os.environ["GITHUB_REPOSITORY_ID"] = previous_id
         if previous is None:
             os.environ.pop("GITHUB_REPOSITORY", None)
         else:
@@ -796,7 +851,7 @@ def check_update(manifest: dict, domain: str) -> dict:
 
 
 def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
-    with payload_repository(statement["repository"]):
+    with payload_repository(statement["repository"], statement.get("repositoryId")):
         local = getattr(args, "offline_bundle", None)
         if local:
             if not (modules / "offline_bundle.py").is_file():
@@ -888,7 +943,7 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
             result = session.install(statement, archive, args.domain)
         return {**result, "zipSha256": statement["zipSha256"], "appImage": statement["registryImages"]["app"]}
     workflow = importlib.import_module("workflow")
-    with tempfile.TemporaryDirectory(prefix="quangit-install-") as temp:
+    with tempfile.TemporaryDirectory(prefix="ismd5-install-") as temp:
         parent = Path(temp)
         options = argparse.Namespace(
             source="offline",
@@ -972,7 +1027,7 @@ def main(argv=None) -> int:
         "--experimental-lab", action="store_true", help="Operator-only local apply without HTTPS/admin setup"
     )
     args = parser.parse_args(argv)
-    BASE_URL, *fallbacks = (f"https://{host}/quangit-installer" for host in distribution_hosts(args.distribution_host))
+    BASE_URL, *fallbacks = (f"https://{host}/ismd5-installer" for host in distribution_hosts(args.distribution_host))
     FALLBACK_URLS = tuple(fallbacks)
     read_only = args.check or args.check_update or args.dry_run
     if args.expected_commit is not None and (not COMMIT.fullmatch(args.expected_commit) or not read_only):
@@ -1003,7 +1058,7 @@ def main(argv=None) -> int:
     try:
         if args.candidate_commit:
             candidate_authorization()
-        with tempfile.TemporaryDirectory(prefix="quangit-bootstrap-") as temp:
+        with tempfile.TemporaryDirectory(prefix="ismd5-bootstrap-") as temp:
             directory = Path(temp)
             if args.offline_bundle:
                 commit = extract_offline_bundle(args.offline_bundle, directory)

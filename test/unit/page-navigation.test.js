@@ -37,7 +37,7 @@ test("page requests exclude API/resource transports and non-GET methods", () => 
 
 test("real HTML renderer reports fragment/document metadata and keeps transport/error fallbacks native", async t => {
   const previous = globalThis.configs;
-  globalThis.configs = { setup_completed: true, analytics_enabled: false, app_name: "QuangIT" };
+  globalThis.configs = { setup_completed: true, analytics_enabled: false, app_name: "ISMD5" };
   t.after(() => {
     globalThis.configs = previous;
   });

@@ -1,9 +1,11 @@
-# CI isolated runner cutover (GitHub Free, private repository)
+# CI isolated runner cutover
+
+The original exercises below used a private repository on GitHub Free. For current public and private paths, check [repository selection and CI](ISMD5_REPOSITORY.md). Use GitHub-hosted runners for public pull requests and untrusted changes.
 
 ## Safety invariants
 
-- Repository stays private. Never expose its source or workflow credentials to enable branch protection.
-- Do not repurpose the two existing VPS3 runners (quangpro-ci-01 and quangit-builder-quangpro).
+- Keep the selected repository’s visibility unchanged during cutover. Keep private source and workflow credentials out of public jobs.
+- Do not repurpose the two existing VPS3 runners (quangpro-ci-01 and ismd5-builder-quangpro).
 - Each new runner belongs to an independently provisioned, disposable KVM guest with a dedicated role. Do not mount host paths, pass a host Docker socket, use host networking, share deploy credentials, or expose the guest to inbound traffic. Do not put secrets in cloud-init images.
 - Register only a one-job ephemeral runner. Destroy its writable disk after the job. A fresh runner must be registered for the next job; do not leave a stale readiness flag when no runner is listening.
 - Admission and UI guests must not have Docker socket access. Full CI can use a Docker daemon **inside its guest** only. No remote Docker contexts.
@@ -14,18 +16,18 @@
 
 | Role | Guest marker content | Custom label | Repository variable |
 | --- | --- | --- | --- |
-| Admission | admission | quangit-admission-isolated | QUANGIT_ADMISSION_RUNNER_READY |
-| UI | ui | quangit-ui-isolated | QUANGIT_UI_LAB_READY |
-| Full CI | full-ci | quangit-full-ci-isolated | QUANGIT_ISOLATED_FULL_CI_READY |
+| Admission | admission | ismd5-admission-isolated | ISMD5_ADMISSION_RUNNER_READY |
+| UI | ui | ismd5-ui-isolated | ISMD5_UI_LAB_READY |
+| Full CI | full-ci | ismd5-full-ci-isolated | ISMD5_ISOLATED_FULL_CI_READY |
 
 All readiness variables must remain unset or false until the corresponding VM, registration, egress controls, and one-job acceptance tests have passed. The existing hosted fallback stays active.
 
 ## Provisioning sequence
 
 1. Build a clean, patched Ubuntu KVM guest with a non-root runner account, local storage, Git, Node.js 22, and the dependencies for the official Linux x64 Actions runner. Admission additionally needs GitHub CLI; UI and Full CI need Chromium or Chrome and the locked package dependencies. Full CI needs its own local Docker daemon. Admission/UI must not be able to use a Docker socket.
-2. Create a root-owned marker at /etc/quangit-ci-isolated-runner containing exactly the selected role followed by a newline (mode 0644, non-writable by the runner). Run the guest preflight and verify that the actual QEMU launch, firewall and storage isolation match the invariants above. A marker is an additional guard, not proof of isolation.
+2. Create a root-owned marker at /etc/ismd5-ci-isolated-runner containing exactly the selected role followed by a newline (mode 0644, non-writable by the runner). Run the guest preflight and verify that the actual QEMU launch, firewall and storage isolation match the invariants above. A marker is an additional guard, not proof of isolation.
 3. In the repository Settings > Actions > Runners > New self-hosted runner, choose Linux x64 and follow the GitHub-generated download and checksum verification commands inside the guest. Do not reuse an old archive without verifying its official checksum.
-4. Generate a short-lived runner registration token from the same page, only after the guest is ready. Enter it inside the guest, not in ChatGPT, logs, repository files, cloud-init, or an environment file. As the non-root runner account, use the official config.sh with the private repository URL, a unique runner name, the single custom label for its role, --ephemeral, and --unattended. Then run run.sh. The default self-hosted/Linux/X64 labels are retained. The token is for registration, not the read-only audit PAT. Never add all three role labels to one runner.
+4. Generate a short-lived runner registration token from the same page, only after the guest is ready. Enter it inside the guest, not in ChatGPT, logs, repository files, cloud-init, or an environment file. As the non-root runner account, use the official config.sh with the verified repository URL, a unique runner name, the single custom label for its role, --ephemeral, and --unattended. Then run run.sh. The default self-hosted/Linux/X64 labels are retained. The token is for registration, not the read-only audit PAT. Never add all three role labels to one runner.
 5. Verify the runner in the GitHub UI and run a non-deploying acceptance job after the candidate is available in the appropriate workflow ref. Require the role checks and real evidence steps to pass, and confirm that GitHub deregisters the ephemeral runner after the job. Destroy the writable guest disk. Build a repeatable secure registration/lifecycle process before enabling routing for ordinary PRs.
 6. Enable only the variable for the proven role after authorized cutover. For Admission, confirm both hosted and isolated routing outcomes and compare the entire CI workflow conclusion; a pending or failed gate must not be mergeable through either Auto Merge or Code Editor. Confirm that changing the variable during a run does not change the snapshotted admission route.
 7. Rollback: unset the role readiness variable for subsequent runs, cancel only the affected test run if needed, and rerun CI on the same SHA with the hosted fallback. Do not bypass an incomplete release gate. For Full CI, select hosted explicitly; an invalid isolated request fails before starting full regression. Revoke unused registration tokens.
@@ -43,7 +45,7 @@ A disposable Ubuntu 24.04 guest booted under KVM with 2 vCPU, 2 GiB RAM and a pr
 
 ## Admission runner live acceptance — 2026-11-27 (ICT)
 
-The owner registered runner ID 24, quangit-admission-20261126174544, with the admission label and ephemeral=true on the canonical private repository. VPS3 hosted a dedicated Ubuntu 24.04.5 KVM guest with 2 vCPU, 2 GiB RAM, 16 GiB virtual disk, a distinct host service user, 2800 MiB host memory limit, loopback-only administrative SSH and restricted QEMU network. Public GitHub API and Git HTTPS passed via a CONNECT-only domain-allowlisted proxy; tested direct HTTPS and requests to production, metadata, gateway, loopback and unrelated domains were blocked. The proxy is not a TLS-inspecting firewall or a general proof against all egress paths. Runner 2.338.2, GitHub CLI 2.106.0 and Node 22.23.5 were verified against published SHA-256 digests before installation.
+The owner registered runner ID 24, ismd5-admission-20261126174544, with the admission label and ephemeral=true on the canonical private repository. VPS3 hosted a dedicated Ubuntu 24.04.5 KVM guest with 2 vCPU, 2 GiB RAM, 16 GiB virtual disk, a distinct host service user, 2800 MiB host memory limit, loopback-only administrative SSH and restricted QEMU network. Public GitHub API and Git HTTPS passed via a CONNECT-only domain-allowlisted proxy; tested direct HTTPS and requests to production, metadata, gateway, loopback and unrelated domains were blocked. The proxy is not a TLS-inspecting firewall or a general proof against all egress paths. Runner 2.338.2, GitHub CLI 2.106.0 and Node 22.23.5 were verified against published SHA-256 digests before installation.
 
 Evidence:
 - Probe PR #472 targeted ci/admission-vm-ready, not main; head b131bb03d3022e3ace3924e7d1ba5910344b99fd.
@@ -71,7 +73,7 @@ directory (no repository or guest write access):
   Boot a fresh VM, verify SSH identity against serial console, install tools,
   check GitHub HTTPS and denied network paths, and remove its writable disk.
   No GitHub credential or runner registration is used.
-- python3 ci-admission-lifecycle.py run --credential-file /root/quangit-admission-admin.token
+- python3 ci-admission-lifecycle.py run --credential-file /root/ismd5-admission-admin.token
   Register one ephemeral runner, observe it through the repository inventory,
   wait for consumption, and clean it up. Default timeout 1800 seconds.
   This is an explicit one-shot operation, not a daemon or scheduler. Success
@@ -79,9 +81,9 @@ directory (no repository or guest write access):
   separately verify the exact run, attempt, job and SHA.
 - python3 ci-admission-lifecycle.py status
   Inspect non-secret journal and VM state when the manager lock is free.
-- python3 ci-admission-lifecycle.py recover --credential-file /root/quangit-admission-admin.token
+- python3 ci-admission-lifecycle.py recover --credential-file /root/ismd5-admission-admin.token
   Recover a persisted interrupted lifecycle. Probe recovery needs no token.
-  The remote inventory must verify the same canonical private repository,
+  The remote inventory must verify the same repository ID, name and visibility,
   uniquely generated runner name, matching ID (when known) and custom label.
   Never delete a runner that GitHub reports busy. A failed cleanup retains the
   journal. Do not edit it to bypass the checks.
@@ -90,7 +92,7 @@ The management credential is intentionally separate from the read-only audit PAT
 and any production deploy credential. The GitHub API for registration and
 deletion requires repository Administration write; GitHub does not expose a
 runner-only repository PAT permission. Restrict a short-lived fine-grained PAT
-to issbase64/myapp only, Administration read/write and Metadata read, with all
+to the selected repository only, Administration read/write and Metadata read, with all
 unneeded permissions off. The root-owned file must be mode 0600 or 0400 and
 must not be a symlink. Never put it in the guest, repository, chat, cloud-init,
 shell history or production environment. Only a short-lived runner registration
@@ -138,7 +140,7 @@ readiness flags stay disabled during implementation and drills.
 
 CI work continues independently of the separate LDR implementation. Do not
 enable automatic routing until LDR-09 and role-specific live acceptance pass.
-QUANGIT_LAB_DR_READY is a separate owner sign-off flag. Admission additionally
+ISMD5_LAB_DR_READY is a separate owner sign-off flag. Admission additionally
 requires a lease generated from a verified managed idle runner, valid for the
 exact PR, head/base SHA, CI run ID, next attempt and bounded expiry.
 The read-only reservation planner and rollback/retirement procedure are in

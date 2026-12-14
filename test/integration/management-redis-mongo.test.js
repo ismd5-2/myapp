@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
 const mongoose = require("mongoose");
-const uri = process.env.QUANGIT_MANAGEMENT_REDIS_URI;
+const uri = process.env.ISMD5_MANAGEMENT_REDIS_URI;
 test(
   "Q4: real Redis loss, bounded recovery failures, circuit opening and restored connection",
   { skip: !uri, timeout: 120000 },

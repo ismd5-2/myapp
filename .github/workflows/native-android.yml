@@ -12,6 +12,10 @@ permissions:
 concurrency:
   group: native-android-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+env:
+  ISMD5_UPDATE_HOST: ${{ vars.ISMD5_UPDATE_HOST }}
+  ISMD5_SITE_HOST: ${{ vars.ISMD5_SITE_HOST }}
+
 jobs:
   native:
     name: Native Android lint

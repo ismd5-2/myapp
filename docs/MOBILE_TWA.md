@@ -1,4 +1,4 @@
-# QuangIT Android TWA/PWA — 2026-10-13
+# ISMD5 Android TWA/PWA — 2026-10-13
 
 ## Kiến trúc và phạm vi
 

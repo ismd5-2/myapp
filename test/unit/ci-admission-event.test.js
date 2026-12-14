@@ -1,19 +1,18 @@
 "use strict";
+require("../helpers/repository-env");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { classify, current, catalogFingerprint } = require("../../scripts/ci-admission-event.cjs");
 const { run } = require("../../scripts/ci-admission-shadow.cjs");
 const sha = "a".repeat(40),
   base = "b".repeat(40),
-  repo = "issbase64/myapp";
+  repo = "sample-lab/widget";
 function fixture(publicSource = false) {
-  const owner = publicSource
-    ? { id: 362780920, login: "ismd5-2", type: "User" }
-    : { id: 361284320, login: "issbase64" };
+  const owner = publicSource ? { id: 540987, login: "sample-team", type: "User" } : { id: 540990, login: "sample-lab" };
   const identity = {
-    id: 1414460988,
+    id: 78102345,
     private: !publicSource,
-    full_name: publicSource ? "ismd5-2/myapp" : repo,
+    full_name: publicSource ? "sample-team/widget" : repo,
     default_branch: "main",
     visibility: publicSource ? "public" : "private",
     archived: false,
@@ -88,7 +87,7 @@ function fixture(publicSource = false) {
 test("only a unique canonical PR completion wakes the shadow", () => {
   const f = fixture();
   const e = classify(f.payload);
-  assert.equal(e.key, "1414460988:10:2:7");
+  assert.equal(e.key, "78102345:10:2:7");
   assert.equal(Object.hasOwn(e, "public_source"), false);
   assert.equal(current(e, f.fast, f.pr), true);
   for (const patch of [

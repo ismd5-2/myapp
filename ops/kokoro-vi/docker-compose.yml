@@ -1,11 +1,11 @@
-name: quangit-kokoro-vi
+name: ismd5-kokoro-vi
 services:
   api:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: quangit-kokoro-vi-api
-    image: ${KOKORO_IMAGE:-quangit-kokoro-vi-api:latest}
+    container_name: ismd5-kokoro-vi-api
+    image: ${KOKORO_IMAGE:-ismd5-kokoro-vi-api:latest}
     restart: unless-stopped
     stop_grace_period: 30s
     logging:

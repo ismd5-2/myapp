@@ -16,7 +16,7 @@ router.get("/setup", async (req, res, next) => {
     if (!(await setup.isRequired())) return res.redirect("/");
     const data = view.commonData(req, {
       title: req.t("setup.title"),
-      appName: process.env.APP_NAME || "Application",
+      appName: process.env.APP_NAME || "ISMD5",
       appUrl: process.env.APP_URL || ""
     });
     return res.status(200).send(await view.renderPageFull("setup", data));

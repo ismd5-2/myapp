@@ -77,7 +77,7 @@ test(
       assert.equal(await Model.countDocuments(), 0);
       const draft = v.defaults();
       draft.enabled = true;
-      draft.global.title = "QuangIT <safe> public title";
+      draft.global.title = "ISMD5 <safe> public title";
       draft.global.description = "Public description ".repeat(5);
       draft.global.image = "/image.png";
       draft.verification.google = "public_marker";
@@ -131,7 +131,7 @@ test(
       assert.equal((await admin.request(path + "/publish", "POST", publication)).payload.data.replayed, true);
       const root = await fetch(base + "/", { headers: { Host: "attacker.test" } }),
         html = await root.text();
-      assert.match(html, /<title>QuangIT &lt;safe&gt; public title<\/title>/);
+      assert.match(html, /<title>ISMD5 &lt;safe&gt; public title<\/title>/);
       assert.match(html, /public_marker/);
       assert.match(html, /data-seo-schema nonce="[^"]+"/);
       assert.equal(root.headers.get("link"), "<" + base + '/>; rel="canonical"');

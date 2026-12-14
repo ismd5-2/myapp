@@ -15,7 +15,7 @@ existing fixtures or existing volumes. No real backup upload.
   GitHub API and Ubuntu cloud images passed.
 - Node v22.23.4, QEMU 8.2.2, Docker 29.9.2 observed; versions are observations,
   not a verified portable dependency lock.
-- Inventory script scoped to /srv, /opt and /home/quangit-runner at depth 3:
+- Inventory script scoped to /srv, /opt and /home/ismd5-runner at depth 3:
   52 worktrees, 19 dirty, 13 unknown status, 18 without verified local HEAD,
   4 positively identified with untracked entries; counts overlap and are not
   an exhaustive or remote-push audit. 12 containers and 34 volumes observed.
@@ -75,7 +75,7 @@ and staging ownership before any real data use.
 3. Provide independent fresh VPS for the final drill (same-host VM is only
    interim simulation). Reissue runner identities via the approved method.
 4. Explicitly approve role-by-role readiness only after mandatory evidence.
-   QUANGIT_LAB_DR_READY and new role readiness gates must not be enabled by
+   ISMD5_LAB_DR_READY and new role readiness gates must not be enabled by
    this checkpoint. Existing release gates remain independent.
 
 RPO and RTO are unmeasured. Do not claim protection from complete lab loss
@@ -238,7 +238,7 @@ implementation. No RPO/RTO measurement or actual DR coverage is certified.
 The two planned implementation increments have been performed to the extent
 possible without external prerequisites; remaining engineering and acceptance
 are explicitly open. Do not mark LDR-01..09 fully complete or set
-QUANGIT_LAB_DR_READY based on these local tests. The owner must separately
+ISMD5_LAB_DR_READY based on these local tests. The owner must separately
 approve destination, permissions, classified data, key custody and independent
 host before live testing. Fresh-host provisioning, independent report publisher
 and full regression still require engineering and validation.
@@ -261,13 +261,13 @@ production change, runner registration, timer, R2 operation or readiness write.
   upstream release verification. The caller must have sole write access;
   interrupted lock/stage requires owner inspection before retry.
 - Actual existing quangpro rehearsal: used the three previously observed
-  archives in /var/lib/quangit-ci-admission/downloads with a partial rehearsal
+  archives in /var/lib/ismd5-ci-admission/downloads with a partial rehearsal
   lock bound to starting HEAD (not a complete independently approved lock).
-  Private isolated prefix under /tmp/quangit-ldr2.omDPa1/toolchain-prefix.
+  Private isolated prefix under /tmp/ismd5-ldr2.omDPa1/toolchain-prefix.
   Materialized 17,674 manifest entries in 20.00 seconds; occupied 929 MiB.
   Second apply returned already-verified in 3.80 seconds; no overwrite.
   Node v22.23.5 and gh 2.106.0 --version passed using copies of the extracted
-  executables as existing non-root quangit-runner with empty environment and
+  executables as existing non-root ismd5-runner with empty environment and
   temporary home. Runner.Listener present and executable, not started.
   Existing host toolchains and services were left unchanged. Temporary
   materialized prefix retained locally for audit, not offsite.
@@ -574,7 +574,7 @@ Starting checkpoint 4fbdbc9a11c6b4af094e2bba0bd9f5efeb3bf7f4.
   status bytes 679953, 664 installed package entries, SHA256
   451a1e0514c959eb18ee94501a025f7728fea601502274ab6a86a67870305cf6.
   Same lab only; not independent recovery evidence. Actual snapshot
-  retained in /tmp/quangit-ldr-status.tYRJJZ/base-status.
+  retained in /tmp/ismd5-ldr-status.tYRJJZ/base-status.
 - Added ci-lab-archive-fetch.py (4 tests): exact reviewed URL/hash,
   HTTPS bounded allowlisted redirects, no proxy, time/size bounds and
   atomic verified directory. Real fresh acquisition of all four pinned
@@ -655,7 +655,7 @@ legacy fallback, Admission registration or production release code.
   caught non-owner extraction of the copied observation file and then
   the historical epoch naming difference. Fixed the disposable file's
   ownership and kept package identity checks against the signed receipt.
-- Evidence is in `/tmp/quangit-ldr-codex-bundle.GR6V3B`. Materializer
+- Evidence is in `/tmp/ismd5-ldr-codex-bundle.GR6V3B`. Materializer
   source SHA-256 `79c84d23d12f064ed91206e8354053d3716731d616ca8aa9cc39d9e384774a58`.
   Receipt digests bound to the starting source SHA are
   `eb5153bd8cf61113a09595937a209e781e7c9359b5df90120d715a133fb1c4eb` (UI),
@@ -680,7 +680,7 @@ legacy fallback, Admission registration or production release code.
   `c5a92a13ec49af4bb46bf4464d18e0cf50bec455c072898ef537dc8b371608e2`
   passed 16 guest/host and 4 snapshot Python tests. A real offline export
   using the hardened path took 61.39 seconds. Evidence directory
-  `/tmp/quangit-ldr-codex-status.XlwrU5` retained root 0700 ownership with
+  `/tmp/ismd5-ldr-codex-status.XlwrU5` retained root 0700 ownership with
   root 0600 serial outputs. The overlay and copied base were absent.
   Status SHA-256 `451a1e0514c959eb18ee94501a025f7728fea601502274ab6a86a67870305cf6`
   matched the earlier pristine export. No guest install or job was involved.
@@ -690,7 +690,7 @@ legacy fallback, Admission registration or production release code.
   signed historical image and pinned tools. The separate rehearsal exited 0,
   absence of the guest overlay/copied base was checked, and directory plus
   serial permissions were root 0700/0600. Evidence was retained in
-  `/tmp/quangit-ldr-codex-admission.qkJEXx`. Both existing runners and the
+  `/tmp/ismd5-ldr-codex-admission.qkJEXx`. Both existing runners and the
   shared Mongo service were active afterward. This proof used recorded
   tool inputs bound to the starting source and the hashed probe bytes.
   It included neither registration nor a GitHub job or independent recovery.
@@ -735,7 +735,7 @@ delivery, credential rotation, real R2, Mongo and Admin browser remain open.
 ### P0-F · Inventory and cache boundaries
 
 Live read-only inventory on quangpro covered /srv, /opt and
-/home/quangit-runner at depth three. Observed 65 worktrees, 32 dirty,
+/home/ismd5-runner at depth three. Observed 65 worktrees, 32 dirty,
 13 unknown status, 31 without verified local HEAD and 4 untracked-positive.
 Cached refs contained 6 local HEADs, did not contain 25, and were unknown
 for 34. Counts overlap. The two runner services and shared fixture are
@@ -925,7 +925,7 @@ independent-host evidence or LDR-08/09 sign-off.
 ### Cloudflare R2 synthetic upload and readback · 2026-11-27 UTC
 
 The owner approved one live synthetic test for repo `1414460988` and the
-dedicated bucket `quangit-ci-lab-dr`. Source branch `ci/lab-disaster-recovery`
+dedicated bucket `ismd5-ci-lab-dr`. Source branch `ci/lab-disaster-recovery`
 was at `8255ee0e1665e3b5d745f468efb45a6e965226a0`. The preflight on VPS3
 (`quangpro`) verified two distinct approved root-only S3 configs for the
 same lab destination. Node 22.23.4 used AWS SDK S3 3.1158.0 from a disposable

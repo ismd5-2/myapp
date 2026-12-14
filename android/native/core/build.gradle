@@ -12,6 +12,7 @@ test { maxParallelForks = 1; maxHeapSize = '256m' }
 
 tasks.register('contractProbe', JavaExec) {
     dependsOn testClasses
+    systemProperty 'siteHost', rootProject.siteHost
     classpath = sourceSets.test.runtimeClasspath
     mainClass = 'com.ismd5.core.LiveProbeKt'
 }

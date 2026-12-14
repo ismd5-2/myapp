@@ -1,6 +1,6 @@
-# Cấu hình nút Full CI cho QuangIT
+# Cấu hình nút Full CI cho ISMD5
 
-Đối chiếu ngày **2026-10-08**, core **1.42.2**. Áp dụng cho repo **ismd5/myapp**, VPS aaPanel và ứng dụng tại `/www/wwwroot/quangit.pro`.
+Tài liệu gốc đối chiếu ngày **2026-10-08**, core **1.42.2**. Khi cấu hình mới, lấy repo, ID và origin theo [hướng dẫn GitHub App](ISMD5_REPOSITORY.md).
 
 Sau khi cấu hình một lần, vào **Hệ thống nâng cao → Quản lý cập nhật → Chạy Full CI** để kiểm thử bản đang chạy. Nút không triển khai lại ứng dụng.
 
@@ -14,7 +14,7 @@ Khi Full CI FAIL, thẻ CI hiển thị job và bước thất bại, lý do th�
 
 | Mục | Giá trị |
 | --- | --- |
-| Token name | `QuangIT Full CI` |
+| Token name | `ISMD5 Full CI` |
 | Expiration | Chọn thời hạn thuận tiện, ví dụ 90 ngày; thay token trước khi hết hạn |
 | Resource owner | `ismd5` |
 | Repository access | **Only select repositories**, chọn **myapp** |
@@ -79,7 +79,7 @@ Kiểm tra đọc thành công **chưa chứng minh quyền Actions ghi**. Quy�
 
 ## 4. Chạy từ giao diện
 
-1. Đăng nhập admin QuangIT, vào **Hệ thống nâng cao → Quản lý cập nhật**.
+1. Đăng nhập admin ISMD5, vào **Hệ thống nâng cao → Quản lý cập nhật**.
 2. Bấm **Cập nhật trạng thái CI** sau khi lưu token để đọc lại ngay, hoặc mở lại trang. Cache trạng thái thường tối đa 15 giây.
 3. Bấm **Chạy Full CI** và hoàn tất xác thực lại nếu hệ thống yêu cầu.
 4. Chờ trạng thái chuyển từ đã yêu cầu → đang chờ → đang kiểm thử → kết quả.
@@ -115,7 +115,7 @@ Tạo token mới với cùng repo/quyền, thay nội dung file bằng aaPanel,
 
 ## 7. Chạy trực tiếp từ GitHub khi chưa có token trên VPS
 
-Mở [Full CI trên GitHub Actions](https://github.com/ismd5/myapp/actions/workflows/full-ci.yml), đăng nhập tài khoản có quyền repo, chọn **Run workflow**:
+Trong repo đã chọn, dùng tài khoản có quyền thực thi. Tại **Actions → Full CI**, chọn **Run workflow** theo yêu cầu của chủ repo.
 
 - Branch: `main`.
 - `sha`: SHA 40 ký tự của bản đang chạy; lấy từ `release.releaseSha` ở `https://quangit.pro/api/system/health`.

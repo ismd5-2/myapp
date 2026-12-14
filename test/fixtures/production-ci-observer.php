@@ -20,7 +20,7 @@ function rejected(string $reason, callable $test): void
 }
 
 umask(0077);
-$dir = sys_get_temp_dir() . '/quangit-observer-' . bin2hex(random_bytes(8));
+$dir = sys_get_temp_dir() . '/ismd5-observer-' . bin2hex(random_bytes(8));
 mkdir($dir, 0700);
 $checkAt = 1796500000;
 $open = ['op' => 'open', 'version' => 1, 'passId' => str_repeat('b', 32)];
@@ -46,9 +46,9 @@ try {
         $private = $visibility === 'private';
         $id = $private ? 7123 : PRODUCTION_REPOSITORY_ID;
         $owner = $private ? ['id' => 8011, 'login' => 'observer-lab', 'type' => 'Organization'] :
-            ['id' => 362780920, 'login' => 'ismd5-2', 'type' => 'User'];
-        $name = $owner['login'] . '/myapp';
-        $profile = 'QUANGIT_PROD_' . ($private ? '' : 'PUBLIC_') . 'AABBCCDDEEFF1122_';
+            ['id' => 540987, 'login' => 'sample-team', 'type' => 'User'];
+        $name = $owner['login'] . '/widget';
+        $profile = 'ISMD5_PROD_' . ($private ? '' : 'PUBLIC_') . 'AABBCCDDEEFF1122_';
         $source = ['repository' => $name, 'repositoryId' => $id, 'visibility' => $visibility,
             'ownerId' => $owner['id'], 'ownerType' => $owner['type']];
         $connection = ['repository' => $name, 'repositoryId' => (string) $id, 'profile' => $profile,
@@ -111,12 +111,12 @@ try {
                     'repositories' => [['id' => $fail === 'wrong-scope' ? $id + 1 : $id]]], false];
             }
             check($method === 'GET' && $body === null, 'observer data call is GET');
-            if ($path === '/app') return [['id' => 100, 'slug' => 'quangit-observer'], false];
+            if ($path === '/app') return [['id' => 100, 'slug' => 'ismd5-observer'], false];
             if ($path === '/app/installations/200') return [['id' => 200, 'app_id' => 100,
                 'permissions' => $perms, 'account' => $owner, 'suspended_at' => $fail === 'suspend' ? 'now' : null], false];
             check($auth === $token, 'uses the same opaque scoped token');
-            if ($path === '/users/quangit-observer%5Bbot%5D') return [[
-                'id' => 900, 'type' => 'Bot', 'login' => 'quangit-observer[bot]', 'html_url' => 'discarded'], false];
+            if ($path === '/users/ismd5-observer%5Bbot%5D') return [[
+                'id' => 900, 'type' => 'Bot', 'login' => 'ismd5-observer[bot]', 'html_url' => 'discarded'], false];
             if ($path === '/repositories/' . $id) return [$repo, false];
             if ($path === '/repos/' . $name . '/actions/runs/27') {
                 if ($fail === '401' || $fail === '401-once') {
@@ -143,7 +143,7 @@ try {
             !str_contains(json_encode($started, JSON_THROW_ON_ERROR), 'excluded fixture metadata'), 'context and filtered identity');
         check($reader->dispatch(['op' => 'pulls']) === ['data' => []], 'empty complete pull list');
         foreach ([['op' => 'get', 'url' => 'https://other.test'], ['op' => 'dispatch'], ['op' => 'actions-variables'],
-            ['op' => 'pulls', 'repository' => 'other/myapp'], ['op' => 'run', 'id' => '../dispatches'],
+            ['op' => 'pulls', 'repository' => 'other/widget'], ['op' => 'run', 'id' => '../dispatches'],
             ['op' => 'locale', 'file' => 'locales/../secrets.json', 'sha' => str_repeat('a', 40)]] as $bad) {
             $before = count($requests);
             rejected(in_array($bad['op'], ['pulls', 'run', 'locale'], true) ? 'observer_invalid_arguments' :

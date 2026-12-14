@@ -4,7 +4,7 @@ const updates = require("./systemUpdates");
 const { observerState } = require("./ciCoordinator");
 
 function validate(body) {
-  const allowed = ["action", "revision", "operationId", "appId", "installationId", "privateKeyPem"];
+  const allowed = ["action", "revision", "operationId", "appId", "installationId", "privateKeyPem", "repositoryId"];
   if (
     !body ||
     Object.keys(body).some(key => !allowed.includes(key)) ||
@@ -16,6 +16,11 @@ function validate(body) {
   )
     throw new AppError(400, "errors.validation");
   const result = { action: body.action, revision: body.revision, operationId: body.operationId };
+  if (body.repositoryId !== undefined) {
+    if (body.action !== "test" || !Number.isSafeInteger(body.repositoryId) || body.repositoryId < 1)
+      throw new AppError(400, "errors.validation");
+    result.repositoryId = body.repositoryId;
+  }
   if (body.action === "save") {
     if (
       typeof body.appId !== "string" ||
@@ -44,6 +49,10 @@ function publicState(value) {
     "botLogin",
     "repository",
     "repositoryId",
+    "ownerId",
+    "ownerType",
+    "visibility",
+    "defaultBranch",
     "verifiedAt",
     "permissions"
   ];

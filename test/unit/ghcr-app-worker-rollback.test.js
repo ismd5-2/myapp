@@ -24,7 +24,7 @@ test("worker rollback lab accepts only distinct canonical immutable revisions", 
     const outcome = spawnSync("bash", [script, ...args], { encoding: "utf8" });
     assert.notEqual(outcome.status, 0, JSON.stringify(args));
   }
-  assert.match(source, /quangit-builder required/);
+  assert.match(source, /ismd5-builder required/);
   assert.match(source, /org\.opencontainers\.image\.revision/);
   assert.match(source, /org\.opencontainers\.image\.source/);
 });
@@ -79,8 +79,8 @@ test("actual Compose plans contain no builds, published ports or external networ
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const match = source.match(/cat > "\$compose" <<EOF\n([\s\S]*?)\nEOF/);
   assert.ok(match, "Isolated Compose here-doc not found");
-  const old = "ghcr.io/isbase64/myapp@" + digest;
-  const newer = "ghcr.io/isbase64/myapp@sha256:" + "c".repeat(64);
+  const old = "ghcr.io/example-dev/widget@" + digest;
+  const newer = "ghcr.io/example-dev/widget@sha256:" + "c".repeat(64);
   fs.writeFileSync(path.join(dir, "compose.yml"), match[1].replaceAll("$old", old));
   fs.writeFileSync(
     path.join(dir, "new.yml"),
@@ -136,5 +136,9 @@ test("worker recovery proof must precede release artifact and downstream consume
   assert.ok(e2 >= 0 && worker > e2 && artifact > worker);
   assert.match(builder, /bash scripts\/ci\/ghcr-app-worker-rollback-lab\.sh/);
   assert.match(gate, /Certify App and VPS Manager cross-digest rollback/);
-  assert.match(builder, /sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660/);
+  assert.match(builder, /source scripts\/ci\/ghcr-rollback-source\.sh/);
+  assert.match(
+    fs.readFileSync(path.join(root, "scripts/ci/ghcr-rollback-source.sh"), "utf8"),
+    /sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660/
+  );
 });

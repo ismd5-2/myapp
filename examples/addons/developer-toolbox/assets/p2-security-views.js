@@ -9,8 +9,8 @@
   };
   const samples = {
     "token-generator": "32",
-    encryption: "Xin chào QuangIT!",
-    "hmac-generator": "QuangIT message",
+    encryption: "Xin chào ISMD5!",
+    "hmac-generator": "ISMD5 message",
     "password-strength": "",
     bip39: "",
     "rsa-keypair": "",

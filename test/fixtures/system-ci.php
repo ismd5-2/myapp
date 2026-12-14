@@ -17,7 +17,7 @@ $run = ["id"=>12, "head_sha"=>str_repeat("b",40), "head_branch"=>"main",
  "event"=>"workflow_dispatch", "status"=>"completed", "conclusion"=>"success"];
 function must($value) { if (!$value) throw new RuntimeException("assertion_failed"); }
 must(systemCiNormalize([$run], $sha)["conclusion"] === "success");
-must(systemCiNormalize([$run], $sha, source: ['repository'=>'fixture-owner/myapp','repositoryId'=>987654321])['status'] === 'not_run');
+must(systemCiNormalize([$run], $sha, source: ['repository'=>'fixture-owner/widget','repositoryId'=>987654321])['status'] === 'not_run');
 must(systemCiNormalize([array_merge($run, ["display_title"=>"Full CI ".str_repeat("b",40)])], $sha)["status"] === "not_run");
 must(systemCiNormalize([array_merge($run, ["event"=>"pull_request"])], $sha)["status"] === "not_run");
 $pending=["sha"=>$sha,"requestedAt"=>100,"previousRunId"=>12];
@@ -70,7 +70,7 @@ $detailApi = function($path) use ($failed) {
 $details=systemCiStatus($sha,true,$detailApi);
 must($details['conclusion']==='failure' && count($details['failures'])===1);
 must($details['failures'][0]['step']==='Run full checks');
-must($details['failures'][0]['url']==='https://github.com/issmd5/myapp/actions/runs/12/job/100');
+must($details['failures'][0]['url']==='https://github.com/sample-team/widget/actions/runs/12/job/100');
 must(systemCiStatus($sha,false,$detailApi)['failures']===$details['failures']);
 $unavailable=systemCiStatus($sha,true,function($path) use ($failed) {
  if(str_contains($path,'/jobs?')) throw new RuntimeException('private API error');
@@ -87,24 +87,24 @@ $bounded=systemCiFailures(systemCiNormalize([$failed],$sha),function() {
 must($bounded['failures'][0]['job']===str_repeat('ễ',240));
 must(json_encode($bounded)!==false);
 // The activated repository wins over a stale environment or staged candidate.
-$active = ['activeRepository'=>'issmd5/myapp', 'activeRepositoryId'=>PRODUCTION_REPOSITORY_ID,
-           'repository'=>'future-owner/myapp', 'status'=>'checking'];
-must(releaseEvidenceSelectRepository($active, 'issha4/myapp')==='issmd5/myapp');
-must(releaseEvidenceSelectRepository($active, 'other/repo')==='issmd5/myapp');
-must(releaseEvidenceSelectRepository(['activeRepository'=>'other/repo', 'activeRepositoryId'=>123], 'issmd5/myapp')==='issmd5/myapp');
-must(releaseEvidenceSelectRepository([], 'issha4/myapp')==='issha4/myapp');
-must(releaseEvidenceSelectRepository([], 'future-owner/myapp')==='future-owner/myapp');
+$active = ['activeRepository'=>'old-user/widget', 'activeRepositoryId'=>PRODUCTION_REPOSITORY_ID,
+           'repository'=>'future-owner/widget', 'status'=>'checking'];
+must(releaseEvidenceSelectRepository($active, 'previous-user/widget')==='old-user/widget');
+must(releaseEvidenceSelectRepository($active, 'other/repo')==='old-user/widget');
+must(releaseEvidenceSelectRepository(['activeRepository'=>'other/repo', 'activeRepositoryId'=>123], 'old-user/widget')==='old-user/widget');
+must(releaseEvidenceSelectRepository([], 'previous-user/widget')==='previous-user/widget');
+must(releaseEvidenceSelectRepository([], 'future-owner/widget')==='future-owner/widget');
 // A cache is keyed by the currently configured repository; a pre-transfer
 // cache written for a different repository can never provide a PASS for this one.
-putenv('UPDATE_GITHUB_REPOSITORY=issha3/myapp');
+putenv('UPDATE_GITHUB_REPOSITORY=former-dev/widget');
 systemCiWrite(['sha'=>$sha,'fetchedAt'=>time()]);
-must(systemCiRead()['repository']==='issha3/myapp');
-must(systemCiRead(['repository'=>'issha3/myapp','repositoryId'=>987654321])===[]);
+must(systemCiRead()['repository']==='former-dev/widget');
+must(systemCiRead(['repository'=>'former-dev/widget','repositoryId'=>987654321])===[]);
 // Simulate bytes actually written by the previous version, not the new normalizing writer.
-file_put_contents(systemCiFile(),json_encode(['repository'=>'issha3/myapp',
+file_put_contents(systemCiFile(),json_encode(['repository'=>'former-dev/widget',
  'sha'=>$sha,'fetchedAt'=>time(),'requestedAt'=>time(),'previousRunId'=>999,
  'result'=>['available'=>true,'sha'=>$sha,'status'=>'completed','conclusion'=>'success']]));
-putenv('UPDATE_GITHUB_REPOSITORY=issha4/myapp');
+putenv('UPDATE_GITHUB_REPOSITORY=previous-user/widget');
 must(systemCiRead()===[]);
 $readCount=0;
 $newStatus=systemCiStatus($sha,false,function() use (&$readCount) {
@@ -112,7 +112,7 @@ $newStatus=systemCiStatus($sha,false,function() use (&$readCount) {
  return ['workflow_runs'=>[]];
 });
 must($newStatus['status']==='not_run' && $readCount===1);
-must(systemCiRead()['repository']==='issha4/myapp');
+must(systemCiRead()['repository']==='previous-user/widget');
 file_put_contents(systemCiFile(),json_encode(['sha'=>$sha,'fetchedAt'=>time(),
  'result'=>['available'=>true,'sha'=>$sha,'status'=>'completed','conclusion'=>'success']]));
 must(systemCiRead()===[]);

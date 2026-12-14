@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Dedicated, replaceable QuangIT Docker build runner. Never run production here.
+# Dedicated, replaceable ISMD5 Docker build runner. Never run production here.
 set -Eeuo pipefail
 
 MODE="${1:---check}"
@@ -8,12 +8,12 @@ MODE="${1:---check}"
 # enforced in the workflows; here we only validate the repository format.
 REPO="${QIT_GITHUB_REPOSITORY:-${GITHUB_REPOSITORY:-}}"
 [[ "$REPO" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$ ]] || die "QIT_GITHUB_REPOSITORY or GITHUB_REPOSITORY is required"
-BUILDER_USER=quangit-builder
-RUNNER_HOME=/home/quangit-builder/actions-runner
-RUNNER_LABELS=quangit-builder,quangit-portable
+BUILDER_USER=ismd5-builder
+RUNNER_HOME=/home/ismd5-builder/actions-runner
+RUNNER_LABELS=ismd5-builder,ismd5-portable
 MIN_FREE_GIB="${QIT_BUILDER_MIN_FREE_GIB:-15}"
 
-say() { printf '[quangit-builder] %s\n' "$*"; }
+say() { printf '[ismd5-builder] %s\n' "$*"; }
 die() { say "ERROR: $*" >&2; exit 1; }
 require_root() { [[ "$(id -u)" == 0 ]] || die "Run as root via sudo"; }
 check_host() {
@@ -46,11 +46,11 @@ case "$MODE" in
     check_host
     if ! getent group docker >/dev/null; then die "Docker group missing"; fi
     if ! id "$BUILDER_USER" >/dev/null 2>&1; then
-      useradd --create-home --home-dir /home/quangit-builder --shell /bin/bash "$BUILDER_USER"
+      useradd --create-home --home-dir /home/ismd5-builder --shell /bin/bash "$BUILDER_USER"
     fi
     usermod -aG docker "$BUILDER_USER"
     # Docker-group access is equivalent to root on this host. Keep this account
-    # separate from the unprivileged QuangIT PR/test runner.
+    # separate from the unprivileged ISMD5 PR/test runner.
     if [[ -f "$RUNNER_HOME/.runner" ]]; then
       say "Runner already configured; not overwriting credentials or binaries"
       exit 0
@@ -113,7 +113,7 @@ PY
     IFS= read -rs token </dev/tty
     printf '\n' >/dev/tty
     [[ -n "$token" ]] || die "Registration token required"
-    name="quangit-builder-$(hostname -s | tr -cd '[:alnum:]._-')"
+    name="ismd5-builder-$(hostname -s | tr -cd '[:alnum:]._-')"
     (
       cd "$RUNNER_HOME"
       runuser -u "$BUILDER_USER" -- ./config.sh \
@@ -128,7 +128,7 @@ PY
       ./svc.sh start
       ./svc.sh status
     )
-    say "Runner registered: $name with role label quangit-builder"
+    say "Runner registered: $name with role label ismd5-builder"
     say "For server replacement, remove the old runner in GitHub Settings before running the new builder"
     ;;
   *)

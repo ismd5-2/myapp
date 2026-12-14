@@ -10,7 +10,7 @@ const Policy = require("../../models/IncidentPolicy");
 const User = require("../../models/User");
 const createApp = require("../../app");
 const { httpClient, until } = require("../helpers/core-client");
-const uri = process.env.QUANGIT_MANAGEMENT_MONGO_URI || process.env.MONGO_URI || "";
+const uri = process.env.ISMD5_MANAGEMENT_MONGO_URI || process.env.MONGO_URI || "";
 test(
   "incident episodes, permission gates, one-shot repair, recurrence and interrupted outcomes use actual HTTP and MongoDB",
   {

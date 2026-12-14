@@ -1,4 +1,4 @@
-# EP1 — Standalone Nginx 502/503/504 error pages (QuangIT)
+# EP1 — Standalone Nginx 502/503/504 error pages (ISMD5)
 
 Status: implemented and tested on **VPS2 isolated Nginx Docker**, NOT installed on VPS1 production. Approval is required before modifying the aaPanel Nginx configuration.
 
@@ -36,7 +36,7 @@ Smoke requires Docker and image `nginx:stable-alpine`, uses ports 127.0.0.1:1875
 2. Backup the exact aaPanel site config **and** the 3 proxy include files with timestamps; store a rollback copy outside the live config directory. Before any reload check available disk, permission, and the file content.
 3. Copy generated HTML files to `/www/wwwroot/quangit.pro/error-pages/` (worker readable, 0644), write to temp files in the SAME filesystem then rename atomically. Do not point Nginx at application EJS or a Docker filesystem.
 4. Update the existing aaPanel HTTPS server block with `deploy/nginx-error-pages.conf.example` directives. Remove the pre-existing duplicate `error_page 502 /502.html;` before adding the replacement; keep current 404 behavior.
-5. For Nginx-generated /api errors preserve the API contract: add `error_page 502 = @quangit_api_502`, `503 = @quangit_api_503`, `504 = @quangit_api_504` **inside each applicable existing API proxy location**, including `/api/admin/`, exact upload/fragment routes, and any generic API route. Named locations come from the sample config. Keep `proxy_intercept_errors off` (default) unless a specific upstream response contract explicitly requires interception. Test precedence of Nginx `location` directives rather than assuming `/api/` overrides more-specific exact and `^~` locations.
+5. For Nginx-generated /api errors preserve the API contract: add `error_page 502 = @ismd5_api_502`, `503 = @ismd5_api_503`, `504 = @ismd5_api_504` **inside each applicable existing API proxy location**, including `/api/admin/`, exact upload/fragment routes, and any generic API route. Named locations come from the sample config. Keep `proxy_intercept_errors off` (default) unless a specific upstream response contract explicitly requires interception. Test precedence of Nginx `location` directives rather than assuming `/api/` overrides more-specific exact and `^~` locations.
 6. Validate effective Nginx configuration: `/www/server/nginx/sbin/nginx -t -c /www/server/nginx/conf/nginx.conf`. If validation fails, restore previous config; do **not** reload.
 7. Only after approved change window + green validation, issue a graceful Nginx reload. Do **not** stop production Node.js to reproduce 502; validate fallback using an isolated Nginx canary with explicit upstream-fault injection, alongside non-destructive requests to the real web/API. Verify 502/503/504 status unchanged and API still JSON.
 8. Verify HTTPS, CSP behavior, mobile 320/390 and desktop 1280, English/Vietnamese, light/dark, no external dependencies or accidental exposure of fallback HTML directly. Record smoke and Fast CI results as evidence.

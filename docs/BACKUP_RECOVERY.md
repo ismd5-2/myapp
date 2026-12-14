@@ -285,9 +285,9 @@ copies after interruption and refuses to replace its controller while a job is u
 
 When the Dashboard is down or a job is recovery_required:
 
-    systemctl stop quangit-backup-recovery.service
+    systemctl stop ismd5-backup-recovery.service
     python3 /var/lib/quangit-release/backup-recovery/controller/scripts/backup-recovery-host.py --recover JOB_ID
-    systemctl start quangit-backup-recovery.service
+    systemctl start ismd5-backup-recovery.service
 
 Use the actual 32-hex job ID from the journal. Inspect root-private journal and retained
 checkpoint first. Do not edit the journal, clear the deployment fence, delete the backup,
@@ -339,7 +339,7 @@ scope, traversal, links, secrets and control-directory checks remain enforced.
 ## Cloudflare R2 offsite storage
 
 In Cloudflare R2, create a private Standard storage bucket (for example,
-`quangit-backups`) and create a bucket-scoped Object Read & Write S3 API token.
+`ismd5-backups`) and create a bucket-scoped Object Read & Write S3 API token.
 Copy its Access Key ID, Secret Access Key and account S3 endpoint. Do not enable
 public access or use the r2.dev URL. The Cloudflare DNS API token is not an S3 key.
 

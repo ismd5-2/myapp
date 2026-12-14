@@ -1,4 +1,5 @@
 "use strict";
+require("../helpers/repository-env");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -11,9 +12,9 @@ const approved = {
   SERVER_HOST: "54.251.95.15",
   SERVER_PORT: "22",
   SERVER_USER: "ubuntu",
-  QUANGIT_EXPECTED_DEPLOY_HOSTNAME: "ip-172-31-31-107",
-  QUANGIT_PRODUCTION_APP_DIR: "/www/wwwroot/quangit.pro",
-  QUANGIT_AWS_SSH_FINGERPRINT: "SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo"
+  ISMD5_EXPECTED_DEPLOY_HOSTNAME: "ip-172-31-31-107",
+  ISMD5_PRODUCTION_APP_DIR: "/www/wwwroot/quangit.pro",
+  ISMD5_AWS_SSH_FINGERPRINT: "SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo"
 };
 
 test("only the approved AWS target passes; stale VPS and incomplete settings fail before SSH", t => {
@@ -33,9 +34,9 @@ test("only the approved AWS target passes; stale VPS and incomplete settings fai
     ["SERVER_USER", "root"],
     ["SERVER_PORT", "2222"],
     ["SERVER_PORT", 22],
-    ["QUANGIT_EXPECTED_DEPLOY_HOSTNAME", "interdata"],
-    ["QUANGIT_PRODUCTION_APP_DIR", "/tmp/unreviewed"],
-    ["QUANGIT_AWS_SSH_FINGERPRINT", "SHA256:untrusted"]
+    ["ISMD5_EXPECTED_DEPLOY_HOSTNAME", "interdata"],
+    ["ISMD5_PRODUCTION_APP_DIR", "/tmp/unreviewed"],
+    ["ISMD5_AWS_SSH_FINGERPRINT", "SHA256:untrusted"]
   ]) {
     const denied = run({ ...approved, [key]: value });
     assert.equal(denied.status, 2, key);
@@ -62,13 +63,13 @@ test("environment rejection does not disclose secret values", () => {
 test("deployment verifies AWS and its public SSH pin before connecting, with one Ubuntu test image", () => {
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
   assert(workflow.indexOf("production-aws-target-guard.py") < workflow.indexOf("uses: appleboy/ssh-action"));
-  assert.match(workflow, /fingerprint: \$\{\{ env\.QUANGIT_AWS_SSH_FINGERPRINT \}\}/);
+  assert.match(workflow, /fingerprint: \$\{\{ env\.ISMD5_AWS_SSH_FINGERPRINT \}\}/);
   assert.doesNotMatch(workflow, /hostname.*interdata/);
-  assert.match(workflow, /QUANGIT_EXPECTED_DEPLOY_HOSTNAME: ip-172-31-31-107/);
+  assert.match(workflow, /ISMD5_EXPECTED_DEPLOY_HOSTNAME: ip-172-31-31-107/);
   assert.ok(workflow.includes("stage-github-read-token.py --cleanup"));
   const sshEnvironment = workflow.match(/envs: ([^\n]+)/)[1];
-  assert.ok(sshEnvironment.includes("QUANGIT_CI_CREDENTIAL_PATH"));
-  assert.equal(sshEnvironment.includes("QUANGIT_UPDATE_GITHUB_TOKEN"), false);
+  assert.ok(sshEnvironment.includes("ISMD5_CI_CREDENTIAL_PATH"));
+  assert.equal(sshEnvironment.includes("ISMD5_UPDATE_GITHUB_TOKEN"), false);
 
   const remoteScript = workflow.match(/          script: \|\n((?: {12}[^\n]*\n|\n)+)/)?.[1];
   assert(remoteScript);
@@ -86,7 +87,7 @@ test("deployment verifies AWS and its public SSH pin before connecting, with one
     const isolated = jobSections.filter(job => file === "ci.yml" && job.startsWith("feature-admission:\n"));
     assert.equal(isolated.length, file === "ci.yml" ? 1 : 0);
     for (const job of isolated) {
-      assert.match(job, /^    runs-on: \[self-hosted, Linux, X64, quangit-admission-isolated\]$/m);
+      assert.match(job, /^    runs-on: \[self-hosted, Linux, X64, ismd5-admission-isolated\]$/m);
       assert.match(job, /github\.event_name == 'pull_request' && !github\.event\.pull_request\.draft/);
       assert.match(job, /needs\.native-contract\.outputs\.admission_backend == 'isolated'/);
     }
@@ -104,7 +105,7 @@ test("AWS pin matches the independently verified ECDSA P-256 public host key", (
   const file = path.join(root, "ops/production/aws-host-ecdsa.pub");
   assert.match(fs.readFileSync(file, "utf8"), /^ecdsa-sha2-nistp256 /);
   const actual = execFileSync("ssh-keygen", ["-lf", file, "-E", "sha256"], { encoding: "utf8", timeout: 5000 });
-  assert.equal(actual.trim().split(/\s+/)[1], approved.QUANGIT_AWS_SSH_FINGERPRINT);
+  assert.equal(actual.trim().split(/\s+/)[1], approved.ISMD5_AWS_SSH_FINGERPRINT);
   assert.match(actual, /^256 .+\(ECDSA\)\s*$/);
 });
 
@@ -120,25 +121,26 @@ test("Ubuntu sudo wrapper preserves validated parameters without evaluating thei
   );
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
   const remote = workflow.match(/          script: \|\n((?: {12}[^\n]*\n|\n)+)/)[1].replace(/^            /gm, "");
-  const guardAt = remote.indexOf('[ "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME"');
+  const guardAt = remote.indexOf('[ "$ISMD5_EXPECTED_DEPLOY_HOSTNAME"');
   const closeAt = remote.lastIndexOf("\n} </dev/null\nDEPLOY_ROOT");
   assert(guardAt > 0 && closeAt > guardAt);
   assert.match(remote, /sudo -n bash -s --/);
   const probe =
     remote.slice(0, guardAt) +
     "cat >/dev/null\n" +
-    'printf "%s\\n" "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" "$QUANGIT_DEPLOY_WORKFLOW" "$QUANGIT_PRODUCTION_RUN_ID" "$QUANGIT_PRODUCTION_RUN_ATTEMPT" "$UPDATE_GITHUB_REPOSITORY" "$QUANGIT_CI_PUBLIC_SOURCE"' +
+    'printf "%s\\n" "$ISMD5_CI_VERIFIED_SHA" "$ISMD5_EXPECTED_DEPLOY_HOSTNAME" "$ISMD5_PRODUCTION_APP_DIR" "$ISMD5_DEPLOY_WORKFLOW" "$ISMD5_PRODUCTION_RUN_ID" "$ISMD5_PRODUCTION_RUN_ATTEMPT" "$UPDATE_GITHUB_REPOSITORY" "$ISMD5_CI_PUBLIC_SOURCE"' +
     remote.slice(closeAt);
   const marker = path.join(dir, "must-not-exist");
   const appDir = '/tmp/a space $(touch "' + marker + '")';
   const sha = "a".repeat(40),
     host = "ip-172-31-31-107";
   for (const [repo, publicSource, credential, allowed] of [
-    ["issha4/myapp", "false", "", true],
-    ["ismd5-2/myapp", "true", "", true],
-    ["issha4/myapp", "true", "", false],
-    ["ismd5-2/myapp", "true", "/tmp/staged-credential", false],
-    ["ismd5-2/myapp", "yes", "", false]
+    ["previous-user/widget", "false", "", true],
+    ["sample-team/widget", "true", "", true],
+    ["previous-user/widget", "true", "", true],
+    ["invalid source", "true", "", false],
+    ["sample-team/widget", "true", "/tmp/staged-credential", false],
+    ["sample-team/widget", "yes", "", false]
   ]) {
     const result = spawnSync("bash", ["-s"], {
       input: probe,
@@ -147,14 +149,14 @@ test("Ubuntu sudo wrapper preserves validated parameters without evaluating thei
       env: {
         ...process.env,
         PATH: dir + path.delimiter + process.env.PATH,
-        QUANGIT_CI_VERIFIED_SHA: sha,
-        QUANGIT_EXPECTED_DEPLOY_HOSTNAME: host,
-        QUANGIT_PRODUCTION_APP_DIR: appDir,
-        QUANGIT_PRODUCTION_RUN_ID: "12345",
-        QUANGIT_PRODUCTION_RUN_ATTEMPT: "2",
-        QUANGIT_PRODUCTION_REPOSITORY: repo,
-        QUANGIT_CI_PUBLIC_SOURCE: publicSource,
-        QUANGIT_CI_CREDENTIAL_PATH: credential
+        ISMD5_CI_VERIFIED_SHA: sha,
+        ISMD5_EXPECTED_DEPLOY_HOSTNAME: host,
+        ISMD5_PRODUCTION_APP_DIR: appDir,
+        ISMD5_PRODUCTION_RUN_ID: "12345",
+        ISMD5_PRODUCTION_RUN_ATTEMPT: "2",
+        ISMD5_PRODUCTION_REPOSITORY: repo,
+        ISMD5_CI_PUBLIC_SOURCE: publicSource,
+        ISMD5_CI_CREDENTIAL_PATH: credential
       }
     });
     assert.equal(result.status, allowed ? 0 : 1, result.stderr);

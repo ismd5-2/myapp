@@ -170,7 +170,7 @@ function matchesRobotsPath(rule, url) {
   }
   return position <= end;
 }
-function robotsChecker(text, agent = "quangit-websitecrawler") {
+function robotsChecker(text, agent = "ismd5-websitecrawler") {
   const groups = [];
   let group = null;
   for (const raw of text.split(/\r?\n/)) {

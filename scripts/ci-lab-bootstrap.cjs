@@ -5,7 +5,7 @@ const path = require("node:path");
 const { createHash } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
 const { rolePlan } = require("./ci-lab-policy.cjs");
-const REPO_ID = 1414460988;
+const {repositoryId: REPO_ID} = require("./ci-repository.cjs").repositoryContext();
 const MAX = 4 * 1024 * 1024 * 1024;
 const OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json";
 const OCI_CONFIG = "application/vnd.oci.image.config.v1+json";
@@ -225,7 +225,7 @@ function verifySource(cwd, expected) {
       sha(expected.tree) &&
       sha(expected.registryBlob) &&
       typeof expected.repository === "string" &&
-      /^[A-Za-z0-9_.-]+\/myapp$/.test(expected.repository),
+      /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(expected.repository),
     "ldr_expected_source_invalid"
   );
   const root = path.resolve(cwd);

@@ -1,4 +1,4 @@
-# Table record editors — QUANGIT 1.64.2
+# Table record editors — ISMD5 1.64.2
 
 Only an explicit Edit action for a record in a Table opens an editor modal. Profile, security and notification preferences, language management, Website Studio, general SEO, code editing, addon presentation/settings/limits, card lists and creation forms use their original page layout. SEO page-table records and automation script-table records retain a focused editor modal.
 

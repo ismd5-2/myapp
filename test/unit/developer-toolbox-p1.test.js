@@ -13,7 +13,7 @@ function equal(a, b) {
 }
 test("P1 YAML/JSON roundtrip preserves scalars, lists of maps and empty containers", () => {
   const input = {
-    name: "QuangIT",
+    name: "ISMD5",
     active: true,
     server: { port: 3000 },
     items: [
@@ -34,16 +34,16 @@ test("P1 YAML/JSON roundtrip preserves scalars, lists of maps and empty containe
   });
   equal(data.parseYaml("[]"), []);
   equal(data.parseYaml("{}"), {});
-  assert.equal(data.convert("yaml-to-json", "name: QuangIT").includes("QuangIT"), true);
+  assert.equal(data.convert("yaml-to-json", "name: ISMD5").includes("ISMD5"), true);
   assert.equal(data.convert("json-to-yaml", '{"x":"Hi"}').includes("Hi"), true);
 });
 test("P1 YAML 1.2 supports anchors, block scalars, comments and detects unsafe alias expansion", () => {
   for (const input of ["a: 1\na: 2", "a: !evil", "a:\n  - one\n  oops: invalid"]) {
     assert.throws(() => data.parseYaml(input), Error, input);
   }
-  const parsed = data.parseYaml("root: &base\n  name: QuangIT\ncopy: *base\nnote: |\n  first\n  second\n# comment");
-  equal(parsed.root, { name: "QuangIT" });
-  equal(parsed.copy, { name: "QuangIT" });
+  const parsed = data.parseYaml("root: &base\n  name: ISMD5\ncopy: *base\nnote: |\n  first\n  second\n# comment");
+  equal(parsed.root, { name: "ISMD5" });
+  equal(parsed.copy, { name: "ISMD5" });
   assert.equal(parsed.note, "first\nsecond\n");
   const malicious = data.parseYaml('__proto__: "x"');
   assert.equal(Object.prototype.x, undefined);
@@ -53,7 +53,7 @@ test("P1 YAML 1.2 supports anchors, block scalars, comments and detects unsafe a
 });
 test("P1 TOML/JSON roundtrip and null rejection", () => {
   const input = {
-    name: "QuangIT",
+    name: "ISMD5",
     port: 3000,
     active: true,
     servers: { prod: { port: 443 } },
@@ -61,8 +61,8 @@ test("P1 TOML/JSON roundtrip and null rejection", () => {
     people: [{ name: "A" }, { name: "B" }]
   };
   equal(data.parseToml(data.toToml(input)), input);
-  assert.match(data.convert("yaml-to-toml", "name: QuangIT"), /name = "QuangIT"/);
-  assert.match(data.convert("toml-to-yaml", 'name = "QuangIT"'), /name: QuangIT/);
+  assert.match(data.convert("yaml-to-toml", "name: ISMD5"), /name = "ISMD5"/);
+  assert.match(data.convert("toml-to-yaml", 'name = "ISMD5"'), /name: ISMD5/);
   assert.throws(() => data.toToml({ x: null }), /has no null type/);
   assert.throws(() => data.parseToml("x = 1\nx = 2"), /already defined|duplicate/i);
   const typed = data.convertDetailed("toml-to-json", 'when = 2026-11-18T13:12:11Z\nmessage = """hello\nworld"""');

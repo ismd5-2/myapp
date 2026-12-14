@@ -4,3 +4,14 @@ plugins {
     id 'org.jetbrains.kotlin.jvm' version '2.2.21' apply false
     id 'org.jetbrains.kotlin.plugin.compose' version '2.2.21' apply false
 }
+
+def endpointHost(String key, String fallback) {
+    def host = providers.gradleProperty(key).orElse(providers.environmentVariable(key).filter { !it.isBlank() })
+        .orElse(providers.gradleProperty(fallback)).get().toLowerCase(Locale.ROOT)
+    if (host.size() > 253 || !(host ==~ /(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}/)) {
+        throw new GradleException("$key must be a DNS host without a scheme, port or path")
+    }
+    return host
+}
+ext.siteHost = endpointHost('ISMD5_SITE_HOST', 'defaultSiteHost')
+ext.updateHost = endpointHost('ISMD5_UPDATE_HOST', 'defaultUpdateHost')

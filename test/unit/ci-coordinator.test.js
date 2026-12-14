@@ -1,4 +1,5 @@
 "use strict";
+require("../helpers/repository-env");
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const fs = require("node:fs"),
@@ -11,7 +12,7 @@ const exporter = require("../../scripts/ci-coordinator-export.cjs");
 const adapter = require("../../services/tasks/adapters/ciCoordinator");
 const NOW = 1800000000;
 const row = {
-  repositoryId: 1414460988,
+  repositoryId: 78102345,
   key: "123:2",
   role: "ui",
   pr: 7,
@@ -23,7 +24,7 @@ const row = {
   conclusion: null
 };
 const recovery = {
-  repositoryId: 1414460988,
+  repositoryId: 78102345,
   role: "admission",
   pr: 8,
   run: 124,
@@ -34,8 +35,8 @@ const recovery = {
 };
 const snapshot = {
   schema: 1,
-  repositoryId: 1414460988,
-  source: "quangit-ci-coordinator",
+  repositoryId: 78102345,
+  source: "ismd5-ci-coordinator",
   observedAt: NOW,
   queue: [row],
   recovery: [recovery],
@@ -67,6 +68,16 @@ test("signed snapshot verified, allowlisted fields only", t => {
   assert.equal(r.runtimeVerified, false);
   assert.equal(r.billingVerified, false);
   assert.doesNotMatch(JSON.stringify(r), /fixture-secret|lease/);
+});
+test("previous coordinator snapshots retain signature and repository checks", t => {
+  const f = setup(t);
+  const old = { ...snapshot, source: "quangit-ci-coordinator" };
+  f.save(old);
+  assert.equal(ci.report({ env: f.env, now: NOW }).available, true);
+  for (const change of [{ source: "unrecognized" }, { repositoryId: 1 }]) {
+    f.save({ ...old, ...change });
+    assert.equal(ci.report({ env: f.env, now: NOW }).available, false);
+  }
 });
 test("disabled, missing, invalid, future and stale evidence never claims availability", t => {
   const f = setup(t);
@@ -163,7 +174,8 @@ test("exporter reads private fixture journal and SQLite without exporting raw pa
   );
   db.close();
   fs.chmodSync(path.join(f.dir, "receipts/receipts.sqlite"), 0o600);
-  const s = exporter.collect(f.dir, NOW, name => (name === "quangit-ci-admission.service" ? "active" : "inactive"));
+  const s = exporter.collect(f.dir, NOW, name => (name === "ismd5-ci-admission.service" ? "active" : "inactive"));
+  assert.equal(s.repositoryId, snapshot.repositoryId);
   assert.equal(s.receipts.total, 1);
   assert.equal(s.vm.role, "ui");
   assert.equal(s.recovery, null);
@@ -184,7 +196,7 @@ test("admin endpoint uses updates.read and UI is separate from cost sampling", (
 
 const desired = {
   available: true,
-  repository: "quangit-fixture/private-source",
+  repository: "ismd5-fixture/private-source",
   repositoryId: 59120,
   ownerId: 11093,
   ownerType: "Organization",

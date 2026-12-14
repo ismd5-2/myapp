@@ -26,13 +26,13 @@ Lưu bản nháp, xem diff rồi chọn Push GitHub. Publisher kiểm đúng rep
 
 Áp dụng Docker tiếp tục theo luồng riêng hiện có. Thay cấu hình App bị chặn khi publisher giữ khóa hoặc còn tác vụ phát hành. Với trạng thái chưa xác định sau push/merge, đối soát trước khi thử thao tác mới.
 
-Khi áp dụng hoặc khôi phục, host đối chiếu bot ID/login bằng API GitHub rồi đồng bộ metadata công khai vào biến repository `QUANGIT_EDITOR_APP_IDENTITY`. CI lấy biến qua `vars`, xác minh đúng bot, repository, đường dẫn source và SHA; PR không tự cung cấp danh tính. Thiếu biến dùng danh tính App legacy đã ghim; biến sai định dạng bị từ chối. Gate public vẫn kiểm repository/chủ sở hữu đã duyệt và giữ CI, Lab, Fleet, Production.
+Khi áp dụng hoặc khôi phục, host đối chiếu bot ID/login bằng API GitHub rồi đồng bộ metadata công khai vào biến repository `ISMD5_EDITOR_APP_IDENTITY`. CI lấy biến qua `vars`, xác minh đúng bot, repository, đường dẫn source và SHA; PR không tự cung cấp danh tính. Thiếu biến dùng danh tính App legacy đã ghim; biến sai định dạng bị từ chối. Gate public vẫn kiểm repository/chủ sở hữu đã duyệt và giữ CI, Lab, Fleet, Production.
 
 Host lưu dấu tác vụ trước khi đổi biến GitHub. Nếu mất phản hồi, credential bị khóa ở trạng thái chờ đối soát; mở lại form và thử lại đúng thao tác Áp dụng/Khôi phục để tiếp tục cùng operation ID. Chỉ sau khi đọc lại đúng metadata GitHub mới chuyển bộ App ID/PEM nguyên tử. Không sửa biến thủ công để bỏ qua lỗi.
 
 ## Danh sách repository và kiểm tra sơ bộ
 
-Trong **Repository Production**, mở **Repository GitHub App có quyền truy cập** để xem các repository Public và Private theo từng trang. Chọn kết nối đang dùng hoặc bản nháp GitHub App do mình lưu. Khi bấm repository, host xác minh lại phạm vi installation rồi đọc ID, owner, main SHA, bảo vệ nhánh và trạng thái các workflow. Nguồn Public được kiểm tra thêm môi trường quangit-production-public.
+Trong **Repository Production**, mở **Repository GitHub App có quyền truy cập** để xem các repository Public và Private theo từng trang. Chọn kết nối đang dùng hoặc bản nháp GitHub App do mình lưu. Khi bấm repository, host xác minh lại phạm vi installation rồi đọc ID, owner, main SHA, bảo vệ nhánh và trạng thái các workflow. Nguồn Public được kiểm tra thêm môi trường ismd5-production-public.
 
 Kiểm tra sơ bộ dùng token chỉ đọc. Kết quả được hiển thị riêng với kiểm tra kết nối Production có biên nhận. Nguồn đang được phép phát hành có thể điền vào form thiết lập hiện có. Nguồn mới có thể lưu thành bản nháp riêng của quản trị viên. Mỗi lần lưu lấy lại danh tính repository, main SHA và kết quả kiểm tra từ GitHub với App đã chọn. Nếu thông tin khác bước kiểm tra sơ bộ, kiểm tra lại trước khi lưu.
 
@@ -60,7 +60,7 @@ Với repository khác ID, phần kiểm tra sơ bộ và phiếu chuyển ngu�
 
 Tệp JSON phiên bản 1 gồm `version`, `repository` theo tên đầy đủ GitHub trả về, `repositoryId`, `ownerId`, `ownerType`, `visibility`, `appId`, `installationId`, `mainSha` và `expiresAt`. Các ID là chuỗi số dương, `ownerType` là `User` hoặc `Organization`, `visibility` là `public` hoặc `private`, và `expiresAt` dùng giây Unix. Thay thế nguyên tử tệp đã được duyệt để cập nhật hoặc bỏ tệp để thu hồi.
 
-Phê duyệt gắn với SHA main đã đối chiếu khi chọn nguồn. Sau khi có hồ sơ active của nguồn mới, host kiểm tra theo SHA trong biên nhận kết nối của hồ sơ khi xác minh CI, cấp quyền Push GitHub và gửi workflow. Mỗi bản phát hành tiếp tục dùng bằng chứng CI, Lab và Production theo SHA riêng. Sau khi phê duyệt đúng SHA và SSH chỉ đọc đã khớp, host áp dụng chính sách cho danh tính đích đã xác minh. Phiếu vẫn chặn chuẩn bị hồ sơ nếu biến repository `QUANGIT_PRODUCTION_REPOSITORY_ID` của workflow kết nối thiếu, không đọc được hoặc không khớp ID đích. Host kiểm tra lại biến này trước khi cấp thông tin kết nối.
+Phê duyệt gắn với SHA main đã đối chiếu khi chọn nguồn. Sau khi có hồ sơ active của nguồn mới, host kiểm tra theo SHA trong biên nhận kết nối của hồ sơ khi xác minh CI, cấp quyền Push GitHub và gửi workflow. Mỗi bản phát hành tiếp tục dùng bằng chứng CI, Lab và Production theo SHA riêng. Sau khi phê duyệt đúng SHA và SSH chỉ đọc đã khớp, host áp dụng chính sách cho danh tính đích đã xác minh. Phiếu vẫn chặn chuẩn bị hồ sơ nếu biến repository `ISMD5_PRODUCTION_REPOSITORY_ID` của workflow kết nối thiếu, không đọc được hoặc không khớp ID đích. Host kiểm tra lại biến này trước khi cấp thông tin kết nối.
 
 ### Kết nối Git từ Production đến đích khác ID
 
@@ -94,7 +94,7 @@ Hồ sơ cũ trên repository hiện hành tiếp tục đọc được. Hồ s�
 - **Kiểm tra hồ sơ trước** dùng prefix và digest đã lưu của hồ sơ trước nếu cùng repository, cùng chế độ Public/Private và còn hạn giữ. Lượt kiểm tra mới dùng SHA hiện tại của `main`. Khi kết quả đạt, **Kích hoạt** áp dụng lại hồ sơ đó qua quy trình đối soát. Việc khôi phục phiên bản đang chạy thực hiện qua luồng rollback runtime.
 - **Kích hoạt** chỉ nhận đúng operation, profile, repository, SHA, run và attempt đã thành công. Trước khi kích hoạt, thông tin kết nối và biến active được đối chiếu lại.
 - Khi GitHub đã đổi biến active nhưng yêu cầu mất phản hồi, **Kích hoạt** lại để đối soát đúng operation. Host lưu SHA, run và attempt đã kiểm tra trước khi ghi GitHub. Nếu đọc lại đúng prefix đã ghi, host hoàn tất hồ sơ cục bộ bằng biên nhận đó, kể cả khi `main` đã tiến hoặc lượt kiểm tra đã hết hạn. Nếu GitHub vẫn giữ prefix cũ, mọi điều kiện kích hoạt còn hiệu lực được kiểm tra lại trước khi ghi.
-- Prefix public nằm trong environment `quangit-production-public`; private và public giữ khóa và đường bảo vệ riêng.
+- Prefix public nằm trong environment `ismd5-production-public`; private và public giữ khóa và đường bảo vệ riêng.
 
 ### Chuẩn bị hồ sơ đã cấp riêng cho repository đích
 
@@ -121,7 +121,7 @@ Xem trước liệt kê nhóm public nhận diện được. Nhóm chưa có tro
 
 Bảo vệ active, candidate chưa hết hạn, previous trong 24 giờ và mọi trạng thái chưa xác định. Có workflow queued/running/waiting hoặc metadata chưa đầy đủ thì hoãn dọn. Xóa được ghi từng secret; lần sau tiếp tục phần còn lại. Lỗi dọn không hủy một activation đã xác minh thành công.
 
-`quangit-profile-cleanup.timer` được pipeline cài và bật, chạy mỗi giờ, sau boot và bù lịch bị lỡ. Các bước dùng khóa provision/deploy để tránh đua với activation. Dọn thủ công dùng cùng chính sách, không có nút vượt bảo vệ. Source rollback không có helper khiến service được bỏ qua; vault và các nhóm cần rollback được giữ.
+`ismd5-profile-cleanup.timer` được pipeline cài và bật, chạy mỗi giờ, sau boot và bù lịch bị lỡ. Các bước dùng khóa provision/deploy để tránh đua với activation. Dọn thủ công dùng cùng chính sách, không có nút vượt bảo vệ. Source rollback không có helper khiến service được bỏ qua; vault và các nhóm cần rollback được giữ.
 
 ## Xác minh sau phát hành
 

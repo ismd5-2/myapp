@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Retain small GHCR evidence in private drafts without Actions Artifact storage.
+"""Retain GHCR evidence in private drafts or authenticated public Actions receipts.
 
 Only a hosted, trusted exact-main job writes a draft. Docker and verification
 jobs retain their existing permissions. This module never deploys or builds.
@@ -13,18 +13,21 @@ import re
 import subprocess
 import sys
 
-REPO_ID = 1414460988
-# Repository name comes from the Actions context or UPDATE_GITHUB_REPOSITORY.
-# The immutable REPO_ID below is the transfer-stable identity; the name is only
-# used to build API paths and is validated against that ID at runtime.
-REPO = os.environ.get("UPDATE_GITHUB_REPOSITORY") or os.environ.get("GITHUB_REPOSITORY") or "isbase64/myapp"
+# Use names and IDs from a single source, even with partial configuration.
+_PREFIX = "" if any(key in os.environ for key in (
+    "GITHUB_REPOSITORY", "GITHUB_REPOSITORY_ID", "GITHUB_REPOSITORY_OWNER_ID"
+)) else "UPDATE_"
+REPO = os.environ.get(_PREFIX + "GITHUB_REPOSITORY", "")
+RAW_ID = os.environ.get(_PREFIX + "GITHUB_REPOSITORY_ID", "")
+OWNER_ID = os.environ.get(_PREFIX + "GITHUB_REPOSITORY_OWNER_ID", "")
+REPO_ID = int(RAW_ID) if re.fullmatch("[1-9][0-9]{0,15}", RAW_ID) else None
 MAX_BYTES = 4096
 MAX_LOG_BYTES = 256 * 1024
 RECEIPT = "PRIVATE_EVIDENCE_RECEIPT_V1 "
 KINDS = {
     "build": (
         "portable-build-ghcr.yml",
-        "quangit-ghcr-release.json",
+        "ismd5-ghcr-release.json",
         "run_id",
         ("sha", "digest", "run_id"),
         "Build signed-source image and portable registry cache",
@@ -45,7 +48,7 @@ KINDS = {
     ),
     "independent": (
         "ghcr-release-evidence.yml",
-        "quangit-ghcr-independent.json",
+        "ismd5-ghcr-independent.json",
         "consumer_run_id",
         ("sha", "digest", "build_run_id", "consumer_run_id"),
         "Independently verify exact GHCR release artifact",
@@ -139,20 +142,37 @@ def identity(kind, sha, run_id, *, finished, call=api):
     require(
         type(run_id) is int and 0 < run_id < 2**63 and re.fullmatch("[a-f0-9]{40}", sha), "invalid_identity"
     )
+    require(REPO_ID and re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_.-]{1,100}", REPO),
+            "repository_context_required")
     repo = call("api", "repos/" + REPO)
-    require(
-        repo.get("id") == REPO_ID and repo.get("private") is True, "canonical_private_repository_required"
-    )
+    owner = repo.get("owner") or {}
+    require(owner.get("login") == REPO.split("/")[0] and owner.get("type") in ("Organization", "User")
+            and type(owner.get("id")) is int and owner["id"] > 0
+            and (not OWNER_ID or str(owner["id"]) == OWNER_ID), "repository_owner_mismatch")
+    require(repo.get("id") == REPO_ID and repo.get("full_name") == REPO and type(repo.get("private")) is bool
+            and repo.get("visibility") == ("private" if repo["private"] else "public")
+            and not repo.get("fork") and not repo.get("archived") and not repo.get("disabled"),
+            "repository_identity_required")
     main = call("api", "repos/" + REPO + "/git/ref/heads/main")
     require(main.get("object", {}).get("sha") == sha, "stale_main")
     run = call("api", "repos/" + REPO + "/actions/runs/" + str(run_id))
-    owner = REPO.split("/")[0]
+    sender = run.get("actor") or {}
+    actor = sender.get("login", "")
+    approved = actor == "github-actions[bot]"
+    if not approved and type(sender.get("id")) is int and sender["id"] > 0:
+        if owner["type"] == "User":
+            approved = sender["id"] == owner["id"] and actor == owner["login"]
+        elif re.fullmatch("[A-Za-z0-9-]+", actor):
+            access = call("api", "repos/" + REPO + "/collaborators/" + actor + "/permission")
+            approved = (access.get("permission") in ("admin", "write")
+                        and access.get("user", {}).get("id") == sender["id"])
     require(
         run.get("id") == run_id
         and run.get("head_sha") == sha
         and run.get("head_branch") == "main"
         and run.get("event") == "workflow_dispatch"
-        and run.get("actor", {}).get("login") in (owner, "github-actions[bot]")
+        and approved
+        and run.get("repository", {}).get("id") == REPO_ID and run.get("head_repository", {}).get("id") == REPO_ID
         and run.get("path") == ".github/workflows/" + KINDS[kind][0],
         "untrusted_workflow_run",
     )
@@ -190,7 +210,7 @@ def identity(kind, sha, run_id, *, finished, call=api):
             == 1,
             "private_retention_not_successful",
         )
-    return "ghcr-evidence-" + kind + "-" + sha + "-" + str(run_id) + "-" + str(run["run_attempt"])
+    return repo["private"], "ghcr-evidence-" + kind + "-" + sha + "-" + str(run_id) + "-" + str(run["run_attempt"])
 
 
 def publish(kind, sha, env, *, call=api):
@@ -209,8 +229,15 @@ def publish(kind, sha, env, *, call=api):
     run_id = int(env["GITHUB_RUN_ID"])
     raw = env.get("EVIDENCE_JSON", "").encode()
     value = validate(raw, kind, sha, run_id)
-    tag = identity(kind, sha, run_id, finished=False, call=call)
+    private, tag = identity(kind, sha, run_id, finished=False, call=call)
     require(tag.endswith("-" + env.get("GITHUB_RUN_ATTEMPT", "")), "attempt_mismatch")
+    if not private:
+        # Public logs may contain only the exact typed, validated evidence
+        # fields. Never relay raw input, free text, links, or draft metadata.
+        manifest = json.dumps(value, separators=(",", ":"), sort_keys=True)
+        return {"transport": "actions-log", "kind": kind, "sha": sha, "run_id": run_id,
+                "asset_id": run_id, "tag": tag, "digest": value["digest"], "manifest": manifest,
+                "asset_digest": "sha256:" + hashlib.sha256(manifest.encode()).hexdigest()}
     root = Path(env["RUNNER_TEMP"])
     require(root.resolve() == root and root.is_dir(), "private_runner_directory_required")
     path = root / KINDS[kind][1]
@@ -256,7 +283,7 @@ def publish(kind, sha, env, *, call=api):
     }
 
 
-def asset(release, tag, sha, kind):
+def asset(release, tag, sha, kind, *, historical=False):
     require(
         release.get("draft") is True
         and release.get("tag_name") == tag
@@ -267,10 +294,13 @@ def asset(release, tag, sha, kind):
     assets = release.get("assets", [])
     require(len(assets) == 1, "unexpected_asset_inventory")
     item = assets[0]
+    names = {KINDS[kind][1]}
+    if historical:
+        names.add(KINDS[kind][1].replace("ismd5-ghcr-", "quangit-ghcr-", 1))
     require(
         type(item.get("id")) is int
         and item["id"] > 0
-        and item.get("name") == KINDS[kind][1]
+        and isinstance(item.get("name"), str) and item["name"] in names
         and type(item.get("size")) is int
         and 0 < item["size"] <= MAX_BYTES
         and re.fullmatch("sha256:[a-f0-9]{64}", item.get("digest", ""))
@@ -280,7 +310,7 @@ def asset(release, tag, sha, kind):
     return item
 
 
-def hosted_receipt(kind, sha, run_id, tag, *, call=api):
+def hosted_receipt(kind, sha, run_id, tag, *, call=api, private=True):
     # GitHub hides drafts from read-only GITHUB_TOKENs. The hosted retention
     # job has already checked the API asset SHA before printing this receipt.
     # Fetch ONLY that successful job's authenticated logs, never builder logs.
@@ -317,7 +347,8 @@ def hosted_receipt(kind, sha, run_id, tag, *, call=api):
     require(isinstance(receipt, dict) and set(receipt) == {
         "transport", "kind", "sha", "run_id", "asset_id", "digest", "tag", "asset_digest", "manifest"
     }, "retention_receipt_fields")
-    require(receipt["transport"] == "private-draft-release" and receipt["kind"] == kind
+    require(receipt["transport"] == ("private-draft-release" if private else "actions-log")
+            and (private or receipt["asset_id"] == run_id) and receipt["kind"] == kind
             and receipt["sha"] == sha and type(receipt["run_id"]) is int and receipt["run_id"] == run_id
             and receipt["tag"] == tag and type(receipt["asset_id"]) is int and 0 < receipt["asset_id"] < 2**63
             and isinstance(receipt["manifest"], str), "retention_receipt_identity")
@@ -331,19 +362,19 @@ def hosted_receipt(kind, sha, run_id, tag, *, call=api):
 
 
 def fetch(kind, sha, run_id, output, *, call=api):
-    tag = identity(kind, sha, run_id, finished=True, call=call)
-    releases = call("api", "repos/" + REPO + "/releases?per_page=100")
+    private, tag = identity(kind, sha, run_id, finished=True, call=call)
+    releases = call("api", "repos/" + REPO + "/releases?per_page=100") if private else []
     matches = [item for item in releases if isinstance(item, dict) and item.get("tag_name") == tag]
     require(len(matches) <= 1, "private_draft_not_unique_or_missing")
     if matches:
-        item = asset(matches[0], tag, sha, kind)
+        item = asset(matches[0], tag, sha, kind, historical=True)
         raw = call("api", "repos/" + REPO + "/releases/assets/" + str(item["id"]),
                    "-H", "Accept: application/octet-stream", raw=True)
         require(isinstance(raw, bytes) and len(raw) == item["size"]
                 and "sha256:" + hashlib.sha256(raw).hexdigest() == item["digest"],
                 "download_digest_mismatch")
     else:
-        raw = hosted_receipt(kind, sha, run_id, tag, call=call)
+        raw = hosted_receipt(kind, sha, run_id, tag, call=call, private=private)
     validate(raw, kind, sha, run_id)
     require(
         not output.exists() and not output.is_symlink() and output.parent.resolve() == output.parent,

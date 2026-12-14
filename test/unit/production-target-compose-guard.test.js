@@ -17,7 +17,7 @@ function productionContract() {
     name: "quangitpro",
     services: {
       app: {
-        image: "quangit-source:immutable",
+        image: "ismd5-source:immutable",
         profiles: ["cutover"],
         environment: { PRIVATE_KEY: secret },
         volumes: [{ type: "bind", source: sensitivePath, target: "/run/secrets/system_update_key", read_only: true }],
@@ -25,14 +25,14 @@ function productionContract() {
         restart: "unless-stopped"
       },
       "vps-manager": {
-        image: "quangit-source:immutable",
+        image: "ismd5-source:immutable",
         profiles: ["worker"],
         environment: { PRIVATE_KEY: secret },
         volumes: [{ type: "bind", source: sensitivePath, target: "/run/secrets/system_update_key", read_only: true }],
         restart: "unless-stopped"
       },
       mongodb: {
-        image: "quangit-mongo:7.0.45",
+        image: "ismd5-mongo:7.0.45",
         volumes: [
           { type: "volume", source: "mongodb_data", target: "/data/db" },
           { type: "volume", source: "mongo_config_data", target: "/data/configdb" }
@@ -41,23 +41,23 @@ function productionContract() {
         restart: "unless-stopped"
       },
       redis: {
-        image: "quangit-redis:8.10.3",
+        image: "ismd5-redis:8.10.3",
         volumes: [{ type: "volume", source: "redis_data", target: "/data" }],
         restart: "unless-stopped"
       }
     },
     volumes: {
-      mongodb_data: { name: "quangitpro_mongodb_data" },
-      mongo_config_data: { name: "quangitpro_mongo_config_data" },
-      redis_data: { name: "quangitpro_redis_data" }
+      mongodb_data: { name: "ismd5pro_mongodb_data" },
+      mongo_config_data: { name: "ismd5pro_mongo_config_data" },
+      redis_data: { name: "ismd5pro_redis_data" }
     },
-    networks: { default: { name: "quangitpro_default" } }
+    networks: { default: { name: "ismd5pro_default" } }
   };
 }
 const deepCopy = v => structuredClone(v);
 
 function fixture(t) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-target-guard-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ismd5-target-guard-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const expected = productionContract();
   function run(candidate = expected, runtime = expected) {
@@ -90,7 +90,7 @@ test("critical production drift is rejected before deployment", t => {
     ["Redis persistent volume", c => (c.services.redis.volumes[0].source = "new_volume")],
     ["MongoDB config volume", c => c.services.mongodb.volumes.pop()],
     ["MongoDB mutable build", c => (c.services.mongodb.build = { context: "." })],
-    ["application image change", c => (c.services.app.image = "quangit:latest")],
+    ["application image change", c => (c.services.app.image = "ismd5:latest")],
     ["application build enabled", c => (c.services.app.build = { context: "." })],
     ["VPS Manager image", c => (c.services["vps-manager"].image = "unverified-worker")],
     ["worker profile", c => delete c.services["vps-manager"].profiles],
@@ -136,7 +136,7 @@ test("GitHub and direct deploy select CI-verified AWS source controller before m
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
   const deploy = fs.readFileSync(path.join(root, "deploy.sh"), "utf8");
   const controller = fs.readFileSync(path.join(root, "scripts/ci/aws-source-release.py"), "utf8");
-  assert.match(workflow, /git show.*QUANGIT_CI_VERIFIED_SHA:deploy\.sh/);
+  assert.match(workflow, /git show.*ISMD5_CI_VERIFIED_SHA:deploy\.sh/);
   assert.match(workflow, /git diff --quiet.*docker-compose\.yml/);
   assert.ok(workflow.indexOf("MODE_GUARD=") < workflow.indexOf("DEPLOY_SCRIPT="));
   assert.match(deploy, /git archive "\$AWS_TARGET"/);
@@ -156,7 +156,7 @@ test("GitHub and direct deploy select CI-verified AWS source controller before m
 });
 
 test("live mode rejects a relative or absent checkout without touching Docker", () => {
-  for (const bad of ["relative/path", "/nonexistent/quangit-never-present-path"]) {
+  for (const bad of ["relative/path", "/nonexistent/ismd5-never-present-path"]) {
     const r = spawnSync("python3", [guard, "--app-dir", bad], { encoding: "utf8", timeout: 5000 });
     assert.equal(r.status, 2);
     assert.match(r.stderr, /invalid absolute production checkout/);

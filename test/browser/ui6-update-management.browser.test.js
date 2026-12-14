@@ -15,10 +15,10 @@ const locales = {
   en: require("../../locales/en.json"),
   vi: require("../../locales/vi.json")
 };
-const oldRepo = "old-owner/myapp";
-const canonical = "new-owner/myapp";
-const profile = "QUANGIT_PROD_AAAAAAAAAAAAAAAA_";
-const otherProfile = "QUANGIT_PROD_BBBBBBBBBBBBBBBB_";
+const oldRepo = "old-owner/widget";
+const canonical = "new-owner/widget";
+const profile = "ISMD5_PROD_AAAAAAAAAAAAAAAA_";
+const otherProfile = "ISMD5_PROD_BBBBBBBBBBBBBBBB_";
 const sha = "a".repeat(40);
 const configPath = "/api/admin/system/updates/github/config";
 const activeStep = "verify / Verify candidate production SSH key with host pin";
@@ -202,8 +202,20 @@ async function fixture() {
     }
     if (url.pathname === "/api/admin/system/updates/repository-source" && req.method === "GET")
       return json(res, state.sourceStatus || { revision: 0, draft: null, current: { status: "missing" } });
-    if (url.pathname === "/api/admin/system/updates/repositories" && req.method === "GET")
-      return json(res, { source: "active", repositories: [], page: 1, hasNext: false });
+    if (url.pathname === "/api/admin/system/updates/repositories" && req.method === "GET") {
+      const source = url.searchParams.get("source");
+      const connection = { source, installationId: state.app[source]?.installationId };
+      const repositories = source === "draft" ? state.repositories || [] : [];
+      const id = url.searchParams.get("repositoryId");
+      if (id)
+        return json(res, {
+          ...connection,
+          repository: repositories.find(row => row.repositoryId === id),
+          mainSha: "a".repeat(40),
+          checks: {}
+        });
+      return json(res, { ...connection, repositories, page: 1, hasNext: false });
+    }
     if (url.pathname === "/api/admin/system/updates/github-app") {
       if (req.method === "POST") {
         const body = JSON.parse(await Array.fromAsync(req).then(parts => Buffer.concat(parts).toString("utf8")));
@@ -211,7 +223,15 @@ async function fixture() {
         state.app.revision++;
         if (body.action === "save")
           state.app.draft = { appId: body.appId, installationId: body.installationId, keyFingerprint: "b".repeat(64) };
-        if (body.action === "test") state.app.draft.verifiedAt = Math.floor(Date.now() / 1000);
+        if (body.action === "test") {
+          state.app.draft.verifiedAt = Math.floor(Date.now() / 1000);
+          if (body.repositoryId) {
+            state.app.draft.repositoryId = body.repositoryId;
+            state.app.draft.repository = state.repositories.find(
+              r => Number(r.repositoryId) === body.repositoryId
+            ).repository;
+          }
+        }
         if (body.action === "apply") {
           state.app.active = state.app.draft;
           state.app.draft = null;
@@ -531,8 +551,8 @@ test(
               assert.equal(layout.theme, theme);
               assert.equal(layout.width, width);
               assert.ok(layout.scrollWidth <= Math.ceil(layout.bounds) + 1, JSON.stringify(layout));
-              assert.match(layout.text, /old-owner\/myapp/);
-              assert.match(layout.text, /new-owner\/myapp/);
+              assert.match(layout.text, /old-owner\/widget/);
+              assert.match(layout.text, /new-owner\/widget/);
               assert.doesNotMatch(layout.text, /\{\{|update_management\./);
               assert.doesNotMatch(layout.text, /BEGIN.*PRIVATE KEY|SERVER_SSH_KEY|github_app\.pem/);
               if (screenshots)
@@ -876,7 +896,7 @@ test(
         ["private", "en"]
       ]) {
         const repository = "example-lab/" + visibility + "-source";
-        const candidateId = visibility === "public" ? "QUANGIT_PROD_PUBLIC_AAAAAAAAAAAAAAAA_" : profile;
+        const candidateId = visibility === "public" ? "ISMD5_PROD_PUBLIC_AAAAAAAAAAAAAAAA_" : profile;
         state.config = projection(12, "active", { candidateId });
         state.config.identity = { status: "current", configuredName: repository, canonicalName: repository };
         Object.assign(state.config.setup, { repository, canDirectSetup: false });
@@ -1120,5 +1140,66 @@ test(
             await page.close();
           }
         }
+  }
+);
+
+test(
+  "a first GitHub App connection rechecks a different repository before applying the draft",
+  { timeout: 60000 },
+  async t => {
+    const { realtime, server, state, base } = await fixture();
+    state.repositories = ["private", "public"].map((visibility, i) => ({
+      repository: "sample-org/" + visibility,
+      repositoryId: String(87501 + i),
+      owner: "sample-org",
+      ownerId: "5700",
+      defaultBranch: "main",
+      visibility,
+      blocker: null
+    }));
+    state.app = {
+      revision: 1,
+      configured: false,
+      hasKey: false,
+      active: {},
+      draft: {
+        installationId: "456",
+        appId: "123",
+        repositoryId: 87501,
+        repository: "sample-org/private",
+        verifiedAt: 1
+      }
+    };
+    const browser = await puppeteer.launch({
+      executablePath: process.env.PASSKEY_BROWSER_BIN || process.env.CHROME_PATH || "/usr/bin/chromium",
+      headless: true,
+      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+    });
+    t.after(async () => {
+      await browser.close();
+      await realtime.close();
+      server.close();
+    });
+    const page = await browser.newPage();
+    await mount(page, base, "vi", "light", 390);
+    const action = name => '[data-github-app-action="' + name + '"]';
+    await buttonState(page, action("apply"), true);
+    await page.click("[data-repository-catalog] summary");
+    await page.select("[data-repository-catalog] select", "draft");
+    const choice = '[data-repository-id="87502"]';
+    await page.waitForSelector(choice, { visible: true });
+    await page.click(choice);
+    await page.waitForFunction(() =>
+      document.querySelector("[data-repository-catalog]").textContent.includes("#87502")
+    );
+    await buttonState(page, action("apply"), false);
+    await buttonState(page, action("test"), true);
+    await page.click(action("test"));
+    await buttonState(page, action("apply"), true);
+    assert.equal(state.appPosted.length, 1);
+    assert.equal(state.appPosted[0].repositoryId, 87502);
+    assert.equal(state.appPosted[0].action, "test");
+    assert.match(await page.$eval("[data-github-app-config]", node => node.textContent), /sample-org\/public/);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
   }
 );

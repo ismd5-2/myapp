@@ -38,7 +38,7 @@ data class AuthUi(val screen: Screen = Screen.CONNECT, val busy: Boolean = false
     val inboxOpen: Boolean = false, val inbox: NativeInbox? = null, val inboxError: Boolean = false)
 
 class AuthViewModel(app: Application) : AndroidViewModel(app) {
-    private val api = NativeApi(AndroidSessionVault(app))
+    private val api = NativeApi("https://${BuildConfig.SITE_HOST}/", AndroidSessionVault(app))
     private val mutable = MutableStateFlow(AuthUi())
     val state = mutable.asStateFlow()
     private var job: Job? = null
@@ -237,7 +237,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun receiveLink(raw: String?) {
         if (raw == null) return
-        val parsed = AccountLink.parse(raw)
+        val parsed = AccountLink.parse(raw, BuildConfig.SITE_HOST)
         if (parsed == null) { mutable.value = mutable.value.copy(noticeId = R.string.invalid_link); return }
         if (!mutable.value.connected || mutable.value.busy) pendingLink = parsed else openLink(parsed)
     }
@@ -299,7 +299,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun reset(raw: String, password: String, confirm: String) = operation {
         val token = link?.takeIf { it.kind == AccountLinkKind.RESET }?.token
-            ?: AccountLink.parse(raw)?.takeIf { it.kind == AccountLinkKind.RESET }?.token ?: throw IllegalArgumentException()
+            ?: AccountLink.parse(raw, BuildConfig.SITE_HOST)?.takeIf { it.kind == AccountLinkKind.RESET }?.token ?: throw IllegalArgumentException()
         withContext(Dispatchers.IO) { api.reset(token, password, confirm) }
         link = null
         showSession(SessionSnapshot.Guest)
@@ -307,7 +307,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun verify(raw: String) = operation {
         val token = link?.takeIf { it.kind == AccountLinkKind.VERIFY }?.token
-            ?: AccountLink.parse(raw)?.takeIf { it.kind == AccountLinkKind.VERIFY }?.token ?: throw IllegalArgumentException()
+            ?: AccountLink.parse(raw, BuildConfig.SITE_HOST)?.takeIf { it.kind == AccountLinkKind.VERIFY }?.token ?: throw IllegalArgumentException()
         withContext(Dispatchers.IO) { api.verifyEmail(token) }
         link = null
         mutable.value = mutable.value.copy(screen = Screen.LOGIN, noticeId = R.string.email_verified)

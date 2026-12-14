@@ -17,7 +17,7 @@ import zipfile
 
 from oci_release import REPO, REPOSITORY_ID
 
-REPO_ID = int(REPOSITORY_ID)
+REPO_ID = int(REPOSITORY_ID) if re.fullmatch("[1-9][0-9]{0,15}", REPOSITORY_ID) else None
 FILES = frozenset(
     (
         "image-receipt.json",
@@ -79,7 +79,7 @@ def guard(env: dict, commit: str, api) -> str:
         if not re.fullmatch("[1-9][0-9]{0,19}", env.get(name, "")):
             raise EvidenceError("Invalid private evidence run identity")
     repository = api("api", "repos/" + REPO)
-    if repository.get("id") != REPO_ID or repository.get("private") is not True:
+    if not REPO_ID or repository.get("id") != REPO_ID or repository.get("private") is not True:
         raise EvidenceError("Evidence must remain in the canonical private repository")
     ref = api("api", "repos/" + REPO + "/git/ref/heads/main")
     if ref.get("object", {}).get("sha") != commit:
@@ -133,7 +133,7 @@ def archive(directory: Path, output: Path, commit: str) -> str:
 def publish(directory: Path, commit: str, env: dict, *, api=gh) -> dict:
     tag = guard(env, commit, api)
     temporary = Path(env["RUNNER_TEMP"])
-    if directory != temporary / "quangit-image-release" or temporary.resolve() != temporary:
+    if directory != temporary / "ismd5-image-release" or temporary.resolve() != temporary:
         raise EvidenceError("Private evidence must use the owned runner output")
     output = temporary / "standalone-evidence.zip"
     digest = archive(directory, output, commit)

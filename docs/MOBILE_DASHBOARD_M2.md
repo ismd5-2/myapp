@@ -1,4 +1,4 @@
-# QuangIT Mobile M2 — 2026-10-13
+# ISMD5 Mobile M2 — 2026-10-13
 
 ## Dashboard thật (không thay backend)
 

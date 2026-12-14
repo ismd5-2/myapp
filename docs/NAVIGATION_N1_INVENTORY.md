@@ -1,4 +1,4 @@
-# N1 — Kiểm kê điều hướng QuangIT
+# N1 — Kiểm kê điều hướng ISMD5
 
 Issue [#41](https://github.com/isbase64/myapp/issues/41), Epic #40. Ngày 2026-10-14.
 Baseline **d2be114823c468304734066b1ac01ee66741e145** (main); PR #35 đã merge tại **bccd6c3f3c13b7d661507e9ca472b281e2b3b550**. N1 chỉ thêm tài liệu và công cụ chẩn đoán trong docs; không thay runtime, vendor Metronic 8.2.1, locale, quyền, CSP, CSRF, dữ liệu hay deployment.

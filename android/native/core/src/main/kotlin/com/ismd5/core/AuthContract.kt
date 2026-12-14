@@ -84,7 +84,7 @@ enum class AccountLinkKind { RESET, VERIFY }
 class AccountLink(val kind: AccountLinkKind, val token: String) {
     override fun toString() = "AccountLink($kind, [redacted])"
     companion object {
-        fun parse(raw: String): AccountLink? = try {
+        fun parse(raw: String, siteHost: String): AccountLink? = try {
             val uri = URI(raw.trim())
             val kind = when (uri.rawPath) {
                 "/reset-password", "/auth/reset-password" -> AccountLinkKind.RESET
@@ -94,7 +94,7 @@ class AccountLink(val kind: AccountLinkKind, val token: String) {
             val fields = uri.rawQuery?.split("&").orEmpty()
             val tokens = fields.filter { it.substringBefore("=") == "token" }
             val token = tokens.singleOrNull()?.substringAfter("=", "")
-            if (uri.scheme != "https" || uri.host != "quangit.pro" || uri.port !in listOf(-1, 443) ||
+            if (uri.scheme != "https" || uri.host != siteHost || uri.port !in listOf(-1, 443) ||
                 uri.rawUserInfo != null || uri.rawFragment != null || kind == null ||
                 token == null || !Regex("[A-Za-z0-9_-]{1,200}").matches(token) ||
                 fields.any { it.substringBefore("=") !in setOf("token", "admin") } ||

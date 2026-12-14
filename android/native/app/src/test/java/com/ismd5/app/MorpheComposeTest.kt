@@ -49,7 +49,7 @@ class MorpheComposeTest {
     private fun capture(mode: String) {
         NativeAppearance(activity).save(mode,"#5877D4")
         var screen by mutableStateOf("login")
-        val release=UpdateManifest(14,"0.5.2","https://test.quangit.pro/update.apk","a".repeat(64),45298483)
+        val release=UpdateManifest(14,"0.5.2","https://updates.example.org/update.apk","a".repeat(64),45298483)
         activity.setContent {
             NativeTheme {
                 Assert.assertEquals(MaterialTheme.colorScheme.onBackground,LocalContentColor.current)

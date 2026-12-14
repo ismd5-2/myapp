@@ -46,7 +46,7 @@
     const config = options || {},
       tools = config.tools || [],
       id = config.id || "developer-toolbox";
-    const storageKey = "quangit:developer-toolbox:favorites:v1";
+    const storageKey = "ismd5:developer-toolbox:favorites:v1";
     let favorites = [];
     try {
       const raw = global.localStorage.getItem(storageKey);

@@ -1,7 +1,7 @@
 name: CI
 
 env:
-  QUANGIT_EDITOR_APP_IDENTITY: ${{ vars.QUANGIT_EDITOR_APP_IDENTITY }}
+  ISMD5_EDITOR_APP_IDENTITY: ${{ (vars.ISMD5_EDITOR_APP_IDENTITY || vars.QUANGIT_EDITOR_APP_IDENTITY) }}
 
 on:
   pull_request:
@@ -120,7 +120,7 @@ jobs:
     name: Exact-head feature admission (isolated)
     needs: [native-contract, fast]
     if: github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.native-contract.outputs.admission_backend == 'isolated'
-    runs-on: [self-hosted, Linux, X64, quangit-admission-isolated]
+    runs-on: [self-hosted, Linux, X64, ismd5-admission-isolated]
     timeout-minutes: 25
     permissions:
       contents: read
@@ -133,15 +133,15 @@ jobs:
           set -euo pipefail
           test "$RUNNER_ENVIRONMENT" = self-hosted
           test "$(systemd-detect-virt)" = kvm
-          test -f /etc/quangit-ci-isolated-runner
-          test "$(stat -c %u /etc/quangit-ci-isolated-runner)" = 0
-          test ! -w /etc/quangit-ci-isolated-runner
-          grep -qx admission /etc/quangit-ci-isolated-runner
+          test -f /etc/ismd5-ci-isolated-runner
+          test "$(stat -c %u /etc/ismd5-ci-isolated-runner)" = 0
+          test ! -w /etc/ismd5-ci-isolated-runner
+          grep -qx admission /etc/ismd5-ci-isolated-runner
           test ! -S /var/run/docker.sock
           mount_types=$(findmnt -rn -o FSTYPE)
           if grep -Eq "^(9p|virtiofs)$" <<< "$mount_types"; then exit 1; fi
           if sudo -n true; then exit 1; fi
-          test ! -e /home/quangit-ci
+          test ! -e /home/ismd5-ci
           test ! -e /www/server/app-update
           test "$(node -p 'process.versions.node.split(".")[0]')" = 22
           command -v gh >/dev/null
@@ -210,9 +210,9 @@ jobs:
       - name: Select exact-head admission backend
         id: admission-route
         env:
-          ISOLATED: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && steps.scope.outputs.hosted_admission == 'false' && vars.QUANGIT_ADMISSION_RUNNER_READY == 'true' && github.event.repository.private == true && github.event.pull_request.head.repo.private == true && github.repository_id == '1414460988' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner }}
-          DR_READY: ${{ vars.QUANGIT_LAB_DR_READY }}
-          ADMISSION_LEASE: ${{ vars.QUANGIT_ADMISSION_RUNNER_LEASE }}
+          ISOLATED: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && steps.scope.outputs.hosted_admission == 'false' && (vars.ISMD5_ADMISSION_RUNNER_READY || vars.QUANGIT_ADMISSION_RUNNER_READY) == 'true' && github.event.repository.private == true && github.event.pull_request.head.repo.private == true && github.event.repository.id == github.repository_id && github.event.repository.fork == false && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner }}
+          DR_READY: ${{ (vars.ISMD5_LAB_DR_READY || vars.QUANGIT_LAB_DR_READY) }}
+          ADMISSION_LEASE: ${{ (vars.ISMD5_ADMISSION_RUNNER_LEASE || vars.QUANGIT_ADMISSION_RUNNER_LEASE) }}
           EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -288,7 +288,7 @@ jobs:
       # exact-main system Lab evidence as production;
       # failure never bypasses the existing production release gate.
       - name: Dispatch portable GHCR build on trusted main
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.event.repository.private == true
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && github.event.repository.id == github.repository_id && github.event.repository.fork == false
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

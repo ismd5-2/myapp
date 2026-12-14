@@ -6,7 +6,7 @@ function command(array $args): string
     if ($args[3] === 'ps') {
         $lines = [];
         for ($i = 0; $i < 135; $i++) {
-            $name = $i === 0 ? 'quangitpro-app-1' : ($i === 1 ? 'quangitpro-addon-permissions-1' : ($i === 2 ? 'quangit-n8-mongo' : 'fixture-' . $i));
+            $name = $i === 0 ? 'quangitpro-app-1' : ($i === 1 ? 'quangitpro-addon-permissions-1' : ($i === 2 ? 'ismd5-n8-mongo' : 'fixture-' . $i));
             $labels = $i === 2 ? 'com.docker.compose.project=n8-test,com.docker.compose.service=mongo,private=SECRET_NOT_FOR_UI'
                 : 'com.docker.compose.project=quangitpro,com.docker.compose.service=app,private=SECRET_NOT_FOR_UI';
             $lines[] = json_encode([

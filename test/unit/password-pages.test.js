@@ -20,7 +20,7 @@ const render = (mode, token = "") =>
     i18n: { language: "vi" },
     systemData: {
       dynamicConfig: {
-        site_name: "QuangIT",
+        site_name: "ISMD5",
         site_description: "Site",
         site_logo: "/logo.svg",
         site_shortcut_icon: "/favicon.ico",
@@ -29,7 +29,7 @@ const render = (mode, token = "") =>
         site_font: "",
         site_keywords: "",
         site_og_locale: "vi_VN",
-        site_title: "QuangIT",
+        site_title: "ISMD5",
         site_canonical: "",
         site_announcement_enabled: false,
         site_announcement_version: 1

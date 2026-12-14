@@ -1,4 +1,5 @@
 "use strict";
+require("../helpers/repository-env");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -15,12 +16,12 @@ test("hosted and isolated admission are mutually exclusive using a single workfl
   const job = source.split("  feature-admission:\n")[1].split("\n  native-contract:")[0];
   assert.match(job, /needs: \[native-contract, fast\]/);
   assert.match(job, /needs\.native-contract\.outputs\.admission_backend == 'isolated'/);
-  assert.match(job, /quangit-admission-isolated/);
+  assert.match(job, /ismd5-admission-isolated/);
   assert.match(job, /CI_STRICT_EVIDENCE: "true"/);
   assert.match(job, /CI_EXPECTED_HEAD: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
   assert.match(job, /exit 1/);
   assert.doesNotMatch(job, /continue-on-error|actions: write|contents: write|pull-requests: write/);
-  assert.match(source, /QUANGIT_ADMISSION_RUNNER_READY == 'true'/);
+  assert.match(source, /ISMD5_ADMISSION_RUNNER_READY \|\| vars\.QUANGIT_ADMISSION_RUNNER_READY\) == 'true'/);
   assert.match(source, /github\.event\.pull_request\.user\.login == github\.repository_owner/);
   const merge = read(".github/workflows/auto-merge.yml");
   assert.match(merge, /\.status == "completed" and \.conclusion == "success"/);
@@ -35,9 +36,9 @@ test("all new runner routes reject the shared host and use separate role markers
   ]) {
     const source = read(".github/workflows/" + file);
     assert.match(source, /systemd-detect-virt/);
-    assert.match(source, new RegExp("grep -qx " + role + " /etc/quangit-ci-isolated-runner"));
-    assert.match(source, /test ! -w \/etc\/quangit-ci-isolated-runner/);
-    assert.match(source, /test ! -e \/home\/quangit-ci/);
+    assert.match(source, new RegExp("grep -qx " + role + " /etc/ismd5-ci-isolated-runner"));
+    assert.match(source, /test ! -w \/etc\/ismd5-ci-isolated-runner/);
+    assert.match(source, /test ! -e \/home\/ismd5-ci/);
   }
 });
 test("invalid isolated Full CI request fails without starting hosted full regression services", () => {
@@ -70,12 +71,12 @@ test("strict admission consumes exact run attempts and fails closed on truncated
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ci-strict-evidence-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const fake = `#!${process.execPath}
-const mode=process.env.FIXTURE, route=process.argv.at(-1), a="a".repeat(40), b="b".repeat(40), repo="issbase64/myapp", root="repos/"+repo;
-const p={state:"open",draft:false,changed_files:mode==="file_truncated"?2:1,base:{ref:"main",sha:b},head:{sha:a,ref:"feature",repo:{full_name:repo}},user:{login:"issbase64"}};
+const mode=process.env.FIXTURE, route=process.argv.at(-1), a="a".repeat(40), b="b".repeat(40), repo="sample-lab/widget", root="repos/"+repo;
+const p={state:"open",draft:false,changed_files:mode==="file_truncated"?2:1,base:{ref:"main",sha:b},head:{sha:a,ref:"feature",repo:{full_name:repo}},user:{login:"sample-lab",id:540987,type:"User"}};
 const run={id:123,run_attempt:2,path:".github/workflows/operations-ci.yml",event:"pull_request",head_sha:a,head_branch:"feature",status:"completed",conclusion:"success"};
 const job={run_id:123,run_attempt:mode==="stale_attempt"?1:2,name:"NC operational Mongo and browser acceptance",status:"completed",conclusion:"success"};
 let data;
-if(route===root) data={id:1414460988,private:true,full_name:repo};
+if(route===root) data={id:78102345,private:true,full_name:repo,visibility:"private",default_branch:"main",owner:{id:540987,login:"sample-lab",type:"User"}};
 else if(route===root+"/pulls/7") data=p;
 else if(route===root+"/pulls/7/files?per_page=100") data=[[{filename:"docs/Renamed.md",previous_filename:".github/workflows/nc-operational-upgrades.yml"}]];
 else if(route===root+"/actions/runs?event=pull_request&head_sha="+a+"&per_page=100"){
@@ -105,7 +106,9 @@ console.log(JSON.stringify(data));
         ...process.env,
         PATH: dir + path.delimiter + process.env.PATH,
         FIXTURE: mode,
-        REPO: "issbase64/myapp",
+        REPO: "sample-lab/widget",
+        GITHUB_REPOSITORY: "sample-lab/widget",
+        GITHUB_REPOSITORY_ID: "78102345",
         PR_NUMBER: "7",
         CI_EXPECTED_HEAD: "a".repeat(40),
         CI_STRICT_EVIDENCE: "true"

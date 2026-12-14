@@ -32,15 +32,15 @@ openssl_pkey_export($key, $pem);
 $owner = str_repeat('a', 24);
 $input = ['appId' => '123', 'installationId' => '456', 'privateKeyPem' => $pem,
     'revision' => 0, 'operationId' => str_repeat('1', 32), 'owner' => $owner];
-$repo = ['id' => PRODUCTION_REPOSITORY_ID, 'full_name' => 'ismd5-2/myapp', 'private' => false,
+$repo = ['id' => PRODUCTION_REPOSITORY_ID, 'full_name' => 'sample-team/widget', 'private' => false,
     'visibility' => 'public', 'default_branch' => 'main', 'fork' => false, 'archived' => false,
-    'owner' => ['id' => 362780920, 'login' => 'ismd5-2', 'type' => 'User']];
-$inspect = static fn (array $value): array => ['botId' => 1234, 'botLogin' => 'fixture-app[bot]', 'repository' => 'ismd5-2/myapp',
+    'owner' => ['id' => 540987, 'login' => 'sample-team', 'type' => 'User']];
+$inspect = static fn (array $value): array => ['botId' => 1234, 'botLogin' => 'fixture-app[bot]', 'repository' => 'sample-team/widget',
     'repositoryId' => PRODUCTION_REPOSITORY_ID, 'permissions' => ['contents' => 'write'], 'verifiedAt' => time()];
 $permissions = array_fill_keys(['contents', 'pull_requests', 'actions', 'actions_variables', 'administration', 'environments', 'secrets'], 'write');
 $request = static function (string $step, string $token, string $method, string $path, ?array $body = null) use ($repo, &$permissions): array {
     if ($path === '/app') return ['id' => 123, 'slug' => 'fixture-app'];
-    if ($path === '/app/installations/456') return ['id' => 456, 'app_id' => 123, 'permissions' => $permissions];
+    if ($path === '/app/installations/456') return ['id' => 456, 'app_id' => 123, 'permissions' => $permissions, 'account' => ['id' => $repo['owner']['id']]];
     if ($path === '/app/installations/456/access_tokens') {
         check($method === 'POST' && $body['repository_ids'] === [PRODUCTION_REPOSITORY_ID] && $body['permissions'] === ['contents' => 'read']);
         return ['token' => 'fixture_opaque_token'];
@@ -57,7 +57,7 @@ try {
     $public = $repo + ['disabled' => false];
     $publicDestination = in_array('--public-destination', $argv, true);
     $destinationVisibility = $publicDestination ? 'public' : 'private';
-    $destinationRepo = array_replace($public, ['id' => 987654321, 'full_name' => 'ismd5-2/other-release',
+    $destinationRepo = array_replace($public, ['id' => 987654321, 'full_name' => 'sample-team/other-release',
         'visibility' => $destinationVisibility, 'private' => !$publicDestination]);
     $catalogRows = [$public, $destinationRepo];
     $seenScopes = [];
@@ -67,7 +67,7 @@ try {
     $catalog = static function (string $step, string $token, string $method, string $path, ?array $body = null)
         use ($public, $destinationRepo, &$catalogRows, &$seenScopes, &$scoped, &$catalogHead, &$protectedMain, $request): array {
         if ($path === '/app/installations/456') return $request($step, $token, $method, $path) +
-            ['account' => ['id' => 362780920]];
+            ['account' => ['id' => 540987]];
         if (str_ends_with($path, '/access_tokens')) {
             check($method === 'POST');
             $seenScopes[] = $body;
@@ -91,7 +91,7 @@ try {
             return ['state' => 'active', 'path' => '.github/workflows/deploy.yml'];
         if (str_ends_with($path, '/actions/workflows/production-connection-check.yml'))
             throw new ProductionUpdateFailure($step, 'github_not_found', 404);
-        if (str_ends_with($path, '/environments/quangit-production-public')) {
+        if (str_ends_with($path, '/environments/ismd5-production-public')) {
             return ['name' => PRODUCTION_PUBLIC_ENVIRONMENT,
                 'deployment_branch_policy' => ['protected_branches' => false, 'custom_branch_policies' => true]];
         }
@@ -119,7 +119,7 @@ try {
     check($result['repository']['visibility'] === 'public' && $result['checks']['publicEnvironment'] === true);
     check($seenScopes[4]['permissions'] === ['contents' => 'read', 'actions' => 'read', 'environments' => 'read']);
     check(!isset($result['releasePolicyReason']));
-    $catalogRows[1]['full_name'] = 'ismd5-2/renamed-release';
+    $catalogRows[1]['full_name'] = 'sample-team/renamed-release';
     fails('source_selection_changed', fn () => productionAppRepositoryCatalog('draft', $owner, 1, $destinationRepo['id'], $catalog, $vault));
     $catalogRows[1] = $destinationRepo;
     fails('github_app_draft_missing', fn () => productionAppRepositoryCatalog('draft', str_repeat('b', 24), 1, request: $catalog, vault: $vault));
@@ -162,7 +162,7 @@ try {
     check(productionSourceDraft($owner, $discard, $catalog, $vault, $directory) === ['revision' => 3, 'draft' => null, 'current' => ['status' => 'missing']]);
     $resave = array_replace($publicSource, ['revision' => 3, 'operationId' => str_repeat('d', 32)]);
     check(productionSourceDraft($owner, $resave, $catalog, $vault, $directory)['revision'] === 4);
-    $catalogRows = [array_replace($public, ['owner' => ['id' => 1234, 'login' => 'ismd5-2', 'type' => 'User']])];
+    $catalogRows = [array_replace($public, ['owner' => ['id' => 1234, 'login' => 'sample-team', 'type' => 'User']])];
     fails('github_invalid_response', fn () => productionAppRepositoryCatalog('draft', $owner, 1, request: $catalog, vault: $vault));
     check(!productionAppStatus($vault)['configured']);
     check((fileperms($vault) & 0077) === 0 && (fileperms($vault . '/' . PRODUCTION_APP_RECORD) & 0077) === 0);
@@ -175,6 +175,8 @@ try {
     check($tested['revision'] === 2 && isset($tested['draft']['verifiedAt']));
     check(productionSourceStatus($owner, $vault, $directory)['draft']['stale'] === true);
     $apply = ['revision' => 2, 'operationId' => str_repeat('3', 32), 'owner' => $owner];
+    $changed = static fn(array $value): array => array_replace($inspect($value), ['repositoryId'=>123456]);
+    fails('current_source_mismatch', fn () => productionAppOperation('apply', $apply, $changed, $vault, $directory));
     fails('operation_in_progress', fn () => productionAppOperation('apply', $apply, $inspect, $vault, $directory, static fn () => true));
     check(!productionAppStatus($vault)['configured']);
     mkdir($root . '/code-editor', 0700);
@@ -217,12 +219,12 @@ try {
             check($body['repository_ids'] === [PRODUCTION_REPOSITORY_ID] && $body['permissions'] === ['actions_variables' => 'write']);
             return ['token' => 'fixture_opaque_token'];
         }
-        check(str_starts_with($path, '/repos/ismd5-2/myapp/actions/variables'));
+        check(str_starts_with($path, '/repos/sample-team/widget/actions/variables'));
         if ($method === 'GET') {
             if ($variable === null) throw new ProductionUpdateFailure($step, 'github_not_found', 404);
             return ['value' => $variable];
         }
-        check($method === ($variable === null ? 'POST' : 'PATCH') && $body['name'] === 'QUANGIT_EDITOR_APP_IDENTITY');
+        check($method === ($variable === null ? 'POST' : 'PATCH') && $body['name'] === 'ISMD5_EDITOR_APP_IDENTITY');
         $writes++; $variable = $body['value']; return [];
     };
     productionAppPublishIdentity(productionAppValidate($input) + $inspected, 3, $variableApi);
@@ -234,7 +236,7 @@ try {
     $unsafe = $root . '/unsafe'; symlink($vault, $unsafe);
     fails('vault_unprotected', fn () => productionAppInitialize($unsafe));
 
-    $activeProfile = 'QUANGIT_PROD_PUBLIC_AAAAAAAAAAAAAAAA_';
+    $activeProfile = 'ISMD5_PROD_PUBLIC_AAAAAAAAAAAAAAAA_';
     fails('current_source_missing', fn () =>
         productionVerifyCurrentSource($owner, str_repeat('7', 32), $catalog, $vault, $directory));
     $catalogRows = [$public];
@@ -247,7 +249,7 @@ try {
     $currentApi = static function (string $step, string $token, string $method, string $path, ?array $body = null)
         use ($catalog, &$observedPrefix, &$seenScopes, &$currentMetadata): array {
         if ($path === '/repositories/' . PRODUCTION_REPOSITORY_ID) return $currentMetadata;
-        if ($path === '/repos/ismd5-2/myapp/actions/workflows/production-connection-check.yml')
+        if ($path === '/repos/sample-team/widget/actions/workflows/production-connection-check.yml')
             return ['state' => 'active', 'path' => '.github/workflows/production-connection-check.yml'];
         if (str_ends_with($path, '/actions/variables/' . PRODUCTION_PROFILE_VARIABLE)) {
             $scope = end($seenScopes);
@@ -268,7 +270,7 @@ try {
     check(productionVerifyCurrentSource($owner, $currentOperation,
         static fn () => throw new LogicException('unexpected API call'), $vault, $directory)['current'] === $current);
     check(productionSourcePreviousStatus($directory) === null);
-    $olderProfile = ($publicDestination ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'QUANGIT_PROD_') . 'BBBBBBBBBBBBBBBB_';
+    $olderProfile = ($publicDestination ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'ISMD5_PROD_') . 'BBBBBBBBBBBBBBBB_';
     $older = array_replace($stored['anchor'], ['repository' => $destinationRepo['full_name'], 'repositoryId' => (string) $destinationRepo['id'],
         'profile' => $olderProfile, 'revision' => 7, 'runId' => 321, 'attempt' => 1]);
     $staged = array_replace($journal, ['status' => 'checking', 'revision' => 9, 'sha' => str_repeat('f', 40),
@@ -291,7 +293,7 @@ try {
     check(productionSourcePreviousStatus($directory)['status'] === 'unverified' &&
         !isset(productionSourcePreviousStatus($directory)['connectionSha']));
     productionWrite(productionProvisionRecord($directory), $journal);
-    $observedPrefix = 'QUANGIT_PROD_PUBLIC_DDDDDDDDDDDDDDDD_';
+    $observedPrefix = 'ISMD5_PROD_PUBLIC_DDDDDDDDDDDDDDDD_';
     fails('current_source_mismatch', fn () => productionVerifyCurrentSource($owner, str_repeat('9', 32), $currentApi, $vault, $directory));
     check(productionSourceStatus($owner, $vault, $directory)['current']['status'] === 'stale');
     check(productionReadProvision($directory) === $journal);
@@ -302,7 +304,7 @@ try {
     check(productionSourceStatus($owner, $vault, $directory)['draft']['stale'] === true);
     $currentMetadata = array_replace($public, ['private' => true, 'visibility' => 'private']);
     $catalogRows = [$currentMetadata];
-    $observedPrefix = 'QUANGIT_PROD_AAAAAAAAAAAAAAAA_';
+    $observedPrefix = 'ISMD5_PROD_AAAAAAAAAAAAAAAA_';
     $privateJournal = array_replace($journal, ['activeProfile' => $observedPrefix, 'revision' => 10]);
     productionWrite(productionProvisionRecord($directory), $privateJournal);
     $privateSource = productionVerifyCurrentSource($owner, str_repeat('b', 32), $currentApi, $vault, $directory)['current'];
@@ -327,10 +329,10 @@ try {
     $transitionApi = static function (string $step, string $token, string $method, string $path, ?array $body = null)
         use ($currentApi, $destinationRepo, &$seenScopes, &$comparison, &$compareCalls, &$lateMain): array {
         if (str_ends_with($path, '/git/ref/heads/main')) return ['ref' => 'refs/heads/main', 'object' => ['sha' => $lateMain]];
-        if ($path === '/repos/ismd5-2/other-release/actions/workflows/production-connection-check.yml')
+        if ($path === '/repos/sample-team/other-release/actions/workflows/production-connection-check.yml')
             return ['path' => '.github/workflows/production-connection-check.yml', 'state' => 'active'];
         if ($step === 'read_candidate_history') {
-            check($path === '/repos/ismd5-2/other-release/compare/' . str_repeat('d', 40) . '...' . str_repeat('a', 40) . '?per_page=1');
+            check($path === '/repos/sample-team/other-release/compare/' . str_repeat('d', 40) . '...' . str_repeat('a', 40) . '?per_page=1');
             check($method === 'GET' && end($seenScopes) ===
                 ['repository_ids' => [$destinationRepo['id']], 'permissions' => ['contents' => 'read']]);
             $compareCalls++;
@@ -366,20 +368,20 @@ try {
     $destinationApi = static function (string $step, string $token, string $method, string $path, ?array $body = null)
         use ($transitionApi, $destinationRepo, &$seenScopes, &$busyRepository, &$busyQueries, &$deployKeys,
             &$runnerRepositoryId, &$runnerScopeReads): array {
-        if ($path === '/repos/' . $destinationRepo['full_name'] . '/actions/variables/QUANGIT_PRODUCTION_REPOSITORY_ID') {
+        if ($path === '/repos/' . $destinationRepo['full_name'] . '/actions/variables/ISMD5_PRODUCTION_REPOSITORY_ID') {
             check($method === 'GET' && end($seenScopes) === ['repository_ids' => [$destinationRepo['id']],
                 'permissions' => ['actions_variables' => 'read']]);
             $runnerScopeReads++;
             return ['value' => $runnerRepositoryId];
         }
-        if ($path === '/repos/ismd5-2/other-release/keys?per_page=100') {
+        if ($path === '/repos/sample-team/other-release/keys?per_page=100') {
             check($method === 'GET' && end($seenScopes) === ['repository_ids' => [987654321],
                 'permissions' => ['administration' => 'read']]);
             return $deployKeys;
         }
         if (str_contains($path, '/runs?branch=main&event=workflow_dispatch&per_page=30&status=')) {
             check($method === 'GET');
-            $isActive = str_starts_with($path, '/repos/ismd5-2/myapp/');
+            $isActive = str_starts_with($path, '/repos/sample-team/widget/');
             $expectedScope = $isActive
                 ? ['repository_ids' => [PRODUCTION_REPOSITORY_ID], 'permissions' => ['actions' => 'read', 'actions_variables' => 'read']]
                 : ['repository_ids' => [987654321], 'permissions' => ['actions' => 'read', 'contents' => 'read']];
@@ -392,7 +394,7 @@ try {
     };
     $probesMade = 0;
     $origin = static function (string $sha, string $name) use (&$probesMade): void {
-        check($sha === str_repeat('a', 40) && $name === 'ismd5-2/other-release');
+        check($sha === str_repeat('a', 40) && $name === 'sample-team/other-release');
         $probesMade++;
     };
     $destination = static fn (string $nonce, ?callable $probe = null, ?callable $observer = null, ?callable $runGit = null): array =>
@@ -442,7 +444,7 @@ try {
         directory: $directory, sourceVerification: ['actor' => $owner, 'revision' => 5], observeRuntime: $runtime, vault: $vault));
     check($checkApproval($approval['expiresAt'])['status'] === 'expired');
     $alternate = releaseEvidenceRepositoryMetadata($destinationRepo);
-    $profile = ($publicDestination ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'QUANGIT_PROD_') . 'AAAAAAAAAAAAAAAA_';
+    $profile = ($publicDestination ? PRODUCTION_PUBLIC_PROFILE_PREFIX : 'ISMD5_PROD_') . 'AAAAAAAAAAAAAAAA_';
     $activatedSource = ['status' => 'active', 'revision' => 2, 'activeSource' => $alternate,
         'activeProfile' => $profile, 'activeRepository' => $destinationRepo['full_name'], 'activeRepositoryId' => $destinationRepo['id'],
         'activeConnection' => ['revision' => 2, 'repositoryId' => (string) $destinationRepo['id'],
@@ -542,7 +544,7 @@ try {
     $gitMain = str_repeat('b', 40);
     $runGit = static function (array $arguments, array $environment) use ($keyName, $knownHosts, &$gitCalls, &$gitMain): string {
         check(array_slice($arguments, -4) === ['ls-remote', '--exit-code',
-            'ssh://git@github.com/ismd5-2/other-release.git', 'refs/heads/main']);
+            'ssh://git@github.com/sample-team/other-release.git', 'refs/heads/main']);
         check(!isset($environment['SSH_AUTH_SOCK']) && $environment['GIT_CONFIG_GLOBAL'] === '/dev/null');
         foreach (['/dev/null', 'IdentityAgent=none', 'StrictHostKeyChecking=yes', $keyName, $knownHosts] as $value) {
             check(str_contains($environment['GIT_SSH_COMMAND'], $value));
@@ -628,7 +630,7 @@ try {
     fails('main_sha_changed', fn () => $prepare('b'));
     $lateMain = str_repeat('a', 40);
     check($prepare('c', static fn () => ['state' => 'VERIFIED', 'deployedSha' => str_repeat('a', 40)])['transition']['history'] === 'identical');
-    $observedPrefix = 'QUANGIT_PROD_DDDDDDDDDDDDDDDD_';
+    $observedPrefix = 'ISMD5_PROD_DDDDDDDDDDDDDDDD_';
     fails('current_source_mismatch', fn () => $prepare('8'));
     $observedPrefix = $privateJournal['activeProfile'];
     $newCurrent = productionVerifyCurrentSource($owner, str_repeat('e', 32), $currentApi, $vault, $directory);
@@ -733,17 +735,17 @@ try {
     check($switches === 1 && $reconciled['setup']['status'] === 'active' && $reconciled['setup']['runId'] === 900);
     check(productionReadProvision($directory)['previousProfile'] === $privateJournal['activeProfile']);
 
-    $oldProfile = 'QUANGIT_PROD_PUBLIC_BBBBBBBBBBBBBBBB_';
-    $unknownProfile = 'QUANGIT_PROD_PUBLIC_CCCCCCCCCCCCCCCC_';
+    $oldProfile = 'ISMD5_PROD_PUBLIC_BBBBBBBBBBBBBBBB_';
+    $unknownProfile = 'ISMD5_PROD_PUBLIC_CCCCCCCCCCCCCCCC_';
     $busy = false; $failDelete = true; $names = [];
     foreach ([$activeProfile, $oldProfile, $unknownProfile] as $profile) {
         foreach (PRODUCTION_PROFILE_SUFFIXES as $suffix) $names[$profile . $suffix] = true;
     }
     $names[$oldProfile . 'OTHER_SECRET'] = true;
     $api = static function (string $step, string $method, string $path, ?array $body = null) use ($repo, &$activeProfile, &$names, &$busy, &$failDelete): array {
-        if ($path === '/repositories/' . PRODUCTION_REPOSITORY_ID || $path === '/repos/ismd5-2/myapp') return $repo;
+        if ($path === '/repositories/' . PRODUCTION_REPOSITORY_ID || $path === '/repos/sample-team/widget') return $repo;
         if (str_contains($path, '/deployment-branch-policies')) return ['total_count' => 1, 'branch_policies' => [['name' => 'main', 'type' => 'branch']]];
-        if (str_ends_with($path, '/environments/quangit-production-public')) return ['name' => PRODUCTION_PUBLIC_ENVIRONMENT, 'deployment_branch_policy' => ['protected_branches' => false, 'custom_branch_policies' => true]];
+        if (str_ends_with($path, '/environments/ismd5-production-public')) return ['name' => PRODUCTION_PUBLIC_ENVIRONMENT, 'deployment_branch_policy' => ['protected_branches' => false, 'custom_branch_policies' => true]];
         if (str_ends_with($path, '/branches/main')) return ['protected' => true];
         if (str_contains($path, '/actions/variables/')) return ['value' => $activeProfile];
         if (str_contains($path, '/actions/runs?')) return ['total_count' => $busy ? 1 : 0, 'workflow_runs' => $busy ? [['status' => 'queued']] : []];
@@ -756,12 +758,12 @@ try {
         throw new LogicException('unexpected_profile_request_' . $path);
     };
     productionWrite(productionProvisionRecord($directory), ['status' => 'active', 'activeProfile' => $activeProfile]);
-    productionProfileTrack($oldProfile, 'ismd5-2/myapp', $directory, time() - 1);
+    productionProfileTrack($oldProfile, 'sample-team/widget', $directory, time() - 1);
     $preview = productionProfiles('preview', $api, $directory);
     check(count($preview['profiles']) === 3 && count($names) === 13);
     productionProfileTrack($unknownProfile, 'fixture-owner/other-repo', $directory, time() - 1,
         repositoryId: PRODUCTION_REPOSITORY_ID + 1);
-    productionProfileTrack($unknownProfile, 'ismd5-2/myapp', $directory, time() - 1);
+    productionProfileTrack($unknownProfile, 'sample-team/widget', $directory, time() - 1);
     $foreign = productionRead($directory . '/profiles.json')['profiles'][$unknownProfile];
     check($foreign['repositoryId'] === PRODUCTION_REPOSITORY_ID + 1);
     $rows = array_column(productionProfiles('preview', $api, $directory)['profiles'], null, 'profile');

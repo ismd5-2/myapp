@@ -9,7 +9,7 @@ const test = require("node:test"),
   puppeteer = require("puppeteer-core");
 const uri = process.env.ADDON_LIMITS_MONGO_URI || process.env.MONGO_URI || "";
 test(
-  "real QUANGIT Dropzone, inline policy form and profile editors work in vi/en, light/dark and 320/390/1280 layouts",
+  "real ISMD5 Dropzone, inline policy form and profile editors work in vi/en, light/dark and 320/390/1280 layouts",
   { skip: !uri && "requires disposable limits Mongo", timeout: 240000 },
   async () => {
     assert.match(

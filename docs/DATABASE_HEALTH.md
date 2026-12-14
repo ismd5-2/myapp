@@ -6,7 +6,7 @@ Core 1.21.0. Mở Admin → Hệ Thống Nâng Cao → Database & Index Health.
 - Kết nối ứng dụng với MongoDB và độ trễ ping.
 - Document count, data size, allocated storage size và index size của database/collection; kích thước từng index.
 - Index thiếu, TTL drift, option conflict, index dư: dùng lại Repair Tools cho model đã đăng ký trong runtime core/addon đang hoạt động. Dashboard không require thêm model chưa nạp, tránh side effect auto-create/auto-index của Mongoose.
-- serverStatus: số kết nối và operation counters/rate trung bình giữa hai mẫu. Đây là số liệu toàn MongoDB instance, không phải riêng database QuangIT.
+- serverStatus: số kết nối và operation counters/rate trung bình giữa hai mẫu. Đây là số liệu toàn MongoDB instance, không phải riêng database ISMD5.
 - Không thu thập nội dung document, query text hoặc profiler. Không bật MongoDB profiling và không tự kill operation.
 - Collection count là thống kê metadata MongoDB; không phải full count scan. Storage/data/index size là các đại lượng khác nhau, không thay thế cho dung lượng trống ổ đĩa VPS.
 

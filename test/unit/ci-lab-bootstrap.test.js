@@ -1,4 +1,5 @@
 "use strict";
+require("../helpers/repository-env");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -17,7 +18,7 @@ const row = {
   source: "https://nodejs.org/dist/v22.0.0/node-v22.0.0-linux-x64.tar.xz"
 };
 const pin = id => ({ id, version: "8", sha256: hash, source: "oci://docker.io/library/" + id + "@sha256:" + hash });
-const lock = inputs => ({ schema: 1, repositoryId: 1414460988, sourceSha, inputs });
+const lock = inputs => ({ schema: 1, repositoryId: 78102345, sourceSha, inputs });
 function temp(t) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "qit-ldr-bootstrap-"));
   t.after(() => fs.rmSync(d, { recursive: true, force: true }));
@@ -114,7 +115,7 @@ test("source verification rejects a dirty or mismatched checkout and validates a
   const git = (...args) =>
     execFileSync("git", ["-C", d, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   git("init", "-q");
-  git("remote", "add", "origin", "https://github.com/issbase64/myapp.git");
+  git("remote", "add", "origin", "https://github.com/sample-lab/widget.git");
   fs.mkdirSync(path.join(d, "ops"));
   fs.mkdirSync(path.join(d, "test"));
   const files = Array.from({ length: 600 }, (_, i) => "test/" + i + ".test.js");
@@ -123,8 +124,8 @@ test("source verification rejects a dirty or mismatched checkout and validates a
   git("add", ".");
   git("-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "synthetic");
   const expected = {
-    repositoryId: 1414460988,
-    repository: "issbase64/myapp",
+    repositoryId: 78102345,
+    repository: "sample-lab/widget",
     sha: git("rev-parse", "HEAD"),
     tree: git("rev-parse", "HEAD^{tree}"),
     registryBlob: git("rev-parse", "HEAD:ops/ci-test-registry.json")

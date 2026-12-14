@@ -2,7 +2,7 @@
 set -eu
 umask 077
 task_dir="${1:-}"
-case "$task_dir" in /tmp/quangit-enroll.*) ;; *) exit 2 ;; esac
+case "$task_dir" in /tmp/ismd5-enroll.*) ;; *) exit 2 ;; esac
 [ -f "$task_dir/input.json" ] && [ -f "$task_dir/agent.php" ] && [ -f "$task_dir/common.php" ]
 [ "$(id -u)" -eq 0 ] || exit 3
 component=preflight
@@ -54,14 +54,14 @@ if ! command -v docker >/dev/null 2>&1; then
     install -d -m 0755 /etc/apt/keyrings
     curl --fail --silent --show-error --location "https://download.docker.com/linux/$ID/gpg" -o "$task_dir/docker.asc"
     gpg --show-keys --with-colons "$task_dir/docker.asc" | awk -F: '$1=="fpr" {print $10}' | grep -Fx '9DC858229FC7DD38854AE2D88D81803C0EBFCD88' >/dev/null
-    install -m 0644 "$task_dir/docker.asc" /etc/apt/keyrings/quangit-docker.asc
-    printf 'deb [arch=amd64 signed-by=/etc/apt/keyrings/quangit-docker.asc] https://download.docker.com/linux/%s %s stable\n' "$ID" "$VERSION_CODENAME" > /etc/apt/sources.list.d/quangit-docker.list
+    install -m 0644 "$task_dir/docker.asc" /etc/apt/keyrings/ismd5-docker.asc
+    printf 'deb [arch=amd64 signed-by=/etc/apt/keyrings/ismd5-docker.asc] https://download.docker.com/linux/%s %s stable\n' "$ID" "$VERSION_CODENAME" > /etc/apt/sources.list.d/ismd5-docker.list
     apt-get update >> "$task_dir/package.log" 2>&1
     apt-get install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin >> "$task_dir/package.log" 2>&1
   else
-    cat > /etc/yum.repos.d/quangit-docker.repo <<'REPO'
-[quangit-docker]
-name=QuangIT Docker CE stable
+    cat > /etc/yum.repos.d/ismd5-docker.repo <<'REPO'
+[ismd5-docker]
+name=ISMD5 Docker CE stable
 baseurl=https://download.docker.com/linux/centos/9/$basearch/stable
 enabled=1
 gpgcheck=1
@@ -74,7 +74,13 @@ component=managed_access
 systemctl enable --now docker
 docker info >/dev/null
 docker compose version >/dev/null
-install -d -m 0700 /www/server/app-update /var/lib/quangit-fleet
+state_root=/var/lib/ismd5-fleet
+if [ -d /var/lib/quangit-fleet ]; then
+  [ ! -e "$state_root" ] || exit 2
+  state_root=/var/lib/quangit-fleet
+fi
+[ ! -L "$state_root" ] || exit 2
+install -d -m 0700 /www/server/app-update "$state_root"
 install -m 0600 "$task_dir/common.php" /www/server/app-update/vps-host-common.php
 install -m 0600 "$task_dir/agent.php" /www/server/app-update/vps-node-agent.php
 php /www/server/app-update/vps-node-agent.php enroll < "$task_dir/input.json"

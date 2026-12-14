@@ -117,7 +117,7 @@ test(
   () => {
     const fs = require("node:fs");
     const os = require("node:os");
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-d2-docker-"));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ismd5-d2-docker-"));
     const bin = path.join(dir, "docker");
     try {
       fs.writeFileSync(

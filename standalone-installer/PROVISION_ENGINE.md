@@ -1,10 +1,10 @@
-# QuangIT Standalone — first-install Docker OS Provisioner (Phase 7 LAB preview)
+# ISMD5 Standalone — first-install Docker OS Provisioner (Phase 7 LAB preview)
 
 This lab-only component **can provision Docker Engine + Compose on a *fresh*,
 explicitly authorized disposable host** with Ubuntu 22.04/24.04/26.04,
-Debian 12/13, or AlmaLinux 9.x (x86_64). It is independent of QuangIT VPS Fleet,
+Debian 12/13, or AlmaLinux 9.x (x86_64). It is independent of ISMD5 VPS Fleet,
 Load Balance and the existing production `deploy.sh`. This phase does **not**
-install the QuangIT app or configure Nginx/aaPanel/SSL. The installer is not
+install the ISMD5 app or configure Nginx/aaPanel/SSL. The installer is not
 production-certified; **keep PR #310 Draft and do not merge.**
 
 ## Safety gates
@@ -12,7 +12,7 @@ production-certified; **keep PR #310 Draft and do not merge.**
 * The default entry point is `--dry-run`. There is **no unattended default apply**.
   The separate executable `os_provision.py --apply` is supported only for a
   disposable lab with `--experimental-lab`, root, and an existing root-owned,
-  private lab marker containing exactly `QUANGIT_STANDALONE_LAB_ONLY=1`.
+  private lab marker containing exactly `ISMD5_STANDALONE_LAB_ONLY=1`.
 * A full OS/domain confirmation and **SHA-256 digest of the freshly reviewed
   plan** must match at apply time. The host is preflighted again while locked.
 * Only a previously absent Docker Engine is provisioned. If Docker or its
@@ -32,11 +32,11 @@ production-certified; **keep PR #310 Draft and do not merge.**
   The operator must independently verify these values using official Docker
   documentation and confirm key provenance. The script deliberately **does not
   fetch a remote key** or infer trust from the fetched repository itself.
-* Keyring and `.sources` / `.repo` are created under separate QuangIT-owned
+* Keyring and `.sources` / `.repo` are created under separate ISMD5-owned
   names with exclusive create flags: no overwrites or changes to other sites.
   `gpgcheck=1` is mandatory for DNF and APT uses a scoped `Signed-By` key.
 * SELinux on AlmaLinux is not disabled. No firewall or port changes are made.
-* A private audit receipt is stored at `/var/lib/quangit-standalone-provision`
+* A private audit receipt is stored at `/var/lib/ismd5-standalone-provision`
   and retained on failure. Partially installed packages are **not automatically
   rolled back**; a human reviews the receipt and package-manager history.
   Never remove a volume, existing Docker metadata, repo or other app data as
@@ -77,9 +77,9 @@ sudo python3 standalone-installer/os_provision.py \
 4. On the *disposable lab only*, place the existing root-owned private marker:
 
 ```bash
-sudo install -d -m 0700 /etc/quangit
-printf 'QUANGIT_STANDALONE_LAB_ONLY=1\n' | sudo tee /etc/quangit/standalone-lab.marker >/dev/null
-sudo chmod 0600 /etc/quangit/standalone-lab.marker
+sudo install -d -m 0700 /etc/ismd5
+printf 'ISMD5_STANDALONE_LAB_ONLY=1\n' | sudo tee /etc/ismd5/standalone-lab.marker >/dev/null
+sudo chmod 0600 /etc/ismd5/standalone-lab.marker
 ```
 
 5. Explicitly approve that plan. Use the exact `approvalDigest` from the

@@ -17,21 +17,11 @@ import tempfile
 import urllib.request
 import urllib.error
 
-REPO_ID = 1414460988
-OWNER_ID = 359439210
-# The repository is supplied by the Actions context or UPDATE_GITHUB_REPOSITORY
-# so owner transfers do not require code changes. User IDs are stable across
-# transfers, so the approved-credential allowlist stays numeric.
-REPO = os.environ.get("UPDATE_GITHUB_REPOSITORY") or os.environ.get("GITHUB_REPOSITORY") or "issha4/myapp"
-ALLOWED_TOKEN_USERS = {
-    349183249: "issha-1",
-    35074935: "ismd5",
-    341030988: "isbase64",
-    357435610: "issha2",
-    358989098: "issha3",
-    OWNER_ID: "issha4",
-    346914831: "isrsa",
-}
+# Use names and IDs from a single source, even with partial configuration.
+_PREFIX = "UPDATE_" if "UPDATE_GITHUB_REPOSITORY" in os.environ or "UPDATE_GITHUB_REPOSITORY_ID" in os.environ else ""
+REPO = os.environ.get(_PREFIX + "GITHUB_REPOSITORY", "")
+RAW_ID = os.environ.get(_PREFIX + "GITHUB_REPOSITORY_ID", "")
+REPO_ID = int(RAW_ID) if re.fullmatch("[1-9][0-9]{0,15}", RAW_ID) else None
 TARGET = Path("/www/server/app-update/github-token")
 BACKUPS = Path("/var/lib/quangit-release/github-credentials")
 VERIFIER = Path("/www/server/app-update/verify-release-ci.php")
@@ -92,13 +82,18 @@ def verify_access(token, source, sha, request=api, run=subprocess.run):
     require(
         bool(re.fullmatch(r"(?:github_pat_|ghp_)[A-Za-z0-9_]{20,255}", token)), "credential_format_rejected"
     )
+    require(REPO_ID and re.fullmatch("[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", REPO),
+            "repository_context_required")
     user = request("user", token)
-    require(ALLOWED_TOKEN_USERS.get(user.get("id")) == user.get("login"), "approved_ci_credential_owner_required")
     repo = request("repos/" + REPO, token)
-    require(
-        repo.get("id") == REPO_ID and repo.get("private") is True and repo.get("full_name") == REPO,
-        "canonical_private_repo_required",
-    )
+    require(repo.get("id") == REPO_ID and repo.get("full_name") == REPO and type(repo.get("private")) is bool
+            and repo.get("visibility") == ("private" if repo["private"] else "public")
+            and not repo.get("fork") and not repo.get("archived") and not repo.get("disabled"),
+            "verified_repository_required")
+    owner = repo.get("owner") or {}
+    require(type(user.get("id")) is int and user["id"] > 0 and
+            ((user["id"] == owner.get("id") and user.get("login") == owner.get("login")) or
+             (repo.get("permissions") or {}).get("admin") is True), "approved_ci_credential_owner_required")
     ref = request("repos/" + REPO + "/git/ref/heads/main", token)
     require(ref.get("object", {}).get("sha") == sha, "current_main_required")
     # Reuse the SAME installed verifier that previously blocked the release.
@@ -186,7 +181,7 @@ def main():
     require(
         args.input.name == "token"
         and args.input.parent.parent == Path("/tmp")
-        and bool(re.fullmatch(r"quangit-ci-token\.[A-Za-z0-9]{8}", args.input.parent.name)),
+        and bool(re.fullmatch(r"ismd5-ci-token\.[A-Za-z0-9]{8}", args.input.parent.name)),
         "pipeline_credential_path_required",
     )
     require(args.input.resolve() == args.input, "pipeline_credential_path_rejected")

@@ -147,7 +147,7 @@ function fullDocument(code, cfg, language = "vi", commonOverride, requestId = ""
   const lang = language === "en" ? "en" : "vi",
     html = require("./documentHtml");
   const values = {
-    appName: globalThis.configs?.app_name || process.env.APP_NAME || "Application",
+    appName: globalThis.configs?.app_name || process.env.APP_NAME || "ISMD5",
     code,
     title: cfg.title[lang],
     description: cfg.description[lang],
@@ -270,7 +270,7 @@ function staticDocument(code, config, commonOverride) {
       " · " +
       escapeHtml(config.title.vi) +
       " · " +
-      escapeHtml(globalThis.configs?.app_name || process.env.APP_NAME || "Application") +
+      escapeHtml(globalThis.configs?.app_name || process.env.APP_NAME || "ISMD5") +
       "</title>"
   );
   once(

@@ -1,4 +1,4 @@
-# QuangIT — Điều hướng loadPage dùng chung toàn domain (2026-10-14)
+# ISMD5 — Điều hướng loadPage dùng chung toàn domain (2026-10-14)
 
 ## Tổng quan
 

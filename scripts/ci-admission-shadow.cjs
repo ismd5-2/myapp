@@ -9,7 +9,7 @@ const { approvedPublicSource, ownedPublicSourcePr } = require("./ci-public-sourc
 const { select } = require("./ci-contract-scope");
 const { identityMatches, trustedPr, observerEditor } = require("./ci-observer-context.cjs");
 const { editorPath } = require("./ci-editor-policy.cjs");
-const REPO_ID = 1414460988;
+const {repositoryId: REPO_ID} = require("./ci-repository.cjs").repositoryContext();
 const shaPattern = /^[a-f0-9]{40}$/;
 function latest(rows, predicate) {
   return rows.filter(predicate).sort((a, b) => b.id - a.id)[0];
@@ -52,7 +52,7 @@ function eligible(repo, identity, pr, context = null) {
   if (context) return repo === context.repository && identityMatches(context, identity) && trustedPr(context, pr);
   const publicSource = approvedPublicSource(identity, repo);
   return (
-    identity.id === REPO_ID &&
+    !!REPO_ID && identity.id === REPO_ID &&
     (publicSource || identity.private === true) &&
     identity.full_name === repo &&
     identity.default_branch === "main" &&
@@ -61,11 +61,9 @@ function eligible(repo, identity, pr, context = null) {
     pr.base?.ref === "main" &&
     pr.head?.repo?.full_name === repo &&
     pr.head?.repo?.id === REPO_ID &&
-    (publicSource ? ownedPublicSourcePr(pr) : pr.head?.repo?.private === true) &&
+    (publicSource ? ownedPublicSourcePr(pr, identity.owner) : pr.head?.repo?.private === true) &&
     pr.base?.repo?.id === REPO_ID &&
-    pr.user?.id === identity.owner?.id &&
-    Number.isSafeInteger(pr.user?.id) &&
-    pr.user?.login === repo.split("/")[0] &&
+    require("./ci-repository.cjs").authorizedAuthor(pr, {login:repo.split("/")[0], ...identity.owner}) &&
     shaPattern.test(pr.head.sha || "") &&
     shaPattern.test(pr.base.sha || "") &&
     !/^editor\/[a-f0-9]{24}$/.test(pr.head.ref || "")

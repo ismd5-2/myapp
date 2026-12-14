@@ -5,7 +5,7 @@ $dir = (string) getenv('D3_TEST_DIR');
 $testId = (string) getenv('D3_TEST_ID');
 $sha = (string) getenv('D3_TEST_SHA');
 if (!preg_match('/^[a-f0-9]{64}$/', $testId) || !preg_match('/^[a-f0-9]{40}$/', $sha)
-    || !is_dir($dir) || strpos($dir, '/tmp/quangit-d3-acceptance-') !== 0) {
+    || !is_dir($dir) || strpos($dir, '/tmp/ismd5-d3-acceptance-') !== 0) {
     throw new RuntimeException('isolated_test_context_required');
 }
 define('STATE_DIR', $dir);

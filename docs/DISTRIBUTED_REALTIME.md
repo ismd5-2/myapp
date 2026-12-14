@@ -1,6 +1,6 @@
 # Distributed Realtime, Presence & Rate Limit
 
-Core 1.32.0 đưa QuangIT từ realtime theo từng process sang mô hình nhiều Node instance dùng chung Redis.
+Core 1.32.0 đưa ISMD5 từ realtime theo từng process sang mô hình nhiều Node instance dùng chung Redis.
 
 ## Kiến trúc
 

@@ -1,4 +1,4 @@
-name: QuangIT lab CI (quangpro)
+name: ISMD5 lab CI (quangpro)
 run-name: Lab CI ${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
 
 # Keep the workflow and check names stable for existing release evidence consumers.
@@ -41,15 +41,15 @@ jobs:
   lab:
     name: Quangpro system validation
     if: >-
-      github.repository_id == '1414460988' &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
       ((github.event_name == 'workflow_dispatch' &&
-        ((inputs.suite != 'release' && github.actor == github.repository_owner) ||
+        ((inputs.suite != 'release' && (github.actor_id == github.repository_owner_id || (github.event_name == 'workflow_dispatch' && github.event.repository.owner.type == 'Organization' && github.event.sender.id == github.actor_id))) ||
          (inputs.suite == 'release' && github.ref == 'refs/heads/main' &&
           inputs.sha == github.sha &&
-          (github.actor == github.repository_owner || github.actor == 'github-actions[bot]')))) ||
+          ((github.actor_id == github.repository_owner_id || (github.event_name == 'workflow_dispatch' && github.event.repository.owner.type == 'Organization' && github.event.sender.id == github.actor_id)) || github.actor == 'github-actions[bot]')))) ||
        (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
         github.event.pull_request.head.repo.full_name == github.repository &&
-        github.event.pull_request.user.login == github.repository_owner))
+        (github.event.pull_request.user.id == github.repository_owner_id || (github.event.repository.owner.type == 'Organization' && (github.event.pull_request.author_association == 'MEMBER' || github.event.pull_request.author_association == 'COLLABORATOR')))))
     runs-on: ubuntu-24.04
     # Leave room for serial release-evidence regressions plus MongoDB and Chromium.
     timeout-minutes: 35
@@ -59,7 +59,7 @@ jobs:
     env:
       CI: "true"
       NODE_ENV: test
-      APP_NAME: "QuangIT CI Lab"
+      APP_NAME: "ISMD5 CI Lab"
       APP_URL: http://127.0.0.1:3000
       JWT_SECRET: "ci-only-long-random-secret-value-not-for-production"
       TOTP_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
@@ -219,7 +219,7 @@ jobs:
     name: Queue verified production deployment
     needs: lab
     if: >-
-      github.repository_id == '1414460988' &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false &&
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
       github.actor == 'github-actions[bot]' &&

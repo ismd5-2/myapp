@@ -150,7 +150,7 @@ class HttpsIngressTest(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
-        self.site = Path(temp.name) / 'quangit-standalone.conf'
+        self.site = Path(temp.name) / 'ismd5-standalone.conf'
         self.domain = 'lab.example.com'
         self.original = ('server {\n    listen 80;\n    server_name lab.example.com;\n}\n'
                          'server {\n    listen 443 ssl;\n    server_name lab.example.com;\n'

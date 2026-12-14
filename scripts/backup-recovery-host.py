@@ -350,7 +350,15 @@ def verify_source_against_git(runtime, release, directory, sha):
 
 BASE = Path("/var/lib/quangit-release/backup-recovery")
 ROOT = Path(__file__).resolve().parents[1]
-SYSTEMD_UNIT = Path("/etc/systemd/system/quangit-backup-recovery.service")
+def recovery_unit(root):
+    current = root / "ismd5-backup-recovery.service"
+    previous = root / "quangit-backup-recovery.service"
+    if current.is_symlink() or previous.is_symlink() or (current.exists() and previous.exists()):
+        raise RuntimeError("ambiguous_recovery_service")
+    return previous if previous.is_file() else current
+
+
+SYSTEMD_UNIT = recovery_unit(Path("/etc/systemd/system"))
 CONTROLLER_FILES = (
     "scripts/backup-recovery-host.py", "scripts/backup-source-inventory.js",
     "scripts/ci/aws-source-release.py", "scripts/ci/production-target-compose-guard.py",
@@ -555,9 +563,9 @@ def install(expected_sha=None, expected_source=None):
         release.atomic(dest, content, 0o644 if relative.endswith("backup-source-inventory.js") else 0o600)
     controller = BASE / "controller"
     # No transaction can be in progress: --install holds the same host lock.
-    active = subprocess.run(["systemctl", "is-active", "--quiet", "quangit-backup-recovery.service"])
+    active = subprocess.run(["systemctl", "is-active", "--quiet", SYSTEMD_UNIT.name])
     if active.returncode == 0:
-        subprocess.run(["systemctl", "stop", "quangit-backup-recovery.service"], check=True)
+        subprocess.run(["systemctl", "stop", SYSTEMD_UNIT.name], check=True)
     if controller.is_symlink():
         link = os.readlink(controller)
         release.require(bool(re.fullmatch(r"controllers/release-[A-Za-z0-9_-]+", link)),
@@ -579,15 +587,15 @@ def install(expected_sha=None, expected_source=None):
     atomic(BASE / "tools.json", tools)
     # BK18: GHCR push of recovery images is opt-in via environment. The registry
     # path is read from the release repository context when available.
-    ghcr_registry = os.environ.get("QUANGIT_GHCR_REGISTRY", "")
+    ghcr_registry = os.environ.get("ISMD5_GHCR_REGISTRY", os.environ.get("QUANGIT_GHCR_REGISTRY", ""))
     atomic(BASE / "config.json", {
         "backupRoot": backup_mount["Source"],
         "toolImage": image,
-        "ghcrPush": os.environ.get("QUANGIT_GHCR_PUSH", "") == "1",
+        "ghcrPush": os.environ.get("ISMD5_GHCR_PUSH", os.environ.get("QUANGIT_GHCR_PUSH", "")) == "1",
         "ghcrRegistry": ghcr_registry
     })
     unit = """[Unit]
-Description=QuangIT durable backup recovery coordinator
+Description=ISMD5 durable backup recovery coordinator
 After=docker.service
 Requires=docker.service
 [Service]
@@ -602,9 +610,9 @@ WantedBy=multi-user.target
 """.format(repository=runtime.repository)
     release.atomic(SYSTEMD_UNIT, unit.encode(), 0o644)
     subprocess.run(["systemctl", "daemon-reload"], check=True)
-    subprocess.run(["systemctl", "enable", "quangit-backup-recovery.service"], check=True)
-    subprocess.run(["systemctl", "restart", "quangit-backup-recovery.service"], check=True)
-    subprocess.run(["systemctl", "is-active", "--quiet", "quangit-backup-recovery.service"], check=True)
+    subprocess.run(["systemctl", "enable", SYSTEMD_UNIT.name], check=True)
+    subprocess.run(["systemctl", "restart", SYSTEMD_UNIT.name], check=True)
+    subprocess.run(["systemctl", "is-active", "--quiet", SYSTEMD_UNIT.name], check=True)
     return True
 
 
@@ -656,9 +664,9 @@ class Driver:
             info = item.lstat()
             if not kind(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o222:
                 raise RuntimeError("recovery_snapshot_invalid")
-        flags = ["-v", str(snapshot) + ":/run/quangit-recovery/input:ro",
-                 "-v", str(envelope) + ":/run/quangit-recovery/request.json:ro",
-                 "-e", "QUANGIT_RECOVERY_SNAPSHOT_ID=" + backup_id]
+        flags = ["-v", str(snapshot) + ":/run/ismd5-recovery/input:ro",
+                 "-v", str(envelope) + ":/run/ismd5-recovery/request.json:ro",
+                 "-e", "ISMD5_RECOVERY_SNAPSHOT_ID=" + backup_id]
         if getattr(self, "checkpoint_job", None) == job:
             checkpoint_id = self.checkpoint_id
             checkpoint = directory / "checkpoint"
@@ -666,9 +674,16 @@ class Driver:
             if (not re.fullmatch(r"[0-9T.Z-]{10,64}", str(checkpoint_id)) or checkpoint_id == backup_id
                     or not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o222):
                 raise RuntimeError("recovery_checkpoint_snapshot_invalid")
-            flags += ["-v", str(checkpoint) + ":/run/quangit-recovery/checkpoint:ro",
-                      "-e", "QUANGIT_RECOVERY_CHECKPOINT_ID=" + checkpoint_id]
-        return flags
+            flags += ["-v", str(checkpoint) + ":/run/ismd5-recovery/checkpoint:ro",
+                      "-e", "ISMD5_RECOVERY_CHECKPOINT_ID=" + checkpoint_id]
+        # Verified rollback images can predate the new name. Both protocols
+        # see exactly the same read-only files, never the writable backup.
+        legacy = []
+        for flag, value in zip(flags[::2], flags[1::2]):
+            old = (value.replace(":/run/ismd5-recovery/", ":/run/quangit-recovery/")
+                   if flag == "-v" else value.replace("ISMD5_RECOVERY_", "QUANGIT_RECOVERY_", 1))
+            legacy.extend((flag, old))
+        return flags + legacy
     def freeze_for_job(self, job, backup_id, envelope, manifest):
         if not JOB.fullmatch(job): raise RuntimeError("invalid_job")
         jobs = BASE / "jobs"
@@ -718,7 +733,7 @@ class Driver:
     def supported_protocol(value):
         return (isinstance(value, dict)
                 and set(value) == {"protocol", "version", "frozenInput", "frozenCheckpoint", "databaseRestorePolicy"}
-                and value.get("protocol") == "quangit-backup-recovery"
+                and value.get("protocol") in ("ismd5-backup-recovery", "quangit-backup-recovery")
                 and type(value.get("version")) is int and value["version"] == 4
                 and value.get("frozenInput") is True and value.get("frozenCheckpoint") is True
                 and value.get("databaseRestorePolicy") == "preserve-live-task-center-v1")
@@ -883,7 +898,7 @@ class Driver:
                     continue
                 labels = info["Config"].get("Labels") or {}
                 r.require(labels.get("org.opencontainers.image.revision") == sha
-                    and re.fullmatch(r"https://github\.com/[A-Za-z0-9][A-Za-z0-9-]{0,38}/myapp",
+                    and re.fullmatch(r"https://github\.com/[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}",
                                     labels.get("org.opencontainers.image.source") or ""),
                     "recovery_image_identity")
                 return image
@@ -923,12 +938,12 @@ class Driver:
             runtime.command("git", "-C", str(r.APP), "archive", "--format=tar",
                             "--output=" + str(canonical), target_sha)
             runtime.command("tar", "-xf", str(canonical), "-C", str(directory), timeout=600)
-            tag = "quangit-recovery:" + target_sha
+            tag = "ismd5-recovery:" + target_sha
             runtime.command("docker", "build",
                             "--build-arg", "RELEASE_SHA=" + target_sha,
                             "--label", "org.opencontainers.image.revision=" + target_sha,
                             "--label", "org.opencontainers.image.source=https://github.com/" + runtime.repository,
-                            "--label", "io.quangit.recovery=true",
+                            "--label", "io.ismd5.recovery=true",
                             "-t", tag, str(directory), timeout=1800, visible=True)
             info = json.loads(runtime.command("docker", "image", "inspect", tag))[0]
             labels = info["Config"].get("Labels") or {}
@@ -1037,7 +1052,7 @@ class Driver:
                           and r.SHA.fullmatch(current) and env.get("RELEASE_SHA") == current
                           and labels.get("org.opencontainers.image.revision") == current
                           and container_labels.get("org.opencontainers.image.revision") == current
-                          and re.fullmatch(r"https://github\.com/[A-Za-z0-9][A-Za-z0-9-]{0,38}/myapp",
+                          and re.fullmatch(r"https://github\.com/[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}",
                                            labels.get("org.opencontainers.image.source") or ""),
                           "recovery_tool_image_missing")
             except (OSError, KeyError, ValueError, TypeError) as error:

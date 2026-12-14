@@ -2,7 +2,9 @@
 
 ## Public and private repository support — 2026-12-02
 
-The current repository is `ismd5-2/myapp`, immutable ID `1414460988`.
+Use the repository and numeric ID supplied by GitHub Actions. When preparing
+a permit outside Actions, use the approved source's `GITHUB_REPOSITORY` and
+`GITHUB_REPOSITORY_ID`. See [ISMD5](../docs/ISMD5_REPOSITORY.md).
 The release job reads repository visibility from the GitHub API before
 checking the permit and authenticating to GHCR. Both supported visibilities
 require manual dispatch on current main, the exact SHA, publication enable,
@@ -23,9 +25,9 @@ checkout, both proofs and every installed OCI blob before independently
 sealing the candidate and staging the mirror. The public Actions upload leaves
 out the full source snapshot and OCI archive.
 
-Current releases bind `ismd5-2/myapp` to
-`ghcr.io/ismd5-2/quangit-standalone`. Accepted historical releases retain their
-original `ismd5/myapp` or `isbase64/myapp` issuer and GHCR namespace. The
+New releases use `ghcr.io/<owner>/<repository>-standalone` in lowercase.
+The publisher-authenticated statement binds the repository, ID and digest.
+Keep the actual issuer and registry recorded for older releases. The
 publisher key pin stays the same. Before activating a release with the current
 issuer, roll out the reviewed bootstrap and client together so the bootstrap
 checksum matches the client. The updated pair verifies public downloads
@@ -42,7 +44,7 @@ ID **1414460988**, and connected the GitHub App as `isbase64` (user ID341030988)
 This is an ownership transfer, preserving Git/PR/release history; no replacement
 repository or fork was created. Current CI, manual release permits, source and
 new-image provenance bind the new name and unchanged repository ID. Future
-images use `ghcr.io/isbase64/quangit-standalone`; no new standalone image is
+images use `ghcr.io/isbase64/ismd5-standalone`; no new standalone image is
 published by this migration.
 
 The public signed b86/core1.72.3 installer, issuer `ismd5/myapp`, source/image
@@ -61,7 +63,7 @@ capacity: require real job execution before declaring the lane available.
 
 The owner confirmed the new canonical name `ismd5/myapp`; the private repository
 ID remains `1414460988`. Current guard/permit/SLSA inputs require both. New app
-images use `ghcr.io/ismd5/quangit-standalone`. The independently approved publisher
+images use `ghcr.io/ismd5/ismd5-standalone`. The independently approved publisher
 key stays on quangpro with the same DER pin. Existing source/artifact evidence
 issued under `issha-1/myapp` remains historical and is not renamed or reused as
 new-owner provenance. New releases retain exact-source CI and keyless identity
@@ -73,9 +75,8 @@ merged as `c1cf44ebbe57a2ce1e62f484c53d4e911927bf1e`; mainCI41993235871 passed.
 
 ## Historical private-repository setup
 
-Verified against GitHub documentation on 2026-11-05; ownership updated 2026-11-11. Keep `isbase64/myapp`
-private on the owner's current plan. No repository visibility change, production
-credential, publisher private key or paid GitHub feature is required by this lane.
+The original private release lane is still available. The current release
+selects its evidence transport using the visibility returned by GitHub.
 
 ## Actions storage quota — 2026-11-10
 
@@ -98,11 +99,10 @@ delete historical evidence.
 
 ## Thiết lập nhanh cho chủ repository
 
-1. Đối chiếu repository ID `1414460988`. Chọn `actions` cho repository public
+1. Đối chiếu ID trong GitHub App với `GITHUB_REPOSITORY_ID`. Chọn `actions` cho repository public
    hoặc một trong hai kênh evidence đã hỗ trợ cho repository private.
-2. Mở [Settings → Secrets and variables → Actions → Variables](https://github.com/isbase64/myapp/settings/variables/actions),
-   kiểm tra **Repository variable** `QUANGIT_STANDALONE_RELEASE_ENABLED=true`.
-   Bạn đã bật đúng; release thực tế #42842399773 đã qua gate này và SUCCESS.
+2. Mở **Settings → Secrets and variables → Actions → Variables**,
+   kiểm tra **Repository variable** `ISMD5_STANDALONE_RELEASE_ENABLED=true`.
 3. Giữ cấu hình Actions đang hoạt động và ngân sách Billing đủ cho runner.
    Không cần tạo Environment mang tên biến, Required reviewers trả phí hoặc
    thêm token/private key để chạy lane này.
@@ -110,7 +110,7 @@ delete historical evidence.
    và permit có chữ ký cho đúng SHA/image/domain. Bật biến không tự phát hành.
    Khóa riêng tiếp tục nằm trên quangpro; không gửi vào chat hay GitHub Secrets.
 
-Khi quangit2 bảo trì, dùng `lab.quangit.pro` và truyền rõ
+Khi ismd52 bảo trì, dùng `lab.quangit.pro` và truyền rõ
 `--distribution-host lab.quangit.pro` trong lệnh cài. Việc tải bộ cài không yêu
 cầu tài khoản GitHub hoặc checkout source. Trạng thái lab và production được
 ghi riêng trong [bản nghiệm thu](REMAINING_ACCEPTANCE.md).
@@ -133,7 +133,7 @@ explicitly published product.
 
 ## Confirmed enablement and real publication
 
-Owner-enabled `QUANGIT_STANDALONE_RELEASE_ENABLED=true` passed the actual
+Owner-enabled `ISMD5_STANDALONE_RELEASE_ENABLED=true` passed the actual
 canonical-repository gate. [Release #42842399773](https://github.com/ismd5/myapp/actions/runs/42842399773)
 succeeded on main `b86cf76334dcf05e128007b7035eeab832ebba88`, after exact-source
 [main CI #42840640088](https://github.com/ismd5/myapp/actions/runs/42840640088) and
@@ -159,17 +159,17 @@ canonical-owner provenance. The separate canonical rollback baseline is
 
 ## Configure the repository variable in the browser
 
-1. Open [Settings → Secrets and variables → Actions → Variables](https://github.com/isbase64/myapp/settings/variables/actions).
+1. Open **Settings → Secrets and variables → Actions → Variables**.
 2. Select **New repository variable**.
-3. Name: `QUANGIT_STANDALONE_RELEASE_ENABLED`.
+3. Name: `ISMD5_STANDALONE_RELEASE_ENABLED`.
 4. For an owner-authorized release of reviewed main with successful exact-source
-   CI, set Value to `true` and save. This is already configured on this repository.
+   CI, set Value to `true` and save. Check the variable on the selected repository.
 5. Set it to `false` whenever publication should be disabled. Enabling it alone
    does not dispatch a workflow or replace the short-lived signed permit.
 
 This must be a **Repository variable**. An environment with the uppercase name
-`QUANGIT_STANDALONE_RELEASE_ENABLED` is a different object and does not enable
-the workflow. The old lowercase `quangit-standalone-release` environment is not
+`ISMD5_STANDALONE_RELEASE_ENABLED` is a different object and does not enable
+the workflow. The old lowercase `ismd5-standalone-release` environment is not
 used by the signed-permit lane; configuring unavailable Required reviewers is
 unnecessary.
 
@@ -195,9 +195,7 @@ availability gate; it is not a failing application test and does not establish
 any CI acceptance.
 
 The repository owner opens [Settings → Billing and licensing](https://github.com/settings/billing),
-checks payment status and the Actions usage/budget for the account owning
-`ismd5/myapp`, and chooses the appropriate available budget. Keep the repo
-private. The installer enable variable, paid environment-review features and
+checks the usage and budget of the selected repository’s owner and chooses the appropriate budget. The installer enable variable, paid environment-review features and
 publisher/GitHub credentials do not resolve an account billing block.
 
 After the owner resolves it, rerun acceptance on the **current PR HEAD**. If
@@ -210,14 +208,14 @@ manual signed release. A zero-step failure or skipped job is never PASS.
 
 The operator first verifies the exact current main SHA and its CI. On quangpro,
 `publication_permit.py --action prepare` creates an unsigned canonical statement
-binding canonical repository `ismd5/myapp`, immutable repository ID `1414460988`,
+binding the selected `owner/repository`, its immutable GitHub ID,
 that SHA, the approved immutable Node/MongoDB/Redis image references,
 the selected distribution hostname, a nonce and a lifetime of at most two hours.
 The external Ed25519 key signs these bytes locally. The envelope contains only
 the statement, public key and signature. Preparing a statement is not approval;
 the signature is required.
 
-The authorized operator dispatches **QuangIT Standalone OCI Image Release** on
+The authorized operator dispatches **ISMD5 Standalone OCI Image Release** on
 `main` with the exact SHA, `PUBLISH-STANDALONE-IMAGE:<SHA>`, the pinned images,
 `distribution_host`, and the signed `publication_permit`. The allowed hosts are
 `test.quangit.pro` and `lab.quangit.pro`; changing the host requires a matching
@@ -244,12 +242,12 @@ rollback and actual OS-profile acceptance remain separate gates. For the current
 b86 delivery, the owner selected Ubuntu 24.04 only; its scoped evidence does not
 claim the generic twelve-case matrix passed.
 
-## Lab transport while quangit2 is maintained
+## Lab transport while ismd52 is maintained
 
 The reviewed read-only distribution service can serve the same signed files and
 digest-identical OCI blobs on quangpro at `lab.quangit.pro`. Existing app routes
-continue to use the app backend. Only `/install.sh`, `/quangit-installer/`,
-`/v2/` and `/v2/quangit-standalone/` use the distribution backend. No account,
+continue to use the app backend. Only `/install.sh`, `/ismd5-installer/`,
+`/v2/` and `/v2/ismd5-standalone/` use the distribution backend. No account,
 upload, directory listing, registry tag/catalog or write API is added.
 
 Run the lab command in a root shell after staging and acceptance:
@@ -278,12 +276,12 @@ app domain and the normal local y/n confirmation, followed by the existing brows
 The interactive GitHub connection, temporary Actions `GITHUB_TOKEN`, Git deploy
 key and host updater API credential are separate identities. A transferred repo
 keeps its ID, but a token restricted to the former resource owner can lose access
-to the new private owner. A successful build or SSH deploy does not prove that
+after the transfer. A successful build or SSH deploy does not prove that
 the host can read the exact release's CI.
 
 If production reports `exact_release_ci_required` after main CI succeeded,
-check the updater credential's access to `ismd5/myapp`. For a fine-grained token,
-select resource owner **ismd5**, repository **myapp**, and Actions/Contents read
+check the updater credential's access to the selected repository. For a fine-grained token,
+select the current owner and repository and grant Actions/Contents read
 access for CI verification. Preserve additional permissions already authorized
 for updater features; dispatch features separately require Actions write.
 Update the credential through the owner's private host administration workflow

@@ -4,7 +4,7 @@ const { createHmac, timingSafeEqual } = require("node:crypto");
 const config = require("./config");
 const GithubWebhookDelivery = require("../models/GithubWebhookDelivery");
 
-const repositoryId = 1414460988;
+const repositories = require("./githubRepository");
 const eventNames = new Set(["push", "pull_request", "workflow_run", "release", "issues", "issue_comment"]);
 const secretSetting = "github_webhook_secret";
 const deliveryId = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -29,9 +29,17 @@ async function receive(req) {
   const event = req.get("x-github-event");
   const body = req.body;
   if (!deliveryId.test(id || "") || !body || typeof body !== "object") return { status: 400 };
-  if (event === "ping") {
-    if (body.repository?.id !== undefined && body.repository.id !== repositoryId) return { status: 403 };
-  } else if (body.repository?.id !== repositoryId) return { status: 403 };
+  const source = await repositories.current();
+  if (event !== "ping" || body.repository != null) {
+    if (
+      !source ||
+      body.repository?.id !== source.repositoryId ||
+      (source.ownerId && body.repository.owner?.id !== source.ownerId) ||
+      (source.installationId && body.installation && body.installation.id !== source.installationId) ||
+      (source.visibility && body.repository.private !== (source.visibility === "private"))
+    )
+      return { status: 403 };
+  }
   if (event !== "ping" && !eventNames.has(event)) return { status: 202, ignored: true };
   const action = typeof body.action === "string" && /^[a-z0-9_]{1,48}$/.test(body.action) ? body.action : "";
   const item = body.pull_request?.number ?? body.issue?.number ?? body.workflow_run?.id ?? body.release?.id;
@@ -40,6 +48,7 @@ async function receive(req) {
   try {
     await GithubWebhookDelivery.create({
       _id: id.toLowerCase(),
+      repositoryId: source?.repositoryId ?? null,
       event,
       action,
       number,
@@ -54,7 +63,9 @@ async function receive(req) {
 }
 
 async function status() {
-  const deliveries = await GithubWebhookDelivery.find()
+  const source = await repositories.current();
+  if (!source) return { configured: Boolean(secret()), deliveries: [] };
+  const deliveries = await GithubWebhookDelivery.find({ repositoryId: source.repositoryId })
     .sort({ receivedAt: -1 })
     .limit(15)
     .select("-_id event action number receivedAt")

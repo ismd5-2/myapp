@@ -16,7 +16,11 @@ import tempfile
 import unittest
 import zipfile
 
-REPO_ID = 1414460988
+# Also used as a standalone tool in an offline guest.
+_repository_id = os.environ.get("GITHUB_REPOSITORY_ID") or os.environ.get("UPDATE_GITHUB_REPOSITORY_ID", "")
+if not (_repository_id.isascii() and _repository_id.isdecimal() and 0 < len(_repository_id) <= 16 and not _repository_id.startswith("0")):
+    raise ValueError("ldr_repository_context_required")
+REPO_ID = int(_repository_id)
 MAX_FILE = 16 * 1024**2
 MAX_TOTAL = 64 * 1024**2
 MAX_ARCHIVE = MAX_TOTAL + 2 * 1024**2
@@ -241,7 +245,7 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError): self.decode(self.encode(), bid="other")
     def test_wrong_repo(self):
         def change(n, v):
-            return v.replace(b"1414460988", b"1414460989") if n == MANIFEST else v
+            return v.replace(str(REPO_ID).encode(), str(REPO_ID + 1).encode()) if n == MANIFEST else v
         with self.assertRaises(ValueError): self.decode(self.rewrite(self.encode(), change))
     def test_tamper(self):
         with self.assertRaises(ValueError): self.decode(self.rewrite(self.encode(), lambda n, v: b"{}" if n != MANIFEST else v))
