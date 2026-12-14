@@ -1,3 +1,10 @@
+## 1.113.0 — 2026-12-15
+
+- Sắp lại Quản lý CI/CD trên điện thoại, ưu tiên các workflow thường dùng. Bản làm việc trống có hướng dẫn đồng bộ Code Editor hoặc xem danh sách trên GitHub.
+- Thêm Chỉnh nhanh để chọn job, đặt số phút, xem cấu hình và so sánh bản nháp. Có thể tìm job trực tiếp trên sơ đồ.
+- Lọc lần chạy theo workflow, trạng thái, SHA hoặc mã yêu cầu. Xem tiến độ, nhật ký từng bước và tìm lỗi ngay trong CI/CD. Có liên kết đến đúng tác vụ và lần thử trên GitHub.
+- Bổ sung bản dịch tiếng Việt và tiếng Anh, kiểm tra bố cục và thao tác chạm ở cả hai ngôn ngữ.
+
 ## 1.112.4 — 2026-12-15
 
 - Code Editor giữ các tab khác khi chọn bản hệ thống cho một xung đột. Khi có thay đổi chưa lưu, màn hình so sánh cho phép tải bản đang chỉnh. Nút lấy bản hệ thống kiểm tra lại phiên bản trước khi ghi.

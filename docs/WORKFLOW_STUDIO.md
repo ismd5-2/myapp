@@ -1,14 +1,26 @@
-# QuangIT 1.112.0 · Quản lý CI/CD
+# QuangIT 1.113.0 · Quản lý CI/CD
 
 ## Sử dụng
 
-1. Tài khoản Admin vào **Hệ thống nâng cao → GitHub → Quản lý CI/CD**. Có thể tìm “CI/CD” trên thanh tìm kiếm. Tệp trong mục Workflow là bản làm việc riêng của Code Editor. Dùng **Danh sách trên GitHub** để xem trạng thái trực tiếp. Nếu thiếu tệp, đồng bộ mã nguồn trong Code Editor và mở lại CI/CD.
-2. Bấm **Lọc theo sự kiện và runner** để lập chỉ mục bản nháp theo yêu cầu. Nhập tên sự kiện hoặc runner trong ô tìm kiếm. Chỉ mục đọc tối đa 120 tệp và 2 MiB, bỏ qua tệp lỗi hoặc vượt giới hạn. Trên sơ đồ, kiểm tra các workflow gọi trực tiếp và đường dẫn tĩnh tới script trong bước. Lịch dạng số có thể xem trước theo giờ Việt Nam với múi giờ nguồn mặc định UTC. Lịch phức tạp có thể hiện chưa xác định. Chọn một job trên sơ đồ. Tầng được tính từ `needs`, thứ tự hiển thị không quyết định thứ tự thực thi. Mở trường trong Biểu mẫu, sửa, bấm Áp dụng vào bản đang sửa. Có thể dùng nút Lên, Xuống thay kéo thả. Nội dung trường phức tạp được giữ ở dạng YAML. Để sửa một khối có tham chiếu chung, kiểm tra các job cùng sử dụng trước khi lưu.
+1. Tài khoản Admin vào **Hệ thống nâng cao → GitHub → Quản lý CI/CD**. Có thể tìm “CI/CD” trên thanh tìm kiếm. Tệp trong mục Workflow là bản làm việc riêng của Code Editor. Dùng **Danh sách trên GitHub** để xem trạng thái trực tiếp. Nếu thiếu tệp, bấm **Đồng bộ mã nguồn**. Khi đã có tệp, nút này nằm trong **Công cụ**. Lưu nội dung ở các tab khác trước khi xác nhận. Đồng bộ áp dụng cho toàn bộ bản làm việc riêng từ phiên bản đang chạy. Nếu có xung đột, mở Code Editor để đối chiếu và xử lý.
+2. Trong **Công cụ**, bấm **Lọc theo sự kiện và runner** để lập chỉ mục bản nháp theo yêu cầu. Nhập tên sự kiện hoặc runner trong ô tìm kiếm. Chỉ mục đọc tối đa 120 tệp và 2 MiB, bỏ qua tệp lỗi hoặc vượt giới hạn. Trên sơ đồ, kiểm tra các workflow gọi trực tiếp và đường dẫn tĩnh tới script trong bước. Lịch dạng số có thể xem trước theo giờ Việt Nam với múi giờ nguồn mặc định UTC. Lịch phức tạp có thể hiện chưa xác định. Chọn một job trên sơ đồ. Tầng được tính từ `needs`, thứ tự hiển thị không quyết định thứ tự thực thi. Mở trường trong Biểu mẫu, sửa, bấm Áp dụng vào bản đang sửa. Có thể dùng nút Lên, Xuống thay kéo thả. Nội dung trường phức tạp được giữ ở dạng YAML. Để sửa một khối có tham chiếu chung, kiểm tra các job cùng sử dụng trước khi lưu.
 3. YAML là bản gốc. Chỉnh bằng chế độ mã rồi bấm Kiểm tra và cập nhật. Nếu có lỗi cú pháp, giữ văn bản để sửa tại dòng báo lỗi. Mô phỏng chỉ đánh giá sự kiện, nhánh và điều kiện có thể xác định tĩnh. Kết quả không chứng nhận CI. Lệnh Shell không được thực thi ở bước này.
 4. So sánh với bản đã lưu. Lịch sử cho phép đưa phiên bản cũ vào trình sửa. Lưu nháp kiểm tra đồng thời nguồn, Git SHA và phiên bản tệp. Nếu bị xung đột, đối chiếu bản lúc mở, nội dung đang sửa và bản máy chủ. Tải lại khi nguồn đã đổi. Không đóng trang khi còn nội dung chưa lưu.
 5. Xem đợt Push GitHub, kiểm tra cả các tệp ngoài workflow. Mở Code Editor, kiểm tra thay đổi và bấm Push GitHub để tạo PR. Cần quyền chỉnh mã, cập nhật và GitHub App có quyền ghi workflow. Thay đổi kiểm soát phát hành cần duyệt độc lập. Áp dụng Docker không cập nhật GitHub.
 6. Trong Lần chạy, mở đúng lần thử hoặc đến Trung tâm tác vụ. Thời gian, lỗi và tiến độ phụ thuộc dữ liệu mà máy chủ đã thu được. Khi chưa đủ dữ liệu, dùng liên kết tới lần thử trên GitHub. Thử lại trên cùng mã khác với tạo lượt mới sau khi sửa. Khi mất kết nối lúc gửi, kiểm tra trạng thái thực trước khi thử lại.
 7. Trong Chi phí, nhập ngân sách tham chiếu để đối chiếu với thời lượng mẫu. Thời gian job song song được cộng riêng. Số liệu không dùng để đối soát hóa đơn.
+
+## Chỉnh nhanh trên điện thoại
+
+- Trong **Workflow**, tìm tên tệp hoặc chọn trực tiếp Deploy Production, CI, Full CI, Lab CI hay Build GHCR khi có tệp tương ứng. Chạm vào tên để xem sơ đồ, tìm theo tên hoặc mã job và chọn job cần sửa.
+- Nút **Chỉnh nhanh** mở thẳng biểu mẫu. Chọn job, xem máy chạy, điều kiện, các job cần hoàn thành trước và thời gian chờ. Chọn số phút gợi ý hoặc tự nhập, rồi bấm nút áp dụng. Với biểu thức YAML, kiểm tra giá trị gốc trước khi thay đổi.
+- Mở **So sánh** để kiểm tra thay đổi rồi **Lưu nháp**. Chọn số phút, áp dụng và lưu nháp đều không chạy workflow hoặc triển khai. Dùng quy trình Push GitHub khi đã sẵn sàng.
+
+## Theo dõi và tìm lỗi
+
+- **Xem lần chạy** trên thẻ tệp lọc theo workflow đó. Tab **Lần chạy** mở danh sách chung. Mỗi trang đọc tối đa 20 tác vụ GitHub, chỉ hiển thị lượt khớp với kho hiện tại. Bộ đếm và tìm kiếm áp dụng cho các lượt đã tải. Tìm theo tên, SHA, số lượt hoặc mã yêu cầu kiểm thử. Bấm **Tải thêm lượt** để xem lịch sử.
+- Chọn một lượt để xem lần thử, bước đang chạy, thời gian bắt đầu, thời lượng, tiến độ và ước tính hoàn thành khi có dữ liệu. Chế độ trực tiếp dùng kết nối của Trung tâm tác vụ. Khi xem thêm lịch sử hoặc mất kết nối, dùng **Làm mới** để lấy danh sách mới nhất. Khi đang nhập, trang đợi đến lúc rời ô tìm kiếm mới cập nhật.
+- Bấm **Đến lỗi đầu tiên** hoặc **Chỉ hiện lỗi**. Tìm theo job, bước hay nội dung lỗi. Nhật ký gồm trạng thái, mốc thời gian và phần lỗi đã lọc do máy chủ cung cấp. Khi thiếu bước hay cần toàn bộ đầu ra, mở đúng lần thử trên GitHub. Nút Trung tâm tác vụ dẫn đến đúng tác vụ.
 
 ## Chạy thử theo lựa chọn
 

@@ -279,7 +279,8 @@ test("lazy CI/CD designer gets the full workflow catalog on Admin loads and AJAX
   const entry = "/api/admin/assets/js/admin.js";
   const html = '<script src="/js/i18n.js"></script><script src="' + entry + '?v=1"></script>';
   const keys = [...i18n.flattenKeys(i18n.baseDictionary("vi"))].filter(key => key.startsWith("workflow_studio."));
-  assert.ok(keys.includes("workflow_studio.files") && keys.includes("workflow_studio.tests"));
+  for (const name of ["files", "tests", "quick_edit", "sync_prompt", "steps_search", "run_file", "live", "manual"])
+    assert.ok(keys.includes("workflow_studio." + name), name);
   for (const lang of ["vi", "en"]) {
     const request = req(admin, lang);
     request.originalUrl = "/admin?tab=core&coreTab=githubCenter&ciStudio=1";

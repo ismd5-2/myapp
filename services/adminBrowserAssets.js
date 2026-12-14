@@ -10,6 +10,7 @@ const files = {
   "css/admin-navigation.css": {
     entry: true
   },
+  "css/workflow-studio.css": { grants: ["updates.read"] },
   "css/task-center-header.css": {
     grants: ["system.read", "tasks.read"]
   },
