@@ -130,7 +130,112 @@
     }
     return { line: start + 1, removed: before.slice(start, l), added: after.slice(start, r) };
   }
-  const edits = { field, reorder, job, step, simulate, diff };
+  function impact(before, oldModel, after, model) {
+    const jobs = new Set(),
+      shared = new Set(),
+      risks = new Set();
+    const get = (text, f) => (f ? text.slice(f.start, f.end) : null);
+    const compare = (a, b) => {
+      const left = new Map(a.map(f => [f.key, f])),
+        right = new Map(b.map(f => [f.key, f]));
+      return [...new Set([...left.keys(), ...right.keys()])].filter(
+        key => get(before, left.get(key)) !== get(after, right.get(key))
+      );
+    };
+    const global = compare(oldModel.fields, model.fields).filter(k => k !== "jobs");
+    for (const key of global) risks.add(key);
+    const oldJobs = new Map(oldModel.jobs.map(j => [j.id, j])),
+      newJobs = new Map(model.jobs.map(j => [j.id, j]));
+    for (const id of new Set([...oldJobs.keys(), ...newJobs.keys()])) {
+      const a = oldJobs.get(id),
+        b = newJobs.get(id);
+      if (a && b && before.slice(a.keyStart, a.end) === after.slice(b.keyStart, b.end)) continue;
+      jobs.add(id);
+      const keys = compare(a?.fields || [], b?.fields || []);
+      if (!a || !b) risks.add("jobs");
+      for (const key of keys) risks.add(key);
+      for (const j of [a, b])
+        for (const group of j?.shared || []) {
+          if (!keys.includes(group.prop)) continue;
+          shared.add(group.jobs.join(", "));
+          for (const linked of group.jobs) jobs.add(linked);
+        }
+    }
+    const delta = diff(before, after);
+    const lines = [...delta.removed, ...delta.added].join("\n");
+    for (const pattern of [
+      "permissions",
+      "self-hosted",
+      "secrets",
+      "environment",
+      "release-gate",
+      "main",
+      "production"
+    ])
+      if (new RegExp("\\b" + pattern + "\\b", "i").test(lines)) risks.add(pattern);
+    return { jobs: [...jobs], shared: [...shared], fields: [...risks], global, delta };
+  }
+  // Numeric five-field schedules only. Leave cron extensions and DST ambiguity to the provider.
+  function schedule(cron, zone = "UTC", now = Date.now()) {
+    if (typeof cron !== "string" || cron.length > 120) return [];
+    const parts = cron.trim().split(/\s+/);
+    if (parts.length !== 5) return [];
+    const ranges = [
+      [0, 59],
+      [0, 23],
+      [1, 31],
+      [1, 12],
+      [0, 6]
+    ];
+    const sets = parts.map((part, i) => {
+      const set = new Set(),
+        [min, max] = ranges[i];
+      for (const span of part.split(",")) {
+        const m = /^(\*|\d{1,2})(?:-(\d{1,2}))?(?:\/(\d{1,2}))?$/.exec(span);
+        if (!m || (m[1] === "*" && m[2])) return null;
+        const from = m[1] === "*" ? min : Number(m[1]);
+        const to = m[2] ? Number(m[2]) : m[1] === "*" || m[3] ? max : from;
+        const step = Number(m[3] || 1);
+        if (!step || from < min || to > max || from > to) return null;
+        for (let n = from; n <= to; n += step) set.add(n);
+      }
+      return set;
+    });
+    if (sets.includes(null)) return [];
+    let fmt;
+    try {
+      fmt = new Intl.DateTimeFormat("en-GB", {
+        timeZone: zone,
+        hourCycle: "h23",
+        hour: "2-digit",
+        minute: "2-digit",
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric"
+      });
+    } catch {
+      return [];
+    }
+    const results = [];
+    // Check once per hour for the offset, then only candidate minutes in that hour.
+    let start = Math.floor(now / 3600000) * 3600000;
+    for (let i = 0; i < 24 * 370 && results.length < 3; i++, start += 3600000) {
+      const local = Object.fromEntries(fmt.formatToParts(start).map(p => [p.type, Number(p.value)]));
+      if (local.minute !== 0) return [];
+      if (!sets[1].has(local.hour) || !sets[3].has(local.month)) continue;
+      const dow = new Date(Date.UTC(local.year, local.month - 1, local.day)).getUTCDay();
+      const domOk = sets[2].has(local.day),
+        dowOk = sets[4].has(dow);
+      if (parts[2] === "*" || parts[4] === "*" ? !(domOk && dowOk) : !(domOk || dowOk)) continue;
+      for (const minute of [...sets[0]].sort((a, b) => a - b)) {
+        const at = start + minute * 60000;
+        if (at > now) results.push(at);
+        if (results.length === 3) break;
+      }
+    }
+    return results;
+  }
+  const edits = { field, reorder, job, step, simulate, diff, impact, schedule };
   if (typeof window !== "undefined") window.WorkflowEdits = edits;
   else module.exports = edits;
 })();

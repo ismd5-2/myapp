@@ -1108,19 +1108,39 @@ function createService(
     });
   }
   // Match the private draft to its Git snapshot without rebasing or populating the workspace.
-  async function workflowIndex(owner) {
+  async function workflowIndex(owner, { details = false } = {}) {
     const baseline = await readState(owner, ".baseline.json");
     const folder = ".github/workflows";
     const files = await entries(owner, folder).catch(error => {
       if (error.code === "ENOENT") return [];
       throw error;
     });
-    return {
-      baseSha: await workspaceBase(owner),
-      files: files
-        .filter(file => !file.directory && /\.ya?ml$/.test(file.name))
-        .map(file => ({ path: file.path, tracked: Object.hasOwn(baseline.hashes || {}, file.path) }))
-    };
+    const studio = require("./workflowStudio");
+    const baseSha = await workspaceBase(owner);
+    const rows = [];
+    // On-demand local metadata only. Do not enumerate via GitHub or send script bodies in the index.
+    let bytes = 0;
+    for (const file of files) {
+      if (file.directory || !studio.workflowPath.test(file.path)) continue;
+      const row = { path: file.path, tracked: Object.hasOwn(baseline.hashes || {}, file.path) };
+      rows.push(row);
+      if (!details || file.size > studio.limit || rows.length > 120 || (bytes += file.size) > 2048 * 1024) continue;
+      try {
+        const { content, revision } = await read(owner, file.path);
+        const parsed = studio.inspect(content);
+        row.modified = row.tracked && baseline.hashes[file.path] !== revision;
+        if (!parsed.issues.length) {
+          row.name = parsed.name;
+          row.events = parsed.triggers.map(t => t.event.slice(0, 60)).slice(0, 32);
+          row.runners = [...new Set(parsed.jobs.flatMap(j => j.runners))].slice(0, 32);
+          row.calls = parsed.calls.slice(0, 32);
+        }
+      } catch (error) {
+        if (![400, 404, 413].includes(error.statusCode)) throw error;
+      }
+    }
+    if (details && baseSha !== (await workspaceBase(owner))) fail("conflict", 409);
+    return { baseSha, files: rows };
   }
   async function publicationComplete(owner, state) {
     return lock(owner, async dir => {

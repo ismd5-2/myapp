@@ -91,6 +91,7 @@ function analyze(source) {
   const area = map =>
     yaml.isMap(map) && !map.flow && !map.anchor ? { start: map.range[0], indent: position(map).col - 1 } : null;
   result.fields = fields(root);
+  result.name = typeof root.get("name") === "string" ? root.get("name").slice(0, 160) : "";
   result.area = area(root);
   const on = resolve(root.get("on", true));
   const events = yaml.isMap(on) ? on.items.map(p => scalar(p.key)) : values(on);
@@ -142,6 +143,13 @@ function analyze(source) {
       uses: map.has("uses")
     };
     if (map !== value) job.fields = [];
+    const reusable = map.get("uses");
+    const local = typeof reusable === "string" && /^\.\/\.github\/workflows\/([\w.-]+\.ya?ml)$/.exec(reusable);
+    if (local) calls.add(local[1]);
+    job.runners = values(resolve(map.get("runs-on", true)))
+      .filter(v => typeof v === "string")
+      .slice(0, 12)
+      .map(v => v.slice(0, 100));
     jobs.push(job);
     edges.set(id, { parents, node: needs });
     const timeout = scalar(map.get("timeout-minutes", true));
@@ -183,12 +191,22 @@ function analyze(source) {
       if (typeof cmd === "string")
         for (const match of cmd.matchAll(/(?:^|\n)\s*gh\s+workflow\s+run\s+([A-Za-z0-9_.-]+\.ya?ml)\b/g))
           calls.add(match[1]);
+      const scripts = new Set();
+      if (typeof cmd === "string") {
+        for (const hit of cmd.matchAll(
+          /(?:^|\n)\s*(?:node|bash|sh|php|python3?)\s+(?:\.\/)?((?:scripts|test)\/[\w./-]+\.(?:[cm]?js|sh|php|py))(?=\s|$)/g
+        )) {
+          if (!hit[1].includes("..") && hit[1].length <= 250) scripts.add(hit[1]);
+          if (scripts.size === 12) break;
+        }
+      }
       const start = step.range[0],
         lineStart = source.lastIndexOf("\n", start - 1) + 1;
       const prefix = source.slice(lineStart, start);
       const editable = !steps.flow && step === m && !m.anchor && /^ *- +$/.test(prefix);
       job.steps.push({
         line: position(step).line,
+        scripts: [...scripts],
         start: editable ? lineStart : null,
         end: step.range[2],
         fields: m === step ? fields(m) : [],

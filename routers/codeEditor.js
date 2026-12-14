@@ -62,7 +62,7 @@ function studioLevel(req) {
 router.get("/workflows", async (req, res) => {
   const level = studioLevel(req);
   const source = await economy.currentSource();
-  const index = await editor.workflowIndex(owner(req));
+  const index = await editor.workflowIndex(owner(req), { details: req.query.details === "1" });
   res.apiSuccess({
     ...index,
     level,

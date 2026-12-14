@@ -164,7 +164,10 @@ async function main() {
           "25/30"
         );
         await fit();
+        const changed = await page.$eval("[data-ci-changes]", el => el.textContent);
+        assert.ok(changed.includes("deploy-isolated") && !changed.includes("deploy,"));
         await click('[data-ci-tab="simulate"]');
+        assert.equal(await page.$$eval("#host details", els => els.length), 3);
         assert.equal(saved.length, 0);
         await click("[data-ci-save]");
         assert.equal(saved.length, 1);

@@ -1312,9 +1312,18 @@
       App.socket?.on("connect", onPublicationConnect);
       App.socket?.on("disconnect", onPublicationDisconnect);
       await refresh();
-      const workflowFile = new URLSearchParams(location.search).get("ciFile");
+      const params = new URLSearchParams(location.search);
+      const workflowFile = params.get("ciFile");
+      const script = params.get("ciScript");
       if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(workflowFile || "") && alive())
         await open(workflowFile).catch(notify);
+      else if (
+        /^(scripts|test)\/[\w./-]+\.(?:[cm]?js|sh|php|py)$/.test(script || "") &&
+        !script.includes("..") &&
+        script.length <= 250 &&
+        alive()
+      )
+        await open(script).catch(notify);
       await loadSyncStatus().catch(notify);
       await loadPublication().catch(notify);
       await loadIdentity().catch(() => {});

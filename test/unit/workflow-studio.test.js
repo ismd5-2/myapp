@@ -35,6 +35,17 @@ test("isolated deployment timeout is a single scalar change with shared blocks i
   assert.deepEqual(delta.removed, ["    timeout-minutes: 25"]);
   assert.deepEqual(delta.added, ["    timeout-minutes: 30"]);
   assert.ok(delta.line > target.line);
+  const changed = edits.impact(source, model, output, inspect(output));
+  assert.deepEqual(changed.jobs, ["deploy-isolated"]);
+  assert.deepEqual(changed.shared, []);
+  assert.deepEqual(changed.fields, ["timeout-minutes"]);
+  for (const key of ["env", "steps"]) {
+    const field = model.jobs[1].fields.find(f => f.key === key);
+    const shared = source.slice(0, field.start) + source.slice(field.start).replace("\n", "\n      # sample\n");
+    const impact = edits.impact(source, model, shared, inspect(shared));
+    assert.deepEqual(impact.jobs, ["deploy", "deploy-isolated"]);
+    assert.deepEqual(impact.shared, ["deploy, deploy-isolated"]);
+  }
   assert.deepEqual(
     inspect(output).jobs.map(j => j.fields.find(f => f.key === "timeout-minutes")?.value),
     [20, 25, 30]
@@ -104,7 +115,24 @@ test("preview handles conditional jobs conservatively and never invokes shell st
     edits.simulate(model, "pull_request", "main").map(j => j.status),
     ["skip", "skip"]
   );
-  assert.ok(inspect(read("ci.yml")).calls.includes("deploy.yml"));
+  const ci = inspect(read("ci.yml"));
+  assert.ok(ci.calls.includes("deploy.yml"));
+  assert.ok(ci.calls.includes("assistant-ci.yml"));
+  assert.ok(
+    inspect(read("deploy.yml")).jobs[0].steps.some(step => step.scripts.includes("scripts/ci-production-gate.sh"))
+  );
+  assert.deepEqual(inspect(sample.replace("echo one", "node scripts/../bad.js")).jobs[0].steps[0].scripts, []);
+});
+test("numeric schedules respect time zones, special values stay unknown", () => {
+  const now = Date.parse("2026-12-14T00:00:00Z");
+  assert.equal(edits.schedule("5 7 * * 1-5", "Asia/Ho_Chi_Minh", now)[0], now + 5 * 60000);
+  assert.deepEqual(
+    edits.schedule("*/10 * * * *", "UTC", now),
+    [10, 20, 30].map(m => now + m * 60000)
+  );
+  assert.deepEqual(edits.schedule("*/0 * * * *", "UTC", now), []);
+  assert.deepEqual(edits.schedule("5 0 * * *", "Invalid/City", now), []);
+  assert.deepEqual(edits.schedule("5 0 * * MON", "UTC", now), []);
 });
 test("Git snapshot, private drafts, history and concurrent local writes", async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "workflow-"));
@@ -119,6 +147,10 @@ test("Git snapshot, private drafts, history and concurrent local writes", async 
   fs.writeFileSync(path.join(root, owner, file), sample);
   assert.equal((await editor.workflowIndex(owner)).files[0].path, file);
   assert.deepEqual((await editor.workflowIndex(other)).files, []);
+  const [row] = (await editor.workflowIndex(owner, { details: true })).files;
+  assert.deepEqual(row.events, ["push"]);
+  assert.deepEqual(row.runners, ["ubuntu-24.04"]);
+  assert.equal(JSON.stringify(row).includes("echo one"), false);
   const original = await editor.read(owner, file);
   const input = { ...original, workflowBase: sha, content: sample.replace("echo one", "echo four") };
   await assert.rejects(editor.save(owner, { ...input, workflowBase: "d".repeat(40) }), { statusCode: 409 });

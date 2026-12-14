@@ -187,6 +187,7 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       path,
       text: file.content,
       saved: file.content,
+      savedModel: model,
       revision: file.revision,
       model,
       job: model.jobs[0]?.id || "",
@@ -278,7 +279,19 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     search.dataset.ciSearch = "";
     const list = node("div"),
       paging = row();
+    const enrich = async () => {
+      const fresh = await api(base + "/workflows?details=1");
+      if (
+        fresh.repositoryId !== catalog.repositoryId ||
+        fresh.generation !== catalog.generation ||
+        fresh.baseSha !== catalog.baseSha
+      )
+        throw Error(t("changed"));
+      catalog.files = fresh.files;
+      draw();
+    };
     top.append(
+      button(t("index"), enrich),
       button(t("live_files"), () => githubFiles()),
       editorLink(),
       button(t("refresh"), async () => {
@@ -302,9 +315,14 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
         .map(f => {
           const name = pathKey(f.path),
             i = priority.indexOf(name);
-          return { ...f, name, label: names[i] || name, order: i < 0 ? 10 : i };
+          return { ...f, name, label: f.name || names[i] || name, alias: names[i], order: i < 0 ? 10 : i };
         })
-        .filter(f => (f.name + " " + f.label).toLowerCase().includes(state.query.trim().toLowerCase()))
+        .filter(f =>
+          [f.name, f.label, f.alias, ...(f.events || []), ...(f.runners || [])]
+            .join(" ")
+            .toLowerCase()
+            .includes(state.query.trim().toLowerCase())
+        )
         .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
       list.replaceChildren();
       paging.replaceChildren();
@@ -316,8 +334,11 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
         b.dataset.ciPath = f.path;
         b.append(
           node("span", f.label, "fw-bold"),
-          muted((f.name === f.label ? "" : f.name + " · ") + t(f.tracked ? "tracked" : "draft"))
+          muted(
+            (f.name === f.label ? "" : f.name + " · ") + t(f.modified ? "modified" : f.tracked ? "tracked" : "draft")
+          )
         );
+        if (f.events) b.append(muted([...f.events, ...f.runners].join(" · ")));
         list.append(b);
       }
       if (!items.length) list.append(muted(t("empty")));
@@ -393,7 +414,20 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       }
       space.append(group);
     }
-    if (model.calls.length) space.append(title(t("calls")), muted(model.calls.join(" · ")));
+    if (model.calls.length) {
+      space.append(title(t("calls")));
+      for (const name of model.calls)
+        space.append(
+          catalog.files.some(file => file.path === prefix + name)
+            ? button(name, () => openFile(prefix + name))
+            : muted(name)
+        );
+    }
+    const callers = catalog.files.filter(f => f.calls?.includes(pathKey(state.path)));
+    if (callers.length) {
+      space.append(title(t("callers")));
+      for (const file of callers) space.append(button(pathKey(file.path), () => openFile(file.path)));
+    }
     if (writable && model.jobArea) space.append(button(t("add_job"), () => changeJob("add")));
   }
   async function changeJob(action) {
@@ -434,7 +468,25 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       mark();
     };
     wrapper.append(group);
-    if (key === "cron") wrapper.append(muted(t("cron")));
+    if (key === "cron") {
+      const zone = val(item, "timezone") || "UTC";
+      const preview = node("div");
+      wrapper.append(
+        muted(t("cron")),
+        button(t("next_runs"), () => {
+          const dates = edits.schedule(el.value, zone);
+          const vietnam = new Intl.DateTimeFormat(vi ? "vi-VN" : "en-GB", {
+            timeZone: "Asia/Ho_Chi_Minh",
+            dateStyle: "medium",
+            timeStyle: "short"
+          });
+          preview.replaceChildren(muted(zone + " → Asia/Ho_Chi_Minh"), ...dates.map(at => muted(vietnam.format(at))));
+          if (!dates.length) preview.append(muted(t("unknown")));
+        }),
+        preview
+      );
+      el.addEventListener("input", () => preview.replaceChildren());
+    }
     if (writable) {
       const apply = button(t("apply"), async () => {
         if (el.disabled) throw Error(t("apply_first"));
@@ -539,6 +591,14 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
           );
         section.append(actions);
       }
+      for (const script of step.scripts || []) {
+        section.append(
+          link(
+            t("editor") + " · " + script,
+            "/admin?tab=core&coreTab=codeEditor&ciScript=" + encodeURIComponent(script)
+          )
+        );
+      }
       for (const f of step.fields) section.append(fieldEditor(step, f, shared));
       space.append(section);
     });
@@ -603,7 +663,27 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
           ),
           muted(item.id + " · " + item.reason)
         );
-        results.append(line);
+        const steps = state.model.jobs.find(j => j.id === item.id)?.steps || [];
+        if (!steps.length) results.append(line);
+        else {
+          const details = node("details"),
+            summary = node("summary", "", "py-2 cursor-pointer");
+          summary.append(line);
+          details.append(summary);
+          for (const step of steps) {
+            const condition = step.fields.find(f => f.key === "if");
+            const status =
+              item.status === "skip" || condition?.value === false ? "skip" : condition ? "unknown" : item.status;
+            const stepRow = row();
+            stepRow.append(
+              tag(t(status)),
+              muted(val(step, "name") || val(step, "uses") || t("line", { line: step.line })),
+              muted(condition ? "if" : item.reason)
+            );
+            details.append(stepRow);
+          }
+          results.append(details);
+        }
       }
     };
     picker.onchange = branch.oninput = refresh;
@@ -612,9 +692,19 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
   }
 
   function preview() {
-    const diff = edits.diff(state.saved, state.text);
+    const affected = edits.impact(state.saved, state.savedModel, state.text, state.model);
+    const diff = affected.delta;
     space.append(title(t("review")), muted(t("scope")));
     if (diff.removed.length || diff.added.length) {
+      if (!state.model.issues.length && !state.savedModel.issues.length) {
+        const scope = node("div");
+        scope.dataset.ciChanges = "";
+        if (affected.jobs.length) scope.append(muted(t("changed_jobs", { jobs: affected.jobs.join(", ") })));
+        if (affected.global.length) scope.append(muted(t("global_change")));
+        if (affected.fields.length) scope.append(tag(affected.fields.join(" · "), "warning"));
+        for (const jobs of affected.shared) scope.append(muted(t("impact", { jobs })));
+        space.append(scope);
+      }
       space.append(muted(t("line", { line: diff.line })));
       for (const [rows, sign, cls] of [
         [diff.removed, "−", "danger"],
@@ -630,8 +720,6 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
         space.append(box);
       }
     } else space.append(muted(t("no_change")));
-    const risks = new Set(state.model.jobs.flatMap(j => j.shared.map(x => x.jobs.join(", "))));
-    for (const jobs of risks) space.append(muted(t("impact", { jobs })));
     const actions = row(),
       history = node("div");
     actions.append(
@@ -672,6 +760,15 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       });
       if (!active()) return;
       state.saved = state.text;
+      state.savedModel = state.model;
+      const row = catalog.files.find(f => f.path === state.path);
+      if (row) {
+        row.name = state.model.name;
+        row.events = state.model.triggers.map(t => t.event);
+        row.runners = [...new Set(state.model.jobs.flatMap(j => j.runners))];
+        row.calls = state.model.calls;
+        delete row.modified;
+      }
       state.revision = result.revision;
       App.toast(t("saved"));
       renderDesigner();
@@ -692,6 +789,7 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
         button(t("back"), renderDesigner),
         button(t("rebase"), async () => {
           if (!(await App.confirm(t("confirm_rebase")))) return;
+          state.savedModel = await inspect(server.content);
           state.saved = server.content;
           state.revision = server.revision;
           state.mode = "yaml";
