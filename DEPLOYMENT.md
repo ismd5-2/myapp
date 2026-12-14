@@ -6,7 +6,7 @@ Thông báo cho người vận hành rằng chủ tài khoản phải tự tạo
 
 ## Quản lý CI/CD · 1.111.0 · 14/12/2026
 
-Cài dependency theo lockfile và cập nhật đồng bộ ứng dụng, tài nguyên Admin cùng trình điều khiển cập nhật PHP. Không cần migration hoặc bí mật mới. `CI_STUDIO_MODE` mặc định `operate` cho Admin, có thể hạ xuống `review`, `draft`, `read` hoặc `off` rồi tạo lại dịch vụ ứng dụng. Không thu hồi tác vụ GitHub đã nhận. Sau nâng cấp, đối chiếu SHA, health và readiness. Xem [kiểm tra và khôi phục](docs/WORKFLOW_STUDIO.md).
+Cài dependency theo lockfile và cập nhật đồng bộ ứng dụng, tài nguyên Admin cùng trình điều khiển cập nhật PHP. Không cần migration hoặc bí mật mới. Ứng dụng mặc định bật `operate` cho Admin. Tùy chọn `CI_STUDIO_MODE` đọc từ môi trường tiến trình ứng dụng. Tệp `.env` dùng để nội suy Compose không tự chuyển biến này vào container. Giữ nguyên Compose đã kiểm định trên Production. Chỉ hạ mức bằng cấu hình runtime được duyệt cho máy chủ đó. Không thu hồi tác vụ GitHub đã nhận. Sau nâng cấp, đối chiếu SHA, health và readiness. Xem [kiểm tra và khôi phục](docs/WORKFLOW_STUDIO.md).
 
 ## MCP Server · 1.110.0 · 14/12/2026
 
