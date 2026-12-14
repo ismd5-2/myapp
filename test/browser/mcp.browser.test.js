@@ -12,6 +12,7 @@ const { Client } = require("../../models/Mcp");
 const { realtime, auth } = require("../../services");
 const { sessionCookies } = require("../helpers/core-client");
 const approve = require("../helpers/admin-action");
+const labels = require("../../locales/vi.json").mcp;
 
 test(
   "MCP Admin in the real dashboard, responsive registration, explicit consent, revocation and read-only user",
@@ -95,10 +96,20 @@ test(
         await p.click(sel);
       }
       const click = key => press(page, selector(key));
-      async function confirm() {
-        await page.waitForSelector(".swal2-confirm", { visible: true });
-        await page.click(".swal2-confirm");
-        await page.waitForSelector(".swal2-confirm", { hidden: true });
+      async function confirm(p = page, expected) {
+        // SweetAlert renders a visible button before the popup finishes scaling.
+        // A click at the old coordinates can miss the button on a busy runner.
+        await p.waitForFunction(() => {
+          const popup = document.querySelector(".swal2-popup");
+          if (!popup || popup.getAnimations().some(a => a.pending || a.playState === "running")) return false;
+          const button = popup.querySelector(".swal2-confirm");
+          if (!button || button.disabled) return false;
+          const r = button.getBoundingClientRect();
+          return button.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        });
+        if (expected) assert.equal(await p.$eval(".swal2-html-container", el => el.textContent), expected);
+        await p.locator(".swal2-popup .swal2-confirm").click();
+        await p.waitForSelector(".swal2-container", { hidden: true });
       }
       async function layout(p, label) {
         for (const theme of ["light", "dark"]) {
@@ -249,27 +260,29 @@ test(
       await layout(page, "activity");
       await click("close");
       assert.equal(await page.$("[data-mcp-inspector]"), null);
-      async function action(label) {
-        await page.click("[data-mcp-client] .dropdown-toggle");
-        await page.evaluate(
-          title =>
-            Array.from(document.querySelectorAll("[data-mcp-client] .dropdown-item"))
-              .find(item => item.textContent === title)
-              .click(),
+      async function action(label, message) {
+        await press(page, "[data-mcp-client] .dropdown-toggle");
+        const menu = "[data-mcp-client] .dropdown-menu.show";
+        await page.waitForSelector(menu, { visible: true });
+        const index = await page.$eval(
+          menu,
+          (node, title) => Array.from(node.children).findIndex(item => item.textContent === title),
           label
         );
-        await confirm();
+        assert.ok(index >= 0, "Missing MCP action " + label);
+        await press(page, menu + " > .dropdown-item:nth-child(" + (index + 1) + ")");
+        await confirm(page, message);
       }
-      await action("Thu hồi kết nối");
+      await action(labels.revoke, labels.confirmRevoke);
       await page.waitForSelector("[data-mcp-client] .badge-light-secondary");
       assert.ok(!(await Client.findOne().select("+grant")).grant);
-      await action("Tạm dừng ứng dụng");
+      await action(labels.pause, labels.confirmPause);
       await page.waitForSelector("[data-mcp-client] .badge-light-warning");
       assert.equal((await Client.findOne().lean()).paused, true);
-      await action("Cho phép kết nối lại");
+      await action(labels.resume, labels.confirmResume);
       await page.waitForSelector("[data-mcp-client] .badge-light-secondary");
       assert.equal((await Client.findOne().lean()).paused, false);
-      await action("Xóa ứng dụng");
+      await action(labels.remove, labels.confirmRemove);
       await page.waitForSelector("[data-mcp-client]", { hidden: true });
       assert.equal(await Client.countDocuments(), 0);
       await click("disable");
@@ -332,9 +345,7 @@ test(
       await en.waitForSelector("[data-mcp-inspector]", { hidden: true });
       assert.equal(await en.evaluate(() => document.activeElement?.dataset.mcpAction), "details");
       await press(en, selector("enable"));
-      await en.waitForSelector(".swal2-confirm", { visible: true });
-      await press(en, ".swal2-confirm");
-      await en.waitForSelector(".swal2-confirm", { hidden: true });
+      await confirm(en);
       await en.waitForSelector('[data-mcp-state="on"]');
       await press(en, selector("details"));
       await press(en, "#mcp-tab-preview");
