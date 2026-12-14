@@ -1,3 +1,7 @@
+## 1.109.1 — 2026-12-14
+
+- Trang đăng nhập, đăng ký, mô tả cài đặt PWA và API cấu hình công khai dùng ISMD5 khi bản cài còn lưu mẫu mô tả mặc định cũ. Giữ nguyên mô tả riêng, tên miền và dữ liệu đã lưu.
+
 ## 1.109.0 — 2026-12-13
 
 - Hỗ trợ repository public và private của tài khoản cá nhân hoặc tổ chức. Admin nhận danh sách từ GitHub App và cho phép chọn nguồn khi App truy cập nhiều repo.

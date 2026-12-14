@@ -1,8 +1,12 @@
+## Mô tả công khai khi nâng cấp · 1.109.1 · 14/12/2026
+
+Tên hiển thị và mô tả dùng chung quy tắc chuyển đổi khi đọc cấu hình. Với hai khóa `siteDescription` và `site_description`, chỉ thay tên cũ khi giá trị khớp toàn bộ mẫu mặc định. Kiểm thử bằng dữ liệu chỉ đọc bao gồm giao diện, manifest PWA, cấu hình công khai và các trường cần giữ nguyên.
+
 ## GitHub App và tên mặc định ISMD5 · 1.109.0 · 13/12/2026
 
 Đã chuyển nguồn repo sang GitHub App, ngữ cảnh Actions hoặc metadata phát hành đã xác minh. Thử cục bộ qua HTTP, Chromium và GitHub API mô phỏng với hai visibility, owner cá nhân và tổ chức, đổi tên, chuyển owner, đổi ID, thiếu quyền và mất kết nối. Kiểm tra bản cài mới và khả năng đọc dữ liệu cũ theo [hướng dẫn nâng cấp](ISMD5_REPOSITORY.md).
 
-Chưa xác nhận trên installation GitHub thật hoặc triển khai production cho phiên bản này. Giữ các miền đang vận hành và bằng chứng lịch sử đến khi có đợt chuyển đổi riêng.
+Ngày 14/12/2026, PR #612 đã triển khai từ repository public qua luồng AWS của GitHub Actions (lần chạy `49219949985`). Health, readiness và API di động cùng trả về `e15de64c`. Đã kiểm tra trang đăng nhập trên Chromium với hai kích thước màn hình và hai ngôn ngữ. Tên ứng dụng đã đổi sang ISMD5, nhưng mô tả cũ vẫn hiện trên trang xác thực và manifest PWA. Chưa thử chuyển installation production sang một repository private.
 
 ## Quản lý Worker · 1.108.1 · 13/12/2026
 

@@ -1,3 +1,7 @@
+## Nghiệm thu mô tả công khai · 1.109.1 · 14/12/2026
+
+Sau triển khai, đối chiếu SHA ở health, readiness và API di động. Kiểm tra tên và mô tả trong manifest PWA, trang đăng nhập và đăng ký. Đối chiếu tiêu đề riêng, các liên kết và biểu tượng với bản trước.
+
 ## Nghiệm thu GitHub App và ISMD5 · 1.109.0 · 13/12/2026
 
 Khi có môi trường GitHub được phép thử, kết nối một repo public và một repo private theo [hướng dẫn](ISMD5_REPOSITORY.md). Kiểm tra PR, thay đổi tên và owner, thu hồi installation, xác minh callback cũ không tác động nguồn mới. Đối chiếu job thực chạy, SHA, lần thử, quyền tải từ GHCR và dữ liệu sau khi quay lui. Chỉ phát hành theo quy trình đã phê duyệt.
