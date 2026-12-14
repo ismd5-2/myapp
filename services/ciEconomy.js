@@ -117,7 +117,7 @@ function validRun(r) {
     Number.isSafeInteger(Number(r.attempt)) &&
     Number(r.attempt) >= 1 &&
     /^[a-f0-9]{40}$/.test(r.sha || "") &&
-    /^\.github\/workflows\/[a-zA-Z0-9_.-]+\.yml$/.test(r.path || "") &&
+    /^\.github\/workflows\/[a-zA-Z0-9_.-]+\.ya?ml$/.test(r.path || "") &&
     Number.isFinite(Date.parse(r.updatedAt)) &&
     Number.isFinite(Date.parse(r.createdAt))
   );

@@ -392,7 +392,7 @@ window.renderAdminFullCi = (panel, { vi, canWrite }) => {
   };
 };
 
-window.renderGithubCenter = (host, { vi, has }) => {
+window.renderGithubCenter = (host, { vi, has, loadScript }) => {
   const text = (key, values) => App.t(["github_center", key].join("."), values);
   const node = (tag, label = "", cls = "") => {
     const el = document.createElement(tag);
@@ -487,6 +487,35 @@ window.renderGithubCenter = (host, { vi, has }) => {
     actionPending = false;
   const visible = () => !disposed && host.isConnected;
 
+  let disposeStudio;
+  if (has("*") && loadScript) {
+    const studio = node("section", "", "card p-5 mb-5");
+    const open = node("button", App.t("workflow_studio.title"), "btn btn-primary align-self-start");
+    open.type = "button";
+    studio.append(open);
+    host.prepend(studio);
+    open.onclick = async () => {
+      if (!visible() || open.disabled) return;
+      open.disabled = true;
+      try {
+        await Promise.all(
+          ["workflow-studio", "workflow-edits", "task-center-live"].map(name =>
+            loadScript("/api/admin/assets/js/" + name + ".js")
+          )
+        );
+        if (!visible()) return;
+        disposeStudio = await window.renderWorkflowStudio(studio, { has, vi, visible, fullCi });
+        if (!visible()) disposeStudio?.();
+      } catch (error) {
+        if (visible()) {
+          studio.replaceChildren(open);
+          open.disabled = false;
+          App.toast(error.message, true);
+        }
+      }
+    };
+    if (new URLSearchParams(location.search).get("ciStudio") === "1") void open.onclick();
+  }
   function external(url, label) {
     if (!repository || typeof url !== "string" || !url.startsWith("https://github.com/" + repository + "/"))
       return node("span", label, "text-break");
@@ -605,7 +634,6 @@ window.renderGithubCenter = (host, { vi, has }) => {
 
   async function renderHooks() {
     hookController?.abort();
-    disposeFullCi();
     hookController = new AbortController();
     const signal = hookController.signal;
     hookHost.replaceChildren();
@@ -895,6 +923,8 @@ window.renderGithubCenter = (host, { vi, has }) => {
     viewController?.abort();
     compareController?.abort();
     hookController?.abort();
+    disposeFullCi();
+    disposeStudio?.();
     disposeConfiguration?.();
   };
 };

@@ -1,3 +1,7 @@
+## Nghiệm thu CI/CD · 1.111.0 · 14/12/2026
+
+Sau khi xác nhận đúng SHA trên máy chủ, kiểm tra luồng sửa nháp và xem lần chạy trên điện thoại thật. Đo số yêu cầu GitHub, kiểm tra phục hồi kết nối và diễn tập khôi phục trong môi trường riêng trước khi mở thêm quyền. Xem [quy trình](WORKFLOW_STUDIO.md).
+
 ## Nghiệm thu MCP Server · 1.110.0 · 14/12/2026
 
 Đối chiếu SHA, health, readiness, metadata OAuth, chặn truy cập ẩn danh và quyền Admin theo [hướng dẫn MCP](MCP_SERVER.md). Thử kết nối được phê duyệt trên môi trường có tài khoản được phép. Theo dõi tỷ lệ từ chối và thời gian đọc trước khi tăng số ứng dụng. Tách quyết định phát triển MCP Client, tác vụ theo lịch, trợ lý AI và công cụ ghi có duyệt khỏi bản chỉ đọc.

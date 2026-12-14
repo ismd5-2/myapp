@@ -1,3 +1,7 @@
+## Quản lý CI/CD · 1.111.0 · 14/12/2026
+
+Cài dependency theo lockfile và cập nhật đồng bộ ứng dụng, tài nguyên Admin cùng trình điều khiển cập nhật PHP. Không cần migration hoặc bí mật mới. `CI_STUDIO_MODE` mặc định `operate` cho Admin, có thể hạ xuống `review`, `draft`, `read` hoặc `off` rồi tạo lại dịch vụ ứng dụng. Không thu hồi tác vụ GitHub đã nhận. Sau nâng cấp, đối chiếu SHA, health và readiness. Xem [kiểm tra và khôi phục](docs/WORKFLOW_STUDIO.md).
+
 ## MCP Server · 1.110.0 · 14/12/2026
 
 Chạy cùng ứng dụng và MongoDB hiện có, không thêm cổng hay khóa dùng chung. Cập nhật theo lockfile. Giữ HTTPS và URL chính xác trong cấu hình website. Proxy cần chuyển tiếp Host, giao thức gốc, Authorization, các header MCP, đường dẫn `/mcp`, `/mcp/oauth/*` và hai địa chỉ metadata trong [hướng dẫn vận hành MCP](docs/MCP_SERVER.md). Tắt bộ nhớ đệm cho MCP. Không ghi nội dung yêu cầu hoặc chuỗi truy vấn OAuth tại proxy. MCP mặc định tắt. Trước phục hồi hoặc hạ phiên bản, ngắt toàn bộ và kiểm tra lại trạng thái sau khi phục hồi, trước khi cho phép truy cập từ ngoài.

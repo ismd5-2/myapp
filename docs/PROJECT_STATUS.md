@@ -1,3 +1,7 @@
+## Quản lý CI/CD · 1.111.0 · 14/12/2026
+
+Mã nguồn bổ sung trình sửa workflow, kiểm tra phía máy chủ, liên kết Code Editor và Trung tâm tác vụ, theo dõi phát hành và ngân sách ước tính. Đổi trạng thái chỉ áp dụng cho hai workflow tùy chọn. Lab và build GHCR vẫn yêu cầu đúng danh tính trên GitHub. Xem [phạm vi và hướng dẫn](WORKFLOW_STUDIO.md).
+
 ## MCP Server chỉ đọc · 1.110.0 · 14/12/2026
 
 Mã nguồn gồm hai công cụ giới hạn theo chủ tài khoản, ứng dụng OAuth dùng PKCE S256, duyệt bằng thiết bị Admin, giao diện vi/en và hướng dẫn theo quyền. Mặc định tắt. Kiểm thử dùng tác vụ mẫu và callback cục bộ. Xem [phạm vi hoạt động và tiêu chí nghiệm thu](MCP_SERVER.md). Trạng thái triển khai phụ thuộc SHA và bằng chứng thực tế từ CI, Lab, Deploy và kiểm tra sau triển khai.

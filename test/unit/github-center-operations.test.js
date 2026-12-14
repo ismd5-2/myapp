@@ -21,7 +21,14 @@ test("GitHub Center writes are scoped to the verified repo and fence stale sourc
     }
     $calls = [];
     $sha = str_repeat('a', 40);
-    $api = function ($step, $path, $payload = null, $method = null) use (&$calls, $sha) {
+    $state = 'active';
+    $api = function ($step, $path, $payload = null, $method = null) use (&$calls, $sha, &$state) {
+        if ($step === 'read_studio_workflow') return ['id'=>33,'path'=>'.github/workflows/admission-shadow.yml','state'=>$state];
+        if ($step === 'set_studio_workflow') {
+            check($method==='PUT' && $path==='/actions/workflows/33/disable','optional workflow mutation');
+            $state='disabled_manually';
+            return [];
+        }
         $calls[] = [$step, $path, $payload, $method];
         if ($step === 'verify_repository') return [
             'id' => PRODUCTION_REPOSITORY_ID, 'private' => true,
@@ -48,6 +55,11 @@ test("GitHub Center writes are scoped to the verified repo and fence stale sourc
         if (in_array($step, ['rerun_workflow_jobs','rerun_workflow_run','cancel_workflow_run'], true)) return [];
         throw new RuntimeException('unexpected request');
     };
+    $toggle=['action'=>'optional_workflow_state','workflowId'=>33,'repositoryId'=>PRODUCTION_REPOSITORY_ID,'sha'=>$sha,'file'=>'admission-shadow.yml','enabled'=>false];
+    expectFailure(fn()=>githubCenterWrite(json_encode(array_replace($toggle,['file'=>'deploy.yml'])),$api),'github_workflow_not_allowed');
+    expectFailure(fn()=>githubCenterWrite(json_encode(array_replace($toggle,['sha'=>str_repeat('b',40)])),$api),'github_workflow_state_changed');
+    check(githubCenterWrite(json_encode($toggle),$api)['accepted'],'state transition verified');
+    expectFailure(fn()=>githubCenterWrite(json_encode($toggle),$api),'github_workflow_state_changed');
     $branch = ['action' => 'branch_create', 'base' => 'main', 'branch' => 'work/fix', 'sha' => $sha];
     check(githubCenterWrite(json_encode($branch), $api)['sha'] === $sha, 'branch result');
     check(end($calls)[2]['ref'] === 'refs/heads/work/fix', 'branch ref');

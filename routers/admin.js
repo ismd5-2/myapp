@@ -1515,7 +1515,7 @@ const taskNativeRate = require("../middleware/rateLimit")({
   max: 8,
   scope: "task-center-native-action"
 });
-const nativeTaskVerb = req => ["cancel", "retry"].includes(req.params.action);
+const nativeTaskVerb = req => ["cancel", "retry", "failed_jobs"].includes(req.params.action);
 router.post(
   "/system/tasks/:id/actions/:action",
   (req, res, next) => (nativeTaskVerb(req) ? recentAuth(req, res, next) : next()),

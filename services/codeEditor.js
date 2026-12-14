@@ -185,6 +185,8 @@ function createService(
     return lock(owner, async () => {
       if (typeof input.content !== "string" || Buffer.byteLength(input.content) > editorPolicy.cap(MAX_FILE))
         fail("file_too_large", 413);
+      if (input.workflowBase !== undefined && input.workflowBase !== (await workspaceBase(owner)))
+        fail("conflict", 409);
       const old = await read(owner, input.path);
       if (input.revision !== old.revision) fail("conflict", 409);
       await capacity(owner, Math.max(0, Buffer.byteLength(input.content) - Buffer.byteLength(old.content)));
@@ -1105,6 +1107,41 @@ function createService(
       };
     });
   }
+  // Match the private draft to its Git snapshot without rebasing or populating the workspace.
+  async function workflowIndex(owner, { details = false } = {}) {
+    const baseline = await readState(owner, ".baseline.json");
+    const folder = ".github/workflows";
+    const files = await entries(owner, folder).catch(error => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
+    const studio = require("./workflowStudio");
+    const baseSha = await workspaceBase(owner);
+    const rows = [];
+    // On-demand local metadata only. Do not enumerate via GitHub or send script bodies in the index.
+    let bytes = 0;
+    for (const file of files) {
+      if (file.directory || !studio.workflowPath.test(file.path)) continue;
+      const row = { path: file.path, tracked: Object.hasOwn(baseline.hashes || {}, file.path) };
+      rows.push(row);
+      if (!details || file.size > studio.limit || rows.length > 120 || (bytes += file.size) > 2048 * 1024) continue;
+      try {
+        const { content, revision } = await read(owner, file.path);
+        const parsed = studio.inspect(content);
+        row.modified = row.tracked && baseline.hashes[file.path] !== revision;
+        if (!parsed.issues.length) {
+          row.name = parsed.name;
+          row.events = parsed.triggers.map(t => t.event.slice(0, 60)).slice(0, 32);
+          row.runners = [...new Set(parsed.jobs.flatMap(j => j.runners))].slice(0, 32);
+          row.calls = parsed.calls.slice(0, 32);
+        }
+      } catch (error) {
+        if (![400, 404, 413].includes(error.statusCode)) throw error;
+      }
+    }
+    if (details && baseSha !== (await workspaceBase(owner))) fail("conflict", 409);
+    return { baseSha, files: rows };
+  }
   async function publicationComplete(owner, state) {
     return lock(owner, async dir => {
       if (state.id) {
@@ -1125,6 +1162,7 @@ function createService(
     diff,
     publication,
     workspaceBase,
+    workflowIndex,
     publicationSnapshot,
     conflictView,
     resolveConflict,

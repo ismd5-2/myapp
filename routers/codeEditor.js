@@ -9,6 +9,8 @@ const { requireAction } = require("../middleware/adminAction");
 const rateLimit = require("../middleware/rateLimit");
 const editor = require("../services/codeEditor");
 const publisher = require("../services/codeEditorPublish");
+const studio = require("../services/workflowStudio");
+const economy = require("../services/ciEconomy");
 const tools = require("../services/codeEditorTools");
 const preview = require("../services/codeEditorPreview");
 const previewSetup = require("../services/codeEditorPreviewSetup");
@@ -51,6 +53,30 @@ router.get("/", async (req, res) =>
     maxUpload: req.user.role === "admin" ? 0 : editor.MAX_UPLOAD
   })
 );
+function studioLevel(req) {
+  const level = ["off", "read", "draft", "review", "operate"].indexOf(process.env.CI_STUDIO_MODE || "operate");
+  if (level < 1 || req.user.role !== "admin" || !permissions.can(req.user, "updates.read"))
+    throw new AppError(403, "errors.forbidden");
+  return level;
+}
+router.get("/workflows", async (req, res) => {
+  const level = studioLevel(req);
+  const source = await economy.currentSource();
+  const index = await editor.workflowIndex(owner(req), { details: req.query.details === "1" });
+  res.apiSuccess({
+    ...index,
+    level,
+    repository: source.repository,
+    repositoryId: source.repositoryId,
+    generation: source.generation,
+    runtimeSha: process.env.RELEASE_SHA || ""
+  });
+});
+router.post("/workflows/inspect", (req, res) => {
+  studioLevel(req);
+  if (typeof req.body?.content !== "string") throw new AppError(400, "errors.validation");
+  res.apiSuccess(studio.inspect(req.body.content));
+});
 router.get("/publication", async (req, res) => {
   const data = await publisher.status(owner(req), { live: true });
   publisher.watch(owner(req), data);
@@ -115,6 +141,73 @@ router.get("/export", requireAction, async (req, res) => {
 for (const action of ["check", "format"])
   router.post("/" + action, async (req, res) => res.apiSuccess(await editor.analyze(req.body, action === "format")));
 router.use(recentAuth);
+router.post(
+  "/workflows/state",
+  requireAction,
+  rateLimit({ windowMs: 60000, max: 4, scope: "workflow-studio-state" }),
+  async (req, res) => {
+    if (studioLevel(req) < 4 || !permissions.can(req.user, "updates.write"))
+      throw new AppError(403, "errors.forbidden");
+    const { workflowId, file, enabled, repositoryId, generation, sha } = req.body || {};
+    if (
+      !["admission-shadow.yml", "standalone-image-preview.yml"].includes(file) ||
+      typeof enabled !== "boolean" ||
+      !Number.isSafeInteger(workflowId) ||
+      workflowId <= 0 ||
+      typeof sha !== "string" ||
+      !/^[a-f0-9]{40}$/.test(sha)
+    )
+      throw new AppError(400, "errors.validation");
+    const current = await economy.currentSource();
+    if (
+      current.repositoryId !== repositoryId ||
+      current.generation !== generation ||
+      sha !== (await editor.workspaceBase(owner(req)))
+    )
+      throw new AppError(409, "code_editor.release_target_changed");
+    const receipt = await audit.record(req, {
+      action: "system.github_action_requested",
+      resource: "system",
+      target: file,
+      metadata: { operation: "optional_workflow_state", workflowId, repositoryId, enabled, sha }
+    });
+    if (!receipt) throw new AppError(503, "code_editor.audit_failed");
+    const result = await require("../services/systemUpdates").run(
+      "github-center-action",
+      JSON.stringify({ action: "optional_workflow_state", repositoryId, file, enabled, workflowId, sha })
+    );
+    if (result?.accepted !== true || result.workflowId !== workflowId || result.enabled !== enabled)
+      throw new AppError(409, "code_editor.release_target_changed");
+    res.apiSuccess(result);
+  }
+);
+router.post("/workflows/save", async (req, res) => {
+  if (studioLevel(req) < 2) throw new AppError(403, "errors.forbidden");
+  const { path, content, revision, baseSha, repositoryId, generation } = req.body || {};
+  if (
+    typeof path !== "string" ||
+    !studio.workflowPath.test(path) ||
+    typeof content !== "string" ||
+    typeof baseSha !== "string" ||
+    !/^[a-f0-9]{40}$/.test(baseSha)
+  )
+    throw new AppError(400, "errors.validation");
+  const current = await economy.currentSource();
+  if (current.repositoryId !== repositoryId || current.generation !== generation)
+    throw new AppError(409, "code_editor.release_target_changed");
+  const issue = studio.inspect(content).issues[0];
+  if (issue) throw new AppError(400, "workflow_studio.invalid", { path, line: issue.line });
+  if (
+    !(await audit.record(req, {
+      action: "code-editor.save.requested",
+      resource: "code-editor",
+      target: path,
+      metadata: { baseSha, repositoryId }
+    }))
+  )
+    throw new AppError(503, "code_editor.audit_failed");
+  res.apiSuccess(await editor.save(owner(req), { path, content, revision, workflowBase: baseSha }));
+});
 router.get("/preview/setup", async (req, res) => res.apiSuccess(await previewSetup.status(req.user)));
 router.post("/preview/:action", async (req, res) => {
   const action = req.params.action;

@@ -843,6 +843,7 @@
     "test/unit/webhook-endpoints-pagination.test.js",
     "test/unit/webhooks.test.js",
     "test/unit/website-crawler-chromium.test.js",
-    "test/unit/website-crawler.test.js"
+    "test/unit/website-crawler.test.js",
+    "test/unit/workflow-studio.test.js"
   ]
 }

@@ -8,6 +8,9 @@ function conflict(key = "github_task_action_conflict") {
 }
 async function githubAction(req, task, verb, writer) {
   if (!access.canActOnGithub(req.user)) throw new AppError(403, "errors.forbidden");
+  if (verb === "failed_jobs" && (req.user.role !== "admin" || (process.env.CI_STUDIO_MODE || "operate") !== "operate"))
+    throw new AppError(403, "errors.forbidden");
+  const retrying = verb === "retry" || verb === "failed_jobs";
   const source = require("./adapters/githubActions").identity(task.sourceId);
   const runSha = task.metadata?.sha;
   if (!source || task.metadata?.repositoryId !== source.repositoryId || !/^[0-9a-f]{40}$/.test(runSha || ""))
@@ -26,14 +29,15 @@ async function githubAction(req, task, verb, writer) {
         current.sourceId !== task.sourceId ||
         current.kind !== "github.workflow.run" ||
         current.metadata?.sha !== runSha ||
+        (verb === "failed_jobs" && (current.status !== "failed" || !current.capabilities?.retry)) ||
         current.metadata?.repositoryId !== source.repositoryId ||
-        (verb === "retry"
+        (retrying
           ? !["failed", "cancelled"].includes(current.status) ||
             source.attempt >= 9999 ||
             current.githubRerunSuperseded ||
             (current.githubRerunWatchUntil && new Date(current.githubRerunWatchUntil).getTime() > Date.now())
           : current.status === "unknown") ||
-        state.isTerminal(current.status, current.isTerminal) !== (verb === "retry")
+        state.isTerminal(current.status, current.isTerminal) !== retrying
       )
         throw conflict();
       const assert = () => {
@@ -44,7 +48,7 @@ async function githubAction(req, task, verb, writer) {
       const ci = require("../ciEconomy");
       const active = await ci.currentSource();
       if (active.repositoryId !== source.repositoryId) throw conflict();
-      const action = verb === "cancel" ? "run_cancel" : "run_rerun";
+      const action = verb === "cancel" ? "run_cancel" : verb === "failed_jobs" ? "run_rerun_failed" : "run_rerun";
       const recorded = await require("../audit").record(req, {
         action: "task_center.action_requested." + verb,
         resource: "system-task",
@@ -52,7 +56,7 @@ async function githubAction(req, task, verb, writer) {
         metadata: { provider: "github", repositoryId: source.repositoryId, runId: source.id, attempt: source.attempt }
       });
       if (!recorded) throw new AppError(503, "errors.service_unavailable");
-      const watched = verb === "retry" ? new Date(Date.now() + 15 * 60000) : null;
+      const watched = retrying ? new Date(Date.now() + 15 * 60000) : null;
       assert();
       if (watched) {
         const saved = await SystemTask.updateOne(
@@ -120,7 +124,7 @@ async function execute({ req, task, action }) {
     return { action: verb, status: "archived", nativeAction: false };
   }
   if (
-    (verb === "cancel" || verb === "retry") &&
+    (verb === "cancel" || verb === "retry" || verb === "failed_jobs") &&
     task.sourceNamespace === "github-actions" &&
     task.kind === "github.workflow.run"
   )

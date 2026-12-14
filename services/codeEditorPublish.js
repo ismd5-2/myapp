@@ -1,6 +1,7 @@
 "use strict";
 const crypto = require("node:crypto");
 const editor = require("./codeEditor");
+const workflowStudio = require("./workflowStudio");
 const updates = require("./systemUpdates");
 const realtime = require("./realtime");
 const AppError = require("./appError");
@@ -146,6 +147,7 @@ async function publish(owner, expected, options = {}) {
     const snapshot = await editor.publicationSnapshot(owner);
     if (expected !== revision(snapshot)) throw new AppError(409, "code_editor.conflict");
     if (!snapshot.files.length) return { status: "unchanged" };
+    if (mode !== "apply") workflowStudio.validate(snapshot.files);
     const repository = mode === "push" ? options.repository : undefined;
     if (repository !== undefined) {
       if (typeof repository !== "string") throw new AppError(400, "errors.bad_request");
