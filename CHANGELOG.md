@@ -2,7 +2,7 @@
 
 - Thêm Quản lý CI/CD trong Hệ thống nâng cao → GitHub. Admin có thể chỉnh workflow bằng sơ đồ, biểu mẫu hoặc YAML, mô phỏng sự kiện và xem những dòng thay đổi trước khi lưu nháp.
 - Dùng chung bản nháp, lịch sử, kiểm tra và Push GitHub của Code Editor. Liên kết lần chạy với Trung tâm tác vụ và cho phép chạy lại các job lỗi của PR đủ điều kiện.
-- Thêm cấu hình `CI_STUDIO_MODE` và [hướng dẫn vận hành](docs/WORKFLOW_STUDIO.md). Giữ nguyên điều kiện phát hành, Full CI thủ công và các workflow thực tế.
+- Thêm cấu hình ứng dụng `CI_STUDIO_MODE`, giữ nguyên tệp Compose của bản đang chạy. Xem [hướng dẫn vận hành](docs/WORKFLOW_STUDIO.md). Giữ nguyên điều kiện phát hành, Full CI thủ công và các workflow thực tế.
 
 ## 1.110.0 — 2026-12-14
 
