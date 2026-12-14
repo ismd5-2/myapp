@@ -61,7 +61,7 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       t("editor"),
       "/admin?tab=core&coreTab=codeEditor" + (state.path ? "&ciFile=" + encodeURIComponent(state.path) : "")
     );
-  const status = s => App.t(["frontend", "task_center_v2", "status_" + s].join("."));
+  const status = s => App.t(`frontend.task_center_v2.status_${s}`);
   const formatPath = s => (s?.startsWith(prefix) ? s.slice(prefix.length) : "");
   const head = row(),
     nav = node("nav", "", "nav nav-line-tabs flex-wrap mb-4"),
@@ -809,7 +809,7 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     const summary = card();
     summary.append(title(t("batch")), muted(target.repository + " · " + target.branch + " · " + changes.baseSha));
     for (const file of changes.files)
-      summary.append(muted(file.path + " · " + App.t(["code_editor", "change_" + file.action].join("."))));
+      summary.append(muted(file.path + " · " + App.t(`code_editor.change_${file.action}`)));
     summary.append(muted(t("pr_warning")));
     const go = editorLink();
     go.textContent = t("review_editor");

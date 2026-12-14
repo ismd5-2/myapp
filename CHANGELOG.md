@@ -1,3 +1,7 @@
+## 1.112.3 — 2026-12-15
+
+- Sửa lỗi trang Quản lý CI/CD hiển thị `workflow_studio.*` thay cho nhãn, hướng dẫn và nút thao tác. Trang Admin nạp đủ bản dịch khi mở trực tiếp và khi chuyển trang trong ứng dụng.
+
 ## 1.112.2 — 2026-12-15
 
 - Tăng vùng chạm khi chỉnh workflow trên điện thoại. Kiểm tra bản đang nhập khi bàn phím thu hẹp màn hình và khi quay lại sau lúc mất mạng.

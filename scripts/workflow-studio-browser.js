@@ -6,9 +6,13 @@ const path = require("node:path");
 const express = require("express");
 const puppeteer = require("puppeteer-core");
 const { inspect } = require("../services/workflowStudio");
+const scoped = require("../services/frontendI18n");
+const i18n = require("../services/i18n");
 const root = path.join(__dirname, "..");
 async function main() {
   const app = express();
+  // Discover lazy dependencies from the Admin entry, just as the production page does.
+  const keys = scoped.select(["/api/admin/assets/js/admin.js"]);
   app.use(express.json({ limit: "1mb" }), express.static(path.join(root, "public"), { index: false }));
   const filename = ".github/workflows/deploy.yml";
   const source = fs.readFileSync(path.join(root, filename), "utf8");
@@ -102,18 +106,14 @@ async function main() {
         const resize = height => page.setViewport({ width, height, isMobile: mobile, hasTouch: mobile });
         await resize(820);
         await page.goto("http://127.0.0.1:" + server.address().port);
-        const messages = JSON.parse(fs.readFileSync(path.join(root, "locales", lang + ".json")));
-        const dict = messages.workflow_studio;
+        await page.addScriptTag({ content: scoped.bootstrap({ lang, messages: i18n.bundle(lang, keys) }) });
+        await page.addScriptTag({ path: path.join(root, "public/js/i18n.js") });
         await page.evaluate(
-          ({ dict, status, theme }) => {
+          theme => {
             document.documentElement.dataset.bsTheme = theme;
+            document.documentElement.lang = window.App.i18n.language;
             window.messages = [];
-            window.App = {
-              t: (key, vars = {}) =>
-                (key.startsWith("workflow_studio.") ? dict : status)[key.split(".").at(-1)]?.replace(
-                  /\{\{(\w+)\}\}/g,
-                  (_, k) => vars[k]
-                ) || key,
+            Object.assign(window.App, {
               toast: (message, bad) => {
                 if (bad) window.messages.push(message);
               },
@@ -129,7 +129,7 @@ async function main() {
               confirm: async () => true,
               ensureRecentAuth: async () => true,
               formatDateTime: value => value
-            };
+            });
             window.TaskCenterLive = {
               acquire() {
                 return () => {
@@ -138,12 +138,13 @@ async function main() {
               }
             };
           },
-          { dict, status: messages.frontend.task_center_v2, theme: lang === "vi" ? "light" : "dark" }
+          lang === "vi" ? "light" : "dark"
         );
         for (const script of ["workflow-edits", "workflow-studio"])
           await page.addScriptTag({ path: path.join(root, "admin-assets/js", script + ".js") });
         await page.evaluate(async () => {
           window.dispose = await window.renderWorkflowStudio(document.querySelector("#host"), {
+            vi: window.App.i18n.language === "vi",
             has: () => true,
             visible: () => true,
             fullCi: document.body
@@ -164,12 +165,20 @@ async function main() {
             document.documentElement.scrollWidth,
             innerWidth,
             window.messages,
-            document.body.innerText.includes("workflow_studio.")
+            /(?:workflow_studio\.|frontend\.task_center_v2\.status_|code_editor\.change_)/.test(document.body.innerText)
           ]);
           assert.ok(data[0] <= data[1] + 1, JSON.stringify({ lang, width, data }));
           assert.deepEqual(data.slice(2), [[], false]);
         };
         await fit();
+        for (const tab of ["files", "tests", "runs", "overview", "releases"]) {
+          assert.equal(
+            await page.$eval('[data-ci-tab="' + tab + '"]', el => el.textContent),
+            i18n.translate(lang, "workflow_studio." + tab)
+          );
+        }
+        const sourceLabel = i18n.translate(lang, "workflow_studio.source", { runtime: sha.slice(0, 10) });
+        assert.ok(await page.evaluate(label => document.body.innerText.includes(label), sourceLabel));
         await click("[data-ci-path]");
         await fit();
         await click('[data-ci-job="deploy-isolated"]');
@@ -249,7 +258,7 @@ async function main() {
             Array.from(document.querySelectorAll("button"))
               .find(b => b.textContent === label)
               .click(),
-          dict.details
+          i18n.translate(lang, "workflow_studio.details")
         );
         await idle();
         await fit();
