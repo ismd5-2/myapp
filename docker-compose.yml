@@ -47,7 +47,6 @@ services:
       - "host.docker.internal:host-gateway"
     environment: &app-environment
       NODE_ENV: production
-      CI_STUDIO_MODE: ${CI_STUDIO_MODE:-operate}
       TRACING_ENABLED: ${TRACING_ENABLED:-false}
       TEMPO_QUERY_URL: ${TEMPO_QUERY_URL:-http://tempo:3200}
       OTEL_SERVICE_NAME: ${OTEL_SERVICE_NAME:-myapp-api}

@@ -20,7 +20,16 @@
 
 ## Vận hành
 
-`CI_STUDIO_MODE` có các mức cộng dồn. `off` đóng API thiết kế riêng, `read` chỉ xem và mô phỏng, `draft` cho lưu nháp, `review` mở đường xem đợt phát hành, `operate` mở các thao tác đã cấp quyền cho Admin. Cấu hình mặc định là `operate` cho Admin. Giá trị khác bị từ chối. Chế độ chỉ giới hạn module mới. Code Editor, GitHub Center và quản lý cập nhật có phân quyền riêng. Khi đổi biến môi trường cần cập nhật cấu hình và tạo lại dịch vụ ứng dụng theo quy trình vận hành.
+`CI_STUDIO_MODE` có các mức cộng dồn. `off` đóng API thiết kế riêng, `read` chỉ xem và mô phỏng, `draft` cho lưu nháp, `review` mở đường xem đợt phát hành, `operate` mở các thao tác đã cấp quyền cho Admin. Cấu hình mặc định là `operate` cho Admin. Giá trị khác bị từ chối. Chế độ chỉ giới hạn module mới. Code Editor, GitHub Center và quản lý cập nhật có phân quyền riêng. Khi đổi biến môi trường cần cập nhật cấu hình và tạo lại dịch vụ ứng dụng theo quy trình vận hành. Bản mặc định dùng giá trị trong mã ứng dụng, không thay đổi Compose. Đặt biến trong môi trường của tiến trình Node. Ví dụ trên môi trường thử cho phép dùng tệp override riêng, cấu hình chỉ xem như sau.
+
+```yaml
+services:
+  app:
+    environment:
+      CI_STUDIO_MODE: read
+```
+
+Không đưa tệp override vào dự án Production đã kiểm định. Khi kiểm tra phát hành cần so sánh `docker-compose.yml` và `deploy/mongo-init.js` với chính commit đang chạy trên máy chủ. Nếu khác, cần xử lý quy trình thay đổi hạ tầng riêng trước khi phát hành ứng dụng.
 
 Kiểm tra độc lập cấu trúc workflow lúc Push GitHub dùng mã máy chủ, không dùng mã trong bản nháp. Để rollback UI, đặt `off`. PR đã hợp nhất cần PR đảo thay đổi. Các lệnh đã nhận tại GitHub vẫn tiếp tục. Dữ liệu nháp và biên nhận dùng kho có sẵn, không có migration mới.
 
