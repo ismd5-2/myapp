@@ -1,3 +1,7 @@
+## 1.113.1 — 2026-12-15
+
+- Studio giao diện giữ đúng tiêu đề, mô tả, trạng thái trang và menu khi lưu liên tiếp hoặc sửa tiếp sau xuất bản. Có thể đổi thứ tự menu và xóa trang ngay sau khi lưu mà không cần tải lại.
+
 ## 1.113.0 — 2026-12-15
 
 - Sắp lại Quản lý CI/CD trên điện thoại, ưu tiên các workflow thường dùng. Bản làm việc trống có hướng dẫn đồng bộ Code Editor hoặc xem danh sách trên GitHub.

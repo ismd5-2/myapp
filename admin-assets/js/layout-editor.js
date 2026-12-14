@@ -523,18 +523,18 @@
       content.setAttribute("aria-labelledby", "studio-tab-" + encodeURIComponent(slot));
       if (isHtml() || ["css", "js", "head"].includes(slot)) {
         if (isHtml() && allowed("layout.write")) {
-          const item = section();
+          // Save and publish replace the draft while these controls stay mounted.
           field(
             App.t("frontend.layout_editor.enable_custom_content"),
-            input(item.enabled, value => (item.enabled = value), "checkbox")
+            input(section().enabled, value => (section().enabled = value), "checkbox")
           );
           if (allowed("layout.code"))
             field(
               App.t("frontend.layout_editor.full_html_scripts_frames_forms_svg_arbitrary_classes_and_styles"),
               input(
-                item.mode === "full",
+                section().mode === "full",
                 value => {
-                  item.mode = value ? "full" : "safe";
+                  section().mode = value ? "full" : "safe";
                 },
                 "checkbox"
               )
@@ -542,17 +542,17 @@
           if (slot.startsWith("page:")) {
             field(
               App.t("addons.public_note_title"),
-              input(item.title, value => (item.title = value))
+              input(section().title, value => (section().title = value))
             );
             field(
               App.t("frontend.layout_editor.seo_description"),
-              input(item.description, value => (item.description = value))
+              input(section().description, value => (section().description = value))
             );
             field(
               App.t("frontend.layout_editor.authenticated_visitors_only"),
               input(
-                item.visibility === "authenticated",
-                value => (item.visibility = value ? "authenticated" : "public"),
+                section().visibility === "authenticated",
+                value => (section().visibility = value ? "authenticated" : "public"),
                 "checkbox"
               )
             );
@@ -969,16 +969,16 @@
             render();
           })
         );
-        for (const page of draft.pages) {
+        for (const { slug: pageSlug, title } of draft.pages) {
           const row = el("div", "", "d-flex justify-content-between border-bottom py-4 gap-4");
-          row.append(el("span", page.title + " · /p/" + page.slug));
+          row.append(el("span", title + " · /p/" + pageSlug));
           row.append(
             App.actionMenu(
               [
                 {
                   label: App.t("admin.edit"),
                   action: () => {
-                    slot = "page:" + page.slug;
+                    slot = "page:" + pageSlug;
                     render();
                   }
                 },
@@ -986,11 +986,12 @@
                   label: App.t("frontend.layout_editor.duplicate"),
                   action: () =>
                     run(async () => {
-                      const slug = await App.prompt(App.t("frontend.layout_editor.new_page_name"), page.slug + "-copy");
+                      const slug = await App.prompt(App.t("frontend.layout_editor.new_page_name"), pageSlug + "-copy");
                       if (!slug) return;
                       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || draft.pages.some(p => p.slug === slug))
                         throw new Error(App.t("frontend.layout_editor.invalid_or_duplicate_page_name"));
-                      draft.pages.push({ ...page, slug });
+                      const current = draft.pages.find(p => p.slug === pageSlug);
+                      draft.pages.push({ ...current, slug });
                       changed();
                       render();
                     })
@@ -1002,7 +1003,7 @@
                   action: () =>
                     run(async () => {
                       if (!(await App.confirm(App.t("frontend.layout_editor.remove_this_page_from_the_draft")))) return;
-                      draft.pages = draft.pages.filter(p => p !== page);
+                      draft.pages = draft.pages.filter(p => p.slug !== pageSlug);
                       changed();
                       render();
                     })
@@ -1021,21 +1022,23 @@
             render();
           })
         );
-        draft.navigation.forEach((item, index) => {
+        draft.navigation.forEach((_, index) => {
+          // Moving or removing a row renders the list again. Saving preserves the order.
+          const item = () => draft.navigation[index];
           const row = el("div", "", "border rounded p-4 my-4");
           field(
             App.t("frontend.layout_editor.label"),
-            input(item.label, value => (item.label = value)),
+            input(item().label, value => (item().label = value)),
             row
           );
           field(
             App.t("frontend.layout_editor.link"),
-            input(item.href, value => (item.href = value)),
+            input(item().href, value => (item().href = value)),
             row
           );
           field(
             App.t("frontend.layout_editor.open_new_tab"),
-            input(item.newTab, value => (item.newTab = value), "checkbox"),
+            input(item().newTab, value => (item().newTab = value), "checkbox"),
             row
           );
           row.append(
@@ -1045,7 +1048,7 @@
                   label: App.t("frontend.layout_editor.move_up"),
                   action: () => {
                     if (index) {
-                      [draft.navigation[index - 1], draft.navigation[index]] = [item, draft.navigation[index - 1]];
+                      [draft.navigation[index - 1], draft.navigation[index]] = [item(), draft.navigation[index - 1]];
                       changed();
                       render();
                     }
@@ -1055,7 +1058,7 @@
                   label: App.t("frontend.layout_editor.move_down"),
                   action: () => {
                     if (index + 1 < draft.navigation.length) {
-                      [draft.navigation[index + 1], draft.navigation[index]] = [item, draft.navigation[index + 1]];
+                      [draft.navigation[index + 1], draft.navigation[index]] = [item(), draft.navigation[index + 1]];
                       changed();
                       render();
                     }
