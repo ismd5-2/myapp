@@ -82,7 +82,13 @@ function metadata(origin, resource) {
 async function authorize(req, origin) {
   const body = check(requested, req.query);
   const [server, client] = await Promise.all([access.policy(), Client.findById(body.client_id).lean()]);
-  if (!server.enabled || !client || client.origin !== origin || client.redirectUri !== body.redirect_uri)
+  if (
+    !server.enabled ||
+    !client ||
+    client.paused ||
+    client.origin !== origin ||
+    client.redirectUri !== body.redirect_uri
+  )
     throw new OAuthError("invalid_request");
   if (body.resource !== origin + "/mcp") throw new OAuthError("invalid_target");
   if (body.scope !== catalog.scopes[client.tool]) throw new OAuthError("invalid_scope");
@@ -157,11 +163,11 @@ async function exchange(req, origin) {
   const client = await Client.findById(body.client_id).select("+grant +binding").lean();
   const server = await access.policy();
   const invalid = () => new OAuthError("invalid_grant");
-  if (!client || !server.enabled || client.origin !== origin) throw invalid();
+  if (!client || client.paused || !server.enabled || client.origin !== origin) throw invalid();
   if (body.resource !== origin + "/mcp") throw new OAuthError("invalid_target");
   const scope = catalog.scopes[client.tool];
   if (body.scope !== undefined && body.scope !== scope) throw new OAuthError("invalid_scope");
-  const match = { _id: client._id, generation: client.generation };
+  const match = { _id: client._id, generation: client.generation, paused: { $ne: true } };
   let binding;
   if (body.grant_type === "authorization_code") {
     if (client.redirectUri !== body.redirect_uri) throw invalid();

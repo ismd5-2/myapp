@@ -11,6 +11,14 @@ const catalog = require("./catalog");
 const AppError = require("../appError");
 const nonce = () => randomBytes(32).toString("base64url");
 const hash = value => createHash("sha256").update(value).digest("hex");
+const clientRef = id => hash(id).slice(0, 16);
+// Registrations created before configurable quotas keep their original limit.
+const limitFor = client =>
+  client.perMinute == null
+    ? 30
+    : Number.isInteger(client.perMinute) && client.perMinute > 0
+      ? Math.min(30, client.perMinute)
+      : 1;
 const isClient = value => typeof value === "string" && /^mcpc_[\w-]{43}$/.test(value);
 const key = "mcp";
 const scoped = (user, grant = "mcp.write") => permissions.can(user, grant);
@@ -32,7 +40,7 @@ async function receipt(req, action, client, decision, reason, extra = {}) {
   // Never forward the caller's headers, query, arguments, state, callback,
   // untrusted request identifiers, task text, diagnostics or provider errors.
   const user = client?.owner || req.user?._id;
-  const ref = client ? hash(client._id).slice(0, 16) : "";
+  const ref = client ? clientRef(client._id) : "";
   const actor = { id: req.mcpRequestId || (req.mcpRequestId = randomUUID()), user: user ? { _id: user } : null };
   await audit.record(
     actor,
@@ -51,7 +59,7 @@ function changed(owner) {
   else realtime.emitLocalPermission("mcp.read", "mcp:changed", {});
 }
 async function principal(client, grant) {
-  if (!grant?.session || !grant.device) return null;
+  if (client.paused || !grant?.session || !grant.device) return null;
   const active = { user: client.owner, revokedAt: null, expiresAt: { $gt: new Date() } };
   const [session, device, user] = await Promise.all([
     Session.findOne({ ...active, _id: grant.session, adminDevice: grant.device, adminTrustVersion: grant.trustVersion })
@@ -81,7 +89,7 @@ async function principal(client, grant) {
 }
 async function current(client, revision) {
   const p = await policy();
-  return p.enabled && p.revision === revision && client.origin === origin();
+  return !client.paused && p.enabled && p.revision === revision && client.origin === origin();
 }
 async function disconnect(filter) {
   return Client.findOneAndUpdate(
@@ -93,6 +101,8 @@ async function disconnect(filter) {
 module.exports = {
   nonce,
   hash,
+  clientRef,
+  limitFor,
   isClient,
   key,
   scoped,

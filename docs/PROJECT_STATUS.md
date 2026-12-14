@@ -1,3 +1,7 @@
+## MCP Server · 1.112.0 · 14/12/2026
+
+Mã nguồn có bốn công cụ đọc. Ứng dụng cũ không nhận thêm quyền. Nhóm tác vụ gắn với từng ID và nguồn, trả kết quả khi toàn bộ nhóm còn hợp lệ. Quản trị hỗ trợ cấu hình mẫu, xem thử, lịch sử đã lọc, hạn mức và tạm dừng từng ứng dụng. Lab dùng MongoDB tách riêng, SDK và Chromium với dữ liệu mẫu. Xem [hướng dẫn MCP](MCP_SERVER.md) để xác nhận đúng bản trên môi trường đích.
+
 ## Quản lý CI/CD · 1.111.0 · 14/12/2026
 
 Mã nguồn bổ sung trình sửa workflow, kiểm tra phía máy chủ, liên kết Code Editor và Trung tâm tác vụ, theo dõi phát hành và ngân sách ước tính. Đổi trạng thái chỉ áp dụng cho hai workflow tùy chọn. Lab và build GHCR vẫn yêu cầu đúng danh tính trên GitHub. Xem [phạm vi và hướng dẫn](WORKFLOW_STUDIO.md).

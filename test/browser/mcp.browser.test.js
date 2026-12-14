@@ -7,6 +7,7 @@ const { auth: authorize, Client: McpClient, StreamableHTTPClientTransport } = re
 const { randomBytes } = require("node:crypto");
 const createApp = require("../../app");
 const User = require("../../models/User");
+const Task = require("../../models/SystemTask");
 const { Client } = require("../../models/Mcp");
 const { realtime, auth } = require("../../services");
 const { sessionCookies } = require("../helpers/core-client");
@@ -43,12 +44,12 @@ test(
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
       const errors = [];
-      async function open(grants, lang) {
+      async function open(grants, lang, identifier = lang) {
         const context = await browser.createBrowserContext();
         const user = await User.create({
           name: "MCP Admin",
-          username: "mcp_" + lang,
-          email: lang + "@example.invalid",
+          username: "mcp_" + identifier,
+          email: identifier + "@example.invalid",
           passwordHash: "unused",
           permissions: { admin: grants },
           settings: { loginAlerts: false }
@@ -73,8 +74,27 @@ test(
         return page;
       }
       const selector = key => '[data-mcp-action="' + key + '"]';
-      const page = await open(["mcp.write", "system.write"], "vi");
-      const click = key => page.click(selector(key));
+      const page = await open(["mcp.write", "system.write", "audit.read"], "vi");
+      async function press(p, sel) {
+        await p.waitForSelector(sel, { visible: true });
+        // Scroll controls clear of the sticky header and wait for action overlays to leave.
+        await p.waitForFunction(
+          selector => {
+            const el = document.querySelector(selector);
+            if (!el || el.disabled) return false;
+            let r = el.getBoundingClientRect();
+            if (r.top < 95 || r.bottom > innerHeight) {
+              el.scrollIntoView({ block: "center", behavior: "instant" });
+              r = el.getBoundingClientRect();
+            }
+            return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+          },
+          {},
+          sel
+        );
+        await p.click(sel);
+      }
+      const click = key => press(page, selector(key));
       async function confirm() {
         await page.waitForSelector(".swal2-confirm", { visible: true });
         await page.click(".swal2-confirm");
@@ -190,6 +210,34 @@ test(
       }
       await page.goto(url, { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-mcp-client] .badge-light-success");
+      await click("details");
+      await page.waitForSelector("#mcp-pane-connection pre");
+      const examples = await page.$$eval("#mcp-pane-connection pre", blocks =>
+        blocks.map(v => JSON.parse(v.textContent))
+      );
+      assert.equal(examples[0].resource, base + "/mcp");
+      assert.equal(examples[0].client_id, client._id);
+      assert.equal(examples[0].code_challenge_method, "S256");
+      assert.deepEqual(examples[1], { name: "system_health", arguments: {} });
+      assert.doesNotMatch(JSON.stringify(examples), /access_token|refresh_token|client_secret|code_verifier/);
+      await layout(page, "settings");
+      await press(page, "#mcp-tab-preview");
+      await page.waitForSelector(selector("runPreview"), { visible: true });
+      await click("runPreview");
+      await page.waitForSelector("[data-mcp-preview]", { visible: true });
+      const sample = await page.$eval("[data-mcp-preview]", node => JSON.parse(node.textContent));
+      assert.deepEqual(Object.keys(sample).sort(), ["observedAt", "ready", "stale"]);
+      assert.equal((await Client.findOne().lean()).calls, 1);
+      await layout(page, "preview");
+      await press(page, "#mcp-tab-activity");
+      await page.waitForSelector("#mcp-pane-activity li", { visible: true });
+      assert.equal(await page.$("[data-mcp-preview]"), null);
+      const history = await page.$eval("#mcp-pane-activity", node => node.textContent);
+      assert.match(history, /tools\/call/);
+      assert.doesNotMatch(history, /undefined|mcp\.outcome|mcpc_|PRIVATE_/);
+      await layout(page, "activity");
+      await click("close");
+      assert.equal(await page.$("[data-mcp-inspector]"), null);
       async function action(label) {
         await page.click("[data-mcp-client] .dropdown-toggle");
         await page.evaluate(
@@ -204,6 +252,12 @@ test(
       await action("Thu hồi kết nối");
       await page.waitForSelector("[data-mcp-client] .badge-light-secondary");
       assert.ok(!(await Client.findOne().select("+grant")).grant);
+      await action("Tạm dừng ứng dụng");
+      await page.waitForSelector("[data-mcp-client] .badge-light-warning");
+      assert.equal((await Client.findOne().lean()).paused, true);
+      await action("Cho phép kết nối lại");
+      await page.waitForSelector("[data-mcp-client] .badge-light-secondary");
+      assert.equal((await Client.findOne().lean()).paused, false);
       await action("Xóa ứng dụng");
       await page.waitForSelector("[data-mcp-client]", { hidden: true });
       assert.equal(await Client.countDocuments(), 0);
@@ -215,6 +269,76 @@ test(
       assert.equal(await viewer.$(selector("new")), null);
       assert.equal(await viewer.$(selector("enable")), null);
       await layout(viewer, "viewer");
+      const en = await open(["mcp.write", "system.write"], "en", "watch");
+      const target = await User.findOne({ username: "mcp_watch" });
+      const selected = [];
+      for (let i = 0; i < 2; i++) {
+        const sourceId = new mongoose.Types.ObjectId().toString();
+        const task = await Task.create({
+          actor: target._id,
+          category: "application",
+          kind: "core.job",
+          source: "core-job",
+          sourceNamespace: "core-job",
+          sourceId,
+          resourceType: "core-job",
+          resourceId: sourceId,
+          title: "PRIVATE_SUBJECT",
+          status: "running",
+          progress: i * 30,
+          progressMode: "determinate",
+          isTerminal: false,
+          stale: false
+        });
+        selected.push(String(task._id));
+      }
+      await press(en, selector("new"));
+      await en.type("#mcp-name", "Watch app");
+      await en.type("#mcp-redirectUri", redirect);
+      await press(en, 'label[for="mcp-task_watchlist"]');
+      await en.type("#mcp-taskIds", selected[0] + "," + selected[0]);
+      assert.equal(await en.$eval("#mcp-taskIds", node => node.validity.valid), false);
+      await en.$eval("#mcp-taskIds", node => {
+        node.value = "";
+        node.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await en.type("#mcp-taskIds", selected.join("\n"));
+      assert.equal(await en.$eval("#mcp-taskIds", node => node.validity.valid), true);
+      await en.$eval("#mcp-perMinute", node => {
+        node.value = "5";
+        node.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await layout(en, "watchlist form");
+      await press(en, selector("register"));
+      await en.waitForSelector("[data-mcp-client]");
+      const group = await Client.findOne({ owner: target._id }).lean();
+      assert.equal(group.perMinute, 5);
+      assert.deepEqual(group.taskIds.map(String), selected);
+      await press(en, selector("details"));
+      assert.equal(await en.$("#mcp-tab-activity"), null);
+      assert.equal(await en.$(selector("runPreview")), null);
+      await press(en, selector("close"));
+      await en.waitForSelector("[data-mcp-inspector]", { hidden: true });
+      assert.equal(await en.evaluate(() => document.activeElement?.dataset.mcpAction), "details");
+      await press(en, selector("enable"));
+      await en.waitForSelector(".swal2-confirm", { visible: true });
+      await press(en, ".swal2-confirm");
+      await en.waitForSelector(".swal2-confirm", { hidden: true });
+      await en.waitForSelector('[data-mcp-state="on"]');
+      await press(en, selector("details"));
+      await press(en, "#mcp-tab-preview");
+      await press(en, selector("runPreview"));
+      await en.waitForSelector("[data-mcp-preview]", { visible: true });
+      const preview = await en.$eval("[data-mcp-preview]", n => JSON.parse(n.textContent));
+      assert.deepEqual(
+        preview.tasks.map(task => task.taskId),
+        selected
+      );
+      assert.doesNotMatch(JSON.stringify(preview), /PRIVATE_|sourceId|actor/);
+      await layout(en, "watchlist preview");
+      await press(en, selector("clear"));
+      assert.equal(await en.$("[data-mcp-preview]"), null);
+      assert.equal((await Client.findById(group._id).select("+grant").lean()).grant, undefined);
       assert.deepEqual(errors, []);
     } finally {
       await browser?.close();

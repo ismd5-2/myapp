@@ -26,7 +26,12 @@ async function reserve(client, digest) {
     }
   };
   const result = await Client.updateOne(
-    { _id: client._id, "grant.accessHash": digest, $expr: { $lt: [{ $size: recent }, 30] } },
+    {
+      _id: client._id,
+      paused: { $ne: true },
+      "grant.accessHash": digest,
+      $expr: { $lt: [{ $size: recent }, access.limitFor(client)] }
+    },
     [
       {
         $set: {
@@ -45,6 +50,7 @@ async function authenticate(digest, origin) {
   if (!server.enabled) return null;
   return Client.findOne({
     origin,
+    paused: { $ne: true },
     "grant.revision": server.revision,
     "grant.accessHash": digest,
     "grant.accessUntil": { $gt: new Date() }

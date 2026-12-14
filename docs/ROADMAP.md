@@ -1,3 +1,7 @@
+## Nghiệm thu MCP Server · 1.112.0 · 14/12/2026
+
+Đối chiếu SHA và bốn phạm vi OAuth trên bản đã triển khai. Kiểm tra đăng ký cũ chỉ còn đúng công cụ đã cấp. Với tài khoản thử được phép, đối chiếu xem thử với kết quả thực, thử hạn mức, tạm dừng và xin cấp lại. Chỉ kiểm thử nhóm bằng tác vụ mẫu. Xem [quy trình](MCP_SERVER.md).
+
 ## Nghiệm thu CI/CD · 1.111.0 · 14/12/2026
 
 Sau khi xác nhận đúng SHA trên máy chủ, kiểm tra luồng sửa nháp và xem lần chạy trên điện thoại thật. Đo số yêu cầu GitHub, kiểm tra phục hồi kết nối và diễn tập khôi phục trong môi trường riêng trước khi mở thêm quyền. Xem [quy trình](WORKFLOW_STUDIO.md).

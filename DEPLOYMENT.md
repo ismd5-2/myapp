@@ -1,3 +1,9 @@
+## MCP Server · 1.112.0 · 14/12/2026
+
+Cập nhật đồng bộ API, giao diện Admin và bản dịch. Không đổi Compose, cổng, khóa, biến môi trường hoặc chỉ mục. Các trường mới trong đăng ký MCP là tùy chọn với dữ liệu cũ. Đăng ký cũ giữ hạn mức 30 lượt mỗi 60 giây, trạng thái máy chủ và phạm vi đã cấp. Kiểm tra metadata OAuth công bố bốn phạm vi, đối chiếu SHA và quyền theo [hướng dẫn MCP](docs/MCP_SERVER.md).
+
+Trước khi quay lui về bản chưa hỗ trợ tạm dừng và hạn mức riêng, dùng **Ngắt toàn bộ** và xác minh kết nối cũ bị từ chối. Giữ MCP tắt cho tới khi đã xử lý các đăng ký mà bản cũ không hiểu. Không dùng bản cũ để mở lại một ứng dụng đang tạm dừng hoặc cần hạn mức thấp hơn.
+
 ## Quản lý CI/CD · 1.111.0 · 14/12/2026
 
 Cài dependency theo lockfile và cập nhật đồng bộ ứng dụng, tài nguyên Admin cùng trình điều khiển cập nhật PHP. Không cần migration hoặc bí mật mới. Ứng dụng mặc định bật `operate` cho Admin. Tùy chọn `CI_STUDIO_MODE` đọc từ môi trường tiến trình ứng dụng. Tệp `.env` dùng để nội suy Compose không tự chuyển biến này vào container. Giữ nguyên Compose đã kiểm định trên Production. Chỉ hạ mức bằng cấu hình runtime được duyệt cho máy chủ đó. Không thu hồi tác vụ GitHub đã nhận. Sau nâng cấp, đối chiếu SHA, health và readiness. Xem [kiểm tra và khôi phục](docs/WORKFLOW_STUDIO.md).

@@ -1,3 +1,9 @@
+## 1.112.0 — 2026-12-14
+
+- MCP Server bổ sung `task_watchlist` để theo dõi từ 2 đến 5 tác vụ cố định và `system_version` để đối chiếu phiên bản đang phục vụ. Mỗi ứng dụng vẫn chỉ có một công cụ đọc. Đăng ký cũ giữ nguyên quyền.
+- Trong **Chi tiết và kiểm tra**, sao chép thông số OAuth và mẫu gọi, xem thử kết quả bằng phiên quản trị hoặc xem lịch sử đã lọc khi có quyền nhật ký.
+- Đặt từ 1 đến 30 lượt gọi mỗi phút khi đăng ký. Có thể tạm dừng riêng một ứng dụng và cho phép xin quyền lại. Mã truy cập cũ luôn mất hiệu lực sau khi tạm dừng. Xem [hướng dẫn](docs/MCP_SERVER.md).
+
 ## 1.111.0 — 2026-12-14
 
 - Thêm Quản lý CI/CD trong Hệ thống nâng cao → GitHub. Admin có thể chỉnh workflow bằng sơ đồ, biểu mẫu hoặc YAML, mô phỏng sự kiện và xem những dòng thay đổi trước khi lưu nháp.

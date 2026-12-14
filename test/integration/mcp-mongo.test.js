@@ -58,7 +58,7 @@ test(
     timeout: 90000,
     skip: process.env.MONGO_URI !== "mongodb://127.0.0.1:27017/app_ci" && "requires disposable app_ci MongoDB"
   },
-  async () => {
+  async t => {
     await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_mcp" });
     await mongoose.connection.dropDatabase();
     globalThis.configs = Object.freeze({
@@ -102,7 +102,7 @@ test(
       const roles = {
         owner: ["mcp.write", "tasks.read", "jobs.read"],
         reader: ["mcp.read"],
-        operator: ["mcp.write", "system.write"],
+        operator: ["mcp.write", "system.write", "audit.read"],
         none: []
       };
       const people = {};
@@ -244,8 +244,209 @@ test(
           .status,
         403
       );
+      // Simulate an existing registration created before pause and per-app limits.
+      await Registration.updateOne({ _id: app.id }, { $unset: { paused: 1, perMinute: 1 } });
+      assert.equal((await owner.call()).payload.data.clients[0].perMinute, 30);
       const first = await issue();
       const call = (token, method, params) => rpc(endpoint, token, method, params);
+      await t.test("Watchlist has a fixed set, rejects partial visibility and never grants extra tools", async () => {
+        const extraId = otherId();
+        const companion = await Task.create({
+          ...task.toObject(),
+          _id: otherId(),
+          sourceId: extraId,
+          resourceId: extraId,
+          status: "success",
+          isTerminal: true,
+          progress: 100
+        });
+        const ids = [taskId, String(companion._id)];
+        const template = { name, redirectUri: callback, tool: "task_watchlist", taskIds: ids, perMinute: 4 };
+        for (const taskIds of [
+          [taskId],
+          [taskId, taskId],
+          ids.concat(Array.from({ length: 4 }, otherId)),
+          [taskId, "x"]
+        ])
+          assert.equal((await register(owner, { ...template, taskIds })).status, 400);
+        for (const perMinute of [0, 31, 1.5, "3"])
+          assert.equal((await register(owner, { ...template, perMinute })).status, 400);
+        assert.equal((await register(owner, { ...template, taskIds: [taskId, otherId()] })).status, 404);
+        assert.equal((await register(owner, { ...fields, taskIds: ids })).status, 400);
+        const created = await register(owner, template);
+        assert.equal(created.status, 201);
+        const watch = created.payload.data;
+        assert.deepEqual(watch.taskIds, ids);
+        assert.equal(watch.scope, "mcp.tasks.watchlist.read");
+        const path = "/clients/" + watch.id;
+        assert.equal((await operator.call(path + "/preview", "POST", {})).status, 404);
+        assert.equal((await owner.call(path + "/activity")).status, 403);
+        assert.equal((await operator.call(path + "/activity")).status, 404);
+        assert.equal((await owner.call(path + "/preview", "POST", { taskId: otherId() })).status, 400);
+        const preview = await owner.call(path + "/preview", "POST", {});
+        assert.equal(preview.status, 200);
+        assert.deepEqual(
+          preview.payload.data.result.tasks.map(item => item.taskId),
+          ids
+        );
+        assert.equal(preview.payload.data.result.finished, 1);
+        assert.doesNotMatch(JSON.stringify(preview.payload), /PRIVATE_|sensitive@|accessHash|generation|binding/);
+        assert.equal((await owner.call(path + "/preview", "POST", {})).status, 429);
+        const saved = await Registration.findById(watch.id).select("+grant").lean();
+        assert.equal(saved.grant, undefined);
+        assert.equal(saved.calls, 0);
+        const auth = await issue(owner, watch);
+        const client = await connect(endpoint, auth.access_token);
+        try {
+          const listing = await client.listTools();
+          assert.deepEqual(
+            listing.tools.map(tool => tool.name),
+            ["task_watchlist"]
+          );
+          const output = await client.callTool({ name: watch.tool, arguments: {} });
+          assert.deepEqual(
+            output.structuredContent.tasks.map(item => item.taskId),
+            ids
+          );
+          assert.equal(output.structuredContent.tasks[0].progress, 60);
+          assert.equal(output.structuredContent.finished, 1);
+          assert.doesNotMatch(JSON.stringify(output), /PRIVATE_|sensitive@|sourceId|actor/);
+        } finally {
+          await client.close();
+        }
+        for (const args of [
+          { name: "task_status", arguments: { taskId } },
+          { name: watch.tool, arguments: { taskIds: ids } }
+        ]) {
+          const response = await call(auth.access_token, "tools/call", args);
+          assert.doesNotMatch(await response.text(), /structuredContent|PRIVATE_|sensitive@/);
+        }
+        await Task.updateOne({ _id: companion._id }, { $set: { sourceId: otherId() } });
+        const denied = await call(auth.access_token, "tools/call", { name: watch.tool, arguments: {} });
+        assert.equal(denied.status, 403);
+        assert.doesNotMatch(await denied.text(), /taskId|progress|PRIVATE_/);
+        await Task.updateOne({ _id: companion._id }, { $set: { sourceId: extraId } });
+        assert.equal((await call(auth.access_token, "tools/list")).status, 401);
+        assert.equal((await owner.call(path, "DELETE")).status, 200);
+      });
+
+      await t.test("Version scope, custom quota, redacted audit and pause have independent enforcement", async () => {
+        const cfg = { ...system, tool: "system_version", perMinute: 2 };
+        assert.equal((await register(owner, cfg)).status, 403);
+        const registered = await register(operator, cfg);
+        assert.equal(registered.status, 201);
+        const appVersion = registered.payload.data;
+        const path = "/clients/" + appVersion.id;
+        const current = async () =>
+          (await operator.call()).payload.data.clients.find(client => client.id === appVersion.id);
+        const pause = () => operator.call(path + "/pause", "POST", {});
+        const resume = pauseId => operator.call(path + "/resume", "POST", { pauseId });
+        assert.equal((await owner.call(path + "/pause", "POST", {})).status, 404);
+        assert.equal((await operator.call(path + "/activity")).payload.data.items.length, 0);
+        const auth = await issue(operator, appVersion);
+        const probe = () => call(auth.access_token, "tools/call", { name: "system_version", arguments: {} });
+        const result = await Promise.all([probe(), probe(), probe()]);
+        assert.deepEqual(result.map(r => r.status).sort(), [200, 200, 429]);
+        const version = (await result.find(r => r.ok).json()).result.structuredContent;
+        assert.deepEqual(Object.keys(version).sort(), ["coreVersion", "environment", "releaseSha", "sourceModified"]);
+        assert.equal(version.coreVersion, require("../../package.json").version);
+        const usage = await current();
+        assert.equal(usage.perMinute, 2);
+        assert.equal(usage.used, 2);
+        assert.equal(usage.calls, 2);
+        const activity = await operator.call(path + "/activity");
+        assert.equal(activity.status, 200);
+        assert.equal(activity.payload.data.denied, 1);
+        assert.equal(activity.payload.data.allowed, 2);
+        assert.ok(activity.payload.data.items.some(item => item.reason === "quota"));
+        assert.doesNotMatch(
+          JSON.stringify(activity.payload),
+          /PRIVATE_|requestId|generation|sourceDigest|mcpc_|toolArgs|userAgent|actorSnapshot/
+        );
+        const waiting = await authorize(appVersion);
+        const pending = await authorize(appVersion);
+        const approved = await decide(operator, pending.request, true);
+        assert.equal(approved.status, 200);
+        const code = new URL(approved.payload.data.redirect).searchParams.get("code");
+        assert.equal((await pause()).status, 200);
+        assert.equal((await probe()).status, 401);
+        assert.equal((await call(first.access_token, "tools/list")).status, 200);
+        assert.equal((await authorize(appVersion)).status, 400);
+        assert.equal((await operator.call(path + "/preview", "POST", {})).status, 403);
+        assert.equal((await decide(operator, waiting.request, true)).status, 404);
+        const stopped = await current();
+        assert.equal(stopped.paused, true);
+        assert.equal(stopped.authorizedUntil, null);
+        assert.equal((await resume("f".repeat(64))).status, 409);
+        assert.equal((await resume(stopped.pauseId)).status, 200);
+        assert.equal(
+          (await post(issuer.token_endpoint, { ...auth.exchange, code, code_verifier: pending.verifier })).status,
+          400
+        );
+        assert.equal(
+          (
+            await post(issuer.token_endpoint, {
+              grant_type: "refresh_token",
+              client_id: appVersion.id,
+              refresh_token: auth.refresh_token,
+              resource: endpoint
+            })
+          ).status,
+          400
+        );
+        assert.equal((await probe()).status, 401);
+        assert.equal((await pause()).status, 200);
+        assert.equal((await resume(stopped.pauseId)).status, 409);
+        assert.equal((await resume((await current()).pauseId)).status, 200);
+        const restored = await issue(operator, appVersion);
+        assert.equal((await call(restored.access_token, "tools/list")).status, 200);
+        assert.equal(
+          (await call(restored.access_token, "tools/call", { name: appVersion.tool, arguments: {} })).status,
+          429
+        );
+        assert.equal((await operator.call(path, "DELETE")).status, 200);
+      });
+      await t.test(
+        "Preview is owner-only, verifies the source again after audit and fails closed on write errors",
+        async () => {
+          const path = "/clients/" + app.id + "/preview";
+          const preview = () => owner.call(path, "POST", {});
+          assert.equal((await reader.call(path, "POST", {})).status, 403);
+          assert.equal((await operator.call(path, "POST", {})).status, 404);
+          const session = await services.auth.verifySession(owner.token);
+          await Session.updateOne({ _id: session.sessionId }, { $unset: { adminActionAt: 1 } });
+          assert.equal((await preview()).status, 403);
+          await approve(owner.token);
+          const save = audit.record;
+          try {
+            audit.record = async (req, event, options) => {
+              if (event.action === "mcp.preview" && event.metadata.decision === "allow")
+                await Task.updateOne({ _id: task._id }, { $set: { sourceId: otherId() } });
+              return save(req, event, options);
+            };
+            const denied = await preview();
+            assert.equal(denied.status, 403);
+            assert.doesNotMatch(JSON.stringify(denied.payload), /progress|PRIVATE_|sensitive@/);
+          } finally {
+            audit.record = save;
+            await Task.updateOne({ _id: task._id }, { $set: { sourceId: id } });
+          }
+          await Registration.updateOne({ _id: app.id }, { $unset: { lastPreviewAt: 1 } });
+          try {
+            audit.record = async () => {
+              throw new Error("PRIVATE_PREVIEW_WRITE");
+            };
+            const denied = await preview();
+            assert.ok(denied.status >= 500);
+            assert.doesNotMatch(JSON.stringify(denied.payload), /progress|PRIVATE_|sensitive@/);
+          } finally {
+            audit.record = save;
+          }
+          const check = await Registration.findById(app.id).lean();
+          assert.equal(check.calls, 0);
+          assert.equal((await call(first.access_token, "tools/list")).status, 200);
+        }
+      );
       const sdk = await connect(endpoint, first.access_token);
       try {
         const { tools } = await sdk.listTools();
@@ -389,6 +590,7 @@ test(
         assert.equal((await operator.call("/policy", "PUT", { enabled, revision })).status, 200);
       }
       await toggle(false);
+      assert.equal((await operator.call("/clients/" + monitor.id + "/preview", "POST", {})).status, 403);
       await toggle(true);
       assert.equal((await call(reconnect.access_token, "tools/list")).status, 401);
       assert.equal((await decide(operator, pending.request, true)).status, 404);
