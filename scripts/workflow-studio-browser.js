@@ -27,6 +27,24 @@ async function main() {
   };
   const api = "/api/admin/code-editor";
   let saved = [];
+  const file = "test/unit/workflow-studio.test.js";
+  const suite = require("../services/ciSelection");
+  const cases = suite.cases(fs.readFileSync(path.join(root, file), "utf8"));
+  const requests = [];
+  app.get("/api/admin/system/updates/ci/registry", (req, res) =>
+    res.json(
+      require("../services/ciEconomy").registry({
+        ...req.query,
+        page: Number(req.query.page),
+        pageSize: Number(req.query.limit)
+      })
+    )
+  );
+  app.get(api + "/workflows/cases", (req, res) => res.json({ synced: req.query.file === file, cases }));
+  app.post(api + "/workflows/selected", (req, res) => {
+    requests.push(req.body);
+    res.json({ accepted: true, requestId: "d".repeat(24) });
+  });
   app.get("/", (_req, res) =>
     res.send(
       '<meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css"><div class="container py-5"><div class="card p-5" id="host"></div></div>'
@@ -178,6 +196,32 @@ async function main() {
         );
         assert.equal(saved[0].revision, "base");
         saved = [];
+        await click('[data-ci-tab="tests"]');
+        await fit();
+        await page.$eval("[data-ci-query]", el => {
+          el.value = "workflow-studio";
+          el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+        });
+        await idle();
+        await click("[data-ci-select]");
+        assert.ok(await page.$("[data-ci-start]"));
+        await click("[data-ci-cases]");
+        await click("[data-ci-case]");
+        await fit();
+        await page.evaluate(() => {
+          const b = document.querySelector("[data-ci-start]");
+          b.click();
+          b.click();
+        });
+        await idle();
+        assert.equal(requests.length, 1);
+        const request = requests.pop();
+        assert.deepEqual(request.files, [file]);
+        assert.equal(request.sha, sha);
+        assert.equal(request.repositoryId, 12);
+        assert.equal(request.caseId, cases[0].id);
+        assert.ok(await page.evaluate(() => document.body.innerText.includes("d".repeat(24))));
+        await fit();
         await click('[data-ci-tab="runs"]');
         await page.evaluate(
           label =>

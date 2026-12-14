@@ -10,6 +10,7 @@ const rateLimit = require("../middleware/rateLimit");
 const editor = require("../services/codeEditor");
 const publisher = require("../services/codeEditorPublish");
 const studio = require("../services/workflowStudio");
+const selected = require("../services/ciSelection");
 const economy = require("../services/ciEconomy");
 const tools = require("../services/codeEditorTools");
 const preview = require("../services/codeEditorPreview");
@@ -71,6 +72,11 @@ router.get("/workflows", async (req, res) => {
     generation: source.generation,
     runtimeSha: process.env.RELEASE_SHA || ""
   });
+});
+router.get("/workflows/cases", async (req, res) => {
+  studioLevel(req);
+  if (!selected.selectable(req.query.file)) throw new AppError(400, "errors.validation");
+  res.apiSuccess(await editor.workflowCases(owner(req), req.query.file, process.env.RELEASE_SHA));
 });
 router.post("/workflows/inspect", (req, res) => {
   studioLevel(req);
@@ -179,6 +185,61 @@ router.post(
     if (result?.accepted !== true || result.workflowId !== workflowId || result.enabled !== enabled)
       throw new AppError(409, "code_editor.release_target_changed");
     res.apiSuccess(result);
+  }
+);
+router.post(
+  "/workflows/selected",
+  requireAction,
+  rateLimit({ windowMs: 60000, max: 3, scope: "workflow-studio-tests" }),
+  async (req, res) => {
+    if (studioLevel(req) < 4 || !permissions.can(req.user, "updates.write"))
+      throw new AppError(403, "errors.forbidden");
+    const { files, caseId, repositoryId, generation, sha } = req.body || {};
+    let plan;
+    try {
+      plan = selected.selection(files, caseId);
+    } catch {
+      throw new AppError(400, "errors.validation");
+    }
+    if (typeof sha !== "string" || !/^[a-f0-9]{40}$/.test(sha) || sha !== process.env.RELEASE_SHA)
+      throw new AppError(409, "code_editor.release_target_changed");
+    const current = await economy.currentSource();
+    if (current.repositoryId !== repositoryId || current.generation !== generation)
+      throw new AppError(409, "code_editor.release_target_changed");
+    if (plan.caseId) {
+      const catalog = await editor.workflowCases(owner(req), plan.files[0], sha);
+      if (!catalog.cases.some(c => c.id === plan.caseId)) throw new AppError(409, "code_editor.conflict");
+    }
+    if (!(await selected.reserve(repositoryId, sha, plan))) throw new AppError(409, "workflow_studio.test_duplicate");
+    const requestId = require("node:crypto").randomBytes(12).toString("hex");
+    const logged = await audit.record(req, {
+      action: "system.github_action_requested",
+      resource: "system",
+      target: "ci-selected.yml",
+      metadata: {
+        operation: "selected_unit_tests",
+        requestId,
+        repositoryId,
+        sha,
+        count: plan.files.length,
+        selection: selected.identity(repositoryId, sha, plan)
+      }
+    });
+    if (!logged) throw new AppError(503, "code_editor.audit_failed");
+    const receipt = await require("../services/systemUpdates").run(
+      "github-center-action",
+      JSON.stringify({
+        action: "selected_unit_tests",
+        repositoryId,
+        generation,
+        sha,
+        requestId,
+        ...plan
+      })
+    );
+    if (receipt?.accepted !== true || receipt.requestId !== requestId)
+      throw new AppError(503, "workflow_studio.test_unconfirmed");
+    res.apiSuccess({ accepted: true, requestId }, 202);
   }
 );
 router.post("/workflows/save", async (req, res) => {

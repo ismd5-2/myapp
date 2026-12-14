@@ -376,6 +376,32 @@ function githubCenterWrite(string $input, ?callable $api = null): array
     $action = $data['action'] ?? '';
     $repo = $source['repository'];
     productionRequireRepository($api('verify_repository', ''), $repo, source: $source);
+    if ($action === 'selected_unit_tests') {
+        $files = $data['files'] ?? null;
+        $caseId = $data['caseId'] ?? '';
+        $request = $data['requestId'] ?? null;
+        if (!is_array($files) || !array_is_list($files) || !count($files) || count($files) > 8 ||
+            !is_string($caseId) || ($caseId !== '' && (count($files) !== 1 || !preg_match('/^[a-f0-9]{64}$/D', $caseId))) ||
+            !is_string($request) || !preg_match('/^[a-f0-9]{24}$/D', $request) ||
+            ($data['repositoryId'] ?? null) !== $source['repositoryId'] ||
+            ($data['generation'] ?? null) !== productionSourceIdentity($source)['generation'] ||
+            !is_string($data['sha'] ?? null) || !productionSha($data['sha']))
+            throw new RuntimeException('github_workflow_not_allowed');
+        foreach ($files as $file) {
+            if (!is_string($file) || strlen($file) > 200 || str_contains($file, '..') ||
+                !preg_match('~^test/unit/[a-zA-Z0-9_][\w.-]*\.test\.js$~D', $file) ||
+                preg_match('~(?:^|[-/])(?:android|notifyvn|twa|bubblewrap)(?:[-.]|$)~i', $file))
+                throw new RuntimeException('github_workflow_not_allowed');
+        }
+        if (count(array_unique($files)) !== count($files)) throw new RuntimeException('github_workflow_not_allowed');
+        $main = $api('read_branch', '/git/ref/heads/main');
+        if (($main['object']['sha'] ?? null) !== $data['sha']) throw new RuntimeException('github_workflow_state_changed');
+        $api('dispatch_selected_tests', '/actions/workflows/ci-selected.yml/dispatches', [
+            'ref' => 'main', 'inputs' => ['sha' => $data['sha'], 'request_id' => $request, 'case_id' => $caseId,
+                'files' => json_encode($files, JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)]
+        ]);
+        return ['accepted' => true, 'requestId' => $request];
+    }
     // Only advisory workflows reviewed independently of mandatory CI and release checks.
     if ($action === 'optional_workflow_state') {
         $file = $data['file'] ?? null;
@@ -815,7 +841,11 @@ function ciEconomyRunRow(array $run, int $repositoryId): ?array
         !is_int($run['run_attempt'] ?? null) || $run['run_attempt'] < 1 ||
         !productionSha((string) ($run['head_sha'] ?? '')) ||
         !preg_match('~^\.github/workflows/[a-zA-Z0-9_.-]+\.ya?ml$~D', (string) ($run['path'] ?? ''))) return null;
-    return ['id'=>$run['id'], 'attempt'=>$run['run_attempt'], 'path'=>$run['path'], 'sha'=>$run['head_sha'],
+    $link = [];
+    if ($run['path'] === '.github/workflows/ci-selected.yml' &&
+        preg_match('/^Selected tests ([a-f0-9]{24}) · ([a-f0-9]{40})$/Du', (string) ($run['display_title'] ?? ''), $match) &&
+        $match[2] === $run['head_sha']) $link['selectionId'] = $match[1];
+    return $link + ['id'=>$run['id'], 'attempt'=>$run['run_attempt'], 'path'=>$run['path'], 'sha'=>$run['head_sha'],
         'controllable'=>githubCenterControllableRun($run),
         'status'=>(string) ($run['status'] ?? 'unknown'), 'conclusion'=>$run['conclusion'] ?? null,
         'createdAt'=>$run['created_at'] ?? null, 'updatedAt'=>$run['updated_at'] ?? null,
@@ -878,7 +908,7 @@ function ciEconomyJobs(int $id, int $attempt, ?callable $api = null, ?callable $
         ($run['repository']['id'] ?? 0) !== $source['repositoryId']) throw new RuntimeException('github_request_invalid');
     $data = $api('read_ci_jobs', '/actions/runs/'.$id.'/attempts/'.$attempt.'/jobs?per_page=100');
     $detailed = in_array($run['path'] ?? '', array_map(static fn ($name) => '.github/workflows/'.$name,
-        ['ci.yml', 'full-ci.yml', 'quangpro-lab-ci.yml', 'portable-build-ghcr.yml']), true);
+        ['ci.yml', 'full-ci.yml', 'quangpro-lab-ci.yml', 'portable-build-ghcr.yml', 'ci-selected.yml']), true);
     $annotationBudget = 3;
     $rows = [];
     foreach (array_slice($data['jobs'] ?? [], 0, 100) as $job) {

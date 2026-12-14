@@ -1,3 +1,8 @@
+## 1.112.0 — 2026-12-14
+
+- Thêm **Kiểm thử** trong Quản lý CI/CD. Admin chọn riêng tối đa tám tệp unit hoặc một bài theo tên, xác nhận SHA và theo dõi mã yêu cầu. Giữ nguyên CI bắt buộc, Full CI thủ công và chính sách loại trừ Android.
+- Chuyển dựng ảnh GHCR sang máy ảo GitHub Ubuntu 24.04. Giữ kiểm tra nguồn main, digest, cache, quyền và các bước khôi phục. Xem [vận hành CI/CD](docs/WORKFLOW_STUDIO.md).
+
 ## 1.111.0 — 2026-12-14
 
 - Thêm Quản lý CI/CD trong Hệ thống nâng cao → GitHub. Admin có thể chỉnh workflow bằng sơ đồ, biểu mẫu hoặc YAML, mô phỏng sự kiện và xem những dòng thay đổi trước khi lưu nháp.

@@ -1,3 +1,7 @@
+## CI/CD · 1.112.0 · 14/12/2026
+
+Đã bổ sung bộ chọn kiểm thử unit với kiểm tra commit, khóa gửi trùng và định danh lượt chạy. Trình dựng ảnh GHCR dùng Ubuntu 24.04 trên GitHub. Kết quả triển khai từ mã nguồn và chứng nhận ảnh được theo dõi riêng. Xem [hướng dẫn](WORKFLOW_STUDIO.md).
+
 ## Quản lý CI/CD · 1.111.0 · 14/12/2026
 
 Mã nguồn bổ sung trình sửa workflow, kiểm tra phía máy chủ, liên kết Code Editor và Trung tâm tác vụ, theo dõi phát hành và ngân sách ước tính. Đổi trạng thái chỉ áp dụng cho hai workflow tùy chọn. Lab và build GHCR vẫn yêu cầu đúng danh tính trên GitHub. Xem [phạm vi và hướng dẫn](WORKFLOW_STUDIO.md).

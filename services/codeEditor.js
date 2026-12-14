@@ -1108,6 +1108,15 @@ function createService(
     });
   }
   // Match the private draft to its Git snapshot without rebasing or populating the workspace.
+  async function workflowCases(owner, file, sha) {
+    const selected = require("./ciSelection");
+    if (!selected.selectable(file)) fail("invalid_path");
+    const baseline = await readState(owner, ".baseline.json");
+    if (!sha || sha !== baseline.sha || !baseline.hashes?.[file]) return { synced: false, cases: [] };
+    const entry = await read(owner, file);
+    if (entry.revision !== baseline.hashes[file]) return { synced: false, cases: [] };
+    return { synced: true, cases: selected.cases(entry.content) };
+  }
   async function workflowIndex(owner, { details = false } = {}) {
     const baseline = await readState(owner, ".baseline.json");
     const folder = ".github/workflows";
@@ -1163,6 +1172,7 @@ function createService(
     publication,
     workspaceBase,
     workflowIndex,
+    workflowCases,
     publicationSnapshot,
     conflictView,
     resolveConflict,
