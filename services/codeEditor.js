@@ -607,7 +607,22 @@ function createService(
         }
       }
       await atomic(file, JSON.stringify(conflicts.filter(c => c.path !== name)));
-      return { path: name, choice: input.choice };
+      const result = { path: name, choice: input.choice };
+      if (input.choice === "source" && input.includeFile === true) {
+        // Return the exact bytes committed under this lock. A second read can race another writer.
+        if (deployed === null) result.removed = true;
+        else if (
+          deployed.length > editorPolicy.cap(MAX_FILE) ||
+          deployed.includes(0) ||
+          !Buffer.from(deployed.toString("utf8")).equals(deployed)
+        )
+          result.binary = true;
+        else {
+          result.content = deployed.toString("utf8");
+          result.revision = hash(deployed);
+        }
+      }
+      return result;
     });
   }
   async function clearDraft(owner, input) {
@@ -917,11 +932,12 @@ function createService(
       } catch (e) {
         if (e.code !== "ENOENT") throw e;
       }
-      try {
-        await backup(owner, name, await fs.readFile(destination));
-      } catch (e) {
-        if (e.code !== "ENOENT") throw e;
-      }
+      const current = await fs.readFile(destination).catch(error => {
+        if (error.code !== "ENOENT") throw error;
+        return null;
+      });
+      if (input.revision !== undefined && (!current || hash(current) !== input.revision)) fail("conflict", 409);
+      if (current) await backup(owner, name, current);
       if (bytes === null) {
         await fs.rm(destination, { force: true });
         delete baseline.hashes[name];
@@ -1108,6 +1124,15 @@ function createService(
     });
   }
   // Match the private draft to its Git snapshot without rebasing or populating the workspace.
+  async function workflowCases(owner, file, sha) {
+    const selected = require("./ciSelection");
+    if (!selected.selectable(file)) fail("invalid_path");
+    const baseline = await readState(owner, ".baseline.json");
+    if (!sha || sha !== baseline.sha || !baseline.hashes?.[file]) return { synced: false, cases: [] };
+    const entry = await read(owner, file);
+    if (entry.revision !== baseline.hashes[file]) return { synced: false, cases: [] };
+    return { synced: true, cases: selected.cases(entry.content) };
+  }
   async function workflowIndex(owner, { details = false } = {}) {
     const baseline = await readState(owner, ".baseline.json");
     const folder = ".github/workflows";
@@ -1163,6 +1188,7 @@ function createService(
     publication,
     workspaceBase,
     workflowIndex,
+    workflowCases,
     publicationSnapshot,
     conflictView,
     resolveConflict,

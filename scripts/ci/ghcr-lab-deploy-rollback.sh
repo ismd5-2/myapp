@@ -17,7 +17,8 @@ image="ghcr.io/${GITHUB_REPOSITORY,,}@$digest"
    "$GITHUB_SHA" == "${TARGET_SHA:-}" &&
    "$GITHUB_RUN_ID" =~ ^[0-9]+$ && "$GITHUB_RUN_ATTEMPT" =~ ^[0-9]+$ ]] ||
   die "Missing or inconsistent trusted release identifiers"
-[[ "$(id -un)" == "ismd5-builder" ]] ||
+source "$(dirname "${BASH_SOURCE[0]}")/ghcr-hosted-builder.sh"
+[[ "$(id -un)" == "ismd5-builder" ]] || ghcr_hosted_builder ||
   die "Dedicated Docker-privileged builder account required"
 command -v docker >/dev/null || die "Docker missing"
 command -v openssl >/dev/null || die "OpenSSL missing"
@@ -185,6 +186,9 @@ while IFS= read -r filename; do
       ;;
   esac
 done < <(git -C "$root" ls-files migrations)
+[[ -s "$manifest" ]] || die "Source migration manifest empty"
+# Only IDs and checksums cross the UID boundary. The parent stays 0700 and the mount stays read-only.
+chmod 0444 "$manifest"
 rollback_check() {
   # Compose v5.7 supports --pull never for run, but NOT --no-build.
   # This lab manifest has no build contexts, so run cannot build locally.

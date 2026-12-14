@@ -275,6 +275,26 @@ test("public native view selects translations from its declared browser script",
   assert.equal(bundle.addons, undefined);
 });
 
+test("lazy CI/CD designer gets the full workflow catalog on Admin loads and AJAX navigation", async () => {
+  const entry = "/api/admin/assets/js/admin.js";
+  const html = '<script src="/js/i18n.js"></script><script src="' + entry + '?v=1"></script>';
+  const keys = [...i18n.flattenKeys(i18n.baseDictionary("vi"))].filter(key => key.startsWith("workflow_studio."));
+  for (const name of ["files", "tests", "quick_edit", "sync_prompt", "steps_search", "run_file", "live", "manual"])
+    assert.ok(keys.includes("workflow_studio." + name), name);
+  for (const lang of ["vi", "en"]) {
+    const request = req(admin, lang);
+    request.originalUrl = "/admin?tab=core&coreTab=githubCenter&ciStudio=1";
+    for (const partial of [false, true]) {
+      const { messages } = await bundleFor(scoped.finalize(html, request, { partial }), request);
+      for (const key of keys) {
+        assert.ok(i18n.has(lang, key), lang + ": " + key);
+        assert.equal(messages[key], i18n.translate(lang, key), lang + ": " + key);
+      }
+    }
+  }
+  assert.ok(!scoped.select(["/js/scripts.js"]).some(key => key.startsWith("workflow_studio.")));
+});
+
 test("lazy API management translations survive adjacent empty string literals", () => {
   const keys = scoped.select(["/api/admin/assets/js/api-management.js"]);
   for (const key of ["frontend.api_management.all_keys", "frontend.api_management.key_status", "frontend.admin.active"])

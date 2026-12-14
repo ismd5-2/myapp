@@ -11,6 +11,7 @@
     window.__adminPageCleanup?.();
     const previousAuth = App.ensureRecentAuth;
     const adminAuth = async options => {
+      if (!options?.sensitive) return previousAuth(options);
       await loadScript("/api/admin/assets/js/admin-operations.js");
       return window.ensureRecentAdminAuth(options);
     };

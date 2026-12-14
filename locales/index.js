@@ -23,6 +23,9 @@ function loadDictionary(lang) {
   dictionary.system_guide.backups.steps += `\n${recovery.backupGuide}`;
   const taskHeader = read(`task-center-header/${lang}.json`);
   dictionary.system_guide.tasks.controls += `\n${taskHeader.controls}`;
+  const { guide, ...studio } = read(`workflow-studio/${lang}.json`);
+  dictionary.core_help.githubCenter.controls += `\n${guide}`;
+  Object.assign(dictionary.workflow_studio, studio);
   return dictionary;
 }
 

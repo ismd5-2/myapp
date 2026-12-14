@@ -15,6 +15,9 @@ const { StringDecoder } = require("string_decoder");
 const mongoose = require("mongoose");
 const { EJSON } = require("bson");
 const logger = require("./logger");
+const AppError = require("./appError");
+const adminPermissions = require("./adminPermissions");
+const audit = require("./audit");
 const {
   FORMAT_VERSION,
   safeBackupId,
@@ -1471,7 +1474,21 @@ const removeOlderThan = (days, options) =>
     })
   );
 const archive = id => operationLock.run("archive", lease => archiveUnlocked(id, { assert: lease.assert }));
+async function download(req, value) {
+  if (!adminPermissions.can(req.user, "backups.download")) throw new AppError(403, "errors.forbidden");
+  const id = safeBackupId(value);
+  if (!id) throw new AppError(404, "admin.backup_not_found");
+  // Persist admission before doing any work on a private archive.
+  await audit.record(
+    req,
+    { action: "backup.download", resource: "backup", target: id, metadata: { outcome: "admitted" } },
+    { strict: true }
+  );
+  return archive(id);
+}
+
 module.exports = {
+  download,
   search,
   create,
   withCreateLease,

@@ -24,7 +24,11 @@ async function sessionFor(req) {
   return AuthSession.findOne({ _id: req.authSessionId, user: req.user._id, ...active() }).lean();
 }
 
-async function bind(req, device, session) {
+async function bind(req, device, session, verifiedAt = null) {
+  // Only an explicit password/passkey check can renew credential freshness.
+  // Rebinding an existing cookie must leave the credential timestamps alone.
+  const update = { adminDevice: device._id, adminActionAt: null };
+  if (verifiedAt) update.reauthenticatedAt = verifiedAt;
   const result = await AuthSession.updateOne(
     {
       _id: session._id,
@@ -33,12 +37,12 @@ async function bind(req, device, session) {
       $or: [{ adminDevice: session.adminDevice || null }, { adminDevice: device._id }],
       adminTrustVersion: session.adminTrustVersion === undefined ? { $exists: false } : session.adminTrustVersion
     },
-    { $set: { adminDevice: device._id, adminActionAt: null } }
+    { $set: update }
   );
   return result.matchedCount === 1;
 }
 
-async function trust(req, res, expectedVersion = null) {
+async function trust(req, res, expectedVersion = null, verifiedAt = null) {
   assertAdmin(req);
   const session = await sessionFor(req);
   if (!session) throw new AppError(401, "errors.invalid_token");
@@ -53,7 +57,7 @@ async function trust(req, res, expectedVersion = null) {
     userAgent: String(req.get?.("user-agent") || "").slice(0, 1000),
     ip: String(req.ip || "").slice(0, 160)
   });
-  if (!(await bind(req, device, session))) {
+  if (!(await bind(req, device, session, verifiedAt))) {
     const current = await sessionFor(req);
     const accepted =
       current &&
@@ -129,7 +133,10 @@ async function revokeAll(userId) {
   // Retained sessions must verify again too, including the session changing a password.
   await AuthSession.updateMany(
     { user: userId },
-    { $set: { credentialVerifiedAt: null, adminActionAt: null }, $inc: { adminTrustVersion: 1 } }
+    {
+      $set: { credentialVerifiedAt: null, reauthenticatedAt: null, adminActionAt: null },
+      $inc: { adminTrustVersion: 1 }
+    }
   );
   require("./realtime").invalidateAdminAccess(String(userId));
 }

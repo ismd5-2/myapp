@@ -1,6 +1,22 @@
-## MCP Server · 1.112.0 · 14/12/2026
+## MCP Server · 1.114.0 · 15/12/2026
 
 Mã nguồn có bốn công cụ đọc. Ứng dụng cũ không nhận thêm quyền. Nhóm tác vụ gắn với từng ID và nguồn, trả kết quả khi toàn bộ nhóm còn hợp lệ. Quản trị hỗ trợ cấu hình mẫu, xem thử, lịch sử đã lọc, hạn mức và tạm dừng từng ứng dụng. Lab dùng MongoDB tách riêng, SDK và Chromium với dữ liệu mẫu. Xem [hướng dẫn MCP](MCP_SERVER.md) để xác nhận đúng bản trên môi trường đích.
+
+## Bảo vệ tab Code Editor · 1.112.4 · 15/12/2026
+
+Xử lý xung đột chỉ cập nhật tab của tệp đã chọn. Khi có thay đổi trong lúc chờ, giữ nguyên nội dung, tạm dừng tự lưu và mở so sánh. Bài kiểm tra trình duyệt sử dụng năm tab, nguồn thử tạm và máy chủ ứng dụng với MongoDB riêng.
+
+## CI/CD trên điện thoại · 1.112.2 · 15/12/2026
+
+Bản vá sửa vùng chạm ở trình thiết kế và quyền đọc danh sách migration trong bốn bài diễn tập GHCR. Hai lần dựng trước đã đẩy ảnh lên và kiểm tra cache thành công nhưng lỗi tại kiểm tra khôi phục. Xác minh lại bằng lần dựng cho đúng commit trên main.
+
+## Kiểm soát thao tác quản trị · 1.112.1 · 14/12/2026
+
+Thay đổi phạm vi cấp vai trò, chủ sở hữu khóa API, quyền tải sao lưu, xác thực thao tác tiện ích và xử lý dữ liệu xác minh email. Kiểm thử hồi quy chính nằm trong `test/unit/admin-credential-policy.test.js` và `test/integration/admin-credential-policy-mongo.test.js`. Chờ duyệt PR. Chưa triển khai.
+
+## CI/CD · 1.112.0 · 14/12/2026
+
+Đã bổ sung bộ chọn kiểm thử unit với kiểm tra commit, khóa gửi trùng và định danh lượt chạy. Trình dựng ảnh GHCR dùng Ubuntu 24.04 trên GitHub. Kết quả triển khai từ mã nguồn và chứng nhận ảnh được theo dõi riêng. Xem [hướng dẫn](WORKFLOW_STUDIO.md).
 
 ## Quản lý CI/CD · 1.111.0 · 14/12/2026
 

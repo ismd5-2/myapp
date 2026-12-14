@@ -1446,6 +1446,17 @@
           cell(row, identity).dataset.tableExport = item.id;
           cell(row, formatted(item.createdAt)).dataset.tableExport = item.createdAt || "";
           cell(row, formatBytes(item.sizeBytes)).dataset.tableExport = String(item.sizeBytes ?? "");
+          const downloadArchive = async () => {
+            try {
+              if (!(await App.ensureRecentAuth()) || !active() || !row.isConnected) return;
+              const link = document.createElement("a");
+              link.href = "/api/admin/backups/" + encodeURIComponent(item.id) + "/download";
+              link.download = "";
+              link.click();
+            } catch (error) {
+              if (active()) note(error.message, true);
+            }
+          };
           let actions;
           actions = App.actionMenu(
             [
@@ -1532,11 +1543,10 @@
                   }
                 }
               },
-              {
-                readOnly: true,
+              hasGrant("backups.download") && {
+                grant: "backups.download",
                 label: App.t("addons.public_note_download"),
-                href: "/api/admin/backups/" + encodeURIComponent(item.id) + "/download",
-                download: true
+                action: downloadArchive
               },
               { divider: true },
               archiveBlock?.verifyId && {
@@ -1598,10 +1608,11 @@
           );
 
           const actionCell = node("div", "", "d-flex flex-wrap align-items-center gap-2");
-          const download = node("a", App.t("addons.public_note_download"), "btn btn-sm btn-light-primary");
-          download.href = "/api/admin/backups/" + encodeURIComponent(item.id) + "/download";
-          download.setAttribute("download", "");
-          actionCell.append(download, actions);
+          if (hasGrant("backups.download"))
+            actionCell.append(
+              button(App.t("addons.public_note_download"), downloadArchive, "btn btn-sm btn-light-primary")
+            );
+          actionCell.append(actions);
           cell(row, actionCell);
           target.append(row);
         }

@@ -52,10 +52,11 @@ test("auth CAPTCHA supports reCAPTCHA v2/v3 and Cloudflare Turnstile while socia
   );
   assert.doesNotMatch(socialHandler, /captchaToken\(/);
 
-  const socialRoute = router.slice(
-    router.indexOf('router.post("/social/:provider/start"'),
-    router.indexOf('router.post(\n  "/social/:provider/link"')
-  );
+  const start = router.search(/router\.post\(\s*"\/social\/:provider\/start"/);
+  const link = router.search(/router\.post\(\s*"\/social\/:provider\/link"/);
+  assert.ok(start >= 0 && link > start, "expected the social start route before the link route");
+  const socialRoute = router.slice(start, link);
+  assert.match(socialRoute, /services\.socialLogin\.start\(/);
   assert.doesNotMatch(socialRoute, /loginCaptcha\.verify|captchaToken/);
 
   assert.match(admin, /Google reCAPTCHA v2 Checkbox/);

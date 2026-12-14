@@ -65,10 +65,11 @@ function rateLimit({
   store = STORE_MODE,
   failClosed = false,
   managed = false,
-  optional = false
+  optional = false,
+  exemptAdmin = true
 } = {}) {
   return (req, res, next) => {
-    if (req.user?.role === "admin" && req.authSessionId && !req.apiKeyId) {
+    if (exemptAdmin && req.user?.role === "admin" && req.authSessionId && !req.apiKeyId) {
       const path = (req.originalUrl || req.path || "").split("?", 1)[0];
       if (!ADMIN_AUTH_PATHS.some(pattern => pattern.test(path))) return next();
     }

@@ -95,6 +95,11 @@
           }
           capabilityApproval = diff.fingerprint;
         }
+        if (!(await App.ensureRecentAuth()) || !button.isConnected) {
+          button.disabled = false;
+          button.textContent = old;
+          return;
+        }
         await request("/examples/" + encodeURIComponent(item.id) + "/install", {
           method: "POST",
           body: { capabilityApproval }
@@ -118,6 +123,10 @@
       const desired = toggle.checked;
       toggle.disabled = true;
       try {
+        if (!(await App.ensureRecentAuth()) || !toggle.isConnected) {
+          toggle.checked = !desired;
+          return;
+        }
         const path =
           item.kind === "group"
             ? "/examples/" + encodeURIComponent(item.id) + "/enabled"

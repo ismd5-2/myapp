@@ -26,3 +26,9 @@ Khởi động môi trường, chạm vào terminal và chạy `nano path/to/fil
 ### Xem trước trực tiếp
 
 Khi máy chủ đã bật tính năng, mở **Xem trước trực tiếp**, chờ sẵn sàng rồi bấm **Mở bản xem trước**. Cửa sổ riêng tự tải trang sau khi bản nháp đã lưu được đồng bộ. Dùng dữ liệu thử trong phiên. Bấm **Áp dụng Docker** khi đã xem xong để kiểm thử bản nháp trước khi phát hành công khai. [Chi tiết vận hành](docs/CODE_EDITOR_PUBLISH.md#xem-trước-riêng)
+
+### Bảo vệ tab khi giải quyết xung đột
+
+**Dùng bản hệ thống** chỉ thay tệp đã chọn. Tab khác vẫn giữ nội dung, vị trí con trỏ và các bước hoàn tác. Nếu có chỉnh sửa chưa lưu, bấm **Tải bản đang chỉnh** trong khung so sánh và kiểm tra bản sao trước khi nạp lại. Khi gõ trong lúc chờ, bản đã lưu trên máy chủ có thể đã thay đổi. Kiểm tra lại rồi bật tự lưu nếu cần.
+
+**Use deployed** replaces just the selected file. For unsaved or concurrent edits, use **Download my edits** in the comparison, verify your copy, and check the saved version before reloading or enabling autosave again. If the file was removed upstream, only its unmodified tab closes.

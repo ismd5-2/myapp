@@ -90,6 +90,7 @@ router.post("/action/verify", async (req, res) => {
   res.apiSuccess({ recent: true });
 });
 async function complete(req, res, method) {
+  const verifiedAt = new Date();
   const receipt = await audit.record(req, {
     action: "admin.device_trusted",
     resource: "auth",
@@ -97,7 +98,8 @@ async function complete(req, res, method) {
     after: { method }
   });
   if (!receipt) throw new AppError(503, "errors.service_unavailable");
-  if (!(await trust.trust(req, res, req.adminVerificationVersion))) throw new AppError(403, "admin_device.required");
+  if (!(await trust.trust(req, res, req.adminVerificationVersion, verifiedAt)))
+    throw new AppError(403, "admin_device.required");
   res.apiSuccess({ verified: true });
 }
 router.post("/password", async (req, res) => {

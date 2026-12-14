@@ -1,6 +1,22 @@
-## Nghiệm thu MCP Server · 1.112.0 · 14/12/2026
+## Nghiệm thu MCP Server · 1.114.0 · 15/12/2026
 
 Đối chiếu SHA và bốn phạm vi OAuth trên bản đã triển khai. Kiểm tra đăng ký cũ chỉ còn đúng công cụ đã cấp. Với tài khoản thử được phép, đối chiếu xem thử với kết quả thực, thử hạn mức, tạm dừng và xin cấp lại. Chỉ kiểm thử nhóm bằng tác vụ mẫu. Xem [quy trình](MCP_SERVER.md).
+
+## Code Editor · 1.112.4 · 15/12/2026
+
+Nghiệm thu tab chưa lưu, hủy thao tác, tệp bị xóa ở nguồn và gõ trong lúc chờ phản hồi. Tiếp theo là đồng nhất tìm kiếm và thay thế, bảo đảm tính toàn vẹn khi ghi nhiều tệp, sau đó khôi phục phiên và nâng cấp giao diện.
+
+## Nghiệm thu CI/CD · 1.112.2 · 15/12/2026
+
+Kiểm tra thao tác chạm và quay lại trường đang nhập trên thiết bị thật. Theo dõi riêng kết quả diễn tập cùng digest và giữa các digest. Chỉ xác nhận bước thứ hai khi có ảnh trước đã kiểm định và bằng chứng tương ứng.
+
+## Nghiệm thu quyền quản trị · 1.112.1 · 14/12/2026
+
+Đối chiếu kết quả kiểm thử với SHA của PR trước khi duyệt. Khi có lịch nâng cấp, xác nhận danh sách vai trò cần tải bản sao, quy trình tự cấp khóa của chủ tài khoản và khả năng xác thực lại của người vận hành theo [hướng dẫn nâng cấp](../DEPLOYMENT.md).
+
+## CI/CD · 1.112.0 · 14/12/2026
+
+Đối chiếu các ca chọn tệp, chọn tên bài, đổi SHA và nhấn đúp trong [Quản lý CI/CD](WORKFLOW_STUDIO.md). Kiểm tra trên thiết bị thật, theo dõi dung lượng máy dựng GHCR, xác nhận digest và trạng thái khôi phục trước khi dùng ảnh.
 
 ## Nghiệm thu CI/CD · 1.111.0 · 14/12/2026
 

@@ -1,8 +1,16 @@
 const AuthSession = require("../models/AuthSession");
 const AppError = require("../services/appError");
+
+function isRecent(session, now = Date.now()) {
+  // Neither session creation nor device enrollment proves a fresh credential.
+  const verified = session?.reauthenticatedAt ?? session?.credentialVerifiedAt;
+  if (!verified) return false;
+  const age = now - new Date(verified).getTime();
+  return age >= 0 && age < 5 * 60 * 1000;
+}
+
 module.exports = async (req, res, next) => {
   try {
-    if (req.adminAccessVerified) return next();
     const session =
       req.authSessionId &&
       (await AuthSession.findOne({
@@ -11,12 +19,12 @@ module.exports = async (req, res, next) => {
         revokedAt: null,
         expiresAt: { $gt: new Date() }
       })
-        .select("createdAt reauthenticatedAt")
+        .select("credentialVerifiedAt reauthenticatedAt")
         .lean());
-    const at = session && new Date(session.reauthenticatedAt || session.createdAt).getTime();
-    if (!at || Date.now() - at > 5 * 60 * 1000) throw new AppError(403, "auth.reauthentication_required");
+    if (!isRecent(session)) throw new AppError(403, "auth.reauthentication_required");
     next();
   } catch (error) {
     next(error);
   }
 };
+module.exports.isRecent = isRecent;

@@ -5,7 +5,8 @@ set +x
 umask 077
 die() { printf 'Legacy GHCR pull BLOCKED: %s\n' "$1" >&2; exit 1; }
 [[ $# == 0 ]] || die arguments_rejected
-[[ "$(hostname -s)" == "${ISMD5_BUILDER_HOST:-quangpro}" && "$(id -un)" == ismd5-builder ]] || die dedicated_lab_builder_required
+source "$(dirname "${BASH_SOURCE[0]}")/ghcr-hosted-builder.sh"
+[[ "$(hostname -s)" == "${ISMD5_BUILDER_HOST:-quangpro}" && "$(id -un)" == ismd5-builder ]] || ghcr_hosted_builder || die dedicated_lab_builder_required
 source "$(dirname "${BASH_SOURCE[0]}")/ghcr-rollback-source.sh"
 [[ "${GITHUB_REPOSITORY_ID:-}" =~ ^[1-9][0-9]{0,15}$ &&
    "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_SHA:-}" =~ ^[a-f0-9]{40}$ &&

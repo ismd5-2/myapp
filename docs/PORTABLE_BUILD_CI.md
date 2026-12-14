@@ -1,3 +1,9 @@
+## Máy dựng ảnh GitHub Ubuntu 24.04 · 1.112.0
+
+`portable-build-ghcr.yml` dùng máy ảo GitHub riêng cho từng lượt, không đòi runner cũ hay tài khoản SSH của máy chủ. Trình dựng xác minh lại main, nguồn workflow, Linux X64, tài khoản runner, Docker, Buildx và dung lượng. Bản main mới từ luồng phát hành tự động thay lượt dựng cũ trong cùng nhóm. Lượt thủ công không ngắt lượt đang chạy. Các bước dựng ảnh chỉ có quyền đọc mã và ghi package.
+
+Vẫn phải xác minh digest, revision, nguồn, cache trên builder mới và diễn tập khôi phục. Nếu chưa có ảnh nền đáng tin cậy, có thể tạo ảnh đầu tiên nhưng không cấp chứng nhận khôi phục chéo. Không dùng PAT của Production. Các hướng dẫn đăng ký runner tự quản dưới đây thuộc kiến trúc cũ. Không dùng để cài runner trên VPS ứng dụng.
+
 ## GHCR cho repo public và private · 1.109.0
 
 Dùng [cấu hình GitHub App và Actions](ISMD5_REPOSITORY.md) để chọn nguồn, xác định image theo repo hiện tại, đặt cặp SHA/digest để kiểm tra rollback và chọn kênh lưu minh chứng theo visibility. Lần build đầu chưa có cặp rollback không cấp chứng nhận để triển khai.

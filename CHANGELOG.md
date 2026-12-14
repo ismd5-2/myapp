@@ -1,8 +1,40 @@
-## 1.112.0 — 2026-12-14
+## 1.114.0 — 2026-12-15
 
 - MCP Server bổ sung `task_watchlist` để theo dõi từ 2 đến 5 tác vụ cố định và `system_version` để đối chiếu phiên bản đang phục vụ. Mỗi ứng dụng vẫn chỉ có một công cụ đọc. Đăng ký cũ giữ nguyên quyền.
 - Trong **Chi tiết và kiểm tra**, sao chép thông số OAuth và mẫu gọi, xem thử kết quả bằng phiên quản trị hoặc xem lịch sử đã lọc khi có quyền nhật ký.
 - Đặt từ 1 đến 30 lượt gọi mỗi phút khi đăng ký. Có thể tạm dừng riêng một ứng dụng và cho phép xin quyền lại. Mã truy cập cũ luôn mất hiệu lực sau khi tạm dừng. Xem [hướng dẫn](docs/MCP_SERVER.md).
+
+## 1.113.0 — 2026-12-15
+
+- Sắp lại Quản lý CI/CD trên điện thoại, ưu tiên các workflow thường dùng. Bản làm việc trống có hướng dẫn đồng bộ Code Editor hoặc xem danh sách trên GitHub.
+- Thêm Chỉnh nhanh để chọn job, đặt số phút, xem cấu hình và so sánh bản nháp. Có thể tìm job trực tiếp trên sơ đồ.
+- Lọc lần chạy theo workflow, trạng thái, SHA hoặc mã yêu cầu. Xem tiến độ, nhật ký từng bước và tìm lỗi ngay trong CI/CD. Có liên kết đến đúng tác vụ và lần thử trên GitHub.
+- Bổ sung bản dịch tiếng Việt và tiếng Anh, kiểm tra bố cục và thao tác chạm ở cả hai ngôn ngữ.
+
+## 1.112.4 — 2026-12-15
+
+- Code Editor giữ các tab khác khi chọn bản hệ thống cho một xung đột. Khi có thay đổi chưa lưu, màn hình so sánh cho phép tải bản đang chỉnh. Nút lấy bản hệ thống kiểm tra lại phiên bản trước khi ghi.
+
+## 1.112.3 — 2026-12-15
+
+- Sửa lỗi trang Quản lý CI/CD hiển thị `workflow_studio.*` thay cho nhãn, hướng dẫn và nút thao tác. Trang Admin nạp đủ bản dịch khi mở trực tiếp và khi chuyển trang trong ứng dụng.
+
+## 1.112.2 — 2026-12-15
+
+- Tăng vùng chạm khi chỉnh workflow trên điện thoại. Kiểm tra bản đang nhập khi bàn phím thu hẹp màn hình và khi quay lại sau lúc mất mạng.
+- Sửa lỗi `EACCES` khi bộ kiểm tra khôi phục GHCR chạy bằng tài khoản khác với runner. Chỉ cho phép đọc danh sách mã và hàm băm migration trong thư mục thử nghiệm riêng.
+
+## 1.112.1 — 2026-12-14
+
+- Tạo, sửa và gán vai trò yêu cầu xác thực gần đây. Người quản trị chỉ được cấp quyền mình đang có, không được tự gán hoặc sửa vai trò đang dùng.
+- Chỉ chủ tài khoản được tạo và xoay khóa API của mình. Người dùng cần xác thực gần đây khi tạo hoặc xoay khóa, duyệt gói, cài đặt, bật/tắt, quay lui hoặc gỡ tiện ích.
+- Tách quyền tải bản sao lưu thành `backups.download`. Ghi nhật ký trước khi tạo tệp tải và giới hạn ba lượt mỗi phút cho mỗi tài khoản, kể cả quản trị viên.
+- Thiết bị đã tin cậy vẫn cần bằng chứng xác thực trong vòng năm phút cho thao tác có yêu cầu này. Trang xác minh email kiểm tra định dạng mã và mã hóa dữ liệu nhúng trong script.
+
+## 1.112.0 — 2026-12-14
+
+- Thêm **Kiểm thử** trong Quản lý CI/CD. Admin chọn riêng tối đa tám tệp unit hoặc một bài theo tên, xác nhận SHA và theo dõi mã yêu cầu. Giữ nguyên CI bắt buộc, Full CI thủ công và chính sách loại trừ Android.
+- Chuyển dựng ảnh GHCR sang máy ảo GitHub Ubuntu 24.04. Giữ kiểm tra nguồn main, digest, cache, quyền và các bước khôi phục. Xem [vận hành CI/CD](docs/WORKFLOW_STUDIO.md).
 
 ## 1.111.0 — 2026-12-14
 

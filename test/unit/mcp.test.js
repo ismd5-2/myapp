@@ -99,7 +99,7 @@ test("MCP authorization records cannot be queried, edited or exported via the ge
 test("MCP version describes only the release, including an unknown SHA or editor source", async t => {
   const identity = require("../../services/releaseIdentity");
   const release = t.mock.method(identity, "current", () => ({
-    coreVersion: "1.112.0",
+    coreVersion: "1.114.0",
     releaseSha: "",
     environment: "test",
     privateKey: "hidden"
@@ -109,14 +109,14 @@ test("MCP version describes only the release, including an unknown SHA or editor
   assert.equal(await catalog.read(roles(["mcp.write", "tasks.read"]), client, {}), null);
   assert.equal(await catalog.read(user, client, { path: "unused" }), null);
   assert.deepEqual(await catalog.read(user, client, {}), {
-    coreVersion: "1.112.0",
+    coreVersion: "1.114.0",
     releaseSha: null,
     environment: "test",
     sourceModified: false
   });
   const sha = "ab".repeat(20);
   release.mock.mockImplementation(() => ({
-    coreVersion: "1.112.0",
+    coreVersion: "1.114.0",
     releaseSha: sha,
     environment: "production",
     source: "editor",
@@ -124,7 +124,7 @@ test("MCP version describes only the release, including an unknown SHA or editor
     gitBaseSha: "hidden"
   }));
   assert.deepEqual(await catalog.read(user, client, {}), {
-    coreVersion: "1.112.0",
+    coreVersion: "1.114.0",
     releaseSha: sha,
     environment: "production",
     sourceModified: true

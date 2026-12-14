@@ -39,6 +39,10 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
   const node = (tag, label = "", cls = "") => {
     const el = document.createElement(tag);
     el.className = cls;
+    if (["a", "button", "summary", "select", "input", "textarea"].includes(tag)) {
+      el.style.minHeight = "44px";
+      el.style.minWidth = "44px";
+    }
     el.textContent = label;
     return el;
   };
@@ -57,25 +61,83 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       t("editor"),
       "/admin?tab=core&coreTab=codeEditor" + (state.path ? "&ciFile=" + encodeURIComponent(state.path) : "")
     );
-  const status = s => App.t(["frontend", "task_center_v2", "status_" + s].join("."));
+  const status = s => App.t(`frontend.task_center_v2.status_${s}`);
   const formatPath = s => (s?.startsWith(prefix) ? s.slice(prefix.length) : "");
-  const head = row(),
-    nav = node("nav", "", "nav nav-line-tabs flex-wrap mb-4"),
-    space = node("div", "", "min-w-0"),
-    feedback = node("div", "", "text-muted fs-7 my-2");
+  const icons = {
+    files: "M3 5h7l2 3h9v12H3z M3 10h18",
+    design: "M4 20l5-1L21 7l-4-4L5 15z M14 6l4 4",
+    tests: "M8 3h8M10 3v6L4 19q-1 2 2 2h12q3 0 2-2L14 9V3M8 14h8",
+    runs: "M4 4v16l16-8z",
+    overview: "M4 4v16h17M8 15v-4M13 15V6M18 15V9",
+    releases: "M12 3v13m-6-7l6-6 6 6M4 15v6h16v-6",
+    graph: "M3 3h6v6H3zM15 15h6v6h-6zM9 6h6v6h3v3M6 9v9h9",
+    form: "M3 6h18M3 12h18M3 18h18M7 4v4M16 10v4M9 16v4",
+    yaml: "M7 6l-5 6 5 6M17 6l5 6-5 6M14 3l-4 18",
+    simulate: "M8 5l10 7-10 7z",
+    review: "M4 7h16l-4-4M20 17H4l4 4",
+    go: "M9 5l7 7-7 7"
+  };
+  function icon(key, size = 18) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    for (const [k, v] of Object.entries({
+      width: size,
+      height: size,
+      viewBox: "0 0 24 24",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": 1.8,
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+      "aria-hidden": "true",
+      class: "ci-icon"
+    }))
+      svg.setAttribute(k, v);
+    const stroke = document.createElementNS(svg.namespaceURI, "path");
+    stroke.setAttribute("d", icons[key]);
+    svg.append(stroke);
+    return svg;
+  }
+  const sheet = node("link");
+  sheet.rel = "stylesheet";
+  sheet.href = "/api/admin/assets/css/workflow-studio.css?v=" + encodeURIComponent(catalog.runtimeSha || "dev");
+  const head = node("header", "", "ci-head"),
+    brand = node("span", "", "ci-brand"),
+    id = node("div", "", "ci-id");
+  const versions = node("div", "", "ci-versions"),
+    nav = node("nav", "", "ci-tabs"),
+    space = node("div", "", "ci-space"),
+    feedback = node("div", "", "ci-note");
+  nav.setAttribute("aria-label", t("title"));
   feedback.setAttribute("role", "status");
-  head.append(
-    node("h3", t("title"), "mb-0 me-auto"),
-    tag(catalog.repository),
-    tag(catalog.baseSha?.slice(0, 10) || "—", "info")
-  );
-  host.replaceChildren(
-    head,
-    muted(t("source", { runtime: catalog.runtimeSha?.slice(0, 10) || "—" })),
-    nav,
-    feedback,
-    space
-  );
+  brand.append(icon("graph", 25));
+  id.append(node("strong", t("title")), node("small", catalog.repository));
+  head.append(brand, id);
+  function updateVersions() {
+    const row = node("span", t("workspace_label"));
+    row.append(node("code", catalog.baseSha?.slice(0, 10) || "—"));
+    versions.replaceChildren(node("span", t("source", { runtime: catalog.runtimeSha?.slice(0, 10) || "—" })));
+    if (catalog.baseSha && catalog.runtimeSha !== catalog.baseSha) versions.append(row);
+  }
+  updateVersions();
+  host.classList.add("qci");
+  host.replaceChildren(sheet, head, versions, nav, feedback, space);
+  const searchBox = (key, value = "") => {
+    const input = node("input", "", "form-control ci-search");
+    input.type = "search";
+    input.value = value;
+    input.placeholder = t(key);
+    input.setAttribute("aria-label", t(key));
+    input.maxLength = 150;
+    return input;
+  };
+  const moreTools = (label, ...controls) => {
+    const wrapper = node("details", "", "mb-2");
+    const controlsRow = node("div", "", "ci-tools");
+    controlsRow.append(...controls);
+    wrapper.append(node("summary", t(label), "fw-semibold"), controlsRow);
+    return wrapper;
+  };
+
   let refreshTimer,
     live,
     drag = -1,
@@ -83,6 +145,7 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     queuedRefresh = false;
   const run = async fn => {
     if (!active() || state.busy) return;
+    if (state.tab === "runs") ++epoch;
     state.busy = true;
     host.setAttribute("aria-busy", "true");
     space.inert = true;
@@ -110,16 +173,19 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     const b = node("button", name, "btn btn-sm btn-" + kind + " text-wrap");
     b.type = "button";
     b.disabled = disabled;
-    b.style.minHeight = "44px";
     b.onclick = () => run(fn);
     return b;
   };
   function tabs(target, keys, current, choose) {
     target.replaceChildren();
     for (const key of keys) {
-      const b = button(t(key), () => choose(key), "link");
-      b.className =
-        "nav-link px-3 py-2 border-0 bg-transparent" + (current === key ? " active fw-bold text-primary" : "");
+      const b = button(
+        t(key),
+        () => (target === nav && key === "runs" ? chooseScope("all_runs") : choose(key)),
+        "link"
+      );
+      b.className = "ci-tab";
+      if (target === nav) b.prepend(icon(key));
       b.dataset.ciTab = key;
       if (key === current) b.setAttribute("aria-current", "page");
       target.append(b);
@@ -178,7 +244,8 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     if (model.issues.length) state.mode = "yaml";
     renderDesigner();
   }
-  async function openFile(path) {
+  async function openFile(path, quick = false) {
+    if (state.path === path && dirty()) return show("design");
     if (!catalog.files.some(file => file.path === path) || !(await confirmDiscard())) return;
     const file = await api(base + "/file?" + new URLSearchParams({ path }));
     const model = await inspect(file.content);
@@ -194,9 +261,11 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       undo: [],
       redo: [],
       unsaved: false,
-      mode: model.issues.length ? "yaml" : "graph"
+      mode: model.issues.length ? "yaml" : quick ? "form" : "graph",
+      quick
     });
     await show("design");
+    if (active()) host.scrollIntoView({ block: "start" });
   }
   async function githubFiles(page = 1) {
     const data = await api("/api/admin/system/updates/github?kind=workflows&page=" + page);
@@ -271,16 +340,137 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     );
     space.append(paging);
   }
+  const primaryFiles = new Map([
+    ["deploy.yml", "Deploy Production"],
+    ["ci.yml", "CI"],
+    ["full-ci.yml", "Full CI"],
+    ["quangpro-lab-ci.yml", "Lab CI"],
+    ["portable-build-ghcr.yml", "Build GHCR"],
+    ["ci-selected.yml", t("tests")]
+  ]);
+  const isActive = task =>
+    !task.isTerminal && ["running", "queued", "waiting", "retrying", "blocked", "scheduled"].includes(task.status);
+  const hasError = task => ["failed", "timed_out", "interrupted"].includes(task.status);
+  const monitor = {
+    scope: "all_runs",
+    query: "",
+    file: "",
+    rows: [],
+    next: "",
+    expanded: new Map(),
+    logQuery: "",
+    errorsOnly: false
+  };
+  const chooseScope = (scope, file = "", query = "") => {
+    Object.assign(monitor, { scope, query, file, rows: [], next: "", paged: false });
+    state.task = "";
+    return show("runs");
+  };
+  const subset = (rows, key) =>
+    key === "active_runs" ? rows.filter(isActive) : key === "bad_runs" ? rows.filter(hasError) : rows;
+  function activity(rows, scope, choose) {
+    const meters = node("div", "", "ci-activity");
+    for (const key of ["all_runs", "active_runs", "bad_runs"]) {
+      const b = button("", () => choose(key));
+      b.className = "ci-inline ci-meter";
+      b.dataset.scope = key;
+      if (scope) b.setAttribute("aria-pressed", String(scope === key));
+      b.append(node("strong", String(subset(rows, key).length)), node("span", t(key)));
+      meters.append(b);
+    }
+    return meters;
+  }
+  const runPage = cursor => {
+    const q = new URLSearchParams({ limit: "20", taskGroup: "github" });
+    if (cursor) q.set("cursor", cursor);
+    return api(tasks + "/list?" + q);
+  };
+  async function refreshWorkspace(sync = false) {
+    if (dirty()) throw Error(t("save_workspace"));
+    if (sync) {
+      if (!writable || !has("layout.code") || !(await App.confirm(t("sync_prompt"))) || !active()) return;
+      if (!(await App.ensureRecentAuth({ signal: ctrl.signal })) || !active()) return;
+    }
+    const fresh = await api(base + "/workflows");
+    if (!active()) return;
+    if (
+      fresh.repositoryId !== catalog.repositoryId ||
+      fresh.generation !== catalog.generation ||
+      fresh.level !== catalog.level ||
+      fresh.runtimeSha !== catalog.runtimeSha
+    )
+      throw Error(t("changed"));
+    let snapshot = fresh,
+      message = "";
+    if (sync) {
+      feedback.textContent = t("sync_wait");
+      const result = await api(base + "/sync", {});
+      if (!active()) return;
+      snapshot = await api(base + "/workflows");
+      if (!active()) return;
+      if (
+        snapshot.repositoryId !== catalog.repositoryId ||
+        snapshot.generation !== catalog.generation ||
+        snapshot.level !== catalog.level ||
+        snapshot.runtimeSha !== catalog.runtimeSha
+      )
+        throw Error(t("changed"));
+      const conflicts = result.conflicts?.length || 0;
+      message = conflicts ? t("sync_conflicts", { count: conflicts }) : t("sync_done", { count: result.updated });
+    }
+    Object.assign(catalog, snapshot);
+    Object.assign(state, { path: "", model: null, query: "", page: 0, text: "", saved: "", unsaved: false });
+    updateVersions();
+    await show("files");
+    feedback.textContent = message;
+  }
   function renderFiles() {
     space.replaceChildren();
-    const top = row(),
-      [group, search] = input(t("filter"), state.query);
-    search.type = "search";
+    const remote = button(t("live_files"), () => githubFiles());
+    const sync = () => {
+      const b = button(t("sync_now"), () => refreshWorkspace(true), "primary");
+      b.dataset.ciSync = "";
+      b.disabled = dirty();
+      return b;
+    };
+    const canSync = writable && has("layout.code");
+    const refresh = button(t("refresh"), () => refreshWorkspace(), "light-primary", dirty());
+    const summary = node("div");
+    if (has("tasks.read") || has("*")) {
+      runPage()
+        .then(data => {
+          if (!active() || !summary.isConnected || state.tab !== "files") return;
+          const rows = data.items.filter(matches);
+          if (rows.length)
+            summary.append(
+              node("div", t("recent_activity"), "ci-sub mt-2"),
+              activity(rows, "", key => chooseScope(key))
+            );
+        })
+        .catch(() => {
+          /* Recent activity is optional while editing a local draft. */
+        });
+    }
+    if (state.path && dirty()) space.append(button(t("keep_draft"), () => show("design"), "primary"));
+    if (!catalog.files.length) {
+      const empty = node("section", "", "ci-empty");
+      empty.append(icon("graph", 32), node("strong", t("sync_empty")), node("p", t(canSync ? "sync_help" : "sync")));
+      if (canSync) empty.append(sync());
+      empty.append(remote);
+      const bar = node("div", "", "ci-tools");
+      bar.append(editorLink(), refresh);
+      space.append(empty, bar, summary);
+      return;
+    }
+    const search = searchBox("file_search", state.query);
     search.dataset.ciSearch = "";
-    const list = node("div"),
-      paging = row();
+    const list = node("div", "", "ci-files"),
+      paging = node("div", "", "ci-bar ci-pager");
+    const count = node("strong"),
+      header = node("div", "", "ci-bar");
     const enrich = async () => {
       const fresh = await api(base + "/workflows?details=1");
+      if (!active()) return;
       if (
         fresh.repositoryId !== catalog.repositoryId ||
         fresh.generation !== catalog.generation ||
@@ -288,34 +478,28 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       )
         throw Error(t("changed"));
       catalog.files = fresh.files;
+      search.placeholder = t("wildcard");
       draw();
     };
-    top.append(
+    const tools = moreTools(
+      "more_tools",
       button(t("index"), enrich),
-      button(t("live_files"), () => githubFiles()),
+      remote,
       editorLink(),
-      button(t("refresh"), async () => {
-        const fresh = await api(base + "/workflows");
-        if (
-          fresh.repositoryId !== catalog.repositoryId ||
-          fresh.generation !== catalog.generation ||
-          fresh.baseSha !== catalog.baseSha
-        )
-          throw Error(t("changed"));
-        catalog.files = fresh.files;
-        draw();
-      })
+      refresh,
+      ...(canSync ? [sync()] : [])
     );
-    space.append(top, muted(t("workspace")), group, list, paging);
-    if (!catalog.files.length) space.append(muted(t("sync")));
-    const priority = ["ci.yml", "full-ci.yml", "quangpro-lab-ci.yml", "deploy.yml", "portable-build-ghcr.yml"];
-    const names = ["CI", "Full CI", "Lab CI", "Deploy Production", "Docker · GHCR"];
+    tools.className = "";
+    header.append(count, tools);
+    space.append(header, search, list, paging, summary);
     function draw() {
+      const priority = [...primaryFiles.keys()];
       const items = catalog.files
         .map(f => {
           const name = pathKey(f.path),
+            alias = primaryFiles.get(name),
             i = priority.indexOf(name);
-          return { ...f, name, label: f.name || names[i] || name, alias: names[i], order: i < 0 ? 10 : i };
+          return { ...f, name, label: f.name || alias || name, alias, order: i < 0 ? 10 : i };
         })
         .filter(f =>
           [f.name, f.label, f.alias, ...(f.events || []), ...(f.runners || [])]
@@ -324,45 +508,76 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
             .includes(state.query.trim().toLowerCase())
         )
         .sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+      count.textContent = t("file_count", { count: items.length });
       list.replaceChildren();
       paging.replaceChildren();
       const max = Math.max(1, Math.ceil(items.length / 10));
       state.page = Math.min(max - 1, state.page);
       for (const f of items.slice(state.page * 10, state.page * 10 + 10)) {
-        const b = button("", () => openFile(f.path), "light");
-        b.classList.add("w-100", "text-start", "mb-2", "text-break");
+        const box = node("article", "", "ci-panel"),
+          b = button("", () => openFile(f.path));
+        b.className = "ci-open";
         b.dataset.ciPath = f.path;
-        b.append(
-          node("span", f.label, "fw-bold"),
-          muted(
-            (f.name === f.label ? "" : f.name + " · ") + t(f.modified ? "modified" : f.tracked ? "tracked" : "draft")
+        const label = node("span");
+        label.append(
+          node("strong", f.label),
+          node(
+            "span",
+            [f.name === f.label ? "" : f.name, t(f.modified ? "modified" : f.tracked ? "tracked" : "draft")]
+              .filter(Boolean)
+              .join(" · "),
+            "ci-sub"
           )
         );
-        if (f.events) b.append(muted([...f.events, ...f.runners].join(" · ")));
-        list.append(b);
+        if (f.events) label.append(node("span", [...f.events, ...f.runners].join(" · "), "ci-sub"));
+        b.append(icon(f.name === "deploy.yml" ? "releases" : "graph"), label, icon("go"));
+        const foot = node("div", "", "ci-foot"),
+          quick = button(t("quick_edit"), () => openFile(f.path, true));
+        quick.dataset.ciQuick = f.path;
+        quick.className = "ci-inline";
+        if (writable) foot.append(quick);
+        if (has("tasks.read") || has("*")) {
+          const track = button(t("run_file"), () => chooseScope("all_runs", f.path));
+          track.className = "ci-inline";
+          track.dataset.ciTrack = f.path;
+          foot.append(track);
+        }
+        box.append(b);
+        if (foot.childElementCount) box.append(foot);
+        list.append(box);
       }
-      if (!items.length) list.append(muted(t("empty")));
-      paging.append(
-        button(
-          t("prev"),
-          () => {
-            state.page--;
+      if (!items.length)
+        list.append(
+          muted(t("empty")),
+          button(t("reset_filter"), () => {
+            state.query = search.value = "";
             draw();
-          },
-          "light",
-          state.page === 0
-        ),
-        muted(state.page + 1 + " / " + max + " · " + items.length),
-        button(
-          t("next"),
-          () => {
-            state.page++;
-            draw();
-          },
-          "light",
-          state.page + 1 >= max
-        )
-      );
+          })
+        );
+      if (max > 1)
+        paging.append(
+          button(
+            t("prev"),
+            () => {
+              state.page--;
+              draw();
+              search.scrollIntoView({ block: "nearest" });
+            },
+            "light",
+            state.page === 0
+          ),
+          muted(state.page + 1 + " / " + max),
+          button(
+            t("next"),
+            () => {
+              state.page++;
+              draw();
+              search.scrollIntoView({ block: "nearest" });
+            },
+            "light",
+            state.page + 1 >= max
+          )
+        );
     }
     search.oninput = () => {
       state.query = search.value;
@@ -371,6 +586,7 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     };
     draw();
   }
+
   function selectJob(job, mode = "form") {
     if (state.unsaved) {
       App.toast(t("apply_first"), true);
@@ -384,21 +600,38 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     const model = state.model;
     const start = row();
     for (const r of model.triggers) start.append(tag([r.event, ...r.branches].join(" · "), "info"));
-    space.append(start, muted(t("graph_hint")));
+    const query = searchBox("jump_job");
+    query.dataset.ciJobSearch = "";
+    const none = muted(t("empty"));
+    none.hidden = true;
+    const layers = [];
+    query.oninput = () => {
+      let found = false;
+      for (const layer of layers) {
+        const jobs = [...layer.querySelectorAll("[data-ci-job]")];
+        for (const job of jobs) job.hidden = !job.textContent.toLowerCase().includes(query.value.toLowerCase().trim());
+        layer.hidden = jobs.every(job => job.hidden);
+        if (!layer.hidden) found = true;
+      }
+      none.hidden = found;
+    };
+    space.append(start, muted(t("graph_hint")), query, none);
     const ready = new Set(),
       pending = new Set(model.jobs);
     let level = 0;
     while (pending.size) {
       const layer = [...pending].filter(j => j.needs.every(id => ready.has(id)));
       if (!layer.length) break;
-      space.append(muted(t("stage", { count: ++level })));
+      const stage = node("div", "", "ci-layer");
+      layers.push(stage);
+      stage.append(node("div", t("stage", { count: ++level }), "ci-layer-label"));
       const group = node("div", "", "d-grid gap-2 mb-3");
       group.style.gridTemplateColumns = "repeat(auto-fit,minmax(min(100%, 230px),1fr))";
       for (const job of layer) {
         pending.delete(job);
         ready.add(job.id);
         const b = button("", () => selectJob(job), "light");
-        b.classList.add("text-start", "text-break", "border");
+        b.className = "ci-job";
         b.dataset.ciJob = job.id;
         if (job.needs.length) b.append(muted(job.needs.join(" + ") + " →"));
         b.append(node("strong", val(job, "name") || job.id, "d-block mb-2 text-break"), tag(job.id));
@@ -412,7 +645,8 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
         if (job.fields.some(f => f.key === "if")) b.append(tag(t("conditional"), "info"));
         group.append(b);
       }
-      space.append(group);
+      stage.append(group);
+      space.append(stage);
     }
     if (model.calls.length) {
       space.append(title(t("calls")));
@@ -443,7 +677,17 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     const existing = item.fields.includes(f);
     const wrapper = node("details", "", "border-bottom py-2");
     const key = f.key;
-    const caption = node("summary", key, "fw-semibold text-break cursor-pointer py-2");
+    const fieldName = {
+      "timeout-minutes": "timeout_label",
+      "runs-on": "runner_label",
+      needs: "needs_label",
+      if: "condition_label"
+    }[key];
+    const caption = node(
+      "summary",
+      typeof fieldName === "string" ? t(fieldName) : key,
+      "fw-semibold text-break cursor-pointer py-2"
+    );
     caption.dataset.ciField = key;
     if (f.kind !== "yaml" && existing)
       caption.append(node("span", "  " + String(f.value).slice(0, 110), "text-muted fw-normal text-break"));
@@ -459,7 +703,7 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     const raw = existing && (f.kind === "yaml" || f.kind === "boolean" || key === "needs" || key === "timeout-minutes");
     const value = existing ? (raw ? state.text.slice(f.start, f.end) : String(f.value)) : "";
     const [group, el] = input(key, value, (raw && f.kind === "yaml") || key === "run" || key === "if");
-    if (key === "timeout-minutes") el.inputMode = "numeric";
+    if (key === "timeout-minutes" && /^\d*$/.test(value)) el.inputMode = "numeric";
     el.readOnly = !writable;
     el.dataset.ciInput = key;
     el.oninput = () => {
@@ -468,6 +712,24 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       mark();
     };
     wrapper.append(group);
+    if (key === "timeout-minutes" && writable && /^\d*$/.test(value)) {
+      const preset = row();
+      for (const n of [5, 10, 15, 20, 30, 45, 60]) {
+        const option = button(
+          String(n),
+          () => {
+            if (el.disabled) throw Error(t("apply_first"));
+            el.value = String(n);
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          "light"
+        );
+        option.dataset.ciMinutes = String(n);
+        option.setAttribute("aria-label", t("minutes", { count: n }));
+        preset.append(option);
+      }
+      wrapper.append(preset);
+    }
     if (key === "cron") {
       const zone = val(item, "timezone") || "UTC";
       const preview = node("div");
@@ -515,7 +777,6 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     const meta = node("details", "", "mb-4 border rounded p-3");
     meta.append(node("summary", t("workflow_fields"), "fw-bold cursor-pointer"));
     for (const f of state.model.fields.filter(f => f.key !== "jobs")) meta.append(fieldEditor(state.model, f));
-    space.append(meta);
     const selector = node("select", "", "form-select mb-3");
     selector.setAttribute("aria-label", t("choose_job"));
     for (const item of state.model.jobs) selector.add(new Option(item.id, item.id, false, item.id === j.id));
@@ -523,7 +784,8 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       selectJob({ id: selector.value });
       selector.value = pick().id;
     };
-    space.append(selector);
+    selector.dataset.ciJobPicker = "";
+    space.append(node("label", t("quick_jobs"), "fw-semibold mb-2"), selector);
     const overview = card(),
       ops = row();
     overview.append(title(j.id));
@@ -532,16 +794,27 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     const fields = j.fields.filter(f => f.key !== "steps");
     for (const key of j.uses ? ["name", "if", "needs"] : ["name", "runs-on", "timeout-minutes", "if", "needs"])
       if (!fields.some(f => f.key === key) && j.area) fields.push({ key, kind: "string" });
-    for (const f of fields) overview.append(fieldEditor(j, f));
+    const frequent = ["timeout-minutes", "runs-on", "if", "needs"];
+    const more = node("details");
+    more.append(node("summary", t("job_options"), "fw-semibold"));
+    for (const key of frequent) {
+      const item = fields.find(f => f.key === key);
+      if (!item) continue;
+      const field = fieldEditor(j, item);
+      if (state.quick && key === "timeout-minutes") field.open = true;
+      overview.append(field);
+    }
+    for (const f of fields.filter(f => !frequent.includes(f.key))) more.append(fieldEditor(j, f));
     if (writable && j.area) {
       ops.append(
         button(t("rename"), () => changeJob("rename")),
         button(t("copy"), () => changeJob("copy")),
         button(t("delete_job"), () => changeJob("delete"), "light-danger")
       );
-      overview.append(ops);
+      more.append(ops);
     }
-    space.append(overview);
+    overview.append(more);
+    space.append(overview, meta);
     const shared = j.shared.find(s => s.prop === "steps")?.jobs || [];
     const transform = async fn => {
       if (state.unsaved) throw Error(t("apply_first"));
@@ -668,6 +941,7 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
         else {
           const details = node("details"),
             summary = node("summary", "", "py-2 cursor-pointer");
+          details.dataset.ciSimulation = item.id;
           summary.append(line);
           details.append(summary);
           for (const step of steps) {
@@ -806,7 +1080,7 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     const summary = card();
     summary.append(title(t("batch")), muted(target.repository + " · " + target.branch + " · " + changes.baseSha));
     for (const file of changes.files)
-      summary.append(muted(file.path + " · " + App.t(["code_editor", "change_" + file.action].join("."))));
+      summary.append(muted(file.path + " · " + App.t(`code_editor.change_${file.action}`)));
     summary.append(muted(t("pr_warning")));
     const go = editorLink();
     go.textContent = t("review_editor");
@@ -817,7 +1091,7 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     if (!active()) return;
     space.replaceChildren();
     mark();
-    const modes = node("nav", "", "nav nav-line-tabs mb-4 flex-wrap"),
+    const modes = node("nav", "", "ci-tabs"),
       tools = row();
     const invalid = state.model.issues.length > 0;
     tabs(modes, invalid ? ["yaml", "review"] : ["graph", "form", "yaml", "simulate", "review"], state.mode, mode => {
@@ -834,9 +1108,16 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       saveButton.dataset.ciSave = "";
       tools.append(saveButton);
     }
-    if (canPush) tools.append(button(t("batch"), reviewBatch, "light-info", invalid || dirty()));
-    if (!dirty()) tools.append(editorLink());
-    space.append(title(formatPath(state.path)), tools, modes);
+    const extra = [];
+    if (canPush) extra.push(button(t("batch"), reviewBatch, "light-info", invalid || dirty()));
+    if (!dirty()) extra.push(editorLink());
+    if (has("tasks.read") || has("*")) extra.push(button(t("run_file"), () => chooseScope("all_runs", state.path)));
+    const heading = node("div", "", "ci-bar");
+    heading.append(title(formatPath(state.path)));
+    if (extra.length) heading.append(moreTools("view_more", ...extra));
+    tools.className = "ci-tools mb-3";
+    modes.setAttribute("aria-label", t("design"));
+    space.append(heading, tools, modes);
     for (const issue of state.model.issues)
       space.append(node("div", t("line", { line: issue.line }) + " · " + t(issue.code), "text-danger text-break py-2"));
     ({ graph, form, yaml: yamlView, simulate, review: preview })[state.mode]();
@@ -857,36 +1138,185 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
             ? "primary"
             : "info"
     );
-  function describe(task) {
-    const c = card(),
-      top = row(),
-      m = task.metadata;
-    top.append(dot(task), node("strong", formatPath(m.workflow) || task.title, "text-break"));
+  function elapsed(start, end, running = false) {
+    const from = Date.parse(start);
+    const to = end ? Date.parse(end) : running ? Date.now() : NaN;
+    if (!Number.isFinite(from) || !Number.isFinite(to) || to < from) return "";
+    const seconds = Math.floor((to - from) / 1000);
+    const pad = n => String(n).padStart(2, "0");
+    return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60].map(pad).join(":");
+  }
+  function describe(task, ci) {
+    const c = node("section", "", "ci-panel ci-run"),
+      m = task.metadata,
+      top = node("div", "", "ci-bar");
+    c.dataset.status = task.status;
+    const filename = formatPath(m.workflow);
+    top.append(node("strong", primaryFiles.get(filename) || filename || task.title), dot(task));
     c.append(
       top,
-      muted("#" + m.runId + " · " + t("attempt", { count: m.runAttempt }) + " · " + (m.sha || "").slice(0, 12))
+      muted("#" + m.runId + " · " + t("attempt", { count: m.runAttempt }) + " · " + (m.sha || "").slice(0, 10))
     );
-    const pct = task.progress;
+    if (filename === "ci-selected.yml") c.append(muted(task.title));
+    const mode = ci?.progress?.mode || task.progressMode;
+    const pct = mode === "indeterminate" ? null : ci?.progress ? ci.progress.percent : task.progress;
+    const total = ci?.progress ? ci.progress.total : task.progressTotal;
+    const done = ci?.progress ? ci.progress.completed : task.progressCompleted;
     if (Number.isFinite(pct) && pct >= 0 && pct <= 100) {
-      const progress = node("progress");
+      const bar = node("div", "", "ci-bar");
+      bar.append(
+        node(
+          "span",
+          total && Number.isFinite(done)
+            ? t((ci?.unit || task.progressUnit) === "jobs" ? "job_done" : "step_done", { done, total })
+            : t("progress"),
+          "ci-sub"
+        ),
+        node("strong", pct + "%")
+      );
+      const progress = node("progress", "", "ci-progress");
       progress.max = 100;
       progress.value = pct;
-      progress.className = "w-100";
       progress.setAttribute("aria-label", t("progress"));
-      c.append(
-        progress,
-        muted(pct + "%" + (task.progressTotal ? " · " + task.progressCompleted + "/" + task.progressTotal : ""))
-      );
+      c.append(bar, progress);
     }
-    if (m.ciCurrentStep) c.append(muted(m.ciCurrentStep));
-    c.append(
-      muted(
-        date(task.startedAt || task.queuedAt) +
-          (m.ciEstimatedAt && !task.isTerminal ? " · " + t("eta") + " " + date(m.ciEstimatedAt) : "")
-      )
-    );
+    const start = ci?.startedAt || task.startedAt;
+    const duration = elapsed(start, task.finishedAt, isActive(task));
+    const eta = ci?.estimatedAt || m.ciEstimatedAt;
+    const times = node("div", "", "ci-time");
+    if (start || task.queuedAt)
+      times.append(node("span", start ? t("start_time") + " " + date(start) : date(task.queuedAt)));
+    if (duration) {
+      const timer = node("span", t("duration") + " " + duration);
+      if (isActive(task) && !task.finishedAt) timer.dataset.ciSince = start;
+      times.append(timer);
+    }
+    if (eta && !task.isTerminal) times.append(node("span", t("eta") + " " + date(eta)));
+    if (times.childElementCount) c.append(times);
+    const current = ci?.currentStep || m.ciCurrentStep;
+    if (current && !task.isTerminal) c.append(node("div", t("active_step") + " · " + current, "ci-summary"));
     return c;
   }
+  const logFailed = job => hasError(job) || job.errors?.length || job.steps?.some(hasError);
+  function stepLog(jobs) {
+    const log = node("section");
+    if (!jobs.length) {
+      log.append(muted(t("waiting_steps")));
+      return log;
+    }
+    const header = node("div", "", "ci-bar"),
+      search = searchBox("steps_search", monitor.logQuery),
+      body = node("div");
+    search.dataset.ciLogSearch = "";
+    const toggle = button("", () => {
+      monitor.errorsOnly = !monitor.errorsOnly;
+      draw();
+    });
+    toggle.dataset.ciErrors = "";
+    header.append(
+      title(t("step_timeline")),
+      tag(t(jobs.length === 1 ? "single_job" : "job_count", { count: jobs.length })),
+      toggle
+    );
+    log.append(header, search, body);
+    const first = jobs.find(logFailed);
+    if (first) {
+      const error = first.steps?.find(hasError);
+      const alert = node("div", "", "ci-alert");
+      alert.append(
+        node("strong", t(error ? "failed_step" : "job_error") + " · " + first.name),
+        node("div", error ? error.number + " · " + error.name : "")
+      );
+      const jump = button(
+        t("jump_first"),
+        () => {
+          monitor.errorsOnly = true;
+          monitor.logQuery = search.value = "";
+          draw();
+          const target = body.querySelector("details");
+          if (target) {
+            target.open = true;
+            target.scrollIntoView({ block: "start" });
+          }
+        },
+        "light-danger"
+      );
+      jump.dataset.ciFirstError = "";
+      alert.append(jump);
+      log.prepend(alert);
+    }
+    const draw = () => {
+      toggle.textContent = t(monitor.errorsOnly ? "all_steps" : "errors_only");
+      toggle.setAttribute("aria-pressed", String(monitor.errorsOnly));
+      const q = monitor.logQuery.trim().toLowerCase();
+      const includes = v =>
+        String(v || "")
+          .toLowerCase()
+          .includes(q);
+      body.replaceChildren();
+      jobs.forEach((job, i) => {
+        const failed = logFailed(job);
+        if (monitor.errorsOnly && !failed) return;
+        const all = job.steps || [],
+          errors = job.errors || [],
+          whole = !q || includes(job.name);
+        const errorMatch = errors.some(includes);
+        const steps = all.filter(
+          step =>
+            (!monitor.errorsOnly || hasError(step)) &&
+            (whole || errorMatch || includes(step.name) || includes(status(step.status)))
+        );
+        if (!whole && !steps.length && !errorMatch) return;
+        const box = node("details", "", "ci-panel ci-log"),
+          summary = node("summary");
+        const done = all.filter(step => ["success", "failed", "skipped"].includes(step.status)).length;
+        const duration = elapsed(job.startedAt, job.finishedAt, job.status === "running");
+        summary.append(
+          dot(job),
+          document.createTextNode(job.name),
+          node(
+            "span",
+            [all.length ? t("step_done", { done, total: all.length }) : "", duration].filter(Boolean).join(" · "),
+            "ci-sub"
+          )
+        );
+        box.append(summary);
+        const key = i + ":" + job.name;
+        box.open = Boolean(
+          q ||
+          monitor.errorsOnly ||
+          (monitor.expanded.get(key) ?? (failed || job.status === "running" || jobs.length === 1))
+        );
+        box.ontoggle = () => {
+          if (box.isConnected && !monitor.logQuery && !monitor.errorsOnly) monitor.expanded.set(key, box.open);
+        };
+        for (const step of steps) {
+          const stage = node("div", "", "ci-step");
+          stage.dataset.status = step.status;
+          const h = node("div", "", "ci-bar");
+          h.append(node("strong", step.number + " · " + step.name), dot(step));
+          stage.append(h);
+          const span = elapsed(step.startedAt, step.finishedAt, step.status === "running");
+          if (step.startedAt)
+            stage.append(node("div", [date(step.startedAt), span].filter(Boolean).join(" · "), "ci-sub"));
+          box.append(stage);
+        }
+        if (errors.length) {
+          box.append(node("div", t("job_error"), "fw-bold text-danger my-2"));
+          for (const msg of errors) box.append(node("pre", msg));
+        }
+        body.append(box);
+      });
+      if (!body.childElementCount) body.append(muted(t("empty")));
+    };
+    search.oninput = () => {
+      monitor.logQuery = search.value;
+      draw();
+    };
+    draw();
+    return log;
+  }
+
   const submitted = new Set();
   async function act(task, verb) {
     const id = task.id;
@@ -909,22 +1339,48 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       throw error;
     }
   }
-  async function runs(cursor = "", append = false) {
+  let connected = false,
+    pendingEvent = false;
+  function updateLiveLabel() {
+    const badge = space.querySelector("[data-ci-live]");
+    if (!badge) return;
+    const watching = connected && (state.task || !monitor.paged);
+    badge.textContent = t(watching ? "live" : "manual");
+    badge.dataset.ciLive = watching ? "online" : "manual";
+  }
+  const syncStamp = (at = new Date()) => {
+    const time = new Intl.DateTimeFormat(vi ? "vi-VN" : "en-GB", { timeStyle: "medium", hour12: false }).format(at);
+    const line = node("div", "", "ci-bar ci-sub my-2");
+    const badge = node("span", "", "ci-live");
+    badge.dataset.ciLive = "";
+    line.append(badge, node("span", t("updated", { time })));
+    return line;
+  };
+  const paused = () =>
+    document.hidden ||
+    (space.contains(document.activeElement) && document.activeElement.matches("input,textarea,select")) ||
+    !window.getSelection()?.isCollapsed;
+  function canRender(version, background) {
+    if (!active() || version !== epoch) return false;
+    if (background && paused()) {
+      pendingEvent = true;
+      return false;
+    }
+    return true;
+  }
+  async function runs(cursor = "", append = false, background = false) {
+    pendingEvent = false;
     const version = ++epoch,
       target = state.task;
     if (target) {
       const { task, ciProgress } = await api(tasks + "/" + target + "?nativeProgress=true");
-      if (!active() || version !== epoch) return;
+      if (!canRender(version, background)) return;
       if (!matches(task) || task.id !== target) throw Error(t("changed"));
-      const detail = describe(task),
+      const index = monitor.rows.findIndex(item => item.id === task.id);
+      if (index !== -1) monitor.rows[index] = task;
+      const detail = describe(task, ciProgress),
         operations = row();
-      operations.append(
-        button(t("back"), () => {
-          state.task = "";
-          return runs();
-        }),
-        taskLink(target)
-      );
+
       if (canRun && task.capabilities?.manage) {
         if (task.capabilities.retry) {
           if (task.status === "failed")
@@ -938,7 +1394,7 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       }
       const path = task.metadata.workflow;
       if (catalog.files.some(f => f.path === path)) operations.append(button(t("current_file"), () => openFile(path)));
-      detail.append(operations, muted(t("run_hint")));
+      detail.append(syncStamp());
       if (!ciProgress?.jobs?.length || ciProgress.truncated) detail.append(muted(t("partial")));
       const runLink = link(
         t("on_github"),
@@ -949,61 +1405,323 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
           "/attempts/" +
           task.metadata.runAttempt
       );
-      detail.append(runLink);
-      for (const job of ciProgress?.jobs || []) {
-        const section = card(),
-          header = row();
-        header.append(dot(job), title(job.name));
-        section.append(header);
-        for (const step of job.steps) {
-          const stage = row();
-          stage.append(dot(step), muted(step.number + " · " + step.name));
-          section.append(stage);
-        }
-        for (const msg of job.errors) {
-          const log = node("pre", msg, "bg-light-danger text-danger p-3 rounded text-break");
-          log.style.whiteSpace = "pre-wrap";
-          section.append(log);
-        }
-        detail.append(section);
-      }
-      space.replaceChildren(detail);
-      return;
-    }
-    const q = new URLSearchParams({ limit: "20", taskGroup: "github" });
-    if (cursor) q.set("cursor", cursor);
-    const data = await api(tasks + "/list?" + q);
-    if (!active() || version !== epoch) return;
-    const rows = data.items.filter(matches);
-    if (!append) {
-      const tools = row();
-      tools.append(
-        button(t("refresh"), () => runs()),
-        link(t("task"), "/admin?tab=tasks&taskTab=github")
-      );
-      if (canRun) tools.append(button(t("full_ci"), () => fullCi.scrollIntoView({ block: "start" })));
-      space.replaceChildren(tools, muted(t("run_hint")));
-    } else space.querySelector("[data-next-page]")?.remove();
-    if (!rows.length && !append) space.append(muted(t("empty")));
-    for (const task of rows) {
-      const c = describe(task),
-        actions = row();
-      actions.append(
-        button(t("details"), () => {
-          state.task = task.id;
+      const links = node("div", "", "ci-tools");
+      links.append(
+        button(t("back"), () => {
+          state.task = "";
+          if (monitor.paged) {
+            renderRunList();
+            space.querySelector('[data-ci-detail="' + target + '"]')?.scrollIntoView({ block: "center" });
+            return;
+          }
           return runs();
         }),
-        taskLink(task.id)
+        button(t("refresh"), () => runs())
       );
-      c.append(actions);
-      space.append(c);
+      links.firstElementChild.dataset.ciBack = "";
+      const shortcuts = node("div", "", "ci-tools");
+      shortcuts.append(taskLink(target), runLink);
+      detail.append(shortcuts);
+      const more = moreTools("view_more", operations);
+      more.append(muted(t("run_hint")));
+      if (background && space.querySelector("[data-ci-actions]")?.open) more.open = true;
+      more.dataset.ciActions = "";
+      space.replaceChildren(
+        links,
+        detail,
+        ...(operations.childElementCount ? [more] : []),
+        stepLog(ciProgress?.jobs || [])
+      );
+      updateLiveLabel();
+      feedback.textContent = "";
+      return;
     }
-    if (data.nextCursor) {
-      const more = button(t("next"), () => runs(data.nextCursor, true));
-      more.dataset.nextPage = "";
-      space.append(more);
-    }
+    const data = await runPage(cursor);
+    if (!canRender(version, background)) return;
+    monitor.paged = append;
+    const page = data.items.filter(matches);
+    const previous = monitor.rows;
+    const unique = new Map();
+    for (const item of append ? [...previous, ...page] : page) unique.set(item.id, item);
+    monitor.rows = [...unique.values()];
+    monitor.next = data.nextCursor || "";
+    monitor.asOf = new Date();
+    renderRunList();
   }
+  function renderRunList() {
+    const tools = row();
+    tools.append(
+      button(t("refresh"), () => runs()),
+      link(t("task"), "/admin?tab=tasks&taskTab=github")
+    );
+    if (canRun) tools.append(button(t("full_ci"), () => fullCi.scrollIntoView({ block: "start" })));
+    const search = searchBox("search_runs", monitor.query),
+      filters = node("div"),
+      list = node("div");
+    search.dataset.ciRunSearch = "";
+    const draw = () => {
+      const q = monitor.query.trim().toLowerCase();
+      let rows = monitor.rows.filter(task => {
+        const m = task.metadata;
+        if (monitor.file && m.workflow !== monitor.file) return false;
+        return [m.runId, m.workflow, primaryFiles.get(formatPath(m.workflow)), m.sha, task.title, m.ciCurrentStep].some(
+          s =>
+            String(s || "")
+              .toLowerCase()
+              .includes(q)
+        );
+      });
+      filters.replaceChildren(
+        activity(rows, monitor.scope, key => {
+          monitor.scope = key;
+          draw();
+        })
+      );
+      rows = subset(rows, monitor.scope);
+      list.replaceChildren();
+      if (monitor.file || q || monitor.scope !== "all_runs") {
+        const clear = button(t("reset_filter"), () => {
+          monitor.file = "";
+          monitor.query = search.value = "";
+          monitor.scope = "all_runs";
+          draw();
+        });
+        clear.className = "ci-inline";
+        const bar = node("div", "", "ci-bar");
+        bar.append(node("span", formatPath(monitor.file), "ci-sub"), clear);
+        list.append(bar);
+      }
+      if (!rows.length) list.append(muted(t("empty")));
+      for (const task of rows) {
+        const c = describe(task),
+          actions = node("div", "", "ci-tools");
+        const details = button(
+          t("details"),
+          () => {
+            state.task = task.id;
+            monitor.expanded.clear();
+            monitor.logQuery = "";
+            monitor.errorsOnly = false;
+            return runs().then(() => {
+              if (active()) space.scrollIntoView({ block: "start" });
+            });
+          },
+          "primary"
+        );
+        details.dataset.ciDetail = task.id;
+        actions.append(details, taskLink(task.id));
+        c.append(actions);
+        list.append(c);
+      }
+      if (monitor.next) {
+        const more = button(t("more_runs"), () => runs(monitor.next, true));
+        more.dataset.nextPage = "";
+        list.append(more);
+      }
+    };
+    search.oninput = () => {
+      monitor.query = search.value;
+      draw();
+    };
+    const stamp = syncStamp(monitor.asOf);
+    draw();
+    space.replaceChildren(tools, muted(t("filter_hint", { count: monitor.rows.length })), filters, search, stamp, list);
+    updateLiveLabel();
+    feedback.textContent = "";
+  }
+
+  const selection = { files: new Set(), caseItem: null, query: "test/unit/", priority: "", page: 1, requestId: "" };
+  async function tests() {
+    const testPath = "ci-selected.yml";
+    const [group, query] = input(t("test_filter"), selection.query);
+    query.type = "search";
+    query.maxLength = 100;
+    query.dataset.ciQuery = "";
+    const priority = node("select", "", "form-select w-auto");
+    priority.setAttribute("aria-label", t("test_priority"));
+    for (const p of ["", "P0", "P1", "P2"])
+      priority.add(new Option(p || t("test_priority"), p, false, p === selection.priority));
+    const controls = row(),
+      list = node("div"),
+      picked = card(),
+      pager = row(),
+      notice = node("div");
+    const github = link(t("actions"), "https://github.com/" + catalog.repository + "/actions/workflows/" + testPath);
+    const reset = () => {
+      selection.files.clear();
+      selection.caseItem = null;
+    };
+    const refresh = () => tests();
+    const search = () => {
+      selection.query = query.value.trim();
+      selection.priority = priority.value;
+      selection.page = 1;
+      return refresh();
+    };
+    controls.append(priority, button(t("test_search"), search, "primary"), github);
+    query.onkeydown = e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        void run(search);
+      }
+    };
+    const filters = new URLSearchParams({
+      query: selection.query,
+      priority: selection.priority,
+      page: selection.page,
+      limit: 12
+    });
+    const data = await api("/api/admin/system/updates/ci/registry?" + filters);
+    if (!active()) return;
+    const pages = Math.max(1, Math.ceil(data.matched / data.pageSize));
+    const shift = delta => {
+      selection.page += delta;
+      return refresh();
+    };
+    pager.append(
+      button(t("prev"), () => shift(-1), "light", selection.page <= 1),
+      muted(selection.page + " / " + pages + " · " + data.matched + " / " + data.total),
+      button(t("next"), () => shift(1), "light", selection.page >= pages)
+    );
+    const renderPicked = () => {
+      const files = [...selection.files];
+      const top = row();
+      top.append(
+        title(t("test_picked", { count: files.length })),
+        tag("main · " + (catalog.runtimeSha || "—").slice(0, 12))
+      );
+      picked.replaceChildren(top);
+      for (const file of files) {
+        const entry = row();
+        entry.append(
+          muted(file),
+          button(
+            t("test_remove"),
+            () => {
+              selection.files.delete(file);
+              selection.caseItem = null;
+              draw();
+            },
+            "light"
+          )
+        );
+        picked.append(entry);
+      }
+      if (selection.caseItem) picked.append(muted(selection.caseItem.name));
+      if (!canRun || !catalog.runtimeSha) picked.append(muted(t("test_readonly")));
+      if (files.length && canRun && catalog.runtimeSha) {
+        const start = button(
+          t("test_start"),
+          async () => {
+            const { repository, repositoryId, generation, runtimeSha: sha } = catalog;
+            const label = selection.caseItem?.name || t("test_whole");
+            if (
+              !(await App.confirm([t("test_confirm"), repository + " · main · " + sha, ...files, label].join("\n"))) ||
+              !active()
+            )
+              return;
+            if (!(await App.ensureRecentAuth({ sensitive: true, signal: ctrl.signal })) || !active()) return;
+            start.disabled = true;
+            try {
+              const result = await api(base + "/workflows/selected", {
+                repositoryId,
+                generation,
+                sha,
+                files,
+                caseId: selection.caseItem?.id || ""
+              });
+              if (!result.accepted || !/^[0-9a-f]{24}$/.test(result.requestId)) throw Error(t("test_unconfirmed"));
+              selection.requestId = result.requestId;
+              reset();
+              draw();
+              notice.scrollIntoView({ block: "nearest" });
+            } catch (error) {
+              if (error.status >= 400 && error.status < 500) start.disabled = false;
+              else notice.replaceChildren(muted(t("test_unconfirmed")));
+              throw error;
+            }
+          },
+          "primary"
+        );
+        start.dataset.ciStart = "";
+        picked.append(start);
+      }
+    };
+    const draw = () => {
+      if (selection.requestId)
+        notice.replaceChildren(
+          muted(t("test_requested", { id: selection.requestId })),
+          button(t("runs"), () => chooseScope("all_runs", "", selection.requestId))
+        );
+      renderPicked();
+      list.replaceChildren();
+      for (const entry of data.entries) {
+        const { file, selectable, priority, suites } = entry;
+        const section = card(),
+          top = row(),
+          actions = row(),
+          casesHost = node("div");
+        top.append(tag(priority, priority === "P0" ? "warning" : "info"), node("strong", file, "text-break"));
+        section.append(top);
+        if (suites.length) section.append(muted(suites.join(" · ")));
+        if (selectable) {
+          const full = selection.files.has(file) && !selection.caseItem;
+          const toggle = button(
+            t(full ? "test_remove" : "test_whole"),
+            () => {
+              if (full) selection.files.delete(file);
+              else {
+                if (selection.caseItem) reset();
+                selection.files.add(file);
+              }
+              draw();
+            },
+            full ? "primary" : "light-primary",
+            !full && selection.files.size >= 8
+          );
+          toggle.dataset.ciSelect = file;
+          toggle.setAttribute("aria-pressed", String(full));
+          const pickCase = button(t("test_cases"), async () => {
+            if (casesHost.childElementCount) {
+              casesHost.replaceChildren();
+              return;
+            }
+            const details = await api(base + "/workflows/cases?" + new URLSearchParams({ file }));
+            if (!details.synced || !details.cases.length) {
+              casesHost.append(muted(t(details.synced ? "test_dynamic" : "test_sync")));
+              return;
+            }
+            for (const item of details.cases) {
+              const b = button(
+                item.line + " · " + item.name,
+                () => {
+                  reset();
+                  selection.files.add(file);
+                  selection.caseItem = item;
+                  draw();
+                  picked.scrollIntoView({ block: "nearest" });
+                },
+                "light"
+              );
+              b.dataset.ciCase = item.id;
+              b.classList.add("w-100", "text-break", "text-start", "mt-2");
+              casesHost.append(b);
+            }
+          });
+          pickCase.dataset.ciCases = file;
+          actions.append(toggle, pickCase);
+        } else section.append(muted(t("test_group_only")));
+        if (/^(scripts|test)\/[\w./-]+\.(?:[cm]?js|sh|php|py)$/.test(file) && !file.includes(".."))
+          actions.append(link(t("editor"), "/admin?tab=core&coreTab=codeEditor&ciScript=" + encodeURIComponent(file)));
+        section.append(actions, casesHost);
+        list.append(section);
+      }
+      if (!data.entries.length) list.append(muted(t("empty")));
+    };
+    space.replaceChildren(title(t("tests")), muted(t("test_scope")), notice, picked, group, controls, pager, list);
+    draw();
+  }
+
   async function overview() {
     const [group, budget] = input(t("budget"), "0");
     budget.type = "number";
@@ -1069,28 +1787,59 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       space.append(c);
     }
   }
+  let refreshing = false;
   function schedule() {
     if (!active() || state.tab !== "runs" || refreshTimer) return;
-    refreshTimer = setTimeout(() => {
+    refreshTimer = setTimeout(async () => {
       refreshTimer = null;
-      if (state.tab !== "runs") return;
-      if (state.busy) {
+      if (!active() || state.tab !== "runs" || (monitor.paged && !state.task)) return;
+      if (paused()) {
+        pendingEvent = true;
+        return;
+      }
+      if (state.busy || refreshing) {
         queuedRefresh = true;
         return;
       }
-      void run(() => runs());
+      refreshing = true;
+      const token = epoch + 1;
+      try {
+        await runs("", false, true);
+      } catch (error) {
+        if (active() && epoch === token && error.name !== "AbortError") feedback.textContent = t("refresh_failed");
+      } finally {
+        refreshing = false;
+        if (queuedRefresh) {
+          queuedRefresh = false;
+          schedule();
+        }
+      }
     }, 1000);
   }
+  // Only the elapsed clock ticks locally. Network updates come from Task Center events or explicit refresh.
+  const clock = setInterval(() => {
+    if (document.hidden || !active() || state.tab !== "runs") return;
+    for (const timer of space.querySelectorAll("[data-ci-since]")) {
+      timer.textContent = t("duration") + " " + elapsed(timer.dataset.ciSince, null, true);
+    }
+  }, 1000);
+  const resume = () => {
+    if (pendingEvent) schedule();
+  };
+  space.addEventListener("focusout", resume, { signal: ctrl.signal });
+  document.addEventListener("selectionchange", resume, { signal: ctrl.signal });
+  document.addEventListener("visibilitychange", schedule, { signal: ctrl.signal });
   async function show(tab) {
     if (state.unsaved) throw Error(t("apply_first"));
     ++epoch;
     state.tab = tab;
     if (tab !== "runs") state.task = "";
-    tabs(nav, ["files", ...(state.path ? ["design"] : []), "runs", "overview", "releases"], tab, show);
+    tabs(nav, ["files", ...(state.path ? ["design"] : []), "tests", "runs", "overview", "releases"], tab, show);
     space.replaceChildren();
     feedback.textContent = "";
     if (tab === "files") renderFiles();
     if (tab === "design") renderDesigner();
+    if (tab === "tests") await tests();
     if (tab === "runs") await runs();
     if (tab === "overview") await overview();
     if (tab === "releases") await releases();
@@ -1111,20 +1860,26 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     },
     onSnapshot: schedule,
     onState: s => {
-      if (s === "online") schedule();
+      connected = s === "online";
+      updateLiveLabel();
+      if (connected) schedule();
     }
   });
   await run(async () => {
-    await show("files");
     if (/^[a-f0-9]{24}$/.test(task || "")) {
       state.task = task;
       await show("runs");
-    } else if (path && catalog.files.some(item => item.path === path)) await openFile(path);
+    } else if (params.get("ciTests") === "1") await show("tests");
+    else if (path && catalog.files.some(item => item.path === path)) await openFile(path);
+    else if (params.get("ciRuns") === "1") await show("runs");
+    else await show("files");
   });
   return () => {
     ++epoch;
     ctrl.abort();
     clearTimeout(refreshTimer);
+    clearInterval(clock);
+    host.classList.remove("qci");
     if (typeof guard === "function") guard();
     live?.();
     window.removeEventListener("beforeunload", unload);

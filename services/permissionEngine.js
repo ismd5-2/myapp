@@ -41,6 +41,7 @@ const CORE_GRANTS = [
   "languages.read",
   "languages.write",
   "backups.read",
+  "backups.download",
   "backups.write",
   "backups.create",
   "backups.upload",
@@ -174,13 +175,20 @@ function effective(user) {
   };
 }
 
+// Bulk backup administration does not grant access to the archive contents.
+function implies(value, grant) {
+  return (
+    value === grant ||
+    (grant.endsWith(".read") && value === grant.slice(0, -5) + ".write") ||
+    (grant.startsWith("backups.") && grant !== "backups.download" && value === "backups.write")
+  );
+}
+
 function can(user, grant) {
   if (!user || !validGrant(grant)) return false;
   if (user.role === "admin") return true;
   if (!grantSet.has(grant)) return false;
-  const allowed = effective(user).grants;
-  if (grant.startsWith("backups.") && allowed.includes("backups.write")) return true;
-  return allowed.includes(grant) || (grant.endsWith(".read") && allowed.includes(grant.replace(/\.read$/, ".write")));
+  return effective(user).grants.some(value => implies(value, grant));
 }
 
 function explain(user) {
@@ -190,16 +198,12 @@ function explain(user) {
     .filter(grant => can(user, grant))
     .map(grant => {
       if (user.role === "admin") return { grant, systemRole: "admin", direct: [], roles: [] };
-      const implies = value =>
-        value === grant ||
-        (grant.endsWith(".read") && value === grant.slice(0, -5) + ".write") ||
-        (grant.startsWith("backups.") && value === "backups.write");
       return {
         grant,
-        direct: direct.filter(implies),
+        direct: direct.filter(value => implies(value, grant)),
         roles: roles.flatMap(key => {
           const matched = (cache.peek(ROLE_CACHE, key)?.grants || []).filter(
-            value => grantSet.has(value) && implies(value)
+            value => grantSet.has(value) && implies(value, grant)
           );
           return matched.length ? [{ key, grants: matched }] : [];
         })
@@ -248,7 +252,33 @@ async function committed(options, callback) {
   else await callback();
 }
 
-async function createRole(input, actor = null, options = {}) {
+// Read both sides of a delegation from the audit transaction's snapshot. Never
+// authorize a write from a role definition cached by another worker.
+async function roleGrants(keys, session) {
+  if (!keys.length) return [];
+  const roles = await PermissionRole.find({ key: { $in: keys }, _trash: { $exists: false } })
+    .select("grants")
+    .session(session || null)
+    .lean();
+  if (roles.length !== keys.length) throw new AppError(409, "errors.validation");
+  return roles.flatMap(role => role.grants);
+}
+
+async function assertDelegation(actorId, requested, session, roleKey = null) {
+  if (!actorId) throw new AppError(403, "errors.forbidden");
+  const actor = await User.findOne({ _id: actorId, active: true, archivedAt: null })
+    .select("role permissions")
+    .session(session || null)
+    .lean();
+  if (!actor || roleKeys(actor).includes(roleKey)) throw new AppError(403, "errors.forbidden");
+  if (actor.role === "admin") return;
+  const inherited = await roleGrants([...new Set(roleKeys(actor))], session);
+  const snapshot = { permissions: { admin: [...directGrants(actor), ...inherited] } };
+  if (!can(snapshot, "permissions.write") || requested.some(grant => !can(snapshot, grant)))
+    throw new AppError(403, "errors.forbidden");
+}
+
+async function createRole(input, actorId, options = {}) {
   const key = String(input?.key || "")
     .trim()
     .toLowerCase();
@@ -261,8 +291,9 @@ async function createRole(input, actor = null, options = {}) {
       .trim()
       .slice(0, 500),
     grants: normalize(input?.grants || []),
-    createdBy: actor || null
+    createdBy: actorId
   };
+  await assertDelegation(actorId, value.grants, options.session, key);
   const role = options.session
     ? (await PermissionRole.create([value], { session: options.session }))[0]
     : await PermissionRole.create(value);
@@ -275,9 +306,11 @@ async function createRole(input, actor = null, options = {}) {
   return role.toObject();
 }
 
-async function updateRole(key, input, options = {}) {
+async function updateRole(key, input, actorId, options = {}) {
   const current = await PermissionRole.findOne({ key, _trash: { $exists: false } }).session(options.session || null);
   if (!current) throw new AppError(404, "errors.not_found");
+  const grants = input?.grants === undefined ? current.grants : normalize(input.grants);
+  await assertDelegation(actorId, [...current.grants, ...grants], options.session, current.key);
   if (input?.name !== undefined) {
     const name = String(input.name || "").trim();
     if (!name || name.length > 120) throw new AppError(400, "errors.validation");
@@ -287,7 +320,7 @@ async function updateRole(key, input, options = {}) {
     current.description = String(input.description || "")
       .trim()
       .slice(0, 500);
-  if (input?.grants !== undefined) current.grants = normalize(input.grants);
+  if (input?.grants !== undefined) current.grants = grants;
   await current.save({ session: options.session });
   await committed(options, async () => {
     await reload();
@@ -317,8 +350,10 @@ async function removeRole(key, options = {}) {
   });
 }
 
-async function assignUser(userId, roles, options = {}) {
+async function assignUser(userId, roles, actorId, options = {}) {
+  if (String(userId).toLowerCase() === String(actorId).toLowerCase()) throw new AppError(403, "errors.forbidden");
   const normalized = normalizeRoles(roles);
+  await assertDelegation(actorId, await roleGrants(normalized, options.session), options.session);
   if (normalized.length) {
     if (!options.session?.inTransaction()) throw new AppError(409, "errors.validation");
     // Write fence: assignment and archival of the same role cannot both commit.
@@ -418,6 +453,7 @@ function forRequest(req) {
     // keep their existing broad write grant. Preparation is not restore approval.
     if (req.method === "POST" && /^\/api\/admin\/backups\/source-(?:resolve|deploy)\/?$/.test(url))
       return "backups.write";
+    if (/^\/api\/admin\/backups\/[^/]+\/download\/?$/.test(url)) return "backups.download";
     if (/\/uploads(?:\/|$)/.test(url)) return "backups.upload";
     if (/\/(?:recover|restore|plan|prepare(?:\/[a-f0-9]{24})?)\/?$/.test(url)) return "backups.restore";
     if (req.method === "POST" && /\/backups\/offsite\/trash\/[^/]+$/.test(url)) return "backups.delete";

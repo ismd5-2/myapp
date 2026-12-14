@@ -186,7 +186,7 @@ test("actual execution route blocks stale sessions and moderators before any eff
   let effects = 0,
     fresh = false;
   t.mock.method(Session, "findOne", () => ({
-    select: () => ({ lean: async () => ({ createdAt: new Date(Date.now() - (fresh ? 1000 : 600000)) }) })
+    select: () => ({ lean: async () => ({ credentialVerifiedAt: new Date(Date.now() - (fresh ? 1000 : 600000)) }) })
   }));
   t.mock.method(actions, "execute", async () => {
     effects++;

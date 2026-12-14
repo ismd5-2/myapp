@@ -1,8 +1,24 @@
-## MCP Server · 1.112.0 · 14/12/2026
+## MCP Server · 1.114.0 · 15/12/2026
 
 Cập nhật đồng bộ API, giao diện Admin và bản dịch. Không đổi Compose, cổng, khóa, biến môi trường hoặc chỉ mục. Các trường mới trong đăng ký MCP là tùy chọn với dữ liệu cũ. Đăng ký cũ giữ hạn mức 30 lượt mỗi 60 giây, trạng thái máy chủ và phạm vi đã cấp. Kiểm tra metadata OAuth công bố bốn phạm vi, đối chiếu SHA và quyền theo [hướng dẫn MCP](docs/MCP_SERVER.md).
 
 Trước khi quay lui về bản chưa hỗ trợ tạm dừng và hạn mức riêng, dùng **Ngắt toàn bộ** và xác minh kết nối cũ bị từ chối. Giữ MCP tắt cho tới khi đã xử lý các đăng ký mà bản cũ không hiểu. Không dùng bản cũ để mở lại một ứng dụng đang tạm dừng hoặc cần hạn mức thấp hơn.
+
+## CI/CD và kiểm tra khôi phục GHCR · 1.112.2 · 15/12/2026
+
+Không cần đổi quyền trên VPS. Trên runner, chỉ tệp danh sách migration được gắn đọc bằng `:ro` với quyền `0444` trong thư mục `0700`. Giữ nguyên quyền các tệp môi trường. Xác nhận log `STAGE_C_GHCR_LAB_PASS`, kiểm tra kéo ảnh theo digest và trạng thái riêng của các bước cần ảnh đối chiếu. Một lần dựng thành công chưa đủ chứng nhận khôi phục giữa hai ảnh.
+
+## Quyền tải bản sao lưu và xác thực gần đây · 1.112.1 · 14/12/2026
+
+Giữ nguyên cơ sở dữ liệu và cấu hình hiện tại. Sau khi nâng cấp, chỉ cấp thêm `backups.download` cho vai trò được phép nhận toàn bộ bản sao. Để xem danh sách trên giao diện, tài khoản cần thêm quyền xem. `backups.read` và `backups.write` không tự cấp quyền tải. Quản trị viên hệ thống vẫn có quyền tải. Nếu MongoDB không thể đếm lượt hoặc ghi nhật ký, thao tác tải sẽ dừng.
+
+Thông báo cho người vận hành rằng chủ tài khoản phải tự tạo hoặc xoay khóa API. Phiên cũ thiếu thời điểm xác thực sẽ yêu cầu xác thực lại. Nếu cần quay lui, tạm hạn chế truy cập quản trị và tải bản sao trước khi chuyển về bản cũ vì bản đó áp dụng chính sách quyền cũ. Xem [quyền sao lưu](docs/BACKUP_RECOVERY.md) và [xác thực quản trị](docs/ADMIN_DEVICE_TRUST.md).
+
+## Kiểm thử theo lựa chọn và GHCR · 1.112.0 · 14/12/2026
+
+Cập nhật ứng dụng và trình điều khiển PHP theo [hướng dẫn CI/CD](docs/WORKFLOW_STUDIO.md). Không thay Compose, dữ liệu, cổng, bí mật hay chế độ phát hành Production. GitHub App phải có Actions write và Contents read để tạo lượt unit. Hạ `CI_STUDIO_MODE` xuống `review` hoặc thấp hơn qua cấu hình runtime đã duyệt để khóa gửi lệnh mới.
+
+[Build GHCR](docs/PORTABLE_BUILD_CI.md) dùng Ubuntu 24.04 của GitHub. Kiểm tra từng bước phát hành, chỉ dùng digest có đủ bằng chứng, không chuyển Production sang ảnh GHCR tự động.
 
 ## Quản lý CI/CD · 1.111.0 · 14/12/2026
 

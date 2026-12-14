@@ -431,6 +431,7 @@
           App.t("frontend.addon_manager.install_update"),
           async () => {
             if (destroyed || current !== generation || !host.isConnected) return;
+            if (!(await App.ensureRecentAuth()) || destroyed || current !== generation || !host.isConnected) return;
             if (!info.trust?.trusted) {
               if (!trustApproval?.checked)
                 throw new Error(App.t("frontend.addon_manager.content_checksum_is_not_approved"));
@@ -625,6 +626,7 @@
               ? App.t("frontend.addon_manager.disable_utility")
               : App.t("frontend.addon_manager.enable_utility"),
             action: async () => {
+              if (!(await App.ensureRecentAuth()) || destroyed || !host.isConnected) return;
               await request(`/${item._id}/enabled`, { enabled: !item.enabled });
               pendingNotice = {
                 id: item._id,
@@ -651,6 +653,7 @@
                 ))
               )
                 return;
+              if (!(await App.ensureRecentAuth()) || destroyed || !host.isConnected) return;
               await request(`/${item._id}/rollback`, {});
               pendingNotice = { id: item._id, text: App.t("frontend.addon_manager.rolled_back") };
               await refresh();
@@ -807,6 +810,7 @@
                 App.t("frontend.addon_manager.disable_first_then_enter_the_utility_id_to_uninstall") + item._id
               );
               if (confirmation !== item._id) return;
+              if (!(await App.ensureRecentAuth()) || destroyed || !host.isConnected) return;
               const result = await request(`/${item._id}/uninstall`, {
                 confirmation,
                 deleteData: deleteData.checked

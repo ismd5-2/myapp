@@ -9,6 +9,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
   const request = async (path = "", options) =>
     (await App.request("/api/admin/core/api-management" + path, options)).data;
   const writable = has("api.write");
+  const actorId = document.querySelector("[data-admin-root]")?.dataset.adminUserId;
   let disposed = false,
     editing = null,
     keyPager = null,
@@ -59,7 +60,6 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
   const form = node("form", "", "card card-body border mb-5");
   const controls = {};
   for (const [key, label, type] of [
-    ["user", App.t("frontend.api_management.owner_account_id_blank_your_account"), "text"],
     ["name", App.t("frontend.api_management.application_key_name"), "text"],
     ["expiresAt", App.t("frontend.api_management.expiry_optional"), "datetime-local"],
     [
@@ -77,7 +77,6 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
       control.required = true;
       control.maxLength = 100;
     }
-    if (key === "user") control.maxLength = 24;
     if (key === "rateLimit") {
       control.required = true;
       control.min = 1;
@@ -113,7 +112,6 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
     App.editors.close(form);
     editing = null;
     form.reset();
-    controls.user.disabled = false;
     controls.rateLimit.value = state.defaultRateLimit;
     scopeInputs.forEach(input => (input.checked = input.value === "profile.read"));
     cancel.hidden = true;
@@ -277,32 +275,30 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
           })
       }
     ];
-    if (writable && item.status !== "revoked")
-      menu.push(
-        {
-          label: App.t("frontend.api_management.edit_settings"),
-          action: () => {
-            editing = item._id;
-            controls.user.value = item.user?._id || "";
-            controls.user.disabled = true;
-            controls.name.value = item.name;
-            controls.rateLimit.value = item.rateLimit;
-            controls.expiresAt.value = item.expiresAt
-              ? new Date(new Date(item.expiresAt).getTime() - new Date(item.expiresAt).getTimezoneOffset() * 60000)
-                  .toISOString()
-                  .slice(0, 16)
-              : "";
-            scopeInputs.forEach(input => (input.checked = item.scopes.includes(input.value)));
-            cancel.hidden = false;
-            save.textContent = App.t("addons.public_note_save");
-            App.editors.open(form, {
-              record: true,
-              title: App.t("frontend.api_management.edit_settings"),
-              onClose: reset
-            });
-          }
-        },
-        {
+    if (writable && item.status !== "revoked") {
+      menu.push({
+        label: App.t("frontend.api_management.edit_settings"),
+        action: () => {
+          editing = item._id;
+          controls.name.value = item.name;
+          controls.rateLimit.value = item.rateLimit;
+          controls.expiresAt.value = item.expiresAt
+            ? new Date(new Date(item.expiresAt).getTime() - new Date(item.expiresAt).getTimezoneOffset() * 60000)
+                .toISOString()
+                .slice(0, 16)
+            : "";
+          scopeInputs.forEach(input => (input.checked = item.scopes.includes(input.value)));
+          cancel.hidden = false;
+          save.textContent = App.t("addons.public_note_save");
+          App.editors.open(form, {
+            record: true,
+            title: App.t("frontend.api_management.edit_settings"),
+            onClose: reset
+          });
+        }
+      });
+      if (actorId && item.user?._id === actorId)
+        menu.push({
           label: App.t("frontend.api_management.rotate_key"),
           action: () =>
             act(async () => {
@@ -313,11 +309,13 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
                 !live()
               )
                 return;
+              if (!(await App.ensureRecentAuth()) || !live()) return;
               showSecret(await request("/" + item._id + "/rotate", { method: "POST", body: {} }));
               App.toast(App.t("frontend.api_management.key_rotated"));
               await load(true);
             })
-        },
+        });
+      menu.push(
         { divider: true },
         {
           label: App.t("frontend.api_keys.revoke"),
@@ -333,6 +331,7 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
             })
         }
       );
+    }
     cell.append(App.actionMenu(menu, { label: App.t("login_security.actions") }));
     tr.append(cell);
     target.append(tr);
@@ -379,7 +378,8 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
           expiresAt: controls.expiresAt.value ? new Date(controls.expiresAt.value).toISOString() : null,
           rateLimit: Number(controls.rateLimit.value)
         };
-        if (!editing) values.user = controls.user.value.trim() || undefined;
+        if (!editing && !(await App.ensureRecentAuth())) return;
+        if (!live()) return;
         const item = await request(editing ? "/" + editing : "", { method: editing ? "PATCH" : "POST", body: values });
         if (!live()) return;
         if (item.key) showSecret(item);

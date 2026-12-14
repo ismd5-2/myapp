@@ -6,7 +6,6 @@ const User = require("../models/User");
 const auth = require("./auth");
 const scopes = require("./apiScopes");
 const validation = require("./validation");
-const permissions = require("./adminPermissions");
 const accountControl = require("./accountControl");
 const AppError = require("./appError");
 const tablePresentation = require("./tablePresentation");
@@ -143,8 +142,10 @@ async function list(query = {}) {
   };
 }
 async function create(req, input) {
-  const userId = input.user || req.user._id;
+  const userId = req.user._id;
   validation.objectId(String(userId));
+  if (input.user != null && input.user !== "" && input.user !== String(userId))
+    throw new AppError(403, "errors.forbidden");
   const values = fields(input, { name: "Integration", scopes: ["profile.read"], expiresAt: null });
   await validateOwner(userId, req.user, values.scopes);
   const item = await auth.createApiKey(userId, values.name, values);
@@ -173,9 +174,11 @@ async function update(req, id, input, own = false) {
   await changed(req, "update", result);
   return result;
 }
-async function rotate(req, id, input = {}, own = false) {
+async function rotate(req, id, input = {}) {
   validation.objectId(id);
-  const old = await ApiKey.findOne({ _id: id, active: true, ...(own ? { user: req.user._id } : {}) }).lean();
+  const owner = req.user._id;
+  validation.objectId(String(owner));
+  const old = await ApiKey.findOne({ _id: id, user: owner, active: true }).lean();
   if (!old) throw new AppError(404, "errors.not_found");
   const values = fields(
     { scopes: input.scopes, expiresAt: input.expiresAt },
@@ -187,7 +190,7 @@ async function rotate(req, id, input = {}, own = false) {
     prefix = secret.slice(0, 10),
     key = "qit_" + prefix + "_" + secret;
   const item = await ApiKey.findOneAndUpdate(
-    { _id: id, active: true, keyHash: old.keyHash, updatedAt: old.updatedAt },
+    { _id: id, user: owner, active: true, keyHash: old.keyHash, updatedAt: old.updatedAt },
     {
       $set: { ...values, prefix, keyHash: crypto.createHash("sha256").update(key).digest("hex"), rotatedAt: new Date() }
     },
