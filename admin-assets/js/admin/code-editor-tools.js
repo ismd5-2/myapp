@@ -135,7 +135,10 @@ window.createCodeEditorTools = ctx => {
   keepDraft.type = "button";
   keepDraft.hidden = true;
   const diffToolbar = node("div", "", "d-flex align-items-center flex-wrap gap-2");
-  diffToolbar.append(diffTitle, keepDraft, diffClose);
+  const downloadEdits = node("button", t("download_edits"), "btn btn-sm btn-light");
+  downloadEdits.type = "button";
+  downloadEdits.hidden = true;
+  diffToolbar.append(diffTitle, keepDraft, downloadEdits, diffClose);
   comparison.hidden = true;
   comparison.append(diffToolbar, diffHost);
   diffHost.dataset.editorDiff = "1";
@@ -149,6 +152,8 @@ window.createCodeEditorTools = ctx => {
     comparison.hidden = true;
     keepDraft.hidden = true;
     keepDraft.onclick = null;
+    downloadEdits.hidden = true;
+    downloadEdits.onclick = null;
   }
   function openComparison(path, original, modified, options = {}) {
     if (!aliveHere()) return;
@@ -156,6 +161,17 @@ window.createCodeEditorTools = ctx => {
     selectPane("git");
     diffTitle.textContent = t(options.saved ? "diff_saved_title" : "diff_source_title", { path });
     comparison.hidden = false;
+    if (options.downloadEdits) {
+      downloadEdits.hidden = false;
+      downloadEdits.onclick = () => {
+        const url = URL.createObjectURL(new Blob([modified], { type: "text/plain;charset=utf-8" }));
+        const link = node("a");
+        link.href = url;
+        link.download = path.split("/").pop();
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      };
+    }
     if (options.keepDraft) {
       keepDraft.hidden = false;
       keepDraft.onclick = () =>

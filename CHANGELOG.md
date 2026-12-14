@@ -1,3 +1,7 @@
+## 1.112.4 — 2026-12-15
+
+- Code Editor giữ các tab khác khi chọn bản hệ thống cho một xung đột. Khi có thay đổi chưa lưu, màn hình so sánh cho phép tải bản đang chỉnh. Nút lấy bản hệ thống kiểm tra lại phiên bản trước khi ghi.
+
 ## 1.112.3 — 2026-12-15
 
 - Sửa lỗi trang Quản lý CI/CD hiển thị `workflow_studio.*` thay cho nhãn, hướng dẫn và nút thao tác. Trang Admin nạp đủ bản dịch khi mở trực tiếp và khi chuyển trang trong ứng dụng.

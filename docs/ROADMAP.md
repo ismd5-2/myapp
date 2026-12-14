@@ -1,3 +1,7 @@
+## Code Editor · 1.112.4 · 15/12/2026
+
+Nghiệm thu tab chưa lưu, hủy thao tác, tệp bị xóa ở nguồn và gõ trong lúc chờ phản hồi. Tiếp theo là đồng nhất tìm kiếm và thay thế, bảo đảm tính toàn vẹn khi ghi nhiều tệp, sau đó khôi phục phiên và nâng cấp giao diện.
+
 ## Nghiệm thu CI/CD · 1.112.2 · 15/12/2026
 
 Kiểm tra thao tác chạm và quay lại trường đang nhập trên thiết bị thật. Theo dõi riêng kết quả diễn tập cùng digest và giữa các digest. Chỉ xác nhận bước thứ hai khi có ảnh trước đã kiểm định và bằng chứng tương ứng.
