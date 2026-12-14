@@ -154,7 +154,7 @@ test(
       await page.click('[data-addon-page="jwt-decoder"] .btn-primary');
       assert.match(await output(page, "jwt-decoder"), /NOT VERIFIED/);
       await select(page, "regex-tester");
-      await setField(page, "regex-tester", 0, "(?<name>Quang)");
+      await setField(page, "regex-tester", 0, "(?<name>ISMD)");
       await setField(page, "regex-tester", 2, "ISMD5");
       await setField(page, "regex-tester", 4, "+ ISMD5\n- 123");
       await page.click('[data-addon-page="regex-tester"] .btn-primary');

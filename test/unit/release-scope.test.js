@@ -1,3 +1,4 @@
+require("../helpers/repository-env");
 const assert = require("node:assert/strict");
 const { execFileSync, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
@@ -90,6 +91,35 @@ test(
     assert.equal(analyze(next, base, 78102345, shallow).complete, false);
   }
 );
+
+test("staged AWS scope checks the installed source before replacing host helpers", { skip: !php }, t => {
+  const { root, base, commit, write } = fixture(t);
+  write("app.js", "release");
+  const target = commit("runtime");
+  const stage = fs.mkdtempSync(path.join(os.tmpdir(), "aws-scope-"));
+  t.after(() => fs.rmSync(stage, { recursive: true, force: true }));
+  const script = path.join(stage, "release-scope.php");
+  const installed = path.join(stage, "host", "verify-release-evidence.php");
+  fs.mkdirSync(path.dirname(installed));
+  fs.writeFileSync(
+    script,
+    fs.readFileSync(helper, "utf8").replace("/www/server/app-update/verify-release-evidence.php", installed)
+  );
+  const analyze = id =>
+    JSON.parse(execFileSync("php", [script, "analyze", root, base, target, String(id)], { encoding: "utf8" }));
+  // A release checkout cannot choose the trusted identity for its own deployment.
+  write("scripts/verify-release-evidence.php", '<?php throw new Exception("untrusted checkout");');
+  assert.equal(analyze(78102345).reason, "invalid_release_identity");
+  fs.writeFileSync(installed, '<?php function releaseEvidenceSource() { return ["repositoryId" => 864201]; }');
+  fs.chmodSync(installed, 0o600);
+  assert.equal(analyze(78102345).reason, "invalid_release_identity");
+  assert.equal(analyze(864201).state, "UPDATE_AVAILABLE");
+  fs.chmodSync(installed, 0o666);
+  assert.equal(analyze(864201).reason, "invalid_release_identity");
+  fs.unlinkSync(installed);
+  fs.symlinkSync(path.join(root, "scripts/verify-release-evidence.php"), installed);
+  assert.equal(analyze(864201).reason, "invalid_release_identity");
+});
 
 test("scope file search and direct paging preserve the verification hash and full counts", { skip: !php }, t => {
   const { analyze, base, commit, root, write } = fixture(t);

@@ -1,4 +1,5 @@
 "use strict";
+require("../helpers/repository-env");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { generateKeyPairSync, sign } = require("node:crypto");

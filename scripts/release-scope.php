@@ -105,8 +105,19 @@ function releaseScopeAnalyze(string $root, string $baseline, string $target, int
     ?array $table = null, ?int $approvedRepositoryId = null): array
 {
     if ($approvedRepositoryId === null) {
-        require_once __DIR__ . '/verify-release-evidence.php';
-        $approvedRepositoryId = releaseEvidenceSource()['repositoryId'];
+        $evidence = __DIR__ . '/verify-release-evidence.php';
+        // The isolated AWS controller is staged before host helpers are replaced.
+        // Use the installed source resolver, never a library from the target checkout.
+        if (!file_exists($evidence) && !is_link($evidence) && PHP_SAPI === 'cli' &&
+            realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) {
+            $evidence = '/www/server/app-update/verify-release-evidence.php';
+            if (is_link($evidence) || !is_file($evidence) || fileowner($evidence) !== posix_geteuid() ||
+                (fileperms($evidence) & 0022)) $evidence = null;
+        }
+        if ($evidence !== null && is_file($evidence) && !is_link($evidence)) {
+            require_once $evidence;
+            $approvedRepositoryId = releaseEvidenceSource()['repositoryId'];
+        }
     }
     $result = [
         'version' => 1, 'repositoryId' => $repositoryId, 'environment' => 'production',

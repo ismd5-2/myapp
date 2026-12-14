@@ -1,3 +1,4 @@
+require("../helpers/repository-env");
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const gate = require("../../scripts/ci-required-suites.cjs");

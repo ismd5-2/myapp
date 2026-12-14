@@ -1,4 +1,5 @@
 "use strict";
+require("../helpers/repository-env");
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const {

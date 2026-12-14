@@ -1,4 +1,5 @@
 "use strict";
+require("../helpers/repository-env");
 
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");

@@ -1,4 +1,5 @@
 "use strict";
+require("../helpers/repository-env");
 process.env.UPDATE_GITHUB_REPOSITORY = "sample-org/widget";
 process.env.UPDATE_GITHUB_REPOSITORY_OWNER_ID = "540989";
 const test = require("node:test");
