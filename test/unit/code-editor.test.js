@@ -229,6 +229,35 @@ test("smart sync preserves saved edits, refreshes untouched files and detects bo
   assert.equal((await editor.syncStatus(owner)).conflicts.length, 0);
   assert.equal((await editor.read(owner, "services/conflict.js")).content, "draft");
 });
+test("sync returns only requested editable content and refuses stale toolbar replacements", async t => {
+  const { editor, root } = await fixture(t);
+  const source = path.join(root, "deployed");
+  await fs.mkdir(source);
+  const files = ["app.js", "removed.js", "binary.js"];
+  for (const name of files) await fs.writeFile(path.join(source, name), "v1");
+  await editor.sync(owner, source);
+  for (const name of files) {
+    const original = await editor.read(owner, name);
+    await editor.save(owner, { ...original, content: "private draft" });
+    await assert.rejects(editor.source(owner, original, source), /conflict/);
+    assert.equal((await editor.read(owner, name)).content, "private draft");
+  }
+  await fs.writeFile(path.join(source, files[0]), "v2");
+  await fs.unlink(path.join(source, files[1]));
+  await fs.writeFile(path.join(source, files[2]), Buffer.from([255, 0, 1]));
+  const { conflicts } = await editor.sync(owner, source);
+  assert.equal(conflicts.length, 3);
+  for (const { path, revision } of conflicts) {
+    const data = await editor.resolveSync(owner, { path, revision, choice: "source", includeFile: true }, source);
+    if (path === files[0]) {
+      assert.equal(data.content, "v2");
+      assert.equal(data.revision, (await editor.read(owner, path)).revision);
+    } else {
+      assert.equal(data[path === files[1] ? "removed" : "binary"], true);
+      assert.ok(!Object.hasOwn(data, "content"));
+    }
+  }
+});
 test("smart sync source resolution restores deployed content and can preserve local additions", async t => {
   const { editor, root } = await fixture(t);
   const source = path.join(root, "deployed");

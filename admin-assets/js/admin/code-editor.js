@@ -326,12 +326,12 @@
         if (alive()) update();
       }
     }
-    async function mutate(action, payload) {
+    async function mutate(action, payload, ready = () => true) {
       if (!hasGrant("layout.code") || !alive()) return null;
       const sensitive =
         ["publish", "apply"].includes(action) ||
         (action === "tools" && !["stop", "interrupt"].includes(payload?.action));
-      if (!(await App.ensureRecentAuth({ sensitive, signal: signal.signal })) || !alive()) return null;
+      if (!(await App.ensureRecentAuth({ sensitive, signal: signal.signal })) || !alive() || !ready()) return null;
       return request(base + "/" + action, { method: "POST", body: payload });
     }
     function addAction(host, key, action, cls) {
@@ -769,12 +769,59 @@
       }
     }
     function closeWorkspaceTabs() {
+      if (changed()) {
+        // A user may type while a sync or reset request is in flight.
+        autosaveControl.checked = false;
+        App.toast(t("sync_tabs_preserved"), true);
+        return;
+      }
       editor.setModel(null);
       tabs.forEach(tab => tab.model.dispose());
       tabs.clear();
       active = null;
       problems.replaceChildren();
       historyHost.replaceChildren();
+    }
+    function protectEdits(tab, original = tab.saved) {
+      autosaveControl.checked = false;
+      clearTimeout(autosaveTimer);
+      toolsUi?.openComparison(tab.path, original, tab.model.getValue(), { saved: true, downloadEdits: true });
+      App.toast(t("sync_preserved", { path: tab.path }), true);
+      return false;
+    }
+    function receiveSource(tab, data) {
+      if (!tab || tabs.get(tab.path) !== tab) return;
+      if (dirty(tab)) return protectEdits(tab, data.content ?? "");
+      if (data.removed || data.binary) {
+        tabs.delete(tab.path);
+        if (active === tab) {
+          editor.setModel(null);
+          active = null;
+          const next = tabs.values().next().value;
+          if (next) activate(next);
+        }
+        tab.model.dispose();
+        return;
+      }
+      if (typeof data.content !== "string" || !data.revision) return;
+      tab.saved = data.content;
+      tab.revision = data.revision;
+      if (tab.model.getValue() !== data.content) tab.model.setValue(data.content);
+    }
+    async function useSource(path, item) {
+      const tab = tabs.get(path);
+      const ready = () => tabs.get(path) === tab && (!tab || !dirty(tab) || protectEdits(tab));
+      if (!ready() || !(await App.confirm(item ? t("sync_source_confirm", { path }) : t("source_confirm"))) || !alive())
+        return;
+      const data = item
+        ? await mutate("resolveSync", { path, choice: "source", revision: item.revision, includeFile: !!tab }, ready)
+        : await mutate("source", { path, revision: tab.revision }, ready);
+      if (!data || !alive()) return;
+      const preserved = receiveSource(tab, data) === false;
+      changesHost.replaceChildren();
+      await refresh();
+      await loadSyncStatus();
+      if (!preserved) App.toast(t(item ? "sync_resolved" : "source_loaded"));
     }
     async function loadSyncStatus() {
       const data = await request(base + "/sync-status", { signal: signal.signal });
@@ -801,20 +848,7 @@
             )
           );
           row.append(
-            button(
-              t("sync_source"),
-              () =>
-                perform(async () => {
-                  if (!(await App.confirm(t("sync_source_confirm", { path: item.path }))) || !alive()) return;
-                  if (await mutate("resolveSync", { path: item.path, choice: "source", revision: item.revision })) {
-                    closeWorkspaceTabs();
-                    await refresh();
-                    await loadSyncStatus();
-                    App.toast(t("sync_resolved"));
-                  }
-                }),
-              "btn btn-sm btn-light-danger"
-            )
+            button(t("sync_source"), () => perform(() => useSource(item.path, item)), "btn btn-sm btn-light-danger")
           );
           syncHost.append(row);
         }
@@ -1133,35 +1167,17 @@
         ["check", () => analyze()],
         ["format", () => analyze(true)],
         ["history", showHistory],
-        [
-          "source",
-          async () => {
-            const tab = active;
-            if (!tab || !(await App.confirm(t("source_confirm"))) || !alive()) return;
-            const data = await mutate("source", { path: tab.path });
-            if (!data || !alive() || !tabs.has(tab.path)) return;
-            if (data.removed) {
-              tabs.delete(tab.path);
-              tab.model.dispose();
-              active = null;
-              editor.setModel(null);
-            } else {
-              tab.model.setValue(data.content);
-              tab.saved = data.content;
-              tab.revision = data.revision;
-            }
-            await refresh();
-            update();
-            App.toast(t("source_loaded"));
-          }
-        ],
+        ["source", () => active && useSource(active.path)],
         [
           "reload",
           async () => {
             const tab = active;
-            if (!tab || !(await App.confirm(t("reload_confirm"))) || !alive()) return;
+            if (!tab) return;
+            const version = tab.model.getVersionId();
+            if (!(await App.confirm(t("reload_confirm"))) || !alive()) return;
             const data = await request(base + "/file?path=" + encodeURIComponent(tab.path));
-            if (!alive() || !tabs.has(tab.path)) return;
+            if (!alive() || tabs.get(tab.path) !== tab) return;
+            if (tab.model.getVersionId() !== version) return protectEdits(tab, data.content);
             tab.model.setValue(data.content);
             tab.saved = data.content;
             tab.revision = data.revision;

@@ -1,3 +1,7 @@
+## Bảo vệ tab Code Editor · 1.112.4 · 15/12/2026
+
+Xử lý xung đột chỉ cập nhật tab của tệp đã chọn. Khi có thay đổi trong lúc chờ, giữ nguyên nội dung, tạm dừng tự lưu và mở so sánh. Bài kiểm tra trình duyệt sử dụng năm tab, nguồn thử tạm và máy chủ ứng dụng với MongoDB riêng.
+
 ## CI/CD trên điện thoại · 1.112.2 · 15/12/2026
 
 Bản vá sửa vùng chạm ở trình thiết kế và quyền đọc danh sách migration trong bốn bài diễn tập GHCR. Hai lần dựng trước đã đẩy ảnh lên và kiểm tra cache thành công nhưng lỗi tại kiểm tra khôi phục. Xác minh lại bằng lần dựng cho đúng commit trên main.
