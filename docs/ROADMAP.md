@@ -1,3 +1,7 @@
+## CI/CD · 1.112.0 · 14/12/2026
+
+Đối chiếu các ca chọn tệp, chọn tên bài, đổi SHA và nhấn đúp trong [Quản lý CI/CD](WORKFLOW_STUDIO.md). Kiểm tra trên thiết bị thật, theo dõi dung lượng máy dựng GHCR, xác nhận digest và trạng thái khôi phục trước khi dùng ảnh.
+
 ## Nghiệm thu CI/CD · 1.111.0 · 14/12/2026
 
 Sau khi xác nhận đúng SHA trên máy chủ, kiểm tra luồng sửa nháp và xem lần chạy trên điện thoại thật. Đo số yêu cầu GitHub, kiểm tra phục hồi kết nối và diễn tập khôi phục trong môi trường riêng trước khi mở thêm quyền. Xem [quy trình](WORKFLOW_STUDIO.md).

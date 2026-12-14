@@ -1,0 +1,61 @@
+name: Selected unit tests
+run-name: Selected tests ${{ inputs.request_id }} · ${{ inputs.sha }}
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Exact current main commit
+        required: true
+        type: string
+      files:
+        description: JSON array of 1 to 8 registered unit test files
+        type: string
+        required: true
+      case_id:
+        description: Optional hash of a single literal test name
+        type: string
+        default: ""
+      request_id:
+        description: Request identifier
+        type: string
+        required: true
+permissions:
+  contents: read
+jobs:
+  selected:
+    if: >-
+      github.ref == 'refs/heads/main' && github.sha == inputs.sha &&
+      github.event.repository.id == github.repository_id && github.event.repository.fork == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+      - name: Verify requested main revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REQUEST_ID: ${{ inputs.request_id }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          [[ "$REQUEST_ID" =~ ^[a-f0-9]{24}$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)" = "$GITHUB_SHA"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
+      - name: Run only the registered selection
+        env:
+          CI_SELECTED_FILES: ${{ inputs.files }}
+          CI_SELECTED_CASE: ${{ inputs.case_id }}
+          TARGET_SHA: ${{ inputs.sha }}
+          NODE_ENV: test
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+        run: node --require ./test/helpers/env.js scripts/ci-selected.js

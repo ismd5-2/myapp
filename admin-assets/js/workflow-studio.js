@@ -878,6 +878,7 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
         muted(pct + "%" + (task.progressTotal ? " · " + task.progressCompleted + "/" + task.progressTotal : ""))
       );
     }
+    if (formatPath(m.workflow) === "ci-selected.yml") c.append(muted(task.title));
     if (m.ciCurrentStep) c.append(muted(m.ciCurrentStep));
     c.append(
       muted(
@@ -1004,6 +1005,198 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
       space.append(more);
     }
   }
+  const selection = { files: new Set(), caseItem: null, query: "test/unit/", priority: "", page: 1, requestId: "" };
+  async function tests() {
+    const testPath = "ci-selected.yml";
+    const [group, query] = input(t("test_filter"), selection.query);
+    query.type = "search";
+    query.maxLength = 100;
+    query.dataset.ciQuery = "";
+    const priority = node("select", "", "form-select w-auto");
+    priority.setAttribute("aria-label", t("test_priority"));
+    for (const p of ["", "P0", "P1", "P2"])
+      priority.add(new Option(p || t("test_priority"), p, false, p === selection.priority));
+    const controls = row(),
+      list = node("div"),
+      picked = card(),
+      pager = row(),
+      notice = node("div");
+    const github = link(t("actions"), "https://github.com/" + catalog.repository + "/actions/workflows/" + testPath);
+    const reset = () => {
+      selection.files.clear();
+      selection.caseItem = null;
+    };
+    const refresh = () => tests();
+    const search = () => {
+      selection.query = query.value.trim();
+      selection.priority = priority.value;
+      selection.page = 1;
+      return refresh();
+    };
+    controls.append(priority, button(t("test_search"), search, "primary"), github);
+    query.onkeydown = e => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        void run(search);
+      }
+    };
+    const filters = new URLSearchParams({
+      query: selection.query,
+      priority: selection.priority,
+      page: selection.page,
+      limit: 12
+    });
+    const data = await api("/api/admin/system/updates/ci/registry?" + filters);
+    if (!active()) return;
+    const pages = Math.max(1, Math.ceil(data.matched / data.pageSize));
+    const shift = delta => {
+      selection.page += delta;
+      return refresh();
+    };
+    pager.append(
+      button(t("prev"), () => shift(-1), "light", selection.page <= 1),
+      muted(selection.page + " / " + pages + " · " + data.matched + " / " + data.total),
+      button(t("next"), () => shift(1), "light", selection.page >= pages)
+    );
+    const renderPicked = () => {
+      const files = [...selection.files];
+      const top = row();
+      top.append(
+        title(t("test_picked", { count: files.length })),
+        tag("main · " + (catalog.runtimeSha || "—").slice(0, 12))
+      );
+      picked.replaceChildren(top);
+      for (const file of files) {
+        const entry = row();
+        entry.append(
+          muted(file),
+          button(
+            t("test_remove"),
+            () => {
+              selection.files.delete(file);
+              selection.caseItem = null;
+              draw();
+            },
+            "light"
+          )
+        );
+        picked.append(entry);
+      }
+      if (selection.caseItem) picked.append(muted(selection.caseItem.name));
+      if (!canRun || !catalog.runtimeSha) picked.append(muted(t("test_readonly")));
+      if (files.length && canRun && catalog.runtimeSha) {
+        const start = button(
+          t("test_start"),
+          async () => {
+            const { repository, repositoryId, generation, runtimeSha: sha } = catalog;
+            const label = selection.caseItem?.name || t("test_whole");
+            if (
+              !(await App.confirm([t("test_confirm"), repository + " · main · " + sha, ...files, label].join("\n"))) ||
+              !active()
+            )
+              return;
+            if (!(await App.ensureRecentAuth({ sensitive: true, signal: ctrl.signal })) || !active()) return;
+            start.disabled = true;
+            try {
+              const result = await api(base + "/workflows/selected", {
+                repositoryId,
+                generation,
+                sha,
+                files,
+                caseId: selection.caseItem?.id || ""
+              });
+              if (!result.accepted || !/^[0-9a-f]{24}$/.test(result.requestId)) throw Error(t("test_unconfirmed"));
+              selection.requestId = result.requestId;
+              reset();
+              draw();
+              notice.scrollIntoView({ block: "nearest" });
+            } catch (error) {
+              if (error.status >= 400 && error.status < 500) start.disabled = false;
+              else notice.replaceChildren(muted(t("test_unconfirmed")));
+              throw error;
+            }
+          },
+          "primary"
+        );
+        start.dataset.ciStart = "";
+        picked.append(start);
+      }
+    };
+    const draw = () => {
+      if (selection.requestId)
+        notice.replaceChildren(
+          muted(t("test_requested", { id: selection.requestId })),
+          button(t("runs"), () => show("runs"))
+        );
+      renderPicked();
+      list.replaceChildren();
+      for (const entry of data.entries) {
+        const { file, selectable, priority, suites } = entry;
+        const section = card(),
+          top = row(),
+          actions = row(),
+          casesHost = node("div");
+        top.append(tag(priority, priority === "P0" ? "warning" : "info"), node("strong", file, "text-break"));
+        section.append(top);
+        if (suites.length) section.append(muted(suites.join(" · ")));
+        if (selectable) {
+          const full = selection.files.has(file) && !selection.caseItem;
+          const toggle = button(
+            t(full ? "test_remove" : "test_whole"),
+            () => {
+              if (full) selection.files.delete(file);
+              else {
+                if (selection.caseItem) reset();
+                selection.files.add(file);
+              }
+              draw();
+            },
+            full ? "primary" : "light-primary",
+            !full && selection.files.size >= 8
+          );
+          toggle.dataset.ciSelect = file;
+          toggle.setAttribute("aria-pressed", String(full));
+          const pickCase = button(t("test_cases"), async () => {
+            if (casesHost.childElementCount) {
+              casesHost.replaceChildren();
+              return;
+            }
+            const details = await api(base + "/workflows/cases?" + new URLSearchParams({ file }));
+            if (!details.synced || !details.cases.length) {
+              casesHost.append(muted(t(details.synced ? "test_dynamic" : "test_sync")));
+              return;
+            }
+            for (const item of details.cases) {
+              const b = button(
+                item.line + " · " + item.name,
+                () => {
+                  reset();
+                  selection.files.add(file);
+                  selection.caseItem = item;
+                  draw();
+                  picked.scrollIntoView({ block: "nearest" });
+                },
+                "light"
+              );
+              b.dataset.ciCase = item.id;
+              b.classList.add("w-100", "text-break", "text-start", "mt-2");
+              casesHost.append(b);
+            }
+          });
+          pickCase.dataset.ciCases = file;
+          actions.append(toggle, pickCase);
+        } else section.append(muted(t("test_group_only")));
+        if (/^(scripts|test)\/[\w./-]+\.(?:[cm]?js|sh|php|py)$/.test(file) && !file.includes(".."))
+          actions.append(link(t("editor"), "/admin?tab=core&coreTab=codeEditor&ciScript=" + encodeURIComponent(file)));
+        section.append(actions, casesHost);
+        list.append(section);
+      }
+      if (!data.entries.length) list.append(muted(t("empty")));
+    };
+    space.replaceChildren(title(t("tests")), muted(t("test_scope")), notice, picked, group, controls, pager, list);
+    draw();
+  }
+
   async function overview() {
     const [group, budget] = input(t("budget"), "0");
     budget.type = "number";
@@ -1086,11 +1279,12 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     ++epoch;
     state.tab = tab;
     if (tab !== "runs") state.task = "";
-    tabs(nav, ["files", ...(state.path ? ["design"] : []), "runs", "overview", "releases"], tab, show);
+    tabs(nav, ["files", ...(state.path ? ["design"] : []), "tests", "runs", "overview", "releases"], tab, show);
     space.replaceChildren();
     feedback.textContent = "";
     if (tab === "files") renderFiles();
     if (tab === "design") renderDesigner();
+    if (tab === "tests") await tests();
     if (tab === "runs") await runs();
     if (tab === "overview") await overview();
     if (tab === "releases") await releases();
@@ -1119,7 +1313,8 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     if (/^[a-f0-9]{24}$/.test(task || "")) {
       state.task = task;
       await show("runs");
-    } else if (path && catalog.files.some(item => item.path === path)) await openFile(path);
+    } else if (params.get("ciTests") === "1") await show("tests");
+    else if (path && catalog.files.some(item => item.path === path)) await openFile(path);
   });
   return () => {
     ++epoch;

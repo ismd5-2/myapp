@@ -1,3 +1,9 @@
+## Kiểm thử theo lựa chọn và GHCR · 1.112.0 · 14/12/2026
+
+Cập nhật ứng dụng và trình điều khiển PHP theo [hướng dẫn CI/CD](docs/WORKFLOW_STUDIO.md). Không thay Compose, dữ liệu, cổng, bí mật hay chế độ phát hành Production. GitHub App phải có Actions write và Contents read để tạo lượt unit. Hạ `CI_STUDIO_MODE` xuống `review` hoặc thấp hơn qua cấu hình runtime đã duyệt để khóa gửi lệnh mới.
+
+[Build GHCR](docs/PORTABLE_BUILD_CI.md) dùng Ubuntu 24.04 của GitHub. Kiểm tra từng bước phát hành, chỉ dùng digest có đủ bằng chứng, không chuyển Production sang ảnh GHCR tự động.
+
 ## Quản lý CI/CD · 1.111.0 · 14/12/2026
 
 Cài dependency theo lockfile và cập nhật đồng bộ ứng dụng, tài nguyên Admin cùng trình điều khiển cập nhật PHP. Không cần migration hoặc bí mật mới. Ứng dụng mặc định bật `operate` cho Admin. Tùy chọn `CI_STUDIO_MODE` đọc từ môi trường tiến trình ứng dụng. Tệp `.env` dùng để nội suy Compose không tự chuyển biến này vào container. Giữ nguyên Compose đã kiểm định trên Production. Chỉ hạ mức bằng cấu hình runtime được duyệt cho máy chủ đó. Không thu hồi tác vụ GitHub đã nhận. Sau nâng cấp, đối chiếu SHA, health và readiness. Xem [kiểm tra và khôi phục](docs/WORKFLOW_STUDIO.md).

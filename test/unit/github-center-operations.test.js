@@ -55,6 +55,24 @@ test("GitHub Center writes are scoped to the verified repo and fence stale sourc
         if (in_array($step, ['rerun_workflow_jobs','rerun_workflow_run','cancel_workflow_run'], true)) return [];
         throw new RuntimeException('unexpected request');
     };
+    $plan = ['action'=>'selected_unit_tests','sha'=>$sha,'files'=>['test/unit/workflow-studio.test.js'],
+        'caseId'=>'', 'requestId'=>str_repeat('e',24), 'repositoryId'=>PRODUCTION_REPOSITORY_ID,
+        'generation'=>productionSourceIdentity(releaseEvidenceSource())['generation']];
+    $dispatchCount = 0;
+    $dispatch = function ($step,$path,$payload=null) use($api,&$dispatchCount,$plan){
+        if($step!=='dispatch_selected_tests')return $api($step,$path,$payload);
+        check($path==='/actions/workflows/ci-selected.yml/dispatches','fixed dispatch path');
+        check($payload['ref']==='main' && $payload['inputs']['sha']===$plan['sha'] &&
+             json_decode($payload['inputs']['files'],true)===$plan['files'],'commit and selection');
+        $dispatchCount++;
+        return [];
+    };
+    foreach([['files'=>['test/unit/android-system.test.js']],['files'=>['test/unit/../bad.test.js']],
+        ['files'=>[]],['caseId'=>'--all'],['repositoryId'=>0],['generation'=>'old']] as $bad)
+        expectFailure(fn()=>githubCenterWrite(json_encode(array_replace($plan,$bad)),$dispatch),'github_workflow_not_allowed');
+    expectFailure(fn()=>githubCenterWrite(json_encode(array_replace($plan,['sha'=>str_repeat('d',40)])),$dispatch),'github_workflow_state_changed');
+    check(githubCenterWrite(json_encode($plan),$dispatch)['accepted'] === true && $dispatchCount===1,'one dispatch');
+    $calls=[];
     $toggle=['action'=>'optional_workflow_state','workflowId'=>33,'repositoryId'=>PRODUCTION_REPOSITORY_ID,'sha'=>$sha,'file'=>'admission-shadow.yml','enabled'=>false];
     expectFailure(fn()=>githubCenterWrite(json_encode(array_replace($toggle,['file'=>'deploy.yml'])),$api),'github_workflow_not_allowed');
     expectFailure(fn()=>githubCenterWrite(json_encode(array_replace($toggle,['sha'=>str_repeat('b',40)])),$api),'github_workflow_state_changed');
