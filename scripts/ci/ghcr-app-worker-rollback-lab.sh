@@ -13,7 +13,8 @@ old_sha="$2"; old_digest="$4"; new_sha="$6"; new_digest="$8"
    "$new_digest" =~ ^sha256:[0-9a-f]{64}$ &&
    "$old_sha" != "$new_sha" && "$old_digest" != "$new_digest" ]] ||
   die "Requires two distinct trusted SHA/digest pairs"
-[[ "$(id -un)" == ismd5-builder ]] || die "Dedicated ismd5-builder required"
+source "$(dirname "${BASH_SOURCE[0]}")/ghcr-hosted-builder.sh"
+[[ "$(id -un)" == ismd5-builder ]] || ghcr_hosted_builder || die "Dedicated ismd5-builder required"
 if [[ -n "$(printenv GITHUB_ACTIONS 2>/dev/null || true)" ]]; then
   [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$GITHUB_REF" == refs/heads/main &&
      "$GITHUB_SHA" == "$new_sha" && "$TARGET_SHA" == "$new_sha" ]] ||

@@ -68,7 +68,13 @@ function describe(file) {
       ...manifest.suites.filter(s => s.paths.some(p => scope.matches(p, file, true))).map(s => s.workflow)
     ])
   ];
-  return { file, priority, suites, mandatory: priority === "P0" };
+  return {
+    file,
+    priority,
+    suites,
+    mandatory: priority === "P0",
+    selectable: require("./ciSelection").selectable(file)
+  };
 }
 function inventory() {
   const out = [];

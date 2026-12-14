@@ -106,7 +106,8 @@ test("GHCR build only runs Stage C after actual SHA/digest/cache proofs", () => 
   assert.ok(cache > 0 && drill > cache);
   assert.match(workflowSource, /bash scripts\/ci\/ghcr-lab-deploy-rollback\.sh --digest "\$IMAGE_DIGEST"/);
   assert.match(workflowSource, /packages: write/);
-  assert.match(workflowSource, /ismd5-builder/);
+  assert.match(workflowSource, /ghcr_hosted_builder/);
+  assert.match(workflowSource, /RUNNER_ENVIRONMENT" = github-hosted/);
   assert.doesNotMatch(workflowSource, /gh workflow run deploy\.yml/);
 });
 

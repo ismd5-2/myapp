@@ -1,6 +1,10 @@
-## Kiểm soát thao tác quản trị · 1.111.1 · 14/12/2026
+## Kiểm soát thao tác quản trị · 1.112.1 · 14/12/2026
 
 Thay đổi phạm vi cấp vai trò, chủ sở hữu khóa API, quyền tải sao lưu, xác thực thao tác tiện ích và xử lý dữ liệu xác minh email. Kiểm thử hồi quy chính nằm trong `test/unit/admin-credential-policy.test.js` và `test/integration/admin-credential-policy-mongo.test.js`. Chờ duyệt PR. Chưa triển khai.
+
+## CI/CD · 1.112.0 · 14/12/2026
+
+Đã bổ sung bộ chọn kiểm thử unit với kiểm tra commit, khóa gửi trùng và định danh lượt chạy. Trình dựng ảnh GHCR dùng Ubuntu 24.04 trên GitHub. Kết quả triển khai từ mã nguồn và chứng nhận ảnh được theo dõi riêng. Xem [hướng dẫn](WORKFLOW_STUDIO.md).
 
 ## Quản lý CI/CD · 1.111.0 · 14/12/2026
 

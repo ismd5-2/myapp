@@ -34,8 +34,12 @@ test("image build requires a trusted exact-main release and dedicated role runne
   assert.match(s, /inputs\.sha == github\.sha/);
   assert.match(s, /github\.ref == 'refs\/heads\/main'/);
   assert.match(s, /bash scripts\/ci-production-gate\.sh/);
-  assert.match(s, /ismd5-builder/);
-  assert.match(s, /id -un.*ismd5-builder/);
+  const build = s.split("\n  build:")[1].split("\n  retain-evidence:")[0];
+  assert.match(build, /runs-on: ubuntu-24\.04/);
+  assert.doesNotMatch(build, /self-hosted/);
+  assert.match(build, /test "\$RUNNER_ENVIRONMENT" = github-hosted/);
+  assert.match(build, /ghcr_hosted_builder/);
+  assert.match(build, /git\/ref\/heads\/main/);
   assert.match(s, /packages: write/);
   assert.match(s, /persist-credentials: false/g);
   assert.match(s, /memory=3g/);
@@ -85,7 +89,7 @@ test("main CI dispatches one GHCR publisher, independently of production deploy"
   assert.match(ci, /-f sha="\$GITHUB_SHA"/);
   assert.match(ci, /github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main'/);
   assert.match(publish, /bash scripts\/ci-production-gate\.sh/);
-  assert.match(publish, /ismd5-builder/);
+  assert.match(publish, /ghcr_hosted_builder/);
   assert.doesNotMatch(publish, /gh workflow run deploy\.yml/);
   const routing = ci.split("  release-routing:")[1];
   assert.match(routing, /ci-pr-lab-evidence\.cjs/);
@@ -118,4 +122,48 @@ test("new isolated BuildKit verifies real GHCR registry cache reuse", () => {
   assert.match(s, /docker buildx rm --force "\$proof_builder"/);
   assert.match(s, /docker image rm "\$IMAGE@\$IMAGE_DIGEST"/);
   assert.doesNotMatch(s, /docker system prune|docker image prune|docker volume rm/);
+});
+
+test("publisher role is limited to the GitHub hosted build of the exact main checkout", t => {
+  const os = require("node:os");
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "hosted-role-"));
+  t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
+  const sha = "d".repeat(40);
+  for (const [name, line] of [
+    ["id", "echo runner"],
+    ["git", "echo " + sha]
+  ]) {
+    fs.writeFileSync(path.join(folder, name), "#!/bin/sh\n" + line + "\n", { mode: 0o700 });
+  }
+  const env = {
+    PATH: folder + ":" + process.env.PATH,
+    GITHUB_ACTIONS: "true",
+    RUNNER_ENVIRONMENT: "github-hosted",
+    RUNNER_OS: "Linux",
+    RUNNER_ARCH: "X64",
+    GITHUB_EVENT_NAME: "workflow_dispatch",
+    GITHUB_JOB: "build",
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_REPOSITORY: "fixture/app",
+    GITHUB_WORKFLOW_REF: "fixture/app/.github/workflows/portable-build-ghcr.yml@refs/heads/main",
+    GITHUB_SHA: sha,
+    TARGET_SHA: sha
+  };
+  const check = extra =>
+    spawnSync(
+      "bash",
+      ["-c", 'source "$1"; ghcr_hosted_builder', "test", path.join(root, "scripts/ci/ghcr-hosted-builder.sh")],
+      { env: { ...env, ...extra } }
+    ).status;
+  assert.equal(check({}), 0);
+  for (const change of [
+    { RUNNER_ENVIRONMENT: "self-hosted" },
+    { GITHUB_EVENT_NAME: "pull_request" },
+    { GITHUB_WORKFLOW_REF: "other" },
+    { GITHUB_REF: "refs/heads/dev" },
+    { GITHUB_JOB: "test" },
+    { TARGET_SHA: "e".repeat(40) },
+    { GITHUB_SHA: "e".repeat(40), TARGET_SHA: "e".repeat(40) }
+  ])
+    assert.notEqual(check(change), 0);
 });

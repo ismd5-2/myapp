@@ -6,7 +6,13 @@ const { safeText } = require("../redaction");
 const { normalizeProgress } = require("../stateMachine");
 const trackedStatuses = ["queued", "running", "waiting", "blocked", "retrying"];
 const rerunConclusions = ["failure", "timed_out", "cancelled"];
-const detailedWorkflows = new Set(["ci.yml", "full-ci.yml", "quangpro-lab-ci.yml", "portable-build-ghcr.yml"]);
+const detailedWorkflows = new Set([
+  "ci.yml",
+  "full-ci.yml",
+  "quangpro-lab-ci.yml",
+  "portable-build-ghcr.yml",
+  "ci-selected.yml"
+]);
 const failedConclusions = new Set(["failure", "timed_out", "startup_failure", "action_required", "stale"]);
 const neutralConclusions = new Set(["skipped", "neutral"]);
 const exactPageSize = 4;
@@ -48,7 +54,12 @@ function map(run) {
   const id = String(run.id) + ":" + run.attempt;
   return {
     kind: "github.workflow.run",
-    title: "GitHub Actions: " + run.path.split("/").at(-1),
+    title:
+      "GitHub Actions: " +
+      run.path.split("/").at(-1) +
+      (run.path === ".github/workflows/ci-selected.yml" && /^[a-f0-9]{24}$/.test(run.selectionId || "")
+        ? " · " + run.selectionId
+        : ""),
     source: "github",
     sourceNamespace: "github-actions",
     sourceId: String(run.repositoryId) + ":" + id,

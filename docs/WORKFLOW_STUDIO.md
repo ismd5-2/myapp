@@ -1,4 +1,4 @@
-# QuangIT 1.111.0 · Quản lý CI/CD
+# QuangIT 1.112.0 · Quản lý CI/CD
 
 ## Sử dụng
 
@@ -10,10 +10,18 @@
 6. Trong Lần chạy, mở đúng lần thử hoặc đến Trung tâm tác vụ. Thời gian, lỗi và tiến độ phụ thuộc dữ liệu mà máy chủ đã thu được. Khi chưa đủ dữ liệu, dùng liên kết tới lần thử trên GitHub. Thử lại trên cùng mã khác với tạo lượt mới sau khi sửa. Khi mất kết nối lúc gửi, kiểm tra trạng thái thực trước khi thử lại.
 7. Trong Chi phí, nhập ngân sách tham chiếu để đối chiếu với thời lượng mẫu. Thời gian job song song được cộng riêng. Số liệu không dùng để đối soát hóa đơn.
 
+## Chạy thử theo lựa chọn
+
+1. Mở **Quản lý CI/CD → Kiểm thử**. Tìm theo đường dẫn hoặc mức ưu tiên. Có thể chọn tối đa tám tệp unit JavaScript trong danh mục, kể cả ở các trang khác nhau. Nút Bỏ chọn chỉ thay đổi yêu cầu hiện tại.
+2. Để chạy một bài, đồng bộ Code Editor với commit đang chạy và chọn **Chọn một bài**. Chỉ tên tĩnh duy nhất ở cấp cao nhất của `test(...)` được nhận dạng. Chọn một bài sẽ thay lựa chọn tệp trước đó. Các bài được tạo động, bài lồng nhau và bài thiếu tên có thể chạy cùng tệp. Bài kiểm thử Android, tích hợp và trình duyệt không được chuyển sang runner unit.
+3. Kiểm tra lại repository, SHA, danh sách và xác nhận với thiết bị Admin. Chỉ chế độ `operate` cho phép gửi. GitHub App cần Actions write và Contents read. Cả ứng dụng và bộ điều khiển trên máy chủ phải cùng hỗ trợ lệnh. Mã nguồn thử là bản main khớp với phiên bản đang phục vụ. Sau khi đổi kho hoặc cập nhật main, tải lại trước khi gửi.
+4. Xem mã yêu cầu 24 ký tự trong **Lần chạy** hoặc Trung tâm tác vụ. Sau khi mất mạng, đối chiếu mã trên GitHub, tránh gửi lại. Hai lựa chọn trùng nhau trên cùng commit được chặn trong hai phút. Một lượt gửi thành công chỉ xác nhận đã tiếp nhận.
+5. `ci-selected.yml` chạy thủ công trên Ubuntu 24.04, chỉ đọc nội dung, tối đa 15 phút. Nó không ghi bằng chứng Full CI hay Lab, không thay đổi CI bắt buộc và không kích hoạt Deploy. Bài được chọn có thể chạy mã khởi tạo ở cấp tệp. Tên không còn tồn tại, tệp không hợp lệ hoặc không chạy được bài nào đều khiến lượt thử thất bại.
+
 ## Điều khiển và giới hạn
 
 - Full CI vẫn chạy thủ công theo yêu cầu rõ ràng. Thử lại phần lỗi của PR đi qua lệnh được cho phép trong Trung tâm tác vụ, kiểm tra repository, lần chạy, lần thử, SHA và trạng thái thực. Bộ kiểm tra bắt buộc, Android và quy trình tái sử dụng Lab giữ nguyên.
-- Với Lab và build GHCR, danh sách trực tiếp dẫn đến GitHub Actions để người có quyền thực thi dùng đúng danh tính. Không gửi thay dưới danh nghĩa bot khi workflow yêu cầu chủ kho. Chọn SHA chính xác của main. Khi chỉ kiểm thử, để `auto_deploy` tắt. Kiểm tra runner build riêng trước khi chạy.
+- Với Lab và build GHCR, danh sách trực tiếp dẫn đến GitHub Actions để người có quyền thực thi dùng đúng danh tính. Không gửi thay dưới danh nghĩa bot khi workflow yêu cầu chủ kho. Chọn SHA chính xác của main. Khi chỉ kiểm thử, để `auto_deploy` tắt. Build GHCR dùng máy ảo GitHub Ubuntu 24.04 dùng một lần.
 - Chỉ `admission-shadow.yml` và `standalone-image-preview.yml` có nút đổi trạng thái cho Admin trong chế độ operate. Thao tác áp dụng trên GitHub ngay khi xác nhận, không sửa YAML. Máy chủ kiểm tra lại ID, đường dẫn, trạng thái cũ, main và trạng thái sau khi đổi. Đảo ngược bằng thao tác ngược trên cùng tệp. Không áp dụng thao tác này cho CI, Lab hay Deploy.
 - Phát hành dẫn đến quản lý cập nhật để triển khai hoặc khôi phục. Chỉ chọn phiên bản đủ điều kiện, kiểm tra kết quả CI, Lab và phiên bản máy chủ. GHCR là nhánh độc lập. Lịch sử GitHub không thay thế bằng chứng máy chủ. Giữ cơ chế khôi phục hiện có. Không tự thử lại thao tác phát hành hoặc bật thêm khôi phục tự động.
 - Trình thiết kế hỗ trợ tài liệu tối đa 512 KiB, giới hạn số nút, tham chiếu, độ sâu và job. Không đánh giá biểu thức động hoặc phân tích mọi script để suy ra từng bài kiểm thử. Tên job và tên bước có thể được script xác minh tham chiếu. Xem lại các thay đổi đó khi duyệt PR.
