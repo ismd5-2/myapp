@@ -170,6 +170,7 @@ async function dispatch(req, origin, signal) {
   } catch {
     result = error(503, "unavailable");
   }
+  if (signal.aborted) result = error(503, "timeout");
   await record(result.reason === "ok" ? "allow" : "deny", result.reason);
   if (result.reason === "ok") {
     // An audit receipt is necessary but insufficient. Check revocation, the

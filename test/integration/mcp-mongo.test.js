@@ -305,6 +305,13 @@ test(
       assert.equal((await call(current.access_token, "tools/list")).status, 200);
       assert.equal((await post(issuer.token_endpoint, refresh)).status, 400);
       assert.equal((await call(current.access_token, "tools/list")).status, 401);
+      const racing = await issue();
+      const races = await Promise.all(
+        [1, 2].map(() => post(issuer.token_endpoint, { ...refresh, refresh_token: racing.refresh_token }))
+      );
+      assert.deepEqual(races.map(r => r.status).sort(), [200, 400]);
+      const winner = await races.find(r => r.ok).json();
+      assert.equal((await call(winner.access_token, "tools/list")).status, 401);
       const third = await issue();
       await User.updateOne({ _id: owner.user._id }, { $set: { "permissions.admin": ["mcp.write", "tasks.read"] } });
       assert.equal((await call(third.access_token, "tools/list")).status, 403);
@@ -386,6 +393,9 @@ test(
       assert.equal((await call(reconnect.access_token, "tools/list")).status, 401);
       assert.equal((await decide(operator, pending.request, true)).status, 404);
       const finalGrant = await issue(operator, monitor);
+      const privateView = await operator.call();
+      assert.equal(privateView.status, 200);
+      assert.ok(privateView.payload.data.clients[0].authorizedUntil);
       const verified = await services.auth.verifySession(operator.token);
       const device = (await Session.findById(verified.sessionId).lean()).adminDevice;
       await Device.updateOne({ _id: device }, { $set: { revokedAt: new Date() } });
@@ -393,7 +403,7 @@ test(
       assert.equal((await operator.call("/clients/" + monitor.id, "DELETE")).status, 403);
       const logs = await Audit.find({ resource: "mcp" }).lean();
       assert.ok(logs.some(e => e.action === "mcp.request"));
-      const serialized = JSON.stringify([logs, (await operator.call()).payload]);
+      const serialized = JSON.stringify([logs, privateView.payload]);
       assert.doesNotMatch(serialized, /PRIVATE_|sensitive@|accessHash|refreshHash|codeHash|code_verifier|usedRefresh/);
       for (const value of [health.access_token, health.refresh_token, health.exchange.code, pending.request])
         assert.ok(!serialized.includes(value));

@@ -86,7 +86,14 @@ async function authorize(req, origin) {
     throw new OAuthError("invalid_request");
   if (body.resource !== origin + "/mcp") throw new OAuthError("invalid_target");
   if (body.scope !== catalog.scopes[client.tool]) throw new OAuthError("invalid_scope");
-  if ((await Flow.countDocuments({ client: client._id, expiresAt: { $gt: new Date() } }).limit(10)) >= 10)
+  if (
+    (await Flow.countDocuments({
+      client: client._id,
+      generation: client.generation,
+      revision: server.revision,
+      expiresAt: { $gt: new Date() }
+    }).limit(10)) >= 10
+  )
     throw new OAuthError("temporarily_unavailable", 429);
   const request = nonce();
   await Flow.create({
@@ -218,8 +225,26 @@ async function exchange(req, origin) {
     refreshUntil: new Date(until)
   };
   await access.receipt(req, "issue", client, "admit", body.grant_type);
-  const persisted = await Client.updateOne(match, { $set: { grant } });
-  if (!persisted.matchedCount || !(await access.current(client, grant.revision))) throw invalid();
+  // A new code supersedes every pending code for this registration. A
+  // simultaneous reuse of the same refresh token invalidates its family.
+  const update = body.grant_type === "authorization_code" ? { grant, generation: nonce() } : { grant };
+  const persisted = await Client.updateOne(match, { $set: update });
+  if (!persisted.matchedCount) {
+    if (body.grant_type === "refresh_token") {
+      const duplicate = await access.disconnect({
+        _id: client._id,
+        generation: client.generation,
+        "grant.codeHash": grant.codeHash,
+        "grant.usedRefresh": match["grant.refreshHash"]
+      });
+      if (duplicate) {
+        access.changed(client.owner);
+        await access.receipt(req, "replay", client, "deny", "refresh_reused");
+      }
+    }
+    throw invalid();
+  }
+  if (!(await access.current(client, grant.revision))) throw invalid();
   access.changed(client.owner);
   return { access_token: token, refresh_token: renew, token_type: "Bearer", expires_in: ttl, scope };
 }

@@ -3,7 +3,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
-const { auth: authorize } = require("@modelcontextprotocol/client");
+const { auth: authorize, Client: McpClient, StreamableHTTPClientTransport } = require("@modelcontextprotocol/client");
 const { randomBytes } = require("node:crypto");
 const createApp = require("../../app");
 const User = require("../../models/User");
@@ -167,6 +167,27 @@ test(
       );
       assert.ok(tokens.access_token && tokens.refresh_token);
       assert.equal(tokens.scope, options.scope);
+      const sdk = new McpClient(
+        { name: "dashboard-test", version: "1.0.0" },
+        { logger: {}, versionNegotiation: { mode: { pin: "2026-07-28" } } }
+      );
+      try {
+        await sdk.connect(
+          new StreamableHTTPClientTransport(new URL(options.serverUrl), {
+            fetch: options.fetchFn,
+            requestInit: { headers: { authorization: "Bearer " + tokens.access_token } }
+          })
+        );
+        const listing = await sdk.listTools();
+        assert.deepEqual(
+          listing.tools.map(tool => tool.name),
+          ["system_health"]
+        );
+        const result = await sdk.callTool({ name: "system_health", arguments: {} });
+        assert.deepEqual(Object.keys(result.structuredContent).sort(), ["observedAt", "ready", "stale"]);
+      } finally {
+        await sdk.close();
+      }
       await page.goto(url, { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-mcp-client] .badge-light-success");
       async function action(label) {
