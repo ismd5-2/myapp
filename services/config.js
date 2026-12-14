@@ -12,6 +12,7 @@ const Config = require("../models/Config");
 const cache = require("./cache");
 const credentials = require("./credentialProviders");
 const localeStore = require("./localeStore");
+const { displaySetting } = require("./brand");
 
 const CACHE_NAMESPACE = "config";
 cache.configure(CACHE_NAMESPACE, { ttlMs: 0, maxEntries: 2 });
@@ -94,9 +95,7 @@ async function load() {
   for (const item of documents) {
     if (localeStore.isLegacyKey(item.key)) continue;
     if (!/^(?:email_template_|document_template_)/.test(item.key) || !studio.isStored(item.value)) {
-      configs[item.key] = ["app_name", "site_name", "site_title"].includes(item.key)
-        ? require("./brand").displayName(item.value)
-        : item.value;
+      configs[item.key] = displaySetting(item.key, item.value);
       continue;
     }
     liveStudio.add(item.key);
@@ -146,7 +145,9 @@ function get(key, defaultValue = null) {
  */
 async function getPublic() {
   const items = await Config.find({ public: true }).select("key value type description -_id").sort({ key: 1 }).lean();
-  return items.filter(item => !isSensitiveKey(item.key));
+  return items
+    .filter(item => !isSensitiveKey(item.key))
+    .map(item => ({ ...item, value: displaySetting(item.key, item.value) }));
 }
 
 async function set(key, value, type = "string", description = "", isPublic = false) {
