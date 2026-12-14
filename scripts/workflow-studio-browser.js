@@ -98,7 +98,9 @@ async function main() {
           errors = [];
         page.on("pageerror", e => errors.push(e.message));
         page.setDefaultTimeout(7000);
-        await page.setViewport({ width, height: 820, isMobile: width < 700, hasTouch: width < 700 });
+        const mobile = width < 700;
+        const resize = height => page.setViewport({ width, height, isMobile: mobile, hasTouch: mobile });
+        await resize(820);
         await page.goto("http://127.0.0.1:" + server.address().port);
         const messages = JSON.parse(fs.readFileSync(path.join(root, "locales", lang + ".json")));
         const dict = messages.workflow_studio;
@@ -150,7 +152,11 @@ async function main() {
         const idle = () => page.waitForFunction(() => !document.querySelector("[aria-busy=true]"));
         const click = async query => {
           await page.waitForSelector(query, { visible: true });
-          await page.click(query);
+          if (mobile) {
+            const size = await page.$eval(query, el => [el.offsetWidth, el.offsetHeight]);
+            assert.ok(Math.min(...size) >= 44, JSON.stringify({ lang, width, query, size }));
+            await page.tap(query);
+          } else await page.click(query);
           await idle();
         };
         const fit = async () => {
@@ -170,12 +176,27 @@ async function main() {
         await click('[data-ci-field="timeout-minutes"]');
         const target = '[data-ci-input="timeout-minutes"]';
         assert.equal(await page.$eval(target, el => el.value), "25");
-        await page.$eval(target, el => {
-          el.value = "30";
-          el.dispatchEvent(new Event("input"));
-        });
+        // Emulate the reduced viewport, a brief network loss and a tab switch while editing.
+        if (mobile) {
+          await resize(375);
+          await page.tap(target);
+        } else await page.click(target);
+        await page.keyboard.press("End");
+        await page.keyboard.press("Backspace");
+        await page.keyboard.press("Backspace");
+        await page.keyboard.type("30");
+        if (mobile) {
+          await page.setOfflineMode(true);
+          const background = await browser.newPage();
+          await background.bringToFront();
+          await page.bringToFront();
+          await background.close();
+          await page.setOfflineMode(false);
+        }
+        assert.equal(await page.$eval(target, el => el.value), "30");
         await fit();
         await click('[data-ci-apply="timeout-minutes"]');
+        if (mobile) await resize(820);
         await click('[data-ci-tab="review"]');
         assert.equal(
           await page.$$eval("#host pre", rows => rows.map(r => r.textContent.trim().slice(-2)).join("/")),

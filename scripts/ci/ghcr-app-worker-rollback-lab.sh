@@ -215,6 +215,8 @@ for(const n of fs.readdirSync(root).filter(s=>/^[0-9]{8}[_-][a-zA-Z0-9_-]+\.js$/
  console.log(n.slice(0,-3)+" "+crypto.createHash("sha256").update(fs.readFileSync(path.join(root,n))).digest("hex"));
 }' > "$manifest"
 [[ -s "$manifest" ]] || die "Old image migration manifest empty"
+# Only IDs and checksums cross the UID boundary. The parent stays 0700 and the mount stays read-only.
+chmod 0444 "$manifest"
 check_old_schema() {
   dc run --rm --no-deps --pull never -T \
     -v "$manifest:/tmp/migration-manifest:ro" \

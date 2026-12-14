@@ -1,3 +1,7 @@
+## Nghiệm thu CI/CD · 1.112.2 · 15/12/2026
+
+Kiểm tra thao tác chạm và quay lại trường đang nhập trên thiết bị thật. Theo dõi riêng kết quả diễn tập cùng digest và giữa các digest. Chỉ xác nhận bước thứ hai khi có ảnh trước đã kiểm định và bằng chứng tương ứng.
+
 ## Nghiệm thu quyền quản trị · 1.112.1 · 14/12/2026
 
 Đối chiếu kết quả kiểm thử với SHA của PR trước khi duyệt. Khi có lịch nâng cấp, xác nhận danh sách vai trò cần tải bản sao, quy trình tự cấp khóa của chủ tài khoản và khả năng xác thực lại của người vận hành theo [hướng dẫn nâng cấp](../DEPLOYMENT.md).
