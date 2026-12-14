@@ -128,7 +128,7 @@ administration.get("/examples", async (req, res) => {
   return res.apiSuccess(items);
 });
 
-administration.post("/examples/:id/install", async (req, res) => {
+administration.post("/examples/:id/install", recentAuth, async (req, res) => {
   if (!example.publicHas(req.params.id)) throw new AppError(404, "addons.not_found");
   const archiveBuffer = await example(req.params.id);
   const archive = archiveBuffer.toString("base64");
@@ -203,7 +203,7 @@ administration.get("/backups/:name", async (req, res) => {
     .send(await manager.downloadBackup(req.params.name));
 });
 administration.post("/inspect", async (req, res) => res.apiSuccess(await manager.inspect(req.body.archive)));
-administration.post("/trust/approve", async (req, res) => {
+administration.post("/trust/approve", recentAuth, async (req, res) => {
   const info = await manager.inspect(req.body.archive);
   if (info.trust.source === "official") return res.apiSuccess(info.trust);
   const record = await manager.approveTrust(req.body.archive, req.user._id, {
@@ -241,7 +241,7 @@ administration.post("/trust/:digest/revoke", async (req, res) => {
   });
   return res.apiSuccess(result);
 });
-administration.post("/install", async (req, res) => {
+administration.post("/install", recentAuth, async (req, res) => {
   const inspected = await manager.inspect(req.body.archive);
   const current = await Addon.findById(inspected.manifest.id).lean();
   const doc = await systemTasks.run(
@@ -301,7 +301,8 @@ for (const operation of [
   "recover",
   "uninstall"
 ]) {
-  administration.post(`/:id/${operation}`, async (req, res) => {
+  const guards = ["enabled", "rollback", "uninstall"].includes(operation) ? [recentAuth] : [];
+  administration.post(`/:id/${operation}`, ...guards, async (req, res) => {
     const handlers = {
       access: () => manager.access(req.params.id, req.body.access),
       enabled: () => manager.enabled(req.params.id, req.body.enabled),

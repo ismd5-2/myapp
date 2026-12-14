@@ -40,15 +40,17 @@ router.get("/api-management/scopes", (_req, res) => {
     rateLimitWindowMinutes: policy.windowMinutes
   });
 });
-router.post("/api-management", async (req, res) =>
-  res.apiSuccess(await services.apiManagement.create(req, req.body || {}), 201)
-);
+router.post("/api-management", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.apiManagement.create(req, req.body || {}), 201);
+});
 router.patch("/api-management/:id", async (req, res) =>
   res.apiSuccess(await services.apiManagement.update(req, req.params.id, req.body || {}))
 );
-router.post("/api-management/:id/rotate", async (req, res) =>
-  res.apiSuccess(await services.apiManagement.rotate(req, req.params.id), 201)
-);
+router.post("/api-management/:id/rotate", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.apiManagement.rotate(req, req.params.id), 201);
+});
 router.delete("/api-management/:id", async (req, res) => {
   await services.apiManagement.revoke(req, req.params.id);
   res.apiSuccess(null);
@@ -93,14 +95,16 @@ router.delete("/trash/:resource/:id", async (req, res) => {
 });
 
 router.get("/permissions", async (req, res) => {
+  const grants = services.permissionEngine.grants();
   return res.apiSuccess({
-    grants: services.permissionEngine.grants(),
+    grants,
+    delegableGrants: grants.filter(grant => services.permissionEngine.can(req.user, grant)),
     roles: await services.permissionEngine.listRoles(),
     effective: services.permissionEngine.effective(req.user)
   });
 });
 
-router.post("/permissions/roles", async (req, res) => {
+router.post("/permissions/roles", recentAuth, async (req, res) => {
   const role = await services.audit.transaction(
     req,
     item => ({ action: "permission.role_create", resource: "permission", target: item.key, after: item }),
@@ -108,11 +112,11 @@ router.post("/permissions/roles", async (req, res) => {
   );
   return res.apiSuccess(role, 201);
 });
-router.patch("/permissions/roles/:key", async (req, res) => {
+router.patch("/permissions/roles/:key", recentAuth, async (req, res) => {
   const role = await services.audit.transaction(
     req,
     item => ({ action: "permission.role_update", resource: "permission", target: item.key, after: item }),
-    options => services.permissionEngine.updateRole(req.params.key, req.body || {}, options)
+    options => services.permissionEngine.updateRole(req.params.key, req.body || {}, req.user._id, options)
   );
   return res.apiSuccess(role);
 });
@@ -125,13 +129,13 @@ router.delete("/permissions/roles/:key", recentAuth, async (req, res) => {
   );
   return res.apiSuccess(null);
 });
-router.patch("/permissions/users/:id", async (req, res) => {
+router.patch("/permissions/users/:id", recentAuth, async (req, res) => {
   validation.objectId(req.params.id);
   if (!Array.isArray(req.body?.roles)) throw new AppError(400, "errors.validation");
   const result = await services.audit.transaction(
     req,
     item => ({ action: "permission.user_roles", resource: "user", target: req.params.id, after: item }),
-    options => services.permissionEngine.assignUser(req.params.id, req.body.roles, options)
+    options => services.permissionEngine.assignUser(req.params.id, req.body.roles, req.user._id, options)
   );
   return res.apiSuccess(result);
 });

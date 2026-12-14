@@ -33,6 +33,12 @@ test(
     try {
       await mongoose.connection.dropDatabase();
       await Promise.all([Audit.init(), Role.init(), Flag.init(), Current.init(), Samples.init()]);
+      await require("../../models/User").create({
+        ...req.user,
+        username: "nc-operator",
+        email: "operator@example.invalid",
+        passwordHash: "unused"
+      });
       await engine.init();
       await flags.init();
       const original = Audit.create;
@@ -110,7 +116,7 @@ test(
       try {
         await assert.rejects(
           audit.transaction(req, { action: "nc.assign", resource: "permission" }, options =>
-            engine.assignUser(user._id, [role.key], options)
+            engine.assignUser(user._id, [role.key], req.user._id, options)
           ),
           { statusCode: 503 }
         );

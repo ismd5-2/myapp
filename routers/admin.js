@@ -26,6 +26,15 @@ const cronHttp = require("../services/cronHttp");
 const recentAuth = require("../middleware/recentAuth");
 const tablePresentation = require("../services/tablePresentation");
 const adminPermissions = require("../services/adminPermissions");
+const downloadLimit = require("../middleware/rateLimit")({
+  scope: "backup-download",
+  windowMs: 60000,
+  max: 3,
+  keyBy: req => String(req.user._id),
+  store: "mongo",
+  failClosed: true,
+  exemptAdmin: false
+});
 const router = express.Router();
 router.use(auth, admin);
 router.use("/nginx", require("./nginx"));
@@ -911,11 +920,11 @@ router.get("/backups", async (req, res) => {
     result.items = await require("../services/backupTrash").archiveAvailability(req, result.items);
   return res.apiSuccess(result);
 });
-router.get("/backups/:id/download", async (req, res) => {
-  const archive = await services.backup.archive(req.params.id);
+router.get("/backups/:id/download", recentAuth, downloadLimit, async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  const archive = await services.backup.download(req, req.params.id);
   if (!archive) throw new AppError(404, "admin.backup_not_found");
   try {
-    await services.audit.record(req, { action: "backup.download", resource: "backup", target: archive.id });
     if (res.destroyed) return;
     await new Promise((resolve, reject) => {
       const done = error => {

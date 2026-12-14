@@ -1,3 +1,7 @@
+## Nghiệm thu quyền quản trị · 1.112.1 · 14/12/2026
+
+Đối chiếu kết quả kiểm thử với SHA của PR trước khi duyệt. Khi có lịch nâng cấp, xác nhận danh sách vai trò cần tải bản sao, quy trình tự cấp khóa của chủ tài khoản và khả năng xác thực lại của người vận hành theo [hướng dẫn nâng cấp](../DEPLOYMENT.md).
+
 ## CI/CD · 1.112.0 · 14/12/2026
 
 Đối chiếu các ca chọn tệp, chọn tên bài, đổi SHA và nhấn đúp trong [Quản lý CI/CD](WORKFLOW_STUDIO.md). Kiểm tra trên thiết bị thật, theo dõi dung lượng máy dựng GHCR, xác nhận digest và trạng thái khôi phục trước khi dùng ảnh.

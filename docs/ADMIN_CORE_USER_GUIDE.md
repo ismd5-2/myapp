@@ -121,7 +121,7 @@ Tạo vai trò tùy chỉnh, quản lý tập quyền và xem quyền thực t�
 
 ### Điều kiện chuẩn bị và quyền
 
-- Cần quyền permissions.read để xem; permissions.write để sửa. Chuẩn bị danh sách tài khoản và quyền tối thiểu.
+- Cần permissions.read để xem và permissions.write để tạo, sửa hoặc gán vai trò. Xác thực trong vòng 5 phút. Chỉ cấp quyền mình có. Không tự gán vai trò hay sửa vai trò đang dùng.
 
 ### Giải thích các nút và trường
 
@@ -490,11 +490,11 @@ Quản trị các tài nguyên, chính sách và quyền liên quan API theo ch�
 
 ### Điều kiện chuẩn bị và quyền
 
-- Cần api.read để xem và api.write để chỉnh sửa; xác định đối tượng tích hợp và mức truy cập cần thiết.
+- Cần api.read để xem và api.write để chỉnh sửa. Chỉ chủ tài khoản được tạo hoặc xoay khóa của mình sau khi xác thực trong vòng 5 phút.
 
 ### Giải thích các nút và trường
 
-- New Key/Create Key: tạo API key tích hợp, nhập tên, owner account, expiry và quota requests/minute (1–10.000 theo form).
+- New Key/Create Key: tạo API key tích hợp, nhập tên, hạn dùng và quota requests/minute (1–10.000 theo form).
 - Scope: chọn phạm vi endpoint được phép; key không tự có toàn bộ quyền tài khoản.
 - Owner filter / Status filter / Scope filter: lọc khóa theo chủ sở hữu, active/expired/revoked và quyền.
 - Edit Settings: cập nhật cấu hình cho khóa được phép, không xuất lại plaintext cũ.
@@ -526,7 +526,7 @@ Quản trị các tài nguyên, chính sách và quyền liên quan API theo ch�
 
 ### Ví dụ vận hành
 
-Ví dụ: tích hợp bot báo cáo chỉ xem sức khỏe hệ thống. Tạo key với scope đọc cần thiết, quota 60 request/phút và hạn dùng cụ thể, gắn đúng owner. Sao chép khóa ngay khi tạo (chỉ hiện một lần), cấu hình header X-API-Key ở backend của bot. Gửi request được phép và request ngoài scope để xác nhận từ chối, sau đó kiểm Usage History.
+Ví dụ: tích hợp bot báo cáo chỉ xem sức khỏe hệ thống. Tạo key với scope đọc cần thiết, quota 60 request/phút và hạn dùng cụ thể trên tài khoản của bạn. Sao chép khóa ngay khi tạo (chỉ hiện một lần), cấu hình header X-API-Key ở backend của bot. Gửi request được phép và request ngoài scope để xác nhận từ chối, sau đó kiểm Usage History.
 
 
 ### Xác minh kết quả

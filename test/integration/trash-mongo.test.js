@@ -414,21 +414,28 @@ test(
       );
       const Role = require("../../models/PermissionRole");
       const engine = services.permissionEngine;
-      const roleReq = { user: cronAdmin };
+      const roleAdmin = await User.create({
+        name: "Role Admin",
+        username: "trash_role_admin",
+        email: "role-admin@example.invalid",
+        passwordHash: "unused",
+        role: "admin"
+      });
+      const roleReq = { user: roleAdmin };
       const role = await engine.createRole(
         { key: "trash-unused", name: "Unused fixture", grants: ["system.read"] },
-        cronAdmin._id
+        roleAdmin._id
       );
       const assigned = await engine.createRole(
         { key: "trash-assigned", name: "Assigned fixture", grants: ["features.read"] },
-        cronAdmin._id
+        roleAdmin._id
       );
       const builtIn = await Role.create({ key: "trash-builtin", name: "Built-in fixture", builtIn: true });
       const transaction = (req, work) =>
         services.audit.transaction(req, { action: "trash.fixture", resource: "permission" }, work);
       const archiveRole = (key, req = roleReq) =>
         transaction(req, options => services.trash.discard("core.permission-roles", { key }, req, false, options));
-      await transaction(roleReq, options => engine.assignUser(owner._id, [assigned.key], options));
+      await transaction(roleReq, options => engine.assignUser(owner._id, [assigned.key], roleAdmin._id, options));
       await assert.rejects(() => archiveRole(assigned.key), { statusCode: 409 });
       await assert.rejects(() => archiveRole(builtIn.key), { statusCode: 404 });
       await assert.rejects(() => archiveRole(role.key, { user: writer }), { statusCode: 403 });
@@ -436,9 +443,12 @@ test(
       assert.deepEqual(roleTrash.snapshot.grants, ["system.read"]);
       assert.ok(!(await engine.listRoles()).some(r => r.key === role.key));
       assert.deepEqual((await Role.findOne({ key: role.key })).grants, []);
-      await assert.rejects(() => transaction(roleReq, options => engine.assignUser(other._id, [role.key], options)), {
-        statusCode: 400
-      });
+      await assert.rejects(
+        () => transaction(roleReq, options => engine.assignUser(other._id, [role.key], roleAdmin._id, options)),
+        {
+          statusCode: 400
+        }
+      );
       await assert.rejects(
         () => services.trash.act({ user: writer }, "core.permission-roles", roleTrash.id, "restore"),
         { statusCode: 403 }

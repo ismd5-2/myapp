@@ -296,10 +296,14 @@ keep maintenance/isolation and preserve all diagnostics for operator recovery.
 
 ## Permissions, progress and cleanup
 
-backups.read retains inventory/details/download access. New grants backups.create,
-backups.upload, backups.verify, backups.restore and backups.delete split mutations;
-backups.write remains the compatible aggregate grant. Upload/recovery require recent
-authentication; cookie requests retain CSRF and Admin device/session checks. Audits retain
+Inventory and details require `backups.read`. Local downloads require the separate
+`backups.download` grant or the system admin role and a credential verified within
+five minutes. The server records admission before creating an archive. The shared
+MongoDB limit is three requests per account per minute, including system admins.
+Downloads stop if the counter or audit log is unavailable. The archive contains
+private data and must be stored securely.
+`backups.write` covers create, upload, verify, restore and delete operations.
+Upload and recovery retain their existing session, device and CSRF checks. Audits retain
 actor, operation and backup/job identifiers without logging payloads or secrets.
 
 Recovery history uses server-side cursor pages of ten and the shared remote table.

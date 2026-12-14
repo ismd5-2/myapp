@@ -660,16 +660,30 @@ test("setup API requires recent authentication, both write grants and a bounded 
 
   const post = route(writePath);
   const body = { action: "activate", repository: canonical, candidateId, confirm: "PRODUCTION_SETUP" };
-  const writeRequest = { body, ip: "192.0.2.21", adminAccessVerified: true };
+  const authSessionId = "d".repeat(24);
+  t.mock.method(require("../../models/AuthSession"), "findOne", filter => {
+    assert.equal(filter.user, actor);
+    assert.equal(filter.revokedAt, null);
+    return {
+      select: () => ({
+        lean: async () => (filter._id === authSessionId ? { reauthenticatedAt: new Date() } : { createdAt: new Date() })
+      })
+    };
+  });
+  const writeRequest = { body, ip: "192.0.2.21", adminAccessVerified: true, authSessionId };
   for (const grants of [["updates.write"], ["secrets.write"]]) {
     await assert.rejects(
-      call(post, { ...writeRequest, user: { grants } }, response()),
+      call(post, { ...writeRequest, user: { _id: actor, grants } }, response()),
       error => error.statusCode === 403 && error.i18nKey === "errors.forbidden"
     );
   }
-  const user = { grants: ["updates.write", "secrets.write"] };
+  const user = { _id: actor, grants: ["updates.write", "secrets.write"] };
   await assert.rejects(
-    call(post, { ...writeRequest, adminAccessVerified: false, user }, response()),
+    call(post, { ...writeRequest, authSessionId: "e".repeat(24), user }, response()),
+    error => error.statusCode === 403 && error.i18nKey === "auth.reauthentication_required"
+  );
+  await assert.rejects(
+    call(post, { ...writeRequest, authSessionId: null, adminAccessVerified: false, user }, response()),
     error => error.i18nKey === "auth.reauthentication_required"
   );
   await assert.rejects(
@@ -683,30 +697,21 @@ test("setup API requires recent authentication, both write grants and a bounded 
   assert.equal(commands, 1);
   const verifiedIp = "192.0.2.22";
   const verifiedBody = { ...body, action: "stage", requestId: stageRequest, sourceRevision: 5, actor: "c".repeat(24) };
-  const verifiedUser = { ...user, _id: actor };
   await assert.rejects(
-    call(
-      post,
-      { ...writeRequest, ip: verifiedIp, user: verifiedUser, body: { ...verifiedBody, action: "replace" } },
-      response()
-    ),
+    call(post, { ...writeRequest, ip: verifiedIp, user, body: { ...verifiedBody, action: "replace" } }, response()),
     error => error.statusCode === 400
   );
   await assert.rejects(
-    call(
-      post,
-      { ...writeRequest, ip: verifiedIp, user: verifiedUser, body: { ...verifiedBody, sourceRevision: "5" } },
-      response()
-    ),
+    call(post, { ...writeRequest, ip: verifiedIp, user, body: { ...verifiedBody, sourceRevision: "5" } }, response()),
     error => error.statusCode === 400
   );
   const staged = response();
-  await call(post, { ...writeRequest, ip: verifiedIp, user: verifiedUser, body: verifiedBody }, staged);
+  await call(post, { ...writeRequest, ip: verifiedIp, user, body: verifiedBody }, staged);
   assert.equal(staged.value.setup.status, "dispatch_pending");
   assert.equal(staged.code, 202);
   const restoring = response();
   const restoreBody = { ...verifiedBody, action: "restore", restoreRevision: 8, repository: "fixture-lab/retained" };
-  await call(post, { ...writeRequest, ip: verifiedIp, user: verifiedUser, body: restoreBody }, restoring);
+  await call(post, { ...writeRequest, ip: verifiedIp, user, body: restoreBody }, restoring);
   assert.equal(restoring.value.setup.status, "dispatch_pending");
   assert.equal(restoring.code, 202);
   assert.equal(commands, 3);

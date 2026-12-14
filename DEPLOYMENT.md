@@ -1,3 +1,9 @@
+## Quyền tải bản sao lưu và xác thực gần đây · 1.112.1 · 14/12/2026
+
+Giữ nguyên cơ sở dữ liệu và cấu hình hiện tại. Sau khi nâng cấp, chỉ cấp thêm `backups.download` cho vai trò được phép nhận toàn bộ bản sao. Để xem danh sách trên giao diện, tài khoản cần thêm quyền xem. `backups.read` và `backups.write` không tự cấp quyền tải. Quản trị viên hệ thống vẫn có quyền tải. Nếu MongoDB không thể đếm lượt hoặc ghi nhật ký, thao tác tải sẽ dừng.
+
+Thông báo cho người vận hành rằng chủ tài khoản phải tự tạo hoặc xoay khóa API. Phiên cũ thiếu thời điểm xác thực sẽ yêu cầu xác thực lại. Nếu cần quay lui, tạm hạn chế truy cập quản trị và tải bản sao trước khi chuyển về bản cũ vì bản đó áp dụng chính sách quyền cũ. Xem [quyền sao lưu](docs/BACKUP_RECOVERY.md) và [xác thực quản trị](docs/ADMIN_DEVICE_TRUST.md).
+
 ## Kiểm thử theo lựa chọn và GHCR · 1.112.0 · 14/12/2026
 
 Cập nhật ứng dụng và trình điều khiển PHP theo [hướng dẫn CI/CD](docs/WORKFLOW_STUDIO.md). Không thay Compose, dữ liệu, cổng, bí mật hay chế độ phát hành Production. GitHub App phải có Actions write và Contents read để tạo lượt unit. Hạ `CI_STUDIO_MODE` xuống `review` hoặc thấp hơn qua cấu hình runtime đã duyệt để khóa gửi lệnh mới.

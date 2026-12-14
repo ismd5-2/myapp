@@ -108,6 +108,7 @@ function initApiKeys() {
               action: async () => {
                 if (!(await App.confirm(App.t("frontend.api_keys.rotate_and_invalidate_this_key")))) return;
                 try {
+                  if (!(await App.ensureRecentAuth({ signal: controller.signal })) || disposed) return;
                   const result = await request("/" + item.id + "/rotate", { method: "POST", body: {} });
                   showKey(result.data.key);
                   await refresh();
@@ -227,6 +228,8 @@ function initApiKeys() {
         App.toast(App.t("api_keys.select_scope"), true);
         return;
       }
+      if (!editing && !(await App.ensureRecentAuth({ signal: controller.signal }))) return;
+      if (disposed) return;
       const result = await request(editing ? "/" + editing : "", {
         method: editing ? "PATCH" : "POST",
         body: {
