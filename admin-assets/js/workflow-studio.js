@@ -39,6 +39,10 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
   const node = (tag, label = "", cls = "") => {
     const el = document.createElement(tag);
     el.className = cls;
+    if (["a", "button", "summary", "select", "input", "textarea"].includes(tag)) {
+      el.style.minHeight = "44px";
+      el.style.minWidth = "44px";
+    }
     el.textContent = label;
     return el;
   };
@@ -110,7 +114,6 @@ window.renderWorkflowStudio = async (host, { vi, has, visible, fullCi }) => {
     const b = node("button", name, "btn btn-sm btn-" + kind + " text-wrap");
     b.type = "button";
     b.disabled = disabled;
-    b.style.minHeight = "44px";
     b.onclick = () => run(fn);
     return b;
   };

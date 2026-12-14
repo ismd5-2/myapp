@@ -186,6 +186,9 @@ while IFS= read -r filename; do
       ;;
   esac
 done < <(git -C "$root" ls-files migrations)
+[[ -s "$manifest" ]] || die "Source migration manifest empty"
+# Only IDs and checksums cross the UID boundary. The parent stays 0700 and the mount stays read-only.
+chmod 0444 "$manifest"
 rollback_check() {
   # Compose v5.7 supports --pull never for run, but NOT --no-build.
   # This lab manifest has no build contexts, so run cannot build locally.

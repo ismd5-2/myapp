@@ -1,3 +1,8 @@
+## 1.112.2 — 2026-12-15
+
+- Tăng vùng chạm khi chỉnh workflow trên điện thoại. Kiểm tra bản đang nhập khi bàn phím thu hẹp màn hình và khi quay lại sau lúc mất mạng.
+- Sửa lỗi `EACCES` khi bộ kiểm tra khôi phục GHCR chạy bằng tài khoản khác với runner. Chỉ cho phép đọc danh sách mã và hàm băm migration trong thư mục thử nghiệm riêng.
+
 ## 1.112.1 — 2026-12-14
 
 - Tạo, sửa và gán vai trò yêu cầu xác thực gần đây. Người quản trị chỉ được cấp quyền mình đang có, không được tự gán hoặc sửa vai trò đang dùng.

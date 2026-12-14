@@ -1,3 +1,7 @@
+## CI/CD trên điện thoại · 1.112.2 · 15/12/2026
+
+Bản vá sửa vùng chạm ở trình thiết kế và quyền đọc danh sách migration trong bốn bài diễn tập GHCR. Hai lần dựng trước đã đẩy ảnh lên và kiểm tra cache thành công nhưng lỗi tại kiểm tra khôi phục. Xác minh lại bằng lần dựng cho đúng commit trên main.
+
 ## Kiểm soát thao tác quản trị · 1.112.1 · 14/12/2026
 
 Thay đổi phạm vi cấp vai trò, chủ sở hữu khóa API, quyền tải sao lưu, xác thực thao tác tiện ích và xử lý dữ liệu xác minh email. Kiểm thử hồi quy chính nằm trong `test/unit/admin-credential-policy.test.js` và `test/integration/admin-credential-policy-mongo.test.js`. Chờ duyệt PR. Chưa triển khai.

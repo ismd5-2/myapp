@@ -35,6 +35,32 @@ test("lab rollback script is valid bash and refuses to run outside trusted build
   assert.doesNotMatch(code, /SERVER_SSH_KEY|production\.env|docker system prune|docker buildx build|--privileged/);
 });
 
+test("rollback labs share only the checksum list with the non-root image UID", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ghcr-manifest-permissions-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  for (const lab of [
+    "lab-deploy-rollback",
+    "cross-digest-rollback",
+    "app-worker-rollback-lab",
+    "source-to-digest-cutover-lab"
+  ]) {
+    const script = read(path.join(root, "scripts/ci/ghcr-" + lab + ".sh"));
+    const mount = script.search(/-v "\$manifest:\/tmp\/(migration|rollback)-manifest:ro"/);
+    const protect = script.indexOf('chmod 0444 "$manifest"');
+    assert.ok(protect > 0 && protect < mount, lab);
+    assert.ok(script.slice(0, protect).includes('[[ -s "$manifest" ]]'), lab);
+    assert.match(script, /chmod 0700 "\$temp"/);
+    const manifest = path.join(dir, lab);
+    const line = script.slice(protect).split("\n")[0];
+    const run = spawnSync("bash", ["-eu", "-c", 'umask 077; echo fixture > "$manifest"; ' + line], {
+      env: { PATH: process.env.PATH, manifest }
+    });
+    assert.equal(run.status, 0, lab);
+    assert.equal(fs.statSync(manifest).mode & 0o777, 0o444);
+    assert.equal(fs.statSync(dir).mode & 0o077, 0);
+  }
+});
+
 test("isolated Compose lab has pinned image, no builds or ports and no external network", t => {
   const source = read(file);
   const start = 'cat > "$compose" <<EOF\n';

@@ -1,3 +1,7 @@
+## CI/CD và kiểm tra khôi phục GHCR · 1.112.2 · 15/12/2026
+
+Không cần đổi quyền trên VPS. Trên runner, chỉ tệp danh sách migration được gắn đọc bằng `:ro` với quyền `0444` trong thư mục `0700`. Giữ nguyên quyền các tệp môi trường. Xác nhận log `STAGE_C_GHCR_LAB_PASS`, kiểm tra kéo ảnh theo digest và trạng thái riêng của các bước cần ảnh đối chiếu. Một lần dựng thành công chưa đủ chứng nhận khôi phục giữa hai ảnh.
+
 ## Quyền tải bản sao lưu và xác thực gần đây · 1.112.1 · 14/12/2026
 
 Giữ nguyên cơ sở dữ liệu và cấu hình hiện tại. Sau khi nâng cấp, chỉ cấp thêm `backups.download` cho vai trò được phép nhận toàn bộ bản sao. Để xem danh sách trên giao diện, tài khoản cần thêm quyền xem. `backups.read` và `backups.write` không tự cấp quyền tải. Quản trị viên hệ thống vẫn có quyền tải. Nếu MongoDB không thể đếm lượt hoặc ghi nhật ký, thao tác tải sẽ dừng.
