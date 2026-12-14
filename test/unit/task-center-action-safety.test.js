@@ -138,6 +138,28 @@ test("GitHub controls require native authorization and send the exact run identi
   assert.equal(restarted.status, "requested");
   assert.equal(JSON.parse(host.mock.calls[1].arguments[1]).action, "run_rerun");
   assert.ok(save.mock.calls[0].arguments[1].$set.githubRerunWatchUntil > new Date());
+  task.status = "failed";
+  await assert.rejects(actions.execute({ req, task, action: "failed_jobs" }), { statusCode: 409 });
+  task.capabilities = { retry: true };
+  const previousMode = process.env.CI_STUDIO_MODE;
+  try {
+    process.env.CI_STUDIO_MODE = "read";
+    await assert.rejects(actions.execute({ req, task, action: "failed_jobs" }), { statusCode: 403 });
+    assert.equal(host.mock.callCount(), 2);
+  } finally {
+    if (previousMode === undefined) delete process.env.CI_STUDIO_MODE;
+    else process.env.CI_STUDIO_MODE = previousMode;
+  }
+  await actions.execute({ req, task, action: "failed_jobs" });
+  assert.deepEqual(JSON.parse(host.mock.calls[2].arguments[1]), {
+    action: "run_rerun_failed",
+    runId: 123,
+    runAttempt: 2,
+    runSha: task.metadata.sha
+  });
+  task.githubRerunWatchUntil = new Date(Date.now() + 60000);
+  await assert.rejects(actions.execute({ req, task, action: "failed_jobs" }), { statusCode: 409 });
+  assert.equal(host.mock.callCount(), 3);
 });
 
 test("Task Center exposes native controls only for valid source, permission and supported state", () => {

@@ -212,7 +212,10 @@ function githubCenterPage(string $kind, int $page): array
             'number' => isset($row['number']) ? (int) $row['number'] : null,
             'sha' => $kind === 'branches' && productionSha($row['commit']['sha'] ?? '') ? $row['commit']['sha'] : null,
             'runId' => $kind === 'runs' && is_int($row['id'] ?? null) ? $row['id'] : null,
-            'controllable' => $kind === 'runs' && githubCenterControllableRun($row)
+            'controllable' => $kind === 'runs' && githubCenterControllableRun($row),
+            'workflowPath' => $kind === 'workflows' && is_string($row['path'] ?? null)
+                && preg_match('~^\.github/workflows/[^/\x00-\x1f]+\.ya?ml$~D', $row['path']) ? $row['path'] : null,
+            'workflowId' => $kind === 'workflows' && is_int($row['id'] ?? null) ? $row['id'] : null
         ];
     }
     return ['repository' => $repo, 'repositoryId' => $info['id'], 'branch' => $info['default_branch'],
@@ -373,6 +376,29 @@ function githubCenterWrite(string $input, ?callable $api = null): array
     $action = $data['action'] ?? '';
     $repo = $source['repository'];
     productionRequireRepository($api('verify_repository', ''), $repo, source: $source);
+    // Only advisory workflows reviewed independently of mandatory CI and release checks.
+    if ($action === 'optional_workflow_state') {
+        $file = $data['file'] ?? null;
+        $id = $data['workflowId'] ?? null;
+        $enabled = $data['enabled'] ?? null;
+        if (!in_array($file, ['admission-shadow.yml', 'standalone-image-preview.yml'], true)
+            || !is_bool($enabled) || !is_int($id) || $id < 1
+            || ($data['repositoryId'] ?? null) !== $source['repositoryId']
+            || !is_string($data['sha'] ?? null) || !productionSha($data['sha']))
+            throw new RuntimeException('github_workflow_not_allowed');
+        $path = '/actions/workflows/'.$id;
+        $check = static function (string $state) use ($api, $id, $path, $file): void {
+            $row = $api('read_studio_workflow', $path);
+            if (($row['id'] ?? null) !== $id || ($row['path'] ?? null) !== '.github/workflows/'.$file
+                || ($row['state'] ?? null) !== $state) throw new RuntimeException('github_workflow_state_changed');
+        };
+        $check($enabled ? 'disabled_manually' : 'active');
+        $main = $api('read_branch', '/git/ref/heads/main');
+        if (($main['object']['sha'] ?? '') !== $data['sha']) throw new RuntimeException('github_workflow_state_changed');
+        $api('set_studio_workflow', $path.($enabled ? '/enable' : '/disable'), null, 'PUT');
+        $check($enabled ? 'active' : 'disabled_manually');
+        return ['workflowId' => $id, 'enabled' => $enabled, 'accepted' => true];
+    }
     if (in_array($action, ['run_rerun_failed', 'run_rerun', 'run_cancel'], true)) {
         $runId = $data['runId'] ?? null;
         if (!is_int($runId) || $runId < 1) throw new RuntimeException('github_request_invalid');
@@ -788,7 +814,7 @@ function ciEconomyRunRow(array $run, int $repositoryId): ?array
         !is_int($run['id'] ?? null) || $run['id'] < 1 ||
         !is_int($run['run_attempt'] ?? null) || $run['run_attempt'] < 1 ||
         !productionSha((string) ($run['head_sha'] ?? '')) ||
-        !preg_match('~^\.github/workflows/[a-zA-Z0-9_.-]+\.yml$~D', (string) ($run['path'] ?? ''))) return null;
+        !preg_match('~^\.github/workflows/[a-zA-Z0-9_.-]+\.ya?ml$~D', (string) ($run['path'] ?? ''))) return null;
     return ['id'=>$run['id'], 'attempt'=>$run['run_attempt'], 'path'=>$run['path'], 'sha'=>$run['head_sha'],
         'controllable'=>githubCenterControllableRun($run),
         'status'=>(string) ($run['status'] ?? 'unknown'), 'conclusion'=>$run['conclusion'] ?? null,
@@ -852,7 +878,7 @@ function ciEconomyJobs(int $id, int $attempt, ?callable $api = null, ?callable $
         ($run['repository']['id'] ?? 0) !== $source['repositoryId']) throw new RuntimeException('github_request_invalid');
     $data = $api('read_ci_jobs', '/actions/runs/'.$id.'/attempts/'.$attempt.'/jobs?per_page=100');
     $detailed = in_array($run['path'] ?? '', array_map(static fn ($name) => '.github/workflows/'.$name,
-        ['ci.yml', 'full-ci.yml', 'quangpro-lab-ci.yml']), true);
+        ['ci.yml', 'full-ci.yml', 'quangpro-lab-ci.yml', 'portable-build-ghcr.yml']), true);
     $annotationBudget = 3;
     $rows = [];
     foreach (array_slice($data['jobs'] ?? [], 0, 100) as $job) {

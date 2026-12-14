@@ -344,6 +344,21 @@
     function update() {
       if (!alive()) return;
       pathLabel.replaceChildren();
+      if (active && /^\.github\/workflows\/[^/]+\.ya?ml$/.test(active.path) && hasGrant("*")) {
+        const studio = button(
+          App.t("workflow_studio.visual"),
+          () =>
+            perform(async () => {
+              if (changed() && (!(await saveAll()) || changed())) return;
+              if (alive())
+                location.assign(
+                  "/admin?tab=core&coreTab=githubCenter&ciStudio=1&ciFile=" + encodeURIComponent(active.path)
+                );
+            }),
+          "btn btn-sm btn-light-primary me-3"
+        );
+        pathLabel.append(studio);
+      }
       const parts = directory ? directory.split("/") : [];
       for (let i = 0; i <= parts.length; i++) {
         if (i > 1) pathLabel.append(node("span", "/", "text-muted mx-2"));
@@ -1297,6 +1312,9 @@
       App.socket?.on("connect", onPublicationConnect);
       App.socket?.on("disconnect", onPublicationDisconnect);
       await refresh();
+      const workflowFile = new URLSearchParams(location.search).get("ciFile");
+      if (/^\.github\/workflows\/[^/]+\.ya?ml$/.test(workflowFile || "") && alive())
+        await open(workflowFile).catch(notify);
       await loadSyncStatus().catch(notify);
       await loadPublication().catch(notify);
       await loadIdentity().catch(() => {});

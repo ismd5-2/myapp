@@ -185,6 +185,8 @@ function createService(
     return lock(owner, async () => {
       if (typeof input.content !== "string" || Buffer.byteLength(input.content) > editorPolicy.cap(MAX_FILE))
         fail("file_too_large", 413);
+      if (input.workflowBase !== undefined && input.workflowBase !== (await workspaceBase(owner)))
+        fail("conflict", 409);
       const old = await read(owner, input.path);
       if (input.revision !== old.revision) fail("conflict", 409);
       await capacity(owner, Math.max(0, Buffer.byteLength(input.content) - Buffer.byteLength(old.content)));
@@ -1105,6 +1107,21 @@ function createService(
       };
     });
   }
+  // Match the private draft to its Git snapshot without rebasing or populating the workspace.
+  async function workflowIndex(owner) {
+    const baseline = await readState(owner, ".baseline.json");
+    const folder = ".github/workflows";
+    const files = await entries(owner, folder).catch(error => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
+    return {
+      baseSha: await workspaceBase(owner),
+      files: files
+        .filter(file => !file.directory && /\.ya?ml$/.test(file.name))
+        .map(file => ({ path: file.path, tracked: Object.hasOwn(baseline.hashes || {}, file.path) }))
+    };
+  }
   async function publicationComplete(owner, state) {
     return lock(owner, async dir => {
       if (state.id) {
@@ -1125,6 +1142,7 @@ function createService(
     diff,
     publication,
     workspaceBase,
+    workflowIndex,
     publicationSnapshot,
     conflictView,
     resolveConflict,

@@ -455,6 +455,12 @@
     }
     for (const item of available(hasGrant, root.dataset.adminRole))
       add(url(item), App.t(item.label), areaLabel(item.area));
+    if (root.dataset.adminRole === "admin" && hasGrant("updates.read"))
+      add(
+        "/admin?tab=core&coreTab=githubCenter&ciStudio=1",
+        App.t("workflow_studio.title"),
+        App.t("workflow_studio.search_terms")
+      );
     if (canView("mobileApp")) add("/admin?tab=mobileApp", App.t("admin_navigation.pwa"), App.t("admin.site"));
     const normalize = value =>
       value

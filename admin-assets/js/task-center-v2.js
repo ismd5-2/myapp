@@ -913,6 +913,15 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       download.addEventListener("click", () => void downloadDiagnostics(task.id, download));
       controls.append(download);
     }
+    if (
+      document.querySelector("[data-admin-root]")?.dataset.adminRole === "admin" &&
+      task.sourceNamespace === "github-actions" &&
+      /^[a-f0-9]{24}$/.test(task.id)
+    ) {
+      const studio = node("a", App.t("workflow_studio.open_run"), "btn btn-sm btn-light-primary");
+      studio.href = "/admin?tab=core&coreTab=githubCenter&ciStudio=1&ciTask=" + task.id;
+      controls.append(studio);
+    }
     nativeButtons(task, controls);
     deleteButton(task, controls);
     if (canDiscard && task.capabilities?.archive) {
