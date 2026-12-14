@@ -182,17 +182,26 @@ window.renderMcp = (panel, active) => {
       control.id = label.htmlFor = "mcp-" + key;
       control.required = true;
       control.name = key;
-      control.maxLength = limit;
-      control.dataset.uiMaxlength = "";
+      if (type !== "number") {
+        control.maxLength = limit;
+        control.dataset.uiMaxlength = "";
+      }
       group.append(label, control);
       fields.append(group);
       return control;
     };
+    function hint(control, key) {
+      // The Admin counter straddles the bottom border of length-limited inputs.
+      const help = el("div", t(key), control.hasAttribute("maxlength") ? "form-text mt-6" : "form-text");
+      help.id = control.id + "-hint";
+      control.setAttribute("aria-describedby", help.id);
+      control.parentElement.append(help);
+    }
     const name = input("name", 64);
     name.placeholder = t("example");
     const redirect = input("redirectUri", 512, "url");
     redirect.placeholder = "https://app.example.com/callback";
-    redirect.parentElement.append(el("div", t("redirectHint"), "form-text"));
+    hint(redirect, "redirectHint");
     const choices = el("fieldset", "", "col-12");
     choices.append(el("legend", t("choose"), "form-label required"));
     const options = box("row g-3");
@@ -200,7 +209,7 @@ window.renderMcp = (panel, active) => {
     fields.append(choices);
     const task = input("taskId", 24);
     task.pattern = "[a-f0-9]{24}";
-    task.parentElement.append(el("div", t("taskHint"), "form-text"));
+    hint(task, "taskHint");
     const groupIds = box("col-12 col-xl-6 fv-row min-w-0");
     const labelIds = el("label", t("taskIds"), "form-label required");
     const ids = el("textarea", "", "form-control form-control-solid font-monospace fs-7");
@@ -225,14 +234,14 @@ window.renderMcp = (panel, active) => {
       ids.setCustomValidity(ids.disabled || valid ? "" : t("invalidIds"));
     };
     ids.addEventListener("input", validateIds);
-    groupIds.append(labelIds, ids, el("div", t("watchHint"), "form-text"));
+    groupIds.append(labelIds, ids);
+    hint(ids, "watchHint");
     fields.append(groupIds);
-    const quota = input("perMinute", 2, "number");
-    delete quota.dataset.uiMaxlength;
+    const quota = input("perMinute", null, "number");
     quota.min = "1";
     quota.max = quota.value = "30";
     quota.step = "1";
-    quota.parentElement.append(el("div", t("quotaHint"), "form-text"));
+    hint(quota, "quotaHint");
     const choose = tool => {
       task.disabled = tool !== "task_status";
       task.parentElement.hidden = task.disabled;

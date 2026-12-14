@@ -115,6 +115,17 @@ test(
               )
             );
             assert.ok(overflow <= 1, label + " " + theme + " " + width + " overflow: " + overflow);
+            if (label === "watchlist form") {
+              await p.focus("#mcp-taskIds");
+              const counter = "form:has(#mcp-taskIds) .bootstrap-maxlength";
+              await p.waitForSelector(counter, { visible: true });
+              const gap = await p.$eval("#mcp-taskIds", ids => {
+                const hint = ids.parentElement.querySelector(".form-text");
+                const badge = ids.parentElement.querySelector(".bootstrap-maxlength");
+                return hint.getBoundingClientRect().top - badge.getBoundingClientRect().bottom;
+              });
+              assert.ok(gap >= 0, "Hint overlaps the counter at " + width + "px by " + -gap + "px");
+            }
           }
         }
       }
