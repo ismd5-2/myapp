@@ -1,3 +1,7 @@
+## 1.113.2 — 2026-12-15
+
+- Khi chèn khối, Studio thêm vào Canvas hiện tại hoặc thay vùng chọn trong Code. Có thể hoàn tác từng khối và hủy chèn để tiếp tục sửa trong CKEditor.
+
 ## 1.113.1 — 2026-12-15
 
 - Studio giao diện giữ đúng tiêu đề, mô tả, trạng thái trang và menu khi lưu liên tiếp hoặc sửa tiếp sau xuất bản. Có thể đổi thứ tự menu và xóa trang ngay sau khi lưu mà không cần tải lại.

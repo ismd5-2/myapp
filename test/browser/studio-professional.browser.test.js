@@ -226,6 +226,15 @@ test(
             await page.waitForFunction(() =>
               document.querySelector(".ck-editor__editable").textContent.includes("Edited rich content")
             );
+            if (lang === "vi" && theme === "light" && width === 1280) {
+              const original = await page.$eval("[data-studio-source]", el => el.value);
+              await page.$eval('[data-studio-action="library"]', el => el.click());
+              await page.$eval('[data-studio-action="block_cta"]', el => el.click());
+              await page.locator(".swal2-cancel").click();
+              await page.waitForSelector(".swal2-popup", { hidden: true });
+              assert.equal(await page.$eval("[data-studio-source]", el => el.value), original);
+              assert.match(await page.$eval(".ck-editor__editable", el => el.textContent), /Edited rich content/);
+            }
             await page.$eval('[data-studio-action="apply_rich"]', el => el.click());
             await page.waitForSelector(".swal2-confirm");
             await page.evaluate(async () => {
