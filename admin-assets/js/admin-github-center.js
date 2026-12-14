@@ -498,11 +498,12 @@ window.renderGithubCenter = (host, { vi, has, loadScript }) => {
       if (!visible() || open.disabled) return;
       open.disabled = true;
       try {
-        await Promise.all(
-          ["workflow-studio", "workflow-edits", "task-center-live"].map(name =>
-            loadScript("/api/admin/assets/js/" + name + ".js")
-          )
-        );
+        // The page translation selector follows literal paths, including lazy dependencies.
+        await Promise.all([
+          loadScript("/api/admin/assets/js/workflow-studio.js"),
+          loadScript("/api/admin/assets/js/workflow-edits.js"),
+          loadScript("/api/admin/assets/js/task-center-live.js")
+        ]);
         if (!visible()) return;
         disposeStudio = await window.renderWorkflowStudio(studio, { has, vi, visible, fullCi });
         if (!visible()) disposeStudio?.();

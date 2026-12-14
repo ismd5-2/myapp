@@ -1,5 +1,6 @@
 ## Phạm vi bản dịch theo trang
 
+- Khi tải module theo yêu cầu, truyền đường dẫn đầy đủ cho `loadScript` để bộ chọn theo được phụ thuộc. Ví dụ, `loadScript("/api/admin/assets/js/workflow-studio.js")` giúp trang Admin lấy cả nhóm `workflow_studio.*`. Đường dẫn ghép từ tên module lúc chạy sẽ bị bỏ sót khi quét mã. Kiểm thử trình duyệt cần dùng gói dịch đã lọc cho trang và `public/js/i18n.js`.
 - HTML trang và fragment AJAX chứa mã phạm vi. Trang đầy đủ tải từ điển qua tệp JavaScript cùng origin trước khi chạy frontend. Fragment tải JSON qua request riêng trước khi chạy script của trang mới.
 - Từ điển gồm các khóa được tham chiếu bởi script của trang, các module phụ thuộc và giao diện chung được giữ lại khi điều hướng AJAX. SSR và API tiếp tục dịch ở máy chủ. Addon có thể dùng thêm bản dịch từ gói đã cài.
 - Hai endpoint /api/system/translations.js và /api/system/translations kiểm chữ ký, thời hạn và tài khoản của phạm vi. Phạm vi Admin kiểm lại quyền Admin. Phạm vi addon kiểm phiên bản gói và quyền theo endpoint hoặc view đã cấp. Máy chủ tự chọn khóa cho từng phạm vi.
