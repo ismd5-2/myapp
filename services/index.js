@@ -137,7 +137,12 @@ module.exports = {
   databaseHealth: require("./databaseHealth"),
   databaseExplorer: require("./databaseExplorer"),
   databaseDocuments: require("./databaseDocuments"),
+  databaseJobs: require("./databaseJobs"),
+  databaseBatches: require("./databaseBatches"),
   databaseWorkbench: require("./databaseWorkbench"),
+  databaseQueryLibrary: require("./databaseQueryLibrary"),
+  databaseProfile: require("./databaseProfile"),
+  databaseIndexSampling: require("./databaseIndexSampling"),
   databaseGovernance: require("./databaseGovernance"),
   databaseAdvisor: require("./databaseAdvisor"),
   addons

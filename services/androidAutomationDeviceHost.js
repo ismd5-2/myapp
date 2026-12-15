@@ -56,7 +56,7 @@ async function reserve(deviceId, session) {
     const result = await Lease.findOneAndUpdate(
       { _id: deviceId, expiresAt: { $lte: now } },
       { $set: { token, session, expiresAt: new Date(Date.now() + MAX_LEASE_MS) } },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     );
     if (!result || result.token !== token) throw fail("DEVICE_LOCKED");
   } catch (error) {

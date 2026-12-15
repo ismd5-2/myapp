@@ -1,3 +1,15 @@
+## DB9 · Thay đổi và khôi phục theo lô · 1.119.0 · 15/12/2026
+
+Đã nối giao diện Bản ghi, xét duyệt độc lập và worker CoreJob. Diễn tập MongoDB cô lập với 100 bản ghi, dừng tiến trình sau lô đầu và sửa một bản sau phê duyệt. Khi chạy lại, 99 bản được ghi đúng một lần, một bản được giữ nguyên vì xung đột. Hoàn tác khớp BSON gốc của cả 99 bản. Xem [DB9](DATABASE_EXPLORER_DB9.md) để thử lại và đối soát.
+
+## DB8 · Phân tích cấu trúc collection · 1.118.0 · 15/12/2026
+
+Đã thử replica set với 100 bản ghi, trong đó 85 chuỗi, 5 null và 10 thiếu. Báo cáo ghi đúng 90% hiện diện, nhận diện thay đổi kiểu và không lưu giá trị mẫu. Bộ thu chỉ mục ghi riêng từng nút từ khi xem Advisor. Xem [DB8](DATABASE_EXPLORER_DB8.md).
+
+## DB7 · Thư viện truy vấn · 1.117.0 · 15/12/2026
+
+Thư viện kiểm tra quyền ở mỗi lần mở, chạy và xuất. MongoDB thử nghiệm đối chiếu 79 ID trên thứ tự trộn hai chiều, kể cả trường ẩn, thiếu và null. Thử sao chép mẫu, thu hồi quyền, giới hạn xuất và thay đổi giờ mùa hè. Xem [DB7](DATABASE_EXPLORER_DB7.md).
+
 ## DB6 · Quản lý bản ghi · 1.114.0 · 15/12/2026
 
 Documents và Workbench dùng chung dữ liệu hiển thị đã che trường nhạy cảm. Bộ lọc và thứ tự dùng Query Builder theo quyền. Truy vấn có chọn trường cần đọc lại bản ghi đầy đủ trước khi mở trình sửa. Bài thử dùng MongoDB replica set cô lập và Chromium với tài khoản quản trị và tài khoản được ủy quyền. Xem [DB6](DATABASE_EXPLORER_DB6.md).

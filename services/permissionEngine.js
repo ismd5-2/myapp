@@ -103,6 +103,7 @@ const CORE_GRANTS = [
   "database.write",
   "database.delete",
   "database.query.read",
+  "database.query.share",
   "database.index.read",
   "database.index.write",
   "database.governance.read",
@@ -367,7 +368,7 @@ async function assignUser(userId, roles, actorId, options = {}) {
   const user = await User.findOneAndUpdate(
     { _id: userId, archivedAt: null },
     { $set: { "permissions.roles": normalized } },
-    { new: true, runValidators: true, session: options.session }
+    { returnDocument: "after", runValidators: true, session: options.session }
   );
   if (!user) throw new AppError(404, "errors.user_not_found");
   await committed(options, async () => {
@@ -420,7 +421,18 @@ function forRequest(req) {
   if (/\/core\/database-explorer\/governance\/(?:approve|reject)$/.test(url)) return "database.governance.approve";
   if (/\/core\/database-explorer\/governance\/execute$/.test(url)) return "database.governance.execute";
   if (/\/core\/database-explorer\/advisor\/(?:explain|usage)$/.test(url)) return "database.performance.read";
-  if (/\/core\/database-explorer\/workbench\/(?:query|aggregate)$/.test(url)) return "database.query.read";
+  if (/\/core\/database-explorer\/profile(?:\/history)?$/.test(url)) return "database.documents.read";
+  if (/\/core\/database-explorer\/batch\/diff$/.test(url)) return "database.documents.read";
+  if (/\/core\/database-explorer\/batch\/preview$/.test(url)) return "database.write";
+  if (/\/core\/database-explorer\/jobs\/(?:approve|reject)$/.test(url)) return "database.governance.approve";
+  if (/\/core\/database-explorer\/jobs(?:\/(?:detail|execute|pause|resume|cancel))?$/.test(url)) return "database.read";
+  if (/\/core\/database-explorer\/workbench\/export$/.test(url)) return "database.export";
+  if (
+    /\/core\/database-explorer\/workbench\/(?:query|aggregate|library(?:\/(?:open|save|rename|copy|favorite|delete|share))?)$/.test(
+      url
+    )
+  )
+    return "database.query.read";
   if (
     /\/core\/database-explorer\/workbench\/indexes$/.test(url) ||
     /\/core\/database-explorer\/workbench\/index\/preview$/.test(url)

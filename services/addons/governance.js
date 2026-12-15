@@ -170,14 +170,18 @@ async function approve(parsed, actor, { allowNative = false, label = "" } = {}) 
         revokedAt: null
       }
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
   );
   return record.toObject();
 }
 
 async function revoke(contentDigest) {
   if (!/^[a-f0-9]{64}$/.test(String(contentDigest || ""))) throw new AppError(400, "errors.validation");
-  const item = await AddonTrust.findByIdAndUpdate(contentDigest, { $set: { revokedAt: new Date() } }, { new: true });
+  const item = await AddonTrust.findByIdAndUpdate(
+    contentDigest,
+    { $set: { revokedAt: new Date() } },
+    { returnDocument: "after" }
+  );
   if (!item) throw new AppError(404, "addons.not_found");
   return item.toObject();
 }

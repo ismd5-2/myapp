@@ -111,7 +111,7 @@ async function exchange(req, res, token) {
           consumedAt: null
         },
         { $set: { consumedAt: new Date() } },
-        { new: true, session: transaction }
+        { returnDocument: "after", session: transaction }
       );
       if (!challenge) throw new AppError(401, "support.invalid_link");
       const { email, ticket, request } = challenge;

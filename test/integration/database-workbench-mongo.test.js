@@ -74,7 +74,53 @@ test(
         statusCode: 400
       });
       const sorted = await wb.query({ ...keyset, sort: [{ field: "price", direction: -1 }] }, db, { actor });
-      assert.equal(sorted.nextCursor, "1");
+      assert.match(sorted.nextCursor, /^dbq1\./);
+      const fallback = await wb.query({ ...keyset, sort: [{ field: "archivedAt", direction: 1 }] }, db, { actor });
+      assert.equal(fallback.nextCursor, "1");
+
+      const compound = db.db.collection("db7_compound");
+      await compound.insertMany(
+        Array.from({ length: 79 }, (_, index) => ({
+          _id: index,
+          label: "row" + index,
+          __db7: "reserved-" + index,
+          ...(index % 3 ? { a: index % 5 ? (index % 2 ? 5 : "beta") : null } : {}),
+          ...(index % 4 ? { meta: { rank: index % 7 ? index % 3 : null } } : {})
+        }))
+      );
+      for (const direction of [1, -1]) {
+        const sort = [
+          { field: "a", direction },
+          { field: "meta.rank", direction: -direction }
+        ];
+        const expectedOrder = await compound
+          .find({})
+          .sort({ a: direction, "meta.rank": -direction, _id: -direction })
+          .toArray();
+        for (const fields of [undefined, ["label", "__db7"]]) {
+          let cursor;
+          const ids = [];
+          do {
+            const request = { ...keyset, collection: compound.collectionName, limit: 7, sort, fields, cursor };
+            const next = await wb.query(request, db, { actor });
+            if (fields)
+              for (const item of next.items)
+                assert.deepEqual(Object.keys(item.document).sort(), ["__db7", "_id", "label"]);
+            ids.push(...next.items.map(item => item.document._id));
+            cursor = next.nextCursor;
+            if (cursor) assert.match(cursor, /^dbq1\./);
+            if (ids.length === 7) {
+              await assert.rejects(wb.query({ ...request, cursor, sort: sort.slice().reverse() }, db, { actor }), {
+                statusCode: 400
+              });
+            }
+          } while (cursor && ids.length < 90);
+          assert.deepEqual(
+            ids,
+            expectedOrder.map(row => row._id)
+          );
+        }
+      }
 
       const searchable = db.db.collection("searchable_ids");
       const searchedId = new ObjectId();

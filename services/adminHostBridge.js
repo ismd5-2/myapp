@@ -132,7 +132,7 @@ async function update(id, input) {
   const result = await Host.findOneAndUpdate(
     { _id: id, revision: input.revision },
     { $set: fields, $inc: { revision: 1 } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!result) throw new AppError(409, "errors.validation");
   return { id, revision: result.revision };

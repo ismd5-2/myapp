@@ -178,7 +178,7 @@ async function update(req, triggerId, raw) {
   const result = await Trigger.findOneAndUpdate(
     { _id: triggerId, createdBy: req.user._id, revision: raw.expectedRevision },
     { $set: patch, $inc: { revision: 1 } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
   if (!result) fail(409, "android_automation.trigger_conflict");
   changed(req.user._id);
@@ -237,7 +237,7 @@ async function claim(row, scheduled) {
         nextRunAt: next
       }
     },
-    { new: true }
+    { returnDocument: "after" }
   )
     .select("+session +runToken")
     .lean();

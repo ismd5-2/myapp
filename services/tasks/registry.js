@@ -277,7 +277,7 @@ async function recordEvent(taskId, event = {}) {
     const counter = await SystemTask.findOneAndUpdate(
       { _id: id, erasedAt: null },
       { $inc: { lastSourceSeq: 1 } },
-      { new: true, timestamps: false }
+      { returnDocument: "after", timestamps: false }
     )
       .select("lastSourceSeq")
       .lean();
@@ -648,7 +648,7 @@ async function upsertStep(taskId, stepKey, patch = {}) {
   const step = await TaskStep.findOneAndUpdate(
     { taskId: id, stepKey: key, attempt },
     { $set: set, $setOnInsert: { taskId: id, stepKey: key, attempt } },
-    { upsert: true, new: true, runValidators: true }
+    { upsert: true, returnDocument: "after", runValidators: true }
   );
   try {
     const event = await recordEvent(id, {

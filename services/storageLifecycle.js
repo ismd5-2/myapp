@@ -129,7 +129,7 @@ async function reconcile(settings, version, task) {
           $set: { lastSeenAt: now },
           $inc: { observations: 1 }
         },
-        { upsert: true, new: true, setDefaultsOnInsert: true }
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
       );
       file.eligible =
         observation.observations >= 2 &&

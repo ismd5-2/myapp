@@ -22,7 +22,7 @@ function scope(body) {
     Array.isArray(body) ||
     Buffer.byteLength(JSON.stringify(body)) > MAX_INPUT_BYTES ||
     !Object.keys(body).every(key =>
-      ["database", "collection", "conditions", "sort", "direction", "fields", "limit"].includes(key)
+      ["database", "collection", "conditions", "sort", "direction", "fields", "limit", "clock"].includes(key)
     )
   )
     deny();
@@ -33,7 +33,7 @@ function scope(body) {
   return {
     database,
     collection,
-    match: workbench.filter(body.conditions, { requireConditions: true }),
+    match: workbench.filter(body.conditions, { requireConditions: true, clock: body.clock }),
     options: { ...workbench.queryOptions(body), limit }
   };
 }
@@ -160,7 +160,7 @@ async function explain(body, connection = mongoose.connection) {
     sampleDocumentsReturned: 0
   };
 }
-async function usage(input, connection = mongoose.connection) {
+async function usage(input, connection = mongoose.connection, capture) {
   if (
     !input ||
     typeof input !== "object" ||
@@ -196,10 +196,20 @@ async function usage(input, connection = mongoose.connection) {
     status = "unavailable";
     reason = "permission_or_server_support";
   }
+  let sampled;
+  if (capture && !offset && !term)
+    sampled = await capture({
+      database,
+      collection,
+      col,
+      counters,
+      state: status === "available" ? status : "permission_or_server_support"
+    });
   const byName = new Map(counters.slice(0, MAX_INDEXES).map(x => [x.name, x]));
   return {
     checkedAt: new Date().toISOString(),
     usageStatus: status,
+    ...(sampled === undefined ? {} : { sampled }),
     reason,
     scope: "node_local",
     total: Math.min(metadata.length, MAX_INDEXES),

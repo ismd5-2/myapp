@@ -69,7 +69,7 @@ async function publicKey() {
         {
           $setOnInsert: { publicKey: pair.publicKey, privateKey: crypto.encrypt(pair.privateKey) }
         },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: "after" }
       );
     } catch (error) {
       if (error.code !== 11000) throw error;

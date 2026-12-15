@@ -169,7 +169,7 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
         leaseExpiresAt: new Date(now.getTime() + LEASE_MS)
       }
     },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!locked) return null;
   let leaseLost = false;
@@ -335,7 +335,7 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
           runStartedAt: null
         }
       },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (!completed) {
       await taskHandle?.fail(new Error("cron_lease_lost"));
@@ -435,7 +435,7 @@ async function init() {
         schedule: { type: "daily", time: "03:00", timezone: "UTC", intervalMinutes: 1440 }
       }
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
   const requestedDrill = ["1", "true", "yes", "on"].includes(String(process.env.DR_DRILL_ENABLED || "").toLowerCase());
   const drillEligible = requestedDrill
@@ -460,7 +460,7 @@ async function init() {
         }
       }
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
   await CronJob.findOneAndUpdate(
     { name: "TMProxy refresh" },
@@ -471,7 +471,7 @@ async function init() {
         schedule: { type: "interval", time: "03:00", timezone: "UTC", intervalMinutes: 60 }
       }
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
   await CronJob.findOneAndUpdate(
     { task: "backup_cleanup" },
@@ -484,7 +484,7 @@ async function init() {
         schedule: { type: "daily", time: "03:30", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
       }
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
   await CronJob.findOneAndUpdate(
     { task: "audit_cleanup" },
@@ -497,7 +497,7 @@ async function init() {
         schedule: { type: "daily", time: "03:40", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
       }
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
   await CronJob.findOneAndUpdate(
     { task: "analytics_cleanup" },
@@ -510,7 +510,7 @@ async function init() {
         schedule: { type: "daily", time: "03:50", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
       }
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
   for (const [task, name, time, retentionKey] of [
     ["email_cleanup", "Cleanup email history", "04:00", "emails"],
@@ -527,7 +527,7 @@ async function init() {
           schedule: { type: "daily", time, timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
         }
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     );
   }
   await CronJob.findOneAndUpdate(
@@ -540,7 +540,7 @@ async function init() {
         schedule: { type: "daily", time: "04:20", timezone: "Asia/Ho_Chi_Minh", intervalMinutes: 1440 }
       }
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   );
   if (!timer) {
     timer = setInterval(() => tick().catch(error => logger.error("cron.tick_failed", { error })), 1000);

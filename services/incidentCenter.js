@@ -100,7 +100,7 @@ async function updatePolicies(req, input) {
       $set: { paused: input.paused, rules, updatedBy: req.user._id },
       $inc: { revision: 1 }
     },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!changed) throw new AppError(409, "incidents_v2.conflict");
   incidents.publish({ type: "policy" });
@@ -392,7 +392,7 @@ async function execute(req, id, attemptId) {
   const claimed = await Attempt.findOneAndUpdate(
     { _id: attemptId, status: "preview", expiresAt: { $gt: new Date() } },
     { $set: { status: "running", startedAt: new Date(), lastHeartbeatAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!claimed) throw new AppError(409, "incidents_v2.conflict");
   const work = runAttempt(item, claimed, d)
@@ -484,7 +484,7 @@ async function runAttempt(item, attempt, d) {
             const closed = await Incident.findOneAndUpdate(
               { _id: item._id, count: latest.count, episode: item.episode || 1, status: "monitoring" },
               { $set: { status: "resolved", resolvedAt: new Date(), resolvedBy: attempt.actor } },
-              { new: true }
+              { returnDocument: "after" }
             );
             if (!closed) throw new AppError(409, "incidents_v2.conflict");
             await Attempt.updateOne(

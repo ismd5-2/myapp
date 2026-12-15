@@ -8,6 +8,5 @@ module.exports = require("./unavailable").createAdapter("database", [
   "database.migration",
   "database.migration.rollback",
   "database.health.check",
-  "database.performance",
-  "database.documents.batch"
+  "database.performance"
 ]);

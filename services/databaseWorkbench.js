@@ -91,7 +91,32 @@ function typed(type, value) {
   valid(!Number.isNaN(dt.getTime()) && dt.toISOString().startsWith(value.slice(0, 19)));
   return dt;
 }
-function condition(row) {
+const WINDOWS = new Set(["today", "last24h", "last7d", "last30d"]);
+function timeRange(op, clock = {}) {
+  valid(clock && typeof clock === "object" && !Array.isArray(clock));
+  const { at = Date.now(), zone = "UTC" } = clock;
+  valid(Number.isSafeInteger(at) && at > 0 && at < 8640000000000000 && typeof zone === "string" && zone.length <= 80);
+  let start = at - ({ last24h: 1, last7d: 7, last30d: 30 }[op] || 1) * 86400000;
+  if (op === "today") {
+    // Find the first instant of the user's calendar day, including days spanning a DST transition.
+    let calendar;
+    try {
+      calendar = new Intl.DateTimeFormat("en-CA", { timeZone: zone });
+    } catch {
+      valid(false);
+    }
+    const day = calendar.format(at);
+    let end = at;
+    start = at - 48 * 3600000;
+    while (start < end) {
+      const mid = start + Math.floor((end - start) / 2);
+      if (calendar.format(mid) === day) end = mid;
+      else start = mid + 1;
+    }
+  }
+  return { $gte: new Date(start), $lte: new Date(at) };
+}
+function condition(row, clock) {
   valid(
     row &&
       typeof row === "object" &&
@@ -99,6 +124,10 @@ function condition(row) {
       Object.keys(row).every(key => ["field", "op", "type", "value"].includes(key))
   );
   const key = field(row.field);
+  if (WINDOWS.has(row.op)) {
+    valid(row.type === undefined && row.value === undefined);
+    return { [key]: timeRange(row.op, clock) };
+  }
   valid(OPS.has(row.op));
   const op = row.op;
   if (op === "is_null" || op === "is_missing") {
@@ -121,13 +150,13 @@ function condition(row) {
   const value = typed(row.type, row.value);
   return { [key]: op === "eq" ? value : { ["$" + op]: value } };
 }
-function filter(input, { requireConditions = false } = {}) {
+function filter(input, { requireConditions = false, clock = { at: Date.now() } } = {}) {
   if (input === undefined || Array.isArray(input)) {
     const list = input || [];
     valid(
       requireConditions ? list.length >= 1 && list.length <= MAX_MATCH : list.length <= editorPolicy.cap(MAX_MATCH)
     );
-    return list.length ? { $and: list.map(condition) } : {};
+    return list.length ? { $and: list.map(row => condition(row, clock)) } : {};
   }
   let remaining = MAX_GROUP_CONDITIONS;
   function group(node, depth) {
@@ -145,7 +174,7 @@ function filter(input, { requireConditions = false } = {}) {
       ["$" + node.join]: node.conditions.map(child => {
         if (child && Object.hasOwn(child, "join")) return group(child, depth + 1);
         valid(remaining-- > 0);
-        return condition(child);
+        return condition(child, clock);
       })
     };
   }
@@ -155,7 +184,7 @@ function settings(body) {
   bounded(body);
   const database = explorer.validateDatabase(body.database);
   const collection = documents.safeCollection(body.collection);
-  return { database, collection, match: filter(body.conditions) };
+  return { database, collection, match: filter(body.conditions, { clock: body.clock }) };
 }
 async function query(body, connection = mongoose.connection, { actor, signal } = {}) {
   if (!actor) return readQueryPage(body, connection, actor, signal);
@@ -184,24 +213,27 @@ async function readQueryPage(body, connection, actor, signal) {
   const skip = start ?? offset;
   valid(limit <= MAX_PAGE && skip <= 100000);
   const options = queryOptions(body);
-  const key =
-    start === null && body.pagination === "keyset" && actor && Object.keys(options.sort).length === 1
-      ? queryPage.cursorKey()
-      : null;
+  const key = start === null && body.pagination === "keyset" && actor ? queryPage.cursorKey() : null;
   valid(!encoded || !!key);
-  const seek = !!key && offset === 0;
   const id = documents.idFilter(body.q);
   const filter = Object.keys(id).length ? { $and: [match, id] } : match;
+  const { col } = await documents.target({ database, collection }, connection);
+  signal?.throwIfAborted();
+  const seek = !!key && offset === 0 && (encoded || (await queryPage.supportsSeek(col, filter, options.sort, signal)));
   const context = seek ? queryPage.scope(database, collection, filter, options, actor, limit) : null;
   const after = encoded ? queryPage.parse(body.cursor, context, key) : null;
   const pageMatch = after
-    ? {
-        $and: [filter, { $expr: { [options.sort._id === 1 ? "$gt" : "$lt"]: ["$_id", { $literal: after.anchor }] } }]
-      }
+    ? { $and: [filter, { $expr: queryPage.seekExpression(options.sort, after.anchor) }] }
     : filter;
-  const { col } = await documents.target({ database, collection }, connection);
-  signal?.throwIfAborted();
-  const cursor = queryCursor(col, pageMatch, { ...options, limit, offset: skip, signal });
+  const masked = maskedProjection(options);
+  const reader = seek ? queryPage.keyReader(masked.options) : null;
+  const cursor = queryCursor(col, pageMatch, {
+    ...masked.options,
+    projection: reader?.projection || masked.options.projection,
+    limit,
+    offset: skip,
+    signal
+  });
   const items = [];
   let bytes = 2;
   let anchor;
@@ -214,12 +246,13 @@ async function readQueryPage(body, connection, actor, signal) {
       }
       break;
     }
+    anchor = reader?.anchor(doc);
+    masked.clean(doc);
     const row = documents.row(doc);
     const result = options.projection ? { ...row, editable: false, revision: null, readOnlyReason: "projection" } : row;
     bytes += Buffer.byteLength(JSON.stringify(result)) + Number(items.length > 0);
     if (bytes > MAX_RESULT_BYTES) throw new AppError(413, "database_workbench.query_too_large");
     items.push(result);
-    anchor = doc._id;
   }
   if (start === null) return { items, nextCursor };
   const total = await col.countDocuments(filter, { maxTimeMS: QUERY_MS, limit: 100000, signal });
@@ -237,6 +270,39 @@ function queryOptions({ direction, sort, fields }) {
     paths.every((name, i) => !paths.some((other, j) => i !== j && (name === other || name.startsWith(other + "."))))
   );
   return { sort: order, projection: Object.fromEntries([...new Set(["_id", ...paths])].map(name => [name, 1])) };
+}
+// A projection containing value alone must still respect key/value secret masking.
+// Fetch companion keys only inside the server and remove them before producing any result.
+function maskedProjection(options) {
+  const fields = Object.keys(options.projection || {});
+  const parents = new Set();
+  for (const field of fields) {
+    const parts = field.split(".");
+    parts.forEach((part, i) => {
+      if (part !== "value") return;
+      const path = parts.slice(0, i).join(".");
+      const key = path ? path + ".key" : "key";
+      if (!fields.some(f => f === key || f.startsWith(key + "."))) parents.add(path);
+    });
+  }
+  const projection = { ...options.projection };
+  for (const path of parents) projection[path ? path + ".key" : "key"] = 1;
+  function remove(value, parts) {
+    if (!value || typeof value !== "object") return;
+    if (Array.isArray(value)) {
+      for (const child of value) remove(child, parts);
+      return;
+    }
+    if (parts.length) return remove(value[parts[0]], parts.slice(1));
+    if (SECRET.test(String(value.key || "")) && Object.hasOwn(value, "value")) value.value = "[REDACTED]";
+    delete value.key;
+  }
+  return {
+    options: parents.size ? { ...options, projection } : options,
+    clean(doc) {
+      for (const path of parents) remove(doc, path ? path.split(".") : []);
+    }
+  };
 }
 function queryCursor(
   col,
@@ -440,12 +506,14 @@ async function modify(req, operation, connection = mongoose.connection) {
 }
 module.exports = {
   filter,
+  settings,
   field,
   typed,
   keys,
   generatedName,
   query,
   queryOptions,
+  maskedProjection,
   queryCursor,
   aggregate,
   indexes,

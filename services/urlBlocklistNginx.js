@@ -110,7 +110,7 @@ async function sync(req, site, target, snapshot, apply, guard) {
     Delivery.findOneAndUpdate(
       { _id: id },
       { $set: { ...stamp(), ...fields }, $setOnInsert: { layer: "nginx", site, target }, $unset: removed },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     ).lean();
   const execute = async operationId => {
     if (expiry.pendingForTarget(snapshot.rules, site, "nginx")) throw fail("edge_expiry_pending");

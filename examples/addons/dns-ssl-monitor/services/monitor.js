@@ -150,7 +150,7 @@ module.exports = host => {
     const item = await DnsSslMonitor.findOneAndUpdate(
       { _id: id, running: false },
       { $set: { running: true } },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (!item) return null;
 
@@ -220,7 +220,7 @@ module.exports = host => {
           }
         }
       },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!manual) {

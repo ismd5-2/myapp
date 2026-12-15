@@ -208,7 +208,7 @@ async function mutate(req, id, action, input) {
         row = await Template.findOneAndUpdate(
           { _id: id, revision: input.revision },
           { $set: { draft, published, history, draftArchives, updatedBy: req.user._id }, $inc: { revision: 1 } },
-          { upsert: !old, new: true, session }
+          { upsert: !old, returnDocument: "after", session }
         ).lean();
       } catch (e) {
         if (e.code === 11000) throw new AppError(409, "layout.conflict");

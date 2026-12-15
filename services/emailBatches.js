@@ -215,7 +215,7 @@ async function prepare() {
       $or: [{ leaseUntil: { $exists: false } }, { leaseUntil: { $lte: now } }]
     },
     { $set: { status: "batch_preparing", leaseOwner: owner, leaseUntil: new Date(Date.now() + 120000) } },
-    { new: true, sort: { _id: 1 } }
+    { returnDocument: "after", sort: { _id: 1 } }
   );
   if (!parent) return;
   try {
@@ -357,7 +357,7 @@ async function actRecipient(id, action, { acknowledgeDuplicateRisk = false } = {
       ...(action === "retry" ? { expiresAt: { $gt: new Date() } } : {})
     },
     { $set: patch },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
   if (!updated) throw new AppError(409, "email_service.outbox_conflict");
   changed();

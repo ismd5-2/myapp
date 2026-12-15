@@ -10,7 +10,11 @@ const recent = now => ({
 async function upsert(model, filter, values) {
   try {
     return await model
-      .findOneAndUpdate(filter, { $setOnInsert: values }, { upsert: true, new: true, setDefaultsOnInsert: true })
+      .findOneAndUpdate(
+        filter,
+        { $setOnInsert: values },
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
+      )
       .lean();
   } catch (e) {
     if (e.code !== 11000) throw e;

@@ -1,3 +1,15 @@
+## DB9 · Thay đổi và khôi phục theo lô · 1.119.0 · 15/12/2026
+
+DB9 cung cấp chốt phạm vi, phê duyệt theo mã băm, mốc tiếp tục và kiểm tra quyền lại cho mỗi lô. DB10 dùng cùng luồng điều khiển để nhập, xuất và sao chép dữ liệu lớn. Duy trì giới hạn giao dịch riêng cho tệp nhỏ.
+
+## DB8 · Phân tích cấu trúc collection · 1.118.0 · 15/12/2026
+
+DB8 dùng mẫu theo ID, phân biệt kiểu BSON, null và trường thiếu, đối chiếu model và cung cấp gợi ý truy vấn. Đã đặt bộ thu số liệu theo giờ cho DB11. DB9 tập trung phục hồi trường và tác vụ hàng loạt có kiểm soát.
+
+## DB7 · Thư viện truy vấn · 1.117.0 · 15/12/2026
+
+DB7 bổ sung mẫu truy vấn, lịch sử riêng và phân trang theo khóa. DB8 sẽ phân tích kiểu BSON, trường thiếu, quan hệ model và bổ sung gợi ý từ các mẫu đã được phép đọc.
+
 ## DB6 · Quản lý bản ghi · 1.114.0 · 15/12/2026
 
 DB6 bổ sung ba chế độ xem và sửa ô. Tiếp theo là thư viện truy vấn, bộ lọc thời gian và phân trang theo nhiều khóa ở DB7, sau đó đối chiếu cấu trúc và kiểu BSON ở DB8.

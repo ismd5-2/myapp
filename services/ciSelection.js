@@ -63,7 +63,7 @@ async function reserve(repositoryId, sha, plan, store = require("../models/Opera
     await store.findOneAndUpdate(
       { _id: "ci-selection:" + id, expiresAt: { $lte: now } },
       { $set: { kind: "ci-selection", expiresAt: new Date(now.getTime() + 120000) } },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     );
   } catch (error) {
     if (error.code === 11000) return false;

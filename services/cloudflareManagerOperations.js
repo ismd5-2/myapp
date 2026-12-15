@@ -423,7 +423,7 @@ async function confirm(req, zoneId, operationId, input = {}) {
         {
           $set: { state: result.status, after: result.after, error: result.status === "unknown" ? "unknown" : "" }
         },
-        { new: true }
+        { returnDocument: "after" }
       ).lean();
       return view(updated);
     } catch (error) {

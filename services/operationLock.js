@@ -13,7 +13,7 @@ async function run(kind, work, { key = "backup", busyMessage = "" } = {}) {
     await Lock.findOneAndUpdate(
       { _id: key, expiresAt: { $lte: new Date() } },
       { $set: { owner, kind, expiresAt: new Date(validUntil) } },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     );
   } catch (error) {
     if (error.code === 11000) {

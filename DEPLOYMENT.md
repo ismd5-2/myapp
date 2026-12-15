@@ -1,3 +1,17 @@
+## DB9 · Tác vụ thay đổi dữ liệu · 1.119.0 · 15/12/2026
+
+Cần replica set có giao dịch và ít nhất một worker CoreJob chạy cùng bản với web. Trước khi mở quyền, kiểm tra hàng đợi, khả năng ghi audit và chỉ mục TTL của `databasejobs` cùng `databasedocumentrevisions`. Kiểm tra dung lượng lưu trước mỗi lô lớn. Tác vụ và bản dự phòng được giữ 30 ngày. Phương án thực thi có hiệu lực 24 giờ.
+
+Khi quay lui ứng dụng, dừng nhận yêu cầu ghi, tạm dừng tác vụ và đối chiếu ID với kết quả từng lô. Dùng bản DB9 để lập phương án hoàn tác nếu cần. Đợi worker nhả quyền xử lý trước khi đổi phiên bản và chặn Explorer cũ đọc kho tác vụ. Không xóa hàng đợi, mốc hoặc bản dự phòng khi còn việc chưa xử lý. Xem [quy trình DB9](docs/DATABASE_EXPLORER_DB9.md).
+
+## DB8 · Mẫu cấu trúc và thống kê chỉ mục · 1.118.0 · 15/12/2026
+
+Không cần thêm dịch vụ hoặc cổng. Kiểm tra hai collection nội bộ `databaseprofilesamples` và `databaseindexsamples` có chỉ mục TTL trên `expiresAt`. Hệ thống thu bộ đếm theo giờ cho tối đa 64 collection vừa mở ở Advisor trong 30 ngày gần nhất. Cần quyền MongoDB đọc `$indexStats` và `$collStats` để có đủ bộ đếm và dung lượng. Không nâng quyền ứng dụng chỉ để bỏ cảnh báo thiếu thống kê. Khi chuyển máy, bắt đầu khoảng quan sát mới cho từng nút. [Chi tiết DB8](docs/DATABASE_EXPLORER_DB8.md).
+
+## Đối chiếu Deploy Production · 1.116.2 · 15/12/2026
+
+Trong Trung tâm tác vụ, mở chi tiết và đối chiếu ID kho, lượt chạy, lần thử và SHA. Sau 5 phút không có tiến trình mới, bộ đồng bộ tra lại từng lần thử trên GitHub và đọc biên nhận tương ứng trên VPS. Việc kiểm tra chạy cả sau khi khởi động lại, không yêu cầu cài timer. Nếu chưa xác nhận được kết quả, hệ thống giữ tác vụ để kiểm tra lại. Không hủy workflow hoặc gỡ khóa chỉ vì thiếu nhịp. Nếu Fleet yêu cầu khôi phục, dùng quy trình trong [AWS Source Release](docs/AWS_SOURCE_RELEASE.md).
+
 ## Docker Admin · 1.116.1 · 15/12/2026
 
 Xem [hướng dẫn vận hành Docker](docs/DOCKER_ADMIN_OPERATIONS.md) để đồng bộ agent, kiểm tra dịch vụ sau Start hoặc Restart, cài bộ thu lịch sử, đối chiếu 502/503 và hoàn tác. Timer và cảnh báo mặc định tắt. Xác minh trên đúng máy trước khi bật từng chức năng.

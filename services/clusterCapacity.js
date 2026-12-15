@@ -232,7 +232,7 @@ async function coordinator(now = new Date()) {
         $or: [{ owner: realtimeCluster.instanceId }, { leaseUntil: { $lte: now } }, { leaseUntil: { $exists: false } }]
       },
       { $set: { owner: realtimeCluster.instanceId, leaseUntil: new Date(now.getTime() + 120000) } },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     ).lean();
   } catch (error) {
     if (error.code === 11000) return null;

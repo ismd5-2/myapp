@@ -107,7 +107,7 @@ async function consume(type, id, req, extra = {}) {
       ...extra
     },
     { $set: { usedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   ).select("+challenge +authState");
   if (!item) throw invalid();
   return item;
@@ -330,7 +330,11 @@ async function rename(userId, id, input) {
   validation.objectId(id);
   const name = validation.text(input?.name, { min: 1, max: 100 });
   if (!name) throw new AppError(400, "errors.validation");
-  const item = await Passkey.findOneAndUpdate({ _id: id, user: userId }, { $set: { name } }, { new: true });
+  const item = await Passkey.findOneAndUpdate(
+    { _id: id, user: userId },
+    { $set: { name } },
+    { returnDocument: "after" }
+  );
   if (!item) throw new AppError(404, "passkey.not_found");
   realtime.emitLocalUser(String(userId), "account:passkeys", {});
   return serialize(item);

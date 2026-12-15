@@ -1,6 +1,28 @@
-## 1.116.2 — 2026-12-15
+## 1.119.1 — 2026-12-16
 
 - Khi Fleet chuẩn bị chuyển phiên bản, ứng dụng kết thúc luồng thông báo trực tiếp NotifyVN và yêu cầu kết nối đến muộn thử lại. Các yêu cầu HTTP thông thường vẫn phải hoàn tất trước khi chuyển.
+
+## 1.119.0 — 2026-12-15
+
+- Quản lý Database cho chọn tối đa 500 bản ghi, so sánh hai phiên bản, khôi phục từng trường và duyệt phương án trước khi ghi. Bản dự phòng DB2 giữ kiểu BSON gốc, kể cả Long nhỏ và Double có giá trị nguyên.
+- Tác vụ nền xử lý 20 dòng mỗi giao dịch, cùng nhật ký, bản dự phòng và mốc tiếp tục. Hỗ trợ tạm dừng, hủy, kiểm tra xung đột và xem trước hoàn tác. Trung tâm tác vụ phân biệt hoàn thành một phần và hủy.
+- Lưu ý vận hành về worker, thời hạn và quay lui trong [DB9](docs/DATABASE_EXPLORER_DB9.md) và DEPLOYMENT.md.
+
+## 1.118.0 — 2026-12-15
+
+- Lấy mẫu giới hạn, thống kê kiểu BSON, trường hiện diện, null và thiếu, đối chiếu model, ref và chỉ mục. So sánh mẫu theo thời gian và bổ sung gợi ý cho Query Builder.
+- Thu thống kê sử dụng chỉ mục theo giờ cho collection mở trong Advisor. Giữ lịch sử cấu trúc 30 ngày và bộ đếm chỉ mục 31 ngày. Hướng dẫn vận hành tại DEPLOYMENT.md.
+
+## 1.117.0 — 2026-12-15
+
+- Lưu mẫu cá nhân, chia sẻ theo quyền, nhân bản, đánh dấu yêu thích và xem lịch sử 30 ngày. Chuyển dữ liệu nhập tự do thành tham số và tính lại khoảng ngày khi chạy.
+- Phân trang theo nhiều trường, xuất JSON đã che dữ liệu theo bộ lọc và hiển thị thời gian đọc ở Workbench.
+
+## 1.116.2 — 2026-12-15
+
+- Trung tâm tác vụ tự đối chiếu các lần triển khai bị mất cập nhật sau 5 phút, kể cả khi GitHub đã chuyển sang lần thử mới hoặc ứng dụng vừa khởi động lại. Chỉ kết thúc đúng lần thử đã xác minh.
+- Hiển thị lý do Docker dừng theo từng bước, gồm kiểm tra cú pháp, tài liệu trợ lý, tạo bản sao và thời gian chờ. Giữ riêng lỗi gốc của lần triển khai đã quay lui.
+- Chuyển truy vấn Mongoose sang tùy chọn trả về bản ghi sau khi cập nhật để tránh lặp cảnh báo trong nhật ký ứng dụng. Giữ nguyên kiểm tra dữ liệu và giao dịch.
 
 ## 1.116.1 — 2026-12-15
 
