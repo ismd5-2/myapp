@@ -82,6 +82,7 @@ async function available() {
   }
 }
 
+const editorToolsStart = /^editor-tools [a-f0-9]{24} start$/;
 const editorSubmission = /^editor-(publish|apply|check) [a-f0-9]{24} [a-f0-9]{40}$/;
 
 const editorPreview =
@@ -274,6 +275,10 @@ function hostFailure(command, reason, failure) {
     return new AppError(key === "helper_required" ? 503 : 409, "nginx_manager." + key, { reason: value });
   }
   if (command.startsWith("editor-tools ")) {
+    if (editorToolsStart.test(command) && reason === "tools_snapshot_limit")
+      return new AppError(413, "code_editor.tools_snapshot_limit");
+    if (editorToolsStart.test(command) && reason === "tools_start_failed")
+      return new AppError(503, "code_editor.tools_start_failed");
     const key =
       reason === "publish_busy" ? "busy" : reason === "publish_stale" ? "publish_stale" : "tools_command_failed";
     return new AppError(reason === "publish_busy" || reason === "publish_stale" ? 409 : 400, "code_editor." + key);
@@ -486,6 +491,7 @@ function setupEnvelope(data) {
 async function run(command, input = "") {
   if (!allowed(command)) throw new AppError(400, "errors.validation");
   const submitsEditor = editorSubmission.test(command);
+  const startsTools = editorToolsStart.test(command);
   const previewsEditor = editorPreview.test(command);
   if (
     typeof input !== "string" ||
@@ -501,7 +507,7 @@ async function run(command, input = "") {
     throw new AppError(400, "errors.validation");
   const inputLimit = previewsEditor
     ? 18 * 1024 * 1024
-    : submitsEditor
+    : submitsEditor || startsTools
       ? require("./adminEditorPolicy").cap(20 * 1024 * 1024)
       : command.startsWith("editor-tools ")
         ? 20 * 1024 * 1024
@@ -510,6 +516,7 @@ async function run(command, input = "") {
           : 196608;
   if (Buffer.byteLength(input) > inputLimit) {
     if (submitsEditor) throw new AppError(413, "code_editor.release_publish_limit");
+    if (startsTools) throw new AppError(413, "code_editor.tools_snapshot_limit");
     throw new AppError(400, "errors.validation");
   }
   const outputLimit =
@@ -548,7 +555,8 @@ async function run(command, input = "") {
         ? command.endsWith(" provision-status")
           ? 8000
           : 240000
-        : command.startsWith("production-setup ") ||
+        : startsTools ||
+            command.startsWith("production-setup ") ||
             command.startsWith("production-app ") ||
             command.startsWith("production-profiles ") ||
             command.startsWith("production-source ") ||

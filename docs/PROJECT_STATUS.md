@@ -1,3 +1,7 @@
+## Code Editor · 1.119.2 · 16/12/2026
+
+Đã tái hiện lỗi 413 khi khởi động từ mã nguồn có hơn 1.000 tệp. Bản sửa dùng quyền Admin đã xác thực cho cả ứng dụng và máy chủ. Kiểm thử Docker riêng với 1.002 tệp và dữ liệu truyền hơn 20 MiB xác nhận bản sao đầy đủ, vùng tạm được dọn sau khi môi trường sẵn sàng.
+
 ## DB9 · Thay đổi và khôi phục theo lô · 1.119.0 · 15/12/2026
 
 Đã nối giao diện Bản ghi, xét duyệt độc lập và worker CoreJob. Diễn tập MongoDB cô lập với 100 bản ghi, dừng tiến trình sau lô đầu và sửa một bản sau phê duyệt. Khi chạy lại, 99 bản được ghi đúng một lần, một bản được giữ nguyên vì xung đột. Hoàn tác khớp BSON gốc của cả 99 bản. Xem [DB9](DATABASE_EXPLORER_DB9.md) để thử lại và đối soát.

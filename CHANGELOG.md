@@ -1,3 +1,7 @@
+## 1.119.2 — 2026-12-16
+
+- Code Editor cho phép Admin khởi động Terminal và gỡ lỗi với bản nháp lớn. Bỏ giới hạn số tệp, kích thước từng tệp và tổng dung lượng khi sao chép qua máy chủ. Lỗi khởi động có thông báo riêng, giữ nguyên hạn mức cho tài khoản được ủy quyền và tài nguyên Docker.
+
 ## 1.119.1 — 2026-12-16
 
 - Khi Fleet chuẩn bị chuyển phiên bản, ứng dụng kết thúc luồng thông báo trực tiếp NotifyVN và yêu cầu kết nối đến muộn thử lại. Các yêu cầu HTTP thông thường vẫn phải hoàn tất trước khi chuyển.

@@ -5,6 +5,26 @@ function editorToolsId(string $id): string {
     if (!preg_match('/^[a-f0-9]{24}$/D', $id)) throw new RuntimeException('invalid_editor_id');
     return 'editor-tools-' . $id;
 }
+function editorToolsFiles(array $data): array {
+    $files = $data['files'] ?? null;
+    if (!is_array($files) || !$files || !array_is_list($files)) throw new RuntimeException('invalid_input');
+    $unlimited = ($data['unlimited'] ?? false) === true;
+    if (!$unlimited && count($files) > 1000) throw new RuntimeException('tools_snapshot_limit');
+    $total = 0; $seen = [];
+    foreach ($files as $file) {
+        $rel = $file['path'] ?? '';
+        if (!is_string($rel) || !editorPath($rel) || isset($seen[$rel])) throw new RuntimeException('publish_path');
+        $seen[$rel] = true;
+        $encoded = $file['base64'] ?? null;
+        $bytes = is_string($encoded) ? base64_decode($encoded, true) : false;
+        if ($bytes === false || str_contains($bytes, "\0") || !preg_match('//u', $bytes))
+            throw new RuntimeException('invalid_input');
+        $total += strlen($bytes);
+        if (!$unlimited && (strlen($bytes) > 2097152 || $total > 12582912))
+            throw new RuntimeException('tools_snapshot_limit');
+    }
+    return $files;
+}
 function editorTools(string $id, string $action, string $input): array {
     $name = editorToolsId($id);
     if (!in_array($action, ['start', 'state', 'input', 'resize', 'interrupt', 'debug', 'file', 'stop'], true))
@@ -21,18 +41,8 @@ function editorTools(string $id, string $action, string $input): array {
         $data = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
         if (!preg_match('/^[a-f0-9]{40}$/D', $data['baseSha'] ?? '') ||
             editorGit(['rev-parse', 'HEAD']) !== $data['baseSha']) throw new RuntimeException('publish_stale');
-        $files = $data['files'] ?? null;
-        if (!is_array($files) || count($files) > 1000 || !$files) throw new RuntimeException('publish_limit');
-        $total = 0; $seen = [];
-        foreach ($files as $file) {
-            $rel = $file['path'] ?? '';
-            if (!is_string($rel) || !editorPath($rel) || isset($seen[$rel])) throw new RuntimeException('publish_path');
-            $seen[$rel] = true;
-            $bytes = base64_decode($file['base64'] ?? '', true);
-            if ($bytes === false || strlen($bytes) > 2097152) throw new RuntimeException('publish_limit');
-            $total += strlen($bytes);
-            if ($total > 12582912) throw new RuntimeException('publish_limit');
-        }
+        $files = editorToolsFiles($data);
+        unset($data, $input);
         $lock = fopen(editorDir() . '/tools.lock', 'c');
         flock($lock, LOCK_EX);
         $dir = editorDir() . '/tools-' . $id;
@@ -45,8 +55,9 @@ function editorTools(string $id, string $action, string $input): array {
             foreach ($files as $file) {
                 $target = $dir . '/' . $file['path'];
                 if (!is_dir(dirname($target))) mkdir(dirname($target), 0755, true);
-                file_put_contents($target, base64_decode($file['base64']));
-                chmod($target, 0644);
+                $bytes = base64_decode($file['base64'], true);
+                if (file_put_contents($target, $bytes) !== strlen($bytes) || !chmod($target, 0644))
+                    throw new RuntimeException('tools_start_failed');
             }
             $app = editorCommand(['docker', 'compose', 'ps', '-q', 'app'], APP_DIR);
             $image = editorCommand(['docker', 'inspect', '--format', '{{.Image}}', $app], APP_DIR);
@@ -60,14 +71,19 @@ function editorTools(string $id, string $action, string $input): array {
                 '-v', $dir . ':/seed:ro', '-e', 'EDITOR_TOOLS_SEED=/seed',
                 '--entrypoint', 'node', $image, '/app/scripts/code-editor-runtime.cjs', 'server'], APP_DIR, 15);
             $ready = false;
-            for ($i = 0; $i < 50; $i++) {
-                try { $ready = (editorTools($id, 'state', '{}')['ok'] ?? false) === true; } catch (Throwable $e) {}
+            $deadline = microtime(true) + 60;
+            while (microtime(true) < $deadline) {
+                try {
+                    $state = editorTools($id, 'state', '{}');
+                    if (($state['status'] ?? '') === 'stopped') break;
+                    $ready = ($state['ok'] ?? false) === true && isset($state['sequence']);
+                } catch (Throwable $e) {}
                 if ($ready) break;
                 usleep(100000);
             }
             if (!$ready) {
                 try { editorCommand(['docker', 'rm', '-f', $name], APP_DIR); } catch (Throwable $e) {}
-                throw new RuntimeException('publish_command');
+                throw new RuntimeException('tools_start_failed');
             }
 
         } finally {
