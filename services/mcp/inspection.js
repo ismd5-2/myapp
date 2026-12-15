@@ -23,6 +23,7 @@ async function preview(req) {
     await access.receipt(req, "preview", client, "deny", reason);
     throw new AppError(403, "mcp.previewDenied");
   }
+  if (client.tool === "notifyvn_send") return reject("forbidden");
   if (!server.enabled || client.paused || client.origin !== access.origin()) return reject("inactive");
   const actor = await access.principal(client, proof);
   if (!actor) return reject("forbidden");

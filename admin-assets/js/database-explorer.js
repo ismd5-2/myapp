@@ -67,7 +67,46 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
   const databaseList = el("nav", "", "nav nav-pills flex-column gap-1");
   databaseList.setAttribute("aria-label", t("databases"));
   const dbCaption = el("p", "", "text-muted fs-8 mt-4 mb-0");
-  sideBody.append(dbSearch, databaseList, dbCaption);
+  const pinnedArea = el("div", "", "mt-5 border-top pt-4");
+  pinnedArea.hidden = true;
+  let pins;
+  let pinned = new Set();
+  function showPins() {
+    pinnedArea.replaceChildren(el("h5", App.t("database_records.pinned"), "fs-7 text-gray-600"));
+    pinnedArea.hidden = !pinned.size;
+    for (const name of pinned) {
+      const line = el("div", "", "d-flex align-items-center justify-content-between gap-2");
+      const link = el("button", name, "btn btn-link btn-sm text-start text-break py-2");
+      link.type = "button";
+      link.onclick = () => showDocuments(name);
+      line.append(link, pinButton(name));
+      pinnedArea.append(line);
+    }
+  }
+  function pinButton(name) {
+    const pin = el("button", "", "btn btn-icon btn-sm flex-shrink-0");
+    pin.type = "button";
+    pin.dataset.dbPin = name;
+    const update = node => {
+      const on = pinned.has(name);
+      node.setAttribute("aria-pressed", String(on));
+      node.title = App.t(on ? "database_records.unpin" : "database_records.pin") + " " + name;
+      node.setAttribute("aria-label", node.title);
+      node.replaceChildren(
+        el("i", "", "ki-" + (on ? "solid text-warning" : "outline text-gray-500") + " ki-star fs-4")
+      );
+    };
+    update(pin);
+    pin.onclick = () => {
+      if (pinned.has(name)) pinned.delete(name);
+      else pinned.add(name);
+      pins.write([...pinned]);
+      showPins();
+      for (const button of rows.querySelectorAll("[data-db-pin]")) if (button.dataset.dbPin === name) update(button);
+    };
+    return pin;
+  }
+  sideBody.append(dbSearch, databaseList, dbCaption, pinnedArea);
   sidebarCard.append(sideHead, sideBody);
   sidebar.append(sidebarCard);
 
@@ -132,6 +171,7 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
       return;
     }
     const databaseAtStart = selected;
+    const records = {};
     try {
       let done = () => {};
       if (has("database.documents.read")) {
@@ -140,7 +180,8 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
           selected,
           name,
           () => !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch,
-          has
+          has,
+          records
         );
       }
       if (disposed || !alive() || selected !== databaseAtStart || epoch !== documentEpoch) {
@@ -154,7 +195,8 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
           selected,
           name,
           () => !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch,
-          has
+          has,
+          records
         );
         if (disposed || !alive() || selected !== databaseAtStart || epoch !== documentEpoch) {
           workbenchCleanup?.();
@@ -222,12 +264,18 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
       event.preventDefault();
       void showDocuments(item.name);
     });
-    nameCell.replaceChildren(link);
+    const label = el("div", "", "d-flex align-items-center gap-2");
+    label.append(link, pinButton(item.name));
+    nameCell.replaceChildren(label);
     target.append(row);
   };
 
   const active = () => !disposed && alive() && host.isConnected;
   function startCollections() {
+    pins = DatabaseRecords.preferences(selected, "pins");
+    const saved = pins.read();
+    pinned = new Set(Array.isArray(saved) ? saved.filter(name => typeof name === "string") : []);
+    showPins();
     return App.ui.dataTable({
       tableId: "admin.database-collections",
       target: rows,

@@ -166,7 +166,7 @@ async function recordProgress(req, id, body) {
       "progress.99": { $exists: false }
     },
     { $push: { progress: entry }, $inc: { revision: 1 } },
-    { new: true, runValidators: true }
+    { returnDocument: "after", runValidators: true }
   )
     .select("-owner")
     .lean();

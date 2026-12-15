@@ -25,6 +25,11 @@ const docs = Object.freeze([
     file: "DEPLOYMENT.md",
     tags: "cai dat trien khai deploy backup sao luu khoi phuc restore database"
   },
+  {
+    id: "docker",
+    file: "docs/DOCKER_ADMIN_OPERATIONS.md",
+    tags: "docker container restart agent lich su tai nguyen su co 502 503"
+  },
   { id: "cache", file: "docs/CORE_CACHE.md", tags: "redis cache bo nho dem ket noi reconnect" },
   { id: "tts", file: "docs/ADDON_EXTERNAL_API.md", tags: "tts giong noi speech audio am thanh api" },
   { id: "addons", file: "docs/ADDONS.md", tags: "addon tien ich loi errors install version" },

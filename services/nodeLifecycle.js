@@ -3,6 +3,9 @@ let draining = false,
   activeHttp = 0;
 function beginDrain() {
   draining = true;
+  // An SSE subscription can outlive the Fleet drain window. Finish it normally
+  // so the same response accounting still protects all in-flight requests.
+  require("./notifyVn").close();
 }
 function isDraining() {
   return draining;
@@ -21,6 +24,9 @@ function middleware(req, res, next) {
     res.once("close", done);
     return next();
   }
+  return rejectDraining(res);
+}
+function rejectDraining(res) {
   res.set("Retry-After", "2");
   return res.status(503).json({ error: { code: "node_draining" } });
 }
@@ -56,4 +62,4 @@ function trustProxy(value = process.env.TRUST_PROXY) {
     .map(v => v.trim())
     .filter(Boolean);
 }
-module.exports = { beginDrain, isDraining, middleware, trustProxy, active: () => activeHttp };
+module.exports = { beginDrain, isDraining, rejectDraining, middleware, trustProxy, active: () => activeHttp };

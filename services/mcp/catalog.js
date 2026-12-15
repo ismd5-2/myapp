@@ -7,6 +7,8 @@ const tasks = require("../tasks/readModel");
 const states = require("../tasks/stateMachine");
 const releaseIdentity = require("../releaseIdentity");
 const objectId = z.string().regex(/^[a-f0-9]{24}$/);
+const notifyVn = require("../notifyVn");
+const send = "notifyvn_send";
 const taskIds = z
   .array(objectId)
   .min(2)
@@ -16,7 +18,8 @@ const scopes = Object.freeze({
   task_status: "mcp.tasks.status.read",
   system_health: "mcp.system.health.read",
   task_watchlist: "mcp.tasks.watchlist.read",
-  system_version: "mcp.system.version.read"
+  system_version: "mcp.system.version.read",
+  notifyvn_send: "mcp.notifyvn.send"
 });
 const taskOutput = z.strictObject({
   taskId: objectId,
@@ -77,6 +80,8 @@ function permitted(user, tool) {
     case "task_status":
     case "task_watchlist":
       return access.canRead(user);
+    case send:
+      return permissions.can(user, "notifications.write");
     default:
       return false;
   }
@@ -121,6 +126,7 @@ async function selection(user, client) {
 }
 async function authorized(user, client) {
   if (!permitted(user, client.tool)) return false;
+  if (client.tool === send) return !!client.owner && String(client.owner) === String(user._id);
   if (client.tool === "system_health" || client.tool === "system_version") return true;
   const picked = await selection(user, client);
   return Boolean(picked && picked.binding === client.binding);
@@ -138,7 +144,7 @@ function taskState(doc, user, now) {
   });
 }
 async function read(user, client, args, now = Date.now) {
-  if (!permitted(user, client.tool)) return null;
+  if (!Object.hasOwn(definitions, client.tool) || !permitted(user, client.tool)) return null;
   const { inputSchema, outputSchema } = definitions[client.tool];
   if (!inputSchema.safeParse(args).success) return null;
   if (client.tool === "system_health") {
@@ -169,8 +175,32 @@ async function read(user, client, args, now = Date.now) {
     stale: items.filter(t => t.stale).length
   });
 }
-function register(server, user, client) {
+function register(server, user, client, beforeSend) {
   if (!permitted(user, client.tool)) throw new Error("unavailable");
+  if (client.tool === send) {
+    server.registerTool(
+      send,
+      {
+        description:
+          "Send plain text to the authorizing user's inbox. NotifyVN may read it aloud. Reuse eventId on retry. Never include secrets.",
+        annotations: { ...annotations, readOnlyHint: false, openWorldHint: true },
+        inputSchema: notifyVn.input,
+        outputSchema: z.strictObject({ id: objectId })
+      },
+      async args => {
+        try {
+          if ((await authorized(user, client)) && (await beforeSend())) {
+            const receipt = await notifyVn.send(user._id, "MCP", client._id, args);
+            return { structuredContent: receipt, content: [{ type: "text", text: JSON.stringify(receipt) }] };
+          }
+        } catch {
+          // Never echo input, secrets or storage failures.
+        }
+        return { isError: true, content: [{ type: "text", text: "unavailable" }] };
+      }
+    );
+    return;
+  }
   server.registerTool(client.tool, { ...definitions[client.tool], annotations }, async args => {
     try {
       const safe = await read(user, client, args);

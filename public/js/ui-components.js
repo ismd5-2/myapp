@@ -332,6 +332,8 @@
       const task = (async () => {
         const items = [];
         let remaining = page * limit;
+        let last;
+        let snapshot;
         let next = null;
         do {
           const batch = Math.min(100, remaining);
@@ -344,11 +346,15 @@
           if (!isCurrent(gen) || controller.signal.aborted) return;
           if (!Array.isArray(result?.items)) throw new TypeError("Invalid remote page response");
           if (next && next === result.nextCursor) throw new TypeError("Remote cursor did not advance");
+          if (last && options.rowKey && snapshot !== result.snapshotId)
+            throw new Error(App.t("frontend.scripts.try_again"));
+          snapshot = result.snapshotId;
+          last = result;
           items.push(...result.items);
           next = result.nextCursor || null;
           remaining -= batch;
         } while (next && remaining > 0);
-        await options.reconcile(items);
+        await options.reconcile(items, { result: last, signal: controller.signal, query: { ...query }, limit });
         if (!isCurrent(gen) || controller.signal.aborted) return;
         cursor = next;
         hasMore = Boolean(next);
@@ -539,9 +545,74 @@
       return Array.from(staging.rows);
     }
 
+    // Live tables keep DataTables as a display adapter. The remote source owns
+    // page boundaries and the order of the rows, including after a deletion.
+    const keyed = typeof options.rowKey === "function" && typeof options.rowVersion === "function";
+    let retained = new Map();
+    async function patchRows(items, context, append = false) {
+      const descriptors = items.map(item => ({
+        item,
+        key: options.rowKey(item, context.result),
+        version: options.rowVersion(item)
+      }));
+      const changed = descriptors.filter(row => retained.get(row.key)?.version !== row.version);
+      const rendered = changed.length
+        ? await renderRows(
+            changed.map(row => row.item),
+            context
+          )
+        : [];
+      if (!live() || context.signal.aborted) return;
+      if (changed.length !== rendered.length) throw new TypeError(t("load_error"));
+      const next = append ? new Map(retained) : new Map();
+      let offset = 0;
+      for (const { key, version } of descriptors) {
+        const previous = retained.get(key);
+        next.set(key, previous?.version === version ? previous : { version, node: rendered[offset++] });
+      }
+      const top = viewport.scrollTop,
+        left = viewport.scrollLeft;
+      const structureChanged =
+        changed.length ||
+        next.size !== retained.size ||
+        Array.from(next.values()).some(({ node }, index) => target.rows[index] !== node);
+      if (structureChanged) {
+        for (const [key, row] of retained) {
+          const replacement = next.get(key);
+          if (!replacement) row.node.remove();
+          else if (replacement !== row) row.node.replaceWith(replacement.node);
+        }
+        if (next.size) {
+          if (!retained.size) target.replaceChildren(); // remove the empty-state row
+          const ordered = Array.from(next.values(), value => value.node);
+          let cursor = target.firstChild;
+          for (const row of ordered) {
+            if (row !== cursor) target.insertBefore(row, cursor);
+            cursor = row.nextSibling;
+          }
+          // Re-index changed row references without redrawing retained DOM nodes.
+          if (next.size !== retained.size || ordered.some((node, i) => instance.row(i).node() !== node)) {
+            instance.clear();
+            instance.rows.add(ordered);
+          }
+        } else instance.clear().draw(false);
+        retained = next;
+        viewport.scrollTop = top;
+        viewport.scrollLeft = left;
+      }
+      options.onSnapshot?.(context.result, context);
+    }
+
+    function requestPage(index) {
+      pending = draw({ start: index * size, length: size }, null);
+      return pending;
+    }
+
     function choosePage(next) {
       if (!pageCount) return;
-      instance.page(Math.max(0, Math.min(pageCount - 1, next))).draw("page");
+      const destination = Math.max(0, Math.min(pageCount - 1, next));
+      if (keyed) return requestPage(destination);
+      instance.page(destination).draw("page");
     }
 
     function setStatus(first, last, total) {
@@ -568,7 +639,8 @@
         select.value = String(size);
         select.onchange = () => {
           size = Number(select.value);
-          if (preferences.mode === "page") instance.page.len(size).page(0).draw("page");
+          if (keyed && preferences.mode === "page") void requestPage(0);
+          else if (preferences.mode === "page") instance.page.len(size).page(0).draw("page");
           else {
             scroller.destroy();
             pending = startScroll();
@@ -639,11 +711,29 @@
         fetchPage: input => options.fetchPage({ ...input, numbered: false }),
         reset() {
           options.beforeRender?.();
+          retained.clear();
           instance.clear().draw();
           viewport.scrollTop = 0;
           setStatus(0, 0);
         },
+        ...(keyed
+          ? {
+              async reconcile(items, context) {
+                await patchRows(items, context);
+                if (!live() || context.signal.aborted) return;
+                more.disabled = !context.result.nextCursor;
+                setStatus(retained.size ? 1 : 0, retained.size, context.result.total);
+              }
+            }
+          : {}),
         async append(items, context) {
+          if (keyed) {
+            await patchRows(items, context, true);
+            if (!live() || context.signal.aborted) return;
+            more.disabled = !context.result.nextCursor;
+            setStatus(retained.size ? 1 : 0, retained.size, context.result.total);
+            return;
+          }
           const rows = await renderRows(items, context);
           if (!live() || context.signal.aborted) return;
           instance.rows.add(rows).draw(false);
@@ -659,7 +749,7 @@
         onEmpty: undefined,
         onError: report
       });
-      retry.onclick = () => scroller.check(true);
+      retry.onclick = () => (keyed && scroller.state.page ? scroller.refresh() : scroller.check(true));
       return scroller.ready;
     }
 
@@ -684,10 +774,26 @@
         if (!Array.isArray(result?.items) || !Number.isSafeInteger(result.total)) throw new TypeError(t("load_error"));
         const maxPage = Math.max(0, Math.ceil(result.total / params.length) - 1);
         if (requestedPage > maxPage) {
+          if (keyed) return requestPage(maxPage);
           instance.page(maxPage).draw("page");
           return;
         }
         options.beforeRender?.();
+        if (keyed) {
+          await patchRows(result.items, { ...context, result, numbered: true });
+          if (!current()) return;
+          const controlsChanged = !pageCount || page !== requestedPage || pageCount !== maxPage + 1;
+          page = requestedPage;
+          pageCount = maxPage + 1;
+          setStatus(
+            retained.size ? params.start + 1 : 0,
+            retained.size ? params.start + retained.size : 0,
+            result.total
+          );
+          if (controlsChanged) renderControls();
+          options.afterRender?.();
+          return;
+        }
         const rows = await renderRows(result.items, { ...context, result, numbered: true });
         if (!current()) return;
         callback({
@@ -771,10 +877,10 @@
           autoWidth: false,
           searching: false,
           ordering: false,
-          paging: numbered,
+          paging: numbered && !keyed,
           pageLength: size,
           language: { emptyTable: options.emptyLabel || t("empty") },
-          ...(numbered
+          ...(numbered && !keyed
             ? {
                 serverSide: true,
                 columns: Array.from(table.tHead.rows[0].cells, () => ({ data: null, render: () => "" })),
@@ -786,7 +892,10 @@
             : {})
         });
         startExport(numbered);
-        if (numbered) {
+        if (numbered && keyed) {
+          retry.onclick = () => requestPage(requestedPage);
+          await requestPage(0);
+        } else if (numbered) {
           retry.onclick = () => instance.page(requestedPage).draw("page");
           await pending;
         } else {
@@ -808,6 +917,7 @@
       search?.remove();
       request?.abort();
       scroller?.destroy();
+      retained.clear();
       buttons?.destroy();
       instance?.destroy();
       if (previousInfiniteMode === undefined) delete table.dataset.infiniteTable;
@@ -825,12 +935,14 @@
         if (search) search.value = query.q || "";
         if (!instance) return controller.ready;
         if (scroller) return scroller.reload(query);
+        if (keyed) return requestPage(0);
         instance.page(0).draw("page");
         return pending;
       },
       refresh() {
         if (!instance) return controller.ready;
-        if (scroller) return scroller.reload(query);
+        if (scroller) return keyed ? scroller.refresh() : scroller.reload(query);
+        if (keyed) return requestPage(requestedPage);
         instance.draw("page");
         return pending;
       },

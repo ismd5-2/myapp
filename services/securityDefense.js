@@ -364,7 +364,7 @@ async function syncEdge(item, guard) {
             : {})
         }
       },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     if (!changed) throw new AppError(409, "errors.conflict");
     return changed;
@@ -443,7 +443,11 @@ async function quarantine(
       };
       let item;
       if (existing) {
-        item = await Quarantine.findOneAndUpdate(revisionFilter(existing), { $set: patch }, { new: true }).lean();
+        item = await Quarantine.findOneAndUpdate(
+          revisionFilter(existing),
+          { $set: patch },
+          { returnDocument: "after" }
+        ).lean();
         if (!item) throw new AppError(409, "errors.conflict");
       } else item = (await Quarantine.create(patch)).toObject();
       changedQuarantine(ip, item);
@@ -860,7 +864,7 @@ async function promoteQuarantine(ip, group, zoneId, count) {
             edgeEscalationMinutes: policy.escalationMinutes
           }
         },
-        { new: true }
+        { returnDocument: "after" }
       ).lean();
       if (!claimed) return false;
       changedQuarantine(ip, claimed);
@@ -944,7 +948,7 @@ async function expireEscalatedEdge(candidate) {
             edgeExpiresAt: null
           }
         },
-        { new: true }
+        { returnDocument: "after" }
       ).lean();
       if (!changed) return;
       changedQuarantine(item.ip, changed);

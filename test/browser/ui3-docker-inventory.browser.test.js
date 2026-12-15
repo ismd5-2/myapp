@@ -20,6 +20,7 @@ test(
   async t => {
     const uri = process.env.UI3_DOCKER_MONGO_URI || process.env.MONGO_URI || "";
     assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:(?:27017|37069)\/app_ci$/);
+    let changed = false;
     t.mock.method(updater, "available", async () => true);
     t.mock.method(updater, "run", async command => {
       assert.equal(command, "docker-inventory 0");
@@ -35,7 +36,7 @@ test(
           name: "ui3-container-" + String(i).padStart(2, "0"),
           image: "ui3-image",
           state: i % 2 ? "exited" : "running",
-          health: "unknown",
+          health: changed && [0, 2, 4].includes(i) ? "unhealthy" : "unknown",
           project: i < 18 ? "ui3-project-a" : "ui3-project-b",
           service: "fixture-worker",
           group: "test",
@@ -108,6 +109,8 @@ test(
       for (const lang of ["vi", "en"])
         for (const theme of ["light", "dark"])
           for (const width of [320, 390, 1280]) {
+            changed = false;
+            await inventory.snapshot(true);
             require("../../middleware/rateLimit").reset();
             const context = await browser.createBrowserContext();
             const page = await context.newPage(),
@@ -174,6 +177,32 @@ test(
               lang + theme + width
             );
             assert.equal(await page.evaluate(() => document.body.textContent.includes("FOREIGN_OWNER")), false);
+            await page.evaluate(sel => {
+              window.beforeDocker = Array.from(document.querySelectorAll(sel));
+              const viewport = window.beforeDocker[0].closest(".table-responsive");
+              viewport.scrollTop = 90;
+              window.oldDockerScroll = viewport.scrollTop;
+            }, rows);
+            changed = true;
+            const updated = inventory.summarize(await inventory.snapshot(true));
+            services.realtime.io.emit("system:docker-inventory", updated);
+            await page.waitForFunction(
+              () => document.querySelectorAll("[data-docker-container] .badge-light-danger").length === 3
+            );
+            assert.equal(
+              await page.evaluate(sel => {
+                const current = Array.from(document.querySelectorAll(sel));
+                return (
+                  current.length === window.beforeDocker.length &&
+                  current.every((row, i) => (row !== window.beforeDocker[i]) === [0, 2, 4].includes(i)) &&
+                  current[0].closest(".table-responsive").scrollTop === window.oldDockerScroll
+                );
+              }, rows),
+              true
+            );
+            await page.click('[data-docker-filter="attention"]');
+            await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, {}, rows);
+            assert.equal(await page.$eval('[data-docker-filter="attention"] span', node => node.textContent), "16");
             if (width === 320 || width === 1280)
               await page.screenshot({ path: "/tmp/ui3-docker29-" + lang + "-" + theme + "-" + width + ".png" });
             await page.evaluate(() => {

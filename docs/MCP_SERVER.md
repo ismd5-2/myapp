@@ -1,4 +1,4 @@
-# MCP Server chỉ đọc · 1.114.0
+# MCP Server · 1.121.0
 
 Mở **Quản trị → Hệ thống nâng cao → API & kết nối → MCP Server** tại `/admin?tab=core&coreTab=mcp`. Bản cài và bản nâng cấp chưa có cấu hình đều bắt đầu ở trạng thái tắt. Có thể tạo đăng ký trước khi bật. Không cần thêm tiến trình, cổng, thông tin đăng nhập dùng chung hoặc nhà cung cấp AI.
 
@@ -14,10 +14,13 @@ MCP Client là phía kết nối tới máy chủ này. Tác vụ định kỳ c
 | `system_health` | `mcp.system.health.read` | Đối tượng trống | `ready`, `observedAt`, `stale` |
 | `task_watchlist` | `mcp.tasks.watchlist.read` | Đối tượng trống | `tasks` gồm 2 đến 5 bản ghi cùng cấu trúc với `task_status`, số đã kết thúc `finished` và số bản ghi cũ `stale` |
 | `system_version` | `mcp.system.version.read` | Đối tượng trống | `coreVersion`, `releaseSha` hoặc null, `environment` và `sourceModified` |
+| `notifyvn_send` | `mcp.notifyvn.send` | `eventId`, `message`, có thể kèm `title` | `id` của thông báo đã lưu cho chủ tài khoản |
 
 **Nhóm tác vụ.** Nhập 2 đến 5 ID SystemTask khác nhau, mỗi ID một dòng hoặc cách nhau bằng dấu phẩy. Thứ tự cố định lúc đăng ký. Máy chủ xác minh từng nguồn tại đăng ký, cấp quyền và mỗi lần đọc. Nếu bất kỳ tác vụ nào đổi nguồn, vào thùng rác, bị lưu trữ hoặc không còn được phép đọc, máy chủ từ chối toàn nhóm. Không trả một phần kết quả. Công cụ này nhận `{}`. Không truyền ID mới khi gọi. Muốn đổi nhóm cần tạo đăng ký mới.
 
 **Phiên bản.** Đọc nhận dạng phát hành của tiến trình hiện tại. Khi thiếu SHA hợp lệ, kết quả chứa `releaseSha: null`. `sourceModified` cho biết tiến trình có dấu hiệu bản dựng từ Code Editor theo thông tin phát hành. Không dùng trường này để chứng nhận toàn vẹn mã nguồn hoặc thay kết quả kiểm tra CI. Không trả đường dẫn, tên máy, khóa hoặc nội dung cấu hình.
+
+**Gửi qua NotifyVN** cần cả `mcp.write` và `notifications.write` cùng một đăng ký OAuth riêng. Công cụ chỉ tạo tin trong hộp thư chủ đăng ký. Nội dung có thể được đọc to trên điện thoại. Không cấp quyền đọc hộp thư. Mỗi lần thử lại phải giữ nguyên mã sự kiện và nội dung, kể cả khi mất phản hồi. Xem [cách kết nối với điện thoại và ví dụ API](../android/notifyvn/README.md#quangit).
 
 Trạng thái tác vụ lấy từ bản ghi trong Trung tâm tác vụ. Dùng ID của bản ghi SystemTask, khác với ID của công việc gốc. Kiểm tra quyền với loại tác vụ, chủ sở hữu khi nguồn yêu cầu và dấu nhận dạng của bản ghi gốc. Không tải nhật ký, kiểm tra trực tiếp tài nguyên hay trả tiêu đề, lỗi, kết quả, người thực hiện và thông tin khách hàng. Cờ cũ của nguồn được giữ nguyên. Tác vụ chưa kết thúc mà quá 90 giây chưa cập nhật cũng được đánh dấu cũ. Với hệ thống, chỉ phản ánh tiến trình phục vụ yêu cầu. Quan sát quá 30 giây hoặc có thời điểm trong tương lai sẽ trả `stale=true` và `ready=false`.
 
@@ -34,7 +37,7 @@ Trạng thái tác vụ lấy từ bản ghi trong Trung tâm tác vụ. Dùng I
 ## Chi tiết và kiểm tra
 
 1. Mở **Chi tiết và kiểm tra** trên thẻ ứng dụng của bạn. Tab **Kết nối** cung cấp hai mẫu JSON. Một mẫu mô tả thông số OAuth và mẫu còn lại là phần `params` của `tools/call`. Chép các giá trị vào trường tương ứng của client. Định dạng cấu hình của từng client có thể khác nhau. Mẫu không chứa token, mã duyệt, khóa bí mật hoặc trình xác minh PKCE.
-2. **Xem thử** chỉ khả dụng khi máy chủ bật, ứng dụng không bị tạm dừng và URL đúng. Dùng `mcp.write`, quyền nguồn, phiên và thiết bị quản trị vừa xác minh. Máy chủ tự chọn tham số từ đăng ký và kiểm tra lại quyền sau khi ghi nhật ký. Không cấp token, không gọi URL chuyển hướng và không gửi kết quả tới ứng dụng. Mỗi đăng ký được xem thử một lần trong 5 giây, tách khỏi hạn mức MCP. Mẫu tự ẩn sau 60 giây hoặc khi đổi tab. Dùng **Ẩn dữ liệu** để xóa ngay. Kết quả này chưa xác nhận việc kết nối OAuth của ứng dụng bên ngoài.
+2. **Xem thử** chỉ áp dụng cho bốn công cụ đọc. Với NotifyVN, tab **Kết nối** cung cấp mẫu gọi và cảnh báo gửi tin. Để xem thử dữ liệu, cần bảo đảm máy chủ bật, ứng dụng không bị tạm dừng và URL đúng. Dùng `mcp.write`, quyền nguồn, phiên và thiết bị quản trị vừa xác minh. Máy chủ tự chọn tham số từ đăng ký và kiểm tra lại quyền sau khi ghi nhật ký. Không cấp token, không gọi URL chuyển hướng và không gửi kết quả tới ứng dụng. Mỗi đăng ký được xem thử một lần trong 5 giây, tách khỏi hạn mức MCP. Mẫu tự ẩn sau 60 giây hoặc khi đổi tab. Dùng **Ẩn dữ liệu** để xóa ngay. Kết quả này chưa xác nhận việc kết nối OAuth của ứng dụng bên ngoài.
 3. **Hoạt động** cần cả `mcp.read` và `audit.read`. Chỉ hiển thị các yêu cầu MCP của đăng ký do chính bạn sở hữu. Lấy tối đa 10 quyết định gần nhất từ nhật ký đã lọc, gộp quyết định trùng cùng yêu cầu. Thời gian trung bình tính trên các dòng có số đo ở máy chủ. Số liệu gồm cả liệt kê công cụ, không gồm xem thử và kết nối không xác định được ứng dụng. Chọn **Cập nhật hoạt động** để nạp lại. Không hiển thị nội dung yêu cầu, kết quả, địa chỉ IP hoặc thông tin người dùng.
 4. Dùng **Đóng** để quay lại thẻ ứng dụng. Nếu nghi ngờ quyền bị dùng sai, tạm dừng ứng dụng ngay. Kiểm tra kết quả thu hồi trước khi quyết định bật lại.
 
@@ -44,7 +47,7 @@ Trạng thái tác vụ lấy từ bản ghi trong Trung tâm tác vụ. Dùng I
 2. Chọn **Thêm ứng dụng**. Đặt tên dễ nhận biết và dán URI chuyển hướng khớp hoàn toàn. Dùng HTTPS hoặc HTTP với IP loopback và cổng cố định cho ứng dụng cục bộ. Không dùng ký tự đại diện, thông tin đăng nhập, truy vấn hoặc fragment. Chọn một công cụ, nhập các ID khi cần, đặt giới hạn rồi **Đăng ký**.
 3. Chọn **Sao chép** để lấy URL máy chủ. Dùng **Thao tác** để sao chép Client ID và đúng phạm vi. Cấu hình ứng dụng dạng public client đăng ký trước, phương thức xác thực token `none`, authorization code với PKCE S256. Ứng dụng chỉ hỗ trợ đăng ký tự động hoặc đòi client secret sẽ cần cấu hình tương thích trước khi kết nối.
 4. Khi được phép, chọn **Bật máy chủ**. Bắt đầu kết nối từ ứng dụng qua trình duyệt đã đăng nhập cùng tài khoản. Đối chiếu tên, Client ID, phạm vi, tác vụ và địa chỉ chuyển hướng. Chỉ duyệt yêu cầu chính mình đã khởi tạo. Mã yêu cầu có hạn 5 phút. Chọn **Từ chối** nếu thông tin không khớp.
-5. Chọn **Cho phép đọc** và xác minh. Client cần kiểm tra `state` và `iss` trước khi đổi mã dùng một lần trong 60 giây. Token truy cập tối đa 300 giây. Refresh token thay mới mỗi lần, đến tối đa 8 giờ kể từ lần cấp đầu, 120 lần đổi hoặc hạn của phiên và thiết bị, tùy điều kiện đến trước. Không làm mới song song. Dùng lại mã hoặc refresh token đã thay có thể ngắt phiên cấp quyền đó.
+5. Chọn **Cho phép đọc** hoặc **Cho phép gửi** đúng theo công cụ và xác minh. Client cần kiểm tra `state` và `iss` trước khi đổi mã dùng một lần trong 60 giây. Token truy cập tối đa 300 giây. Refresh token thay mới mỗi lần, đến tối đa 8 giờ kể từ lần cấp đầu, 120 lần đổi hoặc hạn của phiên và thiết bị, tùy điều kiện đến trước. Không làm mới song song. Dùng lại mã hoặc refresh token đã thay có thể ngắt phiên cấp quyền đó.
 6. Gọi `tools/list` rồi `tools/call`. Đối chiếu một công cụ duy nhất và đúng các trường ở bảng trên. Sau khi thử, thu hồi và kiểm tra mã cũ bị từ chối. Không gửi token hoặc mã OAuth qua chat, GitHub hay nhật ký.
 
 ## Hợp đồng kỹ thuật
@@ -53,14 +56,14 @@ Ví dụ nếu URL gốc là `https://app.example.com`, đặt cả endpoint và
 
 | Đường dẫn | Chức năng |
 | --- | --- |
-| `GET /.well-known/oauth-protected-resource/mcp` | Metadata tài nguyên, issuer và bốn phạm vi hỗ trợ |
+| `GET /.well-known/oauth-protected-resource/mcp` | Metadata tài nguyên, issuer và năm phạm vi hỗ trợ |
 | `GET /.well-known/oauth-authorization-server` | Metadata issuer, PKCE và các endpoint OAuth |
 | `GET /mcp/oauth/authorize` | `response_type=code`, `client_id`, `redirect_uri`, một `scope`, `resource`, `state` ngẫu nhiên, `code_challenge` và `code_challenge_method=S256`. Trình duyệt tới Admin với mã yêu cầu tạm ở fragment |
 | `POST /mcp/oauth/token` | Form URL encoded gồm `client_id`, `resource`, `grant_type=authorization_code`, `code`, `code_verifier`, `redirect_uri`. Gia hạn dùng `grant_type=refresh_token`, `client_id`, `resource`, `refresh_token` và có thể kèm lại cùng phạm vi |
 | `POST /mcp/oauth/revoke` | Form URL encoded gồm `client_id`, `token` và tùy chọn `token_type_hint` |
 | `POST /mcp` | Streamable HTTP, một JSON-RPC cho mỗi POST, phản hồi JSON. Không mở kênh SSE thường trực. Gửi Bearer trong header và Accept gồm application/json, text/event-stream |
 
-SDK MCP 2.5.0 xử lý khung 2026-07-28 với `server/discover` và metadata chuẩn. Có đường tương thích không giữ phiên cho client cũ dùng `initialize`, đã kiểm thử 2025-11-25. Không dùng batch, công cụ ghi, đăng ký client động hay token qua query. Ưu tiên SDK để sinh đúng header và metadata phiên bản. Giới hạn 16 KiB cho JSON MCP, 4 KiB cho biểu mẫu token, từ 1 đến 30 lần gọi công cụ trên một đăng ký trong 60 giây trượt. Quota chia sẻ trên MongoDB, gồm cả yêu cầu đã chiếm lượt nhưng sai công cụ hoặc tham số. Hạn trả lời MCP là 3 giây.
+SDK MCP 2.5.0 xử lý khung 2026-07-28 với `server/discover` và metadata chuẩn. Có đường tương thích không giữ phiên cho client cũ dùng `initialize`, đã kiểm thử 2025-11-25. Không dùng batch, đăng ký client động hay token qua query. Ưu tiên SDK để sinh đúng header và metadata phiên bản. Giới hạn 16 KiB cho JSON MCP, 4 KiB cho biểu mẫu token, từ 1 đến 30 lần gọi công cụ trên một đăng ký trong 60 giây trượt. Quota chia sẻ trên MongoDB, gồm cả yêu cầu đã chiếm lượt nhưng sai công cụ hoặc tham số. Hạn trả lời MCP là 3 giây.
 
 ### API quản trị theo ứng dụng
 
@@ -68,7 +71,7 @@ Các đường dẫn sau dùng chung tiền tố `/api/admin/core/mcp/clients/:i
 
 | Đường dẫn | Tham số | Điều kiện bổ sung |
 | --- | --- | --- |
-| `POST /preview` | `{}` | Xác minh gần đây, quyền quản lý và quyền nguồn, chưa bị dừng |
+| `POST /preview` | `{}` | Công cụ đọc, xác minh gần đây, quyền quản lý và quyền nguồn, chưa bị dừng |
 | `GET /activity` | Không có | Quyền đọc MCP và nhật ký |
 | `POST /pause` | `{}` | Quyền quản lý, có thể dừng ngay |
 | `POST /resume` | `{"pauseId":"…"}` | Xác minh gần đây, quyền quản lý và quyền nguồn |
@@ -88,7 +91,7 @@ NODE_ENV=test MONGO_URI=mongodb://127.0.0.1:27017/app_ci PASSKEY_BROWSER_BIN=/us
   test/integration/mcp-mongo.test.js test/browser/mcp.browser.test.js
 ```
 
-- Sau deploy, đối chiếu SHA tại health, readiness và trạng thái di động. Kiểm tra cả hai metadata trả đúng bốn phạm vi, issuer và resource, POST không có Bearer trả 401 với `WWW-Authenticate`, GET MCP trả 405 và API Admin chặn người chưa đăng nhập. Metadata công khai vẫn hoạt động khi máy chủ đang tắt.
+- Sau deploy, đối chiếu SHA tại health, readiness và trạng thái di động. Kiểm tra cả hai metadata trả đúng năm phạm vi, issuer và resource, POST không có Bearer trả 401 với `WWW-Authenticate`, GET MCP trả 405 và API Admin chặn người chưa đăng nhập. Metadata công khai vẫn hoạt động khi máy chủ đang tắt.
 - Chỉ nghiệm thu có đăng nhập khi có phiên và thiết bị được phép. Thử tài khoản chỉ đọc trước. Nếu mở thử trên production, dùng một ứng dụng sức khỏe được duyệt, xác minh đúng ba trường, thu hồi rồi kiểm tra token cũ. Dọn đăng ký thử và khôi phục trạng thái ban đầu. Không dùng dữ liệu khách hàng hoặc tự tạo phiên quản trị để nghiệm thu.
 - Nếu phát hiện trả thừa dữ liệu, sai quyền hoặc không thu hồi được, ngắt toàn bộ ngay. Khi không vào được Admin, tạm chặn các đường MCP bên ngoài ở proxy theo quy trình sự cố. Quay lui bằng pipeline về bản tốt đã xác minh. Giữ dữ liệu và nhật ký để đối chiếu. Trước khi phục hồi bản sao lưu, cô lập đường MCP. Sau phục hồi, vô hiệu hóa phiên cũ và tắt MCP trước khi mở lưu lượng. Chỉ gỡ chặn khi đã kiểm tra lại quyền và thử thu hồi thành công.
 

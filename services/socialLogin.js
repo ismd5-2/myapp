@@ -245,7 +245,7 @@ async function callback(provider, req, res) {
       expiresAt: { $gt: new Date() }
     },
     { $set: { usedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   ).select("+verifier +nonce +configHash +credentialHash");
   if (!flow || flow.configHash !== settings.fingerprint(provider))
     throw new AppError(401, "login_methods.flow_invalid");
@@ -291,7 +291,7 @@ async function complete(req, res) {
       expiresAt: { $gt: new Date() }
     },
     { $set: { usedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   ).select("+credentialHash +configHash");
   if (!flow) throw new AppError(401, "login_methods.flow_invalid");
   enabled(flow.provider);

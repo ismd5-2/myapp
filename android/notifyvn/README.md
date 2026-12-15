@@ -1,6 +1,33 @@
 # NotifyVN — Android Notification Reader
 
-Ứng dụng Android Native độc lập. Gói: `com.ismd5.notifyvn`. Phiên bản 0.1.0.
+Ứng dụng Android Native độc lập. Gói: `com.ismd5.notifyvn`. Phiên bản 0.1.21.
+
+## QuangIT
+
+1. Cài NotifyVN 0.1.21 (code 22) cùng chữ ký với bản cũ. Cấp quyền đọc thông báo, bật đọc tự động và kết nối tai nghe nếu đang dùng chế độ chỉ đọc qua tai nghe.
+2. Trên QuangIT từ 1.115.0, vào **API key và tích hợp** và tạo một khóa riêng cho điện thoại. Chỉ chọn `notifyvn.read`. Trong NotifyVN mở **Cài đặt → QuangIT → Kết nối QuangIT**, nhập địa chỉ gốc HTTPS của chính máy chủ và khóa. Khóa được mã hóa bằng Android Keystore và gắn với địa chỉ đã nhập. Chờ trạng thái **Đã kết nối**.
+3. Để một hệ thống gửi tin cho bạn, tạo khóa thứ hai chỉ có `notifyvn.send`. Giữ khóa trong biến môi trường trên máy gửi. Đổi mã sự kiện cho mỗi tin mới. Ví dụ khi `QUANGIT_ORIGIN` chứa URL gốc không có dấu gạch chéo cuối, chạy lệnh sau trên máy gửi.
+
+```sh
+curl --fail-with-body "$QUANGIT_ORIGIN/api/core/v1/notifyvn" \
+  -H "X-API-Key: $QUANGIT_SEND_KEY" -H "Content-Type: application/json" \
+  --data '{"eventId":"backup-20261215-01","title":"Sao lưu","message":"Đã sao lưu xong."}'
+```
+
+4. Với AI hỗ trợ OAuth PKCE S256, làm theo [hướng dẫn MCP](../../docs/MCP_SERVER.md). Đăng ký công cụ **Gửi thông báo cho tôi qua NotifyVN**, phạm vi `mcp.notifyvn.send`, duyệt **Cho phép gửi** rồi gọi `notifyvn_send` với cùng cấu trúc JSON. Không đưa khóa đọc điện thoại vào mô hình AI.
+5. Khi nhận đúng tin, so sánh nội dung trong hộp thư với lời đọc. Tắt đọc nội dung để chỉ nghe thông báo chung. Có thể **Kết nối lại** sau khi sửa quyền. Khi đổi điện thoại, chọn **Ngắt kết nối và xóa khóa trên máy** rồi thu hồi khóa ở QuangIT. Thu hồi ứng dụng AI riêng trong MCP Server.
+
+Chỉ gửi văn bản một dòng. Trường `eventId` gồm 1–80 chữ cái ASCII, số, dấu chấm, gạch ngang hoặc gạch dưới. Giới hạn `title` 80 và `message` 350 ký tự. Không gửi bí mật. API và MCP không cho chọn người nhận. Mã sự kiện chống trùng theo tài khoản và từng khóa hoặc ứng dụng. Cùng mã khác nội dung trả 409 qua REST. Phản hồi có ID xác nhận tin được lưu, không xác nhận điện thoại đã phát âm thanh. Tin được lưu trực tiếp cho chủ tài khoản và không chuyển tới email hoặc Web Push.
+
+Kênh `GET /api/core/v1/notifyvn/events` dùng SSE qua HTTPS, tối đa 5 kết nối trên mỗi tài khoản ở mỗi tiến trình. Giữ X-API-Key, tắt bộ đệm phản hồi và cache nếu dùng proxy. Ứng dụng nhận tin hệ thống và tiện ích hiển thị được cho chủ khóa cùng tin API/MCP. Bỏ qua tin tài khoản, bảo mật, phê duyệt đăng nhập và các mẫu xác thực đã biết. Kết nối lần đầu bỏ qua tin cũ. Sau khi gián đoạn, mỗi lần đồng bộ có tối đa 20 tin trong 5 phút. Android có thể trì hoãn kết nối nền. Tin bị lọc bởi giờ yên lặng, tai nghe hoặc từ khóa sẽ không được phát lại. Thiết bị không tự đánh dấu đã đọc trên web.
+
+### Nhận tin nền tùy chọn bằng Firebase
+
+Trong **Cài đặt → QuangIT**, bật **Nhận tín hiệu nền qua Firebase** sau khi quản trị viên [cấu hình và bật FCM](../../DEPLOYMENT.md). Dùng một khóa riêng cho mỗi điện thoại. Nếu vừa bật ở máy chủ, chọn **Kết nối lại** hoặc chờ lần kết nối SSE kế tiếp. Cần dịch vụ Google Play. Không cần cài từ CH Play hoặc tạo tài khoản Firebase trên từng điện thoại.
+
+Ứng dụng lấy cấu hình Android công khai sau khi xác thực. Khóa dịch vụ ở máy chủ. Google nhận token định tuyến và tín hiệu đồng bộ, không có tiêu đề hoặc nội dung tin trong gói FCM. Khi có tín hiệu, một tác vụ Android dùng HTTPS để lấy dữ liệu. Hệ điều hành có thể trì hoãn tín hiệu nền hoặc tác vụ. Hai kênh dùng chung bộ lọc và 200 mã tin đã xử lý gần đây cho từng kết nối. Tắt FCM vẫn giữ SSE. Nếu ngắt khi ngoại tuyến, hãy thu hồi khóa đọc trên web để chắc chắn hủy đăng ký.
+
+Trong quản trị, chọn **Gửi thử** ở thiết bị đã đăng ký. Kiểm tra trạng thái đồng bộ và lịch sử đọc trên điện thoại. Kiểm tra kết nối chỉ thử quyền gửi ở Google. Nhật ký gửi thành công chưa xác nhận đã phát âm thanh. Chế độ yên lặng, quyền đọc và bộ lọc vẫn áp dụng. Tin thử có hiệu lực tối đa 5 phút, không vào hộp thư hoặc luồng SSE.
 
 ## Cấu hình mặc định
 - Bật đọc tự động.
@@ -12,7 +39,7 @@
 ## Cách hoạt động
 `NotificationListenerService` → lọc package → lấy title và text → bỏ nhóm / OTP / nội dung ẩn → chống trùng trong 30 giây → tạo câu tiếng Việt → đọc bằng Android TextToSpeech.
 
-Không có quyền INTERNET; nội dung thông báo không được tải lên hoặc lưu vào cơ sở dữ liệu.
+Ứng dụng dùng INTERNET để kiểm tra cập nhật và nhận thông báo QuangIT khi bạn chủ động kết nối. Nội dung thông báo của các app trên máy không được gửi về QuangIT.
 
 ## Cài và sử dụng
 1. Cài APK.

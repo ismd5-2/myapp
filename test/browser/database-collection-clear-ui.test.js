@@ -75,6 +75,7 @@ test(
         await page.evaluate(review => {
           window.__review = review;
         }, scenario.review);
+        await page.addScriptTag({ path: path.resolve(__dirname, "../../admin-assets/js/database-records.js") });
         await page.addScriptTag({ content: source });
         await page.evaluate(async grant => {
           await window.renderDatabaseDocuments(

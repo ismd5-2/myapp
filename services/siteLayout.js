@@ -278,7 +278,7 @@ async function mutate(input, actor, action) {
         const result = await Layout.findOneAndUpdate(
           { _id: "site", revision: doc.revision },
           { $set: next },
-          { new: true, upsert: doc.revision === 0, runValidators: true, session }
+          { returnDocument: "after", upsert: doc.revision === 0, runValidators: true, session }
         ).lean();
         if (!result) throw new AppError(409, "layout.conflict");
         // A restored version and the published version may both reference existing history.

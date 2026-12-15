@@ -109,7 +109,7 @@ async function setHealthy(moduleId) {
         lastError: ""
       }
     },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
 }
 
@@ -162,7 +162,7 @@ async function recordObservation(policy, reason, blocked = false) {
           lastTool: policy.tool
         }
       },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
   }
 
@@ -178,7 +178,7 @@ async function recordObservation(policy, reason, blocked = false) {
           lastTool: policy.tool
         }
       },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     if (changed) return changed;
     current = await ModuleRecoveryState.findById(stateId(policy.moduleId)).lean();
@@ -199,14 +199,14 @@ async function recordObservation(policy, reason, blocked = false) {
         lastTool: policy.tool
       }
     },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
   if (observed) return observed;
 
   return ModuleRecoveryState.findOneAndUpdate(
     { _id: stateId(policy.moduleId), ...idle(now) },
     { $set: { state, lastTool: policy.tool } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
 }
 
@@ -233,7 +233,7 @@ async function claim(policy) {
         lastTool: policy.tool
       }
     },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
 }
 
@@ -257,7 +257,7 @@ async function finishSuccess(policy, claim) {
         lastError: ""
       }
     },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
 }
 
@@ -284,7 +284,7 @@ async function finishFailure(policy, claim, error) {
         lastError: String(logger.clean(error?.message || error || "recovery_failed")).slice(0, 500)
       }
     },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
 }
 

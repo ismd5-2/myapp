@@ -61,6 +61,7 @@ function dockerInventoryHost(int $offset): array
             'image' => substr((string) ($row['Image'] ?? ''), 0, 200),
             'state' => substr((string) ($state['Status'] ?? $row['State'] ?? 'unknown'), 0, 32),
             'health' => $health,
+            'failingStreak' => max(0, (int) ($state['Health']['FailingStreak'] ?? 0)),
             'status' => substr((string) ($row['Status'] ?? ''), 0, 180),
             'uptimeSeconds' => $running && $startTime !== false ? max(0, time() - $startTime) : null,
             'ports' => substr((string) ($row['Ports'] ?? ''), 0, 500),
@@ -79,4 +80,43 @@ function dockerInventoryHost(int $offset): array
         'nextOffset' => $offset + count($containers) < $total ? $offset + count($containers) : null,
         'containers' => $containers
     ];
+}
+
+/** Inventory only. Never parse Compose files, inspect env, or expose mount sources. */
+function dockerResourceView(): array
+{
+    $queries = [
+        'images' => ['image', 'ls', '--no-trunc', '--format', '{{.ID}}|{{.Repository}}|{{.Tag}}|{{.Size}}'],
+        'volumes' => ['volume', 'ls', '--format', '{{.Name}}|{{.Driver}}'],
+        'networks' => ['network', 'ls', '--format', '{{.Name}}|{{.Driver}}|{{.Scope}}'],
+        'usage' => ['ps', '-a', '--no-trunc', '--format', '{{.ID}}|{{.Names}}|{{.State}}'],
+    ];
+    $out = ['host' => gethostname(), 'at' => gmdate('c'), 'limited' => false];
+    foreach ($queries as $name => $args) {
+        $raw = trim(command(array_merge(['timeout', '4', 'docker'], $args)));
+        $all = $raw === '' ? [] : explode("\n", $raw);
+        $out['limited'] = $out['limited'] || count($all) > 100;
+        $out[$name] = array_map(fn($line) => explode('|', $line), array_slice($all, 0, 100));
+    }
+    $ids = array_column($out['usage'], 0);
+    foreach ($ids as $id) {
+        if (!preg_match('/^[a-f0-9]{64}$/D', $id)) throw new RuntimeException('invalid_docker_id');
+    }
+    $containers = [];
+    if ($ids) {
+        $format = '[{{json .Id}},{{json .Image}},{{json (index .Config.Labels "com.docker.compose.project")}},{{json (index .Config.Labels "com.docker.compose.service")}},[null{{range .Mounts}}{{if eq .Type "volume"}},{{json .Name}}{{end}}{{end}}],[null{{range $name, $network := .NetworkSettings.Networks}},{{json $name}}{{end}}],{{json .HostConfig.RestartPolicy.Name}},{{json .HostConfig.RestartPolicy.MaximumRetryCount}},{{json .RestartCount}}]';
+        $raw = command(array_merge(['timeout', '5', 'docker', 'inspect', '--type', 'container', '--format', $format], $ids));
+        $lines = explode("\n", trim($raw));
+        if (count($lines) !== count($ids)) throw new RuntimeException('incomplete_docker_scan');
+        foreach ($lines as $i => $line) {
+            $fields = json_decode($line, true, 8, JSON_THROW_ON_ERROR);
+            if (count($fields) !== 9 || $fields[0] !== $ids[$i]) throw new RuntimeException('docker_target_changed');
+            $containers[] = [$out['usage'][$i][1],$out['usage'][$i][2],$fields[1],$fields[2],$fields[3],
+                array_slice($fields[4],1),array_slice($fields[5],1),$fields[6],$fields[7],$fields[8]];
+        }
+    }
+    $out['usage'] = $containers;
+    $root = trim(command(['timeout', '3', 'docker', 'info', '--format', '{{.DockerRootDir}}']));
+    $out['available'] = is_dir($root) ? @disk_free_space($root) : null;
+    return $out;
 }

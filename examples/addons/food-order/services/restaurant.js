@@ -328,7 +328,7 @@ module.exports = ({ host, Menu, Order }) => {
     const doc = await Menu.findOneAndUpdate(
       { _id: "main", revision },
       { $set: cleaned, $inc: { revision: 1 } },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     if (!doc) fail("Menu đã được sửa ở nơi khác. Tải lại trước khi lưu.", 409);
     return menu(true);
@@ -639,7 +639,7 @@ module.exports = ({ host, Menu, Order }) => {
         "feedback.productId": { $ne: productId }
       },
       { $push: { feedback: { productId, productName: product.name, rating, comment, at: new Date() } } },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     if (!doc) {
       const current = await privateOrder(orderId, token),
@@ -755,7 +755,7 @@ module.exports = ({ host, Menu, Order }) => {
         $set: changes,
         $push: { history: { status: input.status, at: now, by: String(user._id) } }
       },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     if (!doc) fail("Đơn đã được cập nhật. Tải lại danh sách.", 409);
     orderChanged(doc);

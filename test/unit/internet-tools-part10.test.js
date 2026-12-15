@@ -125,7 +125,10 @@ test("Part 10 share service bounds expiry, size and download counts", () => {
       .default,
     10000
   );
-  assert.match(service, /findOneAndUpdate\(availableFilter\(id\), \{ \$inc: \{ downloads: 1 \} \}/);
+  assert.match(
+    service,
+    /findOneAndUpdate\(\s*availableFilter\(id\),\s*\{ \$inc: \{ downloads: 1 \} \},\s*\{ returnDocument: "after" \}/
+  );
   assert.match(service, /publicShares\.set/);
   assert.match(model, /expiresAt/);
   assert.match(model, /maxDownloads/);

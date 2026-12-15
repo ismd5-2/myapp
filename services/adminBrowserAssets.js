@@ -168,6 +168,18 @@ const files = {
   "js/database-governance.js": {
     grants: ["database.read"]
   },
+  "js/database-profile.js": {
+    grants: ["database.read"]
+  },
+  "js/database-batches.js": {
+    grants: ["database.read"]
+  },
+  "js/database-records.js": {
+    grants: ["database.read"]
+  },
+  "js/database-library.js": {
+    grants: ["database.read"]
+  },
   "js/database-workbench.js": {
     grants: ["database.read"]
   },
@@ -196,6 +208,7 @@ const files = {
   "js/login-methods-admin.js": {
     grants: ["settings.read"]
   },
+  "js/fcm.js": { grants: ["secrets.read"] },
   "js/mcp.js": { grants: ["mcp.read"] },
   "js/management.js": {
     grants: ["modules.read"]

@@ -349,15 +349,16 @@ async function start({ kind, title, actor = null, metadata = {}, cancellable = f
       }
       await publish({ taskId: doc._id, change: "progress" });
     },
-    async success(message = "completed", metadataPatch = {}) {
+    async success(message = "completed", metadataPatch = {}, outcome = "success") {
+      const status = ["partial_success", "cancelled"].includes(outcome) ? outcome : "success";
       try {
         guard.assert();
         const result = await SystemTask.updateOne(guard.filter(), {
           $set: {
-            status: "success",
+            status,
             isTerminal: true,
-            outcome: "success",
-            progress: 100,
+            outcome: status,
+            ...(status === "success" ? { progress: 100 } : {}),
             progressMode: "indeterminate",
             message: require("./tasks/redaction").safeText(message, 500),
             finishedAt: new Date(),
@@ -373,10 +374,10 @@ async function start({ kind, title, actor = null, metadata = {}, cancellable = f
         if (result.matchedCount !== 1) throw new Error("async_lease_lost");
         await require("./tasks")
           .recordEvent(doc._id, {
-            type: "task.succeeded",
+            type: status === "success" ? "task.succeeded" : "task." + status,
             level: "info",
             previousStatus: "running",
-            nextStatus: "success",
+            nextStatus: status,
             safeMessage: require("./tasks/redaction").safeText(message, 500),
             sourceNamespace: "system-task"
           })
@@ -390,7 +391,7 @@ async function start({ kind, title, actor = null, metadata = {}, cancellable = f
         require("./eventBus")
           .emit(
             "system_task.completed",
-            { id: String(doc._id), kind: doc.kind, status: "success" },
+            { id: String(doc._id), kind: doc.kind, status },
             {
               source: "system-tasks",
               actor: doc.actor,

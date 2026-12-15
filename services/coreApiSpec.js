@@ -2,6 +2,12 @@ const paths = {};
 for (const [path, method, scope, description] of [
   ["/me", "get", "profile.read", "Read your own profile"],
   ["/me", "patch", "profile.write", "Update your own display name"],
+  ["/notifyvn", "post", "notifyvn.send", "Send a text notification to your own inbox"],
+  ["/notifyvn/fcm", "get", "notifyvn.read", "Get NotifyVN Android client settings"],
+  ["/notifyvn/fcm", "put", "notifyvn.read", "Register the current device with its own read key"],
+  ["/notifyvn/fcm", "delete", "notifyvn.read", "Remove this device registration"],
+  ["/notifyvn/snapshot", "get", "notifyvn.read", "Synchronize after a Firebase signal"],
+  ["/notifyvn/events", "get", "notifyvn.read", "Receive recent announcements as server-sent events"],
   ["/notifications", "get", "notifications.read", "Read your own notifications"],
   ["/notifications/{id}/read", "patch", "notifications.write", "Mark your own notification as read"],
   ["/config", "get", "config.read", "Read public website configuration"],
@@ -23,6 +29,59 @@ for (const [path, method, scope, description] of [
     }
   };
 }
+for (const operation of [paths["/notifyvn/fcm"].put, paths["/notifyvn/fcm"].delete, paths["/notifyvn/snapshot"].get]) {
+  operation.parameters.push({
+    in: "header",
+    name: "X-NotifyVN-Binding",
+    required: true,
+    schema: { type: "string", format: "uuid" }
+  });
+  operation.responses[409] = { description: "Pairing inactive or project changed" };
+}
+paths["/notifyvn/fcm"].put.requestBody = {
+  required: true,
+  content: {
+    "application/json": {
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["projectId", "token"],
+        properties: {
+          projectId: { type: "string", maxLength: 30 },
+          token: { type: "string", minLength: 20, maxLength: 4096, writeOnly: true }
+        }
+      }
+    }
+  }
+};
+paths["/notifyvn"].post.requestBody = {
+  required: true,
+  content: {
+    "application/json": {
+      schema: {
+        type: "object",
+        additionalProperties: false,
+        required: ["eventId", "message"],
+        properties: {
+          eventId: {
+            type: "string",
+            pattern: "^[a-zA-Z0-9._-]{1,80}$",
+            description: "Unique per sender, reuse on retry"
+          },
+          title: { type: "string", minLength: 1, maxLength: 80 },
+          message: { type: "string", minLength: 1, maxLength: 350 }
+        }
+      }
+    }
+  }
+};
+paths["/notifyvn"].post.responses[200].description = "Saved to your inbox. data.id is not a playback receipt.";
+paths["/notifyvn"].post.responses[400] = { description: "Invalid or sensitive text" };
+paths["/notifyvn"].post.responses[409] = { description: "Event ID already used with different text" };
+paths["/notifyvn/events"].get.responses[200] = {
+  description: "SSE data frames with now and items (id, at, title, message). Times in Unix milliseconds.",
+  content: { "text/event-stream": { schema: { type: "string" } } }
+};
 // Describe the query contract used by the versioned users endpoint.
 paths["/users"].get.parameters = [
   { in: "query", name: "page", schema: { type: "integer", minimum: 1, maximum: 100000, default: 1 } },

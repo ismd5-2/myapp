@@ -6,7 +6,19 @@ const kind = "docker.operation";
 const terminal = ["succeeded", "failed"];
 function map(row) {
   const at = row.updatedAt || row.createdAt;
-  const status = row.status === "succeeded" ? "success" : row.status;
+  const verification = row.result?.verification;
+  const checking = verification === "checking";
+  const bad = ["unhealthy", "timeout", "changed"].includes(verification);
+  const status = checking
+    ? "running"
+    : bad
+      ? "failed"
+      : verification === "unverified"
+        ? "partial_success"
+        : row.status === "succeeded"
+          ? "success"
+          : row.status;
+  const done = !checking && terminal.includes(row.status);
   return {
     kind,
     title: "Docker: " + row.action,
@@ -17,12 +29,16 @@ function map(row) {
     occurredAt: at,
     status,
     nativeStatus: row.status,
-    isTerminal: terminal.includes(row.status),
+    isTerminal: done,
     startedAt: row.startedAt,
-    finishedAt: terminal.includes(row.status) ? row.finishedAt || at : null,
+    finishedAt: done ? row.finishedAt || at : null,
     actor: row.owner,
-    stage: "docker_" + row.action,
-    errorCode: row.status === "failed" ? row.result?.code || "docker_operation_failed" : "",
+    stage: verification ? "docker_" + verification : "docker_" + row.action,
+    errorCode: bad
+      ? "docker_" + verification
+      : row.status === "failed"
+        ? row.result?.code || "docker_operation_failed"
+        : "",
     resource: { type: "docker-operation", id: String(row._id), scope: String(row.owner) },
     capabilities: { cancel: false, retry: false, resume: false, viewLogs: false }
   };
@@ -30,16 +46,26 @@ function map(row) {
 async function scan({ cursor = "", limit = 100, mode = "active" } = {}) {
   const query =
     mode === "recent"
-      ? { status: { $in: terminal }, updatedAt: { $gte: new Date(Date.now() - 7 * 86400000) } }
-      : { status: { $in: ["running", "unknown"] } };
+      ? {
+          status: { $in: terminal },
+          "result.verification": { $ne: "checking" },
+          updatedAt: { $gte: new Date(Date.now() - 7 * 86400000) }
+        }
+      : {
+          $or: [{ status: { $in: ["running", "unknown"] } }, { status: "succeeded", "result.verification": "checking" }]
+        };
   if (cursor) query._id = { $gt: new Types.ObjectId(cursor) };
   const take = Math.min(100, Math.max(1, limit));
   const rows = await Operation.find(query)
-    .select("owner action status startedAt finishedAt updatedAt createdAt result.code")
+    .select("owner action status startedAt finishedAt updatedAt createdAt result.code result.verification")
     .sort({ _id: 1 })
     .limit(take)
     .maxTimeMS(3000)
     .lean();
+  if (mode === "active") {
+    const operations = require("../../dockerOperations");
+    rows.forEach(row => operations.observe(row));
+  }
   return { items: rows.map(map), nextCursor: rows.at(-1)?._id, done: rows.length < take, available: true };
 }
 module.exports = { id, kinds: [kind], map, scan, available: () => true };

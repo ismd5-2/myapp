@@ -1,8 +1,100 @@
-## 1.114.0 — 2026-12-15
+## 1.121.0 — 2026-12-16
 
-- MCP Server bổ sung `task_watchlist` để theo dõi từ 2 đến 5 tác vụ cố định và `system_version` để đối chiếu phiên bản đang phục vụ. Mỗi ứng dụng vẫn chỉ có một công cụ đọc. Đăng ký cũ giữ nguyên quyền.
+- MCP Server bổ sung `task_watchlist` để theo dõi từ 2 đến 5 tác vụ cố định và `system_version` để đối chiếu phiên bản đang phục vụ. Mỗi ứng dụng vẫn chỉ có một công cụ. Xem thử chỉ áp dụng cho bốn công cụ đọc, không gửi tin NotifyVN. Đăng ký cũ giữ nguyên quyền.
 - Trong **Chi tiết và kiểm tra**, sao chép thông số OAuth và mẫu gọi, xem thử kết quả bằng phiên quản trị hoặc xem lịch sử đã lọc khi có quyền nhật ký.
 - Đặt từ 1 đến 30 lượt gọi mỗi phút khi đăng ký. Có thể tạm dừng riêng một ứng dụng và cho phép xin quyền lại. Mã truy cập cũ luôn mất hiệu lực sau khi tạm dừng. Xem [hướng dẫn](docs/MCP_SERVER.md).
+
+## 1.120.0 — 2026-12-16
+
+- Docker hiển thị ảnh chụp từng máy trong Fleet, độ mới của nhịp Worker và trạng thái định tuyến. Báo cáo dành cho Admin liên kết image, volume, mạng với cả container đã dừng và hiển thị dung lượng trống, dịch vụ Compose cùng chính sách khởi động lại.
+- Thêm lịch tạm ngừng giám sát sự cố Docker theo máy. Tùy chọn thử lại có giới hạn cho crawler độc lập mặc định không áp dụng. Không thay quyền điều khiển hoặc khởi động lại dịch vụ từ báo cáo.
+- Công cụ dọn image trong mã nguồn mặc định chỉ xem trước, kiểm tra dữ liệu rollback trước khi xóa. Không tự thay lịch dọn đang cài trên máy. Xem [hướng dẫn vận hành](docs/DOCKER_ADMIN_OPERATIONS.md).
+- Backup Recovery nhận cả mã lỗi mới khi kiểm tra image. Chỉ chuyển sang phương án dựng lại khi danh sách Docker xác nhận thiếu đúng image cần khôi phục.
+
+## 1.119.2 — 2026-12-16
+
+- Code Editor cho phép Admin khởi động Terminal và gỡ lỗi với bản nháp lớn. Bỏ giới hạn số tệp, kích thước từng tệp và tổng dung lượng khi sao chép qua máy chủ. Lỗi khởi động có thông báo riêng, giữ nguyên hạn mức cho tài khoản được ủy quyền và tài nguyên Docker.
+
+## 1.119.1 — 2026-12-16
+
+- Khi Fleet chuẩn bị chuyển phiên bản, ứng dụng kết thúc luồng thông báo trực tiếp NotifyVN và yêu cầu kết nối đến muộn thử lại. Các yêu cầu HTTP thông thường vẫn phải hoàn tất trước khi chuyển.
+
+## 1.119.0 — 2026-12-15
+
+- Quản lý Database cho chọn tối đa 500 bản ghi, so sánh hai phiên bản, khôi phục từng trường và duyệt phương án trước khi ghi. Bản dự phòng DB2 giữ kiểu BSON gốc, kể cả Long nhỏ và Double có giá trị nguyên.
+- Tác vụ nền xử lý 20 dòng mỗi giao dịch, cùng nhật ký, bản dự phòng và mốc tiếp tục. Hỗ trợ tạm dừng, hủy, kiểm tra xung đột và xem trước hoàn tác. Trung tâm tác vụ phân biệt hoàn thành một phần và hủy.
+- Lưu ý vận hành về worker, thời hạn và quay lui trong [DB9](docs/DATABASE_EXPLORER_DB9.md) và DEPLOYMENT.md.
+
+## 1.118.0 — 2026-12-15
+
+- Lấy mẫu giới hạn, thống kê kiểu BSON, trường hiện diện, null và thiếu, đối chiếu model, ref và chỉ mục. So sánh mẫu theo thời gian và bổ sung gợi ý cho Query Builder.
+- Thu thống kê sử dụng chỉ mục theo giờ cho collection mở trong Advisor. Giữ lịch sử cấu trúc 30 ngày và bộ đếm chỉ mục 31 ngày. Hướng dẫn vận hành tại DEPLOYMENT.md.
+
+## 1.117.0 — 2026-12-15
+
+- Lưu mẫu cá nhân, chia sẻ theo quyền, nhân bản, đánh dấu yêu thích và xem lịch sử 30 ngày. Chuyển dữ liệu nhập tự do thành tham số và tính lại khoảng ngày khi chạy.
+- Phân trang theo nhiều trường, xuất JSON đã che dữ liệu theo bộ lọc và hiển thị thời gian đọc ở Workbench.
+
+## 1.116.2 — 2026-12-15
+
+- Trung tâm tác vụ tự đối chiếu các lần triển khai bị mất cập nhật sau 5 phút, kể cả khi GitHub đã chuyển sang lần thử mới hoặc ứng dụng vừa khởi động lại. Chỉ kết thúc đúng lần thử đã xác minh.
+- Hiển thị lý do Docker dừng theo từng bước, gồm kiểm tra cú pháp, tài liệu trợ lý, tạo bản sao và thời gian chờ. Giữ riêng lỗi gốc của lần triển khai đã quay lui.
+- Chuyển truy vấn Mongoose sang tùy chọn trả về bản ghi sau khi cập nhật để tránh lặp cảnh báo trong nhật ký ứng dụng. Giữ nguyên kiểm tra dữ liệu và giao dịch.
+
+## 1.116.1 — 2026-12-15
+
+- Tách hướng dẫn vận hành Docker để trợ lý tiếp tục tra cứu được cả tài liệu triển khai và hướng dẫn Docker trong image. Giữ nguyên giới hạn dung lượng mỗi tệp.
+- Bổ sung kiểm thử đọc từng tài liệu đã đăng ký bằng chính bộ lập chỉ mục trước khi phát hành.
+
+## 1.116.0 — 2026-12-15
+
+- Trang Docker hiển thị số container theo trạng thái. Chọn Cần kiểm tra để lọc dịch vụ bất thường, bỏ qua tác vụ khởi tạo đã hoàn tất thành công.
+- Khi có dữ liệu mới, bảng giữ các dòng không đổi, vị trí cuộn, bộ lọc và trang hiện tại. Trên điện thoại, tên, trạng thái và menu thao tác nằm cạnh nhau.
+- Khóa thao tác khi mất kết nối và hủy xác nhận đang chờ nếu không còn xác minh được máy hoặc ID container.
+- Trong lịch sử Docker, tách kết quả lệnh Start và Restart khỏi kết quả kiểm tra dịch vụ. Đối soát biên nhận sau khi kết nối lại, giữ nguyên ID và không phát lại lệnh.
+- Trung tâm tác vụ hiển thị tiến trình kiểm tra, kết quả chưa xác minh và trường hợp dịch vụ không sẵn sàng. Với VPS Manager, bỏ qua nhịp cũ của Worker sau khi khởi động lại.
+- Chi tiết Docker có lịch sử CPU, RAM, mạng vào và ra, đọc và ghi đĩa theo ID. Chọn 1 giờ, 24 giờ hoặc 7 ngày để xem đỉnh và trung bình. Khoảng mất dữ liệu được để trống.
+- Bổ sung bộ thu thập và danh sách sự kiện Docker theo máy. Timer mặc định tắt. Khi chưa cài bộ thu thập, chỉ số hiện tại và log vẫn dùng được.
+- Trong Chi tiết Docker, có thể đối chiếu sự kiện theo ID với HTTP 502/503, tín hiệu giới hạn yêu cầu và lỗi upstream của Nginx trên máy chính. Hiển thị khoảng thời gian và mức độ đầy đủ của từng nguồn.
+- Gom các tín hiệu giống nhau trong 5 phút để dễ đọc. Giữ riêng sự kiện hết bộ nhớ và mã thoát. Hỗ trợ đối chiếu mốc phát hành, thay đổi cấu hình và nhịp Worker khi đủ dữ liệu.
+- Thêm tùy chọn theo dõi Docker trên máy chính trong Trung tâm sự cố. Mặc định tắt. Các lỗi cùng máy, dự án, dịch vụ và loại được gom thành một sự cố. Khi lỗi tái phát sau khi hồi phục, mở đợt mới trên cùng hồ sơ.
+- Chỉ cập nhật khi phát hiện sự cố, thay đổi mức độ hoặc xác nhận hồi phục. Tránh ghi đè quyết định vừa xử lý của quản trị viên và tránh báo hàng loạt khi máy không gửi được dữ liệu.
+- Khi phát hành mã nguồn trên AWS, đồng bộ các tệp Docker với agent và lưu bản cũ để có thể khôi phục nếu triển khai thất bại. Không tự bật bộ thu thập.
+
+## 1.115.1 — 2026-12-15
+
+- Studio so sánh bản nháp với bản công khai theo từng trang và ngôn ngữ, kể cả trang hệ thống và trang pháp lý. Mở từng mục để xem chi tiết. Studio đánh dấu riêng nội dung CKEditor chưa áp dụng.
+
+## 1.115.0 — 2026-12-15
+
+- Kết nối NotifyVN 0.1.21 để nghe tin hệ thống, tiện ích và tin do API hoặc AI gửi cho chính người cấp quyền. Giữ tùy chọn âm thanh, giờ yên lặng và lọc nội dung trên điện thoại.
+- Thêm quyền riêng `notifyvn.send` và `notifyvn.read`, công cụ MCP `notifyvn_send` cần duyệt gửi, chống trùng theo mã sự kiện và hướng dẫn Việt/Anh. [Kết nối NotifyVN](android/notifyvn/README.md#quangit).
+- Quản lý Firebase Cloud Messaging trong API & Tích hợp. Lưu khóa mã hóa, kiểm tra quyền gửi, quản lý thiết bị, gửi thử và tra cứu nhật ký 30 ngày. FCM mặc định tắt. Khi bật, NotifyVN đồng bộ qua HTTPS và chống đọc trùng với SSE. [Hướng dẫn vận hành](DEPLOYMENT.md).
+
+## 1.114.1 — 2026-12-15
+
+- Giảm tải khi kiểm tra add-on định kỳ bằng cách đối chiếu trực tiếp từng tệp với nội dung gói đã xác minh. Hệ thống vẫn từ chối bản sao thiếu, thừa hoặc sai nội dung và giữ nguyên ngưỡng kiểm tra sẵn sàng của Fleet.
+
+## 1.114.0 — 2026-12-15
+
+- Dùng chung bảng, JSON và cây cho Documents và kết quả truy vấn. Ghim collection, ẩn, sắp xếp và chỉnh độ rộng cột theo tài khoản trên từng trình duyệt.
+- Xem chi tiết trong thanh bên và sửa từng ô đơn giản với xác nhận, đối chiếu phiên bản và bảo toàn kiểu BSON. Khi xung đột, có thể so sánh giá trị mới rồi tải lại.
+
+## 1.113.4 — 2026-12-15
+
+- Studio giữ lượt tự lưu mới nhất khi đang bận, hiển thị giờ lưu và cho thử lại sau lỗi. Khi có xung đột phiên bản, Studio giữ nội dung cục bộ và dừng ghi cho đến khi tải lại nháp.
+
+## 1.113.3 — 2026-12-15
+
+- Code Editor tìm và thay theo cùng lựa chọn hoa thường, đếm từng vị trí trong tệp và cho xem khác biệt. Tạm chỉ cho ghi một tệp trong lúc hoàn thiện cơ chế phục hồi cả lô.
+
+## 1.113.2 — 2026-12-15
+
+- Khi chèn khối, Studio thêm vào Canvas hiện tại hoặc thay vùng chọn trong Code. Có thể hoàn tác từng khối và hủy chèn để tiếp tục sửa trong CKEditor.
+
+## 1.113.1 — 2026-12-15
+
+- Studio giao diện giữ đúng tiêu đề, mô tả, trạng thái trang và menu khi lưu liên tiếp hoặc sửa tiếp sau xuất bản. Có thể đổi thứ tự menu và xóa trang ngay sau khi lưu mà không cần tải lại.
 
 ## 1.113.0 — 2026-12-15
 

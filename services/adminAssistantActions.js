@@ -94,7 +94,7 @@ async function execute(req, value, body = {}) {
       const item = await Action.findOneAndUpdate(
         { _id: current._id, owner: req.user._id, status: "prepared", expiresAt: { $gt: new Date() } },
         { $set: { status: "running", startedAt: new Date() } },
-        { new: true }
+        { returnDocument: "after" }
       ).lean();
       if (!item) throw new AppError(409, "admin_ai.busy");
       let started = false,

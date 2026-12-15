@@ -16,13 +16,19 @@ test("AWS source release preserves data-plane scope and fails closed across inte
   assert.match(result.stderr, /OK/);
 });
 
-test("production image explicitly includes every assistant runbook while other docs remain excluded", () => {
+test("production image explicitly includes every assistant runbook while other docs remain excluded", async () => {
   const root = path.resolve(__dirname, "../..");
-  const source = fs.readFileSync(path.join(root, "services/adminAssistantBuiltin.js"), "utf8");
+  const builtin = require("../../services/adminAssistantBuiltin");
+  const entries = await builtin.index(root);
   const dockerignore = fs.readFileSync(path.join(root, ".dockerignore"), "utf8");
   assert.match(dockerignore, /^docs\/\*\*$/m);
-  for (const [, document] of source.matchAll(/file: "([^"]+)"/g)) {
+  assert.ok(builtin.docs.length > 0);
+  for (const { file: document } of builtin.docs) {
     assert.ok(fs.existsSync(path.join(root, document)), document);
+    assert.ok(
+      entries.some(entry => entry.file === document),
+      "Assistant runbook missing from index, check size and readability: " + document
+    );
     if (document.startsWith("docs/")) assert.ok(dockerignore.split("\n").includes("!" + document), document);
   }
 });

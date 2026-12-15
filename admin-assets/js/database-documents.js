@@ -1,6 +1,6 @@
 "use strict";
 
-window.renderDatabaseDocuments = async (host, database, collection, isAlive, has) => {
+window.renderDatabaseDocuments = async (host, database, collection, isAlive, has, records = {}) => {
   const t = key => App.t(["database_explorer", key].join("."));
   const el = (tag, value = "", cls = "") => {
     const node = document.createElement(tag);
@@ -52,7 +52,10 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   table.append(thead, rows);
   wrap.append(table);
   const count = el("p", "", "text-muted fs-8 mt-3");
-  const detail = el("div", "", "border border-gray-200 rounded p-4 mt-5 d-none");
+  const detail = el("aside", "", "offcanvas offcanvas-end bg-body shadow border-start p-5 overflow-auto");
+  detail.setAttribute("aria-label", t("document_detail"));
+  detail.style.width = "min(100vw, 38rem)";
+  let drawer, opener;
   const detailHeader = el("div", "", "d-flex justify-content-between align-items-center flex-wrap gap-3 mb-4");
   const detailTitle = el("h5", t("document_detail"), "fw-bold text-break mb-0");
   const close = el("button", t("close"), "btn btn-sm btn-light");
@@ -63,20 +66,28 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   const form = el("div");
   detail.dataset.dbDocumentDetail = "1";
   detail.tabIndex = -1;
-  detail.style.scrollMarginTop = "6rem";
+  preview.style.flexShrink = "0";
   detail.append(detailHeader, previewLabel, preview, form);
   body.append(notice, clearNotice, wrap, count, detail);
   root.append(head, body);
   host.replaceChildren(root);
 
-  const clearDetail = () => {
+  const resetDetail = () => {
     detailEpoch++;
     detailController?.abort();
     detailController = null;
     chosen = null;
     form.replaceChildren();
     preview.textContent = "";
-    detail.classList.add("d-none");
+  };
+  detail.addEventListener("hide.bs.offcanvas", resetDetail);
+  detail.addEventListener("hidden.bs.offcanvas", () => {
+    if (live() && opener?.isConnected) opener.focus({ preventScroll: true });
+    opener = null;
+  });
+  const clearDetail = () => {
+    if (drawer && detail.classList.contains("show")) drawer.hide();
+    else resetDetail();
   };
   const button = (label, cls, handler) => {
     const node = el("button", label, "btn btn-sm " + cls);
@@ -142,7 +153,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     }
     return current;
   };
-  const guarded = async (action, payload, confirmText, current = live) => {
+  const guarded = async (action, payload, confirmText, current = live, conflict) => {
     if (!current() || mutationPending || !has(action === "delete" ? "database.delete" : "database.write")) return;
     mutationPending = true;
     try {
@@ -155,9 +166,11 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
         closeDialog();
         clearDetail();
       }
+      records.changed?.();
       await pager.reload();
     } catch (error) {
-      if (live()) App.toast(error.message, true);
+      if (current() && error.status === 409 && conflict) await conflict();
+      else if (live()) App.toast(error.message, true);
     } finally {
       mutationPending = false;
     }
@@ -447,6 +460,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
           );
           line.append(restore);
         }
+        if (item.operation !== "create") batches?.compare(line, current, item, history, controller.signal);
         section.append(line);
       }
       form.append(section);
@@ -454,13 +468,21 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       if (live() && detailEpoch === epoch && error.name !== "AbortError") App.toast(error.message, true);
     }
   };
-  const openDetail = item => {
+  const openDetail = (item, trigger) => {
     if (!live()) return;
-    clearDetail();
+    resetDetail();
+    opener = trigger;
     chosen = item;
-    detail.classList.remove("d-none");
+    drawer ||= new bootstrap.Offcanvas(detail, { scroll: true, backdrop: false });
+    drawer.show();
+    detail.scrollTop = 0;
     detailTitle.textContent = t("document_detail") + " · " + item.id;
     preview.textContent = JSON.stringify(item.document, null, 2);
+    const copy = value => DatabaseRecords.copy(value, () => live() && chosen === item);
+    form.append(
+      button(App.t("database_records.copy_id"), "btn-light me-2", () => copy(item.id)),
+      button(App.t("database_records.copy_json"), "btn-light me-2", () => copy(item.document))
+    );
     if (!item.editable)
       form.append(
         el("p", t(item.readOnlyReason === "protected" ? "protected_collection" : "too_large"), "text-warning")
@@ -482,13 +504,139 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       );
     }
     detail.focus({ preventScroll: true });
-    detail.scrollIntoView({
-      block: "start",
-      behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"
-    });
+
     void showHistory();
   };
+  records.open = async (item, trigger, current) => {
+    resetDetail();
+    const request = (detailController = new AbortController());
+    try {
+      const full = await get("document", { ...scope(), id: item.id }, request.signal);
+      if (current() && !request.signal.aborted) openDetail(full, trigger);
+    } catch (error) {
+      if (current() && !request.signal.aborted) App.toast(error.message, true);
+    }
+  };
+  function editCell(item, name, cell, cancel) {
+    const type = item.cellTypes[name];
+    const original = item.document[name];
+    const active = () => live() && cell.isConnected && editor.isConnected;
+    const editor = el("form", "", "d-flex flex-column gap-2 w-100");
+    const control =
+      type === "boolean"
+        ? select([
+            ["true", "true"],
+            ["false", "false"]
+          ])
+        : type === "text" && original.includes("\n")
+          ? textArea(original, 3)
+          : input(type === "number" ? "number" : "text");
+    if (type === "number") control.step = "any";
+    control.value = String(original?.$numberLong ?? original?.$numberDecimal ?? original);
+    control.dataset.dbCellInput = name;
+    control.setAttribute("aria-label", name);
+    const save = button(t("save_patch"), "btn-primary");
+    save.type = "submit";
+    const stop = button(App.t("database_records.cancel"), "btn-light", cancel);
+    const message = el("div", "", "fs-8 text-danger text-break");
+    message.setAttribute("role", "alert");
+    editor.append(control, message, save, stop);
+    cell.replaceChildren(editor);
+    control.focus();
+    editor.onkeydown = event => {
+      if (event.key === "Escape" && !save.disabled) cancel();
+    };
+    const conflict = async () => {
+      message.textContent = App.t("database_records.conflict");
+      try {
+        const latest = await get("document", { ...scope(), id: item.id });
+        if (!active()) return;
+        const value = Object.hasOwn(latest.document, name)
+          ? JSON.stringify(latest.document[name])
+          : App.t("database_records.missing");
+        message.append(el("div", App.t("database_records.current") + " " + value));
+        save.hidden = true;
+        message.append(button(t("refresh"), "btn-light-primary mt-2", () => pager.refresh()));
+      } catch (error) {
+        if (active()) App.toast(error.message, true);
+      }
+    };
+    editor.onsubmit = async event => {
+      event.preventDefault();
+      if (save.disabled || save.hidden || !active()) return;
+      let value = control.value;
+      if (type === "number") {
+        if (
+          !value ||
+          !Number.isFinite(Number(value)) ||
+          (Number.isInteger(Number(value)) && !Number.isSafeInteger(Number(value)))
+        ) {
+          message.textContent = t("invalid_field_value");
+          return;
+        }
+        value = Number(value);
+      } else if (type === "long") value = { $numberLong: value };
+      else if (type === "decimal128") value = { $numberDecimal: value };
+      else if (type === "boolean") value = value === "true";
+      else if (type === "objectId") {
+        if (!/^[a-f0-9]{24}$/i.test(value)) {
+          message.textContent = t("invalid_field_value");
+          return;
+        }
+        value = { $oid: value };
+      } else if (type === "date") {
+        const date = new Date(value);
+        if (!Number.isFinite(date.getTime())) {
+          message.textContent = t("invalid_field_value");
+          return;
+        }
+        value = { $date: date.toISOString() };
+      }
+      save.disabled = true;
+      try {
+        await guarded(
+          "update",
+          { id: item.id, revision: item.revision, cell: name, set: { [name]: value } },
+          t("confirm_update"),
+          active,
+          conflict
+        );
+      } finally {
+        save.disabled = false;
+      }
+    };
+  }
   table.dataset.dbDocumentsTable = "1";
+  const batches = window.renderDatabaseBatches?.({
+    host: body,
+    before: wrap,
+    live,
+    el,
+    button,
+    has,
+    scope: scope(),
+    clearDetail,
+    reload: () => pager.reload()
+  });
+  const grid = DatabaseRecords.grid({
+    select: batches?.select,
+    table,
+    database,
+    collection,
+    active: live,
+    open: openDetail,
+    edit: has("database.write") ? editCell : null,
+    onColumn: has("database.query.read") ? (field, action) => records.column?.(field, action) : null,
+    actions(item) {
+      const list = [];
+      if (item.editable && has("database.write"))
+        list.push({ label: t("edit_document"), action: () => openEditor(item) });
+      if (item.editable && has("database.delete"))
+        list.push({ divider: true }, { label: t("delete_document"), danger: true, action: () => openDetail(item) });
+      return list;
+    }
+  });
+  batches?.mount();
   const pager = App.ui.dataTable({
     tableId: "admin.database-documents",
     search: true,
@@ -502,39 +650,10 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
         { ...scope(), limit, q: query.q || "", ...(numbered ? { page } : { cursor: cursor || "0" }) },
         signal
       ),
+    beforeRender: grid.reset,
     append: (items, { target }) => {
-      for (const item of items) {
-        const tr = el("tr");
-        const id = el("td", "", "fw-semibold text-break");
-        const open = el("a", item.id, "text-primary");
-        open.href = "#";
-        open.addEventListener("click", event => {
-          event.preventDefault();
-          void openDetail(item);
-        });
-        id.append(open);
-        const summary = JSON.stringify(item.document);
-        tr.append(
-          id,
-          el("td", summary.length > 140 ? summary.slice(0, 140) + "…" : summary, "fs-8 text-muted text-break")
-        );
-        const actions = el("td");
-        const list = [{ label: t("view_document"), action: () => void openDetail(item) }];
-        if (item.editable && has("database.write"))
-          list.push({ label: t("edit_document"), action: () => openEditor(item) });
-        if (item.editable && has("database.delete"))
-          list.push(
-            { divider: true },
-            {
-              label: t("delete_document"),
-              danger: true,
-              action: () => void openDetail(item)
-            }
-          );
-        actions.append(App.actionMenu(list, { label: t("actions") }));
-        tr.append(actions);
-        target.append(tr);
-      }
+      DatabaseRecords.learn(records, items);
+      grid.append(items, target);
     },
     onError: error => {
       if (live()) App.toast(error.message, true);
@@ -685,6 +804,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     });
     context.cleanup = () => deletedPager.destroy();
   });
+  const profile = window.renderDatabaseProfile?.({ host: body, database, collection, records, live, el, button });
   add.addEventListener("click", () => openEditor(null, add));
   close.addEventListener("click", clearDetail);
   refresh.addEventListener("click", () => {
@@ -696,7 +816,10 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   return () => {
     disposed = true;
     closeDialog();
-    clearDetail();
+    resetDetail();
+    drawer?.dispose();
+    profile?.();
+    batches?.destroy();
     pager.destroy();
   };
 };

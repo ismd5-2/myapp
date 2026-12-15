@@ -68,6 +68,18 @@ test(
         site_url: origin,
         site_language: "vi"
       });
+      // Exercise scroll mode explicitly. The site default is now numbered pages.
+      await require("../../models/Config").create({
+        key: "table_presentation",
+        type: "object",
+        value: {
+          tables: {
+            "admin.database-collections": { mode: "scroll", batchSize: 25 },
+            "admin.database-query": { mode: "scroll", batchSize: 10 },
+            "admin.database-index-usage": { mode: "scroll", batchSize: 10 }
+          }
+        }
+      });
       services.realtime.init(server);
       const session = await services.auth.createSession(admin, { get: () => "UI3 explorer", ip: "127.0.0.1" });
       const readerSession = await services.auth.createSession(reader, { get: () => "UI3 reader", ip: "127.0.0.1" });
@@ -78,6 +90,17 @@ test(
       });
       const errors = [];
       const rows = "[data-db-explorer] > section > .card tbody tr";
+      // The managed pager scrolls its own viewport. If all rows fit, use its Load more control.
+      const reachLastRow = element => {
+        const viewport = element.closest(".table-responsive");
+        if (viewport.scrollHeight > viewport.clientHeight) {
+          element.scrollIntoView({ block: "end", behavior: "instant" });
+        } else {
+          const more = viewport.parentElement.querySelector("[data-table-id] > button:not([hidden]):enabled");
+          if (!more) throw new Error("Missing Load more control");
+          more.click();
+        }
+      };
       const url = origin + "/admin?tab=core&coreTab=explorer&db=" + database;
       for (const lang of ["vi", "en"])
         for (const theme of ["light", "dark"])
@@ -124,7 +147,7 @@ test(
               );
               await page.$eval("[data-db-explorer] [data-app-infinite-status] button:not(.d-none)", x => x.click());
             }
-            await page.waitForFunction(sel => document.querySelectorAll(sel).length === 20, {}, rows);
+            await page.waitForFunction(sel => document.querySelectorAll(sel).length === 25, {}, rows);
             assert.equal(
               requests.filter(x => x.url.includes("/collections?")).length,
               1,
@@ -139,15 +162,14 @@ test(
             await (await page.$$('[data-db-explorer] input[type="search"]'))[1].type(prefix);
             await page.waitForFunction(
               sel =>
-                document.querySelectorAll(sel).length === 20 &&
+                document.querySelectorAll(sel).length === 25 &&
                 [...document.querySelectorAll(sel)].every(x => x.cells[0].textContent.startsWith("ui3_explorer_")),
               {},
               rows
             );
-            await page.$eval(rows + ":last-child", x => x.scrollIntoView({ block: "end" }));
-            for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1200 });
+            await page.$eval(rows + ":last-child", reachLastRow);
             await page.waitForFunction(sel => document.querySelectorAll(sel).length === 27, {}, rows);
-            assert.ok(requests.some(x => x.url.includes("/collections?") && x.url.includes("cursor=20")));
+            assert.ok(requests.some(x => x.url.includes("/collections?") && x.url.includes("cursor=25")));
             await page.evaluate(
               name =>
                 [...document.querySelectorAll("[data-db-explorer] > section > .card tbody a")]
@@ -158,16 +180,14 @@ test(
             await page.waitForSelector("[data-db-workbench] .btn-primary");
             await page.$eval("[data-db-workbench] .btn-primary", x => x.click());
             await page.waitForFunction(() => document.querySelectorAll("[data-db-workbench] tbody tr").length === 10);
-            await page.$eval("[data-db-workbench] tbody tr:last-child", x => x.scrollIntoView({ block: "end" }));
-            for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1200 });
+            await page.$eval("[data-db-workbench] tbody tr:last-child", reachLastRow);
             await page.waitForFunction(() => document.querySelectorAll("[data-db-workbench] tbody tr").length > 10);
-            assert.ok(requests.some(x => x.url.endsWith("/workbench/query") && x.body.cursor === "10"));
+            assert.ok(requests.some(x => x.url.endsWith("/workbench/query") && /^dbq1\./.test(x.body.cursor)));
             await page.$eval('[data-db-workbench] [data-mode="indexes"]', x => x.click());
             await page.waitForFunction(() => document.querySelectorAll("[data-db-workbench] tbody tr").length === 14);
             await page.$eval('[data-db-workbench] [data-mode="advisor"]', x => x.click());
             await page.waitForFunction(() => document.querySelectorAll("[data-db-workbench] tbody tr").length === 10);
-            await page.$eval("[data-db-workbench] tbody tr:last-child", x => x.scrollIntoView({ block: "end" }));
-            for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1200 });
+            await page.$eval("[data-db-workbench] tbody tr:last-child", reachLastRow);
             await page.waitForFunction(() => document.querySelectorAll("[data-db-workbench] tbody tr").length === 14);
             assert.ok(requests.some(x => x.url.includes("/advisor/usage?") && x.url.includes("cursor=10")));
             assert.equal(

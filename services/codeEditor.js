@@ -743,9 +743,10 @@ function createService(
     zip.end();
     return result;
   }
-  async function search(owner, query, mode = "content") {
+  async function search(owner, query, mode = "content", options = {}) {
     if (typeof query !== "string" || !query || query.length > editorPolicy.cap(120)) fail("invalid_path");
-    const files = (await entries(owner, "", true)).filter(e => !e.directory && e.size <= editorPolicy.cap(MAX_FILE));
+    const all = (await entries(owner, "", true)).filter(e => !e.directory);
+    const files = all.filter(e => e.size <= editorPolicy.cap(MAX_FILE));
     if (mode === "path") {
       const needle = query.trim().toLowerCase();
       if (!needle) fail("invalid_path");
@@ -758,23 +759,75 @@ function createService(
       matches.sort((a, b) => rank(a) - rank(b));
       return { matches: matches.slice(0, 50).map(file => ({ path: file.path })), limited: matches.length > 50 };
     }
-    const needle = query.toLowerCase(),
-      matches = [];
-    for (const entry of files) {
-      if (matches.length >= editorPolicy.cap(100)) break;
+    const matches = [];
+    let fileCount = 0,
+      skipped = all.length - files.length;
+    // Pages limit the size of one JSON response, without imposing a result ceiling on Admin.
+    const limit = editorPolicy.unlimited() ? 1000 : 100;
+    const cursorKey = name => hash(JSON.stringify([owner, query, !!options.matchCase, name]));
+    let first = 0,
+      resume;
+    if (options.cursor !== undefined) {
+      if (
+        !editorPolicy.unlimited() ||
+        typeof options.cursor !== "string" ||
+        !/^[a-f0-9]{64}\.[a-f0-9]{64}\.\d{1,12}$/.test(options.cursor)
+      )
+        fail("invalid_path");
+      resume = options.cursor.split(".");
+      first = files.findIndex(entry => cursorKey(entry.path) === resume[0]);
+      if (first < 0) fail("conflict", 409);
+    }
+    const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), options.matchCase ? "gu" : "giu");
+    for (const entry of files.slice(first)) {
       let file;
       try {
         file = await read(owner, entry.path);
-      } catch {
+      } catch (error) {
+        if (!["code_editor.binary", "code_editor.file_too_large"].includes(error.i18nKey)) throw error;
+        if (resume) fail("conflict", 409);
+        skipped++;
         continue;
       }
-      const lines = file.content.split("\n");
-      for (let i = 0; i < lines.length && matches.length < editorPolicy.cap(100); i++) {
-        if (lines[i].toLowerCase().includes(needle))
-          matches.push({ path: entry.path, line: i + 1, text: lines[i].slice(0, 200) });
+      if (resume && file.revision !== resume[1]) fail("conflict", 409);
+      // Offsets are UTF-16 indices, as in the browser and Monaco. Scan only as far as the next page.
+      let line = 1,
+        lineStart = 0,
+        lineEnd = -1,
+        counted = false;
+      pattern.lastIndex = resume ? Number(resume[2]) : 0;
+      for (const hit of file.content.matchAll(pattern)) {
+        const start = hit.index;
+        if (resume && start !== Number(resume[2])) fail("conflict", 409);
+        resume = undefined;
+        if (matches.length >= limit) {
+          const result = { matches, fileCount, skipped, limited: true };
+          if (editorPolicy.unlimited()) result.next = [cursorKey(entry.path), file.revision, start].join(".");
+          return result;
+        }
+        if (!counted) fileCount++;
+        counted = true;
+        if (lineEnd < 0) lineEnd = file.content.indexOf("\n");
+        while (lineEnd >= 0 && lineEnd < start) {
+          line++;
+          lineStart = lineEnd + 1;
+          lineEnd = file.content.indexOf("\n", lineStart);
+        }
+        if (lineEnd < 0) lineEnd = file.content.length;
+        const sample = Math.max(lineStart, start - 80);
+        matches.push({
+          path: entry.path,
+          revision: file.revision,
+          line,
+          column: start - lineStart + 1,
+          start,
+          end: start + hit[0].length,
+          text: file.content.slice(sample, Math.min(lineEnd, sample + 200))
+        });
       }
+      if (resume) fail("conflict", 409);
     }
-    return { matches, limited: matches.length === editorPolicy.cap(100) };
+    return { matches, fileCount, skipped, limited: false };
   }
 
   async function readState(owner, filename) {
@@ -1060,7 +1113,8 @@ function createService(
         }
         const file = await read(owner, entry.path);
         total += Buffer.byteLength(file.content);
-        if (files.length >= 1000 || total > MAX_UPLOAD) fail("publish_limit", 413);
+        if (files.length >= editorPolicy.cap(1000) || total > editorPolicy.cap(MAX_UPLOAD))
+          fail("tools_snapshot_limit", 413);
         hashes[file.path] = file.revision;
         files.push({ path: file.path, base64: Buffer.from(file.content).toString("base64") });
       }

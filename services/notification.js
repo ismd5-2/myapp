@@ -164,7 +164,7 @@ async function create({
       result = await Notification.findOneAndUpdate(
         { user: userId, dedupeKey },
         { $setOnInsert: { ...values, dedupeKey, createdAt: new Date(), updatedAt: new Date() } },
-        { upsert: true, new: true, runValidators: true, includeResultMetadata: true, timestamps: false }
+        { upsert: true, returnDocument: "after", runValidators: true, includeResultMetadata: true, timestamps: false }
       );
     } catch (error) {
       if (error.code !== 11000) throw error;
@@ -181,6 +181,15 @@ async function create({
   const payload = serialize(await populateSender(item), lang);
   if (values.visible)
     await realtime.emit(realtime.userChannel(userId), "notification:new", taskScope || journalScope ? {} : payload);
+
+  if (
+    values.visible &&
+    !senderId &&
+    !data?.approvalId &&
+    (type === "notifyvn" || ["system", "addons"].includes(safeCategory))
+  ) {
+    require("./notifyVnFcm").signal(userId);
+  }
 
   if (channel.email === true && !skipEmail) await deliverEmail(recipient.user, payload);
 
@@ -211,7 +220,7 @@ async function markRead(userId, id, user) {
   return Notification.findOneAndUpdate(
     { _id: id, ...visibleTo(userId, user) },
     { $set: { readAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   );
 }
 
@@ -269,4 +278,4 @@ async function discard(req, id) {
     true
   );
 }
-module.exports = { create, inbox, list, markRead, markAllRead, serialize, discard };
+module.exports = { visibleTo, create, inbox, list, markRead, markAllRead, serialize, discard };

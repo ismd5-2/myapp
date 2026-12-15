@@ -1,5 +1,5 @@
 "use strict";
-window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has) => {
+window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has, records = {}) => {
   const t = (key, vars) => App.t(["database_workbench", key].join("."), vars);
   const el = (tag, text = "", className = "") => {
     const result = document.createElement(tag);
@@ -33,7 +33,21 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     current = "",
     generation = 0,
     infinite = null,
-    advisorInput = null;
+    advisorInput = null,
+    closeQuery = null;
+  const libraryText = (key, vars) => App.t(["database_library", key].join("."), vars);
+  const periods = ["today", "last24h", "last7d", "last30d"];
+  const clock = () => ({ at: Date.now(), zone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  const suggestions = el("datalist");
+  suggestions.id = "db-fields-" + crypto.randomUUID();
+  root.append(suggestions);
+  function suggest(control) {
+    control.setAttribute("list", suggestions.id);
+    control.onfocus = () => {
+      suggestions.replaceChildren();
+      for (const [name, type] of records.hints || []) suggestions.append(new Option(type, name));
+    };
+  }
   const modes = [
     ["query", "database.query.read"],
     ["aggregate", "database.query.read"],
@@ -42,6 +56,8 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
   ].filter(([, grant]) => has(grant));
   const clear = () => {
     generation++;
+    closeQuery?.();
+    closeQuery = null;
     infinite?.destroy();
     infinite = null;
     area.replaceChildren();
@@ -77,7 +93,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
   };
   const opNames = ["eq", "ne", "gt", "gte", "lt", "lte", "in", "exists", "prefix", "is_null", "is_missing"];
   const types = ["string", "number", "boolean", "objectId", "date", "long", "decimal128"];
-  function filters(host, initial = []) {
+  function filters(host, initial = [], shortcuts = {}) {
     const form = el("div");
     function group(depth, source) {
       const box = el("div", "", depth ? "border rounded p-3" : "");
@@ -108,7 +124,10 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         row.dataset.queryCondition = "1";
         const field = input(item.field || "", t("field_placeholder"));
         const op = select(
-          opNames.map(x => [x, x === "is_null" || x === "is_missing" ? t(x) : x]),
+          [
+            ...opNames.map(x => [x, x === "is_null" || x === "is_missing" ? t(x) : x]),
+            ...periods.map(x => [x, libraryText(x)])
+          ],
           item.op
         );
         const type = select(
@@ -119,8 +138,18 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
           Array.isArray(item.value) ? item.value.join(",") : String(item.value ?? ""),
           t("value_placeholder")
         );
-        const presence = () => op.value === "is_null" || op.value === "is_missing";
+        suggest(field);
+        if (item.parameter) {
+          value.placeholder = libraryText("parameter", { name: item.parameter });
+          value.dataset.parameter = item.parameter;
+        }
+        field.addEventListener("change", () => {
+          const suggested = records.hints?.get(field.value);
+          if (types.includes(suggested) && !type.disabled) type.value = suggested;
+        });
+        const presence = () => op.value === "is_null" || op.value === "is_missing" || periods.includes(op.value);
         function update() {
+          if (periods.includes(op.value)) type.value = "date";
           if (op.value === "exists") type.value = "boolean";
           if (op.value === "prefix") type.value = "string";
           type.disabled = presence() || op.value === "exists" || op.value === "prefix";
@@ -142,6 +171,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
           const rule = { field: field.value.trim(), op: op.value };
           if (!rule.field) throw Error(t("invalid_value"));
           if (presence()) return rule;
+          if (item.parameter && !value.value) throw Error(libraryText("parameter", { name: item.parameter }));
           function parse(raw) {
             if (type.value === "boolean") {
               if (!["true", "false"].includes(raw)) throw Error(t("invalid_value"));
@@ -162,10 +192,16 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         nested.box.dataset.queryGroup = "1";
         mount(nested.box, nested.read);
       }
-      add.addEventListener("click", () => {
+      function insert(item) {
         if (form.querySelectorAll("[data-query-condition]").length >= 12) notify(Error(t("filter_limit")));
-        else addCondition();
-      });
+        else addCondition(item);
+      }
+      add.addEventListener("click", () => insert());
+      if (!depth)
+        shortcuts.filter = field => {
+          insert({ field, type: records.hints?.get(field) });
+          list.lastElementChild?.querySelectorAll("input")[1]?.focus();
+        };
       if (depth < 2) {
         const groupButton = btn(t("add_group"), "btn-light-secondary");
         groupButton.addEventListener("click", () => {
@@ -196,13 +232,20 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       return result.conditions.length ? result : [];
     };
   }
-  function queryForm(host, initial = {}) {
-    const readConditions = filters(host, initial.conditions);
+  function queryForm(host, initial = {}, shortcuts = {}) {
+    const readConditions = filters(host, initial.conditions, shortcuts);
     const fields = input(initial.fields?.join(", ") || "", t("fields_example"));
     const order = input(
       initial.sort?.map(key => (key.direction === -1 ? "-" : "") + key.field).join(", ") || "",
       t("order_example")
     );
+    suggest(fields);
+    suggest(order);
+    fields.dataset.queryFields = "";
+    order.dataset.queryOrder = "";
+    shortcuts.sort = (field, action) => {
+      order.value = (action === "descending" ? "-" : "") + field;
+    };
     const row = el("div", "", "row g-3 mt-2");
     for (const [caption, control] of [
       [t("result_fields"), fields],
@@ -241,11 +284,94 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     card.append(tableWrap, count);
     return { card, tbody, count };
   }
+  const shortcuts = {};
+  if (has("database.query.read")) {
+    records.column = (field, action) => {
+      if (!active()) return;
+      activate("query");
+      root.scrollIntoView({ block: "start" });
+      if (action === "filter") shortcuts.filter(field);
+      else {
+        shortcuts.sort(field, action);
+        shortcuts.run();
+      }
+    };
+    records.changed = () => {
+      if (active() && current === "query") void infinite?.refresh();
+    };
+  }
   function queryView() {
     const parent = el("div");
-    const read = queryForm(parent);
+    const form = el("div");
+    let read = queryForm(form, {}, shortcuts);
+    let templateId;
+    const selected = el("div", "", "fs-7 text-primary fw-semibold text-break mb-2");
+    parent.append(selected, form);
     const run = btn(t("execute"), "btn-primary");
     const table = resultsTable(t("ready"));
+    const results = table.tbody.closest("table");
+    results.tHead.rows[0].append(el("th", App.t("database_explorer.actions")));
+    const grid = DatabaseRecords.grid({
+      database,
+      collection,
+      table: results,
+      query: true,
+      active,
+      onColumn: records.column,
+      open(item, trigger) {
+        const valid = () => active() && trigger.isConnected && current === "query";
+        if (records.open) return records.open(item, trigger, valid);
+        const panel = el("div");
+        panel.append(el("pre", JSON.stringify(item.document, null, 2), "bg-light p-4 overflow-auto"));
+        parent.append(panel);
+        App.editors.open(panel, { title: item.id, trigger, record: true, onClose: () => panel.remove() });
+      }
+    });
+    table.card.hidden = true;
+    shortcuts.run = () => run.click();
+    run.dataset.runQuery = "";
+    const library = window.DatabaseQueryLibrary({
+      database,
+      collection,
+      has,
+      el,
+      btn,
+      active,
+      request,
+      base,
+      notify,
+      read: () => read(),
+      use(template) {
+        generation++;
+        infinite?.destroy();
+        infinite = null;
+        table.card.hidden = true;
+        grid.reset();
+        table.tbody.replaceChildren();
+        records.querySpec = null;
+        templateId = template.id;
+        selected.textContent = template.name || new Date(template.updatedAt).toLocaleString();
+        form.replaceChildren();
+        read = queryForm(form, template.query, shortcuts);
+        selected.scrollIntoView({ block: "center" });
+        form.querySelector("[data-parameter]")?.focus({ preventScroll: true });
+      }
+    });
+    closeQuery = library.destroy;
+    const exportButton = btn(libraryText("export"), "btn-light-success");
+    exportButton.dataset.exportQuery = "";
+    exportButton.disabled = true;
+    if (has("database.export")) grid.toolbar.append(exportButton);
+    exportButton.onclick = () => {
+      const query = records.querySpec;
+      void window.downloadDatabaseQuery({
+        query,
+        request,
+        notify,
+        button: exportButton,
+        active: () => active() && current === "query" && records.querySpec === query
+      });
+    };
     const actions = el("div", "", "d-flex flex-wrap gap-2");
     actions.append(run);
     if (has("database.performance.read")) {
@@ -267,7 +393,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     run.addEventListener("click", async () => {
       let query;
       try {
-        query = { ...read(), pagination: "keyset" };
+        query = { ...read(), clock: clock(), pagination: "keyset", ...(templateId ? { templateId } : {}) };
       } catch (error) {
         notify(error);
         return;
@@ -277,6 +403,9 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       infinite?.destroy();
       infinite = null;
       table.tbody.replaceChildren();
+      exportButton.disabled = true;
+      records.querySpec = null;
+      table.card.hidden = false;
       infinite = App.ui.dataTable({
         tableId: "admin.database-query",
         target: table.tbody,
@@ -287,26 +416,34 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) =>
           request(
             "query",
-            { ...query, limit, q: filters.q || "", ...(numbered ? { page } : { cursor: cursor || "0" }) },
+            {
+              ...query,
+              remember: true,
+              limit,
+              q: filters.q || "",
+              ...(numbered ? { page } : { cursor: cursor || "0" })
+            },
             { signal }
           ),
-        append: (items, { target, result }) => {
-          for (const item of items) {
-            const tr = el("tr");
-            const text = JSON.stringify(item.document);
-            tr.append(
-              el("td", item.id, "fs-8 text-break"),
-              el("td", text.length > 500 ? text.slice(0, 500) + "…" : text, "fs-8 text-break")
-            );
-            target.append(tr);
-          }
-          table.count.textContent = result.capped ? App.adminUI.tableText("query_result_cap") : "";
+        beforeRender: grid.reset,
+        append: (items, { target, result, query: filters }) => {
+          DatabaseRecords.learn(records, items);
+          grid.append(items, target);
+          records.querySpec = { ...query, q: filters.q || "" };
+          exportButton.disabled = !items.length;
+          const note = result.capped
+            ? App.adminUI.tableText("query_result_cap")
+            : result.nextCursor
+              ? libraryText("more")
+              : libraryText("complete");
+          table.count.textContent =
+            libraryText("timing", { count: items.length, ms: result.elapsedMs || 0 }) + " · " + note;
         },
         onError: notify
       });
       await infinite.ready.catch(() => {});
     });
-    parent.append(el("p", t("query_note"), "text-muted fs-8 mt-3"), actions, table.card);
+    parent.append(el("p", t("query_note"), "text-muted fs-8 mt-3"), actions, library.box, table.card);
     area.append(parent);
   }
   function aggregateView() {
@@ -646,7 +783,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       try {
         const response = await App.request(baseAdvisor + "explain", {
           method: "POST",
-          body: { database, collection, ...query }
+          body: { database, collection, ...query, clock: clock() }
         });
         const report = response.data;
         if (!active() || epoch !== generation) return;

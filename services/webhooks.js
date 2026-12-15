@@ -114,7 +114,7 @@ async function update(id, source) {
   const changed = await Endpoint.findOneAndUpdate(
     { _id: id, ...active, updatedAt: item.updatedAt },
     { $set: data },
-    { new: true, runValidators: true }
+    { returnDocument: "after", runValidators: true }
   );
   if (!changed) throw new AppError(409, "errors.validation");
   publish(true);
@@ -125,7 +125,7 @@ async function rotate(id) {
   const item = await Endpoint.findOneAndUpdate(
     { _id: id, ...active },
     { secretEncrypted: secrets.encrypt(secret) },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!item) throw new AppError(404, "errors.not_found");
   publish(true);
@@ -174,7 +174,11 @@ async function makeDelivery(endpoint, entry, dedupeKey) {
   };
   let delivery;
   try {
-    delivery = await Delivery.findOneAndUpdate({ dedupeKey }, { $setOnInsert: data }, { new: true, upsert: true });
+    delivery = await Delivery.findOneAndUpdate(
+      { dedupeKey },
+      { $setOnInsert: data },
+      { returnDocument: "after", upsert: true }
+    );
   } catch (error) {
     if (error.code !== 11000) throw error;
     delivery = await Delivery.findOne({ dedupeKey });
@@ -222,7 +226,7 @@ async function deliver(payload, context) {
   const claimed = await Delivery.findOneAndUpdate(
     { _id: delivery._id, status: { $in: ["queued", "retry", "running"] }, attempts: { $lt: attempt } },
     { $set: { status: "running", attempts: attempt } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!claimed) return { skipped: true };
   const started = Date.now();

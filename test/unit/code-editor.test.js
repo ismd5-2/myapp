@@ -229,6 +229,72 @@ test("smart sync preserves saved edits, refreshes untouched files and detects bo
   assert.equal((await editor.syncStatus(owner)).conflicts.length, 0);
   assert.equal((await editor.read(owner, "services/conflict.js")).content, "draft");
 });
+test("content search gives revision-bound non-overlapping literal ranges, independent of case by default", async t => {
+  const { editor } = await fixture(t);
+  const texts = {
+    "one.txt": "🌍 ĐẸP [a$] \r\nAlpha ALPHA alpha",
+    "two.txt": "alpha",
+    "three.txt": "aLpHa"
+  };
+  for (const [name, content] of Object.entries(texts)) {
+    await editor.create(owner, { path: name });
+    await editor.save(owner, { ...(await editor.read(owner, name)), content });
+  }
+  const result = await editor.search(owner, "Alpha");
+  assert.equal(result.fileCount, 3);
+  assert.equal(result.matches.length, 5);
+  assert.deepEqual(
+    result.matches.map(m => texts[m.path].slice(m.start, m.end)),
+    ["Alpha", "ALPHA", "alpha", "aLpHa", "alpha"]
+  );
+  assert.deepEqual(
+    result.matches.slice(0, 3).map(m => [m.line, m.column]),
+    [
+      [2, 1],
+      [2, 7],
+      [2, 13]
+    ]
+  );
+  for (const hit of result.matches) assert.equal(hit.revision, (await editor.read(owner, hit.path)).revision);
+  const exact = await editor.search(owner, "Alpha", "content", { matchCase: true });
+  assert.equal(exact.fileCount, 1);
+  assert.equal(exact.matches.length, 1);
+  assert.equal((await editor.search(owner, "đẹp")).matches[0].column, 4);
+  assert.equal((await editor.search(owner, "[a$]")).matches.length, 1);
+  assert.equal((await editor.search(other, "alpha")).matches.length, 0);
+});
+test("a complete page of matches stays usable and truncated results are reported", async t => {
+  const { editor } = await fixture(t);
+  await editor.create(owner, { path: "many.txt" });
+  for (const size of [100, 101]) {
+    await editor.save(owner, { ...(await editor.read(owner, "many.txt")), content: ".".repeat(size) });
+    const data = await editor.search(owner, ".");
+    assert.equal(data.matches.length, 100);
+    assert.equal(data.limited, size === 101);
+  }
+});
+test("Admin can follow bounded content pages but a stale continuation cannot attach to a new revision", async t => {
+  const { editor } = await fixture(t);
+  const policy = require("../../services/adminEditorPolicy");
+  await editor.create(owner, { path: "large.txt" });
+  await editor.save(owner, { ...(await editor.read(owner, "large.txt")), content: "😀B\n".repeat(1001) });
+  const search = (cursor, q = "b") =>
+    policy.run({ role: "admin" }, () => editor.search(owner, q, "content", { cursor }));
+  const first = await search();
+  assert.equal(first.matches.length, 1000);
+  assert.equal(first.limited, true);
+  const last = await search(first.next);
+  assert.equal(last.limited, false);
+  assert.equal(last.matches.length, 1);
+  assert.equal(last.matches[0].line, 1001);
+  assert.equal(last.matches[0].column, 3);
+  await assert.rejects(search(first.next, "c"), { i18nKey: "code_editor.conflict" });
+  await assert.rejects(editor.search(owner, "b", "content", { cursor: first.next }), {
+    i18nKey: "code_editor.invalid_path"
+  });
+  await editor.save(owner, { ...(await editor.read(owner, "large.txt")), content: "B" });
+  await assert.rejects(search(first.next), { i18nKey: "code_editor.conflict" });
+});
 test("sync returns only requested editable content and refuses stale toolbar replacements", async t => {
   const { editor, root } = await fixture(t);
   const source = path.join(root, "deployed");

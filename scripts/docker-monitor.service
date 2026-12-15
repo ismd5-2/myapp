@@ -1,0 +1,18 @@
+[Unit]
+Description=Collect local Docker measurements
+After=docker.service
+ConditionFileIsExecutable=/usr/bin/docker
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 -I /www/server/app-update/docker-monitor.py collect /www/backup/app-updates/docker-monitor
+TimeoutStartSec=25s
+Nice=12
+MemoryMax=192M
+CPUQuota=25%
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/www/backup/app-updates/docker-monitor

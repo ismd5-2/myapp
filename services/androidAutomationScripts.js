@@ -148,7 +148,7 @@ async function save(req, payload) {
         versions: { $each: [{ number: expected + 1, digest: hash, workflow, author, createdAt: now }], $slice: -20 }
       }
     },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
   if (!updated) throw new AppError(409, "android_agent.invalid");
   catalogChanged();
@@ -162,7 +162,7 @@ async function setEnabled(req, id, expectedRevision, enabled) {
   const result = await Script.findOneAndUpdate(
     { _id: id, revision: expectedRevision },
     { $set: { enabled, updatedBy: req.user._id } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
   if (!result) throw new AppError(409, "android_agent.invalid");
   catalogChanged();

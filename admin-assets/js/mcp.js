@@ -276,7 +276,8 @@ window.renderMcp = (panel, active) => {
         task_status: "check-square",
         task_watchlist: "element-11",
         system_health: "pulse",
-        system_version: "code"
+        system_version: "code",
+        notifyvn_send: "notification"
       };
       label.append(icon(glyphs[tool]), text);
       group.append(control, label);
@@ -419,6 +420,7 @@ window.renderMcp = (panel, active) => {
       code.style.overflowWrap = "anywhere";
       return code;
     }
+    const sending = client.tool === "notifyvn_send";
     const config = tab("connection");
     if (!data.endpoint || client.originChanged) config.append(note("originChanged"));
     else {
@@ -431,6 +433,10 @@ window.renderMcp = (panel, active) => {
         code_challenge_method: "S256"
       };
       const example = { name: client.tool, arguments: client.taskId ? { taskId: client.taskId } : {} };
+      if (sending) {
+        example.arguments = { eventId: "example-1", message: t("exampleMessage") };
+        config.append(note("notifyvn_sendHint"));
+      }
       const configBlock = (key, value) => {
         const heading = box(row + " mb-2");
         heading.append(
@@ -448,7 +454,7 @@ window.renderMcp = (panel, active) => {
         configBlock("exampleCall", example)
       );
     }
-    if (data.canManage) {
+    if (data.canManage && !sending) {
       const preview = tab("preview");
       if (canPreview(client)) {
         const result = box("mt-4");
@@ -735,10 +741,12 @@ window.renderMcp = (panel, active) => {
         identity(client),
         line("expires", date(expiresAt))
       );
+      const sending = client.tool === "notifyvn_send";
+      if (sending) card.append(note("notifyvn_sendHint"));
       const decide = accept =>
         act({
           secure: accept,
-          confirm: accept ? "confirmApprove" : null,
+          confirm: accept ? (sending ? "confirmSend" : "confirmApprove") : null,
           perform: async () => {
             const { redirect } = await request("/consent/decide", "POST", { request: handle, accept });
             if (!live()) return;
@@ -758,7 +766,7 @@ window.renderMcp = (panel, active) => {
       const actions = box("d-flex flex-wrap gap-3");
       actions.append(
         button("decline", "light-danger", () => decide(false)),
-        button("approve", "primary", () => decide(true))
+        button(sending ? "approveSend" : "approve", "primary", () => decide(true))
       );
       card.append(actions);
       review.replaceChildren(card);

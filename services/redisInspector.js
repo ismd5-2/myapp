@@ -427,7 +427,7 @@ async function apply(req, id, input) {
       expiresAt: { $gt: new Date() }
     },
     { $set: { usedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!record) throw new AppError(409, "errors.validation");
   const keys = [plan.key];

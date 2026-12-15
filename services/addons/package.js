@@ -414,6 +414,49 @@ async function inspect(buffer) {
     archive: buffer
   };
 }
+// The archive has already passed inspect(). Require an exact match with its
+// validated file set without compressing and inspecting the same bytes again.
+async function verifyDirectory(directory, files) {
+  const fs = require("node:fs/promises");
+  const { O_RDONLY, O_NOFOLLOW } = require("node:fs").constants;
+  const path = require("node:path");
+  const mismatch = () => new AppError(503, "addons.package_mismatch");
+  const pending = new Set(files.keys());
+  const directories = new Set();
+  for (const name of pending) {
+    for (let i = name.indexOf("/"); i !== -1; i = name.indexOf("/", i + 1)) directories.add(name.slice(0, i));
+  }
+  async function visit(base, prefix) {
+    if (!(await fs.lstat(base)).isDirectory()) throw mismatch();
+    for (const entry of await fs.readdir(base, { withFileTypes: true })) {
+      if (!prefix && entry.name === ".archive.zip" && entry.isFile()) continue;
+      const name = prefix + entry.name;
+      const absolute = path.join(base, entry.name);
+      if (entry.isDirectory() && directories.has(name)) {
+        await visit(absolute, name + "/");
+        continue;
+      }
+      if (!entry.isFile() || !pending.delete(name)) throw mismatch();
+      const expected = files.get(name);
+      const file = await fs.open(absolute, O_RDONLY | O_NOFOLLOW);
+      try {
+        // One extra byte detects appended data and bounds reads on a corrupt replica.
+        const actual = Buffer.allocUnsafe(expected.length + 1);
+        let offset = 0;
+        while (offset < actual.length) {
+          const { bytesRead } = await file.read(actual, offset, actual.length - offset);
+          if (!bytesRead) break;
+          offset += bytesRead;
+        }
+        if (offset !== expected.length || !actual.subarray(0, offset).equals(expected)) throw mismatch();
+      } finally {
+        await file.close();
+      }
+    }
+  }
+  await visit(directory, "");
+  if (pending.size) throw mismatch();
+}
 async function archiveDirectory(directory) {
   const fs = require("node:fs/promises");
   const path = require("node:path");
@@ -456,6 +499,7 @@ module.exports = {
   settings,
   decode,
   inspect,
+  verifyDirectory,
   archiveDirectory,
   workerCapabilityScan
 };

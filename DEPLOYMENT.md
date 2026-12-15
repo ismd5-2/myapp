@@ -1,8 +1,38 @@
-## MCP Server · 1.114.0 · 15/12/2026
+## MCP Server · 1.121.0 · 16/12/2026
 
-Cập nhật đồng bộ API, giao diện Admin và bản dịch. Không đổi Compose, cổng, khóa, biến môi trường hoặc chỉ mục. Các trường mới trong đăng ký MCP là tùy chọn với dữ liệu cũ. Đăng ký cũ giữ hạn mức 30 lượt mỗi 60 giây, trạng thái máy chủ và phạm vi đã cấp. Kiểm tra metadata OAuth công bố bốn phạm vi, đối chiếu SHA và quyền theo [hướng dẫn MCP](docs/MCP_SERVER.md).
+Cập nhật đồng bộ API, giao diện Admin và bản dịch. Không đổi Compose, cổng, khóa, biến môi trường hoặc chỉ mục. Các trường mới trong đăng ký MCP là tùy chọn với dữ liệu cũ. Đăng ký cũ giữ hạn mức 30 lượt mỗi 60 giây, trạng thái máy chủ và phạm vi đã cấp. Kiểm tra metadata OAuth công bố năm phạm vi, đối chiếu SHA và quyền theo [hướng dẫn MCP](docs/MCP_SERVER.md).
 
 Trước khi quay lui về bản chưa hỗ trợ tạm dừng và hạn mức riêng, dùng **Ngắt toàn bộ** và xác minh kết nối cũ bị từ chối. Giữ MCP tắt cho tới khi đã xử lý các đăng ký mà bản cũ không hiểu. Không dùng bản cũ để mở lại một ứng dụng đang tạm dừng hoặc cần hạn mức thấp hơn.
+
+## Docker · Kiểm kê Fleet và tài nguyên · 1.120.0 · 16/12/2026
+
+Đồng bộ ứng dụng, Worker và helper máy chính cùng bản. Nâng helper máy phụ theo quy trình Fleet đã duyệt rồi kiểm tra lại máy. Agent cũ không có ảnh chụp. Không yêu cầu thêm quyền Docker. Đối chiếu lịch dọn image đã cài riêng và bảo toàn bản phục hồi trước mọi thao tác. Không tự cài công cụ dọn hoặc áp dụng chính sách crawler. Khi quay lui, đưa ứng dụng và helper về bản tương thích, giữ dữ liệu. Xem [hướng dẫn và điều kiện dừng](docs/DOCKER_ADMIN_OPERATIONS.md).
+
+## DB9 · Tác vụ thay đổi dữ liệu · 1.119.0 · 15/12/2026
+
+Cần replica set có giao dịch và ít nhất một worker CoreJob chạy cùng bản với web. Trước khi mở quyền, kiểm tra hàng đợi, khả năng ghi audit và chỉ mục TTL của `databasejobs` cùng `databasedocumentrevisions`. Kiểm tra dung lượng lưu trước mỗi lô lớn. Tác vụ và bản dự phòng được giữ 30 ngày. Phương án thực thi có hiệu lực 24 giờ.
+
+Khi quay lui ứng dụng, dừng nhận yêu cầu ghi, tạm dừng tác vụ và đối chiếu ID với kết quả từng lô. Dùng bản DB9 để lập phương án hoàn tác nếu cần. Đợi worker nhả quyền xử lý trước khi đổi phiên bản và chặn Explorer cũ đọc kho tác vụ. Không xóa hàng đợi, mốc hoặc bản dự phòng khi còn việc chưa xử lý. Xem [quy trình DB9](docs/DATABASE_EXPLORER_DB9.md).
+
+## DB8 · Mẫu cấu trúc và thống kê chỉ mục · 1.118.0 · 15/12/2026
+
+Không cần thêm dịch vụ hoặc cổng. Kiểm tra hai collection nội bộ `databaseprofilesamples` và `databaseindexsamples` có chỉ mục TTL trên `expiresAt`. Hệ thống thu bộ đếm theo giờ cho tối đa 64 collection vừa mở ở Advisor trong 30 ngày gần nhất. Cần quyền MongoDB đọc `$indexStats` và `$collStats` để có đủ bộ đếm và dung lượng. Không nâng quyền ứng dụng chỉ để bỏ cảnh báo thiếu thống kê. Khi chuyển máy, bắt đầu khoảng quan sát mới cho từng nút. [Chi tiết DB8](docs/DATABASE_EXPLORER_DB8.md).
+
+## Đối chiếu Deploy Production · 1.116.2 · 15/12/2026
+
+Trong Trung tâm tác vụ, mở chi tiết và đối chiếu ID kho, lượt chạy, lần thử và SHA. Sau 5 phút không có tiến trình mới, bộ đồng bộ tra lại từng lần thử trên GitHub và đọc biên nhận tương ứng trên VPS. Việc kiểm tra chạy cả sau khi khởi động lại, không yêu cầu cài timer. Nếu chưa xác nhận được kết quả, hệ thống giữ tác vụ để kiểm tra lại. Không hủy workflow hoặc gỡ khóa chỉ vì thiếu nhịp. Nếu Fleet yêu cầu khôi phục, dùng quy trình trong [AWS Source Release](docs/AWS_SOURCE_RELEASE.md).
+
+## Docker Admin · 1.116.1 · 15/12/2026
+
+Xem [hướng dẫn vận hành Docker](docs/DOCKER_ADMIN_OPERATIONS.md) để đồng bộ agent, kiểm tra dịch vụ sau Start hoặc Restart, cài bộ thu lịch sử, đối chiếu 502/503 và hoàn tác. Timer và cảnh báo mặc định tắt. Xác minh trên đúng máy trước khi bật từng chức năng.
+
+## NotifyVN và Firebase Cloud Messaging · 1.115.0 · 15/12/2026
+
+Kênh FCM là tùy chọn và mặc định tắt. Giữ nguyên Compose, TLS, cổng và quy trình cấp khóa. Với SSE, proxy phải giữ kết nối, cho phép tiêu đề X-API-Key và không đệm luồng sự kiện. Với FCM, cho phép máy chủ kết nối HTTPS đi tới oauth2.googleapis.com và fcm.googleapis.com. Đồng bộ đồng hồ, duy trì khóa mã hóa hiện tại và sao lưu an toàn kho khóa khi chuyển VPS. Các thông tin xác thực dùng AES-256-GCM qua secretCrypto và được đưa vào kiểm kê xoay khóa. Đảm bảo chỉ mục duy nhất có điều kiện trên apikeys.fcm.tokenHash và TTL 30 ngày trên notifyvnfcmlogs.at được tạo trong quy trình tạo chỉ mục của hệ thống.
+
+Trong Admin Dashboard → API & Tích hợp → Firebase Cloud Messaging, dùng secrets.read để xem và secrets.write cùng xác minh quản trị gần đây để thay đổi. Thêm ứng dụng Android com.ismd5.notifyvn vào dự án Firebase và bật Firebase Cloud Messaging API. Chọn google-services.json và tệp JSON của tài khoản dịch vụ chỉ có quyền gửi FCM trong cùng dự án. Không đưa khóa vào Git, APK hay nhật ký. Lưu cấu hình tắt gửi cho tới khi kiểm tra kết nối thành công và bật lại. Kiểm tra gọi OAuth và xác thực yêu cầu gửi bằng validate_only. Chỉ thao tác Gửi thử mới kiểm tra một điện thoại cụ thể. Khi chưa có Firebase, bỏ qua các bước này và dùng SSE.
+
+Cài [NotifyVN](android/notifyvn/README.md#quangit), mỗi máy một khóa notifyvn.read, bật nhận tin nền trên máy và đối chiếu đăng ký. Dùng Gửi thử rồi kiểm tra lịch sử đọc, tiếp theo gửi qua API hoặc MCP để kiểm tra chống trùng. Không dùng dữ liệu thật trong thử nghiệm. Nếu chuyển dự án, kiểm tra đăng ký lại trên điện thoại. Khi có sự cố, tắt FCM, thu hồi khóa dịch vụ cũ tại Google nếu cần và duy trì SSE. Thu hồi khóa API riêng của máy khi mất thiết bị. Quay về bản trước sẽ không gửi FCM. Không xóa bí mật cần cho khôi phục.
 
 ## CI/CD và kiểm tra khôi phục GHCR · 1.112.2 · 15/12/2026
 

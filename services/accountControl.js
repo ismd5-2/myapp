@@ -116,7 +116,7 @@ async function update(userId, input, actorId = null) {
 
   if (!Object.keys(set).length) throw new AppError(400, "errors.validation");
 
-  const updated = await User.findByIdAndUpdate(userId, { $set: set }, { new: true });
+  const updated = await User.findByIdAndUpdate(userId, { $set: set }, { returnDocument: "after" });
   userService.remove(String(userId));
   if (shouldRevoke) await revokeSessions(userId);
   else if (input.forcePasswordChange === true) require("./realtime").invalidateUserSessions(String(userId));

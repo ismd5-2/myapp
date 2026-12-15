@@ -58,7 +58,7 @@ async function authenticate(digest, origin) {
     .select("+grant +binding")
     .lean();
 }
-async function sdk(req, origin, actor, client, signal) {
+async function sdk(req, origin, actor, client, signal, beforeSend) {
   // Keep the SDK and its dependency tree out of normal page startup.
   const {
     McpServer,
@@ -78,7 +78,7 @@ async function sdk(req, origin, actor, client, signal) {
       { name: "ismd5-mcp", version },
       { capabilities: { tools: { listChanged: false } }, logger: {} }
     );
-    catalog.register(server, actor.user, client);
+    catalog.register(server, actor.user, client, beforeSend);
     return server;
   };
   let close;
@@ -168,7 +168,14 @@ async function dispatch(req, origin, signal) {
       return error(403, "forbidden");
     }
     if (signal.aborted) return error(503, "timeout");
-    return sdk(req, origin, actor, client, signal);
+    return sdk(req, origin, actor, client, signal, async () => {
+      if (signal.aborted || method !== "tools/call" || client.tool !== "notifyvn_send") return false;
+      await record("admit", "notifyvn_send");
+      const fresh = await authenticate(digest, origin);
+      return Boolean(
+        fresh && fresh._id === client._id && (await access.principal(fresh, fresh.grant)) && !signal.aborted
+      );
+    });
   }
   let result;
   try {

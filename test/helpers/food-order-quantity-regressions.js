@@ -280,7 +280,7 @@ module.exports = async ({ api, authorized, guest, actor, moderator, regular, eve
     const original = await Notification.findOneAndUpdate(
       { dedupeKey: key },
       { $set: { readAt: new Date() } },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     const again = await originalCreate({ userId: second._id, dedupeKey: key });
     assert.equal(again.read, true);

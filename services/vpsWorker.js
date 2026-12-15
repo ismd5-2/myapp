@@ -90,7 +90,7 @@ async function claim() {
         $set: { leaseOwner: workerId, leaseUntil: new Date(Date.now() + LEASE_MS), lastWorkerAt: now },
         $inc: { fence: 1 }
       },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
   if (!lock) return null;
   const occupied = await Operation.distinct("node", { node: { $ne: null }, state: { $in: ["queued", "running"] } });
@@ -118,7 +118,7 @@ async function claim() {
       $set: { state: "running", workerId, nextAttemptAt: null, leaseUntil: new Date(Date.now() + LEASE_MS) },
       $inc: { attempt: 1 }
     },
-    { new: true, sort: { _id: 1 } }
+    { returnDocument: "after", sort: { _id: 1 } }
   )
     .lean()
     .catch(cause => {
@@ -706,8 +706,10 @@ async function runClaim({ job, fence }) {
     if (job.action === "remove") return removeSteps(step);
     if (job.action === "inspect") {
       if (step === "connection" || step === "inventory") {
-        const info = await call("inspect");
-        await saveNode({ observed: { ...node.observed, identity: info }, lastSeenAt: new Date() });
+        const info = await call("inspect", step === "inventory" ? { dockerView: true } : {});
+        const extra = step === "inventory" ? { dockerView: require("./dockerFleetView").parsePeer(info, node) } : {};
+        delete info.dockerView;
+        await saveNode({ ...extra, observed: { ...node.observed, identity: info }, lastSeenAt: new Date() });
         return;
       }
       if (step === "dependencies") {

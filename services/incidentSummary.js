@@ -14,6 +14,15 @@ function incidentSummary(title, sample, t) {
   const parts = [];
   const status = sample.statusCode;
   const httpStatus = Number.isInteger(status) && status >= 100 && status <= 599;
+  if (typeof title === "string" && /^docker_watch\.(agent|oom|unhealthy|exit|restarts)$/.test(title)) {
+    const reason = translated(t, title);
+    if (reason) parts.push(reason);
+    if (
+      typeof sample.path === "string" &&
+      /^docker\/[A-Za-z0-9][A-Za-z0-9_.-]{0,62}\/[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/.test(sample.path)
+    )
+      parts.push(sample.path.slice(7));
+  }
   if (title === "request.rejected" || title === "request.failed") {
     const reasonKey = sample.key;
     let reason = "";

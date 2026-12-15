@@ -116,7 +116,134 @@ test("a newer deploy host phase advances the projection even when the GitHub tim
   );
 });
 
+function mockAttemptQuery(t, rows) {
+  return t.mock.method(require("../../models/SystemTask"), "find", filter => {
+    assert.equal(filter.sourceNamespace, "updates");
+    assert.deepEqual(filter.isTerminal, { $ne: true });
+    assert.equal(filter.archivedAt, null);
+    assert.ok(Date.now() - filter.$and[0].$or[1].heartbeatAt.$lte.getTime() >= 300000);
+    return {
+      select() {
+        return this;
+      },
+      sort() {
+        return this;
+      },
+      limit(n) {
+        this.count = n;
+        return this;
+      },
+      maxTimeMS() {
+        return this;
+      },
+      async lean() {
+        return rows
+          .filter(row => row.sourceId > filter.sourceId.$gt && !filter.sourceId.$nin.includes(row.sourceId))
+          .slice(0, this.count);
+      }
+    };
+  });
+}
+
+test("deploy reconciliation restores a missed attempt from its own receipt even after multiple reruns", async t => {
+  const adapter = require("../../services/tasks/adapters/updates");
+  const updates = require("../../services/systemUpdates");
+  const ci = require("../../services/ciEconomy");
+  const source = { repository: "fixture/app", repositoryId: 741, generation: "a".repeat(64) };
+  const sha = "c".repeat(40);
+  const at = "2026-12-15T03:01:28Z";
+  const prior = {
+    ...source,
+    runId: 321,
+    attempt: 2,
+    sha,
+    source: "auto",
+    status: "completed",
+    conclusion: "failure",
+    updatedAt: at,
+    host: { sha, phase: "deployment_failed", reason: "docker_backup_phase_failed", observedAt: "2026-12-15T03:01:24Z" }
+  };
+  const latest = { ...prior, attempt: 4, status: "in_progress", conclusion: null, host: null };
+  t.mock.method(updates, "readProduction", async () => ({ ...source, runs: [latest] }));
+  t.mock.method(updates, "run", async () => ({ source }));
+  const rows = [{ sourceId: "741:321:2", kind: "update.deploy.auto", metadata: { sha } }];
+  mockAttemptQuery(t, rows);
+  const exact = t.mock.method(ci, "exactRun", async (id, attempt, read, repo) => {
+    assert.deepEqual([repo, id, attempt], [741, 321, 2]);
+    return {
+      ...source,
+      id,
+      attempt,
+      status: "completed",
+      path: ".github/workflows/deploy.yml",
+      updatedAt: at,
+      conclusion: "failure",
+      deployment: prior
+    };
+  });
+  const page = await adapter.scan({ mode: "recent" });
+  assert.equal(page.items.length, 1);
+  const result = page.items[0];
+  assert.equal(result.sourceId, rows[0].sourceId);
+  assert.equal(result.status, "failed");
+  assert.equal(result.finishedAt, at);
+  assert.equal(result.errorCode, "docker_backup_phase_failed");
+  assert.ok(projector.normalizeObservation("updates", result).isTerminal);
+  assert.equal((await adapter.get("741:321:4")).status, "running");
+  assert.equal((await adapter.get("741:321:2")).status, "failed");
+  assert.equal(await adapter.get("742:321:2"), null);
+  assert.equal(exact.mock.callCount(), 2);
+});
+
+test("stale deploy lookups are bounded and never close a live, unavailable or mismatched attempt", async t => {
+  const adapter = require("../../services/tasks/adapters/updates");
+  const updates = require("../../services/systemUpdates");
+  const ci = require("../../services/ciEconomy");
+  const source = { repository: "fixture/app", repositoryId: 963, generation: "a".repeat(64) };
+  const sha = "b".repeat(40);
+  const rows = [1, 2, 3, 4, 5, 6, 7, 8].map(attempt => ({
+    sourceId: "963:789:" + attempt,
+    kind: "update.deploy.manual",
+    metadata: { sha }
+  }));
+  t.mock.method(updates, "readProduction", async () => ({ ...source, runs: [] }));
+  t.mock.method(updates, "run", async () => ({ source }));
+  mockAttemptQuery(t, rows);
+  const lookup = t.mock.method(ci, "exactRun", async (id, attempt) => {
+    if (attempt === 1) return null;
+    if (attempt === 2) throw Error("github_unavailable");
+    const run = {
+      ...source,
+      id,
+      attempt,
+      status: "completed",
+      updatedAt: "2026-12-15T03:01:28Z",
+      conclusion: "failure",
+      path: ".github/workflows/deploy.yml"
+    };
+    const deployment = { ...run, runId: id, source: "admin", sha };
+    if (attempt === 3) run.status = "in_progress";
+    if (attempt === 4) deployment.sha = "c".repeat(40);
+    if (attempt === 5) deployment.attempt = 7;
+    if (attempt === 6) run.generation = "d".repeat(64);
+    if (attempt === 7) run.path = ".github/workflows/ci.yml";
+    if (attempt === 8) deployment.repositoryId = 964;
+    return { ...run, deployment };
+  });
+  let cursor = "";
+  for (let i = 0; i < 4; i++) {
+    const page = await adapter.scan({ mode: "recent", cursor });
+    assert.equal(page.available, true);
+    assert.deepEqual(page.items, []);
+    assert.equal(page.done, i === 3);
+    cursor = page.nextCursor;
+  }
+  await adapter.scan({ mode: "recent" });
+  assert.equal(lookup.mock.callCount(), 8);
+});
+
 test("routine release checks are observed without projecting completed Task Center rows", async t => {
+  mockAttemptQuery(t, []);
   const adapter = require("../../services/tasks/adapters/updates");
   const updates = require("../../services/systemUpdates");
   const source = { repository: "fixture/app", repositoryId: 78102345, generation: "a".repeat(64) };

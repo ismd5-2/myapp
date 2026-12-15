@@ -288,7 +288,7 @@ async function cancel(req, batchId, revision) {
   const row = await Batch.findOneAndUpdate(
     { _id: batchId, createdBy: req.user._id, revision, cancelled: false },
     { $set: { cancelled: true, "jobs.$[job].state": "cancelled" }, $inc: { revision: 1 } },
-    { new: true, arrayFilters: [{ "job.state": { $in: ["queued", "waiting"] } }] }
+    { returnDocument: "after", arrayFilters: [{ "job.state": { $in: ["queued", "waiting"] } }] }
   ).lean();
   if (!row) fail(409);
   for (const entry of running.values()) if (entry.batchId === batchId) entry.controller.abort();
@@ -493,7 +493,7 @@ async function claimJob(row, candidate) {
         "jobs.$.reason": ""
       }
     },
-    { new: true }
+    { returnDocument: "after" }
   )
     .select("+session +jobs.runToken")
     .lean();

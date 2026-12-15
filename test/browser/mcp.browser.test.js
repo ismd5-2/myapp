@@ -60,6 +60,8 @@ test(
         await approve(token);
         const page = await context.newPage();
         page.setDefaultTimeout(12000);
+        // Keep the fixture's requests (including the OAuth callback) under page interception.
+        await page.setBypassServiceWorker(true);
         await page.setRequestInterception(true);
         page.on("request", req => {
           if (req.url().startsWith(redirect + "?"))
@@ -93,7 +95,32 @@ test(
           {},
           sel
         );
-        await p.click(sel);
+        await p.locator(sel).click();
+      }
+      async function activateWithKeyboard(p, sel) {
+        await p.waitForSelector(sel, { visible: true });
+        await p.focus(sel);
+        await p.waitForFunction(s => document.activeElement?.matches(s) && !document.activeElement.disabled, {}, sel);
+        await p.keyboard.press("Enter");
+      }
+      async function register(p, viaKeyboard = false) {
+        const submit = selector("register");
+        // Moving focus off the textarea dismisses the counter before measuring the button.
+        await p.focus(submit);
+        assert.deepEqual(
+          await p.$eval(submit, button => Array.from(button.form.querySelectorAll(":invalid"), field => field.name)),
+          []
+        );
+        const [response] = await Promise.all([
+          p.waitForResponse(r => r.request().method() === "POST" && r.url() === base + "/api/admin/core/mcp/clients"),
+          viaKeyboard ? activateWithKeyboard(p, submit) : press(p, submit)
+        ]);
+        assert.equal(response.status(), 201, "MCP registration failed");
+        const { data } = await response.json();
+        assert.match(data.id, /^mcpc_[\w-]{43}$/);
+        const card = '[data-mcp-client="' + data.id + '"]';
+        await p.waitForSelector(card, { visible: true });
+        return card;
       }
       const click = key => press(page, selector(key));
       async function confirm(p = page, expected) {
@@ -149,8 +176,7 @@ test(
       await page.click('label[for="mcp-system_health"]');
       assert.equal(await page.$eval("#mcp-taskId", el => el.disabled), true);
       await layout(page, "registration");
-      await click("register");
-      await page.waitForSelector("[data-mcp-client]");
+      await register(page);
       assert.equal(await page.$("[data-mcp-client] h4 b"), null);
       assert.equal(await Client.countDocuments(), 1);
       await click("enable");
@@ -293,7 +319,7 @@ test(
       assert.equal(await viewer.$(selector("new")), null);
       assert.equal(await viewer.$(selector("enable")), null);
       await layout(viewer, "viewer");
-      const en = await open(["mcp.write", "system.write"], "en", "watch");
+      const en = await open(["mcp.write", "system.write", "notifications.write"], "en", "watch");
       const target = await User.findOne({ username: "mcp_watch" });
       const selected = [];
       for (let i = 0; i < 2; i++) {
@@ -333,8 +359,8 @@ test(
         node.dispatchEvent(new Event("input", { bubbles: true }));
       });
       await layout(en, "watchlist form");
-      await press(en, selector("register"));
-      await en.waitForSelector("[data-mcp-client]");
+      // Deliver the action to the focused control even while the responsive drawer moves.
+      await register(en, true);
       const group = await Client.findOne({ owner: target._id }).lean();
       assert.equal(group.perMinute, 5);
       assert.deepEqual(group.taskIds.map(String), selected);
@@ -358,9 +384,23 @@ test(
       );
       assert.doesNotMatch(JSON.stringify(preview), /PRIVATE_|sourceId|actor/);
       await layout(en, "watchlist preview");
-      await press(en, selector("clear"));
+      await activateWithKeyboard(en, selector("clear"));
+      await en.waitForSelector("[data-mcp-preview]", { hidden: true });
       assert.equal(await en.$("[data-mcp-preview]"), null);
       assert.equal((await Client.findById(group._id).select("+grant").lean()).grant, undefined);
+      await press(en, selector("close"));
+      await press(en, selector("new"));
+      assert.equal(await en.$$eval('input[name="tool"]', controls => controls.length), 5);
+      await en.type("#mcp-name", "Inbox app");
+      await en.type("#mcp-redirectUri", redirect);
+      await press(en, 'label[for="mcp-notifyvn_send"]');
+      const sender = await register(en);
+      await press(en, sender + " " + selector("details"));
+      await en.waitForSelector("#mcp-pane-connection", { visible: true });
+      assert.equal(await en.$("#mcp-tab-preview"), null);
+      assert.equal(await en.$(selector("runPreview")), null);
+      const example = await en.$$eval("#mcp-pane-connection pre", blocks => blocks[1].textContent);
+      assert.equal(JSON.parse(example).name, "notifyvn_send");
       assert.deepEqual(errors, []);
     } finally {
       await browser?.close();

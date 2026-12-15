@@ -79,6 +79,8 @@ const definitions = {
   "admin.docker-builds": ["operations", "docker.deploy"],
   "admin.tracing-alerts": ["operations", "system.read"],
   "admin.database-documents": ["operations", "database.documents.read"],
+  "admin.database-profile": ["operations", "database.documents.read"],
+  "admin.database-batch": ["operations", "database.documents.read"],
   "account.food-order-top-products": ["account", null],
   "account.qr-scan-daily": ["account", null],
   "account.qr-scan-history": ["account", null],
@@ -143,6 +145,8 @@ const definitions = {
   "admin.android-notification-history": ["operations", "android.read"],
   "admin.android-devices": ["operations", "android.read"],
   "admin.android-command-history": ["operations", "android.read"],
+  "admin.fcm-devices": ["operations", "secrets.read"],
+  "admin.fcm-logs": ["operations", "secrets.read"],
   "admin.core-roles": ["operations", "permissions.read"],
   "admin.core-modules": ["operations", "modules.read"],
   "admin.core-migrations": ["operations", "migrations.read"],
@@ -254,7 +258,7 @@ async function update(input, { session = null, afterCommit } = {}) {
         $set: { value, type: "object", public: false, description: "DataTables display settings" },
         $inc: { revision: 1 }
       },
-      { new: true, upsert: before.revision === 0, runValidators: true, session }
+      { returnDocument: "after", upsert: before.revision === 0, runValidators: true, session }
     ).lean();
   } catch (error) {
     if (error?.code === 11000) throw conflict();

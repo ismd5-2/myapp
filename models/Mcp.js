@@ -39,7 +39,11 @@ const client = new Schema(
     name: { type: String, required: true, maxlength: 64 },
     origin: { type: String, required: true },
     redirectUri: { type: String, required: true, maxlength: 512 },
-    tool: { type: String, enum: ["task_status", "system_health", "task_watchlist", "system_version"], required: true },
+    tool: {
+      type: String,
+      enum: ["task_status", "system_health", "task_watchlist", "system_version", "notifyvn_send"],
+      required: true
+    },
     taskId: id,
     taskIds: { type: [id], default: undefined },
     paused: { type: Boolean, default: false },

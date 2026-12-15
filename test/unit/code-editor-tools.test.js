@@ -5,7 +5,9 @@ const fs = require("node:fs/promises"),
   os = require("node:os"),
   path = require("node:path"),
   http = require("node:http");
-const { spawn } = require("node:child_process");
+const { spawn, execFileSync } = require("node:child_process");
+const { PHP_BIN, phpAvailable, skipMessage } = require("../helpers/php");
+const policy = require("../../services/adminEditorPolicy");
 const { createService } = require("../../services/codeEditor");
 test("tools snapshot excludes metadata; importing checks revisions, paths and retains history", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "editor-tools-files-"));
@@ -153,6 +155,97 @@ test(
   }
 );
 
+test("Admin starts with all saved text files above the delegated count, file, total and transport limits", async t => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "editor-start-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const api = createService(dir);
+  const owner = "d".repeat(24);
+  const folder = path.join(dir, owner);
+  await fs.mkdir(folder);
+  for (let i = 0; i <= 1000; i++) await fs.writeFile(path.join(folder, i + ".js"), "// ok");
+  await assert.rejects(api.toolSnapshot(owner), { statusCode: 413, i18nKey: "code_editor.tools_snapshot_limit" });
+  await fs.writeFile(path.join(folder, "large.js"), "x".repeat(16 * 1024 * 1024));
+  const { files, hashes } = await policy.run({ role: "admin" }, () => api.toolSnapshot(owner));
+  assert.equal(files.length, 1002);
+  assert.equal(Object.keys(hashes).length, files.length);
+  assert.equal(Buffer.byteLength(files.find(f => f.path === "large.js").base64, "base64"), 16 * 1024 * 1024);
+  const input = JSON.stringify({ files, unlimited: true });
+  assert.ok(input.length > 20 * 1024 * 1024);
+  const updates = require("../../services/systemUpdates");
+  const command = "editor-tools " + owner + " start";
+  const before = process.env.UPDATE_SSH_ENABLED;
+  process.env.UPDATE_SSH_ENABLED = "false";
+  t.after(() => {
+    if (before === undefined) delete process.env.UPDATE_SSH_ENABLED;
+    else process.env.UPDATE_SSH_ENABLED = before;
+  });
+  await assert.rejects(updates.run(command, input), { i18nKey: "code_editor.tools_snapshot_limit" });
+  await policy.run({ role: "admin" }, async () => {
+    // The complete input reaches the disabled transport. Other commands keep their limits.
+    await assert.rejects(updates.run(command, input), { i18nKey: "errors.service_unavailable" });
+    await assert.rejects(updates.run("editor-tools " + owner + " input", input), { i18nKey: "errors.validation" });
+  });
+});
+
+test("start and debug use the verified role even when the client supplies unlimited", async t => {
+  const editor = require("../../services/codeEditor");
+  const tools = require("../../services/codeEditorTools");
+  const updates = require("../../services/systemUpdates");
+  const owner = "e".repeat(24);
+  t.after(() => tools.unwatch(owner));
+  let saved, submitted;
+  const hashes = { "a.js": "a".repeat(64) };
+  t.mock.method(editor, "toolState", async (_, value) => (saved = value ?? saved));
+  t.mock.method(editor, "toolSnapshot", async () => ({
+    baseSha: "a".repeat(40),
+    files: [{ path: "a.js", base64: "" }],
+    hashes
+  }));
+  t.mock.method(updates, "run", async (command, body) => {
+    if (!command.endsWith(" state")) submitted = JSON.parse(body);
+    return { ok: true, sequence: 0 };
+  });
+  for (const role of ["user", "admin"]) {
+    saved = {};
+    await policy.run({ role }, async () => {
+      for (const action of ["start", "debug"]) {
+        await tools.action(owner, { action, unlimited: role !== "admin" });
+        assert.equal(submitted.unlimited, role === "admin");
+        assert.equal(submitted.hashes, undefined);
+        assert.deepEqual(saved.hashes, hashes);
+      }
+    });
+    tools.unwatch(owner);
+  }
+});
+
+test("host checks delegated quotas and validates every Admin file", { skip: !phpAvailable && skipMessage }, () => {
+  const script = `
+    require 'scripts/code-editor-tools.php';
+    function denied($files, $flag, $expected) {
+        try { editorToolsFiles(['files' => $files, 'unlimited' => $flag]); }
+        catch (RuntimeException $e) { if ($e->getMessage() === $expected) return; throw $e; }
+        throw new RuntimeException('expected rejection');
+    }
+    $many = [];
+    for ($i = 0; $i <= 1000; $i++) $many[] = ['path' => "$i.js", 'base64' => ''];
+    $large = [['path' => 'large.js', 'base64' => base64_encode(str_repeat('x', 2097153))]];
+    $total = array_slice($many, 0, 7);
+    $block = base64_encode(str_repeat('x', 2097152));
+    foreach ($total as $i => $file) $total[$i]['base64'] = $block;
+    foreach ([$many, $large, $total] as $files) {
+        denied($files, false, 'tools_snapshot_limit');
+        denied($files, 'true', 'tools_snapshot_limit');
+        if (editorToolsFiles(['files' => $files, 'unlimited' => true]) !== $files) exit(1);
+    }
+    denied([$many[0], $many[0]], true, 'publish_path');
+    denied([['path' => '../escape.js', 'base64' => '']], true, 'publish_path');
+    denied([['path' => 'bad.js', 'base64' => '!']], true, 'invalid_input');
+    denied([['path' => 'binary.js', 'base64' => 'AA==']], true, 'invalid_input');
+  `;
+  execFileSync(PHP_BIN, ["-r", script], { cwd: path.resolve(__dirname, "../..") });
+});
+
 test("forced tools allowlist accepts only generated IDs and fixed actions", () => {
   const updates = require("../../services/systemUpdates");
   assert.equal(updates.allowed("editor-tools " + "a".repeat(24) + " start"), true);
@@ -170,6 +263,9 @@ test("forced tools allowlist accepts only generated IDs and fixed actions", () =
 test("host tools failures are localized without exposing command contents", () => {
   const { hostFailure } = require("../../services/systemUpdates");
   const command = "editor-tools " + "a".repeat(24) + " debug";
+  const start = "editor-tools " + "a".repeat(24) + " start";
+  assert.equal(hostFailure(start, "tools_snapshot_limit").i18nKey, "code_editor.tools_snapshot_limit");
+  assert.equal(hostFailure(start, "tools_start_failed").i18nKey, "code_editor.tools_start_failed");
   assert.equal(hostFailure(command, "publish_busy").statusCode, 409);
   assert.equal(hostFailure(command, "ENOENT private expression").i18nKey, "code_editor.tools_command_failed");
   assert.equal(hostFailure(command, "publish_stale").i18nKey, "code_editor.publish_stale");

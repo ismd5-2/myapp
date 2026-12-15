@@ -36,7 +36,66 @@
       return false;
     }
   }
-  window.LayoutStudioProfessional = { createHistory, validUrl };
+  function createAutosave(available, write, clock = window) {
+    let timer,
+      pending = false;
+    const cancel = () => {
+      clock.clearTimeout(timer);
+      timer = undefined;
+      pending = false;
+    };
+    const flush = () => {
+      if (!pending || !available()) return;
+      pending = false;
+      write();
+    };
+    const schedule = () => {
+      cancel();
+      timer = clock.setTimeout(() => {
+        timer = undefined;
+        pending = true;
+        flush();
+      }, 1200);
+    };
+    return { schedule, cancel, flush };
+  }
+  function compareDrafts(published, draft, keys) {
+    const changes = [];
+    const fields = (a, b) => new Set([...Object.keys(a || {}), ...Object.keys(b || {})]);
+    const equal = (a, b) => {
+      if (a === b) return true;
+      if (!a || !b || typeof a !== "object" || typeof b !== "object" || Array.isArray(a) !== Array.isArray(b))
+        return false;
+      for (const key of fields(a, b)) if (!equal(a[key], b[key])) return false;
+      return true;
+    };
+    const add = (path, before, after) => {
+      if (equal(before, after)) return;
+      const kind = before === undefined ? "added" : after === undefined ? "deleted" : "modified";
+      changes.push({ path, kind, before: structuredClone(before), after: structuredClone(after) });
+    };
+    const localized = (path, before, after) => {
+      if (before && after && typeof before === "object" && typeof after === "object") {
+        for (const key of fields(before, after)) localized(path + "." + key, before[key], after[key]);
+      } else add(path, before, after);
+    };
+    for (const key of keys || ["header", "footer", "homepage", "css", "js", "head", "design", "navigation"])
+      add(key, published[key], draft[key]);
+    if (keys) return changes;
+    const pages = value => new Map((value.pages || []).map(page => [page.slug, page]));
+    const oldPages = pages(published),
+      newPages = pages(draft);
+    for (const slug of new Set([...oldPages.keys(), ...newPages.keys()]))
+      add("pages." + slug, oldPages.get(slug), newPages.get(slug));
+    add(
+      "pages[]",
+      [...oldPages.keys()].filter(k => newPages.has(k)),
+      [...newPages.keys()].filter(k => oldPages.has(k))
+    );
+    for (const key of ["systemPages", "legalPages"]) localized(key, published[key] || {}, draft[key] || {});
+    return changes;
+  }
+  window.LayoutStudioProfessional = { createHistory, validUrl, createAutosave, compareDrafts };
   window.createStudioProfessional = ctx => {
     const { host, content, frame, preview, source } = ctx;
     const runtimeBase = ctx.runtimeBase || "/api/admin/layout",
@@ -184,39 +243,43 @@
       undo,
       redo,
       button("compare_published", async () => {
-        const current = ctx.getDraft(),
-          published = ctx.getState().published || {},
-          box = n("details", "", "card card-bordered p-4 mb-4");
+        const changes = compareDrafts(ctx.getState().published || {}, ctx.getDraft(), ctx.compareKeys);
+        const labels = {
+          added: App.t("code_editor.change_added"),
+          modified: App.t("code_editor.change_modified"),
+          deleted: App.t("code_editor.change_deleted")
+        };
+        owned.querySelector("[data-studio-comparison]")?.remove();
+        const box = n("details", "", "card card-bordered p-4 mb-4");
+        box.dataset.studioComparison = "1";
         box.open = true;
-        box.append(n("summary", t("draft_published"), "fw-bold"));
-        for (const key of ctx.compareKeys || [
-          "header",
-          "footer",
-          "homepage",
-          "css",
-          "js",
-          "head",
-          "design",
-          "navigation",
-          "pages"
-        ]) {
-          const before = JSON.stringify(published[key], null, 2),
-            after = JSON.stringify(current[key], null, 2);
-          if (before === after) continue;
+        box.append(n("summary", t("draft_published") + " · " + changes.length, "fw-bold"));
+        if (richDirty) box.append(n("p", t("rich_unsaved"), "text-warning mt-3"));
+        if (!changes.length) box.append(n("p", App.t("frontend.data_transfer.unchanged_2"), "text-muted mt-3"));
+        for (const { path, kind, before, after } of changes) {
           const details = n("details", "", "mt-4");
-          details.append(n("summary", key, "fw-semibold"));
-          const row = n("div", "", "row g-3");
-          for (const [title, value] of [
-            [t("published"), before],
-            [t("draft"), after]
-          ]) {
-            const col = n("div", "", "col-12 col-lg-6"),
-              pre = n("pre", value, "bg-light p-3 rounded fs-8");
-            pre.style.cssText = "max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere";
-            col.append(n("h4", title, "fs-6"), pre);
-            row.append(col);
-          }
-          details.append(row);
+          details.dataset.studioDiff = path;
+          const label = ctx.compareLabel?.(path) || path;
+          details.append(n("summary", labels[kind] + " · " + label, "fw-semibold text-break"));
+          details.ontoggle = () => {
+            if (!details.open || details.childElementCount > 1) return;
+            const row = n("div", "", "row g-3");
+            for (const [title, value] of [
+              [t("published"), before],
+              [t("draft"), after]
+            ]) {
+              const col = n("div", "", "col-12 col-lg-6"),
+                pre = n(
+                  "pre",
+                  typeof value === "string" ? value : (JSON.stringify(value, null, 2) ?? "—"),
+                  "bg-light p-3 rounded fs-8"
+                );
+              pre.style.cssText = "max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere";
+              col.append(n("h4", title, "fs-6"), pre);
+              row.append(col);
+            }
+            details.append(row);
+          };
           box.append(details);
         }
         box.append(button("close", () => box.remove()));
@@ -637,6 +700,7 @@
           "block_" + key,
           async () => {
             if (!ctx.isHtml()) throw new Error(t("choose_html"));
+            if (ctx.insertBlock) return ctx.insertBlock(html);
             if (ctx.appendBlock) ctx.appendBlock(html);
             else ctx.setSource(ctx.getSource() + "\n" + html);
             source.value = ctx.getSource();
@@ -804,6 +868,12 @@
       onRender,
       serialize,
       onCanvas,
+      async prepareBlock() {
+        if (richDirty && !(await applyRich())) return false;
+        if (mode === "rich") await setMode("code");
+        if (mode === "canvas") await waitFrame();
+        return active();
+      },
       setMode,
       undo: () => applyHistory("undo"),
       redo: () => applyHistory("redo"),

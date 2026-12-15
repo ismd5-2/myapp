@@ -33,7 +33,7 @@ module.exports = ({ host, Profile, Selection }) => {
       const doc = await Profile.findOneAndUpdate(
         { _id: owner, version: version(expected) },
         { ...update, $inc: { version: 1 } },
-        { new: true, upsert, setDefaultsOnInsert: false }
+        { returnDocument: "after", upsert, setDefaultsOnInsert: false }
       ).lean();
       if (!doc) throw conflict();
       return doc;

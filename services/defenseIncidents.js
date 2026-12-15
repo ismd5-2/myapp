@@ -35,7 +35,7 @@ async function signal(type, kind, target, req = {}, repeated = false) {
       const updated = await Event.findOneAndUpdate(
         { group },
         { $setOnInsert: values, $inc: { occurrences: 1 } },
-        { new: true, upsert: true }
+        { returnDocument: "after", upsert: true }
       ).lean();
       if (updated.occurrences !== 3) return;
     } else await Event.create(values);

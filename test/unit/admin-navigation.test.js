@@ -7,11 +7,11 @@ const sandbox = { window: {}, URLSearchParams, location: { search: "?tab=core" }
 vm.runInNewContext(fs.readFileSync("admin-assets/js/admin-navigation.js", "utf8"), sandbox);
 const nav = sandbox.window.AdminNavigation;
 test("grouped inventory covers every feature once and preserves stable routes", () => {
-  assert.equal(nav.entries.length, 44);
-  assert.equal(new Set(nav.entries.map(e => e.id)).size, 44);
+  assert.equal(nav.entries.length, 45);
+  assert.equal(new Set(nav.entries.map(e => e.id)).size, 45);
   for (const [area, count, groups] of [
     ["system", 15, 6],
-    ["core", 27, 6],
+    ["core", 28, 6],
     ["users", 1, 1],
     ["site", 1, 1]
   ]) {
@@ -25,6 +25,11 @@ test("grouped inventory covers every feature once and preserves stable routes", 
   }
   assert.equal(nav.available(() => true, "admin").filter(e => e.id === "api").length, 0);
   assert.equal(nav.area("apiMonitor"), "core");
+  const fcm = nav.entries.find(item => item.id === "fcm");
+  assert.equal(fcm.group, "integrations");
+  assert.equal(nav.url(fcm), "/admin?tab=core&coreTab=fcm");
+  assert.ok(nav.available(grant => grant === "secrets.read", "user").includes(fcm));
+  assert.ok(!nav.available(grant => grant === "api.read", "user").includes(fcm));
   const mcp = nav.entries.find(item => item.id === "mcp");
   assert.equal(mcp.group, "integrations");
   assert.equal(nav.url(mcp), "/admin?tab=core&coreTab=mcp");

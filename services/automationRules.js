@@ -182,7 +182,7 @@ async function save(req, input) {
         row = await Policy.findOneAndUpdate(
           { _id: id, revision: input.revision },
           { $set: data, $inc: { revision: 1 } },
-          { new: true, session }
+          { returnDocument: "after", session }
         );
       if (!row) throw new AppError(409, "management.stale");
       return row.toObject();

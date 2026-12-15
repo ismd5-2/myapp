@@ -391,7 +391,7 @@ async function listApiKeys(userId) {
 async function revokeApiKey(userId, keyId) {
   const result = await ApiKey.updateOne(
     { _id: keyId, user: userId, active: true },
-    { $set: { active: false, revokedAt: new Date(), keyHash: hash(crypto.randomBytes(32)) } }
+    { $set: { active: false, revokedAt: new Date(), keyHash: hash(crypto.randomBytes(32)) }, $unset: { fcm: 1 } }
   );
   return result.modifiedCount === 1;
 }
@@ -413,7 +413,7 @@ async function consumeOneTimeToken(rawToken, type) {
   return AuthToken.findOneAndUpdate(
     { type, tokenHash: hash(rawToken), usedAt: null, expiresAt: { $gt: new Date() } },
     { $set: { usedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   );
 }
 
@@ -457,7 +457,7 @@ async function requestVerificationEmail(identifier, userId = null) {
       "permissions.login": { $ne: false }
     },
     { $set: { "emailVerification.lastSentAt": now } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (user) await sendVerificationEmail(user);
 }
@@ -708,7 +708,7 @@ async function beginTwoFactorSetup(userId) {
   const user = await User.findByIdAndUpdate(
     userId,
     { $set: { "settings.f2a.pendingSecret": secretCrypto.encrypt(secret) } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!user) return null;
 

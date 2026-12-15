@@ -83,7 +83,7 @@ async function save(req, body = {}) {
             $set: { enabled, events: [...new Set(selected)], recipients: users, appliesFrom: new Date() },
             $inc: { revision: 1 }
           },
-          { new: true, upsert: revision === 0, session }
+          { returnDocument: "after", upsert: revision === 0, session }
         ).lean();
         if (!row) throw new AppError(409, "errors.conflict");
         return row;

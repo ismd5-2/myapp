@@ -82,6 +82,7 @@ async function available() {
   }
 }
 
+const editorToolsStart = /^editor-tools [a-f0-9]{24} start$/;
 const editorSubmission = /^editor-(publish|apply|check) [a-f0-9]{24} [a-f0-9]{40}$/;
 
 const editorPreview =
@@ -108,6 +109,9 @@ function allowed(command) {
     /^editor-tools [a-f0-9]{24} (start|state|input|resize|interrupt|debug|file|stop)$/.test(command) ||
     /^editor-git [a-f0-9]{40}$/.test(command) ||
     /^docker-inventory (0|[1-9][0-9]{0,4})$/.test(command) ||
+    command === "docker-resources" ||
+    command === "docker-signals" ||
+    /^docker-history [a-f0-9]{64} (1h|24h|7d)$/.test(command) ||
     /^docker-detail [a-f0-9]{64}$/.test(command) ||
     /^docker-build-approval [a-z0-9][a-z0-9_-]{1,35} [a-z0-9][a-z0-9_-]{0,35} (build|update) [a-f0-9]{40} (grant|revoke)$/.test(
       command
@@ -272,6 +276,10 @@ function hostFailure(command, reason, failure) {
     return new AppError(key === "helper_required" ? 503 : 409, "nginx_manager." + key, { reason: value });
   }
   if (command.startsWith("editor-tools ")) {
+    if (editorToolsStart.test(command) && reason === "tools_snapshot_limit")
+      return new AppError(413, "code_editor.tools_snapshot_limit");
+    if (editorToolsStart.test(command) && reason === "tools_start_failed")
+      return new AppError(503, "code_editor.tools_start_failed");
     const key =
       reason === "publish_busy" ? "busy" : reason === "publish_stale" ? "publish_stale" : "tools_command_failed";
     return new AppError(reason === "publish_busy" || reason === "publish_stale" ? 409 : 400, "code_editor." + key);
@@ -484,6 +492,7 @@ function setupEnvelope(data) {
 async function run(command, input = "") {
   if (!allowed(command)) throw new AppError(400, "errors.validation");
   const submitsEditor = editorSubmission.test(command);
+  const startsTools = editorToolsStart.test(command);
   const previewsEditor = editorPreview.test(command);
   if (
     typeof input !== "string" ||
@@ -499,7 +508,7 @@ async function run(command, input = "") {
     throw new AppError(400, "errors.validation");
   const inputLimit = previewsEditor
     ? 18 * 1024 * 1024
-    : submitsEditor
+    : submitsEditor || startsTools
       ? require("./adminEditorPolicy").cap(20 * 1024 * 1024)
       : command.startsWith("editor-tools ")
         ? 20 * 1024 * 1024
@@ -508,6 +517,7 @@ async function run(command, input = "") {
           : 196608;
   if (Buffer.byteLength(input) > inputLimit) {
     if (submitsEditor) throw new AppError(413, "code_editor.release_publish_limit");
+    if (startsTools) throw new AppError(413, "code_editor.tools_snapshot_limit");
     throw new AppError(400, "errors.validation");
   }
   const outputLimit =
@@ -546,7 +556,8 @@ async function run(command, input = "") {
         ? command.endsWith(" provision-status")
           ? 8000
           : 240000
-        : command.startsWith("production-setup ") ||
+        : startsTools ||
+            command.startsWith("production-setup ") ||
             command.startsWith("production-app ") ||
             command.startsWith("production-profiles ") ||
             command.startsWith("production-source ") ||

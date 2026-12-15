@@ -47,6 +47,16 @@ must($status['sha'] === $sha && $status['correlation'] === $request && $status['
 must($status['startedAt'] === $run['run_started_at']);
 must(productionRun(array_replace($run, ['repository' => ['id' => 9]]), 'deploy', 'sample-team/widget') === null);
 must(productionRun(array_replace($run, ['head_branch' => 'test']), 'deploy', 'sample-team/widget') === null);
+$failure = ['phase' => 'deployment_failed', 'reason' => 'command_failed:docker'];
+$failed = productionRunResult(array_replace($status, ['status' => 'completed', 'conclusion' => 'failure']),
+    $failure + ['sha' => $sha]);
+must(productionFailureContext($failed, [['phase' => 'verified_backup_and_journal'], $failure])['host']['reason']
+    === 'docker_backup_phase_failed');
+must(productionFailureContext($failed, [['phase' => 'building_image'], ['build' => 1], $failure])['host']['reason']
+    === 'docker_image_phase_failed');
+must(productionFailureContext($failed, [['phase' => 'building_image']]) === $failed);
+must(productionFailureContext($failed, [['phase' => 'start_app'], $failure]) === $failed);
+must(productionFailureContext($failed, []) === $failed);
 $reservation = ['correlation' => $request, 'sha' => $sha, 'repository' => 'sample-team/widget', 'requested' => time()];
 must(productionPending($reservation, [$status]) === null);
 must(productionPending($reservation, [])['status'] === 'requested');

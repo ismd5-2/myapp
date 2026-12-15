@@ -8,6 +8,7 @@ const schema = new mongoose.Schema(
     documentId: { type: String, required: true },
     operation: { type: String, enum: ["create", "update", "delete", "restore"], required: true },
     before: { type: mongoose.Schema.Types.Mixed, default: null },
+    batchId: { type: mongoose.Schema.Types.ObjectId, ref: "DatabaseJob" },
     actor: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
     expiresAt: { type: Date, required: true }
   },

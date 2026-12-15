@@ -93,7 +93,11 @@ function unsubscribe(socket) {
   watchers.delete(socket);
 }
 async function append(operation, step, code, data = {}, level = "info") {
-  const row = await Operation.findOneAndUpdate({ _id: operation }, { $inc: { sequence: 1 } }, { new: true })
+  const row = await Operation.findOneAndUpdate(
+    { _id: operation },
+    { $inc: { sequence: 1 } },
+    { returnDocument: "after" }
+  )
     .select("sequence expiresAt")
     .lean();
   if (!row) return;
@@ -157,7 +161,7 @@ async function materializeIntent(node) {
           steps: policy.plan(intent.action)
         }
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     ).lean();
   } catch (e) {
     if (e.code !== 11000) throw e;
@@ -356,7 +360,7 @@ async function edit(req, id, input, key) {
   const result = await Node.findOneAndUpdate(
     { _id: id, revision: input.revision, intent: null },
     { $set: fields, $inc: { revision: 1 } },
-    { new: true }
+    { returnDocument: "after" }
   )
     .select("+intent")
     .lean();
@@ -472,7 +476,7 @@ async function settings(req, input) {
   const result = await Cluster.findOneAndUpdate(
     { _id: "fleet", revision: input.revision },
     { $set: { autoUpdate: input.autoUpdate }, $inc: { revision: 1 } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
   if (!result) throw new AppError(409, "errors.validation");
   await audit.record(req, {

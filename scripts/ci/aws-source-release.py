@@ -58,13 +58,15 @@ BIND_SOURCES = {
     "/run/secrets/system_update_key": "/www/server/app-update/id_ed25519",
     "/opt/app/mongo-init.js": MONGO_INIT,
 }
+DOCKER_HELPERS = ("docker-inventory.php", "docker-operation.php", "docker-monitor.py")
 HELPERS = ("verify-release-ci.php", "system-ci.php", "production-updates.php", "production-provision.php", "production-app.php", "production-profiles.php", "ismd5-profile-cleanup.service", "ismd5-profile-cleanup.timer", "load-balancer-agent.php", "lb-a.php",
            "production-ci-observer.php", "setup-ci-observer-ssh.py",
            "verify-release-evidence.php", "admin-staging-runtime.cjs", "admin-operations-agent.php",
            "admin-operations-source.php", "code-editor-tools.php", "code-editor-publish.php",
            "code-editor-preview.php", "code-editor-preview-setup.php", "code-editor-preview-gateway.cjs",
            "admin-assistant-patch.php", "admin-assistant-actions.php", "admin-assistant-status.php",
-           "release-scope.php", "update-notes.php", "update-agent.php", "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
+           "release-scope.php", "update-notes.php", *DOCKER_HELPERS, "update-agent.php",
+           "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
            "vps-node-agent.php", "nginx-manager-host.py")
 PROGRESS = Path("/www/backup/app-updates/production/runs")
 HELPER_STATE = ("deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release", "nginx-manager.json")
@@ -76,7 +78,20 @@ class Blocked(Exception):
 
 
 def command_error(args, error):
-    """Report only known gate codes; captured PHP output may contain credentials."""
+    """Only emit fixed codes. Arguments and captured output may contain credentials."""
+    if args[:2] == ("docker", "build"):
+        return "docker_build_failed"
+    if args[:2] == ("docker", "run"):
+        if args[-3:] == ("npm", "run", "check:deploy"):
+            return "docker_deploy_check_failed"
+        if args[-3:-1] == ("node", "scripts/ci/assistant-image-smoke.cjs"):
+            return "docker_runbook_check_failed"
+    if args[:3] == ("docker", "image", "inspect"):
+        return "docker_image_inspect_failed"
+    if args[:2] == ("docker", "compose"):
+        if "scripts/release-smoke.js" in args:
+            return "docker_provider_check_failed"
+        return "docker_compose_failed"
     contexts = {
         ("php", str(FLEET), "--gate"): ("fleet_gate", "error", frozenset((
             "fleet_auto_update_paused", "fleet_rollout_incomplete", "fleet_operation_in_progress",
@@ -627,8 +642,14 @@ class Production:
             f'process.stdout.write("\\n"+{json.dumps(BACKUP_RECEIPT_PREFIX)}+receipt+"\\n",()=>process.exit(0));'
             '})().catch(()=>process.exit(1));'
         )
-        output = self.command("docker", "exec", "-i", PROJECT + "-app-1", "node", "-",
-                              data=backup_code.encode(), timeout=300)
+        try:
+            output = self.command("docker", "exec", "-i", PROJECT + "-app-1", "node", "-",
+                                  data=backup_code.encode(), timeout=300)
+        except Blocked as exc:
+            if str(exc) != "command_failed:docker":
+                raise
+            code = "docker_backup_timeout" if isinstance(exc.__cause__, subprocess.TimeoutExpired) else "docker_backup_failed"
+            raise Blocked(code) from exc
         receipts = [
             line[len(BACKUP_RECEIPT_PREFIX):] for line in output.splitlines()
             if line.startswith(BACKUP_RECEIPT_PREFIX)
@@ -716,8 +737,13 @@ class Production:
         self.compose("stop", "vps-manager")
 
     def editor_baseline(self):
-        self.command("docker", "exec", "-i", PROJECT + "-app-1", "node", "-",
-                     data=(ROOT / "scripts/code-editor-baseline-migrate.js").read_bytes(), timeout=120)
+        try:
+            self.command("docker", "exec", "-i", PROJECT + "-app-1", "node", "-",
+                         data=(ROOT / "scripts/code-editor-baseline-migrate.js").read_bytes(), timeout=120)
+        except Blocked as exc:
+            if str(exc) != "command_failed:docker":
+                raise
+            raise Blocked("docker_editor_baseline_failed") from exc
 
     def checkout(self, sha):
         # Preserve readable tracked modes even under restrictive SSH umasks.
@@ -865,13 +891,36 @@ class Production:
             self.command("php", str(FLEET), "--release", "end", timeout=120,
                          extra_env=self.public_recovery_env(journal))
 
+    def docker_helper_sources(self):
+        # Read the dispatcher and its dependencies from the same verified commit.
+        def source(name):
+            return self.command("git", "-C", str(APP), "show", self.sha + ":scripts/" + name, raw=True)
+
+        agent = source("update-agent.php")
+        files = {"update-agent.php": agent}
+        paths = self.git("ls-tree", "-r", "--name-only", self.sha, "scripts").splitlines()
+        for name in DOCKER_HELPERS:
+            if "scripts/" + name not in paths:
+                # A rollback may predate a helper, but its dispatcher must agree.
+                require(name.encode() not in agent, "docker_helper_missing")
+                files[name] = None
+                continue
+            files[name] = source(name)
+            if name.endswith(".py"):
+                ast.parse(files[name])
+        return files
+
     def install_helpers(self):
         require(bool(SHA.fullmatch(self.sha)) and self.git("rev-parse", "HEAD") == self.sha,
                 "helper_source_release_mismatch")
         ast.parse((APP / "scripts/nginx-manager-host.py").read_text())
+        docker_sources = self.docker_helper_sources()
         for name in HELPERS:
-            atomic(HOST_UPDATE / name, (APP / "scripts" / name).read_bytes(),
-                   0o644 if name.endswith(".cjs") else 0o600)
+            content = docker_sources[name] if name in docker_sources else (APP / "scripts" / name).read_bytes()
+            if content is None:
+                (HOST_UPDATE / name).unlink(missing_ok=True)
+            else:
+                atomic(HOST_UPDATE / name, content, 0o644 if name.endswith(".cjs") else 0o600)
         atomic(HOST_UPDATE / "nginx-manager-release", (self.sha + "\n").encode())
         atomic(HOST_UPDATE / "deploy.sh", (APP / "deploy.sh").read_bytes(), 0o700)
         atomic(HOST_UPDATE / "fleet-storage.Dockerfile",

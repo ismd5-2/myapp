@@ -41,6 +41,10 @@ import android.widget.Toast
 import java.util.Locale
 
 class MainActivity : Activity() {
+    private companion object {
+        const val REQUEST_EXPORT_CONFIG=7711
+        const val REQUEST_IMPORT_CONFIG=7712
+    }
     private val purple get() = UiAppearance.accent(this)
     private val dark get() = UiAppearance.foreground(this)
     private val muted get() = UiAppearance.secondary(this)
@@ -56,6 +60,11 @@ class MainActivity : Activity() {
     private var voiceInstallPending = false
 
     private var currentPage = "home"
+    private var feedStatus: TextView? = null
+    private val showFeedStatus: () -> Unit = {
+        val host = QuangItFeed.origin(this)
+        feedStatus?.text = if (host.isEmpty()) "Chưa kết nối" else "$host\nSSE · ${QuangItFeed.status}\nFCM · ${QuangItPush.status(this)}"
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         setTheme(if (UiAppearance.isDark(this)) R.style.AppThemeDark else R.style.AppTheme)
@@ -387,6 +396,14 @@ class MainActivity : Activity() {
             AppSettings.NOISE_FILTER_ENABLED,
             null)
         addKeywordTable(filterCard)
+
+        section(column,"Loại bỏ đoạn khi đọc")
+        val cleanCard=card(column)
+        addSpeechCleanupRulesTable(cleanCard)
+
+        section(column,"Thay thế từ khi đọc")
+        val replaceCard=card(column)
+        addWordReplacementTable(replaceCard)
     }
 
     private fun showAppExclusions() {
@@ -587,6 +604,406 @@ class MainActivity : Activity() {
             setOnClickListener { showSingleKeywordEditor(null) }
         }
         parent.addView(addButton,blockParams(top=12))
+    }
+
+    /** Separate from reject-keywords: these rules retain the notification. */
+    private fun addSpeechCleanupRulesTable(parent:LinearLayout) {
+        val rules=AppSettings.speechReplaceRules(this)
+        val heading=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(4),dp(2),dp(4),dp(9))
+        }
+        heading.addView(text("Bỏ đoạn khỏi lời đọc",15f,dark,true),
+            LinearLayout.LayoutParams(0,-2,1f))
+        heading.addView(text(rules.size.toString()+" quy tắc",12f,muted))
+        parent.addView(heading)
+        parent.addView(text("Thông báo vẫn được đọc, chỉ bỏ phần khớp.",12f,muted),
+            blockParams(bottom=10))
+        val table=LinearLayout(this).apply {
+            tag="speech_cleanup_table"
+            orientation=LinearLayout.VERTICAL
+            background=GradientDrawable().apply {
+                setColor(UiAppearance.surface(this@MainActivity))
+                cornerRadius=dp(16).toFloat()
+                setStroke(dp(1),UiAppearance.border(this@MainActivity))
+            }
+        }
+        if(rules.isEmpty()) {
+            table.addView(text("Chưa có quy tắc",13f,muted).apply {
+                setPadding(dp(12),dp(14),dp(12),dp(14))
+            })
+        } else {
+            rules.forEachIndexed { index,rule ->
+                if(index>0) table.addView(View(this).apply {
+                    setBackgroundColor(UiAppearance.border(this@MainActivity))
+                },LinearLayout.LayoutParams(-1,dp(1)))
+                val row=LinearLayout(this).apply {
+                    orientation=LinearLayout.HORIZONTAL
+                    gravity=Gravity.CENTER_VERTICAL
+                    minimumHeight=dp(56)
+                    setPadding(dp(12),dp(7),dp(7),dp(7))
+                    tag="cleanup_row_"+index
+                }
+                val detail=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL}
+                detail.addView(text(rule.expression,14f,dark).apply {
+                    tag="cleanup_text_"+index
+                    maxLines=3
+                })
+                detail.addView(text(if(rule.regex) "Regex" else "Văn bản",11f,purple),
+                    blockParams(top=4))
+                row.addView(detail,LinearLayout.LayoutParams(0,-2,1f))
+                row.addView(ImageView(this).apply {
+                    tag="cleanup_edit_"+index
+                    contentDescription="Sửa quy tắc "+rule.expression
+                    setImageResource(android.R.drawable.ic_menu_edit)
+                    imageTintList=ColorStateList.valueOf(purple)
+                    isClickable=true;isFocusable=true
+                    setPadding(dp(11),dp(11),dp(11),dp(11))
+                    setOnClickListener {showSpeechCleanupEditor(rule)}
+                },LinearLayout.LayoutParams(dp(46),dp(46)))
+                row.addView(ImageView(this).apply {
+                    tag="cleanup_delete_"+index
+                    contentDescription="Xóa quy tắc "+rule.expression
+                    setImageResource(android.R.drawable.ic_menu_delete)
+                    imageTintList=ColorStateList.valueOf(
+                        if(isDark) Color.rgb(255,147,154) else Color.rgb(187,63,78))
+                    isClickable=true;isFocusable=true
+                    setPadding(dp(11),dp(11),dp(11),dp(11))
+                    setOnClickListener {confirmDeleteCleanupRule(rule)}
+                },LinearLayout.LayoutParams(dp(46),dp(46)))
+                table.addView(row)
+            }
+        }
+        parent.addView(table)
+        parent.addView(Button(this).apply {
+            tag="cleanup_add"
+            text="＋ Thêm đoạn bỏ qua"
+            contentDescription="Thêm đoạn bỏ qua khi đọc"
+            setOnClickListener {showSpeechCleanupEditor(null)}
+        },blockParams(top=12))
+    }
+
+    private fun addWordReplacementTable(parent:LinearLayout) {
+        val rules=AppSettings.wordReplacementRules(this)
+        val header=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(4),dp(2),dp(4),dp(9))
+        }
+        header.addView(text("Từ cần thay thế",15f,dark,true),
+            LinearLayout.LayoutParams(0,-2,1f))
+        header.addView(text(rules.size.toString()+" quy tắc",12f,muted))
+        parent.addView(header)
+        val table=LinearLayout(this).apply {
+            tag="word_replace_table"
+            orientation=LinearLayout.VERTICAL
+            background=GradientDrawable().apply {
+                setColor(UiAppearance.surface(this@MainActivity))
+                cornerRadius=dp(16).toFloat()
+                setStroke(dp(1),UiAppearance.border(this@MainActivity))
+            }
+        }
+        if(rules.isEmpty()) {
+            table.addView(text("Chưa có từ thay thế",13f,muted).apply {
+                setPadding(dp(12),dp(14),dp(12),dp(14))
+            })
+        } else {
+            rules.forEachIndexed {index,rule ->
+                if(index>0) table.addView(View(this).apply {
+                    setBackgroundColor(UiAppearance.border(this@MainActivity))
+                },LinearLayout.LayoutParams(-1,dp(1)))
+                val row=LinearLayout(this).apply {
+                    tag="word_replace_row_"+index
+                    orientation=LinearLayout.HORIZONTAL
+                    gravity=Gravity.CENTER_VERTICAL
+                    setPadding(dp(12),dp(7),dp(7),dp(7))
+                    minimumHeight=dp(58)
+                }
+                val content=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL}
+                content.addView(text(rule.find+" → "+rule.replacement,14f,dark).apply {
+                    tag="word_replace_text_"+index
+                    maxLines=3
+                })
+                content.addView(text(if(rule.regex) "Regex" else "Văn bản",11f,purple),
+                    blockParams(top=3))
+                row.addView(content,LinearLayout.LayoutParams(0,-2,1f))
+                row.addView(ImageView(this).apply {
+                    tag="word_replace_edit_"+index
+                    contentDescription="Sửa thay thế "+rule.find
+                    setImageResource(android.R.drawable.ic_menu_edit)
+                    imageTintList=ColorStateList.valueOf(purple)
+                    isClickable=true;isFocusable=true
+                    setPadding(dp(11),dp(11),dp(11),dp(11))
+                    setOnClickListener {showWordReplacementEditor(rule)}
+                },LinearLayout.LayoutParams(dp(46),dp(46)))
+                row.addView(ImageView(this).apply {
+                    tag="word_replace_delete_"+index
+                    contentDescription="Xóa thay thế "+rule.find
+                    setImageResource(android.R.drawable.ic_menu_delete)
+                    imageTintList=ColorStateList.valueOf(
+                        if(isDark) Color.rgb(255,147,154) else Color.rgb(187,63,78))
+                    isClickable=true;isFocusable=true
+                    setPadding(dp(11),dp(11),dp(11),dp(11))
+                    setOnClickListener {confirmDeleteWordReplacement(rule)}
+                },LinearLayout.LayoutParams(dp(46),dp(46)))
+                table.addView(row)
+            }
+        }
+        parent.addView(table)
+        parent.addView(Button(this).apply {
+            tag="word_replace_add"
+            text="＋ Thêm từ thay thế"
+            setOnClickListener {showWordReplacementEditor(null)}
+        },blockParams(top=12))
+    }
+
+    private fun saveWordReplacementRules(rules:List<SpokenWordReplacements.Rule>) {
+        AppSettings.setWordReplacementRules(this,rules)
+        SpeechController.clearPending()
+        renderPage()
+    }
+
+    private fun showWordReplacementEditor(previous:SpokenWordReplacements.Rule?) {
+        val content=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(16),dp(3),dp(16),dp(10))
+        }
+        val find=EditText(this).apply {
+            tag="word_replace_find"
+            hint="Tìm: TK hoặc \\bTK\\b"
+            setSingleLine(true)
+            inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setText(previous?.find.orEmpty())
+            setSelection(length())
+        }
+        content.addView(find)
+        val replace=EditText(this).apply {
+            tag="word_replace_to"
+            hint="Thay bằng: Tài khoản"
+            setSingleLine(true)
+            inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            setText(previous?.replacement.orEmpty())
+            setSelection(length())
+        }
+        content.addView(replace,blockParams(top=7))
+        val regexMode=Switch(this).apply {
+            tag="word_replace_regex"
+            text="Dùng Regex (hỗ trợ nhóm \\$1)"
+            isChecked=previous?.regex?:false
+            setPadding(0,dp(8),0,dp(8))
+        }
+        content.addView(regexMode)
+        content.addView(text("Thử với thông báo mẫu",13f,muted),blockParams(top=6))
+        val sample=EditText(this).apply {
+            tag="word_replace_sample"
+            hint="Nội dung thử"
+            minLines=2;maxLines=3
+            inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setText("TK 45xxx000|GD: -175,000 VND")
+        }
+        content.addView(sample)
+        val result=text("",13f,dark).apply {
+            tag="word_replace_preview"
+            minLines=2
+            setPadding(dp(4),dp(8),dp(4),dp(8))
+        }
+        content.addView(Button(this).apply {
+            tag="word_replace_try"
+            text="Thử thay thế"
+            setOnClickListener {
+                val error=SpokenWordReplacements.validate(
+                    find.text.toString().trim(),replace.text.toString(),regexMode.isChecked)
+                if(error!=null) {
+                    find.error=error
+                    result.text="Quy tắc chưa hợp lệ"
+                } else {
+                    val rule=SpokenWordReplacements.Rule("test",find.text.toString().trim(),
+                        replace.text.toString(),regexMode.isChecked)
+                    result.text="Sẽ đọc: "+SpokenWordReplacements.apply(
+                        sample.text.toString(),listOf(rule))
+                }
+            }
+        })
+        content.addView(result)
+        val footer=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.END
+        }
+        val cancel=Button(this).apply {tag="word_replace_cancel";text="Hủy"}
+        val save=Button(this).apply {tag="word_replace_save";text="Lưu"}
+        footer.addView(cancel,LinearLayout.LayoutParams(0,dp(48),1f))
+        footer.addView(save,LinearLayout.LayoutParams(0,dp(48),1f))
+        content.addView(footer)
+        val dialog=AlertDialog.Builder(this)
+            .setTitle(if(previous==null) "Thêm từ thay thế" else "Sửa từ thay thế")
+            .setView(ScrollView(this).apply {addView(content)})
+            .create()
+        cancel.setOnClickListener {dialog.dismiss()}
+        save.setOnClickListener {
+            val result=SpokenWordReplacements.upsert(
+                AppSettings.wordReplacementRules(this),previous?.id,
+                find.text.toString(),replace.text.toString(),regexMode.isChecked,
+                java.util.UUID.randomUUID().toString())
+            if(result.error!=null)find.error=result.error
+            else {
+                saveWordReplacementRules(result.rules)
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+        dialog.window?.setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    }
+
+    private fun confirmDeleteWordReplacement(rule:SpokenWordReplacements.Rule) {
+        val content=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(18),dp(4),dp(18),dp(12))
+        }
+        content.addView(text(rule.find+" → "+rule.replacement,14f,dark),blockParams(bottom=12))
+        val footer=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.END
+        }
+        val cancel=Button(this).apply {tag="word_replace_delete_cancel";text="Hủy"}
+        val delete=Button(this).apply {
+            tag="word_replace_delete_confirm"
+            text="Xóa"
+            setTextColor(Color.rgb(204,63,83))
+        }
+        footer.addView(cancel,LinearLayout.LayoutParams(0,dp(48),1f))
+        footer.addView(delete,LinearLayout.LayoutParams(0,dp(48),1f))
+        content.addView(footer)
+        val dialog=AlertDialog.Builder(this)
+            .setTitle("Xóa quy tắc thay thế?").setView(content).create()
+        cancel.setOnClickListener {dialog.dismiss()}
+        delete.setOnClickListener {
+            saveWordReplacementRules(SpokenWordReplacements.delete(
+                AppSettings.wordReplacementRules(this),rule.id))
+            dialog.dismiss()
+        }
+        dialog.show()
+    }
+
+    private fun saveCleanupRules(rules:List<SpeechTextRules.Rule>) {
+        AppSettings.setSpeechReplaceRules(this,rules)
+        SpeechController.clearPending()
+        renderPage()
+    }
+
+    private fun showSpeechCleanupEditor(previous:SpeechTextRules.Rule?) {
+        val content=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(16),dp(4),dp(16),dp(8))
+        }
+        val expression=EditText(this).apply {
+            tag="cleanup_expression_input"
+            hint=if(previous?.regex==true) "TK\\s*[0-9xX]+\\s*\\|\\s*GD:\\s*" else "TK 45xxx000|GD: "
+            setSingleLine(true)
+            inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            setText(previous?.expression.orEmpty())
+            setSelection(length())
+        }
+        content.addView(expression)
+        val regexMode=Switch(this).apply {
+            tag="cleanup_regex_mode"
+            text="Dùng Regex"
+            isChecked=previous?.regex?:false
+            setPadding(0,dp(8),0,dp(8))
+        }
+        content.addView(regexMode)
+        content.addView(text("Thử với thông báo mẫu",13f,muted),blockParams(top=5))
+        val sample=EditText(this).apply {
+            tag="cleanup_sample_input"
+            hint="Nhập nội dung để thử"
+            minLines=2
+            maxLines=3
+            inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setText("TK 45xxx000|GD: -175,000 VND 30/10/26 11:48 |SD: 13,725 VND")
+        }
+        content.addView(sample)
+        val result=text("",13f,dark).apply {
+            tag="cleanup_preview_result"
+            minLines=2
+            setPadding(dp(5),dp(8),dp(5),dp(8))
+        }
+        val tryButton=Button(this).apply {
+            tag="cleanup_try"
+            text="Thử quy tắc"
+            setOnClickListener {
+                val regex=regexMode.isChecked
+                val value=expression.text.toString().trim()
+                val error=SpeechTextRules.validate(value,regex)
+                if(error!=null) {
+                    expression.error=error
+                    result.text="Regex chưa hợp lệ"
+                } else {
+                    val rule=SpeechTextRules.Rule("preview",value,regex)
+                    result.text="Sẽ đọc: "+SpeechTextRules.apply(
+                        sample.text.toString(),listOf(rule))
+                }
+            }
+        }
+        content.addView(tryButton)
+        content.addView(result)
+        val footer=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.END
+        }
+        val cancel=Button(this).apply {tag="cleanup_cancel";text="Hủy"}
+        val save=Button(this).apply {tag="cleanup_save";text="Lưu"}
+        footer.addView(cancel,LinearLayout.LayoutParams(0,dp(48),1f))
+        footer.addView(save,LinearLayout.LayoutParams(0,dp(48),1f))
+        content.addView(footer)
+        val dialog=AlertDialog.Builder(this)
+            .setTitle(if(previous==null) "Thêm đoạn bỏ qua" else "Sửa đoạn bỏ qua")
+            .setView(ScrollView(this).apply {addView(content)})
+            .create()
+        cancel.setOnClickListener {dialog.dismiss()}
+        save.setOnClickListener {
+            val output=SpeechTextRules.upsert(
+                AppSettings.speechReplaceRules(this),previous?.id,
+                expression.text.toString(),regexMode.isChecked,
+                java.util.UUID.randomUUID().toString())
+            if(output.error!=null) expression.error=output.error
+            else {
+                saveCleanupRules(output.rules)
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+        dialog.window?.setSoftInputMode(
+            android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+    }
+
+    private fun confirmDeleteCleanupRule(rule:SpeechTextRules.Rule) {
+        val content=LinearLayout(this).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(18),dp(4),dp(18),dp(12))
+        }
+        content.addView(text(rule.expression,14f,dark),blockParams(bottom=12))
+        val footer=LinearLayout(this).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.END
+        }
+        val cancel=Button(this).apply {tag="cleanup_delete_cancel";text="Hủy"}
+        val delete=Button(this).apply {
+            tag="cleanup_delete_confirm"
+            text="Xóa"
+            setTextColor(Color.rgb(204,63,83))
+        }
+        footer.addView(cancel,LinearLayout.LayoutParams(0,dp(48),1f))
+        footer.addView(delete,LinearLayout.LayoutParams(0,dp(48),1f))
+        content.addView(footer)
+        val dialog=AlertDialog.Builder(this)
+            .setTitle("Xóa quy tắc?")
+            .setView(content).create()
+        cancel.setOnClickListener {dialog.dismiss()}
+        delete.setOnClickListener {
+            saveCleanupRules(SpeechTextRules.delete(
+                AppSettings.speechReplaceRules(this),rule.id))
+            dialog.dismiss()
+        }
+        dialog.show()
     }
 
     private fun applyKeywordChanges(keywords: List<String>) {
@@ -806,7 +1223,94 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun showFeedEditor() {
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(8), dp(22), dp(8))
+        }
+        val host = EditText(this).apply {
+            hint = "https://…"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+            setText(QuangItFeed.origin(this@MainActivity))
+        }
+        val key = EditText(this).apply {
+            hint = "Khóa API chỉ có quyền notifyvn.read"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSaveEnabled = false
+            importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            setSingleLine(true)
+        }
+        fields.addView(host)
+        fields.addView(key)
+        val dialog = AlertDialog.Builder(this).setTitle("Kết nối QuangIT")
+            .setMessage("Trong API key và tích hợp, tạo khóa riêng chỉ có quyền notifyvn.read. " +
+                "Nhập địa chỉ HTTPS của hệ thống bạn tin cậy. Không dùng khóa gửi của AI.")
+            .setView(ScrollView(this).apply { addView(fields) })
+            .setPositiveButton("Kết nối", null).setNegativeButton("Hủy", null).create()
+        dialog.setOnShowListener {
+            val save = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            save.setOnClickListener {
+                val url = QuangItFeed.parseOrigin(host.text.toString())
+                val token = key.text.toString().trim()
+                if (url == null) host.error = "Nhập địa chỉ HTTPS gốc, không kèm đường dẫn."
+                else if (!token.matches(Regex("[a-zA-Z0-9_-]{24,200}"))) key.error = "Kiểm tra lại khóa API."
+                else {
+                    save.isEnabled = false
+                    dialog.setCancelable(false)
+                    dialog.getButton(AlertDialog.BUTTON_NEGATIVE).isEnabled = false
+                    QuangItFeed.pair(this, url, token) { saved ->
+                        if (!isDestroyed && !isFinishing) {
+                            dialog.dismiss()
+                            if (saved) renderPage()
+                            else Toast.makeText(this, "Không thể lưu khóa an toàn.", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
     private fun buildSettings(column: LinearLayout) {
+        section(column, "QuangIT")
+        val feed = card(column)
+        feedStatus = text("", 14f, dark, true).also { feed.addView(it) }
+        showFeedStatus()
+        feed.addView(text("Đọc thông báo hệ thống, tiện ích và tin từ API hoặc AI. " +
+            "Giữ giờ yên lặng, bộ lọc từ khóa và thiết bị âm thanh đã chọn. " +
+            "Nội dung thông báo trên điện thoại không gửi lên QuangIT.", 13f, muted), blockParams(top = 6))
+        val paired = QuangItFeed.origin(this).isNotEmpty()
+        feed.addView(Button(this).apply {
+            text = if (paired) "Đổi kết nối" else "Kết nối QuangIT"
+            setOnClickListener { showFeedEditor() }
+        }, blockParams(top = 8))
+        if (paired) {
+            feed.addView(Switch(this).apply {
+                text = "Nhận tín hiệu nền qua Firebase"
+                isChecked = QuangItPush.enabled(this@MainActivity)
+                setTextColor(dark)
+                setOnCheckedChangeListener { _, checked ->
+                    if (checked) QuangItPush.enable(this@MainActivity)
+                    else QuangItPush.disable(this@MainActivity)
+                    showFeedStatus()
+                }
+            }, blockParams(top = 10))
+            feed.addView(text("QuangIT gửi mã đăng ký thiết bị tới Google khi báo tin. " +
+                "Nội dung được tải trực tiếp từ QuangIT. Tắt FCM vẫn nhận qua SSE.", 13f, muted), blockParams(top = 5))
+            feed.addView(Button(this).apply {
+                text = "Kết nối lại"
+                setOnClickListener { QuangItFeed.restart() }
+            }, blockParams(top = 4))
+            feed.addView(Button(this).apply {
+                text = "Ngắt kết nối và xóa khóa trên máy"
+                setOnClickListener {
+                    QuangItFeed.forget(this@MainActivity)
+                    renderPage()
+                }
+            }, blockParams(top = 4))
+        }
+
         section(column,"Giao diện")
         val appearance=card(column)
         appearance.addView(text("Chế độ hiển thị",14f,dark,true))
@@ -1006,10 +1510,112 @@ class MainActivity : Activity() {
             updateCard.addView(permissionButton,blockParams(top = 6))
         }
 
+        section(column,"Sao lưu và khôi phục")
+        val backup=card(column)
+        backup.addView(text("Lưu cấu hình vào JSON hoặc khôi phục từ tệp đã xuất.",
+            13f,muted))
+        backup.addView(Button(this).apply {
+            tag="config_export"
+            text="Xuất cấu hình"
+            setOnClickListener { startConfigExport() }
+        },blockParams(top=10))
+        backup.addView(Button(this).apply {
+            tag="config_import"
+            text="Nhập cấu hình"
+            setOnClickListener { startConfigImport() }
+        },blockParams(top=7))
+        backup.addView(text(
+            "Không bao gồm lịch sử thông báo, file APK và dữ liệu tạm.",12f,muted),
+            blockParams(top=8))
+    }
+
+    private fun startConfigExport() {
+        val filename="NotifyVN-config-"+java.text.SimpleDateFormat(
+            "yyyyMMdd-HHmm",Locale.US).format(java.util.Date())+".json"
+        val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type="application/json"
+            putExtra(Intent.EXTRA_TITLE,filename)
+        }
+        try {startActivityForResult(intent,REQUEST_EXPORT_CONFIG)}
+        catch(error:Exception) {
+            Toast.makeText(this,"Không mở được trình lưu tệp",Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun startConfigImport() {
+        val intent=Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type="*/*"
+            putExtra(Intent.EXTRA_MIME_TYPES,
+                arrayOf("application/json","text/plain","application/octet-stream"))
+        }
+        try {startActivityForResult(intent,REQUEST_IMPORT_CONFIG)}
+        catch(error:Exception) {
+            Toast.makeText(this,"Không mở được trình chọn tệp",Toast.LENGTH_LONG).show()
+        }
+    }
+
+    override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?) {
+        super.onActivityResult(requestCode,resultCode,data)
+        if(resultCode!=Activity.RESULT_OK || data?.data==null)return
+        val uri=data.data ?:return
+        when(requestCode) {
+            REQUEST_EXPORT_CONFIG ->try {
+                val json=ConfigTransfer.export(this)
+                val output=contentResolver.openOutputStream(uri,"w")
+                    ?:throw java.io.IOException("Không thể ghi tệp")
+                output.use {it.write(json.toByteArray(Charsets.UTF_8))}
+                Toast.makeText(this,"Đã xuất cấu hình JSON",Toast.LENGTH_LONG).show()
+            }catch(error:Exception) {
+                Toast.makeText(this,"Xuất thất bại: "+(error.message?:"Lỗi tệp"),
+                    Toast.LENGTH_LONG).show()
+            }
+            REQUEST_IMPORT_CONFIG ->try {
+                val bytes=java.io.ByteArrayOutputStream()
+                val input=contentResolver.openInputStream(uri)
+                    ?:throw java.io.IOException("Không thể mở tệp")
+                input.use {
+                    val buffer=ByteArray(8192)
+                    while(true) {
+                        val count=it.read(buffer)
+                        if(count<0)break
+                        bytes.write(buffer,0,count)
+                        require(bytes.size()<=ConfigTransfer.MAX_BYTES) {
+                            "Tệp cấu hình quá lớn"
+                        }
+                    }
+                }
+                val config=ConfigTransfer.parse(
+                    bytes.toString(Charsets.UTF_8.name()))
+                AlertDialog.Builder(this)
+                    .setTitle("Nhập cấu hình NotifyVN?")
+                    .setMessage(config.summary()+
+                        "\n\nCấu hình hiện tại sẽ được thay thế. Lịch sử thông báo không bị xóa.")
+                    .setNegativeButton("Hủy",null)
+                    .setPositiveButton("Nhập") {_,_ ->
+                        try {
+                            ConfigTransfer.apply(this,config)
+                            SpeechController.clearPending()
+                            Toast.makeText(this,"Đã nhập cấu hình",Toast.LENGTH_LONG).show()
+                            recreate()
+                        }catch(error:Exception) {
+                            Toast.makeText(this,"Lỗi lưu: "+(error.message?:""),
+                                Toast.LENGTH_LONG).show()
+                        }
+                    }.show()
+            }catch(error:Exception) {
+                AlertDialog.Builder(this).setTitle("Không thể nhập cấu hình")
+                    .setMessage(error.message?:"Tệp không hợp lệ")
+                    .setPositiveButton("Đóng",null).show()
+            }
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        QuangItFeed.onStatus = showFeedStatus
+        showFeedStatus()
         if (::updatePrompt.isInitialized) updatePrompt.start(opened=activityStopped)
         activityStopped=false
         try {
@@ -1023,6 +1629,7 @@ class MainActivity : Activity() {
     override fun onStop() {
         if (::updatePrompt.isInitialized) updatePrompt.stop()
         activityStopped=true
+        if (QuangItFeed.onStatus === showFeedStatus) QuangItFeed.onStatus = null
         super.onStop()
     }
     private fun refreshOnResume() {

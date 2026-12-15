@@ -165,3 +165,50 @@ test("UI3 Docker inventory cursor pagination and summary-only socket keep legacy
   service.unsubscribe(socket);
   service.close();
 });
+
+test("live counts match filters, including one-off exits, and one sample serves ten sessions", async t => {
+  const user = { role: "admin" };
+  const id = i => String(i).padStart(64, "0");
+  const containers = [
+    { state: "exited", group: "one-shot", exitCode: 0 },
+    { state: "exited", group: "one-shot", exitCode: 1 },
+    { state: "exited", exitCode: 0 },
+    { state: "running", health: "unhealthy" },
+    { state: "running", health: "unknown" },
+    { state: "restarting" },
+    { state: "created" }
+  ].map((item, i) => ({ ...item, containerId: id(i), project: i < 3 ? "a" : "b", name: "task-" + i }));
+  t.mock.method(updater, "available", async () => true);
+  const run = t.mock.method(updater, "run", async () => ({
+    status: "online",
+    host: "demo",
+    collectedAt: "2026-12-14T17:00:00Z",
+    containers,
+    total: containers.length,
+    offset: 0,
+    nextOffset: null
+  }));
+  const samples = await Promise.all(Array.from({ length: 10 }, () => service.list({ user })));
+  assert.equal(run.mock.callCount(), 1);
+  const sample = samples[0];
+  const summary = service.summarize(sample);
+  assert.deepEqual(summary.counts, { all: 7, running: 2, exited: 3, attention: 4 });
+  assert.equal(summary.containers, undefined);
+  for (const [state, count] of Object.entries(summary.counts)) {
+    const page = await service.page({ state, page: "1", limit: "10" });
+    assert.equal(page.items.length, count);
+    assert.equal(page.snapshotId, summary.snapshotId);
+  }
+  const filtered = await service.page({ state: "attention", project: "a", q: "task", track: id(4) + "," + id(9) });
+  assert.deepEqual(
+    filtered.items.map(row => row.name),
+    ["task-1", "task-2"]
+  );
+  assert.deepEqual(filtered.present, [id(4)]);
+  assert.equal(run.mock.callCount(), 1);
+  await assert.rejects(service.page({ track: "invalid" }), { statusCode: 400 });
+  await assert.rejects(service.page({ state: "unknown-filter" }), { statusCode: 400 });
+  assert.ok((await service.snapshot(true)).snapshotId > sample.snapshotId);
+  assert.equal(service.summarize(service.offline("unavailable")).counts, null);
+  service.close();
+});

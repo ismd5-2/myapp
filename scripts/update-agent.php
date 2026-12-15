@@ -707,8 +707,9 @@ try {
     }
     if (preg_match('/^editor-tools ([a-f0-9]{24}) (start|state|input|resize|interrupt|debug|file|stop)$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-tools.php';
-        $input = file_get_contents('php://stdin', false, null, 0, 20971521);
-        outputJson(editorTools($match[1], $match[2], (string) $input));
+        $input = $match[2] === 'start' ? file_get_contents('php://stdin') : file_get_contents('php://stdin', false, null, 0, 20001);
+        if ($input === false) throw new RuntimeException('invalid_input');
+        outputJson(editorTools($match[1], $match[2], $input));
     }
     if (preg_match('/^admin-operations ([a-z-]{3,30})$/D', $command, $match)) {
         require_once __DIR__ . '/admin-operations-agent.php';
@@ -766,6 +767,30 @@ try {
     if (preg_match('/^docker-inventory (0|[1-9][0-9]{0,4})$/', $command, $match)) {
         require_once __DIR__ . '/docker-inventory.php';
         outputJson(dockerInventoryHost((int) $match[1]));
+    }
+    if ($command === 'docker-resources') {
+        require_once __DIR__ . '/docker-inventory.php';
+        outputJson(dockerResourceView());
+    }
+    if ($command === 'docker-signals') {
+        $json = command(['timeout', '8', 'python3', '-I', __DIR__ . '/docker-monitor.py', 'signals',
+            STATE_DIR . '/docker-monitor']);
+        $data = json_decode($json, true, 16, JSON_THROW_ON_ERROR);
+        if (!is_array($data['events'] ?? null) || count($data['events']) > 500) {
+            throw new RuntimeException('docker_signals_unavailable');
+        }
+        $data['host'] = substr((string) gethostname(), 0, 160);
+        outputJson($data);
+    }
+    if (preg_match('/^docker-history ([a-f0-9]{64}) (1h|24h|7d)$/D', $command, $match)) {
+        $json = command(['timeout', '8', 'python3', '-I', __DIR__ . '/docker-monitor.py', 'read',
+            STATE_DIR . '/docker-monitor', $match[1], $match[2]]);
+        $data = json_decode($json, true, 16, JSON_THROW_ON_ERROR);
+        if (($data['containerId'] ?? '') !== $match[1] || ($data['period'] ?? '') !== $match[2]) {
+            throw new RuntimeException('docker_metrics_unavailable');
+        }
+        $data['host'] = substr((string) gethostname(), 0, 160);
+        outputJson($data);
     }
     if (preg_match('/^docker-detail ([a-f0-9]{64})$/', $command, $match)) {
         require_once __DIR__ . '/docker-observe.php';

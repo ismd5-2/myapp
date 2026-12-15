@@ -134,7 +134,7 @@ async function finish(challenge, code, req) {
         attempts: { $lt: 5 }
       },
       { $inc: { attempts: 1 } },
-      { new: true }
+      { returnDocument: "after" }
     ).select("+codeHash");
     if (!attempt) throw new AppError(401, "login_security.invalid");
     if (hash(code) !== attempt.codeHash) {
@@ -157,7 +157,7 @@ async function finish(challenge, code, req) {
   item = await LoginApproval.findOneAndUpdate(
     { ...filter, state: "approved" },
     { $set: { state: "consumed" } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!item) throw new AppError(401, "login_security.invalid");
   return { user, passkeyId: item.passkey, credentialVerified: item.credentialVerified };
@@ -171,7 +171,7 @@ async function decide(userId, id, approve) {
       expiresAt: { $gt: new Date() }
     },
     { $set: { state: approve ? "approved" : "rejected" } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!item) throw new AppError(409, "login_security.invalid");
   require("./realtime").approvalState(item._id, item.state);
@@ -301,7 +301,7 @@ async function revokeDeviceSession(userId, id) {
       expiresAt: { $gt: new Date() }
     },
     { $set: { revokedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!session) throw new AppError(404, "login_security.session_not_found");
   const realtime = require("./realtime");

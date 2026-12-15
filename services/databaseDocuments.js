@@ -3,7 +3,7 @@
 const tablePresentation = require("./tablePresentation");
 const mongoose = require("mongoose");
 const crypto = require("node:crypto");
-const { EJSON, ObjectId } = require("bson");
+const { EJSON, ObjectId, Decimal128, Double, Int32, Long, serialize, deserialize } = require("bson");
 const AppError = require("./appError");
 const explorer = require("./databaseExplorer");
 const { sanitize } = require("./auditSanitizer");
@@ -76,13 +76,18 @@ function fail(status = 400, key = "errors.validation") {
   throw new AppError(status, key);
 }
 function idString(id) {
-  return EJSON.stringify(id);
+  return EJSON.stringify(id, { relaxed: !(id instanceof Long && id._bsontype === "Long") });
 }
 function decodeId(text) {
   if (typeof text !== "string" || text.length > editorPolicy.cap(300)) fail();
   let id;
   try {
-    id = EJSON.parse(text);
+    const raw = JSON.parse(text);
+    if (raw && typeof raw === "object" && Object.hasOwn(raw, "$numberLong")) {
+      if (Object.keys(raw).length !== 1) fail();
+      return exactLong(raw.$numberLong);
+    }
+    id = EJSON.deserialize(raw);
   } catch {
     fail();
   }
@@ -102,8 +107,21 @@ function version(doc) {
         .digest("hex")
     : null;
 }
+function exactLong(value) {
+  if (typeof value !== "string" || !/^-?(0|[1-9]\d{0,18})$/.test(value)) fail();
+  const parsed = Long.fromString(value);
+  if (parsed.toString() !== value) fail();
+  return parsed;
+}
 function view(doc) {
-  return sanitize(EJSON.parse(EJSON.stringify(doc)), 0, { unlimited: editorPolicy.unlimited() });
+  // Never pass a 64-bit integer through the relaxed EJSON number conversion.
+  const json = JSON.stringify(doc, function (key, value) {
+    const raw = this[key];
+    if ((raw instanceof Long && raw._bsontype === "Long") || raw instanceof Decimal128)
+      return EJSON.serialize(raw, { relaxed: false });
+    return value;
+  });
+  return sanitize(JSON.parse(json), 0, { unlimited: editorPolicy.unlimited() });
 }
 function safeCollection(value, writing = false) {
   if (
@@ -201,7 +219,54 @@ function patchBody(body) {
   return { set: Object.fromEntries(Object.entries(set).map(([key, value]) => [key, payloadValue(value)])), unset };
 }
 function payloadValue(value) {
+  if (value && typeof value === "object" && Object.hasOwn(value, "$numberLong")) {
+    if (Object.keys(value).length !== 1) fail();
+    return exactLong(value.$numberLong);
+  }
   return payload({ value }).value;
+}
+// Offer direct edits only for losslessly displayed scalar fields. Complex values still use the patch editor.
+function cellTypes(doc, publicDoc) {
+  const types = Object.create(null);
+  for (const [key, value] of Object.entries(publicDoc)) {
+    if (
+      !/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(key) ||
+      ["_id", "__proto__", "constructor", "prototype"].includes(key) ||
+      SENSITIVE.test(key)
+    )
+      continue;
+    const raw = doc[key];
+    if (key === "key" && SENSITIVE.test(String(raw))) continue;
+    if (typeof value === "string" && value === raw && !value.includes("[REDACTED]")) types[key] = "text";
+    else if (typeof raw === "boolean" && value === raw) types[key] = "boolean";
+    else if (
+      typeof raw === "number" &&
+      value === raw &&
+      Number.isFinite(raw) &&
+      (!Number.isInteger(raw) || Number.isSafeInteger(raw))
+    )
+      types[key] = "number";
+    else if (raw instanceof Date && Number.isFinite(raw.getTime()) && value === raw.toISOString()) types[key] = "date";
+    else if (raw instanceof ObjectId && value === raw.toHexString()) types[key] = "objectId";
+    else if (raw instanceof Long && raw._bsontype === "Long" && value?.$numberLong) types[key] = "long";
+    else if (raw instanceof Decimal128 && value?.$numberDecimal) types[key] = "decimal128";
+  }
+  return types;
+}
+function scalarUpdate(original, value) {
+  if (original instanceof Int32 && Number.isInteger(value) && value >= -2147483648 && value <= 2147483647)
+    return new Int32(value);
+  if (original instanceof Double && Number.isFinite(value)) return new Double(value);
+  if (original instanceof Long && original._bsontype === "Long") {
+    if (Number.isSafeInteger(value)) return Long.fromNumber(value);
+    if (value instanceof Long && value._bsontype === "Long") return value;
+  }
+  if (typeof original === "string" && typeof value === "string") return value;
+  if (typeof original === "boolean" && typeof value === "boolean") return value;
+  if (original instanceof Date && value instanceof Date && Number.isFinite(value.getTime())) return value;
+  if (original instanceof ObjectId && value instanceof ObjectId) return value;
+  if (original instanceof Decimal128 && value instanceof Decimal128) return value;
+  fail();
 }
 function row(doc, collection) {
   const publicDoc = view(doc);
@@ -209,6 +274,7 @@ function row(doc, collection) {
     id: idString(doc._id),
     revision: version(doc),
     document: publicDoc,
+    ...(collection ? { cellTypes: cellTypes(doc, publicDoc) } : {}),
     bytes: Buffer.byteLength(EJSON.stringify(doc)),
     editable:
       (editorPolicy.unlimited() || !collection || !protectedCollection(collection)) &&
@@ -277,6 +343,17 @@ async function mutateInternal(req, action, connection, completeTransaction) {
   const expected = action === "create" ? null : expectation(body.revision);
   const change = action === "update" ? patchBody(body) : null;
   const createDoc = action === "create" ? payload(body.document) : null;
+  const cell = body.cell;
+  if (
+    cell !== undefined &&
+    (!change ||
+      typeof cell !== "string" ||
+      cell.includes(".") ||
+      Object.keys(change.set).length !== 1 ||
+      !Object.hasOwn(change.set, cell) ||
+      Object.keys(change.unset).length)
+  )
+    fail();
   if (createDoc && !("_id" in createDoc)) createDoc._id = new ObjectId();
   const id = createDoc ? createDoc._id : requestedId;
   if (createDoc) {
@@ -300,7 +377,12 @@ async function mutateInternal(req, action, connection, completeTransaction) {
   let outcome;
   try {
     await session.withTransaction(async () => {
-      const before = await col.findOne({ _id: id }, { session, maxTimeMS: TIMEOUT_MS });
+      // Keep the snapshot in original BSON types and compare the same promoted view the client received.
+      const snapshot = await col.findOne(
+        { _id: id },
+        { session, maxTimeMS: TIMEOUT_MS, promoteValues: false, bsonRegExp: true }
+      );
+      const before = snapshot ? deserialize(serialize(snapshot)) : null;
       if (action === "create" ? !!before : version(before) !== expected) {
         const error = new AppError(409, "errors.conflict");
         error.revisionConflict = true;
@@ -310,7 +392,10 @@ async function mutateInternal(req, action, connection, completeTransaction) {
       if (before && Buffer.byteLength(EJSON.stringify(before)) > editorPolicy.cap(MAX_BYTES))
         fail(413, "errors.validation");
       if (action === "restore") {
-        const original = await Revision.findById(body.backupId).session(session).lean();
+        const original = await Revision.collection.findOne(
+          { _id: new ObjectId(body.backupId), expiresAt: { $gt: new Date() } },
+          { session, promoteValues: false, bsonRegExp: true }
+        );
         if (
           !original ||
           original.database !== name ||
@@ -321,6 +406,13 @@ async function mutateInternal(req, action, connection, completeTransaction) {
           fail(404, "errors.not_found");
         restoreData = original.before;
       }
+      // The driver's default read promotes small Long and integral Double values to JS numbers.
+      // Keep the original numeric storage type when only the displayed value is edited.
+      let fields = change?.set;
+      if (cell !== undefined) {
+        if (!Object.hasOwn(cellTypes(before, view(before)), cell)) fail();
+        fields = { [cell]: scalarUpdate(snapshot[cell], change.set[cell]) };
+      }
       const backup = await Revision.create(
         [
           {
@@ -328,7 +420,7 @@ async function mutateInternal(req, action, connection, completeTransaction) {
             collectionName: collection,
             documentId: idString(id),
             operation: action,
-            before: before || null,
+            before: snapshot || null,
             actor: req.user._id,
             expiresAt: new Date(Date.now() + 30 * 86400000)
           }
@@ -344,7 +436,7 @@ async function mutateInternal(req, action, connection, completeTransaction) {
         else await col.insertOne(restoreData, { session });
       } else {
         const update = {};
-        if (Object.keys(change.set).length) update.$set = change.set;
+        if (Object.keys(fields).length) update.$set = fields;
         if (Object.keys(change.unset).length) update.$unset = change.unset;
         await col.updateOne({ _id: id }, update, { session });
       }
@@ -406,7 +498,12 @@ function mutate(req, action, connection = mongoose.connection, completeTransacti
 async function history(query, connection = mongoose.connection) {
   const { name, collection } = await target(query, connection);
   const id = idString(decodeId(query.id));
-  const items = await Revision.find({ database: name, collectionName: collection, documentId: id })
+  const items = await Revision.find({
+    database: name,
+    collectionName: collection,
+    documentId: id,
+    expiresAt: { $gt: new Date() }
+  })
     .sort({ createdAt: -1 })
     .limit(20)
     .select("_id operation createdAt actor")
@@ -421,6 +518,7 @@ async function recoverable(query, connection = mongoose.connection) {
     database: name,
     collectionName: collection,
     operation: "delete",
+    expiresAt: { $gt: new Date() },
     before: { $ne: null }
   })
     .sort({ createdAt: -1, _id: -1 })

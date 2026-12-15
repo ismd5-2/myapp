@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const Sample = require("../models/DatabaseHealthSample");
+const indexSampling = require("./databaseIndexSampling");
 const repair = require("./repairTools");
 const cache = require("./cache");
 
@@ -237,9 +238,9 @@ async function init() {
 function start() {
   if (timer) return;
   const sample = () =>
-    inspect({ force: true }).catch(error =>
-      require("./logger").warn("database_health.sample_failed", { code: error?.code })
-    );
+    inspect({ force: true })
+      .then(() => indexSampling.tick())
+      .catch(error => require("./logger").warn("database_health.sample_failed", { code: error?.code }));
   sample();
   timer = setInterval(sample, INTERVAL_MS);
   timer.unref();

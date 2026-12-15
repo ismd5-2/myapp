@@ -34,7 +34,8 @@ const registration = z.discriminatedUnion("tool", [
   z.strictObject({ ...base, tool: z.literal("task_status"), taskId: z.string().regex(/^[0-9a-f]{24}$/) }),
   z.strictObject({ ...base, tool: z.literal("system_health") }),
   z.strictObject({ ...base, tool: z.literal("task_watchlist"), taskIds: catalog.taskIds }),
-  z.strictObject({ ...base, tool: z.literal("system_version") })
+  z.strictObject({ ...base, tool: z.literal("system_version") }),
+  z.strictObject({ ...base, tool: z.literal("notifyvn_send") })
 ]);
 function parse(schema, input) {
   const result = schema.safeParse(input);

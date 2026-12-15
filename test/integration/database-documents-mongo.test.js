@@ -2,7 +2,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { ObjectId } = require("bson");
+const { ObjectId, Decimal128, Double, Long } = require("bson");
 const mongoose = require("mongoose");
 const documents = require("../../services/databaseDocuments");
 const permissions = require("../../services/permissionEngine");
@@ -187,6 +187,49 @@ test(
           documents.mutate(ctx({ ...scope, document: { _id: key, name: "Unsupported" } }), "create", connection),
           { statusCode: 400 }
         );
+      const wide = "9007199254740993";
+      const exactId = Long.fromString(wide);
+      await collection.insertOne({
+        _id: exactId,
+        small: Long.fromNumber(42),
+        large: exactId,
+        integer: 123,
+        real: new Double(6),
+        price: Decimal128.fromString("1234.500"),
+        owner: actor,
+        at: new Date(),
+        token: "kept"
+      });
+      const id = JSON.stringify({ $numberLong: wide });
+      const edit = async (cell, value) => {
+        const current = await documents.one({ ...scope, id }, connection);
+        return documents.mutate(
+          ctx({ ...scope, id, revision: current.revision, cell, set: { [cell]: value } }),
+          "update",
+          connection
+        );
+      };
+      const next = new ObjectId();
+      await edit("owner", { $oid: next.toHexString() });
+      await edit("at", { $date: "2026-01-02T00:00:00.000Z" });
+      await edit("small", 43);
+      await edit("large", { $numberLong: "9007199254740995" });
+      await edit("real", 7);
+      await edit("price", { $numberDecimal: "9876.000" });
+      await assert.rejects(edit("integer", 2147483648), { statusCode: 400 });
+      await assert.rejects(edit("integer", 0.001), { statusCode: 400 });
+      await assert.rejects(edit("owner", "plain"), { statusCode: 400 });
+      const exact = await collection.findOne({ _id: exactId }, { promoteValues: false });
+      assert.equal(exact.small._bsontype, "Long");
+      assert.equal(exact.small.toString(), "43");
+      assert.equal(exact.large.toString(), "9007199254740995");
+      assert.equal(exact.real._bsontype, "Double");
+      assert.equal(exact.real.valueOf(), 7);
+      assert.equal(exact.integer._bsontype, "Int32");
+      assert.equal(exact.price.toString(), "9876.000");
+      assert.ok(exact.owner.equals(next));
+      assert.equal(exact.at.toISOString(), "2026-01-02T00:00:00.000Z");
+      assert.equal(exact.token, "kept");
       const clear = require("../../services/databaseCollectionClear");
       const clearCol = connection.db.collection("review_clear");
       await clearCol.insertOne({ _id: 1, v: 1 });
