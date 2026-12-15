@@ -1483,6 +1483,21 @@
       canWrite: () => allowed("layout.write"),
       getDraft: () => draft,
       getState: () => state,
+      compareLabel: path => {
+        const [area, page, field, lang] = path.split(".");
+        const tab = host.querySelector("#studio-tab-" + (area === "pages[]" ? "pages" : area));
+        const label = tab?.textContent.trim() || area;
+        if (area === "legalPages" && page)
+          return [label, App.t(["legal", page].join(".")), field?.toUpperCase()].filter(Boolean).join(" · ");
+        if (area === "systemPages" && page) {
+          const name = key => App.t(["system_studio", key].join("."));
+          const column = ["title", "description", "content", "layout", "accent"].includes(field)
+            ? name(field)
+            : field?.toUpperCase();
+          return [label, name(page), column, lang?.toUpperCase()].filter(Boolean).join(" · ");
+        }
+        return page ? label + " · " + page : label;
+      },
       getSource,
       setSource,
       insertBlock: html => run(() => insertBlock(html)),

@@ -13,6 +13,10 @@
 - Chỉ cập nhật khi phát hiện sự cố, thay đổi mức độ hoặc xác nhận hồi phục. Tránh ghi đè quyết định vừa xử lý của quản trị viên và tránh báo hàng loạt khi máy không gửi được dữ liệu.
 - Khi phát hành mã nguồn trên AWS, đồng bộ các tệp Docker với agent và lưu bản cũ để có thể khôi phục nếu triển khai thất bại. Không tự bật bộ thu thập.
 
+## 1.115.1 — 2026-12-15
+
+- Studio so sánh bản nháp với bản công khai theo từng trang và ngôn ngữ, kể cả trang hệ thống và trang pháp lý. Mở từng mục để xem chi tiết. Studio đánh dấu riêng nội dung CKEditor chưa áp dụng.
+
 ## 1.115.0 — 2026-12-15
 
 - Kết nối NotifyVN 0.1.21 để nghe tin hệ thống, tiện ích và tin do API hoặc AI gửi cho chính người cấp quyền. Giữ tùy chọn âm thanh, giờ yên lặng và lọc nội dung trên điện thoại.
