@@ -208,3 +208,37 @@ test("website comparison separates locale, page, code and menu changes from docu
   assert.equal(studio.compareDrafts({ pages }, { pages: [...pages].reverse() })[0].path, "pages[]");
   assert.equal(studio.compareDrafts(initial, { ...initial, css: "x".repeat(2000000) }).length, 1);
 });
+
+test("Website preview tracks the loaded request and rejects late or stale results", () => {
+  const state = { edits: 1, revision: 7, slot: "homepage", language: "vi", mode: "code", theme: "light" };
+  const tracker = studio.createPreviewTracker(() => state);
+  assert.equal(tracker.ready(), false);
+  const a = tracker.begin();
+  state.slot = "all";
+  const b = tracker.begin();
+  assert.equal(tracker.current(a), false);
+  assert.equal(tracker.ready(), false);
+  assert.equal(tracker.loaded(b), true);
+  assert.equal(tracker.loaded(a), false);
+  assert.equal(tracker.ready(), true);
+  for (const [key, value] of Object.entries({
+    edits: 2,
+    revision: 8,
+    slot: "legal:terms:en",
+    language: "en",
+    mode: "canvas",
+    theme: "dark"
+  })) {
+    state[key] = value;
+    assert.equal(tracker.ready(), false, key);
+    const fresh = tracker.begin();
+    assert.equal(tracker.loaded(fresh), true);
+    assert.equal(tracker.ready(), true);
+  }
+  const previous = tracker.begin();
+  const latest = tracker.begin();
+  assert.equal(tracker.loaded(previous), false);
+  tracker.clear();
+  assert.equal(tracker.loaded(latest), false);
+  assert.equal(tracker.ready(), false);
+});

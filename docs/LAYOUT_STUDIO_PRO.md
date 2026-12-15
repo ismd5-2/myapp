@@ -39,3 +39,9 @@ Enabling autosave queues the latest draft after 1.2 seconds of inactivity. A pen
 ## Reviewing a website draft (1.115.1)
 
 Compare lists added, modified and deleted pages by slug. System pages and legal translations show which language changed. CSS, JavaScript and Head have separate entries. Open an entry to review the published and draft values captured when you clicked Compare. Apply pending CKEditor changes and compare again to include them. Email and HTTP retain their own field lists.
+
+## Preview freshness (Studio 05)
+
+Website Studio tracks local edits, the saved revision, the selected section and language, editor mode, theme and script setting. An outdated frame is marked until refreshed. Audit reloads an outdated or script-enabled frame with scripts disabled before inspecting it. Opening a full-page preview preserves zoom and tab keyboard navigation. Legal previews follow their own page and language selection. Auth previews retain their explicit script confirmation. Canvas always uses the script-free sandbox. Theme is limited to light and dark in the preview response, including documents that the parent cannot access.
+
+To roll back, revert the website preview coordinator and its server parameters together. No stored drafts or published revisions require conversion.
