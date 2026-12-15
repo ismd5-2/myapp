@@ -3,7 +3,7 @@ const test = require("node:test"),
   assert = require("node:assert/strict"),
   fs = require("node:fs"),
   vm = require("node:vm");
-const sandbox = { window: {}, URL, location: { origin: "https://example.invalid" } };
+const sandbox = { window: {}, URL, structuredClone, location: { origin: "https://example.invalid" } };
 vm.runInNewContext(fs.readFileSync("admin-assets/js/layout-studio-pro.js", "utf8"), sandbox);
 const studio = sandbox.window.LayoutStudioProfessional;
 test("Studio undo/redo groups distinct drafts, truncates redo after editing and preserves the newest draft", () => {
@@ -163,4 +163,48 @@ test("Studio autosave coalesces edits and waits for the current operation", () =
   queue.cancel();
   tick();
   assert.equal(writes, 2);
+});
+
+test("website comparison separates locale, page, code and menu changes from document fields", () => {
+  const initial = {
+    systemPages: { login: { title: { vi: "Đăng nhập", en: "Login" }, css: "" } },
+    legalPages: { terms: { vi: "Điều khoản", en: "Terms" } },
+    pages: [{ slug: "old", title: "Old" }],
+    design: { color: "#fff", font: "Inter" },
+    navigation: [{ label: "first" }, { label: "second" }],
+    css: "",
+    head: "",
+    js: ""
+  };
+  const draft = structuredClone(initial);
+  draft.design = { font: "Inter", color: "#fff" };
+  const diff = keys => Array.from(studio.compareDrafts(initial, draft, keys), item => item.path + ":" + item.kind);
+  assert.deepEqual(diff(), []);
+  draft.legalPages.terms.en = "New terms";
+  assert.deepEqual(diff(), ["legalPages.terms.en:modified"]);
+  draft.systemPages.login.title.vi = "Mới";
+  draft.systemPages.login.css = "p{}";
+  draft.pages = [{ slug: "new", title: "New" }];
+  draft.navigation.reverse();
+  draft.js = "void 0";
+  draft.css = "body{}";
+  draft.head = "<meta>";
+  assert.deepEqual(diff().sort(), [
+    "css:modified",
+    "head:modified",
+    "js:modified",
+    "legalPages.terms.en:modified",
+    "navigation:modified",
+    "pages.new:added",
+    "pages.old:deleted",
+    "systemPages.login.css:modified",
+    "systemPages.login.title.vi:modified"
+  ]);
+  assert.deepEqual(diff(["css", "subject"]), ["css:modified"]);
+  const changes = studio.compareDrafts(initial, draft);
+  draft.systemPages.login.title.vi = "Later";
+  assert.equal(changes.find(item => item.path === "systemPages.login.title.vi").after, "Mới");
+  const pages = [{ slug: "a" }, { slug: "b" }];
+  assert.equal(studio.compareDrafts({ pages }, { pages: [...pages].reverse() })[0].path, "pages[]");
+  assert.equal(studio.compareDrafts(initial, { ...initial, css: "x".repeat(2000000) }).length, 1);
 });

@@ -228,6 +228,12 @@ test(
             );
             if (lang === "vi" && theme === "light" && width === 1280) {
               const original = await page.$eval("[data-studio-source]", el => el.value);
+              await page.$eval('[data-studio-action="compare_published"]', el => el.click());
+              assert.match(
+                await page.$eval("[data-studio-comparison] .text-warning", el => el.textContent),
+                /CKEditor/
+              );
+              await page.$eval('[data-studio-comparison] [data-studio-action="close"]', el => el.click());
               await page.$eval('[data-studio-action="library"]', el => el.click());
               await page.$eval('[data-studio-action="block_cta"]', el => el.click());
               await page.locator(".swal2-cancel").click();
@@ -327,6 +333,17 @@ test(
               el.value = "Auth Studio browser proof";
               el.dispatchEvent(new Event("input", { bubbles: true }));
             });
+            if (width === 1280 && theme === "light") {
+              await page.$eval('[data-studio-action="compare_published"]', el => el.click());
+              const path = '[data-studio-diff="systemPages.login.title.vi"]';
+              assert.equal(await page.$$eval(path + " pre", nodes => nodes.length), 0);
+              await page.$eval(path + " summary", el => el.click());
+              await page.waitForSelector(path + " pre");
+              const details = await page.$eval(path, el => el.textContent);
+              assert.match(details, /Auth Studio browser proof/);
+              assert.doesNotMatch(details, /code_editor\.|studio_pro\.|system_studio\./);
+              await page.$eval('[data-studio-comparison] [data-studio-action="close"]', el => el.click());
+            }
             const authSave = page.waitForResponse(
               r => r.url().endsWith("/api/admin/layout/save") && r.request().method() === "POST"
             );
