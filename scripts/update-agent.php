@@ -767,6 +767,10 @@ try {
         require_once __DIR__ . '/docker-inventory.php';
         outputJson(dockerInventoryHost((int) $match[1]));
     }
+    if ($command === 'docker-resources') {
+        require_once __DIR__ . '/docker-inventory.php';
+        outputJson(dockerResourceView());
+    }
     if ($command === 'docker-signals') {
         $json = command(['timeout', '8', 'python3', '-I', __DIR__ . '/docker-monitor.py', 'signals',
             STATE_DIR . '/docker-monitor']);

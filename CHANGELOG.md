@@ -1,3 +1,9 @@
+## 1.120.0 — 2026-12-16
+
+- Docker hiển thị ảnh chụp từng máy trong Fleet, độ mới của nhịp Worker và trạng thái định tuyến. Báo cáo dành cho Admin liên kết image, volume, mạng với cả container đã dừng và hiển thị dung lượng trống, dịch vụ Compose cùng chính sách khởi động lại.
+- Thêm lịch tạm ngừng giám sát sự cố Docker theo máy. Tùy chọn thử lại có giới hạn cho crawler độc lập mặc định không áp dụng. Không thay quyền điều khiển hoặc khởi động lại dịch vụ từ báo cáo.
+- Công cụ dọn image trong mã nguồn mặc định chỉ xem trước, kiểm tra dữ liệu rollback trước khi xóa. Không tự thay lịch dọn đang cài trên máy. Xem [hướng dẫn vận hành](docs/DOCKER_ADMIN_OPERATIONS.md).
+
 ## 1.119.1 — 2026-12-16
 
 - Khi Fleet chuẩn bị chuyển phiên bản, ứng dụng kết thúc luồng thông báo trực tiếp NotifyVN và yêu cầu kết nối đến muộn thử lại. Các yêu cầu HTTP thông thường vẫn phải hoàn tất trước khi chuyển.

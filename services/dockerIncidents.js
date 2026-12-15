@@ -251,7 +251,11 @@ function start(enabled) {
     const configured = () => require("./config").get("docker_incident_host", "");
     const host = configured();
     const active = () =>
-      Boolean(timer) && enabled() && host === configured() && !require("./maintenancePolicy").enabled();
+      Boolean(timer) &&
+      enabled() &&
+      host === configured() &&
+      !require("./maintenancePolicy").enabled() &&
+      !require("./dockerMaintenance").current(host)?.active;
     if (!validHost(host) || !active()) return;
     pending = tick(host, active)
       .catch(error => {

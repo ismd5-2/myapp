@@ -1408,6 +1408,20 @@ function vnMain(): void
     $result = vnSnapshot();
   } elseif ($action === "inspect") {
     $result = vnStatus();
+    if (($input["dockerView"] ?? false) === true) {
+      $result["dockerView"] = vfTry(function () {
+        $raw = vfExec(["docker", "ps", "-a", "--no-trunc", "--last", "101", "--format", "{{.ID}}|{{.Names}}|{{.State}}"], 6, "", 65536);
+        $lines = $raw === "" ? [] : explode("\n", $raw);
+        $items = [];
+        foreach (array_slice($lines, 0, 100) as $line) {
+          if (!preg_match('/^([a-f0-9]{64})[|]([a-zA-Z0-9][a-zA-Z0-9_.-]{0,199})[|](created|restarting|running|removing|paused|exited|dead)$/D', $line, $matches)) {
+            vfError("invalid_docker_inventory");
+          }
+          $items[] = array_slice($matches, 1);
+        }
+        return ["limited" => count($lines) > 100, "items" => $items];
+      });
+    }
   } else {
     $result = vfLocked(vnRoot() . "/operation.lock", function () use ($action, $input) {
       vfFence(vnRoot() . "/fence.json", $input);

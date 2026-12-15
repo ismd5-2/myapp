@@ -599,6 +599,7 @@
     "test/unit/docker-build-approvals.test.js",
     "test/unit/docker-build.test.js",
     "test/unit/docker-diagnostics.test.js",
+    "test/unit/docker-fleet-resources.test.js",
     "test/unit/docker-inventory.test.js",
     "test/unit/docker-metrics.test.js",
     "test/unit/docker-observe.test.js",

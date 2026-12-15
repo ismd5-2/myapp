@@ -38,3 +38,21 @@ Triển khai trên máy chính theo luồng phát hành hiện có. Tính năng 
 Lệnh hoàn tất khi đúng container trở về trạng thái mong đợi. Bước kiểm tra sau đó đọc healthcheck Docker của lần khởi động đó. App cần phép thử `/api/system/ready`. VPS Manager cần phép thử `vps-worker-health.js` sau khi qua thời gian hiệu lực của nhịp cũ. Kết quả này chỉ áp dụng cho dịch vụ tại máy đích. Kiểm tra riêng đường dẫn công khai và mã phiên bản khi nghiệm thu Production.
 
 Thời hạn kiểm tra dựa trên healthcheck, trong khoảng 60 đến 600 giây. Mất phản hồi thì đối soát biên nhận trên máy ban đầu, tuyệt đối không gửi lại lệnh. Nếu cần quay lại, dừng mở thao tác mới, đối soát tác vụ đang chờ rồi khôi phục ứng dụng và helper tương thích. Giữ dữ liệu và lịch sử hiện có.
+
+## Máy phụ và tài nguyên Docker · 16/12/2026
+
+Đọc trên bản ứng dụng và agent cùng đợt. Không tự cập nhật máy phụ để lấy số liệu. Sau khi nâng helper qua quy trình Fleet, dùng Kiểm tra máy, kiểm tra đúng node và thời điểm thu. Worker chỉ yêu cầu danh sách trong bước inventory. Agent cũ hoặc sai danh tính không có số liệu. Khi thay máy hoặc đổi revision phải kiểm tra lại. Cần docker.read và loadbalancer.read, hiển thị tối đa 64 máy, 100 container mỗi máy. Nhịp Worker dưới 45 giây, trạng thái tuyến dưới 90 giây và ảnh chụp dưới 5 phút là ba tín hiệu độc lập.
+
+Tài nguyên Docker và Compose chỉ đọc máy chính theo yêu cầu Admin. Đếm thẻ image, không cộng dung lượng các thẻ trùng. Dung lượng trống thuộc hệ thống tệp gốc của Docker, không phải dung lượng có thể dọn. Tối đa 100 dòng mỗi nhóm, bao gồm liên kết container đã dừng. Nếu thiếu dữ liệu, máy đổi trạng thái hoặc quá hạn, làm mới sau khi kiểm tra agent. Không xóa tài nguyên từ báo cáo. Tắt bằng cách khôi phục bản ứng dụng và helper tương thích; trường ảnh chụp tùy chọn không cần xóa.
+
+### Lịch bảo trì và dọn image
+
+Dùng cấu hình nội bộ không công khai docker_maintenance_windows kiểu mảng, mặc định rỗng. Mỗi mục gồm host khớp chính xác máy chính, start và end dạng UTC YYYY-MM-DDTHH:mm:ssZ. Tối đa 32 mục, tối đa 24 giờ/mục. Mở lại báo cáo Tài nguyên để kiểm tra khoảng kế tiếp hoặc khoảng đang diễn ra. Đến giờ chỉ tạm dừng đối soát sự cố Docker, không ngừng thu mẫu, không đặt cả trang vào bảo trì và không thay container. Bản ghi sai định dạng không tắt giám sát. Xóa mục để hủy; kiểm tra lại sau khi nạp cấu hình.
+
+Trên máy phát hành theo AWS, chạy scripts/backup-recovery-image-prune.sh --dry-run để lập danh sách. Mặc định chỉ xem trước. Chỉ người vận hành đã duyệt danh sách mới được dùng --apply trong thời gian bảo trì, khi không có build, chuyển phiên bản hoặc khôi phục. Không thay lịch cũ tự động. Giữ image có tag, digest, nhãn recovery, image được bất kỳ container nào tham chiếu, các image và old_images trong mọi biên nhận phát hành. Không xóa image dưới 72 giờ, volume, mạng, lớp cha hoặc cache. Nếu không đọc đủ trạng thái, dừng và kiểm tra lại. Xóa image không thể hoàn tác nếu không còn nguồn.
+
+### Phục hồi giới hạn, không bật tự động
+
+Trong báo cáo Compose, đối chiếu tên máy, dự án, dịch vụ, chính sách và bộ đếm thực tế của Docker. Không dùng bộ đếm để kết luận nguyên nhân lỗi. Không có lệnh tự khởi động lại trong Dashboard.
+
+Chỉ với dự án crawler độc lập trên AWS, có thể ghép deploy/compose.crawler-retry.yml sau deploy/compose.website-crawler-aws.yml theo quy trình phát hành crawler đã duyệt. Kiểm tra docker compose config trên hai tệp trước và đối chiếu với bản gốc: chỉ chromium.restart được đổi từ unless-stopped sang on-failure:3. Mặc định không ghép. Docker thử lại tối đa ba lần khi tiến trình thoát lỗi; không xử lý chỉ báo unhealthy, không tự chạy lại sau khi daemon khởi động lại như chính sách cũ. Không áp dụng cho app, cơ sở dữ liệu, Fleet, tác vụ một lần hoặc ngay trong bảo trì. Lịch bảo trì giám sát không điều khiển Docker Engine. Cần kiểm tra hàng đợi trống, bản dự phòng và có người duyệt trước khi đổi. Muốn hoàn tác, bỏ tệp bổ sung và triển khai lại cấu hình gốc của crawler, kiểm tra policy, trạng thái và một tác vụ mẫu.
