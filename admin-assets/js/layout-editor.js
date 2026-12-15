@@ -211,6 +211,74 @@
       n.disabled = !allowed("layout.write");
       return n;
     };
+    const colorFields = ["primary", "background", "color"];
+    const hex = /^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/;
+    const size = /^\d+(?:\.\d+)?(?:px|rem|em|%|vw)$/;
+    const expandHex = value => {
+      if (!hex.test(value)) return "";
+      return value.length <= 5 ? "#" + value.slice(1).replace(/./g, "$&$&") : value;
+    };
+    const designPattern = key => (colorFields.includes(key) ? hex : size);
+    const designHint = key =>
+      colorFields.includes(key) ? App.t("frontend.layout_editor.hex_hint") : App.t("frontend.layout_editor.size_hint");
+    async function validDesign(automatic = false) {
+      const form = content.querySelector("[data-studio-design]");
+      if (form && !automatic && !(await App.forms.validate(form))) return false;
+      const invalid = [...colorFields, "radius", "width"].find(key => {
+        const value = draft.design[key];
+        return value && !designPattern(key).test(value);
+      });
+      if (invalid && !automatic && !form)
+        App.toast(App.t("frontend.layout_editor.design") + " · " + designHint(invalid), true);
+      return !invalid;
+    }
+    function designField(form, key, label) {
+      const value = input(draft.design[key], next => (draft.design[key] = next));
+      value.name = key;
+      value.pattern = designPattern(key).source;
+      value.autocomplete = "off";
+      field(label, value, form);
+      const row = value.parentElement;
+      row.classList.add("fv-row");
+      const help = el("div", designHint(key), "form-text");
+      help.id = value.id + "-hint";
+      value.setAttribute("aria-describedby", help.id);
+      const refresh = () => {
+        const invalid = !value.validity.valid;
+        value.setAttribute("aria-invalid", String(invalid));
+        value.classList.toggle("is-invalid", invalid);
+        help.classList.toggle("text-danger", invalid);
+      };
+      value.addEventListener("input", refresh);
+      if (colorFields.includes(key)) {
+        const group = el("div", "", "d-flex align-items-center flex-wrap gap-2");
+        value.before(group);
+        const picker = el("input", "", "form-control form-control-color form-control-sm");
+        picker.type = "color";
+        picker.disabled = value.disabled;
+        picker.setAttribute("aria-label", label);
+        picker.dataset.studioColor = key;
+        const update = next => {
+          value.value = next;
+          value.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+        const sync = () => {
+          picker.value = expandHex(value.value).slice(0, 7) || "#000000";
+          picker.classList.toggle("opacity-50", !value.value);
+        };
+        picker.oninput = () => update(picker.value + expandHex(value.value).slice(7));
+        value.addEventListener("input", sync);
+        value.classList.add("flex-grow-1", "w-auto");
+        value.style.minWidth = "0";
+        const clear = button(App.t("frontend.layout_editor.clear_color"), () => update(""));
+        clear.disabled = value.disabled;
+        clear.dataset.studioClearColor = key;
+        group.append(picker, value, clear);
+        sync();
+      }
+      row.append(help);
+      refresh();
+    }
     const isHtml = () => ["header", "footer", "homepage"].includes(slot) || slot.startsWith("page:");
     const section = () => (slot.startsWith("page:") ? draft.pages.find(p => p.slug === slot.slice(5)) : draft[slot]);
     const getSource = () => (isHtml() ? section()?.html || "" : typeof draft[slot] === "string" ? draft[slot] : "");
@@ -286,7 +354,7 @@
     };
     async function save(automatic = false) {
       queue.cancel();
-      if (conflict || disposed) return false;
+      if (conflict || disposed || !(await validDesign(automatic))) return false;
       if (pro?.isDirty() && (automatic || !(await pro.applyRich()))) return false;
       syncVisual();
       queue.cancel();
@@ -364,7 +432,7 @@
             ? slot
             : "all";
     async function showPreview(edit = false, forceSafe = false, target = previewSlot()) {
-      if (disposed || !host.isConnected) return false;
+      if (disposed || !host.isConnected || !(await validDesign())) return false;
       if (!edit && pro.previewMode() === "canvas") await pro.setMode("code");
       syncVisual();
       previewChanged();
@@ -478,7 +546,11 @@
       App.t("frontend.layout_editor.publish"),
       async () => {
         queue.cancel();
-        if (conflict || !(await App.confirm(App.t("frontend.layout_editor.publish_this_entire_website_design"))))
+        if (
+          conflict ||
+          !(await validDesign()) ||
+          !(await App.confirm(App.t("frontend.layout_editor.publish_this_entire_website_design")))
+        )
           return;
         const note = await App.prompt(App.t("frontend.layout_editor.version_note_optional"), "");
         if (note === null) return;
@@ -1098,13 +1170,22 @@
             if (!disposed && currentRender === renderRevision) App.toast(error.message, true);
           });
       } else if (slot === "design") {
+        const form = el("form");
+        form.dataset.studioDesign = "1";
+        form.dataset.uiValidate = "1";
+        form.onsubmit = event => event.preventDefault();
+        content.append(form);
+        for (const [key, label] of [
+          ["primary", App.t("frontend.layout_editor.primary_color")],
+          ["background", App.t("frontend.layout_editor.background")],
+          ["color", App.t("frontend.layout_editor.text_color")],
+          ["radius", App.t("frontend.layout_editor.radius_px_rem")],
+          ["width", App.t("frontend.layout_editor.content_width_px")]
+        ])
+          designField(form, key, label);
+        App.ui.mount(form);
         for (const [key, label, type] of [
-          ["primary", App.t("frontend.layout_editor.primary_color"), "color"],
-          ["background", App.t("frontend.layout_editor.background"), "text"],
-          ["color", App.t("frontend.layout_editor.text_color"), "text"],
           ["font", App.t("frontend.layout_editor.font_family"), "text"],
-          ["radius", App.t("frontend.layout_editor.radius_px_rem"), "text"],
-          ["width", App.t("frontend.layout_editor.content_width_px"), "text"],
           ["bodyClass", App.t("frontend.layout_editor.body_classes"), "text"],
           ["toolbar", App.t("frontend.layout_editor.show_account_toolbar"), "checkbox"]
         ])

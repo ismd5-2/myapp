@@ -45,3 +45,9 @@ Compare lists added, modified and deleted pages by slug. System pages and legal 
 Website Studio tracks local edits, the saved revision, the selected section and language, editor mode, theme and script setting. An outdated frame is marked until refreshed. Audit reloads an outdated or script-enabled frame with scripts disabled before inspecting it. Opening a full-page preview preserves zoom and tab keyboard navigation. Legal previews follow their own page and language selection. Auth previews retain their explicit script confirmation. Canvas always uses the script-free sandbox. Theme is limited to light and dark in the preview response, including documents that the parent cannot access.
 
 To roll back, revert the website preview coordinator and its server parameters together. No stored drafts or published revisions require conversion.
+
+## Design fields (Studio 06)
+
+Primary, background and text colors accept an empty value or 3, 4, 6 or 8 hexadecimal digits starting with #. The picker changes RGB and preserves an existing alpha channel. Clear removes the override. Width and radius accept a nonnegative number and a unit such as px, rem, em, % or vw. Invalid fields show a local hint and block draft submission. Short colors are expanded when a draft is normalized and when CSS is generated for an older published layout. For example, #1234 becomes #11223344 and the RGB variable is 17,34,51.
+
+For a UI rollback, keep the server color expansion so that existing short colors continue to render. No bulk rewrite is required.

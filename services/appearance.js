@@ -85,18 +85,22 @@ function normalizeLegalPages(input = {}) {
     })
   );
 }
+const colorKeys = ["primary", "background", "color"];
+function expandHex(value) {
+  if (typeof value !== "string" || !/^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(value)) return "";
+  const hex = value.slice(1).toLowerCase();
+  return "#" + (hex.length < 5 ? hex.replace(/./g, "$&$&") : hex);
+}
 function normalize(input, section) {
   const base = defaults();
   const design = { ...base.design, ...input.design };
-  for (const key of ["primary", "background", "color"]) {
-    if (
-      typeof design[key] !== "string" ||
-      (design[key] && !/^#(?:[a-f0-9]{3}|[a-f0-9]{4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(design[key]))
-    )
-      throw new AppError(400, "layout.invalid");
+  for (const key of colorKeys) {
+    if (design[key] === "") continue;
+    design[key] = expandHex(design[key]);
+    if (!design[key]) throw new AppError(400, "layout.invalid");
   }
   for (const key of ["width", "radius"])
-    if (design[key] && !/^\d+(?:\.\d+)?(?:px|rem|em|%|vw)$/.test(design[key]))
+    if (typeof design[key] !== "string" || (design[key] && !/^\d+(?:\.\d+)?(?:px|rem|em|%|vw)$/.test(design[key])))
       throw new AppError(400, "layout.invalid");
   if (typeof design.font !== "string" || /[{};<>]/.test(design.font)) throw new AppError(400, "layout.invalid");
   design.bodyClass = text(design.bodyClass);
@@ -162,14 +166,8 @@ function variables(html, project, context = {}) {
 function css(project) {
   const d = { ...defaults().design, ...project?.design };
   let style = ":root{";
-  if (d.primary?.length === 4)
-    d.primary =
-      "#" +
-      d.primary
-        .slice(1)
-        .split("")
-        .map(c => c + c)
-        .join("");
+  // Published layouts from before normalization can still contain short HEX.
+  for (const key of colorKeys) d[key] = expandHex(d[key]);
   if (d.primary)
     style += `--bs-primary:${d.primary};--bs-primary-rgb:${parseInt(d.primary.slice(1, 3), 16)},${parseInt(d.primary.slice(3, 5), 16)},${parseInt(d.primary.slice(5, 7), 16)};`;
   if (d.radius) style += `--bs-border-radius:${d.radius};`;

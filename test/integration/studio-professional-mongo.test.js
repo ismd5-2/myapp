@@ -69,6 +69,7 @@ test(
         mode: "full",
         html: '<section><h1>{{siteName}}</h1><p>{{userName}}</p><a href="{{accountUrl}}">Account</a><script>window.parent.__studioEscaped=true</script></section>'
       };
+      draft.design.primary = "#1234";
       const saved = await root.request("/api/admin/layout/save", "POST", { revision: state.revision, draft });
       assert.equal(saved.status, 200);
       state = saved.payload.data;
@@ -82,6 +83,10 @@ test(
       assert.equal(preview.status, 200);
       const editable = await root.request(preview.payload.data.url);
       assert.equal(editable.status, 200);
+      assert.equal(state.draft.design.primary, "#11223344");
+      const colorStyle = "--bs-primary:#11223344;--bs-primary-rgb:17,34,51;";
+      assert.ok(editable.payload.includes(colorStyle));
+      assert.ok(!(await layout.asset("css")).includes(colorStyle));
       assert.match(editable.payload, /<html[^>]+data-bs-theme="dark"/);
       assert.match(editable.payload, /\{\{siteName\}\}/);
       assert.match(editable.payload, /\{\{accountUrl\}\}/);
@@ -161,6 +166,7 @@ test(
       });
       assert.equal(authPublished.status, 200);
       state = authPublished.payload.data;
+      assert.ok((await layout.asset("css")).includes(colorStyle));
       assert.equal((await layout.publicProject()).systemPages.login.enabled, true);
       assert.equal(
         (await limited.request("/api/admin/layout/save", "POST", { revision: state.revision - 1, draft: authDraft }))

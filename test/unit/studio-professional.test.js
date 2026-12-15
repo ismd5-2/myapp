@@ -242,3 +242,44 @@ test("Website preview tracks the loaded request and rejects late or stale result
   assert.equal(tracker.loaded(latest), false);
   assert.equal(tracker.ready(), false);
 });
+
+test("Studio normalizes HEX including alpha and validates design units for old and new drafts", () => {
+  const appearance = require("../../services/appearance");
+  const layout = require("../../services/siteLayout");
+  for (const [value, full, rgb] of [
+    ["#1234", "#11223344", "17,34,51"],
+    ["#aBc", "#aabbcc", "170,187,204"],
+    ["#00ff00", "#00ff00", "0,255,0"],
+    ["#A1B2C300", "#a1b2c300", "161,178,195"]
+  ]) {
+    const draft = layout.defaults();
+    Object.assign(draft.design, { primary: value, background: value, color: value });
+    const normalized = layout.normalize(draft);
+    for (const key of ["primary", "background", "color"]) assert.equal(normalized.design[key], full);
+    const css = appearance.css(draft);
+    assert.ok(css.includes("--bs-primary:" + full + ";--bs-primary-rgb:" + rgb + ";"));
+    assert.equal(appearance.css(normalized), css);
+    assert.doesNotMatch(css, /NaN/);
+    assert.equal(draft.design.primary, value);
+  }
+  const draft = layout.defaults();
+  draft.design.primary = "";
+  assert.doesNotMatch(appearance.css(layout.normalize(draft)), /--bs-primary/);
+  for (const invalid of ["#", "#ab", "#abcdefg", "red", "#12345", "#zzzz", "#0011223344"]) {
+    draft.design.primary = invalid;
+    assert.throws(() => layout.normalize(draft));
+    assert.doesNotMatch(appearance.css(draft), /NaN/);
+  }
+  draft.design.primary = "#1234";
+  for (const key of ["radius", "width"]) {
+    for (const value of ["", "0px", "10.5rem", "3em", "50%", "80vw"]) {
+      draft.design[key] = value;
+      assert.equal(layout.normalize(draft).design[key], value);
+    }
+    for (const value of ["1", "px", "-1px", "50vh", "1 px", "2.px", "calc(20%)"]) {
+      draft.design[key] = value;
+      assert.throws(() => layout.normalize(draft));
+    }
+    draft.design[key] = "";
+  }
+});

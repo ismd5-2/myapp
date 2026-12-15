@@ -28,6 +28,36 @@ async function loadedPreview(page, response, sandbox) {
   return page.waitForFrame(frame => frame.url() === url);
 }
 
+async function checkDesign(page) {
+  await page.$eval("#studio-tab-design", el => el.click());
+  await page.waitForSelector("[data-studio-design]");
+  const results = await page.$eval("[data-studio-design]", async form => {
+    const edit = (el, value) => {
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const color = form.elements.namedItem("primary"),
+      picker = form.querySelector('[data-studio-color="primary"]'),
+      width = form.elements.namedItem("width");
+    edit(color, "#1234");
+    const short = picker.value;
+    edit(picker, "#abcdef");
+    const alpha = color.value;
+    edit(width, "2vh");
+    const invalid = await App.forms.validate(form);
+    const flagged = width.getAttribute("aria-invalid") === "true" && !!form.querySelector(".invalid-feedback");
+    edit(width, "12.5rem");
+    const valid = await App.forms.validate(form);
+    return { short, alpha, invalid, flagged, valid };
+  });
+  assert.deepEqual(results, { short: "#112233", alpha: "#abcdef44", invalid: false, flagged: true, valid: true });
+  await page.$eval('[data-studio-clear-color="primary"]', el => el.click());
+  await page.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
+  assert.equal(await page.$eval('[data-studio-design] [name="primary"]', el => el.value), "");
+  await page.$eval("#studio-tab-homepage", el => el.click());
+  await page.waitForSelector("[data-studio-source]");
+}
+
 async function checkPreviewRefresh(page) {
   const response = page.waitForResponse(r => r.url().includes("/preview-document/") && r.request().method() === "GET");
   await page.evaluate(() => {
@@ -267,6 +297,7 @@ test(
             await page.waitForFunction(() =>
               document.querySelector("[data-studio-source]").value.includes("Undo checkpoint")
             );
+            if (width === 1280 && theme === "light") await checkDesign(page);
             if (lang === "vi" && theme === "light" && width === 1280) await checkPreviewRefresh(page);
             await page.$eval('[data-studio-mode="rich"]', el => el.click());
             await page.waitForSelector(".ck-editor__editable", { timeout: 60000 });
