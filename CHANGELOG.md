@@ -1,3 +1,7 @@
+## 1.113.4 — 2026-12-15
+
+- Studio giữ lượt tự lưu mới nhất khi đang bận, hiển thị giờ lưu và cho thử lại sau lỗi. Khi có xung đột phiên bản, Studio giữ nội dung cục bộ và dừng ghi cho đến khi tải lại nháp.
+
 ## 1.113.3 — 2026-12-15
 
 - Code Editor tìm và thay theo cùng lựa chọn hoa thường, đếm từng vị trí trong tệp và cho xem khác biệt. Tạm chỉ cho ghi một tệp trong lúc hoàn thiện cơ chế phục hồi cả lô.

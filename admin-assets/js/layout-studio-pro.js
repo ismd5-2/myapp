@@ -36,7 +36,30 @@
       return false;
     }
   }
-  window.LayoutStudioProfessional = { createHistory, validUrl };
+  function createAutosave(available, write, clock = window) {
+    let timer,
+      pending = false;
+    const cancel = () => {
+      clock.clearTimeout(timer);
+      timer = undefined;
+      pending = false;
+    };
+    const flush = () => {
+      if (!pending || !available()) return;
+      pending = false;
+      write();
+    };
+    const schedule = () => {
+      cancel();
+      timer = clock.setTimeout(() => {
+        timer = undefined;
+        pending = true;
+        flush();
+      }, 1200);
+    };
+    return { schedule, cancel, flush };
+  }
+  window.LayoutStudioProfessional = { createHistory, validUrl, createAutosave };
   window.createStudioProfessional = ctx => {
     const { host, content, frame, preview, source } = ctx;
     const runtimeBase = ctx.runtimeBase || "/api/admin/layout",

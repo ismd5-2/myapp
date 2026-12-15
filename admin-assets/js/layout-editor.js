@@ -40,8 +40,19 @@
     const host = el("div");
     host.dataset.appearanceStudio = "1";
     panel.replaceChildren(host);
-    const request = async (path = "", body) =>
-      (await App.request("/api/admin/layout" + path, body === undefined ? {} : { method: "POST", body })).data;
+    const request = async (path = "", body) => {
+      try {
+        return (await App.request("/api/admin/layout" + path, body === undefined ? {} : { method: "POST", body })).data;
+      } catch (error) {
+        if (error.status === 409 && ["/save", "/publish", "/restore"].includes(path)) {
+          conflict = true;
+          queue.cancel();
+          retry.hidden = true;
+          dirtyStatus();
+        }
+        throw error;
+      }
+    };
     const grants = (await App.request("/api/admin/permissions")).data.allowed;
     const allowed = grant => grants.includes("*") || grants.includes(grant);
     let state = await request(),
@@ -59,7 +70,9 @@
     let renderRevision = 0;
     const reads = new AbortController();
     let slot = new URLSearchParams(location.search).get("editor") || "homepage",
-      timer = null,
+      editVersion = 0,
+      conflict = false,
+      savedAt = "",
       selected = null,
       canvas = false;
     const status = el("span", "", "badge badge-light-info"),
@@ -75,6 +88,16 @@
     preview.append(frame);
     const autosave = el("input", "", "form-check-input");
     autosave.type = "checkbox";
+    autosave.dataset.studioAutosave = "1";
+    const canAutosave = () => autosave.checked && !conflict && allowed("layout.write");
+    const queue = window.LayoutStudioProfessional.createAutosave(
+      () => canAutosave() && !busy && !disposed && host.isConnected && dirty,
+      () => run(() => save(true))
+    );
+    autosave.onchange = () => {
+      if (!canAutosave()) queue.cancel();
+      else if (dirty) queue.schedule();
+    };
     const runScripts = el("input", "", "form-check-input");
     runScripts.type = "checkbox";
     const navigation = el("nav", "", "nav nav-tabs gap-2 flex-nowrap overflow-auto text-nowrap mb-5");
@@ -89,19 +112,22 @@
     source.style.tabSize = "2";
     source.dataset.studioSource = "1";
     const dirtyStatus = () => {
+      if (conflict) {
+        status.textContent = App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving");
+        return;
+      }
       status.textContent =
         App.t("frontend.layout_editor.revision") +
         state.revision +
-        (dirty ? App.t("frontend.layout_editor.unsaved") : App.t("frontend.layout_editor.draft_saved"));
+        (dirty ? App.t("frontend.layout_editor.unsaved") : App.t("frontend.layout_editor.draft_saved")) +
+        (!dirty && savedAt ? " · " + savedAt : "");
     };
     const changed = () => {
+      editVersion++;
       dirty = true;
       pro?.record();
       dirtyStatus();
-      if (autosave.checked && allowed("layout.write")) {
-        clearTimeout(timer);
-        timer = setTimeout(() => run(save), 1200);
-      }
+      if (canAutosave()) queue.schedule();
     };
     const run = async action => {
       if (busy || disposed) return;
@@ -114,6 +140,7 @@
       } finally {
         busy = false;
         host.inert = false;
+        queue.flush();
       }
     };
     const button = (label, action, cls = "light-primary") => {
@@ -121,6 +148,16 @@
       n.type = "button";
       n.onclick = () => run(action);
       return n;
+    };
+    const retry = button(App.t("table_controls.retry"), () => save(), "light-warning");
+    retry.dataset.studioRetry = "1";
+    retry.hidden = true;
+    const resetSaveState = () => {
+      queue.cancel();
+      conflict = false;
+      retry.hidden = true;
+      savedAt = "";
+      dirty = false;
     };
     const field = (label, input, parent = content) => {
       const box = el("div", "", "mb-4");
@@ -191,7 +228,7 @@
                       if (!(await App.confirm(App.t("frontend.layout_editor.replace_draft_with_this_version")))) return;
                       state = await request("/restore", { revision: state.revision, id: version.id });
                       draft = structuredClone(state.draft);
-                      dirty = false;
+                      resetSaveState();
                       render();
                       renderHistory();
                       App.toast(App.t("frontend.layout_editor.restored_as_draft"));
@@ -218,20 +255,37 @@
         })
       );
     };
-    async function save() {
-      if (pro?.isDirty() && !(await pro.applyRich())) return false;
+    async function save(automatic = false) {
+      queue.cancel();
+      if (conflict || disposed) return false;
+      if (pro?.isDirty() && (automatic || !(await pro.applyRich()))) return false;
       syncVisual();
-      clearTimeout(timer);
-      state = await request("/save", { revision: state.revision, draft });
+      queue.cancel();
+      const submitted = editVersion;
+      retry.hidden = true;
+      try {
+        state = await request("/save", { revision: state.revision, draft: structuredClone(draft) });
+      } catch (error) {
+        queue.cancel();
+        retry.hidden = error.status === 409 || !allowed("layout.write");
+        dirtyStatus();
+        throw error;
+      }
+      if (disposed || !host.isConnected) return false;
+      savedAt = new Date().toLocaleTimeString(vi ? "vi-VN" : "en-US");
+      renderHistory();
+      // Keep the returned revision, but never replace newer local input.
+      if (submitted !== editVersion) {
+        dirtyStatus();
+        return false;
+      }
       draft = structuredClone(state.draft);
       dirty = false;
       source.value = getSource();
       sourceMeter?.refresh();
-      clearTimeout(timer);
       pro?.flushHistory();
       dirtyStatus();
-      renderHistory();
-      App.toast(App.t("frontend.layout_editor.draft_saved_2"));
+      if (!automatic) App.toast(App.t("frontend.layout_editor.draft_saved_2"));
       return true;
     }
     function enableDragging(root) {
@@ -317,14 +371,19 @@
     const publish = button(
       App.t("frontend.layout_editor.publish"),
       async () => {
-        if (!(await App.confirm(App.t("frontend.layout_editor.publish_this_entire_website_design")))) return;
+        queue.cancel();
+        if (conflict || !(await App.confirm(App.t("frontend.layout_editor.publish_this_entire_website_design"))))
+          return;
         const note = await App.prompt(App.t("frontend.layout_editor.version_note_optional"), "");
         if (note === null) return;
         syncVisual();
         if ((dirty || pro?.isDirty()) && (await save()) === false) return;
+        const submitted = editVersion;
         state = await request("/publish", { revision: state.revision, note });
-        draft = structuredClone(state.draft);
-        dirty = false;
+        if (submitted === editVersion) {
+          draft = structuredClone(state.draft);
+          resetSaveState();
+        }
         dirtyStatus();
         renderHistory();
         App.toast(App.t("frontend.layout_editor.appearance_published"));
@@ -403,7 +462,7 @@
               return;
             state = await request();
             draft = structuredClone(state.draft);
-            dirty = false;
+            resetSaveState();
             canvas = false;
             render();
             renderHistory();
@@ -456,7 +515,7 @@
     const autoLabel = el("label", "", "form-check");
     autoLabel.append(autosave, el("span", App.t("frontend.layout_editor.autosave_after_editing"), "form-check-label"));
     autosave.disabled = !allowed("layout.write");
-    actions.append(autoLabel);
+    actions.append(autoLabel, retry);
     host.append(actions);
     const previewControls = el("div", "", "d-flex flex-wrap align-items-center gap-3 mb-3");
     for (const [width, label] of [
@@ -1397,7 +1456,7 @@
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
-      clearTimeout(timer);
+      queue.cancel();
       reads.abort();
       uploadSelection?.destroy();
       errorManagerCleanup?.();

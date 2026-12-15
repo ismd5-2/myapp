@@ -31,3 +31,7 @@ Local acceptance includes HTTP ACL/revision/sandbox/variable tests and twelve re
 ## Inserting website blocks (1.113.2)
 
 The preset menu and block library share one insertion path. Code replaces the current selection or inserts at the caret. Canvas appends the block to the editable document and keeps template variables intact. One Undo removes just the insertion. With uncommitted CKEditor changes, confirm Apply to continue in Code or cancel to keep editing. Save and publish remain separate actions.
+
+## Website autosave (1.113.4)
+
+Enabling autosave queues the latest draft after 1.2 seconds of inactivity. A pending save waits for the current operation. Ctrl/Cmd+S cancels the pending timer and saves once. A late response advances the server revision while retaining newer local edits. A failed save offers Retry. After a conflict, copy your local changes before reloading the draft. Turning autosave off or leaving Studio cancels queued writes. CKEditor still requires explicit Apply.
