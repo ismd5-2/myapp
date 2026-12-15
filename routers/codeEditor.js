@@ -153,7 +153,41 @@ router.get("/export", requireAction, async (req, res) => {
 });
 for (const action of ["check", "format"])
   router.post("/" + action, async (req, res) => res.apiSuccess(await editor.analyze(req.body, action === "format")));
+const verifiedDevice = req => String(req.adminActionContext?.device || "");
+router.get("/session", async (req, res) => res.apiSuccess(await editor.sessionInfo(owner(req), verifiedDevice(req))));
 router.use(recentAuth);
+for (const action of ["save", "restore"]) {
+  router.post("/session/" + action, async (req, res) => {
+    const logged = await audit.record(req, {
+      action: "code-editor.session." + (action === "save" && req.body?.clear === true ? "clear" : action),
+      resource: "code-editor",
+      target: owner(req)
+    });
+    if (!logged) throw new AppError(503, "code_editor.audit_failed");
+    const operation = action === "save" ? editor.saveSession : editor.restoreSession;
+    res.apiSuccess(await operation(owner(req), verifiedDevice(req), req.body || {}));
+  });
+}
+router.get("/batch", async (req, res) => res.apiSuccess(await editor.batchStatus(owner(req), req.query.id)));
+router.get("/batch/diff", async (req, res) =>
+  res.apiSuccess(await editor.batchDiff(owner(req), req.query.id, req.query.path, req.query.conflict === "1"))
+);
+for (const operation of ["preview", "apply", "undo"]) {
+  router.post("/batch/" + operation, async (req, res) => {
+    const receipt = await audit.record(req, {
+      action: "code-editor.batch." + operation,
+      resource: "code-editor",
+      target: owner(req)
+    });
+    if (!receipt) throw new AppError(503, "code_editor.audit_failed");
+    const result =
+      operation === "preview"
+        ? await editor.previewReplacement(owner(req), req.body || {})
+        : await editor.commitBatch(owner(req), req.body?.id, operation === "undo");
+    if (result.changed) preview.changed(req.user, req.authSessionId);
+    res.apiSuccess(result);
+  });
+}
 router.post(
   "/workflows/state",
   requireAction,
@@ -376,6 +410,8 @@ for (const action of [
 }
 router.use((error, req, res, next) => {
   const codes = {
+    ENOSPC: [507, "quota"],
+    EDQUOT: [507, "quota"],
     ENOENT: [404, "missing"],
     ENOTDIR: [400, "invalid_path"],
     EISDIR: [400, "invalid_path"],

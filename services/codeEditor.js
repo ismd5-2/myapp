@@ -95,22 +95,59 @@ function createService(
     }
     return current;
   }
-  async function lock(owner, work) {
+  function assertWritable() {
     if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) > 1 && process.env.VPS_FLEET_PRIMARY !== "true")
       fail("single_node", 503);
-    const dir = await root(owner),
-      target = path.join(dir, ".lock");
-    try {
-      await fs.mkdir(target);
-    } catch (e) {
-      if (e.code === "EEXIST") fail("busy", 409);
-      throw e;
+  }
+  const batches = require("./codeEditorBatch")({
+    root,
+    resolve,
+    relative,
+    read,
+    search,
+    capacity,
+    hash,
+    fail,
+    assertWritable,
+    maxFile: MAX_FILE,
+    sourceScope: async owner => [
+      usesRepository() ? await require("./ciEconomy").currentSource() : "local",
+      await workspaceBase(owner)
+    ]
+  });
+  const sessions = require("./codeEditorSession")({
+    barrier: batches.barrier,
+    relative,
+    hash,
+    fail,
+    maxFile: MAX_FILE,
+    maxUpload: MAX_UPLOAD,
+    source: async (_owner, force) => {
+      if (!usesRepository()) return "local";
+      try {
+        const identity = await require("./systemUpdates").readProduction(force);
+        return require("./ciEconomy").sourceKey(identity);
+      } catch {
+        fail("release_target_changed", 409);
+      }
     }
-    try {
-      return await work(dir);
-    } finally {
-      await fs.rm(target, { recursive: true, force: true });
-    }
+  });
+  async function lock(owner, work) {
+    assertWritable();
+    return batches.barrier(owner, false, async dir => {
+      const target = path.join(dir, ".lock");
+      try {
+        await fs.mkdir(target);
+      } catch (e) {
+        if (e.code === "EEXIST") fail("busy", 409);
+        throw e;
+      }
+      try {
+        return await work(dir);
+      } finally {
+        await fs.rm(target, { recursive: true, force: true });
+      }
+    });
   }
   async function entries(owner, directory = "", recursive = false) {
     const start = await resolve(owner, directory, true),
@@ -647,6 +684,8 @@ function createService(
       if (tools.status === "running") fail("busy", 409);
       const state = await syncStatus(owner);
       if (!input.revision || input.revision !== state.revision) fail("conflict", 409);
+      await batches.clear(dir);
+      await sessions.clear(dir);
       // Never remove the lock until the operation finishes; other owners are independent.
       for (const name of await fs.readdir(dir)) {
         if (name === ".lock") continue;
@@ -1235,21 +1274,23 @@ function createService(
     });
   }
   return {
+    ...batches.api,
+    ...sessions.api,
     toolState,
     toolSnapshot,
     toolImport,
     diff,
     publication,
     workspaceBase,
-    workflowIndex,
-    workflowCases,
+    workflowIndex: batches.protect(workflowIndex),
+    workflowCases: batches.protect(workflowCases),
     publicationSnapshot,
     conflictView,
     resolveConflict,
     publicationComplete,
     source,
-    entries,
-    read,
+    entries: batches.protect(entries),
+    read: batches.protect(read),
     save,
     create,
     upload,
@@ -1257,18 +1298,18 @@ function createService(
     copy,
     remove,
     removeDirectory,
-    history,
-    version,
+    history: batches.protect(history),
+    version: batches.protect(version),
     seed,
     sync,
-    syncStatus,
+    syncStatus: batches.protect(syncStatus),
     resolveSync,
     clearDraft,
     extract,
-    download,
-    metadata,
-    archive,
-    search
+    download: batches.protect(download),
+    metadata: batches.protect(metadata),
+    archive: batches.protect(archive),
+    search: batches.protect(search)
   };
 }
 async function analyze(input, format = false) {

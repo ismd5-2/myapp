@@ -100,6 +100,10 @@ const files = {
   "js/admin/code-editor-tools.js": {
     grants: ["layout.code"]
   },
+  "js/admin/code-editor-layout.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-session.js": {
+    grants: ["layout.code"]
+  },
   "js/admin/code-editor.js": {
     grants: ["layout.code"]
   },

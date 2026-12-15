@@ -6,7 +6,6 @@ window.createCodeEditorTools = ctx => {
     button,
     input,
     monaco,
-    editor,
     base,
     request,
     mutate,
@@ -45,7 +44,10 @@ window.createCodeEditorTools = ctx => {
     lastSequence = -1,
     currentState,
     selected = "git";
-  const decoration = editor.createDecorationsCollection();
+  let editor = ctx.editor,
+    decoration,
+    mouse,
+    modelChanged;
   const aliveHere = () => !disposed && alive();
   const run = work =>
     perform(async () => {
@@ -544,22 +546,32 @@ window.createCodeEditorTools = ctx => {
       ": " +
       [...breakpoints].flatMap(([path, lines]) => [...lines].map(line => path + ":" + line)).join(", ");
   }
-  editor.updateOptions({ glyphMargin: true });
-  const mouse = editor.onMouseDown(event => {
-    if (event.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || !event.target.position) return;
-    const path = ctx.activePath();
-    if (!path || !/\.(?:js|mjs|cjs)$/.test(path)) return;
-    const points = breakpoints.get(path) || new Set(),
-      line = event.target.position.lineNumber;
-    points.has(line) ? points.delete(line) : points.add(line);
-    breakpoints.set(path, points);
-    paintBreakpoints();
-  });
-  const modelChanged = editor.onDidChangeModel(() => {
-    entry.value = ctx.activePath() || "";
-    importPath.value = ctx.activePath() || "";
-    paintBreakpoints();
-  });
+  function setEditor(view) {
+    mouse?.dispose();
+    modelChanged?.dispose();
+    decoration?.clear();
+    editor = view;
+    decoration = editor.createDecorationsCollection();
+    editor.updateOptions({ glyphMargin: true });
+    mouse = editor.onMouseDown(event => {
+      if (event.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || !event.target.position) return;
+      const path = ctx.activePath();
+      if (!path || !/\.(?:js|mjs|cjs)$/.test(path)) return;
+      const points = breakpoints.get(path) || new Set(),
+        line = event.target.position.lineNumber;
+      points.has(line) ? points.delete(line) : points.add(line);
+      breakpoints.set(path, points);
+      paintBreakpoints();
+    });
+    const changedModel = () => {
+      entry.value = ctx.activePath() || "";
+      importPath.value = ctx.activePath() || "";
+      paintBreakpoints();
+    };
+    modelChanged = editor.onDidChangeModel(changedModel);
+    changedModel();
+  }
+  setEditor(editor);
   function renderState(data) {
     if (!aliveHere()) return;
     if (data.id === currentState?.id && data.sequence !== undefined && data.sequence < lastSequence) return;
@@ -614,6 +626,7 @@ window.createCodeEditorTools = ctx => {
   return {
     element: root,
     openComparison,
+    setEditor,
     reviewChange,
     cleanup() {
       disposed = true;

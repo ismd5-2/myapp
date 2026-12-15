@@ -58,6 +58,7 @@
     const t = (key, vars) => App.t(["code_editor", key].join("."), vars);
     const base = "/api/admin/code-editor";
     const tabs = new Map();
+    let pendingBatch, batchCheck;
     let visibleFiles = new Set();
     let disposed = false,
       busy = false,
@@ -83,7 +84,7 @@
       sourceOperationsCleanup,
       publicationPending,
       saveAllControl;
-    let themeObserver, editorChange, typingTimer, autosaveTimer, autosaveControl;
+    let themeObserver, editorChange, typingTimer, autosaveTimer, autosaveControl, recovery, layout;
     let previewStatus = {},
       previewControls,
       previewStart,
@@ -387,6 +388,8 @@
         ? active.path + (active.model.getValue() !== active.saved ? " • " + t("unsaved") : "")
         : t("open_file");
       renderTabs();
+      layout?.present();
+      recovery?.schedule();
     }
     function language(filename) {
       const extension = filename.split(".").pop().toLowerCase();
@@ -424,6 +427,7 @@
         );
         link.href = "#";
         link.title = tab.path;
+        layout?.movable(link, tab);
         link.setAttribute("role", "tab");
         link.setAttribute("aria-selected", String(tab === active));
         link.tabIndex = tab === active ? 0 : -1;
@@ -456,10 +460,20 @@
     }
     function activate(tab, line, column = 1) {
       if (!alive()) return;
-      if (active) active.view = editor.saveViewState();
+      recovery?.capture(active);
+      const position = tab.sessionView;
+      if (active) {
+        active.views ||= new WeakMap();
+        active.views.set(editor, editor.saveViewState());
+      }
       active = tab;
       editor.setModel(tab.model);
-      if (tab.view) editor.restoreViewState(tab.view);
+      const savedView = tab.views?.get(editor);
+      if (savedView) editor.restoreViewState(savedView);
+      else if (position) {
+        tab.sessionView = position;
+        recovery?.place(tab);
+      }
       if (line) {
         editor.setPosition({ lineNumber: line, column });
         editor.revealLineInCenter(line);
@@ -876,6 +890,7 @@
       const result = await mutate("clearDraft", { revision: state.revision, confirm: "DELETE" });
       if (!result) return;
       closeWorkspaceTabs();
+      await recovery?.initialize();
       directory = "";
       await refresh();
       await loadSyncStatus();
@@ -891,6 +906,9 @@
       if (Number.isInteger(stored?.fontSize)) preferences.fontSize = Math.min(24, Math.max(11, stored.fontSize));
       if (typeof stored?.wrap === "boolean") preferences.wrap = stored.wrap;
       if (typeof stored?.minimap === "boolean") preferences.minimap = stored.minimap;
+      if (["single", "vertical", "horizontal"].includes(stored?.split)) preferences.split = stored.split;
+      if (Number.isInteger(stored?.ratio)) preferences.ratio = Math.min(80, Math.max(20, stored.ratio));
+      if (Number.isInteger(stored?.height)) preferences.height = Math.min(1400, Math.max(280, stored.height));
     } catch {
       // The editor is usable when a browser blocks local storage.
     }
@@ -901,7 +919,7 @@
     });
     function updatePreferences(next) {
       preferences = { ...preferences, ...next };
-      editor?.updateOptions(editorOptions());
+      layout?.configure(editorOptions());
       try {
         window.localStorage.setItem(preferenceKey, JSON.stringify(preferences));
       } catch {
@@ -1115,6 +1133,9 @@
       searchBox.append(mode, query, caseLabel);
       addAction(searchBox, "search", search);
       addAction(searchBox, "replace_workspace", () => replaceInWorkspace(searchParams()));
+      addAction(searchBox, "batch_undo", undoBatch);
+      batchCheck = addAction(searchBox, "batch_check", checkBatch, "btn btn-sm btn-warning");
+      batchCheck.hidden = !pendingBatch;
       searchBox.addEventListener("submit", event => {
         event.preventDefault();
         perform(search);
@@ -1159,7 +1180,7 @@
               ? links.length - 1
               : (index + (event.key === "ArrowLeft" ? -1 : 1) + links.length) % links.length;
         links[next]?.click();
-        links[next]?.focus();
+        tabBar.querySelectorAll('[role="tab"]')[next]?.focus();
       });
       const toolbar = node("div", "", "d-flex flex-wrap gap-2 py-3");
       addAction(toolbar, "save", save).dataset.needsFile = "1";
@@ -1244,6 +1265,10 @@
       host.style.height = "520px";
       host.style.minWidth = "0";
       host.dataset.editorHost = "1";
+      const primaryHost = node("div", "", "min-w-0 h-100 p-1");
+      primaryHost.style.overflow = "hidden";
+      primaryHost.style.minHeight = "0";
+      host.append(primaryHost);
       status = node("div", "", "text-muted text-break fs-7 my-2");
       status.setAttribute("role", "status");
       problems = node("div", "", "d-flex flex-column gap-2 mt-3");
@@ -1287,15 +1312,49 @@
         });
       }
       const theme = () => (document.documentElement.getAttribute("data-bs-theme") === "dark" ? "vs-dark" : "vs");
-      editor = monaco.editor.create(host, {
+      editor = monaco.editor.create(primaryHost, {
+        ariaLabel: t("primary_editor"),
         automaticLayout: true,
         theme: theme(),
         model: null,
         ...editorOptions(),
         scrollBeyondLastLine: false
       });
-      await ctx.loadScript("/api/admin/assets/js/admin/code-editor-tools.js");
+      await Promise.all(
+        ["tools", "session", "layout"].map(name =>
+          ctx.loadScript("/api/admin/assets/js/admin/code-editor-" + name + ".js")
+        )
+      );
       if (!alive()) return;
+      recovery = window.createEditorSession({
+        currentEditor: () => editor,
+        panes: () => layout?.snapshot(),
+        restorePanes: state => layout?.restore(state),
+        App,
+        editor,
+        base,
+        request,
+        node,
+        button,
+        t,
+        tabs,
+        active: () => active,
+        busy: () => busy,
+        alive,
+        changed,
+        addAction,
+        showDiffReview,
+        mutate,
+        open,
+        activate,
+        update,
+        pauseAutosave: () => {
+          autosaveControl.checked = false;
+          clearTimeout(autosaveTimer);
+        },
+        signal: signal.signal
+      });
+      status.after(recovery.host);
       toolsUi = window.createCodeEditorTools({
         App,
         loadScript: ctx.loadScript,
@@ -1335,13 +1394,62 @@
         }
       });
       main.append(toolsUi.element);
-      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => perform(save));
-      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyS, () => perform(saveAll));
-      editorChange = editor.onDidChangeModelContent(() => {
+      function select(view) {
+        if (!alive() || view === editor) return;
+        recovery?.capture(active);
+        editor = view;
+        active = [...tabs.values()].find(tab => tab.model === view.getModel()) || null;
+        toolsUi?.setEditor(view);
+        problems.replaceChildren();
+        historyHost.replaceChildren();
         update();
-        clearTimeout(typingTimer);
-        typingTimer = setTimeout(() => analyze(false, true).catch(notify), 1300);
-        scheduleAutosave();
+      }
+      const primary = editor;
+      function attach(view) {
+        view.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
+          select(view);
+          return perform(save);
+        });
+        view.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyS, () => perform(saveAll));
+        const events = [
+          view.onDidFocusEditorText(() => select(view)),
+          view.onDidChangeModelContent(() => {
+            if (view !== editor || !alive()) return;
+            update();
+            clearTimeout(typingTimer);
+            typingTimer = setTimeout(() => analyze(false, true).catch(notify), 1300);
+            scheduleAutosave();
+          })
+        ];
+        if (view !== primary)
+          events.push(
+            view.onDidChangeCursorPosition(() => recovery?.schedule()),
+            view.onDidScrollChange(() => recovery?.schedule())
+          );
+        return () => events.forEach(event => event.dispose());
+      }
+      editorChange = attach(primary);
+      layout = window.createCodeEditorLayout({
+        node,
+        button,
+        t,
+        primary,
+        primaryHost,
+        host,
+        main,
+        toolbar,
+        tabBar,
+        tabs,
+        current: () => editor,
+        active: () => active,
+        select,
+        attach,
+        options: editorOptions,
+        monaco,
+        signal: signal.signal,
+        preferences,
+        setPreferences: updatePreferences,
+        update
       });
       themeObserver = new MutationObserver(() => monaco.editor.setTheme(theme()));
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });
@@ -1350,6 +1458,7 @@
       App.socket?.on("connect", onPublicationConnect);
       App.socket?.on("disconnect", onPublicationDisconnect);
       await refresh();
+      void recovery.initialize();
       const params = new URLSearchParams(location.search);
       const workflowFile = params.get("ciFile");
       const script = params.get("ciScript");
@@ -1784,89 +1893,125 @@
       if (data.skipped) summary.append(node("span", " · " + t("search_skipped", { count: data.skipped })));
       return summary;
     }
-    function replacementText(original, hits, replacement) {
-      const parts = [];
-      let cursor = 0;
-      for (const hit of hits) {
-        if (
-          hit.revision !== original.revision ||
-          hit.start < cursor ||
-          hit.end > original.content.length ||
-          hit.start >= hit.end
-        )
-          throw new Error(t("conflict"));
-        parts.push(original.content.slice(cursor, hit.start), replacement);
-        cursor = hit.end;
-      }
-      parts.push(original.content.slice(cursor));
-      return parts.join("");
-    }
-    async function replaceInWorkspace(params) {
-      if (params.get("mode") !== "content" || !params.get("q").trim()) {
-        App.toast(t("replace_workspace_search"), true);
-        return;
-      }
-      if (!(await saveBeforeRelease()) || !alive()) return;
-      const replacement = await App.prompt(t("replace_workspace_value"), "");
-      if (typeof replacement !== "string" || !alive()) return;
-      const match = await request(base + "/search?" + params, { signal: signal.signal });
-      if (!alive()) return;
-      if (match.limited) return App.toast(t("search_limited"), true);
-      if (!match.matches.length) return App.toast(t("empty"));
-      const files = new Map();
-      for (const hit of match.matches) {
-        if (!files.has(hit.path)) files.set(hit.path, []);
-        files.get(hit.path).push(hit);
-      }
+    async function reviewBatch(batch, undo = false) {
       const summary = node("div", "", "text-start text-break");
-      summary.append(searchSummary(match));
-      const single = files.size === 1;
-      if (!single) summary.append(node("p", t("replace_review_only"), "text-warning mt-2"));
+      const conflict = !!batch.conflicts?.length;
+      if (conflict) {
+        summary.dataset.editorConflicts = "1";
+        summary.append(node("p", t("batch_conflicts"), "text-warning"));
+      } else {
+        summary.append(node("p", t("match_count", { hits: batch.count, files: batch.files.length }), "fw-semibold"));
+        if (batch.skipped) summary.append(node("p", t("search_skipped", { count: batch.skipped }), "text-muted"));
+      }
       const reads = new AbortController();
-      const disposeDiffs = [];
-      let selected;
-      let confirmed;
+      const disposers = [];
       try {
-        for (const [path, hits] of files) {
-          const load = async () => {
-            const original = await request(base + "/file?" + new URLSearchParams({ path }), { signal: reads.signal });
-            return { ...original, original: original.content, modified: replacementText(original, hits, replacement) };
-          };
-          if (single) selected = await load();
-          if (!alive()) return;
+        for (const file of batch.files) {
+          if (conflict && !batch.conflicts.includes(file.path)) continue;
+          const params = new URLSearchParams({ id: batch.id, path: file.path, conflict: conflict ? "1" : "0" });
           showDiffReview(
             summary,
-            path + " · " + hits.length,
-            single ? async () => selected : load,
+            file.path + " · " + file.count,
+            () => request(base + "/batch/diff?" + params, { signal: reads.signal }),
             reads,
-            disposeDiffs
+            disposers
           );
         }
-        confirmed = (
+        return (
           await window.Swal.fire({
-            title: t("replace_workspace_preview", { count: files.size }),
+            title: t(conflict ? "conflict" : undo ? "batch_undo" : "replace_workspace_preview", {
+              count: batch.files.length
+            }),
             html: summary,
             showCancelButton: true,
-            showConfirmButton: single && selected.original !== selected.modified,
-            confirmButtonText: t("replace_workspace"),
+            showConfirmButton: !conflict,
+            confirmButtonText: t(undo ? "batch_undo" : "replace_workspace"),
             cancelButtonText: t("apply_cancel")
           })
         ).isConfirmed;
       } finally {
         reads.abort();
-        disposeDiffs.forEach(dispose => dispose());
+        disposers.forEach(dispose => dispose());
       }
-      if (!confirmed || !selected || !alive()) return;
-      const { path, revision, modified: content } = selected;
-      const result = await mutate("save", { path, revision, content }, () => {
+    }
+    async function applyBatch(batch, undo = false) {
+      if (pendingBatch) return checkBatch();
+      if (!alive() || !(await reviewBatch(batch, undo)) || !alive()) return;
+      const ready = () => {
         if (!changed()) return true;
         App.toast(t("save_all_first"), true);
         return false;
-      });
+      };
+      let result;
+      try {
+        result = await mutate("batch/" + (undo ? "undo" : "apply"), { id: batch.id }, ready);
+      } catch (error) {
+        if (!alive() || (error.status && error.status < 500)) throw error;
+        // Reconcile the server receipt. Never re-submit a mutation automatically.
+        pendingBatch = { id: batch.id, undo };
+        batchCheck.hidden = false;
+        return checkBatch();
+      }
       if (!result || !alive()) return;
-      const applied = receiveSource(tabs.get(path), { ...result, content }) !== false;
+      if (result.conflicts?.length) return reviewBatch(result, undo);
+      return refreshBatch(result, undo);
+    }
+    async function checkBatch() {
+      if (!pendingBatch || !(await App.ensureRecentAuth({ signal: signal.signal })) || !alive()) return;
+      const { id, undo } = pendingBatch;
+      try {
+        const result = await request(base + "/batch?" + new URLSearchParams({ id }), { signal: signal.signal });
+        if (!alive()) return;
+        pendingBatch = null;
+        batchCheck.hidden = true;
+        if (result.status !== (undo ? "undone" : "committed")) return App.toast(t("batch_unconfirmed"), true);
+        return refreshBatch(result, undo);
+      } catch (error) {
+        if ([404, 410].includes(error.status)) {
+          pendingBatch = null;
+          batchCheck.hidden = true;
+        }
+        throw error;
+      }
+    }
+    async function refreshBatch(result, undo) {
+      if (result.status !== (undo ? "undone" : "committed")) throw new Error(t("conflict"));
+      let preserved = false;
+      for (const { path } of result.files) {
+        if (!alive()) return;
+        const tab = tabs.get(path);
+        if (!tab) continue;
+        const file = await request(base + "/file?" + new URLSearchParams({ path }), { signal: signal.signal });
+        if (!alive()) return;
+        if (receiveSource(tab, file) === false) preserved = true;
+      }
+      if (!alive()) return;
       await loadChanges().catch(() => {});
-      if (applied) App.toast(t("saved"));
+      if (!preserved && alive())
+        App.toast(t(undo ? "batch_undone" : "batch_committed", { count: result.files.length }));
+    }
+    async function undoBatch() {
+      if (pendingBatch) return checkBatch();
+      if (changed()) return App.toast(t("save_all_first"), true);
+      if (!(await App.ensureRecentAuth({ signal: signal.signal })) || !alive()) return;
+      const batch = await request(base + "/batch", { signal: signal.signal });
+      if (!alive()) return;
+      if (!batch.id) return App.toast(t("batch_empty"));
+      return applyBatch(batch, true);
+    }
+    async function replaceInWorkspace(params) {
+      if (pendingBatch) return checkBatch();
+      if (params.get("mode") !== "content" || !params.get("q").trim())
+        return App.toast(t("replace_workspace_search"), true);
+      if (!(await saveBeforeRelease()) || !alive()) return;
+      const replacement = await App.prompt(t("replace_workspace_value"), "");
+      if (typeof replacement !== "string" || !alive()) return;
+      const batch = await mutate("batch/preview", {
+        q: params.get("q"),
+        matchCase: params.get("matchCase") === "1",
+        replacement
+      });
+      if (batch) return applyBatch(batch);
     }
     async function reviewRelease({ files, baseSha, runtimeSha, revision, retry }, target) {
       const summary = node("div", "", "text-start text-break");
@@ -2031,10 +2176,12 @@
         window.removeEventListener("beforeunload", beforeUnload);
         guard?.();
         themeObserver?.disconnect();
-        editorChange?.dispose();
+        editorChange?.();
+        recovery?.cleanup();
         toolsUi?.cleanup();
         sourceOperationsCleanup?.();
-        editor?.dispose();
+        if (layout) layout.cleanup();
+        else editor?.dispose();
         tabs.forEach(tab => tab.model.dispose());
         tabs.clear();
         menus.forEach(menu => menu.cleanup?.());

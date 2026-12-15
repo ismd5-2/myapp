@@ -113,6 +113,10 @@ test(
           method
         );
       }
+      stage = "split editors share model, selection, undo, resize and keyboard navigation";
+      await require("../helpers/editor-layout")({ directory, owner: String(owner._id), pageFor });
+      stage = "private recovery across a disconnection, reload and a newer saved draft";
+      await require("../helpers/editor-session")({ directory, owner: String(owner._id), pageFor, api });
       stage = "sync resolution with unsaved siblings and in-flight edits";
       await require("../helpers/editor-sync-tabs")({ directory, owner: String(owner._id), pageFor });
       stage = "case matching, range preview and replacement";
@@ -1049,7 +1053,17 @@ test(
         const startButton = '[data-editor-action="preview_start"]';
         for (const repository of [null, "another-org/new-repository"]) {
           previewSetup.status = async () => ({ automatic: true, repository });
-          await own.page.locator(startButton + ":enabled").click();
+          await own.page.waitForSelector(".swal2-container", { hidden: true });
+          await own.page.waitForSelector(startButton + ":enabled", { visible: true });
+          const setupRequested = own.page.waitForResponse(
+            r => r.url().endsWith("/code-editor/preview/setup") && r.status() === 200
+          );
+          if (repository) await own.page.locator(startButton + ":enabled").click();
+          else {
+            await own.page.focus(startButton);
+            await own.page.keyboard.press("Enter");
+          }
+          await setupRequested;
           await own.page.waitForSelector(".swal2-deny", { visible: true });
           await own.page.click(".swal2-deny");
           await own.page.waitForSelector(".swal2-html-container ol", { visible: true });

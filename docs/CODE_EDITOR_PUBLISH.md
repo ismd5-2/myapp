@@ -108,6 +108,22 @@ Tắt theo hướng dẫn Deployment và Operations nếu cần đóng toàn b�
 
 ## Reviewing search results
 
-Search uses saved draft revisions. Each match points to its exact range in that revision. Admin pages cover up to 1,000 matches per response. Delegated results retain the 100-match limit. Counts are per page. Refine an incomplete query and repeat the review if a revision changed. Binary and oversized files are counted separately. Single-file replacement uses the normal save checks. Multi-file replacement is temporarily limited to preview.
+Search uses saved draft revisions. Each match points to its exact range in that revision. Admin pages cover up to 1,000 matches per response. Delegated results retain the 100-match limit. Counts are per page. Refine an incomplete query and repeat the review if a revision changed. Binary and oversized files are counted separately.
 
 Kết quả tìm kiếm dùng bản nháp đã lưu. Số liệu tính theo từng trang. Khi thấy thông báo chưa đủ kết quả, thu hẹp phạm vi rồi kiểm tra lại. Nếu phiên bản thay đổi, tìm lại trước khi ghi. Kiểm tra cả số tệp đã bỏ qua.
+
+## Batch recovery
+
+Workspace search, downloads, history, ZIP, tool snapshots, live preview and publication use the same per-owner barrier. The replacement preview stores immutable before and after images, source and permission scope, file ranges and hashes under `CODE_EDITOR_ROOT/.workspace/<owner>/operations/`. These private files stay outside the editable tree. A preview expires after 15 minutes. A receipt expires 24 hours after apply. Expired images are reclaimed at the next preview or when the draft is explicitly cleared. The normal history keeps its own ten versions. Delegated workspaces have a separate 512 MiB allowance for retained batch images. Check available space for both images and temporary installation copies.
+
+An ordinary directory named `.lock` serializes existing writes. A regular file named `.lock` is a durable batch journal. The next workspace access obtains an exclusive barrier and restores all pre-images when no matching receipt exists. If the receipt is present, recovery keeps the installed version. A recovery error locks only that workspace. Prevent further edits, take an offline backup of the workspace and its matching private state, repair storage and retry on the same compatible version. Preserve the journal and images until reconciliation. Never downgrade while a journal is outstanding.
+
+Khi lỗi phục hồi, dừng sửa vùng nháp gặp sự cố. Sao lưu cùng lúc thư mục người dùng và thư mục riêng tương ứng trong `.workspace`. Kiểm tra dung lượng và quyền ghi, rồi truy cập lại bằng bản tương thích để phục hồi. Giữ nguyên nhật ký và các bản sao. Chỉ quay lui sau khi hoàn tất đối soát.
+
+## Private session backups
+
+The editor saves recovery data after an idle pause. Access requires the same verified Admin device, account, current source and editor permission. Restoring or changing a recovery copy requires recent authentication. Each browser must present the latest recovery revision. A newer session takes precedence over a stale save. After seven days without confirmation a recovery copy expires. Expired files are reclaimed during later writes. Clearing a workspace also removes its private session copies.
+
+Recovery data lives separately under `CODE_EDITOR_ROOT/.workspace/<owner>/sessions`. Keep it private with the workspace backup. It is excluded from search, ZIP export, terminal snapshots, previews, GitHub submissions and Docker releases. Browser storage does not hold raw backup text. A restored tab keeps its original revision for save conflict detection.
+
+Bản dự phòng riêng hết hạn sau 7 ngày kể từ lần xác nhận cuối. Chỉ bản nháp đã lưu mới đi vào ZIP, GitHub và Docker. Xóa toàn bộ vùng nháp sẽ xóa các bản khôi phục của người dùng. Kiểm tra và tải phần cần giữ trước khi xóa.
