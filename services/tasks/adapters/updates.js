@@ -26,17 +26,26 @@ function map(run, snapshot) {
   )
     return null;
   const completed = run.status === "completed";
-  const { status, activation, coordinator, outcome } = assess(run, snapshot);
+  const assessment = assess(run, snapshot);
+  const { status, activation, coordinator, outcome } = assessment;
+  const evidence = assessment.bound ? run.host : null;
+  // Old unversioned progress messages carry no proof of activation.
+  const progress =
+    evidence ||
+    (run.host?.version == null &&
+    run.host?.sha === run.sha &&
+    ["repositoryId", "repository", "runId", "attempt"].every(key => run.host[key] == null || run.host[key] === run[key])
+      ? run.host
+      : null);
   const sourceId = run.repositoryId + ":" + run.runId + ":" + run.attempt;
-  const hostAt = run.host?.sha === run.sha ? Date.parse(run.host.observedAt) : NaN;
+  const hostAt = Date.parse(assessment.observedAt || progress?.observedAt);
   const observedAt = Math.max(Date.parse(run.updatedAt), Number.isFinite(hostAt) ? hostAt : 0);
   const version = observedAt * 4 + (status === "success" ? 3 : completed ? 2 : 1);
   const reason = coordinator
     ? "recovery_coordinator_sync_failed"
-    : safeReason(run.host?.reason) || safeReason(run.conclusion);
+    : safeReason(progress?.reason) || safeReason(status === "blocked" ? outcome : run.conclusion);
   const correlationId = /^[a-f0-9]{24}$/.test(run.correlation || "") ? run.correlation : "";
   const githubActor = /^[a-z0-9][a-z0-9-]{0,38}(?:\[bot\])?$/i.test(run.githubActor || "") ? run.githubActor : "";
-  const evidence = run.host?.version === 1 ? run.host : null;
   return {
     kind: run.source === "auto" ? "update.deploy.auto" : "update.deploy.manual",
     source: "github",
@@ -45,9 +54,9 @@ function map(run, snapshot) {
     sourceVersion: version,
     nativeStatus: safeReason(outcome || run.status),
     status,
-    outcome: safeReason(run.outcome || run.conclusion),
+    outcome: safeReason(outcome || run.conclusion),
     stage: safeReason(
-      coordinator ? "recovery_coordinator_pending" : status === "blocked" ? outcome : run.host?.phase || run.status
+      coordinator ? "recovery_coordinator_pending" : status === "blocked" ? outcome : progress?.phase || run.status
     ),
     startedAt: run.startedAt,
     occurredAt: new Date(observedAt),
@@ -57,7 +66,7 @@ function map(run, snapshot) {
       status === "failed"
         ? reason || "deployment_failed"
         : status === "rolled_back"
-          ? safeReason(run.host?.reason)
+          ? safeReason(progress?.reason)
           : "",
     attempt: run.attempt,
     maxAttempts: run.attempt,
@@ -72,7 +81,8 @@ function map(run, snapshot) {
       dispatchSource: ["admin", "auto", "github"].includes(run.source) ? run.source : "github",
       githubActor,
       baselineSha: sha.test(evidence?.baselineSha || "") ? evidence.baselineSha : null,
-      observedSha: sha.test(evidence?.runtime?.deployedSha || "") ? evidence.runtime.deployedSha : null,
+      observedSha: assessment.observedSha,
+      observedAt: assessment.observedAt,
       analysisHash: hash.test(evidence?.analysisHash || "") ? evidence.analysisHash : null
     }
   };

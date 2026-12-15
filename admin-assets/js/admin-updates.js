@@ -405,7 +405,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         line.textContent = centerText("receipt", {
           workflow: productionStatusLabel({ status: run.conclusion || run.status }),
           activation: centerText(assessment.activation),
-          at: date(run.host?.observedAt || run.updatedAt)
+          at: date(assessment.observedAt || run.updatedAt)
         });
         content.append(line);
         if (assessment.coordinator)
@@ -1014,6 +1014,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     tab: "updates",
     vi,
     canReadUpdates: true,
+    refreshRelease: load,
     canReadBackups: options.canReadBackups,
     canReadTasks: options.canReadTasks,
     active,

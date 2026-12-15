@@ -101,7 +101,8 @@
     "accept_receipt": "Import drill receipt",
     "receipt_help": "Select the signed JSON receipt for the latest drilled offsite backup. Keep the private key in independent storage.",
     "receipt_invalid": "Invalid or outdated receipt. Check the signature, environment, key set and offsite point.",
-    "restored": "Previous release verified"
+    "restored": "Previous release verified",
+    "offsite_copy": "Last off-site copy"
   },
   "table_controls": {
     "search": "Search",

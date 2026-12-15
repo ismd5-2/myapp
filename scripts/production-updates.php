@@ -919,8 +919,13 @@ function ciEconomyExactRun(int $id, int $attempt, ?callable $api = null): array
             $host = $deploy['host'];
             $deploy['host'] = array_intersect_key($host, array_flip([
                 'sha', 'phase', 'reason', 'observedAt', 'version', 'baselineSha', 'analysisHash',
+                'repositoryId', 'repository', 'runId', 'attempt', 'environment', 'targetSha', 'deploymentPerformed',
             ]));
-            if (isset($host['runtime']['deployedSha'])) $deploy['host']['runtime'] = ['deployedSha' => $host['runtime']['deployedSha']];
+            if (is_array($host['runtime'] ?? null)) {
+                $deploy['host']['runtime'] = array_intersect_key($host['runtime'], array_flip([
+                    'state', 'deployedSha', 'image', 'verifiedAt',
+                ]));
+            }
         }
         $run['deployment'] = $deploy;
     }

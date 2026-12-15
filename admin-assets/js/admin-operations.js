@@ -313,8 +313,19 @@
                     for (const item of items) {
                       const row = node("tr");
                       row.dataset.offsiteItem = item.id;
+                      const point = node("td", item.id, "text-break");
+                      if (item.verifiedAt)
+                        point.append(
+                          node(
+                            "div",
+                            App.t("recovery_center.checked") +
+                              " · " +
+                              App.formatDateTime(item.verifiedAt, vi ? "vi-VN" : "en-US"),
+                            "text-success fs-8 fw-semibold"
+                          )
+                        );
                       row.append(
-                        node("td", item.id, "text-break"),
+                        point,
                         node("td", App.formatDateTime(item.at, vi ? "vi-VN" : "en-US")),
                         node("td", String(item.bytes || 0) + " B")
                       );
@@ -368,6 +379,7 @@
                                         "frontend.admin_operations.the_offsite_backup_decrypted_and_restored_successfully_in_isolati"
                                       )
                                     );
+                                    if (current()) await remotePager.refresh();
                                   })
                               },
                               { divider: true },

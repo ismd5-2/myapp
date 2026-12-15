@@ -8,6 +8,7 @@ const {
   GetObjectCommand,
   DeleteObjectCommand,
   ListObjectsV2Command,
+  HeadObjectCommand,
   HeadBucketCommand
 } = require("@aws-sdk/client-s3");
 const config = require("./config");
@@ -270,6 +271,36 @@ async function list() {
   }
 }
 
+// The dashboard needs a single object and its quarantine marker. Never load
+// the entire remote inventory just to display a past verification.
+async function currentVerification() {
+  const proof = config.get("backup_offsite_last_verification", null);
+  const current = settings({ secrets: true });
+  if (
+    !current.enabled ||
+    !current.hasCredentials ||
+    !current.bucket ||
+    !safeBackupId(proof?.id) ||
+    proof.remoteEvidence?.scope !== r2Trash.scope(current)
+  )
+    return null;
+  const s3 = client(current);
+  const signal = AbortSignal.timeout(4000);
+  try {
+    await r2Trash.assertActive(s3, current, proof.id, signal);
+    const head = await s3.send(
+      new HeadObjectCommand({ Bucket: current.bucket, Key: current.prefix + proof.id + ".qit.enc" }),
+      { abortSignal: signal }
+    );
+    const row = { id: proof.id, etag: head.ETag, bytes: head.ContentLength, at: head.LastModified };
+    return require("./recoveryEvidence").matchesObject(row, proof, settings())
+      ? { id: proof.id, checkedAt: proof.checkedAt }
+      : null;
+  } finally {
+    s3.destroy();
+  }
+}
+
 // Inventory uses provider pages; legacy list/retention keeps newest-first scans.
 async function page({ limit = 10, cursor, q = "", signal } = {}) {
   const current = settings();
@@ -295,6 +326,7 @@ async function page({ limit = 10, cursor, q = "", signal } = {}) {
   const readSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000);
   try {
     const quarantined = await r2Trash.ids(s3, current, readSignal);
+    const proof = config.get("backup_offsite_last_verification", null);
     const items = [];
     const seen = new Set([token]);
     let next;
@@ -316,6 +348,14 @@ async function page({ limit = 10, cursor, q = "", signal } = {}) {
             id,
             bytes: item.Size,
             at: item.LastModified,
+            ...(id === proof?.id &&
+            require("./recoveryEvidence").matchesObject(
+              { id, at: item.LastModified, bytes: item.Size, etag: item.ETag },
+              proof,
+              current
+            )
+              ? { verifiedAt: proof.checkedAt }
+              : {}),
             ...(current.provider === "cloudflare-r2" ? { trashScope: r2Trash.scope(current) } : {})
           });
       }
@@ -843,6 +883,7 @@ module.exports = {
   upload,
   uploadUnlocked,
   list,
+  currentVerification,
   page,
   importBackup,
   withOffsiteArchive,

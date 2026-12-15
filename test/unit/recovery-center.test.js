@@ -66,9 +66,58 @@ test("the same deployment has a failed workflow, a verified application and a pe
   assert.equal(task.blockedReason, "recovery_coordinator_sync_failed");
   assert.equal(task.metadata.activation, "verified");
   assert.equal(task.sourceId, "129:50:2");
-  assert.notEqual(adapter.map({ ...run, attempt: 1 }, source).sourceId, task.sourceId);
+  const otherAttempt = adapter.map({ ...run, attempt: 1 }, source);
+  assert.notEqual(otherAttempt.sourceId, task.sourceId);
+  assert.equal(otherAttempt.metadata.activation, "unverified");
+  assert.equal(otherAttempt.metadata.observedSha, null);
+  assert.equal(otherAttempt.metadata.baselineSha, null);
+  assert.equal(otherAttempt.metadata.observedAt, null);
   run.host.runtime.deployedSha = base;
   assert.equal(adapter.map(run, source).metadata.activation, "unverified");
+});
+test("the audit trail resolves a single release attempt and hides its receipt without log access", async t => {
+  const journal = require("../../services/journalOperations");
+  const model = require("../../models/SystemTask");
+  const correlation = "1".repeat(24);
+  const run = { ...attempt("recovery_coordinator_pending"), source: "admin", conclusion: "failure", correlation };
+  const task = { ...adapter.map(run, source), _id: "2".repeat(24), resourceId: String(run.runId) };
+  task.metadata = require("../../services/tasks/redaction").sanitizeMetadata(task.metadata);
+  const entry = {
+    action: "system.deploy_requested",
+    target: sha,
+    metadata: { correlationId: correlation, repositoryId: source.repositoryId, runAttempt: 2, jobId: "50" }
+  };
+  const rows = [task];
+  const find = t.mock.method(model, "find", () => ({
+    sort() {
+      return this;
+    },
+    limit() {
+      return this;
+    },
+    async lean() {
+      return rows;
+    }
+  }));
+  const user = { role: "admin" };
+  const operation = await journal.resolve(entry, user);
+  assert.deepEqual(operation.receipt, {
+    activation: "verified",
+    coordinator: true,
+    workflowConclusion: "failure",
+    observedAt: time
+  });
+  assert.equal(operation.status, "blocked");
+  assert.equal(operation.runtimeSha, sha);
+  assert.equal(find.mock.calls[0].arguments[0]["metadata.runAttempt"], 2);
+  assert.equal(find.mock.calls[0].arguments[0]["metadata.repositoryId"], source.repositoryId);
+  assert.equal(journal.present(task, "deploy", entry, {}).receipt, undefined);
+  assert.equal(await journal.resolve(entry, {}), null);
+  delete entry.metadata.runAttempt;
+  rows.push({ ...task, sourceId: "129:50:1", attempt: 1 });
+  const ambiguous = await journal.resolve(entry, user);
+  assert.equal(ambiguous.status, "unverified");
+  assert.equal(ambiguous.taskId, undefined);
 });
 test("attempt identity and the verified image are required before a historic release becomes a rollback candidate", () => {
   const run = attempt();
@@ -99,6 +148,8 @@ test("a later runtime receipt may reconcile only the observed target and image",
   run.host.phase = "post_verification_pending";
   run.reconciledRuntime = { ...run.host.runtime };
   run.host.runtime.state = "UNKNOWN";
+  run.host.runtime.deployedSha = base;
+  assert.equal(adapter.map(run, source).metadata.observedSha, sha);
   assert.equal(release.assess(run, source).activation, "verified");
   run.reconciledRuntime.verifiedAt = "2026-11-01T00:00:00Z";
   assert.equal(release.assess(run, source).activation, "unverified");

@@ -101,7 +101,8 @@
     "accept_receipt": "Nhập biên nhận diễn tập",
     "receipt_help": "Chọn tệp JSON đã ký cho đúng bản sao ngoài máy vừa diễn tập. Chỉ chọn biên nhận, giữ khóa riêng ở nơi lưu độc lập.",
     "receipt_invalid": "Biên nhận không hợp lệ hoặc đã cũ. Kiểm tra chữ ký, môi trường, bộ khóa và bản sao ngoài máy.",
-    "restored": "Đã xác minh phiên bản trước đó"
+    "restored": "Đã xác minh phiên bản trước đó",
+    "offsite_copy": "Lần sao chép ngoài máy gần nhất"
   },
   "table_controls": {
     "search": "Tìm kiếm",

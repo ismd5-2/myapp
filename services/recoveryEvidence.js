@@ -127,7 +127,7 @@ function message(proof) {
   if (!times.every(validTime) || times.some((t, i) => i && t < times[i - 1]) || proof.incidentAt >= proof.acceptedAt)
     invalid();
   return Buffer.from(
-    "quangit-service-recovery-v1\n" +
+    "application-service-recovery-v1\n" +
       JSON.stringify(fields.map(k => (k === "checks" ? checks.map(c => [c, proof.checks[c]]) : [k, proof[k]])))
   );
 }

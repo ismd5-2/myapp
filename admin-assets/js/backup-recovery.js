@@ -819,11 +819,14 @@
     if (databaseSelected) {
       // Do not submit if an older/mismatched server cannot describe the
       // boundary the operator is being asked to approve.
-      if (plan.databaseRestorePolicy !== "preserve-live-task-center-v1") {
+      if (
+        plan.databaseRestorePolicy !== "preserve-live-task-center-v1" ||
+        plan.dispatchPolicy !== "review-before-dispatch-v1"
+      ) {
         await App.alert(t("database_policy_changed"));
         return;
       }
-      summary.push(t("task_center_preserved"));
+      summary.push(t("task_center_preserved"), recoveryText("review_business"));
     }
     const impact = plan.impact;
     if (impact) {
@@ -839,7 +842,6 @@
       }
       if (impact.database) {
         if (impact.backupData) summary.push(recoveryText("database_size", impact.backupData));
-        summary.push(recoveryText("review_business"));
       } else summary.push(recoveryText("keep_live_database"));
       if (impact.sessionsRevoked) summary.push(recoveryText("revoke_sessions"));
       if (impact.code) {

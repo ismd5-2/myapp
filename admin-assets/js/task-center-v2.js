@@ -1104,6 +1104,22 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
               node("div", t(item.step ? "ci_progress_job_step" : "ci_progress_job_running", item), "text-muted")
             );
         }
+        if (isDeploy(task) && task.metadata?.activation) {
+          const receipt = task.metadata;
+          const status = receipt.workflowConclusion || "pending";
+          const label = App.t(`update_management.labels.${status}`);
+          content.append(
+            node(
+              "p",
+              App.t("recovery_center.receipt", {
+                workflow: label === "update_management.labels." + status ? status : label,
+                activation: App.t(["recovery_center", receipt.activation].join(".")),
+                at: receipt.observedAt ? date(receipt.observedAt) : ""
+              }),
+              "fw-semibold text-break my-2"
+            )
+          );
+        }
         if (isDeploy(task) && task.nativeStatus === "recovery_coordinator_pending") {
           content.append(
             node(

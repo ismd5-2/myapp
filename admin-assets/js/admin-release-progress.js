@@ -148,7 +148,7 @@
     };
     return { element, output, follow, update };
   }
-  function recoveryOverview({ tab, vi, canReadUpdates, canReadBackups, canReadTasks, active, signal }) {
+  function recoveryOverview({ tab, vi, canReadUpdates, canReadBackups, canReadTasks, active, signal, refreshRelease }) {
     const label = (key, vars) => App.t(["recovery_center", key].join("."), vars);
     const date = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
     const element = node("section", "card border mb-5");
@@ -162,10 +162,14 @@
       return el;
     };
     head.append(title);
-    if (canReadBackups) {
+    if (canReadBackups || canReadUpdates) {
       const button = node("button", "btn btn-sm btn-light-primary", App.t("login_security.refresh"));
       button.type = "button";
-      button.onclick = () => void refresh();
+      button.onclick = () => {
+        void refresh();
+        if (tab === "updates") void refreshRelease?.();
+        else void readRelease();
+      };
       head.append(button);
     }
     if (tab === "updates" && canReadBackups) head.append(link(label("backups"), { tab: "backups" }));
@@ -192,12 +196,18 @@
       const runtime = release?.runtime;
       const latest = production?.runs?.[0];
       const issue = summary?.recovery;
-      const stale = !connected() || !!production?.transportError || !!production?.error;
+      const releaseAge = now - Date.parse(release?.remoteObservedAt || release?.checkedAt || runtime?.verifiedAt);
+      const freshRelease = connected() && releaseAge >= -5000 && releaseAge <= 90000;
+      const stale =
+        !connected() || !!production?.transportError || !!production?.error || (canReadUpdates && !freshRelease);
       const verified = summary?.verified;
       const key = JSON.stringify([
         summary,
         release?.remoteSha,
+        release?.remoteObservedAt,
         runtime?.deployedSha,
+        runtime?.verifiedAt,
+        latest?.assessment?.activation,
         latest?.outcome,
         latest?.attempt,
         latest?.sha,
@@ -222,8 +232,15 @@
       const sha = summary?.runtime?.sha || runtime?.deployedSha;
       const version = summary?.runtime?.version;
       cells.push(cell("runtime", sha?.slice(0, 12), version || date(runtime?.verifiedAt)));
-      if (tab === "updates") {
-        cells.push(cell("target", release?.remoteSha?.slice(0, 12), date(release?.remoteObservedAt)));
+      if (canReadUpdates) {
+        cells.push(
+          cell(
+            "target",
+            release?.remoteSha?.slice(0, 12),
+            date(release?.remoteObservedAt),
+            tab === "backups" ? { tab: "updates" } : null
+          )
+        );
         if (latest?.runId && latest.attempt)
           cells.push(
             cell("attempt", "#" + latest.runId + " · " + latest.attempt, latest.sha?.slice(0, 12), {
@@ -242,8 +259,11 @@
             verified && { tab: "backups", backupId: verified.id }
           )
         );
-        if (tab === "backups")
-          cells.push(cell("offsite_checked", summary?.offsite?.id, date(summary?.offsite?.checkedAt)));
+        if (tab === "backups" || summary?.offsite || summary?.lastCopy)
+          cells.push(
+            cell("offsite_copy", summary?.lastCopy?.id, date(summary?.lastCopy?.at)),
+            cell("offsite_checked", summary?.offsite?.id, date(summary?.offsite?.checkedAt))
+          );
       }
       grid.replaceChildren(...cells);
       const message = issue
@@ -280,7 +300,25 @@
         ? label("as_of", { date: date(summary?.checkedAt) })
         : date(runtime?.verifiedAt);
       clearTimeout(expiry);
-      if (current) expiry = setTimeout(render, 90050 - age);
+      const remaining = Math.min(current ? 90050 - age : Infinity, freshRelease ? 90050 - releaseAge : Infinity);
+      if (Number.isFinite(remaining)) expiry = setTimeout(render, remaining);
+    }
+    let releaseVersion = 0;
+    async function readRelease() {
+      if (!canReadUpdates || tab !== "backups" || !active() || signal.aborted) return;
+      const version = ++releaseVersion;
+      try {
+        const response = await App.request("/api/admin/system/updates", { signal });
+        if (version !== releaseVersion || signal.aborted || !active()) return;
+        const data = response?.data || response;
+        release = data?.release;
+        production = data?.production;
+      } catch {
+        if (version !== releaseVersion) return;
+        release = null;
+        production = null;
+      }
+      render();
     }
     async function refresh() {
       if (!canReadBackups || !active() || signal.aborted) return;
@@ -306,6 +344,7 @@
     function connect() {
       render();
       void refresh();
+      void readRelease();
     }
     if (canReadBackups) App.socket?.on("backup:changed", refresh);
     App.socket?.on("connect", connect);
@@ -320,8 +359,7 @@
       },
       { once: true }
     );
-    render();
-    void refresh();
+    connect();
     return {
       element,
       refresh,

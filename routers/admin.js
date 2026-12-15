@@ -2115,6 +2115,8 @@ router.post(
         admissionId: String(recorded._id),
         baselineSha: recorded.metadata?.baselineSha || "",
         jobId: result?.job?.id || result?.job?.runId || "",
+        ...(Number.isSafeInteger(result?.job?.repositoryId) ? { repositoryId: result.job.repositoryId } : {}),
+        ...(Number.isSafeInteger(result?.job?.attempt) ? { runAttempt: result.job.attempt } : {}),
         correlationId: /^[a-f0-9]{24}$/.test(result?.job?.correlation || "") ? result.job.correlation : "",
         started: result?.started === true
       }
@@ -2582,7 +2584,16 @@ router.get("/audit/:id", async (req, res) => {
       "system.rollback_requested"
     ].includes(item.action)
   ) {
-    for (const key of ["jobId", "taskId", "admissionId", "correlationId", "baselineSha", "status"])
+    for (const key of [
+      "jobId",
+      "taskId",
+      "admissionId",
+      "correlationId",
+      "baselineSha",
+      "status",
+      "repositoryId",
+      "runAttempt"
+    ])
       delete result.metadata[key];
   }
   if (

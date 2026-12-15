@@ -24,6 +24,8 @@ function assess(run, source) {
     host?.version === 1 &&
     host.environment === "production" &&
     [run.repositoryId, run.runId, run.attempt].every(n => Number.isSafeInteger(n) && n > 0) &&
+    typeof run.repository === "string" &&
+    run.repository.length > 0 &&
     (!source || (source.repositoryId === run.repositoryId && source.repository === run.repository)) &&
     host.repositoryId === run.repositoryId &&
     host.repository === run.repository &&
@@ -48,8 +50,8 @@ function assess(run, source) {
     runtime?.state === "VERIFIED" &&
     runtime.deployedSha === expected &&
     /^sha256:[a-f0-9]{64}$/.test(runtime.image);
-  // The PHP agent may reconcile post_verification_pending using a newer live
-  // receipt. Only the original observation belongs to this attempt's history.
+  // A later receipt can only reconcile this target, with the original image.
+  // Retain the time of the actual observation separately from GitHub's status.
   const completed = run.status === "completed";
   const deployed =
     verified &&
@@ -71,6 +73,9 @@ function assess(run, source) {
   return {
     status,
     outcome,
+    bound,
+    observedAt: bound ? (reconciled ? later.verifiedAt : host.observedAt) : null,
+    observedSha: bound && sha.test(runtime?.deployedSha || "") ? runtime.deployedSha : null,
     activation: verified
       ? host.phase === "rolled_back"
         ? "restored"

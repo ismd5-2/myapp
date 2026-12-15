@@ -32,13 +32,10 @@ async function overview() {
       break;
     }
   }
-  const offsite = config.get("backup_offsite_last_verification", null);
-  const destination = require("./backupOffsite").settings();
-  const sameDestination =
-    destination.enabled &&
-    destination.hasCredentials &&
-    offsite?.source === "offsite" &&
-    offsite.remoteEvidence?.scope === require("./backupR2Trash").scope(destination);
+  const copy = config.get("backup_offsite_last_copy", null);
+  const storage = require("./backupOffsite");
+  const offsite = await storage.currentVerification().catch(() => null);
+  const destination = storage.settings();
   const active = (await control.jobs()).find(row =>
     ["queued", "running", "preflight", "applying", "rolling_back", "recovery_required"].includes(row.status)
   );
@@ -49,9 +46,13 @@ async function overview() {
     dispatchHeld: await require("./recoveryDispatch").held(),
     latest: ids[0] || null,
     verified,
-    offsite:
-      sameDestination && offsite?.success === true && offsite.recoveryReady && safeBackupId(offsite.id)
-        ? { id: offsite.id, checkedAt: offsite.checkedAt }
+    offsite,
+    lastCopy:
+      destination.enabled &&
+      destination.hasCredentials &&
+      safeBackupId(copy?.id) &&
+      copy.scope === require("./backupR2Trash").scope(destination)
+        ? { id: copy.id, at: copy.at }
         : null,
     recovery: active
       ? {
