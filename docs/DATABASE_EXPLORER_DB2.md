@@ -1,5 +1,7 @@
 # DB2 — MongoDB Document Editor (2026-10-22)
 
+For the current table, masked detail drawer, paging, exact numeric fields and optional single-cell update, see [DB6](DATABASE_EXPLORER_DB6.md).
+
 ## Scope and UI
 Admin Dashboard → Advanced System → Database Explorer retains DB1 metadata. Clicking a collection opens a Metronic document table with App.ui.remoteTable and its single shared App.infiniteTable 80% loader, masked JSON detail, create, field patch, single-document delete and snapshot history/restore, including recently deleted document IDs no longer visible in the table. Desktop/mobile and vi/en are supported; no tab-switch buttons or exposed MongoDB port. Arbitrary server-side queries, multi-update, collection drops, bulk deletes and administrative Mongo commands are **not** supported.
 

@@ -32,6 +32,7 @@
             webhooks: ["/api/admin/assets/js/webhooks.js"],
             tracing: ["/api/admin/assets/js/admin-tracing.js"],
             explorer: [
+              "/api/admin/assets/js/database-records.js",
               "/api/admin/assets/js/database-explorer.js",
               "/api/admin/assets/js/database-documents.js",
               "/api/admin/assets/js/database-workbench.js",

@@ -1,3 +1,8 @@
+## 1.114.0 — 2026-12-15
+
+- Dùng chung bảng, JSON và cây cho Documents và kết quả truy vấn. Ghim collection, ẩn, sắp xếp và chỉnh độ rộng cột theo tài khoản trên từng trình duyệt.
+- Xem chi tiết trong thanh bên và sửa từng ô đơn giản với xác nhận, đối chiếu phiên bản và bảo toàn kiểu BSON. Khi xung đột, có thể so sánh giá trị mới rồi tải lại.
+
 ## 1.113.4 — 2026-12-15
 
 - Studio giữ lượt tự lưu mới nhất khi đang bận, hiển thị giờ lưu và cho thử lại sau lỗi. Khi có xung đột phiên bản, Studio giữ nội dung cục bộ và dừng ghi cho đến khi tải lại nháp.

@@ -1,3 +1,7 @@
+## DB6 · Quản lý bản ghi · 1.114.0 · 15/12/2026
+
+DB6 bổ sung ba chế độ xem và sửa ô. Tiếp theo là thư viện truy vấn, bộ lọc thời gian và phân trang theo nhiều khóa ở DB7, sau đó đối chiếu cấu trúc và kiểu BSON ở DB8.
+
 ## Code Editor · 1.113.3 · 15/12/2026
 
 Đã thống nhất cách khớp ký tự, hỗ trợ phân biệt hoa thường và hiển thị riêng số vị trí, số tệp. Chỉ mở lại ghi nhiều tệp sau khi kiểm tra xung đột, ngắt tiến trình, khôi phục và hoàn tác cả lô.

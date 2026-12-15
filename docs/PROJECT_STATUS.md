@@ -1,3 +1,7 @@
+## DB6 · Quản lý bản ghi · 1.114.0 · 15/12/2026
+
+Documents và Workbench dùng chung dữ liệu hiển thị đã che trường nhạy cảm. Bộ lọc và thứ tự dùng Query Builder theo quyền. Truy vấn có chọn trường cần đọc lại bản ghi đầy đủ trước khi mở trình sửa. Bài thử dùng MongoDB replica set cô lập và Chromium với tài khoản quản trị và tài khoản được ủy quyền. Xem [DB6](DATABASE_EXPLORER_DB6.md).
+
 ## Tìm và thay trong Code Editor · 1.113.3 · 15/12/2026
 
 Vị trí được xác định trên nội dung đã lưu kèm phiên bản của từng tệp. Admin có thể xem tiếp từng trang kết quả. Phần thay thế một tệp kiểm tra lại phiên bản khi lưu, từ chối bản xem trước đã cũ. Nhiều tệp tạm ở chế độ xem trước.
