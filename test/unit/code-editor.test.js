@@ -47,6 +47,11 @@ test("Code Editor syncs the Git tree and replaces binary files with a revision c
     ["media/image.bin", Buffer.from([0, 1, 2])]
   ]);
   const digest = crypto.createHash("sha256").update(archive).digest("hex");
+  t.mock.method(require("../../services/systemUpdates"), "readProduction", async () => ({
+    repository: "fixture/app",
+    repositoryId: 17,
+    generation: "f".repeat(64)
+  }));
   t.mock.method(require("../../services/systemUpdates"), "run", async command => {
     if (command === "editor-source-head") return { head: sha, main: sha };
     assert.equal(command, "editor-source " + sha + " 0");

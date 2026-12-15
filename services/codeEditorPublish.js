@@ -1,6 +1,8 @@
 "use strict";
 const crypto = require("node:crypto");
 const editor = require("./codeEditor");
+const selection = require("./codeEditorSelection");
+const branches = require("./codeEditorBranches");
 const workflowStudio = require("./workflowStudio");
 const updates = require("./systemUpdates");
 const realtime = require("./realtime");
@@ -14,13 +16,13 @@ const refreshes = new Map();
 async function status(owner, { live = false } = {}) {
   const state = await editor.publication(owner);
   if (!state.id || (!live && !active.has(state.result?.status))) return publicState(state);
-  if (refreshes.has(owner)) return refreshes.get(owner);
+  if (refreshes.has(branches.key(owner))) return refreshes.get(branches.key(owner));
   const pending = reconcile(owner, state);
-  refreshes.set(owner, pending);
+  refreshes.set(branches.key(owner), pending);
   try {
     return await pending;
   } finally {
-    refreshes.delete(owner);
+    refreshes.delete(branches.key(owner));
   }
 }
 async function reconcile(owner, state) {
@@ -49,12 +51,12 @@ async function reconcile(owner, state) {
   }
 }
 function watch(owner, initial) {
-  if (watchers.has(owner) || !active.has(initial?.status)) return;
+  if (watchers.has(branches.key(owner)) || !active.has(initial?.status)) return;
   let previous;
   const schedule = delay => {
     const timer = setTimeout(tick, delay);
     timer.unref?.();
-    watchers.set(owner, timer);
+    watchers.set(branches.key(owner), timer);
   };
   const tick = async () => {
     try {
@@ -62,10 +64,14 @@ function watch(owner, initial) {
       const signature = JSON.stringify(value);
       if (signature !== previous) {
         previous = signature;
-        realtime.emitLocalUser(owner, "code-editor:publication", value);
+        realtime.emitLocalUser(
+          owner,
+          "code-editor:publication",
+          branches.id() ? { ...value, workspace: branches.id() } : value
+        );
       }
       if (!active.has(value.status)) {
-        watchers.delete(owner);
+        watchers.delete(branches.key(owner));
         return;
       }
       schedule(
@@ -78,14 +84,7 @@ function watch(owner, initial) {
   schedule(1000);
 }
 const submissions = new Set();
-function revision(snapshot) {
-  return crypto
-    .createHash("sha256")
-    .update(
-      JSON.stringify({ baseSha: snapshot.baseSha, runtimeSha: process.env.RELEASE_SHA || "", files: snapshot.files })
-    )
-    .digest("hex");
-}
+const { revision } = selection;
 function normalizeCommitDetails({ commitMessage, commitDescription }) {
   if (commitMessage === undefined && commitDescription === undefined) return null;
   if (typeof commitMessage !== "string" || (commitDescription !== undefined && typeof commitDescription !== "string"))
@@ -102,9 +101,12 @@ function normalizeCommitDetails({ commitMessage, commitDescription }) {
     throw new AppError(400, "code_editor.release_publish_commit_details");
   return { commitMessage: message, commitDescription: description };
 }
-async function changes(owner) {
+async function changes(owner, filter) {
   const previous = await status(owner);
-  const snapshot = await editor.publicationSnapshot(owner);
+  const full = await editor.publicationSnapshot(owner);
+  if (filter !== undefined && (filter?.revision !== revision(full) || !Array.isArray(filter.selected)))
+    throw new AppError(409, "code_editor.selection_changed");
+  const snapshot = selection.select(full, filter?.selected);
   const currentRevision = revision(snapshot);
   const saved = previous.retryable === true ? await editor.publication(owner) : null;
   const retry =
@@ -113,6 +115,9 @@ async function changes(owner) {
       : null;
   return {
     revision: currentRevision,
+    canSelect: selection.partialAllowed(),
+    renames: snapshot.renames?.filter(([from]) => snapshot.files.some(file => file.path === from)) || [],
+    ...(snapshot.partial ? { selected: snapshot.files.map(file => file.path) } : {}),
     baseSha: snapshot.baseSha,
     runtimeSha: process.env.RELEASE_SHA || "",
     ...(retry ? { retry } : {}),
@@ -136,19 +141,22 @@ async function history(owner) {
 async function publish(owner, expected, options = {}) {
   const mode = options.check === true ? "check" : options.apply === true ? "apply" : "push";
   const commitDetails = mode === "push" ? normalizeCommitDetails(options) : null;
-  if (submissions.has(owner)) throw new AppError(409, "code_editor.busy");
-  submissions.add(owner);
+  if (submissions.has(branches.key(owner))) throw new AppError(409, "code_editor.busy");
+  submissions.add(branches.key(owner));
   try {
     const previous = await status(owner);
     if (active.has(previous.status)) {
       watch(owner, previous);
       return previous;
     }
-    const snapshot = await editor.publicationSnapshot(owner);
+    if (mode === "apply" && options.selected !== undefined) throw new AppError(409, "code_editor.apply_full");
+    const snapshot = selection.select(await editor.publicationSnapshot(owner), options.selected);
     if (expected !== revision(snapshot)) throw new AppError(409, "code_editor.conflict");
     if (!snapshot.files.length) return { status: "unchanged" };
     if (mode !== "apply") workflowStudio.validate(snapshot.files);
     const repository = mode === "push" ? options.repository : undefined;
+    if (snapshot.binding && mode === "push" && repository !== snapshot.binding.repository)
+      throw new AppError(409, "code_editor.release_target_changed");
     if (repository !== undefined) {
       if (typeof repository !== "string") throw new AppError(400, "errors.bad_request");
       if (repository !== (await target()).repository) throw new AppError(409, "code_editor.release_target_changed");
@@ -171,6 +179,7 @@ async function publish(owner, expected, options = {}) {
     const state = {
       id,
       hashes: snapshot.hashes,
+      ...(snapshot.binding ? { binding: snapshot.binding } : {}),
       revision: expected,
       commitDetails: resume ? saved.commitDetails : commitDetails,
       result: {
@@ -193,6 +202,7 @@ async function publish(owner, expected, options = {}) {
             ? { resume: true }
             : {
                 files: snapshot.files,
+                ...(snapshot.binding ? { source: snapshot.binding } : {}),
                 unlimited: require("./adminEditorPolicy").unlimited(),
                 ...(repository ? { repository } : {}),
                 ...commitDetails,
@@ -213,7 +223,7 @@ async function publish(owner, expected, options = {}) {
     watch(owner, state.result);
     return publicState(state);
   } finally {
-    submissions.delete(owner);
+    submissions.delete(branches.key(owner));
   }
 }
 async function log(owner, phase, offset, receiptId) {

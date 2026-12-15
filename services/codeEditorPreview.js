@@ -17,6 +17,8 @@ const previewConfig = require("./codeEditorPreviewConfig");
 const sha256 = value => createHash("sha256").update(value).digest("hex");
 const grants = new Map();
 const sessions = new Map();
+const branches = require("./codeEditorBranches");
+const sameBranch = item => (item?.workspace || "") === branches.id();
 const previewPath =
   /^(?:(?:app|server|instrumentation)\.(?:js|mjs|cjs)|(?:services|routers|middleware|models)\/.+\.(?:js|mjs|cjs)|views\/.+\.ejs|(?:public|admin-assets)\/.+\.(?:css|js|mjs))$/;
 const excluded = /(?:^|\/)\./;
@@ -44,7 +46,7 @@ function snapshot(source, runtimeSha) {
     });
   }
   const baseSha = source.baseSha;
-  const releaseRevision = sha256(JSON.stringify({ baseSha, runtimeSha, files: source.files }));
+  const releaseRevision = require("./codeEditorSelection").revision(source, runtimeSha);
   const revision = sha256(JSON.stringify({ baseSha, runtimeSha, files }));
   return { baseSha, runtimeSha, files, revision, releaseRevision, pending };
 }
@@ -52,6 +54,7 @@ function snapshot(source, runtimeSha) {
 function state(item) {
   return {
     enabled: true,
+    ...(item.workspace ? { workspace: item.workspace } : {}),
     status: item.status,
     origin: item.origin,
     baseSha: item.baseSha,
@@ -106,6 +109,8 @@ async function settings(user, session) {
   const origin = previewConfig.origin();
   if (!can(user) || !origin) return { enabled: false };
   const item = current(session);
+  if (item && !sameBranch(item))
+    return { enabled: true, status: "failed", error: "preview_busy", otherWorkspace: true };
   if (item) return state(item);
   try {
     const result = await host({ id: "0".repeat(32), account: String(user._id), session: String(session) }, "config");
@@ -185,6 +190,7 @@ async function start(user, session) {
   if (!can(user) || !/^[a-f0-9]{24}$/.test(String(session))) fail("forbidden", 403);
   const key = String(session);
   const existing = current(key);
+  if (existing && !sameBranch(existing)) fail("busy");
   if (existing) {
     existing.dirty = true;
     queue(existing);
@@ -197,13 +203,17 @@ async function start(user, session) {
     .select("adminDevice adminTrustVersion")
     .lean();
   if (!sessionRecord?.adminDevice) fail("forbidden", 403);
-  if (sessions.has(key)) return state(sessions.get(key));
+  if (sessions.has(key)) {
+    if (!sameBranch(sessions.get(key))) fail("busy");
+    return state(sessions.get(key));
+  }
   for (const id of sessions.keys()) current(id);
   if (sessions.size) fail("busy");
   const item = {
     id: randomBytes(16).toString("hex"),
     account: String(user._id),
     session: key,
+    workspace: branches.id(),
     device: sessionRecord.adminDevice,
     trustVersion: sessionRecord.adminTrustVersion,
     origin: configured.origin,
@@ -219,7 +229,7 @@ async function start(user, session) {
 function changed(user, session) {
   if (!can(user)) return;
   const item = current(session);
-  if (item?.account !== String(user._id)) return;
+  if (item?.account !== String(user._id) || !sameBranch(item)) return;
   item.dirty = true;
   queue(item);
 }
@@ -228,6 +238,7 @@ async function stop(user, session) {
   if (!can(user)) fail("forbidden", 403);
   const item = current(session);
   if (!item) return { enabled: true, status: "stopped" };
+  if (!sameBranch(item)) fail("busy");
   item.closing = true;
   clearTimeout(item.timer);
   for (const [key, value] of grants) if (value.item === item) grants.delete(key);
@@ -284,7 +295,8 @@ function issue(item, kind, ttl) {
 function ticket(user, session) {
   if (!can(user)) fail("forbidden", 403);
   const item = current(session);
-  if (!item || item.closing || !item.address || item.account !== String(user._id)) fail("unavailable");
+  if (!item || !sameBranch(item) || item.closing || !item.address || item.account !== String(user._id))
+    fail("unavailable");
   return { origin: item.origin, ticket: issue(item, "ticket", 45000) };
 }
 

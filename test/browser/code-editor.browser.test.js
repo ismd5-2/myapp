@@ -117,6 +117,8 @@ test(
       await require("../helpers/editor-tree")({ directory, owner: String(owner._id), pageFor, api });
       stage = "review a private named checkpoint, restore, undo and compare retained versions";
       await require("../helpers/editor-checkpoints")({ directory, owner: String(owner._id), pageFor, api });
+      stage = "branch isolation, partial release selection, blame and Monaco merge hunks";
+      await require("../helpers/editor-branches")({ directory, owner: String(owner._id), pageFor, api });
       stage = "split editors share model, selection, undo, resize and keyboard navigation";
       await require("../helpers/editor-layout")({ directory, owner: String(owner._id), pageFor });
       stage = "private recovery across a disconnection, reload and a newer saved draft";

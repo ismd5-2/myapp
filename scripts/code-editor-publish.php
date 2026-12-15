@@ -602,6 +602,13 @@ function editorStart(string $id, string $sha, string $input, string $mode = 'pus
                 !preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $decoded['repository'])))
                 throw new RuntimeException('publish_path');
             if (($decoded['unlimited'] ?? false) !== true && strlen($input) > 20971520) throw new RuntimeException('publish_limit');
+            if (array_key_exists('source', $decoded)) {
+                require_once __DIR__ . '/production-updates.php';
+                $verified = productionSourceIdentity(releaseEvidenceSource());
+                foreach (['repositoryId', 'repository', 'generation'] as $field) {
+                    if (($decoded['source'][$field] ?? null) !== $verified[$field]) throw new RuntimeException('publish_stale');
+                }
+            }
             $files = editorFiles($decoded, $sha);
             if ($mode !== 'check' && editorChangesReleaseGate(array_column($files, 'path')) &&
                 ($decoded['unlimited'] ?? false) !== true) throw new RuntimeException('publish_release_admin');

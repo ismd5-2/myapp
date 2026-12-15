@@ -54,7 +54,11 @@
     return monacoReady;
   }
   const createEditor = ctx => {
-    const { App, panel, node, button, input, request, hasGrant } = ctx;
+    const { App, panel, node, button, input, hasGrant } = ctx;
+    const workspace = new URLSearchParams(location.search).get("editorBranch") || "";
+    const scopedHeaders = workspace ? { "X-Editor-Branch": workspace } : {};
+    const request = (url, options = {}) =>
+      ctx.request(url, workspace ? { ...options, headers: { ...options.headers, ...scopedHeaders } } : options);
     const t = (key, vars) => App.t(["code_editor", key].join("."), vars);
     const base = "/api/admin/code-editor";
     const tabs = new Map();
@@ -65,6 +69,7 @@
       directory = "",
       explorer,
       versions,
+      git,
       active = null,
       editor,
       monaco,
@@ -94,6 +99,9 @@
       previewRetry,
       previewDetails,
       previewExpiry;
+    function onPreviewSocket(value) {
+      if ((value.workspace || "") === workspace) onPreview(value);
+    }
     function onPreview(value) {
       clearTimeout(previewExpiry);
       if (value.status && value.status !== "stopped" && Number.isSafeInteger(value.expiresAt)) {
@@ -702,6 +710,7 @@
           return false;
         const response = await fetch(base + (filename ? "/download?path=" + encodeURIComponent(filename) : "/export"), {
           credentials: "same-origin",
+          headers: scopedHeaders,
           signal: signal.signal
         });
         if (!response.ok) throw new Error(t("failed"));
@@ -895,6 +904,7 @@
       );
       if (!alive()) return;
       const sourceOperations = node("details", "", "mb-5");
+      sourceOperations.dataset.editorSource = "1";
       sourceOperations.append(node("summary", App.t("admin_ops.source_title"), "fw-bold py-3"));
       const sourceOperationsHost = node("div");
       sourceOperations.append(sourceOperationsHost);
@@ -905,9 +915,10 @@
         sourceOperationsLoaded = true;
         sourceOperationsCleanup = await window.renderAdminOperationsTool(sourceOperationsHost, {
           kind: "source",
+          showMerge: (...args) => git.merge(...args),
           has: ctx.hasGrant,
           alive: () => !disposed,
-          request: ctx.request
+          request
         });
         if (disposed) sourceOperationsCleanup?.();
       });
@@ -936,7 +947,7 @@
       previewControls.append(previewDetails);
       onPreview({});
       body.append(versionHost, previewControls, releaseTools, changesHost, publicationHost);
-      App.socket?.on("code-editor:preview", onPreview);
+      App.socket?.on("code-editor:preview", onPreviewSocket);
       App.socket?.on("connect", loadPreview);
       loadPreview();
       const upload = node("div", "", "border rounded p-3 mb-4");
@@ -1100,6 +1111,7 @@
         ["check", () => analyze()],
         ["format", () => analyze(true)],
         ["history", showHistory],
+        ["blame", () => git.blame()],
         ["source", () => active && useSource(active.path)],
         [
           "reload",
@@ -1211,7 +1223,7 @@
         scrollBeyondLastLine: false
       });
       await Promise.all(
-        ["tools", "session", "layout", "tree", "history"].map(name =>
+        ["tools", "session", "layout", "tree", "history", "git"].map(name =>
           ctx.loadScript("/api/admin/assets/js/admin/code-editor-" + name + ".js")
         )
       );
@@ -1245,6 +1257,32 @@
         },
         notify
       });
+      git = window.createCodeEditorGit({
+        App,
+        workspace,
+        node,
+        button,
+        t,
+        request,
+        signal: signal.signal,
+        base,
+        alive,
+        changed,
+        perform,
+        mutate,
+        open,
+        active: () => active,
+        notify,
+        reviewChange: name => toolsUi?.reviewChange(name),
+        monaco,
+        language,
+        canPublish: hasGrant("updates.write"),
+        receive: (name, file) => {
+          receiveSource(tabs.get(name), file);
+          update();
+        }
+      });
+      pathLabel.before(git.panel);
       versions = window.createCodeEditorHistory({
         App,
         node,
@@ -1294,6 +1332,7 @@
       });
       status.after(recovery.host);
       toolsUi = window.createCodeEditorTools({
+        workspace,
         App,
         loadScript: ctx.loadScript,
         node,
@@ -1710,6 +1749,7 @@
       return publicationPending;
     }
     function onPublication(data) {
+      if ((data.workspace || "") !== workspace) return;
       if (previousReceipts.has(data?.id)) return;
       publicationVersion++;
       renderPublication(data);
@@ -1748,8 +1788,10 @@
         count: data.files.length
       });
       changesHost.replaceChildren(node("div", t("changes_count", { count: data.files.length }), "fw-semibold"));
+      const choice = git.choices(data, changesHost);
       for (const file of data.files) {
         const row = node("div", "", "d-flex flex-wrap align-items-center gap-2 py-1");
+        choice(row, file);
         const diff = button(
           t("git_diff"),
           () => perform(() => toolsUi?.reviewChange(file.path)),
@@ -1761,9 +1803,9 @@
       }
       return data;
     }
-    async function changesForRelease() {
+    async function changesForRelease(apply = false) {
       if (!hasGrant("updates.write") || !alive() || !(await saveBeforeRelease())) return null;
-      const changes = await loadChanges();
+      const changes = await git.selected(loadChanges, apply);
       if (!alive() || !changes) return null;
       if (changed()) {
         App.toast(t("save_all_first"), true);
@@ -1778,7 +1820,10 @@
     async function checkRelease() {
       const changes = await changesForRelease();
       if (!changes) return;
-      await submitPublication("check-release", { revision: changes.revision });
+      await submitPublication("check-release", {
+        revision: changes.revision,
+        ...(changes.selected ? { selected: changes.selected } : {})
+      });
     }
     function showDiffReview(summary, file, diff, reads, disposeDiffs) {
       const detail = node("details", "", "border rounded my-2 p-2");
@@ -2002,7 +2047,7 @@
       );
       if (batch) return applyBatch(batch);
     }
-    async function reviewRelease({ files, baseSha, runtimeSha, revision, retry }, target) {
+    async function reviewRelease({ files, baseSha, runtimeSha, revision, retry, selected }, target) {
       const summary = node("div", "", "text-start text-break");
       const reads = new AbortController();
       const disposeDiffs = [];
@@ -2017,6 +2062,7 @@
         )
       );
       if (target) summary.append(node("p", target.repository + " · " + target.branch, "fw-semibold"));
+      if (selected) summary.append(node("p", t("partial_review"), "fw-semibold text-warning"));
       for (const file of files)
         showDiffReview(
           summary,
@@ -2120,7 +2166,7 @@
       await window.Swal.fire({ title: t("publication_history"), html: list });
     }
     async function applyRelease() {
-      const changes = await changesForRelease();
+      const changes = await changesForRelease(true);
       if (!changes) return;
       const selection = await reviewRelease(changes);
       if (!selection?.isConfirmed || !alive()) return;
@@ -2144,6 +2190,7 @@
       await submitPublication("publish", {
         revision: changes.revision,
         repository: target.repository,
+        ...(changes.selected ? { selected: changes.selected } : {}),
         ...selection.value
       });
     }
@@ -2152,7 +2199,7 @@
       cleanup() {
         disposed = true;
         App.socket?.off("code-editor:publication", onPublication);
-        App.socket?.off("code-editor:preview", onPreview);
+        App.socket?.off("code-editor:preview", onPreviewSocket);
         App.socket?.off("connect", loadPreview);
         clearTimeout(previewExpiry);
         App.socket?.off("connect", onPublicationConnect);

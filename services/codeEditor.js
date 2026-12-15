@@ -14,6 +14,8 @@ const AppError = require("./appError");
 const exec = promisify(execFile);
 const editorPolicy = require("./adminEditorPolicy");
 const repository = require("./codeEditorRepository");
+const branchContext = require("./codeEditorBranches");
+const selection = require("./codeEditorSelection");
 const MAX_FILE = 2 * 1024 * 1024;
 const MAX_UPLOAD = 12 * 1024 * 1024;
 const MAX_TOTAL = 256 * 1024 * 1024;
@@ -77,7 +79,7 @@ function createService(
 ) {
   async function root(owner) {
     if (!/^[a-f0-9]{24}$/i.test(String(owner))) fail("invalid_path");
-    const target = path.join(path.resolve(base), String(owner));
+    const target = branches.directory(owner);
     await fs.mkdir(target, { recursive: true, mode: 0o700 });
     return target;
   }
@@ -115,9 +117,11 @@ function createService(
     maxFile: MAX_FILE,
     sourceScope: async owner => [
       usesRepository() ? await require("./ciEconomy").currentSource() : "local",
+      branchContext.id(),
       await workspaceBase(owner)
     ]
   });
+  const branches = branchContext.create({ base, fail, hash, source: verifiedSource, batches, entries, resolve });
   const sessions = require("./codeEditorSession")({
     barrier: batches.barrier,
     relative,
@@ -125,7 +129,10 @@ function createService(
     fail,
     maxFile: MAX_FILE,
     maxUpload: MAX_UPLOAD,
-    source: verifiedSource
+    source: async (owner, force) => {
+      const identity = await verifiedSource(owner, force);
+      return branchContext.id() ? [identity, branchContext.id()] : identity;
+    }
   });
   const library = require("./codeEditorLibrary")({
     root,
@@ -313,7 +320,7 @@ function createService(
     });
   }
   async function move(owner, input) {
-    return lock(owner, async () => {
+    return lock(owner, async dir => {
       const from = await resolve(owner, input.path),
         to = await resolve(owner, input.to);
       if (to.startsWith(from + path.sep) || from === to) fail("invalid_path");
@@ -322,6 +329,12 @@ function createService(
       // History belongs to the full path; migrate all moved files including descendants.
       const history = path.join(await root(owner), ".history");
       const moved = await entries(owner, "", true);
+      const renamed = moved.filter(e => !e.directory && (e.path === input.to || e.path.startsWith(input.to + "/")));
+      await selection.recordMoves(
+        dir,
+        renamed.map(e => [input.path + e.path.slice(input.to.length), e.path]),
+        atomic
+      );
       for (const item of [{ path: input.to }, ...moved.filter(e => e.path.startsWith(input.to + "/"))]) {
         const oldPath = input.path + item.path.slice(input.to.length);
         const oldDir = path.join(history, hash(oldPath));
@@ -721,6 +734,7 @@ function createService(
       await sessions.clear(dir);
       await library.clear(dir);
       await checkpoints.clear(dir);
+      await selection.clear(dir);
       // Never remove the lock until the operation finishes; other owners are independent.
       for (const name of await fs.readdir(dir)) {
         if (name === ".lock") continue;
@@ -947,7 +961,29 @@ function createService(
       for (const [name, beforeHash] of Object.entries(baseline.hashes))
         if (!Object.hasOwn(hashes, name)) files.push({ path: name, beforeHash, base64: null });
       if (files.length > editorPolicy.cap(100) || total > editorPolicy.cap(MAX_UPLOAD)) fail("publish_limit", 413);
-      return { baseSha: baseline.sha, hashes, files };
+      const binding = usesRepository(source) ? await require("./ciEconomy").currentSource() : undefined;
+      const branch = branchContext.current();
+      if (
+        branch &&
+        branch.scope !==
+          hash(
+            JSON.stringify([
+              String(owner),
+              binding ? require("./ciEconomy").sourceKey(binding) : "local",
+              editorPolicy.unlimited()
+            ])
+          )
+      )
+        fail("release_target_changed", 409);
+      const renames = await selection.detect(dir, files, hashes);
+      return {
+        baseSha: baseline.sha,
+        hashes,
+        files,
+        renames,
+        ...(branch ? { branch: branch.id } : {}),
+        ...(binding ? { binding } : {})
+      };
     });
   }
   async function source(owner, input, source) {
@@ -1133,6 +1169,25 @@ function createService(
       return { path: input.path, content: input.content, revision: hash(input.content) };
     });
   }
+  async function blame(owner, filename, start = 1) {
+    const name = relative(filename);
+    if (!Number.isSafeInteger(start) || start < 1 || start > 999999999) fail("invalid_path");
+    const base = await readState(owner, ".baseline.json");
+    if (!/^[a-f0-9]{40}$/.test(base.sha) || !Object.hasOwn(base.hashes || {}, name)) fail("blame_unavailable", 409);
+    const file = await read(owner, name);
+    const result = await require("./systemUpdates").run(
+      "editor-blame " + base.sha + " " + start,
+      JSON.stringify({ path: name })
+    );
+    if (
+      result.sha !== base.sha ||
+      result.path !== name ||
+      !Array.isArray(result.lines) ||
+      result.lines.some((line, i) => line.number !== start + i || !/^[a-f0-9]{40}$/.test(line.sha))
+    )
+      fail("blame_unavailable", 409);
+    return { ...result, revision: base.hashes[name], modified: file.revision !== base.hashes[name] };
+  }
   async function diff(owner, filename) {
     await publicationSnapshot(owner);
     return lock(owner, async dir => {
@@ -1210,6 +1265,7 @@ function createService(
   }
   async function publicationComplete(owner, state) {
     return lock(owner, async dir => {
+      if (state.binding) await require("./ciEconomy").assertCurrent(state.binding);
       if (state.id) {
         const current = JSON.parse(await fs.readFile(path.join(dir, ".publication.json"), "utf8"));
         if (current.id !== state.id) fail("busy", 409);
@@ -1222,6 +1278,7 @@ function createService(
     });
   }
   return {
+    ...branches.api,
     ...batches.api,
     ...sessions.api,
     ...library.api,
@@ -1230,6 +1287,7 @@ function createService(
     toolSnapshot,
     toolImport,
     diff,
+    blame: batches.protect(blame),
     publication,
     workspaceBase,
     workflowIndex: batches.protect(workflowIndex),

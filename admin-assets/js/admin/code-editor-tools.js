@@ -349,8 +349,10 @@ window.createCodeEditorTools = ctx => {
       if (!App.socket?.connected) return resolve({ error: "unavailable" });
       App.socket
         .timeout(12000)
-        .emit("code-editor:terminal-input", payload, (error, value) =>
-          resolve(error ? { error: "unknown" } : value || { error: "unknown" })
+        .emit(
+          "code-editor:terminal-input",
+          ctx.workspace ? { ...payload, workspace: ctx.workspace } : payload,
+          (error, value) => resolve(error ? { error: "unknown" } : value || { error: "unknown" })
         );
     });
   }
@@ -621,7 +623,10 @@ window.createCodeEditorTools = ctx => {
   const onConnect = () => {
     if (selected !== "git") loadState().catch(() => {});
   };
-  App.socket?.on("code-editor:tools", renderState);
+  const onTools = value => {
+    if ((value.workspace || "") === (ctx.workspace || "")) renderState(value);
+  };
+  App.socket?.on("code-editor:tools", onTools);
   App.socket?.on("connect", onConnect);
   return {
     element: root,
@@ -631,7 +636,7 @@ window.createCodeEditorTools = ctx => {
     cleanup() {
       disposed = true;
       reads.abort();
-      App.socket?.off("code-editor:tools", renderState);
+      App.socket?.off("code-editor:tools", onTools);
       App.socket?.off("connect", onConnect);
       clearTimeout(keyTimer);
       clearTimeout(resizeTimer);

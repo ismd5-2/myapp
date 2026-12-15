@@ -47,6 +47,12 @@ router.use(
 );
 router.use(rateLimit({ windowMs: 60000, max: 90, scope: "code-editor" }));
 const owner = req => String(req.user._id);
+router.use(async (req, _res, next) => {
+  const branch = req.get("X-Editor-Branch");
+  if (!branch) return next();
+  return editor.withBranch(owner(req), branch, next);
+});
+router.get("/git/branches", async (req, res) => res.apiSuccess(await editor.listBranches(owner(req))));
 router.get("/", async (req, res) =>
   res.apiSuccess({
     entries: await editor.entries(owner(req), String(req.query.path || "")),
@@ -107,6 +113,9 @@ router.get("/publication/target", async (req, res) => {
   res.apiSuccess(await publisher.target());
 });
 router.get("/git/diff", async (req, res) => res.apiSuccess(await editor.diff(owner(req), req.query.path)));
+router.get("/git/blame", async (req, res) =>
+  res.apiSuccess(await editor.blame(owner(req), req.query.path, Number(req.query.start ?? 1)))
+);
 router.get("/git/history", async (req, res) => res.apiSuccess(await tools.history()));
 router.get("/tools", async (req, res) => {
   if (!permissions.can(req.user, "system.write")) return res.apiError(403, "errors.forbidden");
@@ -172,6 +181,19 @@ for (const action of ["check", "format"])
 const verifiedDevice = req => String(req.adminActionContext?.device || "");
 router.get("/session", async (req, res) => res.apiSuccess(await editor.sessionInfo(owner(req), verifiedDevice(req))));
 router.use(recentAuth);
+router.post("/git/branches", async (req, res) => {
+  const receipt = await audit.record(req, {
+    action: "code-editor.branch.create",
+    resource: "code-editor",
+    target: owner(req)
+  });
+  if (!receipt) throw new AppError(503, "code_editor.audit_failed");
+  res.apiSuccess(await editor.createBranch(owner(req), req.body || {}));
+});
+router.post("/changes/selection", async (req, res) => {
+  if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");
+  res.apiSuccess(await publisher.changes(owner(req), req.body || {}));
+});
 for (const action of ["save", "restore"]) {
   router.post("/session/" + action, async (req, res) => {
     const logged = await audit.record(req, {
@@ -384,11 +406,19 @@ router.post("/publish", requireAction, async (req, res) => {
     metadata: { revision: req.body?.revision || "" }
   });
   if (!receipt) throw new AppError(503, "code_editor.audit_failed");
-  const { revision, repository, commitMessage, commitDescription } = req.body ?? {};
-  res.apiSuccess(await publisher.publish(owner(req), revision, { repository, commitMessage, commitDescription }));
+  const { revision, repository, commitMessage, commitDescription, selected } = req.body ?? {};
+  res.apiSuccess(
+    await publisher.publish(owner(req), revision, {
+      repository,
+      commitMessage,
+      commitDescription,
+      ...(selected === undefined ? {} : { selected })
+    })
+  );
 });
 router.post("/apply", requireAction, async (req, res) => {
   if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");
+  if (req.body?.selected !== undefined) return res.apiError(409, "code_editor.apply_full");
   if (req.body?.runTests !== undefined && typeof req.body.runTests !== "boolean")
     return res.apiError(400, "errors.bad_request");
   const receipt = await audit.record(req, {
@@ -409,7 +439,12 @@ router.post("/check-release", async (req, res) => {
     metadata: { revision: req.body?.revision || "" }
   });
   if (!receipt) throw new AppError(503, "code_editor.audit_failed");
-  res.apiSuccess(await publisher.publish(owner(req), req.body?.revision, { check: true }));
+  res.apiSuccess(
+    await publisher.publish(owner(req), req.body?.revision, {
+      check: true,
+      ...(req.body?.selected === undefined ? {} : { selected: req.body.selected })
+    })
+  );
 });
 for (const action of [
   "seed",
