@@ -1,3 +1,7 @@
+## 1.114.1 — 2026-12-15
+
+- Giảm tải khi kiểm tra add-on định kỳ bằng cách đối chiếu trực tiếp từng tệp với nội dung gói đã xác minh. Hệ thống vẫn từ chối bản sao thiếu, thừa hoặc sai nội dung và giữ nguyên ngưỡng kiểm tra sẵn sàng của Fleet.
+
 ## 1.114.0 — 2026-12-15
 
 - Dùng chung bảng, JSON và cây cho Documents và kết quả truy vấn. Ghim collection, ẩn, sắp xếp và chỉnh độ rộng cột theo tài khoản trên từng trình duyệt.
