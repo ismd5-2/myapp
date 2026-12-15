@@ -112,3 +112,55 @@ test("Scoped Admin dictionaries include the Studio and operations namespaces", (
   for (const key of ["studio_pro.mode_rich", "studio_pro.help", "admin_ops.title", "admin_ops.browser_title"])
     assert.ok(keys.includes(key), key);
 });
+
+test("Studio autosave coalesces edits and waits for the current operation", () => {
+  let job,
+    busy = false,
+    writes = 0;
+  const clock = {
+    setTimeout(fn, delay) {
+      assert.equal(delay, 1200);
+      assert.equal(job, undefined);
+      job = fn;
+      return fn;
+    },
+    clearTimeout(id) {
+      if (job === id) job = undefined;
+    }
+  };
+  const tick = () => {
+    const fn = job;
+    job = undefined;
+    fn?.();
+  };
+  const queue = studio.createAutosave(
+    () => !busy,
+    () => writes++,
+    clock
+  );
+  queue.schedule();
+  queue.schedule();
+  queue.schedule();
+  assert.equal(writes, 0);
+  tick();
+  assert.equal(writes, 1);
+  busy = true;
+  queue.schedule();
+  tick();
+  assert.equal(writes, 1);
+  busy = false;
+  queue.flush();
+  queue.flush();
+  assert.equal(writes, 2);
+  busy = true;
+  queue.schedule();
+  tick();
+  queue.cancel();
+  busy = false;
+  queue.flush();
+  assert.equal(writes, 2);
+  queue.schedule();
+  queue.cancel();
+  tick();
+  assert.equal(writes, 2);
+});

@@ -375,6 +375,66 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       assert.equal((await saved).status(), 200);
       await ready();
     });
+    await t.test("autosave preserves changes during a slow save and stops on conflict", async () => {
+      await page.goto(base + "/admin?tab=layout&editor=css", { waitUntil: "domcontentloaded" });
+      await ready();
+      await page.evaluate(() => {
+        const request = App.request;
+        window.studioSaves = [];
+        App.request = async (url, options) => {
+          if (!url.endsWith("/layout/save")) return request(url, options);
+          window.studioSaves.push(options.body.draft.css);
+          if (window.studioSaves.length === 3) throw Object.assign(new Error("Offline"), { status: 503 });
+          if (window.studioSaves.length === 5) throw Object.assign(new Error("Conflict"), { status: 409 });
+          const result = await request(url, options);
+          if (window.studioSaves.length === 1) await new Promise(resolve => (window.releaseSave = resolve));
+          return result;
+        };
+        document.querySelector("[data-studio-autosave]").click();
+      });
+      const type = value =>
+        page.$eval(
+          "[data-studio-source]",
+          (el, text) => {
+            el.value = text;
+            el.dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          value
+        );
+      const shortcut = async () => {
+        await page.keyboard.down("Control");
+        await page.keyboard.press("s");
+        await page.keyboard.up("Control");
+      };
+      const writes = () => page.evaluate(() => window.studioSaves);
+      await type("/* A */");
+      await shortcut();
+      await page.waitForFunction(() => !!window.releaseSave);
+      await type("/* B */");
+      await type("/* C */");
+      await new Promise(resolve => setTimeout(resolve, 1450));
+      assert.deepEqual(await writes(), ["/* A */"]);
+      await page.evaluate(() => window.releaseSave());
+      await ready();
+      assert.deepEqual(await writes(), ["/* A */", "/* C */"]);
+      assert.equal((await layout.get()).draft.css, "/* C */");
+      await type("/* retry */");
+      await page.waitForSelector("[data-studio-retry]", { visible: true });
+      await page.$eval("[data-studio-retry]", button => button.click());
+      await ready();
+      assert.equal((await layout.get()).draft.css, "/* retry */");
+      await type("/* conflict */");
+      await shortcut();
+      await ready();
+      await type("/* local */");
+      await new Promise(resolve => setTimeout(resolve, 1450));
+      assert.equal((await writes()).length, 5);
+      assert.equal(await page.$eval("[data-studio-source]", el => el.value), "/* local */");
+      assert.equal((await layout.get()).draft.css, "/* retry */");
+      page.once("dialog", dialog => dialog.accept());
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await ready();
+    });
     await t.test("delegated readers open the studio without forbidden requests or writable controls", async () => {
       await page.setCookie(...(await sessionCookies(base, viewerSession.token)));
       await page.goto(base + "/admin?tab=layout", { waitUntil: "domcontentloaded" });
