@@ -28,6 +28,63 @@ async function loadedPreview(page, response, sandbox) {
   return page.waitForFrame(frame => frame.url() === url);
 }
 
+async function checkPreviewRefresh(page) {
+  const response = page.waitForResponse(r => r.url().includes("/preview-document/") && r.request().method() === "GET");
+  await page.evaluate(() => {
+    const host = document.querySelector("[data-appearance-studio]");
+    for (const [control, value] of [
+      ["theme", "dark"],
+      ["zoom", "75"]
+    ]) {
+      const el = host.querySelector("[data-studio-" + control + "]");
+      el.value = value;
+      el.dispatchEvent(new Event("change"));
+    }
+    const label = App.t("frontend.layout_editor.preview_entire_page");
+    [...host.querySelectorAll("button,a")].find(el => el.textContent.trim() === label).click();
+  });
+  const preview = await loadedPreview(page, await response, "allow-same-origin");
+  assert.equal(await preview.evaluate(() => document.documentElement.dataset.bsTheme), "dark");
+  assert.equal(await page.$eval(previewSelector, frame => Number(frame.style.zoom)), 0.75);
+  await page.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
+  const original = await page.$eval("[data-studio-source]", source => {
+    const value = source.value;
+    source.value += '<h2 id="audit-current"></h2>';
+    source.dispatchEvent(new Event("input", { bubbles: true }));
+    return value;
+  });
+  assert.equal(await page.$eval(previewSelector, frame => frame.dataset.studioStale), "true");
+  await page.$eval('[data-studio-action="audit"]', el => el.click());
+  await page.waitForSelector('[data-studio-audit] [data-studio-action="issue_empty_heading"]');
+  assert.equal(
+    await page.$eval(previewSelector, frame => !!frame.contentDocument.getElementById("audit-current")),
+    true
+  );
+  await page.$eval(
+    "[data-studio-source]",
+    (el, value) => {
+      el.value = value;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    },
+    original
+  );
+  assert.equal(await page.$("[data-studio-audit]"), null);
+  for (const [key, id] of [
+    ["ArrowRight", "header"],
+    ["ArrowLeft", "homepage"],
+    ["End", "errorPages"],
+    ["Home", "homepage"]
+  ]) {
+    await page.focus('[data-appearance-studio] nav[role="tablist"] [aria-selected="true"]');
+    await page.keyboard.press(key);
+    await page.waitForFunction(
+      name => document.getElementById("studio-tab-" + name)?.getAttribute("aria-selected") === "true",
+      {},
+      id
+    );
+  }
+}
+
 async function checkRepeatedSaves(browser, cookies, base, admin) {
   const initial = await layout.get(),
     draft = structuredClone(initial.draft);
@@ -210,6 +267,7 @@ test(
             await page.waitForFunction(() =>
               document.querySelector("[data-studio-source]").value.includes("Undo checkpoint")
             );
+            if (lang === "vi" && theme === "light" && width === 1280) await checkPreviewRefresh(page);
             await page.$eval('[data-studio-mode="rich"]', el => el.click());
             await page.waitForSelector(".ck-editor__editable", { timeout: 60000 });
             await page.waitForSelector('[data-studio-action="apply_rich"]', { timeout: 30000 });
@@ -396,6 +454,8 @@ test(
             const authFrame = await loadedPreview(page, await scriptedPreviewResponse, "allow-scripts");
             await authFrame.waitForFunction(() => document.body.dataset.deepPreview === "ran");
             assert.equal(await authFrame.evaluate(() => document.body.dataset.parentBlocked), "yes");
+            if (lang === "vi" && theme === "light" && width === 1280)
+              assert.equal(await authFrame.evaluate(() => document.documentElement.dataset.bsTheme), "dark");
             assert.equal(await page.evaluate(() => document.body.dataset.escaped), undefined);
             await page.$eval("#studio-tab-errorPages", el => el.click());
             await page.waitForFunction(() => document.querySelector("#studio-main-panel select"));

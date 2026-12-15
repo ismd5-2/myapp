@@ -79,13 +79,15 @@
       content = el("div"),
       history = el("div"),
       preview = el("div", "", "mt-6 overflow-auto");
-    const frame = el("iframe", "", "border rounded bg-white");
+    let frame = el("iframe", "", "border rounded bg-white");
     frame.dataset.studioPrimaryPreview = "1";
     frame.title = App.t("frontend.layout_editor.appearance_preview");
     frame.style.width = "100%";
     frame.style.height = "650px";
     preview.hidden = true;
-    preview.append(frame);
+    const previewHint = el("div", App.t("studio_pro.preview_required"), "text-warning small mb-2");
+    previewHint.hidden = true;
+    preview.append(previewHint, frame);
     const autosave = el("input", "", "form-check-input");
     autosave.type = "checkbox";
     autosave.dataset.studioAutosave = "1";
@@ -100,6 +102,32 @@
     };
     const runScripts = el("input", "", "form-check-input");
     runScripts.type = "checkbox";
+    const previewClient = crypto.randomUUID();
+    let previewNumber = 0,
+      displayedTheme = "light",
+      legalSelection = "legal:about:" + (vi ? "vi" : "en"),
+      lastPreview = null,
+      cancelLoad = null;
+    const tracker = window.LayoutStudioProfessional.createPreviewTracker(() => [
+      editVersion,
+      state.revision,
+      renderRevision,
+      slot,
+      systemSelection,
+      legalSelection,
+      vi,
+      pro?.previewMode(),
+      displayedTheme,
+      runScripts.checked
+    ]);
+    function previewChanged() {
+      tracker.clear();
+      cancelLoad?.();
+      previewHint.hidden = preview.hidden;
+      frame.dataset.studioStale = "true";
+      host.querySelector("[data-studio-audit]")?.remove();
+    }
+    runScripts.onchange = previewChanged;
     const navigation = el("nav", "", "nav nav-tabs gap-2 flex-nowrap overflow-auto text-nowrap mb-5");
     navigation.setAttribute("role", "tablist");
     navigation.setAttribute("aria-label", App.t("ui_admin.layout_tabs"));
@@ -124,6 +152,7 @@
     };
     const changed = () => {
       editVersion++;
+      previewChanged();
       dirty = true;
       pro?.record();
       dirtyStatus();
@@ -273,6 +302,7 @@
       }
       if (disposed || !host.isConnected) return false;
       savedAt = new Date().toLocaleTimeString(vi ? "vi-VN" : "en-US");
+      previewChanged();
       renderHistory();
       // Keep the returned revision, but never replace newer local input.
       if (submitted !== editVersion) {
@@ -325,36 +355,112 @@
       pro.flushHistory();
       return true;
     }
-    async function showPreview(edit = false, forceSafe = false) {
+    const previewSlot = () =>
+      slot === "legalPages"
+        ? legalSelection
+        : slot === "systemPages"
+          ? "system:" + systemSelection
+          : isHtml()
+            ? slot
+            : "all";
+    async function showPreview(edit = false, forceSafe = false, target = previewSlot()) {
+      if (disposed || !host.isConnected) return false;
+      if (!edit && pro.previewMode() === "canvas") await pro.setMode("code");
       syncVisual();
-      canvas = edit;
+      previewChanged();
+      const scripts = !edit && !forceSafe && !target.startsWith("legal:") && runScripts.checked;
+      const ticket = tracker.begin();
+      const options = { slot: target, edit, runScripts: scripts, theme: pro.previewTheme() };
+      lastPreview = options;
+      let result;
+      try {
+        result = await request("/preview", {
+          draft: structuredClone(draft),
+          ...options,
+          previewClient,
+          previewNumber: ++previewNumber
+        });
+      } catch (error) {
+        if (!tracker.current(ticket)) return false;
+        throw error;
+      }
+      if (!tracker.current(ticket) || disposed || !host.isConnected) return false;
+      // A separate browsing context prevents an earlier load from satisfying this request.
+      const next = frame.cloneNode(false);
+      next.setAttribute("sandbox", scripts ? "allow-scripts" : "allow-same-origin");
+      next.setAttribute("aria-busy", "true");
+      next.src = result.url;
+      frame.contentDocument?.removeEventListener("keydown", keydown);
       selected = null;
-      const result = await request("/preview", {
-        draft,
-        slot: slot === "systemPages" ? "system:" + systemSelection : isHtml() ? slot : "all",
-        edit,
-        runScripts: !edit && !forceSafe && runScripts.checked
-      });
-      frame.setAttribute("sandbox", !edit && !forceSafe && runScripts.checked ? "allow-scripts" : "allow-same-origin");
-      frame.setAttribute("aria-busy", "true");
-      frame.onload = () => {
-        frame.removeAttribute("aria-busy");
-        pro?.onPreview(canvas);
-        frame.contentDocument?.addEventListener("keydown", keydown);
-        if (!canvas || disposed) return;
-        const root = frame.contentDocument?.querySelector("#appearance-preview-content");
-        if (!root) return;
-        root.contentEditable = "true";
-        root.oninput = syncVisual;
-        root.onclick = event => {
-          event.preventDefault();
-          selected = event.target === root ? null : event.target;
+      canvas = false;
+      return new Promise((resolve, reject) => {
+        const finish = ok => {
+          clearTimeout(timer);
+          cancelLoad = null;
+          next.onload = null;
+          next.removeAttribute("aria-busy");
+          resolve(ok);
         };
-        pro?.onCanvas(root);
-        enableDragging(root);
-      };
-      frame.src = result.url;
-      preview.hidden = false;
+        const timer = setTimeout(() => {
+          reject(new Error(App.t("studio_pro.preview_required")));
+          finish(false);
+        }, 15000);
+        cancelLoad = () => finish(false);
+        next.onload = () => {
+          if (disposed || !host.isConnected || frame !== next || !tracker.current(ticket)) return finish(false);
+          const doc = next.contentDocument;
+          if (!scripts && doc?.URL !== next.src) return;
+          const root = doc?.querySelector("#appearance-preview-content");
+          if (!scripts && !root && !target.startsWith("system:")) {
+            reject(new Error(App.t("studio_pro.preview_required")));
+            return finish(false);
+          }
+          canvas = edit;
+          pro.onPreview(edit);
+          doc?.addEventListener("keydown", keydown);
+          if (edit && root) {
+            root.contentEditable = "true";
+            root.oninput = syncVisual;
+            root.onclick = event => {
+              event.preventDefault();
+              selected = event.target === root ? null : event.target;
+            };
+            pro.onCanvas(root);
+            enableDragging(root);
+          }
+          tracker.loaded(ticket);
+          next.dataset.studioStale = "false";
+          previewHint.hidden = true;
+          finish(true);
+        };
+        frame.replaceWith(next);
+        frame = next;
+        pro.bindFrame(next);
+        preview.hidden = false;
+      });
+    }
+    async function auditRoot() {
+      const target = lastPreview?.slot || previewSlot();
+      if (!tracker.ready() || !frame.contentDocument) {
+        if (!(await showPreview(canvas && isHtml(), true, target))) return null;
+      }
+      const doc = frame.contentDocument;
+      return target.startsWith("system:") ? doc?.body : doc?.querySelector("#appearance-preview-content");
+    }
+    function changePreviewTheme(theme) {
+      const previous = lastPreview,
+        wasReady = tracker.ready();
+      displayedTheme = theme;
+      previewChanged();
+      if (preview.hidden || !previous) return;
+      if (frame.contentDocument && !previous.runScripts && wasReady) {
+        frame.contentDocument.documentElement.setAttribute("data-bs-theme", theme);
+        tracker.loaded(tracker.begin());
+        frame.dataset.studioStale = "false";
+        previewHint.hidden = true;
+      } else if (!previous.runScripts || (wasReady && runScripts.checked)) {
+        run(() => showPreview(previous.edit && pro.previewMode() === "canvas", !previous.runScripts, previous.slot));
+      }
     }
     const header = el("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-4 mb-5");
     const title = el("div");
@@ -380,6 +486,7 @@
         if ((dirty || pro?.isDirty()) && (await save()) === false) return;
         const submitted = editVersion;
         state = await request("/publish", { revision: state.revision, note });
+        previewChanged();
         if (submitted === editVersion) {
           draft = structuredClone(state.draft);
           resetSaveState();
@@ -397,18 +504,7 @@
       { label: App.t("frontend.layout_editor.save_draft"), action: () => run(save) },
       {
         label: App.t("frontend.layout_editor.preview_entire_page"),
-        action: () =>
-          run(async () => {
-            syncVisual();
-            const result = await request("/preview", { draft, slot: "all", runScripts: runScripts.checked });
-            canvas = false;
-            frame.setAttribute("sandbox", runScripts.checked ? "allow-scripts" : "allow-same-origin");
-            navigation.removeEventListener("keydown", navigationKeydown);
-            frame.contentDocument?.removeEventListener("keydown", keydown);
-            frame.onload = null;
-            frame.src = result.url;
-            preview.hidden = false;
-          })
+        action: () => run(() => showPreview(false, false, "all"))
       },
       {
         label: App.t("frontend.layout_editor.export_json"),
@@ -547,6 +643,8 @@
     previewControls.append(scriptLabel);
     host.append(previewControls, preview, history);
     function render() {
+      previewChanged();
+      lastPreview = null;
       canvas = false;
       errorManagerCleanup?.();
       errorManagerCleanup = null;
@@ -838,18 +936,12 @@
             language: vi ? "vi" : "en",
             active: () => !disposed && currentRender === renderRevision,
             request,
-            preview: async (key, lang) => {
-              const result = await request("/preview", {
-                draft,
-                slot: "legal:" + key + ":" + lang,
-                runScripts: false
-              });
-              if (disposed || currentRender !== renderRevision) return;
-              preview.hidden = false;
-              frame.onload = null;
-              frame.setAttribute("sandbox", "allow-same-origin");
-              frame.src = result.url;
-            }
+            selectionChanged(key, lang) {
+              legalSelection = "legal:" + key + ":" + lang;
+              lastPreview = null;
+              previewChanged();
+            },
+            preview: (key, lang) => showPreview(false, true, "legal:" + key + ":" + lang)
           });
           if (disposed || currentRender !== renderRevision) cleanup?.();
           else legalEditorCleanup = cleanup;
@@ -1456,6 +1548,7 @@
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
+      previewChanged();
       queue.cancel();
       reads.abort();
       uploadSelection?.destroy();
@@ -1506,6 +1599,10 @@
       changed,
       render,
       showPreview,
+      previewChanged,
+      previewReady: tracker.ready,
+      auditRoot,
+      changePreviewTheme,
       syncVisual,
       select: element => {
         selected = element;

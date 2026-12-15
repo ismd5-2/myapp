@@ -76,11 +76,13 @@ test(
         draft,
         slot: "homepage",
         edit: true,
+        theme: "dark",
         runScripts: true
       });
       assert.equal(preview.status, 200);
       const editable = await root.request(preview.payload.data.url);
       assert.equal(editable.status, 200);
+      assert.match(editable.payload, /<html[^>]+data-bs-theme="dark"/);
       assert.match(editable.payload, /\{\{siteName\}\}/);
       assert.match(editable.payload, /\{\{accountUrl\}\}/);
       const docResponse = await fetch(base + preview.payload.data.url, {
@@ -95,14 +97,26 @@ test(
       assert.match(csp, /sandbox allow-same-origin/);
       assert.match(csp, /script-src 'none'/);
       assert.doesNotMatch(csp, /sandbox allow-scripts/);
+      const previewClient = require("node:crypto").randomUUID();
       const rendered = await root.request("/api/admin/layout/preview", "POST", {
         draft,
         slot: "homepage",
-        edit: false
+        edit: false,
+        theme: "unsupported",
+        previewClient,
+        previewNumber: 2
       });
+      const late = await root.request("/api/admin/layout/preview", "POST", {
+        draft,
+        slot: "all",
+        previewClient,
+        previewNumber: 1
+      });
+      assert.equal(late.status, 409);
       const renderedDoc = await root.request(rendered.payload.data.url);
       assert.doesNotMatch(renderedDoc.payload, /\{\{siteName\}\}/);
       assert.match(renderedDoc.payload, /Studio fixture/);
+      assert.doesNotMatch(renderedDoc.payload, /data-bs-theme="unsupported"/);
       const authDraft = structuredClone(state.draft);
       authDraft.homepage = layout.defaults().homepage;
       authDraft.systemPages.login.enabled = true;
@@ -186,6 +200,7 @@ test(
       const scriptPreview = await root.request("/api/admin/layout/preview", "POST", {
         draft: codeDraft,
         slot: "system:login",
+        theme: "dark",
         runScripts: true
       });
       assert.equal(scriptPreview.status, 200);
@@ -201,6 +216,7 @@ test(
       assert.match(scriptResponse.headers.get("content-security-policy"), /form-action 'none'/);
       const scriptHtml = await scriptResponse.text();
       assert.match(scriptHtml, /advanced-login/);
+      assert.match(scriptHtml, /<html[^>]+data-bs-theme="dark"/);
       assert.match(scriptHtml, /data-system-page-script/);
       assert.doesNotMatch(scriptHtml, /<script[^>]+src=/);
       const deepPublished = await root.request("/api/admin/layout/publish", "POST", {

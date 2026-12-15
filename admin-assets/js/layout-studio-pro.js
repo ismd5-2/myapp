@@ -95,9 +95,31 @@
     for (const key of ["systemPages", "legalPages"]) localized(key, published[key] || {}, draft[key] || {});
     return changes;
   }
-  window.LayoutStudioProfessional = { createHistory, validUrl, createAutosave, compareDrafts };
+  function createPreviewTracker(read) {
+    let latest = null;
+    const stamp = () => JSON.stringify(read());
+    const current = ticket => !!ticket && latest === ticket && ticket.stamp === stamp();
+    return {
+      begin() {
+        latest = { stamp: stamp(), loaded: false };
+        return latest;
+      },
+      current,
+      loaded(ticket) {
+        if (!current(ticket)) return false;
+        ticket.loaded = true;
+        return true;
+      },
+      ready: () => current(latest) && latest.loaded,
+      clear() {
+        latest = null;
+      }
+    };
+  }
+  window.LayoutStudioProfessional = { createHistory, validUrl, createAutosave, compareDrafts, createPreviewTracker };
   window.createStudioProfessional = ctx => {
-    const { host, content, frame, preview, source } = ctx;
+    const { host, content, preview, source } = ctx;
+    let frame = ctx.frame;
     const runtimeBase = ctx.runtimeBase || "/api/admin/layout",
       rootSelector = ctx.rootSelector || "#appearance-preview-content";
     if (!document.querySelector("link[data-studio-pro-css]")) {
@@ -502,7 +524,9 @@
         if (!(await App.confirm(t("discard_rich")))) return;
         await destroyRich();
       }
+      if (mode === "canvas" && ctx.previewChanged) ctx.syncVisual();
       mode = next;
+      ctx.previewChanged?.();
       for (const tab of modes.children) {
         const selected = tab.dataset.studioMode === next;
         tab.classList.toggle("active", selected);
@@ -748,10 +772,16 @@
       }
     }
     async function audit() {
-      if (preview.hidden || !frame.contentDocument?.querySelector(rootSelector)) await ctx.showPreview(false, true);
-      await waitFrame();
-      const doc = frame.contentDocument,
-        root = doc?.querySelector(rootSelector);
+      let root;
+      if (ctx.auditRoot) {
+        root = await ctx.auditRoot();
+        if (!root || !active() || !ctx.previewReady()) return;
+      } else {
+        if (preview.hidden || !frame.contentDocument?.querySelector(rootSelector)) await ctx.showPreview(false, true);
+        await waitFrame();
+        root = frame.contentDocument?.querySelector(rootSelector);
+      }
+      const doc = root?.ownerDocument;
       if (!root) throw new Error(t("preview_required"));
       const findings = [],
         ids = new Set(),
@@ -795,6 +825,8 @@
         if (findings.length >= 100) break;
       }
       const box = n("details", "", "card card-bordered p-4 mt-4");
+      owned.querySelector("[data-studio-audit]")?.remove();
+      box.dataset.studioAudit = "1";
       box.open = true;
       box.append(
         n("summary", t("audit"), "fw-bold"),
@@ -837,7 +869,12 @@
       zoom.append(option);
     }
     zoom.value = "100";
-    theme.onchange = () => frame.contentDocument?.documentElement.setAttribute("data-bs-theme", theme.value);
+    theme.dataset.studioTheme = "1";
+    zoom.dataset.studioZoom = "1";
+    theme.onchange = () => {
+      if (ctx.changePreviewTheme) ctx.changePreviewTheme(theme.value);
+      else frame.contentDocument?.documentElement.setAttribute("data-bs-theme", theme.value);
+    };
     zoom.onchange = () => {
       frame.style.zoom = Number(zoom.value) / 100;
     };
@@ -884,6 +921,11 @@
         treeTimer = setTimeout(() => {
           if (active() && treeRoot) renderTree();
         }, 250);
+      },
+      previewTheme: () => theme.value,
+      previewMode: () => mode,
+      bindFrame(next) {
+        frame = next;
       },
       onPreview(editing) {
         frame.contentDocument?.documentElement.setAttribute("data-bs-theme", theme.value);

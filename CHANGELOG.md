@@ -1,3 +1,7 @@
+## 1.117.0 — Chưa phát hành
+
+- Studio 05 · Xem trước toàn trang, từng vùng, trang hệ thống và pháp lý dùng chung trạng thái tải. Khi bản nháp đổi, Kiểm tra giao diện đọc lại nội dung mới. Giữ màu sáng hoặc tối, mức thu phóng và phím chuyển tab sau khi mở toàn trang.
+
 ## 1.116.2 — 2026-12-15
 
 - Trung tâm tác vụ tự đối chiếu các lần triển khai bị mất cập nhật sau 5 phút, kể cả khi GitHub đã chuyển sang lần thử mới hoặc ứng dụng vừa khởi động lại. Chỉ kết thúc đúng lần thử đã xác minh.

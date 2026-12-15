@@ -73,8 +73,22 @@ router.post("/preview", async (req, res) => {
   }
   const key = String(req.authSessionId);
   for (const [id, item] of previews) if (item.expires < Date.now()) previews.delete(id);
+  const theme = ["light", "dark"].includes(req.body.theme) ? req.body.theme : null;
+  const client =
+    typeof req.body.previewClient === "string" && /^[0-9a-f-]{36}$/.test(req.body.previewClient)
+      ? req.body.previewClient
+      : null;
+  const sequence =
+    Number.isSafeInteger(req.body.previewNumber) && req.body.previewNumber > 0 ? req.body.previewNumber : 0;
+  const previous = previews.get(key);
+  // An earlier POST can finish validation after the newer URL has already been returned.
+  if (client && previous?.client === client && sequence && sequence <= previous.sequence)
+    throw new AppError(409, "layout.version_missing");
   const token = crypto.randomUUID();
   previews.set(key, {
+    theme,
+    client,
+    sequence,
     token,
     draft,
     owner: String(req.user._id),
@@ -95,6 +109,7 @@ router.get("/preview-document/:token", async (req, res) => {
     throw new AppError(404, "layout.version_missing");
   const base = new URL(process.env.APP_URL || "http://localhost").origin;
   const { draft, scripts } = item;
+  const themeAttribute = item.theme ? ' data-bs-theme="' + item.theme + '"' : "";
   const extras = draft.design.csp;
   const systemPreview = String(item.slot).startsWith("system:");
   const policy = [
@@ -142,6 +157,12 @@ router.get("/preview-document/:token", async (req, res) => {
     const html = await view.renderPage(template, data);
     // Scripted Auth previews execute only the per-page custom code, never native bootstrap/providers.
     let previewHtml = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+    if (item.theme)
+      previewHtml = previewHtml.replace(
+        /<html\b([^>]*)>/i,
+        (_, attributes) =>
+          "<html" + attributes.replace(/\sdata-bs-theme=(?:"[^"]*"|'[^']*')/gi, "") + themeAttribute + ">"
+      );
     const custom = draft.systemPages[key];
     if (scripts && custom.enabled && custom.mode === "full" && custom.js) {
       const code = custom.js.replace(/<\/script/gi, "<\\/script");
@@ -174,7 +195,7 @@ router.get("/preview-document/:token", async (req, res) => {
   res
     .type("html")
     .send(
-      `<!doctype html><html lang="${appearance.escape(lang || "vi")}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${appearance.escape(base)}/"><link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css"><style>${style}</style>${scripts ? draft.head : ""}</head><body><div id="appearance-preview-content">${body}</div>${scripts ? `<script>${code}</script>` : ""}</body></html>`
+      `<!doctype html><html lang="${appearance.escape(lang || "vi")}"${themeAttribute}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><base href="${appearance.escape(base)}/"><link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css"><style>${style}</style>${scripts ? draft.head : ""}</head><body><div id="appearance-preview-content">${body}</div>${scripts ? `<script>${code}</script>` : ""}</body></html>`
     );
 });
 for (const action of ["save", "publish", "restore"])
