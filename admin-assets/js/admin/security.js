@@ -35,6 +35,7 @@
               "/api/admin/assets/js/database-records.js",
               "/api/admin/assets/js/database-explorer.js",
               "/api/admin/assets/js/database-documents.js",
+              "/api/admin/assets/js/database-library.js",
               "/api/admin/assets/js/database-workbench.js",
               "/api/admin/assets/js/database-governance.js"
             ],

@@ -392,5 +392,26 @@ window.DatabaseRecords = (() => {
     return { append, reset, toolbar };
   }
 
-  return { grid, tree, copy, preferences };
+  function learn(records, items) {
+    const hints = (records.hints ||= new Map());
+    for (const item of items) {
+      for (const [field, value] of Object.entries(item.document)) {
+        if (hints.size >= 250) break;
+        if (value == null || value === "[REDACTED]" || !/^[a-zA-Z_][a-zA-Z0-9_-]{0,49}$/.test(field)) continue;
+        const exact = item.cellTypes?.[field];
+        const type =
+          field === "_id" && item.id.startsWith('{"$oid"')
+            ? "objectId"
+            : exact === "text"
+              ? "string"
+              : exact || (value?.$numberLong ? "long" : value?.$numberDecimal ? "decimal128" : typeof value);
+        if (
+          ["number", "boolean", "string", "long", "decimal128", "objectId", "date"].includes(type) &&
+          !hints.has(field)
+        )
+          hints.set(field, type);
+      }
+    }
+  }
+  return { grid, tree, copy, preferences, learn };
 })();

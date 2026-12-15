@@ -1,3 +1,8 @@
+## 1.117.0 — 2026-12-15
+
+- Lưu mẫu cá nhân, chia sẻ theo quyền, nhân bản, đánh dấu yêu thích và xem lịch sử 30 ngày. Chuyển dữ liệu nhập tự do thành tham số và tính lại khoảng ngày khi chạy.
+- Phân trang theo nhiều trường, xuất JSON đã che dữ liệu theo bộ lọc và hiển thị thời gian đọc ở Workbench.
+
 ## 1.116.2 — 2026-12-15
 
 - Trung tâm tác vụ tự đối chiếu các lần triển khai bị mất cập nhật sau 5 phút, kể cả khi GitHub đã chuyển sang lần thử mới hoặc ứng dụng vừa khởi động lại. Chỉ kết thúc đúng lần thử đã xác minh.

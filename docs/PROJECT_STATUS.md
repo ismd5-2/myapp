@@ -1,3 +1,7 @@
+## DB7 · Thư viện truy vấn · 1.117.0 · 15/12/2026
+
+Thư viện kiểm tra quyền ở mỗi lần mở, chạy và xuất. MongoDB thử nghiệm đối chiếu 79 ID trên thứ tự trộn hai chiều, kể cả trường ẩn, thiếu và null. Thử sao chép mẫu, thu hồi quyền, giới hạn xuất và thay đổi giờ mùa hè. Xem [DB7](DATABASE_EXPLORER_DB7.md).
+
 ## DB6 · Quản lý bản ghi · 1.114.0 · 15/12/2026
 
 Documents và Workbench dùng chung dữ liệu hiển thị đã che trường nhạy cảm. Bộ lọc và thứ tự dùng Query Builder theo quyền. Truy vấn có chọn trường cần đọc lại bản ghi đầy đủ trước khi mở trình sửa. Bài thử dùng MongoDB replica set cô lập và Chromium với tài khoản quản trị và tài khoản được ủy quyền. Xem [DB6](DATABASE_EXPLORER_DB6.md).
