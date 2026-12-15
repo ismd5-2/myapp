@@ -790,6 +790,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     });
     context.cleanup = () => deletedPager.destroy();
   });
+  const profile = window.renderDatabaseProfile?.({ host: body, database, collection, records, live, el, button });
   add.addEventListener("click", () => openEditor(null, add));
   close.addEventListener("click", clearDetail);
   refresh.addEventListener("click", () => {
@@ -803,6 +804,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     closeDialog();
     resetDetail();
     drawer?.dispose();
+    profile?.();
     pager.destroy();
   };
 };

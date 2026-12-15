@@ -1,3 +1,8 @@
+## 1.118.0 — 2026-12-15
+
+- Lấy mẫu giới hạn, thống kê kiểu BSON, trường hiện diện, null và thiếu, đối chiếu model, ref và chỉ mục. So sánh mẫu theo thời gian và bổ sung gợi ý cho Query Builder.
+- Thu thống kê sử dụng chỉ mục theo giờ cho collection mở trong Advisor. Giữ lịch sử cấu trúc 30 ngày và bộ đếm chỉ mục 31 ngày. Hướng dẫn vận hành tại DEPLOYMENT.md.
+
 ## 1.117.0 — 2026-12-15
 
 - Lưu mẫu cá nhân, chia sẻ theo quyền, nhân bản, đánh dấu yêu thích và xem lịch sử 30 ngày. Chuyển dữ liệu nhập tự do thành tham số và tính lại khoảng ngày khi chạy.

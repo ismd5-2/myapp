@@ -79,6 +79,7 @@ const definitions = {
   "admin.docker-builds": ["operations", "docker.deploy"],
   "admin.tracing-alerts": ["operations", "system.read"],
   "admin.database-documents": ["operations", "database.documents.read"],
+  "admin.database-profile": ["operations", "database.documents.read"],
   "account.food-order-top-products": ["account", null],
   "account.qr-scan-daily": ["account", null],
   "account.qr-scan-history": ["account", null],

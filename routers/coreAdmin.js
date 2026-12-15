@@ -312,6 +312,24 @@ for (const action of ["export", "preview", "apply"]) {
   });
 }
 
+router.get("/database-explorer/profile/history", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseProfile.history(req.user, req.query));
+});
+router.post("/database-explorer/profile", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  res.once("close", abort);
+  try {
+    const result = await services.databaseProfile.sample(req.user, req.body, undefined, controller.signal);
+    if (!controller.signal.aborted) return res.apiSuccess(result);
+  } catch (error) {
+    if (!controller.signal.aborted) throw error;
+  } finally {
+    res.off("close", abort);
+  }
+});
 router.get("/database-explorer/documents", async (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.apiSuccess(await services.databaseDocuments.list(req.query));
@@ -434,7 +452,9 @@ router.post("/database-explorer/advisor/explain", async (req, res) => {
 });
 router.get("/database-explorer/advisor/usage", async (req, res) => {
   res.set("Cache-Control", "no-store");
-  return res.apiSuccess(await services.databaseAdvisor.usage(req.query));
+  return res.apiSuccess(
+    await services.databaseAdvisor.usage(req.query, undefined, services.databaseIndexSampling.capture)
+  );
 });
 
 // DB4 guarded workflow: a request, a different approver, then single-use execution.

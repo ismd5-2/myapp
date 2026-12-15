@@ -1,3 +1,7 @@
+## DB8 · Phân tích cấu trúc collection · 1.118.0 · 15/12/2026
+
+Đã thử replica set với 100 bản ghi, trong đó 85 chuỗi, 5 null và 10 thiếu. Báo cáo ghi đúng 90% hiện diện, nhận diện thay đổi kiểu và không lưu giá trị mẫu. Bộ thu chỉ mục ghi riêng từng nút từ khi xem Advisor. Xem [DB8](DATABASE_EXPLORER_DB8.md).
+
 ## DB7 · Thư viện truy vấn · 1.117.0 · 15/12/2026
 
 Thư viện kiểm tra quyền ở mỗi lần mở, chạy và xuất. MongoDB thử nghiệm đối chiếu 79 ID trên thứ tự trộn hai chiều, kể cả trường ẩn, thiếu và null. Thử sao chép mẫu, thu hồi quyền, giới hạn xuất và thay đổi giờ mùa hè. Xem [DB7](DATABASE_EXPLORER_DB7.md).
