@@ -8764,6 +8764,15 @@
     "deployments": "Lịch sử triển khai"
   },
   "studio_pro": {
+    "simulation": "Mô phỏng toàn trang · Không chạy JavaScript",
+    "simulation_page": "Trang",
+    "simulation_home": "Trang chủ /",
+    "simulation_viewer": "Người xem",
+    "simulation_guest": "Khách",
+    "sample_member": "Thành viên mẫu",
+    "simulation_language": "Ngôn ngữ",
+    "simulation_open": "Xem mô phỏng",
+    "system": "Theo hệ thống",
     "undo": "Hoàn tác thay đổi nháp",
     "redo": "Làm lại thay đổi nháp",
     "history_state": "Bước hoàn tác / làm lại",

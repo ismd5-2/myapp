@@ -28,22 +28,28 @@ function passive(html, stylesOnly = false) {
   return serialize(doc.children, { encodeEntities: "utf8" });
 }
 
-async function render({ draft, theme, lang }) {
+async function render({ draft, theme, lang, slug, viewer }) {
   const t = require("./i18n").translator(lang);
-  const title = t("pages.home_title");
-  const context = { user: null, title };
+  const user = viewer === "member" ? { name: t("studio_pro.sample_member"), role: "user" } : null;
+  const originalUrl = slug ? "/p/" + slug : "/";
+  const selection = slug ? appearance.selectPage(draft, slug, user) : null;
+  const title = !selection
+    ? t("pages.home_title")
+    : (selection.page?.title ?? t(selection.status === "login" ? "pages.login_title" : "errors.page_not_found"));
+  const context = { user, title };
   const sections = layout.resolve(draft, context);
   const siteLayout = {
     ...Object.fromEntries(Object.entries(sections).map(([key, html]) => [key, passive(html)])),
     design: draft.design,
     head: passive(appearance.variables(draft.head, draft, context), true)
   };
-  // Construct fresh guest locals. Do not copy the administrator's request,
+  // Construct fresh simulation locals. Do not copy the administrator's request,
   // user, tokens, analytics identifiers or the published custom assets.
   const data = view.commonData(
-    { lang, t, originalUrl: "/" },
+    { lang, t, originalUrl, user },
     {
       title,
+      pageDescription: selection?.page?.description,
       siteLayout,
       studioFrame: {
         theme: theme === "dark" ? "dark" : "light",
@@ -51,7 +57,19 @@ async function render({ draft, theme, lang }) {
       }
     }
   );
-  return view.renderPageFull("home", data);
+  if (!selection) return view.renderPageFull("home", data);
+  // Match view.content without sending a redirect or loading the live page.
+  data.systemData.render_content = "addons/page";
+  const body = selection.page
+    ? passive(appearance.variables(selection.page.html, draft, context))
+    : selection.status === "login"
+      ? '<a data-studio-page="login" href="/auth/login?redirect=' +
+        encodeURIComponent(originalUrl) +
+        '">' +
+        appearance.escape(title) +
+        "</a>"
+      : '<p data-studio-page="missing">' + appearance.escape(title) + "</p>";
+  return view.renderLayout(body, data);
 }
 
 module.exports = { render };

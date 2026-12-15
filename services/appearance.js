@@ -141,6 +141,14 @@ function normalize(input, section) {
     pages: normalizedPages
   };
 }
+// Shared by the public route and the isolated Studio frame. Never return
+// restricted page content to the anonymous renderer.
+function selectPage(project, slug, user) {
+  const page = project.pages?.find(item => item.slug === slug && item.enabled);
+  if (!page) return { status: "missing" };
+  if (page.visibility === "authenticated" && !user) return { status: "login" };
+  return { status: "visible", page };
+}
 function variables(html, project, context = {}) {
   const c = globalThis.configs || {};
   const values = {
@@ -194,4 +202,15 @@ function codeChanged(next, previous) {
     })
   );
 }
-module.exports = { defaults, normalize, normalizeLegalPages, sources, variables, css, codeChanged, escape, CSP_KEYS };
+module.exports = {
+  selectPage,
+  defaults,
+  normalize,
+  normalizeLegalPages,
+  sources,
+  variables,
+  css,
+  codeChanged,
+  escape,
+  CSP_KEYS
+};

@@ -44,6 +44,17 @@ async function checkHomeFrame(browser, cookies, base, admin, livePage) {
     const page = await editor.newPage();
     await page.goto(base + "/admin?tab=layout", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("[data-studio-professional]");
+    draft.pages = [
+      {
+        enabled: true,
+        mode: "full",
+        slug: "walk",
+        title: "City walk",
+        description: "Discover the city",
+        visibility: "public",
+        html: '<article id="walk"><h1>{{pageTitle}}</h1><a href="{{accountUrl}}">Account</a></article>'
+      }
+    ];
     const preview = await page.evaluate(async draft => {
       const result = await App.request("/api/admin/layout/preview", {
         method: "POST",
@@ -98,6 +109,24 @@ async function checkHomeFrame(browser, cookies, base, admin, livePage) {
       });
       assert.deepEqual(previewData, liveData);
     }
+    await page.goto(base + "/admin?tab=layout", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector('[data-studio-page] option[value="walk"]');
+    await page.select("[data-studio-page]", "walk");
+    const custom = page.waitForResponse(r => r.url().includes("/preview-document/") && r.request().method() === "GET");
+    await page.$eval("[data-studio-simulate]", el => el.click());
+    const frame = await loadedPreview(page, await custom, "allow-same-origin");
+    await livePage.goto(base + "/p/walk", { waitUntil: "load" });
+    const summary = () => ({
+      title: document.querySelector("#kt_app_content_container #walk h1").textContent,
+      account: document.querySelector("#walk a").getAttribute("href"),
+      description: document.querySelector('meta[name="description"]').content
+    });
+    assert.deepEqual(await frame.evaluate(summary), {
+      title: "City walk",
+      account: "/auth/login",
+      description: "Discover the city"
+    });
+    assert.deepEqual(await frame.evaluate(summary), await livePage.evaluate(summary));
   } finally {
     await editor.close();
   }
@@ -184,6 +213,38 @@ async function checkDesign(page) {
   assert.equal(await page.$eval('[data-studio-design] [name="primary"]', el => el.value), "");
   await page.$eval("#studio-tab-homepage", el => el.click());
   await page.waitForSelector("[data-studio-source]");
+}
+
+async function checkSimulation(page, lang, theme) {
+  const before = () =>
+    page.evaluate(() => ({
+      lang: document.documentElement.lang,
+      theme: document.documentElement.dataset.bsTheme,
+      source: document.querySelector("[data-studio-source]").value,
+      save: document.querySelector("[data-studio-save-state]").textContent,
+      preference: document.cookie.split("; ").find(s => s.startsWith("lang="))
+    }));
+  const initial = await before();
+  const other = lang === "vi" ? "en" : "vi";
+  await page.select("[data-studio-viewer]", "member");
+  await page.select("[data-studio-language]", other);
+  await page.select("[data-studio-theme]", "system");
+  const scheme = theme === "dark" ? "light" : "dark";
+  await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: scheme }]);
+  const response = page.waitForResponse(r => r.url().includes("/preview-document/") && r.request().method() === "GET");
+  await page.$eval("[data-studio-simulate]", el => el.click());
+  const frame = await loadedPreview(page, await response, "allow-same-origin");
+  assert.equal(await frame.evaluate(() => document.documentElement.lang), other);
+  assert.equal(await frame.evaluate(() => document.body.dataset.appAuthenticated), "true");
+  await frame.waitForFunction(expected => document.documentElement.dataset.bsTheme === expected, {}, scheme);
+  await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
+  await frame.waitForFunction(expected => document.documentElement.dataset.bsTheme === expected, {}, theme);
+  await page.emulateMediaFeatures([]);
+  assert.deepEqual(await before(), initial);
+  await page.select("[data-studio-viewer]", "guest");
+  assert.equal(await page.$eval(previewSelector, el => el.dataset.studioStale), "true");
+  await page.select("[data-studio-language]", lang);
+  await page.select("[data-studio-theme]", "light");
 }
 
 async function checkPreviewRefresh(page) {
@@ -393,7 +454,7 @@ test(
       await checkRepeatedSaves(browser, cookies, base, admin);
       for (const lang of ["vi", "en"])
         for (const theme of ["light", "dark"])
-          for (const width of [320, 390, 1280]) {
+          for (const width of [320, 390, 768, 1280]) {
             require("../../middleware/rateLimit").reset();
             const state = await layout.get(),
               draft = structuredClone(state.draft);
@@ -413,6 +474,7 @@ test(
             await page.waitForSelector("[data-studio-professional]", { timeout: 30000 });
             await page.evaluate(theme => document.documentElement.setAttribute("data-bs-theme", theme), theme);
             await checkStudioContrast(page, theme);
+            if (width === 768) await checkSimulation(page, lang, theme);
             assert.equal(await page.$eval('[data-studio-mode="rich"]', el => el.textContent), "CKEditor");
             assert.equal(await page.$$eval("[data-appearance-studio] .modal", elements => elements.length), 0);
             await page.$eval("[data-studio-source]", el => {
@@ -675,7 +737,7 @@ test(
       await checkHomeFrame(browser, cookies, base, admin, livePage);
       await liveContext.close();
       assert.deepEqual(errors, []);
-      assert.equal(receipts.length, 12);
+      assert.equal(receipts.length, 16);
       if (process.env.STUDIO_SCREENSHOT_DIR)
         await fs.writeFile(
           process.env.STUDIO_SCREENSHOT_DIR + "/receipt.json",

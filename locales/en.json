@@ -8764,6 +8764,15 @@
     "deployments": "Deployment timeline"
   },
   "studio_pro": {
+    "simulation": "Full-page simulation · JavaScript off",
+    "simulation_page": "Page",
+    "simulation_home": "Home /",
+    "simulation_viewer": "Viewer",
+    "simulation_guest": "Guest",
+    "sample_member": "Sample member",
+    "simulation_language": "Language",
+    "simulation_open": "Open simulation",
+    "system": "System",
     "undo": "Undo draft change",
     "redo": "Redo draft change",
     "history_state": "Undo / redo steps",

@@ -76,6 +76,10 @@ router.post("/preview", async (req, res) => {
     req.body.renderMode === "metronic" &&
     req.body.runScripts !== true &&
     req.body.edit !== true;
+  const simulation = metronic ? req.body.simulation : null;
+  const slug = simulation?.slug ?? "";
+  if (typeof slug !== "string" || (slug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)))
+    throw new AppError(400, "layout.invalid");
   const key = String(req.authSessionId);
   for (const [id, item] of previews) if (item.expires < Date.now()) previews.delete(id);
   const theme = ["light", "dark"].includes(req.body.theme) ? req.body.theme : null;
@@ -92,7 +96,9 @@ router.post("/preview", async (req, res) => {
   const token = crypto.randomUUID();
   previews.set(key, {
     metronic,
-    lang: req.lang === "en" ? "en" : "vi",
+    slug,
+    viewer: simulation?.viewer === "member" ? "member" : "guest",
+    lang: ["vi", "en"].includes(simulation?.lang) ? simulation.lang : req.lang === "en" ? "en" : "vi",
     theme,
     client,
     sequence,

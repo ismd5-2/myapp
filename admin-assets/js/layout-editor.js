@@ -105,6 +105,7 @@
     const quick = el("input", "", "form-check-input");
     quick.type = "checkbox";
     quick.dataset.studioQuick = "1";
+    const simulation = { slug: "", viewer: "guest", lang: vi ? "vi" : "en" };
     const previewClient = crypto.randomUUID();
     let previewNumber = 0,
       displayedTheme = "light",
@@ -446,6 +447,7 @@
       const ticket = tracker.begin();
       const renderMode = target === "all" && !edit && !scripts && !quick.checked ? "metronic" : "quick";
       const options = { slot: target, edit, runScripts: scripts, theme: pro.previewTheme(), renderMode };
+      if (renderMode === "metronic") options.simulation = { ...simulation };
       lastPreview = options;
       let result;
       try {
@@ -729,8 +731,57 @@
     const quickLabel = el("label", "", "form-check");
     quickLabel.append(quick, el("span", App.t("frontend.layout_editor.quick_preview"), "form-check-label"));
     previewControls.append(quickLabel, scriptLabel);
-    host.append(previewControls, preview, history);
+    const contextControls = el("fieldset", "", "row g-3 align-items-end mb-4");
+    contextControls.append(el("legend", App.t("studio_pro.simulation"), "fs-6 fw-semibold mb-0"));
+    const picker = (key, caption, marker, choices) => {
+      const select = el("select", "", "form-select form-select-sm");
+      select.dataset[marker] = "1";
+      select.dataset.uiSelect = key === "slug" ? "search" : "";
+      const column = el("div", "", "col-12 col-sm-6 col-xl-3");
+      const label = el("label", caption, "form-label");
+      select.id = "studio-simulation-" + key;
+      label.htmlFor = select.id;
+      column.append(label, select);
+      contextControls.append(column);
+      select.addEventListener("change", () => {
+        if (simulation[key] === select.value) return;
+        simulation[key] = select.value;
+        if (lastPreview?.renderMode === "metronic") previewChanged();
+      });
+      for (const [value, text] of choices) select.add(new Option(text, value));
+      select.value = simulation[key];
+      return select;
+    };
+    const pagePicker = picker("slug", App.t("studio_pro.simulation_page"), "studioPage", []);
+    const updatePages = () => {
+      if (!draft.pages.some(page => page.slug === simulation.slug)) simulation.slug = "";
+      pagePicker.replaceChildren(
+        new Option(App.t("studio_pro.simulation_home"), ""),
+        ...draft.pages.map(page => new Option("/p/" + page.slug, page.slug))
+      );
+      pagePicker.value = simulation.slug;
+    };
+    picker("viewer", App.t("studio_pro.simulation_viewer"), "studioViewer", [
+      ["guest", App.t("studio_pro.simulation_guest")],
+      ["member", App.t("studio_pro.sample_member")]
+    ]);
+    picker("lang", App.t("studio_pro.simulation_language"), "studioLanguage", [
+      ["vi", "Tiếng Việt"],
+      ["en", "English"]
+    ]);
+    const simulate = button(App.t("studio_pro.simulation_open"), () => {
+      quick.checked = false;
+      runScripts.checked = false;
+      return showPreview(false, true, "all");
+    });
+    simulate.dataset.studioSimulate = "1";
+    const simulateBox = el("div", "", "col-12 col-sm-6 col-xl-3");
+    simulateBox.append(simulate);
+    contextControls.append(simulateBox);
+    host.append(previewControls, contextControls, preview, history);
+    App.ui.mount(contextControls);
     function render() {
+      updatePages();
       previewChanged();
       lastPreview = null;
       canvas = false;

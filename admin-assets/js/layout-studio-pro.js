@@ -858,7 +858,9 @@
       zoom = n("select", "", "form-select form-select-sm w-auto");
     theme.setAttribute("aria-label", t("preview_theme"));
     zoom.setAttribute("aria-label", t("zoom"));
-    for (const value of ["light", "dark"]) {
+    const system = ctx.changePreviewTheme ? window.matchMedia("(prefers-color-scheme: dark)") : null;
+    const previewTheme = () => (theme.value === "system" ? (system.matches ? "dark" : "light") : theme.value);
+    for (const value of system ? ["light", "dark", "system"] : ["light", "dark"]) {
       const option = n("option", t(value));
       option.value = value;
       theme.append(option);
@@ -871,8 +873,12 @@
     zoom.value = "100";
     theme.dataset.studioTheme = "1";
     zoom.dataset.studioZoom = "1";
+    const onSystemTheme = () => {
+      if (theme.value === "system") ctx.changePreviewTheme(previewTheme());
+    };
+    system?.addEventListener("change", onSystemTheme);
     theme.onchange = () => {
-      if (ctx.changePreviewTheme) ctx.changePreviewTheme(theme.value);
+      if (ctx.changePreviewTheme) ctx.changePreviewTheme(previewTheme());
       else frame.contentDocument?.documentElement.setAttribute("data-bs-theme", theme.value);
     };
     zoom.onchange = () => {
@@ -922,13 +928,13 @@
           if (active() && treeRoot) renderTree();
         }, 250);
       },
-      previewTheme: () => theme.value,
+      previewTheme,
       previewMode: () => mode,
       bindFrame(next) {
         frame = next;
       },
       onPreview(editing) {
-        frame.contentDocument?.documentElement.setAttribute("data-bs-theme", theme.value);
+        frame.contentDocument?.documentElement.setAttribute("data-bs-theme", previewTheme());
         if (!editing) {
           selected = null;
           treeRoot = null;
@@ -950,6 +956,7 @@
         for (const menu of menus) menu.cleanup?.();
         owned.remove();
         workbench.remove();
+        system?.removeEventListener("change", onSystemTheme);
         previewTools.remove();
         controls.clear();
       }

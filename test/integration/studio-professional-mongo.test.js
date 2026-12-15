@@ -127,11 +127,12 @@ test(
       fullDraft.header = { enabled: true, mode: "full", html: '<span id="draft-top">Top</span>' };
       fullDraft.footer = { enabled: true, mode: "full", html: '<span id="draft-end">End</span>' };
       fullDraft.head = "<script>window.studioHead=true</script>";
-      const homePreview = async (sample, renderMode = "metronic") => {
+      const homePreview = async (sample, renderMode = "metronic", simulation) => {
         const result = await root.request("/api/admin/layout/preview", "POST", {
           draft: sample,
           slot: "all",
           theme: "dark",
+          simulation,
           renderMode
         });
         assert.equal(result.status, 200);
@@ -163,6 +164,59 @@ test(
       assert.match(defaultFrame, /portfolio-hero/);
       assert.match(defaultFrame, /portfolio-footer/);
       assert.doesNotMatch(defaultFrame, /<script\b|csrf-token/i);
+      const sample = structuredClone(fullDraft);
+      sample.header.html = "<nav>{{navigation}}</nav><span>{{userName}}</span>";
+      sample.navigation = [{ label: "Tour", href: "/p/tour", newTab: false }];
+      const tour = {
+        slug: "tour",
+        enabled: true,
+        visibility: "public",
+        mode: "full",
+        title: "Walking tour",
+        description: "A riverside walk",
+        html: '<h1>{{pageTitle}}</h1><a href="{{accountUrl}}">Account</a>'
+      };
+      sample.pages = [
+        tour,
+        {
+          ...tour,
+          slug: "club",
+          visibility: "authenticated",
+          title: "Member page",
+          html: "<h1>Club article</h1> {{userName}}"
+        },
+        { ...tour, slug: "hidden", enabled: false, html: "Unreleased article" }
+      ];
+      const previewAs = async (slug, viewer = "guest", lang = "en") =>
+        homePreview(sample, "metronic", { slug, viewer, lang, user: { name: "Ignored", role: "admin" } });
+      const publicPage = await previewAs("tour");
+      for (const value of [
+        'lang="en"',
+        'href="/p/tour"',
+        "<h1>Walking tour</h1>",
+        "A riverside walk",
+        'href="/auth/login"',
+        'data-app-authenticated="false"'
+      ])
+        assert.ok(publicPage.includes(value), value);
+      assert.doesNotMatch(publicPage, /data-custom-homepage|Studio Admin|Ignored/);
+      const denied = await previewAs("club");
+      assert.match(denied, /href="\/auth\/login\?redirect=%2Fp%2Fclub"/);
+      assert.doesNotMatch(denied, /Club article|Member page/);
+      const member = await previewAs("club", "member");
+      assert.match(member, /Club article/);
+      assert.match(member, /Sample member/);
+      assert.match(member, /data-app-authenticated="true"/);
+      assert.doesNotMatch(member, /Studio Admin|Ignored|<script\b|csrf-token|data-app-full-admin="true"/i);
+      const viPage = await previewAs("tour", "member", "vi");
+      assert.match(viPage, /lang="vi"/);
+      assert.match(viPage, /href="\/profile"/);
+      assert.match(viPage, /Thành viên mẫu/);
+      const disabled = await previewAs("hidden", "member");
+      assert.match(disabled, /data-studio-page="missing"/);
+      assert.doesNotMatch(disabled, /Unreleased article|data-custom-homepage/);
+      assert.doesNotMatch(await previewAs("club", "admin"), /Club article/);
+      assert.deepEqual((await layout.get()).draft, state.draft);
       const quickFrame = await homePreview(fullDraft, "quick");
       assert.match(quickFrame, /id="appearance-preview-content"/);
       assert.doesNotMatch(quickFrame, /id="kt_app_wrapper"/);

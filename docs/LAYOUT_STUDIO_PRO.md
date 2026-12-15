@@ -59,3 +59,9 @@ The editor uses separate foreground and background colors for saved, unsaved and
 Preview entire page opens the actual home template in a passive guest frame. It uses the draft design, HTML sections and CSS. Disabled sections fall back to the existing public template. The frame omits application scripts, provider integrations, the page loader, tokens, published custom assets and active embeds. It uses the draft’s inline head styles only. The body is inert and the frame cannot submit forms. Preview is private to the requesting session and expires after five minutes.
 
 Select Quick page preview to compare the previous compact view. Section editing and the explicit JavaScript sandbox continue to use that renderer. To roll back the full frame, use quick mode and remove the metronic render option from the client. No saved draft or website content needs conversion.
+
+## Preview context (Studio 08)
+
+Choose a draft page, Guest or Sample member, and a language. Open simulation displays that selection in a passive Metronic frame with scripts disabled. The page resolver follows the public route. Members-only pages show guests a sign-in destination, and disabled pages show a missing-page message. No redirect or sign-in occurs. The sample member uses only a translated display name and an ordinary user role. It has no live account.
+
+The System option follows the OS color scheme while Studio is mounted. The selection, language and viewer stay in memory. They are separate from the website draft, account preferences and language cookie. Quick preview, Canvas, Auth and legal pages keep their existing renderers. To roll back, hide the context controls and omit simulation from preview requests. The home frame then defaults to a guest.
