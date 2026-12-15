@@ -186,9 +186,9 @@ test(
             await page.$eval('[data-db-workbench] [data-mode="indexes"]', x => x.click());
             await page.waitForFunction(() => document.querySelectorAll("[data-db-workbench] tbody tr").length === 14);
             await page.$eval('[data-db-workbench] [data-mode="advisor"]', x => x.click());
-            await page.waitForFunction(() => document.querySelectorAll("[data-db-workbench] tbody tr").length === 10);
-            await page.$eval("[data-db-workbench] tbody tr:last-child", reachLastRow);
-            await page.waitForFunction(() => document.querySelectorAll("[data-db-workbench] tbody tr").length === 14);
+            await page.waitForFunction(() => document.querySelectorAll("[data-db-index-usage] tbody tr").length === 10);
+            await page.$eval("[data-db-index-usage] tbody tr:last-child", reachLastRow);
+            await page.waitForFunction(() => document.querySelectorAll("[data-db-index-usage] tbody tr").length === 14);
             assert.ok(requests.some(x => x.url.includes("/advisor/usage?") && x.url.includes("cursor=10")));
             assert.equal(
               await page.$eval("[data-db-explorer]", x => x.textContent.includes("UI3_EXPLORER_PRIVATE")),

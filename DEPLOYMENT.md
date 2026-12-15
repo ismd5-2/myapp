@@ -1,3 +1,7 @@
+## DB11 · Diễn tập chỉ mục · 1.123.0 · 15/12/2026
+
+Mặc định không cấu hình `DATABASE_INDEX_LAB_URI`. Chỉ cấp biến bí mật này cho web nếu có MongoDB riêng được phép nhận dữ liệu gốc, replica set khác tên và database `myapp_db11_lab`. Sau khi dừng bất thường, kiểm tra nhật ký và bản sao tạm theo [DB11](docs/DATABASE_EXPLORER_DB11.md).
+
 ## DB10 · Tệp lớn · 1.122.0 · 15/12/2026
 
 Cài dependency từ lockfile, gồm csv-parse và saxes. Đồng bộ web và worker, dùng replica set và kiểm tra TTL của `databasetransferparts`. Dự trù dung lượng cho tệp, BSON trung gian và dữ liệu đích. Worker đọc Excel cần thư mục tạm riêng ghi được. Dừng tác vụ và đối chiếu báo cáo trước khi đổi phiên bản. Xem [giới hạn và quay lui DB10](docs/DATABASE_EXPLORER_DB10.md).

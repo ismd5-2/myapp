@@ -1,3 +1,7 @@
+## DB11 · Hiệu năng và vòng đời chỉ mục · 1.123.0 · 15/12/2026
+
+DB11 đã bổ sung phân tích theo phạm vi quan sát, thử chỉ mục và đối chiếu trạng thái. Cần tích lũy đủ lịch sử thực tế trước khi đánh giá cả kỳ 30 ngày. DB12 mở rộng Backups tới từng collection và diễn tập phục hồi.
+
 ## DB10 · Nhập, xuất và sao chép dữ liệu lớn · 1.122.0 · 15/12/2026
 
 DB10 hỗ trợ nhập theo lô, xuất theo bộ lọc và sao chép chèn mới giữa hai database. Bước tiếp theo dùng lịch sử đo được của DB8 để phân tích hiệu năng và diễn tập chỉ mục trên bản sao cô lập.

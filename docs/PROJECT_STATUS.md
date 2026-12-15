@@ -1,3 +1,7 @@
+## DB11 · Hiệu năng và vòng đời chỉ mục · 1.123.0 · 15/12/2026
+
+Advisor dùng dữ liệu DB8 và lưu dạng truy vấn theo phạm vi database. Đã thử đặt lại bộ đếm, mất quyền, thiếu lịch sử và thay đổi chỉ mục ngoài dự kiến. Diễn tập trên replica set riêng cho cùng kết quả khi số tài liệu đọc giảm từ 3.200 xuống 1. Thời gian đo thử và giới hạn được ghi trong [DB11](DATABASE_EXPLORER_DB11.md).
+
 ## DB10 · Nhập, xuất và sao chép dữ liệu lớn · 1.122.0 · 15/12/2026
 
 Worker xử lý tệp lớn và hỗ trợ kiểm tra lại sau gián đoạn. Tệp JSONL thử nghiệm 20.816.256 byte có 50.000 dòng, gồm 4 lỗi chủ động. Sau khi ngắt cả hai tiến trình kiểm tra và ghi, việc gửi lại yêu cầu cho cùng biên nhận. Đã đối chiếu 49.996 bản ghi, 4 dòng bị loại và 100 lô. Xem [DB10](DATABASE_EXPLORER_DB10.md).

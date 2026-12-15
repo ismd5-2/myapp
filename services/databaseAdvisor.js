@@ -180,7 +180,8 @@ async function usage(input, connection = mongoose.connection, capture) {
     .filter(index => index.name.toLocaleLowerCase().includes(term.trim().toLocaleLowerCase()));
   let counters,
     status = "available",
-    reason = null;
+    reason = null,
+    sampleState = "available";
   try {
     counters = await col.aggregate([{ $indexStats: {} }], { maxTimeMS: EXPLAIN_MS, allowDiskUse: false }).toArray();
   } catch (error) {
@@ -195,6 +196,7 @@ async function usage(input, connection = mongoose.connection, capture) {
     counters = [];
     status = "unavailable";
     reason = "permission_or_server_support";
+    sampleState = error.code === 13 || error.codeName === "Unauthorized" ? "permission" : "unavailable";
   }
   let sampled;
   if (capture && !offset && !term)
@@ -203,7 +205,7 @@ async function usage(input, connection = mongoose.connection, capture) {
       collection,
       col,
       counters,
-      state: status === "available" ? status : "permission_or_server_support"
+      state: sampleState
     });
   const byName = new Map(counters.slice(0, MAX_INDEXES).map(x => [x.name, x]));
   return {

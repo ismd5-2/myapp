@@ -105,6 +105,7 @@ const definitions = {
   "admin.database-indexes": ["operations", "database.index.read"],
   "admin.database-query": ["operations", "database.query.read"],
   "admin.database-index-usage": ["operations", "database.performance.read"],
+  "admin.database-index-trends": ["operations", "database.performance.read"],
   "admin.database-approvals": ["operations", "database.governance.read"],
   "admin.database-governance-audit": ["operations", "database.governance.read"],
   "admin.update-test-registry": ["operations", "updates.read"],

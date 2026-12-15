@@ -1,3 +1,8 @@
+## 1.123.0 — 2026-12-15
+
+- Advisor hiển thị 7 và 30 ngày đo theo nút, khoảng thiếu, đặt lại bộ đếm, tín hiệu trùng khóa, ít dùng, tăng dung lượng và dạng truy vấn chậm trong 24 giờ.
+- Diễn tập tạo và xóa chỉ mục trên MongoDB cô lập, đo trước và sau trên cùng dữ liệu. Workbench đối chiếu chỉ mục sau thao tác đã xác nhận. Xem [DB11](docs/DATABASE_EXPLORER_DB11.md).
+
 ## 1.122.0 — 2026-12-15
 
 - Chuyển tệp JSON, JSONL, CSV, Excel và GZIP qua worker. Chia tệp, xác minh SHA-256, ánh xạ kiểu dữ liệu, xem trước và tải báo cáo từng dòng. Giữ luồng giao dịch tệp nhỏ.
