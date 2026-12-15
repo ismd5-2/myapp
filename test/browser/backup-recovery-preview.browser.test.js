@@ -125,7 +125,7 @@ test("recovery component dialogs bind the visible preview to the submitted selec
           });
           const loseFirstReply = lang === "en" && theme === "dark" && width === 390;
           await start(page, true, loseFirstReply);
-          assert.equal(await page.$eval(".swal2-select", el=>el.value),"","no destructive default");
+          assert.equal(await page.$eval(".swal2-select", el => el.value), "", "no destructive default");
           await page.select(".swal2-select", "custom");
           await page.click(".swal2-confirm");
           await page.waitForSelector('.recovery-components input[value="database"]');

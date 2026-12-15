@@ -23,7 +23,7 @@ function snapshots(entries = []) {
   return [...unique.values()];
 }
 async function dispatchOne() {
-  if(await require("./recoveryDispatch").held()) return false;
+  if (await require("./recoveryDispatch").held()) return false;
   await require("../models/CoreJob").init();
   const now = new Date();
   const eligible = {

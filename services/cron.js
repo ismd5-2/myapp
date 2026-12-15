@@ -383,7 +383,7 @@ async function tick() {
   if (ticking || stopping) return;
   ticking = true;
   try {
-    if (await require("./operationLock").active() || await require("./recoveryDispatch").held()) return;
+    if ((await require("./operationLock").active()) || (await require("./recoveryDispatch").held())) return;
     await recoverExpired();
     if (stopping) return;
     const now = new Date();

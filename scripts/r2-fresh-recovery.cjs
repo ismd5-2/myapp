@@ -51,7 +51,7 @@ async function run(input, { withArchive = offsite.withOffsiteArchive, restore = 
   const started = Date.now();
   return withArchive(
     input.backupId,
-    async archive => {
+    async (archive, _stage, remoteEvidence) => {
       const sha256 = await backup.checksumFile(archive);
       const restored = await restore({ ...input, archive, sha256 });
       const checkedAt = new Date();
@@ -62,6 +62,7 @@ async function run(input, { withArchive = offsite.withOffsiteArchive, restore = 
         recoveryDigest: restored.recoveryDigest,
         releaseSha: restored.sourceSha,
         backupSha256: sha256,
+        ...(remoteEvidence && { remoteEvidence, keySet: require("../services/recoveryEvidence").keySet() }),
         pointAt: restored.recoveryCreatedAt,
         incidentAt: input.incidentAt,
         checkedAt: checkedAt.toISOString(),

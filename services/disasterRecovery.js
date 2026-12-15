@@ -11,6 +11,7 @@ const AppError = require("./appError");
 const fs = require("fs/promises");
 const os = require("os");
 const path = require("path");
+const evidence = require("./recoveryEvidence");
 const { safeBackupId } = require("./backupFormat");
 
 function bounded(value, fallback, min, max) {
@@ -120,9 +121,20 @@ async function resources(
   };
 }
 
+function validRemoteDrill(drill) {
+  return !!(
+    drill?.success &&
+    drill.evidenceVersion === 2 &&
+    drill.status === "success" &&
+    drill.source === "offsite" &&
+    drill.recoveryReady &&
+    drill.scope === "isolated-data-files-credentials" &&
+    fresh(drill.checkedAt, 168)
+  );
+}
 async function status() {
   const policy = targets();
-  const items = await backup.list();
+  const { items, total } = await backup.page({ limit: 1, offset: 0 });
   const latest = items[0] ? await backup.inspect(items[0].id) : null;
   const offsite = backupOffsite.settings();
   const jobs = await CronJob.find({ task: { $in: ["backup", "backup_cleanup", "disaster_recovery_drill"] } })
@@ -146,33 +158,29 @@ async function status() {
     }
   }
   const remote = remoteInventory?.[0];
-  const remoteVerified = Boolean(
-    remote &&
-    offsiteDrill?.evidenceVersion === 2 &&
-    offsiteDrill.status === "success" &&
-    offsiteDrill.backupId === remote.id &&
-    offsiteDrill.source === "offsite" &&
-    offsiteDrill.recoveryReady &&
-    offsiteDrill.scope === "isolated-data-files-credentials" &&
-    /^[a-f0-9]{64}$/.test(offsiteDrill.recoveryDigest || "") &&
-    offsiteDrill.rtoMet &&
-    fresh(offsiteDrill.checkedAt, 168) &&
-    new Date(remote.at).getTime() <= new Date(offsiteDrill.checkedAt).getTime()
-  );
+  const remoteVerified = validRemoteDrill(offsiteDrill) && evidence.matchesObject(remote, offsiteDrill, offsite);
+  const acceptance = await evidence.current(remoteVerified ? offsiteDrill : null, policy);
+  const latestRemote = remote ? { id: remote.id, bytes: remote.bytes, at: remote.at } : null;
+  const offsiteRpoMet = remoteVerified && fresh(offsiteDrill.recoveryCreatedAt, policy.rpoHours);
   const capacity = await resources(items[0]?.sizeBytes).catch(() => ({ sufficient: false, error: "unknown" }));
   const localRpoMet = latest?.recoveryReady === true && fresh(latest.createdAt, policy.rpoHours);
   const blockers = [];
   if (!localRpoMet) blockers.push("local_recovery_point_missing_or_stale");
   if (!localVerified) blockers.push("latest_local_point_not_drilled");
   if (!offsite.enabled || !offsite.bucket || !offsite.hasCredentials) blockers.push("offsite_not_configured");
-  else if (!remoteVerified || !fresh(offsiteDrill?.recoveryCreatedAt, policy.rpoHours))
-    blockers.push("offsite_recovery_point_not_verified_or_stale");
-  blockers.push("external_key_escrow_unverified", "full_service_rto_not_measured");
+  else if (!offsiteRpoMet) blockers.push("offsite_recovery_point_not_verified_or_stale");
+  if (!capacity.sufficient) blockers.push("insufficient_capacity");
+  if (!acceptance) blockers.push("external_key_escrow_unverified", "full_service_rto_not_measured");
+  else {
+    if (!acceptance.rpoMet) blockers.push("incident_rpo_exceeded");
+    if (!acceptance.rtoMet) blockers.push("full_service_rto_exceeded");
+    if (acceptance.environment !== "production") blockers.push("lab_evidence_only");
+  }
   return {
     checkedAt: new Date().toISOString(),
     targets: policy,
     local: {
-      count: items.length,
+      count: total,
       latest: latest
         ? {
             id: latest.id,
@@ -196,7 +204,7 @@ async function status() {
       configured: Boolean(offsite.bucket && offsite.hasCredentials),
       retentionCount: offsite.retentionCount,
       lastSuccess: config.get("backup_offsite_last_success", null),
-      latest: remote || null,
+      latest: latestRemote,
       count: remoteInventory?.length ?? null,
       error: remoteError,
       state:
@@ -205,23 +213,30 @@ async function status() {
           : remoteVerified
             ? "verified"
             : "unknown",
-      ageHours: ageHours(offsiteDrill?.recoveryCreatedAt),
-      rpoMet: remoteVerified && fresh(offsiteDrill?.recoveryCreatedAt, policy.rpoHours),
+      ageHours: remoteVerified ? ageHours(offsiteDrill.recoveryCreatedAt) : null,
+      rpoMet: offsiteRpoMet,
       evidence: offsiteDrill
     },
     escrow: {
-      state: "unknown",
-      externallyVerified: false,
+      state: acceptance?.environment === "production" ? "verified" : acceptance ? "lab" : "unknown",
+      externallyVerified: acceptance?.environment === "production",
       requiredKeys: ["JWT_SECRET", "TOTP_ENCRYPTION_KEY", "BACKUP_ENCRYPTION_KEY (if separate)"],
       note: "Local key availability/decryptability does not prove external escrow."
     },
     operations: {
-      state: "blocked",
+      state: blockers.length ? "blocked" : "ready",
       blockers,
+      acceptance,
       schedules: jobs,
       retentionCount: Number(process.env.BACKUP_RETENTION_COUNT || 14),
       resources: capacity,
-      serviceRto: { state: "unknown", minutes: null },
+      serviceRto: acceptance
+        ? {
+            state: acceptance.environment === "production" ? "measured" : "lab",
+            minutes: acceptance.fullServiceRtoMs / 60000,
+            met: acceptance.rtoMet
+          }
+        : { state: "unknown", minutes: null },
       scheduledDrillEligible: localRpoMet && capacity.sufficient
     },
     drill: {
@@ -330,6 +345,7 @@ async function drill({ source = "local", backupId = "", actor = null, request = 
             }
           )
           .catch(() => {});
+        require("./realtime").emitLocalPermission("backups.read", "backup:changed", {});
         logger.info("disaster_recovery.drill_completed", {
           backupId: selectedId,
           source: normalizedSource,
@@ -383,4 +399,4 @@ async function drill({ source = "local", backupId = "", actor = null, request = 
   );
 }
 
-module.exports = { targets, status, drill, chooseBackup, ageHours, fresh, matchesDrill, resources };
+module.exports = { targets, status, validRemoteDrill, drill, chooseBackup, ageHours, fresh, matchesDrill, resources };

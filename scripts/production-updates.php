@@ -665,6 +665,9 @@ function productionObserveRun(array $run, bool $withJournal = false): array
         $release = ($event['phase'] ?? '') === 'post_verification_pending' && function_exists('updateReleaseState')
             ? updateReleaseState() : [];
         $run = productionRunResult($run, $event, $release);
+        if (($run['outcome'] ?? '') === 'deployed' && ($event['phase'] ?? '') === 'post_verification_pending') {
+            $run['reconciledRuntime'] = array_intersect_key($release['runtime'], array_flip(['state', 'deployedSha', 'image', 'verifiedAt']));
+        }
         if ($run['status'] === 'completed' && $run['conclusion'] === 'success' && !isset($run['outcome'])) {
             $run['outcome'] = 'success_unverified';
         }

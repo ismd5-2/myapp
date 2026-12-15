@@ -264,10 +264,10 @@ test(
       const selection = { scope: "custom", components: ["database", "runtime-files"] };
       const endpoint = "/api/admin/backups/" + backupId;
       assert.equal((await actors.reader.client.request(endpoint + "/prepare", "POST", selection)).status, 403);
-      for(const action of ["diff","plan","prepare"]){
-        assert.equal((await actors.restorer.client.request(endpoint+"/"+action,"POST",{})).status,400);
+      for (const action of ["diff", "plan", "prepare"]) {
+        assert.equal((await actors.restorer.client.request(endpoint + "/" + action, "POST", {})).status, 400);
       }
-      assert.equal((await actors.reader.client.request(endpoint+"/diff","POST",selection)).status,403);
+      assert.equal((await actors.reader.client.request(endpoint + "/diff", "POST", selection)).status, 403);
       const prepare = await actors.restorer.client.request(endpoint + "/prepare", "POST", selection);
       assert.equal(prepare.status, 202, JSON.stringify(prepare.payload));
       const taskId = prepare.payload.data.id;
@@ -288,17 +288,20 @@ test(
       assert.deepEqual(await control.jobs(), [], "verification cannot enqueue recovery");
       const shortPlan = recoveryPreparation.plan;
       assert.equal(shortPlan.confirmation, "YES");
-      const diff=await actors.restorer.client.request(endpoint+"/diff","POST",selection);
-      assert.equal(diff.status,200);
-      assert.equal(diff.payload.data.impact.database,true);
-      assert.equal(diff.payload.data.impact.sessionsRevoked,true);
-      assert.equal(diff.payload.data.impact.code,false);
-      assert.equal(diff.payload.data.target,diff.payload.data.current);
-      assert.ok(diff.payload.data.impact.backupData.collections>0);
-      assert.ok(diff.payload.data.impact.runtime.length>0);
-      assert.equal(diff.payload.data.previewToken,undefined);
-      assert.equal(diff.payload.data.digest,undefined);
-      assert.equal(diff.payload.data.impact.runtime.some(item=>item.sha256),false);
+      const diff = await actors.restorer.client.request(endpoint + "/diff", "POST", selection);
+      assert.equal(diff.status, 200);
+      assert.equal(diff.payload.data.impact.database, true);
+      assert.equal(diff.payload.data.impact.sessionsRevoked, true);
+      assert.equal(diff.payload.data.impact.code, false);
+      assert.equal(diff.payload.data.target, diff.payload.data.current);
+      assert.ok(diff.payload.data.impact.backupData.collections > 0);
+      assert.ok(diff.payload.data.impact.runtime.length > 0);
+      assert.equal(diff.payload.data.previewToken, undefined);
+      assert.equal(diff.payload.data.digest, undefined);
+      assert.equal(
+        diff.payload.data.impact.runtime.some(item => item.sha256),
+        false
+      );
       assert.equal(
         (await actors.restorer.client.request(prepareStatus)).payload.data.plan.requestKey,
         shortPlan.requestKey,
@@ -338,10 +341,23 @@ test(
         "a signed preview is bound to the authenticated operator"
       );
       assert.deepEqual(await control.jobs(), []);
-      await control.atomic(path.join(control.root(), "host.json"), { at: new Date().toISOString(),dispatchPolicy:require("../../services/recoveryDispatch").policy });
-      const long={...recovery,confirmation:plan.confirmation,requestKey:plan.requestKey,previewToken:plan.previewToken,expiresAt:plan.expiresAt};
-      assert.equal((await actors.writer.client.request(endpoint+"/recover","POST",long)).status,409);
-      assert.equal((await actors.restorer.client.request(endpoint+"/recover","POST",{...long,expiresAt:Date.now()-1})).status,409);
+      await control.atomic(path.join(control.root(), "host.json"), {
+        at: new Date().toISOString(),
+        dispatchPolicy: require("../../services/recoveryDispatch").policy
+      });
+      const long = {
+        ...recovery,
+        confirmation: plan.confirmation,
+        requestKey: plan.requestKey,
+        previewToken: plan.previewToken,
+        expiresAt: plan.expiresAt
+      };
+      assert.equal((await actors.writer.client.request(endpoint + "/recover", "POST", long)).status, 409);
+      assert.equal(
+        (await actors.restorer.client.request(endpoint + "/recover", "POST", { ...long, expiresAt: Date.now() - 1 }))
+          .status,
+        409
+      );
       const queued = await actors.restorer.client.request(endpoint + "/recover", "POST", recovery);
       assert.equal(queued.status, 202, JSON.stringify(queued.payload));
       jobId = queued.payload.data.id;

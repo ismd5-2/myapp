@@ -594,8 +594,8 @@
             action: async () => {
               try {
                 const keep = Math.max(1, Math.min(365, Number(controls.retentionCount.value) || 30));
-                const result = await window.AdminReleaseProgress.reviewPrune({keep,offsite:true,request,active});
-                if(!result || !active()) return;
+                const result = await window.AdminReleaseProgress.reviewPrune({ keep, offsite: true, request, active });
+                if (!result || !active()) return;
                 await remotePager?.reload();
                 notify(App.t("frontend.admin_operations.remote_retention_pruned") + String(result.removed.length));
               } catch (error) {
@@ -1086,6 +1086,8 @@
         ["memory", "%"],
         ["backup", t("monitor_hour_unit")],
         ["offsite_backup", t("monitor_hour_unit")],
+        ["local_drill", t("monitor_hour_unit")],
+        ["offsite_drill", t("monitor_hour_unit")],
         ["certificate", t("monitor_day_unit")],
         ["mail", ""]
       ]) {

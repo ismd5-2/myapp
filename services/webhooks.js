@@ -373,7 +373,7 @@ async function retry(id) {
   );
 }
 async function recover() {
-  if (recovering || await require("./recoveryDispatch").held()) return;
+  if (recovering || (await require("./recoveryDispatch").held())) return;
   recovering = true;
   try {
     const entries = await CoreEvent.find({ webhookPending: true }).sort({ createdAt: 1 }).limit(50).lean();

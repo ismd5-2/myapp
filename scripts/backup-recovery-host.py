@@ -798,9 +798,9 @@ class Driver:
         for name in names.split(b"\0")[:-1]:
             if name.startswith(b"migrations/"):
                 category = "migration"
-            elif name.startswith((b"Dockerfile", b".dockerignore", b"docker/")):
+            elif name.startswith((b"Dockerfile", b".dockerignore", b"docker-compose", b"deploy/")):
                 category = "image"
-            elif name.startswith((b"deploy/", b"docker-compose", b".env", b"config/")):
+            elif name.startswith((b"config/", b".env.example")) or name in (b"package.json", b"package-lock.json"):
                 category = "configuration"
             else:
                 category = "source"

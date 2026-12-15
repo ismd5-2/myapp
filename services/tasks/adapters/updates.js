@@ -26,12 +26,14 @@ function map(run, snapshot) {
   )
     return null;
   const completed = run.status === "completed";
-  const {status, activation, coordinator} = assess(run, snapshot);
+  const { status, activation, coordinator, outcome } = assess(run, snapshot);
   const sourceId = run.repositoryId + ":" + run.runId + ":" + run.attempt;
   const hostAt = run.host?.sha === run.sha ? Date.parse(run.host.observedAt) : NaN;
   const observedAt = Math.max(Date.parse(run.updatedAt), Number.isFinite(hostAt) ? hostAt : 0);
   const version = observedAt * 4 + (status === "success" ? 3 : completed ? 2 : 1);
-  const reason = coordinator ? "recovery_coordinator_sync_failed" : safeReason(run.host?.reason) || safeReason(run.conclusion);
+  const reason = coordinator
+    ? "recovery_coordinator_sync_failed"
+    : safeReason(run.host?.reason) || safeReason(run.conclusion);
   const correlationId = /^[a-f0-9]{24}$/.test(run.correlation || "") ? run.correlation : "";
   const githubActor = /^[a-z0-9][a-z0-9-]{0,38}(?:\[bot\])?$/i.test(run.githubActor || "") ? run.githubActor : "";
   const evidence = run.host?.version === 1 ? run.host : null;
@@ -41,10 +43,12 @@ function map(run, snapshot) {
     sourceId,
     correlationId,
     sourceVersion: version,
-    nativeStatus: safeReason(run.outcome || run.status),
+    nativeStatus: safeReason(outcome || run.status),
     status,
     outcome: safeReason(run.outcome || run.conclusion),
-    stage: safeReason(run.host?.phase || run.status),
+    stage: safeReason(
+      coordinator ? "recovery_coordinator_pending" : status === "blocked" ? outcome : run.host?.phase || run.status
+    ),
     startedAt: run.startedAt,
     occurredAt: new Date(observedAt),
     finishedAt: completed && status !== "blocked" ? run.updatedAt : null,

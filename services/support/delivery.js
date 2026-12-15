@@ -180,7 +180,7 @@ async function due() {
 }
 
 async function work() {
-  if(await require("../recoveryDispatch").held()) return;
+  if (await require("../recoveryDispatch").held()) return;
   await due();
   const pending = await Ticket.find({ "events.at": { $exists: true } })
     .select("owner language category status +events +guestEmail")

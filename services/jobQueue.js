@@ -45,7 +45,8 @@ async function recoverExpired() {
   );
 }
 async function claim() {
-  if (stopped || (await require("./operationLock").active()) || await require("./recoveryDispatch").held()) return null;
+  if (stopped || (await require("./operationLock").active()) || (await require("./recoveryDispatch").held()))
+    return null;
   const names = [...handlers.keys()];
   if (!names.length) return null;
   return CoreJob.findOneAndUpdate(
@@ -170,7 +171,7 @@ function drain() {
   draining = (async () => {
     if (stopped) return;
     lastHeartbeatAt = new Date().toISOString();
-    if(await require("./recoveryDispatch").held()) return;
+    if (await require("./recoveryDispatch").held()) return;
     await recoverExpired();
     while (!stopped && active.size < CONCURRENCY) {
       const job = await claim();
@@ -194,7 +195,7 @@ function drain() {
 }
 async function init() {
   await CoreJob.init();
-  if(!await require("./recoveryDispatch").held()) await recoverExpired();
+  if (!(await require("./recoveryDispatch").held())) await recoverExpired();
   register("core.echo", async payload => ({ message: String(payload?.message || "").slice(0, 500) }));
   const cacheRebuild = require("./cacheRebuild");
   register(cacheRebuild.kind, cacheRebuild.runJob);

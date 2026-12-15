@@ -124,7 +124,7 @@ async function status(req) {
       id,
       task.metadata.scope,
       task.metadata.componentKey ? task.metadata.componentKey.split(",") : null,
-      {includeImpact:true}
+      { includeImpact: true }
     );
     result.plan = control.prepareApproval(plan, req.user._id, task);
   }

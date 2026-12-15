@@ -695,6 +695,11 @@ class Production:
         if self.previous_editor:
             self.journal["previous_editor"] = self.previous_editor
         self.journal["old_runtime_sha"] = self.running_sha or self.old
+        progress = progress_receipt()
+        if progress and progress[1] == sha:
+            self.journal["productionAttempt"] = {
+                "runId": progress[2], "attempt": progress[3], "repository": self.repository,
+                "repositoryId": repository_id()}
         return self.journal
 
     def mark(self, journal, state):
@@ -1151,16 +1156,31 @@ if __name__ == "__main__":
     except Exception as exc:
         # Controlled errors only; never stringify Docker output/Compose/env/secrets.
         code = str(exc) if isinstance(exc, Blocked) else type(exc).__name__
-        phase = "deployment_failed"
+        phase, result = "deployment_failed", None
         try:
             receipt = json.loads((STATE / "state.json").read_text())
-            if receipt.get("sha") == os.environ.get("ISMD5_CI_VERIFIED_SHA") and receipt.get("state") in (
-                    "rolled_back", "recovery_required"):
+            progress = progress_receipt()
+            source = receipt.get("productionAttempt") or {}
+            # A retry of the same commit must never inherit a previous
+            # attempt's successful rollback or checkpoint.
+            if (progress and receipt.get("sha") == progress[1] and source.get("runId") == progress[2]
+                    and source.get("attempt") == progress[3] and source.get("repositoryId") == repository_id()
+                    and receipt.get("state") in ("rolled_back", "recovery_required")):
                 phase = receipt["state"]
+                baseline = receipt.get("old_runtime_sha")
+                result = {"repository": source["repository"], "baselineSha": baseline, "targetSha": progress[1]}
+                checkpoint = (receipt.get("backup") or {}).get("id")
+                if isinstance(checkpoint, str) and re.fullmatch(r"[0-9T.Z-]{10,64}", checkpoint):
+                    result["backupId"] = checkpoint
+                if phase == "rolled_back":
+                    # rollback() records this phase only after both readiness
+                    # probes, exact image checks and the Fleet finish gate.
+                    result["runtime"] = {"state": "VERIFIED", "deployedSha": baseline,
+                                         "image": receipt["old_images"]["app"], "verifiedAt": receipt["at"]}
         except (OSError, ValueError):
             pass
         if not code.startswith("release_scope_") or code in (
                 "release_scope_runtime_not_verified", "release_scope_snapshot_changed"):
-            update_progress(phase, code)
+            update_progress(phase, code, result)
         print("BLOCKED: AWS source release: " + code, file=sys.stderr)
         sys.exit(1)

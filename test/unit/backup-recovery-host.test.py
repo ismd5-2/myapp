@@ -545,7 +545,7 @@ class ScopeAndMigration(unittest.TestCase):
         driver = object.__new__(host.Driver)
         driver.release = SimpleNamespace(APP=Path("/source"), SHA=__import__("re").compile("[a-f0-9]{40}"))
         driver.runtime = mock.Mock()
-        driver.runtime.command.return_value = b"app.js\0Dockerfile\0deploy/config\0migrations/id.js\0"
+        driver.runtime.command.return_value = b"app.js\0Dockerfile\0config/version\0migrations/id.js\0"
         a, b = "a"*40, "b"*40
         self.assertEqual(driver.release_changes(a, b),
                          {"source": 1, "configuration": 1, "migration": 1, "image": 1})

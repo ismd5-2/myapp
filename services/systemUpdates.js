@@ -659,7 +659,13 @@ async function status() {
   }
   try {
     const [data, production] = await Promise.all([run("status"), github]);
-    last = normalized({ ...data, production, safety:await require("./releaseAssessment").safety().catch(()=>null) });
+    last = normalized({
+      ...data,
+      production,
+      safety: await require("./releaseAssessment")
+        .safety()
+        .catch(() => null)
+    });
     if (last.fullCi)
       last.fullCi.live = await require("./systemCiLive")
         .snapshot(last.fullCi)
@@ -815,7 +821,7 @@ function metaPayload(data) {
     changeSummary: data?.changeSummary || null,
     changes: Array.isArray(data?.changes) ? data.changes : [],
     impact: data?.impact || null,
-    safety:data?.safety || null,
+    safety: data?.safety || null,
     versions: Array.isArray(data?.versions) ? data.versions : [],
     ci: data?.ci || null,
     fullCi: data?.fullCi || null
@@ -914,7 +920,12 @@ async function publishChanges(data, { forceMeta = false } = {}) {
 async function check() {
   let data;
   try {
-    data = normalized({...await run("check"),safety:await require("./releaseAssessment").safety().catch(()=>null)});
+    data = normalized({
+      ...(await run("check")),
+      safety: await require("./releaseAssessment")
+        .safety()
+        .catch(() => null)
+    });
   } catch (error) {
     throw productionTransport(error, "check_git_origin");
   }
@@ -925,8 +936,8 @@ async function check() {
 }
 
 async function trigger(action, target = "") {
-  const safety=await require("./releaseAssessment").safety();
-  if (safety.blocker) throw new AppError(409,"recovery_center."+safety.blocker);
+  const safety = await require("./releaseAssessment").safety();
+  if (safety.blocker) throw new AppError(409, "recovery_center." + safety.blocker);
   if (action === "deploy" && /^[a-f0-9]{40}$/.test(target)) {
     return productionAction("production-deploy " + target);
   }
@@ -946,8 +957,8 @@ async function checkRollback(target) {
   } catch (error) {
     throw productionTransport(error, "verify_recovery_run");
   }
-  if (check?.target!==target || check.eligible!==true)
-    throw productionError({step:"verify_recovery_run",reason:"rollback_evidence_changed",httpStatus:409});
+  if (check?.target !== target || check.eligible !== true)
+    throw productionError({ step: "verify_recovery_run", reason: "rollback_evidence_changed", httpStatus: 409 });
   return require("./releaseAssessment").rollback(check, require("mongoose").connection.db);
 }
 

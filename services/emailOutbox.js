@@ -130,7 +130,7 @@ async function deliver(item, owner, { manual = false } = {}) {
   }
 }
 async function work() {
-  if (Outbox.db.readyState !== 1 || await require("./recoveryDispatch").held()) return;
+  if (Outbox.db.readyState !== 1 || (await require("./recoveryDispatch").held())) return;
   const now = new Date();
   await Outbox.updateMany(
     {

@@ -45,12 +45,25 @@ async function upload(importState = { state: "queued" }) {
   return directory;
 }
 
-function mocks(t, jobAssert = () => {}) {
+function mocks(t, jobAssert = () => {}, held = false) {
+  t.mock.method(require("../../services/recoveryDispatch"), "held", async () => held);
   t.mock.method(lock, "run", async (_kind, work, options) =>
     work({ assert: options?.key === "backup-upload-jobs" ? jobAssert : () => {} })
   );
   t.mock.method(realtime, "emitLocalPermission", () => {});
 }
+
+test("restore hold prevents claiming or publishing an upload", async t => {
+  await upload();
+  mocks(t, undefined, true);
+  const finish = t.mock.method(transfer, "finish", async () => {
+    throw Error("must not publish");
+  });
+  jobs.start();
+  await jobs.tick();
+  assert.equal((await transfer.status(uploadId, actor)).import.state, "queued");
+  assert.equal(finish.mock.callCount(), 0);
+});
 
 test("a task-success journal failure reports the published backup and an explicit retry preserves its ID", async t => {
   const directory = await upload();
