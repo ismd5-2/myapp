@@ -39,6 +39,17 @@ module.exports = async function editorSession({ directory, owner, pageFor, api }
     await ready("offline");
     await edit(unsaved + " offline");
     assert.equal((await service.read(owner, file)).content, initial);
+    // Connectivity can return before the first request can reach the server.
+    await page.evaluate(() => {
+      const fetch = window.fetch;
+      window.fetch = (...args) => {
+        if (String(args[0]?.url || args[0]).endsWith("/code-editor/session")) {
+          window.fetch = fetch;
+          return Promise.reject(new TypeError("temporary network outage"));
+        }
+        return fetch(...args);
+      };
+    });
     await page.setOfflineMode(false);
     await ready("protected");
     const online = await api(page, "/session", null, "GET");

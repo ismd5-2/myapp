@@ -32,6 +32,7 @@ window.createEditorSession = ctx => {
   let current,
     pending = false,
     timer,
+    reconnectTimer,
     inFlight = false,
     dirty = false,
     disposed = false,
@@ -159,14 +160,33 @@ window.createEditorSession = ctx => {
       show(navigator.onLine ? "failed" : "offline");
     }
   }
-  async function retrySave(manual) {
+  function reconnect(attempt = 0) {
+    clearTimeout(reconnectTimer);
+    if (!usable() || pending || !navigator.onLine) return;
+    reconnectTimer = setTimeout(
+      () => {
+        if (!usable() || pending || !navigator.onLine) return;
+        if (inFlight) {
+          if (attempt < 3) reconnect(attempt + 1);
+          return;
+        }
+        void retrySave(false, attempt);
+      },
+      350 * 2 ** attempt
+    );
+  }
+  async function retrySave(manual, attempt = 0) {
+    if (manual) clearTimeout(reconnectTimer);
     if (!usable() || inFlight || pending) return;
     if (!current) return initialize();
     if (manual && !(await App.ensureRecentAuth({ signal }))) return;
     try {
       const info = await request(base + "/session", { signal });
       if (!usable()) return;
-      if (info.scope !== current.scope) throw new Error(t("session_changed"));
+      if (info.scope !== current.scope) {
+        paused = true;
+        return show("failed");
+      }
       if (info.revision !== current.revision && (!lastAttempt || info.nonce !== lastAttempt.nonce)) {
         current = info;
         pending = info.count > 0;
@@ -180,8 +200,12 @@ window.createEditorSession = ctx => {
       paused = false;
       dirty = true;
       await save();
-    } catch {
+    } catch (error) {
       paused = true;
+      if (!manual && !error.status && attempt < 3 && navigator.onLine) {
+        show("waiting");
+        return reconnect(attempt + 1);
+      }
       show(navigator.onLine ? "failed" : "offline");
     }
   }
@@ -298,6 +322,7 @@ window.createEditorSession = ctx => {
   window.addEventListener(
     "offline",
     () => {
+      clearTimeout(reconnectTimer);
       if (!pending) show("offline");
     },
     { signal }
@@ -305,7 +330,7 @@ window.createEditorSession = ctx => {
   window.addEventListener(
     "online",
     () => {
-      if (usable() && !pending) void retrySave(false);
+      if (usable() && !pending) reconnect();
     },
     { signal }
   );
@@ -318,6 +343,7 @@ window.createEditorSession = ctx => {
     cleanup() {
       disposed = true;
       clearTimeout(timer);
+      clearTimeout(reconnectTimer);
       listeners.forEach(item => item.dispose());
       acknowledged.clear();
       lastAttempt = null;
