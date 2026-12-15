@@ -47,6 +47,7 @@
     "bson": "^7.3.4",
     "ckeditor5": "49.0.1",
     "cookie-parser": "^1.4.7",
+    "diff": "9.0.0",
     "dom-serializer": "^2.0.0",
     "dompurify": "3.5.0",
     "ejs": "^6.0.1",
@@ -73,10 +74,12 @@
     "sharp": "0.35.6",
     "socket.io": "^4.8.1",
     "ssh2": "^1.17.0",
+    "typescript": "5.9.3",
     "web-push": "^3.6.7",
     "yaml": "2.9.1",
     "yauzl": "^3.4.0",
     "yazl": "^3.3.1",
+    "yjs": "13.6.33",
     "zod": "4.6.7"
   },
   "overrides": {
