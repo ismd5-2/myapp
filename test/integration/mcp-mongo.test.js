@@ -359,6 +359,58 @@ test(
           assert.equal((await operator.call(path, "DELETE")).status, 200);
         }
       );
+      await t.test("Scoped operational tools use local projections and never expose underlying text", async t => {
+        const subject = { role: "admin", _id: operator.user._id };
+        const models = require("../../services/mcp/observations").tools;
+        const catalog = require("../../services/mcp/catalog");
+        t.mock.method(require("../../services/backup"), "list", async () => []);
+        t.mock.method(require("../../services/githubRepository"), "current", async () => ({ repositoryId: 33 }));
+        const zone = "a".repeat(32);
+        await require("../../models/CloudflareManagerZone").create({ _id: zone, name: "PRIVATE_ZONE", revision: 1 });
+        const dns = t.mock.method(require("../../services/cloudflareManagerZones"), "records", async id => {
+          assert.equal(id, zone);
+          return { items: [{ type: "TXT", name: "PRIVATE_DOMAIN", content: "PRIVATE_TXT", proxied: false }], total: 1 };
+        });
+        const read = (tool, args = {}) => catalog.read(subject, { tool, owner: subject._id }, args);
+        const { items } = await read("cloudflare_zones");
+        assert.equal(await read("dns_list", { zoneRef: "0".repeat(16) }), null);
+        assert.equal(dns.mock.callCount(), 0);
+        for (const name of Object.keys(models)) {
+          const result = await read(name, name === "dns_list" ? { zoneRef: items[0].ref } : {});
+          assert.ok(result, name);
+          assert.doesNotMatch(
+            JSON.stringify(result),
+            /PRIVATE_|sensitive@|errors?Message|displayName|accessHash|bearer|sourceId|mcpc_/i
+          );
+        }
+        assert.equal(dns.mock.callCount(), 1);
+        const scoped = await register(owner, {
+          name,
+          redirectUri: callback,
+          tool: "bundle",
+          tools: ["task_list", "task_failures", "task_summary"]
+        });
+        assert.equal(scoped.status, 201);
+        const token = await issue(owner, scoped.payload.data);
+        const sdk = await connect(endpoint, token.access_token);
+        try {
+          const tasks = await sdk.callTool({ name: "task_list", arguments: { limit: 3 } });
+          assert.equal(tasks.structuredContent.items[0].taskId, taskId);
+          assert.equal((await sdk.callTool({ name: "task_summary", arguments: {} })).structuredContent.active, 1);
+          assert.equal(
+            (await sdk.callTool({ name: "task_failures", arguments: {} })).structuredContent.items.length,
+            0
+          );
+          assert.doesNotMatch(JSON.stringify(tasks), /PRIVATE_|sensitive@|sourceId|actor|email/);
+        } finally {
+          await sdk.close();
+        }
+        assert.equal((await owner.call("/clients/" + scoped.payload.data.id, "DELETE")).status, 200);
+        assert.equal((await owner.call("/dashboard")).status, 403);
+        const report = (await operator.call("/dashboard")).payload.data;
+        assert.equal(report.hours.length, 24);
+        assert.doesNotMatch(JSON.stringify(report), /PRIVATE_|mcpc_|_id|actor|sourceId/);
+      });
       await t.test("Watchlist has a fixed set, rejects partial visibility and never grants extra tools", async () => {
         const extraId = otherId();
         const companion = await Task.create({

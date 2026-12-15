@@ -184,6 +184,8 @@ async function dispatch(req, origin, signal) {
       durationMs: Math.max(0, Date.now() - admitted),
       version
     });
+  let granted;
+  const snapshot = user => JSON.stringify(require("../permissionEngine").effective(user).grants);
   async function run() {
     if (req.originalUrl !== "/mcp" || !req.is("application/json")) return error(415, "content_type");
     const accept = (req.get("accept") || "").split(",").map(v => v.split(";")[0].trim().toLowerCase());
@@ -210,6 +212,7 @@ async function dispatch(req, origin, signal) {
       access.changed(client.owner);
       return error(403, "forbidden");
     }
+    granted = snapshot(actor.user);
     if (signal.aborted) return error(503, "timeout");
     return sdk(req, origin, actor, client, signal, async () => {
       if (signal.aborted || method !== "tools/call" || client.tool !== "notifyvn_send") return false;
@@ -232,7 +235,8 @@ async function dispatch(req, origin, signal) {
     // An audit receipt is necessary but insufficient. Check revocation, the
     // device, account and task one last time after every asynchronous write.
     const fresh = await authenticate(digest, origin, req);
-    if (!fresh || !(await access.principal(fresh, fresh.grant))) {
+    const checked = fresh && (await access.principal(fresh, fresh.grant));
+    if (!checked || snapshot(checked.user) !== granted) {
       if (fresh) {
         await expire(client, digest);
         access.changed(client.owner);

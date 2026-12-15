@@ -50,18 +50,63 @@ test("MCP checks the canonical site and advertises only pre-registered S256 clie
   }
 });
 test("MCP grants require a source permission and expose no generic tools", () => {
-  assert.deepEqual(Object.keys(catalog.scopes).sort(), [
+  const known = [
     "notifyvn_send",
     "system_health",
     "system_version",
     "task_status",
-    "task_watchlist"
-  ]);
+    "task_watchlist",
+    "system_overview",
+    "system_metrics",
+    "task_list",
+    "task_failures",
+    "task_summary",
+    "vps_list",
+    "vps_health",
+    "vps_metrics",
+    "docker_list",
+    "docker_health",
+    "backup_list",
+    "backup_health",
+    "github_ci_status",
+    "github_pr_status",
+    "deployment_history",
+    "deployment_status",
+    "logs_search",
+    "logs_summary",
+    "notification_list",
+    "notification_status",
+    "android_list_devices",
+    "android_device_health",
+    "cloudflare_zones",
+    "dns_list",
+    "addon_list",
+    "addon_status"
+  ];
+  assert.deepEqual(Object.keys(catalog.scopes).sort(), known.sort());
+  assert.equal(new Set(Object.values(catalog.scopes)).size, known.length);
   for (const tool of Object.keys(catalog.scopes)) {
     for (const grants of [[], ["mcp.read", "system.read"], ["tasks.read"], ["mcp.write"]])
       assert.equal(catalog.permitted(roles(grants), tool), false);
-    assert.equal(catalog.permitted(roles(["mcp.write", "system.read"]), tool), tool !== "notifyvn_send");
-    assert.equal(catalog.permitted(roles(["mcp.write", "notifications.write"]), tool), tool === "notifyvn_send");
+    assert.equal(
+      catalog.permitted(roles(["mcp.write", "system.read"]), tool),
+      [
+        "system_overview",
+        "system_health",
+        "system_version",
+        "task_status",
+        "task_watchlist",
+        "task_summary",
+        "task_list",
+        "task_failures"
+      ].includes(tool),
+      tool
+    );
+    assert.equal(
+      catalog.permitted(roles(["mcp.write", "notifications.write"]), tool),
+      ["notifyvn_send", "notification_list", "notification_status"].includes(tool),
+      tool
+    );
   }
   assert.equal(catalog.permitted(roles(["mcp.write", "tasks.read"]), "system_health"), false);
   assert.equal(catalog.permitted({ role: "admin" }, "task_cancel"), false);
@@ -91,6 +136,30 @@ test("Read session families detect old tokens in constant space and respect hard
     ),
     false
   );
+});
+test("MCP observation permission intersections and redaction are enforced at the source", async t => {
+  const actor = { ...roles(["mcp.write", "docker.read", "backups.read"]), _id: "2".repeat(24) };
+  const read = (tool, args = {}) => catalog.read(actor, { tool, owner: actor._id }, args);
+  assert.equal(await read("docker_list"), null);
+  actor.permissions.admin.push("loadbalancer.read");
+  assert.equal(catalog.permitted(actor, "vps_list"), false);
+  assert.equal(catalog.permitted(actor, "vps_metrics"), false);
+  assert.equal(catalog.permitted(actor, "docker_list"), true);
+  const secret = "PRIVATE_KEY";
+  t.mock.method(require("../../services/dockerFleetView"), "list", async () => ({
+    nodes: [{ stale: false, items: [{ state: "running", name: secret, id: secret }] }]
+  }));
+  t.mock.method(require("../../services/backup"), "list", async opts => {
+    assert.deepEqual(opts, { readOnly: true, includeSize: false });
+    return [{ id: secret, createdAt: new Date(), environment: { token: secret } }];
+  });
+  for (const tool of ["backup_list", "backup_health", "docker_list", "docker_health"]) {
+    const safe = await read(tool);
+    assert.ok(safe);
+    assert.doesNotMatch(JSON.stringify(safe), /PRIVATE_|token|environment|name|password/);
+    assert.equal(await read(tool, { url: "https://example.invalid" }), null);
+    assert.equal(await catalog.read(actor, { owner: "3".repeat(24), tool }, {}), null);
+  }
 });
 test("MCP health fails closed for old and invalid observations without disclosing operational metadata", async t => {
   const service = require("../../services/health");
@@ -262,13 +331,42 @@ test("MCP version describes only the release, including an unknown SHA or editor
     environment: "production",
     sourceModified: true
   });
-  assert.deepEqual(metadata("https://app.example.invalid", true).scopes_supported.sort(), [
-    "mcp.notifyvn.send",
-    "mcp.system.health.read",
-    "mcp.system.version.read",
-    "mcp.tasks.status.read",
-    "mcp.tasks.watchlist.read"
-  ]);
+  assert.deepEqual(
+    metadata("https://app.example.invalid", true).scopes_supported.sort(),
+    [
+      "mcp.notifyvn.send",
+      "mcp.system.health.read",
+      "mcp.system.version.read",
+      "mcp.tasks.status.read",
+      "mcp.tasks.watchlist.read",
+      "mcp.system.overview.read",
+      "mcp.system.metrics.read",
+      "mcp.task.list.read",
+      "mcp.task.failures.read",
+      "mcp.task.summary.read",
+      "mcp.vps.list.read",
+      "mcp.vps.health.read",
+      "mcp.vps.metrics.read",
+      "mcp.docker.list.read",
+      "mcp.docker.health.read",
+      "mcp.backup.list.read",
+      "mcp.backup.health.read",
+      "mcp.github.ci.status.read",
+      "mcp.github.pr.status.read",
+      "mcp.deployment.history.read",
+      "mcp.deployment.status.read",
+      "mcp.logs.search.read",
+      "mcp.logs.summary.read",
+      "mcp.notification.list.read",
+      "mcp.notification.status.read",
+      "mcp.android.list.devices.read",
+      "mcp.android.device.health.read",
+      "mcp.cloudflare.zones.read",
+      "mcp.dns.list.read",
+      "mcp.addon.list.read",
+      "mcp.addon.status.read"
+    ].sort()
+  );
 });
 test("MCP watchlists bind every ID and its source before reading any result", async t => {
   const user = roles(["mcp.write", "system.read"]);

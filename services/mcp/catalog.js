@@ -14,12 +14,14 @@ const taskIds = z
   .min(2)
   .max(5)
   .refine(ids => new Set(ids).size === ids.length);
+const observations = require("./observations");
 const scopes = Object.freeze({
   task_status: "mcp.tasks.status.read",
   system_health: "mcp.system.health.read",
   task_watchlist: "mcp.tasks.watchlist.read",
   system_version: "mcp.system.version.read",
-  notifyvn_send: "mcp.notifyvn.send"
+  notifyvn_send: "mcp.notifyvn.send",
+  ...Object.fromEntries(Object.entries(observations.tools).map(([name, spec]) => [name, spec.scope]))
 });
 const taskOutput = z.strictObject({
   taskId: objectId,
@@ -31,6 +33,12 @@ const taskOutput = z.strictObject({
 });
 const empty = z.strictObject({});
 const definitions = {
+  ...Object.fromEntries(
+    Object.entries(observations.tools).map(([name, { description, inputSchema, outputSchema }]) => [
+      name,
+      { description, inputSchema, outputSchema }
+    ])
+  ),
   task_status: {
     description: "Read the current status of the single task authorized for this client.",
     inputSchema: z.strictObject({ taskId: objectId }),
@@ -89,6 +97,7 @@ const annotations = Object.freeze({
 });
 function permitted(user, tool) {
   if (!permissions.can(user, "mcp.write")) return false;
+  if (Object.hasOwn(observations.tools, tool)) return observations.allowed(user, tool);
   switch (tool) {
     case "system_health":
     case "system_version":
@@ -146,6 +155,8 @@ async function authorized(user, client) {
     return (await Promise.all(names(client).map(name => authorized(user, single(client, name))))).every(Boolean);
   }
   if (!permitted(user, client.tool)) return false;
+  if (Object.hasOwn(observations.tools, client.tool))
+    return !!client.owner && String(client.owner) === String(user._id);
   if (client.tool === send) return !!client.owner && String(client.owner) === String(user._id);
   if (client.tool === "system_health" || client.tool === "system_version") return true;
   const picked = await selection(user, client);
@@ -167,6 +178,11 @@ async function read(user, client, args, now = Date.now) {
   if (!Object.hasOwn(definitions, client.tool) || !permitted(user, client.tool)) return null;
   const { inputSchema, outputSchema } = definitions[client.tool];
   if (!inputSchema.safeParse(args).success) return null;
+  if (Object.hasOwn(observations.tools, client.tool)) {
+    if (!client.owner || String(client.owner) !== String(user._id)) return null;
+    const result = await observations.tools[client.tool].read(user, args, now());
+    return result ? outputSchema.parse(result) : null;
+  }
   if (client.tool === "system_health") {
     const { ready, timestamp } = require("../health").ready();
     const age = now() - Date.parse(timestamp);
@@ -226,15 +242,22 @@ function register(server, user, client, beforeSend) {
     );
     return;
   }
-  server.registerTool(client.tool, { ...definitions[client.tool], annotations }, async args => {
-    try {
-      const safe = await read(user, client, args);
-      if (safe) return { structuredContent: safe, content: [{ type: "text", text: JSON.stringify(safe) }] };
-    } catch {
-      /* Do not forward private errors or echo untrusted arguments. */
+  server.registerTool(
+    client.tool,
+    {
+      ...definitions[client.tool],
+      annotations: client.tool === "dns_list" ? { ...annotations, openWorldHint: true } : annotations
+    },
+    async args => {
+      try {
+        const safe = await read(user, client, args);
+        if (safe) return { structuredContent: safe, content: [{ type: "text", text: JSON.stringify(safe) }] };
+      } catch {
+        /* Do not forward private errors or echo untrusted arguments. */
+      }
+      return { isError: true, content: [{ type: "text", text: "unavailable" }] };
     }
-    return { isError: true, content: [{ type: "text", text: "unavailable" }] };
-  });
+  );
 }
 module.exports = {
   names,

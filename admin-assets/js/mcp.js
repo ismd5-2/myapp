@@ -481,6 +481,7 @@ window.renderMcp = (panel, active) => {
     ]);
   }
   function toolArgs(client, name) {
+    if (name === "dns_list") return { zoneRef: "0000000000000000" };
     return name === "task_status" ? { taskId: client.taskId } : {};
   }
   function showInspector(client) {
