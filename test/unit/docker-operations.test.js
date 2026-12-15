@@ -298,3 +298,202 @@ test(
     assert.match(host, /quangit-deploy\.lock/);
   }
 );
+
+test(
+  "D3 receipts verify only fresh health checks, without repeating the command or returning probe details",
+  { skip: !phpAvailable && skipMessage },
+  () => {
+    sandbox(({ run, dir }) => {
+      const now = Date.now();
+      const at = n => new Date(now + n * 1000).toISOString();
+      const write = (state, start, probe, code = 0) =>
+        fs.writeFileSync(
+          path.join(dir, "sample"),
+          [
+            at(start),
+            state,
+            at(probe) + "," + code + ";",
+            JSON.stringify({
+              Test: ["CMD", "internal-probe", "PRIVATE_VALUE"],
+              Interval: 10e9,
+              Timeout: 3e9,
+              Retries: 4
+            })
+          ].join("|")
+        );
+      write("starting", -10, -2, 1);
+      const first = run("execute", requestId, "start");
+      assert.equal(first.status, "succeeded");
+      assert.equal(first.verification.status, "checking");
+      assert.doesNotMatch(JSON.stringify(first), /PRIVATE_VALUE/);
+      write("healthy", -10, -20);
+      assert.equal(run("receipt", requestId).verification.status, "checking");
+      write("healthy", -10, -1);
+      assert.equal(run("receipt", requestId).verification.status, "ready");
+      write("unhealthy", -10, -1, 1);
+      assert.equal(run("receipt", requestId).verification.status, "ready");
+      assert.equal(run("execute", "d".repeat(24), "restart").verification.status, "unhealthy");
+      write("starting", -10, -1);
+      const next = "e".repeat(24);
+      run("execute", next, "restart");
+      write("healthy", -5, -1);
+      assert.equal(run("receipt", next).verification.status, "changed");
+      assert.equal(fs.readFileSync(path.join(dir, "counter"), "utf8"), "3");
+      const stop = run("execute", "f".repeat(24), "stop");
+      assert.equal(stop.state, "exited");
+      assert.equal(stop.verification, undefined);
+    });
+  }
+);
+
+test(
+  "D3 no health check is unverified and an expired deadline cannot become ready",
+  { skip: !phpAvailable && skipMessage },
+  () => {
+    sandbox(({ run, dir }) => {
+      assert.equal(run("execute", requestId, "start").verification.status, "unverified");
+      const now = new Date(Date.now() - 10000).toISOString();
+      const sample = path.join(dir, "sample");
+      fs.writeFileSync(sample, now + "|starting||{}");
+      const next = "d".repeat(24);
+      const receipt = run("execute", next, "restart");
+      receipt.verification.deadline = 1;
+      fs.writeFileSync(path.join(dir, next + ".json"), JSON.stringify(receipt));
+      fs.writeFileSync(sample, now + "|healthy|" + now + ",0;|{}");
+      assert.equal(run("receipt", next).verification.status, "timeout");
+    });
+  }
+);
+
+test(
+  "D3 Fleet worker must prove a heartbeat from the new process, not just a running container",
+  { skip: !phpAvailable && skipMessage },
+  () => {
+    sandbox(({ run, dir, policy }) => {
+      const now = Date.now();
+      const at = seconds => new Date(now - seconds * 1000).toISOString();
+      policy.targets[0].service = "vps-manager";
+      policy.targets[0].allowCritical = true;
+      fs.writeFileSync(path.join(dir, "policy.json"), JSON.stringify(policy));
+      fs.writeFileSync(path.join(dir, "service"), "vps-manager");
+      const sample = (age, probe) =>
+        fs.writeFileSync(
+          path.join(dir, "sample"),
+          at(70) + "|healthy|" + at(age) + ",0;|" + JSON.stringify({ Test: ["CMD", "node", probe] })
+        );
+      sample(50, "scripts/vps-worker-health.js");
+      assert.equal(run("execute", requestId, "start").verification.status, "checking");
+      sample(2, "scripts/vps-worker-health.js");
+      assert.equal(run("receipt", requestId).verification.status, "ready");
+      sample(2, "other.js");
+      assert.equal(run("execute", "e".repeat(24), "restart").verification.status, "unverified");
+    });
+  }
+);
+
+test("D3 reconciliation binds the request, host and container, and publishes a single final transition", async t => {
+  const req = { user: { role: "admin", _id: requestId } };
+  const item = {
+    _id: requestId,
+    owner: requestId,
+    action: "restart",
+    status: "succeeded",
+    result: { verification: "checking" },
+    preview: { containerId: id, host: "sandbox" },
+    startedAt: new Date(),
+    updatedAt: new Date()
+  };
+  const receipt = {
+    requestId,
+    action: "restart",
+    status: "succeeded",
+    state: "running",
+    containerId: id,
+    host: "other",
+    verification: { status: "ready", checkedAt: new Date().toISOString() }
+  };
+  t.mock.method(operations, "findOne", () => ({ lean: async () => item }));
+  const update = t.mock.method(operations, "findOneAndUpdate", (filter, patch) => ({
+    lean: async () => {
+      assert.equal(filter.owner, requestId);
+      assert.equal(filter["result.verification"], "checking");
+      return Object.assign(item, patch.$set);
+    }
+  }));
+  t.mock.method(audit, "record", async () => ({}));
+  const calls = t.mock.method(updater, "run", async cmd => {
+    assert.equal(cmd, "docker-operation-receipt " + requestId);
+    return receipt;
+  });
+  for (const key of ["host", "requestId", "containerId", "action"]) {
+    Object.assign(receipt, { host: "sandbox", requestId, containerId: id, action: "restart", [key]: "other" });
+    assert.equal((await service.status(req, requestId)).result.verification, "checking");
+  }
+  assert.equal(update.mock.callCount(), 0);
+  receipt.action = "restart";
+  assert.equal((await service.status(req, requestId)).result.verification, "ready");
+  await service.status(req, requestId);
+  assert.equal(update.mock.callCount(), 1);
+  assert.equal(calls.mock.callCount(), 5);
+  const adapter = require("../../services/tasks/adapters/docker");
+  for (const [verification, status] of [
+    ["checking", "running"],
+    ["ready", "success"],
+    ["unhealthy", "failed"],
+    ["timeout", "failed"],
+    ["unverified", "partial_success"]
+  ]) {
+    const row = adapter.map({ ...item, result: { verification } });
+    assert.equal(row.status, status);
+    assert.equal(row.isTerminal, verification !== "checking");
+  }
+});
+
+test(
+  "D3 app readiness needs the declared readiness probe and no successful state is inferred from old receipts",
+  { skip: !phpAvailable && skipMessage },
+  async t => {
+    sandbox(({ run, dir, policy }) => {
+      policy.targets[0].service = "app";
+      policy.targets[0].allowCritical = true;
+      fs.writeFileSync(path.join(dir, "service"), "app");
+      fs.writeFileSync(path.join(dir, "policy.json"), JSON.stringify(policy));
+      const when = new Date(Date.now() - 3000).toISOString();
+      for (const [url, expected] of [
+        ["/api/system/health", "unverified"],
+        ["/api/system/ready", "ready"]
+      ]) {
+        fs.writeFileSync(
+          path.join(dir, "sample"),
+          when + "|healthy|" + when + ",0;|" + JSON.stringify({ Test: ["CMD", "node", url] })
+        );
+        assert.equal(
+          run("execute", expected === "ready" ? "e".repeat(24) : requestId, expected === "ready" ? "restart" : "start")
+            .verification.status,
+          expected
+        );
+      }
+    });
+    const item = {
+      _id: requestId,
+      owner: requestId,
+      action: "start",
+      status: "unknown",
+      preview: { host: "sandbox", containerId: id },
+      startedAt: new Date()
+    };
+    const req = { user: { role: "admin", _id: requestId } };
+    t.mock.method(operations, "findOne", () => ({ lean: async () => item }));
+    t.mock.method(operations, "findOneAndUpdate", (_, patch) => ({ lean: async () => ({ ...item, ...patch.$set }) }));
+    t.mock.method(updater, "run", async () => ({
+      host: "sandbox",
+      requestId,
+      containerId: id,
+      action: "start",
+      status: "succeeded",
+      state: "running"
+    }));
+    t.mock.method(audit, "record", async () => ({}));
+    assert.equal((await service.status(req, requestId)).result.verification, "unverified");
+  }
+);

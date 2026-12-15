@@ -1,3 +1,18 @@
+## 1.116.0 — 2026-12-15
+
+- Trang Docker hiển thị số container theo trạng thái. Chọn Cần kiểm tra để lọc dịch vụ bất thường, bỏ qua tác vụ khởi tạo đã hoàn tất thành công.
+- Khi có dữ liệu mới, bảng giữ các dòng không đổi, vị trí cuộn, bộ lọc và trang hiện tại. Trên điện thoại, tên, trạng thái và menu thao tác nằm cạnh nhau.
+- Khóa thao tác khi mất kết nối và hủy xác nhận đang chờ nếu không còn xác minh được máy hoặc ID container.
+- Trong lịch sử Docker, tách kết quả lệnh Start và Restart khỏi kết quả kiểm tra dịch vụ. Đối soát biên nhận sau khi kết nối lại, giữ nguyên ID và không phát lại lệnh.
+- Trung tâm tác vụ hiển thị tiến trình kiểm tra, kết quả chưa xác minh và trường hợp dịch vụ không sẵn sàng. Với VPS Manager, bỏ qua nhịp cũ của Worker sau khi khởi động lại.
+- Chi tiết Docker có lịch sử CPU, RAM, mạng vào và ra, đọc và ghi đĩa theo ID. Chọn 1 giờ, 24 giờ hoặc 7 ngày để xem đỉnh và trung bình. Khoảng mất dữ liệu được để trống.
+- Bổ sung bộ thu thập và danh sách sự kiện Docker theo máy. Timer mặc định tắt. Khi chưa cài bộ thu thập, chỉ số hiện tại và log vẫn dùng được.
+- Trong Chi tiết Docker, có thể đối chiếu sự kiện theo ID với HTTP 502/503, tín hiệu giới hạn yêu cầu và lỗi upstream của Nginx trên máy chính. Hiển thị khoảng thời gian và mức độ đầy đủ của từng nguồn.
+- Gom các tín hiệu giống nhau trong 5 phút để dễ đọc. Giữ riêng sự kiện hết bộ nhớ và mã thoát. Hỗ trợ đối chiếu mốc phát hành, thay đổi cấu hình và nhịp Worker khi đủ dữ liệu.
+- Thêm tùy chọn theo dõi Docker trên máy chính trong Trung tâm sự cố. Mặc định tắt. Các lỗi cùng máy, dự án, dịch vụ và loại được gom thành một sự cố. Khi lỗi tái phát sau khi hồi phục, mở đợt mới trên cùng hồ sơ.
+- Chỉ cập nhật khi phát hiện sự cố, thay đổi mức độ hoặc xác nhận hồi phục. Tránh ghi đè quyết định vừa xử lý của quản trị viên và tránh báo hàng loạt khi máy không gửi được dữ liệu.
+- Khi phát hành mã nguồn trên AWS, đồng bộ các tệp Docker với agent và lưu bản cũ để có thể khôi phục nếu triển khai thất bại. Không tự bật bộ thu thập.
+
 ## 1.115.1 — 2026-12-15
 
 - Studio so sánh bản nháp với bản công khai theo từng trang và ngôn ngữ, kể cả trang hệ thống và trang pháp lý. Mở từng mục để xem chi tiết. Studio đánh dấu riêng nội dung CKEditor chưa áp dụng.

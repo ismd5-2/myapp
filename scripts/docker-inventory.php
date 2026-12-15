@@ -61,6 +61,7 @@ function dockerInventoryHost(int $offset): array
             'image' => substr((string) ($row['Image'] ?? ''), 0, 200),
             'state' => substr((string) ($state['Status'] ?? $row['State'] ?? 'unknown'), 0, 32),
             'health' => $health,
+            'failingStreak' => max(0, (int) ($state['Health']['FailingStreak'] ?? 0)),
             'status' => substr((string) ($row['Status'] ?? ''), 0, 180),
             'uptimeSeconds' => $running && $startTime !== false ? max(0, time() - $startTime) : null,
             'ports' => substr((string) ($row['Ports'] ?? ''), 0, 500),

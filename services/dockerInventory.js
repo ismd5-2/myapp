@@ -12,6 +12,7 @@ let timer = null;
 let pending = null;
 let recent = null;
 let recentAt = 0;
+let revision = 0;
 
 function permitted(socket) {
   return (
@@ -69,6 +70,9 @@ async function snapshot(fresh = false) {
   if (!pending)
     pending = collect()
       .then(value => {
+        // Server ordering also covers offline samples, which lack a host timestamp.
+        revision = Math.max(revision + 1, Date.now());
+        value.snapshotId = revision;
         recent = value;
         recentAt = Date.now();
         return value;
@@ -79,10 +83,23 @@ async function snapshot(fresh = false) {
   return pending;
 }
 
+function needsAttention(item) {
+  if (item.state === "exited" && item.group === "one-shot" && item.exitCode === 0) return false;
+  return item.health === "unhealthy" || ["dead", "restarting", "paused", "exited"].includes(item.state);
+}
+
 function summarize(data) {
+  const items = data.containers || [];
+  const counts = { all: items.length, running: 0, exited: 0, attention: 0 };
+  for (const item of items) {
+    if (item.state === "running" || item.state === "exited") counts[item.state]++;
+    if (needsAttention(item)) counts.attention++;
+  }
   return {
     status: data.status,
     host: data.host,
+    snapshotId: data.snapshotId,
+    counts: data.status === "online" ? counts : null,
     collectedAt: data.collectedAt,
     total: data.total,
     hasMore: data.hasMore,
@@ -98,18 +115,22 @@ async function page(query = {}) {
   const limit = query.limit === undefined ? 10 : Number(query.limit);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new AppError(400, "errors.validation");
   const state = filterText(query.state);
-  if (state && !["all", "running", "exited"].includes(state)) throw new AppError(400, "errors.validation");
+  if (state && !["all", "running", "exited", "attention"].includes(state)) throw new AppError(400, "errors.validation");
   const project = filterText(query.project);
   const q = filterText(query.q).toLocaleLowerCase();
   const cursor = filterText(query.cursor, 128);
   if (cursor && !/^[a-zA-Z0-9_.:-]+$/.test(cursor)) throw new AppError(400, "errors.validation");
+  const tracked = filterText(query.track, 194).split(",").filter(Boolean);
+  if (tracked.length > 3 || tracked.some(id => !/^[a-f0-9]{64}$/.test(id)))
+    throw new AppError(400, "errors.validation");
   const offset = presentation.offset(query, limit);
   const data = await snapshot();
   const sorted =
     data.status === "online"
       ? data.containers
           .filter(item => {
-            if (state && state !== "all" && item.state !== state) return false;
+            if (state === "attention" ? !needsAttention(item) : state && state !== "all" && item.state !== state)
+              return false;
             if (project && project !== "all" && item.project !== project) return false;
             return [item.name, item.image, item.project, item.service, item.containerId].some(value =>
               String(value || "")
@@ -124,6 +145,7 @@ async function page(query = {}) {
   const items = remaining.slice(start, start + limit);
   return {
     ...summarize(data),
+    ...(tracked.length ? { present: tracked.filter(id => data.containers.some(item => item.containerId === id)) } : {}),
     ...(offset === null ? {} : { catalogTotal: data.containers.length }),
     items,
     filteredTotal: sorted.length,
@@ -133,7 +155,8 @@ async function page(query = {}) {
 async function list(req) {
   if (!permissions.can(req.user, "docker.read")) throw new AppError(403, "errors.forbidden");
   const query = req.query || {};
-  if (["limit", "cursor", "page", "q", "state", "project"].some(key => query[key] !== undefined)) return page(query);
+  if (["limit", "cursor", "page", "q", "state", "project", "track"].some(key => query[key] !== undefined))
+    return page(query);
   return snapshot(true);
 }
 

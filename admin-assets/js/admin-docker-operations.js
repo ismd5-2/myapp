@@ -1,6 +1,6 @@
 "use strict";
 /** D3 operations, opened only by an explicitly granted administrator. */
-window.renderDockerOperations = (host, changed) => {
+window.renderDockerOperations = (host, changed, currentTarget = () => true) => {
   const t = key => App.t(`docker_operate.${key}`);
   const el = (tag, value = "", cls = "") => {
     const node = document.createElement(tag);
@@ -40,6 +40,17 @@ window.renderDockerOperations = (host, changed) => {
     void loadHistory();
   };
   const active = () => !disposed && host.isConnected;
+  function serviceCheck(item) {
+    if (item.status !== "succeeded" || item.action === "stop") return null;
+    return item.result?.verification || "unverified";
+  }
+  function notify(item) {
+    const check = serviceCheck(item);
+    App.toast(
+      check ? t("check_" + check) : t(item.status),
+      check ? !["ready", "checking"].includes(check) : item.status !== "succeeded"
+    );
+  }
   function appendItems(items, { target: destination }) {
     if (!active()) return;
     for (const item of items) {
@@ -49,19 +60,33 @@ window.renderDockerOperations = (host, changed) => {
         t(item.action),
         target.name || "—",
         target.host || "—",
-        t(item.status),
+        item.status === "succeeded" ? t("command_ok") : t(item.status),
         item.startedAt ? App.formatDateTime(item.startedAt) : App.formatDateTime(item.createdAt)
       ])
         row.append(el("td", value, "fs-7 text-break"));
+      const verification = serviceCheck(item);
+      if (verification) {
+        const color =
+          verification === "ready"
+            ? "success"
+            : ["checking", "unverified"].includes(verification)
+              ? "warning"
+              : "danger";
+        const badge = el("span", t("check_" + verification), "badge badge-light-" + color + " d-block text-wrap mt-2");
+        badge.dataset.dockerVerification = verification;
+        row.cells[3].append(badge);
+        if (item.result?.checkedAt)
+          row.cells[3].append(el("small", App.formatDateTime(item.result.checkedAt), "text-muted d-block mt-1"));
+      }
       const actions = el("td");
-      if (["unknown", "running"].includes(item.status)) {
+      if (verification === "checking" || ["unknown", "running"].includes(item.status)) {
         const check = el("button", t("reconcile"), "btn btn-sm btn-light-primary");
         check.type = "button";
         check.addEventListener("click", async () => {
           check.disabled = true;
           try {
             const data = (await App.request("/api/admin/core/docker/operations/" + item._id)).data;
-            if (active()) App.toast(t(data.status));
+            if (active()) notify(data);
             await loadHistory();
           } catch {
             if (active()) App.toast(t("unknown"), true);
@@ -89,7 +114,7 @@ window.renderDockerOperations = (host, changed) => {
           body: { containerId: item.containerId, action }
         })
       ).data;
-      if (!active()) return;
+      if (!active() || !currentTarget(item, preview.preview)) return;
       status.textContent = t("auto_hint") + " " + t("history_hint");
       status.classList.remove("text-danger");
       const impact = t(preview.preview.impact);
@@ -104,7 +129,7 @@ window.renderDockerOperations = (host, changed) => {
           t("impact") + ": " + impact
         ].join("\n");
       if (!(await App.confirm(message)) || !active()) return;
-      if (!(await App.ensureRecentAuth()) || !active()) return;
+      if (!currentTarget(item) || !(await App.ensureRecentAuth()) || !active() || !currentTarget(item)) return;
       const result = (
         await App.request("/api/admin/core/docker/operations/" + preview._id + "/execute", {
           method: "POST",
@@ -112,7 +137,7 @@ window.renderDockerOperations = (host, changed) => {
         })
       ).data;
       if (active()) {
-        App.toast(t(result.status), result.status !== "succeeded");
+        notify(result);
         await loadHistory();
         if (typeof changed === "function") await changed();
       }
@@ -138,7 +163,7 @@ window.renderDockerOperations = (host, changed) => {
       const label = t(mode === "grant" ? "approve_confirm" : "revoke_confirm");
       const target = [item.project, item.service, item.name].filter(Boolean).join(" / ");
       if (!(await App.confirm(label + "\n" + target)) || !active()) return;
-      if (!(await App.ensureRecentAuth()) || !active()) return;
+      if (!currentTarget(item) || !(await App.ensureRecentAuth()) || !active() || !currentTarget(item)) return;
       const result = (
         await App.request("/api/admin/core/docker/operations/approval", {
           method: "POST",

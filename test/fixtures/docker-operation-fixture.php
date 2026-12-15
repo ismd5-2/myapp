@@ -22,7 +22,9 @@ function command(array $args): string {
         $service = is_file($dir . '/service') ? trim((string) file_get_contents($dir . '/service')) : 'worker';
         $oneShot = is_file($dir . '/one-shot') ? 'true' : 'false';
         return $id . '|/d3-worker|' . $project . '|' . $service . '|' .
-            trim((string) file_get_contents($dir . '/state')) . '|' . $oneShot;
+            trim((string) file_get_contents($dir . '/state')) . '|' . $oneShot .
+            (strpos($args[7], '.State.StartedAt') !== false && is_file($dir . '/sample') ?
+                '|' . file_get_contents($dir . '/sample') : '');
     }
     if (in_array(($args[3] ?? ''), ['start', 'stop', 'restart'], true) && end($args) === $id) {
         $count = (int) file_get_contents($dir . '/counter');

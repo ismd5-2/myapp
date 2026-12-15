@@ -67,6 +67,98 @@ async function detail(req, id) {
   if (result?.containerId !== id) throw new AppError(503, "errors.service_unavailable");
   return result;
 }
+const periods = new Map([
+  ["1h", [30, 121]],
+  ["24h", [300, 289]],
+  ["7d", [1800, 337]]
+]);
+const knownActions = new Set([
+  "die",
+  "start",
+  "stop",
+  "restart",
+  "oom",
+  "destroy",
+  "health_status: healthy",
+  "health_status: unhealthy",
+  "health_status: starting"
+]);
+const label = value => typeof value === "string" && /^(?:[A-Za-z0-9][A-Za-z0-9_.-]{0,62})?$/.test(value);
+const vector = values =>
+  Array.isArray(values) && values.length === 6 && values.every(v => v === null || (Number.isFinite(v) && v >= 0));
+
+async function history(req, id, period) {
+  authorize(req.user, "docker.read");
+  target(id);
+  if (!periods.has(period)) throw new AppError(400, "errors.validation");
+  const [step, max] = periods.get(period);
+  const raw = await limited("docker-history " + id + " " + period);
+  const invalid = () => new AppError(503, "errors.service_unavailable");
+  if (
+    raw?.containerId !== id ||
+    raw.period !== period ||
+    raw.step !== step ||
+    !Number.isSafeInteger(raw.now) ||
+    raw.now <= 0 ||
+    raw.now > 8640000000000 ||
+    !Array.isArray(raw.samples) ||
+    raw.samples.length > max ||
+    !Array.isArray(raw.events) ||
+    raw.events.length > 100
+  )
+    throw invalid();
+  const origin = Math.floor(raw.now / step) * step - (max - 1) * step;
+  let previous = 0;
+  const samples = raw.samples.map(row => {
+    if (!Array.isArray(row)) throw invalid();
+    const [at, avg, peak, count] = row;
+    if (
+      !Number.isSafeInteger(at) ||
+      at % step !== 0 ||
+      at <= previous ||
+      at > raw.now ||
+      at < origin ||
+      !vector(avg) ||
+      !vector(peak) ||
+      !Number.isSafeInteger(count) ||
+      count < 1 ||
+      avg.some((v, i) => (v === null) !== (peak[i] === null) || v > peak[i] + 0.001)
+    )
+      throw invalid();
+    previous = at;
+    return { at, avg, peak, count };
+  });
+  const events = raw.events.map(row => {
+    if (!Array.isArray(row)) throw invalid();
+    const [at, action, exitCode, project, service] = row;
+    if (
+      !Number.isSafeInteger(at) ||
+      at < origin * 1000 ||
+      at > raw.now * 1000 ||
+      !knownActions.has(action) ||
+      !(exitCode === null || (action === "die" && Number.isInteger(exitCode) && exitCode >= 0 && exitCode <= 255)) ||
+      !label(project) ||
+      !label(service)
+    )
+      throw invalid();
+    return { at, action, exitCode, project, service };
+  });
+  const stale = at => !Number.isSafeInteger(at) || raw.now - at > 90 || at > raw.now;
+  return {
+    containerId: id,
+    period,
+    step,
+    now: raw.now,
+    host: typeof raw.host === "string" && /^[a-zA-Z0-9][a-zA-Z0-9.-]{0,159}$/.test(raw.host) ? raw.host : null,
+    limited: raw.limited === true,
+    stale: stale(raw.collected),
+    samples,
+    events,
+    eventsLimited: raw.eventsLimited === true,
+    eventsStale: stale(raw.eventAt),
+    eventGap: raw.eventGap === true
+  };
+}
 async function load(id, count, since = 0) {
   const raw = await limited("docker-logs " + target(id) + " " + tail(count) + " " + since);
   if (raw?.containerId !== id || !["online", "unsupported"].includes(raw?.status))
@@ -206,4 +298,17 @@ function close() {
   if (timer) clearInterval(timer);
   timer = null;
 }
-module.exports = { detail, logs, download, subscribe, unsubscribe, close, safe, entries, consume, target, tail };
+module.exports = {
+  detail,
+  history,
+  logs,
+  download,
+  subscribe,
+  unsubscribe,
+  close,
+  safe,
+  entries,
+  consume,
+  target,
+  tail
+};

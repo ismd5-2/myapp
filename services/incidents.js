@@ -37,7 +37,7 @@ function publish(payload = {}) {
   } catch {}
 }
 
-async function capture(payload = {}) {
+async function capture(payload = {}, options = {}) {
   const fp = fingerprint(payload);
   const safe = require("./logger").clean(payload);
   const now = new Date();
@@ -69,15 +69,50 @@ async function capture(payload = {}) {
     },
     { new: true, upsert: true, setDefaultsOnInsert: true }
   ];
+  // An observer works on an earlier snapshot. Do not override an operator's
+  // acknowledgement, deletion or resolution while it was collecting evidence.
+  const observed = options?.observed;
+  if (observed !== undefined) {
+    delete update[1].$unset;
+    if (observed === null) {
+      // Only insert. A competing writer wins the unique fingerprint.
+      update[0]._id = new Incident.base.Types.ObjectId();
+    } else {
+      if (!["resolved", "open"].includes(observed.status) || !observed.lastSeenAt || observed.fingerprint !== fp)
+        return null;
+      Object.assign(update[0], {
+        _id: observed._id,
+        status: observed.status,
+        lastSeenAt: observed.lastSeenAt,
+        _trash: { $exists: false }
+      });
+      update[2].upsert = false;
+      delete update[1].$setOnInsert;
+      if (observed.status === "resolved") {
+        update[0].resolvedAt = observed.resolvedAt ?? null;
+        Object.assign(update[1].$set, {
+          status: "open",
+          resolvedAt: null,
+          resolvedBy: null,
+          reopenedAt: now,
+          episode: (observed.episode || 1) + 1
+        });
+      }
+    }
+  }
   let item;
   try {
     item = await Incident.findOneAndUpdate(...update);
+    if (!item && observed !== undefined) return null;
   } catch (error) {
     if (error.code !== 11000) throw error;
+    if (observed !== undefined) return null;
     item = await Incident.findOneAndUpdate(update[0], update[1], { new: true });
     if (!item) throw error;
   }
-  if (item.status === "resolved") {
+  if (observed?.status === "resolved") {
+    await event(item, "recurrence", null, { releaseSha: item.releaseSha, previouslyResolvedAt: observed.resolvedAt });
+  } else if (item.status === "resolved") {
     const previousResolution = item.resolvedAt;
     const reopened = await Incident.findOneAndUpdate(
       { _id: item._id, status: "resolved" },

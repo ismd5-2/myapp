@@ -1,6 +1,6 @@
 "use strict";
 /** D4 Metronic build job panel; App.socket owns live notifications, no browser polling. */
-window.renderDockerBuild = (host, changed) => {
+window.renderDockerBuild = (host, changed, currentTarget = () => true) => {
   const t = key => App.t(`docker_build.${key}`);
   const socket = window.App?.socket;
   const el = (tag, value = "", cls = "") => {
@@ -161,6 +161,7 @@ window.renderDockerBuild = (host, changed) => {
       hint.textContent = t("hint");
       hint.classList.remove("text-danger");
       const p = staged.preview;
+      if (!currentTarget(item, p)) return;
       const lines = [
         t("confirm"),
         t("host") + ": " + p.host,
@@ -171,7 +172,7 @@ window.renderDockerBuild = (host, changed) => {
         t("rollback") + ": " + (p.rollbackEligible ? t("eligible") : t("unavailable"))
       ];
       if (!(await App.confirm(lines.join("\n"))) || !live()) return;
-      if (!(await App.ensureRecentAuth()) || !live()) return;
+      if (!currentTarget(item) || !(await App.ensureRecentAuth()) || !live() || !currentTarget(item)) return;
       const result = (
         await App.request("/api/admin/core/docker/build/jobs/" + staged._id + "/start", {
           method: "POST",
@@ -204,7 +205,7 @@ window.renderDockerBuild = (host, changed) => {
     try {
       const label = t(action === "grant" ? "approval_confirm" : "revoke_confirm");
       if (!(await App.confirm(label + "\n" + item.project + " / " + item.service + " · " + t(mode))) || !live()) return;
-      if (!(await App.ensureRecentAuth()) || !live()) return;
+      if (!currentTarget(item) || !(await App.ensureRecentAuth()) || !live() || !currentTarget(item)) return;
       const result = (
         await App.request("/api/admin/core/docker/build/approval", {
           method: "POST",
