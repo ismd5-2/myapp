@@ -1,3 +1,7 @@
+## 1.116.2 — 2026-12-15
+
+- Khi Fleet chuẩn bị chuyển phiên bản, ứng dụng kết thúc luồng thông báo trực tiếp NotifyVN và yêu cầu kết nối đến muộn thử lại. Các yêu cầu HTTP thông thường vẫn phải hoàn tất trước khi chuyển.
+
 ## 1.116.1 — 2026-12-15
 
 - Tách hướng dẫn vận hành Docker để trợ lý tiếp tục tra cứu được cả tài liệu triển khai và hướng dẫn Docker trong image. Giữ nguyên giới hạn dung lượng mỗi tệp.

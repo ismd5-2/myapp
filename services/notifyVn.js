@@ -82,6 +82,9 @@ async function snapshot(user, lang) {
   return { now, items };
 }
 function events(req, res) {
+  // Authorization can finish after the request passed the lifecycle middleware.
+  const lifecycle = require("./nodeLifecycle");
+  if (lifecycle.isDraining()) return lifecycle.rejectDraining(res);
   const channel = require("./realtime").userChannel(req.user._id);
   const group = listeners.get(channel) || new Set();
   if (group.size >= 5) return res.set("Retry-After", "60").apiError(429, "notifyvn.limit");
