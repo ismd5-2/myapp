@@ -32,3 +32,46 @@
   [data-appearance-studio] .ck-toolbar { flex-wrap: wrap; }
   [data-appearance-studio] .ck-editor__editable_inline { min-height: 16rem; }
 }
+
+/* Keep the editor chrome independent of the draft's colors. */
+[data-appearance-studio] {
+  --studio-caption: #536276;
+  --studio-caption-bg: #fff9ee;
+  --studio-saved: #135339;
+  --studio-saved-bg: #def6e9;
+  --studio-unsaved: #724504;
+  --studio-unsaved-bg: #fff0ce;
+  --studio-conflict: #922238;
+  --studio-conflict-bg: #ffe4ea;
+  --studio-disabled: #48566b;
+  --studio-disabled-bg: #e4eaf1;
+  --studio-placeholder: #536276;
+  --studio-placeholder-bg: #ffffff;
+}
+[data-bs-theme=dark] [data-appearance-studio] {
+  --studio-caption: #c3cede;
+  --studio-caption-bg: #232733;
+  --studio-saved: #a4f1ce;
+  --studio-saved-bg: #183f36;
+  --studio-unsaved: #ffe0a6;
+  --studio-unsaved-bg: #4a3510;
+  --studio-conflict: #ffcad5;
+  --studio-conflict-bg: #572333;
+  --studio-disabled: #c2cdda;
+  --studio-disabled-bg: #343c4a;
+  --studio-placeholder: #bac6da;
+  --studio-placeholder-bg: #1e2129;
+}
+[data-appearance-studio] [data-studio-summary] { background-color: var(--studio-caption-bg); }
+[data-appearance-studio] :is(.text-muted, .form-text:not(.text-danger)) { color: var(--studio-caption) !important; }
+[data-appearance-studio] [data-studio-save-state=saved] { color: var(--studio-saved); background-color: var(--studio-saved-bg); }
+[data-appearance-studio] [data-studio-save-state=unsaved] { color: var(--studio-unsaved); background-color: var(--studio-unsaved-bg); }
+[data-appearance-studio] [data-studio-save-state=conflict] { color: var(--studio-conflict); background-color: var(--studio-conflict-bg); }
+[data-appearance-studio] .form-control[placeholder]:enabled { background-color: var(--studio-placeholder-bg); }
+[data-appearance-studio] .form-control[placeholder]::placeholder { color: var(--studio-placeholder); opacity: 1; }
+[data-appearance-studio] .btn:disabled {
+  color: var(--studio-disabled) !important;
+  background-color: var(--studio-disabled-bg) !important;
+  border-color: var(--studio-disabled-bg) !important;
+  opacity: 1;
+}

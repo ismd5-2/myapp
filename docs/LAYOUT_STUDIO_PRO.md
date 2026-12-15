@@ -51,3 +51,5 @@ To roll back, revert the website preview coordinator and its server parameters t
 Primary, background and text colors accept an empty value or 3, 4, 6 or 8 hexadecimal digits starting with #. The picker changes RGB and preserves an existing alpha channel. Clear removes the override. Width and radius accept a nonnegative number and a unit such as px, rem, em, % or vw. Invalid fields show a local hint and block draft submission. Short colors are expanded when a draft is normalized and when CSS is generated for an older published layout. For example, #1234 becomes #11223344 and the RGB variable is 17,34,51.
 
 For a UI rollback, keep the server color expansion so that existing short colors continue to render. No bulk rewrite is required.
+
+The editor uses separate foreground and background colors for saved, unsaved and conflicting drafts. The text still identifies the state. The browser matrix checks the computed contrast of all three badges, the caption, placeholder and disabled button in both modes. Draft colors apply inside the preview only.

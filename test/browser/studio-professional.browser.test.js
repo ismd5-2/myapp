@@ -28,6 +28,59 @@ async function loadedPreview(page, response, sandbox) {
   return page.waitForFrame(frame => frame.url() === url);
 }
 
+async function checkStudioContrast(page, theme) {
+  await page.waitForFunction(() => Boolean(document.querySelector("link[data-studio-pro-css]")?.sheet));
+  const values = await page.$eval("[data-appearance-studio]", host => {
+    const measure = (node, parent = node, pseudo = null) => {
+      const style = getComputedStyle(node, pseudo);
+      const luminance = rgb =>
+        rgb
+          .match(/\d+/g)
+          .slice(0, 3)
+          .reduce((sum, value, i) => {
+            const v = Number(value) / 255;
+            return sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+          }, 0);
+      const bg = getComputedStyle(parent).backgroundColor;
+      const a = luminance(style.color),
+        b = luminance(bg);
+      return {
+        color: style.color,
+        bg,
+        opacity: style.opacity,
+        ratio: (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+      };
+    };
+    const summary = host.querySelector("[data-studio-summary]");
+    const width = host.querySelector('input[placeholder="px"]');
+    const disabled = summary.querySelector("button").cloneNode(true);
+    const status = summary.querySelector("[data-studio-save-state]").cloneNode(true);
+    disabled.disabled = true;
+    summary.append(disabled, status);
+    try {
+      const result = {
+        caption: measure(summary.querySelector("p"), summary),
+        placeholder: measure(width, width, "::placeholder"),
+        disabled: measure(disabled)
+      };
+      for (const key of ["saved", "unsaved", "conflict"]) {
+        status.dataset.studioSaveState = key;
+        result[key] = measure(status);
+      }
+      return result;
+    } finally {
+      disabled.remove();
+      status.remove();
+    }
+  });
+  if (theme === "light") assert.equal(values.caption.color, "rgb(83, 98, 118)");
+  for (const [key, item] of Object.entries(values)) {
+    assert.equal(item.opacity, "1", key);
+    assert.doesNotMatch(item.bg, /rgba/);
+    assert.ok(item.ratio >= 4.5, theme + " " + key + " " + JSON.stringify(item));
+  }
+}
+
 async function checkDesign(page) {
   await page.$eval("#studio-tab-design", el => el.click());
   await page.waitForSelector("[data-studio-design]");
@@ -282,6 +335,7 @@ test(
             await page.goto(base + "/admin?tab=layout&lang=" + lang, { waitUntil: "domcontentloaded" });
             await page.waitForSelector("[data-studio-professional]", { timeout: 30000 });
             await page.evaluate(theme => document.documentElement.setAttribute("data-bs-theme", theme), theme);
+            await checkStudioContrast(page, theme);
             assert.equal(await page.$eval('[data-studio-mode="rich"]', el => el.textContent), "CKEditor");
             assert.equal(await page.$$eval("[data-appearance-studio] .modal", elements => elements.length), 0);
             await page.$eval("[data-studio-source]", el => {

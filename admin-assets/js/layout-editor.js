@@ -75,7 +75,7 @@
       savedAt = "",
       selected = null,
       canvas = false;
-    const status = el("span", "", "badge badge-light-info"),
+    const status = el("span", "", "badge text-wrap text-start"),
       content = el("div"),
       history = el("div"),
       preview = el("div", "", "mt-6 overflow-auto");
@@ -140,6 +140,7 @@
     source.style.tabSize = "2";
     source.dataset.studioSource = "1";
     const dirtyStatus = () => {
+      status.dataset.studioSaveState = conflict ? "conflict" : dirty ? "unsaved" : "saved";
       if (conflict) {
         status.textContent = App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving");
         return;
@@ -531,7 +532,10 @@
       }
     }
     const header = el("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-4 mb-5");
+    header.dataset.studioSummary = "1";
+    header.classList.add("rounded", "p-4");
     const title = el("div");
+    title.classList.add("flex-grow-1", "min-w-0");
     title.append(
       el("h2", App.t("frontend.layout_editor.website_studio"), "fw-bold fs-2"),
       el(
