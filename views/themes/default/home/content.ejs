@@ -126,6 +126,10 @@
   </div>
 </section>
 
+<% if (typeof studioFrame !== "undefined" && studioFrame) { %>
+<style>.portfolio-home .reveal { opacity: 1; transform: none; }</style>
+<% } else { %>
 <script src="<%=systemData.dynamicConfig.site_url%>/js/home.js" data-page-script="portfolio-home"></script>
+<% } %>
 
 <% } %>

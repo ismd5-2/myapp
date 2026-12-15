@@ -122,6 +122,51 @@ test(
       assert.doesNotMatch(renderedDoc.payload, /\{\{siteName\}\}/);
       assert.match(renderedDoc.payload, /Studio fixture/);
       assert.doesNotMatch(renderedDoc.payload, /data-bs-theme="unsupported"/);
+      const fullDraft = structuredClone(draft);
+      Object.assign(fullDraft.design, { toolbar: false, bodyClass: "studio-home-proof" });
+      fullDraft.header = { enabled: true, mode: "full", html: '<span id="draft-top">Top</span>' };
+      fullDraft.footer = { enabled: true, mode: "full", html: '<span id="draft-end">End</span>' };
+      fullDraft.head = "<script>window.studioHead=true</script>";
+      const homePreview = async (sample, renderMode = "metronic") => {
+        const result = await root.request("/api/admin/layout/preview", "POST", {
+          draft: sample,
+          slot: "all",
+          theme: "dark",
+          renderMode
+        });
+        assert.equal(result.status, 200);
+        const r = await root.request(result.payload.data.url);
+        assert.equal(r.status, 200);
+        return r.payload;
+      };
+      const homeFrame = await homePreview(fullDraft);
+      for (const marker of [
+        'data-bs-theme="dark"',
+        "data-studio-full-preview",
+        'id="kt_app_wrapper"',
+        'id="kt_app_content_container"',
+        "data-custom-homepage",
+        'id="draft-top"',
+        'id="draft-end"',
+        "studio-home-proof",
+        "/css/home.css",
+        colorStyle
+      ])
+        assert.ok(homeFrame.includes(marker), marker);
+      assert.doesNotMatch(
+        homeFrame,
+        /<script\b|csrf-token|app-navbar|Studio Admin|custom\/custom\.css|\/socket\.io\//i
+      );
+      assert.match(homeFrame, /href="\/auth\/login"/);
+      const defaultFrame = await homePreview(layout.defaults());
+      assert.match(defaultFrame, /id="kt_app_header_container"/);
+      assert.match(defaultFrame, /portfolio-hero/);
+      assert.match(defaultFrame, /portfolio-footer/);
+      assert.doesNotMatch(defaultFrame, /<script\b|csrf-token/i);
+      const quickFrame = await homePreview(fullDraft, "quick");
+      assert.match(quickFrame, /id="appearance-preview-content"/);
+      assert.doesNotMatch(quickFrame, /id="kt_app_wrapper"/);
+      assert.equal((await layout.get()).revision, state.revision);
       const authDraft = structuredClone(state.draft);
       authDraft.homepage = layout.defaults().homepage;
       authDraft.systemPages.login.enabled = true;

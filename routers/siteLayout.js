@@ -71,6 +71,11 @@ router.post("/preview", async (req, res) => {
     if (req.body.runScripts === true && !permissions.can(req.user, "layout.code"))
       throw new AppError(403, "errors.forbidden");
   }
+  const metronic =
+    req.body.slot === "all" &&
+    req.body.renderMode === "metronic" &&
+    req.body.runScripts !== true &&
+    req.body.edit !== true;
   const key = String(req.authSessionId);
   for (const [id, item] of previews) if (item.expires < Date.now()) previews.delete(id);
   const theme = ["light", "dark"].includes(req.body.theme) ? req.body.theme : null;
@@ -86,6 +91,8 @@ router.post("/preview", async (req, res) => {
     throw new AppError(409, "layout.version_missing");
   const token = crypto.randomUUID();
   previews.set(key, {
+    metronic,
+    lang: req.lang === "en" ? "en" : "vi",
     theme,
     client,
     sequence,
@@ -99,7 +106,7 @@ router.post("/preview", async (req, res) => {
   });
   res.apiSuccess({
     draft,
-    sections: layout.resolve(draft, { user: req.user }),
+    sections: layout.resolve(draft, { user: metronic ? null : req.user }),
     url: "/api/admin/layout/preview-document/" + token
   });
 });
@@ -119,7 +126,7 @@ router.get("/preview-document/:token", async (req, res) => {
     "img-src " + base + " data: blob: " + (extras.img || []).join(" "),
     "font-src " + base + " data: https://fonts.gstatic.com " + (extras.font || []).join(" "),
     "media-src " + base + " data: blob: " + (extras.media || []).join(" "),
-    "frame-src " + (extras.frame || ["'none'"]).join(" "),
+    "frame-src " + (item.metronic ? "'none'" : (extras.frame || ["'none'"]).join(" ")),
     "connect-src " + (scripts && !systemPreview ? [base, ...(extras.connect || [])].join(" ") : "'none'"),
     "script-src " +
       (scripts
@@ -131,6 +138,10 @@ router.get("/preview-document/:token", async (req, res) => {
     "form-action 'none'"
   ];
   res.set({ "Content-Security-Policy": policy.join("; "), "X-Frame-Options": "SAMEORIGIN" });
+  if (item.metronic) {
+    const html = await require("../services/studioPreview").render(item);
+    return res.type("html").send(html);
+  }
   if (String(item.slot).startsWith("system:")) {
     const key = item.slot.slice(7);
     const pages = require("../services/systemPageAppearance");

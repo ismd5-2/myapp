@@ -53,3 +53,9 @@ Primary, background and text colors accept an empty value or 3, 4, 6 or 8 hexade
 For a UI rollback, keep the server color expansion so that existing short colors continue to render. No bulk rewrite is required.
 
 The editor uses separate foreground and background colors for saved, unsaved and conflicting drafts. The text still identifies the state. The browser matrix checks the computed contrast of all three badges, the caption, placeholder and disabled button in both modes. Draft colors apply inside the preview only.
+
+## Full-page preview (Studio 07)
+
+Preview entire page opens the actual home template in a passive guest frame. It uses the draft design, HTML sections and CSS. Disabled sections fall back to the existing public template. The frame omits application scripts, provider integrations, the page loader, tokens, published custom assets and active embeds. It uses the draft’s inline head styles only. The body is inert and the frame cannot submit forms. Preview is private to the requesting session and expires after five minutes.
+
+Select Quick page preview to compare the previous compact view. Section editing and the explicit JavaScript sandbox continue to use that renderer. To roll back the full frame, use quick mode and remove the metronic render option from the client. No saved draft or website content needs conversion.

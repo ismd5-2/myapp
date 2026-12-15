@@ -3489,6 +3489,7 @@
       "version_note_optional": "Version note (optional)",
       "appearance_published": "Appearance published.",
       "save_draft": "Save draft",
+      "quick_preview": "Quick page preview (without the Metronic layout)",
       "preview_entire_page": "Preview entire page",
       "export_json": "Export JSON",
       "import_json": "Import JSON",

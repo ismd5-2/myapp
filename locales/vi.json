@@ -3489,6 +3489,7 @@
       "version_note_optional": "Ghi chú phiên bản (có thể để trống)",
       "appearance_published": "Đã xuất bản giao diện.",
       "save_draft": "Lưu nháp",
+      "quick_preview": "Xem nhanh toàn trang (không có khung Metronic)",
       "preview_entire_page": "Xem trước toàn trang",
       "export_json": "Xuất cấu hình JSON",
       "import_json": "Nhập cấu hình JSON",

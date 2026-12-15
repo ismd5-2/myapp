@@ -118,13 +118,14 @@ jobs:
             test/integration/document-studio-mongo.test.js test/browser/document-studio.browser.test.js \
             test/unit/email-layout.test.js test/unit/error-pages-ep3.test.js
       - name: Studio design and draft browser acceptance on the integration branch
-        if: github.base_ref == 'codex/studio-batch-29f13dc3' && startsWith(github.head_ref, 'codex/studio-06-')
+        if: github.base_ref == 'codex/studio-batch-29f13dc3' && (startsWith(github.head_ref, 'codex/studio-06-') || startsWith(github.head_ref, 'codex/studio-07-') || startsWith(github.head_ref, 'codex/studio-08-'))
         run: |
           set -euo pipefail
           export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
           export CHROME_PATH="$PASSKEY_BROWSER_BIN"
           node --require ./test/helpers/env.js --test --test-concurrency=1 \
             test/unit/files-layout-roles.test.js test/unit/admin-editor-policy.test.js \
+            test/unit/frontend-i18n.test.js test/unit/page-i18n.test.js \
             test/unit/studio-legal-pages.test.js test/unit/site-settings.test.js \
             test/unit/theme-system-mode.test.js test/unit/home-page.test.js \
             test/browser/studio.test.js test/integration/core-studio-mongo.test.js

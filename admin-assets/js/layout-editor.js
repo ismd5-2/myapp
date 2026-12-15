@@ -102,6 +102,9 @@
     };
     const runScripts = el("input", "", "form-check-input");
     runScripts.type = "checkbox";
+    const quick = el("input", "", "form-check-input");
+    quick.type = "checkbox";
+    quick.dataset.studioQuick = "1";
     const previewClient = crypto.randomUUID();
     let previewNumber = 0,
       displayedTheme = "light",
@@ -118,6 +121,7 @@
       vi,
       pro?.previewMode(),
       displayedTheme,
+      quick.checked,
       runScripts.checked
     ]);
     function previewChanged() {
@@ -127,6 +131,7 @@
       frame.dataset.studioStale = "true";
       host.querySelector("[data-studio-audit]")?.remove();
     }
+    quick.onchange = previewChanged;
     runScripts.onchange = previewChanged;
     const navigation = el("nav", "", "nav nav-tabs gap-2 flex-nowrap overflow-auto text-nowrap mb-5");
     navigation.setAttribute("role", "tablist");
@@ -439,7 +444,8 @@
       previewChanged();
       const scripts = !edit && !forceSafe && !target.startsWith("legal:") && runScripts.checked;
       const ticket = tracker.begin();
-      const options = { slot: target, edit, runScripts: scripts, theme: pro.previewTheme() };
+      const renderMode = target === "all" && !edit && !scripts && !quick.checked ? "metronic" : "quick";
+      const options = { slot: target, edit, runScripts: scripts, theme: pro.previewTheme(), renderMode };
       lastPreview = options;
       let result;
       try {
@@ -479,7 +485,9 @@
           if (disposed || !host.isConnected || frame !== next || !tracker.current(ticket)) return finish(false);
           const doc = next.contentDocument;
           if (!scripts && doc?.URL !== next.src) return;
-          const root = doc?.querySelector("#appearance-preview-content");
+          const root = doc?.querySelector(
+            renderMode === "metronic" ? "body[data-studio-full-preview]" : "#appearance-preview-content"
+          );
           if (!scripts && !root && !target.startsWith("system:")) {
             reject(new Error(App.t("studio_pro.preview_required")));
             return finish(false);
@@ -514,7 +522,9 @@
         if (!(await showPreview(canvas && isHtml(), true, target))) return null;
       }
       const doc = frame.contentDocument;
-      return target.startsWith("system:") ? doc?.body : doc?.querySelector("#appearance-preview-content");
+      return target.startsWith("system:") || lastPreview?.renderMode === "metronic"
+        ? doc?.body
+        : doc?.querySelector("#appearance-preview-content");
     }
     function changePreviewTheme(theme) {
       const previous = lastPreview,
@@ -716,7 +726,9 @@
       runScripts,
       el("span", App.t("frontend.layout_editor.run_javascript_in_preview"), "form-check-label")
     );
-    previewControls.append(scriptLabel);
+    const quickLabel = el("label", "", "form-check");
+    quickLabel.append(quick, el("span", App.t("frontend.layout_editor.quick_preview"), "form-check-label"));
+    previewControls.append(quickLabel, scriptLabel);
     host.append(previewControls, preview, history);
     function render() {
       previewChanged();

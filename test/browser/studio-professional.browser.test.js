@@ -28,6 +28,81 @@ async function loadedPreview(page, response, sandbox) {
   return page.waitForFrame(frame => frame.url() === url);
 }
 
+async function checkHomeFrame(browser, cookies, base, admin, livePage) {
+  require("../../middleware/rateLimit").reset();
+  const fixture = await layout.get();
+  const draft = layout.defaults();
+  Object.assign(draft.design, { bodyClass: "studio-lab-example", width: "950px", primary: "#1478bd" });
+  for (const key of ["header", "footer", "homepage"]) {
+    draft[key] = { enabled: true, mode: "full", html: '<div id="proof-' + key + '">' + key + "</div>" };
+  }
+  draft.css = "#proof-homepage {height:52px;background-color:rgb(21, 54, 72)}";
+  draft.js = "document.body.dataset.studioLiveScript='yes'";
+  const editor = await browser.createBrowserContext();
+  try {
+    await editor.setCookie(...cookies);
+    const page = await editor.newPage();
+    await page.goto(base + "/admin?tab=layout", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("[data-studio-professional]");
+    const preview = await page.evaluate(async draft => {
+      const result = await App.request("/api/admin/layout/preview", {
+        method: "POST",
+        body: { draft, slot: "all", renderMode: "metronic", theme: "light" }
+      });
+      return result.data.url;
+    }, draft);
+    const response = await page.goto(base + preview, { waitUntil: "load" });
+    assert.equal(response.status(), 200);
+    assert.match(response.headers()["content-security-policy"], /form-action 'none'/);
+    assert.match(response.headers()["content-security-policy"], /script-src 'none'/);
+    assert.equal(await page.evaluate(() => document.body.inert), true);
+    assert.equal(await page.evaluate(() => document.body.dataset.studioLiveScript), undefined);
+    assert.equal(await page.$('script[src],meta[name=csrf-token],link[href*="/custom/custom.css"]'), null);
+    assert.deepEqual((await layout.get()).published, fixture.published);
+    const saved = await layout.mutate({ revision: fixture.revision, draft }, admin._id, "save");
+    await layout.mutate({ revision: saved.revision, note: "Studio lab home frame comparison" }, admin._id, "publish");
+    await livePage.goto(base + "/", { waitUntil: "load" });
+    await livePage.waitForFunction(() => document.body.dataset.studioLiveScript === "yes");
+    const measure = async () => {
+      await document.fonts.ready;
+      const main = document.querySelector("#kt_app_content_container [data-custom-homepage] #proof-homepage");
+      return {
+        custom: document.body.classList.contains("studio-lab-example"),
+        header: !!document.querySelector("#kt_app_header #proof-header"),
+        footer: !!document.querySelector("footer.app-footer #proof-footer"),
+        toolbar: !!document.querySelector("#kt_app_header .app-navbar"),
+        homeSheet: !!document.querySelector('[data-page-style="portfolio-home"]').sheet,
+        mobileSheet: !!document.querySelector('[data-app-core-style="mobile-shell"]').sheet,
+        color: getComputedStyle(main).backgroundColor,
+        primary: getComputedStyle(document.documentElement).getPropertyValue("--bs-primary").trim(),
+        height: main.offsetHeight,
+        width: main.offsetWidth
+      };
+    };
+    for (const width of [390, 1280]) {
+      for (const tab of [page, livePage]) await tab.setViewport({ width, height: 840 });
+      const previewData = await page.evaluate(measure);
+      const liveData = await livePage.evaluate(measure);
+      assert.ok(previewData.width > 0);
+      assert.deepEqual(previewData, {
+        custom: true,
+        header: true,
+        footer: true,
+        toolbar: true,
+        homeSheet: true,
+        mobileSheet: true,
+        color: "rgb(21, 54, 72)",
+        primary: "#1478bd",
+        height: 52,
+        width: previewData.width
+      });
+      assert.deepEqual(previewData, liveData);
+    }
+  } finally {
+    await editor.close();
+  }
+}
+
 async function checkStudioContrast(page, theme) {
   await page.waitForFunction(() => Boolean(document.querySelector("link[data-studio-pro-css]")?.sheet));
   const values = await page.$eval("[data-appearance-studio]", host => {
@@ -128,6 +203,8 @@ async function checkPreviewRefresh(page) {
   });
   const preview = await loadedPreview(page, await response, "allow-same-origin");
   assert.equal(await preview.evaluate(() => document.documentElement.dataset.bsTheme), "dark");
+  assert.ok(await preview.$("body[data-studio-full-preview] #kt_app_content_container [data-custom-homepage]"));
+  assert.equal(await preview.evaluate(() => window.__studioUnsafe), undefined);
   assert.equal(await page.$eval(previewSelector, frame => Number(frame.style.zoom)), 0.75);
   await page.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
   const original = await page.$eval("[data-studio-source]", source => {
@@ -595,6 +672,7 @@ test(
         undefined,
         "page code is scoped to login"
       );
+      await checkHomeFrame(browser, cookies, base, admin, livePage);
       await liveContext.close();
       assert.deepEqual(errors, []);
       assert.equal(receipts.length, 12);
