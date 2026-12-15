@@ -3,6 +3,7 @@ const router = require("express").Router();
 const { requireAction } = require("../middleware/adminAction");
 const management = require("../services/mcp/management");
 const inspection = require("../services/mcp/inspection");
+const approvals = require("../services/mcp/approvals");
 const sessions = require("../services/mcp/sessions");
 const oauth = require("../services/mcp/oauth");
 
@@ -12,6 +13,15 @@ router.use((_req, res, next) => {
   res.set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" });
   next();
 });
+router.get("/approvals", async (req, res) => res.apiSuccess(await approvals.list(req)));
+const acceptOnly = handler => (req, res, next) => (req.body?.accept === false ? next() : handler(req, res, next));
+router.post(
+  "/approvals/:id",
+  acceptOnly(requireAction),
+  acceptOnly(require("../middleware/recentAuth")),
+  acceptOnly(require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "task-center-native-action" })),
+  async (req, res) => res.apiSuccess(await approvals.decide(req))
+);
 router.get("/dashboard", async (req, res) => res.apiSuccess(await inspection.dashboard(req)));
 router.get("/", async (req, res) => res.apiSuccess(await management.overview(req)));
 router.put(

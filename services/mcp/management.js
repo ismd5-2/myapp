@@ -50,6 +50,12 @@ const registration = z.discriminatedUnion("tool", [
   z.strictObject({ ...base, tool: z.literal("system_health") }),
   z.strictObject({ ...base, tool: z.literal("task_watchlist"), taskIds: catalog.taskIds }),
   z.strictObject({ ...base, tool: z.literal("system_version") }),
+  z.strictObject({
+    ...base,
+    tool: z.literal("task_retry_request"),
+    taskId: z.string().regex(/^[0-9a-f]{24}$/),
+    alertRequests: z.boolean().default(false)
+  }),
   z.strictObject({ ...base, tool: z.literal("notifyvn_send") })
 ]);
 function parse(schema, input) {
@@ -68,6 +74,7 @@ function view(client, revision) {
     name: client.name,
     redirectUri: client.redirectUri,
     tool: client.tool,
+    alertRequests: client.alertRequests === true,
     scope: catalog.scope(client),
     tools: catalog.names(client),
     durationHours: bundle ? client.durationHours : 8,
@@ -183,9 +190,11 @@ async function register(req) {
   } else if (!catalog.permitted(req.user, data.tool)) throw new AppError(403, "errors.forbidden");
   const origin = access.origin();
   let binding;
-  if (data.tool === "task_status" || data.tool === "task_watchlist") {
+  if (data.alertRequests) access.requireGrant(req.user, "notifications.write");
+  if (["task_status", "task_watchlist", "task_retry_request"].includes(data.tool)) {
     const task = await catalog.selection(req.user, data);
-    if (!task) throw new AppError(404, "mcp.task_unavailable");
+    if (!task || (data.tool === "task_retry_request" && !require("./approvals").eligible(req.user, task.docs[0])))
+      throw new AppError(404, "mcp.task_unavailable");
     binding = task.binding;
   }
   const owner = req.user._id;

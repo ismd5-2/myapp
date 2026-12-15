@@ -49,12 +49,21 @@ const client = new Schema(
     redirectUri: { type: String, required: true, maxlength: 512 },
     tool: {
       type: String,
-      enum: ["task_status", "system_health", "task_watchlist", "system_version", "notifyvn_send", "bundle"],
+      enum: [
+        "task_status",
+        "system_health",
+        "task_watchlist",
+        "system_version",
+        "notifyvn_send",
+        "task_retry_request",
+        "bundle"
+      ],
       required: true
     },
     tools: { type: [String], default: undefined },
     bindings: { type: Map, of: String, select: false },
     durationHours: Number,
+    alertRequests: Boolean,
     allowedIps: { type: [String], default: undefined },
     perHour: Number,
     perDay: Number,
@@ -100,7 +109,26 @@ const flow = new Schema(
 );
 flow.index({ expiresAt: 1 }, { expireAfterSeconds: 0 });
 flow.index({ client: 1, codeHash: 1 });
+const approval = new Schema(
+  {
+    _id: String,
+    owner: { type: id, required: true },
+    client: String,
+    generation: String,
+    revision: String,
+    taskId: id,
+    snapshot: String,
+    state: { type: String, enum: ["pending", "declined", "expired", "running", "done", "unknown", "invalid"] },
+    notified: Boolean,
+    expiresAt: Date,
+    retainUntil: { type: Date, expires: 0 }
+  },
+  options
+);
+approval.index({ owner: 1, createdAt: -1 });
+approval.index({ client: 1, generation: 1 }, { unique: true, partialFilterExpression: { state: "pending" } });
 module.exports = {
+  Approval: mongoose.model("McpApproval", approval),
   Policy: mongoose.model("McpPolicy", policy),
   Client: mongoose.model("McpClient", client),
   Flow: mongoose.model("McpFlow", flow)

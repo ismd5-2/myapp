@@ -81,7 +81,8 @@ test("MCP grants require a source permission and expose no generic tools", () =>
     "cloudflare_zones",
     "dns_list",
     "addon_list",
-    "addon_status"
+    "addon_status",
+    "task_retry_request"
   ];
   assert.deepEqual(Object.keys(catalog.scopes).sort(), known.sort());
   assert.equal(new Set(Object.values(catalog.scopes)).size, known.length);
@@ -335,6 +336,7 @@ test("MCP version describes only the release, including an unknown SHA or editor
     metadata("https://app.example.invalid", true).scopes_supported.sort(),
     [
       "mcp.notifyvn.send",
+      "mcp.tasks.retry.request",
       "mcp.system.health.read",
       "mcp.system.version.read",
       "mcp.tasks.status.read",

@@ -100,10 +100,63 @@ window.mcpWorkspace = context => {
     grid.append(apps, tools);
     host.append(grid);
   }
-  const panels = { traffic };
+  async function approvals(host, current, open) {
+    const { items } = await request("/approvals");
+    if (!current()) return;
+    if (!items.length) {
+      host.append(note("approvalEmpty", "info"));
+      return;
+    }
+    host.append(el("p", t("checkImpact"), "text-gray-700"));
+    for (const item of items) {
+      const card = box("rounded border p-4 mt-4 d-flex flex-column gap-4");
+      const heading = box(row);
+      heading.append(
+        el("h4", item.name, "fs-5 mb-0 " + wrap),
+        el("span", t("status_" + item.state), "badge badge-light-primary " + wrap)
+      );
+      const info = box(row);
+      info.append(
+        line("taskId", item.taskId, true),
+        line("sessionStart", date(item.at)),
+        line("expires", date(item.expiresAt))
+      );
+      card.append(heading, info);
+      if (item.notified === false) card.append(note("alertFailed"));
+      if (item.state === "unknown") card.append(note("outcomeUnknown"));
+      if (item.state === "pending") {
+        const answer = accept =>
+          context.act({
+            confirm: accept ? "confirmRetry" : "confirmReject",
+            secure: accept,
+            success: "decided",
+            perform: async () => {
+              if (!current()) return;
+              try {
+                await request("/approvals/" + encodeURIComponent(item.id), "POST", { accept });
+              } finally {
+                if (current()) await open();
+              }
+            }
+          });
+        const buttons = box("d-flex flex-wrap justify-content-end gap-3");
+        buttons.append(
+          button("decline", "light-danger", () => answer(false)),
+          button("approveOnce", "primary", () => answer(true))
+        );
+        card.append(buttons);
+      }
+      host.append(card);
+    }
+  }
+  const panels = { traffic, approvals };
   function update() {
     const data = snapshot();
-    const keys = ["clients", ...(data.canAudit ? ["traffic"] : [])];
+    const keys = [
+      "clients",
+      ...(data.canAudit ? ["traffic"] : []),
+      ...(data.tools.includes("task_retry_request") ? ["approvals"] : [])
+    ];
     const next = JSON.stringify([keys, data.enabled, data.revision, data.canManage]);
     if (signature === next) return;
     clear();

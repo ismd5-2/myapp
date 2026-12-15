@@ -230,7 +230,7 @@ function control(task, user) {
   };
 }
 
-async function execute(req, task, action, writer) {
+async function execute(req, task, action, writer, beforeRetry) {
   const spec = adapter(task);
   if (!spec || !access.canAct(req.user) || !permissions.can(req.user, spec.grant))
     throw new AppError(403, "errors.forbidden");
@@ -259,6 +259,11 @@ async function execute(req, task, action, writer) {
           // Providers that create a new execution keep the original row terminal.
           // Persist admission before dispatch, including when its outcome may be lost.
           const admitRetry = async () => {
+            if (beforeRetry) {
+              await beforeRetry(current);
+              writer.assertLease();
+              guard.assert();
+            }
             const admitted = await require("../../models/SystemTask").updateOne(
               {
                 _id: current._id,

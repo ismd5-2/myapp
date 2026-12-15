@@ -319,7 +319,16 @@ window.renderMcp = (panel, active) => {
       field.required = false;
       field.parentElement.querySelector("label").classList.remove("required");
     }
+    const alertRow = box("col-12");
+    const alertBox = el("input", "", "form-check-input flex-shrink-0");
+    alertBox.type = "checkbox";
+    alertBox.id = "mcp-alertRequests";
+    const alertLabel = el("label", "", "form-check form-check-custom form-check-solid gap-3");
+    alertLabel.append(alertBox, el("span", t("alertRequests")));
+    alertRow.append(alertLabel);
+    fields.append(alertRow);
     const choose = tool => {
+      alertRow.hidden = tool !== "task_retry_request" || !data.tools.includes("notifyvn_send");
       const many = tool === "bundle";
       bundle.hidden = !many;
       for (const field of bundle.querySelectorAll("input")) field.disabled = !many;
@@ -328,7 +337,7 @@ window.renderMcp = (panel, active) => {
         field.disabled = !many;
       }
       const chosen = many ? selected() : [tool];
-      task.disabled = !chosen.includes("task_status");
+      task.disabled = !chosen.includes("task_status") && tool !== "task_retry_request";
       task.parentElement.hidden = task.disabled;
       task.required = !task.disabled;
       ids.disabled = !chosen.includes("task_watchlist");
@@ -394,6 +403,7 @@ window.renderMcp = (panel, active) => {
       values.redirectUri = values.redirectUri.trim();
       values.perMinute = Number(values.perMinute);
       if (!ids.disabled) values.taskIds = parseIds();
+      if (values.tool === "task_retry_request") values.alertRequests = !alertRow.hidden && alertBox.checked;
       if (values.tool === "bundle") {
         values.tools = selected();
         if (!values.tools.length || values.tools.length > 12) return App.toast(t("readCount"), true);
@@ -427,6 +437,7 @@ window.renderMcp = (panel, active) => {
       line("scope", client.scope, true)
     );
     if (client.taskId) fields.append(line("taskId", client.taskId, true));
+    if (client.alertRequests) fields.append(note("alertRequests", "info"));
     if (client.taskIds?.length) {
       const selected = box("d-flex flex-column gap-1");
       selected.append(el("span", t("taskIds"), "fs-7 fw-semibold text-gray-600"));
@@ -481,6 +492,7 @@ window.renderMcp = (panel, active) => {
     ]);
   }
   function toolArgs(client, name) {
+    if (name === "task_retry_request") return { eventId: "example-1" };
     if (name === "dns_list") return { zoneRef: "0000000000000000" };
     return name === "task_status" ? { taskId: client.taskId } : {};
   }
@@ -631,7 +643,7 @@ window.renderMcp = (panel, active) => {
         pane.append(container);
       }
     }
-    if (data.canManage && !sending) {
+    if (data.canManage && !sending && client.tool !== "task_retry_request") {
       const preview = tab("preview");
       if (canPreview(client)) {
         const result = box("mt-4");
@@ -992,13 +1004,23 @@ window.renderMcp = (panel, active) => {
         line("expires", date(expiresAt))
       );
       const sending = client.tool === "notifyvn_send";
+      const proposing = client.tool === "task_retry_request";
+      if (proposing) card.append(note("task_retry_requestHint"));
       if (sending) card.append(note("notifyvn_sendHint"));
       const background = client.tool === "bundle" && client.durationHours !== 8;
       card.append(note(background ? "longWarning" : "loginWarning", background ? "warning" : "info"));
       const decide = accept =>
         act({
           secure: accept,
-          confirm: accept ? (background ? "confirmBackground" : sending ? "confirmSend" : "confirmApprove") : null,
+          confirm: accept
+            ? proposing
+              ? "confirmRequests"
+              : background
+                ? "confirmBackground"
+                : sending
+                  ? "confirmSend"
+                  : "confirmApprove"
+            : null,
           perform: async () => {
             const { redirect } = await request("/consent/decide", "POST", {
               request: handle,
@@ -1022,7 +1044,7 @@ window.renderMcp = (panel, active) => {
       const actions = box("d-flex flex-wrap gap-3");
       actions.append(
         button("decline", "light-danger", () => decide(false)),
-        button(sending ? "approveSend" : "approve", "primary", () => decide(true))
+        button(proposing ? "allowRequests" : sending ? "approveSend" : "approve", "primary", () => decide(true))
       );
       card.append(actions);
       review.replaceChildren(card);

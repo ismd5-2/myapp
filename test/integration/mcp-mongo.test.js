@@ -52,899 +52,1014 @@ function rpc(endpoint, token, method, params = {}, headers = {}) {
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params })
   });
 }
-test(
-  "MCP enforces device-bound consent, per-task grants, read-only tools, rotation and redacted audit",
-  {
-    timeout: 90000,
-    skip: process.env.MONGO_URI !== "mongodb://127.0.0.1:27017/app_ci" && "requires disposable app_ci MongoDB"
-  },
-  async t => {
-    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_mcp" });
-    await mongoose.connection.dropDatabase();
-    globalThis.configs = Object.freeze({
-      setup_completed: true,
-      analytics_enabled: false,
-      single_login_session: false
-    });
-    const server = createApp().listen(0, "127.0.0.1");
-    services.realtime.init(server);
-    const sockets = [];
-    try {
-      await new Promise(resolve => server.once("listening", resolve));
-      await Promise.all([Registration.init(), Policy.init(), Flow.init()]);
-      const base = "http://127.0.0.1:" + server.address().port;
-      globalThis.configs = Object.freeze({ ...globalThis.configs, site_url: base });
-      const endpoint = base + "/mcp";
-      const anonymous = await rpc(endpoint, "invalid", "tools/list");
-      assert.equal(anonymous.status, 401);
-      assert.ok(anonymous.headers.get("www-authenticate").includes(base + oauth.metadataPath));
-      const metadata = await (await fetch(base + oauth.metadataPath)).json();
-      assert.equal(metadata.resource, endpoint);
-      const issuer = await (await fetch(base + oauth.authorizationPath)).json();
-      assert.deepEqual(issuer.code_challenge_methods_supported, ["S256"]);
-      assert.equal(issuer.issuer, base);
-      assert.equal((await fetch(endpoint)).status, 405);
-      assert.equal(
-        (await rpc(endpoint, secret(), "tools/list", {}, { origin: "https://foreign.invalid" })).status,
-        403
-      );
-      assert.equal(
-        (
-          await fetch(endpoint, {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ a: "x".repeat(16500) })
-          })
-        ).status,
-        413
-      );
-
-      const roles = {
-        owner: ["mcp.write", "tasks.read", "jobs.read"],
-        reader: ["mcp.read"],
-        operator: ["secrets.write", "mcp.write", "system.write", "notifications.write", "audit.read"],
-        none: []
-      };
-      const people = {};
-      for (const [username, grants] of Object.entries(roles)) {
-        const user = await User.create({
-          name: username,
-          username: "mcp_" + username,
-          email: username + "@example.invalid",
-          passwordHash: "unused",
-          permissions: { admin: grants },
-          settings: { loginAlerts: false }
-        });
-        const { token } = await services.auth.createSession(user, { ip: "127.0.0.1", get: () => "MCP test" });
-        const { request } = await httpClient(base, token);
-        people[username] = { user, token, call: (path = "", method, body) => request(admin + path, method, body) };
-      }
-      const { owner, reader, operator, none } = people;
-      assert.equal((await none.call()).status, 403);
-      assert.equal((await reader.call()).payload.data.canManage, false);
-      assert.equal((await reader.call("/clients", "POST", {})).status, 403);
-      const {
-        payload: { data: initial }
-      } = await operator.call();
-      assert.equal(initial.enabled, false);
-      assert.equal(initial.endpoint, endpoint);
-      const enable = { enabled: true, revision: initial.revision };
-      assert.equal((await operator.call("/policy", "PUT", enable)).status, 403);
-      for (const p of [owner, operator]) await approve(p.token);
-      assert.equal((await owner.call("/policy", "PUT", enable)).status, 403);
-      const socket = await socketClient(base, reader.token, services.realtime);
-      sockets.push(socket);
-      assert.equal((await operator.call("/policy", "PUT", enable)).status, 200);
-      await until(() => socket.events.some(([event]) => event === "mcp:changed"));
-      assert.equal((await operator.call("/policy", "PUT", enable)).status, 409);
-      const id = otherId();
-      const task = await Task.create({
-        actor: owner.user._id,
-        category: "application",
-        kind: "core.job",
-        source: "core-job",
-        sourceNamespace: "core-job",
-        sourceId: id,
-        resourceType: "core-job",
-        resourceId: id,
-        title: "PRIVATE_TASK_TITLE",
-        errorMessage: "PRIVATE_TASK_ERROR",
-        metadata: { email: "sensitive@example.invalid" },
-        status: "running",
-        progress: 60,
-        progressMode: "determinate",
-        isTerminal: false,
-        stale: false
+for (const platform of [false, true])
+  test(
+    platform
+      ? "MCP platform from registered client to source services"
+      : "MCP enforces device-bound consent, per-task grants, read-only tools, rotation and redacted audit",
+    {
+      timeout: 90000,
+      skip: process.env.MONGO_URI !== "mongodb://127.0.0.1:27017/app_ci" && "requires disposable app_ci MongoDB"
+    },
+    async t => {
+      // Each app fixture has its own database and HTTP limiter lifetime. All
+      // of its requests still share the normal IP, Auth and Mongo quota checks.
+      t.after(() => require("../../middleware/rateLimit").reset());
+      await mongoose.connect(process.env.MONGO_URI, { dbName: platform ? "app_ci_mcp_platform" : "app_ci_mcp" });
+      await mongoose.connection.dropDatabase();
+      globalThis.configs = Object.freeze({
+        setup_completed: true,
+        analytics_enabled: false,
+        single_login_session: false
       });
-      const taskId = String(task._id);
-      const fields = { name, redirectUri: callback, tool: "task_status", taskId };
-      const system = { name, redirectUri: callback, tool: "system_health" };
-      const register = (person, data) => person.call("/clients", "POST", data);
-      assert.equal((await register(owner, { ...fields, taskId: otherId() })).status, 404);
-      assert.equal((await register(owner, system)).status, 403);
-      assert.equal((await register(owner, { ...fields, redirectUri: "http://example.invalid/callback" })).status, 400);
-      const created = await register(owner, fields);
-      assert.equal(created.status, 201);
-      const app = created.payload.data;
-      assert.equal((await operator.call()).payload.data.clients.length, 0);
-      assert.equal((await operator.call("/clients/" + app.id + "/revoke", "POST", {})).status, 404);
-      assert.equal((await owner.call()).payload.data.clients[0].taskId, taskId);
-
-      const authorize = async (client = app, overrides = {}) => {
-        const verifier = secret(),
-          state = secret();
-        const query = {
-          response_type: "code",
-          client_id: client.id,
-          redirect_uri: callback,
-          scope: client.scope,
-          resource: endpoint,
-          code_challenge: createHash("sha256").update(verifier).digest("base64url"),
-          code_challenge_method: "S256",
-          state,
-          ...overrides
-        };
-        const response = await fetch(issuer.authorization_endpoint + "?" + new URLSearchParams(query), {
-          redirect: "manual"
-        });
-        return {
-          verifier,
-          state,
-          request: response.headers.get("location")?.split("#mcp-request=")[1],
-          status: response.status
-        };
-      };
-      assert.equal((await authorize(app, { redirect_uri: "https://other.invalid/" })).status, 400);
-      assert.equal((await authorize(app, { scope: "mcp.system.health.read" })).status, 400);
-      assert.equal((await authorize(app, { resource: base })).status, 400);
-      const decide = (person, request, accept) => person.call("/consent/decide", "POST", { request, accept });
-      const declined = await authorize();
-      assert.equal(declined.status, 303);
-      assert.equal((await decide(operator, declined.request, true)).status, 404);
-      const refusal = await decide(owner, declined.request, false);
-      assert.equal(new URL(refusal.payload.data.redirect).searchParams.get("error"), "access_denied");
-      assert.equal((await decide(owner, declined.request, true)).status, 404);
-
-      async function issue(person = owner, client = app) {
-        const { verifier, state, request } = await authorize(client);
-        const info = await person.call("/consent/inspect", "POST", { request });
-        assert.equal(info.payload.data.client.id, client.id);
-        const approved =
-          client.durationHours !== 8 && client.tool === "bundle"
-            ? await person.call("/consent/decide", "POST", { request, accept: true, background: true })
-            : await decide(person, request, true);
-        assert.equal(approved.status, 200);
-        const dest = new URL(approved.payload.data.redirect);
-        assert.equal(dest.origin + dest.pathname, callback);
-        assert.equal(dest.searchParams.get("state"), state);
-        assert.equal(dest.searchParams.get("iss"), base);
-        const exchange = {
-          grant_type: "authorization_code",
-          code: dest.searchParams.get("code"),
-          client_id: client.id,
-          redirect_uri: callback,
-          code_verifier: verifier,
-          resource: endpoint
-        };
-        assert.equal((await post(issuer.token_endpoint, { ...exchange, code_verifier: secret() })).status, 400);
-        const response = await post(issuer.token_endpoint, exchange);
-        assert.equal(response.status, 200);
-        const data = await response.json();
-        assert.equal(data.expires_in, 300);
-        assert.equal(data.scope, client.scope);
-        return { ...data, exchange };
-      }
-      const cookies = await httpClient(base, owner.token);
-      const ambient = {
-        cookie: Object.entries(cookies.jar)
-          .map(([k, v]) => k + "=" + v)
-          .join("; "),
-        "content-type": "application/json"
-      };
-      assert.equal((await fetch(endpoint, { method: "POST", headers: ambient, body: "{}" })).status, 401);
-      assert.equal(
-        (await fetch(base + admin + "/clients", { method: "POST", headers: ambient, body: JSON.stringify(fields) }))
-          .status,
-        403
-      );
-      // Simulate an existing registration created before pause and per-app limits.
-      await Registration.updateOne({ _id: app.id }, { $unset: { paused: 1, perMinute: 1 } });
-      assert.equal((await owner.call()).payload.data.clients[0].perMinute, 30);
-      const first = await issue();
-      const call = (token, method, params) => rpc(endpoint, token, method, params);
-      await t.test(
-        "Read bundles bind every scope, use explicit background consent and isolate rotating sessions",
-        async () => {
-          const options = {
-            name,
-            redirectUri: callback,
-            tool: "bundle",
-            tools: ["system_health", "system_version", "task_status"],
-            taskId,
-            durationHours: 720,
-            perDay: 6,
-            perHour: 2,
-            allowedIps: ["127.0.0.1"]
-          };
-          for (const bad of [
-            { tools: ["notifyvn_send"] },
-            { tools: ["task_status", "task_status"] },
-            { tools: [] },
-            { durationHours: 16 },
-            { allowedIps: ["invalid"] },
-            { perHour: 0 },
-            { tools: ["system_version"] }
-          ]) {
-            assert.equal((await register(operator, { ...options, ...bad })).status, 400);
-          }
-          assert.equal((await register(owner, { ...options, tools: ["task_status"] })).status, 403);
-          const created = await register(operator, options);
-          assert.equal(created.status, 201);
-          const bundle = created.payload.data;
-          const path = "/clients/" + bundle.id;
-          assert.equal((await authorize(bundle, { scope: "mcp.system.health.read" })).status, 400);
-          const pending = await authorize(bundle, { scope: bundle.scope.split(" ").reverse().join(" ") });
-          assert.equal(pending.status, 303);
-          assert.equal((await decide(operator, pending.request, true)).status, 400);
-          assert.equal((await decide(operator, pending.request, false)).status, 200);
-          const primary = await issue(operator, bundle);
-          const second = await issue(operator, bundle);
-          const list = async () => (await operator.call()).payload.data.clients.find(c => c.id === bundle.id);
-          const live = await list();
-          assert.equal(live.sessions.length, 2);
-          assert.ok(live.sessions.every(s => s.background));
-          assert.doesNotMatch(
-            JSON.stringify(live),
-            /familyKey|bindings|accessHash|refreshHash|codeHash|verificationVersion/
-          );
-          const sdk = await connect(endpoint, primary.access_token);
-          try {
-            assert.deepEqual((await sdk.listTools()).tools.map(t => t.name).sort(), [...options.tools].sort());
-            const result = await sdk.callTool({ name: "task_status", arguments: { taskId } });
-            assert.equal(result.structuredContent.taskId, taskId);
-          } finally {
-            await sdk.close();
-          }
-          assert.equal(
-            (await call(second.access_token, "tools/call", { name: "system_version", arguments: {} })).status,
-            200
-          );
-          assert.equal(
-            (await call(primary.access_token, "tools/call", { name: "system_health", arguments: {} })).status,
-            429
-          );
-          assert.equal((await list()).hourlyUsed, 2);
-          const refresh = token =>
-            post(issuer.token_endpoint, {
-              client_id: bundle.id,
-              resource: endpoint,
-              grant_type: "refresh_token",
-              refresh_token: token
-            });
-          const response = await refresh(primary.refresh_token);
-          assert.equal(response.status, 200);
-          const renewed = await response.json();
-          assert.equal((await call(primary.access_token, "tools/list")).status, 401);
-          assert.equal((await call(renewed.access_token, "tools/list")).status, 200);
-          assert.equal((await refresh(primary.refresh_token)).status, 400);
-          assert.equal((await call(renewed.access_token, "tools/list")).status, 401);
-          assert.equal((await call(second.access_token, "tools/list")).status, 200);
-          const sessionPath = path + "/sessions/" + live.sessions[1].id;
-          assert.equal((await owner.call(sessionPath, "DELETE")).status, 404);
-          assert.equal((await operator.call(sessionPath, "DELETE")).status, 200);
-          assert.equal((await call(second.access_token, "tools/list")).status, 401);
-          const third = await issue(operator, bundle);
-          assert.equal(
-            (await post(issuer.revocation_endpoint, { client_id: bundle.id, token: third.refresh_token })).status,
-            200
-          );
-          assert.equal((await call(third.access_token, "tools/list")).status, 401);
-          const fourth = await issue(operator, bundle);
-          const stored = await Registration.findById(bundle.id).select("+sessions").lean();
-          const grant = stored.sessions[0];
-          // Expiration of the browser login alone does not end a separately
-          // approved background session. A removed device must end it.
-          await Registration.updateOne(
-            { _id: bundle.id },
-            { $set: { "sessions.0.session": new mongoose.Types.ObjectId() } }
-          );
-          assert.equal((await call(fourth.access_token, "tools/list")).status, 200);
-          assert.ok(grant.absoluteUntil.getTime() - grant.issuedAt.getTime() === 720 * 3600000);
-          await Registration.updateOne(
-            { _id: bundle.id },
-            { $set: { "sessions.0.device": new mongoose.Types.ObjectId() } }
-          );
-          assert.equal((await call(fourth.access_token, "tools/list")).status, 403);
-          assert.equal((await refresh(fourth.refresh_token)).status, 400);
-          assert.equal((await operator.call(path, "DELETE")).status, 200);
-        }
-      );
-      await t.test("Scoped operational tools use local projections and never expose underlying text", async t => {
-        const subject = { role: "admin", _id: operator.user._id };
-        const models = require("../../services/mcp/observations").tools;
-        const catalog = require("../../services/mcp/catalog");
-        t.mock.method(require("../../services/backup"), "list", async () => []);
-        t.mock.method(require("../../services/githubRepository"), "current", async () => ({ repositoryId: 33 }));
-        const zone = "a".repeat(32);
-        await require("../../models/CloudflareManagerZone").create({ _id: zone, name: "PRIVATE_ZONE", revision: 1 });
-        const dns = t.mock.method(require("../../services/cloudflareManagerZones"), "records", async id => {
-          assert.equal(id, zone);
-          return { items: [{ type: "TXT", name: "PRIVATE_DOMAIN", content: "PRIVATE_TXT", proxied: false }], total: 1 };
-        });
-        const read = (tool, args = {}) => catalog.read(subject, { tool, owner: subject._id }, args);
-        const { items } = await read("cloudflare_zones");
-        assert.equal(await read("dns_list", { zoneRef: "0".repeat(16) }), null);
-        assert.equal(dns.mock.callCount(), 0);
-        for (const name of Object.keys(models)) {
-          const result = await read(name, name === "dns_list" ? { zoneRef: items[0].ref } : {});
-          assert.ok(result, name);
-          assert.doesNotMatch(
-            JSON.stringify(result),
-            /PRIVATE_|sensitive@|errors?Message|displayName|accessHash|bearer|sourceId|mcpc_/i
-          );
-        }
-        assert.equal(dns.mock.callCount(), 1);
-        const scoped = await register(owner, {
-          name,
-          redirectUri: callback,
-          tool: "bundle",
-          tools: ["task_list", "task_failures", "task_summary"]
-        });
-        assert.equal(scoped.status, 201);
-        const token = await issue(owner, scoped.payload.data);
-        const sdk = await connect(endpoint, token.access_token);
-        try {
-          const tasks = await sdk.callTool({ name: "task_list", arguments: { limit: 3 } });
-          assert.equal(tasks.structuredContent.items[0].taskId, taskId);
-          assert.equal((await sdk.callTool({ name: "task_summary", arguments: {} })).structuredContent.active, 1);
-          assert.equal(
-            (await sdk.callTool({ name: "task_failures", arguments: {} })).structuredContent.items.length,
-            0
-          );
-          assert.doesNotMatch(JSON.stringify(tasks), /PRIVATE_|sensitive@|sourceId|actor|email/);
-        } finally {
-          await sdk.close();
-        }
-        assert.equal((await owner.call("/clients/" + scoped.payload.data.id, "DELETE")).status, 200);
-        assert.equal((await owner.call("/dashboard")).status, 403);
-        const report = (await operator.call("/dashboard")).payload.data;
-        assert.equal(report.hours.length, 24);
-        assert.doesNotMatch(JSON.stringify(report), /PRIVATE_|mcpc_|_id|actor|sourceId/);
-      });
-      await t.test("Watchlist has a fixed set, rejects partial visibility and never grants extra tools", async () => {
-        const extraId = otherId();
-        const companion = await Task.create({
-          ...task.toObject(),
-          _id: otherId(),
-          sourceId: extraId,
-          resourceId: extraId,
-          status: "success",
-          isTerminal: true,
-          progress: 100
-        });
-        const ids = [taskId, String(companion._id)];
-        const template = { name, redirectUri: callback, tool: "task_watchlist", taskIds: ids, perMinute: 4 };
-        for (const taskIds of [
-          [taskId],
-          [taskId, taskId],
-          ids.concat(Array.from({ length: 4 }, otherId)),
-          [taskId, "x"]
-        ])
-          assert.equal((await register(owner, { ...template, taskIds })).status, 400);
-        for (const perMinute of [0, 31, 1.5, "3"])
-          assert.equal((await register(owner, { ...template, perMinute })).status, 400);
-        assert.equal((await register(owner, { ...template, taskIds: [taskId, otherId()] })).status, 404);
-        assert.equal((await register(owner, { ...fields, taskIds: ids })).status, 400);
-        const created = await register(owner, template);
-        assert.equal(created.status, 201);
-        const watch = created.payload.data;
-        assert.deepEqual(watch.taskIds, ids);
-        assert.equal(watch.scope, "mcp.tasks.watchlist.read");
-        const path = "/clients/" + watch.id;
-        assert.equal((await operator.call(path + "/preview", "POST", {})).status, 404);
-        assert.equal((await owner.call(path + "/activity")).status, 403);
-        assert.equal((await operator.call(path + "/activity")).status, 404);
-        assert.equal((await owner.call(path + "/preview", "POST", { taskId: otherId() })).status, 400);
-        const preview = await owner.call(path + "/preview", "POST", {});
-        assert.equal(preview.status, 200);
-        assert.deepEqual(
-          preview.payload.data.result.tasks.map(item => item.taskId),
-          ids
-        );
-        assert.equal(preview.payload.data.result.finished, 1);
-        assert.doesNotMatch(JSON.stringify(preview.payload), /PRIVATE_|sensitive@|accessHash|generation|binding/);
-        assert.equal((await owner.call(path + "/preview", "POST", {})).status, 429);
-        const saved = await Registration.findById(watch.id).select("+grant").lean();
-        assert.equal(saved.grant, undefined);
-        assert.equal(saved.calls, 0);
-        const auth = await issue(owner, watch);
-        const client = await connect(endpoint, auth.access_token);
-        try {
-          const listing = await client.listTools();
-          assert.deepEqual(
-            listing.tools.map(tool => tool.name),
-            ["task_watchlist"]
-          );
-          const output = await client.callTool({ name: watch.tool, arguments: {} });
-          assert.deepEqual(
-            output.structuredContent.tasks.map(item => item.taskId),
-            ids
-          );
-          assert.equal(output.structuredContent.tasks[0].progress, 60);
-          assert.equal(output.structuredContent.finished, 1);
-          assert.doesNotMatch(JSON.stringify(output), /PRIVATE_|sensitive@|sourceId|actor/);
-        } finally {
-          await client.close();
-        }
-        for (const args of [
-          { name: "task_status", arguments: { taskId } },
-          { name: watch.tool, arguments: { taskIds: ids } }
-        ]) {
-          const response = await call(auth.access_token, "tools/call", args);
-          assert.doesNotMatch(await response.text(), /structuredContent|PRIVATE_|sensitive@/);
-        }
-        await Task.updateOne({ _id: companion._id }, { $set: { sourceId: otherId() } });
-        const denied = await call(auth.access_token, "tools/call", { name: watch.tool, arguments: {} });
-        assert.equal(denied.status, 403);
-        assert.doesNotMatch(await denied.text(), /taskId|progress|PRIVATE_/);
-        await Task.updateOne({ _id: companion._id }, { $set: { sourceId: extraId } });
-        assert.equal((await call(auth.access_token, "tools/list")).status, 401);
-        assert.equal((await owner.call(path, "DELETE")).status, 200);
-      });
-
-      await t.test("Version scope, custom quota, redacted audit and pause have independent enforcement", async () => {
-        const cfg = { ...system, tool: "system_version", perMinute: 2 };
-        assert.equal((await register(owner, cfg)).status, 403);
-        const registered = await register(operator, cfg);
-        assert.equal(registered.status, 201);
-        const appVersion = registered.payload.data;
-        const path = "/clients/" + appVersion.id;
-        const current = async () =>
-          (await operator.call()).payload.data.clients.find(client => client.id === appVersion.id);
-        const pause = () => operator.call(path + "/pause", "POST", {});
-        const resume = pauseId => operator.call(path + "/resume", "POST", { pauseId });
-        assert.equal((await owner.call(path + "/pause", "POST", {})).status, 404);
-        assert.equal((await operator.call(path + "/activity")).payload.data.items.length, 0);
-        const auth = await issue(operator, appVersion);
-        const probe = () => call(auth.access_token, "tools/call", { name: "system_version", arguments: {} });
-        const result = await Promise.all([probe(), probe(), probe()]);
-        assert.deepEqual(result.map(r => r.status).sort(), [200, 200, 429]);
-        const version = (await result.find(r => r.ok).json()).result.structuredContent;
-        assert.deepEqual(Object.keys(version).sort(), ["coreVersion", "environment", "releaseSha", "sourceModified"]);
-        assert.equal(version.coreVersion, require("../../package.json").version);
-        const usage = await current();
-        assert.equal(usage.perMinute, 2);
-        assert.equal(usage.used, 2);
-        assert.equal(usage.calls, 2);
-        const activity = await operator.call(path + "/activity");
-        assert.equal(activity.status, 200);
-        assert.equal(activity.payload.data.denied, 1);
-        assert.equal(activity.payload.data.allowed, 2);
-        assert.ok(activity.payload.data.items.some(item => item.reason === "quota"));
-        assert.doesNotMatch(
-          JSON.stringify(activity.payload),
-          /PRIVATE_|requestId|generation|sourceDigest|mcpc_|toolArgs|userAgent|actorSnapshot/
-        );
-        const waiting = await authorize(appVersion);
-        const pending = await authorize(appVersion);
-        const approved = await decide(operator, pending.request, true);
-        assert.equal(approved.status, 200);
-        const code = new URL(approved.payload.data.redirect).searchParams.get("code");
-        assert.equal((await pause()).status, 200);
-        assert.equal((await probe()).status, 401);
-        assert.equal((await call(first.access_token, "tools/list")).status, 200);
-        assert.equal((await authorize(appVersion)).status, 400);
-        assert.equal((await operator.call(path + "/preview", "POST", {})).status, 403);
-        assert.equal((await decide(operator, waiting.request, true)).status, 404);
-        const stopped = await current();
-        assert.equal(stopped.paused, true);
-        assert.equal(stopped.authorizedUntil, null);
-        assert.equal((await resume("f".repeat(64))).status, 409);
-        assert.equal((await resume(stopped.pauseId)).status, 200);
+      const server = createApp().listen(0, "127.0.0.1");
+      services.realtime.init(server);
+      const sockets = [];
+      try {
+        await new Promise(resolve => server.once("listening", resolve));
+        await Promise.all([Registration.init(), Policy.init(), Flow.init()]);
+        const base = "http://127.0.0.1:" + server.address().port;
+        globalThis.configs = Object.freeze({ ...globalThis.configs, site_url: base });
+        const endpoint = base + "/mcp";
+        const anonymous = await rpc(endpoint, "invalid", "tools/list");
+        assert.equal(anonymous.status, 401);
+        assert.ok(anonymous.headers.get("www-authenticate").includes(base + oauth.metadataPath));
+        const metadata = await (await fetch(base + oauth.metadataPath)).json();
+        assert.equal(metadata.resource, endpoint);
+        const issuer = await (await fetch(base + oauth.authorizationPath)).json();
+        assert.deepEqual(issuer.code_challenge_methods_supported, ["S256"]);
+        assert.equal(issuer.issuer, base);
+        assert.equal((await fetch(endpoint)).status, 405);
         assert.equal(
-          (await post(issuer.token_endpoint, { ...auth.exchange, code, code_verifier: pending.verifier })).status,
-          400
+          (await rpc(endpoint, secret(), "tools/list", {}, { origin: "https://foreign.invalid" })).status,
+          403
         );
         assert.equal(
           (
-            await post(issuer.token_endpoint, {
-              grant_type: "refresh_token",
-              client_id: appVersion.id,
-              refresh_token: auth.refresh_token,
-              resource: endpoint
+            await fetch(endpoint, {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ a: "x".repeat(16500) })
             })
           ).status,
+          413
+        );
+
+        const roles = {
+          owner: ["mcp.write", "tasks.read", "jobs.read"],
+          reader: ["mcp.read"],
+          operator: ["secrets.write", "mcp.write", "system.write", "notifications.write", "audit.read"],
+          reviewer: [
+            "mcp.write",
+            "tasks.read",
+            "tasks.actions",
+            "backups.read",
+            "backups.verify",
+            "notifications.write"
+          ],
+          none: []
+        };
+        const people = {};
+        for (const [username, grants] of Object.entries(roles)) {
+          const user = await User.create({
+            name: username,
+            username: "mcp_" + username,
+            email: username + "@example.invalid",
+            passwordHash: "unused",
+            permissions: { admin: grants },
+            settings: { loginAlerts: false }
+          });
+          const { token } = await services.auth.createSession(user, { ip: "127.0.0.1", get: () => "MCP test" });
+          const { request } = await httpClient(base, token);
+          people[username] = { user, token, call: (path = "", method, body) => request(admin + path, method, body) };
+        }
+        const { owner, reader, operator, none } = people;
+        assert.equal((await none.call()).status, 403);
+        assert.equal((await reader.call()).payload.data.canManage, false);
+        assert.equal((await reader.call("/clients", "POST", {})).status, 403);
+        const {
+          payload: { data: initial }
+        } = await operator.call();
+        assert.equal(initial.enabled, false);
+        assert.equal(initial.endpoint, endpoint);
+        const enable = { enabled: true, revision: initial.revision };
+        assert.equal((await operator.call("/policy", "PUT", enable)).status, 403);
+        for (const p of [owner, operator]) await approve(p.token);
+        assert.equal((await owner.call("/policy", "PUT", enable)).status, 403);
+        const socket = await socketClient(base, reader.token, services.realtime);
+        sockets.push(socket);
+        assert.equal((await operator.call("/policy", "PUT", enable)).status, 200);
+        await until(() => socket.events.some(([event]) => event === "mcp:changed"));
+        assert.equal((await operator.call("/policy", "PUT", enable)).status, 409);
+        const id = otherId();
+        const task = await Task.create({
+          actor: owner.user._id,
+          category: "application",
+          kind: "core.job",
+          source: "core-job",
+          sourceNamespace: "core-job",
+          sourceId: id,
+          resourceType: "core-job",
+          resourceId: id,
+          title: "PRIVATE_TASK_TITLE",
+          errorMessage: "PRIVATE_TASK_ERROR",
+          metadata: { email: "sensitive@example.invalid" },
+          status: "running",
+          progress: 60,
+          progressMode: "determinate",
+          isTerminal: false,
+          stale: false
+        });
+        const taskId = String(task._id);
+        const fields = { name, redirectUri: callback, tool: "task_status", taskId };
+        const system = { name, redirectUri: callback, tool: "system_health" };
+        const register = (person, data) => person.call("/clients", "POST", data);
+        assert.equal((await register(owner, { ...fields, taskId: otherId() })).status, 404);
+        assert.equal((await register(owner, system)).status, 403);
+        assert.equal(
+          (await register(owner, { ...fields, redirectUri: "http://example.invalid/callback" })).status,
           400
         );
-        assert.equal((await probe()).status, 401);
-        assert.equal((await pause()).status, 200);
-        assert.equal((await resume(stopped.pauseId)).status, 409);
-        assert.equal((await resume((await current()).pauseId)).status, 200);
-        const restored = await issue(operator, appVersion);
-        assert.equal((await call(restored.access_token, "tools/list")).status, 200);
-        assert.equal(
-          (await call(restored.access_token, "tools/call", { name: appVersion.tool, arguments: {} })).status,
-          429
-        );
-        assert.equal((await operator.call(path, "DELETE")).status, 200);
-      });
-      await t.test(
-        "Preview is owner-only, verifies the source again after audit and fails closed on write errors",
-        async () => {
-          const path = "/clients/" + app.id + "/preview";
-          const preview = () => owner.call(path, "POST", {});
-          assert.equal((await reader.call(path, "POST", {})).status, 403);
-          assert.equal((await operator.call(path, "POST", {})).status, 404);
-          const session = await services.auth.verifySession(owner.token);
-          await Session.updateOne({ _id: session.sessionId }, { $unset: { adminActionAt: 1 } });
-          assert.equal((await preview()).status, 403);
-          await approve(owner.token);
-          const save = audit.record;
-          try {
-            audit.record = async (req, event, options) => {
-              if (event.action === "mcp.preview" && event.metadata.decision === "allow")
-                await Task.updateOne({ _id: task._id }, { $set: { sourceId: otherId() } });
-              return save(req, event, options);
-            };
-            const denied = await preview();
-            assert.equal(denied.status, 403);
-            assert.doesNotMatch(JSON.stringify(denied.payload), /progress|PRIVATE_|sensitive@/);
-          } finally {
-            audit.record = save;
-            await Task.updateOne({ _id: task._id }, { $set: { sourceId: id } });
-          }
-          await Registration.updateOne({ _id: app.id }, { $unset: { lastPreviewAt: 1 } });
-          try {
-            audit.record = async () => {
-              throw new Error("PRIVATE_PREVIEW_WRITE");
-            };
-            const denied = await preview();
-            assert.ok(denied.status >= 500);
-            assert.doesNotMatch(JSON.stringify(denied.payload), /progress|PRIVATE_|sensitive@/);
-          } finally {
-            audit.record = save;
-          }
-          const check = await Registration.findById(app.id).lean();
-          assert.equal(check.calls, 0);
-          assert.equal((await call(first.access_token, "tools/list")).status, 200);
+        const created = await register(owner, fields);
+        assert.equal(created.status, 201);
+        const app = created.payload.data;
+        assert.equal((await operator.call()).payload.data.clients.length, 0);
+        assert.equal((await operator.call("/clients/" + app.id + "/revoke", "POST", {})).status, 404);
+        assert.equal((await owner.call()).payload.data.clients[0].taskId, taskId);
+
+        const authorize = async (client = app, overrides = {}) => {
+          const verifier = secret(),
+            state = secret();
+          const query = {
+            response_type: "code",
+            client_id: client.id,
+            redirect_uri: callback,
+            scope: client.scope,
+            resource: endpoint,
+            code_challenge: createHash("sha256").update(verifier).digest("base64url"),
+            code_challenge_method: "S256",
+            state,
+            ...overrides
+          };
+          const response = await fetch(issuer.authorization_endpoint + "?" + new URLSearchParams(query), {
+            redirect: "manual"
+          });
+          return {
+            verifier,
+            state,
+            request: response.headers.get("location")?.split("#mcp-request=")[1],
+            status: response.status
+          };
+        };
+        assert.equal((await authorize(app, { redirect_uri: "https://other.invalid/" })).status, 400);
+        assert.equal((await authorize(app, { scope: "mcp.system.health.read" })).status, 400);
+        assert.equal((await authorize(app, { resource: base })).status, 400);
+        const decide = (person, request, accept) => person.call("/consent/decide", "POST", { request, accept });
+        const declined = await authorize();
+        assert.equal(declined.status, 303);
+        assert.equal((await decide(operator, declined.request, true)).status, 404);
+        const refusal = await decide(owner, declined.request, false);
+        assert.equal(new URL(refusal.payload.data.redirect).searchParams.get("error"), "access_denied");
+        assert.equal((await decide(owner, declined.request, true)).status, 404);
+
+        async function issue(person = owner, client = app) {
+          const { verifier, state, request } = await authorize(client);
+          const info = await person.call("/consent/inspect", "POST", { request });
+          assert.equal(info.payload.data.client.id, client.id);
+          const approved =
+            client.durationHours !== 8 && client.tool === "bundle"
+              ? await person.call("/consent/decide", "POST", { request, accept: true, background: true })
+              : await decide(person, request, true);
+          assert.equal(approved.status, 200);
+          const dest = new URL(approved.payload.data.redirect);
+          assert.equal(dest.origin + dest.pathname, callback);
+          assert.equal(dest.searchParams.get("state"), state);
+          assert.equal(dest.searchParams.get("iss"), base);
+          const exchange = {
+            grant_type: "authorization_code",
+            code: dest.searchParams.get("code"),
+            client_id: client.id,
+            redirect_uri: callback,
+            code_verifier: verifier,
+            resource: endpoint
+          };
+          assert.equal((await post(issuer.token_endpoint, { ...exchange, code_verifier: secret() })).status, 400);
+          const response = await post(issuer.token_endpoint, exchange);
+          assert.equal(response.status, 200);
+          const data = await response.json();
+          assert.equal(data.expires_in, 300);
+          assert.equal(data.scope, client.scope);
+          return { ...data, exchange };
         }
-      );
-      const sdk = await connect(endpoint, first.access_token);
-      try {
-        const { tools } = await sdk.listTools();
+        const cookies = await httpClient(base, owner.token);
+        const ambient = {
+          cookie: Object.entries(cookies.jar)
+            .map(([k, v]) => k + "=" + v)
+            .join("; "),
+          "content-type": "application/json"
+        };
+        assert.equal((await fetch(endpoint, { method: "POST", headers: ambient, body: "{}" })).status, 401);
+        assert.equal(
+          (await fetch(base + admin + "/clients", { method: "POST", headers: ambient, body: JSON.stringify(fields) }))
+            .status,
+          403
+        );
+        // Simulate an existing registration created before pause and per-app limits.
+        await Registration.updateOne({ _id: app.id }, { $unset: { paused: 1, perMinute: 1 } });
+        assert.equal((await owner.call()).payload.data.clients[0].perMinute, 30);
+        const first = await issue();
+        const call = (token, method, params) => rpc(endpoint, token, method, params);
+        if (platform) {
+          await t.test(
+            "Read bundles bind every scope, use explicit background consent and isolate rotating sessions",
+            async () => {
+              const options = {
+                name,
+                redirectUri: callback,
+                tool: "bundle",
+                tools: ["system_health", "system_version", "task_status"],
+                taskId,
+                durationHours: 720,
+                perDay: 6,
+                perHour: 2,
+                allowedIps: ["127.0.0.1"]
+              };
+              for (const bad of [
+                { tools: ["notifyvn_send"] },
+                { tools: ["task_status", "task_status"] },
+                { tools: [] },
+                { durationHours: 16 },
+                { allowedIps: ["invalid"] },
+                { perHour: 0 },
+                { tools: ["system_version"] }
+              ]) {
+                assert.equal((await register(operator, { ...options, ...bad })).status, 400);
+              }
+              assert.equal((await register(owner, { ...options, tools: ["task_status"] })).status, 403);
+              const created = await register(operator, options);
+              assert.equal(created.status, 201);
+              const bundle = created.payload.data;
+              const path = "/clients/" + bundle.id;
+              assert.equal((await authorize(bundle, { scope: "mcp.system.health.read" })).status, 400);
+              const pending = await authorize(bundle, { scope: bundle.scope.split(" ").reverse().join(" ") });
+              assert.equal(pending.status, 303);
+              assert.equal((await decide(operator, pending.request, true)).status, 400);
+              assert.equal((await decide(operator, pending.request, false)).status, 200);
+              const primary = await issue(operator, bundle);
+              const second = await issue(operator, bundle);
+              const list = async () => (await operator.call()).payload.data.clients.find(c => c.id === bundle.id);
+              const live = await list();
+              assert.equal(live.sessions.length, 2);
+              assert.ok(live.sessions.every(s => s.background));
+              assert.doesNotMatch(
+                JSON.stringify(live),
+                /familyKey|bindings|accessHash|refreshHash|codeHash|verificationVersion/
+              );
+              const sdk = await connect(endpoint, primary.access_token);
+              try {
+                assert.deepEqual((await sdk.listTools()).tools.map(t => t.name).sort(), [...options.tools].sort());
+                const result = await sdk.callTool({ name: "task_status", arguments: { taskId } });
+                assert.equal(result.structuredContent.taskId, taskId);
+              } finally {
+                await sdk.close();
+              }
+              assert.equal(
+                (await call(second.access_token, "tools/call", { name: "system_version", arguments: {} })).status,
+                200
+              );
+              assert.equal(
+                (await call(primary.access_token, "tools/call", { name: "system_health", arguments: {} })).status,
+                429
+              );
+              assert.equal((await list()).hourlyUsed, 2);
+              const refresh = token =>
+                post(issuer.token_endpoint, {
+                  client_id: bundle.id,
+                  resource: endpoint,
+                  grant_type: "refresh_token",
+                  refresh_token: token
+                });
+              const response = await refresh(primary.refresh_token);
+              assert.equal(response.status, 200);
+              const renewed = await response.json();
+              assert.equal((await call(primary.access_token, "tools/list")).status, 401);
+              assert.equal((await call(renewed.access_token, "tools/list")).status, 200);
+              assert.equal((await refresh(primary.refresh_token)).status, 400);
+              assert.equal((await call(renewed.access_token, "tools/list")).status, 401);
+              assert.equal((await call(second.access_token, "tools/list")).status, 200);
+              const sessionPath = path + "/sessions/" + live.sessions[1].id;
+              assert.equal((await owner.call(sessionPath, "DELETE")).status, 404);
+              assert.equal((await operator.call(sessionPath, "DELETE")).status, 200);
+              assert.equal((await call(second.access_token, "tools/list")).status, 401);
+              const third = await issue(operator, bundle);
+              assert.equal(
+                (await post(issuer.revocation_endpoint, { client_id: bundle.id, token: third.refresh_token })).status,
+                200
+              );
+              assert.equal((await call(third.access_token, "tools/list")).status, 401);
+              const fourth = await issue(operator, bundle);
+              const stored = await Registration.findById(bundle.id).select("+sessions").lean();
+              const grant = stored.sessions[0];
+              // Expiration of the browser login alone does not end a separately
+              // approved background session. A removed device must end it.
+              await Registration.updateOne(
+                { _id: bundle.id },
+                { $set: { "sessions.0.session": new mongoose.Types.ObjectId() } }
+              );
+              assert.equal((await call(fourth.access_token, "tools/list")).status, 200);
+              assert.ok(grant.absoluteUntil.getTime() - grant.issuedAt.getTime() === 720 * 3600000);
+              await Registration.updateOne(
+                { _id: bundle.id },
+                { $set: { "sessions.0.device": new mongoose.Types.ObjectId() } }
+              );
+              assert.equal((await call(fourth.access_token, "tools/list")).status, 403);
+              assert.equal((await refresh(fourth.refresh_token)).status, 400);
+              assert.equal((await operator.call(path, "DELETE")).status, 200);
+            }
+          );
+          await t.test("Scoped operational tools use local projections and never expose underlying text", async t => {
+            const subject = { role: "admin", _id: operator.user._id };
+            const models = require("../../services/mcp/observations").tools;
+            const catalog = require("../../services/mcp/catalog");
+            t.mock.method(require("../../services/backup"), "list", async () => []);
+            t.mock.method(require("../../services/githubRepository"), "current", async () => ({ repositoryId: 33 }));
+            const zone = "a".repeat(32);
+            await require("../../models/CloudflareManagerZone").create({
+              _id: zone,
+              name: "PRIVATE_ZONE",
+              revision: 1
+            });
+            const dns = t.mock.method(require("../../services/cloudflareManagerZones"), "records", async id => {
+              assert.equal(id, zone);
+              return {
+                items: [{ type: "TXT", name: "PRIVATE_DOMAIN", content: "PRIVATE_TXT", proxied: false }],
+                total: 1
+              };
+            });
+            const read = (tool, args = {}) => catalog.read(subject, { tool, owner: subject._id }, args);
+            const { items } = await read("cloudflare_zones");
+            assert.equal(await read("dns_list", { zoneRef: "0".repeat(16) }), null);
+            assert.equal(dns.mock.callCount(), 0);
+            for (const name of Object.keys(models)) {
+              const result = await read(name, name === "dns_list" ? { zoneRef: items[0].ref } : {});
+              assert.ok(result, name);
+              assert.doesNotMatch(
+                JSON.stringify(result),
+                /PRIVATE_|sensitive@|errors?Message|displayName|accessHash|bearer|sourceId|mcpc_/i
+              );
+            }
+            assert.equal(dns.mock.callCount(), 1);
+            const scoped = await register(owner, {
+              name,
+              redirectUri: callback,
+              tool: "bundle",
+              tools: ["task_list", "task_failures", "task_summary"]
+            });
+            assert.equal(scoped.status, 201);
+            const token = await issue(owner, scoped.payload.data);
+            const sdk = await connect(endpoint, token.access_token);
+            try {
+              const tasks = await sdk.callTool({ name: "task_list", arguments: { limit: 3 } });
+              assert.equal(tasks.structuredContent.items[0].taskId, taskId);
+              assert.equal((await sdk.callTool({ name: "task_summary", arguments: {} })).structuredContent.active, 1);
+              assert.equal(
+                (await sdk.callTool({ name: "task_failures", arguments: {} })).structuredContent.items.length,
+                0
+              );
+              assert.doesNotMatch(JSON.stringify(tasks), /PRIVATE_|sensitive@|sourceId|actor|email/);
+            } finally {
+              await sdk.close();
+            }
+            assert.equal((await owner.call("/clients/" + scoped.payload.data.id, "DELETE")).status, 200);
+            assert.equal((await owner.call("/dashboard")).status, 403);
+            const report = (await operator.call("/dashboard")).payload.data;
+            assert.equal(report.hours.length, 24);
+            assert.doesNotMatch(JSON.stringify(report), /PRIVATE_|mcpc_|_id|actor|sourceId/);
+          });
+          await t.test("Only fresh owner approval can retry one unchanged failed backup verification", async t => {
+            const reviewer = people.reviewer;
+            await approve(reviewer.token);
+            const { sessionId } = await services.auth.verifySession(reviewer.token);
+            await Session.updateOne({ _id: sessionId }, { $set: { reauthenticatedAt: new Date() } });
+            const backupId = "2026-12-01T10-30-00-000Z";
+            const verify = t.mock.method(require("../../services/backupVerification"), "verify", async target => {
+              assert.equal(target, backupId);
+            });
+            const notify = t.mock.method(require("../../services/notifyVn"), "send", async id =>
+              assert.equal(String(id), String(reviewer.user._id))
+            );
+            const doc = await Task.create({
+              actor: reviewer.user._id,
+              kind: "backup_verify",
+              sourceNamespace: "system-task",
+              sourceId: otherId(),
+              category: "backup",
+              status: "failed",
+              title: "PRIVATE_VERIFY",
+              isTerminal: true,
+              metadata: { backupId },
+              finishedAt: new Date()
+            });
+            const payload = {
+              name,
+              redirectUri: callback,
+              tool: "task_retry_request",
+              taskId: String(doc._id),
+              alertRequests: true
+            };
+            assert.equal((await register(operator, payload)).status, 403);
+            assert.equal((await register(reviewer, { ...payload, taskId })).status, 404);
+            const registration = await register(reviewer, payload);
+            assert.equal(registration.status, 201);
+            const app = registration.payload.data;
+            const issued = await issue(reviewer, app);
+            const propose = async eventId =>
+              (await (await call(issued.access_token, "tools/call", { name: app.tool, arguments: { eventId } })).json())
+                .result;
+            const first = await propose("evt1");
+            assert.equal(first.structuredContent?.state, "pending");
+            assert.deepEqual((await propose("evt1")).structuredContent, first.structuredContent);
+            assert.equal((await propose("evt2")).isError, true);
+            assert.equal(notify.mock.callCount(), 1);
+            assert.equal(verify.mock.callCount(), 0);
+            const path = "/approvals/" + first.structuredContent.id;
+            assert.equal((await owner.call(path, "POST", { accept: true })).status, 403);
+            assert.equal((await operator.call(path, "POST", { accept: false })).status, 403);
+            const list = await reviewer.call("/approvals");
+            assert.equal(list.payload.data.items.length, 1);
+            assert.doesNotMatch(JSON.stringify(list.payload), /PRIVATE_|snapshot|generation|backupId/);
+            const answers = await Promise.all([1, 2].map(() => reviewer.call(path, "POST", { accept: true })));
+            assert.deepEqual(answers.map(a => a.status).sort(), [200, 409]);
+            assert.equal(verify.mock.callCount(), 1);
+            assert.ok((await Task.findById(doc._id).lean()).nativeRetryAdmittedAt);
+            assert.equal((await reviewer.call(path, "POST", { accept: true })).status, 409);
+            assert.equal((await reviewer.call("/clients/" + app.id, "DELETE")).status, 200);
+            const other = await Task.create({ ...doc.toObject(), _id: otherId(), sourceId: otherId() });
+            const registerAgain = async () => {
+              const result = await register(reviewer, { ...payload, taskId: String(other._id), alertRequests: false });
+              const handle = await issue(reviewer, result.payload.data);
+              const proposed = await (
+                await call(handle.access_token, "tools/call", { name: app.tool, arguments: { eventId: "retry-claim" } })
+              ).json();
+              return proposed.result.structuredContent.id;
+            };
+            const changed = await registerAgain();
+            await Task.updateOne({ _id: other._id }, { $inc: { version: 1 } });
+            assert.equal((await reviewer.call("/approvals/" + changed, "POST", { accept: true })).status, 409);
+            const expired = await registerAgain();
+            await require("../../models/Mcp").Approval.updateOne(
+              { _id: expired },
+              { $set: { expiresAt: new Date(0) } }
+            );
+            assert.equal((await reviewer.call("/approvals/" + expired, "POST", { accept: true })).status, 409);
+            const reject = await registerAgain();
+            assert.equal((await reviewer.call("/approvals/" + reject, "POST", { accept: false })).status, 200);
+            assert.equal((await reviewer.call("/approvals/" + reject, "POST", { accept: true })).status, 409);
+            assert.equal(verify.mock.callCount(), 1);
+            assert.equal(notify.mock.callCount(), 1);
+          });
+          return;
+        }
+        await t.test("Watchlist has a fixed set, rejects partial visibility and never grants extra tools", async () => {
+          const extraId = otherId();
+          const companion = await Task.create({
+            ...task.toObject(),
+            _id: otherId(),
+            sourceId: extraId,
+            resourceId: extraId,
+            status: "success",
+            isTerminal: true,
+            progress: 100
+          });
+          const ids = [taskId, String(companion._id)];
+          const template = { name, redirectUri: callback, tool: "task_watchlist", taskIds: ids, perMinute: 4 };
+          for (const taskIds of [
+            [taskId],
+            [taskId, taskId],
+            ids.concat(Array.from({ length: 4 }, otherId)),
+            [taskId, "x"]
+          ])
+            assert.equal((await register(owner, { ...template, taskIds })).status, 400);
+          for (const perMinute of [0, 31, 1.5, "3"])
+            assert.equal((await register(owner, { ...template, perMinute })).status, 400);
+          assert.equal((await register(owner, { ...template, taskIds: [taskId, otherId()] })).status, 404);
+          assert.equal((await register(owner, { ...fields, taskIds: ids })).status, 400);
+          const created = await register(owner, template);
+          assert.equal(created.status, 201);
+          const watch = created.payload.data;
+          assert.deepEqual(watch.taskIds, ids);
+          assert.equal(watch.scope, "mcp.tasks.watchlist.read");
+          const path = "/clients/" + watch.id;
+          assert.equal((await operator.call(path + "/preview", "POST", {})).status, 404);
+          assert.equal((await owner.call(path + "/activity")).status, 403);
+          assert.equal((await operator.call(path + "/activity")).status, 404);
+          assert.equal((await owner.call(path + "/preview", "POST", { taskId: otherId() })).status, 400);
+          const preview = await owner.call(path + "/preview", "POST", {});
+          assert.equal(preview.status, 200);
+          assert.deepEqual(
+            preview.payload.data.result.tasks.map(item => item.taskId),
+            ids
+          );
+          assert.equal(preview.payload.data.result.finished, 1);
+          assert.doesNotMatch(JSON.stringify(preview.payload), /PRIVATE_|sensitive@|accessHash|generation|binding/);
+          assert.equal((await owner.call(path + "/preview", "POST", {})).status, 429);
+          const saved = await Registration.findById(watch.id).select("+grant").lean();
+          assert.equal(saved.grant, undefined);
+          assert.equal(saved.calls, 0);
+          const auth = await issue(owner, watch);
+          const client = await connect(endpoint, auth.access_token);
+          try {
+            const listing = await client.listTools();
+            assert.deepEqual(
+              listing.tools.map(tool => tool.name),
+              ["task_watchlist"]
+            );
+            const output = await client.callTool({ name: watch.tool, arguments: {} });
+            assert.deepEqual(
+              output.structuredContent.tasks.map(item => item.taskId),
+              ids
+            );
+            assert.equal(output.structuredContent.tasks[0].progress, 60);
+            assert.equal(output.structuredContent.finished, 1);
+            assert.doesNotMatch(JSON.stringify(output), /PRIVATE_|sensitive@|sourceId|actor/);
+          } finally {
+            await client.close();
+          }
+          for (const args of [
+            { name: "task_status", arguments: { taskId } },
+            { name: watch.tool, arguments: { taskIds: ids } }
+          ]) {
+            const response = await call(auth.access_token, "tools/call", args);
+            assert.doesNotMatch(await response.text(), /structuredContent|PRIVATE_|sensitive@/);
+          }
+          await Task.updateOne({ _id: companion._id }, { $set: { sourceId: otherId() } });
+          const denied = await call(auth.access_token, "tools/call", { name: watch.tool, arguments: {} });
+          assert.equal(denied.status, 403);
+          assert.doesNotMatch(await denied.text(), /taskId|progress|PRIVATE_/);
+          await Task.updateOne({ _id: companion._id }, { $set: { sourceId: extraId } });
+          assert.equal((await call(auth.access_token, "tools/list")).status, 401);
+          assert.equal((await owner.call(path, "DELETE")).status, 200);
+        });
+
+        await t.test("Version scope, custom quota, redacted audit and pause have independent enforcement", async () => {
+          const cfg = { ...system, tool: "system_version", perMinute: 2 };
+          assert.equal((await register(owner, cfg)).status, 403);
+          const registered = await register(operator, cfg);
+          assert.equal(registered.status, 201);
+          const appVersion = registered.payload.data;
+          const path = "/clients/" + appVersion.id;
+          const current = async () =>
+            (await operator.call()).payload.data.clients.find(client => client.id === appVersion.id);
+          const pause = () => operator.call(path + "/pause", "POST", {});
+          const resume = pauseId => operator.call(path + "/resume", "POST", { pauseId });
+          assert.equal((await owner.call(path + "/pause", "POST", {})).status, 404);
+          assert.equal((await operator.call(path + "/activity")).payload.data.items.length, 0);
+          const auth = await issue(operator, appVersion);
+          const probe = () => call(auth.access_token, "tools/call", { name: "system_version", arguments: {} });
+          const result = await Promise.all([probe(), probe(), probe()]);
+          assert.deepEqual(result.map(r => r.status).sort(), [200, 200, 429]);
+          const version = (await result.find(r => r.ok).json()).result.structuredContent;
+          assert.deepEqual(Object.keys(version).sort(), ["coreVersion", "environment", "releaseSha", "sourceModified"]);
+          assert.equal(version.coreVersion, require("../../package.json").version);
+          const usage = await current();
+          assert.equal(usage.perMinute, 2);
+          assert.equal(usage.used, 2);
+          assert.equal(usage.calls, 2);
+          const activity = await operator.call(path + "/activity");
+          assert.equal(activity.status, 200);
+          assert.equal(activity.payload.data.denied, 1);
+          assert.equal(activity.payload.data.allowed, 2);
+          assert.ok(activity.payload.data.items.some(item => item.reason === "quota"));
+          assert.doesNotMatch(
+            JSON.stringify(activity.payload),
+            /PRIVATE_|requestId|generation|sourceDigest|mcpc_|toolArgs|userAgent|actorSnapshot/
+          );
+          const waiting = await authorize(appVersion);
+          const pending = await authorize(appVersion);
+          const approved = await decide(operator, pending.request, true);
+          assert.equal(approved.status, 200);
+          const code = new URL(approved.payload.data.redirect).searchParams.get("code");
+          assert.equal((await pause()).status, 200);
+          assert.equal((await probe()).status, 401);
+          assert.equal((await call(first.access_token, "tools/list")).status, 200);
+          assert.equal((await authorize(appVersion)).status, 400);
+          assert.equal((await operator.call(path + "/preview", "POST", {})).status, 403);
+          assert.equal((await decide(operator, waiting.request, true)).status, 404);
+          const stopped = await current();
+          assert.equal(stopped.paused, true);
+          assert.equal(stopped.authorizedUntil, null);
+          assert.equal((await resume("f".repeat(64))).status, 409);
+          assert.equal((await resume(stopped.pauseId)).status, 200);
+          assert.equal(
+            (await post(issuer.token_endpoint, { ...auth.exchange, code, code_verifier: pending.verifier })).status,
+            400
+          );
+          assert.equal(
+            (
+              await post(issuer.token_endpoint, {
+                grant_type: "refresh_token",
+                client_id: appVersion.id,
+                refresh_token: auth.refresh_token,
+                resource: endpoint
+              })
+            ).status,
+            400
+          );
+          assert.equal((await probe()).status, 401);
+          assert.equal((await pause()).status, 200);
+          assert.equal((await resume(stopped.pauseId)).status, 409);
+          assert.equal((await resume((await current()).pauseId)).status, 200);
+          const restored = await issue(operator, appVersion);
+          assert.equal((await call(restored.access_token, "tools/list")).status, 200);
+          assert.equal(
+            (await call(restored.access_token, "tools/call", { name: appVersion.tool, arguments: {} })).status,
+            429
+          );
+          assert.equal((await operator.call(path, "DELETE")).status, 200);
+        });
+        await t.test(
+          "Preview is owner-only, verifies the source again after audit and fails closed on write errors",
+          async () => {
+            const path = "/clients/" + app.id + "/preview";
+            const preview = () => owner.call(path, "POST", {});
+            assert.equal((await reader.call(path, "POST", {})).status, 403);
+            assert.equal((await operator.call(path, "POST", {})).status, 404);
+            const session = await services.auth.verifySession(owner.token);
+            await Session.updateOne({ _id: session.sessionId }, { $unset: { adminActionAt: 1 } });
+            assert.equal((await preview()).status, 403);
+            await approve(owner.token);
+            const save = audit.record;
+            try {
+              audit.record = async (req, event, options) => {
+                if (event.action === "mcp.preview" && event.metadata.decision === "allow")
+                  await Task.updateOne({ _id: task._id }, { $set: { sourceId: otherId() } });
+                return save(req, event, options);
+              };
+              const denied = await preview();
+              assert.equal(denied.status, 403);
+              assert.doesNotMatch(JSON.stringify(denied.payload), /progress|PRIVATE_|sensitive@/);
+            } finally {
+              audit.record = save;
+              await Task.updateOne({ _id: task._id }, { $set: { sourceId: id } });
+            }
+            await Registration.updateOne({ _id: app.id }, { $unset: { lastPreviewAt: 1 } });
+            try {
+              audit.record = async () => {
+                throw new Error("PRIVATE_PREVIEW_WRITE");
+              };
+              const denied = await preview();
+              assert.ok(denied.status >= 500);
+              assert.doesNotMatch(JSON.stringify(denied.payload), /progress|PRIVATE_|sensitive@/);
+            } finally {
+              audit.record = save;
+            }
+            const check = await Registration.findById(app.id).lean();
+            assert.equal(check.calls, 0);
+            assert.equal((await call(first.access_token, "tools/list")).status, 200);
+          }
+        );
+        const sdk = await connect(endpoint, first.access_token);
+        try {
+          const { tools } = await sdk.listTools();
+          assert.deepEqual(
+            tools.map(t => t.name),
+            ["task_status"]
+          );
+          assert.equal(tools[0].annotations.readOnlyHint, true);
+          const output = await sdk.callTool({ name: app.tool, arguments: { taskId } });
+          assert.deepEqual(Object.keys(output.structuredContent).sort(), [
+            "isTerminal",
+            "progress",
+            "stale",
+            "status",
+            "taskId",
+            "updatedAt"
+          ]);
+          assert.equal(output.structuredContent.progress, 60);
+          assert.doesNotMatch(JSON.stringify(output), /PRIVATE_|sensitive@/);
+        } finally {
+          await sdk.close();
+        }
+        const legacyInit = await call(first.access_token, "initialize", {
+          clientInfo: { name: "fixture", version: "1" },
+          capabilities: {},
+          protocolVersion: "2025-11-25"
+        });
+        assert.equal((await legacyInit.json()).result.protocolVersion, "2025-11-25");
+        const legacy = await call(first.access_token, "tools/list");
+        assert.equal(legacy.status, 200);
         assert.deepEqual(
-          tools.map(t => t.name),
+          (await legacy.json()).result.tools.map(t => t.name),
           ["task_status"]
         );
-        assert.equal(tools[0].annotations.readOnlyHint, true);
-        const output = await sdk.callTool({ name: app.tool, arguments: { taskId } });
-        assert.deepEqual(Object.keys(output.structuredContent).sort(), [
-          "isTerminal",
-          "progress",
-          "stale",
-          "status",
-          "taskId",
-          "updatedAt"
-        ]);
-        assert.equal(output.structuredContent.progress, 60);
-        assert.doesNotMatch(JSON.stringify(output), /PRIVATE_|sensitive@/);
-      } finally {
-        await sdk.close();
-      }
-      const legacyInit = await call(first.access_token, "initialize", {
-        clientInfo: { name: "fixture", version: "1" },
-        capabilities: {},
-        protocolVersion: "2025-11-25"
-      });
-      assert.equal((await legacyInit.json()).result.protocolVersion, "2025-11-25");
-      const legacy = await call(first.access_token, "tools/list");
-      assert.equal(legacy.status, 200);
-      assert.deepEqual(
-        (await legacy.json()).result.tools.map(t => t.name),
-        ["task_status"]
-      );
-      for (const params of [
-        { name: "task_cancel", arguments: { taskId } },
-        { name: app.tool, arguments: { taskId: otherId() } },
-        { name: app.tool, arguments: { taskId, extra: "PRIVATE_DATA" } }
-      ]) {
-        const data = await (await call(first.access_token, "tools/call", params)).json();
-        assert.ok(data.error || data.result?.isError);
-        assert.doesNotMatch(JSON.stringify(data), /PRIVATE_|structuredContent/);
-      }
-      assert.equal((await post(issuer.token_endpoint, first.exchange)).status, 400);
-      assert.equal((await call(first.access_token, "tools/list")).status, 401);
-      const second = await issue();
-      const refresh = {
-        grant_type: "refresh_token",
-        refresh_token: second.refresh_token,
-        client_id: app.id,
-        resource: endpoint
-      };
-      const renewed = await post(issuer.token_endpoint, refresh);
-      assert.equal(renewed.status, 200);
-      const current = await renewed.json();
-      assert.equal((await call(second.access_token, "tools/list")).status, 401);
-      assert.equal((await call(current.access_token, "tools/list")).status, 200);
-      assert.equal((await post(issuer.token_endpoint, refresh)).status, 400);
-      assert.equal((await call(current.access_token, "tools/list")).status, 401);
-      const racing = await issue();
-      const races = await Promise.all(
-        [1, 2].map(() => post(issuer.token_endpoint, { ...refresh, refresh_token: racing.refresh_token }))
-      );
-      assert.deepEqual(races.map(r => r.status).sort(), [200, 400]);
-      const winner = await races.find(r => r.ok).json();
-      assert.equal((await call(winner.access_token, "tools/list")).status, 401);
-      const third = await issue();
-      await User.updateOne({ _id: owner.user._id }, { $set: { "permissions.admin": ["mcp.write", "tasks.read"] } });
-      assert.equal((await call(third.access_token, "tools/list")).status, 403);
-      await User.updateOne({ _id: owner.user._id }, { $set: { "permissions.admin": roles.owner } });
-      assert.equal((await call(third.access_token, "tools/list")).status, 401);
-      const replaced = await issue();
-      await Task.updateOne({ _id: task._id }, { $set: { sourceId: otherId() } });
-      assert.equal((await call(replaced.access_token, "tools/list")).status, 403);
-      await Task.updateOne({ _id: task._id }, { $set: { sourceId: id } });
-      const fourth = await issue();
-      const ownerSession = await services.auth.verifySession(owner.token);
-      await Session.updateOne({ _id: ownerSession.sessionId }, { $set: { revokedAt: new Date() } });
-      assert.equal((await call(fourth.access_token, "tools/list")).status, 403);
-      const notify = { name, redirectUri: callback, tool: "notifyvn_send" };
-      const sender = (await register(operator, notify)).payload.data;
-      assert.equal(sender.scope, "mcp.notifyvn.send");
-      assert.equal((await operator.call("/clients/" + sender.id + "/preview", "POST", {})).status, 403);
-      const grant = await issue(operator, sender);
-      const receiver = await services.auth.createApiKey(operator.user._id, "Phone", { scopes: ["notifyvn.read"] });
-      const writer = await services.auth.createApiKey(operator.user._id, "Sender", { scopes: ["notifyvn.send"] });
-      const address = base + "/api/core/v1/notifyvn";
-      const payload = { eventId: "report-1", title: "Report", message: "PRIVATE_NOTIFY_TEXT" };
-      const sendApi = (key, body) =>
-        fetch(address, {
-          method: "POST",
-          headers: { "X-API-Key": key, "Content-Type": "application/json" },
-          body: JSON.stringify(body)
-        });
-      assert.equal((await sendApi(receiver.key, payload)).status, 403);
-      assert.equal((await sendApi(writer.key, { ...payload, userId: otherId() })).status, 400);
-      const stream = await fetch(address + "/events", {
-        headers: { "X-API-Key": receiver.key },
-        signal: AbortSignal.timeout(10000)
-      });
-      assert.equal(stream.status, 200);
-      const frames = stream.body.pipeThrough(new TextDecoderStream()).getReader();
-      let buffer = "";
-      async function frame() {
-        while (!buffer.includes("\n\n")) {
-          const { value, done } = await frames.read();
-          assert.equal(done, false);
-          buffer += value;
+        for (const params of [
+          { name: "task_cancel", arguments: { taskId } },
+          { name: app.tool, arguments: { taskId: otherId() } },
+          { name: app.tool, arguments: { taskId, extra: "PRIVATE_DATA" } }
+        ]) {
+          const data = await (await call(first.access_token, "tools/call", params)).json();
+          assert.ok(data.error || data.result?.isError);
+          assert.doesNotMatch(JSON.stringify(data), /PRIVATE_|structuredContent/);
         }
-        const end = buffer.indexOf("\n\n");
-        const data = JSON.parse(buffer.slice(6, end));
-        buffer = buffer.slice(end + 2);
-        return data.items;
-      }
-      try {
-        await frame();
-        const saved = await sendApi(writer.key, payload);
-        assert.equal(saved.status, 200);
-        const receipt = (await saved.json()).data;
-        assert.deepEqual(Object.keys(receipt), ["id"]);
-        const received = (await frame()).find(row => row.id === receipt.id);
-        assert.equal(received.message, payload.message);
-        assert.equal(received.title, "API · Report");
-        assert.deepEqual(Object.keys(received).sort(), ["at", "id", "message", "title"]);
-        assert.deepEqual((await (await sendApi(writer.key, payload)).json()).data, receipt);
-        assert.equal((await sendApi(writer.key, { ...payload, message: "conflict" })).status, 409);
-        const sendTool = args => call(grant.access_token, "tools/call", { name: notify.tool, arguments: args });
-        const result = (await (await sendTool(payload)).json()).result.structuredContent;
-        assert.deepEqual(Object.keys(result), ["id"]);
-        assert.notEqual(result.id, receipt.id);
-        assert.equal((await frame()).find(row => row.id === result.id).title, "MCP · Report");
-        assert.deepEqual((await (await sendTool(payload)).json()).result.structuredContent, result);
-        const model = require("../../models/Notification");
-        assert.equal(await model.countDocuments({ user: operator.user._id, type: "notifyvn" }), 2);
-        assert.equal(await model.countDocuments({ user: owner.user._id, type: "notifyvn" }), 0);
-        await services.auth.revokeApiKey(operator.user._id, receiver.id);
-        assert.equal((await sendApi(writer.key, { ...payload, eventId: "after-revoke" })).status, 200);
-        assert.equal((await frames.read()).done, true);
-      } finally {
-        await frames.cancel();
-      }
-      const fb = require("../../services/firebaseMessaging");
-      const { Config, Log } = require("../../models/NotifyVnFcm");
-      const { request: manage } = await httpClient(base, operator.token);
-      const root = "/api/admin/core/fcm";
-      assert.equal((await (await httpClient(base, none.token)).request(root)).status, 403);
-      const { privateKey } = require("node:crypto").generateKeyPairSync("rsa", { modulusLength: 2048 });
-      const account = {
-        type: "service_account",
-        project_id: "notify-demo",
-        client_email: "sender@notify-demo.iam.gserviceaccount.com",
-        private_key: privateKey.export({ type: "pkcs8", format: "pem" })
-      };
-      const android = {
-        project_info: { project_id: "notify-demo", project_number: "123456789" },
-        client: [
-          {
-            client_info: {
-              android_client_info: { package_name: "com.ismd5.notifyvn" },
-              mobilesdk_app_id: "1:123456789:android:ab12"
-            },
-            api_key: [{ current_key: "AIza" + "x".repeat(35) }]
+        assert.equal((await post(issuer.token_endpoint, first.exchange)).status, 400);
+        assert.equal((await call(first.access_token, "tools/list")).status, 401);
+        const second = await issue();
+        const refresh = {
+          grant_type: "refresh_token",
+          refresh_token: second.refresh_token,
+          client_id: app.id,
+          resource: endpoint
+        };
+        const renewed = await post(issuer.token_endpoint, refresh);
+        assert.equal(renewed.status, 200);
+        const current = await renewed.json();
+        assert.equal((await call(second.access_token, "tools/list")).status, 401);
+        assert.equal((await call(current.access_token, "tools/list")).status, 200);
+        assert.equal((await post(issuer.token_endpoint, refresh)).status, 400);
+        assert.equal((await call(current.access_token, "tools/list")).status, 401);
+        const racing = await issue();
+        const races = await Promise.all(
+          [1, 2].map(() => post(issuer.token_endpoint, { ...refresh, refresh_token: racing.refresh_token }))
+        );
+        assert.deepEqual(races.map(r => r.status).sort(), [200, 400]);
+        const winner = await races.find(r => r.ok).json();
+        assert.equal((await call(winner.access_token, "tools/list")).status, 401);
+        const third = await issue();
+        await User.updateOne({ _id: owner.user._id }, { $set: { "permissions.admin": ["mcp.write", "tasks.read"] } });
+        assert.equal((await call(third.access_token, "tools/list")).status, 403);
+        await User.updateOne({ _id: owner.user._id }, { $set: { "permissions.admin": roles.owner } });
+        assert.equal((await call(third.access_token, "tools/list")).status, 401);
+        const replaced = await issue();
+        await Task.updateOne({ _id: task._id }, { $set: { sourceId: otherId() } });
+        assert.equal((await call(replaced.access_token, "tools/list")).status, 403);
+        await Task.updateOne({ _id: task._id }, { $set: { sourceId: id } });
+        const fourth = await issue();
+        const ownerSession = await services.auth.verifySession(owner.token);
+        await Session.updateOne({ _id: ownerSession.sessionId }, { $set: { revokedAt: new Date() } });
+        assert.equal((await call(fourth.access_token, "tools/list")).status, 403);
+        const notify = { name, redirectUri: callback, tool: "notifyvn_send" };
+        const sender = (await register(operator, notify)).payload.data;
+        assert.equal(sender.scope, "mcp.notifyvn.send");
+        assert.equal((await operator.call("/clients/" + sender.id + "/preview", "POST", {})).status, 403);
+        const grant = await issue(operator, sender);
+        const receiver = await services.auth.createApiKey(operator.user._id, "Phone", { scopes: ["notifyvn.read"] });
+        const writer = await services.auth.createApiKey(operator.user._id, "Sender", { scopes: ["notifyvn.send"] });
+        const address = base + "/api/core/v1/notifyvn";
+        const payload = { eventId: "report-1", title: "Report", message: "PRIVATE_NOTIFY_TEXT" };
+        const sendApi = (key, body) =>
+          fetch(address, {
+            method: "POST",
+            headers: { "X-API-Key": key, "Content-Type": "application/json" },
+            body: JSON.stringify(body)
+          });
+        assert.equal((await sendApi(receiver.key, payload)).status, 403);
+        assert.equal((await sendApi(writer.key, { ...payload, userId: otherId() })).status, 400);
+        const stream = await fetch(address + "/events", {
+          headers: { "X-API-Key": receiver.key },
+          signal: AbortSignal.timeout(10000)
+        });
+        assert.equal(stream.status, 200);
+        const frames = stream.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buffer = "";
+        async function frame() {
+          while (!buffer.includes("\n\n")) {
+            const { value, done } = await frames.read();
+            assert.equal(done, false);
+            buffer += value;
           }
-        ]
-      };
-      const fcmDevice = await services.auth.createApiKey(operator.user._id, "Firebase phone", {
-        scopes: ["notifyvn.read"]
-      });
-      const devToken = secret();
-      const binding = require("node:crypto").randomUUID();
-      const native = (method = "GET", path = "fcm", key = fcmDevice.key, pair = binding) =>
-        fetch(address + "/" + path, {
-          method,
-          headers: { "X-API-Key": key, "X-NotifyVN-Binding": pair, "Content-Type": "application/json" },
-          body: method === "PUT" ? JSON.stringify({ token: devToken, projectId: "notify-demo" }) : undefined
-        });
-      assert.equal((await native("GET", "fcm", writer.key)).status, 403);
-      assert.deepEqual((await (await native()).json()).data, { enabled: false });
-      const config = await manage(root + "/config", "PUT", { android, account, revision: "new" });
-      assert.equal(config.status, 200, config.payload.message);
-      assert.equal(config.payload.data.enabled, false);
-      assert.equal(JSON.stringify(config.payload).includes("PRIVATE KEY"), false);
-      assert.ok((await Config.findById("notifyvn").select("+encrypted")).encrypted.startsWith("v"));
-      const originalSend = fb.send;
-      const calls = [];
-      let result = "accepted";
-      fb.send = async (_cfg, _revision, device) => {
-        calls.push(device);
-        return result;
-      };
-      try {
-        let revision = config.payload.data.revision;
-        assert.equal((await manage(root + "/state", "PUT", { revision, enabled: true })).status, 409);
-        const checked = await manage(root + "/check", "POST", { revision });
-        assert.equal(checked.status, 200);
-        assert.deepEqual(calls, [undefined]);
-        assert.equal((await manage(root + "/state", "PUT", { revision, enabled: true })).status, 409);
-        const enabled = await manage(root + "/state", "PUT", {
-          revision: checked.payload.data.revision,
-          enabled: true
-        });
-        assert.equal(enabled.status, 200);
-        revision = enabled.payload.data.revision;
-        const client = (await (await native()).json()).data;
-        assert.equal(client.client.projectId, "notify-demo");
-        assert.equal(JSON.stringify(client).includes("private_key"), false);
-        assert.equal((await native("PUT")).status, 200);
-        const current = await require("../../models/ApiKey").findById(fcmDevice.id).select("+fcm").lean();
-        assert.equal(require("../../services/secretCrypto").decrypt(current.fcm.encrypted), devToken);
-        const list = (await manage(root + "/devices?page=1&q=phone")).payload.data;
-        assert.equal(list.total, 1);
-        assert.equal(JSON.stringify(list).includes(devToken), false);
-        assert.equal(JSON.stringify(list).includes(current.fcm.encrypted), false);
-        const target = root + "/devices/" + list.items[0].id;
-        assert.equal((await manage(target + "/test", "POST", { revision })).status, 200);
-        assert.equal(calls[1], devToken);
-        assert.equal((await native("GET", "snapshot", fcmDevice.key, require("node:crypto").randomUUID())).status, 409);
-        const snapshot = (await (await native("GET", "snapshot")).json()).data;
-        assert.ok(snapshot.items.some(x => x.title === "Firebase" && !x.message.includes("fcm.")));
-        assert.equal((await manage(target, "PUT", { revision, blocked: true })).status, 200);
-        assert.equal((await native("PUT")).status, 409);
-        assert.equal((await native("GET", "snapshot")).status, 409);
-        assert.equal((await manage(target + "/test", "POST", { revision })).status, 409);
-        assert.equal((await manage(target, "PUT", { revision, blocked: false })).status, 200);
-        result = "network";
-        assert.equal((await sendApi(writer.key, { ...payload, eventId: "push-failure" })).status, 200);
-        await until(async () => await Log.exists({ action: "sync", ok: false }));
-        assert.ok(await Log.exists({ action: "sync", ok: false }));
-        const logs = (await manage(root + "/logs?page=1")).payload.data;
-        assert.ok(logs.items.some(x => x.ok && x.action === "test"));
-        assert.doesNotMatch(JSON.stringify(logs), /PRIVATE_NOTIFY_TEXT|PRIVATE KEY/);
-        assert.equal(JSON.stringify(logs).includes(devToken), false);
-        result = "unregistered";
-        assert.equal((await manage(target + "/test", "POST", { revision })).status, 502);
-        assert.equal((await native("GET", "snapshot")).status, 409);
-        assert.equal((await native("PUT")).status, 200);
-        assert.equal((await native("DELETE")).status, 200);
-        assert.equal((await native("GET", "snapshot")).status, 409);
-        assert.equal((await native("PUT")).status, 200);
-        await services.auth.revokeApiKey(operator.user._id, fcmDevice.id);
-        assert.equal((await native()).status, 401);
-        assert.equal((await manage(root + "/devices?page=1")).payload.data.total, 0);
-        assert.equal((await manage(root + "/state", "PUT", { revision, enabled: false })).status, 200);
-      } finally {
-        fb.send = originalSend;
-      }
-      const monitor = (await register(operator, system)).payload.data;
-      const health = await issue(operator, monitor);
-      const tool = { name: "system_health", arguments: {} };
-      const ready = await call(health.access_token, "tools/call", tool);
-      assert.equal(ready.status, 200);
-      assert.deepEqual(Object.keys((await ready.json()).result.structuredContent).sort(), [
-        "observedAt",
-        "ready",
-        "stale"
-      ]);
-      const probe = token => call(token, "tools/call", tool);
-      const record = audit.record;
-      // Fail closed even with a valid token when the durable receipt cannot be saved.
-      try {
-        audit.record = async () => {
-          throw new Error("PRIVATE_AUDIT_ERROR");
+          const end = buffer.indexOf("\n\n");
+          const data = JSON.parse(buffer.slice(6, end));
+          buffer = buffer.slice(end + 2);
+          return data.items;
+        }
+        try {
+          await frame();
+          const saved = await sendApi(writer.key, payload);
+          assert.equal(saved.status, 200);
+          const receipt = (await saved.json()).data;
+          assert.deepEqual(Object.keys(receipt), ["id"]);
+          const received = (await frame()).find(row => row.id === receipt.id);
+          assert.equal(received.message, payload.message);
+          assert.equal(received.title, "API · Report");
+          assert.deepEqual(Object.keys(received).sort(), ["at", "id", "message", "title"]);
+          assert.deepEqual((await (await sendApi(writer.key, payload)).json()).data, receipt);
+          assert.equal((await sendApi(writer.key, { ...payload, message: "conflict" })).status, 409);
+          const sendTool = args => call(grant.access_token, "tools/call", { name: notify.tool, arguments: args });
+          const result = (await (await sendTool(payload)).json()).result.structuredContent;
+          assert.deepEqual(Object.keys(result), ["id"]);
+          assert.notEqual(result.id, receipt.id);
+          assert.equal((await frame()).find(row => row.id === result.id).title, "MCP · Report");
+          assert.deepEqual((await (await sendTool(payload)).json()).result.structuredContent, result);
+          const model = require("../../models/Notification");
+          assert.equal(await model.countDocuments({ user: operator.user._id, type: "notifyvn" }), 2);
+          assert.equal(await model.countDocuments({ user: owner.user._id, type: "notifyvn" }), 0);
+          await services.auth.revokeApiKey(operator.user._id, receiver.id);
+          assert.equal((await sendApi(writer.key, { ...payload, eventId: "after-revoke" })).status, 200);
+          assert.equal((await frames.read()).done, true);
+        } finally {
+          await frames.cancel();
+        }
+        const fb = require("../../services/firebaseMessaging");
+        const { Config, Log } = require("../../models/NotifyVnFcm");
+        const { request: manage } = await httpClient(base, operator.token);
+        const root = "/api/admin/core/fcm";
+        assert.equal((await (await httpClient(base, none.token)).request(root)).status, 403);
+        const { privateKey } = require("node:crypto").generateKeyPairSync("rsa", { modulusLength: 2048 });
+        const account = {
+          type: "service_account",
+          project_id: "notify-demo",
+          client_email: "sender@notify-demo.iam.gserviceaccount.com",
+          private_key: privateKey.export({ type: "pkcs8", format: "pem" })
         };
-        const unavailable = await probe(health.access_token);
-        assert.equal(unavailable.status, 503);
-        assert.doesNotMatch(await unavailable.text(), /ready|PRIVATE_/);
-      } finally {
-        audit.record = record;
-      }
-      // Revoke during receipt persistence, after the tool read but before delivery.
-      try {
-        audit.record = async (req, entry, options) => {
-          if (entry.action === "mcp.request" && entry.metadata.decision === "allow")
-            await Registration.updateOne({ _id: monitor.id }, { $unset: { grant: 1 } });
-          return record(req, entry, options);
+        const android = {
+          project_info: { project_id: "notify-demo", project_number: "123456789" },
+          client: [
+            {
+              client_info: {
+                android_client_info: { package_name: "com.ismd5.notifyvn" },
+                mobilesdk_app_id: "1:123456789:android:ab12"
+              },
+              api_key: [{ current_key: "AIza" + "x".repeat(35) }]
+            }
+          ]
         };
-        const rejected = await probe(health.access_token);
-        assert.equal(rejected.status, 401);
-        assert.doesNotMatch(await rejected.text(), /ready/);
+        const fcmDevice = await services.auth.createApiKey(operator.user._id, "Firebase phone", {
+          scopes: ["notifyvn.read"]
+        });
+        const devToken = secret();
+        const binding = require("node:crypto").randomUUID();
+        const native = (method = "GET", path = "fcm", key = fcmDevice.key, pair = binding) =>
+          fetch(address + "/" + path, {
+            method,
+            headers: { "X-API-Key": key, "X-NotifyVN-Binding": pair, "Content-Type": "application/json" },
+            body: method === "PUT" ? JSON.stringify({ token: devToken, projectId: "notify-demo" }) : undefined
+          });
+        assert.equal((await native("GET", "fcm", writer.key)).status, 403);
+        assert.deepEqual((await (await native()).json()).data, { enabled: false });
+        const config = await manage(root + "/config", "PUT", { android, account, revision: "new" });
+        assert.equal(config.status, 200, config.payload.message);
+        assert.equal(config.payload.data.enabled, false);
+        assert.equal(JSON.stringify(config.payload).includes("PRIVATE KEY"), false);
+        assert.ok((await Config.findById("notifyvn").select("+encrypted")).encrypted.startsWith("v"));
+        const originalSend = fb.send;
+        const calls = [];
+        let result = "accepted";
+        fb.send = async (_cfg, _revision, device) => {
+          calls.push(device);
+          return result;
+        };
+        try {
+          let revision = config.payload.data.revision;
+          assert.equal((await manage(root + "/state", "PUT", { revision, enabled: true })).status, 409);
+          const checked = await manage(root + "/check", "POST", { revision });
+          assert.equal(checked.status, 200);
+          assert.deepEqual(calls, [undefined]);
+          assert.equal((await manage(root + "/state", "PUT", { revision, enabled: true })).status, 409);
+          const enabled = await manage(root + "/state", "PUT", {
+            revision: checked.payload.data.revision,
+            enabled: true
+          });
+          assert.equal(enabled.status, 200);
+          revision = enabled.payload.data.revision;
+          const client = (await (await native()).json()).data;
+          assert.equal(client.client.projectId, "notify-demo");
+          assert.equal(JSON.stringify(client).includes("private_key"), false);
+          assert.equal((await native("PUT")).status, 200);
+          const current = await require("../../models/ApiKey").findById(fcmDevice.id).select("+fcm").lean();
+          assert.equal(require("../../services/secretCrypto").decrypt(current.fcm.encrypted), devToken);
+          const list = (await manage(root + "/devices?page=1&q=phone")).payload.data;
+          assert.equal(list.total, 1);
+          assert.equal(JSON.stringify(list).includes(devToken), false);
+          assert.equal(JSON.stringify(list).includes(current.fcm.encrypted), false);
+          const target = root + "/devices/" + list.items[0].id;
+          assert.equal((await manage(target + "/test", "POST", { revision })).status, 200);
+          assert.equal(calls[1], devToken);
+          assert.equal(
+            (await native("GET", "snapshot", fcmDevice.key, require("node:crypto").randomUUID())).status,
+            409
+          );
+          const snapshot = (await (await native("GET", "snapshot")).json()).data;
+          assert.ok(snapshot.items.some(x => x.title === "Firebase" && !x.message.includes("fcm.")));
+          assert.equal((await manage(target, "PUT", { revision, blocked: true })).status, 200);
+          assert.equal((await native("PUT")).status, 409);
+          assert.equal((await native("GET", "snapshot")).status, 409);
+          assert.equal((await manage(target + "/test", "POST", { revision })).status, 409);
+          assert.equal((await manage(target, "PUT", { revision, blocked: false })).status, 200);
+          result = "network";
+          assert.equal((await sendApi(writer.key, { ...payload, eventId: "push-failure" })).status, 200);
+          await until(async () => await Log.exists({ action: "sync", ok: false }));
+          assert.ok(await Log.exists({ action: "sync", ok: false }));
+          const logs = (await manage(root + "/logs?page=1")).payload.data;
+          assert.ok(logs.items.some(x => x.ok && x.action === "test"));
+          assert.doesNotMatch(JSON.stringify(logs), /PRIVATE_NOTIFY_TEXT|PRIVATE KEY/);
+          assert.equal(JSON.stringify(logs).includes(devToken), false);
+          result = "unregistered";
+          assert.equal((await manage(target + "/test", "POST", { revision })).status, 502);
+          assert.equal((await native("GET", "snapshot")).status, 409);
+          assert.equal((await native("PUT")).status, 200);
+          assert.equal((await native("DELETE")).status, 200);
+          assert.equal((await native("GET", "snapshot")).status, 409);
+          assert.equal((await native("PUT")).status, 200);
+          await services.auth.revokeApiKey(operator.user._id, fcmDevice.id);
+          assert.equal((await native()).status, 401);
+          assert.equal((await manage(root + "/devices?page=1")).payload.data.total, 0);
+          assert.equal((await manage(root + "/state", "PUT", { revision, enabled: false })).status, 200);
+        } finally {
+          fb.send = originalSend;
+        }
+        const monitor = (await register(operator, system)).payload.data;
+        const health = await issue(operator, monitor);
+        const tool = { name: "system_health", arguments: {} };
+        const ready = await call(health.access_token, "tools/call", tool);
+        assert.equal(ready.status, 200);
+        assert.deepEqual(Object.keys((await ready.json()).result.structuredContent).sort(), [
+          "observedAt",
+          "ready",
+          "stale"
+        ]);
+        const probe = token => call(token, "tools/call", tool);
+        const record = audit.record;
+        // Fail closed even with a valid token when the durable receipt cannot be saved.
+        try {
+          audit.record = async () => {
+            throw new Error("PRIVATE_AUDIT_ERROR");
+          };
+          const unavailable = await probe(health.access_token);
+          assert.equal(unavailable.status, 503);
+          assert.doesNotMatch(await unavailable.text(), /ready|PRIVATE_/);
+        } finally {
+          audit.record = record;
+        }
+        // Revoke during receipt persistence, after the tool read but before delivery.
+        try {
+          audit.record = async (req, entry, options) => {
+            if (entry.action === "mcp.request" && entry.metadata.decision === "allow")
+              await Registration.updateOne({ _id: monitor.id }, { $unset: { grant: 1 } });
+            return record(req, entry, options);
+          };
+          const rejected = await probe(health.access_token);
+          assert.equal(rejected.status, 401);
+          assert.doesNotMatch(await rejected.text(), /ready/);
+        } finally {
+          audit.record = record;
+        }
+        const quota = await issue(operator, monitor);
+        await Registration.updateOne(
+          { _id: monitor.id },
+          { $set: { requests: Array.from({ length: 28 }, () => new Date()) } }
+        );
+        const concurrent = await Promise.all(Array.from({ length: 5 }, () => probe(quota.access_token)));
+        assert.equal(concurrent.filter(r => r.status === 200).length, 2);
+        assert.equal(concurrent.filter(r => r.status === 429 && r.headers.get("retry-after") === "60").length, 3);
+        const rotation = await post(issuer.token_endpoint, {
+          ...refresh,
+          client_id: monitor.id,
+          refresh_token: quota.refresh_token
+        });
+        assert.equal(rotation.status, 200);
+        const nextGrant = await rotation.json();
+        assert.equal((await probe(nextGrant.access_token)).status, 429);
+        assert.equal(
+          (await post(issuer.revocation_endpoint, { client_id: monitor.id, token: nextGrant.refresh_token })).status,
+          200
+        );
+        assert.equal((await call(nextGrant.access_token, "tools/list")).status, 401);
+        const reconnect = await issue(operator, monitor);
+        const pending = await authorize(monitor);
+        async function toggle(enabled) {
+          const { revision } = (await operator.call()).payload.data;
+          assert.equal((await operator.call("/policy", "PUT", { enabled, revision })).status, 200);
+        }
+        await toggle(false);
+        assert.equal((await operator.call("/clients/" + monitor.id + "/preview", "POST", {})).status, 403);
+        await toggle(true);
+        assert.equal((await call(reconnect.access_token, "tools/list")).status, 401);
+        assert.equal((await decide(operator, pending.request, true)).status, 404);
+        const finalGrant = await issue(operator, monitor);
+        const privateView = await operator.call();
+        assert.equal(privateView.status, 200);
+        assert.ok(privateView.payload.data.clients[0].authorizedUntil);
+        const verified = await services.auth.verifySession(operator.token);
+        const device = (await Session.findById(verified.sessionId).lean()).adminDevice;
+        await Device.updateOne({ _id: device }, { $set: { revokedAt: new Date() } });
+        assert.equal((await call(finalGrant.access_token, "tools/list")).status, 403);
+        assert.equal((await operator.call("/clients/" + monitor.id, "DELETE")).status, 403);
+        const logs = await Audit.find({ resource: "mcp" }).lean();
+        assert.ok(logs.some(e => e.action === "mcp.request"));
+        const serialized = JSON.stringify([logs, privateView.payload]);
+        assert.doesNotMatch(
+          serialized,
+          /PRIVATE_|sensitive@|accessHash|refreshHash|codeHash|code_verifier|usedRefresh/
+        );
+        for (const value of [health.access_token, health.refresh_token, health.exchange.code, pending.request])
+          assert.ok(!serialized.includes(value));
+        assert.equal(await Registration.countDocuments({ _id: monitor.id }), 1);
       } finally {
-        audit.record = record;
+        sockets.forEach(s => s.ws.close());
+        services.realtime.close();
+        await new Promise(resolve => server.close(resolve));
+        await mongoose.connection.dropDatabase();
+        await mongoose.disconnect();
       }
-      const quota = await issue(operator, monitor);
-      await Registration.updateOne(
-        { _id: monitor.id },
-        { $set: { requests: Array.from({ length: 28 }, () => new Date()) } }
-      );
-      const concurrent = await Promise.all(Array.from({ length: 5 }, () => probe(quota.access_token)));
-      assert.equal(concurrent.filter(r => r.status === 200).length, 2);
-      assert.equal(concurrent.filter(r => r.status === 429 && r.headers.get("retry-after") === "60").length, 3);
-      const rotation = await post(issuer.token_endpoint, {
-        ...refresh,
-        client_id: monitor.id,
-        refresh_token: quota.refresh_token
-      });
-      assert.equal(rotation.status, 200);
-      const nextGrant = await rotation.json();
-      assert.equal((await probe(nextGrant.access_token)).status, 429);
-      assert.equal(
-        (await post(issuer.revocation_endpoint, { client_id: monitor.id, token: nextGrant.refresh_token })).status,
-        200
-      );
-      assert.equal((await call(nextGrant.access_token, "tools/list")).status, 401);
-      const reconnect = await issue(operator, monitor);
-      const pending = await authorize(monitor);
-      async function toggle(enabled) {
-        const { revision } = (await operator.call()).payload.data;
-        assert.equal((await operator.call("/policy", "PUT", { enabled, revision })).status, 200);
-      }
-      await toggle(false);
-      assert.equal((await operator.call("/clients/" + monitor.id + "/preview", "POST", {})).status, 403);
-      await toggle(true);
-      assert.equal((await call(reconnect.access_token, "tools/list")).status, 401);
-      assert.equal((await decide(operator, pending.request, true)).status, 404);
-      const finalGrant = await issue(operator, monitor);
-      const privateView = await operator.call();
-      assert.equal(privateView.status, 200);
-      assert.ok(privateView.payload.data.clients[0].authorizedUntil);
-      const verified = await services.auth.verifySession(operator.token);
-      const device = (await Session.findById(verified.sessionId).lean()).adminDevice;
-      await Device.updateOne({ _id: device }, { $set: { revokedAt: new Date() } });
-      assert.equal((await call(finalGrant.access_token, "tools/list")).status, 403);
-      assert.equal((await operator.call("/clients/" + monitor.id, "DELETE")).status, 403);
-      const logs = await Audit.find({ resource: "mcp" }).lean();
-      assert.ok(logs.some(e => e.action === "mcp.request"));
-      const serialized = JSON.stringify([logs, privateView.payload]);
-      assert.doesNotMatch(serialized, /PRIVATE_|sensitive@|accessHash|refreshHash|codeHash|code_verifier|usedRefresh/);
-      for (const value of [health.access_token, health.refresh_token, health.exchange.code, pending.request])
-        assert.ok(!serialized.includes(value));
-      assert.equal(await Registration.countDocuments({ _id: monitor.id }), 1);
-    } finally {
-      sockets.forEach(s => s.ws.close());
-      services.realtime.close();
-      await new Promise(resolve => server.close(resolve));
-      await mongoose.connection.dropDatabase();
-      await mongoose.disconnect();
     }
-  }
-);
+  );

@@ -21,6 +21,7 @@ const scopes = Object.freeze({
   task_watchlist: "mcp.tasks.watchlist.read",
   system_version: "mcp.system.version.read",
   notifyvn_send: "mcp.notifyvn.send",
+  task_retry_request: "mcp.tasks.retry.request",
   ...Object.fromEntries(Object.entries(observations.tools).map(([name, spec]) => [name, spec.scope]))
 });
 const taskOutput = z.strictObject({
@@ -105,6 +106,13 @@ function permitted(user, tool) {
     case "task_status":
     case "task_watchlist":
       return access.canRead(user);
+    case "task_retry_request":
+      return (
+        access.canRead(user) &&
+        access.canAct(user) &&
+        permissions.can(user, "backups.read") &&
+        permissions.can(user, "backups.verify")
+      );
     case send:
       return permissions.can(user, "notifications.write");
     default:
@@ -137,6 +145,22 @@ async function visible(user, taskId) {
 // The ordered digest covers both IDs and their source bindings. A missing,
 // archived, replaced or forbidden member makes the entire selection unavailable.
 async function selection(user, client) {
+  if (client.tool === "task_retry_request") {
+    const value = await visible(user, String(client.taskId));
+    if (
+      !value ||
+      value.doc.kind !== "backup_verify" ||
+      !value.doc.metadata?.backupId ||
+      !require("../tasks/nativeActions").adapter(value.doc)?.id(value.doc)
+    )
+      return null;
+    return {
+      binding: createHash("sha256")
+        .update(JSON.stringify([value.binding, value.doc.metadata.backupId]))
+        .digest("hex"),
+      docs: [value.doc]
+    };
+  }
   if (client.tool === "task_status") {
     const value = await visible(user, String(client.taskId));
     return value && { binding: value.binding, docs: [value.doc] };
@@ -218,6 +242,34 @@ function register(server, user, client, beforeSend) {
     return;
   }
   if (!permitted(user, client.tool)) throw new Error("unavailable");
+  if (client.tool === "task_retry_request") {
+    server.registerTool(
+      client.tool,
+      {
+        description:
+          "Propose retrying verification of the one registered backup task. Only the owner may approve it in Admin. Reuse eventId on retries. No restore.",
+        annotations: { ...annotations, readOnlyHint: false, openWorldHint: true },
+        inputSchema: z.strictObject({ eventId: z.string().regex(/^[a-zA-Z0-9._-]{1,80}$/) }),
+        outputSchema: z.strictObject({
+          id: z.string().regex(/^[a-f0-9]{64}$/),
+          state: z.enum(["pending", "expired", "declined", "running", "done", "invalid", "unknown"]),
+          expiresAt: z.iso.datetime()
+        })
+      },
+      async args => {
+        try {
+          if ((await authorized(user, client)) && (await beforeSend())) {
+            const result = await require("./approvals").propose(user, client, args);
+            return { structuredContent: result, content: [{ type: "text", text: JSON.stringify(result) }] };
+          }
+        } catch {
+          /* Reject without echoing source errors. */
+        }
+        return { isError: true, content: [{ type: "text", text: "unavailable" }] };
+      }
+    );
+    return;
+  }
   if (client.tool === send) {
     server.registerTool(
       send,
