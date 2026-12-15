@@ -2,6 +2,7 @@
 const { Client } = require("../../models/Mcp");
 const access = require("./policy");
 const catalog = require("./catalog");
+const sessions = require("./sessions");
 const { metadataPath } = require("./oauth");
 const version = require("../../package.json").version;
 const methods = new Set([
@@ -25,16 +26,42 @@ async function reserve(client, digest) {
       cond: { $gt: ["$$time", { $subtract: ["$$NOW", 60000] }] }
     }
   };
+  const checks = [{ $lt: [{ $size: recent }, access.limitFor(client)] }];
+  const updates = {};
+  // UTC calendar quotas complement, but never replace, the sliding minute.
+  for (const [kind, limit] of [
+    ["hour", client.perHour],
+    ["day", client.perDay]
+  ]) {
+    if (limit == null) continue;
+    const window = { $dateTrunc: { date: "$$NOW", unit: kind } };
+    const prefix = "quota." + kind;
+    const used = { $cond: [{ $eq: ["$" + prefix + ".start", window] }, "$" + prefix + ".used", 0] };
+    checks.push({ $lt: [used, limit] });
+    updates[prefix] = { start: window, used: { $add: [used, 1] } };
+  }
+  const managed = sessions.managed(client);
+  if (managed)
+    updates.sessions = {
+      $map: {
+        input: "$sessions",
+        as: "g",
+        in: {
+          $cond: [{ $eq: ["$$g.accessHash", digest] }, { $mergeObjects: ["$$g", { lastRequestAt: "$$NOW" }] }, "$$g"]
+        }
+      }
+    };
   const result = await Client.updateOne(
     {
       _id: client._id,
       paused: { $ne: true },
-      "grant.accessHash": digest,
-      $expr: { $lt: [{ $size: recent }, access.limitFor(client)] }
+      [managed ? "sessions.accessHash" : "grant.accessHash"]: digest,
+      $expr: { $and: checks }
     },
     [
       {
         $set: {
+          ...updates,
           requests: { $concatArrays: [recent, ["$$NOW"]] },
           lastUsedAt: "$$NOW",
           calls: { $add: [{ $ifNull: ["$calls", 0] }, 1] }
@@ -45,18 +72,31 @@ async function reserve(client, digest) {
   );
   return result.matchedCount === 1;
 }
-async function authenticate(digest, origin) {
+async function authenticate(digest, origin, req) {
   const server = await access.policy();
   if (!server.enabled) return null;
-  return Client.findOne({
+  const now = new Date();
+  const live = { revision: server.revision, accessHash: digest, accessUntil: { $gt: now } };
+  const client = await Client.findOne({
     origin,
     paused: { $ne: true },
-    "grant.revision": server.revision,
-    "grant.accessHash": digest,
-    "grant.accessUntil": { $gt: new Date() }
+    $or: [
+      { "grant.accessHash": digest, "grant.accessUntil": live.accessUntil, "grant.revision": server.revision },
+      { tool: "bundle", sessions: { $elemMatch: live } }
+    ]
   })
-    .select("+grant +binding")
+    .select("+grant +sessions +binding +bindings")
     .lean();
+  if (!client || !sessions.permittedIp(req, client)) return null;
+  if (sessions.managed(client)) {
+    client.grant = sessions.active(client, server.revision).find(g => g.accessHash === digest && g.accessUntil > now);
+    if (!client.grant) return null;
+  }
+  return client;
+}
+async function expire(client, digest) {
+  if (sessions.managed(client)) return sessions.drop(client, client.grant.ref);
+  return access.disconnect({ _id: client._id, "grant.accessHash": digest });
 }
 async function sdk(req, origin, actor, client, signal, beforeSend) {
   // Keep the SDK and its dependency tree out of normal page startup.
@@ -130,14 +170,17 @@ async function dispatch(req, origin, signal) {
   const token = /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(req.get("authorization") || "")?.[1];
   if (!token || req.headersDistinct.authorization?.length !== 1) return challenge;
   const digest = access.hash(token);
-  const client = await authenticate(digest, origin);
+  const client = await authenticate(digest, origin, req);
   if (!client) return challenge;
   const body = req.body;
   const method = typeof body?.method === "string" && methods.has(body.method) ? body.method : null;
   const admitted = Date.now();
+  const tool =
+    method === "tools/call" && catalog.names(client).includes(body.params?.name) ? body.params.name : client.tool;
   const record = (decision, reason) =>
     access.receipt(req, "request", client, decision, reason, {
       method: method || "other",
+      tool,
       durationMs: Math.max(0, Date.now() - admitted),
       version
     });
@@ -158,12 +201,12 @@ async function dispatch(req, origin, signal) {
       return { status: 404, reason: "method", data: { jsonrpc: "2.0", id: body.id, error: invalid(-32601) } };
     if (method === "tools/call") {
       if (!(await reserve(client, digest))) return error(429, "quota", { "Retry-After": "60" });
-      if (body.params?.name !== client.tool || body.params?.task !== undefined)
+      if (!catalog.names(client).includes(body.params?.name) || body.params?.task !== undefined)
         return { status: 200, reason: "unknown_tool", data: { jsonrpc: "2.0", id: body.id, error: invalid() } };
     }
     const actor = await access.principal(client, client.grant);
     if (!actor) {
-      await access.disconnect({ _id: client._id, "grant.accessHash": digest });
+      await expire(client, digest);
       access.changed(client.owner);
       return error(403, "forbidden");
     }
@@ -171,7 +214,7 @@ async function dispatch(req, origin, signal) {
     return sdk(req, origin, actor, client, signal, async () => {
       if (signal.aborted || method !== "tools/call" || client.tool !== "notifyvn_send") return false;
       await record("admit", "notifyvn_send");
-      const fresh = await authenticate(digest, origin);
+      const fresh = await authenticate(digest, origin, req);
       return Boolean(
         fresh && fresh._id === client._id && (await access.principal(fresh, fresh.grant)) && !signal.aborted
       );
@@ -188,10 +231,10 @@ async function dispatch(req, origin, signal) {
   if (result.reason === "ok") {
     // An audit receipt is necessary but insufficient. Check revocation, the
     // device, account and task one last time after every asynchronous write.
-    const fresh = await authenticate(digest, origin);
+    const fresh = await authenticate(digest, origin, req);
     if (!fresh || !(await access.principal(fresh, fresh.grant))) {
       if (fresh) {
-        await access.disconnect({ _id: client._id, "grant.accessHash": digest });
+        await expire(client, digest);
         access.changed(client.owner);
       }
       await record("deny", "revoked");

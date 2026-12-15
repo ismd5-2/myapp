@@ -286,6 +286,14 @@ test(
       await layout(page, "activity");
       await click("close");
       assert.equal(await page.$("[data-mcp-inspector]"), null);
+      await press(page, "#mcp-nav-traffic");
+      await page.waitForSelector("#mcp-work-traffic .text-success", { visible: true });
+      assert.doesNotMatch(
+        await page.$eval("#mcp-work-traffic", node => node.innerText),
+        /PRIVATE_|mcpc_|requestId|undefined/
+      );
+      await layout(page, "traffic");
+      await press(page, "#mcp-nav-clients");
       async function action(label, message) {
         await press(page, "[data-mcp-client] .dropdown-toggle");
         const menu = "[data-mcp-client] .dropdown-menu.show";
@@ -390,7 +398,14 @@ test(
       assert.equal((await Client.findById(group._id).select("+grant").lean()).grant, undefined);
       await press(en, selector("close"));
       await press(en, selector("new"));
-      assert.equal(await en.$$eval('input[name="tool"]', controls => controls.length), 5);
+      assert.deepEqual(await en.$$eval('input[name="tool"]', controls => controls.map(el => el.value)), [
+        "task_status",
+        "system_health",
+        "task_watchlist",
+        "system_version",
+        "notifyvn_send",
+        "bundle"
+      ]);
       await en.type("#mcp-name", "Inbox app");
       await en.type("#mcp-redirectUri", redirect);
       await press(en, 'label[for="mcp-notifyvn_send"]');
@@ -401,6 +416,31 @@ test(
       assert.equal(await en.$(selector("runPreview")), null);
       const example = await en.$$eval("#mcp-pane-connection pre", blocks => blocks[1].textContent);
       assert.equal(JSON.parse(example).name, "notifyvn_send");
+      await press(en, selector("close"));
+      await press(en, selector("new"));
+      await en.type("#mcp-name", "Report reader");
+      await en.type("#mcp-redirectUri", redirect);
+      await press(en, 'label[for="mcp-bundle"]');
+      for (const key of ["system_health", "system_version"]) await press(en, 'label[for="mcp-read-' + key + '"]');
+      assert.equal(await en.$("#mcp-read-notifyvn_send"), null);
+      await press(en, 'label[for="mcp-duration-720"]');
+      await en.type("#mcp-perDay", "250");
+      await layout(en, "bundle form");
+      const bundle = await register(en);
+      const details = await en.$eval(bundle, node => node.innerText);
+      assert.match(details, /30 days/);
+      assert.match(details, /mcp.system.version.read/);
+      await press(en, bundle + " " + selector("details"));
+      await press(en, "#mcp-tab-sessions");
+      await en.waitForSelector("#mcp-pane-sessions", { visible: true });
+      await press(en, "#mcp-tab-preview");
+      await press(en, 'label[for="mcp-test-system_version"]');
+      await press(en, selector("runPreview"));
+      await en.waitForSelector("[data-mcp-preview]", { visible: true });
+      const version = await en.$eval("[data-mcp-preview]", node => JSON.parse(node.textContent));
+      assert.equal(version.coreVersion, require("../../package.json").version);
+      await layout(en, "bundle playground");
+      assert.equal(await en.$("#mcp-nav-traffic"), null);
       assert.deepEqual(errors, []);
     } finally {
       await browser?.close();

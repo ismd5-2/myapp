@@ -209,7 +209,10 @@ test(
         const { verifier, state, request } = await authorize(client);
         const info = await person.call("/consent/inspect", "POST", { request });
         assert.equal(info.payload.data.client.id, client.id);
-        const approved = await decide(person, request, true);
+        const approved =
+          client.durationHours !== 8 && client.tool === "bundle"
+            ? await person.call("/consent/decide", "POST", { request, accept: true, background: true })
+            : await decide(person, request, true);
         assert.equal(approved.status, 200);
         const dest = new URL(approved.payload.data.redirect);
         assert.equal(dest.origin + dest.pathname, callback);
@@ -249,6 +252,113 @@ test(
       assert.equal((await owner.call()).payload.data.clients[0].perMinute, 30);
       const first = await issue();
       const call = (token, method, params) => rpc(endpoint, token, method, params);
+      await t.test(
+        "Read bundles bind every scope, use explicit background consent and isolate rotating sessions",
+        async () => {
+          const options = {
+            name,
+            redirectUri: callback,
+            tool: "bundle",
+            tools: ["system_health", "system_version", "task_status"],
+            taskId,
+            durationHours: 720,
+            perDay: 6,
+            perHour: 2,
+            allowedIps: ["127.0.0.1"]
+          };
+          for (const bad of [
+            { tools: ["notifyvn_send"] },
+            { tools: ["task_status", "task_status"] },
+            { tools: [] },
+            { durationHours: 16 },
+            { allowedIps: ["invalid"] },
+            { perHour: 0 },
+            { tools: ["system_version"] }
+          ]) {
+            assert.equal((await register(operator, { ...options, ...bad })).status, 400);
+          }
+          assert.equal((await register(owner, { ...options, tools: ["task_status"] })).status, 403);
+          const created = await register(operator, options);
+          assert.equal(created.status, 201);
+          const bundle = created.payload.data;
+          const path = "/clients/" + bundle.id;
+          assert.equal((await authorize(bundle, { scope: "mcp.system.health.read" })).status, 400);
+          const pending = await authorize(bundle, { scope: bundle.scope.split(" ").reverse().join(" ") });
+          assert.equal(pending.status, 303);
+          assert.equal((await decide(operator, pending.request, true)).status, 400);
+          assert.equal((await decide(operator, pending.request, false)).status, 200);
+          const primary = await issue(operator, bundle);
+          const second = await issue(operator, bundle);
+          const list = async () => (await operator.call()).payload.data.clients.find(c => c.id === bundle.id);
+          const live = await list();
+          assert.equal(live.sessions.length, 2);
+          assert.ok(live.sessions.every(s => s.background));
+          assert.doesNotMatch(
+            JSON.stringify(live),
+            /familyKey|bindings|accessHash|refreshHash|codeHash|verificationVersion/
+          );
+          const sdk = await connect(endpoint, primary.access_token);
+          try {
+            assert.deepEqual((await sdk.listTools()).tools.map(t => t.name).sort(), [...options.tools].sort());
+            const result = await sdk.callTool({ name: "task_status", arguments: { taskId } });
+            assert.equal(result.structuredContent.taskId, taskId);
+          } finally {
+            await sdk.close();
+          }
+          assert.equal(
+            (await call(second.access_token, "tools/call", { name: "system_version", arguments: {} })).status,
+            200
+          );
+          assert.equal(
+            (await call(primary.access_token, "tools/call", { name: "system_health", arguments: {} })).status,
+            429
+          );
+          assert.equal((await list()).hourlyUsed, 2);
+          const refresh = token =>
+            post(issuer.token_endpoint, {
+              client_id: bundle.id,
+              resource: endpoint,
+              grant_type: "refresh_token",
+              refresh_token: token
+            });
+          const response = await refresh(primary.refresh_token);
+          assert.equal(response.status, 200);
+          const renewed = await response.json();
+          assert.equal((await call(primary.access_token, "tools/list")).status, 401);
+          assert.equal((await call(renewed.access_token, "tools/list")).status, 200);
+          assert.equal((await refresh(primary.refresh_token)).status, 400);
+          assert.equal((await call(renewed.access_token, "tools/list")).status, 401);
+          assert.equal((await call(second.access_token, "tools/list")).status, 200);
+          const sessionPath = path + "/sessions/" + live.sessions[1].id;
+          assert.equal((await owner.call(sessionPath, "DELETE")).status, 404);
+          assert.equal((await operator.call(sessionPath, "DELETE")).status, 200);
+          assert.equal((await call(second.access_token, "tools/list")).status, 401);
+          const third = await issue(operator, bundle);
+          assert.equal(
+            (await post(issuer.revocation_endpoint, { client_id: bundle.id, token: third.refresh_token })).status,
+            200
+          );
+          assert.equal((await call(third.access_token, "tools/list")).status, 401);
+          const fourth = await issue(operator, bundle);
+          const stored = await Registration.findById(bundle.id).select("+sessions").lean();
+          const grant = stored.sessions[0];
+          // Expiration of the browser login alone does not end a separately
+          // approved background session. A removed device must end it.
+          await Registration.updateOne(
+            { _id: bundle.id },
+            { $set: { "sessions.0.session": new mongoose.Types.ObjectId() } }
+          );
+          assert.equal((await call(fourth.access_token, "tools/list")).status, 200);
+          assert.ok(grant.absoluteUntil.getTime() - grant.issuedAt.getTime() === 720 * 3600000);
+          await Registration.updateOne(
+            { _id: bundle.id },
+            { $set: { "sessions.0.device": new mongoose.Types.ObjectId() } }
+          );
+          assert.equal((await call(fourth.access_token, "tools/list")).status, 403);
+          assert.equal((await refresh(fourth.refresh_token)).status, 400);
+          assert.equal((await operator.call(path, "DELETE")).status, 200);
+        }
+      );
       await t.test("Watchlist has a fixed set, rejects partial visibility and never grants extra tools", async () => {
         const extraId = otherId();
         const companion = await Task.create({

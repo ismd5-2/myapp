@@ -67,6 +67,31 @@ test("MCP grants require a source permission and expose no generic tools", () =>
   assert.equal(catalog.permitted({ role: "admin" }, "task_cancel"), false);
   assert.equal(catalog.permitted({ role: "admin" }, "constructor"), false);
 });
+test("Read session families detect old tokens in constant space and respect hard and idle limits", () => {
+  const sessions = require("../../services/mcp/sessions");
+  const access = require("../../services/mcp/policy");
+  const now = Date.now();
+  const forever = sessions.newSession({ tool: "bundle", durationHours: 0 }, now, access.nonce);
+  const month = 30 * 86400000;
+  assert.equal(forever.refreshUntil.getTime(), now + month);
+  const once = sessions.newSession({ tool: "bundle", durationHours: 24 }, now, access.nonce);
+  assert.equal(sessions.expiry(once, { until: now + month }, now + 600000), now + 86400000);
+  assert.equal(sessions.expiry(forever, { until: now + month * 3 }, now + 600000), now + month + 600000);
+  assert.equal(sessions.expiry(forever, { until: now + 1000 }, now), now + 1000);
+  const token = sessions.rotate(once.familyKey);
+  assert.equal(token.length, 43);
+  assert.equal(sessions.family(once, token), true);
+  assert.equal(sessions.family(forever, token), false);
+  assert.equal(sessions.family(once, access.nonce()), false);
+  assert.equal(sessions.permittedIp({ ip: "::ffff:127.0.0.1" }, { allowedIps: ["127.0.0.1"] }), true);
+  assert.equal(
+    sessions.permittedIp(
+      { ip: "192.0.2.1", headers: { "x-forwarded-for": "127.0.0.1" } },
+      { allowedIps: ["127.0.0.1"] }
+    ),
+    false
+  );
+});
 test("MCP health fails closed for old and invalid observations without disclosing operational metadata", async t => {
   const service = require("../../services/health");
   const user = roles(["mcp.write", "system.read"]),

@@ -3269,7 +3269,10 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderFcm(host, active, tableShell));
       } else if (id === "mcp") {
-        await loadScript("/api/admin/assets/js/mcp.js");
+        await Promise.all([
+          loadScript("/api/admin/assets/js/mcp.js"),
+          loadScript("/api/admin/assets/js/mcp-workspace.js")
+        ]);
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderMcp(host, active));
       } else if (id === "api" || id === "apiMonitor") {

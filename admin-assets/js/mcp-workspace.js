@@ -1,0 +1,170 @@
+"use strict";
+// Mounted once per Admin navigation, with lazy permission-scoped panels.
+window.mcpWorkspace = context => {
+  const {
+    workspace,
+    clients,
+    t,
+    el,
+    box,
+    button,
+    line,
+    row,
+    wrap,
+    metrics,
+    request,
+    live,
+    date,
+    note,
+    snapshot,
+    dismiss
+  } = context;
+  let generation = 0,
+    signature = "",
+    selected = "clients",
+    dispose;
+  function clear() {
+    generation++;
+    dispose?.();
+    dispose = null;
+    for (const element of workspace.querySelectorAll("[data-bs-toggle=tab]"))
+      window.bootstrap?.Tab?.getInstance(element)?.dispose();
+    App.ui.unmount(workspace);
+    workspace.replaceChildren();
+    signature = "";
+    selected = "clients";
+  }
+  async function traffic(host, current) {
+    const data = await request("/dashboard");
+    if (!current()) return;
+    host.append(
+      el("p", t("dayHint"), "text-gray-600"),
+      metrics([
+        ["allowed", data.allowed, "success"],
+        ["denied", data.denied, "danger"],
+        ["avgTime", data.averageMs ?? "—", "primary"]
+      ])
+    );
+    if (data.truncated) host.append(note("truncated"));
+    if (!(data.allowed + data.denied)) {
+      host.append(el("div", t("noTraffic"), "text-center text-gray-600 my-8"));
+      return;
+    }
+    if (window.ApexCharts) {
+      const graph = box("mt-5 mw-100");
+      graph.dataset.mcpTraffic = "hour";
+      host.append(graph);
+      const chart = new window.ApexCharts(graph, {
+        chart: {
+          type: "bar",
+          height: 225,
+          stacked: true,
+          toolbar: { show: false },
+          animations: { enabled: false },
+          fontFamily: "inherit",
+          foreColor: "var(--bs-gray-600)"
+        },
+        colors: ["#17C653", "#F8285A"],
+        dataLabels: { enabled: false },
+        grid: { borderColor: "var(--bs-gray-200)" },
+        xaxis: { type: "datetime", labels: { datetimeUTC: false, hideOverlappingLabels: true } },
+        tooltip: { x: { format: "dd/MM HH:mm" } },
+        yaxis: { min: 0, forceNiceScale: true, decimalsInFloat: 0 },
+        series: ["allowed", "denied"].map(key => ({
+          name: t(key),
+          data: data.hours.map(h => [Date.parse(h.at), h[key]])
+        }))
+      });
+      dispose = () => chart.destroy();
+      await chart.render();
+    }
+    if (!current()) return;
+    const grid = box("row g-4 mt-2");
+    const apps = box("col-12 col-lg-6 min-w-0"),
+      tools = box("col-12 col-lg-6 min-w-0");
+    apps.append(el("h4", t("clients"), "fs-6 mb-4"));
+    tools.append(el("h4", t("topTools"), "fs-6 mb-4"));
+    for (const app of data.apps) {
+      const child = box(row + " py-3 border-top");
+      child.append(
+        el("span", app.name, "fw-semibold " + wrap),
+        el("span", t("allowed") + " " + app.allowed + " · " + t("denied") + " " + app.denied, "fs-7 text-gray-700")
+      );
+      apps.append(child);
+    }
+    for (const tool of data.tools) {
+      const child = box(row + " py-3 border-top");
+      child.append(el("span", t(tool.name), "fw-semibold " + wrap), el("strong", tool.count, "text-primary"));
+      tools.append(child);
+    }
+    grid.append(apps, tools);
+    host.append(grid);
+  }
+  const panels = { traffic };
+  function update() {
+    const data = snapshot();
+    const keys = ["clients", ...(data.canAudit ? ["traffic"] : [])];
+    const next = JSON.stringify([keys, data.enabled, data.revision, data.canManage]);
+    if (signature === next) return;
+    clear();
+    signature = next;
+    const nav = el("ul", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x gap-4 flex-wrap fw-semibold mb-5");
+    nav.setAttribute("role", "tablist");
+    const content = box("tab-content");
+    workspace.append(nav, content);
+    for (const key of keys) {
+      const initial = key === "clients";
+      const li = el("li", "", "nav-item");
+      li.setAttribute("role", "presentation");
+      const tab = el("button", t(key), "nav-link mx-0 text-wrap" + (initial ? " active" : ""));
+      tab.id = "mcp-nav-" + key;
+      tab.type = "button";
+      tab.dataset.bsToggle = "tab";
+      tab.dataset.bsTarget = "#mcp-work-" + key;
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-selected", String(initial));
+      tab.setAttribute("aria-controls", "mcp-work-" + key);
+      const pane = box("tab-pane" + (initial ? " show active" : ""));
+      pane.id = "mcp-work-" + key;
+      pane.setAttribute("role", "tabpanel");
+      pane.setAttribute("aria-labelledby", tab.id);
+      li.append(tab);
+      nav.append(li);
+      content.append(pane);
+      if (initial) pane.append(clients);
+      const open = async () => {
+        dispose?.();
+        dispose = null;
+        const id = ++generation;
+        selected = key;
+        const current = () => live() && generation === id && pane.isConnected;
+        if (initial) return;
+        dismiss();
+        App.ui.unmount(pane);
+        const shell = box("card card-flush border p-5 p-md-7");
+        const title = box(row + " mb-5");
+        title.append(el("h3", t(key), "fs-4 mb-0"), button("refreshPanel", "light", open, "arrows-circle"));
+        const body = box("min-w-0");
+        const loading = el("div", t("loading"), "text-gray-600");
+        shell.append(title, loading, body);
+        pane.replaceChildren(shell);
+        try {
+          await panels[key](body, current, open);
+          if (current()) App.ui.mount(body);
+        } catch (err) {
+          if (current()) body.replaceChildren(note("failed", "danger"));
+        } finally {
+          loading.remove();
+        }
+      };
+      tab.addEventListener("shown.bs.tab", open);
+      if (!initial)
+        tab.addEventListener("hidden.bs.tab", () => {
+          App.ui.unmount(pane);
+          pane.replaceChildren();
+        });
+    }
+    nav.hidden = keys.length === 1;
+  }
+  return { update, clear };
+};

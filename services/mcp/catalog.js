@@ -65,6 +65,22 @@ const definitions = {
     })
   }
 };
+const names = client => (client.tool === "bundle" ? client.tools || [] : [client.tool]);
+const scope = client =>
+  names(client)
+    .map(name => scopes[name])
+    .join(" ");
+function single(client, name) {
+  return client.tool === "bundle" ? { ...client, tool: name, binding: client.bindings?.[name] } : client;
+}
+function bundleAllowed(user, client) {
+  const tools = names(client);
+  return (
+    !!tools.length &&
+    tools.every(name => Object.hasOwn(definitions, name) && permitted(user, name)) &&
+    (client.durationHours === 8 || permissions.can(user, "system.write"))
+  );
+}
 const annotations = Object.freeze({
   readOnlyHint: true,
   destructiveHint: false,
@@ -125,6 +141,10 @@ async function selection(user, client) {
   return { binding: createHash("sha256").update(JSON.stringify(identity)).digest("hex"), docs: values.map(v => v.doc) };
 }
 async function authorized(user, client) {
+  if (client.tool === "bundle") {
+    if (!bundleAllowed(user, client)) return false;
+    return (await Promise.all(names(client).map(name => authorized(user, single(client, name))))).every(Boolean);
+  }
   if (!permitted(user, client.tool)) return false;
   if (client.tool === send) return !!client.owner && String(client.owner) === String(user._id);
   if (client.tool === "system_health" || client.tool === "system_version") return true;
@@ -176,6 +196,11 @@ async function read(user, client, args, now = Date.now) {
   });
 }
 function register(server, user, client, beforeSend) {
+  if (client.tool === "bundle") {
+    if (!bundleAllowed(user, client)) throw new Error("unavailable");
+    for (const name of names(client)) register(server, user, single(client, name), beforeSend);
+    return;
+  }
   if (!permitted(user, client.tool)) throw new Error("unavailable");
   if (client.tool === send) {
     server.registerTool(
@@ -211,4 +236,18 @@ function register(server, user, client, beforeSend) {
     return { isError: true, content: [{ type: "text", text: "unavailable" }] };
   });
 }
-module.exports = { scopes, taskIds, permitted, visible, selection, authorized, read, register };
+module.exports = {
+  names,
+  scope,
+  single,
+  bundleAllowed,
+  definitions,
+  scopes,
+  taskIds,
+  permitted,
+  visible,
+  selection,
+  authorized,
+  read,
+  register
+};

@@ -26,7 +26,15 @@ const grant = new Schema(
     refreshHash: String,
     refreshUntil: Date,
     usedRefresh: [String],
-    codeHash: String
+    codeHash: String,
+    // Only explicitly registered read bundles may have parallel sessions.
+    ref: String,
+    issuedAt: Date,
+    renewedAt: Date,
+    lastRequestAt: Date,
+    absoluteUntil: Date,
+    familyKey: String,
+    background: Boolean
   },
   { _id: false }
 );
@@ -41,9 +49,17 @@ const client = new Schema(
     redirectUri: { type: String, required: true, maxlength: 512 },
     tool: {
       type: String,
-      enum: ["task_status", "system_health", "task_watchlist", "system_version", "notifyvn_send"],
+      enum: ["task_status", "system_health", "task_watchlist", "system_version", "notifyvn_send", "bundle"],
       required: true
     },
+    tools: { type: [String], default: undefined },
+    bindings: { type: Map, of: String, select: false },
+    durationHours: Number,
+    allowedIps: { type: [String], default: undefined },
+    perHour: Number,
+    perDay: Number,
+    quota: { type: Schema.Types.Mixed, select: false },
+    sessions: { type: [grant], default: undefined, select: false },
     taskId: id,
     taskIds: { type: [id], default: undefined },
     paused: { type: Boolean, default: false },
@@ -61,6 +77,8 @@ const client = new Schema(
 client.index({ owner: 1, slot: 1 }, { unique: true });
 
 client.index({ "grant.accessHash": 1 }, { unique: true, sparse: true });
+
+client.index({ "sessions.accessHash": 1 }, { sparse: true });
 
 // The browser receives only an opaque, single-use request handle. Never
 // persist a bearer token, authorization code, verifier or browser cookie.
