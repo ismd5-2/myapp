@@ -1,7 +1,7 @@
 name: Admin operations and Studio acceptance
 on:
   pull_request:
-    branches: [main]
+    branches: [main, codex/studio-batch-29f13dc3]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/admin-operations.yml'
@@ -107,6 +107,16 @@ jobs:
           STUDIO_BROWSER_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_studio_professional_browser_20261101
           AD_OPERATIONS_SCREENSHOT_DIR: /tmp/admin-operations-proof
           STUDIO_SCREENSHOT_DIR: /tmp/studio-professional-proof
+      - name: Studio 05 extra browser, MongoDB and document suites
+        if: github.base_ref == 'codex/studio-batch-29f13dc3' && startsWith(github.head_ref, 'codex/studio-05-')
+        run: |
+          set -euo pipefail
+          export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
+          export CHROME_PATH="$PASSKEY_BROWSER_BIN"
+          node --require ./test/helpers/env.js --test --test-concurrency=1 \
+            test/browser/studio.test.js test/integration/core-studio-mongo.test.js \
+            test/integration/document-studio-mongo.test.js test/browser/document-studio.browser.test.js \
+            test/unit/email-layout.test.js test/unit/error-pages-ep3.test.js
       - name: Remove test replica
         if: always()
         run: docker rm -fv ismd5-full-ci-mongo || true

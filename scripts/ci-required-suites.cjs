@@ -61,9 +61,23 @@ function main({ strict = false, apiOverride, context = null } = {}) {
   const author = row => (context ? observerEditor(row, context) : editorAuthor(row));
   const editor = author(pr);
   const owner = { login: repo.split("/")[0], ...identity.owner };
+  // Local to the integration branch. Never accept this base for main or deployment admission.
+  const batch = "codex/studio-batch-29f13dc3";
+  const expectedBase =
+    strict &&
+    !context &&
+    process.env.GITHUB_EVENT_NAME === "pull_request" &&
+    process.env.GITHUB_REPOSITORY === "ismd5-2/myapp" &&
+    process.env.STUDIO_BATCH_BASE === batch &&
+    process.env.GITHUB_BASE_REF === batch &&
+    process.env.GITHUB_HEAD_REF === pr.head?.ref &&
+    /^codex\/studio-(0[5-9]|1[0-9]|2[0-4])-/.test(pr.head.ref) &&
+    process.env.CI_EXPECTED_HEAD === pr.head.sha
+      ? batch
+      : "main";
   const eligible = row => {
     if (context) return trustedPr(context, row);
-    if (row.state !== "open" || row.draft || row.base?.ref !== "main" || row.head?.repo?.full_name !== repo)
+    if (row.state !== "open" || row.draft || row.base?.ref !== expectedBase || row.head?.repo?.full_name !== repo)
       return false;
     if (
       [row.base?.repo, row.head.repo].some(
@@ -180,7 +194,7 @@ function main({ strict = false, apiOverride, context = null } = {}) {
     now.user?.id !== pr.user?.id ||
     (strict &&
       (now.base.sha !== pr.base.sha ||
-        now.base.ref !== "main" ||
+        now.base.ref !== expectedBase ||
         now.head.repo?.full_name !== repo ||
         now.user.login !== pr.user.login ||
         (editor &&

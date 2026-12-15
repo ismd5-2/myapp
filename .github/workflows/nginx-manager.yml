@@ -1,7 +1,7 @@
 name: Nginx Manager integrity
 on:
   pull_request:
-    branches: [main]
+    branches: [main, codex/studio-batch-29f13dc3]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/nginx-manager.yml'
