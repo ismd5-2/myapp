@@ -84,6 +84,7 @@ window.createEditorSession = ctx => {
       nonce: crypto.randomUUID(),
       active: active()?.path || tabs.keys().next().value || null,
       panes: ctx.panes(),
+      recent: ctx.explorer.recent(),
       tabs: Array.from(tabs.values(), tab => {
         const row = { path: tab.path, revision: tab.revision, ...tab.sessionView };
         const last = acknowledged.get(tab.model);
@@ -146,6 +147,7 @@ window.createEditorSession = ctx => {
       const info = await request(base + "/session", { signal });
       if (!usable()) return;
       current = info;
+      ctx.explorer.resume(info.recent);
       paused = false;
       pending = info.count > 0;
       previous = signature();

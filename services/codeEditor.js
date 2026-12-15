@@ -122,16 +122,32 @@ function createService(
     fail,
     maxFile: MAX_FILE,
     maxUpload: MAX_UPLOAD,
-    source: async (_owner, force) => {
-      if (!usesRepository()) return "local";
-      try {
-        const identity = await require("./systemUpdates").readProduction(force);
-        return require("./ciEconomy").sourceKey(identity);
-      } catch {
-        fail("release_target_changed", 409);
-      }
-    }
+    source: verifiedSource
   });
+  const library = require("./codeEditorLibrary")({
+    root,
+    resolve,
+    relative,
+    source: verifiedSource,
+    hash,
+    fail,
+    atomic,
+    lock,
+    protect: batches.protect,
+    capacity,
+    maxEntries: MAX_ENTRIES,
+    maxTotal: MAX_TOTAL,
+    maxUpload: MAX_UPLOAD
+  });
+  async function verifiedSource(_owner, force) {
+    if (!usesRepository()) return "local";
+    try {
+      const identity = await require("./systemUpdates").readProduction(force);
+      return require("./ciEconomy").sourceKey(identity);
+    } catch {
+      fail("release_target_changed", 409);
+    }
+  }
   async function lock(owner, work) {
     assertWritable();
     return batches.barrier(owner, false, async dir => {
@@ -337,8 +353,10 @@ function createService(
       const bytes = await download(owner, input.path);
       if (input.revision !== hash(bytes)) fail("conflict", 409);
       await backup(owner, input.path, bytes);
-      await fs.unlink(await resolve(owner, input.path));
-      return { path: input.path };
+      const target = await resolve(owner, input.path);
+      const trash = await library.retain(owner, input.path, bytes, await fs.lstat(target));
+      await fs.unlink(target);
+      return { path: input.path, trash };
     });
   }
   async function removeDirectory(owner, input) {
@@ -686,6 +704,7 @@ function createService(
       if (!input.revision || input.revision !== state.revision) fail("conflict", 409);
       await batches.clear(dir);
       await sessions.clear(dir);
+      await library.clear(dir);
       // Never remove the lock until the operation finishes; other owners are independent.
       for (const name of await fs.readdir(dir)) {
         if (name === ".lock") continue;
@@ -1276,6 +1295,7 @@ function createService(
   return {
     ...batches.api,
     ...sessions.api,
+    ...library.api,
     toolState,
     toolSnapshot,
     toolImport,

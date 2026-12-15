@@ -61,6 +61,7 @@ module.exports = function createSessions({ barrier, relative, hash, fail, source
       revision: state.revision,
       time: state.time,
       nonce: state.nonce,
+      recent: state.recent || [],
       count: state.tabs.length,
       dirty: state.tabs.filter(t => t.content !== undefined).length
     };
@@ -118,6 +119,10 @@ module.exports = function createSessions({ barrier, relative, hash, fail, source
     }
     if (state.tabs.length && !names.has(input.active)) fail("invalid_path");
     if (state.tabs.length) state.active = input.active;
+    if (input.recent !== undefined) {
+      if (!Array.isArray(input.recent) || input.recent.length > 15) fail("invalid_path");
+      state.recent = [...new Set(input.recent.map(name => relative(name)))];
+    }
     if (input.panes) {
       const { focus, views } = input.panes;
       if (![0, 1].includes(focus) || !Array.isArray(views) || views.length !== 2 || views[focus]?.path !== state.active)

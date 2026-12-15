@@ -113,6 +113,8 @@ test(
           method
         );
       }
+      stage = "lazy directory, context menu, pins, recent files and trash";
+      await require("../helpers/editor-tree")({ directory, owner: String(owner._id), pageFor, api });
       stage = "split editors share model, selection, undo, resize and keyboard navigation";
       await require("../helpers/editor-layout")({ directory, owner: String(owner._id), pageFor });
       stage = "private recovery across a disconnection, reload and a newer saved draft";

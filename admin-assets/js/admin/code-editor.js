@@ -63,7 +63,7 @@
     let disposed = false,
       busy = false,
       directory = "",
-      selected = null,
+      explorer,
       active = null,
       editor,
       monaco,
@@ -295,8 +295,7 @@
         .catch(() => {});
     }
 
-    const actions = [],
-      menus = [];
+    const actions = [];
     const signal = new AbortController();
     const alive = () => !disposed && ctx.isActive("codeEditor");
     const dirty = tab => tab.model.getValue() !== tab.saved;
@@ -373,7 +372,6 @@
           event.preventDefault();
           perform(async () => {
             directory = target;
-            selected = null;
             await refresh();
             update();
           });
@@ -467,6 +465,7 @@
         active.views.set(editor, editor.saveViewState());
       }
       active = tab;
+      explorer?.remember(tab.path);
       editor.setModel(tab.model);
       const savedView = tab.views?.get(editor);
       if (savedView) editor.restoreViewState(savedView);
@@ -513,66 +512,8 @@
       const data = await request(base + "?path=" + encodeURIComponent(target));
       if (!alive() || id !== treeGeneration || target !== directory) return;
       if (Number.isSafeInteger(data.maxUpload) && data.maxUpload >= 0) uploadOwner?.setMaxBytes(data.maxUpload);
-      menus.splice(0).forEach(menu => menu.cleanup?.());
-      tree.replaceChildren();
       visibleFiles = new Set(data.entries.filter(entry => !entry.directory).map(entry => entry.path));
-      if (!data.entries.length) tree.append(node("p", t("empty"), "text-muted p-3"));
-      for (const entry of data.entries) {
-        const row = node("div", "", "d-flex gap-2 align-items-center border-bottom py-2 min-w-0");
-        const link = node("a", (entry.directory ? "▸ " : "") + entry.name, "text-break flex-grow-1");
-        link.href = "#";
-        link.dataset.editorPath = entry.path;
-        link.addEventListener("click", event => {
-          event.preventDefault();
-          selected = entry;
-          perform(async () => {
-            if (entry.directory) {
-              directory = entry.path;
-              await refresh();
-              update();
-            } else await open(entry.path);
-          });
-        });
-        const menu = App.actionMenu([
-          {
-            label: t("rename"),
-            action: () => {
-              selected = entry;
-              perform(() => rename(entry));
-            }
-          },
-          {
-            label: t("copy"),
-            action: () =>
-              perform(async () => {
-                const to = await App.prompt(t("destination"), entry.path + "-copy");
-                if (!to || !alive()) return;
-                if (await mutate("copy", { path: entry.path, to })) {
-                  await refresh();
-                  App.toast(t("saved"));
-                }
-              })
-          },
-          ...(!entry.directory ? [{ label: t("download"), action: () => download(entry.path) }] : []),
-          ...(!entry.directory && entry.name.toLowerCase().endsWith(".zip")
-            ? [{ label: t("extract"), action: () => perform(() => extract(entry)) }]
-            : []),
-          { divider: true },
-          { label: t("delete"), danger: true, action: () => perform(() => remove(entry)) }
-        ]);
-        const toggle = menu.querySelector('[data-bs-toggle="dropdown"]');
-        if (toggle && window.bootstrap?.Dropdown) {
-          // Keep actions visible above the folder list's scrolling/clipping boundary.
-          const dropdown = new bootstrap.Dropdown(toggle, {
-            boundary: "viewport",
-            popperConfig: defaults => ({ ...defaults, strategy: "fixed" })
-          });
-          menu.cleanup = () => dropdown.dispose();
-        }
-        menus.push(menu);
-        row.append(link, menu.element || menu);
-        tree.append(row);
-      }
+      explorer.render(data.entries);
       update();
     }
     async function create(directoryFlag) {
@@ -596,29 +537,23 @@
       }
     }
     async function remove(entry) {
-      if (tabs.has(entry.path) && tabs.get(entry.path).model.getValue() !== tabs.get(entry.path).saved) {
-        await App.alert(t("close_before_move"));
+      const tab = tabs.get(entry.path);
+      const ready = () => tabs.get(entry.path) === tab && (!tab || !dirty(tab) || protectEdits(tab));
+      if (!ready() || !(await App.confirm(t(entry.directory ? "delete_empty_folder" : "delete_confirm"))) || !alive())
         return;
-      }
-      if (!(await App.confirm(t(entry.directory ? "delete_empty_folder" : "delete_confirm"))) || !alive()) return;
-      const metadata = entry.directory ? {} : await request(base + "/metadata?path=" + encodeURIComponent(entry.path));
+      const metadata = entry.directory
+        ? {}
+        : tab || (await request(base + "/metadata?path=" + encodeURIComponent(entry.path)));
       if (
         !alive() ||
-        !(await mutate(entry.directory ? "removeDirectory" : "remove", {
-          path: entry.path,
-          revision: metadata.revision
-        }))
+        !(await mutate(
+          entry.directory ? "removeDirectory" : "remove",
+          { path: entry.path, revision: metadata.revision },
+          ready
+        ))
       )
         return;
-      if (tabs.has(entry.path)) {
-        const tab = tabs.get(entry.path);
-        tabs.delete(entry.path);
-        if (active === tab) {
-          active = null;
-          editor.setModel(null);
-        }
-        tab.model.dispose();
-      }
+      receiveSource(tab, { removed: true });
       await refresh();
       App.toast(t("deleted"));
     }
@@ -890,6 +825,7 @@
       const result = await mutate("clearDraft", { revision: state.revision, confirm: "DELETE" });
       if (!result) return;
       closeWorkspaceTabs();
+      explorer?.reset();
       await recovery?.initialize();
       directory = "";
       await refresh();
@@ -1321,12 +1257,42 @@
         scrollBeyondLastLine: false
       });
       await Promise.all(
-        ["tools", "session", "layout"].map(name =>
+        ["tools", "session", "layout", "tree"].map(name =>
           ctx.loadScript("/api/admin/assets/js/admin/code-editor-" + name + ".js")
         )
       );
       if (!alive()) return;
+      explorer = window.createCodeEditorTree({
+        App,
+        node,
+        button,
+        t,
+        request,
+        mutate,
+        perform,
+        base,
+        alive,
+        signal: signal.signal,
+        tree,
+        open,
+        refresh,
+        remove,
+        rename,
+        extract,
+        download,
+        enter: name => {
+          directory = name;
+          return refresh();
+        },
+        ready: name => {
+          if (!tabs.has(name)) return true;
+          App.toast(t("close_before_move"), true);
+          return false;
+        },
+        notify
+      });
       recovery = window.createEditorSession({
+        explorer,
         currentEditor: () => editor,
         panes: () => layout?.snapshot(),
         restorePanes: state => layout?.restore(state),
@@ -2184,7 +2150,7 @@
         else editor?.dispose();
         tabs.forEach(tab => tab.model.dispose());
         tabs.clear();
-        menus.forEach(menu => menu.cleanup?.());
+        explorer?.cleanup();
         uploadOwner?.destroy?.();
         delete panel.dataset.codeEditor;
       }

@@ -118,6 +118,7 @@ router.get("/preview", async (req, res) => res.apiSuccess(await preview.settings
 router.get("/changes", async (req, res) => res.apiSuccess(await publisher.changes(owner(req))));
 router.get("/sync-status", async (req, res) => res.apiSuccess(await editor.syncStatus(owner(req))));
 router.get("/file", async (req, res) => res.apiSuccess(await editor.read(owner(req), req.query.path)));
+router.get("/library", async (req, res) => res.apiSuccess(await editor.library(owner(req))));
 router.get("/history", async (req, res) => res.apiSuccess(await editor.history(owner(req), req.query.path)));
 router.get("/version", async (req, res) =>
   res.apiSuccess(await editor.version(owner(req), req.query.path, req.query.id))
@@ -389,6 +390,8 @@ for (const action of [
   "copy",
   "remove",
   "removeDirectory",
+  "restoreTrash",
+  "pin",
   "extract",
   "source",
   "sync",
@@ -404,7 +407,7 @@ for (const action of [
     });
     if (!receipt) throw new AppError(503, "code_editor.audit_failed");
     const result = await editor[action](owner(req), ...(["seed", "sync"].includes(action) ? [] : [req.body || {}]));
-    preview.changed(req.user, req.authSessionId);
+    if (action !== "pin") preview.changed(req.user, req.authSessionId);
     res.apiSuccess(result);
   });
 }
