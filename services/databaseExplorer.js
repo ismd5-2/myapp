@@ -10,7 +10,9 @@ const SYSTEM_DATABASES = new Set(["admin", "config", "local"]);
 // Authorization, FCM and database operations stay behind their scoped
 // management services, including for users who can export other collections.
 const privateCollection = name =>
-  /^(?:mcpflows|mcpclients|mcppolicies|notifyvnfcmconfigs|notifyvnfcmlogs|databasequerytemplates)$/i.test(name);
+  /^(?:mcpflows|mcpclients|mcppolicies|notifyvnfcmconfigs|notifyvnfcmlogs|databasequerytemplates|databaseprofilesamples|databaseindexsamples)$/i.test(
+    name
+  );
 function page(query = {}) {
   const rawLimit = query.limit === undefined ? 20 : String(query.limit);
   const rawCursor = query.cursor === undefined ? "0" : String(query.cursor);

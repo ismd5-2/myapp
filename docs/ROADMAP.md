@@ -1,3 +1,7 @@
+## DB8 · Phân tích cấu trúc collection · 1.118.0 · 15/12/2026
+
+DB8 dùng mẫu theo ID, phân biệt kiểu BSON, null và trường thiếu, đối chiếu model và cung cấp gợi ý truy vấn. Đã đặt bộ thu số liệu theo giờ cho DB11. DB9 tập trung phục hồi trường và tác vụ hàng loạt có kiểm soát.
+
 ## DB7 · Thư viện truy vấn · 1.117.0 · 15/12/2026
 
 DB7 bổ sung mẫu truy vấn, lịch sử riêng và phân trang theo khóa. DB8 sẽ phân tích kiểu BSON, trường thiếu, quan hệ model và bổ sung gợi ý từ các mẫu đã được phép đọc.
