@@ -3,7 +3,7 @@
 const tablePresentation = require("./tablePresentation");
 const mongoose = require("mongoose");
 const crypto = require("node:crypto");
-const { EJSON, ObjectId, Decimal128, Double, Int32, Long } = require("bson");
+const { EJSON, ObjectId, Decimal128, Double, Int32, Long, serialize, deserialize } = require("bson");
 const AppError = require("./appError");
 const explorer = require("./databaseExplorer");
 const { sanitize } = require("./auditSanitizer");
@@ -377,7 +377,12 @@ async function mutateInternal(req, action, connection, completeTransaction) {
   let outcome;
   try {
     await session.withTransaction(async () => {
-      const before = await col.findOne({ _id: id }, { session, maxTimeMS: TIMEOUT_MS });
+      // Keep the snapshot in original BSON types and compare the same promoted view the client received.
+      const snapshot = await col.findOne(
+        { _id: id },
+        { session, maxTimeMS: TIMEOUT_MS, promoteValues: false, bsonRegExp: true }
+      );
+      const before = snapshot ? deserialize(serialize(snapshot)) : null;
       if (action === "create" ? !!before : version(before) !== expected) {
         const error = new AppError(409, "errors.conflict");
         error.revisionConflict = true;
@@ -387,7 +392,10 @@ async function mutateInternal(req, action, connection, completeTransaction) {
       if (before && Buffer.byteLength(EJSON.stringify(before)) > editorPolicy.cap(MAX_BYTES))
         fail(413, "errors.validation");
       if (action === "restore") {
-        const original = await Revision.findById(body.backupId).session(session).lean();
+        const original = await Revision.collection.findOne(
+          { _id: new ObjectId(body.backupId), expiresAt: { $gt: new Date() } },
+          { session, promoteValues: false, bsonRegExp: true }
+        );
         if (
           !original ||
           original.database !== name ||
@@ -403,16 +411,7 @@ async function mutateInternal(req, action, connection, completeTransaction) {
       let fields = change?.set;
       if (cell !== undefined) {
         if (!Object.hasOwn(cellTypes(before, view(before)), cell)) fail();
-        const original = await col.findOne(
-          { _id: id },
-          {
-            session,
-            projection: { [cell]: 1 },
-            promoteValues: false,
-            maxTimeMS: TIMEOUT_MS
-          }
-        );
-        fields = { [cell]: scalarUpdate(original[cell], change.set[cell]) };
+        fields = { [cell]: scalarUpdate(snapshot[cell], change.set[cell]) };
       }
       const backup = await Revision.create(
         [
@@ -421,7 +420,7 @@ async function mutateInternal(req, action, connection, completeTransaction) {
             collectionName: collection,
             documentId: idString(id),
             operation: action,
-            before: before || null,
+            before: snapshot || null,
             actor: req.user._id,
             expiresAt: new Date(Date.now() + 30 * 86400000)
           }
@@ -499,7 +498,12 @@ function mutate(req, action, connection = mongoose.connection, completeTransacti
 async function history(query, connection = mongoose.connection) {
   const { name, collection } = await target(query, connection);
   const id = idString(decodeId(query.id));
-  const items = await Revision.find({ database: name, collectionName: collection, documentId: id })
+  const items = await Revision.find({
+    database: name,
+    collectionName: collection,
+    documentId: id,
+    expiresAt: { $gt: new Date() }
+  })
     .sort({ createdAt: -1 })
     .limit(20)
     .select("_id operation createdAt actor")
@@ -514,6 +518,7 @@ async function recoverable(query, connection = mongoose.connection) {
     database: name,
     collectionName: collection,
     operation: "delete",
+    expiresAt: { $gt: new Date() },
     before: { $ne: null }
   })
     .sort({ createdAt: -1, _id: -1 })

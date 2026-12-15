@@ -422,6 +422,10 @@ function forRequest(req) {
   if (/\/core\/database-explorer\/governance\/execute$/.test(url)) return "database.governance.execute";
   if (/\/core\/database-explorer\/advisor\/(?:explain|usage)$/.test(url)) return "database.performance.read";
   if (/\/core\/database-explorer\/profile(?:\/history)?$/.test(url)) return "database.documents.read";
+  if (/\/core\/database-explorer\/batch\/diff$/.test(url)) return "database.documents.read";
+  if (/\/core\/database-explorer\/batch\/preview$/.test(url)) return "database.write";
+  if (/\/core\/database-explorer\/jobs\/(?:approve|reject)$/.test(url)) return "database.governance.approve";
+  if (/\/core\/database-explorer\/jobs(?:\/(?:detail|execute|pause|resume|cancel))?$/.test(url)) return "database.read";
   if (/\/core\/database-explorer\/workbench\/export$/.test(url)) return "database.export";
   if (
     /\/core\/database-explorer\/workbench\/(?:query|aggregate|library(?:\/(?:open|save|rename|copy|favorite|delete|share))?)$/.test(

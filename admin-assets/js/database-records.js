@@ -78,7 +78,7 @@ window.DatabaseRecords = (() => {
     return branch;
   }
 
-  function grid({ database, collection, table, query = false, active, open, edit, actions, onColumn }) {
+  function grid({ database, collection, table, query = false, active, open, edit, actions, onColumn, select }) {
     const store = preferences(database, collection, query ? "results" : "documents");
     const saved = store.read();
     const names = new Set();
@@ -361,6 +361,7 @@ window.DatabaseRecords = (() => {
           event.preventDefault();
           open(item, link);
         };
+        if (select && item.editable) id.append(select(item));
         id.append(link);
         const values = el("td");
         render(values, item);

@@ -1,3 +1,7 @@
+## DB9 · Thay đổi và khôi phục theo lô · 1.119.0 · 15/12/2026
+
+Đã nối giao diện Bản ghi, xét duyệt độc lập và worker CoreJob. Diễn tập MongoDB cô lập với 100 bản ghi, dừng tiến trình sau lô đầu và sửa một bản sau phê duyệt. Khi chạy lại, 99 bản được ghi đúng một lần, một bản được giữ nguyên vì xung đột. Hoàn tác khớp BSON gốc của cả 99 bản. Xem [DB9](DATABASE_EXPLORER_DB9.md) để thử lại và đối soát.
+
 ## DB8 · Phân tích cấu trúc collection · 1.118.0 · 15/12/2026
 
 Đã thử replica set với 100 bản ghi, trong đó 85 chuỗi, 5 null và 10 thiếu. Báo cáo ghi đúng 90% hiện diện, nhận diện thay đổi kiểu và không lưu giá trị mẫu. Bộ thu chỉ mục ghi riêng từng nút từ khi xem Advisor. Xem [DB8](DATABASE_EXPLORER_DB8.md).
