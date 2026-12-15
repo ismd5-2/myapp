@@ -14,6 +14,8 @@ const FeatureFlag = require("../models/FeatureFlag");
 
 const router = express.Router();
 router.use(auth, admin);
+router.use("/fcm", require("./fcmAdmin"));
+require("../services/apiMonitor").addMount("/api/admin/core/fcm", [require("./fcmAdmin")]);
 router.use("/mcp", require("./mcpAdmin"));
 require("../services/apiMonitor").addMount("/api/admin/core/mcp", [require("./mcpAdmin")]);
 router.use("/operations", require("./adminOperations"));

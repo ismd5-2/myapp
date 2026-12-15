@@ -1,4 +1,4 @@
-## Theo dõi sự cố Docker trên máy chính · 1.114.1 · 15/12/2026
+## Theo dõi sự cố Docker trên máy chính · 1.116.0 · 15/12/2026
 
 Tùy chọn này mặc định tắt. Nó dùng Trung tâm sự cố và bản tin nội bộ theo quyền xem sự cố. Không mở thêm quyền Docker, không gửi email riêng và không tự khởi động lại dịch vụ.
 
@@ -9,33 +9,41 @@ Tùy chọn này mặc định tắt. Nó dùng Trung tâm sự cố và bản t
 5. Nếu mất nguồn hoặc không khớp máy thì chỉ có cảnh báo cấp máy. Không xác nhận phục hồi dịch vụ trên dữ liệu cũ, đứt đoạn, quá 500 sự kiện, thiếu trang hoặc còn bản sao chưa khỏe. Chỉ các dịch vụ Compose có đủ định danh được theo dõi. Không tự đóng hồ sơ đang được Admin xử lý. Kiểm tra nguồn 502 và 503 riêng theo hướng dẫn bên dưới.
 6. Để tắt, xóa giá trị docker_incident_host và xác minh các tiến trình đã nạp lại cấu hình. Kiểm tra không có lượt mới sau một chu kỳ. Giữ lịch sử sự cố và dữ liệu đo. Nếu cần quay lại bản cũ, tắt tùy chọn trước, dùng quy trình phục hồi phiên bản đã duyệt và xác minh lại danh sách, agent, trạng thái sẵn sàng.
 
-## Đối chiếu 502 và 503 trên máy chính · 1.114.0 · 15/12/2026
+## Đối chiếu 502 và 503 trên máy chính · 1.116.0 · 15/12/2026
 
 Đồng bộ ứng dụng và agent từ cùng bản phát hành. Dữ liệu Docker cần bộ thu thập ở mục dưới. Đối chiếu chỉ chạy khi người quản trị yêu cầu, sau khi kiểm tra quyền Docker, Sự cố và từng nguồn dữ liệu phụ. Áp dụng giới hạn 6 lần mỗi phút cho mỗi tài khoản và 2 lần đồng thời mỗi tiến trình. Không có thao tác tự phục hồi hoặc gửi thông báo từ yêu cầu đọc này.
 
 - Trong Chi tiết Docker, chọn thời điểm theo múi giờ trên trình duyệt và phiên bản Nginx cần xem. Phạm vi gồm 5 phút trước và 5 phút sau, giới hạn ở thời điểm hiện tại. Khi chưa đủ 5 phút sau sự cố, kiểm tra lại sau. Máy và container phải đúng với sự cố đang điều tra.
 - Đọc qua kênh chính, lấy tối đa một nguồn truy cập và một nguồn lỗi của Nginx đã chọn. Danh sách có thể thiếu dữ liệu do xoay log, nhiều website, giới hạn đọc hoặc thiếu quyền. Bằng chứng Nginx là tín hiệu cấp máy. Không gán tín hiệu cho một URL chỉ bằng thời điểm. Không gửi dòng log, địa chỉ IP hoặc chuỗi truy vấn về trình duyệt qua màn hình này.
 - Đối chiếu tối đa 50 lần triển khai hoặc hoàn tác gần đây, 10 thay đổi cấu hình Nginx thành công trong khoảng và nhịp mới nhất của Worker khớp tên máy nếu có. Nhịp mới nhất không thay thế được lịch sử nhịp. Trong cửa sổ này Docker lọc theo đúng ID và dùng tối đa 100 sự kiện gần nhất của khung thời gian đã đọc.
-- Khi nghiệm thu cần đối chiếu với nguồn gốc trên cùng máy. Mã thoát 137 riêng lẻ chưa xác nhận hết bộ nhớ. Ba lượt Restart trong 5 phút có thể do bảo trì. Chỉ gom các tín hiệu để hiển thị. Chưa tạo sự cố dài hạn, cảnh báo hay hành động tự động. Muốn hoàn tác, đưa ứng dụng và helper về bản tương thích trước đó.
+- Khi nghiệm thu cần đối chiếu với nguồn gốc trên cùng máy. Mã thoát 137 riêng lẻ chưa xác nhận hết bộ nhớ. Ba lượt Restart trong 5 phút có thể do bảo trì. Chức năng đối chiếu chỉ hiển thị các tín hiệu. Bộ theo dõi sự cố định kỳ ở mục trên được bật riêng. Muốn hoàn tác, đưa ứng dụng và helper về bản tương thích trước đó.
 
-## Lịch sử Docker cục bộ · 1.114.0 · 15/12/2026
+## Lịch sử Docker cục bộ · 1.116.0 · 15/12/2026
 
 Triển khai trên máy chính theo luồng phát hành hiện có. Tính năng bổ sung này mặc định tắt. Bảng container, số đo tức thời và log vẫn hoạt động khi thiếu lịch sử. Chưa có cơ chế tự cài timer.
 
 1. Đối chiếu SHA của agent và ứng dụng. Cần Linux, systemd, Docker CLI tại `/usr/bin/docker`, Python 3 có SQLite và dung lượng trống cho dữ liệu cùng nhật ký giao dịch. Dành tối thiểu 400 MiB khi thử. Chỉ tiến trình trên máy chủ dùng Docker. Không cấp thêm quyền cho ứng dụng.
-2. Khi triển khai đã được duyệt, đồng bộ `scripts/update-agent.php` và `scripts/docker-monitor.py` tới `/www/server/app-update/` từ cùng bản phát hành. Giữ khóa ép lệnh và các kiểm tra hiện hành. Tạo `/www/backup/app-updates/docker-monitor` thuộc root, mode 0700. Đặt hai tệp `scripts/docker-monitor.service` và `scripts/docker-monitor.timer` vào `/etc/systemd/system/` dưới quyền root, tránh cho người dùng web ghi vào mã và dữ liệu. Kiểm tra từng đường dẫn theo cấu hình máy.
+2. Quy trình phát hành mã nguồn trên AWS đồng bộ `docker-inventory.php`, `docker-operation.php`, `docker-monitor.py` và `update-agent.php` từ cùng commit vào `/www/server/app-update/`. Các tệp này nằm trong bản sao khôi phục của lượt triển khai. Trên máy dùng cách cài khác, đồng bộ bốn tệp từ cùng bản phát hành trước khi sử dụng. Giữ khóa ép lệnh và các kiểm tra hiện hành. Tạo `/www/backup/app-updates/docker-monitor` thuộc root, mode 0700. Đặt hai tệp `scripts/docker-monitor.service` và `scripts/docker-monitor.timer` vào `/etc/systemd/system/` dưới quyền root, tránh cho người dùng web ghi vào mã và dữ liệu. Kiểm tra từng đường dẫn theo cấu hình máy.
 3. Xác minh hai unit với `systemd-analyze verify`, nạp lại cấu hình systemd, chạy thử service trong môi trường cách ly. Đọc lại một ID hợp lệ qua agent rồi kiểm tra trạng thái, tải máy, độ trễ, khoảng trống và dung lượng SQLite. Chỉ bật timer sau nghiệm thu. Đo ít nhất hai chu kỳ để có tốc độ mạng và đĩa. Không dùng số đo của ID cũ cho container mới.
 4. Chu kỳ dự kiến 30 giây, tối đa 256 ID chạy trong một lô. Giữ số liệu gốc 2 giờ, trung bình và đỉnh theo mốc 5 phút trong 24 giờ và 30 phút trong 7 ngày. Có thể giữ thêm một mốc ở biên. Số liệu từ Docker CLI có làm tròn. Tổng dung lượng tệp SQLite giới hạn 192 MiB, tách riêng phần dự phòng cho giao dịch. Khi đầy hoặc bị gián đoạn, cảnh báo dữ liệu cũ, kiểm tra dịch vụ và dung lượng trước khi tăng tải.
 5. Đọc sự kiện vòng đời và sức khỏe bằng khoảng thời gian chồng lấn, khử trùng theo ID, thời điểm và hành động. Lần đầu lấy tối đa 60 giây trước đó. Khi phục hồi chỉ đọc lại tối đa 15 phút và còn phụ thuộc bộ đệm Docker. Giữ khoảng 20.000 sự kiện trong 7 ngày. Chi tiết giới hạn 100 sự kiện mới nhất trên một ID và khoảng đã chọn. Không lưu log, biến môi trường hay toàn bộ nhãn. Kiểm tra đồng bộ giờ trên máy.
 6. Khi cần hoàn tác, tắt timer, chờ service đang chạy kết thúc rồi đưa ứng dụng và agent về cùng phiên bản trước. Giữ kho số liệu và biên nhận để đối soát. Không dừng Docker, không khởi động lại dịch vụ người dùng.
 
-## Xác minh dịch vụ Docker sau Start và Restart · 1.114.0 · 15/12/2026
+## Xác minh dịch vụ Docker sau Start và Restart · 1.116.0 · 15/12/2026
 
 Đồng bộ `scripts/docker-operation.php` với agent trên từng máy theo quy trình triển khai hiện có. Giữ quyền, khóa và kho biên nhận cũ. Xác minh mã helper thực tế trước khi mở tính năng. Không cần thêm lệnh SSH, biến môi trường hay quyền Docker. Agent cũ chỉ xác nhận lệnh nên giao diện có thể báo chưa xác minh được dịch vụ.
 
 Lệnh hoàn tất khi đúng container trở về trạng thái mong đợi. Bước kiểm tra sau đó đọc healthcheck Docker của lần khởi động đó. App cần phép thử `/api/system/ready`. VPS Manager cần phép thử `vps-worker-health.js` sau khi qua thời gian hiệu lực của nhịp cũ. Kết quả này chỉ áp dụng cho dịch vụ tại máy đích. Kiểm tra riêng đường dẫn công khai và mã phiên bản khi nghiệm thu Production.
 
 Thời hạn kiểm tra dựa trên healthcheck, trong khoảng 60 đến 600 giây. Mất phản hồi thì đối soát biên nhận trên máy ban đầu, tuyệt đối không gửi lại lệnh. Nếu cần quay lại, dừng mở thao tác mới, đối soát tác vụ đang chờ rồi khôi phục ứng dụng và helper tương thích. Giữ dữ liệu và lịch sử hiện có.
+
+## NotifyVN và Firebase Cloud Messaging · 1.115.0 · 15/12/2026
+
+Kênh FCM là tùy chọn và mặc định tắt. Giữ nguyên Compose, TLS, cổng và quy trình cấp khóa. Với SSE, proxy phải giữ kết nối, cho phép tiêu đề X-API-Key và không đệm luồng sự kiện. Với FCM, cho phép máy chủ kết nối HTTPS đi tới oauth2.googleapis.com và fcm.googleapis.com. Đồng bộ đồng hồ, duy trì khóa mã hóa hiện tại và sao lưu an toàn kho khóa khi chuyển VPS. Các thông tin xác thực dùng AES-256-GCM qua secretCrypto và được đưa vào kiểm kê xoay khóa. Đảm bảo chỉ mục duy nhất có điều kiện trên apikeys.fcm.tokenHash và TTL 30 ngày trên notifyvnfcmlogs.at được tạo trong quy trình tạo chỉ mục của hệ thống.
+
+Trong Admin Dashboard → API & Tích hợp → Firebase Cloud Messaging, dùng secrets.read để xem và secrets.write cùng xác minh quản trị gần đây để thay đổi. Thêm ứng dụng Android com.ismd5.notifyvn vào dự án Firebase và bật Firebase Cloud Messaging API. Chọn google-services.json và tệp JSON của tài khoản dịch vụ chỉ có quyền gửi FCM trong cùng dự án. Không đưa khóa vào Git, APK hay nhật ký. Lưu cấu hình tắt gửi cho tới khi kiểm tra kết nối thành công và bật lại. Kiểm tra gọi OAuth và xác thực yêu cầu gửi bằng validate_only. Chỉ thao tác Gửi thử mới kiểm tra một điện thoại cụ thể. Khi chưa có Firebase, bỏ qua các bước này và dùng SSE.
+
+Cài [NotifyVN](android/notifyvn/README.md#quangit), mỗi máy một khóa notifyvn.read, bật nhận tin nền trên máy và đối chiếu đăng ký. Dùng Gửi thử rồi kiểm tra lịch sử đọc, tiếp theo gửi qua API hoặc MCP để kiểm tra chống trùng. Không dùng dữ liệu thật trong thử nghiệm. Nếu chuyển dự án, kiểm tra đăng ký lại trên điện thoại. Khi có sự cố, tắt FCM, thu hồi khóa dịch vụ cũ tại Google nếu cần và duy trì SSE. Thu hồi khóa API riêng của máy khi mất thiết bị. Quay về bản trước sẽ không gửi FCM. Không xóa bí mật cần cho khôi phục.
 
 ## CI/CD và kiểm tra khôi phục GHCR · 1.112.2 · 15/12/2026
 

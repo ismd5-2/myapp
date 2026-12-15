@@ -16,6 +16,10 @@ The lifecycle remains **draft → preview → explicit publish**. Applying rich 
 
 The Studio uses `layout.read` for preview, `layout.write` for saving a draft and `layout.publish` for publication. A delegated editor needs the independent publish grant to publish. A reviewer with read and publish can publish the saved draft. Executable changes still use `layout.code`. About, Terms and Privacy previews render the public template in the selected language. An empty override displays the built-in content for that language. Website Settings can publish a contact email in the footer alongside the existing display name and logo.
 
+## Consecutive edits
+
+After saving or publishing, keep editing the same page or menu without reloading. The page title, description, visibility, content mode and menu fields always update the current draft. Removing a page from the draft takes effect on the website only after publication.
+
 ## Build and recovery
 
 Run `npm ci`, `npm run build:editor`, then `npm run build:studio`; Docker runs both builds. CKEditor assets live under `node_modules/.studio-editor-vendor` (override with `STUDIO_VENDOR_ROOT` when a writable local build cache is needed). A receipt ties the entry/build source, lockfile, pinned versions and every emitted artifact hash together. A stale/missing build is prepared atomically before authorized reads; original upstream trees and a CDN are not served. Keep GPL/license notices with the emitted assets. Non-Docker builds require the configured output path to be writable during preparation.
@@ -23,3 +27,11 @@ Run `npm ci`, `npm run build:editor`, then `npm run build:studio`; Docker runs b
 The browser loads the rich bundle only on CKEditor entry. Lifecycle cleanup destroys the editor, uploads/listeners and navigation guards. Existing draft/published data does not need a migration. To recover a design, use persisted history to restore as a draft, preview and explicitly publish. To roll back code, use the verified prior image/source through the deployment pipeline while preserving site uploads/configuration and layout data.
 
 Local acceptance includes HTTP ACL/revision/sandbox/variable tests and twelve real-browser locale/theme/viewport cases covering CKEditor typing/apply, undo/redo, save, literal Canvas variables, inline workspaces and absence of Admin maxlength quotas. The release PR records final exact-head CI and deployed runtime evidence; those gates are not implied by a local fixture.
+
+## Inserting website blocks (1.113.2)
+
+The preset menu and block library share one insertion path. Code replaces the current selection or inserts at the caret. Canvas appends the block to the editable document and keeps template variables intact. One Undo removes just the insertion. With uncommitted CKEditor changes, confirm Apply to continue in Code or cancel to keep editing. Save and publish remain separate actions.
+
+## Website autosave (1.113.4)
+
+Enabling autosave queues the latest draft after 1.2 seconds of inactivity. A pending save waits for the current operation. Ctrl/Cmd+S cancels the pending timer and saves once. A late response advances the server revision while retaining newer local edits. A failed save offers Retry. After a conflict, copy your local changes before reloading the draft. Turning autosave off or leaving Studio cancels queued writes. CKEditor still requires explicit Apply.

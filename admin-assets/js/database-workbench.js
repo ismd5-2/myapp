@@ -1,5 +1,5 @@
 "use strict";
-window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has) => {
+window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has, records = {}) => {
   const t = (key, vars) => App.t(["database_workbench", key].join("."), vars);
   const el = (tag, text = "", className = "") => {
     const result = document.createElement(tag);
@@ -77,7 +77,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
   };
   const opNames = ["eq", "ne", "gt", "gte", "lt", "lte", "in", "exists", "prefix", "is_null", "is_missing"];
   const types = ["string", "number", "boolean", "objectId", "date", "long", "decimal128"];
-  function filters(host, initial = []) {
+  function filters(host, initial = [], shortcuts = {}) {
     const form = el("div");
     function group(depth, source) {
       const box = el("div", "", depth ? "border rounded p-3" : "");
@@ -162,10 +162,16 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         nested.box.dataset.queryGroup = "1";
         mount(nested.box, nested.read);
       }
-      add.addEventListener("click", () => {
+      function insert(item) {
         if (form.querySelectorAll("[data-query-condition]").length >= 12) notify(Error(t("filter_limit")));
-        else addCondition();
-      });
+        else addCondition(item);
+      }
+      add.addEventListener("click", () => insert());
+      if (!depth)
+        shortcuts.filter = field => {
+          insert({ field });
+          list.lastElementChild?.querySelectorAll("input")[1]?.focus();
+        };
       if (depth < 2) {
         const groupButton = btn(t("add_group"), "btn-light-secondary");
         groupButton.addEventListener("click", () => {
@@ -196,13 +202,18 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       return result.conditions.length ? result : [];
     };
   }
-  function queryForm(host, initial = {}) {
-    const readConditions = filters(host, initial.conditions);
+  function queryForm(host, initial = {}, shortcuts = {}) {
+    const readConditions = filters(host, initial.conditions, shortcuts);
     const fields = input(initial.fields?.join(", ") || "", t("fields_example"));
     const order = input(
       initial.sort?.map(key => (key.direction === -1 ? "-" : "") + key.field).join(", ") || "",
       t("order_example")
     );
+    fields.dataset.queryFields = "";
+    order.dataset.queryOrder = "";
+    shortcuts.sort = (field, action) => {
+      order.value = (action === "descending" ? "-" : "") + field;
+    };
     const row = el("div", "", "row g-3 mt-2");
     for (const [caption, control] of [
       [t("result_fields"), fields],
@@ -241,11 +252,47 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     card.append(tableWrap, count);
     return { card, tbody, count };
   }
+  const shortcuts = {};
+  if (has("database.query.read")) {
+    records.column = (field, action) => {
+      if (!active()) return;
+      activate("query");
+      root.scrollIntoView({ block: "start" });
+      if (action === "filter") shortcuts.filter(field);
+      else {
+        shortcuts.sort(field, action);
+        shortcuts.run();
+      }
+    };
+    records.changed = () => {
+      if (active() && current === "query") void infinite?.refresh();
+    };
+  }
   function queryView() {
     const parent = el("div");
-    const read = queryForm(parent);
+    const read = queryForm(parent, {}, shortcuts);
     const run = btn(t("execute"), "btn-primary");
     const table = resultsTable(t("ready"));
+    const results = table.tbody.closest("table");
+    results.tHead.rows[0].append(el("th", App.t("database_explorer.actions")));
+    const grid = DatabaseRecords.grid({
+      database,
+      collection,
+      table: results,
+      query: true,
+      active,
+      onColumn: records.column,
+      open(item, trigger) {
+        const valid = () => active() && trigger.isConnected && current === "query";
+        if (records.open) return records.open(item, trigger, valid);
+        const panel = el("div");
+        panel.append(el("pre", JSON.stringify(item.document, null, 2), "bg-light p-4 overflow-auto"));
+        parent.append(panel);
+        App.editors.open(panel, { title: item.id, trigger, record: true, onClose: () => panel.remove() });
+      }
+    });
+    table.card.hidden = true;
+    shortcuts.run = () => run.click();
     const actions = el("div", "", "d-flex flex-wrap gap-2");
     actions.append(run);
     if (has("database.performance.read")) {
@@ -277,6 +324,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       infinite?.destroy();
       infinite = null;
       table.tbody.replaceChildren();
+      table.card.hidden = false;
       infinite = App.ui.dataTable({
         tableId: "admin.database-query",
         target: table.tbody,
@@ -290,16 +338,9 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
             { ...query, limit, q: filters.q || "", ...(numbered ? { page } : { cursor: cursor || "0" }) },
             { signal }
           ),
+        beforeRender: grid.reset,
         append: (items, { target, result }) => {
-          for (const item of items) {
-            const tr = el("tr");
-            const text = JSON.stringify(item.document);
-            tr.append(
-              el("td", item.id, "fs-8 text-break"),
-              el("td", text.length > 500 ? text.slice(0, 500) + "…" : text, "fs-8 text-break")
-            );
-            target.append(tr);
-          }
+          grid.append(items, target);
           table.count.textContent = result.capped ? App.adminUI.tableText("query_result_cap") : "";
         },
         onError: notify

@@ -40,8 +40,19 @@
     const host = el("div");
     host.dataset.appearanceStudio = "1";
     panel.replaceChildren(host);
-    const request = async (path = "", body) =>
-      (await App.request("/api/admin/layout" + path, body === undefined ? {} : { method: "POST", body })).data;
+    const request = async (path = "", body) => {
+      try {
+        return (await App.request("/api/admin/layout" + path, body === undefined ? {} : { method: "POST", body })).data;
+      } catch (error) {
+        if (error.status === 409 && ["/save", "/publish", "/restore"].includes(path)) {
+          conflict = true;
+          queue.cancel();
+          retry.hidden = true;
+          dirtyStatus();
+        }
+        throw error;
+      }
+    };
     const grants = (await App.request("/api/admin/permissions")).data.allowed;
     const allowed = grant => grants.includes("*") || grants.includes(grant);
     let state = await request(),
@@ -59,7 +70,9 @@
     let renderRevision = 0;
     const reads = new AbortController();
     let slot = new URLSearchParams(location.search).get("editor") || "homepage",
-      timer = null,
+      editVersion = 0,
+      conflict = false,
+      savedAt = "",
       selected = null,
       canvas = false;
     const status = el("span", "", "badge badge-light-info"),
@@ -75,6 +88,16 @@
     preview.append(frame);
     const autosave = el("input", "", "form-check-input");
     autosave.type = "checkbox";
+    autosave.dataset.studioAutosave = "1";
+    const canAutosave = () => autosave.checked && !conflict && allowed("layout.write");
+    const queue = window.LayoutStudioProfessional.createAutosave(
+      () => canAutosave() && !busy && !disposed && host.isConnected && dirty,
+      () => run(() => save(true))
+    );
+    autosave.onchange = () => {
+      if (!canAutosave()) queue.cancel();
+      else if (dirty) queue.schedule();
+    };
     const runScripts = el("input", "", "form-check-input");
     runScripts.type = "checkbox";
     const navigation = el("nav", "", "nav nav-tabs gap-2 flex-nowrap overflow-auto text-nowrap mb-5");
@@ -89,19 +112,22 @@
     source.style.tabSize = "2";
     source.dataset.studioSource = "1";
     const dirtyStatus = () => {
+      if (conflict) {
+        status.textContent = App.t("frontend.layout_editor.another_session_changed_this_draft_reload_before_saving");
+        return;
+      }
       status.textContent =
         App.t("frontend.layout_editor.revision") +
         state.revision +
-        (dirty ? App.t("frontend.layout_editor.unsaved") : App.t("frontend.layout_editor.draft_saved"));
+        (dirty ? App.t("frontend.layout_editor.unsaved") : App.t("frontend.layout_editor.draft_saved")) +
+        (!dirty && savedAt ? " · " + savedAt : "");
     };
     const changed = () => {
+      editVersion++;
       dirty = true;
       pro?.record();
       dirtyStatus();
-      if (autosave.checked && allowed("layout.write")) {
-        clearTimeout(timer);
-        timer = setTimeout(() => run(save), 1200);
-      }
+      if (canAutosave()) queue.schedule();
     };
     const run = async action => {
       if (busy || disposed) return;
@@ -114,6 +140,7 @@
       } finally {
         busy = false;
         host.inert = false;
+        queue.flush();
       }
     };
     const button = (label, action, cls = "light-primary") => {
@@ -121,6 +148,16 @@
       n.type = "button";
       n.onclick = () => run(action);
       return n;
+    };
+    const retry = button(App.t("table_controls.retry"), () => save(), "light-warning");
+    retry.dataset.studioRetry = "1";
+    retry.hidden = true;
+    const resetSaveState = () => {
+      queue.cancel();
+      conflict = false;
+      retry.hidden = true;
+      savedAt = "";
+      dirty = false;
     };
     const field = (label, input, parent = content) => {
       const box = el("div", "", "mb-4");
@@ -156,7 +193,7 @@
       changed();
     };
     const syncVisual = () => {
-      if (!canvas || runScripts.checked) return;
+      if (!canvas) return;
       const root = frame.contentDocument?.querySelector("#appearance-preview-content");
       if (root) {
         const clone = root.cloneNode(true);
@@ -191,7 +228,7 @@
                       if (!(await App.confirm(App.t("frontend.layout_editor.replace_draft_with_this_version")))) return;
                       state = await request("/restore", { revision: state.revision, id: version.id });
                       draft = structuredClone(state.draft);
-                      dirty = false;
+                      resetSaveState();
                       render();
                       renderHistory();
                       App.toast(App.t("frontend.layout_editor.restored_as_draft"));
@@ -218,20 +255,74 @@
         })
       );
     };
-    async function save() {
-      if (pro?.isDirty() && !(await pro.applyRich())) return false;
+    async function save(automatic = false) {
+      queue.cancel();
+      if (conflict || disposed) return false;
+      if (pro?.isDirty() && (automatic || !(await pro.applyRich()))) return false;
       syncVisual();
-      clearTimeout(timer);
-      state = await request("/save", { revision: state.revision, draft });
+      queue.cancel();
+      const submitted = editVersion;
+      retry.hidden = true;
+      try {
+        state = await request("/save", { revision: state.revision, draft: structuredClone(draft) });
+      } catch (error) {
+        queue.cancel();
+        retry.hidden = error.status === 409 || !allowed("layout.write");
+        dirtyStatus();
+        throw error;
+      }
+      if (disposed || !host.isConnected) return false;
+      savedAt = new Date().toLocaleTimeString(vi ? "vi-VN" : "en-US");
+      renderHistory();
+      // Keep the returned revision, but never replace newer local input.
+      if (submitted !== editVersion) {
+        dirtyStatus();
+        return false;
+      }
       draft = structuredClone(state.draft);
       dirty = false;
       source.value = getSource();
       sourceMeter?.refresh();
-      clearTimeout(timer);
       pro?.flushHistory();
       dirtyStatus();
-      renderHistory();
-      App.toast(App.t("frontend.layout_editor.draft_saved_2"));
+      if (!automatic) App.toast(App.t("frontend.layout_editor.draft_saved_2"));
+      return true;
+    }
+    function enableDragging(root) {
+      for (const n of root.children) {
+        if (dragAttributes.has(n)) continue;
+        dragAttributes.set(n, n.getAttribute("draggable"));
+        n.draggable = true;
+        n.ondragstart = () => {
+          selected = n;
+        };
+        n.ondragover = event => event.preventDefault();
+        n.ondrop = event => {
+          event.preventDefault();
+          if (selected && selected !== n && selected.parentElement === root) {
+            root.insertBefore(selected, n);
+            syncVisual();
+          }
+        };
+      }
+    }
+    async function insertBlock(html, activate) {
+      if (!allowed("layout.write") || !isHtml() || !(await pro.prepareBlock())) return false;
+      const root = canvas && frame.contentDocument?.querySelector("#appearance-preview-content");
+      if (canvas && !root?.isContentEditable) throw new Error(App.t("studio_pro.preview_required"));
+      syncVisual();
+      pro.flushHistory();
+      activate?.();
+      if (root) {
+        // Insert in the sandbox so the next visual sync includes the new block.
+        root.insertAdjacentHTML("beforeend", html);
+        enableDragging(root);
+        syncVisual();
+      } else {
+        source.setRangeText(html, source.selectionStart, source.selectionEnd, "end");
+        setSource(source.value);
+      }
+      pro.flushHistory();
       return true;
     }
     async function showPreview(edit = false, forceSafe = false) {
@@ -260,21 +351,7 @@
           selected = event.target === root ? null : event.target;
         };
         pro?.onCanvas(root);
-        for (const n of root.children) {
-          dragAttributes.set(n, n.getAttribute("draggable"));
-          n.draggable = true;
-          n.ondragstart = () => {
-            selected = n;
-          };
-          n.ondragover = event => event.preventDefault();
-          n.ondrop = event => {
-            event.preventDefault();
-            if (selected && selected !== n && selected.parentElement === root) {
-              root.insertBefore(selected, n);
-              syncVisual();
-            }
-          };
-        }
+        enableDragging(root);
       };
       frame.src = result.url;
       preview.hidden = false;
@@ -294,14 +371,19 @@
     const publish = button(
       App.t("frontend.layout_editor.publish"),
       async () => {
-        if (!(await App.confirm(App.t("frontend.layout_editor.publish_this_entire_website_design")))) return;
+        queue.cancel();
+        if (conflict || !(await App.confirm(App.t("frontend.layout_editor.publish_this_entire_website_design"))))
+          return;
         const note = await App.prompt(App.t("frontend.layout_editor.version_note_optional"), "");
         if (note === null) return;
         syncVisual();
         if ((dirty || pro?.isDirty()) && (await save()) === false) return;
+        const submitted = editVersion;
         state = await request("/publish", { revision: state.revision, note });
-        draft = structuredClone(state.draft);
-        dirty = false;
+        if (submitted === editVersion) {
+          draft = structuredClone(state.draft);
+          resetSaveState();
+        }
         dirtyStatus();
         renderHistory();
         App.toast(App.t("frontend.layout_editor.appearance_published"));
@@ -380,7 +462,7 @@
               return;
             state = await request();
             draft = structuredClone(state.draft);
-            dirty = false;
+            resetSaveState();
             canvas = false;
             render();
             renderHistory();
@@ -433,7 +515,7 @@
     const autoLabel = el("label", "", "form-check");
     autoLabel.append(autosave, el("span", App.t("frontend.layout_editor.autosave_after_editing"), "form-check-label"));
     autosave.disabled = !allowed("layout.write");
-    actions.append(autoLabel);
+    actions.append(autoLabel, retry);
     host.append(actions);
     const previewControls = el("div", "", "d-flex flex-wrap align-items-center gap-3 mb-3");
     for (const [width, label] of [
@@ -523,36 +605,38 @@
       content.setAttribute("aria-labelledby", "studio-tab-" + encodeURIComponent(slot));
       if (isHtml() || ["css", "js", "head"].includes(slot)) {
         if (isHtml() && allowed("layout.write")) {
-          const item = section();
-          field(
-            App.t("frontend.layout_editor.enable_custom_content"),
-            input(item.enabled, value => (item.enabled = value), "checkbox")
-          );
-          if (allowed("layout.code"))
+          // Save and publish replace the draft while these controls stay mounted.
+          const enabled = input(section().enabled, value => (section().enabled = value), "checkbox");
+          enabled.dataset.studioEnabled = "1";
+          field(App.t("frontend.layout_editor.enable_custom_content"), enabled);
+          if (allowed("layout.code")) {
+            const full = input(
+              section().mode === "full",
+              value => {
+                section().mode = value ? "full" : "safe";
+              },
+              "checkbox"
+            );
+            full.dataset.studioFull = "1";
             field(
               App.t("frontend.layout_editor.full_html_scripts_frames_forms_svg_arbitrary_classes_and_styles"),
-              input(
-                item.mode === "full",
-                value => {
-                  item.mode = value ? "full" : "safe";
-                },
-                "checkbox"
-              )
+              full
             );
+          }
           if (slot.startsWith("page:")) {
             field(
               App.t("addons.public_note_title"),
-              input(item.title, value => (item.title = value))
+              input(section().title, value => (section().title = value))
             );
             field(
               App.t("frontend.layout_editor.seo_description"),
-              input(item.description, value => (item.description = value))
+              input(section().description, value => (section().description = value))
             );
             field(
               App.t("frontend.layout_editor.authenticated_visitors_only"),
               input(
-                item.visibility === "authenticated",
-                value => (item.visibility = value ? "authenticated" : "public"),
+                section().visibility === "authenticated",
+                value => (section().visibility = value ? "authenticated" : "public"),
                 "checkbox"
               )
             );
@@ -615,11 +699,8 @@
                 box.remove();
               };
               actions.append(
-                button(App.t("ui_media.insert"), () => {
-                  if (!rich.value.trim()) return;
-                  setSource(getSource() + "\n<section>" + rich.value + "</section>");
-                  source.value = getSource();
-                  close();
+                button(App.t("ui_media.insert"), async () => {
+                  if (rich.value.trim() && (await insertBlock("<section>" + rich.value + "</section>"))) close();
                 }),
                 button(App.t("ui_media.cancel"), close, "light")
               );
@@ -637,12 +718,17 @@
           const templates = App.actionMenu(
             Object.entries(BLOCKS).map(([name, html]) => ({
               label: name,
-              action: () => {
-                section().enabled = true;
-                if (allowed("layout.code")) section().mode = "full";
-                setSource(getSource() + "\n" + html);
-                source.value = getSource();
-              }
+              action: () =>
+                run(() =>
+                  insertBlock(html, () => {
+                    section().enabled = true;
+                    content.querySelector("[data-studio-enabled]").checked = true;
+                    if (allowed("layout.code")) {
+                      section().mode = "full";
+                      content.querySelector("[data-studio-full]").checked = true;
+                    }
+                  })
+                )
             })),
             { label: App.t("frontend.layout_editor.insert_block") }
           );
@@ -969,16 +1055,16 @@
             render();
           })
         );
-        for (const page of draft.pages) {
+        for (const { slug: pageSlug, title } of draft.pages) {
           const row = el("div", "", "d-flex justify-content-between border-bottom py-4 gap-4");
-          row.append(el("span", page.title + " · /p/" + page.slug));
+          row.append(el("span", title + " · /p/" + pageSlug));
           row.append(
             App.actionMenu(
               [
                 {
                   label: App.t("admin.edit"),
                   action: () => {
-                    slot = "page:" + page.slug;
+                    slot = "page:" + pageSlug;
                     render();
                   }
                 },
@@ -986,11 +1072,12 @@
                   label: App.t("frontend.layout_editor.duplicate"),
                   action: () =>
                     run(async () => {
-                      const slug = await App.prompt(App.t("frontend.layout_editor.new_page_name"), page.slug + "-copy");
+                      const slug = await App.prompt(App.t("frontend.layout_editor.new_page_name"), pageSlug + "-copy");
                       if (!slug) return;
                       if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || draft.pages.some(p => p.slug === slug))
                         throw new Error(App.t("frontend.layout_editor.invalid_or_duplicate_page_name"));
-                      draft.pages.push({ ...page, slug });
+                      const current = draft.pages.find(p => p.slug === pageSlug);
+                      draft.pages.push({ ...current, slug });
                       changed();
                       render();
                     })
@@ -1002,7 +1089,7 @@
                   action: () =>
                     run(async () => {
                       if (!(await App.confirm(App.t("frontend.layout_editor.remove_this_page_from_the_draft")))) return;
-                      draft.pages = draft.pages.filter(p => p !== page);
+                      draft.pages = draft.pages.filter(p => p.slug !== pageSlug);
                       changed();
                       render();
                     })
@@ -1021,21 +1108,23 @@
             render();
           })
         );
-        draft.navigation.forEach((item, index) => {
+        draft.navigation.forEach((_, index) => {
+          // Moving or removing a row renders the list again. Saving preserves the order.
+          const item = () => draft.navigation[index];
           const row = el("div", "", "border rounded p-4 my-4");
           field(
             App.t("frontend.layout_editor.label"),
-            input(item.label, value => (item.label = value)),
+            input(item().label, value => (item().label = value)),
             row
           );
           field(
             App.t("frontend.layout_editor.link"),
-            input(item.href, value => (item.href = value)),
+            input(item().href, value => (item().href = value)),
             row
           );
           field(
             App.t("frontend.layout_editor.open_new_tab"),
-            input(item.newTab, value => (item.newTab = value), "checkbox"),
+            input(item().newTab, value => (item().newTab = value), "checkbox"),
             row
           );
           row.append(
@@ -1045,7 +1134,7 @@
                   label: App.t("frontend.layout_editor.move_up"),
                   action: () => {
                     if (index) {
-                      [draft.navigation[index - 1], draft.navigation[index]] = [item, draft.navigation[index - 1]];
+                      [draft.navigation[index - 1], draft.navigation[index]] = [item(), draft.navigation[index - 1]];
                       changed();
                       render();
                     }
@@ -1055,7 +1144,7 @@
                   label: App.t("frontend.layout_editor.move_down"),
                   action: () => {
                     if (index + 1 < draft.navigation.length) {
-                      [draft.navigation[index + 1], draft.navigation[index]] = [item, draft.navigation[index + 1]];
+                      [draft.navigation[index + 1], draft.navigation[index]] = [item(), draft.navigation[index + 1]];
                       changed();
                       render();
                     }
@@ -1367,7 +1456,7 @@
     const cleanup = () => {
       if (disposed) return;
       disposed = true;
-      clearTimeout(timer);
+      queue.cancel();
       reads.abort();
       uploadSelection?.destroy();
       errorManagerCleanup?.();
@@ -1396,6 +1485,7 @@
       getState: () => state,
       getSource,
       setSource,
+      insertBlock: html => run(() => insertBlock(html)),
       isHtml,
       getSlot: () => slot,
       changed,

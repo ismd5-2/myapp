@@ -1,9 +1,4 @@
-## 1.114.1 — 2026-12-15
-
-- Thêm tùy chọn theo dõi Docker trên máy chính trong Trung tâm sự cố. Mặc định tắt. Các lỗi cùng máy, dự án, dịch vụ và loại được gom thành một sự cố. Khi lỗi tái phát sau khi hồi phục, mở đợt mới trên cùng hồ sơ.
-- Chỉ cập nhật khi phát hiện sự cố, thay đổi mức độ hoặc xác nhận hồi phục. Tránh ghi đè quyết định vừa xử lý của quản trị viên và tránh báo hàng loạt khi máy không gửi được dữ liệu.
-
-## 1.114.0 — 2026-12-15
+## 1.116.0 — 2026-12-15
 
 - Trang Docker hiển thị số container theo trạng thái. Chọn Cần kiểm tra để lọc dịch vụ bất thường, bỏ qua tác vụ khởi tạo đã hoàn tất thành công.
 - Khi có dữ liệu mới, bảng giữ các dòng không đổi, vị trí cuộn, bộ lọc và trang hiện tại. Trên điện thoại, tên, trạng thái và menu thao tác nằm cạnh nhau.
@@ -14,6 +9,40 @@
 - Bổ sung bộ thu thập và danh sách sự kiện Docker theo máy. Timer mặc định tắt. Khi chưa cài bộ thu thập, chỉ số hiện tại và log vẫn dùng được.
 - Trong Chi tiết Docker, có thể đối chiếu sự kiện theo ID với HTTP 502/503, tín hiệu giới hạn yêu cầu và lỗi upstream của Nginx trên máy chính. Hiển thị khoảng thời gian và mức độ đầy đủ của từng nguồn.
 - Gom các tín hiệu giống nhau trong 5 phút để dễ đọc. Giữ riêng sự kiện hết bộ nhớ và mã thoát. Hỗ trợ đối chiếu mốc phát hành, thay đổi cấu hình và nhịp Worker khi đủ dữ liệu.
+- Thêm tùy chọn theo dõi Docker trên máy chính trong Trung tâm sự cố. Mặc định tắt. Các lỗi cùng máy, dự án, dịch vụ và loại được gom thành một sự cố. Khi lỗi tái phát sau khi hồi phục, mở đợt mới trên cùng hồ sơ.
+- Chỉ cập nhật khi phát hiện sự cố, thay đổi mức độ hoặc xác nhận hồi phục. Tránh ghi đè quyết định vừa xử lý của quản trị viên và tránh báo hàng loạt khi máy không gửi được dữ liệu.
+- Khi phát hành mã nguồn trên AWS, đồng bộ các tệp Docker với agent và lưu bản cũ để có thể khôi phục nếu triển khai thất bại. Không tự bật bộ thu thập.
+
+## 1.115.0 — 2026-12-15
+
+- Kết nối NotifyVN 0.1.21 để nghe tin hệ thống, tiện ích và tin do API hoặc AI gửi cho chính người cấp quyền. Giữ tùy chọn âm thanh, giờ yên lặng và lọc nội dung trên điện thoại.
+- Thêm quyền riêng `notifyvn.send` và `notifyvn.read`, công cụ MCP `notifyvn_send` cần duyệt gửi, chống trùng theo mã sự kiện và hướng dẫn Việt/Anh. [Kết nối NotifyVN](android/notifyvn/README.md#quangit).
+- Quản lý Firebase Cloud Messaging trong API & Tích hợp. Lưu khóa mã hóa, kiểm tra quyền gửi, quản lý thiết bị, gửi thử và tra cứu nhật ký 30 ngày. FCM mặc định tắt. Khi bật, NotifyVN đồng bộ qua HTTPS và chống đọc trùng với SSE. [Hướng dẫn vận hành](DEPLOYMENT.md).
+
+## 1.114.1 — 2026-12-15
+
+- Giảm tải khi kiểm tra add-on định kỳ bằng cách đối chiếu trực tiếp từng tệp với nội dung gói đã xác minh. Hệ thống vẫn từ chối bản sao thiếu, thừa hoặc sai nội dung và giữ nguyên ngưỡng kiểm tra sẵn sàng của Fleet.
+
+## 1.114.0 — 2026-12-15
+
+- Dùng chung bảng, JSON và cây cho Documents và kết quả truy vấn. Ghim collection, ẩn, sắp xếp và chỉnh độ rộng cột theo tài khoản trên từng trình duyệt.
+- Xem chi tiết trong thanh bên và sửa từng ô đơn giản với xác nhận, đối chiếu phiên bản và bảo toàn kiểu BSON. Khi xung đột, có thể so sánh giá trị mới rồi tải lại.
+
+## 1.113.4 — 2026-12-15
+
+- Studio giữ lượt tự lưu mới nhất khi đang bận, hiển thị giờ lưu và cho thử lại sau lỗi. Khi có xung đột phiên bản, Studio giữ nội dung cục bộ và dừng ghi cho đến khi tải lại nháp.
+
+## 1.113.3 — 2026-12-15
+
+- Code Editor tìm và thay theo cùng lựa chọn hoa thường, đếm từng vị trí trong tệp và cho xem khác biệt. Tạm chỉ cho ghi một tệp trong lúc hoàn thiện cơ chế phục hồi cả lô.
+
+## 1.113.2 — 2026-12-15
+
+- Khi chèn khối, Studio thêm vào Canvas hiện tại hoặc thay vùng chọn trong Code. Có thể hoàn tác từng khối và hủy chèn để tiếp tục sửa trong CKEditor.
+
+## 1.113.1 — 2026-12-15
+
+- Studio giao diện giữ đúng tiêu đề, mô tả, trạng thái trang và menu khi lưu liên tiếp hoặc sửa tiếp sau xuất bản. Có thể đổi thứ tự menu và xóa trang ngay sau khi lưu mà không cần tải lại.
 
 ## 1.113.0 — 2026-12-15
 

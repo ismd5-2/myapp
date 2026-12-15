@@ -53,6 +53,12 @@ test("API1 OpenAPI contains current scopes, bounded queries, schemas, and correc
       "#/components/schemas/AcceptedJobEnvelope"
     );
     assert.deepEqual(spec.components.schemas.AcceptedJobEnvelope.allOf[0].properties.code.enum, [202]);
+    const send = spec.paths["/notifyvn"].post;
+    assert.equal(send["x-required-scope"], "notifyvn.send");
+    assert.equal(send.requestBody.content["application/json"].schema.additionalProperties, false);
+    const events = spec.paths["/notifyvn/events"].get;
+    assert.equal(events["x-required-scope"], "notifyvn.read");
+    assert.ok(events.responses[200].content["text/event-stream"]);
     const notificationQuery = spec.paths["/notifications"].get.parameters.map(item => item.name);
     assert.ok(notificationQuery.includes("cursor") && notificationQuery.includes("category"));
     assert.ok(spec.components.schemas.UsersPageEnvelope.allOf[1].properties.data.properties.nextCursor);

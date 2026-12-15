@@ -58,13 +58,15 @@ BIND_SOURCES = {
     "/run/secrets/system_update_key": "/www/server/app-update/id_ed25519",
     "/opt/app/mongo-init.js": MONGO_INIT,
 }
+DOCKER_HELPERS = ("docker-inventory.php", "docker-operation.php", "docker-monitor.py")
 HELPERS = ("verify-release-ci.php", "system-ci.php", "production-updates.php", "production-provision.php", "production-app.php", "production-profiles.php", "ismd5-profile-cleanup.service", "ismd5-profile-cleanup.timer", "load-balancer-agent.php", "lb-a.php",
            "production-ci-observer.php", "setup-ci-observer-ssh.py",
            "verify-release-evidence.php", "admin-staging-runtime.cjs", "admin-operations-agent.php",
            "admin-operations-source.php", "code-editor-tools.php", "code-editor-publish.php",
            "code-editor-preview.php", "code-editor-preview-setup.php", "code-editor-preview-gateway.cjs",
            "admin-assistant-patch.php", "admin-assistant-actions.php", "admin-assistant-status.php",
-           "release-scope.php", "update-notes.php", "update-agent.php", "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
+           "release-scope.php", "update-notes.php", *DOCKER_HELPERS, "update-agent.php",
+           "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
            "vps-node-agent.php", "nginx-manager-host.py")
 PROGRESS = Path("/www/backup/app-updates/production/runs")
 HELPER_STATE = ("deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release", "nginx-manager.json")
@@ -865,13 +867,36 @@ class Production:
             self.command("php", str(FLEET), "--release", "end", timeout=120,
                          extra_env=self.public_recovery_env(journal))
 
+    def docker_helper_sources(self):
+        # Read the dispatcher and its dependencies from the same verified commit.
+        def source(name):
+            return self.command("git", "-C", str(APP), "show", self.sha + ":scripts/" + name, raw=True)
+
+        agent = source("update-agent.php")
+        files = {"update-agent.php": agent}
+        paths = self.git("ls-tree", "-r", "--name-only", self.sha, "scripts").splitlines()
+        for name in DOCKER_HELPERS:
+            if "scripts/" + name not in paths:
+                # A rollback may predate a helper, but its dispatcher must agree.
+                require(name.encode() not in agent, "docker_helper_missing")
+                files[name] = None
+                continue
+            files[name] = source(name)
+            if name.endswith(".py"):
+                ast.parse(files[name])
+        return files
+
     def install_helpers(self):
         require(bool(SHA.fullmatch(self.sha)) and self.git("rev-parse", "HEAD") == self.sha,
                 "helper_source_release_mismatch")
         ast.parse((APP / "scripts/nginx-manager-host.py").read_text())
+        docker_sources = self.docker_helper_sources()
         for name in HELPERS:
-            atomic(HOST_UPDATE / name, (APP / "scripts" / name).read_bytes(),
-                   0o644 if name.endswith(".cjs") else 0o600)
+            content = docker_sources[name] if name in docker_sources else (APP / "scripts" / name).read_bytes()
+            if content is None:
+                (HOST_UPDATE / name).unlink(missing_ok=True)
+            else:
+                atomic(HOST_UPDATE / name, content, 0o644 if name.endswith(".cjs") else 0o600)
         atomic(HOST_UPDATE / "nginx-manager-release", (self.sha + "\n").encode())
         atomic(HOST_UPDATE / "deploy.sh", (APP / "deploy.sh").read_bytes(), 0o700)
         atomic(HOST_UPDATE / "fleet-storage.Dockerfile",

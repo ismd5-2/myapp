@@ -36,7 +36,30 @@
       return false;
     }
   }
-  window.LayoutStudioProfessional = { createHistory, validUrl };
+  function createAutosave(available, write, clock = window) {
+    let timer,
+      pending = false;
+    const cancel = () => {
+      clock.clearTimeout(timer);
+      timer = undefined;
+      pending = false;
+    };
+    const flush = () => {
+      if (!pending || !available()) return;
+      pending = false;
+      write();
+    };
+    const schedule = () => {
+      cancel();
+      timer = clock.setTimeout(() => {
+        timer = undefined;
+        pending = true;
+        flush();
+      }, 1200);
+    };
+    return { schedule, cancel, flush };
+  }
+  window.LayoutStudioProfessional = { createHistory, validUrl, createAutosave };
   window.createStudioProfessional = ctx => {
     const { host, content, frame, preview, source } = ctx;
     const runtimeBase = ctx.runtimeBase || "/api/admin/layout",
@@ -637,6 +660,7 @@
           "block_" + key,
           async () => {
             if (!ctx.isHtml()) throw new Error(t("choose_html"));
+            if (ctx.insertBlock) return ctx.insertBlock(html);
             if (ctx.appendBlock) ctx.appendBlock(html);
             else ctx.setSource(ctx.getSource() + "\n" + html);
             source.value = ctx.getSource();
@@ -804,6 +828,12 @@
       onRender,
       serialize,
       onCanvas,
+      async prepareBlock() {
+        if (richDirty && !(await applyRich())) return false;
+        if (mode === "rich") await setMode("code");
+        if (mode === "canvas") await waitFrame();
+        return active();
+      },
       setMode,
       undo: () => applyHistory("undo"),
       redo: () => applyHistory("redo"),

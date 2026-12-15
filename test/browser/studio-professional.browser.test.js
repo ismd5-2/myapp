@@ -28,6 +28,114 @@ async function loadedPreview(page, response, sandbox) {
   return page.waitForFrame(frame => frame.url() === url);
 }
 
+async function checkRepeatedSaves(browser, cookies, base, admin) {
+  const initial = await layout.get(),
+    draft = structuredClone(initial.draft);
+  draft.pages = [
+    {
+      slug: "demo",
+      title: "Demo",
+      description: "",
+      visibility: "public",
+      enabled: true,
+      mode: "safe",
+      html: "<p>Demo</p>"
+    }
+  ];
+  draft.navigation = [
+    { label: "First", href: "/", newTab: false },
+    { label: "Second", href: "/second", newTab: false }
+  ];
+  await layout.mutate({ revision: initial.revision, draft }, admin._id, "save");
+  const context = await browser.createBrowserContext();
+  try {
+    const page = await context.newPage();
+    await context.setCookie(...cookies);
+    await page.goto(base + "/admin?tab=layout&editor=page:demo", { waitUntil: "domcontentloaded" });
+    await page.waitForSelector("#studio-main-panel [data-studio-source]");
+    const save = async () => {
+      const response = page.waitForResponse(r => r.url().endsWith("/layout/save") && r.request().method() === "POST");
+      await page.keyboard.down("Control");
+      await page.keyboard.press("s");
+      await page.keyboard.up("Control");
+      const saved = await response;
+      assert.equal(saved.status(), 200);
+      await page.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
+      const latest = await layout.get();
+      assert.deepEqual(latest.published, initial.published);
+      return { sent: JSON.parse(saved.request().postData()).draft, stored: latest.draft };
+    };
+    for (const value of ["A", "B", "C"]) {
+      await page.$eval(
+        "#studio-main-panel",
+        (panel, text) => {
+          const [enabled, full, title, description, members] = panel.querySelectorAll("input");
+          for (const toggle of [enabled, full, members]) toggle.click();
+          for (const control of [title, description]) {
+            control.value = text;
+            control.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+        },
+        value
+      );
+      const { sent, stored } = await save();
+      const expected = {
+        ...draft.pages[0],
+        title: value,
+        description: value,
+        enabled: value === "B",
+        mode: value === "B" ? "safe" : "full",
+        visibility: value === "B" ? "public" : "authenticated"
+      };
+      assert.deepEqual(sent.pages[0], expected);
+      assert.deepEqual(stored.pages[0], expected);
+    }
+    await page.$eval("#studio-tab-navigation", tab => tab.click());
+    for (const value of ["A", "B", "C"]) {
+      await page.$eval(
+        "#studio-main-panel",
+        (panel, text) => {
+          const [label, href, newTab] = panel.querySelectorAll("input");
+          label.value = text;
+          href.value = "/" + text;
+          for (const control of [label, href]) control.dispatchEvent(new Event("input", { bubbles: true }));
+          newTab.click();
+        },
+        value
+      );
+      const { sent, stored } = await save();
+      const expected = { label: value, href: "/" + value, newTab: value !== "B" };
+      assert.deepEqual(sent.navigation[0], expected);
+      assert.deepEqual(stored.navigation[0], expected);
+    }
+    await page.$eval("#studio-main-panel", panel =>
+      [...panel.querySelectorAll(".dropdown-item")]
+        .find(el => el.textContent === App.t("frontend.layout_editor.move_down"))
+        .click()
+    );
+    assert.deepEqual(
+      (await save()).stored.navigation.map(item => item.label),
+      ["Second", "C"]
+    );
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.waitForSelector("#studio-main-panel input");
+    assert.equal(await page.$$eval("#studio-main-panel input", fields => fields[3].value), "C");
+    await page.$eval("#studio-tab-pages", tab => tab.click());
+    await save();
+    await page.$eval("#studio-main-panel", panel =>
+      [...panel.querySelectorAll(".dropdown-item")]
+        .find(el => el.textContent === App.t("frontend.layout_editor.remove_from_draft"))
+        .click()
+    );
+    await page.locator(".swal2-confirm").click();
+    await page.waitForSelector(".swal2-popup", { hidden: true });
+    await page.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
+    assert.deepEqual((await save()).stored.pages, []);
+  } finally {
+    await context.close();
+  }
+}
+
 test(
   "Studio CKEditor, canvas, undo and publication boundaries across locale/theme/viewport matrix",
   { skip: !uri, timeout: 480000 },
@@ -65,6 +173,7 @@ test(
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
       });
+      await checkRepeatedSaves(browser, cookies, base, admin);
       for (const lang of ["vi", "en"])
         for (const theme of ["light", "dark"])
           for (const width of [320, 390, 1280]) {
@@ -117,6 +226,15 @@ test(
             await page.waitForFunction(() =>
               document.querySelector(".ck-editor__editable").textContent.includes("Edited rich content")
             );
+            if (lang === "vi" && theme === "light" && width === 1280) {
+              const original = await page.$eval("[data-studio-source]", el => el.value);
+              await page.$eval('[data-studio-action="library"]', el => el.click());
+              await page.$eval('[data-studio-action="block_cta"]', el => el.click());
+              await page.locator(".swal2-cancel").click();
+              await page.waitForSelector(".swal2-popup", { hidden: true });
+              assert.equal(await page.$eval("[data-studio-source]", el => el.value), original);
+              assert.match(await page.$eval(".ck-editor__editable", el => el.textContent), /Edited rich content/);
+            }
             await page.$eval('[data-studio-action="apply_rich"]', el => el.click());
             await page.waitForSelector(".swal2-confirm");
             await page.evaluate(async () => {

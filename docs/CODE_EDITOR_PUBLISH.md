@@ -105,3 +105,9 @@ Chỉ dùng HTTPS trên origin đã cấu hình. Vé dùng một lần đi trong
 Hỗ trợ các đường dẫn mã runtime và tài nguyên được liệt kê trong `services/codeEditorPreview.js`. Manifest dependency, cấu hình host, bundle cần build và workflow tiếp tục theo quy trình phát hành. Sau một lần **Áp dụng Docker**, host kiểm SHA runtime đang phục vụ, SHA cha Git và digest nguồn của ảnh do Code Editor dựng. Phiên render bản nháp đầy đủ trên gốc Git đã xác minh. Nếu bất kỳ giá trị nào đổi, mở lại phiên sau khi đồng bộ mã nguồn. Đối chiếu SHA và revision trong hộp **Áp dụng Docker**. Revision thay đổi trong lúc xác nhận vẫn bị cổng phát hành từ chối.
 
 Tắt theo hướng dẫn Deployment và Operations nếu cần đóng toàn bộ tính năng. Quy trình hoàn tác phát hành công khai dùng lịch sử và biên nhận phát hành hiện có.
+
+## Reviewing search results
+
+Search uses saved draft revisions. Each match points to its exact range in that revision. Admin pages cover up to 1,000 matches per response. Delegated results retain the 100-match limit. Counts are per page. Refine an incomplete query and repeat the review if a revision changed. Binary and oversized files are counted separately. Single-file replacement uses the normal save checks. Multi-file replacement is temporarily limited to preview.
+
+Kết quả tìm kiếm dùng bản nháp đã lưu. Số liệu tính theo từng trang. Khi thấy thông báo chưa đủ kết quả, thu hẹp phạm vi rồi kiểm tra lại. Nếu phiên bản thay đổi, tìm lại trước khi ghi. Kiểm tra cả số tệp đã bỏ qua.

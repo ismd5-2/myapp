@@ -140,6 +140,7 @@
     "test/browser/database-explorer.test.js",
     "test/browser/database-governance.test.js",
     "test/browser/database-health.test.js",
+    "test/browser/database-records.test.js",
     "test/browser/database-transfer.test.js",
     "test/browser/database-workbench.test.js",
     "test/browser/developer-json-formatter.browser.test.js",

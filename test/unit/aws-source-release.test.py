@@ -98,6 +98,35 @@ class FakeRuntime:
 
 
 class SourceReleaseTests(unittest.TestCase):
+    def test_docker_helpers_follow_dispatcher_and_support_older_targets(self):
+        runtime = release.Production(NEW)
+        sources = {"update-agent.php": b"docker-inventory.php docker-operation.php docker-monitor.py",
+                   "docker-inventory.php": b"inventory", "docker-operation.php": b"operations",
+                   "docker-monitor.py": b"import sqlite3\n"}
+        for name in release.DOCKER_HELPERS:
+            self.assertLess(release.HELPERS.index(name), release.HELPERS.index("update-agent.php"))
+
+        def read_blob(*args, raw=False):
+            self.assertTrue(raw)
+            self.assertEqual(args[:4], ("git", "-C", str(release.APP), "show"))
+            self.assertTrue(args[4].startswith(NEW + ":scripts/"))
+            return sources[args[4].split("/")[-1]]
+
+        def paths(*args):
+            self.assertEqual(args, ("ls-tree", "-r", "--name-only", NEW, "scripts"))
+            return "\n".join("scripts/" + name for name in sources)
+
+        with patch.object(runtime, "git", side_effect=paths), patch.object(runtime, "command", side_effect=read_blob):
+            self.assertEqual(runtime.docker_helper_sources(), sources)
+            sources["docker-monitor.py"] = b"def broken("
+            with self.assertRaises(SyntaxError):
+                runtime.docker_helper_sources()
+            del sources["docker-monitor.py"]
+            with self.assertRaisesRegex(release.Blocked, "docker_helper_missing"):
+                runtime.docker_helper_sources()
+            sources["update-agent.php"] = b"docker-inventory.php docker-operation.php"
+            self.assertEqual(runtime.docker_helper_sources(), {**sources, "docker-monitor.py": None})
+
     def test_app_readiness_requires_docker_health_and_never_falls_back_from_the_private_socket(self):
         runtime = release.Production(NEW)
         container = "e" * 64
@@ -583,6 +612,11 @@ class SourceReleaseTests(unittest.TestCase):
         runtime.start("app")
         self.assertEqual(calls, [("up", "-d", "--no-deps", "--no-build", "--pull", "never", "app")])
 
+    @staticmethod
+    def checkout_docker_sources():
+        return {name: (ROOT / "scripts" / name).read_bytes()
+                for name in (*release.DOCKER_HELPERS, "update-agent.php")}
+
     def test_existing_timer_does_not_gain_a_second_schedule(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(release, "APP", ROOT), patch.object(
             release, "HOST_UPDATE", Path(temporary)), patch.object(release, "SYSTEMD_DIR", Path(temporary) / "systemd"):
@@ -591,6 +625,7 @@ class SourceReleaseTests(unittest.TestCase):
             timer.touch()
             runtime = release.Production(NEW)
             runtime.git = lambda *args: NEW
+            runtime.docker_helper_sources = self.checkout_docker_sources
             runtime.restart_watch = lambda: None
             runtime.command = lambda *args, **kwargs: json.dumps({"version": 1, "status": "provisioned"})
             for _ in range(2):
@@ -603,6 +638,7 @@ class SourceReleaseTests(unittest.TestCase):
             (Path(temporary) / "systemd").mkdir()
             runtime = release.Production(NEW)
             runtime.git = lambda *args: NEW
+            runtime.docker_helper_sources = self.checkout_docker_sources
             runtime.restart_watch = lambda: None
             calls = []
             runtime.command = lambda *args, **kwargs: calls.append(args) or json.dumps({"version": 1, "status": "provisioned"})
@@ -620,7 +656,8 @@ class SourceReleaseTests(unittest.TestCase):
             self.assertEqual(marker.read_text(), NEW + "\n")
             self.assertEqual(helper.stat().st_mode & 0o777, 0o600)
             self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
-            for name in ("production-ci-observer.php", "setup-ci-observer-ssh.py"):
+            for name in ("production-ci-observer.php", "setup-ci-observer-ssh.py", "update-agent.php",
+                         *release.DOCKER_HELPERS):
                 installed = Path(temporary) / name
                 self.assertEqual(installed.read_bytes(), (ROOT / "scripts" / name).read_bytes())
                 self.assertEqual(installed.stat().st_mode & 0o777, 0o600)
@@ -629,6 +666,7 @@ class SourceReleaseTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary, patch.object(release, "APP", ROOT), patch.object(release, "HOST_UPDATE", Path(temporary)):
             runtime = release.Production(NEW)
             runtime.git = lambda *args: NEW
+            runtime.docker_helper_sources = self.checkout_docker_sources
             runtime.command = lambda *args, **kwargs: json.dumps({"version": 1, "status": "unsupported"})
             runtime.restart_watch = lambda: self.fail("must not restart watcher after failed provisioning")
             with self.assertRaisesRegex(release.Blocked, "nginx_policy_provision_failed"):
@@ -666,7 +704,8 @@ class SourceReleaseTests(unittest.TestCase):
 
     def real_restore(self, incompatible, helper_state=None):
         helpers = ("nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json",
-                   "production-ci-observer.php", "setup-ci-observer-ssh.py")
+                   "production-ci-observer.php", "setup-ci-observer-ssh.py", "update-agent.php",
+                   *release.DOCKER_HELPERS)
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             directory = root / (NEW + "-" + "0" * 32)

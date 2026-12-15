@@ -2,6 +2,7 @@
  * Realtime qua Socket.IO (và Pusher nếu được cấu hình): kênh riêng theo người dùng,
  * kênh admin, theo dõi online và thu hồi phiên bị thay thế.
  */
+const notifyVn = require("./notifyVn");
 const crypto = require("crypto");
 const proxyaddr = require("proxy-addr");
 const config = require("./config");
@@ -894,6 +895,7 @@ function pusherAuth(socketId, channel) {
 }
 
 function localEmitRoom(channel, event, data) {
+  if (event === "notification:new") notifyVn.wake(channel);
   io?.to(channel).emit(event, data);
 }
 
@@ -1130,6 +1132,7 @@ async function onClusterMessage(message) {
 }
 
 function close() {
+  notifyVn.close();
   nginxLive.stop();
   require("./adminOperations").stop();
   clearInterval(apiMonitorTimer);

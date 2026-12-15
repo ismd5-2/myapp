@@ -454,14 +454,14 @@
         tabBar.append(item);
       }
     }
-    function activate(tab, line) {
+    function activate(tab, line, column = 1) {
       if (!alive()) return;
       if (active) active.view = editor.saveViewState();
       active = tab;
       editor.setModel(tab.model);
       if (tab.view) editor.restoreViewState(tab.view);
       if (line) {
-        editor.setPosition({ lineNumber: line, column: 1 });
+        editor.setPosition({ lineNumber: line, column });
         editor.revealLineInCenter(line);
       }
       problems.replaceChildren();
@@ -469,15 +469,15 @@
       update();
       editor.focus();
     }
-    async function open(filename, line) {
+    async function open(filename, line, column) {
       if (tabs.has(filename)) {
-        activate(tabs.get(filename), line);
+        activate(tabs.get(filename), line, column);
         return;
       }
       const data = await request(base + "/file?path=" + encodeURIComponent(filename));
       if (!alive()) return;
       if (tabs.has(filename)) {
-        activate(tabs.get(filename), line);
+        activate(tabs.get(filename), line, column);
         return;
       }
       const tab = {
@@ -491,7 +491,7 @@
         )
       };
       tabs.set(filename, tab);
-      activate(tab, line);
+      activate(tab, line, column);
     }
     async function refresh() {
       const id = ++treeGeneration,
@@ -1056,6 +1056,20 @@
         mode = node("select", "", "form-select w-auto mw-100"),
         results = node("div", "", "d-flex flex-column gap-2 mb-4");
       query.dataset.editorFileSearch = "1";
+      const caseLabel = node("label", "", "form-check d-flex align-items-center gap-2 mb-0");
+      const matchCase = node("input", "", "form-check-input mt-0");
+      matchCase.type = "checkbox";
+      matchCase.dataset.editorMatchCase = "1";
+      caseLabel.append(matchCase, node("span", t("match_case"), "form-check-label"));
+      caseLabel.classList.add("d-none");
+      const searchParams = () =>
+        new URLSearchParams({
+          mode: mode.value,
+          q: query.value,
+          matchCase: mode.value === "content" && matchCase.checked ? "1" : "0"
+        });
+      query.addEventListener("input", () => results.replaceChildren());
+      matchCase.addEventListener("change", () => results.replaceChildren());
       query.placeholder = t("search_path_placeholder");
       query.setAttribute("aria-label", t("search"));
       query.classList.add("flex-grow-1", "w-auto", "mw-100");
@@ -1068,31 +1082,39 @@
       }
       mode.addEventListener("change", () => {
         query.placeholder = t(mode.value === "path" ? "search_path_placeholder" : "search_placeholder");
+        caseLabel.classList.toggle("d-none", mode.value !== "content");
         results.replaceChildren();
       });
-      const search = async () => {
+      const search = async cursor => {
         if (!query.value.trim()) return;
-        const params = new URLSearchParams({ mode: mode.value, q: query.value });
-        const data = await request(base + "/search?" + params, { signal: signal.signal });
-        if (!alive() || mode.value !== params.get("mode") || query.value !== params.get("q")) return;
+        const params = searchParams();
+        const requestParams = new URLSearchParams(params);
+        if (cursor) requestParams.set("cursor", cursor);
+        const data = await request(base + "/search?" + requestParams, { signal: signal.signal });
+        if (!alive() || params.toString() !== searchParams().toString()) return;
         results.replaceChildren();
+        if (cursor) results.append(button(t("search_start"), () => perform(search), "btn btn-sm btn-light-primary"));
+        if (mode.value === "content") results.append(searchSummary(data));
         for (const hit of data.matches) {
-          const label = hit.line ? hit.path + ":" + hit.line + " " + hit.text : hit.path;
+          const label = hit.line ? hit.path + ":" + hit.line + ":" + hit.column + " " + hit.text : hit.path;
           const item = button(
             label,
-            () => perform(() => open(hit.path, hit.line)),
+            () => perform(() => open(hit.path, hit.line, hit.column)),
             "btn btn-sm btn-light text-start text-break"
           );
           item.dataset.editorSearchResult = hit.path;
           results.append(item);
         }
         if (!data.matches.length) results.append(node("p", t("empty"), "text-muted"));
-        if (data.limited)
+        if (data.next) {
+          const next = button(t("search_next"), () => perform(() => search(data.next)), "btn btn-sm btn-light-primary");
+          results.append(next);
+        } else if (data.limited)
           results.append(node("p", t(mode.value === "path" ? "search_path_limited" : "search_limited"), "text-muted"));
       };
-      searchBox.append(mode, query);
+      searchBox.append(mode, query, caseLabel);
       addAction(searchBox, "search", search);
-      addAction(searchBox, "replace_workspace", () => replaceInWorkspace(mode, query));
+      addAction(searchBox, "replace_workspace", () => replaceInWorkspace(searchParams()));
       searchBox.addEventListener("submit", event => {
         event.preventDefault();
         perform(search);
@@ -1752,52 +1774,80 @@
       });
       summary.append(detail);
     }
-    async function replaceInWorkspace(mode, query) {
-      if (mode.value !== "content" || !query.value.trim()) {
+    function searchSummary(data) {
+      const summary = node(
+        "div",
+        t("match_count", { hits: data.matches.length, files: data.fileCount }),
+        "text-muted fs-7"
+      );
+      summary.dataset.editorMatchCount = "1";
+      if (data.skipped) summary.append(node("span", " · " + t("search_skipped", { count: data.skipped })));
+      return summary;
+    }
+    function replacementText(original, hits, replacement) {
+      const parts = [];
+      let cursor = 0;
+      for (const hit of hits) {
+        if (
+          hit.revision !== original.revision ||
+          hit.start < cursor ||
+          hit.end > original.content.length ||
+          hit.start >= hit.end
+        )
+          throw new Error(t("conflict"));
+        parts.push(original.content.slice(cursor, hit.start), replacement);
+        cursor = hit.end;
+      }
+      parts.push(original.content.slice(cursor));
+      return parts.join("");
+    }
+    async function replaceInWorkspace(params) {
+      if (params.get("mode") !== "content" || !params.get("q").trim()) {
         App.toast(t("replace_workspace_search"), true);
         return;
       }
       if (!(await saveBeforeRelease()) || !alive()) return;
-      const needle = query.value;
       const replacement = await App.prompt(t("replace_workspace_value"), "");
-      if (typeof replacement !== "string" || !alive() || needle === replacement) return;
-      const match = await request(base + "/search?" + new URLSearchParams({ mode: "content", q: needle }), {
-        signal: signal.signal
-      });
-      if (match.limited) {
-        App.toast(t("search_limited"), true);
-        return;
-      }
-      const files = [];
-      for (const filename of new Set(match.matches.map(hit => hit.path))) {
-        const original = await request(base + "/file?" + new URLSearchParams({ path: filename }), {
-          signal: signal.signal
-        });
-        const content = original.content.split(needle).join(replacement);
-        if (original.content !== content) files.push({ ...original, original: original.content, content });
-      }
-      if (!alive() || !files.length) {
-        if (alive()) App.toast(t("empty"));
-        return;
+      if (typeof replacement !== "string" || !alive()) return;
+      const match = await request(base + "/search?" + params, { signal: signal.signal });
+      if (!alive()) return;
+      if (match.limited) return App.toast(t("search_limited"), true);
+      if (!match.matches.length) return App.toast(t("empty"));
+      const files = new Map();
+      for (const hit of match.matches) {
+        if (!files.has(hit.path)) files.set(hit.path, []);
+        files.get(hit.path).push(hit);
       }
       const summary = node("div", "", "text-start text-break");
+      summary.append(searchSummary(match));
+      const single = files.size === 1;
+      if (!single) summary.append(node("p", t("replace_review_only"), "text-warning mt-2"));
       const reads = new AbortController();
       const disposeDiffs = [];
-      for (const file of files)
-        showDiffReview(
-          summary,
-          file.path,
-          async () => ({ original: file.original, modified: file.content }),
-          reads,
-          disposeDiffs
-        );
+      let selected;
       let confirmed;
       try {
+        for (const [path, hits] of files) {
+          const load = async () => {
+            const original = await request(base + "/file?" + new URLSearchParams({ path }), { signal: reads.signal });
+            return { ...original, original: original.content, modified: replacementText(original, hits, replacement) };
+          };
+          if (single) selected = await load();
+          if (!alive()) return;
+          showDiffReview(
+            summary,
+            path + " · " + hits.length,
+            single ? async () => selected : load,
+            reads,
+            disposeDiffs
+          );
+        }
         confirmed = (
           await window.Swal.fire({
-            title: t("replace_workspace_preview", { count: files.length }),
+            title: t("replace_workspace_preview", { count: files.size }),
             html: summary,
             showCancelButton: true,
+            showConfirmButton: single && selected.original !== selected.modified,
             confirmButtonText: t("replace_workspace"),
             cancelButtonText: t("apply_cancel")
           })
@@ -1806,30 +1856,17 @@
         reads.abort();
         disposeDiffs.forEach(dispose => dispose());
       }
-      if (!confirmed || !alive() || changed() || !(await App.ensureRecentAuth({ signal: signal.signal }))) return;
-      let saved = 0;
-      const failed = [];
-      for (const { path, revision, content } of files) {
-        if (!alive()) return;
-        try {
-          const tab = tabs.get(path);
-          if (tab && dirty(tab)) throw new Error(t("conflict"));
-          const result = await request(base + "/save", { method: "POST", body: { path, revision, content } });
-          if (!alive()) return;
-          if (tab && !dirty(tab)) {
-            tab.saved = content;
-            tab.revision = result.revision;
-            tab.model.setValue(content);
-          }
-          saved++;
-        } catch (error) {
-          failed.push(path + " · " + error.message);
-          if ([401, 403, 429, 503].includes(error.status)) break;
-        }
-      }
-      if (!alive()) return;
+      if (!confirmed || !selected || !alive()) return;
+      const { path, revision, modified: content } = selected;
+      const result = await mutate("save", { path, revision, content }, () => {
+        if (!changed()) return true;
+        App.toast(t("save_all_first"), true);
+        return false;
+      });
+      if (!result || !alive()) return;
+      const applied = receiveSource(tabs.get(path), { ...result, content }) !== false;
       await loadChanges().catch(() => {});
-      App.toast([t("save_result", { saved, count: files.length }), ...failed].join(" · "), saved !== files.length);
+      if (applied) App.toast(t("saved"));
     }
     async function reviewRelease({ files, baseSha, runtimeSha, revision, retry }, target) {
       const summary = node("div", "", "text-start text-break");

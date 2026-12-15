@@ -17,8 +17,8 @@ android {
         applicationId = "com.ismd5.notifyvn"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.1.18"
+        versionCode = 22
+        versionName = "0.1.21"
         buildConfigField("String", "UPDATE_ORIGIN", "\"https://$updateHost\"")
     }
     buildTypes {
@@ -35,6 +35,7 @@ android {
     }
 }
 dependencies {
+    implementation("com.google.firebase:firebase-messaging:24.1.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
 }
