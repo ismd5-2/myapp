@@ -401,7 +401,14 @@ for (const platform of [false, true])
             assert.equal(await read("dns_list", { zoneRef: "0".repeat(16) }), null);
             assert.equal(dns.mock.callCount(), 0);
             for (const name of Object.keys(models)) {
-              const result = await read(name, name === "dns_list" ? { zoneRef: items[0].ref } : {});
+              const result = await read(
+                name,
+                name === "dns_list"
+                  ? { zoneRef: items[0].ref }
+                  : name === "knowledge_fetch"
+                    ? { id: "ops:connect" }
+                    : {}
+              );
               assert.ok(result, name);
               assert.doesNotMatch(
                 JSON.stringify(result),
@@ -436,6 +443,43 @@ for (const platform of [false, true])
             assert.equal(report.hours.length, 24);
             assert.doesNotMatch(JSON.stringify(report), /PRIVATE_|mcpc_|_id|actor|sourceId/);
           });
+          await t.test(
+            "Resources, prompts and knowledge need separate scopes and work through the real SDK",
+            async () => {
+              assert.equal((await call(first.access_token, "resources/list")).status, 200);
+              assert.equal((await (await call(first.access_token, "prompts/list")).json()).error.code, -32601);
+              const registered = await register(operator, {
+                name,
+                redirectUri: callback,
+                tool: "bundle",
+                tools: ["knowledge_fetch", "knowledge_search", "prompt_catalog"]
+              });
+              assert.equal(registered.status, 201);
+              const library = registered.payload.data;
+              const auth = await issue(operator, library);
+              const sdk = await connect(endpoint, auth.access_token);
+              try {
+                const { resources } = await sdk.listResources();
+                assert.equal(resources.length, 6);
+                const { contents } = await sdk.readResource({ uri: "quangit://guides/connect" });
+                assert.match(contents[0].text, /PKCE S256/);
+                const { prompts } = await sdk.listPrompts();
+                assert.equal(prompts.length, 6);
+                const report = await sdk.getPrompt({ name: "backup_review" });
+                assert.match(report.messages[0].content.text, /sao lưu/);
+                const search = await sdk.callTool({ name: "knowledge_search", arguments: { q: "PKCE" } });
+                assert.ok(search.structuredContent.items.some(row => row.id === "ops:connect"));
+                const fetched = await sdk.callTool({ name: "knowledge_fetch", arguments: { id: "ops:connect" } });
+                assert.equal(fetched.structuredContent.text, contents[0].text);
+                await assert.rejects(sdk.readResource({ uri: "quangit://guides/unknown" }));
+              } finally {
+                await sdk.close();
+              }
+              const legacy = await call(auth.access_token, "prompts/list");
+              assert.equal((await legacy.json()).result.prompts.length, 6);
+              assert.equal((await operator.call("/clients/" + library.id, "DELETE")).status, 200);
+            }
+          );
           await t.test("Only fresh owner approval can retry one unchanged failed backup verification", async t => {
             const reviewer = people.reviewer;
             await approve(reviewer.token);

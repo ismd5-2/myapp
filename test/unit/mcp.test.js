@@ -82,7 +82,10 @@ test("MCP grants require a source permission and expose no generic tools", () =>
     "dns_list",
     "addon_list",
     "addon_status",
-    "task_retry_request"
+    "task_retry_request",
+    "knowledge_search",
+    "knowledge_fetch",
+    "prompt_catalog"
   ];
   assert.deepEqual(Object.keys(catalog.scopes).sort(), known.sort());
   assert.equal(new Set(Object.values(catalog.scopes)).size, known.length);
@@ -93,6 +96,9 @@ test("MCP grants require a source permission and expose no generic tools", () =>
       catalog.permitted(roles(["mcp.write", "system.read"]), tool),
       [
         "system_overview",
+        "knowledge_search",
+        "knowledge_fetch",
+        "prompt_catalog",
         "system_health",
         "system_version",
         "task_status",
@@ -366,7 +372,10 @@ test("MCP version describes only the release, including an unknown SHA or editor
       "mcp.cloudflare.zones.read",
       "mcp.dns.list.read",
       "mcp.addon.list.read",
-      "mcp.addon.status.read"
+      "mcp.addon.status.read",
+      "mcp.knowledge.search.read",
+      "mcp.knowledge.fetch.read",
+      "mcp.prompt.catalog.read"
     ].sort()
   );
 });

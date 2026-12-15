@@ -52,6 +52,7 @@ async function preview(req) {
 }
 
 const methods = new Set([
+  ...require("./knowledge").methods,
   "server/discover",
   "initialize",
   "notifications/initialized",

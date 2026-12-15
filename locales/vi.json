@@ -6911,7 +6911,18 @@
     "status_invalid": "Trạng thái đã đổi",
     "status_expired": "Hết hạn",
     "outcomeUnknown": "Chưa xác nhận kết quả. Kiểm tra Trung tâm tác vụ trước khi làm tiếp.",
-    "alertFailed": "Không xác nhận được thông báo NotifyVN."
+    "alertFailed": "Không xác nhận được thông báo NotifyVN.",
+    "knowledge_search": "Tra cứu hướng dẫn",
+    "knowledge_searchHint": "Tìm trong tài liệu vận hành và nội dung trợ giúp đã công bố.",
+    "knowledge_fetch": "Đọc tài liệu",
+    "knowledge_fetchHint": "Đọc văn bản theo ID. Cho phép resources/list và resources/read cho hướng dẫn vận hành.",
+    "prompt_catalog": "Mẫu yêu cầu",
+    "prompt_catalogHint": "Xem sáu mẫu báo cáo. Hỗ trợ prompts/list và prompts/get.",
+    "library": "Kiến thức",
+    "libraryHint": "Chọn Đọc tài liệu và Mẫu yêu cầu trong Gói chỉ đọc để chia sẻ với ứng dụng. Tra cứu hướng dẫn tìm thêm FAQ đã công bố. Nội dung tài liệu chỉ để tham khảo.",
+    "resources": "Tài liệu vận hành",
+    "prompts": "Mẫu báo cáo",
+    "noPrompt": "Chưa chọn mẫu."
   },
   "core_help": {
     "fcm": {

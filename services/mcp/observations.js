@@ -511,14 +511,12 @@ async function devices(user, now) {
     .lean();
   return {
     limited: rows.length > 64,
-    items: rows
-      .slice(0, 64)
-      .map(r => ({
-        ref: digest("device", r._id),
-        lastSeen: iso(r.lastSeen),
-        stale: !recent(now, iso(r.lastSeen), 90000),
-        busy: !!r.busy
-      }))
+    items: rows.slice(0, 64).map(r => ({
+      ref: digest("device", r._id),
+      lastSeen: iso(r.lastSeen),
+      stale: !recent(now, iso(r.lastSeen), 90000),
+      busy: !!r.busy
+    }))
   };
 }
 add(
@@ -563,13 +561,11 @@ add(
   async () => {
     const rows = await zones();
     return {
-      items: rows
-        .slice(0, 64)
-        .map(r => ({
-          ref: digest("zone", r._id),
-          dnsEnabled: r.dnsEnabled === true,
-          cacheEnabled: r.cacheEnabled === true
-        })),
+      items: rows.slice(0, 64).map(r => ({
+        ref: digest("zone", r._id),
+        dnsEnabled: r.dnsEnabled === true,
+        cacheEnabled: r.cacheEnabled === true
+      })),
       limited: rows.length > 64
     };
   }
@@ -630,4 +626,5 @@ add(
     };
   }
 );
+require("./knowledge").install(add);
 module.exports = { tools, allowed };

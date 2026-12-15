@@ -149,13 +149,39 @@ window.mcpWorkspace = context => {
       host.append(card);
     }
   }
-  const panels = { traffic, approvals };
+  async function library(host, current) {
+    const { articles, templates } = await request("/library");
+    if (!current()) return;
+    host.append(el("p", t("libraryHint"), "text-gray-600"));
+    const grid = box("row gy-5");
+    for (const [kind, items] of [
+      ["resources", articles],
+      ["prompts", templates]
+    ]) {
+      const col = box("col-12 col-xl-6 min-w-0");
+      col.append(el("h4", t(kind), "fs-5 mb-3"));
+      for (const entry of items) {
+        const details = el("details", "", "py-4 border-top min-w-0");
+        details.append(el("summary", entry.title || entry.name, "fw-semibold text-primary cursor-pointer " + wrap));
+        if (entry.uri) details.append(el("code", entry.uri, "d-block mt-3 bg-light text-gray-700 " + wrap));
+        details.append(
+          el("p", entry.text, "my-3 " + wrap),
+          button("copy", "light-primary", () => App.copyText(entry.text, { isActive: current }), "copy")
+        );
+        col.append(details);
+      }
+      grid.append(col);
+    }
+    host.append(grid);
+  }
+  const panels = { traffic, approvals, library };
   function update() {
     const data = snapshot();
     const keys = [
       "clients",
       ...(data.canAudit ? ["traffic"] : []),
-      ...(data.tools.includes("task_retry_request") ? ["approvals"] : [])
+      ...(data.tools.includes("task_retry_request") ? ["approvals"] : []),
+      ...(data.tools.includes("knowledge_fetch") ? ["library"] : [])
     ];
     const next = JSON.stringify([keys, data.enabled, data.revision, data.canManage]);
     if (signature === next) return;

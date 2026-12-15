@@ -5,7 +5,9 @@ const catalog = require("./catalog");
 const sessions = require("./sessions");
 const { metadataPath } = require("./oauth");
 const version = require("../../package.json").version;
+const knowledge = require("./knowledge");
 const methods = new Set([
+  ...knowledge.methods,
   "server/discover",
   "tools/list",
   "tools/call",
@@ -119,6 +121,7 @@ async function sdk(req, origin, actor, client, signal, beforeSend) {
       { capabilities: { tools: { listChanged: false } }, logger: {} }
     );
     catalog.register(server, actor.user, client, beforeSend);
+    knowledge.register(server, catalog.names(client));
     return server;
   };
   let close;
@@ -201,9 +204,14 @@ async function dispatch(req, origin, signal) {
       return error(400, "malformed");
     if (!method)
       return { status: 404, reason: "method", data: { jsonrpc: "2.0", id: body.id, error: invalid(-32601) } };
-    if (method === "tools/call") {
+    if (!knowledge.granted(catalog.names(client), method))
+      return { status: 200, reason: "forbidden", data: { jsonrpc: "2.0", id: body.id, error: invalid(-32601) } };
+    if (["tools/call", "prompts/get", "resources/read"].includes(method)) {
       if (!(await reserve(client, digest))) return error(429, "quota", { "Retry-After": "60" });
-      if (!catalog.names(client).includes(body.params?.name) || body.params?.task !== undefined)
+      if (
+        (method === "tools/call" && !catalog.names(client).includes(body.params?.name)) ||
+        body.params?.task !== undefined
+      )
         return { status: 200, reason: "unknown_tool", data: { jsonrpc: "2.0", id: body.id, error: invalid() } };
     }
     const actor = await access.principal(client, client.grant);
@@ -245,7 +253,7 @@ async function dispatch(req, origin, signal) {
       await record("deny", "revoked");
       return fresh ? error(403, "forbidden") : challenge;
     }
-    if (method === "tools/call") access.changed(client.owner);
+    if (["tools/call", "prompts/get", "resources/read"].includes(method)) access.changed(client.owner);
   }
   return result;
 }

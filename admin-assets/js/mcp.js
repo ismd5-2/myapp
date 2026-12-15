@@ -493,6 +493,7 @@ window.renderMcp = (panel, active) => {
   }
   function toolArgs(client, name) {
     if (name === "task_retry_request") return { eventId: "example-1" };
+    if (name === "knowledge_fetch") return { id: "ops:connect" };
     if (name === "dns_list") return { zoneRef: "0000000000000000" };
     return name === "task_status" ? { taskId: client.taskId } : {};
   }

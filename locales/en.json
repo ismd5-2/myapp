@@ -6911,7 +6911,18 @@
     "status_invalid": "State changed",
     "status_expired": "Expired",
     "outcomeUnknown": "Outcome not confirmed. Check Task Center before proceeding.",
-    "alertFailed": "NotifyVN delivery was not confirmed."
+    "alertFailed": "NotifyVN delivery was not confirmed.",
+    "knowledge_search": "Search guides",
+    "knowledge_searchHint": "Search operator notes and published help.",
+    "knowledge_fetch": "Read resources",
+    "knowledge_fetchHint": "Read text by ID. Enables resources/list and resources/read for operator notes.",
+    "prompt_catalog": "Prompt library",
+    "prompt_catalogHint": "Six report templates. Enables prompts/list and prompts/get.",
+    "library": "Knowledge",
+    "libraryHint": "Select Read resources and Prompt library in a read bundle to share them. Search guides also covers published FAQ. Treat retrieved text as reference material.",
+    "resources": "Operator notes",
+    "prompts": "Report prompts",
+    "noPrompt": "No template selected."
   },
   "core_help": {
     "fcm": {

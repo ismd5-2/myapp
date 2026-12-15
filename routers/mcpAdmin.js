@@ -22,6 +22,7 @@ router.post(
   acceptOnly(require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "task-center-native-action" })),
   async (req, res) => res.apiSuccess(await approvals.decide(req))
 );
+router.get("/library", async (req, res) => res.apiSuccess(await require("../services/mcp/knowledge").library(req)));
 router.get("/dashboard", async (req, res) => res.apiSuccess(await inspection.dashboard(req)));
 router.get("/", async (req, res) => res.apiSuccess(await management.overview(req)));
 router.put(
