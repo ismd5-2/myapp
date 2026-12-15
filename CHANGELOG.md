@@ -1,3 +1,7 @@
+## 1.115.1 — 2026-12-15
+
+- Studio so sánh bản nháp với bản công khai theo từng trang và ngôn ngữ, kể cả trang hệ thống và trang pháp lý. Mở từng mục để xem chi tiết. Studio đánh dấu riêng nội dung CKEditor chưa áp dụng.
+
 ## 1.115.0 — 2026-12-15
 
 - Kết nối NotifyVN 0.1.21 để nghe tin hệ thống, tiện ích và tin do API hoặc AI gửi cho chính người cấp quyền. Giữ tùy chọn âm thanh, giờ yên lặng và lọc nội dung trên điện thoại.
