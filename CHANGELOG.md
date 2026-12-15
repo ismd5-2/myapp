@@ -1,3 +1,9 @@
+## 1.122.0 — 2026-12-15
+
+- Chuyển tệp JSON, JSONL, CSV, Excel và GZIP qua worker. Chia tệp, xác minh SHA-256, ánh xạ kiểu dữ liệu, xem trước và tải báo cáo từng dòng. Giữ luồng giao dịch tệp nhỏ.
+- Dùng bộ lọc của Workbench để xuất dữ liệu đã che hoặc sao chép giá trị gốc sang database khác có quyền nhập. Chỉ chèn mới, đọc lại BSON và đối chiếu từng lô.
+- Trung tâm tác vụ hiển thị riêng số dòng hợp lệ, đã ghi, đã loại và còn lại. Thêm csv-parse và saxes, kho tạm MongoDB và hướng dẫn [DB10](docs/DATABASE_EXPLORER_DB10.md).
+
 ## 1.121.0 — 2026-12-16
 
 - MCP Server bổ sung `task_watchlist` để theo dõi từ 2 đến 5 tác vụ cố định và `system_version` để đối chiếu phiên bản đang phục vụ. Mỗi ứng dụng vẫn chỉ có một công cụ. Xem thử chỉ áp dụng cho bốn công cụ đọc, không gửi tin NotifyVN. Đăng ký cũ giữ nguyên quyền.
