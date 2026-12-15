@@ -55,6 +55,9 @@ test(
     // Inject an unavailable journal. Neither a DB update nor an external request can escape.
     const Audit = require("../../models/AuditLog");
     const Config = require("../../models/Config");
+    // The disposable database starts empty. Wait for Mongoose's index builds
+    // before the first configuration transaction competes for the same locks.
+    await Promise.all([Audit.init(), Config.init()]);
     const original = Audit.create;
     const cf = services.cloudflareDefense;
     const setUnderAttack = cf.setUnderAttack;

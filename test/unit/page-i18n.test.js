@@ -88,6 +88,7 @@ test("signed page scopes reject missing/tampered/cross-account/expired grants an
   const html = '<script src="/js/i18n.js"></script><script src="/api/admin/assets/js/admin.js"></script>';
   const bundle = await bundleFor(scoped.finalize(html, req(admin)), req(admin));
   assert.ok(bundle.messages["database_explorer.title"]);
+  assert.ok(bundle.messages["database_records.table"]);
   const refresh = (scope, user) => scoped.refresh({ ...req(user), query: { scope } });
   assert.deepEqual((await refresh(bundle.scope, admin)).messages, bundle.messages);
   for (const [scope, user] of [
