@@ -1,4 +1,4 @@
-# MCP Server chỉ đọc · 1.110.0
+# MCP Server · 1.115.0
 
 Mở **Quản trị → Hệ thống nâng cao → API & kết nối → MCP Server** tại `/admin?tab=core&coreTab=mcp`. Bản cài và bản nâng cấp chưa có cấu hình đều bắt đầu ở trạng thái tắt. Có thể tạo đăng ký trước khi bật. Không cần thêm tiến trình, cổng, thông tin đăng nhập dùng chung hoặc nhà cung cấp AI.
 
@@ -12,6 +12,9 @@ MCP Client là phía kết nối tới máy chủ này. Tác vụ định kỳ c
 | --- | --- | --- | --- |
 | `task_status` | `mcp.tasks.status.read` | `taskId` gồm 24 ký tự hex thường, khớp ID đã đăng ký | `taskId`, `status`, `progress` (0–100 hoặc null), `isTerminal`, `stale`, `updatedAt` |
 | `system_health` | `mcp.system.health.read` | Đối tượng trống | `ready`, `observedAt`, `stale` |
+| `notifyvn_send` | `mcp.notifyvn.send` | `eventId`, `message`, có thể kèm `title` | `id` của thông báo đã lưu cho chủ tài khoản |
+
+**Gửi qua NotifyVN** cần cả `mcp.write` và `notifications.write` cùng một đăng ký OAuth riêng. Công cụ chỉ tạo tin trong hộp thư chủ đăng ký. Nội dung có thể được đọc to trên điện thoại. Không cấp quyền đọc hộp thư. Mỗi lần thử lại phải giữ nguyên mã sự kiện và nội dung, kể cả khi mất phản hồi. Xem [cách kết nối với điện thoại và ví dụ API](../android/notifyvn/README.md#quangit).
 
 Trạng thái tác vụ lấy từ bản ghi trong Trung tâm tác vụ. Dùng ID của bản ghi SystemTask, khác với ID của công việc gốc. Kiểm tra quyền với loại tác vụ, chủ sở hữu khi nguồn yêu cầu và dấu nhận dạng của bản ghi gốc. Không tải nhật ký, kiểm tra trực tiếp tài nguyên hay trả tiêu đề, lỗi, kết quả, người thực hiện và thông tin khách hàng. Cờ cũ của nguồn được giữ nguyên. Tác vụ chưa kết thúc mà quá 90 giây chưa cập nhật cũng được đánh dấu cũ. Với hệ thống, chỉ phản ánh tiến trình phục vụ yêu cầu. Quan sát quá 30 giây hoặc có thời điểm trong tương lai sẽ trả `stale=true` và `ready=false`.
 
@@ -29,7 +32,7 @@ Trạng thái tác vụ lấy từ bản ghi trong Trung tâm tác vụ. Dùng I
 2. Chọn **Thêm ứng dụng**. Đặt tên dễ nhận biết và dán URI chuyển hướng khớp hoàn toàn. Dùng HTTPS hoặc HTTP với IP loopback và cổng cố định cho ứng dụng cục bộ. Không dùng ký tự đại diện, thông tin đăng nhập, truy vấn hoặc fragment. Chọn một công cụ, nhập ID khi cần, rồi **Đăng ký**.
 3. Chọn **Sao chép** để lấy URL máy chủ. Dùng **Thao tác** để sao chép Client ID và đúng phạm vi. Cấu hình ứng dụng dạng public client đăng ký trước, phương thức xác thực token `none`, authorization code với PKCE S256. Ứng dụng chỉ hỗ trợ đăng ký tự động hoặc đòi client secret sẽ cần cấu hình tương thích trước khi kết nối.
 4. Khi được phép, chọn **Bật máy chủ**. Bắt đầu kết nối từ ứng dụng qua trình duyệt đã đăng nhập cùng tài khoản. Đối chiếu tên, Client ID, phạm vi, tác vụ và địa chỉ chuyển hướng. Chỉ duyệt yêu cầu chính mình đã khởi tạo. Mã yêu cầu có hạn 5 phút. Chọn **Từ chối** nếu thông tin không khớp.
-5. Chọn **Cho phép đọc** và xác minh. Client cần kiểm tra `state` và `iss` trước khi đổi mã dùng một lần trong 60 giây. Token truy cập tối đa 300 giây. Refresh token thay mới mỗi lần, đến tối đa 8 giờ kể từ lần cấp đầu, 120 lần đổi hoặc hạn của phiên và thiết bị, tùy điều kiện đến trước. Không làm mới song song. Dùng lại mã hoặc refresh token đã thay có thể ngắt phiên cấp quyền đó.
+5. Chọn **Cho phép đọc** hoặc **Cho phép gửi** đúng theo công cụ và xác minh. Client cần kiểm tra `state` và `iss` trước khi đổi mã dùng một lần trong 60 giây. Token truy cập tối đa 300 giây. Refresh token thay mới mỗi lần, đến tối đa 8 giờ kể từ lần cấp đầu, 120 lần đổi hoặc hạn của phiên và thiết bị, tùy điều kiện đến trước. Không làm mới song song. Dùng lại mã hoặc refresh token đã thay có thể ngắt phiên cấp quyền đó.
 6. Gọi `tools/list` rồi `tools/call`. Đối chiếu một công cụ duy nhất và đúng các trường ở bảng trên. Sau khi thử, thu hồi và kiểm tra mã cũ bị từ chối. Không gửi token hoặc mã OAuth qua chat, GitHub hay nhật ký.
 
 ## Hợp đồng kỹ thuật
@@ -38,14 +41,14 @@ Ví dụ nếu URL gốc là `https://app.example.com`, đặt cả endpoint và
 
 | Đường dẫn | Chức năng |
 | --- | --- |
-| `GET /.well-known/oauth-protected-resource/mcp` | Metadata tài nguyên, issuer và hai phạm vi hỗ trợ |
+| `GET /.well-known/oauth-protected-resource/mcp` | Metadata tài nguyên, issuer và ba phạm vi hỗ trợ |
 | `GET /.well-known/oauth-authorization-server` | Metadata issuer, PKCE và các endpoint OAuth |
 | `GET /mcp/oauth/authorize` | `response_type=code`, `client_id`, `redirect_uri`, một `scope`, `resource`, `state` ngẫu nhiên, `code_challenge` và `code_challenge_method=S256`. Trình duyệt tới Admin với mã yêu cầu tạm ở fragment |
 | `POST /mcp/oauth/token` | Form URL encoded gồm `client_id`, `resource`, `grant_type=authorization_code`, `code`, `code_verifier`, `redirect_uri`. Gia hạn dùng `grant_type=refresh_token`, `client_id`, `resource`, `refresh_token` và có thể kèm lại cùng phạm vi |
 | `POST /mcp/oauth/revoke` | Form URL encoded gồm `client_id`, `token` và tùy chọn `token_type_hint` |
 | `POST /mcp` | Streamable HTTP, một JSON-RPC cho mỗi POST, phản hồi JSON. Không mở kênh SSE thường trực. Gửi Bearer trong header và Accept gồm application/json, text/event-stream |
 
-SDK MCP 2.5.0 xử lý khung 2026-07-28 với `server/discover` và metadata chuẩn. Có đường tương thích không giữ phiên cho client cũ dùng `initialize`, đã kiểm thử 2025-11-25. Không dùng batch, công cụ ghi, đăng ký client động hay token qua query. Ưu tiên SDK để sinh đúng header và metadata phiên bản. Giới hạn 16 KiB cho JSON MCP, 4 KiB cho biểu mẫu token, 30 lần gọi công cụ trên một đăng ký trong 60 giây trượt. Quota chia sẻ trên MongoDB, gồm cả yêu cầu đã chiếm lượt nhưng sai công cụ hoặc tham số. Hạn trả lời MCP là 3 giây.
+SDK MCP 2.5.0 xử lý khung 2026-07-28 với `server/discover` và metadata chuẩn. Có đường tương thích không giữ phiên cho client cũ dùng `initialize`, đã kiểm thử 2025-11-25. Không dùng batch, đăng ký client động hay token qua query. Ưu tiên SDK để sinh đúng header và metadata phiên bản. Giới hạn 16 KiB cho JSON MCP, 4 KiB cho biểu mẫu token, 30 lần gọi công cụ trên một đăng ký trong 60 giây trượt. Quota chia sẻ trên MongoDB, gồm cả yêu cầu đã chiếm lượt nhưng sai công cụ hoặc tham số. Hạn trả lời MCP là 3 giây.
 
 ## Vận hành và nghiệm thu
 

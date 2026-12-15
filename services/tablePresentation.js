@@ -143,6 +143,8 @@ const definitions = {
   "admin.android-notification-history": ["operations", "android.read"],
   "admin.android-devices": ["operations", "android.read"],
   "admin.android-command-history": ["operations", "android.read"],
+  "admin.fcm-devices": ["operations", "secrets.read"],
+  "admin.fcm-logs": ["operations", "secrets.read"],
   "admin.core-roles": ["operations", "permissions.read"],
   "admin.core-modules": ["operations", "modules.read"],
   "admin.core-migrations": ["operations", "migrations.read"],

@@ -472,6 +472,7 @@ function forRequest(req) {
     [/\/core\/trash/, "trash"],
     [/\/core\/api-management/, "api"],
     [/\/core\/api-monitor/, "api"],
+    [/\/core\/fcm(?:\/|$)/, "secrets"],
     [/\/core\/mcp(?:\/|$)/, "mcp"],
     [/\/core\/webhooks/, "webhooks"],
     [/\/core\/permissions/, "permissions"],

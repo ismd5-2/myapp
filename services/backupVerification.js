@@ -19,6 +19,8 @@ function checkSecrets(doc, counters, collection = "") {
     ...(collection === "webhookendpoints" ? [doc.secretEncrypted] : []),
     ...(collection === "emailoutboxes" ? [doc.payload] : []),
     ...(collection === "loginflows" ? [doc.verifier] : []),
+    ...(collection === "notifyvnfcmconfigs" ? [doc.encrypted] : []),
+    ...(collection === "apikeys" ? [doc.fcm?.encrypted] : []),
     ...(collection === "pushconfigs" ? [doc.privateKey] : [])
   ];
   if (credentialProviders.keys.has(doc.key) && secretCrypto.isEncrypted(doc.value)) required.push(doc.value);

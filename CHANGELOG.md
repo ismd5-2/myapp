@@ -1,3 +1,9 @@
+## 1.115.0 — 2026-12-15
+
+- Kết nối NotifyVN 0.1.21 để nghe tin hệ thống, tiện ích và tin do API hoặc AI gửi cho chính người cấp quyền. Giữ tùy chọn âm thanh, giờ yên lặng và lọc nội dung trên điện thoại.
+- Thêm quyền riêng `notifyvn.send` và `notifyvn.read`, công cụ MCP `notifyvn_send` cần duyệt gửi, chống trùng theo mã sự kiện và hướng dẫn Việt/Anh. [Kết nối NotifyVN](android/notifyvn/README.md#quangit).
+- Quản lý Firebase Cloud Messaging trong API & Tích hợp. Lưu khóa mã hóa, kiểm tra quyền gửi, quản lý thiết bị, gửi thử và tra cứu nhật ký 30 ngày. FCM mặc định tắt. Khi bật, NotifyVN đồng bộ qua HTTPS và chống đọc trùng với SSE. [Hướng dẫn vận hành](DEPLOYMENT.md).
+
 ## 1.114.1 — 2026-12-15
 
 - Giảm tải khi kiểm tra add-on định kỳ bằng cách đối chiếu trực tiếp từng tệp với nội dung gói đã xác minh. Hệ thống vẫn từ chối bản sao thiếu, thừa hoặc sai nội dung và giữ nguyên ngưỡng kiểm tra sẵn sàng của Fleet.

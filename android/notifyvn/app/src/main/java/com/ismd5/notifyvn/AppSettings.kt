@@ -44,6 +44,63 @@ object AppSettings {
     fun filteredNoise(context:Context)=store(context).getInt(SKIPPED_NOISE,0)
 
     private const val SKIP_KEYWORDS = "skip_keywords"
+    private const val TEXT_REPLACE_RULES="spoken_text_replace_rules"
+    private const val SPOKEN_WORD_REPLACEMENTS="spoken_word_replacements"
+    fun wordReplacementRules(context:Context):List<SpokenWordReplacements.Rule> {
+        val raw=store(context).getString(SPOKEN_WORD_REPLACEMENTS,"[]") ?: "[]"
+        return try {
+            val data=org.json.JSONArray(raw)
+            buildList {
+                for(i in 0 until minOf(data.length(),SpokenWordReplacements.MAX_RULES)) {
+                    val item=data.optJSONObject(i)?:continue
+                    val id=item.optString("id")
+                    val find=item.optString("find")
+                    val replacement=item.optString("replacement")
+                    val regex=item.optBoolean("regex")
+                    if(id.isNotBlank() &&
+                        SpokenWordReplacements.validate(find,replacement,regex)==null)
+                        add(SpokenWordReplacements.Rule(id,find,replacement,regex))
+                }
+            }
+        } catch (_:Exception) {emptyList()}
+    }
+    fun setWordReplacementRules(context:Context,rules:List<SpokenWordReplacements.Rule>) {
+        val json=org.json.JSONArray()
+        for(rule in rules.take(SpokenWordReplacements.MAX_RULES)) {
+            if(SpokenWordReplacements.validate(rule.find,rule.replacement,rule.regex)!=null)
+                continue
+            json.put(org.json.JSONObject().put("id",rule.id).put("find",rule.find)
+                .put("replacement",rule.replacement).put("regex",rule.regex))
+        }
+        store(context).edit().putString(SPOKEN_WORD_REPLACEMENTS,json.toString()).apply()
+    }
+
+    fun speechReplaceRules(context:Context):List<SpeechTextRules.Rule> {
+        val raw=store(context).getString(TEXT_REPLACE_RULES,"[]") ?: "[]"
+        return try {
+            val array=org.json.JSONArray(raw)
+            buildList {
+                for(i in 0 until minOf(array.length(),SpeechTextRules.MAX_RULES)) {
+                    val obj=array.optJSONObject(i)?:continue
+                    val id=obj.optString("id")
+                    val expression=obj.optString("expression")
+                    val regex=obj.optBoolean("regex",false)
+                    if(id.isNotBlank() && SpeechTextRules.validate(expression,regex)==null)
+                        add(SpeechTextRules.Rule(id,expression,regex))
+                }
+            }
+        } catch (_:Exception) { emptyList() }
+    }
+    fun setSpeechReplaceRules(context:Context,rules:List<SpeechTextRules.Rule>) {
+        val array=org.json.JSONArray()
+        for(rule in rules.take(SpeechTextRules.MAX_RULES)) {
+            if(SpeechTextRules.validate(rule.expression,rule.regex)!=null) continue
+            array.put(org.json.JSONObject().put("id",rule.id)
+                .put("expression",rule.expression).put("regex",rule.regex))
+        }
+        store(context).edit().putString(TEXT_REPLACE_RULES,array.toString()).apply()
+    }
+
     const val NOISE_FILTER_ENABLED = "noise_filter_enabled"
     const val SELECTED_VOICE = "selected_voice"
     private const val TEMPLATE_PREFIX = "template:"

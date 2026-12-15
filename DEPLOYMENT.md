@@ -1,3 +1,11 @@
+## NotifyVN và Firebase Cloud Messaging · 1.115.0 · 15/12/2026
+
+Kênh FCM là tùy chọn và mặc định tắt. Giữ nguyên Compose, TLS, cổng và quy trình cấp khóa. Với SSE, proxy phải giữ kết nối, cho phép tiêu đề X-API-Key và không đệm luồng sự kiện. Với FCM, cho phép máy chủ kết nối HTTPS đi tới oauth2.googleapis.com và fcm.googleapis.com. Đồng bộ đồng hồ, duy trì khóa mã hóa hiện tại và sao lưu an toàn kho khóa khi chuyển VPS. Các thông tin xác thực dùng AES-256-GCM qua secretCrypto và được đưa vào kiểm kê xoay khóa. Đảm bảo chỉ mục duy nhất có điều kiện trên apikeys.fcm.tokenHash và TTL 30 ngày trên notifyvnfcmlogs.at được tạo trong quy trình tạo chỉ mục của hệ thống.
+
+Trong Admin Dashboard → API & Tích hợp → Firebase Cloud Messaging, dùng secrets.read để xem và secrets.write cùng xác minh quản trị gần đây để thay đổi. Thêm ứng dụng Android com.ismd5.notifyvn vào dự án Firebase và bật Firebase Cloud Messaging API. Chọn google-services.json và tệp JSON của tài khoản dịch vụ chỉ có quyền gửi FCM trong cùng dự án. Không đưa khóa vào Git, APK hay nhật ký. Lưu cấu hình tắt gửi cho tới khi kiểm tra kết nối thành công và bật lại. Kiểm tra gọi OAuth và xác thực yêu cầu gửi bằng validate_only. Chỉ thao tác Gửi thử mới kiểm tra một điện thoại cụ thể. Khi chưa có Firebase, bỏ qua các bước này và dùng SSE.
+
+Cài [NotifyVN](android/notifyvn/README.md#quangit), mỗi máy một khóa notifyvn.read, bật nhận tin nền trên máy và đối chiếu đăng ký. Dùng Gửi thử rồi kiểm tra lịch sử đọc, tiếp theo gửi qua API hoặc MCP để kiểm tra chống trùng. Không dùng dữ liệu thật trong thử nghiệm. Nếu chuyển dự án, kiểm tra đăng ký lại trên điện thoại. Khi có sự cố, tắt FCM, thu hồi khóa dịch vụ cũ tại Google nếu cần và duy trì SSE. Thu hồi khóa API riêng của máy khi mất thiết bị. Quay về bản trước sẽ không gửi FCM. Không xóa bí mật cần cho khôi phục.
+
 ## CI/CD và kiểm tra khôi phục GHCR · 1.112.2 · 15/12/2026
 
 Không cần đổi quyền trên VPS. Trên runner, chỉ tệp danh sách migration được gắn đọc bằng `:ro` với quyền `0444` trong thư mục `0700`. Giữ nguyên quyền các tệp môi trường. Xác nhận log `STAGE_C_GHCR_LAB_PASS`, kiểm tra kéo ảnh theo digest và trạng thái riêng của các bước cần ảnh đối chiếu. Một lần dựng thành công chưa đủ chứng nhận khôi phục giữa hai ảnh.

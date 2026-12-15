@@ -22,6 +22,8 @@ const scopes = [
   ["emailbatchcontents", "payload"],
   ["loginflows", "verifier"],
   ["pushconfigs", "privateKey"],
+  ["notifyvnfcmconfigs", "encrypted"],
+  ["apikeys", "fcm.encrypted"],
   ["adminassistantprofiles", "apiKey"],
   ["adminoperationhosts", "keyEncrypted"],
   ["vpsnodes", "connectionEncrypted"],

@@ -199,6 +199,7 @@ const files = {
   "js/login-methods-admin.js": {
     grants: ["settings.read"]
   },
+  "js/fcm.js": { grants: ["secrets.read"] },
   "js/mcp.js": { grants: ["mcp.read"] },
   "js/management.js": {
     grants: ["modules.read"]
