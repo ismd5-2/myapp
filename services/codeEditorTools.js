@@ -1,6 +1,7 @@
 "use strict";
 const crypto = require("node:crypto");
 const editor = require("./codeEditor");
+const editorPolicy = require("./adminEditorPolicy");
 const updates = require("./systemUpdates");
 const realtime = require("./realtime");
 const permissions = require("./adminPermissions");
@@ -83,11 +84,14 @@ async function action(owner, data) {
         }
         if (previous.status === "unavailable") fail("tools_unavailable");
       }
-      const snapshot = await editor.toolSnapshot(owner);
+      const { baseSha, files, hashes } = await editor.toolSnapshot(owner);
       const id = crypto.randomBytes(12).toString("hex");
       // Persist owner binding before any external work. Never accept an id from a browser.
-      await editor.toolState(owner, { id, hashes: snapshot.hashes });
-      const result = await updates.run("editor-tools " + id + " start", JSON.stringify(snapshot));
+      await editor.toolState(owner, { id, hashes });
+      const result = await updates.run(
+        "editor-tools " + id + " start",
+        JSON.stringify({ baseSha, files, unlimited: editorPolicy.unlimited() })
+      );
       if (!result.ok) fail("tools_unavailable");
       watch(owner);
       return state(owner);
@@ -96,7 +100,7 @@ async function action(owner, data) {
     if (data.action === "import") {
       const file = await updates.run(
         "editor-tools " + current.id + " file",
-        JSON.stringify({ path: data.path, unlimited: require("./adminEditorPolicy").unlimited() })
+        JSON.stringify({ path: data.path, unlimited: editorPolicy.unlimited() })
       );
       if (!file.ok || file.path !== data.path) fail("tools_unavailable");
       const result = await editor.toolImport(owner, {
@@ -109,7 +113,8 @@ async function action(owner, data) {
       return result;
     }
     if (!["input", "interrupt", "debug", "stop"].includes(data.action)) fail("invalid_path");
-    const result = await updates.run("editor-tools " + current.id + " " + data.action, JSON.stringify(data));
+    const payload = data.action === "debug" ? { ...data, unlimited: editorPolicy.unlimited() } : data;
+    const result = await updates.run("editor-tools " + current.id + " " + data.action, JSON.stringify(payload));
     if (!result.ok) throw new AppError(400, "code_editor.tools_command_failed", { reason: result.error });
     if (data.action === "stop") {
       unwatch(owner);

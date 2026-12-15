@@ -1113,7 +1113,8 @@ function createService(
         }
         const file = await read(owner, entry.path);
         total += Buffer.byteLength(file.content);
-        if (files.length >= 1000 || total > MAX_UPLOAD) fail("publish_limit", 413);
+        if (files.length >= editorPolicy.cap(1000) || total > editorPolicy.cap(MAX_UPLOAD))
+          fail("tools_snapshot_limit", 413);
         hashes[file.path] = file.revision;
         files.push({ path: file.path, base64: Buffer.from(file.content).toString("base64") });
       }

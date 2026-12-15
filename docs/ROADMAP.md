@@ -1,3 +1,7 @@
+## Code Editor · 1.119.2 · 16/12/2026
+
+Đã bổ sung kiểm thử khởi động với bản nháp lớn cho Admin và kiểm tra hạn mức riêng của tài khoản được ủy quyền. Khi thay đổi giao thức Terminal, duy trì kiểm tra đồng thời ứng dụng, trình nhận trên máy chủ và môi trường Docker.
+
 ## DB9 · Thay đổi và khôi phục theo lô · 1.119.0 · 15/12/2026
 
 DB9 cung cấp chốt phạm vi, phê duyệt theo mã băm, mốc tiếp tục và kiểm tra quyền lại cho mỗi lô. DB10 dùng cùng luồng điều khiển để nhập, xuất và sao chép dữ liệu lớn. Duy trì giới hạn giao dịch riêng cho tệp nhỏ.
