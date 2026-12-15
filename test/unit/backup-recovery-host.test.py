@@ -891,6 +891,32 @@ class ImageRecovery(unittest.TestCase):
         with self.assertRaisesRegex(r.Blocked, "recovery_image_identity"):
             self.driver.image_info(self.image)
 
+    def test_current_inspect_error_requires_independent_image_inventory(self):
+        r = self.release
+        args = ("docker", "image", "inspect", self.image)
+        code = r.command_error(args, subprocess.CalledProcessError(1, args))
+        self.assertEqual(code, "docker_image_inspect_failed")
+        for listing, expected in (("sha256:" + "b" * 64, None), (self.image, code),
+                                  ("truncated", "recovery_image_inventory_invalid"),
+                                  (r.Blocked("inventory_unavailable"), "inventory_unavailable")):
+            with self.subTest(expected=expected):
+                command = mock.Mock(side_effect=[r.Blocked(code), listing])
+                self.driver.runtime = SimpleNamespace(command=command)
+                if expected is None:
+                    self.assertIsNone(self.driver.image_info(self.image))
+                else:
+                    with self.assertRaisesRegex(r.Blocked, expected):
+                        self.driver.image_info(self.image)
+                self.assertEqual(command.call_args_list, [
+                    mock.call(*args),
+                    mock.call("docker", "image", "ls", "--all", "--quiet", "--no-trunc")
+                ])
+        command = mock.Mock(side_effect=r.Blocked("unexpected_failure"))
+        self.driver.runtime = SimpleNamespace(command=command)
+        with self.assertRaisesRegex(r.Blocked, "unexpected_failure"):
+            self.driver.image_info(self.image)
+        command.assert_called_once_with(*args)
+
     def test_only_a_pruned_successful_record_may_use_the_rebuild_path(self):
         with tempfile.TemporaryDirectory() as path:
             r = self.release

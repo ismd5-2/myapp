@@ -1,3 +1,7 @@
+## Docker · Kiểm kê Fleet và tài nguyên · 1.120.0 · 16/12/2026
+
+Đồng bộ ứng dụng, Worker và helper máy chính cùng bản. Nâng helper máy phụ theo quy trình Fleet đã duyệt rồi kiểm tra lại máy. Agent cũ không có ảnh chụp. Không yêu cầu thêm quyền Docker. Đối chiếu lịch dọn image đã cài riêng và bảo toàn bản phục hồi trước mọi thao tác. Không tự cài công cụ dọn hoặc áp dụng chính sách crawler. Khi quay lui, đưa ứng dụng và helper về bản tương thích, giữ dữ liệu. Xem [hướng dẫn và điều kiện dừng](docs/DOCKER_ADMIN_OPERATIONS.md).
+
 ## DB9 · Tác vụ thay đổi dữ liệu · 1.119.0 · 15/12/2026
 
 Cần replica set có giao dịch và ít nhất một worker CoreJob chạy cùng bản với web. Trước khi mở quyền, kiểm tra hàng đợi, khả năng ghi audit và chỉ mục TTL của `databasejobs` cùng `databasedocumentrevisions`. Kiểm tra dung lượng lưu trước mỗi lô lớn. Tác vụ và bản dự phòng được giữ 30 ngày. Phương án thực thi có hiệu lực 24 giờ.

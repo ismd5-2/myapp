@@ -3194,6 +3194,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
           own(
             id,
             window.renderDockerInventory(host, {
+              canResources: root?.dataset.adminRole === "admin",
+              canFleet: has("loadbalancer.read"),
               canLogs: has("docker.logs"),
               canOperate: has("docker.operate"),
               canDeploy: has("docker.deploy")

@@ -35,6 +35,7 @@ const schema = new mongoose.Schema(
     },
     maintenance: { type: Boolean, default: false },
     desiredRelease: { type: mongoose.Schema.Types.Mixed, default: null },
+    dockerView: { type: mongoose.Schema.Types.Mixed, select: false, default: null },
     observed: { type: mongoose.Schema.Types.Mixed, default: {} },
     lastSeenAt: { type: Date, default: null },
     lastError: { type: String, default: "" },

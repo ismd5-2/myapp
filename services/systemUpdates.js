@@ -109,6 +109,7 @@ function allowed(command) {
     /^editor-tools [a-f0-9]{24} (start|state|input|resize|interrupt|debug|file|stop)$/.test(command) ||
     /^editor-git [a-f0-9]{40}$/.test(command) ||
     /^docker-inventory (0|[1-9][0-9]{0,4})$/.test(command) ||
+    command === "docker-resources" ||
     command === "docker-signals" ||
     /^docker-history [a-f0-9]{64} (1h|24h|7d)$/.test(command) ||
     /^docker-detail [a-f0-9]{64}$/.test(command) ||

@@ -706,8 +706,10 @@ async function runClaim({ job, fence }) {
     if (job.action === "remove") return removeSteps(step);
     if (job.action === "inspect") {
       if (step === "connection" || step === "inventory") {
-        const info = await call("inspect");
-        await saveNode({ observed: { ...node.observed, identity: info }, lastSeenAt: new Date() });
+        const info = await call("inspect", step === "inventory" ? { dockerView: true } : {});
+        const extra = step === "inventory" ? { dockerView: require("./dockerFleetView").parsePeer(info, node) } : {};
+        delete info.dockerView;
+        await saveNode({ ...extra, observed: { ...node.observed, identity: info }, lastSeenAt: new Date() });
         return;
       }
       if (step === "dependencies") {

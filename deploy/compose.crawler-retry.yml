@@ -1,0 +1,5 @@
+{
+  "services": {
+    "chromium": { "restart": "on-failure:3" }
+  }
+}

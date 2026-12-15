@@ -2388,6 +2388,8 @@
             "/api/admin/assets/js/admin-docker-build.js"
           ]);
           dockerCleanup = window.renderDockerInventory(panel, {
+            canResources: root?.dataset.adminRole === "admin",
+            canFleet: hasGrant("loadbalancer.read"),
             canLogs: hasGrant("docker.logs"),
             canOperate: hasGrant("docker.operate"),
             canDeploy: hasGrant("docker.deploy")
