@@ -181,6 +181,11 @@ window.createCodeEditorSearch = ctx => {
   searchBox.append(mode, query, matchCase.label);
   addAction(searchBox, "search", search);
   addAction(searchBox, "replace_workspace", replace);
+  searchBox.addEventListener("keydown", event => {
+    if (event.key !== "Enter" || event.isComposing || ![query, folder, exclude].includes(event.target)) return;
+    event.preventDefault();
+    searchBox.requestSubmit();
+  });
   searchBox.addEventListener("submit", event => {
     event.preventDefault();
     perform(search);
