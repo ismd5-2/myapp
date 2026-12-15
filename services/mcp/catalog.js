@@ -96,7 +96,7 @@ function register(server, user, client, beforeSend) {
       send,
       {
         description:
-          "Send plain text to the authorizing user's QuangIT inbox. NotifyVN may read it aloud. Reuse eventId on retry. Never include secrets.",
+          "Send plain text to the authorizing user's inbox. NotifyVN may read it aloud. Reuse eventId on retry. Never include secrets.",
         annotations: { ...annotations, readOnlyHint: false, openWorldHint: true },
         inputSchema: notifyVn.input,
         outputSchema: z.strictObject({ id: objectId })
