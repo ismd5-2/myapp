@@ -52,6 +52,15 @@ test(
     const share = page.waitForResponse(x => x.url().endsWith("/library/share"));
     await page.$eval(".swal2-confirm", node => node.click());
     assert.equal((await share).status(), 200);
+    await page.$eval("[data-run-query]", node => node.click());
+    await page.waitForSelector("[data-export-query]:enabled");
+    const exported = page.waitForResponse(x => x.url().endsWith("/workbench/export"));
+    await page.$eval("[data-export-query]", node => node.click());
+    const response = await exported;
+    assert.equal(response.status(), 200);
+    const downloaded = await response.json();
+    assert.equal(downloaded.data.items.length, 1);
+    assert.equal(downloaded.data.items[0].password, "[REDACTED]");
     await page.close();
     const token = await account("reports", ["database.read", "database.query.read"]);
     let previous = 0;
@@ -80,7 +89,19 @@ test(
         assert.doesNotMatch(await tab.$eval(scope.trim(), n => n.innerText), /private-key/);
         if (width === 1280 && language === "en" && theme === "dark") {
           await User.updateOne({ username: "reports" }, { $set: { "permissions.admin": ["database.read"] } });
-          const forbidden = tab.waitForResponse(x => x.url().endsWith("/workbench/query"));
+          const rejected = await tab.evaluate(async body => {
+            try {
+              await App.request("/api/admin/core/database-explorer/workbench/query", { method: "POST", body });
+              return 200;
+            } catch (error) {
+              return error.status;
+            }
+          }, sent);
+          assert.equal(rejected, 403);
+          // Recreating the UI table also checks the query grant before loading its first page.
+          const forbidden = tab.waitForResponse(x =>
+            x.url().includes("/table-presentation?table=admin.database-query")
+          );
           await tab.$eval("[data-run-query]", node => node.click());
           assert.equal((await forbidden).status(), 403);
         }
