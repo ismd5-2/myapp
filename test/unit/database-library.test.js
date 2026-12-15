@@ -50,7 +50,8 @@ test("DB7 stores a validated parameterized query without IDs, literals, search t
   assert.equal(data.conditions.conditions[0].value, "error");
   assert.equal(data.conditions.conditions[2].conditions[1].parameter, "p2");
   assert.throws(() => lib.shape({ ...scope, fields: ["accessToken"] }));
-  assert.throws(() => documents.safeCollection("databasequerytemplates"), { statusCode: 403 });
+  for (const name of ["databasequerytemplates", "notifyvnfcmconfigs", "notifyvnfcmlogs", "mcpflows"])
+    assert.throws(() => documents.safeCollection(name), { statusCode: 403 });
   const url = "/api/admin/core/database-explorer/workbench/";
   for (const route of [
     "library",
