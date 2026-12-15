@@ -72,7 +72,7 @@ test("sync, clear, resolve and batch routes honor owner, recent authentication a
   const module = { exports: {} };
   vm.runInNewContext(
     fs.readFileSync(filename, "utf8"),
-    { require: load, module, __dirname: path.dirname(filename) },
+    { require: load, module, AbortController, __dirname: path.dirname(filename) },
     { filename }
   );
   const app = express();

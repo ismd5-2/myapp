@@ -201,7 +201,7 @@ module.exports = function createBatches({
       throw error;
     }
   }
-  async function previewReplacement(owner, input) {
+  async function previewReplacement(owner, input, signal) {
     return barrier(owner, true, async dir => {
       const { q, matchCase = false, replacement } = input;
       if (
@@ -211,15 +211,32 @@ module.exports = function createBatches({
         !replacement.isWellFormed()
       )
         fail("invalid_path");
-      const result = await search(owner, q, "content", { matchCase });
+      const { word, regex, folder, exclude, selected } = input;
+      if (
+        selected !== undefined &&
+        (!Array.isArray(selected) ||
+          !selected.length ||
+          selected.some(value => typeof value !== "string" || !/^[a-f0-9]{64}$/.test(value)))
+      )
+        fail("invalid_path");
+      const result = await search(owner, q, "content", { matchCase, word, regex, folder, exclude, signal });
+      const approved = selected ? new Set(selected) : null;
+      if (
+        approved &&
+        (approved.size !== selected.length ||
+          approved.size !== result.matches.filter(hit => approved.has(hit.token)).length)
+      )
+        fail("conflict", 409);
       if (result.limited) fail("search_limited", 409);
       const files = new Map();
       for (const hit of result.matches) {
+        if (approved && !approved.has(hit.token)) continue;
         if (!files.has(hit.path)) files.set(hit.path, []);
         files.get(hit.path).push(hit);
       }
       async function* changes() {
         for (const [name, hits] of files) {
+          if (signal?.aborted) fail("search_cancelled", 409);
           const original = await read(owner, name);
           const parts = [],
             ranges = [];

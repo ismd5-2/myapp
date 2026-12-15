@@ -105,8 +105,43 @@ module.exports = async function editorSearch({ directory, owner, pageFor }) {
     assert.equal((await service.read(owner, "a.txt")).content, "Logo alpha ALPHA ");
     assert.equal((await service.read(owner, "b.txt")).content, files["b.txt"]);
     assert.equal((await service.read(owner, "guard.txt")).content, files["guard.txt"]);
+    await page.waitForSelector(".swal2-container", { hidden: true });
+    await page.evaluate(() => {
+      document.querySelector("[data-editor-match-case]").click();
+      document.querySelector("[data-editor-word]").click();
+      document.querySelector("[data-editor-regex]").click();
+      document.querySelector("[data-editor-file-search]").value = "Alph[aA]";
+      const exclude = document.querySelector("[data-editor-exclude]");
+      exclude.value = "b.txt";
+      exclude.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await action("search");
+    await page.waitForFunction(() => document.querySelectorAll("[data-editor-hit]").length === 2);
+    await page.$eval("[data-editor-hit]", el => el.click());
+    assert.equal(await page.$eval("[data-editor-search-all]", el => el.indeterminate), true);
+    assert.equal(await preview("selected"), "Logo alpha selected ");
+    await confirm();
+    assert.equal((await service.read(owner, "a.txt")).content, "Logo alpha selected ");
+    assert.equal((await service.read(owner, "b.txt")).content, files["b.txt"]);
+    await page.evaluate(() => {
+      const fetch = window.fetch;
+      window.fetch = (...args) => {
+        if (!String(args[0]?.url || args[0]).includes("/code-editor/search?")) return fetch(...args);
+        return new Promise((resolve, reject) =>
+          args[1].signal.addEventListener("abort", () => reject(new DOMException("Cancelled", "AbortError")), {
+            once: true
+          })
+        );
+      };
+    });
+    await action("search");
+    await page.waitForSelector("[data-editor-cancel-search]", { visible: true });
+    await page.$eval("[data-editor-cancel-search]", el => el.click());
+    await page.waitForSelector('[data-editor-action="search"]:enabled');
+    assert.equal(await page.$("[data-editor-hit]"), null);
   } finally {
     await context.close();
     await fs.rm(path.join(directory, owner), { recursive: true, force: true });
+    await fs.rm(path.join(directory, ".workspace", owner), { recursive: true, force: true });
   }
 };

@@ -123,14 +123,28 @@ router.get("/history", async (req, res) => res.apiSuccess(await editor.history(o
 router.get("/version", async (req, res) =>
   res.apiSuccess(await editor.version(owner(req), req.query.path, req.query.id))
 );
+function requestSignal(res) {
+  const control = new AbortController();
+  res.once("close", () => control.abort());
+  return control.signal;
+}
 router.get("/search", async (req, res) => {
   const mode = req.query.mode ?? "content";
   if (!["content", "path"].includes(mode)) return res.apiError(400, "errors.bad_request");
-  if (req.query.matchCase !== undefined && !["0", "1"].includes(req.query.matchCase))
+  if (
+    [req.query.matchCase, req.query.word, req.query.regex].some(
+      value => value !== undefined && !["0", "1"].includes(value)
+    )
+  )
     return res.apiError(400, "errors.bad_request");
   res.apiSuccess(
     await editor.search(owner(req), req.query.q, mode, {
       matchCase: req.query.matchCase === "1",
+      word: req.query.word === "1",
+      regex: req.query.regex === "1",
+      folder: req.query.folder,
+      exclude: req.query.exclude,
+      signal: requestSignal(res),
       cursor: req.query.cursor
     })
   );
@@ -183,7 +197,7 @@ for (const operation of ["preview", "apply", "undo"]) {
     if (!receipt) throw new AppError(503, "code_editor.audit_failed");
     const result =
       operation === "preview"
-        ? await editor.previewReplacement(owner(req), req.body || {})
+        ? await editor.previewReplacement(owner(req), req.body || {}, requestSignal(res))
         : await editor.commitBatch(owner(req), req.body?.id, operation === "undo");
     if (result.changed) preview.changed(req.user, req.authSessionId);
     res.apiSuccess(result);

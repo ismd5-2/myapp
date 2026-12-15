@@ -99,6 +99,7 @@ function createService(
     if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) > 1 && process.env.VPS_FLEET_PRIMARY !== "true")
       fail("single_node", 503);
   }
+  const search = require("./codeEditorSearch")({ relative, fail, entries, read, hash, maxFile: MAX_FILE });
   const batches = require("./codeEditorBatch")({
     root,
     resolve,
@@ -165,12 +166,13 @@ function createService(
       }
     });
   }
-  async function entries(owner, directory = "", recursive = false) {
+  async function entries(owner, directory = "", recursive = false, check) {
     const start = await resolve(owner, directory, true),
       result = [];
     let total = 0;
     async function walk(dir, prefix) {
       for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+        check?.();
         if (blocked.has(entry.name.toLowerCase()) || entry.isSymbolicLink()) continue;
         const rel = prefix ? prefix + "/" + entry.name : entry.name;
         const stat = await fs.lstat(path.join(dir, entry.name));
@@ -801,93 +803,6 @@ function createService(
     zip.end();
     return result;
   }
-  async function search(owner, query, mode = "content", options = {}) {
-    if (typeof query !== "string" || !query || query.length > editorPolicy.cap(120)) fail("invalid_path");
-    const all = (await entries(owner, "", true)).filter(e => !e.directory);
-    const files = all.filter(e => e.size <= editorPolicy.cap(MAX_FILE));
-    if (mode === "path") {
-      const needle = query.trim().toLowerCase();
-      if (!needle) fail("invalid_path");
-      const matches = files.filter(file => file.path.toLowerCase().includes(needle));
-      const rank = file => {
-        const name = file.name.toLowerCase();
-        if (name === needle) return 0;
-        return name.startsWith(needle) ? 1 : 2;
-      };
-      matches.sort((a, b) => rank(a) - rank(b));
-      return { matches: matches.slice(0, 50).map(file => ({ path: file.path })), limited: matches.length > 50 };
-    }
-    const matches = [];
-    let fileCount = 0,
-      skipped = all.length - files.length;
-    // Pages limit the size of one JSON response, without imposing a result ceiling on Admin.
-    const limit = editorPolicy.unlimited() ? 1000 : 100;
-    const cursorKey = name => hash(JSON.stringify([owner, query, !!options.matchCase, name]));
-    let first = 0,
-      resume;
-    if (options.cursor !== undefined) {
-      if (
-        !editorPolicy.unlimited() ||
-        typeof options.cursor !== "string" ||
-        !/^[a-f0-9]{64}\.[a-f0-9]{64}\.\d{1,12}$/.test(options.cursor)
-      )
-        fail("invalid_path");
-      resume = options.cursor.split(".");
-      first = files.findIndex(entry => cursorKey(entry.path) === resume[0]);
-      if (first < 0) fail("conflict", 409);
-    }
-    const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), options.matchCase ? "gu" : "giu");
-    for (const entry of files.slice(first)) {
-      let file;
-      try {
-        file = await read(owner, entry.path);
-      } catch (error) {
-        if (!["code_editor.binary", "code_editor.file_too_large"].includes(error.i18nKey)) throw error;
-        if (resume) fail("conflict", 409);
-        skipped++;
-        continue;
-      }
-      if (resume && file.revision !== resume[1]) fail("conflict", 409);
-      // Offsets are UTF-16 indices, as in the browser and Monaco. Scan only as far as the next page.
-      let line = 1,
-        lineStart = 0,
-        lineEnd = -1,
-        counted = false;
-      pattern.lastIndex = resume ? Number(resume[2]) : 0;
-      for (const hit of file.content.matchAll(pattern)) {
-        const start = hit.index;
-        if (resume && start !== Number(resume[2])) fail("conflict", 409);
-        resume = undefined;
-        if (matches.length >= limit) {
-          const result = { matches, fileCount, skipped, limited: true };
-          if (editorPolicy.unlimited()) result.next = [cursorKey(entry.path), file.revision, start].join(".");
-          return result;
-        }
-        if (!counted) fileCount++;
-        counted = true;
-        if (lineEnd < 0) lineEnd = file.content.indexOf("\n");
-        while (lineEnd >= 0 && lineEnd < start) {
-          line++;
-          lineStart = lineEnd + 1;
-          lineEnd = file.content.indexOf("\n", lineStart);
-        }
-        if (lineEnd < 0) lineEnd = file.content.length;
-        const sample = Math.max(lineStart, start - 80);
-        matches.push({
-          path: entry.path,
-          revision: file.revision,
-          line,
-          column: start - lineStart + 1,
-          start,
-          end: start + hit[0].length,
-          text: file.content.slice(sample, Math.min(lineEnd, sample + 200))
-        });
-      }
-      if (resume) fail("conflict", 409);
-    }
-    return { matches, fileCount, skipped, limited: false };
-  }
-
   async function readState(owner, filename) {
     if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) > 1 && process.env.VPS_FLEET_PRIMARY !== "true")
       fail("single_node", 503);

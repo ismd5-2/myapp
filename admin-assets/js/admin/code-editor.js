@@ -326,13 +326,13 @@
         if (alive()) update();
       }
     }
-    async function mutate(action, payload, ready = () => true) {
+    async function mutate(action, payload, ready = () => true, requestSignal) {
       if (!hasGrant("layout.code") || !alive()) return null;
       const sensitive =
         ["publish", "apply"].includes(action) ||
         (action === "tools" && !["stop", "interrupt"].includes(payload?.action));
       if (!(await App.ensureRecentAuth({ sensitive, signal: signal.signal })) || !alive() || !ready()) return null;
-      return request(base + "/" + action, { method: "POST", body: payload });
+      return request(base + "/" + action, { method: "POST", body: payload, signal: requestSignal });
     }
     function addAction(host, key, action, cls) {
       const control = button(t(key), () => perform(action), cls || "btn btn-sm btn-light-primary");
@@ -884,9 +884,11 @@
       syncHost = node("div", "", "mb-3");
       body.append(syncHost);
       await Promise.all(
-        ["/api/admin/assets/js/admin-operations-tools.js", "/api/admin/assets/js/admin-release-progress.js"].map(
-          ctx.loadScript
-        )
+        [
+          "/api/admin/assets/js/admin-operations-tools.js",
+          "/api/admin/assets/js/admin-release-progress.js",
+          "/api/admin/assets/js/admin/code-editor-search.js"
+        ].map(ctx.loadScript)
       );
       if (!alive()) return;
       const sourceOperations = node("details", "", "mb-5");
@@ -1005,77 +1007,26 @@
           App.toast(failures ? App.t("nc.upload_partial", { count: failures }) : t("uploaded"), Boolean(failures));
       });
       uploadOwner?.bindAction(uploadAction, { label: App.t("nc.upload_all") });
-      const searchBox = node("form", "", "d-flex flex-wrap gap-2 mt-4 mb-3"),
-        query = input("", "search"),
-        mode = node("select", "", "form-select w-auto mw-100"),
-        results = node("div", "", "d-flex flex-column gap-2 mb-4");
-      query.dataset.editorFileSearch = "1";
-      const caseLabel = node("label", "", "form-check d-flex align-items-center gap-2 mb-0");
-      const matchCase = node("input", "", "form-check-input mt-0");
-      matchCase.type = "checkbox";
-      matchCase.dataset.editorMatchCase = "1";
-      caseLabel.append(matchCase, node("span", t("match_case"), "form-check-label"));
-      caseLabel.classList.add("d-none");
-      const searchParams = () =>
-        new URLSearchParams({
-          mode: mode.value,
-          q: query.value,
-          matchCase: mode.value === "content" && matchCase.checked ? "1" : "0"
-        });
-      query.addEventListener("input", () => results.replaceChildren());
-      matchCase.addEventListener("change", () => results.replaceChildren());
-      query.placeholder = t("search_path_placeholder");
-      query.setAttribute("aria-label", t("search"));
-      query.classList.add("flex-grow-1", "w-auto", "mw-100");
-      results.setAttribute("aria-live", "polite");
-      mode.setAttribute("aria-label", t("search_mode"));
-      for (const name of ["path", "content"]) {
-        const option = node("option", t("search_mode_" + name));
-        option.value = name;
-        mode.append(option);
-      }
-      mode.addEventListener("change", () => {
-        query.placeholder = t(mode.value === "path" ? "search_path_placeholder" : "search_placeholder");
-        caseLabel.classList.toggle("d-none", mode.value !== "content");
-        results.replaceChildren();
+      const { searchBox, results, filters, query, mode, cancel } = window.createCodeEditorSearch({
+        App,
+        node,
+        button,
+        input,
+        t,
+        request,
+        base,
+        signal: signal.signal,
+        alive,
+        perform,
+        open,
+        addAction,
+        searchSummary,
+        replaceInWorkspace
       });
-      const search = async cursor => {
-        if (!query.value.trim()) return;
-        const params = searchParams();
-        const requestParams = new URLSearchParams(params);
-        if (cursor) requestParams.set("cursor", cursor);
-        const data = await request(base + "/search?" + requestParams, { signal: signal.signal });
-        if (!alive() || params.toString() !== searchParams().toString()) return;
-        results.replaceChildren();
-        if (cursor) results.append(button(t("search_start"), () => perform(search), "btn btn-sm btn-light-primary"));
-        if (mode.value === "content") results.append(searchSummary(data));
-        for (const hit of data.matches) {
-          const label = hit.line ? hit.path + ":" + hit.line + ":" + hit.column + " " + hit.text : hit.path;
-          const item = button(
-            label,
-            () => perform(() => open(hit.path, hit.line, hit.column)),
-            "btn btn-sm btn-light text-start text-break"
-          );
-          item.dataset.editorSearchResult = hit.path;
-          results.append(item);
-        }
-        if (!data.matches.length) results.append(node("p", t("empty"), "text-muted"));
-        if (data.next) {
-          const next = button(t("search_next"), () => perform(() => search(data.next)), "btn btn-sm btn-light-primary");
-          results.append(next);
-        } else if (data.limited)
-          results.append(node("p", t(mode.value === "path" ? "search_path_limited" : "search_limited"), "text-muted"));
-      };
-      searchBox.append(mode, query, caseLabel);
-      addAction(searchBox, "search", search);
-      addAction(searchBox, "replace_workspace", () => replaceInWorkspace(searchParams()));
       addAction(searchBox, "batch_undo", undoBatch);
       batchCheck = addAction(searchBox, "batch_check", checkBatch, "btn btn-sm btn-warning");
       batchCheck.hidden = !pendingBatch;
-      searchBox.addEventListener("submit", event => {
-        event.preventDefault();
-        perform(search);
-      });
+      searchBox.append(cancel, filters);
       panel.addEventListener(
         "keydown",
         event => {
@@ -1965,18 +1916,30 @@
       if (!batch.id) return App.toast(t("batch_empty"));
       return applyBatch(batch, true);
     }
-    async function replaceInWorkspace(params) {
+    async function replaceInWorkspace(params, selected, scan) {
       if (pendingBatch) return checkBatch();
       if (params.get("mode") !== "content" || !params.get("q").trim())
         return App.toast(t("replace_workspace_search"), true);
       if (!(await saveBeforeRelease()) || !alive()) return;
       const replacement = await App.prompt(t("replace_workspace_value"), "");
       if (typeof replacement !== "string" || !alive()) return;
-      const batch = await mutate("batch/preview", {
-        q: params.get("q"),
-        matchCase: params.get("matchCase") === "1",
-        replacement
-      });
+      const batch = await scan(controller =>
+        mutate(
+          "batch/preview",
+          {
+            q: params.get("q"),
+            matchCase: params.get("matchCase") === "1",
+            regex: params.get("regex") === "1",
+            word: params.get("word") === "1",
+            folder: params.get("folder"),
+            exclude: params.get("exclude"),
+            selected,
+            replacement
+          },
+          () => !changed() && !controller.aborted,
+          controller
+        )
+      );
       if (batch) return applyBatch(batch);
     }
     async function reviewRelease({ files, baseSha, runtimeSha, revision, retry }, target) {
