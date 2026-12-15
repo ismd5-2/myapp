@@ -871,7 +871,7 @@ class Driver:
         try:
             data = self.runtime.command("docker", "image", "inspect", image)
         except r.Blocked as error:
-            if str(error) != "command_failed:docker":
+            if str(error) not in ("command_failed:docker", "docker_image_inspect_failed"):
                 raise
             lines = self.runtime.command("docker", "image", "ls", "--all", "--quiet", "--no-trunc").splitlines()
             r.require(all(r.IMAGE.fullmatch(line) for line in lines), "recovery_image_inventory_invalid")

@@ -3,6 +3,11 @@
 - Docker hiển thị ảnh chụp từng máy trong Fleet, độ mới của nhịp Worker và trạng thái định tuyến. Báo cáo dành cho Admin liên kết image, volume, mạng với cả container đã dừng và hiển thị dung lượng trống, dịch vụ Compose cùng chính sách khởi động lại.
 - Thêm lịch tạm ngừng giám sát sự cố Docker theo máy. Tùy chọn thử lại có giới hạn cho crawler độc lập mặc định không áp dụng. Không thay quyền điều khiển hoặc khởi động lại dịch vụ từ báo cáo.
 - Công cụ dọn image trong mã nguồn mặc định chỉ xem trước, kiểm tra dữ liệu rollback trước khi xóa. Không tự thay lịch dọn đang cài trên máy. Xem [hướng dẫn vận hành](docs/DOCKER_ADMIN_OPERATIONS.md).
+- Backup Recovery nhận cả mã lỗi mới khi kiểm tra image. Chỉ chuyển sang phương án dựng lại khi danh sách Docker xác nhận thiếu đúng image cần khôi phục.
+
+## 1.119.2 — 2026-12-16
+
+- Code Editor cho phép Admin khởi động Terminal và gỡ lỗi với bản nháp lớn. Bỏ giới hạn số tệp, kích thước từng tệp và tổng dung lượng khi sao chép qua máy chủ. Lỗi khởi động có thông báo riêng, giữ nguyên hạn mức cho tài khoản được ủy quyền và tài nguyên Docker.
 
 ## 1.119.1 — 2026-12-16
 

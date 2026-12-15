@@ -707,8 +707,9 @@ try {
     }
     if (preg_match('/^editor-tools ([a-f0-9]{24}) (start|state|input|resize|interrupt|debug|file|stop)$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-tools.php';
-        $input = file_get_contents('php://stdin', false, null, 0, 20971521);
-        outputJson(editorTools($match[1], $match[2], (string) $input));
+        $input = $match[2] === 'start' ? file_get_contents('php://stdin') : file_get_contents('php://stdin', false, null, 0, 20001);
+        if ($input === false) throw new RuntimeException('invalid_input');
+        outputJson(editorTools($match[1], $match[2], $input));
     }
     if (preg_match('/^admin-operations ([a-z-]{3,30})$/D', $command, $match)) {
         require_once __DIR__ . '/admin-operations-agent.php';
