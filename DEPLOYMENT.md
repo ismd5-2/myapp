@@ -1,3 +1,14 @@
+## Theo dõi sự cố Docker trên máy chính · 1.114.1 · 15/12/2026
+
+Tùy chọn này mặc định tắt. Nó dùng Trung tâm sự cố và bản tin nội bộ theo quyền xem sự cố. Không mở thêm quyền Docker, không gửi email riêng và không tự khởi động lại dịch vụ.
+
+1. Sau khi các bước phát hành đạt, đối chiếu bản ứng dụng, update-agent.php, docker-inventory.php và docker-monitor.py với cùng nguồn. Xác minh quy trình cài bộ thu và các giới hạn ở phần giám sát bên dưới trên môi trường cách ly. Không bật chỉ dựa vào việc ứng dụng đã cập nhật.
+2. Dùng kênh agent đã xác thực, đối chiếu tên máy từ danh sách Docker và docker-signals với máy chính đã nghiệm thu. Kiểm tra đồng hồ, ít nhất 5 phút thu liên tục, không thiếu trang, không báo mất sự kiện và mẫu mới nhất trong 90 giây.
+3. Nếu đã duyệt giám sát vận hành, kiểm tra operations_monitor_enabled đang bật. Trong quản lý cấu hình, đặt docker_incident_host kiểu chuỗi, không công khai, đúng tên máy vừa đối chiếu. Để trống nếu chưa đủ điều kiện. Không dùng địa chỉ máy khác hay khóa kết nối làm giá trị.
+4. Quan sát Trung tâm sự cố với tài khoản có quyền. Mỗi phút kiểm tra tối đa một lần trên cùng máy. Hai lần healthcheck thất bại liên tiếp khi trạng thái đã là unhealthy hoặc ba lần khởi động lại trong 5 phút tạo cảnh báo. Từ năm lần, nâng lên mức nghiêm trọng. Sự kiện OOM cần bằng chứng trực tiếp. Mã thoát khác 0 đứng riêng. Tác vụ một lần, máy đang bảo trì, lần triển khai gần đây và thao tác thủ công liên quan được loại trừ.
+5. Nếu mất nguồn hoặc không khớp máy thì chỉ có cảnh báo cấp máy. Không xác nhận phục hồi dịch vụ trên dữ liệu cũ, đứt đoạn, quá 500 sự kiện, thiếu trang hoặc còn bản sao chưa khỏe. Chỉ các dịch vụ Compose có đủ định danh được theo dõi. Không tự đóng hồ sơ đang được Admin xử lý. Kiểm tra nguồn 502 và 503 riêng theo hướng dẫn bên dưới.
+6. Để tắt, xóa giá trị docker_incident_host và xác minh các tiến trình đã nạp lại cấu hình. Kiểm tra không có lượt mới sau một chu kỳ. Giữ lịch sử sự cố và dữ liệu đo. Nếu cần quay lại bản cũ, tắt tùy chọn trước, dùng quy trình phục hồi phiên bản đã duyệt và xác minh lại danh sách, agent, trạng thái sẵn sàng.
+
 ## Đối chiếu 502 và 503 trên máy chính · 1.114.0 · 15/12/2026
 
 Đồng bộ ứng dụng và agent từ cùng bản phát hành. Dữ liệu Docker cần bộ thu thập ở mục dưới. Đối chiếu chỉ chạy khi người quản trị yêu cầu, sau khi kiểm tra quyền Docker, Sự cố và từng nguồn dữ liệu phụ. Áp dụng giới hạn 6 lần mỗi phút cho mỗi tài khoản và 2 lần đồng thời mỗi tiến trình. Không có thao tác tự phục hồi hoặc gửi thông báo từ yêu cầu đọc này.

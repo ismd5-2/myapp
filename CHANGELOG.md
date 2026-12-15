@@ -1,3 +1,8 @@
+## 1.114.1 — 2026-12-15
+
+- Thêm tùy chọn theo dõi Docker trên máy chính trong Trung tâm sự cố. Mặc định tắt. Các lỗi cùng máy, dự án, dịch vụ và loại được gom thành một sự cố. Khi lỗi tái phát sau khi hồi phục, mở đợt mới trên cùng hồ sơ.
+- Chỉ cập nhật khi phát hiện sự cố, thay đổi mức độ hoặc xác nhận hồi phục. Tránh ghi đè quyết định vừa xử lý của quản trị viên và tránh báo hàng loạt khi máy không gửi được dữ liệu.
+
 ## 1.114.0 — 2026-12-15
 
 - Trang Docker hiển thị số container theo trạng thái. Chọn Cần kiểm tra để lọc dịch vụ bất thường, bỏ qua tác vụ khởi tạo đã hoàn tất thành công.

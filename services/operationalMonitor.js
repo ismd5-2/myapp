@@ -259,6 +259,7 @@ async function check({ trigger = "manual" } = {}) {
 }
 function start() {
   if (timer) return;
+  require("./dockerIncidents").start(() => settings().enabled);
   timer = setInterval(() => {
     if (settings().enabled)
       check({ trigger: "scheduled" }).catch(error => logger.warn("operations.monitor_failed", { error }));
@@ -266,6 +267,7 @@ function start() {
   timer.unref();
 }
 function stop() {
+  require("./dockerIncidents").stop();
   clearInterval(timer);
   timer = null;
 }

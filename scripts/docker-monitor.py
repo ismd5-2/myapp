@@ -102,6 +102,18 @@ def recent_events(db, key, start, now):
         "ORDER BY ns DESC LIMIT 101", (key, start*10**9, now*10**9))]
 
 
+def signals(db, now):
+    """Bounded event batch for the primary observer."""
+    state = dict(db.execute("SELECT k,v FROM state"))
+    rows = list(db.execute(
+        "SELECT ns,id,action,code,project,service FROM events "
+        "WHERE ns BETWEEN ? AND ? ORDER BY ns DESC LIMIT 501",
+        ((now-300)*10**9, now*10**9)))
+    return dict(now=now, eventAt=state.get("eventAt"), gap=state.get("eventGap", 0) >= now-300,
+                limited=len(rows)>500, events=[[ns//10**6, key, action, code, project, service]
+                                              for ns,key,action,code,project,service in rows[:500]])
+
+
 def initialize(db):
     db.execute("PRAGMA busy_timeout=2500")
     db.execute("PRAGMA max_page_count=%d" % (MAX_BYTES // db.execute("PRAGMA page_size").fetchone()[0]))
@@ -193,7 +205,7 @@ def collect(root, now):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["collect", "read"])
+    parser.add_argument("action", choices=["collect", "read", "signals"])
     parser.add_argument("root", type=Path)
     parser.add_argument("id", nargs="?")
     parser.add_argument("period", nargs="?", choices=tuple(RANGES))
@@ -204,7 +216,8 @@ def main():
     else:
         uri = (args.root/"metrics.db").resolve().as_uri() + "?mode=ro"
         with sqlite3.connect(uri, uri=True, timeout=2) as db:
-            print(json.dumps(history(db, args.id, args.period, now), separators=(",", ":"), allow_nan=False))
+            view = signals(db, now) if args.action == "signals" else history(db, args.id, args.period, now)
+            print(json.dumps(view, separators=(",", ":"), allow_nan=False))
 
 
 if __name__ == "__main__":

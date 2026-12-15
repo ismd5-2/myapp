@@ -142,3 +142,18 @@ print(json.dumps(m["history"](db,key,"1h",now)))
     await assert.rejects(observe.history(admin, id, "1h"), e => e.statusCode === 503);
   }
 });
+
+test("Docker incident poll reads at most 500 events over five minutes, including the boundary", () => {
+  run(`
+def event(k):
+    return json.dumps([(now-k)*10**9,key,"oom","","stack","app"])
+m["save_events"](db,now-600,now,[event(301),event(300),event(2)])
+batch=m["signals"](db,now)
+assert len(batch["events"])==2 and batch["events"][0][1]==key
+assert not batch["limited"] and not batch["gap"]
+for k in range(3):
+    m["save_events"](db,now-60,now,[json.dumps([now*10**9-300*k-i,key,"start","","stack","app"]) for i in range(200)])
+batch=m["signals"](db,now)
+assert len(batch["events"])==500 and batch["limited"]
+`);
+});
