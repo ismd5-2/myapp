@@ -24,6 +24,7 @@ locales/runtime/
 !docs/
 docs/**
 !docs/ADMIN_AI_ASSISTANT_V2.md
+!docs/DOCKER_ADMIN_OPERATIONS.md
 !docs/CORE_CACHE.md
 !docs/ADDON_EXTERNAL_API.md
 !docs/ADDONS.md

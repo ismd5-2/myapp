@@ -1,3 +1,8 @@
+## 1.116.1 — 2026-12-15
+
+- Tách hướng dẫn vận hành Docker để trợ lý tiếp tục tra cứu được cả tài liệu triển khai và hướng dẫn Docker trong image. Giữ nguyên giới hạn dung lượng mỗi tệp.
+- Bổ sung kiểm thử đọc từng tài liệu đã đăng ký bằng chính bộ lập chỉ mục trước khi phát hành.
+
 ## 1.116.0 — 2026-12-15
 
 - Trang Docker hiển thị số container theo trạng thái. Chọn Cần kiểm tra để lọc dịch vụ bất thường, bỏ qua tác vụ khởi tạo đã hoàn tất thành công.

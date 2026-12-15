@@ -373,9 +373,17 @@ test(
 test("the audited Docker contract keeps shipped docs and changed exclusions in release scope", { skip: !php }, t => {
   const { analyze, commit, write } = fixture(t);
   write("DEPLOYMENT.md", "shipped assistant runbook");
-  const deploymentDocs = analyze(commit("shipped runbook"));
+  const deployment = commit("shipped runbook");
+  const deploymentDocs = analyze(deployment);
   assert.equal(deploymentDocs.state, "UPDATE_AVAILABLE");
   assert.equal(deploymentDocs.counts.APP_RUNTIME, 1);
+
+  const shipped = fs.readFileSync(path.join(repo, ".dockerignore"), "utf8").match(/^!docs\/[^/\n]+\.md$/gm);
+  assert.ok(shipped.includes("!docs/DOCKER_ADMIN_OPERATIONS.md"));
+  for (const file of shipped) write(file.slice(1));
+  const runbooks = analyze(commit("all shipped runbooks"), deployment);
+  assert.equal(runbooks.state, "UPDATE_AVAILABLE");
+  assert.equal(runbooks.counts.APP_RUNTIME, shipped.length);
 
   write(".dockerignore", "node_modules\n");
   const notAudited = commit("new Docker context");
