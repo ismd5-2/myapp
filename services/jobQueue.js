@@ -135,7 +135,11 @@ async function execute(job, guard) {
     if (succeeded) publish({ id: String(job._id), status: "completed" });
   } catch (error) {
     const cancelled = job.name === "storage.copy" && error?.code === "task_user_cancelled";
-    const terminal = cancelled || job.attempts >= job.maxAttempts || error?.code === "job_runtime_timeout";
+    const terminal =
+      cancelled ||
+      job.attempts >= job.maxAttempts ||
+      error?.code === "job_runtime_timeout" ||
+      (job.name === "database.process" && error?.code === "database_job_stopped");
     const status = cancelled ? "cancelled" : terminal ? "failed" : "retry";
     const backoff = Math.min(300000, 1000 * 2 ** Math.max(0, job.attempts - 1));
     const retryDelay = Math.max(backoff, Math.min(30 * 86400000, Number(error?.retryDelayMs) || 0));
@@ -253,6 +257,14 @@ async function enqueueDurable(name, payload = {}, options = {}) {
     runAt: new Date(Date.now() + Math.max(0, Number(options.delayMs) || 0)),
     createdBy: options.createdBy || null
   };
+  // A domain checkpoint and its queue entry must commit together. The regular
+  // drain loop only sees committed rows and will pick the work up after restart.
+  if (options.session) {
+    if (options.dedupeKey !== undefined || !options.session.inTransaction())
+      throw new AppError(400, "errors.validation");
+    const [job] = await CoreJob.create([data], { session: options.session });
+    return job.toObject();
+  }
   let job;
   if (options.dedupeKey !== undefined) {
     if (
@@ -343,7 +355,7 @@ async function detail(id) {
 
 async function retry(id) {
   const result = await CoreJob.findOneAndUpdate(
-    { _id: id, status: { $in: ["failed", "cancelled"] }, archivedAt: null },
+    { _id: id, name: { $ne: "database.process" }, status: { $in: ["failed", "cancelled"] }, archivedAt: null },
     {
       $set: {
         status: "queued",
@@ -368,7 +380,7 @@ async function retry(id) {
 
 async function cancel(id) {
   const result = await CoreJob.findOneAndUpdate(
-    { _id: id, status: { $in: ["queued", "retry"] }, archivedAt: null },
+    { _id: id, name: { $ne: "database.process" }, status: { $in: ["queued", "retry"] }, archivedAt: null },
     { $set: { status: "cancelled", finishedAt: new Date() } },
     { returnDocument: "after" }
   );

@@ -330,6 +330,28 @@ router.post("/database-explorer/profile", async (req, res) => {
     res.off("close", abort);
   }
 });
+router.get("/database-explorer/batch/diff", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseBatches.diff(req.user, req.query));
+});
+router.post("/database-explorer/batch/preview", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseBatches.preview(req.user, req.body), 201);
+});
+router.get("/database-explorer/jobs", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseJobs.list(req.user, req.query));
+});
+router.get("/database-explorer/jobs/detail", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.databaseJobs.detail(req.user, req.query));
+});
+for (const action of ["approve", "reject", "execute", "pause", "resume", "cancel"]) {
+  router.post("/database-explorer/jobs/" + action, recentAuth, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.databaseJobs.command(req.user, req.body, action));
+  });
+}
 router.get("/database-explorer/documents", async (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.apiSuccess(await services.databaseDocuments.list(req.query));

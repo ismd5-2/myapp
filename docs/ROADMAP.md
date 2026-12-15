@@ -1,3 +1,7 @@
+## DB9 · Thay đổi và khôi phục theo lô · 1.119.0 · 15/12/2026
+
+DB9 cung cấp chốt phạm vi, phê duyệt theo mã băm, mốc tiếp tục và kiểm tra quyền lại cho mỗi lô. DB10 dùng cùng luồng điều khiển để nhập, xuất và sao chép dữ liệu lớn. Duy trì giới hạn giao dịch riêng cho tệp nhỏ.
+
 ## DB8 · Phân tích cấu trúc collection · 1.118.0 · 15/12/2026
 
 DB8 dùng mẫu theo ID, phân biệt kiểu BSON, null và trường thiếu, đối chiếu model và cung cấp gợi ý truy vấn. Đã đặt bộ thu số liệu theo giờ cho DB11. DB9 tập trung phục hồi trường và tác vụ hàng loạt có kiểm soát.

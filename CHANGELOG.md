@@ -1,3 +1,9 @@
+## 1.119.0 — 2026-12-15
+
+- Quản lý Database cho chọn tối đa 500 bản ghi, so sánh hai phiên bản, khôi phục từng trường và duyệt phương án trước khi ghi. Bản dự phòng DB2 giữ kiểu BSON gốc, kể cả Long nhỏ và Double có giá trị nguyên.
+- Tác vụ nền xử lý 20 dòng mỗi giao dịch, cùng nhật ký, bản dự phòng và mốc tiếp tục. Hỗ trợ tạm dừng, hủy, kiểm tra xung đột và xem trước hoàn tác. Trung tâm tác vụ phân biệt hoàn thành một phần và hủy.
+- Lưu ý vận hành về worker, thời hạn và quay lui trong [DB9](docs/DATABASE_EXPLORER_DB9.md) và DEPLOYMENT.md.
+
 ## 1.118.0 — 2026-12-15
 
 - Lấy mẫu giới hạn, thống kê kiểu BSON, trường hiện diện, null và thiếu, đối chiếu model, ref và chỉ mục. So sánh mẫu theo thời gian và bổ sung gợi ý cho Query Builder.
