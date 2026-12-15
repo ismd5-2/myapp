@@ -70,6 +70,7 @@
       explorer,
       versions,
       git,
+      center,
       active = null,
       editor,
       monaco,
@@ -396,6 +397,7 @@
         : t("open_file");
       renderTabs();
       layout?.present();
+      center?.update();
       recovery?.schedule();
     }
     function language(filename) {
@@ -651,6 +653,7 @@
       if (!alive() || id !== generation || active !== tab || tab.model.isDisposed() || tab.model.getValue() !== content)
         return;
       problems.replaceChildren();
+      center?.set(tab.path, content, data.diagnostics || []);
       monaco.editor.setModelMarkers(
         tab.model,
         "server",
@@ -838,6 +841,7 @@
       closeWorkspaceTabs();
       explorer?.reset();
       versions?.reset();
+      center?.reset();
       await recovery?.initialize();
       directory = "";
       await refresh();
@@ -1223,7 +1227,7 @@
         scrollBeyondLastLine: false
       });
       await Promise.all(
-        ["tools", "session", "layout", "tree", "history", "git"].map(name =>
+        ["tools", "session", "layout", "tree", "history", "git", "problems"].map(name =>
           ctx.loadScript("/api/admin/assets/js/admin/code-editor-" + name + ".js")
         )
       );
@@ -1370,7 +1374,25 @@
           update();
         }
       });
-      main.append(toolsUi.element);
+      center = window.createCodeEditorProblems({
+        node,
+        button,
+        input,
+        t,
+        request,
+        perform,
+        base,
+        alive,
+        signal: signal.signal,
+        App,
+        tabs,
+        open,
+        compare: (...args) => toolsUi?.openComparison(...args),
+        canReadCI: hasGrant("updates.read"),
+        monaco,
+        notify
+      });
+      main.append(center.panel, toolsUi.element);
       function select(view) {
         if (!alive() || view === editor) return;
         recovery?.capture(active);

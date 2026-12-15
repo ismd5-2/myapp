@@ -100,6 +100,7 @@ const files = {
   "js/admin/code-editor-tools.js": {
     grants: ["layout.code"]
   },
+  "js/admin/code-editor-problems.js": { grants: ["layout.code"] },
   "js/admin/code-editor-git.js": { grants: ["layout.code"] },
   "js/admin/code-editor-search.js": { grants: ["layout.code"] },
   "js/admin/code-editor-history.js": { grants: ["layout.code"] },

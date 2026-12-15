@@ -159,6 +159,20 @@ function createService(
     fail,
     maxTotal: MAX_TOTAL
   });
+  const diagnostics = require("./codeEditorDiagnostics")({
+    relative,
+    entries,
+    read,
+    hash,
+    fail,
+    analyze,
+    source: verifiedSource,
+    root,
+    batches,
+    maxFile: MAX_FILE,
+    publication,
+    workspaceBase
+  });
   async function verifiedSource(_owner, force) {
     if (!usesRepository()) return "local";
     try {
@@ -734,6 +748,7 @@ function createService(
       await sessions.clear(dir);
       await library.clear(dir);
       await checkpoints.clear(dir);
+      await diagnostics.clear(dir);
       await selection.clear(dir);
       // Never remove the lock until the operation finishes; other owners are independent.
       for (const name of await fs.readdir(dir)) {
@@ -844,7 +859,7 @@ function createService(
       })
     );
   }
-  async function publication(owner, value, expectedId) {
+  async function publication(owner, value, expectedId, checked) {
     if (value === undefined) return readState(owner, ".publication.json");
     return lock(owner, async dir => {
       const file = path.join(dir, ".publication.json");
@@ -856,6 +871,7 @@ function createService(
       );
       if (value !== undefined) {
         if (expectedId !== undefined && (current.id || null) !== expectedId) fail("busy", 409);
+        if (checked) await diagnostics.record(dir, owner, value.id, checked);
         const history = current.history || [];
         if (current.id && current.id !== value.id && current.result?.status) history.unshift(current.result);
         const next = history.length ? { ...value, history: history.slice(0, 20) } : value;
@@ -1278,6 +1294,7 @@ function createService(
     });
   }
   return {
+    ...diagnostics.api,
     ...branches.api,
     ...batches.api,
     ...sessions.api,
@@ -1343,7 +1360,13 @@ async function analyze(input, format = false) {
           .slice(0, 1000);
         return {
           supported: true,
-          diagnostics: [{ message, line: Number(message.match(/on line (\d+)/)?.[1] || 1), column: 1 }],
+          diagnostics: [
+            {
+              message: require("./codeEditorDiagnostics").message(message),
+              line: Number(message.match(/on line (\d+)/)?.[1] || 1),
+              column: 1
+            }
+          ],
           formatted: false
         };
       } finally {
@@ -1359,7 +1382,7 @@ async function analyze(input, format = false) {
       supported: true,
       diagnostics: [
         {
-          message: String(error.message).slice(0, 1500),
+          message: require("./codeEditorDiagnostics").message(error.message),
           line: error.loc?.start?.line || error.loc?.line || 1,
           column: error.loc?.start?.column || error.loc?.column || 1
         }

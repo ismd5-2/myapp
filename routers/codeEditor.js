@@ -124,6 +124,18 @@ router.get("/tools", async (req, res) => {
   res.apiSuccess(data);
 });
 router.get("/preview", async (req, res) => res.apiSuccess(await preview.settings(req.user, req.authSessionId)));
+router.get("/diagnostics/draft", async (req, res) =>
+  res.apiSuccess(
+    await editor.scanDraft(owner(req), req.query.folder || "", Number(req.query.cursor || 0), requestSignal(res))
+  )
+);
+router.get("/diagnostics/report", async (req, res) => {
+  if (req.query.id !== undefined && (typeof req.query.id !== "string" || !/^[a-f0-9]{24}$/.test(req.query.id)))
+    return res.apiError(400, "errors.bad_request");
+  const ci = req.query.ci === "1";
+  if (ci && !permissions.can(req.user, "updates.read")) return res.apiError(403, "errors.forbidden");
+  res.apiSuccess(await editor.reportDiagnostics(owner(req), req.query.id, ci));
+});
 router.get("/changes", async (req, res) => res.apiSuccess(await publisher.changes(owner(req))));
 router.get("/sync-status", async (req, res) => res.apiSuccess(await editor.syncStatus(owner(req))));
 router.get("/file", async (req, res) => res.apiSuccess(await editor.read(owner(req), req.query.path)));
@@ -181,6 +193,9 @@ for (const action of ["check", "format"])
 const verifiedDevice = req => String(req.adminActionContext?.device || "");
 router.get("/session", async (req, res) => res.apiSuccess(await editor.sessionInfo(owner(req), verifiedDevice(req))));
 router.use(recentAuth);
+router.get("/diagnostics/checked", async (req, res) =>
+  res.apiSuccess(await editor.checkedContent(owner(req), req.query.id, req.query.path))
+);
 router.post("/git/branches", async (req, res) => {
   const receipt = await audit.record(req, {
     action: "code-editor.branch.create",

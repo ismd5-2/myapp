@@ -118,6 +118,13 @@ for (const visibility of ["public", "private"])
         generation: "c".repeat(64)
       };
       const snapshot = { ...(await editor.publicationSnapshot(owner, source)), binding: target };
+      const ssh = process.env.UPDATE_SSH_ENABLED;
+      t.after(() => {
+        if (ssh === undefined) delete process.env.UPDATE_SSH_ENABLED;
+        else process.env.UPDATE_SSH_ENABLED = ssh;
+      });
+      process.env.UPDATE_SSH_ENABLED = "true";
+      t.mock.method(updates, "readProduction", async () => target);
       let current = snapshot;
       t.mock.method(api, "publicationSnapshot", async () => current);
       t.mock.method(api, "publication", (...args) => editor.publication(...args));

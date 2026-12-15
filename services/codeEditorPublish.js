@@ -193,7 +193,7 @@ async function publish(owner, expected, options = {}) {
       }
     };
     // Persist identity before SSH: a lost response must never create a second job.
-    await editor.publication(owner, state, previous.id || null);
+    await editor.publication(owner, state, previous.id || null, resume ? undefined : snapshot);
     try {
       const result = await updates.run(
         "editor-" + (mode === "push" ? "publish" : mode) + " " + id + " " + snapshot.baseSha,
