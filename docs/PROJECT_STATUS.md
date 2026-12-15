@@ -1,3 +1,7 @@
+## MCP Server · 1.121.0 · 16/12/2026
+
+Mã nguồn có bốn công cụ đọc và một công cụ gửi NotifyVN. Ứng dụng cũ không nhận thêm quyền. Nhóm tác vụ gắn với từng ID và nguồn, trả kết quả khi toàn bộ nhóm còn hợp lệ. Quản trị hỗ trợ cấu hình mẫu, xem thử, lịch sử đã lọc, hạn mức và tạm dừng từng ứng dụng. Lab dùng MongoDB tách riêng, SDK và Chromium với dữ liệu mẫu. Xem [hướng dẫn MCP](MCP_SERVER.md) để xác nhận đúng bản trên môi trường đích.
+
 ## Code Editor · 1.119.2 · 16/12/2026
 
 Đã tái hiện lỗi 413 khi khởi động từ mã nguồn có hơn 1.000 tệp. Bản sửa dùng quyền Admin đã xác thực cho cả ứng dụng và máy chủ. Kiểm thử Docker riêng với 1.002 tệp và dữ liệu truyền hơn 20 MiB xác nhận bản sao đầy đủ, vùng tạm được dọn sau khi môi trường sẵn sàng.

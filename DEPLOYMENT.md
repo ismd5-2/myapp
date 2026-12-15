@@ -1,3 +1,9 @@
+## MCP Server · 1.121.0 · 16/12/2026
+
+Cập nhật đồng bộ API, giao diện Admin và bản dịch. Không đổi Compose, cổng, khóa, biến môi trường hoặc chỉ mục. Các trường mới trong đăng ký MCP là tùy chọn với dữ liệu cũ. Đăng ký cũ giữ hạn mức 30 lượt mỗi 60 giây, trạng thái máy chủ và phạm vi đã cấp. Kiểm tra metadata OAuth công bố năm phạm vi, đối chiếu SHA và quyền theo [hướng dẫn MCP](docs/MCP_SERVER.md).
+
+Trước khi quay lui về bản chưa hỗ trợ tạm dừng và hạn mức riêng, dùng **Ngắt toàn bộ** và xác minh kết nối cũ bị từ chối. Giữ MCP tắt cho tới khi đã xử lý các đăng ký mà bản cũ không hiểu. Không dùng bản cũ để mở lại một ứng dụng đang tạm dừng hoặc cần hạn mức thấp hơn.
+
 ## Docker · Kiểm kê Fleet và tài nguyên · 1.120.0 · 16/12/2026
 
 Đồng bộ ứng dụng, Worker và helper máy chính cùng bản. Nâng helper máy phụ theo quy trình Fleet đã duyệt rồi kiểm tra lại máy. Agent cũ không có ảnh chụp. Không yêu cầu thêm quyền Docker. Đối chiếu lịch dọn image đã cài riêng và bảo toàn bản phục hồi trước mọi thao tác. Không tự cài công cụ dọn hoặc áp dụng chính sách crawler. Khi quay lui, đưa ứng dụng và helper về bản tương thích, giữ dữ liệu. Xem [hướng dẫn và điều kiện dừng](docs/DOCKER_ADMIN_OPERATIONS.md).

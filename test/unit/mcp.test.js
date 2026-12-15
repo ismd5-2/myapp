@@ -50,7 +50,13 @@ test("MCP checks the canonical site and advertises only pre-registered S256 clie
   }
 });
 test("MCP grants require a source permission and expose no generic tools", () => {
-  assert.deepEqual(Object.keys(catalog.scopes).sort(), ["notifyvn_send", "system_health", "task_status"]);
+  assert.deepEqual(Object.keys(catalog.scopes).sort(), [
+    "notifyvn_send",
+    "system_health",
+    "system_version",
+    "task_status",
+    "task_watchlist"
+  ]);
   for (const tool of Object.keys(catalog.scopes)) {
     for (const grants of [[], ["mcp.read", "system.read"], ["tasks.read"], ["mcp.write"]])
       assert.equal(catalog.permitted(roles(grants), tool), false);
@@ -119,6 +125,7 @@ test("NotifyVN requires an owner-bound send grant and never echoes text", async 
     async () => admit
   );
   const input = { eventId: "abc-123", title: "Build", message: "PRIVATE_NOTICE" };
+  assert.equal(await catalog.read(speaker, client, input), null);
   assert.equal((await fn(input)).isError, true);
   for (const bad of [
     { userId: "another" },
@@ -195,4 +202,124 @@ test("NotifyVN FCM validates matching Android credentials and sends content-free
   assert.equal(body.message.notification, undefined);
   assert.deepEqual(body.message.data, { kind: "notifyvn_sync" });
   assert.ok(calls.every(c => c.opts.redirect === "error"));
+});
+
+test("MCP version describes only the release, including an unknown SHA or editor source", async t => {
+  const identity = require("../../services/releaseIdentity");
+  const release = t.mock.method(identity, "current", () => ({
+    coreVersion: "1.114.0",
+    releaseSha: "",
+    environment: "test",
+    privateKey: "hidden"
+  }));
+  const user = roles(["mcp.write", "system.read"]);
+  const client = { tool: "system_version" };
+  assert.equal(await catalog.read(roles(["mcp.write", "tasks.read"]), client, {}), null);
+  assert.equal(await catalog.read(user, client, { path: "unused" }), null);
+  assert.deepEqual(await catalog.read(user, client, {}), {
+    coreVersion: "1.114.0",
+    releaseSha: null,
+    environment: "test",
+    sourceModified: false
+  });
+  const sha = "ab".repeat(20);
+  release.mock.mockImplementation(() => ({
+    coreVersion: "1.114.0",
+    releaseSha: sha,
+    environment: "production",
+    source: "editor",
+    sourceDigest: "hidden",
+    gitBaseSha: "hidden"
+  }));
+  assert.deepEqual(await catalog.read(user, client, {}), {
+    coreVersion: "1.114.0",
+    releaseSha: sha,
+    environment: "production",
+    sourceModified: true
+  });
+  assert.deepEqual(metadata("https://app.example.invalid", true).scopes_supported.sort(), [
+    "mcp.notifyvn.send",
+    "mcp.system.health.read",
+    "mcp.system.version.read",
+    "mcp.tasks.status.read",
+    "mcp.tasks.watchlist.read"
+  ]);
+});
+test("MCP watchlists bind every ID and its source before reading any result", async t => {
+  const user = roles(["mcp.write", "system.read"]);
+  const readModel = require("../../services/tasks/readModel");
+  const ids = Array.from({ length: 5 }, (_, i) => String(i).repeat(24));
+  const docs = new Map(
+    ids.map((id, i) => [id, { _id: id, kind: "core.job", sourceId: "source-" + i, unsafe: "hidden" }])
+  );
+  t.mock.method(readModel, "getVisibleTask", async ({ id }) => docs.get(id));
+  t.mock.method(readModel, "serialized", doc => ({
+    status: "running",
+    progress: 0,
+    isTerminal: false,
+    stale: doc._id === ids[0],
+    updatedAt: new Date(0).toISOString()
+  }));
+  for (const invalid of [[], ids.slice(0, 1), [ids[0], ids[0]], ids.concat("c".repeat(24)), [ids[0], "invalid"]])
+    assert.equal(catalog.taskIds.safeParse(invalid).success, false);
+  const client = { tool: "task_watchlist", taskIds: ids };
+  const { binding } = await catalog.selection(user, client);
+  client.binding = binding;
+  const data = await catalog.read(user, client, {}, () => 10);
+  assert.equal(data.stale, 1);
+  assert.equal(data.finished, 0);
+  assert.deepEqual(
+    data.tasks.map(v => v.taskId),
+    ids
+  );
+  assert.doesNotMatch(JSON.stringify(data), /hidden|source/);
+  assert.equal(await catalog.read(user, client, { taskIds: ids }), null);
+  assert.equal(await catalog.authorized(user, { ...client, taskIds: ids.slice().reverse() }), false);
+  docs.get(ids[4]).sourceId = "different";
+  assert.equal(await catalog.read(user, client, {}), null);
+  docs.delete(ids[4]);
+  assert.equal(await catalog.authorized(user, client), false);
+});
+test("MCP recent activity counts a final denial once and never returns private audit fields", () => {
+  const { projectActivity } = require("../../services/mcp/inspection");
+  const mk = (requestId, decision, durationMs, reason) => ({
+    requestId,
+    createdAt: new Date(0),
+    actorSnapshot: { email: "hidden" },
+    metadata: { method: "tools/call", decision, durationMs, reason, token: "hidden" }
+  });
+  const sample = [
+    mk("one", "deny", 7, "revoked"),
+    mk("one", "allow", 5, "ok"),
+    mk("two", "allow", 3, "ok"),
+    mk("three", "deny", -7, "hidden")
+  ];
+  sample[3].metadata.method = "hidden";
+  const report = projectActivity(sample);
+  assert.equal(report.allowed, 1);
+  assert.equal(report.denied, 2);
+  assert.equal(report.averageMs, 5);
+  assert.equal(report.items[0].reason, "revoked");
+  assert.equal(report.items[2].method, "other");
+  assert.equal(report.items[2].durationMs, null);
+  assert.doesNotMatch(JSON.stringify(report), /hidden|requestId|actorSnapshot/);
+  assert.equal(
+    projectActivity(Array.from({ length: 30 }, (_, i) => mk("id" + i, "deny", 1, "quota"))).items.length,
+    10
+  );
+  assert.deepEqual(projectActivity([]), { allowed: 0, denied: 0, items: [], averageMs: null });
+});
+test("MCP legacy registrations retain their original limit, with no credential material in the admin view", () => {
+  const { view } = require("../../services/mcp/management");
+  const { limitFor } = require("../../services/mcp/policy");
+  assert.equal(limitFor({}), 30);
+  assert.equal(limitFor({ perMinute: 31 }), 30);
+  assert.equal(limitFor({ perMinute: -1 }), 1);
+  const old = view({ tool: "system_health", generation: "private", requests: [new Date(), new Date(0)] });
+  assert.equal(old.used, 1);
+  assert.equal(old.paused, false);
+  assert.equal(old.perMinute, 30);
+  assert.doesNotMatch(JSON.stringify(old), /generation|requests|private/);
+  for (const name of ["activity", "preview", "pause", "resume"])
+    assert.ok(monitor.protectedRoute("/api/admin/core/mcp/clients/:id/" + name));
 });

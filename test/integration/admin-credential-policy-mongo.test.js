@@ -26,6 +26,8 @@ test(
   async t => {
     await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_admin_credential_policy" });
     await mongoose.connection.dropDatabase();
+    // Index creation must finish before the first role and audit transaction.
+    await Promise.all([Audit.init(), Role.init()]);
     globalThis.configs = Object.freeze({
       setup_completed: true,
       analytics_enabled: false,
@@ -70,10 +72,12 @@ test(
       await t.test("role grants must be held directly or by inheritance and self changes are denied", async () => {
         const request = manager.request;
         assert.equal((await request(roles, "POST", { ...role, grants: ["security.write"] })).status, 403);
+        assert.equal((await request(roles, "POST", { ...role, grants: ["mcp.write"] })).status, 403);
         assert.equal(await Role.countDocuments({ key: role.key }), 0);
         assert.equal((await request(roles, "POST", role)).status, 201);
         assert.equal((await request(roles + "/operators", "PATCH", { name: "Rename" })).status, 403);
         assert.equal((await request(roles + "/" + role.key, "PATCH", { grants: ["security.write"] })).status, 403);
+        assert.equal((await request(roles + "/" + role.key, "PATCH", { grants: ["mcp.write"] })).status, 403);
         assert.deepEqual((await Role.findOne({ key: role.key }).lean()).grants, role.grants);
         assert.equal((await request(roles + "/" + role.key, "PATCH", { grants: ["users.write"] })).status, 200);
         assert.equal((await request(users + manager.id.toUpperCase(), "PATCH", { roles: [] })).status, 403);

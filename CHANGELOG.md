@@ -1,3 +1,9 @@
+## 1.121.0 — 2026-12-16
+
+- MCP Server bổ sung `task_watchlist` để theo dõi từ 2 đến 5 tác vụ cố định và `system_version` để đối chiếu phiên bản đang phục vụ. Mỗi ứng dụng vẫn chỉ có một công cụ. Xem thử chỉ áp dụng cho bốn công cụ đọc, không gửi tin NotifyVN. Đăng ký cũ giữ nguyên quyền.
+- Trong **Chi tiết và kiểm tra**, sao chép thông số OAuth và mẫu gọi, xem thử kết quả bằng phiên quản trị hoặc xem lịch sử đã lọc khi có quyền nhật ký.
+- Đặt từ 1 đến 30 lượt gọi mỗi phút khi đăng ký. Có thể tạm dừng riêng một ứng dụng và cho phép xin quyền lại. Mã truy cập cũ luôn mất hiệu lực sau khi tạm dừng. Xem [hướng dẫn](docs/MCP_SERVER.md).
+
 ## 1.120.0 — 2026-12-16
 
 - Docker hiển thị ảnh chụp từng máy trong Fleet, độ mới của nhịp Worker và trạng thái định tuyến. Báo cáo dành cho Admin liên kết image, volume, mạng với cả container đã dừng và hiển thị dung lượng trống, dịch vụ Compose cùng chính sách khởi động lại.

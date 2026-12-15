@@ -1,3 +1,7 @@
+## Nghiệm thu MCP Server · 1.121.0 · 16/12/2026
+
+Đối chiếu SHA và năm phạm vi OAuth trên bản đã triển khai. Kiểm tra đăng ký cũ chỉ còn đúng công cụ đã cấp. Với tài khoản thử được phép, đối chiếu xem thử với kết quả thực, thử hạn mức, tạm dừng và xin cấp lại. Chỉ kiểm thử nhóm bằng tác vụ mẫu. Xem [quy trình](MCP_SERVER.md).
+
 ## Code Editor · 1.119.2 · 16/12/2026
 
 Đã bổ sung kiểm thử khởi động với bản nháp lớn cho Admin và kiểm tra hạn mức riêng của tài khoản được ủy quyền. Khi thay đổi giao thức Terminal, duy trì kiểm tra đồng thời ứng dụng, trình nhận trên máy chủ và môi trường Docker.
