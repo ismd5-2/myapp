@@ -874,7 +874,7 @@
     theme.dataset.studioTheme = "1";
     zoom.dataset.studioZoom = "1";
     const onSystemTheme = () => {
-      if (theme.value === "system") ctx.changePreviewTheme(previewTheme());
+      if (active() && theme.value === "system") ctx.changePreviewTheme(previewTheme(), true);
     };
     system?.addEventListener("change", onSystemTheme);
     theme.onchange = () => {

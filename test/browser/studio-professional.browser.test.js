@@ -220,6 +220,7 @@ async function checkSimulation(page, lang, theme) {
     page.evaluate(() => ({
       lang: document.documentElement.lang,
       theme: document.documentElement.dataset.bsTheme,
+      storedTheme: localStorage.getItem("data-bs-theme"),
       source: document.querySelector("[data-studio-source]").value,
       save: document.querySelector("[data-studio-save-state]").textContent,
       preference: document.cookie.split("; ").find(s => s.startsWith("lang="))
@@ -228,17 +229,41 @@ async function checkSimulation(page, lang, theme) {
   const other = lang === "vi" ? "en" : "vi";
   await page.select("[data-studio-viewer]", "member");
   await page.select("[data-studio-language]", other);
-  await page.select("[data-studio-theme]", "system");
   const scheme = theme === "dark" ? "light" : "dark";
-  await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: scheme }]);
+  const setScheme = async value => {
+    await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value }]);
+    await page.waitForFunction(scheme => matchMedia("(prefers-color-scheme: " + scheme + ")").matches, {}, value);
+  };
+  await setScheme(scheme);
+  await page.select("[data-studio-theme]", "system");
   const response = page.waitForResponse(r => r.url().includes("/preview-document/") && r.request().method() === "GET");
   await page.$eval("[data-studio-simulate]", el => el.click());
   const frame = await loadedPreview(page, await response, "allow-same-origin");
   assert.equal(await frame.evaluate(() => document.documentElement.lang), other);
   assert.equal(await frame.evaluate(() => document.body.dataset.appAuthenticated), "true");
-  await frame.waitForFunction(expected => document.documentElement.dataset.bsTheme === expected, {}, scheme);
-  await page.emulateMediaFeatures([{ name: "prefers-color-scheme", value: theme }]);
-  await frame.waitForFunction(expected => document.documentElement.dataset.bsTheme === expected, {}, theme);
+  // Poll from the owner document. The passive frame has no scripts and
+  // Chromium can suspend its animation frames when it is below the fold.
+  const expectScheme = async expected => {
+    await page.waitForFunction(
+      (selector, url, expected) => {
+        const current = document.querySelector(selector);
+        return (
+          current?.src === url &&
+          current.dataset.studioStale === "false" &&
+          current.contentDocument?.documentElement.dataset.bsTheme === expected
+        );
+      },
+      { polling: 100 },
+      previewSelector,
+      frame.url(),
+      expected
+    );
+    assert.equal(await frame.evaluate(() => document.documentElement.dataset.bsTheme), expected);
+    assert.deepEqual(await before(), initial);
+  };
+  await expectScheme(scheme);
+  await setScheme(theme);
+  await expectScheme(theme);
   await page.emulateMediaFeatures([]);
   assert.deepEqual(await before(), initial);
   await page.select("[data-studio-viewer]", "guest");
@@ -468,6 +493,11 @@ test(
               page = await context.newPage();
             lastPage = page;
             await context.setCookie(...cookies, { name: "lang", value: lang, url: base });
+            if (width === 768)
+              await page.evaluateOnNewDocument(value => {
+                if (window === window.top && location.pathname === "/admin")
+                  localStorage.setItem("data-bs-theme", value);
+              }, theme);
             await page.setViewport({ width, height: 900 });
             page.on("pageerror", error => errors.push({ lang, theme, width, message: error.message }));
             await page.goto(base + "/admin?tab=layout&lang=" + lang, { waitUntil: "domcontentloaded" });

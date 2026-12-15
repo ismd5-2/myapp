@@ -444,9 +444,10 @@
       syncVisual();
       previewChanged();
       const scripts = !edit && !forceSafe && !target.startsWith("legal:") && runScripts.checked;
+      displayedTheme = pro.previewTheme();
       const ticket = tracker.begin();
       const renderMode = target === "all" && !edit && !scripts && !quick.checked ? "metronic" : "quick";
-      const options = { slot: target, edit, runScripts: scripts, theme: pro.previewTheme(), renderMode };
+      const options = { slot: target, edit, runScripts: scripts, theme: displayedTheme, renderMode };
       if (renderMode === "metronic") options.simulation = { ...simulation };
       lastPreview = options;
       let result;
@@ -496,6 +497,10 @@
           }
           canvas = edit;
           pro.onPreview(edit);
+          if (!scripts && displayedTheme !== pro.previewTheme()) {
+            displayedTheme = pro.previewTheme();
+            tracker.loaded(tracker.begin());
+          }
           doc?.addEventListener("keydown", keydown);
           if (edit && root) {
             root.contentEditable = "true";
@@ -507,7 +512,7 @@
             pro.onCanvas(root);
             enableDragging(root);
           }
-          tracker.loaded(ticket);
+          if (tracker.current(ticket)) tracker.loaded(ticket);
           next.dataset.studioStale = "false";
           previewHint.hidden = true;
           finish(true);
@@ -528,7 +533,10 @@
         ? doc?.body
         : doc?.querySelector("#appearance-preview-content");
     }
-    function changePreviewTheme(theme) {
+    function changePreviewTheme(theme, systemChange = false) {
+      // A media query can change during a POST or iframe navigation. The
+      // passive frame reads the effective color again in onPreview.
+      if (systemChange && !tracker.ready()) return;
       const previous = lastPreview,
         wasReady = tracker.ready();
       displayedTheme = theme;
@@ -766,8 +774,8 @@
       ["member", App.t("studio_pro.sample_member")]
     ]);
     picker("lang", App.t("studio_pro.simulation_language"), "studioLanguage", [
-      ["vi", "Tiếng Việt"],
-      ["en", "English"]
+      ["vi", App.t("legal.language_vi")],
+      ["en", App.t("legal.language_en")]
     ]);
     const simulate = button(App.t("studio_pro.simulation_open"), () => {
       quick.checked = false;
