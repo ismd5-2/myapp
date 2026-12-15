@@ -23,6 +23,50 @@ test("explicit proxy trust rejects spoofed chain entries and retains HTTPS seman
     await new Promise(resolve => server.close(resolve));
   }
 });
+test("drain ends NotifyVN streams, rejects late subscriptions and still waits for ordinary HTTP", async t => {
+  const notify = require("../../services/notifyVn");
+  const { promise, resolve } = Promise.withResolvers();
+  t.mock.method(require("../../services/auth"), "authenticateApiKey", () => promise);
+  const app = express();
+  app.use(lifecycle.middleware);
+  const pending = Promise.withResolvers();
+  const ordinary = Promise.withResolvers();
+  const subscribe = (req, res) => {
+    req.user = { _id: "subscriber" };
+    notify.events(req, res);
+  };
+  app.get("/events", subscribe);
+  app.get("/late", (req, res) => pending.resolve(() => subscribe(req, res)));
+  app.get("/ordinary", (req, res) => ordinary.resolve(() => res.end("done")));
+  const server = app.listen(0, "127.0.0.1");
+  t.after(() => {
+    resolve(null);
+    notify.close();
+    server.closeAllConnections();
+    server.close();
+  });
+  await new Promise(resolve => server.once("listening", resolve));
+  const url = "http://127.0.0.1:" + server.address().port;
+  const get = path => fetch(url + path, { signal: AbortSignal.timeout(8000) });
+  const events = await get("/events");
+  assert.match(events.headers.get("content-type"), /text\/event-stream/);
+  const late = get("/late");
+  const other = get("/ordinary");
+  const [resume, finish] = await Promise.all([pending.promise, ordinary.promise]);
+  assert.equal(lifecycle.active(), 3);
+  lifecycle.beginDrain();
+  assert.equal(await events.text(), "");
+  assert.equal(lifecycle.active(), 2);
+  resume();
+  const rejected = await late;
+  assert.equal(rejected.status, 503);
+  assert.equal(rejected.headers.get("retry-after"), "2");
+  assert.equal((await rejected.json()).error.code, "node_draining");
+  assert.equal(lifecycle.active(), 1);
+  finish();
+  assert.equal(await (await other).text(), "done");
+  assert.equal(lifecycle.active(), 0);
+});
 test("drain blocks new application requests but keeps liveness/readiness readable", () => {
   assert.equal(lifecycle.trustProxy(""), 1);
   assert.deepEqual(lifecycle.trustProxy("127.0.0.1/32,172.30.88.1/32"), ["127.0.0.1/32", "172.30.88.1/32"]);

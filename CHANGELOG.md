@@ -1,3 +1,7 @@
+## 1.119.1 — 2026-12-16
+
+- Khi Fleet chuẩn bị chuyển phiên bản, ứng dụng kết thúc luồng thông báo trực tiếp NotifyVN và yêu cầu kết nối đến muộn thử lại. Các yêu cầu HTTP thông thường vẫn phải hoàn tất trước khi chuyển.
+
 ## 1.119.0 — 2026-12-15
 
 - Quản lý Database cho chọn tối đa 500 bản ghi, so sánh hai phiên bản, khôi phục từng trường và duyệt phương án trước khi ghi. Bản dự phòng DB2 giữ kiểu BSON gốc, kể cả Long nhỏ và Double có giá trị nguyên.
