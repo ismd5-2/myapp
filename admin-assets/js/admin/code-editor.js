@@ -91,7 +91,7 @@
       sourceOperationsCleanup,
       publicationPending,
       saveAllControl;
-    let themeObserver, editorChange, typingTimer, autosaveTimer, autosaveControl, recovery, layout;
+    let themeObserver, editorChange, typingTimer, autosaveTimer, autosaveControl, recovery, layout, mobile;
     let previewStatus = {},
       previewControls,
       previewStart,
@@ -397,6 +397,7 @@
         : t("open_file");
       renderTabs();
       layout?.present();
+      mobile?.present();
       center?.update();
       recovery?.schedule();
     }
@@ -856,6 +857,7 @@
         window.localStorage.getItem(preferenceKey) ?? window.localStorage.getItem("quangit.code-editor.preferences")
       );
       if (Number.isInteger(stored?.fontSize)) preferences.fontSize = Math.min(24, Math.max(11, stored.fontSize));
+      if (typeof stored?.mobileKeys === "boolean") preferences.mobileKeys = stored.mobileKeys;
       if (typeof stored?.wrap === "boolean") preferences.wrap = stored.wrap;
       if (typeof stored?.minimap === "boolean") preferences.minimap = stored.minimap;
       if (["single", "vertical", "horizontal"].includes(stored?.split)) preferences.split = stored.split;
@@ -1227,7 +1229,7 @@
         scrollBeyondLastLine: false
       });
       await Promise.all(
-        ["tools", "session", "layout", "tree", "history", "git", "problems"].map(name =>
+        ["tools", "session", "layout", "tree", "history", "git", "problems", "mobile"].map(name =>
           ctx.loadScript("/api/admin/assets/js/admin/code-editor-" + name + ".js")
         )
       );
@@ -1449,6 +1451,22 @@
         preferences,
         setPreferences: updatePreferences,
         update
+      });
+      mobile = window.createCodeEditorMobile({
+        node,
+        button,
+        t,
+        host,
+        main,
+        sidebar,
+        toolbar,
+        tabBar,
+        primary,
+        signal: signal.signal,
+        save: () => perform(save),
+        active: () => active,
+        preferences,
+        setPreferences: updatePreferences
       });
       themeObserver = new MutationObserver(() => monaco.editor.setTheme(theme()));
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });

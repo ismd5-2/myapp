@@ -105,6 +105,7 @@ const files = {
   "js/admin/code-editor-search.js": { grants: ["layout.code"] },
   "js/admin/code-editor-history.js": { grants: ["layout.code"] },
   "js/admin/code-editor-tree.js": { grants: ["layout.code"] },
+  "js/admin/code-editor-mobile.js": { grants: ["layout.code"] },
   "js/admin/code-editor-layout.js": { grants: ["layout.code"] },
   "js/admin/code-editor-session.js": {
     grants: ["layout.code"]

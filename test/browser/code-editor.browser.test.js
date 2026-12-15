@@ -70,11 +70,11 @@ test(
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
       const errors = [];
-      async function pageFor(index, lang = "en", mode = "light", width = 1280) {
+      async function pageFor(index, lang = "en", mode = "light", width = 1280, hasTouch = false) {
         limiter.reset();
         const context = await browser.createBrowserContext(),
           page = modalEditorInteractions(await context.newPage());
-        await page.setViewport({ width, height: 900 });
+        await page.setViewport({ width, height: 900, hasTouch });
         await page.evaluateOnNewDocument(mode => localStorage.setItem("data-bs-theme", mode), mode);
         await page.setCookie(...(await sessionCookies(base, sessions[index].token)), {
           name: "lang",
@@ -121,6 +121,8 @@ test(
       await require("../helpers/editor-branches")({ directory, owner: String(owner._id), pageFor, api });
       stage = "syntax diagnostics for unopened files and stale version comparison";
       await require("../helpers/editor-problems")({ directory, owner: String(owner._id), pageFor, api });
+      stage = "touch shortcuts, Vietnamese input, switching files and rotating while editing";
+      await require("../helpers/editor-mobile")({ directory, owner: String(owner._id), pageFor, api });
       stage = "split editors share model, selection, undo, resize and keyboard navigation";
       await require("../helpers/editor-layout")({ directory, owner: String(owner._id), pageFor });
       stage = "private recovery across a disconnection, reload and a newer saved draft";
