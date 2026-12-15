@@ -207,7 +207,7 @@ async function updateSettings(patch, actor) {
         description: "API monitor recording and endpoint controls"
       }
     },
-    { new: true, upsert: true, runValidators: true }
+    { returnDocument: "after", upsert: true, runValidators: true }
   );
   policy = { record: row.value?.record === true, disabled: row.value?.disabled || [] };
   refreshedAt = Date.now();

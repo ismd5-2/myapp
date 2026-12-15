@@ -705,7 +705,7 @@ module.exports = host => {
         $inc: { scanCount: 1, uniqueScanCount: unique ? 1 : 0 },
         $set: { lastScanAt: now }
       },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     if (!updated) {
       const fresh = await AddonQrCode.findById(item._id).lean();

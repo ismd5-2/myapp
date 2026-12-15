@@ -240,7 +240,7 @@ async function saveDraft(req, host, body) {
         : await Draft.findOneAndUpdate(
             { ...filter, revision: body.revision },
             { $set: { value }, $inc: { revision: 1 } },
-            { new: true }
+            { returnDocument: "after" }
           );
   } catch (error) {
     if (error.code === 11000) throw conflict();

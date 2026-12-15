@@ -358,7 +358,7 @@ api.post("/:id/enabled", async (req, res) => {
   const preference = await UserAddon.findOneAndUpdate(
     { user: req.user._id, addon: doc._id },
     { $set: update },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
   ).lean();
 
   return res.apiSuccess({
@@ -379,7 +379,7 @@ api.post("/:id/pinned", async (req, res) => {
   const result = await UserAddon.findOneAndUpdate(
     { user: req.user._id, addon: doc._id },
     { $set: { pinned: req.body.pinned } },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: "after", setDefaultsOnInsert: true }
   ).lean();
   return res.apiSuccess({ id: doc._id, pinned: result.pinned === true });
 });

@@ -1227,7 +1227,7 @@ router.patch("/cron/:id", async (req, res) => {
   const changed = await CronJob.findOneAndUpdate(
     { _id: job._id, _trash: { $exists: false }, updatedAt: job.updatedAt, lastStatus: { $ne: "running" } },
     { $set: values, ...(job.task !== "http" ? { $unset: { request: "" } } : {}) },
-    { new: true, runValidators: true }
+    { returnDocument: "after", runValidators: true }
   );
   if (!changed) throw new AppError(409, "errors.validation");
   require("../services/realtime").emitLocalPermission("cron.read", "cron:changed", { id: String(job._id) });
@@ -1280,7 +1280,7 @@ router.delete("/cron/:id", async (req, res) => {
   const job = await CronJob.findOneAndUpdate(
     { _id: req.params.id, _trash: { $exists: false }, lastStatus: { $ne: "running" } },
     { $set: { enabled: false, nextRunAt: null, archivedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!job) throw new AppError(409, "errors.validation");
   require("../services/realtime").emitLocalPermission("cron.read", "cron:changed", { id: String(job._id) });

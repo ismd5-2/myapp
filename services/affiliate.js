@@ -179,7 +179,7 @@ async function savePolicy(req, key, input) {
     const p = await Policy.findOneAndUpdate(
       { _id: key },
       { $set: values, $inc: { revision: 1 } },
-      { upsert: true, new: true, session, runValidators: true }
+      { upsert: true, returnDocument: "after", session, runValidators: true }
     ).lean();
     await audit(req, "policy_saved", key, values, session);
     return p;
@@ -211,7 +211,7 @@ async function account(userId, session = null) {
   return Account.findOneAndUpdate(
     { user: userId },
     { $setOnInsert: { code: crypto.randomBytes(12).toString("hex") } },
-    { upsert: true, new: true, session, runValidators: true }
+    { upsert: true, returnDocument: "after", session, runValidators: true }
   ).lean();
 }
 async function summary(req) {

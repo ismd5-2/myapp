@@ -67,7 +67,7 @@ async function capture(payload = {}, options = {}) {
       $unset: { _trash: "" },
       $inc: { count: 1 }
     },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
+    { returnDocument: "after", upsert: true, setDefaultsOnInsert: true }
   ];
   // An observer works on an earlier snapshot. Do not override an operator's
   // acknowledgement, deletion or resolution while it was collecting evidence.
@@ -107,7 +107,7 @@ async function capture(payload = {}, options = {}) {
   } catch (error) {
     if (error.code !== 11000) throw error;
     if (observed !== undefined) return null;
-    item = await Incident.findOneAndUpdate(update[0], update[1], { new: true });
+    item = await Incident.findOneAndUpdate(update[0], update[1], { returnDocument: "after" });
     if (!item) throw error;
   }
   if (observed?.status === "resolved") {
@@ -120,7 +120,7 @@ async function capture(payload = {}, options = {}) {
         $set: { status: "open", resolvedAt: null, resolvedBy: null, episode: (item.episode || 1) + 1, reopenedAt: now },
         $unset: { _trash: "" }
       },
-      { new: true }
+      { returnDocument: "after" }
     );
     item = reopened || (await Incident.findById(item._id));
     if (reopened) {
@@ -311,7 +311,7 @@ async function setStatus(id, status, actor = null, { expectedStatus, lastSeenAt 
   const filter = { _id: id, _trash: { $exists: false } };
   if (expectedStatus) filter.status = expectedStatus;
   if (lastSeenAt) filter.lastSeenAt = lastSeenAt;
-  const item = await Incident.findOneAndUpdate(filter, { $set: patch }, { new: true });
+  const item = await Incident.findOneAndUpdate(filter, { $set: patch }, { returnDocument: "after" });
   if (!item && expectedStatus) return null;
   if (!item) throw new AppError(404, "errors.not_found");
   await event(item, "status", actor, { status });

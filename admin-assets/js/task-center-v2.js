@@ -46,11 +46,26 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   const ciEta = task =>
     !task.isTerminal && Date.parse(task.metadata?.ciEstimatedAt) > Date.now() ? date(task.metadata.ciEstimatedAt) : "";
   const statusText = status => t("status_" + String(status || "unknown"));
+  const isDeploy = task => ["update.deploy.auto", "update.deploy.manual"].includes(task.kind);
+  const deployReason = task => {
+    const code = task.errorCode || task.blockedReason;
+    if (!isDeploy(task) || !/^[a-z0-9_:-]{1,100}$/.test(code || "")) return "";
+    const name = code.replace(":", "_");
+    const label = App.t(`update_management.reasons.${name}`);
+    return label === `update_management.reasons.${name}` ? "" : label;
+  };
+  const deployStale = task =>
+    isDeploy(task) &&
+    !task.isTerminal &&
+    ["queued", "running", "waiting"].includes(task.status) &&
+    Date.now() - Math.max(Date.parse(task.heartbeatAt) || 0, Date.parse(task.lastSeenAt || task.updatedAt) || 0) >=
+      300000;
   const taskStatusText = task =>
     task.kind === "update.check" && task.status === "blocked" && task.isTerminal
       ? t("update_check_release_blocked")
       : statusText(task.status);
   const blockedReasonText = task => {
+    if (isDeploy(task) && task.blockedReason) return deployReason(task) || task.blockedReason;
     if (task.kind !== "update.check" || !task.blockedReason) return task.blockedReason;
     const reason = App.t(`update_management.reasons.${task.blockedReason}`);
     return reason === `update_management.reasons.${task.blockedReason}` ? task.blockedReason : reason;
@@ -446,6 +461,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     top.append(main, actions);
     card.append(top);
     renderProgress(card, item);
+    const reason = deployReason(item);
+    if (reason) card.append(node("div", reason, "text-danger fs-7 mt-2 text-break"));
     if (item.sourceNamespace === "github-actions" && Object.hasOwn(item.metadata || {}, "ciCurrentStep")) {
       const estimated = ciEta(item);
       const times = [
@@ -459,12 +476,12 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       node("span", window.TaskCenterLive.progressView(item, t).phase, "text-muted text-break"),
       node(
         "span",
-        item.stale
+        item.stale || deployStale(item)
           ? t("stale_badge")
           : item.sourceNamespace === "github-actions"
             ? t("native_checked") + ": " + date(item.lastReconciledAt || item.lastSeenAt)
             : t("heartbeat") + ": " + date(item.heartbeatAt || item.lastSeenAt),
-        item.stale ? "text-warning fw-semibold" : "text-muted"
+        item.stale || deployStale(item) ? "text-warning fw-semibold" : "text-muted"
       )
     );
     card.append(bottom);
@@ -1021,11 +1038,12 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
           ["finishedAt", t("finished"), date(task.finishedAt)],
           ["heartbeatAt", t("heartbeat"), date(task.heartbeatAt || task.lastSeenAt)],
           ["errorCode", t("error_code"), task.errorCode],
-          ["errorMessage", t("error"), task.errorMessage || task.message],
+          ["errorMessage", t("error"), task.errorMessage || (task.errorCode && deployReason(task)) || task.message],
           ["blockedReason", t("blocked_reason"), blockedReasonText(task)]
         ])
           addField(details, label, value);
         content.replaceChildren(details);
+        if (deployStale(task)) content.append(node("div", t("deploy_stale"), "alert alert-warning"));
         renderProgress(content, task);
         const ci = currentDetail?.ciProgress;
         if (ci?.jobs) renderCiJobs(content, task, ci, true);

@@ -192,7 +192,7 @@ async function execute(req, id, body) {
   const claimed = await Run.findOneAndUpdate(
     { _id: id, status: "preview", expiresAt: { $gt: new Date() } },
     { $set: { status: "queued", stage: "queued", startedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!claimed) return serialize(await find(req, id));
   let task;

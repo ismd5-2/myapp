@@ -99,7 +99,11 @@ module.exports = host => {
       values.errorCount = values.errors;
       delete values.errors;
     }
-    const row = await Job.findOneAndUpdate(query, { $set: values, $inc: { revision: 1 } }, { new: true }).lean();
+    const row = await Job.findOneAndUpdate(
+      query,
+      { $set: values, $inc: { revision: 1 } },
+      { returnDocument: "after" }
+    ).lean();
     emit(row);
     return row;
   }
@@ -139,7 +143,11 @@ module.exports = host => {
         if (row.queueId) return;
         if (!row.chromiumSlot && !(await chromium.available(settings))) return;
         try {
-          const claimed = await Job.findOneAndUpdate(query, { $set: { chromiumSlot: true } }, { new: true }).lean();
+          const claimed = await Job.findOneAndUpdate(
+            query,
+            { $set: { chromiumSlot: true } },
+            { returnDocument: "after" }
+          ).lean();
           if (claimed) await enqueue(claimed);
         } catch (error) {
           if (error.code !== 11000) throw error;
@@ -158,7 +166,7 @@ module.exports = host => {
         $set: { status: "running", runToken: token, node: process.env.CLUSTER_NODE_ID || "single" },
         $inc: { revision: 1 }
       },
-      { new: true }
+      { returnDocument: "after" }
     )
       .select("+secret")
       .lean();

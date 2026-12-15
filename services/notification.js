@@ -164,7 +164,7 @@ async function create({
       result = await Notification.findOneAndUpdate(
         { user: userId, dedupeKey },
         { $setOnInsert: { ...values, dedupeKey, createdAt: new Date(), updatedAt: new Date() } },
-        { upsert: true, new: true, runValidators: true, includeResultMetadata: true, timestamps: false }
+        { upsert: true, returnDocument: "after", runValidators: true, includeResultMetadata: true, timestamps: false }
       );
     } catch (error) {
       if (error.code !== 11000) throw error;
@@ -220,7 +220,7 @@ async function markRead(userId, id, user) {
   return Notification.findOneAndUpdate(
     { _id: id, ...visibleTo(userId, user) },
     { $set: { readAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   );
 }
 

@@ -159,7 +159,7 @@ async function locked(work, { waitMs = 0 } = {}) {
             expiresAt: new Date(Date.now() + 86400000)
           }
         },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: "after" }
       ).lean();
     } catch (error) {
       if (error.code !== 11000) throw error;
@@ -197,7 +197,7 @@ async function execute(file, direction, current, globalGuard) {
         ...identity
       }
     },
-    { upsert: true, new: true }
+    { upsert: true, returnDocument: "after" }
   ).lean();
   const guard = lease.monitor(CoreMigration, record);
   let task, timer, onLost, onAbort;

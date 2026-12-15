@@ -1,6 +1,8 @@
 "use strict";
 
 const updates = require("../../systemUpdates");
+const SystemTask = require("../../../models/SystemTask");
+const { DEFAULT_GRACE_MS } = require("../stuckDetector");
 const TaskEvent = require("../../../models/TaskEvent");
 const Incident = require("../../../models/Incident");
 const ci = require("../../ciEconomy");
@@ -60,7 +62,12 @@ function map(run, snapshot) {
     occurredAt: new Date(observedAt),
     finishedAt: completed && status !== "blocked" ? run.updatedAt : null,
     blockedReason: status === "blocked" ? reason : "",
-    errorCode: status === "failed" ? reason || "deployment_failed" : "",
+    errorCode:
+      status === "failed"
+        ? reason || "deployment_failed"
+        : status === "rolled_back"
+          ? safeReason(run.host?.reason)
+          : "",
     attempt: run.attempt,
     maxAttempts: run.attempt,
     resource: { type: "production-deployment", scope: String(run.repositoryId), id: String(run.runId) },
@@ -164,10 +171,79 @@ async function observeReleaseIncident(release, assert, source) {
   await incidents.capture(incident);
 }
 
+async function completedAttempt(sourceId, source) {
+  const match = /^([1-9]\d{0,15}):([1-9]\d{0,14}):([1-9]\d{0,3})$/.exec(sourceId);
+  if (!match || Number(match[1]) !== source.repositoryId) return null;
+  const run = await ci.exactRun(Number(match[2]), Number(match[3]), undefined, source.repositoryId);
+  if (!run || run.path !== ".github/workflows/deploy.yml" || run.status !== "completed") return null;
+  ci.requireSource(source, run);
+  const deploy = run.deployment;
+  if (
+    !deploy ||
+    deploy.status !== "completed" ||
+    !run.conclusion ||
+    deploy.conclusion !== run.conclusion ||
+    deploy.updatedAt !== run.updatedAt
+  )
+    return null;
+  const observation = map(deploy, source);
+  return observation?.sourceId === sourceId ? observation : null;
+}
+
+// A missing heartbeat only schedules a lookup. A 404, a failed lookup or a
+// still-running attempt must never cancel, unlock or complete a deployment.
+const retryAfter = new Map();
+async function reconcileAttempts(source, cursor, limit, assert) {
+  const now = Date.now();
+  for (const [key, until] of retryAfter) if (until <= now) retryAfter.delete(key);
+  const prefix = String(source.repositoryId) + ":";
+  if (!cursor.startsWith(prefix)) cursor = "";
+  const size = Math.max(1, Math.min(2, limit));
+  const cutoff = new Date(now - DEFAULT_GRACE_MS);
+  const rows = await SystemTask.find({
+    sourceNamespace: id,
+    "metadata.repositoryId": source.repositoryId,
+    kind: { $in: ["update.deploy.auto", "update.deploy.manual"] },
+    status: { $in: ["running", "queued", "waiting"] },
+    isTerminal: { $ne: true },
+    deletedAt: null,
+    erasedAt: null,
+    archivedAt: null,
+    _trash: { $exists: false },
+    sourceId: { $gt: cursor, $nin: [...retryAfter.keys()] },
+    $and: [
+      { $or: [{ heartbeatAt: null }, { heartbeatAt: { $lte: cutoff } }] },
+      { $or: [{ lastSeenAt: { $lte: cutoff } }, { lastSeenAt: null, updatedAt: { $lte: cutoff } }] }
+    ]
+  })
+    .select("sourceId kind metadata.sha")
+    .sort({ sourceId: 1 })
+    .limit(size + 1)
+    .maxTimeMS(3000)
+    .lean();
+  const items = [];
+  for (const row of rows.slice(0, size)) {
+    assert();
+    if (!sha.test(row.metadata?.sha || "")) continue;
+    const observation = await completedAttempt(row.sourceId, source).catch(() => null);
+    assert();
+    if (observation && observation.kind === row.kind && observation.metadata.sha === row.metadata.sha) {
+      items.push(observation);
+    } else {
+      if (retryAfter.size >= 200) retryAfter.delete(retryAfter.keys().next().value);
+      retryAfter.set(row.sourceId, now + DEFAULT_GRACE_MS);
+    }
+  }
+  if (items.length) await ci.assertCurrent(source);
+  return rows.length > size
+    ? { items, available: true, done: false, nextCursor: rows[size - 1].sourceId }
+    : { items, available: true, done: true };
+}
+
 async function scan({ mode = "active", cursor = "", limit = 100, assert = () => {} } = {}) {
-  if (cursor) return { items: [], done: true, available: true };
   try {
     if (mode === "active") {
+      if (cursor) return { items: [], done: true, available: true };
       const [snapshot, rollbacks] = await Promise.all([updates.readProduction(true), hostRollbacks()]);
       ci.sourceKey(snapshot);
       if (
@@ -180,10 +256,11 @@ async function scan({ mode = "active", cursor = "", limit = 100, assert = () => 
         available: true
       };
     }
+    if (cursor) return await reconcileAttempts(await ci.currentSource(), cursor, limit, assert);
     const candidate = await updates.run("update-email-status");
     await ci.assertCurrent(candidate?.source);
     await observeReleaseIncident(candidate?.release, assert, candidate.source);
-    return { items: [], done: true, available: true };
+    return await reconcileAttempts(candidate.source, "", limit, assert);
   } catch {
     return { items: [], done: true, available: false, reason: "release_observation_unavailable" };
   }
@@ -194,7 +271,8 @@ async function get(sourceId) {
   if (sourceId.startsWith("analysis:")) return null;
   const snapshot = await updates.readProduction(true);
   ci.sourceKey(snapshot);
-  return (snapshot?.runs || []).map(run => map(run, snapshot)).find(row => row?.sourceId === sourceId) || null;
+  const known = (snapshot.runs || []).map(run => map(run, snapshot)).find(row => row?.sourceId === sourceId);
+  return known || completedAttempt(sourceId, snapshot);
 }
 
 module.exports = {

@@ -89,7 +89,7 @@ async function enqueue(req, key, id) {
   const claimed = await Run.findOneAndUpdate(
     { _id: row._id, status: "preview", expiresAt: { $gt: new Date() } },
     { $set: { status: "queued" } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!claimed) throw new AppError(409, "errors.validation");
   let task;

@@ -84,7 +84,7 @@ module.exports = (host, models, api) => {
     const item = await Account.findOneAndUpdate(
       { _id: id(accountId), owner, archived: false, leaseUntil: { $lte: now } },
       { $set: { leaseUntil: new Date(Date.now() + 120000), leaseToken: token } },
-      { new: true }
+      { returnDocument: "after" }
     )
       .select("+password +session +syncCursor +leaseToken")
       .lean();
@@ -267,7 +267,7 @@ module.exports = (host, models, api) => {
       const job = await Job.findOneAndUpdate(
         { _id: existing._id, owner, state: "pending", expiresAt: { $gt: new Date() } },
         { $set: { state: "submitting" } },
-        { new: true }
+        { returnDocument: "after" }
       )
         .select("+context")
         .lean();
@@ -278,7 +278,7 @@ module.exports = (host, models, api) => {
           transfer = await Transfer.findOneAndUpdate(
             { _id: job.transfer, owner, account: item._id, status: "awaiting_otp" },
             { $set: { status: "confirming" } },
-            { new: true }
+            { returnDocument: "after" }
           ).lean();
           if (!transfer) throw new BankingError("expired", 409);
           if (transfer.protocol !== "direct-v1") throw new BankingError("login_again", 409);
@@ -459,7 +459,7 @@ module.exports = (host, models, api) => {
               lastError: ""
             }
           },
-          { new: true }
+          { returnDocument: "after" }
         ).lean();
         if (!result) throw new BankingError("pending_transfer", 409);
         await Job.updateMany(

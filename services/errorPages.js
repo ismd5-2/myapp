@@ -372,7 +372,7 @@ async function mutate(code, input, actor, action, { canCode = false } = {}) {
       const committed = await ErrorPage.findOneAndUpdate(
         { _id: documentId(code), revision },
         { $set: values },
-        { new: true, upsert: !old, runValidators: true, session }
+        { returnDocument: "after", upsert: !old, runValidators: true, session }
       ).lean();
       if (!committed) throw new AppError(409, "layout.conflict");
       await snapshots.retire(references(old || {}), references(values), session);

@@ -23,7 +23,7 @@ async function run(key, seconds, handler, now = Date.now()) {
           kind: "addon-timer"
         }
       },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     ).lean();
   } catch (error) {
     if (error.code === 11000) return false;

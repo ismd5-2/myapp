@@ -170,7 +170,7 @@ async function observe(site, snapshot, apply, task, expectedZone) {
           $set: { layer: "cloudflare", site, target: zoneId, owner, state: "pending", verified: null },
           $unset: { observed: 1 }
         },
-        { upsert: true, new: true }
+        { upsert: true, returnDocument: "after" }
       ).lean();
     }
     if (row.retryAt && new Date(row.retryAt).getTime() > Date.now()) {

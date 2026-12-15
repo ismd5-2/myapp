@@ -54,7 +54,7 @@ async function enqueue(
       item = await Outbox.findOneAndUpdate(
         { requestKey },
         { $setOnInsert: { ...values, requestKey } },
-        { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true }
+        { upsert: true, returnDocument: "after", setDefaultsOnInsert: true, runValidators: true }
       );
     } catch (error) {
       if (error.code !== 11000) throw error;
@@ -173,7 +173,7 @@ async function work() {
           $set: { status: runningStatus, leaseOwner: owner, leaseUntil: new Date(Date.now() + 120000) },
           $inc: { attempts: 1 }
         },
-        { new: true, sort: { priority: 1, nextAttemptAt: 1, _id: 1 } }
+        { returnDocument: "after", sort: { priority: 1, nextAttemptAt: 1, _id: 1 } }
       ).select("+payload");
     // Old peers in a rolling upgrade cannot claim namespaced batch states.
     const item = (await claim("pending", "running")) || (await claim("batch_pending", "batch_running"));
@@ -220,7 +220,7 @@ async function act(id, action, { acknowledgeDuplicateRisk = false } = {}) {
           ? { status: "pending", attempts: 0, nextAttemptAt: new Date(), lastError: "" }
           : { status: "cancelled", payload: "" }
     },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!item) throw new AppError(409, "email_service.outbox_conflict");
   changed();
@@ -269,7 +269,7 @@ async function sendNow(id) {
       $set: { status: "running", leaseOwner: owner, leaseUntil: new Date(Date.now() + 120000) },
       $inc: { attempts: 1 }
     },
-    { new: true }
+    { returnDocument: "after" }
   ).select("+payload");
   if (!item) throw new AppError(409, "email_service.outbox_conflict");
   return deliver(item, owner, { manual: true });

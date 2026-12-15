@@ -55,7 +55,7 @@ module.exports = (host, endpoints, upstream, error) => {
     const updated = await Job.findOneAndUpdate(
       { _id: row._id, owner: row.owner, $or: [{ revision: { $lt: data.revision } }, { revision: { $exists: false } }] },
       { $set: update },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     if (!stopped && updated && Object.keys(update).some(key => row[key] !== update[key])) emit(updated);
     return updated || (await Job.findOne({ _id: row._id, owner: row.owner }).lean()) || row;

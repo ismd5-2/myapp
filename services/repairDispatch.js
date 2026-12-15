@@ -151,7 +151,7 @@ async function work() {
     row = await Dispatch.findOneAndUpdate(
       { target, status: "queued", expiresAt: { $gt: now } },
       { $set: { status: "running", owner, leaseUntil: new Date(Date.now() + 180000) } },
-      { sort: { _id: 1 }, new: true }
+      { sort: { _id: 1 }, returnDocument: "after" }
     ).lean();
   if (!row) return;
   changed(row);

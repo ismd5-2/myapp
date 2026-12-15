@@ -104,7 +104,7 @@ async function save(input, actor = null, options = {}) {
         filter,
         { $set: changes, $inc: { revision: 1 } },
         {
-          new: true,
+          returnDocument: "after",
           upsert: expected === undefined,
           runValidators: true,
           setDefaultsOnInsert: true,

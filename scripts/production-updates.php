@@ -635,6 +635,26 @@ function productionSteps(array $run, string $workflow, ?callable $api = null): a
     return $workflow === 'deploy' ? productionObserveRun($run) : $run;
 }
 
+// Older controllers reported a generic Docker failure. Only infer the phase if
+// the matching journal ends with the same failure as the host receipt.
+function productionFailureContext(array $run, array $entries): array
+{
+    if (($run['host']['phase'] ?? '') !== 'deployment_failed' ||
+        ($run['host']['reason'] ?? '') !== 'command_failed:docker') return $run;
+    $last = array_pop($entries);
+    if (($last['phase'] ?? '') !== 'deployment_failed' || ($last['reason'] ?? '') !== 'command_failed:docker') return $run;
+    foreach (array_reverse($entries) as $entry) {
+        if (!isset($entry['phase'])) continue;
+        $run['host']['reason'] = match ($entry['phase']) {
+            'verified_backup_and_journal' => 'docker_backup_phase_failed',
+            'building_image' => 'docker_image_phase_failed',
+            default => 'command_failed:docker',
+        };
+        break;
+    }
+    return $run;
+}
+
 function productionObserveRun(array $run, bool $withJournal = false): array
 {
     if (!isset($run['runId'], $run['attempt'])) return $run;
@@ -653,6 +673,7 @@ function productionObserveRun(array $run, bool $withJournal = false): array
         $journal = productionRead($file . '.journal.json');
         if (($journal['sha'] ?? null) === $run['sha'] && is_array($journal['entries'] ?? null)) {
             $run['journal'] = array_slice($journal['entries'], -100);
+            $run = productionFailureContext($run, $run['journal']);
         }
     }
     return $run;
@@ -876,13 +897,29 @@ function ciEconomyExactRun(int $id, int $attempt, ?callable $api = null): array
     $api ??= static fn (string $step, string $path): array => productionReleaseApi($step, $path, source: $source);
     productionRequireRepository($api('verify_repository', ''), $source['repository'], source: $source);
     try {
-        $run = ciEconomyRunRow($api('read_ci_run', '/actions/runs/'.$id.'/attempts/'.$attempt), $repositoryId);
+        $raw = $api('read_ci_run', '/actions/runs/'.$id.'/attempts/'.$attempt);
+        $run = ciEconomyRunRow($raw, $repositoryId);
     } catch (ProductionUpdateFailure $error) {
         if ($error->getCode() === 404) return productionSourceIdentity($source) + ['run'=>null];
         throw $error;
     }
     if (($run['id'] ?? null) !== $id || ($run['attempt'] ?? null) !== $attempt) {
         throw new RuntimeException('ci_run_identity_mismatch');
+    }
+    // The workflow listing only retains the latest attempt. Bind the historical
+    // target to its own verified deployment receipt, never to a newer attempt.
+    $deploy = productionRun($raw, 'deploy', $source['repository'], $repositoryId);
+    if ($deploy !== null && $deploy['status'] === 'completed') {
+        $deploy = productionObserveRun($deploy, true);
+        unset($deploy['journal']);
+        if (isset($deploy['host'])) {
+            $host = $deploy['host'];
+            $deploy['host'] = array_intersect_key($host, array_flip([
+                'sha', 'phase', 'reason', 'observedAt', 'version', 'baselineSha', 'analysisHash',
+            ]));
+            if (isset($host['runtime']['deployedSha'])) $deploy['host']['runtime'] = ['deployedSha' => $host['runtime']['deployedSha']];
+        }
+        $run['deployment'] = $deploy;
     }
     return productionSourceIdentity($source) + ['run'=>$run];
 }

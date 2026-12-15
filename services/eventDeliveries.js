@@ -41,7 +41,7 @@ async function dispatchOne() {
       },
       $inc: { "jobDeliveries.$.attempts": 1 }
     },
-    { new: true, sort: { _id: 1 } }
+    { returnDocument: "after", sort: { _id: 1 } }
   ).lean();
   if (!row) return false;
   const item = row.jobDeliveries.find(x => x.token === token);

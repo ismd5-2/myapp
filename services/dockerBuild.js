@@ -167,7 +167,7 @@ async function start(req, id, body = {}) {
       const job = await Job.findOneAndUpdate(
         { _id: before._id, owner: req.user._id, status: "prepared", expiresAt: { $gt: new Date() } },
         { $set: { status: "queued", startedAt: new Date() } },
-        { new: true }
+        { returnDocument: "after" }
       ).lean();
       if (!job) throw new AppError(409, "errors.validation");
       let attempted = false;

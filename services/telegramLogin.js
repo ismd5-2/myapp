@@ -73,7 +73,7 @@ async function handleLink(message) {
   const flow = await LoginFlow.findOneAndUpdate(
     { type: "telegram_link", tokenHash: hash(match[1]), usedAt: null, expiresAt: { $gt: new Date() } },
     { $set: { usedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   ).select("+credentialHash");
   if (!flow) return true;
   const user = await freshUser(flow.user);
@@ -183,7 +183,7 @@ async function verifyOtp(input, req) {
   const flow = await LoginFlow.findOneAndUpdate(
     { ...filter, attempts: { $lt: 5 } },
     { $inc: { attempts: 1 } },
-    { new: true }
+    { returnDocument: "after" }
   ).select("+codeHash +credentialHash");
   if (
     !flow ||

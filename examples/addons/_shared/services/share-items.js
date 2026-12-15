@@ -246,9 +246,11 @@ module.exports = host => {
     if (!id || !/^[a-f0-9]{24}$/.test(id)) throw new AppError(404, "addons.share_not_found");
     let item;
     if (consume) {
-      item = await ShareItem.findOneAndUpdate(availableFilter(id), { $inc: { downloads: 1 } }, { new: true }).select(
-        binary ? "+data" : "-data"
-      );
+      item = await ShareItem.findOneAndUpdate(
+        availableFilter(id),
+        { $inc: { downloads: 1 } },
+        { returnDocument: "after" }
+      ).select(binary ? "+data" : "-data");
     } else {
       item = await ShareItem.findOne(availableFilter(id)).select(binary ? "+data" : "-data");
     }

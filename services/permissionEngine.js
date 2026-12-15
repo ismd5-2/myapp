@@ -367,7 +367,7 @@ async function assignUser(userId, roles, actorId, options = {}) {
   const user = await User.findOneAndUpdate(
     { _id: userId, archivedAt: null },
     { $set: { "permissions.roles": normalized } },
-    { new: true, runValidators: true, session: options.session }
+    { returnDocument: "after", runValidators: true, session: options.session }
   );
   if (!user) throw new AppError(404, "errors.user_not_found");
   await committed(options, async () => {

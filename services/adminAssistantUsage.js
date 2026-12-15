@@ -57,7 +57,7 @@ async function reserve(req, profile, tokens) {
       $inc: { requests: 1, reservedTokens: tokens },
       $set: { ["leases." + token]: { tokens, until: Date.now() + 10 * 60000 } }
     },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!row) throw new AppError(429, "admin_ai.budget_exceeded");
   return { id, token, tokens, started: Date.now() };

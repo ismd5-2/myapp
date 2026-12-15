@@ -94,7 +94,7 @@ async function save(req, incidentId, input = {}) {
         .findOneAndUpdate(
           { _id: recordId },
           { $inc: { evidenceRevision: 1 } },
-          { session, new: true, timestamps: false }
+          { session, returnDocument: "after", timestamps: false }
         )
         .select("action message time createdAt")
         .lean();
@@ -116,7 +116,7 @@ async function save(req, incidentId, input = {}) {
           },
           $inc: { revision: 1 }
         },
-        { upsert: true, new: true, session, setDefaultsOnInsert: false }
+        { upsert: true, returnDocument: "after", session, setDefaultsOnInsert: false }
       ).lean();
       if (changeHold) {
         const max = await Evidence.findOne({

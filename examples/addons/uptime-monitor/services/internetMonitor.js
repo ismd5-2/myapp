@@ -114,7 +114,7 @@ module.exports = host => {
     const item = await InternetMonitor.findOneAndUpdate(
       { _id: id, running: false },
       { $set: { running: true } },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (!item) return null;
 
@@ -159,7 +159,7 @@ module.exports = host => {
         },
         $push: { history: { $each: [history], $slice: -50 } }
       },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!force && previous !== "unknown" && previous !== status) {

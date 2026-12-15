@@ -40,7 +40,7 @@ async function check() {
     winner = await Record.findOneAndUpdate(
       { _id: id, checkedAt: null, $or: [{ leaseUntil: { $lte: now } }, { leaseUntil: null }] },
       { $set: { sha, channel, token, leaseUntil: new Date(+now + 120000), expiresAt: new Date(+now + 90 * 86400000) } },
-      { upsert: true, new: true }
+      { upsert: true, returnDocument: "after" }
     ).lean();
   } catch (error) {
     if (error.code === 11000) return null;
