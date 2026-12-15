@@ -25,6 +25,7 @@ test("replica hydration stages atomically on the package filesystem and still re
       digest: parsed.digest,
       trust: { source: "official", contentDigest: parsed.contentDigest, allowNative: true }
     };
+    t.mock.method(pkg, "archiveDirectory", () => assert.fail("verification must not rebuild the ZIP"));
     assert.equal(await replicas.ensure(doc, { force: true }), directory);
     assert.deepEqual(await fs.readFile(path.join(directory, "native.js")), parsed.files.get("native.js"));
     await assert.rejects(fs.stat(path.join(root, "staging")), { code: "ENOENT" });
@@ -38,4 +39,43 @@ test("replica hydration stages atomically on the package filesystem and still re
     await fs.rm(root, { recursive: true, force: true });
     await fs.rm(cache, { recursive: true, force: true });
   }
+});
+
+test("replicas match every validated byte, including nested names, empty files and exact lengths", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "replica-bytes-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const files = new Map([
+    ["entry.js", Buffer.from("abcd")],
+    ["nested/empty.txt", Buffer.alloc(0)],
+    ["nested/asset.css", Buffer.alloc(1024 * 1024, 65)]
+  ]);
+  await fs.mkdir(path.join(root, "nested"));
+  for (const [name, content] of files) await fs.writeFile(path.join(root, name), content);
+  const verify = () => pkg.verifyDirectory(root, files);
+  const invalid = () => assert.rejects(verify(), error => error.i18nKey === "addons.package_mismatch");
+  await verify();
+  const main = path.join(root, "entry.js");
+  for (const data of ["abce", "abc", "abcde", ""]) {
+    await fs.writeFile(main, data);
+    await invalid();
+  }
+  await fs.rm(main);
+  await invalid();
+  await fs.writeFile(main, files.get("entry.js"));
+  for (const name of ["Entry.js", "new.js", "nested/.archive.zip"]) {
+    const extra = path.join(root, name);
+    await fs.writeFile(extra, "abcd");
+    await invalid();
+    await fs.rm(extra);
+  }
+  await fs.writeFile(path.join(root, ".archive.zip"), "abcd");
+  await verify();
+  await fs.rm(main);
+  await fs.symlink(".archive.zip", main);
+  await invalid();
+  await fs.rm(main);
+  await fs.writeFile(main, files.get("entry.js"));
+  await fs.symlink("nested", path.join(root, "other"));
+  await invalid();
+  assert.equal(files.size, 3);
 });

@@ -100,8 +100,7 @@ async function hydrate(doc) {
       await fs.rm(temp, { recursive: true, force: true });
     }
   }
-  const local = await pkg.inspect(await pkg.archiveDirectory(directory));
-  if (local.contentDigest !== parsed.contentDigest) throw new AppError(503, "addons.package_mismatch");
+  await pkg.verifyDirectory(directory, parsed.files);
   return directory;
 }
 async function ensure(doc, { force = false } = {}) {
