@@ -1,3 +1,7 @@
+## Code Editor · 1.113.3 · 15/12/2026
+
+Đã thống nhất cách khớp ký tự, hỗ trợ phân biệt hoa thường và hiển thị riêng số vị trí, số tệp. Chỉ mở lại ghi nhiều tệp sau khi kiểm tra xung đột, ngắt tiến trình, khôi phục và hoàn tác cả lô.
+
 ## Code Editor · 1.112.4 · 15/12/2026
 
 Nghiệm thu tab chưa lưu, hủy thao tác, tệp bị xóa ở nguồn và gõ trong lúc chờ phản hồi. Tiếp theo là đồng nhất tìm kiếm và thay thế, bảo đảm tính toàn vẹn khi ghi nhiều tệp, sau đó khôi phục phiên và nâng cấp giao diện.

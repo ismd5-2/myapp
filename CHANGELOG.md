@@ -1,3 +1,7 @@
+## 1.113.3 — 2026-12-15
+
+- Code Editor tìm và thay theo cùng lựa chọn hoa thường, đếm từng vị trí trong tệp và cho xem khác biệt. Tạm chỉ cho ghi một tệp trong lúc hoàn thiện cơ chế phục hồi cả lô.
+
 ## 1.113.2 — 2026-12-15
 
 - Khi chèn khối, Studio thêm vào Canvas hiện tại hoặc thay vùng chọn trong Code. Có thể hoàn tác từng khối và hủy chèn để tiếp tục sửa trong CKEditor.
