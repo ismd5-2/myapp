@@ -78,7 +78,20 @@ class Blocked(Exception):
 
 
 def command_error(args, error):
-    """Report only known gate codes; captured PHP output may contain credentials."""
+    """Only emit fixed codes. Arguments and captured output may contain credentials."""
+    if args[:2] == ("docker", "build"):
+        return "docker_build_failed"
+    if args[:2] == ("docker", "run"):
+        if args[-3:] == ("npm", "run", "check:deploy"):
+            return "docker_deploy_check_failed"
+        if args[-3:-1] == ("node", "scripts/ci/assistant-image-smoke.cjs"):
+            return "docker_runbook_check_failed"
+    if args[:3] == ("docker", "image", "inspect"):
+        return "docker_image_inspect_failed"
+    if args[:2] == ("docker", "compose"):
+        if "scripts/release-smoke.js" in args:
+            return "docker_provider_check_failed"
+        return "docker_compose_failed"
     contexts = {
         ("php", str(FLEET), "--gate"): ("fleet_gate", "error", frozenset((
             "fleet_auto_update_paused", "fleet_rollout_incomplete", "fleet_operation_in_progress",
@@ -629,8 +642,14 @@ class Production:
             f'process.stdout.write("\\n"+{json.dumps(BACKUP_RECEIPT_PREFIX)}+receipt+"\\n",()=>process.exit(0));'
             '})().catch(()=>process.exit(1));'
         )
-        output = self.command("docker", "exec", "-i", PROJECT + "-app-1", "node", "-",
-                              data=backup_code.encode(), timeout=300)
+        try:
+            output = self.command("docker", "exec", "-i", PROJECT + "-app-1", "node", "-",
+                                  data=backup_code.encode(), timeout=300)
+        except Blocked as exc:
+            if str(exc) != "command_failed:docker":
+                raise
+            code = "docker_backup_timeout" if isinstance(exc.__cause__, subprocess.TimeoutExpired) else "docker_backup_failed"
+            raise Blocked(code) from exc
         receipts = [
             line[len(BACKUP_RECEIPT_PREFIX):] for line in output.splitlines()
             if line.startswith(BACKUP_RECEIPT_PREFIX)
@@ -718,8 +737,13 @@ class Production:
         self.compose("stop", "vps-manager")
 
     def editor_baseline(self):
-        self.command("docker", "exec", "-i", PROJECT + "-app-1", "node", "-",
-                     data=(ROOT / "scripts/code-editor-baseline-migrate.js").read_bytes(), timeout=120)
+        try:
+            self.command("docker", "exec", "-i", PROJECT + "-app-1", "node", "-",
+                         data=(ROOT / "scripts/code-editor-baseline-migrate.js").read_bytes(), timeout=120)
+        except Blocked as exc:
+            if str(exc) != "command_failed:docker":
+                raise
+            raise Blocked("docker_editor_baseline_failed") from exc
 
     def checkout(self, sha):
         # Preserve readable tracked modes even under restrictive SSH umasks.

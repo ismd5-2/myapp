@@ -33,7 +33,7 @@ async function complete({ name, username, email, password, siteDescription = "",
     const recovered = await Config.findOneAndUpdate(
       { key: "setup_install_lock", $or: [{ value: true }, { "value.expiresAt": { $lt: new Date() } }] },
       { $set: { value, type: "object" } },
-      { new: true }
+      { returnDocument: "after" }
     );
     if (!recovered) throw new AppError(409, "setup.in_progress");
   }

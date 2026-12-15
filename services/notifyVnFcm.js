@@ -148,7 +148,7 @@ async function change(req, action) {
               "fcm.testAt": new Date()
             }
           },
-          { new: true, timestamps: false }
+          { returnDocument: "after", timestamps: false }
         )
           .select("name +fcm")
           .lean();

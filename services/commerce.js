@@ -282,7 +282,7 @@ async function saveProduct(req, productId, input) {
       ? await Product.findOneAndUpdate(
           { _id: key, revision: old.revision, _trash: { $exists: false } },
           { $set: values, $inc: { revision: 1 } },
-          { new: true, session, runValidators: true }
+          { returnDocument: "after", session, runValidators: true }
         )
           .select("+delivery")
           .lean()

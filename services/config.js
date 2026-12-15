@@ -167,7 +167,7 @@ async function set(key, value, type = "string", description = "", isPublic = fal
   const config = await Config.findOneAndUpdate(
     { key: normalizedKey },
     { $set: { value: normalizedValue, type, description, public: Boolean(isPublic) }, $inc: { revision: 1 } },
-    { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true }
+    { returnDocument: "after", upsert: true, setDefaultsOnInsert: true, runValidators: true }
   );
   await refresh();
   notifyCredentials([normalizedKey]);

@@ -313,7 +313,7 @@ async function review(req, depositId, input, attempt = 0) {
               transaction: posted?.result.transaction.id || null
             }
           },
-          { new: true, session, runValidators: true }
+          { returnDocument: "after", session, runValidators: true }
         ).lean();
         if (!updated) throw new AppError(409, "deposits.already_reviewed");
         document = updated;

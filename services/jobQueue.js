@@ -81,7 +81,7 @@ async function claim() {
       ]
     },
     { $set: { status: "running", lockedAt: new Date(), ...lease.identity() }, $inc: { attempts: 1 } },
-    { new: true, sort: { priority: -1, runAt: 1, createdAt: 1 } }
+    { returnDocument: "after", sort: { priority: -1, runAt: 1, createdAt: 1 } }
   ).lean();
 }
 async function execute(job, guard) {
@@ -267,7 +267,7 @@ async function enqueueDurable(name, payload = {}, options = {}) {
       job = await CoreJob.findOneAndUpdate(
         { dedupeKey: data.dedupeKey },
         { $setOnInsert: data },
-        { new: true, upsert: true }
+        { returnDocument: "after", upsert: true }
       );
     } catch (error) {
       if (error.code !== 11000) throw error;
@@ -358,7 +358,7 @@ async function retry(id) {
         leaseUntil: null
       }
     },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!result) throw new AppError(409, "errors.validation");
   schedule(0);
@@ -370,7 +370,7 @@ async function cancel(id) {
   const result = await CoreJob.findOneAndUpdate(
     { _id: id, status: { $in: ["queued", "retry"] }, archivedAt: null },
     { $set: { status: "cancelled", finishedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!result) throw new AppError(409, "errors.validation");
   publish({ id: String(result._id), status: "cancelled" });
@@ -388,7 +388,7 @@ async function archive(req, id, remove) {
       const job = await CoreJob.findOneAndUpdate(
         { _id: id, status: "failed", archivedAt: remove ? null : { $ne: null }, leaseUntil: null },
         { $set: patch },
-        { new: true, session }
+        { returnDocument: "after", session }
       )
         .select("-payload -runToken -dedupeKey")
         .lean();

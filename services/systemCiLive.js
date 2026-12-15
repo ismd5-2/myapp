@@ -145,7 +145,7 @@ async function receive(req) {
         expiresAt: new Date(Date.now() + 86400000)
       }
     },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
   if (changed)
     await require("./systemUpdates")

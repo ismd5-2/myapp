@@ -190,7 +190,7 @@ async function claim(req, id) {
       $or: [{ controller: owner }, { controller: null }, { controllerUntil: { $lt: new Date() } }]
     },
     { $set: { controller: owner, controllerUntil: new Date(Date.now() + 60000) } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!row) throw new AppError(409, "android_agent.locked");
   return { claimed: true };

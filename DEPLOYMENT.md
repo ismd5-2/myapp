@@ -1,3 +1,7 @@
+## Đối chiếu Deploy Production · 1.116.2 · 15/12/2026
+
+Trong Trung tâm tác vụ, mở chi tiết và đối chiếu ID kho, lượt chạy, lần thử và SHA. Sau 5 phút không có tiến trình mới, bộ đồng bộ tra lại từng lần thử trên GitHub và đọc biên nhận tương ứng trên VPS. Việc kiểm tra chạy cả sau khi khởi động lại, không yêu cầu cài timer. Nếu chưa xác nhận được kết quả, hệ thống giữ tác vụ để kiểm tra lại. Không hủy workflow hoặc gỡ khóa chỉ vì thiếu nhịp. Nếu Fleet yêu cầu khôi phục, dùng quy trình trong [AWS Source Release](docs/AWS_SOURCE_RELEASE.md).
+
 ## Docker Admin · 1.116.1 · 15/12/2026
 
 Xem [hướng dẫn vận hành Docker](docs/DOCKER_ADMIN_OPERATIONS.md) để đồng bộ agent, kiểm tra dịch vụ sau Start hoặc Restart, cài bộ thu lịch sử, đối chiếu 502/503 và hoàn tác. Timer và cảnh báo mặc định tắt. Xác minh trên đúng máy trước khi bật từng chức năng.

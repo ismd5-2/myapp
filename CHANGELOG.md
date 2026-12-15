@@ -1,3 +1,9 @@
+## 1.116.2 — 2026-12-15
+
+- Trung tâm tác vụ tự đối chiếu các lần triển khai bị mất cập nhật sau 5 phút, kể cả khi GitHub đã chuyển sang lần thử mới hoặc ứng dụng vừa khởi động lại. Chỉ kết thúc đúng lần thử đã xác minh.
+- Hiển thị lý do Docker dừng theo từng bước, gồm kiểm tra cú pháp, tài liệu trợ lý, tạo bản sao và thời gian chờ. Giữ riêng lỗi gốc của lần triển khai đã quay lui.
+- Chuyển truy vấn Mongoose sang tùy chọn trả về bản ghi sau khi cập nhật để tránh lặp cảnh báo trong nhật ký ứng dụng. Giữ nguyên kiểm tra dữ liệu và giao dịch.
+
 ## 1.116.1 — 2026-12-15
 
 - Tách hướng dẫn vận hành Docker để trợ lý tiếp tục tra cứu được cả tài liệu triển khai và hướng dẫn Docker trong image. Giữ nguyên giới hạn dung lượng mỗi tệp.

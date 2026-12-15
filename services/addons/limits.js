@@ -116,7 +116,7 @@ async function save(id, input, actor, req) {
     changed = await Model.findOneAndUpdate(
       { _id: id, revision: input.revision },
       { $set: { ...patch, updatedBy: actor._id }, $inc: { revision: 1 } },
-      { upsert: input.revision === 0, new: true, runValidators: true }
+      { upsert: input.revision === 0, returnDocument: "after", runValidators: true }
     ).lean();
   } catch (error) {
     if (error.code === 11000) throw new AppError(409, "errors.conflict");

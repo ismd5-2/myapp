@@ -155,7 +155,7 @@ async function execute(req, value, input) {
       const changed = await Run.findOneAndUpdate(
         { _id: value, actor: req.user._id, status: "preview", expiresAt: { $gt: new Date() } },
         { $set: { status: "queued" } },
-        { new: true }
+        { returnDocument: "after" }
       );
       void pump().catch(() => logger.warn("keyring.worker_failed"));
       return summary(changed || (await find(req, value)));
@@ -274,7 +274,7 @@ async function pump() {
     const row = await Run.findOneAndUpdate(
       { host: os.hostname(), version, $or: [{ status: "queued" }, { status: "running", ...lease.expired() }] },
       { $set: { status: "running", ...lease.identity() } },
-      { new: true, sort: { _id: 1 } }
+      { returnDocument: "after", sort: { _id: 1 } }
     ).lean();
     if (row) {
       notify(row._id);

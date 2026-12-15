@@ -377,6 +377,29 @@ class SourceReleaseTests(unittest.TestCase):
                 self.assertIn("lease expires automatically", log.getvalue())
                 self.assertEqual(command.call_args.args[-1], "capacity-release")
 
+    def test_docker_failure_codes_identify_checks_without_command_output(self):
+        for args, code in [
+            (("docker", "build", "fixture"), "docker_build_failed"),
+            (("docker", "run", IMAGE, "npm", "run", "check:deploy"), "docker_deploy_check_failed"),
+            (("docker", "run", IMAGE, "node", "scripts/ci/assistant-image-smoke.cjs", NEW), "docker_runbook_check_failed"),
+            (("docker", "compose", "exec", "node", "scripts/release-smoke.js"), "docker_provider_check_failed"),
+            (("docker", "compose", "up"), "docker_compose_failed"),
+            (("docker", "image", "inspect", IMAGE), "docker_image_inspect_failed"),
+        ]:
+            self.php_failure(args, b"synthetic-private-value-do-not-log", code)
+
+    def test_backup_timeout_and_failure_are_distinct(self):
+        for error, code in [
+            (subprocess.TimeoutExpired("docker", 300), "docker_backup_timeout"),
+            (subprocess.CalledProcessError(1, "docker"), "docker_backup_failed"),
+        ]:
+            runtime = release.Production(NEW)
+            runtime.states = {name: {"Image": OLD_IMAGE} for name in release.APPLICATION}
+            inspected = subprocess.CompletedProcess([], 0, stdout=b"")
+            with patch.object(release.subprocess, "run", side_effect=[inspected] * len(release.APPLICATION) + [error]):
+                with self.assertRaisesRegex(release.Blocked, "^" + code + "$"):
+                    runtime.prepare_journal(IMAGE, NEW)
+
     def test_other_command_failures_never_include_arguments_or_output(self):
         self.php_failure(("docker", "inspect", "synthetic-private-value-do-not-log"),
                          b"synthetic-private-value-do-not-log", "command_failed:docker")

@@ -223,7 +223,7 @@ async function performChat(req, body, runtime) {
       $or: [{ "lease.until": { $lt: now } }, { "lease.until": null }]
     },
     { $set: { lease: { token, until: new Date(Date.now() + (options?.timeoutSeconds || 60) * 1000 + 60000) } } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
   if (!item) {
     await conversation(req, value);

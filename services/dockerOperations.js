@@ -107,7 +107,7 @@ async function execute(req, id, body = {}) {
       const item = await Operation.findOneAndUpdate(
         { _id: before._id, owner: req.user._id, status: "prepared", expiresAt: { $gt: new Date() } },
         { $set: { status: "running", startedAt: new Date() } },
-        { new: true }
+        { returnDocument: "after" }
       ).lean();
       if (!item) throw new AppError(409, "errors.validation");
       let status = "failed";
@@ -258,7 +258,7 @@ async function reconcile(item, req) {
   const updated = await Operation.findOneAndUpdate(
     where,
     { $set: { ...next, finishedAt: new Date() } },
-    { new: true }
+    { returnDocument: "after" }
   ).lean();
   if (!updated) return Operation.findOne({ _id: item._id, owner: item.owner }).lean();
   await audit.record(req, {

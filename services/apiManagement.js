@@ -166,7 +166,7 @@ async function update(req, id, input, own = false) {
   const result = await ApiKey.findOneAndUpdate(
     { _id: id, active: true, updatedAt: old.updatedAt },
     { $set: values, ...(!values.scopes.includes("notifyvn.read") ? { $unset: { fcm: 1 } } : {}) },
-    { new: true, runValidators: true }
+    { returnDocument: "after", runValidators: true }
   )
     .select(SAFE)
     .lean();
@@ -195,7 +195,7 @@ async function rotate(req, id, input = {}) {
       $unset: { fcm: 1 },
       $set: { ...values, prefix, keyHash: crypto.createHash("sha256").update(key).digest("hex"), rotatedAt: new Date() }
     },
-    { new: true, runValidators: true }
+    { returnDocument: "after", runValidators: true }
   )
     .select(SAFE)
     .lean();

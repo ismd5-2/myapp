@@ -86,7 +86,7 @@ async function chunk(actor, id, offset, bytes) {
   const item = await Attachment.findOneAndUpdate(
     filter,
     { $push: { chunks: bytes }, $inc: { uploadedSize: bytes.length } },
-    { new: true, projection: { chunks: 0, bytes: 0 } }
+    { returnDocument: "after", projection: { chunks: 0, bytes: 0 } }
   );
   if (!item) tickets.attachmentError();
   if (item.uploadedSize < item.uploadSize) return { offset: item.uploadedSize, complete: false };

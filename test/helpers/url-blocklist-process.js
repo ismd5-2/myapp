@@ -101,7 +101,7 @@ async function main() {
               observed: { hasRules: paths.length > 0, paths }
             }
           },
-          { upsert: true, new: true }
+          { upsert: true, returnDocument: "after" }
         ).lean();
       }
       nginx.sync = (_req, host, target, snapshot) => write("nginx", host, target, snapshot);

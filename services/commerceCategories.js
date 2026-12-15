@@ -59,7 +59,7 @@ async function save(req, categoryId, value) {
           ? await Category.findOneAndUpdate(
               { _id, revision: value.revision, ...active },
               { $set: data, $inc: { revision: 1 } },
-              { session, new: true, runValidators: true }
+              { session, returnDocument: "after", runValidators: true }
             ).lean()
           : (await Category.create([{ _id, ...data }], { session }))[0];
         if (!row) throw new AppError(409, "shop.stale");

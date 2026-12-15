@@ -84,7 +84,7 @@ function memoryModel() {
       if (!previous && !options.upsert) return null;
       const record = { ...(previous || filter), ...copy(update.$set || {}) };
       records.set(record._id, record);
-      return copy(options.new ? record : previous || null);
+      return copy(options.returnDocument === "after" ? record : previous || null);
     },
     updateOne: async (filter, update) => {
       const previous = [...records.values()].find(value => matches(value, filter));

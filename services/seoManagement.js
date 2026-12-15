@@ -158,7 +158,7 @@ async function mutate(req, input, action) {
       const updated = await Model.findOneAndUpdate(
         { _id: "site", revision: doc.revision },
         { $set: next },
-        { new: true, session }
+        { returnDocument: "after", session }
       ).lean();
       if (!updated) throw new AppError(409, "seo_manager.conflict");
       await Audit.create(

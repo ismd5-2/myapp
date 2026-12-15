@@ -101,7 +101,7 @@ module.exports = (host, selectedTool) => {
         $set: { status, ...fields, ...(terminal ? { finishedAt: new Date() } : {}) },
         ...(terminal ? { $unset: { activeKey: 1 } } : {})
       },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
     if (value) changed(scan.owner);
     return value;

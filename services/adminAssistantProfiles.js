@@ -244,13 +244,13 @@ async function saveProfile(req, id, body, lease) {
         ...(revision === 0 ? { $or: [{ revision: 0 }, { revision: { $exists: false } }] } : { revision })
       },
       { $set: update, $inc: { revision: 1 } },
-      { new: true, upsert: !(await Settings.exists({ _id: "openai" })), runValidators: true }
+      { returnDocument: "after", upsert: !(await Settings.exists({ _id: "openai" })), runValidators: true }
     );
   } else if (id)
     row = await Profile.findOneAndUpdate(
       { _id: id, revision },
       { $set: update, $inc: { revision: 1 } },
-      { new: true, runValidators: true }
+      { returnDocument: "after", runValidators: true }
     );
   else row = await Profile.create(update);
   if (!row) throw new AppError(409, "admin_ai.profile_conflict");

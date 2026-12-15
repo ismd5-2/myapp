@@ -99,7 +99,7 @@ async function update(input = {}) {
         }
       }
     ],
-    { new: true, upsert: true, updatePipeline: true, timestamps: false }
+    { returnDocument: "after", upsert: true, updatePipeline: true, timestamps: false }
   ).lean();
   return serialize(doc);
 }

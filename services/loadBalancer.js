@@ -115,7 +115,7 @@ async function save(req, input) {
     result = await Config.findOneAndUpdate(
       { _id: "cluster", revision: value.revision },
       { $set: { nodes: value.nodes }, $inc: { revision: 1 } },
-      { new: true, upsert: value.revision === 0, runValidators: true }
+      { returnDocument: "after", upsert: value.revision === 0, runValidators: true }
     ).lean();
   } catch (error) {
     if (error.code === 11000) throw new AppError(409, "loadbalancer.conflict");

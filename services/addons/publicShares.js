@@ -114,7 +114,7 @@ async function set(addon, owner, shareSlug, key, value, options = {}) {
     return AddonPublicShare.findOneAndUpdate(
       { _id: id, owner: String(owner), key },
       { $set: { data, passwordHash: nextPasswordHash, allowEdit, expiresAt } },
-      { new: true }
+      { returnDocument: "after" }
     ).lean();
   }
 

@@ -126,7 +126,7 @@ async function publish(req, raw, packageId) {
           $inc: { revision: 1, accessRevision: 1 },
           $push: { versions: { $each: [version], $slice: -20 } }
         },
-        { new: true }
+        { returnDocument: "after" }
       ).lean()
     : await Package.create({
         title: artifact.manifest.title,
@@ -161,7 +161,7 @@ async function share(req, packageId, raw) {
   const row = await Package.findOneAndUpdate(
     { _id: packageId, createdBy: req.user._id, accessRevision: raw.expectedAccessRevision },
     { $set: { sharedWith: ids }, $inc: { accessRevision: 1 } },
-    { new: true }
+    { returnDocument: "after" }
   )
     .select("-versions")
     .lean();

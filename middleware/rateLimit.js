@@ -46,7 +46,7 @@ async function hitMongo(key, windowMs, now) {
     const doc = await Model.findOneAndUpdate(
       { _id: id },
       { $inc: { count: 1 }, $setOnInsert: { resetAt } },
-      { new: true, upsert: true }
+      { returnDocument: "after", upsert: true }
     ).lean();
     return { count: doc.count, resetAt: doc.resetAt.getTime() };
   } catch (error) {
