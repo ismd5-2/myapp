@@ -22,7 +22,7 @@ function scope(body) {
     Array.isArray(body) ||
     Buffer.byteLength(JSON.stringify(body)) > MAX_INPUT_BYTES ||
     !Object.keys(body).every(key =>
-      ["database", "collection", "conditions", "sort", "direction", "fields", "limit"].includes(key)
+      ["database", "collection", "conditions", "sort", "direction", "fields", "limit", "clock"].includes(key)
     )
   )
     deny();
@@ -33,7 +33,7 @@ function scope(body) {
   return {
     database,
     collection,
-    match: workbench.filter(body.conditions, { requireConditions: true }),
+    match: workbench.filter(body.conditions, { requireConditions: true, clock: body.clock }),
     options: { ...workbench.queryOptions(body), limit }
   };
 }

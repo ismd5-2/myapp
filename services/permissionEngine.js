@@ -103,6 +103,7 @@ const CORE_GRANTS = [
   "database.write",
   "database.delete",
   "database.query.read",
+  "database.query.share",
   "database.index.read",
   "database.index.write",
   "database.governance.read",
@@ -420,7 +421,13 @@ function forRequest(req) {
   if (/\/core\/database-explorer\/governance\/(?:approve|reject)$/.test(url)) return "database.governance.approve";
   if (/\/core\/database-explorer\/governance\/execute$/.test(url)) return "database.governance.execute";
   if (/\/core\/database-explorer\/advisor\/(?:explain|usage)$/.test(url)) return "database.performance.read";
-  if (/\/core\/database-explorer\/workbench\/(?:query|aggregate)$/.test(url)) return "database.query.read";
+  if (/\/core\/database-explorer\/workbench\/export$/.test(url)) return "database.export";
+  if (
+    /\/core\/database-explorer\/workbench\/(?:query|aggregate|library(?:\/(?:open|save|rename|copy|favorite|delete|share))?)$/.test(
+      url
+    )
+  )
+    return "database.query.read";
   if (
     /\/core\/database-explorer\/workbench\/indexes$/.test(url) ||
     /\/core\/database-explorer\/workbench\/index\/preview$/.test(url)

@@ -64,4 +64,73 @@ function parse(cursor, context, key) {
   }
 }
 
-module.exports = { PREFIX, cursorKey, scope, issue, parse };
+// MongoDB sorts a multikey path by an array element rather than by the
+// whole array. Keep offset paging for those paths and for an inconclusive check.
+async function supportsSeek(col, filter, sort, signal) {
+  const paths = new Set();
+  for (const field of Object.keys(sort)) {
+    if (field === "_id") continue;
+    const pieces = field.split(".");
+    for (let i = 1; i <= pieces.length; i++) paths.add(pieces.slice(0, i).join("."));
+  }
+  if (!paths.size) return true;
+  const alternatives = [...paths].map(name => ({ [name]: { $type: "array" } }));
+  try {
+    const first = await col.findOne(
+      { $and: [filter, { $or: alternatives }] },
+      { projection: { _id: 1 }, maxTimeMS: 350, signal }
+    );
+    return !first;
+  } catch (error) {
+    if (error.code === 50 && !signal?.aborted) return false;
+    throw error;
+  }
+}
+
+// A projected result may omit every sort field. Read a transient tuple from
+// MongoDB, remove it before rendering, and bind its encrypted cursor to the
+// original projection. No additional path is exposed to the caller.
+function keyReader({ sort, projection }) {
+  const names = Object.keys(sort);
+  if (names.length === 1) return { projection, anchor: row => row._id };
+  if (!projection) {
+    const paths = names.map(name => name.split("."));
+    return {
+      projection,
+      anchor: row =>
+        paths.map(
+          path => path.reduce((node, key) => (node != null && Object.hasOwn(node, key) ? node[key] : null), row) ?? null
+        )
+    };
+  }
+  let alias = "__db7";
+  const roots = new Set(Object.keys(projection).map(key => key.split(".")[0]));
+  while (roots.has(alias)) alias += "_";
+  return {
+    projection: { ...projection, [alias]: names.map(name => ({ $ifNull: ["$" + name, null] })) },
+    anchor(row) {
+      const values = row[alias];
+      delete row[alias];
+      return values;
+    }
+  };
+}
+
+function seekExpression(sort, anchor) {
+  const pairs = Object.entries(sort);
+  if (pairs.length === 1) {
+    return { [sort._id === 1 ? "$gt" : "$lt"]: ["$_id", { $literal: anchor }] };
+  }
+  if (!Array.isArray(anchor) || pairs.length !== anchor.length) throw new AppError(400, "errors.validation");
+  const equal = [];
+  const branches = pairs.map(([name, direction], i) => {
+    const operands = [{ $ifNull: ["$" + name, null] }, { $literal: anchor[i] }];
+    const greater = { [direction === 1 ? "$gt" : "$lt"]: operands };
+    const branch = equal.length ? { $and: [...equal, greater] } : greater;
+    equal.push({ $eq: operands });
+    return branch;
+  });
+  return { $or: branches };
+}
+
+module.exports = { PREFIX, cursorKey, scope, issue, parse, supportsSeek, keyReader, seekExpression };

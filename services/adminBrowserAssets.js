@@ -171,6 +171,9 @@ const files = {
   "js/database-records.js": {
     grants: ["database.read"]
   },
+  "js/database-library.js": {
+    grants: ["database.read"]
+  },
   "js/database-workbench.js": {
     grants: ["database.read"]
   },

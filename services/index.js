@@ -138,6 +138,7 @@ module.exports = {
   databaseExplorer: require("./databaseExplorer"),
   databaseDocuments: require("./databaseDocuments"),
   databaseWorkbench: require("./databaseWorkbench"),
+  databaseQueryLibrary: require("./databaseQueryLibrary"),
   databaseGovernance: require("./databaseGovernance"),
   databaseAdvisor: require("./databaseAdvisor"),
   addons

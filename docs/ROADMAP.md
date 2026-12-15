@@ -1,3 +1,7 @@
+## DB7 · Thư viện truy vấn · 1.117.0 · 15/12/2026
+
+DB7 bổ sung mẫu truy vấn, lịch sử riêng và phân trang theo khóa. DB8 sẽ phân tích kiểu BSON, trường thiếu, quan hệ model và bổ sung gợi ý từ các mẫu đã được phép đọc.
+
 ## DB6 · Quản lý bản ghi · 1.114.0 · 15/12/2026
 
 DB6 bổ sung ba chế độ xem và sửa ô. Tiếp theo là thư viện truy vấn, bộ lọc thời gian và phân trang theo nhiều khóa ở DB7, sau đó đối chiếu cấu trúc và kiểu BSON ở DB8.

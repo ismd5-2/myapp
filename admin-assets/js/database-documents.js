@@ -637,7 +637,10 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
         signal
       ),
     beforeRender: grid.reset,
-    append: (items, { target }) => grid.append(items, target),
+    append: (items, { target }) => {
+      DatabaseRecords.learn(records, items);
+      grid.append(items, target);
+    },
     onError: error => {
       if (live()) App.toast(error.message, true);
     }
