@@ -8,6 +8,21 @@ import android.os.Bundle
 class NotificationReaderService : NotificationListenerService() {
     private val recent = mutableMapOf<String, Long>()
 
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        QuangItFeed.attached(this)
+    }
+
+    override fun onListenerDisconnected() {
+        QuangItFeed.detached(this)
+        super.onListenerDisconnected()
+    }
+
+    override fun onDestroy() {
+        QuangItFeed.detached(this)
+        super.onDestroy()
+    }
+
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         try {
             handleNotification(sbn)
@@ -78,9 +93,15 @@ class NotificationReaderService : NotificationListenerService() {
                 title = if (readSender) title.orEmpty() else "Thông báo mới",
                 content = body.orEmpty())
         if (text.isBlank()) return
+        // Existing reject/OTP checks have already run on the original content.
+        // These rules only transform the spoken wording, never the notification.
+        // First remove unwanted segments, then pronounce aliases in the remainder.
+        val spokenText=SpokenWordReplacements.apply(
+            SpeechTextRules.apply(text,AppSettings.speechReplaceRules(this)),
+            AppSettings.wordReplacementRules(this))
 
         val now = System.currentTimeMillis()
-        val dedupeKey = notificationEvent.packageName + ":" + notificationEvent.key + ":" + text
+        val dedupeKey = notificationEvent.packageName + ":" + notificationEvent.key + ":" + spokenText
         if ((recent[dedupeKey] ?: 0L) > now - HotUpdate.parameter(this,30)*1000L) return
         recent[dedupeKey] = now
         if (recent.size > 200) {
@@ -88,7 +109,7 @@ class NotificationReaderService : NotificationListenerService() {
             old.forEach { recent.remove(it) }
             if (recent.size > 200) recent.clear()
         }
-        NotificationHistory.append(this, appLabel, text)
-        SpeechController.say(this, text)
+        NotificationHistory.append(this, appLabel, spokenText)
+        SpeechController.say(this, spokenText)
     }
 }

@@ -182,6 +182,15 @@ async function create({
   if (values.visible)
     await realtime.emit(realtime.userChannel(userId), "notification:new", taskScope || journalScope ? {} : payload);
 
+  if (
+    values.visible &&
+    !senderId &&
+    !data?.approvalId &&
+    (type === "notifyvn" || ["system", "addons"].includes(safeCategory))
+  ) {
+    require("./notifyVnFcm").signal(userId);
+  }
+
   if (channel.email === true && !skipEmail) await deliverEmail(recipient.user, payload);
 
   if (channel.push === true && !skipPush && canDeliverExternally(recipient.user)) {
@@ -269,4 +278,4 @@ async function discard(req, id) {
     true
   );
 }
-module.exports = { create, inbox, list, markRead, markAllRead, serialize, discard };
+module.exports = { visibleTo, create, inbox, list, markRead, markAllRead, serialize, discard };

@@ -29,6 +29,23 @@ const apiKeySchema = new mongoose.Schema(
       unique: true,
       index: true
     },
+    fcm: {
+      type: new mongoose.Schema(
+        {
+          projectId: String,
+          appId: String,
+          bindingHash: String,
+          tokenHash: String,
+          encrypted: String,
+          registeredAt: Date,
+          blocked: Boolean,
+          testAt: Date,
+          testId: String
+        },
+        { _id: false }
+      ),
+      select: false
+    },
     scopes: { type: [String], default: ["profile.read"] },
     active: {
       type: Boolean,
@@ -53,6 +70,10 @@ const apiKeySchema = new mongoose.Schema(
   }
 );
 
+apiKeySchema.index(
+  { "fcm.tokenHash": 1 },
+  { unique: true, partialFilterExpression: { "fcm.tokenHash": { $type: "string" } } }
+);
 apiKeySchema.index({ user: 1, active: 1 });
 
 module.exports = mongoose.model("ApiKey", apiKeySchema);

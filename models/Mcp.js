@@ -39,7 +39,7 @@ const client = new Schema(
     name: { type: String, required: true, maxlength: 64 },
     origin: { type: String, required: true },
     redirectUri: { type: String, required: true, maxlength: 512 },
-    tool: { type: String, enum: ["task_status", "system_health"], required: true },
+    tool: { type: String, enum: ["task_status", "system_health", "notifyvn_send"], required: true },
     taskId: id,
     binding: { type: String, select: false },
     generation: { type: String, required: true },

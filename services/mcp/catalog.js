@@ -8,7 +8,13 @@ const states = require("../tasks/stateMachine");
 const objectId = z.string().regex(/^[a-f0-9]{24}$/);
 const status = "task_status",
   health = "system_health";
-const scopes = Object.freeze({ task_status: "mcp.tasks.status.read", system_health: "mcp.system.health.read" });
+const notifyVn = require("../notifyVn");
+const send = "notifyvn_send";
+const scopes = Object.freeze({
+  task_status: "mcp.tasks.status.read",
+  system_health: "mcp.system.health.read",
+  notifyvn_send: "mcp.notifyvn.send"
+});
 const taskOutput = z.strictObject({
   taskId: objectId,
   status: z.enum(states.STATUSES),
@@ -25,6 +31,7 @@ const annotations = Object.freeze({
   openWorldHint: false
 });
 function permitted(user, tool) {
+  if (tool === send) return permissions.can(user, "mcp.write") && permissions.can(user, "notifications.write");
   return (
     permissions.can(user, "mcp.write") &&
     (tool === health ? permissions.can(user, "system.read") : tool === status && access.canRead(user))
@@ -55,6 +62,7 @@ async function visible(user, taskId) {
 }
 async function authorized(user, client) {
   if (!permitted(user, client.tool)) return false;
+  if (client.tool === send) return String(user._id) === String(client.owner);
   if (client.tool === health) return true;
   const task = await visible(user, String(client.taskId));
   return Boolean(task && task.binding === client.binding);
@@ -82,7 +90,31 @@ async function read(user, client, args, now = Date.now) {
     updatedAt: task.updatedAt
   });
 }
-function register(server, user, client) {
+function register(server, user, client, beforeSend) {
+  if (client.tool === send) {
+    server.registerTool(
+      send,
+      {
+        description:
+          "Send plain text to the authorizing user's QuangIT inbox. NotifyVN may read it aloud. Reuse eventId on retry. Never include secrets.",
+        annotations: { ...annotations, readOnlyHint: false, openWorldHint: true },
+        inputSchema: notifyVn.input,
+        outputSchema: z.strictObject({ id: objectId })
+      },
+      async args => {
+        try {
+          if ((await authorized(user, client)) && (await beforeSend())) {
+            const receipt = await notifyVn.send(user._id, "MCP", client._id, args);
+            return { structuredContent: receipt, content: [{ type: "text", text: JSON.stringify(receipt) }] };
+          }
+        } catch {
+          // Never echo input, secrets or storage failures.
+        }
+        return { isError: true, content: [{ type: "text", text: "unavailable" }] };
+      }
+    );
+    return;
+  }
   const system = client.tool === health;
   server.registerTool(
     client.tool,

@@ -379,10 +379,12 @@ window.renderMcp = (panel, active) => {
         identity(client),
         line("expires", date(expiresAt))
       );
+      const sending = client.tool === "notifyvn_send";
+      if (sending) card.append(note("notifyvn_sendHint"));
       const decide = accept =>
         act({
           secure: accept,
-          confirm: accept ? "confirmApprove" : null,
+          confirm: accept ? (sending ? "confirmSend" : "confirmApprove") : null,
           perform: async () => {
             const { redirect } = await request("/consent/decide", "POST", { request: handle, accept });
             if (!live()) return;
@@ -402,7 +404,7 @@ window.renderMcp = (panel, active) => {
       const actions = box("d-flex flex-wrap gap-3");
       actions.append(
         button("decline", "light-danger", () => decide(false)),
-        button("approve", "primary", () => decide(true))
+        button(sending ? "approveSend" : "approve", "primary", () => decide(true))
       );
       card.append(actions);
       review.replaceChildren(card);

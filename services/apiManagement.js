@@ -165,7 +165,7 @@ async function update(req, id, input, own = false) {
   await validateOwner(old.user, req.user, values.scopes);
   const result = await ApiKey.findOneAndUpdate(
     { _id: id, active: true, updatedAt: old.updatedAt },
-    { $set: values },
+    { $set: values, ...(!values.scopes.includes("notifyvn.read") ? { $unset: { fcm: 1 } } : {}) },
     { new: true, runValidators: true }
   )
     .select(SAFE)
@@ -192,6 +192,7 @@ async function rotate(req, id, input = {}) {
   const item = await ApiKey.findOneAndUpdate(
     { _id: id, user: owner, active: true, keyHash: old.keyHash, updatedAt: old.updatedAt },
     {
+      $unset: { fcm: 1 },
       $set: { ...values, prefix, keyHash: crypto.createHash("sha256").update(key).digest("hex"), rotatedAt: new Date() }
     },
     { new: true, runValidators: true }

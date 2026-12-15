@@ -391,7 +391,7 @@ async function listApiKeys(userId) {
 async function revokeApiKey(userId, keyId) {
   const result = await ApiKey.updateOne(
     { _id: keyId, user: userId, active: true },
-    { $set: { active: false, revokedAt: new Date(), keyHash: hash(crypto.randomBytes(32)) } }
+    { $set: { active: false, revokedAt: new Date(), keyHash: hash(crypto.randomBytes(32)) }, $unset: { fcm: 1 } }
   );
   return result.modifiedCount === 1;
 }

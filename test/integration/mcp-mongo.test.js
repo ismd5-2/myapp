@@ -102,7 +102,7 @@ test(
       const roles = {
         owner: ["mcp.write", "tasks.read", "jobs.read"],
         reader: ["mcp.read"],
-        operator: ["mcp.write", "system.write"],
+        operator: ["secrets.write", "mcp.write", "system.write", "notifications.write"],
         none: []
       };
       const people = {};
@@ -325,6 +325,172 @@ test(
       const ownerSession = await services.auth.verifySession(owner.token);
       await Session.updateOne({ _id: ownerSession.sessionId }, { $set: { revokedAt: new Date() } });
       assert.equal((await call(fourth.access_token, "tools/list")).status, 403);
+      const notify = { name, redirectUri: callback, tool: "notifyvn_send" };
+      const sender = (await register(operator, notify)).payload.data;
+      assert.equal(sender.scope, "mcp.notifyvn.send");
+      const grant = await issue(operator, sender);
+      const receiver = await services.auth.createApiKey(operator.user._id, "Phone", { scopes: ["notifyvn.read"] });
+      const writer = await services.auth.createApiKey(operator.user._id, "Sender", { scopes: ["notifyvn.send"] });
+      const address = base + "/api/core/v1/notifyvn";
+      const payload = { eventId: "report-1", title: "Report", message: "PRIVATE_NOTIFY_TEXT" };
+      const sendApi = (key, body) =>
+        fetch(address, {
+          method: "POST",
+          headers: { "X-API-Key": key, "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        });
+      assert.equal((await sendApi(receiver.key, payload)).status, 403);
+      assert.equal((await sendApi(writer.key, { ...payload, userId: otherId() })).status, 400);
+      const stream = await fetch(address + "/events", {
+        headers: { "X-API-Key": receiver.key },
+        signal: AbortSignal.timeout(10000)
+      });
+      assert.equal(stream.status, 200);
+      const frames = stream.body.pipeThrough(new TextDecoderStream()).getReader();
+      let buffer = "";
+      async function frame() {
+        while (!buffer.includes("\n\n")) {
+          const { value, done } = await frames.read();
+          assert.equal(done, false);
+          buffer += value;
+        }
+        const end = buffer.indexOf("\n\n");
+        const data = JSON.parse(buffer.slice(6, end));
+        buffer = buffer.slice(end + 2);
+        return data.items;
+      }
+      try {
+        await frame();
+        const saved = await sendApi(writer.key, payload);
+        assert.equal(saved.status, 200);
+        const receipt = (await saved.json()).data;
+        assert.deepEqual(Object.keys(receipt), ["id"]);
+        const received = (await frame()).find(row => row.id === receipt.id);
+        assert.equal(received.message, payload.message);
+        assert.equal(received.title, "API · Report");
+        assert.deepEqual(Object.keys(received).sort(), ["at", "id", "message", "title"]);
+        assert.deepEqual((await (await sendApi(writer.key, payload)).json()).data, receipt);
+        assert.equal((await sendApi(writer.key, { ...payload, message: "conflict" })).status, 409);
+        const sendTool = args => call(grant.access_token, "tools/call", { name: notify.tool, arguments: args });
+        const result = (await (await sendTool(payload)).json()).result.structuredContent;
+        assert.deepEqual(Object.keys(result), ["id"]);
+        assert.notEqual(result.id, receipt.id);
+        assert.equal((await frame()).find(row => row.id === result.id).title, "MCP · Report");
+        assert.deepEqual((await (await sendTool(payload)).json()).result.structuredContent, result);
+        const model = require("../../models/Notification");
+        assert.equal(await model.countDocuments({ user: operator.user._id, type: "notifyvn" }), 2);
+        assert.equal(await model.countDocuments({ user: owner.user._id, type: "notifyvn" }), 0);
+        await services.auth.revokeApiKey(operator.user._id, receiver.id);
+        assert.equal((await sendApi(writer.key, { ...payload, eventId: "after-revoke" })).status, 200);
+        assert.equal((await frames.read()).done, true);
+      } finally {
+        await frames.cancel();
+      }
+      const fb = require("../../services/firebaseMessaging");
+      const { Config, Log } = require("../../models/NotifyVnFcm");
+      const { request: manage } = await httpClient(base, operator.token);
+      const root = "/api/admin/core/fcm";
+      assert.equal((await (await httpClient(base, none.token)).request(root)).status, 403);
+      const { privateKey } = require("node:crypto").generateKeyPairSync("rsa", { modulusLength: 2048 });
+      const account = {
+        type: "service_account",
+        project_id: "notify-demo",
+        client_email: "sender@notify-demo.iam.gserviceaccount.com",
+        private_key: privateKey.export({ type: "pkcs8", format: "pem" })
+      };
+      const android = {
+        project_info: { project_id: "notify-demo", project_number: "123456789" },
+        client: [
+          {
+            client_info: {
+              android_client_info: { package_name: "com.ismd5.notifyvn" },
+              mobilesdk_app_id: "1:123456789:android:ab12"
+            },
+            api_key: [{ current_key: "AIza" + "x".repeat(35) }]
+          }
+        ]
+      };
+      const fcmDevice = await services.auth.createApiKey(operator.user._id, "Firebase phone", {
+        scopes: ["notifyvn.read"]
+      });
+      const devToken = secret();
+      const binding = require("node:crypto").randomUUID();
+      const native = (method = "GET", path = "fcm", key = fcmDevice.key, pair = binding) =>
+        fetch(address + "/" + path, {
+          method,
+          headers: { "X-API-Key": key, "X-NotifyVN-Binding": pair, "Content-Type": "application/json" },
+          body: method === "PUT" ? JSON.stringify({ token: devToken, projectId: "notify-demo" }) : undefined
+        });
+      assert.equal((await native("GET", "fcm", writer.key)).status, 403);
+      assert.deepEqual((await (await native()).json()).data, { enabled: false });
+      const config = await manage(root + "/config", "PUT", { android, account, revision: "new" });
+      assert.equal(config.status, 200, config.payload.message);
+      assert.equal(config.payload.data.enabled, false);
+      assert.equal(JSON.stringify(config.payload).includes("PRIVATE KEY"), false);
+      assert.ok((await Config.findById("notifyvn").select("+encrypted")).encrypted.startsWith("v"));
+      const originalSend = fb.send;
+      const calls = [];
+      let result = "accepted";
+      fb.send = async (_cfg, _revision, device) => {
+        calls.push(device);
+        return result;
+      };
+      try {
+        let revision = config.payload.data.revision;
+        assert.equal((await manage(root + "/state", "PUT", { revision, enabled: true })).status, 409);
+        const checked = await manage(root + "/check", "POST", { revision });
+        assert.equal(checked.status, 200);
+        assert.deepEqual(calls, [undefined]);
+        assert.equal((await manage(root + "/state", "PUT", { revision, enabled: true })).status, 409);
+        const enabled = await manage(root + "/state", "PUT", {
+          revision: checked.payload.data.revision,
+          enabled: true
+        });
+        assert.equal(enabled.status, 200);
+        revision = enabled.payload.data.revision;
+        const client = (await (await native()).json()).data;
+        assert.equal(client.client.projectId, "notify-demo");
+        assert.equal(JSON.stringify(client).includes("private_key"), false);
+        assert.equal((await native("PUT")).status, 200);
+        const current = await require("../../models/ApiKey").findById(fcmDevice.id).select("+fcm").lean();
+        assert.equal(require("../../services/secretCrypto").decrypt(current.fcm.encrypted), devToken);
+        const list = (await manage(root + "/devices?page=1&q=phone")).payload.data;
+        assert.equal(list.total, 1);
+        assert.equal(JSON.stringify(list).includes(devToken), false);
+        assert.equal(JSON.stringify(list).includes(current.fcm.encrypted), false);
+        const target = root + "/devices/" + list.items[0].id;
+        assert.equal((await manage(target + "/test", "POST", { revision })).status, 200);
+        assert.equal(calls[1], devToken);
+        assert.equal((await native("GET", "snapshot", fcmDevice.key, require("node:crypto").randomUUID())).status, 409);
+        const snapshot = (await (await native("GET", "snapshot")).json()).data;
+        assert.ok(snapshot.items.some(x => x.title === "Firebase" && !x.message.includes("fcm.")));
+        assert.equal((await manage(target, "PUT", { revision, blocked: true })).status, 200);
+        assert.equal((await native("PUT")).status, 409);
+        assert.equal((await native("GET", "snapshot")).status, 409);
+        assert.equal((await manage(target + "/test", "POST", { revision })).status, 409);
+        assert.equal((await manage(target, "PUT", { revision, blocked: false })).status, 200);
+        result = "network";
+        assert.equal((await sendApi(writer.key, { ...payload, eventId: "push-failure" })).status, 200);
+        await until(async () => await Log.exists({ action: "sync", ok: false }));
+        assert.ok(await Log.exists({ action: "sync", ok: false }));
+        const logs = (await manage(root + "/logs?page=1")).payload.data;
+        assert.ok(logs.items.some(x => x.ok && x.action === "test"));
+        assert.doesNotMatch(JSON.stringify(logs), /PRIVATE_NOTIFY_TEXT|PRIVATE KEY/);
+        assert.equal(JSON.stringify(logs).includes(devToken), false);
+        result = "unregistered";
+        assert.equal((await manage(target + "/test", "POST", { revision })).status, 502);
+        assert.equal((await native("GET", "snapshot")).status, 409);
+        assert.equal((await native("PUT")).status, 200);
+        assert.equal((await native("DELETE")).status, 200);
+        assert.equal((await native("GET", "snapshot")).status, 409);
+        assert.equal((await native("PUT")).status, 200);
+        await services.auth.revokeApiKey(operator.user._id, fcmDevice.id);
+        assert.equal((await native()).status, 401);
+        assert.equal((await manage(root + "/devices?page=1")).payload.data.total, 0);
+        assert.equal((await manage(root + "/state", "PUT", { revision, enabled: false })).status, 200);
+      } finally {
+        fb.send = originalSend;
+      }
       const monitor = (await register(operator, system)).payload.data;
       const health = await issue(operator, monitor);
       const tool = { name: "system_health", arguments: {} };

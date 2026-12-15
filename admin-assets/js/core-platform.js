@@ -131,6 +131,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     ["transfer", App.t("frontend.core_platform.import_export"), "transfer.read"],
     ["trash", App.t("frontend.core_platform.trash"), "trash.read"],
     ["api", App.t("frontend.core_platform.api_management"), "api.read"],
+    ["fcm", App.t("fcm.title"), "secrets.read"],
     ["mcp", App.t("mcp.title"), "mcp.read"],
     ["apiMonitor", App.t("frontend.core_platform.api_monitor"), "api.read"],
     ["webhooks", App.t("frontend.core_platform.webhooks"), "webhooks.read"],
@@ -3261,7 +3262,11 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         own(id, await window.renderDataTransfer(host, vi, has, () => !destroyed && current === "transfer"));
       else if (id === "trash")
         own(id, await window.renderTrash(host, vi, has, () => !destroyed && current === "trash"));
-      else if (id === "mcp") {
+      else if (id === "fcm") {
+        await loadScript("/api/admin/assets/js/fcm.js");
+        const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
+        if (active()) own(id, window.renderFcm(host, active, tableShell));
+      } else if (id === "mcp") {
         await loadScript("/api/admin/assets/js/mcp.js");
         const active = () => !destroyed && current === id && generation === storageGeneration && host.isConnected;
         if (active()) own(id, window.renderMcp(host, active));

@@ -7,6 +7,7 @@ const apiContract = require("../services/apiContract");
 const apiPagination = require("../services/apiPagination");
 const AppError = require("../services/appError");
 const User = require("../models/User");
+const notifyVn = require("../services/notifyVn");
 const router = express.Router();
 const specification = require("../services/coreApiSpec");
 router.get("/", (_req, res) => res.redirect(302, "/open-api"));
@@ -25,6 +26,21 @@ router.patch("/v1/me", scopes.requireScope("profile.write"), async (req, res) =>
   if (!name) throw new AppError(400, "errors.validation");
   res.apiSuccess(await services.auth.updateProfile(req.user._id, { name }));
 });
+router.post("/v1/notifyvn", scopes.requireScope("notifyvn.send"), async (req, res) => {
+  if (!req.is("application/json")) throw new AppError(400, "errors.validation");
+  res.apiSuccess(await notifyVn.send(req.user._id, "API", req.apiKeyId, req.body));
+});
+router.get("/v1/notifyvn/events", scopes.requireScope("notifyvn.read"), notifyVn.events);
+const fcm = require("../services/notifyVnFcm");
+const native = handle => async (req, res) => {
+  res.locals.mcpPrivate = true;
+  res.set("Cache-Control", "private, no-store");
+  res.apiSuccess(await handle(req));
+};
+router.get("/v1/notifyvn/fcm", scopes.requireScope("notifyvn.read"), native(fcm.client));
+router.put("/v1/notifyvn/fcm", scopes.requireScope("notifyvn.read"), native(fcm.register));
+router.delete("/v1/notifyvn/fcm", scopes.requireScope("notifyvn.read"), native(fcm.remove));
+router.get("/v1/notifyvn/snapshot", scopes.requireScope("notifyvn.read"), native(fcm.snapshot));
 router.get("/v1/notifications", scopes.requireScope("notifications.read"), async (req, res) =>
   res.apiSuccess(await services.notification.inbox(req.user._id, req.lang, req.query, req.user))
 );
