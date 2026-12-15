@@ -118,6 +118,7 @@ router.get("/preview", async (req, res) => res.apiSuccess(await preview.settings
 router.get("/changes", async (req, res) => res.apiSuccess(await publisher.changes(owner(req))));
 router.get("/sync-status", async (req, res) => res.apiSuccess(await editor.syncStatus(owner(req))));
 router.get("/file", async (req, res) => res.apiSuccess(await editor.read(owner(req), req.query.path)));
+router.get("/checkpoints", async (req, res) => res.apiSuccess(await editor.checkpoints(owner(req))));
 router.get("/library", async (req, res) => res.apiSuccess(await editor.library(owner(req))));
 router.get("/history", async (req, res) => res.apiSuccess(await editor.history(owner(req), req.query.path)));
 router.get("/version", async (req, res) =>
@@ -181,6 +182,21 @@ for (const action of ["save", "restore"]) {
     if (!logged) throw new AppError(503, "code_editor.audit_failed");
     const operation = action === "save" ? editor.saveSession : editor.restoreSession;
     res.apiSuccess(await operation(owner(req), verifiedDevice(req), req.body || {}));
+  });
+}
+for (const [action, operation] of Object.entries({
+  save: "saveCheckpoint",
+  preview: "previewCheckpoint",
+  drop: "dropCheckpoint"
+})) {
+  router.post("/checkpoints/" + action, async (req, res) => {
+    const logged = await audit.record(req, {
+      action: "code-editor.checkpoints." + action,
+      resource: "code-editor",
+      target: owner(req)
+    });
+    if (!logged) throw new AppError(503, "code_editor.audit_failed");
+    res.apiSuccess(await editor[operation](owner(req), req.body || {}));
   });
 }
 router.get("/batch", async (req, res) => res.apiSuccess(await editor.batchStatus(owner(req), req.query.id)));

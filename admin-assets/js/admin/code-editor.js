@@ -64,6 +64,7 @@
       busy = false,
       directory = "",
       explorer,
+      versions,
       active = null,
       editor,
       monaco,
@@ -678,6 +679,7 @@
       const list = await request(base + "/history?path=" + encodeURIComponent(tab.path));
       if (!alive() || active !== tab) return;
       historyHost.replaceChildren(node("h4", t("history")));
+      versions.history(historyHost, tab, list);
       if (!list.length) historyHost.append(node("p", t("empty"), "text-muted"));
       for (const item of list)
         historyHost.append(
@@ -826,6 +828,7 @@
       if (!result) return;
       closeWorkspaceTabs();
       explorer?.reset();
+      versions?.reset();
       await recovery?.initialize();
       directory = "";
       await refresh();
@@ -1208,7 +1211,7 @@
         scrollBeyondLastLine: false
       });
       await Promise.all(
-        ["tools", "session", "layout", "tree"].map(name =>
+        ["tools", "session", "layout", "tree", "history"].map(name =>
           ctx.loadScript("/api/admin/assets/js/admin/code-editor-" + name + ".js")
         )
       );
@@ -1242,6 +1245,24 @@
         },
         notify
       });
+      versions = window.createCodeEditorHistory({
+        App,
+        node,
+        button,
+        t,
+        request,
+        perform,
+        mutate,
+        changed,
+        active: () => active,
+        alive,
+        base,
+        signal: signal.signal,
+        applyBatch,
+        notify,
+        compare: (...args) => toolsUi?.openComparison(...args)
+      });
+      tree.before(versions.panel);
       recovery = window.createEditorSession({
         explorer,
         currentEditor: () => editor,
@@ -1812,12 +1833,22 @@
     }
     async function reviewBatch(batch, undo = false) {
       const summary = node("div", "", "text-start text-break");
+      const checkpoint = batch.kind === "checkpoint";
+      const generic = batch.kind !== "replace";
       const conflict = !!batch.conflicts?.length;
       if (conflict) {
         summary.dataset.editorConflicts = "1";
         summary.append(node("p", t("batch_conflicts"), "text-warning"));
       } else {
-        summary.append(node("p", t("match_count", { hits: batch.count, files: batch.files.length }), "fw-semibold"));
+        summary.append(
+          node(
+            "p",
+            generic
+              ? t(checkpoint ? "checkpoint_warning" : "review_draft", { count: batch.files.length })
+              : t("match_count", { hits: batch.count, files: batch.files.length }),
+            "fw-semibold"
+          )
+        );
         if (batch.skipped) summary.append(node("p", t("search_skipped", { count: batch.skipped }), "text-muted"));
       }
       const reads = new AbortController();
@@ -1828,7 +1859,20 @@
           const params = new URLSearchParams({ id: batch.id, path: file.path, conflict: conflict ? "1" : "0" });
           showDiffReview(
             summary,
-            file.path + " · " + file.count,
+            file.path +
+              " · " +
+              (generic
+                ? t(
+                    (undo ? file.after : file.before) === null
+                      ? "change_added"
+                      : (undo ? file.before : file.after) === null
+                        ? "change_deleted"
+                        : "change_modified"
+                  ) +
+                  (file.beforeExecutable !== file.afterExecutable
+                    ? " · " + t((undo ? file.beforeExecutable : file.afterExecutable) ? "mode_exec" : "mode_plain")
+                    : "")
+                : file.count),
             () => request(base + "/batch/diff?" + params, { signal: reads.signal }),
             reads,
             disposers
@@ -1836,13 +1880,16 @@
         }
         return (
           await window.Swal.fire({
-            title: t(conflict ? "conflict" : undo ? "batch_undo" : "replace_workspace_preview", {
-              count: batch.files.length
-            }),
+            title: t(
+              conflict ? "conflict" : undo ? "batch_undo" : generic ? "review_draft" : "replace_workspace_preview",
+              {
+                count: batch.files.length
+              }
+            ),
             html: summary,
             showCancelButton: true,
             showConfirmButton: !conflict,
-            confirmButtonText: t(undo ? "batch_undo" : "replace_workspace"),
+            confirmButtonText: t(undo ? "batch_undo" : generic ? "apply_draft" : "replace_workspace"),
             cancelButtonText: t("apply_cancel")
           })
         ).isConfirmed;
@@ -1894,11 +1941,24 @@
     async function refreshBatch(result, undo) {
       if (result.status !== (undo ? "undone" : "committed")) throw new Error(t("conflict"));
       let preserved = false;
-      for (const { path } of result.files) {
+      if (result.kind === "checkpoint") {
+        directory = "";
+        await refresh();
+      }
+      for (const { path, before, after, binary } of result.files) {
         if (!alive()) return;
         const tab = tabs.get(path);
         if (!tab) continue;
-        const file = await request(base + "/file?" + new URLSearchParams({ path }), { signal: signal.signal });
+        if ((undo ? before : after) === null) {
+          if (receiveSource(tab, { removed: true }) === false) preserved = true;
+          continue;
+        }
+        const file = await request(base + "/file?" + new URLSearchParams({ path }), { signal: signal.signal }).catch(
+          error => {
+            if (binary && (error.status === 400 || error.status === 413)) return { binary: true };
+            throw error;
+          }
+        );
         if (!alive()) return;
         if (receiveSource(tab, file) === false) preserved = true;
       }

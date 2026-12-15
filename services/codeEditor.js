@@ -110,6 +110,8 @@ function createService(
     hash,
     fail,
     assertWritable,
+    maxEntries: MAX_ENTRIES,
+    maxUpload: MAX_UPLOAD,
     maxFile: MAX_FILE,
     sourceScope: async owner => [
       usesRepository() ? await require("./ciEconomy").currentSource() : "local",
@@ -139,6 +141,16 @@ function createService(
     maxEntries: MAX_ENTRIES,
     maxTotal: MAX_TOTAL,
     maxUpload: MAX_UPLOAD
+  });
+  const checkpoints = require("./codeEditorCheckpoints")({
+    batches,
+    entries,
+    download,
+    source: verifiedSource,
+    relative,
+    hash,
+    fail,
+    maxTotal: MAX_TOTAL
   });
   async function verifiedSource(_owner, force) {
     if (!usesRepository()) return "local";
@@ -384,6 +396,7 @@ function createService(
     relative(filename);
     if (!/^\d{13}-[a-f0-9]{12}$/.test(id)) fail("invalid_path");
     const bytes = await fs.readFile(path.join(await root(owner), ".history", hash(filename), id));
+    if (bytes.includes(0) || !Buffer.from(bytes.toString("utf8")).equals(bytes)) fail("binary");
     return { path: filename, content: bytes.toString("utf8"), revision: hash(bytes) };
   }
   function usesRepository(source) {
@@ -707,6 +720,7 @@ function createService(
       await batches.clear(dir);
       await sessions.clear(dir);
       await library.clear(dir);
+      await checkpoints.clear(dir);
       // Never remove the lock until the operation finishes; other owners are independent.
       for (const name of await fs.readdir(dir)) {
         if (name === ".lock") continue;
@@ -1211,6 +1225,7 @@ function createService(
     ...batches.api,
     ...sessions.api,
     ...library.api,
+    ...checkpoints.api,
     toolState,
     toolSnapshot,
     toolImport,
