@@ -594,14 +594,10 @@
             action: async () => {
               try {
                 const keep = Math.max(1, Math.min(365, Number(controls.retentionCount.value) || 30));
-                const result = await request("/api/admin/backups/offsite/prune", {
-                  method: "POST",
-                  body: { keep }
-                });
-                if (active()) await remotePager?.reload();
-                notify(
-                  App.t("frontend.admin_operations.remote_retention_pruned") + String(result.data?.removed?.length || 0)
-                );
+                const result = await window.AdminReleaseProgress.reviewPrune({keep,offsite:true,request,active});
+                if(!result || !active()) return;
+                await remotePager?.reload();
+                notify(App.t("frontend.admin_operations.remote_retention_pruned") + String(result.removed.length));
               } catch (error) {
                 notify(error.message, true);
               }

@@ -10,16 +10,7 @@ const id = "updates";
 const sha = /^[a-f0-9]{40}$/;
 const hash = /^[a-f0-9]{64}$/;
 const safeReason = value => (/^[a-z0-9_:-]{1,100}$/.test(value || "") ? value : "");
-const statuses = {
-  no_app_changes: "skipped",
-  up_to_date: "skipped",
-  deployed: "success",
-  rolled_back: "rolled_back",
-  recovery_required: "blocked",
-  post_verification_pending: "blocked",
-  success_unverified: "blocked",
-  scope_blocked: "blocked"
-};
+const { assess } = require("../../releaseAssessment");
 
 function map(run, snapshot) {
   if (
@@ -35,16 +26,12 @@ function map(run, snapshot) {
   )
     return null;
   const completed = run.status === "completed";
-  const status = completed
-    ? statuses[run.outcome] || (run.conclusion === "cancelled" ? "cancelled" : "failed")
-    : run.status === "in_progress"
-      ? "running"
-      : "queued";
+  const {status, activation, coordinator} = assess(run, snapshot);
   const sourceId = run.repositoryId + ":" + run.runId + ":" + run.attempt;
   const hostAt = run.host?.sha === run.sha ? Date.parse(run.host.observedAt) : NaN;
   const observedAt = Math.max(Date.parse(run.updatedAt), Number.isFinite(hostAt) ? hostAt : 0);
   const version = observedAt * 4 + (status === "success" ? 3 : completed ? 2 : 1);
-  const reason = safeReason(run.host?.reason) || safeReason(run.conclusion);
+  const reason = coordinator ? "recovery_coordinator_sync_failed" : safeReason(run.host?.reason) || safeReason(run.conclusion);
   const correlationId = /^[a-f0-9]{24}$/.test(run.correlation || "") ? run.correlation : "";
   const githubActor = /^[a-z0-9][a-z0-9-]{0,38}(?:\[bot\])?$/i.test(run.githubActor || "") ? run.githubActor : "";
   const evidence = run.host?.version === 1 ? run.host : null;
@@ -76,6 +63,8 @@ function map(run, snapshot) {
       runId: run.runId,
       runAttempt: run.attempt,
       sha: run.sha,
+      activation,
+      workflowConclusion: safeReason(run.conclusion),
       dispatchSource: ["admin", "auto", "github"].includes(run.source) ? run.source : "github",
       githubActor,
       baselineSha: sha.test(evidence?.baselineSha || "") ? evidence.baselineSha : null,

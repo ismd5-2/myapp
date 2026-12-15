@@ -249,13 +249,20 @@ function previewPayload(plan, approval = null) {
     scope: plan.scope,
     components: plan.components,
     databaseRestorePolicy: plan.databaseRestorePolicy,
+    dispatchPolicy: plan.dispatchPolicy,
     digest: plan.digest,
     currentSha: plan.current.releaseSha,
     targetSha: plan.target?.release?.releaseSha || "",
     ...(approval && { approval })
   });
 }
-async function plan(id, scope = "full", components = null) {
+function explicitSelection(body){
+  const scope=body?.scope;
+  const components=body?.components??null;
+  if(!scope || (scope==="custom")!==(components!==null)) throw new AppError(400,"errors.validation");
+  return selection(scope,components);
+}
+async function plan(id, scope = "full", components = null, {includeImpact=false}={}) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   const selected = selection(scope, components);
   const info = await backup().inspect(id);
@@ -309,6 +316,8 @@ async function plan(id, scope = "full", components = null) {
     scope: selected.scope,
     components: selected.components,
     availableComponents: ["database", "code", "runtime-files"],
+    dataAt:Number.isFinite(Date.parse(info.createdAt))? new Date(info.createdAt).toISOString():null,
+    dispatchPolicy:selected.database?require("./recoveryDispatch").policy:null,
     databaseRestorePolicy: selected.database ? DATABASE_RESTORE_POLICY : null,
     allowed: !blockers.length,
     blockers,
@@ -325,9 +334,22 @@ async function plan(id, scope = "full", components = null) {
     confirmation: `RESTORE ${id} ${selected.scope.toUpperCase()}`,
     digest: currentDigest
   };
+  if(includeImpact) {
+    if(await require("./recoveryDispatch").held()) {
+      result.allowed=false;
+      blockers.push("dispatch_held");
+    }
+    result.impact=await require("./backupImpact").describe({info,selected,verified,host});
+  }
   result.previewToken = result.allowed ? mac(previewPayload(result)) : null;
   result.requestKey = result.allowed ? crypto.randomBytes(16).toString("hex") : null;
   return result;
+}
+function operatorApproval(plan, actor){
+  if(!plan.allowed) return plan;
+  const expiresAt=Date.now()+15*60*1000;
+  const approval={actor:String(actor),expiresAt,requestKey:plan.requestKey,mode:"long"};
+  return {...plan,expiresAt,previewToken:mac(previewPayload(plan,approval))};
 }
 function prepareApproval(plan, actor, task) {
   if (!plan.allowed) return plan;
@@ -386,14 +408,16 @@ async function enqueue(id, scope, confirmation, actor, preview = null, component
       }
     }
   }
+  if(preview?.requireBound) await require("./recoveryDispatch").assertReleased();
   const result = await plan(id, scope, components);
   const shortConfirmation = confirmation === "YES";
   if (!result.allowed || (!shortConfirmation && confirmation !== result.confirmation))
     throw new AppError(409, "admin.backup_not_restorable");
   const expiresAt = preview?.expiresAt;
-  if (shortConfirmation && (!requestKey || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()))
+  const bound=shortConfirmation || preview?.requireBound;
+  if (bound && (!requestKey || !Number.isSafeInteger(expiresAt) || expiresAt <= Date.now()))
     throw new AppError(409, "admin.backup_preview_changed");
-  const approval = shortConfirmation ? { actor: String(actor), expiresAt, requestKey } : null;
+  const approval = bound ? { actor: String(actor), expiresAt, requestKey,...(!shortConfirmation && {mode:"long"}) } : null;
   if (
     !preview ||
     preview.digest !== result.digest ||
@@ -405,7 +429,9 @@ async function enqueue(id, scope, confirmation, actor, preview = null, component
   if (existing) throw new AppError(409, "admin.backup_busy");
   // A host heartbeat proves configuration, not that preflight/activation will succeed.
   const heartbeat = JSON.parse(await fs.readFile(path.join(root(), "host.json"), "utf8").catch(() => "{}"));
-  if (!heartbeat.at || Date.now() - new Date(heartbeat.at).getTime() > 60000)
+  const age=Date.now()-Date.parse(heartbeat.at);
+  if (!Number.isFinite(age) || age<0 || age>60000 ||
+    (preview?.requireBound && result.dispatchPolicy && heartbeat.dispatchPolicy!==result.dispatchPolicy))
     throw new AppError(409, "admin.backup_host_unavailable");
   const request = previous || {
     version: 1,
@@ -415,6 +441,7 @@ async function enqueue(id, scope, confirmation, actor, preview = null, component
     scope: result.scope,
     components: result.components,
     databaseRestorePolicy: result.databaseRestorePolicy,
+    dispatchPolicy:result.dispatchPolicy,
     digest: result.digest,
     actor: String(actor),
     createdAt: new Date().toISOString(),
@@ -503,7 +530,10 @@ module.exports = {
   verificationReceipt,
   verification,
   canReplaceArchivedBackup,
+  archiveFingerprint,
   selection,
+  explicitSelection,
+  operatorApproval,
   plan,
   prepareApproval,
   enqueue,

@@ -148,5 +148,143 @@
     };
     return { element, output, follow, update };
   }
-  window.AdminReleaseProgress = { createTimeline, createLog, orderedSteps, addToggleLabel };
+  function recoveryOverview({tab, vi, canReadUpdates, canReadBackups, canReadTasks, active, signal}) {
+    const label = (key, vars) => App.t(["recovery_center",key].join("."),vars);
+    const date = value => value ? App.formatDateTime(value,vi ? "vi-VN" : "en-US") : "—";
+    const element = node("section","card border mb-5");
+    element.dataset.recoveryOverview = tab;
+    const body = node("div","card-body p-5");
+    const head = node("div","d-flex flex-wrap align-items-center gap-3 justify-content-between mb-4");
+    const title = node("h3","fs-4 mb-0",label("title"));
+    const link = (text, params) => {
+      const el = node("a","fw-semibold text-break",text);
+      el.href="/admin?"+new URLSearchParams(params);
+      return el;
+    };
+    head.append(title);
+    if (tab==="updates" && canReadBackups) head.append(link(label("backups"),{tab:"backups"}));
+    if (tab==="backups" && canReadUpdates) head.append(link(label("updates"),{tab:"updates"}));
+    const grid = node("div","row g-4");
+    const footer = node("div","mt-4 text-muted fs-8 text-break");
+    const next = node("div","mt-3 fw-semibold text-break");
+    next.setAttribute("role","status");
+    body.append(head,grid,next,footer);
+    element.append(body);
+    let summary,release,production,signature,loading=false,dirty=false,expiry;
+    const connected=()=> App.socket?.connected!==false;
+    function render(){
+      if(!active() || signal.aborted) return;
+      const now=Date.now();
+      const age = now-Date.parse(summary?.checkedAt);
+      const current = connected() && age>=-5000 && age<=90000;
+      const runtime=release?.runtime;
+      const latest=production?.runs?.[0];
+      const issue=summary?.recovery;
+      const stale = !connected() || !!production?.transportError || !!production?.error;
+      const verified = summary?.verified;
+      const key = JSON.stringify([summary,release?.remoteSha,runtime?.deployedSha,latest?.outcome,latest?.attempt,
+        latest?.sha,latest?.runId,latest?.status,current,stale]);
+      if(signature===key) return;
+      signature=key;
+      const cell = (k,v,detail,params) => {
+        const column=node("div","col-12 col-sm-6 col-xl");
+        const content=node("div","bg-light rounded p-4 h-100");
+        content.append(node("div","fs-8 text-muted fw-semibold mb-2",label(k)));
+        const value = v && params ? link(v,params) : node("div","text-gray-900",v || label("unknown"));
+        value.classList.add("d-block","fs-6","fw-bold","text-break");
+        content.append(value,node("div","mt-1 fs-8 text-muted text-break",detail||""));
+        column.append(content);
+        return column;
+      };
+      const cells=[];
+      const sha = summary?.runtime?.sha || runtime?.deployedSha;
+      const version=summary?.runtime?.version;
+      cells.push(cell("runtime",sha?.slice(0,12),version || date(runtime?.verifiedAt)));
+      if(tab==="updates"){
+        cells.push(cell("target",release?.remoteSha?.slice(0,12),date(release?.remoteObservedAt)));
+        if(latest?.runId && latest.attempt)
+          cells.push(cell("attempt","#"+latest.runId+" · "+latest.attempt,latest.sha?.slice(0,12),
+            {tab:"updates",deployRun:latest.runId+"-"+latest.attempt}));
+      }
+      if(canReadBackups){
+        cells.push(cell("latest_local",summary?.latest,"",summary?.latest && {tab:"backups",backupId:summary.latest}),
+          cell("local_checked",verified?.id,date(verified?.checkedAt),verified && {tab:"backups",backupId:verified.id}));
+        if(tab==="backups") cells.push(cell("offsite_checked",summary?.offsite?.id,date(summary?.offsite?.checkedAt)));
+      }
+      grid.replaceChildren(...cells);
+      const message = issue ? (issue.status==="recovery_required"?"rescue":"in_progress")
+        : summary?.dispatchHeld ? "dispatch_held" : stale || (canReadBackups && !current) ? "refresh_needed" :
+        latest?.outcome==="recovery_required" ? "rescue" :
+        latest?.assessment?.coordinator ? (latest.assessment.activation==="verified"?"verified_pending":"unverified_pending") :
+        canReadBackups && summary?.latest && summary.latest!==verified?.id ? "verify_latest" : "";
+      next.classList.toggle("text-warning-emphasis",!!message);
+      next.classList.toggle("d-none",!message);
+      next.replaceChildren();
+      if(message) next.append(document.createTextNode(label(message)+" "));
+      if(summary?.dispatchHeld && canReadTasks) next.append(link(label("task"),{tab:"tasks"}));
+      if(issue) {
+        next.append(link(issue.id,{tab:"backups",recoveryId:issue.id}));
+        if(issue.checkpoint) next.append(" · ",link(label("checkpoint")+" "+issue.checkpoint,{tab:"backups",backupId:issue.checkpoint}));
+      }
+      footer.textContent=canReadBackups ? label("as_of",{date:date(summary?.checkedAt)}) : date(runtime?.verifiedAt);
+      clearTimeout(expiry);
+      if(current) expiry=setTimeout(render,90050-age);
+    }
+    async function refresh(){
+      if(!canReadBackups || !active() || signal.aborted) return;
+      if(loading){dirty=true;return;}
+      loading=true;
+      try{
+        const response=await App.request("/api/admin/backups/overview",{signal});
+        summary=response?.data || response;
+      }catch{summary=null;}
+      finally{
+        loading=false;
+        render();
+        if(dirty){dirty=false;void refresh();}
+      }
+    }
+    function connect(){render();void refresh();}
+    if(canReadBackups) App.socket?.on("backup:changed",refresh);
+    App.socket?.on("connect",connect);
+    App.socket?.on("disconnect",render);
+    signal.addEventListener("abort",()=>{
+      clearTimeout(expiry);
+      App.socket?.off("backup:changed",refresh);
+      App.socket?.off("connect",connect);
+      App.socket?.off("disconnect",render);
+    },{once:true});
+    render();
+    void refresh();
+    return {element,refresh,update(data,snapshot){
+      release=data?.release;
+      production=snapshot;
+      render();
+    }};
+  }
+  async function reviewPrune({keep,offsite=false,request,active}) {
+    if(!Number.isInteger(keep) || keep<1 || keep>365) throw Error(App.t("errors.validation"));
+    if(!active() || !await App.ensureRecentAuth() || !active()) return null;
+    const url=offsite?"/api/admin/backups/offsite/prune":"/api/admin/backups/prune";
+    const issue=async body=>{
+      const result=await request(url,{method:"POST",body});
+      return result?.data || result;
+    };
+    const plan=await issue({keep,preview:true});
+    if(!active()) return null;
+    const label=(key,vars)=>App.t(["recovery_center",key].join("."),vars);
+    const retained = plan.retained.map(row=>row.id+" · "+label("keep_"+row.reason));
+    const text = [
+      label(offsite?"prune_offsite":"prune_local"),
+      label("prune_summary",{count:plan.items.length,size:(plan.bytes/1024**2).toFixed(2),keep}),
+      label("replacement",{id:plan.replacement || label("unknown")}),
+      ...plan.items.map(item=>item.id),
+      ...(retained.length?[label("protected",{count:plan.retainedCount}),...retained]:[]),
+      ...(plan.remaining?[label("remaining",{count:plan.remaining})]:[])
+    ].join("\n");
+    if(!plan.items.length) {await App.alert(text);return null;}
+    if(!await App.confirm(text+"\n"+label("prune_confirm")) || !active()) return null;
+    return issue({keep,approval:plan.approval,expiresAt:plan.expiresAt});
+  }
+  window.AdminReleaseProgress = { createTimeline, createLog, orderedSteps, addToggleLabel, recoveryOverview,reviewPrune };
 })();

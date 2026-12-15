@@ -148,6 +148,7 @@ function validTime(value) {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || ""));
 }
 async function runJob(job, scheduled, request, onStarted, assertCapacity = () => {}) {
+  await require("./recoveryDispatch").assertReleased();
   if (await require("./operationLock").active()) throw new (require("./appError"))(409, "admin.backup_busy");
   const now = new Date();
   const runId = crypto.randomUUID();
@@ -382,7 +383,7 @@ async function tick() {
   if (ticking || stopping) return;
   ticking = true;
   try {
-    if (await require("./operationLock").active()) return;
+    if (await require("./operationLock").active() || await require("./recoveryDispatch").held()) return;
     await recoverExpired();
     if (stopping) return;
     const now = new Date();

@@ -401,6 +401,7 @@ class Production:
         self.old = None
         self.states = None
         self.journal = None
+        self.backup_id = None
         self.editor = None
         self.previous_editor = None
         self.running_sha = None
@@ -662,6 +663,8 @@ class Production:
         require(isinstance(backup, dict) and isinstance(backup.get("id"), str)
                 and bool(backup["id"].strip()) and backup.get("checksummed") is True
                 and backup.get("filesVerified") is True, "verified_backup_required")
+        if re.fullmatch(r"[0-9T.Z-]{10,64}", backup["id"]):
+            self.backup_id = backup["id"]
         directory = STATE / (sha + "-" + uuid.uuid4().hex)
         directory.mkdir(mode=0o700)
         atomic(directory / "compose.before.json", COMPOSE.read_bytes())
@@ -828,6 +831,8 @@ class Production:
                   ("baselineSha", "targetSha", "policyVersion", "analysisHash", "counts", "requiredActions")
                   if key in analysis}
         result.update(deploymentPerformed=performed, repository=self.repository)
+        if performed and getattr(self, "backup_id", None):
+            result["backupId"] = self.backup_id
         if evidence:
             result["runtime"] = evidence
         update_progress(phase, (evidence or {}).get("reason") or analysis.get("reason"), result)

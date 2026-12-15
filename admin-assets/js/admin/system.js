@@ -1034,6 +1034,11 @@
       );
       if (!canWrite && !hasGrant("backups.create")) toolbar.querySelector("button")?.remove();
       panel.append(toolbar);
+      const overview = window.AdminReleaseProgress?.recoveryOverview?.({
+        tab:"backups", vi, canReadUpdates:hasGrant("updates.read"),canReadBackups:true,canReadTasks:hasGrant("tasks.read")||hasGrant("system.read"),active,
+        signal:controller.signal
+      });
+      if (overview) panel.append(overview.element);
       const recoveryHost = node("div");
       panel.append(recoveryHost);
       backupRecoveryCleanup = await window.renderBackupRecovery(recoveryHost, {
@@ -1197,6 +1202,47 @@
       }
 
       if (!active()) return;
+      const centerLabel = (key,vars) => App.t(["recovery_center",key].join("."),vars);
+      const searchForm=node("form","","row g-3 mb-4 align-items-end");
+      searchForm.dataset.backupFilters="";
+      const controls={};
+      function field(key,type){
+        const group=node("div","","col-12 col-sm-6 col-xl");
+        const label=node("label",centerLabel(key),"form-label fw-semibold");
+        const input=node(type==="select"?"select":"input","",type==="select"?"form-select form-select-sm":"form-control form-control-sm");
+        if(type!=="select") input.type=type;
+        input.id="backup-filter-"+key;
+        label.htmlFor=input.id;
+        controls[key]=input;
+        group.append(label,input);
+        searchForm.append(group);
+        return input;
+      }
+      const origin=field("origin","select");
+      for(const key of ["","manual","scheduled","release","recovery","import","other"]){
+        const option=node("option",centerLabel("origin_"+(key||"all")));
+        option.value=key;
+        origin.append(option);
+      }
+      const shaFilter=field("sha","text");
+      shaFilter.pattern="[0-9a-fA-F]{4,40}";
+      shaFilter.maxLength=40;
+      field("since","date");
+      field("until","date");
+      const filterActions=node("div","","col-auto d-flex gap-2");
+      const apply=node("button",centerLabel("filter"),"btn btn-sm btn-light-primary");
+      apply.type="submit";
+      const reset=node("button",centerLabel("reset"),"btn btn-sm btn-light");
+      reset.type="reset";
+      filterActions.append(apply,reset);
+      searchForm.append(filterActions);
+      searchForm.onsubmit=event=>{
+        event.preventDefault();
+        const query=Object.fromEntries(Object.entries(controls).filter(([,input])=>input.value).map(([k,input])=>[k,input.value]));
+        void backupInfinite?.reload(query);
+      };
+      searchForm.onreset=()=>void backupInfinite?.reload({q:""});
+      panel.append(searchForm);
       const body = table([
         App.t("frontend.system.backup_2"),
         words.time,
@@ -1214,6 +1260,23 @@
       );
       refresh.dataset.backupRefresh = "1";
       toolbar.append(refresh);
+      if(hasGrant("backups.delete")) {
+        const prune=button(centerLabel("prune_local"),async ()=>{
+          if(prune.disabled || !active()) return;
+          prune.disabled=true;
+          try{
+            const text=await App.prompt(centerLabel("prune_keep"),"14");
+            if(text===null || !active()) return;
+            const result=await window.AdminReleaseProgress.reviewPrune({keep:Number(text),request,active});
+            if(!result || !active()) return;
+            App.toast(centerLabel("pruned",{count:result.removed.length}));
+            await backups();
+          }catch(error){if(active())App.toast(error.message,true);}
+          finally{prune.disabled=false;}
+        },"btn btn-sm btn-light-warning");
+        prune.dataset.backupPrune="";
+        toolbar.append(prune);
+      }
       const trashNotice = node("div", "", "d-flex flex-wrap align-items-center gap-2");
       panel.append(trashNotice);
       const canRestoreTrash = hasGrant("backups.restore") && hasGrant("trash.write");
@@ -1437,6 +1500,21 @@
             ),
             node("div", item.reason || item.id, "text-muted fs-8 text-break")
           );
+          if(item.origin) {
+            const detail=node("div","","d-flex flex-wrap gap-2 align-items-center mt-2");
+            detail.append(node("span",centerLabel("origin_"+item.origin),"badge badge-light-primary"));
+            if(item.releaseSha) {
+              const sha=node("span",item.releaseSha.slice(0,12),"font-monospace text-muted fs-8");
+              sha.title=item.releaseSha;
+              detail.append(sha);
+            }
+            const proof=item.evidence;
+            const checked=proof?.recoveryReady && proof.isolated;
+            const status=node("span",centerLabel(checked?"checked":proof?"changed":"unknown"),"badge "+(checked?"badge-light-success":"badge-light-warning"));
+            detail.append(status);
+            identity.append(detail);
+            if(proof?.checkedAt) identity.append(node("div",formatted(proof.checkedAt)+(proof.credentials && checked?" · "+centerLabel("decrypt_ok"):""),"text-muted fs-8 mt-1 text-break"));
+          }
           const archiveBlock = item.archiveBlock;
           if (archiveBlock) {
             const protection = node("div", archiveLabels[archiveBlock.reason], "text-muted fs-8");
@@ -1628,6 +1706,7 @@
         isActive: active,
         fetchPage: ({ page, cursor, limit, query: filters, signal, numbered }) => {
           const query = new URLSearchParams({ limit, q: filters.q || "", trashAvailability: "1" });
+          for (const key of Object.keys(controls)) if(filters[key]) query.set(key,filters[key]);
           if (numbered) query.set("page", page);
           else if (cursor) query.set("cursor", cursor);
           return read("/api/admin/backups?" + query, { signal });
@@ -2430,6 +2509,8 @@
           if (!ctx.isActive("updates")) return;
           updatesCleanup = window.renderSystemUpdates(panel, vi, {
             canWrite: hasGrant("updates.write"),
+            canReadTasks:hasGrant("tasks.read") || hasGrant("system.read"),
+            canReadBackups:hasGrant("backups.read"),
             canManageSecrets: hasGrant("secrets.write"),
             canReadLogs: hasGrant("system.read")
           });

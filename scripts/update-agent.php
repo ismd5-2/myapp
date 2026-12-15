@@ -349,6 +349,7 @@ function snapshot(bool $force = false): array
         'fullCi' => systemCiStatus($current['sha']),
         ...$candidate,
         'behind' => $behind,
+        'impact' => updateImpact($current['sha'], $latest['sha']),
         'changes' => $current['sha'] !== $latest['sha'] && $canFastForward
             ? logRange($current['sha'] . '..' . $latest['sha'], 30)
             : [],
@@ -395,6 +396,40 @@ function startJob(string $action, string $target): array
 function awsUpdateHost(): bool
 {
     return explode('.', gethostname() ?: '')[0] === 'ip-172-31-31-107';
+}
+
+// Read only immutable Git objects. Return aggregate counts and the same
+// migration checksums that the AWS cutover will verify under the host lock.
+function updateImpact(string $baseline, string $target, bool $manifest = false): ?array
+{
+    if (!releaseScopeSha($baseline) || !releaseScopeSha($target)) return null;
+    [$code, $files] = releaseScopeGit(APP_DIR,
+        ['diff', '--no-ext-diff', '--no-renames', '--name-only', '-z', $baseline, $target, '--']);
+    if ($code !== 0) return null;
+    $counts = ['source' => 0, 'migration' => 0, 'configuration' => 0, 'image' => 0];
+    foreach (explode("\0", $files) as $name) {
+        if ($name === '') continue;
+        $category = match (true) {
+            str_starts_with($name, 'migrations/') => 'migration',
+            preg_match('~^(Dockerfile|\.dockerignore|docker-compose|deploy/)~', $name) === 1 => 'image',
+            preg_match('~^(config/|\.env\.example|package(-lock)?\.json$)~', $name) === 1 => 'configuration',
+            default => 'source',
+        };
+        $counts[$category]++;
+    }
+    $result = ['baselineSha' => $baseline, 'targetSha' => $target, 'counts' => $counts];
+    if (!$manifest) return $result;
+    [$code, $tree] = releaseScopeGit(APP_DIR, ['ls-tree', '-r', '-z', $target, '--', 'migrations']);
+    if ($code !== 0) return null;
+    $rows = [];
+    foreach (explode("\0", $tree) as $entry) {
+        if (!preg_match('~^\d{6} blob ([a-f0-9]{40})\tmigrations/(?:[^/]+/)*(\d{8}[_-][a-zA-Z0-9_-]+)\.js$~D', $entry, $match)) continue;
+        if (count($rows) >= 512) return null;
+        [$code, $blob] = releaseScopeGit(APP_DIR, ['cat-file', 'blob', $match[1]]);
+        if ($code !== 0) return null;
+        $rows[] = $match[2] . ' ' . hash('sha256', $blob);
+    }
+    return $result + ['migrations' => implode("\n", $rows)];
 }
 
 function rollbackContext(string $target): array
@@ -1039,9 +1074,10 @@ try {
     }
     if (preg_match('/^rollback-check ([0-9a-f]{40})$/D', $command, $match)) {
         $target = ensureTarget($match[1]);
-        if (awsUpdateHost()) rollbackContext($target);
+        if (awsUpdateHost()) $baseline = rollbackContext($target)['baselineSha'];
         elseif (!releaseCiStatus($target)['verified']) throw new RuntimeException('target_ci_not_passed');
-        outputJson(['eligible' => true, 'target' => $target]);
+        else $baseline = git(['rev-parse', 'HEAD']);
+        outputJson(['eligible' => true, 'target' => $target, 'impact' => updateImpact($baseline, $target, true)]);
     }
     throw new RuntimeException('command_not_allowed');
 } catch (Throwable $error) {

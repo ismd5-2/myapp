@@ -164,6 +164,7 @@ async function set(key, value, type = "string", description = "", isPublic = fal
   const normalizedValue = credentials.keys.has(normalizedKey)
     ? credentials.encode(normalizeValue(value, type))
     : normalizeValue(value, type);
+  if(normalizedKey==="maintenance" && normalizedValue!==true) await require("./recoveryDispatch").assertReleased();
   const config = await Config.findOneAndUpdate(
     { key: normalizedKey },
     { $set: { value: normalizedValue, type, description, public: Boolean(isPublic) }, $inc: { revision: 1 } },
@@ -193,6 +194,7 @@ async function setMany(entries = [], tx = null) {
     });
   }
   if (!normalized.length) return [];
+  if(normalized.some(item=>item.key==="maintenance" && item.value!==true)) await require("./recoveryDispatch").assertReleased();
   await Config.bulkWrite(
     normalized.map(item => ({
       updateOne: {
@@ -219,6 +221,7 @@ async function setMany(entries = [], tx = null) {
 }
 
 async function remove(key) {
+  if(normalizeKey(key)==="maintenance") await require("./recoveryDispatch").assertReleased();
   const result = await Config.deleteOne({ key: normalizeKey(key) });
   await refresh();
   notifyCredentials([normalizeKey(key)]);

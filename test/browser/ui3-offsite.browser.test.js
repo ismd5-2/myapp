@@ -73,7 +73,7 @@ test(
             return;
           }
           if (req.method === "HEAD") {
-            res.writeHead(200).end();
+            res.writeHead(200,{"Content-Length":17,ETag:'"fixture"'}).end();
             return;
           }
           if (req.method === "DELETE") {
@@ -98,7 +98,7 @@ test(
                 item =>
                   "<Contents><Key>ui3/" +
                   item.id +
-                  ".qit.enc</Key><Size>17</Size><LastModified>" +
+                  ".qit.enc</Key><Size>17</Size><ETag>&quot;fixture&quot;</ETag><LastModified>" +
                   item.at.toISOString() +
                   "</LastModified></Contents>"
               )
@@ -329,6 +329,11 @@ test(
       await page.$eval("#offsite-retentionCount", el => {
         el.value = "2";
       });
+      const provider = require("../../services/backupR2Trash");
+      globalThis.configs = Object.freeze({...globalThis.configs,backup_offsite_last_verification:{
+        success:true,source:"offsite",scope:"isolated-data-files-credentials",recoveryReady:true,
+        id:records.at(-1).id,remoteEvidence:{scope:provider.scope(offsite.settings()),identity:provider.identity({ContentLength:17,ETag:'"fixture"'})}
+      }});
       await action(page, "frontend.admin_operations.prune_remote_retention");
       await until(() => records.length === 2);
       await page.waitForFunction(() => document.querySelectorAll("[data-offsite-item]").length === 2);

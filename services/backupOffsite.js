@@ -246,6 +246,7 @@ async function listWithClient(s3, current = settings()) {
           id,
           bytes: item.Size,
           at: item.LastModified,
+          ...(item.ETag && {etag:item.ETag}),
           ...(current.provider === "cloudflare-r2" ? { trashScope: r2Trash.scope(current) } : {})
         });
     }
@@ -332,13 +333,13 @@ async function page({ limit = 10, cursor, q = "", signal } = {}) {
   }
 }
 
-async function removeUnlocked(id, s3 = null, current = settings({ secrets: true })) {
+async function removeUnlocked(id, s3 = null, current = settings({ secrets: true }), ifMatch=null) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   const own = !s3;
   const remote = s3 || client(current);
   try {
     await r2Trash.assertActive(remote, current, id);
-    await remote.send(new DeleteObjectCommand({ Bucket: current.bucket, Key: current.prefix + id + ".qit.enc" }), {
+    await remote.send(new DeleteObjectCommand({ Bucket: current.bucket, Key: current.prefix + id + ".qit.enc", ...(ifMatch?{IfMatch:ifMatch}:{}) }), {
       abortSignal: AbortSignal.timeout(30000)
     });
     return true;
@@ -347,27 +348,63 @@ async function removeUnlocked(id, s3 = null, current = settings({ secrets: true 
   }
 }
 
+async function offsitePlan(s3,current,items,keep) {
+  const control=require("./backupControl");
+  const scope=r2Trash.scope(current);
+  const verified=config.get("backup_offsite_last_verification",null);
+  const protectedIds=await control.protectedBackupIds();
+  const index=items.findIndex(item=>item.id===verified?.id);
+  let replacement=null,proof=null;
+  if(index>=0 && verified.success===true && verified.recoveryReady===true &&
+    verified.source==="offsite" && verified.scope==="isolated-data-files-credentials" &&
+    verified.remoteEvidence?.scope===scope && verified.remoteEvidence.identity &&
+    await r2Trash.headIdentity(s3,current,verified.id)===verified.remoteEvidence.identity){
+    replacement=verified.id;
+    proof=verified.remoteEvidence.identity;
+  }
+  const candidates=[],retained=[];
+  for(const [i,item] of items.entries()){
+    if(i<keep) continue;
+    const reason=protectedIds.has(item.id)?"recoveryJob":item.id===verified?.id?"verified":
+      !replacement || i<=index || item.id>=replacement || !item.etag || !Number.isSafeInteger(item.bytes) || item.bytes<1?"verification":null;
+    if(reason) retained.push({id:item.id,reason});
+    else candidates.push({...item,identity:r2Trash.identity({ETag:item.etag,ContentLength:item.bytes})});
+  }
+  return {candidates,retained,replacement,proof,scope};
+}
+
 async function pruneUnlocked(
   keep = settings().retentionCount,
   current = settings({ secrets: true }),
-  assertLease = () => {}
+  assertLease = () => {},
+  approve = null
 ) {
   const safeKeep = safeRetention(keep);
   const s3 = client(current);
   try {
     const items = await listWithClient(s3, current);
+    const plan=await offsitePlan(s3,current,items,safeKeep);
+    if(approve){
+      const preview=await approve(plan);
+      if(preview) return preview;
+    }
     const removed = [];
-    for (const item of items.slice(safeKeep)) {
-      if (current.provider === "cloudflare-r2") {
-        const verified = config.get("backup_offsite_last_verification", null);
-        if (verified?.success && verified.id === item.id) continue;
-      }
+    for (const item of plan.candidates.slice(0,approve?require("./backupRetentionPlan").batch:undefined)) {
       assertLease();
-      await removeUnlocked(item.id, s3, current);
+      const verified=config.get("backup_offsite_last_verification",null);
+      if(verified?.id!==plan.replacement || verified.success!==true ||
+        verified.remoteEvidence?.identity!==plan.proof || verified.remoteEvidence.scope!==plan.scope ||
+        plan.scope!==r2Trash.scope(settings()) ||
+        await require("./backupControl").protectedBackup(item.id) ||
+        await r2Trash.headIdentity(s3,current,item.id)!==item.identity ||
+        await r2Trash.headIdentity(s3,current,plan.replacement)!==plan.proof)
+        throw new AppError(409,"recovery_center.prune_changed");
+      assertLease();
+      await removeUnlocked(item.id, s3, current,item.etag);
       removed.push(item.id);
     }
     if (removed.length) logger.info("backup.offsite_pruned", { count: removed.length, keep: safeKeep });
-    return { keep: safeKeep, removed };
+    return { keep: safeKeep, removed,retained:plan.retained,replacement:plan.replacement };
   } finally {
     s3.destroy();
   }
@@ -492,7 +529,7 @@ async function withOffsiteArchive(id, work, { requireR2Provider = false } = {}) 
     } else await pipeline(result.Body, fsSync.createWriteStream(encrypted, { flags: "wx" }));
     await decrypt(encrypted, archive);
     const remoteEvidence =
-      destination.provider === "cloudflare-r2"
+      destination.provider === "cloudflare-r2" || (result.ETag && Number.isSafeInteger(result.ContentLength))
         ? { scope: r2Trash.scope(destination), identity: r2Trash.identity(result) }
         : null;
     return await work(archive, stage, remoteEvidence);
@@ -557,7 +594,7 @@ async function verify(id) {
   );
 }
 
-const prune = keep => operationLock.run("offsite-prune", () => pruneUnlocked(keep));
+const prune = keep => operationLock.run("offsite-prune", lease => pruneUnlocked(keep,undefined,lease.assert));
 const remove = id =>
   operationLock.run("offsite-delete", () => {
     const current = settings({ secrets: true });

@@ -73,10 +73,11 @@ test("Legacy offsite list and retention still use all provider pages and newest-
       removed.push(command.input.Key);
       return {};
     }
+    if(command.constructor.name==="HeadObjectCommand") return {ContentLength:17,ETag:'"fixture"'};
     const number = command.input.ContinuationToken ? 2 : 1;
     return {
       Contents: [
-        { Key: "ui3/2026-10-2" + number + "T00-00-00-000Z.qit.enc", LastModified: new Date("2026-10-2" + number) }
+        { Key: "ui3/2026-10-2" + number + "T00-00-00-000Z.qit.enc", LastModified: new Date("2026-10-2" + number), Size:17,ETag:'"fixture"' }
       ],
       NextContinuationToken: number === 1 ? "next" : undefined
     };
@@ -85,6 +86,11 @@ test("Legacy offsite list and retention still use all provider pages and newest-
     (await offsite.list()).map(item => item.id),
     ["2026-10-22T00-00-00-000Z", "2026-10-21T00-00-00-000Z"]
   );
+  assert.deepEqual((await offsite.pruneUnlocked(1)).removed, [],"no eligible replacement");
+  const remote=require("../../services/backupR2Trash");
+  globalThis.configs.backup_offsite_last_verification={success:true,source:"offsite",recoveryReady:true,
+    scope:"isolated-data-files-credentials",id:"2026-10-22T00-00-00-000Z",
+    remoteEvidence:{scope:remote.scope(offsite.settings()),identity:remote.identity({ContentLength:17,ETag:'"fixture"'})}};
   assert.deepEqual((await offsite.pruneUnlocked(1)).removed, ["2026-10-21T00-00-00-000Z"]);
   assert.deepEqual(removed, ["ui3/2026-10-21T00-00-00-000Z.qit.enc"]);
 });

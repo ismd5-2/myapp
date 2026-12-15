@@ -136,7 +136,7 @@ function changed(row) {
   require("./realtime").emitLocalUser(String(row.actor), "repair:dispatch", { id: String(row._id) });
 }
 async function work() {
-  if (stopping || Dispatch.db.readyState !== 1) return;
+  if (stopping || Dispatch.db.readyState !== 1 || await require("./recoveryDispatch").held()) return;
   const target = localId(),
     now = new Date();
   await Dispatch.updateMany(

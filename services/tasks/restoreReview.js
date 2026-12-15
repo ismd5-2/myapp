@@ -10,7 +10,7 @@ const required = ["core-job", "cron-run"];
 async function notice() {
   return TaskCenterSettings.collection.findOne(
     { _id: id },
-    { projection: { lastAttemptAt: 1, reviewedFor: 1, reviewedAt: 1 } }
+    { projection: { lastAttemptAt: 1, reviewedFor: 1, reviewedAt: 1, dispatchPolicy:1, dispatchState:1,dispatchId:1 } }
   );
 }
 
@@ -63,7 +63,7 @@ async function acknowledge(req) {
     if (!recorded) throw new AppError(503, "errors.service_unavailable");
     guard.assertLease();
     const update = await TaskCenterSettings.collection.updateOne(
-      { _id: id, lastAttemptAt: marker.lastAttemptAt, reviewedFor: { $ne: marker.lastAttemptAt } },
+      { _id: id,...(marker.dispatchId && {dispatchId:marker.dispatchId}), lastAttemptAt: marker.lastAttemptAt, reviewedFor: { $ne: marker.lastAttemptAt } },
       { $set: { reviewedAt: new Date(), reviewedFor: marker.lastAttemptAt, reviewedBy: String(req.user._id) } }
     );
     if (update.matchedCount !== 1) throw new AppError(409, "errors.validation");

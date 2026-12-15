@@ -574,15 +574,16 @@ router.get("/backups/recovery/:jobId/diagnostics", async (req, res) => {
   const control = require("../services/backupControl");
   return res.apiSuccess(await control.diagnostics(req.params.jobId));
 });
-router.post("/backups/:id/plan", async (req, res) =>
-  res.apiSuccess(
-    await require("../services/backupControl").plan(
-      req.params.id,
-      req.body.scope || "full",
-      req.body.components ?? null
-    )
-  )
-);
+async function restorePreview(req){
+  const control=require("../services/backupControl");
+  const selected=control.explicitSelection(req.body);
+  return control.plan(req.params.id,selected.scope,selected.components,{includeImpact:true});
+}
+router.post("/backups/:id/plan", async (req,res)=>{
+  const plan=await restorePreview(req);
+  res.set("Cache-Control","private, no-store");
+  return res.apiSuccess(require("../services/backupControl").operatorApproval(plan,req.user._id));
+});
 router.post("/backups/:id/prepare", async (req, res) =>
   res.apiSuccess(await require("../services/backupPreparation").start(req), 202)
 );
@@ -609,23 +610,16 @@ router.post("/backups/source-resolve", recentAuth, async (req, res) => {
   });
   return res.apiSuccess(result);
 });
-// BK15: version diff preview between the current release and a restore target.
-// Uses the coordinator's migration manifest and a git diff summary.
+// This read-only preview cannot authorize a recovery.
 router.post("/backups/:id/diff", async (req, res) => {
-  const diff = require("../services/backupVersionDiff");
-  const backup = require("../services/backup");
-  const info = await backup.inspect(req.params.id);
-  const target = info.recovery?.application?.release?.releaseSha || "";
-  const current = require("../services/releaseIdentity").current().releaseSha;
-  // The actual git diff is computed by the host coordinator; this endpoint
-  // returns the structured summary contract and the migration comparison when
-  // both manifests are available. Operators use this for restore confirmation.
+  const plan=await restorePreview(req);
+  const target=plan.target?.release?.releaseSha || "";
+  res.set("Cache-Control","private, no-store");
   return res.apiSuccess({
-    backupId: req.params.id,
-    current,
-    target,
-    targetAvailable: /^[a-f0-9]{40}$/.test(target),
-    note: "Full file diff is computed by the host coordinator during preflight; this preview reports the migration comparison and restore impact categories."
+    backupId:plan.backupId,scope:plan.scope,components:plan.components,
+    current:plan.current.releaseSha, target,targetAvailable:/^[a-f0-9]{40}$/.test(target),
+    dataAt:plan.dataAt,impact:plan.impact,host:plan.host,capacity:plan.capacity,
+    blockers:plan.blockers,allowed:plan.allowed
   });
 });
 router.post("/backups/:id/recover", recentAuth, async (req, res) => {
@@ -636,6 +630,7 @@ router.post("/backups/:id/recover", recentAuth, async (req, res) => {
     !/^[a-f0-9]{64}$/.test(req.body.previewToken || "")
   )
     throw new AppError(400, "errors.validation");
+  const selected=control.explicitSelection(req.body);
   // Serialize enqueues across processes; never replay an unknown destructive request.
   const result = await require("../services/operationLock").run("recovery-enqueue", async () => {
     const record = { resource: "backup", target: req.params.id };
@@ -646,13 +641,14 @@ router.post("/backups/:id/recover", recentAuth, async (req, res) => {
     );
     const job = await control.enqueue(
       req.params.id,
-      req.body.scope || "full",
+      selected.scope,
       req.body.confirmation,
       req.user._id,
       {
         digest: req.body.digest,
         currentSha: req.body.currentSha,
         token: req.body.previewToken,
+        requireBound:true,
         requestKey: req.body.requestKey,
         expiresAt: req.body.expiresAt
       },
@@ -668,6 +664,10 @@ router.post("/backups/:id/recover", recentAuth, async (req, res) => {
   return res.apiSuccess(result, 202);
 });
 
+router.get("/backups/overview", async (req,res) => {
+  res.set("Cache-Control","private, no-store");
+  return res.apiSuccess(await require("../services/recoveryOverview").overview());
+});
 router.get("/backups/disaster-recovery/status", async (req, res) =>
   res.apiSuccess(await services.disasterRecovery.status())
 );
@@ -823,10 +823,11 @@ router.get("/backups/offsite/list", async (req, res) => {
     res.off("close", onClose);
   }
 });
-router.post("/backups/offsite/prune", async (req, res) => {
+router.post("/backups/offsite/prune", recentAuth, async (req, res) => {
   const keep = validation.integer(req.body.keep, { min: 1, max: 365, fallback: null });
   if (!keep) throw new AppError(400, "errors.validation");
-  const result = await services.backupOffsite.prune(keep);
+  const result = await require("../services/backupRetentionPlan").execute(req,"offsite",keep);
+  if(req.body.preview===true) return res.apiSuccess(result);
   await services.audit.record(req, {
     action: "backup.offsite_prune",
     resource: "backup",
@@ -915,7 +916,8 @@ router.get("/backups", async (req, res) => {
     throw new AppError(400, "errors.validation");
   const offset = tablePresentation.offset(req.query, limit);
   const pattern = tablePresentation.pattern(req.query.q);
-  const result = await services.backup.page({ limit, cursor, offset, pattern });
+  const filters=["origin","sha","since","until"].some(key=>req.query[key]!==undefined) ? req.query : null;
+  const result = await services.backup.page({ limit, cursor, offset, pattern, ...(filters && {filters}) });
   if (req.query.trashAvailability === "1")
     result.items = await require("../services/backupTrash").archiveAvailability(req, result.items);
   return res.apiSuccess(result);
@@ -982,10 +984,12 @@ router.post("/backups", async (req, res) => {
     throw uncertain;
   }
 });
-router.post("/backups/prune", async (req, res) => {
+router.post("/backups/prune", recentAuth, async (req, res) => {
   const keep = validation.integer(req.body.keep, { min: 1, max: 365, fallback: null });
   if (!keep) throw new AppError(400, "errors.validation");
-  const { removed, retained, replacement } = await services.backup.pruneDetails(keep);
+  const result = await require("../services/backupRetentionPlan").execute(req,"local",keep);
+  if(req.body.preview===true) return res.apiSuccess(result);
+  const { removed,retained,replacement }=result;
   await services.audit.record(req, {
     action: "backup.prune",
     resource: "backup",
@@ -1387,6 +1391,9 @@ router.get("/system/tasks/summary", async (req, res) =>
 );
 router.post("/system/tasks/restore-review", recentAuth, async (req, res) =>
   res.apiSuccess(await require("../services/tasks/restoreReview").acknowledge(req))
+);
+router.post("/system/tasks/restore-resume", recentAuth,async(req,res)=>
+  res.apiSuccess(await require("../services/recoveryDispatch").resume(req))
 );
 router.get("/system/tasks/list", async (req, res) =>
   res.apiSuccess(await services.tasks.readModel.list({ user: req.user, query: req.query }))
@@ -2124,6 +2131,8 @@ router.post(
     const commit = validation.text(req.body?.commit, { min: 40, max: 40 });
     if (!commit || !/^[0-9a-f]{40}$/i.test(commit) || req.body?.confirm !== "ROLLBACK")
       throw new AppError(400, "errors.validation");
+    if(req.body.baselineSha!==undefined && (!/^[0-9a-f]{40}$/.test(req.body.baselineSha) || req.body.baselineSha!==releaseIdentity.current().releaseSha))
+      throw new AppError(409,"update_management.reasons.rollback_context_changed");
     const confirmed = await services.audit.record(req, {
       action: "system.rollback_confirmed",
       resource: "system",

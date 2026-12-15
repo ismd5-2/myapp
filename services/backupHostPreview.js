@@ -128,7 +128,13 @@ async function plan({
   if (image === "unsupported") blockers.push("recovery_target_protocol_unsupported");
   if (disk === "insufficient") blockers.push("recovery_host_space_insufficient");
   if (failureStates.has(migration)) blockers.push(migration);
-  return { coordinator: "observed", image, migration, disk, checkedAt: preview.at, blockers };
+  const fields=["source","migration","configuration","image"];
+  const changes=fields.every(key=>nonnegative(target?.changes?.[key])) ?
+    Object.fromEntries(fields.map(key=>[key,target.changes[key]])):null;
+  const migrations=currentFiles && targetFiles ?
+    require("./backupVersionDiff").compareMigrations(currentFiles,targetFiles):null;
+  return { coordinator: "observed", image, migration, disk, checkedAt: preview.at, blockers,
+    ...(changes && {changes}), ...(migrations && {migrations}) };
 }
 
 module.exports = { plan, parseManifest, compare };

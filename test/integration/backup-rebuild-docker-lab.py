@@ -93,7 +93,7 @@ def lab_job_diagnostic(state, diagnostic):
 
 def lab_command_diagnostic(args, cause):
     """Classify a disposable failure without publishing arguments, data or secrets."""
-    actions = {"protocol", "inspect", "verify-snapshot", "checkpoint", "verify-checkpoint",
+    actions = {"protocol", "dispatch-policy", "inspect", "verify-snapshot", "checkpoint", "verify-checkpoint",
                "maintenance", "apply", "rollback", "verified-data"}
     codes = {"recovery_action_failed", "checkpoint_invalid", "recovery_checkpoint_snapshot_required",
              "recovery_snapshot_required", "recovery_verification_failed", "recovery_preflight_blocked",

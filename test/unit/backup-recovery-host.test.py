@@ -366,7 +366,7 @@ class PreviewBinding(unittest.TestCase):
         current, target = "c" * 40, "b" * 40
         request = {"createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                    "currentSha": current, "targetSha": target, "scope": "full", "backupId": "backup", "digest": "f" * 64,
-                   "databaseRestorePolicy": "preserve-live-task-center-v1"}
+                   "databaseRestorePolicy": "preserve-live-task-center-v1", "dispatchPolicy": "review-before-dispatch-v1"}
         driver.volume = lambda *args: {"status": "queued"}
         driver.preflight_tool_image = lambda: events.append("repair")
         driver.ensure_tool_protocol = lambda job: events.append("protocol")
@@ -376,7 +376,7 @@ class PreviewBinding(unittest.TestCase):
             if action == "verify-snapshot": return {"verified": True}
             return {"request": request, "envelope": {"signed": True},
                     "plan": {"backupId": "backup", "scope": "full", "digest": "f" * 64,
-                    "databaseRestorePolicy": "preserve-live-task-center-v1",
+                    "databaseRestorePolicy": "preserve-live-task-center-v1", "dispatchPolicy": "review-before-dispatch-v1",
                     "target": {"release": {"releaseSha": target}}, "sourceArchiveSha256": "a" * 64,
                     "provenanceTrusted": True, "verification": {"result": {"sourceArchive": {"sha256": "d" * 64}}}}}
         driver.tools = inspect
@@ -427,7 +427,7 @@ class PreviewBinding(unittest.TestCase):
     def test_database_request_must_bind_the_reviewed_task_center_policy(self):
         r = host.module()
         current, policy = "c" * 40, "preserve-live-task-center-v1"
-        for approved, planned in ((None, policy), ("old", policy), (policy, None), (policy, "old")):
+        for approved, planned in ((None, policy), ("old", policy), (policy, None), (policy, "old"), (policy, policy)):
             with self.subTest(approved=approved, planned=planned):
                 driver = object.__new__(host.Driver)
                 driver.release = r
@@ -440,6 +440,8 @@ class PreviewBinding(unittest.TestCase):
                            "backupId": "backup", "digest": "f" * 64, "databaseRestorePolicy": approved}
                 plan = {"backupId": "backup", "scope": "database", "components": None, "digest": "f" * 64,
                         "databaseRestorePolicy": planned, "target": {"release": {"releaseSha": current}}}
+                if approved != planned:
+                    request["dispatchPolicy"] = plan["dispatchPolicy"] = "review-before-dispatch-v1"
                 driver.tools = lambda *args: {"request": request, "plan": plan}
                 driver.runtime = SimpleNamespace(git=lambda *args: current,
                     preflight=mock.Mock(side_effect=AssertionError("must not preflight")))
@@ -522,6 +524,37 @@ class PreviewBinding(unittest.TestCase):
             driver.push_recovery_image.assert_called_once()
 
 class ScopeAndMigration(unittest.TestCase):
+    def test_dispatch_policy_is_required_on_target_and_fallback(self):
+        driver = object.__new__(host.Driver)
+        valid = {"dispatchPolicy": "review-before-dispatch-v1"}
+        driver.tools = mock.Mock(return_value=valid)
+        driver.application_protocol = mock.Mock(return_value=valid)
+        driver.ensure_dispatch_policy("job", "current", "current")
+        driver.application_protocol.assert_called_once_with("current", action="dispatch-policy")
+        for answers in [[{}, valid], [valid, {}]]:
+            driver.application_protocol.side_effect = answers
+            with self.assertRaisesRegex(RuntimeError, "recovery_target_protocol_unsupported"):
+                driver.ensure_dispatch_policy("job", "target", "fallback")
+        driver.tools.return_value = {}
+        driver.application_protocol.reset_mock()
+        with self.assertRaisesRegex(RuntimeError, "recovery_target_protocol_unsupported"):
+            driver.ensure_dispatch_policy("job", "target")
+        driver.application_protocol.assert_not_called()
+
+    def test_git_changes_are_counts_for_exact_revisions_only(self):
+        driver = object.__new__(host.Driver)
+        driver.release = SimpleNamespace(APP=Path("/source"), SHA=__import__("re").compile("[a-f0-9]{40}"))
+        driver.runtime = mock.Mock()
+        driver.runtime.command.return_value = b"app.js\0Dockerfile\0deploy/config\0migrations/id.js\0"
+        a, b = "a"*40, "b"*40
+        self.assertEqual(driver.release_changes(a, b),
+                         {"source": 1, "configuration": 1, "migration": 1, "image": 1})
+        self.assertIsNone(driver.release_changes("main", b))
+        self.assertEqual(driver.release_changes(a, a)["source"], 0)
+        self.assertEqual(driver.runtime.command.call_count, 1)
+        driver.runtime.command.side_effect = RuntimeError()
+        self.assertIsNone(driver.release_changes(a, b))
+
     def test_scope_matrix_and_invalid_custom_selections(self):
         cases = [
             ("full", None, (True, True, True)),
@@ -563,10 +596,10 @@ class ScopeAndMigration(unittest.TestCase):
                 policy = "preserve-live-task-center-v1" if restores_database else None
                 request = {"createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                            "currentSha": current, "targetSha": target, "scope": scope, "components": components,
-                           "databaseRestorePolicy": policy,
+                           "databaseRestorePolicy": policy, "dispatchPolicy": "review-before-dispatch-v1" if restores_database else None,
                            "backupId": "2026-01-01T00-00-00-123Z", "digest": "f" * 64}
                 plan = {"backupId": request["backupId"], "scope": scope, "components": components,
-                        "databaseRestorePolicy": policy,
+                        "databaseRestorePolicy": policy, "dispatchPolicy": "review-before-dispatch-v1" if restores_database else None,
                         "digest": request["digest"], "target": {"release": {"releaseSha": target}},
                         "sourceArchiveSha256": "a" * 64, "provenanceTrusted": True,
                         "verification": {"result": {"sourceArchive": {"sha256": "d" * 64}}}}
@@ -597,11 +630,15 @@ class ScopeAndMigration(unittest.TestCase):
                     driver.prepare(job)
                 driver.check_migration_compat.assert_not_called()
                 self.assertFalse((Path(directory) / "jobs" / job / "journal.json").exists())
+                driver.ensure_dispatch_policy = mock.Mock()
                 driver.ensure_application_protocol.reset_mock(side_effect=True)
                 journal = driver.prepare(job)
                 self.assertEqual(journal["target"], target)
                 self.assertEqual(journal["image"], old_image if restores_code else current_image)
                 driver.ensure_application_protocol.assert_called_once_with(journal["image"])
+                self.assertEqual(driver.ensure_dispatch_policy.called, restores_database)
+                if restores_database:
+                    driver.ensure_dispatch_policy.assert_called_once_with(job, journal["image"], current_image)
                 self.assertEqual(journal["databaseRestore"], restores_database)
                 self.assertEqual(driver.resolve_image.called, restores_code)
                 checks = [mock.call(job, current, "live")]
