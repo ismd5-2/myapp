@@ -137,3 +137,9 @@ No bulk migration. Back up or export the current draft first. Open a custom page
 Use Keep tree and edit HTML for manual edits. To return, export any manual edits first and resume the tree or restore the original HTML. Replacing a draft with older JSON or Undo can explicitly remove a tree through replaceBlockPages. A legacy writer that omits the tree on an existing page is refused. Nothing goes live until publication.
 
 Rollback drill on a disposable copy: import a v1 draft, opt in one page, save and export again. Verify the HTML in a reader ignoring builder, including media and template variables. Set STUDIO_BLOCKS_READ_ONLY=1, restart and check that tree changes are rejected while the projection still renders. Keep this reader installed until all writers support the new field. Restore read/write by removing the flag after testing the exported draft.
+
+## Structured Canvas
+
+On a selected page with an active tree the structural canvas shows layers and short inert source excerpts. Render the result with Preview page in the existing isolated frame. Select the page root or a container to add children. Drop at a row edge to move before or after, or in the middle of a container to nest. The handle supports touch. Alt+arrows move a focused layer up, down, in or out. Move to also supports distant destinations. The tree opens in batches of 32 with explicit expansion for deep branches.
+
+Set Grid columns or Flexbox direction, gap and visibility on mobile, tablet (768 px) and desktop (992 px). Unset overrides inherit the smaller viewport. Locked subtrees cannot be edited through the canvas. Locks are an editing aid only. Undo/Redo tracks the tree and projection together. Existing permissions and publication checks apply. Use studioBuilder=classic to omit the new canvas. For legacy editing, export the draft and choose Keep tree and edit HTML. The archived tree can be resumed.

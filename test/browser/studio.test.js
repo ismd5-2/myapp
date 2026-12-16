@@ -677,6 +677,115 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
         assert.deepEqual((await layout.get()).published, before.published);
       }
     );
+
+    await t.test("Canvas drag, touch, keyboard, responsive options and history survive reload", async () => {
+      const { tree } = require("../../admin-assets/js/studio-blocks");
+      const builder = tree.fromHtml("<p>Content</p>", "copy");
+      builder.roots.unshift(tree.node("grid", "grid"), tree.node("flex", "flex"));
+      const before = await layout.get();
+      before.draft.pages.push({
+        slug: "canvas",
+        enabled: true,
+        mode: "safe",
+        title: "Canvas",
+        builder,
+        html: tree.render(builder)
+      });
+      await layout.mutate({ revision: before.revision, draft: before.draft }, owner._id, "save");
+      const editor = await browser.newPage();
+      try {
+        await editor.setViewport({ width: 1280, height: 980, hasTouch: true });
+        editor.setDefaultTimeout(15000);
+        editor.on("pageerror", e => errors.push(e.message));
+        await editor.goto(base + "/admin?tab=layout&editor=page:canvas&studioMonaco=classic", {
+          waitUntil: "domcontentloaded"
+        });
+        const canvas = "[data-builder-canvas]";
+        const choose = id => '[data-builder-select="' + id + '"]';
+        const click = selector => editor.$eval(selector, el => el.click());
+        const command = key => click('[data-builder-command="' + key + '"]');
+        const inside = async (child, parent) =>
+          editor
+            .$eval(
+              choose(child),
+              el =>
+                el
+                  .closest("section")
+                  .parentElement.closest("section.studio-structure-block")
+                  ?.querySelector("[data-builder-row]").dataset.builderRow || "root"
+            )
+            .then(id => assert.equal(id, parent));
+        const drag = async (from, to, touch) => {
+          await editor.$eval(canvas, el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          const center = selector =>
+            editor.$eval(selector, el => {
+              const r = el.getBoundingClientRect();
+              return [Math.floor(r.left + r.width / 2), Math.floor(r.top + r.height / 2)];
+            });
+          const start = await center('[data-builder-drag="' + from + '"]'),
+            end = await center(choose(to));
+          if (touch) {
+            await editor.touchscreen.touchStart(...start);
+            await editor.touchscreen.touchMove(...end);
+            await editor.touchscreen.touchEnd();
+          } else {
+            await editor.mouse.move(...start);
+            await editor.mouse.down();
+            await editor.mouse.move(...end, { steps: 5 });
+            await editor.mouse.up();
+          }
+        };
+        await editor.waitForSelector(canvas);
+        await drag("copy", "flex", false);
+        await inside("copy", "flex");
+        await editor.focus(choose("copy"));
+        await editor.keyboard.down("Alt");
+        await editor.keyboard.press("ArrowLeft");
+        await inside("copy", "root");
+        await editor.keyboard.press("ArrowRight");
+        await editor.keyboard.up("Alt");
+        await inside("copy", "flex");
+        await drag("flex", "grid", true);
+        await inside("flex", "grid");
+        const history = async key => {
+          await click('[data-studio-action="' + key + '"]');
+          await editor.waitForSelector(canvas);
+        };
+        await history("undo");
+        await inside("flex", "root");
+        await history("redo");
+        await inside("flex", "grid");
+        await click(choose("grid"));
+        await command("tablet");
+        await editor.select('[data-builder-field="columns"]', "3");
+        await editor.select('[data-builder-field="gap"]', "2");
+        await command("desktop");
+        await editor.select('[data-builder-field="visibility"]', "hidden");
+        await editor.type('[data-builder-field="name"]', "Sections");
+        await command("lock");
+        assert.equal(await editor.$eval('[data-builder-drag="copy"]', el => el.disabled), true);
+        const save = editor.waitForResponse(r => r.url().endsWith("/layout/save"));
+        await editor.keyboard.down("Control");
+        await editor.keyboard.press("s");
+        await editor.keyboard.up("Control");
+        assert.equal((await save).status(), 200);
+        await editor.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
+        await editor.reload({ waitUntil: "domcontentloaded" });
+        await editor.waitForSelector(canvas);
+        await inside("copy", "flex");
+        await inside("flex", "grid");
+        const after = await layout.get(),
+          result = after.draft.pages.find(p => p.slug === "canvas");
+        const grid = result.builder.roots[0];
+        assert.equal(grid.name, "Sections");
+        assert.equal(grid.locked, true);
+        assert.deepEqual(grid.responsive, { tablet: { columns: 3, gap: 2 }, desktop: { hidden: true } });
+        assert.equal(result.html, tree.render(result.builder));
+        assert.deepEqual(after.published, before.published);
+      } finally {
+        await editor.close();
+      }
+    });
     await t.test("delegated readers open the studio without forbidden requests or writable controls", async () => {
       await page.setCookie(...(await sessionCookies(base, viewerSession.token)));
       await page.goto(base + "/admin?tab=layout", { waitUntil: "domcontentloaded" });

@@ -651,3 +651,53 @@ test("Block trees reject invalid versions, identifiers, resource exhaustion and 
   const grid = { ...make(), roots: [row] };
   assert.equal(read(grid, tree.render(grid)).html, tree.render(grid));
 });
+
+test("Nested block moves are atomic across siblings and parents, including locks and cycles", () => {
+  const { tree } = require("../../admin-assets/js/studio-blocks");
+  const { apply, inspect, ruleAt } = require("../../admin-assets/js/studio-builder");
+  const initial = tree.fromHtml("<b>A</b>", "a"),
+    grid = tree.node("grid", "b"),
+    flex = tree.node("flex", "c");
+  initial.roots.push(grid);
+  grid.children.push(flex);
+  const move = (input, id, target, where) => apply(input, { action: "move", id, target, where });
+  const nested = move(initial, "a", "c", "inside");
+  assert.equal(nested.roots[0].children[0].children[0].id, "a");
+  assert.equal(initial.roots[0].id, "a");
+  assert.throws(() => move(nested, "b", "c", "inside"));
+  assert.throws(() => move(nested, "b", "a", "before"));
+  assert.throws(() => move(nested, "a", "a", "after"));
+  const locked = apply(nested, { action: "lock", id: "c" });
+  assert.throws(() => move(locked, "a", "b", "after"));
+  assert.throws(() => apply(locked, { action: "edit", id: "a", key: "name", value: "locked" }));
+  const after = move(nested, "a", "b", "after");
+  assert.deepEqual(
+    after.roots.map(n => n.id),
+    ["b", "a"]
+  );
+  const restored = move(after, "a", "b", "before");
+  assert.deepEqual(restored, initial);
+  let data = apply(restored, { action: "rule", id: "b", device: "mobile", key: "columns", value: 1 });
+  data = apply(data, { action: "rule", id: "b", device: "tablet", key: "columns", value: 3 });
+  data = apply(data, { action: "rule", id: "b", device: "desktop", key: "hidden", value: true });
+  assert.deepEqual(ruleAt(data.roots[1], "desktop"), { columns: 3, hidden: true });
+  assert.deepEqual(ruleAt(data.roots[1], "mobile"), { columns: 1 });
+  assert.match(tree.render(data), /sb-grid sb-xs-1 sb-md-3 sb-lg-hide/);
+  const history = studio.createHistory({ builder: initial });
+  history.record({ builder: nested });
+  history.record({ builder: data });
+  // History runs in the browser VM. Compare the persisted fields in this realm.
+  assert.deepEqual(structuredClone(history.undo().builder), nested);
+  assert.deepEqual(structuredClone(history.redo().builder), data);
+  let nodes = initial.roots;
+  for (let i = 0; i < 24; i++) {
+    const f = tree.node("grid", "d" + i);
+    nodes.push(f);
+    nodes = f.children;
+  }
+  for (let i = 0; i < 300; i++) initial.roots.push(tree.node("text", "x" + i, { text: "X" }));
+  assert.equal(inspect(initial).size, 327);
+  assert.throws(() => move(initial, "a", "d23", "inside"));
+  assert.throws(() => apply(initial, { id: "d23", action: "add", item: tree.node("grid", "new") }));
+  assert.equal(inspect(move(initial, "a", "d22", "inside")).get("a").depth, 24);
+});

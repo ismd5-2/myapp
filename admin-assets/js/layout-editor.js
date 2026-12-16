@@ -366,6 +366,44 @@
     const section = () => (slot.startsWith("page:") ? draft.pages.find(p => p.slug === slot.slice(5)) : draft[slot]);
     const getSource = () => (isHtml() ? section()?.html || "" : typeof draft[slot] === "string" ? draft[slot] : "");
 
+    const builderMemory = new Map();
+    async function mountBuilder(container, revision) {
+      const page = section().slug;
+      const alive = () =>
+        !disposed && container.isConnected && renderRevision === revision && treeActive() && section().slug === page;
+      try {
+        await loadScript("/api/admin/assets/js/studio-builder.js");
+        if (!alive()) return;
+        if (!builderMemory.has(page)) builderMemory.set(page, {});
+        window.StudioBuilder.mount({
+          box: container,
+          memo: builderMemory.get(page),
+          read: section,
+          canWrite:
+            allowed("layout.write") &&
+            state.blockWrites !== false &&
+            (section().mode !== "full" || allowed("layout.code")),
+          preview: () => run(() => showPreview(false, true)),
+          write: (builder, html, continuous) => {
+            if (
+              !alive() ||
+              state.blockWrites === false ||
+              !allowed("layout.write") ||
+              (section().mode === "full" && !allowed("layout.code"))
+            )
+              throw new Error(blockLabel("tree_frozen"));
+            if (!continuous) pro?.flushHistory();
+            Object.assign(section(), { builder, html });
+            source.value = html;
+            sourceMeter?.refresh();
+            changed();
+            if (!continuous) pro?.flushHistory();
+          }
+        });
+      } catch {
+        if (alive()) container.textContent = blockLabel("builder_unavailable");
+      }
+    }
     const treeActive = () => slot.startsWith("page:") && section()?.builder?.state === "active";
     function treeControls() {
       const tools = window.StudioBlocks?.tree;
@@ -413,6 +451,11 @@
         }
       }
       content.append(box);
+      if (treeActive() && loadScript && new URLSearchParams(location.search).get("studioBuilder") !== "classic") {
+        const area = el("section", "", "mb-5 min-w-0");
+        content.append(area);
+        mountBuilder(area, renderRevision);
+      }
     }
     const setSource = value => {
       if (treeActive()) {
