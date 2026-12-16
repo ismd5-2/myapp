@@ -38,3 +38,16 @@ body.ep-error{background:radial-gradient(ellipse at 0% 0%,color-mix(in srgb,var(
 .ep-401 .ep-inner,.ep-429 .ep-inner{padding:28px 22px}.ep-403 .ep-card{border-top-width:4px}.ep-500 .ep-card{border-left-width:4px}}
 [data-bs-theme=dark]{--ep-ink:#f1f3ff;--ep-muted:#b8c1db;--ep-bg:#0d1226;--ep-border:#333b60;--ep-shadow:0 24px 75px rgba(0,0,0,.22)}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+.ep-error { overflow-wrap: anywhere; }
+.ep-brand { letter-spacing: -.04em; }
+.ep-brand img { flex-shrink: 0; }
+.ep-error .ep-card { border-radius: 20px; }
+.ep-error .ep-description { color: color-mix(in srgb, var(--ep-muted) 70%, var(--ep-ink)); }
+.ep-error .ep-actions .btn-primary { background: color-mix(in srgb, var(--ep-accent) 76%, #061534) !important; }
+.ep-error .ep-actions .btn-primary:hover { background: #124cbf !important; }
+.ep-error .ep-brand:focus-visible, .ep-error .ep-actions a:focus-visible {
+  outline: 3px solid #639eff;
+  outline-offset: 4px;
+  border-radius: 10px;
+}

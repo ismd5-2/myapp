@@ -137,6 +137,8 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
     await page.goto(base + "/admin", { waitUntil: "networkidle0" });
     await page.waitForFunction(() => window.App?.navigate && !document.body.classList.contains("page-loading"));
     await page.waitForSelector(consent, { visible: true });
+    assert.ok(await page.$('#kt_app_sidebar a[href="/admin"][aria-current="page"]'));
+    assert.equal(await page.$$eval('link[data-app-core-style="web-ui"]', links => links.length), 1);
     const spacing = await page.evaluate(() => ({
       barHeight: document.querySelector("[data-mobile-bottom-nav]").getBoundingClientRect().height,
       scrollPadding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom),
@@ -213,6 +215,9 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
         await page.click(orderLink);
         await page.waitForSelector('[data-shop-tab="orders"][aria-selected="true"]');
         assert.equal(new URL(page.url()).search, "?tab=orders");
+        await page.waitForSelector('#kt_app_sidebar a[href="/shop"][aria-current="page"]');
+        assert.equal(await page.$('#kt_app_sidebar a[href="/admin"][aria-current]'), null);
+        assert.equal(await page.$$eval('link[data-app-core-style="web-ui"]', links => links.length), 1);
         assert.equal(await page.evaluate(() => window.bootMarker), boot);
       }
     }

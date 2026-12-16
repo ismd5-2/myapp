@@ -32,6 +32,7 @@
     <%-include("shared/consent-assets", { placement: "head" })%>
     <!--begin::Custom Stylesheets Bundle-->
     <link href="<%=systemData.dynamicConfig.site_url%>/css/custom.css?v=<%=assetRevision%>" rel="stylesheet" type="text/css" data-app-core-style="custom" />
+    <link href="/css/web-ui.css?v=<%=assetRevision%>" rel="stylesheet" data-app-core-style="web-ui" />
     <% if (allowCustomAppearance) { %>
     <link href="<%=systemData.dynamicConfig.site_url%>/custom/custom.css?v=<%=systemData.dynamicConfig.custom_code_version%>" rel="stylesheet" type="text/css" />
     <% } %>

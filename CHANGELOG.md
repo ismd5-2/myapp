@@ -1,5 +1,8 @@
 ## Chưa phát hành
 
+- Đồng bộ giao diện sáng và tối cho trang công khai, đăng nhập, khu vực thành viên và quản trị. Thanh điều hướng đánh dấu mục hiện tại cả khi mở liên kết trực tiếp và khi chuyển trang. Hộp cookie dành chỗ cho các liên kết cuối trang của khách.
+- Trang thành viên nhóm số dư, giỏ hàng và lượt giới thiệu. Hồ sơ có thẻ điều hướng mới, cửa hàng có thanh bộ lọc gọn hơn và trang hoa hồng tách số tiền theo trạng thái. Các trang trợ giúp, tài liệu và trang lỗi dùng chung nhận diện của website.
+
 - Dashboard quản trị hiển thị tình trạng hệ thống, sự cố và tác vụ lỗi ở đầu trang. Có thể xem nhanh CPU, ổ đĩa, RAM và số liệu API, mở việc cần xử lý và kiểm tra bản đang chạy, triển khai và sao lưu theo quyền hiện có.
 
 - Trang chủ mặc định có phong cảnh ngày và đêm, nút liên hệ và bốn kênh kết nối. Khách có thể mở phần giới thiệu, hướng dẫn và liên hệ từ thanh điều hướng hoặc menu trên điện thoại. Bố cục trang chủ đã xuất bản trong Studio và lối tắt thành viên được giữ nguyên.

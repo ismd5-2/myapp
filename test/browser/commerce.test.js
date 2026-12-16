@@ -229,7 +229,8 @@ test(
             const depositLink = '.shop-cart-summary a[href="/wallet/deposits?return=shop"]';
             await page.locator(depositLink).click();
             await page.waitForSelector("[data-deposit-page]");
-            await page.locator('[data-deposit-page] a[href="/shop?tab=cart"]').click();
+            await page.waitForSelector('#kt_app_sidebar a[href="/wallet"].current-section');
+            await clickVisibleControl('[data-deposit-page] a[href="/shop?tab=cart"]');
             await page.waitForSelector("[data-shop-cart-item]");
             const costly = await commerce.adminProduct({ user: users[0] }, p.id);
             await commerce.saveProduct({ user: users[0] }, p.id, { ...costly, price: 25000 });

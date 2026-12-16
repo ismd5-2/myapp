@@ -122,7 +122,8 @@
     const customize = dialog.querySelector('[data-cookie-action="customize"]');
     const save = dialog.querySelector('[data-cookie-action="save"]');
     const resizeObserver =
-      document.body.dataset.appAuthenticated === "false" && typeof ResizeObserver === "function"
+      document.body.matches('[data-app-authenticated="false"], .auth-system-page') &&
+      typeof ResizeObserver === "function"
         ? new ResizeObserver(() => {
             document.documentElement.style.setProperty("--app-cookie-consent-height", dialog.offsetHeight + "px");
           })

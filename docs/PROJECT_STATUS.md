@@ -1,3 +1,9 @@
+## Giao diện web QuangIT · Chưa phát hành
+
+Giao diện Metronic dùng `public/css/web-ui.css` cho khung điều hướng và các thành phần dùng chung, nạp trước CSS do quản trị viên xuất bản. Trang đăng nhập, đăng ký và khôi phục mật khẩu dùng `auth-system.css`. Phong cảnh trên trang mặc định dùng lại bốn ảnh hồ nước có sẵn. Giữ bố cục do Studio xuất bản, đường dẫn, API, phân quyền và dữ liệu.
+
+Kiểm tra hồi quy trong `test/browser/mobile-footer-ajax.browser.test.js` và `test/browser/commerce.test.js` đối chiếu mục hiện tại khi tải trực tiếp, chuyển trang và quay lại giỏ hàng. Bản chạy cần được đối chiếu sau khi phát hành.
+
 ## MCP Server · 1.127.0 · 16/12/2026
 
 Mã nguồn triển khai P0–P7 trong [quản trị MCP](MCP_SERVER.md). Danh mục có 36 phạm vi, gồm 33 công cụ dùng được trong gói đọc và ba đăng ký riêng cho gửi NotifyVN, đề nghị xác minh lại sao lưu, báo cáo tiện ích. Phiên nền, thông tin xác thực kết nối ra ngoài, AI và lịch đều cần lựa chọn rõ ràng. Gói liên tục yêu cầu xoay token, chịu giới hạn không hoạt động và thời hạn tin cậy thiết bị.

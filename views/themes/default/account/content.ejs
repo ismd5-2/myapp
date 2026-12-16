@@ -6,17 +6,17 @@
   const displayName = name || username || email || t("pages.profile");
 %>
 <div data-account-tabs data-initial-account-tab="<%=accountInitialTab%>" data-force-password-change="<%=forcePasswordChange ? "1" : "0"%>">
-  <div class="card mb-5 mb-xl-10">
+  <div class="card account-overview mb-5">
     <div class="card-body pt-9 pb-0">
       <div class="d-flex flex-wrap align-items-center gap-4 mb-4">
-        <div class="symbol symbol-60px symbol-sm-75px flex-shrink-0" aria-hidden="true">
+        <div class="symbol symbol-circle symbol-60px symbol-sm-75px flex-shrink-0" aria-hidden="true">
           <% if (avatar) { %>
             <img src="<%=avatar%>" alt="" class="object-fit-cover">
           <% } else { %>
             <div class="symbol-label fs-1 fw-bold"><%=displayName.charAt(0).toUpperCase()%></div>
           <% } %>
         </div>
-        <div class="flex-grow-1 mw-100">
+        <div class="flex-grow-1 min-w-0 mw-100">
           <h1 class="fs-2 fw-bold text-gray-900 text-break mb-1"><%=displayName%></h1>
           <% if (email) { %>
             <p class="text-muted fw-semibold text-break mb-2"><%=email%></p>

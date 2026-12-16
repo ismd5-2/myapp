@@ -953,16 +953,25 @@
     if (Array.isArray(restoreScroll) && restoreScroll.length === 2 && restoreScroll.every(Number.isFinite))
       window.scrollTo({ left: restoreScroll[0], top: restoreScroll[1], behavior: "instant" });
     else scrollToFragment(next.hash);
+    syncNavigationLinks(next);
+  }
+
+  function syncNavigationLinks(next) {
     for (const link of document.querySelectorAll("#kt_app_sidebar .menu-link[href], #kt_app_header .menu-link[href]")) {
       const url = routeUrl(link.href);
       if (!url || url.origin !== location.origin || link.getAttribute("href")?.startsWith("#")) continue;
       const active = url.pathname === next.pathname && (!url.search || url.search === next.search);
+      const parent =
+        (url.pathname === "/wallet" && next.pathname === "/wallet/deposits") ||
+        (url.pathname === "/" && next.pathname === "/app");
+      link.classList.toggle("current-section", parent);
       link.classList.toggle("active", active);
       if (active) link.setAttribute("aria-current", "page");
       else link.removeAttribute("aria-current");
     }
   }
 
+  syncNavigationLinks(location);
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   rememberPageScroll();
   let scrollFrame = null;
