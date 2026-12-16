@@ -132,6 +132,14 @@ test("all readers and publishers refuse an in-flight batch, even from another se
   await verify(modified, 1);
 });
 test("a terminated process leaves durable evidence and the next ordinary read recovers the private draft", async t => {
+  // Always exercise a release-scoped journal, including outside Actions.
+  // A restart of the same build must have the same base in both processes.
+  const previousRelease = process.env.RELEASE_SHA;
+  if (!previousRelease) process.env.RELEASE_SHA = "d".repeat(40);
+  t.after(() => {
+    if (previousRelease === undefined) delete process.env.RELEASE_SHA;
+    else process.env.RELEASE_SHA = previousRelease;
+  });
   const { editor, root, base, verify } = await fixture(t);
   const { id } = await editor.previewReplacement(owner, query);
   const child = spawnSync(
@@ -145,13 +153,25 @@ test("a terminated process leaves durable evidence and the next ordinary read re
     if(to===path.join(base,owner,"b.js")) process.exit(87);
     return rename(from,to);
    };
-   require("./services/codeEditor").createService(base).commitBatch(owner,id).catch(()=>process.exit(86));
+   require("./services/codeEditor").createService(base).commitBatch(owner,id).catch(error=>{
+    console.error(error.i18nKey || error.code || "unexpected batch failure");
+    process.exit(86);
+   });
  `,
       base,
       owner,
       id
     ],
-    { cwd: path.resolve(__dirname, "../.."), timeout: 15000, env: { PATH: process.env.PATH, NODE_ENV: "test" } }
+    {
+      cwd: path.resolve(__dirname, "../.."),
+      timeout: 15000,
+      env: {
+        PATH: process.env.PATH,
+        NODE_ENV: "test",
+        RELEASE_SHA: process.env.RELEASE_SHA,
+        SOURCE_EDITOR_BASE_SHA: process.env.SOURCE_EDITOR_BASE_SHA
+      }
+    }
   );
   assert.equal(child.status, 87, child.stderr.toString());
   assert.equal(await fs.readFile(path.join(root, "a.js"), "utf8"), modified["a.js"]);
