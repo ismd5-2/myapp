@@ -8,7 +8,6 @@ const recentAuth = require("../middleware/recentAuth");
 const { requireAction } = require("../middleware/adminAction");
 const rateLimit = require("../middleware/rateLimit");
 const editor = require("../services/codeEditor");
-const liveAccess = require("../services/codeEditorAccess");
 const publisher = require("../services/codeEditorPublish");
 const studio = require("../services/workflowStudio");
 const selected = require("../services/ciSelection");
@@ -290,9 +289,9 @@ for (const [action, operation] of Object.entries({
     res.apiSuccess(await editor[operation](owner(req), req.body || {}));
   });
 }
-router.get("/batch", async (req, res) => res.apiSuccess(await editor.batchStatus(owner(req), req.query.id)));
+router.get("/batch", async (req, res) => res.apiSuccess(await editor.batchStatus(owner(req), req.query.id, req)));
 router.get("/batch/diff", async (req, res) =>
-  res.apiSuccess(await editor.batchDiff(owner(req), req.query.id, req.query.path, req.query.conflict === "1"))
+  res.apiSuccess(await editor.batchDiff(owner(req), req.query.id, req.query.path, req.query.conflict === "1", req))
 );
 for (const operation of ["preview", "apply", "undo"]) {
   router.post("/batch/" + operation, async (req, res) => {
@@ -305,10 +304,7 @@ for (const operation of ["preview", "apply", "undo"]) {
     const result =
       operation === "preview"
         ? await editor.previewReplacement(owner(req), req.body || {}, requestSignal(res))
-        : await editor.commitBatch(owner(req), req.body?.id, operation === "undo", async kind => {
-            if (kind === "assistant") await liveAccess.verify(req, { admin: true });
-            if (kind === "room") await liveAccess.verify(req);
-          });
+        : await editor.commitBatch(owner(req), req.body?.id, operation === "undo", req);
     if (result.changed) preview.changed(req.user, req.authSessionId);
     res.apiSuccess(result);
   });

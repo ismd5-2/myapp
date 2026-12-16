@@ -98,10 +98,30 @@ test("opt in for each provider, review exact saved selection, consume once and a
   assert.equal((await read()).content, prefix + snippet + suffix);
   assert.equal(batch.kind, "assistant");
   assert.ok(batch.expiresAt <= result.expiresAt);
-  await editor.commitBatch(owner, batch.id);
+  await editor.commitBatch(owner, batch.id, false, req);
   assert.equal((await read()).content, prefix + snippet.replace("3", "33") + suffix);
   await editor.commitBatch(owner, batch.id, true);
   assert.equal((await read()).content, prefix + snippet + suffix);
+});
+test("an outstanding AI diff follows the verified device, profile and live permission through final commit", async t => {
+  const { editor, read, review, profile, state, send } = await fixture(t);
+  const result = await send(await review());
+  const batch = await editor.assistant(req, "select", { id: result.id, selected: [0] });
+  const otherDevice = { ...req, adminActionContext: { device: "d".repeat(24) } };
+  const commit = caller => editor.commitBatch(owner, batch.id, false, caller);
+  await assert.rejects(editor.batchDiff(owner, batch.id, file, false, otherDevice), /ai_expired/);
+  await assert.rejects(commit(otherDevice), /ai_expired/);
+  state.allow = false;
+  await assert.rejects(commit(req), /forbidden/);
+  state.allow = true;
+  profile.editorAllowed = false;
+  await assert.rejects(editor.batchStatus(owner, batch.id, req), /ai_disabled/);
+  await assert.rejects(commit(req), /ai_disabled/);
+  profile.editorAllowed = true;
+  profile.revision++;
+  await assert.rejects(commit(req), /ai_expired/);
+  assert.equal((await read()).content, prefix + snippet + suffix);
+  assert.equal(state.count, 1);
 });
 test("do not submit denied paths, secret fragments, altered revisions or revoked provider permissions", async t => {
   const { write, review, profile, state, send } = await fixture(t);

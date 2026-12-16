@@ -99,7 +99,7 @@ test("two clients converge after offline edits and duplicate delivery; copying r
   const plan = await action(guest, "copy", { revision: locked.revision });
   assert.equal(plan.kind, "room");
   await assert.rejects(service.read(guest.user._id, name), /missing/);
-  await service.commitBatch(guest.user._id, plan.id);
+  await service.commitBatch(guest.user._id, plan.id, false, guest);
   assert.equal((await service.read(guest.user._id, name)).content, b.file.toString().replace("\n", "\r\n"));
   assert.equal((await service.read(owner.user._id, name)).content, "hi\r\n");
   await service.commitBatch(guest.user._id, plan.id, true);
@@ -142,7 +142,22 @@ test("recheck recipients before sending changes and before committing a prepared
     b.socket.events.some(p => p.type === "change"),
     false
   );
-  await assert.rejects(service.commitBatch(guest.user._id, plan.id), /room_stale/);
+  await assert.rejects(service.commitBatch(guest.user._id, plan.id, false, guest), /forbidden/);
+  active.add(guest);
+  await assert.rejects(service.commitBatch(guest.user._id, plan.id, false, guest), /room_stale/);
+});
+test("revoking the invitation invalidates an uncommitted room diff before the next read or write", async t => {
+  const { action, service, name } = await setup(t);
+  await action(guest, "join");
+  await action(owner, "lock", { revision: 0 });
+  const plan = await action(guest, "copy", { revision: 0 });
+  const diff = () => service.batchDiff(guest.user._id, plan.id, name, false, guest);
+  assert.equal((await diff()).modified, "hi\r\n");
+  await action(owner, "revoke");
+  await assert.rejects(diff(), /room_stale/);
+  await assert.rejects(service.batchStatus(guest.user._id, plan.id, guest), /room_stale/);
+  await assert.rejects(service.commitBatch(guest.user._id, plan.id, false, guest), /room_stale/);
+  await assert.rejects(service.read(guest.user._id, name), /missing/);
 });
 test("accept only well-formed bounded text updates for the attached actor and root", () => {
   const doc = roomText.create("hello");

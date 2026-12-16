@@ -24,7 +24,7 @@ module.exports = function createBatches({
   assertWritable,
   sourceScope,
   verifyProject,
-  verifyRoomCopy,
+  verifyPreview,
   maxUpload,
   maxEntries,
   maxFile
@@ -145,7 +145,7 @@ module.exports = function createBatches({
     if (hash(bytes) !== file[side]) fail("batch_recovery", 503);
     return bytes;
   }
-  async function prepare(owner, dir, kind, changes, skipped = 0, { projectRevision, expiresAt, roomCopy } = {}) {
+  async function prepare(owner, dir, kind, changes, skipped = 0, { projectRevision, expiresAt, proof } = {}) {
     const retained = await prune(dir);
     const id = crypto.randomBytes(16).toString("hex");
     const plan = {
@@ -153,7 +153,7 @@ module.exports = function createBatches({
       scope: await scope(owner),
       kind,
       projectRevision,
-      roomCopy,
+      proof,
       expiresAt,
       created: Date.now(),
       count: 0,
@@ -284,9 +284,14 @@ module.exports = function createBatches({
       return prepare(owner, dir, "replace", changes(), result.skipped);
     });
   }
-  const batchStatus = protect(async (owner, id) => {
+  async function review(owner, dir, id, req) {
+    const batch = await authorized(owner, dir, id);
+    if (batch.status === "preview") await verifyPreview(owner, dir, batch.plan, req, false);
+    return batch;
+  }
+  const batchStatus = protect(async (owner, id, req) => {
     const dir = await root(owner);
-    if (id !== undefined) return summary(await authorized(owner, dir, id));
+    if (id !== undefined) return summary(await review(owner, dir, id, req));
     const current = await scope(owner);
     let latest;
     for (const key of ((await optional(fs.readdir(store(dir)))) || []).filter(validId)) {
@@ -297,8 +302,8 @@ module.exports = function createBatches({
     }
     return latest ? summary(latest.batch) : { status: "empty" };
   });
-  const batchDiff = protect(async (owner, id, name, conflict = false) => {
-    const batch = await authorized(owner, await root(owner), id);
+  const batchDiff = protect(async (owner, id, name, conflict = false, req) => {
+    const batch = await review(owner, await root(owner), id, req);
     const file = batch.plan.files.find(item => item.path === relative(name));
     if (!file) fail("batch_missing", 404);
     const reverse = batch.status === "committed";
@@ -360,7 +365,7 @@ module.exports = function createBatches({
     }
     return conflicts;
   }
-  async function stage(owner, dir, batch, action) {
+  async function stage(owner, dir, batch, action, req) {
     const { location, plan, digest } = batch;
     const [from, to] = sides(action);
     const work = path.join(location, "work");
@@ -396,6 +401,10 @@ module.exports = function createBatches({
     };
     await durable(path.join(work, "journal"), JSON.stringify(manifest));
     for (const name of [work, location, path.join(dir, ".history"), dir]) await flush(name);
+    // Preparing a large batch can outlive a grant, a snapshot or the review.
+    // Nothing in the editable tree has changed until this last check passes.
+    if (action === "apply") await verifyPreview(owner, dir, plan, req, true);
+    if (Date.now() >= batch.expiresAt) fail("batch_expired", 410);
     // A hard link publishes a complete journal without replacing an existing lock.
     await fs.link(path.join(work, "journal"), path.join(dir, ".lock"));
     return manifest;
@@ -488,7 +497,7 @@ module.exports = function createBatches({
       fail("batch_recovery", 503);
     }
   }
-  async function commitBatch(owner, id, undo = false, beforeApply) {
+  async function commitBatch(owner, id, undo = false, req) {
     return barrier(owner, true, async dir => {
       const action = undo ? "undo" : "apply";
       const batch = await authorized(owner, dir, id);
@@ -497,10 +506,7 @@ module.exports = function createBatches({
       const conflicts = await preflight(owner, batch, action);
       if (conflicts.length) return summary(batch, { conflicts });
       if (!undo && batch.plan.kind === "rename") await verifyProject(owner, batch.plan.projectRevision);
-      if (!undo) await beforeApply?.(batch.plan.kind);
-      if (!undo && batch.plan.kind === "room") verifyRoomCopy(owner, batch.plan.roomCopy);
-      if (!undo && Date.now() >= batch.expiresAt) fail("batch_expired", 410);
-      const manifest = await stage(owner, dir, batch, action);
+      const manifest = await stage(owner, dir, batch, action, req);
       try {
         await install(owner, dir, batch, manifest);
       } catch (error) {

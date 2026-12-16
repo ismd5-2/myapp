@@ -148,10 +148,14 @@ module.exports = function createRooms({ read, relative, fail, hash, source, batc
   }
   const copyBinding = (room, person) =>
     hash(JSON.stringify([room.id, room.revision, person.account, person.role, person.workspace]));
-  function verifyCopy(owner, binding) {
+  async function verifyCopy(owner, binding, req) {
+    if (!req || idOf(req) !== String(owner)) denied();
+    const active = await access.verify(req);
     for (const room of rooms.values()) {
-      const p = members(room).find(member => member.account === String(owner) && member.workspace === branch.id());
-      if (p && p.role !== "view" && Date.now() < room.expiresAt && binding === copyBinding(room, p)) return;
+      const p = members(room).find(member => same(member, active) && member.workspace === branch.id());
+      if (!p || p.role === "view" || binding !== copyBinding(room, p)) continue;
+      await validate(room, true);
+      if (members(room).includes(p) && binding === copyBinding(room, p)) return;
     }
     fail("room_stale", 409);
   }
@@ -167,7 +171,7 @@ module.exports = function createRooms({ read, relative, fail, hash, source, batc
       if (!members(lookup(room.id)).includes(person)) denied();
       return batches.prepare(owner, dir, "room", [{ path: room.path, revision: file.revision, content }], 0, {
         expiresAt: room.expiresAt,
-        roomCopy: copyBinding(room, person)
+        proof: copyBinding(room, person)
       });
     });
   }

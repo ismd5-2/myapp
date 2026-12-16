@@ -114,10 +114,30 @@ module.exports = function createCheckpoints({ batches, entries, download, source
         for (const name of remaining.keys())
           yield { path: name, revision: hash(await download(owner, name)), bytes: null };
       }
-      return batches.prepare(owner, dir, "checkpoint", changes());
+      return batches.prepare(owner, dir, "checkpoint", changes(), 0, {
+        proof: record.id,
+        expiresAt: record.expiresAt
+      });
     });
   }
+  async function verify(owner, dir, plan) {
+    const record = await read(await location(owner, dir), plan.proof);
+    if (record.expiresAt <= Date.now()) fail("checkpoint_expired", 410);
+    // Preflight already checks files in the diff. A full restore also needs
+    // files that originally matched, and must never drop a new, unreviewed path.
+    const touched = new Set(plan.files.map(file => file.path));
+    const unchanged = new Map(record.files.filter(file => !touched.has(file.path)).map(file => [file.path, file]));
+    for (const item of await entries(owner, "", true)) {
+      if (item.directory || touched.has(item.path)) continue;
+      const file = unchanged.get(item.path);
+      if (!file || item.executable !== file.executable || hash(await download(owner, item.path)) !== file.revision)
+        fail("conflict", 409);
+      unchanged.delete(item.path);
+    }
+    if (unchanged.size) fail("conflict", 409);
+  }
   return {
+    verify,
     api: { checkpoints, saveCheckpoint, dropCheckpoint, previewCheckpoint },
     clear: dir => fs.rm(storage(dir), { force: true, recursive: true })
   };

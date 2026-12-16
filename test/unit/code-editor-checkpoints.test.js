@@ -82,6 +82,34 @@ test("destination collision or newer revision blocks the full restore; expiratio
   await assert.rejects(editor.previewCheckpoint(owner, point), /checkpoint_expired/);
   assert.equal((await editor.checkpoints(owner)).total, 0);
 });
+test("a deleted or expiring checkpoint cannot be applied using a previously reviewed diff", async t => {
+  const { point, editor } = await fixture(t);
+  const now = t.mock.method(Date, "now", () => point.expiresAt - 1000);
+  const plan = await editor.previewCheckpoint(owner, point);
+  assert.equal(plan.expiresAt, point.expiresAt);
+  now.mock.mockImplementation(() => point.expiresAt);
+  await assert.rejects(editor.commitBatch(owner, plan.id), /batch_expired/);
+  now.mock.restore();
+  await editor.dropCheckpoint(owner, point);
+  await assert.rejects(editor.commitBatch(owner, plan.id), /checkpoint_expired/);
+  assert.equal((await editor.read(owner, "main.txt")).content, "after");
+});
+test("a restore refuses unrelated changes to previously identical files or new paths", async t => {
+  const { point, editor, save } = await fixture(t);
+  await save("main.txt", "");
+  const plan = await editor.previewCheckpoint(owner, point);
+  assert.equal(
+    plan.files.some(f => f.path === "main.txt"),
+    false
+  );
+  await save("main.txt", "late edit");
+  await assert.rejects(editor.commitBatch(owner, plan.id), /conflict/);
+  assert.equal((await editor.read(owner, "main.txt")).content, "late edit");
+  await save("main.txt", "");
+  await editor.create(owner, { path: "new-during-review.txt" });
+  await assert.rejects(editor.commitBatch(owner, plan.id), /conflict/);
+  assert.equal((await editor.read(owner, "new.sh")).content, "before");
+});
 test("an installation failure rolls back new files, parent directories and all deletions", async t => {
   const { point, editor, root } = await fixture(t);
   const plan = await editor.previewCheckpoint(owner, point);

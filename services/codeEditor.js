@@ -115,7 +115,11 @@ function createService(
     maxEntries: MAX_ENTRIES,
     maxUpload: MAX_UPLOAD,
     maxFile: MAX_FILE,
-    verifyRoomCopy: (owner, binding) => rooms.verifyCopy(owner, binding),
+    async verifyPreview(owner, dir, plan, req, applying) {
+      if (plan.kind === "room") await rooms.verifyCopy(owner, plan.proof, req);
+      if (plan.kind === "assistant") await assistant.verifySelection(owner, plan.proof, req);
+      if (plan.kind === "checkpoint" && applying) await checkpoints.verify(owner, dir, plan);
+    },
     verifyProject: (owner, revision) => project.verify(owner, revision),
     sourceScope: async owner => [
       usesRepository() ? await require("./ciEconomy").currentSource() : "local",

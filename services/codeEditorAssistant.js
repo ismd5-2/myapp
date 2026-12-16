@@ -258,9 +258,15 @@ module.exports = function create({ read, batches, source, hash, fail }) {
     return batches.barrier(owner, true, async dir => {
       expired(item);
       return batches.prepare(owner, dir, "assistant", [{ path: item.path, revision: item.revision, content }], 0, {
+        proof: item.scope,
         expiresAt: item.expiresAt
       });
     });
   }
+  assistant.verifySelection = async (owner, expected, req) => {
+    if (!req || String(req.user?._id) !== String(owner)) fail("ai_expired", 410);
+    const active = await access.verify(req, { admin: true });
+    if (expected !== (await binding(active, owner, await profile()))) fail("ai_expired", 410);
+  };
   return assistant;
 };
