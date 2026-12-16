@@ -2499,6 +2499,11 @@
     "credentials_managed": "Manage active storage credentials in Core Platform > Storage."
   },
   "public_home": {
+    "available": "Available for work",
+    "intro": "Explore online tools, browse guides and get support from {{appName}}.",
+    "contact": "Contact me",
+    "connect": "Connect with me",
+    "about": "About",
     "description": "{{appName}} provides online tools and help with its services. Sign in to access your account or visit the Help Center for guides.",
     "actions": "Access {{appName}}"
   },
@@ -9534,6 +9539,13 @@
     }
   },
   "admin_ops": {
+    "disabled": "Disabled",
+    "stopped": "Stopped",
+    "resources": "System resources",
+    "disk_used": "Disk used",
+    "unverified": "Unverified",
+    "no_deployments": "No deployments",
+    "services": "Services",
     "signal_runtime": "Serving release",
     "runtime_source_process": "Source: serving application process",
     "runtime_source_editor": "Source: source editor release",

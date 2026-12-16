@@ -1,3 +1,9 @@
+## Chưa phát hành
+
+- Dashboard quản trị hiển thị tình trạng hệ thống, sự cố và tác vụ lỗi ở đầu trang. Có thể xem nhanh CPU, ổ đĩa, RAM và số liệu API, mở việc cần xử lý và kiểm tra bản đang chạy, triển khai và sao lưu theo quyền hiện có.
+
+- Trang chủ mặc định có phong cảnh ngày và đêm, nút liên hệ và bốn kênh kết nối. Khách có thể mở phần giới thiệu, hướng dẫn và liên hệ từ thanh điều hướng hoặc menu trên điện thoại. Bố cục trang chủ đã xuất bản trong Studio và lối tắt thành viên được giữ nguyên.
+
 ## 1.128.0 — 2026-12-16
 
 - Hộp thông báo trên web và điện thoại có ba mục Tất cả, Chưa đọc và Thùng rác. Tin được nhóm theo ngày, có thể tìm theo tiêu đề hoặc nội dung và lọc theo năm nhóm thông báo.

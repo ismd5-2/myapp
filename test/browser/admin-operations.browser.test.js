@@ -106,6 +106,21 @@ test(
               "true"
             );
             assert.equal(await page.$$eval("[data-operation-kpi]", elements => elements.length), 8);
+            const dashboard = await page.$eval("[data-operation-overview]", root => ({
+              resources: [...root.querySelectorAll("[data-resource]")].map(item => item.dataset.resource),
+              releaseCards: root.querySelectorAll(".ops-releases [data-operation-signal]").length,
+              priorityCards: root.querySelectorAll(
+                ".admin-operation-signals:not(.ops-releases) [data-operation-signal]"
+              ).length,
+              attentionCount: root.querySelector(".ops-attention h3 .badge").textContent,
+              attentionLinks: root.querySelectorAll("[data-operation-attention] a").length,
+              untranslated: root.innerText.includes("admin_ops.")
+            }));
+            assert.deepEqual(dashboard.resources, ["cpu", "disk", "ram"]);
+            assert.equal(dashboard.releaseCards, 3);
+            assert.equal(dashboard.priorityCards, 3);
+            assert.equal(dashboard.attentionCount, String(dashboard.attentionLinks));
+            assert.equal(dashboard.untranslated, false);
             assert.equal(await page.$eval("[data-admin-business-summary]", el => el.open), false);
             assert.equal(await page.$eval("[data-admin-root]", el => el.dataset.lang), lang);
             await page.waitForFunction(() =>
