@@ -1,4 +1,4 @@
-# Thống kê truy cập · QuangIT 1.122.0
+# Thống kê truy cập · QuangIT 1.123.0
 
 Mở **Admin → Thống kê** bằng tài khoản có quyền `analytics.read`. Các ứng dụng cũ tiếp tục dùng dashboard và cách đếm cũ. Tất cả mốc lọc dùng giờ Việt Nam, từ lúc bắt đầu tới trước lúc kết thúc. Khi so sánh hôm nay, chỉ tính tới cùng thời điểm của hôm qua. Với kỳ tùy chọn, kỳ trước có cùng độ dài. Chọn cùng kỳ tuần trước để dịch hai đầu kỳ về 7 ngày.
 

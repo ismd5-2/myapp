@@ -24,6 +24,15 @@ function load() {
       telemetryMode: "operation"
     })),
     {
+      id: "DATABASE-TRANSFER",
+      kind: "database.transfer",
+      name: "Database transfer",
+      category: "database",
+      priority: "P1",
+      riskLevel: "high",
+      telemetryMode: "operation"
+    },
+    {
       id: "URL-BLOCKLIST-SYNC",
       kind: "security.url_blocklist.sync",
       name: "URL Blocklist sync",

@@ -1,3 +1,7 @@
+## DB10 · Nhập, xuất và sao chép dữ liệu lớn · 1.122.0 · 15/12/2026
+
+DB10 hỗ trợ nhập theo lô, xuất theo bộ lọc và sao chép chèn mới giữa hai database. Bước tiếp theo dùng lịch sử đo được của DB8 để phân tích hiệu năng và diễn tập chỉ mục trên bản sao cô lập.
+
 ## Nghiệm thu MCP Server · 1.121.0 · 16/12/2026
 
 Đối chiếu SHA và năm phạm vi OAuth trên bản đã triển khai. Kiểm tra đăng ký cũ chỉ còn đúng công cụ đã cấp. Với tài khoản thử được phép, đối chiếu xem thử với kết quả thực, thử hạn mức, tạm dừng và xin cấp lại. Chỉ kiểm thử nhóm bằng tác vụ mẫu. Xem [quy trình](MCP_SERVER.md).

@@ -312,6 +312,20 @@ for (const action of ["export", "preview", "apply"]) {
   });
 }
 
+for (const action of ["open", "upload", "start", "apply"]) {
+  router.post("/database-explorer/streams/" + action, recentAuth, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(
+      await services.databaseStreams[action](req.user, req.body || {}),
+      ["start", "apply"].includes(action) ? 202 : 200
+    );
+  });
+}
+router.get("/database-explorer/streams/download", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return services.databaseStreams.download(req.user, req.query, res);
+});
+
 router.get("/database-explorer/profile/history", async (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.apiSuccess(await services.databaseProfile.history(req.user, req.query));

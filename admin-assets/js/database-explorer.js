@@ -166,7 +166,8 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
     documentsHost.replaceChildren();
     const hasWorkbench = has("database.query.read") || has("database.index.read") || has("database.performance.read");
     const hasGovernance = has("database.governance.read");
-    if (!has("database.documents.read") && !hasWorkbench && !hasGovernance) {
+    const hasTransfer = has("database.import") || (has("database.export") && has("database.query.read"));
+    if (!has("database.documents.read") && !hasWorkbench && !hasGovernance && !hasTransfer) {
       documentsHost.append(el("p", t("requires_document_grant"), "text-warning mt-4"));
       return;
     }
@@ -206,6 +207,22 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
             workbenchCleanup?.();
             done?.();
           };
+      }
+      if (hasTransfer && !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch) {
+        const previousCleanup = documentCleanup;
+        const cleanup = window.renderDatabaseStreams?.({
+          host: documentsHost,
+          scope: { database: databaseAtStart, collection: name },
+          has,
+          records,
+          el,
+          api,
+          live: () => !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch
+        });
+        documentCleanup = () => {
+          cleanup?.();
+          previousCleanup?.();
+        };
       }
       if (hasGovernance && !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch) {
         const previousCleanup = documentCleanup;
