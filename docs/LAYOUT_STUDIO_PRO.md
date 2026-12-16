@@ -83,3 +83,9 @@ Use the QuangIT preset for the selected mode, edit individual values or reset th
 The server accepts HEX colors, non-negative dimensions in px, rem, em, percent or vw, and the named shadows none, soft and raised. Invalid overrides are rejected on write. No migration is needed. Empty entries are omitted and older projects generate the same CSS. The website's existing appearance boundary excludes Admin and Auth. Saving or previewing does not publish changes.
 
 For rollback, export a full v1 copy before switching editors. Open the editor with `&studioTheme=classic` to modify only shared values. Set `STUDIO_THEME_TOKENS_DISABLED=1` on a test instance to rehearse serving legacy CSS without deleting the extensions. Remove the flag to resume rendering them. Do not save over an extended draft using an older release. If a published theme is incorrect, restore the chosen revision into the draft, review it, then publish with authorization.
+
+## Website block library
+
+Website quick insert and the library share a catalog of 13 HTML blocks. Search by localized name or key and filter by category. Open the options under a thumbnail to set the text, background or column count. In Code the block replaces the selected text. In Canvas it appends to the editable document. Apply pending rich text before switching or inserting. The quick menu enables the section but never upgrades safe HTML to full HTML. Publishing remains a separate operation. Readers can browse the catalog. Email and HTTP retain their own blocks and variables.
+
+The safe renderer explicitly preserves card-bordered, h-100, g-4, border-top, bg-light-primary and bg-light-success. The blocks are saved as ordinary HTML. Set studioBlocks=classic in the editor URL for a compact list without controls. Keep the class list in place during a UI rollback so existing drafts render consistently.

@@ -1,15 +1,5 @@
 /** Full website studio: one draft, isolated previews, explicit publication and revision conflicts. */
 (() => {
-  const BLOCKS = {
-    hero: App.t("frontend.layout_editor.preset_4"),
-    cards: App.t("frontend.layout_editor.preset_6"),
-    image: App.t("frontend.layout_editor.preset_8"),
-    faq: App.t("frontend.layout_editor.preset_9"),
-    contact: App.t("frontend.layout_editor.preset_11"),
-    menu: '<nav class="d-flex align-items-center flex-wrap gap-4 p-4"><a class="fw-bold fs-3" href="/">{{siteName}}</a>{{navigation}}</nav>',
-    footer:
-      '<footer class="border-top py-8"><div class="d-flex flex-wrap justify-content-between gap-4"><span>© {{year}} {{siteName}}</span><nav class="d-flex gap-3">{{navigation}}</nav></div></footer>'
-  };
   window.renderLayoutEditor = async (panel, vi) => {
     if (!panel.isConnected) return;
     window.__layoutEditorCleanup?.();
@@ -54,6 +44,8 @@
         throw error;
       }
     };
+    const blockLabel = key => App.t(["studio_pro", key].join("."));
+    const websiteBlocks = window.StudioBlocks?.catalog(blockLabel) || [];
     const grants = (await App.request("/api/admin/permissions")).data.allowed;
     if (!host.isConnected) return;
     const allowed = grant => grants.includes("*") || grants.includes(grant);
@@ -1006,24 +998,23 @@
             label: App.t("frontend.layout_editor.visual_editing"),
             action: () => run(() => (pro ? pro.setMode("canvas") : showPreview(true)))
           });
-          const templates = App.actionMenu(
-            Object.entries(BLOCKS).map(([name, html]) => ({
-              label: name,
-              action: () =>
-                run(() =>
-                  insertBlock(html, () => {
-                    section().enabled = true;
-                    content.querySelector("[data-studio-enabled]").checked = true;
-                    if (allowed("layout.code")) {
-                      section().mode = "full";
-                      content.querySelector("[data-studio-full]").checked = true;
-                    }
+          if (allowed("layout.write") && websiteBlocks.length) {
+            const templates = App.actionMenu(
+              websiteBlocks.map(item => ({
+                label: blockLabel("block_" + item.key),
+                action: () =>
+                  run(() => {
+                    if (!item.modes.includes(section().mode === "full" ? "full" : "safe")) return;
+                    return insertBlock(item.render(), () => {
+                      section().enabled = true;
+                      content.querySelector("[data-studio-enabled]").checked = true;
+                    });
                   })
-                )
-            })),
-            { label: App.t("frontend.layout_editor.insert_block") }
-          );
-          content.append(templates);
+              })),
+              { label: App.t("frontend.layout_editor.insert_block") }
+            );
+            content.append(templates);
+          }
         }
         content.append(
           App.actionMenu(
@@ -1819,6 +1810,8 @@
       },
       getSource,
       setSource,
+      websiteBlocks,
+      htmlMode: () => (!isHtml() ? "" : section().mode === "full" ? "full" : "safe"),
       insertBlock: html => run(() => insertBlock(html)),
       isHtml,
       getSlot: () => slot,

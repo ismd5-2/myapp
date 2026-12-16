@@ -352,3 +352,28 @@ test("Theme tokens allow only known modes, fields, lengths and shadow names", ()
     assert.equal(appearance.css(draft), appearance.css(layout.defaults()));
   }
 });
+
+test("Website blocks declare compatible HTML modes, retain Metronic classes and escape edits", () => {
+  const layout = require("../../services/siteLayout");
+  const scope = { window: {} };
+  vm.runInNewContext(fs.readFileSync("admin-assets/js/studio-blocks.js", "utf8"), scope);
+  const catalog = scope.window.StudioBlocks.catalog(key => key);
+  assert.equal(new Set(catalog.map(item => item.key)).size, 13);
+  for (const block of catalog) {
+    assert.ok(block.modes.includes("safe") && block.modes.includes("full"));
+    const html = block.render({ title: "<b>Title</b>", detail: "<b>Body</b>", columns: "4", tone: "primary" });
+    assert.doesNotMatch(html, /<b>/);
+    const safe = layout.cleanHtml(html);
+    assert.equal(layout.cleanHtml(safe), safe, block.key);
+    for (const [, names] of html.matchAll(/class="([^"]+)"/g))
+      assert.ok(safe.includes('class="' + names + '"'), block.key + " " + names);
+  }
+  const grid = catalog.find(b => b.key === "grid").render({ columns: "4", tone: "primary" });
+  assert.equal(grid.match(/col-md-3/g).length, 4);
+  for (const name of ["card-bordered", "g-4", "h-100", "bg-light-primary"])
+    assert.ok(layout.cleanHtml(grid).includes(name));
+  assert.doesNotMatch(
+    layout.cleanHtml('<div class="card other bg-light-unknown g-88 h-77">Title</div>'),
+    /other|unknown|g-88|h-77/
+  );
+});

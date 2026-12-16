@@ -125,3 +125,18 @@
   [data-studio-workspace] [data-studio-bar] { padding: .5rem !important; }
   [data-studio-workspace] [data-studio-bar] .btn { padding: .55rem !important; }
 }
+
+[data-appearance-studio] :is([data-website-blocks], [data-theme-designer], [data-theme-designer] :is(input,button,select), [data-website-blocks] :is(input,button,select)) {
+  scroll-margin-top: calc(var(--bs-app-header-height, 0px) + 12rem);
+}
+[data-website-blocks] .studio-block-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  align-items: start;
+  gap: .75rem;
+  margin-bottom: .75rem;
+}
+[data-website-blocks] [data-block-key][hidden] { display: none !important; }
+[data-website-blocks] .studio-block-thumb { display: flex; gap: .25rem; align-items: center; min-height: 3.5rem; }
+[data-website-blocks] .studio-block-thumb > div > div { height: .35rem; }
+[data-website-blocks] :is(.form-control,.form-select,.btn) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }

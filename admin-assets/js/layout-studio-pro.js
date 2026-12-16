@@ -841,52 +841,24 @@
       const box = n("details", "", "card card-bordered p-4 my-4");
       box.open = true;
       box.append(n("summary", t("library"), "fw-bold"), n("p", t("library_note"), "text-muted"));
-      const values = [
-        [
-          "cta",
-          '<section class="card bg-light-primary"><div class="card-body p-8 text-center"><h2>{{siteName}}</h2><p>{{siteDescription}}</p><a class="btn btn-primary" href="/addons">' +
-            App.escapeHtml(t("explore")) +
-            "</a></div></section>"
-        ],
-        [
-          "stats",
-          '<section class="row g-4 py-6">' +
-            [1, 2, 3]
-              .map(
-                i =>
-                  '<div class="col-12 col-md-4"><div class="card card-bordered"><div class="card-body text-center"><strong class="fs-1">' +
-                  i +
-                  "00+</strong><p>" +
-                  App.escapeHtml(t("stat_label")) +
-                  "</p></div></div></div>"
-              )
-              .join("") +
-            "</section>"
-        ],
-        [
-          "testimonial",
-          '<section class="card"><div class="card-body"><blockquote class="fs-4">' +
-            App.escapeHtml(t("testimonial_text")) +
-            '</blockquote><p class="text-muted">' +
-            App.escapeHtml(t("customer")) +
-            "</p></div></section>"
-        ],
-        [
-          "pricing",
-          '<section class="row g-4 py-6">' +
-            [t("plan_basic"), t("plan_pro"), t("plan_team")]
-              .map(
-                name =>
-                  '<div class="col-12 col-md-4"><article class="card card-bordered h-100"><div class="card-body"><h3>' +
-                  App.escapeHtml(name) +
-                  '</h3><p>{{siteDescription}}</p><a class="btn btn-light-primary" href="/contact">' +
-                  App.escapeHtml(t("contact")) +
-                  "</a></div></article></div>"
-              )
-              .join("") +
-            "</section>"
-        ]
-      ];
+      if (ctx.websiteBlocks?.length && new URLSearchParams(location.search).get("studioBlocks") !== "classic") {
+        owned.querySelector("[data-website-blocks]")?.remove();
+        owned.append(box);
+        window.StudioBlocks.mount({
+          box,
+          n,
+          t,
+          button,
+          items: ctx.websiteBlocks,
+          insert: ctx.insertBlock,
+          canWrite: ctx.canWrite,
+          htmlMode: ctx.htmlMode
+        });
+        box.append(button("close", () => box.remove()));
+        box.scrollIntoView({ block: "start" });
+        return;
+      }
+      const values = (ctx.websiteBlocks || []).map(item => [item.key, item.render()]);
       const search = input(
         t("search_blocks"),
         "",

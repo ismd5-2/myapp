@@ -422,6 +422,46 @@ test(
       );
       assert.match(await readPage("/about", "en"), /What we do/);
       assert.doesNotMatch(await readPage("/about", "vi"), /Phiên bản Việt thử/);
+      {
+        // Render all blocks in one isolated project, including the same safe-mode path used by the writer.
+        const scope = { window: {} };
+        require("node:vm").runInNewContext(
+          require("node:fs").readFileSync("admin-assets/js/studio-blocks.js", "utf8"),
+          scope
+        );
+        const catalog = scope.window.StudioBlocks.catalog(key => key);
+        const project = (await layout.get()).draft;
+        const pieces = catalog.map(
+          item => '<section title="sample-' + item.key + '">' + item.render({ tone: "primary" }) + "</section>"
+        );
+        project.homepage = { enabled: true, mode: "safe", html: pieces.join("") };
+        const before = await layout.get();
+        const saveBlocks = await limited.request("/api/admin/layout/save", "POST", {
+          revision: before.revision,
+          draft: project
+        });
+        assert.equal(saveBlocks.status, 200);
+        const reread = await layout.get();
+        assert.equal(reread.draft.homepage.mode, "safe");
+        assert.equal(reread.draft.homepage.html, layout.cleanHtml(project.homepage.html));
+        const sample = await root.request("/api/admin/layout/preview", "POST", {
+          draft: reread.draft,
+          slot: "homepage",
+          theme: "light"
+        });
+        assert.equal(sample.status, 200);
+        const rendered = await root.request(sample.payload.data.url);
+        assert.equal(rendered.status, 200);
+        assert.deepEqual((await layout.get()).published, before.published);
+        const result = await approves.request(publish, "POST", { revision: reread.revision });
+        assert.equal(result.status, 200);
+        const live = await readPage("/", "en");
+        for (const html of [rendered.payload, live]) {
+          for (const item of catalog) assert.ok(html.includes("sample-" + item.key), item.key);
+          for (const name of ["card-bordered", "g-4", "h-100", "bg-light-primary"])
+            assert.ok(html.includes(name), name);
+        }
+      }
     } finally {
       services.realtime.close();
       await services.cache.stop();

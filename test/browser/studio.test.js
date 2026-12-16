@@ -317,7 +317,9 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
             .contentDocument?.querySelector("#appearance-preview-content")?.isContentEditable
       );
       await page.$eval("#studio-main-panel", panel =>
-        [...panel.querySelectorAll(".dropdown-item")].find(el => el.textContent.trim() === "footer").click()
+        [...panel.querySelectorAll(".dropdown-item")]
+          .find(el => el.textContent.trim() === App.t("studio_pro.block_footer"))
+          .click()
       );
       await ready();
       const saved = page.waitForResponse(r => r.url().endsWith("/layout/save"));
@@ -344,6 +346,40 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       assert.equal(await read(), "<div>replace</div>");
       await action("redo");
       assert.doesNotMatch(await read(), /replace/);
+    });
+    await t.test("The website catalog filters and inserts without switching safe HTML to full HTML", async () => {
+      await ready();
+      const result = await page.evaluate(async () => {
+        const full = document.querySelector("[data-studio-full]");
+        if (full.checked) full.click();
+        document.querySelector('[data-studio-action="library"]').click();
+        const box = document.querySelector("[data-website-blocks]");
+        const search = box.querySelector("input[type=search]");
+        search.value = App.t("studio_pro.block_grid");
+        search.dispatchEvent(new Event("input"));
+        const found = [...box.querySelectorAll("[data-block-key]")]
+          .filter(el => !el.hidden)
+          .map(el => el.dataset.blockKey);
+        search.value = "";
+        search.dispatchEvent(new Event("input"));
+        box.querySelector('[data-block-category="layout"]').click();
+        const filtered = box.querySelector("[data-block-key=faq]").hidden;
+        box.querySelector('[data-block-category="all"]').click();
+        const item = box.querySelector("[data-block-key=grid]");
+        item.querySelector("[data-block-field=columns]").value = "4";
+        item.querySelector("[data-block-field=title]").value = "Studio grid";
+        item.querySelector('[data-studio-action="block_grid"]').click();
+        return { found, filtered };
+      });
+      await ready();
+      assert.deepEqual(result, { found: ["grid"], filtered: true });
+      assert.equal(await page.$eval("[data-studio-full]", el => el.checked), false);
+      const source = await page.$eval("[data-studio-source]", el => el.value);
+      assert.match(source, /Studio grid/);
+      assert.equal((source.match(/col-md-3/g) || []).length, 4);
+      page.once("dialog", dialog => dialog.accept());
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await ready();
     });
     await t.test("JavaScript preview runs in an opaque sandbox and cannot access the admin page", async () => {
       await choosePage("JavaScript");
@@ -457,6 +493,15 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       await page.goto(base + "/admin?tab=layout", { waitUntil: "domcontentloaded" });
       await ready();
       assert.equal(await page.$eval("[data-studio-source]", source => source.readOnly), true);
+      await page.$eval('[data-studio-action="library"]', el => el.click());
+      assert.ok(
+        await page.$eval(
+          "[data-website-blocks]",
+          box =>
+            box.querySelectorAll("[data-block-key]").length === 13 &&
+            [...box.querySelectorAll('[data-studio-action^="block_"]')].every(btn => btn.disabled)
+        )
+      );
       assert.equal(
         await page.$eval(
           "[data-appearance-studio]",
