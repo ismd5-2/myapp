@@ -1,10 +1,15 @@
-## 1.125.0 — 2026-12-16
+## 1.126.0 — 2026-12-16
 
 - Cập nhật, Trung tâm tác vụ và Nhật ký cùng phân biệt kết quả workflow, bản ứng dụng đã kích hoạt và bước đồng bộ bộ điều phối. Quay lui có danh sách phiên bản đã xác minh và kiểm tra lịch sử migration.
 - Sao lưu có bộ lọc theo nguồn, ngày UTC và SHA, hiển thị riêng bản tại máy, bản sao ngoài máy và biên nhận nhập thử. Xem trước danh sách giữ và dọn, kiểm tra lại tệp và bản thay thế trước khi xóa.
 - Khôi phục yêu cầu chọn phạm vi, hiển thị mốc dữ liệu, tệp và khoảng thay đổi có thể mất. Sau khi ghi MongoDB, giữ hàng đợi qua khởi động lại cho đến khi người trực đối soát và cho phép xử lý.
 - Bổ sung [quy trình cứu hộ và diễn tập trên máy mới](docs/RECOVERY_CENTER.md), biên nhận ký độc lập và cách đo thời gian phục hồi toàn dịch vụ. Kết quả lab có nhãn riêng.
-- Sửa lỗi báo sai xung đột chỉ mục lượt truy cập sau khi MongoDB bổ sung các tùy chọn so sánh mặc định. Trung tâm sửa chữa vẫn giữ nguyên các chỉ mục có thiết lập khác.
+
+## 1.125.0 — 2026-12-16
+
+- Advisor hiển thị 7 và 30 ngày đo theo nút, khoảng thiếu, đặt lại bộ đếm, tín hiệu trùng khóa, ít dùng, tăng dung lượng và dạng truy vấn chậm trong 24 giờ.
+- Diễn tập tạo và xóa chỉ mục trên MongoDB cô lập, đo trước và sau trên cùng dữ liệu. Workbench đối chiếu chỉ mục sau thao tác đã xác nhận. Xem [DB11](docs/DATABASE_EXPLORER_DB11.md).
+- Trung tâm sửa lỗi đối chiếu quy tắc so sánh chuỗi của chỉ mục theo giá trị mặc định của MongoDB. Chỉ mục Thống kê hợp lệ không còn bị báo nhầm là xung đột.
 
 ## 1.124.0 — 2026-12-16
 

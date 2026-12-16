@@ -57,18 +57,22 @@ test("repair recognizes expanded English collation defaults without hiding chang
     backwards: false,
     version: "57.1"
   };
-  const inspect = (actual, expected = desired) =>
+  const inspect = (actual, expected = desired, effective = expanded) =>
     repair.indexPlan({
       schema: { indexes: () => [[keys, { collation: expected }]] },
-      collection: { indexes: async () => [{ name: "byHost", key: keys, collation: actual }] }
+      collection: { name: "visits", indexes: async () => [{ name: "byHost", key: keys, collation: actual }] },
+      db: { db: { command: async () => ({ queryPlanner: { collation: effective } }) } }
     });
-  for (const actual of [expanded, { ...expanded, version: "74.2" }, { strength: 2, locale: "en" }]) {
-    const plan = await inspect(actual);
+  // ICU versions vary across servers. Only accept the defaults confirmed by the same server.
+  for (const version of ["57.1", "74.2"]) {
+    const plan = await inspect({ ...expanded, version }, desired, { ...expanded, version });
     assert.deepEqual(plan.conflicts, []);
     assert.deepEqual(plan.missing, []);
   }
+  assert.deepEqual((await inspect({ strength: 2, locale: "en" })).conflicts, []);
   for (const actual of [
     undefined,
+    { ...expanded, version: "74.2" },
     { ...expanded, strength: 3 },
     { ...expanded, locale: "fr" },
     { ...expanded, numericOrdering: true },
@@ -95,6 +99,63 @@ test("a database TTL on a non-TTL schema index is a conflict, including expireAf
   assert.deepEqual(plan.conflicts, [{ name: "expiresAt_1", keys, option: "expireAfterSeconds" }]);
   assert.deepEqual(plan.ttlDrift, []);
   assert.deepEqual(plan.missing, []);
+});
+
+test("index repair checks server-expanded collation defaults without running the query", async () => {
+  const keys = { host: 1, createdAt: 1, _id: 1 };
+  const requested = { locale: "en", strength: 2 };
+  const actual = { locale: "en", numericOrdering: false, strength: 2, version: "57.1" };
+  let command;
+  const plan = await repair.indexPlan({
+    schema: { indexes: () => [[keys, { collation: requested }]] },
+    collection: { name: "visits", indexes: async () => [{ name: "host_time", key: keys, collation: actual }] },
+    db: {
+      db: {
+        command: async input => {
+          command = input;
+          return { queryPlanner: { collation: { ...requested, numericOrdering: false, version: "57.1" } } };
+        }
+      }
+    }
+  });
+  assert.equal(command.verbosity, "queryPlanner");
+  assert.deepEqual(command.explain, { find: "visits", filter: {}, limit: 1, collation: requested });
+  assert.ok(command.maxTimeMS > 0 && command.maxTimeMS <= 2500);
+  assert.deepEqual(plan.conflicts, []);
+  assert.deepEqual(plan.missing, []);
+});
+
+test("index repair preserves conflicts and blocks TTL changes on different or unverified collations", async () => {
+  const keys = { expiresAt: 1 };
+  const requested = { locale: "vi", strength: 2 };
+  const effective = { ...requested, normalization: true, version: "57.1" };
+  const confirmed = async () => ({ queryPlanner: { collation: effective } });
+  for (const [collation, command] of [
+    [undefined, confirmed],
+    [{ ...effective, strength: 3 }, confirmed],
+    [{ ...effective, locale: "en" }, confirmed],
+    [{ ...effective, normalization: false }, confirmed],
+    [{ ...effective, version: "older" }, confirmed],
+    [effective, async () => ({ queryPlanner: {} })],
+    [
+      effective,
+      async () => {
+        throw new Error("planner unavailable");
+      }
+    ]
+  ]) {
+    const plan = await repair.indexPlan({
+      schema: { indexes: () => [[keys, { collation: requested, expireAfterSeconds: 60 }]] },
+      collection: {
+        name: "events",
+        indexes: async () => [{ name: "expiry", key: keys, collation, expireAfterSeconds: 10 }]
+      },
+      db: { db: { command } }
+    });
+    assert.deepEqual(plan.conflicts, [{ name: "expiry", keys, option: "collation" }]);
+    assert.deepEqual(plan.ttlDrift, []);
+    assert.deepEqual(plan.missing, []);
+  }
 });
 
 test("expired auth cleanup excludes SecurityQuarantine lifecycle records", () => {

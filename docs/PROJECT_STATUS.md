@@ -1,8 +1,14 @@
-## Trung tâm cập nhật và khôi phục · 1.125.0 · 16/12/2026
+## Trung tâm cập nhật và khôi phục · 1.126.0 · 16/12/2026
 
 Năm phần đã có trong mã nguồn gồm tổng quan và lịch sử theo lần thử, kiểm tra cập nhật và quay lui, danh mục và lưu giữ, khôi phục theo phạm vi, diễn tập mất máy chủ. Ứng dụng phân biệt bản đã kích hoạt với kết quả đồng bộ bộ điều phối. Tác vụ có tác động bên ngoài chờ đối soát sau khi khôi phục MongoDB.
 
 Lab dùng kho mô phỏng, khóa độc lập dùng một lần và đích HTTPS cách ly. Việc nghiệm thu với kho và khóa vận hành cần biên nhận riêng cho đúng điểm khôi phục. Xem [quy trình vận hành](RECOVERY_CENTER.md) và [phạm vi kiểm thử](CI_POLICY.md).
+
+## DB11 · Hiệu năng và vòng đời chỉ mục · 1.125.0 · 16/12/2026
+
+Advisor dùng dữ liệu DB8 và lưu dạng truy vấn theo phạm vi database. Đã thử đặt lại bộ đếm, mất quyền, thiếu lịch sử và thay đổi chỉ mục ngoài dự kiến. Diễn tập trên replica set riêng cho cùng kết quả khi số tài liệu đọc giảm từ 3.200 xuống 1. Thời gian đo thử và giới hạn được ghi trong [DB11](DATABASE_EXPLORER_DB11.md).
+
+Trên MongoDB 7, đã kiểm tra quy tắc so sánh chuỗi của chỉ mục Visit và một chỉ mục tiếng Việt. Trung tâm sửa lỗi nhận đúng giá trị mặc định do máy chủ cung cấp và giữ xung đột nếu không xác minh được.
 
 ## Code Editor · 1.124.0 · 16/12/2026
 

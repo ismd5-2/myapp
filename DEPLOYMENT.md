@@ -1,6 +1,10 @@
-## Trung tâm cập nhật và khôi phục · 1.125.0 · 16/12/2026
+## Trung tâm cập nhật và khôi phục · 1.126.0 · 16/12/2026
 
 Giữ volume sao lưu và `.control`. Khi khôi phục MongoDB, giữ hàng đợi đến khi đối soát. Xem [điều kiện triển khai, quay lui và cứu hộ](docs/RECOVERY_CENTER.md).
+
+## [DB11 · Diễn tập chỉ mục](docs/DATABASE_EXPLORER_DB11.md) · 1.125.0 · 16/12/2026
+
+Để trống `DATABASE_INDEX_LAB_URI`. Chỉ cấp cho web URI của `myapp_db11_lab` trên replica set riêng khác tên, được phép nhận dữ liệu gốc. Kiểm tra bản sao tạm sau sự cố.
 
 ## Code Editor · 1.124.0 · 16/12/2026
 
