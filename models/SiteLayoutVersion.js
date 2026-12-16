@@ -7,7 +7,7 @@ const schema = new mongoose.Schema(
     note: { type: String, default: "" },
     layout: { type: mongoose.Schema.Types.Mixed, required: true }
   },
-  { timestamps: true, versionKey: false }
+  { minimize: false, timestamps: true, versionKey: false }
 );
 schema.index({ createdAt: -1 });
 module.exports = mongoose.model("SiteLayoutVersion", schema);

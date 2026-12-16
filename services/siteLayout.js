@@ -175,6 +175,7 @@ async function assemble(doc) {
     _id: "site",
     revision: 0,
     ...doc,
+    componentWrites: process.env.STUDIO_COMPONENTS_READ_ONLY !== "1",
     blockWrites: !blocks.readonly(),
     sourceLimits: { fragment: MAX_HTML, code: snapshots.sourceLimit },
     draft: {

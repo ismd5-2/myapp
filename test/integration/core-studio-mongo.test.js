@@ -273,6 +273,87 @@ test(
           assert.deepEqual(result.published, before);
         }
       );
+
+      await t.test(
+        "Owner-only components stay pinned across draft updates, JSON export, detach and version rollback",
+        async () => {
+          const { tree, components } = require("../../admin-assets/js/studio-blocks");
+          const url = "/api/admin/layout/components";
+          const current = async () => (await call("/api/admin/layout")).json.data;
+          const save = async state =>
+            call("/api/admin/layout/save", "POST", { revision: state.revision, draft: state.draft });
+          const before = await current(),
+            live = structuredClone(before.published);
+          const block = tree.node("html", "source", {
+            html: '<img src="/uploads/site/studio/template-only.png" alt="Old" />'
+          });
+          assert.equal((await call(url, "POST", { name: "Card", block }, viewerSession.token)).status, 403);
+          const created = await call(url, "POST", { name: "Card", block });
+          assert.equal(created.status, 200);
+          const first = created.json.data;
+          assert.equal(first.version, 1);
+          assert.ok(
+            (await require("../../services/repairTools").referencedMedia()).has(
+              "/uploads/site/studio/template-only.png"
+            )
+          );
+          const path = url + "/" + first.id + "/1";
+          assert.equal((await call(path, "GET", undefined, viewerSession.token)).status, 404);
+          assert.deepEqual((await call(url, "GET", undefined, viewerSession.token)).json.data, []);
+          const initial = await call(path);
+          assert.equal(initial.status, 200);
+          assert.deepEqual(initial.json.data.block, block);
+          const rev = { id: first.id, version: 1, block: tree.node("text", "new", { text: "New {{pageTitle}}" }) };
+          const version2 = await call(url, "POST", rev);
+          assert.equal(version2.status, 200);
+          assert.equal((await call(url, "POST", rev)).status, 409);
+          const second = version2.json.data;
+          assert.equal(second.version, 2);
+          const pages = ["one", "two", "three"].map(slug => {
+            const builder = tree.fromHtml("", slug);
+            builder.roots = [components.instantiate(first, true)];
+            return { slug, title: slug, mode: "safe", enabled: true, builder, html: tree.render(builder) };
+          });
+          before.draft.pages.push(...pages);
+          assert.equal((await save(before)).status, 200);
+          const state = await current();
+          assert.deepEqual(components.affected(state.draft, first.id), ["one", "two", "three"]);
+          delete state.draft.pages.at(-1).builder.roots[0].link;
+          const affected = components.affected(state.draft, first.id);
+          assert.deepEqual(affected, ["one", "two"]);
+          const third = structuredClone(state.draft.pages.at(-1)),
+            oldId = state.draft.pages.at(-2).builder.roots[0].id;
+          const tampered = structuredClone(state);
+          tampered.draft.pages.at(-2).builder.roots[0].props.html = "<p>Other</p>";
+          tampered.draft.pages.at(-2).html = "<p>Other</p>";
+          assert.equal((await save(tampered)).status, 400);
+          state.draft.pages = components.update(state.draft, second);
+          assert.deepEqual(state.draft.pages.at(-1), third);
+          assert.equal(state.draft.pages.at(-2).builder.roots[0].id, oldId);
+          assert.equal((await save(state)).status, 200);
+          const saved = await current();
+          assert.deepEqual(saved.published, live);
+          assert.match(saved.draft.pages.at(-2).html, /New/);
+          const exported = (await call("/api/admin/layout/export")).json;
+          assert.equal(exported.format, "app-appearance-v1");
+          assert.deepEqual(layout.normalize(exported.draft), saved.draft);
+          assert.equal((await call(url, "POST", { id: first.id, version: 2, archive: true })).status, 409);
+          saved.draft.pages = components.update(saved.draft, initial.json.data);
+          assert.equal((await save(saved)).status, 200);
+          const restored = await current();
+          assert.equal(restored.draft.pages.at(-2).builder.roots[0].link.version, 1);
+          assert.match(restored.draft.pages.at(-2).html, /template-only/);
+          assert.deepEqual(restored.published, live);
+          const standalone = await call(url, "POST", { name: "Unlinked", block });
+          const record = standalone.json.data;
+          assert.equal((await call(url, "POST", { id: record.id, version: 1, archive: true })).status, 200);
+          assert.equal(
+            (await call(url)).json.data.some(entry => entry.id === record.id),
+            false
+          );
+          assert.equal((await call(url + "/" + record.id + "/1")).status, 200);
+        }
+      );
       await t.test("delegated read access cannot write layouts, change accounts or grant permissions", async () => {
         assert.equal((await call("/api/admin/layout", "GET", undefined, viewerSession.token)).status, 200);
         assert.equal(

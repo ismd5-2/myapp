@@ -307,6 +307,59 @@
       return builder.roots.map(emit).join("");
     }
   };
-  if (typeof module === "object" && module.exports) module.exports = { tree };
-  else window.StudioBlocks = { catalog, mount, tree };
+  const components = {
+    linked(node) {
+      return !!node.link || node.children.some(child => components.linked(child));
+    },
+    instantiate(record, link = false, rootId) {
+      const block = structuredClone(record.block);
+      function renew(item) {
+        item.id = crypto.randomUUID();
+        delete item.link;
+        item.children.forEach(renew);
+      }
+      renew(block);
+      if (rootId) block.id = rootId;
+      if (link) block.link = { id: record.id, version: record.version, digest: record.digest };
+      return block;
+    },
+    style(target, source) {
+      if (source.props.tone) target.props.tone = source.props.tone;
+      else delete target.props.tone;
+      const fields = { grid: ["columns", "gap"], flex: ["direction", "gap"] };
+      target.responsive = {};
+      for (const [device, rule] of Object.entries(source.responsive)) {
+        target.responsive[device] = Object.fromEntries(
+          Object.entries(rule).filter(([k]) => k === "hidden" || fields[target.kind]?.includes(k))
+        );
+      }
+    },
+    affected(project, id, archived = false) {
+      const contains = items => items.some(item => item.link?.id === id || contains(item.children));
+      return (project.pages || [])
+        .filter(p => p.builder && (archived || p.builder.state === "active") && contains(p.builder.roots))
+        .map(p => p.slug);
+    },
+    update(project, record) {
+      const slugs = new Set(components.affected(project, record.id));
+      function replace(items, locked = false) {
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          if (item.link?.id === record.id) {
+            if (locked) throw new Error("locked");
+            if (item.link.version !== record.version || item.link.digest !== record.digest)
+              items[i] = components.instantiate(record, true, item.id);
+          } else replace(item.children, locked || item.locked);
+        }
+      }
+      return project.pages.map(page => {
+        if (!slugs.has(page.slug)) return page;
+        const builder = structuredClone(page.builder);
+        replace(builder.roots);
+        return { ...page, builder, html: tree.render(builder) };
+      });
+    }
+  };
+  if (typeof module === "object" && module.exports) module.exports = { tree, components };
+  else window.StudioBlocks = { catalog, mount, tree, components };
 })();

@@ -13,16 +13,34 @@ const fields = (value, keys) =>
   );
 const optionalBoolean = value => value === undefined || typeof value === "boolean";
 const readonly = () => process.env.STUDIO_BLOCKS_READ_ONLY === "1";
+function digest(item) {
+  // Local node IDs vary between instances. Compare the actual content, style and child order.
+  const order = value =>
+    Array.isArray(value)
+      ? value.map(order)
+      : value && typeof value === "object"
+        ? Object.fromEntries(
+            Object.keys(value)
+              .filter(k => k !== "id" && k !== "link")
+              .sort()
+              .map(k => [k, order(value[k])])
+          )
+        : value;
+  return require("node:crypto")
+    .createHash("sha256")
+    .update(JSON.stringify(order(item)))
+    .digest("hex");
+}
 function validate(builder) {
   fields(builder, ["version", "state", "original", "roots"]);
   requireValid(builder.version === 1 && ["active", "archived"].includes(builder.state));
   snapshots.checkSource(builder.original, "HTML");
   const seen = new Set();
   let bytes = 0;
-  function visit(items, depth) {
+  function visit(items, depth, pinned = false) {
     requireValid(Array.isArray(items) && depth <= 24 && items.length <= 2000);
     for (const item of items) {
-      fields(item, ["id", "kind", "name", "locked", "props", "children", "responsive"]);
+      fields(item, ["id", "kind", "name", "locked", "props", "children", "responsive", "link"]);
       const { id, name, kind, locked, props, responsive, children } = item;
       requireValid(typeof id === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(id) && !seen.has(id) && seen.size < 2000);
       seen.add(id);
@@ -47,7 +65,19 @@ function validate(builder) {
           requireValid(container && Number.isInteger(rule.gap) && rule.gap >= 0 && rule.gap <= 10);
         if (rule.direction !== undefined) requireValid(kind === "flex" && ["column", "row"].includes(rule.direction));
       }
-      if (children.length) visit(children, depth + 1);
+      if (children.length) visit(children, depth + 1, pinned || Object.hasOwn(item, "link"));
+      if (Object.hasOwn(item, "link")) {
+        fields(item.link, ["id", "version", "digest"]);
+        const ref = item.link;
+        requireValid(
+          !pinned &&
+            typeof ref.id === "string" &&
+            /^[a-f0-9-]{36}$/.test(ref.id) &&
+            Number.isSafeInteger(ref.version) &&
+            ref.version > 0 &&
+            ref.digest === digest(item)
+        );
+      }
     }
   }
   visit(builder.roots, 1);
@@ -99,4 +129,4 @@ function styles() {
   }
   return css;
 }
-module.exports = { section, guard, readonly, styles, validate };
+module.exports = { digest, section, guard, readonly, styles, validate };

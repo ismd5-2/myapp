@@ -366,7 +366,8 @@
     const section = () => (slot.startsWith("page:") ? draft.pages.find(p => p.slug === slot.slice(5)) : draft[slot]);
     const getSource = () => (isHtml() ? section()?.html || "" : typeof draft[slot] === "string" ? draft[slot] : "");
 
-    const builderMemory = new Map();
+    const builderMemory = new Map(),
+      componentCache = {};
     async function mountBuilder(container, revision) {
       const page = section().slug;
       const alive = () =>
@@ -378,6 +379,53 @@
         window.StudioBuilder.mount({
           box: container,
           memo: builderMemory.get(page),
+          library:
+            state.componentWrites === false
+              ? null
+              : {
+                  cache: componentCache,
+                  request,
+                  run,
+                  project: () => draft,
+                  apply: async record => {
+                    if (!alive()) return;
+                    const components = window.StudioBlocks.components;
+                    const slugs = components.affected(draft, record.id);
+                    if (!slugs.length) throw new Error(blockLabel("component_no_pages"));
+                    if (!allowed("layout.code") && draft.pages.some(p => slugs.includes(p.slug) && p.mode === "full"))
+                      throw new Error(App.t("errors.forbidden"));
+                    const edit = editVersion;
+                    const targets = slugs.map(slug => "/p/" + slug);
+                    if (
+                      !(await App.confirm(
+                        blockLabel("component_apply_confirm") +
+                          " " +
+                          record.name +
+                          " · v" +
+                          record.version +
+                          "\n" +
+                          targets.join(", ")
+                      ))
+                    )
+                      return;
+                    if (!alive() || edit !== editVersion || conflict) return;
+                    let pages;
+                    try {
+                      pages = components.update(draft, record);
+                    } catch {
+                      throw new Error(blockLabel("component_locked"));
+                    }
+                    // Validate all affected pages under the current grant before touching the editor.
+                    const result = await request("/preview", { draft: { ...draft, pages } });
+                    if (!alive() || edit !== editVersion || conflict) return;
+                    pro.flushHistory();
+                    draft.pages = result.draft.pages;
+                    changed();
+                    render();
+                    pro.flushHistory();
+                    App.toast(blockLabel("component_applied"));
+                  }
+                },
           read: section,
           canWrite:
             allowed("layout.write") &&

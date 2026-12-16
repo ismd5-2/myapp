@@ -57,6 +57,21 @@ router.get("/review", async (req, res) => {
     normalized: !require("node:util").isDeepStrictEqual(candidate, state.draft)
   });
 });
+const components = require("../services/studioComponents");
+router.get("/components", async (req, res) => res.apiSuccess(await components.list(req.user._id)));
+router.get("/components/:id/:version", async (req, res) =>
+  res.apiSuccess(await components.get(req.user._id, req.params.id, Number(req.params.version)))
+);
+router.post("/components", async (req, res) => {
+  const result = await components.save(req.user._id, req.body);
+  await audit.record(req, {
+    action: "layout.component",
+    resource: "layout",
+    target: result.id,
+    metadata: { version: result.version, archived: !!result.archived }
+  });
+  res.apiSuccess(result);
+});
 router.get("/export", async (req, res) => {
   const state = await layout.get();
   res

@@ -303,6 +303,13 @@ async function referencedMedia() {
   for (const item of configs) await collectSnapshotUrls(item.value, refs, seen);
   for (const item of layout) await collectSnapshotUrls(item, refs, seen);
   for (const item of versions) await collectSnapshotUrls(item.layout, refs, seen);
+  // Keep all personal revisions including archived templates and chunked blocks.
+  for await (const item of require("../models/StudioComponent")
+    .find({ source: { $exists: true } })
+    .select("source")
+    .lean()
+    .cursor())
+    await collectSnapshotUrls(item.source, refs, seen);
   return refs;
 }
 

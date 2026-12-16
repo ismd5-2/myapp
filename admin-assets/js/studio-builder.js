@@ -13,7 +13,7 @@
       requireMove(depth <= 24);
       for (const item of list) {
         requireMove(map.size < 2000 && !map.has(item.id));
-        const entry = { item, list, parent, depth, locked: !!(locked || item.locked) };
+        const entry = { item, list, parent, depth, locked: !!(locked || item.locked || item.link) };
         map.set(item.id, entry);
         if (item.children.length) walk(item.children, entry, depth + 1, entry.locked);
       }
@@ -21,21 +21,29 @@
     walk(builder.roots, null, 1, false);
     return map;
   }
+  const components = () =>
+    typeof module === "object" && module.exports
+      ? require("./studio-blocks").components
+      : window.StudioBlocks.components;
   function apply(current, op) {
     const copy = structuredClone(current);
     const map = inspect(copy),
       entry = map.get(op.id),
       item = entry?.item;
     requireMove(current.state === "active" && (!op.id || entry));
-    if (op.action === "lock") {
-      requireMove(item && !entry.parent?.locked);
+    if (op.action === "detach") {
+      requireMove(item?.link && !entry.parent?.locked);
+      delete item.link;
+    } else if (op.action === "lock") {
+      requireMove(item && !item.link && !entry.parent?.locked);
       item.locked = !item.locked;
     } else if (op.action === "add") {
       requireMove(!entry?.locked);
       (group(item) ? item.children : copy.roots).push(op.item);
     } else {
       requireMove(item && !entry.locked);
-      if (op.action === "move") {
+      if (op.action === "style") components().style(item, op.source);
+      else if (op.action === "move") {
         const target = map.get(op.target);
         requireMove(target && target !== entry && ["before", "after", "inside"].includes(op.where));
         const inside = op.where === "inside",
@@ -72,7 +80,7 @@
     return;
   }
 
-  function mount({ box, read, write, canWrite, preview, memo }) {
+  function mount({ box, read, write, canWrite, preview, memo, library }) {
     const t = key => App.t(["studio_pro", "builder_" + key].join(".")),
       tree = window.StudioBlocks.tree;
     const el = (tag, cls = "", label = "") => {
@@ -101,6 +109,114 @@
     status.setAttribute("role", "status");
     box.dataset.studioBuilder = "1";
     box.append(bar, add, layers, canvas, status, props);
+    const shelf = el("details", "card card-bordered p-3 mb-3");
+    const actions = el("div", "d-flex gap-2 flex-wrap mt-2"),
+      catalog = el("div", "d-flex flex-wrap gap-2 mt-3");
+    const chooser = el("select", "form-select form-select-sm mw-100");
+    let records = [];
+    const ct = key => App.t(["studio_pro", "component_" + key].join("."));
+    const action = (key, fn, disabled = false) => {
+      const btn = el("button", "btn btn-sm btn-light-primary");
+      btn.type = "button";
+      btn.disabled = disabled;
+      btn.onclick = () => library.run(fn);
+      btn.textContent = ct(key);
+      btn.dataset.component = key;
+      return btn;
+    };
+    const selected = () => entryFor(active);
+    const load = async () => {
+      const rows = await library.request("/components");
+      if (!box.isConnected) return;
+      records = rows;
+      chooser.replaceChildren(new Option(ct("pick"), ""));
+      for (const record of records)
+        chooser.add(new Option(record.name + " · v" + record.version, record.id + "." + record.version));
+      chooser.value = library.cache.version || "";
+      refreshComponents();
+    };
+    function refreshComponents() {
+      if (!library || !canWrite) return;
+      const clipboard = library.cache.clipboard;
+      const entry = selected(),
+        item = entry?.item;
+      const row = records.find(x => x.id + "." + x.version === chooser.value);
+      const latest = row && records.find(x => x.id === row.id);
+      const fetchBlock = () => library.request("/components/" + row.id + "/" + row.version);
+      const paste = (record, linked = false) => {
+        if (!box.isConnected) return;
+        const block = window.StudioBlocks.components.instantiate(record, linked);
+        commit({ action: "add", item: block, id: group(item) && !entry.locked ? item.id : null });
+      };
+      const copy = () => window.StudioBlocks.components.instantiate({ block: item });
+      const save = async (revise = false) => {
+        const name = revise ? row.name : (await App.prompt(ct("name"), title(item)))?.trim();
+        if (!name || !box.isConnected) return;
+        if (revise && !(await App.confirm(ct("confirm_revision") + " " + name + " · v" + (latest.version + 1)))) return;
+        const result = await library.request("/components", {
+          ...(revise ? { id: row.id, version: latest.version } : { name }),
+          block: copy()
+        });
+        if (!box.isConnected) return;
+        library.cache.version = result.id + "." + result.version;
+        await load();
+        App.toast(ct("saved"));
+      };
+      actions.replaceChildren(
+        action(
+          "copy",
+          () => {
+            library.cache.clipboard = copy();
+            refreshComponents();
+            App.toast(ct("copied"));
+          },
+          !item
+        ),
+        action("paste", () => paste({ block: clipboard }), !clipboard),
+        action(
+          "style",
+          () => commit({ action: "style", id: active, source: clipboard }),
+          !item || !clipboard || entry?.locked
+        ),
+        action("save", () => save(), !item)
+      );
+      if (item?.link)
+        actions.append(action("detach", () => commit({ action: "detach", id: active }), !!entry.parent?.locked));
+      catalog.replaceChildren(chooser, action("reload", load));
+      if (row)
+        catalog.append(
+          action("insert", async () => paste(await fetchBlock())),
+          action("link", async () => paste(await fetchBlock(), true)),
+          action("revise", () => save(true), !item || row.version !== latest.version),
+          action("apply", async () => library.apply(await fetchBlock())),
+          action(
+            "archive",
+            async () => {
+              if (window.StudioBlocks.components.affected(library.project(), row.id, true).length)
+                throw new Error(ct("used"));
+              if (!(await App.confirm(ct("archive_ask") + " " + row.name))) return;
+              await library.request("/components", { id: row.id, version: latest.version, archive: true });
+              library.cache.version = "";
+              await load();
+            },
+            row.version !== latest.version
+          )
+        );
+    }
+    if (library && canWrite) {
+      chooser.setAttribute("aria-label", ct("pick"));
+      chooser.dataset.componentPicker = "1";
+      chooser.onchange = () => {
+        library.cache.version = chooser.value;
+        refreshComponents();
+      };
+      shelf.dataset.components = "1";
+      shelf.append(el("summary", "fw-bold", ct("title")), actions, catalog);
+      shelf.ontoggle = () => {
+        if (shelf.open) library.run(load);
+      };
+      layers.before(shelf);
+    }
     const limits = new Map(),
       closed = new Set(),
       batch = 32;
@@ -322,9 +438,12 @@
         id = item.id,
         branch = group(item);
       const disabled = !canWrite || locked;
+      if (item.link) props.append(el("p", "text-primary fs-7", ct("pinned") + " · v" + item.link.version));
       const actions = el("div", "d-flex flex-wrap gap-2 mb-3");
       if (canWrite) {
-        actions.append(button(item.locked ? "unlock" : "lock", () => commit({ action: "lock", id }), !!parent?.locked));
+        actions.append(
+          button(item.locked ? "unlock" : "lock", () => commit({ action: "lock", id }), !!parent?.locked || !!item.link)
+        );
         if (!origin)
           actions.append(
             button(
@@ -473,6 +592,7 @@
             );
         }
         properties(entry);
+        refreshComponents();
       }
       const scroll = canvas.scrollTop,
         offset = list.scrollTop;

@@ -14,6 +14,7 @@
 - Studio 16 · So sánh ảnh nháp đã lưu với bản công khai của cùng trang và thiết bị trong Chromium, đánh dấu khác biệt và cảnh báo khi quét chưa đủ.
 - Studio 17 · Chuyển từng trang được chọn thành cây khối có phiên bản, giữ HTML tương thích và cho lưu riêng cây khi sửa tay.
 - Studio 18 · Di chuyển khối bằng chuột, cảm ứng và bàn phím, đặt thuộc tính theo thiết bị và tải thêm từng nhánh.
+- Studio 19 · Mẫu riêng có phiên bản, sao chép khối và kiểu dáng, liệt kê trang nháp bị ảnh hưởng trước khi đồng bộ.
 
 ## 1.116.2 — 2026-12-15
 

@@ -701,3 +701,49 @@ test("Nested block moves are atomic across siblings and parents, including locks
   assert.throws(() => apply(initial, { id: "d23", action: "add", item: tree.node("grid", "new") }));
   assert.equal(inspect(move(initial, "a", "d22", "inside")).get("a").depth, 24);
 });
+
+test("Page copies use local IDs, filter incompatible styles and require detach before editing pinned children", () => {
+  const { tree, components } = require("../../admin-assets/js/studio-blocks"),
+    { apply } = require("../../admin-assets/js/studio-builder");
+  const grid = tree.node("grid", "g");
+  grid.children.push(tree.node("html", "item", { html: "hi" }));
+  grid.props.tone = "primary";
+  grid.responsive.mobile = { columns: 3, gap: 2, hidden: false };
+  const row = { block: grid, id: "1", version: 1, digest: "sha" };
+  const linked = components.instantiate(row, true),
+    plain = components.instantiate({ block: linked }, false);
+  assert.notEqual(plain.id, linked.id);
+  assert.notEqual(plain.children[0].id, linked.children[0].id);
+  assert.equal(plain.link, undefined);
+  const builder = { ...tree.fromHtml("", "unused"), roots: [linked] };
+  const op = { action: "edit", key: "html", id: linked.children[0].id, value: "changed" };
+  assert.throws(() => apply(builder, op));
+  const detached = apply(builder, { action: "detach", id: linked.id });
+  assert.equal(apply(detached, op).roots[0].children[0].props.html, "changed");
+  assert.equal(builder.roots[0].children[0].props.html, "hi");
+  const flex = tree.node("flex", "f");
+  components.style(flex, grid);
+  assert.deepEqual(flex.responsive.mobile, { gap: 2, hidden: false });
+  assert.equal(flex.props.tone, "primary");
+  const text = tree.node("text", "t", { text: "unchanged" });
+  components.style(text, grid);
+  assert.deepEqual(text.responsive.mobile, { hidden: false });
+  assert.equal(text.props.text, "unchanged");
+});
+
+test("Inline component and site history keep empty properties in the digest across Mongoose serialization", () => {
+  const { tree } = require("../../admin-assets/js/studio-blocks"),
+    { digest } = require("../../services/studioBlocks");
+  const value = tree.node("grid", "a");
+  value.children.push(tree.node("text", "b", { text: "B" }));
+  for (const [name, key] of [
+    ["StudioComponent", "source"],
+    ["SiteLayout", "draft"],
+    ["SiteLayoutVersion", "layout"]
+  ]) {
+    const Model = require("../../models/" + name);
+    const stored = new Model({ [key]: value }).toObject()[key];
+    assert.equal(digest(stored), digest(value), name);
+    assert.deepEqual(stored, value);
+  }
+});
