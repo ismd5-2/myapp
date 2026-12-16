@@ -228,6 +228,9 @@ async function resolve(provider, profile, flow, req) {
     user.emailVerification.verified = true;
   }
   userService.remove(String(user._id));
+  require("./analyticsGoals")
+    .registered(req)
+    .catch(() => require("./logger").warn("analytics.goal_failed"));
   return { user };
 }
 async function callback(provider, req, res) {

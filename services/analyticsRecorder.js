@@ -22,7 +22,7 @@ async function upsert(model, filter, values) {
   }
 }
 async function persist(value) {
-  if (!tracking.enabled()) return;
+  if (!tracking.enabled()) return false;
   const { now, visitorId, sessionId, userId, path, ip, userAgent, sourceInput } = value;
   const [session] = await Promise.all([
     upsert(
@@ -51,6 +51,7 @@ async function persist(value) {
       lastVisitAt: now,
       lastSource: source
     },
+    $min: { firstSeen: now },
     $max: { lastSeen: now }
   };
   if (userId) visitorUpdate.$addToSet = { knownUserIds: userId };
@@ -63,7 +64,14 @@ async function persist(value) {
         $max: { lastActivity: now }
       }
     ),
+    ...(value.contentPage ? [Session.updateOne({ sessionId, visitorId }, { $min: { firstPageAt: now } })] : []),
+    Session.updateOne(
+      { sessionId, visitorId, $or: [{ entry: null }, { "entry.at": { $gt: now } }] },
+      { $set: { entry: { at: now, path, source } } }
+    ),
     Visit.create({
+      createdAt: now,
+      contentPage: value.contentPage,
       _id: value.visitId,
       visitorId,
       sessionId,
@@ -94,6 +102,7 @@ async function persist(value) {
   const current = await Session.findOne({ sessionId, visitorId }).select("source lastVisitAt").lean();
   if (current?.source) analytics.setSource(visitorId, sessionId, current.source, current.lastVisitAt);
   const realtime = require("./realtime");
+  require("./analyticsReport").invalidate();
   realtime.broadcastOnline();
   realtime.emitLocalPermission("analytics.read", "analytics:changed", {});
 }

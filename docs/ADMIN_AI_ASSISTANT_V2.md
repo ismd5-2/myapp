@@ -1,5 +1,5 @@
 # Trợ lý AI 1.73.0 — bốn đợt nâng cấp
-## Cho phép gửi mã từ Code Editor · 1.123.0
+## Cho phép gửi mã từ Code Editor · 1.124.0
 
 Trong **Kết nối AI**, chọn hồ sơ mặc định đã bật và hỗ trợ JSON. Chỉ bật quyền dùng trong Code Editor nếu nhà cung cấp được phép xử lý mã nguồn. Hồ sơ cũ mặc định tắt quyền này. Tắt lại và lưu để chặn yêu cầu mới. Việc tắt quyền không thu hồi dữ liệu nhà cung cấp đã nhận.
 

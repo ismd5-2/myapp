@@ -1,10 +1,21 @@
-## 1.123.0 — 2026-12-16
+## 1.124.0 — 2026-12-16
 
 - Code Editor giữ phiên riêng theo tài khoản và thiết bị, cho chia đôi khung, sắp xếp tab, mở cây thư mục, ghim tệp, khôi phục từ thùng rác và dùng phím cảm ứng khi gõ tiếng Việt.
 - Tìm nguyên từ hoặc theo biểu thức RE2, lọc đường dẫn và chọn từng vị trí cần thay. Máy chủ kiểm tra trọn lô, giữ nhật ký phục hồi, biên nhận và cho hoàn tác. Có thể so sánh lịch sử hoặc tạo mốc khôi phục nhiều tệp.
 - Tạo nhánh nháp riêng, xem Git Blame, gộp từng đoạn trong Monaco và chọn tệp để kiểm tra hoặc tạo PR. Các tệp chưa chọn vẫn chờ gửi. Áp dụng Docker luôn yêu cầu duyệt toàn bộ bản nháp đã lưu.
 - Thêm IntelliSense cho JavaScript và TypeScript, danh sách lỗi theo phiên bản và cửa sổ xem trước cạnh mã với ba kích thước. Trợ lý AI chỉ nhận đoạn đã duyệt sau khi quản trị viên cho phép trên hồ sơ. Phòng thử nghiệm dành cho hai người, có quyền xem hoặc sửa và bước duyệt riêng để chép vào nháp.
 - Vận hành cần cập nhật ứng dụng, tài nguyên Monaco, trợ lý và các trình xử lý trên máy chủ cùng phiên bản. Xem `DEPLOYMENT.md` về dữ liệu riêng, dung lượng, dừng tính năng và quay lui.
+
+## 1.123.1 — 2026-12-16
+
+- Trang công khai do addon dựng riêng, gồm trang chủ Personal Profile, đồng bộ kết nối Thống kê khi đã đồng ý cookie. Dùng lại mã lượt do máy chủ cấp, không cần cài lại addon.
+- Rút đồng ý từ trang addon dừng theo dõi giữa các tab. Bổ sung kiểm thử trình duyệt với một trang giao diện chính và một trang addon cho cùng khách.
+
+## 1.123.0 — 2026-12-16
+
+- Thống kê kiểm tra đồng ý cookie khi kết nối và chuyển trang, sửa số phiên, khách mới theo ngày và kỳ 1–30 ngày. Theo dõi chất lượng ghi và giữ tương thích với dashboard cũ.
+- Thêm báo cáo tùy chọn tới 90 ngày, so sánh theo giờ Việt Nam, nguồn đầu phiên, hành trình đăng ký, giờ cao điểm, xem trang chi tiết và bộ lọc cho từng tài khoản.
+- Thêm tính lại dữ liệu qua Trung tâm tác vụ, CSV hết hạn, lịch ngày/tuần, cảnh báo giảm phiên và đối chiếu số liệu SEO, Cloudflare, Nginx. Email và NotifyVN mặc định tắt. Xem [hướng dẫn Thống kê](docs/ANALYTICS_REPORTS.md).
 
 ## 1.122.0 — 2026-12-15
 

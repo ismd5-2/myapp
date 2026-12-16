@@ -39,6 +39,14 @@ async function clean(item, before, assert) {
       result.deleted[name.toLowerCase()] = removed.deleted;
       result.remaining += removed.remaining;
     }
+    const records = await remove(
+      require("../models/AnalyticsRecord"),
+      { kind: { $in: ["gap", "notice", "csv", "node"] }, at: { $lt: before } },
+      assert
+    );
+    result.deleted.records = records.deleted;
+    result.remaining += records.remaining;
+    require("./analyticsReport").invalidate();
     return result;
   }
   const result = await remove(item.model(), retention.collectionFilter(item, before), assert);

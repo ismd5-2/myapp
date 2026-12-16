@@ -262,7 +262,9 @@ function init(server) {
     io.use(async (socket, next) => {
       try {
         if (require("./nodeLifecycle").isDraining()) throw new Error("node_draining");
-        socket.data.visitorId = cookieValue(socket.handshake.headers.cookie, "visitor_id") || "";
+        socket.data.visitorId = require("./cookieConsent").analyticsAllowed(socket.handshake)
+          ? cookieValue(socket.handshake.headers.cookie, "visitor_id") || ""
+          : "";
         socket.data.sessionId = cookieValue(socket.handshake.headers.cookie, "session_id") || "";
         socket.data.userId = null;
         socket.data.role = "guest";
@@ -329,7 +331,6 @@ function init(server) {
         notifyReplaced(socket);
         return;
       }
-      const isAdmin = socket.data.role === "admin";
       const canAdmin = (grant = null) =>
         socket.data.adminAccessVerified &&
         (grant ? require("./adminPermissions").can(socket.data.user, grant) : socket.data.role === "admin") &&
@@ -738,39 +739,66 @@ function init(server) {
         userAgent: socket.data.userAgent
       });
 
-      if (!isAdmin && socket.data.visitorId && tracking.enabled()) {
+      if (canAdmin("analytics.read")) socket.emit("analytics:online", analytics.onlineSnapshot());
+      let visibleSince = 0,
+        currentVisit = "";
+      function untrack() {
+        if (!socket.data.visitorId) return;
         const data = base();
-        analytics.connectPresence(data);
-        clusterPublish("visitor-presence-connect", { data });
+        analytics.disconnectPresence(data);
+        clusterPublish("visitor-presence-disconnect", { data });
+        visibleSince = 0;
+        currentVisit = "";
         broadcastOnline();
-      } else if (canAdmin("analytics.read")) {
-        socket.emit("analytics:online", analytics.onlineSnapshot());
       }
-
-      const handleActivity = async payload => {
-        if (!socket.data.visitorId || !tracking.enabled()) return;
-        if (
-          !require("../middleware/analytics").shouldTrack({
-            method: "GET",
-            path: String(payload?.path || "/"),
-            get: () => socket.data.userAgent
-          })
-        ) {
-          analytics.disconnectPresence(base());
-          broadcastOnline();
-          return;
-        }
-        const data = {
+      socket.on("analytics:revoke", () => {
+        untrack();
+        socket.data.visitorId = "";
+      });
+      const eligible = payload =>
+        socket.data.visitorId &&
+        socket.data.sessionId &&
+        /^[0-9a-f]{24}$/i.test(String(payload?.visitId || "")) &&
+        require("../middleware/analytics").shouldTrack({
+          method: "GET",
+          headers: socket.handshake.headers,
+          path: String(payload?.path || "/"),
+          get: () => socket.data.userAgent
+        });
+      function activity(payload, leaving = false) {
+        const now = Date.now();
+        const span =
+          visibleSince &&
+          currentVisit === payload.visitId &&
+          now > visibleSince &&
+          now - visibleSince <= analytics.ONLINE_TTL_MS
+            ? [visibleSince, now]
+            : null;
+        currentVisit = payload.visitId;
+        visibleSince = leaving || !payload.visible ? 0 : now;
+        return {
           ...base(),
-          visitId: String(payload?.visitId || ""),
-          path: String(payload?.path || ""),
-          pageTitle: String(payload?.pageTitle || ""),
-          client: payload?.client || {}
+          span,
+          visitId: payload.visitId,
+          path: String(payload.path || "").split(/[?#]/)[0],
+          pageTitle: String(payload.pageTitle || ""),
+          client: payload.client || {}
         };
-        analytics.touchPresence(data);
-        clusterPublish("visitor-presence-touch", { data });
+      }
+      const handleActivity = async payload => {
+        if (!eligible(payload)) return untrack();
+        const data = activity(payload);
+        const valid = () =>
+          socket.connected &&
+          socket.data.visitorId === data.visitorId &&
+          currentVisit === data.visitId &&
+          !socket.data.sessionInvalid;
         try {
-          await analytics.updateActivity(data);
+          const path = await analytics.updateActivity({ ...data, valid });
+          if (!path || !valid()) return;
+          data.path = path;
+          analytics.touchPresence(data);
+          clusterPublish("visitor-presence-touch", { data });
           const session = await require("../models/Session")
             .findOne({ sessionId: data.sessionId, visitorId: data.visitorId })
             .select("source")
@@ -797,22 +825,8 @@ function init(server) {
       socket.on("analytics:heartbeat", handleActivity);
       socket.on("analytics:page", handleActivity);
       socket.on("analytics:leave", async payload => {
-        if (
-          !socket.data.visitorId ||
-          !require("../middleware/analytics").shouldTrack({
-            method: "GET",
-            path: String(payload?.path || "/"),
-            get: () => socket.data.userAgent
-          })
-        )
-          return;
-        const data = {
-          ...base(),
-          visitId: String(payload?.visitId || ""),
-          path: String(payload?.path || ""),
-          pageTitle: String(payload?.pageTitle || ""),
-          client: payload?.client || {}
-        };
+        if (!eligible(payload)) return;
+        const data = activity(payload, true);
         try {
           await analytics.endVisit(data);
         } catch (error) {
@@ -850,7 +864,7 @@ function init(server) {
             onlineCount: userPresence.onlineCount()
           });
         }
-        if (!isAdmin && socket.data.visitorId && tracking.enabled()) {
+        if (socket.data.visitorId && tracking.enabled()) {
           const data = base();
           analytics.disconnectPresence(data);
           clusterPublish("visitor-presence-disconnect", { data });

@@ -1,4 +1,4 @@
-## Code Editor · 1.123.0 · 16/12/2026
+## Code Editor · 1.124.0 · 16/12/2026
 
 Bản này tiếp nối bảo vệ tab khi giải quyết xung đột (L01) và thống nhất tìm với thay (L02). Ghi lô có phục hồi (L03) dùng chung cho thay thế có chọn lọc, đổi tên ký hiệu, mốc khôi phục, đề xuất AI và bản sao phòng cộng tác.
 

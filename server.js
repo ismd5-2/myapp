@@ -109,6 +109,7 @@ async function bootstrap() {
   await managementNodes.start();
 
   await listenWeb();
+  require("./services/analyticsJobs").start();
 }
 
 async function startPreviewWeb() {
@@ -217,6 +218,7 @@ async function shutdown(signal) {
   try {
     services.migrations.stop();
     if (!preview) {
+      await require("./services/analyticsJobs").stop();
       await automationRules.stop();
       await eventDeliveries.stop();
       await managementNodes.stop();
