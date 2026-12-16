@@ -1,3 +1,7 @@
+## DB10 · Tệp lớn · 1.122.0 · 15/12/2026
+
+Cài dependency từ lockfile, gồm csv-parse và saxes. Đồng bộ web và worker, dùng replica set và kiểm tra TTL của `databasetransferparts`. Dự trù dung lượng cho tệp, BSON trung gian và dữ liệu đích. Worker đọc Excel cần thư mục tạm riêng ghi được. Dừng tác vụ và đối chiếu báo cáo trước khi đổi phiên bản. Xem [giới hạn và quay lui DB10](docs/DATABASE_EXPLORER_DB10.md).
+
 ## MCP Server · 1.121.0 · 16/12/2026
 
 Cập nhật đồng bộ API, giao diện Admin và bản dịch. Không đổi Compose, cổng, khóa, biến môi trường hoặc chỉ mục. Các trường mới trong đăng ký MCP là tùy chọn với dữ liệu cũ. Đăng ký cũ giữ hạn mức 30 lượt mỗi 60 giây, trạng thái máy chủ và phạm vi đã cấp. Kiểm tra metadata OAuth công bố năm phạm vi, đối chiếu SHA và quyền theo [hướng dẫn MCP](docs/MCP_SERVER.md).
