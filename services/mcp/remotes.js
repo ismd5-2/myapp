@@ -90,7 +90,10 @@ async function run(req) {
   const entry = await Remote.findOne(filter).select("+encrypted +binding").lean();
   if (!entry) throw new AppError(409, "mcp.stale");
   const repository = git ? await source.current() : null;
+  if (git && fingerprint(repository) !== entry.binding) throw new AppError(409, "mcp.remoteSource");
   const check = async () => {
+    const current = await access.adminActor(req);
+    if (!current || !allowed(current, key.provider)) throw new AppError(403, "errors.forbidden");
     if (!(await Remote.exists(filter))) throw new AppError(409, "mcp.stale");
     if (git && fingerprint(await source.current()) !== entry.binding) throw new AppError(409, "mcp.remoteSource");
   };

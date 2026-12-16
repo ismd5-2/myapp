@@ -1,3 +1,9 @@
+## MCP Server · 1.122.0 · 16/12/2026
+
+Mã nguồn triển khai P0–P7 trong [quản trị MCP](MCP_SERVER.md). Danh mục có 36 phạm vi, gồm 33 công cụ dùng được trong gói đọc và ba đăng ký riêng cho gửi NotifyVN, đề nghị xác minh lại sao lưu, báo cáo tiện ích. Phiên nền, thông tin xác thực kết nối ra ngoài, AI và lịch đều cần lựa chọn rõ ràng. Gói liên tục yêu cầu xoay token, chịu giới hạn không hoạt động và thời hạn tin cậy thiết bị.
+
+Các bộ kiểm thử dùng MongoDB, OAuth và MCP SDK trong môi trường tách biệt, Chromium qua Admin và phản hồi nhà cung cấp mô phỏng. Đối chiếu bản chạy bằng SHA và các kiểm tra trong [hướng dẫn phát hành](../DEPLOYMENT.md). Kiểm thử tự động không xác lập quyền máy chủ ở production hay khả năng kết nối đến tài khoản bên thứ ba.
+
 ## MCP Server · 1.121.0 · 16/12/2026
 
 Mã nguồn có bốn công cụ đọc và một công cụ gửi NotifyVN. Ứng dụng cũ không nhận thêm quyền. Nhóm tác vụ gắn với từng ID và nguồn, trả kết quả khi toàn bộ nhóm còn hợp lệ. Quản trị hỗ trợ cấu hình mẫu, xem thử, lịch sử đã lọc, hạn mức và tạm dừng từng ứng dụng. Lab dùng MongoDB tách riêng, SDK và Chromium với dữ liệu mẫu. Xem [hướng dẫn MCP](MCP_SERVER.md) để xác nhận đúng bản trên môi trường đích.

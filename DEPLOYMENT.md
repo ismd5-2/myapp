@@ -1,3 +1,12 @@
+## MCP Server · 1.122.0 · 16/12/2026
+
+Triển khai đồng bộ ứng dụng, worker, tài nguyên Admin, bản dịch và lockfile. `@modelcontextprotocol/client` 2.5.0 chuyển từ phụ thuộc phát triển sang phụ thuộc chạy thực tế. Không thêm biến môi trường, cổng, dịch vụ hay bí mật dùng chung. Cần cấu hình sẵn URL chính HTTPS và proxy tin cậy cho các quyền có ràng buộc địa chỉ. Dùng khóa mã hóa hiện có cho PAT riêng nếu chủ tài khoản chọn GitHub.
+
+- Giữ nguyên đăng ký cũ. Kiểm tra chỉ mục trên `mcpclients.sessions.accessHash` và ba collection mới `mcpapprovals`, `mcpremotes`, `mcpagents` theo [mô hình](models/Mcp.js). Cần các chỉ mục duy nhất của chủ tài khoản và nhà cung cấp, chủ tài khoản và loại lịch, ứng dụng và thế hệ khi chờ duyệt, cùng TTL đề nghị. Không xuất các collection này bằng trình quản lý dữ liệu chung.
+- Kiểm tra SHA qua health, ready và phiên bản di động, 36 phạm vi tại cả hai tài liệu OAuth, thử thách 401, quyền API và tài nguyên Admin. Xác nhận đăng ký cũ giữ đúng phạm vi. Chỉ nghiệm thu OAuth bằng tài khoản, thiết bị và cấu hình thử đã được duyệt. Không tự bật kết nối hoặc gửi thông báo khi kiểm tra. Xem [quy trình](docs/MCP_SERVER.md).
+- Lịch chạy tại tiến trình web dùng chung MongoDB. Chỉ mở kết nối ra ngoài cho dịch vụ đã được duyệt. Không có lịch mặc định. Đối chiếu mức sử dụng hồ sơ AI theo ngân sách của chủ tài khoản khi chọn AI.
+- Khi cần quay lui, dừng lịch, thu hồi các kết nối vào, xử lý yêu cầu đang chạy và xóa cấu hình ra ngoài không còn dùng. Thu hồi PAT tại GitHub nếu cần. Giữ MCP tắt trong suốt quá trình, sao lưu an toàn và dùng pipeline quay về bản tốt đã xác nhận. Không mở lại quyền mới bằng phiên bản cũ. Khi phục hồi dữ liệu, cô lập cả đầu vào và đầu ra, ngăn lịch cũ chạy đến khi đã thu hồi quyền trong bản phục hồi. Giữ khóa giải mã và nhật ký đối chiếu.
+
 ## MCP Server · 1.121.0 · 16/12/2026
 
 Cập nhật đồng bộ API, giao diện Admin và bản dịch. Không đổi Compose, cổng, khóa, biến môi trường hoặc chỉ mục. Các trường mới trong đăng ký MCP là tùy chọn với dữ liệu cũ. Đăng ký cũ giữ hạn mức 30 lượt mỗi 60 giây, trạng thái máy chủ và phạm vi đã cấp. Kiểm tra metadata OAuth công bố năm phạm vi, đối chiếu SHA và quyền theo [hướng dẫn MCP](docs/MCP_SERVER.md).

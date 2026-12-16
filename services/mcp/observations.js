@@ -110,6 +110,7 @@ add(
     const terminal = states.STATUSES.filter(s => states.isTerminal(s));
     const number = cond => ({ $sum: { $cond: [cond, 1, 0] } });
     const active = { $and: [{ $ne: ["$isTerminal", true] }, { $not: [{ $in: ["$status", terminal] }] }] };
+    const ended = { $ifNull: ["$finishedAt", "$updatedAt"] };
     const [row] = await Task.aggregate([
       { $match: { $and: [scope, filter, { deletedAt: null, erasedAt: null }] } },
       {
@@ -118,9 +119,24 @@ add(
           total: { $sum: 1 },
           active: number(active),
           failed24h: number({
-            $and: [{ $eq: ["$status", "failed"] }, { $gte: ["$createdAt", new Date(now - 86400000)] }]
+            $and: [
+              { $eq: ["$status", "failed"] },
+              { $gte: [ended, new Date(now - 86400000)] },
+              { $lte: [ended, new Date(now)] }
+            ]
           }),
-          stale: number({ $and: [active, { $eq: ["$stale", true] }] })
+          stale: number({
+            $and: [
+              active,
+              {
+                $or: [
+                  { $ne: ["$stale", false] },
+                  { $lt: ["$updatedAt", new Date(now - 90000)] },
+                  { $gt: ["$updatedAt", new Date(now)] }
+                ]
+              }
+            ]
+          })
         }
       }
     ]).option({ maxTimeMS: 1500 });

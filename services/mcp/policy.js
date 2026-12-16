@@ -111,6 +111,18 @@ async function actor(owner, grant, detached) {
   }
   return { user, device, session };
 }
+async function adminActor(req) {
+  const identity = await actor(
+    req.user._id,
+    {
+      session: req.authSessionId,
+      device: req.adminActionContext?.device,
+      trustVersion: req.adminActionContext?.version ?? 0
+    },
+    false
+  );
+  return identity?.user || null;
+}
 async function backgroundActor(owner, device) {
   return (await actor(owner, { device }, true))?.user || null;
 }
@@ -140,6 +152,7 @@ module.exports = {
   changed,
   principal,
   backgroundActor,
+  adminActor,
   current,
   disconnect
 };

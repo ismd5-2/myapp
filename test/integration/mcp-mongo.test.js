@@ -442,6 +442,36 @@ for (const platform of [false, true])
                 0
               );
               assert.doesNotMatch(JSON.stringify(tasks), /PRIVATE_|sensitive@|sourceId|actor|email/);
+              const now = Date.now();
+              await Task.collection.updateOne({ _id: task._id }, { $set: { updatedAt: new Date(now - 180000) } });
+              const inactive = await sdk.callTool({ name: "task_summary", arguments: {} });
+              assert.equal(inactive.structuredContent.stale, 1);
+              await Task.collection.updateOne(
+                { _id: task._id },
+                {
+                  $set: {
+                    createdAt: new Date(now - 2 * 86400000),
+                    status: "failed",
+                    isTerminal: true,
+                    finishedAt: new Date(now - 1000)
+                  }
+                }
+              );
+              const failures = await sdk.callTool({ name: "task_summary", arguments: {} });
+              assert.equal(failures.structuredContent.failed24h, 1);
+              assert.equal(failures.structuredContent.stale, 0);
+              await Task.collection.updateOne(
+                { _id: task._id },
+                {
+                  $set: {
+                    createdAt: task.createdAt,
+                    status: "running",
+                    isTerminal: false,
+                    finishedAt: null,
+                    updatedAt: new Date()
+                  }
+                }
+              );
             } finally {
               await sdk.close();
             }
