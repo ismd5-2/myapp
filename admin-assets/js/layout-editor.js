@@ -11,6 +11,7 @@
       '<footer class="border-top py-8"><div class="d-flex flex-wrap justify-content-between gap-4"><span>© {{year}} {{siteName}}</span><nav class="d-flex gap-3">{{navigation}}</nav></div></footer>'
   };
   window.renderLayoutEditor = async (panel, vi) => {
+    if (!panel.isConnected) return;
     window.__layoutEditorCleanup?.();
     if (!window.createStudioProfessional) {
       if (!window.__studioProfessionalReady)
@@ -54,12 +55,16 @@
       }
     };
     const grants = (await App.request("/api/admin/permissions")).data.allowed;
+    if (!host.isConnected) return;
     const allowed = grant => grants.includes("*") || grants.includes(grant);
     let state = await request(),
       draft = structuredClone(state.draft),
       dirty = false,
       busy = false,
       disposed = false;
+    if (!host.isConnected) return;
+    const modern = new URLSearchParams(location.search).get("studioLayout") !== "classic" && !!window.KTDrawer;
+    let workspace = null;
     let pro = null;
     let sourceMeter = null;
     let errorManagerCleanup = null;
@@ -594,6 +599,16 @@
       "primary"
     );
     publish.disabled = !allowed("layout.publish");
+    if (modern) {
+      header.dataset.studioBar = "1";
+      const saveCommand = button(App.t("frontend.layout_editor.save_draft"), save, "light-success");
+      saveCommand.disabled = !allowed("layout.write");
+      const previewCommand = button(App.t("frontend.layout_editor.preview"), () => showPreview(false));
+      saveCommand.dataset.studioCommand = "save";
+      previewCommand.dataset.studioCommand = "preview";
+      publish.dataset.studioCommand = "publish";
+      header.append(saveCommand, previewCommand);
+    }
     header.append(publish);
     host.append(header, navigation, content);
     const mainActions = [
@@ -710,23 +725,24 @@
     actions.append(autoLabel, retry);
     host.append(actions);
     const previewControls = el("div", "", "d-flex flex-wrap align-items-center gap-3 mb-3");
-    for (const [width, label] of [
-      ["100%", App.t("frontend.layout_editor.desktop")],
-      ["768px", App.t("frontend.layout_editor.tablet")],
-      ["390px", App.t("frontend.layout_editor.mobile")]
-    ])
-      previewControls.append(
-        button(label, () => {
-          frame.style.width = width;
-        })
-      );
-    const customWidth = input(
-      "",
-      value => {
-        if (/^\d+$/.test(value)) frame.style.width = value + "px";
-      },
-      "number"
-    );
+    if (!modern)
+      for (const [width, label] of [
+        ["100%", App.t("frontend.layout_editor.desktop")],
+        ["768px", App.t("frontend.layout_editor.tablet")],
+        ["390px", App.t("frontend.layout_editor.mobile")]
+      ])
+        previewControls.append(
+          button(label, () => {
+            frame.style.width = width;
+          })
+        );
+    const customWidth = el("input", "", "form-control form-control-sm");
+    customWidth.type = "number";
+    customWidth.min = "1";
+    customWidth.max = "8192";
+    customWidth.oninput = () => {
+      if (customWidth.value && customWidth.validity.valid) frame.style.width = customWidth.value + "px";
+    };
     customWidth.style.width = "120px";
     customWidth.placeholder = "px";
     customWidth.setAttribute("aria-label", App.t("frontend.layout_editor.preview_width"));
@@ -787,6 +803,19 @@
     simulateBox.append(simulate);
     contextControls.append(simulateBox);
     host.append(previewControls, contextControls, preview, history);
+    if (modern) {
+      workspace = window.LayoutStudioProfessional.workspace({
+        host,
+        header,
+        navigation,
+        content,
+        actions,
+        previewControls,
+        contextControls,
+        preview,
+        history
+      });
+    }
     App.ui.mount(contextControls);
     function render() {
       updatePages();
@@ -1650,6 +1679,14 @@
     const navigationKeydown = event => {
       const tabs = [...navigation.querySelectorAll('[role="tab"]')],
         index = tabs.indexOf(event.target);
+      if (workspace && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+        if (index < 0) return;
+        event.preventDefault();
+        const next = tabs[(index + (event.key === "ArrowDown" ? 1 : -1) + tabs.length) % tabs.length];
+        next.click();
+        queueMicrotask(() => document.getElementById(next.id)?.focus());
+        return;
+      }
       if (index < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       event.preventDefault();
       const next =
@@ -1710,6 +1747,7 @@
       uploadSelection?.destroy();
       errorManagerCleanup?.();
       legalEditorCleanup?.();
+      workspace?.cleanup();
       pro?.cleanup();
       guard?.();
       App.ui.unmount(host);
@@ -1723,6 +1761,7 @@
       if (window.__layoutEditorCleanup === cleanup) window.__layoutEditorCleanup = null;
     };
     pro = window.createStudioProfessional({
+      workspace,
       host,
       content,
       frame,

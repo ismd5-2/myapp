@@ -185,6 +185,86 @@ async function checkStudioContrast(page, theme) {
   }
 }
 
+async function checkWorkspace(page, width) {
+  const toolbar = "[data-studio-bar]";
+  await page.waitForFunction(() => {
+    const bar = document.querySelector("[data-studio-bar]");
+    return bar && getComputedStyle(bar).position === "sticky";
+  });
+  assert.equal(await page.$eval("[data-studio-devices]", nodes => nodes.length), 1);
+  assert.equal(await page.$eval("[data-studio-devices] [data-studio-action^=device_]", nodes => nodes.length), 5);
+  assert.equal(await page.$eval(toolbar + " [data-studio-command]", nodes => nodes.length), 3);
+  const focus = "[data-studio-expand]";
+  await page.focus(focus);
+  await page.keyboard.press("Enter");
+  assert.equal(await page.$eval(focus, el => el.getAttribute("aria-pressed")), "true");
+  await page.keyboard.press("Escape");
+  assert.equal(await page.$eval(focus, el => el.getAttribute("aria-pressed")), "false");
+  for (const side of ["start", "end"]) {
+    const toggle = "[data-studio-open=" + side + "]";
+    const panel = "[data-studio-panel=" + side + "]";
+    if (width >= 1200) {
+      assert.equal(await page.$eval(panel, el => el.inert || el.classList.contains("drawer")), false);
+      continue;
+    }
+    await page.focus(toggle);
+    await page.keyboard.press("Enter");
+    await page.waitForFunction(
+      selector => {
+        const el = document.querySelector(selector);
+        return el.classList.contains("drawer-on") && !el.inert && el.contains(document.activeElement);
+      },
+      {},
+      panel
+    );
+    await page.keyboard.press("Escape");
+    await page.waitForFunction(selector => document.activeElement === document.querySelector(selector), {}, toggle);
+    assert.equal(await page.$eval(panel, el => el.inert), true);
+  }
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+  const state = "[data-studio-save-state]";
+  const before = await page.$eval(state, el => el.dataset.studioSaveState);
+  await page.$eval("[data-studio-devices] input", el => {
+    el.value = "375";
+    el.dispatchEvent(new Event("input"));
+  });
+  assert.equal(await page.$eval(previewSelector, el => el.style.width), "375px");
+  assert.equal(await page.$eval(state, el => el.dataset.studioSaveState), before);
+  await page.$eval('[data-studio-action="device_fit"]', el => el.click());
+}
+
+async function checkNavigation(page) {
+  await page.evaluate(() => {
+    window.studioNavigationProof = true;
+  });
+  for (let i = 0; i < 2; i++) {
+    await page.evaluate(() => App.navigate("/"));
+    await page.waitForFunction(() => !document.querySelector("[data-appearance-studio]"));
+    await page.evaluate(() => App.navigate("/admin?tab=layout&editor=css"));
+    await page.waitForSelector("[data-studio-bar]");
+    assert.equal(await page.$eval("#studio-tab-css", el => el.getAttribute("aria-selected")), "true");
+  }
+  assert.equal(await page.evaluate(() => window.studioNavigationProof), true);
+  let requests = 0;
+  const count = request => {
+    if (request.method() === "POST" && request.url().endsWith("/layout/preview")) requests++;
+  };
+  page.on("request", count);
+  const response = page.waitForResponse(r => r.url().endsWith("/layout/preview"));
+  await page.focus("[data-studio-source]");
+  await page.keyboard.down("Control");
+  await page.keyboard.press("Enter");
+  await page.keyboard.up("Control");
+  assert.equal((await response).status(), 200);
+  await page.waitForFunction(() => !document.querySelector("[data-appearance-studio]").inert);
+  page.off("request", count);
+  assert.equal(requests, 1);
+  await page.evaluate(() => App.navigate("/admin?tab=layout&studioLayout=classic"));
+  await page.waitForSelector("[data-studio-professional]");
+  assert.equal(await page.$("[data-studio-bar]"), null);
+  assert.ok(await page.$("#studio-tab-homepage"));
+}
+
 async function checkDesign(page) {
   await page.$eval("#studio-tab-design", el => el.click());
   await page.waitForSelector("[data-studio-design]");
@@ -476,6 +556,16 @@ test(
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
       });
+      const navigation = await browser.createBrowserContext();
+      try {
+        await navigation.setCookie(...cookies);
+        const probe = await navigation.newPage();
+        await probe.goto(base + "/admin?tab=layout", { waitUntil: "domcontentloaded" });
+        await probe.waitForSelector("[data-studio-bar]");
+        await checkNavigation(probe);
+      } finally {
+        await navigation.close();
+      }
       await checkRepeatedSaves(browser, cookies, base, admin);
       for (const lang of ["vi", "en"])
         for (const theme of ["light", "dark"])
@@ -503,6 +593,7 @@ test(
             await page.goto(base + "/admin?tab=layout&lang=" + lang, { waitUntil: "domcontentloaded" });
             await page.waitForSelector("[data-studio-professional]", { timeout: 30000 });
             await page.evaluate(theme => document.documentElement.setAttribute("data-bs-theme", theme), theme);
+            await checkWorkspace(page, width);
             await checkStudioContrast(page, theme);
             if (width === 768) await checkSimulation(page, lang, theme);
             assert.equal(await page.$eval('[data-studio-mode="rich"]', el => el.textContent), "CKEditor");

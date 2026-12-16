@@ -134,6 +134,20 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       clickSelector(
         `xpath///*[@data-appearance-studio]//*[self::button or self::a][normalize-space(.)=${JSON.stringify(text)}]`
       );
+    async function openPanel(side) {
+      const toggle = "[data-studio-open=" + side + "]";
+      if (await page.$eval(toggle, el => el.getClientRects().length)) {
+        await clickSelector(toggle);
+        await page.waitForSelector("[data-studio-panel=" + side + "].drawer-on");
+        return true;
+      }
+      return false;
+    }
+    async function choosePage(label) {
+      const narrow = await openPanel("start");
+      await click(label);
+      if (narrow) await page.waitForFunction(() => !document.querySelector("[data-studio-panel].drawer-on"));
+    }
     async function menuAction(label, text) {
       await click(label);
       const toggle = await page.$(
@@ -243,7 +257,7 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
     await t.test("visual editing uses a script-free sandbox and saves clean HTML", async () => {
       // Reproduce the pointer remaining over feedback after a publish dialog closes.
       await page.locator(".app-toast-host .app-toast:last-child").hover();
-      await click("Trang chủ");
+      await choosePage("Trang chủ");
       await editorAction("Chỉnh sửa trực quan");
       await page.waitForFunction(() =>
         document
@@ -331,7 +345,7 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       assert.doesNotMatch(await read(), /replace/);
     });
     await t.test("JavaScript preview runs in an opaque sandbox and cannot access the admin page", async () => {
-      await click("JavaScript");
+      await choosePage("JavaScript");
       await page.$eval("[data-studio-source]", source => {
         source.value = `
           window.studioPreviewRan = true;
@@ -342,7 +356,9 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       });
       const scriptToggle =
         'xpath///*[@data-appearance-studio]//label[normalize-space(.)="Chạy JavaScript trong xem trước"]/input';
+      const close = await openPanel("end");
       await clickSelector(scriptToggle);
+      if (close) await page.keyboard.press("Escape");
       assert.equal(await page.$eval(scriptToggle, input => input.checked), true);
       const previewed = page.waitForResponse(response => response.url().endsWith("/layout/preview"));
       await editorAction("Xem trước");

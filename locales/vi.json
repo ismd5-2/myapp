@@ -8764,6 +8764,12 @@
     "deployments": "Lịch sử triển khai"
   },
   "studio_pro": {
+    "workspace_pages": "Trang và lớp",
+    "workspace_tools": "Thuộc tính và xem trước",
+    "workspace_expand": "Toàn màn hình",
+    "workspace_exit": "Thoát toàn màn hình",
+    "device_fit": "Vừa khung",
+    "workspace_devices": "Kích thước và giao diện xem trước",
     "simulation": "Mô phỏng toàn trang · Không chạy JavaScript",
     "simulation_page": "Trang",
     "simulation_home": "Trang chủ /",

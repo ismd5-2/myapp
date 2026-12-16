@@ -117,6 +117,177 @@
     };
   }
   window.LayoutStudioProfessional = { createHistory, validUrl, createAutosave, compareDrafts, createPreviewTracker };
+  // Keep document editors on their shared inline layout.
+  window.LayoutStudioProfessional.workspace = ctx => {
+    const { host, header, navigation, content, actions, previewControls, contextControls, preview, history } = ctx;
+    const compact = window.matchMedia("(max-width: 1199.98px)");
+    const controller = new AbortController();
+    const { signal } = controller;
+    const make = (tag, cls) => {
+      const node = document.createElement(tag);
+      node.className = cls;
+      return node;
+    };
+    const iconButton = (label, icon) => {
+      const b = make("button", "btn btn-sm btn-icon btn-light-primary");
+      b.type = "button";
+      b.setAttribute("aria-label", label);
+      b.title = label;
+      const glyph = make("i", "ki-solid ki-" + icon + " fs-3");
+      glyph.setAttribute("aria-hidden", "true");
+      b.append(glyph);
+      return b;
+    };
+    const grid = make("div", "studio-grid");
+    const center = make("div", "min-w-0");
+    const expand = iconButton(App.t("studio_pro.workspace_expand"), "maximize");
+    expand.dataset.studioExpand = "1";
+    expand.setAttribute("aria-pressed", "false");
+    header.append(expand);
+    host.dataset.studioWorkspace = "1";
+    const setExpanded = value => {
+      host.classList.toggle("studio-expanded", value);
+      expand.setAttribute("aria-pressed", String(value));
+      expand.title = value ? App.t("studio_pro.workspace_exit") : App.t("studio_pro.workspace_expand");
+      expand.setAttribute("aria-label", expand.title);
+      expand.firstChild.className = value ? "ki-solid ki-minimize fs-3" : "ki-solid ki-maximize fs-3";
+    };
+    expand.addEventListener("click", () => setExpanded(!host.classList.contains("studio-expanded")), { signal });
+    let active = null;
+    const close = () => active?.drawer.hide();
+    const panel = (side, label, icon) => {
+      const node = make("aside", "studio-side bg-body rounded p-3");
+      const toggle = iconButton(label, icon);
+      const dismiss = iconButton(App.t("studio_pro.close"), "cross");
+      const heading = make("div", "d-flex align-items-center justify-content-between mb-3 gap-2");
+      const title = make("h3", "fs-6 mb-0");
+      title.textContent = label;
+      heading.append(title, dismiss);
+      node.append(heading);
+      node.dataset.studioPanel = side;
+      node.id = "studio-panel-" + side;
+      node.setAttribute("aria-label", label);
+      toggle.dataset.studioOpen = side;
+      toggle.setAttribute("aria-controls", node.id);
+      toggle.setAttribute("aria-expanded", "false");
+      header.insertBefore(toggle, expand);
+      const entry = { node, toggle, dismiss, drawer: null, hiddenId: null };
+      toggle.addEventListener(
+        "click",
+        () => {
+          if (!entry.drawer) return;
+          close();
+          active = entry;
+          node.inert = false;
+          toggle.setAttribute("aria-expanded", "true");
+          entry.drawer.show();
+          dismiss.focus({ preventScroll: true });
+        },
+        { signal }
+      );
+      dismiss.addEventListener("click", close, { signal });
+      return entry;
+    };
+    const start = panel("start", App.t("studio_pro.workspace_pages"), "element-11");
+    const end = panel("end", App.t("studio_pro.workspace_tools"), "setting-2");
+    const sides = [start, end];
+    navigation.classList.remove("flex-nowrap", "text-nowrap");
+    navigation.classList.add("flex-column");
+    navigation.setAttribute("aria-orientation", "vertical");
+    navigation.addEventListener(
+      "click",
+      event => {
+        if (event.detail && event.target.closest('[role="tab"]')) close();
+      },
+      { signal }
+    );
+    start.node.append(navigation);
+    center.append(actions, content, preview, history);
+    previewControls.setAttribute("role", "group");
+    previewControls.setAttribute("aria-label", App.t("studio_pro.workspace_devices"));
+    previewControls.dataset.studioDevices = "1";
+    end.node.append(previewControls, contextControls);
+    grid.append(start.node, center, end.node);
+    host.append(grid);
+    const destroy = entry => {
+      if (!entry.drawer) return;
+      if (active === entry) close();
+      entry.drawer.off("kt.drawer.after.hidden", entry.hiddenId);
+      entry.drawer.destroy();
+      entry.drawer = null;
+      const node = entry.node;
+      node.removeAttribute("data-kt-drawer");
+      node.classList.remove("drawer", "drawer-start", "drawer-end", "drawer-on");
+      node.removeAttribute("role");
+      node.removeAttribute("aria-modal");
+      node.style.removeProperty("width");
+    };
+    const resize = () => {
+      for (const entry of sides) {
+        const { node, toggle, dismiss } = entry;
+        if (!compact.matches) destroy(entry);
+        toggle.hidden = dismiss.hidden = !compact.matches;
+        node.inert = compact.matches && active !== entry;
+        if (!compact.matches || entry.drawer) continue;
+        node.dataset.ktDrawerName = "studio-" + node.dataset.studioPanel;
+        node.dataset.ktDrawerActivate = "true";
+        node.dataset.ktDrawerDirection = node.dataset.studioPanel;
+        node.dataset.ktDrawerEscape = "false";
+        node.setAttribute("role", "dialog");
+        node.setAttribute("aria-modal", "true");
+        entry.drawer = new window.KTDrawer(node, { width: "340px" });
+        entry.hiddenId = entry.drawer.on("kt.drawer.after.hidden", () => {
+          node.inert = compact.matches;
+          toggle.setAttribute("aria-expanded", "false");
+          if (active !== entry) return;
+          active = null;
+          if (host.isConnected && !signal.aborted) toggle.focus({ preventScroll: true });
+        });
+      }
+    };
+    const keydown = event => {
+      if (
+        window.Swal?.isVisible() ||
+        event.defaultPrevented ||
+        event.target.closest?.(".ck-balloon-panel,.select2-container--open")
+      )
+        return;
+      if (event.key === "Escape") {
+        if (active) close();
+        else if (host.classList.contains("studio-expanded")) {
+          setExpanded(false);
+          expand.focus();
+        } else return;
+        event.preventDefault();
+      } else if (active && event.key === "Tab") {
+        const elements = [...active.node.querySelectorAll("button,a[href],input,select,textarea,[tabindex]")].filter(
+          el => el.tabIndex >= 0 && !el.disabled && el.getClientRects().length
+        );
+        const first = elements[0],
+          last = elements.at(-1);
+        if (
+          !active.node.contains(document.activeElement) ||
+          document.activeElement === (event.shiftKey ? first : last)
+        ) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", keydown, { signal });
+    compact.addEventListener("change", resize, { signal });
+    resize();
+    return {
+      start: start.node,
+      end: end.node,
+      devices: previewControls,
+      cleanup() {
+        controller.abort();
+        for (const entry of sides) destroy(entry);
+        setExpanded(false);
+      }
+    };
+  };
   window.createStudioProfessional = ctx => {
     const { host, content, preview, source } = ctx;
     let frame = ctx.frame;
@@ -178,7 +349,14 @@
     propsColumn.append(props);
     workbench.append(layersColumn, propsColumn);
     owned.append(toolbar, modes, richHost, status);
-    preview.after(workbench);
+    if (ctx.workspace) {
+      layersColumn.className = propsColumn.className = "min-w-0 mb-4";
+      ctx.workspace.start.append(layersColumn);
+      ctx.workspace.end.insertBefore(propsColumn, ctx.workspace.devices);
+    } else preview.after(workbench);
+    const showWorkbench = show => {
+      workbench.hidden = layersColumn.hidden = propsColumn.hidden = !show;
+    };
     const controls = new Set(),
       menus = new Set(),
       aborts = new Set();
@@ -505,7 +683,7 @@
     function onCanvas(root) {
       treeRoot = root;
       selected = null;
-      workbench.hidden = false;
+      showWorkbench(true);
       const style = root.ownerDocument.createElement("style");
       style.textContent = "[" + marker + "=active]{outline:2px solid #1b84ff!important;outline-offset:2px!important}";
       root.ownerDocument.head.append(style);
@@ -535,7 +713,7 @@
       const sourceField = source.parentElement;
       if (sourceField) sourceField.hidden = next !== "code";
       richHost.hidden = next !== "rich";
-      workbench.hidden = next !== "canvas";
+      showWorkbench(next === "canvas");
       if (next === "code") {
         ctx.canvas(false);
         if (treeRoot) treeRoot.contentEditable = "false";
@@ -847,11 +1025,17 @@
       );
       owned.append(box);
     }
-    const previewTools = n("div", "", "d-flex flex-wrap gap-3 mb-4");
+    const previewTools = ctx.workspace?.devices || n("div", "", "d-flex flex-wrap gap-3 mb-4");
+    const setWidth = width => {
+      frame.style.width = width;
+      const custom = previewTools.querySelector('input[type="number"]');
+      if (custom) custom.value = "";
+    };
+    if (ctx.workspace) previewTools.prepend(button("device_fit", () => setWidth("100%")));
     for (const width of [320, 390, 768, 1280])
       previewTools.append(
         button("device_" + width, () => {
-          frame.style.width = width + "px";
+          setWidth(width + "px");
         })
       );
     const theme = n("select", "", "form-select form-select-sm w-auto"),
@@ -885,12 +1069,12 @@
       frame.style.zoom = Number(zoom.value) / 100;
     };
     previewTools.append(theme, zoom);
-    preview.before(previewTools);
+    if (!ctx.workspace) preview.before(previewTools);
     function onRender() {
       flushHistory();
       selected = null;
       treeRoot = null;
-      workbench.hidden = true;
+      showWorkbench(false);
       richGeneration++;
       destroyRich().catch(() => {});
       richHost.replaceChildren();
@@ -939,7 +1123,7 @@
           selected = null;
           treeRoot = null;
           ctx.select(null);
-          workbench.hidden = true;
+          showWorkbench(false);
           renderTree();
           renderProperties();
         }
@@ -955,6 +1139,8 @@
         for (const controller of aborts) controller.abort();
         for (const menu of menus) menu.cleanup?.();
         owned.remove();
+        layersColumn.remove();
+        propsColumn.remove();
         workbench.remove();
         system?.removeEventListener("change", onSystemTheme);
         previewTools.remove();

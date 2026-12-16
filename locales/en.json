@@ -8764,6 +8764,12 @@
     "deployments": "Deployment timeline"
   },
   "studio_pro": {
+    "workspace_pages": "Pages and layers",
+    "workspace_tools": "Properties and preview",
+    "workspace_expand": "Full screen",
+    "workspace_exit": "Exit full screen",
+    "device_fit": "Fit width",
+    "workspace_devices": "Preview size and theme",
     "simulation": "Full-page simulation · JavaScript off",
     "simulation_page": "Page",
     "simulation_home": "Home /",

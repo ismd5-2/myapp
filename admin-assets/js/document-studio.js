@@ -497,28 +497,37 @@
     const select = async value => {
       if (stopped || current === value) return;
       if (cleanup?.isDirty?.() && !(await App.confirm(t("studio_discard_confirm")))) return;
+      if (stopped || !pane.isConnected) return;
       current = value;
+      const url = new URL(location.href);
+      url.searchParams.set("studio", value);
+      window.history.replaceState(window.history.state, "", url);
       const n = ++generation;
       cleanup?.();
       cleanup = null;
-      pane.replaceChildren();
+      const sectionHost = el("div");
+      pane.replaceChildren(sectionHost);
       nav.querySelectorAll("button").forEach(b => {
         b.classList.toggle("active", b.dataset.section === value);
         b.setAttribute("aria-selected", String(b.dataset.section === value));
       });
       let next;
-      if (value === "website") next = await window.renderLayoutEditor(pane, ctx.vi);
-      else if (value === "email") next = await window.renderDocumentStudio(pane, { ...ctx, section: "email" });
+      if (value === "website") next = await window.renderLayoutEditor(sectionHost, ctx.vi);
+      else if (value === "email") next = await window.renderDocumentStudio(sectionHost, { ...ctx, section: "email" });
       else {
         const layout = el("div", "", "mb-5"),
           pages = el("div");
         pages.dataset.httpPagesStudio = "1";
-        pane.append(layout, pages);
+        sectionHost.append(layout, pages);
         const a = await window.renderDocumentStudio(layout, { ...ctx, section: "http" });
+        if (stopped || n !== generation) {
+          a?.();
+          return;
+        }
         const b = await window.renderErrorPageManager(pages, {
           ...ctx,
           studioTools: true,
-          alive: () => !stopped && current === "http"
+          alive: () => !stopped && n === generation && current === "http"
         });
         next = () => {
           a?.();
@@ -541,8 +550,9 @@
     host.replaceChildren(nav, pane);
     await select(sections.includes(initial) ? initial : "website");
     return () => {
+      if (stopped) return;
       stopped = true;
-      App.ui?.unmount?.(host);
+      App.ui?.unmount?.(pane);
       generation++;
       cleanup?.();
     };

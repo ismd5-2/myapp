@@ -4,6 +4,7 @@
 - Studio 06 · Nhập mã HEX hoặc chọn màu và giữ độ trong suốt. Xóa từng màu hoặc kiểm tra đơn vị ngay tại ô nhập. Mã màu ngắn có alpha cho đúng ba kênh RGB cả ở bản xem trước và trang công khai. Tăng tương phản chữ phụ, trạng thái lưu, gợi ý nhập và nút bị vô hiệu hóa ở cả hai chế độ màu.
 - Studio 07 · Xem toàn trang theo khung Metronic của website, gồm trang chủ, đầu trang, thanh công cụ, chân trang và CSS bản nháp. Có thể chuyển về xem nhanh.
 - Studio 08 · Xem trang chủ hoặc trang riêng dưới vai trò khách và thành viên mẫu. Đổi ngôn ngữ và giao diện theo hệ thống ngay trong bản xem trước.
+- Studio 09 · Ghim Lưu nháp, Xem trước và Xuất bản trên cùng một thanh. Chuyển giữa trang, lớp và thuộc tính bằng ngăn trượt trên màn hình nhỏ. Gộp công cụ kích thước, thu phóng và màu xem trước.
 
 ## 1.116.2 — 2026-12-15
 

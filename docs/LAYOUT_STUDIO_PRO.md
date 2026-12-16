@@ -65,3 +65,11 @@ Select Quick page preview to compare the previous compact view. Section editing 
 Choose a draft page, Guest or Sample member, and a language. Open simulation displays that selection in a passive Metronic frame with scripts disabled. The page resolver follows the public route. Members-only pages show guests a sign-in destination, and disabled pages show a missing-page message. No redirect or sign-in occurs. The sample member uses only a translated display name and an ordinary user role. It has no live account.
 
 The System option follows the OS color scheme while Studio is mounted. The selection, language and viewer stay in memory. They are separate from the website draft, account preferences and language cookie. Quick preview, Canvas, Auth and legal pages keep their existing renderers. To roll back, hide the context controls and omit simulation from preview requests. The home frame then defaults to a guest.
+
+## Website workspace
+
+Open `/admin?tab=layout&studio=website&editor=homepage`. The URL keeps the chosen section and editor across reloads. The website toolbar keeps Save draft, Preview and Publish in reach. Each command uses its existing permissions, validation and confirmation flow. Additional actions stay in the draft menu.
+
+At 1200 CSS pixels and above, use the left column for pages and Canvas layers, the center for editing and the right column for properties and preview settings. At narrower widths, press Enter on either panel button to open its Metronic drawer. Escape closes the panel and returns focus to its trigger. Escape also exits the full-screen workspace when no panel or dialog is open. Resizing the preview does not modify the draft.
+
+For a layout rollback, save or export pending work, then reload with `&studioLayout=classic`. This restores the inline panels and original toolbars without migrating data. Email and HTTP retain their document editors. Navigating away disposes the panels, media listener and keyboard handlers.
