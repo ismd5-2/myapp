@@ -6956,7 +6956,22 @@
     "remotePr": "Xem PR đang mở",
     "remoteSearch": "Tìm tài liệu",
     "remoteRemove": "Xóa kết nối và thông tin xác thực đã lưu tại QuangIT? Thu hồi token riêng tại GitHub nếu không còn sử dụng.",
-    "remoteSource": "Kho cập nhật chưa xác định hoặc đã thay đổi. Kiểm tra lại trước khi tạo kết nối mới."
+    "remoteSource": "Kho cập nhật chưa xác định hoặc đã thay đổi. Kiểm tra lại trước khi tạo kết nối mới.",
+    "extensionStale": "Tiện ích đã thay đổi hoặc không còn đủ điều kiện. Tải lại danh sách và kiểm tra bản đã duyệt.",
+    "addon_report": "Báo cáo tiện ích",
+    "addon_reportHint": "Cấp quyền đọc một báo cáo từ phiên bản tiện ích đã duyệt. Phiên tối đa 8 giờ.",
+    "extensionSelect": "Báo cáo được cấp",
+    "extensionChoose": "Chọn tiện ích và báo cáo",
+    "extensionHint": "SDK chỉ cho khai báo thông tin sức khỏe, bản phát hành và quyền của tiện ích. QuangIT tạo báo cáo từ siêu dữ liệu và kiểm tra lại bản cài, độ tin cậy và cách ly ở mỗi lần đọc.",
+    "extensions": "Tiện ích MCP",
+    "extensionSetup": "Tạo ứng dụng với quyền Báo cáo tiện ích. Chọn đúng một báo cáo và cấp lại quyền sau khi đổi bản cài.",
+    "extensionEmpty": "Chưa có tiện ích được tin cậy và đang bật với báo cáo MCP.",
+    "extensionName": "Tiện ích",
+    "extensionProjection": "Phạm vi dữ liệu",
+    "extensionSample": "Mẫu khai báo trong addon.json",
+    "projection_health": "Số lỗi liên tiếp và lần thành công gần nhất",
+    "projection_release": "Phiên bản và phiên bản dữ liệu",
+    "projection_capabilities": "Loại thực thi và số quyền"
   },
   "core_help": {
     "fcm": {

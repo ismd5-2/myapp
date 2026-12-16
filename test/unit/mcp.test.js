@@ -11,6 +11,34 @@ const explorer = require("../../services/databaseExplorer");
 const models = require("../../models/Mcp");
 const roles = admin => ({ role: "user", permissions: { admin } });
 
+test("MCP extension SDK supports only explicitly declared, core-projected addon reports", async () => {
+  const sdk = require("../../services/addons/mcp");
+  const pkg = require("../../services/addons/package");
+  const governance = require("../../services/addons/governance");
+  const manifest = await require("../../services/addons/example").manifest("file-manager");
+  const entry = { name: "runtime_health", projection: "health" };
+  const mcp = sdk.defineTools([entry]);
+  const withReports = pkg.manifest({ ...manifest, mcp });
+  assert.deepEqual(withReports.mcp, mcp);
+  assert.ok(!Object.hasOwn(pkg.manifest(manifest), "mcp"));
+  assert.equal(governance.capabilityDiff(manifest, withReports).requiresApproval, true);
+  assert.notEqual(
+    governance.capabilityDiff(manifest, withReports).fingerprint,
+    governance.capabilityDiff(manifest, { ...withReports, mcp: sdk.defineTools([{ ...entry, projection: "release" }]) })
+      .fingerprint
+  );
+  for (const tools of [
+    [],
+    [entry, entry],
+    [{ ...entry, name: "../path" }],
+    [{ ...entry, projection: "exec" }],
+    [{ ...entry, method: "run" }],
+    [{ ...entry, arguments: {} }]
+  ])
+    assert.throws(() => pkg.manifest({ ...manifest, mcp: { version: 1, tools } }));
+  assert.throws(() => pkg.manifest({ ...manifest, mcp: { ...mcp, version: 2 } }));
+  assert.ok(!catalog.bundleTools.includes("addon_report"));
+});
 test("MCP only accepts exact redirect URIs and public client identifiers", () => {
   for (const url of ["https://app.example.invalid/callback", "http://127.0.0.1:8899/oauth", "http://[::1]:8080/cb"])
     assert.ok(validRedirect(url));
@@ -82,6 +110,7 @@ test("MCP grants require a source permission and expose no generic tools", () =>
     "dns_list",
     "addon_list",
     "addon_status",
+    "addon_report",
     "task_retry_request",
     "knowledge_search",
     "knowledge_fetch",
@@ -375,7 +404,8 @@ test("MCP version describes only the release, including an unknown SHA or editor
       "mcp.addon.status.read",
       "mcp.knowledge.search.read",
       "mcp.knowledge.fetch.read",
-      "mcp.prompt.catalog.read"
+      "mcp.prompt.catalog.read",
+      "mcp.addon.report.read"
     ].sort()
   );
 });

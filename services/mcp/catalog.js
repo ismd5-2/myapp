@@ -15,7 +15,9 @@ const taskIds = z
   .max(5)
   .refine(ids => new Set(ids).size === ids.length);
 const observations = require("./observations");
+const extensions = require("./extensions");
 const scopes = Object.freeze({
+  addon_report: "mcp.addon.report.read",
   task_status: "mcp.tasks.status.read",
   system_health: "mcp.system.health.read",
   task_watchlist: "mcp.tasks.watchlist.read",
@@ -34,6 +36,7 @@ const taskOutput = z.strictObject({
 });
 const empty = z.strictObject({});
 const definitions = {
+  addon_report: extensions.definition,
   ...Object.fromEntries(
     Object.entries(observations.tools).map(([name, { description, inputSchema, outputSchema }]) => [
       name,
@@ -74,6 +77,7 @@ const definitions = {
     })
   }
 };
+const bundleTools = Object.keys(definitions).filter(name => name !== "addon_report");
 const names = client => (client.tool === "bundle" ? client.tools || [] : [client.tool]);
 const scope = client =>
   names(client)
@@ -86,7 +90,7 @@ function bundleAllowed(user, client) {
   const tools = names(client);
   return (
     !!tools.length &&
-    tools.every(name => Object.hasOwn(definitions, name) && permitted(user, name)) &&
+    tools.every(name => bundleTools.includes(name) && permitted(user, name)) &&
     (client.durationHours === 8 || permissions.can(user, "system.write"))
   );
 }
@@ -100,6 +104,8 @@ function permitted(user, tool) {
   if (!permissions.can(user, "mcp.write")) return false;
   if (Object.hasOwn(observations.tools, tool)) return observations.allowed(user, tool);
   switch (tool) {
+    case "addon_report":
+      return permissions.can(user, "addons.manage");
     case "system_health":
     case "system_version":
       return permissions.can(user, "system.read");
@@ -179,6 +185,12 @@ async function authorized(user, client) {
     return (await Promise.all(names(client).map(name => authorized(user, single(client, name))))).every(Boolean);
   }
   if (!permitted(user, client.tool)) return false;
+  if (client.tool === "addon_report")
+    return (
+      !!client.owner &&
+      String(client.owner) === String(user._id) &&
+      !!(await extensions.resolve(extensions.key(client)))
+    );
   if (Object.hasOwn(observations.tools, client.tool))
     return !!client.owner && String(client.owner) === String(user._id);
   if (client.tool === send) return !!client.owner && String(client.owner) === String(user._id);
@@ -202,6 +214,8 @@ async function read(user, client, args, now = Date.now) {
   if (!Object.hasOwn(definitions, client.tool) || !permitted(user, client.tool)) return null;
   const { inputSchema, outputSchema } = definitions[client.tool];
   if (!inputSchema.safeParse(args).success) return null;
+  if (client.tool === "addon_report")
+    return client.owner && String(client.owner) === String(user._id) ? extensions.read(client) : null;
   if (Object.hasOwn(observations.tools, client.tool)) {
     if (!client.owner || String(client.owner) !== String(user._id)) return null;
     const result = await observations.tools[client.tool].read(user, args, now());
@@ -316,6 +330,7 @@ module.exports = {
   scope,
   single,
   bundleAllowed,
+  bundleTools,
   definitions,
   scopes,
   taskIds,

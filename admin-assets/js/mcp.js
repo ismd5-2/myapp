@@ -84,7 +84,9 @@ window.renderMcp = (panel, active) => {
     data.enabled &&
     !client.paused &&
     !client.originChanged &&
-    client.tools.every(name => data.readTools.includes(name));
+    client.tools.every(name => data.readTools.includes(name) || (name === "addon_report" && data.tools.includes(name)));
+  const reportLabel = item =>
+    [item.id + " @ " + item.version, item.name, t("projection_" + item.projection)].join(" · ");
   function metrics(entries) {
     const grid = box("row g-3 mt-1");
     for (const [key, value, tone] of entries) {
@@ -327,7 +329,25 @@ window.renderMcp = (panel, active) => {
     alertLabel.append(alertBox, el("span", t("alertRequests")));
     alertRow.append(alertLabel);
     fields.append(alertRow);
+    const reports = data.extensions || [];
+    const reportRow = box("col-12");
+    const reportLabelNode = el("label", t("extensionSelect"), "form-label required");
+    const report = el("select", "", "form-select form-select-solid");
+    report.id = reportLabelNode.htmlFor = "mcp-addon-report";
+    report.name = "report";
+    const placeholder = el("option", t("extensionChoose"));
+    placeholder.value = "";
+    report.append(placeholder);
+    for (const item of reports) {
+      const option = el("option", reportLabel(item));
+      option.value = item.revision;
+      report.append(option);
+    }
+    reportRow.append(reportLabelNode, report, el("p", t("extensionHint"), "fs-7 mt-2 text-gray-600"));
+    fields.append(reportRow);
     const choose = tool => {
+      reportRow.hidden = report.disabled = tool !== "addon_report";
+      report.required = !report.disabled;
       alertRow.hidden = tool !== "task_retry_request" || !data.tools.includes("notifyvn_send");
       const many = tool === "bundle";
       bundle.hidden = !many;
@@ -347,10 +367,11 @@ window.renderMcp = (panel, active) => {
       if (!ids.disabled) window.autosize?.update?.(ids);
     };
     for (const check of controls) check.addEventListener("change", () => choose("bundle"));
-    const direct = data.tools.filter(
-      name =>
-        !data.readTools.includes(name) ||
-        ["task_status", "task_watchlist", "system_health", "system_version"].includes(name)
+    const direct = data.tools.filter(name =>
+      name === "addon_report"
+        ? reports.length > 0
+        : !data.readTools.includes(name) ||
+          ["task_status", "task_watchlist", "system_health", "system_version"].includes(name)
     );
     if (data.readTools.length) direct.push("bundle");
     for (const tool of direct) {
@@ -403,6 +424,13 @@ window.renderMcp = (panel, active) => {
       values.redirectUri = values.redirectUri.trim();
       values.perMinute = Number(values.perMinute);
       if (!ids.disabled) values.taskIds = parseIds();
+      if (values.tool === "addon_report") {
+        const binding = reports.find(item => item.revision === values.report);
+        if (!binding) return App.toast(t("extensionStale"), true);
+        const { id, name, revision } = binding;
+        values.extension = { id, name, revision };
+        delete values.report;
+      }
       if (values.tool === "task_retry_request") values.alertRequests = !alertRow.hidden && alertBox.checked;
       if (values.tool === "bundle") {
         values.tools = selected();
@@ -436,6 +464,7 @@ window.renderMcp = (panel, active) => {
       line("redirectUri", client.redirectUri, true),
       line("scope", client.scope, true)
     );
+    if (client.extension) fields.append(line("extensionSelect", reportLabel(client.extension), true));
     if (client.taskId) fields.append(line("taskId", client.taskId, true));
     if (client.alertRequests) fields.append(note("alertRequests", "info"));
     if (client.taskIds?.length) {

@@ -5,6 +5,7 @@ const AppError = require("../appError");
 const access = require("./policy");
 const catalog = require("./catalog");
 const sessions = require("./sessions");
+const extensions = require("./extensions");
 
 function validRedirect(value) {
   try {
@@ -36,10 +37,7 @@ const registration = z.discriminatedUnion("tool", [
     ...base,
     ...sessions.options,
     tool: z.literal("bundle"),
-    tools: z
-      .array(z.enum(Object.keys(catalog.definitions)))
-      .min(1)
-      .max(12),
+    tools: z.array(z.enum(catalog.bundleTools)).min(1).max(12),
     taskId: z
       .string()
       .regex(/^[0-9a-f]{24}$/)
@@ -48,6 +46,7 @@ const registration = z.discriminatedUnion("tool", [
   }),
   z.strictObject({ ...base, tool: z.literal("task_status"), taskId: z.string().regex(/^[0-9a-f]{24}$/) }),
   z.strictObject({ ...base, tool: z.literal("system_health") }),
+  z.strictObject({ ...base, tool: z.literal("addon_report"), extension: extensions.extension }),
   z.strictObject({ ...base, tool: z.literal("task_watchlist"), taskIds: catalog.taskIds }),
   z.strictObject({ ...base, tool: z.literal("system_version") }),
   z.strictObject({
@@ -74,6 +73,7 @@ function view(client, revision) {
     name: client.name,
     redirectUri: client.redirectUri,
     tool: client.tool,
+    ...(client.tool === "addon_report" ? { extension: client.extension } : {}),
     alertRequests: client.alertRequests === true,
     scope: catalog.scope(client),
     tools: catalog.names(client),
@@ -137,7 +137,8 @@ async function overview(req) {
     canManage: access.scoped(req.user),
     canAudit: access.scoped(req.user, "audit.read"),
     canSwitch: access.scoped(req.user) && access.scoped(req.user, "system.write"),
-    readTools: Object.keys(catalog.definitions).filter(name => catalog.permitted(req.user, name)),
+    extensions: catalog.permitted(req.user, "addon_report") ? await extensions.list() : [],
+    readTools: catalog.bundleTools.filter(name => catalog.permitted(req.user, name)),
     tools: Object.keys(catalog.scopes).filter(name => catalog.permitted(req.user, name)),
     clients: items,
     limit: 12
@@ -190,6 +191,12 @@ async function register(req) {
   } else if (!catalog.permitted(req.user, data.tool)) throw new AppError(403, "errors.forbidden");
   const origin = access.origin();
   let binding;
+  if (data.tool === "addon_report") {
+    const item = await extensions.resolve(data.extension);
+    if (!item) throw new AppError(409, "mcp.extensionStale");
+    data.extension = item.info;
+    binding = item.revision;
+  }
   if (data.alertRequests) access.requireGrant(req.user, "notifications.write");
   if (["task_status", "task_watchlist", "task_retry_request"].includes(data.tool)) {
     const task = await catalog.selection(req.user, data);

@@ -6956,7 +6956,22 @@
     "remotePr": "View open PRs",
     "remoteSearch": "Search docs",
     "remoteRemove": "Delete the connection and credential saved in QuangIT? Revoke unused tokens separately at GitHub.",
-    "remoteSource": "Update repository unavailable or changed. Verify it before adding a new connection."
+    "remoteSource": "Update repository unavailable or changed. Verify it before adding a new connection.",
+    "extensionStale": "Addon changed or no longer eligible. Reload the list and check the approved version.",
+    "addon_report": "Addon report",
+    "addon_reportHint": "Read one report from an approved addon version. Sessions last at most eight hours.",
+    "extensionSelect": "Granted report",
+    "extensionChoose": "Choose an addon and report",
+    "extensionHint": "The SDK supports addon health, release and capability reports. QuangIT projects metadata and rechecks installation, trust and quarantine on every read.",
+    "extensions": "MCP extensions",
+    "extensionSetup": "Register an app for Addon report. Choose one report and reauthorize a new registration after the installation changes.",
+    "extensionEmpty": "No trusted, enabled addon declares MCP reports.",
+    "extensionName": "Addon",
+    "extensionProjection": "Reported data",
+    "extensionSample": "Example declaration in addon.json",
+    "projection_health": "Consecutive failures and last success",
+    "projection_release": "Release and data version",
+    "projection_capabilities": "Execution type and permission count"
   },
   "core_help": {
     "fcm": {

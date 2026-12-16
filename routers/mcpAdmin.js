@@ -15,6 +15,12 @@ router.use((_req, res, next) => {
 });
 const remotes = require("../services/mcp/remotes");
 const recent = require("../middleware/recentAuth");
+router.get("/extensions", async (req, res) => {
+  const access = require("../services/mcp/policy");
+  access.requireGrant(req.user);
+  access.requireGrant(req.user, "addons.manage");
+  res.apiSuccess({ items: await require("../services/mcp/extensions").list() });
+});
 router.get("/remotes", async (req, res) => res.apiSuccess(await remotes.list(req)));
 router.post("/remotes/:provider", requireAction, recent, async (req, res) =>
   res.apiSuccess(await remotes.add(req), 201)

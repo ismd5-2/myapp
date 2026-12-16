@@ -108,7 +108,15 @@ for (const platform of [false, true])
         const roles = {
           owner: ["mcp.write", "tasks.read", "jobs.read"],
           reader: ["mcp.read"],
-          operator: ["secrets.write", "mcp.write", "system.write", "notifications.write", "audit.read", "updates.read"],
+          operator: [
+            "secrets.write",
+            "mcp.write",
+            "system.write",
+            "notifications.write",
+            "audit.read",
+            "updates.read",
+            "addons.manage"
+          ],
           reviewer: [
             "mcp.write",
             "tasks.read",
@@ -589,6 +597,76 @@ for (const platform of [false, true])
               JSON.stringify(await Audit.find({ action: /^mcp\.remote/ }).lean()),
               /github_pat_|SECRET/
             );
+          });
+          await t.test("MCP addon reports bind the exact declaration, trust and installation", async () => {
+            const Addon = require("../../models/Addon"),
+              Trust = require("../../models/AddonTrust");
+            const id = "report-demo",
+              version = "1.1.0",
+              digest = "d".repeat(64),
+              contentDigest = "e".repeat(64);
+            const mcp = require("../../services/addons/mcp").defineTools([
+              { name: "runtime", projection: "health" },
+              { name: "version", projection: "release" }
+            ]);
+            await Addon.create({
+              _id: id,
+              digest,
+              enabled: true,
+              manifest: { id, version, dataVersion: 42, mcp },
+              trust: { contentDigest, approvedAt: new Date() },
+              settings: { secret: "HIDDEN" }
+            });
+            assert.deepEqual((await operator.call()).payload.data.extensions, []);
+            await Trust.create({ _id: contentDigest, addon: id, version, archiveDigest: digest });
+            const list = (await operator.call()).payload.data.extensions;
+            assert.equal(list.length, 2);
+            assert.deepEqual((await owner.call()).payload.data.extensions, []);
+            const extension = { id, name: "runtime", revision: list[0].revision };
+            const data = { name, redirectUri: callback, tool: "addon_report", extension };
+            assert.equal((await register(owner, data)).status, 403);
+            assert.equal(
+              (await register(operator, { ...data, extension: { ...extension, name: "version" } })).status,
+              409
+            );
+            assert.equal(
+              (await register(operator, { ...system, tool: "bundle", tools: ["addon_report"] })).status,
+              400
+            );
+            const added = await register(operator, data);
+            assert.equal(added.status, 201);
+            const app = added.payload.data,
+              grant = await issue(operator, app);
+            const sdk = await connect(endpoint, grant.access_token);
+            try {
+              assert.deepEqual(
+                (await sdk.listTools()).tools.map(t => t.name),
+                ["addon_report"]
+              );
+              const result = await sdk.callTool({ name: "addon_report", arguments: {} });
+              assert.deepEqual(result.structuredContent.report, {
+                id,
+                name: "runtime",
+                version,
+                projection: "health",
+                failures: 0,
+                lastSuccess: null
+              });
+              assert.doesNotMatch(JSON.stringify(result), /HIDDEN|digest|settings/);
+            } finally {
+              await sdk.close();
+            }
+            await Addon.updateOne({ _id: id }, { $set: { "health.quarantinedAt": new Date() } });
+            assert.deepEqual((await operator.call()).payload.data.extensions, []);
+            await Addon.updateOne({ _id: id }, { $set: { "health.quarantinedAt": null, digest: "b".repeat(64) } });
+            assert.equal((await operator.call("/clients/" + app.id + "/diagnostics")).payload.data.ready, false);
+            assert.equal((await register(operator, data)).status, 409);
+            await Addon.updateOne({ _id: id }, { $set: { digest } });
+            await Trust.updateOne({ _id: contentDigest }, { $set: { revokedAt: new Date() } });
+            // Valid token loses source authorization. The first denial tears down the grant.
+            assert.equal((await call(grant.access_token, "tools/list")).status, 403);
+            assert.equal((await call(grant.access_token, "tools/list")).status, 401);
+            assert.equal((await operator.call("/clients/" + app.id, "DELETE")).status, 200);
           });
           await t.test("Only fresh owner approval can retry one unchanged failed backup verification", async t => {
             const reviewer = people.reviewer;

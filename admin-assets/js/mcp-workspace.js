@@ -336,7 +336,34 @@ window.mcpWorkspace = context => {
     }
     host.append(grid);
   }
-  const panels = { traffic, approvals, library, remotes };
+  async function extensions(host, current) {
+    const items = (await request("/extensions")).items;
+    if (!current()) return;
+    host.append(
+      el("p", t("extensionHint"), "text-gray-600"),
+      note(items.length ? "extensionSetup" : "extensionEmpty", "info")
+    );
+    for (const item of items) {
+      const card = box(row + " py-4 border-bottom");
+      card.append(
+        line("extensionName", item.id + " @ " + item.version, true),
+        line("remoteTool", item.name, true),
+        line("extensionProjection", t("projection_" + item.projection))
+      );
+      host.append(card);
+    }
+    const sample = el("details", "", "mt-5");
+    sample.append(
+      el("summary", t("extensionSample"), "text-primary fw-semibold cursor-pointer"),
+      el(
+        "pre",
+        JSON.stringify({ mcp: { version: 1, tools: [{ name: "runtime", projection: "health" }] } }, null, 2),
+        "bg-light text-gray-800 rounded p-4 my-3 " + wrap
+      )
+    );
+    host.append(sample);
+  }
+  const panels = { traffic, approvals, library, remotes, extensions };
   function update() {
     const data = snapshot();
     const keys = [
@@ -344,7 +371,8 @@ window.mcpWorkspace = context => {
       ...(data.canAudit ? ["traffic"] : []),
       ...(data.tools.includes("task_retry_request") ? ["approvals"] : []),
       ...(data.tools.includes("knowledge_fetch") ? ["library"] : []),
-      ...(data.canManage ? ["remotes"] : [])
+      ...(data.canManage ? ["remotes"] : []),
+      ...(data.tools.includes("addon_report") ? ["extensions"] : [])
     ];
     const next = JSON.stringify([keys, data.enabled, data.revision, data.canManage]);
     if (signature === next) return;

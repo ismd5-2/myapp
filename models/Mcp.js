@@ -56,6 +56,7 @@ const client = new Schema(
         "system_version",
         "notifyvn_send",
         "task_retry_request",
+        "addon_report",
         "bundle"
       ],
       required: true
@@ -64,6 +65,7 @@ const client = new Schema(
     bindings: { type: Map, of: String, select: false },
     durationHours: Number,
     alertRequests: Boolean,
+    extension: { type: Schema.Types.Mixed },
     allowedIps: { type: [String], default: undefined },
     perHour: Number,
     perDay: Number,
