@@ -44,6 +44,7 @@ test(
       await services.config.load();
       services.realtime.init(server);
       require("../../services/codeEditorTools").attach(services.realtime.io);
+      require("../../services/codeEditor").rooms.attach(services.realtime.io);
       const createUser = (name, role, grants) =>
         User.create({
           name,
@@ -64,6 +65,7 @@ test(
       );
       for (const session of sessions) await sessionCookies(base, session.token);
       await require("../helpers/admin-action")(sessions[0].token);
+      await require("../helpers/admin-action")(sessions[1].token);
       browser = await puppeteer.launch({
         executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
         headless: true,
@@ -127,6 +129,14 @@ test(
       await require("../helpers/editor-project")({ directory, owner: String(owner._id), pageFor, api });
       stage = "approved selection, isolated provider fixture and partial draft suggestions";
       await require("../helpers/editor-assistant")({ directory, owner: String(owner._id), pageFor, api });
+      stage = "two private accounts, simultaneous editing, offline merge, snapshot and view-only membership";
+      await require("../helpers/editor-room")({
+        directory,
+        owner: String(owner._id),
+        other: String(outsider._id),
+        pageFor,
+        api
+      });
       stage = "split editors share model, selection, undo, resize and keyboard navigation";
       await require("../helpers/editor-layout")({ directory, owner: String(owner._id), pageFor });
       stage = "private recovery across a disconnection, reload and a newer saved draft";

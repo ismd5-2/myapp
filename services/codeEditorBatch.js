@@ -24,6 +24,7 @@ module.exports = function createBatches({
   assertWritable,
   sourceScope,
   verifyProject,
+  verifyRoomCopy,
   maxUpload,
   maxEntries,
   maxFile
@@ -144,7 +145,7 @@ module.exports = function createBatches({
     if (hash(bytes) !== file[side]) fail("batch_recovery", 503);
     return bytes;
   }
-  async function prepare(owner, dir, kind, changes, skipped = 0, { projectRevision, expiresAt } = {}) {
+  async function prepare(owner, dir, kind, changes, skipped = 0, { projectRevision, expiresAt, roomCopy } = {}) {
     const retained = await prune(dir);
     const id = crypto.randomBytes(16).toString("hex");
     const plan = {
@@ -152,6 +153,7 @@ module.exports = function createBatches({
       scope: await scope(owner),
       kind,
       projectRevision,
+      roomCopy,
       expiresAt,
       created: Date.now(),
       count: 0,
@@ -174,7 +176,7 @@ module.exports = function createBatches({
         if (fingerprint(before) !== change.revision) fail("conflict", 409);
         if (
           !raw &&
-          (before === null ||
+          ((before === null && kind !== "room") ||
             binary(before) ||
             typeof change.content !== "string" ||
             change.content.includes("\0") ||
@@ -183,7 +185,7 @@ module.exports = function createBatches({
           fail("binary");
         const after = raw ? change.bytes : Buffer.from(change.content);
         if (after !== null && !Buffer.isBuffer(after)) fail("invalid_path");
-        const afterMode = after === null ? null : raw ? (change.executable ? 0o700 : 0o600) : mode;
+        const afterMode = after === null ? null : raw ? (change.executable ? 0o700 : 0o600) : (mode ?? 0o600);
         if (fingerprint(before) === fingerprint(after) && Boolean(mode & 0o111) === Boolean(afterMode & 0o111))
           continue;
         if (length(after) > policy.cap(raw ? maxUpload : maxFile)) fail("file_too_large", 413);
@@ -496,6 +498,7 @@ module.exports = function createBatches({
       if (conflicts.length) return summary(batch, { conflicts });
       if (!undo && batch.plan.kind === "rename") await verifyProject(owner, batch.plan.projectRevision);
       if (!undo) await beforeApply?.(batch.plan.kind);
+      if (!undo && batch.plan.kind === "room") verifyRoomCopy(owner, batch.plan.roomCopy);
       if (!undo && Date.now() >= batch.expiresAt) fail("batch_expired", 410);
       const manifest = await stage(owner, dir, batch, action);
       try {

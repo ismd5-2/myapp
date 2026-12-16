@@ -62,7 +62,7 @@
     const t = (key, vars) => App.t(["code_editor", key].join("."), vars);
     const base = "/api/admin/code-editor";
     const tabs = new Map();
-    let pendingBatch, batchCheck;
+    let pendingBatch, batchCheck, room;
     let visibleFiles = new Set();
     let disposed = false,
       busy = false,
@@ -377,14 +377,14 @@
     const dirty = tab => tab.model.getValue() !== tab.saved;
     const changed = () => [...tabs.values()].some(dirty);
     const beforeUnload = event => {
-      if (alive() && changed()) {
+      if (alive() && (changed() || room?.pending())) {
         event.preventDefault();
         event.returnValue = "";
       }
     };
     window.addEventListener("beforeunload", beforeUnload);
     const guard = App.addNavigationGuard?.(
-      () => !alive() || !changed() || App.confirm(App.t("profile.discard_changes"))
+      () => !alive() || (!changed() && !room?.pending()) || App.confirm(App.t("profile.discard_changes"))
     );
     function notify(error) {
       if (alive() && error?.name !== "AbortError") App.toast(error?.message || t("failed"), true);
@@ -407,6 +407,7 @@
       const sensitive =
         ["publish", "apply"].includes(action) ||
         action.startsWith("assistant/") ||
+        action.startsWith("rooms/") ||
         (action === "tools" && !["stop", "interrupt"].includes(payload?.action));
       if (!(await App.ensureRecentAuth({ sensitive, signal: signal.signal })) || !alive() || !ready()) return null;
       return request(base + "/" + action, { method: "POST", body: payload, signal: requestSignal });
@@ -1319,9 +1320,19 @@
         scrollBeyondLastLine: false
       });
       await Promise.all(
-        ["tools", "session", "layout", "tree", "history", "git", "problems", "mobile", "project", "assistant"].map(
-          name => ctx.loadScript("/api/admin/assets/js/admin/code-editor-" + name + ".js")
-        )
+        [
+          "tools",
+          "session",
+          "layout",
+          "tree",
+          "history",
+          "git",
+          "problems",
+          "mobile",
+          "project",
+          "assistant",
+          "room"
+        ].map(name => ctx.loadScript("/api/admin/assets/js/admin/code-editor-" + name + ".js"))
       );
       if (!alive()) return;
       explorer = window.createCodeEditorTree({
@@ -1524,7 +1535,24 @@
             applyBatch
           })
         );
-      main.append(toolsUi.element);
+      room = window.createCodeEditorRoom({
+        App,
+        node,
+        button,
+        input,
+        t,
+        perform,
+        active: () => active,
+        alive,
+        mutate,
+        base,
+        signal: signal.signal,
+        monaco,
+        language,
+        changed,
+        applyBatch
+      });
+      main.append(room.panel, toolsUi.element);
       function select(view) {
         if (!alive() || view === editor) return;
         recovery?.capture(active);
@@ -2160,7 +2188,7 @@
     async function refreshBatch(result, undo) {
       if (result.status !== (undo ? "undone" : "committed")) throw new Error(t("conflict"));
       let preserved = false;
-      if (result.kind === "checkpoint") {
+      if (["checkpoint", "room"].includes(result.kind)) {
         directory = "";
         await refresh();
       }

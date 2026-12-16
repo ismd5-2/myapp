@@ -11,7 +11,11 @@ async function valid() {
   try {
     const expected = require("../scripts/build-code-editor").identity();
     const receipt = JSON.parse(await fs.readFile(path.join(directory, "build.json"), "utf8"));
-    if (!Object.keys(expected).every(key => expected[key] === receipt[key]) || !receipt.hashes?.["editor.js"])
+    if (
+      !Object.keys(expected).every(key => expected[key] === receipt[key]) ||
+      !receipt.hashes?.["editor.js"] ||
+      !receipt.hashes?.["collaboration.js"]
+    )
       return false;
     for (const [name, hash] of Object.entries(receipt.hashes)) {
       if (path.basename(name) !== name || !/^[a-f0-9]{64}$/.test(hash)) return false;

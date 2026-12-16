@@ -221,6 +221,23 @@ router.post(
     res.apiSuccess(await editor.assistant(req, op, req.body || {}, requestSignal(res)));
   }
 );
+router.post(
+  "/rooms/:operation",
+  requireAction,
+  rateLimit({ windowMs: 60000, max: 30, scope: "editor-rooms", keyBy: req => owner(req) }),
+  async (req, res) => {
+    const op = req.params.operation;
+    if (!["create", "join", "lock", "copy", "revoke", "close", "leave"].includes(op))
+      return res.apiError(400, "errors.validation");
+    const logged = await audit.record(req, {
+      action: "code-editor.room." + op,
+      resource: "code-editor",
+      target: owner(req)
+    });
+    if (!logged) throw new AppError(503, "code_editor.audit_failed");
+    res.apiSuccess(await editor.rooms.action(req, op, req.body || {}));
+  }
+);
 router.get("/diagnostics/checked", async (req, res) =>
   res.apiSuccess(await editor.checkedContent(owner(req), req.query.id, req.query.path))
 );
@@ -290,6 +307,7 @@ for (const operation of ["preview", "apply", "undo"]) {
         ? await editor.previewReplacement(owner(req), req.body || {}, requestSignal(res))
         : await editor.commitBatch(owner(req), req.body?.id, operation === "undo", async kind => {
             if (kind === "assistant") await liveAccess.verify(req, { admin: true });
+            if (kind === "room") await liveAccess.verify(req);
           });
     if (result.changed) preview.changed(req.user, req.authSessionId);
     res.apiSuccess(result);

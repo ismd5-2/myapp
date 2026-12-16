@@ -115,6 +115,7 @@ function createService(
     maxEntries: MAX_ENTRIES,
     maxUpload: MAX_UPLOAD,
     maxFile: MAX_FILE,
+    verifyRoomCopy: (owner, binding) => rooms.verifyCopy(owner, binding),
     verifyProject: (owner, revision) => project.verify(owner, revision),
     sourceScope: async owner => [
       usesRepository() ? await require("./ciEconomy").currentSource() : "local",
@@ -122,9 +123,19 @@ function createService(
       await workspaceBase(owner)
     ]
   });
+  const branches = branchContext.create({ base, fail, hash, source: verifiedSource, batches, entries, resolve });
+  const rooms = require("./codeEditorRooms")({
+    read,
+    relative,
+    fail,
+    hash,
+    source: verifiedSource,
+    batches,
+    workspaceBase,
+    branches
+  });
   const assistant = require("./codeEditorAssistant")({ read, batches, source: verifiedSource, hash, fail });
   const project = require("./codeEditorProject")({ entries, read, relative, fail, batches, hash, maxFile: MAX_FILE });
-  const branches = branchContext.create({ base, fail, hash, source: verifiedSource, batches, entries, resolve });
   const sessions = require("./codeEditorSession")({
     barrier: batches.barrier,
     relative,
@@ -1298,6 +1309,7 @@ function createService(
   }
   return {
     assistant,
+    rooms,
     ...project.api,
     ...diagnostics.api,
     ...branches.api,
