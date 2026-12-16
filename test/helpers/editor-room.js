@@ -135,6 +135,35 @@ module.exports = async function editorRoom({ directory, owner, pageFor, api, oth
     await action(a, "leave");
     await confirm(a);
     await a.waitForFunction(() => monaco.editor.getEditors().length === 1);
+    await open("edit");
+    await b.evaluate(() => App.socket.disconnect());
+    await state(b, "offline");
+    await insert(b, "chưa gửi_");
+    await action(a, "lock");
+    await confirm(a);
+    await state(a, "locked");
+    await b.evaluate(() => App.socket.connect());
+    await state(b, "locked_pending");
+    assert.equal(await shared(a), "original");
+    assert.equal(await shared(b), "chưa gửi_original");
+    assert.equal(await b.$eval('[data-room-action="copy"]', el => el.disabled), true);
+    const downloadPath = await fs.mkdtemp(path.join(directory, "room-download-"));
+    const cdp = await b.target().createCDPSession();
+    await cdp.send("Page.setDownloadBehavior", { behavior: "allow", downloadPath });
+    await action(b, "download");
+    const filename = file + ".unsynced.txt";
+    const deadline = Date.now() + 10000;
+    while (!(await fs.readdir(downloadPath)).includes(filename) && Date.now() < deadline)
+      await new Promise(resolve => setTimeout(resolve, 50));
+    assert.equal(await fs.readFile(path.join(downloadPath, filename), "utf8"), "chưa gửi_original");
+    await cdp.detach();
+    assert.equal((await service.read(other, file)).content, value);
+    await action(b, "leave");
+    await confirm(b);
+    await b.waitForFunction(() => monaco.editor.getEditors().length === 1);
+    await action(a, "leave");
+    await confirm(a);
+    await a.waitForFunction(() => monaco.editor.getEditors().length === 1);
     const viewCode = await open("view");
     assert.ok(
       await b.evaluate(() =>

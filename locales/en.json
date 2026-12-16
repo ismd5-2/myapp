@@ -8819,6 +8819,7 @@
     "room_pending": "Unsynced changes",
     "room_synced": "Synced in room",
     "room_locked": "Read-only snapshot",
+    "room_locked_pending": "The room was frozen while your edits were offline. Download your edits to keep them before leaving.",
     "room_away": "Offline",
     "room_revoked": "Access revoked.",
     "room_wait": "Waiting for guest",
@@ -8834,7 +8835,7 @@
     "room_share": "Share this copy",
     "room_discard": "Unsynced operations will be lost. Leave anyway?",
     "room_confirm_revoke": "Revoke this person’s access to view, edit and take a copy?",
-    "room_confirm_lock": "Freeze the current snapshot as read-only until it expires?",
+    "room_confirm_lock": "Check that both participants have synced. Offline edits will be excluded. Freeze this snapshot until the room expires?",
     "room_confirm_leave": "Leave and give up this invitation?",
     "room_confirm_close": "Close the room for both people and discard the uncopied shared version?"
   },

@@ -8819,6 +8819,7 @@
     "room_pending": "Còn thay đổi chưa đồng bộ.",
     "room_synced": "Đã đồng bộ trong phòng",
     "room_locked": "Đã chụp bản chung và khóa sửa",
+    "room_locked_pending": "Phòng đã khóa khi bạn còn thay đổi chưa đồng bộ. Tải bản đang chỉnh để giữ phần này trước khi rời phòng.",
     "room_away": "Đang ngoại tuyến",
     "room_revoked": "Đã thu hồi quyền tham gia.",
     "room_wait": "Đang đợi người được mời",
@@ -8834,7 +8835,7 @@
     "room_share": "Chia sẻ bản sao",
     "room_discard": "Còn thao tác chưa đồng bộ. Rời phòng sẽ mất các thao tác này. Vẫn rời phòng?",
     "room_confirm_revoke": "Thu hồi quyền xem, sửa và nhận bản sao của người được mời?",
-    "room_confirm_lock": "Chốt bản chung hiện tại thành chỉ đọc đến khi hết hạn?",
+    "room_confirm_lock": "Kiểm tra cả hai đã đồng bộ. Thay đổi còn ngoại tuyến sẽ không được đưa vào bản chung. Khóa sửa đến khi phòng hết hạn?",
     "room_confirm_leave": "Rời phòng và từ bỏ lời mời này?",
     "room_confirm_close": "Đóng phòng cho cả hai người và bỏ bản chung chưa đưa về nháp?"
   },

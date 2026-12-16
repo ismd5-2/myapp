@@ -235,7 +235,7 @@ module.exports = function createRooms({ read, relative, fail, hash, source, batc
       const subscribing = input.type === "subscribe";
       const editing = input.type === "change";
       if (!subscribing && (socket !== person.socket || !["cursor", "change"].includes(input.type))) denied();
-      if (editing && (room.locked || person.role === "view")) denied();
+      if (editing && person.role === "view") denied();
       const req = await authorize(socket, subscribing || editing);
       if (!same(person, req)) denied();
       await validate(room);
@@ -272,6 +272,9 @@ module.exports = function createRooms({ read, relative, fail, hash, source, batc
       }
       if (person.socket !== socket) denied();
       if (editing) {
+        // A freeze can race an in-flight edit. A verified editor must keep
+        // the local copy, while a revoked participant must still be removed.
+        if (room.locked) return { error: "locked", revision: room.revision };
         const next = text.merge(room.doc, person.actor, input.update);
         if (next !== room.doc) {
           room.doc.destroy();

@@ -95,7 +95,7 @@ test("two clients converge after offline edits and duplicate delivery; copying r
   assert.equal(a.socket.events.at(-1).position, 2);
   const locked = await action(owner, "lock", { revision: accepted.revision });
   assert.ok(locked.locked);
-  await assert.rejects(a.send(a.change("no")), /room_denied/);
+  assert.deepEqual(await a.send(a.change("no")), { error: "locked", revision: locked.revision });
   const plan = await action(guest, "copy", { revision: locked.revision });
   assert.equal(plan.kind, "room");
   await assert.rejects(service.read(guest.user._id, name), /missing/);

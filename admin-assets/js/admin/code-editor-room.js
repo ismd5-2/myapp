@@ -96,9 +96,24 @@ window.createCodeEditorRoom = ctx => {
   const lock = control("lock", () => operation("lock"));
   const revoke = control("revoke", () => operation("revoke"), true);
   const transfer = control("copy", () => operation("copy"));
+  const download = button(
+    t("download_edits"),
+    () => {
+      const s = session;
+      if (!current(s) || !pending() || s.role === "view") return;
+      const url = URL.createObjectURL(new Blob([s.model.getValue()], { type: "text/plain;charset=utf-8" }));
+      const link = node("a");
+      link.href = url;
+      link.download = s.path.split("/").pop() + ".unsynced.txt";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    },
+    "btn btn-sm btn-light"
+  );
+  download.dataset.roomAction = "download";
   const reconnect = control("resume", () => authorize(session));
   const exit = control("leave", () => operation("leave"), true);
-  tools.append(reconnect, transfer, lock, revoke, exit);
+  tools.append(reconnect, transfer, download, lock, revoke, exit);
   shared.append(style, name, details, status, host, tools);
   const note = node("p", t("room_help"), "text-muted fs-7");
   panel.append(node("summary", t("room_title"), "py-3 fw-semibold"), note, start, shared);
@@ -123,9 +138,11 @@ window.createCodeEditorRoom = ctx => {
     reconnect.hidden = s.ready || !!s.connecting;
     transfer.hidden = s.role === "view";
     transfer.disabled = !s.ready || pending();
+    download.hidden = s.role === "view" || !pending() || (s.ready && !s.locked);
     copyInvite.hidden = code.hidden = !owner || s.revoked;
     const message =
       s.blocked ||
+      (s.locked && pending() && "locked_pending") ||
       (!s.ready ? (s.connecting ? "connecting" : "offline") : s.locked ? "locked" : pending() ? "pending" : "synced");
     status.textContent = [
       t("room_" + message),
@@ -171,6 +188,8 @@ window.createCodeEditorRoom = ctx => {
     s.doc.destroy();
     code.value = invite.value = "";
     shared.hidden = true;
+    name.textContent = peer.textContent = status.textContent = "";
+    delete status.dataset.roomState;
     start.hidden = false;
     host.replaceChildren();
     if (reason && alive()) App.toast(t("room_" + reason), true);
@@ -208,6 +227,7 @@ window.createCodeEditorRoom = ctx => {
     const reply = await packet(s, { ...change, position });
     if (!current(s) || s.epoch !== epoch) return;
     s.sending = false;
+    if (reply.error === "locked") return connect(s);
     if (reply.error) return pause(s, reply.error);
     s.revision = Math.max(s.revision, reply.revision);
     s.queue.splice(0, count);
@@ -253,6 +273,17 @@ window.createCodeEditorRoom = ctx => {
     s.peer = response.peer;
     s.locked = response.locked;
     receive(s, response.state);
+    if (s.locked && s.queue.length && !s.composing) {
+      // An acknowledgement can be lost just before a freeze. Treat only
+      // identical text as synced. Otherwise keep the local edits for export.
+      const frozen = new Y.Doc();
+      try {
+        Y.applyUpdate(frozen, new Uint8Array(response.state));
+        if (frozen.getText("file").toString() === s.model.getValue()) s.queue.length = 0;
+      } finally {
+        frozen.destroy();
+      }
+    }
     s.loaded = true;
     s.blocked = "";
     s.ready = true;
